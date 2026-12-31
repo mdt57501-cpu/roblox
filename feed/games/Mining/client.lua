@@ -1296,7 +1296,9 @@ local function raycastAim(screenPos)
 			or inst0.Name == "FaceRock" or inst0.Name == "Vein" then
 			break
 		end
-		local skip = inst0.Transparency and inst0.Transparency > 0.3
+		local skip = (inst0.Transparency and inst0.Transparency > 0.3)
+			or inst0:GetAttribute("DecorLOD") == true -- DEEP-H opaque decor/signs ate crack clicks
+			or inst0.Name == "Sign" or inst0.Name == "SignTrim" or inst0.Name == "SignBackPoster"
 		local anc = inst0.Parent
 		while anc and not skip do
 			if anc:FindFirstChildOfClass("Humanoid") then skip = true end

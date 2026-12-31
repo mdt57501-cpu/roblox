@@ -1556,7 +1556,7 @@ local function setupLighting()
 	})
 	ensure("Sky", "DetailSky", { CelestialBodiesShown = true })
 	ensure("ColorCorrectionEffect", "DetailGrade", {
-		Brightness = 0.06, Contrast = 0.06, Saturation = 0.22, -- vibrant
+		Brightness = 0.06, Contrast = 0.06, Saturation = 0.36, -- DEEP-H vibrant parity (was 0.22, washed vs other games)
 		TintColor = Color3.fromRGB(255, 248, 238),
 	})
 	ensure("BloomEffect", "DetailBloom", { Intensity = 0.32, Size = 28, Threshold = 0.92 })
@@ -7024,4 +7024,96 @@ end)
 		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
 		print(string.format("WORKERC car detail parts=%d", n))
 	end
+end)()
+
+-- ===== DEEP-H detail loops x3 (hub forecourt; non-collide/query/shadow) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepHDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
+ local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
+ local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
+ -- H1 modeled pressure-washer carts flanking spawn path (tank/gauge/hose/wand/wheels)
+ local function washer(x,z,col,yaw)
+  local cf=CFrame.new(x,0,z)*CFrame.Angles(0,math.rad(yaw),0)
+  local function P(n,s,o,c,m,sh) return part(n,s,cf*CFrame.new(o),c,m,sh) end
+  P("HWasherBody",Vector3.new(3.4,3.2,2.6),Vector3.new(0,2.4,0),col,Enum.Material.Metal)
+  P("HWasherTank",Vector3.new(2.2,2.6,2.2),Vector3.new(0,5.2,0),CREAM,Enum.Material.SmoothPlastic,"Cyl")
+  P("HWasherCap",Vector3.new(0.9,0.7,0.9),Vector3.new(0,6.8,0),DARK,Enum.Material.Rubber,"Cyl")
+  P("HWasherPanel",Vector3.new(2.6,1.5,0.25),Vector3.new(0,2.9,1.42),DARK,Enum.Material.Metal)
+  P("HWasherGauge",Vector3.new(0.9,0.9,0.3),Vector3.new(-0.7,3.1,1.6),CREAM,Enum.Material.Glass,"Ball")
+  P("HWasherDial",Vector3.new(0.55,0.55,0.35),Vector3.new(0.7,3.1,1.6),GOLD,Enum.Material.Metal,"Ball")
+  for i=0,2 do P("HWasherBtn",Vector3.new(0.42,0.42,0.3),Vector3.new(-0.8+i*0.8,2.25,1.6),({GREEN,CORAL,TEAL})[i+1],Enum.Material.Neon,"Ball") end
+  for _,s in ipairs({-1,1}) do
+   local w=P("HWasherWheel",Vector3.new(0.7,2.2,2.2),Vector3.new(s*1.95,1.1,-0.7),DARK,Enum.Material.Rubber,"Cyl")
+   w.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
+   local h=P("HWasherHub",Vector3.new(0.8,1.0,1.0),Vector3.new(s*1.95,1.1,-0.7),GOLD,Enum.Material.Metal,"Cyl")
+   h.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
+   P("HWasherLeg",Vector3.new(0.4,1.6,0.4),Vector3.new(s*1.3,0.8,1.1),DARK,Enum.Material.Metal)
+   P("HWasherHandle",Vector3.new(0.35,3.4,0.35),Vector3.new(s*1.5,4.4,-1.9),DARK,Enum.Material.Metal)
+  end
+  P("HWasherGrip",Vector3.new(3.3,0.45,0.45),Vector3.new(0,6.1,-1.9),CORAL,Enum.Material.Rubber)
+  for i=0,3 do -- hose coil rings on side
+   local r=P("HWasherHose",Vector3.new(0.45,2.5-i*0.28,2.5-i*0.28),Vector3.new(1.95,3.4,0.5),TEAL,Enum.Material.Rubber,"Cyl")
+   r.CFrame=cf*CFrame.new(1.95+i*0.18,3.4,0.5)*CFrame.Angles(0,0,math.pi/2) end
+  local wand=P("HWasherWand",Vector3.new(0.32,5.2,0.32),Vector3.new(-2.4,3.6,1.2),DARK,Enum.Material.Metal)
+  wand.CFrame=cf*CFrame.new(-2.4,3.6,1.2)*CFrame.Angles(0,0,0.5)
+  P("HWasherNozzle",Vector3.new(0.8,1.2,0.8),Vector3.new(-3.6,5.9,1.2),GOLD,Enum.Material.Metal,"Wedge")
+  for i=0,4 do P("HWasherFoam",Vector3.new(1.0-i*0.13,1.0-i*0.13,1.0-i*0.13),Vector3.new(-4.2-i*0.7,6.4+i*0.4,1.2),CREAM,Enum.Material.Snow,"Ball") end
+ end
+ washer(-16,42,TEAL,24); washer(17,42,CORAL,-24)
+ -- H2 pennant catenaries + bubble columns over forecourt (high, off path)
+ local cols={CORAL,GOLD,TEAL,PINK,GREEN,PURP}
+ for _,zz in ipairs({44,56}) do
+  for i=0,17 do local t=i/17; local x=-26+t*52; local y=17.5-math.sin(t*math.pi)*2.2
+   part("HPennant",Vector3.new(1.15,1.7,0.16),CFrame.new(x,y-0.75,zz)*CFrame.Angles(0,0,math.rad((i%2)*14-7)),cols[1+i%6],Enum.Material.Fabric,"Wedge")
+   part("HPennantRope",Vector3.new(3.1,0.16,0.16),CFrame.new(x+1.45,y+0.1,zz)*CFrame.Angles(0,0,math.rad(math.cos(t*math.pi)*-9)),DARK,Enum.Material.Fabric) end
+ end
+ for _,x in ipairs({-24,24}) do
+  part("HBubbleBase",Vector3.new(3.2,1.2,3.2),CFrame.new(x,0.6,50),PURP,Enum.Material.Marble,"Cyl")
+  for i=0,7 do part("HBubble",Vector3.new(1.5-(i%3)*0.3,1.5-(i%3)*0.3,1.5-(i%3)*0.3),
+   CFrame.new(x+math.sin(i*2.2)*1.1,2.2+i*1.55,50+math.cos(i*1.7)*0.9),
+   Color3.fromRGB(205,242,255),Enum.Material.Glass,"Ball",0.35) end
+ end
+ -- H3 showroom turntable west: disc, light ring, convertible, spot cones
+ do local x,z=-34,64
+  part("HTurnDisc",Vector3.new(24,0.7,24),CFrame.new(x,0.35,z)*CFrame.Angles(0,0,math.pi/2),DARK,Enum.Material.Marble,"Cyl")
+  part("HTurnRing",Vector3.new(25,0.5,25),CFrame.new(x,0.18,z)*CFrame.Angles(0,0,math.pi/2),GOLD,Enum.Material.Neon,"Cyl")
+  for i=0,11 do local a=i/12*math.pi*2
+   part("HTurnLamp",Vector3.new(1.1,1.1,1.1),CFrame.new(x+math.cos(a)*11,0.9,z+math.sin(a)*11),CREAM,Enum.Material.Neon,"Ball") end
+  local cf=CFrame.new(x,0.7,z)*CFrame.Angles(0,math.rad(32),0)
+  local function P(n,s,o,c,m,sh) return part(n,s,cf*CFrame.new(o),c,m,sh) end
+  P("HConvBody",Vector3.new(16,2.4,6.8),Vector3.new(0,2.1,0),PINK,Enum.Material.Metal)
+  P("HConvNose",Vector3.new(3.8,1.6,6.3),Vector3.new(8.8,1.75,0),PINK,Enum.Material.Metal)
+  P("HConvTub",Vector3.new(7.8,1.1,5.9),Vector3.new(-1.2,3.6,0),CREAM,Enum.Material.Fabric)
+  for _,s in ipairs({-1,1}) do
+   P("HConvSeat",Vector3.new(2.2,1.9,2.1),Vector3.new(-0.4,4.3,s*1.55),CORAL,Enum.Material.Fabric)
+   P("HConvSeatBack",Vector3.new(0.7,2.4,2.1),Vector3.new(-1.7,4.8,s*1.55),CORAL,Enum.Material.Fabric)
+   P("HConvMirror",Vector3.new(0.5,0.8,1.3),Vector3.new(3.4,4.6,s*3.6),DARK,Enum.Material.Metal)
+   P("HConvLight",Vector3.new(0.4,0.9,1.7),Vector3.new(10.65,2.0,s*2),Color3.fromRGB(255,240,170),Enum.Material.Neon) end
+  local shield=P("HConvShield",Vector3.new(0.25,2.5,5.9),Vector3.new(3.2,4.9,0),Color3.fromRGB(150,225,250),Enum.Material.Glass)
+  shield.Transparency=0.35
+  P("HConvWheel2",Vector3.new(1.5,1.5,1.5),Vector3.new(2.2,4.5,-1.55),DARK,Enum.Material.Rubber,"Ball")
+  for _,w in ipairs({{5.6,-3.45},{5.6,3.45},{-5.6,-3.45},{-5.6,3.45}}) do
+   local wh=P("HConvWheel",Vector3.new(1.15,3.2,3.2),Vector3.new(w[1],1.6,w[2]),DARK,Enum.Material.Rubber,"Cyl")
+   wh.CFrame=cf*CFrame.new(w[1],1.6,w[2])*CFrame.Angles(math.pi/2,0,0)
+   local hb=P("HConvHub",Vector3.new(1.3,1.8,1.8),Vector3.new(w[1],1.6,w[2]),CREAM,Enum.Material.Metal,"Cyl")
+   hb.CFrame=cf*CFrame.new(w[1],1.6,w[2])*CFrame.Angles(math.pi/2,0,0) end
+  for _,s in ipairs({-1,1}) do
+   part("HSpotPole",Vector3.new(0.5,13,0.5),CFrame.new(x+s*13,6.5,z-9),DARK,Enum.Material.Metal)
+   part("HSpotHead",Vector3.new(1.8,1.4,1.8),CFrame.new(x+s*13,13.4,z-9),GOLD,Enum.Material.Neon)
+   local cone=part("HSpotCone",Vector3.new(7,13,7),CFrame.new(x+s*7,7,z-4.5)*CFrame.Angles(0,0,s*0.45),Color3.fromRGB(255,240,180),Enum.Material.Glass,"Wedge",0.82) end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-H car detail parts=%d",n))
 end)()

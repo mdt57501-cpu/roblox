@@ -5818,3 +5818,76 @@ for _, def in ipairs(JOB_DEFS) do
 		def.id, def.tier, def.kind, def.ore, def.nodes, def.hp, def.yield, def.pay, def.zones))
 end
 print("Mining Simulator server ready. Hub parts=" .. partCount)
+
+-- ===== DEEP-H detail loops x3 (hub spawn sightline; decor only) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepHDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
+ local IRON=Color3.fromRGB(70,76,88); local GOLD=Color3.fromRGB(255,196,64)
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local CREAM=Color3.fromRGB(255,244,220); local GEM=Color3.fromRGB(86,220,230)
+ -- H1 display ore cart on rails west of spawn, heaped shaped ore
+ do local x,z=-19,52
+  for i=0,7 do part("HRailTie",Vector3.new(5.4,0.35,1.1),CFrame.new(x,0.2,z-9+i*2.6),WOODD,Enum.Material.Wood) end
+  for _,s in ipairs({-1,1}) do part("HRail",Vector3.new(0.4,0.45,20),CFrame.new(x+s*1.7,0.55,z),IRON,Enum.Material.Metal) end
+  part("HCartBin",Vector3.new(5.6,3.0,7.4),CFrame.new(x,3.4,z),Color3.fromRGB(196,110,58),Enum.Material.Metal)
+  part("HCartRim",Vector3.new(6.2,0.55,8.0),CFrame.new(x,5.05,z),WOODD,Enum.Material.Wood)
+  for i=0,4 do part("HCartSlat",Vector3.new(5.8,0.4,0.3),CFrame.new(x,2.3+i*0.62,z+3.82),IRON,Enum.Material.Metal) end
+  for _,w in ipairs({{-1.7,-2.5},{1.7,-2.5},{-1.7,2.5},{1.7,2.5}}) do
+   local wh=part("HCartWheel",Vector3.new(0.6,2.0,2.0),CFrame.new(x+w[1],1.35,z+w[2]),IRON,Enum.Material.Metal,"Cyl")
+   wh.CFrame=CFrame.new(x+w[1],1.35,z+w[2])*CFrame.Angles(0,0,math.pi/2)
+   part("HCartHub",Vector3.new(0.75,0.8,0.8),CFrame.new(x+w[1],1.35,z+w[2])*CFrame.Angles(0,0,math.pi/2),GOLD,Enum.Material.Metal,"Cyl") end
+  local oreCols={Color3.fromRGB(40,38,48),Color3.fromRGB(220,130,70),GOLD,GEM,Color3.fromRGB(255,110,180)}
+  for i=1,14 do local a=i*2.39
+   part("HCartOre",Vector3.new(1.5,1.3,1.5),CFrame.new(x+math.sin(a)*1.9,5.6+(i%3)*0.55,z+math.cos(a*1.3)*2.7)*CFrame.Angles(0.4*i,0.7*i,0.3*i),oreCols[1+i%5],i%5==3 and Enum.Material.Glass or Enum.Material.Slate,"Wedge") end
+  part("HCartLamp",Vector3.new(1.0,1.3,1.0),CFrame.new(x,6.6,z+4.3),Color3.fromRGB(255,230,160),Enum.Material.Neon)
+  part("HCartLampCap",Vector3.new(1.4,0.35,1.4),CFrame.new(x,7.45,z+4.3),IRON,Enum.Material.Metal,"Wedge")
+ end
+ -- H2 timber headframe tower east: legs, braces, sheave wheel, cable+bucket
+ do local x,z=34,48
+  for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
+   local leg=part("HHeadLeg",Vector3.new(1.1,24,1.1),CFrame.new(x+s[1]*4.6,12,z+s[2]*4.6),WOOD,Enum.Material.Wood)
+   leg.CFrame=CFrame.new(x+s[1]*4.6,12,z+s[2]*4.6)*CFrame.Angles(s[2]*0.16,0,-s[1]*0.16) end
+  for lvl=0,3 do local y=4+lvl*6; local w=11-lvl*1.5
+   part("HHeadBraceF",Vector3.new(w,0.8,0.8),CFrame.new(x,y,z+5.4-lvl*0.8),WOODD,Enum.Material.Wood)
+   part("HHeadBraceB",Vector3.new(w,0.8,0.8),CFrame.new(x,y,z-5.4+lvl*0.8),WOODD,Enum.Material.Wood)
+   part("HHeadBraceL",Vector3.new(0.8,0.8,w),CFrame.new(x-5.4+lvl*0.8,y,z),WOODD,Enum.Material.Wood)
+   part("HHeadBraceR",Vector3.new(0.8,0.8,w),CFrame.new(x+5.4-lvl*0.8,y,z),WOODD,Enum.Material.Wood) end
+  part("HHeadTop",Vector3.new(9,1.2,9),CFrame.new(x,24.6,z),WOODD,Enum.Material.WoodPlanks)
+  local wheel=part("HHeadWheel",Vector3.new(1.2,8.6,8.6),CFrame.new(x,27.5,z),CORAL,Enum.Material.Metal,"Cyl")
+  wheel.CFrame=CFrame.new(x,27.5,z)*CFrame.Angles(0,0,math.pi/2)
+  for i=0,5 do local a=i/6*math.pi*2
+   part("HHeadSpoke",Vector3.new(1.5,7.6,0.7),CFrame.new(x,27.5,z)*CFrame.Angles(a,0,0),CREAM,Enum.Material.Metal) end
+  part("HHeadAxle",Vector3.new(3.4,1.6,1.6),CFrame.new(x,27.5,z)*CFrame.Angles(0,0,math.pi/2),IRON,Enum.Material.Metal,"Cyl")
+  part("HHeadCable",Vector3.new(0.28,15,0.28),CFrame.new(x+4.1,19,z),IRON,Enum.Material.Metal)
+  part("HHeadBucket",Vector3.new(3.6,3.2,3.6),CFrame.new(x+4.1,10,z),TEAL,Enum.Material.Metal,"Cyl")
+  for i=1,6 do part("HHeadOre",Vector3.new(1.2,1.0,1.2),CFrame.new(x+4.1+math.sin(i*2.4)*1.1,11.9,z+math.cos(i*2.4)*1.1)*CFrame.Angles(i,i*2,0),i%2==0 and GOLD or GEM,Enum.Material.Glass,"Wedge") end
+  part("HHeadFlag",Vector3.new(4.4,2.2,0.2),CFrame.new(x+2.4,31.5,z),CORAL,Enum.Material.Fabric,"Wedge")
+  part("HHeadPole",Vector3.new(0.35,5,0.35),CFrame.new(x,30,z),WOODD,Enum.Material.Wood)
+ end
+ -- H3 crystal garden + lantern path posts (path edges, clear centre)
+ local cryCols={GEM,Color3.fromRGB(255,110,180),Color3.fromRGB(160,255,190),GOLD,Color3.fromRGB(170,140,255)}
+ for i=0,9 do local x=(i%2==0 and -23 or 23)+(math.floor(i/2)-2)*2.2; local z=40-math.floor(i/2)*7
+  part("HCrystalBase",Vector3.new(3.4,1.0,3.4),CFrame.new(x,0.5,z),Color3.fromRGB(96,90,110),Enum.Material.Slate,"Ball")
+  for j=0,2 do part("HCrystal",Vector3.new(1.15-j*0.22,3.6-j*0.8,1.15-j*0.22),
+   CFrame.new(x+(j-1)*1.15,2.6-j*0.35,z+(j%2)*0.8)*CFrame.Angles((j-1)*0.22,0,(j-1)*-0.3),
+   cryCols[1+(i+j)%5],Enum.Material.Glass,"Wedge") end end
+ for i=0,4 do for _,s in ipairs({-1,1}) do local x=s*(11.5); local z=54-i*9
+  part("HLanternPost",Vector3.new(0.55,6.4,0.55),CFrame.new(x,3.2,z),WOODD,Enum.Material.Wood)
+  part("HLanternArm",Vector3.new(2.2,0.4,0.4),CFrame.new(x-s*0.9,6.5,z),WOODD,Enum.Material.Wood)
+  part("HLanternGlow",Vector3.new(0.95,1.2,0.95),CFrame.new(x-s*1.8,5.5,z),Color3.fromRGB(255,226,150),Enum.Material.Neon)
+  part("HLanternCap",Vector3.new(1.8,0.5,1.8),CFrame.new(x-s*1.8,6.5,z),CORAL,Enum.Material.Metal,"Wedge")
+  part("HLanternBase",Vector3.new(1.7,0.8,1.7),CFrame.new(x,0.4,z),Color3.fromRGB(120,116,128),Enum.Material.Concrete,"Cyl") end end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-H mining detail parts=%d",n))
+end)()

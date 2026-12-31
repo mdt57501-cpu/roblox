@@ -693,8 +693,9 @@ do
 	PANELSAFE.open = function()
 		if jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible
 			or trophyPanel.Visible or crewPanel.Visible then return true end
-		for _, d in ipairs(playerGui:GetDescendants()) do
-			if d.Name == "DeepHowToCard" and d.Visible then return true end
+		for _, d in ipairs(playerGui:GetDescendants()) do -- DEEP-H: dialogue/worker card/manage too (sprayed behind them)
+			if d.Visible and (d.Name == "DeepHowToCard" or d.Name == "WorkerE_Dialogue"
+				or d.Name == "WorkerE_Card" or d.Name == "WorkerE_Manage") then return true end
 		end
 		return false
 	end
@@ -1843,6 +1844,7 @@ local function aimPoint(centerScreen)
 		local skip = false
 		if inst then
 			if inst.Transparency and inst.Transparency > 0.35 then skip = true end
+			if inst:GetAttribute("LodDecor") then skip = true end -- DEEP-H opaque thin decor must not shorten aim
 			local anc = inst.Parent
 			while anc and not skip do
 				if anc:FindFirstChildOfClass("Humanoid") then skip = true end

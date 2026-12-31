@@ -594,8 +594,15 @@ questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); toggl
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
 rewardsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(rewardsPanel) end)
 local function anyPanelOpen()
-	return shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible
-		or (settings._ref and settings._ref.workerPanel and settings._ref.workerPanel.Visible) or false
+	if shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible
+		or (settings._ref and settings._ref.workerPanel and settings._ref.workerPanel.Visible) then return true end
+	-- DEEP-H: dialogue + HOW-TO + worker card were missing (cast fired behind them)
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Visible and (d.Name == "DialogueCard" or d.Name == "DeepHowToCard"
+			or d.Name == "WorkerCard") then return true end
+	end end
+	return false
 end
 -- click-away backdrop + Esc: panels can never stick open
 do

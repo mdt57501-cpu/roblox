@@ -6869,3 +6869,65 @@ print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. 
 	end
 	print("[DeepG] fishing detail ready")
 end)()
+
+-- ===== DEEP-H detail loops x3 (off-deck water / deck edge, non-collide) =====
+;(function()
+ local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
+ local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
+ local NAVY=Color3.fromRGB(24,42,84)
+ -- H1 modeled sailboat west water: hull, stripes, mast, sails, rigging, crew bench
+ do local x,z=-34,30
+  ball(world,"HBoatHull",Vector3.new(7.5,4.2,20),Vector3.new(x,-1.2,z),CORAL,Enum.Material.Wood,false)
+  ball(world,"HBoatStripe",Vector3.new(7.9,1.1,20.4),Vector3.new(x,0.35,z),CREAM,Enum.Material.Wood,false)
+  part(world,"HBoatDeck",Vector3.new(6.4,0.6,17),Vector3.new(x,1.15,z),Color3.fromRGB(196,150,96),Enum.Material.WoodPlanks,false)
+  wedge(world,"HBoatBow",Vector3.new(6.8,3.6,5.5),Vector3.new(x,-0.4,z+11.5),CORAL,Enum.Material.Wood,false,Vector3.new(0,180,0))
+  cyl(world,"HBoatMast",19,0.65,Vector3.new(x,10.5,z+1),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
+  part(world,"HBoatBoom",Vector3.new(0.4,0.4,10.5),Vector3.new(x,3.4,z-3.6),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
+  for i=0,4 do -- striped mainsail segments (tapered)
+   part(world,"HBoatSail",Vector3.new(0.22,3.1,9.6-i*1.7),Vector3.new(x,5.2+i*3.05,z-3.4+i*0.85),i%2==0 and CREAM or TEAL,Enum.Material.Fabric,false) end
+  for i=0,3 do
+   part(world,"HBoatJib",Vector3.new(0.22,3.4,6.8-i*1.5),Vector3.new(x,5.6+i*3.3,z+5.6-i*0.75),i%2==0 and GOLD or CREAM,Enum.Material.Fabric,false) end
+  beam(world,"HBoatRigF",Vector3.new(x,19.6,z+1),Vector3.new(x,2.2,z+12.8),0.16,NAVY,Enum.Material.Fabric,false)
+  beam(world,"HBoatRigB",Vector3.new(x,19.6,z+1),Vector3.new(x,2.2,z-9.5),0.16,NAVY,Enum.Material.Fabric,false)
+  part(world,"HBoatFlag",Vector3.new(0.18,1.7,3.6),Vector3.new(x,20.4,z-0.8),CORAL,Enum.Material.Fabric,false)
+  for _,s in ipairs({-1,1}) do
+   part(world,"HBoatBench",Vector3.new(1.6,0.5,7),Vector3.new(x+s*2.3,1.9,z-4),Color3.fromRGB(150,104,62),Enum.Material.Wood,false)
+   ball(world,"HBoatBuoy",Vector3.new(1.5,1.5,1.5),Vector3.new(x+s*5.2,-1.7,z+6),s<0 and GOLD or TEAL,Enum.Material.SmoothPlastic,false) end
+  part(world,"HBoatCrate",Vector3.new(3,2.2,3),Vector3.new(x,2.6,z-7.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false)
+  for i=1,4 do ball(world,"HBoatFish",Vector3.new(0.8,0.6,2.2),Vector3.new(x-0.8+(i%2)*1.6,3.95,z-8.2+math.floor(i/2)*1.4),Color3.fromRGB(140,200,230),Enum.Material.SmoothPlastic,false) end
+ end
+ -- H2 fish-market stall east deck edge: awning, counter, iced fish, scales, crates
+ do local x,z=10.5,26
+  for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
+   part(world,"HStallPost",Vector3.new(0.55,8.6,0.55),Vector3.new(x+s[1]*4.6,4.3,z+s[2]*3.2),Color3.fromRGB(120,80,48),Enum.Material.Wood,false) end
+  for i=0,7 do part(world,"HStallAwning",Vector3.new(1.55,0.3,8.6),Vector3.new(x-5.4+i*1.55,9.0,z),i%2==0 and TEAL or CREAM,Enum.Material.Fabric,false,0,Vector3.new(0,0,7)) end
+  part(world,"HStallCounter",Vector3.new(10.4,2.6,4.6),Vector3.new(x,1.9,z+1.2),Color3.fromRGB(176,124,76),Enum.Material.WoodPlanks,false)
+  part(world,"HStallIce",Vector3.new(9.8,0.55,4.0),Vector3.new(x,3.45,z+1.2),Color3.fromRGB(225,246,255),Enum.Material.Glass,false,0.15)
+  local fishCols={Color3.fromRGB(140,200,230),Color3.fromRGB(255,150,120),Color3.fromRGB(255,205,90),Color3.fromRGB(170,230,180)}
+  for i=1,10 do local fx=x-4.2+(i-1)%5*2.1; local fz=z+0.2+math.floor((i-1)/5)*2.0
+   ball(world,"HStallFish",Vector3.new(0.85,0.55,2.5),Vector3.new(fx,3.95,fz),fishCols[1+i%4],Enum.Material.SmoothPlastic,false)
+   wedge(world,"HStallTail",Vector3.new(1.0,0.4,0.9),Vector3.new(fx,3.95,fz-1.6),fishCols[1+i%4],Enum.Material.SmoothPlastic,false)
+   ball(world,"HStallEye",Vector3.new(0.3,0.3,0.3),Vector3.new(fx+0.35,4.2,fz+0.95),NAVY,Enum.Material.SmoothPlastic,false) end
+  cyl(world,"HStallScalePole",4.2,0.35,Vector3.new(x+5.6,5.2,z+1),NAVY,Enum.Material.Metal,false)
+  part(world,"HStallScaleBeam",Vector3.new(4.6,0.3,0.3),Vector3.new(x+5.6,7.3,z+1),NAVY,Enum.Material.Metal,false)
+  for _,s in ipairs({-1,1}) do
+   beam(world,"HStallScaleChain",Vector3.new(x+5.6+s*2.1,7.3,z+1),Vector3.new(x+5.6+s*2.1,5.9,z+1),0.12,NAVY,Enum.Material.Metal,false)
+   cyl(world,"HStallScalePan",0.35,2.3,Vector3.new(x+5.6+s*2.1,5.75,z+1),GOLD,Enum.Material.Metal,false) end
+  for i=0,2 do part(world,"HStallCrate",Vector3.new(3.2,2.0,3.2),Vector3.new(x-7.2,1.0+i*2.05,z+2.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false,0,Vector3.new(0,i*12,0)) end
+ end
+ -- H3 buoy lighthouse + foam arcs east water
+ do local x,z=34,38
+  cyl(world,"HBuoyBase",2.2,7.5,Vector3.new(x,-1.6,z),CORAL,Enum.Material.Metal,false)
+  cyl(world,"HBuoyStripe",1.6,6.2,Vector3.new(x,0.2,z),CREAM,Enum.Material.Metal,false)
+  cyl(world,"HBuoyTower",7.5,3.6,Vector3.new(x,4.6,z),CORAL,Enum.Material.Metal,false)
+  cyl(world,"HBuoyBand",1.4,3.9,Vector3.new(x,6.4,z),CREAM,Enum.Material.Metal,false)
+  ball(world,"HBuoyLamp",Vector3.new(2.6,2.6,2.6),Vector3.new(x,9.6,z),Color3.fromRGB(255,240,170),Enum.Material.Neon,false)
+  wedge(world,"HBuoyRoof",Vector3.new(4.6,2.4,4.6),Vector3.new(x,11.8,z),NAVY,Enum.Material.Metal,false)
+  for i=0,11 do local a=i/12*math.pi*2
+   ball(world,"HBuoyFoam",Vector3.new(2.6,0.55,1.5),Vector3.new(x+math.cos(a)*6.4,-2.0,z+math.sin(a)*6.4),CREAM,Enum.Material.SmoothPlastic,false,0.25) end
+  for i=0,5 do local a=i/6*math.pi*2
+   ball(world,"HBuoyGull",Vector3.new(0.9,0.7,1.9),Vector3.new(x+math.cos(a)*3.4,8.6,z+math.sin(a)*3.4),CREAM,Enum.Material.SmoothPlastic,false)
+   ball(world,"HBuoyGullHead",Vector3.new(0.65,0.65,0.65),Vector3.new(x+math.cos(a)*3.4,9.25,z+math.sin(a)*3.4+0.8),CREAM,Enum.Material.SmoothPlastic,false) end
+ end
+ print("[DeepH] fishing detail ready")
+end)()
