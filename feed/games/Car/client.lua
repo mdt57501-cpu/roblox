@@ -691,8 +691,12 @@ do
 		Visible = false, ZIndex = 9 }, root)
 	PANELSAFE.backdrop = bd
 	PANELSAFE.open = function()
-		return jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible
-			or trophyPanel.Visible or crewPanel.Visible
+		if jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible
+			or trophyPanel.Visible or crewPanel.Visible then return true end
+		for _, d in ipairs(playerGui:GetDescendants()) do
+			if d.Name == "DeepHowToCard" and d.Visible then return true end
+		end
+		return false
 	end
 	PANELSAFE.sync = function() bd.Visible = PANELSAFE.open() end
 	PANELSAFE.closeAll = function()
@@ -2180,6 +2184,24 @@ connect(RunService, "RenderStepped", function()
 				fire("ToolAim", hitPos, true, currentTool)
 			end
 		end
+	elseif state and state.job and not (PANELSAFE and PANELSAFE.open()) then
+		-- DEEP-G aim preview: faint disc at the true tool radius so the
+		-- work patch size reads before pressing (crosshair dot only).
+		local hitPos, hitSurface = aimPoint(false)
+		if hitPos and hitSurface then
+			local r = ({ foam = 1.9, mitt = 1.15, rinse = 1.6, dry = 1.3,
+				clay = 0.95, polish = 1.05, wax = 1.25, wheel = 0.85,
+				vacuum = 1.05, wipe = 1.05 })[currentTool] or 1.1
+			contactDisc.Size = Vector3.new(0.12, r * 2, r * 2)
+			local look = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+			contactDisc.CFrame = CFrame.lookAt(hitPos - look * 0.12, hitPos - look)
+				* CFrame.Angles(0, math.rad(90), 0)
+			contactDisc.Color = TOOL_COLOR[currentTool] or Color3.fromRGB(255, 255, 255)
+			contactDisc.Transparency = 0.78
+			streamBeam.Transparency = 1; splash.Transparency = 1; emitter.Rate = 0
+		else
+			hideFX()
+		end
 	else
 		hideFX()
 	end
@@ -3124,4 +3146,79 @@ refreshHUD()
 		task.spawn(function() while true do task.wait(0.1); onTick() end end)
 	end
 	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()
+
+-- DEEP-G HOW-TO (snow/leaf parity; car had none): glossy button +
+-- hidden-default card + click-away backdrop + Esc, responsive scale.
+;(function()
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+if not player then return end
+local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
+local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false; gui.Parent = guiParent
+local uiScale = Instance.new("UIScale"); uiScale.Parent = gui
+local function fitDeepUI()
+  local cam = workspace.CurrentCamera
+  if cam then
+    local vp = cam.ViewportSize
+    uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1)
+  end
+end
+fitDeepUI()
+pcall(function()
+  workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitDeepUI)
+end)
+local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = o end
+local function stroke(o, col, th) local s = Instance.new("UIStroke"); s.Color = col; s.Thickness = th or 3; s.Parent = o end
+local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
+btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -142)
+btn.BackgroundColor3 = Color3.fromRGB(139, 92, 246); btn.TextColor3 = Color3.fromRGB(255,255,255)
+btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
+btn.AutoButtonColor = true; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
+local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
+backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
+backdrop.BackgroundColor3 = Color3.fromRGB(8, 14, 22)
+backdrop.BackgroundTransparency = 0.45; backdrop.BorderSizePixel = 0
+backdrop.AutoButtonColor = false; backdrop.Visible = false
+backdrop.ZIndex = 1; backdrop.Parent = gui
+local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
+card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
+card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
+head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
+head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
+head.Text = "CAR DETAILING - HOW TO PLAY"; head.Parent = card
+local body = Instance.new("TextLabel"); body.Size = UDim2.new(1, -36, 0, 196)
+body.Position = UDim2.fromOffset(18, 66); body.BackgroundTransparency = 1
+body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.fromRGB(245,240,228)
+body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
+body.TextYAlignment = Enum.TextYAlignment.Top
+body.Text = table.concat({
+    "1. Follow the GREEN arrows to the job board.",
+    "2. Pick a QUICK one-car job first, then BIG.",
+    "3. Hold LEFT CLICK + drag each tool on the car:",
+    "    FOAM > MITT > RINSE > DRY, in that order.",
+    "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
+    "5. WORKERS: hire helpers, check stars + stats,",
+    "    then HIRE / ASSIGN with the big clear buttons."
+  }, "\n")
+body.Parent = card
+local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
+close.Size = UDim2.fromOffset(190, 56); close.AnchorPoint = Vector2.new(0.5, 1)
+close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(44,190,96)
+close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
+close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
+corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
+local function setCard(v) card.Visible = v; backdrop.Visible = v end
+btn.Activated:Connect(function() setCard(not card.Visible) end)
+close.Activated:Connect(function() setCard(false) end)
+backdrop.Activated:Connect(function() setCard(false) end)
+local UIS2 = game:GetService("UserInputService")
+if UIS2.InputBegan then UIS2.InputBegan:Connect(function(input)
+  if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+end) end
+print("[DeepUI] how-to button/card ready")
 end)()

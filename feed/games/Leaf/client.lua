@@ -3174,7 +3174,12 @@ end
 local function updateSprayHeld()
 	local want = mouseHeld or touchHeld
 	if want and not blowing then
+		-- DEEP-G: no blowing behind HOW-TO card / WorkerE overlay
+		-- (inlined: main chunk is at the local-register cap)
 		if openPanel then return end
+		for _, d in ipairs(playerGui:GetDescendants()) do
+			if (d.Name == "DeepHowToCard" or d.Name == "WorkerE_Hidden") and d.Visible then return end
+		end
 		if not tryEquipWand() then
 			showToast("Equip your leaf blower first (tool slot).")
 			mouseHeld, touchHeld = false, false
@@ -5367,6 +5372,7 @@ end)()
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -5540,7 +5546,7 @@ body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
     "1. Follow the GREEN arrows to the job board.",
     "2. Pick a QUICK yard first, then a BIG yard.",
-    "3. Hold LEFT CLICK to blow leaves into the pile.",
+    "3. Hold LEFT CLICK: herd leaves onto a TARP, then bag it.",
     "4. Hold E to talk / use prompts. T = dialogue.",
     "5. WORKERS button: hire helpers, check stars + stats,",
     "    then HIRE / ASSIGN with the big clear buttons."
@@ -5552,8 +5558,21 @@ close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.from
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
-btn.Activated:Connect(function() card.Visible = not card.Visible end)
-close.Activated:Connect(function() card.Visible = false end)
+local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
+backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
+backdrop.BackgroundColor3 = Color3.fromRGB(8, 14, 22)
+backdrop.BackgroundTransparency = 0.45; backdrop.BorderSizePixel = 0
+backdrop.AutoButtonColor = false; backdrop.Visible = false
+backdrop.ZIndex = 1; backdrop.Parent = gui
+card.ZIndex = 2
+local function setCard(v) card.Visible = v; backdrop.Visible = v end
+btn.Activated:Connect(function() setCard(not card.Visible) end)
+close.Activated:Connect(function() setCard(false) end)
+backdrop.Activated:Connect(function() setCard(false) end)
+local UIS2 = game:GetService("UserInputService")
+if UIS2.InputBegan then UIS2.InputBegan:Connect(function(input)
+  if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+end) end
 -- bright green objective chevrons (client-only, non-collide)
 local chevs = {}
 for i = 1, 8 do

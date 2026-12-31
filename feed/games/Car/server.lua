@@ -4093,6 +4093,43 @@ local function siteProps(parent, owner, seed)
 	end
 	speckle(parent, 0, 10, 70, 55, 0.16, 16,
 		{ Color3.fromRGB(150, 154, 158), Color3.fromRGB(166, 170, 174) }, Enum.Material.Concrete, seed, 0.18, 0.42)
+	-- DEEP-G detailing shelf station (render loop 1: grey pad, gear
+	-- read as scattered buckets): framed shelves, labeled-look bottles
+	-- with caps, folded towel stacks, spray bottles. Visual-only.
+	local shx, shz = -36, -14 -- NW pad corner: in arrival eye frame (E side was out of frame)
+	for _, px in ipairs({ -3.4, 3.4 }) do
+		box(parent, shx + px, 3.4, shz, 0.45, 6.8, 0.45, C.metal,
+			Enum.Material.Metal, 0, { name = "DeepGShelfPost", query = false })
+		box(parent, shx + px, 3.4, shz + 2.2, 0.45, 6.8, 0.45, C.metal,
+			Enum.Material.Metal, 0, { name = "DeepGShelfPost", query = false })
+	end
+	local bottleCols = { Color3.fromRGB(52, 140, 255), Color3.fromRGB(255, 128, 32),
+		Color3.fromRGB(44, 190, 96), Color3.fromRGB(214, 64, 140),
+		Color3.fromRGB(255, 196, 64), Color3.fromRGB(120, 90, 220) }
+	for lvl = 0, 2 do
+		local sy = 1.1 + lvl * 2.15
+		box(parent, shx, sy, shz + 1.1, 7.6, 0.32, 2.9, C.wood,
+			Enum.Material.WoodPlanks, 0, { name = "DeepGShelfBoard", query = false })
+		for i = 1, 4 do
+			local bx = shx - 2.7 + (i - 1) * 1.8
+			P(parent, Vector3.new(1.35, 0.78, 0.78),
+				CFrame.new(bx, sy + 0.85, shz + 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+				bottleCols[((lvl * 4 + i) % 6) + 1], Enum.Material.SmoothPlastic,
+				{ name = "DeepGBottle", shape = Enum.PartType.Cylinder, query = false })
+			box(parent, bx, sy + 1.68, shz + 0.7, 0.42, 0.34, 0.42,
+				Color3.fromRGB(30, 34, 44), Enum.Material.SmoothPlastic, 0,
+				{ name = "DeepGBottleCap", query = false })
+			box(parent, bx, sy + 0.85, shz + 0.24, 0.62, 0.8, 0.1,
+				Color3.fromRGB(245, 240, 228), Enum.Material.SmoothPlastic, 0,
+				{ name = "DeepGBottleLabel", query = false })
+		end
+		box(parent, shx + 2.9, sy + 0.62, shz + 1.7, 1.7, 0.55, 1.5,
+			bottleCols[lvl + 1], Enum.Material.Fabric, 8,
+			{ name = "DeepGFoldedTowel", query = false })
+	end
+	box(parent, shx, 7.15, shz + 1.1, 8.2, 0.4, 3.4, C.teal,
+		Enum.Material.SmoothPlastic, 0, { name = "DeepGShelfCanopy", query = false })
+	sign(parent, shx, 6.15, shz - 0.35, 7.4, 1.5, 180, "DETAIL GEAR", nil, C.navy)
 end
 local function buildDrivewaySite(parent, job, owner)
 	local m = model(parent, "DrivewaySite")

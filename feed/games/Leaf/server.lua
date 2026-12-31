@@ -7485,6 +7485,50 @@ local function dressSiteEdges(folder, site, seed)
 		maxX - minX - 30, 5, 0.1, 22,
 		{ Color3.fromRGB(140, 92, 48), Color3.fromRGB(96, 64, 36), leafCols[3] },
 		Enum.Material.Ground, seed + 47, 0.35, 0.8)
+	-- DEEP-G scarecrow + cider crates, rim opposite the entry side:
+	-- a modeled silhouette the eye lands on across the flat lawn.
+	local scx = (minX + maxX) / 2
+	local scz = entryZ < (minZ + maxZ) / 2 and maxZ - 17 or minZ + 17
+	if clearOfEntry(scx, scz) then
+		box(folder, scx, 3.4, scz, 0.45, 6.8, 0.45, Color3.fromRGB(110, 78, 48),
+			Enum.Material.Wood, 0, { name = "DeepGScarePost", query = false })
+		box(folder, scx, 5.6, scz, 6.4, 0.4, 0.4, Color3.fromRGB(110, 78, 48),
+			Enum.Material.Wood, 0, { name = "DeepGScareCrossbar", query = false })
+		box(folder, scx, 4.6, scz, 2.6, 3.4, 1.5, Color3.fromRGB(214, 96, 40),
+			Enum.Material.Fabric, 0, { name = "DeepGScareShirt", query = false })
+		for _, side in ipairs({ -1, 1 }) do
+			box(folder, scx + side * 2.2, 5.5, scz, 2.4, 1.15, 1.15,
+				Color3.fromRGB(196, 84, 36), Enum.Material.Fabric, side * 8,
+				{ name = "DeepGScareSleeve", query = false })
+			box(folder, scx + side * 3.55, 5.35, scz, 0.9, 0.7, 0.7,
+				Color3.fromRGB(232, 196, 110), Enum.Material.Grass, side * 20,
+				{ name = "DeepGScareStrawHand", query = false, shape = Enum.PartType.Ball })
+			box(folder, scx + side * 0.75, 1.9, scz, 1.05, 3.0, 1.05,
+				Color3.fromRGB(62, 84, 128), Enum.Material.Fabric, side * 5,
+				{ name = "DeepGScareLeg", query = false })
+		end
+		box(folder, scx, 7.15, scz, 1.85, 1.7, 1.85, Color3.fromRGB(238, 196, 140),
+			Enum.Material.Fabric, 0,
+			{ name = "DeepGScareHead", query = false, shape = Enum.PartType.Ball })
+		box(folder, scx, 8.15, scz, 3.4, 0.32, 3.4, Color3.fromRGB(232, 196, 110),
+			Enum.Material.Grass, 0,
+			{ name = "DeepGScareHatBrim", query = false, shape = Enum.PartType.Cylinder })
+		box(folder, scx, 8.75, scz, 1.9, 1.0, 1.9, Color3.fromRGB(214, 170, 84),
+			Enum.Material.Grass, 0, { name = "DeepGScareHatTop", query = false })
+		for i = 0, 2 do -- cider crates + apples beside him
+			local cx2 = scx + 6.5 + (i % 2) * 3.1
+			local cz2 = scz + math.floor(i / 2) * 3.0
+			box(folder, cx2, 1.05 + math.floor(i / 2) * 0, cz2, 2.9, 2.1, 2.9,
+				Color3.fromRGB(150, 104, 62), Enum.Material.WoodPlanks, i * 14,
+				{ name = "DeepGCiderCrate", query = false })
+			for j = 1, 4 do
+				box(folder, cx2 - 0.8 + (j % 2) * 1.6, 2.35, cz2 - 0.7 + math.floor(j / 3) * 1.4,
+					0.95, 0.9, 0.95, j % 2 == 0 and Color3.fromRGB(214, 48, 44)
+						or Color3.fromRGB(140, 196, 64), Enum.Material.SmoothPlastic, 0,
+					{ name = "DeepGApple", query = false, shape = Enum.PartType.Ball })
+			end
+		end
+	end
 end
 
 local function buildSiteInstance(owner, template, slot)
