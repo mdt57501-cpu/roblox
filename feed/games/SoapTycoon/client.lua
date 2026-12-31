@@ -412,8 +412,19 @@ end)
 local mouse=player:GetMouse()
 UIS.InputBegan:Connect(function(input,processed)
 	if processed then return end
-	if input.KeyCode==Enum.KeyCode.Escape then shopP.Visible=false; questP.Visible=false; setP.Visible=false; return end -- DEEP-G stuck-panel guard
-	if shopP.Visible or questP.Visible or setP.Visible then return end -- DEEP-G no world clicks through open panels
+	-- DEEP-H: WorkerE dialogue/worker/manage panels were NOT in this guard
+	-- (world clicks fired through them; Esc never closed them)
+	local overlayOpen=false
+	for _,d in ipairs(playerGui:GetDescendants()) do
+		if d.Visible and (d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" or d.Name=="WorkerE_Manage") then overlayOpen=true end
+	end
+	if input.KeyCode==Enum.KeyCode.Escape then shopP.Visible=false; questP.Visible=false; setP.Visible=false
+		for _,d in ipairs(playerGui:GetDescendants()) do
+			if d.Name=="WorkerE_Hidden" then d.Visible=false end
+			if d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" then d.Visible=false end
+		end
+		return end
+	if shopP.Visible or questP.Visible or setP.Visible or overlayOpen then return end
 	if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
 		local t=mouse.Target
 		if t then

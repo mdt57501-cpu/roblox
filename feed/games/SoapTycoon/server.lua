@@ -1507,3 +1507,58 @@ print("[SoapTycoon] server ready, plots=4 stations="..#STATIONS)
 	for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n0 += 1; d.CanCollide=(d.Name=="GMascotBase" or d.Name=="GMascotTrim"); d.CanQuery=false end end
 	print(string.format("DEEP-G soap detail parts=%d", n0))
 end)()
+
+-- ===== DEEP-H detail loops x3 (shared plaza; start plot untouched) =====
+;(function()
+ local world=WS:FindFirstChild("SoapWorld") or WS
+ local g=Instance.new("Model"); g.Name="DeepHPlaza"; g.Parent=world
+ -- H1 bubble fountain west plaza: tiered basins, falling bubble streams
+ do local x,z=-24,56
+  cyl(g,"HFountBase",5.2,1.6,x,0.8,z,PAL.sky,Enum.Material.Marble,{roll=0})
+  cyl(g,"HFountBasin",4.4,1.1,x,1.9,z,PAL.teal,Enum.Material.Marble,{roll=0})
+  cyl(g,"HFountWater",3.9,0.5,x,2.55,z,C(170,235,255),Enum.Material.Glass,{roll=0,transparency=0.25})
+  cyl(g,"HFountStem",0.9,5.5,x,5.2,z,PAL.purple,Enum.Material.Marble,{roll=0})
+  cyl(g,"HFountTop",2.6,0.9,x,8.2,z,PAL.pink,Enum.Material.Marble,{roll=0})
+  ball(g,"HFountOrb",2.3,x,10.1,z,C(215,248,255),Enum.Material.Glass,{transparency=0.3})
+  ball(g,"HFountCore",1.2,x,10.1,z,PAL.sunny,Enum.Material.Neon)
+  for i=0,11 do local a=i/12*6.283
+   ball(g,"HFountBubble",0.85+(i%3)*0.3,x+math.cos(a)*3.6,3.4+(i%4)*1.15,z+math.sin(a)*3.6,C(225,250,255),Enum.Material.Glass,{transparency=0.35})
+   ellip(g,"HFountPetal",1.3,0.5,1.3,x+math.cos(a)*5.6,0.7,z+math.sin(a)*5.6,({PAL.pink,PAL.sunny,PAL.purple,PAL.coral})[1+i%4],Enum.Material.SmoothPlastic) end
+ end
+ -- H2 soap-bar market cart east plaza: striped canopy, stacked bars, jars, wheels
+ do local x,z=24,56
+  box(g,"HCartBody",11,3.4,6,x,3.2,z,PAL.wood,Enum.Material.WoodPlanks)
+  box(g,"HCartCounter",11.8,0.6,6.8,x,5.15,z,PAL.darkwood,Enum.Material.Wood)
+  for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
+   cyl(g,"HCartPost",0.35,7.5,x+s[1]*5.2,8.6,z+s[2]*3.1,PAL.darkwood,Enum.Material.Wood,{roll=0})
+   local w=cyl(g,"HCartWheel",1.7,0.7,x+s[1]*4.4,1.7,z+s[2]*3.3,PAL.dark,Enum.Material.Rubber,{pitch=90,roll=0})
+   cyl(g,"HCartHub",0.65,0.85,x+s[1]*4.4,1.7,z+s[2]*3.3,PAL.sunny,Enum.Material.Metal,{pitch=90,roll=0}) end
+  for i=0,8 do box(g,"HCartCanopy",1.55,0.35,8.6,x-6.2+i*1.55,12.6,z,i%2==0 and PAL.pink or PAL.white,Enum.Material.Fabric,{roll=7}) end
+  for i=0,8 do ball(g,"HCartScallop",1.45,x-6.2+i*1.55,11.9,z+4.25,i%2==0 and PAL.pink or PAL.white,Enum.Material.Fabric) end
+  local barCols={PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD,PAL.pink,PAL.mint}
+  for r=0,2 do for i=0,4 do
+   box(g,"HCartSoap",2.3,0.95,1.55,x-4.4+i*2.2,6.0+r*1.0,z+1.7,barCols[1+(i+r)%6],Enum.Material.SmoothPlastic,{yaw=(i+r)%2*10-5})
+   box(g,"HCartSoapBand",0.65,1.0,1.6,x-4.4+i*2.2,6.0+r*1.0,z+1.7,PAL.white,Enum.Material.Fabric,{yaw=(i+r)%2*10-5}) end end
+  for i=0,4 do
+   cyl(g,"HCartJar",0.85,2.3,x-4.4+i*2.2,6.6,z-1.9,C(215,248,255),Enum.Material.Glass,{roll=0,transparency=0.3})
+   ball(g,"HCartJarBub",1.15,x-4.4+i*2.2,6.9,z-1.9,barCols[1+i%6],Enum.Material.SmoothPlastic)
+   cyl(g,"HCartJarLid",0.95,0.45,x-4.4+i*2.2,7.95,z-1.9,PAL.sunny,Enum.Material.Metal,{roll=0}) end
+  sign(g,"FRESH SOAP!",9,2.0,x,10.2,z+3.6,PAL.purple,PAL.white,0)
+ end
+ -- H3 scent-garden arch + lavender rows south plaza (approach sides)
+ do
+  for _,s in ipairs({-1,1}) do
+   box(g,"HArchPost",1.6,13,1.6,s*13,6.5,82,PAL.teal,Enum.Material.Wood)
+   ball(g,"HArchBall",2.0,s*13,13.8,82,PAL.sunny,Enum.Material.Neon) end
+  for i=0,12 do local t=i/12; local x=-13+t*26; local y=13.2+math.sin(t*3.14159)*3.4
+   ball(g,"HArchBubble",1.5+(i%3)*0.45,x,y,82,C(225,250,255),Enum.Material.Glass,{transparency=0.3})
+   ball(g,"HArchDot",0.8,x,y,80.7,({PAL.coral,PAL.orange,PAL.sunny,PAL.mint,PAL.sky,PAL.purple})[1+i%6],Enum.Material.Neon) end
+  sign(g,"SOAP PLAZA",10,2.2,0,15.4,82,PAL.coral,PAL.white,0)
+  for i=0,7 do for _,s in ipairs({-1,1}) do local x=s*(17+(i%2)*3.4); local z=88-i*4.6
+   cyl(g,"HLavStem",0.16,2.6,x,1.3,z,C(46,160,80),Enum.Material.Grass,{roll=0})
+   ellip(g,"HLavHead",1.05,2.3,1.05,x,3.6,z,PAL.purple,Enum.Material.Grass)
+   ball(g,"HLavTip",0.7,x,4.9,z,PAL.pink,Enum.Material.SmoothPlastic) end end
+ end
+ local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false; d.CastShadow=false end end
+ print(string.format("DEEP-H soap detail parts=%d",n))
+end)()
