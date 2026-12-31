@@ -205,11 +205,17 @@ local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 
+-- DEEP5 streaming guard parity: serialized false in .rbxlx, but paste
+-- scripts into a place with streaming ON would teleport players into
+-- unloaded private sites. Attempt runtime off + warn loudly.
+pcall(function() Workspace.StreamingEnabled = false end)
+if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
+
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 remotes.Parent = ReplicatedStorage
 local R = {}
-for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleFoam", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "SprayFX", "DirtInit", "DirtStroke", "DirtClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "DirtStrokeBatch", "Prestige" }) do
+for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleFoam", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "SprayFX", "DirtInit", "DirtStroke", "DirtClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "DirtStrokeBatch", "Prestige", "WorkerAction" }) do
 	local ev = Instance.new("RemoteEvent")
 	ev.Name = name
 	ev.Parent = remotes
@@ -6063,6 +6069,97 @@ function CONFIG.buildDeep3(hub)
 	end
 end
 
+
+-- DEEP5 detail loop: spawn read. Render critique (deep4 spawn):
+-- foreground pedestals/planters dominate, board sits at frame edge,
+-- no focal gateway, horizon balloons absent. Adds spawn medallion,
+-- wash-arch gateway over the spawn->board path, foam bubbles,
+-- rainbow balloons on the horizon. Visual only, off-lane collide.
+function CONFIG.buildDeep5(hub)
+  local m = model(hub, "Deep5")
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  local teal = Color3.fromRGB(0,190,200)
+  -- spawn medallion: concentric rings + droplet centre (flat, walk-over)
+  for i, r in ipairs({ 6, 4.7, 3.4 }) do -- LOOP3 in-frame medallion
+    P(m, Vector3.new(0.14, r * 2, r * 2),
+      CFrame.new(6, 0.5 + i * 0.02, 54) * CFrame.Angles(0, 0, math.rad(90)),
+      ({ teal, C.white, Color3.fromRGB(255,196,40) })[i],
+      Enum.Material.SmoothPlastic,
+      { name = "Deep5Medallion", shape = Enum.PartType.Cylinder, query = false, refl = 0.25 })
+  end
+  P(m, Vector3.new(2.2, 3.4, 2.2), CFrame.new(6, 0.62, 54),
+    Color3.fromRGB(70,190,255), Enum.Material.SmoothPlastic,
+    { name = "Deep5Droplet", mesh = "cone", query = false, refl = 0.35, transp = 0.15 })
+  -- wash arch over spawn(0,58)->board(17,52) path, midpoint (8,55)
+  local pillars = { { 15.2, 59.6 }, { 10.8, 47.4 } } -- LOOP3 narrower arch
+  for pi, pp in ipairs(pillars) do
+    box(m, pp[1], 0.6, pp[2], 3.4, 1.2, 3.4, C.concrete, Enum.Material.Concrete, 0,
+      { name = "Deep5ArchBase", collide = true, shadow = true })
+    box(m, pp[1], 6.4, pp[2], 1.7, 10.6, 1.7,
+      pi == 1 and Color3.fromRGB(20,110,200) or teal, Enum.Material.Metal, 0,
+      { name = "Deep5ArchPillar", collide = true, shadow = true, refl = 0.2 })
+    for i, c in ipairs(cols) do -- rainbow nozzle stack on pillar face
+      P(m, Vector3.new(0.95, 1.35, 0.95),
+        CFrame.new(pp[1], 2.6 + i * 1.45, pp[2] + 1.15),
+        c, Enum.Material.SmoothPlastic,
+        { name = "Deep5ArchNozzle", mesh = "cone", query = false, refl = 0.3 })
+    end
+    P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(pp[1], 12.6, pp[2]),
+      Color3.fromRGB(255,196,40), Enum.Material.SmoothPlastic,
+      { name = "Deep5ArchCap", shape = Enum.PartType.Ball, query = false, refl = 0.3 })
+  end
+  local a = Vector3.new(pillars[1][1], 11.9, pillars[1][2])
+  local b = Vector3.new(pillars[2][1], 11.9, pillars[2][2])
+  P(m, Vector3.new(1.1, 1.1, (b - a).Magnitude),
+    CFrame.lookAt((a + b) / 2, b), Color3.fromRGB(20,60,130),
+    Enum.Material.Metal, { name = "Deep5ArchBar", shadow = true, refl = 0.2 })
+  for i = 0, 6 do -- foam bubbles hanging off the arch bar
+    local t = i / 6
+    local pos = a:Lerp(b, t)
+    P(m, Vector3.new(1.1, 1.1, 1.1), -- LOOP2 foam smaller
+      CFrame.new(pos.X, pos.Y - 1.15 - (i % 2) * 0.5, pos.Z),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep5ArchFoam", shape = Enum.PartType.Ball, query = false, transp = 0.25, refl = 0.4 })
+  end
+  sign(m, 13, 12.6, 53.5, 11, 2.4, 180, "WASH CREW", "jobs - shop - upgrades",
+    Color3.fromRGB(0,150,190), C.white)
+  -- foam bubble clusters at medallion edge
+  for i = 1, 10 do
+    local ang = i / 10 * math.pi * 2
+    local r = 7.2 + (i % 3) * 0.8
+    local s = 0.9 + (i % 4) * 0.35
+    P(m, Vector3.new(s, s, s),
+      CFrame.new(6 + math.cos(ang) * r, 0.6 + s / 2, 54 + math.sin(ang) * r),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep5Foam", shape = Enum.PartType.Ball, query = false, transp = 0.3, refl = 0.4 })
+  end
+  -- rainbow balloons, NW + NE horizon (modeled: envelope stripes,
+  -- basket, ropes) -- vibrant focal points, not slabs
+  for bi, bp in ipairs({ { -130, 58, -150, 15 }, { 150, 70, -170, 11 } }) do
+    local bx, by, bz, br = bp[1], bp[2], bp[3], bp[4]
+    for i = 0, 5 do
+      local ang = i / 6 * math.pi * 2
+      P(m, Vector3.new(br * 1.15, br * 1.7, br * 0.62),
+        CFrame.new(bx + math.cos(ang) * br * 0.42, by, bz + math.sin(ang) * br * 0.42)
+          * CFrame.Angles(0, -ang, 0),
+        cols[(i + bi) % 6 + 1], Enum.Material.Fabric,
+        { name = "Deep5Balloon", shape = Enum.PartType.Ball, query = false })
+    end
+    box(m, bx, by - br * 1.25, bz, 4.6, 3.6, 4.6, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep5Basket", query = false, shadow = true })
+    for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+      local top = Vector3.new(bx + sx * br * 0.5, by - br * 0.55, bz + sz * br * 0.5)
+      local bot = Vector3.new(bx + sx * 2.1, by - br * 1.25 + 1.8, bz + sz * 2.1)
+      P(m, Vector3.new(0.22, 0.22, (bot - top).Magnitude),
+        CFrame.lookAt((top + bot) / 2, bot), C.woodDark, Enum.Material.Wood,
+        { name = "Deep5BalloonRope", query = false })
+    end end
+  end
+end
+
+
 local function buildHub()
 	local hub = model(world, "Hub")
 	local prevWorld = world
@@ -6264,6 +6361,7 @@ local function buildHub()
 	CONFIG.buildHubDetailWave(hub) -- 2026-12-31 Bobby Play detail wave
 	CONFIG.buildMarketStalls(hub) -- Bobby reference bar: dense vibrant stalls
 	CONFIG.buildDeep3(hub) -- DEEP3 spawn/horizon wave
+	CONFIG.buildDeep5(hub) -- DEEP5 spawn medallion/arch/balloons
 	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans
@@ -8243,6 +8341,49 @@ end
 ---------------------------------------------------------------- PLAYER DATA
 -- (playerData forward-declared near the top for prompt handlers)
 
+
+-- DEEP5 real workers (was: client-only session helpers, wage never
+-- charged, no benefit -- a fake HIRE button). Server-authoritative,
+-- persisted, bounded passive net (payback ~2h, well under active
+-- play); best-role assignment +25%. Same pattern as Pizza/Trash.
+CONFIG.WORKER_ROLES = "Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"
+CONFIG.WORKERS = {
+	{ id = "w1", name = "Dex the Rinse Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
+		cost = 1500, wage = 14, earn = 21, best = "Foam Hand" },
+	{ id = "w2", name = "Mara the Nozzle Pro", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 5000, wage = 34, earn = 53, best = "Nozzle Pro" },
+	{ id = "w3", name = "Vince the Lead Washer", stars = 5, speed = 90, skill = 94, stamina = 88,
+		cost = 15000, wage = 88, earn = 146, best = "Lead Washer" },
+}
+function CONFIG.workerNet(def, role)
+	local earn = def.earn * (role == def.best and 1.25 or 1)
+	return math.floor(earn + 0.5) - def.wage
+end
+function CONFIG.sanitizeWorkers(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for _, def in ipairs(CONFIG.WORKERS) do
+			local w = raw[def.id]
+			if type(w) == "table" and w.hired == true then
+				local role = def.best
+				for _, r in ipairs(CONFIG.WORKER_ROLES) do if w.role == r then role = r end end
+				out[def.id] = { hired = true, role = role }
+			end
+		end
+	end
+	return out
+end
+function CONFIG.workerDefsPayload()
+	local out = {}
+	for _, def in ipairs(CONFIG.WORKERS) do
+		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
+			speed = def.speed, skill = def.skill, stamina = def.stamina,
+			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
+			netBest = CONFIG.workerNet(def, def.best) }
+	end
+	return out
+end
+
 local function defaultData()
 	return {
 		coins = 0, level = 1, xp = 0,
@@ -8263,6 +8404,7 @@ local function defaultData()
 			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
 		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false,
+		workers = {}, -- DEEP5 real crew (persisted)
 	}
 end
 
@@ -8621,6 +8763,7 @@ function sendState(player)
 			minLevel = CONFIG.Prestige.MinLevel },
 		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
 		career = careerFor(d),
+		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
 	})
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
@@ -8657,7 +8800,7 @@ local function serialize(d, releasing)
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
 		prestige = d.prestige, weekIdx = d.weekIdx,
 		weekProg = d.weekProg, weekDone = d.weekDone,
-		savedJob = d.savedJob,
+		savedJob = d.savedJob, workers = d.workers or {},
 		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
 	}
 end
@@ -8807,6 +8950,7 @@ local function loadData(player)
 	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
 	d.savedJob = validateSavedJob(saved.savedJob)
+	d.workers = CONFIG.sanitizeWorkers(saved.workers)
 	d.tank = tankMax(d)
 	return d
 end
@@ -9418,6 +9562,61 @@ end
 leaveJobFn = leaveJob
 R.LeaveJob.OnServerEvent:Connect(function(player)
 	leaveJob(player)
+end)
+
+
+-- DEEP5 worker hire/fire/assign (server-authoritative, persisted)
+function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
+	local d = playerData[player]; if not d then return end
+	if os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end
+	d.lastWorkerAt = os.clock()
+	local def
+	for _, w in ipairs(CONFIG.WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	d.workers = d.workers or {}
+	local cur = d.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if d.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
+		end
+		d.coins -= def.cost
+		d.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage).", def.name, CONFIG.workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		d.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick a crew role from the card."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, CONFIG.workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
+	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
+end)
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, d in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(CONFIG.WORKERS) do
+				local w = d.workers and d.workers[def.id]
+				if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+			end
+			if total > 0 then
+				d.coins += total
+				d.totalEarned = (d.totalEarned or 0) + total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
 end)
 
 R.Prestige.OnServerEvent:Connect(function(player)

@@ -4787,6 +4787,22 @@ settings.TEX.start = function() -- function scope: 200-local cap
 end
 settings.TEX.start()
 
+-- DEEP5 SPAWN-FIX parity: if a published place has streaming ON
+-- despite the file, keep requesting the area around the player
+-- (hub + teleported private site) so it can never arrive empty.
+task.spawn(function()
+	while true do
+		pcall(function()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and game:GetService("Workspace").StreamingEnabled then
+				game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8)
+			end
+		end)
+		task.wait(4)
+	end
+end)
+
 -- Bobby reference bar: floating +gain popups, glowing objective
 -- trail, close viewmodel feel (FOV kick while spraying).
 settings.gainPopup = function(text, color)
@@ -5241,58 +5257,41 @@ settings.TRAIL.start()
 		end
 		return rows
 	end
-	-- hiring board: named candidates, stars/speed/skill/stamina/wage,
-	-- HIRE / FIRE / ASSIGN in every game. Soap hires/fires go through the
-	-- real server remote (cost + auto rate); jobs games spawn a client
-	-- helper who follows you in their assigned role (session crew board,
-	-- no server economy change -- wage is their per-job asking rate).
-	local CANDIDATES = { "Alex R.", "Jordan M.", "Sam K.", "Riley T.",
-		"Casey L.", "Jamie P.", "Taylor W.", "Morgan D." }
-	local hired = {} -- name -> { role=, model= }
-	local function candStats(i)
-		local h = (i * 37 + CFG.npcSeed * 11) % 97
-		local speed = 2 + (h % 4)
-		local skill = 2 + (math.floor(h / 4) % 4)
-		local stamina = 2 + (math.floor(h / 16) % 4)
-		local starsN = clamp(math.floor((speed + skill + stamina) / 3 + 0.5), 1, 5)
-		return speed, skill, stamina, starsN
+	-- DEEP5 hiring board: REAL server workers (hire cost charged,
+	-- wage/net per minute, persisted). Defs + hired state come from
+	-- the server payload; the helper model follows you while hired.
+	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
+	local function workerRemote()
+		local ok, ev = pcall(function()
+			local rs = game:GetService("ReplicatedStorage")
+			local remotes = rs and rs:FindFirstChild("Remotes")
+			return remotes and remotes:FindFirstChild("WorkerAction")
+		end)
+		return ok and ev or nil
 	end
-	local function workerRow(i, isHired, soapSlot)
-		local name = CANDIDATES[i]
-		local speed, skill, stamina, starsN = candStats(i)
-		local wage = soapSlot and (WORKER_COST[soapSlot] or 0) or (speed + skill + stamina) * 5
-		local role = (hired[name] and hired[name].role) or roleOf[name]
-			or CFG.roles[(i - 1) % #CFG.roles + 1]
-		local lvl = state and tonumber(state.level) or 1
-		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
-			soapSlot = soapSlot, wage = wage,
-			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
-				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
-			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
-			stars = starsN,
-			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
-				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
-			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
-			matchLabel = isHired and "On your crew" or "Acceptance",
+	local function workerRow(def, i)
+		local w = state and state.workers and state.workers[def.id]
+		local isHired = type(w) == "table" and w.hired == true
+		local role = (isHired and w.role) or def.best
+		local coins = state and tonumber(state.coins) or 0
+		return { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,
+			workerId = def.id, wage = def.wage, cost = def.cost, role = role,
+			sub = (isHired and ("HIRED  \u{2022}  " .. role .. "  \u{2022}  net +$" .. (def.netBest or 0) .. "/min best role")
+				or ("Candidate  \u{2022}  best: " .. def.best .. "  \u{2022}  hire $" .. fmtN(def.cost))),
+			mini = string.format("SPD %d  SKL %d  STA %d  wage $%d/min", def.speed, def.skill, def.stamina, def.wage),
+			stars = def.stars,
+			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
+				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
+			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
+			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
-			role = role }
+			note = isHired and ("Earns net after wages every minute online. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
 	end
 	local function crewRows()
 		local rows = {}
-		if CFG.kind == "soap" then
-			if not state then return rows end
-			local n = tonumber(state.workers) or 0
-			for i = 1, 5 do rows[#rows + 1] = workerRow(i, i <= n, i) end
-			return rows
-		end
-		local hiredCount = 0
-		for _ in pairs(hired) do hiredCount += 1 end
-		for i = 1, #CANDIDATES do
-			local isH = hired[CANDIDATES[i]] ~= nil
-			if isH or hiredCount < 3 then rows[#rows + 1] = workerRow(i, isH, nil) end
-		end
+		if not state or not state.workerDefs then return rows end
+		for i, def in ipairs(state.workerDefs) do rows[#rows + 1] = workerRow(def, i) end
 		return rows
 	end
 	local function spawnHelper(row)
@@ -5321,6 +5320,31 @@ settings.TRAIL.start()
 			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
 		corner(tag, 10); stroke(tag, INK, 2)
 		return { model = model, parts = parts, tag = tag, phase = math.random() * 6 }
+	end
+	-- DEEP5: keep helper models in sync with the SAVED crew (spawn on
+	-- join/hire, despawn on fire, retag on assign) -- panel or not.
+	local function syncHelpers()
+		if not state or not state.workerDefs then return end
+		local want = {}
+		for _, def in ipairs(state.workerDefs) do
+			local w = state.workers and state.workers[def.id]
+			if type(w) == "table" and w.hired == true then want[def.name] = { def = def, role = w.role or def.best } end
+		end
+		for name, h in pairs(hired) do
+			if not want[name] then
+				if h.helper then h.helper.model:Destroy() end
+				hired[name] = nil
+			end
+		end
+		for name, e in pairs(want) do
+			if not hired[name] then
+				hired[name] = { role = e.role, id = e.def.id,
+					helper = spawnHelper({ name = name, role = e.role }) }
+			elseif hired[name].role ~= e.role then
+				hired[name].role = e.role
+				if hired[name].helper then hired[name].helper.tag.Text = name .. "\n" .. e.role end
+			end
+		end
 	end
 	local function statRows()
 		local rows = {}
@@ -5399,42 +5423,21 @@ settings.TRAIL.start()
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			local cur = (hired[row.name] and hired[row.name].role) or roleOf[row.name] or row.role
+			if not row.hired then objSub.Text = "Hire " .. row.name .. " first, then ASSIGN a role."; return end
 			local idx = 1
-			for i, r in ipairs(CFG.roles) do if r == cur then idx = i end end
+			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
-			roleOf[row.name] = newRole
-			row.role = newRole
-			if hired[row.name] then
-				hired[row.name].role = newRole
-				if hired[row.name].helper then
-					hired[row.name].helper.tag.Text = row.name .. "\n" .. newRole
-				end
-			end
-			objSub.Text = row.name .. " → " .. newRole
+			local ev = workerRemote()
+			if ev then ev:FireServer("assign", row.workerId, newRole) end
+			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
 			return
 		end
 		if row.worker then
-			if CFG.kind == "soap" then
-				ActionR:FireServer(row.hired and "fire" or "hire")
-				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…")
-				return
-			end
-			if row.hired then
-				local h = hired[row.name]
-				if h and h.helper then h.helper.model:Destroy() end
-				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
-			else
-				local count = 0
-				for _ in pairs(hired) do count += 1 end
-				if count >= 3 then
-					objSub.Text = "Crew full (3) — fire someone first"
-					return
-				end
-				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
-				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"
-			end
+			local ev = workerRemote()
+			if not ev then objSub.Text = "Crew board is still connecting - try again in a sec."; return end
+			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
+			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
+				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
 			return
 		end
 		trackedName = row.name
@@ -5802,6 +5805,7 @@ settings.TRAIL.start()
 				openDlg()
 			end
 		end
+		if tickN % 60 == 0 then syncHelpers() end
 		if panel.Visible and tickN % 60 == 0 then rebuildList() end
 	end
 	if RunService.Heartbeat then
