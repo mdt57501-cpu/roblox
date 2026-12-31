@@ -35,6 +35,22 @@ local QUESTS = {
 	{ id="earn50k",  name="Earn $50,000 total", goal=50000,reward=12000,field="earned" },
 }
 
+-- DEEP-G vibrant lighting in-server (paste mode previously got default
+-- washed lighting; only the .rbxlx carried it). Idempotent.
+do
+	local Lighting = game:GetService("Lighting")
+	Lighting.ClockTime = 14.2; Lighting.Brightness = 2.6
+	Lighting.Ambient = Color3.fromRGB(150,160,180); Lighting.OutdoorAmbient = Color3.fromRGB(170,185,205)
+	Lighting.FogColor = Color3.fromRGB(190,235,255); Lighting.FogStart = 500; Lighting.FogEnd = 1400
+	pcall(function() Lighting.Technology = Enum.Technology.Future end)
+	for _,d in ipairs(Lighting:GetChildren()) do
+		local cn = d.ClassName
+		if cn == "ColorCorrectionEffect" or cn == "BloomEffect" or cn == "Atmosphere" then d:Destroy() end
+	end
+	local cc = Instance.new("ColorCorrectionEffect"); cc.Saturation = 0.42; cc.Contrast = 0.06; cc.Parent = Lighting
+	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.25; bl.Size = 24; bl.Threshold = 0.85; bl.Parent = Lighting
+	local at = Instance.new("Atmosphere"); at.Density = 0.18; at.Color = Color3.fromRGB(200,235,255); at.Decay = Color3.fromRGB(120,190,230); at.Parent = Lighting
+end
 local remotes = Instance.new("Folder"); remotes.Name = "SoapRemotes"; remotes.Parent = RS
 local function remote(n) local r = Instance.new("RemoteEvent"); r.Name = n; r.Parent = remotes; return r end
 local StateR, ActionR, ToastR = remote("State"), remote("Action"), remote("Toast")
@@ -56,7 +72,9 @@ local function part(parent, name, shape, size, pos, color, mat, opts)
 	p.Material = mat or Enum.Material.SmoothPlastic
 	p.Anchored = true
 	p.CanCollide = opts.collide == true
-	p.CanQuery = opts.query ~= false
+	p.CanQuery = opts.action ~= nil or opts.query == true -- DEEP-G: decor never eats LMB clicks
+	p.CanTouch = false
+	p.CastShadow = (opts.transparency or 0) <= 0.4 and size.X <= 34 and size.Z <= 34 and size.Y > 0.7 and size.X*size.Y*size.Z >= 0.9
 	p.Transparency = opts.transparency or 0
 	if opts.yaw then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw), 0) end
 	if opts.pitch then p.CFrame = CFrame.new(pos) * CFrame.Angles(math.rad(opts.pitch), math.rad(opts.yaw or 0), 0) end
@@ -87,7 +105,7 @@ local function beam(parent,name,x1,y1,z1,x2,y2,z2,thick,color,mat,opts)
 	local p = Instance.new("Part")
 	p.Name=name; p.Size=Vector3.new(thick,thick,len); p.Color=color
 	p.Material=mat or Enum.Material.Wood; p.Anchored=true
-	p.CanCollide = opts.collide == true; p.CanQuery = opts.query ~= false
+	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = thick >= 0.45
 	p.Transparency = opts.transparency or 0
 	p.CFrame = CFrame.lookAt((a+b)/2, b)
 	if opts.action then p:SetAttribute("SoapAction", opts.action) end
@@ -99,7 +117,7 @@ local function wedge(parent,name,sx,sy,sz,x,y,z,color,mat,opts)
 	local p = Instance.new("WedgePart")
 	p.Name=name; p.Size=Vector3.new(sx,sy,sz); p.Color=color
 	p.Material=mat or Enum.Material.SmoothPlastic; p.Anchored=true
-	p.CanCollide = opts.collide == true; p.CanQuery = opts.query ~= false
+	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = (opts.transparency or 0) <= 0.4 and sy > 0.7
 	p.Transparency = opts.transparency or 0
 	p.CFrame = CFrame.new(x,y,z) * CFrame.Angles(math.rad(opts.pitch or 0), math.rad(opts.yaw or 0), math.rad(opts.roll or 0))
 	p.Parent = parent
@@ -1018,10 +1036,10 @@ for i=1,4 do buildPlot(i) end
 local function setModelVisible(model, visible)
 	for _,d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
-			if d:GetAttribute("OrigTrans") == nil then d:SetAttribute("OrigTrans", d.Transparency) end
+			if d:GetAttribute("OrigTrans") == nil then d:SetAttribute("OrigTrans", d.Transparency); d:SetAttribute("OrigQuery", d.CanQuery) end
 			d.Transparency = visible and (d:GetAttribute("OrigTrans") or 0) or 1
 			d.CanCollide = visible and d:GetAttribute("OrigCollide") == true
-			d.CanQuery = visible
+			d.CanQuery = visible and d:GetAttribute("OrigQuery") == true -- DEEP-G
 		elseif d:IsA("SurfaceGui") or d:IsA("PointLight") then
 			d.Enabled = visible
 		end
@@ -1137,7 +1155,7 @@ local function refreshPlot(plot)
 		plot.pads[s.id].CanQuery = show
 		if plot.padDecor and plot.padDecor[s.id] then
 			for _,d in ipairs(plot.padDecor[s.id]) do
-				d.Transparency = show and 0 or 1; d.CanQuery = show
+				d.Transparency = show and 0 or 1; d.CanQuery = false -- DEEP-G pad decor must not eat the buy click
 				local g=d:FindFirstChildOfClass("SurfaceGui"); if g then g.Enabled=show end
 			end
 		end
@@ -1429,3 +1447,63 @@ task.spawn(function()
 	end
 end)
 print("[SoapTycoon] server ready, plots=4 stations="..#STATIONS)
+
+-- ===== DEEP-G detail loops x3 (shared plaza, non-collide, no query) =====
+;(function()
+	local world = WS:FindFirstChild("SoapWorld") or WS
+	local g = Instance.new("Model"); g.Name = "DeepGPlaza"; g.Parent = world
+	local n0 = 0
+	-- G1 soap mascot statue on a bubble pedestal (plaza, clear of paths)
+	do local x, z = -18, 62
+		cyl(g,"GMascotBase",4.6,1.6,x,0.8,z,PAL.purple,Enum.Material.Marble,{roll=0})
+		cyl(g,"GMascotTrim",4.9,0.5,x,1.8,z,PAL.sunny,Enum.Material.Metal,{roll=0})
+		box(g,"GMascotBody",6.4,8.6,3.4,x,6.4,z,PAL.soapA,Enum.Material.SmoothPlastic,{yaw=8})
+		box(g,"GMascotSwirl",5.2,1.1,3.7,x,9.6,z,PAL.white,Enum.Material.SmoothPlastic,{yaw=8})
+		box(g,"GMascotSwirl2",4.4,0.9,3.7,x,3.6,z,PAL.soapB,Enum.Material.SmoothPlastic,{yaw=8})
+		for _,sd in ipairs({-1,1}) do
+			ellip(g,"GMascotEye",0.95,1.25,0.5,x+sd*1.55,7.6,z+1.85,PAL.white,Enum.Material.SmoothPlastic)
+			ellip(g,"GMascotPupil",0.45,0.6,0.3,x+sd*1.55,7.55,z+2.1,PAL.navy,Enum.Material.SmoothPlastic)
+			ellip(g,"GMascotCheek",1.15,0.7,0.35,x+sd*2.5,6.2,z+1.85,PAL.coral,Enum.Material.SmoothPlastic)
+			beam(g,"GMascotArm",x+sd*3.1,7.4,z,x+sd*5.4,9.6,z+0.6,0.85,PAL.soapA,Enum.Material.SmoothPlastic)
+			ball(g,"GMascotHand",1.25,x+sd*5.6,9.9,z+0.7,PAL.white,Enum.Material.SmoothPlastic)
+			box(g,"GMascotFoot",2.0,0.9,3.2,x+sd*1.7,2.2,z+0.9,PAL.teal,Enum.Material.SmoothPlastic)
+		end
+		beam(g,"GMascotSmileL",x-1.3,6.35,z+1.95,x,5.8,z+2.05,0.32,PAL.navy,Enum.Material.SmoothPlastic)
+		beam(g,"GMascotSmileR",x,5.8,z+2.05,x+1.3,6.35,z+1.95,0.32,PAL.navy,Enum.Material.SmoothPlastic)
+		for i=1,7 do ball(g,"GMascotBubble",0.7+(i%3)*0.45,x-3+i*1.05,11.4+(i%2)*1.3,z+math.sin(i*2.1)*1.2,C(215,248,255),Enum.Material.Glass,{transparency=0.35}) end
+		sign(g,"SUDS SAYS: MIX - POUR - CUT - SELL!",17,2.2,x,14.6,z,PAL.teal,PAL.white)
+	end
+	-- G2 delivery scooter with soap crate (plaza edge)
+	do local x, z = 20, 64
+		for _,dx in ipairs({-2.6,2.6}) do
+			cyl(g,"GScooterWheel",1.35,0.7,x+dx,1.35,z,PAL.dark,Enum.Material.Rubber,{pitch=90,roll=0})
+			cyl(g,"GScooterHub",0.55,0.85,x+dx,1.35,z,PAL.white,Enum.Material.Metal,{pitch=90,roll=0})
+		end
+		box(g,"GScooterDeck",6.4,0.55,1.7,x,1.9,z,PAL.coral,Enum.Material.Metal)
+		ellip(g,"GScooterBody",4.6,2.2,2.1,x-0.6,3.1,z,PAL.coral,Enum.Material.Metal)
+		box(g,"GScooterSeat",3.0,0.7,1.9,x-1.7,4.35,z,PAL.navy,Enum.Material.Fabric)
+		beam(g,"GScooterStem",x+2.5,2.0,z,x+3.3,5.6,z,0.5,PAL.metal,Enum.Material.Metal)
+		beam(g,"GScooterBar",x+3.3,5.7,z-1.5,x+3.3,5.7,z+1.5,0.42,PAL.dark,Enum.Material.Metal)
+		ball(g,"GScooterLight",0.95,x+3.55,5.0,z,C(255,240,190),Enum.Material.Neon)
+		box(g,"GScooterCrate",3.4,2.8,3.4,x-3.6,4.6,z,PAL.wood,Enum.Material.WoodPlanks)
+		box(g,"GScooterCrateTrim",3.6,0.5,3.6,x-3.6,5.9,z,PAL.darkwood,Enum.Material.Wood)
+		for i=0,3 do box(g,"GScooterSoap",1.25,0.75,2.2,x-4.6+(i%2)*1.9,6.45,z-0.9+math.floor(i/2)*1.8,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[i+1],Enum.Material.SmoothPlastic,{yaw=i*14}) end
+		wedge(g,"GScooterFender",2.6,0.9,1.9,x+2.6,2.85,z,PAL.coral,Enum.Material.Metal,{yaw=90})
+	end
+	-- G3 bubble rainbow arch over plaza approach + scent flower rings
+	for i=0,22 do
+		local a = i/22*math.pi
+		local col = ({PAL.coral,PAL.orange,PAL.sunny,PAL.mint,PAL.sky,PAL.purple})[1+(i%6)]
+		ball(g,"GRainbowBubble",1.5+(i%3)*0.5,math.cos(a)*26,3+math.sin(a)*17,74,C(225,250,255),Enum.Material.Glass,{transparency=0.3})
+		ball(g,"GRainbowDot",0.85,math.cos(a)*26,3+math.sin(a)*17,72.6,col,Enum.Material.Neon)
+	end
+	for _,c in ipairs({{-30,58},{30,58},{-30,78},{30,78}}) do
+		for i=1,10 do local a=i/10*6.283
+			ellip(g,"GFlowerPetal",0.85,0.35,0.85,c[1]+math.cos(a)*2.6,0.75,c[2]+math.sin(a)*2.6,({PAL.pink,PAL.sunny,PAL.purple,PAL.coral})[1+(i%4)],Enum.Material.SmoothPlastic)
+			cyl(g,"GFlowerStem",0.12,0.7,c[1]+math.cos(a)*2.6,0.35,c[2]+math.sin(a)*2.6,C(46,160,80),Enum.Material.Grass,{roll=0})
+		end
+		ball(g,"GFlowerCore",1.0,c[1],0.85,c[2],PAL.sunny,Enum.Material.SmoothPlastic)
+	end
+	for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n0 += 1; d.CanCollide=(d.Name=="GMascotBase" or d.Name=="GMascotTrim"); d.CanQuery=false end end
+	print(string.format("DEEP-G soap detail parts=%d", n0))
+end)()
