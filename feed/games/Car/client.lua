@@ -1,0 +1,3127 @@
+--!nonstrict
+--[[
+	Car Detailing Simulator v1 -- CLIENT (LocalScript, StarterPlayerScripts)
+
+	The verb is aim-and-work per panel, stage by stage: hold mouse/touch
+	and drag the selected tool over the car. Foam adds a white blanket,
+	the mitt erases dirt in crisp strokes, rinse leaves a wet sheen,
+	the towel dries it (miss spots and they show), clay/polish/wax
+	finish paint, wheel brush + dressing do wheels, vacuum + wipe do
+	interiors. Walking over a car does nothing.
+
+	Panels render as procedural EditableImage masks (one per panel,
+	built locally from PanelInit; strokes arrive via PanelStroke).
+	EditableImages do not replicate -- that fits private solo sites.
+	If EditableImage creation fails (published place without Mesh/Image
+	APIs enabled), soft overlapping discs are the fallback and a toast
+	says so. No uploaded textures or asset IDs anywhere.
+	Sound: central SOUND hook table below with EMPTY placeholder IDs
+	(fill from the sound spec later; empty = silent-safe, no Sound
+	instance is even created). Volume/mute persist server-side.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local SEND_INTERVAL = 0.1
+local MAX_RANGE = 34
+local TOOL_ORDER = { "foam", "mitt", "rinse", "dry", "clay", "polish", "wax", "wheel", "vacuum", "wipe" }
+-- round8: shape glyph per tool so stage/tool state reads without colour
+local TOOL_LABEL = { foam = "1 o FOAM", mitt = "2 # MITT", rinse = "3 ~ RINSE", dry = "4 = DRY",
+	clay = "5 + CLAY", polish = "6 * POLISH", wax = "7 ^ WAX", wheel = "8 @ WHEEL",
+	vacuum = "9 v VACUUM", wipe = "0 - WIPE" }
+local TOOL_COLOR = { foam = Color3.fromRGB(240, 248, 255), mitt = Color3.fromRGB(120, 190, 220),
+	rinse = Color3.fromRGB(80, 170, 240), dry = Color3.fromRGB(240, 200, 70),
+	clay = Color3.fromRGB(90, 150, 220), polish = Color3.fromRGB(220, 120, 60),
+	wax = Color3.fromRGB(250, 238, 200), wheel = Color3.fromRGB(160, 110, 220),
+	vacuum = Color3.fromRGB(214, 120, 44), wipe = Color3.fromRGB(150, 210, 235) }
+
+---------------------------------------------------------------- SOUND HOOKS
+-- Fill IDs from the sound spec (Matthew's Muse) as "rbxassetid://...".
+-- EMPTY = silent-safe: playSound is a no-op and creates nothing.
+local SOUND = {
+	verb_foam = "", verb_mitt = "", verb_rinse = "", verb_dry = "",
+	verb_clay = "", verb_polish = "", verb_wax = "", verb_wheel = "",
+	verb_vacuum = "", verb_wipe = "",
+	ui_click = "", ui_open = "", success = "", milestone = "",
+	error = "", ambient_hub = "", ambient_site = "",
+}
+local soundVolume, soundMuted = 0.8, false
+local soundPool, ambientSound, ambientName = {}, nil, nil
+local lastVerbSoundAt = {}
+local function playSound(name, volumeScale)
+	local id = SOUND[name]
+	if not id or id == "" or soundMuted or soundVolume <= 0 then return end
+	pcall(function()
+		local snd = soundPool[name]
+		if not snd then
+			snd = Instance.new("Sound")
+			snd.Name = "Hook_" .. name
+			snd.Parent = playerGui
+			soundPool[name] = snd
+		end
+		snd.SoundId = id
+		snd.Volume = math.clamp(soundVolume * (volumeScale or 1), 0, 1)
+		snd:Play()
+	end)
+end
+local function playVerbSound(toolId)
+	local now = tick()
+	if lastVerbSoundAt[toolId] and now - lastVerbSoundAt[toolId] < 0.45 then return end
+	lastVerbSoundAt[toolId] = now
+	playSound("verb_" .. toolId, 0.8)
+end
+local function setAmbient(name)
+	if ambientName == name then return end
+	ambientName = name
+	if ambientSound then pcall(function() ambientSound:Stop() end) end
+	local id = SOUND[name]
+	if not id or id == "" or soundMuted or soundVolume <= 0 then return end
+	pcall(function()
+		if not ambientSound then
+			ambientSound = Instance.new("Sound")
+			ambientSound.Name = "HookAmbient"
+			ambientSound.Looped = true
+			ambientSound.Parent = playerGui
+		end
+		ambientSound.SoundId = id
+		ambientSound.Volume = soundVolume * 0.5
+		ambientSound:Play()
+	end)
+end
+
+local state = nil
+local remotes = {}
+local remotesReady = false
+local currentTool = "foam"
+local working = false
+local touchWorking = false
+local lastAim = nil
+local lastSendAt = 0
+local sprinting = false
+-- Round 5 vehicle + co-op client state
+local driveKeys = {}
+local driveTouch = { throttle = 0, steer = 0, brake = false }
+local lastDriveSendAt, lastDriveSig = 0, ""
+local coopSeq = 0
+local coopQueue = {}
+local masksReady = false
+local partnerPopupAt = 0
+local function isDriving()
+	return state ~= nil and state.vehicle ~= nil and state.vehicle.driving == true
+end
+local function isRiding()
+	return state ~= nil and state.vehicle ~= nil and state.vehicle.passenger == true
+end
+
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+local function fmt(n)
+	n = math.floor(n or 0)
+	local s = tostring(math.abs(n))
+	local out = ""
+	while #s > 3 do out = "," .. string.sub(s, -3) .. out; s = string.sub(s, 1, -4) end
+	return (n < 0 and "-" or "") .. s .. out
+end
+local function connect(obj, eventName, fn)
+	if not obj then return end
+	local ok, ev = pcall(function() return obj[eventName] end)
+	if ok and ev and ev.Connect then ev:Connect(fn) end
+end
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props or {}) do inst[k] = v end
+	if parent then inst.Parent = parent end
+	return inst
+end
+local function corner(parent, radius)
+	make("UICorner", { CornerRadius = UDim.new(0, radius or 8) }, parent)
+end
+local function stroke(parent, color, thickness)
+	make("UIStroke", { Color = color, Thickness = thickness or 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, parent)
+end
+local NAVY = Color3.fromRGB(18, 34, 52)
+local PANEL_BG = Color3.fromRGB(22, 38, 56)
+local ACCENT = Color3.fromRGB(84, 140, 172) -- round7 muted
+local GOLD = Color3.fromRGB(240, 196, 80)
+local GREEN = Color3.fromRGB(76, 148, 104) -- round7 muted
+local function label(parent, text, size, pos, fontSize, color, align)
+	local l = make("TextLabel", {
+		Text = text, Size = size, Position = pos, BackgroundTransparency = 1,
+		TextColor3 = color or Color3.fromRGB(240, 244, 248),
+		Font = Enum.Font.GothamBold, TextSize = fontSize or 16,
+		TextXAlignment = align or Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	}, parent)
+	return l
+end
+local function button(parent, text, size, pos, bg, fontSize)
+	local b = make("TextButton", {
+		Text = text, Size = size, Position = pos,
+		BackgroundColor3 = bg or Color3.fromRGB(38, 64, 92),
+		TextColor3 = Color3.fromRGB(245, 248, 252),
+		Font = Enum.Font.GothamBold, TextSize = fontSize or 15,
+		AutoButtonColor = true,
+	}, parent)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b) -- GLOSS pill
+	stroke(b, Color3.fromRGB(32, 28, 64), 3)
+	local base = bg or Color3.fromRGB(38, 64, 92)
+	local grad = make("UIGradient", { Rotation = 90 }, b)
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(math.min(1, base.R * 1.5 + 0.16), math.min(1, base.G * 1.5 + 0.16), math.min(1, base.B * 1.5 + 0.16))),
+		ColorSequenceKeypoint.new(0.45, base),
+		ColorSequenceKeypoint.new(1, Color3.new(base.R * 0.6, base.G * 0.6, base.B * 0.7)) })
+	b.Font = Enum.Font.GothamBlack
+	b.TextStrokeColor3 = Color3.fromRGB(32, 28, 64); b.TextStrokeTransparency = 0
+	b.ClipsDescendants = true
+	local sheen = make("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.62,
+		BorderSizePixel = 0 }, b)
+	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
+	local streak = make("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
+		Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.72,
+		BorderSizePixel = 0 }, b)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, streak)
+	return b
+end
+local function bar(parent, size, pos, fillColor)
+	local frame = make("Frame", { Size = size, Position = pos,
+		BackgroundColor3 = Color3.fromRGB(16, 26, 38), BorderSizePixel = 0 }, parent)
+	corner(frame, 5)
+	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), Position = UDim2.fromScale(0, 0),
+		BackgroundColor3 = fillColor, BorderSizePixel = 0 }, frame)
+	corner(fill, 5)
+	return frame, fill
+end
+local function setBar(fill, fraction)
+	fill.Size = UDim2.fromScale(clamp(fraction or 0, 0, 1), 1)
+end
+
+---------------------------------------------------------------- GUI SKELETON
+local gui = make("ScreenGui", { Name = "DetailGui", ResetOnSpawn = false,
+	IgnoreGuiInset = true, DisplayOrder = 5 }, playerGui)
+local root = make("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1 }, gui)
+local uiScale = make("UIScale", { Scale = 1 }, root)
+
+-- top-left: coins + level
+local wallet = make("Frame", { Size = UDim2.fromOffset(238, 100), Position = UDim2.fromOffset(14, 70), -- R9 clear of Roblox topbar (IgnoreGuiInset=true)
+	BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, root)
+corner(wallet, 10); stroke(wallet, Color3.fromRGB(80, 120, 155), 1.5)
+local coinsLabel = label(wallet, "Coins 0", UDim2.fromOffset(218, 30), UDim2.fromOffset(12, 4), 21, GOLD)
+local levelLabel = label(wallet, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 38), 15)
+local _, xpFill = bar(wallet, UDim2.fromOffset(104, 12), UDim2.fromOffset(122, 44), ACCENT)
+local goalLabel = label(wallet, "", UDim2.fromOffset(218, 30), UDim2.fromOffset(12, 64), 12,
+	Color3.fromRGB(255, 220, 150))
+goalLabel.TextWrapped = true
+goalLabel.TextYAlignment = Enum.TextYAlignment.Top
+-- top-center objective
+local objective = label(root, "HOLD E at the JOB BOARD to start (or click it / JOBS to choose)", UDim2.fromOffset(640, 52),
+	UDim2.new(0.5, -320, 0, 70), 19, Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center) -- R9 below topbar, wraps 2 lines
+objective.TextWrapped = true
+objective.TextStrokeTransparency = 0.45
+objective.BackgroundColor3 = Color3.fromRGB(36, 104, 216) -- chunky tutorial card
+objective.BackgroundTransparency = 0.05
+corner(objective, 14); stroke(objective, Color3.fromRGB(255, 196, 48), 3)
+-- top-right buttons
+local jobsBtn = button(root, "JOBS", UDim2.fromOffset(104, 44), UDim2.new(1, -232, 0, 70), GREEN, 18) -- R9 topbar-clear
+local shopBtn = button(root, "SHOP", UDim2.fromOffset(104, 44), UDim2.new(1, -118, 0, 70),
+	Color3.fromRGB(190, 130, 40), 18)
+local showToast -- forward declaration (defined with toast UI below)
+local soundBtn = button(root, "SOUND 80%", UDim2.fromOffset(104, 36), UDim2.new(1, -118, 0, 122),
+	Color3.fromRGB(52, 72, 96), 14)
+local function refreshSoundBtn()
+	soundBtn.Text = soundMuted and "SOUND OFF" or ("SOUND " .. math.floor(soundVolume * 100 + 0.5) .. "%")
+end
+connect(soundBtn, "MouseButton1Click", function()
+	-- cycle 80 -> 50 -> 25 -> muted -> 80; persisted server-side
+	if soundMuted then soundMuted = false; soundVolume = 0.8
+	elseif soundVolume > 0.6 then soundVolume = 0.5
+	elseif soundVolume > 0.35 then soundVolume = 0.25
+	else soundMuted = true end
+	refreshSoundBtn()
+	ambientName = nil -- re-evaluate ambient with new prefs
+	if state then setAmbient(state.location == "site" and "ambient_site" or "ambient_hub") end
+	playSound("ui_click")
+	if remotes.SetSoundPrefs then remotes.SetSoundPrefs:FireServer(soundVolume, soundMuted) end
+	showToast(soundMuted and "Sound muted (saved)." or ("Sound volume " .. math.floor(soundVolume * 100) .. "% (saved)."))
+end)
+
+-- WAVE 3 settings/accessibility (parity with Pizza): persisted server-side
+local settings = { uiScale = 1, calm = false, contrast = false, detail = "balanced",
+	icons = true, motion = false, textScale = 1, promptKey = "E" } -- round8 accessibility
+local fire -- forward (defined with panels below)
+local function reducedMotion() return settings.calm or settings.motion end
+-- round8 remappable prompt key: applied locally to every prompt
+-- (client-side property; server distance checks are unchanged) and
+-- reflected in HUD text. In-world signs still print HOLD E.
+local function applyPromptKey()
+	local code = Enum.KeyCode[settings.promptKey] or Enum.KeyCode.E
+	pcall(function()
+		for _, inst in ipairs(Workspace:GetDescendants()) do
+			if inst:IsA("ProximityPrompt") then inst.KeyboardKeyCode = code end
+		end
+	end)
+end
+pcall(function()
+	Workspace.DescendantAdded:Connect(function(inst)
+		if inst:IsA("ProximityPrompt") then
+			inst.KeyboardKeyCode = Enum.KeyCode[settings.promptKey] or Enum.KeyCode.E
+		end
+	end)
+end)
+local settingsBtn = button(root, "SETTINGS", UDim2.fromOffset(104, 36), UDim2.new(1, -232, 0, 64),
+	Color3.fromRGB(52, 72, 96), 13)
+local applyContrast -- defined after HUD frames exist (below)
+local function applySettings(raw)
+	if type(raw) == "table" then
+		settings.uiScale = (raw.uiScale == 1.15 or raw.uiScale == 1.3) and raw.uiScale or 1
+		settings.calm = raw.calm == true
+		settings.contrast = raw.contrast == true
+		settings.detail = (raw.detail == "high" or raw.detail == "low") and raw.detail or "balanced"
+		settings.icons = raw.icons ~= false
+		settings.motion = raw.motion == true
+		settings.textScale = (raw.textScale == 1.15 or raw.textScale == 1.3) and raw.textScale or 1
+		settings.promptKey = (raw.promptKey == "F" or raw.promptKey == "Q") and raw.promptKey or "E"
+	end
+	applyContrast()
+	applyPromptKey()
+	if refreshControlsText then refreshControlsText() end
+	if refreshToolBar then refreshToolBar() end
+end
+local function pushSettings()
+	fire("SetSettings", settings)
+end
+
+---------------------------------------------------------------- WAVE 4 CLIENT LOD
+-- Server tags small/non-structural detail LodDecor. Beyond the Detail
+-- radius it is hidden locally (LocalTransparencyModifier, no replication
+-- cost) and stops casting; far PointLights switch off locally too.
+-- Structural parts, work surfaces and other players' sites stay visible.
+local DETAIL_RADIUS = { high = 100000, balanced = 150, low = 75 }
+local lodParts, lodLights = {}, {}
+local function lodRegister(inst)
+	if inst:IsA("BasePart") then
+		local ok, tagged = pcall(function() return inst:GetAttribute("LodDecor") end)
+		if ok and tagged == true then lodParts[inst] = { hidden = false, shadow = inst.CastShadow } end
+	elseif inst:IsA("PointLight") then
+		lodLights[inst] = inst.Enabled ~= false
+	end
+end
+local function refreshLod()
+	local radius = DETAIL_RADIUS[settings.detail] or 150
+	local origin = nil
+	local cam = Workspace.CurrentCamera
+	if cam and cam.CFrame then origin = cam.CFrame.Position end
+	if not origin then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then origin = hrp.Position end
+	end
+	if not origin then return end
+	for part, info in pairs(lodParts) do
+		if not part.Parent then lodParts[part] = nil
+		else
+			local dist = (part.Position - origin).Magnitude
+			local want = dist > radius + (info.hidden and 12 or 0) -- hysteresis
+			if want ~= info.hidden then
+				info.hidden = want
+				part.LocalTransparencyModifier = want and 1 or 0
+				part.CastShadow = (not want) and info.shadow
+			end
+		end
+	end
+	for light, wasOn in pairs(lodLights) do
+		local host = light.Parent
+		if not host then lodLights[light] = nil
+		elseif host:IsA("BasePart") then
+			light.Enabled = wasOn and (host.Position - origin).Magnitude <= radius * 1.6
+		end
+	end
+end
+pcall(function()
+	for _, inst in ipairs(Workspace:GetDescendants()) do lodRegister(inst) end
+	Workspace.DescendantAdded:Connect(lodRegister)
+end)
+task.spawn(function()
+	while true do task.wait(0.5); pcall(refreshLod) end
+end)
+local banner = label(root, "Waiting for server...", UDim2.fromOffset(420, 30),
+	UDim2.new(0.5, -210, 0, 130), 15, Color3.fromRGB(255, 190, 120), Enum.TextXAlignment.Center)
+banner.BackgroundColor3 = PANEL_BG; banner.BackgroundTransparency = 0.1
+corner(banner, 10)
+-- bottom-left tank + stage hint
+local tankFrame = make("Frame", { Size = UDim2.fromOffset(238, 92),
+	Position = UDim2.new(0, 14, 1, -106), BackgroundColor3 = PANEL_BG,
+	BackgroundTransparency = 0.12, BorderSizePixel = 0 }, root)
+corner(tankFrame, 10); stroke(tankFrame, Color3.fromRGB(80, 120, 155), 1.5)
+local tankLabel = label(tankFrame, "Water tank", UDim2.fromOffset(218, 24), UDim2.fromOffset(12, 4), 15, ACCENT)
+local _, tankFill = bar(tankFrame, UDim2.fromOffset(214, 16), UDim2.fromOffset(12, 30),
+	Color3.fromRGB(80, 170, 240))
+local hintLabel = label(tankFrame, "Foam -> mitt -> rinse -> dry", UDim2.fromOffset(218, 36),
+	UDim2.fromOffset(12, 50), 13, Color3.fromRGB(205, 220, 235))
+hintLabel.TextWrapped = true
+hintLabel.TextYAlignment = Enum.TextYAlignment.Top
+-- right: job card
+local jobCard = make("Frame", { Size = UDim2.fromOffset(272, 330),
+	Position = UDim2.new(1, -286, 0.5, -190), BackgroundColor3 = PANEL_BG,
+	BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false }, root)
+corner(jobCard, 12); stroke(jobCard, Color3.fromRGB(90, 140, 180), 1.5)
+local jobName = label(jobCard, "Job", UDim2.fromOffset(248, 52), UDim2.fromOffset(12, 6), 17)
+jobName.TextWrapped = true
+jobName.TextYAlignment = Enum.TextYAlignment.Top
+local jobPct = label(jobCard, "0%", UDim2.fromOffset(248, 42), UDim2.fromOffset(12, 56), 34, GREEN)
+local _, jobFill = bar(jobCard, UDim2.fromOffset(248, 15), UDim2.fromOffset(12, 102), GREEN)
+local spotsLabel = label(jobCard, "", UDim2.fromOffset(248, 22), UDim2.fromOffset(12, 120), 13,
+	Color3.fromRGB(255, 190, 120))
+local zoneRows = {}
+for i = 1, 7 do
+	local y = 144 + (i - 1) * 21
+	local nameL = label(jobCard, "", UDim2.fromOffset(150, 19), UDim2.fromOffset(12, y), 12)
+	local _, fill = bar(jobCard, UDim2.fromOffset(62, 10), UDim2.fromOffset(164, y + 4), ACCENT)
+	local pctL = label(jobCard, "", UDim2.fromOffset(36, 19), UDim2.fromOffset(230, y), 12, nil,
+		Enum.TextXAlignment.Right)
+	zoneRows[i] = { name = nameL, fill = fill, pct = pctL }
+end
+local finishBtn = button(jobCard, "FINISH JOB", UDim2.fromOffset(248, 40),
+	UDim2.fromOffset(12, 296 - 44), GREEN, 17)
+local leaveBtn = button(jobCard, "Return to shop", UDim2.fromOffset(248, 34),
+	UDim2.fromOffset(12, 296), Color3.fromRGB(90, 70, 60), 14)
+jobCard.Size = UDim2.fromOffset(272, 342)
+-- bottom-center tool bar (10 tools)
+local toolBar = make("Frame", { Size = UDim2.fromOffset(920, 58),
+	Position = UDim2.new(0.5, -460, 1, -70), BackgroundTransparency = 1 }, root)
+toolBar.Visible = false -- WorkerC spawn-clean
+local toolButtons = {}
+for i, id in ipairs(TOOL_ORDER) do
+	local b = button(toolBar, TOOL_LABEL[id], UDim2.fromOffset(86, 52),
+		UDim2.fromOffset((i - 1) * 92, 2), Color3.fromRGB(34, 54, 76), 13)
+	b.TextWrapped = true
+	toolButtons[id] = b
+	connect(b, "MouseButton1Click", function() selectTool(id) end)
+end
+local controlsLbl = label(root,
+	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    HOLD E at board: start job    CLICK board / JOBS: choose    Tap WORK on mobile",
+	UDim2.fromOffset(1120, 28), UDim2.new(0.5, -560, 1, -104), 14,
+	Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center)
+controlsLbl.BackgroundColor3 = NAVY; controlsLbl.BackgroundTransparency = 0.3
+controlsLbl.TextStrokeTransparency = 0.4
+refreshControlsText = function()
+	controlsLbl.Text = "HOLD LEFT MOUSE: o foam / # mitt / ~ rinse / = dry    1-0 or wheel or click: tool    HOLD "
+		.. settings.promptKey .. " at board: start job    CLICK board / JOBS: choose    Tap WORK on mobile"
+end
+-- touch WORK button
+local workBtn = button(root, "WORK", UDim2.fromOffset(112, 112),
+	UDim2.new(1, -132, 1, -210), Color3.fromRGB(40, 120, 90), 20)
+corner(workBtn, 56)
+workBtn.Visible = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+connect(workBtn, "InputBegan", function(input)
+	if input.UserInputType == Enum.UserInputType.Touch
+		or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		touchWorking = true
+	end
+end)
+connect(workBtn, "InputEnded", function() touchWorking = false end)
+-- Round 5 co-op + drive HUD (hidden unless server state says so)
+local crewLabel = label(root, "", UDim2.fromOffset(640, 28), UDim2.new(0.5, -320, 0, 86), 15,
+	Color3.fromRGB(196, 222, 204), Enum.TextXAlignment.Center)
+crewLabel.TextStrokeTransparency = 0.4
+-- ROUND 7 real crew panel: picker (server-judged candidates),
+-- accept/decline with expiry, crew list, leave/cancel. Muted navy +
+-- gold trim. Hidden entirely when co-op flag is OFF (solo unchanged).
+local crewBtn = button(root, "CREW", UDim2.fromOffset(160, 38),
+	UDim2.new(0.5, -80, 0, 140), Color3.fromRGB(128, 96, 44), 15)
+crewBtn.Name = "CrewBtn"; crewBtn.Visible = false; crewBtn.ZIndex = 18
+local crewPanel = make("Frame", { Name = "CrewPanel", Size = UDim2.fromOffset(280, 344),
+	Position = UDim2.new(0.5, -140, 0, 184), BackgroundColor3 = PANEL_BG,
+	BackgroundTransparency = 0.05, BorderSizePixel = 0, Visible = false, ZIndex = 19 }, root)
+corner(crewPanel, 12); stroke(crewPanel, GOLD, 1.5)
+local crewTitle = label(crewPanel, "CREW - equal split", UDim2.fromOffset(220, 30),
+	UDim2.fromOffset(14, 6), 17, GOLD)
+local crewClose = button(crewPanel, "X", UDim2.fromOffset(38, 32),
+	UDim2.fromOffset(230, 6), Color3.fromRGB(90, 70, 60), 15)
+crewClose.ZIndex = 20
+connect(crewClose, "MouseButton1Click", function() crewPanel.Visible = false; crewPanelOpen = false; if PANELSAFE then PANELSAFE.sync() end end)
+local crewStatus = label(crewPanel, "", UDim2.fromOffset(252, 52),
+	UDim2.fromOffset(14, 38), 13, Color3.fromRGB(205, 220, 235))
+crewStatus.TextWrapped = true; crewStatus.TextYAlignment = Enum.TextYAlignment.Top
+local crewRows = {}
+for i = 1, 6 do
+	local row = button(crewPanel, "", UDim2.fromOffset(252, 34),
+		UDim2.fromOffset(14, 94 + (i - 1) * 38), Color3.fromRGB(38, 64, 92), 13)
+	row.Name = "CrewCandidate" .. i; row.ZIndex = 20; row.Visible = false
+	row.TextXAlignment = Enum.TextXAlignment.Left
+	connect(row, "MouseButton1Click", function()
+		local nm = row:GetAttribute("PlayerName")
+		if nm then playSound("ui_click"); fire("CoopInvite", nm) end
+	end)
+	crewRows[i] = row
+end
+local acceptBtn = button(crewPanel, "ACCEPT", UDim2.fromOffset(122, 40),
+	UDim2.fromOffset(14, 296), GREEN, 15)
+acceptBtn.Name = "CrewAccept"; acceptBtn.ZIndex = 20; acceptBtn.Visible = false
+connect(acceptBtn, "MouseButton1Click", function()
+	playSound("ui_click"); crewPanel.Visible = false; fire("CoopRespond", true)
+end)
+local declineBtn = button(crewPanel, "DECLINE", UDim2.fromOffset(122, 40),
+	UDim2.fromOffset(144, 296), Color3.fromRGB(128, 62, 54), 15)
+declineBtn.Name = "CrewDecline"; declineBtn.ZIndex = 20; declineBtn.Visible = false
+connect(declineBtn, "MouseButton1Click", function()
+	playSound("ui_click"); crewPanel.Visible = false; fire("CoopRespond", false)
+end)
+local crewLeaveBtn = button(crewPanel, "LEAVE CREW", UDim2.fromOffset(252, 40),
+	UDim2.fromOffset(14, 296), Color3.fromRGB(90, 70, 60), 15)
+crewLeaveBtn.Name = "CrewLeave"; crewLeaveBtn.ZIndex = 20; crewLeaveBtn.Visible = false
+connect(crewLeaveBtn, "MouseButton1Click", function()
+	playSound("ui_click"); fire("CoopLeave")
+end)
+local crewPanelOpen = false
+connect(crewBtn, "MouseButton1Click", function()
+	playSound("ui_click")
+	crewPanelOpen = not crewPanel.Visible
+	crewPanel.Visible = crewPanelOpen
+	if PANELSAFE then PANELSAFE.sync() end
+end)
+local lastPendingFrom = nil
+local function updateCrewPanel(coop)
+	local on = coop ~= nil and coop.enabled == true
+	local relevant = on and (state.job ~= nil or coop.pendingInvite ~= nil
+		or coop.outgoingInvite ~= nil or (coop.crew or 0) > 1)
+	crewBtn.Visible = relevant
+	if not relevant then
+		crewPanel.Visible = false; crewPanelOpen = false; lastPendingFrom = nil
+		return
+	end
+	if coop.pendingInvite then
+		crewBtn.Text = "CREW INVITE!"
+		if lastPendingFrom ~= coop.pendingInvite.from then
+			lastPendingFrom = coop.pendingInvite.from
+			crewPanel.Visible = true; crewPanelOpen = true -- invite pops panel
+		end
+	elseif (coop.crew or 0) > 1 then
+		crewBtn.Text = "CREW " .. coop.crew .. "/" .. (coop.maxCrew or 2)
+		lastPendingFrom = nil
+	elseif coop.outgoingInvite then
+		crewBtn.Text = "CREW - INVITED"
+		lastPendingFrom = nil
+	else
+		crewBtn.Text = "INVITE CREW"
+		lastPendingFrom = nil
+	end
+	if coop.pendingInvite then
+		crewStatus.Text = coop.pendingInvite.from .. " invites you to crew on "
+			.. tostring(coop.pendingInvite.jobTitle) .. " (equal split). Expires in "
+			.. tostring(coop.pendingInvite.expiresIn or 0) .. "s."
+	elseif (coop.crew or 0) > 1 then
+		crewStatus.Text = "Crew: " .. table.concat(coop.members or {}, " + ")
+			.. "\nEqual split. Crew lead finishes the job."
+	elseif coop.outgoingInvite then
+		crewStatus.Text = "Invite sent to " .. coop.outgoingInvite.to
+			.. " - expires in " .. tostring(coop.outgoingInvite.expiresIn or 0)
+			.. "s. Cancel below to pick someone else."
+	elseif coop.canInvite then
+		crewStatus.Text = "Pick a hub player to share this car + masks (equal split). Greyed = cannot join yet; tap for why."
+	else
+		crewStatus.Text = "Crew lead invites from the site."
+	end
+	local cands = (coop.canInvite and not coop.outgoingInvite
+		and type(coop.candidates) == "table") and coop.candidates or {}
+	for i, row in ipairs(crewRows) do
+		local c = cands[i]
+		if c then
+			row.Visible = true
+			row.Text = "  " .. tostring(c.name) .. "  Lv" .. tostring(c.level)
+				.. " - " .. tostring(c.reason)
+			row.BackgroundColor3 = c.eligible and GREEN or Color3.fromRGB(52, 64, 78)
+			row:SetAttribute("PlayerName", tostring(c.name))
+		else
+			row.Visible = false
+			row:SetAttribute("PlayerName", nil)
+		end
+	end
+	acceptBtn.Visible = coop.pendingInvite ~= nil
+	declineBtn.Visible = coop.pendingInvite ~= nil
+	crewLeaveBtn.Visible = coop.pendingInvite == nil
+		and (coop.outgoingInvite ~= nil or coop.canLeaveCrew == true)
+	crewLeaveBtn.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
+end
+-- Round 6 progression: contracts line + prestige (two-tap confirm)
+local progLabel = label(root, "", UDim2.fromOffset(760, 26), UDim2.new(0.5, -380, 0, 112), 14,
+	Color3.fromRGB(255, 224, 170), Enum.TextXAlignment.Center)
+progLabel.TextStrokeTransparency = 0.4
+trophyBtn = button(root, "* TROPHIES", UDim2.fromOffset(104, 36),
+	UDim2.new(1, -232, 0, 108), Color3.fromRGB(128, 96, 44), 13)
+trophyBtn.Name = "TrophyBtn"
+local prestigeBtn = button(root, "PRESTIGE", UDim2.fromOffset(140, 40),
+	UDim2.new(1, -154, 0, 160), Color3.fromRGB(150, 110, 40), 15)
+prestigeBtn.Visible = false
+local prestigeArmedUntil = 0
+connect(prestigeBtn, "MouseButton1Click", function()
+	playSound("ui_click")
+	if tick() < prestigeArmedUntil then
+		prestigeArmedUntil = 0
+		prestigeBtn.Text = "PRESTIGE"
+		fire("PrestigeRequest", "confirm")
+	else
+		prestigeArmedUntil = tick() + 6
+		prestigeBtn.Text = "CONFIRM? Lv->1"
+		fire("PrestigeRequest", "ask")
+	end
+end)
+local drivePanel = make("Frame", { Size = UDim2.fromOffset(430, 78),
+	Position = UDim2.new(0.5, -215, 1, -196), BackgroundColor3 = PANEL_BG,
+	BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false }, root)
+corner(drivePanel, 12); stroke(drivePanel, Color3.fromRGB(240, 196, 80), 1.5)
+local driveLabel = label(drivePanel, "Runabout", UDim2.fromOffset(270, 34), UDim2.fromOffset(14, 4), 19, GOLD)
+local driveHint = label(drivePanel, "W/S drive - A/D steer - Space brake", UDim2.fromOffset(270, 28), UDim2.fromOffset(14, 40), 13,
+	Color3.fromRGB(205, 220, 235))
+local exitBtn = button(drivePanel, "EXIT", UDim2.fromOffset(118, 52), UDim2.fromOffset(298, 13),
+	Color3.fromRGB(190, 80, 60), 18)
+connect(exitBtn, "MouseButton1Click", function() fire("DriveInput", 0, 0, "exit", false) end)
+local function pedal(text, pos, onDown, onUp)
+	local b = button(root, text, UDim2.fromOffset(92, 92), pos, Color3.fromRGB(38, 64, 92), 20)
+	corner(b, 46)
+	b.Visible = false
+	connect(b, "MouseButton1Down", onDown)
+	connect(b, "MouseButton1Up", onUp)
+	connect(b, "InputEnded", onUp)
+	return b
+end
+local steerLBtn = pedal("<", UDim2.new(0, 16, 1, -330),
+	function() driveTouch.steer = -1 end, function() if driveTouch.steer < 0 then driveTouch.steer = 0 end end)
+local steerRBtn = pedal(">", UDim2.new(0, 118, 1, -330),
+	function() driveTouch.steer = 1 end, function() if driveTouch.steer > 0 then driveTouch.steer = 0 end end)
+local gasBtn = pedal("GAS", UDim2.new(1, -112, 1, -438),
+	function() driveTouch.throttle = 1 end, function() if driveTouch.throttle > 0 then driveTouch.throttle = 0 end end)
+local brakeBtn = pedal("BRAKE\nREV", UDim2.new(1, -112, 1, -330),
+	function() driveTouch.throttle = -1; driveTouch.brake = true end,
+	function() if driveTouch.throttle < 0 then driveTouch.throttle = 0 end; driveTouch.brake = false end)
+brakeBtn.TextWrapped = true
+-- crosshair
+local cross = make("Frame", { Size = UDim2.fromOffset(10, 10),
+	Position = UDim2.new(0.5, -5, 0.5, -5), BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+	BackgroundTransparency = 0.25, BorderSizePixel = 0 }, root)
+corner(cross, 5)
+stroke(cross, NAVY, 1.5)
+-- toast + completion
+local toastLabel = label(root, "", UDim2.fromOffset(560, 40), UDim2.new(0.5, -280, 1, -168), 17,
+	Color3.fromRGB(255, 240, 200), Enum.TextXAlignment.Center)
+toastLabel.TextStrokeTransparency = 0.4
+toastLabel.TextWrapped = true
+toastLabel.BackgroundColor3 = PANEL_BG
+toastLabel.BackgroundTransparency = 0.1
+corner(toastLabel, 10); stroke(toastLabel, Color3.fromRGB(90, 140, 180), 1)
+toastLabel.Visible = false -- never an empty toast bar
+local toastUntil = 0
+local popupLabel = label(root, "", UDim2.fromOffset(420, 44), UDim2.new(0.5, -210, 0.38, -22), 26, GOLD, Enum.TextXAlignment.Center)
+popupLabel.TextStrokeTransparency = 0.35
+local popupUntil, lastPctSeen, neededTool = 0, nil, nil
+local function showPopup(msg)
+	popupLabel.Text = msg
+	popupUntil = tick() + 1.6
+	playSound("milestone", 0.7)
+end
+local completeLabel = label(root, "", UDim2.fromOffset(760, 90), UDim2.new(0.5, -380, 0.28, -45), 30,
+	GOLD, Enum.TextXAlignment.Center)
+completeLabel.TextStrokeTransparency = 0.35
+completeLabel.TextWrapped = true
+local completeUntil = 0
+applyContrast = function()
+	local bg = settings.contrast and Color3.fromRGB(0, 0, 0) or PANEL_BG
+	local tr = settings.contrast and 0 or 0.12
+	for _, f in ipairs({ wallet, tankFrame, jobCard }) do
+		f.BackgroundColor3 = bg; f.BackgroundTransparency = tr
+	end
+	objective.BackgroundColor3 = settings.contrast and Color3.fromRGB(0, 0, 0) or PANEL_BG
+	objective.BackgroundTransparency = settings.contrast and 0.05 or 0.08
+	controlsLbl.BackgroundTransparency = settings.contrast and 0 or 0.3
+	toastLabel.BackgroundColor3 = settings.contrast and Color3.fromRGB(0, 0, 0) or PANEL_BG
+	toastLabel.BackgroundTransparency = settings.contrast and 0.05 or 0.1
+end
+local lastFinishSeen = nil
+-- direction markers
+local markers = {}
+for _, name in ipairs({ "SHOP", "BOARD", "JOB", "WATER" }) do
+	local m = label(root, name, UDim2.fromOffset(90, 26), UDim2.fromOffset(0, 0), 14,
+		name == "JOB" and GOLD or ACCENT, Enum.TextXAlignment.Center)
+	m.TextStrokeTransparency = 0.4
+	markers[name] = m
+end
+
+---------------------------------------------------------------- PANELS (jobs/shop)
+local function makePanel(title, width, height)
+	local frame = make("Frame", { Size = UDim2.fromOffset(width, height),
+		Position = UDim2.new(0.5, -width / 2, 0.5, -height / 2),
+		BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.05,
+		BorderSizePixel = 0, Visible = false, ZIndex = 10 }, root)
+	corner(frame, 14); stroke(frame, Color3.fromRGB(100, 150, 190), 2)
+	local titleL = label(frame, title, UDim2.fromOffset(width - 80, 42), UDim2.fromOffset(18, 8), 24)
+	titleL.ZIndex = 11
+	local close = button(frame, "X", UDim2.fromOffset(42, 42),
+		UDim2.fromOffset(width - 56, 10), Color3.fromRGB(150, 60, 55), 18)
+	close.ZIndex = 11
+	local list = make("ScrollingFrame", { Size = UDim2.fromOffset(width - 28, height - 76),
+		Position = UDim2.fromOffset(14, 60), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.fromOffset(0, 0),
+		ZIndex = 11 }, frame)
+	local layout = make("UIListLayout", { Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	connect(close, "MouseButton1Click", function() frame.Visible = false; if PANELSAFE then PANELSAFE.sync() end end)
+	return frame, list, layout
+end
+local jobsPanel, jobsList = makePanel("Job Board - pick a car", 640, 560)
+local shopPanel, shopList = makePanel("Gear Shop - upgrades change your tools", 620, 520)
+local clearList -- forward (defined below panels)
+local settingsPanel, settingsList = makePanel("Settings", 540, 470)
+trophyPanel, trophyList = makePanel("Trophy Hall - achievements + collections", 620, 560)
+trophyPanel.Name = "TrophyPanel"
+-- DEEP-F panel safety: click-away backdrop + Esc + no spray under a
+-- panel (LMB on panel buttons used to set working=true behind it).
+-- Global table: main chunk is near the local-register cap.
+PANELSAFE = {}
+do
+	local bd = make("TextButton", { Name = "PanelBackdrop", Text = "",
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 14, 22),
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, AutoButtonColor = false,
+		Visible = false, ZIndex = 9 }, root)
+	PANELSAFE.backdrop = bd
+	PANELSAFE.open = function()
+		return jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible
+			or trophyPanel.Visible or crewPanel.Visible
+	end
+	PANELSAFE.sync = function() bd.Visible = PANELSAFE.open() end
+	PANELSAFE.closeAll = function()
+		jobsPanel.Visible = false; shopPanel.Visible = false
+		settingsPanel.Visible = false; trophyPanel.Visible = false
+		crewPanel.Visible = false; crewPanelOpen = false
+		bd.Visible = false
+	end
+	connect(bd, "MouseButton1Click", function() PANELSAFE.closeAll() end)
+end
+local function showPanel(p)
+	jobsPanel.Visible = (p == jobsPanel) and not jobsPanel.Visible or false
+	shopPanel.Visible = (p == shopPanel) and not shopPanel.Visible or false
+	settingsPanel.Visible = (p == settingsPanel) and not settingsPanel.Visible or false
+	trophyPanel.Visible = (p == trophyPanel) and not trophyPanel.Visible or false
+	crewPanel.Visible = false; crewPanelOpen = false
+	PANELSAFE.sync()
+end
+-- round8 achievements/collections UI: shape + DONE/OPEN + bar + counts
+trophySig = ""
+function rebuildTrophies()
+	if not state or not state.achievements then return end
+	local ach = state.achievements
+	local sig = ach.done .. "/" .. ach.total
+	for _, a in ipairs(ach.list or {}) do sig ..= a.id .. a.progress .. (a.done and "D" or "") .. ";" end
+	for _, c in ipairs(ach.collections or {}) do sig ..= c.id .. c.progress .. ";" end
+	if sig == trophySig then return end
+	trophySig = sig
+	clearList(trophyList)
+	local y = 0
+	local function row(shape, text, done, prog, need)
+		local frame = make("Frame", { Size = UDim2.fromOffset(564, 62),
+			BackgroundColor3 = done and Color3.fromRGB(74, 62, 34) or Color3.fromRGB(30, 50, 72),
+			BorderSizePixel = 0, LayoutOrder = y }, trophyList)
+		corner(frame, 10); y += 1
+		label(frame, shape .. "  " .. text, UDim2.fromOffset(400, 30),
+			UDim2.fromOffset(14, 4), 16, done and GOLD or nil)
+		local frac = need > 0 and clamp(prog / need, 0, 1) or 0
+		local filled = math.floor(frac * 10 + 0.5)
+		label(frame, "[" .. string.rep("#", filled) .. string.rep("-", 10 - filled) .. "] "
+			.. prog .. "/" .. need .. "  " .. (done and "DONE" or "OPEN"),
+			UDim2.fromOffset(400, 24), UDim2.fromOffset(14, 34), 14,
+			Color3.fromRGB(205, 220, 235))
+		label(frame, done and "DONE" or "OPEN", UDim2.fromOffset(120, 34),
+			UDim2.fromOffset(430, 14), 18, done and GOLD or Color3.fromRGB(160, 175, 195),
+			Enum.TextXAlignment.Right)
+	end
+	local head = make("Frame", { Size = UDim2.fromOffset(564, 34), BackgroundTransparency = 1,
+		LayoutOrder = y }, trophyList)
+	label(head, string.format("Goals %d/%d done - gold cup + DONE in the west-plaza Trophy Hall (hold %s at lectern)",
+		ach.done, ach.total, settings.promptKey), UDim2.fromOffset(564, 34),
+		UDim2.fromOffset(4, 0), 15, GOLD)
+	y += 1
+	for _, a in ipairs(ach.list or {}) do
+		row(a.shape or "*", a.label .. " (+" .. a.reward .. ")", a.done, a.progress, a.need)
+	end
+	local head2 = make("Frame", { Size = UDim2.fromOffset(564, 34), BackgroundTransparency = 1,
+		LayoutOrder = y }, trophyList)
+	label(head2, "COLLECTIONS", UDim2.fromOffset(564, 34), UDim2.fromOffset(4, 0), 17, GOLD)
+	y += 1
+	for _, c in ipairs(ach.collections or {}) do
+		row(c.shape or "#", c.label, c.progress >= c.need, c.progress, c.need)
+	end
+	trophyList.CanvasSize = UDim2.fromOffset(0, y * 70 + 20)
+end
+connect(trophyBtn, "MouseButton1Click", function()
+	playSound("ui_open"); rebuildTrophies(); showPanel(trophyPanel)
+end)
+local settingsRows = {}
+local settingsBuilt = false
+local function rebuildSettings()
+	if settingsBuilt then
+		-- update labels in place (no destroy/recreate churn per tap)
+		local labels = {
+			"Sound: " .. (soundMuted and "OFF" or math.floor(soundVolume * 100 + 0.5) .. "%") .. "  (tap to cycle)",
+			"UI size: " .. math.floor(settings.uiScale * 100 + 0.5) .. "%  (tap to cycle)",
+			"Calm mode (less flashing/pop): " .. (settings.calm and "ON" or "OFF"),
+			"High contrast HUD: " .. (settings.contrast and "ON" or "OFF"),
+			"Detail (decor distance): " .. string.upper(settings.detail) .. "  (tap to cycle)",
+			"Shape icons (o # ~ = stage marks): " .. (settings.icons and "ON" or "OFF"),
+			"Reduced motion/flash: " .. (settings.motion and "ON" or "OFF"),
+			"Text size: " .. math.floor(settings.textScale * 100 + 0.5) .. "%  (tap to cycle)",
+			"Prompt key (hold to start): " .. settings.promptKey .. "  (tap: E/F/Q)",
+		}
+		for i, b in ipairs(settingsRows) do b.Text = labels[i] end
+		return
+	end
+	settingsBuilt = true
+	clearList(settingsList)
+	local rows = {
+		{ label = function() return "Sound: " .. (soundMuted and "OFF" or math.floor(soundVolume * 100 + 0.5) .. "%") .. "  (tap to cycle)" end,
+			action = function()
+				if soundMuted then soundMuted = false; soundVolume = 0.8
+				elseif soundVolume > 0.6 then soundVolume = 0.5
+				elseif soundVolume > 0.35 then soundVolume = 0.25
+				else soundMuted = true end
+				refreshSoundBtn()
+				if remotes.SetSoundPrefs then remotes.SetSoundPrefs:FireServer(soundVolume, soundMuted) end
+			end },
+		{ label = function() return "UI size: " .. math.floor(settings.uiScale * 100 + 0.5) .. "%  (tap to cycle)" end,
+			action = function()
+				settings.uiScale = settings.uiScale == 1 and 1.15 or settings.uiScale == 1.15 and 1.3 or 1
+				pushSettings()
+			end },
+		{ label = function() return "Calm mode (less flashing/pop): " .. (settings.calm and "ON" or "OFF") end,
+			action = function() settings.calm = not settings.calm; pushSettings() end },
+		{ label = function() return "High contrast HUD: " .. (settings.contrast and "ON" or "OFF") end,
+			action = function() settings.contrast = not settings.contrast; applyContrast(); pushSettings() end },
+		{ label = function() return "Detail (decor distance): " .. string.upper(settings.detail) .. "  (tap to cycle)" end,
+			action = function()
+				settings.detail = settings.detail == "high" and "balanced"
+					or settings.detail == "balanced" and "low" or "high"
+				pushSettings(); pcall(refreshLod)
+			end },
+		{ label = function() return "Shape icons (o # ~ = stage marks): " .. (settings.icons and "ON" or "OFF") end,
+			action = function() settings.icons = not settings.icons; pushSettings(); refreshToolBar() end },
+		{ label = function() return "Reduced motion/flash: " .. (settings.motion and "ON" or "OFF") end,
+			action = function() settings.motion = not settings.motion; pushSettings() end },
+		{ label = function() return "Text size: " .. math.floor(settings.textScale * 100 + 0.5) .. "%  (tap to cycle)" end,
+			action = function()
+				settings.textScale = settings.textScale == 1 and 1.15 or settings.textScale == 1.15 and 1.3 or 1
+				pushSettings()
+			end },
+		{ label = function() return "Prompt key (hold to start): " .. settings.promptKey .. "  (tap: E/F/Q)" end,
+			action = function()
+				settings.promptKey = settings.promptKey == "E" and "F" or settings.promptKey == "F" and "Q" or "E"
+				applyPromptKey(); refreshControlsText(); pushSettings()
+				showToast("Prompt key is now HOLD " .. settings.promptKey .. " (signs still print HOLD E).")
+			end },
+	}
+	for i, row in ipairs(rows) do
+		local b = button(settingsList, row.label(), UDim2.fromOffset(492, 56),
+			UDim2.fromOffset(0, 0), Color3.fromRGB(38, 64, 92), 17)
+		b.LayoutOrder = i
+		settingsRows[i] = b
+		connect(b, "MouseButton1Click", function()
+			playSound("ui_click"); row.action(); rebuildSettings()
+		end)
+	end
+	local note = label(settingsList, "Settings save to your account. Controls: hold Left Mouse to work, hold your prompt key at the board, tap WORK on mobile.",
+		UDim2.fromOffset(492, 64), UDim2.fromOffset(0, 0), 14, Color3.fromRGB(190, 208, 226))
+	note.TextWrapped = true; note.LayoutOrder = 13
+	settingsList.CanvasSize = UDim2.fromOffset(0, 640)
+end
+connect(settingsBtn, "MouseButton1Click", function() playSound("ui_open"); rebuildSettings(); showPanel(settingsPanel) end)
+connect(jobsBtn, "MouseButton1Click", function() playSound("ui_open"); showPanel(jobsPanel) end)
+connect(shopBtn, "MouseButton1Click", function() playSound("ui_open"); showPanel(shopPanel) end)
+clearList = function(list)
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("Frame") or child:IsA("TextButton") then child:Destroy() end
+	end
+end
+fire = function(name, ...)
+	if remotes[name] then remotes[name]:FireServer(...)
+	else banner.Text = "Not connected yet - wait a second and try again."; banner.Visible = true end
+end
+function selectTool(id)
+	if isDriving() or isRiding() then return end
+	currentTool = id
+	fire("SetTool", id)
+	refreshToolBar()
+end
+refreshToolBar = function()
+	for id, b in pairs(toolButtons) do
+		-- round8: >> = in hand, ! = most needed (text, not colour-only)
+		b.Text = (id == currentTool and ">> " or id == neededTool and "! " or "")
+			.. TOOL_LABEL[id]
+		if id == currentTool then
+			b.BackgroundColor3 = TOOL_COLOR[id]
+			b.TextColor3 = NAVY
+		elseif id == neededTool then
+			b.BackgroundColor3 = Color3.fromRGB(122, 92, 28)
+			b.TextColor3 = Color3.fromRGB(255, 240, 200)
+		else
+			b.BackgroundColor3 = Color3.fromRGB(34, 54, 76)
+			b.TextColor3 = Color3.fromRGB(245, 248, 252)
+		end
+	end
+end
+local jobsSignature, shopSignature = "", ""
+local function rebuildJobs()
+	if not state or not state.jobs then return end
+	local sig = ""
+	for _, j in ipairs(state.jobs) do sig ..= j.id .. (j.savedPct and string.format("%.0f", j.savedPct) or "") .. ";" end
+	sig ..= tostring(state.level) .. tostring(state.job and state.job.id or "")
+	sig ..= state.queue and (state.queue.jobId .. state.queue.position) or ""
+	sig ..= state.capacity and (state.capacity.big .. "/" .. state.capacity.total) or ""
+	if sig == jobsSignature then return end
+	jobsSignature = sig
+	clearList(jobsList)
+	local y = 0
+	local function header(text)
+		local h = make("Frame", { Size = UDim2.fromOffset(584, 30), BackgroundTransparency = 1,
+			LayoutOrder = y }, jobsList)
+		label(h, text, UDim2.fromOffset(584, 30), UDim2.fromOffset(4, 0), 18, GOLD)
+		y += 1
+	end
+	for _, tier in ipairs({ "quick", "big" }) do
+		header(tier == "quick" and "QUICK - one car, 4-8 min"
+			or string.format("BIG - full detail / fleet, 34-42 min  (%d/%d BIG sites busy)",
+				state.capacity and state.capacity.big or 0,
+				state.capacity and state.capacity.bigCap or 12))
+		for _, j in ipairs(state.jobs) do
+			if j.tier == tier then
+				local locked = state.level < j.level
+				local row = make("Frame", { Size = UDim2.fromOffset(584, 74),
+					BackgroundColor3 = Color3.fromRGB(30, 50, 72), BorderSizePixel = 0,
+					LayoutOrder = y }, jobsList)
+				corner(row, 10)
+				y += 1
+				label(row, j.name, UDim2.fromOffset(420, 30), UDim2.fromOffset(12, 4), 17)
+				local sub = string.format("%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s",
+					j.site, j.cars, j.cars == 1 and "" or "s", j.estMinutes, j.pay, j.finishPct,
+					j.savedPct and string.format(" - SAVED %.0f%%", j.savedPct) or "",
+					locked and (" - LEVEL " .. j.level) or "")
+				label(row, sub, UDim2.fromOffset(420, 26), UDim2.fromOffset(12, 38), 13,
+					Color3.fromRGB(190, 208, 226))
+				local queuedHere = state.queue and state.queue.jobId == j.id
+				local bigFull = j.tier == "big" and state.capacity
+					and state.capacity.big >= state.capacity.bigCap
+				local take = button(row, locked and "LOCKED"
+					or queuedHere and ("QUEUED #" .. state.queue.position)
+					or bigFull and "QUEUE"
+					or (j.savedPct and "RESUME" or "TAKE"),
+					UDim2.fromOffset(128, 48), UDim2.fromOffset(440, 13),
+					locked and Color3.fromRGB(90, 90, 96)
+					or queuedHere and Color3.fromRGB(200, 130, 40) or GREEN, 17)
+				local jobId = j.id
+				local lvl = j.level
+				connect(take, "MouseButton1Click", function()
+					if locked then showToast("That job needs level " .. lvl .. " - finish jobs to level up.")
+					else fire("TakeJob", jobId); if not queuedHere then jobsPanel.Visible = false; if PANELSAFE then PANELSAFE.sync() end end end
+				end)
+			end
+		end
+	end
+	jobsList.CanvasSize = UDim2.fromOffset(0, y * 84 + 80)
+end
+local function rebuildShop()
+	if not state or not state.upgrades then return end
+	local sig = tostring(state.coins)
+	for _, u in ipairs(state.upgrades) do sig ..= u.id .. u.tier .. ";" end
+	if sig == shopSignature then return end
+	shopSignature = sig
+	clearList(shopList)
+	local y = 0
+	local head = make("Frame", { Size = UDim2.fromOffset(564, 32), BackgroundTransparency = 1,
+		LayoutOrder = y }, shopList)
+	label(head, "Coins: " .. fmt(state.coins) .. "  (upgrades visibly change the tool in your hand)",
+		UDim2.fromOffset(564, 32), UDim2.fromOffset(4, 0), 15, GOLD)
+	y += 1
+	for _, u in ipairs(state.upgrades) do
+		local row = make("Frame", { Size = UDim2.fromOffset(564, 72),
+			BackgroundColor3 = Color3.fromRGB(30, 50, 72), BorderSizePixel = 0,
+			LayoutOrder = y }, shopList)
+		corner(row, 10)
+		y += 1
+		label(row, u.name .. "  tier " .. u.tier .. "/" .. u.maxTier,
+			UDim2.fromOffset(400, 28), UDim2.fromOffset(12, 4), 17)
+		label(row, u.desc, UDim2.fromOffset(400, 26), UDim2.fromOffset(12, 36), 13,
+			Color3.fromRGB(190, 208, 226))
+		local buy = button(row, u.price and ("BUY " .. fmt(u.price)) or "MAXED",
+			UDim2.fromOffset(132, 46), UDim2.fromOffset(418, 13),
+			u.price and Color3.fromRGB(190, 130, 40) or Color3.fromRGB(90, 90, 96), 16)
+		local uid = u.id
+		connect(buy, "MouseButton1Click", function() fire("BuyUpgrade", uid) end)
+	end
+	shopList.CanvasSize = UDim2.fromOffset(0, y * 82 + 40)
+end
+showToast = function(msg)
+	do -- floating +gain text (reference bar), inlined: client at local limit
+		local amt = tostring(msg):match("%+%$[%d,]+") or tostring(msg):match("%+%d+")
+		if amt then
+			local g = label(root, amt, UDim2.fromOffset(300, 44),
+				UDim2.new(0.5, -150, 0.42, 0), 30, Color3.fromRGB(120, 255, 140),
+				Enum.TextXAlignment.Center)
+			g.TextStrokeTransparency = 0.25; g.BackgroundTransparency = 1
+			task.spawn(function()
+				for i = 1, 24 do
+					g.Position = UDim2.new(0.5, -150, 0.42, -i * 2.4)
+					g.TextTransparency = i / 24
+					task.wait(0.04)
+				end
+				g:Destroy()
+			end)
+		end
+	end
+	if msg == nil or tostring(msg) == "" then toastLabel.Visible = false return end
+	toastLabel.Text = msg
+	toastLabel.Visible = true
+	toastUntil = tick() + 4.5
+end
+local function refreshHUD()
+	if not state then return end
+	if state.sound then
+		soundVolume = state.sound.volume or soundVolume
+		soundMuted = state.sound.muted == true
+		refreshSoundBtn()
+	end
+	if state.settings then applySettings(state.settings) end
+	setAmbient(state.location == "site" and "ambient_site" or "ambient_hub")
+	if state.goal then
+		goalLabel.Text = string.format("Goal: %s (%d/%d, +%d)", state.goal.label,
+			state.goal.progress, state.goal.need, state.goal.reward)
+	else
+		goalLabel.Text = "All goals done - detail legend."
+	end
+	banner.Visible = not remotesReady
+	coinsLabel.Text = "Coins " .. fmt(state.coins)
+	local prog = state.progression
+	levelLabel.Text = "Level " .. state.level
+		.. (prog and (prog.prestige or 0) > 0 and (" P" .. prog.prestige) or "")
+	if prog then
+		local parts = {}
+		if (prog.prestige or 0) > 0 then
+			table.insert(parts, string.format("Prestige %d (+%d%% pay)",
+				prog.prestige, prog.prestigePayPct or 0))
+		end
+		table.insert(parts, prog.daily.claimed and "Daily contract DONE"
+			or string.format("Daily %d/%d cars (+%d)", prog.daily.jobs, prog.daily.need, prog.daily.reward))
+		table.insert(parts, prog.weekly.claimed and "Weekly contract DONE"
+			or string.format("Weekly %d/%d (+%d)", prog.weekly.jobs, prog.weekly.need, prog.weekly.reward))
+		if prog.seasonal and prog.seasonal.enabled then
+			table.insert(parts, string.format("%s %d/%d (+%d)",
+				prog.seasonal.name, prog.seasonal.jobs, prog.seasonal.need, prog.seasonal.reward))
+		end
+		progLabel.Text = table.concat(parts, "  |  ")
+		prestigeBtn.Visible = prog.canPrestige == true
+		if tick() >= prestigeArmedUntil then prestigeBtn.Text = "PRESTIGE" end
+	else
+		progLabel.Text = ""
+		prestigeBtn.Visible = false
+	end
+	setBar(xpFill, state.xpNext and state.xp / state.xpNext or 0)
+	tankLabel.Text = string.format("Water tank %d/%d", state.tank or 0, state.tankMax or 100)
+	setBar(tankFill, (state.tank or 0) / math.max(1, state.tankMax or 100))
+	if state.tool and state.tool ~= currentTool then
+		currentTool = state.tool
+		refreshToolBar()
+	end
+	-- Round 5 vehicle + co-op HUD
+	local driving = isDriving()
+	local riding = isRiding()
+	drivePanel.Visible = driving or riding
+	steerLBtn.Visible = driving; steerRBtn.Visible = driving
+	gasBtn.Visible = driving; brakeBtn.Visible = driving
+	exitBtn.Text = riding and "EXIT SEAT" or "EXIT"
+	if driving or riding then
+		working = false; touchWorking = false; sprinting = false
+		workBtn.Visible = false
+		if riding then
+			driveLabel.Text = string.format("Riding shotgun  %d mph",
+				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
+			driveHint.Text = state.vehicle.driverName
+				and (state.vehicle.driverName .. " is driving") or "Waiting for a driver"
+			objective.Text = "Riding shotgun in the runabout - EXIT SEAT to hop out"
+		else
+			driveLabel.Text = string.format("%s  %d mph", state.vehicle.label or "Runabout",
+				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
+			driveHint.Text = "W/S drive - A/D steer - Space brake"
+			objective.Text = "Driving the shop runabout - W/S + A/D, Space brake, EXIT to get out"
+		end
+	else
+		workBtn.Visible = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+		driveTouch.throttle, driveTouch.steer, driveTouch.brake = 0, 0, false
+		driveKeys = {}
+	end
+	local coop = state.coop
+	updateCrewPanel(coop)
+	if coop and coop.enabled and (coop.crew or 0) > 1 then
+		crewLabel.Text = "Crew: " .. table.concat(coop.members or {}, " + ")
+			.. "  |  equal split  |  crew lead finishes"
+	elseif coop and coop.enabled and state.job and coop.isOwner then
+		crewLabel.Text = "Co-op on: INVITE CREW shares this car + masks (equal split)"
+	else
+		crewLabel.Text = ""
+	end
+	local job = state.job
+	if job then
+		jobCard.Visible = true
+		toolBar.Visible = true; tankFrame.Visible = true -- WorkerC
+		objective.Text = job.pct >= job.finishPct and "FINISH JOB to get paid - or push to 95% for the tip!" or ("o Foam -> # mitt -> ~ rinse -> = dry  -  finish at " .. job.finishPct .. "%")
+		jobName.Text = job.name .. " (" .. string.upper(job.tier) .. ")"
+		jobPct.Text = string.format("%.1f%%", job.pct)
+		jobPct.TextColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(245, 248, 252)
+		setBar(jobFill, job.pct / 100)
+		spotsLabel.Text = (job.spots and job.spots > 0)
+			and ("! Water spots: " .. job.spots .. " nodes (dry slower)") or ""
+		local zones = job.zones or {}
+		-- collapse many zones: show worst 7 (multi-car jobs have per-car zones)
+		local sorted = {}
+		for _, z in ipairs(zones) do sorted[#sorted + 1] = z end
+		table.sort(sorted, function(a, b) return a.pct < b.pct end)
+		for i, row in ipairs(zoneRows) do
+			local z = sorted[i]
+			if z then
+				row.name.Text = z.name
+				row.pct.Text = z.pct >= 95 and "DONE" or string.format("%.0f%%", z.pct)
+				setBar(row.fill, z.pct / 100)
+				row.name.Visible = true; row.pct.Visible = true
+			else
+				row.name.Text = ""; row.pct.Text = ""; setBar(row.fill, 0)
+			end
+		end
+		finishBtn.Text = job.pct >= job.finishPct and "FINISH JOB - GET PAID"
+			or string.format("FINISH AT %d%% (now %.0f%%)", job.finishPct, job.pct)
+		finishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)
+		if coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then
+			finishBtn.Text = "CREW LEAD FINISHES"
+			finishBtn.BackgroundColor3 = Color3.fromRGB(90, 90, 96)
+		end
+		-- stage hint: most-needed next tool
+		local bestTool, bestCount = nil, 0
+		for toolId, count in pairs(job.nextCounts or {}) do
+			if count > bestCount then bestTool, bestCount = toolId, count end
+		end
+		neededTool = bestTool
+		if bestTool then
+			local stageRead = { foam = "white blanket on", mitt = "erase dirt in strokes",
+				rinse = "wet sheen (scrub first!)", dry = "clear the sheen, no spots",
+				clay = "warm haze lifts grit", polish = "sheen deepens", wax = "gloss streaks = done",
+				wheel = "brush, then dressing shine", vacuum = "crumbs out", wipe = "dash wiped clean" }
+			hintLabel.Text = "Most panels need: " .. TOOL_LABEL[bestTool]
+				.. (bestTool ~= currentTool and "  <- press that key!" or "  (in hand)")
+				.. "\n" .. (stageRead[bestTool] or "") .. " | o># >~ >= >finish"
+		end
+		refreshToolBar()
+		if lastPctSeen and math.floor(job.pct) > math.floor(lastPctSeen) and job.pct < 100 then
+			showPopup(string.format("%d%%", math.floor(job.pct)))
+		end
+		lastPctSeen = job.pct
+	else
+		neededTool, lastPctSeen = nil, nil
+		jobCard.Visible = false
+		toolBar.Visible = false; tankFrame.Visible = false -- WorkerC: no empty tool/tank bars at hub
+		objective.Text = state.queue and string.format(
+			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
+			state.queue.position, state.queue.name)
+			or state.location == "hub" and ("HOLD " .. settings.promptKey .. " at the JOB BOARD to start (click board / JOBS to choose)") or "Detailing..."
+		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
+	end
+	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
+		lastFinishSeen = state.lastFinish
+		completeLabel.Text = string.format("%s\n%.0f%% - +%s coins%s",
+			state.lastFinish.name, state.lastFinish.pct, fmt(state.lastFinish.pay),
+			state.lastFinish.goal and ("\nGOAL: " .. state.lastFinish.goal) or "")
+		completeUntil = tick() + 5
+		playSound("success")
+	end
+	rebuildJobs()
+	rebuildShop()
+	if trophyPanel.Visible then rebuildTrophies() end
+	updateRemainingMarkers(job)
+end
+connect(finishBtn, "MouseButton1Click", function() playSound("ui_click"); fire("FinishJob") end)
+local leaveCooldown = 0
+local function requestLeave()
+	if tick() - leaveCooldown < 1.5 then return end
+	leaveCooldown = tick()
+	fire("LeaveJob")
+end
+connect(leaveBtn, "MouseButton1Click", requestLeave)
+refreshToolBar()
+
+---------------------------------------------------------------- REMAINING-SPOT MARKERS
+local markerFolder = nil
+local markerPool = {}
+function updateRemainingMarkers(job)
+	if not markerFolder then
+		markerFolder = Instance.new("Folder")
+		markerFolder.Name = "RemainingMarkers"
+		markerFolder.Parent = Workspace
+	end
+	local remaining = (job and job.pct >= 78 and job.remaining) or {}
+	for i = 1, math.max(#remaining, #markerPool) do
+		local pos = remaining[i]
+		if pos then
+			local part = markerPool[i]
+			if not part then
+				part = Instance.new("Part")
+				part.Name = "RemainingSpot"
+				part.Shape = Enum.PartType.Ball
+				part.Size = Vector3.new(0.55, 0.55, 0.55)
+				part.Color = GOLD
+				part.Material = Enum.Material.SmoothPlastic
+				part.Transparency = 0.35
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				part.Parent = markerFolder
+				markerPool[i] = part
+			end
+			part.Position = Vector3.new(pos.x, pos.y, pos.z)
+			part.Transparency = 0.35
+		elseif markerPool[i] then
+			markerPool[i].Transparency = 1
+		end
+	end
+end
+
+---------------------------------------------------------------- PANEL MASKS
+local AssetService = nil
+pcall(function() AssetService = game:GetService("AssetService") end)
+local PX_PER_STUD = 12
+local maskFolder = nil
+local maskRecs = {}
+local maskMode = nil -- "image" | "discs"
+local maskGeneration = 0
+local function hash2(x, y, seed)
+	local h = math.sin(x * 127.1 + y * 311.7 + seed * 0.173) * 43758.5453
+	return h - math.floor(h)
+end
+local function vnoise(x, y, cell, seed)
+	local gx, gy = x / cell, y / cell
+	local ix, iy = math.floor(gx), math.floor(gy)
+	local fx, fy = gx - ix, gy - iy
+	local sx = fx * fx * (3 - 2 * fx)
+	local sy = fy * fy * (3 - 2 * fy)
+	local a = hash2(ix, iy, seed)
+	local b = hash2(ix + 1, iy, seed)
+	local c = hash2(ix, iy + 1, seed)
+	local d = hash2(ix + 1, iy + 1, seed)
+	return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+end
+local function fbm(x, y, seed)
+	return 0.55 * vnoise(x, y, 2.6, seed) + 0.3 * vnoise(x, y, 1.15, seed + 41)
+		+ 0.15 * vnoise(x, y, 0.45, seed + 97)
+end
+-- dirt appearance at panel-local (du,dv): r,g,b,alpha
+local function dirtAt(def, du, dv)
+	local n = fbm(du + def.seed % 37, dv + def.seed % 53, def.seed)
+	local fine = vnoise(du, dv, 0.22, def.seed + 7)
+	local edge = math.max(math.abs(du) / (def.w / 2), math.abs(dv) / (def.h / 2))
+	local edgeBoost = 0.18 * math.max(0, edge - 0.72) / 0.28
+	-- lower panels / rocker grime + drip streaks on vertical panels
+	local lowBoost = 0
+	if def.kind == "exterior" or def.kind == "wheel" then
+		lowBoost = 0.22 * clamp((-dv / (def.h / 2)) * 0.5 + 0.5, 0, 1)
+	end
+	local streak = 0
+	if def.kind == "exterior" or def.kind == "glass" then
+		streak = 0.16 * math.max(0, vnoise(du, 0, 0.5, def.seed + 13) - 0.62) / 0.38
+	end
+	local alpha = clamp((0.27 + 0.62 * n + edgeBoost + lowBoost + streak) * (def.dirt or 1), 0, 0.9)
+	local r, g, b
+	if def.kind == "glass" then
+		local v = 150 + 55 * fine
+		r, g, b = v * 0.92, v * 0.98, v * 1.05
+		alpha *= 0.62
+	elseif def.kind == "wheel" then
+		local v = 26 + 42 * n + 26 * fine
+		r, g, b = v * 1.12, v * 0.94, v * 0.78
+	elseif def.kind == "interior" then
+		local v = 52 + 58 * n
+		r, g, b = v * 1.08, v * 0.92, v * 0.76
+		if fine > 0.86 then r, g, b = 196, 178, 140 end -- crumbs
+		alpha = clamp(alpha + 0.12, 0, 0.97)
+	elseif def.kind == "engine" then
+		local v = 20 + 34 * n + 18 * fine
+		r, g, b = v * 1.15, v * 0.98, v * 0.82
+		alpha = clamp(alpha + 0.18, 0, 0.98)
+	else
+		-- road film: brown-grey with muddy patches low, dusty patches high
+		local mud = clamp(n * 1.25 - 0.25, 0, 1)
+		r = 118 - 44 * mud + 26 * fine
+		g = 104 - 40 * mud + 20 * fine
+		b = 88 - 34 * mud + 14 * fine
+	end
+	return r, g, b, alpha
+end
+-- pixel colour for a stage (last completed tool = seq[stage])
+local function stageColor(rec, stage, spot, du, dv)
+	local def = rec.def
+	if stage <= 0 then return dirtAt(def, du, dv) end
+	local last = def.seq[stage]
+	local n = fbm(du + 11, dv + 7, def.seed + 201)
+	local fine = vnoise(du, dv, 0.16, def.seed + 211)
+	if spot and (last == "rinse" or last == "clay") then
+		-- water spots: pale mineral rings over the wet sheen
+		local ring = math.abs(fine - 0.5) < 0.09 and 1 or 0.25
+		return 232, 230, 218, clamp(0.34 + 0.5 * ring * n, 0, 0.88)
+	end
+	if last == "foam" then
+		local bubble = fine > 0.78 and 6 or 0
+		-- round8 icon pattern: dotted blanket reads without colour
+		local dots = settings.icons and (math.sin(du * 9) * math.sin(dv * 9) > 0.55 and -0.16 or 0) or 0
+		return 244 + bubble, 248, 252, clamp(0.78 + 0.22 * n + dots, 0, 0.97)
+	elseif last == "mitt" or last == "wheel" and stage < #def.seq then
+		-- scrubbed: dirt gone, soapy film left; diagonal stroke pattern
+		local diag = settings.icons and (math.sin((du + dv) * 7) > 0.45 and 0.14 or 0) or 0
+		return 226, 238, 244, clamp(0.2 + 0.3 * n + diag, 0, 0.6)
+	elseif last == "rinse" then
+		local drop = fine > 0.82 and 0.22 or 0
+		-- vertical drip streaks pattern
+		local streak = settings.icons and (math.sin(du * 11) > 0.6 and 0.16 or 0) or 0
+		return 52, 74, 92, clamp(0.24 + 0.16 * n + drop + streak, 0, 0.66)
+	elseif last == "clay" then
+		return 210, 222, 232, clamp(0.08 + 0.14 * n, 0, 0.26)
+	elseif last == "dry" then
+		return 255, 255, 255, 0
+	elseif last == "polish" then
+		return 255, 244, 220, clamp(0.05 + 0.1 * n, 0, 0.18)
+	elseif last == "wax" then
+		local streak = 0.5 + 0.5 * math.sin((du + dv * 0.35) * 5.2 + def.seed)
+		-- crosshatch gloss pattern
+		local cross = settings.icons
+			and (math.sin(du * 8) * math.sin(dv * 8) > 0.5 and 0.1 or 0) or 0
+		return 255, 248, 226, clamp(0.08 + 0.11 * streak * n + cross, 0, 0.32)
+	elseif last == "wheel" then
+		-- tyre dressing: dark gloss
+		return 18, 18, 22, clamp(0.2 + 0.16 * n, 0, 0.4)
+	elseif last == "vacuum" then
+		local r, g, b, a = dirtAt(def, du, dv)
+		return r + 26, g + 24, b + 20, a * 0.34
+	elseif last == "wipe" then
+		return 255, 255, 255, 0
+	end
+	return 255, 255, 255, 0
+end
+local function ensureMaskFolder()
+	if maskFolder and maskFolder.Parent then return maskFolder end
+	maskFolder = Instance.new("Folder")
+	maskFolder.Name = "PanelMasks"
+	maskFolder.Parent = Workspace
+	return maskFolder
+end
+local function clearMasks()
+	maskGeneration += 1
+	masksReady = false
+	for _, rec in ipairs(maskRecs) do
+		if rec.img then pcall(function() rec.img:Destroy() end) end
+		if rec.part then rec.part:Destroy() end
+		for _, d in ipairs(rec.discs or {}) do d.part:Destroy() end
+	end
+	maskRecs = {}
+	maskMode = nil
+end
+local function writePixel(rec, px, py)
+	local du = ((px + 0.5) / rec.W - 0.5) * rec.def.w
+	local dv = (0.5 - (py + 0.5) / rec.H) * rec.def.h
+	local idx = py * rec.W + px + 1
+	local packed = rec.stage[idx] or 0
+	local stage = packed % 16
+	local spot = packed >= 16
+	local r, g, b, a = stageColor(rec, stage, spot, du, dv)
+	local o = (py * rec.W + px) * 4
+	buffer.writeu8(rec.buf, o, clamp(math.floor(r), 0, 255))
+	buffer.writeu8(rec.buf, o + 1, clamp(math.floor(g), 0, 255))
+	buffer.writeu8(rec.buf, o + 2, clamp(math.floor(b), 0, 255))
+	buffer.writeu8(rec.buf, o + 3, clamp(math.floor(a * 255), 0, 255))
+end
+local function buildImagePanel(rec)
+	local W = clamp(math.floor(rec.def.w * PX_PER_STUD + 0.5), 8, 360)
+	local H = clamp(math.floor(rec.def.h * PX_PER_STUD + 0.5), 8, 360)
+	rec.W, rec.H = W, H
+	local img = nil
+	if AssetService then
+		local ok, res = pcall(function()
+			return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
+		end)
+		if ok then img = res end
+	end
+	if not img then return false end
+	rec.img = img
+	rec.buf = buffer.create(W * H * 4)
+	rec.stage = {}
+	rec.prog = {}
+	-- seed stage from server node grid (resume-accurate)
+	local def = rec.def
+	for py = 0, H - 1 do
+		local dv = (0.5 - (py + 0.5) / H) * def.h
+		local row = clamp(math.floor((dv + def.h / 2) / def.h * def.rows), 0, def.rows - 1)
+		for px = 0, W - 1 do
+			local du = ((px + 0.5) / W - 0.5) * def.w
+			local col = clamp(math.floor((du + def.w / 2) / def.w * def.cols), 0, def.cols - 1)
+			local ch = string.sub(def.stages or "", row * def.cols + col + 1, row * def.cols + col + 1)
+			local packed = 0
+			local byte = string.byte(ch or "0") or 48
+			if byte >= 48 and byte <= 57 then packed = byte - 48
+			elseif byte >= 65 and byte <= 74 then packed = (byte - 65) + 16 end
+			local idx = py * W + px + 1
+			rec.stage[idx] = packed
+			rec.prog[idx] = 0
+			writePixel(rec, px, py)
+		end
+	end
+	local okWrite = pcall(function()
+		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
+	end)
+	if not okWrite then return false end
+	local part = Instance.new("Part")
+	part.Name = "PanelMask"
+	part.Size = Vector3.new(def.w, def.h, 0.05)
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.CFrame = CFrame.fromMatrix(rec.center + rec.normal * 0.07, rec.right, rec.up, rec.normal)
+	part.Parent = ensureMaskFolder()
+	local decal = Instance.new("Decal")
+	decal.Face = Enum.NormalId.Back -- local +Z = outward normal
+	decal.Transparency = 0
+	pcall(function() decal.ColorMapContent = Content.fromObject(img) end)
+	decal.Parent = part
+	rec.part = part
+	rec.built = true
+	return true
+end
+local function buildDiscPanel(rec)
+	-- soft-disc fallback: overlapping flattened cylinders, no squares
+	rec.discs = {}
+	local def = rec.def
+	local pitch = 1.05
+	local cols = math.max(1, math.floor(def.w / pitch))
+	local rows = math.max(1, math.floor(def.h / pitch))
+	for i = 0, cols - 1 do
+		for j = 0, rows - 1 do
+			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
+			local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
+			if def.kind == "wheel" and math.sqrt(du * du + dv * dv) > def.w * 0.47 then
+				continue
+			end
+			local r, g, b, a = dirtAt(def, du, dv)
+			local ch = string.sub(def.stages or "", j * def.cols + i + 1, j * def.cols + i + 1)
+			local byte = string.byte(ch or "0") or 48
+			local stage = 0
+			if byte >= 48 and byte <= 57 then stage = byte - 48
+			elseif byte >= 65 and byte <= 74 then stage = byte - 65 end
+			local part = Instance.new("Part")
+			part.Name = "PanelDisc"
+			part.Shape = Enum.PartType.Cylinder
+			local rad = pitch * (0.74 + hash2(i, j, def.seed) * 0.3)
+			part.Size = Vector3.new(0.06, rad * 2, rad * 2)
+			part.Material = Enum.Material.SmoothPlastic
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.CFrame = CFrame.fromMatrix(
+				rec.center + rec.right * du + rec.up * dv + rec.normal * 0.06,
+				rec.normal, rec.up, rec.right)
+			part.Parent = ensureMaskFolder()
+			local disc = { part = part, du = du, dv = dv, stage = stage, prog = 0, rad = rad }
+			local sr, sg, sb, sa = stageColor(rec, stage, false, du, dv)
+			if stage == 0 then sr, sg, sb, sa = r, g, b, a end
+			part.Color = Color3.fromRGB(clamp(math.floor(sr), 0, 255),
+				clamp(math.floor(sg), 0, 255), clamp(math.floor(sb), 0, 255))
+			part.Transparency = 1 - sa
+			table.insert(rec.discs, disc)
+		end
+	end
+	rec.built = true
+	return true
+end
+local function strokePanel(rec, du, dv, radius, toolId, power)
+	if not rec.built then return end
+	local seq = rec.def.seq
+	if maskMode == "discs" then
+		for _, disc in ipairs(rec.discs or {}) do
+			local dist = math.sqrt((disc.du - du) ^ 2 + (disc.dv - dv) ^ 2)
+			if dist < radius + disc.rad * 0.5 then
+				local nxt = seq[disc.stage + 1]
+				local regress = toolId == "rinse" and disc.stage == 1 and seq[2] == "mitt"
+				if nxt == toolId or regress then
+					disc.prog += power * (1 - 0.4 * dist / radius)
+					if disc.prog >= 1 then
+						disc.prog = 0
+						disc.stage = regress and 0 or math.min(#seq, disc.stage + 1)
+						local r, g, b, a = stageColor(rec, disc.stage, false, disc.du, disc.dv)
+						disc.part.Color = Color3.fromRGB(clamp(math.floor(r), 0, 255),
+							clamp(math.floor(g), 0, 255), clamp(math.floor(b), 0, 255))
+						disc.part.Transparency = 1 - a
+					end
+				end
+			end
+		end
+		return
+	end
+	-- image mode: pixel loop over the stroke disc
+	local W, H, def = rec.W, rec.H, rec.def
+	local cx = (du / def.w + 0.5) * W
+	local cy = (0.5 - dv / def.h) * H
+	local rPx = radius / def.w * W
+	local x0 = clamp(math.floor(cx - rPx), 0, W - 1)
+	local x1 = clamp(math.ceil(cx + rPx), 0, W - 1)
+	local y0 = clamp(math.floor(cy - rPx * def.w / def.h * (def.h / def.w)), 0, H - 1)
+	local rPy = radius / def.h * H
+	y0 = clamp(math.floor(cy - rPy), 0, H - 1)
+	local y1 = clamp(math.ceil(cy + rPy), 0, H - 1)
+	if x1 < x0 or y1 < y0 then return end
+	local contact = toolId ~= "foam" and toolId ~= "rinse"
+	local dirty = false
+	for py = y0, y1 do
+		local pdv = (0.5 - (py + 0.5) / H) * def.h
+		for px = x0, x1 do
+			local pdu = ((px + 0.5) / W - 0.5) * def.w
+			local dist = math.sqrt((pdu - du) ^ 2 + (pdv - dv) ^ 2)
+			if dist <= radius then
+				local idx = py * W + px + 1
+				local packed = rec.stage[idx] or 0
+				local stage = packed % 16
+				local spot = packed >= 16
+				local nxt = seq[stage + 1]
+				local regress = toolId == "rinse" and stage == 1 and seq[2] == "mitt"
+				if nxt == toolId or regress then
+					local t = dist / radius
+					local falloff
+					if contact then
+						-- hard-ish edge: mitt/towel strokes leave a crisp line
+						falloff = t < 0.78 and 1 or (1 - (t - 0.78) / 0.22) * 0.85
+					else
+						falloff = 1 - 0.55 * t
+					end
+					local p = power * falloff
+					if spot and toolId == "dry" then p *= 0.45 end
+					rec.prog[idx] = (rec.prog[idx] or 0) + p
+					if rec.prog[idx] >= 1 then
+						rec.prog[idx] = 0
+						local newStage = regress and 0 or math.min(#seq, stage + 1)
+						local newSpot = spot and not (toolId == "dry" or toolId == "clay")
+						rec.stage[idx] = newStage + (newSpot and 16 or 0)
+						writePixel(rec, px, py)
+						dirty = true
+					end
+				end
+			end
+		end
+	end
+	if dirty and rec.img then
+		-- rewrite only the touched region
+		local rw, rh = x1 - x0 + 1, y1 - y0 + 1
+		local region = buffer.create(rw * rh * 4)
+		for row = 0, rh - 1 do
+			buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
+		end
+		pcall(function()
+			rec.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(rw, rh), region)
+		end)
+	end
+end
+local function finiteClientNum(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+local function applyStroke(data)
+	if type(data) ~= "table" or type(data.tool) ~= "string" then return end
+	-- WAVE 2 verb feel: panel-complete pop + stage-transition celebration
+	if data.stageDone then
+		showPopup(string.upper(data.stageDone) .. " STAGE DONE!")
+		playSound("success", 0.8)
+	elseif data.panelPop then
+		showPopup(data.panelPop .. " panel done!")
+	end
+	if data.tool == "__spots" then
+		if type(data.spots) ~= "table" then return end
+		local spotN = 0
+		for _, s in ipairs(data.spots) do
+			spotN += 1
+			if spotN > 160 then break end
+			if type(s) ~= "table" or not finiteClientNum(s.x) or not finiteClientNum(s.y)
+				or not finiteClientNum(s.z) or math.abs(s.x) > 1e6 or math.abs(s.z) > 1e6 then
+				continue
+			end
+			local hit = Vector3.new(s.x, s.y, s.z)
+			for _, rec in ipairs(maskRecs) do
+				local rel = hit - rec.center
+				local du = rel:Dot(rec.right)
+				local dv = rel:Dot(rec.up)
+				if math.abs(du) <= rec.def.w / 2 and math.abs(dv) <= rec.def.h / 2 then
+					-- mark wet pixels in a small disc as spotted
+					if maskMode == "image" and rec.stage then
+						local W, H, def = rec.W, rec.H, rec.def
+						local cx = (du / def.w + 0.5) * W
+						local cy = (0.5 - dv / def.h) * H
+						local rPx = 0.8 / def.w * W
+						for py = clamp(math.floor(cy - rPx), 0, H - 1), clamp(math.ceil(cy + rPx), 0, H - 1) do
+							for px = clamp(math.floor(cx - rPx), 0, W - 1), clamp(math.ceil(cx + rPx), 0, W - 1) do
+								local idx = py * W + px + 1
+								local packed = rec.stage[idx] or 0
+								if packed < 16 and packed > 0 then
+									rec.stage[idx] = packed + 16
+									writePixel(rec, px, py)
+								end
+							end
+						end
+						pcall(function()
+							rec.img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
+						end)
+					end
+				end
+			end
+		end
+		return
+	end
+	if not finiteClientNum(data.x) or not finiteClientNum(data.y) or not finiteClientNum(data.z)
+		or math.abs(data.x) > 1e6 or math.abs(data.z) > 1e6 then return end
+	local radius = finiteClientNum(data.radius) and clamp(data.radius, 0.1, 4) or 1
+	local power = finiteClientNum(data.power) and clamp(data.power, 0, 2) or 0.45
+	local hit = Vector3.new(data.x, data.y, data.z)
+	for _, rec in ipairs(maskRecs) do
+		local rel = hit - rec.center
+		local dn = rel:Dot(rec.normal)
+		if math.abs(dn) < 2.6 then
+			local du = rel:Dot(rec.right)
+			local dv = rel:Dot(rec.up)
+			if math.abs(du) <= rec.def.w / 2 + radius
+				and math.abs(dv) <= rec.def.h / 2 + radius then
+				strokePanel(rec, du, dv, radius, data.tool, power)
+			end
+		end
+	end
+end
+-- Round 5 co-op batch apply: validate, dedupe by sequence, queue
+-- batches that race PanelInit, replay snapshot log in order.
+local COOP_TOOLS = { foam = true, mitt = true, rinse = true, dry = true, clay = true,
+	polish = true, wax = true, wheel = true, vacuum = true, wipe = true, __spots = true }
+local function applyCoopEntry(entry)
+	if type(entry) ~= "table" or not finiteClientNum(entry.seq) then return false end
+	local seq = math.floor(entry.seq)
+	if seq <= coopSeq or seq > coopSeq + 100000 then return false end
+	if type(entry.tool) ~= "string" or not COOP_TOOLS[entry.tool] then
+		coopSeq = seq -- consume garbage seq so the stream cannot wedge
+		return false
+	end
+	coopSeq = seq
+	applyStroke(entry)
+	if entry.actor and state and entry.actor ~= player.Name
+		and tick() - partnerPopupAt > 2.5 and entry.tool ~= "__spots" then
+		partnerPopupAt = tick()
+		showPopup(entry.actor .. " is detailing with you")
+	end
+	return true
+end
+local function applyCoopBatch(batch)
+	if type(batch) ~= "table" then return end
+	if not masksReady then
+		if #coopQueue < 32 then coopQueue[#coopQueue + 1] = batch end
+		return
+	end
+	local applied = 0
+	for _, entry in ipairs(batch) do
+		applied += 1
+		if applied > 64 then break end
+		applyCoopEntry(entry)
+	end
+end
+local function onPanelInit(data)
+	clearMasks()
+	if not data or not data.panels then return end
+	local gen = maskGeneration
+	local first = true
+	for _, def in ipairs(data.panels) do
+		if gen ~= maskGeneration then return end
+		local right = Vector3.new(def.rx, def.ry, def.rz)
+		local up = Vector3.new(def.ux, def.uy, def.uz)
+		local normal = right:Cross(up)
+		if normal.Magnitude > 0 then normal = normal.Unit end
+		local rec = { def = def, center = Vector3.new(def.cx, def.cy, def.cz),
+			right = right, up = up, normal = normal, built = false }
+		table.insert(maskRecs, rec)
+		if first then
+			maskMode = buildImagePanel(rec) and "image" or "discs"
+			if maskMode == "discs" then
+				buildDiscPanel(rec)
+				showToast("EditableImage unavailable (enable Mesh/Image APIs) - soft-disc fallback on.")
+			end
+			first = false
+		elseif maskMode == "image" then
+			if not buildImagePanel(rec) then
+				maskMode = "discs"
+				buildDiscPanel(rec)
+				showToast("Panel masks hit the image limit - soft-disc fallback on for the rest.")
+			end
+		else
+			buildDiscPanel(rec)
+		end
+	end
+	-- co-op snapshot + log replay, then any queued live batches
+	if type(data.coop) == "table" then
+		coopSeq = finiteClientNum(data.coop.snapshotSeq) and math.floor(data.coop.snapshotSeq) or 0
+		masksReady = true
+		if type(data.coop.log) == "table" then
+			local replayed = 0
+			for _, entry in ipairs(data.coop.log) do
+				replayed += 1
+				if replayed > 700 then break end
+				applyCoopEntry(entry)
+			end
+		end
+	else
+		coopSeq = 0
+		masksReady = true
+	end
+	local queued = coopQueue
+	coopQueue = {}
+	for _, batch in ipairs(queued) do applyCoopBatch(batch) end
+end
+
+---------------------------------------------------------------- TOOL FX (client-local)
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "DetailFX"
+fxFolder.Parent = Workspace
+local function fxPart(name)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Transparency = 1
+	p.Parent = fxFolder
+	return p
+end
+local streamBeam = fxPart("Stream")
+streamBeam.Shape = Enum.PartType.Cylinder
+streamBeam.Material = Enum.Material.Glass
+local contactDisc = fxPart("ContactDisc")
+contactDisc.Shape = Enum.PartType.Cylinder
+contactDisc.Material = Enum.Material.SmoothPlastic
+local splash = fxPart("Splash")
+splash.Shape = Enum.PartType.Ball
+splash.Material = Enum.Material.Glass
+local emitterPart = fxPart("Emitter")
+emitterPart.Size = Vector3.new(0.4, 0.4, 0.4)
+local emitter = Instance.new("ParticleEmitter")
+emitter.Rate = 0
+emitter.Lifetime = NumberRange.new(0.25, 0.55)
+emitter.Speed = NumberRange.new(6, 13)
+emitter.SpreadAngle = Vector2.new(28, 28)
+emitter.Size = NumberSequence.new(0.32)
+emitter.Transparency = NumberSequence.new(0.35)
+emitter.Parent = emitterPart
+local function hideFX()
+	streamBeam.Transparency = 1
+	contactDisc.Transparency = 1
+	splash.Transparency = 1
+	emitter.Rate = 0
+end
+local function toolTip()
+	local char = player.Character
+	if char then
+		local tool = char:FindFirstChild("DetailTool")
+		local handle = tool and tool:FindFirstChild("Handle")
+		-- R9: spray/contact origin = modeled lance/mitt tip (server
+		-- Attachment), not the grip. Fallback keeps old behaviour.
+		local att = handle and handle:FindFirstChild("Tip")
+		if att and att:IsA("Attachment") then return att.WorldPosition end
+		if handle then return handle.Position + Vector3.new(0, 0.2, 0) end
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then return hrp.Position + Vector3.new(0, 1.2, 0) end
+	end
+	return Vector3.new(0, 3, 0)
+end
+local function drawFX(hitPos, toolId)
+	local color = TOOL_COLOR[toolId] or Color3.fromRGB(255, 255, 255)
+	local from = toolTip()
+	local spray = toolId == "foam" or toolId == "rinse"
+	if spray then
+		local mid = (from + hitPos) / 2
+		local len = (hitPos - from).Magnitude
+		streamBeam.Size = Vector3.new(len, toolId == "foam" and 0.85 or 0.5,
+			toolId == "foam" and 0.85 or 0.5)
+		streamBeam.CFrame = CFrame.lookAt(mid, hitPos) * CFrame.Angles(0, math.rad(90), 0)
+		streamBeam.Color = color
+		streamBeam.Transparency = toolId == "foam" and 0.25 or 0.45
+		contactDisc.Transparency = 1
+	else
+		streamBeam.Transparency = 1
+		-- contact patch disc hugging the aim point, sized per tool
+		local r = ({ mitt = 1.15, dry = 1.3, clay = 0.95, polish = 1.05, wax = 1.25,
+			wheel = 0.85, vacuum = 1.05, wipe = 1.05 })[toolId] or 1.1
+		contactDisc.Size = Vector3.new(0.14, r * 2, r * 2)
+		local cam = Workspace.CurrentCamera
+		local look = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+		contactDisc.CFrame = CFrame.lookAt(hitPos - look * 0.12, hitPos - look)
+			* CFrame.Angles(0, math.rad(90), 0)
+		contactDisc.Color = color
+		contactDisc.Transparency = 0.55
+	end
+	splash.Position = hitPos
+	local pulse = 0.8 + 0.25 * math.sin(tick() * 18)
+	splash.Size = Vector3.new(pulse, pulse, pulse)
+	splash.Color = color
+	splash.Transparency = spray and 0.4 or 0.65
+	emitterPart.Position = hitPos
+	emitter.Color = ColorSequence.new(color)
+	emitter.Rate = spray and 64 or (toolId == "vacuum" and 20 or 30) -- FX cap
+	emitter.Speed = toolId == "vacuum" and NumberRange.new(2, 5) or NumberRange.new(6, 13)
+end
+-- other players' work (simple splash pulse pool)
+local otherFx = {}
+local function onOtherTool(otherPlayer, hitPos, toolId)
+	if otherPlayer == player then return end
+	local key = tostring(otherPlayer)
+	local part = otherFx[key]
+	if not part then
+		local count = 0
+		for _ in pairs(otherFx) do count += 1 end
+		if count >= 16 then return end -- perf cap on other-player FX pool
+	end
+	if not part then
+		part = fxPart("OtherWork")
+		part.Shape = Enum.PartType.Ball
+		part.Material = Enum.Material.Glass
+		otherFx[key] = part
+	end
+	part.Position = hitPos
+	part.Size = Vector3.new(1.4, 1.4, 1.4)
+	part.Color = TOOL_COLOR[toolId] or Color3.fromRGB(255, 255, 255)
+	part.Transparency = 0.45
+	task.delay(0.35, function() if part then part.Transparency = 1 end end)
+end
+
+---------------------------------------------------------------- AIM / INPUT
+local function aimPoint(centerScreen)
+	local cam = Workspace.CurrentCamera
+	if not cam then return nil end
+	local screenPos
+	if centerScreen then
+		screenPos = Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+	else
+		screenPos = UserInputService:GetMouseLocation()
+	end
+	local ray = cam:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude = { fxFolder, markerFolder }
+	if maskFolder then table.insert(exclude, maskFolder) end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then table.insert(exclude, p.Character) end
+	end
+	-- Occlusion pass (trash-click class): NPCs and translucent decor in
+	-- front of the panel must not shorten the aim point; opaque stops.
+	for _ = 1, 6 do
+		params.FilterDescendantsInstances = exclude
+		local result = Workspace:Raycast(ray.Origin, ray.Direction * MAX_RANGE, params)
+		if not result then break end
+		local inst = result.Instance
+		local skip = false
+		if inst then
+			if inst.Transparency and inst.Transparency > 0.35 then skip = true end
+			local anc = inst.Parent
+			while anc and not skip do
+				if anc:FindFirstChildOfClass("Humanoid") then skip = true end
+				anc = anc.Parent
+			end
+		end
+		if not skip then return result.Position, true end
+		table.insert(exclude, inst)
+	end
+	return ray.Origin + ray.Direction * MAX_RANGE, false
+end
+local KEY_TOOL = { One = "foam", Two = "mitt", Three = "rinse", Four = "dry", Five = "clay",
+	Six = "polish", Seven = "wax", Eight = "wheel", Nine = "vacuum", Zero = "wipe" }
+connect(UserInputService, "InputBegan", function(input, processed)
+	if input.KeyCode == Enum.KeyCode.Escape and PANELSAFE and PANELSAFE.open() then
+		PANELSAFE.closeAll(); working = false; touchWorking = false; return
+	end
+	if processed then return end
+	if PANELSAFE and PANELSAFE.open() then working = false; touchWorking = false; return end
+	if isDriving() or isRiding() then
+		local kn = input.KeyCode and input.KeyCode.Name
+		if kn and isDriving() then driveKeys[kn] = true end
+		working = false; touchWorking = false; sprinting = false
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		working = true
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		sprinting = true
+	elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.Q
+		or input.KeyCode == Enum.KeyCode.F then
+		-- E is reserved for hold-E prompts; no core verb on F/Q.
+		-- Tools: 1-0, mouse wheel, or click the toolbar.
+		return
+	else
+		local toolId = KEY_TOOL[input.KeyCode.Name]
+		if toolId then selectTool(toolId) end
+	end
+end)
+connect(UserInputService, "InputChanged", function(input)
+	if PANELSAFE and PANELSAFE.open() then return end
+	if isDriving() or isRiding() then return end
+	if input.UserInputType == Enum.UserInputType.MouseWheel then
+		local idx = 1
+		for i, id in ipairs(TOOL_ORDER) do if id == currentTool then idx = i end end
+		idx = idx + (input.Position.Z > 0 and -1 or 1)
+		if idx > #TOOL_ORDER then idx = 1 end
+		if idx < 1 then idx = #TOOL_ORDER end
+		selectTool(TOOL_ORDER[idx])
+	end
+end)
+connect(UserInputService, "WindowFocusReleased", function()
+	driveKeys = {}
+	driveTouch.throttle, driveTouch.steer, driveTouch.brake = 0, 0, false
+	working = false; touchWorking = false; sprinting = false
+	if isDriving() then fire("DriveInput", 0, 0, nil, false) end
+end)
+connect(UserInputService, "InputEnded", function(input)
+	local kn = input.KeyCode and input.KeyCode.Name
+	if kn then driveKeys[kn] = nil end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		working = false
+		if lastAim then fire("ToolAim", lastAim, false, currentTool) end
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		sprinting = false
+	end
+end)
+
+---------------------------------------------------------------- REMOTES
+local function bindRemotes(folder)
+	for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
+		"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
+		"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest" }) do
+		remotes[name] = folder:FindFirstChild(name)
+	end
+	if remotes.StateUpdate then
+		connect(remotes.StateUpdate, "OnClientEvent", function(data)
+			state = data
+			refreshHUD()
+		end)
+	end
+	if remotes.Toast then
+		connect(remotes.Toast, "OnClientEvent", function(msg)
+			msg = tostring(msg)
+			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
+				playSound("success")
+			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
+				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
+				playSound("error", 0.8)
+			end
+			showToast(msg)
+		end)
+	end
+	if remotes.PanelInit then
+		connect(remotes.PanelInit, "OnClientEvent", function(data) onPanelInit(data) end)
+	end
+	if remotes.PanelStroke then
+		connect(remotes.PanelStroke, "OnClientEvent", function(data) applyStroke(data) end)
+	end
+	if remotes.PanelStrokeBatch then
+		connect(remotes.PanelStrokeBatch, "OnClientEvent", function(batch) applyCoopBatch(batch) end)
+	end
+	if remotes.PanelClear then
+		connect(remotes.PanelClear, "OnClientEvent", function()
+			clearMasks()
+			coopSeq = 0
+			coopQueue = {}
+			updateRemainingMarkers(nil)
+		end)
+	end
+	if remotes.ToolFX then
+		connect(remotes.ToolFX, "OnClientEvent", onOtherTool)
+	end
+	if remotes.OpenPanel then
+		connect(remotes.OpenPanel, "OnClientEvent", function(which)
+			jobsPanel.Visible = which == "jobs"; shopPanel.Visible = which == "shop"
+			settingsPanel.Visible = false; trophyPanel.Visible = which == "trophies"
+			crewPanel.Visible = false; crewPanelOpen = false
+			if which == "jobs" then rebuildJobs()
+			elseif which == "shop" then rebuildShop()
+			elseif which == "trophies" then rebuildTrophies() end
+			if PANELSAFE then PANELSAFE.sync() end
+		end)
+	end
+	remotesReady = remotes.ToolAim ~= nil
+	banner.Visible = not remotesReady
+	if remotesReady then fire("SetTool", currentTool) end -- forces a StateUpdate
+end
+task.spawn(function()
+	local folder = ReplicatedStorage:WaitForChild("Remotes", 20)
+	if folder then bindRemotes(folder) end
+end)
+
+-- ROUND 8 WEATHER: plaza drizzle, client-local only (zero replication,
+-- cap 48 streaks, recycled). Server CONFIG/attribute decides via
+-- state.ambience.weather; reduced motion = fewer, slower streaks.
+-- Visual only: no tank/job/economy effect. Globals: register budget.
+R8Rain = { folder = nil, parts = {}, lastAt = 0 }
+function updateRain(now)
+	local want = state and state.ambience and state.ambience.weather == true
+		and state.location == "hub"
+	if not want then
+		if R8Rain.folder then R8Rain.folder:Destroy(); R8Rain.folder = nil; R8Rain.parts = {} end
+		return
+	end
+	if not R8Rain.folder then
+		R8Rain.folder = Instance.new("Folder")
+		R8Rain.folder.Name = "PlazaDrizzle"
+		R8Rain.folder.Parent = Workspace
+		local cap = math.min(48, (state.ambience and state.ambience.weatherCap) or 48)
+		for i = 1, cap do
+			local part = Instance.new("Part")
+			part.Name = "RainStreak"
+			part.Size = Vector3.new(0.07, 1.5, 0.07)
+			part.Color = Color3.fromRGB(170, 205, 235)
+			part.Material = Enum.Material.Glass
+			part.Transparency = 0.45
+			part.Anchored = true; part.CanCollide = false
+			part.CanQuery = false; part.CanTouch = false; part.CastShadow = false
+			part.CFrame = CFrame.new(-42 + (i * 37 % 84), 4 + (i * 13 % 16), 38 + (i * 29 % 44))
+			part.Parent = R8Rain.folder
+			R8Rain.parts[i] = part
+		end
+	end
+	local dt = math.min(0.1, now - (R8Rain.lastAt or now))
+	R8Rain.lastAt = now
+	local speed = reducedMotion() and 7 or 19
+	local visible = reducedMotion() and 14 or #R8Rain.parts
+	for i, part in ipairs(R8Rain.parts) do
+		part.Transparency = i <= visible and 0.45 or 1
+		if i <= visible then
+			local pos = part.Position
+			local y = pos.Y - speed * dt
+			if y < 0.4 then y = 15 + (i * 7 % 6) end
+			part.CFrame = CFrame.new(pos.X + dt * 1.6, y, pos.Z)
+		end
+	end
+end
+
+---------------------------------------------------------------- MARKERS / LOOP
+local function updateMarkers()
+	local cam = Workspace.CurrentCamera
+	if not cam or not state then
+		for _, m in pairs(markers) do m.Visible = false end
+		return
+	end
+	local targets = {}
+	if state.location == "site" and state.job and state.job.pos then
+		targets.JOB = Vector3.new(state.job.pos.x, 7, state.job.pos.z)
+		if state.spigotPos and (state.tank or 100) < 35 then
+			targets.WATER = Vector3.new(state.spigotPos.x, 6, state.spigotPos.z)
+		end
+	else
+		if state.shopPos then targets.SHOP = Vector3.new(state.shopPos.x, 12, state.shopPos.z) end
+		if state.boardPos then targets.BOARD = Vector3.new(state.boardPos.x, 9, state.boardPos.z) end
+	end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	for name, m in pairs(markers) do
+		local target = targets[name]
+		if target and hrp then
+			local dist = (hrp.Position - target).Magnitude
+			local screen, onScreen = cam:WorldToViewportPoint(target)
+			local vw, vh = cam.ViewportSize.X / uiScale.Scale, cam.ViewportSize.Y / uiScale.Scale
+			local x = clamp(screen.X / uiScale.Scale - 45, 8, vw - 98)
+			local y = clamp(screen.Y / uiScale.Scale - 13, 140, vh - 120) -- below objective/banner
+			if screen.Z < 0 then x = vw - x - 90 end
+			m.Position = UDim2.fromOffset(x, y)
+			m.Text = string.format("%s %dm", name, math.floor(dist))
+			m.Visible = dist > 16
+		else
+			m.Visible = false
+		end
+	end
+end
+local compactLayout = nil
+local function applyLayout(compact)
+	if compact == compactLayout then return end
+	compactLayout = compact
+	if compact then
+		-- phone/portrait: objective under the top row, toolbar 2 rows,
+		-- job card top-right, WORK above the toolbar (no overlaps)
+		objective.Size = UDim2.fromOffset(520, 54)
+		objective.Position = UDim2.fromOffset(14, 178) -- R9 below wallet (70+100)
+		objective.TextXAlignment = Enum.TextXAlignment.Left
+		objective.TextWrapped = true
+		banner.Position = UDim2.fromOffset(14, 238) -- R9
+		controlsLbl.Visible = false
+		toolBar.Size = UDim2.fromOffset(460, 116)
+		toolBar.Position = UDim2.new(0.5, -230, 1, -128)
+		for i, id in ipairs(TOOL_ORDER) do
+			local col = (i - 1) % 5
+			local row = math.floor((i - 1) / 5)
+			toolButtons[id].Position = UDim2.fromOffset(col * 92, 2 + row * 58)
+		end
+		tankFrame.Position = UDim2.new(0, 14, 1, -252)
+		jobCard.Position = UDim2.new(1, -286, 0, 116)
+		workBtn.Position = UDim2.new(1, -132, 1, -384)
+		toastLabel.Position = UDim2.new(0.5, -280, 1, -300)
+		crewBtn.Position = UDim2.fromOffset(14, 232)
+		crewPanel.Position = UDim2.fromOffset(14, 276)
+		trophyBtn.Position = UDim2.fromOffset(14, 628) -- round8: clear of jobCard
+	else
+		objective.Size = UDim2.fromOffset(640, 52)
+		objective.Position = UDim2.new(0.5, -320, 0, 70) -- R9
+		objective.TextXAlignment = Enum.TextXAlignment.Center
+		banner.Position = UDim2.new(0.5, -210, 0, 130) -- R9 below objective
+		controlsLbl.Visible = true
+		toolBar.Size = UDim2.fromOffset(920, 58)
+		toolBar.Position = UDim2.new(0.5, -460, 1, -70)
+		for i, id in ipairs(TOOL_ORDER) do
+			toolButtons[id].Position = UDim2.fromOffset((i - 1) * 92, 2)
+		end
+		tankFrame.Position = UDim2.new(0, 14, 1, -106)
+		jobCard.Position = UDim2.new(1, -286, 0.5, -190)
+		workBtn.Position = UDim2.new(1, -132, 1, -210)
+		toastLabel.Position = UDim2.new(0.5, -280, 1, -168)
+		crewBtn.Position = UDim2.new(0.5, -80, 0, 190) -- R9 below banner
+		crewPanel.Position = UDim2.new(0.5, -140, 0, 234) -- R9
+		trophyBtn.Position = UDim2.new(1, -232, 0, 122) -- R9 below JOBS
+	end
+end
+local function updateScale()
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local s = clamp(math.min(cam.ViewportSize.X / 1280, cam.ViewportSize.Y / 760), 0.45, 1.15)
+		uiScale.Scale = math.min(s * settings.uiScale * settings.textScale, 1.55) -- round8 text size
+		-- Counter-scale Root (PW ultrawide root cause): UIScale multiplies
+		-- scale-position children; 1x1 Root pushes right/bottom HUD
+		-- off-screen at scale > 1, top row (y70) under topbar on phones.
+		local pad = math.max(0, 64 - 70 * uiScale.Scale)
+		root.Position = UDim2.fromOffset(0, pad)
+		root.Size = UDim2.new(1 / uiScale.Scale, 0,
+			math.max(0.1, (cam.ViewportSize.Y - pad) / (cam.ViewportSize.Y * uiScale.Scale)), 0)
+		local effW = cam.ViewportSize.X / uiScale.Scale
+		local effH = cam.ViewportSize.Y / uiScale.Scale
+		applyLayout(effW < 1400 or effH < 640)
+	end
+end
+connect(RunService, "RenderStepped", function()
+	updateScale()
+	updateMarkers()
+	updateRain(tick())
+	local now = tick()
+	if now > toastUntil and toastLabel.Text ~= "" then
+		toastLabel.Text = ""; toastLabel.Visible = false
+	end
+	if now > popupUntil and popupLabel.Text ~= "" then popupLabel.Text = "" end
+	if now > completeUntil and completeLabel.Text ~= "" then completeLabel.Text = "" end
+	-- sprint
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and not isDriving() and not isRiding() then hum.WalkSpeed = sprinting and 26 or 16 end
+	if isDriving() and remotesReady then
+		local throttle = driveTouch.throttle
+		local steer = driveTouch.steer
+		local brake = driveTouch.brake
+		if driveKeys.W or driveKeys.Up then throttle = 1 end
+		if driveKeys.S or driveKeys.Down then throttle = -1 end
+		if driveKeys.A or driveKeys.Left then steer = -1 end
+		if driveKeys.D or driveKeys.Right then steer = 1 end
+		if driveKeys.Space then brake = true end
+		local sig = throttle .. "/" .. steer .. "/" .. tostring(brake)
+		if sig ~= lastDriveSig or now - lastDriveSendAt >= 0.15 then
+			lastDriveSig = sig
+			lastDriveSendAt = now
+			fire("DriveInput", throttle, steer, nil, brake)
+		end
+		working = false; touchWorking = false
+		hideFX()
+		return
+	end
+	-- crosshair follows mouse (PC) or centres while touch-working
+	local cam = Workspace.CurrentCamera
+	if cam then
+		if touchWorking then
+			cross.Position = UDim2.new(0.5, -5, 0.5, -5)
+		else
+			local mp = UserInputService:GetMouseLocation()
+			cross.Position = UDim2.fromOffset(mp.X / uiScale.Scale - 5, mp.Y / uiScale.Scale - 5)
+		end
+	end
+	cross.BackgroundColor3 = TOOL_COLOR[currentTool] or Color3.fromRGB(255, 255, 255)
+	local crossSize = (not reducedMotion() and (working or touchWorking)) and 16 or 10
+	cross.Size = UDim2.fromOffset(crossSize, crossSize)
+	if popupLabel.Text ~= "" then
+		local left = popupUntil - now
+		popupLabel.TextSize = (not reducedMotion() and left > 1.35) and 34 or 26 -- pop-in juice (calm/reduced: steady)
+	end
+	local active = working or touchWorking
+	if active and remotesReady then
+		local hitPos, hitSurface = aimPoint(touchWorking)
+		if hitPos then
+			lastAim = hitPos
+			drawFX(hitPos, currentTool)
+			if hitSurface then playVerbSound(currentTool) end
+			if hitSurface and now - lastSendAt >= SEND_INTERVAL then
+				lastSendAt = now
+				fire("ToolAim", hitPos, true, currentTool)
+			end
+		end
+	else
+		hideFX()
+	end
+end)
+banner.Text = "Waiting for server..."
+refreshHUD()
+
+-- ===== WORKER-E UI OVERLAY v1 =====
+-- Reference-pattern pass (idea only): objective card top-right with step
+-- count, dialogue box (drawn portrait + name + typewriter + skip), NPC /
+-- worker stat card (stars, stat bars, match %, offer/leave), management
+-- panel (tabs + search + role list + assign/track), left icon rail,
+-- green arrow trail, minimap. Vibrant chunky, LMB + hold-E, no external
+-- assets. BLACK-BOX RULE: every panel/card/dialogue/backdrop lives inside
+-- ONE container that starts Visible=false, so nothing can strand on
+-- screen at spawn. HUD (objective/rail/minimap) is intentional at spawn.
+;(function()
+	local CFG = {
+		kind = "jobs",
+		accent = {139, 92, 246},
+		accent2 = {190, 140, 255},
+		objY = 212,
+		railY = 182,
+		tab1 = "JOBS",
+		tab2 = "WORKERS",
+		tab3 = "STATS",
+		panelTitle = "DETAIL CREW BOARD",
+		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
+		npcName = "Maya — Detail Shop Owner",
+		npcShort = "Maya",
+		npcSeed = 41,
+		roles = {"Washer", "Polisher", "Interior Pro", "Finisher"},
+		objStart = "Pick a job at the board",
+		objSub = "QUICK one-car jobs first — follow the arrows",
+		objWork = "Detail",
+		careerName = "Detailing career",
+		crewHint = "Invite crew with the CREW button.",
+		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
+		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
+		lines = {"Hey, Maya here. Start with a QUICK one-car detail off the job board.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "Left rail: crew board, minimap, and me. Track jobs and assign detailer roles there."}
+	}
+	local Players = game:GetService("Players")
+	local UIS = game:GetService("UserInputService")
+	local RunService = game:GetService("RunService")
+	local plr = Players.LocalPlayer
+	local INK = Color3.fromRGB(32, 28, 64)
+	local WHITE = Color3.fromRGB(255, 255, 255)
+	local CREAM = Color3.fromRGB(255, 244, 214)
+	local GREEN = Color3.fromRGB(46, 205, 110)
+	local GOLD = Color3.fromRGB(255, 201, 40)
+	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
+	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
+	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+	local function mk(class, props, parent)
+		local o = Instance.new(class)
+		for k, v in pairs(props or {}) do o[k] = v end
+		o.Parent = parent
+		return o
+	end
+	local function corner(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 14) }, p) end
+	local function stroke(p, c, t) mk("UIStroke", { Color = c or INK, Thickness = t or 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
+	local function grad(p, a, b) -- GLOSS: 3-stop pill gradient
+		mk("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(0.45, b),
+			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
+	end
+	local function gloss(p, z) -- diagonal gloss streak + top sheen (child, clipped)
+		p.ClipsDescendants = true
+		local sheen = mk("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
+			Position = UDim2.fromScale(0, 0), BackgroundColor3 = WHITE,
+			BackgroundTransparency = 0.62, BorderSizePixel = 0, ZIndex = z or 46 }, p)
+		mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
+		local streak = mk("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
+			Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18, BackgroundColor3 = WHITE,
+			BackgroundTransparency = 0.72, BorderSizePixel = 0, ZIndex = z or 46 }, p)
+		corner(streak, 99)
+	end
+	-- chunky frame: shadow is a CHILD, never a sibling (black-box class)
+	local function chunky(parent, size, pos, color, color2, radius, z)
+		local f = mk("Frame", { Size = size, Position = pos, BackgroundColor3 = color,
+			BorderSizePixel = 0, ZIndex = z or 40 }, parent)
+		corner(f, radius or 16); stroke(f, INK, 3)
+		if color2 then grad(f, color2, color) end
+		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
+			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
+			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
+		corner(sh, 8)
+		gloss(f, z or 40)
+		return f
+	end
+	local function txt(parent, s, size, pos, px, color, align, z)
+		return mk("TextLabel", { Text = s, Size = size, Position = pos,
+			BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = px or 15,
+			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true,
+			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
+	end
+	local function btn(parent, s, size, pos, color, color2, px, z)
+		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
+			BackgroundColor3 = color, BorderSizePixel = 0, Font = Enum.Font.GothamBlack,
+			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
+			TextStrokeTransparency = 0, AutoButtonColor = true, ZIndex = z or 46 }, parent)
+		mk("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b); stroke(b, INK, 3) -- GLOSS pill
+		if color2 then grad(b, color2, color) end
+		gloss(b, z or 46)
+		return b
+	end
+	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
+	local SKINS = { {255,205,160},{240,180,130},{198,140,95},{150,100,65} }
+	local HAIRS = { {60,40,25},{25,25,30},{150,95,45},{220,180,90},{180,60,60} }
+	local function portrait(parent, pos, size, seed, z)
+		seed = math.abs(math.floor(seed or 1))
+		local box = chunky(parent, UDim2.fromOffset(size, size), pos, ACCENT, ACCENT2, math.floor(size * 0.22), z or 45)
+		box.ClipsDescendants = true
+		local skin = SKINS[seed % #SKINS + 1]
+		local hair = HAIRS[math.floor(seed / 3) % #HAIRS + 1]
+		local function part(sx, sy, px, py, c, r, zz)
+			local f = mk("Frame", { Size = UDim2.new(sx, 0, sy, 0), Position = UDim2.new(px, 0, py, 0),
+				BackgroundColor3 = Color3.fromRGB(c[1], c[2], c[3]), BorderSizePixel = 0,
+				ZIndex = zz or ((z or 45) + 1) }, box)
+			corner(f, r or 99)
+			return f
+		end
+		part(0.86, 0.5, 0.07, 0.68, CFG.accent, 18)              -- shoulders / shirt
+		part(0.86, 0.14, 0.07, 0.68, CFG.accent2, 8)             -- collar stripe
+		part(0.52, 0.56, 0.24, 0.16, skin, 99)                   -- head
+		part(0.56, 0.24, 0.22, 0.10, hair, 99)                   -- hair cap
+		part(0.60, 0.10, 0.20, 0.24, CFG.accent2, 99)            -- cap brim band
+		part(0.09, 0.11, 0.36, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye L
+		part(0.09, 0.11, 0.56, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye R
+		part(0.13, 0.07, 0.30, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek L
+		part(0.13, 0.07, 0.59, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek R
+		local smile = part(0.24, 0.07, 0.39, 0.60, {120,60,50}, 99, (z or 45) + 2)
+		smile.Rotation = 0
+		return box
+	end
+	local function stars(parent, pos, n, px, z)
+		local s = ""
+		for i = 1, 5 do s ..= (i <= n and "★" or "☆") end
+		return txt(parent, s, UDim2.fromOffset(120, 24), pos, px or 18, GOLD, Enum.TextXAlignment.Left, z)
+	end
+	local function statBar(parent, labelText, frac, y, w, color, z)
+		txt(parent, labelText, UDim2.fromOffset(86, 18), UDim2.fromOffset(0, y), 12, INK, Enum.TextXAlignment.Left, z)
+		local back = mk("Frame", { Size = UDim2.fromOffset(w, 14), Position = UDim2.fromOffset(88, y + 2),
+			BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = z or 45 }, parent)
+		corner(back, 7); stroke(back, INK, 2)
+		local fill = mk("Frame", { Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0), Position = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = color or GREEN, BorderSizePixel = 0, ZIndex = (z or 45) + 1 }, back)
+		corner(fill, 7)
+		return fill
+	end
+
+	-- root overlay (own UIScale: ultrawide capped, phone shrinks)
+	local root = mk("Frame", { Name = "WorkerE_Root", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, gui)
+	local uiScale = mk("UIScale", { Scale = 1 }, root)
+	local function fitScale()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		-- design space 1280x720; cap growth on ultrawide, shrink on phone
+		local s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.42, 1.12)
+		uiScale.Scale = s
+		return vp, s
+	end
+	fitScale()
+
+	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
+	local objCard = chunky(root, UDim2.fromOffset(292, 92), UDim2.new(1, -306, 0, CFG.objY),
+		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
+	objCard.Name = "WorkerE_Objective"
+	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
+	local objDist = txt(objCard, "", UDim2.fromOffset(150, 24), UDim2.fromOffset(130, 6), 13,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
+	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(268, 30), UDim2.fromOffset(12, 28), 17, WHITE)
+	local objSub = txt(objCard, "", UDim2.fromOffset(268, 22), UDim2.fromOffset(12, 56), 13,
+		Color3.fromRGB(205, 220, 245))
+	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(268, 10), Position = UDim2.fromOffset(12, 78),
+		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
+	corner(objBarBack, 5)
+	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = 45 }, objBarBack)
+	corner(objBar, 5)
+	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, ZIndex = 47 }, objCard)
+
+	-- ===== left icon rail =====
+	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
+	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 58),
+		Position = railPos, BackgroundTransparency = 1, ZIndex = 40 }, root)
+	local railBtns = {}
+	local function railBtn(i, glyph, labelText, color, color2)
+		local b = btn(rail, "", UDim2.fromOffset(54, 54), UDim2.fromOffset(0, (i - 1) * 58), color, color2, 15, 41)
+		b.Name = "Rail_" .. labelText
+		txt(b, glyph, UDim2.fromOffset(54, 28), UDim2.fromOffset(0, 4), 21, INK, Enum.TextXAlignment.Center, 46)
+		txt(b, glyph, UDim2.fromOffset(54, 28), UDim2.fromOffset(0, 2), 20, WHITE, Enum.TextXAlignment.Center, 47)
+		txt(b, labelText, UDim2.fromOffset(54, 16), UDim2.fromOffset(0, 32), 10, WHITE, Enum.TextXAlignment.Center, 47)
+		railBtns[labelText] = b
+		return b
+	end
+	railBtn(1, "▦", CFG.tab1, GREEN, Color3.fromRGB(120, 255, 170))
+	railBtn(2, "☺☺", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
+	railBtn(3, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
+	railBtn(4, "💬", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
+	railBtn(5, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+
+	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
+	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
+	local mapCard = chunky(root, UDim2.fromOffset(152, 168), mapPos,
+		Color3.fromRGB(24, 60, 44), Color3.fromRGB(36, 92, 64), 18, 40)
+	mapCard.Name = "WorkerE_Minimap"
+	txt(mapCard, "MAP", UDim2.fromOffset(60, 20), UDim2.fromOffset(10, 4), 13, GOLD)
+	local mapRange = txt(mapCard, "220m", UDim2.fromOffset(70, 20), UDim2.fromOffset(72, 4), 11,
+		Color3.fromRGB(190, 240, 210), Enum.TextXAlignment.Right)
+	local mapPlot = mk("Frame", { Size = UDim2.fromOffset(136, 132), Position = UDim2.fromOffset(8, 28),
+		BackgroundColor3 = Color3.fromRGB(52, 130, 84), BorderSizePixel = 0, ZIndex = 42,
+		ClipsDescendants = true }, mapCard)
+	corner(mapPlot, 12); stroke(mapPlot, INK, 2)
+	for i = 1, 3 do -- road grid
+		mk("Frame", { Size = UDim2.fromOffset(136, 7), Position = UDim2.fromOffset(0, i * 33),
+			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
+		mk("Frame", { Size = UDim2.fromOffset(7, 132), Position = UDim2.fromOffset(i * 34, 0),
+			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
+	end
+	local function mapDot(color, size, glyph)
+		local d = mk("Frame", { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(68, 66), BackgroundColor3 = color,
+			BorderSizePixel = 0, ZIndex = 46, AnchorPoint = Vector2.new(0.5, 0.5) }, mapPlot)
+		corner(d, 99); stroke(d, INK, 2)
+		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
+		return d
+	end
+	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
+	local mapTarget = mapDot(GREEN, 16, "★")
+	local mapMarks = {}
+	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
+
+	-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====
+	local hidden = mk("Frame", { Name = "WorkerE_Hidden", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 60, Visible = false }, root)
+	local backdrop = mk("TextButton", { Name = "WorkerE_Backdrop", Text = "",
+		Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(16, 14, 40),
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 60, AutoButtonColor = false }, hidden)
+
+	-- management panel
+	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
+		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
+	panel.Name = "WorkerE_Manage"
+	for i = 0, 11 do -- awning header
+		local c = (i % 2 == 0) and ACCENT or WHITE
+		local st = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34), Position = UDim2.new(i / 12, 0, 0, 0),
+			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
+		corner(st, 8)
+		local sc = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 18), Position = UDim2.new(i / 12, 0, 0, 26),
+			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
+		corner(sc, 99)
+	end
+	txt(panel, CFG.panelTitle, UDim2.fromOffset(420, 34), UDim2.fromOffset(18, 40), 24, INK, Enum.TextXAlignment.Left, 63)
+	local panelClose = btn(panel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(600, 38),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 18, 64)
+	local tabBtns, curTab = {}, CFG.tab1
+	local tabs = { CFG.tab1, CFG.tab2, CFG.tab3 }
+	for i, t in ipairs(tabs) do
+		tabBtns[t] = btn(panel, t, UDim2.fromOffset(140, 44), UDim2.fromOffset(18 + (i - 1) * 150, 82),
+			ACCENT, ACCENT2, 16, 64)
+	end
+	local search = mk("TextBox", { Name = "WorkerE_Search", Text = "", PlaceholderText = "Search…",
+		Size = UDim2.fromOffset(128, 44), Position = UDim2.fromOffset(468, 82),
+		BackgroundColor3 = WHITE, BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 15,
+		TextColor3 = INK, PlaceholderColor3 = Color3.fromRGB(150, 145, 170), ZIndex = 64,
+		ClearTextOnFocus = false }, panel)
+	corner(search, 14); stroke(search, INK, 3)
+	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.fromOffset(602, 82),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
+
+	local list = mk("ScrollingFrame", { Name = "WorkerE_List", Size = UDim2.fromOffset(624, 348),
+		Position = UDim2.fromOffset(18, 136), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 8, ScrollBarImageColor3 = ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 62 }, panel)
+	mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	txt(panel, CFG.panelFoot, UDim2.fromOffset(624, 20), UDim2.fromOffset(18, 472), 12,
+		Color3.fromRGB(110, 105, 140), Enum.TextXAlignment.Center, 63)
+
+	-- NPC / worker stat card
+	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
+		CREAM, WHITE, 22, 70)
+	card.Name = "WorkerE_Card"; card.Visible = false
+	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
+	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
+	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
+	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
+	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
+		BackgroundTransparency = 1, ZIndex = 71 }, card)
+	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 244), 19,
+		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
+	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 278),
+		BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = 71 }, card)
+	corner(matchBack, 8); stroke(matchBack, INK, 2)
+	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
+	corner(matchFill, 8)
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 304), 13,
+		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
+	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
+		Color3.fromRGB(120, 255, 170), 17, 73)
+	local assignBtn = btn(card, "ASSIGN", UDim2.fromOffset(104, 54), UDim2.fromOffset(130, 382),
+		Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 17, 73)
+	local leaveBtn = btn(card, "LEAVE", UDim2.fromOffset(104, 54), UDim2.fromOffset(242, 382),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
+
+	-- dialogue box
+	local dlg = chunky(hidden, UDim2.fromOffset(740, 158), UDim2.new(0.5, -370, 1, -178),
+		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
+	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
+	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
+	local dlgText = txt(dlg, "", UDim2.fromOffset(700, 64), UDim2.fromOffset(22, 60), 19, WHITE, Enum.TextXAlignment.Left, 72)
+	dlgText.TextYAlignment = Enum.TextYAlignment.Top
+	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(444, 106),
+		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
+	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(584, 106), GREEN,
+		Color3.fromRGB(120, 255, 170), 15, 73)
+	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
+		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, ZIndex = 71 }, dlg)
+
+	-- proximity talk chip (HUD, hidden until near an NPC)
+	local chip = chunky(root, UDim2.fromOffset(300, 46), UDim2.new(0.5, -150, 1, -238),
+		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 16, 40)
+	chip.Name = "WorkerE_TalkChip"; chip.Visible = false
+	local chipText = txt(chip, "Hold E — Talk", UDim2.fromOffset(284, 46), UDim2.fromOffset(8, 0), 16,
+		WHITE, Enum.TextXAlignment.Center, 45)
+
+	-- ===== data adapters (real state; CFG.kind = "jobs" | "soap") =====
+	local trackedName, roleOf, trailOn = nil, {}, true
+	local function fmtN(n)
+		n = math.floor(tonumber(n) or 0)
+		local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		return (n < 0 and "-" or "") .. s
+	end
+	local function jobRows()
+		local rows = {}
+		if CFG.kind == "soap" then
+			if not state then return rows end
+			local prev = true
+			for i, st in ipairs(STATIONS) do
+				local owned = state.owned and state.owned[st.id]
+				rows[#rows + 1] = { name = st.name, seed = i * 3,
+					sub = owned and "BUILT — running" or (prev and ("Next build  $" .. fmtN(st.cost)) or "Locked — build in order"),
+					stars = clamp(1 + math.floor(i / 3), 1, 5),
+					bars = { { "Power", clamp(i / #STATIONS, 0.1, 1) },
+						{ "Value", clamp(math.log10(st.cost) / 6, 0.1, 1) },
+						{ "Ready", owned and 1 or (prev and clamp((state.cash or 0) / st.cost, 0.05, 1) or 0.05) } },
+					match = owned and 100 or clamp(math.floor(100 * (state.cash or 0) / st.cost), 3, 99),
+					matchLabel = owned and "Built" or "Affordability",
+					action = owned and "TRACK" or "TRACK BUILD",
+					note = st.desc .. "  •  Tracking points the green arrows at your plot.",
+					role = owned and "Running" or "Planned" }
+				prev = prev and owned
+			end
+			return rows
+		end
+		if not state or not state.jobs then return rows end
+		for i, j in ipairs(state.jobs) do
+			local lvl = tonumber(j.level or j.levelReq) or 1
+			local est = tonumber(j.estMinutes) or 6
+			local pay = tonumber(j.pay) or 0
+			local locked = (tonumber(state.level) or 1) < lvl
+			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
+				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
+					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
+					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
+				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
+					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
+					{ "Finish", clamp((tonumber(j.finishPct) or 90) / 100, 0.1, 1) } },
+				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
+					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
+				matchLabel = "Customer match", action = "TRACK JOB",
+				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with JOBS.",
+				role = j.tier == "big" and "Big project" or "Quick job" }
+		end
+		return rows
+	end
+	-- hiring board: named candidates, stars/speed/skill/stamina/wage,
+	-- HIRE / FIRE / ASSIGN in every game. Soap hires/fires go through the
+	-- real server remote (cost + auto rate); jobs games spawn a client
+	-- helper who follows you in their assigned role (session crew board,
+	-- no server economy change -- wage is their per-job asking rate).
+	local CANDIDATES = { "Alex R.", "Jordan M.", "Sam K.", "Riley T.",
+		"Casey L.", "Jamie P.", "Taylor W.", "Morgan D." }
+	local hired = {} -- name -> { role=, model= }
+	local function candStats(i)
+		local h = (i * 37 + CFG.npcSeed * 11) % 97
+		local speed = 2 + (h % 4)
+		local skill = 2 + (math.floor(h / 4) % 4)
+		local stamina = 2 + (math.floor(h / 16) % 4)
+		local starsN = clamp(math.floor((speed + skill + stamina) / 3 + 0.5), 1, 5)
+		return speed, skill, stamina, starsN
+	end
+	local function workerRow(i, isHired, soapSlot)
+		local name = CANDIDATES[i]
+		local speed, skill, stamina, starsN = candStats(i)
+		local wage = soapSlot and (WORKER_COST[soapSlot] or 0) or (speed + skill + stamina) * 5
+		local role = (hired[name] and hired[name].role) or roleOf[name]
+			or CFG.roles[(i - 1) % #CFG.roles + 1]
+		local lvl = state and tonumber(state.level) or 1
+		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
+			soapSlot = soapSlot, wage = wage,
+			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
+				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
+			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
+			stars = starsN,
+			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
+				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
+			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
+			matchLabel = isHired and "On your crew" or "Acceptance",
+			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
+			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
+				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
+			role = role }
+	end
+	local function crewRows()
+		local rows = {}
+		if CFG.kind == "soap" then
+			if not state then return rows end
+			local n = tonumber(state.workers) or 0
+			for i = 1, 5 do rows[#rows + 1] = workerRow(i, i <= n, i) end
+			return rows
+		end
+		local hiredCount = 0
+		for _ in pairs(hired) do hiredCount += 1 end
+		for i = 1, #CANDIDATES do
+			local isH = hired[CANDIDATES[i]] ~= nil
+			if isH or hiredCount < 3 then rows[#rows + 1] = workerRow(i, isH, nil) end
+		end
+		return rows
+	end
+	local function spawnHelper(row)
+		local model = mk("Model", { Name = "CrewHelper_" .. row.name }, workspace)
+		local shirt = ACCENT
+		local function limb(sx, sy, sz, ox, oy, oz, c)
+			return mk("Part", { Size = Vector3.new(sx, sy, sz), Color = c,
+				Material = Enum.Material.SmoothPlastic, Anchored = true,
+				CanCollide = false, CanQuery = false, CanTouch = false,
+				CFrame = CFrame.new(ox, oy, oz) }, model)
+		end
+		local parts = {
+			legL = limb(0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
+			legR = limb(0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
+			torso = limb(1.5, 1.5, 0.8, 0, 2.15, 0, shirt),
+			armL = limb(0.45, 1.35, 0.45, -1.0, 2.1, 0, shirt),
+			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
+			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
+			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
+		}
+		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
+			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
+		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
+			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(38, 48, 92),
+			BackgroundTransparency = 0.15, Font = Enum.Font.GothamBlack, TextSize = 15,
+			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
+		corner(tag, 10); stroke(tag, INK, 2)
+		return { model = model, parts = parts, tag = tag, phase = math.random() * 6 }
+	end
+	local function statRows()
+		local rows = {}
+		if CFG.kind == "soap" then
+			if not state then return rows end
+			local built = 0
+			for _, st in ipairs(STATIONS) do if state.owned and state.owned[st.id] then built += 1 end end
+			rows[1] = { name = "Soap empire", seed = 4,
+				sub = "Lv " .. (state.level or 1) .. "  •  Prestige " .. (state.prestige or 0) ..
+					"  •  $" .. fmtN(state.cash or 0),
+				stars = clamp(1 + math.floor(built / 3), 1, 5),
+				bars = { { "Stations", built / #STATIONS }, { "Workers", (state.workers or 0) / 5 },
+					{ "Auto", clamp((state.auto or 0) / 4, 0.05, 1) } },
+				match = clamp(math.floor(100 * built / #STATIONS), 0, 100), matchLabel = "Factory built",
+				action = "TRACK", note = "Bars read live from your factory state.", role = "Owner" }
+			for i, q in ipairs(QUESTS) do
+				local prog = tonumber(state[q.field]) or 0
+				rows[#rows + 1] = { name = q.name, seed = i * 6,
+					sub = fmtN(math.min(prog, q.goal)) .. " / " .. fmtN(q.goal) .. "  •  reward $" .. fmtN(q.reward),
+					stars = clamp(1 + i, 1, 5),
+					bars = { { "Progress", clamp(prog / q.goal, 0.03, 1) } },
+					match = clamp(math.floor(100 * prog / q.goal), 0, 100), matchLabel = "Quest progress",
+					action = "TRACK", note = "Claim finished quests in the QUESTS panel.", role = "Quest" }
+			end
+			return rows
+		end
+		local lvl = state and tonumber(state.level) or 1
+		local xp = state and tonumber(state.xp) or 0
+		local xpNext = state and tonumber(state.xpNext) or 100
+		rows[1] = { name = CFG.careerName, seed = 6,
+			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  $" ..
+				fmtN(state and state.coins or 0),
+			stars = clamp(1 + math.floor(lvl / 3), 1, 5),
+			bars = { { "XP", clamp(xp / math.max(xpNext, 1), 0.03, 1) },
+				{ "Level", clamp(lvl / 20, 0.08, 1) },
+				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
+			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
+			action = "TRACK", note = "Bars read live from your saved progress.", role = CFG.roles[1] }
+		return rows
+	end
+	local function rowsFor(tab)
+		if tab == CFG.tab1 then return jobRows()
+		elseif tab == CFG.tab2 then return crewRows()
+		else return statRows() end
+	end
+
+	-- ===== panel / card / dialogue behaviour =====
+	local curRow = nil
+	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		hidden.Visible = which ~= nil
+		panel.Visible = which == "panel"
+		card.Visible = which == "card"
+		dlg.Visible = which == "dlg"
+	end
+	local function openCard(row)
+		curRow = row
+		cardPortrait:Destroy()
+		cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, row.seed, 71)
+		cardName.Text = row.name
+		cardRole.Text = row.role or ""
+		local s = ""
+		for i = 1, 5 do s ..= (i <= row.stars and "★" or "☆") end
+		cardStars.Text = s
+		for _, c in ipairs(cardBars:GetChildren()) do c:Destroy() end
+		for i, b in ipairs(row.bars) do
+			statBar(cardBars, b[1], b[2], (i - 1) * 30, 200, i == 1 and GREEN or (i == 2 and ACCENT or GOLD), 72)
+		end
+		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
+		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
+		cardNote.Text = row.note or ""
+		offerBtn.Text = row.action or "TRACK"
+		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+		assignBtn.Visible = row.worker == true
+		showOnly("card")
+	end
+	local function doAction(row, which)
+		if not row then return end
+		if row.worker and which == "assign" then
+			local cur = (hired[row.name] and hired[row.name].role) or roleOf[row.name] or row.role
+			local idx = 1
+			for i, r in ipairs(CFG.roles) do if r == cur then idx = i end end
+			local newRole = CFG.roles[idx % #CFG.roles + 1]
+			roleOf[row.name] = newRole
+			row.role = newRole
+			if hired[row.name] then
+				hired[row.name].role = newRole
+				if hired[row.name].helper then
+					hired[row.name].helper.tag.Text = row.name .. "\n" .. newRole
+				end
+			end
+			objSub.Text = row.name .. " → " .. newRole
+			return
+		end
+		if row.worker then
+			if CFG.kind == "soap" then
+				ActionR:FireServer(row.hired and "fire" or "hire")
+				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…")
+				return
+			end
+			if row.hired then
+				local h = hired[row.name]
+				if h and h.helper then h.helper.model:Destroy() end
+				hired[row.name] = nil
+				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
+			else
+				local count = 0
+				for _ in pairs(hired) do count += 1 end
+				if count >= 3 then
+					objSub.Text = "Crew full (3) — fire someone first"
+					return
+				end
+				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
+				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"
+			end
+			return
+		end
+		trackedName = row.name
+		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+	end
+	-- row pool: buttons are created ONCE and reused (rebuilds never
+	-- spawn new buttons -- perf + click-sweep safety)
+	local rowPool, emptyRow = {}, nil
+	local rebuildList
+	local function makeSlot(i)
+		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
+			Color3.fromRGB(255, 250, 238), 16, 62)
+		r.LayoutOrder = i
+		local slot = { frame = r, row = nil }
+		slot.portrait = portrait(r, UDim2.fromOffset(10, 10), 66, i, 63)
+		slot.name = txt(r, "", UDim2.new(1, -300, 0, 28), UDim2.fromOffset(88, 8), 18, INK, Enum.TextXAlignment.Left, 64)
+		slot.sub = txt(r, "", UDim2.new(1, -300, 0, 24), UDim2.fromOffset(88, 36), 13,
+			Color3.fromRGB(100, 95, 130), Enum.TextXAlignment.Left, 64)
+		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
+		slot.mini = txt(r, "", UDim2.fromOffset(240, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64)
+		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
+			BackgroundTransparency = 1, ZIndex = 65 }, r)
+		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
+		slot.act = btn(r, "", UDim2.fromOffset(104, 52), UDim2.new(1, -226, 0, 17), GREEN,
+			Color3.fromRGB(120, 255, 170), 16, 66)
+		slot.act.MouseButton1Click:Connect(function()
+			if slot.row then doAction(slot.row); rebuildList() end
+		end)
+		slot.act2 = btn(r, "ASSIGN", UDim2.fromOffset(104, 52), UDim2.new(1, -114, 0, 17),
+			Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 16, 66)
+		slot.act2.MouseButton1Click:Connect(function()
+			if slot.row then doAction(slot.row, "assign"); rebuildList() end
+		end)
+		rowPool[i] = slot
+		return slot
+	end
+	rebuildList = function()
+		local q = string.lower(search.Text or "")
+		local rows = rowsFor(curTab)
+		local shown = {}
+		for _, row in ipairs(rows) do
+			if q == "" or string.find(string.lower(row.name .. " " .. row.sub), q, 1, true) then
+				shown[#shown + 1] = row
+			end
+		end
+		for i = 1, math.max(#shown, #rowPool) do
+			local slot = rowPool[i] or makeSlot(i)
+			local row = shown[i]
+			slot.row = row
+			slot.frame.Visible = row ~= nil
+			if row then
+				slot.portrait:Destroy()
+				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
+				slot.name.Text = row.name
+				slot.sub.Text = row.sub
+				local st = ""
+				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
+				slot.stars.Text = st
+				slot.mini.Text = row.mini or (row.role or "")
+				slot.act.Text = row.action
+				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
+				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
+				slot.act2.Visible = row.action2 ~= nil
+			end
+		end
+		if #shown == 0 then
+			if not emptyRow then
+				emptyRow = chunky(list, UDim2.new(1, -14, 0, 64), UDim2.fromOffset(0, 0), WHITE, nil, 16, 62)
+				emptyRow.LayoutOrder = 1
+				emptyRow.TextLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
+			end
+			emptyRow.Visible = true
+			emptyRow.TextLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
+		elseif emptyRow then
+			emptyRow.Visible = false
+		end
+		for t, b in pairs(tabBtns) do
+			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
+		end
+	end
+	local function openPanel(tab)
+		curTab = tab or curTab
+		rebuildList()
+		showOnly("panel")
+	end
+	for t, b in pairs(tabBtns) do
+		b.MouseButton1Click:Connect(function() curTab = t; rebuildList() end)
+	end
+	local okSig, sig = pcall(function() return search:GetPropertyChangedSignal("Text") end)
+	if okSig and sig then sig:Connect(rebuildList) end
+	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
+	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
+	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
+	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	assignBtn.MouseButton1Click:Connect(function()
+		doAction(curRow, "assign")
+		if curRow then cardRole.Text = curRow.role end
+	end)
+	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
+	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
+	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end)
+	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
+	railBtns["TRAIL"].MouseButton1Click:Connect(function()
+		trailOn = not trailOn
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+	end)
+
+	-- dialogue typewriter
+	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
+	local function dlgLine(i)
+		dlgIdx = i
+		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
+		dlgShown = 0
+		dlgText.Text = ""
+		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
+	end
+	local function openDlg()
+		showOnly("dlg")
+		dlgLine(1)
+	end
+	local function dlgAdvance()
+		if dlgShown < #dlgFull then
+			dlgShown = #dlgFull
+			dlgText.Text = dlgFull
+		elseif dlgIdx >= #CFG.lines then
+			showOnly(nil)
+		else
+			dlgLine(dlgIdx + 1)
+		end
+	end
+	nextBtn.MouseButton1Click:Connect(dlgAdvance)
+	dlgHit.MouseButton1Click:Connect(dlgAdvance)
+	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
+	task.spawn(function()
+		while true do
+			task.wait(0.03)
+			if dlg.Visible and dlgShown < #dlgFull then
+				dlgShown = math.min(#dlgFull, dlgShown + 2)
+				dlgText.Text = string.sub(dlgFull, 1, dlgShown)
+			end
+		end
+	end)
+
+	-- ===== world targets: landmarks, trail arrows, objective =====
+	local landmarks, lmAt = {}, 0
+	local function partPos(inst)
+		if not inst then return nil end
+		if inst:IsA("BasePart") then return inst.Position end
+		local ok, piv = pcall(function() return inst:GetPivot() end)
+		if ok and piv then return piv.Position end
+		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
+		return bp and bp.Position or nil
+	end
+	local function scanLandmarks()
+		if os.clock() - lmAt < 3 then return end
+		lmAt = os.clock()
+		landmarks = {}
+		local seen = {}
+		for _, d in ipairs(workspace:GetDescendants()) do
+			for _, key in ipairs(CFG.landmarks) do
+				if d.Name == key and not seen[key] then
+					local p = partPos(d)
+					if p then
+						seen[key] = true
+						landmarks[#landmarks + 1] = { name = key, pos = p }
+					end
+				end
+			end
+			if #landmarks >= 8 then break end
+		end
+	end
+	local function boardPos()
+		if state then
+			local bp = state.boardPos or state.hubPos or state.shopPos
+			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
+			if typeof(bp) == "Vector3" then return bp end
+		end
+		scanLandmarks()
+		for _, lm in ipairs(landmarks) do
+			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
+		end
+		return landmarks[1] and landmarks[1].pos or nil
+	end
+	local function targetPos()
+		if CFG.kind == "soap" then
+			if not state then return nil end
+			local ox = state.plotX or 0
+			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
+			return Vector3.new(ox - 6, 5, -2)
+		end
+		if state and state.job then
+			local p = state.job.pos
+			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
+			if typeof(p) == "Vector3" then return p end
+			return nil -- on site: work is around you, no trail needed
+		end
+		return boardPos()
+	end
+	local function objective()
+		if CFG.kind == "soap" then
+			if not state then return 1, 4, CFG.objStart, "Waiting for your plot…", 0.05 end
+			local stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }
+			local step = stageStep[state.stage] or 4
+			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
+			if state.owned and state.owned.press and state.stage == "carry" then
+				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in SHOP", 1
+			end
+			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or CFG.objSub,
+				clamp(step / 4, 0.05, 1)
+		end
+		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
+		if state.job then
+			local pct = tonumber(state.job.pct) or 0
+			local finish = tonumber(state.job.finishPct) or 90
+			if pct >= finish then
+				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+			end
+			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
+				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+		end
+		return 1, 3, CFG.objStart,
+			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+	end
+
+	-- green arrow trail (client-only wedges, non-collide/query/touch)
+	local arrows = {}
+	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
+	for i = 1, 9 do
+		local a = mk("WedgePart", { Name = "Arrow" .. i, Size = Vector3.new(2.2, 0.5, 2.6),
+			Color = GREEN, Material = Enum.Material.SmoothPlastic, Anchored = true,
+			CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
+		arrows[i] = a
+	end
+	local eHeldAt, nearNpc = nil, nil
+	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if input.KeyCode == Enum.KeyCode.M then
+			if panel.Visible then showOnly(nil) else openPanel(curTab) end
+		end
+		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) end
+	end) end
+	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
+	end) end
+
+	local tickN = 0
+	local function onTick()
+		tickN += 1
+		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
+		fitScale()
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local step, total, title, sub, frac = objective()
+		objStep.Text = "STEP " .. step .. "/" .. total
+		objTitle.Text = title
+		if not trackedName or (state and state.job) then objSub.Text = sub end
+		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
+		-- compact objective while a job card is already on screen
+		local compact = CFG.kind == "jobs" and state and state.job ~= nil
+		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
+		objSub.Visible = not compact
+		objBarBack.Visible = not compact
+		local tgt = targetPos()
+		scanLandmarks()
+		-- trail + distance
+		if hrp and tgt then
+			local dist = (tgt - hrp.Position).Magnitude
+			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			for i, a in ipairs(arrows) do
+				if trailOn and dist > 14 then
+					local t = i / (#arrows + 1)
+					local p = hrp.Position:Lerp(tgt, t)
+					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.25, p.Z)
+					local flat = Vector3.new(tgt.X, p.Y, tgt.Z)
+					a.CFrame = CFrame.lookAt(p, flat) * CFrame.Angles(0, math.rad(180), 0)
+					a.Transparency = 0.08 + t * 0.5
+				else
+					a.Transparency = 1
+				end
+			end
+		else
+			objDist.Text = ""
+			for _, a in ipairs(arrows) do a.Transparency = 1 end
+		end
+		-- minimap (player-centred, north-up, 220 stud range)
+		if hrp and mapCard.Visible then
+			local range = 220
+			local function plot(pos)
+				local dx = clamp((pos.X - hrp.Position.X) / range, -0.5, 0.5)
+				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
+				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
+			end
+			mapPlayer.Position = UDim2.fromOffset(68, 66)
+			local cam = workspace.CurrentCamera
+			if cam then
+				local lv = cam.CFrame.LookVector
+				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
+			end
+			if tgt then
+				mapTarget.Visible = true
+				mapTarget.Position = plot(tgt)
+			else
+				mapTarget.Visible = false
+			end
+			for i, d in ipairs(mapMarks) do
+				local lm = landmarks[i]
+				if lm then
+					d.Visible = true
+					d.Position = plot(lm.pos)
+				else
+					d.Visible = false
+				end
+			end
+		end
+		-- hired helpers follow in formation (role = slot), bobbing walk
+		if hrp then
+			local slot = 0
+			for _, h in pairs(hired) do
+				slot += 1
+				if h.helper then
+					local side = (slot - 2) * 3.4
+					local back = 4.5 + (slot % 2) * 1.6
+					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
+					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
+					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
+						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
+					for _, part in pairs(h.helper.parts) do
+						local off = part:GetAttribute("off")
+						if not off then
+							off = part.Position
+							part:SetAttribute("off", off)
+						end
+						part.CFrame = face * CFrame.new(off)
+					end
+				end
+			end
+		end
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		if nearNpc then
+			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()
