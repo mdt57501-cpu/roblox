@@ -303,6 +303,7 @@ local inviteBtn = button(gui, "CREW", 150, 52, -164, 496, Color3.fromRGB(62, 124
 inviteBtn.Position = UDim2.new(1, -14, 0, 658)
 inviteBtn.Visible = false
 local crewPanel = frame(gui, 400, 470, 0, 0, PANEL, 0.04, Vector2.new(0.5, 0.5))
+crewPanel.Name = "CrewPanel"
 crewPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
 crewPanel.Visible = false
 label(crewPanel, "CREW - pay splits equally", 330, 34, 16, 8, 19,
@@ -540,6 +541,7 @@ R.CoopItemBatch.OnClientEvent:Connect(function(payload)
 	end
 end)
 local settingsPanel = frame(gui, 380, 558, 0, 0, PANEL, 0.03, Vector2.new(0.5, 0.5))
+settingsPanel.Name = "SettingsPanel"
 settingsPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
 settingsPanel.Visible = false
 for i = 0, 9 do frame(settingsPanel, 38, 18, i * 38, 0,
@@ -736,6 +738,7 @@ end
 local jobsPanel, jobsScroll = makePanel("JOB BOARD - pick a route")
 local shopPanel, shopScroll = makePanel("GEAR SHOP - depot kiosk")
 local trophyPanel, trophyScroll = makePanel("TROPHY HALL - achievements + collections")
+jobsPanel.Name = "JobsPanel"; shopPanel.Name = "ShopPanel"; trophyPanel.Name = "TrophyPanel"
 local function clearScroll(scroll)
 	for _, c in ipairs(scroll:GetChildren()) do c:Destroy() end
 end
@@ -1020,9 +1023,35 @@ local function clickAt(screenPos)
 end
 -- mobile: a camera-drag must not count as a grab tap. Touch only fires
 -- clickAt on release if it was short and barely moved (a real tap).
+-- DEEP-H panel safety (Snow/Leaf parity): Trash had NO Esc and clicks
+-- on panel backgrounds (or beside a panel) grabbed/sorted trash
+-- behind the panel -- processed only covers buttons, not frames.
+local DEEPH_PANELS = { JobsPanel = true, ShopPanel = true, TrophyPanel = true,
+	CrewPanel = true, SettingsPanel = true, WorkBDialogue = true,
+	WorkBWorkerPanel = true, DeepHowToCard = true }
+local function deephPanelOpen()
+	if jobsPanel.Visible or shopPanel.Visible or trophyPanel.Visible
+		or crewPanel.Visible or settingsPanel.Visible then return true end
+	for _, d in ipairs(player:WaitForChild("PlayerGui"):GetDescendants()) do
+		if DEEPH_PANELS[d.Name] and d.Visible then return true end
+	end
+	return false
+end
+local function deephClosePanels()
+	jobsPanel.Visible = false; shopPanel.Visible = false
+	trophyPanel.Visible = false; crewPanel.Visible = false
+	settingsPanel.Visible = false
+	for _, d in ipairs(player:WaitForChild("PlayerGui"):GetDescendants()) do
+		if DEEPH_PANELS[d.Name] then d.Visible = false end
+	end
+end
 local touchStart = nil
 UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.Escape and deephPanelOpen() then
+		deephClosePanels(); return
+	end
 	if processed then return end
+	if deephPanelOpen() then return end -- never grab/sort behind a panel
 	if isDriving() or isRiding() then return end -- clicks steer nothing in the cab
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		clickAt(UserInputService:GetMouseLocation())
@@ -1032,6 +1061,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType ~= Enum.UserInputType.Touch or not touchStart then return end
+	if deephPanelOpen() then touchStart = nil; return end
 	local dx, dy = input.Position.X - touchStart.x, input.Position.Y - touchStart.y
 	local held = os.clock() - touchStart.at
 	touchStart = nil
@@ -2432,3 +2462,338 @@ end)
 	end)
 	print("REFBAR client ready: objective card, minimap, dialogue, rail, crew panel, green trail")
 end)()
+
+----------------------------------------------------------------------
+-- DEEP5 procedural surface textures (Bobby: "better textures"):
+-- Pizza/Trash had materials + geometry lines but no EditableImage
+-- surface system (PW/Painting did). Server auto-tags large flat
+-- surfaces TexKind by material; client generates a stud-space
+-- pattern (brick mortar, wood planks+grain, concrete joints/cracks,
+-- asphalt aggregate, grass blades, shingle tabs, metal seams,
+-- marble tile) tinted by part color, Decal per big face.
+-- Distance-culled (apply <380, remove >520, cap 320). No asset IDs.
+-- If EditableImage APIs are off this disables itself and the
+-- part-line texture remains the fallback.
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	local TEX = { cache = {}, applied = {}, count = 0, dead = false }
+	local function hash2(x, y)
+		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
+		return h - math.floor(h)
+	end
+	local function vnoise(x, y, scale)
+		local gx, gy = x / scale, y / scale
+		local ix, iy = math.floor(gx), math.floor(gy)
+		local fx, fy = gx - ix, gy - iy
+		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
+		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
+		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
+	end
+	local function pattern(kind, u, v)
+		if kind == "brick" then
+			local rowH, bw = 0.85, 2.6
+			local row = math.floor(v / rowH)
+			local uu = u + (row % 2) * bw / 2
+			local col = math.floor(uu / bw)
+			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
+			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
+			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
+			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
+		elseif kind == "wood" then
+			local col = math.floor(u / 1.35)
+			local fu = (u / 1.35) % 1
+			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
+				+ hash2(col, 4) * 0.14
+			if fu < 0.07 then return 0.55, false end
+			if hash2(col, math.floor(v / 3.1)) > 0.86
+				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
+				return 0.62 * grain, false
+			end
+			return grain, false
+		elseif kind == "concrete" then
+			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
+			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
+			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
+			if joint then return 0.62 * agg, false end
+			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then return 0.60 * agg, false end
+			return agg * stain, false
+		elseif kind == "asphalt" then
+			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
+			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
+			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then return 0.55 * agg, false end
+			return agg * patch, false
+		elseif kind == "grass" then
+			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
+			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
+			if blade > 0.82 then return 1.28 * patch, false end
+			if blade < 0.14 then return 0.70 * patch, false end
+			return patch, false
+		elseif kind == "shingle" then
+			local row = math.floor(v / 1.0)
+			local uu = u + (row % 2) * 1.1
+			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
+			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
+			if fv < 0.15 then return 0.50 * gran, false end
+			if fu < 0.05 then return 0.66 * gran, false end
+			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
+		elseif kind == "metal" then
+			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
+			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
+			local rivet = ((u % 3) < 0.34 or (u % 3) > 2.66) and ((v % 1.7) < 0.20)
+			if rivet then return 0.68 * brush, false end
+			if seam then return 0.70 * brush, false end
+			return brush, false
+		elseif kind == "tile" then
+			local fu, fv = (u / 2) % 1, (v / 2) % 1
+			local vein = math.abs(vnoise(u, v, 2.2) - 0.5) < 0.02 and 0.82 or 1
+			if fu < 0.045 or fv < 0.045 then return 0.68, true end
+			return (0.96 + hash2(math.floor(u / 2), math.floor(v / 2)) * 0.08) * vein, false
+		elseif kind == "stucco" then
+			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
+			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
+			return grain * blotch, false
+		elseif kind == "bark" then
+			local ridge = 0.72 + 0.34 * math.abs(math.sin(u * 5.2 + vnoise(u, v, 2.4) * 6))
+			local crack = math.abs(vnoise(u, v, 0.9) - 0.5) < 0.02 and 0.48 or 1
+			local knot = hash2(math.floor(u / 2.4), math.floor(v / 3.4)) > 0.9
+				and math.abs((u % 2.4) - 1.2) < 0.3 and math.abs((v % 3.4) - 1.7) < 0.4
+			return ridge * crack * (knot and 0.55 or 1), false
+		elseif kind == "dirt" then
+			local clump = 0.74 + vnoise(u, v, 1.7) * 0.52
+			local peb = hash2(math.floor(u * 5), math.floor(v * 5))
+			if peb > 0.93 then return 1.25 * clump, true end
+			if peb < 0.08 then return 0.58 * clump, false end
+			return clump, false
+		elseif kind == "leaf" then
+			local cell = hash2(math.floor(u / 1.5), math.floor(v / 1.5))
+			local fu, fv = (u / 1.5) % 1, (v / 1.5) % 1
+			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
+			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
+			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "snow" then
+			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
+			local spark = hash2(math.floor(u * 11), math.floor(v * 11))
+			if spark > 0.965 then return 1.12, true end
+			if spark < 0.05 then return 0.82 * drift, false end
+			return drift, false
+		end
+		return 1, false
+	end
+	local function imageFor(kind, tint, fw, fh)
+		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
+			math.floor(tint.R * 255), math.floor(tint.G * 255),
+			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
+		if TEX.cache[key] then return TEX.cache[key] end
+		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
+		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
+		local img = nil
+		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
+		if okSvc and svc then
+			local ok, res = pcall(function()
+				return svc:CreateEditableImage({ Size = Vector2.new(W, H) })
+			end)
+			if ok then img = res end
+		end
+		if not img then TEX.dead = true return nil end
+		local buf = buffer.create(W * H * 4)
+		local tr, tg, tb = tint.R * 255, tint.G * 255, tint.B * 255
+		for py = 0, H - 1 do
+			local v = (1 - (py + 0.5) / H) * fh
+			for px = 0, W - 1 do
+				local u = (px + 0.5) / W * fw
+				local shade, mortar = pattern(kind, u, v)
+				local r, g, b
+				if mortar then
+					r, g, b = 208 * shade, 200 * shade, 188 * shade
+				else
+					r, g, b = tr * shade, tg * shade, tb * shade
+				end
+				local o = (py * W + px) * 4
+				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
+				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, 255)
+			end
+		end
+		local okWrite = pcall(function()
+			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
+		end)
+		if not okWrite then TEX.dead = true return nil end
+		TEX.cache[key] = img
+		return img
+	end
+	local function stripDecals(part)
+		for _, ch in ipairs(part:GetChildren()) do
+			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
+				ch:Destroy()
+			end
+		end
+	end
+	local function bigFaces(part)
+		local s = part.Size
+		local cand = {
+			{ "Front", s.X, s.Y }, { "Back", s.X, s.Y },
+			{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y },
+			{ "Top", s.X, s.Z },
+		}
+		local out = {}
+		for _, c in ipairs(cand) do
+			if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
+				and c[2] <= 110 and c[3] <= 110 then
+				out[#out + 1] = c
+			end
+		end
+		table.sort(out, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
+		while #out > 3 do table.remove(out) end
+		return out
+	end
+	task.spawn(function()
+		local ws = game:GetService("Workspace")
+		while not TEX.dead do
+			task.wait(2)
+			local okRoot, root = pcall(function()
+				return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			end)
+			if okRoot and root then
+				for part in pairs(TEX.applied) do
+					if not part.Parent
+						or (part.Position - root.Position).Magnitude > 520 then
+						if part.Parent then stripDecals(part) end
+						TEX.applied[part] = nil
+						TEX.count -= 1
+					end
+				end
+				local cand = {}
+				for _, d in ipairs(ws:GetDescendants()) do
+					if d:IsA("Part") and not TEX.applied[d] then
+						local kind = d:GetAttribute("TexKind")
+						if kind and d.Shape == Enum.PartType.Block
+							and not d:FindFirstChildOfClass("SurfaceGui") then
+							local dist = (d.Position - root.Position).Magnitude
+							if dist < 380 then
+								table.insert(cand, { d, kind, dist })
+							end
+						end
+					end
+				end
+				table.sort(cand, function(a, b) return a[3] < b[3] end)
+				local done = 0
+				for _, e in ipairs(cand) do
+					if TEX.dead or done >= 32 or TEX.count >= 380 then break end
+					local part, kind = e[1], e[2]
+					local made = false
+					for _, f in ipairs(bigFaces(part)) do
+						if not part:FindFirstChild("TexDecal_" .. f[1]) then
+							local img = imageFor(kind, part.Color, f[2], f[3])
+							if img then
+								local decal = Instance.new("Decal")
+								decal.Name = "TexDecal_" .. f[1]
+								decal.Face = Enum.NormalId[f[1]]
+								decal.Transparency = 0.06
+								pcall(function()
+									decal.ColorMapContent = Content.fromObject(img)
+								end)
+								decal.Parent = part
+								made = true
+							end
+						end
+					end
+					if made or #bigFaces(part) == 0 then
+						TEX.applied[part] = true
+						TEX.count += 1
+					done += 1
+					end
+				end
+			end
+		end
+	end)
+	print("[DEEP5] procedural surface textures ready (distance-culled decals)")
+end)()
+
+----------------------------------------------------------------------
+-- DEEP-H HOW TO PLAY (Trash was the only sibling without one):
+-- glossy chunky button + responsive card + dim backdrop, Esc/GOT IT
+-- close. Verb text matches the real verb (click trash, click bin).
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
+	local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false; gui.Parent = guiParent
+	local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = o end
+	local function stroke(o, col, th) local st = Instance.new("UIStroke"); st.Color = col; st.Thickness = th or 3; st.Parent = o end
+	local function gloss(o, top, bottom)
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new(top, bottom); g.Rotation = 90; g.Parent = o
+		local sheen = Instance.new("Frame"); sheen.Name = "GlossSheen"
+		sheen.Size = UDim2.new(1, -8, 0.42, 0); sheen.Position = UDim2.fromOffset(4, 3)
+		sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		sheen.BackgroundTransparency = 0.78; sheen.BorderSizePixel = 0
+		sheen.ZIndex = (o.ZIndex or 1) + 1; sheen.Parent = o; corner(sheen, 12)
+	end
+	local backdrop = Instance.new("Frame"); backdrop.Name = "DeepHowToBackdrop"
+	backdrop.Size = UDim2.fromScale(1, 1); backdrop.BackgroundColor3 = Color3.fromRGB(10, 18, 26)
+	backdrop.BackgroundTransparency = 0.45; backdrop.BorderSizePixel = 0
+	backdrop.Visible = false; backdrop.Parent = gui
+	local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
+	btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -150)
+	btn.BackgroundColor3 = Color3.fromRGB(46, 190, 96); btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
+	btn.TextStrokeTransparency = 0.55; btn.AutoButtonColor = true; btn.Parent = gui
+	corner(btn, 16); stroke(btn, Color3.fromRGB(18, 34, 24), 3)
+	gloss(btn, Color3.fromRGB(96, 232, 150), Color3.fromRGB(28, 160, 82))
+	local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
+	card.Size = UDim2.new(0.94, 0, 0.86, 0); card.AnchorPoint = Vector2.new(0.5, 0.5)
+	local cap = Instance.new("UISizeConstraint"); cap.MaxSize = Vector2.new(520, 430); cap.Parent = card
+	card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(22, 44, 34)
+	card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255, 210, 84), 4)
+	gloss(card, Color3.fromRGB(34, 72, 54), Color3.fromRGB(16, 36, 28))
+	local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
+	head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
+	head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255, 222, 110)
+	head.TextStrokeTransparency = 0.6; head.Text = "TRASH CLEANUP - HOW TO PLAY"; head.Parent = card
+	local body = Instance.new("TextLabel"); body.Size = UDim2.new(1, -36, 0, 250)
+	body.Position = UDim2.fromOffset(18, 68); body.BackgroundTransparency = 1
+	body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.fromRGB(245, 250, 238)
+	body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
+	body.TextYAlignment = Enum.TextYAlignment.Top
+	body.Text = table.concat({
+		"1. Follow the GREEN arrows to the JOB BOARD.",
+		"2. LEFT-CLICK a piece of trash to grab it (click where",
+		"    your mouse points - the claw reaches it).",
+		"3. LEFT-CLICK the matching colour bin to sort it.",
+		"    Wrong bin = no pay. Golden trash = big bonus!",
+		"4. Hold E at signs / the crew truck cab.",
+		"5. Workers: check stars + stats, then HIRE / ASSIGN /",
+		"    FIRE with the big clear buttons. Esc closes panels.",
+	}, "\n")
+	body.Parent = card
+	local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
+	close.Size = UDim2.fromOffset(210, 56); close.AnchorPoint = Vector2.new(0.5, 1)
+	close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(46, 190, 96)
+	close.TextColor3 = Color3.fromRGB(255, 255, 255); close.Font = Enum.Font.GothamBlack
+	close.TextSize = 22; close.Text = "GOT IT - GO!"; close.TextStrokeTransparency = 0.55
+	close.Parent = card; corner(close, 16); stroke(close, Color3.fromRGB(18, 34, 24), 3)
+	gloss(close, Color3.fromRGB(96, 232, 150), Color3.fromRGB(28, 160, 82))
+	local function setCard(open) card.Visible = open; backdrop.Visible = open end
+	btn.Activated:Connect(function() setCard(not card.Visible) end)
+	close.Activated:Connect(function() setCard(false) end)
+	backdrop.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then setCard(false) end
+	end)
+	local UIS = game:GetService("UserInputService")
+	if UIS.InputBegan then
+		UIS.InputBegan:Connect(function(input)
+			if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+		end)
+	end
+	print("[DeepUI] trash how-to button/card ready")
+end)()
+

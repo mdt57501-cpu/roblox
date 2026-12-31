@@ -489,6 +489,38 @@ local function P(parent, size, cf, color, material, opts)
 		or (opts.query == false and dims[3] <= 1.2))) then
 		p:SetAttribute("LodDecor", true)
 	end
+
+	-- DEEP5 texture auto-tag: large flat surfaces get a client
+	-- EditableImage pattern by material (see client DEEP5 block).
+	-- Signs/labels/NPCs/items excluded; geometry lines stay as the
+	-- fallback if EditableImage APIs are off. No asset IDs.
+	do
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "wood",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "tile",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Granite] = "concrete",
+			[Enum.Material.Pebble] = "concrete", [Enum.Material.Sand] = "stucco",
+			[Enum.Material.Ground] = "grass",
+		}
+		local kind = kindByMat[material or Enum.Material.SmoothPlastic]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Trash")
+			and not string.find(nm, "Item") and not string.find(nm, "Pizza")
+			and not string.find(nm, "Dough") and not string.find(nm, "Cheese") then
+			p:SetAttribute("TexKind", kind)
+		end
+	end
+
 	p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
 	if opts.mesh then
@@ -4352,8 +4384,32 @@ end
 local function teleport(player, pos)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if hrp then hrp.CFrame = CFrame.new(pos) end
+	if hrp then
+		pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end) -- DEEP6 anti-fling
+		pcall(function() hrp.AssemblyAngularVelocity = Vector3.zero end)
+		hrp.CFrame = CFrame.new(pos)
+	end
 end
+-- DEEP5 fall rescue (Pizza was the only game without one): falling
+-- through / respawning into the void returns you to your station
+-- entry (shift kept) or the hub spawn. Checked every 0.5s.
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for player, pd in pairs(playerData) do
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp.Position.Y < -10 then
+				if pd.station then
+					teleport(player, pd.station.center + pd.station.refs.spawnPos)
+				else
+					teleport(player, CONFIG.HubSpawn)
+				end
+				toast(player, "Back on solid ground - your shift progress is kept.")
+			end
+		end
+	end
+end)
 local function teardownStation(player)
 	local pd = playerData[player]; if not pd or not pd.station then return end
 	local st = pd.station
@@ -4456,17 +4512,43 @@ takeShift = function(player, shiftId, fromQueue)
 	if not fromQueue and transitionBlocked(player, pd) then return end
 	if fromQueue then pd.lastTransitionAt = tick() end
 	pd.transitioning = true
-	local slot = allocSlot()
-	if not slot then pd.transitioning = false; toast(player, "All kitchen stations are busy right now."); return end
-	local center = slotCenter(slot)
-	local folder = model(world, "Station_" .. slot .. "_" .. shift.id)
-	local before = partCount
-	setOff(center.X, center.Z); world = folder
-	currentStationOwner = player
-	local refs = buildStation(folder, shift.name)
-	currentStationOwner = nil
-	world = worldRoot; setOff(0, 0)
-	local disp = buildPizzaDisplay(folder, center + refs.prepPos)
+	-- DEEP6: build+verify before teleport, retry once in a fresh slot
+	-- (Painting parity). Was unprotected: a build error wedged
+	-- pd.transitioning=true forever (every later shift refused),
+	-- leaked the half-built folder, and left world/OFF pointing at
+	-- the dead station for every later builder.
+	local slot, center, folder, refs, disp, before
+	for attempt = 1, 2 do
+		slot = allocSlot()
+		if not slot then pd.transitioning = false; toast(player, "All kitchen stations are busy right now."); return end
+		slots[slot] = true -- reserve during build (allocSlot alone did not)
+		center = slotCenter(slot)
+		folder = model(world, "Station_" .. slot .. "_" .. shift.id)
+		before = partCount
+		setOff(center.X, center.Z); world = folder
+		currentStationOwner = player
+		local okB, built = pcall(buildStation, folder, shift.name)
+		currentStationOwner = nil
+		world = worldRoot; setOff(0, 0)
+		refs = okB and built or nil
+		local okD, builtDisp = false, nil
+		if refs and refs.spawnPos and refs.prepPos and partCount - before >= 200 then
+			okD, builtDisp = pcall(buildPizzaDisplay, folder, center + refs.prepPos)
+		end
+		if okD and builtDisp then disp = builtDisp; break end
+		warn("station build failed", shift.id, "attempt", attempt, built)
+		if folder then folder:Destroy() end
+		slots[slot] = nil
+		folder, refs, disp = nil, nil, nil
+		if attempt == 1 then
+			toast(player, "That station hit a snag building -- rebuilding it for you...")
+		else
+			pd.transitioning = false
+			toast(player, "ERROR: " .. shift.name .. " failed to build twice. You are still at the hub -- pick another shift or try again.")
+			processQueue()
+			return
+		end
+	end
 	local saved = pd.data.savedShift
 	local resumed = saved and saved.shiftId == shift.id
 	local patienceMult = 1 + (pd.data.upgrades.counter >= 3 and 0.85 or pd.data.upgrades.counter == 2 and 0.55 or pd.data.upgrades.counter == 1 and 0.25 or 0)
@@ -4481,8 +4563,15 @@ takeShift = function(player, shiftId, fromQueue)
 		coopSeq = 0, coopLog = {}, coopPending = {}, contrib = {} }
 	st.nextPrepIndex = st.orderIndex
 	pd.station = st; slots[slot] = st
-	ensurePrep(st)
-	refreshPizzaDisplay(disp, st.prep)
+	local okP, errP = pcall(function() ensurePrep(st); refreshPizzaDisplay(disp, st.prep) end)
+	if not okP then -- DEEP6: never wedge transitioning / leak station
+		warn("station prep failed", shift.id, errP)
+		pd.station = nil; slots[slot] = nil
+		if folder then folder:Destroy() end
+		pd.transitioning = false
+		toast(player, "ERROR: station prep failed -- you are still at the hub, try the shift again.")
+		processQueue(); return
+	end
 	teleport(player, center + refs.spawnPos)
 	if partCount - before > CONFIG.PartBudgetStation then
 		print("PARTBUDGET WARNING station " .. (partCount - before))
@@ -6131,4 +6220,298 @@ do
 		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
 		print(string.format("DEEP2 pizza dressing parts=%d", n))
 	end
+end
+
+-- ============================================================
+-- DEEP5 detail loop: spawn read. Render critique (spawn eye):
+-- clean carpet read but horizon is a flat brown wall, pennants
+-- float as squares, no rooftop focal. Adds giant rooftop pizza
+-- slice, spawn medallion, parked delivery scooters, string-light
+-- catenary over the carpet. Visual only, non-collide/query/touch
+-- except scooter masses off-lane.
+-- ============================================================
+do
+  local WS = workspace
+  if not WS:FindFirstChild("Deep5Dressing") then
+    local root = Instance.new("Model"); root.Name = "Deep5Dressing"; root.Parent = WS
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, collide, transp)
+      local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+      p.Name = name; p.Size = size
+      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then p.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+      p.Anchored = true; p.CanCollide = collide == true
+      p.CanQuery = collide == true; p.CanTouch = false
+      p.Transparency = transp or 0
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local function beam(name, x1, y1, z1, x2, y2, z2, thick, color, mat)
+      local a, b = Vector3.new(x1, y1, z1), Vector3.new(x2, y2, z2)
+      local p = Instance.new("Part")
+      p.Name = name; p.Size = Vector3.new(thick, thick, (b - a).Magnitude)
+      p.CFrame = CFrame.lookAt((a + b) / 2, b)
+      p.Color = color; p.Material = mat or Enum.Material.Wood
+      p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local RED = Color3.fromRGB(206, 62, 48)
+    local CREAM = Color3.fromRGB(255, 240, 214)
+    local GREEN = Color3.fromRGB(52, 150, 76)
+    local CHEESE = Color3.fromRGB(250, 196, 72)
+    local CRUST = Color3.fromRGB(222, 160, 88)
+    -- spawn medallion rings (flat, walk-over) at (0,62)
+    for i, r in ipairs({ 5.5, 4.3, 3.1 }) do -- LOOP3 plaza medallion
+      B("Deep5Medallion", Vector3.new(0.14, r * 2, r * 2), 0, 0.34 + i * 0.02, 50,
+        ({ RED, CREAM, GREEN })[i], Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    end
+    B("Deep5MedallionPizza", Vector3.new(0.16, 3.8, 3.8), 0, 0.42, 50,
+      CHEESE, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    for i = 1, 6 do
+      local ang = i / 6 * math.pi * 2
+      B("Deep5MedallionPep", Vector3.new(0.18, 1.5, 1.5),
+        math.cos(ang) * 1.15, 0.44, 50 + math.sin(ang) * 1.15,
+        RED, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    end
+    -- giant rooftop pizza slice over the facade (0, ~21, 35), tip down
+    for i, w in ipairs({ 13, 10, 6.8, 3.4 }) do -- LOOP3 stepped slice triangle
+      B("Deep5SliceCheese", Vector3.new(w, 3.7, 1.6), 0, 28.6 - i * 3.55, 35.5,
+        CHEESE, Enum.Material.SmoothPlastic)
+    end
+    B("Deep5SliceCrust", Vector3.new(14.6, 2.7, 2.7), 0, 30.4, 35.5,
+      CRUST, Enum.Material.SmoothPlastic, "Cyl")
+    for i = -3, 3 do
+      B("Deep5CrustBump", Vector3.new(1.9, 1.9, 1.9), i * 2.05, 31.6, 35.5,
+        CRUST, Enum.Material.SmoothPlastic, "Ball")
+    end
+    for i, pp in ipairs({ { -3.4, 26.5 }, { 3.2, 26.8 }, { 0, 23.4 }, { -1.8, 20.2 }, { 2.0, 19.6 } }) do
+      B("Deep5SlicePep", Vector3.new(0.7, 2.7, 2.7), pp[1], pp[2], 36.6,
+        RED, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+      B("Deep5SlicePepRim", Vector3.new(0.75, 3.0, 3.0), pp[1], pp[2], 36.45,
+        Color3.fromRGB(160, 44, 36), Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    end
+    for i, dx in ipairs({ -4.5, -1.5, 1.5, 4.5 }) do -- cheese drips off crust
+      B("Deep5SliceDrip", Vector3.new(1.1, 2.6 + (i % 3), 1.1), dx, 28.2, 36.4,
+        CHEESE, Enum.Material.SmoothPlastic, "Ball")
+    end
+    beam("Deep5SliceStrut", -5, 15.5, 33, -2, 24, 35, 0.7, Color3.fromRGB(90, 60, 40), Enum.Material.Metal)
+    beam("Deep5SliceStrut", 5, 15.5, 33, 2, 24, 35, 0.7, Color3.fromRGB(90, 60, 40), Enum.Material.Metal)
+    -- parked delivery scooters flanking the plaza (modeled)
+    local function scooter(x, z, ry, bodyC)
+      local c, s = math.cos(ry), math.sin(ry)
+      local function at(dx, dz) return x + dx * c - dz * s, z + dx * s + dz * c end
+      local bx, bz = at(0, 0)
+      B("Deep5ScooterBody", Vector3.new(2.0, 1.7, 5.6), bx, 1.9, bz, bodyC,
+        Enum.Material.SmoothPlastic, "Ball", 0, ry, 0, true)
+      local fx, fz = at(0, -2.9)
+      B("Deep5ScooterShield", Vector3.new(1.9, 3.4, 0.55), fx, 3.1, fz, bodyC,
+        Enum.Material.SmoothPlastic, nil, -0.25, ry, 0)
+      for _, dz in ipairs({ -2.7, 2.7 }) do
+        local wx, wz = at(0, dz)
+        B("Deep5ScooterWheel", Vector3.new(0.65, 2.1, 2.1), wx, 1.05, wz,
+          Color3.fromRGB(38, 38, 44), Enum.Material.Rubber, "Cyl", 0, ry, math.pi / 2)
+        B("Deep5ScooterHub", Vector3.new(0.72, 0.9, 0.9), wx, 1.05, wz,
+          CREAM, Enum.Material.Metal, "Cyl", 0, ry, math.pi / 2)
+      end
+      local sx2, sz2 = at(0, 0.9)
+      B("Deep5ScooterSeat", Vector3.new(1.7, 0.65, 2.6), sx2, 3.05, sz2,
+        Color3.fromRGB(70, 44, 32), Enum.Material.Leather, "Ball", 0, ry, 0)
+      local dx2, dz2 = at(0, 3.4)
+      B("Deep5DeliveryBox", Vector3.new(3.4, 3.0, 3.0), dx2, 4.3, dz2, CREAM,
+        Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      B("Deep5DeliveryLogo", Vector3.new(0.3, 2.2, 2.2), dx2, 4.3, dz2, CHEESE,
+        Enum.Material.SmoothPlastic, "Cyl", 0, ry, math.pi / 2)
+      local hx, hz = at(0, -3.1)
+      beam("Deep5ScooterBar", hx - 1.3 * c, 5.0, hz - 1.3 * s, hx + 1.3 * c, 5.0, hz + 1.3 * s,
+        0.32, Color3.fromRGB(60, 60, 66), Enum.Material.Metal)
+      B("Deep5ScooterLamp", Vector3.new(0.8, 0.8, 0.8), hx, 4.5, hz,
+        Color3.fromRGB(255, 240, 190), Enum.Material.SmoothPlastic, "Ball")
+    end
+    scooter(-31, 54, 0.5, RED)
+    scooter(31, 54, -0.5, GREEN)
+    scooter(-38, 44, 0.9, Color3.fromRGB(64, 170, 160))
+    -- string-light catenary over the carpet (z=48)
+    for _, sx in ipairs({ -1, 1 }) do
+      B("Deep5LightPole", Vector3.new(0.55, 11, 0.55), sx * 21, 5.5, 48,
+        Color3.fromRGB(90, 60, 40), Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2, true)
+    end
+    local bulbCols = { RED, Color3.fromRGB(250, 205, 92), GREEN, Color3.fromRGB(64, 170, 220) }
+    local prev = nil
+    for i = 0, 16 do
+      local t = i / 16
+      local x = -21 + 42 * t
+      local y = 11 - math.sin(t * math.pi) * 2.6
+      if prev then beam("Deep5StringWire", prev[1], prev[2], 48, x, y, 48, 0.14,
+        Color3.fromRGB(50, 44, 40), Enum.Material.SmoothPlastic) end
+      B("Deep5StringBulb", Vector3.new(0.85, 0.85, 0.85), x, y - 0.65, 48,
+        bulbCols[i % 4 + 1], Enum.Material.SmoothPlastic, "Ball")
+      prev = { x, y }
+    end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP5 pizza dressing parts=%d", n))
+  end
+end
+
+-- DEEP6 detail loop L1: spawn critique (deep5 render) = medallion
+-- target dominates, door read small, flanks are stall clutter.
+-- Adds ingredient gardens, menu totems with modeled pizzas,
+-- tomato-vine arch over the carpet, checker carpet edges.
+-- Visual only; masses off-lane collide, decor non-query.
+do
+  local WS = workspace
+  if not WS:FindFirstChild("Deep6Dressing") then
+    local root = Instance.new("Model"); root.Name = "Deep6Dressing"; root.Parent = WS
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, collide, transp)
+      local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+      p.Name = name; p.Size = size
+      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then p.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+      p.Anchored = true; p.CanCollide = collide == true
+      p.CanQuery = collide == true; p.CanTouch = false
+      p.Transparency = transp or 0
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local function beam(name, x1, y1, z1, x2, y2, z2, thick, color, mat)
+      local a, b = Vector3.new(x1, y1, z1), Vector3.new(x2, y2, z2)
+      local p = Instance.new("Part")
+      p.Name = name; p.Size = Vector3.new(thick, thick, (b - a).Magnitude)
+      p.CFrame = CFrame.lookAt((a + b) / 2, b)
+      p.Color = color; p.Material = mat or Enum.Material.Wood
+      p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local RED = Color3.fromRGB(206, 62, 48)
+    local CREAM = Color3.fromRGB(255, 240, 214)
+    local GREEN = Color3.fromRGB(52, 150, 76)
+    local GREEN2 = Color3.fromRGB(86, 182, 96)
+    local CHEESE = Color3.fromRGB(250, 196, 72)
+    local CRUST = Color3.fromRGB(222, 160, 88)
+    local WOOD = Color3.fromRGB(140, 96, 58)
+    local SOIL = Color3.fromRGB(84, 60, 40)
+    -- checker inlay strips along both carpet edges (lane clarity)
+    for _, sx in ipairs({ -4.6, 4.6 }) do
+      for i = 0, 13 do
+        B("Deep6Checker", Vector3.new(1.7, 0.14, 1.7), sx, 0.4, 62 - i * 1.85, -- LOOP2 longer run
+          i % 2 == 0 and RED or CREAM, Enum.Material.SmoothPlastic)
+      end
+    end
+    -- tomato-vine arch over the carpet at z=54 (posts off-lane)
+    for _, sx in ipairs({ -9.5, 9.5 }) do
+      B("Deep6VinePost", Vector3.new(0.8, 13, 0.8), sx, 6.5, 54, WOOD,
+        Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2, true)
+      B("Deep6VinePlanter", Vector3.new(3.6, 1.6, 3.6), sx, 0.8, 54,
+        Color3.fromRGB(172, 86, 58), Enum.Material.Brick, nil, 0, 0, 0, true)
+      for i = 0, 7 do -- vine spiral up the post + tomatoes
+        local ang = i * 1.15
+        B("Deep6VineLeaf", Vector3.new(1.15, 1.15, 1.15),
+          sx + math.cos(ang) * 0.85, 2 + i * 1.45, 54 + math.sin(ang) * 0.85,
+          i % 2 == 0 and GREEN or GREEN2, Enum.Material.Grass, "Ball")
+        if i % 2 == 0 then
+          B("Deep6Tomato", Vector3.new(0.85, 0.85, 0.85),
+            sx + math.cos(ang + 0.7) * 1.05, 2.6 + i * 1.45, 54 + math.sin(ang + 0.7) * 1.05,
+            RED, Enum.Material.SmoothPlastic, "Ball")
+        end
+      end
+    end
+    local prev = nil
+    for i = 0, 14 do -- sagging vine beam + leaves/tomatoes
+      local t = i / 14
+      local x = -9.5 + 19 * t
+      local y = 13 - math.sin(t * math.pi) * 1.7
+      if prev then beam("Deep6VineBeam", prev[1], prev[2], 54, x, y, 54, 0.42,
+        Color3.fromRGB(70, 110, 56), Enum.Material.Wood) end
+      B("Deep6VineLeaf", Vector3.new(1.0, 1.0, 1.0), x, y - 0.45, 54, -- LOOP2 smaller leaves
+        i % 2 == 0 and GREEN2 or GREEN, Enum.Material.Grass, "Ball")
+      if i % 3 == 1 then
+        B("Deep6Tomato", Vector3.new(1.0, 1.0, 1.0), x, y - 1.55, 54,
+          RED, Enum.Material.SmoothPlastic, "Ball")
+        B("Deep6TomatoTop", Vector3.new(0.55, 0.4, 0.55), x, y - 0.95, 54,
+          GREEN, Enum.Material.Grass, "Ball")
+      end
+      prev = { x, y }
+    end
+    -- ingredient gardens flanking the plaza (tomato/basil/wheat rows)
+    for _, gx in ipairs({ -23.5, 23.5 }) do -- LOOP2 gardens in-frame
+      B("Deep6GardenBed", Vector3.new(15, 1.5, 6.5), gx, 0.75, 56, WOOD, -- LOOP3
+        Enum.Material.WoodPlanks, nil, 0, 0, 0, true)
+      B("Deep6GardenSoil", Vector3.new(14.2, 0.5, 5.7), gx, 1.65, 56, SOIL,
+        Enum.Material.Ground)
+      for row = 0, 2 do
+        for i = 0, 5 do
+          local px = gx - 6 + i * 2.4
+          local pz = 54.2 + row * 1.9
+          if row == 0 then -- tomato stakes
+            B("Deep6Stake", Vector3.new(0.28, 4.6, 0.28), px, 3.9, pz, WOOD,
+              Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+            B("Deep6TomatoBush", Vector3.new(1.9, 2.2, 1.9), px, 4.3, pz,
+              GREEN, Enum.Material.Grass, "Ball")
+            B("Deep6Tomato", Vector3.new(0.8, 0.8, 0.8), px + 0.75, 4.9, pz + 0.5,
+              RED, Enum.Material.SmoothPlastic, "Ball")
+            B("Deep6Tomato", Vector3.new(0.7, 0.7, 0.7), px - 0.7, 3.7, pz - 0.45,
+              RED, Enum.Material.SmoothPlastic, "Ball")
+          elseif row == 1 then -- basil mounds
+            B("Deep6Basil", Vector3.new(1.7, 1.25, 1.7), px, 2.5, pz,
+              GREEN2, Enum.Material.Grass, "Ball")
+            B("Deep6BasilTop", Vector3.new(1.05, 0.8, 1.05), px + 0.3, 3.25, pz + 0.2,
+              GREEN, Enum.Material.Grass, "Ball")
+          else -- wheat: stalk + grain head
+            B("Deep6WheatStalk", Vector3.new(0.2, 3.8, 0.2), px, 3.7, pz,
+              Color3.fromRGB(196, 164, 92), Enum.Material.Grass, "Cyl", 0, 0, math.pi / 2)
+            B("Deep6WheatHead", Vector3.new(0.75, 1.7, 0.75), px, 6.1, pz,
+              Color3.fromRGB(232, 196, 104), Enum.Material.Grass, "Ball")
+          end
+        end
+      end
+    end
+    -- menu totems: post, board, 3 modeled pizzas w/ toppings, price bars
+    for _, tx in ipairs({ -16.5, 16.5 }) do
+      B("Deep6MenuPost", Vector3.new(0.8, 9.5, 0.8), tx, 4.75, 45, WOOD,
+        Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2, true)
+      B("Deep6MenuBoard", Vector3.new(7.6, 9.8, 0.55), tx, 10.4, 45,
+        Color3.fromRGB(120, 52, 40), Enum.Material.Wood, nil, 0, 0, 0, true)
+      B("Deep6MenuFace", Vector3.new(6.9, 9.1, 0.2), tx, 10.4, 45.36, CREAM,
+        Enum.Material.SmoothPlastic)
+      B("Deep6MenuHead", Vector3.new(6.9, 1.7, 0.24), tx, 14.15, 45.4, RED,
+        Enum.Material.SmoothPlastic)
+      for r = 0, 2 do
+        local py = 12.2 - r * 2.9
+        B("Deep6MenuPizza", Vector3.new(0.35, 2.35, 2.35), tx - 1.95, py, 45.55,
+          CRUST, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+        B("Deep6MenuCheese", Vector3.new(0.4, 2.0, 2.0), tx - 1.95, py, 45.58,
+          CHEESE, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+        for k = 0, 3 do
+          local ang = k * 1.7 + r
+          B("Deep6MenuPep", Vector3.new(0.45, 0.62, 0.62),
+            tx - 1.95 + math.cos(ang) * 0.55, py + math.sin(ang) * 0.55, 45.62,
+            ({ RED, GREEN, Color3.fromRGB(240, 140, 40), Color3.fromRGB(150, 90, 60) })[k + 1],
+            Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+        end
+        B("Deep6MenuLine", Vector3.new(3.1, 0.5, 0.16), tx + 1.35, py + 0.45, 45.5,
+          Color3.fromRGB(90, 66, 48), Enum.Material.SmoothPlastic)
+        B("Deep6MenuPrice", Vector3.new(1.7, 0.62, 0.16), tx + 0.65, py - 0.5, 45.5,
+          GREEN, Enum.Material.SmoothPlastic)
+      end
+      B("Deep6MenuCap", Vector3.new(1.5, 1.5, 1.5), tx, 15.9, 45, CHEESE,
+        Enum.Material.SmoothPlastic, "Ball")
+    end
+    -- flour sacks + crates by the gardens (modeled, off-lane)
+    for _, sp in ipairs({ { -19.5, 57 }, { 19.5, 57 }, { -19.5, 67 }, { 19.5, 67 } }) do
+      B("Deep6FlourSack", Vector3.new(2.6, 3.1, 2.6), sp[1], 1.55, sp[2],
+        Color3.fromRGB(238, 228, 204), Enum.Material.Fabric, "Ball", 0, 0, 0, true)
+      B("Deep6SackBand", Vector3.new(2.75, 0.85, 2.75), sp[1], 1.9, sp[2],
+        RED, Enum.Material.Fabric, "Ball")
+      B("Deep6SackTie", Vector3.new(1.1, 0.9, 1.1), sp[1], 3.35, sp[2],
+        Color3.fromRGB(222, 206, 172), Enum.Material.Fabric, "Ball")
+    end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP6 pizza dressing parts=%d", n))
+  end
 end

@@ -279,6 +279,31 @@ local function part(parent, name, size, pos, color, mat, shape, collide, transp,
 	p.Transparency = transp or 0
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	-- DEEP-H texture auto-tag (see client DEEP-H block): large flat
+	-- surfaces only; trunks/logs get bark, signs/NPCs excluded.
+	do
+		local kindByMat = { Brick = "brick", WoodPlanks = "wood", Wood = "wood",
+			Concrete = "concrete", Asphalt = "asphalt", Grass = "grass",
+			Slate = "shingle", Marble = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Granite = "concrete", Pebble = "concrete", Sand = "stucco",
+			Ground = "dirt", Fabric = "stucco", Snow = "snow", Ice = "tile",
+			Cobblestone = "concrete", LeafyGrass = "leaf" }
+		local kind = kindByMat[p.Material and p.Material.Name or ""]
+		local nm = name or ""
+		if kind == "wood" and (string.find(nm, "Trunk", 1, true)
+			or string.find(nm, "Log", 1, true)) then kind = "bark" end
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		if kind and not shape and (transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5 and not string.find(nm, "Sign", 1, true) and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true) and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true) and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true) and not string.find(nm, "Surface", 1, true)
+			and not string.find(nm, "Pavement", 1, true) and not string.find(nm, "Dump", 1, true)
+			and not string.find(nm, "Prompt", 1, true) and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.Parent = parent
 	return p
 end
@@ -7037,4 +7062,69 @@ end)()
 	end
 	local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false end end
 	print(string.format("DEEP-G logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-H detail loops x3 (non-collide, clear of lanes) =====
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepH"; g.Parent = world
+	local INK = Color3.fromRGB(34, 30, 28)
+	-- H1 log flume: raised channel, water, floating logs, trestles
+	do local x, z = 18, 54 -- LOOP4: occupancy audit clear strip z48-64 x16-64
+		for i = 0, 5 do
+			local fx = x + i * 7.5
+			part(g, "HFlumeBed", Vector3.new(7.6, 0.5, 3.6), Vector3.new(fx, 4.6 - i * 0.35, z), WOOD_DARK, Enum.Material.WoodPlanks, nil, false)
+			part(g, "HFlumeWater", Vector3.new(7.6, 0.35, 2.9), Vector3.new(fx, 5.0 - i * 0.35, z), Color3.fromRGB(70, 180, 235), Enum.Material.Glass, nil, false, 0.3)
+			for _, sd in ipairs({ -1, 1 }) do
+				part(g, "HFlumeWall", Vector3.new(7.6, 1.5, 0.45), Vector3.new(fx, 5.3 - i * 0.35, z + sd * 1.8), WOOD, Enum.Material.WoodPlanks, nil, false)
+				beam(g, "HFlumeLeg", Vector3.new(fx - 2.6, 0, z + sd * 2.4), Vector3.new(fx, 4.5 - i * 0.35, z + sd * 1.4), 0.55, WOOD_DARK, Enum.Material.Wood, false)
+			end
+			if i % 2 == 0 then
+				cyl(g, "HFlumeLog", 5.6, 1.5, Vector3.new(fx, 5.45 - i * 0.35, z), Color3.fromRGB(140, 96, 58), Enum.Material.Wood, false, Vector3.new(0, 90, 90))
+				cyl(g, "HFlumeLogEnd", 0.3, 1.3, Vector3.new(fx + 2.85, 5.45 - i * 0.35, z), Color3.fromRGB(232, 205, 160), Enum.Material.Wood, false, Vector3.new(0, 90, 90))
+			end
+		end
+		ball(g, "HFlumeSplash", Vector3.new(4.6, 1.1, 4.6), Vector3.new(x + 42, 1.2, z), Color3.fromRGB(190, 232, 255), Enum.Material.Glass, false, 0.35)
+	end
+	-- H2 picnic set: checkered top, benches, mugs, pie, lantern
+	do local x, z = -96, -36
+		for i = 0, 3 do for j = 0, 1 do
+			part(g, "HPicnicCheck", Vector3.new(1.9, 0.35, 1.9), Vector3.new(x - 2.85 + i * 1.9, 3.05, z - 0.95 + j * 1.9),
+				(i + j) % 2 == 0 and Color3.fromRGB(226, 72, 64) or Color3.fromRGB(255, 248, 235), Enum.Material.Fabric, nil, false)
+		end end
+		part(g, "HPicnicTop", Vector3.new(8.4, 0.4, 4.4), Vector3.new(x, 2.8, z), WOOD_LIGHT, Enum.Material.WoodPlanks, nil, false)
+		for _, sd in ipairs({ -1, 1 }) do
+			part(g, "HPicnicBench", Vector3.new(8.4, 0.4, 1.5), Vector3.new(x, 1.6, z + sd * 3.4), WOOD, Enum.Material.WoodPlanks, nil, false)
+			for _, dx in ipairs({ -3.4, 3.4 }) do
+				beam(g, "HPicnicLeg", Vector3.new(x + dx, 0, z + sd * 4.0), Vector3.new(x + dx * 0.7, 2.8, z), 0.5, WOOD_DARK, Enum.Material.Wood, false)
+			end
+		end
+		cyl(g, "HPicnicPie", 0.7, 2.6, Vector3.new(x - 1.6, 3.55, z), Color3.fromRGB(214, 140, 64), Enum.Material.SmoothPlastic, false)
+		ball(g, "HPicnicPieTop", Vector3.new(2.2, 0.8, 2.2), Vector3.new(x - 1.6, 3.95, z), Color3.fromRGB(240, 180, 96), Enum.Material.SmoothPlastic, false)
+		for i, mc in ipairs({ Color3.fromRGB(52, 150, 220), Color3.fromRGB(240, 170, 52), Color3.fromRGB(90, 200, 120) }) do
+			cyl(g, "HPicnicMug", 0.95, 0.85, Vector3.new(x + 1.2 + i * 1.15, 3.7, z + (i % 2 == 0 and 0.9 or -0.9)), mc, Enum.Material.SmoothPlastic, false)
+		end
+		part(g, "HPicnicLantern", Vector3.new(1.0, 1.5, 1.0), Vector3.new(x + 3.4, 4.0, z), Color3.fromRGB(255, 206, 110), Enum.Material.Neon, nil, false)
+		part(g, "HPicnicLanternCap", Vector3.new(1.4, 0.35, 1.4), Vector3.new(x + 3.4, 4.95, z), INK, Enum.Material.Metal, nil, false)
+	end
+	-- H3 beaver dam + beaver (sticks, mud, flat tail, teeth)
+	do local x, z = 72, 56 -- LOOP5: east of flume splash, clear of hedge
+		for i = 0, 9 do
+			local a = i * 0.85
+			beam(g, "HDamStick", Vector3.new(x - 7 + i * 1.55, 0.4, z + math.sin(a) * 1.6),
+				Vector3.new(x - 5.4 + i * 1.55, 2.5 + (i % 3) * 0.5, z + math.cos(a) * 1.6), 0.42,
+				i % 2 == 0 and WOOD_DARK or WOOD, Enum.Material.Wood, false)
+		end
+		ball(g, "HDamMud", Vector3.new(13, 1.7, 3.8), Vector3.new(x, 0.65, z), Color3.fromRGB(110, 82, 56), Enum.Material.Ground, false)
+		ball(g, "HBeaverBody", Vector3.new(3.6, 2.5, 2.5), Vector3.new(x + 3.4, 3.9, z + 2.2), Color3.fromRGB(128, 88, 54), Enum.Material.Fabric, false)
+		ball(g, "HBeaverHead", Vector3.new(1.9, 1.7, 1.8), Vector3.new(x + 5.5, 4.9, z + 2.2), Color3.fromRGB(140, 98, 62), Enum.Material.Fabric, false)
+		part(g, "HBeaverTail", Vector3.new(3.0, 0.4, 1.7), Vector3.new(x + 0.6, 2.5, z + 1.2), Color3.fromRGB(84, 60, 44), Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, 0, 14))
+		part(g, "HBeaverTeeth", Vector3.new(0.5, 0.75, 0.7), Vector3.new(x + 6.35, 3.55, z + 1.2), Color3.fromRGB(255, 252, 240), Enum.Material.SmoothPlastic, nil, false)
+		for _, sd in ipairs({ -1, 1 }) do
+			ball(g, "HBeaverEye", Vector3.new(0.32, 0.32, 0.2), Vector3.new(x + 6.05, 4.45, z + 1.2 + sd * 0.55), INK, Enum.Material.SmoothPlastic, false)
+			ball(g, "HBeaverEar", Vector3.new(0.65, 0.65, 0.35), Vector3.new(x + 5.0, 4.95, z + 1.2 + sd * 0.7), Color3.fromRGB(110, 76, 48), Enum.Material.Fabric, false)
+		end
+		cyl(g, "HBeaverStick", 3.4, 0.5, Vector3.new(x + 6.6, 3.2, z + 1.2), WOOD_LIGHT, Enum.Material.Wood, false, Vector3.new(0, 0, 68))
+	end
+	local n = 0; for _, d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n += 1; d.CanCollide = false; d.CanQuery = false end end
+	print(string.format("DEEP-H logging detail parts=%d", n))
 end)()

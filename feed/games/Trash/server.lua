@@ -286,6 +286,40 @@ local function P(parent, size, cf, color, material, opts)
 		and mat ~= Enum.Material.Neon and (opts.transp or 0) < 0.85) then
 		p:SetAttribute("DecorLOD", true)
 	end
+
+	-- DEEP5 texture auto-tag: large flat surfaces get a client
+	-- EditableImage pattern by material (see client DEEP5 block).
+	-- Signs/labels/NPCs/items excluded; geometry lines stay as the
+	-- fallback if EditableImage APIs are off. No asset IDs.
+	do
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "wood",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "tile",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Granite] = "concrete",
+			[Enum.Material.Pebble] = "concrete", [Enum.Material.Sand] = "stucco",
+			[Enum.Material.Ground] = "dirt", [Enum.Material.Fabric] = "stucco",
+			[Enum.Material.DiamondPlate] = "metal", [Enum.Material.CorrodedMetal] = "metal",
+			[Enum.Material.Cobblestone] = "concrete", [Enum.Material.LeafyGrass] = "leaf",
+		}
+		local kind = kindByMat[mat]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Trash")
+			and not string.find(nm, "Item") and not string.find(nm, "Pizza")
+			and not string.find(nm, "Dough") and not string.find(nm, "Cheese") then
+			p:SetAttribute("TexKind", kind)
+		end
+	end
+
 	p.Transparency = opts.transp or 0
 	p.Reflectance = opts.refl or 0
 	p.TopSurface = Enum.SurfaceType.Smooth
@@ -7185,4 +7219,209 @@ do
 		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
 		print(string.format("DEEP2 trash dressing parts=%d", n))
 	end
+end
+
+-- ============================================================
+-- DEEP5 detail loop: spawn read. Render critique (eye-spawn):
+-- board cards float in front of a blank slab, foreground parking
+-- stripes confuse the path, no gateway. Adds recycling medallion,
+-- modeled sorting-bin arch over the walkway, giant bin trio,
+-- horizon wind turbines. Visual only, non-collide/query/touch.
+-- ============================================================
+do
+  local parent = workspace:FindFirstChild("TrashCleanupWorld") or workspace
+  if not parent:FindFirstChild("Deep5Dressing") then
+    local root = Instance.new("Model"); root.Name = "Deep5Dressing"; root.Parent = parent
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, transp, collide)
+      local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+      p.Name = name; p.Size = size
+      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then p.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+      p.Anchored = true; p.CanCollide = collide == true; p.CanQuery = collide == true; p.CanTouch = false
+      p.Transparency = transp or 0
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local function beam(name, x1, y1, z1, x2, y2, z2, thick, color, mat)
+      local a, b = Vector3.new(x1, y1, z1), Vector3.new(x2, y2, z2)
+      local p = Instance.new("Part")
+      p.Name = name; p.Size = Vector3.new(thick, thick, (b - a).Magnitude)
+      p.CFrame = CFrame.lookAt((a + b) / 2, b)
+      p.Color = color; p.Material = mat or Enum.Material.Metal
+      p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+      p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local GREEN = Color3.fromRGB(46, 180, 90)
+    local BLUE = Color3.fromRGB(40, 140, 220)
+    local GOLD = Color3.fromRGB(255, 196, 40)
+    local CREAM = Color3.fromRGB(255, 246, 224)
+    -- recycling medallion at spawn (0,62), flat walk-over
+    for i, r in ipairs({ 7, 5.5, 4 }) do -- LOOP2 smaller, ahead of spawn
+      B("Deep5Medallion", Vector3.new(0.14, r * 2, r * 2), 0, 0.6 + i * 0.02, 57,
+        ({ GREEN, CREAM, GOLD })[i], Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    end
+    for i = 0, 2 do -- three chasing arrows (wedge + shaft) on medallion
+      local ang = i / 3 * math.pi * 2
+      local ax, az = math.cos(ang) * 2.6, 57 + math.sin(ang) * 2.6
+      B("Deep5RecycleArrow", Vector3.new(2.6, 0.18, 1.3), ax, 0.7, az,
+        GREEN, Enum.Material.SmoothPlastic, "Wedge", 0, -ang, 0)
+    end
+    -- modeled sorting bin (body ribs, lid, wheels, label, glow strip)
+    local function bigBin(x, z, ry, bodyC, labelC)
+      local c, s = math.cos(ry), math.sin(ry)
+      local function at(dx, dz) return x + dx * c - dz * s, z + dx * s + dz * c end
+      B("Deep5BinBody", Vector3.new(4.6, 6.4, 4.2), x, 3.7, z, bodyC,
+        Enum.Material.SmoothPlastic, nil, 0, ry, 0, nil, true) -- solid: no walk-through
+      for i = -1, 1 do
+        local rx2, rz2 = at(i * 1.5, 2.16)
+        B("Deep5BinRib", Vector3.new(0.5, 5.6, 0.24), rx2, 3.7, rz2,
+          Color3.new(bodyC.R * 0.75, bodyC.G * 0.75, bodyC.B * 0.75),
+          Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      end
+      B("Deep5BinLid", Vector3.new(5.0, 0.8, 4.6), x, 7.3, z,
+        Color3.new(bodyC.R * 0.8, bodyC.G * 0.8, bodyC.B * 0.8),
+        Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      B("Deep5BinLidHandle", Vector3.new(2.6, 0.5, 0.6), x, 7.95, z, CREAM,
+        Enum.Material.Metal, nil, 0, ry, 0)
+      local lx, lz = at(0, 2.22)
+      B("Deep5BinLabel", Vector3.new(3.2, 2.2, 0.16), lx, 4.6, lz, CREAM,
+        Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      B("Deep5BinLabelBar", Vector3.new(2.6, 0.55, 0.2), lx, 5.15, lz, labelC,
+        Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      B("Deep5BinLabelBar", Vector3.new(2.0, 0.4, 0.2), lx, 4.35, lz,
+        Color3.fromRGB(90, 95, 105), Enum.Material.SmoothPlastic, nil, 0, ry, 0)
+      B("Deep5BinGlow", Vector3.new(4.7, 0.4, 4.3), x, 6.55, z, labelC,
+        Enum.Material.Neon, nil, 0, ry, 0)
+      for _, dx in ipairs({ -1.7, 1.7 }) do
+        local wx, wz = at(dx, -1.9)
+        B("Deep5BinWheel", Vector3.new(0.6, 1.7, 1.7), wx, 0.85, wz,
+          Color3.fromRGB(38, 38, 44), Enum.Material.Rubber, "Cyl", 0, ry, math.pi / 2)
+      end
+    end
+    -- bin arch over the walkway (z=44): pillars + crossbar + discs
+    bigBin(-15, 48, 0.35, GREEN, GOLD) -- LOOP3b off board sightline
+    bigBin(15, 48, -0.35, BLUE, CREAM)
+    beam("Deep5ArchBar", -15, 10.4, 48, 15, 10.4, 48, 0.7,
+      Color3.fromRGB(24, 90, 60), Enum.Material.Metal)
+    for i, c in ipairs({ GREEN, BLUE, GOLD, Color3.fromRGB(226, 72, 52), Color3.fromRGB(150, 90, 220) }) do
+      local x = -6.4 + (i - 1) * 3.2
+      beam("Deep5ArchDrop", x, 10.4, 48, x, 9.2, 48, 0.16, Color3.fromRGB(60, 60, 66))
+      B("Deep5ArchDisc", Vector3.new(0.35, 1.9, 1.9), x, 8.1, 48, c,
+        Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+      B("Deep5ArchDiscCore", Vector3.new(0.4, 0.95, 0.95), x, 8.1, 48, CREAM,
+        Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+    end
+    -- giant bin trio east of spawn (sorting read at a glance)
+    bigBin(24, 66, -0.5, GREEN, CREAM)
+    bigBin(30.5, 62, -0.5, BLUE, GOLD)
+    bigBin(36, 57, -0.5, GOLD, GREEN)
+    -- horizon wind turbines, west (tapered mast, nacelle, 3 blades)
+    for ti, tp in ipairs({ { -170, -60, 46 }, { -195, 10, 56 }, { -165, 80, 40 } }) do
+      local tx, tz, th = tp[1], tp[2], tp[3]
+      B("Deep5TurbineMast", Vector3.new(th, 2.2, 2.2), tx, th / 2, tz,
+        CREAM, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      B("Deep5TurbineNacelle", Vector3.new(3.2, 3.2, 8), tx, th + 1, tz,
+        Color3.fromRGB(230, 236, 240), Enum.Material.Metal, "Ball")
+      B("Deep5TurbineHub", Vector3.new(2.4, 2.4, 2.4), tx + 4.6, th + 1, tz,
+        GOLD, Enum.Material.SmoothPlastic, "Ball")
+      for i = 0, 2 do
+        local ang = ti * 0.7 + i / 3 * math.pi * 2
+        local bl = th * 0.42
+        beam("Deep5TurbineBlade", tx + 4.6, th + 1, tz,
+          tx + 4.6, th + 1 + math.cos(ang) * bl, tz + math.sin(ang) * bl,
+          0.85, CREAM, Enum.Material.SmoothPlastic)
+      end
+    end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP5 trash dressing parts=%d", n))
+  end
+end
+
+-- ============================================================
+-- DEEP-H detail loop: west spawn read was empty vs bin trio east.
+-- Modeled bottle-return machines (screen, slot, bottle chute,
+-- coin tray, glow strip), sorting conveyor with cans/bottles,
+-- solar canopy on posts, crate stacks. Big bodies solid, rest
+-- visual-only non-query. Clear of spawn (0,62) -> board path.
+-- ============================================================
+do
+  local parent = workspace:FindFirstChild("TrashCleanupWorld") or workspace
+  if not parent:FindFirstChild("DeepHDressing") then
+    local root = Instance.new("Model"); root.Name = "DeepHDressing"; root.Parent = parent
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, transp, collide)
+      local q = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+      q.Name = name; q.Size = size
+      q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      q.Color = color; q.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then q.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then q.Shape = Enum.PartType.Cylinder end
+      q.Anchored = true; q.CanCollide = collide == true; q.CanQuery = collide == true
+      q.CanTouch = false; q.Transparency = transp or 0; q.CastShadow = false
+      q.Parent = root; return q
+    end
+    local TEAL = Color3.fromRGB(18, 170, 170); local NAVY = Color3.fromRGB(24, 44, 72)
+    local CREAM = Color3.fromRGB(255, 246, 224); local GOLD = Color3.fromRGB(255, 196, 40)
+    local cols = { Color3.fromRGB(46, 190, 96), Color3.fromRGB(40, 140, 220), Color3.fromRGB(255, 150, 40) }
+    for i = 0, 2 do -- bottle-return machines facing spawn (east)
+      local x, z, c = -30, 46 + i * 11, cols[i + 1]
+      B("DeepHReturnBody", Vector3.new(4.4, 8.6, 6.4), x, 4.3, z, c, Enum.Material.Metal, nil, 0, 0, 0, nil, true)
+      B("DeepHReturnRoof", Vector3.new(5.2, 0.7, 7.2), x, 8.95, z, NAVY, Enum.Material.Metal)
+      B("DeepHReturnScreen", Vector3.new(0.25, 2.6, 3.6), x + 2.3, 6.7, z, Color3.fromRGB(140, 240, 255), Enum.Material.Neon)
+      B("DeepHReturnScreenBar", Vector3.new(0.28, 0.5, 2.8), x + 2.32, 6.1, z, GOLD, Enum.Material.Neon)
+      B("DeepHReturnSlot", Vector3.new(0.3, 1.9, 1.9), x + 2.3, 4.2, z - 1.4, NAVY, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+      B("DeepHReturnSlotRing", Vector3.new(0.34, 2.3, 2.3), x + 2.28, 4.2, z - 1.4, CREAM, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      B("DeepHReturnTray", Vector3.new(1.4, 0.4, 2.6), x + 2.7, 2.2, z + 1.5, Color3.fromRGB(190, 200, 214), Enum.Material.Metal)
+      for j = 0, 2 do
+        B("DeepHReturnCoin", Vector3.new(0.18, 0.85, 0.85), x + 2.7, 2.55, z + 0.8 + j * 0.7, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      end
+      B("DeepHReturnGlow", Vector3.new(4.5, 0.45, 6.5), x, 8.35, z, c, Enum.Material.Neon)
+      B("DeepHReturnStripe", Vector3.new(0.28, 7.6, 0.9), x + 2.3, 4.3, z + 2.7, CREAM, Enum.Material.SmoothPlastic)
+      B("DeepHReturnBottle", Vector3.new(0.9, 2.2, 0.9), x + 3.4, 1.1, z - 2.6, Color3.fromRGB(90, 220, 160), Enum.Material.Glass, "Cyl", 0, 0, math.pi / 2, 0.25)
+      B("DeepHReturnBottleNeck", Vector3.new(0.45, 0.9, 0.45), x + 3.4, 2.6, z - 2.6, Color3.fromRGB(90, 220, 160), Enum.Material.Glass, "Cyl", 0, 0, math.pi / 2, 0.25)
+    end
+    -- sorting conveyor south-west: frame, belt, rollers, cans, hopper
+    do local x, z = -26, 78
+      B("DeepHConvFrame", Vector3.new(16, 0.7, 3.6), x, 3.1, z, NAVY, Enum.Material.Metal, nil, 0, 0, 0, nil, true)
+      B("DeepHConvBelt", Vector3.new(15.4, 0.35, 3.0), x, 3.6, z, Color3.fromRGB(38, 40, 48), Enum.Material.Rubber)
+      for i = 0, 7 do
+        B("DeepHConvRoller", Vector3.new(3.2, 0.55, 0.55), x - 7 + i * 2, 3.35, z, Color3.fromRGB(170, 180, 196), Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      end
+      for _, dx in ipairs({ -7, 7 }) do for _, dz in ipairs({ -1.4, 1.4 }) do
+        B("DeepHConvLeg", Vector3.new(0.5, 3.1, 0.5), x + dx, 1.55, z + dz, NAVY, Enum.Material.Metal)
+      end end
+      local canCols = { Color3.fromRGB(226, 72, 52), TEAL, GOLD, Color3.fromRGB(150, 90, 220), Color3.fromRGB(46, 190, 96) }
+      for i = 0, 4 do
+        B("DeepHConvCan", Vector3.new(1.0, 1.7, 1.0), x - 5.6 + i * 2.8, 4.65, z + (i % 2 == 0 and -0.6 or 0.6), canCols[i + 1], Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+        B("DeepHConvCanTop", Vector3.new(0.85, 0.2, 0.85), x - 5.6 + i * 2.8, 5.6, z + (i % 2 == 0 and -0.6 or 0.6), CREAM, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      end
+      B("DeepHConvHopper", Vector3.new(4.6, 3.4, 4.6), x - 10.5, 5.6, z, TEAL, Enum.Material.Metal, "Wedge", 0, math.pi / 2, 0)
+      B("DeepHConvMotor", Vector3.new(2.2, 2.2, 2.2), x + 8.6, 2.6, z, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+    end
+    -- solar canopy over the return row: posts + tilted panel grid
+    for _, dz in ipairs({ -14, 14 }) do
+      B("DeepHSolarPost", Vector3.new(0.7, 13, 0.7), -30, 6.5, 57 + dz, NAVY, Enum.Material.Metal)
+    end
+    for i = 0, 3 do for j = 0, 2 do
+      B("DeepHSolarPanel", Vector3.new(6.4, 0.35, 8.6), -33 + j * 3.2, 13.4 + j * 0.9, 43 + i * 9.4,
+        Color3.fromRGB(28, 70, 160), Enum.Material.Glass, nil, 0, 0, -0.28, 0.12)
+      B("DeepHSolarFrame", Vector3.new(6.7, 0.22, 8.9), -33 + j * 3.2, 13.05 + j * 0.9, 43 + i * 9.4,
+        CREAM, Enum.Material.Metal, nil, 0, 0, -0.28)
+    end end
+    -- crate stacks with bottles, foreground-west
+    for i = 0, 2 do
+      local x, z = -20 + (i % 2) * 3.4, 84 + math.floor(i / 2) * 3.4
+      B("DeepHCrate", Vector3.new(3.1, 2.2, 3.1), x, 1.1 + (i == 2 and 2.25 or 0), z, cols[i + 1], Enum.Material.SmoothPlastic, nil, 0, i * 0.22, 0, nil, i < 2)
+      for j = 0, 3 do
+        B("DeepHCrateBottle", Vector3.new(0.7, 1.6, 0.7), x - 0.8 + (j % 2) * 1.6, 2.9 + (i == 2 and 2.25 or 0), z - 0.8 + math.floor(j / 2) * 1.6,
+          Color3.fromRGB(140, 230, 255), Enum.Material.Glass, "Cyl", 0, 0, math.pi / 2, 0.3)
+      end
+    end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP-H trash dressing parts=%d", n))
+  end
 end
