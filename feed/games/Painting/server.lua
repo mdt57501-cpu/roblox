@@ -1058,6 +1058,8 @@ local function teleportPlayer(player, pos, lookPos)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return end
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) -- DEEP6 anti-fling
+	pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
 	if lookPos then
 		root.CFrame = CFrame.lookAt(pos, Vector3.new(lookPos.X, pos.Y, lookPos.Z))
 	else
@@ -3046,6 +3048,175 @@ function CONFIG.buildDeep5(parent)
 end
 
 
+-- DEEP6 detail loop L1: spawn critique (deep5 render) = arch cans
+-- read, but the verb itself is nowhere modeled and the left lane is
+-- dead space. Adds a COLOR LAB demo wall (primer -> painted split
+-- with roller stripe edge), ladder, scaffold, swatch fan, brush
+-- rack, paint waterfall, lane dots spawn->board. Off-lane masses.
+function CONFIG.buildDeep6(parent)
+  local m = model(parent, "Deep6")
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  local wx, wz = -23, 40 -- LOOP3 -- LOOP2: in spawn FOV (was -34,48 off-frame)
+  box(m, wx, 0.5, wz, 22, 1, 3, C.concrete, Enum.Material.Concrete, 0,
+    { name = "Deep6DemoBase", collide = true, shadow = true, tex = "concrete" })
+  box(m, wx - 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(196,192,182),
+    Enum.Material.Concrete, 0, { name = "Deep6PrimerWall", collide = true, shadow = true, tex = "stucco" })
+  box(m, wx + 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(0,168,178),
+    Enum.Material.Concrete, 0, { name = "Deep6PaintedWall", collide = true, shadow = true, tex = "siding" })
+  for i = 0, 4 do -- siding shadow lines on painted half
+    box(m, wx + 5.5, 3 + i * 2.1, wz + 0.66, 10.6, 0.28, 0.1,
+      Color3.fromRGB(0,128,140), Enum.Material.SmoothPlastic, 0,
+      { name = "Deep6SidingLine", query = false })
+  end
+  for i = 0, 6 do -- wet roller stripe at the split, glossy + drips
+    box(m, wx + 0.55, 2 + i * 1.55, wz + 0.72, 1.7, 1.6, 0.14,
+      Color3.fromRGB(0,196,208), Enum.Material.SmoothPlastic, 0,
+      { name = "Deep6WetStripe", query = false, refl = 0.45 })
+  end
+  for i = 1, 5 do
+    P(m, Vector3.new(0.42, 1.5 + (i % 3) * 0.6, 0.42),
+      CFrame.new(wx - 0.6 + i * 0.55, 4.4 - (i % 2), wz + 0.85),
+      Color3.fromRGB(0,196,208), Enum.Material.SmoothPlastic,
+      { name = "Deep6WetDrip", shape = Enum.PartType.Ball, query = false, refl = 0.4 })
+  end
+  -- modeled roller on the stripe: nap cylinder, frame arm, grip
+  P(m, Vector3.new(3.4, 1.15, 1.15), CFrame.new(wx + 0.55, 8.8, wz + 1.55)
+      * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(0,196,208), Enum.Material.Fabric,
+    { name = "Deep6RollerNap", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  for _, sx in ipairs({ -1, 1 }) do
+    P(m, Vector3.new(0.8, 1.35, 1.35), CFrame.new(wx + 0.55 + sx * 1.85, 8.8, wz + 1.55)
+        * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(255,226,140), Enum.Material.SmoothPlastic,
+      { name = "Deep6RollerEdge", shape = Enum.PartType.Cylinder, query = false })
+  end
+  local grip = Vector3.new(wx + 4.6, 4.6, wz + 6.5)
+  local rmid = Vector3.new(wx + 0.55, 8.8, wz + 1.9)
+  P(m, Vector3.new(0.3, 0.3, (grip - rmid).Magnitude),
+    CFrame.lookAt((grip + rmid) / 2, grip), C.metal, Enum.Material.Metal,
+    { name = "Deep6RollerArm", query = false, refl = 0.3 })
+  P(m, Vector3.new(0.8, 0.8, 2.4), CFrame.lookAt(grip, rmid),
+    Color3.fromRGB(52,54,58), Enum.Material.Rubber,
+    { name = "Deep6RollerGrip", shape = Enum.PartType.Cylinder, query = false })
+  box(m, grip.X, 2.1, grip.Z, 0.65, 4.2, 0.65, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6RollerStand", collide = true })
+  for _, sx in ipairs({ -1, 1 }) do
+    box(m, wx + sx * 11.4, 7, wz, 0.9, 14, 0.9, Color3.fromRGB(0,140,150),
+      Enum.Material.Metal, 0, { name = "Deep6DemoPost", collide = true, shadow = true, refl = 0.2 })
+  end
+  for i = 0, 9 do
+    box(m, wx - 10 + i * 2.2, 13.1, wz + 1.1, 2.2, 0.35, 3.6,
+      cols[i % 6 + 1], Enum.Material.Fabric, 0, { name = "Deep6Awning", query = false })
+    P(m, Vector3.new(1.05, 1.05, 1.05), CFrame.new(wx - 10 + i * 2.2, 12.75, wz + 2.75),
+      cols[i % 6 + 1], Enum.Material.Fabric,
+      { name = "Deep6AwningScallop", shape = Enum.PartType.Ball, query = false })
+  end
+  sign(m, wx, 15.2, wz + 0.8, 19, 2.8, 180, "COLOR LAB",
+    "dip - hold LMB - roll the stripe", Color3.fromRGB(0,140,150), C.white)
+  -- ladder leaning on the painted half: rails + rungs + feet
+  for _, dx in ipairs({ -1.15, 1.15 }) do
+    box(m, wx + 8.6 + dx, 6.4, wz + 3.1, 0.42, 13.4, 0.42,
+      Color3.fromRGB(240,170,40), Enum.Material.Metal, 0,
+      { name = "Deep6LadderRail", collide = true, shadow = true, refl = 0.25 })
+  end
+  for i = 0, 8 do
+    box(m, wx + 8.6, 1.6 + i * 1.42, wz + 3.1, 2.7, 0.3, 0.55,
+      C.metal, Enum.Material.Metal, 0, { name = "Deep6LadderRung", query = false })
+  end
+  -- mini scaffold right of the wall: frame, planks, casters, can
+  local sx2, sz2 = wx + 17, wz + 6
+  for _, ox in ipairs({ -3.4, 3.4 }) do for _, oz in ipairs({ -1.8, 1.8 }) do
+    box(m, sx2 + ox, 4.4, sz2 + oz, 0.45, 8.8, 0.45, C.metal, Enum.Material.Metal, 0,
+      { name = "Deep6ScaffoldLeg", collide = true })
+    P(m, Vector3.new(0.9, 0.9, 0.9), CFrame.new(sx2 + ox, 0.45, sz2 + oz),
+      Color3.fromRGB(52,54,58), Enum.Material.Rubber,
+      { name = "Deep6ScaffoldCaster", shape = Enum.PartType.Ball, query = false })
+  end end
+  for lvl = 0, 1 do
+    box(m, sx2, 4.6 + lvl * 4.4, sz2, 8.2, 0.45, 4.6, C.wood, Enum.Material.WoodPlanks, 0,
+      { name = "Deep6ScaffoldPlank", collide = true, shadow = true, tex = "wood" })
+  end
+  paintCan(m, sx2 - 2.2, 9.25, sz2, "teal", 1.15)
+  paintCan(m, sx2 + 1.8, 9.25, sz2 + 0.8, "terracotta", 0.95)
+  -- swatch fan: fanned color cards on a stand, left of wall
+  local fx, fz = wx - 16.5, wz + 8
+  box(m, fx, 2.6, fz, 0.7, 5.2, 0.7, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6FanPost", collide = true })
+  for i = 0, 8 do
+    local ang = math.rad(-52 + i * 13)
+    box(m, fx + math.sin(ang) * 3.4, 5.4 + math.cos(ang) * 3.4, fz + i * 0.07,
+      2.5, 6.4, 0.16, cols[i % 6 + 1], Enum.Material.SmoothPlastic, 0,
+      { name = "Deep6SwatchCard", query = false, refl = 0.2 })
+  end
+  sign(m, fx, 1.6, fz + 0.8, 8.5, 1.7, 180, "SWATCHES", "pick colors at the tray",
+    Color3.fromRGB(120,70,180), C.white)
+  -- brush rack: shelf + 4 modeled brushes (handle/ferrule/bristles)
+  local rx, rz = -12, 55 -- LOOP2: was behind camera
+  box(m, rx, 2.2, rz, 11, 0.6, 2.2, C.woodDark, Enum.Material.Wood, -16,
+    { name = "Deep6RackShelf", collide = true, shadow = true })
+  for _, dx in ipairs({ -4.8, 4.8 }) do
+    box(m, rx + dx, 1.1, rz, 0.6, 2.2, 1.8, C.woodDark, Enum.Material.Wood, -16,
+      { name = "Deep6RackLeg", collide = true })
+  end
+  for i, c in ipairs(cols) do
+    if i <= 4 then
+      local bx = rx - 4.05 + (i - 1) * 2.7
+      box(m, bx, 4.3, rz, 0.55, 3.1, 0.55, C.wood, Enum.Material.Wood, 0,
+        { name = "Deep6BrushHandle", query = false })
+      box(m, bx, 6.05, rz, 1.15, 0.55, 0.7, C.metal, Enum.Material.Metal, 0,
+        { name = "Deep6BrushFerrule", query = false, refl = 0.35 })
+      box(m, bx, 6.95, rz, 1.3, 1.3, 0.8, c, Enum.Material.Fabric, 0,
+        { name = "Deep6BrushBristle", query = false, refl = 0.25 })
+      box(m, bx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, -16,
+        { name = "Deep6RackLabel", query = false })
+    end
+  end
+  sign(m, rx, 8.6, rz + 0.6, 11, 1.9, 180, "BRUSHES", "1 roller - 2 brush (trim)",
+    Color3.fromRGB(0,140,150), C.white)
+  -- paint waterfall: tilted giant can pouring a glossy ribbon
+  local px, pz = wx - 17, wz - 3
+  P(m, Vector3.new(6.4, 4.6, 4.6), CFrame.new(px, 11.5, pz)
+      * CFrame.Angles(0, 0, math.rad(118)),
+    C.white, Enum.Material.Metal,
+    { name = "Deep6PourCan", shape = Enum.PartType.Cylinder, query = false, shadow = true, refl = 0.3 })
+  P(m, Vector3.new(2.4, 4.85, 4.85), CFrame.new(px, 11.5, pz)
+      * CFrame.Angles(0, 0, math.rad(118)),
+    Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+    { name = "Deep6PourBand", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  for i = 0, 6 do
+    P(m, Vector3.new(1.5 - i * 0.1, 2.2, 1.5 - i * 0.1),
+      CFrame.new(px + 3.6 + i * 0.32, 9.6 - i * 1.35, pz),
+      Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+      { name = "Deep6PourRibbon", shape = Enum.PartType.Ball, query = false, refl = 0.45 })
+  end
+  P(m, Vector3.new(0.18, 8.5, 8.5), CFrame.new(px + 6, 0.34, pz) * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+    { name = "Deep6PourPool", shape = Enum.PartType.Cylinder, query = false, refl = 0.5 })
+  box(m, px - 2.5, 5.5, pz, 0.8, 11, 0.8, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6PourPost", collide = true })
+  -- lane dots spawn(0,64) -> board(24,46), south edge
+  for i = 0, 8 do
+    local t = i / 8
+    P(m, Vector3.new(0.14, 1.7, 1.7),
+      CFrame.new(1.5 + 21 * t, 0.42, 67.5 - 17 * t) * CFrame.Angles(0, 0, math.rad(90)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep6LaneDot", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  end
+  -- drop cloth + splatters under the demo wall
+  box(m, wx + 2, 0.3, wz + 6.5, 17, 0.14, 8, Color3.fromRGB(226,220,204),
+    Enum.Material.Fabric, 3, { name = "Deep6DropCloth", collide = true, query = false })
+  for i = 1, 12 do
+    local ang = i * 2.39
+    P(m, Vector3.new(0.1, 0.9 + (i % 3) * 0.4, 0.9 + (i % 3) * 0.4),
+      CFrame.new(wx + 2 + math.cos(ang) * 6.5, 0.42, wz + 6.5 + math.sin(ang) * 3)
+        * CFrame.Angles(0, 0, math.rad(90)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep6Splatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  end
+end
+
 local function buildHub()
 	local parent = world
 	lotGround(parent, 520, 420, 7)
@@ -3443,6 +3614,7 @@ local function buildHub()
 	hedgeRun(parent, 248, -196, 248, 196, 7)
 	CONFIG.buildDeep3(parent) -- DEEP3 spawn/horizon wave
 	CONFIG.buildDeep5(parent) -- DEEP5 medallion/can-arch/balloon
+  CONFIG.buildDeep6(parent) -- DEEP6 color lab/swatch fan/waterfall
 end
 
 local function setupLighting()
@@ -3545,7 +3717,7 @@ end
 -- charged, no benefit -- a fake HIRE button). Server-authoritative,
 -- persisted, bounded passive net (payback ~2h, well under active
 -- play); best-role assignment +25%. Same pattern as Pizza/Trash.
-CONFIG.WORKER_ROLES = "Lead Painter", "Trimmer", "Prep Hand", "Color Mixer"
+CONFIG.WORKER_ROLES = { "Lead Painter", "Trimmer", "Prep Hand", "Color Mixer" } -- DEEP6: braces (was string: ASSIGN errored, rejoin w/ hired crew died in loadData)
 CONFIG.WORKERS = {
 	{ id = "w1", name = "Theo the Prep Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
 		cost = 2500, wage = 20, earn = 30, best = "Prep Hand" },
@@ -6183,10 +6355,7 @@ Players.PlayerAdded:Connect(function(player)
 			teleportPlayer(player, d.instance.spawnPos, d.instance.spawnLook)
 			sendPaintInit(player, d.instance)
 		else
-			local root = char:FindFirstChild("HumanoidRootPart")
-			if root then
-				root.CFrame = CFrame.lookAt(HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, HUB_SPAWN.Y, HUB_BOARD_POS.z))
-			end
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, HUB_SPAWN.Y, HUB_BOARD_POS.z)) -- DEEP6: was raw CFrame (kept fall velocity)
 		end
 		giveTool(player)
 		sendState(player)

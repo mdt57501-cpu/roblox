@@ -6160,6 +6160,172 @@ function CONFIG.buildDeep5(hub)
 end
 
 
+-- DEEP6 detail loop L1: spawn critique (deep5 render) = foreground
+-- cluttered, board at frame edge, no readable demo of the verb.
+-- Adds a modeled BEFORE/AFTER demo bay on the LEFT lane edge (never
+-- in the walk lane), nozzle rack, hose reel, gauge, mist rainbow,
+-- and flat lane dots spawn->board. Visual only; masses collide.
+function CONFIG.buildDeep6(hub)
+  local m = model(hub, "Deep6")
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  local teal = Color3.fromRGB(0,190,200)
+  -- demo wall at (-34,42), face toward spawn (south-east read)
+  local wx, wz = -22, 34 -- LOOP3 -- LOOP2: in spawn FOV (was -34,42 off-frame)
+  box(m, wx, 0.5, wz, 22, 1, 3, C.concrete, Enum.Material.Concrete, 0,
+    { name = "Deep6DemoBase", collide = true, shadow = true, tex = "concrete" })
+  box(m, wx - 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(96,74,52),
+    Enum.Material.Concrete, 0, { name = "Deep6DirtyWall", collide = true, shadow = true, tex = "stucco" })
+  box(m, wx + 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(238,246,250),
+    Enum.Material.Concrete, 0, { name = "Deep6CleanWall", collide = true, shadow = true, tex = "stucco" })
+  for i = 0, 7 do -- dirt streaks + algae/rust blotches, dirty half only
+    box(m, wx - 10 + i * 1.35, 8.6 - (i % 3) * 1.7, wz + 0.68, 0.85,
+      4.6 - (i % 3), 0.12, ({ Color3.fromRGB(70,54,36), Color3.fromRGB(74,104,58),
+      Color3.fromRGB(138,78,42) })[i % 3 + 1], Enum.Material.Ground, 0,
+      { name = "Deep6DirtStreak", query = false })
+  end
+  for i = 0, 5 do -- crisp clean line: foam edge diagonal at the split
+    P(m, Vector3.new(1.15, 1.15, 1.15),
+      CFrame.new(wx + 0.4 + i * 0.35, 2.2 + i * 1.75, wz + 0.95),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep6FoamEdge", shape = Enum.PartType.Ball, query = false, transp = 0.18, refl = 0.4 })
+  end
+  for _, sx in ipairs({ -1, 1 }) do -- frame posts + scalloped awning
+    box(m, wx + sx * 11.4, 7, wz, 0.9, 14, 0.9, Color3.fromRGB(20,110,200),
+      Enum.Material.Metal, 0, { name = "Deep6DemoPost", collide = true, shadow = true, refl = 0.2 })
+  end
+  for i = 0, 9 do
+    box(m, wx - 10 + i * 2.2, 13.1, wz + 1.1, 2.2, 0.35, 3.6,
+      i % 2 == 0 and teal or C.white, Enum.Material.Fabric, 0,
+      { name = "Deep6Awning", query = false })
+    P(m, Vector3.new(1.05, 1.05, 1.05), CFrame.new(wx - 10 + i * 2.2, 12.75, wz + 2.75),
+      i % 2 == 0 and teal or C.white, Enum.Material.Fabric,
+      { name = "Deep6AwningScallop", shape = Enum.PartType.Ball, query = false })
+  end
+  sign(m, wx, 15.2, wz + 0.8, 19, 2.8, 180, "BEFORE / AFTER",
+    "hold LMB - aim - sweep the line", Color3.fromRGB(0,140,190), C.white)
+  -- modeled wand on a stand spraying the split: handle, lance, grip,
+  -- translucent fan cone to the foam edge, impact foam + puddle
+  local tip = Vector3.new(wx + 4.5, 6.2, wz + 9.5)
+  local grip = Vector3.new(wx + 7.5, 3.4, wz + 14.5)
+  P(m, Vector3.new(0.42, 0.42, (tip - grip).Magnitude),
+    CFrame.lookAt((tip + grip) / 2, tip), Color3.fromRGB(52,54,58),
+    Enum.Material.Metal, { name = "Deep6WandLance", query = false, refl = 0.3 })
+  P(m, Vector3.new(0.85, 0.85, 2.6), CFrame.lookAt(grip, tip),
+    Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+    { name = "Deep6WandGrip", query = false, refl = 0.25 })
+  P(m, Vector3.new(1.1, 1.1, 1.6), CFrame.lookAt(tip, Vector3.new(wx, 6.5, wz)),
+    Color3.fromRGB(255,196,40), Enum.Material.Metal,
+    { name = "Deep6WandNozzle", mesh = "cone", query = false, refl = 0.35 })
+  local hitP = Vector3.new(wx + 1.2, 6.6, wz + 0.9)
+  P(m, Vector3.new(3.4, 3.4, (hitP - tip).Magnitude),
+    CFrame.lookAt((tip + hitP) / 2, hitP), Color3.fromRGB(150,220,255),
+    Enum.Material.Glass, { name = "Deep6SprayCone", mesh = "cone", query = false, transp = 0.55 })
+  for i = 1, 9 do
+    local ang = i / 9 * math.pi * 2
+    P(m, Vector3.new(0.8, 0.8, 0.8),
+      CFrame.new(hitP.X + math.cos(ang) * 1.5, hitP.Y + math.sin(ang) * 1.5, wz + 1.15),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep6ImpactFoam", shape = Enum.PartType.Ball, query = false, transp = 0.25, refl = 0.4 })
+  end
+  P(m, Vector3.new(0.16, 13, 7), CFrame.new(wx + 3, 0.32, wz + 7) * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(90,180,235), Enum.Material.Glass,
+    { name = "Deep6Puddle", shape = Enum.PartType.Cylinder, query = false, transp = 0.35, refl = 0.5 })
+  box(m, grip.X, 1.6, grip.Z, 0.7, 3.2, 0.7, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6WandStand", collide = true })
+  -- hose reel: twin discs + coiled hose rings + crank
+  local hx, hz = wx + 15.5, wz + 10
+  for _, dx in ipairs({ -1.1, 1.1 }) do
+    P(m, Vector3.new(0.5, 5.4, 5.4), CFrame.new(hx + dx, 3.1, hz) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(20,110,200), Enum.Material.Metal,
+      { name = "Deep6ReelDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true, refl = 0.25 })
+  end
+  for i = 0, 3 do
+    P(m, Vector3.new(1.7, 4.5 - i * 0.35, 4.5 - i * 0.35),
+      CFrame.new(hx, 3.1, hz) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(36,38,44), Enum.Material.Rubber,
+      { name = "Deep6HoseCoil", shape = Enum.PartType.Cylinder, query = false })
+  end
+  box(m, hx, 0.7, hz, 4.4, 1.4, 3.4, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6ReelBase", collide = true })
+  -- pressure gauge totem: post, dial, needle, colored zones
+  local gx, gz = wx - 15, wz + 9
+  box(m, gx, 3.4, gz, 0.8, 6.8, 0.8, Color3.fromRGB(52,54,58), Enum.Material.Metal, 0,
+    { name = "Deep6GaugePost", collide = true })
+  P(m, Vector3.new(0.7, 4.6, 4.6), CFrame.new(gx, 8.6, gz) * CFrame.Angles(0, 0, math.rad(90)),
+    C.white, Enum.Material.SmoothPlastic,
+    { name = "Deep6GaugeDial", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  for i, c in ipairs(cols) do
+    local ang = math.rad(210 - i * 36)
+    P(m, Vector3.new(0.8, 0.85, 0.85),
+      CFrame.new(gx + math.cos(ang) * 1.75, 8.6 + math.sin(ang) * 1.75, gz + 0.42),
+      c, Enum.Material.SmoothPlastic,
+      { name = "Deep6GaugeZone", shape = Enum.PartType.Ball, query = false })
+  end
+  box(m, gx + 0.75, 9.35, gz + 0.45, 0.22, 2.1, 0.14, Color3.fromRGB(226,52,44),
+    Enum.Material.SmoothPlastic, -38, { name = "Deep6GaugeNeedle", query = false })
+  sign(m, gx, 5.6, gz + 0.7, 7.5, 1.7, 180, "PSI", "pressure tiers in SHOP",
+    Color3.fromRGB(20,60,130), C.white)
+  -- nozzle rack: 4 modeled nozzles (fan/jet/turbo/surface) + label bars
+  local rx, rz = -13, 50 -- LOOP2: was behind camera
+  box(m, rx, 2.2, rz, 11, 0.6, 2.2, C.woodDark, Enum.Material.Wood, 18,
+    { name = "Deep6RackShelf", collide = true, shadow = true })
+  for _, dx in ipairs({ -4.8, 4.8 }) do
+    box(m, rx + dx, 1.1, rz, 0.6, 2.2, 1.8, C.woodDark, Enum.Material.Wood, 18,
+      { name = "Deep6RackLeg", collide = true })
+  end
+  local nozzleCols = { Color3.fromRGB(120,200,240), Color3.fromRGB(240,160,60),
+    Color3.fromRGB(220,60,60), Color3.fromRGB(90,200,120) }
+  for i, c in ipairs(nozzleCols) do
+    local nx = rx - 4.05 + (i - 1) * 2.7
+    P(m, Vector3.new(1.5, 2.3, 1.5), CFrame.new(nx, 3.8, rz),
+      c, Enum.Material.Metal, { name = "Deep6RackNozzle", mesh = "cone", query = false, refl = 0.35 })
+    P(m, Vector3.new(0.55, 1.15, 1.15), CFrame.new(nx, 2.75, rz) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(52,54,58), Enum.Material.Metal,
+      { name = "Deep6RackCollar", shape = Enum.PartType.Cylinder, query = false })
+    box(m, nx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, 18,
+      { name = "Deep6RackLabel", query = false })
+  end
+  sign(m, rx, 6.3, rz + 0.6, 11, 1.9, 180, "NOZZLES", "1-4 keys swap in game",
+    Color3.fromRGB(0,140,190), C.white)
+  -- mist rainbow over the demo bay (arc segments, translucent)
+  for band, c in ipairs(cols) do
+    local r = 17 - band * 1.15
+    for i = 0, 10 do
+      local ang = math.rad(18 + i * 14.4)
+      P(m, Vector3.new(2.6, 1.05, 1.05),
+        CFrame.new(wx + math.cos(ang) * r, 3 + math.sin(ang) * r * 0.72, wz - 4)
+          * CFrame.Angles(0, 0, ang + math.pi / 2),
+        c, Enum.Material.Glass,
+        { name = "Deep6Rainbow", shape = Enum.PartType.Ball, query = false, transp = 0.42 })
+    end
+  end
+  -- flat lane dots spawn(0,58) -> board(17,52), south edge of lane
+  for i = 0, 7 do
+    local t = i / 7
+    P(m, Vector3.new(0.14, 1.7, 1.7),
+      CFrame.new(1.5 + 15 * t, 0.42, 61.5 - 5.5 * t) * CFrame.Angles(0, 0, math.rad(90)),
+      i % 2 == 0 and teal or Color3.fromRGB(255,196,40), Enum.Material.SmoothPlastic,
+      { name = "Deep6LaneDot", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  end
+  -- flower beds flanking the demo bay
+  for _, fx in ipairs({ wx - 16, wx + 17 }) do
+    box(m, fx, 0.65, wz + 3, 9, 1.3, 3.2, Color3.fromRGB(120,82,54), Enum.Material.Wood, 0,
+      { name = "Deep6FlowerBed", collide = true })
+    for i = 0, 9 do
+      local px = fx - 3.8 + (i % 5) * 1.9
+      local pz = wz + 2.3 + math.floor(i / 5) * 1.5
+      P(m, Vector3.new(0.95, 0.95, 0.95), CFrame.new(px, 1.75, pz),
+        Color3.fromRGB(64,150,80), Enum.Material.Grass,
+        { name = "Deep6Shrub", shape = Enum.PartType.Ball, query = false })
+      P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(px + 0.3, 2.25, pz + 0.25),
+        cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+        { name = "Deep6Flower", shape = Enum.PartType.Ball, query = false, refl = 0.2 })
+    end
+  end
+end
+
 local function buildHub()
 	local hub = model(world, "Hub")
 	local prevWorld = world
@@ -6362,6 +6528,7 @@ local function buildHub()
 	CONFIG.buildMarketStalls(hub) -- Bobby reference bar: dense vibrant stalls
 	CONFIG.buildDeep3(hub) -- DEEP3 spawn/horizon wave
 	CONFIG.buildDeep5(hub) -- DEEP5 spawn medallion/arch/balloons
+	CONFIG.buildDeep6(hub) -- DEEP6 demo bay/nozzle rack/rainbow
 	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans
@@ -8346,7 +8513,7 @@ end
 -- charged, no benefit -- a fake HIRE button). Server-authoritative,
 -- persisted, bounded passive net (payback ~2h, well under active
 -- play); best-role assignment +25%. Same pattern as Pizza/Trash.
-CONFIG.WORKER_ROLES = "Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"
+CONFIG.WORKER_ROLES = { "Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand" } -- DEEP6: braces (was string: ASSIGN errored, rejoin w/ hired crew died in loadData)
 CONFIG.WORKERS = {
 	{ id = "w1", name = "Dex the Rinse Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
 		cost = 1500, wage = 14, earn = 21, best = "Foam Hand" },
@@ -9280,6 +9447,10 @@ local function teleportPlayer(player, pos, lookPos)
 	if truck.byPlayer[player] then truck.exit(player, false, true) end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
+	-- DEEP6: kill velocity so a fall/sprint/drive exit cannot fling
+	-- the character through the arrival floor after teleport.
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+	pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
 	if lookPos then
 		root.CFrame = CFrame.lookAt(pos, Vector3.new(lookPos.X, pos.Y, lookPos.Z))
 	else

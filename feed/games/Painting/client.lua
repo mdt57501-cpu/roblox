@@ -1492,15 +1492,21 @@ local function ensureRig()
 	return rig
 end
 
+local touchAimPos = nil -- DEEP6: finger position (GetMouseLocation is stale/absent on touch)
 local function aimHit()
 	local camera = workspace.CurrentCamera
 	if not camera then return nil end
-	local mouse = UserInputService:GetMouseLocation()
+	local mouse = touchAimPos or UserInputService:GetMouseLocation()
 	local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
 	local exclude = {}
-	if player.Character then table.insert(exclude, player.Character) end
+	-- DEEP6: exclude EVERY character (co-op partner standing at the
+	-- wall used to eat the roller ray = dead paint), not just own.
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then table.insert(exclude, p.Character) end
+	end
 	if maskFolder then table.insert(exclude, maskFolder) end
 	params.FilterDescendantsInstances = exclude
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 90, params)
@@ -1539,6 +1545,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.Touch then
+			touchAimPos = Vector2.new(input.Position.X, input.Position.Y)
+		else touchAimPos = nil end
 		holding = true
 	elseif input.KeyCode == Enum.KeyCode.One then fire("SetTool", "roller")
 	elseif input.KeyCode == Enum.KeyCode.Two then fire("SetTool", "brush")
@@ -1547,8 +1556,17 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
+		touchAimPos = nil
 		resetHolding()
 	end
+end)
+-- DEEP6: drag-painting follows the finger, not the press point
+pcall(function()
+	UserInputService.TouchMoved:Connect(function(input)
+		if holding and input.UserInputType == Enum.UserInputType.Touch then
+			touchAimPos = Vector2.new(input.Position.X, input.Position.Y)
+		end
+	end)
 end)
 
 RunService.RenderStepped:Connect(function()
