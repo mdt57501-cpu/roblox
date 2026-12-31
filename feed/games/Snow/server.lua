@@ -2971,6 +2971,26 @@ local function dressSiteEdges(parent, builder, seed)
 	speckle(parent, 0, (backZ + frontZ) / 2, halfW * 1.7, (frontZ - backZ) * 0.8,
 		0.09, 26, { Color3.fromRGB(255, 255, 255), SNOW_SHADOW_C },
 		SNOW_MAT, seed + 67, 0.5, 1.1)
+	-- DEEP-G: warm lantern posts along the front rim (render loop 1:
+	-- white yard read flat/empty from the street; warm points + blue
+	-- shadow patches give the snow depth). Visual-only, off surfaces.
+	for i = -2, 2 do
+		local px = i * (halfW * 0.36)
+		box(parent, px, 2.6, yardZ + 14, 0.42, 5.2, 0.42,
+			Color3.fromRGB(52, 44, 40), Enum.Material.Metal, 0,
+			{ query = false, name = "DeepGLanternPost" })
+		box(parent, px, 5.6, yardZ + 14, 1.15, 1.35, 1.15,
+			Color3.fromRGB(255, 196, 92), Enum.Material.Neon, 0,
+			{ query = false, name = "DeepGLanternGlow", noJitter = true })
+		box(parent, px, 6.45, yardZ + 14, 1.7, 0.35, 1.7,
+			Color3.fromRGB(38, 34, 48), Enum.Material.Metal, 0,
+			{ query = false, name = "DeepGLanternCap" })
+		blob(parent, px, 6.8, yardZ + 14, 1.5, 0.4, 1.5, SNOW_C, SNOW_MAT,
+			{ query = false, name = "DeepGLanternSnow" })
+		blob(parent, px + 4.5, 0.1, yardZ + 5, 8, 0.18, 5,
+			SNOW_SHADOW_C, SNOW_MAT,
+			{ query = false, transp = 0.45, name = "DeepGShadowPatch" })
+	end
 end
 
 local function buildSiteInstance(owner, def, slot)

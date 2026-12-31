@@ -675,11 +675,11 @@ end
 for i = 1, 48 do -- R3 trim 64->48
 	local gx, gz = rng:NextNumber(-148, 208), rng:NextNumber(-72, 72)
 	if gx > -134 and gx < -102 and gz > -36 and gz < -13 then gz = -44 end -- keep mill interior clear
-	local p = cyl(world, "GrassPatch", 0.16, rng:NextNumber(6, 15),
+	local p = cyl(world, "GrassTint", 0.16, rng:NextNumber(6, 15),
 		Vector3.new(gx, 0.06, gz),
 		({ Color3.fromRGB(96, 160, 66), Color3.fromRGB(58, 132, 62), Color3.fromRGB(128, 170, 74), Color3.fromRGB(72, 146, 84) })[1 + (i % 4)],
-		Enum.Material.Grass, true)
-	p.CanQuery = false
+		Enum.Material.Grass, false)
+	p.CanQuery = false; p.CastShadow = false
 end
 -- distant pine mountains: pushed well past the hedges, low + dark pine-teal
 -- so fog (190-560) blends them into a treeline silhouette, not pale blocks
@@ -1691,11 +1691,11 @@ for ai, area in ipairs(AREAS) do
 		area.ground, Enum.Material.Grass, nil, true)
 	-- forest floor variation: leaf-litter discs
 	for i = 1, 13 do
-		local p = cyl(world, "LeafLitter", 0.15, rng:NextNumber(5, 11),
+		local p = cyl(world, "LeafTint", 0.15, rng:NextNumber(5, 11),
 			Vector3.new(area.cx + rng:NextNumber(-area.w / 2 + 4, area.w / 2 - 4), 0.48,
 				rng:NextNumber(-area.d / 2 + 4, area.d / 2 - 4)),
-			ai == 3 and Color3.fromRGB(126, 100, 72) or Color3.fromRGB(96, 128, 62), Enum.Material.Grass, true)
-		p.CanQuery = false
+			ai == 3 and Color3.fromRGB(126, 100, 72) or Color3.fromRGB(96, 128, 62), Enum.Material.Grass, false)
+		p.CanQuery = false; p.CastShadow = false
 	end
 	boardSign(area.cx - area.w / 2 + 9, 6.2, -area.d / 2 + 7,
 		area.name .. (area.cost > 0 and ("\nUnlock: " .. area.cost .. " coins") or "\nFree to chop")
@@ -6982,4 +6982,59 @@ end
 
 local n = 0; for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
 print(string.format("DEEP-F logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-G detail loops x3 (non-collide, clear of lanes) =====
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepG"; g.Parent = world
+	local INK = Color3.fromRGB(34,30,28)
+	-- G1 bear + cub at the stream bank (modeled, off-path)
+	local function bear(x,z,s,col)
+		ball(g,"GBearBody",Vector3.new(4.6*s,3.4*s,3.0*s),Vector3.new(x,2.6*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearHead",Vector3.new(2.3*s,2.1*s,2.1*s),Vector3.new(x+2.9*s,3.9*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearMuzzle",Vector3.new(1.5*s,1.05*s,1.25*s),Vector3.new(x+4.05*s,3.55*s,z),Color3.fromRGB(214,178,138),Enum.Material.Fabric,false)
+		ball(g,"GBearNose",Vector3.new(0.5*s,0.4*s,0.55*s),Vector3.new(x+4.75*s,3.85*s,z),INK,Enum.Material.SmoothPlastic,false)
+		for _,sd in ipairs({-1,1}) do
+			ball(g,"GBearEar",Vector3.new(0.85*s,0.85*s,0.45*s),Vector3.new(x+2.45*s,5.0*s,z+sd*0.85*s),col,Enum.Material.Fabric,false)
+			ball(g,"GBearEye",Vector3.new(0.34*s,0.34*s,0.2*s),Vector3.new(x+3.85*s,4.35*s,z+sd*0.62*s),INK,Enum.Material.SmoothPlastic,false)
+			for _,dx in ipairs({-1.55,1.55}) do
+				cyl(g,"GBearLeg",2.5*s,1.15*s,Vector3.new(x+dx*s,1.25*s,z+sd*1.05*s),col,Enum.Material.Fabric,false)
+				ball(g,"GBearPaw",Vector3.new(1.5*s,0.7*s,1.25*s),Vector3.new(x+(dx+0.35)*s,0.35*s,z+sd*1.05*s),col,Enum.Material.Fabric,false)
+			end
+		end
+		ball(g,"GBearTail",Vector3.new(0.9*s,0.9*s,0.9*s),Vector3.new(x-2.45*s,3.1*s,z),col,Enum.Material.Fabric,false)
+	end
+	bear(-38, 46, 1.15, Color3.fromRGB(122,82,52))
+	bear(-30.5, 50.5, 0.62, Color3.fromRGB(146,102,66))
+	-- G2 log crane at lumber-yard edge (A-frame, cable, hanging log)
+	do local x, z = -88, -50 -- clear south mill yard (render critique x2: campfire, then canopy)
+		for _,sd in ipairs({-1,1}) do
+			beam(g,"GCraneLeg",Vector3.new(x-5,0,z+sd*4.5),Vector3.new(x,15,z),0.85,WOOD_DARK,Enum.Material.Wood,false)
+			beam(g,"GCraneLeg",Vector3.new(x+5,0,z+sd*4.5),Vector3.new(x,15,z),0.85,WOOD_DARK,Enum.Material.Wood,false)
+			beam(g,"GCraneBrace",Vector3.new(x-3.4,4.6,z+sd*3.1),Vector3.new(x+3.4,4.6,z+sd*3.1),0.4,WOOD,Enum.Material.Wood,false)
+		end
+		beam(g,"GCraneBoom",Vector3.new(x,15,z),Vector3.new(x+11,12.5,z),0.7,WOOD_DARK,Enum.Material.Wood,false)
+		cyl(g,"GCraneWinch",1.6,2.0,Vector3.new(x-4.4,2.2,z),Color3.fromRGB(196,90,60),Enum.Material.Metal,false,Vector3.new(90,0,0))
+		beam(g,"GCraneCable",Vector3.new(x+10.6,12.6,z),Vector3.new(x+10.6,7.6,z),0.14,INK,Enum.Material.Metal,false)
+		for _,dx in ipairs({-2.6,2.6}) do beam(g,"GCraneSling",Vector3.new(x+10.6,7.6,z),Vector3.new(x+10.6+dx,5.9,z),0.16,Color3.fromRGB(196,170,120),Enum.Material.Fabric,false) end
+		cyl(g,"GCraneLog",8.5,2.3,Vector3.new(x+10.6,5.2,z),Color3.fromRGB(140,96,58),Enum.Material.Wood,false,Vector3.new(0,0,90))
+		for _,dx in ipairs({-4.3,4.3}) do cyl(g,"GCraneLogEnd",0.35,2.0,Vector3.new(x+10.6+dx,5.2,z),Color3.fromRGB(232,205,160),Enum.Material.Wood,false,Vector3.new(0,0,90)) end
+		ball(g,"GCraneHook",Vector3.new(0.7,0.9,0.7),Vector3.new(x+10.6,7.9,z),Color3.fromRGB(90,96,110),Enum.Material.Metal,false)
+	end
+	-- G3 autumn maple row along path edge (vibrant, clear of |z|<9 path)
+	for i=0,7 do
+		local x = -62 + i*17; local z = (i%2==0) and 15.5 or -15.5
+		local col = ({Color3.fromRGB(240,120,52),Color3.fromRGB(232,72,58),Color3.fromRGB(250,178,60),Color3.fromRGB(214,92,120)})[1+(i%4)]
+		cyl(g,"GMapleTrunk",6.5,1.25,Vector3.new(x,3.25,z),Color3.fromRGB(110,74,46),Enum.Material.Wood,false)
+		for _,b in ipairs({{-2.4,8.6,0},{2.4,8.9,0.8},{0,9.8,-2.0}}) do
+			beam(g,"GMapleBranch",Vector3.new(x,5.6,z),Vector3.new(x+b[1],b[2],z+b[3]),0.42,Color3.fromRGB(110,74,46),Enum.Material.Wood,false)
+		end
+		ball(g,"GMapleCanopy",Vector3.new(9.5,5.6,9.5),Vector3.new(x,11.4,z),col,Enum.Material.Grass,false)
+		ball(g,"GMapleCanopyTop",Vector3.new(6.8,4.4,6.8),Vector3.new(x+0.8,14.0,z-0.5),col,Enum.Material.Grass,false)
+		for j=1,6 do local a=j*1.05
+			ball(g,"GMapleLeafFall",Vector3.new(0.85,0.28,0.85),Vector3.new(x+math.cos(a)*4.6,0.55,z+math.sin(a)*4.6),col,Enum.Material.Grass,false)
+		end
+	end
+	local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false end end
+	print(string.format("DEEP-G logging detail parts=%d", n))
 end)()

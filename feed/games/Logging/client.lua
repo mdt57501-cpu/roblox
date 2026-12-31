@@ -3199,7 +3199,7 @@ body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
     "1. Follow the GREEN arrows to the START board.",
-    "2. Hold LEFT CLICK to chop. Sell logs at the mill pad.",
+    "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
     "3. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
     "5. Gus the Lumberjack: check stars + stats, then",

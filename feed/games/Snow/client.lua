@@ -903,6 +903,37 @@ local landLabel = make("TextLabel", { Name = "LandLabel",
 	BackgroundTransparency = 1, Text = "", TextColor3 = COL.text,
 	Font = Enum.Font.GothamBold, TextSize = 16 }, root)
 local function updateArc()
+	-- DEEP-G scoop footprint: empty shovel showed NO aim marker, so the
+	-- blade point/reach was guesswork. Dashed ring at the true scoop
+	-- radius (loadCap tier map), clamped to the server's 11-stud reach.
+	if state and state.location == "site" and state.mode == "shovel"
+		and (state.load or 0) <= 0.05 then
+		local aim, origin = aimPoint(), hrpPos()
+		if aim and origin then
+			local dx, dz = aim.X - origin.X, aim.Z - origin.Z
+			local dist = math.sqrt(dx * dx + dz * dz)
+			if dist > 11 then aim = Vector3.new(origin.X + dx / dist * 11, 0.45, origin.Z + dz / dist * 11) end
+			local cap = state.loadCap or 14
+			local ringR = cap >= 52 and 2.7 or cap >= 38 and 2.35
+				or cap >= 28 and 2.05 or cap >= 20 and 1.8 or 1.55
+			for _, d in ipairs(arcDots) do d.Transparency = 1 end
+			landRing.Color = COL.ice
+			landRing.CFrame = CFrame.new(aim.X, 0.45, aim.Z) * CFrame.Angles(0, 0, math.pi / 2)
+			landRing.Transparency = 0.25
+			local spin = R8A11Y.reduceMotion and 0 or os.clock() * 1.6
+			for i, seg in ipairs(landSegs) do
+				local a = spin + (i - 1) / #landSegs * math.pi * 2
+				seg.Color = COL.ice
+				seg.Size = Vector3.new(math.max(0.7, ringR * 0.42), 0.16, 0.34)
+				seg.CFrame = CFrame.new(aim.X + math.cos(a) * ringR, 0.45,
+					aim.Z + math.sin(a) * ringR) * CFrame.Angles(0, -a, 0)
+				seg.Transparency = 0.15
+			end
+			landLabel.Text = "SCOOP - hold LEFT CLICK + drag through snow"
+			landLabel.TextColor3 = COL.ice
+			return
+		end
+	end
 	local show = state and state.location == "site"
 		and ((state.mode == "shovel" and (state.load or 0) > 0.05)
 			or state.mode == "salt" or state.mode == "blower")
@@ -977,10 +1008,29 @@ end
 ---------------------------------------------------------------- INPUT
 local holding = false
 local holdStart = 0
+-- DEEP-G panel safety (car/mining parity): snow had no Esc and clicks
+-- on panel backgrounds started a scoop / released a throw behind the
+-- panel. Panel locals for trophies/access are declared later in the
+-- chunk, so scan PlayerGui by name (press/Esc only, never per-frame).
+local DEEPG_PANELS = { JobsPanel = true, ShopPanel = true, SoundPanel = true,
+	R8_TrophiesPanel = true, R8_AccessPanel = true, DeepHowToCard = true,
+	WorkerE_Manage = true }
+local function deepgPanelOpen()
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if DEEPG_PANELS[d.Name] and d.Visible then return true end
+	end
+	return false
+end
+local function deepgClosePanels()
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if DEEPG_PANELS[d.Name] and d.Name ~= "WorkerE_Manage" then d.Visible = false end
+	end
+end
 local lastSend = 0
 local lastChipAt = 0
 local sprinting = false
 local function pressBegan()
+	if deepgPanelOpen() then return end
 	if not state or state.location ~= "site" then return end
 	holding = true
 	holdStart = os.clock()
@@ -1021,6 +1071,9 @@ local function pressEnded()
 	end
 end
 connect(UserInputService, "InputBegan", function(input, gameProcessed)
+	if input.KeyCode == Enum.KeyCode.Escape and deepgPanelOpen() then
+		deepgClosePanels(); holding = false; return
+	end
 	if gameProcessed then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
@@ -1036,6 +1089,7 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			sprinting = true
 		elseif key == Enum.KeyCode.J then
 			rebuildJobs() jobsPanel.Visible = not jobsPanel.Visible
+			shopPanel.Visible = false
 		end
 	end
 end)
@@ -3756,6 +3810,7 @@ end)()
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -3941,8 +3996,21 @@ close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.from
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
-btn.Activated:Connect(function() card.Visible = not card.Visible end)
-close.Activated:Connect(function() card.Visible = false end)
+local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
+backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
+backdrop.BackgroundColor3 = Color3.fromRGB(8, 14, 22)
+backdrop.BackgroundTransparency = 0.45; backdrop.BorderSizePixel = 0
+backdrop.AutoButtonColor = false; backdrop.Visible = false
+backdrop.ZIndex = 1; backdrop.Parent = gui
+card.ZIndex = 2
+local function setCard(v) card.Visible = v; backdrop.Visible = v end
+btn.Activated:Connect(function() setCard(not card.Visible) end)
+close.Activated:Connect(function() setCard(false) end)
+backdrop.Activated:Connect(function() setCard(false) end)
+local UIS2 = game:GetService("UserInputService")
+if UIS2.InputBegan then UIS2.InputBegan:Connect(function(input)
+  if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+end) end
 -- bright green objective chevrons (client-only, non-collide)
 local chevs = {}
 for i = 1, 8 do
