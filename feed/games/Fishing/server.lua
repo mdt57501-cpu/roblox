@@ -392,7 +392,7 @@ local function sign(parentPart, text, color, height, width, heightStuds)
 	gui.Size = UDim2.new(wpx / 27, 0, heightStuds or (wpx <= 200 and 1.5 or 2.7), 0) -- studs
 	gui.StudsOffset = Vector3.new(0, height or 5, 0.85) -- clear of board front face
 	gui.AlwaysOnTop = false
-	gui.MaxDistance = 80 -- declutter: signs local to approach
+	gui.MaxDistance = 55 -- DEEP-G declutter: signs local to approach (was 80, wall of labels)
 	gui.Parent = parentPart
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 1, 0)
@@ -6807,3 +6807,65 @@ do
 end
 
 print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. " NPCs")
+
+-- ===== DEEP-G detail loops x3 (non-collide, off-deck / deck edge) =====
+;(function()
+	local WHITE2 = Color3.fromRGB(252,252,248)
+	-- G1 leaping dolphin pair + sea turtle in the channel
+	local function dolphin(x,y,z,dir)
+		local col = Color3.fromRGB(96,168,220); local belly = Color3.fromRGB(226,244,252)
+		ball(world,"GDolphinBody",Vector3.new(2.0,2.0,6.4),Vector3.new(x,y,z),col,Enum.Material.SmoothPlastic,false)
+		ball(world,"GDolphinBelly",Vector3.new(1.65,1.5,5.2),Vector3.new(x,y-0.55,z+0.3*dir),belly,Enum.Material.SmoothPlastic,false)
+		wedge(world,"GDolphinBeak",Vector3.new(0.85,0.7,1.9),Vector3.new(x,y+0.15,z+3.9*dir),col,Enum.Material.SmoothPlastic,false,Vector3.new(dir>0 and 180 or 0,0,0))
+		wedge(world,"GDolphinDorsal",Vector3.new(0.28,1.7,1.5),Vector3.new(x,y+1.45,z-0.4*dir),col,Enum.Material.SmoothPlastic,false,Vector3.new(0,0,0))
+		for _,sd in ipairs({-1,1}) do
+			wedge(world,"GDolphinFin",Vector3.new(2.2,0.28,1.1),Vector3.new(x+sd*1.55,y-0.5,z+1.2*dir),col,Enum.Material.SmoothPlastic,false,Vector3.new(0,sd*-18,sd*22))
+			wedge(world,"GDolphinFluke",Vector3.new(1.9,0.28,1.25),Vector3.new(x+sd*1.05,y+0.35,z-3.55*dir),col,Enum.Material.SmoothPlastic,false,Vector3.new(0,sd*24,sd*-14))
+			ball(world,"GDolphinEye",Vector3.new(0.34,0.34,0.34),Vector3.new(x+sd*0.92,y+0.55,z+2.45*dir),Color3.fromRGB(24,34,52),Enum.Material.SmoothPlastic,false)
+		end
+		for i=1,6 do ball(world,"GDolphinSplash",Vector3.new(1.15,0.5,1.15),Vector3.new(x+math.sin(i*2.4)*2.6,-1.9,z-3*dir+math.cos(i*2.4)*2.2),WHITE2,Enum.Material.SmoothPlastic,false) end
+	end
+	dolphin(31, 1.8, 46, 1); dolphin(-33, 1.2, 96, -1)
+	do local x, z = 27, 78 -- turtle
+		ball(world,"GTurtleShell",Vector3.new(5.6,2.2,6.8),Vector3.new(x,-1.15,z),Color3.fromRGB(64,168,110),Enum.Material.SmoothPlastic,false)
+		ball(world,"GTurtleShellTop",Vector3.new(4.2,1.7,5.2),Vector3.new(x,-0.55,z),Color3.fromRGB(92,196,128),Enum.Material.Grass,false)
+		for i=0,5 do local a=i*1.05
+			ball(world,"GTurtleSpot",Vector3.new(1.05,0.5,1.05),Vector3.new(x+math.cos(a)*1.7,0.18,z+math.sin(a)*2.1),Color3.fromRGB(46,138,92),Enum.Material.SmoothPlastic,false)
+		end
+		ball(world,"GTurtleHead",Vector3.new(1.7,1.5,1.9),Vector3.new(x,-0.9,z+4.3),Color3.fromRGB(120,214,150),Enum.Material.SmoothPlastic,false)
+		for _,sd in ipairs({-1,1}) do
+			ball(world,"GTurtleEye",Vector3.new(0.36,0.36,0.36),Vector3.new(x+sd*0.62,-0.45,z+5.05),Color3.fromRGB(24,34,52),Enum.Material.SmoothPlastic,false)
+			wedge(world,"GTurtleFlipper",Vector3.new(3.0,0.4,1.5),Vector3.new(x+sd*3.5,-1.55,z+2.0),Color3.fromRGB(92,196,128),Enum.Material.SmoothPlastic,false,Vector3.new(0,sd*-24,sd*16))
+			wedge(world,"GTurtleFlipperB",Vector3.new(2.4,0.4,1.3),Vector3.new(x+sd*3.3,-1.6,z-2.6),Color3.fromRGB(92,196,128),Enum.Material.SmoothPlastic,false,Vector3.new(0,sd*24,sd*12))
+		end
+	end
+	-- G2 crab-pot stack + coiled rope at pier edge (clear of centre corridor)
+	do local x, z = -12.6, 16
+		for lvl=0,2 do
+			local y = 1.55 + lvl*2.05; local w = 4.6 - lvl*0.5
+			part(world,"GCrabPot",Vector3.new(w,1.9,w*0.82),Vector3.new(x,y,z),Color3.fromRGB(150,104,62),Enum.Material.Wood,false,0,Vector3.new(0,lvl*13,0))
+			for i=0,4 do part(world,"GCrabPotSlat",Vector3.new(w+0.15,0.24,0.3),Vector3.new(x,y-0.75+i*0.38,z+w*0.42),WOOD_DARK,Enum.Material.Wood,false) end
+			ball(world,"GCrabPotBuoy",Vector3.new(0.95,0.95,0.95),Vector3.new(x+w/2+0.5,y+0.4,z),Color3.fromRGB(255,110,90),Enum.Material.SmoothPlastic,false)
+		end
+		for i=0,2 do cyl(world,"GRopeCoil",0.42,2.9-i*0.45,Vector3.new(x+4.6,0.95+i*0.4,z+1.6),Color3.fromRGB(214,188,140),Enum.Material.Fabric,false) end
+		ball(world,"GCrab",Vector3.new(1.7,0.85,1.35),Vector3.new(x+4.4,1.05,z-2.4),Color3.fromRGB(240,92,70),Enum.Material.SmoothPlastic,false)
+		for _,sd in ipairs({-1,1}) do
+			ball(world,"GCrabClaw",Vector3.new(0.85,0.7,0.85),Vector3.new(x+4.4+sd*1.25,1.25,z-3.35),Color3.fromRGB(255,128,92),Enum.Material.SmoothPlastic,false)
+			ball(world,"GCrabEye",Vector3.new(0.3,0.55,0.3),Vector3.new(x+4.4+sd*0.42,1.85,z-3.0),WHITE2,Enum.Material.SmoothPlastic,false)
+			for i=0,2 do beam(world,"GCrabLeg",Vector3.new(x+4.4+sd*0.8,0.95,z-2.9+i*0.65),Vector3.new(x+4.4+sd*2.0,0.62,z-3.3+i*0.8),0.2,Color3.fromRGB(214,76,58),Enum.Material.SmoothPlastic,false) end
+		end
+	end
+	-- G3 rainbow arc over Deep water (vibrant horizon, segmented bands)
+	for band=0,4 do
+		local col = ({Color3.fromRGB(255,92,92),Color3.fromRGB(255,170,60),Color3.fromRGB(255,224,90),Color3.fromRGB(92,220,140),Color3.fromRGB(92,180,255)})[band+1]
+		local R = 62 - band*3.4
+		for i=0,26 do
+			local a = i/26*math.pi
+			ball(world,"GRainbow",Vector3.new(5.6,3.1,2.2),Vector3.new(math.cos(a)*R,2+math.sin(a)*R*0.72,238),col,Enum.Material.Neon,false,0.42)
+		end
+	end
+	for _,cx in ipairs({-62,62}) do
+		for i=0,4 do ball(world,"GRainbowCloud",Vector3.new(9-i*0.9,4.2,6),Vector3.new(cx+(i-2)*4.4,3.2+(i%2)*1.6,238),WHITE2,Enum.Material.SmoothPlastic,false,0.12) end
+	end
+	print("[DeepG] fishing detail ready")
+end)()

@@ -1356,9 +1356,16 @@ hoverHighlight.FillColor = GOLD
 hoverHighlight.OutlineColor = rgb(255, 220, 140)
 hoverHighlight.Parent = gui
 local function panelOpen()
-	return jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible or R8C.trophyPanel.Visible or crewPanel.Visible
+	if jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible or R8C.trophyPanel.Visible or crewPanel.Visible
 		or (R8C.ref and R8C.ref.workerPanel and R8C.ref.workerPanel.Visible)
-		or (R8C.ref and R8C.ref.dlg and R8C.ref.dlg.Visible) or false
+		or (R8C.ref and R8C.ref.dlg and R8C.ref.dlg.Visible) then return true end
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "DeepHowToCard" and d.Visible then return true end
+		end
+	end
+	return false
 end
 
 local chargeScreenPos = nil
@@ -1521,6 +1528,38 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	hintLabel.Visible = hintLabel.Text ~= ""
 	hoverHighlight.Adornee = (hover and hover.inst) or nil
+	-- DEEP-G weak-point ring: dashed segments around the crack centre,
+	-- shrinking as aim quality rises, gold in the diamond zone. Pool
+	-- lives on R8C (main chunk register headroom).
+	do
+		if not R8C.weakSegs then
+			R8C.weakSegs = {}
+			for i = 1, 10 do
+				local seg = Instance.new("Part")
+				seg.Name = "WeakSeg"; seg.Anchored = true
+				seg.CanCollide = false; seg.CanQuery = false; seg.CanTouch = false
+				seg.CastShadow = false; seg.Material = Enum.Material.Neon
+				seg.Transparency = 1; seg.Parent = Workspace
+				R8C.weakSegs[i] = seg
+			end
+		end
+		local showRing = hover and hover.kind == "weak" and hover.pos and cam
+		for i, seg in ipairs(R8C.weakSegs) do
+			if showRing then
+				local r = 1.75 - (hover.aim or 0) * 0.95
+				local spin = reducedMotion and 0 or tick() * 2.2
+				local a = spin + (i - 1) / #R8C.weakSegs * math.pi * 2
+				local off = cam.CFrame.RightVector * (math.cos(a) * r)
+					+ cam.CFrame.UpVector * (math.sin(a) * r)
+				seg.Size = Vector3.new(0.55, 0.16, 0.16)
+				seg.Color = hot and GOLD or CREAM
+				seg.CFrame = CFrame.lookAt(hover.pos + off, hover.pos)
+				seg.Transparency = 0.18
+			else
+				seg.Transparency = 1
+			end
+		end
+	end
 	-- drill ticks while Left Mouse held and aiming at a crack
 	if drilling and state and state.drill and hover and hover.kind == "weak"
 		and tick() - lastDrillSend > 0.32 then
@@ -2043,3 +2082,77 @@ end)
 end)()
 
 print("Mining Simulator client ready.")
+-- DEEP-G HOW-TO (snow/leaf parity; mining had none): glossy button +
+-- hidden-default card + click-away backdrop + Esc, responsive scale.
+;(function()
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+if not player then return end
+local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
+local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false; gui.Parent = guiParent
+local uiScale = Instance.new("UIScale"); uiScale.Parent = gui
+local function fitDeepUI()
+  local cam = workspace.CurrentCamera
+  if cam then
+    local vp = cam.ViewportSize
+    uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1)
+  end
+end
+fitDeepUI()
+pcall(function()
+  workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitDeepUI)
+end)
+local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = o end
+local function stroke(o, col, th) local s = Instance.new("UIStroke"); s.Color = col; s.Thickness = th or 3; s.Parent = o end
+local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
+btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -142)
+btn.BackgroundColor3 = Color3.fromRGB(255, 128, 32); btn.TextColor3 = Color3.fromRGB(255,255,255)
+btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
+btn.AutoButtonColor = true; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
+local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
+backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
+backdrop.BackgroundColor3 = Color3.fromRGB(8, 14, 22)
+backdrop.BackgroundTransparency = 0.45; backdrop.BorderSizePixel = 0
+backdrop.AutoButtonColor = false; backdrop.Visible = false
+backdrop.ZIndex = 1; backdrop.Parent = gui
+local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
+card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
+card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
+head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
+head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
+head.Text = "MINING - HOW TO PLAY"; head.Parent = card
+local body = Instance.new("TextLabel"); body.Size = UDim2.new(1, -36, 0, 196)
+body.Position = UDim2.fromOffset(18, 66); body.BackgroundTransparency = 1
+body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.fromRGB(245,240,228)
+body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
+body.TextYAlignment = Enum.TextYAlignment.Top
+body.Text = table.concat({
+    "1. CONTRACTS board: pick a QUICK quarry first.",
+    "2. Hold LEFT CLICK on a GLOWING CRACK to charge,",
+    "    release in the GOLD zone for a PERFECT hit.",
+    "3. Click ore chunks to pick up, click cart to load.",
+    "4. Send the cart to the tipple to get paid.",
+    "5. WORKERS: hire helpers, check stars + stats,",
+    "    then HIRE / ASSIGN with the big clear buttons."
+  }, "\n")
+body.Parent = card
+local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
+close.Size = UDim2.fromOffset(190, 56); close.AnchorPoint = Vector2.new(0.5, 1)
+close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(44,190,96)
+close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
+close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
+corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
+local function setCard(v) card.Visible = v; backdrop.Visible = v end
+btn.Activated:Connect(function() setCard(not card.Visible) end)
+close.Activated:Connect(function() setCard(false) end)
+backdrop.Activated:Connect(function() setCard(false) end)
+local UIS2 = game:GetService("UserInputService")
+if UIS2.InputBegan then UIS2.InputBegan:Connect(function(input)
+  if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+end) end
+print("[DeepUI] how-to button/card ready")
+end)()

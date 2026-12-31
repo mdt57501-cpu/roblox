@@ -3492,6 +3492,48 @@ local function buildInstance(player, def)
 	end
 	barrel(folder, -14, inst.spawnLocal.Z - 10, 0)
 	cyl(folder, "WaterTop", 0.2, 1.65, -14, 2.78, inst.spawnLocal.Z - 10, rgb(96, 140, 160), Enum.Material.Glass, { transp = 0.25, refl = 0.4 })
+	-- DEEP-G ore assay table at arrival (render loop 1: signs + grey
+	-- rock, nothing that teaches ore value at a glance): table, balance
+	-- scale with pans, four shaped ore samples, ledger, lantern.
+	do
+		local tx, tz = -18, inst.spawnLocal.Z - 22 -- in arrival frame, past tutorial sign
+		box(folder, "DeepGAssayTop", 9, 0.45, 3.6, tx, 2.9, tz, rgb(128, 94, 62),
+			Enum.Material.WoodPlanks, { shadow = false, decor = true })
+		for _, lx in ipairs({ -3.9, 3.9 }) do
+			for _, lz in ipairs({ -1.4, 1.4 }) do
+				box(folder, "DeepGAssayLeg", 0.5, 2.9, 0.5, tx + lx, 1.45, tz + lz,
+					rgb(96, 70, 46), Enum.Material.Wood, { shadow = false, decor = true })
+			end
+		end
+		box(folder, "DeepGScalePost", 0.35, 3.4, 0.35, tx - 2.6, 4.8, tz,
+			rgb(70, 66, 72), Enum.Material.Metal, { shadow = false, decor = true })
+		box(folder, "DeepGScaleBeam", 4.6, 0.28, 0.28, tx - 2.6, 6.55, tz,
+			rgb(150, 118, 62), Enum.Material.Metal, { rz = 4, shadow = false, decor = true })
+		for _, side in ipairs({ -1, 1 }) do
+			cyl(folder, "DeepGScalePan", 0.22, 1.9, tx - 2.6 + side * 2.15,
+				5.55 - side * 0.16, tz, rgb(196, 158, 84), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+			box(folder, "DeepGScaleChain", 0.12, 1.0, 0.12, tx - 2.6 + side * 2.15,
+				6.05 - side * 0.16, tz, rgb(90, 86, 92), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+		end
+		local oreCols = { rgb(38, 36, 42), rgb(196, 110, 62), rgb(255, 196, 64), rgb(96, 220, 200) }
+		for i, oc in ipairs(oreCols) do
+			ball(folder, "DeepGOreSample", 1.25, 1.0, 1.25, tx + 0.4 + (i - 1) * 1.55,
+				3.65, tz + 0.7, oc, i >= 3 and Enum.Material.Neon or Enum.Material.Slate,
+				{ ry = i * 37, shadow = false, decor = true, noJitter = i >= 3 })
+			box(folder, "DeepGOreTag", 1.1, 0.55, 0.12, tx + 0.4 + (i - 1) * 1.55,
+				3.35, tz + 1.85, rgb(245, 238, 220), Enum.Material.SmoothPlastic,
+				{ shadow = false, decor = true })
+		end
+		box(folder, "DeepGLedger", 2.2, 0.35, 1.6, tx + 3.1, 3.3, tz - 0.8,
+			rgb(122, 52, 44), Enum.Material.Fabric, { ry = -14, shadow = false, decor = true })
+		box(folder, "DeepGLanternGlow", 0.95, 1.15, 0.95, tx - 4.1, 3.75, tz - 0.9,
+			rgb(255, 196, 92), Enum.Material.Neon, { shadow = false, decor = true, noJitter = true })
+		box(folder, "DeepGLanternCap", 1.3, 0.3, 1.3, tx - 4.1, 4.5, tz - 0.9,
+			rgb(52, 48, 56), Enum.Material.Metal, { shadow = false, decor = true })
+		sign(folder, "ORE SAMPLES", 6.4, 1.3, tx, 4.35, tz + 2.3, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	end
 	-- gravel piles + timber stacks + warning flags near spawn/cart stop 1
 	for _, gp in ipairs({ { -18, -16 }, { 16, -20 }, { 24, -4 } }) do
 		ball(folder, "GravelPile", 7, 3.2, 7, gp[1], 0.9, inst.spawnLocal.Z + gp[2],
