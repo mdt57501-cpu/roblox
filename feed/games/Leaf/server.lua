@@ -276,6 +276,32 @@ local function P(parent, size, cf, color, material, opts)
 			pcall(function() p:SetAttribute("DetailDecor", true) end)
 		end
 	end
+	-- DEEP-H texture auto-tag (see client DEEP-H block)
+	do
+		local kindByMat = { Brick = "brick", WoodPlanks = "wood", Wood = "wood",
+			Concrete = "concrete", Asphalt = "asphalt", Grass = "grass",
+			Slate = "shingle", Marble = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Granite = "concrete", Pebble = "concrete", Sand = "stucco",
+			Ground = "dirt", Fabric = "stucco", Snow = "snow", Ice = "tile",
+			Cobblestone = "concrete", LeafyGrass = "leaf" }
+		local kind = kindByMat[material and material.Name or ""]
+		local nm = p.Name or ""
+		if kind == "wood" and (string.find(nm, "Trunk", 1, true)
+			or string.find(nm, "Log", 1, true)) then kind = "bark" end
+		if kind == "grass" and string.find(nm, "Litter", 1, true) then kind = "leaf" end
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and not opts.mesh and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5 and not string.find(nm, "Sign", 1, true) and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true) and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true) and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true) and not string.find(nm, "Surface", 1, true)
+			and not string.find(nm, "Pavement", 1, true) and not string.find(nm, "Dump", 1, true)
+			and not string.find(nm, "Prompt", 1, true) and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
@@ -4258,7 +4284,7 @@ local function setupLighting()
 	atm.Haze = 1.2
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.24 -- vibrant palette pass
+	cc.Saturation = 0.40 -- DEEP-H vibrant parity (was 0.24, muted vs siblings)
 	cc.Contrast = 0.07
 	cc.Brightness = 0.05
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 244, 230) end)
@@ -7529,6 +7555,58 @@ local function dressSiteEdges(folder, site, seed)
 			end
 		end
 	end
+	-- DEEP-H pumpkin patch + hay bales + corn stalks, rim opposite
+	-- entry (clearOfEntry-gated): ribbed pumpkins, vines, bales
+	-- with twine rings, corn with cobs. Visual-only.
+	do local px = (minX + maxX) / 2 - 26
+		local pz = entryZ < (minZ + maxZ) / 2 and maxZ - 15 or minZ + 15
+		if clearOfEntry(px, pz) then
+			for row = 0, 1 do
+				box(folder, px + 10.4, 0.28, pz + row * 5.4, 27, 0.5, 4.6,
+					Color3.fromRGB(96, 64, 40), Enum.Material.Ground, 0,
+					{ name = "DeepHPatchSoil", query = false }) -- LOOP2 soil rows
+				for i = 0, 4 do
+				local qx, qz = px + i * 5.2, pz + row * 5.4
+				local sc = 1.7 + ((i + row * 2) % 3) * 0.45
+				box(folder, qx, sc * 0.78, qz, sc * 2, sc * 1.55, sc * 2,
+					row == 0 and Color3.fromRGB(245, 124, 32) or Color3.fromRGB(232, 96, 28),
+					Enum.Material.SmoothPlastic, i * 24, { name = "DeepHPumpkin", query = false, shape = Enum.PartType.Ball })
+				for rib = -1, 1 do
+					box(folder, qx + rib * sc * 0.62, sc * 0.78, qz, 0.32, sc * 1.5, sc * 1.86,
+						Color3.fromRGB(196, 82, 24), Enum.Material.SmoothPlastic, 0,
+						{ name = "DeepHPumpkinRib", query = false, shape = Enum.PartType.Ball })
+				end
+				box(folder, qx, sc * 1.72, qz, 0.5, 0.95, 0.5, Color3.fromRGB(52, 140, 70),
+					Enum.Material.Grass, 12, { name = "DeepHPumpkinStem", query = false })
+				box(folder, qx + 2.2, 0.32, qz + 1.6, 2.6, 0.3, 1.7, Color3.fromRGB(70, 160, 80),
+					Enum.Material.Grass, i * 37, { name = "DeepHPumpkinLeaf", query = false, shape = Enum.PartType.Ball })
+			end end
+			for i = 0, 2 do -- hay bales with twine rings
+				local hx, hz = px + 27 + (i % 2) * 5.4, pz + math.floor(i / 2) * 5.6
+				box(folder, hx, 2.1, hz, 4.4, 4.2, 4.2, Color3.fromRGB(240, 196, 84),
+					Enum.Material.Grass, 0, { name = "DeepHHayBale", query = false, shape = Enum.PartType.Cylinder })
+				for ring = -1, 1 do
+					box(folder, hx + ring * 1.45, 2.1, hz, 0.34, 4.4, 4.4, Color3.fromRGB(196, 140, 52),
+						Enum.Material.Fabric, 0, { name = "DeepHHayTwine", query = false, shape = Enum.PartType.Cylinder })
+				end
+			end
+			for i = 0, 5 do -- corn stalks behind the patch
+				local cx2, cz2 = px + i * 5.0, pz - 5.2
+				box(folder, cx2, 4.4, cz2, 0.42, 8.8, 0.42, Color3.fromRGB(120, 170, 64),
+					Enum.Material.Grass, 0, { name = "DeepHCornStalk", query = false })
+				for leafI = 0, 3 do
+					box(folder, cx2 + (leafI % 2 == 0 and 1.5 or -1.5), 3.4 + leafI * 1.5, cz2,
+						3.0, 0.28, 0.85, Color3.fromRGB(90, 190, 84), Enum.Material.Grass,
+						leafI * 28, { name = "DeepHCornLeaf", query = false })
+				end
+				box(folder, cx2 + 0.85, 5.6, cz2, 0.85, 2.3, 0.85, Color3.fromRGB(255, 214, 64),
+					Enum.Material.SmoothPlastic, 0, { name = "DeepHCornCob", query = false, shape = Enum.PartType.Ball })
+				box(folder, cx2, 9.3, cz2, 1.1, 1.5, 1.1, Color3.fromRGB(240, 220, 150),
+					Enum.Material.Grass, 0, { name = "DeepHCornTassel", query = false, shape = Enum.PartType.Ball })
+			end
+		end
+	end
+
 end
 
 local function buildSiteInstance(owner, template, slot)

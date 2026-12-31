@@ -248,6 +248,32 @@ local function P(parent, size, cf, color, material, opts)
 			pcall(function() p:SetAttribute("DetailDecor", true) end)
 		end
 	end
+	-- DEEP-H texture auto-tag (see client DEEP-H block)
+	do
+		local kindByMat = { Brick = "brick", WoodPlanks = "wood", Wood = "wood",
+			Concrete = "concrete", Asphalt = "asphalt", Grass = "grass",
+			Slate = "shingle", Marble = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Granite = "concrete", Pebble = "concrete", Sand = "stucco",
+			Ground = "dirt", Fabric = "stucco", Snow = "snow", Ice = "tile",
+			Cobblestone = "concrete", LeafyGrass = "leaf" }
+		local kind = kindByMat[material and material.Name or ""]
+		local nm = p.Name or ""
+		if kind == "wood" and (string.find(nm, "Trunk", 1, true)
+			or string.find(nm, "Log", 1, true)) then kind = "bark" end
+		if kind == "grass" and string.find(nm, "Litter", 1, true) then kind = "leaf" end
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and not opts.mesh and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5 and not string.find(nm, "Sign", 1, true) and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true) and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true) and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true) and not string.find(nm, "Surface", 1, true)
+			and not string.find(nm, "Pavement", 1, true) and not string.find(nm, "Dump", 1, true)
+			and not string.find(nm, "Prompt", 1, true) and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
@@ -2991,6 +3017,41 @@ local function dressSiteEdges(parent, builder, seed)
 			SNOW_SHADOW_C, SNOW_MAT,
 			{ query = false, transp = 0.45, name = "DeepGShadowPatch" })
 	end
+	-- DEEP-H igloo at the back-right rim: block dome rings, tunnel,
+	-- warm glow door, snow bricks, flag. Visual-only, off surfaces.
+	do local ix, iz = halfW - 24, backZ + 26
+		for ring = 0, 3 do
+			local rr = 7.2 - ring * 1.55
+			local yy = 1.3 + ring * 1.85
+			local cnt = 10 - ring
+			for i = 0, cnt - 1 do
+				local a = i / cnt * math.pi * 2 + ring * 0.3
+				box(parent, ix + math.cos(a) * rr, yy, iz + math.sin(a) * rr,
+					3.6, 1.9, 1.5, ring % 2 == 0 and SNOW_C or SNOW_SHADOW_C, SNOW_MAT,
+					-math.deg(a), { query = false, name = "DeepHIglooBlock" })
+			end
+		end
+		blob(parent, ix, 8.6, iz, 5.6, 2.2, 5.6, SNOW_C, SNOW_MAT, { query = false, name = "DeepHIglooCap" })
+		blob(parent, ix, 0.22, iz, 19, 0.4, 19, SNOW_SHADOW_C, SNOW_MAT,
+			{ query = false, transp = 0.35, name = "DeepHIglooShadow" }) -- LOOP2 white-on-white read
+		box(parent, ix, 3.9, iz + 13.2, 3.6, 0.7, 0.5, Color3.fromRGB(18, 170, 170),
+			Enum.Material.SmoothPlastic, 0, { query = false, name = "DeepHIglooDoorFrame" })
+		for i = 0, 2 do -- entry tunnel toward yard
+			box(parent, ix, 1.7, iz + 7.6 + i * 2.4, 4.2, 3.4, 2.5, SNOW_C, SNOW_MAT, 0,
+				{ query = false, name = "DeepHIglooTunnel" })
+		end
+		box(parent, ix, 1.8, iz + 13.2, 2.7, 3.2, 0.4, Color3.fromRGB(255, 196, 92),
+			Enum.Material.Neon, 0, { query = false, name = "DeepHIglooGlow", noJitter = true })
+		box(parent, ix, 10.6, iz, 0.3, 3.6, 0.3, Color3.fromRGB(96, 64, 40),
+			Enum.Material.Wood, 0, { query = false, name = "DeepHIglooFlagPole" })
+		box(parent, ix + 1.15, 11.9, iz, 2.3, 1.3, 0.18, Color3.fromRGB(230, 57, 70),
+			Enum.Material.Fabric, 0, { query = false, name = "DeepHIglooFlag" })
+		for i = 0, 4 do -- snow bricks stacked beside it
+			box(parent, ix - 9.5 + (i % 3) * 2.6, 0.8 + math.floor(i / 3) * 1.55, iz + 4,
+				2.4, 1.5, 1.6, SNOW_SHADOW_C, SNOW_MAT, i * 9, { query = false, name = "DeepHIglooBrick" })
+		end
+	end
+
 end
 
 local function buildSiteInstance(owner, def, slot)
