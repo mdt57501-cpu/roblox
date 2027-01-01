@@ -413,6 +413,7 @@ local function label(parent, text, size, pos, fontSize, color, align)
 		TextXAlignment = align or Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextWrapped = true,
+		TextScaled = false,
 	}, parent)
 	return l
 end
@@ -520,6 +521,7 @@ local function button(parent, text, size, pos, bg, fontSize)
 		Text = text or "",
 		AutoButtonColor = true,
 		TextWrapped = true,
+		TextScaled = false,
 	}, parent)
 	make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b)
 	stroke(b, D.stroke, D.thick)
@@ -876,6 +878,23 @@ local root = make("Frame", {
 	BorderSizePixel = 0,
 }, gui)
 local uiScale = make("UIScale", { Scale = 1 }, root)
+-- UI version stamp (Bobby verify-the-update): print + tiny corner label
+-- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
+-- H-14 too, so H-13..H-1 never overlaps either at any width).
+print("[Muse PW client] version 2027-01-01-ui2")
+state._versionLabel = label(root, "PW client 2027-01-01-ui2", UDim2.fromOffset(200, 12),
+	UDim2.new(0, 14, 1, -13), 11, COL.muted)
+state._versionLabel.Name = "VersionLabel"
+state._versionLabel.TextTransparency = 0.35
+state._versionLabel.ZIndex = 99
+-- Default Roblox backpack hotbar clipped the tool name ("Pressure
+-- W nd" in Bobby's shot) and cannot be resized from here: turn it
+-- off and use our own wide Pressure Wand slot in the nozzle bar
+-- (below). Auto-equip on spawn already exists; the slot tap
+-- equips/unequips. pcall: CoreGui may not be ready this frame.
+pcall(function()
+	game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
 -- Bobby Play 2026-12-31 root cause (ultrawide 2905x881, scale capped
 -- 1.15): UIScale multiplies the WHOLE root incl. scale-based child
 -- positions, so right/bottom-anchored HUD (JOBS/SHOP/SET, job card,
@@ -954,7 +973,7 @@ function state._museIcon(parent, texName, x, y, w, h, z, altName)
 	return img
 end
 -- Coin stack image icon over the drawn stack (drawn = fallback).
-state._museIcon(topLeft, "UI_CoinStackIcon", 4, 0, 40, 40, 10, "UI_CoinIcon")
+state._museIcon(topLeft, "UI_CoinStackIcon", 2, 0, 44, 44, 10, "UI_CoinIcon")
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.fromOffset(48, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
@@ -962,8 +981,8 @@ local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 6
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
-local objective = label(panelFrame(root, UDim2.fromOffset(452, 52), UDim2.new(0.5, -226, 0, 64)), "At the hub -- TAKE A JOB for a site, SHOP for gear",
-	UDim2.fromOffset(428, 52), UDim2.fromOffset(12, 0), 17, COL.text, Enum.TextXAlignment.Center)
+local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "At the hub -- TAKE A JOB for a site, SHOP for gear",
+	UDim2.fromOffset(396, 60), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
 objective.Name = "Objective"
@@ -978,11 +997,11 @@ objective.TextWrapped = true
 -- + MAP/TALK/TRAIL. No label does two different things.
 -- TAKE A JOB is ALWAYS visible (never gated on job state): the
 -- objective tells a fresh spawn to open it, so it must be on screen.
-local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(168, 56), UDim2.new(1, -396, 0, 64), Color3.fromRGB(20, 110, 80), 17)
+local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(184, 56), UDim2.new(1, -424, 0, 64), Color3.fromRGB(20, 110, 80), 17)
 jobsBtn.Name = "JobsBtn"
 jobsBtn.Visible = true
 jobsBtn.ZIndex = 10
-local shopBtn = button(root, "SHOP", UDim2.fromOffset(104, 56), UDim2.new(1, -218, 0, 64), Color3.fromRGB(140, 90, 20), 19)
+local shopBtn = button(root, "SHOP", UDim2.fromOffset(116, 56), UDim2.new(1, -230, 0, 64), Color3.fromRGB(140, 90, 20), 19)
 shopBtn.Name = "ShopBtn"
 shopBtn.ZIndex = 10
 local settingsBtn = button(root, "SET", UDim2.fromOffset(64, 56), UDim2.new(1, -104, 0, 64), COL.panelLight, 15)
@@ -990,18 +1009,22 @@ settingsBtn.Name = "SettingsBtn"
 settingsBtn.ZIndex = 10
 -- generated icons over the drawn clipboard/awning/gear art (drawn
 -- art remains the fallback until the queue items are generated)
-state._museIcon(jobsBtn, "UI_JobsClipboardIcon", 3, 4, 42, 48)
-state._museIcon(shopBtn, "UI_ShopAwningIcon", 3, 8, 40, 40)
+state._museIcon(jobsBtn, "UI_JobsClipboardIcon", 2, 2, 52, 52)
+do -- words clear of the bigger icon slot
+	local pad = jobsBtn:FindFirstChildOfClass("UIPadding")
+	if pad then pad.PaddingLeft = UDim.new(0, 60) end
+end
+state._museIcon(shopBtn, "UI_ShopAwningIcon", 2, 3, 50, 50)
 do -- shop words move right of the icon slot (drawn awning was on top)
 	local pad = shopBtn:FindFirstChildOfClass("UIPadding")
-	if pad then pad.PaddingLeft = UDim.new(0, 47); pad.PaddingTop = UDim.new(0, 0) end
+	if pad then pad.PaddingLeft = UDim.new(0, 56); pad.PaddingTop = UDim.new(0, 0) end
 	shopBtn.TextXAlignment = Enum.TextXAlignment.Left
 end
-state._museIcon(settingsBtn, "UI_GearIcon", 16, 2, 32, 32)
+state._museIcon(settingsBtn, "UI_GearIcon", 12, 0, 40, 40)
 settingsBtn.TextYAlignment = Enum.TextYAlignment.Bottom
 -- Co-op (round 4): hidden unless server StateUpdate.coop.enabled.
 -- Owner on site: INVITE CO-OP. Invited at hub: ACCEPT CO-OP.
-state._coopBtn = button(root, "CO-OP CREW", UDim2.fromOffset(164, 44), UDim2.new(1, -392, 0, 132), Color3.fromRGB(44, 92, 104), 15)
+state._coopBtn = button(root, "CO-OP CREW", UDim2.fromOffset(164, 44), UDim2.new(1, -596, 0, 132), Color3.fromRGB(44, 92, 104), 15)
 state._coopBtn.Name = "CoopBtn"
 state._coopBtn.Visible = false
 
@@ -1019,7 +1042,7 @@ do
 	ui.pill.Visible = false
 	ui.pillText = label(ui.pill, "", UDim2.fromOffset(296, 32), UDim2.fromOffset(12, 0), 15, COL.gold, Enum.TextXAlignment.Center)
 	ui.pillText.ZIndex = 10
-	ui.panel = panelFrame(root, UDim2.fromOffset(342, 424), UDim2.new(1, -356, 0, 184))
+	ui.panel = panelFrame(root, UDim2.fromOffset(342, 424), UDim2.new(1, -362, 0, 184))
 	ui.panel.Name = "CoopPanel"
 	ui.panel.ZIndex = 20
 	ui.panel.Visible = false
@@ -1172,7 +1195,7 @@ do
 		end
 	end)
 end
-state._prestigeBtn = button(root, "PRESTIGE", UDim2.fromOffset(164, 44), UDim2.new(1, -392, 0, 184), Color3.fromRGB(150, 110, 40), 15)
+state._prestigeBtn = button(root, "PRESTIGE", UDim2.fromOffset(164, 44), UDim2.new(1, -596, 0, 184), Color3.fromRGB(150, 110, 40), 15)
 state._prestigeBtn.Name = "PrestigeBtn"
 state._prestigeBtn.Visible = false
 
@@ -1192,40 +1215,52 @@ local tankBack, tankFill = bar(tankPanel, UDim2.fromOffset(228, 20), UDim2.fromO
 local tankHint = label(tankPanel, "", UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 52), 13, COL.red, Enum.TextXAlignment.Center)
 
 -- Tutorial hint card (above tank) ------------------------------------
-local tutPanel = panelFrame(root, UDim2.fromOffset(308, 108), UDim2.new(0, 14, 1, -206))
+-- Bottom-anchored (AnchorPoint y=1) and x=242: right of the left
+-- rail (ends x=78) and minimap (ends x=234), above the nozzle bar.
+-- Height is sized to the step text in refreshTutorial -- the old
+-- fixed 308x108 / 284x58 text box clipped step 1 (~280 chars,
+-- ~7 lines) to ~3 visible lines in Bobby's shot.
+local tutPanel = panelFrame(root, UDim2.fromOffset(360, 150), UDim2.new(0, 242, 1, -106))
+tutPanel.AnchorPoint = Vector2.new(0, 1)
 tutPanel.BackgroundColor3 = Color3.fromRGB(30, 96, 200) -- chunky tutorial step card (ref bar)
-local tutTitle = label(tutPanel, "TUTORIAL", UDim2.fromOffset(220, 22), UDim2.fromOffset(12, 4), 15, COL.gold)
-local tutText = label(tutPanel, "", UDim2.fromOffset(284, 58), UDim2.fromOffset(12, 24), 15, COL.text)
+local tutTitle = label(tutPanel, "TUTORIAL", UDim2.fromOffset(264, 22), UDim2.fromOffset(12, 4), 15, COL.gold)
+local tutText = label(tutPanel, "", UDim2.fromOffset(336, 72), UDim2.fromOffset(12, 26), 14, COL.text)
 tutText.TextYAlignment = Enum.TextYAlignment.Top
-local tutNext = button(tutPanel, "Next", UDim2.fromOffset(84, 32), UDim2.fromOffset(212, 70), COL.panelLight, 14)
-local tutClose = button(tutPanel, "X", UDim2.fromOffset(44, 36), UDim2.fromOffset(256, 2), COL.panelLight, 14)
+local tutNext = button(tutPanel, "Next", UDim2.fromOffset(84, 32), UDim2.fromOffset(264, 110), COL.panelLight, 14)
+local tutClose = button(tutPanel, "X", UDim2.fromOffset(44, 36), UDim2.fromOffset(308, 2), COL.panelLight, 14)
 
 -- Right: active job card + zone checklist + bonus banner -------------
 -- Anchored right-middle so it grows/shrinks around its centre and
 -- never reaches the SPRAY button (bottom-right) or JOBS/SHOP (top).
 -- Whole-property % stays prominent; zones collapse to one line via
 -- the +/- button so the card never blocks aim for long.
-local JOB_CARD_W = 284
-local jobCard = panelFrame(root, UDim2.fromOffset(JOB_CARD_W, 196), UDim2.new(1, -14, 0.5, -30))
+local JOB_CARD_W = 300
+-- Right inset 20 design units; top-anchored under the WorkerE
+-- objective card (exact top set in refreshHUD: it depends on
+-- portrait + whether that card is compact). Centre-anchoring let
+-- a tall card grow up over the objective/TAKE A JOB row.
+local jobCard = panelFrame(root, UDim2.fromOffset(JOB_CARD_W, 196), UDim2.new(1, -20, 0, 284))
 jobCard.Name = "JobCard"
-jobCard.AnchorPoint = Vector2.new(1, 0.5)
-local jobName = label(jobCard, "No active job", UDim2.fromOffset(216, 22), UDim2.fromOffset(12, 2), 17, COL.text)
+jobCard.AnchorPoint = Vector2.new(1, 0)
+local jobName = label(jobCard, "No active job", UDim2.fromOffset(228, 22), UDim2.fromOffset(12, 2), 16, COL.text)
 -- Tier + time + finish threshold, one line under the name. The name
 -- shrank 30->22 and the % moved 34->36 to pay for it, so every
 -- measured card height below (detail at 106, cursor 148) is unchanged.
-local jobTier = label(jobCard, "", UDim2.fromOffset(216, 16), UDim2.fromOffset(12, 22), 12, COL.muted)
+local jobTier = label(jobCard, "", UDim2.fromOffset(228, 16), UDim2.fromOffset(12, 22), 12, COL.muted)
 jobTier.Name = "JobTier"
 local zonesToggle = button(jobCard, "-", UDim2.fromOffset(36, 28), UDim2.fromOffset(JOB_CARD_W - 48, 6), COL.panelLight, 18)
 zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
-local jobPct = label(jobCard, "--%", UDim2.fromOffset(260, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
-local _, jobFill = bar(jobCard, UDim2.fromOffset(260, 14), UDim2.fromOffset(12, 90), COL.green)
-local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(260, 40), UDim2.fromOffset(12, 106), 14, COL.muted, Enum.TextXAlignment.Center)
+local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
+local _, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+-- Detail height is sized to its text in refreshHUD (contract/rank
+-- lines made it 4-5 lines in the old fixed 40px box = clipped).
+local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(276, 36), UDim2.fromOffset(12, 106), 13, COL.muted, Enum.TextXAlignment.Center)
 jobDetail.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Zone rows (pool of 6; contract sends 4-5). Row = name+left, mini
 -- bar, %/check. A check replaces the % at >=95% ("done enough").
-local zoneHeader = label(jobCard, "ZONES", UDim2.fromOffset(260, 20), UDim2.fromOffset(12, 148), 13, COL.cyan)
+local zoneHeader = label(jobCard, "ZONES", UDim2.fromOffset(276, 20), UDim2.fromOffset(12, 148), 13, COL.cyan)
 zoneHeader.Visible = false
 local zoneRows = {}
 for i = 1, 6 do
@@ -1234,43 +1269,54 @@ for i = 1, 6 do
 		BackgroundColor3 = COL.green,
 		BackgroundTransparency = 1, -- flashes briefly on zone-complete
 		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(260, 24),
+		Size = UDim2.fromOffset(276, 24),
 		Position = UDim2.fromOffset(12, 168 + (i - 1) * 24),
 	}, jobCard)
 	corner(row, 6)
-	local zName = label(row, "", UDim2.fromOffset(128, 24), UDim2.fromOffset(2, 0), 14, COL.text)
-	local _, zFill = bar(row, UDim2.fromOffset(64, 9), UDim2.fromOffset(132, 8), COL.green)
-	local zPct = label(row, "", UDim2.fromOffset(62, 24), UDim2.fromOffset(198, 0), 14, COL.muted, Enum.TextXAlignment.Right)
+	local zName = label(row, "", UDim2.fromOffset(148, 24), UDim2.fromOffset(2, 0), 13, COL.text)
+	local _, zFill = bar(row, UDim2.fromOffset(56, 9), UDim2.fromOffset(154, 8), COL.green)
+	local zPct = label(row, "", UDim2.fromOffset(60, 24), UDim2.fromOffset(214, 0), 12, COL.muted, Enum.TextXAlignment.Right)
 	row.Visible = false
 	zoneRows[i] = { frame = row, name = zName, fill = zFill, pct = zPct, zoneName = nil, flashUntil = 0 }
 end
 
 -- Bonus request banner (gold while active, green check briefly when
 -- done, then hides). Lives inside the card so collapse keeps it.
-local bonusBanner = panelFrame(jobCard, UDim2.fromOffset(260, 38), UDim2.fromOffset(12, 168))
+local bonusBanner = panelFrame(jobCard, UDim2.fromOffset(276, 44), UDim2.fromOffset(12, 168))
 bonusBanner.Name = "BonusBanner"
 bonusBanner.BackgroundColor3 = Color3.fromRGB(84, 62, 14)
 bonusBanner.Visible = false
-local bonusText = label(bonusBanner, "", UDim2.fromOffset(240, 38), UDim2.fromOffset(10, 0), 14, COL.gold, Enum.TextXAlignment.Center)
+local bonusText = label(bonusBanner, "", UDim2.fromOffset(252, 44), UDim2.fromOffset(12, 0), 13, COL.gold, Enum.TextXAlignment.Center)
 
-local finishBtn = button(jobCard, "FINISH JOB", UDim2.fromOffset(260, 42), UDim2.fromOffset(12, 146), COL.grey, 17)
+local finishBtn = button(jobCard, "FINISH JOB", UDim2.fromOffset(276, 42), UDim2.fromOffset(12, 146), COL.grey, 17)
 -- v7: prominent way home from a private site. Progress is saved
 -- server-side; leaving is never punished. Hidden at the hub.
 local leaveBtn = button(jobCard, "Return to hub (progress saved)",
-	UDim2.fromOffset(260, 38), UDim2.fromOffset(12, 194),
+	UDim2.fromOffset(276, 38), UDim2.fromOffset(12, 194),
 	Color3.fromRGB(28, 78, 120), 15)
 leaveBtn.Name = "LeaveBtn"
 leaveBtn.Visible = false
 
--- Bottom-center: nozzle bar + foam -----------------------------------
-local nozzleBar = panelFrame(root, UDim2.fromOffset(500, 84), UDim2.new(0.5, -250, 1, -98))
+-- Bottom-center hotbar: Pressure Wand slot (replaces the clipped
+-- default backpack slot) + nozzle slots + foam. 688 wide centred:
+-- portrait design width is 700, so margins are 6/side there and
+-- grow with screen width. Labels wrap, TextScaled off, full words.
+local nozzleBar = panelFrame(root, UDim2.fromOffset(688, 84), UDim2.new(0.5, -344, 1, -98))
+nozzleBar.Name = "Hotbar"
+state._wandBtn = button(nozzleBar, "Pressure\nWand", UDim2.fromOffset(124, 64),
+	UDim2.fromOffset(10, 10), Color3.fromRGB(25, 150, 80), 15)
+state._wandBtn.Name = "WandSlot"
+connect(state._wandBtn, "MouseButton1Click", function()
+	if state._toggleWand then state._toggleWand() end
+end)
 local nozzleButtons = {}
 for i, def in ipairs(NOZZLES) do
-	local b = button(nozzleBar, def.key .. "  " .. def.name, UDim2.fromOffset(104, 64),
-		UDim2.fromOffset(10 + (i - 1) * 112, 10), COL.panelLight, 15)
+	local b = button(nozzleBar, def.key .. "  " .. def.name .. "\n" .. def.blurb,
+		UDim2.fromOffset(112, 64), UDim2.fromOffset(142 + (i - 1) * 120, 10),
+		COL.panelLight, 13)
 	nozzleButtons[def.id] = b
 end
-local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(48, 64), UDim2.fromOffset(442, 10), COL.panelLight, 13)
+local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(56, 64), UDim2.fromOffset(622, 10), COL.panelLight, 12)
 foamBtn.Visible = false
 
 -- Touch SPRAY button (bottom-right, big thumb target) ----------------
@@ -2091,7 +2137,17 @@ local function refreshTutorial()
 	end
 	tutPanel.Visible = true
 	tutTitle.Text = "TUTORIAL  STEP " .. tutorialStep .. "/" .. #TUTORIAL .. "  " .. string.rep("●", tutorialStep) .. string.rep("○", #TUTORIAL - tutorialStep)
-	tutText.Text = TUTORIAL[tutorialStep] or ""
+	local tutBody = TUTORIAL[tutorialStep] or ""
+	tutText.Text = tutBody
+	-- Size the card to the text: 336px at 14px font wraps at ~46
+	-- chars/line (conservative), 18px/line, + title + Next row.
+	-- Bottom-anchored, so a taller card grows up, never off-screen.
+	local tutLines = math.max(2, math.ceil(#tutBody / 46))
+	local tutTextH = tutLines * 18
+	local tutH = 26 + tutTextH + 44
+	tutText.Size = UDim2.fromOffset(336, tutTextH)
+	tutPanel.Size = UDim2.fromOffset(360, tutH)
+	tutNext.Position = UDim2.fromOffset(264, tutH - 40)
 	tutNext.Text = tutorialStep >= #TUTORIAL and "Got it" or "Next"
 end
 
@@ -2144,6 +2200,21 @@ local function wandInBackpack()
 	return backpack:FindFirstChildWhichIsA("Tool")
 end
 
+-- Hotbar wand slot tap: equip from backpack / unequip to backpack.
+function state._toggleWand()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	local equipped = wandEquipped()
+	if equipped then
+		pcall(function() hum:UnequipTools() end)
+	else
+		local tool = wandInBackpack()
+		if tool then pcall(function() hum:EquipTool(tool) end) end
+	end
+	if refreshHUD then refreshHUD() end
+end
+
 ----------------------------------------------------------------------
 -- Zone checklist + bonus banner (v4). All fields guarded: old state
 -- without zones/bonus/estPay/estMinutes renders exactly like v3.
@@ -2179,7 +2250,7 @@ local function refreshJobCardExtras(job)
 		zonePrevJobId = job and job.id or nil
 	end
 
-	local cursor = 148 -- just under jobDetail
+	local cursor = 112 + (state._detailH or 36) -- just under jobDetail
 	zonesToggle.Visible = job ~= nil and #zones > 0
 	zonesToggle.Text = zonesCollapsed and "+" or "-"
 	if #zones > 0 then
@@ -2279,7 +2350,7 @@ local function refreshJobCardExtras(job)
 	bonusBanner.Visible = bonusVisible
 	if bonusVisible then
 		bonusBanner.Position = UDim2.fromOffset(12, cursor + 4)
-		cursor = cursor + 42
+		cursor = cursor + 48
 	end
 
 	local finishY = cursor + 6
@@ -2449,6 +2520,41 @@ function refreshHUD()
 								.. tostring(state.career.nextRank)) or ""))
 		finishBtn.BackgroundColor3 = COL.grey
 		finishBtn.Text = "FINISH JOB"
+	end
+	-- Size jobDetail to its lines (276px at 13px wraps ~40
+	-- chars/line, 16px/line) and re-lay the card extras under it;
+	-- then place the card top below the WorkerE objective card
+	-- (landscape: full 140+128=268 -> top 284; compact with a job
+	-- 140+76=216 -> top 232. Portrait objective at 276: 420/368),
+	-- centred-ish on tall screens, clamped inside the bottom edge.
+	do
+		local lines = 0
+		for seg in string.gmatch(jobDetail.Text .. "\n", "([^\n]*)\n") do
+			lines = lines + math.max(1, math.ceil(#seg / 40))
+		end
+		local detailH = math.clamp(lines, 2, 6) * 16
+		if detailH ~= state._detailH then
+			state._detailH = detailH
+			jobDetail.Size = UDim2.fromOffset(276, detailH)
+			refreshJobCardExtras(job)
+		end
+		local designH = state._designH or 720
+		local minTop = state._portrait and (job and 368 or 420)
+			or (job and 232 or 284)
+		local top = math.max(minTop, designH / 2 - 240)
+		top = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))
+		jobCard.Position = UDim2.new(1, -20, 0, top)
+		-- Wand slot state (equipped green / backpack grey / absent dim)
+		if equipped then
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
+			state._wandBtn.Text = "Pressure\nWand ✓"
+		elseif wandInBackpack() then
+			state._wandBtn.BackgroundColor3 = COL.panelLight
+			state._wandBtn.Text = "Pressure\nWand (tap)"
+		else
+			state._wandBtn.BackgroundColor3 = COL.grey
+			state._wandBtn.Text = "Pressure\nWand"
+		end
 	end
 	-- Shop button reads greyed on site (still opens to browse;
 	-- buying is hub-only, enforced server-side too).
@@ -4470,6 +4576,9 @@ do
 end
 
 connect(player, "CharacterAdded", function(char)
+	pcall(function()
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+	end)
 	V6.keys, V6.driveTouch = {}, {}
 	-- WAVE2 adversarial: death mid-spray/celebrate must not leave the
 	-- verb stuck on or the streak running across respawn.
@@ -5183,6 +5292,7 @@ local function updateScale()
 		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15)
 	end
 	state._portrait = portrait
+	state._designH = vp.Y / s
 	uiScale.Scale = s
 	-- Counter-scale the root (see 64 note): UIScale multiplies
 	-- scale-based positions too, so a 1x1 root at scale 1.15 pushes
@@ -5196,33 +5306,53 @@ local function updateScale()
 	state._topY = topY
 	topLeft.Position = UDim2.fromOffset(14, topY)
 	local stackY = portrait and 96 or 0 -- objective below coins/JOBS row
-	objective.Parent.Position = UDim2.new(0.5, -226, 0, topY + stackY)
+	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
 	-- Declutter: whole centre stack rides topY so small viewports
 	-- (topY grows as scale shrinks) never overlap objective/env/
 	-- location/coop pills into one unreadable pile.
 	if settings.R8 and settings.R8.pill then
-		settings.R8.pill.Position = UDim2.new(0.5, -180, 0, topY + 60 + stackY)
+		settings.R8.pill.Position = UDim2.new(0.5, -180, 0, topY + 68 + stackY)
 	end
 	if V6.locationBanner then
-		V6.locationBanner.Position = UDim2.new(0.5, -220, 0, topY + 100 + stackY)
+		V6.locationBanner.Position = UDim2.new(0.5, -220, 0, topY + 108 + stackY)
 	end
 	if state._coopUI and state._coopUI.pill then
 		state._coopUI.pill.Position = UDim2.new(0.5, -160, 0, topY + 174 + stackY)
 		state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218 + stackY)
 	end
-	jobsBtn.Position = UDim2.new(1, -396, 0, topY)
-	shopBtn.Position = UDim2.new(1, -218, 0, topY)
+	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
+	shopBtn.Position = UDim2.new(1, -230, 0, topY)
 	settingsBtn.Position = UDim2.new(1, -104, 0, topY)
-	state._coopBtn.Position = UDim2.new(1, -392, 0, topY + 68)
-	state._prestigeBtn.Position = UDim2.new(1, -392, 0, topY + 120)
-	banner.Position = UDim2.new(0.5, -260, 0, topY + 96 + stackY)
+	-- CO-OP/PRESTIGE sit LEFT of TAKE A JOB (landscape) or under the
+	-- minimap (portrait) -- never under the objective card, which
+	-- owns the right column below the button row.
+	if portrait then
+		state._coopBtn.Position = UDim2.fromOffset(14, 540) -- below rail (ends 526)
+		state._prestigeBtn.Position = UDim2.fromOffset(14, 592)
+	else
+		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
+		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
+	end
+	banner.Position = UDim2.new(0.5, -260, 0, topY + 104 + stackY)
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
 	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
-	tutPanel.Position = UDim2.new(0, 14, 1, portrait and -308 or -206)
+	-- portrait tutorial shifts left 20 so the raised SPRAY button
+	-- (below) clears its right edge; bottom-anchored either way
+	tutPanel.Position = UDim2.new(0, portrait and 222 or 242, 1, portrait and -200 or -106)
+	if refreshHUD then pcall(refreshHUD) end -- job-card top for this viewport
 	local touch = false
 	pcall(function() touch = UserInputService.TouchEnabled == true end)
 	V6.sprayBtnBase = touch or vp.X < 760
+	-- portrait: SPRAY shrinks and sits above the hotbar's right end
+	-- (the 688-wide hotbar leaves no room beside it at 700 design)
+	if portrait then
+		sprayBtn.Size = UDim2.fromOffset(104, 104)
+		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
+	else
+		sprayBtn.Size = UDim2.fromOffset(132, 132)
+		sprayBtn.Position = UDim2.new(1, -156, 1, -170)
+	end
 	sprayBtn.Visible = V6.sprayBtnBase
 		and not (state.truck and state.truck.driving)
 end
@@ -6005,7 +6135,7 @@ settings.TRAIL.start = function()
 		for side = -1, 1, 2 do
 			local b = Instance.new("Part")
 			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
-			b.Size = Vector3.new(0.62, 0.24, 2.5)
+			b.Size = Vector3.new(0.38, 0.14, 1.5)
 			b.Color = Color3.fromRGB(255, 205, 60)
 			b.Material = Enum.Material.Neon
 			b.Anchored = true
@@ -6022,8 +6152,8 @@ settings.TRAIL.start = function()
 	-- one soft light riding the lead chevron (glow without 10 lights)
 	local glow = Instance.new("PointLight")
 	glow.Color = Color3.fromRGB(255, 210, 90)
-	glow.Brightness = 1.1
-	glow.Range = 13
+	glow.Brightness = 0.55
+	glow.Range = 8
 	glow.Parent = settings.TRAIL.chevrons[1][-1]
 	task.spawn(function()
 		while true do
@@ -6040,21 +6170,21 @@ settings.TRAIL.start = function()
 				for i, bars in ipairs(settings.TRAIL.chevrons) do
 					-- stream: each chevron advances toward the target
 					-- and wraps back near the player (flow, not blocks)
-					local step = 4 + ((i - 1 + flow) % 10) * 4.2
+					local step = 4 + ((i - 1 + flow) % 10) * 3.4
 					if dist > 16 and step < dist - 3 then
 						local t = step / dist
 						local bob = settings.reducedMotion and 0
-							or math.sin(now * 6 - i * 0.9) * 0.16
-						local pos = Vector3.new(from.X + dx * t, 0.62 + bob, from.Z + dz * t)
+							or math.sin(now * 6 - i * 0.9) * 0.08
+						local pos = Vector3.new(from.X + dx * t, 0.45 + bob, from.Z + dz * t)
 						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
 						-- pulse wave travelling toward the target +
 						-- fade with distance from the player
 						local pulse = settings.reducedMotion and 0.5
 							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
-						local transp = math.clamp(0.08 + (step / 46) * 0.5 - pulse * 0.22, 0.02, 0.85)
+						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
 						for side = -1, 1, 2 do
 							local b = bars[side]
-							b.CFrame = base * CFrame.new(side * 0.88, 0, 0.55)
+							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
 								* CFrame.Angles(0, math.rad(-side * 42), 0)
 							b.Transparency = transp
 						end
@@ -6088,7 +6218,7 @@ settings.TRAIL.start()
 		kind = "jobs",
 		accent = {0, 191, 178},
 		accent2 = {90, 240, 220},
-		objY = 128,
+		objY = 140, -- 20 below TAKE A JOB row (64+56=120)
 		railY = 196,
 		-- NAVIGATION: no JOBS tab here any more (that was the second,
 		-- different "JOBS" Bobby hit). Taking a job lives ONLY on the
@@ -6197,7 +6327,7 @@ settings.TRAIL.start()
 		return mk("TextLabel", { Text = s, Size = size, Position = pos,
 			BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = px or 15,
 			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextScaled = false,
 			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
 	end
 	-- btn: design chosen by styleKey (rail) or its own label. Silhouette
@@ -6226,7 +6356,8 @@ settings.TRAIL.start()
 		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
 			BackgroundColor3 = color, BorderSizePixel = 0, Font = D.font,
 			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
-			TextStrokeTransparency = 0, AutoButtonColor = true, ZIndex = z or 46 }, parent)
+			TextStrokeTransparency = 0, AutoButtonColor = true, TextWrapped = true,
+			TextScaled = false, ZIndex = z or 46 }, parent)
 		mk("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b); stroke(b, INK, 3)
 		if color2 then grad(b, color2, color, D.rot, 0.42) end
 		b.ClipsDescendants = true
@@ -6394,7 +6525,7 @@ settings.TRAIL.start()
 		if vp.X < 760 and vp.Y > vp.X then
 			s = clamp(vp.X / 700, 0.5, 0.85)
 		else
-			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.42, 1.12)
+			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
 		end
 		uiScale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
@@ -6403,16 +6534,16 @@ settings.TRAIL.start()
 	fitScale()
 
 	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
-	local objCard = chunky(root, UDim2.fromOffset(292, 92), UDim2.new(1, -306, 0, CFG.objY),
+	local objCard = chunky(root, UDim2.fromOffset(308, 128), UDim2.new(1, -328, 0, CFG.objY),
 		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
-	local objDist = txt(objCard, "", UDim2.fromOffset(150, 24), UDim2.fromOffset(130, 6), 13,
+	local objDist = txt(objCard, "", UDim2.fromOffset(166, 24), UDim2.fromOffset(130, 6), 13,
 		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
-	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(268, 30), UDim2.fromOffset(12, 28), 17, WHITE)
-	local objSub = txt(objCard, "", UDim2.fromOffset(268, 22), UDim2.fromOffset(12, 56), 13,
+	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
+	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
 		Color3.fromRGB(205, 220, 245))
-	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(268, 10), Position = UDim2.fromOffset(12, 78),
+	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(284, 10), Position = UDim2.fromOffset(12, 108),
 		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
 	corner(objBarBack, 5)
 	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
@@ -6428,34 +6559,37 @@ settings.TRAIL.start()
 	-- silhouette (see btn art): figures / medal / folded map /
 	-- speech bubble / dotted trail.
 	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
-	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 58),
+	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(68, 5 * 66),
 		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
 	local railBtns = {}
 	local function railBtn(i, labelText, color, color2, bw, bh)
-		local b = btn(rail, "", UDim2.fromOffset(bw or 54, bh or 54),
-			UDim2.fromOffset((58 - (bw or 54)) / 2, (i - 1) * 58 + (54 - (bh or 54)) / 2),
+		local b = btn(rail, "", UDim2.fromOffset(bw or 62, bh or 62),
+			UDim2.fromOffset((68 - (bw or 62)) / 2, (i - 1) * 66 + (62 - (bh or 62)) / 2),
 			color, color2, 15, 41, labelText)
 		b.Name = "Rail_" .. labelText
-		txt(b, labelText, UDim2.fromOffset(bw or 54, 15), UDim2.fromOffset(0, (bh or 54) - 17),
-			10, WHITE, Enum.TextXAlignment.Center, 47)
+		txt(b, labelText, UDim2.fromOffset(bw or 62, 16), UDim2.fromOffset(0, (bh or 62) - 18),
+			11, WHITE, Enum.TextXAlignment.Center, 47)
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 54, 54) -- WORKERS figures
-	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 54, 54) -- CAREER medal
-	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 56, 50) -- folded map
-	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 54, 50) -- speech bubble
-	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 54, 54) -- dotted trail
+	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 62, 62) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 62, 62) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 64, 58) -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 62, 58) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 62, 62) -- dotted trail
 	-- generated image icons over the drawn rail art (drawn = fallback)
 	if state._museIcon then
-		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 9, 2, 36, 34, 45)
-		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 10, 1, 36, 32, 45)
-		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 9, 1, 36, 32, 45)
-		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 9, 2, 36, 34, 45)
+		-- icons fill the button above the label (62 wide: 50x42 icon,
+		-- label strip 44..62); drawn art stays as fallback underneath
+		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 6, 1, 50, 42, 45)
+		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 6, 1, 50, 42, 45, "UI_CareerIcon")
+		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 7, 0, 50, 40, 45)
+		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 6, 0, 50, 40, 45)
+		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 6, 1, 50, 42, 45)
 	end
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
-	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
+	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(82, CFG.railY)
 	local mapCard = chunky(root, UDim2.fromOffset(152, 168), mapPos,
 		Color3.fromRGB(24, 60, 44), Color3.fromRGB(36, 92, 64), 18, 40)
 	mapCard.Name = "WorkerE_Minimap"
@@ -7092,7 +7226,7 @@ settings.TRAIL.start()
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize
 			local portrait = vp and vp.X < 760 and vp.Y > vp.X
-			objCard.Position = UDim2.new(1, -306, 0, portrait and 276 or CFG.objY)
+			objCard.Position = UDim2.new(1, -328, 0, portrait and 276 or CFG.objY) -- right inset 20
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -7103,7 +7237,7 @@ settings.TRAIL.start()
 		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
+		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
 		objSub.Visible = not compact
 		objBarBack.Visible = not compact
 		local tgt = targetPos()

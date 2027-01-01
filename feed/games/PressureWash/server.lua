@@ -283,6 +283,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
+print("[Muse PW] version 2027-01-01-pw-fix2")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -444,9 +445,17 @@ local function P(parent, size, cf, color, material, opts)
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
-	if opts.mesh then
+	if opts.mesh == "cone" or opts.mesh == "cylinder" then
+		-- Enum.MeshType has NO Cone member (Head/Torso/Wedge/Sphere/
+		-- Cylinder/FileMesh/Brick only) -- assigning it errored the
+		-- whole site build (Bobby Output: quick_car_detail failed).
+		-- "cone" callers (pine tiers, traffic cones, umbrellas,
+		-- nozzle tips, trophy cups) get a Cylinder mesh: symmetric
+		-- in every orientation the callers use, reads as the tapered
+		-- tip/cone at gameplay scale. Unknown mesh strings are
+		-- ignored, so this helper can never assign an invalid enum.
 		local m = Instance.new("SpecialMesh")
-		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Cone or Enum.MeshType.Cylinder
+		m.MeshType = Enum.MeshType.Cylinder
 		m.Scale = Vector3.new(1, 1, 1)
 		m.Parent = p
 	end
@@ -519,12 +528,82 @@ end
 -- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
 -- match, highest version present wins. Absent/error -> nil and the
 -- part-built fallback is left completely unchanged. pcall-guarded.
+-- BLANK/GRAY VERDICT (Bobby Play 2027-01-01: gray blank humanoids in
+-- the hub, white part-built-looking held gun). A generated model is
+-- only used when it is provably textured or vividly part-coloured.
+-- MeshParts with an empty TextureID and the default gray/white Color
+-- (the classic untextured generation) FAIL, as do empty-MeshId
+-- placeholders. Callers then build their detailed part-built
+-- fallback (coloured NPC / teal-orange gun) -- a gray placeholder
+-- figure is never shown. requireMesh (guns) also demands a real
+-- MeshId, per Bobby's bar. Returns ok, reason.
+function CONFIG.heroVerdict(root, requireMesh)
+	local ok, res, reason = pcall(function()
+		local parts, meshN, texN, vividN, opaqueN = 0, 0, 0, 0, 0
+		local distinct = {}
+		local function asset(v)
+			return type(v) == "string" and v ~= "" and v ~= "rbxassetid://0"
+				and not string.match(v, "id=0$")
+		end
+		local function visit(d)
+			if d:IsA("BasePart") then
+				parts += 1
+				if (d.Transparency or 0) < 0.9 then opaqueN += 1 end
+				local c = d.Color
+				local mx = math.max(c.R, c.G, c.B)
+				local mn = math.min(c.R, c.G, c.B)
+				if mx - mn >= 0.18 and mx >= 0.15 then
+					vividN += 1
+					distinct[math.floor(c.R * 4) .. "," .. math.floor(c.G * 4)
+						.. "," .. math.floor(c.B * 4)] = true
+				end
+				if d:IsA("MeshPart") then
+					if asset(d.MeshId) then meshN += 1 end
+					if asset(d.TextureID) then texN += 1 end
+				end
+			elseif d:IsA("SpecialMesh") then
+				if asset(d.MeshId) then meshN += 1 end
+				if asset(d.TextureId) then texN += 1 end
+			elseif d:IsA("Decal") or d:IsA("Texture") then
+				if asset(d.Texture) then texN += 1 end
+			elseif d:IsA("SurfaceAppearance") then
+				if asset(d.ColorMap) then texN += 1 end
+			elseif d:IsA("Shirt") then
+				if asset(d.ShirtTemplate) then texN += 1 end
+			elseif d:IsA("Pants") then
+				if asset(d.PantsTemplate) then texN += 1 end
+			elseif d:IsA("ShirtGraphic") then
+				if asset(d.Graphic) then texN += 1 end
+			end
+		end
+		visit(root)
+		for _, d in ipairs(root:GetDescendants()) do visit(d) end
+		local distinctN = 0
+		for _ in pairs(distinct) do distinctN += 1 end
+		local stats = string.format("parts=%d mesh=%d tex=%d vivid=%d distinct=%d",
+			parts, meshN, texN, vividN, distinctN)
+		if parts == 0 or opaqueN == 0 then return false, "no visible parts (" .. stats .. ")" end
+		if requireMesh and meshN == 0 then return false, "empty MeshId (" .. stats .. ")" end
+		if texN > 0 then return true, "textured (" .. stats .. ")" end
+		if vividN >= 3 and vividN / parts >= 0.35 and distinctN >= 3 then
+			return true, "vivid part colours (" .. stats .. ")"
+		end
+		if parts <= 2 and vividN == parts and meshN > 0 then
+			return true, "mesh-coloured (" .. stats .. ")"
+		end
+		return false, "blank/gray untextured (" .. stats .. ")"
+	end)
+	if ok then return res, reason end
+	return false, "verdict error: " .. tostring(res)
+end
+
+CONFIG._heroVerdictCache = {} -- source name -> ok (warn once per blank model)
 function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
 		if not folder then return nil end
 		local base = string.gsub(name, "_v%d+$", "")
-		local src, bestVer = nil, -1
+		local candidates = {}
 		for _, child in ipairs(folder:GetChildren()) do
 			local ver = nil
 			if child.Name == base then ver = 0
@@ -532,15 +611,141 @@ function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 				local digits = string.sub(child.Name, #base + 3)
 				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
 			end
-			if ver and ver > bestVer then src, bestVer = child, ver end
+			if ver then table.insert(candidates, { child = child, ver = ver }) end
 		end
-		if not src then return nil end
-		pcall(function() src.Archivable = true end)
-		return src:Clone()
+		table.sort(candidates, function(a, b) return a.ver > b.ver end)
+		local requireMesh = string.find(base, "Gun", 1, true) ~= nil
+			or string.find(base, "Wand", 1, true) ~= nil
+		for _, cand in ipairs(candidates) do
+			local src = cand.child
+			if CONFIG._heroVerdictCache[src.Name] == false then
+				-- known blank/gray: skip without re-cloning or re-warning
+			else
+				pcall(function() src.Archivable = true end)
+				local c = src:Clone()
+				local pass, why = CONFIG.heroVerdict(c, requireMesh)
+				CONFIG._heroVerdictCache[src.Name] = pass
+				if pass then return c end
+				warn("[Muse PW] hero model " .. src.Name .. " rejected: " .. tostring(why)
+					.. " -- using detailed part-built fallback")
+				pcall(function() c:Destroy() end)
+				-- fall through: an older _vN may still be textured
+			end
+		end
+		return nil
 	end)
 	if ok then return clone end
 	return nil
 end
+
+-- PREVIEW QUARANTINE (Bobby Play 2027-01-01: floating roof/building
+-- top-right + gray figures). Workspace/MuseGenerated (and any
+-- Workspace/MuseModels copy) are Edit-mode previews: in Play they
+-- render wherever the plugin parked them, floating included. On
+-- server start move them to ServerStorage (invisible, preserved --
+-- Bobby's canonical ServerStorage/MuseModels is never touched).
+-- One exception: a hero gun that PASSES the textured/mesh verdict
+-- is moved to ReplicatedStorage/MuseModels, where the client held-
+-- gun code looks first; a blank/white gun is quarantined with the
+-- rest, so the client falls back to the part-built gun. Blank guns
+-- already sitting in ReplicatedStorage are quarantined the same
+-- way. Edit mode is unaffected (this script only runs in Play).
+function CONFIG.hideGeneratedPreviews()
+	local ok, moved, keptGun, quarantined = pcall(function()
+		local ServerStorage = game:GetService("ServerStorage")
+		local hidden = ServerStorage:FindFirstChild("MuseGeneratedHidden")
+		if not hidden then
+			hidden = Instance.new("Folder")
+			hidden.Name = "MuseGeneratedHidden"
+			hidden.Parent = ServerStorage
+		end
+		local gunBases = { "Hero_PressureWasherGun", "Hero_PWGun",
+			"MuseGenTest_PressureWasherGun" }
+		local function isGun(childName)
+			for _, base in ipairs(gunBases) do
+				if childName == base
+					or string.match(childName, "^" .. base .. "_v%d+$") then
+					return true
+				end
+			end
+			return false
+		end
+		local movedN, keptN, quarN = 0, 0, 0
+		local function quarantine(child, why)
+			child.Parent = hidden
+			quarN += 1
+			warn("[Muse PW] quarantined generated preview " .. child.Name
+				.. " to ServerStorage/MuseGeneratedHidden (" .. why .. ")")
+		end
+		-- blank guns in ReplicatedStorage would still be cloned by
+		-- the client as the held tool: quarantine failures, keep passes
+		local function scanReplicated(container)
+			for _, child in ipairs(container:GetChildren()) do
+				if isGun(child.Name) and (child:IsA("Model") or child:IsA("BasePart")) then
+					local pass, why = CONFIG.heroVerdict(child, true)
+					if not pass then quarantine(child, "blank held gun: " .. tostring(why)) end
+				end
+			end
+		end
+		scanReplicated(ReplicatedStorage)
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseModels" or folder.Name == "MuseIconModels" then
+				scanReplicated(folder)
+			end
+		end
+		-- Workspace preview folders: extract a passing gun to
+		-- ReplicatedStorage/MuseModels, move the rest out of sight
+		for _, folder in ipairs(Workspace:GetChildren()) do
+			if folder.Name == "MuseGenerated" or folder.Name == "MuseModels" then
+				for _, child in ipairs(folder:GetChildren()) do
+					if isGun(child.Name) and (child:IsA("Model") or child:IsA("BasePart")) then
+						local pass, why = CONFIG.heroVerdict(child, true)
+						if pass then
+							local rsModels = ReplicatedStorage:FindFirstChild("MuseModels")
+							if not rsModels then
+								rsModels = Instance.new("Folder")
+								rsModels.Name = "MuseModels"
+								rsModels.Parent = ReplicatedStorage
+							end
+							if rsModels:FindFirstChild(child.Name) then
+								quarantine(child, "duplicate of ReplicatedStorage gun")
+							else
+								child.Parent = rsModels
+								keptN += 1
+								print("[Muse PW] hero gun " .. child.Name
+									.. " passed verdict (" .. tostring(why)
+									.. ") -> ReplicatedStorage/MuseModels")
+							end
+						else
+							quarantine(child, "blank preview gun: " .. tostring(why))
+						end
+					end
+				end
+				local n = #folder:GetChildren()
+				folder.Parent = hidden
+				movedN += n
+				print("[Muse PW] hid Workspace/" .. folder.Name .. " preview folder ("
+					.. n .. " models) -> ServerStorage/MuseGeneratedHidden")
+			end
+		end
+		return movedN, keptN, quarN
+	end)
+	if ok then
+		if (moved or 0) + (keptGun or 0) + (quarantined or 0) > 0 then
+			print(string.format("[Muse PW] preview quarantine: moved=%d keptGun=%d quarantined=%d",
+				moved or 0, keptGun or 0, quarantined or 0))
+		end
+	else
+		warn("[Muse PW] preview quarantine failed (continuing): " .. tostring(moved))
+	end
+end
+CONFIG.hideGeneratedPreviews()
+-- a preview folder dropped into Workspace mid-Play gets hidden too
+Workspace.ChildAdded:Connect(function(child)
+	if child.Name == "MuseGenerated" or child.Name == "MuseModels" then
+		task.defer(CONFIG.hideGeneratedPreviews)
+	end
+end)
 
 -- Scale a hero clone so its longest bbox side is targetMax studs,
 -- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
@@ -6695,6 +6900,153 @@ function CONFIG.buildHubFacadeWave(hub)
 	roofDress(-205, 168, 56, 32, 16.7, 1)
 end
 
+
+-- SPAWN DENSITY (Bobby Play 2027-01-01: striped flat grass sparse
+-- near spawn, shop tiny/distant). Paved market aprons over the mow
+-- stripes either side of the centre path, a supported gateway arch
+-- naming the shop, a tall grounded SHOP pylon at the shop forecourt
+-- so the destination reads from spawn, crate/barrel/hose-reel/
+-- planter clusters along the path, a grounded wash-bay canopy east
+-- of the path, and ground aprons outside the hedge so the skyline
+-- buildings sit on visible ground (no floating roofs). Walk lanes
+-- kept clear: centre path |x|<6, entry diagonal, board approach.
+-- 241 parts (hub 9,325 -> 9,566 in harness census).
+function CONFIG.buildSpawnDensity(hub)
+	local m = model(hub, "SpawnDensity")
+	local teal = Color3.fromRGB(0, 168, 168)
+	local orange = Color3.fromRGB(255, 122, 26)
+	local navy = Color3.fromRGB(20, 60, 110)
+	-- paved aprons over striped grass (stalls at z=26 sit on them)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(m, sx * 27, 0.1, 34, 42, 0.2, 26, Color3.fromRGB(188, 186, 178),
+			Enum.Material.Concrete, 0,
+			{ name = "MarketApron", collide = true, tex = "concrete", texFaces = "Top" })
+		box(m, sx * 27, 0.24, 21.4, 42, 0.1, 1.1, sx < 0 and teal or orange,
+			Enum.Material.SmoothPlastic, 0, { name = "ApronStripe", query = false })
+		box(m, sx * 27, 0.24, 46.6, 42, 0.1, 1.1, sx < 0 and orange or teal,
+			Enum.Material.SmoothPlastic, 0, { name = "ApronStripe", query = false })
+		for i = 0, 5 do -- apron expansion joints
+			box(m, sx * 27 - 17.5 + i * 7, 0.23, 34, 0.28, 0.08, 25,
+				C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+		end
+	end
+	-- gateway arch over the centre path at z=34 (posts off-lane)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(m, sx * 7.5, 0.6, 34, 3.2, 1.2, 3.2, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "GatewayBase", collide = true, shadow = true })
+		box(m, sx * 7.5, 6.5, 34, 1.5, 11.8, 1.5, sx < 0 and teal or orange,
+			Enum.Material.Metal, 0, { name = "GatewayPost", collide = true, shadow = true })
+		P(m, Vector3.new(1.9, 1.9, 1.9), CFrame.new(sx * 7.5, 13.1, 34),
+			C.yellow, Enum.Material.SmoothPlastic,
+			{ name = "GatewayFinial", shape = Enum.PartType.Ball, query = false })
+	end
+	box(m, 0, 12.3, 34, 17.5, 1.1, 1.7, navy, Enum.Material.Metal, 0,
+		{ name = "GatewayBeam", shadow = true })
+	sign(m, 0, 14.6, 34, 17, 3.4, 180, "PRESSURE PRO SHOP",
+		"straight ahead - nozzles, pumps, foam", navy, C.yellow)
+	for i = 0, 6 do -- pennants under the beam
+		box(m, -6 + i * 2, 11.2, 34, 1.25, 1.5, 0.12,
+			({ teal, orange, C.yellow, Color3.fromRGB(232, 64, 84) })[i % 4 + 1],
+			Enum.Material.Fabric, 0, { name = "GatewayPennant", query = false })
+	end
+	-- tall SHOP pylon, shop forecourt west corner (grounded, braced)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(m, -27 + sx * 3.4, 11, -20, 1.1, 22, 1.1, C.metal, Enum.Material.Metal, 0,
+			{ name = "ShopPylonPost", collide = true, shadow = true })
+		box(m, -27 + sx * 3.4, 0.7, -20, 3.4, 1.4, 3.4, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "ShopPylonBase", collide = true, shadow = true })
+	end
+	for _, by in ipairs({ 6, 12, 18 }) do
+		box(m, -27, by, -20, 7.9, 0.55, 0.55, navy, Enum.Material.Metal, 0,
+			{ name = "ShopPylonBrace", query = false })
+	end
+	sign(m, -27, 24.5, -20, 17, 5.6, 180, "SHOP", "gear - upgrades - free refill",
+		Color3.fromRGB(220, 70, 60), C.white)
+	v9Crate(m, -33.5, 1.5, -16.5, 3.2, 12)
+	v9Barrel(m, -20.5, -16.5, teal)
+	makeBush(m, -27, -15.8, 0.95)
+	-- path-side clusters: crates / barrels / planters / hose reels
+	local clusters = {
+		{ -10.5, 44, teal }, { 10.5, 44, orange }, { -10.5, -22, orange },
+		{ 10.5, -22, teal }, { -54, 52, orange },
+	}
+	for i, cl in ipairs(clusters) do
+		local x, z, col = cl[1], cl[2], cl[3]
+		if i % 2 == 1 then
+			v9Crate(m, x, 1.4, z, 3.1, i * 13)
+			v9Crate(m, x + 0.4, 3.9, z - 0.3, 2.5, -i * 9)
+			v9Barrel(m, x + (x < 0 and -3.4 or 3.4), z + 1.2, col)
+		else
+			v9Barrel(m, x, z, col)
+			v9Barrel(m, x + (x < 0 and -2.9 or 2.9), z + 0.6, C.yellow)
+			-- hose reel: twin discs + wound hose, grounded on feet
+			local rx = x + (x < 0 and 3.6 or -3.6)
+			for _, dx in ipairs({ -0.8, 0.8 }) do
+				P(m, Vector3.new(0.35, 3.3, 3.3),
+					CFrame.new(rx + dx, 1.95, z - 1.5) * CFrame.Angles(0, 0, math.rad(90)),
+					C.woodDark, Enum.Material.Wood,
+					{ name = "DensityHoseReel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			end
+			P(m, Vector3.new(1.45, 2.6, 2.6),
+				CFrame.new(rx, 1.95, z - 1.5) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(36, 92, 200), Enum.Material.Rubber,
+				{ name = "DensityHoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
+			box(m, rx, 0.35, z - 1.5, 2.6, 0.7, 2.2, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "DensityReelFoot", collide = true })
+		end
+		makeBush(m, x + (x < 0 and 1.5 or -1.5), z + 4.6, 0.8)
+	end
+	-- wash-bay canopy east of the path (4 posts, beams, striped roof
+	-- resting ON the beams, demo back wall, drain, washer unit)
+	local bx, bz = 54, 52
+	for _, dx in ipairs({ -8, 8 }) do for _, dz in ipairs({ -6, 6 }) do
+		box(m, bx + dx, 5.5, bz + dz, 1.0, 11, 1.0, teal, Enum.Material.Metal, 0,
+			{ name = "WashBayPost", collide = true, shadow = true })
+		box(m, bx + dx, 0.5, bz + dz, 2.6, 1.0, 2.6, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "WashBayFoot", collide = true })
+	end end
+	for _, dz in ipairs({ -6, 6 }) do
+		box(m, bx, 11.2, bz + dz, 18, 0.8, 1.0, navy, Enum.Material.Metal, 0,
+			{ name = "WashBayBeam", shadow = true })
+	end
+	for i = 0, 7 do
+		box(m, bx - 8.75 + i * 2.5, 11.78, bz, 2.5, 0.35, 15,
+			i % 2 == 0 and orange or Color3.fromRGB(255, 248, 236),
+			Enum.Material.Fabric, 0, { name = "WashBayRoof", shadow = true })
+	end
+	sign(m, bx, 9.6, bz + 7.2, 14, 2.6, 180, "WASH BAY",
+		"demo - watch dirt disappear", navy, C.white)
+	for _, dx in ipairs({ -5, 5 }) do -- sign hangers up to the beam
+		box(m, bx + dx, 11.0, bz + 6.6, 0.28, 1.6, 0.28, C.black, Enum.Material.Metal, 0,
+			{ name = "WashBaySignHanger", query = false })
+	end
+	box(m, bx, 4.2, bz - 6.4, 16, 8.4, 0.5, Color3.fromRGB(196, 188, 172),
+		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true })
+	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(104, 88, 62),
+		Enum.Material.Ground, 0, { name = "WashBayDirtHalf", query = false })
+	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
+		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false })
+	box(m, bx, 0.16, bz, 17, 0.32, 13, Color3.fromRGB(170, 174, 180),
+		Enum.Material.Concrete, 0, { name = "WashBaySlab", collide = true })
+	box(m, bx, 0.38, bz + 3.5, 12, 0.1, 1.2, C.black, Enum.Material.Metal, 0,
+		{ name = "WashBayDrain", query = false })
+	CONFIG.v9WasherUnit(m, CFrame.new(bx - 5.5, 0.32, bz + 2.5)
+		* CFrame.Angles(0, math.pi, 0), orange)
+	v9Barrel(m, bx + 6.2, bz + 3.8, teal)
+	v9Crate(m, bx + 6.4, 1.5, bz - 3.6, 3.0, -11)
+	-- skyline ground aprons: hub slab -> neighbour buildings, so
+	-- roofs/walls meet visible ground instead of floating over void
+	for _, ap in ipairs({
+		{ 0, -278, 514, 140 }, { 0, 278, 514, 140 },
+		{ -322, 0, 130, 416 }, { 322, 0, 130, 416 },
+	}) do
+		box(m, ap[1], -0.28, ap[2], ap[3], 0.55, ap[4],
+			Color3.fromRGB(66, 132, 60), Enum.Material.Grass, 0,
+			{ name = "SkylineGround", query = false })
+	end
+	return m
+end
+
 -- Hero gun display: only if a generated gun model is present in
 -- ServerStorage/MuseModels; absent -> nothing built, shop/demo
 -- part-built dressing unchanged. Pedestal on the shop forecourt
@@ -6922,7 +7274,8 @@ local function buildHub()
 	CONFIG.buildDeep6(hub) -- DEEP6 demo bay/nozzle rack/rainbow
 	CONFIG.buildDeep7(hub) -- DEEP7 foam lab/bubble columns/refill hero
 	CONFIG.buildHubFacadeWave(hub) -- facade articulation (pilasters/dentils/valances/blade signs/roofs)
-	pcall(CONFIG.buildHeroGunDisplay, hub) -- hero gun pedestal, only if model present
+	pcall(CONFIG.buildHeroGunDisplay, hub) -- hero gun pedestal, only if verdict passes
+	CONFIG.buildSpawnDensity(hub) -- 2027-01-01 spawn density / shop pylon / wash bay
 	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans
@@ -9593,7 +9946,9 @@ end
 
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
 local TIER_COLORS = {
-	[0] = Color3.fromRGB(140, 146, 154), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
+	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
+	-- part-built. Starter gun is now teal/orange like the brand.
+	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
 	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
 }
 local NOZZLE_TIP_COLORS = {
@@ -9614,8 +9969,14 @@ local function toolPart(tool, handle, size, offset, color, material, shape, mesh
 	p.Massless = true
 	if shape then p.Shape = shape end
 	if mesh then
+		-- never assign an invalid MeshType (there is no Cone member);
+		-- anything unrecognised falls back to Cylinder
+		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
+			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
+			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
+			or mesh == Enum.MeshType.FileMesh
 		local m = Instance.new("SpecialMesh")
-		m.MeshType = mesh
+		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
 		m.Parent = p
 	end
 	p.Parent = tool
@@ -9676,7 +10037,10 @@ local function giveTool(player)
 			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
 	end
 	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
-		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
+		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
+	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
+		* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
 	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
 		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
 		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
@@ -9688,7 +10052,7 @@ local function giveTool(player)
 	for _, sx in ipairs({ -1, 1 }) do
 		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
 			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
-			darkMetal, Enum.Material.Metal, nil, nil, "SidePanel")
+			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
 		for v = 0, 2 do
 			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
 				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
@@ -9707,7 +10071,7 @@ local function giveTool(player)
 	-- detergent/foam canister under the body (foam = bigger, white)
 	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
 		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
-		d.owned.foam and Color3.fromRGB(245, 245, 250) or Color3.fromRGB(90, 170, 230),
+		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
 		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
 	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
 		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
@@ -9722,9 +10086,13 @@ local function giveTool(player)
 	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
 		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
 		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "LanceShroud")
-	toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
+	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
 		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
-		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
+	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
+		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
 	for i = 0, 1 do -- muzzle rings
 		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
 			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
@@ -9735,7 +10103,7 @@ local function giveTool(player)
 	if d.nozzle == "jet" then -- long narrow cone + pinhole face
 		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
 			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
-			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cone, "NozzleHead")
+			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
 		tipZ = -2.55 - barrelLen
 	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
 		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
@@ -9746,7 +10114,7 @@ local function giveTool(player)
 			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
 				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
 					* CFrame.Angles(math.rad(-90), 0, rad),
-				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cone, "TurboJet")
+				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
 		end
 		tipZ = -2.5 - barrelLen
 	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
@@ -9825,7 +10193,7 @@ local function giveTool(player)
 	end
 	if rankIdx >= 6 then
 		toolPart(tool, handle, Vector3.new(0.7, 0.9, 0.7),
-			CFrame.new(0, 2.3, -0.5), rankCols[6], Enum.Material.Metal, nil, Enum.MeshType.Cone, "RankFinial")
+			CFrame.new(0, 2.3, -0.5), rankCols[6], Enum.Material.Metal, Enum.PartType.Ball, nil, "RankFinial") -- gold ball finial (Roblox has no cone MeshType)
 	end
 	tool.Parent = (wasEquipped and player.Character) or backpack
 	-- backpack water tank welded to the torso
@@ -11257,8 +11625,17 @@ end
 -- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor,
 -- character (MuseModels Char_* name; cloned + limb-posed when present, block fallback)
 local function makePerson(name, opts)
+	-- hero clone only when textured/vivid (heroVerdict in
+	-- cloneHeroModel); blank/gray generations fall through to the
+	-- detailed part-built person below -- never a gray placeholder
 	local heroNpc = CONFIG.makeHeroPerson(name, opts)
 	if heroNpc then return heroNpc end
+	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
+	opts.shirt = opts.shirt or Color3.fromRGB(0, 168, 168)
+	opts.pants = opts.pants or Color3.fromRGB(52, 84, 140)
+	opts.hairColor = opts.hairColor or Color3.fromRGB(60, 40, 24)
+	opts.hairStyle = opts.hairStyle or "short"
+	opts.shoes = opts.shoes or Color3.fromRGB(255, 122, 26)
 	local s = opts.scale or 1
 	local m = model(world, "NPC_" .. name)
 	local npc = { model = m, scale = s, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }

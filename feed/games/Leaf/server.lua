@@ -333,7 +333,7 @@ local function P(parent, size, cf, color, material, opts)
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
 	if opts.mesh then
 		local m = Instance.new("SpecialMesh")
-		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Cone or Enum.MeshType.Cylinder
+		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]] or Enum.MeshType.Cylinder
 		m.Scale = Vector3.new(1, 1, 1)
 		m.Parent = p
 	end
@@ -8416,7 +8416,7 @@ local function giveTool(player)
 		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
 	toolPart(tool, handle, Vector3.new(0.75, 1.0, 0.75),
 		CFrame.new(0, 1.25, -1.35 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
-		NOZZLE_TIP_COLORS[d.rakeOn and "rake" or d.nozzle] or C.metal, Enum.Material.Metal, nil, Enum.MeshType.Cone)
+		NOZZLE_TIP_COLORS[d.rakeOn and "rake" or d.nozzle] or C.metal, Enum.Material.Metal, nil, Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]])
 	if d.rakeOn and d.owned.rake then -- rake head: crossbar + tines
 		toolPart(tool, handle, Vector3.new(2.4, 0.22, 0.3), CFrame.new(0, 0.7, -1.7 - barrelLen),
 			C.wood, Enum.Material.Wood)

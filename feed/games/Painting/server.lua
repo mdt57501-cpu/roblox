@@ -293,7 +293,7 @@ local function P(parent, size, cf, color, material, opts)
 	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
 	if opts.mesh then
 		local m = Instance.new("SpecialMesh")
-		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Cone or Enum.MeshType.Cylinder
+		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]] or Enum.MeshType.Cylinder
 		m.Scale = Vector3.new(1, 1, 1)
 		m.Parent = p
 	end
