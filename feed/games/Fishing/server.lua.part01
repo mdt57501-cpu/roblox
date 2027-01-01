@@ -1,0 +1,1558 @@
+ckTopY + 5.5, z), color, Enum.Material.Neon, false, 0.25)
+	spotRing.CanQuery = false; spotRing.CastShadow = false
+	table.insert(spots, { pos = Vector3.new(x, deckTopY + 1, z), area = area, disc = disc, ring = spotRing, ringY = deckTopY + 5.5 })
+end
+
+local function bunting(x1, y1, z1, x2, y2, z2)
+	local cols = { Color3.fromRGB(232, 82, 70), Color3.fromRGB(250, 190, 70), Color3.fromRGB(90, 200, 220), Color3.fromRGB(150, 220, 130) }
+	local n = 7
+	local prev = Vector3.new(x1, y1, z1)
+	for i = 1, n do
+		local t = i / n
+		local sag = math.sin(t * math.pi) * -1.15
+		local p = Vector3.new(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t + sag, z1 + (z2 - z1) * t)
+		beam(world, "BuntingRope", prev, p, 0.07, Color3.fromRGB(70, 58, 46), Enum.Material.SmoothPlastic, false)
+		if i < n then
+			local flag = wedge(world, "BuntingFlag", Vector3.new(0.08, 0.8, 0.68), p + Vector3.new(0, -0.42, 0),
+				cols[1 + (i % 4)], Enum.Material.SmoothPlastic, false, Vector3.new(0, 90, 0))
+			table.insert(anim.flags, { p = flag, base = flag.CFrame, ph = i * 0.7 })
+		end
+		prev = p
+	end
+end
+
+local function makeDeck(name, width, z1, z2, deckTopY, color, area, spotColor, spotXs, spotZs, railColor)
+	local depth = z2 - z1
+	local cz = (z1 + z2) / 2
+	part(world, name, Vector3.new(width, 1, depth), Vector3.new(0, deckTopY - 0.5, cz), color, Enum.Material.WoodPlanks)
+	-- edge beams + plank seams + centre runner
+	for _, side in ipairs({ -1, 1 }) do
+		part(world, "DeckEdge", Vector3.new(0.8, 1.15, depth), Vector3.new(side * (width / 2 - 0.4), deckTopY - 0.45, cz),
+			WOOD_DARK, Enum.Material.Wood, false)
+	end
+	part(world, "DeckRunner", Vector3.new(4.2, 0.14, depth), Vector3.new(0, deckTopY + 0.06, cz),
+		Color3.fromRGB(178, 62, 58), Enum.Material.SmoothPlastic, false, 0.12)
+	for _, side in ipairs({ -1, 1 }) do
+		part(world, "RunnerBorder", Vector3.new(0.34, 0.16, depth), Vector3.new(side * 1.95, deckTopY + 0.07, cz),
+			Color3.fromRGB(240, 220, 180), Enum.Material.SmoothPlastic, false, 0.3)
+	end
+	-- plank-grain surface: staggered board rows (jittered shades), grain
+	-- streaks, knots and nail heads -- the deck reads as boards, not a slab
+	local rowI = 0
+	for z = z1 + 1.1, z2 - 0.6, 2.2 do
+		rowI = rowI + 1
+		local segs = math.max(3, math.floor(width / 7)) -- R2: no 9-15 stud slabs on wide decks
+		for sg = 0, segs - 1 do
+			local segW = (width - 1.2) / segs
+			local sx = -(width - 1.2) / 2 + segW * (sg + 0.5)
+			-- Round 4: deep platform is grey metal; the wood tone spread
+			-- read as one flat field in the arrival eye. Wider spread +
+			-- rivets (below) make it read as riveted plate.
+			local tone = area == "deep" and (0.60 + ((rowI * 3 + sg * 7) % 5) * 0.17)
+				or (0.78 + ((rowI * 3 + sg * 7) % 5) * 0.11)
+			local boardCol = Color3.new(math.clamp(color.R * tone, 0, 1), math.clamp(color.G * tone, 0, 1), math.clamp(color.B * tone, 0, 1))
+			local board = part(world, "DeckBoard", Vector3.new(segW - 0.14, 0.13, 2.02),
+				Vector3.new(sx, deckTopY + 0.045, z), boardCol, Enum.Material.WoodPlanks, false)
+			board.CanQuery = false
+			if area == "deep" and (rowI + sg) % 2 == 0 then
+				for _, rx in ipairs({ -segW / 2 + 0.55, segW / 2 - 0.55 }) do
+					local rivet = cyl(world, "DeckRivet", 0.1, 0.34,
+						Vector3.new(sx + rx, deckTopY + 0.14, z),
+						Color3.fromRGB(58, 64, 78), Enum.Material.Metal, false)
+					rivet.CanQuery = false
+				end
+			end
+			if (rowI + sg) % 4 == 0 then -- grain streak (W2 trim) along the board
+				local gr = part(world, "DeckGrain", Vector3.new(segW * rng:NextNumber(0.25, 0.45), 0.04, 0.09),
+					Vector3.new(sx + rng:NextNumber(-1.4, 1.4), deckTopY + 0.115, z + rng:NextNumber(-0.6, 0.6)),
+					WOOD, Enum.Material.Wood, false, 0.72) -- R2: grain whispers, not sticks
+				gr.CanQuery = false
+			end
+			if (rowI * 2 + sg) % 7 == 0 then -- knot (W2 trim)
+				local knot = cyl(world, "DeckKnot", 0.06, rng:NextNumber(0.4, 0.62),
+					Vector3.new(sx + rng:NextNumber(-2, 2), deckTopY + 0.12, z + rng:NextNumber(-0.5, 0.5)),
+					Color3.fromRGB(88, 60, 36), Enum.Material.Wood, false)
+				knot.CanQuery = false
+			end
+		end
+	end
+	for z = z1 + 2, z2 - 1, 4 do
+		part(world, "PlankLine", Vector3.new(width - 0.6, 0.12, 0.5),
+			Vector3.new(0, deckTopY + 0.05, z), WOOD_DARK, Enum.Material.Wood, false)
+	end
+	-- support posts with cross braces + foam rings
+	for z = z1 + 3, z2, 10.5 do
+		local postXs = { -(width / 2 - 0.9), width / 2 - 0.9 }
+		if width > 24 then table.insert(postXs, 2, 0) end -- centre row: no sag look
+		for _, px in ipairs(postXs) do
+			cyl(world, "PierPost", 6.4, 1.35, Vector3.new(px, deckTopY - 3.4, z), WOOD_DARK, Enum.Material.Wood)
+			cyl(world, "PostWrap", 0.42, 1.52, Vector3.new(px, deckTopY - 1.15, z),
+				Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false) -- rope wrap under deck
+			cyl(world, "PostTideBand", 0.8, 1.46, Vector3.new(px, -1.85, z),
+				Color3.fromRGB(72, 96, 74), Enum.Material.SmoothPlastic, false) -- algae tide line
+			for bi = 1, 2 do -- barnacle clusters at the waterline
+				local bang = rng:NextNumber(0, 6.28)
+				ball(world, "Barnacle", Vector3.new(0.42, 0.34, 0.42),
+					Vector3.new(px + math.cos(bang) * 0.72, -2.05 + bi * 0.22, z + math.sin(bang) * 0.72),
+					Color3.fromRGB(226, 222, 208), Enum.Material.SmoothPlastic, false)
+			end
+			local ring = cyl(world, "FoamRing", 0.16, 3.4, Vector3.new(px, -2.16, z),
+				Color3.fromRGB(242, 250, 255), Enum.Material.SmoothPlastic, false)
+			ring.Transparency = 0.4
+			ring.CanQuery = false
+			local ring2 = cyl(world, "FoamRingOuter", 0.12, 5.1, Vector3.new(px, -2.2, z),
+				Color3.fromRGB(242, 250, 255), Enum.Material.SmoothPlastic, false)
+			ring2.Transparency = 0.62
+			ring2.CanQuery = false
+		end
+		beam(world, "PierBrace", Vector3.new(-(width / 2 - 0.9), deckTopY - 4.6, z),
+			Vector3.new(width / 2 - 0.9, deckTopY - 1.2, z), 0.42, WOOD_DARK, Enum.Material.Wood, false)
+	end
+	-- two-height rails + posts; invisible wall above stops swimming/gate bypass
+	for _, side in ipairs({ -1, 1 }) do
+		local rx = side * (width / 2 - 0.32)
+		part(world, "RailTop", Vector3.new(0.5, 0.5, depth), Vector3.new(rx, deckTopY + 2.15, cz), railColor, Enum.Material.Wood)
+		part(world, "RailMid", Vector3.new(0.34, 0.34, depth), Vector3.new(rx, deckTopY + 1.15, cz), railColor, Enum.Material.Wood, false)
+		local prevPostZ = nil
+		for z = z1 + 2, z2, 10 do
+			cyl(world, "RailPost", 2.15, 0.5, Vector3.new(rx, deckTopY + 1.07, z), railColor, Enum.Material.Wood)
+			ball(world, "RailCap", Vector3.new(0.62, 0.62, 0.62), Vector3.new(rx, deckTopY + 2.55, z), WOOD_LIGHT, Enum.Material.Wood, false)
+			cyl(world, "RailWrap", 0.26, 0.64, Vector3.new(rx, deckTopY + 1.72, z),
+				Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+			if prevPostZ then -- sagging rope between posts, under the top rail
+				local a = Vector3.new(rx, deckTopY + 1.72, prevPostZ)
+				local b = Vector3.new(rx, deckTopY + 1.72, z)
+				local prev = a
+				for ri = 1, 4 do
+					local t = ri / 4
+					local p = a:Lerp(b, t) + Vector3.new(0, math.sin(t * math.pi) * -0.42, 0)
+					beam(world, "RailRope", prev, p, 0.13, Color3.fromRGB(206, 182, 132), Enum.Material.SmoothPlastic, false)
+					if ri == 2 then ball(world, "RailBulb", Vector3.new(0.52, 0.66, 0.52), p + Vector3.new(0, -0.42, 0), Color3.fromRGB(255, 206, 110), Enum.Material.Neon, false) end
+					prev = p
+				end
+			end
+			prevPostZ = z
+		end
+		local wall = part(world, "SideWall", Vector3.new(0.6, 7, depth),
+			Vector3.new(side * (width / 2 + 0.25), deckTopY + 3.5, cz),
+			Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, true, 1)
+		wall.CanQuery = false
+	end
+	for _, z in ipairs(spotZs) do
+		for _, x in ipairs(spotXs) do makeSpot(x, deckTopY, z, area, spotColor) end
+	end
+end
+
+do -- pier entrance arch: spawn-view focal point (layout unchanged)
+	for _, ax in ipairs({ -13.2, 13.2 }) do
+		cyl(world, "PierArchPost", 12.5, 1.5, Vector3.new(ax, 6.2, 3), WOOD_DARK, Enum.Material.Wood, true)
+		cyl(world, "PierArchWrap", 0.6, 1.75, Vector3.new(ax, 10.8, 3), Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+		ball(world, "PierArchLantern", Vector3.new(1.35, 1.55, 1.35), Vector3.new(ax * 0.9, 9.4, 3), Color3.fromRGB(255, 196, 90), Enum.Material.Neon, false)
+	end
+	beam(world, "PierArchBeam", Vector3.new(-14, 12.2, 3), Vector3.new(14, 12.2, 3), 1.15, WOOD_DARK, Enum.Material.Wood, false)
+	for i = 0, 10 do
+		local ax = -11 + i * 2.2; local sag = 11.5 - math.sin(i / 10 * math.pi) * 1.3
+		ball(world, "PierStringBulb", Vector3.new(0.6, 0.76, 0.6), Vector3.new(ax, sag, 3), Color3.fromRGB(255, 214, 120), Enum.Material.Neon, false)
+		wedge(world, "PierPennant", Vector3.new(1.0, 1.35, 0.16), Vector3.new(ax + 1.1, sag - 0.6, 3),
+			({ Color3.fromRGB(226, 72, 64), Color3.fromRGB(250, 190, 70), Color3.fromRGB(70, 190, 210), Color3.fromRGB(120, 210, 130) })[1 + (i % 4)],
+			Enum.Material.SmoothPlastic, false, Vector3.new(180, 90, 0))
+	end
+end
+makeDeck("SunnyPier", 28, 2, 64, 0.6, WOOD, "start",
+	Color3.fromRGB(80, 220, 255), { -10, 10 }, { 12, 27, 42, 57 }, WOOD_DARK)
+makeDeck("SunsetDock", 34, 68, 118, 0.6, WOOD_SUNSET, "sunset",
+	Color3.fromRGB(255, 160, 70), { -13.5, 13.5 }, { 78, 93, 108 }, Color3.fromRGB(120, 70, 40))
+makeDeck("DeepPlatform", 46, 122, 172, 0.8, Color3.fromRGB(112, 118, 130), "deep",
+	Color3.fromRGB(190, 110, 255), { -18.5, 18.5 }, { 132, 147, 162 }, Color3.fromRGB(80, 86, 100))
+-- extra staggered Sunny spots between the main rows (11 total on Sunny)
+makeSpot(-10, 0.6, 19.5, "start", Color3.fromRGB(80, 220, 255))
+makeSpot(10, 0.6, 34.5, "start", Color3.fromRGB(80, 220, 255))
+makeSpot(-10, 0.6, 49.5, "start", Color3.fromRGB(80, 220, 255))
+do -- hero first spot (10,12): the spot the tutorial sends you to, dressed
+	local hx, hz, hy = 13.15, 7.6, 0.6
+	part(world, "HeroCooler", Vector3.new(2.3, 1.5, 1.6), Vector3.new(hx, hy + 0.75, hz),
+		Color3.fromRGB(64, 150, 190), Enum.Material.SmoothPlastic, false, 0, Vector3.new(0, -14, 0))
+	part(world, "HeroCoolerLid", Vector3.new(2.45, 0.42, 1.75), Vector3.new(hx, hy + 1.68, hz),
+		CREAM, Enum.Material.SmoothPlastic, false, 0, Vector3.new(0, -14, 0))
+	beam(world, "HeroCoolerHandle", Vector3.new(hx - 0.9, hy + 1.9, hz), Vector3.new(hx, hy + 2.45, hz), 0.14,
+		Color3.fromRGB(240, 240, 235), Enum.Material.SmoothPlastic, false)
+	beam(world, "HeroCoolerHandle", Vector3.new(hx, hy + 2.45, hz), Vector3.new(hx + 0.9, hy + 1.9, hz), 0.14,
+		Color3.fromRGB(240, 240, 235), Enum.Material.SmoothPlastic, false)
+	for i = 0, 2 do -- woven fish basket rings
+		cyl(world, "HeroBasket", 0.5, 1.9 - i * 0.22, Vector3.new(hx - 0.4, hy + 0.3 + i * 0.48, hz + 2.6),
+			i % 2 == 0 and Color3.fromRGB(196, 158, 96) or Color3.fromRGB(172, 134, 76), Enum.Material.Wood, false)
+	end
+	ball(world, "HeroBasketFish", Vector3.new(0.55, 0.45, 1.7), Vector3.new(hx - 0.4, hy + 1.75, hz + 2.6),
+		SPECIES_COLOR.Koi, Enum.Material.SmoothPlastic, false)
+	wedge(world, "HeroBasketFishTail", Vector3.new(0.6, 0.65, 0.7), Vector3.new(hx - 0.4, hy + 1.8, hz + 3.65),
+		SPECIES_COLOR.Koi, Enum.Material.SmoothPlastic, false, Vector3.new(0, 180, 0))
+	beam(world, "HeroRodRest", Vector3.new(hx + 0.7, hy, hz + 2.2), Vector3.new(hx + 0.7, hy + 2.1, hz + 2.2), 0.2,
+		WOOD_DARK, Enum.Material.Wood, false)
+	beam(world, "HeroRodRestFork", Vector3.new(hx + 0.7, hy + 2.1, hz + 2.2), Vector3.new(hx + 0.35, hy + 2.75, hz + 2.2), 0.14,
+		WOOD_DARK, Enum.Material.Wood, false)
+	beam(world, "HeroRodRestFork", Vector3.new(hx + 0.7, hy + 2.1, hz + 2.2), Vector3.new(hx + 1.05, hy + 2.75, hz + 2.2), 0.14,
+		WOOD_DARK, Enum.Material.Wood, false)
+	local heroSign = part(world, "HeroSpotSign", Vector3.new(3.6, 1.9, 0.3), Vector3.new(12.9, hy + 2.6, 5.4),
+		Color3.fromRGB(70, 110, 120), Enum.Material.WoodPlanks, false, 0, Vector3.new(0, -24, 0))
+	sign(heroSign, "SPOT No.1\nGold band = deep water", Color3.fromRGB(190, 240, 255), 0.3, 150, 1.9)
+	cyl(world, "HeroSpotSignPost", 2.2, 0.4, Vector3.new(12.9, hy + 1.0, 5.4), WOOD_DARK, Enum.Material.Wood, false)
+end
+do -- foam lace scallops lapping both sides of Sunny Pier (hero water edge)
+	for side = -1, 1, 2 do
+		for i = 0, 17 do
+			local fz = 4 + i * 3.4 + ((i % 2) * 0.8)
+			local lace = ball(world, "FoamLace", Vector3.new(2.6 + (i % 3) * 0.7, 0.32, 1.7),
+				Vector3.new(side * (15.2 + (i % 2) * 0.9), -2.14, fz),
+				Color3.fromRGB(244, 252, 255), Enum.Material.SmoothPlastic, false, 0.38)
+			lace.CanQuery = false; lace.CastShadow = false
+		end
+	end
+end
+-- deep platform: metal plate seams, end rail/wall, end spots facing open sea
+for z = 126, 170, 8 do
+	part(world, "PlateSeam", Vector3.new(45, 0.12, 0.45), Vector3.new(0, 0.86, z),
+		Color3.fromRGB(74, 80, 94), Enum.Material.Metal, false)
+end
+part(world, "EndRail", Vector3.new(46, 0.5, 0.5), Vector3.new(0, 2.95, 171.7), Color3.fromRGB(80, 86, 100), Enum.Material.Metal)
+part(world, "EndRailMid", Vector3.new(46, 0.34, 0.34), Vector3.new(0, 1.95, 171.7), Color3.fromRGB(80, 86, 100), Enum.Material.Metal, false)
+local endWall = part(world, "EndWall", Vector3.new(46, 7, 0.6), Vector3.new(0, 4.3, 172.2),
+	Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, true, 1)
+endWall.CanQuery = false
+for _, x in ipairs({ -14, 0, 14 }) do makeSpot(x, 0.8, 168, "deep", Color3.fromRGB(190, 110, 255)) end
+-- total spots: 11 + 6 + 6 + 3 = 26
+
+-- pier dressing: benches, crates, barrels, rope coils, life rings, bunting, lamps
+local function bench(x, z, rotY)
+	local g = CFrame.new(x, 0.6, z) * CFrame.Angles(0, math.rad(rotY), 0)
+	local function bp(name, size, off, color)
+		local cf = g * CFrame.new(off)
+		local p = part(world, name, size, cf.Position, color, Enum.Material.WoodPlanks, false)
+		p.CFrame = cf
+		return p
+	end
+	for si = -1, 1 do
+		bp("BenchSlat", Vector3.new(4.6, 0.3, 0.42), Vector3.new(0, 1.05, si * 0.52), WOOD_LIGHT)
+		bp("BenchBackSlat", Vector3.new(4.6, 0.34, 0.24), Vector3.new(0, 1.95 + si * 0.44, 0.72), WOOD_LIGHT)
+	end
+	bp("BenchBackPost", Vector3.new(0.32, 1.5, 0.3), Vector3.new(-2.0, 1.75, 0.72), WOOD_DARK)
+	bp("BenchBackPost", Vector3.new(0.32, 1.5, 0.3), Vector3.new(2.0, 1.75, 0.72), WOOD_DARK)
+	bp("BenchLeg", Vector3.new(0.4, 1.05, 1.3), Vector3.new(-1.9, 0.52, 0), WOOD_DARK)
+	bp("BenchLeg", Vector3.new(0.4, 1.05, 1.3), Vector3.new(1.9, 0.52, 0), WOOD_DARK)
+end
+bench(-11.8, 20, 90); bench(11.8, 35, -90); bench(-11.8, 50, 90)
+bench(-15.2, 86, 90); bench(15.2, 101, -90)
+crate(11.6, 1.55, 8.5, 2.5, 12); crate(-11.8, 1.55, 61, 2.5, -20)
+barrel(11.8, 2.1, 60.5); barrel(-15.2, 2.1, 71.5, Color3.fromRGB(190, 110, 60)); barrel(15.2, 2.1, 114.5)
+for _, rp in ipairs({ { -11.6, 0.75, 31 }, { 15.0, 0.75, 82 }, { -20.4, 0.95, 138 } }) do
+	local coil = cyl(world, "RopeCoil", 0.42, 2.1, Vector3.new(rp[1], rp[2], rp[3]),
+		Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+	cyl(world, "RopeCoilTop", 0.36, 1.45, Vector3.new(rp[1], rp[2] + 0.36, rp[3]),
+		Color3.fromRGB(206, 182, 132), Enum.Material.SmoothPlastic, false)
+end
+boardSign(11.8, 4.6, 6, "SUNNY PIER", Color3.fromRGB(170, 235, 255), -14, 9)
+-- sign() boards sit on posts at deck height: nudge handled by boardSign y base 0
+lamp(-12.6, 0.6, 20); lamp(12.6, 0.6, 35, nil, false); lamp(-12.6, 0.6, 50)
+lamp(-15.6, 0.6, 85); lamp(15.6, 0.6, 100, nil, false)
+lamp(-21.6, 0.8, 140); lamp(21.6, 0.8, 155, nil, false)
+bunting(-12.6, 6.1, 20, 12.6, 6.1, 35)
+bunting(12.6, 6.1, 35, -12.6, 6.1, 50)
+bunting(-15.6, 6.1, 85, 15.6, 6.1, 100)
+
+-- sunset dock dressing: tiki torches, hut, net rack
+local function tikiTorch(x, z, lit)
+	cyl(world, "TorchPole", 5.4, 0.42, Vector3.new(x, 3.3, z), WOOD_DARK, Enum.Material.Wood)
+	cyl(world, "TorchBasket", 1.15, 1.15, Vector3.new(x, 6.3, z), Color3.fromRGB(120, 86, 50), Enum.Material.Wood, false)
+	local flame = ball(world, "TorchFlame", Vector3.new(0.95, 1.5, 0.95), Vector3.new(x, 7.35, z),
+		Color3.fromRGB(255, 160, 60), Enum.Material.Neon, false, 0.15)
+	if lit ~= false and lampCount < 14 then
+		lampCount = lampCount + 1
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 170, 90)
+		light.Brightness = 1.2
+		light.Range = 15 -- W4 range trim
+		light.Parent = flame
+	end
+	table.insert(anim.flags, { p = flame, base = flame.CFrame, ph = x, flame = true })
+end
+tikiTorch(-15.6, 74); tikiTorch(15.6, 88, false); tikiTorch(-15.6, 104); tikiTorch(15.6, 114, false)
+do -- sunset hut
+	local hx, hz = -12.5, 114.6
+	part(world, "HutWalls", Vector3.new(7.5, 5.6, 6.5), Vector3.new(hx, 3.4, hz), Color3.fromRGB(222, 188, 140), Enum.Material.WoodPlanks)
+	part(world, "HutDoor", Vector3.new(2.2, 4.2, 0.35), Vector3.new(hx + 3.85, 2.7, hz), WOOD_DARK, Enum.Material.Wood, false, 0, Vector3.new(0, 90, 0))
+	part(world, "HutWindow", Vector3.new(0.35, 2, 2.4), Vector3.new(hx + 3.85, 4.2, hz - 2), Color3.fromRGB(255, 224, 150), Enum.Material.Neon, false, 0.15)
+	wedge(world, "HutRoof", Vector3.new(9.4, 3.4, 5.2), Vector3.new(hx, 7.9, hz - 2.2), Color3.fromRGB(176, 132, 74), Enum.Material.Grass, true, Vector3.new(0, 0, 0))
+	wedge(world, "HutRoof", Vector3.new(9.4, 3.4, 5.2), Vector3.new(hx, 7.9, hz + 2.2), Color3.fromRGB(186, 142, 82), Enum.Material.Grass, true, Vector3.new(0, 180, 0))
+end
+do -- drying net rack
+	for _, dx in ipairs({ -3.4, 3.4 }) do
+		part(world, "NetPost", Vector3.new(0.4, 5.4, 0.4), Vector3.new(15.0 + dx * 0.2, 3.3, 72.5 + dx), WOOD_DARK, Enum.Material.Wood)
+	end
+	beam(world, "NetBar", Vector3.new(14.3, 5.9, 69.1), Vector3.new(15.7, 5.9, 75.9), 0.3, WOOD_DARK, Enum.Material.Wood, false)
+	local net = part(world, "DryingNet", Vector3.new(0.14, 3.6, 6.4), Vector3.new(15.0, 4.0, 72.5),
+		Color3.fromRGB(210, 200, 170), Enum.Material.SmoothPlastic, false, 0.55)
+	net.CanQuery = false
+	for i = 1, 3 do
+		ball(world, "NetFloat", Vector3.new(0.55, 0.55, 0.55), Vector3.new(15.0, 5.75, 70.1 + i * 1.7),
+			Color3.fromRGB(250, 190, 70), Enum.Material.SmoothPlastic, false)
+	end
+end
+boardSign(14.8, 4.6, 72, "SUNSET DOCK\nRarer fish here", Color3.fromRGB(255, 205, 150), -14, 10)
+
+-- deep platform dressing: containers, crane, antenna
+local function container(x, z, color, rotY)
+	local g = CFrame.new(x, 0.8, z) * CFrame.Angles(0, math.rad(rotY), 0)
+	local bodyCf = g * CFrame.new(0, 2.6, 0)
+	local body = part(world, "Container", Vector3.new(11, 5.2, 5), bodyCf.Position, color, Enum.Material.Metal, true)
+	body.CFrame = bodyCf
+	for i = -4, 4 do
+		local cf = g * CFrame.new(i * 1.2, 2.6, 2.56)
+		local rib = part(world, "ContainerRib", Vector3.new(0.5, 5.2, 0.22), cf.Position, color, Enum.Material.Metal, false)
+		rib.CFrame = cf
+	end
+	local doorCf = g * CFrame.new(5.56, 2.6, 0)
+	local door = part(world, "ContainerDoor", Vector3.new(0.25, 4.6, 4.4), doorCf.Position,
+		Color3.fromRGB(60, 64, 74), Enum.Material.Metal, false)
+	door.CFrame = doorCf
+end
+container(-16.5, 125.2, Color3.fromRGB(70, 140, 190), 0)
+container(16.5, 125.2, Color3.fromRGB(220, 120, 60), 0)
+container(-20.0, 139.5, Color3.fromRGB(80, 170, 120), 90)
+do -- harbour crane with hook + crate load
+	local cx, cz = 20.5, 143
+	cyl(world, "CraneBase", 2.2, 4.6, Vector3.new(cx, 1.9, cz), Color3.fromRGB(90, 96, 110), Enum.Material.Metal)
+	part(world, "CraneMast", Vector3.new(1.4, 17, 1.4), Vector3.new(cx, 10.5, cz), Color3.fromRGB(240, 180, 60), Enum.Material.Metal)
+	beam(world, "CraneArm", Vector3.new(cx, 18.6, cz), Vector3.new(cx - 13, 21.5, cz), 1.0, Color3.fromRGB(240, 180, 60), Enum.Material.Metal, false)
+	beam(world, "CraneBrace", Vector3.new(cx, 14, cz), Vector3.new(cx - 9, 20.4, cz), 0.4, Color3.fromRGB(200, 150, 50), Enum.Material.Metal, false)
+	beam(world, "CraneCable", Vector3.new(cx - 12.4, 21.3, cz), Vector3.new(cx - 12.4, 12.5, cz), 0.14, Color3.fromRGB(50, 52, 60), Enum.Material.Metal, false)
+	crate(cx - 12.4, 10.6, cz, 3.6, 8)
+	part(world, "CraneCab", Vector3.new(3, 3, 3), Vector3.new(cx - 1.8, 16.4, cz), Color3.fromRGB(70, 130, 170), Enum.Material.Metal, false)
+	part(world, "CraneCabGlass", Vector3.new(2.6, 1.5, 0.3), Vector3.new(cx - 3.35, 16.9, cz), Color3.fromRGB(190, 230, 250), Enum.Material.Neon, false, 0.2, Vector3.new(0, 90, 0))
+end
+boardSign(19, 4.8, 152, "DEEP SEA PLATFORM\nBest fish in the game", Color3.fromRGB(225, 190, 255), -14, 8)
+
+-- gates: arch frame + translucent barrier (client opens collision per player)
+local function makeGate(z, width, area, text)
+	for _, side in ipairs({ -1, 1 }) do
+		local filler = part(world, "GateFiller", Vector3.new(30, 10, 1), Vector3.new(side * (width / 2 + 15), 3.5, z),
+			Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, true, 1)
+		filler.CanQuery = false
+		cyl(world, "GatePost", 10.5, 1.25, Vector3.new(side * (width / 2 - 0.6), 5.2, z), WOOD_DARK, Enum.Material.Wood)
+		cyl(world, "GatePostWrap", 0.5, 1.45, Vector3.new(side * (width / 2 - 0.6), 8.6, z),
+			Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+		ball(world, "GatePostCap", Vector3.new(1.5, 1.5, 1.5), Vector3.new(side * (width / 2 - 0.6), 10.9, z),
+			Color3.fromRGB(255, 200, 90), Enum.Material.Neon, false)
+	end
+	part(world, "GateBeam", Vector3.new(width + 1.6, 1.2, 1.2), Vector3.new(0, 10.1, z), WOOD_DARK, Enum.Material.Wood, false)
+	local gate = part(gatesFolder, "Gate_" .. area, Vector3.new(width, 8.6, 1),
+		Vector3.new(0, 4.9, z), Color3.fromRGB(255, 110, 70), Enum.Material.Neon, true, 0.38)
+	sign(gate, text, Color3.fromRGB(255, 226, 180), 7.6, 340)
+	-- W3 spawn-eye: vertical slats + mid rail so the translucent gate reads
+	-- as a gate from spawn, not a flat red wall (painter render critique)
+	for i = -3, 3 do
+		part(world, "GateSlat", Vector3.new(0.55, 8.6, 0.3), Vector3.new(i * width / 7, 4.9, z - 0.65),
+			WOOD_DARK, Enum.Material.Wood, false)
+	end
+	part(world, "GateMidRail", Vector3.new(width, 0.55, 0.3), Vector3.new(0, 4.9, z - 0.65),
+		WOOD_DARK, Enum.Material.Wood, false)
+	local gp = Instance.new("ProximityPrompt")
+	gp.Name = "UnlockPrompt"; gp.ActionText = "Unlock"; gp.ObjectText = text
+	gp.KeyboardKeyCode = Enum.KeyCode.E; gp.HoldDuration = 0.6; gp.MaxActivationDistance = 14
+	gp.RequiresLineOfSight = false; gp.Parent = gate
+	table.insert(gatePrompts, { prompt = gp, area = area })
+	-- hanging lanterns on the arch
+	for _, dx in ipairs({ -width / 4, width / 4 }) do
+		beam(world, "GateLanternCord", Vector3.new(dx, 9.5, z), Vector3.new(dx, 8.3, z), 0.09,
+			Color3.fromRGB(60, 50, 40), Enum.Material.SmoothPlastic, false)
+		ball(world, "GateLantern", Vector3.new(0.95, 1.15, 0.95), Vector3.new(dx, 7.7, z),
+			Color3.fromRGB(255, 190, 100), Enum.Material.Neon, false, 0.1)
+	end
+	-- W4 zone-arrival dressing (eye-render critique: bare board/grey field
+	-- past the gate): warm centre runner + edge stripes + planters, all
+	-- non-collidable / edge-placed so the walk corridor stays clear.
+	-- render iter2/3: a centre runner conflicted with the existing red
+	-- DeckRunner (painter + in-world); zone threshold stripes instead.
+	local threshCol = (area == "deep") and Color3.fromRGB(128, 96, 190)
+		or Color3.fromRGB(38, 128, 140)
+	local runnerY = (area == "deep") and 1.02 or 0.8
+	for i = 0, 2 do
+		part(world, "ArrivalThreshold", Vector3.new(width - 5 - i * 3, 0.14, 0.9),
+			Vector3.new(0, runnerY, z + 2.2 + i * 1.7), threshCol,
+			Enum.Material.Fabric, false)
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		local px = side * (width / 2 - 2.4)
+		cyl(world, "ArrivalPlanter", 1.5, 2.5, Vector3.new(px, runnerY + 0.63, z + 5.5),
+			Color3.fromRGB(150, 84, 54), Enum.Material.Brick, false)
+		ball(world, "ArrivalShrub", Vector3.new(2.6, 1.9, 2.6),
+			Vector3.new(px, runnerY + 2.18, z + 5.5), Color3.fromRGB(58, 138, 84),
+			Enum.Material.Grass, false)
+		ball(world, "ArrivalBloom", Vector3.new(0.55, 0.55, 0.55),
+			Vector3.new(px - side * 0.8, runnerY + 2.98, z + 4.8),
+			(area == "deep") and Color3.fromRGB(190, 150, 255)
+			or Color3.fromRGB(255, 150, 90), Enum.Material.Neon, false)
+		cyl(world, "ArrivalPlanter", 1.5, 2.5, Vector3.new(px, runnerY + 0.63, z + 13.5),
+			Color3.fromRGB(150, 84, 54), Enum.Material.Brick, false)
+		ball(world, "ArrivalShrub", Vector3.new(2.6, 1.9, 2.6),
+			Vector3.new(px, runnerY + 2.18, z + 13.5), Color3.fromRGB(66, 150, 90),
+			Enum.Material.Grass, false)
+	end
+end
+part(world, "GateBridge", Vector3.new(34, 1, 6), Vector3.new(0, 0.1, 66), WOOD, Enum.Material.WoodPlanks)
+part(world, "GateBridge", Vector3.new(46, 1, 6), Vector3.new(0, 0.2, 120), WOOD_SUNSET, Enum.Material.WoodPlanks)
+makeGate(66, 31, "sunset", "SUNSET DOCK\nHold E: unlock 1,200 coins")
+makeGate(120, 40, "deep", "DEEP SEA PLATFORM\nHold E: unlock 9,000 coins")
+
+
+-- WAVE 5 final detail (eye critique: flat boardwalk foreground from
+-- spawn, flat teal bait-shop back wall, flat grey deep platform):
+-- buoy/shell edge markers + crabs on the boardwalk, interior siding
+-- strips + hanging fish silhouettes in the bait shop, hazard chevrons
+-- + spot-guide discs + life-ring posts on the deep platform.
+-- All non-collidable decor, off the walk corridor / spot pads.
+do
+	for i = 0, 5 do
+		for _, sx in ipairs({ -6.4, 6.4 }) do
+			ball(world, "BoardwalkBuoy", Vector3.new(1.05, 1.05, 1.05),
+				Vector3.new(sx, 0.95, -30 + i * 6),
+				({ Color3.fromRGB(232, 92, 70), Color3.fromRGB(250, 240, 225),
+					Color3.fromRGB(70, 170, 190) })[i % 3 + 1],
+				Enum.Material.SmoothPlastic, false)
+		end
+	end
+	for _, cx in ipairs({ -7.8, 7.8 }) do
+		ball(world, "BoardwalkCrab", Vector3.new(1.7, 0.65, 1.25),
+			Vector3.new(cx, 0.62, -17), Color3.fromRGB(226, 110, 62),
+			Enum.Material.SmoothPlastic, false)
+		for _, ex in ipairs({ -0.35, 0.35 }) do
+			ball(world, "CrabEye", Vector3.new(0.3, 0.55, 0.3),
+				Vector3.new(cx + ex, 1.15, -16.55), Color3.fromRGB(40, 36, 34),
+				Enum.Material.SmoothPlastic, false)
+		end
+	end
+	for i = 0, 7 do -- bait-shop interior back-wall siding strips (sx=24, sz=-27)
+		part(world, "ShopSidingStrip", Vector3.new(0.5, 8.6, 0.18),
+			Vector3.new(17.2 + i * 1.95, 4.6, -33.52),
+			Color3.fromRGB(76, 148, 142), Enum.Material.WoodPlanks, false)
+	end
+	for i = 0, 4 do -- hanging fish silhouettes under the back beam
+		local fx = 19 + i * 2.6
+		beam(world, "FishString", Vector3.new(fx, 8.4, -33.1),
+			Vector3.new(fx, 7.35, -33.1), 0.07, Color3.fromRGB(60, 50, 40),
+			Enum.Material.SmoothPlastic, false)
+		ball(world, "HangingFish", Vector3.new(1.9, 0.85, 0.4),
+			Vector3.new(fx, 6.85, -33.1),
+			({ Color3.fromRGB(120, 190, 220), Color3.fromRGB(250, 170, 90),
+				Color3.fromRGB(190, 150, 255) })[i % 3 + 1],
+			Enum.Material.SmoothPlastic, false)
+		wedge(world, "HangingFishTail", Vector3.new(0.75, 0.95, 0.3),
+			Vector3.new(fx - 1.25, 6.85, -33.1), Color3.fromRGB(90, 150, 180),
+			Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, 90))
+	end
+	for i = 0, 4 do -- deep platform hazard chevrons flanking the runner
+		for _, sx in ipairs({ -8.5, 8.5 }) do
+			part(world, "DeepChevron", Vector3.new(3.4, 0.14, 1.0),
+				Vector3.new(sx, 0.92, 128 + i * 6),
+				i % 2 == 0 and Color3.fromRGB(250, 196, 70) or Color3.fromRGB(70, 76, 92),
+				Enum.Material.Metal, false, 0, Vector3.new(0, sx < 0 and 32 or -32, 0))
+		end
+		for _, sx in ipairs({ -4.2, 4.2 }) do
+			local gd = cyl(world, "DeepGuideDisc", 0.16, 1.5,
+				Vector3.new(sx, 0.94, 130 + i * 6), Color3.fromRGB(190, 150, 255),
+				Enum.Material.Neon, false)
+			gd.Transparency = 0.25
+		end
+	end
+	for _, sx in ipairs({ -18.5, 18.5 }) do
+		cyl(world, "LifeRingPost", 4.6, 0.5, Vector3.new(sx, 3.0, 134),
+			WOOD_DARK, Enum.Material.Wood, false)
+		cyl(world, "DeepLifeRing", 0.5, 2.5, Vector3.new(sx, 5.2, 134),
+			CREAM, Enum.Material.SmoothPlastic, false, Vector3.new(90, 0, 0))
+		for i = 0, 3 do
+			part(world, "DeepLifeRingStripe", Vector3.new(0.8, 0.8, 0.62),
+				Vector3.new(sx + math.cos(i * math.pi / 2) * 1.08, 5.2 + math.sin(i * math.pi / 2) * 1.08, 134),
+				Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
+		end
+	end
+end
+
+do -- R5 bait-shop boat corner (west wall, off the aisle): life ring + SS Sunny poster
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		ball(world, "ShopLifeRing", Vector3.new(0.5, 0.5, 0.5), Vector3.new(17.6, 6.4 + math.sin(a) * 1.05, -24 + math.cos(a) * 1.05), i % 2 == 0 and CREAM or Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
+	end
+	local poster = part(world, "BoatPoster", Vector3.new(0.22, 3.4, 4.6), Vector3.new(17.55, 5.6, -29.5), Color3.fromRGB(38, 128, 150), Enum.Material.WoodPlanks, false)
+	sign(poster, "SS SUNNY\nMoored at Sunny Pier\nFish from the pier!", Color3.fromRGB(255, 236, 180), 0.1, 200, 2.6)
+	part(world, "BoatPosterHull", Vector3.new(0.3, 0.9, 3.4), Vector3.new(17.7, 4.6, -29.5), Color3.fromRGB(240, 120, 80), Enum.Material.Wood, false)
+	wedge(world, "BoatPosterBow", Vector3.new(0.3, 0.9, 1.3), Vector3.new(17.7, 4.6, -27.4), Color3.fromRGB(240, 120, 80), Enum.Material.Wood, false, Vector3.new(0, 180, 0))
+end
+-- bonus-zone marker (moved by server; x2 fish value in that zone)
+local bonusRing = cyl(world, "BonusRing", 0.4, 24, ZONE_CENTERS.start + Vector3.new(0, -0.7, 0),
+	Color3.fromRGB(255, 215, 70), Enum.Material.Neon, false)
+bonusRing.Transparency = 0.45
+bonusRing.CanQuery = false
+local bonusBeam = cyl(world, "BonusBeam", 46, 2.4, ZONE_CENTERS.start + Vector3.new(0, 22, 0),
+	Color3.fromRGB(255, 225, 120), Enum.Material.Neon, false)
+bonusBeam.Transparency = 0.86
+bonusBeam.CanQuery = false
+local bonusLabel = sign(bonusRing, "BONUS ZONE x2\nSunny Pier", Color3.fromRGB(255, 240, 170), 9, 300)
+
+---------------------------------------------------------------- boats (bobbing)
+local function makeBoat(x, z, yawDeg, hullColor, sailColor, withCabin)
+	local model = Instance.new("Model")
+	model.Name = "Boat"
+	model.Parent = world
+	local base = CFrame.new(x, -1.7, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local parts = {}
+	local function bp(name, size, off, color, material, shape, rot)
+		local cf = base * CFrame.new(off) * (rot or CFrame.new())
+		local p = part(model, name, size, cf.Position, color, material or Enum.Material.Wood, false, 0, nil, shape)
+		p.CFrame = cf
+		table.insert(parts, { p = p, off = CFrame.new(off) * (rot or CFrame.new()) })
+		return p
+	end
+	local function bw(name, size, off, color, rot)
+		local cf = base * CFrame.new(off) * (rot or CFrame.new())
+		local p = wedge(model, name, size, cf.Position, color, Enum.Material.Wood, false)
+		p.CFrame = cf
+		table.insert(parts, { p = p, off = CFrame.new(off) * (rot or CFrame.new()) })
+		return p
+	end
+	-- hull: stern box + tapered bow wedge + rim + deck + stripe
+	bp("BoatHull", Vector3.new(5.2, 2.6, 9), Vector3.new(0, 0, 1.6), hullColor, Enum.Material.Wood)
+	bw("BoatBow", Vector3.new(5.2, 2.6, 4.6), Vector3.new(0, 0, -5.2), hullColor, CFrame.Angles(0, math.rad(180), 0))
+	bp("BoatStripe", Vector3.new(5.45, 0.7, 9.2), Vector3.new(0, 0.75, 1.6), CREAM, Enum.Material.SmoothPlastic)
+	bp("BoatDeck", Vector3.new(4.5, 0.4, 10.5), Vector3.new(0, 1.45, 0.4), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	bp("BoatRimL", Vector3.new(0.45, 0.7, 11), Vector3.new(-2.45, 1.75, 0.4), WOOD_DARK, Enum.Material.Wood)
+	bp("BoatRimR", Vector3.new(0.45, 0.7, 11), Vector3.new(2.45, 1.75, 0.4), WOOD_DARK, Enum.Material.Wood)
+	bp("BoatBench", Vector3.new(4.2, 0.35, 1.1), Vector3.new(0, 1.95, 3.6), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	bp("BoatBench", Vector3.new(4.2, 0.35, 1.1), Vector3.new(0, 1.95, -2.4), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	if withCabin then
+		bp("BoatCabin", Vector3.new(3.8, 2.6, 4.2), Vector3.new(0, 3.0, 3.4), CREAM, Enum.Material.WoodPlanks)
+		bp("BoatCabinRoof", Vector3.new(4.4, 0.45, 4.9), Vector3.new(0, 4.5, 3.4), hullColor, Enum.Material.Wood)
+		bp("BoatCabinGlass", Vector3.new(3.2, 1.3, 0.25), Vector3.new(0, 3.5, 1.22), Color3.fromRGB(170, 220, 245), Enum.Material.Neon)
+	end
+	-- mast, boom, triangular sails, rigging, flag, lantern
+	bp("BoatMast", Vector3.new(0.42, 12.5, 0.42), Vector3.new(0, 7.4, -0.6), WOOD_DARK, Enum.Material.Wood)
+	bp("BoatBoom", Vector3.new(0.34, 0.34, 6.4), Vector3.new(0, 3.1, 2.4), WOOD_DARK, Enum.Material.Wood)
+	local sail = bw("BoatSail", Vector3.new(0.22, 8.6, 5.6), Vector3.new(0, 7.6, 2.2), sailColor, CFrame.Angles(0, math.rad(180), 0))
+	sail.Material = Enum.Material.SmoothPlastic
+	sail.Transparency = 0.06
+	local jib = bw("BoatJib", Vector3.new(0.2, 7.2, 4.4), Vector3.new(0, 6.8, -3.1), sailColor, CFrame.Angles(0, 0, 0))
+	jib.Material = Enum.Material.SmoothPlastic
+	jib.Transparency = 0.06
+	bp("BoatFlag", Vector3.new(0.14, 1.0, 1.9), Vector3.new(0, 13.9, 0.45), hullColor, Enum.Material.SmoothPlastic)
+	bp("BoatLantern", Vector3.new(0.7, 0.85, 0.7), Vector3.new(0, 3.4, 5.9), Color3.fromRGB(255, 210, 120), Enum.Material.Neon)
+	bp("BoatCrate", Vector3.new(1.9, 1.4, 1.9), Vector3.new(-1.1, 2.35, 5.2), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	table.insert(anim.boats, { base = base, parts = parts, ph = rng:NextNumber(0, 6) })
+	return model
+end
+makeBoat(-33, 44, 24, Color3.fromRGB(196, 72, 60), CREAM, false)
+makeBoat(37, 94, -28, Color3.fromRGB(62, 112, 192), Color3.fromRGB(255, 236, 205), true)
+makeBoat(-43, 148, 14, Color3.fromRGB(70, 162, 112), CREAM, false)
+makeBoat(35, 184, -12, Color3.fromRGB(240, 170, 60), Color3.fromRGB(255, 240, 220), true)
+makeBoat(-31, 194, 40, Color3.fromRGB(150, 90, 180), CREAM, false)
+
+---------------------------------------------------------------- moored skiff decoration (round 5 build, Jan 1 no-drive)
+-- Detailed motor skiff moored east of Sunny Pier as decoration only:
+-- anchored parts, gentle bob in step(), no prompts, never boardable.
+do
+	local model = Instance.new("Model")
+	model.Name = "SunnySkiff"
+	model.Parent = world
+	pcall(function() model:SetAttribute("DriveableBoat", false); model:SetAttribute("DecorativeBoat", true) end)
+	VEH.model = model
+	local base = CFrame.new(VEH.pos) * CFrame.Angles(0, VEH.yaw, 0)
+	local HULL = Color3.fromRGB(38, 128, 150)
+	local HULL2 = Color3.fromRGB(28, 96, 122)
+	local TRIM = Color3.fromRGB(240, 196, 90)
+	local function bp(name, size, off, color, mat, collide, shape, rot, kind, center, transp)
+		local localCF = CFrame.new(off) * (rot or CFrame.new())
+		local cf = base * localCF
+		local p
+		if shape == "ball" then
+			p = ball(model, name, size, cf.Position, color, mat, collide, transp)
+		elseif shape == "wedge" then
+			p = wedge(model, name, size, cf.Position, color, mat, collide, nil, transp)
+		else
+			p = part(model, name, size, cf.Position, color, mat, collide, transp, nil, shape)
+		end
+		p.CFrame = cf
+		table.insert(VEH.parts, { p = p, localCF = localCF, kind = kind, center = center })
+		return p
+	end
+	-- hull: tapered bow wedge, flared sides, stern, waterline stripe, keel
+	bp("SkiffHull", Vector3.new(5.6, 2.4, 9.2), Vector3.new(0, 0.9, -1.4), HULL, Enum.Material.Wood, true)
+	bp("SkiffBow", Vector3.new(5.6, 2.4, 4.4), Vector3.new(0, 0.9, 5.4), HULL, Enum.Material.Wood, true, "wedge", CFrame.Angles(0, math.rad(180), 0))
+	bp("SkiffBowTip", Vector3.new(1.4, 1.7, 2.2), Vector3.new(0, 1.5, 7.2), HULL2, Enum.Material.Wood, true, "wedge", CFrame.Angles(0, math.rad(180), 0))
+	for _, sx in ipairs({ -1, 1 }) do
+		bp("SkiffSide", Vector3.new(0.55, 2.9, 11.6), Vector3.new(sx * 2.85, 1.35, 0.4), HULL2, Enum.Material.WoodPlanks, true, nil, CFrame.Angles(0, 0, math.rad(sx * -7)))
+		bp("SkiffStripe", Vector3.new(0.62, 0.55, 11.7), Vector3.new(sx * 2.98, 2.15, 0.4), TRIM, Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(0, 0, math.rad(sx * -7)))
+		bp("SkiffGunwale", Vector3.new(0.85, 0.42, 12.1), Vector3.new(sx * 3.05, 2.92, 0.4), WOOD_DARK, Enum.Material.Wood, true)
+		for i = 0, 4 do -- hull plank seams
+			bp("SkiffPlankLine", Vector3.new(0.14, 0.16, 11.4), Vector3.new(sx * 3.12, 0.55 + i * 0.52, 0.4), HULL2, Enum.Material.Wood, false)
+		end
+		for i = 0, 2 do -- rope fenders hanging on the pier side + far side
+			bp("SkiffFender", Vector3.new(0.85, 1.9, 0.85), Vector3.new(sx * 3.45, 1.7, -3.4 + i * 3.6), Color3.fromRGB(226, 220, 205), Enum.Material.Fabric, false, "ball")
+			bp("SkiffFenderRope", Vector3.new(0.12, 1.1, 0.12), Vector3.new(sx * 3.3, 2.85, -3.4 + i * 3.6), Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+		end
+	end
+	bp("SkiffStern", Vector3.new(5.9, 2.9, 0.6), Vector3.new(0, 1.45, -5.9), HULL2, Enum.Material.WoodPlanks, true)
+	bp("SkiffTransomTrim", Vector3.new(6.1, 0.45, 0.75), Vector3.new(0, 2.95, -5.9), WOOD_DARK, Enum.Material.Wood, false)
+	bp("SkiffKeel", Vector3.new(0.7, 0.9, 10.5), Vector3.new(0, -0.55, 0.2), HULL2, Enum.Material.Wood, false)
+	-- plank floor strips + bow deck triangle + cleats
+	for i = -2, 2 do
+		bp("SkiffFloor", Vector3.new(1.02, 0.22, 10.8), Vector3.new(i * 1.08, 1.32, 0.1), i % 2 == 0 and WOOD_LIGHT or WOOD, Enum.Material.WoodPlanks, true)
+	end
+	bp("SkiffBowDeck", Vector3.new(4.6, 0.35, 3.4), Vector3.new(0, 2.62, 5.2), WOOD_LIGHT, Enum.Material.WoodPlanks, true, "wedge", CFrame.Angles(0, math.rad(180), 0))
+	for _, cx in ipairs({ -2.4, 2.4 }) do
+		bp("SkiffCleat", Vector3.new(0.9, 0.28, 0.34), Vector3.new(cx, 3.28, 4.6), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false)
+		bp("SkiffCleat", Vector3.new(0.9, 0.28, 0.34), Vector3.new(cx, 3.28, -5.2), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false)
+	end
+	-- bench seats with slats + legs, stern bench, cooler + tackle + crates
+	for _, bz in ipairs({ 3.4, -3.9 }) do
+		for i = 0, 2 do
+			bp("SkiffBenchSlat", Vector3.new(5.0, 0.3, 0.52), Vector3.new(0, 2.25, bz - 0.62 + i * 0.62), WOOD_LIGHT, Enum.Material.WoodPlanks, true)
+		end
+		for _, lx in ipairs({ -2.2, 2.2 }) do
+			bp("SkiffBenchLeg", Vector3.new(0.42, 0.95, 1.7), Vector3.new(lx, 1.75, bz), WOOD_DARK, Enum.Material.Wood, false)
+		end
+	end
+	bp("SkiffCooler", Vector3.new(2.2, 1.5, 1.6), Vector3.new(-1.7, 2.2, -5.0), Color3.fromRGB(64, 150, 190), Enum.Material.SmoothPlastic, true)
+	bp("SkiffCoolerLid", Vector3.new(2.35, 0.4, 1.75), Vector3.new(-1.7, 3.12, -5.0), CREAM, Enum.Material.SmoothPlastic, false)
+	bp("SkiffTackle", Vector3.new(1.7, 0.95, 1.1), Vector3.new(1.8, 1.95, -4.9), Color3.fromRGB(196, 72, 60), Enum.Material.SmoothPlastic, true)
+	bp("SkiffTackleLid", Vector3.new(1.8, 0.3, 1.2), Vector3.new(1.8, 2.55, -4.9), Color3.fromRGB(160, 52, 44), Enum.Material.SmoothPlastic, false)
+	for i = 0, 2 do -- woven fish basket rings by the helm
+		bp("SkiffBasket", Vector3.new(0.46, 1.75 - i * 0.2, 1.75 - i * 0.2), Vector3.new(2.0, 1.68 + i * 0.44, 1.9), i % 2 == 0 and Color3.fromRGB(196, 158, 96) or Color3.fromRGB(172, 134, 76), Enum.Material.Wood, false, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(90)))
+	end
+	-- helm console: body, dash, gauges, windshield, wheel (steers visually)
+	bp("SkiffConsole", Vector3.new(3.4, 2.5, 1.5), Vector3.new(-0.9, 2.6, 1.55), CREAM, Enum.Material.SmoothPlastic, true)
+	bp("SkiffDash", Vector3.new(3.5, 0.5, 1.7), Vector3.new(-0.9, 3.95, 1.5), Color3.fromRGB(52, 62, 76), Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(math.rad(-12), 0, 0))
+	for i = 0, 2 do
+		bp("SkiffGauge", Vector3.new(0.16, 0.62, 0.62), Vector3.new(-1.9 + i * 1.0, 4.02, 0.78), i == 1 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(150, 225, 255), Enum.Material.Neon, false, Enum.PartType.Cylinder)
+	end
+	local shield = bp("SkiffWindshield", Vector3.new(3.6, 1.9, 0.16), Vector3.new(-0.9, 5.15, 2.05), Color3.fromRGB(170, 220, 245), Enum.Material.Glass, false, nil, CFrame.Angles(math.rad(-16), 0, 0), nil, nil, 0.32)
+	shield.CanQuery = false
+	bp("SkiffShieldFrame", Vector3.new(3.75, 0.28, 0.3), Vector3.new(-0.9, 6.05, 1.8), WOOD_DARK, Enum.Material.Wood, false, nil, CFrame.Angles(math.rad(-16), 0, 0))
+	local wheelCenter = Vector3.new(-0.9, 4.35, 0.62)
+	bp("SkiffWheelHub", Vector3.new(0.55, 0.55, 0.55), wheelCenter, WOOD_DARK, Enum.Material.Wood, false, "ball", nil, "wheel", wheelCenter)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		bp("SkiffWheelRim", Vector3.new(0.34, 0.34, 0.34), wheelCenter + Vector3.new(math.cos(a) * 0.95, math.sin(a) * 0.95, 0), WOOD, Enum.Material.Wood, false, "ball", nil, "wheel", wheelCenter)
+	end
+	for i = 0, 2 do
+		local a = i / 3 * math.pi
+		bp("SkiffWheelSpoke", Vector3.new(1.9, 0.2, 0.2), wheelCenter, WOOD_DARK, Enum.Material.Wood, false, nil, CFrame.Angles(0, 0, a), "wheel", wheelCenter)
+	end
+	bp("SkiffThrottle", Vector3.new(0.22, 1.15, 0.22), Vector3.new(0.95, 3.6, 1.15), Color3.fromRGB(52, 62, 76), Enum.Material.Metal, false, nil, CFrame.Angles(math.rad(-24), 0, 0))
+	bp("SkiffThrottleKnob", Vector3.new(0.42, 0.42, 0.42), Vector3.new(0.95, 4.18, 0.92), Color3.fromRGB(220, 70, 55), Enum.Material.SmoothPlastic, false, "ball")
+	-- canopy frame + striped top over the helm (shade, silhouette)
+	for _, px in ipairs({ -2.75, 2.75 }) do
+		for _, pz in ipairs({ -1.6, 2.5 }) do
+			bp("SkiffCanopyPost", Vector3.new(0.3, 4.6, 0.3), Vector3.new(px, 5.1, pz), WOOD_DARK, Enum.Material.Wood, false)
+		end
+	end
+	for i = 0, 5 do
+		bp("SkiffCanopy", Vector3.new(1.08, 0.22, 5.0), Vector3.new(-2.7 + i * 1.08, 7.5, 0.45), i % 2 == 0 and Color3.fromRGB(240, 120, 80) or CREAM, Enum.Material.Fabric, false, nil, CFrame.Angles(0, 0, math.rad(i < 3 and 4 or -4)))
+	end
+	-- mast light + pennant, bow/stern lanterns (neon only: no new PointLight)
+	bp("SkiffMast", Vector3.new(0.26, 3.6, 0.26), Vector3.new(0, 8.6, 2.5), WOOD_DARK, Enum.Material.Wood, false)
+	bp("SkiffMastLight", Vector3.new(0.62, 0.72, 0.62), Vector3.new(0, 10.55, 2.5), Color3.fromRGB(255, 220, 130), Enum.Material.Neon, false, "ball")
+	bp("SkiffPennant", Vector3.new(0.14, 0.85, 1.9), Vector3.new(0, 9.9, 1.55), Color3.fromRGB(240, 120, 80), Enum.Material.Fabric, false, "wedge", CFrame.Angles(0, 0, math.rad(180)))
+	bp("SkiffBowLantern", Vector3.new(0.6, 0.75, 0.6), Vector3.new(0, 3.6, 6.9), Color3.fromRGB(120, 255, 170), Enum.Material.Neon, false, "ball")
+	bp("SkiffSternLantern", Vector3.new(0.6, 0.75, 0.6), Vector3.new(2.55, 3.9, -5.9), Color3.fromRGB(255, 120, 100), Enum.Material.Neon, false, "ball")
+	bp("SkiffSternPost", Vector3.new(0.24, 1.5, 0.24), Vector3.new(2.55, 3.1, -5.9), WOOD_DARK, Enum.Material.Wood, false)
+	-- life ring on the console side + rope coils + rod holders with rods
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		bp("SkiffLifeRing", Vector3.new(0.42, 0.42, 0.42), Vector3.new(1.05, 3.1 + math.sin(a) * 0.85, 1.55 + math.cos(a) * 0.85), i % 2 == 0 and CREAM or Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false, "ball")
+	end
+	for _, rz in ipairs({ -2.2, 0.6 }) do
+		bp("SkiffRopeCoil", Vector3.new(0.34, 1.5, 1.5), Vector3.new(-2.15, 1.62, rz), Color3.fromRGB(206, 182, 132), Enum.Material.Fabric, false, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(90)))
+	end
+	for _, rx in ipairs({ -2.5, 2.5 }) do
+		bp("SkiffRodHolder", Vector3.new(0.4, 1.5, 0.4), Vector3.new(rx, 3.5, -4.6), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false, Enum.PartType.Cylinder, CFrame.Angles(math.rad(18), 0, math.rad(90)))
+		bp("SkiffRod", Vector3.new(0.13, 0.13, 6.4), Vector3.new(rx, 5.6, -6.6), Color3.fromRGB(90, 60, 40), Enum.Material.Wood, false, nil, CFrame.Angles(math.rad(38), 0, 0))
+		bp("SkiffRodTip", Vector3.new(0.3, 0.3, 0.3), Vector3.new(rx, 7.55, -8.55), Color3.fromRGB(255, 90, 70), Enum.Material.Neon, false, "ball")
+	end
+	-- outboard motor: cowling, shaft, fin, spinning prop, tiller
+	bp("SkiffMotor", Vector3.new(1.7, 2.3, 1.9), Vector3.new(0, 3.3, -6.85), Color3.fromRGB(44, 54, 68), Enum.Material.Metal, true, "wedge", CFrame.Angles(0, 0, 0))
+	bp("SkiffMotorStripe", Vector3.new(1.78, 0.5, 1.95), Vector3.new(0, 3.75, -6.85), TRIM, Enum.Material.SmoothPlastic, false)
+	bp("SkiffMotorCap", Vector3.new(1.45, 0.6, 1.6), Vector3.new(0, 4.65, -6.85), Color3.fromRGB(58, 70, 88), Enum.Material.Metal, false, "ball")
+	bp("SkiffMotorShaft", Vector3.new(0.55, 3.4, 0.8), Vector3.new(0, 0.9, -6.95), Color3.fromRGB(70, 80, 96), Enum.Material.Metal, false)
+	bp("SkiffMotorFin", Vector3.new(0.2, 1.1, 1.7), Vector3.new(0, -0.75, -6.8), Color3.fromRGB(70, 80, 96), Enum.Material.Metal, false, "wedge")
+	local propCenter = Vector3.new(0, -0.15, -7.55)
+	bp("SkiffPropHub", Vector3.new(0.5, 0.5, 0.7), propCenter, Color3.fromRGB(150, 158, 170), Enum.Material.Metal, false, Enum.PartType.Cylinder, CFrame.Angles(math.rad(90), 0, 0), "prop", propCenter)
+	for i = 0, 2 do
+		local a = i / 3 * math.pi * 2
+		bp("SkiffPropBlade", Vector3.new(0.16, 1.5, 0.55), propCenter + Vector3.new(math.cos(a) * 0.62, math.sin(a) * 0.62, 0), Color3.fromRGB(170, 178, 190), Enum.Material.Metal, false, nil, CFrame.Angles(0, 0, a + 0.5), "prop", propCenter)
+	end
+	-- name boards both sides (billboard sign rides the part)
+	for _, sx in ipairs({ -1, 1 }) do
+		local board = bp("SkiffNameBoard", Vector3.new(0.24, 1.15, 5.2), Vector3.new(sx * 3.22, 1.95, 0.6), Color3.fromRGB(24, 70, 96), Enum.Material.WoodPlanks, false)
+		sign(board, "SS SUNNY", Color3.fromRGB(255, 236, 180), 0.1, 170, 1.05)
+	end
+	-- wake foam (transparency/scale driven by speed in applyTransform)
+	for i = 1, 3 do
+		local wake = bp("SkiffWake", Vector3.new(2.6 + i * 1.5, 0.16, 3.6), Vector3.new(0, 0.12, -8.6 - i * 3.1), Color3.fromRGB(242, 250, 255), Enum.Material.SmoothPlastic, false, "ball", nil, "wake", nil, 1)
+		wake.CanQuery = false; wake.CastShadow = false
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		local bowWave = bp("SkiffBowWave", Vector3.new(1.7, 0.35, 3.4), Vector3.new(sx * 2.9, 0.22, 5.6), Color3.fromRGB(242, 250, 255), Enum.Material.SmoothPlastic, false, "ball", CFrame.Angles(0, math.rad(sx * 22), 0), "wake", nil, 1)
+		bowWave.CanQuery = false; bowWave.CastShadow = false
+	end
+	-- Jan 1: no boarding/helm prompts -- moored decoration only.
+	VEH.prompts = {}
+	boardSign(12.6, 3.6, 30.5, "SS SUNNY\nMoored here - fish from the pier!", Color3.fromRGB(170, 235, 255), -90, 6)
+	-- detail iter2 (render critique: flat teal hull side, slab windshield,
+	-- flat canopy edge): hull ribs + cream waterline, shield side frames,
+	-- canopy scallops, bow rail + anchor/chain, bucket + gaff.
+	for _, sx in ipairs({ -1, 1 }) do
+		bp("SkiffWaterline", Vector3.new(0.66, 0.5, 11.7), Vector3.new(sx * 3.0, 0.28, 0.4), CREAM, Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(0, 0, math.rad(sx * -7)))
+		for i = 0, 6 do
+			bp("SkiffHullRib", Vector3.new(0.18, 2.5, 0.42), Vector3.new(sx * 3.16, 1.35, -4.6 + i * 1.65), Color3.fromRGB(52, 150, 172), Enum.Material.Wood, false, nil, CFrame.Angles(0, 0, math.rad(sx * -7)))
+		end
+		bp("SkiffShieldPost", Vector3.new(0.3, 2.1, 0.3), Vector3.new(-0.9 + sx * 1.78, 5.1, 2.05), WOOD_DARK, Enum.Material.Wood, false, nil, CFrame.Angles(math.rad(-16), 0, 0))
+		bp("SkiffBowRailPost", Vector3.new(0.24, 1.5, 0.24), Vector3.new(sx * 2.2, 3.6, 5.9), Color3.fromRGB(150, 158, 170), Enum.Material.Metal, false)
+	end
+	bp("SkiffBowRail", Vector3.new(4.6, 0.22, 0.22), Vector3.new(0, 4.38, 5.9), Color3.fromRGB(150, 158, 170), Enum.Material.Metal, false)
+	for i = 0, 9 do
+		local sx2 = -2.7 + i * 0.6
+		bp("SkiffCanopyScallop", Vector3.new(0.55, 0.55, 0.55), Vector3.new(sx2, 7.32, 2.95), i % 2 == 0 and Color3.fromRGB(240, 120, 80) or CREAM, Enum.Material.Fabric, false, "ball")
+		bp("SkiffCanopyScallop", Vector3.new(0.55, 0.55, 0.55), Vector3.new(sx2, 7.32, -2.05), i % 2 == 0 and CREAM or Color3.fromRGB(240, 120, 80), Enum.Material.Fabric, false, "ball")
+	end
+	bp("SkiffAnchor", Vector3.new(0.28, 1.7, 0.28), Vector3.new(1.6, 3.35, 5.6), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false, nil, CFrame.Angles(math.rad(72), 0, 0))
+	bp("SkiffAnchorFluke", Vector3.new(1.5, 0.5, 0.24), Vector3.new(1.6, 2.95, 6.35), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false, "wedge", CFrame.Angles(0, 0, math.rad(180)))
+	for i = 0, 4 do
+		bp("SkiffChainLink", Vector3.new(0.34, 0.34, 0.34), Vector3.new(1.6 - i * 0.34, 3.0, 5.1 - i * 0.3), Color3.fromRGB(110, 118, 130), Enum.Material.Metal, false, "ball")
+	end
+	bp("SkiffBucket", Vector3.new(1.25, 1.35, 1.25), Vector3.new(-2.0, 2.15, 3.9), Color3.fromRGB(240, 170, 50), Enum.Material.SmoothPlastic, true, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(90)))
+	bp("SkiffBucketWater", Vector3.new(0.18, 1.05, 1.05), Vector3.new(-2.0, 2.78, 3.9), Color3.fromRGB(70, 180, 220), Enum.Material.SmoothPlastic, false, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(90)))
+	bp("SkiffGaff", Vector3.new(0.14, 0.14, 4.6), Vector3.new(2.55, 3.35, 1.2), WOOD_DARK, Enum.Material.Wood, false, nil, CFrame.Angles(math.rad(10), 0, 0))
+	bp("SkiffGaffHook", Vector3.new(0.16, 0.8, 0.16), Vector3.new(2.55, 3.75, 3.4), Color3.fromRGB(170, 178, 190), Enum.Material.Metal, false, nil, CFrame.Angles(math.rad(38), 0, 0))
+	-- Round 6 cabin/console detail + passenger bench + livery wave:
+	-- chart table with rolled chart, compass, radio, cup holders, seat
+	-- cushions/backrest, hull livery band + stern name light strip.
+	bp("SkiffChartTable", Vector3.new(2.0, 0.22, 1.5), Vector3.new(1.75, 3.15, 1.55), WOOD_LIGHT, Enum.Material.WoodPlanks, false)
+	bp("SkiffChart", Vector3.new(1.7, 0.08, 1.2), Vector3.new(1.75, 3.3, 1.55), CREAM, Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(0, math.rad(12), 0))
+	bp("SkiffChartLine", Vector3.new(1.4, 0.1, 0.14), Vector3.new(1.75, 3.36, 1.45), Color3.fromRGB(70, 140, 190), Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(0, math.rad(28), 0))
+	bp("SkiffCompass", Vector3.new(0.62, 0.62, 0.62), Vector3.new(-0.1, 4.35, 1.5), Color3.fromRGB(240, 200, 90), Enum.Material.Metal, false, "ball")
+	bp("SkiffCompassGlass", Vector3.new(0.5, 0.5, 0.5), Vector3.new(-0.1, 4.48, 1.5), Color3.fromRGB(170, 225, 245), Enum.Material.Glass, false, "ball", nil, nil, nil, 0.35)
+	bp("SkiffRadio", Vector3.new(1.15, 0.75, 0.55), Vector3.new(-1.95, 4.45, 1.35), Color3.fromRGB(44, 54, 68), Enum.Material.SmoothPlastic, false)
+	bp("SkiffRadioDial", Vector3.new(0.34, 0.34, 0.34), Vector3.new(-2.2, 4.5, 1.05), TRIM, Enum.Material.Metal, false, "ball")
+	bp("SkiffRadioLight", Vector3.new(0.2, 0.2, 0.2), Vector3.new(-1.7, 4.62, 1.05), Color3.fromRGB(120, 255, 170), Enum.Material.Neon, false, "ball")
+	for _, cx in ipairs({ -2.35, 0.55 }) do
+		bp("SkiffCupHolder", Vector3.new(0.24, 0.72, 0.72), Vector3.new(cx, 4.28, 0.95), WOOD_DARK, Enum.Material.Wood, false, Enum.PartType.Cylinder, CFrame.Angles(0, 0, math.rad(90)))
+	end
+	bp("SkiffHelmCushion", Vector3.new(1.9, 0.34, 1.5), Vector3.new(-0.9, 2.62, -0.55), Color3.fromRGB(196, 72, 60), Enum.Material.Fabric, false)
+	bp("SkiffPassengerCushion", Vector3.new(2.1, 0.36, 1.55), Vector3.new(1.25, 2.62, -3.9), Color3.fromRGB(64, 150, 190), Enum.Material.Fabric, false)
+	bp("SkiffPassengerBack", Vector3.new(2.1, 1.5, 0.36), Vector3.new(1.25, 3.45, -4.72), Color3.fromRGB(64, 150, 190), Enum.Material.Fabric, false)
+	bp("SkiffPassengerPillow", Vector3.new(0.95, 0.95, 0.34), Vector3.new(0.55, 3.35, -4.45), CREAM, Enum.Material.Fabric, false, "ball")
+	for _, sx in ipairs({ -1, 1 }) do
+		bp("SkiffLiveryBand", Vector3.new(0.64, 0.34, 11.7), Vector3.new(sx * 3.02, 2.62, 0.4), Color3.fromRGB(240, 120, 80), Enum.Material.SmoothPlastic, false, nil, CFrame.Angles(0, 0, math.rad(sx * -7)))
+	end
+	bp("SkiffSternLightStrip", Vector3.new(3.4, 0.22, 0.18), Vector3.new(0, 2.35, -6.28), Color3.fromRGB(255, 190, 90), Enum.Material.Neon, false)
+	-- mooring posts + channel marker buoys (bounds read in-world; buoys block)
+	for _, mz in ipairs({ 17, 31 }) do
+		cyl(world, "MooringPost", 5.4, 0.85, Vector3.new(18.6, -0.4, mz), WOOD_DARK, Enum.Material.Wood, true)
+		cyl(world, "MooringWrap", 0.4, 1.0, Vector3.new(18.6, 1.7, mz), Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+		ball(world, "MooringCap", Vector3.new(0.95, 0.8, 0.95), Vector3.new(18.6, 2.55, mz), WOOD_LIGHT, Enum.Material.Wood, false)
+	end
+	for _, bpos in ipairs({ { 24, 14 }, { 70, 14 }, { 72, 35 }, { 70, 55 }, { 24, 55 } }) do
+		ball(world, "ChannelBuoy", Vector3.new(2.1, 2.1, 2.1), Vector3.new(bpos[1], -1.85, bpos[2]), Color3.fromRGB(250, 170, 50), Enum.Material.SmoothPlastic, false)
+		cyl(world, "ChannelBuoyStripe", 0.65, 2.22, Vector3.new(bpos[1], -1.72, bpos[2]), CREAM, Enum.Material.SmoothPlastic, false)
+		cyl(world, "ChannelBuoyPost", 1.7, 0.3, Vector3.new(bpos[1], -0.35, bpos[2]), WOOD_DARK, Enum.Material.Wood, false)
+		ball(world, "ChannelBuoyLamp", Vector3.new(0.58, 0.58, 0.58), Vector3.new(bpos[1], 0.72, bpos[2]), Color3.fromRGB(255, 220, 120), Enum.Material.Neon, false)
+	end
+end
+
+
+---------------------------------------------------------------- round 6 detail
+-- Spawn/arrival dressing (non-collidable, off corridor/spot pads):
+-- derby + contract boards by the market, tackle crates/rope at spawn
+-- boardwalk edges, pennant strings over Sunset/Deep gate tops.
+do
+	boardSign(-12.5, 4.4, -24.5, "SUMMER FESTIVAL DERBY\nContracts + crew: QUESTS panel", Color3.fromRGB(255, 214, 130), 18, 7.5)
+	for _, sx in ipairs({ -1, 1 }) do
+		cyl(world, "DerbyBoardPost", 4.6, 0.55, Vector3.new(-12.5 + sx * 3.1, 2.0, -24.9), WOOD_DARK, Enum.Material.Wood, false)
+		ball(world, "DerbyBoardFinial", Vector3.new(0.8, 0.8, 0.8), Vector3.new(-12.5 + sx * 3.1, 4.55, -24.9), Color3.fromRGB(240, 170, 60), Enum.Material.Wood, false)
+		part(world, "SpawnTackleCrate", Vector3.new(2.2, 1.6, 2.2), Vector3.new(sx * 8.6, 1.15, -19.5), WOOD_LIGHT, Enum.Material.WoodPlanks, false)
+		part(world, "SpawnTackleCrateLid", Vector3.new(2.35, 0.32, 2.35), Vector3.new(sx * 8.6, 2.1, -19.5), WOOD, Enum.Material.Wood, false)
+		cyl(world, "SpawnRopeCoil", 0.4, 1.7, Vector3.new(sx * 8.6, 2.45, -19.5), Color3.fromRGB(206, 182, 132), Enum.Material.Fabric, false)
+		ball(world, "SpawnBuoyBall", Vector3.new(1.05, 1.05, 1.05), Vector3.new(sx * 7.4, 0.85, -16.8), sx < 0 and Color3.fromRGB(232, 82, 70) or Color3.fromRGB(70, 170, 220), Enum.Material.SmoothPlastic, false)
+	end
+	for _, gz in ipairs({ 67, 121 }) do
+		for i = 0, 10 do
+			local gx = -11 + i * 2.2
+			local sag = math.sin(i / 10 * math.pi) * 1.15
+			ball(world, "GatePennant", Vector3.new(0.62, 0.85, 0.3), Vector3.new(gx, 10.6 - sag, gz),
+				i % 3 == 0 and Color3.fromRGB(240, 120, 80) or (i % 3 == 1 and CREAM or Color3.fromRGB(70, 170, 220)),
+				Enum.Material.Fabric, false)
+		end
+	end
+end
+
+
+---------------------------------------------------------------- round 7 detail
+-- Two logged waves, map kept, all non-collidable + off corridor/aisle/
+-- spot pads. Wave 1: spawn boardwalk + bait interior + Bea counter.
+-- Wave 2: hero-spot verb dressing + market scale/ice detail.
+do
+	-- W1 spawn: runner edge stripes + shell inlay + tide board
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 0, 4 do
+			part(world, "R7RunnerStripe", Vector3.new(0.55, 0.14, 2.3),
+				Vector3.new(sx * 3.4, 0.72, -23 + i * 3.1),
+				i % 2 == 0 and Color3.fromRGB(74, 158, 160) or CREAM,
+				Enum.Material.Fabric, false)
+		end
+		for i = 0, 3 do
+			ball(world, "R7ShellInlay", Vector3.new(0.62, 0.3, 0.62),
+				Vector3.new(sx * 4.6, 0.78, -21.5 + i * 4.2),
+				Color3.fromRGB(238, 214, 196), Enum.Material.SmoothPlastic, false)
+		end
+	end
+	local tide = part(world, "R7TideBoard", Vector3.new(3.7, 2.45, 0.35),
+		Vector3.new(9.9, 3.35, -21.2), Color3.fromRGB(70, 110, 120),
+		Enum.Material.WoodPlanks, false, 0, Vector3.new(0, -16, 0))
+	sign(tide, "TIDE BOARD\nGold band = deep water\nCrew: QUESTS roster",
+		Color3.fromRGB(210, 240, 250), 0.3, 130, 2.7)
+	for _, sx in ipairs({ -1, 1 }) do
+		cyl(world, "R7TidePost", 2.4, 0.42, Vector3.new(9.9 + sx * 1.45, 1.2, -21.5),
+			WOOD_DARK, Enum.Material.Wood, false)
+	end
+	-- W1 bait interior (sx=24, sz=-27): herb bundles, price tags, jar
+	-- labels, rug fringe, Bea ledger -- aisle x21..27 stays clear
+	for i = -1, 1 do
+		beam(world, "R7HerbString", Vector3.new(24 + i * 4.5, 8.2, -31.5),
+			Vector3.new(24 + i * 4.5, 7.1, -31.5), 0.08,
+			Color3.fromRGB(150, 124, 88), Enum.Material.Fabric, false)
+		ball(world, "R7HerbBundle", Vector3.new(0.95, 1.35, 0.95),
+			Vector3.new(24 + i * 4.5, 6.55, -31.5),
+			Color3.fromRGB(92, 150, 96), Enum.Material.Grass, false)
+		ball(world, "R7HerbBundleTop", Vector3.new(0.65, 0.8, 0.65),
+			Vector3.new(24 + i * 4.5, 7.25, -31.5),
+			Color3.fromRGB(112, 168, 110), Enum.Material.Grass, false)
+	end
+	for i = 0, 5 do
+		part(world, "R7JarLabel", Vector3.new(0.85, 0.62, 0.1),
+			Vector3.new(19.6 + i * 1.85, 4.15, -31.85), CREAM,
+			Enum.Material.SmoothPlastic, false)
+	end
+	for i = 0, 3 do
+		part(world, "R7PriceTag", Vector3.new(0.1, 0.7, 1.05),
+			Vector3.new(19.42, 3.35, -30.6 + i * 2.1),
+			i % 2 == 0 and CREAM or Color3.fromRGB(232, 184, 96),
+			Enum.Material.SmoothPlastic, false)
+	end
+	for i = 0, 5 do
+		part(world, "R7RugFringe", Vector3.new(0.5, 0.12, 1.1),
+			Vector3.new(21.2 + i * 1.15, 0.82, -20.55),
+			Color3.fromRGB(232, 196, 150), Enum.Material.Fabric, false)
+	end
+	part(world, "R7BeaLedger", Vector3.new(1.7, 0.2, 1.25),
+		Vector3.new(17.6, 4.18, -25.2), CREAM, Enum.Material.SmoothPlastic,
+		false, 0, Vector3.new(0, 14, 0))
+	beam(world, "R7BeaPencil", Vector3.new(18.15, 4.32, -25.55),
+		Vector3.new(18.7, 4.32, -25.05), 0.09,
+		Color3.fromRGB(232, 184, 96), Enum.Material.Wood, false)
+	-- W2 hero spot (10,12) verb dressing: measuring board + ticks,
+	-- bucket of fish, striped towel, spare bobbers on the rail line
+	local measure = part(world, "R7MeasureBoard", Vector3.new(0.35, 1.5, 6.4),
+		Vector3.new(13.9, 1.35, 15.5), WOOD_LIGHT, Enum.Material.WoodPlanks, false)
+	sign(measure, "MEASURE\n12in = keeper!", Color3.fromRGB(255, 240, 200), 0.9, 110, 1.5)
+	for i = 0, 5 do
+		part(world, "R7MeasureTick", Vector3.new(0.14, 0.5 + (i % 2) * 0.35, 0.22),
+			Vector3.new(13.68, 1.15, 13 + i * 1.05), WOOD_DARK, Enum.Material.Wood, false)
+	end
+	cyl(world, "R7FishBucket", 1.7, 1.85, Vector3.new(12.9, 1.45, 19.6),
+		Color3.fromRGB(120, 132, 142), Enum.Material.Metal, false)
+	cyl(world, "R7FishBucketWater", 0.24, 1.6, Vector3.new(12.9, 2.32, 19.6),
+		Color3.fromRGB(90, 170, 205), Enum.Material.Glass, false)
+	for i = 0, 1 do
+		ball(world, "R7BucketFish", Vector3.new(0.5, 0.42, 1.35),
+			Vector3.new(12.65 + i * 0.55, 2.5, 19.6),
+			Color3.fromRGB(150, 190, 205), Enum.Material.SmoothPlastic, false)
+	end
+	for i = 0, 2 do
+		part(world, "R7TowelStripe", Vector3.new(2.6, 0.13, 0.72),
+			Vector3.new(-12.6, 0.72, 15.8 + i * 0.78),
+			i % 2 == 0 and Color3.fromRGB(222, 110, 88) or CREAM,
+			Enum.Material.Fabric, false)
+	end
+	for i = 0, 3 do
+		ball(world, "R7SpareBobber", Vector3.new(0.52, 0.52, 0.52),
+			Vector3.new(13.4, 1.05, 9.2 + i * 0.85),
+			i % 2 == 0 and Color3.fromRGB(232, 82, 70) or CREAM,
+			Enum.Material.SmoothPlastic, false)
+	end
+	-- W2 market (west): scale dial + needle, ice sparkle, crate tags
+	cyl(world, "R7ScaleDial", 0.28, 1.7, Vector3.new(-16.2, 4.6, -21.5),
+		CREAM, Enum.Material.Metal, false, Vector3.new(0, 0, 0))
+	beam(world, "R7ScaleNeedle", Vector3.new(-15.95, 4.6, -21.5),
+		Vector3.new(-15.95, 5.25, -21.05), 0.1,
+		Color3.fromRGB(196, 66, 58), Enum.Material.Metal, false)
+	for i = 0, 5 do
+		ball(world, "R7IceSparkle", Vector3.new(0.55, 0.4, 0.55),
+			Vector3.new(-21.5 + (i % 3) * 1.7, 2.55, -18.5 + math.floor(i / 3) * 1.9),
+			Color3.fromRGB(220, 242, 250), Enum.Material.Glass, false)
+	end
+	for i = 0, 2 do
+		part(world, "R7CrateTag", Vector3.new(1.0, 0.65, 0.1),
+			Vector3.new(-23.8, 1.7, -24.5 + i * 2.6), CREAM,
+			Enum.Material.SmoothPlastic, false, 0, Vector3.new(0, 90, 0))
+	end
+end
+
+---------------------------------------------------------------- lighthouse
+local beamPivot
+do
+	local lx, lz = -25, 166 -- off-platform rock, clear of deep spots
+	ball(world, "LighthouseRock", Vector3.new(11, 4.5, 11), Vector3.new(lx, 0.4, lz),
+		Color3.fromRGB(120, 118, 114), Enum.Material.Rock, true)
+	for i = 0, 4 do
+		cyl(world, "Lighthouse", 4.4, 6.8 - i * 0.72, Vector3.new(lx, 3.6 + i * 4.4, lz),
+			(i % 2 == 0) and Color3.fromRGB(242, 242, 240) or Color3.fromRGB(222, 62, 56),
+			Enum.Material.SmoothPlastic)
+	end
+	part(world, "LighthouseDoor", Vector3.new(1.9, 3.6, 0.4), Vector3.new(lx + 2.9, 3.4, lz + 1.4),
+		WOOD_DARK, Enum.Material.Wood, false, 0, Vector3.new(0, -62, 0))
+	for i = 1, 3 do
+		part(world, "LighthouseWindow", Vector3.new(1.1, 1.5, 0.35),
+			Vector3.new(lx + math.sin(i * 2.2) * (3.1 - i * 0.3), 7 + i * 4.4, lz + math.cos(i * 2.2) * (3.1 - i * 0.3)),
+			Color3.fromRGB(255, 226, 150), Enum.Material.Neon, false, 0.1, Vector3.new(0, math.deg(i * 2.2), 0))
+	end
+	cyl(world, "LighthouseGallery", 0.7, 7.6, Vector3.new(lx, 25.9, lz), Color3.fromRGB(70, 76, 90), Enum.Material.Metal, false)
+	for i = 0, 9 do
+		local ang = i / 10 * math.pi * 2
+		part(world, "GalleryRail", Vector3.new(0.22, 1.5, 0.22),
+			Vector3.new(lx + math.cos(ang) * 3.55, 26.9, lz + math.sin(ang) * 3.55),
+			Color3.fromRGB(70, 76, 90), Enum.Material.Metal, false)
+	end
+	local lampRoom = cyl(world, "LampRoom", 3.4, 4.6, Vector3.new(lx, 28.0, lz),
+		Color3.fromRGB(255, 238, 175), Enum.Material.Neon, false)
+	lampRoom.Transparency = 0.18
+	local beacon = ball(world, "Beacon", Vector3.new(2.5, 2.5, 2.5), Vector3.new(lx, 28.0, lz),
+		Color3.fromRGB(255, 244, 185), Enum.Material.Neon, false)
+	local beaconLight = Instance.new("PointLight")
+	beaconLight.Color = Color3.fromRGB(255, 235, 170)
+	beaconLight.Brightness = 2.2
+	beaconLight.Range = 38 -- W4 range trim
+	beaconLight.Parent = beacon
+	-- conical roof from 4 wedges + finial
+	for i = 0, 3 do
+		wedge(world, "LighthouseRoof", Vector3.new(5.6, 3.2, 2.9),
+			Vector3.new(lx + math.cos(i * math.pi / 2) * 1.35, 31.3, lz + math.sin(i * math.pi / 2) * 1.35),
+			Color3.fromRGB(196, 66, 58), Enum.Material.SmoothPlastic, false,
+			Vector3.new(0, -i * 90 + 270, 0)) -- tall edge toward center
+	end
+	ball(world, "LighthouseFinial", Vector3.new(0.8, 0.8, 0.8), Vector3.new(lx, 33.3, lz),
+		Color3.fromRGB(240, 200, 90), Enum.Material.Metal, false)
+	-- rotating twin beams (translucent wedges, animated in ambient loop)
+	beamPivot = { pos = Vector3.new(lx, 28.0, lz), angle = 0.6, beams = {} }
+	for i = 1, 2 do
+		local b = wedge(world, "LighthouseBeam", Vector3.new(4.6, 3.6, 50), Vector3.new(lx, 26.5, lz + 26),
+			Color3.fromRGB(255, 240, 180), Enum.Material.Neon, false, nil, 0.88)
+		b.CanQuery = false
+		table.insert(beamPivot.beams, b)
+	end
+end
+
+
+-- fish shadows circling under the pier + occasional jumping fish
+for i = 1, 8 do
+	local shadow = {
+		cx = (i % 2 == 0) and rng:NextNumber(27, 37) or rng:NextNumber(-37, -27),
+		cz = rng:NextNumber(14, 158), r = rng:NextNumber(4, 9),
+		speed = rng:NextNumber(0.35, 0.6) * ((i % 2 == 0) and 1 or -1),
+		ph = rng:NextNumber(0, 6), size = rng:NextNumber(0.8, 1.5),
+	}
+	shadow.body = ball(world, "FishShadow", Vector3.new(0.9 * shadow.size, 0.35, 2.6 * shadow.size),
+		Vector3.new(shadow.cx, -2.32, shadow.cz), Color3.fromRGB(24, 66, 104), Enum.Material.SmoothPlastic, false, 0.35)
+	shadow.body.CanQuery = false
+	shadow.tail = wedge(world, "FishShadowTail", Vector3.new(0.2, 0.3, 1.0 * shadow.size),
+		Vector3.new(shadow.cx, -2.32, shadow.cz + 1.7 * shadow.size), Color3.fromRGB(24, 66, 104),
+		Enum.Material.SmoothPlastic, false, nil, 0.35)
+	shadow.tail.CanQuery = false
+	table.insert(anim.shadows, shadow)
+end
+-- beach crabs sidestepping on the sand
+for i = 1, 3 do
+	local crab = { x = ({ -34, 30, 44 })[i], z = ({ 0, -3, -12 })[i], ph = i * 2.1, parts = {} }
+	local function cp(name, size, off, color, shape)
+		-- (shape was passed as `collide` before: crabs were collidable blocks)
+		local pos = Vector3.new(crab.x, 0, crab.z) + off
+		local p
+		if shape == Enum.PartType.Ball then
+			p = ball(world, name, size, pos, color, Enum.Material.SmoothPlastic, false)
+		else
+			p = part(world, name, size, pos, color, Enum.Material.SmoothPlastic, false)
+		end
+		crab.parts[p] = off
+		return p
+	end
+	cp("CrabBody", Vector3.new(1.7, 0.75, 1.25), Vector3.new(0, 0.55, 0), Color3.fromRGB(232, 96, 62), Enum.PartType.Ball)
+	cp("CrabClawL", Vector3.new(0.85, 0.7, 0.85), Vector3.new(-1.15, 0.6, -0.75), Color3.fromRGB(242, 116, 72), Enum.PartType.Ball)
+	cp("CrabClawR", Vector3.new(0.85, 0.7, 0.85), Vector3.new(1.15, 0.6, -0.75), Color3.fromRGB(242, 116, 72), Enum.PartType.Ball)
+	cp("CrabEyeL", Vector3.new(0.22, 0.5, 0.22), Vector3.new(-0.35, 1.15, -0.45), Color3.fromRGB(40, 36, 36))
+	cp("CrabEyeR", Vector3.new(0.22, 0.5, 0.22), Vector3.new(0.35, 1.15, -0.45), Color3.fromRGB(40, 36, 36))
+	for leg = 1, 3 do
+		cp("CrabLegL", Vector3.new(1.15, 0.2, 0.24), Vector3.new(-1.25, 0.32, -0.4 + leg * 0.42), Color3.fromRGB(210, 84, 54))
+		cp("CrabLegR", Vector3.new(1.15, 0.2, 0.24), Vector3.new(1.25, 0.32, -0.4 + leg * 0.42), Color3.fromRGB(210, 84, 54))
+	end
+	table.insert(anim.crabs, crab)
+end
+-- pelican perched on a pier post
+local pelican = { head = nil, baseHead = nil }
+do
+	local px, pz = -14.6, 58.5
+	cyl(world, "PelicanPost", 5.6, 1.15, Vector3.new(px, 2.2, pz), WOOD_DARK, Enum.Material.Wood, true)
+	ball(world, "PelicanBody", Vector3.new(1.7, 1.55, 2.5), Vector3.new(px, 5.9, pz),
+		Color3.fromRGB(246, 244, 238), Enum.Material.SmoothPlastic, false)
+	wedge(world, "PelicanWingL", Vector3.new(0.35, 1.15, 2.1), Vector3.new(px - 0.95, 6.0, pz + 0.25),
+		Color3.fromRGB(214, 212, 206), Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, 14))
+	wedge(world, "PelicanWingR", Vector3.new(0.35, 1.15, 2.1), Vector3.new(px + 0.95, 6.0, pz + 0.25),
+		Color3.fromRGB(214, 212, 206), Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, -14))
+	pelican.head = ball(world, "PelicanHead", Vector3.new(1.05, 1.05, 1.15), Vector3.new(px, 7.15, pz - 1.05),
+		Color3.fromRGB(250, 248, 242), Enum.Material.SmoothPlastic, false)
+	pelican.baseHead = pelican.head.CFrame
+	wedge(world, "PelicanBeak", Vector3.new(0.62, 0.55, 2.5), Vector3.new(px, 6.85, pz - 2.75),
+		Color3.fromRGB(250, 176, 72), Enum.Material.SmoothPlastic, false, Vector3.new(6, 180, 0))
+	ball(world, "PelicanPouch", Vector3.new(0.85, 0.8, 1.7), Vector3.new(px, 6.35, pz - 2.3),
+		Color3.fromRGB(252, 196, 110), Enum.Material.SmoothPlastic, false, 0.12)
+	ball(world, "PelicanEyeL", Vector3.new(0.2, 0.2, 0.2), Vector3.new(px - 0.5, 7.4, pz - 1.45),
+		Color3.fromRGB(36, 36, 42), Enum.Material.SmoothPlastic, false)
+	ball(world, "PelicanEyeR", Vector3.new(0.2, 0.2, 0.2), Vector3.new(px + 0.5, 7.4, pz - 1.45),
+		Color3.fromRGB(36, 36, 42), Enum.Material.SmoothPlastic, false)
+end
+-- string lights: market awning corners to the shore lamps
+local function stringLights(a, b)
+	local prev = a
+	for i = 1, 9 do
+		local t = i / 9
+		local p = a:Lerp(b, t) + Vector3.new(0, math.sin(t * math.pi) * -1.3, 0)
+		beam(world, "StringWire", prev, p, 0.06, Color3.fromRGB(52, 46, 42), Enum.Material.SmoothPlastic, false)
+		if i < 9 then
+			ball(world, "StringBulb", Vector3.new(0.42, 0.52, 0.42), p + Vector3.new(0, -0.42, 0),
+				({ Color3.fromRGB(255, 210, 120), Color3.fromRGB(255, 150, 120), Color3.fromRGB(160, 230, 255) })[1 + (i % 3)],
+				Enum.Material.Neon, false, 0.08)
+		end
+		prev = p
+	end
+end
+stringLights(Vector3.new(-25, 8.4, -22), Vector3.new(-27.5, 6.2, -10.5))
+stringLights(Vector3.new(-13, 8.4, -22), Vector3.new(-10.5, 6.2, -10.5))
+stringLights(Vector3.new(15.5, 9.2, -19.5), Vector3.new(5.5, 6.2, -8))
+
+
+-- coin telescope + life rings at the deep platform end
+do
+	local tx, tz = -4.5, 170.2
+	cyl(world, "TelescopePost", 3.4, 0.85, Vector3.new(tx, 2.5, tz), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, true)
+	local scope = cyl(world, "Telescope", 4.6, 1.05, Vector3.new(tx, 4.8, tz + 0.8),
+		Color3.fromRGB(196, 156, 84), Enum.Material.Metal, false)
+	scope.CFrame = CFrame.new(scope.Position) * CFrame.Angles(math.rad(-18), 0, 0) * CFrame.Angles(0, math.rad(-90), 0) -- axis up-sea
+	local eye = cyl(world, "TelescopeEye", 1.1, 0.6, Vector3.new(tx, 3.65, tz - 1.15),
+		Color3.fromRGB(52, 56, 66), Enum.Material.Metal, false)
+	eye.CFrame = CFrame.new(eye.Position) * CFrame.Angles(math.rad(-18), 0, 0) * CFrame.Angles(0, math.rad(-90), 0) -- axis up-sea
+	ball(world, "TelescopeLens", Vector3.new(0.95, 0.95, 0.95), Vector3.new(tx, 6.25, tz + 2.15),
+		Color3.fromRGB(150, 220, 255), Enum.Material.Glass, false, 0.25)
+	for _, spec in ipairs({ { -13.7, 40, 3.4 }, { 16.7, 96, 3.4 }, { -22.7, 150, 3.6 } }) do
+		local ring = cyl(world, "LifeRing", 0.55, 3.1, Vector3.new(spec[1], spec[3], spec[2]),
+			CREAM, Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, 0))
+		-- rot 0 keeps cylinder axis X = disc plane YZ, hanging vertical on rail
+		-- (cyl() default rotZ90 would lay it flat like a plate)
+		for i = 0, 3 do
+			local ang = i / 4 * math.pi * 2 + 0.4
+			part(world, "LifeRingStripe", Vector3.new(0.62, 1.05, 1.05),
+				Vector3.new(spec[1], spec[3] + math.sin(ang) * 1.42, spec[2] + math.cos(ang) * 1.42),
+				Color3.fromRGB(238, 84, 62), Enum.Material.SmoothPlastic, false)
+		end
+	end
+end
+
+---------------------------------------------------------------- detail overlay
+-- Patterned surface detail on the kept map's buildings (procedural only):
+-- shop siding + shingle rows, market counter planks, hut thatch rows,
+-- container rust streaks + door bars, crane lattice, stall awning trim.
+do
+	for i = 0, 7 do -- bait-shop horizontal siding, front + sides
+		local sy = 1.1 + i * 1.05
+		if sy < 5.6 then -- R3: split front siding around the door opening
+			for _, segX in ipairs({ 17.7, 30.3 }) do
+				part(world, "ShopSiding", Vector3.new(6.6, 0.22, 0.18), Vector3.new(segX, sy, -19.82),
+					Color3.fromRGB(226, 200, 162), Enum.Material.Wood, false)
+			end
+		else
+			part(world, "ShopSiding", Vector3.new(19.15, 0.22, 0.18), Vector3.new(24, sy, -19.82),
+				Color3.fromRGB(226, 200, 162), Enum.Material.Wood, false)
+		end
+		part(world, "ShopSiding", Vector3.new(0.18, 0.22, 15.15), Vector3.new(14.82, sy, -27),
+			Color3.fromRGB(220, 194, 156), Enum.Material.Wood, false)
+		part(world, "ShopSiding", Vector3.new(0.18, 0.22, 15.15), Vector3.new(33.18, sy, -27),
+			Color3.fromRGB(220, 194, 156), Enum.Material.Wood, false)
+	end
+	for i = 0, 4 do -- shingle rows stepping up both roof slopes
+		local t = i / 4
+		part(world, "ShopShingle", Vector3.new(21.1, 0.2, 0.55),
+			Vector3.new(24, 9.35 + t * 4.9, -19.9 - t * 4.3), Color3.fromRGB(176, 76, 58), Enum.Material.Wood, false)
+		part(world, "ShopShingle", Vector3.new(21.1, 0.2, 0.55),
+			Vector3.new(24, 9.35 + t * 4.9, -34.1 + t * 4.3), Color3.fromRGB(168, 70, 54), Enum.Material.Wood, false)
+	end
+	for i = -5, 5 do -- market counter vertical planks
+		part(world, "CounterPlank", Vector3.new(0.24, 3.0, 0.16), Vector3.new(-19 + i * 1.14, 1.55, -22.82),
+			WOOD, Enum.Material.Wood, false)
+	end
+	for i = 0, 3 do -- sunset hut thatch rows
+		local t = i / 3
+		part(world, "HutThatch", Vector3.new(9.55, 0.24, 0.6),
+			Vector3.new(-12.5, 6.55 + t * 2.9, 110.9 + t * 2.6), Color3.fromRGB(158, 116, 62), Enum.Material.Grass, false)
+		part(world, "HutThatch", Vector3.new(9.55, 0.24, 0.6),
+			Vector3.new(-12.5, 6.55 + t * 2.9, 118.3 - t * 2.6), Color3.fromRGB(166, 124, 68), Enum.Material.Grass, false)
+	end
+	for _, cpos in ipairs({ { -16.5, 125.2 }, { 16.5, 125.2 } }) do -- container rust + door bars
+		for i = 1, 5 do
+			part(world, "ContainerRust", Vector3.new(rng:NextNumber(0.4, 0.9), rng:NextNumber(1.2, 2.6), 0.14),
+				Vector3.new(cpos[1] + rng:NextNumber(-4.6, 4.6), rng:NextNumber(2.2, 4.6), cpos[2] + 2.62),
+				Color3.fromRGB(146, 92, 58), Enum.Material.CorrodedMetal, false, 0.25)
+		end
+		for i = -1, 1 do
+			cyl(world, "ContainerBar", 4.4, 0.22, Vector3.new(cpos[1] + 5.72, 3.4, cpos[2] + i * 1.5),
+				Color3.fromRGB(52, 56, 66), Enum.Material.Metal, false)
+		end
+	end
+	for i = 0, 5 do -- crane mast lattice diagonals
+		local y0 = 3.4 + i * 2.6
+		beam(world, "CraneLattice", Vector3.new(19.85, y0, 142.35), Vector3.new(21.15, y0 + 2.6, 142.35),
+			0.2, Color3.fromRGB(210, 156, 52), Enum.Material.Metal, false)
+		beam(world, "CraneLattice", Vector3.new(21.15, y0, 143.65), Vector3.new(19.85, y0 + 2.6, 143.65),
+			0.2, Color3.fromRGB(210, 156, 52), Enum.Material.Metal, false)
+	end
+	-- pier-edge cleats + coiled hose + gaff hooks at intervals (working pier)
+	for _, cp in ipairs({ { -12.9, 26 }, { 12.9, 44 }, { -15.9, 92 }, { 15.9, 108 }, { -21.9, 148 }, { 21.9, 162 } }) do
+		local dy = cp[2] > 120 and 0.8 or 0.6
+		cyl(world, "CleatPost", 0.8, 0.4, Vector3.new(cp[1], dy + 0.4, cp[2]), Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false)
+		beam(world, "CleatBar", Vector3.new(cp[1] - 0.75, dy + 0.82, cp[2]), Vector3.new(cp[1] + 0.75, dy + 0.82, cp[2]),
+			0.24, Color3.fromRGB(70, 76, 88), Enum.Material.Metal, false)
+	end
+end
+
+---------------------------------------------------------------- NPC fishers
+local fisher1 = makeNPC("Old Salty Pete", Vector3.new(12.4, 0.6, 49.5), -90,
+	Color3.fromRGB(80, 130, 170), Color3.fromRGB(96, 84, 66), Color3.fromRGB(232, 186, 150),
+	Color3.fromRGB(240, 200, 90), "sun")
+fisher1.role = "fish"
+fisher1.phrase = "Pete: Release in the gold band, deep water!"
+npcRod(fisher1, Vector3.new(23.5, -2.1, 49.5))
+table.insert(anim.npcs, fisher1)
+local fisher2 = makeNPC("Sunset Sue", Vector3.new(-15.2, 0.6, 100.5), 90,
+	Color3.fromRGB(232, 130, 90), Color3.fromRGB(70, 90, 130), Color3.fromRGB(196, 140, 105),
+	Color3.fromRGB(232, 82, 70), "cap")
+fisher2.role = "fish"
+fisher2.phrase = "Sue: Ease off when it surges, love"
+npcRod(fisher2, Vector3.new(-26.5, -2.1, 100.5))
+table.insert(anim.npcs, fisher2)
+local fisher3 = makeNPC("Captain Deep", Vector3.new(4.5, 0.8, 169.2), 180,
+	Color3.fromRGB(52, 64, 96), Color3.fromRGB(44, 48, 62), Color3.fromRGB(238, 196, 160),
+	Color3.fromRGB(36, 44, 70), "cap")
+fisher3.role = "fish"
+fisher3.phrase = "Captain: Big shadows mean big fish"
+npcRod(fisher3, Vector3.new(4.5, -2.1, 180.5))
+table.insert(anim.npcs, fisher3)
+local kid = makeNPC("Little Fisher Finn", Vector3.new(-12.4, 0.6, 34.5), 90,
+	Color3.fromRGB(250, 200, 70), Color3.fromRGB(90, 170, 120), Color3.fromRGB(244, 205, 170),
+	Color3.fromRGB(90, 200, 220), "bandana")
+kid.role = "fish"
+kid.phrase = "Finn: I caught a Koi once! Nearly"
+npcRod(kid, Vector3.new(-23.5, -2.1, 34.5))
+table.insert(anim.npcs, kid)
+
+-- Wave 2 NPC layer 2: personality lines rotate while a player is near;
+-- pair chatter alternates lines between two rigs on a shared clock.
+do
+	local byName = {}
+	for _, rig in ipairs(anim.npcs) do byName[rig.baseName] = rig end
+	local lines = {
+		["Marta the Fishmonger"] = { "Marta: Fresh fish! Sell on the green pad", "Marta: Epic fish? I pay Epic prices", "Marta: Basket full is money waiting" },
+		["Bait Keeper Bea"] = { "Bea: Bait, rods, tall tales - all stocked!", "Bea: Stock room's through the beads, hon", "Bea: Gold band casts, that's the secret" },
+		["Dockhand Doss"] = { "Doss: Fresh bait in, every morning!", "Doss: Mind the hand truck, she's loaded", "Doss: Bea runs the shop, I run the dock" },
+		["Old Salty Pete"] = { "Pete: Release in the gold band, deep water!", "Pete: Forty years, never snapped a line. Twice.", "Pete: Watch the shadows, lad" },
+		["Little Fisher Finn"] = { "Finn: I caught a Koi once! Nearly", "Finn: Pete says patience. I say snacks.", "Finn: The SS Sunny boat is MINE when I grow up. She just sits there now!" },
+		["Sunset Sue"] = { "Sue: Ease off when it surges, love", "Sue: Sunset water holds the pretty ones", "Sue: Green tension, green money" },
+		["Captain Deep"] = { "Captain: Big shadows mean big fish", "Captain: The deep platform rewards the patient", "Captain: Mythics bite when it's quiet" },
+	}
+	for name, phrases in pairs(lines) do
+		if byName[name] then byName[name].phrases = phrases end
+	end
+	local function pairChatter(aName, bName, script)
+		local a, b = byName[aName], byName[bName]
+		if a and b then
+			a.chatter, a.chatterSide = script, 0
+			b.chatter, b.chatterSide = script, 1
+		end
+	end
+	pairChatter("Bait Keeper Bea", "Dockhand Doss", {
+		"Bea: Doss, more worms out front!", "Doss: Coming up, boss!",
+		"Bea: And ice for the fridge!", "Doss: Ice, worms, got it!" })
+	pairChatter("Old Salty Pete", "Little Fisher Finn", {
+		"Pete: Any bites yet, Finn?", "Finn: One! It got away though...",
+		"Pete: That's fishing, lad", "Finn: Next one's a Koi, watch!" })
+end
+
+---------------------------------------------------------------- player data
+local store = nil
+do
+	local ok, result = pcall(function() return DataStoreService:GetDataStore("FishingPierSimulator_v1") end)
+	if ok then store = result end
+end
+
+-- entry: { data, carry, carryValue, phase, token, biteAt, castPos, castArea,
+--          bobber (model), bobberPos, lastCastAt, combo, comboAt, helperNpc,
+--          helperTimer, helperPayouts }
+local playersData = {}
+local departed = {} -- left during loadData yield
+local bonusArea = "start"
+local nextBonusAt = os.clock() + 300
+local goldenUntil = 0
+local nextGoldenAt = os.clock() + 210
+
+local function defaultData()
+	return {
+		coins = 0, level = 1, xp = 0, total = 0,
+		upgrades = { rod = 0, basket = 0, luck = 0, speed = 0, value = 0 },
+		unlocked = { sunset = false, deep = false },
+		lifetime = 0, prestige = 0, prestigeBase = 0, helper = 0, questIdx = 1,
+		achievements = {}, collection = {},
+		counters = { perfect = 0, rarePlus = 0, epicPlus = 0, legendary = 0,
+			mythic = 0, soldCoins = 0, unlocks = 0, comboBest = 0 },
+		-- round 5 retention (old saves simply lack them)
+		dailyStreak = 0, dailyLastDay = 0, playSeconds = 0,
+		playMilestones = {}, redeemedCodes = {},
+		soundVolume = 70, soundMuted = false, -- round 3 sound hooks (client config)
+		-- W3 accessibility/settings parity (persisted, whitelist-sanitized)
+		settings = { particles = true, popups = true, combo = true,
+			reducedFlash = false, bigText = false, detail = "High",
+			-- R8 accessibility (persisted, whitelist-sanitized)
+			reducedMotion = false, colorblindIcons = true,
+			textScale = "Normal", promptKey = "E" }, -- W4 LOD detail (persisted)
+		hints = {}, -- W3 once-only contextual hints already shown
+		-- round 6 contracts + seasonal (persisted; prestige keeps both)
+		contracts = { day = 0, daily = 0, dailyDone = false,
+			week = 0, weekly = 0, weeklyDone = false },
+		seasonal = { id = "", points = 0, claimed = {} },
+	}
+end
+
+local function sanitize(raw)
+	local data = defaultData()
+	if type(raw) ~= "table" then return data end
+	local function num(v, fallback, lo, hi)
+		if type(v) ~= "number" or v ~= v then return fallback end
+		return math.clamp(math.floor(v), lo, hi)
+	end
+	data.coins = num(raw.coins, 0, 0, 1000000000)
+	data.level = num(raw.level, 1, 1, 500)
+	data.xp = math.min(num(raw.xp, 0, 0, 1000000000), xpForLevel(data.level) - 1)
+	data.total = num(raw.total, 0, 0, 1000000000)
+	data.lifetime = num(raw.lifetime, 0, 0, 1000000000)
+	data.prestige = num(raw.prestige, 0, 0, 50) -- W3 fuzz cap: x13.5 max from a tampered save
+	-- migrate old saves: prestige>0 with no prestigeBase -> base = lifetime
+	data.prestigeBase = num(raw.prestigeBase, data.prestige > 0 and data.lifetime or 0, 0, data.lifetime)
+	data.helper = num(raw.helper, 0, 0, HELPER_MAX)
+	data.questIdx = num(raw.questIdx, 1, 1, #QUESTS + 1)
+	if type(raw.upgrades) == "table" then
+		for _, id in ipairs(UPGRADE_ORDER) do
+			data.upgrades[id] = num(raw.upgrades[id], 0, 0, UPGRADES[id].max)
+		end
+	end
+	if type(raw.unlocked) == "table" then
+		for _, id in ipairs(AREA_ORDER) do
+			data.unlocked[id] = raw.unlocked[id] == true
+		end
+	end
+	if data.unlocked.deep then data.unlocked.sunset = true end
+	if type(raw.achievements) == "table" then
+		for _, def in ipairs(ACHIEVEMENTS) do
+			if raw.achievements[def.id] == true then data.achievements[def.id] = true end
+		end
+	end
+	if type(raw.collection) == "table" then
+		for _, rarity in ipairs(RARITIES) do
+			for _, name in ipairs(rarity.fish) do
+				local c = num(raw.collection[name], 0, 0, 1000000)
+				if c > 0 then data.collection[name] = c end
+			end
+		end
+	end
+	if type(raw.counters) == "table" then
+		for k in pairs(data.counters) do
+			data.counters[k] = num(raw.counters[k], 0, 0, 1000000000)
+		end
+	end
+	-- Round 5 retention: type-check + clamp; corrupt values default, never wipe
+	data.dailyStreak = num(raw.dailyStreak, 0, 0, 10000)
+	data.dailyLastDay = num(raw.dailyLastDay, 0, 0, 200000)
+	data.playSeconds = num(raw.playSeconds, 0, 0, 100000000)
+	if type(raw.playMilestones) == "table" then
+		for _, m in ipairs(PLAY_MILESTONES) do
+			if raw.playMilestones[tostring(m.at)] == true then
+				data.playMilestones[tostring(m.at)] = true
+			end
+		end
+	end
+	if type(raw.redeemedCodes) == "table" then
+		for code in pairs(CODES) do
+			if raw.redeemedCodes[code] == true then data.redeemedCodes[code] = true end
+		end
+	end
+	data.soundVolume = num(raw.soundVolume, 70, 0, 100)
+	data.soundMuted = raw.soundMuted == true
+	if type(raw.settings) == "table" then
+		for k in pairs(data.settings) do
+			if type(raw.settings[k]) == "boolean" then data.settings[k] = raw.settings[k] end
+		end
+		local dv = raw.settings.detail -- W4: enum-whitelist, junk -> High
+		data.settings.detail = (dv == "Balanced" or dv == "Low") and dv or "High"
+		-- R8 enum-whitelists: junk -> safe defaults, never wipe the save
+		local tv = raw.settings.textScale
+		data.settings.textScale = (tv == "Large" or tv == "XLarge") and tv or "Normal"
+		local pv = raw.settings.promptKey
+		data.settings.promptKey = (pv == "F" or pv == "G") and pv or "E"
+	end
+	if type(raw.hints) == "table" then
+		for _, k in ipairs({ "bite", "sold" }) do
+			if raw.hints[k] == true then data.hints[k] = true end
+		end
+	end
+	-- round 6: whitelist + clamp; junk fields default, never wipe
+	if type(raw.contracts) == "table" then
+		data.contracts.day = num(raw.contracts.day, 0, 0, 200000)
+		data.contracts.daily = num(raw.contracts.daily, 0, 0, 100000)
+		data.contracts.dailyDone = raw.contracts.dailyDone == true
+		data.contracts.week = num(raw.contracts.week, 0, 0, 100000)
+		data.contracts.weekly = num(raw.contracts.weekly, 0, 0, 1000000)
+		data.contracts.weeklyDone = raw.contracts.weeklyDone == true
+	end
+	if type(raw.seasonal) == "table" then
+		if type(raw.seasonal.id) == "string" and #raw.seasonal.id <= 40 then
+			data.seasonal.id = raw.seasonal.id
+		end
+		data.seasonal.points = num(raw.seasonal.points, 0, 0, 9999)
+		if type(raw.seasonal.claimed) == "table" then
+			for _, tier in ipairs(CONFIG.seasonalTiers) do
+				local key = tostring(tier[1])
+				if raw.seasonal.claimed[key] == true then
+					data.seasonal.claimed[key] = true
+				end
+			end
+		end
+	end
+	-- v1 saves: unlocks counter derived so the quest chain never stalls
+	if data.counters.unlocks == 0 then
+		data.counters.unlocks = (data.unlocked.sunset and 1 or 0) + (data.unlocked.deep and 1 or 0)
+	end
+	return data
+end
+
+-- Round 4 session locking: UpdateAsync claim + guarded save.
+-- Save table gains _v (version), _ts (last write), _lock = { id, ts }.
+-- Skipped entirely when game.JobId == "" (Studio / unpublished).
+local LOCK_STALE = 300
+local LOCK_TOAST = "Your save is active in another server - progress won't save this session. Rejoin in a few minutes."
+local function lockIdFor(player)
+	if game.JobId == "" then return nil end
+	return game.JobId .. "-" .. player.UserId .. "-" .. os.time() .. "-" .. math.random(1000000000)
+end
+local function freshOtherLock(old, myId, now)
+	if type(old) ~= "table" or type(old._lock) ~= "table" then return false end
+	local lock = old._lock
+	if type(lock.id) ~= "string" or lock.id == myId then return false end
+	if type(lock.ts) ~= "number" then return false end
+	return now - lock.ts <= LOCK_STALE
+end
+local function copyTable(t)
+	local o = {}
+	for k, v in pairs(t) do o[k] = v end
+	return o
+end
+
+-- Returns data, noSave, lockId, lockBlocked.
+-- Claim: nil save -> {_v=0,_ts,_lock} defaults; no/stale/my lock -> claim
+-- and load; fresh other lock -> abort, retry 5s x4, then session-only.
+-- Corrupt non-table -> abort, never overwrite. Transform never yields.
+local function loadData(player)
+	if not store then return defaultData(), false, nil, false end
+	local key = "u_" .. player.UserId
+	local myId = lockIdFor(player)
+	if not myId then -- locking skipped (JobId == "")
+		local ok, raw = pcall(function() return store:GetAsync(key) end)
+		if not ok then
+			warn("[FishingPier] Load failed for", player.Name, raw, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if raw ~= nil and type(raw) ~= "table" then
+			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		return sanitize(raw), false, nil, false
+	end
+	for attempt = 1, 5 do -- first try + 4 retries, 5s apart
+		local status, claimed = nil, nil
+		local now = os.time()
+		local ok, err = pcall(function()
+			return store:UpdateAsync(key, function(old)
+				if old ~= nil and type(old) ~= "table" then
+					status = "corrupt"
+					return nil -- abort: never overwrite corrupt data
+				end
+				if freshOtherLock(old, myId, now) then
+					status = "blocked"
+					return nil -- abort: another server owns this save
+				end
+				status = "claimed"
+				claimed = old
+				local out = old and copyTable(old) or { _v = 0 }
+				if type(out._v) ~= "number" then out._v = 0 end
+				out._ts = now
+				out._lock = { id = myId, ts = now }
+				return out
+			end)
+		end)
+		if not ok then
+			warn("[FishingPier] Load failed for", player.Name, err, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if status == "claimed" then
+			return sanitize(claimed), false, myId, false
+		elseif status == "corrupt" then
+			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if attempt < 5 then task.wait(5) end
+	end
+	warn("[FishingPier] Save locked by another server for", player.Name, "- session-only")
+	return defaultData(), true, nil, true
+end
+
+-- Release a claim we took but never used (player left during load).
+local function releaseClaim(player, myId)
+	if not store or not myId then return end
+	local now = os.time()
+	local ok, err = pcall(function()
+		return store:UpdateAsync("u_" .. player.UserId, function(old)
+			if type(old) ~= "table" then return nil end
+			if type(old._lock) ~= "table" or old._lock.id ~= myId then return nil end
+			local out = copyTable(old)
+			out._v = (type(old._v) == "number" and old._v or 0) + 1
+			out._ts = now
+			out._lock = nil
+			return out
+		end)
+	end)
+	if not ok then warn("[FishingPier] Lock release failed for", player.Name, err) end
+end
+
+local function saveData(player, release)
+	local entry = playersData[player]
+	if not entry or not store or entry.noSave or entry.released then return end
+	if entry.saving then -- queue, never drop (leave save)
+		entry.saveAgain = true
+		entry.saveRelease = entry.saveRelease or release
+		return
+	end
+	entry.saving = true
+	entry.saveRelease = release
+	repeat
+		entry.saveAgain = false
+		local releaseThis = entry.saveRelease
+		entry.saveRelease = false
+		local d = entry.data
+		local snapshot = {
+			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
+			upgrades = copyTable(d.upgrades), unlocked = copyTable(d.unlocked), lifetime = d.lifetime,
+			prestige = d.prestige, prestigeBase = d.prestigeBase or 0,
+			helper = d.helper, questIdx = d.questIdx,
+			achievements = copyTable(d.achievements), collection = copyTable(d.collection),
+			counters = copyTable(d.counters),
+			dailyStreak = d.dailyStreak, dailyLastDay = d.dailyLastDay,
+			playSeconds = d.playSeconds,
+			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+			playMilestones = copyTable(d.playMilestones),
+			redeemedCodes = copyTable(d.redeemedCodes),
+			settings = copyTable(d.settings), hints = copyTable(d.hints),
+			contracts = copyTable(d.contracts),
+			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
+				claimed = copyTable(d.seasonal.claimed) },
+		}
+		if not entry.lockId then -- locking skipped (JobId == "")
+			local ok, err = pcall(function() store:SetAsync("u_" .. player.UserId, snapshot) end)
+			if not ok then warn("[FishingPier] Save failed for", player.Name, err) end
+		else
+			local myId = entry.lockId
+			local now = os.time()
+			local status = nil
+			local ok, err = pcall(function()
+				return store:UpdateAsync("u_" .. player.UserId, function(old)
+					if old ~= nil and type(old) ~= "table" then
+						status = "corrupt"
+						return nil -- never overwrite corrupt data
+					end
+					if freshOtherLock(old, myId, now) then
+						status = "superseded"
+						return nil -- another server took over: abort
+					end
+					status = "saved"
+					local out = copyTable(snapshot)
+					out._v = ((type(old) == "table" and type(old._v) == "number") and old._v or 0) + 1
+					out._ts = now
+					if not releaseThis then out._lock = { id = myId, ts = now } end -- release: _lock stays nil
+					return out
+				end)
+			end)
+			if not ok then
+				warn("[FishingPier] Save failed for", player.Name, err)
+			elseif status == "superseded" or status == "corrupt" then
+				entry.noSave = true
+				warn("[FishingPier] Save " .. status .. " for", player.Name, "- saving disabled this session")
+				if status == "superseded" and not entry.supersededToasted then
+					entry.supersededToasted = true
+					stateRemote:FireClient(player, { kind = "toast", text = LOCK_TOAST })
+				end
+			elseif releaseThis then
+				entry.released = true
+			end
+		end
+	until not entry.saveAgain or entry.released or entry.noSave
+	entry.saving = false
+end
+
+local function toast(player, text)
+	stateRemote:FireClient(player, { kind = "toast", text = text })
+end
+local function banner(player, text, sub)
+	stateRemote:FireClient(player, { kind = "banner", text = text, sub = sub })
+end
+local function fx(player, kind, amount, pos)
+	stateRemote:FireClient(player, { kind = "fx", fx = kind, amount = amount,
+		x = pos and pos.X or 0, y = pos and pos.Y or 0, z = pos and pos.Z or 0 })
+end
+local function sendPhase(player, phase, fight)
+	stateRemote:FireClient(player, { kind = "fish", phase = phase, fight = fight })
+end
+-- Round 5 rarity-scaled fight tiers (index = rarity 1..5). Rare = the old
+-- one-size fight; Common is gentler, Mythic is a monster: faster surges,
+-- tighter surge cycle, slower progress, shorter snap grace, longer limit.
+local FIGHT_TIERS = {
+	{ label = "Small fish", surge = 0.50, period = 1.15, progress = 1.15, snap = 0.55, limit = 10 },
+	{ label = "Strong fish", surge = 0.62, period = 1.0, progress = 1.0, snap = 0.45, limit = 11 },
+	{ label = "Fierce fish", surge = 0.72, period = 0.90, progress = 0.90, snap = 0.42, limit = 12 },
+	{ label = "HUGE fish", surge = 0.82, period = 0.82, progress = 0.80, snap = 0.38, limit = 13 },
+	{ label = "MONSTER fish", surge = 0.92, period = 0.75, progress = 0.72, snap = 0.32, limit = 14 },
+}
+-- Server rarity roll (zone x rod x luck x golden x sweet x big-shadow).
+-- Rolled at the BITE so fight strength matches the fish; reel quality can
+-- still upgrade/downgrade one tier in reelIn (50/28/50%: EV-checked vs
+-- the old quality-weight table, PERFECT/Great within ~7%, Sloppy less
+-- punishing because snap risk is now its real cost; see ECONOMY.md).
+local function rollRarityIndex(entry, area)
+	local st = statsOf(entry.data)
+	local zone = ZONES[area] or ZON

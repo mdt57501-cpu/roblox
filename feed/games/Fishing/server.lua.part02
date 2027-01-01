@@ -1,0 +1,2173 @@
+ES.start
+	local golden = os.clock() < goldenUntil
+	local weights, totalWeight = {}, 0
+	for i = 1, 5 do
+		local w = zone.weights[i]
+		if i == 2 then w = w * (1 + 0.08 * st.rod) * (1 + 0.06 * st.luck) end
+		if i == 3 then w = w * (1 + 0.14 * st.rod) * (1 + 0.12 * st.luck) end
+		if i == 4 then w = w * (1 + 0.20 * st.rod) * (1 + 0.18 * st.luck) end
+		if i == 5 then w = w * (1 + 0.26 * st.rod) * (1 + 0.24 * st.luck) end
+		if golden and i >= 3 then w = w * 1.6 end
+		if entry.castSweet and i >= 3 then w = w * 1.3 end
+		if entry.bigShadow and i >= 3 then w = w * 1.8 end
+		weights[i] = w
+		totalWeight = totalWeight + w
+	end
+	local roll = rng:NextNumber(0, totalWeight)
+	local acc = 0
+	for i = 1, 5 do
+		acc = acc + weights[i]
+		if roll <= acc then return i end
+	end
+	return 1
+end
+
+-- Round 3 NPC reactions: nearest rig within 34 studs cheers/shrugs briefly.
+local function npcReact(pos, kind, big)
+	if not pos then return end
+	-- W2 timing: nearest reacts after a beat; big moments pull a second rig
+	-- in a half-second later (staggered, not robotic unison).
+	local sorted = {}
+	for _, rig in ipairs(anim.npcs) do
+		local dist = (rig.pos - pos).Magnitude
+		if dist < 34 then table.insert(sorted, { rig = rig, dist = dist }) end
+	end
+	table.sort(sorted, function(a, b) return a.dist < b.dist end)
+	local now = os.clock()
+	if sorted[1] then
+		sorted[1].rig.reactAt = now + 0.22
+		sorted[1].rig.reactUntil = now + 1.95
+		sorted[1].rig.reactKind = kind
+	end
+	if big and sorted[2] then
+		sorted[2].rig.reactAt = now + 0.55
+		sorted[2].rig.reactUntil = now + 2.1
+		sorted[2].rig.reactKind = kind
+	end
+end
+local function speciesCount(data)
+	local n = 0
+	for _ in pairs(data.collection) do n = n + 1 end
+	return n
+end
+local function counterOf(entry, kind)
+	local d = entry.data
+	if kind == "caught" then return d.total
+	elseif kind == "helper" then return d.helper
+	elseif kind == "prestige" then return d.prestige
+	elseif kind == "lifetime" then return d.lifetime
+	elseif kind == "species" then return speciesCount(d)
+	elseif kind == "level" then return d.level
+	else return d.counters[kind] or 0 end
+end
+local function comboMultOf(entry)
+	return 1 + math.min(entry.combo or 0, 50) * 0.02
+end
+
+local function nearestSpotPos(player, d, area)
+	-- marker on a real glowing spot (nearest unlocked), not the zone centre
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local from = root and root.Position or SPAWN_POS
+	local bestPos, bestDist = nil, math.huge
+	for _, spot in ipairs(spots) do
+		if (area == nil or spot.area == area) and (spot.area == "start" or d.unlocked[spot.area]) then
+			local dx, dz = spot.pos.X - from.X, spot.pos.Z - from.Z
+			local dist = dx * dx + dz * dz
+			if dist < bestDist then bestDist, bestPos = dist, spot.pos end
+		end
+	end
+	return bestPos or ZONE_CENTERS[area or "start"]
+end
+local function objectiveOf(player, entry)
+	local d = entry.data
+	local st = statsOf(d)
+	if entry.carry >= st.capacity then
+		return "Basket full! Sell at the Fish Market (west)", SELL_POS
+	end
+	-- first-5-minutes chain: cast -> sell -> first upgrade, each taught once
+	if d.total == 0 then
+		return "Stand on a glowing spot - HOLD Left Mouse, release in the gold band", Vector3.new(10, 1.6, 12)
+	end
+	if d.counters.soldCoins == 0 and entry.carry >= 3 then
+		return "Nice! Sell at the Fish Market (west, green pad)", SELL_POS
+	end
+	if d.counters.soldCoins == 0 then -- R7 first-5: 1-2 fish taught nothing
+		return "Catch " .. (3 - entry.carry) .. " more fish, then sell at the Market",
+			Vector3.new(10, 1.6, 12)
+	end
+	local upgradeSum = d.upgrades.rod + d.upgrades.basket + d.upgrades.luck + d.upgrades.speed + d.upgrades.value
+	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
+		return "Open SHOP (right) - buy Fishing Rod Lv1 for 35 coins", Vector3.new(24, 2, -18)
+	end
+	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
+		return "Sell a few more fish - first upgrade is 35 coins",
+			nearestSpotPos(player, d, "start")
+	end
+	if not d.unlocked.sunset and d.coins >= AREAS.sunset.cost then
+		return "Sunset Dock affordable! Hold E at its gate (or SHOP)", Vector3.new(0, 2, 66)
+	end
+	if d.unlocked.sunset and not d.unlocked.deep and d.coins >= AREAS.deep.cost then
+		return "Deep Sea Platform affordable! Hold E at its gate (or SHOP)", Vector3.new(0, 2, 120)
+	end
+	if entry.carry > 0 and entry.carry >= st.capacity * 0.75 then
+		return "Nearly full - sell at the Fish Market soon", SELL_POS
+	end
+	local best = d.unlocked.deep and "deep" or (d.unlocked.sunset and "sunset" or "start")
+	if bonusArea ~= best and (bonusArea == "start" or d.unlocked[bonusArea]) then
+		return "Bonus zone x2 at " .. ZONE_NAMES[bonusArea] .. " - fish there!", nearestSpotPos(player, d, bonusArea)
+	end
+	return "Fish at " .. ZONE_NAMES[best] .. " (glowing spots)", nearestSpotPos(player, d, best)
+end
+
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local entry = playersData[player]
+	if not entry then return end
+	local d = entry.data
+	local st = statsOf(d)
+	local quest = QUESTS[d.questIdx]
+	local objective, objectivePos = objectiveOf(player, entry)
+	local achList = {}
+	for id in pairs(d.achievements) do table.insert(achList, id) end
+	local comboFrac = 0
+	if entry.combo > 0 then
+		comboFrac = math.clamp(1 - (os.clock() - entry.comboAt) / COMBO_WINDOW, 0, 1)
+	end
+	local today = utcDay()
+	local nextMs = nextMilestoneOf(d)
+	stateRemote:FireClient(player, {
+		kind = "state",
+		data = {
+			coins = d.coins, level = d.level, xp = d.xp, xpNext = xpForLevel(d.level),
+			carry = entry.carry, capacity = st.capacity, carryValue = entry.carryValue,
+			upgrades = d.upgrades, unlocked = d.unlocked, total = d.total,
+			working = entry.phase ~= "idle",
+			workPos = entry.bobberPos and { x = entry.bobberPos.X, y = entry.bobberPos.Y, z = entry.bobberPos.Z } or nil,
+			combo = entry.combo, comboMult = comboMultOf(entry), comboFrac = comboFrac,
+			toolTier = rodTierOf(d), toolName = ROD_TIERS[rodTierOf(d)].name,
+			quest = quest and { text = quest.text, prog = math.min(counterOf(entry, quest.kind), quest.goal),
+				goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
+			achievements = achList, achievementCount = #achList,
+			helper = d.helper, helperCost = helperCost(d.helper),
+			prestige = d.prestige, prestigeMult = prestigeMultOf(d),
+			prestigeLevel = PRESTIGE_LEVEL, prestigeNeed = PRESTIGE_LIFETIME,
+			prestigeProgress = d.lifetime - (d.prestigeBase or 0),
+			bonusArea = bonusArea, bonusMult = 2,
+			goldenHour = os.clock() < goldenUntil,
+			objective = objective,
+			objectivePos = objectivePos and { x = objectivePos.X, y = objectivePos.Y, z = objectivePos.Z } or nil,
+			lifetime = d.lifetime,
+			collection = d.collection, collectionTotal = speciesCount(d),
+			eventActive = os.clock() < goldenUntil, eventName = "Golden Hour",
+			dailyCanClaim = d.dailyLastDay ~= today,
+			dailyStreak = dailyNextStreak(d, today),
+			dailyReward = dailyRewardForStreak(dailyNextStreak(d, today)),
+			playSeconds = d.playSeconds,
+			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+			settings = d.settings,
+			vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 skiff
+			r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
+			r8 = R8.stateFor and R8.stateFor(player) or nil, -- round 8 trophy summary
+			nextMilestoneAt = nextMs and nextMs.at or nil,
+			nextMilestoneReward = nextMs and nextMs.reward or nil,
+		},
+	})
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Fishing sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				stateRemote:FireClient(player, { kind = "state", _minimal = true, data = { _minimal = true,
+				coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				carry = 0, cap = 0, capacity = 0, carryValue = 0, total = 0,
+				upgrades = {}, unlocked = {}, achievements = {}, achievementCount = 0,
+				combo = 0, comboMult = 1, comboFrac = 0, working = false,
+				toolTier = 0, toolName = "", quest = nil, objective = nil,
+				prestige = 0, prestigeMult = 1, prestigeLevel = 0, prestigeNeed = 0,
+				prestigeProgress = 0, helper = 0, helperCost = 0,
+				settings = {}, soundVolume = 0.8, soundMuted = false,
+				lifetime = 0, collection = {}, collectionTotal = 0, playSeconds = 0,
+				dailyStreak = 0, dailyCanClaim = false, eventActive = false, eventName = "" } })
+			end)
+		end
+	end
+end)()
+
+local function syncLeaderstats(player)
+	local entry = playersData[player]
+	if not entry then return end
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then return end
+	local coins = stats:FindFirstChild("Coins")
+	local level = stats:FindFirstChild("Level")
+	local fish = stats:FindFirstChild("Fish")
+	if coins then coins.Value = math.clamp(entry.data.coins, 0, 2000000000) end
+	if level then level.Value = math.clamp(entry.data.level, 0, 2000000000) end
+	if fish then fish.Value = math.clamp(entry.data.total, 0, 2000000000) end
+end
+
+local function rootOf(player)
+	local character = player.Character
+	if not character then return nil end
+	return character:FindFirstChild("HumanoidRootPart")
+end
+local function areaUnlocked(data, area)
+	if area == "start" then return true end
+	return data.unlocked[area] == true
+end
+
+-- quests + achievements: check after any counter change; auto-claim chain
+local function checkProgress(player)
+	local entry = playersData[player]
+	if not entry then return end
+	local d = entry.data
+	local changed = false
+	while QUESTS[d.questIdx] and counterOf(entry, QUESTS[d.questIdx].kind) >= QUESTS[d.questIdx].goal do
+		local q = QUESTS[d.questIdx]
+		d.questIdx = d.questIdx + 1
+		d.coins = d.coins + q.reward
+		d.lifetime = d.lifetime + q.reward
+		banner(player, "QUEST COMPLETE!", q.text .. "  +" .. q.reward .. " coins")
+		toast(player, "Quest complete: " .. q.text .. " (+" .. q.reward .. ")")
+		local root = rootOf(player)
+		if root then fx(player, "complete", q.reward, root.Position + Vector3.new(0, 3, 0)) end
+		changed = true
+	end
+	for _, def in ipairs(ACHIEVEMENTS) do
+		if not d.achievements[def.id] and counterOf(entry, def.kind) >= def.goal then
+			d.achievements[def.id] = true
+			stateRemote:FireClient(player, { kind = "achievement", text = def.name })
+			banner(player, "ACHIEVEMENT!", def.name) -- banner+burst; no duplicate toast
+			changed = true
+		end
+	end
+	if changed then syncLeaderstats(player) end
+end
+
+
+-- Round 5 retention payouts: coins + lifetime (like quest/level bonuses).
+local function grantCoins(player, amount)
+	local entry = playersData[player]
+	if not entry or amount <= 0 then return end
+	entry.data.coins = entry.data.coins + amount
+	entry.data.lifetime = entry.data.lifetime + amount
+	checkProgress(player)
+	syncLeaderstats(player)
+end
+local function checkPlayMilestones(player)
+	local entry = playersData[player]
+	if not entry then return false end
+	local d = entry.data
+	local total, labels = 0, {}
+	for _, m in ipairs(PLAY_MILESTONES) do
+		local key = tostring(m.at)
+		if d.playSeconds >= m.at and not d.playMilestones[key] then
+			d.playMilestones[key] = true
+			total = total + m.reward
+			table.insert(labels, math.floor(m.at / 60) .. "m")
+		end
+	end
+	if total <= 0 then return false end
+	grantCoins(player, total)
+	banner(player, "PLAYTIME REWARD", table.concat(labels, ", ") .. " played  +" .. total .. " coins")
+	toast(player, "Playtime milestone: +" .. total .. " coins")
+	saveData(player)
+	return true
+end
+local function gainXp(player, amount)
+	local entry = playersData[player]
+	if not entry then return end
+	local d = entry.data
+	d.xp = d.xp + amount
+	local leveled = false
+	while d.xp >= xpForLevel(d.level) do
+		d.xp = d.xp - xpForLevel(d.level)
+		d.level = d.level + 1
+		local bonus = 20 + 15 * d.level
+		d.coins = d.coins + bonus
+		d.lifetime = d.lifetime + bonus
+		leveled = true
+		stateRemote:FireClient(player, { kind = "levelup", level = d.level })
+		banner(player, "LEVEL " .. d.level .. "!", "Bonus +" .. bonus .. " coins")
+		toast(player, "Level " .. d.level .. "! Bonus +" .. bonus .. " coins")
+		local root = rootOf(player)
+		if root then fx(player, "levelup", bonus, root.Position + Vector3.new(0, 3, 0)) end
+	end
+	if leveled then syncLeaderstats(player) end
+end
+
+local function applyWalkSpeed(player)
+	local entry = playersData[player]
+	local character = player.Character
+	if not entry or not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.WalkSpeed = statsOf(entry.data).walkSpeed end
+end
+
+
+---------------------------------------------------------------- round 6
+-- Co-op alpha (shared-world crew, NOT job instances: this map is already
+-- one shared pier, so instancing would fight the kept layout),
+-- daily/weekly contracts, seasonal framework. Crew state is runtime-only
+-- (never persisted: no save corruption, leave = clean detach). Contracts
+-- + seasonal points ARE persisted (whitelist-sanitized, prestige keeps).
+do
+	local function dataOf(player) local e = playersData[player]; return e and e.data or nil end
+	local function coopOn()
+		return CONFIG.coopEnabled
+			or Workspace:GetAttribute("CoopEnabled") == true
+	end
+	local function seasonalOn()
+		return CONFIG.seasonalEnabled
+			or Workspace:GetAttribute("SeasonalEnabled") == true
+	end
+	R6.coopOn, R6.seasonalOn = coopOn, seasonalOn
+	local function pay(player, amount, label)
+		local d = dataOf(player)
+		if not d or amount <= 0 then return 0 end
+		amount = math.floor(amount)
+		d.coins = d.coins + amount
+		d.lifetime = d.lifetime + amount
+		checkProgress(player)
+		syncLeaderstats(player)
+		if label then toast(player, label .. " +" .. amount .. " coins") end
+		sendState(player)
+		return amount
+	end
+	R6.pay = pay
+	local function partnerOf(player)
+		if not coopOn() then return nil end
+		local p = R6.crews[player]
+		if p and dataOf(p) and R6.crews[p] == player then return p end
+		return nil
+	end
+	R6.partnerOf = partnerOf
+	-- Sell share: earner keeps 100% (solo pay untouched); partner gets a
+	-- crew share on top. No double-pay: carry is zeroed before this runs,
+	-- and a zero sale pays zero.
+	function R6.sellShare(player, earned)
+		local partner = partnerOf(player)
+		if not partner or earned <= 0 then return end
+		pay(partner, math.floor(earned * CONFIG.coopSellShareFrac),
+			"Crew share from " .. player.Name .. "'s sale:")
+	end
+	-- Shared rare event: bonus pool split EQUAL (CONFIG.coopPaySplit),
+	-- remainder to the earner so pool total is exact, never duplicated.
+	function R6.sharedEvent(player, label, pool)
+		local partner = partnerOf(player)
+		if not partner or pool <= 0 then return end
+		pool = math.floor(pool)
+		local partnerShare = math.floor(pool / 2)
+		pay(player, pool - partnerShare, "Crew bonus (" .. label .. "):")
+		pay(partner, partnerShare, "Crew bonus (" .. label .. "):")
+		banner(partner, "CREW " .. string.upper(label) .. "!",
+			player.Name .. " landed it - bonus split equal")
+	end
+	local function rollover(d)
+		local day = utcDay()
+		local week = math.floor(day / 7)
+		local c = d.contracts
+		if c.day ~= day then c.day, c.daily, c.dailyDone = day, 0, false end
+		if c.week ~= week then c.week, c.weekly, c.weeklyDone = week, 0, false end
+		if d.seasonal.id ~= CONFIG.seasonalId then
+			d.seasonal = { id = CONFIG.seasonalId, points = 0, claimed = {} }
+		end
+	end
+	local function progressOne(player, amount, seasonPoints)
+		local d = dataOf(player)
+		if not d then return end
+		rollover(d)
+		local c = d.contracts
+		c.daily = math.min(CONFIG.contractDailyGoal, c.daily + amount)
+		c.weekly = math.min(CONFIG.contractWeeklyGoal, c.weekly + amount)
+		if c.daily >= CONFIG.contractDailyGoal and not c.dailyDone then
+			c.dailyDone = true
+			banner(player, "DAILY CONTRACT!", "Catch" .. " " .. CONFIG.contractDailyGoal
+				.. " done")
+			pay(player, CONFIG.contractDailyReward, "Daily contract:")
+		end
+		if c.weekly >= CONFIG.contractWeeklyGoal and not c.weeklyDone then
+			c.weeklyDone = true
+			banner(player, "WEEKLY CONTRACT!", "Catch" .. " " .. CONFIG.contractWeeklyGoal
+				.. " done")
+			pay(player, CONFIG.contractWeeklyReward, "Weekly contract:")
+		end
+		if seasonalOn() and seasonPoints and seasonPoints > 0 then
+			d.seasonal.points = math.min(9999, d.seasonal.points + seasonPoints)
+			for _, tier in ipairs(CONFIG.seasonalTiers) do
+				local key = tostring(tier[1])
+				if d.seasonal.points >= tier[1] and not d.seasonal.claimed[key] then
+					d.seasonal.claimed[key] = true
+					banner(player, string.upper(CONFIG.seasonalName) .. "!",
+						tier[1] .. " points reached")
+					pay(player, tier[2], CONFIG.seasonalName .. " tier:")
+				end
+			end
+		end
+	end
+	-- Verb progress; a crewed partner shares contract/season progress
+	-- (that is the co-op point; each claim still pays once per period).
+	function R6.progress(player, amount, seasonPoints)
+		progressOne(player, amount, seasonPoints)
+		local partner = partnerOf(player)
+		if partner then progressOne(partner, amount, seasonPoints); sendState(partner) end
+	end
+	function R6.stateFor(player)
+		local d = dataOf(player)
+		if not d then return nil end
+		rollover(d)
+		if R6.syncDecor then R6.syncDecor() end -- R7 attribute toggle poll (signal is primary)
+		local now = os.clock()
+		local partner = partnerOf(player)
+		local invite = R6.invites[player]
+		if invite and now > invite.expires then
+			R6.invites[player] = nil
+			if R6.outgoing[invite.from] == player then R6.outgoing[invite.from] = nil end
+			invite = nil
+		end
+		local outgoing = R6.outgoing[player]
+		if outgoing then
+			local pending = R6.invites[outgoing]
+			if not pending or pending.from ~= player or now > pending.expires then
+				R6.outgoing[player] = nil; outgoing = nil
+			end
+		end
+		-- R7 real roster for the invite picker. Flag OFF = empty roster:
+		-- solo state carries no player list and no invite surface.
+		local roster = {}
+		if coopOn() then
+			for _, other in ipairs(Players:GetPlayers()) do
+				local od = dataOf(other)
+				if other ~= player and od and #roster < 12 then
+					local status = "available"
+					if R6.crews[other] then status = "crewed"
+					elseif outgoing == other then status = "invited"
+					elseif R6.invites[other] then status = "busy"
+					elseif od.level < CONFIG.coopPartnerMinLevel then status = "lowlevel" end
+					table.insert(roster, { name = other.Name, level = od.level, status = status })
+				end
+			end
+			table.sort(roster, function(a, b) return a.name < b.name end)
+		end
+		return {
+			coopEnabled = coopOn(), partner = partner and partner.Name or nil,
+			crewCap = CONFIG.coopCrewCap, roster = roster,
+			inviteFrom = invite and invite.from.Name or nil,
+			inviteExpiresIn = invite and math.max(0, math.ceil(invite.expires - now)) or nil,
+			outgoingTo = outgoing and outgoing.Name or nil,
+			outgoingExpiresIn = outgoing and R6.invites[outgoing]
+				and math.max(0, math.ceil(R6.invites[outgoing].expires - now)) or nil,
+			dailyProg = d.contracts.daily, dailyGoal = CONFIG.contractDailyGoal,
+			dailyReward = CONFIG.contractDailyReward, dailyDone = d.contracts.dailyDone,
+			weeklyProg = d.contracts.weekly, weeklyGoal = CONFIG.contractWeeklyGoal,
+			weeklyReward = CONFIG.contractWeeklyReward, weeklyDone = d.contracts.weeklyDone,
+			seasonalEnabled = seasonalOn(), seasonalName = CONFIG.seasonalName,
+			seasonalPoints = d.seasonal.points,
+			seasonalDecorEnabled = R6.decorOn and R6.decorOn() or false,
+			seasonalDecorCount = R6.decorCount or 0,
+			-- R8 second season / weather / day-night (flags in CONFIG)
+			seasonalDecor2Enabled = R8.decor2On and R8.decor2On() or false,
+			seasonalDecor2Count = R8.decor2Count or 0,
+			seasonalDecor2Name = CONFIG.seasonalDecor2Name,
+			weatherEnabled = R8.weatherOn and R8.weatherOn() or false,
+			weatherCount = R8.weatherCount or 0,
+			dayNightEnabled = R8.dayNightOn and R8.dayNightOn() or false,
+			dayPhase = R8.dayPhase or "golden",
+		}
+	end
+	local function clearCrew(player, notify)
+		local partner = R6.crews[player]
+		R6.crews[player] = nil
+		-- R7: also drop any pending invite touching this player, either way
+		local incoming = R6.invites[player]
+		R6.invites[player] = nil
+		if incoming and R6.outgoing[incoming.from] == player then
+			R6.outgoing[incoming.from] = nil
+			if notify and dataOf(incoming.from) then sendState(incoming.from) end
+		end
+		local outgoing = R6.outgoing[player]
+		R6.outgoing[player] = nil
+		if outgoing and R6.invites[outgoing] and R6.invites[outgoing].from == player then
+			R6.invites[outgoing] = nil
+			if notify and dataOf(outgoing) then sendState(outgoing) end
+		end
+		R6.lastInvite[player] = nil
+		if partner then
+			if R6.crews[partner] == player then R6.crews[partner] = nil end
+			if notify and dataOf(partner) then
+				toast(partner, player.Name .. " left your crew.")
+				sendState(partner)
+			end
+		end
+	end
+	R6.onLeave = function(player) clearCrew(player, true) end
+	-- R7 crew actions: real named invites only (no placeholder picker).
+	-- Server-validated: self / full / busy / low-level / spam / expiry /
+	-- decline-cooldown all rejected here; the client UI is only a view.
+	function R6.action(player, action, arg)
+		if action ~= "coopInvite" and action ~= "coopAccept"
+			and action ~= "coopDecline" and action ~= "coopLeave" then
+			return false
+		end
+		if not coopOn() then
+			toast(player, "Co-op alpha is OFF (Workspace CoopEnabled to try it). Solo play unchanged.")
+			return true
+		end
+		local d = dataOf(player)
+		if not d then return true end
+		local now = os.clock()
+		if action == "coopLeave" then
+			if R6.crews[player] then
+				clearCrew(player, true)
+				toast(player, "You left the crew.")
+			else toast(player, "You are not in a crew.") end
+			sendState(player)
+			return true
+		end
+		if action == "coopDecline" then
+			local invite = R6.invites[player]
+			if not invite or now > invite.expires then
+				R6.invites[player] = nil
+				toast(player, "No crew invite waiting (it may have expired).")
+				sendState(player)
+				return true
+			end
+			local from = invite.from
+			R6.invites[player] = nil
+			if R6.outgoing[from] == player then R6.outgoing[from] = nil end
+			R6.declineUntil[player] = { from = from, untilAt = now + CONFIG.coopDeclineCooldown }
+			toast(player, "Crew invite declined.")
+			if dataOf(from) then
+				toast(from, player.Name .. " declined your crew invite.")
+				sendState(from)
+			end
+			sendState(player)
+			return true
+		end
+		if action == "coopAccept" then
+			local invite = R6.invites[player]
+			R6.invites[player] = nil
+			if not invite or now > invite.expires then
+				if invite and R6.outgoing[invite.from] == player then R6.outgoing[invite.from] = nil end
+				toast(player, "No crew invite waiting (it may have expired).")
+				sendState(player)
+				return true
+			end
+			local from = invite.from
+			if R6.outgoing[from] == player then R6.outgoing[from] = nil end
+			if not dataOf(from) or R6.crews[from] or R6.crews[player]
+				or dataOf(from).level < CONFIG.coopPartnerMinLevel
+				or d.level < CONFIG.coopPartnerMinLevel then
+				toast(player, "That crew spot is gone.")
+				sendState(player)
+				return true
+			end
+			R6.crews[player] = from
+			R6.crews[from] = player
+			toast(player, "Crewed up with " .. from.Name .. "! Shared rare bonuses, equal split.")
+			toast(from, player.Name .. " joined your crew! Shared rare bonuses, equal split.")
+			sendState(player); sendState(from)
+			return true
+		end
+		-- coopInvite: arg MUST be the exact name picked in the roster UI
+		if type(arg) ~= "string" or arg == "" or #arg > 32 then
+			toast(player, "Pick a player from the crew roster (QUESTS panel).")
+			return true
+		end
+		if arg == player.Name then
+			toast(player, "You cannot invite yourself.")
+			return true
+		end
+		if R6.crews[player] then
+			toast(player, "Your crew is full (cap " .. CONFIG.coopCrewCap .. ") - leave first.")
+			return true
+		end
+		if d.level < CONFIG.coopPartnerMinLevel then
+			toast(player, "Crew needs level " .. CONFIG.coopPartnerMinLevel .. "+.")
+			return true
+		end
+		local outgoing = R6.outgoing[player]
+		if outgoing then
+			local pending = R6.invites[outgoing]
+			if pending and pending.from == player and now <= pending.expires then
+				toast(player, "Invite to " .. outgoing.Name .. " still pending ("
+					.. math.ceil(pending.expires - now) .. "s).")
+				return true
+			end
+			R6.outgoing[player] = nil
+		end
+		if now - (R6.lastInvite[player] or -100) < CONFIG.coopInviteCooldown then
+			toast(player, "Slow down between crew invites.")
+			return true
+		end
+		local target = nil
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other.Name == arg then target = other break end
+		end
+		if not target or not dataOf(target) then
+			toast(player, "No player named " .. string.sub(arg, 1, 24) .. " online.")
+			return true
+		end
+		if R6.crews[target] then
+			toast(player, target.Name .. " is already crewed (full).")
+			return true
+		end
+		local existing = R6.invites[target]
+		if existing and now <= existing.expires then
+			toast(player, target.Name .. " already has a pending invite.")
+			return true
+		end
+		if dataOf(target).level < CONFIG.coopPartnerMinLevel then
+			toast(player, target.Name .. " needs level " .. CONFIG.coopPartnerMinLevel .. "+ to crew.")
+			return true
+		end
+		local declined = R6.declineUntil[target]
+		if declined and declined.from == player and now < declined.untilAt then
+			toast(player, target.Name .. " declined recently - give it "
+				.. math.ceil(declined.untilAt - now) .. "s.")
+			return true
+		end
+		R6.lastInvite[player] = now
+		R6.invites[target] = { from = player, expires = now + CONFIG.coopInviteExpiry }
+		R6.outgoing[player] = target
+		toast(player, "Crew invite sent to " .. target.Name
+			.. " (" .. CONFIG.coopInviteExpiry .. "s).")
+		toast(target, player.Name .. " invited you to crew up!")
+		sendState(player); sendState(target)
+		return true
+	end
+
+	-- R7 first-season decor (flag OFF default): Workspace attribute
+	-- SeasonalDecorEnabled=true builds ONE folder; false destroys it.
+	-- Hard cap CONFIG.seasonalDecorCap parts, all non-collidable, no new
+	-- PointLights, CastShadow off (perf). Signal + state poll both sync.
+	local decorFolder = nil
+	local function decorOn()
+		return CONFIG.seasonalDecorEnabled
+			or Workspace:GetAttribute("SeasonalDecorEnabled") == true
+	end
+	R6.decorOn = decorOn
+	local function clearDecor()
+		if decorFolder then decorFolder:Destroy(); decorFolder = nil end
+		R6.decorFolder = nil
+		R6.decorCount = 0
+	end
+	R6.clearDecor = clearDecor
+
+	
+---------------------------------------------------------------- R9 SPAWN DENSITY + START BOARD
+-- Spawn-eye critique: flat water/sand flanks, random foreground cubes,
+-- flat red horizon wall. Modeled palms/boats/buoys/crates/lamps +
+-- horizon sailboats/island, pier lane clear. Physical START board
+-- with hold-E prompt beside spawn. No new PointLights (lamp cap).
+do
+	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
+	palm(-17, -36, 0.8, 1.05, g); palm(13, -45, -0.8, 1.0, g) -- R9 clear of dock approach
+	palm(-22, -16, 0.6, 0.9, g); palm(24, -14, -0.6, 0.95, g)
+	crate(-13.5, 0.95, -31, 2.7, 12); crate(-10.8, 0.95, -30.4, 2.5, -8)
+	crate(13.5, 0.95, -31, 2.7, -14)
+	barrel(-15.5, 1.5, -27); barrel(15.5, 1.5, -27, Color3.fromRGB(90, 130, 170))
+	bench(-11, -22, 90); bench(11, -22, -90)
+	lamp(-8.5, 0, -33, nil, false); lamp(8.5, 0, -33, nil, false)
+	local function rowboat(x, z, yaw, hullCol)
+		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		local function bp(name, size, off, col, mat, shape, rot)
+			local cf = base * CFrame.new(off)
+			if rot then cf = cf * CFrame.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) end
+			local p = part(g, name, size, cf.Position, col, mat or Enum.Material.WoodPlanks, false, 0, nil, shape)
+			p.CFrame = cf; return p
+		end
+		bp("R9BoatHull", Vector3.new(4.6, 1.7, 11), Vector3.new(0, 0.4, 0), hullCol)
+		bp("R9BoatBow", Vector3.new(4.6, 1.7, 3.4), Vector3.new(0, 0.55, -6.6), hullCol, nil, nil, Vector3.new(0, 180, 0))
+		bp("R9BoatRim", Vector3.new(5.0, 0.4, 11.4), Vector3.new(0, 1.35, 0), WOOD_DARK)
+		for _, sz in ipairs({ -3.2, 0, 3.2 }) do bp("R9BoatSeat", Vector3.new(4.0, 0.35, 1.1), Vector3.new(0, 1.15, sz), WOOD_LIGHT) end
+		bp("R9BoatMast", Vector3.new(0.32, 9, 0.32), Vector3.new(0, 5.4, -1), WOOD_DARK, Enum.Material.Wood)
+		bp("R9BoatSail", Vector3.new(0.16, 6.4, 4.6), Vector3.new(0, 6.2, 1.2), CREAM, Enum.Material.Fabric)
+		bp("R9BoatFlag", Vector3.new(0.14, 1.0, 1.9), Vector3.new(0, 9.6, -0.1), Color3.fromRGB(232, 82, 70), Enum.Material.Fabric)
+	end
+	rowboat(-19, -6, 24, Color3.fromRGB(70, 130, 170))
+	rowboat(20, -2, -30, Color3.fromRGB(196, 92, 66))
+	for _, b in ipairs({ { -15, 6 }, { 16, 10 }, { -24, -20 }, { 26, -24 } }) do
+		ball(g, "R9Buoy", Vector3.new(1.5, 1.5, 1.5), Vector3.new(b[1], -0.7, b[2]),
+			Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
+		cyl(g, "R9BuoyTop", 1.1, 0.4, Vector3.new(b[1], 0.35, b[2]), CREAM, Enum.Material.Metal, false)
+	end
+	-- horizon: island + sailboats so the pier does not end at a flat wall
+	ball(g, "R9Island", Vector3.new(70, 13, 30), Vector3.new(-72, -2, 168), Color3.fromRGB(86, 150, 96), Enum.Material.Grass, false)
+	ball(g, "R9IslandPeak", Vector3.new(38, 20, 24), Vector3.new(-78, 2, 174), Color3.fromRGB(70, 132, 84), Enum.Material.Grass, false)
+	rowboat(58, 132, -18, Color3.fromRGB(240, 240, 235))
+	rowboat(-52, 118, 32, Color3.fromRGB(90, 160, 190))
+	-- physical START board + hold-E prompt (mirrors START FISHING button)
+	boardSign(7.5, 5.2, -19, "START FISHING\nGold marker = glowing spot\nHold Left Mouse to cast!", Color3.fromRGB(170, 255, 200), -14, 10)
+	local anchor = part(world, "StartBoardAnchor", Vector3.new(2, 2, 2), Vector3.new(7.5, 3, -17.5),
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, false, 1)
+	anchor.CanQuery = false
+	local pr = Instance.new("ProximityPrompt")
+	pr.Name = "StartPrompt"; pr.ActionText = "Start fishing"
+	pr.ObjectText = "Start board - follow the gold marker"
+	pr.KeyboardKeyCode = Enum.KeyCode.E; pr.HoldDuration = 0.6
+	pr.MaxActivationDistance = 14; pr.RequiresLineOfSight = false
+	pr.Parent = anchor
+	if pr.Triggered then pr.Triggered:Connect(function(player)
+		toast(player, "Follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!")
+	end) end
+end
+
+
+do -- R9 iter2: foreground dock props in spawn frame (edges only)
+	crate(-8.5, 0.95, -14, 2.5, 10); crate(8.5, 0.95, -14, 2.5, -10)
+	barrel(-10.5, 1.5, -18); barrel(10.5, 1.5, -18, Color3.fromRGB(86, 160, 120))
+end
+
+local function buildDecor()
+		clearDecor()
+		local folder = Instance.new("Folder")
+		folder.Name = "SeasonalDecor"
+		folder.Parent = world
+		decorFolder = folder
+		R6.decorFolder = folder
+		local n = 0
+		local function room()
+			n = n + 1
+			return n <= CONFIG.seasonalDecorCap
+		end
+		local function P(name, size, pos, color, mat, rot)
+			if not room() then return nil end
+			local p = part(folder, name, size, pos, color, mat, false, 0, rot)
+			p.CastShadow = false
+			return p
+		end
+		local function B(name, size, pos, color, mat)
+			if not room() then return nil end
+			local p = ball(folder, name, size, pos, color, mat, false)
+			p.CastShadow = false
+			return p
+		end
+		local function C(name, len, diam, pos, color, mat, rot)
+			if not room() then return nil end
+			local p = cyl(folder, name, len, diam, pos, color, mat, false, rot)
+			p.CastShadow = false
+			return p
+		end
+		local function W(name, size, pos, color, mat, rot)
+			if not room() then return nil end
+			local p = wedge(folder, name, size, pos, color, mat, false, rot)
+			p.CastShadow = false
+			return p
+		end
+		local function BM(name, a, b, thick, color, mat)
+			if not room() then return nil end
+			local p = beam(folder, name, a, b, thick, color, mat, false)
+			p.CastShadow = false
+			return p
+		end
+		-- Summer Festival palette (recorded): coral / teal / cream / gold,
+		-- muted to sit with the pier wood + teal shop, not neon verb colours.
+		local CORAL = Color3.fromRGB(222, 110, 88)
+		local TEAL = Color3.fromRGB(74, 158, 160)
+		local GOLD2 = Color3.fromRGB(232, 184, 96)
+		local LEAF = Color3.fromRGB(92, 150, 96)
+		local palette = { CORAL, CREAM, TEAL, GOLD2 }
+		-- festival sign first (uses the returned board for its billboard)
+		local board = P("SeasonSignBoard", Vector3.new(9, 3.0, 0.45),
+			Vector3.new(-10.5, 5.2, -25.5), Color3.fromRGB(96, 66, 40),
+			Enum.Material.WoodPlanks, Vector3.new(0, 18, 0))
+		if board then
+			sign(board, "SUMMER FESTIVAL\nDerby + contracts: QUESTS panel",
+				Color3.fromRGB(255, 226, 160), 0.4, 240, 2.6)
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			C("SeasonSignPost", 4.4, 0.55, Vector3.new(-10.5 + sx * 3.2, 2.2, -25.8),
+				WOOD_DARK, Enum.Material.Wood)
+		end
+		-- four festival poles flanking the spawn boardwalk
+		for _, px in ipairs({ -7.5, 7.5 }) do
+			for _, pz in ipairs({ -22, -8 }) do
+				C("SeasonPole", 9, 0.55, Vector3.new(px, 4.5, pz), WOOD_DARK, Enum.Material.Wood)
+				C("SeasonPoleBase", 0.8, 1.3, Vector3.new(px, 0.4, pz),
+					Color3.fromRGB(120, 84, 52), Enum.Material.Wood)
+				C("SeasonPoleWrap", 0.4, 0.78, Vector3.new(px, 7.6, pz),
+					Color3.fromRGB(206, 182, 132), Enum.Material.Fabric)
+				B("SeasonPoleFinial", Vector3.new(0.85, 0.85, 0.85),
+					Vector3.new(px, 9.35, pz), GOLD2, Enum.Material.Wood)
+			end
+		end
+		-- sagging pennant + paper-lantern strings across the boardwalk
+		local function stringAcross(z)
+			local prev = nil
+			for i = 0, 8 do
+				local x = -7.5 + i * (15 / 8)
+				local y = 8.8 - math.sin(i / 8 * math.pi) * 1.25
+				if prev then
+					BM("SeasonString", prev, Vector3.new(x, y, z), 0.09,
+						Color3.fromRGB(90, 70, 50), Enum.Material.Fabric)
+				end
+				prev = Vector3.new(x, y, z)
+				if i > 0 and i < 8 then
+					W("SeasonPennant", Vector3.new(1.05, 1.4, 0.14),
+						Vector3.new(x, y - 0.78, z), palette[1 + (i % 4)],
+						Enum.Material.Fabric, Vector3.new(0, 0, 180))
+				end
+				if i % 2 == 1 then
+					B("SeasonLantern", Vector3.new(0.95, 1.15, 0.95),
+						Vector3.new(x, y - 1.05, z), palette[1 + ((i + 1) % 4)],
+						Enum.Material.Fabric)
+					C("SeasonLanternCap", 0.22, 0.55, Vector3.new(x, y - 0.42, z),
+						WOOD_DARK, Enum.Material.Wood)
+				end
+			end
+		end
+		stringAcross(-22); stringAcross(-15); stringAcross(-8)
+		-- side strings pole to pole
+		for _, px in ipairs({ -7.5, 7.5 }) do
+			local prev = nil
+			for i = 0, 6 do
+				local z = -22 + i * (14 / 6)
+				local y = 8.8 - math.sin(i / 6 * math.pi) * 1.1
+				if prev then
+					BM("SeasonStringSide", prev, Vector3.new(px, y, z), 0.09,
+						Color3.fromRGB(90, 70, 50), Enum.Material.Fabric)
+				end
+				prev = Vector3.new(px, y, z)
+				if i > 0 and i < 6 then
+					W("SeasonPennantSide", Vector3.new(0.14, 1.3, 1.0),
+						Vector3.new(px, y - 0.72, z), palette[1 + (i % 4)],
+						Enum.Material.Fabric, Vector3.new(180, 0, 0))
+				end
+			end
+		end
+		-- two festival stalls (counter, striped canopy wedges, goods)
+		for _, sx in ipairs({ -1, 1 }) do
+			local cx, cz = sx * 11.5, -14.5
+			P("SeasonStallCounter", Vector3.new(5.2, 2.2, 2.4),
+				Vector3.new(cx, 1.35, cz), WOOD_LIGHT, Enum.Material.WoodPlanks)
+			P("SeasonStallStripe", Vector3.new(5.35, 0.55, 2.55),
+				Vector3.new(cx, 2.15, cz), sx < 0 and CORAL or TEAL, Enum.Material.Fabric)
+			for _, dx in ipairs({ -2.4, 2.4 }) do
+				for _, dz in ipairs({ -1.05, 1.05 }) do
+					C("SeasonStallPost", 5.6, 0.42, Vector3.new(cx + dx, 2.8, cz + dz),
+						WOOD_DARK, Enum.Material.Wood)
+				end
+			end
+			for i = 0, 3 do
+				W("SeasonStallCanopy", Vector3.new(1.55, 1.5, 3.6),
+					Vector3.new(cx - 2.35 + i * 1.57, 6.15, cz),
+					i % 2 == 0 and CREAM or (sx < 0 and CORAL or TEAL),
+					Enum.Material.Fabric, Vector3.new(0, 0, i % 2 == 0 and 8 or -8))
+			end
+			for i = 0, 2 do
+				B("SeasonStallGoods", Vector3.new(0.95, 0.8, 0.95),
+					Vector3.new(cx - 1.6 + i * 1.6, 2.85, cz), palette[1 + (i % 4)],
+					Enum.Material.SmoothPlastic)
+				C("SeasonStallJar", 1.0, 0.72, Vector3.new(cx - 0.8 + i * 1.6, 2.95, cz + 0.75),
+					Color3.fromRGB(190, 225, 235), Enum.Material.Glass)
+			end
+		end
+		-- flower planters at the boardwalk corners
+		for _, pp in ipairs({ { -6.2, -24 }, { 6.2, -24 }, { -6.2, -5.5 }, { 6.2, -5.5 } }) do
+			P("SeasonPlanter", Vector3.new(2.6, 1.0, 1.3), Vector3.new(pp[1], 0.75, pp[2]),
+				WOOD, Enum.Material.WoodPlanks)
+			P("SeasonPlanterSoil", Vector3.new(2.4, 0.3, 1.1), Vector3.new(pp[1], 1.3, pp[2]),
+				Color3.fromRGB(86, 62, 42), Enum.Material.Ground)
+			for i = 0, 2 do
+				B("SeasonPlanterLeaf", Vector3.new(0.85, 0.6, 0.85),
+					Vector3.new(pp[1] - 0.8 + i * 0.8, 1.65, pp[2]), LEAF, Enum.Material.Grass)
+				B("SeasonPlanterFlower", Vector3.new(0.5, 0.5, 0.5),
+					Vector3.new(pp[1] - 0.8 + i * 0.8, 2.0, pp[2]),
+					palette[1 + (i % 4)], Enum.Material.SmoothPlastic)
+			end
+		end
+		-- paper lanterns under the pier arch + beach umbrellas on the sand
+		for i = 0, 8 do
+			local x = -11 + i * 2.75
+			local y = 11.3 - math.sin(i / 8 * math.pi) * 1.1
+			B("SeasonArchLantern", Vector3.new(1.05, 1.3, 1.05), Vector3.new(x, y - 1.2, 3),
+				palette[1 + (i % 4)], Enum.Material.Fabric)
+			C("SeasonArchLanternCap", 0.24, 0.6, Vector3.new(x, y - 0.48, 3),
+				WOOD_DARK, Enum.Material.Wood)
+		end
+		for _, up in ipairs({ { -17, -10 }, { 18, -5 }, { -19, 3 } }) do
+			C("SeasonUmbrellaPole", 6.4, 0.34, Vector3.new(up[1], 3.2, up[2]),
+				WOOD_DARK, Enum.Material.Wood)
+			for i = 0, 5 do
+				local ang = i / 6 * math.pi * 2
+				W("SeasonUmbrellaPanel", Vector3.new(2.7, 1.15, 1.7),
+					Vector3.new(up[1] + math.cos(ang) * 1.55, 6.35, up[2] + math.sin(ang) * 1.55),
+					i % 2 == 0 and CORAL or CREAM, Enum.Material.Fabric,
+					Vector3.new(0, -math.deg(ang), 18))
+			end
+			B("SeasonUmbrellaFinial", Vector3.new(0.5, 0.5, 0.5),
+				Vector3.new(up[1], 7.15, up[2]), GOLD2, Enum.Material.Wood)
+		end
+		R6.decorCount = math.min(n, CONFIG.seasonalDecorCap)
+	end
+	local decorSyncing = false
+	function R6.syncDecor()
+		if decorSyncing then return end
+		local want = decorOn()
+		if want and not decorFolder then
+			decorSyncing = true
+			local ok = pcall(buildDecor)
+			decorSyncing = false
+			if not ok then clearDecor() end
+		elseif not want and decorFolder then
+			clearDecor()
+		end
+	end
+	pcall(function()
+		Workspace:GetAttributeChangedSignal("SeasonalDecorEnabled"):Connect(function()
+			R6.syncDecor()
+		end)
+	end)
+	R6.syncDecor()
+end
+
+---------------------------------------------------------------- round 8
+-- Second-season decor (Winter Harbor, flag OFF), weather ambience
+-- (visual only, flag OFF), day/night dusk cycle + NPC dusk schedule
+-- (CONFIG, attribute can disable), trophy summary for the QUESTS
+-- panel, detail waves x2 + trophy-wall frame. Map kept: every R8
+-- part is non-collidable, no new PointLights, caps enforced.
+do
+	local function attrBool(name, fallback)
+		local v = Workspace:GetAttribute(name)
+		if v == true then return true end
+		if v == false then return false end
+		return fallback
+	end
+	local function decor2On()
+		return CONFIG.seasonalDecor2Enabled
+			or Workspace:GetAttribute("SeasonalDecor2Enabled") == true
+	end
+	local function weatherOn()
+		return attrBool("WeatherEnabled", CONFIG.weatherEnabled)
+	end
+	local function dayNightOn()
+		return attrBool("DayNightEnabled", CONFIG.dayNightEnabled)
+	end
+	R8.decor2On, R8.weatherOn, R8.dayNightOn = decor2On, weatherOn, dayNightOn
+
+	-- generic capped builder for R8 folders (non-collide, no shadow)
+	local function makeKit(folder, cap)
+		local n = 0
+		local kit = {}
+		local function room() n = n + 1 return n <= cap end
+		function kit.count() return math.min(n, cap) end
+		function kit.P(name, size, pos, color, mat, rot, transp)
+			if not room() then return nil end
+			local p = part(folder, name, size, pos, color, mat, false, transp or 0, rot)
+			p.CastShadow = false
+			return p
+		end
+		function kit.B(name, size, pos, color, mat, transp)
+			if not room() then return nil end
+			local p = ball(folder, name, size, pos, color, mat, false, transp or 0)
+			p.CastShadow = false
+			return p
+		end
+		function kit.C(name, len, diam, pos, color, mat, rot, transp)
+			if not room() then return nil end
+			local p = cyl(folder, name, len, diam, pos, color, mat, false, rot)
+			p.CastShadow = false
+			if transp then p.Transparency = transp end
+			return p
+		end
+		function kit.W(name, size, pos, color, mat, rot)
+			if not room() then return nil end
+			local p = wedge(folder, name, size, pos, color, mat, false, rot)
+			p.CastShadow = false
+			return p
+		end
+		function kit.BM(name, a, b, thick, color, mat)
+			if not room() then return nil end
+			local p = beam(folder, name, a, b, thick, color, mat, false)
+			p.CastShadow = false
+			return p
+		end
+		return kit
+	end
+
+	-- Winter Harbor palette: snow / ice blue / pine / cranberry / gold,
+	-- muted against pier wood + teal shop (recorded in README).
+	local SNOW = Color3.fromRGB(240, 246, 252)
+	local ICE = Color3.fromRGB(168, 214, 238)
+	local PINE8 = Color3.fromRGB(52, 110, 72)
+	local BERRY = Color3.fromRGB(176, 62, 72)
+	local GOLD8 = Color3.fromRGB(232, 184, 96)
+	local winterPal = { ICE, CREAM, BERRY, GOLD8 }
+
+	local decor2Folder = nil
+	local function clearDecor2()
+		if decor2Folder then decor2Folder:Destroy(); decor2Folder = nil end
+		R8.decor2Folder, R8.decor2Count = nil, 0
+	end
+	local function buildDecor2()
+		clearDecor2()
+		local folder = Instance.new("Folder")
+		folder.Name = "SeasonalDecor2"
+		folder.Parent = world
+		decor2Folder = folder
+		R8.decor2Folder = folder
+		local k = makeKit(folder, CONFIG.seasonalDecor2Cap)
+		local board = k.P("Season2SignBoard", Vector3.new(9, 3.0, 0.45),
+			Vector3.new(10.5, 5.2, -25.5), Color3.fromRGB(70, 88, 110),
+			Enum.Material.WoodPlanks, Vector3.new(0, -18, 0))
+		if board then
+			sign(board, "WINTER HARBOR\nFrost lanterns + snowman by the market",
+				Color3.fromRGB(220, 240, 255), 0.4, 240, 2.6)
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			k.C("Season2SignPost", 4.4, 0.55, Vector3.new(10.5 + sx * 3.2, 2.2, -25.8),
+				WOOD_DARK, Enum.Material.Wood)
+			k.B("Season2SignSnow", Vector3.new(1.1, 0.5, 1.1),
+				Vector3.new(10.5 + sx * 3.2, 4.55, -25.8), SNOW, Enum.Material.Snow)
+		end
+		-- frost poles + icicle/lantern strings across the boardwalk
+		for _, px in ipairs({ -7.5, 7.5 }) do
+			for _, pz in ipairs({ -22, -8 }) do
+				k.C("Season2Pole", 9, 0.55, Vector3.new(px, 4.5, pz), WOOD_DARK, Enum.Material.Wood)
+				k.C("Season2PoleBase", 0.8, 1.3, Vector3.new(px, 0.4, pz),
+					Color3.fromRGB(96, 110, 128), Enum.Material.Slate)
+				k.B("Season2PoleSnow", Vector3.new(1.5, 0.55, 1.5),
+					Vector3.new(px, 9.15, pz), SNOW, Enum.Material.Snow)
+				k.B("Season2PoleFinial", Vector3.new(0.7, 0.7, 0.7),
+					Vector3.new(px, 9.7, pz), ICE, Enum.Material.Glass)
+				-- wreath on each pole: pine ring of blobs + berries + bow
+				for i = 0, 7 do
+					local ang = i / 8 * math.pi * 2
+					k.B("Season2Wreath", Vector3.new(0.62, 0.62, 0.5),
+						Vector3.new(px + math.cos(ang) * 0.85, 6.4 + math.sin(ang) * 0.85, pz + 0.45),
+						PINE8, Enum.Material.Grass)
+					if i % 2 == 0 then
+						k.B("Season2Berry", Vector3.new(0.3, 0.3, 0.3),
+							Vector3.new(px + math.cos(ang) * 0.85, 6.4 + math.sin(ang) * 0.85, pz + 0.78),
+							BERRY, Enum.Material.SmoothPlastic)
+					end
+				end
+				k.W("Season2Bow", Vector3.new(0.9, 0.55, 0.2),
+					Vector3.new(px, 5.35, pz + 0.55), BERRY, Enum.Material.Fabric,
+					Vector3.new(0, 0, 180))
+			end
+		end
+		local function frostString(z)
+			local prev = nil
+			for i = 0, 8 do
+				local x = -7.5 + i * (15 / 8)
+				local y = 8.8 - math.sin(i / 8 * math.pi) * 1.2
+				if prev then
+					k.BM("Season2String", prev, Vector3.new(x, y, z), 0.09,
+						PINE8, Enum.Material.Grass)
+				end
+				prev = Vector3.new(x, y, z)
+				if i > 0 and i < 8 then -- icicle: tapered wedge pointing down
+					k.W("Season2Icicle", Vector3.new(0.34, 1.15, 0.34),
+						Vector3.new(x, y - 0.62, z), ICE, Enum.Material.Glass,
+						Vector3.new(0, 0, 180))
+				end
+				if i % 2 == 1 then
+					k.B("Season2Lantern", Vector3.new(0.95, 1.15, 0.95),
+						Vector3.new(x, y - 1.05, z), winterPal[1 + ((i + 1) % 4)],
+						Enum.Material.Fabric)
+					k.C("Season2LanternCap", 0.22, 0.55, Vector3.new(x, y - 0.42, z),
+						WOOD_DARK, Enum.Material.Wood)
+					k.B("Season2LanternSnow", Vector3.new(0.8, 0.3, 0.8),
+						Vector3.new(x, y - 0.32, z), SNOW, Enum.Material.Snow)
+				end
+			end
+		end
+		frostString(-22); frostString(-15); frostString(-8)
+		-- snow drifts + gift crates along the boardwalk edges
+		for _, dp in ipairs({ { -6.4, -24.5 }, { 6.4, -24.5 }, { -6.4, -5.5 },
+			{ 6.4, -5.5 }, { -9.5, -16 }, { 9.5, -16 } }) do
+			k.B("Season2Drift", Vector3.new(3.4, 1.15, 2.2),
+				Vector3.new(dp[1], 0.55, dp[2]), SNOW, Enum.Material.Snow)
+			k.B("Season2DriftTop", Vector3.new(2.1, 0.8, 1.5),
+				Vector3.new(dp[1] + 0.5, 1.05, dp[2]), SNOW, Enum.Material.Snow)
+		end
+		for i, gp in ipairs({ { -11.5, -20 }, { 11.5, -20 }, { -11.5, -10 } }) do
+			local col = winterPal[1 + (i % 4)]
+			k.P("Season2Gift", Vector3.new(1.7, 1.4, 1.7),
+				Vector3.new(gp[1], 1.0, gp[2]), col, Enum.Material.Fabric,
+				Vector3.new(0, i * 17, 0))
+			k.P("Season2GiftRibbon", Vector3.new(1.78, 0.32, 0.4),
+				Vector3.new(gp[1], 1.72, gp[2]), CREAM, Enum.Material.Fabric,
+				Vector3.new(0, i * 17, 0))
+			k.B("Season2GiftBow", Vector3.new(0.55, 0.4, 0.55),
+				Vector3.new(gp[1], 1.95, gp[2]), GOLD8, Enum.Material.Fabric)
+		end
+		-- snowman angler by the market: scarf, carrot, stick arms, rod
+		local mx, mz = -13.5, -6.5
+		k.B("Season2SnowmanBase", Vector3.new(3.0, 2.4, 3.0), Vector3.new(mx, 1.1, mz), SNOW, Enum.Material.Snow)
+		k.B("Season2SnowmanMid", Vector3.new(2.2, 1.9, 2.2), Vector3.new(mx, 3.0, mz), SNOW, Enum.Material.Snow)
+		k.B("Season2SnowmanHead", Vector3.new(1.5, 1.4, 1.5), Vector3.new(mx, 4.55, mz), SNOW, Enum.Material.Snow)
+		k.W("Season2Carrot", Vector3.new(0.34, 0.34, 1.1), Vector3.new(mx, 4.5, mz - 0.95),
+			Color3.fromRGB(240, 130, 50), Enum.Material.SmoothPlastic, Vector3.new(0, 180, 0))
+		for _, sx in ipairs({ -1, 1 }) do
+			k.B("Season2CoalEye", Vector3.new(0.2, 0.2, 0.2),
+				Vector3.new(mx + sx * 0.32, 4.85, mz - 0.68),
+				Color3.fromRGB(30, 30, 36), Enum.Material.Slate)
+			k.BM("Season2StickArm", Vector3.new(mx + sx * 1.0, 3.3, mz),
+				Vector3.new(mx + sx * 2.6, 4.3, mz + 0.3), 0.16,
+				Color3.fromRGB(96, 70, 44), Enum.Material.Wood)
+		end
+		k.C("Season2Scarf", 0.55, 1.75, Vector3.new(mx, 3.95, mz), BERRY, Enum.Material.Fabric)
+		k.P("Season2ScarfTail", Vector3.new(0.55, 1.3, 0.18), Vector3.new(mx + 0.7, 3.2, mz - 0.85),
+			BERRY, Enum.Material.Fabric, Vector3.new(8, 0, -10))
+		k.C("Season2HatBrim", 0.18, 2.0, Vector3.new(mx, 5.3, mz),
+			Color3.fromRGB(52, 62, 78), Enum.Material.Fabric)
+		k.C("Season2HatTop", 1.1, 1.35, Vector3.new(mx, 5.9, mz),
+			Color3.fromRGB(52, 62, 78), Enum.Material.Fabric)
+		k.BM("Season2SnowRod", Vector3.new(mx + 2.4, 4.2, mz + 0.3),
+			Vector3.new(mx + 5.2, 6.4, mz - 2.5), 0.13,
+			Color3.fromRGB(90, 64, 40), Enum.Material.Wood)
+		-- frost lanterns under the pier arch + ice discs on the sand
+		for i = 0, 8 do
+			local x = -11 + i * 2.75
+			local y = 11.3 - math.sin(i / 8 * math.pi) * 1.1
+			k.B("Season2ArchLantern", Vector3.new(1.05, 1.3, 1.05),
+				Vector3.new(x, y - 1.2, 3), winterPal[1 + (i % 4)], Enum.Material.Fabric)
+			k.W("Season2ArchIcicle", Vector3.new(0.3, 1.0, 0.3),
+				Vector3.new(x + 1.3, y - 0.7, 3), ICE, Enum.Material.Glass,
+				Vector3.new(0, 0, 180))
+		end
+		for _, ip in ipairs({ { -17, -10 }, { 18, -5 }, { -19, 3 } }) do
+			k.C("Season2IceDisc", 0.22, 5.2, Vector3.new(ip[1], 0.35, ip[2]),
+				ICE, Enum.Material.Glass, nil, 0.25)
+			k.C("Season2IceRing", 0.3, 3.4, Vector3.new(ip[1], 0.42, ip[2]),
+				SNOW, Enum.Material.Snow, nil, 0.35)
+		end
+		R8.decor2Count = k.count()
+	end
+	local decor2Syncing = false
+	function R8.syncDecor2()
+		if decor2Syncing then return end
+		local want = decor2On()
+		if want and not decor2Folder then
+			decor2Syncing = true
+			local ok = pcall(buildDecor2)
+			decor2Syncing = false
+			if not ok then clearDecor2() end
+		elseif not want and decor2Folder then
+			clearDecor2()
+		end
+	end
+
+	-- Weather ambience (visual only, flag OFF): rain rings on the water
+	-- + low mist banks. No gameplay effect, no lights, capped, 2Hz anim.
+	local weatherFolder, weatherParts = nil, {}
+	local function clearWeather()
+		if weatherFolder then weatherFolder:Destroy(); weatherFolder = nil end
+		weatherParts = {}
+		R8.weatherFolder, R8.weatherCount = nil, 0
+	end
+	local function buildWeather()
+		clearWeather()
+		local folder = Instance.new("Folder")
+		folder.Name = "WeatherFX"
+		folder.Parent = world
+		weatherFolder = folder
+		R8.weatherFolder = folder
+		local k = makeKit(folder, CONFIG.weatherCap)
+		for i = 1, 36 do -- rain rings scattered on both sides of Sunny Pier
+			local side = i % 2 == 0 and 1 or -1
+			local x = side * (19 + (i * 7.3) % 26)
+			local z = -4 + (i * 11.7) % 62
+			local ring = k.C("WeatherRainRing", 0.12, 2.2, Vector3.new(x, -2.15, z),
+				Color3.fromRGB(210, 235, 250), Enum.Material.Glass, nil, 0.45)
+			if ring then
+				table.insert(weatherParts,
+					{ p = ring, kind = "ring", ph = i * 0.37, x = x, z = z })
+			end
+		end
+		for i = 1, 14 do -- mist banks drifting over the water / boardwalk
+			local x = -30 + (i * 13.1) % 62
+			local z = -18 + (i * 17.3) % 90
+			local mist = k.B("WeatherMist", Vector3.new(13, 2.6, 7),
+				Vector3.new(x, 0.6, z), Color3.fromRGB(226, 236, 244),
+				Enum.Material.SmoothPlastic, 0.72)
+			if mist then
+				table.insert(weatherParts,
+					{ p = mist, kind = "mist", ph = i * 0.61, x = x, z = z })
+			end
+		end
+		for i = 1, 24 do -- fine rain streaks over the boardwalk (static slant)
+			local x = -14 + (i * 5.7) % 29
+			local z = -26 + (i * 7.9) % 34
+			local drop = k.BM("WeatherRainStreak", Vector3.new(x, 9.5, z),
+				Vector3.new(x - 0.7, 6.8, z), 0.05,
+				Color3.fromRGB(190, 220, 240), Enum.Material.Glass)
+			if drop then drop.Transparency = 0.55 end
+		end
+		R8.weatherCount = k.count()
+	end
+	local weatherSyncing = false
+	function R8.syncWeather()
+		if weatherSyncing then return end
+		local want = weatherOn()
+		if want and not weatherFolder then
+			weatherSyncing = true
+			local ok = pcall(buildWeather)
+			weatherSyncing = false
+			if not ok then clearWeather() end
+		elseif not want and weatherFolder then
+			clearWeather()
+		end
+	end
+	for _, attr in ipairs({ "SeasonalDecor2Enabled", "WeatherEnabled", "DayNightEnabled" }) do
+		pcall(function()
+			Workspace:GetAttributeChangedSignal(attr):Connect(function()
+				R8.syncDecor2(); R8.syncWeather()
+			end)
+		end)
+	end
+	R8.syncDecor2(); R8.syncWeather()
+
+	-- Detail waves x2 + trophy-wall frame (always on, non-collidable).
+	-- W1 spawn/market: trophy frame on the bait-shop west wall (client
+	-- mounts your species/achievement trophies inside it), tide gauge,
+	-- rope coils, bench + tackle. W2 hero spots: cast-distance buoys,
+	-- compass rose on Deep, sunset bench + lantern garland.
+	do
+		local k = makeKit(world, 400)
+		for _, pz in ipairs({ -33.5, -16.5 }) do
+			k.C("R8TrophyPost", 9.5, 0.62, Vector3.new(14.7, 4.75, pz), WOOD_DARK, Enum.Material.Wood)
+			k.B("R8TrophyFinial", Vector3.new(0.8, 0.8, 0.8), Vector3.new(14.7, 9.85, pz),
+				GOLD8, Enum.Material.Metal)
+		end
+		k.BM("R8TrophyBeam", Vector3.new(14.7, 9.4, -33.5), Vector3.new(14.7, 9.4, -16.5),
+			0.55, WOOD_DARK, Enum.Material.Wood)
+		for i = 0, 6 do -- garland bulbs along the trophy beam (neon, no light)
+			k.B("R8TrophyBulb", Vector3.new(0.5, 0.62, 0.5),
+				Vector3.new(14.7, 8.85 - math.sin(i / 6 * math.pi) * 0.35, -32.5 + i * 2.55),
+				Color3.fromRGB(255, 214, 130), Enum.Material.Neon)
+		end
+		local tboard = k.P("R8TrophySign", Vector3.new(0.4, 1.7, 8.5),
+			Vector3.new(14.7, 10.6, -25), Color3.fromRGB(96, 66, 40),
+			Enum.Material.WoodPlanks)
+		if tboard then
+			sign(tboard, "TROPHY WALL\nyour species + achievements mount here",
+				Color3.fromRGB(255, 226, 160), 0.3, 230, 2.2)
+		end
+		-- tide gauge post by the market steps: striped marks + float ball
+		k.C("R8TidePost", 7.5, 0.5, Vector3.new(-24.5, 1.2, -6), WOOD_DARK, Enum.Material.Wood)
+		for i = 0, 5 do
+			k.C("R8TideMark", 0.34, 0.72, Vector3.new(-24.5, -0.6 + i * 1.05, -6),
+				i % 2 == 0 and CREAM or BERRY, Enum.Material.SmoothPlastic)
+		end
+		k.B("R8TideFloat", Vector3.new(0.85, 0.85, 0.85), Vector3.new(-23.6, -1.7, -6),
+			Color3.fromRGB(240, 120, 60), Enum.Material.SmoothPlastic)
+		-- rope coils + bench + tackle by spawn
+		for _, rp in ipairs({ { -8.5, -19 }, { 8.5, -12 } }) do
+			for i = 0, 2 do
+				k.C("R8RopeCoil", 0.34, 1.9 - i * 0.42, Vector3.new(rp[1], 0.45 + i * 0.32, rp[2]),
+					Color3.fromRGB(196, 170, 120), Enum.Material.Fabric)
+			end
+		end
+		k.P("R8BenchSeat", Vector3.new(5.2, 0.4, 1.6), Vector3.new(-9.5, 1.55, -27.5),
+			WOOD_LIGHT, Enum.Material.WoodPlanks)
+		k.P("R8BenchBack", Vector3.new(5.2, 1.5, 0.32), Vector3.new(-9.5, 2.6, -28.25),
+			WOOD, Enum.Material.WoodPlanks, Vector3.new(-10, 0, 0))
+		for _, sx in ipairs({ -1, 1 }) do
+			k.P("R8BenchLeg", Vector3.new(0.45, 1.4, 1.4), Vector3.new(-9.5 + sx * 2.2, 0.75, -27.5),
+				WOOD_DARK, Enum.Material.Wood)
+		end
+		k.P("R8TackleBox", Vector3.new(1.7, 0.95, 1.05), Vector3.new(-8.2, 2.25, -27.5),
+			Color3.fromRGB(74, 158, 160), Enum.Material.SmoothPlastic, Vector3.new(0, 14, 0))
+		k.BM("R8TackleHandle", Vector3.new(-8.7, 2.95, -27.5), Vector3.new(-7.7, 2.95, -27.5),
+			0.14, WOOD_DARK, Enum.Material.Wood)
+		-- W2: cast-distance marker buoys east of Sunny (read the sweet band)
+		for i, bz in ipairs({ 14, 24, 34, 44 }) do
+			k.B("R8DistBuoy", Vector3.new(1.5, 1.7, 1.5), Vector3.new(27, -1.9, bz),
+				i % 2 == 0 and GOLD8 or Color3.fromRGB(240, 120, 60), Enum.Material.SmoothPlastic)
+			k.C("R8DistBuoyBand", 0.4, 1.62, Vector3.new(27, -1.55, bz), CREAM, Enum.Material.Fabric)
+			k.C("R8DistBuoyPost", 1.6, 0.3, Vector3.new(27, -0.35, bz), WOOD_DARK, Enum.Material.Wood)
+			k.B("R8DistBuoyTop", Vector3.new(0.55, 0.55, 0.55), Vector3.new(27, 0.65, bz),
+				ICE, Enum.Material.Neon)
+		end
+		-- compass rose inlay on the Deep platform + sunset bench
+		for i = 0, 7 do
+			local ang = i / 8 * math.pi * 2
+			k.W("R8CompassPoint", Vector3.new(1.1, 0.22, 3.4),
+				Vector3.new(math.cos(ang) * 3.1, 1.32, 147 + math.sin(ang) * 3.1),
+				i % 2 == 0 and GOLD8 or ICE, Enum.Material.SmoothPlastic,
+				Vector3.new(0, -math.deg(ang) + 90, 0))
+		end
+		k.C("R8CompassHub", 0.3, 1.7, Vector3.new(0, 1.36, 147), BERRY, Enum.Material.Metal)
+		k.P("R8SunsetBench", Vector3.new(5.2, 0.4, 1.6), Vector3.new(-13.5, 2.1, 93),
+			WOOD_LIGHT, Enum.Material.WoodPlanks, Vector3.new(0, 90, 0))
+		k.P("R8SunsetBenchBack", Vector3.new(0.32, 1.5, 5.2), Vector3.new(-14.25, 3.15, 93),
+			WOOD, Enum.Material.WoodPlanks, Vector3.new(0, 0, 10))
+		for _, sz in ipairs({ -1, 1 }) do
+			k.P("R8SunsetBenchLeg", Vector3.new(1.4, 1.4, 0.45), Vector3.new(-13.5, 1.3, 93 + sz * 2.2),
+				WOOD_DARK, Enum.Material.Wood)
+		end
+		R8.detailCount = k.count()
+	end
+
+	-- Trophy summary from save data (economy-safe: read-only counts).
+	function R8.stateFor(player)
+		local entry = playersData[player]
+		if not entry then return nil end
+		local d = entry.data
+		local species, ach = 0, 0
+		for _ in pairs(d.collection) do species = species + 1 end
+		for _ in pairs(d.achievements) do ach = ach + 1 end
+		return {
+			trophySpecies = species, trophySpeciesTotal = SPECIES_TOTAL,
+			trophyAch = ach, trophyAchTotal = #ACHIEVEMENTS,
+			trophyMythic = d.counters.mythic or 0,
+			trophyLegendary = d.counters.legendary or 0,
+			trophyPrestige = d.prestige or 0, trophyTotal = d.total or 0,
+			dayPhase = R8.dayPhase or "golden",
+		}
+	end
+
+	-- Day/night: slow golden -> dusk -> night -> golden cycle around the
+	-- shipped golden-hour look. Readability floor: ambient/brightness
+	-- never drop to true night; existing pier lamps brighten instead
+	-- (no new PointLights). Golden Hour event owns lighting while live.
+	local BASE = { clock = 15.6, amb = Color3.fromRGB(138, 140, 132),
+		out = Color3.fromRGB(152, 160, 152), fog = Color3.fromRGB(190, 224, 242),
+		bright = 2.3, lamp = 1.7 }
+	local DUSK = { amb = Color3.fromRGB(122, 116, 140),
+		out = Color3.fromRGB(134, 126, 152), fog = Color3.fromRGB(196, 150, 150),
+		bright = 2.05, lamp = 2.2 }
+	local lamps = {}
+	for _, obj in ipairs(world:GetDescendants()) do
+		if obj:IsA("PointLight") then table.insert(lamps, obj) end
+	end
+	R8.lampCount = #lamps
+	local function lerpCol(a, b, t)
+		return Color3.new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t,
+			a.B + (b.B - a.B) * t)
+	end
+	-- NPC dusk schedule: small authored shifts toward lamps/benches.
+	local DUSK_SHIFT = {
+		["Marta the Fishmonger"] = Vector3.new(0, 0, 1.6),
+		["Bait Keeper Bea"] = Vector3.new(0, 0, 1.2),
+		["Dockhand Doss"] = Vector3.new(-1.2, 0, 0),
+		["Old Salty Pete"] = Vector3.new(0, 0, -1.6),
+		["Little Fisher Finn"] = Vector3.new(1.6, 0, 2.2),
+		["Sunset Sue"] = Vector3.new(0, 0, -2.0),
+		["Captain Deep"] = Vector3.new(-1.6, 0, 0),
+	}
+	local scheduleApplied = false
+	local function applySchedule(dusk)
+		if dusk == scheduleApplied then return end
+		scheduleApplied = dusk
+		for _, rig in ipairs(anim.npcs) do
+			local shift = rig.baseName and DUSK_SHIFT[rig.baseName]
+			if shift and not rig.isHelper then
+				local delta = dusk and shift or -shift
+				for p, cf in pairs(rig.base) do rig.base[p] = cf + delta end
+				if rig.rodBase then
+					for p, cf in pairs(rig.rodBase) do rig.rodBase[p] = cf + delta end
+				end
+				rig.pos = rig.pos + delta
+				if rig.shoulderR then rig.shoulderR = rig.shoulderR + delta end
+				if rig.shoulderL then rig.shoulderL = rig.shoulderL + delta end
+			end
+		end
+		R8.scheduleDusk = dusk
+	end
+	local lightingRestored = false
+	local function applyLighting(now)
+		if not dayNightOn() then
+			if not lightingRestored then
+				lightingRestored = true
+				Lighting.ClockTime = BASE.clock
+				Lighting.Ambient, Lighting.OutdoorAmbient = BASE.amb, BASE.out
+				Lighting.FogColor, Lighting.Brightness = BASE.fog, BASE.bright
+				for _, l in ipairs(lamps) do l.Brightness = BASE.lamp end
+				applySchedule(false)
+				R8.dayPhase = "golden"
+			end
+			return
+		end
+		lightingRestored = false
+		local cycle = math.max(60, CONFIG.dayNightCycleSeconds or 480)
+		local t = (now % cycle) / cycle
+		local k = (math.sin(t * math.pi * 2 - math.pi / 2) + 1) / 2 -- 0 golden, 1 night
+		R8.dayK = k
+		R8.dayPhase = k < 0.35 and "golden" or k < 0.75 and "dusk" or "night"
+		applySchedule(k >= 0.35)
+		if now < goldenUntil then return end -- event owns the sky
+		Lighting.ClockTime = 15.6 + k * 2.0
+		Lighting.Ambient = lerpCol(BASE.amb, DUSK.amb, k)
+		Lighting.OutdoorAmbient = lerpCol(BASE.out, DUSK.out, k)
+		Lighting.FogColor = lerpCol(BASE.fog, DUSK.fog, k)
+		Lighting.Brightness = BASE.bright + (DUSK.bright - BASE.bright) * k
+		for _, l in ipairs(lamps) do
+			l.Brightness = BASE.lamp + (DUSK.lamp - BASE.lamp) * k
+		end
+	end
+	R8.applyLighting = applyLighting
+	task.spawn(function()
+		local tick = 0
+		while true do
+			task.wait(0.5)
+			tick = tick + 1
+			local now = os.clock()
+			applyLighting(now)
+			if tick % 4 == 0 then R8.syncDecor2(); R8.syncWeather() end
+			if weatherFolder and tick % 2 == 0 then -- 1Hz weather anim, capped parts
+				for _, e in ipairs(weatherParts) do
+					if e.p.Parent then
+						if e.kind == "ring" then
+							local ph = (now * 0.45 + e.ph) % 1
+							local d = 1.2 + ph * 3.4
+							e.p.Size = Vector3.new(0.12, d, d)
+							e.p.Transparency = 0.25 + ph * 0.6
+						else
+							e.p.CFrame = CFrame.new(
+								e.x + math.sin(now * 0.11 + e.ph) * 3.2, 0.6, e.z)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+---------------------------------------------------------------- rod tool
+local function buildRod(player)
+	local entry = playersData[player]
+	if not entry then return end
+	local tier = rodTierOf(entry.data)
+	local def = ROD_TIERS[tier]
+	-- destroy any existing rod
+	for _, container in ipairs({ player:FindFirstChild("Backpack"), player.Character }) do
+		if container then
+			for _, child in ipairs(container:GetChildren()) do
+				if child:IsA("Tool") and child.Name == "Fishing Rod" then child:Destroy() end
+			end
+		end
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = "Fishing Rod"
+	tool.ToolTip = def.name
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	-- Grip orients the tool in hand (built CFrames are Handle-relative only):
+	-- pitch tip up-forward, hand at the grip point above the butt
+	tool.Grip = CFrame.Angles(math.rad(30), 0, 0) * CFrame.new(0, 0, 0.51)
+	-- rod built along a forward/up diagonal in tool space; Handle at origin.
+	-- Segment endpoints (butt -> tip):
+	local pts = {
+		Vector3.new(0, -0.55, 0.85), Vector3.new(0, 0, 0), Vector3.new(0, 0.95, -1.7),
+		Vector3.new(0, 1.95, -3.3), Vector3.new(0, 2.8, -4.8), Vector3.new(0, 3.45, -6.1),
+	}
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.34, 0.34, 1.5)
+	handle.CFrame = CFrame.lookAt((pts[1] + pts[2]) / 2, pts[2])
+	handle.Color = def.grip
+	handle.Material = Enum.Material.SmoothPlastic
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	handle.CastShadow = false
+	handle.Massless = true
+	handle.Parent = tool
+	local function toolPart(name, size, cf, color, material, shape)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Color = color
+		p.Material = material or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Massless = true
+		p.Anchored = false
+		p.Parent = tool
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.Parent = p
+		return p
+	end
+	local function rodBeam(name, a, b, thick, color, material)
+		local mid = (a + b) / 2
+		local len = (b - a).Magnitude
+		return toolPart(name, Vector3.new(thick, thick, len), CFrame.lookAt(mid, b), color, material)
+	end
+	rodBeam("Butt", pts[1], pts[2], 0.3, def.grip)
+	ball(tool, "ButtCap", Vector3.new(0.45, 0.45, 0.45), pts[1], def.accent, Enum.Material.Metal, false).Anchored = false
+	-- blank segments taper toward the tip
+	local thicknesses = { 0.26, 0.21, 0.16, 0.12 }
+	for i = 2, 5 do
+		rodBeam("RodBlank" .. i, pts[i], pts[i + 1], thicknesses[i - 1], def.blank, def.mat)
+	end
+	-- guides (small rings under the blank)
+	for i = 3, 6 do
+		local guidePos = pts[i] + Vector3.new(0, -0.24, 0)
+		local guideDir = (pts[math.min(i + 1, 6)] - pts[i - 1]).Unit
+		local g = toolPart("Guide" .. i, Vector3.new(0.1, 0.42 - (i - 3) * 0.06, 0.42 - (i - 3) * 0.06),
+			CFrame.lookAt(guidePos, guidePos + guideDir) * CFrame.Angles(0, math.pi / 2, 0),
+			def.accent, Enum.Material.Metal, Enum.PartType.Cylinder) -- ring axis along rod
+		g.Transparency = 0.1
+	end
+	-- reel: body, spool, crank arm + knob (right side of the grip)
+	toolPart("ReelBody", Vector3.new(0.34, 0.85, 0.95), CFrame.new(0.32, -0.42, -0.55), def.accent, Enum.Material.Metal)
+	toolPart("ReelSpool", Vector3.new(0.5, 0.62, 0.62),
+		CFrame.new(0.55, -0.42, -0.55), -- spool axis X, out the side of the rod
+		Color3.fromRGB(235, 240, 245), Enum.Material.Metal, Enum.PartType.Cylinder)
+	rodBeam("ReelCrank", Vector3.new(0.72, -0.42, -0.55), Vector3.new(0.85, -0.95, -0.2), 0.13, def.accent, Enum.Material.Metal)
+	local knob = toolPart("ReelKnob", Vector3.new(0.34, 0.34, 0.34), CFrame.new(0.88, -1.05, -0.14),
+		def.grip, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	for i = 0, 3 do -- grip wrap rings
+		local gp = pts[1]:Lerp(pts[2], 0.25 + i * 0.2)
+		toolPart("GripWrap", Vector3.new(0.44, 0.44, 0.16),
+			CFrame.lookAt(gp, pts[2]), def.accent, Enum.Material.Leather)
+	end
+	for i = 3, 5 do -- accent bands at blank joints
+		toolPart("JointBand", Vector3.new(0.4, 0.4, 0.3),
+			CFrame.lookAt(pts[i], pts[i + 1]), def.accent, Enum.Material.Metal, Enum.PartType.Cylinder)
+	end
+	for i = 0, 2 do -- spool line wraps
+		toolPart("SpoolWrap", Vector3.new(0.56, 0.5 - i * 0.07, 0.5 - i * 0.07),
+			CFrame.new(0.55, -0.42, -0.55), Color3.fromRGB(190, 225, 245), Enum.Material.Fabric, Enum.PartType.Cylinder)
+	end
+	-- line from tip with a dangling lure
+	local tip = toolPart("Tip", Vector3.new(0.3, 0.3, 0.3), CFrame.new(pts[6]), def.accent, Enum.Material.Neon, Enum.PartType.Ball)
+	rodBeam("Line", pts[6], pts[6] + Vector3.new(0, -2.3, -0.55), 0.045, Color3.fromRGB(240, 245, 250))
+	toolPart("Lure", Vector3.new(0.34, 0.5, 0.34), CFrame.new(pts[6] + Vector3.new(0, -2.55, -0.6)),
+		Color3.fromRGB(255, 90, 70), Enum.Material.Neon, Enum.PartType.Ball)
+	toolPart("LureFeather", Vector3.new(0.12, 0.85, 0.4),
+		CFrame.new(pts[6] + Vector3.new(0, -3.05, -0.6)) * CFrame.Angles(math.rad(24), 0, 0),
+		def.accent, Enum.Material.Fabric)
+	toolPart("LureEye", Vector3.new(0.16, 0.16, 0.16),
+		CFrame.new(pts[6] + Vector3.new(0.14, -2.45, -0.72)),
+		Color3.fromRGB(20, 26, 36), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	if tier >= 5 then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(150, 255, 225)
+		light.Brightness = 0.9
+		light.Range = 9
+		light.Parent = tip
+	elseif tier >= 4 then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 215, 120)
+		light.Brightness = 0.55
+		light.Range = 7
+		light.Parent = tip
+	end
+	-- fix the butt cap weld (ball() made a world part; re-weld it into the tool)
+	for _, child in ipairs(tool:GetChildren()) do
+		if child.Name == "ButtCap" and child:IsA("BasePart") then
+			child.CanCollide = false
+			child.CanQuery = false
+			child.CanTouch = false
+			child.CastShadow = false
+			child.Massless = true
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = handle
+			weld.Part1 = child
+			weld.Parent = child
+		end
+	end
+	-- force re-equip if unequipped (hotbar/backpack toggle, physics drop)
+	tool.Unequipped:Connect(function()
+		task.spawn(function()
+			task.wait(0.1)
+			local bp = player:FindFirstChild("Backpack")
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if bp and tool.Parent == bp and hum and hum.Health > 0
+				and playersData[player] == entry then
+				pcall(function() hum:EquipTool(tool) end)
+			end
+		end)
+	end)
+	local backpack = player:FindFirstChild("Backpack")
+	if backpack then tool.Parent = backpack end
+	local character = player.Character
+	if character then
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			local ok = pcall(function() humanoid:EquipTool(tool) end)
+			if not ok and backpack then tool.Parent = backpack end
+		end
+	end
+	if not tool.Parent then tool:Destroy() end -- no backpack/character: no orphan
+end
+
+---------------------------------------------------------------- helper deckhand NPC
+local helperSlots = { Vector3.new(-12.4, 0.6, 44.5), Vector3.new(12.4, 0.6, 19.5), Vector3.new(-15.2, 0.6, 88),
+	Vector3.new(15.2, 0.6, 110.5), Vector3.new(-20.6, 0.8, 152), Vector3.new(20.6, 0.8, 137.5) }
+local helperSlotUsed = {}
+local helperOverflow = 0
+local helperRigCount = 0 -- W4 global cap counter (SERVER_GUIDANCE.maxHelperRigs)
+local function dropHelperNpc(entry)
+	if entry and entry.helperNpc then
+		if entry.helperNpc.slot then helperSlotUsed[entry.helperNpc.slot] = nil end
+		for i, rig in ipairs(anim.npcs) do
+			if rig == entry.helperNpc then table.remove(anim.npcs, i) break end
+		end
+		entry.helperNpc.model:Destroy()
+		entry.helperNpc = nil
+		helperRigCount = math.max(0, helperRigCount - 1)
+	end
+end
+local function refreshHelperNpc(player)
+	local entry = playersData[player]
+	if not entry then return end
+	if entry.data.helper <= 0 then
+		dropHelperNpc(entry)
+		return
+	end
+	if entry.helperNpc then
+		if entry.helperNpc.nameLabel then
+			entry.helperNpc.nameLabel.Text = "Deckhand Lv" .. entry.data.helper
+		end
+		return
+	end
+	if helperRigCount >= SERVER_GUIDANCE.maxHelperRigs then
+		entry.helperRigCapped = true -- income continues; ambient loop retries
+		return
+	end
+	entry.helperRigCapped = nil
+	-- W2 scaling cap: 6 authored slots; overflow shares round-robin WITHOUT
+	-- marking the slot used (a leaver must not free someone else's slot).
+	local slotIdx = nil
+	for i = 1, #helperSlots do
+		if not helperSlotUsed[i] then slotIdx = i break end
+	end
+	local shared = false
+	if not slotIdx then
+		helperOverflow = helperOverflow + 1
+		slotIdx = 1 + (helperOverflow % #helperSlots)
+		shared = true
+	end
+	if not shared then helperSlotUsed[slotIdx] = true end
+	local slot = helperSlots[slotIdx]
+	if shared then -- W3: overflow rigs ring-offset, never stacked in one spot
+		slot = slot + Vector3.new(((helperOverflow % 3) - 1) * 2.4, 0, (math.floor(helperOverflow / 3) % 2) * 2.4 - 1.2)
+	end
+	local yaw = (slot.X < 0) and 90 or -90
+	local rig = makeNPC("Deckhand Lv" .. entry.data.helper, slot, yaw,
+		Color3.fromRGB(70, 170, 150), Color3.fromRGB(60, 74, 96), Color3.fromRGB(232, 186, 150),
+		Color3.fromRGB(250, 220, 120), "bandana")
+	rig.role = "fish"
+	rig.isHelper = true
+	rig.slot = (not shared) and slotIdx or nil
+	local fwd = Vector3.new(-math.sin(rig.yaw), 0, -math.cos(rig.yaw))
+	npcRod(rig, slot + fwd * 11 + Vector3.new(0, -2.7, 0))
+	entry.helperNpc = rig
+	helperRigCount = helperRigCount + 1
+	table.insert(anim.npcs, rig)
+end
+
+---------------------------------------------------------------- splash / ripple / fish visual
+local function splash(pos, big)
+	local anchor = part(Workspace, "SplashAnchor", Vector3.new(0.4, 0.4, 0.4), pos,
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, false, 1)
+	anchor.CanQuery = false
+	local att = Instance.new("Attachment")
+	att.Parent = anchor
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(Color3.fromRGB(210, 240, 255))
+	pe.Size = NumberSequence.new(big and 0.55 or 0.4)
+	pe.Lifetime = NumberRange.new(0.35, 0.7)
+	pe.Rate = 0
+	pe.Speed = NumberRange.new(big and 9 or 6, big and 14 or 9)
+	pe.SpreadAngle = Vector2.new(38, 38)
+	pe.Acceleration = Vector3.new(0, -32, 0)
+	pe.Parent = att
+	pe:Emit(big and 26 or 14)
+	task.delay(1.5, function() anchor:Destroy() end)
+	-- expanding ripple rings
+	for i = 1, 3 do
+		task.spawn(function()
+			task.wait((i - 1) * 0.2)
+			local ring = cyl(Workspace, "Ripple", 0.14, 1.6, Vector3.new(pos.X, -2.12, pos.Z),
+				Color3.fromRGB(235, 248, 255), Enum.Material.SmoothPlastic, false)
+			ring.Transparency = 0.3
+			ring.CanQuery = false
+			local start = os.clock()
+			while os.clock() - start < 1.15 do
+				local t = (os.clock() - start) / 1.15
+				local d = 1.6 + t * (big and 7.5 or 5)
+				ring.Size = Vector3.new(0.14, d, d)
+				ring.Transparency = 0.3 + t * 0.65
+				task.wait(0.05)
+			end
+			ring:Destroy()
+		end)
+	end
+end
+
+local activeFishVisuals = 0
+-- Detailed catch model: belly, gill stripe, forked tail, dorsal + pectoral
+-- fins, scale speckle, eye highlights; species silhouettes (eel long, ray
+-- flat-wide, marlin bill, koi whiskers, whale-shark spots). Parts ride an
+-- offset list so the arc + flop animation moves the whole fish.
+local function fishVisual(player, fromPos, rarity, speciesName)
+	if activeFishVisuals >= 6 then return end
+	local root = rootOf(player)
+	if not root then return end
+	activeFishVisuals = activeFishVisuals + 1
+	local s = rarity.size
+	local color = SPECIES_COLOR[speciesName] or rarity.color
+	local belly = Color3.new(math.min(1, color.R * 0.45 + 0.5), math.min(1, color.G * 0.45 + 0.5), math.min(1, color.B * 0.45 + 0.52))
+	local isEel = string.find(speciesName, "Eel") ~= nil
+	local isRay = string.find(speciesName, "Ray") ~= nil
+	local isMarlin = string.find(speciesName, "Marlin") ~= nil
+	local isKoi = string.find(speciesName, "Koi") ~= nil
+	local bodyW, bodyH, bodyL = 0.75 * s, 0.95 * s, 2.3 * s
+	if isEel then bodyW, bodyH, bodyL = 0.5 * s, 0.55 * s, 3.6 * s end
+	if isRay then bodyW, bodyH, bodyL = 2.9 * s, 0.32 * s, 2.2 * s end
+	local model = Instance.new("Model")
+	model.Name = "CaughtFish"
+	model.Parent = Workspace
+	local extras = {} -- {p, off, wag} wag = tail-wiggle amount
+	local function fp(name, size, off, col, mat, shape, wag, rot)
+		local p
+		if shape == "wedge" then
+			p = wedge(model, name, size, fromPos, col, mat or Enum.Material.SmoothPlastic, false)
+		elseif shape == "ball" then
+			p = ball(model, name, size, fromPos, col, mat or Enum.Material.SmoothPlastic, false)
+		else
+			p = part(model, name, size, fromPos, col, mat or Enum.Material.SmoothPlastic, false)
+		end
+		p.CanQuery = false
+		table.insert(extras, { p = p, off = off, wag = wag or 0, rot = rot })
+		return p
+	end
+	local body = fp("FishBody", Vector3.new(bodyW, bodyH, bodyL), Vector3.new(0, 0, 0), color, nil, "ball")
+	fp("FishBelly", Vector3.new(bodyW * 0.82, bodyH * 0.62, bodyL * 0.86), Vector3.new(0, -bodyH * 0.3, bodyL * 0.04), belly, nil, "ball")
+	fp("FishGill", Vector3.new(bodyW * 1.04, bodyH * 0.9, 0.16 * s), Vector3.new(0, 0, -bodyL * 0.3), rarity.color, nil, "ball")
+	-- forked tail: two angled wedges
+	fp("FishTailTop", Vector3.new(0.2 * s, 0.85 * s, 0.95 * s), Vector3.new(0, 0.34 * s, bodyL * 0.62), color, nil, "wedge", 1, Vector3.new(-32, 0, 0))
+	fp("FishTailBot", Vector3.new(0.2 * s, 0.85 * s, 0.95 * s), Vector3.new(0, -0.34 * s, bodyL * 0.62), color, nil, "wedge", 1, Vector3.new(32, 0, 0))
+	fp("FishFin", Vector3.new(0.16 * s, 0.8 * s, 1.0 * s), Vector3.new(0, bodyH * 0.62, bodyL * 0.05), rarity.color, nil, "wedge")
+	for _, side in ipairs({ -1, 1 }) do
+		fp("FishPecFin", Vector3.new(0.75 * s, 0.14 * s, 0.62 * s),
+			Vector3.new(side * bodyW * 0.72, -bodyH * 0.22, -bodyL * 0.18), rarity.color, nil, "wedge", 0.4,
+			Vector3.new(0, side * 28, side * -24))
+		fp("FishEye", Vector3.new(0.21 * s, 0.21 * s, 0.21 * s),
+			Vector3.new(side * bodyW * 0.42, bodyH * 0.2, -bodyL * 0.4), Color3.fromRGB(22, 22, 30), nil, "ball")
+		fp("FishEyeGlint", Vector3.new(0.08 * s, 0.08 * s, 0.08 * s),
+			Vector3.new(side * bodyW * 0.5, bodyH * 0.28, -bodyL * 0.44), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, "ball")
+	end
+	for i = 1, 7 do -- scale speckle along the flank
+		local side = (i % 2 == 0) and 1 or -1
+		fp("FishScale", Vector3.new(0.1 * s, 0.3 * s, 0.42 * s),
+			Vector3.new(side * bodyW * 0.5, math.sin(i * 1.7) * bodyH * 0.24, -bodyL * 0.25 + i * bodyL * 0.1),
+			belly, Enum.Material.SmoothPlastic, "ball")
+	end
+	if isMarlin then
+		fp("FishBill", Vector3.new(0.14 * s, 0.14 * s, 1.7 * s), Vector3.new(0, 0.05 * s, -bodyL * 0.85), rarity.color, Enum.Material.Metal, "part")
+	end
+	if isKoi then
+		for _, side in ipairs({ -1, 1 }) do
+			fp("FishWhisker", Vector3.new(0.07 * s, 0.07 * s, 0.8 * s),
+				Vector3.new(side * bodyW * 0.34, -bodyH * 0.18, -bodyL * 0.55), belly, nil, "part", 0, Vector3.new(0, side * 24, 0))
+		end
+	end
+	if string.find(speciesName, "Whale") or string.find(speciesName, "Leviathan") then
+		for i = 1, 6 do
+			fp("FishSpot", Vector3.new(0.34 * s, 0.16 * s, 0.34 * s),
+				Vector3.new(math.sin(i * 2.3) * bodyW * 0.3, bodyH * 0.46, -bodyL * 0.3 + i * bodyL * 0.12),
+				CREAM, nil, "ball")
+		end
+	end
+	if rarity.name == "Legendary" or rarity.name == "Epic" or rarity.name == "Mythic" then
+		local light = Instance.new("PointLight")
+		light.Color = rarity.color
+		light.Brightness = 1.4
+		light.Range = 10
+		light.Parent = body
+	end
+	local function pose(cf, wagPhase)
+		for _, e in ipairs(extras) do
+			local wag = math.sin(wagPhase) * 0.5 * e.wag
+			local rot = e.rot and CFrame.Angles(math.rad(e.rot.X), math.rad(e.rot.Y), math.rad(e.rot.Z)) or CFrame.new()
+			e.p.CFrame = cf * CFrame.new(e.off) * CFrame.Angles(0, wag, 0) * rot
+		end
+	end
+	task.spawn(function()
+		local start = os.clock()
+		local dur = 0.85
+		local target = root.Position + Vector3.new(0, 2.6, 0)
+		while os.clock() - start < dur do
+			local t = (os.clock() - start) / dur
+			local pos = fromPos:Lerp(target, t) + Vector3.new(0, math.sin(t * math.pi) * 5.5, 0)
+			local dir = (target - fromPos)
+			local yaw = math.atan2(-dir.X, -dir.Z)
+			local pitch = math.cos(t * math.pi) * 0.85
+			pose(CFrame.new(pos) * CFrame.Angles(pitch, yaw, math.sin(t * 22) * 0.35), t * 26)
+			task.wait(0.03)
+		end
+		local flopStart = os.clock()
+		local deckPos = root.Position + root.CFrame.LookVector * 2.6
+		deckPos = Vector3.new(deckPos.X, math.max(1.35, root.Position.Y - 1.9), deckPos.Z)
+		while os.clock() - flopStart < 0.95 do
+			local t = os.clock() - flopStart
+			local hop = math.abs(math.sin(t * 11)) * 0.55 * (1 - t)
+			local cf = CFrame.new(deckPos + Vector3.new(0, hop, 0))
+				* CFrame.Angles(0, math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z) + math.pi / 2, math.sin(t * 13) * 0.5)
+			pose(cf, t * 18)
+			if t > 0.6 then
+				local fade = (t - 0.6) / 0.35
+				for _, e in ipairs(extras) do e.p.Transparency = fade end
+			end
+			task.wait(0.03)
+		end
+		model:Destroy()
+		activeFishVisuals = math.max(0, activeFishVisuals - 1)
+	end)
+end
+
+---------------------------------------------------------------- fishing core
+local function clearBobber(entry)
+	if entry.bobber then entry.bobber:Destroy(); entry.bobber = nil end
+	if entry.shadows then entry.shadows:Destroy(); entry.shadows = nil end
+	entry.bobberPos = nil
+end
+local function breakCombo(player, entry, why)
+	if entry.combo >= 5 then
+		toast(player, "Catch streak ended at " .. entry.combo .. (why and (" (" .. why .. ")") or ""))
+	end
+	entry.combo = 0
+end
+local function endCast(player, entry, phase)
+	entry.phase = "idle"
+	entry.token = entry.token + 1
+	entry.bigShadow = false
+	entry.castPos = nil
+	entry.castArea = nil
+	entry.pendingRarity = nil -- round 5 bite pre-roll
+	clearBobber(entry)
+	sendPhase(player, phase or "idle")
+end
+
+
+---------------------------------------------------------------- driveable skiff logic (round 5)
+-- Kinematic arcade sailing, PW-truck pattern: Heartbeat moves anchored
+-- parts; bounds clamp inside the Sunny channel (never Sunset/Deep, never
+-- a gate bypass); overlap query stops on buoys/posts/NPCs/players; exit
+-- always lands on the Sunny deck. Guards: occupied, already driving,
+-- dead, moving, stale input coast, NaN-clamped DriveInput, driver-only.
+do
+	local MAX_F, MAX_R = 18, 7 -- studs/s (~12 mph / ~5 mph: a skiff, not a speedboat)
+	local ACCEL, BRAKE, REV_ACCEL, DRAG, TURN = 11, 20, 7, 5.5, 0.78
+	local function originCF()
+		local speedFrac = math.clamp(math.abs(VEH.speed) / MAX_F, 0, 1)
+		local bobY = math.sin(VEH.bobT * 1.3) * 0.13 * (1 - speedFrac * 0.45)
+		return CFrame.new(VEH.pos.X, VEH.pos.Y + bobY, VEH.pos.Z)
+			* CFrame.Angles(0, VEH.yaw, 0)
+			* CFrame.Angles(VEH.pitch, 0, VEH.roll)
+	end
+	local function applyTransform()
+		local origin = originCF()
+		local speedFrac = math.clamp(math.abs(VEH.speed) / MAX_F, 0, 1)
+		for _, rec in ipairs(VEH.parts) do
+			if rec.p.Parent then
+				if rec.kind == "wheel" then
+					rec.p.CFrame = origin * CFrame.new(rec.center)
+						* CFrame.Angles(0, 0, -VEH.steerVis * 2.4)
+						* CFrame.new(-rec.center) * rec.localCF
+				elseif rec.kind == "prop" then
+					rec.p.CFrame = origin * CFrame.new(rec.center)
+						* CFrame.Angles(0, 0, VEH.propSpin or 0)
+						* CFrame.new(-rec.center) * rec.localCF
+				else
+					rec.p.CFrame = origin * rec.localCF
+				end
+				if rec.kind == "wake" then
+					rec.p.Transparency = speedFrac < 0.06 and 1
+						or math.clamp(0.88 - speedFrac * 0.55, 0.3, 0.88)
+				end
+			end
+		end
+		local driver = VEH.driver
+		local root = driver and driver.Character
+			and driver.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			-- helm seat behind console (local -0.9, front +Z); HRP -Z is
+			-- character forward, so yaw + pi faces the bow
+			root.CFrame = origin * CFrame.new(-0.9, 4.35, -0.55)
+				* CFrame.Angles(0, math.pi, 0)
+		end
+		-- round 6 passenger on the stern bench cushion, facing the bow
+		local proot = VEH.passenger and VEH.passenger.Character
+			and VEH.passenger.Character:FindFirstChild("HumanoidRootPart")
+		if proot then
+			proot.CFrame = origin * CFrame.new(1.25, 3.95, -3.9)
+				* CFrame.Angles(0, math.pi, 0)
+		end
+	end
+	VEH.applyTransform = applyTransform
+	local function blockedAt(pos, yaw, sizeOverride)
+		local ok, parts = pcall(function()
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local excl = { VEH.model }
+			if VEH.driver and VEH.driver.Character then
+				table.insert(excl, VEH.driver.Character)
+			end
+			if VEH.passenger and VEH.passenger.Character then
+				table.insert(excl, VEH.passenger.Character)
+			end
+			params.FilterDescendantsInstances = excl
+			pcall(function() params.RespectCanCollide = true end)
+			local cf = CFrame.new(pos.X, 0, pos.Z) * CFrame.Angles(0, yaw, 0)
+			return Workspace:GetPartBoundsInBox(cf,
+				sizeOverride or Vector3.new(6.6, 4.5, 13.6), params)
+		end)
+		if not ok or type(parts) ~= "table" then return false end
+		for _, part in ipairs(parts) do
+			if part:IsA("BasePart") and (part.Transparency or 0) < 0.55 then
+				local top = part.Position.Y + part.Size.Y / 2
+				local bottom = part.Position.Y - part.Size.Y / 2
+				if top > -1.9 and bottom < 3.4 then
+					if part.CanCollide then return true end
+					-- channel buoys + people block even though non-collidable
+					if string.sub(part.Name, 1, 4) == "Buoy"
+						or string.sub(part.Name, 1, 11) == "ChannelBuoy" then
+						return true
+					end
+					local node, depth = part.Parent, 0
+					while node and depth < 4 do
+						if string.sub(node.Name or "", 1, 4) == "NPC_" then return true end
+						node, depth = node.Parent, depth + 1
+					end
+				end
+			end
+		end
+		return false
+	end
+	VEH.blockedAt = blockedAt
+	local function promptText()
+		for _, gp in ipairs(VEH.prompts or {}) do
+			gp.ActionText = (VEH.driver and VEH.passenger) and "Boat full"
+				or VEH.driver and "Ride boat (passenger)"
+				or VEH.passenger and "Board boat"
+				or "Board boat"
+			gp.ObjectText = VEH.driver
+				and ("SS Sunny - " .. VEH.driver.Name .. " sailing"
+					.. (VEH.passenger and (" + " .. VEH.passenger.Name) or ""))
+				or VEH.passenger and ("SS Sunny - " .. VEH.passenger.Name .. " aboard")
+				or "SS Sunny - Sunny channel"
+		end
+	end
+	function VEH.stateFor(player)
+		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "boat",
+			driving = VEH.driver == player,
+			riding = VEH.passenger == player,
+			driverName = VEH.driver and VEH.driver.Name or nil,
+			passengerName = VEH.passenger and VEH.passenger.Name or nil,
+			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
+	end
+	function VEH.enter(player)
+		do return false end -- Jan 1: SS Sunny is moored decoration, never boardable
+		if VEH.driver == player or VEH.passenger == player then return false end
+		if VEH.driver then return VEH.enterPassenger(player) end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		local nearDeck = VEH.deckAnchor
+			and (root.Position - VEH.deckAnchor.Position).Magnitude <= 15
+		local nearBoat = (root.Position - VEH.pos).Magnitude <= 17
+		if not nearDeck and not nearBoat then
+			toast(player, "Board at the Sunny Pier rail sign (east side).")
+			return false
+		end
+		if math.abs(VEH.speed) > 2 then
+			toast(player, "Let the boat settle first.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then
+			toast(player, "Reel in first, then board.")
+			return false
+		end
+		VEH.driver = player
+		VEH.emptySince = nil
+		VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
+		VEH.lastInputAt = os.clock()
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			VEH.diedConn = hum.Died:Connect(function() VEH.exit(player, false, true) end)
+		end
+		promptText()
+		applyTransform()
+		toast(player, "Sailing! W/S throttle + reverse, A/D steer, Space brake. "
+			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to leave.")
+		sendState(player)
+		return true
+	end
+	function VEH.exit(player, place, force)
+		if VEH.driver ~= player then return false end
+		if not force and math.abs(VEH.speed) > 4 then
+			toast(player, "Brake to a stop first (S / Space), then leave.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then endCast(player, entry, "idle") end
+		VEH.driver = nil
+		if not VEH.passenger then VEH.emptySince = os.clock() end
+		VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
+		if VEH.diedConn then
+			pcall(function() VEH.diedConn:Disconnect() end)
+			VEH.diedConn = nil
+		end
+		promptText()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function()
+				hum.WalkSpeed = entry and statsOf(entry.data).walkSpeed or 16
+			end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			-- always back to the Sunny deck: swim-proof, gate-proof
+			root.CFrame = CFrame.lookAt(VEH.deckExit, VEH.deckExit + Vector3.new(10, 0, 0))
+			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+			pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		end
+		applyTransform()
+		sendState(player)
+		return true
+	end
+	-- Round 6 passenger seat (stern bench). Same guards as driver:
+	-- near rail/boat, boat settled, not mid-cast, seat free, flag on.
+	function VEH.enterPassenger(player)
+		do return false end -- Jan 1: no passenger seat, decoration only
+		if not CONFIG.passengerEnabled then
+			toast(player, VEH.driver and (VEH.driver.Name .. " is sailing the SS Sunny.")
+				or "Passenger seat is off.")
+			return false
+		end
+		if VEH.passenger then
+			toast(player, "Passenger seat taken by " .. VEH.passenger.Name .. ".")
+			return false
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		local nearDeck = VEH.deckAnchor
+			and (root.Position - VEH.deckAnchor.Position).Magnitude <= 15
+		local nearBoat = (root.Position - VEH.pos).Magnitude <= 17
+		if not nearDeck and not nearBoat then
+			toast(player, "Board at the Sunny Pier rail sign (east side).")
+			return false
+		end
+		if math.abs(VEH.speed) > 2 then
+			toast(player, "Let the boat settle first.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then
+			toast(player, "Reel in first, then board.")
+			return false
+		end
+		VEH.passenger = player
+		VEH.emptySince = nil
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		if hum.Died then
+			VEH.passDiedConn = hum.Died:Connect(function()
+				VEH.exitPassenger(player, false, true)
+			end)
+		end
+		promptText(); applyTransform()
+		toast(player, "Riding the SS Sunny! Stop + HOLD Left Mouse to fish. Hold E / EXIT to leave.")
+		if VEH.driver then toast(VEH.driver, player.Name .. " hopped aboard.") end
+		sendState(player)
+		return true
+	end
+	function VEH.exitPassenger(player, place, force)
+		if VEH.passenger ~= player then return false end
+		if not force and math.abs(VEH.speed) > 4 then
+			toast(player, "Brake to a stop first, then leave.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then endCast(player, entry, "idle") end
+		VEH.passenger = nil
+		if not VEH.driver then VEH.emptySince = os.clock() end
+		if VEH.passDiedConn then
+			pcall(function() VEH.passDiedConn:Disconnect() end)
+			VEH.passDiedConn = nil
+		end
+		promptText()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function()
+				hum.WalkSpeed = entry and statsOf(entry.data).walkSpeed or 16
+			end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			root.CFrame = CFrame.lookAt(VEH.deckExit + Vector3.new(0, 0, 3),
+				VEH.deckExit + Vector3.new(10, 0, 3))
+			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		end
+		applyTransform(); sendState(player)
+		return true
+	end
+	function VEH.toggle(player)
+		if VEH.driver == player then VEH.exit(player, true, false)
+		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
+		else VEH.enter(player) end
+	end
+	for _, gp in ipairs(VEH.prompts or {}) do
+		if gp.Triggered then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
+	end
+	local function step(dt)
+		VEH.bobT = VEH.bobT + dt
+		-- round 6: passenger validity + auto-return (flag OFF default;
+		-- never with anyone aboard, never while moving)
+		if VEH.passenger then
+			local pchar = VEH.passenger.Character
+			local phum = pchar and pchar:FindFirstChildOfClass("Humanoid")
+			if not phum or phum.Health <= 0 then
+				VEH.exitPassenger(VEH.passenger, false, true)
+			end
+		end
+		if not VEH.driver and not VEH.passenger and VEH.emptySince
+			and (CONFIG.autoReturnEnabled
+				or Workspace:GetAttribute("AutoReturnEnabled") == true) then
+			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
+				or CONFIG.autoReturnSeconds
+			secs = math.clamp(secs, 1, 3600)
+			if os.clock() - VEH.emptySince >= secs
+				and (VEH.pos - VEH.homePos).Magnitude > 2 then
+				VEH.pos, VEH.yaw, VEH.speed = VEH.homePos, VEH.homeYaw, 0
+				VEH.emptySince = nil
+				promptText(); a
