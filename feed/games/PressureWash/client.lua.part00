@@ -69,13 +69,13 @@ local NOZZLES = {
 }
 
 local SHOP_ITEMS = {
+	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
 	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
 	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", effect = "More PSI: every nozzle cleans faster." },
 	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     effect = "Carry more water between hydrant refills." },
-	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "Reach farther from the hydrant / van before pressure drops." },
 	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
 }
 
@@ -907,7 +907,7 @@ end)
 -- topbar pills are ~58px tall). Literal, not a local: 200-local cap.
 
 -- Top-left: coins + level/XP ---------------------------------------
-local topLeft = panelFrame(root, UDim2.fromOffset(252, 86), UDim2.fromOffset(14, 64))
+local topLeft = panelFrame(root, UDim2.fromOffset(252, 134), UDim2.fromOffset(14, 64)) -- CREW-A +next-goal row
 topLeft.Name = "CoinsPanel"
 -- DEEP4 drawn coin stack (shaded ellipses, RoCode-bar icon): three
 -- stacked coins with ink outline + gloss dot, no image asset.
@@ -978,6 +978,22 @@ local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.f
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 66), COL.cyan)
+-- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
+-- unowned upgrade + coin progress. Own look: angled water chevrons.
+do
+	for i = 0, 2 do
+		local ch = make("Frame", { Name = "NextGoalChevron" .. i,
+			Size = UDim2.fromOffset(7, 16), Position = UDim2.fromOffset(12 + i * 11, 88),
+			BackgroundColor3 = COL.cyan, BorderSizePixel = 0, Rotation = 32, ZIndex = 8 }, topLeft)
+		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
+	end
+	state._nextGoal = label(topLeft, "NEXT: Longer Hose 250 -- READY in SHOP",
+		UDim2.fromOffset(196, 24), UDim2.fromOffset(48, 84), 13, COL.gold)
+	state._nextGoal.Name = "NextGoal"
+	state._nextGoal.TextWrapped = true
+	local _, ngFill = bar(topLeft, UDim2.fromOffset(228, 10), UDim2.fromOffset(12, 112), COL.gold)
+	state._nextGoalFill = ngFill
+end
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
@@ -1960,24 +1976,4 @@ task.spawn(function()
 		task.wait(2)
 	end
 	-- Remotes may resolve before the UI functions below are defined
-	-- (task.spawn runs immediately); boot code at the bottom covers
-	-- that case, so only refresh here if they exist yet.
-	if refreshHUD then refreshHUD() end
-	if rebuildJobs then rebuildJobs() end
-	if rebuildShop then rebuildShop() end
-	-- Ask for state immediately (the server's first send may have
-	-- raced past our OnClientEvent connect), then keep asking every
-	-- few seconds until a jobs list actually lands. Stops for good
-	-- once it does -- normal play never fires this again.
-	settings._requestState()
-	while not gotFirstState or not state.jobs or #state.jobs == 0 do
-		task.wait(4)
-		if gotFirstState and state.jobs and #state.jobs > 0 then break end
-		settings._maybeRebindRemotes() -- better folder may have appeared
-		settings._requestState()
-	end
-end)
-
-----------------------------------------------------------------------
--- Toasts, coin popup, completion banner
-------------------
+	-- (task.spawn runs immediately); boot cod

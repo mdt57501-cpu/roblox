@@ -1,4 +1,24 @@
-----------------------------------------------------
+e at the bottom covers
+	-- that case, so only refresh here if they exist yet.
+	if refreshHUD then refreshHUD() end
+	if rebuildJobs then rebuildJobs() end
+	if rebuildShop then rebuildShop() end
+	-- Ask for state immediately (the server's first send may have
+	-- raced past our OnClientEvent connect), then keep asking every
+	-- few seconds until a jobs list actually lands. Stops for good
+	-- once it does -- normal play never fires this again.
+	settings._requestState()
+	while not gotFirstState or not state.jobs or #state.jobs == 0 do
+		task.wait(4)
+		if gotFirstState and state.jobs and #state.jobs > 0 then break end
+		settings._maybeRebindRemotes() -- better folder may have appeared
+		settings._requestState()
+	end
+end)
+
+----------------------------------------------------------------------
+-- Toasts, coin popup, completion banner
+----------------------------------------------------------------------
 
 -- Declutter: ONE compact toast visible at a time (was up to three
 -- 500-wide bars stacked over the nozzle bar/job card). FIFO queue,
@@ -118,7 +138,7 @@ local TUTORIAL = {
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
-	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Truck at the yard: hold E at the cab to drive, other side rides shotgun.",
+	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
 }
 
@@ -398,6 +418,26 @@ function refreshHUD()
 	local xp, xpNext = state.xp or 0, state.xpNext or 0
 	xpText.Text = fmt(xp) .. " / " .. fmt(xpNext) .. " XP"
 	setBar(xpFill, xpNext > 0 and (xp / xpNext) or 1)
+	-- CREW-A next goal: cheapest unowned shop item (fund last)
+	do
+		local best, bestName = nil, nil
+		for _, item in ipairs(SHOP_ITEMS) do
+			if item.id ~= "fund" then
+				local p = priceOf(item.id)
+				if p and (not best or p < best) then best, bestName = p, item.name end
+			end
+		end
+		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
+		if best then
+			state._nextGoal.Text = coins >= best
+				and ("NEXT: " .. bestName .. " " .. fmt(best) .. " -- READY in SHOP!")
+				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
+			setBar(state._nextGoalFill, clamp(coins / best, 0, 1))
+		else
+			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
+			setBar(state._nextGoalFill, 1)
+		end
+	end
 
 	local tank, tankMax = state.tank or 0, state.tankMax or 0
 	local tankFrac = tankMax > 0 and clamp(tank / tankMax, 0, 1) or 0
@@ -1080,7 +1120,7 @@ end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
 		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. Truck: hold E at the cab to drive "
+		.. "are buttons, Shift sprint. Trucks are parked decoration; refill beside one. "
 		.. "(W/S + A/D, Space brake; GAS/BRAKE/steer pedals on touch), "
 		.. "hold E / EXIT to get out -- refill rides with you.\n\n"
 		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
@@ -1091,7 +1131,7 @@ local settingsNote = label(settingsList,
 		.. "(~35 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders, spigots. Truck: hold E at the cab; passenger side rides shotgun. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 220), nil, 14, COL.muted)
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
@@ -2268,51 +2308,4 @@ end
 -- camera) it clamps to the screen edge so it always points the way.
 -- At the hub: SHOP (cyan) + BOARD (green). On site: NO distance
 -- marker at all (the old gold JOB pill pointed back at the entry
--- sign); the chevron trail + objective aim at the nearest
--- unfinished wash surface instead. Sprint: Shift, as v5.
-----------------------------------------------------------------------
-
-do
-	local function hrp()
-		local char = player.Character
-		return char and char:FindFirstChild("HumanoidRootPart") or nil
-	end
-
-	local function humanoid()
-		local char = player.Character
-		return char and char:FindFirstChildOfClass("Humanoid") or nil
-	end
-
-	-- Place one marker pill toward world (tx, tz). Hides inside
-	-- minDist. Distance is flat (XZ) studs from the HRP, "240m".
-	local function placeMarker(pill, text, tx, tz, labelText, color, minDist)
-		local rootPart = hrp()
-		local cam = camera()
-		if not rootPart or not cam or tonumber(tx) == nil or tonumber(tz) == nil then
-			pill.Visible = false
-			return
-		end
-		local dx, dz = tx - rootPart.Position.X, tz - rootPart.Position.Z
-		local dist = math.sqrt(dx * dx + dz * dz)
-		if dist < minDist then
-			pill.Visible = false
-			return
-		end
-		local vp = cam.ViewportSize
-		if not vp or vp.X <= 0 or vp.Y <= 0 then
-			pill.Visible = false
-			return
-		end
-		-- Project at head height so the pill sits over the sign/door,
-		-- not buried in the ground plane. pcall: headless stub / rigs.
-		local ok, vec, onScreen = pcall(function()
-			return cam:WorldToViewportPoint(
-				Vector3.new(tx, rootPart.Position.Y + 3, tz))
-		end)
-		if not ok or not vec or tonumber(vec.X) == nil or tonumber(vec.Y) == nil then
-			pill.Visible = false
-			return
-		end
-		local x, y = vec.X, vec.Y
-		if (tonumber(vec.Z) or 0) < 0 then
-			-- Behind the camera: projection f
+-- sign); the che

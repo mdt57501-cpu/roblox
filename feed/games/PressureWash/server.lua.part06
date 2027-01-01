@@ -1,4 +1,17 @@
- -0.78, 0.78 }) do
+ock
+		tipZ = -2.7 - barrelLen
+	end
+	-- THE origin: client stream + particles start exactly here
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "NozzleTip"
+	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
+	tipAtt.Parent = handle
+	local inletAtt = Instance.new("Attachment")
+	inletAtt.Name = "HoseInlet"
+	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
+	inletAtt.Parent = handle
+	if tier >= 2 then -- side pressure tanks appear from tier 2
+		for _, sx in ipairs({ -0.78, 0.78 }) do
 			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
 				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
 				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
@@ -1849,6 +1862,51 @@ CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin
 	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
 local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
 	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
+-- CREW-A visible workers: Dex + Mara (the hireable crew) actually
+-- washing the hub wash-bay demo wall, animated in the NPC loop below
+-- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
+CONFIG.crewWash = makePerson("CrewDex", { character = "Char_Worker", skin = SKIN[3],
+	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
+	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
+	vest = Color3.fromRGB(212, 172, 84) })
+CONFIG.crewFoam = makePerson("CrewMara", { character = "Char_Worker", skin = SKIN[5],
+	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
+	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) })
+do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
+	-- hose coil; no new sign -- WASH BAY already names it)
+	local m = model(world, "CrewWashProps")
+	local P_ = {}
+	CONFIG.crewProps = P_
+	P_.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22), Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
+	P_.wandTip = npcPart(m, Vector3.new(0.42, 0.5, 0.42), C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.stream = npcPart(m, Vector3.new(0.34, 0.34, 1), Color3.fromRGB(140, 225, 255), Enum.Material.Neon)
+	P_.stream.Transparency = 0.45
+	P_.splash = npcPart(m, Vector3.new(2.6, 2.6, 0.16), Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+	P_.splash.Transparency = 0.55
+	P_.cleanStripe = npcPart(m, Vector3.new(0.2, 7.6, 0.14), Color3.fromRGB(238, 240, 242), Enum.Material.Concrete)
+	P_.foamGun = npcPart(m, Vector3.new(0.5, 1.7, 0.5), Color3.fromRGB(250, 250, 252), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.foamBlobs = {}
+	for i = 1, 6 do
+		local b = npcPart(m, Vector3.new(1.3, 1.3, 0.5), Color3.fromRGB(252, 254, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		b.Transparency = 0.15
+		P_.foamBlobs[i] = b
+	end
+	for _, fx in ipairs({ 33.8, 42, 50.2 }) do -- demo-wall frame posts
+		local post = npcPart(m, Vector3.new(0.55, 8.8, 0.55), Color3.fromRGB(0, 140, 150), Enum.Material.Metal)
+		post.CFrame = CFrame.new(fx, 4.4, 32.15); post.CanCollide = true
+	end
+	local rail = npcPart(m, Vector3.new(17.2, 0.55, 0.55), Color3.fromRGB(20, 60, 110), Enum.Material.Metal)
+	rail.CFrame = CFrame.new(42, 8.75, 32.15)
+	for i, px in ipairs({ 36.5, 41, 46.5 }) do -- wet sheen puddles on the slab
+		local pud = npcPart(m, Vector3.new(3.4 - i * 0.4, 0.08, 2.2), Color3.fromRGB(120, 200, 235), Enum.Material.Glass, Enum.PartType.Cylinder)
+		pud.CFrame = CFrame.new(px, 0.38, 36.2) * CFrame.Angles(0, 0, math.pi / 2)
+		pud.Transparency = 0.35
+	end
+	for i = 0, 2 do -- coiled hose rings by the washer unit
+		local ring = npcPart(m, Vector3.new(0.34, 2.5 - i * 0.45, 2.5 - i * 0.45), Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, Enum.PartType.Cylinder)
+		ring.CFrame = CFrame.new(35.2, 0.55 + i * 0.36, 41.6) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
 -- v6: one homeowner per PRIVATE SITE, spawned with the instance and
 -- torn down with it. Looks per job; pos/hint come from the template.
 local HOMEOWNER_LOOKS = {
@@ -1891,65 +1949,4 @@ spawnSiteHomeowner = function(instance)
 	local site = instance.template.site
 	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
 	local person = makePerson("Homeowner_" .. instance.id, look)
-	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
-	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
-	instance.homeownerEntry = entry
-	table.insert(siteHomeowners, entry)
-	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
-	local hint = site.hint
-	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
-		"Talk", "Homeowner", function(player)
-			if toast then toast(player, hint) end
-		end)
-end
-
--- Dog (animated with the walker)
-local dog = { parts = {} }
-do
-	local m = model(world, "NPC_Dog")
-	dog.model = m
-	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
-	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
-	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
-	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
-	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
-	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
-	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
-	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
-		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
-	end
-	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
-end
-
--- Bike for the kid
-local bike = { parts = {} }
-do
-	local m = model(world, "NPC_Bike")
-	bike.model = m
-	local frameC = Color3.fromRGB(220, 60, 60)
-	for _, w in ipairs({ "wheelF", "wheelR" }) do
-		bike.parts[w] = npcPart(m, Vector3.new(0.22, 2.5, 2.5), C.black, Enum.Material.Rubber, Enum.PartType.Cylinder)
-		bike.parts[w .. "Hub"] = npcPart(m, Vector3.new(0.3, 0.55, 0.55), C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
-		bike.parts[w .. "Spoke"] = npcPart(m, Vector3.new(0.12, 2.3, 0.16), C.metal, Enum.Material.Metal)
-	end
-	bike.parts.frame = npcPart(m, Vector3.new(0.24, 0.24, 3.1), frameC, Enum.Material.Metal)
-	bike.parts.seatPost = npcPart(m, Vector3.new(0.2, 1.5, 0.2), C.metal, Enum.Material.Metal)
-	bike.parts.seat = npcPart(m, Vector3.new(0.75, 0.28, 1.15), C.black, Enum.Material.SmoothPlastic)
-	bike.parts.bars = npcPart(m, Vector3.new(1.9, 0.2, 0.2), C.metal, Enum.Material.Metal)
-	bike.parts.fork = npcPart(m, Vector3.new(0.2, 2.2, 0.2), frameC, Enum.Material.Metal)
-end
-
--- Rocking chair + cane for the porch sitter; mail bag; homeowner mug; ball
-local props = {}
-do
-	local m = model(world, "NPC_Props")
-	props.chairSeat = npcPart(m, Vector3.new(2.4, 0.3, 2.2), C.wood, Enum.Material.WoodPlanks)
-	props.chairBack = npcPart(m, Vector3.new(2.4, 3.0, 0.28), C.wood, Enum.Material.WoodPlanks)
-	props.chairLegL = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
-	props.chairLegR = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
-	props.cane = npcPart(m, Vector3.new(0.14, 3.6, 0.14), C.woodDark, Enum.Material.Wood)
-	props.mailBag = npcPart(m, Vector3.new(1.5, 1.7, 0.7), Color3.fromRGB(70, 90, 140), Enum.Material.Fabric)
-	props.mug = npcPart(m, Vector3.new(0.55, 0.65, 0.55), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-	props.ball = npcPart(m, Vector3.new(
+	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos

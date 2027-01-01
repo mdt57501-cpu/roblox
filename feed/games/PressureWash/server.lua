@@ -9066,7 +9066,7 @@ end
 
 local function defaultData()
 	return {
-		coins = 0, level = 1, xp = 0,
+		coins = 250, level = 1, xp = 0, -- CREW-A first buy: starter grant = hose tier 1, buyable in minute 1
 		tank = TANK_MAX[0],
 		nozzle = "fan", foamOn = false,
 		owned = { jet = false, turbo = false, surface = false, foam = false },
@@ -9676,6 +9676,13 @@ local function loadData(player)
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
 	d.savedJob = validateSavedJob(saved.savedJob)
 	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
+	-- top up to the cheapest upgrade so minute 1 always has a buy.
+	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
+		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
+		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0 then
+		d.coins = math.max(d.coins, HOSE_PRICE[1])
+	end
 	d.tank = tankMax(d)
 	return d
 end
@@ -11755,6 +11762,51 @@ CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin
 	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
 local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
 	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
+-- CREW-A visible workers: Dex + Mara (the hireable crew) actually
+-- washing the hub wash-bay demo wall, animated in the NPC loop below
+-- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
+CONFIG.crewWash = makePerson("CrewDex", { character = "Char_Worker", skin = SKIN[3],
+	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
+	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
+	vest = Color3.fromRGB(212, 172, 84) })
+CONFIG.crewFoam = makePerson("CrewMara", { character = "Char_Worker", skin = SKIN[5],
+	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
+	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) })
+do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
+	-- hose coil; no new sign -- WASH BAY already names it)
+	local m = model(world, "CrewWashProps")
+	local P_ = {}
+	CONFIG.crewProps = P_
+	P_.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22), Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
+	P_.wandTip = npcPart(m, Vector3.new(0.42, 0.5, 0.42), C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.stream = npcPart(m, Vector3.new(0.34, 0.34, 1), Color3.fromRGB(140, 225, 255), Enum.Material.Neon)
+	P_.stream.Transparency = 0.45
+	P_.splash = npcPart(m, Vector3.new(2.6, 2.6, 0.16), Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+	P_.splash.Transparency = 0.55
+	P_.cleanStripe = npcPart(m, Vector3.new(0.2, 7.6, 0.14), Color3.fromRGB(238, 240, 242), Enum.Material.Concrete)
+	P_.foamGun = npcPart(m, Vector3.new(0.5, 1.7, 0.5), Color3.fromRGB(250, 250, 252), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.foamBlobs = {}
+	for i = 1, 6 do
+		local b = npcPart(m, Vector3.new(1.3, 1.3, 0.5), Color3.fromRGB(252, 254, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		b.Transparency = 0.15
+		P_.foamBlobs[i] = b
+	end
+	for _, fx in ipairs({ 33.8, 42, 50.2 }) do -- demo-wall frame posts
+		local post = npcPart(m, Vector3.new(0.55, 8.8, 0.55), Color3.fromRGB(0, 140, 150), Enum.Material.Metal)
+		post.CFrame = CFrame.new(fx, 4.4, 32.15); post.CanCollide = true
+	end
+	local rail = npcPart(m, Vector3.new(17.2, 0.55, 0.55), Color3.fromRGB(20, 60, 110), Enum.Material.Metal)
+	rail.CFrame = CFrame.new(42, 8.75, 32.15)
+	for i, px in ipairs({ 36.5, 41, 46.5 }) do -- wet sheen puddles on the slab
+		local pud = npcPart(m, Vector3.new(3.4 - i * 0.4, 0.08, 2.2), Color3.fromRGB(120, 200, 235), Enum.Material.Glass, Enum.PartType.Cylinder)
+		pud.CFrame = CFrame.new(px, 0.38, 36.2) * CFrame.Angles(0, 0, math.pi / 2)
+		pud.Transparency = 0.35
+	end
+	for i = 0, 2 do -- coiled hose rings by the washer unit
+		local ring = npcPart(m, Vector3.new(0.34, 2.5 - i * 0.45, 2.5 - i * 0.45), Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, Enum.PartType.Cylinder)
+		ring.CFrame = CFrame.new(35.2, 0.55 + i * 0.36, 41.6) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
 -- v6: one homeowner per PRIVATE SITE, spawned with the instance and
 -- torn down with it. Looks per job; pos/hint come from the template.
 local HOMEOWNER_LOOKS = {
@@ -11912,6 +11964,43 @@ RunService.Heartbeat:Connect(function(dt)
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
 	posePerson(CONFIG.stallVendor, svCF, t, { wave = svNear and 1 or 0 })
 	npcSay(CONFIG.stallVendor, svNear and "Foam first, rinse second!" or "")
+	-- CREW-A: Dex pressure-washes the demo dirt half (sweeping wand,
+	-- live stream + splash, clean stripe eats the dirt on a 24s loop);
+	-- Mara foam-coats the clean half beside him.
+	do
+		local P_ = CONFIG.crewProps
+		local sweep = math.sin(t * 0.85)
+		local hitX, hitY = 38 + sweep * 3.1, 4.3 + math.cos(t * 0.85) * 1.9
+		posePerson(CONFIG.crewWash, CFrame.new(38, 0.32, 39.2), t,
+			{ armRaiseR = -1.28 + math.cos(t * 0.85) * 0.34, armRaiseL = -0.85, lean = 0.1 })
+		local hand = CONFIG.crewWash.handRCF and CONFIG.crewWash.handRCF.Position
+			or Vector3.new(39.3, 3.6, 38.4)
+		local tip = Vector3.new(hand.X + sweep * 0.7, hand.Y + 0.55, hand.Z - 2.3)
+		P_.wand.CFrame = CFrame.lookAt((hand + tip) / 2, tip) * CFrame.Angles(math.pi / 2, 0, 0)
+		P_.wandTip.CFrame = CFrame.lookAt(tip, Vector3.new(hitX, hitY, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+		local hit = Vector3.new(hitX, hitY, 32.05)
+		P_.stream.Size = Vector3.new(0.34, 0.34, (hit - tip).Magnitude)
+		P_.stream.CFrame = CFrame.lookAt((tip + hit) / 2, hit)
+		P_.splash.CFrame = CFrame.new(hitX, hitY, 32.12) * CFrame.Angles(0, 0, math.pi / 2)
+		local k = (t % 24) / 24
+		local wdt = 0.2 + 7.6 * k
+		P_.cleanStripe.Size = Vector3.new(wdt, 7.6, 0.14)
+		P_.cleanStripe.CFrame = CFrame.new(34.1 + wdt / 2, 4.2, 32.1)
+		local crewNear = nearestPlayerPos(Vector3.new(42, 0, 38), 34)
+		npcSay(CONFIG.crewWash, crewNear and "Dex on the wand -- watch the dirt stripe vanish!" or "")
+		posePerson(CONFIG.crewFoam, CFrame.new(46.5, 0.32, 39.6), t,
+			{ armRaiseR = -1.15 + math.sin(t * 1.1 + 2) * 0.3, armRaiseL = -0.7, lean = 0.08 })
+		local fhand = CONFIG.crewFoam.handRCF and CONFIG.crewFoam.handRCF.Position
+			or Vector3.new(47.8, 3.6, 38.8)
+		P_.foamGun.CFrame = CFrame.lookAt(fhand + Vector3.new(0, 0.2, -0.8),
+			Vector3.new(46.5 + math.sin(t * 1.1 + 2) * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+		for i, b in ipairs(P_.foamBlobs) do
+			local bx = 43.4 + ((i - 1) % 3) * 2.9 + math.sin(t * 0.7 + i * 1.7) * 0.35
+			local by = 2.4 + math.floor((i - 1) / 3) * 3.1 + math.sin(t * 1.3 + i) * 0.22
+			b.CFrame = CFrame.new(bx, by, 32.18)
+		end
+		npcSay(CONFIG.crewFoam, crewNear and "Mara foams first -- rinse does double work." or "")
+	end
 	-- Site homeowners watch their property, arms crossed; wave near
 	-- the end. Entries are pruned by teardownInstance.
 	for _, ho in ipairs(siteHomeowners) do
