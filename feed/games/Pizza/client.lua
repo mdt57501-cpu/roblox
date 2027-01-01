@@ -2001,7 +2001,45 @@ end)
 
 ---------------------------------------------------------------- REMOTES
 task.spawn(function()
-	local folder = ReplicatedStorage:WaitForChild("Remotes", 15)
+	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+		-- Duplicate folders (stale place / script re-run) made
+		-- WaitForChild bind the wrong one and state never arrived.
+		-- Poll briefly for the folder holding every required remote;
+		-- fall back to the most complete one seen.
+		local required = { "TakeShift", "LeaveShift", "FinishShift", "PizzaAction", "BuyUpgrade", "StateUpdate", "Toast", "PizzaFX", "OpenPanel", "SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PizzaStrokeBatch" }
+		local deadline = os.clock() + 15
+		local best, bestScore, polls = nil, -1, 0
+		while true do
+			polls += 1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remotes" and c:IsA("Folder") then
+					local score = 0
+					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+					if score > bestScore then best, bestScore = c, score end
+				end
+			end
+			-- Complete folder: bind now. Folder with the state remote
+			-- but missing optional remotes: brief grace for a more
+			-- complete duplicate to replicate, then bind (server reuses
+			-- and tops up this folder; never stall the HUD on optionals).
+			if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
+			if polls >= 4 and best and best:FindFirstChild("StateUpdate") then break end
+			-- no folder yet: keep polling (background bind)
+			task.wait(0.25)
+		end
+		if best and not best.Parent then
+			-- chosen folder was destroyed by server dedupe: rescan once
+			best, bestScore = nil, -1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remotes" and c:IsA("Folder") then
+					local score = 0
+					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+					if score > bestScore then best, bestScore = c, score end
+				end
+			end
+		end
+		return best
+	end)()
 	if not folder then banner.Text = "Waiting for server..."; return end
 	remotes = {}
 	for _, name in ipairs({ "TakeShift", "LeaveShift", "FinishShift", "PizzaAction",

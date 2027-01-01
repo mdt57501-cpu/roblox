@@ -164,16 +164,42 @@ if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hu
 
 local RunService = game:GetService("RunService")
 
-local remotes = Instance.new("Folder")
-remotes.Name = "Remotes"
-remotes.Parent = ReplicatedStorage
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("StateUpdate") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
+end
 local R = {}
 for _, name in ipairs({ "RollAim", "SetTool", "SetColor", "Dip", "BuyUpgrade",
 	"TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast",
 	"PaintInit", "PaintStroke", "PaintClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "PaintStrokeBatch", "DriveInput", "WorkerAction" }) do
-	local ev = Instance.new("RemoteEvent")
-	ev.Name = name
-	ev.Parent = remotes
+	local ev = remotes:FindFirstChild(name)
+	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
+	if not ev then
+		ev = Instance.new("RemoteEvent"); ev.Name = name; ev.Parent = remotes
+	end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= ev and dup.Name == name then dup:Destroy() end
+	end
 	R[name] = ev
 end
 
@@ -4972,7 +4998,7 @@ local function checkGoals(player)
 	end
 end
 
-local function sendState(player)
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
 	local d = playerData[player]
 	if not d then return end
 	local jobs = {}
@@ -5029,6 +5055,40 @@ local function sendState(player)
 	end
 	R.StateUpdate:FireClient(player, state)
 end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Painting sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, j in ipairs(JOB_DEFS) do rows[#rows+1] = { id = j.id, tier = j.tier, name = j.name, pay = j.pay, level = j.level, body = j.body, trim = j.trim, desc = j.desc, estMinutes = j.estMinutes, finishPct = j.finishPct } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
+				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
+				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
+				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				bigSites = { active = 0, cap = 0, queued = 0 },
+				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
+				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
+				queue = {}, capacity = {}, trophies = {}, achievements = {}, env = {}, ambience = {},
+				seen = {}, load = 0, loadMax = 1, tank = 0, tankMax = 1, salt = 0, saltMax = 0,
+				fresh = false, version = "minimal" })
+			end)
+		end
+	end
+end)()
 
 sendStateRef = sendState
 local function addXP(player, amount)
