@@ -934,7 +934,7 @@ local function renderState()
 			sj.name, sj.savedPct)
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objectiveLabel.Text = "START: take a QUICK job at the board ahead (hold E / TAKE A JOB) - ~5 min, pays for your first upgrade"
-	elseif (state.coins or 0) >= 300 then
+	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price
 		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then take the next job at the board"
 	else
 		objectiveLabel.Text = "Take a QUICK job at the board ahead (hold E / TAKE A JOB) - SHOP for gear - truck is just for fun"
@@ -3667,6 +3667,11 @@ end)()
 			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
 			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
 			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
+			-- crewB verb tool: modelled shovel (handle, grip, blade, snow)
+			toolHandle = limb(0.16, 0.16, 2.6, 1.0, 1.7, -1.1, Color3.fromRGB(150, 104, 58)),
+			toolGrip = limb(0.55, 0.16, 0.16, 1.0, 2.15, 0.15, Color3.fromRGB(40, 44, 52)),
+			toolBlade = limb(1.05, 0.14, 0.95, 1.0, 1.05, -2.55, Color3.fromRGB(232, 96, 40)),
+			toolSnow = limb(0.8, 0.4, 0.7, 1.0, 1.3, -2.55, Color3.fromRGB(250, 252, 255)),
 		}
 		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
 			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
@@ -4157,13 +4162,24 @@ end)()
 					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
 					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
 						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					for _, part in pairs(h.helper.parts) do
+					-- crewB verb cycle: scoop down-forward, lift, toss-side
+					local cyc = (os.clock() * 0.6 + h.helper.phase) % 1
+					local scoop = cyc < 0.5 and math.sin(cyc / 0.5 * math.pi) or 0
+					local toss = cyc >= 0.5 and math.sin((cyc - 0.5) / 0.5 * math.pi) or 0
+					for pname, part in pairs(h.helper.parts) do
 						local off = part:GetAttribute("off")
 						if not off then
 							off = part.Position
 							part:SetAttribute("off", off)
 						end
-						part.CFrame = face * CFrame.new(off)
+						local o = off
+						if pname == "armR" or pname == "armL" or string.sub(pname, 1, 4) == "tool" then
+							o = off + Vector3.new(-toss * 0.7, -scoop * 0.55 + toss * 0.65, -scoop * 0.8)
+						elseif pname == "torso" or pname == "head" or pname == "cap" then
+							o = off + Vector3.new(0, -scoop * 0.18, -scoop * 0.22)
+						end
+						part.CFrame = face * CFrame.new(o)
+						if pname == "toolSnow" then part.Transparency = toss > 0.55 and 1 or 0 end
 					end
 				end
 			end
@@ -4889,3 +4905,60 @@ end)()
 
 	print("[MuseIcons] Snow icon slots wired (drawn fallback until MuseTextures IDs land)")
 end)()
+
+-- crewB next-goal HUD: always-on scarf tag (matte ice-blue, white
+-- fringe ticks - own design, no gloss template). Cheapest next gear
+-- + cost + coin progress; READY state when affordable.
+do
+	local tag = Instance.new("Frame"); tag.Name = "NextGoalHUD"
+	tag.Size = UDim2.fromOffset(322, 58); tag.Position = UDim2.new(0, 14, 1, -128)
+	tag.BackgroundColor3 = Color3.fromRGB(38, 96, 140); tag.BorderSizePixel = 0
+	tag.Rotation = 1.5; tag.ZIndex = 40; tag.Parent = gui
+	local stripe = Instance.new("Frame"); stripe.Size = UDim2.fromOffset(322, 10)
+	stripe.BackgroundColor3 = Color3.fromRGB(240, 248, 255); stripe.BorderSizePixel = 0
+	stripe.ZIndex = 41; stripe.Parent = tag
+	for i = 0, 10 do
+		local fringe = Instance.new("Frame"); fringe.Size = UDim2.fromOffset(4, 12)
+		fringe.Position = UDim2.fromOffset(8 + i * 30, 58)
+		fringe.BackgroundColor3 = Color3.fromRGB(240, 248, 255); fringe.BorderSizePixel = 0
+		fringe.ZIndex = 40; fringe.Parent = tag
+	end
+	local lbl = Instance.new("TextLabel"); lbl.Name = "NextGoalText"
+	lbl.Size = UDim2.fromOffset(302, 26); lbl.Position = UDim2.fromOffset(10, 13)
+	lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 15
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255); lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd; lbl.ZIndex = 42; lbl.Parent = tag
+	lbl.Text = "NEXT: Steel-Edge Shovel - 60 coins"
+	local barBg = Instance.new("Frame"); barBg.Size = UDim2.fromOffset(302, 9)
+	barBg.Position = UDim2.fromOffset(10, 42); barBg.BackgroundColor3 = Color3.fromRGB(18, 44, 66)
+	barBg.BorderSizePixel = 0; barBg.ZIndex = 41; barBg.Parent = tag
+	local bar = Instance.new("Frame"); bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = Color3.fromRGB(255, 196, 64); bar.BorderSizePixel = 0
+	bar.ZIndex = 42; bar.Parent = barBg
+	local NAMES = { shovel = "Better Shovel", boots = "Better Boots", gloves = "Better Gloves",
+		salt = "Salt Spreader", saltbag = "Big Salt Hopper", blower = "Snowblower", blower2 = "Two-Stage Blower" }
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			local coins = (state and state.coins) or 0
+			local bestName, bestPrice = nil, nil
+			if state and state.prices then
+				for id, price in pairs(state.prices) do
+					if type(price) == "number" and NAMES[id] and (not bestPrice or price < bestPrice) then
+						bestName, bestPrice = NAMES[id], price
+					end
+				end
+			end
+			if bestPrice then
+				local ready = coins >= bestPrice
+				lbl.Text = (ready and "READY - buy " or "NEXT: ") .. bestName .. " - " .. bestPrice
+					.. " coins (" .. coins .. "/" .. bestPrice .. ")"
+				bar.Size = UDim2.fromScale(math.clamp(coins / math.max(bestPrice, 1), 0, 1), 1)
+				bar.BackgroundColor3 = ready and Color3.fromRGB(80, 230, 130) or Color3.fromRGB(255, 196, 64)
+			else
+				lbl.Text = "All gear owned - chase 95%+ tips"
+				bar.Size = UDim2.fromScale(1, 1)
+			end
+		end
+	end)
+end

@@ -3093,6 +3093,34 @@ local function nearestSpotPos(player, d, area)
 	end
 	return bestPos or ZONE_CENTERS[area or "start"]
 end
+-- Next-goal HUD (always): cheapest meaningful buy ahead, with progress.
+-- Areas outrank upgrades once close (they change the game); helper only
+-- surfaces after Sunset so early goals stay bite-size.
+local function nextGoalOf(d)
+	local best = nil
+	local function consider(name, cost, prio)
+		if not cost then return end
+		local score = cost / prio
+		if not best or score < best.score then
+			best = { name = name, cost = cost, score = score }
+		end
+	end
+	for _, id in ipairs(UPGRADE_ORDER) do
+		local c = upgradeCost(id, d.upgrades[id])
+		if c then consider(UPGRADES[id].name .. " Lv" .. (d.upgrades[id] + 1), c, 1) end
+	end
+	if not d.unlocked.sunset then consider("Sunset Dock", AREAS.sunset.cost, 2.2)
+	elseif not d.unlocked.deep then consider("Deep Sea Platform", AREAS.deep.cost, 2.2) end
+	if d.unlocked.sunset then
+		local hc = helperCost(d.helper)
+		if hc then consider(d.helper > 0 and ("Deckhand Lv" .. (d.helper + 1)) or "Hire Deckhand", hc, 1.4) end
+	end
+	if not best then return "NEXT: Prestige / complete the 21-species collection" end
+	if d.coins >= best.cost then
+		return "NEXT: " .. best.name .. " - " .. best.cost .. "c READY (SHOP / gate)"
+	end
+	return "NEXT: " .. best.name .. " - " .. d.coins .. "/" .. best.cost .. "c"
+end
 local function objectiveOf(player, entry)
 	local d = entry.data
 	local st = statsOf(d)
@@ -3103,12 +3131,18 @@ local function objectiveOf(player, entry)
 	if d.total == 0 then
 		return "Stand on a glowing spot - HOLD Left Mouse, release in the gold band", Vector3.new(10, 1.6, 12)
 	end
+	-- First buy inside ~60s: 2 fish (EV ~58c) usually cover the 35c rod;
+	-- only send them for a 3rd when the basket cannot pay for it yet.
+	if d.counters.soldCoins == 0 and entry.carry >= 2
+		and d.coins + (entry.carryValue or 0) >= 35 then
+		return "Sell at the Fish Market (west) - then buy Fishing Rod Lv1 (35c) in SHOP", SELL_POS
+	end
 	if d.counters.soldCoins == 0 and entry.carry >= 3 then
 		return "Nice! Sell at the Fish Market (west, green pad)", SELL_POS
 	end
-	if d.counters.soldCoins == 0 then -- R7 first-5: 1-2 fish taught nothing
-		return "Catch " .. (3 - entry.carry) .. " more fish, then sell at the Market",
-			Vector3.new(10, 1.6, 12)
+	if d.counters.soldCoins == 0 then
+		return "Catch " .. math.max(1, 2 - entry.carry) .. " more fish, sell, buy Rod Lv1 (35c)",
+			nearestSpotPos(player, d, "start")
 	end
 	local upgradeSum = d.upgrades.rod + d.upgrades.basket + d.upgrades.luck + d.upgrades.speed + d.upgrades.value
 	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
@@ -3169,6 +3203,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			bonusArea = bonusArea, bonusMult = 2,
 			goldenHour = os.clock() < goldenUntil,
 			objective = objective,
+			nextGoal = nextGoalOf(d),
 			objectivePos = objectivePos and { x = objectivePos.X, y = objectivePos.Y, z = objectivePos.Z } or nil,
 			lifetime = d.lifetime,
 			collection = d.collection, collectionTotal = speciesCount(d),

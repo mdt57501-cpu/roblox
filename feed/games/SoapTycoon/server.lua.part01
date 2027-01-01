@@ -1,4 +1,36 @@
-m",x+sd*3.1,7.4,z,x+sd*5.4,9.6,z+0.6,0.85,PAL.soapA,Enum.Material.SmoothPlastic)
+						d:GetAttribute("OffY") + bob + ay, az + d:GetAttribute("OffZ"))
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+task.spawn(function()
+	while true do task.wait(CONFIG.AutosaveSeconds)
+		for player in pairs(data) do save(player,false) end
+	end
+end)
+print("[SoapTycoon] server ready, plots=4 stations="..#STATIONS)
+
+-- ===== DEEP-G detail loops x3 (shared plaza, non-collide, no query) =====
+;(function()
+	if true then return end -- hub-compact: DEEP-G plaza clutter OFF
+	local world = WS:FindFirstChild("SoapWorld") or WS
+	local g = Instance.new("Model"); g.Name = "DeepGPlaza"; g.Parent = world
+	local n0 = 0
+	-- G1 soap mascot statue on a bubble pedestal (plaza, clear of paths)
+	do local x, z = -18, 62
+		cyl(g,"GMascotBase",4.6,1.6,x,0.8,z,PAL.purple,Enum.Material.Marble,{roll=0})
+		cyl(g,"GMascotTrim",4.9,0.5,x,1.8,z,PAL.sunny,Enum.Material.Metal,{roll=0})
+		box(g,"GMascotBody",6.4,8.6,3.4,x,6.4,z,PAL.soapA,Enum.Material.SmoothPlastic,{yaw=8})
+		box(g,"GMascotSwirl",5.2,1.1,3.7,x,9.6,z,PAL.white,Enum.Material.SmoothPlastic,{yaw=8})
+		box(g,"GMascotSwirl2",4.4,0.9,3.7,x,3.6,z,PAL.soapB,Enum.Material.SmoothPlastic,{yaw=8})
+		for _,sd in ipairs({-1,1}) do
+			ellip(g,"GMascotEye",0.95,1.25,0.5,x+sd*1.55,7.6,z+1.85,PAL.white,Enum.Material.SmoothPlastic)
+			ellip(g,"GMascotPupil",0.45,0.6,0.3,x+sd*1.55,7.55,z+2.1,PAL.navy,Enum.Material.SmoothPlastic)
+			ellip(g,"GMascotCheek",1.15,0.7,0.35,x+sd*2.5,6.2,z+1.85,PAL.coral,Enum.Material.SmoothPlastic)
+			beam(g,"GMascotArm",x+sd*3.1,7.4,z,x+sd*5.4,9.6,z+0.6,0.85,PAL.soapA,Enum.Material.SmoothPlastic)
 			ball(g,"GMascotHand",1.25,x+sd*5.6,9.9,z+0.7,PAL.white,Enum.Material.SmoothPlastic)
 			box(g,"GMascotFoot",2.0,0.9,3.2,x+sd*1.7,2.2,z+0.9,PAL.teal,Enum.Material.SmoothPlastic)
 		end

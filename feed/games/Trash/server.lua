@@ -108,7 +108,7 @@ end
 -- metal), scanner (reveals hidden + correct-bin hint), strength (heavy
 -- drag penalty shrinks, grab heavy faster).
 local UPGRADES = {
-	reach    = { label = "Longer Grabber", prices = { 300, 900, 2200 }, values = { [0] = 16, 20, 25, 31 }, blurb = "Grab from farther away" },
+	reach    = { label = "Longer Grabber", prices = { 50, 900, 2200 }, values = { [0] = 16, 20, 25, 31 }, blurb = "Grab from farther away" }, -- crewB first-buy: starter-priced, reach 16->20 visible
 	boots    = { label = "Work Boots",     prices = { 300, 1000, 2400 }, values = { [0] = 16, 17.5, 19, 20.5 }, blurb = "Walk faster, even loaded" },
 	magnet   = { label = "Magnet Claw",    prices = { 1200, 3200 }, values = { [0] = 0, 7, 12 }, blurb = "Small metal flies to the claw" },
 	scanner  = { label = "Litter Scanner", prices = { 800, 2400 }, values = { [0] = 0, 26, 60 }, blurb = "Reveals hidden trash + sorting hint" },
@@ -3487,6 +3487,24 @@ local function buildHub()
 	walker.patrol = { { -64, -8 }, { 64, -8 }, { 64, 22 }, { -64, 22 } }
 	local walker2 = npc(g, 70, 70, -1.57, C.tealMuted, C.steelDark, Color3.fromRGB(160, 116, 88), nil)
 	walker2.patrol = { { 56, 76 }, { -64, 76 }, { -64, 30 }, { 56, 30 } }
+	-- crewB: sorting demo station east of spawn path - modelled table,
+	-- 4 category mini-bins with shape badges, cans to sort, and two
+	-- crew visibly doing the verb (grab-dip cycle, see NPC anim).
+	box(g, 3.2, 0.35, 11, 14.5, 2.6, 52, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "SortDemoTable" })
+	for _, lz in ipairs({ 47.4, 56.6 }) do for _, lx in ipairs({ 13.2, 15.8 }) do
+		box(g, 0.35, 2.5, 0.35, lx, 1.25, lz, C.steelDark, Enum.Material.Metal, { name = "SortDemoLeg" })
+	end end
+	for i, cat in ipairs(CATEGORIES) do
+		local bz = 47.8 + (i - 1) * 2.85
+		box(g, 2.1, 2.3, 2.3, 11.6, 1.15, bz, CAT_INFO[cat].color, Enum.Material.Metal, { collide = true, name = "SortDemoBin_" .. cat })
+		box(g, 2.3, 0.3, 2.5, 11.6, 2.45, bz, CAT_INFO[cat].dark, Enum.Material.Metal, { name = "SortDemoBinRim" })
+		box(g, 0.18, 1.0, 1.0, 12.72, 1.5, bz, C.white, Enum.Material.SmoothPlastic, { ry = math.pi / 4, shadow = false, name = "SortDemoBadge_" .. cat })
+		ball(g, 0.62, 0.85, 0.62, 14.5, 3.25, bz, CAT_INFO[cat].color, Enum.Material.Metal, { name = "SortDemoCan" })
+	end
+	local sorter1 = npc(g, 17.6, 49.6, -math.pi / 2, C.depotGreen, C.iron, Color3.fromRGB(196, 150, 116), "cap")
+	sorter1.verb = "sort"
+	local sorter2 = npc(g, 17.6, 54.6, -math.pi / 2, C.amber, C.steelDark, Color3.fromRGB(140, 100, 76), nil)
+	sorter2.verb = "sort"
 
 	-- WAVE 5 final detail (spawn eye: flat plaza foreground; sorting-hall
 	-- eye: bare side walls): category paver discs flanking the entry road,
@@ -5011,7 +5029,7 @@ function sanitizeWorkers(raw)
 end
 
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, upgrades = {}, saved = {}, totalSorted = 0, jobsDone = 0,
+	return { coins = 60, level = 1, xp = 0, upgrades = {}, saved = {}, totalSorted = 0, jobsDone = 0, -- crewB starter coins: Longer Grabber (50) buyable in first minute
 		catSorted = { recycle = 0, trash = 0, compost = 0, hazard = 0 }, goldenFinds = 0,
 		soundVol = 0.8, soundMuted = false, textScale = 1, reducedFx = false, highContrast = false,
 		reducedMotion = false, promptDisplay = "both",
@@ -6669,7 +6687,18 @@ local function updateNPCs(dt)
 			elseif name == "LegR" or name == "ShoeR" or name == "KneeR" or name == "BootCuffR" then lz -= swing
 			elseif name == "ArmL" or name == "HandL" or name == "CuffL" then lz -= swing * 0.7
 			elseif name == "ArmR" or name == "HandR" or name == "CuffR" or name == "GrabPole" or name == "GrabHead" then lz += swing * 0.7 end
-			if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
+			if n.verb == "sort" and not kind and not n.moving then
+			-- crewB verb cycle: reach down to table, lift can, swing to bin
+			local cyc = (npcClock * 0.55 + n.phase) % 1
+			local dip = cyc < 0.45 and math.sin(cyc / 0.45 * math.pi) or 0
+			local swingSide = cyc >= 0.45 and math.sin((cyc - 0.45) / 0.55 * math.pi) or 0
+			if name == "ArmR" or name == "HandR" or name == "CuffR" or name == "GrabPole" or name == "GrabHead" then
+				lz += dip * 1.5; ly -= dip * 0.9; lx -= swingSide * 0.8; ly += swingSide * 0.5
+			elseif name == "ArmL" or name == "HandL" or name == "CuffL" then
+				lz += dip * 0.5; ly -= dip * 0.3
+			elseif HEAD_PARTS[name] then ly -= dip * 0.22; lz += dip * 0.3 end
+		end
+		if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
 				or name == "ArmR" or name == "HandR" or name == "CuffR") then
 				ly += 2.3; lx += (lx < 0 and -0.55 or 0.55)
 			elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then

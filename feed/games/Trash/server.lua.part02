@@ -1,4 +1,5 @@
- 0.4, -194, 2.9, -22, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "BreakTable" })
+ols, cooler, corkboard with route cards
+	disc(hall, 5.4, 0.4, -194, 2.9, -22, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "BreakTable" })
 	post(hall, 2.7, 0.7, -194, 1.35, -22, C.steelDark, Enum.Material.Metal, { collide = true })
 	for i = 0, 3 do local a = i * math.pi / 2 + 0.4
 		disc(hall, 1.9, 0.35, -194 + math.cos(a) * 3.6, 1.9, -22 + math.sin(a) * 3.6, C.redMuted, Enum.Material.SmoothPlastic, { collide = true })
@@ -274,6 +275,24 @@
 	walker.patrol = { { -64, -8 }, { 64, -8 }, { 64, 22 }, { -64, 22 } }
 	local walker2 = npc(g, 70, 70, -1.57, C.tealMuted, C.steelDark, Color3.fromRGB(160, 116, 88), nil)
 	walker2.patrol = { { 56, 76 }, { -64, 76 }, { -64, 30 }, { 56, 30 } }
+	-- crewB: sorting demo station east of spawn path - modelled table,
+	-- 4 category mini-bins with shape badges, cans to sort, and two
+	-- crew visibly doing the verb (grab-dip cycle, see NPC anim).
+	box(g, 3.2, 0.35, 11, 14.5, 2.6, 52, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "SortDemoTable" })
+	for _, lz in ipairs({ 47.4, 56.6 }) do for _, lx in ipairs({ 13.2, 15.8 }) do
+		box(g, 0.35, 2.5, 0.35, lx, 1.25, lz, C.steelDark, Enum.Material.Metal, { name = "SortDemoLeg" })
+	end end
+	for i, cat in ipairs(CATEGORIES) do
+		local bz = 47.8 + (i - 1) * 2.85
+		box(g, 2.1, 2.3, 2.3, 11.6, 1.15, bz, CAT_INFO[cat].color, Enum.Material.Metal, { collide = true, name = "SortDemoBin_" .. cat })
+		box(g, 2.3, 0.3, 2.5, 11.6, 2.45, bz, CAT_INFO[cat].dark, Enum.Material.Metal, { name = "SortDemoBinRim" })
+		box(g, 0.18, 1.0, 1.0, 12.72, 1.5, bz, C.white, Enum.Material.SmoothPlastic, { ry = math.pi / 4, shadow = false, name = "SortDemoBadge_" .. cat })
+		ball(g, 0.62, 0.85, 0.62, 14.5, 3.25, bz, CAT_INFO[cat].color, Enum.Material.Metal, { name = "SortDemoCan" })
+	end
+	local sorter1 = npc(g, 17.6, 49.6, -math.pi / 2, C.depotGreen, C.iron, Color3.fromRGB(196, 150, 116), "cap")
+	sorter1.verb = "sort"
+	local sorter2 = npc(g, 17.6, 54.6, -math.pi / 2, C.amber, C.steelDark, Color3.fromRGB(140, 100, 76), nil)
+	sorter2.verb = "sort"
 
 	-- WAVE 5 final detail (spawn eye: flat plaza foreground; sorting-hall
 	-- eye: bare side walls): category paver discs flanking the entry road,
@@ -1342,29 +1361,4 @@ SITE_BUILDERS.festival = function(g, W, D)
 			disc(st, 2.2, 0.55, sx, 8 + sp * 5.9, -D / 2 + 29.3, C.steelDark, Enum.Material.Metal)
 		end
 	end
-	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.Metal)
-	for i = 0, 9 do
-		local lx = -36 + i * 8
-		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
-		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
-			Enum.Material.Glass, { transp = 0.1 })
-	end
-	for i = 0, 4 do -- drum kit + mic stands silhouettes on deck
-		disc(st, 4.6 - i * 0.5, 1.6, -8 + i * 4.2, 6.2 + (i % 2), -D / 2 + 17, pick({ C.redMuted, C.blueMuted, C.cream }), Enum.Material.Metal)
-	end
-	avoid(0, -D / 2 + 26, 46)
-	-- ferris wheel west: rim segments, spokes, gondolas, supports
-	local fw = model(g, "FerrisWheel")
-	local fcx, fcy, fcz, fr = -96, 27, -44, 24
-	for i = 0, 23 do
-		local a0, a1 = i / 24 * math.pi * 2, (i + 1) / 24 * math.pi * 2
-		beam(fw, V(fcx + math.cos(a0) * fr, fcy + math.sin(a0) * fr, fcz),
-			V(fcx + math.cos(a1) * fr, fcy + math.sin(a1) * fr, fcz), 0.55, C.steel, Enum.Material.Metal)
-		beam(fw, V(fcx + math.cos(a0) * (fr - 4), fcy + math.sin(a0) * (fr - 4), fcz),
-			V(fcx + math.cos(a1) * (fr - 4), fcy + math.sin(a1) * (fr - 4), fcz), 0.35, C.steel, Enum.Material.Metal, { shadow = false })
-	end
-	for i = 0, 11 do
-		local a = i / 12 * math.pi * 2
-		beam(fw, V(fcx, fcy, fcz), V(fcx + math.cos(a) * fr, fcy + math.sin(a) * fr, fcz), 0.32, C.steel, Enum.Material.Metal, { shadow = false })
-		local gx, gy = fcx + math.cos(a) * fr, fcy + math.sin(a) * fr
-		beam(fw, V(gx, gy, 
+	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.M

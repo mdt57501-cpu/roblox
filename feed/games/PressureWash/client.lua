@@ -69,13 +69,13 @@ local NOZZLES = {
 }
 
 local SHOP_ITEMS = {
+	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
 	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
 	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", effect = "More PSI: every nozzle cleans faster." },
 	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     effect = "Carry more water between hydrant refills." },
-	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "Reach farther from the hydrant / van before pressure drops." },
 	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
 }
 
@@ -907,7 +907,7 @@ end)
 -- topbar pills are ~58px tall). Literal, not a local: 200-local cap.
 
 -- Top-left: coins + level/XP ---------------------------------------
-local topLeft = panelFrame(root, UDim2.fromOffset(252, 86), UDim2.fromOffset(14, 64))
+local topLeft = panelFrame(root, UDim2.fromOffset(252, 134), UDim2.fromOffset(14, 64)) -- CREW-A +next-goal row
 topLeft.Name = "CoinsPanel"
 -- DEEP4 drawn coin stack (shaded ellipses, RoCode-bar icon): three
 -- stacked coins with ink outline + gloss dot, no image asset.
@@ -978,6 +978,22 @@ local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.f
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 66), COL.cyan)
+-- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
+-- unowned upgrade + coin progress. Own look: angled water chevrons.
+do
+	for i = 0, 2 do
+		local ch = make("Frame", { Name = "NextGoalChevron" .. i,
+			Size = UDim2.fromOffset(7, 16), Position = UDim2.fromOffset(12 + i * 11, 88),
+			BackgroundColor3 = COL.cyan, BorderSizePixel = 0, Rotation = 32, ZIndex = 8 }, topLeft)
+		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
+	end
+	state._nextGoal = label(topLeft, "NEXT: Longer Hose 250 -- READY in SHOP",
+		UDim2.fromOffset(196, 24), UDim2.fromOffset(48, 84), 13, COL.gold)
+	state._nextGoal.Name = "NextGoal"
+	state._nextGoal.TextWrapped = true
+	local _, ngFill = bar(topLeft, UDim2.fromOffset(228, 10), UDim2.fromOffset(12, 112), COL.gold)
+	state._nextGoalFill = ngFill
+end
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
@@ -2100,7 +2116,7 @@ local TUTORIAL = {
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
-	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Truck at the yard: hold E at the cab to drive, other side rides shotgun.",
+	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
 }
 
@@ -2380,6 +2396,26 @@ function refreshHUD()
 	local xp, xpNext = state.xp or 0, state.xpNext or 0
 	xpText.Text = fmt(xp) .. " / " .. fmt(xpNext) .. " XP"
 	setBar(xpFill, xpNext > 0 and (xp / xpNext) or 1)
+	-- CREW-A next goal: cheapest unowned shop item (fund last)
+	do
+		local best, bestName = nil, nil
+		for _, item in ipairs(SHOP_ITEMS) do
+			if item.id ~= "fund" then
+				local p = priceOf(item.id)
+				if p and (not best or p < best) then best, bestName = p, item.name end
+			end
+		end
+		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
+		if best then
+			state._nextGoal.Text = coins >= best
+				and ("NEXT: " .. bestName .. " " .. fmt(best) .. " -- READY in SHOP!")
+				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
+			setBar(state._nextGoalFill, clamp(coins / best, 0, 1))
+		else
+			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
+			setBar(state._nextGoalFill, 1)
+		end
+	end
 
 	local tank, tankMax = state.tank or 0, state.tankMax or 0
 	local tankFrac = tankMax > 0 and clamp(tank / tankMax, 0, 1) or 0
@@ -3062,7 +3098,7 @@ end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
 		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. Truck: hold E at the cab to drive "
+		.. "are buttons, Shift sprint. Trucks are parked decoration; refill beside one. "
 		.. "(W/S + A/D, Space brake; GAS/BRAKE/steer pedals on touch), "
 		.. "hold E / EXIT to get out -- refill rides with you.\n\n"
 		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
@@ -3073,7 +3109,7 @@ local settingsNote = label(settingsList,
 		.. "(~35 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders, spigots. Truck: hold E at the cab; passenger side rides shotgun. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 220), nil, 14, COL.muted)
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top

@@ -665,7 +665,32 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: TAKE A JOB (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 130), 20, RED, Enum.TextXAlignment.Center) -- spawn-fix: scale width, wrapped, below topbar
+local banner = label(gui, "START: TAKE A JOB (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
+-- CREW-A next-goal HUD (always visible): order-ticket stub under the
+-- top bar, perforated edge + red stamp line. Own look, not a gloss pill.
+do
+	local ticket = make("Frame", { Name = "NextGoalTicket", Size = UDim2.new(0, 348, 0, 46),
+		Position = UDim2.new(0, 12, 0, 128), BackgroundColor3 = Color3.fromRGB(255, 250, 238),
+		BorderSizePixel = 0, ZIndex = 11 }, gui)
+	corner(ticket, 8); stroke(ticket, Color3.fromRGB(190, 160, 120), 2)
+	for i = 0, 7 do -- perforation dots down the stub edge
+		local dot = make("Frame", { Name = "TicketPerf" .. i, Size = UDim2.new(0, 5, 0, 5),
+			Position = UDim2.new(0, 44, 0, 4 + i * 6), BackgroundColor3 = Color3.fromRGB(190, 160, 120),
+			BorderSizePixel = 0, ZIndex = 12 }, ticket)
+		corner(dot, 3)
+	end
+	label(ticket, "NEXT", UDim2.new(0, 40, 0, 46), UDim2.new(0, 2, 0, 0), 15, RED, Enum.TextXAlignment.Center)
+	settings._nextGoal = label(ticket, "Counter & Queue 350 -- READY in UPGRADES",
+		UDim2.new(0, 288, 0, 26), UDim2.new(0, 54, 0, 2), 16, INK)
+	settings._nextGoal.Name = "NextGoal"
+	local track = make("Frame", { Name = "NextGoalTrack", Size = UDim2.new(0, 288, 0, 8),
+		Position = UDim2.new(0, 54, 0, 32), BackgroundColor3 = Color3.fromRGB(232, 216, 188),
+		BorderSizePixel = 0, ZIndex = 12 }, ticket)
+	corner(track, 4)
+	settings._nextGoalFill = make("Frame", { Name = "NextGoalFill", Size = UDim2.new(0, 288, 0, 8),
+		Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = GREEN, BorderSizePixel = 0, ZIndex = 13 }, track)
+	corner(settings._nextGoalFill, 4)
+end
 banner.BackgroundColor3 = Color3.fromRGB(46, 34, 28); banner.BackgroundTransparency = 0.25; banner.Name = "Objective"
 local toastLbl = make("TextLabel", { Text = "", Size = UDim2.new(0, 540, 0, 48),
 	Position = UDim2.new(0.5, -270, 1, -150), BackgroundColor3 = Color3.fromRGB(46, 34, 28),
@@ -693,12 +718,12 @@ showToastRef = showToast
 -- Controls standard (always visible): Left Mouse = core verb, hold E =
 -- shift/teleport prompt, mobile tap = same buttons/prompts.
 local controlsLbl = label(gui,
-	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD E at board: start shift    HOLD E at scooter: ride/deliver    Tap works on mobile",
+	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD E at board: start shift    Scooters are parked decoration    Tap works on mobile",
 	UDim2.new(0, 760, 0, 28), UDim2.new(0.5, -380, 1, -36), 13, CREAM, Enum.TextXAlignment.Center)
 function refreshControlsText()
 	controlsLbl.Text = "LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD "
 		.. settings.promptKey .. " at board: start shift    HOLD " .. settings.promptKey
-		.. " at scooter: ride/deliver    Tap works on mobile"
+		.. " -- scooters parked, no riding    Tap works on mobile"
 end
 controlsLbl.BackgroundColor3 = Color3.fromRGB(46, 34, 28)
 controlsLbl.BackgroundTransparency = 0.25; controlsLbl.ZIndex = 15
@@ -1439,7 +1464,7 @@ local function rebuildShop()
 	end
 	label(shopScroll, "Coins: " .. state.coins .. "   (earn by serving graded pizzas + finishing shifts)",
 		UDim2.new(1, 0, 0, 34), UDim2.new(0, 4, 0, 0), 18, INK)
-	for _, id in ipairs({ "oven", "prep", "counter", "scooter" }) do
+	for _, id in ipairs({ "counter", "oven", "prep", "scooter" }) do -- CREW-A first buy first row
 		local def = state.upgradeDefs and state.upgradeDefs[id]
 		if def then
 			local tier = state.upgrades[id] or 0
@@ -1634,6 +1659,27 @@ local function refresh()
 	if state.settings then applySettings(state.settings) end
 	setAmbient(state.station and "ambient_station" or "ambient_hub")
 	coinsLbl.Text = "Coins: " .. state.coins
+	-- CREW-A next goal: cheapest next upgrade tier, always on ticket
+	do
+		local best, bestName = nil, nil
+		for _, id in ipairs({ "oven", "prep", "counter", "scooter" }) do
+			local def = state.upgradeDefs and state.upgradeDefs[id]
+			local tier = state.upgrades and state.upgrades[id] or 0
+			if def and tier < #def.prices then
+				local p = def.prices[tier + 1]
+				if not best or p < best then best, bestName = p, def.label end
+			end
+		end
+		if best then
+			settings._nextGoal.Text = state.coins >= best
+				and (bestName .. " " .. best .. " -- READY in UPGRADES!")
+				or (bestName .. "  " .. state.coins .. "/" .. best .. " coins")
+			settings._nextGoalFill.Size = UDim2.new(0, math.floor(288 * clamp(state.coins / best, 0, 1)), 0, 8)
+		else
+			settings._nextGoal.Text = "All upgrades maxed -- Nonna legend!"
+			settings._nextGoalFill.Size = UDim2.new(0, 288, 0, 8)
+		end
+	end
 	levelLbl.Text = string.format("Level %d  (XP %d/%d)", state.level, state.xp, state.xpNext)
 	local st = state.station
 	leaveBtn.Visible = st ~= nil

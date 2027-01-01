@@ -1,4 +1,32 @@
-unction()
+ d.soundMuted, settings = d.settings,
+		vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 truck
+		r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
+		r8 = R8.stateFor and R8.stateFor(player) or nil, -- round 8 trophy summary
+	} })
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		local c = ls:FindFirstChild("Coins")
+		if c then c.Value = math.clamp(d.coins, 0, 2000000000) end
+		local l = ls:FindFirstChild("Level")
+		if l then l.Value = math.clamp(d.level, 0, 2000000000) end
+	end
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Logging sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
 				State:FireClient(player, { kind = "state", _minimal = true, data = { _minimal = true,
 				coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
 				carry = 0, cap = 0, capacity = 0, carryValue = 0, total = 0,
@@ -1316,6 +1344,17 @@ local function refreshHelperNpc(player)
 	rig.isHelper = true
 	rig.slot = (not shared) and slotIdx or nil
 	rig.propModel = propTree(slot.X - 3.6, slot.Z, 0.8)
+	rig.chips = {} -- crewB: wood chips burst on each helper strike
+	for ci = 1, 4 do
+		local chip = Instance.new("Part"); chip.Name = "HelperChip"
+		chip.Size = Vector3.new(0.34, 0.14, 0.5); chip.Color = Color3.fromRGB(196, 150, 96)
+		chip.Material = Enum.Material.Wood; chip.Anchored = true
+		chip.CanCollide = false; chip.CanQuery = false; chip.CanTouch = false
+		chip.CastShadow = false; chip.Transparency = 1
+		chip.Position = slot + Vector3.new(-3.4, 2.2, 0); chip.Parent = rig.model
+		rig.chips[ci] = chip
+	end
+	rig.chipBase = slot + Vector3.new(-3.4, 2.2, 0)
 	npcAxe(rig)
 	d.helperNpc = rig
 	helperRigCount = helperRigCount + 1
@@ -2189,45 +2228,4 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		local humL = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if not humL or humL.Health <= 0 then return end
 		if d.carry <= 0 then toast(player, "Chop some logs first, then slice them here") return end
-		local dx, dz = root.Position.X - SELL_POS.X, root.Position.Z - SELL_POS.Z
-		if dx * dx + dz * dz > 34 * 34 then
-			toast(player, "Slice at the sawmill blade for a bonus!")
-			return
-		end
-		d.lastSliceAt = nowS
-		local quality = (type(arg) == "number" and arg == arg) and math.clamp(arg, 0, 1) or 0
-		d.sliceBonus = quality * millCapOf(d) -- R5 Sawmill Line scales cap
-		d.sliceBonusAt = nowS
-		d.counters.slices = (d.counters.slices or 0) + 1
-		if millSawdust then millSawdust:Emit(36) end
-		fx(player, quality > 0.8 and "golden" or "work", 0, Vector3.new(-102.5, 6.5, -13))
-		npcReact(root.Position, quality > 0.8 and "cheer" or "clap", quality > 0.92)
-		checkProgress(player)
-		if not d.hints.slice then d.hints.slice = true
-			toast(player, "Slicing adds up to +" .. math.floor(millCapOf(d) * 100 + 0.5) .. "% - now step on the sell pad") end -- W3 once-only
-		toast(player, quality > 0.8 and ("Perfect slice! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell")
-			or ("Sliced! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell"))
-		sendState(player)
-	elseif action == "claimDaily" then
-		tryClaimDaily(player)
-	elseif action == "redeemCode" then
-		tryRedeemCode(player, arg)
-	elseif action == "buy" then
-		if type(arg) ~= "string" or not UPGRADES[arg] then
-			toast(player, "Unknown upgrade")
-			return
-		end
-		local lvl = d.upgrades[arg]
-		local cost = upCost(arg, lvl)
-		if not cost then toast(player, UPGRADES[arg].name .. " is maxed"); return end
-		if d.coins < cost then toast(player, "Need " .. cost .. " coins for " .. UPGRADES[arg].name); return end
-		d.coins = d.coins - cost
-		d.upgrades[arg] = lvl + 1
-		applySpeed(player)
-		if arg == "axe" then
-			buildAxe(player)
-			toast(player, UPGRADES[arg].name .. " Lv" .. (lvl + 1) .. " (" .. AXE_TIERS[axeTierOf(d)].name .. ")")
-		else
-			toast(player, UPGRADES[arg].name .. " Lv" .. (lvl + 1))
-		end
-		local root = hrpOf(play
+		loca

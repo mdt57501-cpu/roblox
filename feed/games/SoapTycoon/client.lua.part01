@@ -1,4 +1,28 @@
-eft = UDim.new(0, 40)
+.Name = "MuseIcon_" .. names[1]
+		img.AnchorPoint = Vector2.new(0, 0.5)
+		img.Position = UDim2.new(0, 3, 0.5, 0)
+		img.Size = UDim2.fromOffset(38, 38)
+		img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+		img.Active = false; img.Selectable = false
+		img.ZIndex = (btn.ZIndex or 1) + 6; img.Visible = false
+		img.Parent = btn
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.25, 0); c.Parent = img
+		local pad = btn:FindFirstChildOfClass("UIPadding")
+		local function apply()
+			local bh = btn.AbsoluteSize and btn.AbsoluteSize.Y or 0
+			if bh > 0 then
+				local sz = math.clamp(bh - 10, 24, 38)
+				img.Size = UDim2.fromOffset(sz, sz)
+			end
+			local tex = textureFor(names)
+			img.Visible = tex ~= nil
+			if tex then img.Image = tex end
+			-- shift centred text right of the icon only while it shows;
+			-- drawn fallback layout is untouched when no texture exists
+			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
+				if img.Visible and not pad then
+					pad = Instance.new("UIPadding")
+					pad.Name = "MuseIconPad"; pad.PaddingLeft = UDim.new(0, 40)
 					pad.Parent = btn
 				elseif pad and pad.Name == "MuseIconPad" then
 					pad.PaddingLeft = UDim.new(0, img.Visible and 40 or 0)

@@ -976,6 +976,17 @@ local function npc(parent, x, z, yawDeg, seed, opts)
 	if seated then -- napkin + fork hand dressing for diners
 		lb(0, hipY + 0.28, 0.62, 1.1, 0.5, 0.07, C.cream, Enum.Material.Fabric, { name = "Napkin", query = false })
 	end
+	if opts.work == "toss" then -- CREW-A dough disc tossed over the hands
+		disc(m, x, hipY + 2.6, z + 0.9, 2.3, 0.22, C.dough, Enum.Material.SmoothPlastic,
+			{ name = "CrewDough", query = false, shadow = true })
+		disc(m, x, hipY + 2.74, z + 0.9, 1.7, 0.1, Color3.fromRGB(246, 232, 200), Enum.Material.SmoothPlastic,
+			{ name = "CrewDoughTop", query = false })
+	elseif opts.work == "sauce" then -- CREW-A ladle + sauce pot in hand line
+		ball(m, x + 1.1, hipY + 0.1, z + 0.95, 0.85, 0.5, 0.85, C.steel,
+			Enum.Material.Metal, { name = "CrewLadleCup", query = false })
+		disc(m, x + 1.1, hipY + 0.34, z + 0.95, 0.68, 0.12, Color3.fromRGB(176, 52, 36),
+			Enum.Material.SmoothPlastic, { name = "CrewLadleSauce", query = false })
+	end
 	local walk = nil
 	if opts.walk then
 		walk = {}
@@ -1003,7 +1014,8 @@ local function npc(parent, x, z, yawDeg, seed, opts)
 	table.insert(npcs, { model = m, phase = r:NextNumber(0, 6.28), seated = seated,
 		bubble = bubbleLabel, line = opts.line, celebrateLine = opts.celebrateLine,
 		x = x + OFF.x, z = z + OFF.z, yaw = yawDeg or 0, role = opts.role or (seated and "diner" or "idle"),
-		walk = walk, speed = opts.speed or 2.0, owner = opts.owner, celebrateUntil = 0 })
+		walk = walk, speed = opts.speed or 2.0, owner = opts.owner, celebrateUntil = 0,
+		work = opts.work }) -- CREW-A verb animation tag
 	return m
 end
 
@@ -2352,9 +2364,34 @@ local function buildHub()
 	end
 	disc(hub, 0, 13.2, -57, 3.4, 0.3, C.cream, Enum.Material.SmoothPlastic, { name = "WallClock", query = false })
 	npc(hub, -20, -9.5, 180, 401, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226), armPose = 0.7,
-		line = "Golden crust or it goes back!", celebrateLine = "Perfetto!" })
+		work = "toss", line = "Marco tosses -- golden crust or it goes back!", celebrateLine = "Perfetto!" })
 	npc(hub, 18, -9.5, 180, 402, { apron = true, armPose = 0.4,
-		line = "Ticket up - keep it moving.", celebrateLine = "Served!" })
+		work = "sauce", line = "Sofia sauces -- ticket up, keep it moving.", celebrateLine = "Served!" })
+	do -- CREW-A counter detail: tomato crate, flour sack, peel, herb pots
+		box(hub, 28, 3.85, -4, 4.2, 0.7, 3.0, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "CrewTomatoCrate", collide = true, shadow = true })
+		for i = 0, 5 do
+			ball(hub, 26.6 + (i % 3) * 1.35, 4.45, -4.6 + math.floor(i / 3) * 1.3, 1.05, 0.95, 1.05,
+				Color3.fromRGB(206, 52, 38), Enum.Material.SmoothPlastic, { name = "CrewTomato", query = false, shadow = true })
+			ball(hub, 26.6 + (i % 3) * 1.35, 4.95, -4.6 + math.floor(i / 3) * 1.3, 0.4, 0.22, 0.4,
+				Color3.fromRGB(52, 138, 66), Enum.Material.SmoothPlastic, { name = "CrewTomatoStem", query = false })
+		end
+		ball(hub, -24.5, 1.15, -9.5, 2.6, 2.3, 2.0, Color3.fromRGB(238, 226, 196), Enum.Material.Fabric,
+			{ name = "CrewFlourSack", collide = true, shadow = true })
+		box(hub, -24.5, 1.5, -8.42, 1.7, 0.9, 0.1, C.red, Enum.Material.Fabric, 0,
+			{ name = "CrewFlourSackLabel", query = false })
+		box(hub, 23.5, 2.2, -7.6, 0.28, 4.6, 0.28, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "CrewPeelHandle", query = false })
+		disc(hub, 23.5, 5.1, -7.6, 2.5, 0.18, C.woodLight, Enum.Material.Wood,
+			{ name = "CrewPeelHead", query = false, shadow = true })
+		for i, hx in ipairs({ -2, 1.5 }) do
+			P(hub, Vector3.new(1.3, 1.1, 1.3), CFrame.new(hx, 4.05, -4),
+				Color3.fromRGB(176, 96, 62), Enum.Material.SmoothPlastic,
+				{ name = "CrewHerbPot", shape = Enum.PartType.Cylinder, query = false })
+			ball(hub, hx, 4.85, -4, 1.5, 0.9, 1.5, Color3.fromRGB(52, 138, 66),
+				Enum.Material.Grass, { name = "CrewHerbTop", query = false })
+		end
+	end
 	npc(hub, -30, -18, 90, 403, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226),
 		armPose = 0.9, role = "staff", walk = { { -30, -18 }, { 30, -18 } }, speed = 2.8 })
 	for i = 1, 4 do npc(hub, -30 + i * 1.5, 2 + i * 3.4, 180, 410 + i,
@@ -4046,7 +4083,7 @@ local function sanitizeWorkers(raw)
 end
 
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, upgrades = { oven = 0, prep = 0, counter = 0, scooter = 0 },
+	return { coins = 350, level = 1, xp = 0, upgrades = { oven = 0, prep = 0, counter = 0, scooter = 0 }, -- CREW-A first buy: starter grant = Counter tier 1
 		savedShift = nil, shiftsDone = 0, pizzasMade = 0,
 		soundVolume = 0.8, soundMuted = false, perfectPizzas = 0, goalsDone = {},
 		deliveries = 0, deliveriesToday = 0, deliveryDay = 0,
@@ -4114,6 +4151,11 @@ local function loadData(player)
 				end
 			end
 		end
+	end
+	-- CREW-A first buy: pre-grant saves top up to cheapest upgrade
+	if d.shiftsDone == 0 and d.upgrades.oven == 0 and d.upgrades.prep == 0
+		and d.upgrades.counter == 0 and d.upgrades.scooter == 0 then
+		d.coins = math.max(d.coins, UPGRADES.counter.prices[1])
 	end
 	return d
 end
@@ -5538,7 +5580,7 @@ local function animateNpcs(now)
 		local n = npcs[i]
 		if not n.model or not n.model.Parent then
 			table.remove(npcs, i)
-		elseif animated < CONFIG.MaxAnimatedNpcs then
+		elseif animated < CONFIG.MaxAnimatedNpcs or n.work then -- CREW-A crew always animated
 			animated += 1
 			if not n.parts then
 				n.parts = {}
@@ -5549,6 +5591,7 @@ local function animateNpcs(now)
 				end
 			end
 			local celebrating = now < (n.celebrateUntil or 0)
+			local workSwing = n.work and math.sin(now * 3.1 + n.phase) * 0.75 or 0
 			if n.bubble and celebrating and n.celebrateLine then n.bubble.Text = n.celebrateLine end
 			local offset = Vector3.new(0, math.sin(now * 1.8 + n.phase) * 0.04, 0)
 			local yawDelta, swing = 0, 0
@@ -5590,7 +5633,18 @@ local function animateNpcs(now)
 			for _, rec in ipairs(n.parts) do
 				local cf = moved * (pivot:Inverse() * rec.base)
 				local nm = rec.name
-				if celebrating and (string.sub(nm, 1, 8) == "UpperArm"
+				if n.work and (nm == "CrewDough" or nm == "CrewDoughTop") then
+					-- tossed dough: rises, spins, settles back to the hands
+					local lift = math.abs(math.sin(now * 3.1 + n.phase))
+					cf = cf + Vector3.new(0, lift * 1.9, 0)
+					cf = cf * CFrame.Angles(0, now * 4.2 + n.phase, math.sin(now * 3.1 + n.phase) * 0.22)
+				elseif n.work and (string.sub(nm, 1, 8) == "UpperArm"
+					or string.sub(nm, 1, 7) == "Forearm" or string.sub(nm, 1, 4) == "Hand"
+					or nm == "CrewLadleCup" or nm == "CrewLadleSauce") then
+					-- both arms work the verb (toss / ladle circles)
+					cf = cf * CFrame.Angles(workSwing, 0, string.sub(nm, -1) == "R" and -0.18 or 0.18)
+						+ Vector3.new(0, math.abs(workSwing) * 0.35, 0)
+				elseif celebrating and (string.sub(nm, 1, 8) == "UpperArm"
 					or string.sub(nm, 1, 7) == "Forearm" or string.sub(nm, 1, 4) == "Hand") then
 					cf = cf * CFrame.Angles(0, 0, string.sub(nm, -1) == "R" and -swing or swing)
 				elseif n.seated and (nm == "ForearmR" or nm == "HandR") then

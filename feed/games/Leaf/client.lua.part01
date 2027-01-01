@@ -1,4 +1,23 @@
-putType.Touch then
+ion send(force)
+		if not force and os.clock() - SOUND.lastSend < 0.3 then return end
+		SOUND.lastSend = os.clock()
+		fire("SetSoundPrefs", SOUND.vol, SOUND.mute,
+			state.settings.particles, state.settings.shake,
+			state.seenIntro == true, SOUND.detailLevel, SOUND.a11y)
+	end
+	SOUND.sendPrefs = send
+	local function setVol(v, doSend)
+		SOUND.vol = clamp(v, 0, 1)
+		if SOUND.vol > 0 then SOUND.mute = false end
+		refresh()
+		if doSend ~= false then send() end
+	end
+	SOUND.setVol = setVol
+	connect(minus, "MouseButton1Click", function() setVol(SOUND.vol - 0.1) SOUND.play("uiClick") end)
+	connect(plus, "MouseButton1Click", function() setVol(SOUND.vol + 0.1) SOUND.play("uiClick") end)
+	connect(track, "InputBegan", function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
 			SOUND.dragging = true
 		end
 	end)
@@ -2469,26 +2488,4 @@ end)()
 		head("Achievements (shape + text, never colour alone)")
 		for _, a in ipairs(ach.list or {}) do
 			order += 1
-			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 58), nil)
-			card.LayoutOrder = order
-			local l = label(card, string.format("%s [%s] %s - %s",
-				a.earned and "EARNED" or "LOCKED", a.icon or "*",
-				a.name, a.desc), UDim2.fromOffset(496, 26),
-				UDim2.fromOffset(14, 4), 16,
-				a.earned and COL.green or COL.muted)
-			l.ZIndex = 12
-			local l2 = label(card, string.format("Progress %d / %d",
-				a.cur or 0, a.goal or 0), UDim2.fromOffset(496, 22),
-				UDim2.fromOffset(14, 30), 14, COL.muted)
-			l2.ZIndex = 12
-		end
-	end
-	function SOUND.rebuildTrophies()
-		if trophiesPanel.Visible then rebuildTrophies() end
-	end
-	local function rebuildAccess()
-		clearList(accessList)
-		local order = 0
-		local function row(title, value, onClick)
-			order += 1
-			local card = panelFrame(accessList, UDim2.fromOffset(484, 64), nil)
+			local

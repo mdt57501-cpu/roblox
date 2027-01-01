@@ -2710,10 +2710,10 @@ local store
 pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
 
 local SEEN_KEYS = { welcome = true, firstJob = true, firstPerfect = true, firstChunk = true,
-	firstCart = true, firstFinish = true, firstCaveIn = true, firstRide = true }
+	firstCart = true, firstFinish = true, firstCaveIn = true, firstRide = true, starterGrant = true }
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, timber = 2, soundVol = 0.8, soundMuted = false,
-		textScale = 1, reducedFx = false, highContrast = false, detailLevel = "medium", seen = {},
+	return { coins = 600, level = 1, xp = 0, timber = 2, soundVol = 0.8, soundMuted = false, -- 600 starter: pick 600 / pack 500 / lamp 450, first buy <60s
+		textScale = 1, reducedFx = false, highContrast = false, detailLevel = "medium", seen = { starterGrant = true },
 		up = { pick = 0, pack = 0, cart = 0, lamp = 0, boots = 0, drill = false, gilded = 0 },
 		savedJobs = {}, location = "hub", instance = nil, combo = 0,
 		lastSwing = 0, lastDrill = 0, drillHeat = 0, drillLockUntil = 0,
@@ -2775,6 +2775,14 @@ local function sanitizeSave(saved)
 		d.up.boots = cleanInt(saved.up.boots, 0, 0, #BOOT_PRICE)
 		d.up.drill = saved.up.drill == true
 		d.up.gilded = cleanInt(saved.up.gilded, 0, 0, #GILDED_PRICES)
+	end
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	if not d.seen.starterGrant then
+		d.seen.starterGrant = true
+		local bought = d.up.pick + d.up.pack + d.up.cart + d.up.lamp
+			+ d.up.boots + d.up.gilded > 0 or d.up.drill
+		if d.contractsDone == 0 and d.oreSold == 0 and not bought
+			and d.coins < 600 then d.coins = 600 end
 	end
 	if type(saved.savedJobs) == "table" then
 		for _, def in ipairs(JOB_DEFS) do
@@ -4920,7 +4928,7 @@ local function onPlayerAdded(player)
 	task.delay(0.6, function()
 		if not d.seen.welcome then
 			markSeen(player, "welcome")
-			toast(player, "Welcome to Copper Creek! Open CONTRACTS (or hold E at the board) - Coal Creek Quarry is the starter contract.")
+			toast(player, "Welcome to Copper Creek! You have 600 starter coins - SHOP buys a Steel Pick (600) or backpack (500) now, then Coal Creek Quarry is the starter contract.")
 		else
 			local waiting = nil
 			for _, def in ipairs(JOB_DEFS) do
@@ -5986,7 +5994,7 @@ end)()
 	local DARK = Color3.fromRGB(52, 56, 68)
 	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
 	local dressed, added = 0, 0
-	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
 		p.Size = Vector3.new(sx, sy, sz); p.Color = col
 		p.Material = mat or Enum.Material.SmoothPlastic
@@ -5994,17 +6002,20 @@ end)()
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
 		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		if roll then cf = cf * CFrame.Angles(0, 0, math.rad(roll)) end
 		p.CFrame = cf; p.Parent = folder; added += 1
+		pcall(function() p:SetAttribute("DecorLOD", true) end)
 		return p
 	end
 	local walls = {}
 	for _, d in ipairs(WS:GetDescendants()) do
 		if d:IsA("BasePart") and d.Transparency < 0.1 then
 			local s, n = d.Size, string.lower(d.Name)
-			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local wallLike = (s.X >= 11 and s.Z <= 3.2) or (s.Z >= 11 and s.X <= 3.2)
+			wallLike = wallLike and s.Y >= 6.5
 			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
 				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
-				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+				or n:find("hutwall") or n:find("cabinwall")) and math.max(s.X, s.Z) >= 8
 			local skip = n:find("glass") or n:find("window") or n:find("door")
 				or n:find("sign") or n:find("roof") or n:find("floor")
 				or n:find("ground") or n:find("road") or n:find("facade")
@@ -6014,7 +6025,7 @@ end)()
 		end
 	end
 	-- biggest facades first, cap for perf
-	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	table.sort(walls, function(a, b) return math.max(a.Size.X, a.Size.Z) * a.Size.Y > math.max(b.Size.X, b.Size.Z) * b.Size.Y end)
 	for _, wall in ipairs(walls) do
 		if dressed >= 36 then break end
 		dressed += 1
@@ -6022,23 +6033,34 @@ end)()
 		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
 		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
 		local frameCol = (seed % 2 == 0) and CREAM or DARK
-		local front = s.Z / 2 + 0.14
+		-- side walls (width along local Z) dress transposed, so east/
+		-- west facades get the same depth as north/south ones
+		local transposed = s.Z > s.X and s.X <= 3.2
+		local W = transposed and s.Z or s.X
+		local front = (transposed and s.X or s.Z) / 2 + 0.14
+		local rawTrim = trim
+		local function trim(_, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+			if transposed then
+				return rawTrim(wall, sz, sy, sx, oz, oy, ox, col, mat, nil, pitch and -pitch or nil)
+			end
+			return rawTrim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		end
 		-- cornice + sign band + skirting (front and back)
 		for _, side in ipairs({ 1, -1 }) do
-			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
-			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
-			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			trim(wall, W + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, W * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, W + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
 			-- corner pilasters
-			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
-			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, -W / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, W / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
 		end
 		-- framed windows with mullions, both faces
-		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local cols = math.clamp(math.floor(W / 10), 1, 3)
 		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
 		for _, side in ipairs({ 1, -1 }) do
 			for cx = 1, cols do
 				for ry = 1, rows do
-					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local ox = (cx - (cols + 1) / 2) * (W / (cols + 0.6))
 					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
 					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
 					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
@@ -6052,8 +6074,8 @@ end)()
 		if s.Y >= 10 then
 			local slats = 7
 			for k = 0, slats - 1 do
-				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
-				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+				local ox = (k - (slats - 1) / 2) * (W * 0.8 / slats)
+				trim(wall, W * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
 					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
 			end
 		end

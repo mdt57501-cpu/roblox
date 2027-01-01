@@ -951,6 +951,15 @@ do
 		ball(world, "HorizonRidge", Vector3.new(46 - i * 5, 17 - i * 2, 30),
 			Vector3.new(-30 + i * 34, 4, 84 - i * 6), Color3.fromRGB(86, 132, 84), Enum.Material.Grass, false)
 	end
+	-- crewB detail: chopping stump with axe buried + split halves by
+	-- the start board (verb prop, modelled - not a block pile)
+	cyl(world, "ChopStump", 1.9, 2.7, Vector3.new(-98, 0.95, 24), Color3.fromRGB(120, 86, 54), Enum.Material.Wood, true)
+	cyl(world, "ChopStumpTop", 0.24, 2.45, Vector3.new(-98, 1.98, 24), Color3.fromRGB(228, 198, 150), Enum.Material.Wood, false)
+	beam(world, "StumpAxeHandle", Vector3.new(-98, 2.1, 24), Vector3.new(-96.9, 4.6, 24.7), 0.3, Color3.fromRGB(150, 104, 58), Enum.Material.Wood, false)
+	wedge(world, "StumpAxeHead", Vector3.new(1.15, 0.85, 0.28), Vector3.new(-98.15, 2.45, 24), Color3.fromRGB(96, 102, 112), Enum.Material.Metal, false, Vector3.new(0, 90, 0))
+	for i, off in ipairs({ { -95.8, 22.6, 24 }, { -100.2, 25.6, -30 } }) do
+		cyl(world, "SplitHalf", 2.6, 1.15, Vector3.new(off[1], 0.6, off[2]), Color3.fromRGB(214, 178, 128), Enum.Material.Wood, false, Vector3.new(0, off[3], 90))
+	end
 	lamp(-100, 0, 32); lamp(-84, 0, 30)
 end
 
@@ -2748,7 +2757,7 @@ local grove = { active = false, nextAt = os.clock() + GROVE_FIRST, endsAt = 0 }
 
 local function defaults()
 	return {
-		coins = 0, level = 1, xp = 0, carry = 0, carryValue = 0, total = 0,
+		coins = 40, level = 1, xp = 0, carry = 0, carryValue = 0, total = 0, -- crewB starter coins: Axe Power (40) / Log Capacity (35) buyable in first minute
 		upgrades = { axe = 0, capacity = 0, speed = 0, value = 0, luck = 0, mill = 0 },
 		unlocked = { pine = true },
 		lifetime = 0, prestige = 0, prestigeBase = 0, helper = 0, questIdx = 1,
@@ -3083,6 +3092,11 @@ end
 local function objectiveOf(player, d)
 	if d.carry >= capOf(d) then
 		return "Full of logs! Drag the LOG slice at the Sawmill, then sell", SELL_POS
+	end
+	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
+	if d.counters.felled == 0 and d.coins >= 35
+		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", SELL_POS
 	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
@@ -4536,6 +4550,17 @@ local function refreshHelperNpc(player)
 	rig.isHelper = true
 	rig.slot = (not shared) and slotIdx or nil
 	rig.propModel = propTree(slot.X - 3.6, slot.Z, 0.8)
+	rig.chips = {} -- crewB: wood chips burst on each helper strike
+	for ci = 1, 4 do
+		local chip = Instance.new("Part"); chip.Name = "HelperChip"
+		chip.Size = Vector3.new(0.34, 0.14, 0.5); chip.Color = Color3.fromRGB(196, 150, 96)
+		chip.Material = Enum.Material.Wood; chip.Anchored = true
+		chip.CanCollide = false; chip.CanQuery = false; chip.CanTouch = false
+		chip.CastShadow = false; chip.Transparency = 1
+		chip.Position = slot + Vector3.new(-3.4, 2.2, 0); chip.Parent = rig.model
+		rig.chips[ci] = chip
+	end
+	rig.chipBase = slot + Vector3.new(-3.4, 2.2, 0)
 	npcAxe(rig)
 	d.helperNpc = rig
 	helperRigCount = helperRigCount + 1
@@ -5870,6 +5895,19 @@ task.spawn(function()
 					end
 					rotateAroundShoulder(rig.armR, CFrame.Angles(swing, 0, 0))
 					rotateAroundShoulder(rig.handR, CFrame.Angles(swing, 0, 0))
+					if rig.chips and rig.chipBase then -- chips fly at strike (cycle .72)
+						local ct = (cycle - 0.72) / 0.28
+						for ci, chip in ipairs(rig.chips) do
+							if ct >= 0 and ct < 1 and chip.Parent then
+								chip.Transparency = ct * 0.9
+								chip.CFrame = CFrame.new(rig.chipBase + Vector3.new(
+									math.sin(ci * 2.4 + rig.phase) * ct * 2.2,
+									ct * 1.6 - ct * ct * 2.4,
+									math.cos(ci * 2.4 + rig.phase) * ct * 2.2))
+									* CFrame.Angles(ct * 5 + ci, ci * 1.7, 0)
+							elseif chip.Parent then chip.Transparency = 1 end
+						end
+					end
 					for _, p in ipairs(rig.extra) do
 						rotateAroundShoulder(p, CFrame.Angles(swing, 0, 0))
 					end

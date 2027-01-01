@@ -108,9 +108,11 @@ local LEAF_TYPES = {
 	twig  = { hp = 33, xp = 0.03, color = Color3.fromRGB(110, 78, 44), mat = Enum.Material.Wood, transp = 0.0, refl = 0 },
 }
 -- Tiered upgrades: index = tier reached (1..n). Tier 0 = starter gear.
--- Retune prices scale with the doubled house pay (1400..9000). Starting
--- coins are 0 and there is no partial pay, so nothing (jet included) is
--- buyable before the first job finishes; Maple House pay (~1400 at 100%,
+-- Retune prices scale with the doubled house pay (1400..9000). Crew-C
+-- research round: a one-time 350 starter grant makes the first buy
+-- land inside the first minute (tank 300 / pressure+hose 350 in SHOP
+-- at the compact hub) instead of after a 4-6 min first QUICK job;
+-- Maple House pay (~1400 at 100%,
 -- ~1260 at 90%+tip) then covers pressure1+tank1 (650) with room for hose1
 -- or the jet -- a real choice, not the whole shop.
 -- Pressure tiers are deliberately modest (+12%ish each): with the old
@@ -1812,7 +1814,4 @@ do
 				local reason = R5.ineligibleReason(player, p, job)
 				table.insert(out, { name = p.Name,
 					level = playerData[p].level,
-					eligible = reason == nil, reason = reason })
-			end
-		end
-		table.sort(out, function(a, 
+		

@@ -991,7 +991,7 @@ end
 
 local function defaultData()
 	return {
-		coins = 0, level = 1, xp = 0,
+		coins = 250, level = 1, xp = 0, -- CREW-A first buy: starter grant = hose tier 1, buyable in minute 1
 		tank = TANK_MAX[0],
 		nozzle = "fan", foamOn = false,
 		owned = { jet = false, turbo = false, surface = false, foam = false },
@@ -1601,6 +1601,13 @@ local function loadData(player)
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
 	d.savedJob = validateSavedJob(saved.savedJob)
 	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
+	-- top up to the cheapest upgrade so minute 1 always has a buy.
+	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
+		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
+		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0 then
+		d.coins = math.max(d.coins, HOSE_PRICE[1])
+	end
 	d.tank = tankMax(d)
 	return d
 end
@@ -1816,17 +1823,4 @@ local function giveTool(player)
 		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
 			CFrame.new(0, 1.25, -2.25 - barrelLen),
 			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
-		fan.Shape = Enum.PartType.Block
-		tipZ = -2.7 - barrelLen
-	end
-	-- THE origin: client stream + particles start exactly here
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "NozzleTip"
-	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
-	tipAtt.Parent = handle
-	local inletAtt = Instance.new("Attachment")
-	inletAtt.Name = "HoseInlet"
-	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
-	inletAtt.Parent = handle
-	if tier >= 2 then -- side pressure tanks appear from tier 2
-		for _, sx in ipairs({
+		fan.Shape = Enum.PartType.Bl
