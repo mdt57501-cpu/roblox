@@ -1,6 +1,6 @@
 {
- "version": "v2027-01-01.segcap8",
- "note": "SEGMENT CAP FIX (root cause of 1-part Body1 fallbacks, anim []): Roblox caps a generated/segmented model at 8 parts. Characters asked 10 groups and 5 vehicles 9-10, custom SchemaDefinition rejected -> Body1 single mesh; everything <=8 segmented. Now: 7 characters v2 = 6 groups (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs); painting van/trash truck/coupe/snowplow/log loader v4 = 8 groups (body + 4 wheels + functional parts first: sliding/rear doors+ladder, compactor_plate+hopper_door+cab_doors, doors+hood, plow_blade+salt_spreader+cab_doors, crane_boom+crane_stick+grapple). Ids/names bumped v2/v4 so regen is possible, BUT run plugin SEGMENT EXISTING MODELS first: SegmentMeshAsync re-segments existing _v1/_v3 meshes into capped groups, renames to _v2/_v4 and marks done, no regeneration spend. Plugin also hard-caps any segmentParts to 8 prioritized and logs Body1 fallback reason prominently. Queue v3 ANIMATION-READY: Bobby - models must allow animations (trash thrown in hopper, compactor_plate compacts). Every item segmentParts = named moving parts via custom SchemaDefinition Groups, pivotNotes per part, plugin falls back Body1 on schema error. ids/names _v3 so dedupe does not skip. Text prompts only. + UI/material/hard extras: kind icon/texture/material items generate flat model, plugin harvests texture asset ID to ReplicatedStorage/MuseTextures (no plugin texture API exists; Assistant/MCP only). Hard props NPC worker/shop/factory segmented. + NPC CHARACTERS + UI ICONS (Bobby: block-figure walkers -> actual characters, UI icons better not best, detailed Roblox AI generation): 7 articulated characters Char_Worker/HomeownerWoman/HomeownerMan/Kid/Jogger/MailCarrier/Shopkeeper_v1, segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/leg_l/leg_r/foot_l/foot_r, A-pose gaps at joints, PW makePerson clones MuseModels character + limb-swing pose, block figure fallback. 12 detailed harvest-texture UI icons (coin stack, jobs clipboard, shop awning, gear, workers hardhat people, map pin, talk bubble, trail arrows, soap, pizza, paint can, trash bin), front-facing plain deep-teal background thick navy outline glossy; PW buttons ImageLabel over drawn art, drawn fallback.",
+ "version": "v2027-01-01.0605 UTC",
+ "note": "SEGMENT CAP FIX (root cause of 1-part Body1 fallbacks, anim []): Roblox caps a generated/segmented model at 8 parts. Characters asked 10 groups and 5 vehicles 9-10, custom SchemaDefinition rejected -> Body1 single mesh; everything <=8 segmented. Now: 7 characters v2 = 6 groups (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs); painting van/trash truck/coupe/snowplow/log loader v4 = 8 groups (body + 4 wheels + functional parts first: sliding/rear doors+ladder, compactor_plate+hopper_door+cab_doors, doors+hood, plow_blade+salt_spreader+cab_doors, crane_boom+crane_stick+grapple). Ids/names bumped v2/v4 so regen is possible, BUT run plugin SEGMENT EXISTING MODELS first: SegmentMeshAsync re-segments existing _v1/_v3 meshes into capped groups, renames to _v2/_v4 and marks done, no regeneration spend. Plugin also hard-caps any segmentParts to 8 prioritized and logs Body1 fallback reason prominently. Queue v3 ANIMATION-READY: Bobby - models must allow animations (trash thrown in hopper, compactor_plate compacts). Every item segmentParts = named moving parts via custom SchemaDefinition Groups, pivotNotes per part, plugin falls back Body1 on schema error. ids/names _v3 so dedupe does not skip. Text prompts only. + UI/material/hard extras: kind icon/texture/material items generate flat model, plugin harvests texture asset ID to ReplicatedStorage/MuseTextures (no plugin texture API exists; Assistant/MCP only). Hard props NPC worker/shop/factory segmented. + NPC CHARACTERS + UI ICONS (Bobby: block-figure walkers -> actual characters, UI icons better not best, detailed Roblox AI generation): 7 articulated characters Char_Worker/HomeownerWoman/HomeownerMan/Kid/Jogger/MailCarrier/Shopkeeper_v1, segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/leg_l/leg_r/foot_l/foot_r, A-pose gaps at joints, PW makePerson clones MuseModels character + limb-swing pose, block figure fallback. 12 detailed harvest-texture UI icons (coin stack, jobs clipboard, shop awning, gear, workers hardhat people, map pin, talk bubble, trail arrows, soap, pizza, paint can, trash bin), front-facing plain deep-teal background thick navy outline glossy; PW buttons ImageLabel over drawn art, drawn fallback. V5 VEHICLES: Bobby screenshots van open window holes+roof slab, trash flat back no hopper - text gen ignores functional rear. Vehicles now reference-image PRIORITY: UPLOAD REFERENCE IMAGES first, generate image-conditioned; text prompt is rear-three-quarter explicit fallback only.",
  "items": [
   {
    "game": "Pressure Wash",
@@ -80,9 +80,9 @@
   },
   {
    "game": "Painting",
-   "id": "painting-van-v4",
-   "name": "Hero_PaintingVan_v4",
-   "prompt": "chunky stylized driveable house painting crew van, teal and coral body, cream roof, rainbow paint swatch stripes, large clear see-through windshield and cab side windows showing two seats, steering wheel and dashboard inside, cab doors with handles, sliding side door, rear doors, interior shelves with paint cans visible through windows, roof ladder rack with thick rails and a real ladder, four separate round wheels in open wheel arches, headlights and side mirrors, hollow see-through cab, not solid, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, sliding_door, rear_doors, ladder, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "painting-van-v5",
+   "name": "Hero_PaintingVan_v5",
+   "prompt": "rear three-quarter view of a chunky stylized driveable house painting crew van seen from behind and the side, teal and coral body, cream roof, rainbow paint swatch stripes, solid glossy translucent blue GLASS window panes with bright sky reflection filling every window opening, glass panes are solid surfaces, absolutely NOT open holes, NOT empty window cutouts, NOT see-through gaps in the body, windshield and cab windows are blue glass, rear double doors with small blue glass windows and handles, sliding side door, roof ladder rack made of two long parallel metal RAILS on four short feet holding a cream extension ladder with visible rungs, absolutely NOT a solid roof slab, NOT a flat board on the roof, four separate round wheels in open wheel arches, headlights tail lights and side mirrors, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, sliding_door, rear_doors, ladder, moving parts clearly separated with small gaps at hinges/axles",
    "size": [
     16,
     8,
@@ -90,7 +90,7 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "DRIVEABLE: large clear windshield and side cab windows you can see through, visible driver and passenger seats, steering wheel and dashboard inside cab, cab doors with handles, sliding side door, rear doors, roof ladder rack with thick rails and a ladder, paint cans on interior shelves visible through windows, four separate round wheels in open wheel arches, headlights, mirrors, not a solid block cab",
+   "functional": "DRIVEABLE: large clear windshield and side cab windows you can see through, visible driver and passenger seats, steering wheel and dashboard inside cab, cab doors with handles, sliding side door, rear doors, roof ladder rack with thick rails and a ladder, paint cans on interior shelves visible through windows, four separate round wheels in open wheel arches, headlights, mirrors, not a solid block cab | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_fl",
@@ -110,13 +110,16 @@
     "rear_doors": "side hinges",
     "ladder": "roof rack slide/tilt down"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating.",
+   "generationMode": "reference-image-priority",
+   "referencePriority": true,
+   "referenceUrl": "refs/03-painting-van-ref.png"
   },
   {
    "game": "Trash",
-   "id": "trash-truck-v4",
-   "name": "Hero_TrashTruck_v4",
-   "prompt": "chunky stylized driveable garbage compactor truck, hi-vis lime cobalt and coral, large clear see-through windshield and cab windows showing seats, steering wheel and dashboard, cab doors with handles, OPEN rear hopper cavity with angled loading sill where trash is thrown in, visible ribbed compactor plate inside the hopper, thick hydraulic cylinders, side steps and grab rails, four separate chunky wheels in open wheel arches, headlights and mirrors, rear is an open cavity, absolutely not a flat solid back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, compactor_plate, hopper_door, cab_doors, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "trash-truck-v5",
+   "name": "Hero_TrashTruck_v5",
+   "prompt": "rear three-quarter view of a chunky stylized driveable garbage compactor truck seen from BEHIND, the rear face is a huge OPEN HOPPER CAVITY, a deep dark hollow rectangular opening taking up most of the rear where trash bags are thrown in, inside the cavity a ribbed blue compactor plate with horizontal ridges, angled loading sill at the bottom of the opening, thick lime hydraulic cylinders with silver rods on both sides of the hopper opening, red tail lights on both rear corners, hi-vis lime cobalt and coral body, solid glossy translucent blue GLASS window panes with bright sky reflection filling every window opening, glass panes are solid surfaces, absolutely NOT open holes, NOT empty window cutouts, NOT see-through gaps in the body, cab doors with handles, side steps and grab rails, four separate chunky wheels in open wheel arches, absolutely NOT a flat solid back, NOT a closed rear panel, the back must be an open hollow cavity you can see into, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, compactor_plate, hopper_door, cab_doors, moving parts clearly separated with small gaps at hinges/axles",
    "size": [
     18,
     9,
@@ -124,7 +127,7 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "DRIVEABLE: large clear windshield/cab windows, visible seats/steering/dashboard, cab doors, OPEN rear hopper cavity where trash is thrown in (not flat back), angled loading sill, visible ribbed compactor plate inside hopper, thick hydraulic cylinders, side loading steps and grab rails, four separate wheels in open arches, lights/mirrors",
+   "functional": "DRIVEABLE: large clear windshield/cab windows, visible seats/steering/dashboard, cab doors, OPEN rear hopper cavity where trash is thrown in (not flat back), angled loading sill, visible ribbed compactor plate inside hopper, thick hydraulic cylinders, side loading steps and grab rails, four separate wheels in open arches, lights/mirrors | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_fl",
@@ -144,13 +147,16 @@
     "hopper_door": "top hinge lift/close over hopper",
     "cab_doors": "front hinges; both cab doors one group (8-part cap)"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating.",
+   "generationMode": "reference-image-priority",
+   "referencePriority": true,
+   "referenceUrl": "refs/04-trash-compactor-truck-ref.png"
   },
   {
    "game": "Car",
-   "id": "hero-coupe-v4",
-   "name": "Hero_SportsCoupe_v4",
-   "prompt": "chunky stylized sports coupe car, electric blue glossy paint with magenta accents, large clear see-through windshield and side windows showing seats, steering wheel and dashboard, doors with handles, four separate wheels with detailed hubcaps in open rounded wheel arches, headlights, taillights, mirrors and rear spoiler, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, door_l, door_r, hood, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "hero-coupe-v5",
+   "name": "Hero_SportsCoupe_v5",
+   "prompt": "rear three-quarter view chunky stylized driveable sports coupe seen from behind and side, vibrant coral and teal, solid glossy translucent blue GLASS window panes with bright sky reflection filling every window opening, glass panes are solid surfaces, absolutely NOT open holes, NOT empty window cutouts, NOT see-through gaps in the body, windshield side and rear windows solid blue glass, doors with handles, rear spoiler on two posts, tail lights, exhaust pipes, four separate wheels in open arches, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, door_l, door_r, hood, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     15,
     7,
@@ -158,7 +164,7 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "clear windshield/side windows, visible seats/steering/dashboard, doors with handles, four separate wheels in open arches, headlights/taillights, mirrors, rear spoiler",
+   "functional": "clear windshield/side windows, visible seats/steering/dashboard, doors with handles, four separate wheels in open arches, headlights/taillights, mirrors, rear spoiler | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_fl",
@@ -178,7 +184,9 @@
     "door_r": "front hinge",
     "hood": "rear hinge"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, trunk_lid merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, trunk_lid merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating.",
+   "generationMode": "text-rear-three-quarter",
+   "referencePriority": false
   },
   {
    "game": "Logging",
@@ -267,9 +275,9 @@
   },
   {
    "game": "Snow",
-   "id": "snowplow-truck-v4",
-   "name": "Hero_SnowplowTruck_v4",
-   "prompt": "chunky stylized driveable snowplow truck, cherry red cab with large clear see-through windshield and windows showing seats, steering wheel and dashboard, cab doors, huge curved violet plow blade mounted on front arms with a visible gap from the bumper, open salt hopper bed behind the cab, roof beacon lights, four separate thick treaded wheels in open arches, mirrors and headlights, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, plow_blade, salt_spreader, cab_doors, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "snowplow-truck-v5",
+   "name": "Hero_SnowplowTruck_v5",
+   "prompt": "rear three-quarter view chunky stylized driveable snowplow truck seen from behind and side, open rear salt bed with visible salt pile and spinner disc at back, solid glossy translucent blue GLASS window panes with bright sky reflection filling every window opening, glass panes are solid surfaces, absolutely NOT open holes, NOT empty window cutouts, NOT see-through gaps in the body, cab doors, front plow blade on arms, four separate wheels, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, plow_blade, salt_spreader, cab_doors, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     17,
     8,
@@ -277,7 +285,7 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "DRIVEABLE clear cab windows/interior seats/steering, doors, curved plow blade mounted on front arms with gap, salt hopper bed behind cab, beacon lights, separate wheels, mirrors/lights",
+   "functional": "DRIVEABLE clear cab windows/interior seats/steering, doors, curved plow blade mounted on front arms with gap, salt hopper bed behind cab, beacon lights, separate wheels, mirrors/lights | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_fl",
@@ -297,7 +305,9 @@
     "salt_spreader": "rear spinner rotate",
     "cab_doors": "front hinges; both cab doors one group (8-part cap)"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating.",
+   "generationMode": "text-rear-three-quarter",
+   "referencePriority": false
   },
   {
    "game": "Leaf",
@@ -357,9 +367,9 @@
   },
   {
    "game": "Pizza",
-   "id": "delivery-scooter-v3",
-   "name": "Hero_PizzaScooter_v3",
-   "prompt": "chunky stylized rideable pizza delivery scooter, tomato red and cream body, long seat, handlebars with grips and mirrors, flat footboard, headlight, two separate chunky wheels, big insulated delivery box on back with lid seam, latch and pizza slice emblem shape, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_front, wheel_rear, handlebars, delivery_box_lid, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "delivery-scooter-v4",
+   "name": "Hero_PizzaScooter_v4",
+   "prompt": "rear three-quarter view chunky stylized driveable pizza delivery scooter seen from behind and side, rear delivery box with latched lid, seat handlebars footboard, two separate wheels, tail light, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
    "size": [
     7,
     3.5,
@@ -367,7 +377,7 @@
    ],
    "maxTriangles": 6000,
    "schema": "Custom",
-   "functional": "rideable seat, handlebars with grips/mirrors, footboard, two separate wheels, headlight, rear delivery box with lid seam and latch",
+   "functional": "rideable seat, handlebars with grips/mirrors, footboard, two separate wheels, headlight, rear delivery box with lid seam and latch | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_front",
@@ -381,7 +391,9 @@
     "handlebars": "steering column yaw",
     "delivery_box_lid": "rear hinge open"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it.",
+   "generationMode": "text-rear-three-quarter",
+   "referencePriority": false
   },
   {
    "game": "Painting",
@@ -463,9 +475,9 @@
   },
   {
    "game": "Logging",
-   "id": "log-loader-crane-v4",
-   "name": "Hero_LogLoaderCrane_v4",
-   "prompt": "chunky stylized log loader crane, forest green and amber heavy frame, operator cab with clear see-through windows showing seat and control levers, rotating base, articulated crane arm with visible joints, open grapple claw gripping a big log, chunky tracks, stabilizer legs, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, crane_boom, crane_stick, grapple, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "log-loader-crane-v5",
+   "name": "Hero_LogLoaderCrane_v5",
+   "prompt": "rear three-quarter view chunky stylized log loader crane vehicle, solid glossy translucent blue GLASS window panes with bright sky reflection filling every window opening, glass panes are solid surfaces, absolutely NOT open holes, NOT empty window cutouts, NOT see-through gaps in the body, cab door, articulated boom stick and open grapple claw, stabilizers, separate wheels/tracks, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, crane_boom, crane_stick, grapple, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     14,
     7,
@@ -473,7 +485,7 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "operator cab clear windows/seat/controls, rotating base, articulated crane arm joints, open grapple claw gripping log, tracks/wheels, stabilizer legs",
+   "functional": "operator cab clear windows/seat/controls, rotating base, articulated crane arm joints, open grapple claw gripping log, tracks/wheels, stabilizer legs | V5 Bobby screenshot fix: glass panes solid not open holes; rear functional opening explicit from behind; ladder rack rails not slab; reference image first for van/trash.",
    "segmentParts": [
     "body",
     "wheel_fl",
@@ -493,7 +505,9 @@
     "crane_stick": "boom-end elbow pivot",
     "grapple": "wrist rotate + claw open/close"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door/stabilizers merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door/stabilizers merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating.",
+   "generationMode": "text-rear-three-quarter",
+   "referencePriority": false
   },
   {
    "game": "Fishing",
