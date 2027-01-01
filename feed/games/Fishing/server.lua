@@ -5625,7 +5625,11 @@ end
 
 actionRemote.OnServerEvent:Connect(function(player, action, arg)
 	local entry = playersData[player]
-	if not entry or type(action) ~= "string" then return end
+	if not entry then -- self-heal a missed join (client retries claimQuest)
+		if action == "claimQuest" and R6.onPlayerAdded then task.spawn(R6.onPlayerAdded, player) end
+		return
+	end
+	if type(action) ~= "string" then return end
 	if action ~= "cast" and action ~= "reel" then -- timing actions exempt
 		local nowA = os.clock()
 		if nowA - (entry.lastActionAt or 0) < 0.12 then return end
@@ -6306,6 +6310,7 @@ local function onPlayerAdded(player)
 	end
 end
 
+R6.onPlayerAdded = onPlayerAdded -- claimQuest self-heal hook (above)
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
 
@@ -6902,7 +6907,7 @@ end)()
    part(world,"HStallPost",Vector3.new(0.55,8.6,0.55),Vector3.new(x+s[1]*4.6,4.3,z+s[2]*3.2),Color3.fromRGB(120,80,48),Enum.Material.Wood,false) end
   for i=0,7 do part(world,"HStallAwning",Vector3.new(1.55,0.3,8.6),Vector3.new(x-5.4+i*1.55,9.0,z),i%2==0 and TEAL or CREAM,Enum.Material.Fabric,false,0,Vector3.new(0,0,7)) end
   part(world,"HStallCounter",Vector3.new(10.4,2.6,4.6),Vector3.new(x,1.9,z+1.2),Color3.fromRGB(176,124,76),Enum.Material.WoodPlanks,false)
-  part(world,"HStallIce",Vector3.new(9.8,0.55,4.0),Vector3.new(x,3.45,z+1.2),Color3.fromRGB(225,246,255),Enum.Material.Glass,false,0.15)
+  part(world,"HStallIce",Vector3.new(9.8,0.55,4.0),Vector3.new(x,3.45,z+1.2),Color3.fromRGB(225,246,255),Enum.Material.Glass,false)
   local fishCols={Color3.fromRGB(140,200,230),Color3.fromRGB(255,150,120),Color3.fromRGB(255,205,90),Color3.fromRGB(170,230,180)}
   for i=1,10 do local fx=x-4.2+(i-1)%5*2.1; local fz=z+0.2+math.floor((i-1)/5)*2.0
    ball(world,"HStallFish",Vector3.new(0.85,0.55,2.5),Vector3.new(fx,3.95,fz),fishCols[1+i%4],Enum.Material.SmoothPlastic,false)
@@ -6930,4 +6935,149 @@ end)()
    ball(world,"HBuoyGullHead",Vector3.new(0.65,0.65,0.65),Vector3.new(x+math.cos(a)*3.4,9.25,z+math.sin(a)*3.4+0.8),CREAM,Enum.Material.SmoothPlastic,false) end
  end
  print("[DeepH] fishing detail ready")
+end)()
+
+-- ===== DEEP-I detail loops x3 (off-deck water; deck corridor untouched) =====
+;(function()
+ local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
+ local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
+ local NAVY=Color3.fromRGB(24,42,84); local PINK=Color3.fromRGB(255,110,180)
+ -- I1 shrimp trawler east water: hull, cabin, net booms, hanging nets, buoys
+ do local x,z=36,16 -- loop2: in spawn frame edge
+  ball(world,"ITrawlHull",Vector3.new(8.5,4.6,22),Vector3.new(x,-1.4,z),TEAL,Enum.Material.Wood,false)
+  ball(world,"ITrawlStripe",Vector3.new(8.9,1.2,22.4),Vector3.new(x,0.4,z),GOLD,Enum.Material.Wood,false)
+  part(world,"ITrawlDeck",Vector3.new(7.2,0.6,18),Vector3.new(x,1.3,z),Color3.fromRGB(196,150,96),Enum.Material.WoodPlanks,false)
+  part(world,"ITrawlCabin",Vector3.new(6.2,4.6,6.5),Vector3.new(x,3.9,z+4.5),CREAM,Enum.Material.Wood,false)
+  wedge(world,"ITrawlRoof",Vector3.new(7.2,2.2,7.6),Vector3.new(x,7.2,z+4.5),CORAL,Enum.Material.Wood,false)
+  for _,s in ipairs({-1,1}) do
+   part(world,"ITrawlWin",Vector3.new(0.35,1.7,2.2),Vector3.new(x+s*3.2,4.6,z+4.5),Color3.fromRGB(150,225,250),Enum.Material.Glass,false,0.2)
+   beam(world,"ITrawlBoom",Vector3.new(x,9.5,z-1),Vector3.new(x+s*11,4.5,z-8),0.45,NAVY,Enum.Material.Metal,false)
+   for i=0,4 do beam(world,"ITrawlNet",Vector3.new(x+s*(3+i*1.9),8.6-i*0.95,z-2.6-i*1.35),Vector3.new(x+s*(3+i*1.9),2.2,z-2.6-i*1.35),0.14,CREAM,Enum.Material.Fabric,false) end
+   for i=0,3 do ball(world,"ITrawlFloat",Vector3.new(1.1,1.1,1.1),Vector3.new(x+s*(4+i*2.2),1.6,z-4-i*1.5),i%2==0 and CORAL or GOLD,Enum.Material.SmoothPlastic,false) end
+  end
+  cyl(world,"ITrawlMast",15,0.6,Vector3.new(x,8.5,z-1),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
+  part(world,"ITrawlFlag",Vector3.new(0.18,1.8,4.2),Vector3.new(x,15.8,z-3),PINK,Enum.Material.Fabric,false)
+  for i=0,2 do part(world,"ITrawlCrate",Vector3.new(3.2,2.0,3.2),Vector3.new(x-2+i*2.1,2.6,z-7.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false,0,Vector3.new(0,i*14,0)) end
+ end
+ -- I2 striped lighthouse west horizon (tall read from spawn, off pier)
+ do local x,z=-40,72 -- loop2: nearer horizon read
+  cyl(world,"ILightRock",5,15,Vector3.new(x,-3.5,z),Color3.fromRGB(110,108,124),Enum.Material.Slate,false)
+  for i=0,4 do cyl(world,"ILightBand",5.2,7.6-i*0.55,Vector3.new(x,1.5+i*5.1,z),i%2==0 and CORAL or CREAM,Enum.Material.Concrete,false) end
+  cyl(world,"ILightGallery",1.0,8.6,Vector3.new(x,27.6,z),NAVY,Enum.Material.Metal,false)
+  for i=0,9 do local a=i/10*math.pi*2
+   cyl(world,"ILightRail",2.0,0.22,Vector3.new(x+math.cos(a)*4.1,29.1,z+math.sin(a)*4.1),NAVY,Enum.Material.Metal,false) end
+  cyl(world,"ILightLampRoom",3.6,4.6,Vector3.new(x,29.9,z),Color3.fromRGB(255,240,170),Enum.Material.Glass,false)
+  ball(world,"ILightLamp",Vector3.new(2.8,2.8,2.8),Vector3.new(x,29.9,z),Color3.fromRGB(255,244,190),Enum.Material.Neon,false)
+  wedge(world,"ILightRoof",Vector3.new(6.4,3.6,6.4),Vector3.new(x,33.6,z),NAVY,Enum.Material.Metal,false)
+  part(world,"ILightDoor",Vector3.new(2.0,4.2,0.4),Vector3.new(x,2.2,z+3.9),NAVY,Enum.Material.Wood,false)
+  for i=0,11 do local a=i/12*math.pi*2
+   ball(world,"ILightFoam",Vector3.new(3.0,0.6,1.7),Vector3.new(x+math.cos(a)*8.6,-2.0,z+math.sin(a)*8.6),CREAM,Enum.Material.SmoothPlastic,false,0.25) end
+ end
+ -- I3 leaping swordfish + splash east channel (modeled bill/fin/tail)
+ do local x,z=26,64
+  ball(world,"ISwordBody",Vector3.new(1.9,2.3,11),Vector3.new(x,3.4,z),Color3.fromRGB(70,130,220),Enum.Material.SmoothPlastic,false)
+  ball(world,"ISwordBelly",Vector3.new(1.7,1.7,10),Vector3.new(x,2.7,z),CREAM,Enum.Material.SmoothPlastic,false)
+  beam(world,"ISwordBill",Vector3.new(x,3.8,z+5.2),Vector3.new(x,4.6,z+10.5),0.55,NAVY,Enum.Material.Metal,false)
+  wedge(world,"ISwordDorsal",Vector3.new(0.35,3.4,4.2),Vector3.new(x,6.0,z-0.5),Color3.fromRGB(50,90,190),Enum.Material.SmoothPlastic,false)
+  for _,s in ipairs({-1,1}) do
+   wedge(world,"ISwordFin",Vector3.new(3.6,0.35,1.8),Vector3.new(x+s*2.2,2.6,z+2.6),Color3.fromRGB(50,90,190),Enum.Material.SmoothPlastic,false,Vector3.new(0,s*28,s*18))
+   wedge(world,"ISwordTail",Vector3.new(0.35,4.6,2.6),Vector3.new(x,3.6,z-6.4),Color3.fromRGB(50,90,190),Enum.Material.SmoothPlastic,false,Vector3.new(s*32,0,0))
+   ball(world,"ISwordEye",Vector3.new(0.45,0.45,0.45),Vector3.new(x+s*0.95,4.1,z+4.2),NAVY,Enum.Material.SmoothPlastic,false) end
+  for i=0,13 do local a=i/14*math.pi*2
+   ball(world,"ISwordSplash",Vector3.new(1.5,0.7,1.1),Vector3.new(x+math.cos(a)*5.6,-1.9,z+math.sin(a)*7.6),CREAM,Enum.Material.SmoothPlastic,false,0.2)
+   ball(world,"ISwordDrop",Vector3.new(0.65,0.9,0.65),Vector3.new(x+math.sin(i*2.4)*2.6,0.6+(i%4)*0.8,z-4+math.cos(i*1.9)*3.4),Color3.fromRGB(190,238,255),Enum.Material.Glass,false,0.25) end
+ end
+ print("[DeepI] fishing detail ready")
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(46,165,190), Color3.fromRGB(255,200,90), Color3.fromRGB(240,110,90), Color3.fromRGB(90,200,160) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()

@@ -338,12 +338,30 @@ local function panel(parent, name, size, pos, color, transparency)
 	local outline = Instance.new("UIStroke")
 	outline.Color = Color3.fromRGB(10, 22, 36); outline.Thickness = 2.6
 	outline.Parent = f
-	local gloss = Instance.new("Frame") -- top gloss cap, click-transparent
-	gloss.Name = "Gloss"; gloss.Active = false; gloss.Selectable = false
-	gloss.Position = UDim2.new(0.03, 0, 0.04, 0); gloss.Size = UDim2.new(0.94, 0, 0.42, 0)
-	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255); gloss.BackgroundTransparency = 0.84
-	gloss.BorderSizePixel = 0; gloss.ZIndex = (f.ZIndex or 1) + 1; gloss.Parent = f
-	rounded(gloss, 999)
+	-- Themed gloss (panel family): seeded wave/bubble/sun motif per
+	-- panel name -- no uniform cap (Bobby).
+	local seed = math.floor(color.R * 255) + math.floor(color.G * 137) + math.floor(color.B * 61)
+	for i = 1, #(name or "") do seed += string.byte(name, i) * i end
+	grad.Rotation = 74 + (seed % 4) * 11
+	local function shape(sx, sy, px, py, col, transp)
+		local g = Instance.new("Frame")
+		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
+		g.Position = UDim2.new(px, 0, py, 0); g.Size = UDim2.new(sx, 0, sy, 0)
+		g.BackgroundColor3 = col; g.BackgroundTransparency = transp
+		g.BorderSizePixel = 0; g.ZIndex = (f.ZIndex or 1) + 1; g.Parent = f
+		rounded(g, 999)
+	end
+	local j = (seed % 8) / 100
+	if seed % 3 == 0 then -- wave scallops
+		for k = 0, 3 do shape(0.14, 0.18, 0.08 + k * 0.20 + j, 0.03, Color3.fromRGB(205, 240, 255), 0.68) end
+	elseif seed % 3 == 1 then -- rising bubbles
+		shape(0.06, 0.14, 0.86 - j, 0.06, Color3.fromRGB(220, 248, 255), 0.55)
+		shape(0.045, 0.10, 0.79 - j, 0.22, Color3.fromRGB(190, 235, 255), 0.65)
+		shape(0.035, 0.08, 0.90 - j, 0.30, Color3.fromRGB(220, 248, 255), 0.7)
+	else -- sun over water: dot + ripple dash
+		shape(0.08, 0.16, 0.06 + j, 0.06, Color3.fromRGB(255, 228, 150), 0.55)
+		shape(0.26, 0.07, 0.16 + j, 0.16, Color3.fromRGB(205, 240, 255), 0.7)
+	end
 	return f
 end
 local function bar(parent, name, size, pos, fillColor)
@@ -468,6 +486,7 @@ local function sideButton(name, text, y, color)
 	b.TextStrokeTransparency = 0.12
 	b.TextStrokeColor3 = Color3.fromRGB(10, 22, 36)
 	b.AutoButtonColor = true
+	b.BorderSizePixel = 0
 	b.Parent = gui
 	rounded(b, 999) -- glossy pill
 	local grad = Instance.new("UIGradient")
@@ -478,17 +497,37 @@ local function sideButton(name, text, y, color)
 	grad.Rotation = 90
 	grad.Parent = b
 	stroke(b, Color3.fromRGB(10, 22, 36), 3)
-	local gloss = Instance.new("Frame")
-	gloss.Name = "Gloss"; gloss.Active = false; gloss.Selectable = false
-	gloss.Position = UDim2.new(0.04, 0, 0.05, 0); gloss.Size = UDim2.new(0.92, 0, 0.4, 0)
-	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255); gloss.BackgroundTransparency = 0.78
-	gloss.BorderSizePixel = 0; gloss.ZIndex = (b.ZIndex or 1) + 1; gloss.Parent = b
-	rounded(gloss, 999)
+	-- Themed gloss seeded by button name: bubbles / wave / sun / hook dot
+	local seed = 0
+	for i = 1, #name do seed += string.byte(name, i) * (i + 2) end
+	grad.Rotation = 68 + (seed % 5) * 11
+	local function shape(sx, sy, px, py, col, transp)
+		local g = Instance.new("Frame")
+		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
+		g.Position = UDim2.new(px, 0, py, 0); g.Size = UDim2.new(sx, 0, sy, 0)
+		g.BackgroundColor3 = col; g.BackgroundTransparency = transp
+		g.BorderSizePixel = 0; g.ZIndex = (b.ZIndex or 1) + 1; g.Parent = b
+		rounded(g, 999)
+	end
+	local j = (seed % 9) / 100
+	local variant = seed % 4
+	if variant == 0 then
+		shape(0.13, 0.26, 0.07 + j, 0.08, Color3.fromRGB(225, 250, 255), 0.5)
+		shape(0.08, 0.16, 0.20 + j, 0.05, Color3.fromRGB(190, 238, 255), 0.6)
+	elseif variant == 1 then
+		for k = 0, 2 do shape(0.18, 0.20, 0.14 + k * 0.24 + j, 0.04, Color3.fromRGB(210, 244, 255), 0.62) end
+	elseif variant == 2 then
+		shape(0.15, 0.30, 0.78 - j, 0.07, Color3.fromRGB(255, 230, 150), 0.48)
+		shape(0.28, 0.09, 0.46 - j, 0.16, Color3.fromRGB(220, 248, 255), 0.64)
+	else
+		shape(0.09, 0.20, 0.84 - j, 0.06, Color3.fromRGB(255, 255, 255), 0.5)
+		shape(0.05, 0.30, 0.76 - j, 0.10, Color3.fromRGB(220, 248, 255), 0.62)
+	end
 	return b
 end
 -- R9 START FISHING button created after toast stack (200-local cap)
 local shopButton = sideButton("ShopButton", "$ SHOP", 156, Color3.fromRGB(46, 165, 95))
-local questsButton = sideButton("QuestsButton", "\u{2605} QUESTS", 220, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
+local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 220, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
 local settingsButton = sideButton("SettingsButton", "OPTIONS", 284, Color3.fromRGB(80, 105, 140))
 -- Rewards sits top-right (above SHOP): clear of CAST/REEL and the left stack
 -- in portrait, landscape and desktop layouts.
@@ -570,7 +609,7 @@ local function makePanel(name, title, w, h)
 end
 
 local shop, shopScroll = makePanel("Shop", "Upgrades & Areas", 452, 540)
-local questsPanel, questsScroll = makePanel("Quests", "Quests · Achievements · Collection", 452, 540)
+local questsPanel, questsScroll = makePanel("Quests", "Goals · Achievements · Collection", 452, 540)
 local settingsPanel, settingsScroll = makePanel("Settings", "Options", 360, 320)
 local rewardsPanel, rewardsScroll = makePanel("Rewards", "Rewards", 452, 540)
 
@@ -757,7 +796,7 @@ settings._trophyLine = panelLine(questsScroll, qOrder,
 -- picker + invite popup). Server validates everything; this is a view.
 -- Flag OFF: roster empty, popup never shows, solo HUD unchanged.
 qOrder = qOrder + 1
-panelLine(questsScroll, qOrder, "— CONTRACTS · SEASON · CREW —", 15, GOLD, 26)
+panelLine(questsScroll, qOrder, "— GOALS · SEASON · CO-OP CREW —", 15, GOLD, 26)
 qOrder = qOrder + 1
 settings._r6Line = panelLine(questsScroll, qOrder,
 	"Daily/weekly contracts progress as you play.", 14, Color3.fromRGB(190, 220, 240), 64)
@@ -1452,6 +1491,7 @@ local function bigButton(name, text, color)
 	b.Font = Enum.Font.GothamBold
 	b.TextColor3 = Color3.fromRGB(255, 255, 255)
 	b.AutoButtonColor = true
+	b.BorderSizePixel = 0
 	b.ZIndex = 8
 	b.TextStrokeTransparency = 0.12; b.TextStrokeColor3 = Color3.fromRGB(10, 22, 36)
 	b.Parent = gui
@@ -1463,12 +1503,26 @@ local function bigButton(name, text, color)
 		ColorSequenceKeypoint.new(1, Color3.new(0.55, 0.55, 0.55)) })
 	grad.Rotation = 90; grad.Parent = b
 	stroke(b, Color3.fromRGB(10, 22, 36), 3)
-	local gloss = Instance.new("Frame")
-	gloss.Name = "Gloss"; gloss.Active = false; gloss.Selectable = false
-	gloss.Position = UDim2.new(0.04, 0, 0.05, 0); gloss.Size = UDim2.new(0.92, 0, 0.4, 0)
-	gloss.BackgroundColor3 = Color3.fromRGB(255, 255, 255); gloss.BackgroundTransparency = 0.75
-	gloss.BorderSizePixel = 0; gloss.ZIndex = 9; gloss.Parent = b
-	rounded(gloss, 999)
+	-- Verb-button gloss: CAST gets a rod-arc + splash dots, REEL gets
+	-- tension-wave scallops -- different artwork per verb.
+	local function shape(sx, sy, px, py, col, transp)
+		local g = Instance.new("Frame")
+		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
+		g.Position = UDim2.new(px, 0, py, 0); g.Size = UDim2.new(sx, 0, sy, 0)
+		g.BackgroundColor3 = col; g.BackgroundTransparency = transp
+		g.BorderSizePixel = 0; g.ZIndex = 9; g.Parent = b
+		rounded(g, 999)
+	end
+	if name == "CastButton" then
+		grad.Rotation = 78
+		shape(0.52, 0.10, 0.24, 0.07, Color3.fromRGB(220, 248, 255), 0.55)
+		shape(0.07, 0.14, 0.78, 0.14, Color3.fromRGB(255, 255, 255), 0.5)
+		shape(0.05, 0.10, 0.86, 0.26, Color3.fromRGB(200, 240, 255), 0.6)
+	else
+		grad.Rotation = 104
+		for k = 0, 3 do shape(0.15, 0.16, 0.12 + k * 0.20, 0.05, Color3.fromRGB(255, 232, 205), 0.58) end
+		shape(0.09, 0.18, 0.07, 0.22, Color3.fromRGB(255, 255, 255), 0.52)
+	end
 	return b
 end
 local castButton = bigButton("CastButton", "HOLD CAST", Color3.fromRGB(40, 145, 225))
@@ -2949,13 +3003,18 @@ end)
 		wp("ArmR", 0.55, 1.7, 0.55, 1.15, 2.5, 0, col)
 		return g
 	end
+	-- Flowing chevron trail (Bobby: arrows, not blocks)
 	for i = 1, 10 do
-		local a = Instance.new("WedgePart"); a.Name = "ArrowTrail"
-		a.Size = Vector3.new(1.7, 0.22, 2.3); a.Color = Color3.fromRGB(60, 255, 110)
-		a.Material = Enum.Material.Neon; a.Anchored = true
-		a.CanCollide = false; a.CanQuery = false; a.CanTouch = false
-		a.CastShadow = false; a.Transparency = 1; a.Parent = Workspace
-		REF.arrows[i] = a
+		local wings = {}
+		for w = 1, 2 do
+			local a = Instance.new("Part"); a.Name = "ChevronTrail"
+			a.Size = Vector3.new(0.5, 0.3, 1.9); a.Color = Color3.fromRGB(60, 255, 110)
+			a.Material = Enum.Material.Neon; a.Anchored = true
+			a.CanCollide = false; a.CanQuery = false; a.CanTouch = false
+			a.CastShadow = false; a.Transparency = 1; a.Parent = Workspace
+			wings[w] = a
+		end
+		REF.arrows[i] = wings
 	end
 	local clock = 0
 	RunService.RenderStepped:Connect(function(dt)
@@ -2996,15 +3055,19 @@ end)
 			local dir = target - root.Position
 			dir = Vector3.new(dir.X, 0, dir.Z)
 			local dist = dir.Magnitude
-			for i, a in ipairs(REF.arrows) do
-				local d = i * 4.5
+			local flow = (os.clock() * 1.1) % 1
+			for i, wings in ipairs(REF.arrows) do
+				local d = 3 + ((i - 1) + flow) * 4.5
 				if dist > 8 and d < dist - 2 and not anyPanelOpen() then
 					local pos = root.Position + dir.Unit * d
-					a.CFrame = CFrame.lookAt(Vector3.new(pos.X, 1.0, pos.Z),
-						Vector3.new(target.X, 1.0, target.Z)) * CFrame.Angles(0, math.pi, 0)
-					a.Transparency = 0.2 + i * 0.05
+					local base = CFrame.lookAt(Vector3.new(pos.X, 1.0, pos.Z),
+						Vector3.new(target.X, 1.0, target.Z))
+					wings[1].CFrame = base * CFrame.new(-0.66, 0, -0.14) * CFrame.Angles(0, math.rad(42), 0)
+					wings[2].CFrame = base * CFrame.new(0.66, 0, -0.14) * CFrame.Angles(0, math.rad(-42), 0)
+					local tr = 0.08 + (i / #REF.arrows) * 0.4
+					wings[1].Transparency = tr; wings[2].Transparency = tr
 				else
-					a.Transparency = 1
+					wings[1].Transparency = 1; wings[2].Transparency = 1
 				end
 			end
 		end
@@ -3055,18 +3118,25 @@ local function gloss(o, base)
     ColorSequenceKeypoint.new(1, Color3.new(base.R*0.62, base.G*0.62, base.B*0.62)),
   })
   g.Rotation = 90; g.Parent = o
-  local sheen = Instance.new("Frame"); sheen.Name = "GlossSheen"
-  sheen.Size = UDim2.new(1, -10, 0.44, 0); sheen.Position = UDim2.fromOffset(5, 3)
-  sheen.BackgroundColor3 = Color3.fromRGB(255,255,255); sheen.BackgroundTransparency = 0.66
-  sheen.BorderSizePixel = 0; sheen.Active = false; sheen.ZIndex = (o.ZIndex or 1) + 1
-  sheen.Parent = o; corner(sheen, 999)
+  -- bubble motif seeded by label (no uniform sheen)
+  local seed = 0
+  for i = 1, #(o.Text or "") do seed += string.byte(o.Text, i) * i end
+  g.Rotation = 70 + (seed % 4) * 13
+  local j = (seed % 8) / 100
+  for _, s in ipairs({{0.12,0.26,0.06+j,0.08},{0.08,0.17,0.18+j,0.05},{0.05,0.11,0.13+j,0.32}}) do
+    local f = Instance.new("Frame"); f.Name = "ThemedGloss"
+    f.Size = UDim2.new(s[1],0,s[2],0); f.Position = UDim2.new(s[3],0,s[4],0)
+    f.BackgroundColor3 = Color3.fromRGB(225,250,255); f.BackgroundTransparency = 0.52
+    f.BorderSizePixel = 0; f.Active = false; f.ZIndex = (o.ZIndex or 1) + 1; f.Parent = o
+    corner(f, 999)
+  end
 end
 local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
 btn.Size = UDim2.fromOffset(168, 52); btn.Position = UDim2.new(0, 12, 1, -196)
 btn.BackgroundColor3 = Color3.fromRGB(32, 168, 120); btn.TextColor3 = Color3.fromRGB(255,255,255)
 btn.Font = Enum.Font.GothamBlack; btn.TextSize = 18; btn.Text = "?  HOW TO PLAY"
 btn.TextStrokeColor3 = INK; btn.TextStrokeTransparency = 0.25
-btn.AutoButtonColor = true; btn.ZIndex = 8; btn.Parent = gui
+btn.AutoButtonColor = true; btn.BorderSizePixel = 0; btn.ZIndex = 8; btn.Parent = gui
 corner(btn, 999); stroke(btn, INK, 3); gloss(btn, btn.BackgroundColor3)
 local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 card.AnchorPoint = Vector2.new(0.5, 0.5); card.Position = UDim2.fromScale(0.5, 0.5)
@@ -3090,7 +3160,7 @@ body.Text = table.concat({
   "3. On a bite, HOLD/RELEASE REEL - keep tension in the GREEN.",
   "4. Sell at the Fish Market, buy rods in the SHOP.",
   "5. Hold E at gates, the boat rail, and to talk.",
-  "6. WORKERS: check stars + stats, then HIRE / ASSIGN / FIRE.",
+  "6. WORKERS = hire/manage crew: stars + stats, then HIRE / ASSIGN / FIRE.",
 }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -3098,7 +3168,7 @@ close.Size = UDim2.fromOffset(200, 56); close.AnchorPoint = Vector2.new(0.5, 1)
 close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(44,190,96)
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.ZIndex = 21; close.Parent = card
-close.TextStrokeColor3 = INK; close.TextStrokeTransparency = 0.25
+close.TextStrokeColor3 = INK; close.TextStrokeTransparency = 0.25; close.BorderSizePixel = 0
 corner(close, 999); stroke(close, INK, 3); gloss(close, close.BackgroundColor3)
 btn.Activated:Connect(function() card.Visible = not card.Visible end)
 close.Activated:Connect(function() card.Visible = false end)
@@ -3108,4 +3178,150 @@ if UIS.InputBegan then
   end)
 end
 print("[DeepFUI] how-to button/card ready (hidden at spawn)")
+end)()
+
+-- ============================================================
+-- BESPOKE BUTTON DESIGNS (Bobby: "dont just make something that
+-- has an icon and then text, then lay the gloss. Make them all
+-- unique.") Every main button gets its own composition: shape,
+-- silhouette artwork with the gloss integrated into the artwork,
+-- border and typography treatment differ per button. Artwork is
+-- click-transparent and kept to the edges so labels stay readable.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
+	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
+		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+		f.Rotation = rot or 0; f.BackgroundColor3 = col
+		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
+		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
+		b.BorderSizePixel = 0; b.ClipsDescendants = true
+		local corner = b:FindFirstChildOfClass("UICorner")
+		if corner then corner.CornerRadius = UDim.new(0, radius) end
+		local st = b:FindFirstChildOfClass("UIStroke")
+		if st and strokeCol then st.Color = strokeCol; st.Thickness = thick or 3 end
+		if font then pcall(function() b.Font = font end) end
+		if rot then b.Rotation = rot end
+	end
+	local DESIGNS = {
+
+		{ "SHOP", function(b) -- fish silhouette swimming right
+			restyle(b, 20, C(10, 22, 36), 3.5, Enum.Font.GothamBlack, -1)
+			shape(b, 0.34, 0.44, 0.60, 0.34, C(150, 225, 255), 0.14)
+			shape(b, 0.16, 0.34, 0.88, 0.39, C(120, 205, 245), 0.14, 45, 0.15)
+			shape(b, 0.05, 0.11, 0.66, 0.44, C(10, 30, 50), 0.05)
+			shape(b, 0.10, 0.12, 0.72, 0.40, C(255, 255, 255), 0.35) -- gloss along the flank
+		end },
+		{ "GOALS", function(b) -- hook hanging on a line, right
+			restyle(b, 14, C(10, 22, 36), 3, Enum.Font.GothamBlack, 1)
+			shape(b, 0.025, 0.44, 0.86, 0.02, C(240, 248, 255), 0.3, 0, 0.45)
+			shape(b, 0.13, 0.26, 0.80, 0.44, C(225, 232, 240), 0.12)
+			shape(b, 0.08, 0.16, 0.825, 0.49, C(46, 130, 160), 0.1)
+			shape(b, 0.05, 0.16, 0.90, 0.40, C(225, 232, 240), 0.12, -30, 0.4)
+		end },
+		{ "OPTIONS", function(b) -- red/white bobber, left
+			restyle(b, 18, C(10, 22, 36), 3, Enum.Font.GothamBold, 0)
+			shape(b, 0.20, 0.42, 0.04, 0.30, C(248, 250, 252), 0.08)
+			shape(b, 0.20, 0.22, 0.04, 0.30, C(235, 70, 60), 0.08)
+			shape(b, 0.05, 0.10, 0.08, 0.36, C(255, 255, 255), 0.3) -- gloss on the bobber
+		end },
+		{ "REWARDS", function(b) -- coin stack, bottom-right
+			restyle(b, 22, C(90, 64, 16), 3.5, Enum.Font.GothamBlack, 1.2)
+			shape(b, 0.24, 0.20, 0.72, 0.74, C(230, 180, 60), 0.1)
+			shape(b, 0.24, 0.20, 0.72, 0.58, C(255, 210, 80), 0.1)
+			shape(b, 0.24, 0.20, 0.72, 0.42, C(255, 226, 130), 0.1)
+			shape(b, 0.07, 0.08, 0.78, 0.46, C(255, 252, 230), 0.3)
+		end },
+		{ "START FISHING", function(b) -- pier posts + plank along the bottom
+			restyle(b, 16, C(10, 34, 26), 3.5, Enum.Font.GothamBlack, -0.8)
+			shape(b, 0.94, 0.14, 0.03, 0.70, C(150, 104, 62), 0.18, 0, 0.3)
+			for k = 0, 3 do shape(b, 0.06, 0.30, 0.10 + k * 0.26, 0.70, C(110, 76, 48), 0.2, 0, 0.3) end
+		end },
+		{ "WORKERS", function(b) -- two fisher hats, bottom corners
+			restyle(b, 20, C(10, 22, 36), 3, Enum.Font.GothamBlack, -0.7)
+			shape(b, 0.20, 0.14, 0.02, 0.72, C(255, 214, 90), 0.15, 0, 0.45)
+			shape(b, 0.12, 0.20, 0.06, 0.54, C(240, 190, 70), 0.15)
+			shape(b, 0.20, 0.14, 0.78, 0.72, C(150, 225, 255), 0.15, 0, 0.45)
+			shape(b, 0.12, 0.20, 0.82, 0.54, C(120, 205, 245), 0.15)
+		end },
+		{ "HOLD CAST", function(b) -- rod arcing over the top, line + bobber
+			restyle(b, 26, C(10, 22, 36), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.62, 0.06, 0.20, 0.10, C(90, 60, 40), 0.15, -9, 0.45)
+			shape(b, 0.015, 0.34, 0.82, 0.06, C(245, 250, 255), 0.35, 0, 0.45)
+			shape(b, 0.07, 0.13, 0.79, 0.40, C(248, 250, 252), 0.08)
+			shape(b, 0.07, 0.07, 0.79, 0.40, C(235, 70, 60), 0.08)
+		end },
+		{ "HOLD REEL", function(b) -- fish jumping with splash, top-right
+			restyle(b, 26, C(70, 30, 16), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.30, 0.30, 0.62, 0.06, C(170, 232, 255), 0.14, -24)
+			shape(b, 0.14, 0.24, 0.86, 0.16, C(140, 215, 250), 0.14, 30, 0.15)
+			shape(b, 0.05, 0.09, 0.68, 0.14, C(10, 30, 50), 0.05)
+			shape(b, 0.06, 0.10, 0.60, 0.42, C(240, 252, 255), 0.4)
+			shape(b, 0.045, 0.08, 0.72, 0.48, C(240, 252, 255), 0.45)
+			shape(b, 0.04, 0.07, 0.84, 0.44, C(240, 252, 255), 0.5)
+		end },
+		{ "HOW TO PLAY", function(b) -- sun over wave scallops, bottom
+			restyle(b, 18, C(10, 22, 36), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.13, 0.30, 0.04, 0.06, C(255, 228, 150), 0.2)
+			for k = 0, 3 do shape(b, 0.18, 0.16, 0.08 + k * 0.24, 0.82, C(205, 242, 255), 0.35) end
+		end },
+		{ "GOT IT", function(b) -- check mark, right
+			restyle(b, 18, C(16, 50, 32), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.15, 0.12, 0.75, 0.52, C(240, 255, 244), 0.12, 40, 0.4)
+			shape(b, 0.24, 0.12, 0.81, 0.34, C(240, 255, 244), 0.12, -48, 0.4)
+		end },
+
+	}
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
+				and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = string.upper(d.Text or "")
+				-- ad-hoc panel buttons: no square border, seeded motif
+				d.BorderSizePixel = 0
+				local hasDesign = false
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or text:find(entry[1], 1, true) then hasDesign = true break end
+				end
+				if not hasDesign and not d:FindFirstChild("ThemedGloss") and not d:FindFirstChild("BespokeArt") then
+					local seed = 0
+					for i = 1, #text do seed += string.byte(text, i) * (i + 1) end
+					local j = (seed % 9) / 100
+					if seed % 3 == 0 then
+						shape(d, 0.11, 0.26, 0.06 + j, 0.08, C(225, 250, 255), 0.55)
+						shape(d, 0.07, 0.16, 0.17 + j, 0.05, C(190, 238, 255), 0.65)
+					elseif seed % 3 == 1 then
+						for k = 0, 2 do shape(d, 0.15, 0.18, 0.14 + k * 0.22 + j, 0.04, C(210, 244, 255), 0.66) end
+					else
+						shape(d, 0.12, 0.28, 0.80 - j, 0.07, C(255, 230, 150), 0.55)
+						shape(d, 0.24, 0.08, 0.52 - j, 0.15, C(220, 248, 255), 0.68)
+					end
+					d:SetAttribute("BespokeDesign", true)
+				end
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or text:find(entry[1], 1, true) then
+						d:SetAttribute("BespokeDesign", true)
+						pcall(entry[2], d)
+						break
+					end
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.4); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
 end)()

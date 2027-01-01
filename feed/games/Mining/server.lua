@@ -184,7 +184,7 @@ remotes.Parent = ReplicatedStorage
 local R = {}
 for _, name in ipairs({ "Swing", "DrillTick", "PickupOre", "DepositOre",
 	"SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob",
-	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige" }) do
+	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }) do
 	local ev = Instance.new("RemoteEvent")
 	ev.Name = name
 	ev.Parent = remotes
@@ -658,7 +658,7 @@ local function npc(parent, x, z, ry, shirt, pants, hatColor, opts)
 	-- wave 2 speech bubble: personality lines, MaxDistance caps cost
 	local bubble = Instance.new("BillboardGui")
 	bubble.Name = "SpeechBubble"; bubble.Size = UDim2.fromOffset(190, 46)
-	bubble.StudsOffset = Vector3.new(0, 2.9, 0); bubble.MaxDistance = 60
+	bubble.StudsOffset = Vector3.new(0, 2.9, 0); bubble.MaxDistance = 48 -- DEEP-I declutter
 	bubble.AlwaysOnTop = false; bubble.Enabled = false
 	bubble.Parent = parts.Head
 	local bl = Instance.new("TextLabel")
@@ -4877,12 +4877,20 @@ R.Prestige.OnServerEvent:Connect(function(player)
 end)
 
 ---------------------------------------------------------------- PLAYERS
+-- Idempotent join init: catch-up loop below + PlayerAdded can both fire
+-- for one player; guard collapses to one load/leaderstats/connection.
+-- (Guard table hung off R7: main-chunk local budget.)
+R7.joiningPlayers = {}
 local function onPlayerAdded(player)
+	if playerData[player] or R7.joiningPlayers[player] then return end
+	R7.joiningPlayers[player] = "joining"
 	local d = defaultData()
 	if store then
 		local ok, saved = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
 		if ok then d = sanitizeSave(saved) end
 	end
+	if R7.joiningPlayers[player] == "left" then R7.joiningPlayers[player] = nil; return end
+	R7.joiningPlayers[player] = nil
 	playerData[player] = d
 	local stats = Instance.new("Folder"); stats.Name = "leaderstats"; stats.Parent = player
 	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Value = d.coins; coins.Parent = stats
@@ -4929,9 +4937,14 @@ local function onPlayerAdded(player)
 		broadcastState(player)
 	end)
 end
+R.RequestState.OnServerEvent:Connect(function(player) -- client self-heal
+	if playerData[player] then broadcastState(player)
+	else task.spawn(onPlayerAdded, player) end
+end)
 Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in ipairs(Players:GetPlayers()) do onPlayerAdded(player) end
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
 Players.PlayerRemoving:Connect(function(player)
+	if R7.joiningPlayers[player] then R7.joiningPlayers[player] = "left" end
 	local d = playerData[player]
 	R7.coopDeclines[player] = nil
 	for _, od in pairs(playerData) do
@@ -5348,7 +5361,7 @@ bloom.Size = 24
 bloom.Threshold = 0.92
 bloom.Parent = Lighting
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Saturation = 0.34 -- vibrant palette pass
+cc.Saturation = 0.38 -- DEEP-I vibrant parity -- vibrant palette pass
 cc.Contrast = 0.06
 cc.Brightness = 0.05
 cc.TintColor = rgb(255, 244, 228)
@@ -5890,4 +5903,158 @@ print("Mining Simulator server ready. Hub parts=" .. partCount)
   part("HLanternBase",Vector3.new(1.7,0.8,1.7),CFrame.new(x,0.4,z),Color3.fromRGB(120,116,128),Enum.Material.Concrete,"Cyl") end end
  local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
  print(string.format("DEEP-H mining detail parts=%d",n))
+end)()
+-- ===== DEEP-I detail loops x3 (secondary sightlines; spawn already dense) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepIDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
+ local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
+ local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
+ local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
+
+ -- I1 stamp mill west street: flywheel, hammer stamps, ore chute, trough
+ do local x,z=-31,26
+  part("IMillBase",Vector3.new(12,1.0,7),CFrame.new(x,0.5,z),Color3.fromRGB(120,116,128),Enum.Material.Concrete)
+  for _,s in ipairs({-1,1}) do part("IMillPost",Vector3.new(0.9,12,0.9),CFrame.new(x+s*4.6,6.5,z-2),WOODD,Enum.Material.Wood)
+   part("IMillPost2",Vector3.new(0.9,12,0.9),CFrame.new(x+s*4.6,6.5,z+2.4),WOODD,Enum.Material.Wood) end
+  part("IMillBeam",Vector3.new(11,1.1,1.1),CFrame.new(x,12.6,z+0.2),WOOD,Enum.Material.Wood)
+  local fw=part("IMillWheel",Vector3.new(1.1,9.5,9.5),CFrame.new(x-6.8,6.2,z),CORAL,Enum.Material.Metal,"Cyl")
+  fw.CFrame=CFrame.new(x-6.8,6.2,z)*CFrame.Angles(0,0,math.pi/2)
+  for i=0,5 do part("IMillSpoke",Vector3.new(1.35,8.4,0.8),CFrame.new(x-6.8,6.2,z)*CFrame.Angles(i*1.05,0,0),CREAM,Enum.Material.Metal) end
+  part("IMillAxle",Vector3.new(13,1.2,1.2),CFrame.new(x-1,6.2,z)*CFrame.Angles(0,0,math.pi/2),DARK,Enum.Material.Metal,"Cyl")
+  for i=0,2 do local sx=x-3+i*3
+   part("IMillStamp",Vector3.new(1.5,7.5,1.5),CFrame.new(sx,6.8+(i%2)*1.4,z+0.2),WOOD,Enum.Material.Wood)
+   part("IMillHead",Vector3.new(2.1,2.2,2.1),CFrame.new(sx,2.2+(i%2)*1.4,z+0.2),DARK,Enum.Material.Metal)
+   part("IMillOre",Vector3.new(1.6,1.2,1.6),CFrame.new(sx,1.4,z+2.2)*CFrame.Angles(i,i*2,0),({GOLD,TEAL,PINK})[i+1],Enum.Material.Glass,"Wedge") end
+  part("IMillChute",Vector3.new(4.5,0.5,7),CFrame.new(x+7.5,5.2,z)*CFrame.Angles(0,0,0.55),WOOD,Enum.Material.WoodPlanks)
+  part("IMillTrough",Vector3.new(9,1.4,2.6),CFrame.new(x,1.2,z+4.6),TEAL,Enum.Material.Metal)
+  part("IMillWater",Vector3.new(8.4,0.4,2.0),CFrame.new(x,2.0,z+4.6),Color3.fromRGB(120,220,255),Enum.Material.Glass,nil,0.25)
+ end
+ -- I2 assay scale tower east (clear of headframe): big balance, pans of ore
+ do local x,z=26,14 -- loop2: in-frame
+  part("IScaleBase",Vector3.new(9,1.0,9),CFrame.new(x,0.5,z),CREAM,Enum.Material.Concrete,"Cyl")
+  part("IScalePost",Vector3.new(1.2,15,1.2),CFrame.new(x,8,z),WOODD,Enum.Material.Wood)
+  part("IScaleBeam",Vector3.new(16,0.8,0.8),CFrame.new(x,15.4,z)*CFrame.Angles(0,0,0.07),GOLD,Enum.Material.Metal)
+  part("IScaleDial",Vector3.new(2.6,2.6,0.6),CFrame.new(x,13.2,z+0.8),CREAM,Enum.Material.Glass,"Ball")
+  part("IScaleNeedle",Vector3.new(0.3,2.0,0.3),CFrame.new(x+0.5,13.6,z+1.2)*CFrame.Angles(0,0,-0.6),CORAL,Enum.Material.Neon)
+  for _,s in ipairs({-1,1}) do local px=x+s*7.4; local py=15.4-s*0.5
+   for c=0,2 do part("IScaleChain",Vector3.new(0.18,4.6,0.18),CFrame.new(px+(c-1)*1.5,py-2.3,z+(c%2)*1.2-0.6),DARK,Enum.Material.Metal) end
+   part("IScalePan",Vector3.new(5.2,0.7,5.2),CFrame.new(px,py-4.8,z),TEAL,Enum.Material.Metal,"Cyl")
+   for i=1,6 do part("IScaleOre",Vector3.new(1.3,1.1,1.3),CFrame.new(px+math.sin(i*2.4)*1.5,py-3.9+(i%2)*0.7,z+math.cos(i*2.1)*1.5)*CFrame.Angles(i,i*2,0),
+    s<0 and GOLD or TEAL,Enum.Material.Glass,"Wedge") end end
+ end
+ -- I3 overhead ore-bucket cable across street (high, clear)
+ do local z=34
+  part("ICable",Vector3.new(64,0.28,0.28),CFrame.new(0,21,z),DARK,Enum.Material.Metal)
+  for i=0,4 do local bx=-24+i*12; local by=19.6-math.sin(i/4*math.pi)*1.8
+   part("ICableDrop",Vector3.new(0.25,2.2,0.25),CFrame.new(bx,by+1.4,z),DARK,Enum.Material.Metal)
+   part("IBucket",Vector3.new(3.4,2.8,3.4),CFrame.new(bx,by-1.2,z),({CORAL,TEAL,GOLD,PURP,GREEN})[i+1],Enum.Material.Metal,"Cyl")
+   for j=1,4 do part("IBucketOre",Vector3.new(1.1,0.9,1.1),CFrame.new(bx+math.sin(j*2.2)*0.9,by+0.5,z+math.cos(j*2.2)*0.9)*CFrame.Angles(j,j*2,0),
+    j%2==0 and GOLD or TEAL,Enum.Material.Glass,"Wedge") end end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-I detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(206,102,26), Color3.fromRGB(245,196,84), Color3.fromRGB(64,160,150), Color3.fromRGB(150,90,60) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()
