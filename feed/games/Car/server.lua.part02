@@ -1,4 +1,30 @@
-KeyPost", query = false })
+centre);
+-- cars are placed by the job def inside the cleared work area.
+-- ROUND 7 FIRST SEASON: Summer Car Show Season decor (flag OFF default).
+-- Detailed but capped: <= SeasonalDecorCap (300) hub parts in its own
+-- folder, all non-collidable except arch posts, LodDecor where small,
+-- zero PointLights. Toggle via Workspace attribute SeasonalEnabled
+-- (signal + throttled sync from sendState); cleanup destroys the whole
+-- folder and restores partCount, so on/off/on never leaks or doubles.
+
+-- DEEP3 (2026-12-31 work-mode): customer entry + horizon. Render
+-- critique: plaza centre sparse, north horizon flat,
+-- no customer read at spawn. Adds key-drop +
+-- waiting umbrella bench, customer sedan SW, board-card color bars,
+-- bubble columns at shop entry, water tower + north house row.
+-- Visual only (customer car is a parked prop, not a job).
+function CONFIG.buildDeep3(hub)
+	local m = model(hub, "Deep3")
+	local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+		Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+		Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+	-- key drop + waiting bench/umbrella west plaza edge
+	box(m, -40, 2.2, 66, 3.2, 4.4, 2.2, Color3.fromRGB(28,84,140), Enum.Material.Metal, 0,
+		{ name = "Deep3KeyDrop", collide = true, shadow = true })
+	box(m, -40, 3.6, 67.2, 2.2, 0.35, 0.15, C.black, Enum.Material.Metal, 0,
+		{ name = "Deep3KeySlot", query = false })
+	sign(m, -40, 6.2, 66, 10, 2.2, 180, "KEY DROP", "customers check in here", Color3.fromRGB(28,84,140), C.white)
+	box(m, -40, 4.4, 66, 0.5, 1.6, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "Deep3KeyPost", query = false })
 	for _, bx in ipairs({ -32, -24 }) do
 		box(m, bx, 1.3, 72, 6.4, 0.35, 1.9, C.wood, Enum.Material.WoodPlanks, 0,
 			{ name = "Deep3WaitBench", collide = true, shadow = true })
@@ -1721,51 +1747,4 @@ local function checkGoals(player)
 			d.goalsDone[g.id] = true
 			d.coins += g.reward
 			earned = g
-			toast(player, string.format("GOAL DONE: %s (+%d coins)", g.label, g.reward))
-		end
-	end
-	return earned
-end
-local function celebrateNpcs(owner, seconds)
-	local untilT = tick() + (seconds or 3)
-	for _, n in ipairs(npcs) do
-		if owner == nil or n.owner == owner then n.celebrateUntil = untilT end
-	end
-end
-local function addXp(player, amount)
-	local d = playerData[player]
-	if not d then return end
-	if not finiteNum(amount) then return end
-	d.xp = math.clamp(d.xp + amount, 0, 100000)
-	for _ = 1, 60 do
-		if d.xp < xpForNext(d.level) then break end
-		d.xp -= xpForNext(d.level)
-		d.level += 1
-		toast(player, "Level up! You are now level " .. d.level)
-	end
-end
--- effective tool stats with upgrades
-local TOOL_UPGRADE = { foam = "foam", mitt = "mitt", dry = "mitt", wipe = "mitt",
-	rinse = "rinse", clay = "finish", polish = "finish", wax = "finish",
-	wheel = "finish", vacuum = "finish" }
-local function toolStats(d, toolId)
-	local base = TOOLS[toolId]
-	if not base then return nil end
-	local tier = d.upgrades[TOOL_UPGRADE[toolId]] or 0
-	local hose = d.upgrades.hose or 0
-	local spray = (toolId == "foam" or toolId == "rinse")
-	return {
-		id = toolId, name = base.name, key = base.key, tier = tier,
-		radius = base.radius * (1 + 0.09 * tier),
-		power = base.power * (1 + 0.22 * tier) * (spray and (1 + 0.10 * hose) or 1), -- hose = spray pressure too
-		reach = base.reach + (spray and hose * 4.5 or hose * 0.7),
-		water = base.water,
-	}
-end
-
----------------------------------------------------------------- TOOL MODELS (visible upgrades)
-local function buildToolModel(player)
-	local d = playerData[player]
-	if not d then return end
-	local char = player.Character
-	local backpa
+			toast(player, string.format("GOAL DONE: %s (+%d 

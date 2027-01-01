@@ -1,4 +1,52 @@
-
+EH.emptySince >= secs
+				and (VEH.pos - VEH.homePos).Magnitude > 2 then
+				VEH.pos, VEH.yaw, VEH.speed = VEH.homePos, VEH.homeYaw, 0
+				VEH.emptySince = nil
+				promptText(); applyTransform()
+			end
+		end
+		local driverEntry = VEH.driver and playersData[VEH.driver]
+		if VEH.driver then
+			local char = VEH.driver.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not root or not hum or hum.Health <= 0 then
+				VEH.exit(VEH.driver, false, true)
+				return
+			end
+			if os.clock() - VEH.lastInputAt > 0.7 then
+				VEH.throttle, VEH.steer, VEH.brake = 0, 0, false -- input died: coast
+			end
+			local passEntry = VEH.passenger and playersData[VEH.passenger]
+			if (driverEntry and driverEntry.phase ~= "idle")
+				or (passEntry and passEntry.phase ~= "idle") then
+				VEH.throttle, VEH.brake = 0, true -- anchored while fishing
+			end
+		else
+			VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
+		end
+		local prevSpeed = VEH.speed
+		if VEH.brake then
+			local dec = BRAKE * dt
+			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
+				or math.min(0, VEH.speed + dec)
+		elseif VEH.throttle > 0 then
+			local rate = VEH.speed < 0 and BRAKE or ACCEL
+			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
+		elseif VEH.throttle < 0 then
+			if VEH.speed > 0.5 then
+				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
+			else
+				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
+			end
+		else
+			local dec = DRAG * dt
+			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
+				or math.min(0, VEH.speed + dec)
+			if math.abs(VEH.speed) < 0.12 then VEH.speed = 0 end
+		end
+		local steerTarget = VEH.steer * 0.5
+		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 6, 0, 1)
 		if VEH.speed ~= 0 then
 			local effSteer = VEH.steerVis / 0.5
 			-- boats turn even at low speed, less at full throttle
@@ -209,7 +257,22 @@ local function startCast(player, entry, castArg)
 		Color3.fromRGB(255, 220, 80), Enum.Material.Neon, false)
 	local ringStripe = cyl(bobber, "BobberStripe", 0.22, 0.88, bobberPos + Vector3.new(0, -0.02, 0),
 		Color3.fromRGB(255, 220, 80), Enum.Material.SmoothPlastic, false)
-	for _, p in ipairs({ topHalf, botHalf, antenna, ringStripe }) do p.CanQuery = false end
+	-- Crew-C bobber detail: gloss cap, painted dots, eyelet, shot.
+	local gloss = ball(bobber, "BobberGloss", Vector3.new(0.34, 0.2, 0.34),
+		bobberPos + Vector3.new(-0.18, 0.48, -0.14), Color3.fromRGB(255, 240, 235), Enum.Material.Neon, false)
+	local eyelet = cyl(bobber, "BobberEyelet", 0.34, 0.16, bobberPos + Vector3.new(0, 1.28, 0),
+		Color3.fromRGB(200, 208, 218), Enum.Material.Metal, false)
+	local shot = ball(bobber, "BobberShot", Vector3.new(0.3, 0.3, 0.3),
+		bobberPos + Vector3.new(0, -0.72, 0), Color3.fromRGB(90, 96, 108), Enum.Material.Metal, false)
+	local dots = {}
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + 0.6
+		dots[#dots + 1] = ball(bobber, "BobberDot" .. i, Vector3.new(0.2, 0.2, 0.2),
+			bobberPos + Vector3.new(math.cos(a) * 0.4, 0.22, math.sin(a) * 0.4),
+			CREAM, Enum.Material.SmoothPlastic, false)
+	end
+	for _, p in ipairs({ topHalf, botHalf, antenna, ringStripe, gloss, eyelet, shot }) do p.CanQuery = false end
+	for _, p in ipairs(dots) do p.CanQuery = false end
 	entry.bobber = bobber
 	entry.bobberPos = bobberPos
 	-- fish shadows circling YOUR bobber under the surface (animated in tick)
@@ -751,13 +814,16 @@ task.spawn(function()
 			if entry.bobber and (entry.phase == "casting" or entry.phase == "nibble") then
 				local bob = entry.phase == "nibble" and (-0.3 + math.sin(now * 11 + (player.UserId % 7)) * 0.12)
 					or math.sin(now * 2.6 + (player.UserId % 7)) * 0.14
-				local offsets = { BobberTop = 0.16, BobberBottom = -0.22, BobberAntenna = 0.75, BobberStripe = -0.02 }
+				local offsets = { BobberTop = 0.16, BobberBottom = -0.22, BobberAntenna = 0.75, BobberStripe = -0.02,
+					BobberGloss = 0.48, BobberEyelet = 1.28, BobberShot = -0.72,
+					BobberDot0 = 0.22, BobberDot1 = 0.22, BobberDot2 = 0.22, BobberDot3 = 0.22 }
 				for _, p in ipairs(entry.bobber:GetChildren()) do
 					local off = p:IsA("BasePart") and offsets[p.Name]
 					if off then
 						local cf = p.CFrame
+						-- keep each part's XZ (dots/gloss sit off-axis)
 						p.CFrame = cf - cf.Position
-							+ (entry.bobberPos + Vector3.new(0, off + bob, 0))
+							+ Vector3.new(cf.Position.X, entry.bobberPos.Y + off + bob, cf.Position.Z)
 					end
 				end
 			end
@@ -1754,34 +1820,4 @@ end)()
 end)()
 
 -- ===== DEEP-I detail loops x3 (off-deck water; deck corridor untouched) =====
-;(function() if true then return end -- hub-compact: DEEP-I plaza mini props OFF
- local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
- local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
- local NAVY=Color3.fromRGB(24,42,84); local PINK=Color3.fromRGB(255,110,180)
- -- I1 shrimp trawler east water: hull, cabin, net booms, hanging nets, buoys
- do local x,z=36,16 -- loop2: in spawn frame edge
-  ball(world,"ITrawlHull",Vector3.new(8.5,4.6,22),Vector3.new(x,-1.4,z),TEAL,Enum.Material.Wood,false)
-  ball(world,"ITrawlStripe",Vector3.new(8.9,1.2,22.4),Vector3.new(x,0.4,z),GOLD,Enum.Material.Wood,false)
-  part(world,"ITrawlDeck",Vector3.new(7.2,0.6,18),Vector3.new(x,1.3,z),Color3.fromRGB(196,150,96),Enum.Material.WoodPlanks,false)
-  part(world,"ITrawlCabin",Vector3.new(6.2,4.6,6.5),Vector3.new(x,3.9,z+4.5),CREAM,Enum.Material.Wood,false)
-  wedge(world,"ITrawlRoof",Vector3.new(7.2,2.2,7.6),Vector3.new(x,7.2,z+4.5),CORAL,Enum.Material.Wood,false)
-  for _,s in ipairs({-1,1}) do
-   part(world,"ITrawlWin",Vector3.new(0.35,1.7,2.2),Vector3.new(x+s*3.2,4.6,z+4.5),Color3.fromRGB(150,225,250),Enum.Material.Glass,false,0.2)
-   beam(world,"ITrawlBoom",Vector3.new(x,9.5,z-1),Vector3.new(x+s*11,4.5,z-8),0.45,NAVY,Enum.Material.Metal,false)
-   for i=0,4 do beam(world,"ITrawlNet",Vector3.new(x+s*(3+i*1.9),8.6-i*0.95,z-2.6-i*1.35),Vector3.new(x+s*(3+i*1.9),2.2,z-2.6-i*1.35),0.14,CREAM,Enum.Material.Fabric,false) end
-   for i=0,3 do ball(world,"ITrawlFloat",Vector3.new(1.1,1.1,1.1),Vector3.new(x+s*(4+i*2.2),1.6,z-4-i*1.5),i%2==0 and CORAL or GOLD,Enum.Material.SmoothPlastic,false) end
-  end
-  cyl(world,"ITrawlMast",15,0.6,Vector3.new(x,8.5,z-1),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
-  part(world,"ITrawlFlag",Vector3.new(0.18,1.8,4.2),Vector3.new(x,15.8,z-3),PINK,Enum.Material.Fabric,false)
-  for i=0,2 do part(world,"ITrawlCrate",Vector3.new(3.2,2.0,3.2),Vector3.new(x-2+i*2.1,2.6,z-7.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false,0,Vector3.new(0,i*14,0)) end
- end
- -- I2 striped lighthouse west horizon (tall read from spawn, off pier)
- do local x,z=-40,72 -- loop2: nearer horizon read
-  cyl(world,"ILightRock",5,15,Vector3.new(x,-3.5,z),Color3.fromRGB(110,108,124),Enum.Material.Slate,false)
-  for i=0,4 do cyl(world,"ILightBand",5.2,7.6-i*0.55,Vector3.new(x,1.5+i*5.1,z),i%2==0 and CORAL or CREAM,Enum.Material.Concrete,false) end
-  cyl(world,"ILightGallery",1.0,8.6,Vector3.new(x,27.6,z),NAVY,Enum.Material.Metal,false)
-  for i=0,9 do local a=i/10*math.pi*2
-   cyl(world,"ILightRail",2.0,0.22,Vector3.new(x+math.cos(a)*4.1,29.1,z+math.sin(a)*4.1),NAVY,Enum.Material.Metal,false) end
-  cyl(world,"ILightLampRoom",3.6,4.6,Vector3.new(x,29.9,z),Color3.fromRGB(255,240,170),Enum.Material.Glass,false)
-  ball(world,"ILightLamp",Vector3.new(2.8,2.8,2.8),Vector3.new(x,29.9,z),Color3.fromRGB(255,244,190),Enum.Material.Neon,false)
-  wedge(world,"ILightRoof",Vector3.new(6.4,3.6,6.4),Vector3.new(x,33.6,z),NAVY,Enu
+;(fu

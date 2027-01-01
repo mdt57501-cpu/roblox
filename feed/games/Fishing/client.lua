@@ -2711,14 +2711,13 @@ end)
 	-- top-right objective card + minimap (below side buttons)
 	local card = panel(gui, "ObjectiveCard", UDim2.new(0, 150, 0, 122),
 		UDim2.new(1, -162, 0, 348), Color3.fromRGB(18, 28, 48), 0.06)
-	REF.cardStep = makeLabel(card, "CardStep", UDim2.new(1, -12, 0, 20), UDim2.new(0, 6, 0, 3),
-		"STEP 1/4", 14, GOLD, Enum.TextXAlignment.Center)
-	REF.cardText = makeLabel(card, "CardText", UDim2.new(1, -12, 0, 30), UDim2.new(0, 6, 0, 22),
-		"Fish at a glowing spot", 11, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
-	REF.cardText.TextWrapped = true
-	REF.cardDist = makeLabel(card, "CardDist", UDim2.new(1, -12, 0, 18), UDim2.new(0, 6, 0, 52),
+	-- Crew-C declutter: ONE objective display (left panel, step+bonus).
+	-- Card keeps only distance + minimap; no repeated step/objective.
+	makeLabel(card, "CardHead", UDim2.new(1, -12, 0, 20), UDim2.new(0, 6, 0, 3),
+		"MAP", 14, GOLD, Enum.TextXAlignment.Center)
+	REF.cardDist = makeLabel(card, "CardDist", UDim2.new(1, -12, 0, 18), UDim2.new(0, 6, 0, 24),
 		"", 13, Color3.fromRGB(140, 255, 170), Enum.TextXAlignment.Center)
-	local map = panel(card, "Minimap", UDim2.new(0, 72, 0, 44), UDim2.new(0.5, -36, 0, 72),
+	local map = panel(card, "Minimap", UDim2.new(0, 110, 0, 68), UDim2.new(0.5, -55, 0, 46),
 		Color3.fromRGB(52, 128, 178), 0.05)
 	REF.mapDots = {}
 	for _, spec in ipairs({ { "player", Color3.fromRGB(255, 255, 255) },
@@ -2733,31 +2732,9 @@ end)
 			math.clamp((z + 42) / 220, 0.05, 0.88), -3)
 	end
 	mapPos(REF.mapDots.market, -19, -25)
-	-- left icon rail (round chunky buttons; hidden on short screens)
-	REF.rail = panel(gui, "IconRail", UDim2.new(0, 58, 0, 218), UDim2.new(0, 8, 0, 292),
-		Color3.fromRGB(16, 26, 42), 0.3)
-	for i, spec in ipairs({ { "$", shop, Color3.fromRGB(46, 165, 95), "SHOP" },
-			{ "\u{2605}", questsPanel, Color3.fromRGB(46, 130, 160), "GOALS" },
-			{ "\u{25C6}", rewardsPanel, Color3.fromRGB(205, 150, 40), "GIFT" },
-			{ "\u{2699}", settingsPanel, Color3.fromRGB(80, 105, 140), "OPTS" } }) do
-		local b = Instance.new("TextButton")
-		b.Name = "RailBtn" .. i
-		b.Size = UDim2.new(0, 46, 0, 46)
-		b.Position = UDim2.new(0, 6, 0, 6 + (i - 1) * 53)
-		b.BackgroundColor3 = spec[3]
-		b.Text = spec[1]; b.TextSize = 20; b.Font = Enum.Font.GothamBold
-		b.TextColor3 = Color3.fromRGB(255, 255, 255)
-		b.TextStrokeTransparency = 0.55
-		b.BorderSizePixel = 0; b.AutoButtonColor = true
-		b.Parent = REF.rail
-		rounded(b, 23)
-		stroke(b, Color3.fromRGB(10, 22, 36), 2.4)
-		local railLbl = makeLabel(b, "RailLabel", UDim2.new(1, 0, 0, 13), UDim2.new(0, 0, 1, -14),
-			spec[4], 10, Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
-		railLbl.ZIndex = (b.ZIndex or 1) + 2
-		local target = spec[2]
-		b.MouseButton1Click:Connect(function() togglePanel(target) end)
-	end
+	-- Crew-C declutter: left icon rail removed (duplicated right-side
+	-- SHOP/GOALS/REWARDS/OPTIONS one-for-one).
+	REF.rail = nil
 	-- dialogue card: name + typewriter + next/skip (no portrait)
 	local dlg = panel(gui, "DialogueCard", UDim2.new(0.92, 0, 0, 104),
 		UDim2.new(0.5, 0, 1, -252), Color3.fromRGB(16, 26, 48), 0.04)
@@ -3052,14 +3029,12 @@ end)
 		clock = 0
 		local cam = Workspace.CurrentCamera
 		local short = cam and cam.ViewportSize.Y < 500
-		REF.rail.Visible = not short
 		card.Visible = not short
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not root then return end
 		local data = lastState
-		REF.cardStep.Text = (settings._stepLabel and settings._stepLabel.Text or "STEP 1") .. "/4"
-		REF.cardText.Text = data and data.objective or "Fish at a glowing spot"
+		-- objective text/step live on the left panel only
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target
 		if data and type(data.objectivePos) == "table" then

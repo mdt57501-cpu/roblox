@@ -1,4 +1,4 @@
-ckTopY + 5.5, z), color, Enum.Material.Neon, false, 0.25)
+0.62), Vector3.new(x, deckTopY + 5.5, z), color, Enum.Material.Neon, false, 0.25)
 	spotRing.CanQuery = false; spotRing.CastShadow = false
 	table.insert(spots, { pos = Vector3.new(x, deckTopY + 1, z), area = area, disc = disc, ring = spotRing, ringY = deckTopY + 5.5 })
 end
@@ -702,7 +702,7 @@ do
 	end
 	-- Jan 1: no boarding/helm prompts -- moored decoration only.
 	VEH.prompts = {}
-	boardSign(12.6, 3.6, 30.5, "SS SUNNY\nMoored here - fish from the pier!", Color3.fromRGB(170, 235, 255), -90, 6)
+	-- Crew-C declutter: no third SS SUNNY board (hull boards + poster name her).
 	-- detail iter2 (render critique: flat teal hull side, slab windshield,
 	-- flat canopy edge): hull ribs + cream waterline, shield side frames,
 	-- canopy scallops, bow rail + anchor/chain, bucket + gaff.
@@ -809,15 +809,7 @@ do
 				Color3.fromRGB(238, 214, 196), Enum.Material.SmoothPlastic, false)
 		end
 	end
-	local tide = part(world, "R7TideBoard", Vector3.new(3.7, 2.45, 0.35),
-		Vector3.new(9.9, 3.35, -21.2), Color3.fromRGB(70, 110, 120),
-		Enum.Material.WoodPlanks, false, 0, Vector3.new(0, -16, 0))
-	sign(tide, "TIDE BOARD\nGold band = deep water\nCrew: QUESTS roster",
-		Color3.fromRGB(210, 240, 250), 0.3, 130, 2.7)
-	for _, sx in ipairs({ -1, 1 }) do
-		cyl(world, "R7TidePost", 2.4, 0.42, Vector3.new(9.9 + sx * 1.45, 1.2, -21.5),
-			WOOD_DARK, Enum.Material.Wood, false)
-	end
+	-- Crew-C declutter: TIDE BOARD removed (gold-band/crew text in objective/hint/HOW TO).
 	-- W1 bait interior (sx=24, sz=-27): herb bundles, price tags, jar
 	-- labels, rug fringe, Bea ledger -- aisle x21..27 stays clear
 	for i = -1, 1 do
@@ -1561,4 +1553,15 @@ local function rollRarityIndex(entry, area)
 		if i == 2 then w = w * (1 + 0.08 * st.rod) * (1 + 0.06 * st.luck) end
 		if i == 3 then w = w * (1 + 0.14 * st.rod) * (1 + 0.12 * st.luck) end
 		if i == 4 then w = w * (1 + 0.20 * st.rod) * (1 + 0.18 * st.luck) end
-		i
+		if i == 5 then w = w * (1 + 0.26 * st.rod) * (1 + 0.24 * st.luck) end
+		if golden and i >= 3 then w = w * 1.6 end
+		if entry.castSweet and i >= 3 then w = w * 1.3 end
+		if entry.bigShadow and i >= 3 then w = w * 1.8 end
+		weights[i] = w
+		totalWeight = totalWeight + w
+	end
+	local roll = rng:NextNumber(0, totalWeight)
+	local acc = 0
+	for i = 1, 5 do
+		acc = acc + weights[i]
+		if roll <= acc then r

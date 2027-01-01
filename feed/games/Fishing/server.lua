@@ -895,7 +895,7 @@ spawn.CastShadow = false
 spawn.Parent = world
 part(world, "SpawnRing", Vector3.new(9.6, 0.35, 9.6), Vector3.new(SPAWN_POS.X, 0.18, SPAWN_POS.Z),
 	WOOD_DARK, Enum.Material.WoodPlanks, false)
-boardSign(7.5, 5.2, -6, "FISHING PIER SIMULATOR\nGlowing spot + hold Left Mouse!", Color3.fromRGB(190, 240, 255), -18, 10)
+boardSign(7.5, 5.2, -6, "FISHING PIER SIMULATOR", Color3.fromRGB(190, 240, 255), -18, 10) -- Crew-C: instruction removed (objective/HOW TO own it)
 
 -- Fish Market stall (sell point): counter, fish on ice, awning, lanterns, vendor
 local sellPad = part(world, "MarketPad", Vector3.new(15, 0.5, 13),
@@ -2160,7 +2160,7 @@ do
 	end
 	-- Jan 1: no boarding/helm prompts -- moored decoration only.
 	VEH.prompts = {}
-	boardSign(12.6, 3.6, 30.5, "SS SUNNY\nMoored here - fish from the pier!", Color3.fromRGB(170, 235, 255), -90, 6)
+	-- Crew-C declutter: no third SS SUNNY board (hull boards + poster name her).
 	-- detail iter2 (render critique: flat teal hull side, slab windshield,
 	-- flat canopy edge): hull ribs + cream waterline, shield side frames,
 	-- canopy scallops, bow rail + anchor/chain, bucket + gaff.
@@ -2267,15 +2267,7 @@ do
 				Color3.fromRGB(238, 214, 196), Enum.Material.SmoothPlastic, false)
 		end
 	end
-	local tide = part(world, "R7TideBoard", Vector3.new(3.7, 2.45, 0.35),
-		Vector3.new(9.9, 3.35, -21.2), Color3.fromRGB(70, 110, 120),
-		Enum.Material.WoodPlanks, false, 0, Vector3.new(0, -16, 0))
-	sign(tide, "TIDE BOARD\nGold band = deep water\nCrew: QUESTS roster",
-		Color3.fromRGB(210, 240, 250), 0.3, 130, 2.7)
-	for _, sx in ipairs({ -1, 1 }) do
-		cyl(world, "R7TidePost", 2.4, 0.42, Vector3.new(9.9 + sx * 1.45, 1.2, -21.5),
-			WOOD_DARK, Enum.Material.Wood, false)
-	end
+	-- Crew-C declutter: TIDE BOARD removed (gold-band/crew text in objective/hint/HOW TO).
 	-- W1 bait interior (sx=24, sz=-27): herb bundles, price tags, jar
 	-- labels, rug fringe, Bea ledger -- aisle x21..27 stays clear
 	for i = -1, 1 do
@@ -4547,6 +4539,17 @@ local function buildRod(player)
 	toolPart("LureFeather", Vector3.new(0.12, 0.85, 0.4),
 		CFrame.new(pts[6] + Vector3.new(0, -3.05, -0.6)) * CFrame.Angles(math.rad(24), 0, 0),
 		def.accent, Enum.Material.Fabric)
+	-- Crew-C rod detail: bail arm, drag knob, hook, thread wraps.
+	rodBeam("ReelBail", Vector3.new(0.82, -0.18, -0.55), Vector3.new(0.82, -0.42, -0.95), 0.07, def.accent, Enum.Material.Metal)
+	rodBeam("ReelBail2", Vector3.new(0.82, -0.42, -0.95), Vector3.new(0.55, -0.66, -0.95), 0.07, def.accent, Enum.Material.Metal)
+	toolPart("DragKnob", Vector3.new(0.3, 0.42, 0.42), CFrame.new(0.86, -0.42, -0.55), def.grip, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	rodBeam("HookShank", pts[6] + Vector3.new(0, -2.75, -0.6), pts[6] + Vector3.new(0, -3.25, -0.6), 0.06, Color3.fromRGB(200, 208, 218), Enum.Material.Metal)
+	rodBeam("HookBend", pts[6] + Vector3.new(0, -3.25, -0.6), pts[6] + Vector3.new(0.22, -3.05, -0.6), 0.06, Color3.fromRGB(200, 208, 218), Enum.Material.Metal)
+	for i = 3, 6 do
+		local wp = pts[i] + Vector3.new(0, -0.1, 0)
+		toolPart("ThreadWrap", Vector3.new(0.3, 0.3, 0.22),
+			CFrame.lookAt(wp, pts[math.min(i + 1, 6)]), def.accent, Enum.Material.Fabric, Enum.PartType.Cylinder)
+	end
 	toolPart("LureEye", Vector3.new(0.16, 0.16, 0.16),
 		CFrame.new(pts[6] + Vector3.new(0.14, -2.45, -0.72)),
 		Color3.fromRGB(20, 26, 36), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
@@ -4773,6 +4776,31 @@ local function fishVisual(player, fromPos, rarity, speciesName)
 		fp("FishEyeGlint", Vector3.new(0.08 * s, 0.08 * s, 0.08 * s),
 			Vector3.new(side * bodyW * 0.5, bodyH * 0.28, -bodyL * 0.44), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, "ball")
 	end
+	-- Crew-C fish texture: lateral stripe, pattern patches, fin
+	-- rays, mouth line (koi patches read orange, others belly-tone).
+	for _, side in ipairs({ -1, 1 }) do
+		fp("FishStripe", Vector3.new(0.08 * s, 0.16 * s, bodyL * 0.78),
+			Vector3.new(side * bodyW * 0.5, bodyH * 0.05, bodyL * 0.02),
+			rarity.color, Enum.Material.SmoothPlastic, "ball")
+		for i = 1, 4 do
+			fp("FishPatch", Vector3.new(0.08 * s, 0.3 * s, 0.4 * s),
+				Vector3.new(side * bodyW * 0.48, math.cos(i * 2.1 + side) * bodyH * 0.26,
+					-bodyL * 0.3 + i * bodyL * 0.17),
+				isKoi and Color3.fromRGB(240, 110, 60) or belly,
+				Enum.Material.SmoothPlastic, "ball")
+		end
+	end
+	for i = 0, 3 do
+		fp("DorsalRay", Vector3.new(0.06 * s, 0.62 * s, 0.1 * s),
+			Vector3.new(0, bodyH * 0.62, -bodyL * 0.08 + i * bodyL * 0.11),
+			belly, Enum.Material.SmoothPlastic, "part", 0, Vector3.new(-18, 0, 0))
+		fp("TailRay", Vector3.new(0.06 * s, 0.1 * s, 0.8 * s),
+			Vector3.new(0, (i - 1.5) * 0.3 * s, bodyL * 0.66),
+			belly, Enum.Material.SmoothPlastic, "part", 1, Vector3.new((i - 1.5) * 16, 0, 0))
+	end
+	fp("FishMouth", Vector3.new(bodyW * 0.5, 0.09 * s, 0.12 * s),
+		Vector3.new(0, -bodyH * 0.22, -bodyL * 0.5),
+		Color3.fromRGB(40, 36, 44), Enum.Material.SmoothPlastic, "ball")
 	for i = 1, 7 do -- scale speckle along the flank
 		local side = (i % 2 == 0) and 1 or -1
 		fp("FishScale", Vector3.new(0.1 * s, 0.3 * s, 0.42 * s),
@@ -5433,7 +5461,22 @@ local function startCast(player, entry, castArg)
 		Color3.fromRGB(255, 220, 80), Enum.Material.Neon, false)
 	local ringStripe = cyl(bobber, "BobberStripe", 0.22, 0.88, bobberPos + Vector3.new(0, -0.02, 0),
 		Color3.fromRGB(255, 220, 80), Enum.Material.SmoothPlastic, false)
-	for _, p in ipairs({ topHalf, botHalf, antenna, ringStripe }) do p.CanQuery = false end
+	-- Crew-C bobber detail: gloss cap, painted dots, eyelet, shot.
+	local gloss = ball(bobber, "BobberGloss", Vector3.new(0.34, 0.2, 0.34),
+		bobberPos + Vector3.new(-0.18, 0.48, -0.14), Color3.fromRGB(255, 240, 235), Enum.Material.Neon, false)
+	local eyelet = cyl(bobber, "BobberEyelet", 0.34, 0.16, bobberPos + Vector3.new(0, 1.28, 0),
+		Color3.fromRGB(200, 208, 218), Enum.Material.Metal, false)
+	local shot = ball(bobber, "BobberShot", Vector3.new(0.3, 0.3, 0.3),
+		bobberPos + Vector3.new(0, -0.72, 0), Color3.fromRGB(90, 96, 108), Enum.Material.Metal, false)
+	local dots = {}
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + 0.6
+		dots[#dots + 1] = ball(bobber, "BobberDot" .. i, Vector3.new(0.2, 0.2, 0.2),
+			bobberPos + Vector3.new(math.cos(a) * 0.4, 0.22, math.sin(a) * 0.4),
+			CREAM, Enum.Material.SmoothPlastic, false)
+	end
+	for _, p in ipairs({ topHalf, botHalf, antenna, ringStripe, gloss, eyelet, shot }) do p.CanQuery = false end
+	for _, p in ipairs(dots) do p.CanQuery = false end
 	entry.bobber = bobber
 	entry.bobberPos = bobberPos
 	-- fish shadows circling YOUR bobber under the surface (animated in tick)
@@ -5975,13 +6018,16 @@ task.spawn(function()
 			if entry.bobber and (entry.phase == "casting" or entry.phase == "nibble") then
 				local bob = entry.phase == "nibble" and (-0.3 + math.sin(now * 11 + (player.UserId % 7)) * 0.12)
 					or math.sin(now * 2.6 + (player.UserId % 7)) * 0.14
-				local offsets = { BobberTop = 0.16, BobberBottom = -0.22, BobberAntenna = 0.75, BobberStripe = -0.02 }
+				local offsets = { BobberTop = 0.16, BobberBottom = -0.22, BobberAntenna = 0.75, BobberStripe = -0.02,
+					BobberGloss = 0.48, BobberEyelet = 1.28, BobberShot = -0.72,
+					BobberDot0 = 0.22, BobberDot1 = 0.22, BobberDot2 = 0.22, BobberDot3 = 0.22 }
 				for _, p in ipairs(entry.bobber:GetChildren()) do
 					local off = p:IsA("BasePart") and offsets[p.Name]
 					if off then
 						local cf = p.CFrame
+						-- keep each part's XZ (dots/gloss sit off-axis)
 						p.CFrame = cf - cf.Position
-							+ (entry.bobberPos + Vector3.new(0, off + bob, 0))
+							+ Vector3.new(cf.Position.X, entry.bobberPos.Y + off + bob, cf.Position.Z)
 					end
 				end
 			end

@@ -469,6 +469,34 @@ local function P(parent, size, cf, color, material, opts)
 		m.Scale = Vector3.new(1, 1, 1)
 		m.Parent = p
 	end
+	-- Crew B texture auto-tag (client Crew B block): large flat
+	-- surfaces only; car panels/glass/signs/NPCs excluded so the
+	-- verb surfaces and hero paint stay clean.
+	do
+		local kindByMat = { Brick = "brick", WoodPlanks = "wood", Wood = "wood",
+			Concrete = "concrete", Asphalt = "asphalt", Grass = "grass",
+			Slate = "shingle", Marble = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Granite = "concrete", Pebble = "concrete", Sand = "stucco",
+			Ground = "dirt", Fabric = "stucco", Snow = "snow", Ice = "tile",
+			Cobblestone = "concrete", LeafyGrass = "leaf" }
+		local kind = kindByMat[p.Material and p.Material.Name or ""]
+		local nm = p.Name or ""
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		if kind and not opts.shape and not opts.wedge and not opts.corner
+			and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign", 1, true) and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true) and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true) and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true) and not string.find(nm, "Surface", 1, true)
+			and not string.find(nm, "Panel", 1, true) and not string.find(nm, "Glass", 1, true)
+			and not string.find(nm, "Tire", 1, true) and not string.find(nm, "Wheel", 1, true)
+			and not string.find(nm, "Dump", 1, true) and not string.find(nm, "Prompt", 1, true)
+			and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.Parent = parent
 	partCount += 1
 	return p
@@ -1595,7 +1623,7 @@ local function setupLighting()
 	})
 	ensure("Sky", "DetailSky", { CelestialBodiesShown = true })
 	ensure("ColorCorrectionEffect", "DetailGrade", {
-		Brightness = 0.06, Contrast = 0.06, Saturation = 0.36, -- DEEP-H vibrant parity (was 0.22, washed vs other games)
+		Brightness = 0.06, Contrast = 0.06, Saturation = 0.42, -- Crew B vibrant parity with Snow (was 0.36, still washed vs siblings)
 		TintColor = Color3.fromRGB(255, 248, 238),
 	})
 	ensure("BloomEffect", "DetailBloom", { Intensity = 0.32, Size = 28, Threshold = 0.92 })
@@ -7173,4 +7201,76 @@ end)()
 		end
 	end
 	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
+end)()
+
+----------------------------------------------------------------------
+-- Crew B hero model: ceramic-coating turntable display
+-- Decorative only (no seat/prompt/collide/query/shadow), off the
+-- spawn corridor, vibrant, unique TexKind panel. Vehicles stay
+-- parked props (Bobby Jan 1).
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	local m = Instance.new("Model"); m.Name = "CrewBCoatingDisplay"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+
+	local cx, cz = 28, 72
+	-- carbon panel backdrop (unique texture)
+	B("CrewBCarbonPanel", 14, 7, 0.5, cx, 4.7, cz + 5.6, 92, 104, 124, Enum.Material.Metal, 0, 0, nil, "carbon")
+	B("CrewBCarbonFrame", 14.6, 0.55, 0.7, cx, 8.45, cz + 5.6, 20, 180, 200, Enum.Material.Neon)
+	for _, dx in ipairs({ -6.7, 6.7 }) do
+		B("CrewBCarbonPost", 0.6, 8.6, 0.6, cx + dx, 4.3, cz + 5.6, 36, 44, 56, Enum.Material.Metal)
+	end
+	-- turntable + gloss ring
+	B("CrewBTurntable", 0.55, 12.5, 12.5, cx, 0.32, cz, 44, 52, 66, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewBGlossRing", 0.3, 10.6, 10.6, cx, 0.72, cz, 20, 220, 235, Enum.Material.Neon, 0, 0, Enum.PartType.Cylinder)
+	B("CrewBTurntableTop", 0.35, 9.6, 9.6, cx, 0.85, cz, 235, 242, 248, Enum.Material.Marble, 0, 0, Enum.PartType.Cylinder)
+	-- mini coupe display model (decorative: no seat/prompt/drive)
+	B("CrewBMiniBody", 8.6, 1.55, 3.7, cx, 1.95, cz, 235, 48, 72, Enum.Material.SmoothPlastic)
+	B("CrewBMiniNose", 1.8, 1.05, 3.5, cx + 4.9, 1.7, cz, 214, 36, 60, Enum.Material.SmoothPlastic, 0, -7)
+	B("CrewBMiniCabin", 4.3, 1.45, 3.3, cx - 0.5, 3.35, cz, 168, 224, 248, Enum.Material.Glass)
+	B("CrewBMiniRoof", 4.5, 0.32, 3.45, cx - 0.5, 4.2, cz, 235, 48, 72, Enum.Material.SmoothPlastic)
+	B("CrewBMiniStripe", 8.7, 0.42, 0.85, cx, 2.82, cz, 255, 255, 255, Enum.Material.SmoothPlastic)
+	B("CrewBMiniSpoiler", 0.4, 0.28, 3.9, cx - 4.7, 3.5, cz, 36, 40, 48, Enum.Material.SmoothPlastic)
+	for _, dz in ipairs({ -1.5, 1.5 }) do
+		B("CrewBMiniSpoilerPost", 0.3, 0.9, 0.3, cx - 4.7, 3.0, cz + dz, 36, 40, 48, Enum.Material.Metal)
+	end
+	for _, dx in ipairs({ -3.0, 3.1 }) do
+		for _, dz in ipairs({ -1.95, 1.95 }) do
+			B("CrewBMiniWheel", 0.55, 1.75, 1.75, cx + dx, 1.35, cz + dz, 28, 30, 36, Enum.Material.Rubber, 0, 0, Enum.PartType.Cylinder)
+			B("CrewBMiniRim", 0.65, 0.95, 0.95, cx + dx, 1.35, cz + dz, 230, 236, 244, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		end
+	end
+	for _, dz in ipairs({ -1.25, 1.25 }) do
+		B("CrewBMiniLight", 0.3, 0.55, 0.95, cx + 5.72, 1.95, cz + dz, 255, 240, 170, Enum.Material.Neon)
+		B("CrewBMiniTail", 0.3, 0.5, 0.95, cx - 4.42, 2.15, cz + dz, 255, 60, 60, Enum.Material.Neon)
+	end
+	-- coating bottle row + shine stars over the paint
+	local bottleCols = { { 20, 200, 220 }, { 255, 199, 44 }, { 120, 230, 140 }, { 255, 122, 200 } }
+	for i, c in ipairs(bottleCols) do
+		local x = cx - 4.5 + (i - 1) * 1.55
+		B("CrewBCoatBottle", 1.05, 1.9, 1.05, x, 1.55, cz - 4.6, c[1], c[2], c[3], Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+		B("CrewBCoatCap", 0.6, 0.55, 0.6, x, 2.75, cz - 4.6, 36, 40, 48, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+		B("CrewBCoatLabel", 1.1, 0.8, 1.1, x, 1.45, cz - 4.6, 255, 255, 255, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+	end
+	for i, off in ipairs({ { -2.6, 5.3, -1 }, { 1.8, 5.7, 1.2 }, { 4.4, 4.9, -0.6 } }) do
+		B("CrewBShineStar", 0.22, 1.5, 0.42, cx + off[1], off[2], cz + off[3], 255, 244, 170, Enum.Material.Neon, 0, 0)
+		B("CrewBShineStar", 0.22, 0.42, 1.5, cx + off[1], off[2], cz + off[3], 255, 244, 170, Enum.Material.Neon, 0, 0)
+	end
+
 end)()

@@ -1,15 +1,4 @@
-f i == 5 then w = w * (1 + 0.26 * st.rod) * (1 + 0.24 * st.luck) end
-		if golden and i >= 3 then w = w * 1.6 end
-		if entry.castSweet and i >= 3 then w = w * 1.3 end
-		if entry.bigShadow and i >= 3 then w = w * 1.8 end
-		weights[i] = w
-		totalWeight = totalWeight + w
-	end
-	local roll = rng:NextNumber(0, totalWeight)
-	local acc = 0
-	for i = 1, 5 do
-		acc = acc + weights[i]
-		if roll <= acc then return i end
+eturn i end
 	end
 	return 1
 end
@@ -1526,6 +1515,17 @@ local function buildRod(player)
 	toolPart("LureFeather", Vector3.new(0.12, 0.85, 0.4),
 		CFrame.new(pts[6] + Vector3.new(0, -3.05, -0.6)) * CFrame.Angles(math.rad(24), 0, 0),
 		def.accent, Enum.Material.Fabric)
+	-- Crew-C rod detail: bail arm, drag knob, hook, thread wraps.
+	rodBeam("ReelBail", Vector3.new(0.82, -0.18, -0.55), Vector3.new(0.82, -0.42, -0.95), 0.07, def.accent, Enum.Material.Metal)
+	rodBeam("ReelBail2", Vector3.new(0.82, -0.42, -0.95), Vector3.new(0.55, -0.66, -0.95), 0.07, def.accent, Enum.Material.Metal)
+	toolPart("DragKnob", Vector3.new(0.3, 0.42, 0.42), CFrame.new(0.86, -0.42, -0.55), def.grip, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	rodBeam("HookShank", pts[6] + Vector3.new(0, -2.75, -0.6), pts[6] + Vector3.new(0, -3.25, -0.6), 0.06, Color3.fromRGB(200, 208, 218), Enum.Material.Metal)
+	rodBeam("HookBend", pts[6] + Vector3.new(0, -3.25, -0.6), pts[6] + Vector3.new(0.22, -3.05, -0.6), 0.06, Color3.fromRGB(200, 208, 218), Enum.Material.Metal)
+	for i = 3, 6 do
+		local wp = pts[i] + Vector3.new(0, -0.1, 0)
+		toolPart("ThreadWrap", Vector3.new(0.3, 0.3, 0.22),
+			CFrame.lookAt(wp, pts[math.min(i + 1, 6)]), def.accent, Enum.Material.Fabric, Enum.PartType.Cylinder)
+	end
 	toolPart("LureEye", Vector3.new(0.16, 0.16, 0.16),
 		CFrame.new(pts[6] + Vector3.new(0.14, -2.45, -0.72)),
 		Color3.fromRGB(20, 26, 36), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
@@ -1752,6 +1752,31 @@ local function fishVisual(player, fromPos, rarity, speciesName)
 		fp("FishEyeGlint", Vector3.new(0.08 * s, 0.08 * s, 0.08 * s),
 			Vector3.new(side * bodyW * 0.5, bodyH * 0.28, -bodyL * 0.44), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, "ball")
 	end
+	-- Crew-C fish texture: lateral stripe, pattern patches, fin
+	-- rays, mouth line (koi patches read orange, others belly-tone).
+	for _, side in ipairs({ -1, 1 }) do
+		fp("FishStripe", Vector3.new(0.08 * s, 0.16 * s, bodyL * 0.78),
+			Vector3.new(side * bodyW * 0.5, bodyH * 0.05, bodyL * 0.02),
+			rarity.color, Enum.Material.SmoothPlastic, "ball")
+		for i = 1, 4 do
+			fp("FishPatch", Vector3.new(0.08 * s, 0.3 * s, 0.4 * s),
+				Vector3.new(side * bodyW * 0.48, math.cos(i * 2.1 + side) * bodyH * 0.26,
+					-bodyL * 0.3 + i * bodyL * 0.17),
+				isKoi and Color3.fromRGB(240, 110, 60) or belly,
+				Enum.Material.SmoothPlastic, "ball")
+		end
+	end
+	for i = 0, 3 do
+		fp("DorsalRay", Vector3.new(0.06 * s, 0.62 * s, 0.1 * s),
+			Vector3.new(0, bodyH * 0.62, -bodyL * 0.08 + i * bodyL * 0.11),
+			belly, Enum.Material.SmoothPlastic, "part", 0, Vector3.new(-18, 0, 0))
+		fp("TailRay", Vector3.new(0.06 * s, 0.1 * s, 0.8 * s),
+			Vector3.new(0, (i - 1.5) * 0.3 * s, bodyL * 0.66),
+			belly, Enum.Material.SmoothPlastic, "part", 1, Vector3.new((i - 1.5) * 16, 0, 0))
+	end
+	fp("FishMouth", Vector3.new(bodyW * 0.5, 0.09 * s, 0.12 * s),
+		Vector3.new(0, -bodyH * 0.22, -bodyL * 0.5),
+		Color3.fromRGB(40, 36, 44), Enum.Material.SmoothPlastic, "ball")
 	for i = 1, 7 do -- scale speckle along the flank
 		local side = (i % 2 == 0) and 1 or -1
 		fp("FishScale", Vector3.new(0.1 * s, 0.3 * s, 0.42 * s),
@@ -2153,52 +2178,4 @@ do
 			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
 				or CONFIG.autoReturnSeconds
 			secs = math.clamp(secs, 1, 3600)
-			if os.clock() - VEH.emptySince >= secs
-				and (VEH.pos - VEH.homePos).Magnitude > 2 then
-				VEH.pos, VEH.yaw, VEH.speed = VEH.homePos, VEH.homeYaw, 0
-				VEH.emptySince = nil
-				promptText(); applyTransform()
-			end
-		end
-		local driverEntry = VEH.driver and playersData[VEH.driver]
-		if VEH.driver then
-			local char = VEH.driver.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not root or not hum or hum.Health <= 0 then
-				VEH.exit(VEH.driver, false, true)
-				return
-			end
-			if os.clock() - VEH.lastInputAt > 0.7 then
-				VEH.throttle, VEH.steer, VEH.brake = 0, 0, false -- input died: coast
-			end
-			local passEntry = VEH.passenger and playersData[VEH.passenger]
-			if (driverEntry and driverEntry.phase ~= "idle")
-				or (passEntry and passEntry.phase ~= "idle") then
-				VEH.throttle, VEH.brake = 0, true -- anchored while fishing
-			end
-		else
-			VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
-		end
-		local prevSpeed = VEH.speed
-		if VEH.brake then
-			local dec = BRAKE * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-		elseif VEH.throttle > 0 then
-			local rate = VEH.speed < 0 and BRAKE or ACCEL
-			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
-		elseif VEH.throttle < 0 then
-			if VEH.speed > 0.5 then
-				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
-			else
-				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
-			end
-		else
-			local dec = DRAG * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-			if math.abs(VEH.speed) < 0.12 then VEH.speed = 0 end
-		end
-		local steerTarget = VEH.steer * 0.5
-		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 6, 0, 1)
+			if os.clock() - V

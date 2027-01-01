@@ -1,4 +1,35 @@
- + tier * 3.4, 90, tier)
+ do
+			box(m, bx + sx, 4.6, cz - 1, 0.85, 9.2, 0.85, C.teal, Enum.Material.Metal, 0,
+				{ name = "ArchLeg", collide = true, shadow = true })
+		end
+		box(m, bx, 9.35, cz - 1, 12.1, 0.85, 0.85, C.teal, Enum.Material.Metal, 0,
+			{ name = "ArchTop", shadow = true })
+		for i = 0, 6 do
+			P(m, Vector3.new(0.4, 0.4, 0.4), CFrame.new(bx - 4.8 + i * 1.6, 8.8, cz - 1),
+				C.metal, Enum.Material.Metal, { name = "ArchNozzle", shape = Enum.PartType.Ball, query = false })
+		end
+		box(m, bx, 5.5, cz - 2.7, 15.4, 11, 0.5, Color3.fromRGB(198, 202, 206), Enum.Material.Brick, 0,
+			{ name = "BayBackWall", query = false })
+		for _, lz in ipairs({ -1, 3 }) do
+			box(m, bx, 10.3, cz + lz, 8.5, 0.42, 1.5, Color3.fromRGB(60, 64, 70), Enum.Material.Metal, 0,
+				{ name = "BayLightFixture", query = false })
+			box(m, bx, 10.02, cz + lz, 8.0, 0.2, 1.15, Color3.fromRGB(246, 242, 226), Enum.Material.Glass, 0,
+				{ name = "BayLightLens", query = false, refl = 0.4 })
+		end
+		-- bay floor: wet concrete, drain, guide rails
+		box(m, bx, 0.06, cz + 1, 15.4, 0.12, 15, Color3.fromRGB(128, 134, 140), Enum.Material.Concrete, 0,
+			{ name = "BayFloor", collide = true })
+		drainGrate(m, bx, cz + 6.5, 13)
+		for _, sx in ipairs({ -4.6, 4.6 }) do
+			box(m, bx + sx, 0.28, cz + 1, 0.5, 0.42, 13.5, C.yellow, Enum.Material.Metal, 0,
+				{ name = "GuideRail", query = false })
+		end
+	end
+	-- tool display rack by the door: washer tiers + mitt/towel colours
+	box(m, cx - 44, 2.6, cz + 3, 1.1, 5.2, 12, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "RackBack", collide = true, shadow = true })
+	for tier = 0, 3 do
+		makeWasherUnit(m, cx - 41.5, cz - 1.5 + tier * 3.4, 90, tier)
 	end
 	sign(m, cx - 44, 6.1, cz + 3, 11, 1.4, -90, "GEAR UPGRADES", "shop button", C.navy)
 	-- DETAIL: office interior dressing (counter, chairs, posters, clock)
@@ -1719,30 +1750,4 @@ local function buildHub()
 	return hub
 end
 
--- Site environments. All build in site-local coords (OFF = slot centre);
--- cars are placed by the job def inside the cleared work area.
--- ROUND 7 FIRST SEASON: Summer Car Show Season decor (flag OFF default).
--- Detailed but capped: <= SeasonalDecorCap (300) hub parts in its own
--- folder, all non-collidable except arch posts, LodDecor where small,
--- zero PointLights. Toggle via Workspace attribute SeasonalEnabled
--- (signal + throttled sync from sendState); cleanup destroys the whole
--- folder and restores partCount, so on/off/on never leaks or doubles.
-
--- DEEP3 (2026-12-31 work-mode): customer entry + horizon. Render
--- critique: plaza centre sparse, north horizon flat,
--- no customer read at spawn. Adds key-drop +
--- waiting umbrella bench, customer sedan SW, board-card color bars,
--- bubble columns at shop entry, water tower + north house row.
--- Visual only (customer car is a parked prop, not a job).
-function CONFIG.buildDeep3(hub)
-	local m = model(hub, "Deep3")
-	local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
-		Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
-		Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
-	-- key drop + waiting bench/umbrella west plaza edge
-	box(m, -40, 2.2, 66, 3.2, 4.4, 2.2, Color3.fromRGB(28,84,140), Enum.Material.Metal, 0,
-		{ name = "Deep3KeyDrop", collide = true, shadow = true })
-	box(m, -40, 3.6, 67.2, 2.2, 0.35, 0.15, C.black, Enum.Material.Metal, 0,
-		{ name = "Deep3KeySlot", query = false })
-	sign(m, -40, 6.2, 66, 10, 2.2, 180, "KEY DROP", "customers check in here", Color3.fromRGB(28,84,140), C.white)
-	box(m, -40, 4.4, 66, 0.5, 1.6, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "Deep3
+-- Site environments. All build in site-local coords (OFF = slot 

@@ -1446,6 +1446,13 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "autumn" then -- Crew B: overlapping leaf silhouettes
+			local cell = hash2(math.floor(u / 1.9), math.floor(v / 1.9))
+			local fu, fv = (u / 1.9) % 1 - 0.5, (v / 1.9) % 1 - 0.5
+			local body = (fu * fu) / 0.16 + (fv * fv) / 0.07
+			local vein = math.abs(fv) < 0.03 and math.abs(fu) < 0.42 and 0.6 or 1
+			if body < 1 then return (0.72 + cell * 0.7) * vein, cell > 0.82 end
+			return 0.62 + vnoise(u, v, 2.2) * 0.3, false
 		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
 			local band = ((u + v) % 2.2) < 1.1
 			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
@@ -1845,4 +1852,48 @@ end)()
 		end
 	end)
 	print("[MuseIcons] Leaf icon slots wired (drawn fallback until MuseTextures IDs land)")
+end)()
+
+----------------------------------------------------------------------
+-- Crew B unique UI motif: leaf chip. Shaped icon chip, bottom-left,
+-- non-interactive (Frame/TextLabel only, never eats clicks/panel
+-- input), game-specific colours + silhouette -- not the shared
+-- icon+text+gloss template.
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CrewBMotifGui"; gui.ResetOnSpawn = false
+	gui.DisplayOrder = 4; gui.IgnoreGuiInset = false
+	local chip = Instance.new("Frame")
+	chip.Name = "CrewBMotif"; chip.AnchorPoint = Vector2.new(0, 1)
+	chip.Position = UDim2.new(0, 14, 1, -14); chip.Size = UDim2.new(0, 172, 0, 46)
+	chip.BackgroundColor3 = Color3.fromRGB(122, 62, 28); chip.BorderSizePixel = 0
+	chip.Active = false; chip.Parent = gui
+	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = chip
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 170, 60); stroke.Thickness = 3; stroke.Parent = chip
+	local function F(x, y, w, h, rot, r, g, b)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.new(0, x, 0, y); f.Size = UDim2.new(0, w, 0, h)
+		f.Rotation = rot or 0; f.BackgroundColor3 = Color3.fromRGB(r, g, b)
+		f.BorderSizePixel = 0; f.Active = false; f.Parent = chip
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+		return f
+	end
+
+	F(27, 22, 30, 19, -32, 255, 140, 40)
+	F(27, 22, 27, 4, -32, 255, 214, 110)
+	F(15, 33, 13, 5, 38, 140, 200, 90)
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0, 0.5); label.Position = UDim2.new(0, 52, 0.5, 0)
+	label.Size = UDim2.new(0, 114, 0, 34); label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack; label.TextSize = 15
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = "LEAF CREW"; label.Active = false; label.Parent = chip
+	local pg = player:WaitForChild("PlayerGui", 10)
+	if pg then gui.Parent = pg end
 end)()
