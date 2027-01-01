@@ -1,0 +1,2118 @@
+--!nonstrict
+--[[
+	Snow Shovel Simulator -- SERVER (single Script, ServerScriptService)
+	Hub + private per-player job sites (Pressure Wash v8 template
+	patterns, fresh winter build). Generous winter hub (~520x420:
+	shop, job-board plaza, salt shed, plow-truck yard, frozen park,
+	reserved snow lots) and NO job properties in it. Taking a job
+	builds that property on demand in a far slot (16 base, auto to
+	32), teleports only the owner there, tears it down on
+	finish/leave/quit. Two players on the same job get independent
+	sites, snow, piles and progress.
+
+	VERB -- scoop-drag-throw (never walk-over-tile):
+	  Hold + aim at snow: blade scrapes where you drag; cleared snow
+	  fills the shovel load and the load slows you down. Release:
+	  throw the load along an arc to your aim point. Snow piles GROW
+	  (soft sphere mounds) where loads land. Throwing onto cleared
+	  pavement re-covers it; marked dump zones pay a neat-pile bonus.
+	  Ice patches want timing chip strikes (rhythm crits). Salt
+	  spreader (upgrade) melts ice/snow. Snowblower (late upgrade)
+	  clears a swath and sprays an arc to the chute aim. Snowfall
+	  slowly re-covers cleared ground during BIG jobs.
+
+	Cleared paths are crisp via client EditableImage snow masks
+	(SnowInit/SnowStroke/SnowClear); server keeps invisible
+	authoritative coverage nodes for percent/zones/pay/save/resume.
+	No uploaded textures, no external asset IDs. Sound hooks are client-side
+	with EMPTY placeholder IDs (silent until Bobby supplies licensed IDs).
+	Nothing published. Not Studio-playtested (headless QA only).
+
+	Remotes (ReplicatedStorage/Remotes):
+	  ScoopAim(hitPos, holding)  client->server ~10/sec while held
+	  ThrowSnow(targetPos)       client->server on release
+	  ChipStrike(hitPos)         client->server click (ice timing)
+	  ModeAim(hitPos, holding)   client->server salt/blower held aim
+	  SetMode(mode)              "shovel"|"salt"|"blower"
+	  BuyUpgrade(id) / TakeJob(id) / FinishJob() / LeaveJob()
+	  StateUpdate(table) / Toast(string)      server->client
+	  SnowInit(table) / SnowStroke(table) / SnowClear() server->owner
+	  WorkFX(player, kind, a, b) server->all (scrape/throw/salt/blow)
+]]
+
+---------------------------------------------------------------- CONFIG
+local CONFIG = {
+	EnabledTiers = { big = true, quick = true }, -- flip one false: tier gone
+	FinishMinPct = 75,
+	BonusAtPct = 50,
+	BonusExtrasPct = 80,
+	BonusPayMult = 1.15,
+	AutosaveInterval = 120,
+	DataStoreName = "SnowShovel_v1",
+	SaveSurfaceVersion = 1,
+	ProgressSaveMinInterval = 8,
+	ScoopMinInterval = 0.07,
+	ThrowRange = 30,
+	SnowfallInterval = 18,     -- BIG jobs: re-cover tick
+	SnowfallPerTick = 3,       -- nodes re-covered per tick (pressure, not undo)
+	ShopPos = Vector3.new(0, 4, -64),
+	ShopBuyRadius = 52,
+	-- Perf caps (streaming OFF: every built site replicates to everyone,
+	-- so caps are the mitigation; build warns past them, never silently)
+	HubPartCap = 6700, SitePartCap = 3600, MaxSites = 32, MaxNpcs = 40,
+	-- Wave 4: BIG sites are the perf risk (streaming OFF, ~3.2k parts
+	-- each replicating to everyone). Cap concurrent BIG sites; extra
+	-- BIG takes queue FIFO with a toast, QUICK takes always allowed.
+	-- 8 big ~= hub 6.0k + 8x3.2k = ~32k parts worst case.
+	MaxConcurrentBigSites = 8,
+	Coop = { Enabled = false, PaySplit = "equal", CrewCap = 2,
+		InviteExpiry = 60, InviteCooldown = 3, DeclineCooldown = 30 }, -- r5-r7, OFF default
+	-- Round 6 vehicle/progression defaults (queued in MORNING-DECISIONS):
+	Vehicle = { PassengerSeat = true, AutoReturn = true, AutoReturnSeconds = 90 },
+	Prestige = { Enabled = true, RequiredJobs = 100, Max = 5, PayBonusPer = 0.02, CoinBonus = 2500 },
+	Seasonal = { Enabled = false, Event = "holiday_lights", PayMult = 1.10, DecorCap = 300 }, -- OFF default; decor <=300 hub parts
+	Contracts = { Enabled = true, DailyGoal = 2, DailyReward = 100, WeeklyGoal = 12, WeeklyReward = 600 },
+	-- Round 8 toggles, OFF default (Workspace attributes DayNightEnabled /
+	-- WeatherEnabled override). Visual/schedule only, no economy effect.
+	DayNight = { Enabled = false, DayLengthSec = 720, StartClock = 16.35 },
+	Weather = { Enabled = false },
+}
+-- Snow node types. hp = scrape work; load = shovel-load units when cleared.
+local SNOW_TYPES = {
+	snow  = { hp = 10, load = 1.0, xp = 0.03 },
+	deep  = { hp = 22, load = 1.8, xp = 0.05 },
+	ridge = { hp = 28, load = 2.2, xp = 0.06 }, -- plow ridge chunks
+	ice   = { hp = 34, load = 0.4, xp = 0.08 }, -- chip/salt, shovel skates
+}
+-- Shovel tiers: blade radius (studs), load cap, scrape dps mult.
+local SHOVEL = {
+	[0] = { radius = 1.55, cap = 14, dps = 1.0,  name = "Plastic Shovel" },
+	{ radius = 1.8,  cap = 20, dps = 1.18, name = "Steel-Edge Shovel", price = 400 },
+	{ radius = 2.05, cap = 28, dps = 1.38, name = "Ergo Push Shovel", price = 1300 },
+	{ radius = 2.35, cap = 38, dps = 1.62, name = "Sleigh Scoop", price = 3200 },
+	{ radius = 2.7,  cap = 52, dps = 1.9,  name = "Titanium Snow Pusher", price = 7500 },
+}
+local BOOTS = { -- load slow-down relief + snow speed
+	[0] = { relief = 0, name = "Sneakers" },
+	{ relief = 0.35, name = "Insulated Boots", price = 350 },
+	{ relief = 0.6,  name = "Arctic Boots", price = 1100 },
+	{ relief = 0.82, name = "Expedition Boots", price = 2800 },
+}
+local GLOVES = { -- scoop dps + chip crit window
+	[0] = { dps = 1.0, crit = 0.16, name = "Thin Gloves" },
+	{ dps = 1.15, crit = 0.22, name = "Work Gloves", price = 300 },
+	{ dps = 1.32, crit = 0.3,  name = "Heated Gloves", price = 1000 },
+}
+local ONE_TIME = {
+	salt = { price = 900, name = "Salt Spreader" },
+	saltbag = { price = 1200, name = "Big Salt Hopper" },
+	blower = { price = 6500, name = "Snowblower" },
+	blower2 = { price = 9000, name = "Two-Stage Blower" },
+}
+local function xpForNext(level) return 45 + (level - 1) * 28 end
+-- Wave3 save-fuzz guard: NaN/inf/huge/wrong-type -> default, else clamped.
+-- (math.max(0, NaN) is NaN in Luau; NaN coins made every price check pass.)
+local function finiteNum(v, default, lo, hi)
+	local n = tonumber(v)
+	if n == nil or n ~= n or n == math.huge or n == -math.huge then return default end
+	return math.clamp(n, lo, hi)
+end
+
+---------------------------------------------------------------- SERVICES
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+-- SPAWN-FIX (Bobby Studio blocker): streaming must be OFF (hub+sites
+-- built at runtime, teleport far). Serialized false in .rbxlx; also
+-- attempt runtime + warn loudly if a published place re-enabled it.
+pcall(function() Workspace.StreamingEnabled = false end)
+if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
+
+local RunService = game:GetService("RunService")
+
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("StateUpdate") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
+end
+local R = {}
+for _, name in ipairs({ "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim",
+	"SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob",
+	"StateUpdate", "Toast", "SnowInit", "SnowStroke", "SnowClear", "WorkFX",
+	"OpenPanel", "SetSoundPrefs", "DriveInput", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
+	"SnowStrokeBatch" }) do
+	local ev = remotes:FindFirstChild(name)
+	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
+	if not ev then
+		ev = Instance.new("RemoteEvent"); ev.Name = name; ev.Parent = remotes
+	end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= ev and dup.Name == name then dup:Destroy() end
+	end
+	R[name] = ev
+end
+
+local worldRoot = Instance.new("Folder")
+worldRoot.Name = "SnowShovelWorld"
+worldRoot.Parent = Workspace
+local world = worldRoot -- swapped to site folder during site builds
+local HUB_BOARD_POS = { x = 20, z = 56 }
+local COATS = { Color3.fromRGB(180, 60, 56), Color3.fromRGB(52, 92, 140),
+	Color3.fromRGB(60, 128, 84), Color3.fromRGB(220, 150, 52),
+	Color3.fromRGB(120, 84, 160), Color3.fromRGB(70, 74, 84) }
+local HUB_SPAWN = Vector3.new(0, 3.2, 66)
+local currentSiteOwner = nil
+local npcs = {}
+local activeInstances = {}
+local playerData = {}
+local toast, broadcastState, sendSnowInit, leaveJobFn, spawnSiteHomeowner
+local saltBins = {} -- {pos, owner} refill prompts pruned on teardown
+
+---------------------------------------------------------------- BUILD HELPERS
+local rng = Random.new(20261231)
+local partCount = 0
+local OFF = { x = 0, z = 0 }
+local function setOff(x, z) OFF.x, OFF.z = x, z end
+
+local TEXTURED = {}
+for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks",
+	"Grass", "Slate", "Ground", "Sand", "Marble", "Fabric", "Metal",
+	"Rubber", "Ice", "Snow" }) do
+	local ok, mat = pcall(function() return Enum.Material[m] end)
+	if ok and mat then TEXTURED[mat] = true end
+end
+local function mat(name)
+	local ok, m = pcall(function() return Enum.Material[name] end)
+	if ok and m then return m end
+	return Enum.Material.SmoothPlastic
+end
+local SNOW_MAT = mat("Snow")
+local ICE_MAT = mat("Ice")
+
+-- opts: name, transp, collide, query, shadow, shape, mesh, refl, noJitter, wedge, corner
+local function P(parent, size, cf, color, material, opts)
+	opts = opts or {}
+	if OFF.x ~= 0 or OFF.z ~= 0 then cf = CFrame.new(OFF.x, 0, OFF.z) * cf end
+	local p = Instance.new(opts.wedge and "WedgePart"
+		or opts.corner and "CornerWedgePart" or "Part")
+	p.Name = opts.name or "Part"
+	p.Size = size
+	p.CFrame = cf
+	if material and not opts.noJitter
+		and (TEXTURED[material] or material == Enum.Material.SmoothPlastic) then
+		local pos = cf.Position
+		local h = math.sin(pos.X * 12.9898 + pos.Y * 78.233 + pos.Z * 37.719) * 43758.5453
+		local amp = TEXTURED[material] and 0.15 or 0.06
+		local f = (1 - amp / 2) + (h - math.floor(h)) * amp
+		color = Color3.new(math.clamp(color.R * f, 0, 1),
+			math.clamp(color.G * f, 0, 1), math.clamp(color.B * f, 0, 1))
+	end
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if opts.refl then p.Reflectance = opts.refl end
+	p.Anchored = true
+	p.CanCollide = opts.collide == true
+	p.CanQuery = opts.query ~= false
+	p.CanTouch = false
+	p.Transparency = opts.transp or 0
+	-- Wave 4 shadow trim: tiny/thin non-colliding decor never casts,
+	-- even when a builder asked for shadow=true (icicles, bulbs,
+	-- joints, siding lines: invisible shadows, real Future cost).
+	local maxDim = math.max(size.X, size.Y, size.Z)
+	local minDim = math.min(size.X, size.Y, size.Z)
+	local tinyDecor = opts.collide ~= true
+		and (maxDim < 0.9 or minDim < 0.12)
+	p.CastShadow = not tinyDecor and (opts.shadow == true
+		or (opts.shadow ~= false and opts.query ~= false
+			and (opts.transp or 0) < 0.5 and maxDim >= 0.5))
+	-- Wave 4 detail LOD tag: client hides DetailDecor past a radius.
+	-- Decor ONLY: never colliding, never gameplay (dump/pile/sign/
+	-- prompt/plow-ridge/pavement excluded by name), never a prompt
+	-- anchor. Whitelisted thin overlays tag at any length; other
+	-- query-off small parts tag by size.
+	local nm = p.Name
+	local excluded = string.find(nm, "Dump", 1, true)
+		or string.find(nm, "Pile", 1, true)
+		or string.find(nm, "Sign", 1, true)
+		or string.find(nm, "Prompt", 1, true)
+		or string.find(nm, "Anchor", 1, true)
+		or string.find(nm, "PlowChunk", 1, true)
+		or string.find(nm, "Pavement", 1, true)
+		or string.find(nm, "SaltBin", 1, true)
+	if not excluded and opts.collide ~= true and (opts.transp or 0) < 0.95 then
+		local overlay = string.find(nm, "Joint", 1, true)
+			or string.find(nm, "SidingLine", 1, true)
+			or string.find(nm, "StallLine", 1, true)
+			or string.find(nm, "PlazaRing", 1, true)
+			or string.find(nm, "SlushTrack", 1, true)
+			or string.find(nm, "Drift", 1, true)
+			or string.find(nm, "Garland", 1, true)
+			or string.find(nm, "Bunting", 1, true)
+			or string.find(nm, "StringWire", 1, true)
+		if overlay or (opts.query == false and maxDim <= 3.5) then
+			pcall(function() p:SetAttribute("DetailDecor", true) end)
+		end
+	end
+	-- DEEP-H texture auto-tag (see client DEEP-H block)
+	do
+		local kindByMat = { Brick = "brick", WoodPlanks = "wood", Wood = "wood",
+			Concrete = "concrete", Asphalt = "asphalt", Grass = "grass",
+			Slate = "shingle", Marble = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Granite = "concrete", Pebble = "concrete", Sand = "stucco",
+			Ground = "dirt", Fabric = "stucco", Snow = "snow", Ice = "tile",
+			Cobblestone = "concrete", LeafyGrass = "leaf" }
+		local kind = kindByMat[material and material.Name or ""]
+		local nm = p.Name or ""
+		if kind == "wood" and (string.find(nm, "Trunk", 1, true)
+			or string.find(nm, "Log", 1, true)) then kind = "bark" end
+		if kind == "grass" and string.find(nm, "Litter", 1, true) then kind = "leaf" end
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and not opts.mesh and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5 and not string.find(nm, "Sign", 1, true) and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true) and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true) and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true) and not string.find(nm, "Surface", 1, true)
+			and not string.find(nm, "Pavement", 1, true) and not string.find(nm, "Dump", 1, true)
+			and not string.find(nm, "Prompt", 1, true) and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
+	if opts.mesh then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]] or Enum.MeshType.Cylinder
+		m.Scale = Vector3.new(1, 1, 1)
+		m.Parent = p
+	end
+	p.Parent = parent
+	partCount += 1
+	return p
+end
+local function box(parent, x, y, z, sx, sy, sz, color, material, yawDeg, opts)
+	local cf = CFrame.new(x, y, z)
+	if yawDeg and yawDeg ~= 0 then cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0) end
+	return P(parent, Vector3.new(sx, sy, sz), cf, color, material, opts)
+end
+-- soft blob: squashed sphere -- drifts, piles, snow caps, tree snow.
+-- Basically no blocks for snow masses, ever.
+local function blob(parent, x, y, z, sx, sy, sz, color, material, opts)
+	if type(opts) ~= "table" then opts = {} end
+	opts.shape = Enum.PartType.Ball
+	opts.name = opts.name or "SnowBlob"
+	return box(parent, x, y, z, sx, sy, sz, color, material or SNOW_MAT, opts.yaw or 0, opts)
+end
+local SNOW_C = Color3.fromRGB(238, 244, 252)
+local SNOW_SHADOW_C = Color3.fromRGB(205, 220, 240)
+local ICE_C = Color3.fromRGB(168, 205, 232)
+
+local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, sMin, sMax)
+	local r = Random.new(seed)
+	for _ = 1, count do
+		local s = sMin + r:NextNumber() * (sMax - sMin)
+		box(parent, cx + (r:NextNumber() - 0.5) * w, y,
+			cz + (r:NextNumber() - 0.5) * d, s * 0.62, 0.045, s * (0.4 + r:NextNumber() * 0.45),
+			colors[r:NextInteger(1, #colors)], material, r:NextNumber() * 180,
+			{ query = false, shadow = false, name = "Speckle" })
+	end
+end
+-- drift line: overlapping soft mounds along a segment (edges, fences, walls)
+local function driftLine(parent, x1, z1, x2, z2, baseY, scale, seed)
+	local r = Random.new(seed)
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local n = math.max(2, math.floor(len / (3.0 * scale))) -- r8 trim
+	for i = 0, n do
+		local t = i / n
+		local wob = (r:NextNumber() - 0.5) * 1.2 * scale
+		local px, pz = x1 + (x2 - x1) * t, z1 + (z2 - z1) * t
+		if len > 0.1 then
+			px += -(z2 - z1) / len * wob
+			pz += (x2 - x1) / len * wob
+		end
+		local s = (3.55 + r:NextNumber() * 2.6) * scale
+		blob(parent, px, baseY + s * 0.16, pz, s, s * (0.34 + r:NextNumber() * 0.16),
+			s * (0.8 + r:NextNumber() * 0.4),
+			r:NextNumber() < 0.25 and SNOW_SHADOW_C or SNOW_C, SNOW_MAT,
+			{ query = false, yaw = r:NextNumber() * 180, name = "Drift" })
+	end
+end
+local function model(parent, name)
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = parent
+	return m
+end
+local function sign(parent, x, y, z, w, h, yawDeg, text, sub, bg, fg)
+	local m = model(parent, "Sign")
+	local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	P(m, Vector3.new(w + 0.5, h + 0.5, 0.35), cf, Color3.fromRGB(52, 40, 30),
+		Enum.Material.Wood, { name = "SignFrame" })
+	local board = P(m, Vector3.new(w, h, 0.2), cf * CFrame.new(0, 0, 0.16),
+		bg, Enum.Material.WoodPlanks, { name = "SignBoard" })
+	-- snow cap on top edge
+	local capPos = (cf * CFrame.new(0, h / 2 + 0.32, 0)).Position
+	blob(m, capPos.X - OFF.x, capPos.Y, capPos.Z - OFF.z, w * 0.92, 0.55, 0.9,
+		SNOW_C, SNOW_MAT, { query = false, yaw = yawDeg or 0, name = "SignSnowCap" })
+	-- board sits at local +Z, so its readable face is Back (+Z);
+	-- Front (-Z) pointed the text into the frame (blank from spawn).
+	-- WAVE5: timber battens framing the back poster (blank slab read)
+	for _, t in ipairs({ -0.44, 0.44 }) do
+		P(m, Vector3.new(0.42, h + 0.2, 0.18), cf * CFrame.new(w * t, 0, -0.3),
+			Color3.fromRGB(96, 74, 52), Enum.Material.Wood,
+			{ name = "Wave5SignBackBatten", query = false })
+	end
+	P(m, Vector3.new(w + 0.2, 0.42, 0.18), cf * CFrame.new(0, 0, -0.3),
+		Color3.fromRGB(96, 74, 52), Enum.Material.Wood,
+		{ name = "Wave5SignBackRail", query = false })
+	local backPoster = P(m, Vector3.new(w * 0.92, h * 0.92, 0.14),
+		cf * CFrame.new(0, 0, -0.24), Color3.fromRGB(238, 232, 216),
+		Enum.Material.SmoothPlastic, { name = "SignBackPoster", query = false })
+	local backGui = Instance.new("SurfaceGui")
+	backGui.Face = Enum.NormalId.Front
+	backGui.CanvasSize = Vector2.new(400, 200)
+	backGui.Parent = backPoster
+	local backLabel = Instance.new("TextLabel")
+	backLabel.Size = UDim2.new(1, 0, 1, 0)
+	backLabel.BackgroundTransparency = 1
+	backLabel.Text = text
+	backLabel.TextColor3 = Color3.fromRGB(52, 62, 78)
+	backLabel.Font = Enum.Font.GothamBold
+	backLabel.TextScaled = true
+	backLabel.Parent = backGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back
+	gui.CanvasSize = Vector2.new(400, 200)
+	gui.Parent = board
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, sub and 0.62 or 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = fg
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Parent = gui
+	if sub then
+		local s2 = Instance.new("TextLabel")
+		s2.Position = UDim2.new(0, 0, 0.62, 0)
+		s2.Size = UDim2.new(1, 0, 0.38, 0)
+		s2.BackgroundTransparency = 1
+		s2.Text = sub
+		s2.TextColor3 = fg
+		s2.Font = Enum.Font.Gotham
+		s2.TextScaled = true
+		s2.Parent = gui
+	end
+	return m
+end
+-- opts.teleport: hold-to-teleport prompts (go/leave/enter) hold E
+-- longer (Bobby's standard); other prompts are a short E hold / tap.
+-- KeyboardKeyCode + RequiresLineOfSight are explicit: the defaults
+-- (E, LOS required) let a bin/sign post silently block the prompt.
+local R5 -- round 5 vehicle+coop, defined after promptAnchor
+local function addPrompt(anchor, actionText, objectText, handler, opts)
+	opts = opts or {}
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = actionText
+	pr.ObjectText = objectText
+	pr.HoldDuration = opts.hold or (opts.teleport and 0.6 or 0.25)
+	pr.MaxActivationDistance = opts.distance or 14
+	pr.KeyboardKeyCode = Enum.KeyCode.E
+	pr.RequiresLineOfSight = false
+	pr.ClickablePrompt = true
+	pr.Parent = anchor
+	if pr.Triggered then
+		pr.Triggered:Connect(function(player)
+			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if hrp and (hrp.Position - anchor.Position).Magnitude <= 18 then
+				-- round 5: while driving only the vehicle prompt works
+				if R5 and R5.byPlayer[player]
+					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
+					if toast then toast(player, "Exit the plow truck first (hold E at the cab, or EXIT).") end
+					return
+				end
+				local ok = pcall(handler, player)
+				if not ok and toast then
+					toast(player, "That prompt hiccuped - try again, or use the HUD buttons.")
+				end
+			end
+		end)
+	end
+	return pr
+end
+local function promptAnchor(parent, x, y, z, name)
+	return box(parent, x, y, z, 1, 1, 1, Color3.fromRGB(255, 255, 255),
+		Enum.Material.SmoothPlastic,
+		0, { transp = 1, query = false, shadow = false, name = name or "PromptAnchor" })
+end
+
+
+---------------------------------------------------------------- ROUND 5
+-- Driveable themed hub vehicle + co-op mask sync (flag OFF default).
+-- Vehicle: server-authoritative KINEMATIC arcade driving (PW round-4
+-- pattern): anchored model moved on Heartbeat, capped ~25mph, hub
+-- bounds clamp, overlap collision stop/slide, driver HRP anchored in
+-- cab. Hub-only by design: it can never reach a job site, so site
+-- teleport/teardown can never happen under a seated driver (prompts
+-- also refuse while driving except the vehicle prompt).
+-- Co-op: stroke-event relay, no local prediction. Server quantizes,
+-- sequences, batches identical entries to every member incl. sender;
+-- late joiner gets Init snapshot (cleared/cleaned nodes) + bounded
+-- stroke log replay. Flag off = legacy immediate stroke, no log,
+-- invites refused: solo byte-behaviour unchanged.
+R5 = { byPlayer = {}, list = {}, hub = nil, invites = {}, declineBlock = {},
+	onJoin = nil, onDetach = nil }
+R6 = {} -- round 6 progression, assigned before finishJob
+do
+	local MAX_F, MAX_R = 36, 14 -- studs/s (~25mph / ~10mph)
+	local function finite(v) return type(v) == "number" and v == v
+		and v ~= math.huge and v ~= -math.huge end
+	local function originCF(e)
+		return CFrame.new(e.pos) * CFrame.Angles(0, e.yaw, 0)
+			* CFrame.Angles(e.pitch or 0, 0, e.roll or 0)
+	end
+	local function promptText(e)
+		if e.prompt then
+			e.prompt.ActionText = e.driver and "Exit truck" or "Drive truck"
+			e.prompt.ObjectText = e.driver
+				and ("Plow truck - " .. e.driver.Name .. " driving")
+				or "Plow truck - hold E"
+		end
+		if e.passPrompt then
+			e.passPrompt.ActionText = e.passenger and "Exit truck" or "Ride in truck"
+			e.passPrompt.ObjectText = e.passenger
+				and ("Passenger seat - " .. e.passenger.Name .. " riding")
+				or "Passenger seat - hold E"
+		end
+	end
+	local function applyTransform(e)
+		-- NaN/teleport guard: a poisoned pose resets home, never spreads
+		if not (finite(e.pos.X) and finite(e.pos.Z) and finite(e.yaw)
+			and finite(e.speed)) then
+			e.pos, e.yaw, e.speed = e.homePos, e.homeYaw, 0
+		end
+		local origin = originCF(e)
+		for _, rec in ipairs(e.parts) do
+			if rec.part.Parent then rec.part.CFrame = origin * rec.localCF end
+		end
+		for _, rec in ipairs(e.wheels) do
+			if rec.part.Parent then
+				rec.part.CFrame = origin * rec.localCF
+					* CFrame.Angles(0, rec.front and -(e.steerVis or 0) or 0, 0)
+					* CFrame.Angles(e.spin or 0, 0, 0)
+			end
+		end
+		local driver = e.driver
+		local root = driver and driver.Character
+			and driver.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			root.CFrame = origin * CFrame.new(e.seat.X, e.seat.Y, e.seat.Z)
+				* CFrame.Angles(0, math.pi, 0)
+		end
+		local pass = e.passenger
+		local proot = pass and pass.Character
+			and pass.Character:FindFirstChild("HumanoidRootPart")
+		if proot and e.passengerSeat then
+			proot.CFrame = origin * CFrame.new(e.passengerSeat.X,
+				e.passengerSeat.Y, e.passengerSeat.Z)
+				* CFrame.Angles(0, math.pi, 0)
+		end
+	end
+	R5.applyTransform = applyTransform
+	local KNOCK = { WorkCone = true, TrafficCone = true }
+	local function blockedAt(e, pos, yaw, sizeOverride)
+		local ok, parts = pcall(function()
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local excl = { e.model }
+			if e.driver and e.driver.Character then
+				table.insert(excl, e.driver.Character)
+			end
+			if e.passenger and e.passenger.Character then
+				table.insert(excl, e.passenger.Character)
+			end
+			params.FilterDescendantsInstances = excl
+			pcall(function() params.RespectCanCollide = true end)
+			local cf = CFrame.new(pos.X, 3, pos.Z) * CFrame.Angles(0, yaw, 0)
+			return Workspace:GetPartBoundsInBox(cf,
+				sizeOverride or e.boxSize, params)
+		end)
+		if not ok or type(parts) ~= "table" then return false end
+		for _, part in ipairs(parts) do
+			if part:IsA("BasePart") and not KNOCK[part.Name]
+				and (part.Transparency or 0) < 0.55 then
+				local top = part.Position.Y + part.Size.Y / 2
+				local bottom = part.Position.Y - part.Size.Y / 2
+				if top > 1.7 and bottom < 8.6 then
+					if part.CanCollide then return true end
+					local node, depth = part.Parent, 0
+					while node and depth < 4 do
+						if string.sub(node.Name or "", 1, 4) == "NPC_" then
+							return true -- never drive through people
+						end
+						node, depth = node.Parent, depth + 1
+					end
+				end
+			end
+		end
+		return false
+	end
+	R5.blockedAt = blockedAt
+	function R5.register(model, pos, yaw, opts)
+		opts = opts or {}
+		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
+			yaw = yaw, homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
+			speed = 0, steerVis = 0, spin = 0, pitch = 0, roll = 0,
+			throttle = 0, steer = 0, brake = false, driver = nil,
+			passenger = nil, emptySince = nil,
+			passengerSeat = opts.passengerSeat or Vector3.new(
+				-(opts.seat and opts.seat.X or -1.6),
+				opts.seat and opts.seat.Y or 4.95,
+				opts.seat and opts.seat.Z or 4.6),
+			lastDriver = nil, bounds = opts.bounds, seat = opts.seat
+				or Vector3.new(-1.6, 4.95, 4.6),
+			boxSize = opts.boxSize or Vector3.new(7.2, 6, 19),
+			halfLen = opts.halfLen or 9.5, halfWid = opts.halfWid or 4,
+			parts = {}, wheels = {}, lastInputAt = 0, stateAcc = 0,
+			blockedToastAt = 0, enterAt = 0 }
+		local inv = (CFrame.new(pos) * CFrame.Angles(0, yaw, 0)):Inverse()
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local localCF = inv * part.CFrame
+				if part.Name == "TruckWheel" or part.Name == "TruckHub" then
+					table.insert(e.wheels, { part = part, localCF = localCF,
+						front = localCF.Position.Z > 0 })
+				else
+					table.insert(e.parts, { part = part, localCF = localCF })
+				end
+			end
+		end
+		local anchorLocal = opts.anchor or Vector3.new(-4.6, 3.2, 5.2)
+		local anchor = P(model, Vector3.new(1, 1, 1),
+			CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+				* CFrame.new(anchorLocal.X, anchorLocal.Y, anchorLocal.Z),
+			Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic,
+			{ name = "VehiclePromptAnchor", transp = 1, query = false })
+		table.insert(e.parts, { part = anchor,
+			localCF = CFrame.new(anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
+		e.anchor = anchor
+		e.prompt = addPrompt(anchor, "Drive truck",
+			"Plow truck - hold E",
+			function(player) R5.toggle(player, e) end, { hold = 0.45 })
+		-- round 6 passenger seat: mirrored anchor/prompt (hold E)
+		if CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat then
+			local pLocal = Vector3.new(-anchorLocal.X, anchorLocal.Y, anchorLocal.Z)
+			local pAnchor = P(model, Vector3.new(1, 1, 1),
+				CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+					* CFrame.new(pLocal.X, pLocal.Y, pLocal.Z),
+				Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic,
+				{ name = "PassengerPromptAnchor", transp = 1, query = false })
+			table.insert(e.parts, { part = pAnchor,
+				localCF = CFrame.new(pLocal.X, pLocal.Y, pLocal.Z) })
+			e.passAnchor = pAnchor
+			e.passPrompt = addPrompt(pAnchor, "Ride in truck",
+				"Passenger seat - hold E",
+				function(player) R5.togglePassenger(player, e) end, { hold = 0.45 })
+		end
+		pcall(function() model:SetAttribute("DriveableVehicle", true) end)
+		table.insert(R5.list, e)
+		R5.hub = e
+		return e
+	end
+	function R5.enter(player, e)
+		if e.dead or not e.model or not e.model.Parent then return false end
+		if os.clock() - (e.enterAt or 0) < 0.35 then return false end -- spam
+		e.enterAt = os.clock()
+		if R5.byPlayer[player] then
+			if toast then toast(player, "You are already in the truck -- exit first (hold E / EXIT).") end
+			return false
+		end
+		if e.driver then
+			if toast then toast(player, e.driver.Name .. " is driving that truck.") end
+			return false
+		end
+		local d = playerData[player]
+		if d and d.job then
+			if toast then toast(player, "The truck stays at the hub -- finish or leave your job first.") end
+			return false
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		if not (finite(root.Position.X) and finite(root.Position.Z)) then
+			return false
+		end
+		if (root.Position - e.pos).Magnitude > 20 then
+			if toast then toast(player, "Get closer to the cab to drive.") end
+			return false
+		end
+		if math.abs(e.speed) > 2 then
+			if toast then toast(player, "Let it roll to a stop first.") end
+			return false
+		end
+		e.driver = player
+		e.lastDriver = player
+		e.emptySince = nil
+		R5.byPlayer[player] = e
+		e.throttle, e.steer, e.brake = 0, 0, false
+		e.lastInputAt = os.clock()
+		pcall(function() hum:UnequipTools() end)
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			e.diedConn = hum.Died:Connect(function()
+				R5.exit(player, false, true)
+			end)
+		end
+		promptText(e)
+		applyTransform(e)
+		if toast then
+			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, hold E or EXIT to get out.")
+		end
+		if broadcastState then broadcastState() end
+		return true
+	end
+	function R5.exit(player, place, force)
+		local e = R5.byPlayer[player]
+		if not e then return false end
+		if e.passenger == player then return R5.exitPassenger(player, place, force) end
+		if not force and math.abs(e.speed) > 6 then
+			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			return false
+		end
+		R5.byPlayer[player] = nil
+		e.driver = nil
+		if not e.passenger then e.emptySince = os.clock() end
+		e.throttle, e.steer, e.brake = 0, 0, false
+		if e.diedConn then
+			pcall(function() e.diedConn:Disconnect() end)
+			e.diedConn = nil
+		end
+		promptText(e)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function() hum.WalkSpeed = 16 end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			local cy, sy = math.cos(e.yaw), math.sin(e.yaw)
+			for _, off in ipairs({ { -6.2, 5.2 }, { 6.2, 5.2 },
+				{ 0, -12.5 }, { 0, 12.5 } }) do
+				local wx = e.pos.X + off[1] * cy + off[2] * sy
+				local wz = e.pos.Z - off[1] * sy + off[2] * cy
+				local b = e.bounds
+				local inBounds = not b or (wx > b[1] + 1.5 and wx < b[3] - 1.5
+					and wz > b[2] + 1.5 and wz < b[4] - 1.5)
+				if inBounds and not blockedAt(e, Vector3.new(wx, 0, wz),
+					e.yaw, Vector3.new(2.4, 5, 2.4)) then
+					root.CFrame = CFrame.new(wx, 3.2, wz)
+						* CFrame.Angles(0, e.yaw + math.pi, 0)
+					pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+					break
+				end
+			end
+		end
+		applyTransform(e)
+		if broadcastState then broadcastState() end
+		return true
+	end
+	function R5.enterPassenger(player, e)
+		if not (CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat) then
+			if toast then toast(player, "Passenger seat is disabled on this server.") end
+			return false
+		end
+		if e.dead or not e.model or not e.model.Parent then return false end
+		if os.clock() - (e.enterAt or 0) < 0.35 then return false end
+		e.enterAt = os.clock()
+		if R5.byPlayer[player] then
+			if toast then toast(player, "You are already in the truck -- exit first (hold E / EXIT).") end
+			return false
+		end
+		if e.passenger then
+			if toast then toast(player, e.passenger.Name .. " is in the passenger seat.") end
+			return false
+		end
+		local d = playerData[player]
+		if d and d.job then
+			if toast then toast(player, "The truck stays at the hub -- finish or leave your job first.") end
+			return false
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		if not (finite(root.Position.X) and finite(root.Position.Z)) then return false end
+		if (root.Position - e.pos).Magnitude > 22 then
+			if toast then toast(player, "Get closer to the cab to ride.") end
+			return false
+		end
+		if math.abs(e.speed) > 2 then
+			if toast then toast(player, "Let it roll to a stop first.") end
+			return false
+		end
+		e.passenger = player
+		e.emptySince = nil
+		R5.byPlayer[player] = e
+		pcall(function() hum:UnequipTools() end)
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			e.passDiedConn = hum.Died:Connect(function()
+				R5.exitPassenger(player, false, true)
+			end)
+		end
+		promptText(e)
+		applyTransform(e)
+		if toast then toast(player, "Riding shotgun! EXIT (or hold E) to get out. The driver drives.") end
+		if broadcastState then broadcastState() end
+		return true
+	end
+	function R5.exitPassenger(player, place, force)
+		local e = R5.byPlayer[player]
+		if not e or e.passenger ~= player then return false end
+		if not force and math.abs(e.speed) > 6 then
+			if toast then toast(player, "Brake to a stop first, then exit.") end
+			return false
+		end
+		R5.byPlayer[player] = nil
+		e.passenger = nil
+		if not e.driver then e.emptySince = os.clock() end
+		if e.passDiedConn then
+			pcall(function() e.passDiedConn:Disconnect() end)
+			e.passDiedConn = nil
+		end
+		promptText(e)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function() hum.WalkSpeed = 16 end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			local sign = (e.passengerSeat and e.passengerSeat.X >= 0) and 1 or -1
+			local seatZ = e.passengerSeat and e.passengerSeat.Z or 5.2
+			local cy, sy = math.cos(e.yaw), math.sin(e.yaw)
+			for _, off in ipairs({ { sign * 6.2, seatZ }, { -sign * 6.2, seatZ },
+				{ 0, -12.5 }, { 0, 12.5 } }) do
+				local wx = e.pos.X + off[1] * cy + off[2] * sy
+				local wz = e.pos.Z - off[1] * sy + off[2] * cy
+				local b = e.bounds
+				local inBounds = not b or (wx > b[1] + 1.5 and wx < b[3] - 1.5
+					and wz > b[2] + 1.5 and wz < b[4] - 1.5)
+				if inBounds and not blockedAt(e, Vector3.new(wx, 0, wz),
+					e.yaw, Vector3.new(2.4, 5, 2.4)) then
+					root.CFrame = CFrame.new(wx, 3.2, wz)
+						* CFrame.Angles(0, e.yaw + math.pi, 0)
+					pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+					break
+				end
+			end
+		end
+		applyTransform(e)
+		if broadcastState then broadcastState() end
+		return true
+	end
+	function R5.togglePassenger(player, e)
+		if e.passenger == player then R5.exitPassenger(player, true, false)
+		elseif e.driver == player then
+			if toast then toast(player, "You are driving -- EXIT from the driver seat.") end
+		elseif e.passenger then
+			if toast then toast(player, e.passenger.Name .. " is in the passenger seat.") end
+		else R5.enterPassenger(player, e) end
+	end
+	function R5.toggle(player, e)
+		if e.passenger == player then
+			if toast then toast(player, "You are the passenger -- EXIT, then take the driver seat.") end
+		elseif e.driver == player then R5.exit(player, true, false)
+		elseif e.driver then
+			if toast then toast(player, e.driver.Name .. " is driving that truck.") end
+		else R5.enter(player, e) end
+	end
+	function R5.resetHome(e)
+		if e.passenger then R5.exitPassenger(e.passenger, false, true) end
+		if e.driver then R5.exit(e.driver, false, true) end
+		e.emptySince = nil
+		e.pos, e.yaw, e.speed = e.homePos, e.homeYaw, 0
+		e.throttle, e.steer, e.brake = 0, 0, false
+		applyTransform(e)
+	end
+	-- respawn: vehicle returns home (never stranded mid-hub by a death)
+	function R5.onRespawn(player)
+		for _, e in ipairs(R5.list) do
+			if e.passenger == player then R5.exitPassenger(player, false, true) end
+			if e.driver == player or e.lastDriver == player then
+				R5.resetHome(e)
+				e.lastDriver = nil
+			end
+		end
+	end
+	function R5.onLeave(player)
+		if R5.byPlayer[player] then R5.exit(player, false, true) end
+		R5.invites[player] = nil
+		if R5.declineBlock then R5.declineBlock[player] = nil end
+	end
+	function R5.stateFor(player)
+		local e = R5.byPlayer[player] or R5.hub
+		if not e then return { x = 0, z = 0, driving = false, speed = 0 } end
+		return { x = e.pos.X, z = e.pos.Z, driving = e.driver == player,
+			riding = e.passenger == player,
+			driverName = e.driver and e.driver.Name or nil,
+			passengerName = e.passenger and e.passenger.Name or nil,
+			autoReturn = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn == true,
+			speed = math.floor(math.abs(e.speed) * 10 + 0.5) / 10 }
+	end
+	local function step(e, dt)
+		if e.dead then return end
+		if e.driver then
+			local char = e.driver.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not root or not hum or hum.Health <= 0 then
+				R5.exit(e.driver, false, true)
+				return
+			end
+			if os.clock() - e.lastInputAt > 0.7 then
+				e.throttle, e.steer, e.brake = 0, 0, false -- input died: coast
+			end
+		else
+			e.throttle, e.steer, e.brake = 0, 0, false
+		end
+		local prevSpeed = e.speed
+		if e.brake then
+			local dec = 52 * dt
+			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
+				or math.min(0, e.speed + dec)
+		elseif e.throttle > 0 then
+			local rate = e.speed < 0 and 52 or 24
+			e.speed = math.min(MAX_F, e.speed + rate * e.throttle * dt)
+		elseif e.throttle < 0 then
+			if e.speed > 0.5 then
+				e.speed = math.max(0, e.speed - 52 * -e.throttle * dt)
+			else
+				e.speed = math.max(-MAX_R, e.speed + 16 * e.throttle * dt)
+			end
+		else
+			local dec = 9 * dt
+			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
+				or math.min(0, e.speed + dec)
+			if math.abs(e.speed) < 0.15 then e.speed = 0 end
+		end
+		local steerTarget = e.steer * 0.52
+		e.steerVis += (steerTarget - e.steerVis) * math.clamp(dt * 8, 0, 1)
+		if e.speed ~= 0 then
+			local effSteer = e.steerVis / 0.52
+			local turnFactor = math.clamp(math.abs(e.speed) / 9, 0, 1)
+				* (1 - 0.42 * math.clamp(math.abs(e.speed) / MAX_F, 0, 1))
+			local yawDelta = -effSteer * 0.95 * turnFactor
+				* (e.speed >= 0 and 1 or -1) * dt
+			local candYaw = e.yaw + yawDelta
+			local fwd = Vector3.new(math.sin(candYaw), 0, math.cos(candYaw))
+			local candPos = e.pos + fwd * (e.speed * dt)
+			local b = e.bounds
+			if b then -- hub clamp: never leaves hub, never reaches a site
+				local hx = math.abs(math.sin(candYaw)) * e.halfLen
+					+ math.abs(math.cos(candYaw)) * e.halfWid
+				local hz = math.abs(math.cos(candYaw)) * e.halfLen
+					+ math.abs(math.sin(candYaw)) * e.halfWid
+				candPos = Vector3.new(
+					math.clamp(candPos.X, b[1] + hx, b[3] - hx), 0,
+					math.clamp(candPos.Z, b[2] + hz, b[4] - hz))
+			end
+			if not blockedAt(e, e.pos, e.yaw)
+				and blockedAt(e, candPos, candYaw) then
+				local fwdOld = Vector3.new(math.sin(e.yaw), 0, math.cos(e.yaw))
+				local slidePos = e.pos + fwdOld * (e.speed * dt)
+				if b then
+					slidePos = Vector3.new(
+						math.clamp(slidePos.X, b[1] + 4, b[3] - 4), 0,
+						math.clamp(slidePos.Z, b[2] + 4, b[4] - 4))
+				end
+				if not blockedAt(e, slidePos, e.yaw) then
+					candPos, candYaw = slidePos, e.yaw
+				elseif not blockedAt(e, e.pos, candYaw) then
+					candPos = e.pos
+					e.speed *= 0.55
+				else
+					candPos, candYaw = e.pos, e.yaw
+					e.speed = 0
+					if e.driver and toast
+						and os.clock() - e.blockedToastAt > 4 then
+						e.blockedToastAt = os.clock()
+						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+					end
+				end
+			end
+			local moved = (candPos - e.pos).Magnitude
+				* (e.speed >= 0 and 1 or -1)
+			e.pos, e.yaw = candPos, candYaw
+			e.spin += moved / 1.7
+		end
+		local accel = (e.speed - prevSpeed) / math.max(dt, 0.001)
+		local pitchT = math.clamp(-accel * 0.0009, -0.035, 0.035)
+		local rollT = math.clamp((e.steerVis / 0.52)
+			* math.clamp(math.abs(e.speed) / MAX_F, 0, 1) * 0.045,
+			-0.05, 0.05)
+		local blend = math.clamp(dt * 6, 0, 1)
+		e.pitch += (pitchT - e.pitch) * blend
+		e.roll += (rollT - e.roll) * blend
+		applyTransform(e)
+		if e.driver then
+			e.stateAcc += dt
+			if e.stateAcc >= 0.5 then
+				e.stateAcc = 0
+				if broadcastState then broadcastState() end
+			end
+		end
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		dt = tonumber(dt) or 0.016
+		if not finite(dt) or dt <= 0 then dt = 0.016 end
+		if dt > 0.25 then dt = 0.25 end
+		local steps = math.max(1, math.ceil(dt / 0.034)) -- no tunneling
+		local sub = dt / steps
+		local snapshot = {}
+		for _, e in ipairs(R5.list) do table.insert(snapshot, e) end
+		for _, e in ipairs(snapshot) do
+			-- round 6 auto-return: empty + stopped + away from home
+			if not e.driver and not e.passenger and e.speed == 0 then
+				local homeDist = (e.pos - e.homePos).Magnitude
+				if homeDist > 3 then
+					e.emptySince = e.emptySince or os.clock()
+					local secs = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturnSeconds or 90
+					if CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn
+						and os.clock() - e.emptySince >= secs then
+						local last = e.lastDriver
+						R5.resetHome(e)
+						if last and playerData[last] and toast then
+							toast(last, "The truck auto-returned to its yard spot.")
+						end
+						if broadcastState then broadcastState() end
+					end
+				else
+					e.emptySince = nil
+				end
+			end
+			if e.driver or e.speed ~= 0 then
+				for _ = 1, steps do step(e, sub) end
+			end
+		end
+	end)
+	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		local e = R5.byPlayer[player]
+		if not e then return end
+		if action == "exit" then R5.exit(player, true, false) return end
+		if e.driver ~= player then return end -- passenger inputs never drive
+		throttle, steer = tonumber(throttle), tonumber(steer)
+		if not finite(throttle or 0 / 0) then throttle = 0 end
+		if not finite(steer or 0 / 0) then steer = 0 end
+		e.throttle = math.clamp(throttle, -1, 1)
+		e.steer = math.clamp(steer, -1, 1)
+		e.brake = brake == true
+		e.lastInputAt = os.clock()
+	end)
+
+	---------------- co-op (flag OFF default; solo unchanged) --------
+	function R5.coopEnabled()
+		local attr = nil
+		pcall(function() attr = Workspace:GetAttribute("CoopEnabled") end)
+		if type(attr) == "boolean" then return attr end
+		return CONFIG.Coop and CONFIG.Coop.Enabled == true
+	end
+	function R5.membersOf(job)
+		local out = {}
+		if job and job.members then
+			for p in pairs(job.members) do
+				if playerData[p] then table.insert(out, p) end
+			end
+		end
+		if #out == 0 and job and job.owner then out = { job.owner } end
+		-- owner first, then name: deterministic pay remainder + lists
+		table.sort(out, function(a, b)
+			if job and a == job.owner then return true end
+			if job and b == job.owner then return false end
+			return a.Name < b.Name
+		end)
+		return out
+	end
+	function R5.isMember(job, player)
+		return job ~= nil and (job.owner == player
+			or (job.members ~= nil and job.members[player] == true))
+	end
+	-- round 7: invite-list / crew-HUD state. Additive fields only;
+	-- flag OFF -> enabled=false, candidates empty, client hides all
+	-- co-op UI, solo behaviour unchanged.
+	function R5.jobName(job)
+		return job and (job.def and job.def.name) or "job"
+	end
+	function R5.jobLevel(job)
+		return job and (job.def and job.def.levelReq) or 1
+	end
+	function R5.toastThrottled(player, msg)
+		local d = playerData[player]
+		if not d or not toast then return end
+		if os.clock() - (d.lastCoopToastAt or -99) < 2 then return end
+		d.lastCoopToastAt = os.clock()
+		toast(player, msg)
+	end
+	function R5.pendingFor(owner)
+		for target, inv in pairs(R5.invites) do
+			if inv.owner == owner and os.clock() < inv.expires
+				and playerData[target] then
+				return target, inv
+			end
+		end
+		return nil
+	end
+	function R5.ineligibleReason(player, target, job)
+		local td = playerData[target]
+		if not td then return "not in this server" end
+		if td.job then return "on a job" end
+		if R5.byPlayer[target] then return "in the truck" end
+		if td.level < R5.jobLevel(job) then
+			return "needs Lv " .. R5.jobLevel(job)
+		end
+		local inv = R5.invites[target]
+		if inv and os.clock() < inv.expires then return "invite pending" end
+		local block = R5.declineBlock and R5.declineBlock[target]
+		if block and (block[player] or 0) > os.clock() then
+			return "declined recently"
+		end
+		return nil
+	end
+	function R5.candidates(player, job)
+		local out = {}
+		if not R5.coopEnabled() or not job or job.owner ~= player then
+			return out
+		end
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and playerData[p] then
+				local reason = R5.ineligibleReason(player, p, job)
+				table.insert(out, { name = p.Name,
+					level = playerData[p].level,
+					eligible = reason == nil, reason = reason })
+			end
+		end
+		table.sort(out, function(a, b)
+			if a.eligible ~= b.eligible then return a.eligible end
+			return a.name < b.name
+		end)
+		while #out > 8 do table.remove(out) end
+		return out
+	end
+	function R5.coopState(player, d)
+		local job = d and d.job
+		local names = {}
+		if job then
+			for _, p in ipairs(R5.membersOf(job)) do
+				table.insert(names, p.Name)
+			end
+		end
+		local inv = R5.invites[player]
+		local inviteFrom, inviteJob, inviteExpiresIn = nil, nil, nil
+		if inv and os.clock() < inv.expires and inv.owner
+			and playerData[inv.owner] then
+			inviteFrom = inv.owner.Name
+			inviteJob = R5.jobName(inv.job)
+			inviteExpiresIn = math.max(0,
+				math.ceil(inv.expires - os.clock()))
+		end
+		local pendingTo, pendingExpiresIn = nil, nil
+		if job and job.owner == player then
+			local target, pinv = R5.pendingFor(player)
+			if target then
+				pendingTo = target.Name
+				pendingExpiresIn = math.max(0,
+					math.ceil(pinv.expires - os.clock()))
+			end
+		end
+		return { enabled = R5.coopEnabled(),
+			isOwner = job ~= nil and job.owner == player,
+			ownerName = job and job.owner and job.owner.Name or nil,
+			jobName = job and R5.jobName(job) or nil,
+			members = names, paySplit = CONFIG.Coop.PaySplit or "equal",
+			crewCap = CONFIG.Coop.CrewCap or 2, inviteFrom = inviteFrom,
+			inviteJob = inviteJob, inviteExpiresIn = inviteExpiresIn,
+			pendingTo = pendingTo, pendingExpiresIn = pendingExpiresIn,
+			candidates = R5.candidates(player, job) }
+	end
+	local function quant(v) return math.floor(v / 0.05 + 0.5) * 0.05 end
+	-- entry: array, [1] filled with seq here. Returns true if batched.
+	function R5.emitStroke(job, entry)
+		if not R5.coopEnabled() or not job or not job.members then
+			return false
+		end
+		job.coopSeq = (job.coopSeq or 0) + 1
+		entry[1] = job.coopSeq
+		for i = 2, #entry do
+			if type(entry[i]) == "number" and finite(entry[i]) then
+				entry[i] = quant(entry[i])
+			end
+		end
+		job.coopLog = job.coopLog or {}
+		job.coopPending = job.coopPending or {}
+		table.insert(job.coopLog, entry)
+		table.insert(job.coopPending, entry)
+		if #job.coopLog > 600 then
+			-- checkpoint compaction: Init snapshot (cleared/cleaned
+			-- nodes) now carries state up to here; drop the log.
+			job.coopSnapshotSeq = job.coopSeq
+			job.coopLog = {}
+			job.coopCompactions = (job.coopCompactions or 0) + 1
+		end
+		if #job.coopPending >= 24 then R5.flush(job) end
+		return true
+	end
+	function R5.flush(job)
+		if not job or not job.coopPending or #job.coopPending == 0 then
+			return
+		end
+		local pending = job.coopPending
+		job.coopPending = {}
+		for start = 1, #pending, 24 do
+			local strokes = {}
+			for i = start, math.min(#pending, start + 23) do
+				table.insert(strokes, pending[i])
+			end
+			for _, member in ipairs(R5.membersOf(job)) do
+				R.SnowStrokeBatch:FireClient(member,
+					{ jobId = job.def.id, slot = job.slot, strokes = strokes })
+			end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.12)
+			for _, job in ipairs(activeInstances) do R5.flush(job) end
+			-- round 7: invite expiry sweep (toast + HUD refresh)
+			for target, inv in pairs(R5.invites) do
+				if os.clock() > inv.expires then
+					R5.invites[target] = nil
+					if toast and playerData[target] then
+						toast(target, "The co-op invite from "
+							.. (inv.owner and inv.owner.Name or "your partner")
+							.. " expired.")
+					end
+					if toast and inv.owner and playerData[inv.owner] then
+						toast(inv.owner, target.Name
+							.. " did not answer the co-op invite in time.")
+					end
+					if broadcastState then broadcastState() end
+				end
+			end
+		end
+	end)
+	-- Init catch-up payload: snapshot is the cleared/cleaned node list
+	-- already in Init; log replays strokes since the checkpoint.
+	function R5.initPayload(job)
+		if not R5.coopEnabled() then return nil end
+		return { snapshotSeq = job.coopSnapshotSeq or 0,
+			seq = job.coopSeq or 0, log = job.coopLog or {},
+			compactions = job.coopCompactions or 0 }
+	end
+	R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
+		local d = playerData[player]
+		if not R5.coopEnabled() then
+			R5.toastThrottled(player, "Co-op is not enabled on this server yet.")
+			return
+		end
+		if not d or not d.job or d.job.owner ~= player then
+			R5.toastThrottled(player, "Only the job owner on site can invite a co-op partner.")
+			return
+		end
+		-- round 7 validation: garbage types / self / oversize refused
+		-- before any state changes; nil/"" keeps legacy invite-first.
+		if targetName ~= nil and type(targetName) ~= "string" then
+			R5.toastThrottled(player, "That invite was not understood - pick a name from the CO-OP CREW list.")
+			return
+		end
+		if type(targetName) == "string" and #targetName > 64 then
+			R5.toastThrottled(player, "That player name is too long.")
+			return
+		end
+		if targetName == player.Name then
+			R5.toastThrottled(player, "You cannot invite yourself - pick a partner at the hub.")
+			return
+		end
+		local cooldown = CONFIG.Coop.InviteCooldown or 3
+		if os.clock() - (d.lastCoopInvite or 0) < cooldown then
+			R5.toastThrottled(player, "Invite cooling down - wait a few seconds.")
+			return
+		end
+		d.lastCoopInvite = os.clock()
+		local job = d.job
+		if #R5.membersOf(job) >= (CONFIG.Coop.CrewCap or 2) then
+			R5.toastThrottled(player, string.format("Crew is full (%d) for this job.", CONFIG.Coop.CrewCap or 2))
+			return
+		end
+		local pendingTarget = R5.pendingFor(player)
+		if pendingTarget then
+			R5.toastThrottled(player, "Already invited " .. pendingTarget.Name .. " - cancel that invite first.")
+			return
+		end
+		local target = nil
+		if type(targetName) == "string" and targetName ~= "" then
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p.Name == targetName then target = p break end
+			end
+			if not target or not playerData[target] then
+				R5.toastThrottled(player, targetName .. " is not in this server right now.")
+				return
+			end
+			local reason = R5.ineligibleReason(player, target, job)
+			if reason then
+				R5.toastThrottled(player, target.Name .. " cannot join right now (" .. reason .. ").")
+				return
+			end
+		else
+			local cands = R5.candidates(player, job)
+			for _, c in ipairs(cands) do
+				if c.eligible then
+					for _, p in ipairs(Players:GetPlayers()) do
+						if p.Name == c.name then target = p break end
+					end
+					break
+				end
+			end
+			if not target then
+				R5.toastThrottled(player, "No eligible partner at the hub right now.")
+				return
+			end
+		end
+		local expiry = CONFIG.Coop.InviteExpiry or 60
+		R5.invites[target] = { owner = player, job = job,
+			expires = os.clock() + expiry }
+		if toast then
+			toast(player, "Co-op invite sent to " .. target.Name .. " (" .. expiry .. "s to accept).")
+			toast(target, player.Name .. " invited you to co-op " .. R5.jobName(job) .. " -- ACCEPT to join, DECLINE to pass. Pay splits equally.")
+		end
+		if broadcastState then broadcastState() end
+	end)
+	R.CoopCancel.OnServerEvent:Connect(function(player)
+		local d = playerData[player]
+		if not d then return end
+		if os.clock() - (d.lastCoopCancel or 0) < 0.8 then return end
+		d.lastCoopCancel = os.clock()
+		local target = R5.pendingFor(player)
+		if not target then
+			R5.toastThrottled(player, "No pending co-op invite to cancel.")
+			return
+		end
+		R5.invites[target] = nil
+		if toast then
+			toast(player, "Co-op invite to " .. target.Name .. " cancelled.")
+			toast(target, player.Name .. " cancelled the co-op invite.")
+		end
+		if broadcastState then broadcastState() end
+	end)
+	R.CoopRespond.OnServerEvent:Connect(function(player, accept)
+		local d = playerData[player]
+		if not d then return end
+		-- garbage accept values never clear a real invite
+		if type(accept) ~= "boolean" then
+			R5.toastThrottled(player, "Use ACCEPT or DECLINE on the co-op invite banner.")
+			return
+		end
+		local inv = R5.invites[player]
+		if not inv then
+			R5.toastThrottled(player, "No pending co-op invite.")
+			return
+		end
+		if os.clock() - (d.lastCoopRespond or 0) < 0.8 then return end
+		d.lastCoopRespond = os.clock()
+		if os.clock() > inv.expires then
+			R5.invites[player] = nil
+			if toast then
+				toast(player, "That co-op invite expired.")
+				if inv.owner and playerData[inv.owner] then
+					toast(inv.owner, player.Name .. " did not answer the co-op invite in time.")
+				end
+			end
+			if broadcastState then broadcastState() end
+			return
+		end
+		R5.invites[player] = nil
+		if accept ~= true then
+			-- decline cooldown: the same owner cannot re-spam this player
+			R5.declineBlock = R5.declineBlock or {}
+			R5.declineBlock[player] = R5.declineBlock[player] or {}
+			R5.declineBlock[player][inv.owner] = os.clock()
+				+ (CONFIG.Coop.DeclineCooldown or 30)
+			if toast and inv.owner and playerData[inv.owner] then
+				toast(inv.owner, player.Name .. " declined the co-op invite.")
+			end
+			if broadcastState then broadcastState() end
+			return
+		end
+		local job = inv.job
+		if not R5.coopEnabled() or inv.owner == player or d.job
+			or not job or job.owner ~= inv.owner
+			or not playerData[inv.owner] or playerData[inv.owner].job ~= job
+			or #R5.membersOf(job) >= (CONFIG.Coop.CrewCap or 2)
+			or R5.byPlayer[player]
+			or d.level < R5.jobLevel(job) then
+			R5.toastThrottled(player, "That co-op invite is no longer valid.")
+			if broadcastState then broadcastState() end
+			return
+		end
+		job.members = job.members or { [job.owner] = true }
+		job.members[player] = true
+		if R5.onJoin then R5.onJoin(player, job) end
+		if broadcastState then broadcastState() end
+	end)
+	-- Detach a member. Partner: site stays. Owner: partner promoted.
+	-- Returns "promoted"|"detached"|nil (nil = solo, caller tears down).
+	function R5.detach(player, job)
+		if not job or not job.members then return nil end
+		local members = R5.membersOf(job)
+		if #members < 2 then job.members = nil return nil end
+		job.members[player] = nil
+		local rest = R5.membersOf(job)
+		if job.owner == player and rest[1] then
+			job.owner = rest[1]
+			if toast then
+				toast(rest[1], "Your co-op partner left -- you are now the job owner. Progress is yours to finish.")
+			end
+			return "promoted"
+		end
+		if job.owner and toast then
+			toast(job.owner, player.Name .. " left the co-op job.")
+		end
+		return "detached"
+	end
+end
+
+---------------------------------------------------------------- SCENERY
+local function makePine(parent, x, z, scale, seed)
+	local r = Random.new(seed)
+	local m = model(parent, "SnowPine")
+	local trunkC = Color3.fromRGB(74, 54, 40)
+	box(m, x, 2.2 * scale, z, 0.9 * scale, 4.4 * scale, 0.9 * scale, trunkC,
+		Enum.Material.Wood, 0, { collide = true, name = "Trunk" })
+	local greens = { Color3.fromRGB(34, 74, 52), Color3.fromRGB(28, 64, 46),
+		Color3.fromRGB(42, 84, 56) }
+	local tiers = 4
+	for i = 0, tiers - 1 do
+		local t = i / tiers
+		local rad = (5.6 - t * 3.6) * scale
+		local y = (4.6 + i * 2.7) * scale
+		-- foliage: ring of blobs, not a cone block
+		local n = 7 - i
+		for j = 0, n - 1 do
+			local a = (j / n) * math.pi * 2 + r:NextNumber() * 0.5
+			local rr = rad * (0.55 + r:NextNumber() * 0.3)
+			blob(m, x + math.cos(a) * rr, y + (r:NextNumber() - 0.5) * scale,
+				z + math.sin(a) * rr, rad * 0.95, rad * 0.62, rad * 0.95,
+				greens[r:NextInteger(1, 3)], Enum.Material.Grass,
+				{ query = false, name = "PineFoliage" })
+			-- snow resting on top of each foliage blob
+			if r:NextNumber() < 0.66 then -- r8 trim funds trophy hall
+				blob(m, x + math.cos(a) * rr, y + rad * 0.3, z + math.sin(a) * rr,
+					rad * 0.92, rad * 0.34, rad * 0.92, SNOW_C, SNOW_MAT,
+					{ query = false, name = "PineSnow" })
+			end
+		end
+		blob(m, x, y + 0.4 * scale, z, rad * 1.15, rad * 0.8, rad * 1.15,
+			greens[1], Enum.Material.Grass, { query = false, name = "PineCore" })
+	end
+	blob(m, x, (4.6 + tiers * 2.7) * scale, z, 1.7 * scale, 1.1 * scale, 1.7 * scale,
+		SNOW_C, SNOW_MAT, { query = false, name = "PineTopSnow" })
+	driftLine(m, x - 3 * scale, z + 2.4 * scale, x + 3 * scale, z + 2.8 * scale, 0, 0.8, seed + 5)
+	return m
+end
+local function makeBareTree(parent, x, z, scale, seed)
+	local r = Random.new(seed)
+	local m = model(parent, "BareTree")
+	local bark = Color3.fromRGB(70, 58, 50)
+	local function branch(x0, y0, z0, dx, dy, dz, len, thick, depth)
+		local ex, ey, ez = x0 + dx * len, y0 + dy * len, z0 + dz * len
+		local mid = Vector3.new((x0 + ex) / 2, (y0 + ey) / 2, (z0 + ez) / 2)
+		local dir = Vector3.new(dx, dy, dz)
+		local cf = CFrame.lookAt(mid, mid + dir) * CFrame.Angles(math.pi / 2, 0, 0)
+		P(m, Vector3.new(thick, len, thick), cf, bark, Enum.Material.Wood,
+			{ mesh = "cylinder", name = "Branch" })
+		if depth <= 0 then
+			if r:NextNumber() < 0.6 then
+				blob(m, ex, ey + 0.15, ez, 1.1 * scale, 0.4 * scale, 1.1 * scale,
+					SNOW_C, SNOW_MAT, { query = false, name = "BranchSnow" })
+			end
+			return
+		end
+		for _ = 1, 2 do
+			local nd = Vector3.new(dx + (r:NextNumber() - 0.5) * 1.1,
+				dy + r:NextNumber() * 0.35, dz + (r:NextNumber() - 0.5) * 1.1).Unit
+			branch(ex, ey, ez, nd.X, nd.Y, nd.Z, len * 0.68, thick * 0.62, depth - 1)
+		end
+	end
+	box(m, x, 2.6 * scale, z, 1.1 * scale, 5.2 * scale, 1.1 * scale, bark,
+		Enum.Material.Wood, 0, { collide = true, name = "Trunk" })
+	for i = 0, 3 do
+		local a = i * 1.7 + r:NextNumber()
+		branch(x, 4.8 * scale, z, math.cos(a) * 0.7, 0.85, math.sin(a) * 0.7,
+			4.4 * scale, 0.5 * scale, 2)
+	end
+	return m
+end
+local function makeBush(parent, x, z, s, seed)
+	local r = Random.new(seed)
+	local m = model(parent, "SnowBush")
+	for i = 1, 5 do
+		local a = r:NextNumber() * math.pi * 2
+		local rr = r:NextNumber() * 1.3 * s
+		blob(m, x + math.cos(a) * rr, 0.9 * s, z + math.sin(a) * rr,
+			2.6 * s, 1.9 * s, 2.6 * s, Color3.fromRGB(40, 78, 52),
+			Enum.Material.Grass, { query = false, name = "BushBlob" })
+		blob(m, x + math.cos(a) * rr, 1.75 * s, z + math.sin(a) * rr,
+			2.2 * s, 0.8 * s, 2.2 * s, SNOW_C, SNOW_MAT,
+			{ query = false, name = "BushSnow" })
+	end
+	return m
+end
+local function makeStreetlight(parent, x, z, armDirZ)
+	local m = model(parent, "Streetlight")
+	local poleC = Color3.fromRGB(48, 52, 58)
+	box(m, x, 0.5, z, 1.4, 1, 1.4, Color3.fromRGB(90, 94, 100),
+		Enum.Material.Concrete, 0, { collide = true, name = "LampBase" })
+	blob(m, x, 1.05, z, 1.7, 0.5, 1.7, SNOW_C, SNOW_MAT, { query = false })
+	box(m, x, 7.5, z, 0.45, 14, 0.45, poleC, Enum.Material.Metal, 0,
+		{ collide = true, name = "LampPole" })
+	box(m, x, 14.4, z + armDirZ * 2.2, 0.35, 0.35, 4.8, poleC,
+		Enum.Material.Metal, 0, { name = "LampArm" })
+	local head = box(m, x, 14.1, z + armDirZ * 4.4, 1.1, 0.5, 2.2,
+		Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+		{ name = "LampHead", noJitter = true })
+	blob(m, x, 14.5, z + armDirZ * 4.4, 1.2, 0.45, 2.3, SNOW_C, SNOW_MAT,
+		{ query = false, name = "LampSnow" })
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 205, 140)
+	light.Brightness = 1.6
+	light.Range = 42
+	light.Parent = head
+	-- warm pool on the snow below (soft disc, not a block)
+	local pool = box(m, x, 0.14, z + armDirZ * 4.4, 0.08, 15, 15,
+		Color3.fromRGB(255, 220, 165), Enum.Material.SmoothPlastic, 0,
+		{ shape = Enum.PartType.Cylinder, transp = 0.86, query = false,
+			shadow = false, name = "LampPool", noJitter = true })
+	pool.CFrame = pool.CFrame * CFrame.Angles(0, 0, math.pi / 2)
+	return m
+end
+local function makeCar(parent, x, z, yawDeg, bodyColor)
+	local m = model(parent, "SnowCar")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local function LP(lx, ly, lz, sx, sy, sz, color, material, opts)
+		opts = opts or {}
+		return P(m, Vector3.new(sx, sy, sz), base * CFrame.new(lx, ly, lz),
+			color, material, opts)
+	end
+	LP(0, 1.55, 0, 6.4, 1.7, 13.5, bodyColor, Enum.Material.Metal,
+		{ collide = true, name = "CarBody", refl = 0.25 })
+	LP(0, 2.95, -0.4, 5.6, 1.5, 6.8, Color3.fromRGB(30, 38, 48),
+		Enum.Material.Glass, { collide = true, name = "CarCabin", refl = 0.4 })
+	-- snow blanket over roof/hood/trunk: soft slabs of blobs
+	local r = Random.new(math.floor(x * 7 + z * 13))
+	for i = 0, 6 do
+		local lz = -6 + i * 2
+		local ly = (lz > -3.8 and lz < 3) and 3.95 or 2.6
+		local p = (base * CFrame.new((r:NextNumber() - 0.5) * 1.2, ly, lz)).Position
+		blob(m, p.X - OFF.x, p.Y, p.Z - OFF.z, 4.7, 0.95, 2.7, SNOW_C, SNOW_MAT,
+			{ query = false, yaw = yawDeg, name = "CarSnow" })
+	end
+	for _, sx in ipairs({ -2.9, 2.9 }) do
+		for _, sz in ipairs({ -4.4, 4.4 }) do
+			local p = (base * CFrame.new(sx, 1.05, sz)).Position
+			local wheel = box(m, p.X - OFF.x, p.Y, p.Z - OFF.z, 0.9, 2.1, 2.1,
+				Color3.fromRGB(22, 22, 24), Enum.Material.Rubber, yawDeg,
+				{ shape = Enum.PartType.Cylinder, name = "Wheel" })
+			blob(m, p.X - OFF.x, 0.35, p.Z - OFF.z, 1.6, 0.7, 2.6, SNOW_SHADOW_C,
+				SNOW_MAT, { query = false, yaw = yawDeg, name = "WheelSnow" })
+		end
+	end
+	LP(0, 1.7, 6.85, 5.2, 0.7, 0.25, Color3.fromRGB(255, 240, 200),
+		Enum.Material.Neon, { name = "Headlights", noJitter = true })
+	LP(0, 1.7, -6.85, 5.2, 0.6, 0.25, Color3.fromRGB(190, 40, 40),
+		Enum.Material.Neon, { name = "Taillights", noJitter = true })
+	-- exhaust breath puff anchor look: faint vapour blobs
+	for i = 1, 3 do
+		local p = (base * CFrame.new(-2 + i * 0.4, 0.8 + i * 0.35, -7.4 - i * 0.8)).Position
+		blob(m, p.X - OFF.x, p.Y, p.Z - OFF.z, 0.9 + i * 0.5, 0.7 + i * 0.35,
+			0.9 + i * 0.5, Color3.fromRGB(225, 232, 240), Enum.Material.SmoothPlastic,
+			{ transp = 0.55 + i * 0.1, query = false, shadow = false, name = "ExhaustPuff" })
+	end
+	return m
+end
+local function makeMailbox(parent, x, z, yawDeg)
+	local m = model(parent, "Mailbox")
+	box(m, x, 1.8, z, 0.4, 3.6, 0.4, Color3.fromRGB(90, 66, 46),
+		Enum.Material.Wood, 0, { collide = true, name = "MailboxPost" })
+	local cf = CFrame.new(x, 4, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	P(m, Vector3.new(1.5, 1.1, 2.6), cf, Color3.fromRGB(52, 74, 110),
+		Enum.Material.Metal, { collide = true, name = "MailboxBox" })
+	local top = (cf * CFrame.new(0, 0.62, 0)).Position
+	blob(m, top.X - OFF.x, top.Y, top.Z - OFF.z, 1.6, 0.6, 2.7, SNOW_C, SNOW_MAT,
+		{ query = false, yaw = yawDeg, name = "MailboxSnow" })
+	local flag = (cf * CFrame.new(0.85, 0.5, 0.9)).Position
+	box(m, flag.X - OFF.x, flag.Y, flag.Z - OFF.z, 0.12, 0.9, 0.5,
+		Color3.fromRGB(200, 50, 45), Enum.Material.SmoothPlastic, yawDeg,
+		{ name = "MailboxFlag" })
+	return m
+end
+local function makeFence(parent, x1, z1, x2, z2, color, seed)
+	local m = model(parent, "SnowFence")
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	local n = math.max(2, math.floor(len / 3.2))
+	local r = Random.new(seed)
+	for i = 0, n do
+		local t = i / n
+		local px, pz = x1 + (x2 - x1) * t, z1 + (z2 - z1) * t
+		box(m, px, 2.1, pz, 0.42, 4.2, 0.42, color, Enum.Material.Wood, yaw,
+			{ collide = true, name = "FencePost" })
+		blob(m, px, 4.35, pz, 0.85, 0.45, 0.85, SNOW_C, SNOW_MAT,
+			{ query = false, name = "PostSnowCap" })
+		if i < n then
+			local mx, mz = x1 + (x2 - x1) * (t + 0.5 / n), z1 + (z2 - z1) * (t + 0.5 / n)
+			for _, ry in ipairs({ 1.4, 3.1 }) do
+				box(m, mx, ry, mz, 0.22, 0.55, len / n + 0.3, color,
+					Enum.Material.WoodPlanks, yaw, { name = "FenceRail" })
+			end
+			-- pickets between posts
+			for k = 1, 3 do
+				local tt = t + (k / 4) / n
+				box(m, x1 + (x2 - x1) * tt, 1.9 + (r:NextNumber() - 0.5) * 0.12,
+					z1 + (z2 - z1) * tt, 0.55, 3.8, 0.16, color,
+					Enum.Material.WoodPlanks, yaw, { name = "Picket" })
+			end
+		end
+	end
+	driftLine(m, x1, z1 + 1.4, x2, z2 + 1.4, 0, 0.85, seed + 3)
+	return m
+end
+-- icicles hanging from an eave segment
+local function icicles(parent, x1, y, z1, x2, z2, seed)
+	local r = Random.new(seed)
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local n = math.floor(len / 1.15)
+	for i = 0, n do
+		if r:NextNumber() < 0.72 then
+			local t = i / math.max(n, 1)
+			local h = 0.7 + r:NextNumber() * 1.7
+			local p = box(parent, x1 + (x2 - x1) * t, y - h / 2, z1 + (z2 - z1) * t,
+				0.22 + r:NextNumber() * 0.16, h, 0.22 + r:NextNumber() * 0.16,
+				ICE_C, ICE_MAT, 0,
+				{ mesh = "cone", transp = 0.28, query = false, shadow = false,
+					name = "Icicle", refl = 0.35 })
+			p.CFrame = p.CFrame * CFrame.Angles(math.pi, 0, 0)
+		end
+	end
+end
+
+---------------------------------------------------------------- HOUSE
+-- Front faces +Z. opts: w,d,wall,trim,roof,garage(-1|0|1),stories,seed
+local function makeHouse(parent, cx, cz, opts)
+	opts = opts or {}
+	local w, d = opts.w or 44, opts.d or 36
+	local stories = opts.stories or 2
+	local wallH = stories * 9.5
+	local wall = opts.wall or Color3.fromRGB(196, 178, 152)
+	local trim = opts.trim or Color3.fromRGB(245, 242, 235)
+	local roofC = opts.roof or Color3.fromRGB(84, 62, 58)
+	local r = Random.new(opts.seed or 7)
+	local m = model(parent, opts.name or "House")
+	-- foundation + walls (collide)
+	box(m, cx, 0.8, cz, w + 1.6, 1.6, d + 1.6, Color3.fromRGB(118, 116, 112),
+		Enum.Material.Concrete, 0, { collide = true, name = "Foundation" })
+	box(m, cx, 1.6 + wallH / 2, cz - d / 2 + 0.6, w, wallH, 1.2, wall,
+		Enum.Material.WoodPlanks, 0, { collide = true, name = "WallBack" })
+	box(m, cx - w / 2 + 0.6, 1.6 + wallH / 2, cz, 1.2, wallH, d, wall,
+		Enum.Material.WoodPlanks, 0, { collide = true, name = "WallLeft" })
+	box(m, cx + w / 2 - 0.6, 1.6 + wallH / 2, cz, 1.2, wallH, d, wall,
+		Enum.Material.WoodPlanks, 0, { collide = true, name = "WallRight" })
+	-- front wall segments leaving door gap at doorX
+	local doorX = cx + (opts.doorOff or -w * 0.22)
+	local frontZ = cz + d / 2 - 0.6
+	local leftW = (doorX - 2.2) - (cx - w / 2)
+	local rightW = (cx + w / 2) - (doorX + 2.2)
+	box(m, cx - w / 2 + leftW / 2, 1.6 + wallH / 2, frontZ, leftW, wallH, 1.2,
+		wall, Enum.Material.WoodPlanks, 0, { collide = true, name = "WallFrontL" })
+	box(m, doorX + 2.2 + rightW / 2, 1.6 + wallH / 2, frontZ, rightW, wallH, 1.2,
+		wall, Enum.Material.WoodPlanks, 0, { collide = true, name = "WallFrontR" })
+	box(m, doorX, 1.6 + 7.6 + (wallH - 7.6) / 2, frontZ, 4.4, wallH - 7.6, 1.2,
+		wall, Enum.Material.WoodPlanks, 0, { collide = true, name = "WallFrontTop" })
+	-- siding shadow lines + corner trim + frieze
+	-- Round 4: lines were wall-coloured, so facades read as one flat
+	-- slab in the arrival eye. Darker + thicker + denser = real siding.
+	local sidingC = Color3.new(wall.R * 0.74, wall.G * 0.74, wall.B * 0.76)
+	for i = 1, math.floor(wallH / 1.55) do
+		local y = 1.6 + i * 1.55
+		box(m, cx, y, frontZ + 0.66, w, 0.22, 0.12, sidingC, Enum.Material.WoodPlanks,
+			0, { query = false, shadow = false, name = "SidingLine" })
+		box(m, cx - w / 2 - 0.04, y, cz, 0.12, 0.22, d, sidingC,
+			Enum.Material.WoodPlanks, 0, { query = false, shadow = false, name = "SidingLine" })
+		box(m, cx + w / 2 + 0.04, y, cz, 0.12, 0.22, d, sidingC,
+			Enum.Material.WoodPlanks, 0, { query = false, shadow = false, name = "SidingLine" })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		box(m, cx + sx * (w / 2 - 0.3), 1.6 + wallH / 2, frontZ + 0.45, 1.1, wallH, 0.5,
+			trim, Enum.Material.Wood, 0, { name = "CornerTrim" })
+	end
+	box(m, cx, 1.6 + wallH - 0.5, frontZ + 0.4, w + 0.6, 1, 0.6, trim,
+		Enum.Material.Wood, 0, { name = "Frieze" })
+	-- windows: warm glow, frame, muntins, shutters, snowy sill
+	local function window(x, y, z, yaw)
+		local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		local lit = r:NextNumber() < 0.75
+		P(m, Vector3.new(3.9, 5.1, 0.35), cf, trim, Enum.Material.Wood, { name = "WinFrame" })
+		P(m, Vector3.new(3.3, 4.5, 0.42), cf,
+			lit and Color3.fromRGB(255, 196, 110) or Color3.fromRGB(46, 62, 80),
+			lit and Enum.Material.Neon or Enum.Material.Glass,
+			{ name = "WinGlass", noJitter = true, refl = 0.3 })
+		P(m, Vector3.new(0.18, 4.5, 0.5), cf, trim, Enum.Material.Wood,
+			{ query = false, name = "MuntinV" })
+		P(m, Vector3.new(3.3, 0.18, 0.5), cf, trim, Enum.Material.Wood,
+			{ query = false, name = "MuntinH" })
+		for _, sx in ipairs({ -1, 1 }) do
+			P(m, Vector3.new(1.15, 5.1, 0.22),
+				cf * CFrame.new(sx * 2.65, 0, -0.05),
+				opts.shutter or Color3.fromRGB(70, 96, 84), Enum.Material.WoodPlanks,
+				{ name = "Shutter" })
+		end
+		local sill = (cf * CFrame.new(0, -2.75, 0.35)).Position
+		blob(m, sill.X - OFF.x, sill.Y, sill.Z - OFF.z, 4.4, 0.55, 1,
+			SNOW_C, SNOW_MAT, { query = false, yaw = yaw, name = "SillSnow" })
+		if lit then
+			-- interior silhouette layer just inside the glass: curtains
+			-- always, plus a lamp / tree / person variant, frost corners
+			local sil = Color3.fromRGB(96, 58, 44)
+			for _, sx in ipairs({ -1, 1 }) do
+				P(m, Vector3.new(0.85, 4.5, 0.07),
+					cf * CFrame.new(sx * 1.28, 0, 0.3),
+					Color3.fromRGB(150, 66, 58), Enum.Material.Fabric,
+					{ query = false, shadow = false, name = "Curtain" })
+			end
+			local variant = r:NextInteger(1, 3)
+			if variant == 1 then -- table lamp
+				P(m, Vector3.new(0.16, 1.5, 0.07), cf * CFrame.new(0.55, -1.45, 0.3),
+					sil, Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "LampStem" })
+				P(m, Vector3.new(1.05, 0.85, 0.07), cf * CFrame.new(0.55, -0.35, 0.3),
+					Color3.fromRGB(255, 226, 170), Enum.Material.Neon,
+					{ query = false, shadow = false, name = "LampShade", noJitter = true })
+			elseif variant == 2 then -- little tree with baubles
+				P(m, Vector3.new(1.7, 3.1, 0.07), cf * CFrame.new(-0.4, -0.55, 0.3),
+					Color3.fromRGB(34, 84, 52), Enum.Material.Grass,
+					{ query = false, shadow = false, mesh = "cone", name = "WindowTree" })
+				for i = 1, 5 do
+					P(m, Vector3.new(0.22, 0.22, 0.08),
+						cf * CFrame.new(-0.4 + (r:NextNumber() - 0.5) * 1.1,
+							-1.7 + r:NextNumber() * 2.4, 0.34),
+						({ Color3.fromRGB(220, 70, 60), Color3.fromRGB(255, 205, 80),
+							Color3.fromRGB(120, 200, 250) })[r:NextInteger(1, 3)],
+						Enum.Material.Neon, { query = false, shadow = false,
+							shape = Enum.PartType.Ball, name = "Bauble", noJitter = true })
+				end
+			else -- person at the window
+				P(m, Vector3.new(0.95, 1.05, 0.07), cf * CFrame.new(0.35, 0.55, 0.3),
+					sil, Enum.Material.SmoothPlastic,
+					{ query = false, shadow = false, shape = Enum.PartType.Ball, name = "WindowPersonHead" })
+				P(m, Vector3.new(1.5, 1.7, 0.07), cf * CFrame.new(0.35, -0.85, 0.3),
+					sil, Enum.Material.SmoothPlastic,
+					{ query = false, shadow = false, name = "WindowPersonBody" })
+			end
+			for _, fx in ipairs({ -1.45, 1.45 }) do
+				for _, fy in ipairs({ -2.0, 2.0 }) do
+					local frost = P(m, Vector3.new(0.75, 0.75, 0.05),
+						cf * CFrame.new(fx, fy, 0.33) * CFrame.Angles(0, 0, math.pi / 4),
+						Color3.fromRGB(232, 244, 252), Enum.Material.SmoothPlastic,
+						{ query = false, shadow = false, transp = 0.45, name = "FrostCorner" })
+				end
+			end
+			local pool = (cf * CFrame.new(0, -y + 0.16, 3.4)).Position
+			local disc = box(m, pool.X - OFF.x, 0.16, pool.Z - OFF.z, 0.07, 8, 8,
+				Color3.fromRGB(255, 214, 150), Enum.Material.SmoothPlastic, 0,
+				{ shape = Enum.PartType.Cylinder, transp = 0.9, query = false,
+					shadow = false, name = "WindowGlowPool", noJitter = true })
+			disc.CFrame = disc.CFrame * CFrame.Angles(0, 0, math.pi / 2)
+		end
+	end
+	local winXs = {}
+	for i = 0, 3 do winXs[#winXs + 1] = cx - w / 2 + (i + 0.5) * (w / 4) end
+	for s = 0, stories - 1 do
+		local y = 6.4 + s * 9.5
+		for _, wx in ipairs(winXs) do
+			if not (s == 0 and math.abs(wx - doorX) < 6) then
+				window(wx, y, frontZ + 0.72, 0)
+			end
+		end
+		window(cx - w / 2 - 0.05, y, cz - d * 0.22, -90)
+		window(cx - w / 2 - 0.05, y, cz + d * 0.22, -90)
+		window(cx + w / 2 + 0.05, y, cz - d * 0.22, 90)
+		window(cx + w / 2 + 0.05, y, cz + d * 0.22, 90)
+	end
+	-- door stands OPEN (round-3 wave 2: house is enterable, warm
+	-- interior inside; no new clearable surface -- floor is dressing)
+	box(m, doorX - 2.1, 5.4, frontZ - 2.2, 4.2, 7.6, 0.45,
+		opts.door or Color3.fromRGB(122, 44, 40), Enum.Material.Wood, 74,
+		{ collide = true, name = "FrontDoorOpen" })
+	box(m, doorX, 7.6, frontZ + 0.66, 2.2, 2.4, 0.16,
+		Color3.fromRGB(255, 200, 120), Enum.Material.Neon, 0,
+		{ name = "DoorGlass", noJitter = true })
+	local wreath = box(m, doorX - 3.6, 5.6, frontZ - 3.4, 0.35, 1.7, 1.7,
+		Color3.fromRGB(36, 82, 50), Enum.Material.Grass, 0,
+		{ shape = Enum.PartType.Cylinder, name = "Wreath" })
+	wreath.CFrame = wreath.CFrame * CFrame.Angles(0, math.pi / 2, 0)
+	blob(m, doorX, 9.6, frontZ + 0.5, 3.6, 0.45, 0.8, SNOW_C, SNOW_MAT, { query = false, name = "DoorHeaderSnow" })
+	local porchZ = cz + d / 2 + 4.2
+	box(m, doorX, 1.5, porchZ, 13, 0.7, 8.6, Color3.fromRGB(128, 124, 118),
+		Enum.Material.Concrete, 0, { collide = true, name = "PorchDeck" })
+	for _, sx in ipairs({ -5.6, 5.6 }) do
+		box(m, doorX + sx, 6.2, porchZ + 3.6, 0.7, 9.4, 0.7, trim,
+			Enum.Material.Wood, 0, { collide = true, name = "PorchPost" })
+	end
+	local porchRoof = P(m, Vector3.new(14.5, 3.2, 10),
+		CFrame.new(doorX, 12.4, porchZ + 0.6) * CFrame.Angles(0, math.pi, 0),
+		roofC, Enum.Material.Slate, { wedge = true, name = "PorchRoof" })
+	blob(m, doorX, 13.6, porchZ - 1.4, 13.5, 1.1, 5.5, SNOW_C, SNOW_MAT,
+		{ query = false, name = "PorchRoofSnow" })
+	icicles(m, doorX - 6.8, 11.1, porchZ + 5.2, doorX + 6.8, porchZ + 5.2,
+		(opts.seed or 7) + 31)
+	local lamp = box(m, doorX + 3.4, 8.6, frontZ + 0.9, 0.7, 1.1, 0.7,
+		Color3.fromRGB(255, 205, 130), Enum.Material.Neon, 0,
+		{ name = "PorchLamp", noJitter = true })
+	-- porch life: welcome mat, boot pair, lantern, firewood stack
+	box(m, doorX, 1.92, porchZ + 1.2, 4.6, 0.12, 2.6,
+		Color3.fromRGB(120, 52, 44), Enum.Material.Fabric, 0,
+		{ name = "WelcomeMat", query = false })
+	for _, bx in ipairs({ doorX - 3.4, doorX - 2.5 }) do
+		box(m, bx, 2.35, porchZ - 2.6, 0.75, 1.1, 1.7,
+			Color3.fromRGB(52, 44, 40), Enum.Material.Rubber, 8,
+			{ name = "PorchBoot", query = false })
+		blob(m, bx, 2.95, porchZ - 2.6, 0.8, 0.25, 1.2, SNOW_C, SNOW_MAT,
+			{ query = false })
+	end
+	box(m, doorX + 4.6, 2.5, porchZ + 2.8, 0.9, 1.3, 0.9,
+		Color3.fromRGB(255, 190, 110), Enum.Material.Neon, 0,
+		{ name = "PorchLantern", noJitter = true, query = false })
+	for row = 0, 2 do
+		for i = 0, 4 - row do
+			local log = box(m, doorX - 9.2 + i * 1.05 + row * 0.5,
+				0.65 + row * 0.95, porchZ - 1, 0.95, 0.95, 3.6,
+				Color3.fromRGB(104, 76, 52), Enum.Material.Wood, 0,
+				{ shape = Enum.PartType.Cylinder, name = "FirewoodLog" })
+			log.CFrame = log.CFrame * CFrame.Angles(math.pi / 2, 0, 0)
+		end
+	end
+	blob(m, doorX - 7.2, 3.6, porchZ - 1, 5.6, 0.7, 4, SNOW_C, SNOW_MAT,
+		{ query = false, name = "FirewoodSnow" })
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 200, 135)
+	pl.Brightness = 1.4
+	pl.Range = 30
+	pl.Parent = lamp
+	-- INTERIOR (wave 2): living room + kitchen + dining + loft.
+	-- Door path stays clear; furniture hugs walls. All dressing --
+	-- the clearable job stays outside on drive/walk/porch steps.
+	do
+		local inC = Color3.fromRGB(232, 220, 198)
+		box(m, cx, 1.45, cz, w - 2.4, 0.6, d - 2.4,
+			Color3.fromRGB(154, 118, 86), Enum.Material.WoodPlanks, 0,
+			{ collide = true, name = "InteriorFloor" })
+		for tx = -3, 3 do
+			box(m, cx + tx * (w / 7.5), 1.78, cz, 0.18, 0.05, d - 3,
+				Color3.fromRGB(122, 92, 64), Enum.Material.Wood, 0,
+				{ query = false, shadow = false, name = "InteriorFloorSeam" })
+		end
+		box(m, cx + 4, 1.85, cz - 2, 17, 0.14, 12,
+			Color3.fromRGB(146, 62, 54), Enum.Material.Fabric, 0,
+			{ query = false, name = "InteriorRug" })
+		box(m, cx + 4, 1.94, cz - 2, 14.6, 0.08, 9.6,
+			Color3.fromRGB(196, 150, 104), Enum.Material.Fabric, 0,
+			{ query = false, shadow = false, name = "InteriorRugInner" })
+		-- fireplace on back wall + glow + mantel stockings
+		local fx2 = cx + 4
+		box(m, fx2, 4.6, cz - d / 2 + 2.1, 9, 5.8, 2.6,
+			Color3.fromRGB(128, 82, 68), Enum.Material.Brick, 0,
+			{ collide = true, name = "InteriorFireplace" })
+		local fire = box(m, fx2, 3.4, cz - d / 2 + 3.5, 4.6, 3.2, 0.4,
+			Color3.fromRGB(255, 166, 70), Enum.Material.Neon, 0,
+			{ query = false, name = "InteriorFireGlow", noJitter = true })
+		local fpl = Instance.new("PointLight")
+		fpl.Color = Color3.fromRGB(255, 186, 110)
+		fpl.Brightness = 1.6
+		fpl.Range = 24
+		fpl.Parent = fire
+		box(m, fx2, 7.8, cz - d / 2 + 2.3, 10, 0.55, 3,
+			Color3.fromRGB(104, 74, 50), Enum.Material.Wood, 0,
+			{ name = "InteriorMantel" })
+		for i = -1, 1 do
+			box(m, fx2 + i * 2.6, 6.7, cz - d / 2 + 3.9, 0.95, 1.7, 0.3,
+				({ Color3.fromRGB(196, 60, 52), Color3.fromRGB(70, 140, 90),
+					Color3.fromRGB(240, 190, 70) })[i + 2],
+				Enum.Material.Fabric, 0, { query = false, name = "InteriorStocking" })
+		end
+		-- ROUND 6 interior: hearth stone, ember bed, log stack, throw
+		box(m, fx2, 1.95, cz - d / 2 + 4.6, 10.5, 0.35, 3.4,
+			Color3.fromRGB(104, 100, 96), Enum.Material.Slate, 0,
+			{ query = false, name = "R6HearthStone" })
+		for i = 0, 4 do
+			blob(m, fx2 - 1.8 + i * 0.9, 2.25, cz - d / 2 + 3.9, 0.8, 0.45, 0.8,
+				Color3.fromRGB(255, 120, 50), Enum.Material.Neon,
+				{ query = false, shadow = false, name = "R6Ember", noJitter = true })
+		end
+		for i = 0, 2 do
+			local lg = box(m, fx2 + 6.8, 2.3 + i * 0.75, cz - d / 2 + 3.2,
+				0.72, 3.4, 0.72, Color3.fromRGB(104, 76, 52), Enum.Material.Wood, 0,
+				{ shape = Enum.PartType.Cylinder, query = false, name = "R6HearthLog" })
+			lg.CFrame = lg.CFrame * CFrame.Angles(math.pi / 2, 0, 0)
+		end
+		-- sofa facing the fire + cushions + coffee table + mugs
+		local sofaC = Color3.fromRGB(84, 104, 92)
+		box(m, fx2, 3.1, cz - 2 + 6.5, 11, 2.6, 3.4, sofaC,
+			Enum.Material.Fabric, 0, { collide = true, name = "InteriorSofa" })
+		box(m, fx2, 4.9, cz - 2 + 8.1, 11, 2.4, 1.1, sofaC,
+			Enum.Material.Fabric, 0, { name = "InteriorSofaBack" })
+		for i = -1, 1 do
+			blob(m, fx2 + i * 3.4, 4.6, cz - 2 + 7.2, 2.5, 1.5, 1.2,
+				i == 0 and Color3.fromRGB(214, 160, 90) or inC,
+				Enum.Material.Fabric, { query = false, name = "InteriorCushion" })
+		end
+		box(m, fx2, 2.9, cz - 2 + 1.2, 6.4, 0.45, 3,
+			Color3.fromRGB(110, 80, 54), Enum.Material.Wood, 0,
+			{ collide = true, name = "InteriorCoffeeTable" })
+		for i = -1, 1, 2 do
+			box(m, fx2 + i * 1.8, 3.5, cz - 2 + 1.2, 0.62, 0.72, 0.62,
+				Color3.fromRGB(196, 60, 52), Enum.Material.SmoothPlastic, 0,
+				{ shape = Enum.PartType.Cylinder, query = false, name = "InteriorMug" })
+		end
+		-- kitchen counter east wall + stools + kettle
+		box(m, cx + w / 2 - 4.2, 3.6, cz + 4, 5.4, 3.7, 15,
+			Color3.fromRGB(96, 118, 112), Enum.Material.WoodPlanks, 0,
+			{ collide = true, name = "InteriorKitchen" })
+		box(m, cx + w / 2 - 4.2, 5.65, cz + 4, 6, 0.45, 15.6, inC,
+			Enum.Material.Marble, 0, { name = "InteriorKitchenTop" })
+		for i = 0, 2 do
+			local stool = box(m, cx + w / 2 - 9.4, 3.6, cz - 1 + i * 5,
+				0.45, 2.3, 2.3, Color3.fromRGB(150, 70, 56),
+				Enum.Material.Fabric, 0,
+				{ shape = Enum.PartType.Cylinder, collide = true, name = "InteriorStool" })
+			stool.CFrame = stool.CFrame * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		blob(m, cx + w / 2 - 4.2, 6.5, cz + 8.5, 1.5, 1.3, 1.5,
+			Color3.fromRGB(70, 74, 82), Enum.Material.Metal, { query = false, name = "InteriorKettle" })
+		-- dining table west + chairs + pendant
+		box(m, cx - w / 2 + 9, 3.9, cz + 5, 9, 0.5, 5.6,
+			Color3.fromRGB(122, 88, 58), Enum.Material.Wood, 0,
+			{ collide = true, name = "InteriorDiningTable" })
+		for _, ch in ipairs({ { -3, -4.2 }, { 3, -4.2 }, { -3, 4.2 }, { 3, 4.2 } }) do
+			box(m, cx - w / 2 + 9 + ch[1], 3.1, cz + 5 + ch[2], 2.1, 2.7, 0.5,
+				Color3.fromRGB(104, 74, 50), Enum.Material.Wood, 0,
+				{ collide = true, name = "InteriorChair" })
+		end
+		local pend = box(m, cx - w / 2 + 9, 9.6, cz + 5, 2.6, 1.5, 2.6,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+			{ query = false, name = "InteriorPendant", noJitter = true })
+		local ppl = Instance.new("PointLight")
+		ppl.Color = Color3.fromRGB(255, 216, 160)
+		ppl.Brightness = 1.2
+		ppl.Range = 22
+		ppl.Parent = pend
+		-- bookshelf + wall art + coat hooks by the door
+		box(m, cx - w / 2 + 2.6, 5.4, cz - 6, 2.2, 7.4, 9,
+			Color3.fromRGB(96, 68, 46), Enum.Material.Wood, 0,
+			{ collide = true, name = "InteriorBookshelf" })
+		for lvl = 0, 2 do
+			for i = 0, 4 do
+				box(m, cx - w / 2 + 3.8, 3.2 + lvl * 2.3, cz - 9.4 + i * 1.7,
+					0.5, 1.6, 1.15,
+					({ Color3.fromRGB(196, 70, 58), Color3.fromRGB(70, 120, 170),
+						Color3.fromRGB(240, 190, 80), Color3.fromRGB(90, 150, 90),
+						Color3.fromRGB(150, 90, 160) })[(i + lvl) % 5 + 1],
+					Enum.Material.SmoothPlastic, 0,
+					{ query = false, name = "InteriorBook" })
+			end
+		end
+		sign(m, cx - 6, 8.2, cz - d / 2 + 1.5, 8, 3.6, 180,
+			"FIRST SNOW", "the year the driveway won", Color3.fromRGB(70, 96, 120), inC)
+		for i = 0, 2 do
+			box(m, doorX + 5.4 + i * 2.2, 5.6, frontZ - 1.5, 1.5, 3.6, 0.7,
+				COATS[(i + (opts.seed or 7)) % #COATS + 1], Enum.Material.Fabric, 0,
+				{ query = false, name = "InteriorCoatHook" })
+		end
+		-- entry runner door -> rug + armchair/lamp by the fire + beams
+		box(m, doorX + 2, 1.86, cz + d / 2 - 7.5, 5.4, 0.13, 13,
+			Color3.fromRGB(96, 116, 140), Enum.Material.Fabric, 0,
+			{ query = false, name = "InteriorRunner" })
+		box(m, fx2 - 9.5, 3.2, cz - d / 2 + 7.5, 4.6, 2.9, 4.2,
+			Color3.fromRGB(160, 96, 70), Enum.Material.Fabric, 24,
+			{ collide = true, name = "InteriorArmchair" })
+		box(m, fx2 - 13.5, 4.4, cz - d / 2 + 5.5, 0.4, 5.6, 0.4,
+			Color3.fromRGB(60, 54, 50), Enum.Material.Metal, 0,
+			{ query = false, name = "InteriorFloorLampStem" })
+		blob(m, fx2 - 13.5, 7.6, cz - d / 2 + 5.5, 2.3, 1.7, 2.3,
+			Color3.fromRGB(255, 226, 176), Enum.Material.Neon,
+			{ query = false, name = "InteriorFloorLampShade", noJitter = true })
+		box(m, fx2, 11.5, cz - d / 2 + 2.1, 6.4, 7.6, 2.4,
+			Color3.fromRGB(138, 90, 74), Enum.Material.Brick, 0,
+			{ name = "InteriorChimneyBreast" })
+		for i = -1, 1 do
+			box(m, cx + i * (w / 3.4), 11.3, cz, 1.1, 1.3, d - 3,
+				Color3.fromRGB(96, 68, 46), Enum.Material.Wood, 0,
+				{ name = "InteriorCeilingBeam" })
+		end
+		blob(m, cx + w / 2 - 4.6, 3.6, cz - d / 2 + 4.6, 3.4, 3.8, 3.4,
+			Color3.fromRGB(52, 110, 70), Enum.Material.Grass,
+			{ query = false, name = "InteriorPlant" })
+		box(m, cx + w / 2 - 4.6, 2.4, cz - d / 2 + 4.6, 2.2, 1.6, 2.2,
+			Color3.fromRGB(160, 96, 66), Enum.Material.Brick, 0,
+			{ collide = true, name = "InteriorPlantPot" })
+		-- loft over the back-left corner: stairs + platform + bed
+		for i = 0, 6 do
+			box(m, cx - w / 2 + 4.6, 2.3 + i * 1.18, cz - d / 2 + 15.5 - i * 1.9,
+				4.4, 0.55, 2.1, Color3.fromRGB(122, 92, 64),
+				Enum.Material.WoodPlanks, 0,
+				{ collide = true, name = "InteriorStair" })
+		end
+		box(m, cx - w / 2 + 10.5, 10.1, cz - d / 2 + 6.5, 17, 0.6, 11,
+			Color3.fromRGB(140, 106, 76), Enum.Material.WoodPlanks, 0,
+			{ collide = true, name = "InteriorLoft" })
+		box(m, cx - w / 2 + 8.5, 11.2, cz - d / 2 + 5.5, 9, 1.6, 5.4, inC,
+			Enum.Material.Fabric, 0, { collide = true, name = "InteriorBed" })
+		blob(m, cx - w / 2 + 8.5, 12.2, cz - d / 2 + 5.5, 8.6, 1.1, 5,
+			Color3.fromRGB(150, 70, 64), Enum.Material.Fabric,
+			{ query = false, name = "InteriorBlanket" })
+		box(m, cx - w / 2 + 10.5, 11.6, cz - d / 2 + 11.8, 17, 0.4, 0.4,
+			Color3.fromRGB(96, 68, 46), Enum.Material.Wood, 0,
+			{ collide = true, name = "InteriorLoftRail" })
+	end
+	-- main roof: two wedges + snow blanket blobs + ridge + gutters + icicles
+	local roofY = 1.6 + wallH
+	local roofH = math.min(13, d * 0.36)
+	for _, sgn in ipairs({ 1, -1 }) do
+		local cf = CFrame.new(cx, roofY + roofH / 2, cz + sgn * (d / 4 + 0.8))
+			* CFrame.Angles(0, sgn > 0 and math.pi or 0, 0)
+		P(m, Vector3.new(w + 4.5, roofH, d / 2 + 3.4), cf, roofC,
+			Enum.Material.Slate, { wedge = true, collide = true, name = "RoofSlope" })
+		-- snow blanket: base slab-blob + overlapping mounds on the slope
+		local slope = math.atan2(roofH, d / 2 + 3.4)
+		-- wave 4: segmented base (single slab read as a perfect oval)
+		for seg = -1, 1 do
+			local baseSlab = blob(m, cx + seg * (w / 3),
+				roofY + roofH * 0.52 + 0.35 + (seg == 0 and 0.18 or 0),
+				cz + sgn * (d / 4 + 1.2 + seg * 0.7),
+				w / 3 + 3.2, 1.35, d / 2 + 3.2,
+				seg == 0 and SNOW_C or SNOW_SHADOW_C, SNOW_MAT,
+				{ query = false, name = "RoofSnowBase" })
+			baseSlab.CFrame = baseSlab.CFrame
+				* CFrame.Angles(sgn * slope * 0.92, 0, 0)
+		end
+		for i = 0, 8 do
+			for j = 0, 2 do
+				local fx = cx - w / 2 + (i + 0.5) * (w / 9) + (r:NextNumber() - 0.5) * 1.6
+				local t = j / 2 -- 0 ridge, 1 eave
+				local fz = cz + sgn * (1.5 + t * (d / 2 + 1.6))
+				local fy = roofY + roofH * (1 - t * 0.92) + 0.5
+				local b = blob(m, fx, fy, fz, w / 6.8, 1.5, d / 3.6,
+					r:NextNumber() < 0.2 and SNOW_SHADOW_C or SNOW_C, SNOW_MAT,
+					{ query = false, name = "RoofSnow" })
+				b.CFrame = b.CFrame * CFrame.Angles(sgn * slope * 0.85, 0, 0)
+			end
+		end
+		-- WAVE5: shingle shadow lines + pale fascia so the slope is not
+		-- one flat dark slab where snow blanket thins at the eave.
+		for li = 1, 3 do
+			local lt = li / 4
+			local line = box(m, cx, roofY + roofH * (1 - lt * 0.92) + 0.28,
+				cz + sgn * (1.5 + lt * (d / 2 + 1.6)), w + 4.2, 0.16, 0.5,
+				Color3.new(roofC.R * 0.55, roofC.G * 0.55, roofC.B * 0.55),
+				Enum.Material.Slate, 0, { name = "Wave5ShingleLine", query = false })
+			line.CFrame = line.CFrame * CFrame.Angles(sgn * slope * 0.92, 0, 0)
+		end
+		box(m, cx, roofY - 0.35, cz + sgn * (d / 2 + 2.45), w + 4.7, 0.7, 0.35,
+			Color3.fromRGB(238, 236, 228), Enum.Material.Wood, 0,
+			{ name = "Wave5Fascia", query = false })
+		box(m, cx, roofY + 0.15, cz + sgn * (d / 2 + 2.3), w + 4.6, 0.55, 0.8,
+			Color3.fromRGB(210, 212, 214), Enum.Material.Metal, 0, { name = "Gutter" })
+		blob(m, cx, roofY + 0.55, cz + sgn * (d / 2 + 2.3), w + 4.2, 0.6, 1.1,
+			SNOW_C, SNOW_MAT, { query = false, name = "GutterSnow" })
+		icicles(m, cx - w / 2 - 1.6, roofY - 0.1, cz + sgn * (d / 2 + 2.6),
+			cx + w / 2 + 1.6, cz + sgn * (d / 2 + 2.6), (opts.seed or 7) + 47 + sgn)
+		for _, sx in ipairs({ -1, 1 }) do
+			box(m, cx + sx * (w / 2 + 1.7), roofY / 2, cz + sgn * (d / 2 + 2.3),
+				0.45, roofY, 0.45, Color3.fromRGB(200, 202, 205),
+				Enum.Material.Metal, 0, { name = "Downspout" })
+		end
+	end
+	blob(m, cx, roofY + roofH + 0.5, cz, w + 3.6, 1.3, 3.4, SNOW_C, SNOW_MAT,
+		{ query = false, name = "RidgeSnow" })
+	-- gable triangles (wedges rotated) + round attic window
+	for _, sx in ipairs({ -1, 1 }) do
+		P(m, Vector3.new(d - 1, roofH, 1.1),
+			CFrame.new(cx + sx * (w / 2 - 0.55), roofY + roofH / 2, cz)
+				* CFrame.Angles(0, sx > 0 and math.pi / 2 or -math.pi / 2, 0),
+			wall, Enum.Material.WoodPlanks, { wedge = true, name = "Gable" })
+	end
+	-- chimney + smoke puffs (static soft blobs; client animates breath/fog)
+	local chX, chZ = cx + w * 0.3, cz - d * 0.18
+	box(m, chX, roofY + roofH - 1, chZ, 3.4, 10, 3.4,
+		Color3.fromRGB(138, 82, 70), Enum.Material.Brick, 0,
+		{ collide = true, name = "Chimney" })
+	blob(m, chX, roofY + roofH + 4.2, chZ, 3.9, 0.8, 3.9, SNOW_C, SNOW_MAT,
+		{ query = false, name = "ChimneySnow" })
+	for i = 1, 4 do
+		blob(m, chX + i * 1.5, roofY + roofH + 5.6 + i * 1.9, chZ - i * 0.7,
+			1.6 + i * 0.9, 1.2 + i * 0.6, 1.6 + i * 0.9,
+			Color3.fromRGB(228, 233, 240), Enum.Material.SmoothPlastic,
+			{ transp = 0.45 + i * 0.11, query = false, shadow = false, name = "SmokePuff" })
+	end
+	-- garage wing
+	if opts.garage and opts.garage ~= 0 then
+		local gx = cx + opts.garage * (w / 2 + 13)
+		local gw, gd, gh = 26, 30, 11
+		box(m, gx, 0.8, cz + 2, gw + 1.4, 1.6, gd + 1.4,
+			Color3.fromRGB(118, 116, 112), Enum.Material.Concrete, 0,
+			{ collide = true, name = "GarageFoundation" })
+		box(m, gx, 1.6 + gh / 2, cz + 2 - gd / 2 + 0.6, gw, gh, 1.2, wall,
+			Enum.Material.WoodPlanks, 0, { collide = true, name = "GarageBack" })
+		for _, sx in ipairs({ -1, 1 }) do
+			box(m, gx + sx * (gw / 2 - 0.6), 1.6 + gh / 2, cz + 2, 1.2, gh, gd,
+				wall, Enum.Material.WoodPlanks, 0, { collide = true, name = "GarageSide" })
+		end
+		local gFront = cz + 2 + gd / 2 - 0.6
+		box(m, gx, 1.6 + gh - 1.1, gFront, gw, 2.2, 1.2, wall,
+			Enum.Material.WoodPlanks, 0
