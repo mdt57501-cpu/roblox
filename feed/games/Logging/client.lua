@@ -467,7 +467,7 @@ for _, fr in ipairs({ comboPanel, carryBack, xpBack }) do
 end
 
 local hintLabel = makeLabel(gui, "Hint", UDim2.new(0, 240, 0, 44), UDim2.new(0, 12, 1, -56 - TOUCH_RAISE),
-	"Left Mouse = swing at the notch (centre = CRIT) - Hold E at gates + log truck - Sell + slice at the SAWMILL",
+	"Left Mouse = swing at the notch (centre = CRIT) - Hold E at gates - Sell + slice at the SAWMILL",
 	14, Color3.fromRGB(235, 244, 250))
 hintLabel.TextWrapped = true -- workb: was overflowing full-width in Bobby screenshot
 
@@ -1047,7 +1047,7 @@ settings._textScaleRow.button.MouseButton1Click:Connect(function()
 end)
 settings._paintTextScale()
 settings._promptKeyRow = makeCard(settingsScroll, 12, "set_promptKey", "Prompt Key",
-	"Hold-key for gates/vehicle: E / F / G (saved; touch unchanged)")
+	"Hold-key for gates: E / F / G (saved; touch unchanged)")
 function settings._paintPromptKey()
 	settings._promptKeyRow.button.Text = "HOLD " .. (settings.promptKey or "E")
 	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
@@ -1260,7 +1260,7 @@ local function applyLayout()
 			bonusLabel.Position = UDim2.new(0.32, 0, 0, 112)
 			hintLabel.Position = UDim2.new(0, 12, 1, -56 - TOUCH_RAISE)
 		end
-		hintLabel.Text = TOUCH_RAISE > 0 and "Tap CHOP at the notch (centre = CRIT) - hold prompts at gates + log truck - Sell + slice at the SAWMILL" or "Left Mouse = swing at the notch (centre = CRIT) - Hold E at gates + log truck - Sell + slice at the SAWMILL"
+		hintLabel.Text = TOUCH_RAISE > 0 and "Tap CHOP at the notch (centre = CRIT) - hold prompts at gates - Sell + slice at the SAWMILL" or "Left Mouse = swing at the notch (centre = CRIT) - Hold E at gates - Sell + slice at the SAWMILL"
 		hintLabel.Size = UDim2.new(0, 240, 0, 44)
 		local ys = { 238, 302, 366, 430, 494 } -- below objective card
 		for i, b in ipairs({ startButton, shopButton, questsButton, settingsButton, rewardsButton }) do

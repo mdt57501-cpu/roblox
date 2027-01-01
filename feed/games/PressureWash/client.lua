@@ -3352,6 +3352,12 @@ end
 -- attachment, else Handle front, else in front of the root part.
 local function nozzleTip(character)
 	if not character then return nil end
+	-- Generated hero gun (local player only): stream starts at the
+	-- hero model's nozzle tip, wherever the aim pose put it.
+	if character == player.Character and state._heroGunTipPos then
+		local heroTip = state._heroGunTipPos()
+		if heroTip then return heroTip end
+	end
 	local tool = nil
 	for _, child in ipairs(character:GetChildren()) do
 		if child:IsA("Tool") then tool = child break end
@@ -3405,6 +3411,13 @@ do
 		return rig
 	end
 	local function attPos(char, name)
+		-- Hero gun hose inlet (rear connector) beats the part-built
+		-- grip-base inlet for the local player when the hero is held.
+		if name == "HoseInlet" and char == player.Character
+			and state._heroGunInletPos then
+			local heroInlet = state._heroGunInletPos()
+			if heroInlet then return heroInlet end
+		end
 		for _, d in ipairs(char:GetDescendants()) do
 			if d.Name == name and d:IsA("Attachment") then return d.WorldPosition end
 		end
@@ -4557,6 +4570,606 @@ connect(player, "CharacterAdded", function(char)
 end)
 
 ----------------------------------------------------------------------
+-- GENERATED HERO GUN as the actual held tool (Bobby: "use generated
+-- stuff, start spray gun"). Client-local clone of
+-- Hero_PressureWasherGun (any _vN, highest wins) from
+-- ReplicatedStorage/MuseModels -- ServerStorage is invisible to the
+-- client, so the model must also live in ReplicatedStorage; a
+-- Workspace/MuseGenerated preview clone is accepted as a last
+-- resort. The clone is welded part-by-part to the server tool's
+-- Handle, so equip/unequip, hub/job travel, driving (server
+-- unequips) and respawn all follow the real tool with no extra
+-- state machine. The part-built gun is hidden locally while the
+-- hero is attached; absent/failed hero = part-built gun completely
+-- unchanged (fallback). Other players still see the part-built
+-- server gun; only the local player's held/viewmodel gun, stream
+-- origin (hero nozzle tip) and hose inlet (hero rear connector)
+-- change. Spray feel preserved: same input, same stream rig, same
+-- shoulder recoil below; hero adds aim-to-mouse/camera, trigger
+-- squeeze + nozzle twist when segmented, recoil kick and walk bob.
+----------------------------------------------------------------------
+do
+	local G = {
+		source = nil, sourceName = nil, sourceVer = -1, failedSource = nil,
+		tool = nil, handle = nil, clone = nil, parts = {}, hidden = {},
+		active = false, aimCF = CFrame.new(), tipLocal = nil,
+		inletLocal = nil, cap = nil, capLocal = nil, capKey = nil,
+		yaw = 0, pitch = 0, roll = 0, recoilAmt = 0, triggerAmt = 0,
+		spin = 0, bobPhase = 0, scanAcc = 99, rescanAcc = 0,
+		firstPerson = false, liftY = 0,
+	}
+	state._heroGun = G -- QA/debug introspection (source, segments, tip)
+	local TIP_COLORS = { -- mirrors server NOZZLE_TIP_COLORS
+		fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
+		turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
+	}
+	local BASES = { "Hero_PressureWasherGun", "Hero_PWGun",
+		"MuseGenTest_PressureWasherGun" }
+
+	local function versionOf(childName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+
+	-- Highest _vN across RS/MuseModels (every duplicate folder),
+	-- RS direct children, then Workspace/MuseGenerated preview.
+	local function findSource()
+		local best, bestVer, bestRank = nil, -1, -1
+		local function consider(child, rank)
+			if not (child:IsA("Model") or child:IsA("BasePart")) then return end
+			for bi, base in ipairs(BASES) do
+				local ver = versionOf(child.Name, base)
+				if ver then
+					local r = rank * 10 - bi
+					if ver > bestVer or (ver == bestVer and r > bestRank) then
+						best, bestVer, bestRank = child, ver, r
+					end
+					return
+				end
+			end
+		end
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseModels" or folder.Name == "MuseIconModels" then
+				for _, child in ipairs(folder:GetChildren()) do consider(child, 3) end
+			else
+				consider(folder, 2)
+			end
+		end
+		local preview = workspace:FindFirstChild("MuseGenerated")
+		if preview then
+			for _, child in ipairs(preview:GetChildren()) do consider(child, 1) end
+		end
+		return best, bestVer
+	end
+
+	-- Segment of a part: MuseAnimPart attribute or name, walking up
+	-- through group Models (segmented generation returns a Model per
+	-- group holding a generically-named MeshPart; the plugin tags
+	-- both, but a hand-copied model may only carry group names).
+	local function segmentOf(part, root)
+		local node = part
+		while node do
+			local tag = nil
+			pcall(function() tag = node:GetAttribute("MuseAnimPart") end)
+			local name = string.lower(tostring(tag or node.Name))
+			for _, seg in ipairs({ "nozzle", "trigger", "lance", "body",
+				"grip", "hose", "connector" }) do
+				if string.find(name, seg, 1, true) then return seg end
+			end
+			if node == root then break end
+			node = node.Parent
+		end
+		return nil
+	end
+
+	local function teardown()
+		for _, h in ipairs(G.hidden) do
+			pcall(function()
+				if h.part.Parent then
+					h.part.Transparency = h.transp
+					h.part.CastShadow = h.shadow
+				end
+			end)
+		end
+		G.hidden = {}
+		if G.clone then pcall(function() G.clone:Destroy() end) end
+		for _, att in ipairs(G.attachments or {}) do
+			pcall(function() att:Destroy() end)
+		end
+		G.attachments = {}
+		G.clone, G.parts, G.cap, G.capLocal, G.capKey = nil, {}, nil, nil, nil
+		G.tipLocal, G.inletLocal, G.active = nil, nil, false
+	end
+
+	-- Hide every non-hero part of the tool (part-built gun + handle);
+	-- rescanned periodically in case the server adds parts in place.
+	local function hidePartBuilt()
+		if not G.tool or not G.clone then return end
+		local heroSet = {}
+		for _, rec in ipairs(G.parts) do heroSet[rec.part] = true end
+		if G.cap then heroSet[G.cap] = true end
+		local already = {}
+		for _, h in ipairs(G.hidden) do already[h.part] = true end
+		for _, d in ipairs(G.tool:GetDescendants()) do
+			if d:IsA("BasePart") and not heroSet[d] and not already[d] then
+				table.insert(G.hidden, { part = d,
+					transp = d.Transparency, shadow = d.CastShadow })
+				d.Transparency = 1
+				pcall(function() d.CastShadow = false end)
+			end
+		end
+	end
+
+	-- Build the hero clone onto the current tool. Returns true on
+	-- success; any failure leaves the part-built gun untouched.
+	local function build(source, tool, handle)
+		teardown()
+		local ok, err = pcall(function()
+			local clone = source:Clone()
+			clone.Name = "HeroGun"
+			pcall(function() clone:SetAttribute("MuseHeroGun", true) end)
+			local parts = {}
+			if clone:IsA("BasePart") then table.insert(parts, clone) end
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("BasePart") then
+					table.insert(parts, d)
+				elseif d:IsA("Script") or d:IsA("LocalScript") then
+					d:Destroy()
+				end
+			end
+			if #parts == 0 then error("hero gun has no parts") end
+
+			-- Segment centres + stored-space corners.
+			local segSum, segCount, corners = {}, {}, {}
+			local tipAttPos = nil
+			for _, p in ipairs(parts) do
+				local seg = segmentOf(p, clone)
+				if seg then
+					segSum[seg] = (segSum[seg] or Vector3.zero) + p.CFrame.Position
+					segCount[seg] = (segCount[seg] or 0) + 1
+				end
+				local s = p.Size / 2
+				for _, sx in ipairs({ -1, 1 }) do
+					for _, sy in ipairs({ -1, 1 }) do
+						for _, sz in ipairs({ -1, 1 }) do
+							table.insert(corners, p.CFrame:PointToWorldSpace(
+								Vector3.new(sx * s.X, sy * s.Y, sz * s.Z)))
+						end
+					end
+				end
+			end
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("Attachment") and (d.Name == "NozzleTip"
+					or d.Name == "Tip" or d.Name == "Muzzle") then
+					tipAttPos = d.WorldPosition
+					break
+				end
+			end
+			local function segCenter(seg)
+				if segSum[seg] then return segSum[seg] / segCount[seg] end
+				return nil
+			end
+			local bodyC, nozzleC = segCenter("body"), segCenter("nozzle")
+			local lanceC, triggerC = segCenter("lance"), segCenter("trigger")
+			local gripC = segCenter("grip")
+			local hoseC = segCenter("hose") or segCenter("connector")
+
+			-- Forward: nozzle/lance/tip relative to body, else the
+			-- longest stored bbox axis (single-mesh fallback).
+			local forward = nil
+			local function dirTo(a, b)
+				if a and b and (a - b).Magnitude > 0.05 then
+					return (a - b).Unit
+				end
+				return nil
+			end
+			forward = dirTo(tipAttPos, bodyC) or dirTo(nozzleC, bodyC)
+				or dirTo(lanceC, bodyC) or dirTo(nozzleC, triggerC)
+				or dirTo(tipAttPos, triggerC)
+			if not forward then
+				local lo = Vector3.new(math.huge, math.huge, math.huge)
+				local hi = -lo
+				for _, c in ipairs(corners) do
+					lo = Vector3.new(math.min(lo.X, c.X),
+						math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+					hi = Vector3.new(math.max(hi.X, c.X),
+						math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+				end
+				local size = hi - lo
+				if size.X >= size.Y and size.X >= size.Z then
+					forward = Vector3.new(1, 0, 0)
+				elseif size.Z >= size.Y then
+					forward = Vector3.new(0, 0, -1)
+				else
+					forward = Vector3.new(0, 0, -1)
+				end
+			end
+			-- Up: trigger hangs below the body; else world up.
+			local up = nil
+			if triggerC and bodyC then
+				local down = triggerC - bodyC
+				down = down - forward * down:Dot(forward)
+				if down.Magnitude > 0.05 then up = -down.Unit end
+			end
+			if not up then
+				local hint = Vector3.new(0, 1, 0)
+				hint = hint - forward * hint:Dot(forward)
+				if hint.Magnitude < 0.05 then hint = Vector3.new(0, 0, 1)
+					- forward * forward.Z end
+				up = hint.Unit
+			end
+			local right = up:Cross(-forward).Unit
+			up = (-forward):Cross(right).Unit
+
+			-- Extents along the gun axes.
+			local function projRange(axis)
+				local lo, hi = math.huge, -math.huge
+				for _, c in ipairs(corners) do
+					local v = c:Dot(axis)
+					lo, hi = math.min(lo, v), math.max(hi, v)
+				end
+				return lo, hi
+			end
+			local fLo, fHi = projRange(forward)
+			local uLo, uHi = projRange(up)
+			local rLo, rHi = projRange(right)
+			local len, height, width = fHi - fLo, uHi - uLo, rHi - rLo
+			if len < 0.05 then error("hero gun degenerate") end
+			-- Scale to held-gun size (part-built tip sits ~5.3 studs
+			-- ahead of the hand; hero chunkier/shorter reads better
+			-- in first person and pokes through walls less).
+			local scale = math.min(4.8 / len, 2.1 / math.max(height, 0.05),
+				2.4 / math.max(width, 0.05))
+			scale = clamp(scale, 0.05, 20)
+
+			-- Grip anchor: grip segment, else just behind the
+			-- trigger low on the body, else rear-quarter bottom.
+			local anchorF = fLo + len * 0.26
+			if triggerC then
+				anchorF = clamp(triggerC:Dot(forward) - len * 0.10,
+					fLo + len * 0.12, fLo + len * 0.45)
+			end
+			local anchor = right * ((rLo + rHi) / 2)
+				+ up * (uLo + height * 0.16) + forward * anchorF
+			if gripC then anchor = gripC end
+
+			local function toLocal(point)
+				local d = point - anchor
+				return Vector3.new(d:Dot(right), d:Dot(up),
+					-d:Dot(forward)) * scale
+			end
+			-- Nozzle tip: attachment, else nozzle segment front face,
+			-- else model front tip at bbox centre height.
+			local tipPoint = tipAttPos
+			if not tipPoint and nozzleC then
+				local nfHi = -math.huge
+				for _, p in ipairs(parts) do
+					if segmentOf(p, clone) == "nozzle" then
+						local s = p.Size / 2
+						for _, sx in ipairs({ -1, 1 }) do
+							for _, sy in ipairs({ -1, 1 }) do
+								for _, sz in ipairs({ -1, 1 }) do
+									local c = p.CFrame:PointToWorldSpace(
+										Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+									nfHi = math.max(nfHi, c:Dot(forward))
+								end
+							end
+						end
+					end
+				end
+				tipPoint = nozzleC + forward * (nfHi - nozzleC:Dot(forward))
+			end
+			if not tipPoint then
+				tipPoint = right * ((rLo + rHi) / 2)
+					+ up * ((uLo + uHi) / 2) + forward * fHi
+			end
+			G.tipLocal = toLocal(tipPoint)
+			-- Hose inlet: hose/connector segment, else low rear face.
+			local inletPoint = hoseC or (right * ((rLo + rHi) / 2)
+				+ up * (uLo + height * 0.22) + forward * fLo)
+			G.inletLocal = toLocal(inletPoint)
+			-- Barrel axis ~1.15 above the hand like the part-built gun.
+			G.liftY = clamp(1.15 - G.tipLocal.Y, -0.35, 0.65)
+			G.segments = {}
+			for seg in pairs(segCount) do G.segments[seg] = segCount[seg] end
+			G.scale = scale
+
+			-- Weld every part to the Handle in gun-local space
+			-- (forward = -Z, up = +Y, anchor/grip at origin).
+			local basis = CFrame.fromMatrix(anchor, right, up, -forward)
+			local basisInv = basis:Inverse()
+			clone.Parent = tool
+			G.clone, G.parts = clone, {}
+			for _, p in ipairs(parts) do
+				local localCF = basisInv * p.CFrame
+				local scaledCF = CFrame.new(localCF.Position * scale)
+					* localCF.Rotation
+				p.Size = p.Size * scale
+				p.Anchored = false
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+				pcall(function() p.Massless = true end)
+				local weld = Instance.new("Weld")
+				weld.Name = "HeroGunWeld"
+				weld.Part0 = handle
+				weld.Part1 = p
+				weld.C0 = scaledCF
+				weld.C1 = CFrame.new()
+				weld.Parent = p
+				local rec = { part = p, weld = weld, localCF = scaledCF,
+					seg = segmentOf(p, clone), transp = p.Transparency }
+				-- Animation pivots in gun-local space.
+				if rec.seg == "trigger" and triggerC then
+					rec.pivot = toLocal(triggerC + up * (height * 0.18))
+				elseif rec.seg == "nozzle" and nozzleC then
+					rec.pivot = toLocal(nozzleC)
+				end
+				table.insert(G.parts, rec)
+			end
+			-- Nozzle-upgrade tip cap: shape + colour per nozzle
+			-- (fan wedge / jet cone / turbo ball / surface disc),
+			-- foam-white while the foam cannon is on. The generated
+			-- nozzle segment itself keeps its texture/colours.
+			local cap = Instance.new("Part")
+			cap.Name = "HeroNozzleCap"
+			cap.Anchored = false
+			cap.CanCollide = false
+			cap.CanQuery = false
+			cap.CanTouch = false
+			pcall(function() cap.Massless = true end)
+			cap.Material = Enum.Material.Metal
+			cap.Parent = clone
+			local capWeld = Instance.new("Weld")
+			capWeld.Name = "HeroGunWeld"
+			capWeld.Part0 = handle
+			capWeld.Part1 = cap
+			capWeld.C1 = CFrame.new()
+			capWeld.Parent = cap
+			G.cap, G.capWeld, G.capKey = cap, capWeld, nil
+			-- Mirror attachments for inspection/other systems.
+			for _, spec in ipairs({ { "HeroNozzleTip", G.tipLocal },
+				{ "HeroHoseInlet", G.inletLocal } }) do
+				local att = Instance.new("Attachment")
+				att.Name = spec[1]
+				att.Position = spec[2]
+				att.Parent = handle
+				G.attachments = G.attachments or {}
+				table.insert(G.attachments, att)
+				if spec[1] == "HeroNozzleTip" then G.tipAtt = att
+				else G.inletAtt = att end
+			end
+			hidePartBuilt()
+		end)
+		if not ok then
+			teardown()
+			G.failedSource = source
+			G.buildError = tostring(err)
+			return false
+		end
+		G.failedSource = nil
+		G.buildError = nil
+		return true
+	end
+
+	local function refreshCap()
+		if not G.cap or not G.tipLocal then return end
+		local key = tostring(state.nozzle) .. (state.foamOn and ":foam" or "")
+		if key == G.capKey then return end
+		G.capKey = key
+		local color = state.foamOn and COL.foam
+			or (TIP_COLORS[state.nozzle] or TIP_COLORS.fan)
+		G.cap.Color = color
+		local tip = G.tipLocal
+		if state.nozzle == "jet" then
+			G.cap.Shape = Enum.PartType.Cylinder
+			G.cap.Size = Vector3.new(0.6, 0.34, 0.34)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.18))
+				* CFrame.Angles(0, math.rad(90), 0)
+		elseif state.nozzle == "turbo" then
+			G.cap.Shape = Enum.PartType.Ball
+			G.cap.Size = Vector3.new(0.62, 0.62, 0.62)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.1))
+		elseif state.nozzle == "surface" then
+			G.cap.Shape = Enum.PartType.Cylinder
+			G.cap.Size = Vector3.new(0.26, 1.45, 1.45)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.16))
+				* CFrame.Angles(0, math.rad(90), 0)
+		else -- fan wedge
+			G.cap.Shape = Enum.PartType.Block
+			G.cap.Size = Vector3.new(0.68, 0.24, 0.44)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.14))
+		end
+	end
+
+	function state._heroGunTipPos()
+		if G.active and G.handle and G.tipLocal then
+			return G.handle.CFrame * (G.aimCF * G.tipLocal)
+		end
+		return nil
+	end
+	function state._heroGunInletPos()
+		if G.active and G.handle and G.inletLocal then
+			return G.handle.CFrame * (G.aimCF * G.inletLocal)
+		end
+		return nil
+	end
+
+	function state._updateHeroGun(dt)
+		dt = dt or 0.016
+		-- Source scan (throttled): a higher _vN appearing in
+		-- ReplicatedStorage swaps the held gun live.
+		G.scanAcc = G.scanAcc + dt
+		if G.scanAcc >= 1.5 then
+			G.scanAcc = 0
+			local src, ver = findSource()
+			if src and src ~= G.source then
+				G.source, G.sourceName, G.sourceVer = src, src.Name, ver
+				G.failedSource = nil
+				if G.clone then teardown() end
+			end
+		end
+		if not G.source or G.source == G.failedSource then
+			G.active = false
+			return
+		end
+		local equipped, tool = wandEquipped()
+		if not tool then tool = wandInBackpack() end
+		local handle = tool and tool:FindFirstChild("Handle")
+		if tool ~= G.tool or handle ~= G.handle then
+			teardown()
+			G.tool, G.handle = tool, handle
+			G.yaw, G.pitch, G.roll = 0, 0, 0
+		end
+		if not tool or not handle then
+			G.active = false
+			return
+		end
+		if not G.clone then
+			if not build(G.source, tool, handle) then
+				G.active = false
+				return
+			end
+		end
+		G.rescanAcc = G.rescanAcc + dt
+		if G.rescanAcc >= 0.75 then
+			G.rescanAcc = 0
+			hidePartBuilt()
+		end
+		refreshCap()
+
+		local driving = state.truck and state.truck.driving
+		local wasActive = G.active
+		G.active = equipped and not driving
+		if G.active ~= wasActive then
+			-- Driving with the tool somehow still equipped: hide
+			-- the hero too (part-built already hidden) for a clean
+			-- cab view; restore on exit.
+			for _, rec in ipairs(G.parts) do
+				rec.part.Transparency = G.active and rec.transp or 1
+			end
+			if G.cap then G.cap.Transparency = G.active and 0 or 1 end
+		end
+		if not G.active then return end
+
+		-- First vs third person (camera at the head = first).
+		local cam = camera()
+		local char = player.Character
+		local head = char and char:FindFirstChild("Head")
+		G.firstPerson = cam ~= nil and head ~= nil
+			and (cam.CFrame.Position - head.Position).Magnitude < 1.6
+
+		-- Aim: gun tracks the mouse ray (touch / centre-screen ray
+		-- while spraying on touch), clamped and smoothed. Full
+		-- strength spraying, relaxed at the hub / idle on site,
+		-- neutral while a panel is open.
+		local targetYaw, targetPitch = 0, 0
+		if cam and not openPanel then
+			local vp = cam.ViewportSize
+			local sx, sy = vp.X / 2, vp.Y / 2
+			local touchDevice = false
+			pcall(function() touchDevice = UserInputService.TouchEnabled == true end)
+			if not touchHeld and not touchDevice then
+				local m = mousePos()
+				sx, sy = m.X, m.Y
+			end
+			local dir = cam.CFrame.LookVector
+			local okRay, ray = pcall(function()
+				return cam:ViewportPointToRay(sx, sy)
+			end)
+			if okRay and ray and ray.Origin and ray.Direction then
+				local target = ray.Origin + ray.Direction * 35
+				local delta = target - handle.CFrame.Position
+				if delta.Magnitude > 0.1 then dir = delta.Unit end
+			end
+			local localDir = handle.CFrame:VectorToObjectSpace(dir)
+			if localDir.Magnitude > 0.01 then
+				localDir = localDir.Unit
+				targetYaw = clamp(math.atan2(-localDir.X, -localDir.Z),
+					-0.55, 0.55)
+				targetPitch = clamp(math.asin(clamp(localDir.Y, -1, 1)),
+					-0.5, 0.65)
+			end
+			local strength = spraying and 1
+				or (state.location == "hub" and 0.35 or 0.55)
+			targetYaw, targetPitch = targetYaw * strength,
+				targetPitch * strength
+		end
+		local aimLerp = clamp(dt * (spraying and 11 or 6), 0, 1)
+		G.yaw = lerp(G.yaw, targetYaw, aimLerp)
+		G.pitch = lerp(G.pitch, targetPitch, aimLerp)
+
+		-- Walk bob + strafe roll + idle breathing; recoil kick
+		-- while spraying (shoulder recoil below still runs too).
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local vel = hrp and hrp.AssemblyLinearVelocity
+		if typeof(vel) ~= "Vector3" then vel = Vector3.zero end
+		local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+		local moveFrac = clamp(speed / 16, 0, 1.4)
+		G.bobPhase = G.bobPhase + dt * (4 + speed * 0.85)
+		local bobAmp = (G.firstPerson and 0.6 or 1)
+			* (settings.reducedMotion and 0.25 or 1)
+		local bobY = math.sin(G.bobPhase * 2) * 0.04 * moveFrac * bobAmp
+			+ math.sin(os.clock() * 1.6) * 0.012 * bobAmp
+		local bobX = math.cos(G.bobPhase) * 0.03 * moveFrac * bobAmp
+		local localVel = hrp and hrp.CFrame:VectorToObjectSpace(vel)
+			or Vector3.zero
+		G.roll = lerp(G.roll,
+			clamp(-localVel.X * 0.006, -0.07, 0.07), clamp(dt * 6, 0, 1))
+		G.recoilAmt = lerp(G.recoilAmt, spraying and 1 or 0,
+			clamp(dt * 14, 0, 1))
+		local jitter = spraying and math.sin(os.clock() * 47) * 0.008
+			* G.recoilAmt or 0
+		G.aimCF = CFrame.new(bobX, G.liftY + bobY, 0.1 + G.recoilAmt * 0.09)
+			* CFrame.Angles(G.pitch + G.recoilAmt * 0.045 + jitter,
+				G.yaw, G.roll)
+
+		if G.tipAtt and G.tipLocal then
+			G.tipAtt.Position = G.aimCF * G.tipLocal
+		end
+		if G.inletAtt and G.inletLocal then
+			G.inletAtt.Position = G.aimCF * G.inletLocal
+		end
+
+		-- Trigger squeeze + turbo nozzle twist (segmented models).
+		G.triggerAmt = lerp(G.triggerAmt, spraying and 1 or 0,
+			clamp(dt * 18, 0, 1))
+		if spraying and state.nozzle == "turbo" then
+			G.spin = G.spin + dt * 22
+		end
+		for _, rec in ipairs(G.parts) do
+			local extra = nil
+			if rec.seg == "trigger" and rec.pivot
+				and G.triggerAmt > 0.003 then
+				extra = CFrame.new(rec.pivot)
+					* CFrame.Angles(-0.32 * G.triggerAmt, 0, 0)
+					* CFrame.new(-rec.pivot)
+			elseif rec.seg == "nozzle" and rec.pivot and G.spin ~= 0 then
+				extra = CFrame.new(rec.pivot)
+					* CFrame.Angles(0, 0, G.spin)
+					* CFrame.new(-rec.pivot)
+			end
+			rec.weld.C0 = extra and (G.aimCF * extra * rec.localCF)
+				or (G.aimCF * rec.localCF)
+		end
+		if G.cap and G.capWeld and G.capLocal then
+			if state.nozzle == "turbo" and G.spin ~= 0 and G.tipLocal then
+				local spinCF = CFrame.new(G.tipLocal)
+					* CFrame.Angles(0, 0, G.spin)
+					* CFrame.new(-G.tipLocal)
+				G.capWeld.C0 = G.aimCF * spinCF * G.capLocal
+			else
+				G.capWeld.C0 = G.aimCF * G.capLocal
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
 -- Recoil: kick the shoulder (and grip) motors while spraying.
 -- R15: UpperTorso/RightShoulder. R6: Torso/"Right Shoulder".
 ----------------------------------------------------------------------
@@ -4694,6 +5307,8 @@ connect(RunService, "RenderStepped", function(dt)
 	V6.updateSprint()
 	V6.updateMarkers()
 	if V6.updateDrive then V6.updateDrive(dt) end
+	-- Hero gun pose before spray FX reads the nozzle tip this frame.
+	if state._updateHeroGun then pcall(state._updateHeroGun, dt) end
 
 	-- Crosshair follows the mouse on PC, centers for touch spray.
 	local cam = camera()

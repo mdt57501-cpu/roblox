@@ -33,6 +33,9 @@
 -- ambience (visual only, flag OFF), golden->dusk cycle + NPC dusk
 -- schedule, trophy wall/summary, accessibility settings, detail x2.
 -- Ground untouched: all R8 parts non-collidable, audit stays 100%.
+-- Jan 1 (Bobby): all vehicles decoration only -- log truck stays parked
+-- on the road east of the yard, no Drive prompts, no driving; chopping/
+-- slicing/selling on foot unchanged. DriveInput kept for client load.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -210,9 +213,9 @@ end
 local Action = getRemote("Action")
 local State = getRemote("State")
 local DriveInput = getRemote("DriveInput") -- round 5 log truck
--- Vehicle registry (one table: local budget). Truck built with the world;
--- logic filled in after toast/sendState. Bounds are per-driver unlock:
--- the kinematic truck must never bypass the Oak/Redwood gates.
+-- Vehicle registry (one table: local budget). Truck built with the world
+-- as parked decoration (Jan 1): no prompts, enter/enterPassenger
+-- hard-refuse, so it can never be driven or bypass the gates.
 local VEH = { driver = nil, passenger = nil, pos = Vector3.new(-82, 0, 0), yaw = math.rad(90),
 	speed = 0, steerVis = 0, throttle = 0, steer = 0, brake = false,
 	parts = {}, prompts = {}, lastInputAt = 0, blockedToastAt = -10,
@@ -226,7 +229,7 @@ local CONFIG = {
 	coopEnabled = false, -- alpha OFF: solo unchanged until enabled
 	coopCrewCap = 2, coopPaySplit = "equal", coopPartnerMinLevel = 1,
 	coopSellShareFrac = 0.10, -- partner share on top of earner's 100%
-	passengerEnabled = true, -- truck passenger seat (queued default)
+	passengerEnabled = false, -- Jan 1: truck is decoration only, no seats
 	autoReturnEnabled = false, autoReturnSeconds = 180, -- queued default OFF
 	seasonalEnabled = false, seasonalId = "autumn-redwood-1",
 	seasonalName = "Autumn / Redwood Festival",
@@ -2096,7 +2099,7 @@ do
 		["Millwright Mo"] = { "Mo: Mind the carriage - slice before you sell!", "Mo: Office ledger's never wrong. I am, sometimes.", "Mo: Blade sings when the slice is straight" },
 		["Big Bruno"] = { "Bruno: Gold centre, every time!", "Bruno: Pine fears me. Oak respects me.", "Bruno: Streaks make the needle faster, eh?" },
 		["Oakwood Olga"] = { "Olga: Slice before you sell, +20%", "Olga: Olga counts rings. Olga knows.", "Olga: Redwood next, if your axe is ready" },
-		["Foreman Fred"] = { "Fred: Sell on the pad, slice first!", "Fred: Yard's east, racks are labelled", "Fred: Full carry? Sell, don't hoard", "Fred: Log truck's on the road - hold E, mind the gates" },
+		["Foreman Fred"] = { "Fred: Sell on the pad, slice first!", "Fred: Yard's east, racks are labelled", "Fred: Full carry? Sell, don't hoard", "Fred: Log truck's parked on the road - decoration, not for driving" },
 		["Yard Hand Yara"] = { "Yara: Drying racks are full today!", "Yara: Pine left, oak right - mind the tags", "Yara: Firewood wall's my masterpiece" },
 	}
 	for name, phrases in pairs(lines) do
@@ -2263,9 +2266,9 @@ do
 	end
 end
 
--- Round 5 driveable log truck, parked on the main road east of the yard
--- (visible from spawn). Local front = +Z, home yaw faces east. Kinematic
--- (PW pattern): anchored parts moved by Heartbeat; logic section below.
+-- Round 5 log truck (Jan 1: parked decoration only), on the main road
+-- east of the yard (visible from spawn). Local front = +Z, home yaw
+-- faces east. Anchored parts; no prompts, never driveable.
 do
 	local model = Instance.new("Model")
 	model.Name = "LogTruck"
@@ -2304,7 +2307,7 @@ do
 		-- side sign board
 		local board = tp("TruckSign", Vector3.new(0.24, 1.7, 6.4), Vector3.new(sx * 3.28, 3.6, -3.6),
 			Color3.fromRGB(150, 62, 46), Enum.Material.WoodPlanks)
-		sign(board, "TROY'S SAWMILL\nHold E - WASD drive", sx < 0 and Enum.NormalId.Left or Enum.NormalId.Right)
+		sign(board, "TROY'S SAWMILL\nHauling logs daily", sx < 0 and Enum.NormalId.Left or Enum.NormalId.Right)
 	end
 	tp("TruckRearGate", Vector3.new(6.2, 0.42, 0.3), Vector3.new(0, 5.75, -8.35), WOOD_DARK, Enum.Material.Wood)
 	tp("TruckRearGate", Vector3.new(6.2, 0.36, 0.3), Vector3.new(0, 4.35, -8.35), WOOD, Enum.Material.Wood)
@@ -2448,17 +2451,7 @@ do
 		tp("TruckRoofMarker", Vector3.new(0.42, 0.3, 0.3), Vector3.new(-2.2 + i * 1.1, 7.82, 6.05),
 			Color3.fromRGB(255, 170, 60), Enum.Material.Neon, Enum.PartType.Ball)
 	end
-	-- prompt anchors both cab doors
-	for _, sx in ipairs({ -1, 1 }) do
-		local anchor = tp("TruckPromptAnchor", Vector3.new(1, 1, 1), Vector3.new(sx * 3.6, 4.6, 4.2),
-			CREAM, Enum.Material.SmoothPlastic, nil, nil, nil, 1)
-		anchor.CanQuery = false; anchor.CastShadow = false
-		local gp = Instance.new("ProximityPrompt")
-		gp.Name = "TruckPrompt"; gp.ActionText = "Drive truck"; gp.ObjectText = "Log truck"
-		gp.KeyboardKeyCode = Enum.KeyCode.E; gp.HoldDuration = 0.45; gp.MaxActivationDistance = 13
-		gp.RequiresLineOfSight = false; gp.Parent = anchor
-		table.insert(VEH.prompts, gp)
-	end
+	-- Jan 1: no cab-door Drive prompts -- parked decoration only.
 	-- detail iter2 (render critique: slab windshield, flat cab sides)
 	for _, sx in ipairs({ -1, 0, 1 }) do
 		tp("TruckShieldPost", Vector3.new(0.34, 2.3, 0.34), Vector3.new(sx * 2.62, 6.15, 6.08), CAB_D, Enum.Material.Metal, nil, nil, nil, nil, CFrame.Angles(math.rad(-10), 0, 0))
@@ -2491,7 +2484,7 @@ do
 			Color3.fromRGB(200, 96, 32), Enum.Material.SmoothPlastic, nil, false)
 		base.CanQuery = false
 	end
-	boardSign(-97, 3.6, 11.5, "LOG TRUCK\nHold E - WASD drive the road", 180, 9)
+	boardSign(-97, 3.6, 11.5, "LOG TRUCK\nParked here - decoration only", 180, 9)
 	for i, bx in ipairs({ -103.5, -101.8 }) do
 		cyl(world, "FuelBarrel", 2.7, 1.85, Vector3.new(bx, 1.55, 12.5),
 			i == 1 and Color3.fromRGB(150, 62, 46) or Color3.fromRGB(70, 110, 150), Enum.Material.Metal, true)
@@ -4959,6 +4952,7 @@ do
 			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
 	end
 	function VEH.enter(player)
+		do return false end -- Jan 1: log truck is parked decoration, never driveable
 		if VEH.driver == player or VEH.passenger == player then return false end
 		if VEH.driver then return VEH.enterPassenger(player) end
 		local d = dataByPlayer[player]
@@ -5058,6 +5052,7 @@ do
 	-- wherever the truck is, and step() clamps to the LOWER of driver/
 	-- passenger unlock, so riding can never bypass a gate.
 	function VEH.enterPassenger(player)
+		do return false end -- Jan 1: no passenger seat, decoration only
 		if not CONFIG.passengerEnabled then
 			toast(player, VEH.driver and (VEH.driver.Name .. " is driving the log truck.")
 				or "Passenger seat is off.")

@@ -1187,15 +1187,27 @@ function CONFIG.hybridTruck(parent, x, z, ry, y, label)
 		return compactorTruck(parent, x, z, ry, y, label)
 	end
 	placed.Name = "HeroTrashTruckBody"
+	-- Bobby Jan 1: generated truck is DECORATION ONLY, not driveable.
+	-- Anchor every hero part; mesh collision off (chassis/hopper
+	-- boxes below provide sensible solid collision, no snagging).
+	pcall(function()
+		g:SetAttribute("DecorativeTruck", true)
+		g:SetAttribute("DriveableVehicle", false)
+		for _, d in ipairs(placed:GetDescendants()) do
+			if d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false end
+			if d:IsA("ProximityPrompt") or d:IsA("VehicleSeat") or d:IsA("Seat") then d:Destroy() end
+		end
+		if placed:IsA("BasePart") then placed.Anchored = true; placed.CanCollide = false end
+	end)
 	local c, sn = math.cos(ry), math.sin(ry)
 	local function L(lx, ly, lz) return x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c end
 	local px, py, pz
-	-- chassis rails + underbody (driveable collision mass)
+	-- chassis rails + underbody (parked decoration collision mass)
 	px, py, pz = L(0, 1.35, 0); box(g, 7.2, 0.9, 30, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry, collide = true, name = "HybridChassis" })
 	for _, sx in ipairs({ -3.7, 3.7 }) do for _, sz in ipairs({ 10.8, -6.4, -10.2 }) do
 		local wx, wy, wz = L(sx, 1.85, sz); wheel(g, wx, wy, wz, 3.7, ry)
 	end end
-	-- beacon (spins via vehicle transform)
+	-- beacon (static decoration)
 	px, py, pz = L(0, 9.45, 7.8)
 	box(g, 1.7, 0.85, 0.6, px, py, pz, C.amber, Enum.Material.Neon,
 		{ ry = ry, noJitter = true, shadow = false, name = "VehicleBeacon" })
@@ -3239,8 +3251,7 @@ local function buildHub()
 	sign(hall, 26, 4.2, -178, 9.6, -59.2, 0, "SORT RIGHT - ACCURACY PAYS", C.depotGreen, C.white)
 	npc(hall, -170, -49.5, math.pi, C.tealMuted, C.iron, Color3.fromRGB(172, 124, 92), "cap") -- hall sorter at the belt
 	-- truck yard: parked compactors, wash bay, fuel island
-	-- Round 5: the first yard truck is the DRIVEABLE crew truck
-	-- (hold E at the cab door, WASD + mobile pedals, hub bounds).
+	-- Yard truck: parked decorative asset (Bobby Jan 1, not driveable).
 	local crewTruck, crewMouth, crewRam = CONFIG.hybridTruck(g, 128, -52, 0.12, 0.32, "CITY CLEANUP")
 	compactorTruck(g, 158, -52, -0.06, 0.32, "RECYCLE CREW")
 	compactorTruck(g, 128, -96, math.pi + 0.05, 0.32, "CITY CLEANUP")
@@ -3255,31 +3266,10 @@ local function buildHub()
 			end
 		end)
 	end
-	local hybridCrew = crewTruck:GetAttribute("HybridTruck") == true
-	vehicle.register(crewTruck, V(128, 0, -52), 0.12, {
-		hub = true, label = "City Cleanup crew truck", shortLabel = "crew truck",
-		bounds = { -262, -212, 262, 212 },
-		-- hybrid body is 24 long x 9 high x 7.5 wide (+ rear overlay);
-		-- part-built fallback keeps its original 30-long dimensions
-		halfW = hybridCrew and 4.05 or 4.3, halfL = hybridCrew and 13.4 or 15.5,
-		halfH = hybridCrew and 4.7 or 5.2,
-		seat = V(-1.9, hybridCrew and 4.8 or 5.1, hybridCrew and 8.4 or 10.2),
-		promptAt = V(-5.2, 4.5, hybridCrew and 8.7 or 10.5),
-		passengerSeat = V(1.9, hybridCrew and 4.8 or 5.1, hybridCrew and 8.4 or 10.2),
-		passengerPromptAt = V(5.2, 4.5, hybridCrew and 8.7 or 10.5),
-		maxF = 30, maxR = 12, accel = 20, wheelR = hybridCrew and 1.7 or 1.85,
-		canEnter = function(p)
-			local d = playerData[p]
-			if d and d.site then
-				return false, "The crew truck stays at the depot - RETURN from your route first."
-			end
-			if d and d.carried then
-				return false, "Drop what you are carrying before driving."
-			end
-			return true
-		end,
-	})
-	-- driveable bay: painted lines, wheel stops, sign, cone lane out
+	-- Bobby Jan 1: truck is parked decoration only -- NO vehicle
+	-- registration, seat, or enter/exit prompts. Stationary
+	-- hopper/ram demo above stays; finale compactor unchanged.
+	-- parked display bay: painted lines, wheel stops, sign
 	for _, bx in ipairs({ 120.5, 135.5 }) do
 		box(g, 0.55, 0.1, 38, bx, 0.4, -52, Color3.fromRGB(232, 204, 110),
 			Enum.Material.SmoothPlastic, { shadow = false, name = "TruckBayLine" })
@@ -3291,7 +3281,7 @@ local function buildHub()
 			{ collide = true, name = "WheelStop" })
 	end
 	sign(g, 24, 5, 114, 8.6, -34, 0.35,
-		"CREW TRUCK\nHold E at the cab door to drive", C.amber, C.iron, { double = true })
+		"CREW TRUCK\nParked - depot display", C.amber, C.iron, { double = true })
 	for _, sp in ipairs({ { 106, -34 }, { 122, -34 } }) do
 		post(g, 8.6, 0.6, sp[1], 4.3, sp[2], C.steelDark, Enum.Material.Metal, { collide = true })
 	end

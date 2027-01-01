@@ -3904,12 +3904,9 @@ local function buildHub()
 		TP(0, 6.95, strapZ, 8.8, 0.22, 0.55, Color3.fromRGB(52, 56, 64),
 			Enum.Material.Fabric, { name = "SaltTarpStrap", query = false })
 	end
-	-- driveable: front (blade) is model -Z, so entry yaw flips 180
-	R5.register(truck, Vector3.new(tx, 0, tz), math.rad(tyaw + 180), {
-		bounds = { -252, -202, 252, 202 },
-		seat = Vector3.new(2.1, 5.6, 10.2),
-		anchor = Vector3.new(5.6, 3.2, 10.5),
-		boxSize = Vector3.new(9.6, 6, 24), halfLen = 12.5, halfWid = 5 })
+	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
+	-- R5.register skipped: no drive/passenger prompts or seats; every
+	-- part is anchored via P, so the plow stays parked dressing.
 	-- round 5 detail iter 2: yard was flat white around the plow.
 	-- Tire tracks (dark slush strips), drift edge, salt piles, and a
 	-- late-game goal sign (Aurora/Eternal Winter ranks).
@@ -3927,7 +3924,7 @@ local function buildHub()
 	sign(truck, tx + 24, 5, tz + 10, 15, 5, -24, "AURORA CREW",
 		"40 jobs Blizzard - 100 Eternal Winter",
 		Color3.fromRGB(24, 44, 78), Color3.fromRGB(190, 230, 255))
-	sign(truck, tx - 14, 5, tz - 14, 13, 4.4, 24, "PLOW YARD", "City contract crew",
+	sign(truck, tx - 14, 5, tz - 14, 13, 4.4, 24, "PLOW YARD", "parked plow - decoration only",
 		Color3.fromRGB(60, 52, 40), Color3.fromRGB(245, 240, 228))
 	-- frozen park: pond ice, gazebo, pines, snowman
 	local park = model(hub, "FrozenPark")

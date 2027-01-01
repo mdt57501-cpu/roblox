@@ -2369,7 +2369,7 @@ local function buildHub()
 		line = "More parmesan, anyone?", celebrateLine = "Hot and fresh!" })
 	npc(hub, 64, 10, 0, 431, { role = "staff", speed = 3.0,
 		walk = { { 64, 10 }, { 64, 28 }, { 8, 28 }, { 8, 36 } },
-		line = "Delivery up - scooter's warm.", celebrateLine = "On my way!" })
+		line = "Scooters stay parked - shifts pay the money.", celebrateLine = "On my way!" })
 	local boardPart = sign(hub, CONFIG.BoardPos.x, 6.4, CONFIG.BoardPos.z, 17, 7, 0, "SHIFT BOARD", "HOLD E = START SHIFT", Color3.fromRGB(44, 64, 52), C.cream)
 	box(hub, CONFIG.BoardPos.x - 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
 	box(hub, CONFIG.BoardPos.x + 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
@@ -2398,10 +2398,13 @@ local function buildHub()
 		if toast then toast(player, "Pick a shift - TAKE SHIFT starts it. (Hold E at the board quick-starts.)") end
 	end)
 	sign(hub, CONFIG.ShopPos.X, 6.2, CONFIG.ShopPos.Z + 6, 15, 5.5, 180, "UPGRADES", "OVEN - PREP - COUNTER - SCOOTER", C.cream, C.red)
-	registerScooter(scooter(hub, -44, 48, 25, C.red), -44, 48, 25)
+	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
+	-- Scooter built anchored as dressing; registerScooter skipped, so
+	-- no drive prompt/seat (delivery mini-loop unreachable).
+	scooter(hub, -44, 48, 25, C.red)
 	scooter(hub, -52, 48, 25, C.green)
 	sign(hub, -48, 8.6, 54.5, 17, 3.2, 180, "DELIVERY SCOOTER",
-		"hold E to ride - gold ring = drop-off", C.red, C.cream)
+		"parked decoration - no riding", C.red, C.cream)
 	box(hub, 0, 0.16, 48, 150, 0.32, 17, Color3.fromRGB(196, 178, 156), Enum.Material.Concrete, 0, { name = "PatioPavers", collide = true })
 	for x = -72, 72, 12 do box(hub, x, 0.35, 48, 0.25, 0.06, 16.5, Color3.fromRGB(160, 144, 122), Enum.Material.Concrete, 0, { name = "PaverJoint", query = false }) end
 	for i, x in ipairs({ -58, -30, 30, 58 }) do
@@ -3017,7 +3020,7 @@ local function buildHub()
 	-- scooter bay with a line about the passenger flag, pass bell +
 	-- ticket spike on the hub counter (verb read at eye level).
 	npc(hub, -38, 42, 160, 460, { role = "customer", armPose = 0.7,
-		line = "Scooter's solo for now - hot box eats the passenger seat.",
+		line = "Scooters are parked decoration now - no riding.",
 		celebrateLine = "Hot and fast!" })
 	disc(hub, 12, 4.05, -4, 1.2, 0.38, C.brass, Enum.Material.Metal,
 		{ name = "R6HubPassBell", query = false, refl = 0.4 })

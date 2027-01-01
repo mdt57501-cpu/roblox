@@ -7614,33 +7614,10 @@ do
 	end)
 end
 
--- register the yard van (bounds = whole hub grounds; collision keeps
--- it out of the shop/plaza furniture, bounds keep it on the slab)
-do
-	local vanModel = buildPaintVan(world, 52, -38, 0)
-	VEH.register(vanModel, Vector3.new(52, 0, -38), 0, {
-		kind = "van", label = "TrueCoat van",
-		bounds = { -252, -202, 252, 202 },
-		seat = Vector3.new(-1.6, 4.35, 4.6), seatYaw = math.pi,
-		passengerSeat = Vector3.new(1.6, 4.35, 4.6),
-		passengerEnabled = CONFIG.Vehicle.PassengerEnabled,
-		autoReturnEnabled = CONFIG.Vehicle.AutoReturnEnabled,
-		autoReturnSeconds = CONFIG.Vehicle.AutoReturnSeconds,
-		anchor = Vector3.new(-4.6, 3.2, 5.6),
-		passengerAnchor = Vector3.new(4.6, 3.2, 5.6),
-		halfX = 3.5, halfZ = 9.2, maxF = 34, maxR = 13, accel = 22, turn = 0.9,
-		wheelNames = { VanWheelF = "front", VanHubF = "front",
-			VanWheelR = "rear", VanHubR = "rear" },
-		canEnter = function(player)
-			local d = playerData[player]
-			if d and d.instance then
-				toast(player, "Finish or leave the job first -- the van stays at the hub.")
-				return false
-			end
-			return true
-		end,
-	})
-end
+-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
+-- Build the yard van anchored as dressing; VEH.register is skipped,
+-- so no drive/passenger prompts or seats are ever created.
+buildPaintVan(world, 52, -38, 0)
 
 ---------------------------------------------------------------- WORLD BOOT
 setupLighting()
@@ -7697,13 +7674,13 @@ makePerson(world, Vector3.new(60, 0, 84), 180, { -- plaza-edge walker
 makePerson(world, Vector3.new(44, 0, -28), 140, { -- yard crew by the van
 	name = "Customer", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
 	shirt = Color3.fromRGB(232, 150, 40), vest = true, cap = color3("teal"),
-	say = "Van's loaded -- hold E at the cab to drive, other side to ride shotgun.", role = "customer",
+	say = "Van's loaded and parked for the day -- decoration only, no driving.", role = "customer",
 })
 makePerson(world, Vector3.new(62, 0, -30), -60, {
 	name = "Walker", skin = SKIN_TONES[1], hair = HAIR_TONES[5], longHair = true,
 	shirt = color3("brick_red"),
 	path = { Vector3.new(20, 0, -30), Vector3.new(88, 0, -30) },
-	say = "Mind the van reversing out of the yard!",
+	say = "Van stays parked in its bay -- mind the paint crates!",
 })
 makePerson(world, Vector3.new(34, 0, 42), 200, { -- round 7 board painter
 	name = "BoardPainter", skin = SKIN_TONES[3], hair = HAIR_TONES[2],

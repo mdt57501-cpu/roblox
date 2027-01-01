@@ -6796,14 +6796,14 @@ local function buildHub()
 	-- truck yard west: pad, 3 parked trucks (props + refill), equipment
 	local yard = model(hub, "TruckYard")
 	parkingPad(yard, -205, -52, 92, 96)
-	sign(yard, -205, 9, -104, 34, 4.4, 180, "TRUCK YARD", "hold E at a cab to drive - refill rides with you", Color3.fromRGB(20, 60, 110), C.white)
+	sign(yard, -205, 9, -104, 34, 4.4, 180, "TRUCK YARD", "fleet trucks parked here - stand by a truck to refill free", Color3.fromRGB(20, 60, 110), C.white)
 	box(yard, -219, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	box(yard, -191, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	buildWorkTruckProp(yard, Vector3.new(-228, 0, -70), 0, "free refill - truck yard")
 	buildWorkTruckProp(yard, Vector3.new(-205, 0, -70), 0, "free refill - truck yard")
 	buildWorkTruckProp(yard, Vector3.new(-182, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "hold E to drive - free refill",
-		{ driveable = true, hub = true, bounds = { -250, -200, 250, 200 } })
+	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "parked truck - free refill here",
+		{ driveable = false, hub = true, bounds = { -250, -200, 250, 200 } }) -- Jan 1: parked decoration only, no driving
 	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
 	for i = 0, 5 do -- crates, cones, hose reels, spare tanks in the yard
 		box(yard, -238 + i * 13, 1.6, -24, 4.2, 3.2, 4.2, C.wood, Enum.Material.WoodPlanks, i * 17,
@@ -7146,11 +7146,11 @@ local function buildHub()
 		end, 0.45)
 	addPrompt(promptAnchor(hub, -205, 3, -40, "TruckYardPrompt"),
 		"Truck yard", "Your truck", function(player)
-			if toast then toast(player, "Fleet trucks park here. The truck by the shop and your job-site curb truck are driveable -- hold E at the cab. Refill rides with you.") end
+			if toast then toast(player, "Fleet trucks park here as decoration -- no driving. Stand by any truck (or your job-site curb truck) to refill free.") end
 		end)
 	addPrompt(promptAnchor(hub, 205, 3, -146, "GaragePrompt"),
 		"Company garage", "Fleet service", function(player)
-			if toast then toast(player, "Company garage - lifts, tools and the fleet. Your truck refills free at any job site.") end
+			if toast then toast(player, "Company garage - lifts, tools and the fleet. The parked curb truck refills free at any job site.") end
 		end)
 	addPrompt(promptAnchor(hub, -205, 3, 146, "ShowroomPrompt"),
 		"Showroom", "Pressure Pro", function(player)
@@ -8730,15 +8730,15 @@ local function buildSiteInstance(owner, template, slot)
 	if spawnSiteHomeowner then spawnSiteHomeowner(instance) end
 
 	setOff(0, 0)
-	-- driveable work truck at the curb + hydrant by the entry (world coords,
+	-- parked work truck at the curb (decoration + stationary refill) + hydrant (world coords,
 	-- OFF=0 so the prop builder does not double-offset)
 	local truckLocalX = site.entry[1] + (site.entry[1] < cx and 26 or -26)
 	truckLocalX = math.clamp(truckLocalX, minX + 14, maxX - 14)
 	local truckPos = Vector3.new(truckLocalX + offX, 0,
 		site.streetZ - site.frontDir * 7 + offZ)
 	local _, siteTruck = buildWorkTruckProp(folder, truckPos, 90,
-		"hold E to drive - free refill",
-		{ driveable = true, owner = owner,
+		"parked truck - free refill here",
+		{ driveable = false, owner = owner, -- Jan 1: parked decoration only; refill stays stationary
 			bounds = { minX + offX + 2, minZ + offZ + 2,
 				maxX + offX - 2, maxZ + offZ - 2 } })
 	instance.truck = siteTruck
@@ -11769,7 +11769,7 @@ RunService.Heartbeat:Connect(function(dt)
 	posePerson(boardCrew, bcCF, t, { wave = bcNear and 1 or 0 })
 	local bcLines = { "START HERE quick job first -- ~5 min!",
 		"Contracts on your job card pay extra.",
-		"Truck in the yard: hold E at the cab to drive.",
+		"Trucks are parked decoration -- refill free beside one.",
 		"Co-op on? CO-OP CREW invites a partner." }
 	npcSay(boardCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
 
