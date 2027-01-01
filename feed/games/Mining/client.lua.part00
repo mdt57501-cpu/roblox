@@ -1218,6 +1218,23 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			objLabel.Text ..= "   |   Crew: " .. table.concat(s.coop.members, " + ")
 		end
 	end
+	-- next-goal HUD, always (hub + site): cheapest next gear buy,
+	-- repeatable timber / cosmetic gilded excluded
+	do
+		local nbName, nbPrice = nil, nil
+		local names = { pick = "Next Pick", pack = "Ore Backpack", lamp = "Lantern",
+			boots = "Boots", cart = "Mine Cart", drill = "Pneumatic Drill" }
+		for _, item in ipairs(s.shop or {}) do
+			if names[item.id] and item.price and not item.maxed
+				and (not nbPrice or item.price < nbPrice) then
+				nbName, nbPrice = names[item.id], item.price
+			end
+		end
+		objLabel.Text ..= nbPrice and ("   |   Next buy: " .. nbName .. " " .. nbPrice
+			.. ((s.coins or 0) >= nbPrice and " - READY in SHOP"
+				or " - need " .. (nbPrice - (s.coins or 0)) .. " more"))
+			or "   |   Shop maxed"
+	end
 	if s.contracts and ((s.seen and s.seen.firstFinish) or s.level > 1) then -- round 7 first-5 declutter
 		local dc, wc = s.contracts.daily, s.contracts.weekly
 		objLabel.Text ..= string.format("   |   Daily: %s %d/%d%s   Weekly: %s %d/%d%s",
@@ -1958,15 +1975,4 @@ end)
 		end
 		REF.lineIdx += 1
 		if REF.lineIdx > #REF.dialogue.lines then closeDialogue()
-		else typeLine(REF.dialogue.lines[REF.lineIdx]) end
-	end)
-	skipBtn.MouseButton1Click:Connect(closeDialogue)
-	REF.npcs = {
-		{ name = "Foreman Gus", role = "Contract board", pos = Vector3.new(16, 3, 49),
-			lines = { "Morning! Board's got fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
-				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
-				"Need hands? Open WORKERS and hire a crew. They'll follow your assign orders." } },
-		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
-			lines = { "Prices are on the board - square Coal, disc Copper, star Gold, diamond Gem.",
-				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
-		{ name = "Outfitter Cole", role
+		else typeLine(REF.dialogue.lines[REF.lin

@@ -1,4 +1,14 @@
-terial.Wood, { collide = true })
+p", 4.2, 2.2, 4.2, gp[1], 2.2, inst.spawnLocal.Z + gp[2],
+			rgb(128, 118, 106), Enum.Material.Ground)
+	end
+	for lvl = 0, 2 do
+		for i = 0, 2 - lvl do
+			cyl(folder, "TimberStack", 9, 1.05, 20, 0.75 + lvl * 0.95, inst.spawnLocal.Z - 30 + i * 1.15 + lvl * 0.55,
+				rgb(110, 82, 54), Enum.Material.Wood, { rz = 0 })
+		end
+	end
+	for _, fx in ipairs({ -12, 12 }) do
+		box(folder, "FlagPost", 0.35, 7, 0.35, fx, 3.5, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
 		wedge(folder, "WarningFlag", 3.2, 1.7, 0.18, fx + 1.7, 6.2, inst.spawnLocal.Z - 14,
 			rgb(196, 84, 60), Enum.Material.Fabric, { ry = 0 })
 	end
@@ -1368,7 +1378,7 @@ local function onPlayerAdded(player)
 	task.delay(0.6, function()
 		if not d.seen.welcome then
 			markSeen(player, "welcome")
-			toast(player, "Welcome to Copper Creek! Open CONTRACTS (or hold E at the board) - Coal Creek Quarry is the starter contract.")
+			toast(player, "Welcome to Copper Creek! You have 600 starter coins - SHOP buys a Steel Pick (600) or backpack (500) now, then Coal Creek Quarry is the starter contract.")
 		else
 			local waiting = nil
 			for _, def in ipairs(JOB_DEFS) do
@@ -2056,14 +2066,4 @@ end
 -- street benches/planters, pickaxe rack, wheelbarrow, string lights.
 do
 	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
-	local D = { shadow = false, decor = true, query = false }
-	-- board plaza: striped awning over contract board (16,44)
-	for i = 0, 7 do
-		box(g, "D3BoardAwning", 2.05, 0.3, 5.6, 9.2 + i * 2.0, 12.6, 46.2,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric,
-			{ rx = 15, shadow = false, decor = true, query = false })
-		ball(g, "D3BoardScallop", 1.9, 0.9, 0.5, 9.2 + i * 2.0, 11.8, 48.8,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric, D)
-	end
-	for _, px in ipairs({ 8.6, 23.4 }) do
-		cyl(g, "D3Boa
+	local D = { shadow = false, decor = true, query = fals

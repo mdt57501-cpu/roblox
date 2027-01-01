@@ -1012,10 +1012,10 @@ local store
 pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
 
 local SEEN_KEYS = { welcome = true, firstJob = true, firstPerfect = true, firstChunk = true,
-	firstCart = true, firstFinish = true, firstCaveIn = true, firstRide = true }
+	firstCart = true, firstFinish = true, firstCaveIn = true, firstRide = true, starterGrant = true }
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, timber = 2, soundVol = 0.8, soundMuted = false,
-		textScale = 1, reducedFx = false, highContrast = false, detailLevel = "medium", seen = {},
+	return { coins = 600, level = 1, xp = 0, timber = 2, soundVol = 0.8, soundMuted = false, -- 600 starter: pick 600 / pack 500 / lamp 450, first buy <60s
+		textScale = 1, reducedFx = false, highContrast = false, detailLevel = "medium", seen = { starterGrant = true },
 		up = { pick = 0, pack = 0, cart = 0, lamp = 0, boots = 0, drill = false, gilded = 0 },
 		savedJobs = {}, location = "hub", instance = nil, combo = 0,
 		lastSwing = 0, lastDrill = 0, drillHeat = 0, drillLockUntil = 0,
@@ -1077,6 +1077,14 @@ local function sanitizeSave(saved)
 		d.up.boots = cleanInt(saved.up.boots, 0, 0, #BOOT_PRICE)
 		d.up.drill = saved.up.drill == true
 		d.up.gilded = cleanInt(saved.up.gilded, 0, 0, #GILDED_PRICES)
+	end
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	if not d.seen.starterGrant then
+		d.seen.starterGrant = true
+		local bought = d.up.pick + d.up.pack + d.up.cart + d.up.lamp
+			+ d.up.boots + d.up.gilded > 0 or d.up.drill
+		if d.contractsDone == 0 and d.oreSold == 0 and not bought
+			and d.coins < 600 then d.coins = 600 end
 	end
 	if type(saved.savedJobs) == "table" then
 		for _, def in ipairs(JOB_DEFS) do
@@ -1842,14 +1850,4 @@ local function buildInstance(player, def)
 	for _, gp in ipairs({ { -18, -16 }, { 16, -20 }, { 24, -4 } }) do
 		ball(folder, "GravelPile", 7, 3.2, 7, gp[1], 0.9, inst.spawnLocal.Z + gp[2],
 			rgb(112, 104, 96), Enum.Material.Ground)
-		ball(folder, "GravelPileTop", 4.2, 2.2, 4.2, gp[1], 2.2, inst.spawnLocal.Z + gp[2],
-			rgb(128, 118, 106), Enum.Material.Ground)
-	end
-	for lvl = 0, 2 do
-		for i = 0, 2 - lvl do
-			cyl(folder, "TimberStack", 9, 1.05, 20, 0.75 + lvl * 0.95, inst.spawnLocal.Z - 30 + i * 1.15 + lvl * 0.55,
-				rgb(110, 82, 54), Enum.Material.Wood, { rz = 0 })
-		end
-	end
-	for _, fx in ipairs({ -12, 12 }) do
-		box(folder, "FlagPost", 0.35, 7, 0.35, fx, 3.5, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Ma
+		ball(folder, "GravelPileTo
