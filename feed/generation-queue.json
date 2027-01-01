@@ -1,6 +1,6 @@
 {
- "version": "v2027-01-01.npcchars1",
- "note": "Queue v3 ANIMATION-READY: Bobby - models must allow animations (trash thrown in hopper, compactor_plate compacts). Every item segmentParts = named moving parts via custom SchemaDefinition Groups, pivotNotes per part, plugin falls back Body1 on schema error. ids/names _v3 so dedupe does not skip. Text prompts only. + UI/material/hard extras: kind icon/texture/material items generate flat model, plugin harvests texture asset ID to ReplicatedStorage/MuseTextures (no plugin texture API exists; Assistant/MCP only). Hard props NPC worker/shop/factory segmented. + NPC CHARACTERS + UI ICONS (Bobby: block-figure walkers -> actual characters, UI icons better not best, detailed Roblox AI generation): 7 articulated characters Char_Worker/HomeownerWoman/HomeownerMan/Kid/Jogger/MailCarrier/Shopkeeper_v1, segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/leg_l/leg_r/foot_l/foot_r, A-pose gaps at joints, PW makePerson clones MuseModels character + limb-swing pose, block figure fallback. 12 detailed harvest-texture UI icons (coin stack, jobs clipboard, shop awning, gear, workers hardhat people, map pin, talk bubble, trail arrows, soap, pizza, paint can, trash bin), front-facing plain deep-teal background thick navy outline glossy; PW buttons ImageLabel over drawn art, drawn fallback.",
+ "version": "v2027-01-01.segcap8",
+ "note": "SEGMENT CAP FIX (root cause of 1-part Body1 fallbacks, anim []): Roblox caps a generated/segmented model at 8 parts. Characters asked 10 groups and 5 vehicles 9-10, custom SchemaDefinition rejected -> Body1 single mesh; everything <=8 segmented. Now: 7 characters v2 = 6 groups (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs); painting van/trash truck/coupe/snowplow/log loader v4 = 8 groups (body + 4 wheels + functional parts first: sliding/rear doors+ladder, compactor_plate+hopper_door+cab_doors, doors+hood, plow_blade+salt_spreader+cab_doors, crane_boom+crane_stick+grapple). Ids/names bumped v2/v4 so regen is possible, BUT run plugin SEGMENT EXISTING MODELS first: SegmentMeshAsync re-segments existing _v1/_v3 meshes into capped groups, renames to _v2/_v4 and marks done, no regeneration spend. Plugin also hard-caps any segmentParts to 8 prioritized and logs Body1 fallback reason prominently. Queue v3 ANIMATION-READY: Bobby - models must allow animations (trash thrown in hopper, compactor_plate compacts). Every item segmentParts = named moving parts via custom SchemaDefinition Groups, pivotNotes per part, plugin falls back Body1 on schema error. ids/names _v3 so dedupe does not skip. Text prompts only. + UI/material/hard extras: kind icon/texture/material items generate flat model, plugin harvests texture asset ID to ReplicatedStorage/MuseTextures (no plugin texture API exists; Assistant/MCP only). Hard props NPC worker/shop/factory segmented. + NPC CHARACTERS + UI ICONS (Bobby: block-figure walkers -> actual characters, UI icons better not best, detailed Roblox AI generation): 7 articulated characters Char_Worker/HomeownerWoman/HomeownerMan/Kid/Jogger/MailCarrier/Shopkeeper_v1, segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/leg_l/leg_r/foot_l/foot_r, A-pose gaps at joints, PW makePerson clones MuseModels character + limb-swing pose, block figure fallback. 12 detailed harvest-texture UI icons (coin stack, jobs clipboard, shop awning, gear, workers hardhat people, map pin, talk bubble, trail arrows, soap, pizza, paint can, trash bin), front-facing plain deep-teal background thick navy outline glossy; PW buttons ImageLabel over drawn art, drawn fallback.",
  "items": [
   {
    "game": "Pressure Wash",
@@ -80,9 +80,9 @@
   },
   {
    "game": "Painting",
-   "id": "painting-van-v3",
-   "name": "Hero_PaintingVan_v3",
-   "prompt": "chunky stylized driveable house painting crew van, teal and coral body, cream roof, rainbow paint swatch stripes, large clear see-through windshield and cab side windows showing two seats, steering wheel and dashboard inside, cab doors with handles, sliding side door, rear doors, interior shelves with paint cans visible through windows, roof ladder rack with thick rails and a real ladder, four separate round wheels in open wheel arches, headlights and side mirrors, hollow see-through cab, not solid, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, sliding_door, rear_doors, ladder, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "painting-van-v4",
+   "name": "Hero_PaintingVan_v4",
+   "prompt": "chunky stylized driveable house painting crew van, teal and coral body, cream roof, rainbow paint swatch stripes, large clear see-through windshield and cab side windows showing two seats, steering wheel and dashboard inside, cab doors with handles, sliding side door, rear doors, interior shelves with paint cans visible through windows, roof ladder rack with thick rails and a real ladder, four separate round wheels in open wheel arches, headlights and side mirrors, hollow see-through cab, not solid, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, sliding_door, rear_doors, ladder, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     16,
     8,
@@ -97,8 +97,6 @@
     "wheel_fr",
     "wheel_rl",
     "wheel_rr",
-    "cab_door_l",
-    "cab_door_r",
     "sliding_door",
     "rear_doors",
     "ladder"
@@ -108,19 +106,17 @@
     "wheel_fr": "axle center spin+steer",
     "wheel_rl": "axle center spin",
     "wheel_rr": "axle center spin",
-    "cab_door_l": "front edge hinge",
-    "cab_door_r": "front edge hinge",
     "sliding_door": "slide rearward",
     "rear_doors": "side hinges",
     "ladder": "roof rack slide/tilt down"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
   },
   {
    "game": "Trash",
-   "id": "trash-truck-v3",
-   "name": "Hero_TrashTruck_v3",
-   "prompt": "chunky stylized driveable garbage compactor truck, hi-vis lime cobalt and coral, large clear see-through windshield and cab windows showing seats, steering wheel and dashboard, cab doors with handles, OPEN rear hopper cavity with angled loading sill where trash is thrown in, visible ribbed compactor plate inside the hopper, thick hydraulic cylinders, side steps and grab rails, four separate chunky wheels in open wheel arches, headlights and mirrors, rear is an open cavity, absolutely not a flat solid back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, compactor_plate, hopper_door, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "trash-truck-v4",
+   "name": "Hero_TrashTruck_v4",
+   "prompt": "chunky stylized driveable garbage compactor truck, hi-vis lime cobalt and coral, large clear see-through windshield and cab windows showing seats, steering wheel and dashboard, cab doors with handles, OPEN rear hopper cavity with angled loading sill where trash is thrown in, visible ribbed compactor plate inside the hopper, thick hydraulic cylinders, side steps and grab rails, four separate chunky wheels in open wheel arches, headlights and mirrors, rear is an open cavity, absolutely not a flat solid back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, compactor_plate, hopper_door, cab_doors, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     18,
     9,
@@ -135,28 +131,26 @@
     "wheel_fr",
     "wheel_rl",
     "wheel_rr",
-    "cab_door_l",
-    "cab_door_r",
     "compactor_plate",
-    "hopper_door"
+    "hopper_door",
+    "cab_doors"
    ],
    "pivotNotes": {
     "wheel_fl": "axle spin+steer",
     "wheel_fr": "axle spin+steer",
     "wheel_rl": "axle spin",
     "wheel_rr": "axle spin",
-    "cab_door_l": "front hinge",
-    "cab_door_r": "front hinge",
     "compactor_plate": "slide forward into hopper to compact trash, retract",
-    "hopper_door": "top hinge lift/close over hopper"
+    "hopper_door": "top hinge lift/close over hopper",
+    "cab_doors": "front hinges; both cab doors one group (8-part cap)"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
   },
   {
    "game": "Car",
-   "id": "hero-coupe-v3",
-   "name": "Hero_SportsCoupe_v3",
-   "prompt": "chunky stylized sports coupe car, electric blue glossy paint with magenta accents, large clear see-through windshield and side windows showing seats, steering wheel and dashboard, doors with handles, four separate wheels with detailed hubcaps in open rounded wheel arches, headlights, taillights, mirrors and rear spoiler, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, door_l, door_r, hood, trunk_lid, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "hero-coupe-v4",
+   "name": "Hero_SportsCoupe_v4",
+   "prompt": "chunky stylized sports coupe car, electric blue glossy paint with magenta accents, large clear see-through windshield and side windows showing seats, steering wheel and dashboard, doors with handles, four separate wheels with detailed hubcaps in open rounded wheel arches, headlights, taillights, mirrors and rear spoiler, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, door_l, door_r, hood, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     15,
     7,
@@ -173,8 +167,7 @@
     "wheel_rr",
     "door_l",
     "door_r",
-    "hood",
-    "trunk_lid"
+    "hood"
    ],
    "pivotNotes": {
     "wheel_fl": "axle spin+steer",
@@ -183,10 +176,9 @@
     "wheel_rr": "axle spin",
     "door_l": "front hinge",
     "door_r": "front hinge",
-    "hood": "rear hinge",
-    "trunk_lid": "front hinge"
+    "hood": "rear hinge"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, trunk_lid merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
   },
   {
    "game": "Logging",
@@ -275,9 +267,9 @@
   },
   {
    "game": "Snow",
-   "id": "snowplow-truck-v3",
-   "name": "Hero_SnowplowTruck_v3",
-   "prompt": "chunky stylized driveable snowplow truck, cherry red cab with large clear see-through windshield and windows showing seats, steering wheel and dashboard, cab doors, huge curved violet plow blade mounted on front arms with a visible gap from the bumper, open salt hopper bed behind the cab, roof beacon lights, four separate thick treaded wheels in open arches, mirrors and headlights, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, plow_blade, salt_spreader, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "snowplow-truck-v4",
+   "name": "Hero_SnowplowTruck_v4",
+   "prompt": "chunky stylized driveable snowplow truck, cherry red cab with large clear see-through windshield and windows showing seats, steering wheel and dashboard, cab doors, huge curved violet plow blade mounted on front arms with a visible gap from the bumper, open salt hopper bed behind the cab, roof beacon lights, four separate thick treaded wheels in open arches, mirrors and headlights, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, plow_blade, salt_spreader, cab_doors, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     17,
     8,
@@ -292,22 +284,20 @@
     "wheel_fr",
     "wheel_rl",
     "wheel_rr",
-    "cab_door_l",
-    "cab_door_r",
     "plow_blade",
-    "salt_spreader"
+    "salt_spreader",
+    "cab_doors"
    ],
    "pivotNotes": {
     "wheel_fl": "axle spin+steer",
     "wheel_fr": "axle spin+steer",
     "wheel_rl": "axle spin",
     "wheel_rr": "axle spin",
-    "cab_door_l": "front hinge",
-    "cab_door_r": "front hinge",
     "plow_blade": "mount pivot raise/lower+angle",
-    "salt_spreader": "rear spinner rotate"
+    "salt_spreader": "rear spinner rotate",
+    "cab_doors": "front hinges; both cab doors one group (8-part cap)"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 9 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door_l/cab_door_r merged into one cab_doors group. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
   },
   {
    "game": "Leaf",
@@ -473,9 +463,9 @@
   },
   {
    "game": "Logging",
-   "id": "log-loader-crane-v3",
-   "name": "Hero_LogLoaderCrane_v3",
-   "prompt": "chunky stylized log loader crane, forest green and amber heavy frame, operator cab with clear see-through windows showing seat and control levers, rotating base, articulated crane arm with visible joints, open grapple claw gripping a big log, chunky tracks, stabilizer legs, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door, crane_boom, crane_stick, grapple, stabilizers, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
+   "id": "log-loader-crane-v4",
+   "name": "Hero_LogLoaderCrane_v4",
+   "prompt": "chunky stylized log loader crane, forest green and amber heavy frame, operator cab with clear see-through windows showing seat and control levers, rotating base, articulated crane arm with visible joints, open grapple claw gripping a big log, chunky tracks, stabilizer legs, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as exactly 8 separate named parts (Roblox 8-part cap): body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, crane_boom, crane_stick, grapple, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     14,
     7,
@@ -490,24 +480,20 @@
     "wheel_fr",
     "wheel_rl",
     "wheel_rr",
-    "cab_door",
     "crane_boom",
     "crane_stick",
-    "grapple",
-    "stabilizers"
+    "grapple"
    ],
    "pivotNotes": {
     "wheel_fl": "axle spin+steer",
     "wheel_fr": "axle spin+steer",
     "wheel_rl": "axle spin",
     "wheel_rr": "axle spin",
-    "cab_door": "front hinge",
     "crane_boom": "base pivot raise/lower+swing",
     "crane_stick": "boom-end elbow pivot",
-    "grapple": "wrist rotate + claw open/close",
-    "stabilizers": "slide down/out"
+    "grapple": "wrist rotate + claw open/close"
    },
-   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it. 8-PART CAP v4: was 10 groups, custom schema rejected -> Body1 1-part fallback; now 8 groups, cab_door/stabilizers merged into body. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v3 mesh into these groups without regenerating."
   },
   {
    "game": "Fishing",
@@ -792,10 +778,10 @@
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-worker-v1",
-   "name": "Char_Worker_v1",
+   "id": "npc-char-worker-v2",
+   "name": "Char_Worker_v2",
    "kind": "model",
-   "prompt": "friendly pressure-washing crew worker character, warm tan skin, short dark brown hair under a bright orange hard hat with a teal brim, big cheerful smile, large expressive eyes with white highlights, rosy cheeks, teal work shirt with rolled sleeves under a neon yellow hi-vis safety vest with silver reflective stripes and front pockets, brown tool belt with a brass buckle, navy work trousers with knee patches and cuffs, chunky orange-and-black waterproof work boots with thick soles, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "friendly pressure-washing crew worker character, warm tan skin, short dark brown hair under a bright orange hard hat with a teal brim, big cheerful smile, large expressive eyes with white highlights, rosy cheeks, teal work shirt with rolled sleeves under a neon yellow hi-vis safety vest with silver reflective stripes and front pockets, brown tool belt with a brass buckle, navy work trousers with knee patches and cuffs, chunky orange-and-black waterproof work boots with thick soles, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -803,39 +789,31 @@
    ],
    "maxTriangles": 9500,
    "schema": "Custom",
-   "functional": "NPC character (board crew / stall vendor / worker cards): articulated walk/idle/wave; hard hat+face in head, vest+belt in torso, boots are foot_l/foot_r",
+   "functional": "NPC character (board crew / stall vendor / worker cards): articulated walk/idle/wave, 6 parts; hard hat+face in head, vest+belt in torso, boots merged into leg_l/leg_r, hands merged into arm_l/arm_r",
    "segmentParts": [
     "head",
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-homeowner-woman-v1",
-   "name": "Char_HomeownerWoman_v1",
+   "id": "npc-char-homeowner-woman-v2",
+   "name": "Char_HomeownerWoman_v2",
    "kind": "model",
-   "prompt": "cheerful suburban homeowner woman character, light warm skin, chestnut brown hair in a high bun with loose side strands, friendly smiling face with large eyes, long lashes and rosy cheeks, coral-red sundress with white polka dots and a cream cardigan with buttons, thin gold necklace, sunny yellow waist sash, bare lower legs, teal flat shoes with small bows, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "cheerful suburban homeowner woman character, light warm skin, chestnut brown hair in a high bun with loose side strands, friendly smiling face with large eyes, long lashes and rosy cheeks, coral-red sundress with white polka dots and a cream cardigan with buttons, thin gold necklace, sunny yellow waist sash, bare lower legs, teal flat shoes with small bows, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -849,33 +827,25 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-homeowner-man-v1",
-   "name": "Char_HomeownerMan_v1",
+   "id": "npc-char-homeowner-man-v2",
+   "name": "Char_HomeownerMan_v2",
    "kind": "model",
-   "prompt": "friendly suburban homeowner man character, medium warm skin, short neat black hair and a trimmed beard, relaxed smiling face with large expressive eyes, sky-blue polo shirt with a white collar, chest pocket and two buttons, khaki shorts with belt loops and a brown belt, bare lower legs with white crew socks, chunky white-and-red sneakers with laces, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "friendly suburban homeowner man character, medium warm skin, short neat black hair and a trimmed beard, relaxed smiling face with large expressive eyes, sky-blue polo shirt with a white collar, chest pocket and two buttons, khaki shorts with belt loops and a brown belt, bare lower legs with white crew socks, chunky white-and-red sneakers with laces, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -889,33 +859,25 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-kid-v1",
-   "name": "Char_Kid_v1",
+   "id": "npc-char-kid-v2",
+   "name": "Char_Kid_v2",
    "kind": "model",
-   "prompt": "playful kid character about eight years old with child proportions and a proportionally bigger head, warm brown skin, short black hair under a backwards green baseball cap, huge grin with one missing tooth, big sparkling eyes, bright green t-shirt with a white lightning stripe, orange shorts, small purple backpack with straps over both shoulders and a front pocket, chunky red-and-white sneakers with velcro straps, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "playful kid character about eight years old with child proportions and a proportionally bigger head, warm brown skin, short black hair under a backwards green baseball cap, huge grin with one missing tooth, big sparkling eyes, bright green t-shirt with a white lightning stripe, orange shorts, small purple backpack with straps over both shoulders and a front pocket, chunky red-and-white sneakers with velcro straps, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     2.4,
     4.0,
@@ -929,33 +891,25 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-jogger-v1",
-   "name": "Char_Jogger_v1",
+   "id": "npc-char-jogger-v2",
+   "name": "Char_Jogger_v2",
    "kind": "model",
-   "prompt": "athletic woman jogger character, light skin, long blonde ponytail with a pink hair tie swinging behind her head, determined cheerful face with large eyes and a pink sweat headband, hot pink racerback running tank top with white trim, black running leggings with a teal side stripe, white ankle socks, chunky coral-orange running shoes with white soles and laces, small fitness watch on the left wrist as part of arm_l, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "athletic woman jogger character, light skin, long blonde ponytail with a pink hair tie swinging behind her head, determined cheerful face with large eyes and a pink sweat headband, hot pink racerback running tank top with white trim, black running leggings with a teal side stripe, white ankle socks, chunky coral-orange running shoes with white soles and laces, small fitness watch on the left wrist as part of arm_l, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -969,33 +923,25 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-mail-carrier-v1",
-   "name": "Char_MailCarrier_v1",
+   "id": "npc-char-mail-carrier-v2",
+   "name": "Char_MailCarrier_v2",
    "kind": "model",
-   "prompt": "friendly mail carrier character, deep brown skin, short black hair under a navy-blue postal cap with a light blue brim, warm smiling face with large expressive eyes, light blue short-sleeve uniform shirt with navy collar, chest pockets and a blank round badge patch, navy trousers with a light stripe, big tan canvas mail satchel on a wide strap worn diagonally across the torso resting at the hip with white envelopes peeking from the flap, chunky black walking shoes, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "friendly mail carrier character, deep brown skin, short black hair under a navy-blue postal cap with a light blue brim, warm smiling face with large expressive eyes, light blue short-sleeve uniform shirt with navy collar, chest pockets and a blank round badge patch, navy trousers with a light stripe, big tan canvas mail satchel on a wide strap worn diagonally across the torso resting at the hip with white envelopes peeking from the flap, chunky black walking shoes, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -1009,33 +955,25 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
-   "id": "npc-char-shopkeeper-v1",
-   "name": "Char_Shopkeeper_v1",
+   "id": "npc-char-shopkeeper-v2",
+   "name": "Char_Shopkeeper_v2",
    "kind": "model",
-   "prompt": "jolly shopkeeper character, warm medium skin, short black hair with a neat side part, round black glasses, big welcoming smile and rosy cheeks, royal blue button-up shirt with rolled sleeves, long cream shop apron with a front pocket, blue waist ties and a small teal droplet emblem on the chest, charcoal trousers, chunky brown leather shoes, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as separate named parts: head, torso, arm_l, arm_r, hand_l, hand_r, leg_l, leg_r, foot_l, foot_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm includes sleeve, upper arm and forearm ending at the wrist, each hand is a separate chunky hand with fingers, each leg includes thigh and shin ending at the ankle, each foot is a separate shoe, moving parts clearly separated with small gaps at neck, shoulders, wrists, hips and ankles so every part can rotate independently for a walk animation",
+   "prompt": "jolly shopkeeper character, warm medium skin, short black hair with a neat side part, round black glasses, big welcoming smile and rosy cheeks, royal blue button-up shirt with rolled sleeves, long cream shop apron with a front pocket, blue waist ties and a small teal droplet emblem on the chest, charcoal trousers, chunky brown leather shoes, full body visible head to feet, standing upright in a relaxed neutral A-pose, arms hanging slightly away from the body with clear air gaps between arms and torso, legs straight and slightly apart with a clear gap between them, front of the body facing forward toward the viewer, chunky vibrant cartoon game character with big rounded proportions (large head, sturdy torso, thick limbs), rich hand-painted texture detail with fabric folds, seams, stitching and soft shading, glossy stylized finish, single character only, empty hands holding nothing, no props, no text, no logo, built as exactly 6 separate named parts (Roblox 8-part cap): head, torso, arm_l, arm_r, leg_l, leg_r, where head includes hair, face and any hat, torso includes the whole outfit top and hips, each arm is ONE part including sleeve, upper arm, forearm and chunky hand with fingers, each leg is ONE part including thigh, shin and shoe, moving parts clearly separated with small gaps at neck, shoulders and hips so every part can rotate independently for a walk animation",
    "size": [
     3,
     5.6,
@@ -1049,26 +987,18 @@
     "torso",
     "arm_l",
     "arm_r",
-    "hand_l",
-    "hand_r",
     "leg_l",
-    "leg_r",
-    "foot_l",
-    "foot_r"
+    "leg_r"
    ],
    "pivotNotes": {
     "head": "neck pivot at base of head: yaw look-around + nod; hair/face/hat are part of head",
     "torso": "root of body: bob/lean with walk cycle; outfit layers (vest/apron/dress/straps) part of torso",
-    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l",
-    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise",
-    "hand_l": "wrist pivot at top of hand: follows arm_l swing + small lag flop",
-    "hand_r": "wrist pivot at top of hand: follows arm_r swing + small lag flop",
-    "leg_l": "hip pivot at top of leg: walk swing forward/back",
-    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l",
-    "foot_l": "ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
-    "foot_r": "ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
+    "arm_l": "shoulder pivot at top of arm: swing forward/back opposite leg_l; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_l swing + small lag flop",
+    "arm_r": "shoulder pivot at top of arm: swing forward/back opposite leg_r; wave raise; hand merged into arm (8-part cap): wrist pivot at top of hand: follows arm_r swing + small lag flop",
+    "leg_l": "hip pivot at top of leg: walk swing forward/back; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_l, flattens on ground contact",
+    "leg_r": "hip pivot at top of leg: walk swing opposite leg_l; foot/shoe merged into leg (8-part cap): ankle pivot at top of shoe: follows leg_r, flattens on ground contact"
    },
-   "animation": "walk cycle limb swing (arms opposite legs, hands/feet follow with lag), idle bob/breathing, wave, seated pedal for kid; code poses named segmentParts around shoulder/hip/neck/wrist/ankle pivots"
+   "animation": "walk cycle limb swing (arms opposite legs), idle bob/breathing, wave, seated pedal for kid; code poses 6 named segmentParts (head/torso/arm_l/arm_r/leg_l/leg_r, hands merged into arms, feet into legs - Roblox 8-part cap, was 10 groups -> Body1 1-part fallback) around shoulder/hip/neck pivots. Plugin SEGMENT EXISTING MODELS can re-segment the existing _v1 mesh into these 6 groups without regenerating."
   },
   {
    "game": "Pressure Wash",
