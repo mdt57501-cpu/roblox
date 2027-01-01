@@ -1,0 +1,91 @@
+.5
+					end
+				else
+					chev.l.Transparency = 1; chev.r.Transparency = 1
+				end
+			end
+		else
+			objDist.Text = ""
+			for _, chev in ipairs(arrows) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
+		end
+		-- minimap (player-centred, north-up, 220 stud range)
+		if hrp and mapCard.Visible then
+			local range = 220
+			local function plot(pos)
+				local dx = clamp((pos.X - hrp.Position.X) / range, -0.5, 0.5)
+				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
+				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
+			end
+			mapPlayer.Position = UDim2.fromOffset(68, 66)
+			local cam = workspace.CurrentCamera
+			if cam then
+				local lv = cam.CFrame.LookVector
+				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
+			end
+			if tgt then
+				mapTarget.Visible = true
+				mapTarget.Position = plot(tgt)
+			else
+				mapTarget.Visible = false
+			end
+			for i, d in ipairs(mapMarks) do
+				local lm = landmarks[i]
+				if lm then
+					d.Visible = true
+					d.Position = plot(lm.pos)
+				else
+					d.Visible = false
+				end
+			end
+		end
+		-- hired helpers follow in formation (role = slot), bobbing walk
+		if hrp then
+			local slot = 0
+			for _, h in pairs(hired) do
+				slot += 1
+				if h.helper then
+					local side = (slot - 2) * 3.4
+					local back = 4.5 + (slot % 2) * 1.6
+					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
+					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
+					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
+						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
+					for _, part in pairs(h.helper.parts) do
+						local off = part:GetAttribute("off")
+						if not off then
+							off = part.Position
+							part:SetAttribute("off", off)
+						end
+						part.CFrame = face * CFrame.new(off)
+					end
+				end
+			end
+		end
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		if nearNpc then
+			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if tickN % 60 == 0 then syncHelpers() end
+		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()

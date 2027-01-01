@@ -1,0 +1,1833 @@
+, bx, 6.05, rz, 1.15, 0.55, 0.7, C.metal, Enum.Material.Metal, 0,
+        { name = "Deep6BrushFerrule", query = false, refl = 0.35 })
+      box(m, bx, 6.95, rz, 1.3, 1.3, 0.8, c, Enum.Material.Fabric, 0,
+        { name = "Deep6BrushBristle", query = false, refl = 0.25 })
+      box(m, bx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, -16,
+        { name = "Deep6RackLabel", query = false })
+    end
+  end
+  sign(m, rx, 8.6, rz + 0.6, 11, 1.9, 180, "BRUSHES", "1 roller - 2 brush (trim)",
+    Color3.fromRGB(0,140,150), C.white)
+  -- paint waterfall: tilted giant can pouring a glossy ribbon
+  local px, pz = wx - 17, wz - 3
+  P(m, Vector3.new(6.4, 4.6, 4.6), CFrame.new(px, 11.5, pz)
+      * CFrame.Angles(0, 0, math.rad(118)),
+    C.white, Enum.Material.Metal,
+    { name = "Deep6PourCan", shape = Enum.PartType.Cylinder, query = false, shadow = true, refl = 0.3 })
+  P(m, Vector3.new(2.4, 4.85, 4.85), CFrame.new(px, 11.5, pz)
+      * CFrame.Angles(0, 0, math.rad(118)),
+    Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+    { name = "Deep6PourBand", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  for i = 0, 6 do
+    P(m, Vector3.new(1.5 - i * 0.1, 2.2, 1.5 - i * 0.1),
+      CFrame.new(px + 3.6 + i * 0.32, 9.6 - i * 1.35, pz),
+      Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+      { name = "Deep6PourRibbon", shape = Enum.PartType.Ball, query = false, refl = 0.45 })
+  end
+  P(m, Vector3.new(0.18, 8.5, 8.5), CFrame.new(px + 6, 0.34, pz) * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(226,52,44), Enum.Material.SmoothPlastic,
+    { name = "Deep6PourPool", shape = Enum.PartType.Cylinder, query = false, refl = 0.5 })
+  box(m, px - 2.5, 5.5, pz, 0.8, 11, 0.8, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6PourPost", collide = true })
+  -- lane dots spawn(0,64) -> board(24,46), south edge
+  for i = 0, 8 do
+    local t = i / 8
+    P(m, Vector3.new(0.14, 1.7, 1.7),
+      CFrame.new(1.5 + 21 * t, 0.42, 67.5 - 17 * t) * CFrame.Angles(0, 0, math.rad(90)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep6LaneDot", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  end
+  -- drop cloth + splatters under the demo wall
+  box(m, wx + 2, 0.3, wz + 6.5, 17, 0.14, 8, Color3.fromRGB(226,220,204),
+    Enum.Material.Fabric, 3, { name = "Deep6DropCloth", collide = true, query = false })
+  for i = 1, 12 do
+    local ang = i * 2.39
+    P(m, Vector3.new(0.1, 0.9 + (i % 3) * 0.4, 0.9 + (i % 3) * 0.4),
+      CFrame.new(wx + 2 + math.cos(ang) * 6.5, 0.42, wz + 6.5 + math.sin(ang) * 3)
+        * CFrame.Angles(0, 0, math.rad(90)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep6Splatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  end
+end
+
+-- DEEP7 detail: right foreground empty vs COLOR LAB left.
+-- PREP STATION hero: tape tower, drop-cloth table, ladder-shelf
+-- of cans, brush jar. Off walk lane, masses collide.
+function CONFIG.buildDeep7(parent)
+  local m = model(parent, "Deep7")
+  local cx, cz = 31, 46 -- LOOP3 clear of lane/board
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  box(m, cx, 0.5, cz, 20, 1, 14, C.concrete, Enum.Material.Concrete, 0,
+    { name = "Deep7PrepBase", collide = true, shadow = true, tex = "concrete" })
+  -- drop-cloth table: cloth drape + splatters + tray + roller rest
+  box(m, cx - 4, 3.4, cz + 2, 11, 0.6, 6, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep7TableTop", collide = true, shadow = true })
+  for _, dx in ipairs({ -8.6, 0.6 }) do for _, dz in ipairs({ -0.4, 4.4 }) do
+    box(m, cx + dx, 1.7, cz + dz, 0.7, 3.4, 0.7, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7TableLeg", collide = true })
+  end end
+  box(m, cx - 4, 3.85, cz + 2, 11.6, 0.35, 6.6, Color3.fromRGB(246,242,230),
+    Enum.Material.Fabric, 0, { name = "Deep7DropCloth", query = false })
+  for i = 1, 16 do
+    P(m, Vector3.new(1.1, 0.22, 1.1),
+      CFrame.new(cx - 9 + (i * 37 % 10), 4.12, cz - 0.6 + (i * 23 % 5)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep7Splatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.35 })
+  end
+  box(m, cx - 7.5, 4.5, cz + 2, 4.6, 0.9, 3.4, Color3.fromRGB(52,54,58),
+    Enum.Material.Metal, 0, { name = "Deep7Tray", collide = true })
+  box(m, cx - 7.5, 5.05, cz + 2, 4.1, 0.25, 2.9, Color3.fromRGB(0,190,200),
+    Enum.Material.SmoothPlastic, 0, { name = "Deep7TrayPaint", query = false, refl = 0.5 })
+  -- tape tower: stacked tape rolls on a pole (prep = tape first)
+  box(m, cx + 6.5, 6, cz - 3, 0.65, 12, 0.65, C.metal, Enum.Material.Metal, 0,
+    { name = "Deep7TapePole", collide = true })
+  for i = 0, 5 do
+    P(m, Vector3.new(1.5, 4.4 - i * 0.28, 4.4 - i * 0.28),
+      CFrame.new(cx + 6.5, 2.2 + i * 1.75, cz - 3) * CFrame.Angles(0, 0, math.rad(90)),
+      i % 2 == 0 and Color3.fromRGB(70,160,240) or Color3.fromRGB(246,242,230),
+      Enum.Material.SmoothPlastic,
+      { name = "Deep7TapeRoll", shape = Enum.PartType.Cylinder, collide = true, refl = 0.3 })
+    P(m, Vector3.new(1.65, 1.7, 1.7),
+      CFrame.new(cx + 6.5, 2.2 + i * 1.75, cz - 3) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(180,140,96), Enum.Material.Cardboard,
+      { name = "Deep7TapeCore", shape = Enum.PartType.Cylinder, query = false })
+  end
+  -- can shelf: 2 shelves x 4 labeled cans + brush jar
+  for _, sy in ipairs({ 5.2, 8.6 }) do
+    box(m, cx + 1, sy, cz - 5.4, 12, 0.55, 2.6, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7Shelf", collide = true, shadow = true })
+    for i = 0, 3 do
+      local px = cx - 3.4 + i * 2.95
+      P(m, Vector3.new(2.5, 2.1, 2.1), CFrame.new(px, sy + 1.55, cz - 5.4) * CFrame.Angles(0, 0, math.rad(90)),
+        cols[(i + (sy > 6 and 2 or 0)) % 6 + 1], Enum.Material.Metal,
+        { name = "Deep7ShelfCan", shape = Enum.PartType.Cylinder, collide = true, refl = 0.35 })
+      box(m, px, sy + 1.55, cz - 4.28, 1.7, 1.15, 0.14, C.white,
+        Enum.Material.SmoothPlastic, 0, { name = "Deep7CanLabel", query = false })
+    end
+  end
+  for _, dx in ipairs({ -5.2, 7.2 }) do
+    box(m, cx + dx, 5.4, cz - 5.4, 0.65, 10.8, 0.65, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7ShelfPost", collide = true })
+  end
+  P(m, Vector3.new(2.6, 2.3, 2.3), CFrame.new(cx + 1.5, 5.3, cz + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(170,225,255), Enum.Material.Glass,
+    { name = "Deep7BrushJar", shape = Enum.PartType.Cylinder, collide = true, transp = 0.4 })
+  for i = 0, 4 do
+    box(m, cx + 0.7 + i * 0.45, 7.6, cz + 3.6, 0.32, 3.6, 0.32, C.wood,
+      Enum.Material.Wood, (i - 2) * 7, { name = "Deep7BrushHandle", query = false })
+    box(m, cx + 0.7 + i * 0.45 + (i - 2) * 0.22, 9.6, cz + 3.6, 0.62, 1.0, 0.4,
+      cols[i % 6 + 1], Enum.Material.Fabric, (i - 2) * 7,
+      { name = "Deep7BrushTip", query = false, refl = 0.3 })
+  end
+  sign(m, cx, 13.2, cz - 4.6, 18, 2.8, 180, "PREP STATION",
+    "tape - cloth - dip - roll", Color3.fromRGB(0,140,150), C.white)
+end
+
+local function buildHub()
+	local parent = world
+	lotGround(parent, 520, 420, 7)
+	local _dok, _derr = pcall(spawnDensity, parent); if not _dok then warn("[spawn-fix] density failed, hub continues", _derr) end
+	-- streets: cross roads + sidewalks + curbs + crosswalks
+	for i = 0, 7 do -- DEEP4 segmented hub streets (crisp asphalt tex)
+		box(parent, -227.5 + i * 65, 0.05, 96, 65, 0.2, 20, C.asphalt, Enum.Material.Asphalt, 0,
+			{ name = "StreetEW", collide = true, tex = "asphalt", texFaces = "Top" })
+	end
+	for i = 0, 6 do
+		box(parent, 110, 0.05, -180 + i * 60, 20, 0.2, 60, C.asphalt, Enum.Material.Asphalt, 0,
+			{ name = "StreetNS", collide = true, tex = "asphalt", texFaces = "Top" })
+	end
+	for i = -12, 12 do
+		box(parent, i * 20, 0.17, 96, 7, 0.06, 0.8, Color3.fromRGB(226, 206, 120),
+			Enum.Material.SmoothPlastic, 0, { query = false })
+	end
+	for _, sz in ipairs({ 84.5, 107.5 }) do
+		for i = 0, 7 do -- DEEP4 segmented sidewalks (crisp concrete)
+			box(parent, -227.5 + i * 65, 0.16, sz, 65, 0.32, 3.6, C.concrete, Enum.Material.Concrete, 0,
+				{ name = "Sidewalk", collide = true, tex = "concrete", texFaces = "Top" })
+		end
+	end
+	for i = 0, 5 do
+		box(parent, 96 + i * 0.1, 0.17, 88 + i * 3.2, 9, 0.06, 1.7, C.white,
+			Enum.Material.SmoothPlastic, 0, { name = "Crosswalk", query = false })
+	end
+	buildShop(parent)
+	-- job board plaza: paved circle, board, benches, planters, fountain
+	local plaza = model(parent, "JobPlaza")
+	P(plaza, Vector3.new(0.35, 64, 64), CFrame.new(24, 0.18, 40) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
+		{ name = "PlazaPaving", shape = Enum.PartType.Cylinder, collide = true })
+	for i = 0, 7 do
+		local a = i * math.pi / 4
+		box(plaza, 24 + math.cos(a) * 16, 0.42, 40 + math.sin(a) * 16, 15, 0.12, 0.5,
+			C.concreteDark, Enum.Material.Concrete, -math.deg(a), { query = false })
+	end
+	for i = 0, 15 do -- DETAIL R2: palette tile ring in the plaza paving
+		local a = i * math.pi / 8
+		box(plaza, 24 + math.cos(a) * 21, 0.42, 40 + math.sin(a) * 21, 4.6, 0.1, 2.2,
+			color3(PALETTE[i % #PALETTE + 1].id), Enum.Material.SmoothPlastic,
+			-math.deg(a), { name = "PlazaTile", query = false, refl = 0.12 })
+	end
+	sign(plaza, HUB_BOARD_POS.x, 7.4, HUB_BOARD_POS.z - 6, 17, 5.6, 180, -- round 2: was 24x8, filled spawn view
+		"JOB BOARD", "pick a job -- we send you to the site", Color3.fromRGB(20, 140, 90), C.white)
+	for i = 0, 7 do -- scalloped awning over the board (market read)
+		local awnC = (i % 2 == 0) and Color3.fromRGB(255, 110, 168) or C.white
+		box(plaza, HUB_BOARD_POS.x - 7.4 + i * 2.1, 10.6, HUB_BOARD_POS.z - 4.6, 2.1, 0.22, 3.4, awnC,
+			Enum.Material.Fabric, 0, { name = "BoardAwning", query = false })
+		P(plaza, Vector3.new(1.8, 1.8, 1.8),
+			CFrame.new(HUB_BOARD_POS.x - 7.4 + i * 2.1, 10.15, HUB_BOARD_POS.z - 3.1),
+			awnC, Enum.Material.Fabric, { name = "BoardScallop", shape = Enum.PartType.Ball, query = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		box(plaza, HUB_BOARD_POS.x + sx * 7.5, 2.2, HUB_BOARD_POS.z - 6, 0.8, 4.6, 0.8,
+			C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
+	end
+	-- round 3: pinned job cards so the board reads as a working board
+	for i = 0, 5 do
+		box(plaza, HUB_BOARD_POS.x - 5.2 + (i % 3) * 5.2, 6.2 - math.floor(i / 3) * 2.1,
+			HUB_BOARD_POS.z - 5.55, 3.8, 1.6, 0.1,
+			({ Color3.fromRGB(250, 246, 232), Color3.fromRGB(214, 238, 220),
+				Color3.fromRGB(252, 232, 196) })[i % 3 + 1],
+			Enum.Material.SmoothPlastic, (i * 11) % 9 - 4, { name = "JobCardPin", query = false })
+		P(plaza, Vector3.new(0.34, 0.34, 0.34),
+			CFrame.new(HUB_BOARD_POS.x - 5.2 + (i % 3) * 5.2, 6.9 - math.floor(i / 3) * 2.1,
+				HUB_BOARD_POS.z - 5.45),
+			C.red, Enum.Material.SmoothPlastic, { name = "CardPin", shape = Enum.PartType.Ball, query = false })
+	end
+	-- round 3 rank ladder + podium (progression visible in-world)
+	sign(plaza, 52, 7.2, 18, 15, 5.4, 180, "RANK LADDER",
+		"Rookie - Painter - Pro Painter\nCrew Lead - Master Painter - Crew Chief\nfinish jobs to climb",
+		Color3.fromRGB(96, 64, 120), C.white)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(plaza, 52 + sx * 6.4, 2.2, 18, 0.8, 4.6, 0.8, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "RankPost", collide = true })
+	end
+	for i, step in ipairs({ { 47, 1.6, Color3.fromRGB(176, 116, 64) },
+		{ 52, 2.6, Color3.fromRGB(240, 200, 80) }, { 57, 1.1, Color3.fromRGB(196, 200, 206) } }) do
+		box(plaza, step[1], step[2] / 2 + 0.35, 24, 4.6, step[2], 4.6, step[3],
+			Enum.Material.SmoothPlastic, 0, { name = "Podium", collide = true, shadow = true, refl = 0.15 })
+		P(plaza, Vector3.new(1.5, 1.7, 1.5), CFrame.new(step[1], step[2] + 1.55, 24),
+			step[3], Enum.Material.Metal, { name = "TrophyCup", mesh = "cone", refl = 0.4 })
+		P(plaza, Vector3.new(0.5, 0.9, 0.5), CFrame.new(step[1], step[2] + 0.75, 24)
+			* CFrame.Angles(0, 0, math.rad(90)), step[3], Enum.Material.Metal,
+			{ name = "TrophyStem", shape = Enum.PartType.Cylinder })
+	end
+
+	-- WAVE2: one trophy + plaque per career rank by the podium.
+	for i, rn in ipairs({ "Rookie", "Painter", "Pro Painter", "Crew Lead", "Master Painter", "Crew Chief" }) do
+		local tx = 36 + i * 5.6
+		local metal = i >= 5 and Color3.fromRGB(240, 204, 96)
+			or i >= 3 and Color3.fromRGB(198, 204, 212) or Color3.fromRGB(196, 138, 82)
+		P(plaza, Vector3.new(2.2, 1.4 + i * 0.35, 2.2), CFrame.new(tx, (1.4 + i * 0.35) / 2 + 0.35, 12),
+			C.trim, Enum.Material.Marble, { name = "Wave2RankPlinth", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(plaza, Vector3.new(1.1 + i * 0.12, 1.5 + i * 0.22, 1.1 + i * 0.12),
+			CFrame.new(tx, 1.75 + i * 0.35 + 0.95 + i * 0.11, 12), metal, Enum.Material.Metal,
+			{ name = "Wave2RankTrophy", mesh = "cone", query = false, refl = 0.4 })
+		sign(plaza, tx, 1.1, 14.8, 5.2, 1.5, 180, rn, nil, color3("navy"), C.white)
+	end
+	-- fountain: basin ring, column, upper bowl, water discs
+	P(plaza, Vector3.new(2.2, 15, 15), CFrame.new(-34, 1.1, 44) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(plaza, Vector3.new(0.4, 13.4, 13.4), CFrame.new(-34, 2.05, 44) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(104, 152, 182), Enum.Material.Glass,
+		{ name = "FountainWater", shape = Enum.PartType.Cylinder, transp = 0.22, refl = 0.5, query = false })
+	P(plaza, Vector3.new(4.6, 1.6, 1.6), CFrame.new(-34, 4.2, 44) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { shape = Enum.PartType.Cylinder, shadow = true })
+	P(plaza, Vector3.new(1.0, 7.5, 7.5), CFrame.new(-34, 6.7, 44) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true })
+	P(plaza, Vector3.new(0.3, 6.6, 6.6), CFrame.new(-34, 7.05, 44) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(104, 152, 182), Enum.Material.Glass,
+		{ shape = Enum.PartType.Cylinder, transp = 0.22, refl = 0.5, query = false })
+	for i = 0, 3 do -- benches + planters around plaza
+		local a = i * math.pi / 2 + 0.4
+		local bx, bz = 24 + math.cos(a) * 25, 40 + math.sin(a) * 25
+		box(plaza, bx, 1.5, bz, 8, 0.4, 2.2, C.wood, Enum.Material.WoodPlanks, -math.deg(a) + 90,
+			{ name = "Bench", collide = true, shadow = true })
+		box(plaza, bx, 2.9, bz, 8, 1.6, 0.35, C.wood, Enum.Material.WoodPlanks, -math.deg(a) + 90,
+			{ query = false })
+		local px, pz = 24 + math.cos(a + 0.78) * 28, 40 + math.sin(a + 0.78) * 28
+		P(plaza, Vector3.new(2.6, 6.4, 6.4), CFrame.new(px, 1.3, pz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(154, 96, 76), Enum.Material.Brick,
+			{ name = "Planter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		makeBush(plaza, px, pz, 1.25)
+	end
+	-- DETAIL R1 (2026-12-31): spawn foreground was flat lawn + board
+	-- back. Paved entry walk spawn->plaza with edging, flower beds,
+	-- lamps, welcome sign facing spawn, swatch-post row, can pyramid.
+	do
+		local entry = model(parent, "EntryWalk")
+		for i = 0, 7 do
+			local t = i / 7
+			local px, pz = 0 + (20 - 0) * t, 66 + (46 - 66) * t
+			box(entry, px, 0.22, pz, 7.5, 0.3, 3.4, Color3.fromRGB(196, 188, 172),
+				Enum.Material.Concrete, -45, { name = "EntrySlab", collide = true })
+			box(entry, px, 0.4, pz, 7.5, 0.08, 0.5, C.concreteDark,
+				Enum.Material.Concrete, -45, { query = false })
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			for i = 0, 5 do
+				local t = i / 5
+				local px = 0 + 20 * t + side * 6.5
+				local pz = 66 - 20 * t + side * 6.5
+				box(entry, px, 0.35, pz, 5.5, 0.7, 3.2, Color3.fromRGB(92, 66, 44),
+					Enum.Material.Ground, -45, { name = "EntryBed", collide = true })
+				-- WAVE5: timber rim + dark soil inset (beds read as troughs)
+				box(entry, px, 0.76, pz, 5.9, 0.2, 3.6, C.woodDark, Enum.Material.Wood, -45,
+					{ name = "Wave5EntryBedRim", query = false })
+				box(entry, px, 0.84, pz, 5.0, 0.12, 2.7, Color3.fromRGB(64, 48, 34), Enum.Material.Ground, -45,
+					{ name = "Wave5EntryBedSoil", query = false })
+				makeBush(entry, px, pz, 0.7)
+				for k = 0, 3 do
+					local cols = { Color3.fromRGB(214, 120, 150), Color3.fromRGB(232, 196, 104),
+						Color3.fromRGB(196, 110, 76), Color3.fromRGB(238, 226, 196) }
+					P(entry, Vector3.new(0.5, 0.5, 0.5),
+						CFrame.new(px - 1.6 + k * 1.05, 1.0, pz + (k % 2) * 0.7 - 0.35),
+						cols[(i + k) % 4 + 1], Enum.Material.SmoothPlastic,
+						{ name = "FlowerHead", shape = Enum.PartType.Ball, query = false })
+				end
+			end
+		end
+		makeStreetlight(entry, -8, 58, 1)
+		makeStreetlight(entry, 30, 58, 1)
+		sign(entry, 2, 6.4, 74, 20, 4.2, 180, "TRUECOAT PAINTING",
+			"JOBS button or hold E at the board", Color3.fromRGB(38, 58, 74), C.white)
+		for _, sx in ipairs({ -1, 1 }) do
+			box(entry, 2 + sx * 8.6, 2.2, 74, 0.7, 4.4, 0.7, C.woodDark,
+				Enum.Material.Wood, 0, { collide = true })
+		end
+		-- color swatch posts lining the plaza edge (the palette, physical)
+		for i, c in ipairs(PALETTE) do
+			local px = -14 + (i - 1) * 4.2
+			box(entry, px, 1.5, 72, 0.4, 3, 0.4, C.woodDark, Enum.Material.Wood, 0,
+				{ collide = true })
+			box(entry, px, 3.6, 72, 2.6, 2.6, 0.3, color3(c.id),
+				Enum.Material.SmoothPlastic, 0, { name = "SwatchPost", shadow = true, refl = 0.15 })
+		end
+		-- paint-can pyramid by the board
+		local canIds = { "sage", "brick_red", "butter", "teal", "navy", "cream" }
+		for i, id in ipairs(canIds) do
+			paintCan(entry, 40 + (i - 1) % 3 * 2.4, 0.35 + math.floor((i - 1) / 3) * 1.8,
+				52, id, 1.25)
+		end
+		box(entry, 42.4, 0.18, 52, 9, 0.36, 4.5, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "CanPallet", collide = true })
+	end
+	-- DETAIL D3 (round 2): spawn midground dressing -- trees framing
+	-- the board, puddles, a ladder + drop cloth by the plaza edge so
+	-- the verb reads before the first job.
+	do
+		local fg = model(parent, "SpawnForeground")
+		makeTree(fg, 44, 24, 1.0, false)
+		makeTree(fg, -30, 18, 1.1, false)
+		for _, pud in ipairs({ { 6, 36, 6.5 }, { 34, 58, 5 }, { -16, 44, 5.5 } }) do
+			P(fg, Vector3.new(0.12, pud[3], pud[3] * 0.72),
+				CFrame.new(pud[1], 0.1, pud[2]) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(96, 140, 170), Enum.Material.Glass,
+				{ name = "Puddle", shape = Enum.PartType.Cylinder, transp = 0.35, refl = 0.6, query = false })
+		end
+		box(fg, 48, 0.14, 44, 12, 0.12, 7, Color3.fromRGB(226, 220, 204),
+			Enum.Material.Fabric, 6, { name = "DropCloth", collide = true, query = false })
+		paintCan(fg, 45, 0.35, 42, "sage", 1.2)
+		paintCan(fg, 47.2, 0.35, 45.5, "white", 1.0)
+		ladder(fg, 52, 40, 90, 10, Vector3.new(52, 9, 40))
+		-- WAVE3 spawn-eye pass: palette pennant string over the entry
+		-- walk + paint splatters at the walk edge (verb color in the
+		-- first view; beds read as troughs in the part-data render).
+		for _, pp in ipairs({ { -2, 54 }, { 24, 38 } }) do
+			P(fg, Vector3.new(0.45, 11, 0.45), CFrame.new(pp[1], 5.5, pp[2]),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "Wave3SpawnPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		end
+		for i = 0, 10 do -- string segments
+			local t0, t1 = i / 11, (i + 1) / 11
+			local ax, az = -2 + 26 * t0, 54 - 16 * t0
+			local bx, bz = -2 + 26 * t1, 54 - 16 * t1
+			local ay = 10.8 - math.sin(t0 * math.pi) * 1.6
+			local by = 10.8 - math.sin(t1 * math.pi) * 1.6
+			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2 + (by - ay) ^ 2)
+			P(fg, Vector3.new(0.07, 0.07, len),
+				CFrame.lookAt(Vector3.new((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2),
+					Vector3.new(bx, by, bz)),
+				C.black, Enum.Material.SmoothPlastic,
+				{ name = "Wave3SpawnString", query = false })
+		end
+		for i = 0, 11 do
+			local t = i / 11
+			local px, pz = -2 + 26 * t, 54 - 16 * t
+			local py = 10.8 - math.sin(t * math.pi) * 1.6
+			box(fg, px, py - 0.4, pz, 0.95, 0.75, 0.1, color3(PALETTE[i % #PALETTE + 1].id),
+				Enum.Material.Fabric, -36, { name = "Wave3SpawnPennant", query = false })
+			-- WAVE5: diamond tip under each flag (rectangles read as cards)
+			local tip = box(fg, px, py - 0.95, pz, 0.62, 0.62, 0.09, color3(PALETTE[i % #PALETTE + 1].id),
+				Enum.Material.Fabric, -36, { name = "Wave5PennantTip", query = false })
+			tip.CFrame = tip.CFrame * CFrame.Angles(0, 0, math.rad(45))
+		end
+		for i, id in ipairs({ "sage", "brick_red", "butter", "teal", "navy" }) do
+			P(fg, Vector3.new(0.1, 2.2 - i * 0.25, 1.7 - i * 0.2),
+				CFrame.new(3 + i * 3.4, 0.42, 61 - i * 3.1) * CFrame.Angles(0, 0, math.rad(90)),
+				color3(id), Enum.Material.SmoothPlastic,
+				{ name = "Wave3SpawnSplatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.2 })
+		end
+	end
+	-- hold-E prompts at board + shop door open the panels (no letter
+	-- keys for core actions; JOBS/SHOP buttons do the same)
+	addPrompt(promptAnchor(plaza, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z + 2, "JobBoardPrompt"),
+		"Open job board", "Pick a job -- we send you to the site", function(player)
+			R.OpenPanel:FireClient(player, "jobs")
+		end, 0.45)
+	addPrompt(promptAnchor(parent, CONFIG.ShopPos.X, 3, CONFIG.ShopPos.Z + 14, "ShopPrompt"),
+		"Open shop", "TrueCoat Paint Supply", function(player)
+			R.OpenPanel:FireClient(player, "shop")
+		end, 0.45)
+	-- truck yard east of shop
+	box(parent, 52, 0.1, -52, 96, 0.24, 74, Color3.fromRGB(168, 170, 172), Enum.Material.Concrete, 0,
+		{ name = "TruckYard", collide = true })
+	for i = 0, 4 do
+		box(parent, 14 + i * 19, 0.26, -52, 0.5, 0.06, 66, C.white, Enum.Material.SmoothPlastic, 0,
+			{ query = false })
+	end
+	buildPaintTruck(parent, 34, -48, 0)
+	buildPaintTruck(parent, 72, -56, 180)
+	paintTrayStation(parent, -18, 26, 20, "sage", "white", nil) -- round 2: was (-6,62), a grey block in the spawn view
+	-- deco houses across the street (south) + east storefront row
+	makeHouse(parent, -120, 152, 180, { w = 44, d = 36, h = 20,
+		wall = color3("butter"), roof = Color3.fromRGB(104, 88, 78), porch = true,
+		shutter = color3("teal"), name = "DecoHouseA" })
+	makeHouse(parent, -40, 156, 180, { w = 50, d = 38, h = 23,
+		wall = color3("slate_blue"), roof = Color3.fromRGB(76, 80, 88), porch = true, garage = true,
+		shutter = color3("white"), name = "DecoHouseB" })
+	makeHouse(parent, 170, 150, 180, { w = 46, d = 36, h = 21,
+		wall = color3("terracotta"), roof = Color3.fromRGB(92, 76, 66), porch = true,
+		shutter = color3("cream"), name = "DecoHouseC" })
+	makeHouse(parent, 190, -40, -90, { w = 48, d = 38, h = 22,
+		wall = color3("sage"), roof = Color3.fromRGB(88, 82, 80), porch = true, garage = true,
+		shutter = color3("white"), name = "DecoHouseD" })
+
+	-- WAVE2 D2: deco-house surroundings (driveways, mailboxes, hedges,
+	-- porch planters) so hub houses sit in yards, not on lawn.
+	for _, hh in ipairs({ { -120, 152 }, { -40, 156 }, { 170, 150 } }) do
+		box(parent, hh[1] + 14, 0.14, hh[2] - 30, 13, 0.24, 26, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "Wave2DecoDriveway", collide = true })
+		makeMailbox(parent, hh[1] - 16, hh[2] - 42, 180)
+		for i = 0, 3 do makeBush(parent, hh[1] - 18 + i * 9, hh[2] - 24, 0.95) end
+		paintCan(parent, hh[1] - 8, 0.35, hh[2] - 26, "sage", 1.1)
+	end
+	box(parent, 158, 0.14, -26, 26, 0.24, 13, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "Wave2DecoDriveway", collide = true })
+	makeMailbox(parent, 146, -62, 90)
+	for i = 0, 3 do makeBush(parent, 164, -58 + i * 9, 0.95) end
+	-- reserved future lots (grassed, stakes, lumber, small sign)
+	for _, lot in ipairs({ { -190, -60, "FUTURE: APARTMENT BLOCK" }, { -190, 30, "FUTURE: SCHOOL" },
+		{ 190, 40, "FUTURE: CHURCH" } }) do
+		local lx, lz, label = lot[1], lot[2], lot[3]
+		box(parent, lx, 0.12, lz, 84, 0.24, 64, Color3.fromRGB(150, 142, 128), Enum.Material.Ground, 0,
+			{ name = "ReservedLot", collide = true })
+		speckle(parent, lx, lz, 80, 60, 0.27, 90,
+			{ Color3.fromRGB(132, 124, 110), Color3.fromRGB(168, 160, 144) },
+			Enum.Material.Ground, math.floor(lx) + 500, 0.4, 1.1)
+		box(parent, lx, 0.5, lz - 14, 52, 1, 2, C.concrete, Enum.Material.Concrete, 0, { name = "FoundationOutline", collide = true })
+		box(parent, lx, 0.5, lz + 14, 52, 1, 2, C.concrete, Enum.Material.Concrete, 0, { name = "FoundationOutline", collide = true })
+		box(parent, lx - 26, 0.5, lz, 2, 1, 30, C.concrete, Enum.Material.Concrete, 0, { name = "FoundationOutline", collide = true })
+		box(parent, lx + 26, 0.5, lz, 2, 1, 30, C.concrete, Enum.Material.Concrete, 0, { name = "FoundationOutline", collide = true })
+		mowStripes(parent, lx, lz, 84, 64, 0.27, 12)
+		for i = 0, 4 do
+			box(parent, lx - 24 + i * 2.2, 1.1, lz + 14, 1.9, 2.2, 16, C.wood, Enum.Material.WoodPlanks, 0,
+				{ name = "LumberStack", shadow = true })
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				box(parent, lx + sx * 38, 1.6, lz + sz * 28, 0.4, 3.2, 0.4, Color3.fromRGB(216, 110, 52),
+					Enum.Material.SmoothPlastic, 0, { name = "SurveyStake", query = false })
+			end
+		end
+		sign(parent, lx, 4.6, lz - 26, 20, 3.6, 180, label, "coming in a later update",
+			Color3.fromRGB(70, 74, 80), C.white)
+		-- WAVE2 D1: reserved lots get real shells (was flat foundation
+		-- outline + sign): framed walls per future building, scaffold,
+		-- material stacks. Visual only, no paint surfaces.
+		local shellC = Color3.fromRGB(206, 196, 178)
+		if string.find(label, "APARTMENT") then
+			for lvl = 0, 1 do
+				box(parent, lx, 5 + lvl * 9.5, lz - 14, 52, 9, 0.8, shellC, Enum.Material.Brick, 0,
+					{ name = "Wave2ShellWall", collide = true, shadow = true })
+				box(parent, lx - 26, 5 + lvl * 9.5, lz, 0.8, 9, 28, shellC, Enum.Material.Brick, 0,
+					{ name = "Wave2ShellWall", collide = true, shadow = true })
+				for i = 0, 4 do
+					box(parent, lx - 20 + i * 10, 6 + lvl * 9.5, lz - 13.5, 5.4, 5.6, 0.3, C.glass,
+						Enum.Material.Glass, 0, { name = "Wave2ShellWindow", transp = 0.35, query = false })
+				end
+			end
+			box(parent, lx, 19.6, lz - 7, 54, 0.9, 30, Color3.fromRGB(96, 90, 86), Enum.Material.Slate, 0,
+				{ name = "Wave2ShellRoofSlab", collide = true, shadow = true })
+		elseif string.find(label, "SCHOOL") then
+			box(parent, lx, 6.5, lz - 14, 52, 12, 0.8, Color3.fromRGB(188, 120, 92), Enum.Material.Brick, 0,
+				{ name = "Wave2ShellWall", collide = true, shadow = true })
+			for _, sx in ipairs({ -1, 1 }) do
+				box(parent, lx + sx * 26, 6.5, lz, 0.8, 12, 28, Color3.fromRGB(188, 120, 92),
+					Enum.Material.Brick, 0, { name = "Wave2ShellWall", collide = true, shadow = true })
+			end
+			for i = 0, 5 do
+				box(parent, lx - 21 + i * 8.4, 8.2, lz - 13.5, 5.6, 6.4, 0.3, C.glass, Enum.Material.Glass, 0,
+					{ name = "Wave2ShellWindow", transp = 0.35, query = false })
+			end
+			box(parent, lx, 13.4, lz - 7, 54, 0.9, 30, Color3.fromRGB(80, 84, 92), Enum.Material.Slate, 0,
+				{ name = "Wave2ShellRoofSlab", collide = true, shadow = true })
+			sign(parent, lx, 15.6, lz - 13.2, 22, 2.6, 180, "MAPLE SCHOOL", "opening soon", C.black, C.white)
+		else -- church: nave walls + steeple frame
+			for _, sx in ipairs({ -1, 1 }) do
+				box(parent, lx + sx * 15, 7, lz, 0.8, 13, 34, C.white, Enum.Material.WoodPlanks, 0,
+					{ name = "Wave2ShellWall", collide = true, shadow = true })
+				for i = 0, 2 do
+					box(parent, lx + sx * 15.5, 8.4, lz - 10 + i * 10, 0.3, 7.5, 3.2,
+						({ color3("teal"), color3("butter"), color3("brick_red") })[i + 1],
+						Enum.Material.Glass, 0, { name = "Wave2StainedGlass", transp = 0.25, query = false })
+				end
+				local roofPart = box(parent, lx + sx * 7.6, 16.4, lz, 17.5, 0.5, 36,
+					Color3.fromRGB(88, 82, 80), Enum.Material.Slate, 0,
+					{ name = "Wave2ShellRoof", collide = true, shadow = true })
+				roofPart.CFrame = CFrame.new(lx + sx * 7.6, 16.4, lz) * CFrame.Angles(0, 0, math.rad(sx * 26))
+			end
+			box(parent, lx, 11, lz - 17, 7, 22, 7, C.white, Enum.Material.WoodPlanks, 0,
+				{ name = "Wave2Steeple", collide = true, shadow = true })
+			P(parent, Vector3.new(8.6, 9, 8.6), CFrame.new(lx, 26.5, lz - 17),
+				Color3.fromRGB(70, 76, 88), Enum.Material.Slate,
+				{ name = "Wave2SteepleCap", mesh = "cone", shadow = true })
+		end
+		scaffold(parent, lx + 33, lz - 8, 90, 11)
+		for i = 0, 2 do
+			paintCan(parent, lx - 34 + i * 2.8, 0.35, lz + 20, PALETTE[i + 2].id, 1.3)
+		end
+	end
+	-- park corner NW: trees, path, picnic tables
+	for _, t in ipairs({ { -210, -150, 1.4 }, { -170, -168, 1.15 }, { -130, -146, 1.3 },
+		{ 210, -160, 1.25 }, { 160, -176, 1.4 }, { -226, 120, 1.2 }, { 226, 130, 1.3 } }) do
+		makeTree(parent, t[1], t[2], t[3], false)
+	end
+	for _, p in ipairs({ { -186, -128 }, { -150, -120 } }) do
+		box(parent, p[1], 2.6, p[2], 10, 0.4, 4.4, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "PicnicTable", collide = true, shadow = true })
+		for _, sz in ipairs({ -1, 1 }) do
+			box(parent, p[1], 1.5, p[2] + sz * 3.4, 10, 0.35, 1.6, C.wood, Enum.Material.WoodPlanks, 0,
+				{ name = "PicnicBench", collide = true })
+		end
+	end
+	for _, l in ipairs({ { -90, 84 }, { 60, 84 }, { -160, 84 }, { 170, 84 }, { 98, -40 }, { 98, 30 } }) do
+		makeStreetlight(parent, l[1], l[2], 1)
+	end
+	makeHydrant(parent, 88, 80)
+	hedgeRun(parent, -248, -196, 248, -196, 7)
+	hedgeRun(parent, -248, 196, 248, 196, 7)
+	hedgeRun(parent, -248, -196, -248, 196, 7)
+	hedgeRun(parent, 248, -196, 248, 196, 7)
+	CONFIG.buildDeep3(parent) -- DEEP3 spawn/horizon wave
+	CONFIG.buildDeep5(parent) -- DEEP5 medallion/can-arch/balloon
+  CONFIG.buildDeep6(parent) -- DEEP6 color lab/swatch fan/waterfall
+  CONFIG.buildDeep7(parent) -- DEEP7 prep station/tape tower/drop-cloth hero
+end
+
+local function setupLighting()
+	-- muted-realistic afternoon: lower sun models surfaces, ambient
+	-- pulled down so shadows read, saturation negative (no cartoon).
+	-- Technology itself is serialized in the .rbxlx (Future=4) and is
+	-- not scriptable; these are its Unified Lighting successors.
+	pcall(function() Lighting.LightingStyle = Enum.LightingStyle.Realistic end)
+	pcall(function() Lighting.PrioritizeLightingQuality = true end)
+	Lighting.ClockTime = 14.6 -- ref-bar: bright warm afternoon
+	pcall(function() Lighting.GeographicLatitude = 41.7 end)
+	Lighting.Brightness = 2.6
+	Lighting.Ambient = Color3.fromRGB(168, 150, 128)
+	Lighting.OutdoorAmbient = Color3.fromRGB(192, 176, 150)
+	pcall(function() Lighting.ExposureCompensation = 0.12 end)
+	Lighting.FogColor = Color3.fromRGB(255, 216, 172)
+	Lighting.FogStart = 350 -- site/hub reads with depth; slots 1000+ away fogged out
+	Lighting.FogEnd = 900
+	Lighting.GlobalShadows = true
+	Lighting.ShadowSoftness = 0.18
+	Lighting.EnvironmentDiffuseScale = 0.85
+	Lighting.EnvironmentSpecularScale = 0.65
+	local sky = Instance.new("Sky")
+	pcall(function()
+		sky.SunAngularSize = 12
+		sky.MoonAngularSize = 8
+		sky.CelestialBodiesShown = true
+	end)
+	sky.Parent = Lighting
+	local atm = Instance.new("Atmosphere")
+	atm.Density = 0.18
+	atm.Offset = 0.15
+	atm.Color = Color3.fromRGB(255, 224, 186)
+	atm.Decay = Color3.fromRGB(214, 150, 110)
+	atm.Glare = 0.15
+	atm.Haze = 1.2
+	atm.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.42 -- ref-bar: vibrant, not muted
+	cc.Contrast = 0.12
+	cc.Brightness = 0.02
+	pcall(function() cc.TintColor = Color3.fromRGB(255, 244, 230) end)
+	cc.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.15
+	bloom.Size = 18
+	bloom.Threshold = 1.2
+	bloom.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	pcall(function() rays.Intensity = 0.06; rays.Spread = 0.7 end)
+	rays.Parent = Lighting
+end
+
+
+---------------------------------------------------------------- HUB (v6, generous: Bobby "better too big then too small")
+-- ~520x420 company yard at the origin. Shop north-center, job-board
+-- plaza south-center, wide main street between them, truck yard west,
+-- leaderboard/fountain plaza east, reserved future lots NE/NW,
+-- park SW, deco storefronts lining both streets. NO job properties.
+local HUB_W, HUB_D = 520, 420
+
+local function reservedLot(parent, cx, cz, name, sub)
+	-- grassed-over future lot with stacked materials: intentional, not
+	-- an empty slab with a giant sign
+	box(parent, cx, 0.24, cz, 86, 0.35, 64, Color3.fromRGB(80, 124, 62), Enum.Material.Grass, 0,
+		{ name = "ReservedGrass", collide = true })
+	mowStripes(parent, cx, cz, 84, 62, 0.46, 10.5)
+	speckle(parent, cx, cz, 80, 58, 0.47, 60,
+		{ Color3.fromRGB(96, 110, 70), Color3.fromRGB(120, 116, 92), Color3.fromRGB(70, 116, 58) },
+		Enum.Material.Ground, math.floor(cx + cz + 900), 0.8, 2.2)
+	box(parent, cx - 26, 0.5, cz + 18, 26, 0.5, 18, Color3.fromRGB(146, 140, 128), Enum.Material.Ground, 0,
+		{ name = "GravelPatch", collide = true })
+	for i = 0, 4 do -- lumber stack
+		box(parent, cx - 26, 1.1 + i * 0.55, cz + 18, 16, 0.5, 2.2, C.wood, Enum.Material.WoodPlanks,
+			(i % 2) * 2 - 1, { name = "LumberStack", shadow = true, collide = i == 0 })
+	end
+	for i = 0, 2 do -- pallets + block stack
+		box(parent, cx + 22 + i * 6.5, 0.85, cz + 16, 5.6, 0.5, 5.6, C.woodDark, Enum.Material.WoodPlanks, i * 7,
+			{ name = "Pallet", shadow = true })
+		box(parent, cx + 22 + i * 6.5, 2.0, cz + 16, 4.6, 1.8, 4.6, C.concrete, Enum.Material.Concrete, i * 7,
+			{ name = "BlockStack", shadow = true, collide = true })
+	end
+	for _, px in ipairs({ cx - 13, cx + 13 }) do
+		box(parent, px, 3.2, cz + 33, 0.6, 6.4, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	end
+	sign(parent, cx, 7.4, cz + 33, 27, 3.8, 180, name, sub, Color3.fromRGB(90, 96, 110), C.white)
+	for i = 0, 5 do -- survey stakes
+		box(parent, cx - 38 + i * 15.2, 1.1, cz - 30, 0.35, 2.2, 0.35, Color3.fromRGB(214, 116, 44),
+			Enum.Material.Wood, 0, { collide = true })
+	end
+	makeTree(parent, cx - 44, cz - 34, 1.15, false)
+	makeTree(parent, cx + 44, cz - 34, 1.05, true)
+end
+
+
+
+---------------------------------------------------------------- PLAYER DATA
+
+-- DEEP5 real workers (was: client-only session helpers, wage never
+-- charged, no benefit -- a fake HIRE button). Server-authoritative,
+-- persisted, bounded passive net (payback ~2h, well under active
+-- play); best-role assignment +25%. Same pattern as Pizza/Trash.
+CONFIG.WORKER_ROLES = { "Lead Painter", "Trimmer", "Prep Hand", "Color Mixer" } -- DEEP6: braces (was string: ASSIGN errored, rejoin w/ hired crew died in loadData)
+CONFIG.WORKERS = {
+	{ id = "w1", name = "Theo the Prep Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
+		cost = 2500, wage = 20, earn = 30, best = "Prep Hand" },
+	{ id = "w2", name = "Ines the Trimmer", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 7500, wage = 48, earn = 74, best = "Trimmer" },
+	{ id = "w3", name = "Rosa the Lead Painter", stars = 5, speed = 90, skill = 94, stamina = 88,
+		cost = 20000, wage = 110, earn = 188, best = "Lead Painter" },
+}
+function CONFIG.workerNet(def, role)
+	local earn = def.earn * (role == def.best and 1.25 or 1)
+	return math.floor(earn + 0.5) - def.wage
+end
+function CONFIG.sanitizeWorkers(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for _, def in ipairs(CONFIG.WORKERS) do
+			local w = raw[def.id]
+			if type(w) == "table" and w.hired == true then
+				local role = def.best
+				for _, r in ipairs(CONFIG.WORKER_ROLES) do if w.role == r then role = r end end
+				out[def.id] = { hired = true, role = role }
+			end
+		end
+	end
+	return out
+end
+function CONFIG.workerDefsPayload()
+	local out = {}
+	for _, def in ipairs(CONFIG.WORKERS) do
+		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
+			speed = def.speed, skill = def.skill, stamina = def.stamina,
+			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
+			netBest = CONFIG.workerNet(def, def.best) }
+	end
+	return out
+end
+
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0,
+		tiers = { roller = 0, load = 0, brush = 0, pole = 0, scaffold = 0 },
+		tool = "roller", colorId = "sage", loadedColor = "sage",
+		load = 100, overloadedUntil = 0, savedJob = nil, instance = nil,
+		lastAim = nil, lastAimAt = 0, toastAt = {},
+		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
+		weeklyWeek = 0, weeklyProgress = 0, weeklyDone = false,
+		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
+			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
+		totalEarned = 0, bestPct = 0, lastBuyAt = -99, lastDipAt = -99,
+		rankPoints = 0, fundLevel = 0, goalsDone = {}, workers = {} } -- DEEP5 real crew
+end
+
+function toast(player, msg) R.Toast:FireClient(player, msg) end
+
+-- WAVE4 concurrency guard (see CONFIG.MaxConcurrentBigSites).
+local bigQueue = {} -- { player, jobId, name } waiting for a BIG spot
+local function bigSiteCap()
+	local o = Workspace:GetAttribute("MaxConcurrentBigSites")
+	if type(o) == "number" and o == o and o >= 1 then
+		return math.clamp(math.floor(o), 1, 32)
+	end
+	return CONFIG.MaxConcurrentBigSites or 16
+end
+local function activeBigCount()
+	local n, seen = 0, {}
+	for _, d in pairs(playerData) do
+		-- co-op partners share one instance: count the SITE once
+		if d.instance and d.instance.job.tier == "big" and not seen[d.instance] then
+			seen[d.instance] = true
+			n += 1
+		end
+	end
+	return n
+end
+local function bigQueuePos(player)
+	for i, q in ipairs(bigQueue) do if q.player == player then return i end end
+	return nil
+end
+local function notifyBigQueue()
+	while #bigQueue > 0 and activeBigCount() < bigSiteCap() do
+		local q = table.remove(bigQueue, 1)
+		local d = playerData[q.player]
+		if d and not d.instance then -- playerData presence = still in server
+			toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
+				.. " from the job board now and your site will build.")
+		end
+	end
+end
+local function toastThrottled(player, key, msg, seconds)
+	local d = playerData[player]
+	if not d then return end
+	local now = os.clock()
+	if now - (d.toastAt[key] or -99) < (seconds or 6) then return end
+	d.toastAt[key] = now
+	toast(player, msg)
+end
+
+---------------------------------------------------------------- CO-OP (round 4, flag OFF by default)
+-- Same model as Pressure Wash v9: server owns coverage nodes; mask
+-- strokes are quantized segment entries, batched to ALL members
+-- (sender included, no prediction) so EditableImage masks converge.
+-- Late join = checkpoint snapshot (painted node list) + bounded log
+-- replay. Bonus-wall free paint has no nodes: it rides the log only,
+-- so after a compaction a late joiner may miss old bonus paint
+-- (visual only, zero %/pay effect). Helpers on CONFIG (local limit).
+function CONFIG.coopEnabled()
+	local o = Workspace:GetAttribute("CoopEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Coop.Enabled == true
+end
+function CONFIG.coopIsMember(inst, player)
+	return inst ~= nil and inst.members ~= nil and inst.members[player] == true
+end
+function CONFIG.coopMemberList(inst)
+	local out = {}
+	if inst and inst.memberList then
+		for _, m in ipairs(inst.memberList) do
+			if playerData[m] and inst.members[m] then table.insert(out, m) end
+		end
+	end
+	return out
+end
+function CONFIG.coopCheckpoint(inst)
+	if not inst or not inst.nodes then return end
+	local painted = {}
+	for i, n in ipairs(inst.nodes) do
+		if n.color then table.insert(painted, { i = i, colorId = n.color }) end
+	end
+	inst.coopSnapshot = { seq = inst.coopSeq or 0, painted = painted }
+	inst.coopLog = {}
+end
+function CONFIG.coopFlush(inst)
+	if not inst or not inst.coopPending or #inst.coopPending == 0 then return end
+	local batch = inst.coopPending
+	inst.coopPending = {}
+	for start = 1, #batch, CONFIG.Coop.StrokeBatchMax do
+		local slice = {}
+		for i = start, math.min(#batch, start + CONFIG.Coop.StrokeBatchMax - 1) do
+			table.insert(slice, batch[i])
+		end
+		for _, member in ipairs(CONFIG.coopMemberList(inst)) do
+			R.PaintStrokeBatch:FireClient(member,
+				{ jobId = inst.job.id, slot = inst.slot, strokes = slice })
+		end
+	end
+end
+-- stroke = {from,to,tool,width,colorId,strength,drip,nx,nz}
+-- Returns true when co-op batched it; false = legacy immediate path.
+function CONFIG.coopRecordStroke(inst, stroke)
+	if not CONFIG.coopEnabled() or not inst then return false end
+	inst.coopSeq = (inst.coopSeq or 0) + 1
+	local function q(v) return math.floor(v * 20 + 0.5) / 20 end
+	local entry = { inst.coopSeq,
+		q(stroke.from.X), q(stroke.from.Y), q(stroke.from.Z),
+		q(stroke.to.X), q(stroke.to.Y), q(stroke.to.Z),
+		stroke.tool, stroke.width, stroke.colorId, stroke.strength,
+		stroke.drip and 1 or 0, stroke.nx or 0, stroke.nz or 0 }
+	table.insert(inst.coopLog, entry)
+	table.insert(inst.coopPending, entry)
+	if #inst.coopLog > CONFIG.Coop.StrokeLogMax then
+		CONFIG.coopCheckpoint(inst)
+		inst.coopCompactions = (inst.coopCompactions or 0) + 1
+	end
+	if #inst.coopPending >= CONFIG.Coop.StrokeBatchMax then
+		CONFIG.coopFlush(inst)
+	end
+	return true
+end
+task.spawn(function()
+	local tick = 0
+	while true do
+		task.wait(CONFIG.Coop.StrokeBatchInterval)
+		tick += 1
+		if tick % 8 == 0 then CONFIG.applySeasonal() CONFIG.pollEnv(0.96) end -- poll: attribute signal is a fast path, not the only path
+		if CONFIG.coopEnabled() then
+			if tick % 8 == 0 then CONFIG.coopSweep() end
+			if tick % 40 == 0 and sendStateRef then
+				for pl, pd in pairs(playerData) do
+					if pd.coopInvite or (pd.instance and pd.instance.owner == pl) then sendStateRef(pl) end
+				end
+			end
+			local seen = {}
+			for _, d in pairs(playerData) do
+				if d.instance and not seen[d.instance] then
+					seen[d.instance] = true
+					CONFIG.coopFlush(d.instance)
+				end
+			end
+		end
+	end
+end)
+
+
+-- ROUND 7 invite-picker state (mirror of PW): roster only for a site
+-- owner who can still invite. Status: hub|site|pending|cooldown|level.
+function CONFIG.coopStateFor(player, d, inst)
+	local enabled = CONFIG.coopEnabled()
+	local names, crew = {}, {}
+	if inst then
+		for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+			table.insert(names, m.Name)
+			table.insert(crew, { name = m.Name, owner = inst.owner == m })
+		end
+	end
+	local inv = d.coopInvite
+	local invite = nil
+	if enabled and inv and inv.expires > os.clock() and inv.from then
+		invite = { from = inv.from.Name, job = inv.inst and inv.inst.job.name or "co-op job",
+			expiresIn = math.max(0, math.ceil(inv.expires - os.clock())),
+			paySplit = CONFIG.Coop.PaySplit }
+	end
+	local roster = {}
+	local canInvite = enabled and inst ~= nil and inst.owner == player
+		and #names < CONFIG.Coop.MaxMembers
+	if canInvite then
+		local now = os.clock()
+		for _, p in ipairs(Players:GetPlayers()) do
+			local pd = playerData[p]
+			if p ~= player and pd and not CONFIG.coopIsMember(inst, p) then
+				local status, note = "hub", nil
+				if pd.instance then status = "site"
+				elseif pd.coopInvite and pd.coopInvite.expires > now then status = "pending"
+				elseif pd.coopDeclined and (pd.coopDeclined[player] or 0) > now then
+					status = "cooldown"
+					note = math.ceil(pd.coopDeclined[player] - now)
+				elseif pd.level < inst.job.level then
+					status = "level"
+					note = inst.job.level
+				end
+				table.insert(roster, { name = p.Name, level = pd.level,
+					status = status, note = note })
+			end
+		end
+		table.sort(roster, function(a, b)
+			local ae, be = a.status == "hub", b.status == "hub"
+			if ae ~= be then return ae end
+			return a.name < b.name
+		end)
+		while #roster > CONFIG.Coop.RosterMax do table.remove(roster) end
+	end
+	return { enabled = enabled, isOwner = inst ~= nil and inst.owner == player,
+		members = names, crew = crew, roster = roster, canInvite = canInvite,
+		crewFull = #names >= CONFIG.Coop.MaxMembers,
+		paySplit = CONFIG.Coop.PaySplit, invite = invite,
+		inviteFrom = invite and invite.from or nil }
+end
+function CONFIG.coopSweep()
+	if not CONFIG.coopEnabled() or not sendStateRef then return end
+	local now = os.clock()
+	for p, pd in pairs(playerData) do
+		local inv = pd.coopInvite
+		if inv and inv.expires <= now then
+			pd.coopInvite = nil
+			toast(p, "That co-op invite expired -- ask for a fresh one.")
+			if inv.from and playerData[inv.from] then
+				toast(inv.from, p.Name .. " let the co-op invite expire.")
+				sendStateRef(inv.from)
+			end
+			sendStateRef(p)
+		end
+	end
+end
+
+---------------------------------------------------------------- ROUND 8 ENV (season 2 / day-night / weather, all OFF)
+-- One lighting authority: base afternoon + season tint (season 2
+-- wins over season 1) + weather grey/fog + day-night clock/ambient.
+-- Everything off restores the exact base values. Work lights
+-- (hub + every site) brighten at night / in weather so dirt masks
+-- stay readable; readability numbers are computed, not eyeballed.
+CONFIG.envClock = CONFIG.DayNight.StartClock
+CONFIG.workLights = {} -- { light=PointLight|nil, head=Part }
+CONFIG.trophyLamps = {} -- achievement id -> lamp part (trophy hall)
+function CONFIG.envAttr(name, fallback)
+	local o = Workspace:GetAttribute(name)
+	if type(o) == "boolean" then return o end
+	return fallback == true
+end
+function CONFIG.season2Enabled() return CONFIG.envAttr("Seasonal2Enabled", CONFIG.Seasonal2.Enabled) end
+function CONFIG.dayNightEnabled() return CONFIG.envAttr("DayNightEnabled", CONFIG.DayNight.Enabled) end
+function CONFIG.weatherEnabled() return CONFIG.envAttr("WeatherEnabled", CONFIG.Weather.Enabled) end
+function CONFIG.nightFactor(clock)
+	-- 0 = full day, 1 = full night (smooth dawn/dusk shoulders)
+	local sun = math.sin((clock - 6) / 12 * math.pi) -- 1 at noon, -1 midnight
+	return math.clamp(0.5 - sun * 0.85, 0, 1)
+end
+function CONFIG.npcPhase()
+	if not CONFIG.dayNightEnabled() then return "day", 1 end
+	local nf = CONFIG.nightFactor(CONFIG.envClock)
+	if nf > 0.65 then return "night", 0.35 end
+	if nf > 0.25 then return "dusk", 0.7 end
+	return "day", 1
+end
+CONFIG.baseLighting = CONFIG.baseLighting or {
+	amb = Color3.fromRGB(168, 150, 128), out = Color3.fromRGB(192, 176, 150),
+	fog = Color3.fromRGB(255, 216, 172) }
+function CONFIG.applyLighting()
+	local amb, out, fog = CONFIG.baseLighting.amb, CONFIG.baseLighting.out, CONFIG.baseLighting.fog
+	local bright, fogStart, fogEnd = 2.6, 350, 900
+	if seasonalEnabled() then -- Autumn Colors tint (round 7)
+		amb, out = Color3.fromRGB(158, 122, 86), Color3.fromRGB(184, 146, 106)
+		fog, bright = Color3.fromRGB(234, 208, 180), 2.1
+	end
+	if CONFIG.season2Enabled() then -- Spring Palette tint wins
+		amb, out = Color3.fromRGB(132, 164, 118), Color3.fromRGB(164, 194, 142)
+		fog, bright = Color3.fromRGB(210, 236, 214), 2.35
+	end
+	local nf = 0
+	if CONFIG.dayNightEnabled() then
+		local override = Workspace:GetAttribute("DayNightClock")
+		if type(override) == "number" and override == override then
+			CONFIG.envClock = override % 24
+		end
+		nf = CONFIG.nightFactor(CONFIG.envClock)
+		Lighting.ClockTime = CONFIG.envClock
+		-- ambient floor stays high enough that dirt vs surface
+		-- contrast survives; work lights add the rest on site
+		local floor_ = 1 - nf * 0.55
+		amb = Color3.new(amb.R * floor_ * 0.82, amb.G * floor_ * 0.88, amb.B * floor_)
+		out = Color3.new(out.R * floor_ * 0.82, out.G * floor_ * 0.88, out.B * floor_)
+		fog = Color3.new(fog.R * (1 - nf * 0.6), fog.G * (1 - nf * 0.58), fog.B * (1 - nf * 0.5))
+		bright = bright * (1 - nf * 0.45)
+	else
+		Lighting.ClockTime = 14.6
+	end
+	if CONFIG.weatherEnabled() then
+		bright = bright * 0.82
+		fogStart, fogEnd = 110, 430
+		fog = Color3.new((fog.R + 0.62) / 2, (fog.G + 0.66) / 2, (fog.B + 0.72) / 2)
+	end
+	Lighting.Ambient, Lighting.OutdoorAmbient = amb, out
+	Lighting.FogColor, Lighting.Brightness = fog, bright
+	Lighting.FogStart, Lighting.FogEnd = fogStart, fogEnd
+	local lampOn = nf > 0.25 or CONFIG.weatherEnabled()
+	for i = #CONFIG.workLights, 1, -1 do
+		local w = CONFIG.workLights[i]
+		local alive = false
+		pcall(function() alive = w.head:IsDescendantOf(Workspace) end)
+		if not alive then
+			table.remove(CONFIG.workLights, i)
+		else
+			if w.light then w.light.Brightness = lampOn and 3.0 or 0.35 end
+			w.head.Material = lampOn and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		end
+	end
+	return nf
+end
+-- Mask readability model: relative-luminance contrast of each
+-- palette color against primer + mid siding, at night ambient
+-- floor with work-light boost. Uniform dimming preserves ratio;
+-- the absolute luminance gap is what work lights protect.
+function CONFIG.readability()
+	local function lum(c) return 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B end
+	local nightScale = 0.45 -- ambient floor factor at full night
+	local boost = 0.65 -- work-light contribution (lamp Brightness 3.0, Range 58) on site surfaces
+	local total = nightScale + boost -- diffuse contrast scales with total light
+	local worstRatio, worstGap, worstDist = 99, 99, 99
+	for _, dt in ipairs(PALETTE) do
+		local pc = Color3.fromRGB(dt.rgb[1], dt.rgb[2], dt.rgb[3])
+		for _, surf in ipairs({ 0.72 }) do -- unpainted surface = light primer
+			local a = lum(pc) * total
+			local b = surf * total
+			local hi, lo = math.max(a, b), math.min(a, b)
+			worstRatio = math.min(worstRatio, (hi + 0.05) / (lo + 0.05))
+			worstGap = math.min(worstGap, hi - lo)
+			-- hue distance carries butter/cream on primer (lum-close)
+			worstDist = math.min(worstDist, total * math.sqrt(
+				(pc.R - surf) ^ 2 + (pc.G - surf) ^ 2 + (pc.B - surf) ^ 2))
+		end
+	end
+	return { minRatio = worstRatio, minGap = worstGap, minColorDist = worstDist,
+		workLights = #CONFIG.workLights, night = CONFIG.nightFactor(CONFIG.envClock) }
+end
+function CONFIG.envState()
+	local phase = CONFIG.npcPhase()
+	return { season2 = { enabled = CONFIG.season2Enabled(), name = CONFIG.Seasonal2.Name,
+			decorParts = CONFIG.seasonalDecor2 and CONFIG.seasonalDecor2.count or 0 },
+		dayNight = CONFIG.dayNightEnabled(), weather = CONFIG.weatherEnabled(),
+		weatherName = CONFIG.Weather.Name, clock = CONFIG.envClock, phase = phase,
+		readability = CONFIG.readability() }
+end
+-- Tripod work light: 3 splayed legs, crossbar, twin lamp heads.
+-- Collide on legs/head (real prop), query off, one PointLight
+-- through the per-scene cap. Built at hub + every private site.
+function CONFIG.buildWorkLight(parent, x, z, yawDeg)
+	local m = model(parent, "WorkLight")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	for i = 0, 2 do
+		local a = i / 3 * math.pi * 2
+		P(m, Vector3.new(0.22, 6.4, 0.22),
+			base * CFrame.new(math.cos(a) * 1.15, 3.0, math.sin(a) * 1.15)
+				* CFrame.Angles(math.sin(a) * 0.36, 0, -math.cos(a) * 0.36),
+			Color3.fromRGB(52, 56, 62), Enum.Material.Metal,
+			{ name = "WorkLightLeg", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.9, 0.24, 0.9),
+			base * CFrame.new(math.cos(a) * 2.05, 0.14, math.sin(a) * 2.05),
+			Color3.fromRGB(40, 42, 48), Enum.Material.Rubber,
+			{ name = "WorkLightFoot", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(0.34, 2.2, 0.34), base * CFrame.new(0, 6.6, 0),
+		Color3.fromRGB(52, 56, 62), Enum.Material.Metal,
+		{ name = "WorkLightMast", shape = Enum.PartType.Cylinder, collide = true })
+	box(m, 0, 0, 0, 0.1, 0.1, 0.1, C.black, Enum.Material.Metal, 0, { query = false, transp = 1 })
+	local head = P(m, Vector3.new(2.6, 1.15, 0.7), base * CFrame.new(0, 7.9, 0),
+		Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
+		{ name = "WorkLightHead", collide = true, shadow = true })
+	local lampFace = nil
+	for _, sx in ipairs({ -0.68, 0.68 }) do
+		lampFace = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
+			Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic,
+			{ name = "WorkLightLamp", query = false, refl = 0.3 })
+		P(m, Vector3.new(1.2, 0.14, 0.3), base * CFrame.new(sx, 8.42, -0.4),
+			Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
+			{ name = "WorkLightVisor", query = false })
+	end
+	-- cable coil at the base
+	P(m, Vector3.new(0.5, 1.7, 1.7), base * CFrame.new(1.9, 0.55, 0.8) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(240, 140, 40), Enum.Material.Rubber,
+		{ name = "WorkLightCable", shape = Enum.PartType.Cylinder, query = false })
+	local light = pointLight(head, Color3.fromRGB(255, 240, 210), 0.35, 58)
+	table.insert(CONFIG.workLights, { light = light, head = lampFace })
+	return m
+end
+-- Achievements + collections derived ONLY from existing save fields
+-- (display only: no new currency source/sink). Icons are shapes so
+-- earned state never reads by color alone; client adds text labels.
+function CONFIG.achievementsFor(d)
+	local goals = 0
+	for _ in pairs(d.goalsDone or {}) do goals += 1 end
+	local defs = {
+		{ id = "first_job", icon = "*", name = "First Coat", desc = "Finish your first job", cur = d.jobsDone or 0, need = 1 },
+		{ id = "ten_jobs", icon = "#", name = "Regular", desc = "Finish 10 jobs", cur = d.jobsDone or 0, need = 10 },
+		{ id = "fifty_jobs", icon = "@", name = "Site Veteran", desc = "Finish 50 jobs", cur = d.jobsDone or 0, need = 50 },
+		{ id = "near_perfect", icon = "O", name = "Near Perfect", desc = "Finish a job at 98%+", cur = math.floor(d.bestPct or 0), need = 98 },
+		{ id = "earn_25k", icon = "$", name = "Earner", desc = "Earn $25,000 lifetime", cur = d.totalEarned or 0, need = 25000 },
+		{ id = "earn_150k", icon = "$", name = "Paint Tycoon", desc = "Earn $150,000 lifetime", cur = d.totalEarned or 0, need = 150000 },
+		{ id = "rank_chief", icon = "^", name = "Crew Chief", desc = "Reach 40 rank points", cur = d.rankPoints or 0, need = 40 },
+		{ id = "goals_all", icon = "+", name = "Goal Getter", desc = "Complete all 7 late-game goals", cur = goals, need = 7 },
+		{ id = "fund_10", icon = "%", name = "Crew Patron", desc = "Crew Fund level 10", cur = d.fundLevel or 0, need = 10 },
+		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weeklyDone and 3 or (d.weeklyProgress or 0), need = 3 },
+		{ id = "scaffold", icon = "A", name = "High Places", desc = "Own the tall scaffold", cur = (d.tiers and d.tiers.scaffold) or 0, need = 1 },
+	}
+	local out, earned = {}, 0
+	for _, a in ipairs(defs) do
+		a.earned = a.cur >= a.need
+		if a.earned then earned += 1 end
+		table.insert(out, a)
+	end
+	local tiers = d.tiers or {}
+	return { list = out, earned = earned, total = #out,
+		collections = {
+			{ name = "Roller tiers", icon = "=", cur = tiers.roller or 0, need = #ROLLER_PRICE },
+			{ name = "Load tiers", icon = "U", cur = tiers.load or 0, need = #LOAD_PRICE },
+			{ name = "Brush tiers", icon = "/", cur = tiers.brush or 0, need = #BRUSH_PRICE },
+			{ name = "Pole tiers", icon = "|", cur = tiers.pole or 0, need = #POLE_PRICE },
+			{ name = "Late-game goals", icon = "+", cur = goals, need = 7 },
+			{ name = "Career ranks", icon = "^", cur = math.min(8, 1 + math.floor((d.rankPoints or 0) / 18)), need = 8 },
+		} }
+end
+
+function CONFIG.pruneWorkLights(folder)
+	-- explicit registry cleanup on site teardown (Destroy alone
+	-- would orphan entries until the next lighting pass)
+	if not folder then return end
+	for i = #CONFIG.workLights, 1, -1 do
+		local head = CONFIG.workLights[i].head
+		local inside = false
+		pcall(function() inside = head:IsDescendantOf(folder) end)
+		if inside then table.remove(CONFIG.workLights, i) end
+	end
+end
+function CONFIG.trophyDisplay(player)
+	local d = playerData[player]
+	if not d then return 0 end
+	local t = CONFIG.achievementsFor(d)
+	for _, a in ipairs(t.list) do
+		local lamp = CONFIG.trophyLamps[a.id]
+		if lamp and lamp.Parent then
+			lamp.Color = a.earned and Color3.fromRGB(255, 205, 70) or Color3.fromRGB(96, 104, 114)
+			lamp.Material = a.earned and Enum.Material.Neon or Enum.Material.SmoothPlastic
+		end
+	end
+	CONFIG.trophyViewer = player.Name
+	return t.earned
+end
+
+---------------------------------------------------------------- SEASONAL (round 7, flag OFF)
+-- First season "Autumn Colors": leaf garlands, ribbed pumpkins, hay
+-- bales, leaf drifts, wreath, warm lanterns + warm lighting tint.
+-- ONE decor folder, built/destroyed whole on toggle (no leaks,
+-- partCount reconciled, lighting restored exactly). All decor
+-- query/collide OFF. Budget <= CONFIG.Seasonal.PartBudget (300).
+CONFIG.seasonalDecor = { folder = nil, count = 0, base = nil }
+function CONFIG.seasonalClear()
+	local sd = CONFIG.seasonalDecor
+	if sd.folder then sd.folder:Destroy() sd.folder = nil end
+	partCount -= sd.count
+	sd.count = 0
+	sd.base = nil
+	CONFIG.applyLighting() -- round 8: one lighting authority
+end
+function CONFIG.seasonalBuild()
+	local sd = CONFIG.seasonalDecor
+	if sd.folder then return end -- idempotent rapid toggle-on
+	local before = partCount
+	local f = Instance.new("Folder")
+	f.Name = "SeasonalDecor"
+	f.Parent = worldRoot
+	sd.folder = f
+	local leafCols = { Color3.fromRGB(196, 110, 52), Color3.fromRGB(212, 164, 52),
+		Color3.fromRGB(166, 72, 44), Color3.fromRGB(150, 96, 48) }
+	local goldC = Color3.fromRGB(212, 172, 84)
+	local function swag(x0, y0, z0, x1, y1, z1, n, seed)
+		for i = 0, n do
+			local t = i / n
+			local x = x0 + (x1 - x0) * t
+			local y = y0 + (y1 - y0) * t - math.sin(t * math.pi) * 1.5
+			local z = z0 + (z1 - z0) * t
+			P(f, Vector3.new(0.78, 0.78, 0.78), CFrame.new(x, y, z),
+				leafCols[(i + seed) % #leafCols + 1], Enum.Material.Grass,
+				{ name = "AutumnLeaf", shape = Enum.PartType.Ball, query = false })
+			if i % 2 == 0 then
+				P(f, Vector3.new(0.55, 0.95, 0.12),
+					CFrame.new(x, y - 0.66, z) * CFrame.Angles(math.pi, 0, math.rad(i % 4 == 0 and 10 or -10)),
+					i % 4 == 0 and goldC or leafCols[(i + seed + 1) % #leafCols + 1],
+					Enum.Material.Fabric, { name = "AutumnRibbon", wedge = true, query = false })
+			end
+		end
+	end
+	swag(-14, 10.6, 58, 32, 10.6, 40, 18, 0)   -- spawn -> board
+	swag(-102, 11.2, -42, -38, 11.2, -42, 18, 1) -- shop approach
+	swag(-2, 10.8, 22, 50, 10.8, 22, 16, 2)   -- plaza south
+	swag(34, 10.6, -34, 72, 10.6, -34, 14, 3) -- van yard
+	-- warm paper lanterns under the spawn swag (emissive, no lights)
+	for i = 0, 5 do
+		local t = i / 5
+		local lx, lz = -8 + t * 34, 55 - t * 13
+		local ly = 10.6 - math.sin(t * math.pi) * 1.5
+		P(f, Vector3.new(0.08, 0.8, 0.08), CFrame.new(lx, ly - 0.4, lz),
+			C.woodDark, Enum.Material.Wood, { name = "LanternCord", query = false })
+		P(f, Vector3.new(1.05, 1.25, 1.05), CFrame.new(lx, ly - 1.45, lz),
+			i % 2 == 0 and Color3.fromRGB(246, 220, 184) or Color3.fromRGB(238, 196, 150),
+			Enum.Material.SmoothPlastic, { name = "AutumnLantern", shape = Enum.PartType.Ball, query = false, refl = 0.1 })
+		P(f, Vector3.new(0.5, 0.18, 0.5), CFrame.new(lx, ly - 2.12, lz),
+			goldC, Enum.Material.Metal, { name = "LanternCap", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- ribbed pumpkins (main ball + side lobes + stem) by board/shop/yard
+	local function pumpkin(px, pz, scale)
+		local col = Color3.fromRGB(206, 116, 44)
+		P(f, Vector3.new(2.2 * scale, 1.8 * scale, 2.2 * scale), CFrame.new(px, 0.95 * scale, pz),
+			col, Enum.Material.SmoothPlastic, { name = "Pumpkin", shape = Enum.PartType.Ball, query = false, shadow = true })
+		for _, sx in ipairs({ -0.85, 0.85 }) do
+			P(f, Vector3.new(1.5 * scale, 1.6 * scale, 1.9 * scale),
+				CFrame.new(px + sx * scale, 0.9 * scale, pz),
+				Color3.fromRGB(196, 104, 40), Enum.Material.SmoothPlastic,
+				{ name = "PumpkinLobe", shape = Enum.PartType.Ball, query = false })
+		end
+		P(f, Vector3.new(0.34 * scale, 0.8 * scale, 0.34 * scale),
+			CFrame.new(px, 2.05 * scale, pz) * CFrame.Angles(0, 0, math.rad(14)),
+			Color3.fromRGB(96, 116, 62), Enum.Material.Wood,
+			{ name = "PumpkinStem", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for _, pp in ipairs({ { 12, 54, 1 }, { 36, 38, 1.25 }, { -56, -40, 1.1 },
+		{ -86, -40, 0.9 }, { 66, -40, 1 }, { 4, 70, 0.85 } }) do
+		pumpkin(pp[1], pp[2], pp[3])
+	end
+	-- hay bales with twine bands along yard/plaza edges (off lanes)
+	for _, hb in ipairs({ { 44, 58 }, { 58, -62 }, { -30, 58 } }) do
+		P(f, Vector3.new(3.4, 3.4, 3.4), CFrame.new(hb[1], 1.7, hb[2]) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(216, 184, 110), Enum.Material.Grass,
+			{ name = "HayBale", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+		for _, off in ipairs({ -1.1, 0, 1.1 }) do
+			P(f, Vector3.new(0.22, 3.55, 3.55),
+				CFrame.new(hb[1] + off, 1.7, hb[2]) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(150, 116, 66), Enum.Material.Fabric,
+				{ name = "HayTwine", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- leaf wreath on the job board + leaf drifts (flat, walk-over)
+	for k = 0, 11 do
+		local a = k / 12 * math.pi * 2
+		P(f, Vector3.new(0.7, 0.7, 0.7),
+			CFrame.new(24 + math.cos(a) * 2.2, 9.2 + math.sin(a) * 2.2, 46.8),
+			leafCols[k % #leafCols + 1], Enum.Material.Grass,
+			{ name = "AutumnWreath", shape = Enum.PartType.Ball, query = false })
+	end
+	for i = -3, 3 do
+		P(f, Vector3.new(6.5, 0.5, 3.6), CFrame.new(i * 11 + 8, 0.32, 72 + (i % 2) * 4),
+			leafCols[(i + 4) % #leafCols + 1], Enum.Material.Grass,
+			{ name = "LeafDrift", shape = Enum.PartType.Ball, query = false })
+		P(f, Vector3.new(4.4, 0.4, 2.8), CFrame.new(i * 13 - 20, 0.3, 30),
+			Color3.fromRGB(206, 140, 76), Enum.Material.Grass,
+			{ name = "LeafDrift", shape = Enum.PartType.Ball, query = false })
+	end
+	sign(f, 9, 8.2, 52, 17, 2.6, 180, "AUTUMN COLORS", "seasonal colors in COLORS - annex free paint",
+		Color3.fromRGB(120, 70, 40), C.white)
+	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
+	sd.count = partCount - before
+	CONFIG.applyLighting() -- round 8: autumn tint via central manager
+end
+function CONFIG.applySeasonal()
+	if seasonalEnabled() then CONFIG.seasonalBuild() else CONFIG.seasonalClear() end
+end
+pcall(function()
+	Workspace:GetAttributeChangedSignal("SeasonalEnabled"):Connect(function()
+		CONFIG.applySeasonal()
+		if sendStateRef then
+			for pl in pairs(playerData) do sendStateRef(pl) end
+		end
+	end)
+end)
+
+
+---------------------------------------------------------------- SEASON 2 (round 8, flag OFF) "Spring Palette"
+-- Blossom garlands, tulip planters, rainbow swatch arch, seedling
+-- pots, butterflies, watering cans. ONE folder whole, 0 collide/
+-- query, budget <= 300, lighting via applyLighting, visual only
+-- (no palette colors, no contract mult -- economy untouched).
+CONFIG.seasonalDecor2 = { folder = nil, count = 0 }
+function CONFIG.seasonal2Clear()
+	local sd = CONFIG.seasonalDecor2
+	if sd.folder then sd.folder:Destroy() sd.folder = nil end
+	partCount -= sd.count
+	sd.count = 0
+	CONFIG.applyLighting()
+end
+function CONFIG.seasonal2Build()
+	local sd = CONFIG.seasonalDecor2
+	if sd.folder then return end
+	local before = partCount
+	local f = Instance.new("Folder")
+	f.Name = "SeasonalDecor2"
+	f.Parent = worldRoot
+	sd.folder = f
+	local blossom = { Color3.fromRGB(232, 178, 196), Color3.fromRGB(240, 214, 204),
+		Color3.fromRGB(196, 214, 168), Color3.fromRGB(244, 230, 200) }
+	local leafC = Color3.fromRGB(92, 140, 82)
+	local function swag(x0, y0, z0, x1, y1, z1, n, seed)
+		for i = 0, n do
+			local t = i / n
+			local x = x0 + (x1 - x0) * t
+			local y = y0 + (y1 - y0) * t - math.sin(t * math.pi) * 1.5
+			local z = z0 + (z1 - z0) * t
+			P(f, Vector3.new(0.74, 0.74, 0.74), CFrame.new(x, y, z),
+				blossom[(i + seed) % #blossom + 1], Enum.Material.Grass,
+				{ name = "SpringBlossom", shape = Enum.PartType.Ball, query = false })
+			if i % 2 == 0 then
+				P(f, Vector3.new(0.55, 0.95, 0.12),
+					CFrame.new(x, y - 0.66, z) * CFrame.Angles(math.pi, 0, math.rad(i % 4 == 0 and 9 or -9)),
+					i % 4 == 0 and color3("butter") or leafC, Enum.Material.Fabric,
+					{ name = "SpringRibbon", wedge = true, query = false })
+			end
+		end
+	end
+	swag(-14, 10.6, 58, 32, 10.6, 40, 18, 0)
+	swag(-102, 11.2, -42, -38, 11.2, -42, 18, 1)
+	swag(-2, 10.8, 22, 50, 10.8, 22, 16, 2)
+	-- rainbow swatch arch over the entry walk (palette wedges on arc)
+	for k = 0, 11 do
+		local a = k / 11 * math.pi
+		local ax, ay = 2 + math.cos(a) * 9, 1.2 + math.sin(a) * 10.5
+		P(f, Vector3.new(2.1, 3.0, 0.28),
+			CFrame.new(ax, ay, 66) * CFrame.Angles(0, 0, a - math.pi / 2),
+			color3(PALETTE[k % #PALETTE + 1].id), Enum.Material.Fabric,
+			{ name = "SpringSwatchArch", wedge = true, query = false })
+	end
+	for _, sx in ipairs({ -7, 11 }) do
+		P(f, Vector3.new(0.5, 3.2, 0.5), CFrame.new(sx, 1.6, 66),
+			C.woodDark, Enum.Material.Wood,
+			{ name = "SpringArchPost", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- tulip planters (pot, soil, stems, cups, leaves)
+	local tulipCols = { Color3.fromRGB(214, 110, 120), Color3.fromRGB(232, 196, 104),
+		Color3.fromRGB(240, 226, 208), Color3.fromRGB(196, 140, 180) }
+	for _, base in ipairs({ { -8, 70 }, { 14, 72 }, { 38, 54 }, { 8, 36 }, { -44, -34 }, { 62, -30 } }) do
+		P(f, Vector3.new(3.2, 1.0, 3.2), CFrame.new(base[1], 0.5, base[2]),
+			Color3.fromRGB(150, 92, 66), Enum.Material.Brick,
+			{ name = "SpringPlanter", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+		P(f, Vector3.new(2.9, 0.3, 2.9), CFrame.new(base[1], 1.05, base[2]) * CFrame.Angles(math.rad(90), 0, 0),
+			Color3.fromRGB(74, 56, 40), Enum.Material.Ground,
+			{ name = "SpringSoil", shape = Enum.PartType.Cylinder, query = false })
+		for k = 0, 4 do
+			local a = k * 1.256 + base[1]
+			local tx, tz = base[1] + math.cos(a) * 0.85, base[2] + math.sin(a) * 0.85
+			P(f, Vector3.new(0.14, 1.5, 0.14), CFrame.new(tx, 1.85, tz),
+				leafC, Enum.Material.Grass,
+				{ name = "TulipStem", shape = Enum.PartType.Cylinder, query = false })
+			P(f, Vector3.new(0.62, 0.8, 0.62), CFrame.new(tx, 2.85, tz),
+				tulipCols[(k + math.abs(base[1])) % #tulipCols + 1], Enum.Material.Fabric,
+				{ name = "TulipCup", shape = Enum.PartType.Ball, query = false })
+			P(f, Vector3.new(0.16, 0.9, 0.4),
+				CFrame.new(tx + 0.3, 1.7, tz) * CFrame.Angles(0, a, math.rad(38)),
+				leafC, Enum.Material.Grass, { name = "TulipLeaf", wedge = true, query = false })
+		end
+	end
+	-- seedling pots + watering cans by the board
+	for k = 0, 5 do
+		local px, pz = 12 + k * 4.4, 60 + (k % 2) * 3
+		P(f, Vector3.new(1.5, 1.1, 1.5), CFrame.new(px, 0.55, pz),
+			Color3.fromRGB(170, 120, 84), Enum.Material.Brick,
+			{ name = "SpringSeedPot", shape = Enum.PartType.Cylinder, query = false })
+		for j = 0, 2 do
+			P(f, Vector3.new(0.34, 0.8, 0.12),
+				CFrame.new(px + (j - 1) * 0.35, 1.5, pz) * CFrame.Angles(0, j * 2.1, math.rad((j - 1) * 24)),
+				leafC, Enum.Material.Grass, { name = "SpringSeedling", wedge = true, query = false })
+		end
+	end
+	for _, wc in ipairs({ { 40, 62 }, { -16, 44 } }) do
+		P(f, Vector3.new(2.0, 1.7, 2.0), CFrame.new(wc[1], 0.95, wc[2]),
+			color3("teal"), Enum.Material.Metal,
+			{ name = "SpringWateringCan", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+		P(f, Vector3.new(0.34, 2.4, 0.34),
+			CFrame.new(wc[1] + 1.5, 1.3, wc[2]) * CFrame.Angles(0, 0, math.rad(-52)),
+			color3("teal"), Enum.Material.Metal,
+			{ name = "SpringCanSpout", shape = Enum.PartType.Cylinder, query = false })
+		P(f, Vector3.new(0.3, 0.3, 0.3), CFrame.new(wc[1] + 2.45, 2.05, wc[2]),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "SpringCanRose", shape = Enum.PartType.Ball, query = false })
+	end
+	-- butterflies on garden posts (body + 4 wing wedges)
+	for _, bf in ipairs({ { -4, 58, 1 }, { 30, 48, 3 }, { 18, 28, 5 }, { -34, -28, 7 } }) do
+		P(f, Vector3.new(0.22, 5.2, 0.22), CFrame.new(bf[1], 2.6, bf[2]),
+			C.woodDark, Enum.Material.Wood,
+			{ name = "SpringButterflyPost", shape = Enum.PartType.Cylinder, query = false })
+		P(f, Vector3.new(0.34, 1.5, 0.34), CFrame.new(bf[1], 5.6, bf[2]) * CFrame.Angles(math.rad(72), 0, 0),
+			C.black, Enum.Material.SmoothPlastic,
+			{ name = "SpringButterflyBody", shape = Enum.PartType.Cylinder, query = false })
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, wz in ipairs({ -0.45, 0.5 }) do
+				P(f, Vector3.new(1.5, 0.1, 1.1),
+					CFrame.new(bf[1] + sx * 0.95, 5.85, bf[2] + wz) * CFrame.Angles(0, 0, math.rad(sx * 26)),
+					color3(PALETTE[(bf[3] + (sx > 0 and 2 or 0)) % #PALETTE + 1].id),
+					Enum.Material.Fabric,
+					{ name = "SpringButterflyWing", wedge = true, query = false })
+			end
+		end
+	end
+	-- blossom drifts (flat, walk-over)
+	for i = -3, 3 do
+		P(f, Vector3.new(6.5, 0.5, 3.6), CFrame.new(i * 11 + 4, 0.32, 76 + (i % 2) * 4),
+			Color3.fromRGB(240, 206, 216), Enum.Material.Grass,
+			{ name = "BlossomDrift", shape = Enum.PartType.Ball, query = false })
+	end
+	sign(f, 9, 8.2, 52, 17, 2.6, 180, "SPRING PALETTE", "fresh colors - same honest work",
+		Color3.fromRGB(52, 96, 78), C.white)
+	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
+	sd.count = partCount - before
+	CONFIG.applyLighting()
+end
+function CONFIG.applySeasonal2()
+	if CONFIG.season2Enabled() then CONFIG.seasonal2Build() else CONFIG.seasonal2Clear() end
+end
+function CONFIG.pollEnv(seconds)
+	CONFIG.applySeasonal2()
+	if CONFIG.dayNightEnabled()
+		and type(Workspace:GetAttribute("DayNightClock")) ~= "number" then
+		CONFIG.envClock = (CONFIG.envClock
+			+ seconds * 24 / math.max(60, CONFIG.DayNight.CycleSeconds)) % 24
+	end
+	CONFIG.applyLighting()
+end
+for _, attr in ipairs({ "Seasonal2Enabled", "DayNightEnabled", "WeatherEnabled", "DayNightClock" }) do
+	pcall(function()
+		Workspace:GetAttributeChangedSignal(attr):Connect(function()
+			CONFIG.pollEnv(0)
+			if sendStateRef then
+				for pl in pairs(playerData) do sendStateRef(pl) end
+			end
+		end)
+	end)
+end
+
+---------------------------------------------------------------- TROPHY HALL (round 8)
+-- Open-front pavilion east of the rank plaza: patterned marble
+-- floor, columns, brick back wall, wedge roof, two shelf rows of
+-- achievement trophies with plaques + earned lamps (display only,
+-- lit per viewer by the hold-E prompt), rope barrier, benches,
+-- planters, hanging lanterns, work lights for night reading.
+function CONFIG.buildTrophyHall(parent, cx, cz)
+	local hall = model(parent, "TrophyHall")
+	-- patterned floor: alternating marble/slate tiles + border
+	for ix = 0, 7 do
+		for iz = 0, 4 do
+			box(hall, cx - 21 + ix * 6, 0.32, cz - 12 + iz * 6, 5.9, 0.64, 5.9,
+				(ix + iz) % 2 == 0 and Color3.fromRGB(226, 220, 206) or Color3.fromRGB(92, 104, 118),
+				(ix + iz) % 2 == 0 and Enum.Material.Marble or Enum.Material.Slate, 0,
+				{ name = "TrophyFloorTile", collide = true })
+		end
+	end
+	box(hall, cx, 0.2, cz + 17.5, 30, 0.4, 5, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "TrophyStep", collide = true })
+	box(hall, cx, 0.55, cz + 14.6, 30, 0.7, 2.4, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "TrophyStep2", collide = true })
+	-- rug runner down the middle
+	box(hall, cx, 0.68, cz + 2, 6.5, 0.08, 26, Color3.fromRGB(120, 44, 52),
+		Enum.Material.Fabric, 0, { name = "TrophyRug", query = false })
+	box(hall, cx, 0.7, cz + 2, 5.4, 0.06, 24.6, Color3.fromRGB(146, 62, 66),
+		Enum.Material.Fabric, 0, { name = "TrophyRugInner", query = false })
+	-- back + side walls (brick, wainscot, cornice)
+	box(hall, cx, 7.5, cz - 15, 48, 15, 1.2, Color3.fromRGB(150, 92, 70),
+		Enum.Material.Brick, 0, { name = "TrophyBackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
+	box(hall, cx, 2.2, cz - 14.3, 48, 4.4, 0.35, C.woodDark, Enum.Material.WoodPlanks, 0,
+		{ name = "TrophyWainscot", query = false })
+	box(hall, cx, 14.6, cz - 14.3, 48, 0.9, 0.5, C.trim, Enum.Material.Marble, 0,
+		{ name = "TrophyCornice", query = false })
+	for _, sx in ipairs({ -1, 1 }) do
+		box(hall, cx + sx * 24, 7.5, cz - 4, 1.2, 15, 23, Color3.fromRGB(150, 92, 70),
+			Enum.Material.Brick, 0, { name = "TrophySideWall", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
+		-- arched window glow panels on side walls (glass + mullions)
+		for k = 0, 1 do
+			local wz = cz - 10 + k * 11
+			box(hall, cx + sx * 23.3, 9.5, wz, 0.25, 7.5, 4.6, Color3.fromRGB(196, 222, 238),
+				Enum.Material.Glass, 0, { name = "TrophyWindow", transp = 0.3, query = false })
+			box(hall, cx + sx * 23.2, 9.5, wz, 0.3, 7.5, 0.35, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "TrophyMullion", query = false })
+			box(hall, cx + sx * 23.2, 9.5, wz, 0.3, 0.35, 4.6, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "TrophyMullion", query = false })
+		end
+	end
+	-- front columns + capitals + entablature
+	for i = 0, 4 do
+		local px = cx - 21 + i * 10.5
+		P(hall, Vector3.new(11.5, 1.7, 1.7), CFrame.new(px, 6.4, cz + 13.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.trim, Enum.Material.Marble,
+			{ name = "TrophyColumn", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		box(hall, px, 12.5, cz + 13.5, 2.6, 0.8, 2.6, C.trim, Enum.Material.Marble, 0,
+			{ name = "TrophyCapital", query = false })
+		box(hall, px, 0.95, cz + 13.5, 2.8, 0.7, 2.8, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "TrophyColumnBase", collide = true })
+	end
+	box(hall, cx, 13.6, cz + 13.5, 50, 1.5, 2.2, C.trim, Enum.Material.Marble, 0,
+		{ name = "TrophyEntablature", shadow = true })
+	sign(hall, cx, 13.6, cz + 14.9, 30, 2.2, 180, "TROPHY HALL",
+		"hold E inside - your earned lamps light up", Color3.fromRGB(52, 44, 38), C.white)
+	-- wedge roof + ridge + finials + ceiling beams
+	for _, sx in ipairs({ -1, 1 }) do
+		P(hall, Vector3.new(27, 0.7, 34),
+			CFrame.new(cx + sx * 12.2, 17.6, cz - 1) * CFrame.Angles(0, 0, math.rad(sx * -17)),
+			Color3.fromRGB(74, 82, 96), Enum.Material.Slate,
+			{ name = "TrophyRoof", collide = true, shadow = true })
+	end
+	P(hall, Vector3.new(34, 0.9, 0.9), CFrame.new(cx, 20.6, cz - 1) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+		{ name = "TrophyRidge", shape = Enum.PartType.Cylinder, query = false })
+	for _, fz in ipairs({ cz - 17, cz + 15 }) do
+		P(hall, Vector3.new(1.3, 1.3, 1.3), CFrame.new(cx, 21.3, fz),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "TrophyFinial", shape = Enum.PartType.Ball, query = false, refl = 0.4 })
+	end
+	for i = 0, 4 do
+		box(hall, cx - 20 + i * 10, 14.9, cz, 0.7, 0.9, 28, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "TrophyBeam", query = false })
+	end
+	-- hanging lanterns (emissive glass, no extra point lights)
+	for i = 0, 2 do
+		local lx = cx - 14 + i * 14
+		P(hall, Vector3.new(0.12, 2.4, 0.12), CFrame.new(lx, 13.6, cz + 2),
+			C.black, Enum.Material.Metal, { name = "TrophyLanternCord", shape = Enum.PartType.Cylinder, query = false })
+		P(hall, Vector3.new(1.5, 1.8, 1.5), CFrame.new(lx, 11.6, cz + 2),
+			Color3.fromRGB(255, 238, 200), Enum.Material.Glass,
+			{ name = "TrophyLantern", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+		P(hall, Vector3.new(0.8, 0.3, 0.8), CFrame.new(lx, 12.65, cz + 2),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "TrophyLanternCap", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- trophy shelves: 2 rows x 6, plinth + cup variant + plaque + lamp
+	local defs = CONFIG.achievementsFor({ jobsDone = 0, bestPct = 0, totalEarned = 0,
+		rankPoints = 0, fundLevel = 0, level = 1, goalsDone = {}, tiers = {},
+		weeklyProgress = 0 }).list
+	for row = 0, 1 do
+		local sy = 3.4 + row * 4.6
+		box(hall, cx, sy - 0.35, cz - 12.6, 44, 0.5, 2.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+			{ name = "TrophyShelf", collide = true, shadow = true })
+		for bx = -20, 20, 10 do
+			P(hall, Vector3.new(0.5, 1.6, 0.5), CFrame.new(cx + bx, sy - 1.3, cz - 12.6) * CFrame.Angles(math.rad(28), 0, 0),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "TrophyBracket", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 1, 6 do
+			local a = defs[row * 6 + i]
+			local tx = cx - 18.75 + (i - 1) * 7.5
+			P(hall, Vector3.new(1.5, 2.3, 2.3), CFrame.new(tx, sy + 0.65, cz - 12.6) * CFrame.Angles(0, 0, math.rad(90)),
+				C.trim, Enum.Material.Marble,
+				{ name = "TrophyPlinth", shape = Enum.PartType.Cylinder, collide = true })
+			local metal = row == 1 and Color3.fromRGB(240, 204, 96) or Color3.fromRGB(198, 204, 212)
+			if i % 3 == 0 then
+				P(hall, Vector3.new(1.7, 1.7, 1.7), CFrame.new(tx, sy + 2.2, cz - 12.6),
+					metal, Enum.Material.Metal,
+					{ name = "TrophyOrb", shape = Enum.PartType.Ball, query = false, refl = 0.45 })
+			elseif i % 3 == 1 then
+				P(hall, Vector3.new(1.8, 2.0, 1.8), CFrame.new(tx, sy + 2.3, cz - 12.6),
+					metal, Enum.Material.Metal,
+					{ name = "TrophyCup", mesh = "cone", query = false, refl = 0.45 })
+			else
+				P(hall, Vector3.new(0.7, 2.4, 0.7), CFrame.new(tx, sy + 2.4, cz - 12.6) * CFrame.Angles(0, math.rad(45), 0),
+					metal, Enum.Material.Metal,
+					{ name = "TrophySpire", wedge = true, query = false, refl = 0.45 })
+			end
+			P(hall, Vector3.new(0.45, 0.9, 0.45), CFrame.new(tx, sy + 1.55, cz - 12.6),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "TrophyStem", shape = Enum.PartType.Cylinder, query = false })
+			sign(hall, tx, sy + 0.55, cz - 10.9, 6.4, 1.35, 180,
+				a.icon .. " " .. a.name, a.desc, Color3.fromRGB(30, 40, 56), C.white)
+			local lamp = P(hall, Vector3.new(0.62, 0.62, 0.62), CFrame.new(tx + 2.6, sy + 1.5, cz - 11.4),
+				Color3.fromRGB(96, 104, 114), Enum.Material.SmoothPlastic,
+				{ name = "TrophyLamp", shape = Enum.PartType.Ball, query = false })
+			CONFIG.trophyLamps[a.id] = lamp
+		end
+	end
+	-- rope barrier + benches + planters + collection poster boards
+	for i = 0, 4 do
+		local px = cx - 20 + i * 10
+		P(hall, Vector3.new(0.42, 3.4, 0.42), CFrame.new(px, 2.3, cz - 6.5),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "TrophyRopePost", shape = Enum.PartType.Cylinder, collide = true })
+		P(hall, Vector3.new(0.8, 0.8, 0.8), CFrame.new(px, 4.25, cz - 6.5),
+			Color3.fromRGB(240, 204, 96), Enum.Material.Metal,
+			{ name = "TrophyRopeBall", shape = Enum.PartType.Ball, query = false, refl = 0.4 })
+		if i < 4 then
+			for seg = 0, 2 do
+				local t0 = seg / 3
+				P(hall, Vector3.new(3.5, 0.3, 0.3),
+					CFrame.new(px + 1.7 + seg * 3.3, 3.95 - math.sin((t0 + 0.16) * math.pi) * 0.55, cz - 6.5),
+					Color3.fromRGB(120, 44, 52), Enum.Material.Fabric,
+					{ name = "TrophyRope", shape = Enum.PartType.Cylinder, query = false })
+			end
+		end
+	end
+	for _, bx in ipairs({ cx - 15, cx + 15 }) do
+		box(hall, bx, 1.55, cz + 6, 9, 0.45, 2.4, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "TrophyBench", collide = true, shadow = true })
+		box(hall, bx, 2.9, cz + 7.3, 9, 1.7, 0.4, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "TrophyBenchBack", query = false })
+		for _, lx in ipairs({ -3.6, 3.6 }) do
+			box(hall, bx + lx, 0.85, cz + 6, 0.6, 1.4, 2.0, C.black, Enum.Material.Metal, 0,
+				{ name = "TrophyBenchLeg", collide = true })
+		end
+	end
+	for _, pp in ipairs({ { cx - 21, cz + 17 }, { cx + 21, cz + 17 } }) do
+		P(hall, Vector3.new(3.4, 1.6, 3.4), CFrame.new(pp[1], 0.8, pp[2]),
+			Color3.fromRGB(150, 96, 72), Enum.Material.Brick,
+			{ name = "TrophyPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		makeBush(hall, pp[1], pp[2], 0.9, false)
+	end
+	sign(hall, cx - 23.2, 6.5, cz + 8, 12, 4.6, 90, "COLLECTIONS",
+		"tools - goals - ranks: see TROPHIES panel", Color3.fromRGB(30, 40, 56), C.white)
+	CONFIG.buildWorkLight(hall, cx - 17, cz + 10, 180)
+	CONFIG.buildWorkLight(hall, cx + 17, cz + 10, 180)
+
+	-- ROUND 8 detail wave 2 (aerial critique: hall isolated on lawn,
+	-- roof slabs flat): paved entry path + lamps + flower beds,
+	-- shingle stripes on both roof slopes, pediment medallion,
+	-- pennant string between front columns.
+	for i = 0, 5 do
+		box(hall, cx, 0.18, cz + 22 + i * 4.4, 9, 0.36, 4.2,
+			i % 2 == 0 and C.concrete or Color3.fromRGB(196, 188, 172),
+			Enum.Material.Concrete, 0, { name = "TrophyPathSlab", collide = true })
+		box(hall, cx, 0.38, cz + 22 + i * 4.4, 9.4, 0.06, 0.35, C.concreteDark,
+			Enum.Material.Concrete, 0, { name = "TrophyPathJoint", query = false })
+	end
+	for _, lp in ipairs({ { cx - 7, cz + 24 }, { cx + 7, cz + 24 },
+		{ cx - 7, cz + 38 }, { cx + 7, cz + 38 } }) do
+		P(hall, Vector3.new(0.34, 6.8, 0.34), CFrame.new(lp[1], 3.4, lp[2]),
+			Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
+			{ name = "TrophyPathLampPost", shape = Enum.PartType.Cylinder, collide = true })
+		P(hall, Vector3.new(1.05, 1.25, 1.05), CFrame.new(lp[1], 7.3, lp[2]),
+			Color3.fromRGB(255, 238, 200), Enum.Material.Glass,
+			{ name = "TrophyPathLamp", shape = Enum.PartType.Ball, query = false, transp = 0.12 })
+		P(hall, Vector3.new(1.5, 0.5, 1.5), CFrame.new(lp[1], 8.15, lp[2]),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "TrophyPathLampCap", mesh = "cone", query = false })
+		box(hall, lp[1] * 1.0, 0.5, lp[2] + (lp[2] < cz + 30 and 4.5 or -4.5), 5.5, 1.0, 3.2,
+			Color3.fromRGB(150, 96, 72), Enum.Material.Brick, 0,
+			{ name = "TrophyFlowerBed", collide = true, shadow = true })
+		for k = 0, 3 do
+			P(hall, Vector3.new(0.55, 0.55, 0.55),
+				CFrame.new(lp[1] - 1.8 + k * 1.2, 1.35, lp[2] + (lp[2] < cz + 30 and 4.5 or -4.5) + (k % 2) * 0.9 - 0.45),
+				({ Color3.fromRGB(214, 110, 120), Color3.fromRGB(232, 196, 104),
+					Color3.fromRGB(240, 226, 208), Color3.fromRGB(196, 140, 180) })[k + 1],
+				Enum.Material.Grass,
+				{ name = "TrophyBedBloom", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		for row = 0, 4 do
+			local t = row / 4
+			P(hall, Vector3.new(1.1, 0.22, 34.4),
+				CFrame.new(cx + sx * (2.5 + t * 20), 20.15 - t * 5.9, cz - 1)
+					* CFrame.Angles(0, 0, math.rad(sx * -17)),
+				row % 2 == 0 and Color3.fromRGB(88, 98, 114) or Color3.fromRGB(64, 72, 86),
+				Enum.Material.Slate, { name = "TrophyShingleStripe", query = false })
+		end
+	end
+	-- pediment medallion + trim on the front entablature
+	P(hall, Vector3.new(0.5, 4.6, 4.6), CFrame.new(cx, 16.2, cz + 13.5) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+		{ name = "TrophyMedallion", shape = Enum.PartType.Cylinder, query = false, refl = 0.4 })
+	P(hall, Vector3.new(0.55, 3.4, 3.4), CFrame.new(cx, 16.2, cz + 13.5) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(120, 44, 52), Enum.Material.Fabric,
+		{ name = "TrophyMedallionInner", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 9 do
+		local px = cx - 19 + i * 4.2
+		P(hall, Vector3.new(1.5, 2.0, 0.14),
+			CFrame.new(px, 11.7 - math.sin(i / 9 * math.pi) * 0.8, cz + 13.5)
+				* CFrame.Angles(math.pi, 0, math.rad(i % 2 == 0 and 7 or -7)),
+			i % 2 == 0 and Color3.fromRGB(212, 172, 84) or Color3.fromRGB(64, 140, 150),
+			Enum.Material.Fabric, { name = "TrophyPennant", wedge = true, query = false })
+	end
+	addPrompt(promptAnchor(hall, cx, 3.2, cz + 2, "TrophyHallPrompt"),
+		"View my trophies", "Trophy Hall", function(player)
+			local earned = CONFIG.trophyDisplay(player)
+			if toast then
+				toast(player, string.format(
+					"Trophy Hall: %d achievements earned -- gold lamps are yours. Full list in the TROPHIES panel.", earned))
+			end
+			R.OpenPanel:FireClient(player, "trophies")
+		end, 0.4)
+	return hall
+end
+
+local function loadMax(d) return LOAD_MAX[d.tiers.load] end
+local function reachOf(d) return POLE_REACH[d.tiers.pole] + (d.tiers.scaffold > 0 and 3 or 0) end
+local function toolWidth(d)
+	if d.tool == "brush" then return BRUSH_WIDTH[d.tiers.brush] end
+	return ROLLER_WIDTH[d.tiers.roller]
+end
+
+local function jobPct(inst)
+	if not inst or inst.totalNodes == 0 then return 0 end
+	return inst.correctNodes / inst.totalNodes * 100
+end
+local function zonePct(inst, zone)
+	local z = inst and inst.zones[zone]
+	if not z or z.total == 0 then return 100 end
+	return z.correct / z.total * 100
+end
+
+local function nextPrices(d)
+	local t = d.tiers
+	return {
+		roller = ROLLER_PRICE[t.roller + 1], load = LOAD_PRICE[t.load + 1],
+		brush = BRUSH_PRICE[t.brush + 1], pole = POLE_PRICE[t.pole + 1],
+		scaffold = t.scaffold == 0 and ONE_TIME_PRICE.scaffold or nil,
+		fund = fundPrice(d.fundLevel or 0), -- WAVE3 repeatable sink
+	}
+end
+
+-- Daily crew contract (round 2): rotating goal teaching a different
+-- system each day -- quick finish / tape bonus / 95%+ finish.
+local function contractFor(d)
+	local day = math.floor(os.time() / 86400)
+	local kind = day % 3
+	local defs = {
+		[0] = { text = "Crew contract: finish any QUICK job", reward = 400 },
+		[1] = { text = "Crew contract: earn the tape bonus on a job", reward = 400 },
+		[2] = { text = "Crew contract: finish a job at 95%+", reward = 600 },
+	}
+	local c = defs[kind]
+	local reward = c.reward
+	if seasonalEnabled() then
+		reward = math.min(750, math.floor(reward * CONFIG.Seasonal.ContractRewardMult))
+	end
+	return { text = c.text, reward = reward, kind = kind,
+		done = d.contractDay == day and d.contractDone }
+end
+
+-- ROUND 6 weekly contract (personal, once/week, economy-capped):
+-- rewards 1500-2000 = under a third of a typical navy job; daily
+-- stays 400-600 (750 seasonal cap). Progress only on FINISH, so
+-- leave/resume/spam can never farm it; co-op members each progress
+-- their own contract on the shared finish (same as daily).
+local function weeklyFor(d)
+	local week = math.floor(os.time() / 604800)
+	local kind = week % 3
+	local defs = {
+		[0] = { text = "Weekly contract: finish 3 jobs", need = 3, reward = 1500 },
+		[1] = { text = "Weekly contract: earn the tape bonus twice", need = 2, reward = 1800 },
+		[2] = { text = "Weekly contract: finish 2 jobs at 95%+", need = 2, reward = 2000 },
+	}
+	local c = defs[kind]
+	local fresh = d.weeklyWeek == week
+	return { text = c.text, need = c.need, reward = c.reward, kind = kind,
+		week = week, progress = fresh and math.min(d.weeklyProgress or 0, c.need) or 0,
+		done = fresh and d.weeklyDone == true }
+end
+-- Returns weekly pay (0 unless this finish completes it).
+local function weeklyOnFinish(d, inst, pct)
+	local w = weeklyFor(d)
+	if d.weeklyWeek ~= w.week then
+		d.weeklyWeek, d.weeklyProgress, d.weeklyDone = w.week, 0, false
+	end
+	if d.weeklyDone then return 0 end
+	local inc = 0
+	if w.kind == 0 then inc = 1
+	elseif w.kind == 1 and inst.tapeBonus then inc = 1
+	elseif w.kind == 2 and pct >= 95 then inc = 1 end
+	d.weeklyProgress = math.min(w.need, (d.weeklyProgress or 0) + inc)
+	if d.weeklyProgress >= w.need then
+		d.weeklyDone = true
+		return w.reward
+	end
+	return 0
+end
+
+-- ROUND 6 prestige (NON-destructive): Crew Chief is not the end.
+-- Prestige tiers derive from lifetime rank points; no reset, no pay
+-- multiplier (economy untouched) -- title + next target in HUD.
+-- A true rebirth/reset is queued for Bobby, never defaulted on.
+local PRESTIGE = {
+	{ pts = 40, name = "Prestige I - Crew Chief" },
+	{ pts = 80, name = "Prestige II - Master Crew" },
+	{ pts = 140, name = "Prestige III - TrueCoat Legend" },
+	{ pts = 220, name = "Prestige IV - Paint Royalty" },
+	{ pts = 340, name = "Prestige V - Living Legend" },
+}
+local function prestigeFor(d)
+	local pts = d.rankPoints or d.jobsDone or 0
+	local level, title, nxt = 0, nil, PRESTIGE[1]
+	for i, r in ipairs(PRESTIGE) do
+		if pts >= r.pts then level, title, nxt = i, r.name, PRESTIGE[i + 1] end
+	end
+	return { level = level, title = title, rankPoints = pts,
+		nextAt = nxt and nxt.pts or nil,
+		nextTitle = nxt and nxt.name or nil }
+end
+
+-- Round 3 career ranks (mid/late-game goal ladder)
+local RANKS = {
+	{ jobs = 0, name = "Rookie" }, { jobs = 3, name = "Painter" },
+	{ jobs = 8, name = "Pro Painter" }, { jobs = 15, name = "Crew Lead" },
+	{ jobs = 25, name = "Master Painter" }, { jobs = 40, name = "Crew Chief" },
+}
+local function careerFor(d)
+	-- WAVE3 rank points (quick=1, big=3), not raw count: 40 quick farms
+	-- (~4h) must not outrank 40 whole houses.
+	local pts = d.rankPoints or d.jobsDone or 0
+	local cur, nxt = RANKS[1], nil
+	for i, r in ipairs(RANKS) do
+		if pts >= r.jobs then cur, nxt = r, RANKS[i + 1] end
+	end
+	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
+		jobsToNext = nxt and (nxt.jobs - pts) or 0,
+		totalEarned = d.totalEarned, bestPct = d.bestPct }
+end
+
+-- Round 5 late-game goals (persisted; small rewards, next goal in HUD).
+-- Rank ladder + Crew Fund already existed; goals name the next target
+-- past Crew Chief so money/progress never dead-ends.
+local GOALS = {
+	{ id = "job1", label = "Finish your first job", stat = "jobsDone", need = 1, reward = 250 },
+	{ id = "job10", label = "Finish 10 jobs", stat = "jobsDone", need = 10, reward = 1200 },
+	{ id = "earn25k", label = "Earn $25,000 total", stat = "totalEarned", need = 25000, reward = 2000 },
+	{ id = "best98", label = "Finish a job at 98%+", stat = "bestPct", need = 98, reward = 2500 },
+	{ id = "rank40", label = "Reach Crew Chief (40 rank pts)", stat = "rankPoints", need = 40, reward = 6000 },
+	{ id = "earn150k", label = "Earn $150,000 total", stat = "totalEarned", need = 150000, reward = 10000 },
+	{ id = "fund10", label = "Crew Fund level 10", stat = "fundLevel", need = 10, reward = 15000 },
+}
+local function nextGoal(d)
+	for _, g in ipairs(GOALS) do
+		if not (d.goalsDone and d.goalsDone[g.id]) then
+			return { id = g.id, label = g.label, reward = g.reward,
+				progress = math.min(math.floor(d[g.stat] or 0), g.need), need = g.need }
+		end
+	end
+	return nil
+end
+local function checkGoals(player)
+	local d = playerData[player]
+	if not d then return end
+	d.goalsDone = d.goalsDone or {}
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
+			d.goalsDone[g.id] = true
+			d.coins += g.reward
+			toast(player, string.format("GOAL DONE: %s (+$%d)", g.label, g.reward))
+		end
+	end
+end
+
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = playerData[player]
+	if not d then return end
+	local jobs = {}
+	for _, j in ipairs(JOB_DEFS) do
+		if JOB_BY_ID[j.id] then
+			local row = { id = j.id, tier = j.tier, name = j.name, pay = j.pay,
+				level = j.level, body = j.body, trim = j.trim, desc = j.desc,
+				estMinutes = j.estMinutes,
+				finishPct = j.finishPct or CONFIG.FinishMinPct }
+			if d.savedJob and d.savedJob.jobId == j.id then row.savedPct = d.savedJob.pct end
+			table.insert(jobs, row)
+		end
+	end
+	local inst = d.instance
+	local state = {
+		coins = d.coins, level = d.level, xp = math.floor(d.xp), xpNext = xpForNext(d.level),
+		tiers = d.tiers, prices = nextPrices(d), tool = d.tool,
+		colorId = d.colorId, loadedColor = d.loadedColor,
+		load = math.floor(d.load), loadMax = loadMax(d),
+		overloaded = os.clock() < d.overloadedUntil,
+		location = inst and "site" or "hub",
+		site = inst and { slot = inst.slot, jobId = inst.job.id } or nil,
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		boardPos = { x =

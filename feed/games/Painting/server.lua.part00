@@ -1,0 +1,1651 @@
+--!nonstrict
+--[[
+	House Painting Simulator -- SERVER (single Script, ServerScriptService)
+	Hub + private per-player job sites (Pressure Wash v8 structure):
+	one generous paint-company hub (~520x420: paint shop, job-board
+	plaza, truck yard, park/fountain, streets, reserved lots) and NO
+	job properties in it. Taking a job builds that property on demand
+	as a private site in a slot thousands of studs away (16 base slots,
+	auto-expanding to 32), teleports only the owner there, tears it
+	down on finish/leave/quit. Two players on the same job get two
+	independent sites/paint. Mixed QUICK (~4-8 min) + BIG whole-house
+	(~34-42 min starter) tiers, either removable via CONFIG.EnabledTiers.
+
+	VERB: roller-drag coverage. Hold + drag: paint lays where the
+	roller/brush passes (client EditableImage pixel mask, paint ADD,
+	crisp edges; soft-disc fallback, never squares). Server owns
+	authoritative coverage nodes for percent/pay/save. Customer color
+	orders: body color + trim color; wrong color paints visibly but
+	does not count -- repaint over it. Roller load depletes (streaks
+	when dry), dip in the tray to reload/recolor; dipping a full
+	roller overloads it and it drips. Trim wants the brush (roller on
+	trim = sloppy, no count). Tape the edges first for a bonus and
+	no sloppy marks. Ladders/scaffold reach upper walls.
+	No uploaded textures, no external asset IDs: parts/materials/
+	SurfaceGuis/procedural EditableImages only. Nothing published.
+
+	Remotes (ReplicatedStorage/Remotes):
+	  RollAim(hitPos, holding)  client->server ~12/sec while painting
+	  SetTool("roller"|"brush") / SetColor(colorId) / Dip()
+	  BuyUpgrade(id) / TakeJob(jobId) / FinishJob() / LeaveJob()
+	  StateUpdate(table) server->client; Toast(string)
+	  PaintInit{table} / PaintStroke{table} / PaintClear server->owner
+  CO-OP (round 4, CONFIG.Coop.Enabled=false default; COOP-DESIGN.md in
+  Pressure Wash v9): CoopInvite/CoopRespond client->server,
+  PaintStrokeBatch{table} server->site members
+  SetSettings({volume,muted,particles}) client->server (round 3, persisted)
+  DriveInput(throttle,steer,action?,brake?) client->server (round 5 van)
+]]
+
+---------------------------------------------------------------- CONFIG
+local CONFIG = {
+	RollMinInterval = 0.06,
+	EnabledTiers = { big = true, quick = true }, -- flip one false: tier gone
+	-- WAVE4 perf guard: at most this many BIG private sites built at
+	-- once (streaming stays OFF -- far sites must load on teleport --
+	-- so part count is bounded here instead). Beyond the cap a BIG
+	-- take joins a queue and gets a clear toast; QUICK jobs are
+	-- never blocked by it. 16 big x ~1.3k parts + hub ~4.1k = ~25k
+	-- parts worst case. Server scripts may override live via
+	-- Workspace:SetAttribute("MaxConcurrentBigSites", n).
+	MaxConcurrentBigSites = 16,
+	MaxPointLightsPerScene = 12, -- per hub/site root, see pointLight()
+	FinishMinPct = 88,          -- default; per-job finishPct overrides
+	AutosaveInterval = 120,
+	DataStoreName = "HousePainting_v1",
+	SaveSurfaceVersion = 2, -- round 2: window-trim surfaces added; old saves discarded safely
+	ProgressSaveMinInterval = 8,
+	ShopPos = Vector3.new(-70, 4, -60), ShopBuyRadius = 60,
+	TapeBonusMult = 1.08,       -- taped before half painted: +8% pay
+	SloppyTipLossEach = 0.004,  -- each sloppy/drip mark: -0.4% tip, capped
+	SloppyTipLossCap = 0.25,
+	-- ROUND 4 CO-OP: same pattern as Pressure Wash v9 (see its
+	-- COOP-DESIGN.md). OFF by default = solo path unchanged (immediate
+	-- PaintStroke to owner, no log/batch/members). Workspace attribute
+	-- CoopEnabled=true also enables. PaySplit "equal"|"contribution".
+	Coop = { Enabled = false, MaxMembers = 2, PaySplit = "equal",
+		StrokeBatchInterval = 0.12, StrokeBatchMax = 24,
+		StrokeLogMax = 600, InviteExpireSeconds = 60, InviteCooldown = 3,
+		DeclineCooldown = 30, RosterMax = 12 }, -- round 7 picker
+	-- ROUND 6 vehicle/progression/seasonal flags (Bobby asleep: defaults
+	-- queued in MORNING-DECISIONS). Van passenger ON; auto-return OFF
+	-- (van stays where parked). Workspace attributes VehiclePassenger /
+	-- VehicleAutoReturn / SeasonalEnabled override live for playtests.
+	Vehicle = { PassengerEnabled = true, AutoReturnEnabled = false,
+		AutoReturnSeconds = 90 },
+	-- ROUND 7 first season: "Autumn Colors" (leaf garlands, pumpkins,
+	-- hay bales, warm tint; autumn free-paint colors below). OFF
+	-- default; SeasonalEnabled attribute toggles decor at runtime.
+	Seasonal = { Enabled = false, Name = "Autumn Colors",
+		ContractRewardMult = 1.25, PartBudget = 300 }, -- capped in contractFor
+	-- ROUND 8 second season "Spring Palette" + day/night + weather.
+	-- All OFF by default; attributes Seasonal2Enabled /
+	-- DayNightEnabled / WeatherEnabled (+ DayNightClock) toggle
+	-- live. Visual only: no gameplay/pay/paint/economy effect
+	-- (season 2 adds NO contract mult and NO palette colors).
+	Seasonal2 = { Enabled = false, Name = "Spring Palette", PartBudget = 300 },
+	DayNight = { Enabled = false, CycleSeconds = 720, StartClock = 15.9 },
+	Weather = { Enabled = false, Kind = "overcast", Name = "Overcast / drizzle" },
+}
+
+-- Customer palette. Order colors come from here; player loads one at
+-- a time at the tray. rgb used by server tool sleeve + client masks.
+local PALETTE = {
+	{ id = "sage",       name = "Sage Green",    rgb = { 128, 152, 120 } },
+	{ id = "slate_blue", name = "Slate Blue",    rgb = { 92, 118, 148 } },
+	{ id = "cream",      name = "Warm Cream",    rgb = { 238, 226, 196 } },
+	{ id = "brick_red",  name = "Brick Red",     rgb = { 160, 66, 54 } },
+	{ id = "butter",     name = "Butter Yellow", rgb = { 232, 196, 104 } },
+	{ id = "charcoal",   name = "Charcoal",      rgb = { 62, 66, 72 } },
+	{ id = "white",      name = "Trim White",    rgb = { 246, 246, 242 } },
+	{ id = "teal",       name = "Deep Teal",     rgb = { 44, 110, 112 } },
+	{ id = "terracotta", name = "Terracotta",    rgb = { 196, 110, 76 } },
+	{ id = "navy",       name = "Navy",          rgb = { 44, 62, 102 } },
+}
+local PALETTE_BY_ID = {}
+for _, c in ipairs(PALETTE) do PALETTE_BY_ID[c.id] = c end
+-- ROUND 6 seasonal framework (flag OFF): holiday colors live ONLY in
+-- PALETTE_BY_ID + state palette when enabled -- never in PALETTE, so
+-- hub builders that index PALETTE[1..10] and job body/trim colors are
+-- untouched. Usable on annex bonus walls / free paint; a job wall
+-- painted seasonal is simply wrong-color, same as any off-order color.
+local SEASONAL_COLORS = {
+	{ id = "holiday_holly", name = "Autumn Moss", rgb = { 96, 116, 62 } }, -- id kept: saved colorIds stay valid,
+	{ id = "holiday_berry", name = "Autumn Rust", rgb = { 166, 72, 44 } },
+	{ id = "holiday_gold", name = "Autumn Gold", rgb = { 212, 164, 52 } },
+	{ id = "holiday_frost", name = "Autumn Cream", rgb = { 238, 220, 190 } },
+}
+for _, c in ipairs(SEASONAL_COLORS) do PALETTE_BY_ID[c.id] = c end
+local function seasonalEnabled()
+	local o = game:GetService("Workspace"):GetAttribute("SeasonalEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Seasonal.Enabled == true
+end
+local function color3(id)
+	local c = PALETTE_BY_ID[id] or PALETTE[1]
+	return Color3.fromRGB(c.rgb[1], c.rgb[2], c.rgb[3])
+end
+
+-- Tools/upgrades. Roller width is the coverage verb: wider = faster
+-- stripes (visible sleeve grows). Load = sq studs per dip.
+local ROLLER_WIDTH = { [0] = 2.45, 2.9, 3.4, 4.0 }   -- studs (round 2: wider starter stripe)
+local ROLLER_PRICE = { 400, 1300, 3200 }
+local LOAD_MAX = { [0] = 100, 150, 220, 320 }          -- load units
+local LOAD_PRICE = { 300, 1000, 2400 }
+local BRUSH_WIDTH = { [0] = 0.7, 0.95, 1.25 }          -- trim stripe
+local BRUSH_PRICE = { 350, 1100 }
+local POLE_REACH = { [0] = 15, 20, 26 }                -- aim reach studs
+local POLE_PRICE = { 350, 1000 } -- WAVE3: reach is QoL-only; repriced off the dead zone
+local ONE_TIME_PRICE = { scaffold = 1200 }             -- taller scaffold tier (WAVE3 repriced)
+-- WAVE3 late-game sink: repeatable Crew Fund x1.6/level. Whole gear shop
+-- is ~12.3k vs $9,000 navy jobs -- money died after ~2 late jobs.
+local function fundPrice(level) return math.min(1000000000, math.floor(3000 * (1.6 ^ math.min(level or 0, 40)) / 50 + 0.5) * 50) end
+-- Node coverage: a node needs COVER_NEED contact-seconds at full load
+-- (roller passes lay paint gradually; one fast swipe = thin coat).
+local COVER_NEED = 0.46 -- round 2: faster drag, less spongy (was 0.55)
+local NODE_PITCH = 1.15
+local LOAD_PER_SQ = 0.34   -- load units per sq stud (starter dip ~294 sq; fewer dead-time tray trips)
+local DRY_AT = 0.18        -- below 18% load: streaky half-coverage
+local OVERLOAD_DIP_AT = 0.75
+
+local function xpForNext(level) return 45 + (level - 1) * 28 end
+
+---------------------------------------------------------------- SERVICES / REMOTES
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+-- SPAWN-FIX (Bobby Studio blocker): streaming must be OFF (hub+sites
+-- built at runtime, teleport far). Serialized false in .rbxlx; also
+-- attempt runtime + warn loudly if a published place re-enabled it.
+pcall(function() Workspace.StreamingEnabled = false end)
+if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
+
+local RunService = game:GetService("RunService")
+
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("StateUpdate") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
+end
+local R = {}
+for _, name in ipairs({ "RollAim", "SetTool", "SetColor", "Dip", "BuyUpgrade",
+	"TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast",
+	"PaintInit", "PaintStroke", "PaintClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "PaintStrokeBatch", "DriveInput", "WorkerAction" }) do
+	local ev = remotes:FindFirstChild(name)
+	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
+	if not ev then
+		ev = Instance.new("RemoteEvent"); ev.Name = name; ev.Parent = remotes
+	end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= ev and dup.Name == name then dup:Destroy() end
+	end
+	R[name] = ev
+end
+
+local worldRoot = Instance.new("Folder")
+worldRoot.Name = "PaintingWorld"
+worldRoot.Parent = Workspace
+local world = worldRoot
+local HUB_BOARD_POS = { x = 24, z = 46 }
+local HUB_SPAWN = Vector3.new(0, 3.2, 64)
+local currentSiteOwner = nil
+local playerData = {}
+local toast
+local broadcastState
+local VEH = { list = {}, byPlayer = {} } -- round 5 driveable van registry
+local sendStateRef -- assigned below; vehicle step pushes HUD state
+local rng = Random.new(20261231)
+local partCount = 0
+
+---------------------------------------------------------------- BUILD HELPERS
+-- (geometry helpers adapted from Pressure Wash v8: shade-jittered
+-- textured materials, wedges, framed signs, detailed house/windows/
+-- trees/bushes/fences -- procedural texture-look, zero uploaded assets.
+-- OFF = build offset so site builders run in template-local coords.)
+
+local OFF = { x = 0, z = 0 }
+local function setOff(x, z) OFF.x, OFF.z = x, z end
+
+local TEXTURED_MATS = {}
+for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks", "Grass",
+	"Slate", "Ground", "Sand", "Marble", "Fabric", "Metal", "Rubber" }) do
+	TEXTURED_MATS[Enum.Material[m]] = true
+end
+
+-- opts: name, transp, collide, query, shadow, shape, mesh ("cone"|"cylinder"), refl, noJitter
+local function P(parent, size, cf, color, material, opts)
+	opts = opts or {}
+	if OFF.x ~= 0 or OFF.z ~= 0 then cf = CFrame.new(OFF.x, 0, OFF.z) * cf end
+	local p = Instance.new(opts.wedge and "WedgePart"
+		or opts.corner and "CornerWedgePart" or "Part")
+	p.Name = opts.name or "Part"
+	p.Size = size
+	p.CFrame = cf
+	-- texture pass: deterministic per-part shade jitter on natural
+	-- materials so no two parts share a flat single color (procedural
+	-- texture-look, zero uploaded assets). Hash from final position.
+	if material and not opts.noJitter
+		and (TEXTURED_MATS[material] or material == Enum.Material.SmoothPlastic) then
+		local pos = cf.Position
+		local h = math.sin(pos.X * 12.9898 + pos.Y * 78.233 + pos.Z * 37.719) * 43758.5453
+		local amp = TEXTURED_MATS[material] and 0.16 or 0.07
+		local f = (1 - amp / 2) + (h - math.floor(h)) * amp
+		color = Color3.new(math.clamp(color.R * f, 0, 1), math.clamp(color.G * f, 0, 1), math.clamp(color.B * f, 0, 1))
+	end
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	if opts.refl then p.Reflectance = opts.refl end
+	p.Anchored = true
+	p.CanCollide = opts.collide == true
+	p.CanQuery = opts.query ~= false
+	p.CanTouch = false
+	p.Transparency = opts.transp or 0
+	-- shadows default ON for real masses (contact shadows sell
+	-- realism); thin overlays/speckle opt out via query=false
+	-- WAVE4 shadow audit: tiny decor never casts (its shadow is
+	-- invisible at gameplay distance but still costs a shadow-map
+	-- draw). Real masses keep contact shadows exactly as before.
+	local maxDim = math.max(size.X, size.Y, size.Z)
+	local tinyDecor = maxDim < 1.0 or (size.X * size.Y * size.Z) < 0.06
+	p.CastShadow = not tinyDecor and (opts.shadow == true or (opts.shadow ~= false
+		and opts.query ~= false and (opts.transp or 0) < 0.5
+		and maxDim >= 0.5))
+	-- WAVE4 client LOD tag: only small, non-colliding, non-queryable
+	-- decor (speckle/tufts/flowers/grain/cracks/edging/muntins) may
+	-- fade with distance on the client. Gameplay/collision/sign/
+	-- canopy/NPC parts are never tagged, so LOD can never hide
+	-- anything the player interacts with or navigates by.
+	if opts.query == false and opts.collide ~= true and maxDim <= 3.2
+		and (opts.name or "Part") ~= "NpcPart" then
+		p:SetAttribute("LODDecor", true)
+	end
+	-- DEEP4: client procedural EditableImage texture (brick/siding/
+	-- wood/concrete/shingle/metal/grass/stucco/asphalt) as a decal on
+	-- the named faces, distance-culled client-side. No parts, no
+	-- asset IDs; part-line texture remains the fallback.
+	if opts.tex then
+		p:SetAttribute("TexKind", opts.tex)
+		p:SetAttribute("TexFaces", opts.texFaces or "Back")
+	end
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
+	if opts.mesh then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]] or Enum.MeshType.Cylinder
+		m.Scale = Vector3.new(1, 1, 1)
+		m.Parent = p
+	end
+	p.Parent = parent
+	partCount += 1
+	return p
+end
+
+local function box(parent, x, y, z, sx, sy, sz, color, material, yawDeg, opts)
+	local cf = CFrame.new(x, y, z)
+	if yawDeg and yawDeg ~= 0 then cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0) end
+	return P(parent, Vector3.new(sx, sy, sz), cf, color, material, opts)
+end
+
+-- procedural texture overlays: thin speckle/grain parts scattered on a
+-- flat surface (template-local coords; OFF applies via box()). Deterministic
+-- per seed so sites rebuild identically. Query/collide off, no shadow.
+local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, sMin, sMax)
+	local r = Random.new(seed)
+	count = math.max(4, math.floor(count * 0.30)) -- wave2 perf: 0.38->0.30, pieces 1.45x bigger (funds shells/dressing)
+	for _ = 1, count do
+		local sx = r:NextNumber(sMin or 0.25, sMax or 0.8) * 1.45
+		box(parent, cx + r:NextNumber(-w / 2, w / 2), y, cz + r:NextNumber(-d / 2, d / 2),
+			sx, 0.05, sx * r:NextNumber(0.5, 1.4), colors[r:NextInteger(1, #colors)],
+			material, r:NextNumber(0, 180), { name = "TexSpeckle", query = false })
+	end
+end
+-- mow stripes: alternating translucent bands over a lawn rect
+local function mowStripes(parent, cx, cz, w, d, y, bandW)
+	local n = math.floor(w / bandW)
+	for i = 0, n - 1 do
+		if i % 2 == 0 then
+			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz, bandW, 0.04, d,
+				Color3.fromRGB(120, 190, 92), Enum.Material.Grass,
+				0, { name = "MowStripe", query = false, transp = 0.35 })
+		end
+	end
+end
+-- wood grain: long thin darker streaks along X over a deck/fence-top rect
+local function woodGrain(parent, cx, cz, w, d, y, count, seed)
+	local r = Random.new(seed)
+	for _ = 1, count do
+		box(parent, cx + r:NextNumber(-w / 4, w / 4), y, cz + r:NextNumber(-d / 2, d / 2),
+			r:NextNumber(w * 0.3, w * 0.8), 0.04, 0.09,
+			Color3.fromRGB(96, 64, 36), Enum.Material.Wood,
+			0, { name = "WoodGrain", query = false, transp = 0.25 })
+	end
+end
+
+-- Part in a building's local space (front = local +Z). rx/ry/rz in degrees.
+local function LP(parent, base, lx, ly, lz, sx, sy, sz, color, material, rx, ry, rz, opts)
+	local cf = base * CFrame.new(lx, ly, lz)
+	if rx or ry or rz then cf = cf * CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0)) end
+	return P(parent, Vector3.new(sx, sy, sz), cf, color, material, opts)
+end
+
+local function model(parent, name)
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = parent
+	return m
+end
+
+-- WAVE4 lighting cap: every PointLight funnels through here. Cap is
+-- per scene root (hub folder / one private site folder) so a future
+-- dressing pass cannot quietly stack dozens of dynamic lights into
+-- one view. Over-cap bulbs stay as emissive-looking glass, unlit.
+local lightCounts = {}
+local function pointLight(parentPart, color, brightness, range)
+	local root = parentPart
+	-- scene root = hub folder or one private site folder (direct
+	-- child of worldRoot). Round 4 fix: stopping only at Workspace
+	-- made hub + every site + JOBSTATS dry-builds share ONE counter,
+	-- so after ~12 lights ever, real site lamps silently went unlit.
+	while root and root.Parent and root.Parent ~= Workspace
+		and root.Parent ~= worldRoot do root = root.Parent end
+	local key = root or parentPart
+	lightCounts[key] = (lightCounts[key] or 0) + 1
+	if lightCounts[key] > (CONFIG.MaxPointLightsPerScene or 12) then return nil end
+	local light = Instance.new("PointLight")
+	light.Color = color; light.Brightness = brightness; light.Range = range
+	light.Parent = parentPart
+	return light
+end
+
+
+-- Sign board; yawDeg orients the board so its Front face (-Z local) points at
+-- the approach: facing +Z (south) = 180, -Z = 0, +X = -90, -X = 90.
+local function sign(parent, x, y, z, w, h, yawDeg, text, sub, bg, fg)
+	-- v8 framed sign: dark backer, frame rails, cap rooflet -- not a
+	-- floating flat board. Frame pieces share the board yaw.
+	local frameC = Color3.fromRGB(52, 44, 38)
+	box(parent, x, y, z, w + 0.7, h + 0.7, 0.22, frameC, Enum.Material.Wood, yawDeg,
+		{ name = "SignBacker", shadow = true })
+	local rad = math.rad(yawDeg or 0)
+	local fx, fz = -math.sin(rad), -math.cos(rad) -- local -Z (front) in world
+	box(parent, x + fx * 0.05, y + h / 2 + 0.45, z + fz * 0.05, w + 1.1, 0.45, 0.9,
+		frameC, Enum.Material.Wood, yawDeg, { name = "SignCap", shadow = true })
+	box(parent, x, y - h / 2 - 0.4, z, w + 0.9, 0.4, 0.6,
+		frameC, Enum.Material.Wood, yawDeg, { name = "SignRail", shadow = true })
+	local board = box(parent, x + fx * 0.14, y, z + fz * 0.14, w, h, 0.35, bg or Color3.fromRGB(24, 52, 84), Enum.Material.SmoothPlastic, yawDeg,
+		{ name = "Sign", shadow = true })
+	-- WAVE5: back battens so a sign seen from behind reads as a built
+	-- board (spawn/board backs were blank slabs in the eye renders).
+	do
+		local px, pz = math.cos(rad), -math.sin(rad)
+		for _, t in ipairs({ -0.36, 0, 0.36 }) do
+			box(parent, x - fx * 0.2 + px * w * t, y, z - fz * 0.2 + pz * w * t,
+				0.38, h + 0.3, 0.16, Color3.fromRGB(96, 76, 56), Enum.Material.Wood, yawDeg,
+				{ name = "Wave5SignBackBatten", query = false })
+		end
+		box(parent, x - fx * 0.2, y, z - fz * 0.2, w + 0.3, 0.38, 0.16,
+			Color3.fromRGB(96, 76, 56), Enum.Material.Wood, yawDeg,
+			{ name = "Wave5SignBackRail", query = false })
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(w * 40, h * 40)
+	gui.Parent = board
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, sub and 0.68 or 1)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = fg or Color3.fromRGB(255, 255, 255)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Parent = gui
+	if sub then
+		local s = label:Clone()
+		s.Position = UDim2.fromScale(0, 0.68)
+		s.Size = UDim2.fromScale(1, 0.32)
+		s.Text = sub
+		s.Font = Enum.Font.Gotham
+		s.Parent = gui
+	end
+	return board
+end
+
+-- Palette
+local C = {
+	grass = Color3.fromRGB(88, 136, 68), grassDark = Color3.fromRGB(70, 116, 58),
+	asphalt = Color3.fromRGB(52, 54, 60), concrete = Color3.fromRGB(178, 180, 182),
+	concreteDark = Color3.fromRGB(140, 142, 146), curb = Color3.fromRGB(200, 200, 200),
+	white = Color3.fromRGB(245, 245, 242), trim = Color3.fromRGB(250, 250, 248),
+	glass = Color3.fromRGB(92, 126, 148), wood = Color3.fromRGB(146, 104, 64),
+	woodDark = Color3.fromRGB(104, 72, 42), trunk = Color3.fromRGB(96, 68, 44),
+	leaf = Color3.fromRGB(56, 108, 58), leafDark = Color3.fromRGB(40, 86, 48),
+	yellow = Color3.fromRGB(226, 182, 52), red = Color3.fromRGB(178, 52, 46),
+	black = Color3.fromRGB(28, 28, 32), metal = Color3.fromRGB(150, 156, 164),
+}
+
+---------------------------------------------------------------- SCENERY BUILDERS
+local function makeTree(parent, x, z, scale, pine)
+	scale = scale or 1
+	local t = model(parent, "Tree")
+	local trunkH = (pine and 5 or 6) * scale
+	local lean = rng:NextNumber(-2.5, 2.5)
+	-- tapered trunk: two stacked cylinders, slight lean, root flare
+	P(t, Vector3.new(trunkH * 0.62, 1.35 * scale, 1.35 * scale),
+		CFrame.new(x, trunkH * 0.31, z) * CFrame.Angles(math.rad(lean), 0, math.rad(90)),
+		C.trunk, Enum.Material.Wood, { name = "Trunk", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(t, Vector3.new(trunkH * 0.55, 0.85 * scale, 0.85 * scale),
+		CFrame.new(x + lean * 0.06 * scale, trunkH * 0.82, z) * CFrame.Angles(math.rad(lean * 1.6), 0, math.rad(90)),
+		C.trunk, Enum.Material.Wood, { name = "TrunkTop", shape = Enum.PartType.Cylinder, shadow = true })
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + rng:NextNumber(0, 0.6)
+		P(t, Vector3.new(1.5 * scale, 0.55 * scale, 0.55 * scale),
+			CFrame.new(x + math.cos(a) * 0.8 * scale, 0.28 * scale, z + math.sin(a) * 0.8 * scale)
+				* CFrame.Angles(0, -a, math.rad(72)),
+			C.trunk, Enum.Material.Wood, { name = "RootFlare", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- mulch ring at the base
+	P(t, Vector3.new(0.22, 4.6 * scale, 4.6 * scale),
+		CFrame.new(x, 0.11, z) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
+		{ name = "MulchRing", shape = Enum.PartType.Cylinder, query = false })
+	if pine then
+		for i = 0, 4 do
+			local w = (7.6 - i * 1.45) * scale
+			P(t, Vector3.new(w, 4.6 * scale, w),
+				CFrame.new(x + rng:NextNumber(-0.3, 0.3) * scale,
+					trunkH + 1.4 * scale + i * 2.5 * scale, z + rng:NextNumber(-0.3, 0.3) * scale),
+				i % 2 == 0 and C.leafDark or C.leaf, Enum.Material.Grass,
+				{ name = "PineTier", mesh = "cone", shadow = true, query = false })
+		end
+	else
+		-- branches reaching into the canopy
+		for i = 0, 3 do
+			local a = i * math.pi / 2 + rng:NextNumber(0, 0.9)
+			P(t, Vector3.new(3.6 * scale, 0.42 * scale, 0.42 * scale),
+				CFrame.new(x + math.cos(a) * 1.5 * scale, trunkH + 1.1 * scale, z + math.sin(a) * 1.5 * scale)
+					* CFrame.Angles(0, -a, math.rad(48)),
+				C.trunk, Enum.Material.Wood, { name = "Branch", shape = Enum.PartType.Cylinder, query = false })
+		end
+		local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+		local blobs = { { 0, 0.6, 0, 7.6 }, { 2.7, 1.7, 1.1, 5.2 }, { -2.7, 1.5, -1, 4.9 },
+			{ 0.5, 3.1, -0.5, 4.7 }, { -1.6, 0.2, 2.4, 4.2 }, { 2.2, 0.1, -2.3, 4.0 },
+			{ -0.6, 2.2, 2.2, 3.8 }, { 1.4, 2.6, 1.8, 3.5 } }
+		for i, b in ipairs(blobs) do
+			local jx, jz = rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)
+			P(t, Vector3.new(b[4] * scale, b[4] * 0.82 * scale, b[4] * scale),
+				CFrame.new(x + (b[1] + jx) * scale, trunkH + 2.4 * scale + b[2] * scale, z + (b[3] + jz) * scale),
+				greens[(i % 3) + 1], Enum.Material.Grass,
+				{ name = "Canopy", shape = Enum.PartType.Ball, shadow = true, query = false })
+		end
+		-- DEEP4 canopy finish: sunlit highlight blobs + blossom dots
+		-- so trees read modeled/vibrant, not flat green masses.
+		for i = 1, 2 do
+			P(t, Vector3.new(3.1 * scale, 2.4 * scale, 3.1 * scale),
+				CFrame.new(x + (i == 1 and -1.7 or 1.9) * scale, trunkH + 5.6 * scale, z + 1.4 * scale),
+				Color3.fromRGB(116, 196, 84), Enum.Material.Grass,
+				{ name = "CanopyHighlight", shape = Enum.PartType.Ball, query = false })
+		end
+		for i = 1, 3 do
+			local a = rng:NextNumber(0, 6.28)
+			P(t, Vector3.new(0.55 * scale, 0.55 * scale, 0.55 * scale),
+				CFrame.new(x + math.cos(a) * 3.4 * scale, trunkH + rng:NextNumber(2.6, 5.2) * scale,
+					z + math.sin(a) * 3.4 * scale),
+				i % 2 == 0 and Color3.fromRGB(255, 170, 200) or Color3.fromRGB(255, 214, 92),
+				Enum.Material.SmoothPlastic,
+				{ name = "BlossomDot", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	return t
+end
+
+local function makeBush(parent, x, z, s, noFlowers)
+	s = s or 1
+	P(parent, Vector3.new(0.2, 3.9 * s, 3.9 * s),
+		CFrame.new(x, 0.1, z) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
+		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+	local clumps = { { 0, 1.15, 0, 3.0 }, { 1.1, 0.85, 0.5, 2.2 }, { -1.1, 0.9, -0.4, 2.3 },
+		{ 0.3, 1.7, -0.7, 2.0 }, { -0.4, 0.7, 1.0, 1.9 } }
+	for i, c in ipairs(clumps) do
+		P(parent, Vector3.new(c[4] * s, c[4] * 0.78 * s, c[4] * s),
+			CFrame.new(x + c[1] * s, c[2] * s, z + c[3] * s),
+			greens[(i % 3) + 1], Enum.Material.Grass,
+			{ name = "Bush", shape = Enum.PartType.Ball, shadow = true })
+	end
+	local flowerCols = { Color3.fromRGB(214, 120, 150), Color3.fromRGB(232, 226, 200) }
+	for i = 1, (noFlowers and 0 or 4) do -- wave2 perf: 7->4 flowers, bigger below
+		P(parent, Vector3.new(0.42, 0.42, 0.42),
+			CFrame.new(x + rng:NextNumber(-1.5, 1.5) * s, rng:NextNumber(1.2, 2.3) * s, z + rng:NextNumber(-1.5, 1.5) * s),
+			flowerCols[(i % 2) + 1], Enum.Material.SmoothPlastic,
+			{ name = "Flower", shape = Enum.PartType.Ball, query = false })
+	end
+end
+
+local function makeHydrant(parent, x, z)
+	local h = model(parent, "Hydrant")
+	P(h, Vector3.new(1.5, 2.4, 1.5), CFrame.new(x, 1.2, z) * CFrame.Angles(0, 0, math.rad(90)),
+		C.red, Enum.Material.Metal, { name = "Body", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(h, Vector3.new(1.1, 1.1, 1.1), CFrame.new(x, 2.7, z), C.yellow, Enum.Material.Metal,
+		{ name = "Cap", shape = Enum.PartType.Ball, shadow = true })
+	for _, a in ipairs({ 0, 120, 240 }) do
+		local rad = math.rad(a)
+		P(h, Vector3.new(1.4, 0.7, 0.7),
+			CFrame.new(x + math.cos(rad) * 0.8, 1.7, z + math.sin(rad) * 0.8) * CFrame.Angles(0, -rad, 0),
+			C.metal, Enum.Material.Metal, { name = "NozzleCap", shape = Enum.PartType.Cylinder })
+	end
+	box(h, x, 0.2, z, 2.2, 0.4, 2.2, C.concreteDark, Enum.Material.Concrete)
+	return h
+end
+
+local function makeStreetlight(parent, x, z, armDirZ)
+	local s = model(parent, "Streetlight")
+	P(s, Vector3.new(0.55, 15, 0.55), CFrame.new(x, 7.5, z) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "Pole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(s, Vector3.new(3.4, 0.38, 0.38),
+		CFrame.new(x, 14.9, z + armDirZ * 1.5) * CFrame.Angles(math.rad(armDirZ * 78), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "ArmCurve", shape = Enum.PartType.Cylinder })
+	box(s, x, 15.35, z + armDirZ * 3.6, 0.38, 0.38, 2.6, C.metal, Enum.Material.Metal)
+	box(s, x, 15.1, z + armDirZ * 4.7, 1.15, 0.5, 2.5, Color3.fromRGB(70, 74, 80), Enum.Material.Metal, 0, { name = "LampHousing", shadow = true })
+	box(s, x, 14.82, z + armDirZ * 4.7, 0.95, 0.14, 2.2, Color3.fromRGB(240, 232, 200), Enum.Material.Glass, 0, { name = "LampGlass", query = false })
+	box(s, x, 0.5, z, 1.4, 1, 1.4, C.concreteDark, Enum.Material.Concrete)
+end
+
+-- Detailed parked car. Local front = +Z, then yawed. Length ~13, width ~6.
+local function makeCar(parent, x, z, yawDeg, bodyColor, name)
+	local car = model(parent, name or "Car")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	LP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Body", collide = true, shadow = true })
+	LP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Shoulder", shadow = true })
+	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.22, collide = true, shadow = true, refl = 0.4 })
+	-- sloped hood + trunk wedges and raked windshield/rear glass
+	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
+	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
+	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
+		for _, wz in ipairs({ 4.2, -4.2 }) do
+			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
+				Enum.Material.Rubber, 0, 0, 0, { name = "WheelArch", shape = Enum.PartType.Cylinder, query = false })
+		end
+		LP(car, base, sx * 3.02, 0.95, 0, 0.14, 0.55, 5.6, Color3.fromRGB(30, 30, 34),
+			Enum.Material.SmoothPlastic, 0, 0, 0, { name = "SideSkirt", query = false })
+	end
+	LP(car, base, 0, 5.15, -0.6, 5.5, 0.35, 6.8, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Roof", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do -- pillars, mirrors, door lines, handles
+		LP(car, base, sx * 2.62, 4.0, 2.4, 0.28, 2.0, 0.4, bodyColor, Enum.Material.Metal)
+		LP(car, base, sx * 2.62, 4.0, -3.4, 0.28, 2.0, 0.4, bodyColor, Enum.Material.Metal)
+		LP(car, base, sx * 3.25, 3.9, 2.2, 0.7, 0.6, 0.25, C.black, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Mirror" })
+		LP(car, base, sx * 3.03, 2.1, 0.9, 0.08, 1.7, 0.14, C.black, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		LP(car, base, sx * 3.03, 2.1, -2.2, 0.08, 1.7, 0.14, C.black, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		LP(car, base, sx * 3.06, 2.75, 0.2, 0.1, 0.18, 1.0, C.metal, Enum.Material.Metal, 0, 0, 0, { query = false })
+		LP(car, base, sx * 3.06, 2.75, -2.9, 0.1, 0.18, 1.0, C.metal, Enum.Material.Metal, 0, 0, 0, { query = false })
+	end
+	for _, wx in ipairs({ -2.9, 2.9 }) do
+		for _, wz in ipairs({ 4.2, -4.2 }) do
+			LP(car, base, wx, 1.25, wz, 0.9, 2.5, 2.5, C.black, Enum.Material.Rubber, 0, 0, 0,
+				{ name = "Wheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(car, base, wx * 1.04, 1.25, wz, 0.95, 1.3, 1.3, C.metal, Enum.Material.Metal, 0, 0, 0,
+				{ name = "Hubcap", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	LP(car, base, -1.9, 2.0, 6.55, 1.7, 0.65, 0.18, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = "Headlight" })
+	LP(car, base, 1.9, 2.0, 6.55, 1.7, 0.65, 0.18, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = "Headlight" })
+	LP(car, base, -1.9, 2.1, -6.55, 1.7, 0.55, 0.18, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, 0, 0, 0, { name = "Taillight" })
+	LP(car, base, 1.9, 2.1, -6.55, 1.7, 0.55, 0.18, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, 0, 0, 0, { name = "Taillight" })
+	LP(car, base, 0, 1.55, 6.55, 3.2, 0.7, 0.18, C.black, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Grille" })
+	LP(car, base, 0, 0.85, 6.4, 6.1, 0.6, 0.5, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "BumperF", shadow = true })
+	LP(car, base, 0, 0.85, -6.4, 6.1, 0.6, 0.5, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "BumperR", shadow = true })
+	LP(car, base, 0, 1.5, -6.62, 2.2, 0.9, 0.1, C.white, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Plate", query = false })
+	-- DEEP4 car finish: gloss character stripe, wheel spokes, shark
+	-- fin antenna, twin exhaust tips (modeled, not flat panels).
+	for _, sx in ipairs({ -1, 1 }) do
+		LP(car, base, sx * 3.04, 2.45, 0, 0.08, 0.22, 9.6,
+			Color3.new(math.min(1, bodyColor.R * 1.45 + 0.18), math.min(1, bodyColor.G * 1.45 + 0.18),
+				math.min(1, bodyColor.B * 1.45 + 0.18)),
+			Enum.Material.Metal, 0, 0, 0, { name = "GlossStripe", query = false, refl = 0.35 })
+		LP(car, base, sx * 1.7, 0.62, -6.75, 0.42, 0.42, 0.5, C.metal, Enum.Material.Metal,
+			0, 0, 0, { name = "Exhaust", shape = Enum.PartType.Cylinder, query = false })
+		for _, wz in ipairs({ 4.2, -4.2 }) do
+			LP(car, base, sx * 3.42, 1.25, wz, 0.1, 1.9, 0.3, C.metal, Enum.Material.Metal,
+				0, 0, 0, { name = "WheelSpoke", query = false })
+			LP(car, base, sx * 3.42, 1.25, wz, 0.1, 0.3, 1.9, C.metal, Enum.Material.Metal,
+				0, 0, 0, { name = "WheelSpoke", query = false })
+		end
+	end
+	LP(car, base, 0, 5.62, -3.2, 0.16, 0.62, 1.15, bodyColor, Enum.Material.Metal, 0, 0, 0,
+		{ name = "SharkFin", wedge = true, query = false })
+	return car
+end
+
+local function makeMailbox(parent, x, z, yawDeg)
+	local m = model(parent, "Mailbox")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	LP(m, base, 0, 1.6, 0, 0.35, 3.2, 0.35, C.woodDark, Enum.Material.Wood, 0, 0, 0, { collide = true })
+	LP(m, base, 0, 3.5, 0, 1.3, 1.1, 2.4, Color3.fromRGB(40, 70, 130), Enum.Material.Metal, 0, 0, 0, { name = "Box", shadow = true })
+	LP(m, base, 0, 4.15, 0, 1.3, 0.5, 2.4, Color3.fromRGB(40, 70, 130), Enum.Material.Metal, 0, 0, 0,
+		{ name = "BoxTop", shape = Enum.PartType.Cylinder, shadow = true })
+	LP(m, base, 0.75, 4.1, 0.9, 0.12, 1.1, 0.5, C.red, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Flag" })
+end
+
+-- Picket fence run from (x1,z1) to (x2,z2), axis-aligned.
+local function makeFence(parent, x1, z1, x2, z2, color)
+	local f = model(parent, "Fence")
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
+	for _, ry in ipairs({ 1.5, 3.4 }) do
+		LP(f, base, 0, ry, 0, 0.22, 0.45, len, color or C.white, Enum.Material.Wood, 0, 0, 0, { name = "Rail", collide = true })
+	end
+	local n = math.floor(len / 2.1)
+	for i = 0, n do
+		local lz = -len / 2 + i * 2.1
+		LP(f, base, 0, 2.2, lz, 0.28, 4.4, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+			{ name = "Picket", collide = true, shadow = true })
+		LP(f, base, 0, 4.65, lz, 0.3, 0.55, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+			{ name = "PicketTip", mesh = "cone", query = false })
+	end
+	return f
+end
+
+---------------------------------------------------------------- HOUSE BUILDER
+-- opts: w,d,h, wall, roof, style "siding"|"brick", garage bool, porch bool, stories
+-- Local space: front faces +Z, garage on local +X side, door near local x=-w/4.
+local function makeWindow(parent, base, lx, ly, lz, yawLocal, shutterColor)
+	local g = model(parent, "Window")
+	local wb = base * CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(yawLocal or 0), 0)
+	LP(g, wb, 0, 0, 0, 3.4, 4.6, 0.35, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Frame", shadow = true })
+	LP(g, wb, 0, 0, 0.12, 2.8, 4.0, 0.18, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "Glass", transp = 0.18, refl = 0.4 })
+	LP(g, wb, 0, 2.55, 0.22, 4.1, 0.5, 0.65, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Header", shadow = true })
+	LP(g, wb, -1.5, -2.95, 0.18, 0.4, 0.55, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+	LP(g, wb, 1.5, -2.95, 0.18, 0.4, 0.55, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+	LP(g, wb, 0, 0, 0.24, 0.18, 4.0, 0.1, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+	LP(g, wb, 0, 0, 0.24, 2.8, 0.18, 0.1, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+	LP(g, wb, 0, -2.5, 0.25, 3.9, 0.35, 0.7, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Sill", shadow = true })
+	-- DEEP4 modeled window dressing: gathered curtains behind the
+	-- glass + a flower box under the sill (every house/deco window).
+	do
+		local curt = ({ Color3.fromRGB(250, 236, 210), Color3.fromRGB(214, 232, 240),
+			Color3.fromRGB(248, 214, 222) })[1 + math.floor(math.abs(lx * 3 + ly * 7)) % 3]
+		for _, sx in ipairs({ -1, 1 }) do
+			LP(g, wb, sx * 1.08, 0, 0.06, 0.68, 3.9, 0.07, curt, Enum.Material.Fabric, 0, 0, 0,
+				{ name = "Curtain", query = false })
+		end
+		LP(g, wb, 0, -3.08, 0.48, 3.3, 0.55, 0.85, C.woodDark, Enum.Material.Wood, 0, 0, 0,
+			{ name = "FlowerBox", shadow = true })
+		local blooms = { Color3.fromRGB(238, 90, 130), Color3.fromRGB(255, 196, 40),
+			Color3.fromRGB(120, 200, 90) }
+		for i = 1, 3 do
+			LP(g, wb, -1.1 + (i - 1) * 1.1, -2.68, 0.52, 0.62, 0.55, 0.62, blooms[i],
+				Enum.Material.Grass, 0, 0, 0, { name = "WindowBloom", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	if shutterColor then
+		for _, sx in ipairs({ -1, 1 }) do
+			LP(g, wb, sx * 2.25, 0, 0.05, 1.0, 4.6, 0.2, shutterColor, Enum.Material.Wood, 0, 0, 0, { name = "Shutter" })
+			for i = 0, 4 do -- louver slats
+				LP(g, wb, sx * 2.25, -1.8 + i * 0.9, 0.18, 0.86, 0.16, 0.08,
+					Color3.new(shutterColor.R * 0.72, shutterColor.G * 0.72, shutterColor.B * 0.72),
+					Enum.Material.Wood, 0, 0, 0, { query = false })
+			end
+		end
+	end
+	return g
+end
+
+local function makeHouse(parent, cx, cz, yawDeg, opts)
+	local w, d, h = opts.w or 30, opts.d or 26, opts.h or 13
+	local wall, roofC = opts.wall, opts.roof
+	local house = model(parent, opts.name or "House")
+	local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(yawDeg), 0)
+
+	-- foundation + main volume + corner boards
+	LP(house, base, 0, 0.6, 0, w + 1, 1.2, d + 1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Foundation", collide = true })
+	LP(house, base, 0, 1.28, 0, w + 1.5, 0.28, d + 1.5, C.concrete, Enum.Material.Concrete, 0, 0, 0, { name = "FoundationCap", shadow = true })
+	LP(house, base, 0, h / 2 + 1, 0, w, h, d, wall, opts.style == "brick" and Enum.Material.Brick or Enum.Material.WoodPlanks,
+		0, 0, 0, { name = "Walls", collide = true, shadow = true,
+			tex = opts.style == "brick" and "brick" or "siding", texFaces = "Back,Front,Left,Right" })
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			LP(house, base, sx * (w / 2 - 0.1), h / 2 + 1, sz * (d / 2 - 0.1), 0.7, h, 0.7, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		end
+	end
+	-- siding lines / brick courses on front + both sides
+	local lineColor = opts.style == "brick" and Color3.fromRGB(196, 178, 164)
+		or Color3.new(wall.R * 0.82, wall.G * 0.82, wall.B * 0.82)
+	local step = opts.style == "brick" and 1.25 or 1.5 -- denser courses/siding
+	for y = 2.2, h, step do
+		LP(house, base, 0, y, d / 2 + 0.06, w, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		LP(house, base, -w / 2 - 0.06, y, 0, 0.1, 0.14, d, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		LP(house, base, w / 2 + 0.06, y, 0, 0.1, 0.14, d, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+	end
+	if opts.style == "brick" then -- staggered vertical mortar ticks on the front
+		for row = 0, 5 do
+			for i = 0, math.floor(w / 3.2) do
+				local lx = -w / 2 + 1.6 + i * 3.2 + (row % 2) * 1.6
+				if lx < w / 2 - 0.5 then
+					LP(house, base, lx, 2.8 + row * 2.2, d / 2 + 0.06, 0.14, 1.0, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+				end
+			end
+		end
+	end
+
+	-- roof: two slabs + shingle rows + ridge + stepped gables + gutters
+	local roofH = opts.roofH or 7
+	local slopeLen = math.sqrt((d / 2 + 1.6) ^ 2 + roofH ^ 2)
+	local slopeAng = math.deg(math.atan2(roofH, d / 2 + 1.6))
+	for _, s in ipairs({ 1, -1 }) do -- s=1 front slope
+		local midY, midZ = 1 + h + roofH / 2, s * (d / 4 + 0.4)
+		LP(house, base, 0, midY, midZ, w + 3, 0.55, slopeLen, roofC, Enum.Material.Slate, s * slopeAng, 0, 0,
+			{ name = "RoofSlab", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
+		for r = 1, 7 do -- shingle rows up the slope (denser)
+			local t = r / 8
+			local ry = 1 + h + roofH * t + 0.32
+			local rz = s * ((d / 2 + 1.6) * (1 - t))
+			LP(house, base, 0, ry, rz, w + 3, 0.16, 0.9,
+				Color3.new(roofC.R * 0.8, roofC.G * 0.8, roofC.B * 0.8), Enum.Material.Slate, s * slopeAng, 0, 0, { query = false })
+		end
+		LP(house, base, 0, 1 + h + 0.15, s * (d / 2 + 1.55), w + 3, 0.85, 0.28, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Fascia", shadow = true })
+		LP(house, base, 0, 1 + h - 0.32, s * (d / 2 + 0.8), w + 3, 0.16, 1.7, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Soffit", query = false })
+		P(house, Vector3.new(w + 3, 0.55, 0.55),
+			base * CFrame.new(0, 1 + h - 0.25, s * (d / 2 + 1.85)),
+			C.trim, Enum.Material.Metal, { name = "Gutter", shape = Enum.PartType.Cylinder, shadow = true })
+		for _, sx in ipairs({ -1, 1 }) do -- downspouts with elbow + splash block
+			P(house, Vector3.new(h - 0.4, 0.42, 0.42),
+				base * CFrame.new(sx * (w / 2 - 0.7), (h + 1) / 2, s * (d / 2 + 1.0)) * CFrame.Angles(0, 0, math.rad(90)),
+				C.trim, Enum.Material.Metal, { name = "Downspout", shape = Enum.PartType.Cylinder })
+			LP(house, base, sx * (w / 2 - 0.7), 0.35, s * (d / 2 + 1.9), 1.3, 0.5, 2.2,
+				C.concrete, Enum.Material.Concrete, s * 8, 0, 0, { name = "SplashBlock", query = false })
+		end
+	end
+	P(house, Vector3.new(w + 3.2, 0.85, 0.85),
+		base * CFrame.new(0, 1 + h + roofH + 0.3, 0),
+		Color3.new(roofC.R * 0.7, roofC.G * 0.7, roofC.B * 0.7), Enum.Material.Slate,
+		{ name = "RidgeRoll", shape = Enum.PartType.Cylinder, shadow = true })
+	for _, vx in ipairs({ -w / 4, w / 3 }) do -- roof vents: pipe + cone cap
+		local vz = d / 6
+		local vy = 1 + h + roofH * (1 - vz / (d / 2 + 1.6)) + 0.6
+		P(house, Vector3.new(1.7, 0.55, 0.55),
+			base * CFrame.new(vx, vy, vz) * CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "RoofVent", shape = Enum.PartType.Cylinder })
+		LP(house, base, vx, vy + 1.05, vz, 1.15, 0.8, 1.15, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "VentCap", mesh = "cone", query = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do -- gable ends: two wedges, no steps
+		LP(house, base, sx * (w / 2 - 0.3), 1 + h + roofH / 2, d / 4, 0.6, roofH, d / 2, wall,
+			Enum.Material.WoodPlanks, 0, 180, 0, { name = "Gable", wedge = true, collide = true })
+		LP(house, base, sx * (w / 2 - 0.3), 1 + h + roofH / 2, -d / 4, 0.6, roofH, d / 2, wall,
+			Enum.Material.WoodPlanks, 0, 0, 0, { name = "Gable", wedge = true, collide = true })
+		LP(house, base, sx * (w / 2 - 0.3), 1 + h + roofH - 0.7, 0, 0.5, 1.5, 1.5, C.trim,
+			Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GableVent", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- chimney
+	LP(house, base, w / 4, 1 + h + roofH - 0.5, -d / 5, 2.4, 6, 2.4, Color3.fromRGB(150, 80, 66), Enum.Material.Brick, 0, 0, 0,
+		{ name = "Chimney", collide = true, shadow = true })
+	LP(house, base, w / 4, 1 + h + roofH + 2.7, -d / 5, 3.1, 0.5, 3.1, C.concrete, Enum.Material.Concrete, 0, 0, 0, { name = "ChimneyCap", shadow = true })
+	P(house, Vector3.new(1.1, 1.15, 1.15),
+		base * CFrame.new(w / 4, 1 + h + roofH + 3.4, -d / 5) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(120, 70, 58), Enum.Material.Brick,
+		{ name = "Flue", shape = Enum.PartType.Cylinder })
+	LP(house, base, w / 4, 1 + h + roofH - 2.6, -d / 5, 3.0, 0.35, 3.6, C.metal, Enum.Material.Metal,
+		-slopeAng, 0, 0, { name = "Flashing", query = false })
+
+	-- front door + frame + knob + porch light + steps
+	local doorX = -w / 4
+	LP(house, base, doorX, 4.6, d / 2 + 0.15, 4.4, 7.4, 0.4, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "DoorFrame" })
+	LP(house, base, doorX, 4.5, d / 2 + 0.3, 3.6, 7.0, 0.35, opts.door or Color3.fromRGB(120, 40, 40), Enum.Material.Wood, 0, 0, 0,
+		{ name = "Door", collide = true, shadow = true })
+	LP(house, base, doorX, 6.6, d / 2 + 0.5, 2.2, 2.2, 0.15, C.glass, Enum.Material.Glass, 0, 0, 0, { transp = 0.3 })
+	LP(house, base, doorX + 1.35, 4.4, d / 2 + 0.6, 0.4, 0.4, 0.4, C.yellow, Enum.Material.Metal, 0, 0, 0,
+		{ name = "Knob", shape = Enum.PartType.Ball })
+	for _, py in ipairs({ 2.6, 5.4 }) do -- recessed door panels
+		LP(house, base, doorX, py, d / 2 + 0.52, 2.5, 2.1, 0.12,
+			Color3.new((opts.door or C.red).R * 0.8, (opts.door or C.red).G * 0.8, (opts.door or C.red).B * 0.8),
+			Enum.Material.Wood, 0, 0, 0, { name = "DoorPanel", query = false })
+	end
+	LP(house, base, doorX, 1.35, d / 2 + 0.52, 3.4, 0.8, 0.1, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "KickPlate", query = false })
+	LP(house, base, doorX - 3.1, 6.4, d / 2 + 0.3, 1.1, 1.5, 0.18, C.black, Enum.Material.Metal, 0, 0, 0, { name = "HouseNumber", query = false })
+	LP(house, base, doorX + 3.0, 7.35, d / 2 + 0.35, 0.85, 1.35, 0.55, Color3.fromRGB(40, 42, 46), Enum.Material.Metal, 0, 0, 0, { name = "PorchLightHousing", shadow = true })
+	LP(house, base, doorX + 3.0, 7.3, d / 2 + 0.55, 0.6, 1.05, 0.3, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { name = "PorchLight", transp = 0.25 })
+	for i = 0, 2 do
+		LP(house, base, doorX, 0.85 - i * 0.32, d / 2 + 1.1 + i * 1.1, 6 - i * 0.0, 0.35, 1.2, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "Step", collide = true })
+	end
+
+	-- windows: front (skip door slot), sides, upper row if tall
+	local shutter = opts.shutter
+	local frontXs = { -w / 2 + 4.5, w / 2 - 4.5, doorX + 8 }
+	for _, lx in ipairs(frontXs) do
+		if math.abs(lx - doorX) > 4 and lx < w / 2 - 2 then
+			makeWindow(house, base, lx, 5.6, d / 2 + 0.1, 0, shutter)
+		end
+	end
+	if h >= 16 then
+		for _, lx in ipairs({ -w / 2 + 5, 0, w / 2 - 5 }) do
+			makeWindow(house, base, lx, h - 3.4, d / 2 + 0.1, 0, shutter)
+		end
+	end
+	for _, sz in ipairs({ -d / 4, d / 4 }) do
+		makeWindow(house, base, -w / 2 - 0.1, 5.6, sz, -90, nil)
+		if not opts.garage then makeWindow(house, base, w / 2 + 0.1, 5.6, sz, 90, nil) end
+	end
+
+	-- porch: deck, posts, flat roof, railing
+	if opts.porch then
+		local pw = w * 0.62
+		LP(house, base, -w / 8, 1.05, d / 2 + 3.2, pw, 0.5, 6.4, C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PorchDeck", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+		for _, px in ipairs({ -w / 8 - pw / 2 + 0.6, -w / 8 + pw / 2 - 0.6 }) do
+			P(house, Vector3.new(8.4, 0.62, 0.62),
+				base * CFrame.new(px, 5.2, d / 2 + 5.9) * CFrame.Angles(0, 0, math.rad(90)),
+				C.trim, Enum.Material.Wood,
+				{ name = "PorchPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(house, base, px, 1.55, d / 2 + 5.9, 1.15, 0.55, 1.15, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PostBase" })
+			LP(house, base, px, 9.05, d / 2 + 5.9, 1.15, 0.5, 1.15, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PostCapital" })
+		end
+		LP(house, base, -w / 8, 0.55, d / 2 + 6.25, pw, 1.1, 0.25, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0, { name = "DeckSkirt" })
+		local balusters = math.floor(pw / 1.25)
+		for i = 0, balusters do
+			local bx = -w / 8 - pw / 2 + 0.8 + i * 1.25
+			if math.abs(bx - doorX) > 2.6 then -- gap at the steps
+				P(house, Vector3.new(1.85, 0.16, 0.16),
+					base * CFrame.new(bx, 2.15, d / 2 + 6.15) * CFrame.Angles(0, 0, math.rad(90)),
+					C.trim, Enum.Material.Wood,
+					{ name = "Baluster", shape = Enum.PartType.Cylinder, query = false })
+			end
+		end
+		for gi = 1, 7 do -- plank grain lines on porch deck
+			LP(house, base, -w / 8, 1.33, d / 2 + 0.6 + gi * 0.8, pw - 1, 0.05, 0.1,
+				C.woodDark, Enum.Material.Wood, 0, 0, 0, { name = "WoodGrain", query = false, transp = 0.3 })
+		end
+		LP(house, base, -w / 8, 9.6, d / 2 + 3.4, pw + 1.6, 0.5, 7.4, roofC, Enum.Material.Slate, 6, 0, 0,
+			{ name = "PorchRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
+		LP(house, base, -w / 8 - pw / 2 + 0.3, 2.6, d / 2 + 5.9, 0.3, 0.35, 0.3, C.trim, Enum.Material.Wood)
+		LP(house, base, -w / 8, 3.1, d / 2 + 6.15, pw, 0.3, 0.3, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PorchRail" })
+	end
+
+	-- attached garage on local +X: volume, panelled door, small roof
+	if opts.garage then
+		local gx, gw, gd, gh = w / 2 + 8.5, 17, d - 4, 10
+		LP(house, base, gx, gh / 2 + 0.5, 1, gw, gh, gd, wall, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "Garage", collide = true, shadow = true, tex = "siding", texFaces = "Back,Front,Left,Right" })
+		for y = 2.2, gh, 2.3 do
+			LP(house, base, gx, y, 1 + gd / 2 + 0.06, gw, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		end
+		-- pitched garage roof (slab pair + ridge roll + fascia), not a slab
+		local gRoofH, gSlope = 3.4, math.deg(math.atan2(3.4, gd / 2 + 1.2))
+		local gSlopeLen = math.sqrt((gd / 2 + 1.2) ^ 2 + gRoofH ^ 2)
+		for _, gs2 in ipairs({ 1, -1 }) do
+			LP(house, base, gx, gh + 0.9 + gRoofH / 2, 1 + gs2 * (gd / 4 + 0.3), gw + 2, 0.5, gSlopeLen,
+				roofC, Enum.Material.Slate, gs2 * gSlope, 0, 0,
+				{ name = "GarageRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
+			LP(house, base, gx, gh + 0.75, 1 + gs2 * (gd / 2 + 1.35), gw + 2, 0.8, 0.26,
+				C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageFascia", shadow = true })
+		end
+		P(house, Vector3.new(gw + 2.2, 0.7, 0.7),
+			base * CFrame.new(gx, gh + 0.9 + gRoofH + 0.25, 1),
+			Color3.new(roofC.R * 0.7, roofC.G * 0.7, roofC.B * 0.7), Enum.Material.Slate,
+			{ name = "GarageRidge", shape = Enum.PartType.Cylinder, shadow = true })
+		for _, gsx in ipairs({ -1, 1 }) do -- garage gable wedges
+			LP(house, base, gx + gsx * (gw / 2 - 0.3), gh + 0.9 + gRoofH / 2, 1 + gd / 4, 0.6, gRoofH, gd / 2,
+				wall, Enum.Material.WoodPlanks, 0, 180, 0, { name = "GarageGable", wedge = true, collide = true })
+			LP(house, base, gx + gsx * (gw / 2 - 0.3), gh + 0.9 + gRoofH / 2, 1 - gd / 4, 0.6, gRoofH, gd / 2,
+				wall, Enum.Material.WoodPlanks, 0, 0, 0, { name = "GarageGable", wedge = true, collide = true })
+		end
+		-- garage door with panel grid + window row (dirt job surface for job 4)
+		local gz = 1 + gd / 2
+		LP(house, base, gx, 4.6, gz + 0.18, 13.4, 8.6, 0.35, Color3.fromRGB(226, 228, 230), Enum.Material.Metal, 0, 0, 0,
+			{ name = "GarageDoor", collide = true, shadow = true, tex = "metal", texFaces = "Back" })
+		for i = -1, 1 do
+			LP(house, base, gx + i * 4.45, 4.6, gz + 0.4, 0.22, 8.6, 0.12, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { query = false })
+		end
+		for i = 0, 3 do
+			LP(house, base, gx, 1.6 + i * 2.15, gz + 0.4, 13.4, 0.22, 0.12, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { query = false })
+		end
+		for i = -1, 1 do
+			LP(house, base, gx + i * 4.45, 7.9, gz + 0.42, 3.2, 1.3, 0.12, C.glass, Enum.Material.Glass, 0, 0, 0, { transp = 0.35 })
+		end
+		for _, lx2 in ipairs({ gx - 8.2, gx + 8.2 }) do -- carriage lights
+			LP(house, base, lx2, 7.6, gz + 0.45, 0.8, 1.3, 0.55, Color3.fromRGB(40, 42, 46), Enum.Material.Metal, 0, 0, 0, { name = "CarriageLight", shadow = true })
+			LP(house, base, lx2, 7.55, gz + 0.68, 0.55, 1.0, 0.28, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { transp = 0.25 })
+		end
+		LP(house, base, gx, 9.25, gz + 0.3, 14.6, 0.65, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageDoorHeader", shadow = true })
+		LP(house, base, gx, 0.28, gz + 0.55, 13.8, 0.3, 1.1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Threshold", query = false })
+		-- driveway + expansion joints, running to the street (local +Z)
+		local driveLen = opts.driveLen or 26
+		LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "Driveway", collide = true })
+		for i = 1, 4 do
+			LP(house, base, gx, 0.35, gz + i * driveLen / 5, 13, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
+		end
+		LP(house, base, gx, 0.35, gz + driveLen / 2, 0.35, 0.06, driveLen, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
+		-- v7 concrete texture: aggregate speckle + a couple of cracks
+		local dr = Random.new(math.floor(cx * 10 + cz * 7 + 500))
+		for _ = 1, 46 do
+			LP(house, base, gx + dr:NextNumber(-6, 6), 0.36, gz + dr:NextNumber(0.5, driveLen - 0.5),
+				dr:NextNumber(0.25, 0.8), 0.05, dr:NextNumber(0.25, 0.8),
+				dr:NextNumber() < 0.5 and Color3.fromRGB(150, 152, 154) or Color3.fromRGB(205, 207, 209),
+				Enum.Material.Concrete, 0, dr:NextNumber(0, 180), 0, { name = "TexSpeckle", query = false })
+		end
+		for _ = 1, 3 do
+			LP(house, base, gx + dr:NextNumber(-4, 4), 0.37, gz + dr:NextNumber(3, driveLen - 3),
+				0.14, 0.05, dr:NextNumber(3, 7), Color3.fromRGB(105, 107, 110),
+				Enum.Material.Concrete, 0, dr:NextNumber(-35, 35), 0, { name = "Crack", query = false })
+		end
+	end
+
+	-- walkway slabs from door to street
+	local walkLen = opts.walkLen or 24
+	for i = 0, math.floor(walkLen / 3.4) do
+		LP(house, base, doorX, 0.18, d / 2 + 3 + i * 3.4, 4.4, 0.36, 3.0, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "WalkwaySlab", collide = true })
+	end
+	-- front mulch bed: dark soil strip, stone edging, foundation bushes
+	LP(house, base, -w / 8, 0.32, d / 2 + 2.1, w * 0.78, 0.5, 3.4,
+		Color3.fromRGB(74, 54, 36), Enum.Material.Ground, 0, 0, 0, { name = "MulchBed", query = false })
+	local stoneR = Random.new(math.floor(cx * 3 + cz * 11 + 77))
+	for i = 0, math.floor(w * 0.78 / 1.7) do
+		local sx2 = -w / 8 - w * 0.39 + i * 1.7
+		local ss = stoneR:NextNumber(0.75, 1.15)
+		LP(house, base, sx2, 0.42, d / 2 + 3.95, ss, ss * 0.62, ss * 0.8,
+			Color3.fromRGB(138, 134, 128), Enum.Material.Slate, 0, stoneR:NextNumber(0, 180), 0,
+			{ name = "EdgingStone", shape = Enum.PartType.Ball, query = false })
+	end
+	-- AC unit + hose bib detail on the side
+	LP(house, base, -w / 2 - 1.6, 1.5, -d / 4, 3, 3, 3, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "ACUnit", collide = true, shadow = true })
+	P(house, Vector3.new(2.2, 0.25, 2.2), base * CFrame.new(-w / 2 - 1.6, 3.1, -d / 4) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "ACFan", shape = Enum.PartType.Cylinder, query = false })
+	return house
+end
+
+-- v8 blob hedge: opaque core (collide) + overlapping squashed canopy
+-- balls along the top/front. Replaces the flat transparent green
+-- walls -- the single most blocky offender in v7 renders.
+local function hedgeRun(parent, x1, z1, x2, z2, height)
+	height = height or 6
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	box(parent, (x1 + x2) / 2, height / 2, (z1 + z2) / 2, 1.6, height, len,
+		C.leafDark, Enum.Material.Grass, yaw, { name = "HedgeCore", collide = true })
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62), Color3.fromRGB(48, 96, 52) }
+	local dirX, dirZ = (x2 - x1) / len, (z2 - z1) / len
+	local perpX, perpZ = -dirZ, dirX
+	local n = math.max(1, math.floor(len / 8.6)) -- wave2 perf: 7.6->8.6, bigger blobs below
+	for row = 0, 1 do
+		for i = 0, n do
+			local t = (i + row * 0.5) / (n + 0.5)
+			if t <= 1 then
+				local off = (row == 0 and -0.9 or 0.9) + rng:NextNumber(-0.5, 0.5)
+				local hx = x1 + (x2 - x1) * t + perpX * off + rng:NextNumber(-0.8, 0.8)
+				local hz = z1 + (z2 - z1) * t + perpZ * off + rng:NextNumber(-0.8, 0.8)
+				local s = rng:NextNumber(5.9, 9.1)
+				P(parent, Vector3.new(s, s * rng:NextNumber(0.62, 0.92), s * rng:NextNumber(0.75, 1.0)),
+					CFrame.new(hx, height - 1.1 + rng:NextNumber(-0.9, 1.0), hz),
+					greens[rng:NextInteger(1, 4)], Enum.Material.Grass,
+					{ name = "HedgeBlob", shape = Enum.PartType.Ball, shadow = true, query = false })
+			end
+		end
+	end
+end
+
+-- grass tufts: small cone clusters breaking hard lawn/concrete edges
+local function grassTufts(parent, x1, z1, x2, z2, count, seed)
+	local r = Random.new(seed or 4242)
+	local greens = { Color3.fromRGB(74, 128, 60), Color3.fromRGB(96, 146, 70), Color3.fromRGB(62, 112, 54) }
+	for _ = 1, math.max(2, math.floor(count * 0.6)) do -- wave2 perf: 0.7->0.6, taller tufts
+		local t = r:NextNumber()
+		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.7, 0.7)
+		local z = z1 + (z2 - z1) * t + r:NextNumber(-0.7, 0.7)
+		local h = r:NextNumber(0.85, 1.6)
+		P(parent, Vector3.new(r:NextNumber(0.7, 1.15), h, r:NextNumber(0.7, 1.15)),
+			CFrame.new(x, h / 2, z) * CFrame.Angles(r:NextNumber(-0.14, 0.14), r:NextNumber(0, 3.14), r:NextNumber(-0.14, 0.14)),
+			greens[r:NextInteger(1, 3)], Enum.Material.Grass,
+			{ name = "GrassTuft", mesh = "cone", query = false })
+	end
+end
+
+---------------------------------------------------------------- INTERACTABLES
+-- ProximityPrompt helper. Server validates HRP distance <= 16 on trigger
+-- (prompt itself shows at 11). Headless stub note: the mock runtime's
+-- Instance proxy has no "Triggered" event, so the connect is guarded --
+-- prompts still build headless, handlers just never fire there.
+
+
+---------------------------------------------------------------- INTERACTABLES
+-- Controls standard (Bobby): core verb = Left Mouse hold-drag; every
+-- prompt = hold E (tap on mobile). Teleport prompts (climb, leave,
+-- board/shop) hold longer (0.45-0.5s) so a stray tap never moves you.
+local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
+	local owner = currentSiteOwner
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = actionText
+	pr.ObjectText = objectText
+	pr.HoldDuration = holdSeconds or 0.3
+	pr.MaxActivationDistance = 11
+	pr.RequiresLineOfSight = false
+	pr.KeyboardKeyCode = Enum.KeyCode.E
+	pcall(function() pr.ClickablePrompt = true end)
+	pr.Parent = anchor
+	if pr.Triggered then
+		pr.Triggered:Connect(function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and (root.Position - anchor.Position).Magnitude <= 17 then
+				-- round 5: while driving only the van's own prompt works;
+				-- no board/shop/ladder teleport under a seated driver
+				if VEH.byPlayer[player]
+					and not string.find(string.lower(actionText or ""), "van", 1, true) then
+					if toast then toast(player, "Exit the van first (hold E at the cab, or EXIT).") end
+					return
+				end
+				if owner and player ~= owner then
+					local pd = playerData[player]
+					local shared = pd and pd.instance and pd.instance.members
+						and pd.instance.members[player] and pd.instance.members[owner]
+					if not shared then
+						if toast then toast(player, "This is someone else's private job site.") end
+						return
+					end
+				end
+				handler(player)
+			end
+		end)
+	end
+	return pr
+end
+
+local function promptAnchor(parent, x, y, z, name)
+	return P(parent, Vector3.new(1, 1, 1), CFrame.new(x, y, z), C.white,
+		Enum.Material.SmoothPlastic, { name = name or "PromptAnchor", transp = 1, query = false })
+end
+
+local function teleportPlayer(player, pos, lookPos)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) -- DEEP6 anti-fling
+	pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+	if lookPos then
+		root.CFrame = CFrame.lookAt(pos, Vector3.new(lookPos.X, pos.Y, lookPos.Z))
+	else
+		root.CFrame = CFrame.new(pos)
+	end
+end
+
+---------------------------------------------------------------- PAINT PROPS
+-- Open paint can: metal body, rim, glossy paint surface in a color,
+-- label band, handle arc (3 thin cylinders), drips down the side.
+local function paintCan(parent, x, y, z, colorId, scale)
+	scale = scale or 1
+	local m = model(parent, "PaintCan")
+	local bodyC = Color3.fromRGB(196, 198, 202)
+	P(m, Vector3.new(1.5 * scale, 1.5 * scale, 1.5 * scale),
+		CFrame.new(x, y + 0.75 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		bodyC, Enum.Material.Metal, { name = "CanBody", shape = Enum.PartType.Cylinder, shadow = true })
+	P(m, Vector3.new(0.18 * scale, 1.34 * scale, 1.34 * scale),
+		CFrame.new(x, y + 1.46 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		color3(colorId), Enum.Material.SmoothPlastic,
+		{ name = "CanPaint", shape = Enum.PartType.Cylinder, refl = 0.35, query = false })
+	P(m, Vector3.new(0.9 * scale, 1.56 * scale, 1.56 * scale),
+		CFrame.new(x, y + 0.78 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		color3(colorId), Enum.Material.SmoothPlastic,
+		{ name = "CanLabel", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 0 do -- wave2 perf: 3 drips->1 (cans were 6 parts each, 121 hub cans)
+		local a = i * 2.1 + 0.6
+		box(m, x + math.cos(a) * 0.79 * scale, y + (1.05 - i * 0.14) * scale,
+			z + math.sin(a) * 0.79 * scale, 0.16 * scale, 0.75 * scale, 0.16 * scale,
+			color3(colorId), Enum.Material.SmoothPlastic, 0, { query = false, refl = 0.2 })
+	end
+	return m
+end
+
+-- Roller tray on a drop cloth: sloped ribbed ramp, paint pool, roller
+-- resting in it, stir stick, spare cans. Returns tray world pos.
+local function paintTrayStation(parent, x, z, yawDeg, bodyColorId, trimColorId, onDip)
+	local m = model(parent, "TrayStation")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	-- canvas drop cloth: layered, wrinkled edges, paint splatters
+	LP(m, base, 0, 0.09, 0, 11, 0.16, 8, Color3.fromRGB(214, 206, 188), Enum.Material.Fabric,
+		0, 0, 0, { name = "DropCloth", collide = true })
+	LP(m, base, 0.4, 0.2, 0.3, 9.6, 0.1, 6.8, Color3.fromRGB(224, 216, 198), Enum.Material.Fabric,
+		0, 3, 0, { name = "DropClothTop", query = false })
+	for i = 1, 14 do
+		local r = Random.new(700 + i)
+		LP(m, base, r:NextNumber(-4.6, 4.6), 0.27, r:NextNumber(-3.2, 3.2),
+			r:NextNumber(0.3, 0.9), 0.05, r:NextNumber(0.3, 0.9),
+			color3(i % 3 == 0 and trimColorId or bodyColorId), Enum.Material.SmoothPlastic,
+			0, r:NextNumber(0, 180), 0, { name = "Splatter", query = false, refl = 0.25 })
+	end
+	-- tray: walls, sloped ribbed ramp, paint pool
+	local trayC = Color3.fromRGB(58, 62, 68)
+	LP(m, base, 0, 0.55, 0, 4.6, 0.9, 6.4, trayC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "Tray", collide = true, shadow = true })
+	LP(m, base, 0, 0.98, -1.7, 4.0, 0.22, 2.6, color3(bodyColorId), Enum.Material.SmoothPlastic,
+		0, 0, 0, { name = "TrayPaint", refl = 0.4, query = false })
+	for i = 0, 5 do -- ribs on the ramp
+		LP(m, base, 0, 0.82 + i * 0.09, 0.1 + i * 0.48, 4.0, 0.12, 0.2,
+			Color3.fromRGB(84, 90, 98), Enum.Material.Metal, -11, 0, 0, { query = false })
+	end
+	-- resting roller: sleeve in body color, frame arms, handle
+	P(m, Vector3.new(2.4, 0.85, 0.85), base * CFrame.new(0, 1.35, -1.7),
+		color3(bodyColorId), Enum.Material.Fabric, { name = "RestRoller", shape = Enum.PartType.Cylinder, shadow = true })
+	LP(m, base, 1.45, 1.3, -0.4, 0.16, 0.16, 2.8, C.metal, Enum.Material.Metal, 0, 0, 0, { query = false })
+	LP(m, base, 0.7, 1.15, 1.6, 0.16, 0.16, 1.8, C.metal, Enum.Material.Metal, 0, 38, 0, { query = false })
+	P(m, Vector3.new(1.9, 0.5, 0.5), base * CFrame.new(0, 1.05, 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+		C.woodDark, Enum.Material.Wood, { name = "RollerHandle", shape = Enum.PartType.Cylinder })
+	paintCan(m, 3.6, 0.25, -2.2, bodyColorId, 1.15)
+	paintCan(m, 3.9, 0.25, 0.6, trimColorId, 0.95)
+	paintCan(m, -3.8, 0.25, -1.4, bodyColorId, 0.9)
+	-- ROUND 6 verb dressing: drip mat with splatters, can lids, rag
+	LP(m, base, 0, 0.09, 0.4, 8.6, 0.1, 6.4, Color3.fromRGB(120, 104, 84),
+		Enum.Material.Fabric, 0, 0, 0, { name = "R6DripMat", query = false })
+	for i = 0, 5 do
+		P(m, Vector3.new(0.75, 0.75, 0.08),
+			base * CFrame.new(-3 + i * 1.25, 0.17, 2.2 - (i % 2) * 3.6)
+				* CFrame.Angles(math.rad(90), 0, i * 0.9),
+			color3(i % 2 == 0 and bodyColorId or trimColorId), Enum.Material.SmoothPlastic,
+			{ name = "R6TraySplatter", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+	end
+	for _, lp in ipairs({ { 2.6, 1.9, bodyColorId }, { -2.9, -2.6, trimColorId } }) do
+		P(m, Vector3.new(1.25, 1.25, 0.16),
+			base * CFrame.new(lp[1], 0.2, lp[2]) * CFrame.Angles(math.rad(90), 0, 0),
+			C.metal, Enum.Material.Metal,
+			{ name = "R6CanLid", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.8, 0.8, 0.1),
+			base * CFrame.new(lp[1], 0.3, lp[2]) * CFrame.Angles(math.rad(90), 0, 0),
+			color3(lp[3]), Enum.Material.SmoothPlastic,
+			{ name = "R6LidPaint", shape = Enum.PartType.Cylinder, query = false })
+	end
+	LP(m, base, -3.4, 0.32, 2.4, 1.7, 0.32, 1.3, Color3.fromRGB(226, 220, 204),
+		Enum.Material.Fabric, 0, 18, 0, { name = "R6Rag", query = false })
+	-- stir stick leaning on tray
+	LP(m, base, -2.2, 0.8, 1.8, 0.35, 2.6, 0.1, C.wood, Enum.Material.Wood, 24, 0, 12, { query = false })
+	local anchor = promptAnchor(m, x, 2.2, z, "TrayAnchor")
+	if onDip then addPrompt(anchor, "Dip roller / brush", "Paint tray", onDip) end
+	local wp = base.Position + Vector3.new(OFF.x, 0, OFF.z)
+	return Vector3.new(wp.X, 1, wp.Z)
+end
+
+-- Extension ladder leaning on a wall + climb prompt (teleport up/down).
+local function ladder(parent, x, z, yawDeg, height, topPos)
+	local m = model(parent, "Ladder")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	local lean = 13
+	for _, sx in ipairs({ -1, 1 }) do
+		LP(m, base, sx * 0.85, height / 2, -math.sin(math.rad(lean)) * height / 2,
+			0.28, height + 2, 0.5, Color3.fromRGB(176, 180, 186), Enum.Material.Metal,
+			lean, 0, 0, { name = "LadderRail", shadow = true })
+	end
+	local rungs = math.floor(height / 1.35)
+	for i = 1, rungs do
+		local t = i / (rungs + 0.5)
+		P(m, Vector3.new(1.7, 0.22, 0.22),
+			base * CFrame.new(0, height * t, -math.sin(math.rad(lean)) * height * t),
+			Color3.fromRGB(150, 154, 160), Enum.Material.Metal,
+			{ name = "LadderRung", shape = Enum.PartType.Cylinder, query = false })
+	end
+	LP(m, base, 0, height - 0.6, -math.sin(math.rad(lean)) * height + 0.4,
+		2.2, 0.3, 1.1, C.wood, Enum.Material.Wood, 0, 0, 0, { name = "LadderShelf", query = false })
+	paintCan(m, x, height - 0.4, z - math.sin(math.rad(lean)) * height + 0.4, "white", 0.7)
+	local anchor = promptAnchor(m, x, 2.4, z, "LadderAnchor")
+	local ox, oz = OFF.x, OFF.z
+	addPrompt(anchor, "Climb ladder", "Extension ladder", function(player)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root.Position.Y > height * 0.55 then
+			teleportPlayer(player, Vector3.new(x + ox, 3.4, z + oz + 3))
+		else
+			teleportPlayer(player, Vector3.new(topPos.X + ox, topPos.Y, topPos.Z + oz),
+				Vector3.new(x + ox, topPos.Y, z + oz))
+		end
+		if toast then toast(player, "On the ladder -- upper walls in reach. Hold E again to climb down.") end
+	end, 0.45)
+	return m
+end
+
+-- Rolling scaffold tower: tube frame, X braces, plank deck, casters,
+-- guard rails, paint shelf. Deck is walkable (collide).
+local function scaffold(parent, x, z, yawDeg, deckH)
+	local m = model(parent, "Scaffold")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	local tube = Color3.fromRGB(172, 176, 182)
+	local W, D = 7.5, 4.2
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			P(m, Vector3.new(deckH + 3.4, 0.34, 0.34),
+				base * CFrame.new(sx * W / 2, (deckH + 3.4) / 2, sz * D / 2) * CFrame.Angles(0, 0, math.rad(90)),
+				tube, Enum.Material.Metal, { name = "ScaffoldPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			P(m, Vector3.new(0.85, 0.85, 0.5),
+				base * CFrame.new(sx * W / 2, 0.45, sz * D / 2),
+				C.black, Enum.Material.Rubber, { name = "Caster", shape = Enum.PartType.Cylinder })
+		end
+	end
+	for _, ly in ipairs({ 2.2, deckH * 0.55, deckH - 0.4 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			P(m, Vector3.new(W, 0.26, 0.26), base * CFrame.new(0, ly, sz * D / 2),
+				tube, Enum.Material.Metal, { name = "ScaffoldBar", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for _, sx in ipairs({ -1, 1 }) do
+			P(m, Vector3.new(0.26, 0.26, D), base * CFrame.new(sx * W / 2, ly, 0),
+				tube, Enum.Material.Metal, { name = "ScaffoldBar", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- X braces front/back
+	local diag = math.sqrt(W * W + (deckH - 2) ^ 2)
+	local ang = math.deg(math.atan2(deckH - 2, W))
+	for _, sz in ipairs({ -1, 1 }) do
+		for _, s in ipairs({ 1, -1 }) do
+			LP(m, base, 0, deckH / 2 + 0.6, sz * D / 2, diag, 0.18, 0.18,
+				Color3.fromRGB(140, 146, 152), Enum.Material.Metal, 0, 0, s * ang, { query = false })
+		end
+	end
+	-- plank deck with gaps + toe boards + guard rails
+	for i = 0, 3 do
+		LP(m, base, 0, deckH, -D / 2 + 0.6 + i * 1.05, W + 0.6, 0.32, 0.95,
+			i % 2 == 0 and C.wood or Color3.fromRGB(158, 118, 76), Enum.Material.WoodPlanks,
+			0, 0, 0, { name = "ScaffoldDeck", collide = true, shadow = true })
+	end
+	for _, sz in ipairs({ -1, 1 }) do
+		LP(m, base, 0, deckH + 0.55, sz * (D / 2 + 0.1), W + 0.6, 0.8, 0.16, C.wood,
+			Enum.Material.Wood, 0, 0, 0, { query = false })
+		P(m, Vector3.new(W, 0.22, 0.22), base * CFrame.new(0, deckH + 3.2, sz * D / 2),
+			tube, Enum.Material.Metal, { name = "GuardRail", shape = Enum.PartType.Cylinder, query = false })
+	end
+	local anchor = promptAnchor(m, x, 2.4, z, "ScaffoldAnchor")
+	local ox, oz = OFF.x, OFF.z
+	addPrompt(anchor, "Climb scaffold", "Rolling scaffold", function(player)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root.Position.Y > deckH * 0.6 then
+			teleportPlayer(player, Vector3.new(x + ox, 3.4, z + oz + D))
+		else
+			teleportPlayer(player, Vector3.new(x + ox, deckH + 3.6, z + oz))
+		end
+		if toast then toast(player, "On the scaffold deck. Hold E at the base to climb down.") end
+	end, 0.45)
+	return m
+end
+
+-- Blue painter's tape strips around a rectangle (window/door edge).
+-- Returns parts so taping can reveal them.
+local function tapeRect(parent, cx, cy, cz, w, h, nx, nz)
+	local parts = {}
+	local tapeC = Color3.fromRGB(64, 110, 196)
+	local function strip(x, y, z, sx, sy, sz)
+		local p = box(parent, x, y, z, sx, sy, sz, tapeC, Enum.Material.SmoothPlastic, 0,
+			{ name = "TapeStrip", query = false, transp = 1 })
+		table.insert(parts, p)
+	end
+	local ox, oz = nx * 0.32, nz * 0.32
+	if nz ~= 0 then
+		strip(cx, cy + h / 2, cz + oz, w + 0.5, 0.55, 0.12)
+		strip(cx, cy - h / 2, cz + oz, w + 0.5, 0.55, 0.12)
+		strip(cx - w / 2, cy, cz + oz, 0.55, h, 0.12)
+		strip(cx + w / 2, cy, cz + oz, 0.55, h, 0.12)
+	else
+		strip(cx + ox, cy + h / 2, cz, 0.12, 0.55, w + 0.5)
+		strip(cx + ox, cy - h / 2, cz, 0.12, 0.55, w + 0.5)
+		strip(cx + ox, cy, cz - w / 2, 0.12, h, 0.55)
+		strip(cx + ox, cy, cz + w / 2, 0.12, h, 0.55)
+	end
+	return parts
+end
+
+-- Siding shadow-lines proud of a paintable wall plane: fresh paint
+-- goes UNDER these, so siding relief survives painting (no flat slab).
+local function sidingLines(parent, cx, cy, cz, w, h, nx, nz, oldColor)
+	local lineC = Color3.new(oldColor.R * 0.78, oldColor.G * 0.78, oldColor.B * 0.78)
+	local y = cy - h / 2 + 0.75
+	while y < cy + h / 2 - 0.3 do
+		if nz ~= 0 then
+			box(parent, cx, y, cz + nz * 0.14, w, 0.16, 0.1, lineC, Enum.Material.SmoothPlastic, 0,
+				{ name = "SidingLine", query = false })
+		else
+			box(parent, cx + nx * 0.14, y, cz, 0.1, 0.16, w, lineC, Enum.Material.SmoothPlastic, 0,
+				{ name = "SidingLine", query = false })
+		end
+		y += 1.5
+	end
+end
+
+
+---------------------------------------------------------------- JOB DEFS
+-- body/trim = customer order colors. oldBody/oldTrim = faded existing
+-- paint the new coat covers. Areas tuned in duration_sim.py.
+local JOB_DEFS = {
+	{ id = "quick_fence", tier = "quick", name = "Backyard Fence", pay = 650, level = 1,
+		body = "sage", trim = "white", oldBody = { 168, 158, 142 }, finishPct = 86, estMinutes = 6,
+		desc = "Long plank fence + posts. Roller the boards, brush the posts/caps." },
+	{ id = "quick_shed", tier = "quick", name = "Garden Shed", pay = 800, level = 1,
+		body = "brick_red", trim = "cream", oldBody = { 150, 140, 128 }, finishPct = 86, estMinutes = 6,
+		desc = "All four shed walls + door/trim. Ladder for the gable band." },
+	{ id = "quick_room", tier = "quick", name = "Living Room Wall", pay = 900, level = 1,
+		body = "slate_blue", trim = "white", oldBody = { 206, 198, 182 }, finishPct = 88, estMinutes = 6.5,
+		desc = "Interior accent wall, wainscot + window/door trim in white." },
+	{ id = "quick_garage", tier = "quick", name = "Garage Door + Front", pay = 1050, level = 1,
+		body = "charcoal", trim = "butter", oldBody = { 172, 170, 164 }, finishPct = 86, estMinutes = 6.5,
+		desc = "Double garage door panels + front wall, butter frame trim." },
+	{ id = "maple_house", tier = "big", name = "Maple Street House", pay = 5200, level = 1,
+		body = "sage", trim = "white", oldBody = { 196, 188, 168 }, finishPct = 88, estMinutes = 29,
+		desc = "Whole two-story house: every wall + all trim. Scaffold job." },
+	{ id = "teal_cottage", tier = "big", name = "Teal Cottage", pay = 6800, level = 3,
+		body = "teal", trim = "cream", oldBody = { 188, 176, 160 }, finishPct = 88, estMinutes = 31,
+		desc = "Big cottage + attached garage, porch, gables. Two scaffolds." },
+	{ id = "navy_farmhouse", tier = "big", name = "Navy Farmhouse", pay = 9000, level = 5,
+		body = "navy", trim = "white", oldBody = { 202, 196, 184 }, finishPct = 88, estMinutes = 37,
+		desc = "The big one: tall farmhouse, garage wing, wrap porch trim." },
+}
+local JOB_BY_ID = {}
+for _, j in ipairs(JOB_DEFS) do
+	if CONFIG.EnabledTiers[j.tier] then JOB_BY_ID[j.id] = j end
+end
+
+-- Surface registration: axis-aligned rectangle. nx/nz = outward normal.
+local function addSurf(ctx, cx, cy, cz, w, h, nx, nz, zone, colorId, name)
+	local s = { cx = cx, cy = cy, cz = cz, w = w, h = h, nx = nx, nz = nz,
+		zone = zone, colorId = colorId, name = name or zone }
+	table.insert(ctx.surfaces, s)
+	return s
+end
+
+-- Round 4 BONUS surfaces: paintable interior accent walls that are
+-- NOT job surfaces -- no coverage nodes, no percent, no save entry,
+-- any loaded color counts as free paint. They ride PaintInit after
+-- the real surfaces (flagged bonus) purely so the client builds a
+-- mask for them; node indices/%/exact-resume are untouched.
+local function addBonusSurf(ctx, cx, cy, cz, w, h, nx, nz, name)
+	ctx.bonusSurfaces = ctx.bonusSurfaces or {}
+	local s = { cx = cx, cy = cy, cz = cz, w = w, h = h, nx = nx, nz = nz,
+		zone = "bonus", colorId = nil, name = name or "Accent wall", bonus = true }
+	table.insert(ctx.bonusSurfaces, s)
+	return s
+end
+
+local function lotGround(parent, w, d, seed)
+	local g = model(parent, "Lot")
+	-- DEEP4: ground in <=65-stud tiles so the client grass texture
+	-- (blades/patches) stays crisp instead of one stretched decal.
+	local nx, nz = math.max(1, math.ceil(w / 65)), math.max(1, math.ceil(d / 65))
+	for ix = 0, nx - 1 do
+		for iz = 0, nz - 1 do
+			box(g, -w / 2 + w * (ix + 0.5) / nx, -0.5, -d / 2 + d * (iz + 0.5) / nz,
+				w / nx, 1, d / nz, C.grass, Enum.Material.Grass, 0,
+				{ name = "Ground", collide = true, shadow = false, tex = "grass", texFaces = "Top" })
+		end
+	end
+	mowStripes(g, 0, 0, w, d, 0.03, 9)
+	speckle(g, 0, 0, w - 6, d - 6, 0.05, 130,
+		{ Color3.fromRGB(74, 128, 60), Color3.fromRGB(104, 152, 76), Color3.fromRGB(120, 128, 70) },
+		Enum.Material.Grass, seed or 11, 0.3, 0.9)
+	grassTufts(g, -w / 2 + 3, -d / 2 + 3, w / 2 - 3, -d / 2 + 3, 26, (seed or 11) + 1)
+	grassTufts(g, -w / 2 + 3, d / 2 - 3, w / 2 - 3, d / 2 - 3, 26, (seed or 11) + 2)
+	return g
+end
+
+local function driveway(parent, x, z, w, len)
+	local m = model(parent, "Driveway")
+	box(m, x, 0.06, z, w, 0.22, len, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "DrivewaySlab", collide = true, tex = "concrete", texFaces = "Top" })
+	for i = 1, math.floor(len / 9) do
+		box(m, x, 0.19, z - len / 2 + i * 9, w, 0.05, 0.28, C.concreteDark,
+			Enum.Material.Concrete, 0, { query = false })
+	end
+	box(m, x, 0.19, z, 0.28, 0.05, len, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	speckle(m, x, z, w - 2, len - 2, 0.2, 40,
+		{ Color3.fromRGB(160, 162, 164), Color3.fromRGB(196, 198, 200) },
+		Enum.Material.Concrete, 31, 0.3, 0.8)
+	return m
+end
+
+-- Paintable house walls + trim over a makeHouse volume at (cx,cz) yaw 0.
+-- Returns tape rects for front windows/door.
+local function housePaintSurfaces(ctx, parent, cx, cz, w, d, h, job, garage)
+	local old = Color3.fromRGB(job.oldBody[1], job.oldBody[2], job.oldBody[3])
+	local cy = 1 + h / 2
+	-- body walls (front/back/left/right), plane just proud of siding
+	addSurf(ctx, cx, cy, cz + d / 2 + 0.12, w - 1, h - 0.6, 0, 1, "body", job.body, "Front wall")
+	addSurf(ctx, cx, cy, cz - d / 2 - 0.12, w - 1, h - 0.6, 0, -1, "body", job.body, "Back wall")
+	addSurf(ctx, cx - w / 2 - 0.12, cy, cz, d - 1, h - 0.6, -1, 0, "body", job.body, "Left wall")
+	if not garage then
+		addSurf(ctx, cx + w / 2 + 0.12, cy, cz, d - 1, h - 0.6, 1, 0, "body", job.body, "Right wall")
+	else
+		-- garage wing: front + right + back walls (gh=10, gw=17, gd=d-4)
+		local gx, gw, gd, gh = cx + w / 2 + 8.5, 17, d - 4, 10
+		addSurf(ctx, gx, 0.5 + gh / 2, cz + 1 + gd / 2 + 0.12, gw - 0.6, gh - 0.4, 0, 1, "body", job.body, "Garage front")
+		addSurf(ctx, gx + gw / 2 + 0.12, 0.5 + gh / 2, cz + 1, gd - 0.6, gh - 0.4, 1, 0, "body", job.body, "Garage side")
+		addSurf(ctx, gx, 0.5 + gh / 2, cz + 1 - gd / 2 - 0.12, gw - 0.6, gh - 0.4, 0, -1, "body", job.body, "Garage back")
+		addSurf(ctx, cx + w / 2 + 0.12, 1 + gh + (h - gh) / 2, cz, d - 1, h - gh - 0.6, 1, 0, "body", job.body, "Right wall upper")
+	end
+	-- gable bands (rect approx of triangle, brush/roller both ok: body)
+	addSurf(ctx, cx - w / 2 - 0.45, 1 + h + 2.2, cz, d * 0.52, 4.4, -1, 0, "body", job.body, "Left gable")
+	addSurf(ctx, cx + w / 2 + 0.45, 1 + h + 2.2, cz, d * 0.52, 4.4, 1, 0, "body", job.body, "Right gable")
+	-- trim: fascia bands front/back + corner boards + door frame
+	addSurf(ctx, cx, 1 + h + 0.15, cz + d / 2 + 1.72, w + 2.6, 0.95, 0, 1, "trim", job.trim, "Front fascia")
+	addSurf(ctx, cx, 1 + h + 0.15, cz - d / 2 - 1.72, w + 2.6, 0.95, 0, -1, "trim", job.trim, "Back fascia")
+	for _, sx in ipairs({ -1, 1 }) do
+		addSurf(ctx, cx + sx * (w / 2 - 0.1), cy, cz + d / 2 + 0.3, 1.1, h - 0.6, 0, 1, "trim", job.trim, "Corner board")
+		addSurf(ctx, cx + sx * (w / 2 - 0.1), cy, cz - d / 2 - 0.3, 1.1, h - 0.6, 0, -1, "trim", job.trim, "Corner board")
+	end
+	addSurf(ctx, cx - w / 4, 4.6, cz + d / 2 + 0.42, 4.6, 7.6, 0, 1, "trim", job.trim, "Door frame")
+	-- Round 2: window-frame trim is real brush work on big houses
+	-- (was: trim = fascia/corner/door only, brush phase felt thin).
+	-- Narrow strips use the roller-preference rule, so rolling the
+	-- body past a window does not eat sloppy marks.
+	if h >= 14 then
+		for _, fz in ipairs({ 1, -1 }) do
+			for _, lx in ipairs({ -w / 2 + 4.5, w / 2 - 4.5 }) do
+				local wz = cz + fz * (d / 2 + 0.42)
+				addSurf(ctx, cx + lx - 2.55, 5.6, wz, 0.7, 5.6, 0, fz, "trim", job.trim, "Window frame")
+				addSurf(ctx, cx + lx + 2.55, 5.6, wz, 0.7, 5.6, 0, fz, "trim", job.trim, "Window frame")
+				addSurf(ctx, cx + lx, 8.75, wz, 5.8, 0.7, 0, fz, "trim", job.trim, "Window header")
+				addSurf(ctx, cx + lx, 2.45, wz, 5.8, 0.7, 0, fz, "trim", job.trim, "Window sill")
+			end
+		end
+	end
+	-- siding relief over body planes
+	sidingLines(parent, cx, cy, cz + d / 2 + 0.12, w - 1, h - 0.6, 0, 1, old)
+	sidingLines(parent, cx, cy, cz - d / 2 - 0.12, w - 1, h - 0.6, 0, -1, old)
+	sidingLines(parent, cx - w / 2 - 0.12, cy, cz, d - 1, h - 0.6, -1, 0, old)
+	if not garage then sidingLines(parent, cx + w / 2 + 0.12, cy, cz, d - 1, h - 0.6, 1, 0, old) end
+	-- tape rects: front windows + door
+	local tape = {}
+	for _, lx in ipairs({ -w / 2 + 4.5, w / 2 - 4.5 }) do
+		for _, p in ipairs(tapeRect(parent, cx + lx, 5.6, cz + d / 2 + 0.35, 4.4, 5.6, 0, 1)) do
+			table.insert(tape, p)
+		end
+	end
+	for _, p in ipairs(tapeRect(parent, cx - w / 4, 4.6, cz + d / 2 + 0.55, 4.8, 7.8, 0, 1)) do
+		table.insert(tape, p)
+	end
+	return tape
+end
+
+local function siteSignAndTray(ctx, parent, job, signX, signZ, trayX, trayZ, onDip)
+	sign(parent, signX, 5.2, signZ, 13, 4.6, 180,
+		job.name, "Body: " .. PALETTE_BY_ID[job.body].name .. "  Trim: " .. PALETTE_BY_ID[job.trim].name,
+		Color3.fromRGB(38, 58, 74), C.white)
+	for _, sx in ipairs({ -1, 1 }) do
+		box(parent, signX + sx * 5.4, 1.6, signZ, 0.55, 3.4, 0.55, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "SignPost", collide = true })
+	end
+	-- order swatch chips on the sign posts
+	box(parent, signX - 5.4, 3.6, signZ + 0.45, 1.5, 1.5, 0.25, color3(job.body),
+		Enum.Material.SmoothPlastic, 0, { name = "BodySwatch", query = false, refl = 0.2 })
+	box(parent, signX + 5.4, 3.6, signZ + 0.45, 1.5, 1.5, 0.25, color3(job.trim),
+		Enum.Material.SmoothPlastic, 0, { name = "TrimSwatch", query = false, refl = 0.2 })
+	ctx.trayPos = paintTrayStation(parent, trayX, trayZ, 0, job.body, job.trim, onDip)
+	ctx.signPos = Vector3.new(signX + OFF.x, 4, signZ + OFF.z)
+end
+
+-- BIG house site builder (parameterized).
+local function buildBigHouse(ctx, job, opts, onDip)
+	local parent = ctx.folder
+	lotGround(parent, 190, 170, opts.seed)
+	local w, d, h = opts.w, opts.d, opts.h
+	local cx, cz = 0, -14
+	makeHouse(parent, cx, cz, 0, { w = w, d = d, h = h,
+		wall = Color3.fromRGB(job.oldBody[1], job.oldBody[2], job.oldBody[3]),
+		roof = opts.roof, door = color3(job.trim), shutter = opts.shutter,
+		porch = true, garage = opts.garage, name = job.name })
+	ctx.tapeParts = housePaintSurfaces(ctx, parent, cx, cz, w, d, h, job, opts.garage)
+	driveway(parent, opts.garage and w / 2 + 8.5 or w / 2 + 12, cz + d / 2 + 26, 15, 46)
+	-- front walk + street + sidewalk + mailbox + lamp
+	box(parent, cx - w / 4, 0.12, cz + d / 2 + 22, 5, 0.24, 38, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "FrontWalk", collide = true, tex = "concrete", texFaces = "Top" })
+	for i = 0, 2 do -- DEEP4 segmented street/sidewalk (crisp tex)
+		box(parent, -63.4 + i * 63.4, 0.02, 74, 63.4, 0.18, 16, C.asphalt, Enum.Material.Asphalt, 0,
+			{ name = "Street", collide = true, tex = "asphalt", texFaces = "Top" })
+		box(parent, -63.4 + i * 63.4, 0.14, 64.5, 63.4, 0.3, 3.4, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "Sidewalk", collide = true, tex = "concrete", texFaces = "Top" })
+	end
+	for i = -4, 4 do
+		box(parent, i * 20, 0.14, 74, 7, 0.06, 0.7, Color3.fromRGB(226, 206, 120),
+			Enum.Material.SmoothPlastic, 0, { query = false })
+	end
+	makeMailbox(parent, cx - w / 4 + 6, 62, 180)
+	makeStreetlight(parent, -52, 63, 1)
+	makeStreetlight(parent, 56, 63, 1)
+	makeCar(parent, opts.garage and w / 2 + 8.5 or w / 2 + 12, cz + d / 2 + 34, 0, opts.carColor, "HomeownerCar")
+	-- landscaping: trees, bushes, mulch beds, hedge sides, back fence
+	makeTree(parent, -w / 2 - 22, cz + 16, 1.25, false)
+	makeTree(parent, w / 2 + 30, cz - 20, 1.1, true)
+	makeTree(parent, -w / 2 - 13, cz - d / 2 - 27, 1.35, false) -- round 4: clear of annex entry
+	for i = 0, 5 do
+		makeBush(parent, cx - w / 2 + 5 + i * (w - 10) / 5, cz + d / 2 + 3.4, 1)
+	end
+	box(parent, cx, 0.16, cz + d / 2 + 3.4, w + 2, 0.32, 3.2, Color3.fromRGB(92, 66, 44),
+		Enum.Material.Ground, 0, { name = "MulchBed", query = false })
+	hedgeRun(parent, -88, cz - 30, -88, 58, 6)
+	hedgeRun(parent, 88, cz - 30, 88, 58, 6)
+	makeFence(parent, -88, cz - d / 2 - 34, 88, cz - d / 2 - 34, Color3.fromRGB(150, 128, 100))
+	-- work gear: scaffolds both sides, ladder front, spare cans, cone
+	scaffold(parent, cx - w / 2 - 4.6, cz, 90, math.min(h - 6, 15))
+	scaffold(parent, cx + w / 2 + (opts.garage and 22 or 4.6), cz, 90, math.min(h - 6, 15))
+	ladder(parent, cx + w / 4, cz + d / 2 + 4.4, 180, h - 2,
+		Vector3.new(cx + w / 4, h - 1.5, cz + d / 2 + 2.6))
+	ladder(parent, cx - w / 4 - 8, cz - d / 2 - 4.4, 0, h - 2,
+		Vector3.new(cx - w / 4 - 8, h - 1.5, cz - d / 2 - 2.6))
+	for i = 1, 3 do
+		P(parent, Vector3.new(1.1, 2.2, 1.1), CFrame.new(-30 + i * 7, 1.1, 58),
+			Color3.fromRGB(216, 110, 52), Enum.Material.SmoothPlastic,
+			{ name = "Cone", mesh = "cone", shadow = true })
+	end
+	-- DETAIL R2: flower beds + porch planters dress the arrival view
+	for i = 0, 5 do
+		local fx = cx - w / 2 + 5 + i * (w - 10) / 5
+		for k = 0, 3 do
+			local cols = { Color3.fromRGB(214, 120, 150), Color3.fromRGB(232, 196, 104),
+				Color3.fromRGB(238, 226, 196) }
+			P(parent, Vector3.new(0.5, 0.5, 0.5),
+				CFrame.new(fx - 1.8 + k * 1.2, 1.15, cz + d / 2 + 3.4 + (k % 2) * 0.6),
+				cols[(i + k) % 3 + 1], Enum.Material.SmoothPlastic,
+				{ name = "FlowerHead", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		P(parent, Vector3.new(2.4, 3.6, 3.6),
+			CFrame.new(cx - w / 4 + sx * 4.6, 1.2, cz + d / 2 + 5.4)
+				* CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(154, 96, 76), Enum.Material.Brick,
+			{ name = "PorchPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		makeBush(parent, cx - w / 4 + sx * 4.6, cz + d / 2 + 5.4, 0.95)
+	end
+	-- drop cloths along the front wall + ladder-side can cluster
+	for i = 0, 3 do
+		box(parent, cx - w / 2 + 7 + i * (w - 12) / 3, 0.14, cz + d / 2 + 4.6,
+			(w - 12) / 3 - 1.5, 0.12, 5.2, Color3.fromRGB(226, 220, 204),
+			Enum.Material.Fabric, (i % 2) * 3 - 1.5,
+			{ name = "DropCloth", collide = true, query = false })
+	end
+	paintCan(parent, cx + w / 4 + 3.2, 0.35, cz + d / 2 + 6.5, job.body, 1.15)
+	paintCan(parent, cx + w / 4 + 5.0, 0.35, cz + d / 2 + 7.8, job.trim, 1.0)
+	-- Round 4 interior: garden annex grown into a real two-room
+	-- enterable interior (studio west + sitting/prep room east,
+	-- partition with a real door opening). House walls are all paint
+	-- surfaces, so the interior stays detached -- but its two accent
+	-- walls ARE paintable as BONUS surfaces (addBonusSurf): mask
+	-- strokes, load drain, any loaded color, zero nodes/%/save, so
+	-- exact-% resume and durations are untouched. Hollowing the main
+	-- house itself is prototyped separately (see INTERIOR-DECISION.md).
+	do
+		local st = model(parent, "GardenStudio")
+		local sx, sz = -65, cz - 38 -- footprint 26x18, walls 11 high
+		local px = sx + 2 -- partition x: studio west, sitting east
+		local wallC2 = Color3.fromRGB(226, 216, 196)
+		local innerC = Color3.fromRGB(238, 230, 214)
+		-- shell: floor slab + plank floor, four walls (east has the
+		-- entry-door opening), pitched roof, gables, ridge
+		box(st, sx, 0.3, sz, 27, 0.6, 19, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "StudioFloor", collide = true })
+		for i = 0, 5 do
+			box(st, sx, 0.68, sz - 7.5 + i * 3, 25.4, 0.16, 2.9,
+				i % 2 == 0 and Color3.fromRGB(170, 130, 90) or Color3.fromRGB(158, 120, 82),
+				Enum.Material.WoodPlanks, 0, { name = "R4AnnexPlank", collide = true })
+		end
+		box(st, sx, 5.5, sz - 8.7, 26, 11, 0.6, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioBack", collide = true, shadow = true })
+		box(st, sx - 12.7, 5.5, sz, 0.6, 11, 18, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioSide", collide = true, shadow = true })
+		box(st, sx, 5.5, sz + 8.7, 26, 11, 0.6, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioFront", collide = true, shadow = true })
+		box(st, sx + 12.7, 5.5, sz - 5.6, 0.6, 11, 6.8, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioEast", collide = true, shadow = true })
+		box(st, sx + 12.7, 5.5, sz + 5.6, 0.6, 11, 6.8, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioEast", collide = true, shadow = true })
+		box(st, sx + 12.7, 9.6, sz, 0.6, 2.8, 4.4, wallC2, Enum.Material.WoodPlanks, 0,
+			{ name = "StudioLintel", collide = true, shadow = true })
+		-- entry door swung open into the sitting room + frame + step
+		box(st, sx + 12.1, 4.1, sz - 4.3, 0.4, 8.2, 4.2, color3(job.body), Enum.Material.Wood, 0,
+			{ name = "StudioDoorOpen", collide = true, shadow = true })
+		box(st, sx + 12.1, 6.2, sz - 4.3, 0.46, 2.4, 2.6, C.glass, Enum.Material.Glass, 0,
+			{ name = "R4DoorGlass", transp = 0.3, query = false })
+		P(st, Vector3.new(0.42, 0.42, 0.42), CFrame.new(sx + 11.8, 4.2, sz - 2.6),
+			C.yellow, Enum.Material.Metal, { name = "R4DoorKnob", shape = Enum.PartType.Ball, query = false })
+		for _, dz in ipairs({ -2.35, 2.35 }) do
+			box(st, sx + 12.7, 4.1, sz + dz, 0.9, 8.2, 0.5, C.trim, Enum.Material.Wood, 0,
+				{ name = "R4EntryFrame", query = false })
+		end
+		box(st, sx + 14.2, 0.35, sz, 2.6, 0.7, 6.4, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "R4EntryStep", collide = true })
+		for _, sd in ipairs({ 1, -1 }) do
+			LP(st, CFrame.new(sx, 0, sz), 0, 13.4, sd * 4.9, 28, 0.5, 12.2,
+				Color3.fromRGB(96, 84, 72), Enum.Material.Slate, sd * 28, 0, 0,
+				{ name = "StudioRoof", collide = true, shadow = true })
+			LP(st, CFrame.new(sx + sd * 12.7, 0, sz), 0, 12.6, 0, 0.6, 3.4, 17,
+				wallC2, Enum.Material.WoodPlanks, 0, 0, 0,
+				{ name = "StudioGable", collide = true })
+		end
+		P(st, Vector3.new(28, 0.7, 0.7), CFrame.new(sx, 15.9, sz),
+			Color3.fromRGB(80, 70, 60), Enum.Material.Slate, { name = "StudioRidge", shape = Enum.PartType.Cylinder })
+		-- corner boards + ceiling beams + crown/baseboard runs
+		for _, cx2 in ipairs({ sx - 12.7, sx + 12.7 }) do
+			for _, cz2 in ipairs({ sz - 8.7, sz + 8.7 }) do
+				box(st, cx2, 5.5, cz2, 0.85, 11, 0.85, C.trim, Enum.Material.Wood, 0,
+					{ name = "R4CornerBoard", query = false })
+			end
+		end
+		for i = 0, 3 do
+			box(st, sx - 9.5 + i * 6.4, 10.55, sz, 0.7, 0.9, 17.4, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "R4CeilingBeam", query = false })
+		end
+		box(st, sx, 10.35, sz - 8.25, 25.4, 0.55, 0.35, C.trim, Enum.Material.Wood, 0, { query = false })
+		box(st, sx, 10.35, sz + 8.25, 25.4, 
