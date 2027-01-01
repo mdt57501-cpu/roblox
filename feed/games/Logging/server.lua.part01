@@ -1,4 +1,24 @@
-variant.name
+ctor3.new(-97, 1.7, 7.6), WOOD_DARK, Enum.Material.Wood, true)
+	billboard(yardSign, "LUMBER YARD", 0.1, 170)
+	-- yard hand (pair-chatter partner for Fred; wave role)
+	local yara = makeNPC("Yard Hand Yara", Vector3.new(-99, 0.4, 11.2), 90,
+		Color3.fromRGB(90, 170, 120), Color3.fromRGB(84, 70, 58), Color3.fromRGB(196, 140, 105),
+		Color3.fromRGB(240, 190, 70), "cap")
+	yara.role = "wave"
+	yara.phrase = "Yara: Drying racks are full today!"
+	table.insert(anim.npcs, yara)
+end
+
+---------------------------------------------------------------- trees
+local trees = {}
+local function shade(color, f)
+	return Color3.new(math.clamp(color.R * f, 0, 1), math.clamp(color.G * f, 0, 1), math.clamp(color.B * f, 0, 1))
+end
+local function makeTree(area, x, z)
+	local variant = area.variants[rng:NextInteger(1, #area.variants)]
+	local s = area.treeScale * rng:NextNumber(0.9, 1.14)
+	local model = Instance.new("Model")
+	model.Name = "Tree_" .. variant.name
 	model.Parent = treesFolder
 	local parts = {} -- animated together (shake / fall)
 	local canopies = {}
@@ -1298,7 +1318,7 @@ local grove = { active = false, nextAt = os.clock() + GROVE_FIRST, endsAt = 0 }
 
 local function defaults()
 	return {
-		coins = 0, level = 1, xp = 0, carry = 0, carryValue = 0, total = 0,
+		coins = 40, level = 1, xp = 0, carry = 0, carryValue = 0, total = 0, -- crewB starter coins: Axe Power (40) / Log Capacity (35) buyable in first minute
 		upgrades = { axe = 0, capacity = 0, speed = 0, value = 0, luck = 0, mill = 0 },
 		unlocked = { pine = true },
 		lifetime = 0, prestige = 0, prestigeBase = 0, helper = 0, questIdx = 1,
@@ -1634,6 +1654,11 @@ local function objectiveOf(player, d)
 	if d.carry >= capOf(d) then
 		return "Full of logs! Drag the LOG slice at the Sawmill, then sell", SELL_POS
 	end
+	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
+	if d.counters.felled == 0 and d.coins >= 35
+		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", SELL_POS
+	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
 		local pos = nearestTreePos(player, d, "pine")
@@ -1740,32 +1765,4 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		nearTree = select(2, nearestTreePos(player, d, nil)) <= 13,
 		swingStreak = d.swingStreak or 0,
 		lifetime = d.lifetime, collection = d.collection, collectionTotal = speciesCount(d),
-		soundVolume = d.soundVolume, soundMuted = d.soundMuted, settings = d.settings,
-		vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 truck
-		r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
-		r8 = R8.stateFor and R8.stateFor(player) or nil, -- round 8 trophy summary
-	} })
-	local ls = player:FindFirstChild("leaderstats")
-	if ls then
-		local c = ls:FindFirstChild("Coins")
-		if c then c.Value = math.clamp(d.coins, 0, 2000000000) end
-		local l = ls:FindFirstChild("Level")
-		if l then l.Value = math.clamp(d.level, 0, 2000000000) end
-	end
-end
-	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
-	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
-	-- FireClient, so the client sat on "Waiting for server" with no
-	-- jobs forever. On failure send a minimal jobs/state payload
-	-- (unless a full state landed in the last 30s, so a transient
-	-- error never clobbers a good HUD); next broadcast self-heals.
-	local lastWarnAt, lastOkAt = 0, {}
-	return function(player)
-		local ok, err = pcall(impl, player)
-		if ok then lastOkAt[player] = os.clock(); return end
-		if os.clock() - lastWarnAt > 10 then
-			lastWarnAt = os.clock()
-			warn("[state-safety] Logging sendState failed, minimal state fallback: " .. tostring(err))
-		end
-		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
-			pcall(f
+		soundVolume = d.soundVolume, soundMuted =

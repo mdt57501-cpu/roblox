@@ -4074,3 +4074,73 @@ end)()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
 	end)
 end)()
+
+-- crewB next-goal HUD: always-on log-end plank (bark-brown, growth
+-- rings, matte - own design, no gloss template). Cheapest next
+-- upgrade/area/helper + cost + coin progress; READY when affordable.
+do
+	local tag = Instance.new("Frame"); tag.Name = "NextGoalHUD"
+	tag.Size = UDim2.fromOffset(336, 58); tag.Position = UDim2.new(0, 14, 1, -128)
+	tag.BackgroundColor3 = Color3.fromRGB(104, 70, 40); tag.BorderSizePixel = 0
+	tag.ZIndex = 40; tag.Parent = gui
+	local disc = Instance.new("Frame"); disc.Size = UDim2.fromOffset(44, 44)
+	disc.Position = UDim2.fromOffset(7, 7); disc.BackgroundColor3 = Color3.fromRGB(222, 188, 138)
+	disc.BorderSizePixel = 0; disc.ZIndex = 41; disc.Parent = tag
+	local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(1, 0); dc.Parent = disc
+	for i, sz in ipairs({ 30, 18 }) do
+		local ring = Instance.new("Frame"); ring.Size = UDim2.fromOffset(sz, sz)
+		ring.Position = UDim2.fromOffset(7 + (44 - sz) / 2, 7 + (44 - sz) / 2)
+		ring.BackgroundTransparency = 1; ring.ZIndex = 42; ring.Parent = tag
+		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(1, 0); rc.Parent = ring
+		local rs = Instance.new("UIStroke"); rs.Thickness = 2
+		rs.Color = Color3.fromRGB(160, 118, 72); rs.Parent = ring
+	end
+	local lbl = Instance.new("TextLabel"); lbl.Name = "NextGoalText"
+	lbl.Size = UDim2.fromOffset(272, 26); lbl.Position = UDim2.fromOffset(58, 8)
+	lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 15
+	lbl.TextColor3 = Color3.fromRGB(255, 244, 220); lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd; lbl.ZIndex = 42; lbl.Parent = tag
+	lbl.Text = "NEXT: Log Capacity - 35 coins"
+	local barBg = Instance.new("Frame"); barBg.Size = UDim2.fromOffset(272, 9)
+	barBg.Position = UDim2.fromOffset(58, 40); barBg.BackgroundColor3 = Color3.fromRGB(58, 38, 20)
+	barBg.BorderSizePixel = 0; barBg.ZIndex = 41; barBg.Parent = tag
+	local bar = Instance.new("Frame"); bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = Color3.fromRGB(255, 196, 64); bar.BorderSizePixel = 0
+	bar.ZIndex = 42; bar.Parent = barBg
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			local d = lastState
+			local coins = (d and d.coins) or 0
+			local bestName, bestPrice = nil, nil
+			local function consider(name, price)
+				if type(price) == "number" and (not bestPrice or price < bestPrice) then
+					bestName, bestPrice = name, price
+				end
+			end
+			if d then
+				for _, def in ipairs(UPGRADES) do
+					local lvl = (d.upgrades and d.upgrades[def.id]) or 0
+					if lvl < def.max then consider(def.name, math.floor(def.base * (def.scale ^ lvl) + 0.5)) end
+				end
+				local unlocked = {}
+				if type(d.unlocked) == "table" then
+					for k, v in pairs(d.unlocked) do if v == true then unlocked[k] = true; unlocked[v] = true end end
+					for _, v in ipairs(d.unlocked) do unlocked[v] = true end
+				end
+				for _, a in ipairs(AREAS) do if not unlocked[a.id] then consider(a.name, a.cost) end end
+				consider((d.helper or 0) > 0 and "Helper upgrade" or "Hire helper", d.helperCost)
+			end
+			if bestPrice then
+				local ready = coins >= bestPrice
+				lbl.Text = (ready and "READY - buy " or "NEXT: ") .. bestName .. " - " .. bestPrice
+					.. " coins (" .. coins .. "/" .. bestPrice .. ")"
+				bar.Size = UDim2.fromScale(math.clamp(coins / math.max(bestPrice, 1), 0, 1), 1)
+				bar.BackgroundColor3 = ready and Color3.fromRGB(110, 235, 140) or Color3.fromRGB(255, 196, 64)
+			else
+				lbl.Text = "All upgrades maxed - chase prestige"
+				bar.Size = UDim2.fromScale(1, 1)
+			end
+		end
+	end)
+end
