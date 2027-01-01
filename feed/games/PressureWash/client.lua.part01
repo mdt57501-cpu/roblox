@@ -1,4 +1,25 @@
-st send may have
+ask.spawn(function()
+	banner.Visible = true
+	bannerText.Text = "Connecting to server..."
+	local waited = 0
+	while true do
+		local folder = settings._bestRemotes()
+		if folder and bindRemotes(folder) then
+			break
+		end
+		waited = waited + 2
+		banner.Visible = true
+		bannerText.Text = "Waiting for server (Remotes not found, " .. waited .. "s). "
+			.. "If this never clears, the server script is not running."
+		task.wait(2)
+	end
+	-- Remotes may resolve before the UI functions below are defined
+	-- (task.spawn runs immediately); boot code at the bottom covers
+	-- that case, so only refresh here if they exist yet.
+	if refreshHUD then refreshHUD() end
+	if rebuildJobs then rebuildJobs() end
+	if rebuildShop then rebuildShop() end
+	-- Ask for state immediately (the server's first send may have
 	-- raced past our OnClientEvent connect), then keep asking every
 	-- few seconds until a jobs list actually lands. Stops for good
 	-- once it does -- normal play never fires this again.
@@ -2289,25 +2310,4 @@ settings._nearestWashTarget = function()
 				end
 			end
 		end
-	end
-	for _, t in ipairs(scan.list) do
-		local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
-		if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
-	end
-	return best
-end
-
-----------------------------------------------------------------------
--- v7 markers + sprint.
--- Marker: project the target to screen; off-screen (or behind the
--- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) only. On site: NO distance
--- marker at all (the old gold JOB pill pointed back at the entry
--- sign); the chevron trail + objective aim at the nearest
--- unfinished wash surface instead. Sprint: Shift, as v5.
-----------------------------------------------------------------------
-
-do
-	local function hrp()
-		local char = player.Character
-		return char and
+	e

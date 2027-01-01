@@ -1,4 +1,40 @@
-through slabs, headless-harness verifiable (enter ->
+uery = false })
+	for _, cz in ipairs({ 4.55, 5.55 }) do
+		P(m, Vector3.new(0.72, 0.72, 0.2),
+			base * CFrame.new(0, 3.78, cz) * CFrame.Angles(math.rad(90), 0, 0),
+			C.black, Enum.Material.Rubber,
+			{ name = "R6Cupholder", shape = Enum.PartType.Cylinder, query = false })
+	end
+	lb(1.55, 4.82, 7.15, 1.55, 0.14, 1.05, Color3.fromRGB(246, 244, 236),
+		Enum.Material.SmoothPlastic, -14, 8, 0, { name = "R6Clipboard", query = false })
+	for i = 0, 4 do -- swatch fan fanned on the dash
+		lb(-0.35 + i * 0.34, 4.86, 7.3 - math.abs(i - 2) * 0.07, 0.3, 0.1, 1.05,
+			color3(PALETTE[i * 2 + 1].id), Enum.Material.SmoothPlastic,
+			-12, (i - 2) * 13, 0, { name = "R6SwatchFan", query = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 0, 5 do -- rainbow livery segments under the sign
+			lb(sx * 3.36, 4.62, -6.4 + i * 1.55, 0.12, 0.42, 1.42,
+				color3(PALETTE[(i * 2 + (sx > 0 and 1 or 0)) % #PALETTE + 1].id),
+				Enum.Material.Metal, 0, 0, 0, { name = "R6LiveryStripe", query = false, refl = 0.12 })
+		end
+		lb(sx * 1.7, 1.85, -8.78, 2.7, 0.55, 0.12, Color3.fromRGB(232, 150, 40),
+			Enum.Material.SmoothPlastic, 0, 0, sx * 24, { name = "R6RearChevron", query = false })
+	end
+	lb(0, 1.62, -8.92, 2.1, 0.62, 0.1, C.white, Enum.Material.SmoothPlastic,
+		0, 0, 0, { name = "R6Plate", query = false })
+	P(m, Vector3.new(2.4, 0.5, 0.5),
+		base * CFrame.new(2.3, 0.85, -8.9) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal,
+		{ name = "R6Exhaust", shape = Enum.PartType.Cylinder, query = false })
+	return m
+end
+local sendState = sendStateRef
+-- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
+-- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
+-- every world part is anchored and the hub is flat, so Heartbeat moves
+-- the anchored model on a capped-speed bicycle model. No flipping, no
+-- falling through slabs, headless-harness verifiable (enter ->
 -- DriveInput -> displacement -> exit). Driver HRP anchored in the seat
 -- and re-seated every step; exit unanchors beside the vehicle.
 -- Collision = overlap query vs collidable scenery (low curbs/pads pass
@@ -1574,12 +1610,9 @@ end)()
 	killSignTexts(world, {
 		["PAINT"] = true, ["COLOR WALL"] = true, ["TINT BAR"] = true,
 		["OPEN"] = true, ["TRUECOAT PAINT CO"] = true,
-		["TRUECOAT PAINTING"] = true, ["COLLECTIONS"] = true,
+		["TRUECOAT PAINTING"] = true,
 		["FUTURE: APARTMENT BLOCK"] = true, ["FUTURE: SCHOOL"] = true,
 		["MAPLE SCHOOL"] = true, ["FUTURE: CHURCH"] = true,
-		["RANK LADDER"] = true, ["Rookie"] = true, ["Painter"] = true,
-		["Pro Painter"] = true, ["Crew Lead"] = true,
-		["Master Painter"] = true, ["Crew Chief"] = true,
 	})
 	-- scatter: cull outside rect, thin mini props inside
 	cullOutside(world, RECT)

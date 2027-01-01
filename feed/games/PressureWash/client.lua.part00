@@ -1570,6 +1570,24 @@ local function makePanel(title, width, height)
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
 	p.Visible = false
 	p.ZIndex = 10
+	-- CrewA UI detail: per-panel accent droplets derived from the
+	-- panel's own title (no shared template; neighbors differ).
+	do
+		local seed = 0
+		for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
+		local cols = { Color3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
+			Color3.fromRGB(226, 52, 44), Color3.fromRGB(64, 180, 90),
+			Color3.fromRGB(150, 90, 220), Color3.fromRGB(240, 140, 40) }
+		for i = 0, 4 do
+			local d = make("Frame", {
+				Name = "CrewAAccent", BorderSizePixel = 0, ZIndex = 11,
+				Size = UDim2.fromOffset(11 - (i + seed) % 3 * 2, 11 - (i + seed) % 3 * 2),
+				Position = UDim2.fromOffset(width - 132 + i * 17, 16 + (i * 7 + seed) % 9),
+				BackgroundColor3 = cols[(i + seed) % #cols + 1],
+			}, p)
+			corner(d, 99)
+		end
+	end
 	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 24, COL.text)
 	t.ZIndex = 11
 	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
@@ -1957,25 +1975,4 @@ connect(ReplicatedStorage, "ChildAdded", function(child)
 	end
 end)
 
-task.spawn(function()
-	banner.Visible = true
-	bannerText.Text = "Connecting to server..."
-	local waited = 0
-	while true do
-		local folder = settings._bestRemotes()
-		if folder and bindRemotes(folder) then
-			break
-		end
-		waited = waited + 2
-		banner.Visible = true
-		bannerText.Text = "Waiting for server (Remotes not found, " .. waited .. "s). "
-			.. "If this never clears, the server script is not running."
-		task.wait(2)
-	end
-	-- Remotes may resolve before the UI functions below are defined
-	-- (task.spawn runs immediately); boot code at the bottom covers
-	-- that case, so only refresh here if they exist yet.
-	if refreshHUD then refreshHUD() end
-	if rebuildJobs then rebuildJobs() end
-	if rebuildShop then rebuildShop() end
-	-- Ask for state immediately (the server's fir
+t

@@ -1,4 +1,79 @@
-rs(root:GetDescendants()) do
+es, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do kill(p) end
+		end
+	end
+	local function moveSignTexts(root, texts, dx, dz)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipairs(root:GetDescendants()) do
 			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
 		end
 	end

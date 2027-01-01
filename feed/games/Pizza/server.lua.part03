@@ -1,4 +1,59 @@
------------------------------------ WIRING
+player)
+	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
+	sendState(player)
+end
+
+
+local function workerAction(player, action, id, role)
+	local pd = playerData[player]; if not pd then return end
+	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
+	pd.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	pd.data.workers = pd.data.workers or {}
+	local cur = pd.data.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if pd.data.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, pd.data.coins)); return
+		end
+		pd.data.coins -= def.cost
+		pd.data.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		pd.data.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, pd in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(WORKERS) do
+				local w = pd.data.workers and pd.data.workers[def.id]
+				if w and w.hired then total += workerNet(def, w.role) end
+			end
+			if total > 0 then
+				pd.data.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- WIRING
 -- DEEP7 anti-spam: shift remotes had no cooldown (toast/build spam)
 local function shiftGate(player, key)
 	local pd = playerData[player]; if not pd then return false end
@@ -1394,33 +1449,36 @@ do
         end
       end
     end
-    -- menu totems: post, board, 3 modeled pizzas w/ toppings, price bars
+    -- CrewA declutter: menu totem boards removed (menu/prices
+    -- live in the TAKE A JOB / UPGRADES tabs). The modeled pizzas
+    -- stay as a tiered display stand: post + 3 round trays.
     for _, tx in ipairs({ -16.5, 16.5 }) do
       B("Deep6MenuPost", Vector3.new(0.8, 9.5, 0.8), tx, 4.75, 45, WOOD,
         Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2, true)
-      B("Deep6MenuBoard", Vector3.new(7.6, 9.8, 0.55), tx, 10.4, 45,
-        Color3.fromRGB(120, 52, 40), Enum.Material.Wood, nil, 0, 0, 0, true)
-      B("Deep6MenuFace", Vector3.new(6.9, 9.1, 0.2), tx, 10.4, 45.36, CREAM,
-        Enum.Material.SmoothPlastic)
-      B("Deep6MenuHead", Vector3.new(6.9, 1.7, 0.24), tx, 14.15, 45.4, RED,
-        Enum.Material.SmoothPlastic)
+      for r = 0, 2 do
+        B("Deep6MenuTray", Vector3.new(0.32, 4.6 - r * 0.5, 4.6 - r * 0.5),
+          tx, 8.05 + r * 2.9, 45.55, WOOD, Enum.Material.WoodPlanks,
+          "Cyl", 0, 0, math.pi / 2, true)
+      end
       for r = 0, 2 do
         local py = 12.2 - r * 2.9
-        B("Deep6MenuPizza", Vector3.new(0.35, 2.35, 2.35), tx - 1.95, py, 45.55,
+        B("Deep6MenuPizza", Vector3.new(0.35, 2.35, 2.35), tx - 0.55, py, 45.55,
           CRUST, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
-        B("Deep6MenuCheese", Vector3.new(0.4, 2.0, 2.0), tx - 1.95, py, 45.58,
+        B("Deep6MenuCheese", Vector3.new(0.4, 2.0, 2.0), tx - 0.55, py, 45.58,
           CHEESE, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
         for k = 0, 3 do
           local ang = k * 1.7 + r
           B("Deep6MenuPep", Vector3.new(0.45, 0.62, 0.62),
-            tx - 1.95 + math.cos(ang) * 0.55, py + math.sin(ang) * 0.55, 45.62,
+            tx - 0.55 + math.cos(ang) * 0.55, py + math.sin(ang) * 0.55, 45.62,
             ({ RED, GREEN, Color3.fromRGB(240, 140, 40), Color3.fromRGB(150, 90, 60) })[k + 1],
             Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
         end
-        B("Deep6MenuLine", Vector3.new(3.1, 0.5, 0.16), tx + 1.35, py + 0.45, 45.5,
-          Color3.fromRGB(90, 66, 48), Enum.Material.SmoothPlastic)
-        B("Deep6MenuPrice", Vector3.new(1.7, 0.62, 0.16), tx + 0.65, py - 0.5, 45.5,
-          GREEN, Enum.Material.SmoothPlastic)
+        -- CrewA: menu text/price bars removed with the board;
+        -- a basil sprig + tomato carry the tier instead.
+        B("Deep6MenuBasil", Vector3.new(0.5, 0.9, 0.9), tx + 1.55, py, 45.62,
+          GREEN, Enum.Material.Grass, "Ball")
+        B("Deep6MenuTomato", Vector3.new(0.85, 0.85, 0.85), tx + 1.55, py - 1.05, 45.62,
+          RED, Enum.Material.SmoothPlastic, "Ball")
       end
       B("Deep6MenuCap", Vector3.new(1.5, 1.5, 1.5), tx, 15.9, 45, CHEESE,
         Enum.Material.SmoothPlastic, "Ball")
@@ -1691,79 +1749,4 @@ end)()
 		end
 	end
 	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, names, mod)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and names[p.Name] then
-				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
-				if h ~= 0 then kill(p) end
-			end
-		end
-	end
-	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
-	local function thinModels(root, mods)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				local mod = mods[c.Name]
-				if mod and not c:IsA("BasePart") then
-					local ps = partsOf(c)
-					if #ps > 0 then
-						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
-						if h ~= 0 then kill(c) end
-					end
-				else
-					walk(c)
-				end
-			end
-		end
-		walk(root)
-	end
-	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
-	local function signSiblings(part)
-		local out = { part }
-		local parent = part.Parent
-		if parent then
-			for _, c in ipairs(parent:GetChildren()) do
-				if c ~= part and c:IsA("BasePart")
-					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
-					local d = c.Position - part.Position
-					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
-						out[#out + 1] = c
-					end
-				end
-			end
-		end
-		return out
-	end
-	local function signPartsByText(root, texts)
-		local found, seen = {}, {}
-		if not root then return found end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and texts[d.Text] then
-				local anc = d.Parent
-				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
-				if anc and not seen[anc] then
-					seen[anc] = true
-					found[#found + 1] = anc
-				end
-			end
-		end
-		return found
-	end
-	local function killSignTexts(root, texts)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do kill(p) end
-		end
-	end
-	local function moveSignTexts(root, texts, dx, dz)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
-		end
-	end
-	-- duplicate back posters + default-name billboards (bin labels);
-	-- NPC speech bubbles are named and stay
-	local function killSignClutter(root)
-		if not root then return end
-		killNamed(root, { SignBackPoster = true })
-		for _, d in ipai
+	local function thin(root, nam

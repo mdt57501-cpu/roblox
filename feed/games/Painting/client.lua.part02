@@ -1,4 +1,18 @@
- trackedName or (state and state.job) then objSub.Text = sub end
+ded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
+	end) end
+
+	local tickN = 0
+	local function onTick()
+		tickN += 1
+		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
+		fitScale()
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local step, total, title, sub, frac = objective()
+		objStep.Text = "STEP " .. step .. "/" .. total
+		objTitle.Text = title
+		if not trackedName or (state and state.job) then objSub.Text = sub end
 		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil

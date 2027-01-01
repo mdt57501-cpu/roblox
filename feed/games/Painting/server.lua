@@ -3044,8 +3044,14 @@ function CONFIG.buildDeep5(parent)
     box(m, pos.X, pos.Y - 1.3, pos.Z, 1.15, 1.9, 0.55, cols[i % 6 + 1],
       Enum.Material.Fabric, 37, { name = "Deep5BrushBristle", query = false })
   end
-  sign(m, 16.3, 12.4, 51.8, 13, 2.4, 180, "TRUECOAT CREW", "jobs - shop - colors",
-    Color3.fromRGB(0,150,140), C.white)
+  -- CrewA declutter: TRUECOAT CREW board removed (jobs/shop/
+  -- colors are tabs). Paint-drop ornaments hang off the crossbar.
+  for i = 0, 4 do
+    P(m, Vector3.new(1.05, 1.6, 1.05),
+      CFrame.new(12.7 + i * 1.8, 11.95 - math.abs(i - 2) * 0.26, 51.8),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "CrewAPaintDrop", mesh = "cone", query = false, refl = 0.35 })
+  end
   -- horizon balloon with paint-can basket, NE
   local bx, by, bz, br = 165, 64, -155, 13
   for i = 0, 5 do
@@ -3361,13 +3367,20 @@ local function buildHub()
 			ring[2], Enum.Material.Concrete,
 			{ name = "PlazaMedallion", shape = Enum.PartType.Cylinder, query = false })
 	end
-	-- round 3 rank ladder + podium (progression visible in-world)
-	sign(plaza, 52, 7.2, 18, 15, 5.4, 180, "RANK LADDER",
-		"Rookie - Painter - Pro Painter\nCrew Lead - Master Painter - Crew Chief\nfinish jobs to climb",
-		Color3.fromRGB(96, 64, 120), C.white)
-	for _, sx in ipairs({ -1, 1 }) do
-		box(plaza, 52 + sx * 6.4, 2.2, 18, 0.8, 4.6, 0.8, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "RankPost", collide = true })
+	-- CrewA declutter: RANK LADDER board + posts removed (ranks
+	-- live in the CAREER tab). Footprint is now modeled ascending
+	-- paint-swatch steps, bronze -> gold, no text board.
+	for i = 1, 6 do
+		local stepH = 0.9 + i * 0.55
+		box(plaza, 45.4 + i * 2.2, stepH / 2 + 0.35, 18, 2.0, stepH, 3.4,
+			color3(PALETTE[(i * 2) % #PALETTE + 1].id), Enum.Material.SmoothPlastic, 0,
+			{ name = "RankStep", collide = true, shadow = true, refl = 0.18 })
+		P(plaza, Vector3.new(1.15, 0.5, 1.15),
+			CFrame.new(45.4 + i * 2.2, stepH + 0.62, 18),
+			i >= 5 and Color3.fromRGB(240, 204, 96)
+				or i >= 3 and Color3.fromRGB(198, 204, 212)
+				or Color3.fromRGB(196, 138, 82), Enum.Material.Metal,
+			{ name = "RankStepCap", shape = Enum.PartType.Cylinder, query = false, refl = 0.45 })
 	end
 	for i, step in ipairs({ { 47, 1.6, Color3.fromRGB(176, 116, 64) },
 		{ 52, 2.6, Color3.fromRGB(240, 200, 80) }, { 57, 1.1, Color3.fromRGB(196, 200, 206) } }) do
@@ -3390,7 +3403,12 @@ local function buildHub()
 		P(plaza, Vector3.new(1.1 + i * 0.12, 1.5 + i * 0.22, 1.1 + i * 0.12),
 			CFrame.new(tx, 1.75 + i * 0.35 + 0.95 + i * 0.11, 12), metal, Enum.Material.Metal,
 			{ name = "Wave2RankTrophy", mesh = "cone", query = false, refl = 0.4 })
-		sign(plaza, tx, 1.1, 14.8, 5.2, 1.5, 180, rn, nil, color3("navy"), C.white)
+		-- CrewA declutter: rank name plaque removed (CAREER tab);
+		-- a palette disc on the plinth face carries the color read.
+		P(plaza, Vector3.new(0.22, 1.5, 1.5),
+			CFrame.new(tx, 1.15, 13.05) * CFrame.Angles(0, 0, math.rad(90)),
+			color3(PALETTE[(i * 3) % #PALETTE + 1].id), Enum.Material.SmoothPlastic,
+			{ name = "RankDisc", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
 	end
 	-- fountain: basin ring, column, upper bowl, water discs
 	P(plaza, Vector3.new(2.2, 15, 15), CFrame.new(-34, 1.1, 44) * CFrame.Angles(0, 0, math.rad(90)),
@@ -4732,8 +4750,25 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			{ name = "TrophyPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 		makeBush(hall, pp[1], pp[2], 0.9, false)
 	end
-	sign(hall, cx - 23.2, 6.5, cz + 8, 12, 4.6, 90, "COLLECTIONS",
-		"tools - goals - ranks: see TROPHIES panel", Color3.fromRGB(30, 40, 56), C.white)
+	-- CrewA declutter: COLLECTIONS poster board removed (the
+	-- TROPHIES panel owns collections). West wall now carries a
+	-- modeled graduated brush + roller display on a marble plinth.
+	box(hall, cx - 23.2, 1.1, cz + 8, 2.6, 2.2, 13, C.trim,
+		Enum.Material.Marble, 0, { name = "CollectionPlinth", collide = true, shadow = true, tex = "marble" })
+	for i = 1, 5 do
+		local bz = cz + 3.2 + (i - 1) * 2.4
+		local tipC = color3(PALETTE[(i * 2 + 1) % #PALETTE + 1].id)
+		P(hall, Vector3.new(0.34, 2.6 + i * 0.35, 0.34),
+			CFrame.new(cx - 23.2, 3.4 + i * 0.17, bz), C.woodDark, Enum.Material.Wood,
+			{ name = "CollectionBrushHandle", shape = Enum.PartType.Cylinder, query = false })
+		box(hall, cx - 23.2, 4.95 + i * 0.35, bz, 0.95, 1.15, 0.55,
+			tipC, Enum.Material.Fabric, 0,
+			{ name = "CollectionBrushTip", query = false, refl = 0.15 })
+		P(hall, Vector3.new(0.42, 1.25, 1.25),
+			CFrame.new(cx - 23.2, 2.55, bz) * CFrame.Angles(0, 0, math.rad(90)),
+			tipC, Enum.Material.Fabric,
+			{ name = "CollectionRoller", shape = Enum.PartType.Cylinder, query = false })
+	end
 	CONFIG.buildWorkLight(hall, cx - 17, cz + 10, 180)
 	CONFIG.buildWorkLight(hall, cx + 17, cz + 10, 180)
 
@@ -8626,12 +8661,9 @@ end)()
 	killSignTexts(world, {
 		["PAINT"] = true, ["COLOR WALL"] = true, ["TINT BAR"] = true,
 		["OPEN"] = true, ["TRUECOAT PAINT CO"] = true,
-		["TRUECOAT PAINTING"] = true, ["COLLECTIONS"] = true,
+		["TRUECOAT PAINTING"] = true,
 		["FUTURE: APARTMENT BLOCK"] = true, ["FUTURE: SCHOOL"] = true,
 		["MAPLE SCHOOL"] = true, ["FUTURE: CHURCH"] = true,
-		["RANK LADDER"] = true, ["Rookie"] = true, ["Painter"] = true,
-		["Pro Painter"] = true, ["Crew Lead"] = true,
-		["Master Painter"] = true, ["Crew Chief"] = true,
 	})
 	-- scatter: cull outside rect, thin mini props inside
 	cullOutside(world, RECT)

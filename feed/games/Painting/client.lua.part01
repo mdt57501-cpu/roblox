@@ -1,4 +1,17 @@
-aitForChild bind the wrong one and state never arrived.
+|" .. tostring(brake)
+	driveAcc += (dt or 0.016)
+	if key ~= driveLastKey or driveAcc >= 0.15 then
+		driveLastKey = key
+		driveAcc = 0
+		fire("DriveInput", throttle, steer, nil, brake)
+	end
+end)
+
+---------------------------------------------------------------- REMOTES BIND
+local function bindRemotes()
+	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+		-- Duplicate folders (stale place / script re-run) made
+		-- WaitForChild bind the wrong one and state never arrived.
 		-- Poll briefly for the folder holding every required remote;
 		-- fall back to the most complete one seen.
 		local required = { "StateUpdate", "Toast", "TakeJob", "FinishJob", "LeaveJob", "BuyUpgrade" }
@@ -1879,18 +1892,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
 	end) end
-	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
-	end) end
-
-	local tickN = 0
-	local function onTick()
-		tickN += 1
-		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
-		fitScale()
-		local char = plr.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local step, total, title, sub, frac = objective()
-		objStep.Text = "STEP " .. step .. "/" .. total
-		objTitle.Text = title
-		if not
+	if UIS.InputEnded then UIS.InputEn

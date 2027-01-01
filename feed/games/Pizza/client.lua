@@ -491,10 +491,18 @@ local function panel(title, w, h)
 		Visible = false, ZIndex = 20 }, gui)
 	corner(p, 18); stroke(p, INK, 3.5); glossify(p, 0.92)
 	-- workb: striped shop-awning header on every panel (tycoon shop look)
+	-- CrewA UI detail: stripe color derived from the panel's own
+	-- title, so each panel header reads differently.
+	local seed = 0
+	for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
+	local awningCols = { Color3.fromRGB(226, 56, 44), Color3.fromRGB(38, 140, 72),
+		Color3.fromRGB(240, 160, 40), Color3.fromRGB(150, 90, 60),
+		Color3.fromRGB(90, 60, 160), Color3.fromRGB(0, 150, 170) }
+	local awningC = awningCols[seed % #awningCols + 1]
 	for i = 0, 15 do
 		local strip = make("Frame", { Size = UDim2.new(1/16, 0, 0, 20),
 			Position = UDim2.new(i/16, 0, 0, 0), BorderSizePixel = 0, ZIndex = 21,
-			BackgroundColor3 = i % 2 == 0 and Color3.fromRGB(226, 56, 44) or Color3.fromRGB(255, 240, 214) }, p)
+			BackgroundColor3 = i % 2 == 0 and awningC or Color3.fromRGB(255, 240, 214) }, p)
 		local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(0, 9); sc.Parent = strip
 	end
 	label(p, title, UDim2.new(1, -70, 0, 44), UDim2.new(0, 18, 0, 24), 26, RED)

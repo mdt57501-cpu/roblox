@@ -1,4 +1,34 @@
-= inst.job.id, name = inst.job.name, tier = inst.job.tier,
+ins, level = d.level, xp = math.floor(d.xp), xpNext = xpForNext(d.level),
+		tiers = d.tiers, prices = nextPrices(d), tool = d.tool,
+		colorId = d.colorId, loadedColor = d.loadedColor,
+		load = math.floor(d.load), loadMax = loadMax(d),
+		overloaded = os.clock() < d.overloadedUntil,
+		location = inst and "site" or "hub",
+		site = inst and { slot = inst.slot, jobId = inst.job.id } or nil,
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		trayPos = inst and { x = inst.trayPos.X, y = inst.trayPos.Y, z = inst.trayPos.Z } or nil,
+		palette = seasonalEnabled() and (function() local t = {} for _, c in ipairs(PALETTE) do table.insert(t, c) end for _, c in ipairs(SEASONAL_COLORS) do table.insert(t, c) end return t end)() or PALETTE, jobs = jobs,
+		jobsDone = d.jobsDone, contract = contractFor(d), weekly = weeklyFor(d),
+		prestige = prestigeFor(d),
+		seasonal = { enabled = seasonalEnabled(), name = CONFIG.Seasonal.Name, decorParts = CONFIG.seasonalDecor.count },
+		settings = { volume = d.settings.volume, muted = d.settings.muted,
+			particles = d.settings.particles, shake = d.settings.shake,
+			hints = d.settings.hints, detail = d.settings.detail or "high",
+			textScale = d.settings.textScale or 1,
+			reducedMotion = d.settings.reducedMotion == true,
+			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
+		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
+		coop = CONFIG.coopStateFor(player, d, inst),
+		bigSites = { active = activeBigCount(), cap = bigSiteCap(), queued = #bigQueue },
+		fundLevel = d.fundLevel or 0,
+		career = careerFor(d), goal = nextGoal(d),
+		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
+		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
+		job = nil,
+	}
+	if inst then
+		state.job = { id = inst.job.id, name = inst.job.name, tier = inst.job.tier,
 			pay = inst.job.pay, body = inst.job.body, trim = inst.job.trim,
 			finishPct = inst.job.finishPct or CONFIG.FinishMinPct,
 			pct = jobPct(inst), bodyPct = zonePct(inst, "body"),
@@ -1999,40 +2029,4 @@ local function buildPaintVan(parent, x, z, yawDeg)
 			Enum.Material.Fabric, 0, 0, 0, { name = "R6DoorCard", query = false })
 	end
 	lb(0, 3.15, 5.15, 1.35, 1.15, 2.7, Color3.fromRGB(52, 56, 62),
-		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "R6Console", query = false })
-	for _, cz in ipairs({ 4.55, 5.55 }) do
-		P(m, Vector3.new(0.72, 0.72, 0.2),
-			base * CFrame.new(0, 3.78, cz) * CFrame.Angles(math.rad(90), 0, 0),
-			C.black, Enum.Material.Rubber,
-			{ name = "R6Cupholder", shape = Enum.PartType.Cylinder, query = false })
-	end
-	lb(1.55, 4.82, 7.15, 1.55, 0.14, 1.05, Color3.fromRGB(246, 244, 236),
-		Enum.Material.SmoothPlastic, -14, 8, 0, { name = "R6Clipboard", query = false })
-	for i = 0, 4 do -- swatch fan fanned on the dash
-		lb(-0.35 + i * 0.34, 4.86, 7.3 - math.abs(i - 2) * 0.07, 0.3, 0.1, 1.05,
-			color3(PALETTE[i * 2 + 1].id), Enum.Material.SmoothPlastic,
-			-12, (i - 2) * 13, 0, { name = "R6SwatchFan", query = false })
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		for i = 0, 5 do -- rainbow livery segments under the sign
-			lb(sx * 3.36, 4.62, -6.4 + i * 1.55, 0.12, 0.42, 1.42,
-				color3(PALETTE[(i * 2 + (sx > 0 and 1 or 0)) % #PALETTE + 1].id),
-				Enum.Material.Metal, 0, 0, 0, { name = "R6LiveryStripe", query = false, refl = 0.12 })
-		end
-		lb(sx * 1.7, 1.85, -8.78, 2.7, 0.55, 0.12, Color3.fromRGB(232, 150, 40),
-			Enum.Material.SmoothPlastic, 0, 0, sx * 24, { name = "R6RearChevron", query = false })
-	end
-	lb(0, 1.62, -8.92, 2.1, 0.62, 0.1, C.white, Enum.Material.SmoothPlastic,
-		0, 0, 0, { name = "R6Plate", query = false })
-	P(m, Vector3.new(2.4, 0.5, 0.5),
-		base * CFrame.new(2.3, 0.85, -8.9) * CFrame.Angles(0, 0, math.rad(90)),
-		C.metal, Enum.Material.Metal,
-		{ name = "R6Exhaust", shape = Enum.PartType.Cylinder, query = false })
-	return m
-end
-local sendState = sendStateRef
--- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
--- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
--- every world part is anchored and the hub is flat, so Heartbeat moves
--- the anchored model on a capped-speed bicycle model. No flipping, no
--- falling 
+		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "R6Console", q

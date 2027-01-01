@@ -2413,14 +2413,50 @@ local function buildHub()
 	-- one table set clear of the host stand (10,29), the (14,29) and
 	-- (26,22) tables, and the waiting bench at x=31.5.
 	tableSet(hub, 23, 30, 3, 777)
-	sign(hub, CONFIG.ShopPos.X, 6.2, CONFIG.ShopPos.Z + 6, 15, 5.5, 180, "UPGRADES", "OVEN - PREP - COUNTER - SCOOTER", C.cream, C.red)
+	-- CrewA declutter: UPGRADES board removed (upgrades live in
+	-- the UPGRADES tab). Footprint is a modeled display row: mini
+	-- oven dome, prep crate, counter till, scooter wheel on a plinth.
+	do
+		local ux, uz = CONFIG.ShopPos.X, CONFIG.ShopPos.Z + 6
+		box(hub, ux, 0.7, uz, 16, 1.4, 3.4, C.woodDark, Enum.Material.WoodPlanks, 0,
+			{ name = "UpgradePlinth", collide = true, shadow = true, tex = "wood" })
+		P(hub, Vector3.new(3.2, 2.6, 3.2), CFrame.new(ux - 5.7, 2.7, uz),
+			Color3.fromRGB(176, 84, 58), Enum.Material.Brick,
+			{ name = "UpgradeOvenDome", shape = Enum.PartType.Ball, collide = true, shadow = true, tex = "brick" })
+		box(hub, ux - 5.7, 2.0, uz + 1.55, 1.7, 1.3, 0.3, Color3.fromRGB(40, 32, 28),
+			Enum.Material.SmoothPlastic, 0, { name = "UpgradeOvenMouth", query = false })
+		P(hub, Vector3.new(0.35, 1.15, 1.15),
+			CFrame.new(ux - 5.7, 1.95, uz + 1.72) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 150, 60), Enum.Material.Neon,
+			{ name = "UpgradeOvenGlow", shape = Enum.PartType.Cylinder, query = false })
+		box(hub, ux - 1.9, 2.2, uz, 3.0, 1.7, 2.4, Color3.fromRGB(150, 106, 62),
+			Enum.Material.WoodPlanks, 0, { name = "UpgradePrepCrate", collide = true, shadow = true, tex = "wood" })
+		for i = 0, 4 do
+			P(hub, Vector3.new(0.95, 0.95, 0.95),
+				CFrame.new(ux - 2.9 + (i % 3) * 1.0, 3.35 + math.floor(i / 3) * 0.55, uz + (i % 2) * 0.7 - 0.35),
+				Color3.fromRGB(216, 56, 44), Enum.Material.SmoothPlastic,
+				{ name = "UpgradeTomato", shape = Enum.PartType.Ball, query = false, refl = 0.3 })
+		end
+		box(hub, ux + 1.9, 2.15, uz, 2.7, 1.6, 2.2, Color3.fromRGB(70, 76, 84),
+			Enum.Material.Metal, 0, { name = "UpgradeTill", collide = true, shadow = true, refl = 0.3 })
+		box(hub, ux + 1.9, 3.35, uz - 0.55, 2.2, 1.15, 0.25, Color3.fromRGB(150, 230, 200),
+			Enum.Material.Neon, 0, { name = "UpgradeTillScreen", query = false })
+		P(hub, Vector3.new(0.7, 2.7, 2.7),
+			CFrame.new(ux + 5.7, 2.75, uz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(44, 44, 48), Enum.Material.Rubber,
+			{ name = "UpgradeWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(hub, Vector3.new(0.85, 1.15, 1.15),
+			CFrame.new(ux + 5.7, 2.75, uz) * CFrame.Angles(0, 0, math.rad(90)),
+			C.red, Enum.Material.Metal,
+			{ name = "UpgradeWheelHub", shape = Enum.PartType.Cylinder, query = false, refl = 0.4 })
+	end
 	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
 	-- Scooter built anchored as dressing; registerScooter skipped, so
 	-- no drive prompt/seat (delivery mini-loop unreachable).
 	scooter(hub, -44, 48, 25, C.red)
 	scooter(hub, -52, 48, 25, C.green)
-	sign(hub, -48, 8.6, 54.5, 17, 3.2, 180, "DELIVERY SCOOTER",
-		"parked decoration - no riding", C.red, C.cream)
+	-- CrewA declutter: DELIVERY SCOOTER board removed (parked
+	-- scooters read as decoration; no riding prompt exists).
 	box(hub, 0, 0.16, 48, 150, 0.32, 17, Color3.fromRGB(196, 178, 156), Enum.Material.Concrete, 0, { name = "PatioPavers", collide = true, tex = "concrete" })
 	for x = -72, 72, 12 do box(hub, x, 0.35, 48, 0.25, 0.06, 16.5, Color3.fromRGB(160, 144, 122), Enum.Material.Concrete, 0, { name = "PaverJoint", query = false }) end
 	for i, x in ipairs({ -58, -30, 30, 58 }) do
@@ -6628,33 +6664,36 @@ do
         end
       end
     end
-    -- menu totems: post, board, 3 modeled pizzas w/ toppings, price bars
+    -- CrewA declutter: menu totem boards removed (menu/prices
+    -- live in the TAKE A JOB / UPGRADES tabs). The modeled pizzas
+    -- stay as a tiered display stand: post + 3 round trays.
     for _, tx in ipairs({ -16.5, 16.5 }) do
       B("Deep6MenuPost", Vector3.new(0.8, 9.5, 0.8), tx, 4.75, 45, WOOD,
         Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2, true)
-      B("Deep6MenuBoard", Vector3.new(7.6, 9.8, 0.55), tx, 10.4, 45,
-        Color3.fromRGB(120, 52, 40), Enum.Material.Wood, nil, 0, 0, 0, true)
-      B("Deep6MenuFace", Vector3.new(6.9, 9.1, 0.2), tx, 10.4, 45.36, CREAM,
-        Enum.Material.SmoothPlastic)
-      B("Deep6MenuHead", Vector3.new(6.9, 1.7, 0.24), tx, 14.15, 45.4, RED,
-        Enum.Material.SmoothPlastic)
+      for r = 0, 2 do
+        B("Deep6MenuTray", Vector3.new(0.32, 4.6 - r * 0.5, 4.6 - r * 0.5),
+          tx, 8.05 + r * 2.9, 45.55, WOOD, Enum.Material.WoodPlanks,
+          "Cyl", 0, 0, math.pi / 2, true)
+      end
       for r = 0, 2 do
         local py = 12.2 - r * 2.9
-        B("Deep6MenuPizza", Vector3.new(0.35, 2.35, 2.35), tx - 1.95, py, 45.55,
+        B("Deep6MenuPizza", Vector3.new(0.35, 2.35, 2.35), tx - 0.55, py, 45.55,
           CRUST, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
-        B("Deep6MenuCheese", Vector3.new(0.4, 2.0, 2.0), tx - 1.95, py, 45.58,
+        B("Deep6MenuCheese", Vector3.new(0.4, 2.0, 2.0), tx - 0.55, py, 45.58,
           CHEESE, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
         for k = 0, 3 do
           local ang = k * 1.7 + r
           B("Deep6MenuPep", Vector3.new(0.45, 0.62, 0.62),
-            tx - 1.95 + math.cos(ang) * 0.55, py + math.sin(ang) * 0.55, 45.62,
+            tx - 0.55 + math.cos(ang) * 0.55, py + math.sin(ang) * 0.55, 45.62,
             ({ RED, GREEN, Color3.fromRGB(240, 140, 40), Color3.fromRGB(150, 90, 60) })[k + 1],
             Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
         end
-        B("Deep6MenuLine", Vector3.new(3.1, 0.5, 0.16), tx + 1.35, py + 0.45, 45.5,
-          Color3.fromRGB(90, 66, 48), Enum.Material.SmoothPlastic)
-        B("Deep6MenuPrice", Vector3.new(1.7, 0.62, 0.16), tx + 0.65, py - 0.5, 45.5,
-          GREEN, Enum.Material.SmoothPlastic)
+        -- CrewA: menu text/price bars removed with the board;
+        -- a basil sprig + tomato carry the tier instead.
+        B("Deep6MenuBasil", Vector3.new(0.5, 0.9, 0.9), tx + 1.55, py, 45.62,
+          GREEN, Enum.Material.Grass, "Ball")
+        B("Deep6MenuTomato", Vector3.new(0.85, 0.85, 0.85), tx + 1.55, py - 1.05, 45.62,
+          RED, Enum.Material.SmoothPlastic, "Ball")
       end
       B("Deep6MenuCap", Vector3.new(1.5, 1.5, 1.5), tx, 15.9, 45, CHEESE,
         Enum.Material.SmoothPlastic, "Ball")
