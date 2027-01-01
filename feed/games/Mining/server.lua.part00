@@ -19,7 +19,7 @@
 	toast, red ring -- get out or shore the zone up with timber
 	support beams first. Drill is the late-game hold-to-bore tool (hold LEFT MOUSE on a
 	crack; no timing, heat-limited, no perfect chunks). Controls
-	standard: core verb = Left Mouse, hold-E = board/shop/exit signs.
+	standard: core verb = Left Mouse, hold-E = shop/exit signs.
 
 	Mixed tiers, either removable via CONFIG.EnabledTiers:
 	QUICK surface quarries (~5-7 min) + BIG deep cave systems
@@ -91,9 +91,21 @@ local CONFIG = {
 	TrophyHall = { PartCap = 340 },
 	Contracts = { DailyReward = 450, WeeklyReward = 2600 },
 	HubSpawn = Vector3.new(0, 3.2, 64),
-	BoardPos = { x = 16, z = 44 },
 	ShopPos = Vector3.new(-34, 4, 6), ShopBuyRadius = 40,
 }
+
+-- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
+-- print info ONCE per model name per session. Any hero/generated
+-- model rejection that falls back to the part-built version must
+-- route through here, never warn(). On CONFIG: local-register cap.
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
 
 -- Round 8 accessibility: every ore carries a shape name + marker
 -- geometry, so ore type never depends on color alone.
@@ -1135,15 +1147,15 @@ function R7.buildSeasonalDecor(parent)
 		box(sg, "SeasonalGiftRibbon2", 0.55, s + 0.12, s + 0.12, gp[1], s / 2 + 0.2, gp[2],
 			rgb(245, 196, 84), Enum.Material.Fabric, { ry = i * 14, shadow = false, decor = true })
 	end
-	-- pine wreath with gem studs on the contract board face
+	-- pine wreath with gem studs on the spawn arch post
 	for i = 0, 11 do
 		local a = i / 12 * math.pi * 2
-		ball(sg, "SeasonalWreath", 0.95, 0.95, 0.6, 16 + math.cos(a) * 2.3,
-			8.6 + math.sin(a) * 2.3, 44.95, i % 2 == 0 and rgb(62, 104, 66) or rgb(78, 124, 76),
+		ball(sg, "SeasonalWreath", 0.95, 0.95, 0.6, -11 + math.cos(a) * 2.3,
+			8.6 + math.sin(a) * 2.3, 64.95, i % 2 == 0 and rgb(62, 104, 66) or rgb(78, 124, 76),
 			Enum.Material.Grass, { shadow = false, decor = true })
 		if i % 3 == 0 then
-			ball(sg, "SeasonalWreathGem", 0.5, 0.5, 0.4, 16 + math.cos(a) * 2.3,
-				8.6 + math.sin(a) * 2.3, 45.35, gemCols[1 + i % 5], Enum.Material.Glass,
+			ball(sg, "SeasonalWreathGem", 0.5, 0.5, 0.4, -11 + math.cos(a) * 2.3,
+				8.6 + math.sin(a) * 2.3, 65.35, gemCols[1 + i % 5], Enum.Material.Glass,
 				{ transp = 0.15, refl = 0.5, shadow = false, decor = true })
 		end
 	end
@@ -1550,36 +1562,13 @@ local function buildHub()
 		{ porch = true, lamp = true, windows = { -9, 9 } })
 	building(hub, 78, 74, 180, 32, 20, 12, rgb(140, 200, 140), rgb(150, 96, 58), "TIMBER YARD OFFICE",
 		{ porch = true, windows = { -10, 10 } })
-	-- job board plaza
+	-- contract plaza (no physical board -- TAKE A JOB tab only, Bobby Jan 1)
 	local plaza = Instance.new("Model"); plaza.Name = "ContractPlaza"; plaza.Parent = hub
 	for i = 1, 18 do
 		local a = i / 18 * math.pi * 2
 		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
 			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
 			{ ry = rng:NextNumber(0, 360) })
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		box(plaza, "BoardPost", 0.9, 11, 0.9, 16 + s * 7.5, 5.5, 44, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-		wedge(plaza, "BoardBrace", 0.6, 5, 0.6, 16 + s * 7.5, 2.4, 45.8, rgb(84, 60, 40), Enum.Material.Wood, { rx = 42 })
-	end
-	box(plaza, "ContractBoard", 17, 8.5, 0.6, 16, 7.4, 44, rgb(106, 78, 52), Enum.Material.WoodPlanks, { collide = true })
-	for i = 0, 5 do
-		box(plaza, "BoardPlankLine", 17.1, 0.24, 0.66, 16, 3.8 + i * 1.45, 44, rgb(84, 60, 40), Enum.Material.Wood)
-	end
-	wedge(plaza, "BoardRoof", 19, 2.6, 4.4, 16, 13.0, 44, rgb(96, 64, 48), Enum.Material.WoodPlanks, { ry = 0 })
-	sign(plaza, "CONTRACTS", 11, 2.4, 16, 13.6, 45.6, 0, rgb(64, 44, 28), rgb(250, 232, 190))
-	-- pinned contract cards (colored by tier/ore)
-	local cardCols = { rgb(240, 228, 196), rgb(232, 214, 176), rgb(244, 236, 210) }
-	for i = 1, 8 do
-		local cx = 10.2 + (i - 1) % 4 * 3.9
-		local cy = 8.2 - math.floor((i - 1) / 4) * 3.4
-		box(plaza, "ContractCard", 3.1, 2.7, 0.16, cx, cy, 44.42, cardCols[(i % 3) + 1],
-			Enum.Material.SmoothPlastic, { rz = rng:NextNumber(-4, 4) })
-		ball(plaza, "CardPin", 0.34, 0.34, 0.34, cx, cy + 1.15, 44.55, rgb(196, 70, 60), Enum.Material.SmoothPlastic)
-		for ln = 1, 3 do
-			box(plaza, "CardLine", 2.3 - ln * 0.35, 0.2, 0.18, cx - 0.2, cy + 0.6 - ln * 0.55, 44.5,
-				rgb(90, 78, 64), Enum.Material.SmoothPlastic)
-		end
 	end
 	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
 	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
@@ -1591,12 +1580,7 @@ local function buildHub()
 	sign(hub, string.format("TODAY Coal %d - Copper %d - Gold %d - Gem %d",
 		prices.coal, prices.copper, prices.gold, prices.gem),
 		19, 2.6, 34, 7.4, 14.6, 0, rgb(48, 52, 58), rgb(255, 224, 150))
-	-- hold-E open prompts (Bobby standard) + click tutorial at spawn
-	local boardAnchor = box(plaza, "BoardAnchor", 2, 2, 2, 16, 4, 49,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-	prompt(boardAnchor, "Open contracts", "Contract board", 16, function(p)
-		R.OpenPanel:FireClient(p, "jobs")
-	end, 0.6)
+	-- hold-E shop prompt + click tutorial at spawn (jobs: TAKE A JOB tab)
 	local shopAnchor = box(hub, "ShopAnchor", 2, 2, 2, -34, 4, 16,
 		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
 	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
@@ -1608,11 +1592,7 @@ local function buildHub()
 		box(hub, "TutorialPost", 0.8, 9.0, 0.8, sx, 4.5, 54, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
 	end
 	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
-	-- painted ground arrows spawn -> contract board, ore-cart planters
-	for i = 0, 3 do
-		wedge(hub, "SpawnArrow", 1.7, 0.3, 2.3, 3 + i * 3.6, 0.48, 62 - i * 3.2,
-			rgb(245, 196, 84), Enum.Material.SmoothPlastic, { ry = 128 })
-	end
+	-- ore-cart planters flanking spawn
 	for _, sx in ipairs({ -10, 10 }) do
 		box(hub, "PlanterCart", 6.5, 1.8, 3, sx, 1.1, 68, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true })
 		for i = -2, 2 do
@@ -1696,4 +1676,23 @@ local function buildHub()
 	end
 	cyl(wt, "Tank", 13, 15, tx, 32, tz, rgb(140, 104, 72), Enum.Material.WoodPlanks, { collide = true })
 	for _, dy in ipairs({ 27, 32, 37 }) do
-		cyl(wt, "TankBand", 0.5, 15.3, tx, dy, tz, rgb(70, 68, 72), Enum.Material.
+		cyl(wt, "TankBand", 0.5, 15.3, tx, dy, tz, rgb(70, 68, 72), Enum.Material.Metal)
+	end
+	wedge(wt, "TankRoof", 16.5, 5.5, 16.5, tx, 41.2, tz, rgb(96, 64, 48), Enum.Material.WoodPlanks, { ry = 45 })
+	cyl(wt, "Spout", 9, 0.8, tx + 6, 22, tz + 6, rgb(90, 90, 96), Enum.Material.Metal, { rz = 38 })
+	-- blacksmith forge glow + anvil + grindstone
+	local forge = box(hub, "ForgeFire", 4.2, 2.2, 3, 96, 2.2, 17.5, rgb(255, 140, 50),
+		Enum.Material.Neon, { noJitter = true })
+	pointLight(forge, rgb(255, 150, 70), 26, 1.8)
+	rockCluster(hub, 96, 1.2, 17.5, 2.6, "dark", 555, { count = 7 })
+	box(hub, "Anvil", 3.2, 1.1, 1.3, 90, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { refl = 0.4, collide = true })
+	wedge(hub, "AnvilHorn", 1.8, 0.9, 1.0, 88.1, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { ry = 90 })
+	cyl(hub, "AnvilStump", 1.7, 2.2, 90, 0.85, 18, rgb(104, 76, 50), Enum.Material.Wood, { collide = true })
+	cyl(hub, "Grindstone", 0.9, 4.4, 103, 2.6, 18, rgb(150, 148, 152), Enum.Material.Concrete, { rz = 0 })
+	-- ore piles + sample chunks by exchange, timber stacks, crates/barrels
+	for i, kind in ipairs({ "coal", "copper", "gold", "gem" }) do
+		local ox = -112 + i * 8.5
+		rockCluster(hub, ox, 1.0, 17, 2.8, "dark", 900 + i, { count = 9 })
+		for c = 1, 5 do
+			oreChunkModel(hub, kind, ox + rng:NextNumber(-2.4, 2.4), 1.7 + rng:NextNumber(0, 0.8),
+				17 + rng:Next

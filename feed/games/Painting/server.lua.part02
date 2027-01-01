@@ -1,9 +1,4 @@
-dle", query = false })
-      box(m, bx, 6.05, rz, 1.15, 0.55, 0.7, C.metal, Enum.Material.Metal, 0,
-        { name = "Deep6BrushFerrule", query = false, refl = 0.35 })
-      box(m, bx, 6.95, rz, 1.3, 1.3, 0.8, c, Enum.Material.Fabric, 0,
-        { name = "Deep6BrushBristle", query = false, refl = 0.25 })
-      box(m, bx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, -16,
+ic, -16,
         { name = "Deep6RackLabel", query = false })
     end
   end
@@ -30,7 +25,7 @@ dle", query = false })
     { name = "Deep6PourPool", shape = Enum.PartType.Cylinder, query = false, refl = 0.5 })
   box(m, px - 2.5, 5.5, pz, 0.8, 11, 0.8, C.woodDark, Enum.Material.Wood, 0,
     { name = "Deep6PourPost", collide = true })
-  -- lane dots spawn(0,64) -> board(24,46), south edge
+  -- lane dots spawn(0,64) -> plaza edge, south edge
   for i = 0, 8 do
     local t = i / 8
     P(m, Vector3.new(0.14, 1.7, 1.7),
@@ -56,7 +51,7 @@ end
 -- of cans, brush jar. Off walk lane, masses collide.
 function CONFIG.buildDeep7(parent)
   local m = model(parent, "Deep7")
-  local cx, cz = 31, 46 -- LOOP3 clear of lane/board
+  local cx, cz = 31, 46 -- LOOP3 clear of the entry lane
   local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
     Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
     Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
@@ -154,8 +149,9 @@ local function buildHub()
 			Enum.Material.SmoothPlastic, 0, { name = "Crosswalk", query = false })
 	end
 	buildShop(parent)
-	-- job board plaza: paved circle, board, benches, planters, fountain
-	local plaza = model(parent, "JobPlaza")
+	-- plaza: paved circle, benches, planters, fountain (no job
+	-- board since 2027-01-01 -- TAKE A JOB tab only)
+	local plaza = model(parent, "Plaza")
 	P(plaza, Vector3.new(0.35, 64, 64), CFrame.new(24, 0.18, 40) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
 		{ name = "PlazaPaving", shape = Enum.PartType.Cylinder, collide = true })
@@ -170,31 +166,14 @@ local function buildHub()
 			color3(PALETTE[i % #PALETTE + 1].id), Enum.Material.SmoothPlastic,
 			-math.deg(a), { name = "PlazaTile", query = false, refl = 0.12 })
 	end
-	sign(plaza, HUB_BOARD_POS.x, 7.4, HUB_BOARD_POS.z - 6, 17, 5.6, 180, -- round 2: was 24x8, filled spawn view
-		"JOB BOARD", "pick a job -- we send you to the site", Color3.fromRGB(20, 140, 90), C.white)
-	for i = 0, 7 do -- scalloped awning over the board (market read)
-		local awnC = (i % 2 == 0) and Color3.fromRGB(255, 110, 168) or C.white
-		box(plaza, HUB_BOARD_POS.x - 7.4 + i * 2.1, 10.6, HUB_BOARD_POS.z - 4.6, 2.1, 0.22, 3.4, awnC,
-			Enum.Material.Fabric, 0, { name = "BoardAwning", query = false })
-		P(plaza, Vector3.new(1.8, 1.8, 1.8),
-			CFrame.new(HUB_BOARD_POS.x - 7.4 + i * 2.1, 10.15, HUB_BOARD_POS.z - 3.1),
-			awnC, Enum.Material.Fabric, { name = "BoardScallop", shape = Enum.PartType.Ball, query = false })
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		box(plaza, HUB_BOARD_POS.x + sx * 7.5, 2.2, HUB_BOARD_POS.z - 6, 0.8, 4.6, 0.8,
-			C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
-	end
-	-- round 3: pinned job cards so the board reads as a working board
-	for i = 0, 5 do
-		box(plaza, HUB_BOARD_POS.x - 5.2 + (i % 3) * 5.2, 6.2 - math.floor(i / 3) * 2.1,
-			HUB_BOARD_POS.z - 5.55, 3.8, 1.6, 0.1,
-			({ Color3.fromRGB(250, 246, 232), Color3.fromRGB(214, 238, 220),
-				Color3.fromRGB(252, 232, 196) })[i % 3 + 1],
-			Enum.Material.SmoothPlastic, (i * 11) % 9 - 4, { name = "JobCardPin", query = false })
-		P(plaza, Vector3.new(0.34, 0.34, 0.34),
-			CFrame.new(HUB_BOARD_POS.x - 5.2 + (i % 3) * 5.2, 6.9 - math.floor(i / 3) * 2.1,
-				HUB_BOARD_POS.z - 5.45),
-			C.red, Enum.Material.SmoothPlastic, { name = "CardPin", shape = Enum.PartType.Ball, query = false })
+	-- former board footprint: open plaza medallion (flat inlay
+	-- rings, walk-over) so the centre reads clean from spawn.
+	for _, ring in ipairs({ { 15, Color3.fromRGB(212, 172, 84) },
+		{ 11.8, Color3.fromRGB(120, 140, 128) }, { 8.6, Color3.fromRGB(196, 188, 172) } }) do
+		P(plaza, Vector3.new(0.14, ring[1], ring[1]),
+			CFrame.new(24, 0.48, 40) * CFrame.Angles(0, 0, math.rad(90)),
+			ring[2], Enum.Material.Concrete,
+			{ name = "PlazaMedallion", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- round 3 rank ladder + podium (progression visible in-world)
 	sign(plaza, 52, 7.2, 18, 15, 5.4, 180, "RANK LADDER",
@@ -244,7 +223,7 @@ local function buildHub()
 		local a = i * math.pi / 2 + 0.4
 		local bx, bz = 24 + math.cos(a) * 25, 40 + math.sin(a) * 25
 		box(plaza, bx, 1.5, bz, 8, 0.4, 2.2, C.wood, Enum.Material.WoodPlanks, -math.deg(a) + 90,
-			{ name = "Bench", collide = true, shadow = true })
+			{ name = "Bench", collide = true, shadow = true, tex = "wood", texFaces = "Top,Back" })
 		box(plaza, bx, 2.9, bz, 8, 1.6, 0.35, C.wood, Enum.Material.WoodPlanks, -math.deg(a) + 90,
 			{ query = false })
 		local px, pz = 24 + math.cos(a + 0.78) * 28, 40 + math.sin(a + 0.78) * 28
@@ -253,8 +232,7 @@ local function buildHub()
 			{ name = "Planter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 		makeBush(plaza, px, pz, 1.25)
 	end
-	-- DETAIL R1 (2026-12-31): spawn foreground was flat lawn + board
-	-- back. Paved entry walk spawn->plaza with edging, flower beds,
+	-- DETAIL R1 (2026-12-31): spawn foreground was flat lawn. Paved entry walk spawn->plaza with edging, flower beds,
 	-- lamps, welcome sign facing spawn, swatch-post row, can pyramid.
 	do
 		local entry = model(parent, "EntryWalk")
@@ -262,7 +240,7 @@ local function buildHub()
 			local t = i / 7
 			local px, pz = 0 + (20 - 0) * t, 66 + (46 - 66) * t
 			box(entry, px, 0.22, pz, 7.5, 0.3, 3.4, Color3.fromRGB(196, 188, 172),
-				Enum.Material.Concrete, -45, { name = "EntrySlab", collide = true })
+				Enum.Material.Concrete, -45, { name = "EntrySlab", collide = true, tex = "concrete", texFaces = "Top" })
 			box(entry, px, 0.4, pz, 7.5, 0.08, 0.5, C.concreteDark,
 				Enum.Material.Concrete, -45, { query = false })
 		end
@@ -292,7 +270,7 @@ local function buildHub()
 		makeStreetlight(entry, -8, 58, 1)
 		makeStreetlight(entry, 30, 58, 1)
 		sign(entry, 2, 6.4, 74, 20, 4.2, 180, "TRUECOAT PAINTING",
-			"JOBS button or hold E at the board", Color3.fromRGB(38, 58, 74), C.white)
+			"tap TAKE A JOB to start", Color3.fromRGB(38, 58, 74), C.white)
 		for _, sx in ipairs({ -1, 1 }) do
 			box(entry, 2 + sx * 8.6, 2.2, 74, 0.7, 4.4, 0.7, C.woodDark,
 				Enum.Material.Wood, 0, { collide = true })
@@ -305,17 +283,17 @@ local function buildHub()
 			box(entry, px, 3.6, 72, 2.6, 2.6, 0.3, color3(c.id),
 				Enum.Material.SmoothPlastic, 0, { name = "SwatchPost", shadow = true, refl = 0.15 })
 		end
-		-- paint-can pyramid by the board
+		-- paint-can pyramid by the plaza
 		local canIds = { "sage", "brick_red", "butter", "teal", "navy", "cream" }
 		for i, id in ipairs(canIds) do
 			paintCan(entry, 40 + (i - 1) % 3 * 2.4, 0.35 + math.floor((i - 1) / 3) * 1.8,
 				52, id, 1.25)
 		end
 		box(entry, 42.4, 0.18, 52, 9, 0.36, 4.5, C.wood, Enum.Material.WoodPlanks, 0,
-			{ name = "CanPallet", collide = true })
+			{ name = "CanPallet", collide = true, tex = "wood", texFaces = "Top" })
 	end
 	-- DETAIL D3 (round 2): spawn midground dressing -- trees framing
-	-- the board, puddles, a ladder + drop cloth by the plaza edge so
+	-- the plaza, puddles, a ladder + drop cloth by the plaza edge so
 	-- the verb reads before the first job.
 	do
 		local fg = model(parent, "SpawnForeground")
@@ -371,19 +349,16 @@ local function buildHub()
 				{ name = "Wave3SpawnSplatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.2 })
 		end
 	end
-	-- hold-E prompts at board + shop door open the panels (no letter
-	-- keys for core actions; JOBS/SHOP buttons do the same)
-	addPrompt(promptAnchor(plaza, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z + 2, "JobBoardPrompt"),
-		"Open job board", "Pick a job -- we send you to the site", function(player)
-			R.OpenPanel:FireClient(player, "jobs")
-		end, 0.45)
+	-- hold-E prompt at the shop door opens the panel (no letter
+	-- keys for core actions; TAKE A JOB/SHOP buttons do the same).
+	-- No physical job board (Bobby 2027-01-01): TAKE A JOB tab only.
 	addPrompt(promptAnchor(parent, CONFIG.ShopPos.X, 3, CONFIG.ShopPos.Z + 14, "ShopPrompt"),
 		"Open shop", "TrueCoat Paint Supply", function(player)
 			R.OpenPanel:FireClient(player, "shop")
 		end, 0.45)
 	-- truck yard east of shop
 	box(parent, 52, 0.1, -52, 96, 0.24, 74, Color3.fromRGB(168, 170, 172), Enum.Material.Concrete, 0,
-		{ name = "TruckYard", collide = true })
+		{ name = "TruckYard", collide = true, tex = "concrete", texFaces = "Top" })
 	for i = 0, 4 do
 		box(parent, 14 + i * 19, 0.26, -52, 0.5, 0.06, 66, C.white, Enum.Material.SmoothPlastic, 0,
 			{ query = false })
@@ -409,13 +384,13 @@ local function buildHub()
 	-- porch planters) so hub houses sit in yards, not on lawn.
 	for _, hh in ipairs({ { -120, 152 }, { -40, 156 }, { 170, 150 } }) do
 		box(parent, hh[1] + 14, 0.14, hh[2] - 30, 13, 0.24, 26, C.concrete, Enum.Material.Concrete, 0,
-			{ name = "Wave2DecoDriveway", collide = true })
+			{ name = "Wave2DecoDriveway", collide = true, tex = "concrete", texFaces = "Top" })
 		makeMailbox(parent, hh[1] - 16, hh[2] - 42, 180)
 		for i = 0, 3 do makeBush(parent, hh[1] - 18 + i * 9, hh[2] - 24, 0.95) end
 		paintCan(parent, hh[1] - 8, 0.35, hh[2] - 26, "sage", 1.1)
 	end
 	box(parent, 158, 0.14, -26, 26, 0.24, 13, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "Wave2DecoDriveway", collide = true })
+		{ name = "Wave2DecoDriveway", collide = true, tex = "concrete", texFaces = "Top" })
 	makeMailbox(parent, 146, -62, 90)
 	for i = 0, 3 do makeBush(parent, 164, -58 + i * 9, 0.95) end
 	-- reserved future lots (grassed, stakes, lumber, small sign)
@@ -580,7 +555,7 @@ end
 
 
 ---------------------------------------------------------------- HUB (v6, generous: Bobby "better too big then too small")
--- ~520x420 company yard at the origin. Shop north-center, job-board
+-- ~520x420 company yard at the origin. Shop north-center,
 -- plaza south-center, wide main street between them, truck yard west,
 -- leaderboard/fountain plaza east, reserved future lots NE/NW,
 -- park SW, deco storefronts lining both streets. NO job properties.
@@ -711,7 +686,7 @@ local function notifyBigQueue()
 		local d = playerData[q.player]
 		if d and not d.instance then -- playerData presence = still in server
 			toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
-				.. " from the job board now and your site will build.")
+				.. " in TAKE A JOB now and your site will build.")
 		end
 	end
 end
@@ -1156,7 +1131,7 @@ function CONFIG.seasonalBuild()
 			end
 		end
 	end
-	swag(-14, 10.6, 58, 32, 10.6, 40, 18, 0)   -- spawn -> board
+	swag(-14, 10.6, 58, 32, 10.6, 40, 18, 0)   -- spawn -> plaza
 	swag(-102, 11.2, -42, -38, 11.2, -42, 18, 1) -- shop approach
 	swag(-2, 10.8, 22, 50, 10.8, 22, 16, 2)   -- plaza south
 	swag(34, 10.6, -34, 72, 10.6, -34, 14, 3) -- van yard
@@ -1173,7 +1148,7 @@ function CONFIG.seasonalBuild()
 		P(f, Vector3.new(0.5, 0.18, 0.5), CFrame.new(lx, ly - 2.12, lz),
 			goldC, Enum.Material.Metal, { name = "LanternCap", shape = Enum.PartType.Cylinder, query = false })
 	end
-	-- ribbed pumpkins (main ball + side lobes + stem) by board/shop/yard
+	-- ribbed pumpkins (main ball + side lobes + stem) by plaza/shop/yard
 	local function pumpkin(px, pz, scale)
 		local col = Color3.fromRGB(206, 116, 44)
 		P(f, Vector3.new(2.2 * scale, 1.8 * scale, 2.2 * scale), CFrame.new(px, 0.95 * scale, pz),
@@ -1205,11 +1180,11 @@ function CONFIG.seasonalBuild()
 				{ name = "HayTwine", shape = Enum.PartType.Cylinder, query = false })
 		end
 	end
-	-- leaf wreath on the job board + leaf drifts (flat, walk-over)
+	-- leaf wreath on the gateway arch + leaf drifts (flat, walk-over)
 	for k = 0, 11 do
 		local a = k / 12 * math.pi * 2
 		P(f, Vector3.new(0.7, 0.7, 0.7),
-			CFrame.new(24 + math.cos(a) * 2.2, 9.2 + math.sin(a) * 2.2, 46.8),
+			CFrame.new(12 + math.cos(a) * 2.2, 9.0 + math.sin(a) * 2.2, 52),
 			leafCols[k % #leafCols + 1], Enum.Material.Grass,
 			{ name = "AutumnWreath", shape = Enum.PartType.Ball, query = false })
 	end
@@ -1322,7 +1297,7 @@ function CONFIG.seasonal2Build()
 				leafC, Enum.Material.Grass, { name = "TulipLeaf", wedge = true, query = false })
 		end
 	end
-	-- seedling pots + watering cans by the board
+	-- seedling pots + watering cans by the plaza
 	for k = 0, 5 do
 		local px, pz = 12 + k * 4.4, 60 + (k % 2) * 3
 		P(f, Vector3.new(1.5, 1.1, 1.5), CFrame.new(px, 0.55, pz),
@@ -1829,4 +1804,27 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		overloaded = os.clock() < d.overloadedUntil,
 		location = inst and "site" or "hub",
 		site = inst and { slot = inst.slot, jobId = inst.job.id } or nil,
-		hubPos = { x = HUB_SPAWN.X, z = H
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		trayPos = inst and { x = inst.trayPos.X, y = inst.trayPos.Y, z = inst.trayPos.Z } or nil,
+		palette = seasonalEnabled() and (function() local t = {} for _, c in ipairs(PALETTE) do table.insert(t, c) end for _, c in ipairs(SEASONAL_COLORS) do table.insert(t, c) end return t end)() or PALETTE, jobs = jobs,
+		jobsDone = d.jobsDone, contract = contractFor(d), weekly = weeklyFor(d),
+		prestige = prestigeFor(d),
+		seasonal = { enabled = seasonalEnabled(), name = CONFIG.Seasonal.Name, decorParts = CONFIG.seasonalDecor.count },
+		settings = { volume = d.settings.volume, muted = d.settings.muted,
+			particles = d.settings.particles, shake = d.settings.shake,
+			hints = d.settings.hints, detail = d.settings.detail or "high",
+			textScale = d.settings.textScale or 1,
+			reducedMotion = d.settings.reducedMotion == true,
+			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
+		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
+		coop = CONFIG.coopStateFor(player, d, inst),
+		bigSites = { active = activeBigCount(), cap = bigSiteCap(), queued = #bigQueue },
+		fundLevel = d.fundLevel or 0,
+		career = careerFor(d), goal = nextGoal(d),
+		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
+		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
+		job = nil,
+	}
+	if inst then
+		state.job = { id 

@@ -2,7 +2,7 @@
 --[[
 	House Painting Simulator -- SERVER (single Script, ServerScriptService)
 	Hub + private per-player job sites (Pressure Wash v8 structure):
-	one generous paint-company hub (~520x420: paint shop, job-board
+	one generous paint-company hub (~520x420: paint shop, plaza,
 	plaza, truck yard, park/fountain, streets, reserved lots) and NO
 	job properties in it. Taking a job builds that property on demand
 	as a private site in a slot thousands of studs away (16 base slots,
@@ -207,7 +207,6 @@ local worldRoot = Instance.new("Folder")
 worldRoot.Name = "PaintingWorld"
 worldRoot.Parent = Workspace
 local world = worldRoot
-local HUB_BOARD_POS = { x = 24, z = 46 }
 local HUB_SPAWN = Vector3.new(0, 3.2, 64)
 local currentSiteOwner = nil
 local playerData = {}
@@ -397,7 +396,7 @@ local function sign(parent, x, y, z, w, h, yawDeg, text, sub, bg, fg)
 	local board = box(parent, x + fx * 0.14, y, z + fz * 0.14, w, h, 0.35, bg or Color3.fromRGB(24, 52, 84), Enum.Material.SmoothPlastic, yawDeg,
 		{ name = "Sign", shadow = true })
 	-- WAVE5: back battens so a sign seen from behind reads as a built
-	-- board (spawn/board backs were blank slabs in the eye renders).
+	-- board (spawn/sign backs were blank slabs in the eye renders).
 	do
 		local px, pz = math.cos(rad), -math.sin(rad)
 		for _, t in ipairs({ -0.36, 0, 0.36 }) do
@@ -1036,7 +1035,7 @@ end
 ---------------------------------------------------------------- INTERACTABLES
 -- Controls standard (Bobby): core verb = Left Mouse hold-drag; every
 -- prompt = hold E (tap on mobile). Teleport prompts (climb, leave,
--- board/shop) hold longer (0.45-0.5s) so a stray tap never moves you.
+-- shop) hold longer (0.45-0.5s) so a stray tap never moves you.
 local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	local owner = currentSiteOwner
 	local pr = Instance.new("ProximityPrompt")
@@ -1053,7 +1052,7 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and (root.Position - anchor.Position).Magnitude <= 17 then
 				-- round 5: while driving only the van's own prompt works;
-				-- no board/shop/ladder teleport under a seated driver
+				-- no shop/ladder teleport under a seated driver
 				if VEH.byPlayer[player]
 					and not string.find(string.lower(actionText or ""), "van", 1, true) then
 					if toast then toast(player, "Exit the van first (hold E at the cab, or EXIT).") end
@@ -1648,4 +1647,4 @@ local function buildBigHouse(ctx, job, opts, onDip)
 				{ name = "R4CeilingBeam", query = false })
 		end
 		box(st, sx, 10.35, sz - 8.25, 25.4, 0.55, 0.35, C.trim, Enum.Material.Wood, 0, { query = false })
-		bo
+		box(st, sx, 10.35, sz + 8.25, 25.4, 0.55, 0.35, C.trim, Enu

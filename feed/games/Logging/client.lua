@@ -2383,7 +2383,6 @@ end)
 		workers = {
 			{ id = "helper", name = "Gus the Lumberjack", stars = 1, speed = 40, skill = 45, stamina = 50, cost = 5000, wage = 0, earn = 27, best = "pine" },
 		},
-		board = Vector3.new(-106, 4, 20),
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -2840,7 +2839,7 @@ end)
 		-- while chopping). DeepUI chevrons now follow objectivePos.
 		local showTrail = false
 		if false and hrp then
-			local target = CFG.board
+			local target = Vector3.new(-118, 4, 24) -- spawn (dead trail block)
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
 				showTrail = true
@@ -3222,8 +3221,8 @@ end)
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				-- minimap goal = objectivePos (nearest task), not board
-				local gx, gz = CFG.board.X, CFG.board.Z
+				-- minimap goal = objectivePos (nearest task) only
+				local gx, gz = hrp.Position.X, hrp.Position.Z
 				local op = lastState and lastState.objectivePos
 				if type(op) == "table" and op.x and op.z then gx, gz = op.x, op.z end
 				local dx = gx - hrp.Position.X
@@ -3329,16 +3328,16 @@ local function tick()
   local hrp = char and char:FindFirstChild("HumanoidRootPart")
   if not hrp then return end
   -- Server objectivePos = nearest unfinished task (tree / sawmill
-  -- sell / gate). Was hardcoded to the board (-106,20): chevrons
-  -- pointed back to entry while working. Fallback = board.
-  local target = Vector3.new(-106, 3, 20)
+  -- sell / gate). No board fallback (Bobby Jan 1): no objective,
+  -- no trail.
+  local target = nil
   local op = lastState and lastState.objectivePos
   if type(op) == "table" and op.x and op.z then
     target = Vector3.new(op.x, op.y or 3, op.z)
   end
   local from = hrp.Position
-  local dist = (target - from).Magnitude
-  local show = dist > 8 and dist < 320
+  local dist = target and (target - from).Magnitude or 0
+  local show = target ~= nil and dist > 8 and dist < 320
   local flow = (os.clock() * 1.1) % 1
   for i, wings in ipairs(chevs) do
     local tr = show and (0.05 + (i / #chevs) * 0.4) or 1

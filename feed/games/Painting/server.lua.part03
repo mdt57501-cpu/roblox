@@ -1,28 +1,4 @@
-UB_SPAWN.Z },
-		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
-		boardPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
-		trayPos = inst and { x = inst.trayPos.X, y = inst.trayPos.Y, z = inst.trayPos.Z } or nil,
-		palette = seasonalEnabled() and (function() local t = {} for _, c in ipairs(PALETTE) do table.insert(t, c) end for _, c in ipairs(SEASONAL_COLORS) do table.insert(t, c) end return t end)() or PALETTE, jobs = jobs,
-		jobsDone = d.jobsDone, contract = contractFor(d), weekly = weeklyFor(d),
-		prestige = prestigeFor(d),
-		seasonal = { enabled = seasonalEnabled(), name = CONFIG.Seasonal.Name, decorParts = CONFIG.seasonalDecor.count },
-		settings = { volume = d.settings.volume, muted = d.settings.muted,
-			particles = d.settings.particles, shake = d.settings.shake,
-			hints = d.settings.hints, detail = d.settings.detail or "high",
-			textScale = d.settings.textScale or 1,
-			reducedMotion = d.settings.reducedMotion == true,
-			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
-		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
-		coop = CONFIG.coopStateFor(player, d, inst),
-		bigSites = { active = activeBigCount(), cap = bigSiteCap(), queued = #bigQueue },
-		fundLevel = d.fundLevel or 0,
-		career = careerFor(d), goal = nextGoal(d),
-		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
-		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
-		job = nil,
-	}
-	if inst then
-		state.job = { id = inst.job.id, name = inst.job.name, tier = inst.job.tier,
+= inst.job.id, name = inst.job.name, tier = inst.job.tier,
 			pay = inst.job.pay, body = inst.job.body, trim = inst.job.trim,
 			finishPct = inst.job.finishPct or CONFIG.FinishMinPct,
 			pct = jobPct(inst), bodyPct = zonePct(inst, "body"),
@@ -58,7 +34,7 @@ end
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -998,7 +974,7 @@ local function finishJob(player)
 			md.instance = nil
 			md.lastAim = nil
 			R.PaintClear:FireClient(m)
-			teleportPlayer(m, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 5, HUB_BOARD_POS.z))
+			teleportPlayer(m, HUB_SPAWN, Vector3.new(0, 5, 30))
 			giveTool(m)
 			toast(m, string.format("%s done at %.1f%% -- paid $%d (tip %.0f%%, mess -%.0f%%%s%s%s%s).",
 				name, pct, pay, tipMult * 100, messLoss * 100,
@@ -1071,7 +1047,7 @@ local function leaveJob(player, silent)
 	local detached = CONFIG.coopDetach(player)
 	if detached then
 		if not silent then
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 5, HUB_BOARD_POS.z))
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 5, 30))
 			giveTool(player)
 			toast(player, string.format("Left the co-op site at %.1f%% -- your partner keeps the site and its progress.", pct))
 			saveData(player)
@@ -1082,7 +1058,7 @@ local function leaveJob(player, silent)
 	d.savedJob = snapshotProgress(inst)
 	teardown(player)
 	if not silent then
-		teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 5, HUB_BOARD_POS.z))
+		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 5, 30))
 		giveTool(player)
 		toast(player, string.format("Progress saved at %.1f%% -- retake the job to resume exactly there.", pct))
 		saveData(player)
@@ -1265,7 +1241,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	if d.instance or not inst.folder or inst.finished
 		or inst.owner ~= inv.from or d.level < inst.job.level
 		or #CONFIG.coopMemberList(inst) >= CONFIG.Coop.MaxMembers then
-		toast(player, "That co-op site is no longer open -- take a job from the board instead.")
+		toast(player, "That co-op site is no longer open -- tap TAKE A JOB instead.")
 		sendState(player)
 		return
 	end
@@ -1436,7 +1412,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	local job = type(jobId) == "string" and JOB_BY_ID[jobId] or nil
 	if not job then
-		toast(player, "That job isn't on the board anymore -- pick another one.")
+		toast(player, "That job isn't listed anymore -- pick another in TAKE A JOB.")
 		return
 	end
 	if d.level < job.level then
@@ -1492,7 +1468,7 @@ local function onPlayerJoined(player)
 			teleportPlayer(player, d.instance.spawnPos, d.instance.spawnLook)
 			sendPaintInit(player, d.instance)
 		else
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, HUB_SPAWN.Y, HUB_BOARD_POS.z)) -- DEEP6: was raw CFrame (kept fall velocity)
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, HUB_SPAWN.Y, 30)) -- DEEP6: was raw CFrame (kept fall velocity)
 		end
 		giveTool(player)
 		sendState(player)
@@ -1502,7 +1478,7 @@ local function onPlayerJoined(player)
 	sendState(player)
 	if d.savedJob then
 		toast(player, "Saved job in progress: " .. (JOB_BY_ID[d.savedJob.jobId].name)
-			.. string.format(" at %.1f%%. Retake it from the job board to resume.", d.savedJob.pct or 0))
+			.. string.format(" at %.1f%%. Retake it in TAKE A JOB to resume.", d.savedJob.pct or 0))
 	end
 end
 Players.PlayerAdded:Connect(onPlayerJoined)
@@ -1530,7 +1506,7 @@ task.spawn(function()
 				if d.instance and d.instance.spawnPos then
 					teleportPlayer(player, d.instance.spawnPos, d.instance.spawnLook)
 				else
-					teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 30))
 				end
 			end
 		end
@@ -2027,4 +2003,36 @@ local function buildPaintVan(parent, x, z, yawDeg)
 	for _, cz in ipairs({ 4.55, 5.55 }) do
 		P(m, Vector3.new(0.72, 0.72, 0.2),
 			base * CFrame.new(0, 3.78, cz) * CFrame.Angles(math.rad(90), 0, 0),
-			C.black, Enum.Material
+			C.black, Enum.Material.Rubber,
+			{ name = "R6Cupholder", shape = Enum.PartType.Cylinder, query = false })
+	end
+	lb(1.55, 4.82, 7.15, 1.55, 0.14, 1.05, Color3.fromRGB(246, 244, 236),
+		Enum.Material.SmoothPlastic, -14, 8, 0, { name = "R6Clipboard", query = false })
+	for i = 0, 4 do -- swatch fan fanned on the dash
+		lb(-0.35 + i * 0.34, 4.86, 7.3 - math.abs(i - 2) * 0.07, 0.3, 0.1, 1.05,
+			color3(PALETTE[i * 2 + 1].id), Enum.Material.SmoothPlastic,
+			-12, (i - 2) * 13, 0, { name = "R6SwatchFan", query = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 0, 5 do -- rainbow livery segments under the sign
+			lb(sx * 3.36, 4.62, -6.4 + i * 1.55, 0.12, 0.42, 1.42,
+				color3(PALETTE[(i * 2 + (sx > 0 and 1 or 0)) % #PALETTE + 1].id),
+				Enum.Material.Metal, 0, 0, 0, { name = "R6LiveryStripe", query = false, refl = 0.12 })
+		end
+		lb(sx * 1.7, 1.85, -8.78, 2.7, 0.55, 0.12, Color3.fromRGB(232, 150, 40),
+			Enum.Material.SmoothPlastic, 0, 0, sx * 24, { name = "R6RearChevron", query = false })
+	end
+	lb(0, 1.62, -8.92, 2.1, 0.62, 0.1, C.white, Enum.Material.SmoothPlastic,
+		0, 0, 0, { name = "R6Plate", query = false })
+	P(m, Vector3.new(2.4, 0.5, 0.5),
+		base * CFrame.new(2.3, 0.85, -8.9) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal,
+		{ name = "R6Exhaust", shape = Enum.PartType.Cylinder, query = false })
+	return m
+end
+local sendState = sendStateRef
+-- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
+-- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
+-- every world part is anchored and the hub is flat, so Heartbeat moves
+-- the anchored model on a capped-speed bicycle model. No flipping, no
+-- falling 

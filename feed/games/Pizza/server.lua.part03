@@ -1,80 +1,4 @@
-opEnabled() and #coopMembers(st) > 1 then coopSendAll(st)
-	else sendState(player) end
-end
-
-local function buyUpgrade(player, id)
-	local pd = playerData[player]; if not pd then return end
-	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
-	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
-	pd.lastBuyAt = tick()
-	if pd.station then
-		toast(player, "Upgrades are at the hub - finish or leave this shift first (oven changes mid-bake would break timings).")
-		return
-	end
-	local def = UPGRADES[id]; if not def then toast(player, "That upgrade does not exist."); return end
-	local tier = pd.data.upgrades[id] or 0
-	if tier >= #def.prices then toast(player, def.label .. " is maxed."); return end
-	local price = def.prices[tier + 1]
-	if pd.data.coins < price then
-		toast(player, string.format("%s tier %d costs %d - you have %d.", def.label, tier + 1, price, pd.data.coins)); return
-	end
-	pd.data.coins -= price; pd.data.upgrades[id] = tier + 1
-	saveData(player)
-	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
-	sendState(player)
-end
-
-
-local function workerAction(player, action, id, role)
-	local pd = playerData[player]; if not pd then return end
-	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
-	pd.lastWorkerAt = tick()
-	local def
-	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
-	if not def then toast(player, "That worker does not exist."); return end
-	pd.data.workers = pd.data.workers or {}
-	local cur = pd.data.workers[def.id]
-	if action == "hire" then
-		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
-		if pd.data.coins < def.cost then
-			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, pd.data.coins)); return
-		end
-		pd.data.coins -= def.cost
-		pd.data.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
-	elseif action == "fire" then
-		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
-		pd.data.workers[def.id] = nil
-		toast(player, def.name .. " let go. No refund on the hire fee.")
-	elseif action == "assign" then
-		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
-		local ok = false
-		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
-		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
-		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
-	else return end
-	saveData(player); sendState(player)
-end
-task.spawn(function() -- worker passive net, 1/min, online only
-	while true do
-		task.wait(60)
-		for player, pd in pairs(playerData) do
-			local total = 0
-			for _, def in ipairs(WORKERS) do
-				local w = pd.data.workers and pd.data.workers[def.id]
-				if w and w.hired then total += workerNet(def, w.role) end
-			end
-			if total > 0 then
-				pd.data.coins += total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
-				sendState(player)
-			end
-		end
-	end
-end)
-
----------------------------------------------------------------- WIRING
+----------------------------------- WIRING
 -- DEEP7 anti-spam: shift remotes had no cooldown (toast/build spam)
 local function shiftGate(player, key)
 	local pd = playerData[player]; if not pd then return false end
@@ -329,13 +253,13 @@ local function onPlayerJoined(player)
 			sendState(player)
 			local saved = pd.data.savedShift
 			if saved and SHIFT_BY_ID[saved.shiftId] then
-				toast(player, string.format("Welcome back - %s saved at %d/%d served (banked %d). Follow the carpet inside, HOLD E at the board to resume.",
+				toast(player, string.format("Welcome back - %s saved at %d/%d served (banked %d). Tap TAKE A JOB to resume.",
 					SHIFT_BY_ID[saved.shiftId].name, saved.served or 0,
 					SHIFT_BY_ID[saved.shiftId].pizzas, saved.banked or 0))
 			elseif pd.data.pizzasMade == 0 and pd.data.shiftsDone == 0 then
-				hintOnce(player, "welcome", "Welcome to Nonna's! Follow the red carpet through the open door, then HOLD E at the SHIFT BOARD inside to start.")
+				hintOnce(player, "welcome", "Welcome to Nonna's! Tap TAKE A JOB (top) to start your first shift.")
 			else
-				toast(player, "Welcome back to Nonna's. HOLD E at the shift board inside for your next shift.")
+				toast(player, "Welcome back to Nonna's. Tap TAKE A JOB for your next shift.")
 			end
 		end
 	end)
@@ -792,7 +716,7 @@ end)()
 -- ============================================================
 -- WORKB detail loops (visual-only, non-collide/query/touch):
 -- 1) facade read: 3D pizza discs on sign, door awning, flower boxes
--- 2) bright interior: rope lane to SHIFT BOARD, counter stools,
+-- 2) bright interior: counter stools,
 --    pendants, garland, checker band, menu easel
 -- 3) horizon/street: skyline, water tower, tree puffs, string lights
 -- ============================================================
@@ -844,24 +768,6 @@ do
 				B("WindowFlower", Vector3.new(1.25, 1.0, 1.25), cx - 15 + i * 2.7, 3.0, 35.3,
 					({ RED, GOLD, Color3.fromRGB(244, 130, 170), GREEN })[i % 4 + 1],
 					Enum.Material.Grass, "Ball")
-			end
-		end
-		-- 2) gold runner discs door -> SHIFT BOARD + rope lane (off path)
-		for i = 0, 4 do
-			B("RunnerDisc", Vector3.new(0.16, 2.3, 2.3), 2.5 + i * 4.2, 0.32, 30.6,
-				i % 2 == 0 and GOLD or RED, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
-		end
-		for _, px in ipairs({ 8, 13.5, 19 }) do
-			B("RopePost", Vector3.new(2.9, 0.42, 0.42), px, 1.55, 33.6, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
-			B("RopePostBall", Vector3.new(0.85, 0.85, 0.85), px, 3.25, 33.6, GOLD, Enum.Material.Metal, "Ball")
-			B("RopePostBase", Vector3.new(0.3, 1.7, 1.7), px, 0.28, 33.6, Color3.fromRGB(90, 60, 40), Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
-		end
-		for seg = 0, 1 do
-			for i = 1, 5 do
-				local t = i / 6
-				B("RopeSag", Vector3.new(0.55, 0.55, 0.55),
-					8 + seg * 5.5 + t * 5.5, 3.05 - math.sin(t * math.pi) * 0.65, 33.6,
-					RED, Enum.Material.Fabric, "Ball")
 			end
 		end
 		-- menu easel inside entry (left, clear of doorway)
@@ -1551,7 +1457,7 @@ do
       p.Transparency = transp or 0; p.CastShadow = false; p.Parent = root
       return p
     end
-    local cx, cz = 34, 44 -- LOOP3 clear of lane/board
+    local cx, cz = 34, 44 -- LOOP3 clear of the entry lane
     local BRICK = Color3.fromRGB(176,84,58)
     local BRICK2 = Color3.fromRGB(150,66,46)
     local CREAM = Color3.fromRGB(255,240,214)
@@ -1701,7 +1607,7 @@ end)()
 -- the compact rect, keeps one sign per building/station, clears
 -- the walk corridors, and finishes the edge with ground + hedge +
 -- paths so the smaller hub reads intentional. Gameplay anchors
--- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- (shop prompt, buy radius via CONFIG.ShopPos, trophy
 -- plaques/prompts) move with their buildings; job sites untouched.
 -- closure: main chunk is at the 200-local cap in several games;
 -- upvalues (npcs/vehicle registries/refillPoints) still capture.
@@ -1725,4 +1631,139 @@ end)()
 	local function findPath(path)
 		local cur = WS
 		for seg in string.gmatch(path, "[^/]+") do
-			cur =
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do kill(p) end
+		end
+	end
+	local function moveSignTexts(root, texts, dx, dz)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipai

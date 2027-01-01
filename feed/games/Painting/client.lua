@@ -481,7 +481,7 @@ do
 	corner(shine, 3)
 end
 local coinsLabel = label(hud, "$0   Lv 1", UDim2.fromOffset(284, 30), UDim2.fromOffset(46, 6), 20)
-local jobLabel = label(hud, "Pick a job at the board", UDim2.fromOffset(320, 26), UDim2.fromOffset(12, 38), 15,
+local jobLabel = label(hud, "Tap TAKE A JOB to pick a job", UDim2.fromOffset(320, 26), UDim2.fromOffset(12, 38), 15,
 	Color3.fromRGB(210, 224, 232))
 local _, pctFill = bar(hud, UDim2.fromOffset(316, 16), UDim2.fromOffset(12, 66), Color3.fromRGB(120, 196, 120))
 local zoneLabel = label(hud, "", UDim2.fromOffset(320, 22), UDim2.fromOffset(12, 84), 13,
@@ -491,7 +491,7 @@ local loadSwatch = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = U
 corner(loadSwatch, 6)
 local _, loadFill = bar(hud, UDim2.fromOffset(196, 16), UDim2.fromOffset(46, 115), Color3.fromRGB(128, 152, 120))
 local loadLabel = label(hud, "load", UDim2.fromOffset(84, 24), UDim2.fromOffset(248, 110), 13)
-local objectiveLabel = label(hud, "Next: TAKE A JOB (bottom right) or hold E at the JOB BOARD", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
+local objectiveLabel = label(hud, "Next: tap TAKE A JOB (bottom right) to pick a job", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
 	Color3.fromRGB(255, 238, 200))
 -- CREW-A next-goal HUD (always visible): wet roller stripe that fills
 -- toward the cheapest unowned gear. Own look: sage stripe + drip end.
@@ -862,7 +862,7 @@ local function refreshTutorial()
 	tutText.Text = TUTORIAL[step]
 end
 
--- Direction marker pill: BOARD/SHOP at the hub, TRAY on site (the
+-- Direction marker pill: TRAY/PAINT on site only (the
 -- place you must find to dip). Clamps to screen edge, hides up close.
 local marker = make("Frame", { Size = UDim2.fromOffset(128, 30),
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -898,9 +898,7 @@ local function updateMarker()
 			tx, tz, text, color = best.x, best.z, "PAINT",
 				Color3.fromRGB(120, 230, 140)
 		end
-	elseif state.boardPos then
-		tx, tz, text, color = state.boardPos.x, state.boardPos.z, "JOB BOARD",
-			Color3.fromRGB(120, 196, 120)
+	-- hub: no marker -- jobs are TAKE A JOB UI only, no board
 	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1100,7 +1098,7 @@ end)
 setClose.MouseButton1Click:Connect(function() settingsPanel.Visible = false end)
 refreshSettingsUI()
 
-local jobsPanel, jobsList = makePanel("Job Board -- pick a job, we send you to the site", 620, 520)
+local jobsPanel, jobsList = makePanel("TAKE A JOB -- pick a job, we send you to the site", 620, 520)
 local shopPanel, shopList = makePanel("TrueCoat Paint Supply -- gear", 560, 480)
 local colorPanel, colorList = makePanel("Colors -- select, then DIP at the tray to load", 520, 480)
 local function closePanels()
@@ -1397,7 +1395,7 @@ local function refreshHUD()
 		elseif cheapest then
 			objectiveLabel.Text = "Next: " .. cheapestName .. " needs $" .. fmt(cheapest - state.coins) .. " more -- TAKE A JOB to earn." .. contractLine
 		else
-			objectiveLabel.Text = "Next: TAKE A JOB button (or hold E at the board) -- pick a job, we send you to the site." .. contractLine
+			objectiveLabel.Text = "Next: tap TAKE A JOB -- pick a job, we send you to the site." .. contractLine
 		end
 	end
 	finishBtn.Visible = state.job ~= nil
@@ -2183,7 +2181,7 @@ do
 	settings.R8.btn.Name = "TrophiesBtn"
 	settings.R8.panel, settings.R8.list = makePanel("TROPHY HALL", 520, 540)
 		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
-		.. "The hall east of the board plaza lights your earned lamps (hold E inside).",
+		.. "The hall east of the plaza lights your earned lamps (hold E inside).",
 		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, Color3.fromRGB(170, 184, 196))
 	settings.R8.hint.TextYAlignment = Enum.TextYAlignment.Top
 	function settings.R8.openTrophies()
@@ -2366,7 +2364,7 @@ end)
 
 -- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
 -- Chunky tutorial step card (top-centre, mirrors the live objective),
--- compass pill, hold ring, glowing objective trail to the board,
+-- compass pill, hold ring, objective card (no board trail),
 -- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
 -- and a vibrant chunky restyle of existing buttons/panels.
 -- No new buttons, no economy, LMB/hold-E rules untouched.
@@ -2379,9 +2377,8 @@ end)
 	local CFG = {
 		kind = "paint", symbol = "◑",
 		accent = Color3.fromRGB(255, 92, 72),
-		title = "Pick a job at the board",
-		hint = "Follow the gold trail - scroll in close for your roller",
-		board = Vector3.new(24, 4, 46),
+		title = "Tap TAKE A JOB",
+		hint = "Pick a QUICK job - scroll in close for your roller",
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -2536,7 +2533,7 @@ end)
 		t.TextStrokeTransparency = 0.15; t.Parent = bb
 		gains[#gains + 1] = { part = anchor, t0 = os.clock(), label = t }
 	end
-	-- glowing trail to the board + marker beam
+	-- trail parts (hub trail retired with the job board; kept hidden)
 	-- CHEVRON TRAIL (Bobby: arrows, not blocks): each marker is two
 	-- angled bars forming a > that flows toward the target.
 	local trailParts = {}
@@ -2802,45 +2799,10 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only: gated off on site, where the
-		-- WorkerE chevrons aim at the nearest unpainted node; this
-		-- trail used to point back at the board from the job site)
+		-- No hub trail: jobs are picked in the TAKE A JOB tab, there
+		-- is no physical board to walk to. On site the WorkerE
+		-- chevrons aim at the nearest unpainted node instead.
 		local showTrail = false
-		if hrp and not (state and state.job) then
-			local target = CFG.board
-			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
-			if dist > 9 and dist < 230 then
-				showTrail = true
-				local from = hrp.Position + Vector3.new(0, -2.4, 0)
-				local to = Vector3.new(target.X, hrp.Position.Y - 2.4, target.Z)
-				local dir = to - from
-				local yaw = math.atan2(dir.X, dir.Z)
-				local flow = (now * 1.9) % 1 -- chevrons march toward target
-				for i, chev in ipairs(trailParts) do
-					local t = ((i - 1 + flow) / #trailParts) * 0.92 + 0.04
-					local pos = from + dir * t
-					pos = Vector3.new(pos.X, pos.Y + 0.35
-						+ math.sin(now * 5 - i * 0.85) * 0.18, pos.Z)
-					local base = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
-					local pulse = 0.9 + 0.25 * math.sin(now * 5 - i * 0.85)
-					for _, side in ipairs({ "l", "r" }) do
-						local p = chev[side]
-						p.Size = Vector3.new(0.62, 0.34, 2.15 * pulse)
-						p.CFrame = base * CFrame.new((side == "l" and -0.66 or 0.66) * pulse, 0, -0.12)
-							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
-						p.Transparency = 0.05 + 0.35 * t
-						if p.Parent ~= Workspace then p.Parent = Workspace end
-					end
-				end
-				beam.CFrame = CFrame.new(target.X, 13, target.Z)
-					* CFrame.Angles(0, 0, math.pi / 2)
-				if beam.Parent ~= Workspace then beam.Parent = Workspace end
-				diamond.CFrame = CFrame.new(target.X,
-					9.5 + math.sin(now * 2.4) * 0.7, target.Z)
-					* CFrame.Angles(now * 1.4, now * 1.9, 0)
-				if diamond.Parent ~= Workspace then diamond.Parent = Workspace end
-			end
-		end
 		if not showTrail then
 			for _, chev in ipairs(trailParts) do
 				if chev.l.Parent then chev.l.Parent = nil end
@@ -3139,7 +3101,7 @@ settings.TEX.start()
 		crewHint = "Invite crew from the CO-OP CREW panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "PaintShop", "Customer"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Hi, I'm Paula! Pick a QUICK house off the job board — body color and trim color are listed on the card.", "Dip your roller, hold LMB to paint. Wrong color? Just paint over it with the right one.", "The objective card (top-right) shows your step and coverage. Finish past the target % to collect.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your painters, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Hi, I'm Paula! Pick a QUICK house in TAKE A JOB — body color and trim color are listed on the card.", "Dip your roller, hold LMB to paint. Wrong color? Just paint over it with the right one.", "The objective card (top-right) shows your step and coverage. Finish past the target % to collect.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your painters, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -3508,12 +3470,12 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (or hold E at the job board).",
+				note = "CONTRACTS only tracks work. To start, tap TAKE A JOB.",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
 	end
-	-- DEEP5 hiring board: REAL server workers (hire cost charged,
+	-- DEEP5 hiring panel: REAL server workers (hire cost charged,
 	-- wage/net per minute, persisted). Defs + hired state come from
 	-- the server payload; the helper model follows you while hired.
 	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
@@ -3690,7 +3652,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		end
 		if row.worker then
 			local ev = workerRemote()
-			if not ev then objSub.Text = "Crew board is still connecting - try again in a sec."; return end
+			if not ev then objSub.Text = "Crew panel is still connecting - try again in a sec."; return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
 				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
@@ -3871,18 +3833,6 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
-	end
 	local function targetPos()
 		if CFG.kind == "soap" then
 			if not state then return nil end
@@ -3908,13 +3858,9 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if best then return Vector3.new(best.x, best.y or 4, best.z) end
 			return nil
 		end
-		if state and state.job then
-			local p = state.job.pos
-			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
-			if typeof(p) == "Vector3" then return p end
-			return nil
-		end
-		return boardPos()
+		-- Hub: no objective target -- jobs are picked in the
+		-- TAKE A JOB tab, nothing physical to point at.
+		return nil
 	end
 	local function objective()
 		if CFG.kind == "soap" then

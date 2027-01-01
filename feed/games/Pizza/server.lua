@@ -50,7 +50,6 @@ local CONFIG = {
 	SaveVersion = 1,
 	AutosaveInterval = 120,
 	HubSpawn = Vector3.new(0, 3.2, 62),
-	BoardPos = { x = 20, z = 30 }, -- INSIDE, right of the open entrance
 	ShopPos = Vector3.new(-30, 4, 30),
 	QueueVisible = 4,
 	RushPatienceMult = 1.6, RushDuration = 70, RushTipMult = 1.5,
@@ -367,7 +366,7 @@ local world = worldRoot
 local OFF = { x = 0, z = 0 }
 local function setOff(x, z) OFF.x, OFF.z = x, z end
 local playerData = {}
-local toast, broadcastState, leaveShiftFn, quickStartShiftFn, sendState, takeShift
+local toast, broadcastState, leaveShiftFn, sendState, takeShift
 local VEH = { list = {}, byPlayer = {} } -- round 5 driveable scooter registry
 local hubModel, seasonalFolder, seasonalPartCount = nil, nil, 0
 local seasonal2Folder, seasonal2PartCount = nil, 0 -- round8 second season
@@ -539,7 +538,9 @@ local function P(parent, size, cf, color, material, opts)
 		local dims = { size.X, size.Y, size.Z }
 		table.sort(dims)
 		local nm = p.Name
-		if kind and not opts.wedge and not opts.corner and not opts.shape
+		if opts.tex then -- explicit tag (thin flat surfaces auto-tag misses)
+			p:SetAttribute("TexKind", opts.tex)
+		elseif kind and not opts.wedge and not opts.corner and not opts.shape
 			and (opts.transp or 0) < 0.05
 			and dims[3] >= 8 and dims[2] >= 2.5
 			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
@@ -713,7 +714,7 @@ local function addPrompt(anchor, actionText, objectText, handler)
 			return
 		end
 		if hrp and (hrp.Position - anchor.Position).Magnitude <= 20 then handler(player)
-		elseif toast then toast(player, "Walk up to the shift board first, then hold E.") end
+		elseif toast then toast(player, "Walk up to the prompt first, then hold E.") end
 	end)
 	return pr
 end
@@ -1304,7 +1305,7 @@ local function assignDelivery(player, e)
 	if deliveryLeft(pd) <= 0 then
 		e.delivery = nil
 		showDeliveryRing(nil)
-		toast(player, "Delivery board is done for today ("
+		toast(player, "Delivery list is done for today ("
 			.. CONFIG.DeliveryDailyCap .. " runs) -- shifts pay the real money.")
 		return
 	end
@@ -2189,7 +2190,7 @@ local function spawnDensity(hub)
 	npc(g, 9, 25, -140, 902, { line = "Smells amazing in here." })
 	npc(g, -2, -9.5, 180, 903, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226), line = "Welcome to Nonna's!" })
 	-- host stand + menu at entry
-	box(g, -7, 2.2, 31, 3.4, 4.4, 2.2, Color3.fromRGB(120, 84, 56), Enum.Material.Wood, 12, { name = "HostStand", collide = true, shadow = true })
+	box(g, -7, 2.2, 31, 3.4, 4.4, 2.2, Color3.fromRGB(120, 84, 56), Enum.Material.Wood, 12, { name = "HostStand", collide = true, shadow = true, tex = "wood" })
 	sign(g, -7, 5.6, 31.6, 4.6, 2.6, 180, "PLEASE WAIT", "to be seated", C.cream, C.red)
 	-- register + display case with pizzas on counter (counter z=-4)
 	box(g, -30, 4.6, -4, 3.2, 2.2, 2.6, Color3.fromRGB(52, 54, 58), Enum.Material.Metal, 0, { name = "Register", collide = true, shadow = true })
@@ -2277,10 +2278,10 @@ local function buildHub()
 	box(hub, 0, 12.25, 34, 11, 5.5, 1.6, C.cream, Enum.Material.Concrete, 0, { name = "EntranceHeader", collide = true, shadow = true })
 	box(hub, 0, 9.65, 34, 11.4, 0.5, 2.0, C.woodDark, Enum.Material.Wood, 0, { name = "DoorTransom", query = false })
 	box(hub, 0, 10.6, 34.2, 10.6, 1.5, 0.25, C.glass, Enum.Material.Glass, 0, { name = "TransomGlass", transp = 0.3, refl = 0.4 })
-	sign(hub, 0, 12.3, 35.0, 10.5, 2.2, 180, "ENTER", "SHIFT BOARD INSIDE ->", C.green, C.cream)
+	sign(hub, 0, 12.3, 35.0, 10.5, 2.2, 180, "ENTER", "tap TAKE A JOB to start a shift", C.green, C.cream)
 	-- flush threshold (steppable, never a trip lip)
-	box(hub, 0, 0.14, 34, 11, 0.28, 3.2, C.steelDark, Enum.Material.Metal, 0, { name = "Threshold", collide = true })
-	box(hub, 0, 0.28, 38.5, 16, 0.55, 7, C.concrete, Enum.Material.Concrete, 0, { name = "EntranceStep", collide = true })
+	box(hub, 0, 0.14, 34, 11, 0.28, 3.2, C.steelDark, Enum.Material.Metal, 0, { name = "Threshold", collide = true, tex = "metal" })
+	box(hub, 0, 0.28, 38.5, 16, 0.55, 7, C.concrete, Enum.Material.Concrete, 0, { name = "EntranceStep", collide = true, tex = "concrete" })
 	box(hub, 0, 0.62, 36.8, 10, 0.12, 3.4, Color3.fromRGB(70, 52, 44), Enum.Material.Fabric, 0, { name = "DoorMat", query = false })
 	sign(hub, 0, 12.6, 35.6, 34, 4.6, 180, "NONNA'S PIZZA", "WOOD FIRED - SINCE 1987", C.red, C.cream)
 	awning(hub, -42, 10.4, 34.8, 60, 180); awning(hub, 42, 10.4, 34.8, 60, 180)
@@ -2407,33 +2408,11 @@ local function buildHub()
 	npc(hub, 64, 10, 0, 431, { role = "staff", speed = 3.0,
 		walk = { { 64, 10 }, { 64, 28 }, { 8, 28 }, { 8, 36 } },
 		line = "Scooters stay parked - shifts pay the money.", celebrateLine = "On my way!" })
-	local boardPart = sign(hub, CONFIG.BoardPos.x, 6.4, CONFIG.BoardPos.z, 17, 7, 0, "SHIFT BOARD", "HOLD E = START SHIFT", Color3.fromRGB(44, 64, 52), C.cream)
-	box(hub, CONFIG.BoardPos.x - 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
-	box(hub, CONFIG.BoardPos.x + 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
-	sign(hub, CONFIG.BoardPos.x, 1.9, CONFIG.BoardPos.z - 0.6, 15, 1.7, 0, "CLICK BOARD = CHOOSE SHIFT", nil, C.red, C.cream)
-	-- pinned shift cards on the board face (south side, facing entry)
-	for i = 0, 5 do
-		local cx = CONFIG.BoardPos.x - 6.8 + i * 2.75
-		box(hub, cx, 4.6, CONFIG.BoardPos.z - 0.42, 2.2, 2.9, 0.12,
-			i % 2 == 0 and Color3.fromRGB(250, 243, 228) or Color3.fromRGB(255, 226, 170),
-			Enum.Material.SmoothPlastic, (i % 3 - 1) * 4, { name = "ShiftCard", query = false })
-		disc(hub, cx, 5.95, CONFIG.BoardPos.z - 0.55, 0.32, 0.16, C.red, Enum.Material.SmoothPlastic, { name = "CardPin", query = false })
-		for ln = 0, 2 do
-			box(hub, cx, 5.15 - ln * 0.55, CONFIG.BoardPos.z - 0.28, 1.6, 0.16, 0.06, -- deep2: in front of card face
-				Color3.fromRGB(120, 100, 80), Enum.Material.SmoothPlastic, 0, { name = "CardLine", query = false })
-		end
-	end
-	-- THE shift-start interactions: hold E = quick-start, click = choose
-	local boardAnchor = box(hub, CONFIG.BoardPos.x, 3.2, CONFIG.BoardPos.z - 3.5, 0.6, 0.6, 0.6,
-		C.black, Enum.Material.SmoothPlastic, 0, { name = "ShiftPromptAnchor", transp = 1, query = false })
-	addPrompt(boardAnchor, "Start Shift", "Shift Board - hold E (click board to choose)", function(player)
-		if quickStartShiftFn then quickStartShiftFn(player)
-		elseif toast then toast(player, "Shift board is warming up - try again in a second.") end
-	end)
-	addClick(boardPart, function(player)
-		R.OpenPanel:FireClient(player, "shifts")
-		if toast then toast(player, "Pick a shift - TAKE SHIFT starts it. (Hold E at the board quick-starts.)") end
-	end)
+	-- No physical shift board (Bobby 2027-01-01): TAKE A JOB tab is
+	-- the only shift picker. Its footprint is dining space again --
+	-- one table set clear of the host stand (10,29), the (14,29) and
+	-- (26,22) tables, and the waiting bench at x=31.5.
+	tableSet(hub, 23, 30, 3, 777)
 	sign(hub, CONFIG.ShopPos.X, 6.2, CONFIG.ShopPos.Z + 6, 15, 5.5, 180, "UPGRADES", "OVEN - PREP - COUNTER - SCOOTER", C.cream, C.red)
 	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
 	-- Scooter built anchored as dressing; registerScooter skipped, so
@@ -2442,7 +2421,7 @@ local function buildHub()
 	scooter(hub, -52, 48, 25, C.green)
 	sign(hub, -48, 8.6, 54.5, 17, 3.2, 180, "DELIVERY SCOOTER",
 		"parked decoration - no riding", C.red, C.cream)
-	box(hub, 0, 0.16, 48, 150, 0.32, 17, Color3.fromRGB(196, 178, 156), Enum.Material.Concrete, 0, { name = "PatioPavers", collide = true })
+	box(hub, 0, 0.16, 48, 150, 0.32, 17, Color3.fromRGB(196, 178, 156), Enum.Material.Concrete, 0, { name = "PatioPavers", collide = true, tex = "concrete" })
 	for x = -72, 72, 12 do box(hub, x, 0.35, 48, 0.25, 0.06, 16.5, Color3.fromRGB(160, 144, 122), Enum.Material.Concrete, 0, { name = "PaverJoint", query = false }) end
 	for i, x in ipairs({ -58, -30, 30, 58 }) do
 		tableSet(hub, x, 48, 3, 500 + i)
@@ -2504,7 +2483,7 @@ local function buildHub()
 		box(hub, s[1], 1.5, s[2], 10, 3.0, 1.8, C.brick, Enum.Material.Brick, 0, { name = "DividerPlanter", collide = true, shadow = true })
 		for k = -2, 2 do plant(hub, s[1] + k * 2.0, s[2], 0.75) end
 	end
-	box(hub, 10, 2.2, 29, 3.4, 4.4, 2.2, C.woodDark, Enum.Material.Wood, -12, { name = "HostStand", collide = true, shadow = true })
+	box(hub, 10, 2.2, 29, 3.4, 4.4, 2.2, C.woodDark, Enum.Material.Wood, -12, { name = "HostStand", collide = true, shadow = true, tex = "wood" })
 	box(hub, 10, 4.55, 29, 3.8, 0.3, 2.6, C.marble, Enum.Material.Marble, -12, { name = "HostStandTop", query = false })
 	sign(hub, 10, 3.2, 30.3, 3.0, 1.6, 180, "HOST", "", C.cream, C.red)
 	box(hub, -12, 1.5, 30, 12, 0.5, 2.6, C.red, Enum.Material.Fabric, 0, { name = "WaitingBench", collide = true, shadow = true })
@@ -2604,27 +2583,15 @@ local function buildHub()
 	for _, s in ipairs({ -1, 1 }) do
 		box(hub, -8.5, 2.0, 44 + s * 0.75, 4.6, 4.2, 0.25, C.woodDark, Enum.Material.Wood, 0, { name = "AFrameLeg", collide = true, shadow = true })
 	end
-	sign(hub, -8.5, 2.2, 45.0, 4.2, 3.4, 180, "PIZZA", "ENTER -> SHIFT BOARD", Color3.fromRGB(44, 40, 38), C.cream)
-	sign(hub, 8.5, 3.4, 44, 5.5, 2.4, 180, "NOW HIRING", "HOLD E AT BOARD", C.green, C.cream)
+	sign(hub, -8.5, 2.2, 45.0, 4.2, 3.4, 180, "PIZZA", "ENTER -> WOOD FIRED", Color3.fromRGB(44, 40, 38), C.cream)
+	sign(hub, 8.5, 3.4, 44, 5.5, 2.4, 180, "NOW HIRING", "TAP TAKE A JOB", C.green, C.cream)
 	box(hub, 8.5, 1.1, 44, 0.5, 2.2, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "HiringSignPost", collide = true })
-	-- DETAIL ITERATION B (board corner + interior wayfinding): floor
-	-- arrows door->board, pendant over board, ticket rail, bench, clock
-	for i = 0, 3 do
-		local ax, az = 4 + i * 4.6, 30.5 - i * 1.1
-		for _, s in ipairs({ -1, 1 }) do
-			box(hub, ax, 0.3, az + s * 0.9, 2.6, 0.07, 0.7, C.green, Enum.Material.Neon,
-				-52 + s * 38, { name = "BoardArrow", query = false, noJitter = true })
-		end
-	end
-	hangingLamp(hub, CONFIG.BoardPos.x, 14.6, CONFIG.BoardPos.z - 4, 5.2, C.green, true)
-	box(hub, CONFIG.BoardPos.x, 10.9, CONFIG.BoardPos.z - 0.8, 17, 0.3, 0.3, C.steel, Enum.Material.Metal, 0, { name = "TicketRail", query = false })
-	for i = 0, 7 do
-		box(hub, CONFIG.BoardPos.x - 7.4 + i * 2.1, 10.15, CONFIG.BoardPos.z - 0.8, 1.5, 1.2, 0.1,
-			Color3.fromRGB(250, 243, 228), Enum.Material.SmoothPlastic, (i % 3 - 1) * 5, { name = "RailTicket", query = false })
-	end
-	box(hub, 31.5, 1.5, 30, 2.4, 0.5, 11, C.red, Enum.Material.Fabric, 0, { name = "BoardBench", collide = true, shadow = true })
-	box(hub, 32.6, 3.0, 30, 0.6, 2.6, 11, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "BoardBenchBack", shadow = true })
-	sign(hub, 20, 12.6, 32.8, 15, 2.0, 0, "STAFF - SHIFT BOARD", nil, C.red, C.cream)
+	-- DETAIL ITERATION B (dining corner): pendant over the reclaimed
+	-- dining table, waiting bench, clock. (Floor arrows + ticket rail
+	-- pointed at / hung over the old shift board -- removed with it.)
+	hangingLamp(hub, 23, 14.6, 27, 5.2, C.green, true)
+	box(hub, 31.5, 1.5, 30, 2.4, 0.5, 11, C.red, Enum.Material.Fabric, 0, { name = "WaitingBenchEast", collide = true, shadow = true })
+	box(hub, 32.6, 3.0, 30, 0.6, 2.6, 11, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "WaitingBenchEastBack", shadow = true })
 	-- DETAIL ROUND 3 (render critique: flat roof slab, sparse dining)
 	for _, dx in ipairs({ -45, 0, 45 }) do -- roof dormers with lit windows
 		box(hub, dx, 20.2, 6, 9, 5.5, 7, C.cream, Enum.Material.Concrete, 0, { name = "Dormer", shadow = true })
@@ -2655,14 +2622,14 @@ local function buildHub()
 			Enum.Material.SmoothPlastic, 0, { name = "ArtCanvas", query = false })
 		disc(hub, ax, 8.8, 32.55, 3.2, 0.18, Color3.fromRGB(238, 205, 140), Enum.Material.SmoothPlastic, { name = "ArtPizza", query = false })
 	end
-	box(hub, 20, 0.24, 24.5, 20, 0.09, 9, Color3.fromRGB(74, 116, 66), Enum.Material.Fabric, 0, { name = "BoardRug", query = false })
+	box(hub, 20, 0.24, 24.5, 20, 0.09, 9, Color3.fromRGB(74, 116, 66), Enum.Material.Fabric, 0, { name = "DiningRugEast", query = false })
 	scooter(hub, 96, 22, 90, Color3.fromRGB(210, 160, 60)); scooter(hub, 96, 4, 90, C.red)
 	-- ROUND 3 dining/kitchen dressing: wainscot + chair rail, pass heat
 	-- lamps, dough sheeter, proofing cabinet, gelato case, coat rack,
 	-- high chairs, condiment caddies, floor inlay medallions
 	for _, wx in ipairs({ -74, 74 }) do
 		box(hub, wx, 2.2, 12, 0.35, 4.4, 44, Color3.fromRGB(96, 116, 104), Enum.Material.WoodPlanks, 0,
-			{ name = "Wainscot", query = false })
+			{ name = "Wainscot", query = false, tex = "wood" })
 		box(hub, wx, 4.55, 12, 0.45, 0.3, 44, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "ChairRail", query = false })
 	end
@@ -2739,7 +2706,7 @@ local function buildHub()
 			{ name = "RugMedallionIn", query = false })
 	end
 	-- WAVE 2 dining depth: wall sconces, garland string lights, serving
-	-- station (bus tubs/napkins) -- all off the spawn->board walk lines
+	-- station (bus tubs/napkins) -- all off the spawn walk lines
 	for _, sx in ipairs({ -73.6, 73.6 }) do for _, sz in ipairs({ 0, 14, 28 }) do
 		box(hub, sx, 8.6, sz, 0.5, 1.7, 0.9, C.brass, Enum.Material.Metal, 0,
 			{ name = "Sconce", query = false })
@@ -3854,7 +3821,6 @@ local function buildStation(parent, shiftName)
 	return {
 		folder = st, prepPos = Vector3.new(0, 3.62, -11.4), ovenPos = Vector3.new(-16, 2.2, -28.6),
 		passPos = Vector3.new(42, 3.62, 12), spawnPos = Vector3.new(0, 3.2, 18),
-		boardPos = Vector3.new(0, 6, 38),
 	}
 end
 
@@ -4393,7 +4359,7 @@ local function shiftRows(pd)
 			table.insert(rows, { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas,
 				pay = s.pay, level = s.level, blurb = s.blurb, locked = pd.data.level < s.level,
 				savedDone = (saved and saved.shiftId == s.id) and saved.served or nil,
-				pos = CONFIG.BoardPos })
+				})
 		end
 	end
 	return rows
@@ -4429,7 +4395,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		coins = pd.data.coins, level = pd.data.level, xp = pd.data.xp, xpNext = xpForNext(pd.data.level),
 		upgrades = pd.data.upgrades, upgradeDefs = UPGRADES, shifts = shiftRows(pd),
 		location = st and "station" or "hub", hubPos = { x = 0, z = 48 }, shopPos = CONFIG.ShopPos,
-		boardPos = CONFIG.BoardPos, pizzasMade = pd.data.pizzasMade, shiftsDone = pd.data.shiftsDone,
+		pizzasMade = pd.data.pizzasMade, shiftsDone = pd.data.shiftsDone,
 		sound = { volume = pd.data.soundVolume, muted = pd.data.soundMuted },
 		goal = nextGoal(pd.data), perfectPizzas = pd.data.perfectPizzas, workers = pd.data.workers,
 		contract = contractFor(pd.data), weekly = weeklyFor(pd.data),
@@ -4554,13 +4520,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = {}, shifts = (function() local ok, rows = pcall(function() local rows = {} for _, s in ipairs(SHIFTS) do if CONFIG.EnabledTiers[s.tier] then rows[#rows+1] = { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas, pay = s.pay, level = s.level, blurb = s.blurb, locked = false, pos = CONFIG.BoardPos } end end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), job = nil, location = "hub", jobsDone = 0,
+				jobs = {}, shifts = (function() local ok, rows = pcall(function() local rows = {} for _, s in ipairs(SHIFTS) do if CONFIG.EnabledTiers[s.tier] then rows[#rows+1] = { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas, pay = s.pay, level = s.level, blurb = s.blurb, locked = false } end end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -4643,7 +4609,7 @@ end
 leaveShiftFn = function(player, silent)
 	local pd = playerData[player]
 	if not pd then return end
-	if not pd.station then if not silent then toast(player, "No shift running - hold E at the shift board inside to start one.") end; return end
+	if not pd.station then if not silent then toast(player, "No shift running - tap TAKE A JOB to start one.") end; return end
 	if transitionBlocked(player, pd) and not silent then return end
 	local st = pd.station
 	local members = coopMembers(st)
@@ -4695,7 +4661,7 @@ takeShift = function(player, shiftId, fromQueue)
 		if qi and stationQueue[qi].id == shiftId then
 			removeFromQueue(player)
 			for _, e in ipairs(stationQueue) do sendState(e.player) end -- positions shifted
-			toast(player, "Left the line for " .. shift.name .. " - pick any shift at the board.")
+			toast(player, "Left the line for " .. shift.name .. " - pick any shift in TAKE A JOB.")
 			sendState(player); return
 		end
 		if not canAdmit(shift.tier) then
@@ -4785,27 +4751,9 @@ takeShift = function(player, shiftId, fromQueue)
 	sendState(player)
 end
 
--- Hold-E quick start: resume saved shift, else first unlocked QUICK,
--- else first unlocked. Never silent: every refusal toasts.
-quickStartShiftFn = function(player)
-	local pd = playerData[player]
-	if not pd then return end
-	if pd.station then toast(player, "Already on a shift - LEAVE first to pick another."); return end
-	local saved = pd.data.savedShift
-	if saved and SHIFT_BY_ID[saved.shiftId] then takeShift(player, saved.shiftId); return end
-	for _, tier in ipairs({ "quick", "big" }) do
-		if CONFIG.EnabledTiers[tier] then
-			for _, s in ipairs(SHIFTS) do
-				if s.tier == tier and pd.data.level >= s.level then takeShift(player, s.id); return end
-			end
-		end
-	end
-	toast(player, "No shift unlocked yet - click the board or SHIFTS to see level requirements.")
-end
-
 local function finishShift(player)
 	local pd = playerData[player]; local st = pd and pd.station
-	if not st then if pd then toast(player, "No shift running - hold E at the shift board to start one.") end; return end
+	if not st then if pd then toast(player, "No shift running - tap TAKE A JOB to start one.") end; return end
 	if st.owner ~= player then
 		toast(player, "Only the station owner (" .. st.owner.Name .. ") can finish the shift.")
 		return
@@ -4876,7 +4824,7 @@ local function finishShift(player)
 	end
 	if pd.data.shiftsDone == 1 then
 		task.delay(4.5, function()
-			hintOnce(player, "firstFinish", "Shift paid! Open UPGRADES - oven tier 2 bakes two at once. HOLD E at the board for your next shift (level 2 unlocks Dinner Rush).")
+			hintOnce(player, "firstFinish", "Shift paid! Open UPGRADES - oven tier 2 bakes two at once. Tap TAKE A JOB for your next shift (level 2 unlocks Dinner Rush).")
 		end)
 	end
 	sendState(player)
@@ -5043,7 +4991,7 @@ local function pizzaAction(player, action, data)
 	if not st then
 		if pd and (not pd.actionToastAt or tick() - pd.actionToastAt > 6) then
 			pd.actionToastAt = tick()
-			toast(player, "Start a shift first - hold E at the shift board inside.")
+			toast(player, "Start a shift first - tap TAKE A JOB.")
 		end
 		return
 	end
@@ -5539,13 +5487,13 @@ local function onPlayerJoined(player)
 			sendState(player)
 			local saved = pd.data.savedShift
 			if saved and SHIFT_BY_ID[saved.shiftId] then
-				toast(player, string.format("Welcome back - %s saved at %d/%d served (banked %d). Follow the carpet inside, HOLD E at the board to resume.",
+				toast(player, string.format("Welcome back - %s saved at %d/%d served (banked %d). Tap TAKE A JOB to resume.",
 					SHIFT_BY_ID[saved.shiftId].name, saved.served or 0,
 					SHIFT_BY_ID[saved.shiftId].pizzas, saved.banked or 0))
 			elseif pd.data.pizzasMade == 0 and pd.data.shiftsDone == 0 then
-				hintOnce(player, "welcome", "Welcome to Nonna's! Follow the red carpet through the open door, then HOLD E at the SHIFT BOARD inside to start.")
+				hintOnce(player, "welcome", "Welcome to Nonna's! Tap TAKE A JOB (top) to start your first shift.")
 			else
-				toast(player, "Welcome back to Nonna's. HOLD E at the shift board inside for your next shift.")
+				toast(player, "Welcome back to Nonna's. Tap TAKE A JOB for your next shift.")
 			end
 		end
 	end)
@@ -6002,7 +5950,7 @@ end)()
 -- ============================================================
 -- WORKB detail loops (visual-only, non-collide/query/touch):
 -- 1) facade read: 3D pizza discs on sign, door awning, flower boxes
--- 2) bright interior: rope lane to SHIFT BOARD, counter stools,
+-- 2) bright interior: counter stools,
 --    pendants, garland, checker band, menu easel
 -- 3) horizon/street: skyline, water tower, tree puffs, string lights
 -- ============================================================
@@ -6054,24 +6002,6 @@ do
 				B("WindowFlower", Vector3.new(1.25, 1.0, 1.25), cx - 15 + i * 2.7, 3.0, 35.3,
 					({ RED, GOLD, Color3.fromRGB(244, 130, 170), GREEN })[i % 4 + 1],
 					Enum.Material.Grass, "Ball")
-			end
-		end
-		-- 2) gold runner discs door -> SHIFT BOARD + rope lane (off path)
-		for i = 0, 4 do
-			B("RunnerDisc", Vector3.new(0.16, 2.3, 2.3), 2.5 + i * 4.2, 0.32, 30.6,
-				i % 2 == 0 and GOLD or RED, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
-		end
-		for _, px in ipairs({ 8, 13.5, 19 }) do
-			B("RopePost", Vector3.new(2.9, 0.42, 0.42), px, 1.55, 33.6, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
-			B("RopePostBall", Vector3.new(0.85, 0.85, 0.85), px, 3.25, 33.6, GOLD, Enum.Material.Metal, "Ball")
-			B("RopePostBase", Vector3.new(0.3, 1.7, 1.7), px, 0.28, 33.6, Color3.fromRGB(90, 60, 40), Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
-		end
-		for seg = 0, 1 do
-			for i = 1, 5 do
-				local t = i / 6
-				B("RopeSag", Vector3.new(0.55, 0.55, 0.55),
-					8 + seg * 5.5 + t * 5.5, 3.05 - math.sin(t * math.pi) * 0.65, 33.6,
-					RED, Enum.Material.Fabric, "Ball")
 			end
 		end
 		-- menu easel inside entry (left, clear of doorway)
@@ -6761,7 +6691,7 @@ do
       p.Transparency = transp or 0; p.CastShadow = false; p.Parent = root
       return p
     end
-    local cx, cz = 34, 44 -- LOOP3 clear of lane/board
+    local cx, cz = 34, 44 -- LOOP3 clear of the entry lane
     local BRICK = Color3.fromRGB(176,84,58)
     local BRICK2 = Color3.fromRGB(150,66,46)
     local CREAM = Color3.fromRGB(255,240,214)
@@ -6911,7 +6841,7 @@ end)()
 -- the compact rect, keeps one sign per building/station, clears
 -- the walk corridors, and finishes the edge with ground + hedge +
 -- paths so the smaller hub reads intentional. Gameplay anchors
--- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- (shop prompt, buy radius via CONFIG.ShopPos, trophy
 -- plaques/prompts) move with their buildings; job sites untouched.
 -- closure: main chunk is at the 200-local cap in several games;
 -- upvalues (npcs/vehicle registries/refillPoints) still capture.
@@ -7271,7 +7201,7 @@ end)()
 			"HUBCOMPACT %s removed=%d movedParts=%d partsInRect=%d rect=[%d,%d..%d,%d]",
 			tag, removed, movedParts, n, rect[1], rect[2], rect[3], rect[4]))
 	end
-	-- PIZZA: spawn (0,62) board (20,30) upgrades/shop (-30,30);
+	-- PIZZA: spawn (0,62) dining (20,30) upgrades/shop (-30,30);
 	-- trophy wall was x72 deep east, restaurant wings to x+-136
 	-- with bakery/florist + skyline city backdrop. Rect 124x140.
 	local RECT = { -62, -62, 62, 78 }
@@ -7281,12 +7211,12 @@ end)()
 		"Deep6Dressing", "Deep5Dressing", "Deep2Dressing", "Deep7Dressing", "FacadePass" }) do
 		killRoot(n) -- skyline city block + dressing/mini-prop passes
 	end
-	-- trophy display moves to a stand by the board (plaques + sign
+	-- trophy display moves to a stand by the dining corner (plaques + sign
 	-- + prompt); backing panel added below
 	moveNamed(hub, "R8TrophyPlaque", -28, 14)
 	moveSignTexts(hub, { ["TROPHY HALL"] = true }, -28, 14)
 	movePath("PizzaShopWorld/HubRestaurant/R8TrophyPromptAnchor", -28, 14)
-	-- one sign per station; menu keeps the center board only
+	-- one sign per station; menu keeps the center menu board only
 	killSignClutter(hub)
 	killSignTexts(hub, {
 		["TODAY"] = true, ["SHIFTS"] = true, ["PLEASE WAIT"] = true,
@@ -7294,7 +7224,7 @@ end)()
 		["MARGHERITA 26"] = true, ["SUPREME 42"] = true,
 		["NAPOLI"] = true, ["FORNO"] = true, ["HOST"] = true,
 		["MENU"] = true, ["OPEN"] = true, ["PIZZA"] = true,
-		["NOW HIRING"] = true, ["STAFF - SHIFT BOARD"] = true,
+		["NOW HIRING"] = true,
 		["GELATO"] = true, ["NAPKINS - PARMESAN"] = true,
 		["DELIVERY PICKUP"] = true, ["YOUR TROPHIES"] = true,
 		["STAFF ROOM"] = true, ["DELIVERY SCOOTER"] = true,

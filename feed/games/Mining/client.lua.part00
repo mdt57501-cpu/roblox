@@ -5,7 +5,7 @@
 	HOLD Left Mouse/touch to run the power meter, RELEASE in the gold
 	sweet zone for a PERFECT chunk-cracking hit. Click ore chunks
 	to pick them up, click the cart to load/send it. Drill = hold
-	Left Mouse on a crack when owned. Hold E at board/shop/exit.
+	Left Mouse on a crack when owned. Hold E at shop/exit. Jobs: TAKE A JOB tab.
 	Lighting follows location: warm dusk hub, bright quarry,
 	dark foggy cave. No external asset IDs.
 ]]
@@ -99,7 +99,10 @@ local R8C = { weatherDrops = {}, envClockAt = 0 } -- round 8 state in one local 
 R8C.mineScan = { at = -99, weak = {}, chunk = {} }
 function R8C.mineTarget(root)
 	if not (state and state.job and state.job.cartPos) then
-		return Vector3.new(16, 4, 44), "Contracts"
+		-- No job / no physical board: target = player, so trail,
+		-- marker and minimap dot collapse (dist gates hide them).
+		-- Objective text points at the TAKE A JOB tab instead.
+		return root and root.Position or Vector3.new(0, 4, 64), "TAKE A JOB"
 	end
 	local job = state.job
 	local cart = Vector3.new(job.cartPos.x, 4, job.cartPos.z)
@@ -360,7 +363,7 @@ objBar.AnchorPoint = Vector2.new(0.5, 0)
 R8C.stepChip = frame(objBar, 0.008, 0.16, 0.085, 0.68, rgb(255, 170, 40), 0)
 R8C.stepLabel = label(R8C.stepChip, "STEP 1", 0, 0, 1, 1, 13, rgb(70, 40, 6),
 	Enum.TextXAlignment.Center)
-local objLabel = label(objBar, "Pick a contract on the board.", 0.10, 0, 0.89, 1, 15, GOLD,
+local objLabel = label(objBar, "Pick a contract in TAKE A JOB.", 0.10, 0, 0.89, 1, 15, GOLD,
 	Enum.TextXAlignment.Center)
 objLabel.TextStrokeTransparency = 0.4
 -- progress bar
@@ -736,7 +739,7 @@ local warnLabel = label(gui, "", 0.25, 0.2, 0.5, 0.07, 30, rgb(255, 96, 70),
 warnLabel.TextStrokeTransparency = 0.25
 warnLabel.BackgroundColor3 = rgb(120, 30, 20); warnLabel.BackgroundTransparency = 0.1
 warnLabel.Visible = false
--- marker (board / shop / cart direction + distance)
+-- marker (crack / chunk / cart direction + distance)
 local markerLabel = label(gui, "", 0.4, 0.17, 0.2, 0.04, 15, CREAM, Enum.TextXAlignment.Center) -- R9
 local objectiveRing = Instance.new("Part") -- glowing objective ring (reference bar)
 objectiveRing.Name = "ObjectiveRing"; objectiveRing.Shape = Enum.PartType.Cylinder
@@ -1542,7 +1545,7 @@ local function beginCharge(screenPos, isTouch)
 	if state.location ~= "site" then
 		if tick() - (hubToastAt) > 3 then
 			hubToastAt = tick()
-			localToast("Click TAKE A JOB (or hold E at the board) and take a contract first.")
+			localToast("Click TAKE A JOB (top-left) and take a contract first.")
 		end
 		return
 	end
@@ -1823,10 +1826,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and state then
 		local target, text = R8C.mineTarget(root)
-		if not state.job and state.boardPos then
-			target = Vector3.new(state.boardPos.x, 6, state.boardPos.z)
-			text = "Contracts"
-		end
+		-- no board marker: hub target collapses to player (above)
 		local dist = math.floor((root.Position - target).Magnitude)
 		markerLabel.Text = dist > 14 and string.format("%s - %d studs", text, dist) or ""
 		markerLabel.Visible = markerLabel.Text ~= ""
@@ -1920,7 +1920,7 @@ end)
 	local map = frame(card, 0.08, 0.55, 0.84, 0.41, rgb(52, 96, 64), 0.05)
 	map.Name = "Minimap"
 	REF.mapDots = {}
-	for _, spec in ipairs({ { "board", rgb(255, 210, 80) }, { "shop", rgb(255, 140, 70) },
+	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
 			{ "player", rgb(255, 255, 255) }, { "target", rgb(90, 255, 140) } }) do
 		local dot = frame(map, 0.5, 0.5, 0.09, 0.16, spec[2], 0)
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1931,7 +1931,6 @@ end)
 		dot.Position = UDim2.new(math.clamp((x + 90) / 180, 0.04, 0.96), 0,
 			math.clamp((z + 30) / 120, 0.08, 0.92), 0)
 	end
-	mapPos(REF.mapDots.board, 16, 44)
 	mapPos(REF.mapDots.shop, -34, 14)
 	-- dialogue card (bottom centre): name chip + typewriter + next/skip
 	local dlg = frame(gui, 0.5, 0.78, 0.52, 0.15, rgb(16, 26, 48), 0.04)
@@ -1974,5 +1973,4 @@ end)
 			REF.typeToken += 1; REF.dlgText.MaxVisibleGraphemes = utf8.len(full) or #full; return
 		end
 		REF.lineIdx += 1
-		if REF.lineIdx > #REF.dialogue.lines then closeDialogue()
-		else typeLine(REF.dialogue.lines[REF.lin
+		if REF.lineIdx > #REF.dialogue.

@@ -1,50 +1,4 @@
-	ball(parent, sx + math.cos(a) * 1.3, 9.6 + math.sin(a) * 1.3, 45.25,
-					0.34, 0.34, 0.34, berry, Enum.Material.SmoothPlastic,
-					{ name = "R8Season2Berry", query = false, decor = true })
-			end
-		end
-		box(parent, sx, 8.05, 45.0, 1.1, 0.7, 0.4, berry, Enum.Material.Fabric, 0,
-			{ name = "R8Season2Bow", query = false, decor = true })
-	end
-	box(parent, 0, 14.8, 44, 54, 1.2, 1.5, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "R8Season2ArchBeam", shadow = true })
-	box(parent, 0, 15.65, 44, 54, 0.5, 1.9, snow, Enum.Material.Snow, 0,
-		{ name = "R8Season2ArchSnow", query = false })
-	sign(parent, 0, 11.9, 44, 34, 3.8, 180, "WINTER HEARTH WEEK",
-		"wood-fired warmth - same menu, cozier room", Color3.fromRGB(52, 74, 58), cream)
-	for i = 0, 21 do -- evergreen garland swag + berries + amber bulbs
-		local t = i / 21
-		local gx, gy = -25 + 50 * t, 13.4 - math.sin(t * math.pi) * 1.9
-		ball(parent, gx, gy, 45.1, 1.3, 1.1, 1.0,
-			i % 2 == 0 and pine or pineDark, Enum.Material.Grass,
-			{ name = "R8Season2Garland", query = false, decor = true })
-		if i % 3 == 1 then
-			ball(parent, gx, gy - 0.55, 45.45, 0.42, 0.42, 0.42, amber,
-				Enum.Material.Neon, { name = "R8Season2Bulb", query = false, noJitter = true, transp = 0.1, decor = true })
-		elseif i % 3 == 0 then
-			ball(parent, gx, gy + 0.3, 45.5, 0.34, 0.34, 0.34, berry,
-				Enum.Material.SmoothPlastic, { name = "R8Season2Berry", query = false, decor = true })
-		end
-	end
-	for _, wx in ipairs({ -20, 20 }) do -- woodpiles with snow tops
-		for row = 0, 2 do
-			for k = 0, 3 - row do
-				P(parent, Vector3.new(3.6, 0.85, 0.85),
-					CFrame.new(wx - 1.4 + k * 0.95 + row * 0.48, 0.55 + row * 0.82, 50)
-						* CFrame.Angles(0, math.rad(90), math.rad(90)),
-					C.wood, Enum.Material.Wood,
-					{ name = "R8Season2Log", shape = Enum.PartType.Cylinder, collide = row == 0, shadow = true })
-			end
-		end
-		ball(parent, wx, 3.15, 50, 3.6, 0.8, 3.2, snow, Enum.Material.Snow,
-			{ name = "R8Season2WoodSnow", query = false })
-	end
-	for _, lx in ipairs({ -14, 14 }) do -- hearth lanterns on crates
-		box(parent, lx, 1.1, 54, 4.2, 2.2, 3.2, C.wood, Enum.Material.Wood, 0,
-			{ name = "R8Season2Crate", collide = true, shadow = true })
-		box(parent, lx, 2.35, 54, 4.4, 0.3, 3.4, snow, Enum.Material.Snow, 0,
-			{ name = "R8Season2CrateSnow", query = false })
-		box(parent, lx, 3.6, 54, 1.5, 1.9, 1.5, Color3.fromRGB(58, 40, 34),
+nt, lx, 3.6, 54, 1.5, 1.9, 1.5, Color3.fromRGB(58, 40, 34),
 			Enum.Material.Metal, 0, { name = "R8Season2LanternBox", shadow = true })
 		ball(parent, lx, 3.6, 54, 0.95, 1.15, 0.95, amber, Enum.Material.Neon,
 			{ name = "R8Season2LanternGlow", query = false, noJitter = true, transp = 0.15 })
@@ -554,7 +508,6 @@ local function buildStation(parent, shiftName)
 	return {
 		folder = st, prepPos = Vector3.new(0, 3.62, -11.4), ovenPos = Vector3.new(-16, 2.2, -28.6),
 		passPos = Vector3.new(42, 3.62, 12), spawnPos = Vector3.new(0, 3.2, 18),
-		boardPos = Vector3.new(0, 6, 38),
 	}
 end
 
@@ -1093,7 +1046,7 @@ local function shiftRows(pd)
 			table.insert(rows, { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas,
 				pay = s.pay, level = s.level, blurb = s.blurb, locked = pd.data.level < s.level,
 				savedDone = (saved and saved.shiftId == s.id) and saved.served or nil,
-				pos = CONFIG.BoardPos })
+				})
 		end
 	end
 	return rows
@@ -1129,7 +1082,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		coins = pd.data.coins, level = pd.data.level, xp = pd.data.xp, xpNext = xpForNext(pd.data.level),
 		upgrades = pd.data.upgrades, upgradeDefs = UPGRADES, shifts = shiftRows(pd),
 		location = st and "station" or "hub", hubPos = { x = 0, z = 48 }, shopPos = CONFIG.ShopPos,
-		boardPos = CONFIG.BoardPos, pizzasMade = pd.data.pizzasMade, shiftsDone = pd.data.shiftsDone,
+		pizzasMade = pd.data.pizzasMade, shiftsDone = pd.data.shiftsDone,
 		sound = { volume = pd.data.soundVolume, muted = pd.data.soundMuted },
 		goal = nextGoal(pd.data), perfectPizzas = pd.data.perfectPizzas, workers = pd.data.workers,
 		contract = contractFor(pd.data), weekly = weeklyFor(pd.data),
@@ -1254,13 +1207,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = {}, shifts = (function() local ok, rows = pcall(function() local rows = {} for _, s in ipairs(SHIFTS) do if CONFIG.EnabledTiers[s.tier] then rows[#rows+1] = { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas, pay = s.pay, level = s.level, blurb = s.blurb, locked = false, pos = CONFIG.BoardPos } end end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), job = nil, location = "hub", jobsDone = 0,
+				jobs = {}, shifts = (function() local ok, rows = pcall(function() local rows = {} for _, s in ipairs(SHIFTS) do if CONFIG.EnabledTiers[s.tier] then rows[#rows+1] = { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas, pay = s.pay, level = s.level, blurb = s.blurb, locked = false } end end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -1343,7 +1296,7 @@ end
 leaveShiftFn = function(player, silent)
 	local pd = playerData[player]
 	if not pd then return end
-	if not pd.station then if not silent then toast(player, "No shift running - hold E at the shift board inside to start one.") end; return end
+	if not pd.station then if not silent then toast(player, "No shift running - tap TAKE A JOB to start one.") end; return end
 	if transitionBlocked(player, pd) and not silent then return end
 	local st = pd.station
 	local members = coopMembers(st)
@@ -1395,7 +1348,7 @@ takeShift = function(player, shiftId, fromQueue)
 		if qi and stationQueue[qi].id == shiftId then
 			removeFromQueue(player)
 			for _, e in ipairs(stationQueue) do sendState(e.player) end -- positions shifted
-			toast(player, "Left the line for " .. shift.name .. " - pick any shift at the board.")
+			toast(player, "Left the line for " .. shift.name .. " - pick any shift in TAKE A JOB.")
 			sendState(player); return
 		end
 		if not canAdmit(shift.tier) then
@@ -1485,27 +1438,9 @@ takeShift = function(player, shiftId, fromQueue)
 	sendState(player)
 end
 
--- Hold-E quick start: resume saved shift, else first unlocked QUICK,
--- else first unlocked. Never silent: every refusal toasts.
-quickStartShiftFn = function(player)
-	local pd = playerData[player]
-	if not pd then return end
-	if pd.station then toast(player, "Already on a shift - LEAVE first to pick another."); return end
-	local saved = pd.data.savedShift
-	if saved and SHIFT_BY_ID[saved.shiftId] then takeShift(player, saved.shiftId); return end
-	for _, tier in ipairs({ "quick", "big" }) do
-		if CONFIG.EnabledTiers[tier] then
-			for _, s in ipairs(SHIFTS) do
-				if s.tier == tier and pd.data.level >= s.level then takeShift(player, s.id); return end
-			end
-		end
-	end
-	toast(player, "No shift unlocked yet - click the board or SHIFTS to see level requirements.")
-end
-
 local function finishShift(player)
 	local pd = playerData[player]; local st = pd and pd.station
-	if not st then if pd then toast(player, "No shift running - hold E at the shift board to start one.") end; return end
+	if not st then if pd then toast(player, "No shift running - tap TAKE A JOB to start one.") end; return end
 	if st.owner ~= player then
 		toast(player, "Only the station owner (" .. st.owner.Name .. ") can finish the shift.")
 		return
@@ -1576,7 +1511,7 @@ local function finishShift(player)
 	end
 	if pd.data.shiftsDone == 1 then
 		task.delay(4.5, function()
-			hintOnce(player, "firstFinish", "Shift paid! Open UPGRADES - oven tier 2 bakes two at once. HOLD E at the board for your next shift (level 2 unlocks Dinner Rush).")
+			hintOnce(player, "firstFinish", "Shift paid! Open UPGRADES - oven tier 2 bakes two at once. Tap TAKE A JOB for your next shift (level 2 unlocks Dinner Rush).")
 		end)
 	end
 	sendState(player)
@@ -1743,7 +1678,7 @@ local function pizzaAction(player, action, data)
 	if not st then
 		if pd and (not pd.actionToastAt or tick() - pd.actionToastAt > 6) then
 			pd.actionToastAt = tick()
-			toast(player, "Start a shift first - hold E at the shift board inside.")
+			toast(player, "Start a shift first - tap TAKE A JOB.")
 		end
 		return
 	end
@@ -1908,4 +1843,80 @@ local function pizzaAction(player, action, data)
 		coopRecord(st, entry)
 	end
 	refreshPizzaDisplay(st.display, st.prep)
-	if co
+	if coopEnabled() and #coopMembers(st) > 1 then coopSendAll(st)
+	else sendState(player) end
+end
+
+local function buyUpgrade(player, id)
+	local pd = playerData[player]; if not pd then return end
+	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
+	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
+	pd.lastBuyAt = tick()
+	if pd.station then
+		toast(player, "Upgrades are at the hub - finish or leave this shift first (oven changes mid-bake would break timings).")
+		return
+	end
+	local def = UPGRADES[id]; if not def then toast(player, "That upgrade does not exist."); return end
+	local tier = pd.data.upgrades[id] or 0
+	if tier >= #def.prices then toast(player, def.label .. " is maxed."); return end
+	local price = def.prices[tier + 1]
+	if pd.data.coins < price then
+		toast(player, string.format("%s tier %d costs %d - you have %d.", def.label, tier + 1, price, pd.data.coins)); return
+	end
+	pd.data.coins -= price; pd.data.upgrades[id] = tier + 1
+	saveData(player)
+	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
+	sendState(player)
+end
+
+
+local function workerAction(player, action, id, role)
+	local pd = playerData[player]; if not pd then return end
+	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
+	pd.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	pd.data.workers = pd.data.workers or {}
+	local cur = pd.data.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if pd.data.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, pd.data.coins)); return
+		end
+		pd.data.coins -= def.cost
+		pd.data.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		pd.data.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, pd in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(WORKERS) do
+				local w = pd.data.workers and pd.data.workers[def.id]
+				if w and w.hired then total += workerNet(def, w.role) end
+			end
+			if total > 0 then
+				pd.data.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+
+-----------------------------

@@ -1,13 +1,14 @@
-eIdx]) end
+lines then closeDialogue()
+		else typeLine(REF.dialogue.lines[REF.lineIdx]) end
 	end)
 	skipBtn.MouseButton1Click:Connect(closeDialogue)
 	REF.npcs = {
-		{ name = "Foreman Gus", role = "Contract board", pos = Vector3.new(16, 3, 49),
-			lines = { "Morning! Board's got fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
+		{ name = "Foreman Gus", role = "Foreman", pos = Vector3.new(16, 3, 49),
+			lines = { "Morning! TAKE A JOB has fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
 				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
 				"Need hands? Open WORKERS and hire a crew. They'll follow your assign orders." } },
 		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
-			lines = { "Prices are on the board - square Coal, disc Copper, star Gold, diamond Gem.",
+			lines = { "Ore prices swing daily - square Coal, disc Copper, star Gold, diamond Gem.",
 				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
 		{ name = "Outfitter Cole", role = "Pick & Pack", pos = Vector3.new(-28, 3, 17.5),
 			lines = { "Better pick, bigger pack, faster boots - that's the ladder, friend.",
@@ -59,7 +60,7 @@ eIdx]) end
 	list.ScrollBarThickness = 6; list.CanvasSize = UDim2.new(0, 0, 0, 0)
 	list.ZIndex = 11; list.Parent = panel
 	REF.workerPanel = panel
-	local stations = { "FOLLOW", "BOARD", "SHOP", "CART" }
+	local stations = { "FOLLOW", "PLAZA", "SHOP", "CART" }
 	function REF.refreshWorkers()
 		for _, c in ipairs(list:GetChildren()) do
 			if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
@@ -238,7 +239,7 @@ eIdx]) end
 		local tgt0 = R8C.mineTarget(root)
 		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
 		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
-			or "Take a contract at the board") .. "  -  " .. dist0 .. "m"
+			or "Take a contract in TAKE A JOB")
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target = R8C.mineTarget(root)
 		mapPos(REF.mapDots.target, target.X, target.Z)
@@ -277,14 +278,14 @@ eIdx]) end
 		-- followers to assigned stations + VISIBLE VERB: on a contract
 		-- FOLLOW crew swing the pick at the nearest crack (trail target),
 		-- CART crew bend-and-lift ore chunks toward the cart; at hub
-		-- stations they face the board/shop, pick shouldered, swaying.
+		-- stations they face the plaza/shop, pick shouldered, swaying.
 		local slot = 0
 		for name, h in pairs(REF.hired) do
 			slot += 1
 			if not h.model then h.model = workerModel(h.data) end
 			local dest, look
-			if h.station == "BOARD" then
-				dest = Vector3.new(12 + slot * 2.2, 0, 52); look = Vector3.new(16, 0, 44)
+			if h.station == "PLAZA" then
+				dest = Vector3.new(12 + slot * 2.2, 0, 52); look = Vector3.new(0, 0, 64) -- face spawn plaza
 			elseif h.station == "SHOP" then
 				dest = Vector3.new(-30 + slot * 2.2, 0, 20); look = Vector3.new(-34, 0, 6)
 			elseif h.station == "CART" and state and state.job and state.job.cartPos then

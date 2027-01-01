@@ -50,7 +50,6 @@ local CONFIG = {
 	SaveVersion = 1,
 	AutosaveInterval = 120,
 	HubSpawn = Vector3.new(0, 3.2, 62),
-	BoardPos = { x = 20, z = 30 }, -- INSIDE, right of the open entrance
 	ShopPos = Vector3.new(-30, 4, 30),
 	QueueVisible = 4,
 	RushPatienceMult = 1.6, RushDuration = 70, RushTipMult = 1.5,
@@ -367,7 +366,7 @@ local world = worldRoot
 local OFF = { x = 0, z = 0 }
 local function setOff(x, z) OFF.x, OFF.z = x, z end
 local playerData = {}
-local toast, broadcastState, leaveShiftFn, quickStartShiftFn, sendState, takeShift
+local toast, broadcastState, leaveShiftFn, sendState, takeShift
 local VEH = { list = {}, byPlayer = {} } -- round 5 driveable scooter registry
 local hubModel, seasonalFolder, seasonalPartCount = nil, nil, 0
 local seasonal2Folder, seasonal2PartCount = nil, 0 -- round8 second season
@@ -539,7 +538,9 @@ local function P(parent, size, cf, color, material, opts)
 		local dims = { size.X, size.Y, size.Z }
 		table.sort(dims)
 		local nm = p.Name
-		if kind and not opts.wedge and not opts.corner and not opts.shape
+		if opts.tex then -- explicit tag (thin flat surfaces auto-tag misses)
+			p:SetAttribute("TexKind", opts.tex)
+		elseif kind and not opts.wedge and not opts.corner and not opts.shape
 			and (opts.transp or 0) < 0.05
 			and dims[3] >= 8 and dims[2] >= 2.5
 			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
@@ -713,7 +714,7 @@ local function addPrompt(anchor, actionText, objectText, handler)
 			return
 		end
 		if hrp and (hrp.Position - anchor.Position).Magnitude <= 20 then handler(player)
-		elseif toast then toast(player, "Walk up to the shift board first, then hold E.") end
+		elseif toast then toast(player, "Walk up to the prompt first, then hold E.") end
 	end)
 	return pr
 end
@@ -1304,7 +1305,7 @@ local function assignDelivery(player, e)
 	if deliveryLeft(pd) <= 0 then
 		e.delivery = nil
 		showDeliveryRing(nil)
-		toast(player, "Delivery board is done for today ("
+		toast(player, "Delivery list is done for today ("
 			.. CONFIG.DeliveryDailyCap .. " runs) -- shifts pay the real money.")
 		return
 	end
@@ -1768,5 +1769,4 @@ do
 			local dec = BRAKE * dt
 			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
 				or math.min(0, e.speed + dec)
-		elseif e.throttle > 0 then
-	
+		elseif e

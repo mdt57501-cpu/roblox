@@ -665,7 +665,7 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: TAKE A JOB (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
+local banner = label(gui, "START: tap TAKE A JOB (top) to pick a shift. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
 -- CREW-A next-goal HUD (always visible): order-ticket stub under the
 -- top bar, perforated edge + red stamp line. Own look, not a gloss pill.
 do
@@ -718,12 +718,11 @@ showToastRef = showToast
 -- Controls standard (always visible): Left Mouse = core verb, hold E =
 -- shift/teleport prompt, mobile tap = same buttons/prompts.
 local controlsLbl = label(gui,
-	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD E at board: start shift    Scooters are parked decoration    Tap works on mobile",
+	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    TAKE A JOB: start shift    HOLD E at prompts    Scooters are parked decoration    Tap works on mobile",
 	UDim2.new(0, 760, 0, 28), UDim2.new(0.5, -380, 1, -36), 13, CREAM, Enum.TextXAlignment.Center)
 function refreshControlsText()
-	controlsLbl.Text = "LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD "
-		.. settings.promptKey .. " at board: start shift    HOLD " .. settings.promptKey
-		.. " -- scooters parked, no riding    Tap works on mobile"
+	controlsLbl.Text = "LEFT MOUSE: toss / sauce / cheese / toppings / oven    TAKE A JOB: start shift    HOLD "
+		.. settings.promptKey .. " at prompts    Scooters parked, no riding    Tap works on mobile"
 end
 controlsLbl.BackgroundColor3 = Color3.fromRGB(46, 34, 28)
 controlsLbl.BackgroundTransparency = 0.25; controlsLbl.ZIndex = 15
@@ -1494,7 +1493,7 @@ local function rebuildHelp()
 		"6. BOX + SERVE: fold the >> flap next (numbered 1-4), fast and clean, then serve from the pass.",
 		"QUEUE: tickets drain patience (faster in a RUSH, but tips boost). Delivery orders tip more with the scooter upgrade.",
 		"SHIFTS: QUICK shifts run ~4-8 min; BIG catering ~34-42 min. LEAVE saves progress - retake the same shift to resume at the exact pizza.",
-		"CONTROLS: Left Mouse does everything on the pizza (toss, drag sauce/cheese, click toppings, oven buttons). HOLD E at the shift board starts a shift; clicking the board (or SHIFTS) lets you choose. Mobile: tap the same buttons and prompt.",
+		"CONTROLS: Left Mouse does everything on the pizza (toss, drag sauce/cheese, click toppings, oven buttons). Tap TAKE A JOB to choose and start a shift; hold E at prompts. Mobile: tap the same buttons and prompt.",
 		"SETTINGS: sound, UI/text size, calm + reduced motion, high contrast, shape icons, prompt key (E/F/Q), detail distance - saved to your account. TROPHIES shows goals/collections; hold your prompt key at the east-wall lectern to put your cups on the Trophy Wall.",
 		"Walking around does nothing to a pizza. Your hands do: aim, timing, focus.",
 	}
@@ -1569,7 +1568,7 @@ local function rebuildSettings()
 		settingsRows[i] = b
 		b.MouseButton1Click:Connect(function() playSound("ui_click"); row.action(); rebuildSettings() end)
 	end
-	local note = label(settingsScroll, "Settings save to your account. Controls: Left Mouse / tap does the pizza work, hold your prompt key at the board starts a shift.",
+	local note = label(settingsScroll, "Settings save to your account. Controls: Left Mouse / tap does the pizza work, TAKE A JOB starts a shift, hold your prompt key at prompts.",
 		UDim2.new(1, -8, 0, 64), UDim2.new(0, 0, 0, 0), 15, INK)
 	note.LayoutOrder = 13
 end
@@ -1696,7 +1695,7 @@ local function refresh()
 		banner.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
-			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / TAKE A JOB to choose. Quick ~4-8 min, Big ~34-42.")
+			or "Tap TAKE A JOB to choose a shift and start. Quick ~4-8 min, Big ~34-42."
 		local nextUnlock = ""
 		for _, s in ipairs(state.shifts or {}) do
 			if s.locked then nextUnlock = "   Next unlock: " .. s.name .. " at level " .. s.level; break end
@@ -1844,9 +1843,7 @@ local function applyLayout(compact)
 		crewPanel.Position = UDim2.new(0.5, -140, 0, 178)
 	end
 end
-local boardMarker = label(gui, "SHIFT BOARD", UDim2.new(0, 190, 0, 30),
-	UDim2.new(0, 0, 0, 0), 16, GREEN, Enum.TextXAlignment.Center)
-boardMarker.TextStrokeTransparency = 0.35; boardMarker.ZIndex = 14
+-- No SHIFT BOARD distance marker: TAKE A JOB tab only (2027-01-01).
 RunService.RenderStepped:Connect(function(dt)
 	needleT += dt or 0.016
 	local cam = workspace.CurrentCamera
@@ -1855,22 +1852,6 @@ RunService.RenderStepped:Connect(function(dt)
 		root.Size = UDim2.fromScale(1 / uiScale.Scale, 1 / uiScale.Scale)
 		root.Position = UDim2.fromOffset(0, math.max(0, 62 - 64 * uiScale.Scale))
 		applyLayout(cam.ViewportSize.X / uiScale.Scale < 1150)
-		local bp = state and state.boardPos
-		local char = player.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if bp and hrp and not (state and state.station) then
-			local target = Vector3.new(bp.x, 8, bp.z)
-			local dist = (hrp.Position - target).Magnitude
-			local screen = cam:WorldToViewportPoint(target)
-			local vw = cam.ViewportSize.X / uiScale.Scale
-			local vh = cam.ViewportSize.Y / uiScale.Scale
-			local x = clamp(screen.X / uiScale.Scale - 95, 8, vw - 198)
-			local y = clamp(screen.Y / uiScale.Scale - 15, 140, vh - 90)
-			if screen.Z < 0 then x = vw - x - 190 end
-			boardMarker.Position = UDim2.new(0, x, 0, y)
-			boardMarker.Text = string.format("SHIFT BOARD %dm - HOLD %s", math.floor(dist), settings.promptKey)
-			boardMarker.Visible = dist > 15
-		else boardMarker.Visible = false end
 	end
 	if needleBg.Visible then
 		sweetZone.BackgroundTransparency = reducedMotion() and 0.2 or 0.12 + 0.18 * (math.sin(needleT * 6) + 1) / 2
@@ -2185,7 +2166,7 @@ task.spawn(function()
 		end)
 	end
 end)
-banner.Text = "Welcome to Nonna's. Follow the carpet inside - hold your prompt key at the shift board to start."
+banner.Text = "Welcome to Nonna's. Tap TAKE A JOB (top) to start your first shift."
 if not imgOk then
 	showToast("EditableImage unavailable - pizza canvas uses fallback discs. Enable Mesh/Image APIs for the crisp version.")
 end
@@ -2205,7 +2186,7 @@ end)
 
 -- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
 -- Chunky tutorial step card (top-centre, mirrors the live objective),
--- compass pill, hold ring, glowing objective trail to the board,
+-- compass pill, hold ring, objective card (no board trail),
 -- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
 -- and a vibrant chunky restyle of existing buttons/panels.
 -- No new buttons, no economy, LMB/hold-E rules untouched.
@@ -2218,11 +2199,11 @@ end)
 	local CFG = {
 		kind = "pizza", symbol = "●",
 		accent = Color3.fromRGB(255, 92, 72),
-		title = "Start a shift inside",
-		hint = "Follow the green arrows in - scroll in close for your peel",
+		title = "Tap TAKE A JOB",
+		hint = "Pick a QUICK shift - scroll in close for your peel",
 		steps = 8, npc = "Nonna Rosa",
 		dialogue = {
-			{ "Nonna Rosa", "Benvenuto! Head inside and start a shift at the board on your right." },
+			{ "Nonna Rosa", "Benvenuto! Tap TAKE A JOB up top and start your first shift." },
 			{ "Nonna Rosa", "Left Mouse works the prep table. Hold E at prompts. Golden oven zone = best tips." },
 			{ "Nonna Rosa", "When you are rich, open CREW on the left rail and hire help. Stars and stats do not lie." },
 		},
@@ -2232,7 +2213,6 @@ end)
 			{ id = "w2", name = "Sofia the Baker", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Oven" },
 			{ id = "w3", name = "Enzo the Maestro", stars = 5, speed = 90, skill = 94, stamina = 88, cost = 18000, wage = 110, earn = 175, best = "Counter" },
 		},
-		board = Vector3.new(20, 4, 30),
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -2388,7 +2368,7 @@ end)
 		t.TextStrokeTransparency = 0.15; t.Parent = bb
 		gains[#gains + 1] = { part = anchor, t0 = os.clock(), label = t }
 	end
-	-- glowing trail to the board + marker beam
+	-- trail parts (hub trail retired with the shift board; kept hidden)
 	-- CHEVRON TRAIL (Bobby: arrows, not blocks): each marker is two
 	-- angled bars forming a > that flows toward the target.
 	local trailParts = {}
@@ -2672,45 +2652,10 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only: gated off at the station, where
-		-- the work is the bench/oven/pass panels; this trail used to
-		-- point back at the board from inside the shift)
+		-- No hub trail: shifts are picked in the TAKE A JOB tab, there
+		-- is no physical board to walk to. At the station the work is
+		-- the bench/oven/pass panels.
 		local showTrail = false
-		if hrp and not (state and state.station) then
-			local target = CFG.board
-			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
-			if dist > 9 and dist < 230 then
-				showTrail = true
-				local from = hrp.Position + Vector3.new(0, -2.4, 0)
-				local to = Vector3.new(target.X, hrp.Position.Y - 2.4, target.Z)
-				local dir = to - from
-				local yaw = math.atan2(dir.X, dir.Z)
-				local flow = (now * 1.9) % 1 -- chevrons march toward target
-				for i, chev in ipairs(trailParts) do
-					local t = ((i - 1 + flow) / #trailParts) * 0.92 + 0.04
-					local pos = from + dir * t
-					pos = Vector3.new(pos.X, pos.Y + 0.35
-						+ math.sin(now * 5 - i * 0.85) * 0.18, pos.Z)
-					local base = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
-					local pulse = 0.9 + 0.25 * math.sin(now * 5 - i * 0.85)
-					for _, side in ipairs({ "l", "r" }) do
-						local p = chev[side]
-						p.Size = Vector3.new(0.62, 0.34, 2.15 * pulse)
-						p.CFrame = base * CFrame.new((side == "l" and -0.66 or 0.66) * pulse, 0, -0.12)
-							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
-						p.Transparency = 0.05 + 0.35 * t
-						if p.Parent ~= Workspace then p.Parent = Workspace end
-					end
-				end
-				beam.CFrame = CFrame.new(target.X, 13, target.Z)
-					* CFrame.Angles(0, 0, math.pi / 2)
-				if beam.Parent ~= Workspace then beam.Parent = Workspace end
-				diamond.CFrame = CFrame.new(target.X,
-					9.5 + math.sin(now * 2.4) * 0.7, target.Z)
-					* CFrame.Angles(now * 1.4, now * 1.9, 0)
-				if diamond.Parent ~= Workspace then diamond.Parent = Workspace end
-			end
-		end
 		if not showTrail then
 			for _, chev in ipairs(trailParts) do
 				if chev.l.Parent then chev.l.Parent = nil end
@@ -3137,18 +3082,9 @@ end)
 			mapT = 0
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp and not (state and state.station) then
-				-- minimap goal = board at hub only; at the station the
-				-- work is here, no dot/distance back to the board
-				local dx = CFG.board.X - hrp.Position.X
-				local dz = CFG.board.Z - hrp.Position.Z
-				local scale = 90 -- studs to minimap edge
-				local mx = math.clamp(dx / scale, -1, 1) * 34
-				local mz = math.clamp(dz / scale, -1, 1) * 28
-				mapGoal.Visible = true
-				mapGoal.Position = UDim2.new(0.5, mx, 0.5, mz)
-				progLabel.Text = math.floor(math.sqrt(dx * dx + dz * dz)) .. " studs"
-			elseif hrp then
+			if hrp then
+				-- No minimap goal dot: shifts are TAKE A JOB UI only,
+				-- nothing physical to point at in the hub or station.
 				mapGoal.Visible = false
 			end
 		end

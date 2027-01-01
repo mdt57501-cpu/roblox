@@ -1,4 +1,4 @@
-x(st, sx, 10.35, sz + 8.25, 25.4, 0.55, 0.35, C.trim, Enum.Material.Wood, 0, { query = false })
+m.Material.Wood, 0, { query = false })
 		box(st, sx, 1.15, sz - 8.25, 25.4, 0.9, 0.3, C.trim, Enum.Material.Wood, 0, { query = false })
 		box(st, sx, 1.15, sz + 8.25, 25.4, 0.9, 0.3, C.trim, Enum.Material.Wood, 0, { query = false })
 		box(st, sx - 12.25, 1.15, sz, 0.3, 0.9, 17.4, C.trim, Enum.Material.Wood, 0, { query = false })
@@ -491,7 +491,7 @@ local function buildQuickFence(ctx, job, onDip)
 			local r = Random.new(900 + i + math.floor(x1))
 			local hh = 8.6 + r:NextNumber(-0.25, 0.25)
 			box(m, px, hh / 2, pz, 1.42, hh, 0.32, old, Enum.Material.WoodPlanks, yaw + 90,
-				{ name = "FencePlank", collide = i % 6 == 0, shadow = true })
+				{ name = "FencePlank", collide = i % 6 == 0, shadow = true, tex = "wood", texFaces = "Back,Front" })
 			box(m, px, hh + 0.12, pz, 1.42, 0.3, 0.4,
 				Color3.new(old.R * 0.85, old.G * 0.85, old.B * 0.85), Enum.Material.Wood, yaw + 90,
 				{ query = false })
@@ -973,9 +973,9 @@ local function buildShop(parent)
 	box(m, cx, 14.5, cz + 19.7, 74, 7, 0.6, wallC, Enum.Material.Brick, 0,
 		{ name = "ShopHeader", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
 	box(m, cx - 35.5, 5.5, cz + 19.7, 3, 11, 0.6, wallC, Enum.Material.Brick, 0,
-		{ name = "ShopPier", collide = true, shadow = true })
+		{ name = "ShopPier", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front,Left,Right" })
 	box(m, cx + 6.5, 5.5, cz + 19.7, 7, 11, 0.6, wallC, Enum.Material.Brick, 0,
-		{ name = "ShopPier", collide = true, shadow = true })
+		{ name = "ShopPier", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front,Left,Right" })
 	box(m, cx + 27, 5.5, cz + 19.7, 20, 11, 0.6, wallC, Enum.Material.Brick, 0,
 		{ name = "ShopSwatchWing", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
 	box(m, cx, 0.25, cz, 73, 0.5, 39, Color3.fromRGB(198, 194, 186), Enum.Material.Concrete, 0,
@@ -992,7 +992,7 @@ local function buildShop(parent)
 	-- gondola aisles: shelf units with cans + rollers (walk between)
 	for _, gx in ipairs({ cx - 24, cx - 8, cx + 8 }) do
 		box(m, gx, 3.4, cz - 2, 3.2, 6.8, 22, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "Gondola", collide = true, shadow = true })
+			{ name = "Gondola", collide = true, shadow = true, tex = "wood", texFaces = "Left,Right" })
 		for lvl = 0, 2 do
 			for _, sx in ipairs({ -1, 1 }) do
 				box(m, gx + sx * 2.0, 1.8 + lvl * 2.2, cz - 2, 1.4, 0.25, 21, C.wood, Enum.Material.WoodPlanks, 0,
@@ -1007,7 +1007,7 @@ local function buildShop(parent)
 	end
 	-- counter + register near the door (shopkeeper stands behind it)
 	box(m, cx + 22, 2.2, cz + 10, 14, 4.4, 3.4, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "Counter", collide = true, shadow = true })
+		{ name = "Counter", collide = true, shadow = true, tex = "wood", texFaces = "Back,Top" })
 	box(m, cx + 22, 4.6, cz + 10, 14.6, 0.4, 4.0, C.woodDark, Enum.Material.Wood, 0,
 		{ name = "CounterTop", shadow = true })
 	box(m, cx + 18, 5.6, cz + 10, 2.6, 1.7, 2.2, C.black, Enum.Material.Metal, 0, { name = "Register" })
@@ -1143,7 +1143,7 @@ end
 
 
 -- SPAWN-FIX model density: modeled trees/lamps/fences/houses framing
--- spawn->board sightline (was flat lawn + empty horizon). Off walk line.
+-- spawn->plaza sightline (was flat lawn + empty horizon). Off walk line.
 local function spawnDensity(parent)
 	-- TEXTURE PASS: procedural surface detail readable at player distance
 	for i = 0, 11 do -- grass variation patches
@@ -1217,13 +1217,13 @@ local function spawnDensity(parent)
 		box(m, x, 4, z + 12.3, 4.6, 8, 0.5, Color3.fromRGB(96, 64, 44), Enum.Material.Wood, yaw, { name = "HouseDoor", query = false })
 		box(m, x, 1, z + 14.5, 16, 2, 4, Color3.fromRGB(170, 162, 148), Enum.Material.Concrete, yaw, { name = "Porch", collide = true })
 	end
-	-- gateway arch over spawn->board path: first-frame landmark
+	-- gateway arch over spawn->plaza path: first-frame landmark
 	for _, s in ipairs({ -1, 1 }) do
 		box(g, 12 + s * 7.5, 6, 52 - s * 5.6, 1.1, 12, 1.1, Color3.fromRGB(104, 72, 42), Enum.Material.Wood, 0, { name = "GatewayPost", collide = true, shadow = true })
 		box(g, 12 + s * 7.5, 12.4, 52 - s * 5.6, 1.7, 0.8, 1.7, Color3.fromRGB(44, 110, 112), Enum.Material.Wood, 0, { name = "GatewayCap", query = false })
 	end
 	box(g, 12, 12.2, 52, 19, 1.1, 1.1, Color3.fromRGB(104, 72, 42), Enum.Material.Wood, 37, { name = "GatewayBeam", shadow = true })
-	sign(g, 12, 10.2, 52, 15, 3.2, 143, "TRUECOAT PAINT CO", "JOB BOARD ahead - JOBS - START", Color3.fromRGB(0, 160, 150), C.white)
+	sign(g, 12, 10.2, 52, 15, 3.2, 143, "TRUECOAT PAINT CO", "tap TAKE A JOB to start", Color3.fromRGB(0, 160, 150), C.white)
 	tree2(-20, 54, 1.05); tree2(-34, 30, 1.25); tree2(46, 62, 1.1); tree2(58, 34, 1.3); tree2(-52, 58, 0.95)
 	lamp2(-10, 58); lamp2(34, 50); lamp2(-26, 40); lamp2(52, 48)
 	bench2(-14, 44, 24); bench2(40, 44, -18)
@@ -1253,22 +1253,18 @@ end
 
 
 -- DEEP3 (2026-12-31 work-mode): spawn read + horizon. Render critique:
--- arch sign blank from spawn, ground clutter chaotic, board cards flat,
+-- arch sign blank from spawn, ground clutter chaotic,
 -- north horizon thin (grey cube was the harness dummy, not a part).
--- Adds chevrons spawn->board, giant roller sculpture, color-wheel bed,
--- swatch stripes under the arch sign, board-card color bars, ladder +
--- can pyramid by the board, water tower + north house row. Visual only.
+-- Adds giant roller sculpture, color-wheel bed,
+-- swatch stripes under the arch sign, ladder +
+-- can pyramid by the plaza, water tower + north house row. Visual only.
+-- (2027-01-01: spawn->board chevrons + board-card bars removed with
+-- the physical job board -- TAKE A JOB tab only.)
 function CONFIG.buildDeep3(parent)
 	local m = model(parent, "Deep3")
 	local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
 		Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
 		Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
-	for i = 0, 7 do -- chevrons spawn (0,64) -> board (24,46)
-		local t = i / 7
-		box(m, 2 + 20 * t, 0.68, 62 - 14 * t, 2.7, 0.1, 2.7,
-			i % 2 == 0 and Color3.fromRGB(255,196,40) or Color3.fromRGB(0,190,180),
-			Enum.Material.SmoothPlastic, 45, { name = "Deep3Chevron", query = false, refl = 0.2 })
-	end
 	for i, c in ipairs(cols) do -- swatch stripes under arch sign (12,52)
 		box(m, 5.5 + (i - 1) * 2.6, 8.2, 52, 2.4, 1.5, 0.3, c,
 			Enum.Material.SmoothPlastic, 37, { name = "Deep3ArchSwatch", query = false })
@@ -1300,13 +1296,7 @@ function CONFIG.buildDeep3(parent)
 			{ name = "Deep3ColorWheel", shape = Enum.PartType.Cylinder, query = false })
 	end
 	makeBush(m, 58, 66, 1.2)
-	-- board-card color bars (cards at z=40.45, facing +Z)
-	for i = 0, 5 do
-		box(m, HUB_BOARD_POS.x - 5.2 + (i % 3) * 5.2, 6.75 - math.floor(i / 3) * 2.1,
-			HUB_BOARD_POS.z - 5.42, 3.8, 0.42, 0.12, cols[i + 1],
-			Enum.Material.SmoothPlastic, 0, { name = "Deep3CardBar", query = false })
-	end
-	-- ladder + can pyramid east of board
+	-- ladder + can pyramid east of plaza
 	scaffold(m, 44, 52, 0, 9)
 	for i = 0, 5 do paintCan(m, 36 + (i % 3) * 2.4, 0.35 + math.floor(i / 3) * 1.7, 58, PALETTE[i + 1].id, 1.25) end
 	-- water tower + north houses (horizon)
@@ -1343,7 +1333,7 @@ end
 -- DEEP5 detail loop: spawn read. Render critique (deep4 spawn):
 -- foreground planters block the path read, arch sign blank teal,
 -- no focal gateway. Adds color-wheel spawn medallion, paint-can
--- arch over spawn->board path, drips, horizon balloon.
+-- arch over spawn->plaza path, drips, horizon balloon.
 -- Visual only, off-lane collide.
 function CONFIG.buildDeep5(parent)
   local m = model(parent, "Deep5")
@@ -1363,7 +1353,7 @@ function CONFIG.buildDeep5(parent)
     CFrame.new(7, 0.64, 58) * CFrame.Angles(0, 0, math.rad(90)),
     C.white, Enum.Material.SmoothPlastic,
     { name = "Deep5WheelCentre", shape = Enum.PartType.Cylinder, query = false, refl = 0.2 })
-  -- paint-can arch over spawn(0,64)->board(24,46), midpoint (12,55)
+  -- paint-can arch over spawn(0,64)->plaza(24,40), midpoint (12,55)
   local pillars = { { 20.8, 57.8 }, { 11.8, 45.8 } } -- LOOP2 down-path
   for pi, pp in ipairs(pillars) do
     local band = pi == 1 and Color3.fromRGB(0,180,200) or Color3.fromRGB(226,52,44)
@@ -1428,7 +1418,7 @@ end
 -- read, but the verb itself is nowhere modeled and the left lane is
 -- dead space. Adds a COLOR LAB demo wall (primer -> painted split
 -- with roller stripe edge), ladder, scaffold, swatch fan, brush
--- rack, paint waterfall, lane dots spawn->board. Off-lane masses.
+-- rack, paint waterfall, lane dots spawn->plaza. Off-lane masses.
 function CONFIG.buildDeep6(parent)
   local m = model(parent, "Deep6")
   local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
@@ -1540,4 +1530,9 @@ function CONFIG.buildDeep6(parent)
     if i <= 4 then
       local bx = rx - 4.05 + (i - 1) * 2.7
       box(m, bx, 4.3, rz, 0.55, 3.1, 0.55, C.wood, Enum.Material.Wood, 0,
-        { name = "Deep6BrushHan
+        { name = "Deep6BrushHandle", query = false })
+      box(m, bx, 6.05, rz, 1.15, 0.55, 0.7, C.metal, Enum.Material.Metal, 0,
+        { name = "Deep6BrushFerrule", query = false, refl = 0.35 })
+      box(m, bx, 6.95, rz, 1.3, 1.3, 0.8, c, Enum.Material.Fabric, 0,
+        { name = "Deep6BrushBristle", query = false, refl = 0.25 })
+      box(m, bx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlast

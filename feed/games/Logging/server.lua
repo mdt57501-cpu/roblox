@@ -248,6 +248,14 @@ local CONFIG = {
 local R6 = { crews = {}, invites = {}, lastInvite = {}, outgoing = {},
 	declineUntil = {}, decorCount = 0, decorFolder = nil } -- R7 invite/decor state
 local R8 = { decor2Count = 0, weatherCount = 0, dayPhase = "golden" } -- R8, filled after R6 block
+CONFIG._heroFallbackLogged = {} -- crewB: orange warn spam -> white info, once per model/session
+function CONFIG.heroFallbackInfo(name, why)
+	local base = string.gsub(tostring(name or "hero"), "_v%d+$", "")
+	if CONFIG._heroFallbackLogged[base] then return end
+	CONFIG._heroFallbackLogged[base] = true
+	print("[hero] " .. base .. " " .. tostring(why or "unavailable")
+		.. " - part-built fallback in use (info only, once per session)")
+end
 
 
 ---------------------------------------------------------------- build helpers
@@ -863,11 +871,10 @@ do
 	end
 end
 
--- SPAWN-FIX: physical START board hold-E prompt (was sign only, no
--- prompt; client had no START button either) + modeled density framing
--- the spawn corridor (was red wall right / green slab left / no horizon).
+-- Bobby Jan 1: NO physical START/job board (clutter next to the
+-- START / TAKE A JOB tabs). Modeled density framing the spawn
+-- corridor stays; objective/trail already aim at pine/sawmill.
 do
-	local board = boardSign(-106, 5.4, 20, "START HERE\nChop pines - sell at SAWMILL", -16, 14)
 	-- TEXTURE PASS: ground variation, dirt path, plank grain, bark strips
 	for i = 0, 13 do
 		part(world, "GrassTint", Vector3.new(8 + (i % 3) * 3, 0.12, 6), Vector3.new(-128 + (i * 29) % 90, 0.14, -6 + (i * 17) % 62),
@@ -881,16 +888,23 @@ do
 		part(world, "WoodGrain", Vector3.new(5.6, 0.06, 0.3), Vector3.new(-112 + (i % 2) * 7, 0.45, 14 + math.floor(i / 2) * 3.4),
 			Color3.fromRGB(104, 74, 46), Enum.Material.Wood, nil, false)
 	end
-	local pr = Instance.new("ProximityPrompt")
-	pr.Name = "StartBoardPrompt"; pr.ActionText = "Start / quests"; pr.ObjectText = "Lumberjack board"
-	pr.KeyboardKeyCode = Enum.KeyCode.E; pr.HoldDuration = 0.6; pr.MaxActivationDistance = 15
-	pr.RequiresLineOfSight = false; pr.ClickablePrompt = true; pr.Parent = board
-	if pr.Triggered then pr.Triggered:Connect(function(player)
-		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if hrp and (hrp.Position - board.Position).Magnitude <= 22 then
-			State:FireClient(player, { kind = "toast", text = "START: Left Mouse chops the nearest pine (gold centre = CRIT). Carry logs south to the SAWMILL pad to sell. START button (right) opens quests." })
+	-- flat log-end inlay where the board stood: ankle-height
+	-- procedural detail, walk-over, corridor stays open
+	for i, r in ipairs({ 5.2, 3.9, 2.6 }) do
+		cyl(world, "PlazaLogInlay", 0.1, r * 2, Vector3.new(-106, 0.5 + i * 0.02, 20),
+			i % 2 == 0 and Color3.fromRGB(226, 196, 148) or Color3.fromRGB(172, 134, 90),
+			Enum.Material.Wood, false)
+	end
+	-- flat wood-chip edge strips flanking the spawn->sawmill lane:
+	-- procedural ground detail, ankle height, lane stays clear
+	for i = 0, 5 do
+		for _, sx in ipairs({ -124.5, -111.5 }) do
+			part(world, "LaneChipEdge", Vector3.new(1.6, 0.1, 3.4),
+				Vector3.new(sx, 0.42, 18 - i * 4.2),
+				i % 2 == 0 and Color3.fromRGB(150, 104, 62) or Color3.fromRGB(120, 82, 48),
+				Enum.Material.Ground, nil, false)
 		end
-	end) end
+	end
 	local function pine2(x, z, s)
 		cyl(world, "SpawnPineTrunk", 7 * s, 1.25 * s, Vector3.new(x, 3.5 * s, z),
 			Color3.fromRGB(96, 68, 44), Enum.Material.Wood, true)

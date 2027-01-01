@@ -1,139 +1,4 @@
- cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, rect) then kill(p) end
-			end
-		end
-	end
-	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, names, mod)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and names[p.Name] then
-				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
-				if h ~= 0 then kill(p) end
-			end
-		end
-	end
-	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
-	local function thinModels(root, mods)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				local mod = mods[c.Name]
-				if mod and not c:IsA("BasePart") then
-					local ps = partsOf(c)
-					if #ps > 0 then
-						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
-						if h ~= 0 then kill(c) end
-					end
-				else
-					walk(c)
-				end
-			end
-		end
-		walk(root)
-	end
-	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
-	local function signSiblings(part)
-		local out = { part }
-		local parent = part.Parent
-		if parent then
-			for _, c in ipairs(parent:GetChildren()) do
-				if c ~= part and c:IsA("BasePart")
-					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
-					local d = c.Position - part.Position
-					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
-						out[#out + 1] = c
-					end
-				end
-			end
-		end
-		return out
-	end
-	local function signPartsByText(root, texts)
-		local found, seen = {}, {}
-		if not root then return found end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and texts[d.Text] then
-				local anc = d.Parent
-				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
-				if anc and not seen[anc] then
-					seen[anc] = true
-					found[#found + 1] = anc
-				end
-			end
-		end
-		return found
-	end
-	local function killSignTexts(root, texts)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do kill(p) end
-		end
-	end
-	local function moveSignTexts(root, texts, dx, dz)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
-		end
-	end
-	-- duplicate back posters + default-name billboards (bin labels);
-	-- NPC speech bubbles are named and stay
-	local function killSignClutter(root)
-		if not root then return end
-		killNamed(root, { SignBackPoster = true })
-		for _, d in ipairs(root:GetDescendants()) do
+rs(root:GetDescendants()) do
 			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
 		end
 	end
@@ -334,7 +199,7 @@
 			"HUBCOMPACT %s removed=%d movedParts=%d partsInRect=%d rect=[%d,%d..%d,%d]",
 			tag, removed, movedParts, n, rect[1], rect[2], rect[3], rect[4]))
 	end
-	-- PIZZA: spawn (0,62) board (20,30) upgrades/shop (-30,30);
+	-- PIZZA: spawn (0,62) dining (20,30) upgrades/shop (-30,30);
 	-- trophy wall was x72 deep east, restaurant wings to x+-136
 	-- with bakery/florist + skyline city backdrop. Rect 124x140.
 	local RECT = { -62, -62, 62, 78 }
@@ -344,12 +209,12 @@
 		"Deep6Dressing", "Deep5Dressing", "Deep2Dressing", "Deep7Dressing", "FacadePass" }) do
 		killRoot(n) -- skyline city block + dressing/mini-prop passes
 	end
-	-- trophy display moves to a stand by the board (plaques + sign
+	-- trophy display moves to a stand by the dining corner (plaques + sign
 	-- + prompt); backing panel added below
 	moveNamed(hub, "R8TrophyPlaque", -28, 14)
 	moveSignTexts(hub, { ["TROPHY HALL"] = true }, -28, 14)
 	movePath("PizzaShopWorld/HubRestaurant/R8TrophyPromptAnchor", -28, 14)
-	-- one sign per station; menu keeps the center board only
+	-- one sign per station; menu keeps the center menu board only
 	killSignClutter(hub)
 	killSignTexts(hub, {
 		["TODAY"] = true, ["SHIFTS"] = true, ["PLEASE WAIT"] = true,
@@ -357,7 +222,7 @@
 		["MARGHERITA 26"] = true, ["SUPREME 42"] = true,
 		["NAPOLI"] = true, ["FORNO"] = true, ["HOST"] = true,
 		["MENU"] = true, ["OPEN"] = true, ["PIZZA"] = true,
-		["NOW HIRING"] = true, ["STAFF - SHIFT BOARD"] = true,
+		["NOW HIRING"] = true,
 		["GELATO"] = true, ["NAPKINS - PARMESAN"] = true,
 		["DELIVERY PICKUP"] = true, ["YOUR TROPHIES"] = true,
 		["STAFF ROOM"] = true, ["DELIVERY SCOOTER"] = true,

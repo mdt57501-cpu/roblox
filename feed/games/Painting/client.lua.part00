@@ -481,7 +481,7 @@ do
 	corner(shine, 3)
 end
 local coinsLabel = label(hud, "$0   Lv 1", UDim2.fromOffset(284, 30), UDim2.fromOffset(46, 6), 20)
-local jobLabel = label(hud, "Pick a job at the board", UDim2.fromOffset(320, 26), UDim2.fromOffset(12, 38), 15,
+local jobLabel = label(hud, "Tap TAKE A JOB to pick a job", UDim2.fromOffset(320, 26), UDim2.fromOffset(12, 38), 15,
 	Color3.fromRGB(210, 224, 232))
 local _, pctFill = bar(hud, UDim2.fromOffset(316, 16), UDim2.fromOffset(12, 66), Color3.fromRGB(120, 196, 120))
 local zoneLabel = label(hud, "", UDim2.fromOffset(320, 22), UDim2.fromOffset(12, 84), 13,
@@ -491,7 +491,7 @@ local loadSwatch = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = U
 corner(loadSwatch, 6)
 local _, loadFill = bar(hud, UDim2.fromOffset(196, 16), UDim2.fromOffset(46, 115), Color3.fromRGB(128, 152, 120))
 local loadLabel = label(hud, "load", UDim2.fromOffset(84, 24), UDim2.fromOffset(248, 110), 13)
-local objectiveLabel = label(hud, "Next: TAKE A JOB (bottom right) or hold E at the JOB BOARD", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
+local objectiveLabel = label(hud, "Next: tap TAKE A JOB (bottom right) to pick a job", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
 	Color3.fromRGB(255, 238, 200))
 -- CREW-A next-goal HUD (always visible): wet roller stripe that fills
 -- toward the cheapest unowned gear. Own look: sage stripe + drip end.
@@ -862,7 +862,7 @@ local function refreshTutorial()
 	tutText.Text = TUTORIAL[step]
 end
 
--- Direction marker pill: BOARD/SHOP at the hub, TRAY on site (the
+-- Direction marker pill: TRAY/PAINT on site only (the
 -- place you must find to dip). Clamps to screen edge, hides up close.
 local marker = make("Frame", { Size = UDim2.fromOffset(128, 30),
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -898,9 +898,7 @@ local function updateMarker()
 			tx, tz, text, color = best.x, best.z, "PAINT",
 				Color3.fromRGB(120, 230, 140)
 		end
-	elseif state.boardPos then
-		tx, tz, text, color = state.boardPos.x, state.boardPos.z, "JOB BOARD",
-			Color3.fromRGB(120, 196, 120)
+	-- hub: no marker -- jobs are TAKE A JOB UI only, no board
 	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1100,7 +1098,7 @@ end)
 setClose.MouseButton1Click:Connect(function() settingsPanel.Visible = false end)
 refreshSettingsUI()
 
-local jobsPanel, jobsList = makePanel("Job Board -- pick a job, we send you to the site", 620, 520)
+local jobsPanel, jobsList = makePanel("TAKE A JOB -- pick a job, we send you to the site", 620, 520)
 local shopPanel, shopList = makePanel("TrueCoat Paint Supply -- gear", 560, 480)
 local colorPanel, colorList = makePanel("Colors -- select, then DIP at the tray to load", 520, 480)
 local function closePanels()
@@ -1397,7 +1395,7 @@ local function refreshHUD()
 		elseif cheapest then
 			objectiveLabel.Text = "Next: " .. cheapestName .. " needs $" .. fmt(cheapest - state.coins) .. " more -- TAKE A JOB to earn." .. contractLine
 		else
-			objectiveLabel.Text = "Next: TAKE A JOB button (or hold E at the board) -- pick a job, we send you to the site." .. contractLine
+			objectiveLabel.Text = "Next: tap TAKE A JOB -- pick a job, we send you to the site." .. contractLine
 		end
 	end
 	finishBtn.Visible = state.job ~= nil
@@ -2031,4 +2029,6 @@ end)
 
 ---------------------------------------------------------------- REMOTES BIND
 local function bindRemotes()
-	local folder = (function() --
+	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+		-- Duplicate folders (stale place / script re-run) made
+		-- W

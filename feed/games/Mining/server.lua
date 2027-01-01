@@ -19,7 +19,7 @@
 	toast, red ring -- get out or shore the zone up with timber
 	support beams first. Drill is the late-game hold-to-bore tool (hold LEFT MOUSE on a
 	crack; no timing, heat-limited, no perfect chunks). Controls
-	standard: core verb = Left Mouse, hold-E = board/shop/exit signs.
+	standard: core verb = Left Mouse, hold-E = shop/exit signs.
 
 	Mixed tiers, either removable via CONFIG.EnabledTiers:
 	QUICK surface quarries (~5-7 min) + BIG deep cave systems
@@ -91,9 +91,21 @@ local CONFIG = {
 	TrophyHall = { PartCap = 340 },
 	Contracts = { DailyReward = 450, WeeklyReward = 2600 },
 	HubSpawn = Vector3.new(0, 3.2, 64),
-	BoardPos = { x = 16, z = 44 },
 	ShopPos = Vector3.new(-34, 4, 6), ShopBuyRadius = 40,
 }
+
+-- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
+-- print info ONCE per model name per session. Any hero/generated
+-- model rejection that falls back to the part-built version must
+-- route through here, never warn(). On CONFIG: local-register cap.
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
 
 -- Round 8 accessibility: every ore carries a shape name + marker
 -- geometry, so ore type never depends on color alone.
@@ -1135,15 +1147,15 @@ function R7.buildSeasonalDecor(parent)
 		box(sg, "SeasonalGiftRibbon2", 0.55, s + 0.12, s + 0.12, gp[1], s / 2 + 0.2, gp[2],
 			rgb(245, 196, 84), Enum.Material.Fabric, { ry = i * 14, shadow = false, decor = true })
 	end
-	-- pine wreath with gem studs on the contract board face
+	-- pine wreath with gem studs on the spawn arch post
 	for i = 0, 11 do
 		local a = i / 12 * math.pi * 2
-		ball(sg, "SeasonalWreath", 0.95, 0.95, 0.6, 16 + math.cos(a) * 2.3,
-			8.6 + math.sin(a) * 2.3, 44.95, i % 2 == 0 and rgb(62, 104, 66) or rgb(78, 124, 76),
+		ball(sg, "SeasonalWreath", 0.95, 0.95, 0.6, -11 + math.cos(a) * 2.3,
+			8.6 + math.sin(a) * 2.3, 64.95, i % 2 == 0 and rgb(62, 104, 66) or rgb(78, 124, 76),
 			Enum.Material.Grass, { shadow = false, decor = true })
 		if i % 3 == 0 then
-			ball(sg, "SeasonalWreathGem", 0.5, 0.5, 0.4, 16 + math.cos(a) * 2.3,
-				8.6 + math.sin(a) * 2.3, 45.35, gemCols[1 + i % 5], Enum.Material.Glass,
+			ball(sg, "SeasonalWreathGem", 0.5, 0.5, 0.4, -11 + math.cos(a) * 2.3,
+				8.6 + math.sin(a) * 2.3, 65.35, gemCols[1 + i % 5], Enum.Material.Glass,
 				{ transp = 0.15, refl = 0.5, shadow = false, decor = true })
 		end
 	end
@@ -1550,36 +1562,13 @@ local function buildHub()
 		{ porch = true, lamp = true, windows = { -9, 9 } })
 	building(hub, 78, 74, 180, 32, 20, 12, rgb(140, 200, 140), rgb(150, 96, 58), "TIMBER YARD OFFICE",
 		{ porch = true, windows = { -10, 10 } })
-	-- job board plaza
+	-- contract plaza (no physical board -- TAKE A JOB tab only, Bobby Jan 1)
 	local plaza = Instance.new("Model"); plaza.Name = "ContractPlaza"; plaza.Parent = hub
 	for i = 1, 18 do
 		local a = i / 18 * math.pi * 2
 		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
 			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
 			{ ry = rng:NextNumber(0, 360) })
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		box(plaza, "BoardPost", 0.9, 11, 0.9, 16 + s * 7.5, 5.5, 44, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-		wedge(plaza, "BoardBrace", 0.6, 5, 0.6, 16 + s * 7.5, 2.4, 45.8, rgb(84, 60, 40), Enum.Material.Wood, { rx = 42 })
-	end
-	box(plaza, "ContractBoard", 17, 8.5, 0.6, 16, 7.4, 44, rgb(106, 78, 52), Enum.Material.WoodPlanks, { collide = true })
-	for i = 0, 5 do
-		box(plaza, "BoardPlankLine", 17.1, 0.24, 0.66, 16, 3.8 + i * 1.45, 44, rgb(84, 60, 40), Enum.Material.Wood)
-	end
-	wedge(plaza, "BoardRoof", 19, 2.6, 4.4, 16, 13.0, 44, rgb(96, 64, 48), Enum.Material.WoodPlanks, { ry = 0 })
-	sign(plaza, "CONTRACTS", 11, 2.4, 16, 13.6, 45.6, 0, rgb(64, 44, 28), rgb(250, 232, 190))
-	-- pinned contract cards (colored by tier/ore)
-	local cardCols = { rgb(240, 228, 196), rgb(232, 214, 176), rgb(244, 236, 210) }
-	for i = 1, 8 do
-		local cx = 10.2 + (i - 1) % 4 * 3.9
-		local cy = 8.2 - math.floor((i - 1) / 4) * 3.4
-		box(plaza, "ContractCard", 3.1, 2.7, 0.16, cx, cy, 44.42, cardCols[(i % 3) + 1],
-			Enum.Material.SmoothPlastic, { rz = rng:NextNumber(-4, 4) })
-		ball(plaza, "CardPin", 0.34, 0.34, 0.34, cx, cy + 1.15, 44.55, rgb(196, 70, 60), Enum.Material.SmoothPlastic)
-		for ln = 1, 3 do
-			box(plaza, "CardLine", 2.3 - ln * 0.35, 0.2, 0.18, cx - 0.2, cy + 0.6 - ln * 0.55, 44.5,
-				rgb(90, 78, 64), Enum.Material.SmoothPlastic)
-		end
 	end
 	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
 	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
@@ -1591,12 +1580,7 @@ local function buildHub()
 	sign(hub, string.format("TODAY Coal %d - Copper %d - Gold %d - Gem %d",
 		prices.coal, prices.copper, prices.gold, prices.gem),
 		19, 2.6, 34, 7.4, 14.6, 0, rgb(48, 52, 58), rgb(255, 224, 150))
-	-- hold-E open prompts (Bobby standard) + click tutorial at spawn
-	local boardAnchor = box(plaza, "BoardAnchor", 2, 2, 2, 16, 4, 49,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-	prompt(boardAnchor, "Open contracts", "Contract board", 16, function(p)
-		R.OpenPanel:FireClient(p, "jobs")
-	end, 0.6)
+	-- hold-E shop prompt + click tutorial at spawn (jobs: TAKE A JOB tab)
 	local shopAnchor = box(hub, "ShopAnchor", 2, 2, 2, -34, 4, 16,
 		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
 	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
@@ -1608,11 +1592,7 @@ local function buildHub()
 		box(hub, "TutorialPost", 0.8, 9.0, 0.8, sx, 4.5, 54, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
 	end
 	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
-	-- painted ground arrows spawn -> contract board, ore-cart planters
-	for i = 0, 3 do
-		wedge(hub, "SpawnArrow", 1.7, 0.3, 2.3, 3 + i * 3.6, 0.48, 62 - i * 3.2,
-			rgb(245, 196, 84), Enum.Material.SmoothPlastic, { ry = 128 })
-	end
+	-- ore-cart planters flanking spawn
 	for _, sx in ipairs({ -10, 10 }) do
 		box(hub, "PlanterCart", 6.5, 1.8, 3, sx, 1.1, 68, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true })
 		for i = -2, 2 do
@@ -1909,7 +1889,7 @@ local function buildHub()
 		oreChunkModel(hub, kind, 20.5, 1.0, 44 + i * 4.2, 1.5, 9250 + i)
 	end
 	-- ROUND 6 detail wave: pennant bunting on the spawn arch, ore
-	-- display carts flanking the board lane, season dressing (flagged).
+	-- display carts flanking the lane, season dressing (flagged).
 	for i = -5, 5 do
 		local bx = i * 2.1
 		local sag = 12.9 - (1 - (i / 5) ^ 2) * 1.1
@@ -3163,7 +3143,7 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 			nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc,
 			locked = d.level < def.level, savedPct = savedPct,
 			bigFull = def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites,
-			pos = { x = CONFIG.BoardPos.x, z = CONFIG.BoardPos.z } })
+			})
 	end
 	local inst = d.instance
 	local jobState = nil
@@ -3198,7 +3178,7 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 		timber = d.timber, combo = d.combo, drill = d.up.drill, drillHeat = math.floor(d.drillHeat or 0),
 		walkSpeed = BOOT_SPEED[d.up.boots], pickName = PICK_NAME[d.up.pick] .. ((d.up.gilded or 0) > 0 and (" (Gilded x" .. d.up.gilded .. ")") or ""),
 		location = d.location, jobs = jobs, job = jobState, shop = shopList(d),
-		prices = prices, boardPos = CONFIG.BoardPos,
+		prices = prices,
 		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		hubPos = { x = CONFIG.HubSpawn.X, z = CONFIG.HubSpawn.Z },
 		sound = { vol = d.soundVol or 0.8, muted = d.soundMuted == true },
@@ -3277,13 +3257,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(enabledJobs()) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, kind = def.kind, ore = def.ore, oreName = def.ore, nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc, locked = false, pos = { x = CONFIG.BoardPos.x, z = CONFIG.BoardPos.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(enabledJobs()) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, kind = def.kind, ore = def.ore, oreName = def.ore, nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc, locked = false } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 64 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -3691,7 +3671,7 @@ local function foremanSay(inst, band)
 	end
 end
 local HUB_LINES = {
-	"Contracts are on the board. Coal Creek's the starter.",
+	"Contracts are in TAKE A JOB. Coal Creek's the starter.",
 	"Bunkhouse is open if you need a breather.",
 	"Assayer prices swing daily - check before you sell.",
 	"Shore the red-ring zones or the roof decides for you.",
@@ -3992,7 +3972,7 @@ local function onSwing(player, nodeId, weakIdx, power, aim)
 	local d = playerData[player]
 	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to swing your pick.") return end
 	local inst = d and d.instance
-	if not inst then toast(player, "Take a contract first - CONTRACTS button or hold E at the board.") return end
+	if not inst then toast(player, "Take a contract first - TAKE A JOB (top-left).") return end
 	if not finiteIndex(nodeId) or not finiteIndex(weakIdx) then toast(player, "Aim at a glowing crack, hold Left Mouse, release in the gold.") return end
 	if tick() - d.lastSwing < CONFIG.SwingCooldown then
 		if tick() - (d.lastSwingToast or 0) > 2.5 then d.lastSwingToast = tick(); toast(player, "Pick is still swinging - release in the gold, then swing again.") end
@@ -4942,7 +4922,7 @@ local function onPlayerAdded(player)
 					end
 				end
 			end
-			toast(player, waiting or "Welcome back to Copper Creek! CONTRACTS board has your work.")
+			toast(player, waiting or "Welcome back to Copper Creek! TAKE A JOB has your work.")
 		end
 		broadcastState(player)
 	end)
@@ -5085,7 +5065,7 @@ task.spawn(function()
 				entry.reactionUntil = tick() + 1.8; reacting = true
 				npcSay(entry, entry.owner and "Hey! Face is looking good."
 					or entry.role == "BunkMiner" and "Off shift? Table's free."
-					or "Hey! Board's got fresh contracts.", 2.8)
+					or "Hey! TAKE A JOB has fresh contracts.", 2.8)
 			end
 			if entry.bubble then -- speech bubble near players only, toggle on change
 				local show = entry.sayText and tick() >= (entry.sayAt or 0)
@@ -5612,38 +5592,11 @@ do
 end
 
 ---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
--- Contract-board plaza dressing (awning, queue ropes, lantern string),
+-- Plaza dressing (lantern string; board awning/queue removed Jan 1),
 -- street benches/planters, pickaxe rack, wheelbarrow, string lights.
 do
 	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
 	local D = { shadow = false, decor = true, query = false }
-	-- board plaza: striped awning over contract board (16,44)
-	for i = 0, 7 do
-		box(g, "D3BoardAwning", 2.05, 0.3, 5.6, 9.2 + i * 2.0, 12.6, 46.2,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric,
-			{ rx = 15, shadow = false, decor = true, query = false })
-		ball(g, "D3BoardScallop", 1.9, 0.9, 0.5, 9.2 + i * 2.0, 11.8, 48.8,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric, D)
-	end
-	for _, px in ipairs({ 8.6, 23.4 }) do
-		cyl(g, "D3BoardPole", 12.2, 0.5, px, 6.1, 48.6, rgb(96, 66, 40), Enum.Material.Wood, D)
-		ball(g, "D3BoardFinial", 0.9, 0.9, 0.9, px, 12.6, 48.6, rgb(245, 196, 84), Enum.Material.Metal, D)
-	end
-	-- queue ropes: posts + sagging rope segments toward spawn lane
-	for _, qx in ipairs({ 10, 22 }) do
-		for i = 0, 2 do
-			local qz = 52 + i * 6
-			cyl(g, "D3QueuePost", 3.2, 0.4, qx, 1.6, qz, rgb(80, 62, 48), Enum.Material.Metal, D)
-			ball(g, "D3QueueKnob", 0.65, 0.65, 0.65, qx, 3.4, qz, rgb(245, 196, 84), Enum.Material.Metal, D)
-			if i < 2 then
-				for sIdx = 0, 4 do
-					local t = sIdx / 4
-					box(g, "D3QueueRope", 0.34, 0.34, 1.6, qx, 3.1 - math.sin(t * math.pi) * 0.55,
-						qz + t * 6, rgb(196, 64, 52), Enum.Material.Fabric, D)
-				end
-			end
-		end
-	end
 	-- lantern string over plaza
 	for i = 0, 8 do
 		local t = i / 8
@@ -5764,7 +5717,7 @@ if false then -- hub-compact: DetailF pedestals/hanging signs OFF
 	local D = { shadow = false, decor = true, query = false }
 	local cols = { rgb(255,92,72), rgb(255,170,40), rgb(255,220,64),
 		rgb(64,200,110), rgb(32,190,205), rgb(170,110,255) }
-	-- F1: shaped-ore pedestals flanking spawn lane (left; board queue right)
+	-- F1: shaped-ore pedestals flanking spawn lane
 	local ores = { { "coal", rgb(52,52,60) }, { "copper", rgb(220,130,70) },
 		{ "gold", rgb(255,196,64) }, { "gem", rgb(90,225,255) } }
 	for i, ore in ipairs(ores) do
@@ -6027,7 +5980,7 @@ end)()
 	-- biggest facades first, cap for perf
 	table.sort(walls, function(a, b) return math.max(a.Size.X, a.Size.Z) * a.Size.Y > math.max(b.Size.X, b.Size.Z) * b.Size.Y end)
 	for _, wall in ipairs(walls) do
-		if dressed >= 36 then break end
+		if dressed >= 24 then break end -- perf cap (trim Jan 1)
 		dressed += 1
 		local s = wall.Size
 		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
@@ -6064,19 +6017,30 @@ end)()
 					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
 					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
 					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
-					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
-					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
-					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+					if side > 0 then -- mullions + sill: front face only (perf trim)
+						trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+						trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+						trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+					end
 				end
 			end
 		end
-		-- striped awning over the ground floor (front only)
+		-- striped awning ABOVE the ground-row windows (front only).
+		-- Was centred on the window row, cutting through the glass;
+		-- now sits over the window heads, skipped if it would hit
+		-- the sign band or the upper row. 5 wider slats (perf trim).
 		if s.Y >= 10 then
-			local slats = 7
-			for k = 0, slats - 1 do
-				local ox = (k - (slats - 1) / 2) * (W * 0.8 / slats)
-				trim(wall, W * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
-					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			local groundOy = -(rows - 1) / 2 * (s.Y / (rows + 0.9)) - 0.4
+			local awnOy = groundOy + 2.1 + 0.95
+			local ceilOy = s.Y / 2 - 2.6
+			if rows > 1 then ceilOy = math.min(ceilOy, groundOy + s.Y / (rows + 0.9) - 2.6) end
+			if awnOy < ceilOy then
+				local slats = 5
+				for k = 0, slats - 1 do
+					local ox = (k - (slats - 1) / 2) * (W * 0.8 / slats)
+					trim(wall, W * 0.8 / slats + 0.06, 0.22, 3.4, ox, awnOy,
+						front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+				end
 			end
 		end
 	end

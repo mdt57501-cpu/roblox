@@ -5,7 +5,7 @@
 	HOLD Left Mouse/touch to run the power meter, RELEASE in the gold
 	sweet zone for a PERFECT chunk-cracking hit. Click ore chunks
 	to pick them up, click the cart to load/send it. Drill = hold
-	Left Mouse on a crack when owned. Hold E at board/shop/exit.
+	Left Mouse on a crack when owned. Hold E at shop/exit. Jobs: TAKE A JOB tab.
 	Lighting follows location: warm dusk hub, bright quarry,
 	dark foggy cave. No external asset IDs.
 ]]
@@ -99,7 +99,10 @@ local R8C = { weatherDrops = {}, envClockAt = 0 } -- round 8 state in one local 
 R8C.mineScan = { at = -99, weak = {}, chunk = {} }
 function R8C.mineTarget(root)
 	if not (state and state.job and state.job.cartPos) then
-		return Vector3.new(16, 4, 44), "Contracts"
+		-- No job / no physical board: target = player, so trail,
+		-- marker and minimap dot collapse (dist gates hide them).
+		-- Objective text points at the TAKE A JOB tab instead.
+		return root and root.Position or Vector3.new(0, 4, 64), "TAKE A JOB"
 	end
 	local job = state.job
 	local cart = Vector3.new(job.cartPos.x, 4, job.cartPos.z)
@@ -360,7 +363,7 @@ objBar.AnchorPoint = Vector2.new(0.5, 0)
 R8C.stepChip = frame(objBar, 0.008, 0.16, 0.085, 0.68, rgb(255, 170, 40), 0)
 R8C.stepLabel = label(R8C.stepChip, "STEP 1", 0, 0, 1, 1, 13, rgb(70, 40, 6),
 	Enum.TextXAlignment.Center)
-local objLabel = label(objBar, "Pick a contract on the board.", 0.10, 0, 0.89, 1, 15, GOLD,
+local objLabel = label(objBar, "Pick a contract in TAKE A JOB.", 0.10, 0, 0.89, 1, 15, GOLD,
 	Enum.TextXAlignment.Center)
 objLabel.TextStrokeTransparency = 0.4
 -- progress bar
@@ -736,7 +739,7 @@ local warnLabel = label(gui, "", 0.25, 0.2, 0.5, 0.07, 30, rgb(255, 96, 70),
 warnLabel.TextStrokeTransparency = 0.25
 warnLabel.BackgroundColor3 = rgb(120, 30, 20); warnLabel.BackgroundTransparency = 0.1
 warnLabel.Visible = false
--- marker (board / shop / cart direction + distance)
+-- marker (crack / chunk / cart direction + distance)
 local markerLabel = label(gui, "", 0.4, 0.17, 0.2, 0.04, 15, CREAM, Enum.TextXAlignment.Center) -- R9
 local objectiveRing = Instance.new("Part") -- glowing objective ring (reference bar)
 objectiveRing.Name = "ObjectiveRing"; objectiveRing.Shape = Enum.PartType.Cylinder
@@ -1542,7 +1545,7 @@ local function beginCharge(screenPos, isTouch)
 	if state.location ~= "site" then
 		if tick() - (hubToastAt) > 3 then
 			hubToastAt = tick()
-			localToast("Click TAKE A JOB (or hold E at the board) and take a contract first.")
+			localToast("Click TAKE A JOB (top-left) and take a contract first.")
 		end
 		return
 	end
@@ -1823,10 +1826,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and state then
 		local target, text = R8C.mineTarget(root)
-		if not state.job and state.boardPos then
-			target = Vector3.new(state.boardPos.x, 6, state.boardPos.z)
-			text = "Contracts"
-		end
+		-- no board marker: hub target collapses to player (above)
 		local dist = math.floor((root.Position - target).Magnitude)
 		markerLabel.Text = dist > 14 and string.format("%s - %d studs", text, dist) or ""
 		markerLabel.Visible = markerLabel.Text ~= ""
@@ -1920,7 +1920,7 @@ end)
 	local map = frame(card, 0.08, 0.55, 0.84, 0.41, rgb(52, 96, 64), 0.05)
 	map.Name = "Minimap"
 	REF.mapDots = {}
-	for _, spec in ipairs({ { "board", rgb(255, 210, 80) }, { "shop", rgb(255, 140, 70) },
+	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
 			{ "player", rgb(255, 255, 255) }, { "target", rgb(90, 255, 140) } }) do
 		local dot = frame(map, 0.5, 0.5, 0.09, 0.16, spec[2], 0)
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1931,7 +1931,6 @@ end)
 		dot.Position = UDim2.new(math.clamp((x + 90) / 180, 0.04, 0.96), 0,
 			math.clamp((z + 30) / 120, 0.08, 0.92), 0)
 	end
-	mapPos(REF.mapDots.board, 16, 44)
 	mapPos(REF.mapDots.shop, -34, 14)
 	-- dialogue card (bottom centre): name chip + typewriter + next/skip
 	local dlg = frame(gui, 0.5, 0.78, 0.52, 0.15, rgb(16, 26, 48), 0.04)
@@ -1979,12 +1978,12 @@ end)
 	end)
 	skipBtn.MouseButton1Click:Connect(closeDialogue)
 	REF.npcs = {
-		{ name = "Foreman Gus", role = "Contract board", pos = Vector3.new(16, 3, 49),
-			lines = { "Morning! Board's got fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
+		{ name = "Foreman Gus", role = "Foreman", pos = Vector3.new(16, 3, 49),
+			lines = { "Morning! TAKE A JOB has fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
 				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
 				"Need hands? Open WORKERS and hire a crew. They'll follow your assign orders." } },
 		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
-			lines = { "Prices are on the board - square Coal, disc Copper, star Gold, diamond Gem.",
+			lines = { "Ore prices swing daily - square Coal, disc Copper, star Gold, diamond Gem.",
 				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
 		{ name = "Outfitter Cole", role = "Pick & Pack", pos = Vector3.new(-28, 3, 17.5),
 			lines = { "Better pick, bigger pack, faster boots - that's the ladder, friend.",
@@ -2036,7 +2035,7 @@ end)
 	list.ScrollBarThickness = 6; list.CanvasSize = UDim2.new(0, 0, 0, 0)
 	list.ZIndex = 11; list.Parent = panel
 	REF.workerPanel = panel
-	local stations = { "FOLLOW", "BOARD", "SHOP", "CART" }
+	local stations = { "FOLLOW", "PLAZA", "SHOP", "CART" }
 	function REF.refreshWorkers()
 		for _, c in ipairs(list:GetChildren()) do
 			if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
@@ -2215,7 +2214,7 @@ end)
 		local tgt0 = R8C.mineTarget(root)
 		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
 		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
-			or "Take a contract at the board") .. "  -  " .. dist0 .. "m"
+			or "Take a contract in TAKE A JOB")
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target = R8C.mineTarget(root)
 		mapPos(REF.mapDots.target, target.X, target.Z)
@@ -2254,14 +2253,14 @@ end)
 		-- followers to assigned stations + VISIBLE VERB: on a contract
 		-- FOLLOW crew swing the pick at the nearest crack (trail target),
 		-- CART crew bend-and-lift ore chunks toward the cart; at hub
-		-- stations they face the board/shop, pick shouldered, swaying.
+		-- stations they face the plaza/shop, pick shouldered, swaying.
 		local slot = 0
 		for name, h in pairs(REF.hired) do
 			slot += 1
 			if not h.model then h.model = workerModel(h.data) end
 			local dest, look
-			if h.station == "BOARD" then
-				dest = Vector3.new(12 + slot * 2.2, 0, 52); look = Vector3.new(16, 0, 44)
+			if h.station == "PLAZA" then
+				dest = Vector3.new(12 + slot * 2.2, 0, 52); look = Vector3.new(0, 0, 64) -- face spawn plaza
 			elseif h.station == "SHOP" then
 				dest = Vector3.new(-30 + slot * 2.2, 0, 20); look = Vector3.new(-34, 0, 6)
 			elseif h.station == "CART" and state and state.job and state.job.cartPos then

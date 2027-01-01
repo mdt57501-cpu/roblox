@@ -1,30 +1,4 @@
-p", 4.2, 2.2, 4.2, gp[1], 2.2, inst.spawnLocal.Z + gp[2],
-			rgb(128, 118, 106), Enum.Material.Ground)
-	end
-	for lvl = 0, 2 do
-		for i = 0, 2 - lvl do
-			cyl(folder, "TimberStack", 9, 1.05, 20, 0.75 + lvl * 0.95, inst.spawnLocal.Z - 30 + i * 1.15 + lvl * 0.55,
-				rgb(110, 82, 54), Enum.Material.Wood, { rz = 0 })
-		end
-	end
-	for _, fx in ipairs({ -12, 12 }) do
-		box(folder, "FlagPost", 0.35, 7, 0.35, fx, 3.5, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-		wedge(folder, "WarningFlag", 3.2, 1.7, 0.18, fx + 1.7, 6.2, inst.spawnLocal.Z - 14,
-			rgb(196, 84, 60), Enum.Material.Fabric, { ry = 0 })
-	end
-	local exitAnchor = box(folder, "SiteExitAnchor", 2, 2, 2, exitLocalX, 4, exitLocalZ,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-	prompt(exitAnchor, "Return to town (progress saved)", "Crew exit", 14, function(p)
-		if CONFIG.coopIsMember(inst, p) and leaveJobFn then leaveJobFn(p) end
-	end, 0.6)
-	-- foreman talk prompt
-	local fa = box(folder, "ForemanAnchor", 1, 1, 1,
-		inst.foremanPos.X - originX, 4.5, inst.foremanPos.Z,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-	prompt(fa, "Talk", "Foreman", 12, function(p)
-		if not CONFIG.coopIsMember(inst, p) then return end
-		toast(p, string.format("Foreman: Clear %s %d to %d%% for a +%d%% contract bonus. Aim for the glowing cracks, release in the gold!",
-			def.kind == "cave" and "Chamber" or "Zone", inst.bonusZone,
+ave" and "Chamber" or "Zone", inst.bonusZone,
 			CONFIG.BonusZonePct, math.floor((CONFIG.BonusPayMult - 1) * 100)))
 	end)
 	setOff(0, 0)
@@ -141,7 +115,7 @@ local function foremanSay(inst, band)
 	end
 end
 local HUB_LINES = {
-	"Contracts are on the board. Coal Creek's the starter.",
+	"Contracts are in TAKE A JOB. Coal Creek's the starter.",
 	"Bunkhouse is open if you need a breather.",
 	"Assayer prices swing daily - check before you sell.",
 	"Shore the red-ring zones or the roof decides for you.",
@@ -442,7 +416,7 @@ local function onSwing(player, nodeId, weakIdx, power, aim)
 	local d = playerData[player]
 	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to swing your pick.") return end
 	local inst = d and d.instance
-	if not inst then toast(player, "Take a contract first - CONTRACTS button or hold E at the board.") return end
+	if not inst then toast(player, "Take a contract first - TAKE A JOB (top-left).") return end
 	if not finiteIndex(nodeId) or not finiteIndex(weakIdx) then toast(player, "Aim at a glowing crack, hold Left Mouse, release in the gold.") return end
 	if tick() - d.lastSwing < CONFIG.SwingCooldown then
 		if tick() - (d.lastSwingToast or 0) > 2.5 then d.lastSwingToast = tick(); toast(player, "Pick is still swinging - release in the gold, then swing again.") end
@@ -1392,7 +1366,7 @@ local function onPlayerAdded(player)
 					end
 				end
 			end
-			toast(player, waiting or "Welcome back to Copper Creek! CONTRACTS board has your work.")
+			toast(player, waiting or "Welcome back to Copper Creek! TAKE A JOB has your work.")
 		end
 		broadcastState(player)
 	end)
@@ -1535,7 +1509,7 @@ task.spawn(function()
 				entry.reactionUntil = tick() + 1.8; reacting = true
 				npcSay(entry, entry.owner and "Hey! Face is looking good."
 					or entry.role == "BunkMiner" and "Off shift? Table's free."
-					or "Hey! Board's got fresh contracts.", 2.8)
+					or "Hey! TAKE A JOB has fresh contracts.", 2.8)
 			end
 			if entry.bubble then -- speech bubble near players only, toggle on change
 				local show = entry.sayText and tick() >= (entry.sayAt or 0)
@@ -2062,8 +2036,38 @@ do
 end
 
 ---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
--- Contract-board plaza dressing (awning, queue ropes, lantern string),
+-- Plaza dressing (lantern string; board awning/queue removed Jan 1),
 -- street benches/planters, pickaxe rack, wheelbarrow, string lights.
 do
 	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
-	local D = { shadow = false, decor = true, query = fals
+	local D = { shadow = false, decor = true, query = false }
+	-- lantern string over plaza
+	for i = 0, 8 do
+		local t = i / 8
+		local x = 6 + t * 20
+		local y = 13.4 - math.sin(t * math.pi) * 1.4
+		ball(g, "D3PlazaLantern", 1.15, 1.0, 1.15, x, y, 50,
+			({ rgb(255, 170, 60), rgb(255, 110, 90), rgb(110, 220, 170), rgb(120, 190, 255) })[i % 4 + 1],
+			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true })
+	end
+	-- street benches + planters (flanks, off lane)
+	for _, b in ipairs({ { -18, 28, 0 }, { 20, 24, 0 }, { -20, 62, 0 }, { 30, 64, 0 } }) do
+		box(g, "D3BenchSeat", 6.4, 0.45, 2.0, b[1], 1.7, b[2], rgb(160, 112, 68), Enum.Material.WoodPlanks, D)
+		box(g, "D3BenchBack", 6.4, 1.8, 0.35, b[1], 2.9, b[2] - 1.0, rgb(140, 96, 58), Enum.Material.WoodPlanks, D)
+		for _, s in ipairs({ -1, 1 }) do
+			box(g, "D3BenchLeg", 0.5, 1.6, 1.7, b[1] + s * 2.7, 0.8, b[2], rgb(80, 62, 48), Enum.Material.Metal, D)
+		end
+		cyl(g, "D3BenchPlanter", 1.5, 2.6, b[1] + 4.6, 0.75, b[2], rgb(200, 100, 60), Enum.Material.Concrete, D)
+		ball(g, "D3BenchShrub", 2.3, 1.7, 2.3, b[1] + 4.6, 2.1, b[2], rgb(64, 165, 92), Enum.Material.Grass, D)
+		for i = 1, 5 do
+			local a = i / 5 * math.pi * 2
+			ball(g, "D3BenchBloom", 0.55, 0.5, 0.55, b[1] + 4.6 + math.cos(a) * 0.95, 2.6,
+				b[2] + math.sin(a) * 0.95,
+				({ rgb(255, 90, 120), rgb(255, 190, 40), rgb(255, 255, 255) })[i % 3 + 1],
+				Enum.Material.SmoothPlastic, D)
+		end
+	end
+	-- pickaxe rack by outfitters front (-34, front z=14)
+	do
+		local rx, rz = -44, 17
+		box(g, "D3RackB

@@ -665,7 +665,7 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: TAKE A JOB (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
+local banner = label(gui, "START: tap TAKE A JOB (top) to pick a shift. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
 -- CREW-A next-goal HUD (always visible): order-ticket stub under the
 -- top bar, perforated edge + red stamp line. Own look, not a gloss pill.
 do
@@ -718,12 +718,11 @@ showToastRef = showToast
 -- Controls standard (always visible): Left Mouse = core verb, hold E =
 -- shift/teleport prompt, mobile tap = same buttons/prompts.
 local controlsLbl = label(gui,
-	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD E at board: start shift    Scooters are parked decoration    Tap works on mobile",
+	"LEFT MOUSE: toss / sauce / cheese / toppings / oven    TAKE A JOB: start shift    HOLD E at prompts    Scooters are parked decoration    Tap works on mobile",
 	UDim2.new(0, 760, 0, 28), UDim2.new(0.5, -380, 1, -36), 13, CREAM, Enum.TextXAlignment.Center)
 function refreshControlsText()
-	controlsLbl.Text = "LEFT MOUSE: toss / sauce / cheese / toppings / oven    HOLD "
-		.. settings.promptKey .. " at board: start shift    HOLD " .. settings.promptKey
-		.. " -- scooters parked, no riding    Tap works on mobile"
+	controlsLbl.Text = "LEFT MOUSE: toss / sauce / cheese / toppings / oven    TAKE A JOB: start shift    HOLD "
+		.. settings.promptKey .. " at prompts    Scooters parked, no riding    Tap works on mobile"
 end
 controlsLbl.BackgroundColor3 = Color3.fromRGB(46, 34, 28)
 controlsLbl.BackgroundTransparency = 0.25; controlsLbl.ZIndex = 15
@@ -1494,7 +1493,7 @@ local function rebuildHelp()
 		"6. BOX + SERVE: fold the >> flap next (numbered 1-4), fast and clean, then serve from the pass.",
 		"QUEUE: tickets drain patience (faster in a RUSH, but tips boost). Delivery orders tip more with the scooter upgrade.",
 		"SHIFTS: QUICK shifts run ~4-8 min; BIG catering ~34-42 min. LEAVE saves progress - retake the same shift to resume at the exact pizza.",
-		"CONTROLS: Left Mouse does everything on the pizza (toss, drag sauce/cheese, click toppings, oven buttons). HOLD E at the shift board starts a shift; clicking the board (or SHIFTS) lets you choose. Mobile: tap the same buttons and prompt.",
+		"CONTROLS: Left Mouse does everything on the pizza (toss, drag sauce/cheese, click toppings, oven buttons). Tap TAKE A JOB to choose and start a shift; hold E at prompts. Mobile: tap the same buttons and prompt.",
 		"SETTINGS: sound, UI/text size, calm + reduced motion, high contrast, shape icons, prompt key (E/F/Q), detail distance - saved to your account. TROPHIES shows goals/collections; hold your prompt key at the east-wall lectern to put your cups on the Trophy Wall.",
 		"Walking around does nothing to a pizza. Your hands do: aim, timing, focus.",
 	}
@@ -1569,7 +1568,7 @@ local function rebuildSettings()
 		settingsRows[i] = b
 		b.MouseButton1Click:Connect(function() playSound("ui_click"); row.action(); rebuildSettings() end)
 	end
-	local note = label(settingsScroll, "Settings save to your account. Controls: Left Mouse / tap does the pizza work, hold your prompt key at the board starts a shift.",
+	local note = label(settingsScroll, "Settings save to your account. Controls: Left Mouse / tap does the pizza work, TAKE A JOB starts a shift, hold your prompt key at prompts.",
 		UDim2.new(1, -8, 0, 64), UDim2.new(0, 0, 0, 0), 15, INK)
 	note.LayoutOrder = 13
 end
@@ -1696,7 +1695,7 @@ local function refresh()
 		banner.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
-			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / TAKE A JOB to choose. Quick ~4-8 min, Big ~34-42.")
+			or "Tap TAKE A JOB to choose a shift and start. Quick ~4-8 min, Big ~34-42."
 		local nextUnlock = ""
 		for _, s in ipairs(state.shifts or {}) do
 			if s.locked then nextUnlock = "   Next unlock: " .. s.name .. " at level " .. s.level; break end
@@ -1832,4 +1831,5 @@ local function applyLayout(compact)
 		shopBtn.Size = UDim2.new(0, 150, 0, 42); shopBtn.Position = UDim2.new(1, -410, 0, 8)
 		helpBtn.Size = UDim2.new(0, 150, 0, 42); helpBtn.Position = UDim2.new(1, -250, 0, 8)
 		leaveBtn.Size = UDim2.new(0, 90, 0, 42); leaveBtn.Position = UDim2.new(1, -100, 0, 8)
-		bann
+		banner.Size = UDim2.new(0.72, 0, 0, 44); banner.Position = UDim2.new(0.14, 0, 0, 130)
+		progressLbl.Position = UDi

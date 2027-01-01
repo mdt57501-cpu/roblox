@@ -1,4 +1,10 @@
- d.soundMuted, settings = d.settings,
+Milestone(d)),
+		objective = objective,
+		objectivePos = { x = objectivePos.X, y = objectivePos.Y, z = objectivePos.Z },
+		nearTree = select(2, nearestTreePos(player, d, nil)) <= 13,
+		swingStreak = d.swingStreak or 0,
+		lifetime = d.lifetime, collection = d.collection, collectionTotal = speciesCount(d),
+		soundVolume = d.soundVolume, soundMuted = d.soundMuted, settings = d.settings,
 		vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 truck
 		r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
 		r8 = R8.stateFor and R8.stateFor(player) or nil, -- round 8 trophy summary
@@ -2219,13 +2225,4 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		if nowS - (d.lastSliceAt or 0) < 3 then
 			if nowS - (d.lastSliceToastAt or -10) >= 2.5 then
 				d.lastSliceToastAt = nowS
-				toast(player, "Blade is resetting - one moment")
-			end
-			return
-		end
-		local root = hrpOf(player)
-		if not root then return end
-		local humL = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if not humL or humL.Health <= 0 then return end
-		if d.carry <= 0 then toast(player, "Chop some logs first, then slice them here") return end
-		loca
+				toast(player, "Blad
