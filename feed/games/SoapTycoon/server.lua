@@ -308,7 +308,8 @@ end
 -- ---------- world ----------
 local world = Instance.new("Folder"); world.Name = "SoapWorld"; world.Parent = WS
 -- ground + plaza (vibrant, textured by pattern)
-box(world,"Ground",560,2,420,0,-1,10,C(84,200,96),Enum.Material.Grass,{collide=true})
+box(world,"Ground",380,2,300,0,-1,0, -- hub-compact: was 560x420 (plots at +-135 kept)
+	C(84,200,96),Enum.Material.Grass,{collide=true})
 -- DEEP ROUND ground: mowing bands across the whole field (subtle two
 -- greens), deterministic speckle patches, stone paths plaza->each
 -- plot gate with edging + hedges, plaza trim. Flat slab is gone.
@@ -341,13 +342,13 @@ for _,px in ipairs({-135,-45,45,135}) do -- path plaza -> plot gate
 	end
 	lantern(world,px-10,0,66,PAL.sunny); lantern(world,px+10,0,66,PAL.teal)
 end
-for i=-13,13 do for j=-2,2 do
+for i=-6,6 do for j=-2,2 do -- hub-compact plaza 130 wide, was 270
 	local c = ((i+j)%2==0) and PAL.cream or C(255,214,165)
 	box(world,"PlazaTile",9.6,0.35,9.6,i*10,0.18,86+j*10,c,Enum.Material.Marble,{collide=true})
 end end
-box(world,"PlazaTrimF",272,0.55,2.4,0,0.3,63.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
-box(world,"PlazaTrimB",272,0.55,2.4,0,0.3,108.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
-for i=-6,6 do if i~=0 then -- plaza planters between tiles and stalls
+box(world,"PlazaTrimF",132,0.55,2.4,0,0.3,63.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
+box(world,"PlazaTrimB",132,0.55,2.4,0,0.3,108.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
+for i=-3,3 do if i~=0 then -- hub-compact: fewer planters, clear paths
 	local px=i*19
 	box(world,"PlazaPlanterBox",7,1.7,3,px,0.85,68,PAL.coral,Enum.Material.Brick,{collide=true})
 	box(world,"PlazaPlanterSoil",6.6,0.4,2.6,px,1.8,68,C(110,72,44),Enum.Material.Ground)
@@ -358,11 +359,11 @@ for i=-6,6 do if i~=0 then -- plaza planters between tiles and stalls
 		ellip(world,"PlazaLeaf",0.8,0.3,0.45,px-2.2+f*1.3,2.9,68.3,C(64,190,96),Enum.Material.Grass,{yaw=35})
 	end
 end end
-box(world,"Sidewalk",560,0.42,6,0,0.22,110,C(205,200,190),Enum.Material.Concrete,{collide=true})
+box(world,"Sidewalk",380,0.42,6,0,0.22,110,C(205,200,190),Enum.Material.Concrete,{collide=true})
 for i=-26,26 do box(world,"SidewalkJoint",0.35,0.46,6,i*10.5,0.24,110,C(165,158,146),Enum.Material.Concrete) end
-box(world,"Road",560,0.3,18,0,0.16,122,PAL.dark,Enum.Material.Asphalt,{collide=true})
-box(world,"CurbF",560,0.65,1.1,0,0.34,113.4,C(180,174,162),Enum.Material.Concrete,{collide=true})
-box(world,"CurbB",560,0.65,1.1,0,0.34,130.6,C(180,174,162),Enum.Material.Concrete,{collide=true})
+box(world,"Road",380,0.3,18,0,0.16,122,PAL.dark,Enum.Material.Asphalt,{collide=true})
+box(world,"CurbF",380,0.65,1.1,0,0.34,113.4,C(180,174,162),Enum.Material.Concrete,{collide=true})
+box(world,"CurbB",380,0.65,1.1,0,0.34,130.6,C(180,174,162),Enum.Material.Concrete,{collide=true})
 for i=-26,26 do box(world,"RoadLine",5,0.38,0.8,i*10,0.2,122,PAL.sunny,Enum.Material.SmoothPlastic) end
 -- fountain with bubbles
 cyl(world,"FountainBasin",9,2.2,0,1.1,86,PAL.sky,Enum.Material.Marble,{roll=0,collide=true})
@@ -400,20 +401,6 @@ for i=1,5 do local hx=-16+i*8 -- hanging caged lanterns under beam
 end
 for i=1,7 do ellip(world,"ArchBubble",1.05,1.05,1.05,-18+i*6,21.6+(i%2)*0.7,66,
 	C(215,250,255),Enum.Material.Glass,{transparency=0.35}) end
--- plaza stalls / horizon fill
-local stallCols = {{PAL.coral,PAL.white},{PAL.teal,PAL.sunny},{PAL.pink,PAL.white},{PAL.purple,PAL.mint},{PAL.orange,PAL.white},{PAL.sky,PAL.pink}}
-for i=1,6 do
-	local x = -150 + (i-1)*60; local z = 58
-	if math.abs(x) > 30 then
-		box(world,"StallCounter",16,4,6,x,2,z,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
-		box(world,"StallBack",16,9,1,x,4.5,z+5,stallCols[i][1],Enum.Material.WoodPlanks,{collide=true})
-		for _,dx in ipairs({-7.5,7.5}) do cyl(world,"StallPost",0.35,11,x+dx,5.5,z-3,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
-		awning(world,x,11.4,z,18,stallCols[i][1],stallCols[i][2],0)
-		soapStack(world,x-4,4.1,z,4); bottle(world,x+3,4.1,z,stallCols[i][1],1.2); bottle(world,x+5,4.1,z-1,PAL.sky,1)
-		npc(world,x, z+2.5, stallCols[i][1], PAL.navy, C(255,205,160), PAL.dark, stallCols[i][2])
-		lantern(world,x-10,0,z-6,stallCols[i][1])
-	end
-end
 -- (tree rows live with the city/street builders below)
 local function cityBuilding(x,z,w,d,h,col,roofCol,gabled,seed)
 	-- DEEP ROUND city: upright facade, plinth, pilasters, floor bands,
@@ -485,43 +472,7 @@ local function cityBuilding(x,z,w,d,h,col,roofCol,gabled,seed)
 end
 local cityCols = {C(255,170,195),C(150,210,245),C(255,215,140),C(165,235,190),C(255,175,150),C(195,175,250)}
 local roofCols = {PAL.navy,C(190,80,70),C(40,140,140),C(120,80,170)}
-for i=1,8 do
-	local x=-227.5+(i-1)*65; local h=30+(i%4)*8
-	cityBuilding(x,-132,34,26,h,cityCols[(i%6)+1],roofCols[(i%4)+1],i%2==0,i)
-end
-for i=1,6 do -- second, taller row behind for depth
-	local x=-200+(i-1)*80
-	cityBuilding(x,-178,42,30,52+(i%3)*12,cityCols[((i+2)%6)+1],roofCols[((i+1)%4)+1],i%2==1,i+3)
-end
--- park strip between plots and city: pond, path, benches, beds
-for i=0,16 do box(world,"ParkPathSlab",7,0.34,5,-208+i*26,0.2,-72,
-	(i%2==0) and C(238,226,200) or C(224,208,180),Enum.Material.Slate,{collide=true}) end
-for _,px in ipairs({-90,0,90}) do
-	cyl(world,"PondRim",13,0.8,px,0.4,-84,C(220,210,192),Enum.Material.Slate,{roll=0,collide=true})
-	cyl(world,"PondWater",11.8,0.55,px,0.72,-84,C(110,215,250),Enum.Material.Glass,{roll=0})
-	for i=1,5 do ellip(world,"LilyPad",2.2,0.35,2.2,px+math.sin(i*2.2)*6.5,1.05,-84+math.cos(i*2.2)*6.5,
-		C(64,190,96),Enum.Material.Grass) end
-	for i=1,3 do ellip(world,"PondFlower",0.9,0.6,0.9,px+math.sin(i*2.9)*5,1.35,-84+math.cos(i*2.9)*5,
-		PAL.pink,Enum.Material.SmoothPlastic) end
-	for _,dx in ipairs({-17,17}) do
-		box(world,"ParkBench",8,0.7,2.6,px+dx,1.6,-72,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
-		box(world,"ParkBenchBack",8,0.55,0.5,px+dx,3.3,-73.3,PAL.darkwood,Enum.Material.Wood)
-		for _,lx in ipairs({-3.2,3.2}) do box(world,"ParkBenchLeg",0.7,1.6,2.2,px+dx+lx,0.8,-72,PAL.dark,Enum.Material.Metal) end
-	end
-	lantern(world,px-14,0,-66,PAL.sunny); lantern(world,px+14,0,-66,PAL.teal)
-end
-for i=1,10 do tree(world,-225+i*48,-60,1.05+(i%3)*0.16,C(58,190,92)) end
-for i=1,8 do
-	local fx=-196+i*52
-	box(world,"ParkFlowerBed",16,0.9,4,fx,0.45,-64,C(110,72,44),Enum.Material.Ground,{collide=true})
-	for f=1,7 do
-		cyl(world,"ParkStem",0.15,1.9,fx-6.6+f*1.9,1.85,-64,C(52,170,80),Enum.Material.Grass,{roll=0})
-		ellip(world,"ParkFlower",1.15,0.6,1.15,fx-6.6+f*1.9,3,-64,
-			({PAL.pink,PAL.sunny,PAL.coral,PAL.purple})[((i+f)%4)+1],Enum.Material.SmoothPlastic)
-	end
-end
-for i=1,15 do tree(world,-245+i*33,-104,0.95+(i%3)*0.18,C(58,190,92)) end
-for i=1,16 do -- street trees along the road, in planters
+for i=1,8 do -- hub-compact: fewer street trees/planters
 	local x=-240+i*30
 	box(world,"StreetPlanter",6,1.5,6,x,0.75,136,PAL.coral,Enum.Material.Brick,{collide=true})
 	tree(world,x,136,0.9+(i%3)*0.15,C(58,190,92))
@@ -1522,6 +1473,7 @@ print("[SoapTycoon] server ready, plots=4 stations="..#STATIONS)
 
 -- ===== DEEP-G detail loops x3 (shared plaza, non-collide, no query) =====
 ;(function()
+	if true then return end -- hub-compact: DEEP-G plaza clutter OFF
 	local world = WS:FindFirstChild("SoapWorld") or WS
 	local g = Instance.new("Model"); g.Name = "DeepGPlaza"; g.Parent = world
 	local n0 = 0
@@ -1582,6 +1534,7 @@ end)()
 
 -- ===== DEEP-H detail loops x3 (shared plaza; start plot untouched) =====
 ;(function()
+	if true then return end -- hub-compact: DEEP-H plaza clutter OFF
  local world=WS:FindFirstChild("SoapWorld") or WS
  local g=Instance.new("Model"); g.Name="DeepHPlaza"; g.Parent=world
  -- H1 bubble fountain west plaza: tiered basins, falling bubble streams
@@ -1644,6 +1597,7 @@ end)()
   for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do
    local char=pl.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
    if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,86) end end end end)
+ if true then return end -- hub-compact: DeepI stalls/truck/lamps OFF (fall rescue above kept)
  -- I1 delivery truck west plaza: cab, box body, soap mural bars, wheels, ramp
  -- Jan 1 verified: decoration only -- no seat/prompt/drive on this truck
  -- (only prompts in file: Sell counter + station Buy pads).

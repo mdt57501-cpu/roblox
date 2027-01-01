@@ -1402,8 +1402,12 @@ print("[SoapTycoon] client ready")
 	end
 	local function placeChevron(wings, p, tgt, transp)
 		local base = CFrame.lookAt(p, Vector3.new(tgt.X, p.Y, tgt.Z))
-		wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
-		wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		-- lookAt base: -Z at target, +Z back at player. Wing centres
+		-- sit +Z (rear) and yaw signs put the meeting tip at ~(0,-0.62)
+		-- front-centre; the old -0.16/+42 pairing met at the rear and
+		-- the chevron pointed BACK at the player (PW fix, same class).
+		wings[1].CFrame = base * CFrame.new(-0.74, 0, 0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		wings[2].CFrame = base * CFrame.new(0.74, 0, 0.16) * CFrame.Angles(0, math.rad(42), 0)
 		wings[1].Transparency = transp; wings[2].Transparency = transp
 	end
 	local eHeldAt, nearNpc = nil, nil

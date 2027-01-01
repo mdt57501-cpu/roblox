@@ -92,6 +92,45 @@ local textScale, reducedFx, highContrast = 1, false, false -- accessibility (per
 local reducedMotion, promptDisplay = false, "both" -- round 8 (persisted)
 local weatherOn = false -- round 8 rain/dust flag from state
 local R8C = { weatherDrops = {}, envClockAt = 0 } -- round 8 state in one local (register headroom)
+-- Step-aware objective target: cart ONLY when backpack/cart is full
+-- (load/send steps); otherwise nearest loose chunk (pickup step) or
+-- nearest glowing crack. Was always the cart, so the trail/marker
+-- pointed back at the cart/entry while mining. Scan cached 1s.
+R8C.mineScan = { at = -99, weak = {}, chunk = {} }
+function R8C.mineTarget(root)
+	if not (state and state.job and state.job.cartPos) then
+		return Vector3.new(16, 4, 44), "Contracts"
+	end
+	local job = state.job
+	local cart = Vector3.new(job.cartPos.x, 4, job.cartPos.z)
+	if (job.cartLoad or 0) >= (job.cartCap or 1e9)
+		or (job.backpack or 0) >= (job.packCap or 1e9) then
+		return cart, "Cart"
+	end
+	local now = os.clock()
+	if now - R8C.mineScan.at >= 1 then
+		R8C.mineScan.at, R8C.mineScan.weak, R8C.mineScan.chunk = now, {}, {}
+		for _, d in ipairs(Workspace:GetDescendants()) do
+			if d:IsA("BasePart") and d.Transparency < 0.9 then
+				if d:GetAttribute("weakIdx") then
+					R8C.mineScan.weak[#R8C.mineScan.weak + 1] = d.Position
+				elseif d:GetAttribute("chunkId") then
+					R8C.mineScan.chunk[#R8C.mineScan.chunk + 1] = d.Position
+				end
+			end
+		end
+	end
+	local list = ((job.loose or 0) > 0 and (job.backpack or 0) == 0)
+		and R8C.mineScan.chunk or R8C.mineScan.weak
+	local label = list == R8C.mineScan.chunk and "Chunk" or "Crack"
+	local best, bestD2 = nil, nil
+	for _, p in ipairs(list) do
+		local d2 = root and ((p.X - root.Position.X) ^ 2 + (p.Z - root.Position.Z) ^ 2) or 0
+		if not bestD2 or d2 < bestD2 then best, bestD2 = p, d2 end
+	end
+	if best then return Vector3.new(best.X, 4, best.Z), label end
+	return cart, "Cart"
+end
 
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 ---------------------------------------------------------------- SOUND HOOKS
@@ -1766,11 +1805,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and state then
-		local target, text
-		if state.job then
-			target = Vector3.new(state.job.cartPos.x, 4, state.job.cartPos.z)
-			text = "Cart"
-		else
+		local target, text = R8C.mineTarget(root)
+		if not state.job and state.boardPos then
 			target = Vector3.new(state.boardPos.x, 6, state.boardPos.z)
 			text = "Contracts"
 		end
@@ -1933,27 +1969,4 @@ end)
 		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
 			lines = { "Prices are on the board - square Coal, disc Copper, star Gold, diamond Gem.",
 				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
-		{ name = "Outfitter Cole", role = "Pick & Pack", pos = Vector3.new(-28, 3, 17.5),
-			lines = { "Better pick, bigger pack, faster boots - that's the ladder, friend.",
-				"Gilded trim if you're feeling fancy. It does nothing but shine. Shine matters." } },
-	}
-	-- worker hire/manage panel: tabs + search + cards
-	REF.candidates = {
-		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 180 },
-		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 260 },
-		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 420 },
-		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 210 },
-		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 130 },
-		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 300 },
-	}
-	local panel = frame(gui, 0.5, 0.5, 0.68, 0.78, PANEL, 0.03)
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Name = "WorkersPanel"; panel.Visible = false; panel.ZIndex = 10
-	R8C.awning(panel, rgb(34, 158, 92), rgb(255, 248, 232))
-	label(panel, "WORKERS - hire, assign, fire", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
-	button(panel, "CLOSE", 0.86, 0.015, 0.12, 0.06, rgb(196, 64, 52),
-		function() panel.Visible = false; R8C.syncBackdrop() end)
-	REF.workerTab = "ALL"; REF.workerSearch = ""
-	local tabBtns = {}
-	for i, tab in ipairs({ "ALL", "Miner", "Hauler", "Sorter", "HIRED" }) do
-		local b = button(panel, tab:upper(), 0.03 + (i - 1) * 0.
+		{ name = "Outfitter Cole", role

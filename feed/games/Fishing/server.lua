@@ -3688,41 +3688,6 @@ do
 -- with hold-E prompt beside spawn. No new PointLights (lamp cap).
 do
 	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
-	palm(-17, -36, 0.8, 1.05, g); palm(13, -45, -0.8, 1.0, g) -- R9 clear of dock approach
-	palm(-22, -16, 0.6, 0.9, g); palm(24, -14, -0.6, 0.95, g)
-	crate(-13.5, 0.95, -31, 2.7, 12); crate(-10.8, 0.95, -30.4, 2.5, -8)
-	crate(13.5, 0.95, -31, 2.7, -14)
-	barrel(-15.5, 1.5, -27); barrel(15.5, 1.5, -27, Color3.fromRGB(90, 130, 170))
-	bench(-11, -22, 90); bench(11, -22, -90)
-	lamp(-8.5, 0, -33, nil, false); lamp(8.5, 0, -33, nil, false)
-	local function rowboat(x, z, yaw, hullCol)
-		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw), 0)
-		local function bp(name, size, off, col, mat, shape, rot)
-			local cf = base * CFrame.new(off)
-			if rot then cf = cf * CFrame.Angles(math.rad(rot.X), math.rad(rot.Y), math.rad(rot.Z)) end
-			local p = part(g, name, size, cf.Position, col, mat or Enum.Material.WoodPlanks, false, 0, nil, shape)
-			p.CFrame = cf; return p
-		end
-		bp("R9BoatHull", Vector3.new(4.6, 1.7, 11), Vector3.new(0, 0.4, 0), hullCol)
-		bp("R9BoatBow", Vector3.new(4.6, 1.7, 3.4), Vector3.new(0, 0.55, -6.6), hullCol, nil, nil, Vector3.new(0, 180, 0))
-		bp("R9BoatRim", Vector3.new(5.0, 0.4, 11.4), Vector3.new(0, 1.35, 0), WOOD_DARK)
-		for _, sz in ipairs({ -3.2, 0, 3.2 }) do bp("R9BoatSeat", Vector3.new(4.0, 0.35, 1.1), Vector3.new(0, 1.15, sz), WOOD_LIGHT) end
-		bp("R9BoatMast", Vector3.new(0.32, 9, 0.32), Vector3.new(0, 5.4, -1), WOOD_DARK, Enum.Material.Wood)
-		bp("R9BoatSail", Vector3.new(0.16, 6.4, 4.6), Vector3.new(0, 6.2, 1.2), CREAM, Enum.Material.Fabric)
-		bp("R9BoatFlag", Vector3.new(0.14, 1.0, 1.9), Vector3.new(0, 9.6, -0.1), Color3.fromRGB(232, 82, 70), Enum.Material.Fabric)
-	end
-	rowboat(-19, -6, 24, Color3.fromRGB(70, 130, 170))
-	rowboat(20, -2, -30, Color3.fromRGB(196, 92, 66))
-	for _, b in ipairs({ { -15, 6 }, { 16, 10 }, { -24, -20 }, { 26, -24 } }) do
-		ball(g, "R9Buoy", Vector3.new(1.5, 1.5, 1.5), Vector3.new(b[1], -0.7, b[2]),
-			Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
-		cyl(g, "R9BuoyTop", 1.1, 0.4, Vector3.new(b[1], 0.35, b[2]), CREAM, Enum.Material.Metal, false)
-	end
-	-- horizon: island + sailboats so the pier does not end at a flat wall
-	ball(g, "R9Island", Vector3.new(70, 13, 30), Vector3.new(-72, -2, 168), Color3.fromRGB(86, 150, 96), Enum.Material.Grass, false)
-	ball(g, "R9IslandPeak", Vector3.new(38, 20, 24), Vector3.new(-78, 2, 174), Color3.fromRGB(70, 132, 84), Enum.Material.Grass, false)
-	rowboat(58, 132, -18, Color3.fromRGB(240, 240, 235))
-	rowboat(-52, 118, 32, Color3.fromRGB(90, 160, 190))
 	-- physical START board + hold-E prompt (mirrors START FISHING button)
 	boardSign(7.5, 5.2, -19, "START FISHING\nGold marker = glowing spot\nHold Left Mouse to cast!", Color3.fromRGB(170, 255, 200), -14, 10)
 	local anchor = part(world, "StartBoardAnchor", Vector3.new(2, 2, 2), Vector3.new(7.5, 3, -17.5),
@@ -6552,7 +6517,7 @@ end
 ---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
 -- Horizon beach huts + hot-air balloon, pier-rail pennant strings,
 -- spot-side flower pots (off pads), crab models on the sand.
-do
+if false then -- hub-compact: DetailF mini props OFF
 	local cols = { Color3.fromRGB(255, 110, 90), Color3.fromRGB(90, 200, 230),
 		Color3.fromRGB(255, 200, 80), Color3.fromRGB(120, 220, 160), Color3.fromRGB(255, 140, 190) }
 	-- colourful beach huts on both shores (horizon dressing)
@@ -6861,7 +6826,7 @@ end
 print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. " NPCs")
 
 -- ===== DEEP-G detail loops x3 (non-collide, off-deck / deck edge) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-G plaza mini props OFF
 	local WHITE2 = Color3.fromRGB(252,252,248)
 	-- G1 leaping dolphin pair + sea turtle in the channel
 	local function dolphin(x,y,z,dir)
@@ -6923,7 +6888,7 @@ print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. 
 end)()
 
 -- ===== DEEP-H detail loops x3 (off-deck water / deck edge, non-collide) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-H plaza mini props OFF
  local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
  local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
  local NAVY=Color3.fromRGB(24,42,84)
@@ -6985,7 +6950,7 @@ end)()
 end)()
 
 -- ===== DEEP-I detail loops x3 (off-deck water; deck corridor untouched) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-I plaza mini props OFF
  local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
  local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
  local NAVY=Color3.fromRGB(24,42,84); local PINK=Color3.fromRGB(255,110,180)

@@ -92,6 +92,45 @@ local textScale, reducedFx, highContrast = 1, false, false -- accessibility (per
 local reducedMotion, promptDisplay = false, "both" -- round 8 (persisted)
 local weatherOn = false -- round 8 rain/dust flag from state
 local R8C = { weatherDrops = {}, envClockAt = 0 } -- round 8 state in one local (register headroom)
+-- Step-aware objective target: cart ONLY when backpack/cart is full
+-- (load/send steps); otherwise nearest loose chunk (pickup step) or
+-- nearest glowing crack. Was always the cart, so the trail/marker
+-- pointed back at the cart/entry while mining. Scan cached 1s.
+R8C.mineScan = { at = -99, weak = {}, chunk = {} }
+function R8C.mineTarget(root)
+	if not (state and state.job and state.job.cartPos) then
+		return Vector3.new(16, 4, 44), "Contracts"
+	end
+	local job = state.job
+	local cart = Vector3.new(job.cartPos.x, 4, job.cartPos.z)
+	if (job.cartLoad or 0) >= (job.cartCap or 1e9)
+		or (job.backpack or 0) >= (job.packCap or 1e9) then
+		return cart, "Cart"
+	end
+	local now = os.clock()
+	if now - R8C.mineScan.at >= 1 then
+		R8C.mineScan.at, R8C.mineScan.weak, R8C.mineScan.chunk = now, {}, {}
+		for _, d in ipairs(Workspace:GetDescendants()) do
+			if d:IsA("BasePart") and d.Transparency < 0.9 then
+				if d:GetAttribute("weakIdx") then
+					R8C.mineScan.weak[#R8C.mineScan.weak + 1] = d.Position
+				elseif d:GetAttribute("chunkId") then
+					R8C.mineScan.chunk[#R8C.mineScan.chunk + 1] = d.Position
+				end
+			end
+		end
+	end
+	local list = ((job.loose or 0) > 0 and (job.backpack or 0) == 0)
+		and R8C.mineScan.chunk or R8C.mineScan.weak
+	local label = list == R8C.mineScan.chunk and "Chunk" or "Crack"
+	local best, bestD2 = nil, nil
+	for _, p in ipairs(list) do
+		local d2 = root and ((p.X - root.Position.X) ^ 2 + (p.Z - root.Position.Z) ^ 2) or 0
+		if not bestD2 or d2 < bestD2 then best, bestD2 = p, d2 end
+	end
+	if best then return Vector3.new(best.X, 4, best.Z), label end
+	return cart, "Cart"
+end
 
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 ---------------------------------------------------------------- SOUND HOOKS
@@ -1766,11 +1805,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root and state then
-		local target, text
-		if state.job then
-			target = Vector3.new(state.job.cartPos.x, 4, state.job.cartPos.z)
-			text = "Cart"
-		else
+		local target, text = R8C.mineTarget(root)
+		if not state.job and state.boardPos then
 			target = Vector3.new(state.boardPos.x, 6, state.boardPos.z)
 			text = "Contracts"
 		end
@@ -2140,20 +2176,13 @@ end)
 		if not root then return end
 		local step = R8C.stepLabel and R8C.stepLabel.Text or "STEP 1"
 		REF.cardStep.Text = step .. "/5"
-		local tgt0 = (state and state.job and state.job.cartPos)
-			and Vector3.new(state.job.cartPos.x, 1, state.job.cartPos.z) or Vector3.new(16, 1, 44)
+		local tgt0 = R8C.mineTarget(root)
 		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
 		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
 			or "Take a contract at the board") .. "  -  " .. dist0 .. "m"
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
-		local target
-		if state and state.job and state.job.cartPos then
-			target = Vector3.new(state.job.cartPos.x, 1, state.job.cartPos.z)
-			mapPos(REF.mapDots.target, target.X, target.Z)
-		else
-			target = Vector3.new(16, 1, 44)
-			mapPos(REF.mapDots.target, 16, 44)
-		end
+		local target = R8C.mineTarget(root)
+		mapPos(REF.mapDots.target, target.X, target.Z)
 		-- dialogue proximity (hub only, per-NPC cooldown)
 		if not dlg.Visible and not panelOpen() and state and not state.job then
 			for _, npc in ipairs(REF.npcs) do
@@ -2165,7 +2194,7 @@ end)
 				end
 			end
 		end
-		-- arrow trail player -> target (hub; at site target=cart, local)
+		-- arrow trail player -> step target (nearest crack/chunk, cart only when full)
 		local from = root.Position
 		local dir = target - from; dir = Vector3.new(dir.X, 0, dir.Z)
 		local dist = dir.Magnitude
@@ -2176,8 +2205,10 @@ end)
 				local pos = from + dir.Unit * d
 				local base = CFrame.lookAt(Vector3.new(pos.X, 0.5, pos.Z),
 					Vector3.new(target.X, 0.5, target.Z))
-				wings[1].CFrame = base * CFrame.new(-0.66, 0, -0.14) * CFrame.Angles(0, math.rad(42), 0)
-				wings[2].CFrame = base * CFrame.new(0.66, 0, -0.14) * CFrame.Angles(0, math.rad(-42), 0)
+				-- lookAt base (-Z at target): rear centres + flipped
+				-- yaw = tip front-centre; old signs pointed back (PW fix)
+				wings[1].CFrame = base * CFrame.new(-0.66, 0, 0.14) * CFrame.Angles(0, math.rad(-42), 0)
+				wings[2].CFrame = base * CFrame.new(0.66, 0, 0.14) * CFrame.Angles(0, math.rad(42), 0)
 				local tr = 0.08 + (i / #REF.arrows) * 0.4
 				wings[1].Transparency = tr; wings[2].Transparency = tr
 			else

@@ -1,64 +1,4 @@
-pplyTransform()
-			end
-		end
-		local driverEntry = VEH.driver and playersData[VEH.driver]
-		if VEH.driver then
-			local char = VEH.driver.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if not root or not hum or hum.Health <= 0 then
-				VEH.exit(VEH.driver, false, true)
-				return
-			end
-			if os.clock() - VEH.lastInputAt > 0.7 then
-				VEH.throttle, VEH.steer, VEH.brake = 0, 0, false -- input died: coast
-			end
-			local passEntry = VEH.passenger and playersData[VEH.passenger]
-			if (driverEntry and driverEntry.phase ~= "idle")
-				or (passEntry and passEntry.phase ~= "idle") then
-				VEH.throttle, VEH.brake = 0, true -- anchored while fishing
-			end
-		else
-			VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
-		end
-		local prevSpeed = VEH.speed
-		if VEH.brake then
-			local dec = BRAKE * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-		elseif VEH.throttle > 0 then
-			local rate = VEH.speed < 0 and BRAKE or ACCEL
-			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
-		elseif VEH.throttle < 0 then
-			if VEH.speed > 0.5 then
-				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
-			else
-				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
-			end
-		else
-			local dec = DRAG * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-			if math.abs(VEH.speed) < 0.12 then VEH.speed = 0 end
-		end
-		local steerTarget = VEH.steer * 0.5
-		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 6, 0, 1)
-		if VEH.speed ~= 0 then
-			local effSteer = VEH.steerVis / 0.5
-			-- boats turn even at low speed, less at full throttle
-			local turnFactor = math.clamp(0.35 + math.abs(VEH.speed) / 10, 0, 1)
-				* (1 - 0.35 * math.clamp(math.abs(VEH.speed) / MAX_F, 0, 1))
-			local yawDelta = -effSteer * TURN * turnFactor
-				* (VEH.speed >= 0 and 1 or -1) * dt
-			local candYaw = VEH.yaw + yawDelta
-			local fwd = Vector3.new(math.sin(candYaw), 0, math.cos(candYaw))
-			local candPos = VEH.pos + fwd * (VEH.speed * dt)
-			local b = VEH.bounds
-			local hx = math.abs(math.sin(candYaw)) * 7.4 + math.abs(math.cos(candYaw)) * 3.7
-			local hz = math.abs(math.cos(candYaw)) * 7.4 + math.abs(math.sin(candYaw)) * 3.7
-			candPos = Vector3.new(
-				math.clamp(candPos.X, b[1] + hx, b[3] - hx), VEH.pos.Y,
-				math.clamp(candPos.Z, b[2] + hz, b[4] - hz))
+] - hz))
 			if not blockedAt(VEH.pos, VEH.yaw) and blockedAt(candPos, candYaw) then
 				local fwdOld = Vector3.new(math.sin(VEH.yaw), 0, math.cos(VEH.yaw))
 				local slidePos = VEH.pos + fwdOld * (VEH.speed * dt)
@@ -1365,7 +1305,7 @@ end
 ---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
 -- Horizon beach huts + hot-air balloon, pier-rail pennant strings,
 -- spot-side flower pots (off pads), crab models on the sand.
-do
+if false then -- hub-compact: DetailF mini props OFF
 	local cols = { Color3.fromRGB(255, 110, 90), Color3.fromRGB(90, 200, 230),
 		Color3.fromRGB(255, 200, 80), Color3.fromRGB(120, 220, 160), Color3.fromRGB(255, 140, 190) }
 	-- colourful beach huts on both shores (horizon dressing)
@@ -1674,7 +1614,7 @@ end
 print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. " NPCs")
 
 -- ===== DEEP-G detail loops x3 (non-collide, off-deck / deck edge) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-G plaza mini props OFF
 	local WHITE2 = Color3.fromRGB(252,252,248)
 	-- G1 leaping dolphin pair + sea turtle in the channel
 	local function dolphin(x,y,z,dir)
@@ -1736,7 +1676,7 @@ print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. 
 end)()
 
 -- ===== DEEP-H detail loops x3 (off-deck water / deck edge, non-collide) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-H plaza mini props OFF
  local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
  local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
  local NAVY=Color3.fromRGB(24,42,84)
@@ -1798,7 +1738,7 @@ end)()
 end)()
 
 -- ===== DEEP-I detail loops x3 (off-deck water; deck corridor untouched) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-I plaza mini props OFF
  local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
  local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
  local NAVY=Color3.fromRGB(24,42,84); local PINK=Color3.fromRGB(255,110,180)
@@ -1813,4 +1753,29 @@ end)()
    part(world,"ITrawlWin",Vector3.new(0.35,1.7,2.2),Vector3.new(x+s*3.2,4.6,z+4.5),Color3.fromRGB(150,225,250),Enum.Material.Glass,false,0.2)
    beam(world,"ITrawlBoom",Vector3.new(x,9.5,z-1),Vector3.new(x+s*11,4.5,z-8),0.45,NAVY,Enum.Material.Metal,false)
    for i=0,4 do beam(world,"ITrawlNet",Vector3.new(x+s*(3+i*1.9),8.6-i*0.95,z-2.6-i*1.35),Vector3.new(x+s*(3+i*1.9),2.2,z-2.6-i*1.35),0.14,CREAM,Enum.Material.Fabric,false) end
-   for i=0,3 do ball(world,"ITrawlFloat",Vector3.new(1.1,1.1,1.1),Vector3.new(x+s*(4+i*2.2),1.6,z-4-i*1
+   for i=0,3 do ball(world,"ITrawlFloat",Vector3.new(1.1,1.1,1.1),Vector3.new(x+s*(4+i*2.2),1.6,z-4-i*1.5),i%2==0 and CORAL or GOLD,Enum.Material.SmoothPlastic,false) end
+  end
+  cyl(world,"ITrawlMast",15,0.6,Vector3.new(x,8.5,z-1),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
+  part(world,"ITrawlFlag",Vector3.new(0.18,1.8,4.2),Vector3.new(x,15.8,z-3),PINK,Enum.Material.Fabric,false)
+  for i=0,2 do part(world,"ITrawlCrate",Vector3.new(3.2,2.0,3.2),Vector3.new(x-2+i*2.1,2.6,z-7.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false,0,Vector3.new(0,i*14,0)) end
+ end
+ -- I2 striped lighthouse west horizon (tall read from spawn, off pier)
+ do local x,z=-40,72 -- loop2: nearer horizon read
+  cyl(world,"ILightRock",5,15,Vector3.new(x,-3.5,z),Color3.fromRGB(110,108,124),Enum.Material.Slate,false)
+  for i=0,4 do cyl(world,"ILightBand",5.2,7.6-i*0.55,Vector3.new(x,1.5+i*5.1,z),i%2==0 and CORAL or CREAM,Enum.Material.Concrete,false) end
+  cyl(world,"ILightGallery",1.0,8.6,Vector3.new(x,27.6,z),NAVY,Enum.Material.Metal,false)
+  for i=0,9 do local a=i/10*math.pi*2
+   cyl(world,"ILightRail",2.0,0.22,Vector3.new(x+math.cos(a)*4.1,29.1,z+math.sin(a)*4.1),NAVY,Enum.Material.Metal,false) end
+  cyl(world,"ILightLampRoom",3.6,4.6,Vector3.new(x,29.9,z),Color3.fromRGB(255,240,170),Enum.Material.Glass,false)
+  ball(world,"ILightLamp",Vector3.new(2.8,2.8,2.8),Vector3.new(x,29.9,z),Color3.fromRGB(255,244,190),Enum.Material.Neon,false)
+  wedge(world,"ILightRoof",Vector3.new(6.4,3.6,6.4),Vector3.new(x,33.6,z),NAVY,Enum.Material.Metal,false)
+  part(world,"ILightDoor",Vector3.new(2.0,4.2,0.4),Vector3.new(x,2.2,z+3.9),NAVY,Enum.Material.Wood,false)
+  for i=0,11 do local a=i/12*math.pi*2
+   ball(world,"ILightFoam",Vector3.new(3.0,0.6,1.7),Vector3.new(x+math.cos(a)*8.6,-2.0,z+math.sin(a)*8.6),CREAM,Enum.Material.SmoothPlastic,false,0.25) end
+ end
+ -- I3 leaping swordfish + splash east channel (modeled bill/fin/tail)
+ do local x,z=26,64
+  ball(world,"ISwordBody",Vector3.new(1.9,2.3,11),Vector3.new(x,3.4,z),Color3.fromRGB(70,130,220),Enum.Material.SmoothPlastic,false)
+  ball(world,"ISwordBelly",Vector3.new(1.7,1.7,10),Vector3.new(x,2.7,z),CREAM,Enum.Material.SmoothPlastic,false)
+  beam(world,"ISwordBill",Vector3.new(x,3.8,z+5.2),Vector3.new(x,4.6,z+10.5),0.55,NAVY,Enum.Material.Metal,false)
+  wedge(world,"ISwordDorsal",Vector3.new(0.3

@@ -1032,8 +1032,10 @@ end)
 					local pos = root.Position + dir.Unit * d
 					local base = CFrame.lookAt(Vector3.new(pos.X, 1.0, pos.Z),
 						Vector3.new(target.X, 1.0, target.Z))
-					wings[1].CFrame = base * CFrame.new(-0.66, 0, -0.14) * CFrame.Angles(0, math.rad(42), 0)
-					wings[2].CFrame = base * CFrame.new(0.66, 0, -0.14) * CFrame.Angles(0, math.rad(-42), 0)
+					-- lookAt base (-Z at target): rear centres + flipped
+					-- yaw = tip front-centre; old signs pointed back (PW fix)
+					wings[1].CFrame = base * CFrame.new(-0.66, 0, 0.14) * CFrame.Angles(0, math.rad(-42), 0)
+					wings[2].CFrame = base * CFrame.new(0.66, 0, 0.14) * CFrame.Angles(0, math.rad(42), 0)
 					local tr = 0.08 + (i / #REF.arrows) * 0.4
 					wings[1].Transparency = tr; wings[2].Transparency = tr
 				else

@@ -1,67 +1,4 @@
- rate = autoRate(st)
-			if rate > 0 and st.bars < storageCap(st) then
-				acc[player] = (acc[player] or 0) + rate*0.25
-				if acc[player] >= 1 then
-					local add = math.floor(acc[player]); acc[player] = acc[player]-add
-					st.bars = math.min(storageCap(st), st.bars+add)
-					sendState(player)
-				end
-			end
-		end
-		for _,plot in ipairs(plots) do
-			-- belt bars ONLY when conveyor owned (loop used to un-hide
-			-- them floating over the yard before the belt existed)
-			local active = plot.owner and data[plot.owner] and data[plot.owner].owned.conveyor
-				and (autoRate(data[plot.owner])>0 or data[plot.owner].bars>0)
-			for i,pair in ipairs(plot.beltBars) do
-				local b, sw = pair[1], pair[2]
-				b.Transparency = active and 0 or 1
-				sw.Transparency = active and 0 or 1
-				if active then
-					local z = b.Position.Z + 1.1
-					if z > 28 then z = -2 end
-					b.Position = Vector3.new(plot.ox, 3.6, z)
-					sw.Position = Vector3.new(plot.ox, 4.12, z)
-				end
-				local _=i
-			end
-			for _,m in ipairs(plot.workerModels) do
-				local ph = m:GetAttribute("Phase") or 0
-				local dy = math.abs(math.sin(os.clock()*3+ph))*0.35
-				for _,d in ipairs(m:GetChildren()) do
-					if d:IsA("BasePart") then
-						if d:GetAttribute("BaseY")==nil then d:SetAttribute("BaseY", d.Position.Y) end
-						if d.Transparency < 1 then d.Position = Vector3.new(d.Position.X, d:GetAttribute("BaseY")+dy, d.Position.Z) end
-					end
-				end
-			end
-		end
-	end
-end)
-task.spawn(function()
-	while true do task.wait(CONFIG.AutosaveSeconds)
-		for player in pairs(data) do save(player,false) end
-	end
-end)
-print("[SoapTycoon] server ready, plots=4 stations="..#STATIONS)
-
--- ===== DEEP-G detail loops x3 (shared plaza, non-collide, no query) =====
-;(function()
-	local world = WS:FindFirstChild("SoapWorld") or WS
-	local g = Instance.new("Model"); g.Name = "DeepGPlaza"; g.Parent = world
-	local n0 = 0
-	-- G1 soap mascot statue on a bubble pedestal (plaza, clear of paths)
-	do local x, z = -18, 62
-		cyl(g,"GMascotBase",4.6,1.6,x,0.8,z,PAL.purple,Enum.Material.Marble,{roll=0})
-		cyl(g,"GMascotTrim",4.9,0.5,x,1.8,z,PAL.sunny,Enum.Material.Metal,{roll=0})
-		box(g,"GMascotBody",6.4,8.6,3.4,x,6.4,z,PAL.soapA,Enum.Material.SmoothPlastic,{yaw=8})
-		box(g,"GMascotSwirl",5.2,1.1,3.7,x,9.6,z,PAL.white,Enum.Material.SmoothPlastic,{yaw=8})
-		box(g,"GMascotSwirl2",4.4,0.9,3.7,x,3.6,z,PAL.soapB,Enum.Material.SmoothPlastic,{yaw=8})
-		for _,sd in ipairs({-1,1}) do
-			ellip(g,"GMascotEye",0.95,1.25,0.5,x+sd*1.55,7.6,z+1.85,PAL.white,Enum.Material.SmoothPlastic)
-			ellip(g,"GMascotPupil",0.45,0.6,0.3,x+sd*1.55,7.55,z+2.1,PAL.navy,Enum.Material.SmoothPlastic)
-			ellip(g,"GMascotCheek",1.15,0.7,0.35,x+sd*2.5,6.2,z+1.85,PAL.coral,Enum.Material.SmoothPlastic)
-			beam(g,"GMascotArm",x+sd*3.1,7.4,z,x+sd*5.4,9.6,z+0.6,0.85,PAL.soapA,Enum.Material.SmoothPlastic)
+m",x+sd*3.1,7.4,z,x+sd*5.4,9.6,z+0.6,0.85,PAL.soapA,Enum.Material.SmoothPlastic)
 			ball(g,"GMascotHand",1.25,x+sd*5.6,9.9,z+0.7,PAL.white,Enum.Material.SmoothPlastic)
 			box(g,"GMascotFoot",2.0,0.9,3.2,x+sd*1.7,2.2,z+0.9,PAL.teal,Enum.Material.SmoothPlastic)
 		end
@@ -107,6 +44,7 @@ end)()
 
 -- ===== DEEP-H detail loops x3 (shared plaza; start plot untouched) =====
 ;(function()
+	if true then return end -- hub-compact: DEEP-H plaza clutter OFF
  local world=WS:FindFirstChild("SoapWorld") or WS
  local g=Instance.new("Model"); g.Name="DeepHPlaza"; g.Parent=world
  -- H1 bubble fountain west plaza: tiered basins, falling bubble streams
@@ -169,6 +107,7 @@ end)()
   for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do
    local char=pl.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
    if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,86) end end end end)
+ if true then return end -- hub-compact: DeepI stalls/truck/lamps OFF (fall rescue above kept)
  -- I1 delivery truck west plaza: cab, box body, soap mural bars, wheels, ramp
  -- Jan 1 verified: decoration only -- no seat/prompt/drive on this truck
  -- (only prompts in file: Sell counter + station Buy pads).

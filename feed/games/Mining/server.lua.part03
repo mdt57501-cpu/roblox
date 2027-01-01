@@ -1,51 +1,4 @@
-(110, 80, 54), Enum.Material.Wood, D)
-		end end
-		cyl(g, "D2TowerTank", 13, 17, tx, 36, tz, rgb(196, 120, 70), Enum.Material.WoodPlanks, D)
-		for i = 0, 3 do cyl(g, "D2TowerBand", 0.8, 17.5, tx, 31 + i * 3.4, tz, rgb(80, 62, 48), Enum.Material.Metal, D) end
-		wedge(g, "D2TowerRoof", 19, 6, 19, tx, 45.5, tz, rgb(180, 70, 50), Enum.Material.WoodPlanks, D)
-		sign(g, "COPPER CREEK", 15, 3, tx, 36, tz + 8.8, 0, rgb(120, 70, 40), rgb(255, 240, 210))
-		local wx, wz = 128, -86
-		wedge(g, "D2MillBody", 13, 30, 13, wx, 15, wz, rgb(240, 228, 200), Enum.Material.Concrete, D)
-		wedge(g, "D2MillRoof", 15, 7, 15, wx, 33.5, wz, rgb(90, 160, 200), Enum.Material.Slate, D)
-		for i = 0, 3 do
-			local a = math.rad(i * 90 + 24)
-			box(g, "D2MillBlade", 2.6, 17, 0.35, wx + math.cos(a) * 8.5, 30 + math.sin(a) * 8.5, wz + 7.4,
-				rgb(255, 248, 232), Enum.Material.Fabric,
-				{ rz = math.deg(a) - 90, shadow = false, decor = true, query = false })
-		end
-		ball(g, "D2MillHub", 2.4, 2.4, 2.4, wx, 30, wz + 7.6, rgb(196, 64, 52), Enum.Material.Metal, D)
-	end
-	-- street-edge flower scatter + reflective puddles
-	local cols = { rgb(255, 90, 120), rgb(255, 190, 40), rgb(150, 100, 255), rgb(255, 255, 255) }
-	for i = 1, 36 do
-		local side = i % 2 == 0 and -1 or 1
-		local fx = side * (13 + (i * 37 % 9))
-		local fz = 16 + (i * 53 % 46)
-		ball(g, "D2StreetBloom", 0.8, 0.65, 0.8, fx, 0.75, fz, cols[i % 4 + 1], Enum.Material.SmoothPlastic, D)
-		ball(g, "D2StreetTuft", 1.5, 0.8, 1.5, fx + side * 0.8, 0.4, fz + 0.6, rgb(80, 160, 84), Enum.Material.Grass, D)
-	end
-	for _, pp in ipairs({ { -9, 40 }, { 18, 30 }, { -18, 24 }, { 14, 62 } }) do
-		cyl(g, "D2Puddle", 0.12, 4.2, pp[1], 0.14, pp[2], rgb(140, 200, 235), Enum.Material.Glass,
-			{ transp = 0.3, refl = 0.5, shadow = false, decor = true, query = false })
-	end
-end
-
----------------------------------------------------------------- DETAIL WAVE D3 (worker D)
--- Contract-board plaza dressing (awning, queue ropes, lantern string),
--- street benches/planters, pickaxe rack, wheelbarrow, string lights.
-do
-	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
-	local D = { shadow = false, decor = true, query = false }
-	-- board plaza: striped awning over contract board (16,44)
-	for i = 0, 7 do
-		box(g, "D3BoardAwning", 2.05, 0.3, 5.6, 9.2 + i * 2.0, 12.6, 46.2,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric,
-			{ rx = 15, shadow = false, decor = true, query = false })
-		ball(g, "D3BoardScallop", 1.9, 0.9, 0.5, 9.2 + i * 2.0, 11.8, 48.8,
-			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric, D)
-	end
-	for _, px in ipairs({ 8.6, 23.4 }) do
-		cyl(g, "D3BoardPole", 12.2, 0.5, px, 6.1, 48.6, rgb(96, 66, 40), Enum.Material.Wood, D)
+rdPole", 12.2, 0.5, px, 6.1, 48.6, rgb(96, 66, 40), Enum.Material.Wood, D)
 		ball(g, "D3BoardFinial", 0.9, 0.9, 0.9, px, 12.6, 48.6, rgb(245, 196, 84), Enum.Material.Metal, D)
 	end
 	-- queue ropes: posts + sagging rope segments toward spawn lane
@@ -178,7 +131,7 @@ end
 ---------------------------------------------------------------- DETAIL WAVE F (deep round)
 -- Ore pedestals on spawn lane, storefront hanging signs/flower boxes,
 -- roofline flags + chimney smoke. Decor: query=false, no PointLights.
-do
+if false then -- hub-compact: DetailF pedestals/hanging signs OFF
 	local g = Instance.new("Model"); g.Name = "DetailF"; g.Parent = world
 	local D = { shadow = false, decor = true, query = false }
 	local cols = { rgb(255,92,72), rgb(255,170,40), rgb(255,220,64),
