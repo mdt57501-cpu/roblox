@@ -1,0 +1,36 @@
+.ChildAdded:Connect(apply); apply() end
+		end)
+		for _, folder in ipairs(RS:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+		end
+	end
+	local function buttonText(b)
+		-- button Text plus every child label (soap/rail buttons carry
+		-- glyph + label as children; first-child-only missed the label)
+		local t = string.upper(b.Text or "")
+		for _, ch in ipairs(b:GetChildren()) do
+			if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+				t = t .. " " .. string.upper(ch.Text)
+			end
+		end
+		return t
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = buttonText(d)
+				for _, entry in ipairs(MAP) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						wire(d, entry[2]); break
+					end
+				end
+			elseif d.Name == "CoinsPanel" then
+				wire(d, { "UI_CoinStackIcon", "UI_CoinIcon" })
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.5); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
+	end)
+end)()

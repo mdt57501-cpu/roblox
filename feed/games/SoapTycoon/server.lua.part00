@@ -1,0 +1,1476 @@
+-- Soap Factory Tycoon -- server
+-- Vibrant click-press tycoon. No external assets; all geometry/texture
+-- detail is procedural parts + materials. Nothing published by script.
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local DSS = game:GetService("DataStoreService")
+local WS = game:GetService("Workspace")
+
+local CONFIG = {
+	StartCash = 0, BaseBarValue = 8, BaseStorage = 24,
+	PressCooldown = 0.32, AutosaveSeconds = 60,
+	PrestigeCost = 1000000, PrestigeBonusPer = 0.25,
+	DailyReward = 250,
+}
+-- Station order is the tycoon spine. value = multiplier added, auto = bars/sec.
+local STATIONS = {
+	{ id="table",    name="Work Table",      cost=60,    value=0.25, auto=0,   desc="Faster hands, +25% value", tag="START" },
+	{ id="press",    name="Soap Press",      cost=250,   value=0,    auto=0,   desc="Click press: +2 bars", tag="BEST" },
+	{ id="conveyor", name="Conveyor Belt",   cost=1500,   value=0,    auto=0.25,desc="+0.25 bars/sec auto", tag="HOT" },
+	{ id="mixer",    name="Bubble Mixer",    cost=4000,  value=0.6,  auto=0,   desc="+60% bar value" },
+	{ id="mold",     name="Auto Mold Line",  cost=9000,  value=0,    auto=0.6, desc="+0.6 bars/sec auto" },
+	{ id="scent",    name="Scent Lab",       cost=20000, value=1.0,  auto=0,   desc="+100% bar value", tag="BEST" },
+	{ id="garden",   name="Botanical Garden",cost=40000, value=0.5,  auto=0.5, desc="New area, +value +auto" },
+	{ id="pack",     name="Packaging Hall",  cost=80000, value=0.8,  auto=1.5, desc="Wrapped bars, big auto" },
+	{ id="store",    name="Storefront",      cost=160000, value=1.2,  auto=1.0, desc="Customers buy direct", tag="HOT" },
+	{ id="truck",    name="Delivery Truck",  cost=320000,value=1.0,  auto=3.0, desc="City-wide deliveries" },
+	{ id="rooftop",  name="Rooftop Spa Deck",cost=640000,value=2.0,  auto=4.0, desc="Luxury soap lounge" },
+}
+local WORKER_COST = { 3000, 9000, 25000, 60000, 140000 }
+local QUESTS = {
+	{ id="press25",  name="Make 25 bars by hand",      goal=25,   reward=150,  field="pressed" },
+	{ id="sell100",  name="Sell 100 bars",      goal=100,  reward=600,  field="sold" },
+	{ id="earn5k",   name="Earn $5,000 total",  goal=5000, reward=1500, field="earned" },
+	{ id="press500", name="Press 500 bars",     goal=500,  reward=4000, field="pressed" },
+	{ id="earn50k",  name="Earn $50,000 total", goal=50000,reward=12000,field="earned" },
+}
+
+-- DEEP-G vibrant lighting in-server (paste mode previously got default
+-- washed lighting; only the .rbxlx carried it). Idempotent.
+do
+	local Lighting = game:GetService("Lighting")
+	Lighting.ClockTime = 14.2; Lighting.Brightness = 2.6
+	Lighting.Ambient = Color3.fromRGB(150,160,180); Lighting.OutdoorAmbient = Color3.fromRGB(170,185,205)
+	Lighting.FogColor = Color3.fromRGB(190,235,255); Lighting.FogStart = 500; Lighting.FogEnd = 1400
+	pcall(function() Lighting.Technology = Enum.Technology.Future end)
+	for _,d in ipairs(Lighting:GetChildren()) do
+		local cn = d.ClassName
+		if cn == "ColorCorrectionEffect" or cn == "BloomEffect" or cn == "Atmosphere" then d:Destroy() end
+	end
+	local cc = Instance.new("ColorCorrectionEffect"); cc.Saturation = 0.42; cc.Contrast = 0.06; cc.Parent = Lighting
+	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.25; bl.Size = 24; bl.Threshold = 0.85; bl.Parent = Lighting
+	local at = Instance.new("Atmosphere"); at.Density = 0.18; at.Color = Color3.fromRGB(200,235,255); at.Decay = Color3.fromRGB(120,190,230); at.Parent = Lighting
+end
+local remotes
+do -- STATE-SAFETY v1: singleton SoapRemotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(RS:GetChildren()) do
+		if c.Name == "SoapRemotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("State") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "SoapRemotes"; remotes.Parent = RS
+	end
+end
+local function remote(n)
+	local r = remotes:FindFirstChild(n)
+	if r and not r:IsA("RemoteEvent") then r:Destroy(); r = nil end
+	if not r then r = Instance.new("RemoteEvent"); r.Name = n; r.Parent = remotes end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= r and dup.Name == n then dup:Destroy() end
+	end
+	return r
+end
+local StateR, ActionR, ToastR = remote("State"), remote("Action"), remote("Toast")
+
+-- ---------- part helpers ----------
+local function C(r,g,b) return Color3.fromRGB(r,g,b) end
+local PAL = {
+	cream=C(255,244,214), teal=C(0,191,178), coral=C(255,92,92), sunny=C(255,201,40),
+	pink=C(255,110,199), purple=C(139,92,246), sky=C(64,196,255), mint=C(72,230,160),
+	orange=C(255,140,0), navy=C(24,42,84), white=C(255,255,255), wood=C(176,110,58),
+	darkwood=C(120,72,36), metal=C(170,190,205), dark=C(38,44,64), grass=C(74,205,92),
+	soapA=C(255,150,205), soapB=C(120,225,255), soapC=C(255,225,110), soapD=C(160,255,190),
+}
+local function part(parent, name, shape, size, pos, color, mat, opts)
+	opts = opts or {}
+	local p = Instance.new("Part")
+	p.Name = name; p.Shape = shape or Enum.PartType.Block
+	p.Size = size; p.Position = pos; p.Color = color
+	p.Material = mat or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = opts.collide == true
+	p.CanQuery = opts.action ~= nil or opts.query == true -- DEEP-G: decor never eats LMB clicks
+	p.CanTouch = false
+	p.CastShadow = (opts.transparency or 0) <= 0.4 and size.X <= 34 and size.Z <= 34 and size.Y > 0.7 and size.X*size.Y*size.Z >= 0.9
+	p.Transparency = opts.transparency or 0
+	if opts.yaw then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw), 0) end
+	if opts.pitch then p.CFrame = CFrame.new(pos) * CFrame.Angles(math.rad(opts.pitch), math.rad(opts.yaw or 0), 0) end
+	if opts.roll then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw or 0), math.rad(opts.roll)) end
+	if opts.action then p:SetAttribute("SoapAction", opts.action) end
+	if opts.station then p:SetAttribute("SoapStation", opts.station) end
+	p.Parent = parent
+	return p
+end
+local function box(parent,name,sx,sy,sz,x,y,z,color,mat,opts)
+	return part(parent,name,Enum.PartType.Block,Vector3.new(sx,sy,sz),Vector3.new(x,y,z),color,mat,opts)
+end
+local function cyl(parent,name,r,h,x,y,z,color,mat,opts)
+	opts = opts or {}; if not opts.roll and not opts.pitch then opts.roll = 90 end
+	return part(parent,name,Enum.PartType.Cylinder,Vector3.new(h,r*2,r*2),Vector3.new(x,y,z),color,mat,opts)
+end
+local function ball(parent,name,d,x,y,z,color,mat,opts)
+	return part(parent,name,Enum.PartType.Ball,Vector3.new(d,d,d),Vector3.new(x,y,z),color,mat,opts)
+end
+local function ellip(parent,name,sx,sy,sz,x,y,z,color,mat,opts)
+	return part(parent,name,Enum.PartType.Ball,Vector3.new(sx,sy,sz),Vector3.new(x,y,z),color,mat,opts)
+end
+-- square-section beam between two points (branches, braces, rails)
+local function beam(parent,name,x1,y1,z1,x2,y2,z2,thick,color,mat,opts)
+	opts = opts or {}
+	local a,b = Vector3.new(x1,y1,z1), Vector3.new(x2,y2,z2)
+	local len = (b-a).Magnitude
+	local p = Instance.new("Part")
+	p.Name=name; p.Size=Vector3.new(thick,thick,len); p.Color=color
+	p.Material=mat or Enum.Material.Wood; p.Anchored=true
+	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = thick >= 0.45
+	p.Transparency = opts.transparency or 0
+	p.CFrame = CFrame.lookAt((a+b)/2, b)
+	if opts.action then p:SetAttribute("SoapAction", opts.action) end
+	p.Parent = parent
+	return p
+end
+local function wedge(parent,name,sx,sy,sz,x,y,z,color,mat,opts)
+	opts = opts or {}
+	local p = Instance.new("WedgePart")
+	p.Name=name; p.Size=Vector3.new(sx,sy,sz); p.Color=color
+	p.Material=mat or Enum.Material.SmoothPlastic; p.Anchored=true
+	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = (opts.transparency or 0) <= 0.4 and sy > 0.7
+	p.Transparency = opts.transparency or 0
+	p.CFrame = CFrame.new(x,y,z) * CFrame.Angles(math.rad(opts.pitch or 0), math.rad(opts.yaw or 0), math.rad(opts.roll or 0))
+	p.Parent = parent
+	return p
+end
+local function sign(parent, text, sx, sy, x, y, z, bg, fg, yaw)
+	local p = box(parent,"Sign",sx,sy,0.35,x,y,z,bg,Enum.Material.SmoothPlastic,{yaw=yaw or 0})
+	-- Face=Back (+Z): players approach signs from +Z; Front (-Z) put
+	-- every sign's text facing into the plot, blank board to arrivals.
+	local gui = Instance.new("SurfaceGui"); gui.Face = Enum.NormalId.Back
+	gui.CanvasSize = Vector2.new(600, math.floor(600*sy/sx)); gui.Parent = p
+	local t = Instance.new("TextLabel"); t.Size = UDim2.fromScale(1,1)
+	t.BackgroundTransparency = 1; t.Text = text; t.TextColor3 = fg
+	t.Font = Enum.Font.GothamBlack; t.TextScaled = true; t.Parent = gui
+	return p
+end
+local function prompt(parentPart, text, hold)
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = text; pr.ObjectText = "Soap Factory"
+	pr.HoldDuration = hold or 0.4; pr.MaxActivationDistance = 14
+	pr.KeyboardKeyCode = Enum.KeyCode.E; pr.Parent = parentPart
+	return pr
+end
+
+-- ---------- decorative model builders ----------
+local function awning(parent, x, y, z, w, c1, c2, yaw)
+	local g = Instance.new("Model"); g.Name = "Awning"; g.Parent = parent
+	local n = 8
+	for i=0,n-1 do
+		local lx = -w/2 + w*(i+0.5)/n
+		local rad = math.rad(yaw or 0)
+		local wx = x + lx*math.cos(rad); local wz = z - lx*math.sin(rad)
+		box(g,"Stripe",w/n,0.25,4.4,wx,y,wz,(i%2==0) and c1 or c2,Enum.Material.Fabric,{pitch=-18,yaw=yaw})
+		local fx = x + lx*math.cos(rad) + 2.05*math.sin(rad)
+		local fz = z - lx*math.sin(rad) + 2.05*math.cos(rad)
+		ellip(g,"AwningValance",w/n*0.98,(w/n)*0.55,0.34,fx,y-0.62,fz,(i%2==0) and c1 or c2,Enum.Material.Fabric,{yaw=yaw})
+	end
+	return g
+end
+local function lantern(parent,x,y,z,color)
+	cyl(parent,"LanternPost",0.16,6,x,y+3,z,PAL.dark,Enum.Material.Metal,{roll=0})
+	local globe = ellip(parent,"LanternGlobe",1.05,1.3,1.05,x,y+6.4,z,color,Enum.Material.Neon)
+	box(parent,"LanternBase",1.5,0.9,1.5,x,y+0.45,z,PAL.dark,Enum.Material.Concrete,{collide=true})
+	for _,d in ipairs({{-0.62,-0.62},{0.62,-0.62},{-0.62,0.62},{0.62,0.62}}) do
+		box(parent,"LanternCage",0.16,1.7,0.16,x+d[1],y+6.4,z+d[2],PAL.navy,Enum.Material.Metal)
+	end
+	wedge(parent,"LanternRoofL",2,0.95,1.15,x,y+7.55,z-0.52,PAL.navy,Enum.Material.Slate,{yaw=180})
+	wedge(parent,"LanternRoofR",2,0.95,1.15,x,y+7.55,z+0.52,PAL.navy,Enum.Material.Slate)
+	box(parent,"LanternBand",1.45,0.22,1.45,x,y+5.6,z,PAL.sunny,Enum.Material.Metal)
+	local l = Instance.new("PointLight"); l.Color = color; l.Range = 16; l.Brightness = 0.35
+	l.Parent = globe -- was FindFirstChild: every light stacked on lantern #1
+end
+local function tree(parent,x,z,s,leaf)
+	-- DEEP ROUND: modeled tree (was 4 candy spheres on a stick).
+	-- Mulch disc + stone ring, root flares, tapered trunk with bark
+	-- ridges, 5 two-segment branches, 3 flattened canopy layers with
+	-- a darker underside + fringe clusters, sparse small fruit.
+	local g = Instance.new("Model"); g.Name="Tree"; g.Parent=parent
+	local bark, barkHi = C(96,64,40), C(128,88,54)
+	local leafDark = C(38,150,72); local leafMid = leaf or C(58,190,92)
+	local leafHi = C(120,225,120)
+	cyl(g,"Mulch",2.9*s,0.35,x,0.18,z,C(104,76,50),Enum.Material.Ground,{roll=0})
+	for i=1,8 do local a=i/8*6.283
+		ellip(g,"MulchStone",0.85*s,0.5*s,0.65*s,x+math.cos(a)*2.75*s,0.3,z+math.sin(a)*2.75*s,
+			C(196,188,172),Enum.Material.Slate,{yaw=math.deg(a)})
+	end
+	for i=1,5 do local a=i/5*6.283+0.4 -- root flares
+		beam(g,"Root",x,1.15*s,z,x+math.cos(a)*2.1*s,0.12,z+math.sin(a)*2.1*s,0.62*s,bark,Enum.Material.Wood)
+	end
+	cyl(g,"TrunkBase",1.05*s,3.2*s,x,1.6*s,z,bark,Enum.Material.Wood,{roll=0,collide=true})
+	cyl(g,"TrunkMid",0.78*s,3.4*s,x+0.18*s,4.6*s,z,barkHi,Enum.Material.Wood,{roll=0})
+	cyl(g,"TrunkTop",0.52*s,3.2*s,x+0.42*s,7.4*s,z,bark,Enum.Material.Wood,{roll=0})
+	for i=1,6 do local a=i/6*6.283 -- bark ridges up the trunk
+		box(g,"BarkRidge",0.3*s,5.6*s,0.3*s,x+math.cos(a)*0.92*s,3.4*s,z+math.sin(a)*0.92*s,
+			(i%2==0) and barkHi or C(76,50,32),Enum.Material.Wood,{yaw=math.deg(a)})
+	end
+	ellip(g,"TrunkKnot",0.62*s,0.8*s,0.4*s,x+0.95*s,3.1*s,z+0.3*s,C(76,50,32),Enum.Material.Wood)
+	local tips={}
+	for i=1,5 do local a=i/5*6.283+0.7 -- branches, two tapered segments
+		local mx,my,mz = x+0.4*s+math.cos(a)*2.2*s,(8.6+(i%2)*0.9)*s,z+math.sin(a)*2.2*s
+		local tx,ty,tz = x+0.4*s+math.cos(a)*4.1*s,(10.6+(i%3)*0.8)*s,z+math.sin(a)*4.1*s
+		beam(g,"Branch",x+0.35*s,7.2*s,z,mx,my,mz,0.52*s,bark,Enum.Material.Wood)
+		beam(g,"BranchTip",mx,my,mz,tx,ty,tz,0.3*s,barkHi,Enum.Material.Wood)
+		tips[i]={tx,ty,tz}
+	end
+	beam(g,"Leader",x+0.42*s,8.6*s,z,x+0.7*s,12.4*s,z,0.34*s,bark,Enum.Material.Wood)
+	-- canopy: dark underside, mid layer, sunlit top (flattened, offset)
+	ellip(g,"CanopyUnder",9.6*s,3.4*s,9.6*s,x+0.4*s,10.2*s,z,leafDark,Enum.Material.Grass)
+	ellip(g,"CanopyMid",8.6*s,3.8*s,8.6*s,x+0.1*s,11.6*s,z-0.3*s,leafMid,Enum.Material.Grass)
+	ellip(g,"CanopyTop",6.2*s,3.2*s,6.2*s,x+0.7*s,13.1*s,z+0.2*s,leafHi,Enum.Material.Grass)
+	for i,t in ipairs(tips) do -- fringe clusters at branch tips
+		ellip(g,"LeafCluster",3.6*s,2.2*s,3.6*s,t[1],t[2]+0.7*s,t[3],
+			(i%2==0) and leafMid or leafHi,Enum.Material.Grass)
+		ellip(g,"LeafClusterLow",2.7*s,1.7*s,2.7*s,t[1]*0.92+x*0.08,t[2]-0.5*s,t[3]*0.92+z*0.08,
+			leafDark,Enum.Material.Grass)
+	end
+	for i=1,6 do local a=i*1.13 -- small fruit tucked under the rim
+		ellip(g,"Fruit",0.5*s,0.62*s,0.5*s,x+math.cos(a)*4.3*s,(9.3+(i%3)*0.7)*s,z+math.sin(a)*4.3*s,
+			PAL.coral,Enum.Material.SmoothPlastic)
+	end
+	return g
+end
+local function crate(parent,x,y,z,s,color)
+	box(parent,"Crate",s,s,s,x,y,z,color,Enum.Material.WoodPlanks,{collide=true})
+	box(parent,"CrateTrim",s+0.15,s*0.18,s+0.15,x,y+s*0.32,z,PAL.darkwood,Enum.Material.Wood)
+	box(parent,"CrateTrim2",s+0.15,s*0.18,s+0.15,x,y-s*0.32,z,PAL.darkwood,Enum.Material.Wood)
+end
+local function barrel(parent,x,z,color)
+	cyl(parent,"Barrel",1.15,3,x,1.5,z,color,Enum.Material.Metal,{roll=0,collide=true})
+	cyl(parent,"BarrelBand",1.22,0.35,x,2.4,z,PAL.metal,Enum.Material.Metal,{roll=0})
+	cyl(parent,"BarrelBand2",1.22,0.35,x,0.7,z,PAL.metal,Enum.Material.Metal,{roll=0})
+end
+local function bottle(parent,x,y,z,color,s)
+	s = s or 1
+	cyl(parent,"Bottle",0.45*s,1.7*s,x,y+0.85*s,z,color,Enum.Material.Glass,{roll=0})
+	cyl(parent,"BottleNeck",0.2*s,0.7*s,x,y+2*s,z,color,Enum.Material.Glass,{roll=0})
+	cyl(parent,"BottleCap",0.26*s,0.35*s,x,y+2.45*s,z,PAL.sunny,Enum.Material.Metal,{roll=0})
+	box(parent,"BottleLabel",0.95*s,0.8*s,0.95*s,x,y+0.85*s,z,PAL.white,Enum.Material.SmoothPlastic)
+end
+local function soapStack(parent,x,y,z,n)
+	local cols = {PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD,PAL.pink,PAL.mint}
+	for i=1,n do
+		local b = box(parent,"SoapBar",2.2,0.75,1.4,x,y+0.4+(i-1)*0.78,z,cols[(i%#cols)+1],
+			Enum.Material.SmoothPlastic,{yaw=(i%2==0) and 12 or -10})
+		box(parent,"SoapSwirl",1.5,0.16,0.7,x,y+0.82+(i-1)*0.78,z,PAL.white,Enum.Material.SmoothPlastic,{yaw=(i%2==0) and 12 or -10})
+		local _ = b
+	end
+end
+local function npc(parent,x,z,shirt,pants,skin,hair,hatColor,face) -- face=+1 looks +Z (toward arrivals)
+	local m = Instance.new("Model"); m.Name = "NPC"; m.Parent = parent
+	box(m,"LegL",0.75,2.2,0.85,x-0.45,1.1,z,pants,Enum.Material.Fabric)
+	box(m,"LegR",0.75,2.2,0.85,x+0.45,1.1,z,pants,Enum.Material.Fabric)
+	local f=face or -1
+	box(m,"ShoeL",0.85,0.4,1.25,x-0.45,0.2,z+f*0.15,PAL.white,Enum.Material.SmoothPlastic)
+	box(m,"ShoeR",0.85,0.4,1.25,x+0.45,0.2,z+f*0.15,PAL.white,Enum.Material.SmoothPlastic)
+	box(m,"Torso",2,2.4,1.05,x,3.4,z,shirt,Enum.Material.Fabric)
+	box(m,"Apron",1.6,1.7,0.18,x,3.15,z+f*0.62,PAL.white,Enum.Material.Fabric)
+	box(m,"ArmL",0.65,2.2,0.75,x-1.4,3.4,z,shirt,Enum.Material.Fabric)
+	box(m,"ArmR",0.65,2.2,0.75,x+1.4,3.4,z,shirt,Enum.Material.Fabric)
+	ball(m,"HandL",0.7,x-1.4,2.15,z,skin,Enum.Material.SmoothPlastic)
+	ball(m,"HandR",0.7,x+1.4,2.15,z,skin,Enum.Material.SmoothPlastic)
+	ball(m,"Head",1.65,x,5.35,z,skin,Enum.Material.SmoothPlastic)
+	ellip(m,"Hair",1.8,1.15,1.8,x,5.95,z-f*0.22,hair,Enum.Material.SmoothPlastic)
+	ellip(m,"HairBack",1.7,1.5,0.8,x,5.35,z-f*0.62,hair,Enum.Material.SmoothPlastic)
+	ball(m,"EyeL",0.22,x-0.34,5.5,z+f*0.78,PAL.dark,Enum.Material.SmoothPlastic)
+	ball(m,"EyeR",0.22,x+0.34,5.5,z+f*0.78,PAL.dark,Enum.Material.SmoothPlastic)
+	ellip(m,"CheekL",0.4,0.28,0.2,x-0.55,5.15,z+f*0.72,PAL.pink,Enum.Material.SmoothPlastic)
+	ellip(m,"CheekR",0.4,0.28,0.2,x+0.55,5.15,z+f*0.72,PAL.pink,Enum.Material.SmoothPlastic)
+	if hatColor then
+		cyl(m,"HatBrim",1.25,0.22,x,6.05,z,hatColor,Enum.Material.Fabric,{roll=0})
+		cyl(m,"HatTop",0.85,0.8,x,6.5,z,hatColor,Enum.Material.Fabric,{roll=0})
+	end
+	m:SetAttribute("BaseY", 0); m:SetAttribute("Phase", math.random()*6.28)
+	return m
+end
+
+-- ---------- world ----------
+local world = Instance.new("Folder"); world.Name = "SoapWorld"; world.Parent = WS
+-- ground + plaza (vibrant, textured by pattern)
+box(world,"Ground",560,2,420,0,-1,10,C(84,200,96),Enum.Material.Grass,{collide=true})
+-- DEEP ROUND ground: mowing bands across the whole field (subtle two
+-- greens), deterministic speckle patches, stone paths plaza->each
+-- plot gate with edging + hedges, plaza trim. Flat slab is gone.
+for i=-10,10 do
+	box(world,"MowBand",27,0.14,420,i*27,0.07,10,(i%2==0) and C(92,208,102) or C(85,200,95),Enum.Material.Grass)
+end
+for i=1,90 do -- speckle: flattened discs, deterministic, off plots/plaza/road
+	local gx=-265+((i*47)%530); local gz=-185+((i*61)%370)
+	local onPlot = gz>-48 and gz<48 and (math.abs(math.abs(gx)-45)<46 or math.abs(math.abs(gx)-135)<46)
+	if not onPlot and not (gz>58 and gz<140) then
+		cyl(world,"GrassPatch",2.2+(i%4)*1.1,0.16,gx,0.16,gz,
+			({C(70,186,86),C(102,216,108),C(88,198,84)})[(i%3)+1],Enum.Material.Grass,{roll=0})
+		if i%3==0 then -- blade tuft: 3 crossed angled blades, not a ball
+			for k=1,3 do box(world,"GrassBlade",0.22,1.5,0.55,gx+(k-2)*0.45,0.8,gz,
+				C(52,180,80),Enum.Material.Grass,{roll=(k-2)*22,yaw=k*55}) end
+		end
+	end
+end
+for _,px in ipairs({-135,-45,45,135}) do -- path plaza -> plot gate
+	for j=0,6 do
+		box(world,"GatePathSlab",9,0.34,4.6,px,0.2,64-j*3.6,(j%2==0) and C(232,220,196) or C(216,200,172),Enum.Material.Slate,{collide=true})
+		box(world,"GatePathJoint",9.2,0.38,0.35,px,0.22,62.2-j*3.6,C(170,156,132),Enum.Material.Slate)
+	end
+	for _,side in ipairs({-1,1}) do -- hedge + planter balls->layered shrubs
+		box(world,"Hedge",3,2.2,24,px+side*7.5,1.1,52,C(44,158,78),Enum.Material.Grass,{collide=true})
+		for j=0,4 do ellip(world,"HedgeTop",3.4,1.5,4.6,px+side*7.5,2.6,43+j*4.8,
+			(j%2==0) and C(64,190,96) or C(52,174,86),Enum.Material.Grass) end
+		for j=0,3 do ellip(world,"HedgeFlower",0.55,0.5,0.55,px+side*6.1,2.1,45+j*5.4,
+			({PAL.pink,PAL.sunny,PAL.white})[(j%3)+1],Enum.Material.SmoothPlastic) end
+	end
+	lantern(world,px-10,0,66,PAL.sunny); lantern(world,px+10,0,66,PAL.teal)
+end
+for i=-13,13 do for j=-2,2 do
+	local c = ((i+j)%2==0) and PAL.cream or C(255,214,165)
+	box(world,"PlazaTile",9.6,0.35,9.6,i*10,0.18,86+j*10,c,Enum.Material.Marble,{collide=true})
+end end
+box(world,"PlazaTrimF",272,0.55,2.4,0,0.3,63.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
+box(world,"PlazaTrimB",272,0.55,2.4,0,0.3,108.5,PAL.teal,Enum.Material.SmoothPlastic,{collide=true})
+for i=-6,6 do if i~=0 then -- plaza planters between tiles and stalls
+	local px=i*19
+	box(world,"PlazaPlanterBox",7,1.7,3,px,0.85,68,PAL.coral,Enum.Material.Brick,{collide=true})
+	box(world,"PlazaPlanterSoil",6.6,0.4,2.6,px,1.8,68,C(110,72,44),Enum.Material.Ground)
+	for f=1,5 do
+		cyl(world,"PlazaStem",0.14,1.7,px-2.6+f*1.3,2.8,68,C(52,170,80),Enum.Material.Grass,{roll=0})
+		ellip(world,"PlazaFlower",0.95,0.55,0.95,px-2.6+f*1.3,3.85,68,
+			({PAL.pink,PAL.sunny,PAL.purple,PAL.white,PAL.coral})[f],Enum.Material.SmoothPlastic)
+		ellip(world,"PlazaLeaf",0.8,0.3,0.45,px-2.2+f*1.3,2.9,68.3,C(64,190,96),Enum.Material.Grass,{yaw=35})
+	end
+end end
+box(world,"Sidewalk",560,0.42,6,0,0.22,110,C(205,200,190),Enum.Material.Concrete,{collide=true})
+for i=-26,26 do box(world,"SidewalkJoint",0.35,0.46,6,i*10.5,0.24,110,C(165,158,146),Enum.Material.Concrete) end
+box(world,"Road",560,0.3,18,0,0.16,122,PAL.dark,Enum.Material.Asphalt,{collide=true})
+box(world,"CurbF",560,0.65,1.1,0,0.34,113.4,C(180,174,162),Enum.Material.Concrete,{collide=true})
+box(world,"CurbB",560,0.65,1.1,0,0.34,130.6,C(180,174,162),Enum.Material.Concrete,{collide=true})
+for i=-26,26 do box(world,"RoadLine",5,0.38,0.8,i*10,0.2,122,PAL.sunny,Enum.Material.SmoothPlastic) end
+-- fountain with bubbles
+cyl(world,"FountainBasin",9,2.2,0,1.1,86,PAL.sky,Enum.Material.Marble,{roll=0,collide=true})
+cyl(world,"FountainRim",9.5,0.7,0,2.35,86,PAL.white,Enum.Material.Marble,{roll=0,collide=true})
+cyl(world,"FountainPlinth",10.4,0.5,0,0.25,86,C(220,210,192),Enum.Material.Slate,{roll=0,collide=true})
+for i=1,12 do local a=i/12*6.283
+	box(world,"FountainPanel",3.6,1.7,0.4,math.cos(a)*9.15,1.15,86+math.sin(a)*9.15,
+		(i%2==0) and PAL.teal or PAL.sky,Enum.Material.Marble,{yaw=-math.deg(a)+90})
+end
+cyl(world,"FountainWater",8,0.5,0,2.2,86,C(120,230,255),Enum.Material.Glass,{roll=0})
+cyl(world,"FountainStem",1.2,6,0,5,86,PAL.white,Enum.Material.Marble,{roll=0})
+cyl(world,"FountainBowl",3.6,1,0,7.6,86,PAL.white,Enum.Material.Marble,{roll=0})
+cyl(world,"FountainBowlWater",3.1,0.4,0,8.15,86,C(150,235,255),Enum.Material.Glass,{roll=0})
+for i=1,6 do local a=i/6*6.283
+	beam(world,"FountainSpout",0,9.6,86,math.cos(a)*3.2,8.3,86+math.sin(a)*3.2,0.34,C(190,245,255),Enum.Material.Glass)
+end
+ball(world,"FountainBubble",2.1,0,10.1,86,C(210,250,255),Enum.Material.Glass,{transparency=0.25})
+for i=1,14 do
+	local a=i/14*6.283
+	ball(world,"Bubble",0.8+(i%3)*0.35,math.cos(a)*6,3+(i%4),86+math.sin(a)*6,C(220,250,255),Enum.Material.Glass,{transparency=0.35})
+end
+sign(world,"SOAP FACTORY TYCOON",44,7,0,17,66,PAL.purple,PAL.white)
+box(world,"ArchL",2.4,15,2.4,-23,7.5,66,PAL.coral,Enum.Material.Brick,{collide=true})
+box(world,"ArchR",2.4,15,2.4,23,7.5,66,PAL.teal,Enum.Material.Brick,{collide=true})
+box(world,"ArchBeam",52,1.6,3.2,0,15.8,66,PAL.darkwood,Enum.Material.Wood,{collide=true})
+for _,dx in ipairs({-23,23}) do
+	box(world,"ArchPierCap",3.6,1,3.6,dx,15.4,66,PAL.cream,Enum.Material.Marble)
+	box(world,"ArchPierBase",3.8,1.6,3.8,dx,0.8,66,C(220,210,192),Enum.Material.Slate,{collide=true})
+	for r=1,6 do box(world,"ArchBrickRow",2.7,0.32,2.7,dx,r*2.3,66,C(255,190,190),Enum.Material.Brick) end
+end
+for i=1,5 do local hx=-16+i*8 -- hanging caged lanterns under beam
+	cyl(world,"ArchChain",0.09,2.2,hx,13.9,66,PAL.dark,Enum.Material.Metal,{roll=0})
+	ellip(world,"ArchLantern",1,1.3,1,hx,12.2,66,({PAL.pink,PAL.sunny,PAL.sky,PAL.mint,PAL.coral})[i],Enum.Material.Neon)
+	box(world,"ArchLanternCap",1.5,0.35,1.5,hx,13.05,66,PAL.navy,Enum.Material.Metal)
+end
+for i=1,7 do ellip(world,"ArchBubble",1.05,1.05,1.05,-18+i*6,21.6+(i%2)*0.7,66,
+	C(215,250,255),Enum.Material.Glass,{transparency=0.35}) end
+-- plaza stalls / horizon fill
+local stallCols = {{PAL.coral,PAL.white},{PAL.teal,PAL.sunny},{PAL.pink,PAL.white},{PAL.purple,PAL.mint},{PAL.orange,PAL.white},{PAL.sky,PAL.pink}}
+for i=1,6 do
+	local x = -150 + (i-1)*60; local z = 58
+	if math.abs(x) > 30 then
+		box(world,"StallCounter",16,4,6,x,2,z,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		box(world,"StallBack",16,9,1,x,4.5,z+5,stallCols[i][1],Enum.Material.WoodPlanks,{collide=true})
+		for _,dx in ipairs({-7.5,7.5}) do cyl(world,"StallPost",0.35,11,x+dx,5.5,z-3,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+		awning(world,x,11.4,z,18,stallCols[i][1],stallCols[i][2],0)
+		soapStack(world,x-4,4.1,z,4); bottle(world,x+3,4.1,z,stallCols[i][1],1.2); bottle(world,x+5,4.1,z-1,PAL.sky,1)
+		npc(world,x, z+2.5, stallCols[i][1], PAL.navy, C(255,205,160), PAL.dark, stallCols[i][2])
+		lantern(world,x-10,0,z-6,stallCols[i][1])
+	end
+end
+-- (tree rows live with the city/street builders below)
+local function cityBuilding(x,z,w,d,h,col,roofCol,gabled,seed)
+	-- DEEP ROUND city: upright facade, plinth, pilasters, floor bands,
+	-- framed windows with mullions/sills (lit + dark glass), shopfront
+	-- with awning + door, parapet or true gable roof meeting at a ridge.
+	local g = Instance.new("Model"); g.Name="CityBuilding"; g.Parent=world
+	local trim = PAL.cream
+	box(g,"CityPlinth",w+2,2.2,d+2,x,1.1,z,C(196,186,170),Enum.Material.Slate,{collide=true})
+	box(g,"CityBody",w,h,d,x,h/2+2,z,col,Enum.Material.Brick,{collide=true})
+	for _,sx in ipairs({-1,1}) do -- corner pilasters + quoins
+		box(g,"CityPilaster",2.2,h,2.2,x+sx*(w/2-0.6),h/2+2,z+d/2-0.6,trim,Enum.Material.Marble)
+		for q=1,math.floor(h/6) do
+			box(g,"CityQuoin",2.7,1.1,2.7,x+sx*(w/2-0.6),2+q*6,z+d/2-0.6,C(240,228,205),Enum.Material.Marble)
+		end
+	end
+	local floors = math.max(2,math.floor(h/9))
+	for f=1,floors do
+		local wy = 2+f*(h/(floors+0.4))
+		box(g,"CityBand",w+0.7,0.65,d+0.7,x,wy-3.4,z,trim,Enum.Material.Marble)
+		for wx=-1,1 do
+			local px=x+wx*(w/3.1)
+			local lit = ((f*3+wx+seed)%3~=0)
+			box(g,"CityWinFrame",4.7,5.9,0.55,px,wy,z+d/2+0.15,trim,Enum.Material.Marble)
+			box(g,"CityWindow",3.9,5.1,0.4,px,wy,z+d/2+0.32,
+				lit and C(255,224,150) or C(120,185,220),lit and Enum.Material.Neon or Enum.Material.Glass)
+			box(g,"CityMullionV",0.32,5.1,0.5,px,wy,z+d/2+0.4,trim,Enum.Material.Marble)
+			box(g,"CityMullionH",3.9,0.32,0.5,px,wy,z+d/2+0.4,trim,Enum.Material.Marble)
+			box(g,"CitySill",5.2,0.55,1,px,wy-3.25,z+d/2+0.35,trim,Enum.Material.Marble)
+			if f==floors then box(g,"CityWinArch",5,0.8,0.7,px,wy+3.3,z+d/2+0.2,roofCol,Enum.Material.Slate) end
+		end
+		for _,sx in ipairs({-1,1}) do -- side windows so corners read solid
+			box(g,"CitySideWin",0.45,4.6,3.6,x+sx*(w/2+0.12),wy,z,
+				((f+seed)%2==0) and C(255,224,150) or C(120,185,220),Enum.Material.Glass)
+		end
+	end
+	-- shopfront: glass, door, awning, sign band
+	box(g,"CityShopGlass",w*0.62,5.6,0.5,x-w*0.12,4.6,z+d/2+0.2,C(160,220,240),Enum.Material.Glass)
+	for m=-2,2 do box(g,"CityShopMullion",0.4,5.6,0.6,x-w*0.12+m*w*0.13,4.6,z+d/2+0.3,PAL.dark,Enum.Material.Metal) end
+	box(g,"CityDoor",4.4,7,0.6,x+w*0.36,4.4,z+d/2+0.2,PAL.darkwood,Enum.Material.Wood)
+	box(g,"CityDoorGlass",3.2,3.6,0.7,x+w*0.36,5.6,z+d/2+0.25,C(190,235,250),Enum.Material.Glass)
+	ball(g,"CityDoorKnob",0.55,x+w*0.36-1.6,4.2,z+d/2+0.65,PAL.sunny,Enum.Material.Metal)
+	awning(g,x,8.6,z+d/2+1.6,w*0.92,roofCol,PAL.white,0)
+	box(g,"CitySignBand",w*0.8,2,0.6,x,11,z+d/2+0.25,PAL.navy,Enum.Material.SmoothPlastic)
+	local topY = h+2
+	if gabled then
+		local rise = d*0.34; local slope = math.sqrt((d/2+1.6)^2+rise^2)
+		local ang = math.deg(math.atan2(rise,d/2+1.6))
+		box(g,"CityRoofF",w+3,0.7,slope,x,topY+rise/2,z+(d/4+0.8),roofCol,Enum.Material.Slate,{pitch=ang})
+		box(g,"CityRoofB",w+3,0.7,slope,x,topY+rise/2,z-(d/4+0.8),roofCol,Enum.Material.Slate,{pitch=-ang})
+		box(g,"CityRidge",w+3.4,0.9,1.4,x,topY+rise+0.3,z,PAL.dark,Enum.Material.Slate)
+		for _,sx in ipairs({-1,1}) do -- gable triangles close the ends
+			wedge(g,"CityGable",d,rise,1.2,x+sx*(w/2-0.6),topY+rise/2,z,col,Enum.Material.Brick,{yaw=90})
+		end
+		for r=1,3 do box(g,"CityShingleRow",w+3.1,0.32,0.5,x,topY+r*rise/3.4,z+d/2+1.4-r*(d/2)/3.4,
+			C(60,70,110),Enum.Material.Slate) end
+		box(g,"CityChimney",3.2,6.5,3.2,x+w*0.3,topY+rise+1.6,z,PAL.coral,Enum.Material.Brick)
+		box(g,"CityChimneyCap",4,0.8,4,x+w*0.3,topY+rise+5,z,C(220,210,192),Enum.Material.Slate)
+	else
+		box(g,"CityCornice",w+2.4,1.3,d+2.4,x,topY+0.6,z,trim,Enum.Material.Marble)
+		box(g,"CityParapetF",w+1.6,2.2,1.1,x,topY+2,z+d/2+0.4,col,Enum.Material.Brick)
+		box(g,"CityParapetB",w+1.6,2.2,1.1,x,topY+2,z-d/2-0.4,col,Enum.Material.Brick)
+		for _,sx in ipairs({-1,1}) do box(g,"CityParapetS",1.1,2.2,d+1.6,x+sx*(w/2+0.4),topY+2,z,col,Enum.Material.Brick) end
+		box(g,"CityRoofDeck",w,0.6,d,x,topY+1.4,z,C(120,118,125),Enum.Material.Concrete)
+		box(g,"CityRoofBox",7,3.4,6,x-w*0.25,topY+3.4,z-2,PAL.metal,Enum.Material.Metal)
+		cyl(g,"CityVent",1.1,3.6,x+w*0.28,topY+3.4,z+3,PAL.metal,Enum.Material.Metal,{roll=0})
+		cyl(g,"CityVentCap",1.7,0.6,x+w*0.28,topY+5.4,z+3,PAL.dark,Enum.Material.Metal,{roll=0})
+	end
+	return g
+end
+local cityCols = {C(255,170,195),C(150,210,245),C(255,215,140),C(165,235,190),C(255,175,150),C(195,175,250)}
+local roofCols = {PAL.navy,C(190,80,70),C(40,140,140),C(120,80,170)}
+for i=1,8 do
+	local x=-227.5+(i-1)*65; local h=30+(i%4)*8
+	cityBuilding(x,-132,34,26,h,cityCols[(i%6)+1],roofCols[(i%4)+1],i%2==0,i)
+end
+for i=1,6 do -- second, taller row behind for depth
+	local x=-200+(i-1)*80
+	cityBuilding(x,-178,42,30,52+(i%3)*12,cityCols[((i+2)%6)+1],roofCols[((i+1)%4)+1],i%2==1,i+3)
+end
+-- park strip between plots and city: pond, path, benches, beds
+for i=0,16 do box(world,"ParkPathSlab",7,0.34,5,-208+i*26,0.2,-72,
+	(i%2==0) and C(238,226,200) or C(224,208,180),Enum.Material.Slate,{collide=true}) end
+for _,px in ipairs({-90,0,90}) do
+	cyl(world,"PondRim",13,0.8,px,0.4,-84,C(220,210,192),Enum.Material.Slate,{roll=0,collide=true})
+	cyl(world,"PondWater",11.8,0.55,px,0.72,-84,C(110,215,250),Enum.Material.Glass,{roll=0})
+	for i=1,5 do ellip(world,"LilyPad",2.2,0.35,2.2,px+math.sin(i*2.2)*6.5,1.05,-84+math.cos(i*2.2)*6.5,
+		C(64,190,96),Enum.Material.Grass) end
+	for i=1,3 do ellip(world,"PondFlower",0.9,0.6,0.9,px+math.sin(i*2.9)*5,1.35,-84+math.cos(i*2.9)*5,
+		PAL.pink,Enum.Material.SmoothPlastic) end
+	for _,dx in ipairs({-17,17}) do
+		box(world,"ParkBench",8,0.7,2.6,px+dx,1.6,-72,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		box(world,"ParkBenchBack",8,0.55,0.5,px+dx,3.3,-73.3,PAL.darkwood,Enum.Material.Wood)
+		for _,lx in ipairs({-3.2,3.2}) do box(world,"ParkBenchLeg",0.7,1.6,2.2,px+dx+lx,0.8,-72,PAL.dark,Enum.Material.Metal) end
+	end
+	lantern(world,px-14,0,-66,PAL.sunny); lantern(world,px+14,0,-66,PAL.teal)
+end
+for i=1,10 do tree(world,-225+i*48,-60,1.05+(i%3)*0.16,C(58,190,92)) end
+for i=1,8 do
+	local fx=-196+i*52
+	box(world,"ParkFlowerBed",16,0.9,4,fx,0.45,-64,C(110,72,44),Enum.Material.Ground,{collide=true})
+	for f=1,7 do
+		cyl(world,"ParkStem",0.15,1.9,fx-6.6+f*1.9,1.85,-64,C(52,170,80),Enum.Material.Grass,{roll=0})
+		ellip(world,"ParkFlower",1.15,0.6,1.15,fx-6.6+f*1.9,3,-64,
+			({PAL.pink,PAL.sunny,PAL.coral,PAL.purple})[((i+f)%4)+1],Enum.Material.SmoothPlastic)
+	end
+end
+for i=1,15 do tree(world,-245+i*33,-104,0.95+(i%3)*0.18,C(58,190,92)) end
+for i=1,16 do -- street trees along the road, in planters
+	local x=-240+i*30
+	box(world,"StreetPlanter",6,1.5,6,x,0.75,136,PAL.coral,Enum.Material.Brick,{collide=true})
+	tree(world,x,136,0.9+(i%3)*0.15,C(58,190,92))
+end
+for i=1,4 do
+	local a=i/4*6.283+0.78; local bx,bz=math.cos(a)*17,86+math.sin(a)*17
+	box(world,"PlazaBench",8,0.7,2.6,bx,1.6,bz,PAL.wood,Enum.Material.WoodPlanks,{yaw=-math.deg(a)+90,collide=true})
+	box(world,"PlazaBenchBack",8,0.55,0.5,bx+math.cos(a)*1.3,3.4,bz+math.sin(a)*1.3,PAL.darkwood,Enum.Material.Wood,{yaw=-math.deg(a)+90})
+	box(world,"PlazaBenchBack2",8,0.55,0.5,bx+math.cos(a)*1.3,2.45,bz+math.sin(a)*1.3,PAL.wood,Enum.Material.WoodPlanks,{yaw=-math.deg(a)+90})
+	cyl(world,"PlazaPlanter",2.3,1.9,math.cos(a+0.78)*15,0.95,86+math.sin(a+0.78)*15,PAL.coral,Enum.Material.Brick,{roll=0,collide=true})
+	ellip(world,"PlazaBush",3.9,2.3,3.9,math.cos(a+0.78)*15,2.9,86+math.sin(a+0.78)*15,C(52,180,92),Enum.Material.Grass)
+	ellip(world,"PlazaBushTop",2.8,1.7,2.8,math.cos(a+0.78)*15,4,86+math.sin(a+0.78)*15,C(96,215,120),Enum.Material.Grass)
+	for f=1,4 do ball(world,"PlazaFlower",0.75,math.cos(a+0.78)*15+math.sin(f*1.8)*1.4,4.2,86+math.sin(a+0.78)*15+math.cos(f*1.8)*1.4,({PAL.pink,PAL.sunny,PAL.purple,PAL.white})[f],Enum.Material.SmoothPlastic) end
+end
+for i=1,6 do box(world,"Crosswalk",3.4,0.42,15,-16+i*6.4,0.22,122,PAL.white,Enum.Material.SmoothPlastic) end
+for i=1,9 do -- clouds: flattened overlapping puffs, flat base
+	local cx,cy,cz=-230+i*56,64+(i%3)*9,-90+(i%4)*42
+	ellip(world,"Cloud",26+(i%3)*7,6.5,13,cx,cy,cz,PAL.white,Enum.Material.SmoothPlastic,{transparency=0.18})
+	ellip(world,"CloudPuff",15,8,11,cx-7,cy+2.6,cz,PAL.white,Enum.Material.SmoothPlastic,{transparency=0.18})
+	ellip(world,"CloudPuff2",12,6.5,10,cx+8,cy+1.8,cz+1,PAL.white,Enum.Material.SmoothPlastic,{transparency=0.22})
+	ellip(world,"CloudShade",22,3.4,11,cx,cy-2.6,cz,C(225,238,250),Enum.Material.SmoothPlastic,{transparency=0.25})
+end
+
+-- ---------- plots ----------
+local PLOT_X = {-135,-45,45,135}
+local plots = {}
+local function stationVisual(plot, st, ox)
+	local g = Instance.new("Model"); g.Name = "Station_"..st.id; g.Parent = plot.folder
+	local accent = ({table=PAL.sunny,press=PAL.coral,conveyor=PAL.teal,mixer=PAL.sky,mold=PAL.teal,scent=PAL.pink,garden=PAL.mint,pack=PAL.orange,store=PAL.coral,truck=PAL.purple,rooftop=PAL.sunny})[st.id]
+	if st.id=="table" then
+		box(g,"BenchTop",16,1,8,ox-18,3.6,2,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		for i=1,6 do box(g,"BenchPlankLine",16,0.18,0.35,ox-18,4.18,-1.2+i*1.25,PAL.darkwood,Enum.Material.Wood) end
+		for _,dx in ipairs({-7,7}) do for _,dz in ipairs({-3,3}) do box(g,"BenchLeg",1,3.6,1,ox-18+dx,1.8,2+dz,PAL.darkwood,Enum.Material.Wood,{collide=true}) end end
+		cyl(g,"BenchBowl",2.6,1.6,ox-22,4.9,2,PAL.coral,Enum.Material.Metal,{roll=0})
+		cyl(g,"BenchSoap",2.2,0.5,ox-22,5.8,2,PAL.soapA,Enum.Material.SmoothPlastic,{roll=0})
+		soapStack(g,ox-14,4.2,2,5)
+		for i=1,4 do bottle(g,ox-25+i*2.4,4.2,5,({PAL.pink,PAL.sky,PAL.mint,PAL.orange})[i],1) end
+		awning(g,ox-18,11,1,19,PAL.sunny,PAL.white,0)
+		for _,dx in ipairs({-8.5,8.5}) do cyl(g,"BenchPost",0.35,11,ox-18+dx,5.5,-1,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+		sign(g,"WORK TABLE",13,2.6,ox-18,13.2,1,PAL.navy,PAL.sunny)
+	elseif st.id=="press" or st.id=="conveyor" then
+		-- modeled press / conveyor are the gated core models in buildPlot
+		box(g,"StageMarker",1,1,1,ox,0.2,-44,PAL.white,Enum.Material.SmoothPlastic,{transparency=1})
+	elseif st.id=="mixer" then
+		cyl(g,"Tank",4.2,9,ox-24,4.5,-18,PAL.metal,Enum.Material.Metal,{roll=0,collide=true})
+		cyl(g,"TankLiquid",3.7,1,ox-24,9.2,-18,PAL.soapB,Enum.Material.Glass,{roll=0})
+		cyl(g,"MixerPipe",0.6,8,ox-20,8,-18,PAL.coral,Enum.Material.Metal,{pitch=0,roll=90})
+		for i=1,8 do ball(g,"Bubble",0.7+(i%3)*0.3,ox-24+math.sin(i*2)*2.6,10+(i%3),-18+math.cos(i*2)*2.6,C(220,250,255),Enum.Material.Glass,{transparency=0.3}) end
+		box(g,"MixerBase",10,1.4,10,ox-24,0.7,-18,PAL.teal,Enum.Material.DiamondPlate,{collide=true})
+		for _,d in ipairs({{-4,-4},{4,-4},{-4,4},{4,4}}) do box(g,"TankLeg",0.8,2.4,0.8,ox-24+d[1],1.2,-18+d[2],PAL.dark,Enum.Material.Metal) end
+		for i=1,3 do cyl(g,"TankBand",4.35,0.5,ox-24,2.6+i*2.6,-18,PAL.teal,Enum.Material.Metal,{roll=0}) end
+		cyl(g,"Gauge",0.95,0.4,ox-24,7,-13.6,PAL.white,Enum.Material.SmoothPlastic,{pitch=90,roll=0})
+		box(g,"GaugeNeedle",0.16,0.85,0.5,ox-24,7.25,-13.5,PAL.coral,Enum.Material.SmoothPlastic,{roll=35})
+		cyl(g,"ValveWheel",1.15,0.35,ox-19.4,4.4,-18,PAL.coral,Enum.Material.Metal,{roll=90})
+		for i=1,4 do box(g,"ValveSpoke",0.28,2.1,0.3,ox-19.4,4.4,-18,PAL.coral,Enum.Material.Metal,{roll=i*45}) end
+		for i=1,5 do box(g,"LadderRung",2,0.3,0.3,ox-28.6,1.6+i*1.7,-14.2,PAL.metal,Enum.Material.Metal) end
+		for _,dx in ipairs({-1.1,1.1}) do box(g,"LadderRail",0.32,9.4,0.32,ox-28.6+dx,5.4,-14.2,PAL.metal,Enum.Material.Metal) end
+	elseif st.id=="mold" then
+		box(g,"MoldFrame",13,7,7,ox+24,3.5,-18,PAL.teal,Enum.Material.Metal,{collide=true})
+		box(g,"MoldWindow",10,4,0.5,ox+24,4.2,-21.7,PAL.sky,Enum.Material.Glass)
+		for i=1,4 do box(g,"MoldBar",2,1,1.3,ox+20+i*2.6,2,-21.9,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[i],Enum.Material.SmoothPlastic) end
+		cyl(g,"MoldChimney",1,6,ox+28,10,-16,PAL.coral,Enum.Material.Metal,{roll=0})
+		for _,dx in ipairs({-5.5,5.5}) do box(g,"MoldLeg",1,2.2,1,ox+24+dx,1.1,-15,PAL.dark,Enum.Material.Metal) end
+		for i=1,5 do cyl(g,"MoldRoller",0.85,9,ox+24,1.5,-22.6+i*0.1,PAL.metal,Enum.Material.Metal,{roll=90}) end
+		for i=1,4 do box(g,"MoldVent",2.2,0.5,0.4,ox+19.5+i*3,6.2,-21.7,PAL.dark,Enum.Material.Metal) end
+		box(g,"MoldPanel",3,3.6,0.5,ox+29.8,4,-18,PAL.navy,Enum.Material.Metal)
+		for i=1,3 do ball(g,"MoldLight",0.5,ox+29.8,5.2-i*1.1,-17.6,({PAL.mint,PAL.sunny,PAL.coral})[i],Enum.Material.Neon) end
+	elseif st.id=="scent" then
+		box(g,"LabBench",14,3.4,6,ox-24,1.7,8,PAL.white,Enum.Material.Marble,{collide=true})
+		box(g,"LabShelf",14,0.6,3,ox-24,7,10.5,PAL.wood,Enum.Material.WoodPlanks)
+		for i=1,6 do bottle(g,ox-29+i*2,3.4,8,({PAL.pink,PAL.purple,PAL.sky,PAL.mint,PAL.orange,PAL.coral})[i],1.1) end
+		for i=1,5 do bottle(g,ox-28+i*2.2,7.3,10.5,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD,PAL.pink})[i],0.9) end
+		awning(g,ox-24,10.5,7,16,PAL.pink,PAL.white,0)
+		for _,dx in ipairs({-6.5,6.5}) do box(g,"LabBracket",0.5,3.4,2.6,ox-24+dx,5.2,10.5,PAL.dark,Enum.Material.Metal) end
+		cyl(g,"Flask",1.05,2.2,ox-20,4.6,7,PAL.soapD,Enum.Material.Glass,{roll=0})
+		cyl(g,"FlaskNeck",0.4,1.5,ox-20,6.4,7,PAL.white,Enum.Material.Glass,{roll=0})
+		box(g,"LabStool",2.6,0.5,2.6,ox-24,2.5,4.2,PAL.pink,Enum.Material.Fabric,{collide=true})
+		cyl(g,"StoolPost",0.35,2.5,ox-24,1.25,4.2,PAL.metal,Enum.Material.Metal,{roll=0})
+	elseif st.id=="garden" then
+		box(g,"GardenSoil",20,1,16,ox+22,0.5,14,C(110,72,44),Enum.Material.Ground,{collide=true})
+		for i=1,12 do
+			local fx=ox+14+(i%4)*5; local fz=8+math.floor((i-1)/4)*5
+			cyl(g,"Stem",0.18,2.4,fx,2.2,fz,PAL.grass,Enum.Material.Grass,{roll=0})
+			ball(g,"Flower",1.25,fx,3.8,fz,({PAL.pink,PAL.sunny,PAL.coral,PAL.purple})[(i%4)+1],Enum.Material.SmoothPlastic)
+			ball(g,"FlowerCore",0.55,fx,4.35,fz,PAL.white,Enum.Material.SmoothPlastic)
+		end
+		tree(g,ox+31,20,0.95,PAL.mint)
+		for r=0,2 do box(g,"GardenRow",19,0.65,2.6,ox+22,1.15,9.5+r*5,C(96,64,40),Enum.Material.Ground) end
+		for i=1,6 do box(g,"TrellisBar",0.35,7,0.35,ox+15.5+i*2.6,4.5,21.5,PAL.wood,Enum.Material.Wood) end
+		box(g,"TrellisTop",16,0.4,0.4,ox+22,8,21.5,PAL.wood,Enum.Material.Wood)
+		for i=1,7 do ellip(g,"TrellisLeaf",1.7,1.3,0.8,ox+15+i*2.3,5.5+(i%3),21.2,
+			(i%2==0) and C(64,190,96) or C(96,215,120),Enum.Material.Grass) end
+		cyl(g,"WateringCan",1.25,2.2,ox+14.5,1.6,6,PAL.teal,Enum.Material.Metal,{roll=0})
+		beam(g,"CanSpout",ox+15.4,2,6,ox+17.6,3.1,6,0.42,PAL.teal,Enum.Material.Metal)
+		box(g,"GardenArch",16,1,1,ox+22,9,5,PAL.wood,Enum.Material.Wood)
+		for _,dx in ipairs({-7.5,7.5}) do box(g,"GardenPost",1,9,1,ox+22+dx,4.5,5,PAL.wood,Enum.Material.Wood,{collide=true}) end
+	elseif st.id=="pack" then
+		box(g,"PackMachine",14,8,8,ox-24,4,-34,PAL.orange,Enum.Material.Metal,{collide=true})
+		box(g,"PackSlot",8,3,0.5,ox-24,3,-38.2,PAL.dark,Enum.Material.SmoothPlastic)
+		for i=1,4 do crate(g,ox-33+i*4.6,1.6,-27,3.2,({PAL.coral,PAL.teal,PAL.sunny,PAL.pink})[i]) end
+		soapStack(g,ox-24,8.1,-34,3)
+		for i=1,6 do cyl(g,"PackRoller",0.7,7,ox-29+i*2,1.2,-29.5,PAL.metal,Enum.Material.Metal,{pitch=90,roll=0}) end
+		box(g,"PackTapeArm",0.6,4.5,0.6,ox-18.5,6,-31,PAL.dark,Enum.Material.Metal)
+		cyl(g,"TapeRoll",1.3,0.8,ox-18.5,8.6,-31,PAL.sunny,Enum.Material.SmoothPlastic,{roll=90})
+		for i=1,3 do box(g,"PackLabel",2,1.3,0.25,ox-30+i*5,5.6,-37.9,PAL.white,Enum.Material.SmoothPlastic) end
+	elseif st.id=="store" then
+		box(g,"StoreFront",24,12,2,ox,6,34,PAL.coral,Enum.Material.Brick,{collide=true})
+		box(g,"StoreGlassL",8,7,0.5,ox-7,4.5,32.8,PAL.sky,Enum.Material.Glass)
+		box(g,"StoreGlassR",8,7,0.5,ox+7,4.5,32.8,PAL.sky,Enum.Material.Glass)
+		awning(g,ox,11,30.5,26,PAL.coral,PAL.white,0)
+		sign(g,"BUBBLE & CO.",20,3.4,ox,13.6,32.7,PAL.navy,PAL.sunny)
+		soapStack(g,ox-7,1.2,31,4); soapStack(g,ox+7,1.2,31,4)
+		box(g,"StoreDoor",5.4,9,0.7,ox,4.5,32.8,PAL.darkwood,Enum.Material.Wood,{collide=true})
+		box(g,"StoreDoorGlass",3.8,5,0.8,ox,6,32.75,C(190,235,250),Enum.Material.Glass)
+		ball(g,"StoreKnob",0.6,ox-2.1,4.4,32.3,PAL.sunny,Enum.Material.Metal)
+		for _,dx in ipairs({-7,7}) do for m=-1,1 do box(g,"StoreMullion",0.4,7,0.6,ox+dx+m*2.6,4.5,32.7,PAL.white,Enum.Material.SmoothPlastic) end end
+		box(g,"StoreStep",8,0.7,3,ox,0.35,30.8,C(220,210,192),Enum.Material.Slate,{collide=true})
+	elseif st.id=="truck" then
+		local tx,tz=ox+22,30
+		box(g,"TruckBox",15,8,8,tx,5.5,tz,PAL.purple,Enum.Material.Metal,{collide=true})
+		box(g,"TruckCab",6,5.5,7.5,tx+10.5,4.2,tz,PAL.sunny,Enum.Material.Metal,{collide=true})
+		box(g,"TruckGlass",0.5,3,6,tx+13.6,5.4,tz,PAL.sky,Enum.Material.Glass)
+		sign(g,"SOAP DELIVERY",12,3,tx,6,tz-4.2,PAL.white,PAL.purple,180)
+		for _,w in ipairs({{tx-5,tz-4.2},{tx+5,tz-4.2},{tx+10.5,tz-4.2},{tx-5,tz+4.2},{tx+5,tz+4.2},{tx+10.5,tz+4.2}}) do
+			cyl(g,"Wheel",1.7,1,w[1],1.7,w[2],PAL.dark,Enum.Material.Rubber,{pitch=90,roll=0})
+			cyl(g,"Hubcap",0.8,1.1,w[1],1.7,w[2],PAL.white,Enum.Material.Metal,{pitch=90,roll=0})
+		end
+		box(g,"TruckBumperF",1,1.4,7.6,tx+14,1.6,tz,PAL.dark,Enum.Material.Metal)
+		box(g,"TruckBumperB",1,1.4,7.6,tx-8,1.6,tz,PAL.dark,Enum.Material.Metal)
+		for _,dz in ipairs({-3.1,3.1}) do
+			ball(g,"TruckHeadlight",0.85,tx+13.7,3.4,tz+dz,C(255,240,190),Enum.Material.Neon)
+			box(g,"TruckMirror",0.4,1.7,1.1,tx+12.6,6,tz+dz*1.35,PAL.dark,Enum.Material.Metal)
+			box(g,"TruckMudflap",0.4,2,1.8,tx-7.4,1.2,tz+dz*1.25,PAL.dark,Enum.Material.Rubber)
+		end
+		box(g,"TruckStripe",15.2,1.1,8.2,tx,3,tz,PAL.sunny,Enum.Material.SmoothPlastic)
+		for i=1,4 do ball(g,"TruckBubble",0.75,tx-5+i*3,10.1,tz,C(220,250,255),Enum.Material.Glass,{transparency=0.35}) end
+	elseif st.id=="rooftop" then
+		box(g,"RoofDeck",34,1.2,20,ox,17,-28,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		for i=1,7 do box(g,"RoofRail",0.5,3.4,0.5,ox-16+i*5.3,19,-18.2,PAL.white,Enum.Material.Metal) end
+		box(g,"RoofRailTop",34,0.5,0.5,ox,20.8,-18.2,PAL.teal,Enum.Material.Metal)
+		cyl(g,"SpaTub",5,2.6,ox-9,18.8,-28,PAL.sky,Enum.Material.Marble,{roll=0,collide=true})
+		cyl(g,"SpaWater",4.4,0.5,ox-9,20.2,-28,C(170,240,255),Enum.Material.Glass,{roll=0})
+		for i=1,8 do ball(g,"SpaBubble",0.8,ox-9+math.sin(i*2.2)*3,20.8,-28+math.cos(i*2.2)*3,PAL.white,Enum.Material.Glass,{transparency=0.25}) end
+		box(g,"Lounger",3,0.7,7,ox+7,17.9,-28,PAL.pink,Enum.Material.Fabric,{pitch=-8})
+		box(g,"Lounger2",3,0.7,7,ox+12,17.9,-28,PAL.sunny,Enum.Material.Fabric,{pitch=-8})
+		lantern(g,ox+15,17.6,-35,PAL.pink); lantern(g,ox-15,17.6,-35,PAL.sunny)
+		for _,dx in ipairs({-14,-5,5,14}) do box(g,"PergolaPost",0.7,7,0.7,ox+dx,21,-20,PAL.darkwood,Enum.Material.Wood) end
+		for i=1,6 do box(g,"PergolaSlat",32,0.45,1.1,ox,24.8,-23.5+i*1.5,PAL.wood,Enum.Material.WoodPlanks) end
+		for _,dx in ipairs({-12,12}) do
+			box(g,"RoofPlanter",6,1.8,2.6,ox+dx,18.5,-20,PAL.coral,Enum.Material.Brick,{collide=true})
+			ellip(g,"RoofShrub",5.4,2,2.4,ox+dx,20,-20,C(64,190,96),Enum.Material.Grass)
+		end
+	end
+	local _ = accent
+	return g
+end
+
+local function buildPlot(idx)
+	local ox = PLOT_X[idx]
+	local folder = Instance.new("Folder"); folder.Name = "Plot"..idx; folder.Parent = world
+	local plot = { idx=idx, ox=ox, folder=folder, owner=nil, stations={}, pads={}, npcs={}, beltBars={} }
+	local function grp(n) local g=Instance.new("Model"); g.Name=n; g.Parent=folder; return g end
+	plot.handGroup, plot.factoryGroup, plot.beltGroup, plot.sellGroup, plot.dressGroup =
+		grp("HandStation"), grp("Factory"), grp("Conveyor"), grp("SellCounterBig"), grp("Dressing")
+	-- start almost nothing: grass/dirt patch, stone path, hand bench, sell table
+	-- DEEP ROUND plot zones (declutter): ONE paved work yard, ONE stone
+	-- path, lawn elsewhere. No rug/furrow/stripe/ghost pile-up.
+	box(folder,"PlotPatch",84,0.6,84,ox,0.05,0,C(90,206,100),Enum.Material.Grass,{collide=true})
+	for i=0,5 do if i==0 or i==1 or i==4 or i==5 then box(folder,"PlotMowBand",14,0.68,84,ox-35+i*14,0.09,0,
+		(i%2==0) and C(93,209,103) or C(87,201,96),Enum.Material.Grass) end end
+	-- paved work yard under bench/press/sell spine: stone slabs + joints
+	for i=0,5 do for j=0,9 do
+		box(folder,"YardSlab",6.7,0.62,6.7,ox-17.5+i*7,0.16,33-j*7,
+			((i+j)%2==0) and C(238,226,200) or C(226,210,182),Enum.Material.Slate,{collide=true})
+	end end
+	box(folder,"YardEdgeL",0.9,0.9,70,ox-21.4,0.45,1.5,PAL.darkwood,Enum.Material.SmoothPlastic,{collide=true})
+	box(folder,"YardEdgeR",0.9,0.9,70,ox+21.4,0.45,1.5,PAL.darkwood,Enum.Material.SmoothPlastic,{collide=true})
+	-- central path gate -> sell -> bench, bordered stepping slabs
+	for i=0,7 do
+		box(folder,"PathSlab",7.6,0.7,4.4,ox,0.2,39-i*5.1,(i%2==0) and C(240,230,205) or C(228,214,188),Enum.Material.Slate,{collide=true})
+	end
+	for _,side in ipairs({-1,1}) do
+		box(folder,"PathEdge",0.8,0.85,40,ox+side*4.4,0.42,21,C(196,150,100),Enum.Material.SmoothPlastic,{collide=true})
+	end
+	local hg = plot.handGroup
+	box(hg,"HandTableTop",14,0.9,7,ox-8,3.2,-2,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+	for i=1,5 do box(hg,"HandPlankLine",14,0.16,0.3,ox-8,3.72,-4.6+i*1.3,PAL.darkwood,Enum.Material.Wood) end
+	for _,dx in ipairs({-6,6}) do for _,dz in ipairs({-2.6,2.6}) do box(hg,"HandLeg",0.9,3.2,0.9,ox-8+dx,1.6,-2+dz,PAL.darkwood,Enum.Material.Wood,{collide=true}) end end
+	plot.mixBowl = cyl(hg,"MixBowl",2.7,1.9,ox-12.5,4.6,-2,PAL.sky,Enum.Material.Metal,{roll=0,action="mix"})
+	plot.mixSoap = cyl(hg,"MixSoap",2.25,0.55,ox-12.5,5.65,-2,PAL.soapB,Enum.Material.SmoothPlastic,{roll=0,action="mix",transparency=0.55})
+	plot.spoon = box(hg,"SpoonHandle",0.45,4.6,0.45,ox-11.2,6.6,-2,PAL.wood,Enum.Material.Wood,{roll=28,action="mix"})
+	ball(hg,"SpoonHead",1.1,ox-12.3,4.9,-2,PAL.wood,Enum.Material.Wood,{action="mix"})
+	for i=1,3 do bottle(hg,ox-15.5+i*1.9,3.7,0.6,({PAL.pink,PAL.mint,PAL.orange})[i],0.95) end
+	ellip(hg,"IngredientSack",3,2.4,2.6,ox-14,1.3,3.5,PAL.cream,Enum.Material.Fabric)
+	sign(hg,"1 MIX",6.4,1.9,ox-12.5,9.9,-3.4,PAL.sky,PAL.white)
+	box(hg,"MoldTray",7,0.8,5,ox-4,3.9,-2,PAL.teal,Enum.Material.Metal,{action="pour",collide=true})
+	for i=1,4 do box(hg,"MoldCavity",1.35,0.5,3.6,ox-6.4+i*1.65,4.45,-2,PAL.navy,Enum.Material.SmoothPlastic,{action="pour"}) end
+	plot.moldFill = box(hg,"MoldFill",6.2,0.45,4.2,ox-4,4.62,-2,PAL.soapA,Enum.Material.SmoothPlastic,{action="pour",transparency=1})
+	sign(hg,"2 POUR",6.4,1.9,ox-4,9.9,-3.4,PAL.teal,PAL.white)
+	box(hg,"CutBoard",7,0.6,5,ox+5,3.8,-2,PAL.cream,Enum.Material.WoodPlanks,{action="cut",collide=true})
+	plot.cutLoaf = box(hg,"CutLoaf",5.6,1.5,3.4,ox+5,4.85,-2,PAL.soapC,Enum.Material.SmoothPlastic,{action="cut",transparency=1})
+	for i=1,3 do box(hg,"CutLine",0.22,1.65,3.55,ox+3.6+i*1.4,4.9,-2,PAL.white,Enum.Material.SmoothPlastic,{action="cut"}) end
+	plot.knife = box(hg,"KnifeBlade",0.25,1.1,3.6,ox+8.6,4.6,-2,PAL.metal,Enum.Material.Metal,{action="cut"})
+	box(hg,"KnifeHandle",0.6,0.6,2.2,ox+8.6,5.4,-2,PAL.coral,Enum.Material.Wood,{action="cut"})
+	sign(hg,"3 CUT",6.4,1.9,ox+5,9.9,-3.4,PAL.coral,PAL.white)
+	crate(hg,ox+11,1.6,2,3.2,PAL.sunny); soapStack(hg,ox+11,3.3,2,3)
+	-- bench furniture detail: back board + shelf + hanging tools + drawers
+	box(hg,"BenchBackBoard",15,4.6,0.55,ox-8,6.4,-5.6,PAL.darkwood,Enum.Material.WoodPlanks,{collide=true})
+	for i=1,4 do box(hg,"BenchBackPlank",15,0.3,0.65,ox-8,4.6+i*1.15,-5.6,PAL.wood,Enum.Material.Wood) end
+	box(hg,"BenchShelf",15,0.55,2.6,ox-8,8.9,-4.9,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+	for i=1,5 do bottle(hg,ox-14+i*2.9,9.2,-4.9,({PAL.pink,PAL.sky,PAL.mint,PAL.orange,PAL.purple})[i],1.05) end
+	for i=1,4 do -- hanging utensils on hooks
+		local hx=ox-13.5+i*3.6
+		cyl(hg,"Hook",0.11,1.1,hx,7.6,-5.1,PAL.metal,Enum.Material.Metal,{pitch=90,roll=0})
+		box(hg,"UtensilHandle",0.32,2.2,0.32,hx,6.2,-5.05,PAL.wood,Enum.Material.Wood)
+		ellip(hg,"UtensilHead",0.85,1.15,0.3,hx,4.85,-5.05,PAL.metal,Enum.Material.Metal)
+	end
+	for i=1,3 do -- drawers with knobs under the top
+		box(hg,"BenchDrawer",4.2,1.7,0.5,ox-13+i*5,2.15,1.65,PAL.teal,Enum.Material.WoodPlanks)
+		ball(hg,"DrawerKnob",0.55,ox-13+i*5,2.15,2.05,PAL.sunny,Enum.Material.Metal)
+	end
+	box(hg,"BenchLowerShelf",13,0.5,5.6,ox-8,0.85,-2,PAL.darkwood,Enum.Material.WoodPlanks,{collide=true})
+	crate(hg,ox-12,2, -2,2.6,PAL.coral); soapStack(hg,ox-4,1.15,-2,3)
+	-- bowl rim + spoon rest + ingredient jars with lids on the top
+	cyl(hg,"MixBowlRim",2.95,0.42,ox-12.5,5.55,-2,PAL.white,Enum.Material.Metal,{roll=0,action="mix"})
+	cyl(hg,"MixBowlFoot",1.7,0.5,ox-12.5,3.9,-2,PAL.navy,Enum.Material.Metal,{roll=0})
+	for i=1,3 do
+		cyl(hg,"IngredientJar",0.85,1.9,ox-15.8+i*2,4.65,-4.3,({PAL.soapA,PAL.soapC,PAL.soapD})[i],Enum.Material.Glass,{roll=0})
+		cyl(hg,"JarLid",0.95,0.4,ox-15.8+i*2,5.8,-4.3,PAL.darkwood,Enum.Material.Wood,{roll=0})
+	end
+	-- mold tray handles + divider rails; loaf swirl layers; knife guard
+	for _,dx in ipairs({-4.1,4.1}) do box(hg,"MoldHandle",0.5,0.5,3.4,ox-4+dx,4.3,-2,PAL.dark,Enum.Material.Metal,{action="pour"}) end
+	for i=1,3 do box(hg,"LoafSwirl",5.7,0.34,3.5,ox+5,4.45+i*0.42,-2,
+		({PAL.soapA,PAL.white,PAL.soapB})[i],Enum.Material.SmoothPlastic,{action="cut",transparency=0.15}) end
+	box(hg,"KnifeGuard",0.55,1.3,3.8,ox+9.6,4.15,-2,PAL.darkwood,Enum.Material.Wood,{action="cut"})
+	-- crate the cut bars go in, beside the board (carry read)
+	crate(hg,ox+12.5,1.6,-2,3.2,PAL.teal); soapStack(hg,ox+12.5,3.3,-2,2)
+	-- drying rack beside bench: slatted frame + curing bars (progress read)
+	for _,dx in ipairs({-2.6,2.6}) do box(hg,"RackPost",0.5,7.5,0.5,ox+17+dx,3.75,-5,PAL.darkwood,Enum.Material.Wood,{collide=true}) end
+	for lvl=1,3 do
+		box(hg,"RackShelf",6.4,0.4,3,ox+17,1.6+lvl*2,-5,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		for i=1,3 do box(hg,"CuringBar",1.7,0.65,2.3,ox+15.2+i*1.9,2.15+lvl*2,-5,
+			({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[((lvl+i)%4)+1],Enum.Material.SmoothPlastic,{yaw=(i%2==0) and 6 or -6}) end
+	end
+	sign(hg,"CURING",5.6,1.5,ox+17,8.6,-5,PAL.purple,PAL.white)
+	-- bubble bucket + stool at bench front
+	cyl(hg,"Bucket",1.7,2.6,ox-17.5,1.3,4.5,PAL.coral,Enum.Material.Metal,{roll=0,collide=true})
+	cyl(hg,"BucketFoam",1.45,0.6,ox-17.5,2.75,4.5,PAL.white,Enum.Material.SmoothPlastic,{roll=0})
+	for i=1,5 do ball(hg,"BucketBubble",0.55+(i%3)*0.22,ox-17.5+math.sin(i*2.4)*0.9,3.3+(i%2)*0.5,4.5+math.cos(i*2.4)*0.9,
+		C(220,250,255),Enum.Material.Glass,{transparency=0.3}) end
+	cyl(hg,"BenchStool",1.6,0.55,ox-4,2.3,4.8,PAL.teal,Enum.Material.Fabric,{roll=0,collide=true})
+	cyl(hg,"StoolLeg",0.35,2.3,ox-4,1.15,4.8,PAL.darkwood,Enum.Material.Wood,{roll=0})
+	-- glossy bubble puddles on the yard (procedural texture pop)
+	for i=1,6 do
+		local px2,pz2=ox-14+((i*11)%28),6+((i*17)%20)
+		cyl(folder,"BubblePuddle",1.1+(i%3)*0.45,0.14,px2,0.55,pz2,C(170,235,255),Enum.Material.Glass,{roll=0,transparency=0.5})
+		ball(folder,"PuddleBubble",0.5,px2+0.7,0.85,pz2+0.4,C(230,252,255),Enum.Material.Glass,{transparency=0.3})
+	end
+	-- big invisible click pads over each verb zone (phone/small targets)
+	local function clickPad(act,cx,cz,w,d)
+		box(hg,"ClickPad_"..act,w,7,d,ox+cx,4.5,cz,PAL.white,Enum.Material.SmoothPlastic,
+			{transparency=1,action=act})
+	end
+	clickPad("mix",-12.5,-1,7.5,8); clickPad("pour",-4,-1,7,8); clickPad("cut",5,-1,8,8)
+	plot.handPos = Vector3.new(ox-4,4,-2)
+	-- small sell table (always)
+	box(hg,"SellTableTop",13,0.9,6,ox,3.1,30,PAL.wood,Enum.Material.WoodPlanks,{collide=true,action="sell"})
+	for _,dx in ipairs({-5.5,5.5}) do for _,dz in ipairs({-2.2,2.2}) do box(hg,"SellLeg",0.9,3.1,0.9,ox+dx,1.55,30+dz,PAL.darkwood,Enum.Material.Wood,{collide=true}) end end
+	soapStack(hg,ox-4,3.6,30,3); bottle(hg,ox+3.5,3.6,29,PAL.pink,1.1)
+	sign(hg,"SELL SOAP",11,2.6,ox,8.6,30,PAL.teal,PAL.white)
+	for _,dx in ipairs({-6,6}) do cyl(hg,"SellSignPost",0.3,8.6,ox+dx,4.3,30,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+	-- cash register + price board + queue rope on the sell table
+	box(hg,"Register",3.2,2.2,2.8,ox+4.6,4.7,30.8,PAL.navy,Enum.Material.Metal,{action="sell",collide=true})
+	box(hg,"RegisterScreen",2.6,1.7,0.4,ox+4.6,6.6,31.6,PAL.mint,Enum.Material.Neon,{action="sell",pitch=-14})
+	for r=1,3 do for cix=1,4 do box(hg,"RegisterKey",0.5,0.28,0.5,ox+3.7+cix*0.62,5.95,29.9+r*0.55,
+		({PAL.sunny,PAL.pink,PAL.sky,PAL.white})[((r+cix)%4)+1],Enum.Material.SmoothPlastic,{action="sell"}) end end
+	sign(hg,"SOAP $8",6,1.8,ox-5.2,6.4,33.2,PAL.sunny,PAL.navy)
+	box(hg,"PricePost",0.4,6.4,0.4,ox-5.2,3.2,33.2,PAL.darkwood,Enum.Material.Wood)
+	for _,dx in ipairs({-7,7}) do
+		cyl(hg,"QueuePost",0.32,4.2,ox+dx,2.1,36.5,PAL.sunny,Enum.Material.Metal,{roll=0,collide=true})
+		ball(hg,"QueueBall",0.85,ox+dx,4.5,36.5,PAL.coral,Enum.Material.Metal)
+	end
+	beam(hg,"QueueRopeL",ox-7,4.1,36.5,ox,3.1,36.5,0.34,PAL.coral,Enum.Material.Fabric)
+	beam(hg,"QueueRopeR",ox,3.1,36.5,ox+7,4.1,36.5,0.34,PAL.coral,Enum.Material.Fabric)
+	box(hg,"ClickPad_sell",15,7,8,ox,4.5,30,PAL.white,Enum.Material.SmoothPlastic,{transparency=1,action="sell"})
+	plot.smallSellPos = Vector3.new(ox,4,30)
+	-- DETAIL (2026-12-31): fresh plot read as an empty green slab with
+	-- a dirt rectangle (Bobby screenshot + start-plot render). Always-
+	-- visible start dressing: mowing stripes + dirt furrows (readable
+	-- pattern texture), picket fence with gate gap on the path, bench
+	-- and sell awnings, crates/barrels/sacks, flower beds, grass tufts.
+	local function fenceRun(x1,z1,x2,z2)
+		local dx,dz=x2-x1,z2-z1; local len=math.sqrt(dx*dx+dz*dz); local n=math.floor(len/4)
+		for i=0,n do
+			local px,pz=x1+dx*i/n,z1+dz*i/n
+			box(folder,"FencePost",0.55,3.4,0.55,px,1.7,pz,PAL.white,Enum.Material.Wood,{collide=true})
+			wedge(folder,"FenceCap",0.95,0.75,0.95,px,3.75,pz,PAL.coral,Enum.Material.SmoothPlastic,{yaw=45})
+		end
+		local yaw=-math.deg(math.atan2(dz,dx))
+		box(folder,"FenceRail",len,0.45,0.3,(x1+x2)/2,2.5,(z1+z2)/2,PAL.cream,Enum.Material.WoodPlanks,{yaw=yaw,collide=true})
+		box(folder,"FenceRail2",len,0.45,0.3,(x1+x2)/2,1.2,(z1+z2)/2,PAL.cream,Enum.Material.WoodPlanks,{yaw=yaw})
+	end
+	fenceRun(ox-40,40,ox-7,40); fenceRun(ox+7,40,ox+40,40)
+	fenceRun(ox-40,40,ox-40,-14); fenceRun(ox+40,40,ox+40,-14)
+	for _,dx in ipairs({-7,7}) do -- gate piers + timber arch (no balloons)
+		box(folder,"GatePier",2.2,9.5,2.2,ox+dx,4.75,40,PAL.teal,Enum.Material.Brick,{collide=true})
+		box(folder,"GatePierCap",3,0.8,3,ox+dx,9.9,40,PAL.cream,Enum.Material.Marble)
+		box(folder,"GatePierBase",3.1,1.4,3.1,ox+dx,0.7,40,C(220,210,192),Enum.Material.Slate,{collide=true})
+		beam(folder,"GateBrace",ox+dx,7.6,40,ox+dx*0.45,10.6,40,0.55,PAL.darkwood,Enum.Material.Wood)
+	end
+	box(folder,"GateBeam",19,1.5,2.6,ox,11,40,PAL.darkwood,Enum.Material.Wood,{collide=true})
+	box(folder,"GateBeamTrim",19.4,0.5,2.9,ox,11.95,40,PAL.coral,Enum.Material.Wood)
+	for i=1,3 do local hx=ox-4.5+i*4.5
+		cyl(folder,"GateChain",0.09,1.8,hx,9.4,40,PAL.dark,Enum.Material.Metal,{roll=0})
+		ellip(folder,"GateLantern",0.95,1.25,0.95,hx,7.9,40,({PAL.sunny,PAL.pink,PAL.sky})[i],Enum.Material.Neon)
+		box(folder,"GateLanternCap",1.4,0.32,1.4,hx,8.7,40,PAL.navy,Enum.Material.Metal)
+	end
+	sign(folder,"YOUR SOAP PLOT",12,2,ox,13.3,40,PAL.purple,PAL.white)
+	awning(hg,ox-8,12.6,-2.5,17,PAL.sunny,PAL.white,0)
+	for _,dx in ipairs({-15.5,-0.5}) do cyl(hg,"BenchAwningPost",0.32,12.6,ox+dx,6.3,-5.5,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+	awning(hg,ox,9.8,31,15,PAL.teal,PAL.white,0)
+	-- ONE organized ingredient corner on a pallet (was scattered clutter)
+	for i=0,4 do box(hg,"PalletSlat",9,0.45,1.5,ox-27,0.55,-4+i*2.1,PAL.wood,Enum.Material.WoodPlanks,{collide=true}) end
+	crate(hg,ox-29.5,2.4,-1,3.2,PAL.teal); crate(hg,ox-29.5,5.5,-1,2.7,PAL.sunny)
+	crate(hg,ox-25,2.3,2.5,3,PAL.pink)
+	barrel(hg,ox-24.5,-4.5,PAL.sky)
+	for i=1,3 do ellip(hg,"IngredientSack",3.1,2.5,2.6,ox+26+(i%2)*3.4,1.35,-6+math.floor((i-1)/2)*3.8,
+		({PAL.cream,PAL.soapC,PAL.soapD})[i],Enum.Material.Fabric)
+		cyl(hg,"SackTie",0.55,0.7,ox+26+(i%2)*3.4,2.85,-6+math.floor((i-1)/2)*3.8,PAL.coral,Enum.Material.Fabric,{roll=0})
+	end
+	barrel(hg,ox+30,1,PAL.coral)
+	for i=1,7 do -- flower bed along the front fence
+		local fx=ox-33+i*9.5
+		if math.abs(fx-ox)>9 then
+			box(folder,"FlowerSoil",7.5,0.9,3.4,fx,0.45,36.5,C(110,72,44),Enum.Material.Ground,{collide=true})
+			for f=1,4 do
+				cyl(folder,"FlowerStem",0.16,2,fx-2.6+f*1.7,1.9,36.5,PAL.grass,Enum.Material.Grass,{roll=0})
+				ellip(folder,"FlowerHead",1.2,0.6,1.2,fx-2.6+f*1.7,3.15,36.5,({PAL.pink,PAL.sunny,PAL.coral,PAL.purple})[((i+f)%4)+1],Enum.Material.SmoothPlastic)
+				ellip(folder,"FlowerCore",0.55,0.45,0.55,fx-2.6+f*1.7,3.5,36.5,PAL.sunny,Enum.Material.SmoothPlastic)
+				ellip(folder,"FlowerLeaf",0.9,0.28,0.45,fx-2.2+f*1.7,2.2,36.8,C(64,190,96),Enum.Material.Grass,{yaw=40})
+			end
+		end
+	end
+	for i=1,16 do -- grass blade tufts on the lawn, off the yard/path
+		local gx=ox-36+((i*23)%72); local gz=-34+((i*37)%68)
+		if math.abs(gx-ox)>23 then
+			for k=1,3 do box(folder,"GrassBlade",0.2,1.6,0.5,gx+(k-2)*0.42,0.9,gz,
+				(k%2==0) and C(64,196,96) or C(52,180,80),Enum.Material.Grass,{roll=(k-2)*24,yaw=k*60+i*20}) end
+		end
+	end
+	plot.footprints = {}
+	local function footprint(id,cx,cz,w,d,col)
+		local g=Instance.new("Model"); g.Name="Footprint_"..id; g.Parent=folder
+		for _,e in ipairs({{0,-d/2,w,0.55},{0,d/2,w,0.55},{-w/2,0,0.55,d},{w/2,0,0.55,d}}) do
+			box(g,"GhostFootprint",e[3],0.5,e[4],ox+cx+e[1],0.55,cz+e[2],col,Enum.Material.SmoothPlastic,{transparency=0.35})
+		end
+		for _,c in ipairs({{-w/2,-d/2},{w/2,-d/2},{-w/2,d/2},{w/2,d/2}}) do
+			box(g,"GhostCornerPost",0.55,2.6,0.55,ox+cx+c[1],1.3,cz+c[2],col,Enum.Material.SmoothPlastic,{transparency=0.25})
+			box(g,"GhostCornerCap",1,0.45,1,ox+cx+c[1],2.8,cz+c[2],PAL.white,Enum.Material.SmoothPlastic,{transparency=0.25})
+		end
+		plot.footprints[id]=g
+	end
+	footprint("table",-18,2,20,13,PAL.sunny)
+	footprint("press",0,-8,15,15,PAL.coral)
+	footprint("conveyor",0,12,11,38,PAL.teal)
+	footprint("mixer",0,-33,66,12,PAL.purple)   -- factory arrives with mixer
+	footprint("mold",24,-18,16,12,PAL.mint)
+	footprint("scent",-24,8,18,14,PAL.pink)
+	footprint("garden",22,14,24,20,PAL.mint)
+	footprint("pack",-24,-34,20,14,PAL.orange)
+	footprint("store",0,34,28,10,PAL.coral)
+	footprint("truck",22,30,26,12,PAL.purple)
+	lantern(folder,ox-24,0,34,PAL.sunny); lantern(folder,ox+24,0,34,PAL.pink)
+	tree(folder,ox-34,24,0.9,C(58,190,92)); tree(folder,ox+34,20,1,C(58,190,92))
+	tree(folder,ox-35,-30,0.85,C(58,190,92)); tree(folder,ox+35,-32,0.95,C(58,190,92))
+	-- lawn shrubs + stepping stones to the ingredient corner
+	for _,sp in ipairs({{-30,12},{30,8},{-31,-18},{31,-14}}) do
+		ellip(folder,"Shrub",4.2,2.4,4.2,ox+sp[1],1.5,sp[2],C(52,180,92),Enum.Material.Grass)
+		ellip(folder,"ShrubTop",3,1.8,3,ox+sp[1],2.7,sp[2],C(96,215,120),Enum.Material.Grass)
+		for f=1,4 do ellip(folder,"ShrubFlower",0.55,0.5,0.55,ox+sp[1]+math.sin(f*1.9)*1.7,2.5,sp[2]+math.cos(f*1.9)*1.7,
+			({PAL.pink,PAL.sunny,PAL.white})[(f%3)+1],Enum.Material.SmoothPlastic) end
+	end
+	-- (checker floor removed: it buried the yard/path when scent unlocked)
+	box(folder,"BorderF",82,1.6,2,ox,0.8,41,C(44,158,78),Enum.Material.Grass,{collide=true})
+	box(folder,"BorderB",82,1.6,2,ox,0.8,-41,C(44,158,78),Enum.Material.Grass,{collide=true})
+	box(folder,"BorderL",2,1.6,82,ox-41,0.8,0,C(52,174,86),Enum.Material.Grass,{collide=true})
+	box(folder,"BorderR",2,1.6,82,ox+41,0.8,0,C(52,174,86),Enum.Material.Grass,{collide=true})
+	-- factory back building: brick rows, windows, roof, chimney, sign
+	box(plot.factoryGroup,"Factory",64,16,3,ox,8,-39,PAL.pink,Enum.Material.Brick,{collide=true})
+	for r=1,7 do box(plot.factoryGroup,"BrickRow",64,0.35,0.3,ox,r*2.1,-37.35,C(255,170,210),Enum.Material.Brick) end
+	for i=1,6 do
+		box(plot.factoryGroup,"Window",6,6,0.4,ox-26+i*9.5,9.5,-37.3,PAL.sky,Enum.Material.Glass)
+		box(plot.factoryGroup,"WindowFrame",6.7,0.5,0.5,ox-26+i*9.5,12.7,-37.3,PAL.white,Enum.Material.SmoothPlastic)
+		box(plot.factoryGroup,"WindowSill",6.7,0.5,0.7,ox-26+i*9.5,6.3,-37.3,PAL.white,Enum.Material.SmoothPlastic)
+	end
+	box(plot.factoryGroup,"Roof",68,2,10,ox,17,-38,PAL.purple,Enum.Material.Slate,{collide=true})
+	for i=1,10 do box(plot.factoryGroup,"RoofTile",6,0.5,10.4,ox-30+i*6.4,18.2,-38,(i%2==0) and PAL.purple or C(160,120,255),Enum.Material.Slate) end
+	cyl(plot.factoryGroup,"Chimney",2.2,12,ox+27,22,-39,PAL.coral,Enum.Material.Brick,{roll=0})
+	for i=1,5 do ball(plot.factoryGroup,"ChimneyBubble",1.4+i*0.35,ox+27+math.sin(i)*1.5,29+i*2.2,-39,C(225,250,255),Enum.Material.Glass,{transparency=0.3}) end
+	sign(plot.factoryGroup,"SOAP FACTORY",34,5,ox,20.5,-36.8,PAL.navy,PAL.sunny)
+	plot.ownerSign = sign(plot.factoryGroup,"CLAIM THIS PLOT",26,3.6,ox,13.8,-36.8,PAL.teal,PAL.white)
+	box(plot.factoryGroup,"FactoryDoor",9,11,0.8,ox,5.5,-37.2,PAL.darkwood,Enum.Material.Wood,{collide=true})
+	for i=1,4 do box(plot.factoryGroup,"FactoryDoorPlank",0.4,11,0.9,ox-3.4+i*2.3,5.5,-37.15,PAL.wood,Enum.Material.Wood) end
+	box(plot.factoryGroup,"FactoryDoorBar",9.4,0.7,1,ox,8.6,-37.1,PAL.dark,Enum.Material.Metal)
+	ball(plot.factoryGroup,"FactoryKnob",0.8,ox-3.6,5.4,-36.6,PAL.sunny,Enum.Material.Metal)
+	awning(plot.factoryGroup,ox,12.4,-35.8,15,PAL.purple,PAL.white,0)
+	for _,dx in ipairs({-20,20}) do lantern(plot.factoryGroup,ox+dx,0,-34.5,PAL.sunny) end
+	-- soap press (core verb, modeled)
+	local press = Instance.new("Model"); press.Name="SoapPress"; press.Parent=folder; plot.pressGroup = press
+	box(press,"PressBase",11,2,11,ox,1,-8,PAL.navy,Enum.Material.DiamondPlate,{collide=true,action="press"})
+	box(press,"PressColumnL",1.8,11,1.8,ox-4.4,7.5,-8,PAL.coral,Enum.Material.Metal,{collide=true,action="press"})
+	box(press,"PressColumnR",1.8,11,1.8,ox+4.4,7.5,-8,PAL.coral,Enum.Material.Metal,{collide=true,action="press"})
+	box(press,"PressHead",11,3.4,8,ox,13.5,-8,PAL.sunny,Enum.Material.Metal,{action="press"})
+	plot.pressRam = box(press,"PressRam",6.5,3,5.5,ox,9.5,-8,PAL.teal,Enum.Material.Metal,{action="press"})
+	box(press,"PressMold",7.5,1.6,6.5,ox,2.8,-8,PAL.metal,Enum.Material.Metal,{action="press"})
+	plot.pressBar = box(press,"PressSoap",5.6,1.5,4.2,ox,4.3,-8,PAL.soapA,Enum.Material.SmoothPlastic,{action="press"})
+	box(press,"PressSwirl",3.6,0.35,2.2,ox,5.2,-8,PAL.white,Enum.Material.SmoothPlastic,{action="press"})
+	cyl(press,"PressWheel",2.6,0.7,ox+6.2,10,-8,PAL.purple,Enum.Material.Metal,{roll=90})
+	for i=1,4 do box(press,"PressBolt",0.7,0.7,0.7,ox-4.4+(i%2)*8.8,2.4,-11.6+math.floor((i-1)/2)*7.2,PAL.sunny,Enum.Material.Metal) end
+	box(press,"PressGaugePanel",4.6,3.4,0.6,ox+7.6,6.5,-4.5,PAL.navy,Enum.Material.Metal,{yaw=-30})
+	cyl(press,"PressGauge",1.05,0.45,ox+7.35,7.2,-4.2,PAL.white,Enum.Material.SmoothPlastic,{pitch=90,roll=0})
+	for i=1,3 do ball(press,"PressLight",0.52,ox+6.6+i*1.1,5.6,-4.1,({PAL.mint,PAL.sunny,PAL.coral})[i],Enum.Material.Neon) end
+	beam(press,"PressLever",ox-6.4,3.4,-4.6,ox-7.6,7.4,-4.6,0.42,PAL.metal,Enum.Material.Metal)
+	ball(press,"PressLeverKnob",1,ox-7.7,7.8,-4.6,PAL.coral,Enum.Material.SmoothPlastic)
+	box(press,"PressHazard",11.4,0.9,11.4,ox,0.45,-8,PAL.sunny,Enum.Material.SmoothPlastic)
+	for i=1,6 do box(press,"PressHazardStripe",1.4,0.95,11.5,ox-4.6+i*1.85,0.46,-8,PAL.dark,Enum.Material.SmoothPlastic,{yaw=24}) end
+	sign(press,"CLICK! SOAP PRESS",17,3,ox,17,-8,PAL.coral,PAL.white)
+	box(press,"ClickPad_press",13,12,11,ox,6,-8,PAL.white,Enum.Material.SmoothPlastic,{transparency=1,action="press"})
+	plot.pressPos = Vector3.new(ox,4,-8)
+	-- conveyor to sell counter
+	box(plot.beltGroup,"BeltFrame",7,1,34,ox,2.2,12,PAL.dark,Enum.Material.Metal,{collide=true})
+	for i=1,12 do box(plot.beltGroup,"BeltSlat",6.4,0.35,2.2,ox,2.85,-3+i*2.8,(i%2==0) and PAL.navy or C(52,64,96),Enum.Material.Rubber) end
+	for _,dz in ipairs({-2,26}) do cyl(plot.beltGroup,"BeltRoller",1.5,7,ox,2.2,dz,PAL.metal,Enum.Material.Metal,{roll=90}) end
+	for i=1,8 do
+		local b = box(plot.beltGroup,"BeltBar",2.4,0.9,1.6,ox,3.6,-2+i*3.6,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[(i%4)+1],Enum.Material.SmoothPlastic,{yaw=8})
+		local sw = box(plot.beltGroup,"BeltSwirl",1.5,0.2,0.8,ox,4.12,-2+i*3.6,PAL.white,Enum.Material.SmoothPlastic,{yaw=8})
+		plot.beltBars[i] = {b, sw}
+	end
+	for i=1,5 do for _,dx in ipairs({-3.9,3.9}) do
+		box(plot.beltGroup,"BeltLeg",0.7,2.2,0.7,ox+dx,1.1,-1+i*7,PAL.dark,Enum.Material.Metal)
+	end end
+	for _,dx in ipairs({-3.8,3.8}) do box(plot.beltGroup,"BeltRail",0.4,0.9,34,ox+dx,3.7,12,PAL.teal,Enum.Material.Metal) end
+	box(plot.beltGroup,"BeltMotor",4.6,3.6,4.6,ox+6.4,1.8,24,PAL.coral,Enum.Material.Metal,{collide=true})
+	cyl(plot.beltGroup,"BeltMotorFan",1.5,0.5,ox+6.4,1.8,21.6,PAL.dark,Enum.Material.Metal,{pitch=90,roll=0})
+	-- sell counter front
+	box(plot.sellGroup,"SellCounter",20,4.4,6,ox,2.2,32,PAL.wood,Enum.Material.WoodPlanks,{collide=true,action="sell"})
+	box(plot.sellGroup,"SellTop",21,0.7,7,ox,4.7,32,PAL.white,Enum.Material.Marble,{action="sell"})
+	awning(plot.sellGroup,ox,10.6,31,23,PAL.teal,PAL.white,0)
+	for _,dx in ipairs({-10,10}) do cyl(plot.sellGroup,"SellPost",0.4,10.6,ox+dx,5.3,29,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+	sign(plot.sellGroup,"SELL SOAP HERE",19,3.2,ox,13,31,PAL.teal,PAL.white)
+	soapStack(plot.sellGroup,ox-7,5.1,32,4); soapStack(plot.sellGroup,ox+7,5.1,32,3)
+	bottle(plot.sellGroup,ox+3,5.1,31,PAL.pink,1.2)
+	plot.sellPos = Vector3.new(ox,4,32)
+	plot.sellPrompt = prompt(plot.sellGroup:FindFirstChild("SellCounter"), "Sell all soap", 0.35)
+	-- dressing: crates, barrels, bottles, lanterns, trees, bunting
+	crate(plot.dressGroup,ox-34,1.7,26,3.4,PAL.sunny); crate(plot.dressGroup,ox-34,5,26,3,PAL.teal); crate(plot.dressGroup,ox-30,1.5,30,3,PAL.pink)
+	barrel(plot.dressGroup,ox+34,24,PAL.sky); barrel(plot.dressGroup,ox+31,28,PAL.coral); barrel(plot.dressGroup,ox-34,-26,PAL.purple)
+	for i=1,4 do bottle(plot.dressGroup,ox-36+i*2.2,0.5,18,({PAL.pink,PAL.sky,PAL.mint,PAL.orange})[i],1.4) end
+	lantern(plot.dressGroup,ox-38,0,38,PAL.sunny); lantern(plot.dressGroup,ox+38,0,38,PAL.pink)
+	lantern(plot.dressGroup,ox-38,0,-34,PAL.sky); lantern(plot.dressGroup,ox+38,0,-34,PAL.mint)
+	tree(plot.dressGroup,ox-36,2,1,PAL.grass); tree(plot.dressGroup,ox+36,-6,1.1,PAL.mint)
+	for i=1,9 do
+		local bx=ox-32+i*7; local by=13.5-math.sin(i/9*3.14)*1.6
+		box(plot.dressGroup,"Bunting",2.6,3.2,0.25,bx,by,36,({PAL.coral,PAL.sunny,PAL.teal,PAL.pink,PAL.purple})[(i%5)+1],Enum.Material.Fabric,{pitch=8})
+	end
+
+	-- dense modeled dressing: shelves, display tables, planters, rugs
+	for _,sx in ipairs({-34,34}) do
+		box(plot.dressGroup,"ShelfUnit",3,10,18,ox+sx,5,-14,PAL.wood,Enum.Material.WoodPlanks,{collide=true})
+		for lvl=1,3 do
+			box(plot.dressGroup,"ShelfBoard",3.6,0.5,18,ox+sx,lvl*3,-14,PAL.darkwood,Enum.Material.Wood)
+			for i=1,5 do
+				if (lvl+i)%2==0 then bottle(plot.dressGroup,ox+sx,lvl*3+0.3,-20+i*3,({PAL.pink,PAL.sky,PAL.mint,PAL.orange,PAL.purple})[(i+lvl)%5+1],1)
+				else soapStack(plot.dressGroup,ox+sx,lvl*3+0.3,-20+i*3,2) end
+			end
+		end
+	end
+	for _,tp in ipairs({{-27,16},{27,16}}) do
+		box(plot.dressGroup,"DisplayTable",10,1,6,ox+tp[1],3,tp[2],PAL.white,Enum.Material.Marble,{collide=true})
+		for _,dx in ipairs({-4,4}) do box(plot.dressGroup,"TableLeg",0.8,3,0.8,ox+tp[1]+dx,1.5,tp[2],PAL.darkwood,Enum.Material.Wood) end
+		soapStack(plot.dressGroup,ox+tp[1]-2.5,3.6,tp[2],4); soapStack(plot.dressGroup,ox+tp[1]+2.5,3.6,tp[2],3)
+		bottle(plot.dressGroup,ox+tp[1],3.6,tp[2]-1.5,PAL.coral,1.1)
+		awning(plot.dressGroup,ox+tp[1],9.5,tp[2],12,({PAL.coral,PAL.teal,PAL.pink,PAL.sunny})[(tp[1]>0 and 2 or 1)],PAL.white,0)
+		for _,dx in ipairs({-5.5,5.5}) do cyl(plot.dressGroup,"TablePost",0.3,9.5,ox+tp[1]+dx,4.75,tp[2]-2.5,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+	end
+	for i=1,5 do
+		local px=ox-32+i*13
+		cyl(plot.dressGroup,"Planter",2,1.8,px,0.9,38,PAL.coral,Enum.Material.Brick,{roll=0,collide=true})
+		ball(plot.dressGroup,"PlanterBush",3.2,px,2.8,38,PAL.mint,Enum.Material.Grass)
+		for f=1,4 do ball(plot.dressGroup,"PlanterFlower",0.7,px+math.sin(f*1.7)*1.3,3.9,38+math.cos(f*1.7)*1.3,({PAL.pink,PAL.sunny,PAL.purple,PAL.white})[f],Enum.Material.SmoothPlastic) end
+	end
+	cyl(plot.dressGroup,"Rug",9,0.25,ox,0.65,20,PAL.pink,Enum.Material.Fabric,{roll=0})
+	cyl(plot.dressGroup,"RugInner",6,0.3,ox,0.68,20,PAL.sunny,Enum.Material.Fabric,{roll=0})
+	box(plot.dressGroup,"BubbleMachine",4,5,4,ox-12,2.5,26,PAL.sky,Enum.Material.Metal,{collide=true})
+	cyl(plot.dressGroup,"BubbleNozzle",1.2,2,ox-12,6,26,PAL.purple,Enum.Material.Metal,{roll=0})
+	for i=1,7 do ball(plot.dressGroup,"MachineBubble",0.7+(i%3)*0.3,ox-12+math.sin(i*2)*2,7.5+i*0.9,26+math.cos(i*2)*2,C(220,250,255),Enum.Material.Glass,{transparency=0.3}) end
+	for i=1,4 do
+		ball(plot.dressGroup,"IngredientSack",3.4,ox+28+(i%2)*4,1.6,18+math.floor((i-1)/2)*4,({PAL.cream,PAL.soapC,PAL.soapD,PAL.soapB})[i],Enum.Material.Fabric)
+	end
+	-- back lawn structure so the unbuilt half reads as a garden, not void
+	box(folder,"BackHedge",76,2.4,2.6,ox,1.2,-37.5,C(44,158,78),Enum.Material.Grass,{collide=true})
+	for i=0,9 do ellip(folder,"BackHedgeTop",7.6,1.6,3.2,ox-34+i*7.6,2.8,-37.5,
+		(i%2==0) and C(64,190,96) or C(52,174,86),Enum.Material.Grass) end
+	for _,sx in ipairs({-1,1}) do
+		box(folder,"SideHedge",2.6,2.4,30,ox+sx*37.5,1.2,-22,C(44,158,78),Enum.Material.Grass,{collide=true})
+		for i=0,3 do ellip(folder,"SideHedgeTop",3.2,1.6,7.4,ox+sx*37.5,2.8,-33+i*7.4,
+			(i%2==0) and C(64,190,96) or C(52,174,86),Enum.Material.Grass) end
+	end
+	-- compost + water butt corner, grouped
+	box(folder,"CompostBin",5,3.4,4,ox-33,1.7,-33,PAL.darkwood,Enum.Material.WoodPlanks,{collide=true})
+	for i=1,3 do box(folder,"CompostSlat",5.3,0.4,4.3,ox-33,0.8+i*0.95,-33,PAL.wood,Enum.Material.Wood) end
+	ellip(folder,"CompostHeap",4.2,1.6,3.2,ox-33,3.7,-33,C(110,80,50),Enum.Material.Ground)
+	barrel(folder,ox-27,-33.5,PAL.teal)
+	cyl(folder,"WaterButtTap",0.22,1.4,ox-27,1.1,-32.1,PAL.sunny,Enum.Material.Metal,{pitch=90,roll=0})
+	-- stations + buy pads
+	local padPos = {table={-18,10},press={10,-14},conveyor={10,4},mixer={-24,-6},mold={24,-6},scent={-24,20},garden={22,2},pack={-24,-24},store={-16,24},truck={14,20},rooftop={16,-24}}
+	for _,st in ipairs(STATIONS) do
+		plot.stations[st.id] = stationVisual(plot, st, ox)
+		local pp = padPos[st.id]
+		local pad = cyl(folder,"BuyPad_"..st.id,3.3,0.55,ox+pp[1],0.55,pp[2],PAL.sunny,Enum.Material.SmoothPlastic,{roll=0,collide=false,action="buy",station=st.id})
+		local ring=cyl(folder,"BuyPadRing",3.9,0.35,ox+pp[1],0.4,pp[2],PAL.coral,Enum.Material.SmoothPlastic,{roll=0})
+		local psign=sign(folder,st.name.."  $"..st.cost,12,2.2,ox+pp[1],5.6,pp[2],PAL.navy,PAL.white)
+		local post=cyl(folder,"PadPost",0.3,5,ox+pp[1]-6.8,2.5,pp[2],PAL.dark,Enum.Material.Metal,{roll=0})
+		plot.padDecor = plot.padDecor or {}; plot.padDecor[st.id]={ring,psign,post}
+		plot.pads[st.id] = pad
+		local pr = prompt(pad, "Buy "..st.name.." $"..st.cost, 0.45)
+		pr:SetAttribute("StationId", st.id)
+		plot["prompt_"..st.id] = pr
+	end
+	-- worker NPC spots (shown as hired) + customer
+	plot.workerModels = {}
+	local wcols = {PAL.teal,PAL.coral,PAL.purple,PAL.orange,PAL.sky}
+	for i=1,5 do
+		local m = npc(folder, ox-14+i*6, -16, wcols[i], PAL.navy, C(255,205,160), PAL.dark, PAL.sunny, 1)
+		m.Name = "Worker"..i; plot.workerModels[i] = m
+	end
+	plot.customer = npc(folder, ox+13, 36, PAL.pink, PAL.purple, C(240,190,150), C(90,50,30), PAL.mint)
+	plots[idx] = plot
+	return plot
+end
+for i=1,4 do buildPlot(i) end
+
+local function setModelVisible(model, visible)
+	for _,d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if d:GetAttribute("OrigTrans") == nil then d:SetAttribute("OrigTrans", d.Transparency); d:SetAttribute("OrigQuery", d.CanQuery) end
+			d.Transparency = visible and (d:GetAttribute("OrigTrans") or 0) or 1
+			d.CanCollide = visible and d:GetAttribute("OrigCollide") == true
+			d.CanQuery = visible and d:GetAttribute("OrigQuery") == true -- DEEP-G
+		elseif d:IsA("SurfaceGui") or d:IsA("PointLight") then
+			d.Enabled = visible
+		end
+	end
+end
+for _,plot in ipairs(plots) do
+	for _,g in ipairs({plot.factoryGroup,plot.pressGroup,plot.beltGroup,plot.sellGroup,plot.dressGroup,plot.customer}) do
+		for _,d in ipairs(g:GetDescendants()) do
+			if d:IsA("BasePart") then d:SetAttribute("OrigCollide", d.CanCollide) end
+		end
+	end
+	if plot.footprints then for _,g in pairs(plot.footprints) do
+		for _,d in ipairs(g:GetDescendants()) do
+			if d:IsA("BasePart") then d:SetAttribute("OrigCollide", d.CanCollide) end
+		end
+		setModelVisible(g,false)
+	end end
+	for _,g in pairs(plot.stations) do
+		for _,d in ipairs(g:GetDescendants()) do
+			if d:IsA("BasePart") then d:SetAttribute("OrigCollide", d.CanCollide) end
+		end
+		setModelVisible(g,false)
+	end
+	for _,m in ipairs(plot.workerModels) do setModelVisible(m,false) end
+end
+
+-- ---------- state / save (session-locked, Studio-safe) ----------
+local store = nil
+pcall(function() store = DSS:GetDataStore("SoapFactoryTycoonV1") end)
+local SESSION = tostring(math.random(100000,999999)).."-"..tostring(os.time())
+local data = {} -- [player] = state
+local function fresh()
+	return { cash=CONFIG.StartCash, bars=0, level=1, xp=0, prestige=0, workers=0,
+		owned={}, pressed=0, sold=0, earned=0, questsDone={}, lastDaily=0, tutorial=1, stage="mix", mix=0 }
+end
+local function sanitize(s)
+	local f = fresh(); if type(s)~="table" then return f end
+	for k,v in pairs(f) do if type(s[k])==type(v) then f[k]=s[k] end end
+	if type(s.owned)=="table" then f.owned=s.owned end
+	if type(s.questsDone)=="table" then f.questsDone=s.questsDone end
+	f.cash=math.max(0,math.floor(f.cash)); f.bars=math.max(0,math.floor(f.bars))
+	f.workers=math.clamp(math.floor(f.workers),0,5); f.prestige=math.max(0,math.floor(f.prestige))
+	if not ({mix=true,pour=true,cut=true,carry=true})[f.stage] then f.stage="mix" end
+	f.mix=math.clamp(math.floor(f.mix),0,4)
+	return f
+end
+local function load(player)
+	local st = fresh()
+	if store then
+		local ok, saved = pcall(function()
+			return store:UpdateAsync("p_"..player.UserId, function(old)
+				if old and old._lock and old._lock ~= SESSION and (os.time()-(old._lockTime or 0)) < 180 then
+					return nil -- another live session holds it; keep old
+				end
+				local base = (old and old.data) or nil
+				return { _lock=SESSION, _lockTime=os.time(), data=base }
+			end)
+		end)
+		if ok and saved and saved.data then st = sanitize(saved.data) end
+	end
+	data[player] = st
+	return st
+end
+local function save(player, release)
+	local st = data[player]; if not st or not store then return end
+	pcall(function()
+		store:UpdateAsync("p_"..player.UserId, function(old)
+			if old and old._lock and old._lock ~= SESSION and not release then return nil end
+			return { _lock = release and nil or SESSION, _lockTime=os.time(), data=st }
+		end)
+	end)
+end
+
+local function valueMult(st)
+	local m = 1
+	for _,s in ipairs(STATIONS) do if st.owned[s.id] then m = m + s.value end end
+	return m * (1 + st.prestige*CONFIG.PrestigeBonusPer)
+end
+local function autoRate(st)
+	local r = st.workers * 0.4
+	for _,s in ipairs(STATIONS) do if st.owned[s.id] then r = r + s.auto end end
+	return r
+end
+local function storageCap(st) return CONFIG.BaseStorage + (st.owned.conveyor and 60 or 0) + (st.owned.pack and 240 or 0) + (st.owned.store and 300 or 0) end
+local function barValue(st) return math.floor(CONFIG.BaseBarValue * valueMult(st) + 0.5) end
+
+local function plotOf(player)
+	for _,p in ipairs(plots) do if p.owner==player then return p end end
+	return nil
+end
+local function refreshPlot(plot)
+	local st = plot.owner and data[plot.owner]
+	local owned = function(id) return st ~= nil and st.owned[id] == true end
+	for _,s in ipairs(STATIONS) do
+		setModelVisible(plot.stations[s.id], owned(s.id))
+	end
+	-- start almost nothing: world grows with purchases
+	setModelVisible(plot.factoryGroup, owned("mixer"))
+	setModelVisible(plot.pressGroup, owned("press"))
+	setModelVisible(plot.beltGroup, owned("conveyor"))
+	setModelVisible(plot.sellGroup, owned("store"))
+	setModelVisible(plot.dressGroup, owned("scent"))
+	setModelVisible(plot.customer, owned("store"))
+	-- only the NEXT buy pad shows (tycoon order, no clutter)
+	local nextId = nil
+	for _,s in ipairs(STATIONS) do if not owned(s.id) then nextId = s.id break end end
+	if plot.footprints then
+		for id,g in pairs(plot.footprints) do setModelVisible(g, plot.owner ~= nil and id == nextId) end
+	end
+	for _,s in ipairs(STATIONS) do
+		local show = (s.id == nextId) and plot.owner ~= nil
+		plot.pads[s.id].Transparency = show and 0 or 1
+		plot.pads[s.id].CanQuery = show
+		if plot.padDecor and plot.padDecor[s.id] then
+			for _,d in ipairs(plot.padDecor[s.id]) do
+				d.Transparency = show and 0 or 1; d.CanQuery = false -- DEEP-G pad decor must not eat the buy click
+				local g=d:FindFirstChildOfClass("SurfaceGui"); if g then g.Enabled=show end
+			end
+		end
+		plot["prompt_"..s.id].Enabled = show
+	end
+	for i,m in ipairs(plot.workerModels) do setModelVisible(m, st ~= nil and st.workers >= i) end
+	local gui = plot.ownerSign:FindFirstChildOfClass("SurfaceGui")
+	if gui then
+		local t = gui:FindFirstChildOfClass("TextLabel")
+		if t then t.Text = plot.owner and (plot.owner.DisplayName.."'s SOAP FACTORY") or "CLAIM THIS PLOT" end
+	end
+end
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local st = data[player]; if not st then return end
+	local plot = plotOf(player)
+	local ownedList = {}
+	for _,s in ipairs(STATIONS) do ownedList[s.id] = st.owned[s.id] == true end
+	StateR:FireClient(player, {
+		cash=st.cash, bars=st.bars, cap=storageCap(st), level=st.level, xp=st.xp,
+		xpNext=st.level*100, prestige=st.prestige, workers=st.workers,
+		barValue=barValue(st), auto=autoRate(st), owned=ownedList,
+		pressed=st.pressed, sold=st.sold, earned=st.earned, tutorial=st.tutorial,
+		plotX = plot and plot.ox or 0, stage=st.stage, mix=st.mix, dailyReady = (os.time()-st.lastDaily) > 86400,
+		questsDone=st.questsDone,
+	})
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		ls.Cash.Value = st.cash; ls.Level.Value = st.level; ls.Prestige.Value = st.prestige
+	end
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] SoapTycoon sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				StateR:FireClient(player, { _minimal = true, cash = 0, bars = 0, cap = 0, level = 1, xp = 0,
+				xpNext = 100, prestige = 0, workers = 0, barValue = 0, auto = 0,
+				owned = {}, pressed = 0, sold = 0, earned = 0, tutorial = 0,
+				plotX = 0, stage = "mix", mix = 0, dailyReady = false, questsDone = {} })
+			end)
+		end
+	end
+end)()
+local function toast(player,msg) ToastR:FireClient(player,msg) end
+local function gainXP(player, st, n)
+	st.xp = st.xp + n
+	while st.xp >= st.level*100 do st.xp = st.xp - st.level*100; st.level = st.level + 1
+		toast(player,"LEVEL UP! You are level "..st.level) end
+end
+
+local pressAnim = {}
+local function nearPos(player,pos,dist)
+	local char=player.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return true end -- harness / no character: allow
+	return (hrp.Position-pos).Magnitude <= dist
+end
+local function doHand(player, action)
+	local st=data[player]; local plot=plotOf(player)
+	if not st or not plot then return end
+	if not nearPos(player, plot.handPos, 24) then toast(player,"Walk to your hand bench (MIX -> POUR -> CUT)!") return end
+	local needMix = st.owned.table and 2 or 4
+	if action=="mix" then
+		if st.stage~="mix" then toast(player,"Next: "..string.upper(st.stage).." your batch!") return end
+		st.mix = st.mix + 1
+		-- verb feel: spoon stirs (tilt flips), soap surface rises/swirls
+		if plot.spoon then
+			plot.spoon.CFrame = CFrame.new(plot.ox-11.2,6.6,-2) * CFrame.Angles(0,0,math.rad(st.mix%2==0 and 42 or 14))
+		end
+		plot.mixSoap.Size = Vector3.new(4.5,0.55+st.mix*0.14,4.5)
+		plot.mixSoap.Transparency = math.max(0, 0.55 - st.mix*0.16)
+		plot.mixSoap.Color = ({PAL.soapB,PAL.soapA,PAL.soapC,PAL.soapD})[(st.mix%4)+1]
+		if st.mix >= needMix then st.stage="pour"; st.tutorial=math.max(st.tutorial,2); toast(player,"Mixed! Click the MOLD to pour.") end
+	elseif action=="pour" then
+		if st.stage~="pour" then toast(player,"Mix the bowl first!") return end
+		st.stage="cut"; plot.moldFill.Transparency=0; plot.cutLoaf.Transparency=0
+		plot.moldFill.Size = Vector3.new(6.2,0.9,4.2) -- poured high, settles
+		task.delay(0.35,function() plot.moldFill.Size = Vector3.new(6.2,0.45,4.2) end)
+		toast(player,"Poured! Click the CUTTING BOARD to cut bars.")
+	elseif action=="cut" then
+		if st.stage~="cut" then toast(player,"Pour the mold first!") return end
+		if st.bars >= storageCap(st) then toast(player,"Storage full! SELL first, then cut.") return end
+		st.mix = st.mix + 1
+		if plot.knife then -- knife chops down and back up
+			plot.knife.Position = Vector3.new(plot.ox+8.6,3.9,-2)
+			task.delay(0.16,function() plot.knife.Position = Vector3.new(plot.ox+8.6,4.6,-2) end)
+		end
+		if st.mix >= needMix + 3 then
+			local gained = st.owned.table and 6 or 4
+			st.bars = math.min(storageCap(st), st.bars+gained); st.pressed = st.pressed+gained
+			st.stage="carry"; st.mix=0; plot.moldFill.Transparency=1; plot.cutLoaf.Transparency=1; plot.mixSoap.Transparency=0.55
+			st.tutorial=math.max(st.tutorial,3)
+			toast(player,"Cut "..gained.." bars! Carry the crate to SELL SOAP.")
+			gainXP(player,st,4)
+		end
+	end
+	sendState(player)
+end
+local function doPress(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if not st.owned.press then toast(player,"Hand-make soap first: MIX -> POUR -> CUT, then buy the Soap Press ($250).") return end
+	local now = os.clock()
+	if pressAnim[player] and now - pressAnim[player] < CONFIG.PressCooldown then return end
+	local char = player.Character; local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp and (hrp.Position - plot.pressPos).Magnitude > 24 then toast(player,"Walk to your SOAP PRESS to press bars!") return end
+	if st.bars >= storageCap(st) then toast(player,"Storage full! SELL your soap at the counter.") return end
+	pressAnim[player] = now
+	local gained = 2 + (st.owned.mold and 1 or 0) + (st.owned.pack and 1 or 0)
+	st.bars = math.min(storageCap(st), st.bars + gained)
+	st.pressed = st.pressed + gained
+	
+	gainXP(player, st, 2)
+	-- ram animation + bar color cycle
+	plot.pressRam.Position = Vector3.new(plot.ox, 6.2, -8)
+	plot.pressBar.Color = ({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[(st.pressed%4)+1]
+	task.delay(0.14, function() plot.pressRam.Position = Vector3.new(plot.ox, 9.5, -8) end)
+	sendState(player)
+end
+local function doSell(player)
+	local st = data[player]; local plot = plotOf(player); if not st or not plot then return end
+	if not nearPos(player, plot.smallSellPos, 20) then toast(player,"Carry your soap to the SELL SOAP table!") return end
+	if st.bars <= 0 then toast(player,"No soap to sell yet -- MIX, POUR, CUT by hand!") return end
+	local pay = st.bars * barValue(st)
+	st.cash = st.cash + pay; st.earned = st.earned + pay; st.sold = st.sold + st.bars
+	local n = st.bars; st.bars = 0
+	if st.stage=="carry" then st.stage="mix"; st.mix=0 end; if st.tutorial < 4 then st.tutorial = 4 end
+	gainXP(player, st, math.floor(n/2))
+	toast(player, "Sold "..n.." bars for $"..pay.."!")
+	sendState(player)
+end
+local function doBuy(player, id)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	for _,s in ipairs(STATIONS) do if s.id==id then
+		if st.owned[id] then toast(player, s.name.." already built!") return end
+		for _,prev in ipairs(STATIONS) do
+			if prev.id==id then break end
+			if not st.owned[prev.id] then toast(player,"Build "..prev.name.." first ($"..prev.cost..")!") return end
+		end
+		if st.cash < s.cost then toast(player, "Need $"..s.cost.." for "..s.name.." (you have $"..st.cash..")") return end
+		st.cash = st.cash - s.cost; st.owned[id] = true
+		st.tutorial = 5
+		gainXP(player, st, 25)
+		toast(player, "Built "..s.name.."! "..s.desc)
+		refreshPlot(plot); sendState(player); return
+	end end
+end
+local function doHire(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if not st.owned.conveyor then toast(player,"Workers need the Conveyor Belt first!") return end
+	if st.workers >= 5 then toast(player,"Worker team full (5)!") return end
+	local cost = WORKER_COST[st.workers+1]
+	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
+	st.cash = st.cash - cost; st.workers = st.workers + 1
+	toast(player,"Worker hired! +0.4 bars/sec auto.")
+	refreshPlot(plot); sendState(player)
+end
+local function doFire(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if st.workers <= 0 then toast(player,"No workers to fire.") return end
+	st.workers = st.workers - 1
+	toast(player,"Worker fired. Auto rate dropped.")
+	refreshPlot(plot); sendState(player)
+end
+local function doPrestige(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if st.earned < CONFIG.PrestigeCost then
+		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." lifetime earnings (you: $"..st.earned..")") return end
+	local keep = { prestige=st.prestige+1, pressed=st.pressed, sold=st.sold, earned=st.earned,
+		questsDone=st.questsDone, lastDaily=st.lastDaily, level=st.level }
+	local f = fresh()
+	for k,v in pairs(keep) do f[k]=v end
+	f.tutorial = 1; f.stage="mix"; f.mix=0
+	data[player] = f
+	toast(player,"PRESTIGE "..f.prestige.."! Permanent +25% bar value. Factory reset.")
+	refreshPlot(plot); sendState(player)
+end
+local function doDaily(player)
+	local st = data[player]; if not st then return end
+	if not st.owned.table then toast(player,"Daily unlocks after your Work Table!") return end
+	if os.time() - st.lastDaily <= 86400 then toast(player,"Daily reward already claimed. Come back tomorrow!") return end
+	st.lastDaily = os.time(); st.cash = st.cash + CONFIG.DailyReward
+	toast(player,"Daily reward: +$"..CONFIG.DailyReward.."!")
+	sendState(player)
+end
+local function doQuest(player, qid)
+	local st = data[player]; if not st then return end
+	for _,q in ipairs(QUESTS) do if q.id==qid then
+		if st.questsDone[qid] then toast(player,"Quest already claimed.") return end
+		if st[q.field] < q.goal then toast(player,q.name..": "..st[q.field].."/"..q.goal) return end
+		st.questsDone[qid] = true; st.cash = st.cash + q.reward
+		toast(player,"Quest complete: "..q.name.." +$"..q.reward)
+		sendState(player); return
+	end end
+end
+
+ActionR.OnServerEvent:Connect(function(player, action, arg)
+	if action=="mix" or action=="pour" or action=="cut" then doHand(player, action)
+	elseif action=="press" then doPress(player)
+	elseif action=="sell" then doSell(player)
+	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
+	elseif action=="hire" then doHire(player)
+	elseif action=="fire" then doFire(player)
+	elseif action=="prestige" then doPrestige(player)
+	elseif action=="daily" then doDaily(player)
+	elseif action=="quest" and type(arg)=="string" then doQuest(player, arg)
+	elseif action=="state" then
+		if data[player] then sendState(player)
+		elseif plots.onPlayerAdded then task.spawn(plots.onPlayerAdded, player) end -- self-heal missed join
+	end
+end)
+for _,plot in ipairs(plots) do
+	plot.sellPrompt.Triggered:Connect(function(player)
+		if plot.owner==player then doSell(player) else toast(player,"That is not your factory!") end
+	end)
+	for _,s in ipairs(STATIONS) do
+		local pr = plot["prompt_"..s.id]
+		pr.Triggered:Connect(function(player)
+			if plot.owner==player then doBuy(player, s.id) else toast(player,"That is not your factory!") end
+		end)
+	end
+end
+
+for _,p in ipairs(plots) do refreshPlot(p) end
+-- Idempotent join init + catch-up: PlayerAdded connects after the world
+-- build, so early joiners are picked up by the GetPlayers loop; guard
+-- (on the plots table; NOT data, whose pairs() loops are player states) collapses event/loop/"state" self-heal races to
+-- one load, one leaderstats, one plot claim.
+plots.joiningPlayers = {}
+plots.onPlayerAdded = function(player)
+	if data[player] or plots.joiningPlayers[player] then return end
+	plots.joiningPlayers[player] = "joining"
+	local ls = Instance.new("Folder"); ls.Name="leaderstats"; ls.Parent=player
+	for _,n in ipairs({"Cash","Level","Prestige"}) do
+		local v=Instance.new("IntValue"); v.Name=n; v.Parent=ls
+	end
+	load(player) -- yields on DataStore
+	if plots.joiningPlayers[player] == "left" then plots.joiningPlayers[player] = nil; data[player]=nil; return end
+	plots.joiningPlayers[player] = nil
+	local plot=plotOf(player)
+	for _,p in ipairs(plots) do if not p.owner then plot=p break end end
+	if plot then
+		plot.owner = player; refreshPlot(plot)
+		player:SetAttribute("PlotX", plot.ox)
+	end
+	local function onCharacter(char)
+		task.wait(0.2)
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and plot then hrp.CFrame = CFrame.new(plot.ox, 4, 52) end
+		sendState(player)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter, player.Character) end -- already spawned (catch-up join)
+	task.delay(1, function() sendState(player)
+		toast(player,"Welcome! Hand-make soap: MIX the bowl, POUR the mold, CUT bars, SELL.") end)
+end
+Players.PlayerAdded:Connect(plots.onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(plots.onPlayerAdded, player) end
+Players.PlayerRemoving:Connect(function(player)
+	if plots.joiningPlayers[player] then plots.joiningPlayers[player] = "left" end
+	save(player, true)
+	local plot = plotOf(player)
+	if plot then plot.owner=nil; refreshPlot(plot) end
+	data[player]=nil
+end)
+
+-- auto production + conveyor + NPC bob + autosave
+task.spawn(function()
+	local acc = {}
+	while true do
+		task.wait(0.25)
+		for player, st in pairs(data) do
+			local
