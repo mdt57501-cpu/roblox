@@ -1,296 +1,594 @@
 {
- "version": "v2027-01-01.0432 UTC",
- "note": "Text-generation queue v2 FUNCTIONAL: Bobby feedback - vehicles must be driveable-looking (clear cab windows, visible seats/steering/dashboard, doors, separate wheels), trash truck OPEN rear hopper + compactor plate (not flat back), all props include functional openings/moving parts. Names/ids bumped _v2/-v2 so plugin dedupe does not skip regenerated models. Text prompts only.",
+ "version": "v2027-01-01.0445 UTC",
+ "note": "Queue v3 ANIMATION-READY: Bobby - models must allow animations (trash thrown in hopper, compactor_plate compacts). Every item segmentParts = named moving parts via custom SchemaDefinition Groups, pivotNotes per part, plugin falls back Body1 on schema error. ids/names _v3 so dedupe does not skip. Text prompts only.",
  "items": [
   {
    "game": "SoapTycoon",
-   "id": "soap-press-v2",
-   "name": "Hero_SoapPress_v2",
-   "prompt": "chunky stylized hand-crank soap press machine, bubble pink aqua and lemon painted metal, big spoked crank wheel connected to a vertical screw column, raised press plate above an open mold tray cavity with glossy pastel soap bars, side exit chute, clear pull lever and round pressure gauge, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "soap-press-v3",
+   "name": "Hero_SoapPress_v3",
+   "prompt": "chunky stylized hand-crank soap press machine, bubble pink aqua and lemon painted metal, big spoked crank wheel connected to a vertical screw column, raised press plate above an open mold tray cavity with glossy pastel soap bars, side exit chute, clear pull lever and round pressure gauge, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, crank_wheel, press_plate, mold_tray, lever, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     6,
     5.5,
     4.5
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
-   "functional": "open mold tray cavity under a raised press plate that can stamp down, crank wheel connected to screw column, side chute where finished soap bars slide out, clear lever and pressure gauge"
+   "schema": "Custom",
+   "functional": "open mold tray cavity under a raised press plate that can stamp down, crank wheel connected to screw column, side chute where finished soap bars slide out, clear lever and pressure gauge",
+   "segmentParts": [
+    "body",
+    "crank_wheel",
+    "press_plate",
+    "mold_tray",
+    "lever"
+   ],
+   "pivotNotes": {
+    "crank_wheel": "center axle, rotate",
+    "press_plate": "vertical slide",
+    "lever": "base hinge"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Pizza",
-   "id": "pizza-oven-v2",
-   "name": "Hero_PizzaOven_v2",
-   "prompt": "chunky stylized domed brick pizza oven, tomato and golden cream brick, basil green trim band, deep open arched mouth cavity with fire and logs inside, flat stone hearth shelf level with the mouth for sliding pizzas in, open chimney vent on top, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "pizza-oven-v3",
+   "name": "Hero_PizzaOven_v3",
+   "prompt": "chunky stylized domed brick pizza oven, tomato and golden cream brick, basil green trim band, deep open arched mouth cavity with fire and logs inside, flat stone hearth shelf level with the mouth for sliding pizzas in, open chimney vent on top, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, oven_door, chimney_cap, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     9,
     7.5,
     8
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
-   "functional": "open arched mouth cavity deep enough for pizza, visible fire/logs inside, flat hearth shelf at mouth height, chimney vent on top"
+   "schema": "Custom",
+   "functional": "open arched mouth cavity deep enough for pizza, visible fire/logs inside, flat hearth shelf at mouth height, chimney vent on top",
+   "segmentParts": [
+    "body",
+    "oven_door",
+    "chimney_cap"
+   ],
+   "pivotNotes": {
+    "oven_door": "bottom hinge swing down/out",
+    "chimney_cap": "lift/tilt vent"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Painting",
-   "id": "painting-van-v2",
-   "name": "Hero_PaintingVan_v2",
-   "prompt": "chunky stylized driveable house painting crew van, teal and coral body, cream roof, rainbow paint swatch stripes, large clear see-through windshield and cab side windows showing two seats, steering wheel and dashboard inside, cab doors with handles, sliding side door, rear doors, interior shelves with paint cans visible through windows, roof ladder rack with thick rails and a real ladder, four separate round wheels in open wheel arches, headlights and side mirrors, hollow see-through cab, not solid, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "painting-van-v3",
+   "name": "Hero_PaintingVan_v3",
+   "prompt": "chunky stylized driveable house painting crew van, teal and coral body, cream roof, rainbow paint swatch stripes, large clear see-through windshield and cab side windows showing two seats, steering wheel and dashboard inside, cab doors with handles, sliding side door, rear doors, interior shelves with paint cans visible through windows, roof ladder rack with thick rails and a real ladder, four separate round wheels in open wheel arches, headlights and side mirrors, hollow see-through cab, not solid, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, sliding_door, rear_doors, ladder, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     16,
     8,
     7
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "DRIVEABLE: large clear windshield and side cab windows you can see through, visible driver and passenger seats, steering wheel and dashboard inside cab, cab doors with handles, sliding side door, rear doors, roof ladder rack with thick rails and a ladder, paint cans on interior shelves visible through windows, four separate round wheels in open wheel arches, headlights, mirrors, not a solid block cab",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "cab_door_l",
+    "cab_door_r",
+    "sliding_door",
+    "rear_doors",
+    "ladder"
+   ],
+   "pivotNotes": {
+    "wheel_fl": "axle center spin+steer",
+    "wheel_fr": "axle center spin+steer",
+    "wheel_rl": "axle center spin",
+    "wheel_rr": "axle center spin",
+    "cab_door_l": "front edge hinge",
+    "cab_door_r": "front edge hinge",
+    "sliding_door": "slide rearward",
+    "rear_doors": "side hinges",
+    "ladder": "roof rack slide/tilt down"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Trash",
-   "id": "trash-truck-v2",
-   "name": "Hero_TrashTruck_v2",
-   "prompt": "chunky stylized driveable garbage compactor truck, hi-vis lime cobalt and coral, large clear see-through windshield and cab windows showing seats, steering wheel and dashboard, cab doors with handles, OPEN rear hopper cavity with angled loading sill where trash is thrown in, visible ribbed compactor plate inside the hopper, thick hydraulic cylinders, side steps and grab rails, four separate chunky wheels in open wheel arches, headlights and mirrors, rear is an open cavity, absolutely not a flat solid back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "trash-truck-v3",
+   "name": "Hero_TrashTruck_v3",
+   "prompt": "chunky stylized driveable garbage compactor truck, hi-vis lime cobalt and coral, large clear see-through windshield and cab windows showing seats, steering wheel and dashboard, cab doors with handles, OPEN rear hopper cavity with angled loading sill where trash is thrown in, visible ribbed compactor plate inside the hopper, thick hydraulic cylinders, side steps and grab rails, four separate chunky wheels in open wheel arches, headlights and mirrors, rear is an open cavity, absolutely not a flat solid back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, compactor_plate, hopper_door, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     18,
     9,
     7.5
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "DRIVEABLE: large clear windshield/cab windows, visible seats/steering/dashboard, cab doors, OPEN rear hopper cavity where trash is thrown in (not flat back), angled loading sill, visible ribbed compactor plate inside hopper, thick hydraulic cylinders, side loading steps and grab rails, four separate wheels in open arches, lights/mirrors",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "cab_door_l",
+    "cab_door_r",
+    "compactor_plate",
+    "hopper_door"
+   ],
+   "pivotNotes": {
+    "wheel_fl": "axle spin+steer",
+    "wheel_fr": "axle spin+steer",
+    "wheel_rl": "axle spin",
+    "wheel_rr": "axle spin",
+    "cab_door_l": "front hinge",
+    "cab_door_r": "front hinge",
+    "compactor_plate": "slide forward into hopper to compact trash, retract",
+    "hopper_door": "top hinge lift/close over hopper"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Car",
-   "id": "hero-coupe-v2",
-   "name": "Hero_SportsCoupe_v2",
-   "prompt": "chunky stylized sports coupe car, electric blue glossy paint with magenta accents, large clear see-through windshield and side windows showing seats, steering wheel and dashboard, doors with handles, four separate wheels with detailed hubcaps in open rounded wheel arches, headlights, taillights, mirrors and rear spoiler, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "hero-coupe-v3",
+   "name": "Hero_SportsCoupe_v3",
+   "prompt": "chunky stylized sports coupe car, electric blue glossy paint with magenta accents, large clear see-through windshield and side windows showing seats, steering wheel and dashboard, doors with handles, four separate wheels with detailed hubcaps in open rounded wheel arches, headlights, taillights, mirrors and rear spoiler, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, door_l, door_r, hood, trunk_lid, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     15,
     7,
     4.5
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "clear windshield/side windows, visible seats/steering/dashboard, doors with handles, four separate wheels in open arches, headlights/taillights, mirrors, rear spoiler",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "door_l",
+    "door_r",
+    "hood",
+    "trunk_lid"
+   ],
+   "pivotNotes": {
+    "wheel_fl": "axle spin+steer",
+    "wheel_fr": "axle spin+steer",
+    "wheel_rl": "axle spin",
+    "wheel_rr": "axle spin",
+    "door_l": "front hinge",
+    "door_r": "front hinge",
+    "hood": "rear hinge",
+    "trunk_lid": "front hinge"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Logging",
-   "id": "sawmill-bench-v2",
-   "name": "Hero_SawmillBench_v2",
-   "prompt": "chunky stylized sawmill bench, flat log bed with rollers leading into a large circular saw blade partly exposed through a red safety guard slot, log clamp arm, push handle, sawdust chute underneath, forest green frame, amber accents, wood grain texture, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "sawmill-bench-v3",
+   "name": "Hero_SawmillBench_v3",
+   "prompt": "chunky stylized sawmill bench, flat log bed with rollers leading into a large circular saw blade partly exposed through a red safety guard slot, log clamp arm, push handle, sawdust chute underneath, forest green frame, amber accents, wood grain texture, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, saw_blade, roller_bed, clamp_arm, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     12,
     6,
     6
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
-   "functional": "flat log bed with rollers leading into saw, circular blade partly exposed in guard slot, log clamp arm, push handle, sawdust chute underneath"
+   "schema": "Custom",
+   "functional": "flat log bed with rollers leading into saw, circular blade partly exposed in guard slot, log clamp arm, push handle, sawdust chute underneath",
+   "segmentParts": [
+    "body",
+    "saw_blade",
+    "roller_bed",
+    "clamp_arm"
+   ],
+   "pivotNotes": {
+    "saw_blade": "center axle spin",
+    "roller_bed": "rollers spin / log slide",
+    "clamp_arm": "base pivot swing"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Fishing",
-   "id": "fishing-boat-v2",
-   "name": "Hero_FishingBoat_v2",
-   "prompt": "chunky stylized fishing boat, sea green hull, open walkable deck with bench seats and fish crates, sunny yellow cabin with clear see-through windows, door and visible steering wheel at the helm, deck railing, thick mast, round portholes, coiled rope as one solid torus, coral trim, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "fishing-boat-v3",
+   "name": "Hero_FishingBoat_v3",
+   "prompt": "chunky stylized fishing boat, sea green hull, open walkable deck with bench seats and fish crates, sunny yellow cabin with clear see-through windows, door and visible steering wheel at the helm, deck railing, thick mast, round portholes, coiled rope as one solid torus, coral trim, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: hull, cabin, rudder, propeller, mast_sail, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     18,
     7,
     8
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "open deck you can stand on, cabin with clear windows and door, bench seats, steering wheel at helm, railing, mast, crates, hull below waterline shape",
-   "segmentParts": "hull,cabin,deck,mast"
+   "segmentParts": [
+    "hull",
+    "cabin",
+    "rudder",
+    "propeller",
+    "mast_sail"
+   ],
+   "pivotNotes": {
+    "rudder": "vertical stern pivot yaw",
+    "propeller": "shaft spin",
+    "mast_sail": "mast base sway"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Mining",
-   "id": "ore-cart-v2",
-   "name": "Hero_OreCart_v2",
-   "prompt": "chunky stylized mine ore cart, open-top bin cavity overflowing with glowing teal and amber crystals, riveted copper brown metal, four separate flanged wheels underneath spaced to ride on rails, side dump lever, coupler hooks front and back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "ore-cart-v3",
+   "name": "Hero_OreCart_v3",
+   "prompt": "chunky stylized mine ore cart, open-top bin cavity overflowing with glowing teal and amber crystals, riveted copper brown metal, four separate flanged wheels underneath spaced to ride on rails, side dump lever, coupler hooks front and back, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: frame, dump_bin, wheel_fl, wheel_fr, wheel_rl, wheel_rr, dump_lever, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     6,
     4,
     4.5
    ],
    "maxTriangles": 6000,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "open top bin cavity filled with crystals, four separate flanged wheels under cart that fit rails, side dump lever, coupler hooks front/back",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "frame",
+    "dump_bin",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "dump_lever"
+   ],
+   "pivotNotes": {
+    "dump_bin": "side hinge tip to dump ore",
+    "wheel_fl": "axle spin",
+    "wheel_fr": "axle spin",
+    "wheel_rl": "axle spin",
+    "wheel_rr": "axle spin",
+    "dump_lever": "base pivot pull"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Snow",
-   "id": "snowplow-truck-v2",
-   "name": "Hero_SnowplowTruck_v2",
-   "prompt": "chunky stylized driveable snowplow truck, cherry red cab with large clear see-through windshield and windows showing seats, steering wheel and dashboard, cab doors, huge curved violet plow blade mounted on front arms with a visible gap from the bumper, open salt hopper bed behind the cab, roof beacon lights, four separate thick treaded wheels in open arches, mirrors and headlights, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "snowplow-truck-v3",
+   "name": "Hero_SnowplowTruck_v3",
+   "prompt": "chunky stylized driveable snowplow truck, cherry red cab with large clear see-through windshield and windows showing seats, steering wheel and dashboard, cab doors, huge curved violet plow blade mounted on front arms with a visible gap from the bumper, open salt hopper bed behind the cab, roof beacon lights, four separate thick treaded wheels in open arches, mirrors and headlights, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door_l, cab_door_r, plow_blade, salt_spreader, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     17,
     8,
     8.5
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "DRIVEABLE clear cab windows/interior seats/steering, doors, curved plow blade mounted on front arms with gap, salt hopper bed behind cab, beacon lights, separate wheels, mirrors/lights",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "cab_door_l",
+    "cab_door_r",
+    "plow_blade",
+    "salt_spreader"
+   ],
+   "pivotNotes": {
+    "wheel_fl": "axle spin+steer",
+    "wheel_fr": "axle spin+steer",
+    "wheel_rl": "axle spin",
+    "wheel_rr": "axle spin",
+    "cab_door_l": "front hinge",
+    "cab_door_r": "front hinge",
+    "plow_blade": "mount pivot raise/lower+angle",
+    "salt_spreader": "rear spinner rotate"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Leaf",
-   "id": "leaf-vacuum-trailer-v2",
-   "name": "Hero_LeafVacuumTrailer_v2",
-   "prompt": "chunky stylized leaf vacuum trailer, tangerine hopper box with rear dump door, leaf green frame, tow hitch tongue at front, one thick curved intake tube with open round mouth, engine block with pull starter, support leg, two separate big wheels, plum accents, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "leaf-vacuum-trailer-v3",
+   "name": "Hero_LeafVacuumTrailer_v3",
+   "prompt": "chunky stylized leaf vacuum trailer, tangerine hopper box with rear dump door, leaf green frame, tow hitch tongue at front, one thick curved intake tube with open round mouth, engine block with pull starter, support leg, two separate big wheels, plum accents, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_l, wheel_r, intake_hose, dump_door, support_leg, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     11,
     6,
     7
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "tow hitch tongue front, open intake tube mouth, hopper box with rear dump door, separate wheels, support leg, engine block with pull starter",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_l",
+    "wheel_r",
+    "intake_hose",
+    "dump_door",
+    "support_leg"
+   ],
+   "pivotNotes": {
+    "wheel_l": "axle spin",
+    "wheel_r": "axle spin",
+    "intake_hose": "base swivel",
+    "dump_door": "top hinge open",
+    "support_leg": "pivot fold"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "SoapTycoon",
-   "id": "soap-stamper-v2",
-   "name": "Hero_SoapStamper_v2",
-   "prompt": "chunky stylized automated soap stamper line segment, pastel pink and mint conveyor belt with glossy soap bars spaced along the belt, open stamping press arch above the belt with a raised stamp plate, open entry and exit ends, control panel with chunky buttons, bubble decorations, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "soap-stamper-v3",
+   "name": "Hero_SoapStamper_v3",
+   "prompt": "chunky stylized automated soap stamper line segment, pastel pink and mint conveyor belt with glossy soap bars spaced along the belt, open stamping press arch above the belt with a raised stamp plate, open entry and exit ends, control panel with chunky buttons, bubble decorations, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, stamper_head, conveyor_belt, exit_gate, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     10,
     6,
     6
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
-   "functional": "conveyor belt surface with soap bars spaced along it, open arch press above belt with stamp plate, entry/exit ends open, control panel buttons"
+   "schema": "Custom",
+   "functional": "conveyor belt surface with soap bars spaced along it, open arch press above belt with stamp plate, entry/exit ends open, control panel buttons",
+   "segmentParts": [
+    "body",
+    "stamper_head",
+    "conveyor_belt",
+    "exit_gate"
+   ],
+   "pivotNotes": {
+    "stamper_head": "vertical stamp slide",
+    "conveyor_belt": "belt scroll",
+    "exit_gate": "top hinge flap"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Pizza",
-   "id": "delivery-scooter-v2",
-   "name": "Hero_PizzaScooter_v2",
-   "prompt": "chunky stylized rideable pizza delivery scooter, tomato red and cream body, long seat, handlebars with grips and mirrors, flat footboard, headlight, two separate chunky wheels, big insulated delivery box on back with lid seam, latch and pizza slice emblem shape, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "delivery-scooter-v3",
+   "name": "Hero_PizzaScooter_v3",
+   "prompt": "chunky stylized rideable pizza delivery scooter, tomato red and cream body, long seat, handlebars with grips and mirrors, flat footboard, headlight, two separate chunky wheels, big insulated delivery box on back with lid seam, latch and pizza slice emblem shape, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_front, wheel_rear, handlebars, delivery_box_lid, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     7,
     3.5,
     5
    ],
    "maxTriangles": 6000,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "rideable seat, handlebars with grips/mirrors, footboard, two separate wheels, headlight, rear delivery box with lid seam and latch",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_front",
+    "wheel_rear",
+    "handlebars",
+    "delivery_box_lid"
+   ],
+   "pivotNotes": {
+    "wheel_front": "axle spin+steer",
+    "wheel_rear": "axle spin",
+    "handlebars": "steering column yaw",
+    "delivery_box_lid": "rear hinge open"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Painting",
-   "id": "paint-mixing-station-v2",
-   "name": "Hero_PaintMixingStation_v2",
-   "prompt": "chunky stylized paint mixing station, open shelves with rainbow paint cans, mixing machine with open lid and rotating paddle inside a paint can, dispensing nozzles, flat counter workspace, color swatch fan display, teal and coral frame, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "paint-mixing-station-v3",
+   "name": "Hero_PaintMixingStation_v3",
+   "prompt": "chunky stylized paint mixing station, open shelves with rainbow paint cans, mixing machine with open lid and rotating paddle inside a paint can, dispensing nozzles, flat counter workspace, color swatch fan display, teal and coral frame, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, mixer_paddle, paint_can_lid, shelf_door, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     8,
     5,
     6
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
-   "functional": "open shelves with paint cans, mixing machine with open lid and paddle inside can, dispensing nozzles, counter workspace, swatch display"
+   "schema": "Custom",
+   "functional": "open shelves with paint cans, mixing machine with open lid and paddle inside can, dispensing nozzles, counter workspace, swatch display",
+   "segmentParts": [
+    "body",
+    "mixer_paddle",
+    "paint_can_lid",
+    "shelf_door"
+   ],
+   "pivotNotes": {
+    "mixer_paddle": "vertical shaft spin",
+    "paint_can_lid": "edge hinge",
+    "shelf_door": "side hinge"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Trash",
-   "id": "sorting-compactor-v2",
-   "name": "Hero_SortingCompactor_v2",
-   "prompt": "chunky stylized recycling sorting compactor machine, lime and cobalt open-top loading hopper cavity, three separate color coded chute openings with collection bins below, ribbed press plate visible inside the chamber, chunky control lever and button panel, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "sorting-compactor-v3",
+   "name": "Hero_SortingCompactor_v3",
+   "prompt": "chunky stylized recycling sorting compactor machine, lime and cobalt open-top loading hopper cavity, three separate color coded chute openings with collection bins below, ribbed press plate visible inside the chamber, chunky control lever and button panel, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, compactor_plate, hopper_door, chute_gate, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     9,
     6,
     7
    ],
    "maxTriangles": 8000,
-   "schema": "Body1",
-   "functional": "open top loading hopper cavity, three separate chute openings with bins below, ribbed press plate visible in chamber, control lever/panel"
+   "schema": "Custom",
+   "functional": "open top loading hopper cavity, three separate chute openings with bins below, ribbed press plate visible in chamber, control lever/panel",
+   "segmentParts": [
+    "body",
+    "compactor_plate",
+    "hopper_door",
+    "chute_gate"
+   ],
+   "pivotNotes": {
+    "compactor_plate": "slide/press down compact",
+    "hopper_door": "top hinge",
+    "chute_gate": "slide open"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Car",
-   "id": "polisher-station-v2",
-   "name": "Hero_PolisherStation_v2",
-   "prompt": "chunky stylized car detailing polisher and foam cannon station, magenta and electric blue rolling cart on small wheels, foam cannon tank with thick nozzle and trigger handle, polisher machine with round pad, open shelves with detailing bottles, coiled thick hose as solid torus, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "polisher-station-v3",
+   "name": "Hero_PolisherStation_v3",
+   "prompt": "chunky stylized car detailing polisher and foam cannon station, magenta and electric blue rolling cart on small wheels, foam cannon tank with thick nozzle and trigger handle, polisher machine with round pad, open shelves with detailing bottles, coiled thick hose as solid torus, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, polisher_arm, polishing_pad, trigger, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     6,
     4,
     5
    ],
    "maxTriangles": 6000,
-   "schema": "Body1",
-   "functional": "cart wheels, foam cannon tank with nozzle and trigger handle, polisher machine with round pad, shelves with bottles, hose torus"
+   "schema": "Custom",
+   "functional": "cart wheels, foam cannon tank with nozzle and trigger handle, polisher machine with round pad, shelves with bottles, hose torus",
+   "segmentParts": [
+    "body",
+    "polisher_arm",
+    "polishing_pad",
+    "trigger"
+   ],
+   "pivotNotes": {
+    "polisher_arm": "base pivot swing",
+    "polishing_pad": "center spin",
+    "trigger": "pivot squeeze"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Logging",
-   "id": "log-loader-crane-v2",
-   "name": "Hero_LogLoaderCrane_v2",
-   "prompt": "chunky stylized log loader crane, forest green and amber heavy frame, operator cab with clear see-through windows showing seat and control levers, rotating base, articulated crane arm with visible joints, open grapple claw gripping a big log, chunky tracks, stabilizer legs, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "log-loader-crane-v3",
+   "name": "Hero_LogLoaderCrane_v3",
+   "prompt": "chunky stylized log loader crane, forest green and amber heavy frame, operator cab with clear see-through windows showing seat and control levers, rotating base, articulated crane arm with visible joints, open grapple claw gripping a big log, chunky tracks, stabilizer legs, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_fl, wheel_fr, wheel_rl, wheel_rr, cab_door, crane_boom, crane_stick, grapple, stabilizers, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     14,
     7,
     12
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "operator cab clear windows/seat/controls, rotating base, articulated crane arm joints, open grapple claw gripping log, tracks/wheels, stabilizer legs",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_fl",
+    "wheel_fr",
+    "wheel_rl",
+    "wheel_rr",
+    "cab_door",
+    "crane_boom",
+    "crane_stick",
+    "grapple",
+    "stabilizers"
+   ],
+   "pivotNotes": {
+    "wheel_fl": "axle spin+steer",
+    "wheel_fr": "axle spin+steer",
+    "wheel_rl": "axle spin",
+    "wheel_rr": "axle spin",
+    "cab_door": "front hinge",
+    "crane_boom": "base pivot raise/lower+swing",
+    "crane_stick": "boom-end elbow pivot",
+    "grapple": "wrist rotate + claw open/close",
+    "stabilizers": "slide down/out"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Fishing",
-   "id": "bait-shack-v2",
-   "name": "Hero_BaitShack_v2",
-   "prompt": "chunky stylized pier bait shack, sea green and sunny yellow wooden hut, open doorway you can walk through, open service counter window showing interior shelves, striped awning, crates of bait buckets, fishing rods in a rack, round window, shingled roof, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "bait-shack-v3",
+   "name": "Hero_BaitShack_v3",
+   "prompt": "chunky stylized pier bait shack, sea green and sunny yellow wooden hut, open doorway you can walk through, open service counter window showing interior shelves, striped awning, crates of bait buckets, fishing rods in a rack, round window, shingled roof, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, door, counter_shutter, sign_board, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     12,
     10,
     9
    ],
    "maxTriangles": 9500,
-   "schema": "Body1",
-   "functional": "enterable doorway opening, service counter window opening, awning, interior shelves visible, roof, crates/buckets, rod rack"
+   "schema": "Custom",
+   "functional": "enterable doorway opening, service counter window opening, awning, interior shelves visible, roof, crates/buckets, rod rack",
+   "segmentParts": [
+    "body",
+    "door",
+    "counter_shutter",
+    "sign_board"
+   ],
+   "pivotNotes": {
+    "door": "side hinge",
+    "counter_shutter": "top hinge lift",
+    "sign_board": "hanging sway"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Mining",
-   "id": "ore-crusher-v2",
-   "name": "Hero_OreCrusher_v2",
-   "prompt": "chunky stylized ore crusher machine, copper and amber heavy frame, open-top hopper cavity full of glowing crystals, big toothed crushing rollers visible inside the chamber opening, discharge chute at the bottom, chunky gears and motor housing, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "ore-crusher-v3",
+   "name": "Hero_OreCrusher_v3",
+   "prompt": "chunky stylized ore crusher machine, copper and amber heavy frame, open-top hopper cavity full of glowing crystals, big toothed crushing rollers visible inside the chamber opening, discharge chute at the bottom, chunky gears and motor housing, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, crusher_rollers, hopper_gate, discharge_chute, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     10,
     7,
     9
    ],
    "maxTriangles": 9000,
-   "schema": "Body1",
-   "functional": "open top hopper cavity with ore, toothed rollers visible in crushing chamber opening, discharge chute at bottom, gears, motor"
+   "schema": "Custom",
+   "functional": "open top hopper cavity with ore, toothed rollers visible in crushing chamber opening, discharge chute at bottom, gears, motor",
+   "segmentParts": [
+    "body",
+    "crusher_rollers",
+    "hopper_gate",
+    "discharge_chute"
+   ],
+   "pivotNotes": {
+    "crusher_rollers": "axle spin inward",
+    "hopper_gate": "slide open",
+    "discharge_chute": "pivot tilt"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Snow",
-   "id": "salt-spreader-v2",
-   "name": "Hero_SaltSpreader_v2",
-   "prompt": "chunky stylized salt spreader trailer, ice blue open-top hopper cavity full of white salt, cherry red frame, tow hitch tongue, spinning spreader disc under the rear discharge opening, chute gate lever, support leg, two separate chunky wheels, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "salt-spreader-v3",
+   "name": "Hero_SaltSpreader_v3",
+   "prompt": "chunky stylized salt spreader trailer, ice blue open-top hopper cavity full of white salt, cherry red frame, tow hitch tongue, spinning spreader disc under the rear discharge opening, chute gate lever, support leg, two separate chunky wheels, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, wheel_l, wheel_r, spinner_disc, hopper_lid, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     9,
     5,
     5
    ],
    "maxTriangles": 7000,
-   "schema": "Body1",
+   "schema": "Custom",
    "functional": "tow hitch, open hopper cavity full of salt, spinner disc under rear opening, separate wheels, support leg, chute gate lever",
-   "segmentParts": "body,cab,wheels,doors"
+   "segmentParts": [
+    "body",
+    "wheel_l",
+    "wheel_r",
+    "spinner_disc",
+    "hopper_lid"
+   ],
+   "pivotNotes": {
+    "wheel_l": "axle spin",
+    "wheel_r": "axle spin",
+    "spinner_disc": "vertical shaft spin fling salt",
+    "hopper_lid": "rear hinge"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   },
   {
    "game": "Leaf",
-   "id": "backpack-blower-v2",
-   "name": "Hero_BackpackBlower_v2",
-   "prompt": "chunky stylized backpack leaf blower tool, tangerine and leaf green body, padded back pad with two shoulder straps, round fan intake grill, thick curved nozzle tube with open mouth and throttle handle grip, fuel cap, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry",
+   "id": "backpack-blower-v3",
+   "name": "Hero_BackpackBlower_v3",
+   "prompt": "chunky stylized backpack leaf blower tool, tangerine and leaf green body, padded back pad with two shoulder straps, round fan intake grill, thick curved nozzle tube with open mouth and throttle handle grip, fuel cap, chunky vibrant cartoon game style, rich painted texture detail, single object, no people, no text, no logo, no thin wires or tangled geometry, built as separate named parts: body, blower_nozzle, throttle_trigger, intake_grill, moving parts clearly separated with small gaps at hinges/axles so each can move independently",
    "size": [
     3,
     2.5,
     3.5
    ],
    "maxTriangles": 5000,
-   "schema": "Body1",
-   "functional": "wearable back pad and shoulder straps, fan intake grill, throttle handle on tube, open nozzle mouth, fuel cap"
+   "schema": "Custom",
+   "functional": "wearable back pad and shoulder straps, fan intake grill, throttle handle on tube, open nozzle mouth, fuel cap",
+   "segmentParts": [
+    "body",
+    "blower_nozzle",
+    "throttle_trigger",
+    "intake_grill"
+   ],
+   "pivotNotes": {
+    "blower_nozzle": "hose base swivel aim",
+    "throttle_trigger": "pivot squeeze",
+    "intake_grill": "fan spin behind grill"
+   },
+   "animation": "Animation-ready segmented model: each segmentParts entry is a separate named part/model so code can animate it (see pivotNotes). Trash example: trash thrown into open hopper, compactor_plate slides to compact it."
   }
  ]
 }
