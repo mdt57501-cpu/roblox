@@ -1,0 +1,1857 @@
+* 6, 13, tz + sz * 6, rgb(96, 70, 46),
+			Enum.Material.Wood, { rz = sx * 7, rx = -sz * 7, collide = true })
+	end end
+	for lvl = 1, 3 do
+		box(wt, "TowerBrace", 13.5, 0.7, 0.7, tx, lvl * 7, tz + 6 - lvl * 0.7, rgb(84, 60, 40), Enum.Material.Wood)
+		box(wt, "TowerBrace", 13.5, 0.7, 0.7, tx, lvl * 7, tz - 6 + lvl * 0.7, rgb(84, 60, 40), Enum.Material.Wood)
+	end
+	cyl(wt, "Tank", 13, 15, tx, 32, tz, rgb(140, 104, 72), Enum.Material.WoodPlanks, { collide = true })
+	for _, dy in ipairs({ 27, 32, 37 }) do
+		cyl(wt, "TankBand", 0.5, 15.3, tx, dy, tz, rgb(70, 68, 72), Enum.Material.Metal)
+	end
+	wedge(wt, "TankRoof", 16.5, 5.5, 16.5, tx, 41.2, tz, rgb(96, 64, 48), Enum.Material.WoodPlanks, { ry = 45 })
+	cyl(wt, "Spout", 9, 0.8, tx + 6, 22, tz + 6, rgb(90, 90, 96), Enum.Material.Metal, { rz = 38 })
+	-- blacksmith forge glow + anvil + grindstone
+	local forge = box(hub, "ForgeFire", 4.2, 2.2, 3, 96, 2.2, 17.5, rgb(255, 140, 50),
+		Enum.Material.Neon, { noJitter = true })
+	pointLight(forge, rgb(255, 150, 70), 26, 1.8)
+	rockCluster(hub, 96, 1.2, 17.5, 2.6, "dark", 555, { count = 7 })
+	box(hub, "Anvil", 3.2, 1.1, 1.3, 90, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { refl = 0.4, collide = true })
+	wedge(hub, "AnvilHorn", 1.8, 0.9, 1.0, 88.1, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { ry = 90 })
+	cyl(hub, "AnvilStump", 1.7, 2.2, 90, 0.85, 18, rgb(104, 76, 50), Enum.Material.Wood, { collide = true })
+	cyl(hub, "Grindstone", 0.9, 4.4, 103, 2.6, 18, rgb(150, 148, 152), Enum.Material.Concrete, { rz = 0 })
+	-- ore piles + sample chunks by exchange, timber stacks, crates/barrels
+	for i, kind in ipairs({ "coal", "copper", "gold", "gem" }) do
+		local ox = -112 + i * 8.5
+		rockCluster(hub, ox, 1.0, 17, 2.8, "dark", 900 + i, { count = 9 })
+		for c = 1, 5 do
+			oreChunkModel(hub, kind, ox + rng:NextNumber(-2.4, 2.4), 1.7 + rng:NextNumber(0, 0.8),
+				17 + rng:NextNumber(-2, 2), 1.5, 950 + i * 10 + c)
+		end
+		sign(hub, (ORES[kind].shape .. " " .. ORES[kind].name):upper(), 6.4, 1.7, ox, 4.6, 20.6, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+		oreShapeBadge(hub, kind, ox + 3.4, 4.6, 20.85, 0, 0.85)
+	end
+	for stack = 1, 4 do
+		local sx = 58 + stack * 11
+		for row = 0, 2 do for col = 0, 3 - row do
+			cyl(hub, "Log", 13, 1.5, sx, 0.8 + row * 1.35, 62 + col * 1.6 - row * 0.8,
+				rgb(116, 84, 56), Enum.Material.Wood, { rz = 0, ry = 90, collide = row == 0 })
+		end end
+	end
+	for i = 1, 26 do
+		local cx = rng:NextNumber(-190, 190)
+		local cz = rng:NextNumber() < 0.5 and rng:NextNumber(12, 15) or rng:NextNumber(46, 50)
+		if rng:NextNumber() < 0.5 then barrel(hub, cx, cz) else crate(hub, cx, cz, 0, rng:NextNumber(2, 3.2), rng:NextNumber(0, 40)) end
+	end
+	-- fences, lamp posts along street, hitching rails
+	for x = -200, 200, 24 do
+		if math.abs(x) > 26 then
+			box(hub, "LampPost", 0.55, 9.5, 0.55, x, 4.75, 18.5, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
+			box(hub, "LampArm", 0.4, 0.4, 2.6, x, 9.3, 19.6, rgb(70, 52, 36), Enum.Material.Wood)
+			lantern(hub, x, 8.2, 20.7, math.abs(x) % 48 < 24, 9.2)
+		end
+	end
+	for _, fz in ipairs({ -14, 96 }) do
+		for x = -210, 210, 10.5 do
+			if rng:NextNumber() < 0.92 then
+				box(hub, "FencePost", 0.55, 3.6, 0.55, x, 1.8, fz + rng:NextNumber(-0.3, 0.3),
+					rgb(110, 82, 56), Enum.Material.Wood, { rz = rng:NextNumber(-3, 3), collide = true })
+			end
+		end
+		for _, fy in ipairs({ 1.5, 2.9 }) do
+			for x = -205, 205, 10.5 do
+				box(hub, "FenceRail", 10.6, 0.42, 0.3, x, fy, fz, rgb(122, 92, 62), Enum.Material.Wood,
+					{ rz = rng:NextNumber(-1.6, 1.6) })
+			end
+		end
+	end
+	-- reserved future lots (grassed, staked, signed)
+	for i, lot in ipairs({ { -196, -70 }, { 196, -70 }, { -196, 130 }, { 196, 130 }, { 0, -130 } }) do
+		for s = 1, 16 do
+			ball(hub, "LotGrass", rng:NextNumber(10, 20), 0.5, rng:NextNumber(9, 16),
+				lot[1] + rng:NextNumber(-26, 26), 0.05, lot[2] + rng:NextNumber(-18, 18),
+				rgb(100, 128, 70), Enum.Material.Grass, { ry = rng:NextNumber(0, 360) })
+		end
+		for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+			box(hub, "LotStake", 0.5, 3.4, 0.5, lot[1] + sx * 30, 1.7, lot[2] + sz * 22,
+				rgb(150, 110, 70), Enum.Material.Wood, { rz = sx * 6 })
+			box(hub, "LotFlag", 1.7, 1.0, 0.12, lot[1] + sx * 30 + 0.8, 3.1, lot[2] + sz * 22,
+				rgb(214, 84, 64), Enum.Material.Fabric)
+		end end
+		sign(hub, "RESERVED LOT " .. i, 13, 2.6, lot[1], 5.2, lot[2] + 24, 0, rgb(64, 44, 28), rgb(240, 226, 196))
+	end
+	-- pines + rock outcrops dressing (kept off street/plaza)
+	for i = 1, 48 do
+		local px = rng:NextNumber(-255, 255)
+		local pz = rng:NextNumber(-205, 205)
+		if math.abs(pz - 30) > 34 and math.abs(px) > 30 or math.abs(pz) > 120 then
+			pine(hub, px, pz, rng:NextNumber(0.8, 1.5), 4000 + i)
+		end
+	end
+	for i = 1, 34 do
+		local px = rng:NextNumber(-250, 250)
+		local pz = rng:NextNumber(-200, 200)
+		if math.abs(pz - 30) > 30 then
+			rockCluster(hub, px, rng:NextNumber(0.6, 1.8), pz, rng:NextNumber(2, 4.6),
+				({ "slate", "brown", "redrock" })[rng:NextInteger(1, 3)], 5000 + i,
+				{ count = 9, collide = true })
+		end
+	end
+
+	-- south dressing: prospector tents, wagon, grass tufts
+	for _, tent in ipairs({ { -120, 118, 20 }, { -96, 128, -14 }, { 118, 122, 34 }, { 142, 112, -24 } }) do
+		local tx2, tz2, try = tent[1], tent[2], tent[3]
+		for _, s in ipairs({ -1, 1 }) do
+			wedge(hub, "TentSide", 11, 6.5, 0.5, tx2 + s * 2.6, 3.2, tz2, rgb(196, 178, 144),
+				Enum.Material.Fabric, { ry = try, rz = s * 42 })
+		end
+		cyl(hub, "TentPole", 12.5, 0.35, tx2, 6.6, tz2, rgb(96, 70, 46), Enum.Material.Wood, { rz = 0, ry = try + 90 })
+		barrel(hub, tx2 + 7, tz2 + 3)
+		crate(hub, tx2 - 7, tz2 + 2, 0, 2.4, try)
+		lantern(hub, tx2 + 5.5, 3.4, tz2 - 4, false)
+	end
+	-- ore wagon
+	local wag = Instance.new("Model"); wag.Name = "OreWagon"; wag.Parent = hub
+	box(wag, "WagonBed", 7, 1.8, 12, 44, 3.6, 104, rgb(118, 86, 56), Enum.Material.WoodPlanks, { ry = 24, collide = true })
+	for _, s in ipairs({ -1, 1 }) do
+		box(wag, "WagonSide", 0.5, 2.6, 12, 44 + s * 3.4, 5.2, 104, rgb(104, 76, 50), Enum.Material.WoodPlanks, { ry = 24 })
+	end
+	rockCluster(wag, 44, 5.4, 104, 2.6, "dark", 4242, { count = 7 })
+	for _, wx in ipairs({ -3.6, 3.6 }) do for _, wz in ipairs({ -4.4, 4.4 }) do
+		cyl(wag, "WagonWheel", 0.5, wz > 0 and 4.6 or 3.6, 44 + wx, wz > 0 and 2.3 or 1.8, 104 + wz,
+			rgb(84, 60, 40), Enum.Material.Wood, { ry = 24 })
+	end end
+	for i = 1, 40 do
+		local gx = rng:NextNumber(-240, 240)
+		local gz = rng:NextNumber(-190, 190)
+		if math.abs(gz - 30) > 16 then
+			wedge(hub, "GrassTuft", 1.3, rng:NextNumber(1.2, 2.2), 1.3, gx, 0.8, gz,
+				rgb(104, 124, 78), Enum.Material.Grass, { ry = rng:NextNumber(0, 360), jitter = 0.14 })
+		end
+	end
+	-- mountain ring: faceted wedge peaks with snow caps, fog-faded
+	for i = 1, 38 do
+		local a = i / 38 * math.pi * 2
+		local dist = rng:NextNumber(330, 430)
+		local mx, mz = math.cos(a) * dist, math.sin(a) * dist * 0.82
+		local hgt = rng:NextNumber(55, 115)
+		local wid = rng:NextNumber(70, 130)
+		local pal = ({ "slate", "brown", "slate" })[rng:NextInteger(1, 3)]
+		rockCluster(hub, mx, hgt * 0.32, mz, wid * 0.34, pal, 6000 + i,
+			{ count = 5, tall = 2.6, spreadX = 1.25, spreadZ = 0.9 })
+		local peakRy = rng:NextNumber(0, 360)
+		wedge(hub, "Peak", wid * 0.62, hgt, wid * 0.55, mx, hgt / 2, mz,
+			ROCK_PALETTES[pal][2], Enum.Material.Slate, { ry = peakRy, jitter = 0.08 })
+		wedge(hub, "SnowCap", wid * 0.3, hgt * 0.34, wid * 0.27, mx, hgt * 0.86, mz,
+			rgb(238, 242, 248), Enum.Material.Snow, { ry = peakRy })
+	end
+	-- hub cast
+	npc(hub, 28, 17.5, 180, rgb(96, 110, 128), rgb(70, 62, 54), rgb(58, 52, 48),
+		{ name = "Assayer", lampHat = false, beard = rgb(200, 196, 190) })
+	npc(hub, -28, 17.5, 180, rgb(150, 84, 60), rgb(76, 64, 52), rgb(96, 64, 42), { name = "Outfitter" })
+	npc(hub, 90, 19, 200, rgb(84, 78, 74), rgb(62, 56, 50), rgb(52, 48, 46), { name = "Blacksmith", beard = rgb(60, 48, 38) })
+	npc(hub, -60, 31, 90, rgb(110, 96, 70), rgb(72, 62, 50), rgb(120, 88, 54),
+		{ name = "MinerWalk1", walk = { x1 = -120, z1 = 31, x2 = 120, z2 = 31, speed = 0.021 }, lampHat = true })
+	npc(hub, 70, 28.5, 270, rgb(92, 104, 88), rgb(68, 60, 52), rgb(88, 66, 44),
+		{ name = "MinerWalk2", walk = { x1 = 130, z1 = 28.5, x2 = -130, z2 = 28.5, speed = 0.017 }, lampHat = true })
+	npc(hub, 16, 49, 180, rgb(128, 92, 64), rgb(74, 64, 52), rgb(70, 54, 38), { name = "Foreman" })
+	npc(hub, -144.5, 7.2, 270, rgb(104, 116, 96), rgb(70, 62, 54), rgb(88, 66, 44), { name = "BunkMiner" }) -- inside bunkhouse, by the card table
+
+	npc(hub, 31.8, -9.4, 180, rgb(96, 110, 128), rgb(70, 62, 54), rgb(120, 96, 70),
+		{ name = "AssayerClerk", beard = rgb(90, 70, 50) }) -- inside office, behind desk
+	box(hub, "PorchBench", 7.5, 0.5, 2.0, 24, 1.6, 15.5, rgb(116, 86, 56),
+		Enum.Material.WoodPlanks, { collide = true })
+	box(hub, "PorchBenchBack", 7.5, 1.9, 0.35, 24, 2.8, 16.4, rgb(92, 66, 42),
+		Enum.Material.Wood, { shadow = false, decor = true })
+	for _, cx2 in ipairs({ 42.5, 45.3 }) do
+		box(hub, "EntryCrate", 2.6, 2.6, 2.6, cx2, 1.3, 15.5, rgb(150, 116, 78),
+			Enum.Material.WoodPlanks, { collide = true })
+		box(hub, "EntryCrateBand", 2.7, 0.4, 2.7, cx2, 2.2, 15.5, rgb(92, 66, 42),
+			Enum.Material.Wood, { shadow = false, decor = true })
+	end
+	oreChunkModel(hub, "gold", 42.5, 3.1, 15.5, 1.3, 9501)
+	box(hub, "OpenSignPost", 0.45, 5.2, 0.45, 40.5, 2.6, 18.5, rgb(84, 60, 40),
+		Enum.Material.Wood, { collide = true })
+	sign(hub, "OPEN", 4.6, 1.9, 40.5, 5.9, 18.5, 0, rgb(52, 104, 66), rgb(250, 240, 210))
+	-- Vibrant reference pass: striped ore stall + bunting + lantern.
+	for _, px in ipairs({ 50, 60 }) do
+		box(hub, "StallPost", 0.55, 8.8, 0.55, px, 4.4, 22, rgb(146, 96, 52),
+			Enum.Material.Wood, { collide = true })
+	end
+	for i = 0, 5 do
+		box(hub, "StallAwning", 1.8, 0.32, 6.4, 50.8 + i * 1.75, 9.3, 22.6,
+			i % 2 == 0 and rgb(255, 110, 40) or rgb(250, 248, 240),
+			Enum.Material.Fabric, { rx = 14, shadow = false, decor = true })
+	end
+	box(hub, "StallCounter", 10.5, 0.5, 4.6, 55, 2.1, 22, rgb(196, 132, 72),
+		Enum.Material.WoodPlanks, { collide = true })
+	for i, kind in ipairs({ "gold", "gem", "copper", "coal" }) do
+		oreChunkModel(hub, kind, 51.5 + i * 2.3, 3.2, 22, 1.25, 9600 + i)
+	end
+	for i = 0, 7 do
+		box(hub, "Bunting", 1.6, 2.0, 0.14, 24 + i * 3.2,
+			11.4 - math.sin(i / 7 * math.pi) * 1.1, 17.5,
+			({ rgb(255, 80, 60), rgb(255, 190, 40), rgb(50, 200, 110), rgb(60, 160, 255) })[i % 4 + 1],
+			Enum.Material.Fabric, { mesh = "wedge", shadow = false, decor = true })
+	end
+	box(hub, "LanternPost", 0.5, 8.4, 0.5, 47, 4.2, 20, rgb(70, 52, 36),
+		Enum.Material.Wood, { collide = true })
+	box(hub, "LanternGlow", 1.5, 1.9, 1.5, 47, 8.9, 20, rgb(255, 196, 80),
+		Enum.Material.Neon, { shadow = false, decor = true, noJitter = true })
+	-- Texture/models pass (procedural): liner wood grain, porch shingle
+	-- rows, foundation mortar, street dirt/grass variation, crate frame
+	-- edges replacing flat crate boxes. Decor only.
+	for i = 0, 4 do
+		box(hub, "TexWoodGrain", 27.5, 0.16, 0.1, 34, 5.6 + i * 1.35, -10.55,
+			i % 2 == 0 and rgb(214, 196, 162) or rgb(226, 210, 178),
+			Enum.Material.Wood, { shadow = false, decor = true })
+	end
+	for i = 0, 3 do -- shingle rows over assayer porch/front roof edge
+		box(hub, "TexShingle", 31, 0.32, 1.0, 34, 12.6 + i * 0.55, 11.8 - i * 0.9,
+			i % 2 == 0 and rgb(62, 66, 76) or rgb(80, 84, 94),
+			Enum.Material.Slate, { shadow = false, decor = true })
+	end
+	for i = 0, 2 do -- stone foundation mortar lines
+		box(hub, "TexMortar", 30.5, 0.18, 0.12, 34, 0.7 + i * 0.85, 11.15,
+			rgb(196, 190, 176), Enum.Material.Concrete, { shadow = false, decor = true })
+	end
+	for i, gp in ipairs({ { 18, 24 }, { 52, 26 }, { 8, 36 }, { 60, 38 } }) do
+		box(hub, "TexGroundPatch", 7.5, 0.1, 4.6, gp[1], 0.14, gp[2],
+			i % 2 == 0 and rgb(96, 128, 66) or rgb(138, 116, 82),
+			i % 2 == 0 and Enum.Material.Grass or Enum.Material.Ground,
+			{ ry = i * 27, shadow = false, decor = true })
+	end
+	for _, cx2 in ipairs({ 42.5, 45.3 }) do -- crate frame edges (modeled, not flat box)
+		for _, ex in ipairs({ -1.25, 1.25 }) do
+			box(hub, "ModelCrateEdge", 0.32, 2.7, 0.32, cx2 + ex, 1.35, 16.75,
+				rgb(92, 66, 42), Enum.Material.Wood, { shadow = false, decor = true })
+		end
+		box(hub, "ModelCrateEdge", 2.7, 0.32, 0.32, cx2, 2.55, 16.75,
+			rgb(92, 66, 42), Enum.Material.Wood, { shadow = false, decor = true })
+	end
+	for _, hx2 in ipairs({ -22, 22 }) do
+		for _, s in ipairs({ -1, 1 }) do box(hub, "HitchPost", 0.6, 3.6, 0.6, hx2 + s * 6, 1.8, 56, rgb(84, 60, 40), Enum.Material.Wood, { collide = true }) end
+		cyl(hub, "HitchRail", 12.5, 0.42, hx2, 3.3, 56, rgb(110, 82, 56), Enum.Material.Wood, { rz = 0, ry = 90 })
+		box(hub, "Trough", 7.5, 1.5, 2.6, hx2, 0.95, 59.5, rgb(104, 76, 50), Enum.Material.WoodPlanks, { collide = true })
+		box(hub, "TroughWater", 6.9, 0.3, 2.0, hx2, 1.72, 59.5, rgb(96, 140, 160), Enum.Material.Glass, { transp = 0.25, refl = 0.4 })
+	end
+	-- spawn arch sign
+	for _, s in ipairs({ -1, 1 }) do
+		box(hub, "ArchPost", 1.0, 14.5, 1.0, s * 11, 7.25, 64, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	end
+	box(hub, "ArchBeam", 24, 1.1, 1.1, 0, 13.9, 64, rgb(96, 70, 46), Enum.Material.Wood)
+	sign(hub, "COPPER CREEK MINING CO.", 16, 2.4, 0, 12.2, 64.7, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	lantern(hub, -11, 11.2, 64, true, 12)
+	lantern(hub, 11, 11.2, 64, true, 12)
+
+	-- WAVE 5 final detail (spawn eye: pale flat ground, scattered planks
+	-- read as debris): ore-chunk planters + grass tuft balls flanking the
+	-- spawn plank run and arch posts. Non-collidable, off the walk lane.
+	for _, sx in ipairs({ -8.5, 15.5 }) do
+		for _, zz in ipairs({ 50, 57, 64 }) do
+			ball(hub, "SpawnTuft", 2.6, 1.5, 2.6, sx, 0.75, zz,
+				rgb(84, 128, 66), Enum.Material.Grass, { shadow = false, decor = true })
+			ball(hub, "SpawnTuftTop", 1.7, 1.1, 1.7, sx + 0.5, 1.5, zz + 0.4,
+				rgb(104, 150, 78), Enum.Material.Grass, { shadow = false, decor = true })
+		end
+	end
+	for i, kind in ipairs({ "copper", "gold", "gem" }) do
+		oreChunkModel(hub, kind, -13.5, 1.0, 44 + i * 4.2, 1.5, 9200 + i)
+		oreChunkModel(hub, kind, 20.5, 1.0, 44 + i * 4.2, 1.5, 9250 + i)
+	end
+	-- ROUND 6 detail wave: pennant bunting on the spawn arch, ore
+	-- display carts flanking the board lane, season dressing (flagged).
+	for i = -5, 5 do
+		local bx = i * 2.1
+		local sag = 12.9 - (1 - (i / 5) ^ 2) * 1.1
+		wedge(hub, "BuntingPennant", 1.15, 1.55, 0.14, bx, sag - 0.75, 64,
+			({ rgb(196, 110, 58), rgb(238, 226, 198), rgb(96, 140, 110) })[1 + (i + 5) % 3],
+			Enum.Material.Fabric, { rx = 180, ry = 90, rz = (i % 2 == 0) and 7 or -7, shadow = false, decor = true })
+	end
+	cyl(hub, "BuntingRope", 22, 0.09, 0, 12.75, 64, rgb(84, 60, 40), Enum.Material.Fabric, { rz = 90, shadow = false, decor = true })
+	for _, sx in ipairs({ -4.6, 4.6 }) do
+		for zz = 46, 66, 4 do
+			ball(hub, "LaneGravel", 2.4, 0.5, 3.4, sx, 0.22, zz,
+				rgb(122, 108, 92), Enum.Material.Ground, { shadow = false, decor = true })
+		end
+	end
+	for _, sx in ipairs({ -30, 30 }) do
+		barrel(hub, sx, 52); crate(hub, sx + 3.2, 52, 0, 2.4, 12)
+		ball(hub, "DisplayOrePile", 4.6, 2.2, 4.6, sx - 3.4, 0.8, 52,
+			rgb(70, 64, 60), Enum.Material.Slate, { shadow = false, decor = true })
+		ball(hub, "DisplayOreGlint", 1.1, 0.9, 1.1, sx - 3.4, 2.0, 52,
+			rgb(255, 196, 96), Enum.Material.Neon, { shadow = false, decor = true })
+	end
+	-- Round 7 detail iter1 (spawn): arch post braces + stone collars
+	-- + lane edge stones so the entry reads built, not two poles.
+	for _, sx in ipairs({ -11, 11 }) do
+		box(hub, "ArchBrace", 0.55, 6.4, 0.55, sx * 0.86, 11.6, 64, rgb(76, 54, 36),
+			Enum.Material.Wood, { rz = sx > 0 and 42 or -42, shadow = false, decor = true })
+		for i = 0, 3 do
+			local a = i * math.pi / 2 + 0.4
+			ball(hub, "ArchCollarStone", 1.5, 1.0, 1.5,
+				sx + math.cos(a) * 1.15, 0.5, 64 + math.sin(a) * 1.15,
+				rgb(110, 104, 96), Enum.Material.Slate, { shadow = false, decor = true })
+		end
+	end
+	for i = 0, 5 do
+		for _, sx in ipairs({ -5.6, 5.6 }) do
+			-- iter2: stones read as dark holes; lighter + raised
+			ball(hub, "LaneEdgeStone", 1.0, 0.85, 1.0, sx, 0.55, 52 + i * 4.4,
+				i % 2 == 0 and rgb(168, 156, 134) or rgb(148, 138, 118),
+				Enum.Material.Slate, { shadow = false, decor = true })
+		end
+	end
+	R7.seasonalParent = hub
+	buildTrophyHall(hub) -- round 8 detail wave 1
+	buildWorkLights(hub)
+	R7.syncSeasonal() -- round 7: winter gem festival, flag OFF default
+	R7.syncSeason2() -- round 8: spring thaw, flag OFF default
+	print(string.format("HUBSTATS parts=%d", partCount))
+end
+
+---------------------------------------------------------------- SITES
+local function hashSeed(s)
+	local h = 5381
+	for i = 1, #s do h = (h * 33 + string.byte(s, i)) % 2147483647 end
+	return h
+end
+
+-- One mineable rock face: faceted cluster + embedded vein + 3 glowing
+-- crack weak-points. (x,y,z) center, ry = facing (front = +z local).
+local function buildNode(parent, id, zone, x, y, z, ry, oreKind, hp, palette, seed)
+	local r = Random.new(seed)
+	local g = Instance.new("Model"); g.Name = "Node_" .. id; g.Parent = parent
+	local rad = math.rad(ry)
+	local function L(lx, ly, lz)
+		return x + lx * math.cos(rad) + lz * math.sin(rad), y + ly,
+		       z - lx * math.sin(rad) + lz * math.cos(rad)
+	end
+	-- main faceted mass, flattened toward the wall (local -z)
+	local faceParts = {}
+	for i = 1, 10 do
+		local lx = r:NextNumber(-3.6, 3.6)
+		local ly = r:NextNumber(-3.4, 3.6)
+		local lz = r:NextNumber(-1.8, 0.4) - math.abs(lx) * 0.22
+		local s = r:NextNumber(2.2, 4.4)
+		local px, py, pz = L(lx, ly, lz)
+		local pal = ROCK_PALETTES[palette]
+		local col = pal[r:NextInteger(1, #pal)]
+		local part
+		if i % 4 == 0 then
+			part = ball(g, "FaceRock", s * 1.45, s * 1.15, s * 1.1, px, py, pz, col,
+				Enum.Material.Slate, { ry = ry + r:NextNumber(-40, 40), jitter = 0.11, collide = true })
+		else
+			part = wedge(g, "FaceRock", s * r:NextNumber(1.1, 1.6), s * r:NextNumber(1.0, 1.55),
+				s * 0.95, px, py, pz, col, i % 3 == 0 and Enum.Material.Rock or Enum.Material.Slate,
+				{ ry = ry + r:NextNumber(-35, 35), rx = r:NextNumber(-22, 22),
+				  rz = r:NextNumber(-22, 22), jitter = 0.11, collide = true })
+		end
+		table.insert(faceParts, part)
+	end
+	-- rubble skirt at base
+	for i = 1, 4 do
+		local px, py, pz = L(r:NextNumber(-4.4, 4.4), -4.6 + r:NextNumber(0, 0.7), r:NextNumber(0.8, 2.6))
+		local s = r:NextNumber(0.8, 1.9)
+		wedge(g, "Rubble", s * 1.4, s, s * 1.2, px, py, pz, ROCK_PALETTES[palette][2],
+			Enum.Material.Slate, { ry = r:NextNumber(0, 360), rz = r:NextNumber(-25, 25), jitter = 0.12 })
+	end
+	-- embedded vein: crystal/ore cluster poking through the face,
+	-- denser toward center; revealed stump glows when cleared
+	local def = ORES[oreKind]
+	local veinParts = {}
+	for i = 1, 8 do
+		local lx = r:NextNumber(-3.1, 3.1)
+		local ly = r:NextNumber(-3.0, 3.2)
+		local px, py, pz = L(lx, ly, 0.55 - math.abs(lx) * 0.1)
+		local s = r:NextNumber(0.55, 1.25)
+		local vp = wedge(g, "Vein", s * 0.7, s * r:NextNumber(1.1, 1.9), s * 0.7, px, py, pz,
+			def.color, def.mat, { ry = ry + r:NextNumber(0, 360), rx = r:NextNumber(-38, 38),
+			rz = r:NextNumber(-38, 38), refl = def.refl, transp = oreKind == "gem" and 0.22 or 0 })
+		table.insert(veinParts, vp)
+	end
+	-- crack weak-points: glowing core + radiating crack segments
+	local weak = {}
+	local weakSpots = { { -2.0, 1.7 }, { 2.1, 0.4 }, { -0.3, -2.1 } }
+	for wi, spot in ipairs(weakSpots) do
+		local lx = spot[1] + r:NextNumber(-0.5, 0.5)
+		local ly = spot[2] + r:NextNumber(-0.5, 0.5)
+		local cx, cy, cz = L(lx, ly, 1.05)
+		-- round 8: diamond core (wedge rotated 45) so the weak point
+		-- reads by SHAPE + white cracks, not glow color alone.
+		local core = wedge(g, string.format("Weak_%d_%d", id, wi), 0.88, 0.88, 0.5,
+			cx, cy, cz, def.glow, Enum.Material.Neon,
+			{ ry = ry, rz = 45, noJitter = true, transp = 0.42, shadow = false })
+		core:SetAttribute("nodeId", id)
+		core:SetAttribute("weakIdx", wi)
+		-- generous click hitbox: 3.4x3.4 invisible query plate in front of
+		-- the face (server still validates node id + reach distance)
+		local hit = box(g, "WeakHitbox", 3.4, 3.4, 1.1, cx, cy, cz, def.glow,
+			Enum.Material.SmoothPlastic, { ry = ry, transp = 1, shadow = false, noJitter = true })
+		hit:SetAttribute("nodeId", id)
+		hit:SetAttribute("weakIdx", wi)
+		local cracks = {}
+		local segs = r:NextInteger(3, 4)
+		for sIdx = 1, segs do
+			local ang = (sIdx / segs) * 360 + r:NextNumber(-38, 38)
+			local len = r:NextNumber(0.7, 1.5)
+			local aRad = math.rad(ang)
+			local mx, my, mz = L(lx + math.cos(aRad) * (0.3 + len * 0.5),
+				ly + math.sin(aRad) * (0.3 + len * 0.5), 0.98)
+			local seg = box(g, "Crack", len, 0.14, 0.15, mx, my, mz, rgb(246, 240, 226),
+				Enum.Material.Neon, { ry = ry, rz = ang + r:NextNumber(-16, 16),
+				noJitter = true, transp = 0.45, shadow = false, query = false })
+			table.insert(cracks, seg)
+			-- jagged continuation: bent second segment from the tip
+			local bang = ang + r:NextNumber(-58, 58)
+			local blen = len * r:NextNumber(0.45, 0.8)
+			local bRad = math.rad(bang)
+			local tipx = lx + math.cos(aRad) * (0.3 + len)
+			local tipy = ly + math.sin(aRad) * (0.3 + len)
+			local bx, by, bz = L(tipx + math.cos(bRad) * blen * 0.5,
+				tipy + math.sin(bRad) * blen * 0.5, 0.96)
+			local bseg = box(g, "CrackBranch", blen, 0.12, 0.14, bx, by, bz, rgb(246, 240, 226),
+				Enum.Material.Neon, { ry = ry, rz = bang,
+				noJitter = true, transp = 0.55, shadow = false, query = false })
+			table.insert(cracks, bseg)
+		end
+		weak[wi] = { hp = hp / 3, maxHp = hp / 3, part = core, cracks = cracks,
+			pos = Vector3.new(cx + OFF.x, cy, cz + OFF.z), broken = false }
+	end
+	return { id = id, zone = zone, ore = oreKind, hp = hp, maxHp = hp,
+		pos = Vector3.new(x + OFF.x, y, z + OFF.z), ry = ry, model = g,
+		faceParts = faceParts, veinParts = veinParts, weak = weak, cleared = false }
+end
+
+local function buildCart(parent, x, z, ry)
+	local g = Instance.new("Model"); g.Name = "OreCart"; g.Parent = parent
+	local rad = math.rad(ry or 0)
+	local function L(lx, ly, lz)
+		return x + lx * math.cos(rad) + lz * math.sin(rad), ly,
+		       z - lx * math.sin(rad) + lz * math.cos(rad)
+	end
+	local iron, wood = rgb(74, 74, 82), rgb(112, 82, 54)
+	-- hopper: sloped wedge sides, plank floor, rim, corner posts, rivets
+	local fx, fy, fz = L(0, 1.9, 0)
+	box(g, "CartFloor", 4.6, 0.5, 6.4, fx, fy, fz, wood, Enum.Material.WoodPlanks, { ry = ry, collide = true })
+	for _, s in ipairs({ -1, 1 }) do
+		local sx, sy, sz = L(s * 2.35, 3.3, 0)
+		wedge(g, "CartSide", 0.55, 3.1, 6.6, sx, sy, sz, iron, Enum.Material.Metal,
+			{ ry = ry, rz = s * 14, refl = 0.25, collide = true })
+		local ex, ey, ez = L(0, 3.3, s * 3.25)
+		wedge(g, "CartEnd", 5.2, 3.1, 0.55, ex, ey, ez, iron, Enum.Material.Metal,
+			{ ry = ry, rx = -s * 14, refl = 0.25, collide = true })
+		for riv = -2, 2 do
+			local rx2, ry2, rz2 = L(s * 2.72, 4.35, riv * 1.35)
+			ball(g, "Rivet", 0.3, 0.3, 0.3, rx2, ry2, rz2, rgb(120, 122, 130), Enum.Material.Metal, { refl = 0.4 })
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+		local px, py, pz = L(sx * 2.45, 3.4, sz * 3.3)
+		box(g, "CartPost", 0.5, 3.4, 0.5, px, py, pz, rgb(58, 58, 64), Enum.Material.Metal, { ry = ry })
+	end end
+	for _, sgn in ipairs({ -1, 1 }) do -- end battens so the cart face is not a plain slab
+		for i = -2, 2 do
+			local bx2, by2, bz2 = L(i * 1.05, 3.3, sgn * 3.62)
+			box(g, "CartBatten", 0.42, 2.9, 0.22, bx2, by2, bz2, wood, Enum.Material.Wood, { ry = ry })
+		end
+		local hx3, hy3, hz3 = L(0, 4.55, sgn * 3.66)
+		box(g, "CartEndRail", 5.3, 0.45, 0.24, hx3, hy3, hz3, wood, Enum.Material.Wood, { ry = ry })
+	end
+	local rimx, rimy, rimz = L(0, 4.95, 0)
+	box(g, "CartRimF", 5.6, 0.4, 0.5, rimx, rimy, rimz + math.cos(rad) * 3.45, wood, Enum.Material.Wood, { ry = ry })
+	box(g, "CartRimB", 5.6, 0.4, 0.5, rimx, rimy, rimz - math.cos(rad) * 3.45, wood, Enum.Material.Wood, { ry = ry })
+	-- chassis, axles, flanged wheels, brake lever, coupling, lantern
+	local cx2, cy2, cz2 = L(0, 1.35, 0)
+	box(g, "CartChassis", 3.4, 0.6, 5.6, cx2, cy2, cz2, rgb(58, 58, 64), Enum.Material.Metal, { ry = ry })
+	local wheels = {}
+	for _, sz in ipairs({ -1, 1 }) do
+		local ax, ay, az = L(0, 0.95, sz * 2.1)
+		cyl(g, "Axle", 3.4, 0.42, ax, ay, az, rgb(90, 90, 98), Enum.Material.Metal, { ry = ry })
+		for _, sx in ipairs({ -1, 1 }) do
+			local wx, wy, wz = L(sx * 1.15, 0.95, sz * 2.1)
+			local wheel = cyl(g, "CartWheel", 0.42, 1.9, wx, wy, wz, rgb(66, 66, 74),
+				Enum.Material.Metal, { ry = ry, refl = 0.3 })
+			table.insert(wheels, wheel)
+			local hx2, hy2, hz2 = L(sx * 1.42, 0.95, sz * 2.1)
+			ball(g, "Hub", 0.55, 0.55, 0.55, hx2, hy2, hz2, rgb(120, 122, 130), Enum.Material.Metal)
+			for _, a in ipairs({ 0, 60, 120 }) do -- spokes so wheel spin reads
+				box(g, "WheelSpoke", 0.18, 1.7, 0.3, wx, wy, wz, rgb(96, 98, 106),
+					Enum.Material.Metal, { ry = ry, rx = a })
+			end
+		end
+	end
+	-- round 7 verb detail: coupling chain links + ore stencil discs
+	for i = 0, 4 do
+		local chx, chy, chz = L(0, 1.7 - math.sin(i / 4 * math.pi) * 0.35, 4.15 + i * 0.42)
+		ball(g, "CouplingLink", 0.42, 0.42, 0.3, chx, chy, chz, rgb(70, 70, 78),
+			Enum.Material.Metal, { refl = 0.3, shadow = false, decor = true })
+	end
+	for _, sgn in ipairs({ -1, 1 }) do
+		local stx2, sty2, stz2 = L(sgn * 2.78, 3.5, 0)
+		cyl(g, "CartStencil", 0.22, 1.7, stx2, sty2, stz2, rgb(245, 196, 84),
+			Enum.Material.Metal, { ry = ry, rz = 0, shadow = false, decor = true })
+	end
+	local bx, by, bz = L(2.9, 3.6, 3.2)
+	cyl(g, "BrakeLever", 3.4, 0.28, bx, by, bz, iron, Enum.Material.Metal, { rz = 32 })
+	ball(g, "BrakeKnob", 0.55, 0.55, 0.55, bx + 0.9, by + 1.5, bz, rgb(150, 60, 50), Enum.Material.Wood)
+	local lx2, ly2, lz2 = L(0, 5.9, 3.6)
+	lantern(g, lx2, ly2, lz2, true)
+	-- round 5 rider perch (rear/deep end): footboard slats, guard
+	-- rails, brake wheel, side ladder, number plate, lamp guard.
+	-- The rider stands here; ore stays in the hopper ahead of them.
+	for i = -2, 2 do
+		local px3, py3, pz3 = L(i * 1.05, 2.25, -4.45)
+		box(g, "PerchSlat", 0.92, 0.32, 1.9, px3, py3, pz3, wood, Enum.Material.WoodPlanks, { ry = ry, collide = true })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		local bx3, by3, bz3 = L(sx * 2.2, 1.55, -4.1)
+		box(g, "PerchBracket", 0.4, 1.9, 0.4, bx3, by3, bz3, iron, Enum.Material.Metal, { ry = ry, rx = 24 })
+		for _, pz4 in ipairs({ -5.25, -3.75 }) do
+			local gx, gy, gz = L(sx * 2.55, 4.1, pz4)
+			cyl(g, "GuardPost", 3.6, 0.24, gx, gy, gz, iron, Enum.Material.Metal, { ry = ry })
+		end
+		local gx2, gy2, gz2 = L(sx * 2.55, 5.85, -4.5)
+		cyl(g, "GuardRail", 1.7, 0.22, gx2, gy2, gz2, iron, Enum.Material.Metal, { rx = 90 })
+		local gx3, gy3, gz3 = L(sx * 2.55, 4.7, -4.5)
+		cyl(g, "GuardRailMid", 1.7, 0.18, gx3, gy3, gz3, iron, Enum.Material.Metal, { rx = 90 })
+	end
+	do -- rear guard rail across the back (gate gap in the middle)
+		for _, sx in ipairs({ -1, 1 }) do
+			local gx, gy, gz = L(sx * 1.7, 5.85, -5.25)
+			cyl(g, "GuardRailBack", 1.8, 0.22, gx, gy, gz, iron, Enum.Material.Metal, { rz = 90 })
+		end
+		-- brake wheel on a stand, spins with cart speed (movers flag)
+		local stx, sty, stz = L(1.85, 3.6, -3.95)
+		box(g, "BrakeStand", 0.42, 2.6, 0.42, stx, sty, stz, iron, Enum.Material.Metal, { ry = ry })
+		local wx2, wy2, wz2 = L(1.85, 5.15, -3.95)
+		cyl(g, "BrakeWheel", 0.22, 1.7, wx2, wy2, wz2, rgb(150, 60, 50), Enum.Material.Metal, { rx = 90 })
+		for _, a in ipairs({ 0, 60, 120 }) do
+			box(g, "BrakeSpoke", 0.16, 1.55, 0.16, wx2, wy2, wz2, rgb(120, 48, 40), Enum.Material.Metal, { rz = a })
+		end
+		-- side ladder up to the perch (east side)
+		for i = 0, 3 do
+			local lx3, ly3, lz3 = L(2.95, 0.8 + i * 0.85, -4.45)
+			cyl(g, "LadderRung", 0.95, 0.16, lx3, ly3, lz3, iron, Enum.Material.Metal, { rx = 90 })
+		end
+		for _, dz2 in ipairs({ -0.5, 0.5 }) do
+			local lx4, ly4, lz4 = L(2.95, 2.1, -4.45 + dz2)
+			cyl(g, "LadderRail", 3.4, 0.18, lx4, ly4, lz4, iron, Enum.Material.Metal, { ry = ry })
+		end
+		-- number plate + coupling hook + headlamp guard bars
+		local npx, npy, npz = L(2.78, 3.9, 0)
+		box(g, "CartPlate", 0.14, 1.15, 2.3, npx, npy, npz, rgb(46, 44, 50), Enum.Material.Metal, { ry = ry })
+		local cpx, cpy, cpz = L(0, 1.5, -5.7)
+		wedge(g, "Coupling", 0.5, 0.9, 1.1, cpx, cpy, cpz, iron, Enum.Material.Metal, { ry = ry, rx = -30 })
+		for i = -1, 1 do
+			local hgx, hgy, hgz = L(i * 0.55, 5.9, 4.25)
+			cyl(g, "LampGuard", 1.5, 0.13, hgx, hgy, hgz, iron, Enum.Material.Metal, { ry = ry })
+		end
+		local ogx, ogy, ogz = L(0, 0.32, 0)
+		ball(g, "OilStain", 4.6, 0.22, 6.2, ogx, ogy, ogz, rgb(38, 36, 40), Enum.Material.Slate, { shadow = false, decor = true })
+	end
+	-- round 6: front passenger perch + livery stripes/decals/lights
+	for i = -2, 2 do
+		local px3, py3, pz3 = L(i * 1.05, 2.25, 4.45)
+		box(g, "PassPerchSlat", 0.92, 0.32, 1.9, px3, py3, pz3, wood, Enum.Material.WoodPlanks, { ry = ry, collide = true })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		local bx3, by3, bz3 = L(sx * 2.2, 1.55, 4.1)
+		box(g, "PassBracket", 0.4, 1.9, 0.4, bx3, by3, bz3, iron, Enum.Material.Metal, { ry = ry, rx = -24 })
+		for _, pz4 in ipairs({ 3.75, 5.25 }) do
+			local gx, gy, gz = L(sx * 2.55, 4.1, pz4)
+			cyl(g, "PassGuardPost", 3.6, 0.24, gx, gy, gz, iron, Enum.Material.Metal, { ry = ry })
+		end
+		local gx2, gy2, gz2 = L(sx * 2.55, 5.85, 4.5)
+		cyl(g, "PassGuardRail", 1.7, 0.22, gx2, gy2, gz2, iron, Enum.Material.Metal, { rx = 90 })
+		-- livery: cream stripe + copper chevrons + side plate (procedural)
+		local lx5, ly5, lz5 = L(sx * 2.78, 4.62, 0)
+		box(g, "LiveryStripe", 0.12, 0.42, 6.4, lx5, ly5, lz5, rgb(238, 226, 198), Enum.Material.Metal, { ry = ry, shadow = false })
+		for ci = -1, 1 do
+			local cx5, cy5, cz5 = L(sx * 2.8, 2.55, ci * 1.9)
+			box(g, "LiveryChevron", 0.12, 0.5, 1.15, cx5, cy5, cz5, rgb(196, 110, 58), Enum.Material.Metal, { ry = ry, rx = 32, shadow = false })
+		end
+		local px6, py6, pz6 = L(sx * 2.8, 3.55, 0)
+		box(g, "LiveryPlate", 0.12, 0.95, 2.1, px6, py6, pz6, rgb(46, 44, 50), Enum.Material.Metal, { ry = ry, shadow = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do -- front marker lamps (emissive, no PointLight cost)
+		local mx, my, mz = L(sx * 2.3, 4.9, 3.85)
+		ball(g, "MarkerLamp", 0.5, 0.5, 0.5, mx, my, mz, rgb(255, 196, 96), Enum.Material.Neon, { shadow = false })
+		local tx2, ty2, tz2 = L(sx * 2.3, 4.9, -3.85)
+		ball(g, "TailLamp", 0.45, 0.45, 0.45, tx2, ty2, tz2, rgb(220, 70, 54), Enum.Material.Neon, { shadow = false })
+	end
+	-- ore load visuals (toggled by load fraction)
+	local loadChunks = {}
+	for i = 1, 8 do
+		local ox, oy, oz = L(((i - 1) % 3 - 1) * 1.35, 4.35 + math.floor((i - 1) / 3) * 0.75,
+			((i * 7) % 5 - 2) * 1.15)
+		local chunk = oreChunkModel(g, "coal", ox, oy, oz, 1.9, 3100 + i)
+		chunk.Name = "CartLoad" .. i
+		for _, d in ipairs(chunk:GetDescendants()) do
+			if d:IsA("BasePart") then d.Transparency = 1 end
+		end
+		table.insert(loadChunks, chunk)
+	end
+	-- snapshot base CFrames for rail movement (world coords incl OFF)
+	local movers = {}
+	for _, d in ipairs(g:GetDescendants()) do
+		if d:IsA("BasePart") then
+			table.insert(movers, { part = d, base = d.CFrame,
+				wheel = d.Name == "CartWheel" or d.Name == "WheelSpoke"
+					or d.Name == "BrakeWheel" or d.Name == "BrakeSpoke" })
+		end
+	end
+	return { model = g, movers = movers, loadChunks = loadChunks, wheels = wheels,
+		homeX = x + OFF.x, homeZ = z + OFF.z, x = x + OFF.x, z = z + OFF.z,
+		load = 0, state = "idle", stopIdx = 1 }
+end
+
+local function moveCart(cart, nx, nz)
+	local dx, dz = nx - cart.homeX, nz - cart.homeZ
+	cart.spin = (cart.spin or 0) + (nz - cart.z) / 0.95 -- wheel radius
+	for _, m in ipairs(cart.movers) do
+		if m.wheel and cart.spin ~= 0 then
+			local c = m.base.Position
+			m.part.CFrame = CFrame.new(dx, 0, dz) * CFrame.new(c)
+				* CFrame.Angles(cart.spin, 0, 0) * CFrame.new(-c) * m.base
+		else
+			m.part.CFrame = m.base + Vector3.new(dx, 0, dz)
+		end
+	end
+	cart.x, cart.z = nx, nz
+end
+
+local function setCartLoadVisual(cart, oreKind, load, cap)
+	local shown = math.ceil((load / math.max(1, cap)) * #cart.loadChunks)
+	if load > 0 and shown < 1 then shown = 1 end
+	for i, chunk in ipairs(cart.loadChunks) do
+		for _, d in ipairs(chunk:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Transparency = (i <= shown) and 0 or 1
+				if d.Name == "OreCrystal" then
+					d.Color = ORES[oreKind].color
+					d.Material = ORES[oreKind].mat
+				end
+			end
+		end
+	end
+end
+
+local function tipple(parent, x, z, ry)
+	local g = Instance.new("Model"); g.Name = "Tipple"; g.Parent = parent
+	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+		box(g, "TippleLeg", 1.1, 15, 1.1, x + sx * 5.5, 7.5, z + sz * 5.5, rgb(96, 70, 46),
+			Enum.Material.Wood, { rz = sx * 6, rx = -sz * 6, collide = true })
+	end end
+	box(g, "TippleDeck", 14, 0.8, 14, x, 15.2, z, rgb(128, 94, 62), Enum.Material.WoodPlanks, { ry = ry, collide = true })
+	-- hopper bin: sloped wedge walls + chute down to cart height
+	for _, s in ipairs({ -1, 1 }) do
+		wedge(g, "HopperWall", 0.7, 6, 11, x + s * 4.6, 18.8, z, rgb(110, 80, 54),
+			Enum.Material.WoodPlanks, { rz = s * 18 })
+		wedge(g, "HopperWall", 11, 6, 0.7, x, 18.8, z + s * 4.6, rgb(110, 80, 54),
+			Enum.Material.WoodPlanks, { rx = -s * 18 })
+	end
+	wedge(g, "Chute", 4.4, 9, 3.2, x, 10.5, z, rgb(84, 84, 92), Enum.Material.Metal, { rx = 16, refl = 0.2 })
+	sign(g, "TIPPLE - SEND CART HERE", 15, 2.7, x, 13.2, z + 7.4, ry or 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	lantern(g, x - 6.4, 13.4, z + 6.4, true, 15)
+	lantern(g, x + 6.4, 13.4, z + 6.4, true, 15)
+	barrel(g, x - 8.5, z + 4)
+	crate(g, x + 8.5, z + 3, 0, 2.8, 18)
+	return g
+end
+
+local function scaffold(parent, x, z, ry, h)
+	local g = Instance.new("Model"); g.Name = "Scaffold"; g.Parent = parent
+	local rad = math.rad(ry or 0)
+	local function L(lx, lz)
+		return x + lx * math.cos(rad) + lz * math.sin(rad),
+		       z - lx * math.sin(rad) + lz * math.cos(rad)
+	end
+	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+		local px, pz = L(sx * 4.4, sz * 2.6)
+		box(g, "ScafPost", 0.65, h, 0.65, px, h / 2, pz, rgb(110, 82, 56), Enum.Material.Wood, { collide = true })
+	end end
+	for i = -3, 3 do
+		local px, pz = L(i * 1.35, 0)
+		box(g, "ScafPlank", 1.22, 0.42, 6.2, px, h, pz, rgb(134, 100, 66),
+			Enum.Material.WoodPlanks, { ry = ry, collide = true })
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		local px, pz = L(s * 4.4, 2.6)
+		box(g, "ScafRail", 0.4, 0.4, 0.4, px, h + 2.2, pz, rgb(110, 82, 56), Enum.Material.Wood)
+	end
+	local rx2, rz2 = L(0, 2.6)
+	box(g, "ScafRailTop", 9.4, 0.42, 0.42, rx2, h + 2.4, rz2, rgb(110, 82, 56), Enum.Material.Wood, { ry = ry })
+	-- ladder
+	local lx2, lz2 = L(5.4, 0)
+	for _, s in ipairs({ -1, 1 }) do
+		box(g, "LadderRail", 0.4, h + 1.6, 0.4, lx2, (h + 1.6) / 2, lz2 + s * 1.1,
+			rgb(110, 82, 56), Enum.Material.Wood, { rz = -9 })
+	end
+	for i = 1, math.floor(h / 1.5) do
+		cyl(g, "LadderRung", 2.2, 0.3, lx2 + (h - i * 1.5) * 0.16, i * 1.5, lz2,
+			rgb(128, 94, 62), Enum.Material.Wood, { rz = 0, rx = 90 })
+	end
+	return g
+end
+
+local PALETTE_BY_ORE = { coal = "dark", copper = "brown", gold = "sand", gem = "slate" }
+
+local function buildQuarry(parent, def, inst)
+	local r = Random.new(hashSeed(def.id))
+	local palette = PALETTE_BY_ORE[def.ore]
+	-- pit floor + patch discs
+	box(parent, "SiteGround", 240, 2, 220, 0, -1.05, 0, rgb(128, 108, 80), Enum.Material.Ground, { collide = true })
+	for i = 1, 90 do
+		ball(parent, "PitPatch", r:NextNumber(7, 16), 0.34, r:NextNumber(6, 13),
+			r:NextNumber(-105, 105), 0.02, r:NextNumber(-95, 95),
+			({ rgb(136, 116, 86), rgb(124, 106, 78), rgb(144, 124, 94), rgb(120, 118, 84) })[r:NextInteger(1, 4)],
+			r:NextNumber() < 0.4 and Enum.Material.Grass or Enum.Material.Ground,
+			{ ry = r:NextNumber(0, 360), jitter = 0.12, shadow = false, decor = true })
+	end
+	-- terraced benches: stepped rock walls both sides + back wall arc
+	for _, side in ipairs({ -1, 1 }) do
+		for bench = 0, 2 do
+			local bx = side * (44 + bench * 17)
+			local bh = 7 + bench * 7
+			for z = -84, 84, 14 do
+				rockCluster(parent, bx + r:NextNumber(-2, 2), bh * 0.42, z + r:NextNumber(-2.5, 2.5),
+					5.4 - bench * 0.5, palette, r:NextInteger(1, 99999),
+					{ count = 6, tall = 1.5, spreadZ = 1.15, collide = bench == 0 })
+				ball(parent, "BenchTop", 13, 1.0, 11.5, bx, bh - 0.3, z,
+					ROCK_PALETTES[palette][3], Enum.Material.Ground, { ry = r:NextNumber(-6, 6), shadow = false, decor = true })
+			end
+		end
+	end
+	for x = -88, 88, 12 do
+		rockCluster(parent, x + r:NextNumber(-2, 2), 6.5, -96 + r:NextNumber(-2, 2), 6.2,
+			palette, r:NextInteger(1, 99999), { count = 9, tall = 1.7, spreadX = 1.2, collide = true })
+		rockCluster(parent, x, 15, -104, 5.4, palette, r:NextInteger(1, 99999), { count = 7, tall = 1.5 })
+	end
+	-- entrance gap south: timber portal + sign
+	timberFrame(parent, 0, 88, 0, 15, 13)
+	sign(parent, def.name:upper(), 19, 3.2, 0, 15.6, 89.2, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	lantern(parent, -6.4, 10.6, 88, true, 13)
+	lantern(parent, 6.4, 10.6, 88, true, 13)
+	-- rails + tipple + stops
+	rails(parent, 0, 96, 0, -78)
+	tipple(parent, 13, 82, 0)
+	inst.stops = { { x = 0, z = 52 }, { x = 0, z = 4 }, { x = 0, z = -44 } }
+	inst.tipplePos = { x = 0, z = 84 }
+	inst.spawnLocal = Vector3.new(0, 3.2, 78)
+	-- creek pond + reeds at pit corner
+	for i = 1, 9 do
+		ball(parent, "Pond", r:NextNumber(9, 16), 0.5, r:NextNumber(7, 12),
+			-66 + r:NextNumber(-9, 9), 0.22, 62 + r:NextNumber(-8, 8),
+			rgb(72, 128, 150), Enum.Material.Glass, { transp = 0.32, refl = 0.55 })
+	end
+	for i = 1, 22 do
+		local rx2 = -66 + r:NextNumber(-15, 15)
+		local rz2 = 62 + r:NextNumber(-13, 13)
+		cyl(parent, "Reed", r:NextNumber(2.6, 4.2), 0.22, rx2, 1.8, rz2, rgb(84, 128, 72), Enum.Material.Grass,
+			{ rz = r:NextNumber(-9, 9) })
+		ball(parent, "ReedHead", 0.5, 1.1, 0.5, rx2, 3.9, rz2, rgb(110, 82, 52), Enum.Material.Wood)
+	end
+	-- rim pines + boulders
+	for i = 1, 22 do
+		local side = r:NextNumber() < 0.5 and -1 or 1
+		pine(parent, side * r:NextNumber(82, 112), r:NextNumber(-100, 100), r:NextNumber(0.9, 1.5), 7000 + i)
+	end
+	for i = 1, 16 do
+		rockCluster(parent, r:NextNumber(-38, 38), r:NextNumber(0.5, 1.4), r:NextNumber(-80, 76),
+			r:NextNumber(1.6, 3.4), palette, r:NextInteger(1, 99999), { count = 7, collide = true })
+	end
+	-- nodes: two zones (south bench / north bench), faces toward rails.
+	-- Some high faces get scaffolds.
+	local nodes = {}
+	local perZone = math.ceil(def.nodes / def.zones)
+	for i = 1, def.nodes do
+		local zone = math.min(def.zones, math.floor((i - 1) / perZone) + 1)
+		local idxInZone = (i - 1) % perZone
+		local side = (i % 2 == 0) and 1 or -1
+		local row = math.floor(idxInZone / 2)
+		local zoneZ = zone == 1 and 44 or -34
+		local z = zoneZ - row * 15 + r:NextNumber(-2.5, 2.5)
+		local high = (i % 4 == 0)
+		local x = side * (high and 40 or 31)
+		local y = high and 10.5 or 4.6
+		local ry = side > 0 and -90 or 90
+		if high then scaffold(parent, side * 33.5, z, side > 0 and -90 or 90, 6.2) end
+		local node = buildNode(parent, i, zone, x, y, z, ry, def.ore, def.hp, palette,
+			hashSeed(def.id) + i * 7919)
+		table.insert(nodes, node)
+	end
+	inst.nodes = nodes
+	inst.zoneCenters = { { x = 0, z = 30 }, { x = 0, z = -42 } }
+	-- props: barrels, crates, spare timbers, wheelbarrow, tool rack
+	for i = 1, 12 do
+		local px = (r:NextNumber() < 0.5 and -1 or 1) * r:NextNumber(12, 24)
+		local pz = r:NextNumber(-70, 70)
+		if r:NextNumber() < 0.5 then barrel(parent, px, pz) else crate(parent, px, pz, 0, r:NextNumber(2, 3), r:NextNumber(0, 40)) end
+	end
+	for i = 1, 5 do
+		box(parent, "SpareTimber", 1.0, 1.0, 13, 17 + (i % 3) * 1.2, 0.6 + math.floor(i / 3) * 1.1, 60,
+			rgb(122, 88, 56), Enum.Material.Wood, { collide = true })
+	end
+	-- foreman by the portal
+	npc(parent, 7, 76, 180, rgb(128, 92, 64), rgb(74, 64, 52), rgb(70, 54, 38),
+		{ name = "SiteForeman", owner = inst, lampHat = true })
+	inst.foremanPos = Vector3.new(7 + OFF.x, 3, 76 + OFF.z)
+end
+
+local function buildCave(parent, def, inst)
+	local r = Random.new(hashSeed(def.id))
+	local palette = PALETTE_BY_ORE[def.ore]
+	-- floor slab (full bounds collide) + gravel/puddle patches
+	box(parent, "SiteGround", 120, 2, 380, 0, -1.05, -40, rgb(92, 84, 76), Enum.Material.Ground, { collide = true })
+	for i = 1, 38 do
+		ball(parent, "CaveFloorPatch", r:NextNumber(7, 18), 0.34, r:NextNumber(6, 15),
+			r:NextNumber(-34, 34), 0.02, r:NextNumber(-215, 105),
+			({ rgb(84, 78, 72), rgb(78, 74, 70), rgb(90, 82, 74), rgb(72, 70, 76) })[r:NextInteger(1, 4)],
+			Enum.Material.Ground, { ry = r:NextNumber(0, 360), jitter = 0.12, shadow = false, decor = true })
+	end
+	for i = 1, 10 do -- puddles catching lantern light
+		ball(parent, "Puddle", r:NextNumber(4, 10), 0.34, r:NextNumber(3, 7),
+			r:NextNumber(-20, 20), 0.16, r:NextNumber(-205, 90),
+			rgb(58, 84, 104), Enum.Material.Glass, { transp = 0.3, refl = 0.65, shadow = false, decor = true })
+	end
+	-- tunnel walls: clustered faceted rock both sides, chamber widening
+	local zoneZ = { 62, 12, -38, -88, -138 }
+	local function halfWidth(z)
+		for _, cz in ipairs(zoneZ) do
+			if math.abs(z - cz) < 24 then return 27 end
+		end
+		return 16
+	end
+	for z = 108, -196, -12.5 do
+		local hw = halfWidth(z)
+		for _, side in ipairs({ -1, 1 }) do
+			rockCluster(parent, side * (hw + 4.5) + r:NextNumber(-1.5, 1.5),
+				r:NextNumber(3.5, 6.5), z + r:NextNumber(-2, 2), r:NextNumber(4.6, 6.4),
+				palette, r:NextInteger(1, 99999),
+				{ count = 7, tall = 1.65, spreadZ = 1.1, collide = true })
+			rockCluster(parent, side * (hw + 7), r:NextNumber(11, 14.5), z + r:NextNumber(-3, 3),
+				r:NextNumber(4.2, 5.8), palette, r:NextInteger(1, 99999),
+				{ count = 3, tall = 1.3, spreadZ = 1.1 })
+		end
+		-- ceiling: angled rock slabs + clusters closing the arch
+		for _, side in ipairs({ -1, 1 }) do
+			wedge(parent, "CeilingSlab", hw * 0.82 + 6, 4.0, 13, side * (hw * 0.52), 21.6, z,
+				ROCK_PALETTES[palette][1], Enum.Material.Slate,
+				{ rz = side * 21, ry = r:NextNumber(-4, 4), jitter = 0.1, shadow = false })
+		end
+		rockCluster(parent, r:NextNumber(-4, 4), 23.2, z, 5.2, palette,
+			r:NextInteger(1, 99999), { count = 3, tall = 0.8, spreadX = 1.6 })
+		-- stalactites + occasional drip
+		for sIdx = 1, 2 do
+			local sx = r:NextNumber(-hw, hw)
+			local slen = r:NextNumber(3, 7.5)
+			wedge(parent, "Stalactite", r:NextNumber(1.2, 2.4), slen, r:NextNumber(1.2, 2.4),
+				sx, 19 - slen / 2, z + r:NextNumber(-4, 4), ROCK_PALETTES[palette][3],
+				Enum.Material.Slate, { ry = r:NextNumber(0, 360), rx = 180, jitter = 0.1, shadow = false })
+			if sIdx == 1 and r:NextNumber() < 0.55 then
+				local drop = ball(parent, "Drip", 0.34, 0.55, 0.34, sx, 18 - slen, z,
+					rgb(150, 200, 230), Enum.Material.Glass, { transp = 0.35, refl = 0.6, shadow = false })
+				table.insert(drips, { part = drop, top = 18 - slen, y = 18 - slen,
+					speed = r:NextNumber(6, 11), owner = inst })
+			end
+		end
+		-- stalagmites near walls
+		if r:NextNumber() < 0.75 then
+			local side = r:NextNumber() < 0.5 and -1 or 1
+			local sh = r:NextNumber(2.5, 6)
+			wedge(parent, "Stalagmite", r:NextNumber(1.6, 3), sh, r:NextNumber(1.6, 3),
+				side * (hw - r:NextNumber(1, 4)), sh / 2, z + r:NextNumber(-4, 4),
+				ROCK_PALETTES[palette][1], Enum.Material.Slate,
+				{ ry = r:NextNumber(0, 360), jitter = 0.1, collide = true })
+		end
+	end
+	-- end wall
+	for x = -26, 26, 9 do
+		rockCluster(parent, x, 6, -198, 6, palette, r:NextInteger(1, 99999),
+			{ count = 7, tall = 1.8, spreadX = 1.15, collide = true })
+		rockCluster(parent, x, 15, -202, 5, palette, r:NextInteger(1, 99999), { count = 5, tall = 1.4 })
+	end
+	-- entrance portal: timber frame, sign, daylight spill rocks outside
+	timberFrame(parent, 0, 104, 0, 17, 14)
+	timberFrame(parent, 0, 96, 0, 16, 13)
+	sign(parent, def.name:upper(), 21, 3.4, 0, 16.8, 105.4, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	lantern(parent, -7.4, 11.4, 104, true, 14)
+	lantern(parent, 7.4, 11.4, 104, true, 14)
+	for i = 1, 10 do
+		local side = r:NextNumber() < 0.5 and -1 or 1
+		pine(parent, side * r:NextNumber(18, 42), r:NextNumber(112, 140), r:NextNumber(0.9, 1.4), 8000 + i)
+		rockCluster(parent, side * r:NextNumber(14, 30), 1.6, r:NextNumber(108, 128),
+			r:NextNumber(2.4, 4.4), palette, r:NextInteger(1, 99999), { count = 6, collide = true })
+	end
+	-- support frames down the tunnel + hanging lanterns
+	local lampFlip = false
+	for z = 88, -188, -18 do
+		local hw = halfWidth(z)
+		timberFrame(parent, 0, z, 0, hw * 2 - 4, 13.5)
+		lampFlip = not lampFlip
+		local lx = lampFlip and -6 or 6
+		lantern(parent, lx, 10.8, z - 6, (z % 36 == 16), 14.6, 23) -- tunnel: spacing ~36, range 23 covers overlap
+	end
+	-- rails, tipple, stops per zone
+	rails(parent, 0, 112, 0, -182)
+	tipple(parent, 13, 94, 0)
+	inst.stops = {}
+	for i, cz in ipairs(zoneZ) do inst.stops[i] = { x = 0, z = cz } end
+	inst.tipplePos = { x = 0, z = 96 }
+	inst.spawnLocal = Vector3.new(0, 3.2, 100)
+	inst.zoneCenters = {}
+	for i, cz in ipairs(zoneZ) do inst.zoneCenters[i] = { x = 0, z = cz } end
+	-- chamber dressing: crates, barrels, spare timbers, ore piles
+	for zi, cz in ipairs(zoneZ) do
+		for i = 1, 4 do
+			local px = (r:NextNumber() < 0.5 and -1 or 1) * r:NextNumber(13, 21)
+			local pz = cz + r:NextNumber(-17, 17)
+			if r:NextNumber() < 0.45 then barrel(parent, px, pz)
+			elseif r:NextNumber() < 0.7 then crate(parent, px, pz, 0, r:NextNumber(2, 3.1), r:NextNumber(0, 40))
+			else
+				rockCluster(parent, px, 1.0, pz, 2.4, "dark", r:NextInteger(1, 99999), { count = 7 })
+				oreChunkModel(parent, def.ore, px, 1.9, pz, 1.7, r:NextInteger(1, 99999))
+			end
+		end
+		-- round 3 cave dressing: tool cache, lunch pail + bench,
+		-- readable ore-vein glints on the walls, wedged support feet
+		local cacheX = (zi % 2 == 0) and 19 or -19
+		box(parent, "ToolCache", 5.2, 0.5, 2.2, cacheX, 2.6, cz - 12, rgb(110, 80, 54), Enum.Material.WoodPlanks, { collide = true })
+		for i = 0, 2 do
+			box(parent, "CachePickHandle", 0.28, 4.6, 0.28, cacheX - 1.6 + i * 1.6, 4.6, cz - 12.4, rgb(122, 88, 56), Enum.Material.Wood, { rx = -14 })
+			box(parent, "CachePickHead", 2.2, 0.36, 0.36, cacheX - 1.6 + i * 1.6, 6.8, cz - 12.9, rgb(110, 112, 120), Enum.Material.Metal)
+		end
+		cyl(parent, "LunchPail", 1.5, 1.7, -cacheX, 1.15, cz + 9, rgb(150, 152, 158), Enum.Material.Metal, { refl = 0.35 })
+		box(parent, "LunchBench", 6.4, 0.5, 2.0, -cacheX, 1.9, cz + 11.5, rgb(116, 86, 56), Enum.Material.WoodPlanks, { collide = true })
+		for _, sx in ipairs({ -2.6, 2.6 }) do
+			box(parent, "BenchLeg", 0.6, 1.8, 1.7, -cacheX + sx, 0.9, cz + 11.5, rgb(96, 70, 46), Enum.Material.Wood, { collide = true })
+		end
+		for vi = 1, 4 do -- vein glints: small glowing ore flecks, readable in the dark
+			local vside = vi % 2 == 0 and -1 or 1
+			ball(parent, "VeinGlint", 0.9, 0.9, 0.55, vside * 25.5, 3 + (vi * 1.7) % 8,
+				cz - 16 + vi * 8.5, ORES[def.ore].glow, Enum.Material.Neon,
+				{ noJitter = true, transp = 0.12, shadow = false })
+		end
+		-- wave 2 dressing layer 2: refuge niche opposite the tool cache,
+		-- chain hoist from the roof, chalk tally of cleared faces
+		local nicheX = -cacheX
+		box(parent, "RefugeBench", 6.8, 0.5, 2.2, nicheX, 2.0, cz - 14, rgb(116, 86, 56), Enum.Material.WoodPlanks, { collide = true, name = "RefugeBench" })
+		for _, sx in ipairs({ -2.8, 2.8 }) do
+			box(parent, "RefugeLeg", 0.6, 1.9, 1.9, nicheX + sx, 0.95, cz - 14, rgb(96, 70, 46), Enum.Material.Wood, { collide = true })
+		end
+		barrel(parent, nicheX + 5.2, cz - 14)
+		box(parent, "FirstAidBox", 2.2, 1.7, 0.7, nicheX, 5.6, cz - 16.8, rgb(238, 236, 230), Enum.Material.Metal, { name = "FirstAidBox" })
+		box(parent, "FirstAidCrossV", 0.55, 1.3, 0.2, nicheX, 5.6, cz - 16.35, rgb(196, 60, 52), Enum.Material.SmoothPlastic, { shadow = false })
+		box(parent, "FirstAidCrossH", 1.3, 0.55, 0.2, nicheX, 5.6, cz - 16.35, rgb(196, 60, 52), Enum.Material.SmoothPlastic, { shadow = false })
+		local chainX = (zi % 2 == 0) and -8 or 8
+		for ci = 0, 5 do
+			ball(parent, "HoistChain", 0.42, 0.62, 0.42, chainX, 15.5 - ci * 1.05, cz + 4, rgb(90, 92, 98), Enum.Material.Metal, { shadow = false })
+		end
+		wedge(parent, "HoistHook", 0.5, 1.6, 0.5, chainX, 8.6, cz + 4, rgb(110, 112, 120), Enum.Material.Metal, { rz = 180 })
+		for ti = 0, 4 do -- chalk tally marks by the chamber sign
+			box(parent, "ChalkTally", 0.28, 2.0, 0.18, -16.5 + ti * 0.85, 4.6, cz + 19.2, rgb(240, 238, 230),
+				Enum.Material.SmoothPlastic, { ry = 90, rz = ti == 4 and 55 or 0, shadow = false })
+		end
+		sign(parent, "CHAMBER " .. zi, 10.5, 2.4, -13.5, 8.6, cz + 20, 90,
+			rgb(64, 44, 28), rgb(250, 232, 190))
+		lantern(parent, 12, 7.6, cz - 16, true, 12)
+		box(parent, "LampPost", 0.55, 9.6, 0.55, 12, 4.8, cz - 16, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
+		-- round 8 cave lighting variation: tripod work light per
+		-- chamber (emissive head, no extra PointLight), head tint
+		-- cools with depth so chambers read differently in the dark.
+		do
+			local tx, tz = -12, cz + 14
+			for leg = 0, 2 do
+				local a = leg / 3 * math.pi * 2
+				box(parent, "CaveWorkLeg", 0.35, 6.4, 0.35,
+					tx + math.cos(a) * 1.5, 3.1, tz + math.sin(a) * 1.5,
+					rgb(74, 74, 82), Enum.Material.Metal,
+					{ rz = math.cos(a) * 16, rx = math.sin(a) * 16 })
+			end
+			local tints = { rgb(255, 226, 170), rgb(255, 214, 150),
+				rgb(240, 220, 180), rgb(210, 228, 240), rgb(190, 224, 248) }
+			box(parent, "CaveWorkHead", 2.2, 1.3, 1.1, tx, 6.9, tz,
+				tints[math.min(zi, #tints)], Enum.Material.Neon,
+				{ noJitter = true, shadow = false })
+			box(parent, "CaveWorkHousing", 2.5, 0.4, 1.4, tx, 7.75, tz,
+				rgb(52, 52, 58), Enum.Material.Metal)
+			-- cable snaking to the wall + junction box
+			box(parent, "CaveWorkCable", 9, 0.22, 0.35, tx - 5.5, 0.35, tz + 1.5,
+				rgb(40, 40, 44), Enum.Material.Rubber, { ry = 14, shadow = false })
+			box(parent, "CaveJunction", 1.4, 1.9, 0.7, tx - 10, 1.4, tz + 3,
+				rgb(150, 110, 54), Enum.Material.Metal)
+		end
+	end
+	-- nodes: per chamber, on side walls facing rails; some high+scaffold
+	local nodes = {}
+	local perZone = math.ceil(def.nodes / def.zones)
+	for i = 1, def.nodes do
+		local zone = math.min(def.zones, math.floor((i - 1) / perZone) + 1)
+		local idx = (i - 1) % perZone
+		local cz = zoneZ[zone]
+		local side = (idx % 2 == 0) and -1 or 1
+		local slot = math.floor(idx / 2)
+		local z = cz + 16 - slot * 8.2 + r:NextNumber(-1.6, 1.6)
+		local high = (i % 5 == 0)
+		local x = side * 24.5
+		local y = high and 10.8 or 4.7
+		local ry = side > 0 and -90 or 90
+		if high then scaffold(parent, side * 18.5, z, ry, 6.4) end
+		local node = buildNode(parent, i, zone, x, y, z, ry, def.ore, def.hp, palette,
+			hashSeed(def.id) + i * 7919)
+		table.insert(nodes, node)
+	end
+	inst.nodes = nodes
+	npc(parent, 7, 98, 180, rgb(128, 92, 64), rgb(74, 64, 52), rgb(70, 54, 38),
+		{ name = "SiteForeman", owner = inst, lampHat = true })
+
+	-- WAVE 5 final detail (cave arrival eye: flat dark floor, no edge
+	-- read): gravel berm balls flanking the rail run + glowing crystal
+	-- clusters at the entrance walls (weak-point colour cue). Decor only.
+	for zz = 100, 40, -10 do
+		for _, sx in ipairs({ -5.6, 5.6 }) do
+			ball(parent, "RailBerm", 2.2, 0.9, 3.0, sx, 0.35, zz,
+				rgb(104, 94, 84), Enum.Material.Ground,
+				{ ry = zz * 7 % 60, shadow = false, decor = true })
+		end
+	end
+	for _, sx in ipairs({ -13.5, 13.5 }) do
+		for i = 0, 2 do
+			ball(parent, "EntranceCrystal", 0.85, 2.0 + i * 0.5, 0.85,
+				sx + (i - 1) * 1.1, 1.1 + i * 0.3, 92 - i * 5,
+				rgb(255, 196, 84), Enum.Material.Neon,
+				{ noJitter = true, shadow = false, decor = true })
+		end
+	end
+	inst.foremanPos = Vector3.new(7 + OFF.x, 3, 98 + OFF.z)
+end
+
+-- unstable-zone dressing: warning ring + ghost support frame + sign.
+-- Returns ring parts for pulse animation.
+local function buildUnstable(parent, inst, zoneIdx)
+	local c = inst.zoneCenters[zoneIdx]
+	local ring = {}
+	for i = 1, 22 do
+		local a = i / 22 * math.pi * 2
+		local seg = box(parent, "CaveInRing", 3.4, 0.3, 0.85,
+			c.x + math.cos(a) * 17, 0.32, c.z + math.sin(a) * 17,
+			rgb(232, 84, 60), Enum.Material.Neon,
+			{ ry = -math.deg(a), noJitter = true, transp = 0.35, shadow = false })
+		table.insert(ring, seg)
+	end
+	-- ghost frame where the player can install real supports
+	local ghost = {}
+	local gw, gh = 15, 12.5
+	for _, s in ipairs({ -1, 1 }) do
+		local post = box(parent, "GhostPost", 1.1, gh, 1.1, c.x + s * gw / 2, gh / 2, c.z,
+			rgb(120, 220, 160), Enum.Material.Neon, { transp = 0.72, shadow = false })
+		table.insert(ghost, post)
+	end
+	local cap = box(parent, "GhostCap", gw + 2.2, 1.2, 1.3, c.x, gh + 0.4, c.z,
+		rgb(120, 220, 160), Enum.Material.Neon, { transp = 0.72, shadow = false })
+	table.insert(ghost, cap)
+	sign(parent, "UNSTABLE ROOF - SHORE IT UP (E)", 17, 2.6, c.x + 11, 10.6, c.z + 18.5, 0,
+		rgb(96, 40, 32), rgb(255, 226, 200))
+	return { ring = ring, ghost = ghost, center = { x = c.x + OFF.x, z = c.z + OFF.z } }
+end
+
+---------------------------------------------------------------- PLAYER DATA
+local store
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+
+local SEEN_KEYS = { welcome = true, firstJob = true, firstPerfect = true, firstChunk = true,
+	firstCart = true, firstFinish = true, firstCaveIn = true, firstRide = true }
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0, timber = 2, soundVol = 0.8, soundMuted = false,
+		textScale = 1, reducedFx = false, highContrast = false, detailLevel = "medium", seen = {},
+		up = { pick = 0, pack = 0, cart = 0, lamp = 0, boots = 0, drill = false, gilded = 0 },
+		savedJobs = {}, location = "hub", instance = nil, combo = 0,
+		lastSwing = 0, lastDrill = 0, drillHeat = 0, drillLockUntil = 0,
+		lastSave = 0, perfects = 0, oreSold = 0, prestige = 0, contracts = {},
+		contractsDone = 0, oreByKind = { coal = 0, copper = 0, gold = 0, gem = 0 },
+		reducedMotion = false, promptDisplay = "both" }
+end
+-- Wave 3 save fuzz hardening: corrupt/old/huge/NaN saves degrade to sane
+-- values field-by-field (old versions migrate, non-tables go fresh).
+local function cleanNum(v, default, lo, hi)
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return default end
+	return math.clamp(v, lo, hi)
+end
+local function cleanInt(v, default, lo, hi) return math.floor(cleanNum(v, default, lo, hi)) end
+-- progress fields reject out-of-range values instead of clamping to max
+-- (a corrupt cartLoad=9999 must not become a full cart)
+local function cleanRange(v, default, lo, hi)
+	if type(v) ~= "number" or v ~= v or v < lo or v > hi then return default end
+	return v
+end
+local function sanitizeSave(saved)
+	local d = defaultData()
+	if type(saved) ~= "table" then return d end
+	d.coins = cleanInt(saved.coins, 0, 0, 1000000000)
+	d.level = cleanInt(saved.level, 1, 1, 200)
+	d.xp = cleanNum(saved.xp, 0, 0, xpForNext(d.level) - 1)
+	d.timber = cleanInt(saved.timber, 2, 0, 999)
+	d.perfects = cleanInt(saved.perfects, 0, 0, 1000000) -- Round 4: was never saved (reset every session)
+	d.oreSold = cleanInt(saved.oreSold, 0, 0, 10000000) -- round 5 lifetime haul
+	d.prestige = cleanInt(saved.prestige, 0, 0, 50)
+	if type(saved.contracts) == "table" then
+		for _, k in ipairs({ "dDay", "dProg", "dDone", "wWeek", "wProg", "wDone" }) do
+			d.contracts[k] = cleanInt(saved.contracts[k], 0, 0, 100000000)
+		end
+	end
+	d.soundVol = cleanNum(saved.soundVol, 0.8, 0, 1)
+	d.soundMuted = saved.soundMuted == true
+	d.textScale = cleanNum(saved.textScale, 1, 0.85, 1.5)
+	d.reducedFx = saved.reducedFx == true
+	d.highContrast = saved.highContrast == true
+	d.reducedMotion = saved.reducedMotion == true
+	d.promptDisplay = (saved.promptDisplay == "key" or saved.promptDisplay == "tap")
+		and saved.promptDisplay or "both"
+	d.contractsDone = cleanInt(saved.contractsDone, 0, 0, 1000000)
+	if type(saved.oreByKind) == "table" then
+		for _, kind in ipairs(ORE_KINDS) do
+			d.oreByKind[kind] = cleanInt(saved.oreByKind[kind], 0, 0, 10000000)
+		end
+	end
+	d.detailLevel = (saved.detailLevel == "low" or saved.detailLevel == "high") and saved.detailLevel or "medium"
+	if type(saved.seen) == "table" then
+		for k in pairs(SEEN_KEYS) do if saved.seen[k] == true then d.seen[k] = true end end
+	end
+	if type(saved.up) == "table" then
+		d.up.pick = cleanInt(saved.up.pick, 0, 0, #PICK_PRICE)
+		d.up.pack = cleanInt(saved.up.pack, 0, 0, #PACK_PRICE)
+		d.up.cart = cleanInt(saved.up.cart, 0, 0, #CART_PRICE)
+		d.up.lamp = cleanInt(saved.up.lamp, 0, 0, #LAMP_PRICE)
+		d.up.boots = cleanInt(saved.up.boots, 0, 0, #BOOT_PRICE)
+		d.up.drill = saved.up.drill == true
+		d.up.gilded = cleanInt(saved.up.gilded, 0, 0, #GILDED_PRICES)
+	end
+	if type(saved.savedJobs) == "table" then
+		for _, def in ipairs(JOB_DEFS) do
+			local sv = saved.savedJobs[def.id]
+			if type(sv) == "table" then
+				local nodeHp, weakHp = {}, {}
+				if type(sv.nodeHp) == "table" then
+					for i = 1, def.nodes do
+						if sv.nodeHp[i] ~= nil then nodeHp[i] = cleanRange(sv.nodeHp[i], def.hp, 0, def.hp) end
+					end
+				end
+				if type(sv.weakHp) == "table" then
+					for i = 1, def.nodes do
+						if type(sv.weakHp[i]) == "table" then
+							weakHp[i] = {}
+							for wi = 1, 3 do weakHp[i][wi] = cleanRange(sv.weakHp[i][wi], def.hp / 3, 0, def.hp) end
+						end
+					end
+				end
+				local shored = {}
+				if type(sv.shored) == "table" then
+					for _, zi in ipairs(def.unstable) do if sv.shored[zi] == true then shored[zi] = true end end
+				end
+				d.savedJobs[def.id] = { v = CONFIG.SaveVersion, nodeHp = nodeHp, weakHp = weakHp,
+					cartLoad = math.floor(cleanRange(sv.cartLoad, 0, 0, CART_CAP[d.up.cart])),
+					backpack = math.floor(cleanRange(sv.backpack, 0, 0, PACK_CAP[d.up.pack])),
+					loose = math.floor(cleanRange(sv.loose, 0, 0, 200)), shored = shored,
+					bonusZone = math.floor(cleanRange(sv.bonusZone, 1, 1, def.zones)),
+					richNode = (type(sv.richNode) == "number" and sv.richNode >= 1
+						and sv.richNode <= def.nodes) and math.floor(sv.richNode) or nil }
+			end
+		end
+	end
+	return d
+end
+
+local function savePlayer(player, force)
+	local d = playerData[player]
+	if not d or not store then return end
+	if not force and tick() - d.lastSave < CONFIG.ProgressSaveMinInterval then return end
+	d.lastSave = tick()
+	local payload = { coins = d.coins, level = d.level, xp = d.xp, timber = d.timber, perfects = d.perfects, oreSold = d.oreSold, prestige = d.prestige, contracts = d.contracts,
+		up = d.up, savedJobs = d.savedJobs, soundVol = d.soundVol, soundMuted = d.soundMuted,
+		textScale = d.textScale, reducedFx = d.reducedFx, highContrast = d.highContrast,
+		reducedMotion = d.reducedMotion, promptDisplay = d.promptDisplay,
+		contractsDone = d.contractsDone or 0, oreByKind = d.oreByKind,
+		detailLevel = d.detailLevel, seen = d.seen }
+	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
+end
+
+-- once-only onboarding hints: mark + persist, true only the first time
+local function markSeen(player, key)
+	local d = playerData[player]
+	if not d or d.seen[key] then return false end
+	d.seen[key] = true
+	savePlayer(player, true)
+	return true
+end
+local function hrp(player)
+	local char = player.Character
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+local function teleport(player, pos)
+	local root = hrp(player)
+	if root then root.CFrame = CFrame.new(pos) end
+end
+toast = function(player, msg) R.Toast:FireClient(player, msg) end
+
+-- Round 5 late-game goal: lifetime ore haul milestones. Bonuses are
+-- small vs late income (~1-3% of a BIG contract) -- a goal, not a farm.
+function CONFIG.oreSoldAdd(player, chunks, kind)
+	local d = playerData[player]
+	if not d or not chunks or chunks <= 0 then return end
+	local before = d.oreSold or 0
+	d.oreSold = before + chunks
+	if kind and ORES[kind] then
+		d.oreByKind = d.oreByKind or { coal = 0, copper = 0, gold = 0, gem = 0 }
+		d.oreByKind[kind] = (d.oreByKind[kind] or 0) + chunks
+	end
+	if CONFIG.contractProgress then CONFIG.contractProgress(player, "ore", chunks) end
+	for _, m in ipairs({ { 250, 500, "Cart Hand" }, { 750, 2000, "Ore Runner" },
+		{ 2000, 6000, "Tipple Regular" }, { 5000, 18000, "Master Hauler" } }) do
+		if before < m[1] and d.oreSold >= m[1] then
+			d.coins += m[2]
+			toast(player, string.format("HAUL MILESTONE: %d lifetime chunks sold -- %s! +%d bonus coins.", m[1], m[3], m[2]))
+			savePlayer(player, true)
+		end
+	end
+end
+local function addXp(player, amount)
+	local d = playerData[player]
+	d.xp += amount
+	while d.xp >= xpForNext(d.level) do
+		d.xp -= xpForNext(d.level)
+		d.level += 1
+		toast(player, "LEVEL UP! You are now level " .. d.level)
+	end
+end
+
+local function jobDef(jobId)
+	for _, def in ipairs(JOB_DEFS) do if def.id == jobId then return def end end
+	return nil
+end
+local function enabledJobs()
+	local out = {}
+	for _, def in ipairs(JOB_DEFS) do
+		if CONFIG.EnabledTiers[def.tier] then table.insert(out, def) end
+	end
+	return out
+end
+
+local function instancePct(inst)
+	local mined, total = 0, 0
+	for _, node in ipairs(inst.nodes) do
+		total += node.maxHp
+		mined += node.maxHp - math.max(0, node.hp)
+	end
+	return total > 0 and (mined / total * 100) or 0
+end
+local function zonePct(inst, zone)
+	local mined, total = 0, 0
+	for _, node in ipairs(inst.nodes) do
+		if node.zone == zone then
+			total += node.maxHp
+			mined += node.maxHp - math.max(0, node.hp)
+		end
+	end
+	return total > 0 and (mined / total * 100) or 0
+end
+
+local function snapshotProgress(player)
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then return end
+	-- co-op: only the OWNER's save holds the shared site (no duplicate
+	-- resume copies); a partner-triggered snapshot writes the owner's.
+	if inst.owner ~= player and playerData[inst.owner] then d = playerData[inst.owner] end
+	local nodeHp, weakHp = {}, {}
+	for _, node in ipairs(inst.nodes) do
+		nodeHp[node.id] = math.max(0, node.hp)
+		-- per-weak hp persists exactly: before, resume re-split node hp
+		-- evenly, reviving broken cracks so their spill chunk could be
+		-- farmed by leave/rejoin cycles.
+		weakHp[node.id] = {}
+		for wi, weak in ipairs(node.weak) do weakHp[node.id][wi] = math.max(0, weak.hp) end
+	end
+	d.savedJobs[inst.def.id] = { v = CONFIG.SaveVersion, nodeHp = nodeHp, weakHp = weakHp,
+		-- in-flight cart ore is folded back into cartLoad on save, so a
+		-- leave/disconnect mid-roll restores it exactly once (wave 3).
+		cartLoad = inst.cart.load + (inst.cartInFlight or 0),
+		backpack = inst.backpack, loose = inst.looseCount,
+		shored = inst.shored, bonusZone = inst.bonusZone, richNode = inst.richNode }
+end
+
+
+---------------------------------------------------------------- CO-OP / CONTRACTS / PRESTIGE (round 6)
+function CONFIG.coopEnabled()
+	local o = Workspace:GetAttribute("CoopEnabled")
+	if o ~= nil then return o == true end
+	return CONFIG.Coop.Enabled == true
+end
+function CONFIG.coopIsMember(inst, player)
+	return inst ~= nil and inst.members ~= nil and inst.members[player] == true
+end
+function CONFIG.coopMemberList(inst)
+	local out, seen = {}, {}
+	if inst and inst.memberList then
+		for _, m in ipairs(inst.memberList) do
+			if inst.members[m] and playerData[m] and not seen[m] then
+				seen[m] = true
+				table.insert(out, m)
+			end
+		end
+	end
+	return out
+end
+function CONFIG.coopToast(inst, msg, except)
+	for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+		if m ~= except then toast(m, msg) end
+	end
+end
+function CONFIG.coopBroadcast(inst)
+	for _, m in ipairs(CONFIG.coopMemberList(inst)) do broadcastState(m) end
+end
+-- Equal split, remainder to owner; shares always sum to total.
+-- oreChunks: haul-goal credit in full to each member (not currency).
+function CONFIG.coopPay(inst, total, oreChunks, label)
+	local members = CONFIG.coopMemberList(inst)
+	if #members == 0 then return end
+	local share = math.floor(total / #members)
+	local remainder = total - share * #members
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		local amt = share + (m == inst.owner and remainder or 0)
+		md.coins += amt
+		if oreChunks and oreChunks > 0 then CONFIG.oreSoldAdd(m, oreChunks, inst.def.ore) end
+		if #members > 1 then
+			toast(m, string.format("%s: your crew share is %d coins (split %d ways).",
+				label or "Crew pay", amt, #members))
+		end
+		savePlayer(m, true)
+	end
+end
+function CONFIG.prestigeMult(d)
+	if not CONFIG.Prestige.Enabled then return 1 end
+	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
+end
+-- Daily/weekly contracts: deterministic seeded goals, reward once per
+-- period. Economy: daily 450 ~ half a QUICK contract, weekly 2600 ~
+-- one rich QUICK; checked in economy_sim.py (round 6).
+local CONTRACT_KINDS = {
+	{ kind = "faces", daily = 12, weekly = 70, text = "clear %d rock faces" },
+	{ kind = "ore", daily = 40, weekly = 260, text = "sell %d ore chunks" },
+	{ kind = "perfect", daily = 15, weekly = 90, text = "land %d PERFECT swings" },
+}
+local function contractDef(periodIdx, weekly)
+	local def = CONTRACT_KINDS[1 + (periodIdx % #CONTRACT_KINDS)]
+	return def, weekly and def.weekly or def.daily
+end
+function CONFIG.contractProgress(player, kind, amount)
+	local d = playerData[player]
+	if not d or not amount or amount <= 0 then return end
+	d.contracts = d.contracts or {}
+	local day = math.floor(os.time() / 86400)
+	local week = math.floor(day / 7)
+	if d.contracts.dDay ~= day then d.contracts.dDay, d.contracts.dProg, d.contracts.dDone = day, 0, 0 end
+	if d.contracts.wWeek ~= week then d.contracts.wWeek, d.contracts.wProg, d.contracts.wDone = week, 0, 0 end
+	local dDef, dGoal = contractDef(day, false)
+	local wDef, wGoal = contractDef(week + 1, true)
+	if dDef.kind == kind and d.contracts.dDone == 0 then
+		d.contracts.dProg += amount
+		if d.contracts.dProg >= dGoal then
+			d.contracts.dDone = 1
+			d.coins += CONFIG.Contracts.DailyReward
+			toast(player, string.format("DAILY CONTRACT done (%s): +%d coins!",
+				string.format(dDef.text, dGoal), CONFIG.Contracts.DailyReward))
+			savePlayer(player, true)
+		end
+	end
+	if wDef.kind == kind and d.contracts.wDone == 0 then
+		d.contracts.wProg += amount
+		if d.contracts.wProg >= wGoal then
+			d.contracts.wDone = 1
+			d.coins += CONFIG.Contracts.WeeklyReward
+			toast(player, string.format("WEEKLY CONTRACT done (%s): +%d coins!",
+				string.format(wDef.text, wGoal), CONFIG.Contracts.WeeklyReward))
+			savePlayer(player, true)
+		end
+	end
+end
+function CONFIG.contractState(d)
+	local c = d.contracts or {}
+	local day = math.floor(os.time() / 86400)
+	local week = math.floor(day / 7)
+	local dDef, dGoal = contractDef(day, false)
+	local wDef, wGoal = contractDef(week + 1, true)
+	return {
+		daily = { text = string.format(dDef.text, dGoal), goal = dGoal,
+			prog = c.dDay == day and (c.dProg or 0) or 0,
+			done = c.dDay == day and c.dDone == 1, reward = CONFIG.Contracts.DailyReward },
+		weekly = { text = string.format(wDef.text, wGoal), goal = wGoal,
+			prog = c.wWeek == week and (c.wProg or 0) or 0,
+			done = c.wWeek == week and c.wDone == 1, reward = CONFIG.Contracts.WeeklyReward },
+	}
+end
+
+-- Round 8 achievements/collections: display derived from lifetime
+-- stats + per-ore counts. No coins/XP: nothing here can be farmed.
+local ACHIEVEMENTS = {
+	{ id = "first_contract", name = "First Contract", desc = "Finish 1 contract", goal = 1,
+		prog = function(d) return d.contractsDone or 0 end },
+	{ id = "contracts_10", name = "Crew Regular", desc = "Finish 10 contracts", goal = 10,
+		prog = function(d) return d.contractsDone or 0 end },
+	{ id = "contracts_50", name = "Deep Legend", desc = "Finish 50 contracts", goal = 50,
+		prog = function(d) return d.contractsDone or 0 end },
+	{ id = "perfect_100", name = "Sharp Pick", desc = "Land 100 PERFECT swings", goal = 100,
+		prog = function(d) return d.perfects or 0 end },
+	{ id = "perfect_1000", name = "Crack Master", desc = "Land 1,000 PERFECT swings", goal = 1000,
+		prog = function(d) return d.perfects or 0 end },
+	{ id = "haul_1000", name = "Hauler", desc = "Sell 1,000 ore chunks", goal = 1000,
+		prog = function(d) return d.oreSold or 0 end },
+	{ id = "all_ores", name = "All Four Ores", desc = "100 sold of every ore", goal = 100,
+		prog = function(d)
+			local m = math.huge
+			for _, kind in ipairs(ORE_KINDS) do
+				m = math.min(m, (d.oreByKind and d.oreByKind[kind]) or 0)
+			end
+			return m
+		end },
+	{ id = "level_10", name = "Seasoned Miner", desc = "Reach level 10", goal = 10,
+		prog = function(d) return d.level or 1 end },
+	{ id = "prestige_1", name = "Copper Creek Legend", desc = "Prestige once", goal = 1,
+		prog = function(d) return d.prestige or 0 end },
+}
+local function achievementState(d)
+	local list, unlocked = {}, 0
+	for _, a in ipairs(ACHIEVEMENTS) do
+		local prog = math.min(a.prog(d), a.goal)
+		local done = prog >= a.goal
+		if done then unlocked += 1 end
+		table.insert(list, { id = a.id, name = a.name, desc = a.desc,
+			prog = prog, goal = a.goal, done = done })
+	end
+	local collections = {}
+	for _, kind in ipairs(ORE_KINDS) do
+		table.insert(collections, { id = kind, name = oreTag(kind),
+			count = (d.oreByKind and d.oreByKind[kind]) or 0 })
+	end
+	table.insert(collections, { id = "perfects", name = "PERFECT swings",
+		count = d.perfects or 0 })
+	return { list = list, unlocked = unlocked, total = #ACHIEVEMENTS,
+		collections = collections }
+end
+local function maybeAchievementToast(player)
+	local d = playerData[player]
+	if not d then return end
+	if not d.achToasted then
+		d.achToasted = {}
+		for _, a in ipairs(achievementState(d).list) do
+			if a.done then d.achToasted[a.id] = true end
+		end
+		return
+	end
+	for _, a in ipairs(achievementState(d).list) do
+		if a.done and not d.achToasted[a.id] then
+			d.achToasted[a.id] = true
+			toast(player, "ACHIEVEMENT: " .. a.name .. " - " .. a.desc
+				.. ". See the Trophy Hall / TROPHIES panel.")
+		end
+	end
+end
+
+local function shopList(d)
+	local function tier(id, name, cur, prices, desc)
+		local nxt = prices[cur + 1]
+		return { id = id, name = name, tier = cur, price = nxt, maxed = nxt == nil, desc = desc }
+	end
+	return {
+		tier("pick", "Pickaxe (" .. PICK_NAME[d.up.pick] .. ")", d.up.pick, PICK_PRICE,
+			"More damage per swing. Next: " .. (PICK_NAME[d.up.pick + 1] or "MAX")),
+		tier("pack", "Ore Backpack", d.up.pack, PACK_PRICE,
+			"Carry " .. PACK_CAP[d.up.pack] .. " chunks before loading the cart."),
+		tier("cart", "Mine Cart", d.up.cart, CART_PRICE,
+			"Cart holds " .. CART_CAP[d.up.cart] .. " chunks per trip to the tipple."),
+		tier("lamp", "Lantern", d.up.lamp, LAMP_PRICE, "Brighter light underground."),
+		tier("boots", "Boots", d.up.boots, BOOT_PRICE, "Move faster between faces and cart."),
+		{ id = "drill", name = "Pneumatic Drill", tier = d.up.drill and 1 or 0,
+			price = d.up.drill and nil or DRILL_PRICE, maxed = d.up.drill,
+			desc = "Hold Left Mouse to bore: steady damage, no timing, overheats. No perfect chunks." },
+		{ id = "gilded", name = "Gilded Pick Trim", tier = d.up.gilded or 0,
+			price = GILDED_PRICES[(d.up.gilded or 0) + 1], maxed = (d.up.gilded or 0) >= #GILDED_PRICES,
+			desc = "Cosmetic gold trim for your pick. Pure Copper Creek flex." },
+		{ id = "timber", name = "Support Timbers x3", tier = d.timber,
+			price = TIMBER_PRICE, maxed = false,
+			desc = "Shore up unstable zones so the roof cannot fall on you." },
+	}
+end
+
+broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = playerData[player]
+	if not d then return end
+	if not d.achToasted then maybeAchievementToast(player) end -- seed unlocks
+	local prices = orePrices()
+	local jobs = {}
+	for _, def in ipairs(enabledJobs()) do
+		local saved = d.savedJobs[def.id]
+		local savedPct = nil
+		if saved and saved.nodeHp then
+			local mined, total = 0, 0
+			for i = 1, def.nodes do
+				total += def.hp
+				mined += def.hp - math.max(0, saved.nodeHp[i] or def.hp)
+			end
+			savedPct = math.floor(mined / total * 1000) / 10
+		end
+		table.insert(jobs, { id = def.id, name = def.name, tier = def.tier, kind = def.kind,
+			ore = def.ore, oreName = oreTag(def.ore), price = prices[def.ore],
+			nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc,
+			locked = d.level < def.level, savedPct = savedPct,
+			bigFull = def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites,
+			pos = { x = CONFIG.BoardPos.x, z = CONFIG.BoardPos.z } })
+	end
+	local inst = d.instance
+	local jobState = nil
+	if inst then
+		local zones = {}
+		for zi = 1, inst.def.zones do
+			zones[zi] = { pct = math.floor(zonePct(inst, zi) * 10) / 10,
+				unstable = inst.unstable[zi] ~= nil, shored = inst.shored[zi] == true }
+		end
+		jobState = { id = inst.def.id, name = inst.def.name, tier = inst.def.tier,
+			kind = inst.def.kind, ore = inst.def.ore,
+			pct = math.floor(instancePct(inst) * 10) / 10,
+			finishPct = CONFIG.FinishMinPct, pay = inst.def.pay,
+			backpack = inst.backpack,
+			packCap = PACK_CAP[(playerData[inst.owner] or d).up.pack],
+			cartLoad = inst.cart.load + (inst.cartInFlight or 0),
+			cartCap = CART_CAP[(playerData[inst.owner] or d).up.cart],
+			cartState = inst.cart.state, cartPos = { x = inst.cart.x, z = inst.cart.z },
+			cartRide = { riding = inst.cart.rider == player or inst.cart.passenger == player,
+				role = inst.cart.rider == player and "driver"
+					or (inst.cart.passenger == player and "passenger" or nil),
+				speed = math.floor(math.abs(inst.cart.speed or 0) * 10 + 0.5) / 10,
+				load = inst.cart.load, stopIdx = inst.cart.stopIdx,
+				stops = #inst.stops },
+			loose = inst.looseCount, zones = zones, bonusZone = inst.bonusZone,
+			bonusMet = zonePct(inst, inst.bonusZone) >= CONFIG.BonusZonePct,
+			warningZone = inst.warning and inst.warning.zone or nil,
+			pos = { x = inst.spawnWorld.X, z = inst.spawnWorld.Z } }
+	end
+	R.StateUpdate:FireClient(player, {
+		coins = d.coins, level = d.level, xp = math.floor(d.xp), xpNext = xpForNext(d.level),
+		timber = d.timber, combo = d.combo, drill = d.up.drill, drillHeat = math.floor(d.drillHeat or 0),
+		walkSpeed = BOOT_SPEED[d.up.boots], pickName = PICK_NAME[d.up.pick] .. ((d.up.gilded or 0) > 0 and (" (Gilded x" .. d.up.gilded .. ")") or ""),
+		location = d.location, jobs = jobs, job = jobState, shop = shopList(d),
+		prices = prices, boardPos = CONFIG.BoardPos,
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		hubPos = { x = CONFIG.HubSpawn.X, z = CONFIG.HubSpawn.Z },
+		sound = { vol = d.soundVol or 0.8, muted = d.soundMuted == true },
+		settings = { textScale = d.textScale or 1, reducedFx = d.reducedFx == true,
+			highContrast = d.highContrast == true, detailLevel = d.detailLevel or "medium",
+			reducedMotion = d.reducedMotion == true,
+			promptDisplay = d.promptDisplay or "both" },
+		achievements = achievementState(d),
+		environment = { dayNight = R8.dayNightOn, weather = R8.weatherOn,
+			weatherKind = CONFIG.Weather.Kind, phase = R8.phase,
+			clock = math.floor(R8.clock * 10 + 0.5) / 10 },
+		bigQueue = { pos = queuePosOf(player), waiting = #bigQueue,
+			active = bigSiteCount(), cap = CONFIG.MaxConcurrentBigSites },
+		seen = d.seen,
+		perfects = d.perfects or 0, oreSold = d.oreSold or 0,
+		coop = (function()
+			local names = {}
+			if inst then for _, m in ipairs(CONFIG.coopMemberList(inst)) do table.insert(names, m.Name) end end
+			local inv = d.coopInvite
+			local pending, outgoing, roster = nil, nil, {}
+			if inv and tick() < inv.expires then
+				pending = { from = inv.fromName, jobTitle = inv.inst and inv.inst.def.name or "a contract",
+					expiresIn = math.max(0, math.ceil(inv.expires - tick())) }
+			end
+			for other, od in pairs(playerData) do
+				if od.coopInvite and od.coopInvite.from == player and tick() < od.coopInvite.expires then
+					outgoing = { to = other.Name,
+						expiresIn = math.max(0, math.ceil(od.coopInvite.expires - tick())) }
+				end
+			end
+			if CONFIG.coopEnabled() and inst and inst.owner == player then
+				for other, od in pairs(playerData) do
+					if other ~= player then
+						local status, eligible = "in town", true
+						if od.instance then status, eligible = "on a contract", false
+						elseif od.ridingCart then status, eligible = "riding a cart", false
+						elseif od.level < inst.def.level then
+							status, eligible = "needs Lv " .. inst.def.level, false
+						elseif od.coopInvite and tick() < od.coopInvite.expires then
+							status, eligible = "invite pending", false
+						elseif R7.coopDeclines[other] and (R7.coopDeclines[other][player] or 0) > tick() then
+							status, eligible = "declined - cooling down", false
+						end
+						table.insert(roster, { name = other.Name, level = od.level,
+							status = status, eligible = eligible })
+					end
+				end
+				table.sort(roster, function(a, b) return a.name < b.name end)
+			end
+			return { enabled = CONFIG.coopEnabled(), isOwner = inst ~= nil and inst.owner == player,
+				members = names, crew = #names, maxCrew = CONFIG.Coop.MaxMembers,
+				paySplit = CONFIG.Coop.PaySplit,
+				inviteFrom = pending and pending.from or nil,
+				pendingInvite = pending, outgoingInvite = outgoing, roster = roster }
+		end)(),
+		contracts = CONFIG.contractState(d),
+		prestige = { enabled = CONFIG.Prestige.Enabled, count = d.prestige or 0,
+			minLevel = CONFIG.Prestige.MinLevel },
+		season = CONFIG.Seasons.Enabled and CONFIG.Seasons.Variant or nil,
+	})
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Mining broadcastState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(enabledJobs()) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, kind = def.kind, ore = def.ore, oreName = def.ore, nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc, locked = false, pos = { x = CONFIG.BoardPos.x, z = CONFIG.BoardPos.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
+				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
+				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
+				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				bigSites = { active = 0, cap = 0, queued = 0 },
+				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
+				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
+				queue = {}, capacity = {}, trophies = {}, achievements = {}, env = {}, ambience = {},
+				seen = {}, load = 0, loadMax = 1, tank = 0, tankMax = 1, salt = 0, saltMax = 0,
+				fresh = false, version = "minimal" })
+			end)
+		end
+	end
+end)()
+local function broadcastAll()
+	for player in pairs(playerData) do broadcastState(player) end
+end
+
+---------------------------------------------------------------- SITE FLOW
+local slotTaken = {}
+local function allocSlot()
+	for slot = 1, 32 do
+		if not slotTaken[slot] then slotTaken[slot] = true return slot end
+	end
+	return nil
+end
+
+local spawnLooseChunk -- fwd
+local function applyNodeVisual(node)
+	for wi, weak in ipairs(node.weak) do
+		local frac = 1 - math.max(0, weak.hp) / weak.maxHp
+		if weak.hp <= 0 then
+			weak.broken = true
+			weak.part.Transparency = 0.88
+			weak.part.Color = rgb(70, 66, 72)
+			for _, seg in ipairs(weak.cracks) do seg.Transparency = 0.85 end
+		else
+			weak.broken = false
+			weak.part.Transparency = 0.42 - frac * 0.34
+			weak.part.Color = ORES[node.ore].glow
+			for _, seg in ipairs(weak.cracks) do
+				seg.Transparency = math.max(0.1, 0.48 - frac * 0.38)
+			end
+		end
+	end
+	if node.hp <= 0 and not node.cleared then
+		node.cleared = true
+		for _, part in ipairs(node.faceParts) do
+			part.Transparency = 0.62
+			part.CFrame = part.CFrame + Vector3.new(0, -2.6, 0)
+			part.CanCollide = false
+		end
+		for _, part in ipairs(node.veinParts) do
+			part.Material = Enum.Material.Neon
+			part.Color = ORES[node.ore].glow
+		end
+	end
+end
+
+spawnLooseChunk = function(inst, nearPos)
+	inst.nextChunkId += 1
+	local id = inst.nextChunkId
+	setOff(inst.originX, inst.originZ)
+	local lx = nearPos.X - inst.originX + rng:NextNumber(-2.6, 2.6)
+	local lz = nearPos.Z - inst.originZ + rng:NextNumber(-2.6, 2.6)
+	local model = oreChunkModel(inst.folder, inst.def.ore, lx, 1.0, lz, 2.0, rng:NextInteger(1, 99999))
+	setOff(0, 0)
+	model.Name = "LooseOre_" .. id
+	local core = model:GetDescendants()[1]
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d:SetAttribute("chunkId", id)
+			if not core or not core:IsA("BasePart") then core = d end
+		end
+	end
+	local hitBall = ball(model, "ChunkHitbox", 3.0, 3.0, 3.0, lx + inst.originX, 1.2, lz + inst.originZ,
+		rgb(255, 255, 255), Enum.Material.SmoothPlastic,
+		{ transp = 1, shadow = false, noJitter = true })
+	hitBall:SetAttribute("chunkId", id)
+	local chunk = { id = id, model = model, pos = Vector3.new(lx + inst.originX, 1, lz + inst.originZ) }
+	inst.chunks[id] = chunk
+	inst.looseCount += 1
+	if core and core:IsA("BasePart") then
+		prompt(core, "Pick up", oreTag(inst.def.ore) .. " chunk", 11, function(player)
+			if CONFIG.coopIsMember(inst, player) then pickupOre(player, id) end
+		end)
+	end
+	return chunk
+end
+
+local function buildInstance(player, def)
+	local slot = allocSlot()
+	if not slot then return nil end
+	local originX = 3000 + slot * 1600
+	local folder = Instance.new("Folder")
+	folder.Name = string.format("Site_%d_%s", slot, def.id)
+	folder.Parent = worldRoot
+	local inst = { def = def, owner = player, members = { [player] = true },
+		memberList = { player }, slot = slot, folder = folder,
+		originX = originX, originZ = 0, nodes = {}, chunks = {}, nextChunkId = 0,
+		looseCount = 0, backpack = 0, shored = {}, unstable = {},
+		bonusZone = 1, warning = nil, perfectsInZone = {},
+		nextCaveIn = tick() + rng:NextNumber(75, 115), partsBefore = partCount }
+	local d = playerData[player]
+	local saved = d.savedJobs[def.id]
+	if saved and saved.v ~= CONFIG.SaveVersion then saved = nil end
+	inst.bonusZone = (saved and saved.bonusZone) or rng:NextInteger(1, def.zones)
+	local prevWorld = world
+	world = folder
+	setOff(originX, 0)
+	if def.kind == "cave" then buildCave(folder, def, inst) else buildQuarry(folder, def, inst) end
+	for _, zoneIdx in ipairs(def.unstable) do
+		inst.unstable[zoneIdx] = buildUnstable(folder, inst, zoneIdx)
+	end
+	-- cart at first stop
+	local stop = inst.stops[1]
+	inst.cart = buildCart(folder, stop.x, stop.z, 0)
+	inst.spawnWorld = Vector3.new(inst.spawnLocal.X + originX, inst.spawnLocal.Y, inst.spawnLocal.Z)
+	-- cart prompts on invisible anchors that ride with the cart
+	local function cartAnchor(name, lx, lz)
+		local a = box(folder, name, 1, 1, 1, stop.x + lx, 4.6, stop.z + lz,
+			rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+		table.insert(inst.cart.movers, { part = a, base = a.CFrame })
+		return a
+	end
+	prompt(cartAnchor("DepositAnchor", 4.6, 0), "Load cart", "Ore cart", 14, function(p)
+		if CONFIG.coopIsMember(inst, p) then depositOre(p) end
+	end)
+	local sendAnchor = cartAnchor("SendAnchor", -4.6, 0)
+	local sendPrompt = prompt(sendAnchor, "Send to tipple", "Ore cart", 14, function(p)
+		if CONFIG.coopIsMember(inst, p) then sendCart(p) end
+	end)
+	-- Jan 1 (Bobby): cart is decoration/automation only -- no ride or
+	-- passenger prompts. Load cart + Send to tipple (above) stay as
+	-- stationary automation; the cart rolls itself, nobody rides it.
+	-- round 5: rideable-cart rail bounds (derail-proof clamp) +
+	-- station platforms so stops read as stations, not just signs
+	inst.railMaxZ = inst.tipplePos.z
+	inst.railMinZ = inst.stops[#inst.stops].z - 28
+	do -- buffer stop at the deep end of the line
+		local bz = inst.railMinZ - 3
+		for _, sx in ipairs({ -1, 1 }) do
+			box(folder, "BufferPost", 0.8, 4.6, 0.8, sx * 1.6, 2.3, bz, rgb(84, 60, 40),
+				Enum.Material.Wood, { collide = true, rx = 18 })
+			box(folder, "BufferBrace", 0.55, 4.2, 0.55, sx * 1.6, 1.8, bz - 1.8, rgb(96, 70, 46),
+				Enum.Material.Wood, { rx = -32 })
+		end
+		for i = -2, 2 do
+			box(folder, "BufferBeam", 1.15, 1.15, 0.7, i * 1.18, 3.6, bz + 0.7,
+				i % 2 == 0 and rgb(196, 70, 54) or rgb(238, 230, 214),
+				Enum.Material.Wood, { collide = true })
+		end
+		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 226, 200))
+	end
+	-- call-cart posts at every stop
+	for stopIdx, s in ipairs(inst.stops) do
+		-- station platform: plank deck east of the rails, worn edge
+		-- stripe, support posts, bench, ore sacks, crate/barrel
+		for i = -3, 3 do
+			box(folder, "StationPlank", 6.4, 0.42, 1.86, s.x + 6.6, 0.62, s.z + i * 1.95,
+				rgb(124, 94, 62), Enum.Material.WoodPlanks, { collide = true })
+		end
+		box(folder, "StationEdge", 0.55, 0.5, 13.6, s.x + 3.65, 0.68, s.z,
+			rgb(214, 172, 70), Enum.Material.Wood, { shadow = false, decor = true })
+		for _, pz in ipairs({ -6, 0, 6 }) do
+			box(folder, "StationPost", 0.6, 1.3, 0.6, s.x + 9.4, 0.3, s.z + pz, rgb(84, 60, 40), Enum.Material.Wood)
+		end
+		box(folder, "StationBench", 1.7, 0.4, 5.6, s.x + 8.6, 1.75, s.z - 3.4, rgb(116, 86, 56),
+			Enum.Material.WoodPlanks, { collide = true })
+		for _, pz in ipairs({ -5.6, -1.2 }) do
+			box(folder, "StationBenchLeg", 1.4, 1.0, 0.5, s.x + 8.6, 1.1, s.z + pz, rgb(84, 60, 40), Enum.Material.Wood)
+		end
+		for i = 1, 3 do
+			ball(folder, "OreSack", 1.7, 1.5, 1.7, s.x + 8.4 + (i % 2) * 1.5, 1.35, s.z + 3.6 + i * 1.35,
+				rgb(150, 128, 96), Enum.Material.Fabric, { ry = i * 37 })
+			cyl(folder, "SackTie", 0.5, 0.62, s.x + 8.4 + (i % 2) * 1.5, 2.25, s.z + 3.6 + i * 1.35,
+				rgb(96, 74, 52), Enum.Material.Leather)
+		end
+		if stopIdx % 2 == 0 then barrel(folder, s.x + 8.8, s.z + 6.2)
+		else crate(folder, s.x + 8.8, s.z + 6.2, 0, 2.6, 15) end
+		box(folder, "CallPost", 0.6, 5.2, 0.6, s.x + 6.5, 2.6, s.z, rgb(84, 60, 40),
+			Enum.Material.Wood, { collide = true })
+		lantern(folder, s.x + 6.5, 6.1, s.z, false)
+		sign(folder, "CART STOP " .. stopIdx, 6.2, 1.6, s.x + 9.9, 5.6, s.z + 5.5, 0,
+			rgb(64, 44, 28), rgb(250, 232, 190))
+		local post = folder:GetDescendants()[#folder:GetDescendants()]
+		local anchor = box(folder, "CallAnchor", 1, 1, 1, s.x + 6.5, 3, s.z,
+			rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+		prompt(anchor, "Call cart here", "Cart stop " .. stopIdx, 13, function(p)
+			if CONFIG.coopIsMember(inst, p) then callCart(p, stopIdx) end
+		end)
+	end
+	-- beam-install prompts on ghost caps
+	for zoneIdx, u in pairs(inst.unstable) do
+		prompt(u.ghost[#u.ghost], "Install supports (1 timber)", "Unstable zone " .. zoneIdx, 26,
+			function(p) if CONFIG.coopIsMember(inst, p) then installBeam(p, zoneIdx) end end)
+	end
+	-- crew exit: hold E to travel back to town (progress saved)
+	local exitLocalX, exitLocalZ = inst.spawnLocal.X, inst.spawnLocal.Z + 6
+	sign(folder, "CREW EXIT - hold E", 13, 3.2, exitLocalX, 7.4, exitLocalZ, 180,
+		rgb(118, 74, 60), rgb(250, 232, 190))
+	box(folder, "ExitPostL", 0.7, 8.4, 0.7, exitLocalX - 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	box(folder, "ExitPostR", 0.7, 8.4, 0.7, exitLocalX + 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	sign(folder, "HOLD Left Mouse on a glowing crack - RELEASE in the gold. Click chunks, click the cart.",
+		19, 2.7, exitLocalX - 20, 6.8, inst.spawnLocal.Z - 14, 0, rgb(64, 44, 28), rgb(250, 232, 190)) -- wave4 arrival: was -24/-8, half out of frame
+	box(folder, "TutorialPostL", 0.7, 8.2, 0.7, exitLocalX - 29, 4.1, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	box(folder, "TutorialPostR", 0.7, 8.2, 0.7, exitLocalX - 11, 4.1, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	sign(folder, "CREW BOARD - OWNER FINISHES, PAY SPLITS EQUAL", 13, 2.4,
+		exitLocalX + 17, 6.4, inst.spawnLocal.Z - 14, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	for _, sx in ipairs({ 11.5, 22.5 }) do
+		box(folder, "CrewBoardPost", 0.7, 7.6, 0.7, exitLocalX + sx - 0, 3.8, inst.spawnLocal.Z - 14,
+			rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	end
+	for i = -2, 2 do box(folder, "ArrivalPlank", 3.4, 0.42, 13, i * 3.55, 0.42, inst.spawnLocal.Z + 1, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true }) end
+	for _, sx in ipairs({ -1, 1 }) do box(folder, "RackPost", 0.55, 5.6, 0.55, sx * 5 + 14, 2.8, inst.spawnLocal.Z - 12, rgb(84, 60, 40), Enum.Material.Wood, { collide = true }) end
+	box(folder, "RackBar", 11, 0.5, 0.5, 14, 5.3, inst.spawnLocal.Z - 12, rgb(96, 70, 46), Enum.Material.Wood)
+	for i = 0, 3 do local px2 = 10.5 + i * 2.4
+		box(folder, "RackPickHandle", 0.24, 4.6, 0.24, px2, 2.5, inst.spawnLocal.Z - 11.2, rgb(122, 88, 56), Enum.Material.Wood, { rx = -14 })
+		box(folder, "RackPickHead", 2.0, 0.32, 0.32, px2, 4.75, inst.spawnLocal.Z - 11.75, rgb(110, 112, 120), Enum.Material.Metal)
+	end
+	barrel(folder, -14, inst.spawnLocal.Z - 10, 0)
+	cyl(folder, "WaterTop", 0.2, 1.65, -14, 2.78, inst.spawnLocal.Z - 10, rgb(96, 140, 160), Enum.Material.Glass, { transp = 0.25, refl = 0.4 })
+	-- DEEP-G ore assay table at arrival (render loop 1: signs + grey
+	-- rock, nothing that teaches ore value at a glance): table, balance
+	-- scale with pans, four shaped ore samples, ledger, lantern.
+	do
+		local tx, tz = -18, inst.spawnLocal.Z - 22 -- in arrival frame, past tutorial sign
+		box(folder, "DeepGAssayTop", 9, 0.45, 3.6, tx, 2.9, tz, rgb(128, 94, 62),
+			Enum.Material.WoodPlanks, { shadow = false, decor = true })
+		for _, lx in ipairs({ -3.9, 3.9 }) do
+			for _, lz in ipairs({ -1.4, 1.4 }) do
+				box(folder, "DeepGAss

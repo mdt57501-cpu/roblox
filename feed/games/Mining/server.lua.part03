@@ -1,0 +1,489 @@
+(110, 80, 54), Enum.Material.Wood, D)
+		end end
+		cyl(g, "D2TowerTank", 13, 17, tx, 36, tz, rgb(196, 120, 70), Enum.Material.WoodPlanks, D)
+		for i = 0, 3 do cyl(g, "D2TowerBand", 0.8, 17.5, tx, 31 + i * 3.4, tz, rgb(80, 62, 48), Enum.Material.Metal, D) end
+		wedge(g, "D2TowerRoof", 19, 6, 19, tx, 45.5, tz, rgb(180, 70, 50), Enum.Material.WoodPlanks, D)
+		sign(g, "COPPER CREEK", 15, 3, tx, 36, tz + 8.8, 0, rgb(120, 70, 40), rgb(255, 240, 210))
+		local wx, wz = 128, -86
+		wedge(g, "D2MillBody", 13, 30, 13, wx, 15, wz, rgb(240, 228, 200), Enum.Material.Concrete, D)
+		wedge(g, "D2MillRoof", 15, 7, 15, wx, 33.5, wz, rgb(90, 160, 200), Enum.Material.Slate, D)
+		for i = 0, 3 do
+			local a = math.rad(i * 90 + 24)
+			box(g, "D2MillBlade", 2.6, 17, 0.35, wx + math.cos(a) * 8.5, 30 + math.sin(a) * 8.5, wz + 7.4,
+				rgb(255, 248, 232), Enum.Material.Fabric,
+				{ rz = math.deg(a) - 90, shadow = false, decor = true, query = false })
+		end
+		ball(g, "D2MillHub", 2.4, 2.4, 2.4, wx, 30, wz + 7.6, rgb(196, 64, 52), Enum.Material.Metal, D)
+	end
+	-- street-edge flower scatter + reflective puddles
+	local cols = { rgb(255, 90, 120), rgb(255, 190, 40), rgb(150, 100, 255), rgb(255, 255, 255) }
+	for i = 1, 36 do
+		local side = i % 2 == 0 and -1 or 1
+		local fx = side * (13 + (i * 37 % 9))
+		local fz = 16 + (i * 53 % 46)
+		ball(g, "D2StreetBloom", 0.8, 0.65, 0.8, fx, 0.75, fz, cols[i % 4 + 1], Enum.Material.SmoothPlastic, D)
+		ball(g, "D2StreetTuft", 1.5, 0.8, 1.5, fx + side * 0.8, 0.4, fz + 0.6, rgb(80, 160, 84), Enum.Material.Grass, D)
+	end
+	for _, pp in ipairs({ { -9, 40 }, { 18, 30 }, { -18, 24 }, { 14, 62 } }) do
+		cyl(g, "D2Puddle", 0.12, 4.2, pp[1], 0.14, pp[2], rgb(140, 200, 235), Enum.Material.Glass,
+			{ transp = 0.3, refl = 0.5, shadow = false, decor = true, query = false })
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
+-- Contract-board plaza dressing (awning, queue ropes, lantern string),
+-- street benches/planters, pickaxe rack, wheelbarrow, string lights.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	-- board plaza: striped awning over contract board (16,44)
+	for i = 0, 7 do
+		box(g, "D3BoardAwning", 2.05, 0.3, 5.6, 9.2 + i * 2.0, 12.6, 46.2,
+			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric,
+			{ rx = 15, shadow = false, decor = true, query = false })
+		ball(g, "D3BoardScallop", 1.9, 0.9, 0.5, 9.2 + i * 2.0, 11.8, 48.8,
+			i % 2 == 0 and rgb(26, 150, 150) or rgb(255, 248, 232), Enum.Material.Fabric, D)
+	end
+	for _, px in ipairs({ 8.6, 23.4 }) do
+		cyl(g, "D3BoardPole", 12.2, 0.5, px, 6.1, 48.6, rgb(96, 66, 40), Enum.Material.Wood, D)
+		ball(g, "D3BoardFinial", 0.9, 0.9, 0.9, px, 12.6, 48.6, rgb(245, 196, 84), Enum.Material.Metal, D)
+	end
+	-- queue ropes: posts + sagging rope segments toward spawn lane
+	for _, qx in ipairs({ 10, 22 }) do
+		for i = 0, 2 do
+			local qz = 52 + i * 6
+			cyl(g, "D3QueuePost", 3.2, 0.4, qx, 1.6, qz, rgb(80, 62, 48), Enum.Material.Metal, D)
+			ball(g, "D3QueueKnob", 0.65, 0.65, 0.65, qx, 3.4, qz, rgb(245, 196, 84), Enum.Material.Metal, D)
+			if i < 2 then
+				for sIdx = 0, 4 do
+					local t = sIdx / 4
+					box(g, "D3QueueRope", 0.34, 0.34, 1.6, qx, 3.1 - math.sin(t * math.pi) * 0.55,
+						qz + t * 6, rgb(196, 64, 52), Enum.Material.Fabric, D)
+				end
+			end
+		end
+	end
+	-- lantern string over plaza
+	for i = 0, 8 do
+		local t = i / 8
+		local x = 6 + t * 20
+		local y = 13.4 - math.sin(t * math.pi) * 1.4
+		ball(g, "D3PlazaLantern", 1.15, 1.0, 1.15, x, y, 50,
+			({ rgb(255, 170, 60), rgb(255, 110, 90), rgb(110, 220, 170), rgb(120, 190, 255) })[i % 4 + 1],
+			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true })
+	end
+	-- street benches + planters (flanks, off lane)
+	for _, b in ipairs({ { -18, 28, 0 }, { 20, 24, 0 }, { -20, 62, 0 }, { 30, 64, 0 } }) do
+		box(g, "D3BenchSeat", 6.4, 0.45, 2.0, b[1], 1.7, b[2], rgb(160, 112, 68), Enum.Material.WoodPlanks, D)
+		box(g, "D3BenchBack", 6.4, 1.8, 0.35, b[1], 2.9, b[2] - 1.0, rgb(140, 96, 58), Enum.Material.WoodPlanks, D)
+		for _, s in ipairs({ -1, 1 }) do
+			box(g, "D3BenchLeg", 0.5, 1.6, 1.7, b[1] + s * 2.7, 0.8, b[2], rgb(80, 62, 48), Enum.Material.Metal, D)
+		end
+		cyl(g, "D3BenchPlanter", 1.5, 2.6, b[1] + 4.6, 0.75, b[2], rgb(200, 100, 60), Enum.Material.Concrete, D)
+		ball(g, "D3BenchShrub", 2.3, 1.7, 2.3, b[1] + 4.6, 2.1, b[2], rgb(64, 165, 92), Enum.Material.Grass, D)
+		for i = 1, 5 do
+			local a = i / 5 * math.pi * 2
+			ball(g, "D3BenchBloom", 0.55, 0.5, 0.55, b[1] + 4.6 + math.cos(a) * 0.95, 2.6,
+				b[2] + math.sin(a) * 0.95,
+				({ rgb(255, 90, 120), rgb(255, 190, 40), rgb(255, 255, 255) })[i % 3 + 1],
+				Enum.Material.SmoothPlastic, D)
+		end
+	end
+	-- pickaxe rack by outfitters front (-34, front z=14)
+	do
+		local rx, rz = -44, 17
+		box(g, "D3RackBar", 9, 0.45, 0.45, rx, 4.6, rz, rgb(96, 66, 40), Enum.Material.Wood, D)
+		box(g, "D3RackBar", 9, 0.45, 0.45, rx, 1.2, rz, rgb(96, 66, 40), Enum.Material.Wood, D)
+		for _, s in ipairs({ -1, 1 }) do
+			cyl(g, "D3RackPost", 5.4, 0.45, rx + s * 4.4, 2.7, rz, rgb(80, 56, 36), Enum.Material.Wood, D)
+		end
+		for i = 0, 4 do
+			local px = rx - 3.4 + i * 1.7
+			cyl(g, "D3RackPickHandle", 4.6, 0.3, px, 2.7, rz + 0.55, rgb(150, 104, 62), Enum.Material.Wood,
+				{ rx = 14, shadow = false, decor = true, query = false })
+			box(g, "D3RackPickHead", 2.2, 0.4, 0.4, px, 5.0, rz + 1.15,
+				({ rgb(120, 122, 132), rgb(150, 156, 168), rgb(245, 196, 84), rgb(90, 180, 200), rgb(190, 120, 255) })[i + 1],
+				Enum.Material.Metal, D)
+		end
+		sign(g, "PICKS", 6, 1.6, rx, 6.6, rz + 0.4, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	end
+	-- wheelbarrow + ore pile, street right flank
+	do
+		local wx, wz = 26, 34
+		wedge(g, "D3BarrowTub", 4.6, 1.9, 3.2, wx, 1.9, wz, rgb(60, 160, 110), Enum.Material.Metal,
+			{ ry = -24, shadow = false, decor = true, query = false })
+		cyl(g, "D3BarrowWheel", 0.45, 1.7, wx + 2.2, 0.85, wz - 1.1, rgb(52, 44, 38), Enum.Material.Metal,
+			{ rx = 90, shadow = false, decor = true, query = false })
+		for _, s in ipairs({ -1, 1 }) do
+			cyl(g, "D3BarrowHandle", 3.4, 0.28, wx - 2.6, 1.5, wz + s * 1.2, rgb(150, 104, 62),
+				Enum.Material.Wood, { rz = 78, ry = -24, shadow = false, decor = true, query = false })
+		end
+		oreChunkModel(g, "gold", wx, 3.1, wz, 1.5, 9801)
+		oreChunkModel(g, "copper", wx - 1.4, 3.0, wz + 0.8, 1.2, 9802)
+	end
+	-- string lights between street lamp posts (emissive bulbs)
+	for _, row in ipairs({ { -20, 20, 26 }, { -18, 18, 44 } }) do
+		for i = 0, 14 do
+			local t = i / 14
+			ball(g, "D3StringBulb", 0.62, 0.62, 0.62, row[1] + (row[2] - row[1]) * t,
+				12.2 - math.sin(t * math.pi) * 1.8, row[3],
+				({ rgb(255, 210, 110), rgb(255, 150, 90), rgb(150, 230, 200) })[i % 3 + 1],
+				Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true })
+		end
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE E2 (deep round)
+-- Window displays, mesa + pine horizon layers. Decor, query=false.
+do
+	local g = Instance.new("Model"); g.Name = "DetailE2"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	-- outfitters window display: pick silhouettes + ore jars in both windows
+	for _, wx in ipairs({ -45, -23 }) do
+		for i = -1, 1 do
+			cyl(g, "E2WinPickHandle", 3.4, 0.22, wx + i * 1.1, 7.4, 14.9, rgb(150, 104, 62), Enum.Material.Wood,
+				{ rx = 10, shadow = false, decor = true, query = false })
+			box(g, "E2WinPickHead", 1.9, 0.34, 0.3, wx + i * 1.1, 9.0, 15.2,
+				({ rgb(255, 196, 80), rgb(120, 220, 240), rgb(220, 140, 255) })[i + 2], Enum.Material.Neon, D)
+		end
+		cyl(g, "E2WinJar", 1.4, 1.0, wx + 1.9, 6.4, 14.9, rgb(210, 240, 245), Enum.Material.Glass,
+			{ transp = 0.3, shadow = false, decor = true, query = false })
+	end
+	-- assayer window: gold scale pans silhouette (interior visible from street)
+	for _, s in ipairs({ -1, 1 }) do
+		cyl(g, "E2ScalePan", 0.3, 2.2, 34 + s * 3.2, 7.8, 12.9, rgb(255, 200, 90), Enum.Material.Metal, D)
+		oreChunkModel(g, s < 0 and "gold" or "gem", 34 + s * 3.2, 8.5, 12.9, 1.0, 9900 + s)
+	end
+	box(g, "E2ScaleBeam", 8.6, 0.4, 0.4, 34, 9.6, 12.9, rgb(150, 110, 60), Enum.Material.Metal, D)
+	-- horizon mesas (flat-top wedges, warm strata bands) + pine rows
+	for mi, mesa in ipairs({ { -190, -170, 90, 34 }, { 40, -200, 120, 44 }, { 210, -160, 84, 30 } }) do
+		ball(g, "E2Mesa", mesa[3], mesa[4], 46, mesa[1], mesa[4] / 4, mesa[2],
+			({ rgb(214, 128, 84), rgb(198, 110, 78), rgb(226, 148, 92) })[mi], Enum.Material.Slate, D)
+		for band = 1, 3 do
+			ball(g, "E2MesaBand", mesa[3] * (1 - band * 0.22), 3.2, 47, mesa[1],
+				mesa[4] * band / 4, mesa[2], rgb(240, 196, 140), Enum.Material.Slate, D)
+		end
+	end
+	for i = 1, 26 do
+		local px = -240 + i * 19 + (i % 3) * 4
+		local pz = -128 - (i % 4) * 9
+		cyl(g, "E2PineTrunk", 7, 1.1, px, 3.5, pz, rgb(96, 66, 42), Enum.Material.Wood, D)
+		for lvl = 0, 2 do
+			ball(g, "E2PineTop", 9 - lvl * 2.2, 5.5, 9 - lvl * 2.2, px, 9 + lvl * 4.2, pz,
+				rgb(38, 128, 72), Enum.Material.Grass, D)
+		end
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE F (deep round)
+-- Ore pedestals on spawn lane, storefront hanging signs/flower boxes,
+-- roofline flags + chimney smoke. Decor: query=false, no PointLights.
+do
+	local g = Instance.new("Model"); g.Name = "DetailF"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	local cols = { rgb(255,92,72), rgb(255,170,40), rgb(255,220,64),
+		rgb(64,200,110), rgb(32,190,205), rgb(170,110,255) }
+	-- F1: shaped-ore pedestals flanking spawn lane (left; board queue right)
+	local ores = { { "coal", rgb(52,52,60) }, { "copper", rgb(220,130,70) },
+		{ "gold", rgb(255,196,64) }, { "gem", rgb(90,225,255) } }
+	for i, ore in ipairs(ores) do
+		local pz = 58 - (i - 1) * 8
+		box(g, "F_Pedestal", 3.4, 2.6, 3.4, -8.5, 1.3, pz, rgb(120,84,52), Enum.Material.WoodPlanks, D)
+		box(g, "F_PedestalTrim", 3.8, 0.45, 3.8, -8.5, 2.8, pz, rgb(255,246,226), Enum.Material.Wood, D)
+		box(g, "F_PedestalPanel", 3.5, 1.6, 0.25, -8.5, 1.5, pz + 1.8, cols[i], Enum.Material.Wood, D)
+		box(g, "F_PedestalBase", 4.0, 0.5, 4.0, -8.5, 0.25, pz, rgb(96,66,40), Enum.Material.Wood, D)
+		oreChunkModel(g, ore[1], -8.5, 4.0, pz, 1.7, 7100 + i)
+		ball(g, "F_PedestalGlow", 0.8, 0.8, 0.8, -8.5, 5.6, pz, ore[2], Enum.Material.Neon, D)
+		for j = 0, 3 do
+			ball(g, "F_PedestalBloom", 0.7, 0.6, 0.7, -10.2 + j * 1.15, 0.75, pz + 2.3,
+				cols[(i + j) % 6 + 1], Enum.Material.SmoothPlastic, D)
+		end
+	end
+	-- colored runner strips down lane edges (arrows diagonal stays clear)
+	for i = 0, 7 do
+		box(g, "F_RunnerL", 2.4, 0.12, 2.7, -4.6, 0.32, 62 - i * 3.4,
+			cols[i % 6 + 1], Enum.Material.Fabric, D)
+		box(g, "F_RunnerR", 2.4, 0.12, 2.7, 5.2, 0.32, 62 - i * 3.4,
+			cols[(i + 3) % 6 + 1], Enum.Material.Fabric, D)
+	end
+	-- F2: hanging perpendicular signs + flower boxes on north storefronts
+	for i, bx in ipairs({ -34, 34, -96, 96, -150, 152 }) do
+		box(g, "F_HangArm", 0.35, 0.35, 5.5, bx + 13, 11.5, 15.5, rgb(70,52,36), Enum.Material.Wood, D)
+		box(g, "F_HangSign", 0.3, 3.6, 4.6, bx + 13, 9.2, 17.5, cols[i % 6 + 1], Enum.Material.WoodPlanks, D)
+		ball(g, "F_HangOre", 0.5, 1.7, 1.7, bx + 13.25, 9.2, 17.5,
+			rgb(255,246,226), Enum.Material.Neon, D)
+		for j = 0, 3 do
+			box(g, "F_FlowerBox", 3.6, 0.9, 1.1, bx - 9 + j * 6, 4.6, 14.6,
+				rgb(150,90,55), Enum.Material.WoodPlanks, D)
+			ball(g, "F_FlowerTop", 3.2, 1.1, 1.3, bx - 9 + j * 6, 5.5, 14.6,
+				rgb(64,175,92), Enum.Material.Grass, D)
+			ball(g, "F_Flower", 0.75, 0.65, 0.75, bx - 9.8 + j * 6, 6.15, 14.9,
+				cols[(i + j) % 6 + 1], Enum.Material.SmoothPlastic, D)
+			ball(g, "F_Flower", 0.75, 0.65, 0.75, bx - 8.2 + j * 6, 6.15, 14.3,
+				cols[(i + j + 2) % 6 + 1], Enum.Material.SmoothPlastic, D)
+		end
+	end
+	-- F3: roofline flags + chimney smoke puffs + ridge caps
+	for i, bx in ipairs({ -34, 34, -96, 96, -150, 152, -70, 78 }) do
+		local bz = (bx == -70 or bx == 78) and 74 or 2
+		cyl(g, "F_FlagPole", 9, 0.4, bx, 19.5, bz, rgb(80,62,48), Enum.Material.Wood, D)
+		for j = 0, 2 do
+			box(g, "F_RoofFlag", 4.6 - j * 0.8, 1.1, 0.18, bx + 2.5 - j * 0.4, 23 - j * 1.25, bz,
+				cols[(i + j) % 6 + 1], Enum.Material.Fabric, D)
+		end
+		ball(g, "F_FlagBall", 1.0, 1.0, 1.0, bx, 24.3, bz, rgb(255,196,64), Enum.Material.Metal, D)
+	end
+	for _, cp in ipairs({ { 104, 8 }, { -58, -2 }, { 160, 8 } }) do
+		box(g, "F_Chimney", 2.6, 6.5, 2.6, cp[1], 17, cp[2], rgb(170,90,70), Enum.Material.Brick, D)
+		box(g, "F_ChimneyCap", 3.2, 0.6, 3.2, cp[1], 20.4, cp[2], rgb(90,70,58), Enum.Material.Concrete, D)
+		for i = 0, 4 do
+			ball(g, "F_Smoke", 2.2 + i * 0.9, 1.9 + i * 0.7, 2.2 + i * 0.9,
+				cp[1] + i * 1.7, 22 + i * 2.1, cp[2] - i * 0.5,
+				rgb(245,246,248), Enum.Material.Snow,
+				{ shadow = false, decor = true, query = false, transp = 0.25 + i * 0.1, noJitter = true })
+		end
+	end
+	-- F3b: large plaza/street medallions (aerial ground read pale)
+	for i, mp in ipairs({ { 0, 52, 15 }, { 16, 52, 13 }, { -30, 30, 17 },
+			{ 34, 30, 17 }, { -80, 30, 19 }, { 84, 30, 19 }, { 0, 84, 16 } }) do
+		ball(g, "F_Medallion", mp[3], 0.35, mp[3] * 0.72, mp[1], 0.22, mp[2],
+			cols[i % 6 + 1], Enum.Material.Cobblestone, D)
+		ball(g, "F_MedallionCore", mp[3] * 0.55, 0.4, mp[3] * 0.4, mp[1], 0.28, mp[2],
+			rgb(255,246,226), Enum.Material.Cobblestone, D)
+	end
+	print("DEEPF mining detail wave done")
+end
+
+buildHub()
+for _, def in ipairs(JOB_DEFS) do
+	print(string.format("JOBSTATS id=%s tier=%s kind=%s ore=%s nodes=%d hp=%d yield=%d pay=%d zones=%d",
+		def.id, def.tier, def.kind, def.ore, def.nodes, def.hp, def.yield, def.pay, def.zones))
+end
+print("Mining Simulator server ready. Hub parts=" .. partCount)
+
+-- ===== DEEP-H detail loops x3 (hub spawn sightline; decor only) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepHDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
+ local IRON=Color3.fromRGB(70,76,88); local GOLD=Color3.fromRGB(255,196,64)
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local CREAM=Color3.fromRGB(255,244,220); local GEM=Color3.fromRGB(86,220,230)
+ -- H1 display ore cart on rails west of spawn, heaped shaped ore
+ do local x,z=-19,52
+  for i=0,7 do part("HRailTie",Vector3.new(5.4,0.35,1.1),CFrame.new(x,0.2,z-9+i*2.6),WOODD,Enum.Material.Wood) end
+  for _,s in ipairs({-1,1}) do part("HRail",Vector3.new(0.4,0.45,20),CFrame.new(x+s*1.7,0.55,z),IRON,Enum.Material.Metal) end
+  part("HCartBin",Vector3.new(5.6,3.0,7.4),CFrame.new(x,3.4,z),Color3.fromRGB(196,110,58),Enum.Material.Metal)
+  part("HCartRim",Vector3.new(6.2,0.55,8.0),CFrame.new(x,5.05,z),WOODD,Enum.Material.Wood)
+  for i=0,4 do part("HCartSlat",Vector3.new(5.8,0.4,0.3),CFrame.new(x,2.3+i*0.62,z+3.82),IRON,Enum.Material.Metal) end
+  for _,w in ipairs({{-1.7,-2.5},{1.7,-2.5},{-1.7,2.5},{1.7,2.5}}) do
+   local wh=part("HCartWheel",Vector3.new(0.6,2.0,2.0),CFrame.new(x+w[1],1.35,z+w[2]),IRON,Enum.Material.Metal,"Cyl")
+   wh.CFrame=CFrame.new(x+w[1],1.35,z+w[2])*CFrame.Angles(0,0,math.pi/2)
+   part("HCartHub",Vector3.new(0.75,0.8,0.8),CFrame.new(x+w[1],1.35,z+w[2])*CFrame.Angles(0,0,math.pi/2),GOLD,Enum.Material.Metal,"Cyl") end
+  local oreCols={Color3.fromRGB(40,38,48),Color3.fromRGB(220,130,70),GOLD,GEM,Color3.fromRGB(255,110,180)}
+  for i=1,14 do local a=i*2.39
+   part("HCartOre",Vector3.new(1.5,1.3,1.5),CFrame.new(x+math.sin(a)*1.9,5.6+(i%3)*0.55,z+math.cos(a*1.3)*2.7)*CFrame.Angles(0.4*i,0.7*i,0.3*i),oreCols[1+i%5],i%5==3 and Enum.Material.Glass or Enum.Material.Slate,"Wedge") end
+  part("HCartLamp",Vector3.new(1.0,1.3,1.0),CFrame.new(x,6.6,z+4.3),Color3.fromRGB(255,230,160),Enum.Material.Neon)
+  part("HCartLampCap",Vector3.new(1.4,0.35,1.4),CFrame.new(x,7.45,z+4.3),IRON,Enum.Material.Metal,"Wedge")
+ end
+ -- H2 timber headframe tower east: legs, braces, sheave wheel, cable+bucket
+ do local x,z=34,48
+  for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
+   local leg=part("HHeadLeg",Vector3.new(1.1,24,1.1),CFrame.new(x+s[1]*4.6,12,z+s[2]*4.6),WOOD,Enum.Material.Wood)
+   leg.CFrame=CFrame.new(x+s[1]*4.6,12,z+s[2]*4.6)*CFrame.Angles(s[2]*0.16,0,-s[1]*0.16) end
+  for lvl=0,3 do local y=4+lvl*6; local w=11-lvl*1.5
+   part("HHeadBraceF",Vector3.new(w,0.8,0.8),CFrame.new(x,y,z+5.4-lvl*0.8),WOODD,Enum.Material.Wood)
+   part("HHeadBraceB",Vector3.new(w,0.8,0.8),CFrame.new(x,y,z-5.4+lvl*0.8),WOODD,Enum.Material.Wood)
+   part("HHeadBraceL",Vector3.new(0.8,0.8,w),CFrame.new(x-5.4+lvl*0.8,y,z),WOODD,Enum.Material.Wood)
+   part("HHeadBraceR",Vector3.new(0.8,0.8,w),CFrame.new(x+5.4-lvl*0.8,y,z),WOODD,Enum.Material.Wood) end
+  part("HHeadTop",Vector3.new(9,1.2,9),CFrame.new(x,24.6,z),WOODD,Enum.Material.WoodPlanks)
+  local wheel=part("HHeadWheel",Vector3.new(1.2,8.6,8.6),CFrame.new(x,27.5,z),CORAL,Enum.Material.Metal,"Cyl")
+  wheel.CFrame=CFrame.new(x,27.5,z)*CFrame.Angles(0,0,math.pi/2)
+  for i=0,5 do local a=i/6*math.pi*2
+   part("HHeadSpoke",Vector3.new(1.5,7.6,0.7),CFrame.new(x,27.5,z)*CFrame.Angles(a,0,0),CREAM,Enum.Material.Metal) end
+  part("HHeadAxle",Vector3.new(3.4,1.6,1.6),CFrame.new(x,27.5,z)*CFrame.Angles(0,0,math.pi/2),IRON,Enum.Material.Metal,"Cyl")
+  part("HHeadCable",Vector3.new(0.28,15,0.28),CFrame.new(x+4.1,19,z),IRON,Enum.Material.Metal)
+  part("HHeadBucket",Vector3.new(3.6,3.2,3.6),CFrame.new(x+4.1,10,z),TEAL,Enum.Material.Metal,"Cyl")
+  for i=1,6 do part("HHeadOre",Vector3.new(1.2,1.0,1.2),CFrame.new(x+4.1+math.sin(i*2.4)*1.1,11.9,z+math.cos(i*2.4)*1.1)*CFrame.Angles(i,i*2,0),i%2==0 and GOLD or GEM,Enum.Material.Glass,"Wedge") end
+  part("HHeadFlag",Vector3.new(4.4,2.2,0.2),CFrame.new(x+2.4,31.5,z),CORAL,Enum.Material.Fabric,"Wedge")
+  part("HHeadPole",Vector3.new(0.35,5,0.35),CFrame.new(x,30,z),WOODD,Enum.Material.Wood)
+ end
+ -- H3 crystal garden + lantern path posts (path edges, clear centre)
+ local cryCols={GEM,Color3.fromRGB(255,110,180),Color3.fromRGB(160,255,190),GOLD,Color3.fromRGB(170,140,255)}
+ for i=0,9 do local x=(i%2==0 and -23 or 23)+(math.floor(i/2)-2)*2.2; local z=40-math.floor(i/2)*7
+  part("HCrystalBase",Vector3.new(3.4,1.0,3.4),CFrame.new(x,0.5,z),Color3.fromRGB(96,90,110),Enum.Material.Slate,"Ball")
+  for j=0,2 do part("HCrystal",Vector3.new(1.15-j*0.22,3.6-j*0.8,1.15-j*0.22),
+   CFrame.new(x+(j-1)*1.15,2.6-j*0.35,z+(j%2)*0.8)*CFrame.Angles((j-1)*0.22,0,(j-1)*-0.3),
+   cryCols[1+(i+j)%5],Enum.Material.Glass,"Wedge") end end
+ for i=0,4 do for _,s in ipairs({-1,1}) do local x=s*(11.5); local z=54-i*9
+  part("HLanternPost",Vector3.new(0.55,6.4,0.55),CFrame.new(x,3.2,z),WOODD,Enum.Material.Wood)
+  part("HLanternArm",Vector3.new(2.2,0.4,0.4),CFrame.new(x-s*0.9,6.5,z),WOODD,Enum.Material.Wood)
+  part("HLanternGlow",Vector3.new(0.95,1.2,0.95),CFrame.new(x-s*1.8,5.5,z),Color3.fromRGB(255,226,150),Enum.Material.Neon)
+  part("HLanternCap",Vector3.new(1.8,0.5,1.8),CFrame.new(x-s*1.8,6.5,z),CORAL,Enum.Material.Metal,"Wedge")
+  part("HLanternBase",Vector3.new(1.7,0.8,1.7),CFrame.new(x,0.4,z),Color3.fromRGB(120,116,128),Enum.Material.Concrete,"Cyl") end end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-H mining detail parts=%d",n))
+end)()
+-- ===== DEEP-I detail loops x3 (secondary sightlines; spawn already dense) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepIDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
+ local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
+ local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
+ local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
+
+ -- I1 stamp mill west street: flywheel, hammer stamps, ore chute, trough
+ do local x,z=-31,26
+  part("IMillBase",Vector3.new(12,1.0,7),CFrame.new(x,0.5,z),Color3.fromRGB(120,116,128),Enum.Material.Concrete)
+  for _,s in ipairs({-1,1}) do part("IMillPost",Vector3.new(0.9,12,0.9),CFrame.new(x+s*4.6,6.5,z-2),WOODD,Enum.Material.Wood)
+   part("IMillPost2",Vector3.new(0.9,12,0.9),CFrame.new(x+s*4.6,6.5,z+2.4),WOODD,Enum.Material.Wood) end
+  part("IMillBeam",Vector3.new(11,1.1,1.1),CFrame.new(x,12.6,z+0.2),WOOD,Enum.Material.Wood)
+  local fw=part("IMillWheel",Vector3.new(1.1,9.5,9.5),CFrame.new(x-6.8,6.2,z),CORAL,Enum.Material.Metal,"Cyl")
+  fw.CFrame=CFrame.new(x-6.8,6.2,z)*CFrame.Angles(0,0,math.pi/2)
+  for i=0,5 do part("IMillSpoke",Vector3.new(1.35,8.4,0.8),CFrame.new(x-6.8,6.2,z)*CFrame.Angles(i*1.05,0,0),CREAM,Enum.Material.Metal) end
+  part("IMillAxle",Vector3.new(13,1.2,1.2),CFrame.new(x-1,6.2,z)*CFrame.Angles(0,0,math.pi/2),DARK,Enum.Material.Metal,"Cyl")
+  for i=0,2 do local sx=x-3+i*3
+   part("IMillStamp",Vector3.new(1.5,7.5,1.5),CFrame.new(sx,6.8+(i%2)*1.4,z+0.2),WOOD,Enum.Material.Wood)
+   part("IMillHead",Vector3.new(2.1,2.2,2.1),CFrame.new(sx,2.2+(i%2)*1.4,z+0.2),DARK,Enum.Material.Metal)
+   part("IMillOre",Vector3.new(1.6,1.2,1.6),CFrame.new(sx,1.4,z+2.2)*CFrame.Angles(i,i*2,0),({GOLD,TEAL,PINK})[i+1],Enum.Material.Glass,"Wedge") end
+  part("IMillChute",Vector3.new(4.5,0.5,7),CFrame.new(x+7.5,5.2,z)*CFrame.Angles(0,0,0.55),WOOD,Enum.Material.WoodPlanks)
+  part("IMillTrough",Vector3.new(9,1.4,2.6),CFrame.new(x,1.2,z+4.6),TEAL,Enum.Material.Metal)
+  part("IMillWater",Vector3.new(8.4,0.4,2.0),CFrame.new(x,2.0,z+4.6),Color3.fromRGB(120,220,255),Enum.Material.Glass,nil,0.25)
+ end
+ -- I2 assay scale tower east (clear of headframe): big balance, pans of ore
+ do local x,z=26,14 -- loop2: in-frame
+  part("IScaleBase",Vector3.new(9,1.0,9),CFrame.new(x,0.5,z),CREAM,Enum.Material.Concrete,"Cyl")
+  part("IScalePost",Vector3.new(1.2,15,1.2),CFrame.new(x,8,z),WOODD,Enum.Material.Wood)
+  part("IScaleBeam",Vector3.new(16,0.8,0.8),CFrame.new(x,15.4,z)*CFrame.Angles(0,0,0.07),GOLD,Enum.Material.Metal)
+  part("IScaleDial",Vector3.new(2.6,2.6,0.6),CFrame.new(x,13.2,z+0.8),CREAM,Enum.Material.Glass,"Ball")
+  part("IScaleNeedle",Vector3.new(0.3,2.0,0.3),CFrame.new(x+0.5,13.6,z+1.2)*CFrame.Angles(0,0,-0.6),CORAL,Enum.Material.Neon)
+  for _,s in ipairs({-1,1}) do local px=x+s*7.4; local py=15.4-s*0.5
+   for c=0,2 do part("IScaleChain",Vector3.new(0.18,4.6,0.18),CFrame.new(px+(c-1)*1.5,py-2.3,z+(c%2)*1.2-0.6),DARK,Enum.Material.Metal) end
+   part("IScalePan",Vector3.new(5.2,0.7,5.2),CFrame.new(px,py-4.8,z),TEAL,Enum.Material.Metal,"Cyl")
+   for i=1,6 do part("IScaleOre",Vector3.new(1.3,1.1,1.3),CFrame.new(px+math.sin(i*2.4)*1.5,py-3.9+(i%2)*0.7,z+math.cos(i*2.1)*1.5)*CFrame.Angles(i,i*2,0),
+    s<0 and GOLD or TEAL,Enum.Material.Glass,"Wedge") end end
+ end
+ -- I3 overhead ore-bucket cable across street (high, clear)
+ do local z=34
+  part("ICable",Vector3.new(64,0.28,0.28),CFrame.new(0,21,z),DARK,Enum.Material.Metal)
+  for i=0,4 do local bx=-24+i*12; local by=19.6-math.sin(i/4*math.pi)*1.8
+   part("ICableDrop",Vector3.new(0.25,2.2,0.25),CFrame.new(bx,by+1.4,z),DARK,Enum.Material.Metal)
+   part("IBucket",Vector3.new(3.4,2.8,3.4),CFrame.new(bx,by-1.2,z),({CORAL,TEAL,GOLD,PURP,GREEN})[i+1],Enum.Material.Metal,"Cyl")
+   for j=1,4 do part("IBucketOre",Vector3.new(1.1,0.9,1.1),CFrame.new(bx+math.sin(j*2.2)*0.9,by+0.5,z+math.cos(j*2.2)*0.9)*CFrame.Angles(j,j*2,0),
+    j%2==0 and GOLD or TEAL,Enum.Material.Glass,"Wedge") end end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-I detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(206,102,26), Color3.fromRGB(245,196,84), Color3.fromRGB(64,160,150), Color3.fromRGB(150,90,60) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
+end)()

@@ -1,0 +1,2069 @@
+ayLeg", 0.5, 2.9, 0.5, tx + lx, 1.45, tz + lz,
+					rgb(96, 70, 46), Enum.Material.Wood, { shadow = false, decor = true })
+			end
+		end
+		box(folder, "DeepGScalePost", 0.35, 3.4, 0.35, tx - 2.6, 4.8, tz,
+			rgb(70, 66, 72), Enum.Material.Metal, { shadow = false, decor = true })
+		box(folder, "DeepGScaleBeam", 4.6, 0.28, 0.28, tx - 2.6, 6.55, tz,
+			rgb(150, 118, 62), Enum.Material.Metal, { rz = 4, shadow = false, decor = true })
+		for _, side in ipairs({ -1, 1 }) do
+			cyl(folder, "DeepGScalePan", 0.22, 1.9, tx - 2.6 + side * 2.15,
+				5.55 - side * 0.16, tz, rgb(196, 158, 84), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+			box(folder, "DeepGScaleChain", 0.12, 1.0, 0.12, tx - 2.6 + side * 2.15,
+				6.05 - side * 0.16, tz, rgb(90, 86, 92), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+		end
+		local oreCols = { rgb(38, 36, 42), rgb(196, 110, 62), rgb(255, 196, 64), rgb(96, 220, 200) }
+		for i, oc in ipairs(oreCols) do
+			ball(folder, "DeepGOreSample", 1.25, 1.0, 1.25, tx + 0.4 + (i - 1) * 1.55,
+				3.65, tz + 0.7, oc, i >= 3 and Enum.Material.Neon or Enum.Material.Slate,
+				{ ry = i * 37, shadow = false, decor = true, noJitter = i >= 3 })
+			box(folder, "DeepGOreTag", 1.1, 0.55, 0.12, tx + 0.4 + (i - 1) * 1.55,
+				3.35, tz + 1.85, rgb(245, 238, 220), Enum.Material.SmoothPlastic,
+				{ shadow = false, decor = true })
+		end
+		box(folder, "DeepGLedger", 2.2, 0.35, 1.6, tx + 3.1, 3.3, tz - 0.8,
+			rgb(122, 52, 44), Enum.Material.Fabric, { ry = -14, shadow = false, decor = true })
+		box(folder, "DeepGLanternGlow", 0.95, 1.15, 0.95, tx - 4.1, 3.75, tz - 0.9,
+			rgb(255, 196, 92), Enum.Material.Neon, { shadow = false, decor = true, noJitter = true })
+		box(folder, "DeepGLanternCap", 1.3, 0.3, 1.3, tx - 4.1, 4.5, tz - 0.9,
+			rgb(52, 48, 56), Enum.Material.Metal, { shadow = false, decor = true })
+		sign(folder, "ORE SAMPLES", 6.4, 1.3, tx, 4.35, tz + 2.3, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	end
+	-- gravel piles + timber stacks + warning flags near spawn/cart stop 1
+	for _, gp in ipairs({ { -18, -16 }, { 16, -20 }, { 24, -4 } }) do
+		ball(folder, "GravelPile", 7, 3.2, 7, gp[1], 0.9, inst.spawnLocal.Z + gp[2],
+			rgb(112, 104, 96), Enum.Material.Ground)
+		ball(folder, "GravelPileTop", 4.2, 2.2, 4.2, gp[1], 2.2, inst.spawnLocal.Z + gp[2],
+			rgb(128, 118, 106), Enum.Material.Ground)
+	end
+	for lvl = 0, 2 do
+		for i = 0, 2 - lvl do
+			cyl(folder, "TimberStack", 9, 1.05, 20, 0.75 + lvl * 0.95, inst.spawnLocal.Z - 30 + i * 1.15 + lvl * 0.55,
+				rgb(110, 82, 54), Enum.Material.Wood, { rz = 0 })
+		end
+	end
+	for _, fx in ipairs({ -12, 12 }) do
+		box(folder, "FlagPost", 0.35, 7, 0.35, fx, 3.5, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+		wedge(folder, "WarningFlag", 3.2, 1.7, 0.18, fx + 1.7, 6.2, inst.spawnLocal.Z - 14,
+			rgb(196, 84, 60), Enum.Material.Fabric, { ry = 0 })
+	end
+	local exitAnchor = box(folder, "SiteExitAnchor", 2, 2, 2, exitLocalX, 4, exitLocalZ,
+		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+	prompt(exitAnchor, "Return to town (progress saved)", "Crew exit", 14, function(p)
+		if CONFIG.coopIsMember(inst, p) and leaveJobFn then leaveJobFn(p) end
+	end, 0.6)
+	-- foreman talk prompt
+	local fa = box(folder, "ForemanAnchor", 1, 1, 1,
+		inst.foremanPos.X - originX, 4.5, inst.foremanPos.Z,
+		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+	prompt(fa, "Talk", "Foreman", 12, function(p)
+		if not CONFIG.coopIsMember(inst, p) then return end
+		toast(p, string.format("Foreman: Clear %s %d to %d%% for a +%d%% contract bonus. Aim for the glowing cracks, release in the gold!",
+			def.kind == "cave" and "Chamber" or "Zone", inst.bonusZone,
+			CONFIG.BonusZonePct, math.floor((CONFIG.BonusPayMult - 1) * 100)))
+	end)
+	setOff(0, 0)
+	world = prevWorld
+	-- apply saved progress exactly
+	if saved then
+		inst.backpack = saved.backpack or 0
+		inst.cart.load = saved.cartLoad or 0
+		inst.shored = saved.shored or {}
+			for _, node in ipairs(inst.nodes) do
+			local hp = saved.nodeHp and saved.nodeHp[node.id]
+			if hp ~= nil then
+				node.hp = hp
+				local wh = saved.weakHp and saved.weakHp[node.id]
+				if type(wh) == "table" then
+					for wi, weak in ipairs(node.weak) do
+						weak.hp = type(wh[wi]) == "number" and math.max(0, wh[wi]) or hp / 3
+						weak.announced = weak.hp <= 0 -- broken crack stays broken: no repeat spill
+					end
+				else -- old save: even split, but a cleared face stays cleared
+					local per = hp / 3
+					for _, weak in ipairs(node.weak) do weak.hp = per; weak.announced = per <= 0 end
+				end
+			end
+			applyNodeVisual(node)
+		end
+		for zoneIdx in pairs(inst.shored) do
+			local u = inst.unstable[zoneIdx]
+			if u then
+				for _, seg in ipairs(u.ring) do seg.Transparency = 1 end
+				for _, gpart in ipairs(u.ghost) do gpart.Transparency = 1 end
+			end
+		end
+	else
+		for _, node in ipairs(inst.nodes) do applyNodeVisual(node) end
+	end
+	-- rich vein persists per contract (wave 3): before, leave/rejoin
+	-- re-rolled it, so players could reroll until it sat on their next face.
+	inst.richNode = (saved and saved.richNode) or rng:NextInteger(1, #inst.nodes)
+	local rich = inst.nodes[inst.richNode]
+	if rich and not rich.cleared then
+		setOff(originX, 0)
+		cyl(inst.folder, "RichVeinRing", 0.3, 9.5, rich.pos.X - originX, 0.55, rich.pos.Z, rgb(245, 205, 90), Enum.Material.Neon, { shadow = false })
+		setOff(0, 0)
+	end
+	setCartLoadVisual(inst.cart, def.ore, inst.cart.load, CART_CAP[d.up.cart])
+	-- loose chunks from save respawn by the cart stop
+	local loose = saved and (saved.loose or 0) or 0
+	for _ = 1, loose do
+		spawnLooseChunk(inst, Vector3.new(inst.cart.x + 6, 1, inst.cart.z))
+	end
+	inst.looseCount = loose
+	table.insert(activeInstances, inst)
+	print(string.format("SITESTATS job=%s tier=%s nodes=%d parts=%d slot=%d",
+		def.id, def.tier, #inst.nodes, partCount - inst.partsBefore, slot))
+	return inst
+end
+
+local function teardownInstance(inst)
+	if inst.cart and inst.cart.rider then CONFIG.cartRideExit(inst.cart.rider, false, true) end
+	if inst.cart and inst.cart.passenger then CONFIG.cartRideExit(inst.cart.passenger, false, true) end
+	for i = #npcs, 1, -1 do if npcs[i].owner == inst then table.remove(npcs, i) end end
+	for i = #drips, 1, -1 do if drips[i].owner == inst then table.remove(drips, i) end end
+	for i = #activeInstances, 1, -1 do
+		if activeInstances[i] == inst then table.remove(activeInstances, i) end
+	end
+	slotTaken[inst.slot] = nil
+	inst.folder:Destroy()
+end
+
+local function remoteGate(player, key, interval)
+	local d = playerData[player]; if not d then return false end
+	d.lastRemote = d.lastRemote or {}
+	local now = tick()
+	if now - (d.lastRemote[key] or -9) < interval then
+		if now - (d.lastRemote[key .. "Toast"] or -9) > 2.5 then
+			d.lastRemote[key .. "Toast"] = now
+			toast(player, "Easy - one click at a time.")
+		end
+		return false
+	end
+	d.lastRemote[key] = now
+	return true
+end
+local function toastThrottled(player, key, msg)
+	local d = playerData[player]; if not d then return end
+	d.lastRemote = d.lastRemote or {}
+	local now = tick()
+	if now - (d.lastRemote[key] or -9) > 2.5 then d.lastRemote[key] = now; toast(player, msg) end
+end
+local function npcSay(n, text, dur)
+	if not n or n.role == "capped" then return end
+	n.sayText = text; n.sayAt = 0; n.sayUntil = tick() + (dur or 3.4)
+end
+local FOREMAN_LINES = {
+	early = { "Fresh face! Hold, release in the gold.", "Cracks glow where the rock is weak." },
+	mid = { "Half the chamber's yours already.", "Cart's hungry. Keep the chunks coming." },
+	late = { "Nearly mined out - don't get sloppy.", "Assayer's going to smile at this haul." },
+	perfect = { "Clean crack! That's the spot.", "PERFECT. Rock never stood a chance." },
+	combo = { "Combo's climbing - damage too!", "Steady hands. Keep that streak alive." },
+	warning = { "Roof's talking - MOVE!", "Dust means run. Out of the ring!" },
+	milestone = { "Look at that progress!", "Chamber's giving it up. Keep swinging!" },
+	cart = { "Cart away! Assayer pays on arrival.", "That's a payday rolling down the rails." },
+	rich = { "Rich vein! Bonus chunks in that face!", "Knew that wall was hiding something." },
+}
+local function foremanSay(inst, band)
+	if not inst then return end
+	local pct = instancePct(inst)
+	if band == "progress" then band = pct < 35 and "early" or pct < 75 and "mid" or "late" end
+	local lines = FOREMAN_LINES[band]
+	if not lines then return end
+	for _, n in ipairs(npcs) do
+		if n.owner == inst then npcSay(n, lines[1 + (math.floor(tick()) + (n.variant or 0)) % #lines]) return end
+	end
+end
+local HUB_LINES = {
+	"Contracts are on the board. Coal Creek's the starter.",
+	"Bunkhouse is open if you need a breather.",
+	"Assayer prices swing daily - check before you sell.",
+	"Shore the red-ring zones or the roof decides for you.",
+	"Perfect hits build combo. Glances kill it.",
+}
+local function npcReact(inst, kind, dur, lineBand)
+	local now = tick()
+	local idx = 0
+	for _, n in ipairs(npcs) do
+		if (inst and n.owner == inst) or (not inst and not n.owner and not n.walk) then
+			idx += 1
+			n.reaction = kind
+			n.reactAt = now + (idx - 1) * 0.22 -- stagger, not a chorus line
+			n.reactionUntil = n.reactAt + (dur or 2.2)
+			if inst then
+				if lineBand then foremanSay(inst, lineBand) end
+				return
+			elseif kind == "cheer" then
+				npcSay(n, HUB_LINES[1 + (idx + math.floor(now)) % #HUB_LINES], 3.2)
+			end
+		end
+	end
+end
+
+-- wave 4: cave concurrency cap + FIFO queue. QUICK quarries never capped;
+-- taking QUICK (or LEAVE) cancels a queued cave request.
+local startJob -- fwd
+local function removeFromBigQueue(player)
+	for i = #bigQueue, 1, -1 do if bigQueue[i].player == player then table.remove(bigQueue, i); return true end end
+	return false
+end
+local function promoteBigQueue()
+	while bigSiteCount() < CONFIG.MaxConcurrentBigSites and #bigQueue > 0 do
+		local q = table.remove(bigQueue, 1)
+		local d = playerData[q.player]
+		local def = jobDef(q.jobId)
+		if d and def and not d.instance and d.level >= def.level and CONFIG.EnabledTiers[def.tier] then
+			toast(q.player, "A cave crew slot opened - " .. def.name .. " is yours. Heading underground!")
+			if startJob(q.player, def) then
+				for i, w in ipairs(bigQueue) do
+					toast(w.player, string.format("Cave queue: you are #%d of %d waiting.", i, #bigQueue))
+				end
+				return
+			end
+		end
+	end
+end
+startJob = function(player, def)
+	local d = playerData[player]
+	if not d or d.instance then return false end
+	local inst = buildInstance(player, def)
+	if not inst then toast(player, "All mine slots are busy. Try again in a minute.") return false end
+	d.instance = inst
+	d.location = "site"
+	d.combo = 0
+	teleport(player, inst.spawnWorld)
+	local saved = d.savedJobs[def.id]
+	if saved then
+		toast(player, string.format("Resuming %s at %.1f%% mined - backpack %d, cart %d, loose %d. LEAVE saves, FINISH at %d%%.",
+			def.name, instancePct(inst), inst.backpack, inst.cart.load, inst.looseCount, CONFIG.FinishMinPct))
+	else
+		toast(player, string.format("%s: aim at glowing cracks, HOLD to charge, release in the gold zone!", def.name))
+		if markSeen(player, "firstJob") then
+			toast(player, "First contract: clear faces, click chunks into your backpack, click the cart to load + send it.")
+		end
+	end
+	broadcastState(player)
+	return true
+end
+local function takeJob(player, jobId)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart first.") return end
+	if not remoteGate(player, "take", 0.8) then return end
+	local d = playerData[player]
+	local def = jobDef(jobId)
+	if not d then return end
+	if not def then toast(player, "That contract does not exist - pick one from CONTRACTS.") return end
+	if d.instance then toast(player, "Finish or leave your current contract first.") return end
+	if not CONFIG.EnabledTiers[def.tier] then toast(player, "That contract tier is closed.") return end
+	if d.level < def.level then
+		toast(player, string.format("%s needs level %d (you are %d).", def.name, def.level, d.level))
+		return
+	end
+	if def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites then
+		local pos = queuePosOf(player)
+		if pos then
+			bigQueue[pos].jobId = def.id
+			toast(player, string.format("Cave crews are full (%d/%d). You are #%d in queue for %s - QUICK quarries are open now (taking one leaves the queue), LEAVE cancels.",
+				CONFIG.MaxConcurrentBigSites, CONFIG.MaxConcurrentBigSites, pos, def.name))
+		elseif #bigQueue >= CONFIG.MaxBigQueue then
+			toast(player, "Cave crews and the queue are full right now - run a QUICK quarry and try the caves again shortly.")
+		else
+			table.insert(bigQueue, { player = player, jobId = def.id })
+			toast(player, string.format("Cave crews are full (%d/%d) - queued #%d for %s. You will head underground automatically when a crew finishes. QUICK quarries are open now (taking one leaves the queue).",
+				CONFIG.MaxConcurrentBigSites, CONFIG.MaxConcurrentBigSites, #bigQueue, def.name))
+		end
+		broadcastState(player)
+		return
+	end
+	if def.tier == "quick" and removeFromBigQueue(player) then
+		toast(player, "Left the cave queue - QUICK quarry it is.")
+	end
+	startJob(player, def)
+end
+
+-- Round 6 co-op leave: partner detaches (site stays, NO duplicate
+-- resume copy written); owner leaving with a partner PROMOTES the
+-- partner (snapshot transfers to them, leaver's copy cleared).
+-- Solo leave is the original path. Returns true if site torn down.
+local function coopDetach(player, silent)
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then return false end
+	if d.ridingCart then CONFIG.cartRideExit(player, false, true) end
+	local members = CONFIG.coopMemberList(inst)
+	if #members <= 1 then return false end -- solo: caller does teardown path
+	if inst.owner == player then
+		local partner = nil
+		for _, m in ipairs(members) do if m ~= player then partner = m break end end
+		snapshotProgress(player) -- writes owner's savedJobs[def]
+		local pd = playerData[partner]
+		pd.savedJobs[inst.def.id] = d.savedJobs[inst.def.id]
+		d.savedJobs[inst.def.id] = nil -- leaver keeps no duplicate copy
+		inst.owner = partner
+		inst.members[player] = nil
+		d.instance, d.location, d.combo = nil, "hub", 0
+		teleport(player, CONFIG.HubSpawn)
+		savePlayer(player, true); savePlayer(partner, true)
+		toast(partner, player.Name .. " left -- you own this contract now. Progress is saved under you; finish pays you.")
+		if not silent then toast(player, "Crew contract handed to " .. partner.Name .. ". Your copy is cleared so it cannot double-resume.") end
+		broadcastState(player); broadcastState(partner)
+	else
+		inst.members[player] = nil
+		d.instance, d.location, d.combo = nil, "hub", 0
+		teleport(player, CONFIG.HubSpawn)
+		savePlayer(player, true)
+		CONFIG.coopToast(inst, player.Name .. " left the crew. Site and progress stay with the owner.")
+		if not silent then toast(player, "Left the crew. The shared site stays with its owner (no duplicate save).") end
+		broadcastState(player); CONFIG.coopBroadcast(inst)
+	end
+	return true
+end
+CONFIG.coopDetach = coopDetach
+
+leaveJobFn = function(player, silent)
+	local d = playerData[player]
+	if not d then return end
+	if d.ridingCart and not silent then
+		toast(player, "Exit the cart first (hold E / EXIT), then head back to town.")
+		return
+	end
+	if not d.instance then
+		if removeFromBigQueue(player) then
+			if not silent then toast(player, "Left the cave queue. Pick any contract from CONTRACTS.") end
+			broadcastState(player)
+		elseif not silent then toast(player, "You are already in town.") end
+		return
+	end
+	if coopDetach(player, silent) then return end -- crew site stays up
+	local wasBig = d.instance.def.tier == "big"
+	snapshotProgress(player)
+	teardownInstance(d.instance)
+	d.instance = nil
+	d.location = "hub"
+	d.combo = 0
+	teleport(player, CONFIG.HubSpawn)
+	savePlayer(player, true)
+	if not silent then toast(player, "Progress saved. The face will wait for you.") end
+	broadcastState(player)
+	if wasBig then promoteBigQueue() end
+end
+
+local function finishJob(player)
+	local rd = playerData[player]
+	if rd and rd.ridingCart then toast(player, "Exit the cart first (hold E / EXIT), then finish.") return end
+	if not remoteGate(player, "finish", 0.8) then return end
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract from CONTRACTS first.") return end
+	if inst.finished then toast(player, "That contract is already settled.") return end
+	if inst.owner ~= player then
+		toast(player, "Only the contract owner (" .. inst.owner.Name .. ") can finish. Ask them to hit FINISH.")
+		return
+	end
+	local pct = instancePct(inst)
+	if pct < CONFIG.FinishMinPct then
+		toast(player, string.format("Contract needs %d%% mined -- you are at %.1f%%.",
+			CONFIG.FinishMinPct, pct))
+		return
+	end
+	inst.finished = true -- settled exactly once, even under spam/leave races
+	local bonus = zonePct(inst, inst.bonusZone) >= CONFIG.BonusZonePct
+	local contractPay = math.floor(inst.def.pay * pct / 100 * (bonus and CONFIG.BonusPayMult or 1)
+		* CONFIG.prestigeMult(d))
+	local tip = pct >= 95 and math.floor(inst.def.pay * 0.12) or 0
+	local oreUnits = inst.backpack + inst.cart.load + (inst.cartInFlight or 0)
+	inst.cartInFlight = 0 -- settled here; the rolling cart must not pay again
+	local orePay = oreUnits * orePrices()[inst.def.ore]
+	local total = contractPay + tip + orePay
+	local members = CONFIG.coopMemberList(inst)
+	local name, wasBig = inst.def.name, inst.def.tier == "big"
+	CONFIG.coopPay(inst, total, oreUnits, name .. " complete")
+	for _, m in ipairs(members) do
+		local md0 = playerData[m]
+		if md0 then md0.contractsDone = (md0.contractsDone or 0) + 1 end
+		addXp(m, 30 + pct * 0.5)
+		maybeAchievementToast(m)
+	end
+	d.savedJobs[inst.def.id] = nil
+	teardownInstance(inst)
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			md.instance, md.location, md.combo = nil, "hub", 0
+			teleport(m, CONFIG.HubSpawn)
+			savePlayer(m, true)
+			toast(m, string.format("%s complete at %.1f%%! Contract %d%s%s + ore %d = %d coins%s.",
+				name, pct, contractPay, bonus and " (foreman bonus)" or "",
+				tip > 0 and (" + tip " .. tip) or "", orePay, total,
+				#members > 1 and " (crew split)" or ""))
+			broadcastState(m)
+		end
+	end
+	if markSeen(player, "firstFinish") then
+		toast(player, "Coins banked! OUTFITTERS (hold E at Pick & Pack): Steel Pick + bigger backpack are the first buys.")
+	else
+		toast(player, "Coins banked! OUTFITTERS (hold E at Pick & Pack) has gear and Gilded Pick Trim.")
+	end
+	npcReact(nil, "cheer", 3)
+	R.SwingFX:FireAllClients(player, CONFIG.HubSpawn, "finish", "gold", 0)
+	if wasBig then promoteBigQueue() end
+end
+
+---------------------------------------------------------------- ACTIONS
+local function damageNode(player, inst, node, weakIdx, damage, quality)
+	local d = playerData[player]
+	local weak = node.weak[weakIdx]
+	if not weak or node.cleared then return end
+	if weak.hp <= 0 then -- chipping through a broken crack: weak spill
+		for _, w in ipairs(node.weak) do
+			if w.hp > 0 then weak = w damage *= 0.35 break end
+		end
+	end
+	weak.hp -= damage
+	node.hp = 0
+	for _, w in ipairs(node.weak) do node.hp += math.max(0, w.hp) end
+	local wasCleared = node.cleared
+	applyNodeVisual(node)
+	R.SwingFX:FireAllClients(player, weak.pos, quality, inst.def.ore,
+		playerData[player] and playerData[player].combo or 0)
+	if weak.hp <= 0 and not weak.announced then
+		weak.announced = true
+		toast(player, quality == "perfect" and "PERFECT! A chunk cracks clean off!"
+			or "Crack broken through!")
+		-- debris chunks spill even before the whole face falls
+		if node.hp > 0 and rng:NextNumber() < 0.8 then
+			spawnLooseChunk(inst, node.pos)
+			toast(player, "An ore chunk spilled out -- click it to pick it up.")
+		end
+	end
+	if node.hp <= 0 and not wasCleared then
+		addXp(player, 6)
+		CONFIG.contractProgress(player, "faces", 1)
+		if quality == "perfect" then npcReact(inst, "cheer", 2.4, "perfect") end
+		local pctNow = instancePct(inst)
+		for _, m in ipairs({ 25, 50, 75 }) do
+			if pctNow >= m and not inst["milestone" .. m] then
+				inst["milestone" .. m] = true
+				CONFIG.coopToast(inst, m .. "% mined - " .. (m == 75 and "finish unlocks at " .. CONFIG.FinishMinPct .. "%!" or "keep swinging!"))
+				npcReact(inst, "cheer", 2.6, "milestone")
+			end
+		end
+		if not inst.bonusAnnounced and zonePct(inst, inst.bonusZone) >= CONFIG.BonusZonePct then
+			inst.bonusAnnounced = true
+			CONFIG.coopToast(inst, "FOREMAN BONUS MET - zone " .. inst.bonusZone .. " is " ..
+				CONFIG.BonusZonePct .. "%+ mined. +15% contract pay locked in!")
+			npcReact(inst, "cheer", 3, "milestone")
+			local bc = inst.zoneCenters[inst.bonusZone]
+			if bc then R.SwingFX:FireAllClients(player,
+				Vector3.new(bc.x + inst.originX, 8, bc.z + inst.originZ), "perfect", inst.def.ore, d.combo) end
+		end
+		local richBonus = (inst.richNode == node.id) and 2 or 0
+		if richBonus > 0 then toast(player, "RICH VEIN! That face pays +" .. richBonus .. " bonus chunks."); foremanSay(inst, "rich") end
+		for _ = 1, inst.def.yield + richBonus do spawnLooseChunk(inst, node.pos) end
+		toast(player, string.format("Face cleared! %d %s chunks on the ground. Mined %.1f%%.",
+			inst.def.yield, ORES[inst.def.ore].name, instancePct(inst)))
+		snapshotProgress(player)
+		savePlayer(inst.owner)
+		CONFIG.coopBroadcast(inst)
+	end
+end
+
+-- Round 4: NaN/inf/fractional indices throw on table lookup
+-- (nodes[NaN]) or silently miss; require finite integers at remotes.
+local function finiteIndex(v)
+	return type(v) == "number" and v == v and math.abs(v) < 1e6 and v == math.floor(v)
+end
+local function onSwing(player, nodeId, weakIdx, power, aim)
+	local d = playerData[player]
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to swing your pick.") return end
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first - CONTRACTS button or hold E at the board.") return end
+	if not finiteIndex(nodeId) or not finiteIndex(weakIdx) then toast(player, "Aim at a glowing crack, hold Left Mouse, release in the gold.") return end
+	if tick() - d.lastSwing < CONFIG.SwingCooldown then
+		if tick() - (d.lastSwingToast or 0) > 2.5 then d.lastSwingToast = tick(); toast(player, "Pick is still swinging - release in the gold, then swing again.") end
+		return end
+	local node = inst.nodes[nodeId]
+	if not node or node.cleared or not node.weak[weakIdx] then
+		toast(player, "That face is already cleared - find a glowing crack.")
+		return
+	end
+	local root = hrp(player)
+	if not root or (root.Position - node.pos).Magnitude > CONFIG.ReachStuds + 6 then
+		toast(player, "Too far from the face - walk closer, then hold Left Mouse on a glowing crack.")
+		return
+	end
+	d.lastSwing = tick()
+	power = tonumber(power) or 0; aim = tonumber(aim) or 0
+	if power ~= power or power == math.huge then power = 0 end -- NaN would poison node hp
+	if aim ~= aim or aim == math.huge then aim = 0 end
+	power = math.clamp(power, 0, 1)
+	aim = math.clamp(aim, 0, 1)
+	local quality, mult
+	if power >= CONFIG.SweetLo and power <= CONFIG.SweetHi and aim >= 0.62 then
+		quality, mult = "perfect", CONFIG.PerfectMult
+		if markSeen(player, "firstPerfect") then
+			toast(player, "PERFECT release! Perfects stack combo damage - a glance breaks the streak.")
+		end
+		d.combo += 1
+		d.perfects = (d.perfects or 0) + 1
+		maybeAchievementToast(player)
+		CONFIG.contractProgress(player, "perfect", 1)
+		-- Round 4 late game: lifetime perfect milestones (persisted now)
+		local perfBonus = ({ [25] = 300, [100] = 1000, [250] = 2500,
+			[500] = 6000, [1000] = 15000 })[d.perfects]
+		if perfBonus then
+			d.coins += perfBonus
+			toast(player, string.format("PERFECT MILESTONE: %d lifetime perfects! +%d bonus coins.", d.perfects, perfBonus))
+			savePlayer(player, true)
+		end
+		if d.combo == 5 or d.combo == 10 or d.combo == 20 then
+			toast(player, "COMBO x" .. d.combo .. " - perfect streak, damage is climbing!")
+			if d.combo >= 10 then foremanSay(inst, "combo") end
+		elseif d.combo == 15 then
+			addXp(player, 10); toast(player, "COMBO x15 - bonus XP. The foreman is watching.")
+		elseif d.combo == 3 then
+			toast(player, "Combo x3 - perfects stack damage. A glance breaks it.")
+		end
+		addXp(player, 0.4)
+		inst.perfectsInZone[node.zone] = (inst.perfectsInZone[node.zone] or 0) + 1
+	elseif power >= CONFIG.GoodLo and power <= CONFIG.GoodHi and aim >= 0.3 then
+		quality, mult = "good", CONFIG.GoodMult
+	else
+		quality, mult = "glance", CONFIG.GlanceMult
+		d.combo = 0
+	end
+	local comboMult = 1 + math.min(d.combo, 12) * 0.04
+	local aimMult = 0.55 + aim * 0.65
+	local damage = CONFIG.BaseDamage * PICK_MULT[d.up.pick] * mult * aimMult * comboMult
+	damageNode(player, inst, node, weakIdx, damage, quality)
+	CONFIG.coopBroadcast(inst)
+end
+
+local function onDrill(player, nodeId, weakIdx)
+	local d = playerData[player]
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to drill.") return end
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	if not d.up.drill then toast(player, "No drill yet - the pickaxe timing game is your tool (drill is at the outfitters).") return end
+	if not finiteIndex(nodeId) or not finiteIndex(weakIdx) then toast(player, "Hold Left Mouse on a glowing crack to drill.") return end
+	if tick() - d.lastDrill < CONFIG.DrillTickInterval then return end
+	if tick() < d.drillLockUntil then
+		toastThrottled(player, "drillLock", "Drill overheated! Let it cool.")
+		return
+	end
+	local node = inst.nodes[nodeId]
+	if not node or node.cleared or not node.weak[weakIdx] then
+		toast(player, "That face is already cleared - drill a glowing crack.")
+		return
+	end
+	local root = hrp(player)
+	if not root or (root.Position - node.pos).Magnitude > CONFIG.ReachStuds + 6 then
+		toast(player, "Too far to drill - walk closer to the face.")
+		return
+	end
+	d.lastDrill = tick()
+	d.drillHeat += 9
+	if d.drillHeat >= 100 then
+		d.drillHeat = 0
+		d.drillLockUntil = tick() + 3.5
+		toast(player, "Drill overheated! Cooling down...")
+	end
+	d.combo = 0
+	damageNode(player, inst, node, weakIdx, 0.62 * PICK_MULT[d.up.pick], "drill")
+	CONFIG.coopBroadcast(inst)
+end
+
+function pickupOre(player, chunkId)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to pick up chunks.") return end
+	-- no spam gate: pickup validates chunk/distance/cap; fast legit clicks must land
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	if not finiteIndex(chunkId) then toast(player, "Click directly on an ore chunk to pick it up.") return end
+	local chunk = inst.chunks[chunkId]
+	if not chunk then toast(player, "That chunk is already picked up.") return end
+	local root = hrp(player)
+	if not root or (root.Position - chunk.pos).Magnitude > 20 then
+		toast(player, "Too far from that chunk - walk closer, then click it.")
+		return
+	end
+	local packCap = PACK_CAP[(playerData[inst.owner] or d).up.pack]
+	if inst.backpack >= packCap then
+		toastThrottled(player, "packFull", "Crew backpack full (" .. packCap .. ") -- load the cart!")
+		return
+	end
+	inst.chunks[chunkId] = nil
+	inst.looseCount -= 1
+	inst.backpack += 1
+	if markSeen(player, "firstChunk") then
+		toast(player, "Chunk in the backpack! Click the rail cart to load it, click again when full to send it.")
+	end
+	R.SwingFX:FireAllClients(player, chunk.pos, "pickup", inst.def.ore)
+	if inst.backpack >= packCap then toast(player, "Backpack full - click the cart to load it!") end
+	chunk.model:Destroy()
+	CONFIG.coopBroadcast(inst)
+end
+
+function depositOre(player)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to load ore.") return end
+	if not remoteGate(player, "deposit", 0.25) then return end
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	local root = hrp(player)
+	if not root then toast(player, "No character yet - wait a second.") return end
+	local cartPos = Vector3.new(inst.cart.x, 3, inst.cart.z)
+	if (root.Position - cartPos).Magnitude > 18 then
+		toast(player, "Get to the cart to load it.")
+		return
+	end
+	if inst.cart.state ~= "idle" then toastThrottled(player, "cartRolling", "Cart is on the rails -- wait for it.") return end
+	if inst.backpack <= 0 then toast(player, "Backpack is empty. Mine a face first.") return end
+	local cartCap = CART_CAP[(playerData[inst.owner] or d).up.cart]
+	local room = cartCap - inst.cart.load
+	if room <= 0 then toast(player, "Cart is full -- click the cart again (or SEND CART) to send it to the tipple.") return end
+	local moved = math.min(room, inst.backpack)
+	inst.backpack -= moved
+	inst.cart.load += moved
+	setCartLoadVisual(inst.cart, inst.def.ore, inst.cart.load, cartCap)
+	toast(player, string.format("Loaded %d chunks. Cart %d/%d.", moved, inst.cart.load, cartCap))
+	snapshotProgress(player)
+	CONFIG.coopBroadcast(inst)
+end
+
+local function animateCart(inst, tx, tz, done)
+	local cart = inst.cart
+	local sx, sz = cart.x, cart.z
+	local dist = math.sqrt((tx - sx) ^ 2 + (tz - sz) ^ 2)
+	local steps = math.max(6, math.floor(dist / 2.6))
+	task.spawn(function()
+		for i = 1, steps do
+			if not inst.folder.Parent then return end
+			local t = i / steps
+			local ease = t * t * (3 - 2 * t)
+			moveCart(cart, sx + (tx - sx) * ease, sz + (tz - sz) * ease)
+			task.wait(0.055)
+		end
+		if done then done() end
+	end)
+end
+
+function sendCart(player)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "You are riding it -- drive to the tipple to dump, or exit and send it.") return end
+	if not remoteGate(player, "send", 0.6) then return end
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	local cart = inst.cart
+	if cart.passenger then toast(player, "Passenger aboard -- they exit first, then send the cart.") return end
+	if cart.state ~= "idle" then toastThrottled(player, "cartRolling", "Cart is already rolling.") return end
+	if cart.load <= 0 then toast(player, "Cart is empty -- load some ore first.") return end
+	local root = hrp(player)
+	if root and (root.Position - Vector3.new(cart.x, 3, cart.z)).Magnitude > 22 then
+		toast(player, "Stand by the cart to send it.")
+		return
+	end
+	cart.state = "toTipple"
+	local load, ore = cart.load, inst.def.ore
+	-- wave 3: zero the load at send and track it as in-flight. Finish
+	-- pays in-flight ore and clears it; arrival pays only if still
+	-- in-flight. One load, one payment, whichever path ends the job.
+	cart.load = 0
+	inst.cartInFlight = load
+	setCartLoadVisual(cart, ore, 0, CART_CAP[(playerData[inst.owner] or d).up.cart])
+	local backX, backZ = cart.x, cart.z
+	markSeen(player, "firstCart")
+	toast(player, "Cart rolling to the tipple...")
+	broadcastState(player)
+	animateCart(inst, inst.tipplePos.x + inst.originX, inst.tipplePos.z, function()
+		if (inst.cartInFlight or 0) <= 0 then return end -- already settled at finish
+		inst.cartInFlight = 0
+		local pay = load * orePrices()[ore]
+		setCartLoadVisual(cart, ore, 0, CART_CAP[(playerData[inst.owner] or d).up.cart])
+		npcReact(inst, "cheer", 2.2, "cart")
+		CONFIG.coopToast(inst, string.format("Assayer paid %d coins for %d %s chunks (%d each).",
+			pay, load, ORES[ore].name, orePrices()[ore]))
+		CONFIG.coopPay(inst, pay, load, "Tipple")
+		cart.state = "returning"
+		CONFIG.coopBroadcast(inst)
+		animateCart(inst, backX, backZ, function()
+			cart.state = "idle"
+			cart.idleSince = tick()
+			snapshotProgress(inst.owner)
+			savePlayer(inst.owner)
+			CONFIG.coopBroadcast(inst)
+		end)
+	end)
+end
+
+function callCart(player, stopIdx)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart first -- you are already on it.") return end
+	if not remoteGate(player, "call", 0.6) then return end
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	if not finiteIndex(stopIdx) or not inst.stops[stopIdx] then toast(player, "That cart stop does not exist.") return end
+	local stop = inst.stops[stopIdx]
+	local root = hrp(player)
+	if root and (root.Position - Vector3.new(stop.x + inst.originX, 3, stop.z)).Magnitude > 24 then
+		toast(player, "Stand at cart stop " .. stopIdx .. " to call the cart there.") return end
+	if inst.cart.passenger then toast(player, "Passenger aboard -- they exit first, then call the cart.") return end
+	if inst.cart.state ~= "idle" then toastThrottled(player, "cartRolling", "Cart is rolling -- wait for it.") return end
+	inst.cart.state = "called"
+	inst.cart.stopIdx = stopIdx
+	broadcastState(player)
+	animateCart(inst, stop.x + inst.originX, stop.z, function()
+		inst.cart.state = "idle"
+		inst.cart.idleSince = tick()
+		CONFIG.coopToast(inst, "Cart arrived at stop " .. stopIdx .. ".")
+		CONFIG.coopBroadcast(inst)
+	end)
+end
+
+---------------------------------------------------------------- RIDEABLE CART (round 5)
+-- The ore cart is rideable: hold E at the perch, W/S or hold Left
+-- Mouse to roll toward the tipple, Space brake, mobile pedals.
+-- Server-authoritative KINEMATIC rail movement (PW truck pattern):
+-- x locked to the rails, z clamped to the line, substepped -- it
+-- cannot derail, flip, or leave the site. Driving a loaded cart to
+-- the tipple dumps + pays (the cart-to-tipple loop, ridden); the
+-- old send/call/deposit flow is unchanged when nobody is riding.
+-- Station capture: coast/brake near a stop and the cart eases onto
+-- the platform mark. Exit refused above 6 studs/s; death, cave-in
+-- scramble, fall rescue, teardown and disconnect force-exit first.
+local function cartSeatRider(inst)
+	local cart = inst.cart
+	local root = cart.rider and hrp(cart.rider)
+	if root then
+		root.CFrame = CFrame.new(cart.x, 5.55, cart.z - 4.45)
+			* CFrame.Angles(0, cart.rideYaw or math.pi, 0)
+	end
+end
+local function cartPromptText(inst)
+	local pr = inst.cart.ridePrompt
+	if pr then
+		pr.ActionText = inst.cart.rider and "Exit cart" or "Ride cart"
+		pr.ObjectText = inst.cart.rider and "Ore cart - brake to a stop first"
+			or "Ore cart - W/S + LMB, Space brake"
+	end
+	local pp = inst.cart.passPrompt
+	if pp then
+		pp.ActionText = inst.cart.passenger and "Exit perch" or "Ride shotgun"
+		pp.ObjectText = inst.cart.passenger and "Passenger perch - brake to a stop first"
+			or "Ore cart passenger perch"
+	end
+end
+local function cartSeatPassenger(inst)
+	local cart = inst.cart
+	local root = cart.passenger and hrp(cart.passenger)
+	if root then
+		root.CFrame = CFrame.new(cart.x, 5.55, cart.z + 4.45)
+			* CFrame.Angles(0, cart.rideYaw or math.pi, 0)
+	end
+end
+function CONFIG.cartRideExit(player, place, force)
+	local d = playerData[player]
+	local inst = d and d.ridingCart
+	if not inst then return false end
+	local cart = inst.cart
+	local isPassenger = cart.passenger == player
+	if not force and math.abs(cart.speed or 0) > 6 then
+		toastThrottled(player, "cartExitSpeed", "Brake to a stop first (S / Space), then exit.")
+		return false
+	end
+	d.ridingCart = nil
+	d.cartPassenger = nil
+	if isPassenger then
+		cart.passenger = nil -- driver keeps rolling/stopped state
+	else
+		cart.rider = nil
+		cart.throttle, cart.brake, cart.speed = 0, false, 0 -- handbrake set
+		cart.state = "idle"
+		cart.idleSince = tick()
+	end
+	-- nearest station becomes the cart's stop (driver exit only)
+	local best, bestD = cart.stopIdx, isPassenger and 0 or 1e9
+	for i, st in ipairs(inst.stops) do
+		local dd = math.abs(cart.z - st.z)
+		if dd < bestD then best, bestD = i, dd end
+	end
+	if bestD <= 8 then cart.stopIdx = best end
+	cartPromptText(inst)
+	local root = hrp(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if root then root.Anchored = false end
+	if hum then
+		pcall(function() hum.Sit = false end)
+		pcall(function() hum.AutoRotate = true end)
+		hum.WalkSpeed = BOOT_SPEED[d.up.boots]
+	end
+	if place and root and hum and hum.Health > 0 then
+		-- platform side first, then the other side, then behind
+		root.CFrame = CFrame.new(cart.x + 6.6, 3.4, cart.z + (isPassenger and 4.45 or -4.45))
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+	end
+	broadcastState(player)
+	return true
+end
+function CONFIG.cartRideEnter(player, inst)
+	local d = playerData[player]
+	if not d or d.instance ~= inst then return false end
+	local cart = inst.cart
+	if d.ridingCart then toast(player, "You are already riding -- exit first (hold E / EXIT).") return false end
+	if cart.state ~= "idle" then
+		toastThrottled(player, "cartRolling", "Cart is rolling -- wait for it to stop, then board.")
+		return false
+	end
+	local root = hrp(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return false end
+	if (root.Position - Vector3.new(cart.x, 3, cart.z)).Magnitude > 17 then
+		toast(player, "Get to the cart perch (rear platform) to ride.")
+		return false
+	end
+	d.ridingCart = inst
+	cart.rider = player
+	cart.state = "ridden"
+	cart.speed, cart.throttle, cart.brake = 0, 0, false
+	cart.lastInputAt = tick()
+	cart.rideYaw = math.pi -- face the tipple
+	cart.atStop = nil
+	pcall(function() hum:UnequipTools() end)
+	pcall(function() hum.AutoRotate = false end)
+	hum.WalkSpeed = 0
+	root.Anchored = true
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+	cartPromptText(inst)
+	cartSeatRider(inst)
+	if markSeen(player, "firstRide") then
+		toast(player, "Riding! W or hold Left Mouse rolls to the tipple, S rolls deep, Space brakes. Loaded cart + tipple = payday.")
+	else
+		toast(player, "Riding! W/LMB to the tipple, S deep, Space brake, hold E or EXIT to get off.")
+	end
+	broadcastState(player)
+	return true
+end
+function CONFIG.cartRideToggle(player, inst)
+	local d = playerData[player]
+	if not d then return end
+	-- enter/exit spam guard (prompt hold + EXIT button share it)
+	if tick() - (d.lastCartToggle or -9) < 0.7 then return end
+	d.lastCartToggle = tick()
+	if inst.cart.rider == player then CONFIG.cartRideExit(player, true, false)
+	elseif inst.cart.rider then toast(player, "Someone is already riding that cart.")
+	else CONFIG.cartRideEnter(player, inst) end
+end
+function CONFIG.cartPassengerToggle(player, inst)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCartToggle or -9) < 0.7 then return end
+	d.lastCartToggle = tick()
+	local cart = inst.cart
+	if cart.passenger == player then CONFIG.cartRideExit(player, true, false) return end
+	if cart.passenger then toast(player, "Passenger perch is taken.") return end
+	if cart.rider == player then toast(player, "You are driving -- exit first to ride shotgun.") return end
+	if d.ridingCart then toast(player, "You are already on a cart.") return end
+	if cart.state ~= "idle" and cart.state ~= "ridden" then
+		toastThrottled(player, "cartRolling", "Cart is rolling -- wait for it to stop, then board.")
+		return
+	end
+	if math.abs(cart.speed or 0) > 6 then toast(player, "Cart is moving too fast to board -- brake first.") return end
+	local root = hrp(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return end
+	if (root.Position - Vector3.new(cart.x, 3, cart.z)).Magnitude > 17 then
+		toast(player, "Get to the cart front perch to ride shotgun.")
+		return
+	end
+	d.ridingCart = inst
+	d.cartPassenger = true
+	cart.passenger = player
+	pcall(function() hum:UnequipTools() end)
+	pcall(function() hum.AutoRotate = false end)
+	hum.WalkSpeed = 0
+	root.Anchored = true
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+	cartPromptText(inst)
+	cartSeatPassenger(inst)
+	toast(player, "Riding shotgun! No controls -- hold E / EXIT at a stop to get off.")
+	broadcastState(player)
+	if cart.rider then broadcastState(cart.rider) end
+end
+local function cartTippleDump(player, inst)
+	local cart = inst.cart
+	if cart.load <= 0 or cart.dumpedAtTipple then return end
+	cart.dumpedAtTipple = true
+	local d = playerData[player]
+	local load, ore = cart.load, inst.def.ore
+	cart.load = 0
+	setCartLoadVisual(cart, ore, 0, CART_CAP[(playerData[inst.owner] or d).up.cart])
+	local pay = load * orePrices()[ore]
+	markSeen(player, "firstCart")
+	npcReact(inst, "cheer", 2.2, "cart")
+	CONFIG.coopToast(inst, string.format("Tipple dump! Assayer paid %d coins for %d %s chunks (%d each).",
+		pay, load, ORES[ore].name, orePrices()[ore]))
+	CONFIG.coopPay(inst, pay, load, "Tipple")
+	snapshotProgress(player)
+	savePlayer(inst.owner)
+	CONFIG.coopBroadcast(inst)
+end
+local function cartRideStep(inst, dt)
+	local cart = inst.cart
+	local player = cart.rider
+	if not player then return end
+	local root = hrp(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 or not inst.folder.Parent then
+		CONFIG.cartRideExit(player, false, true)
+		return
+	end
+	if tick() - (cart.lastInputAt or 0) > 0.7 then
+		cart.throttle, cart.brake = 0, false -- input died: coast
+	end
+	local CR = CONFIG.CartRide
+	local speed = cart.speed or 0
+	if cart.brake then
+		local dec = CR.Brake * dt
+		speed = speed > 0 and math.max(0, speed - dec) or math.min(0, speed + dec)
+	elseif (cart.throttle or 0) > 0 then
+		local rate = speed < 0 and CR.Brake or CR.Accel
+		speed = math.min(CR.MaxToTipple, speed + rate * cart.throttle * dt)
+	elseif (cart.throttle or 0) < 0 then
+		if speed > 0.5 then speed = math.max(0, speed - CR.Brake * -cart.throttle * dt)
+		else speed = math.max(-CR.MaxDeep, speed + CR.RevAccel * cart.throttle * dt) end
+	else
+		-- station capture: coasting slowly near a platform mark
+		-- eases the cart onto the stop instead of rolling past it
+		-- (capture overrides drag, else drag zeroes the spring
+		-- a stud short of the mark -- harness round 5)
+		local capturing = false
+		for i, st in ipairs(inst.stops) do
+			local dz = st.z - cart.z
+			if math.abs(dz) < 3.2 and math.abs(speed) < 8 then
+				capturing = true
+				speed = speed + (dz * 1.1 - speed) * math.clamp(dt * 4, 0, 1)
+				if math.abs(dz) < 0.6 and math.abs(speed) < 0.9 then
+					speed = 0
+					moveCart(cart, inst.originX, st.z)
+					if cart.atStop ~= i then
+						cart.atStop = i
+						cart.stopIdx = i
+						toast(player, "Cart stop " .. i .. " -- platform side. Hold E / EXIT to get off.")
+						broadcastState(player)
+					end
+				end
+				break
+			end
+		end
+		if not capturing then
+			local dec = CR.Drag * dt
+			speed = speed > 0 and math.max(0, speed - dec) or math.min(0, speed + dec)
+			if math.abs(speed) < 0.15 then speed = 0 end
+		end
+	end
+	if math.abs(speed) > 1 then cart.atStop = nil end
+	local nz = cart.z + speed * dt
+	-- derail-proof: rail-locked x, z clamped to the line
+	if nz > inst.railMaxZ then
+		nz = inst.railMaxZ
+		if speed > 0 then speed = 0 end
+	elseif nz < inst.railMinZ then
+		nz = inst.railMinZ
+		if speed < 0 then
+			speed = 0
+			toastThrottled(player, "cartEnd", "End of the line -- buffer stop. S is done, W heads back.")
+		end
+	end
+	cart.speed = speed
+	moveCart(cart, inst.originX, nz)
+	-- face travel direction (smooth flip, never a snap)
+	local targetYaw = speed < -1.5 and 0 or math.pi
+	local yaw = cart.rideYaw or math.pi
+	local dy = targetYaw - yaw
+	while dy > math.pi do dy -= math.pi * 2 end
+	while dy < -math.pi do dy += math.pi * 2 end
+	cart.rideYaw = yaw + dy * math.clamp(dt * 3.5, 0, 1)
+	cartSeatRider(inst)
+	if nz < inst.railMaxZ - 6 then cart.dumpedAtTipple = false end
+	if nz >= inst.railMaxZ - 0.6 then cartTippleDump(player, inst) end
+	cartSeatPassenger(inst)
+	cart.stateAcc = (cart.stateAcc or 0) + dt
+	if cart.stateAcc >= 0.3 then
+		cart.stateAcc = 0
+		broadcastState(player) -- speedometer + load
+		if cart.passenger then broadcastState(cart.passenger) end
+	end
+end
+RunService.Heartbeat:Connect(function(dt)
+	dt = tonumber(dt) or 0.016
+	if dt ~= dt or dt == math.huge or dt <= 0 then dt = 0.016 end
+	if dt > 0.25 then dt = 0.25 end
+	local steps = math.max(1, math.ceil(dt / 0.034))
+	local sub = dt / steps
+	for _, inst in ipairs(activeInstances) do
+		if inst.cart and inst.cart.rider then
+			for _ = 1, steps do cartRideStep(inst, sub) end
+		end
+		if inst.cart and inst.cart.passenger then cartSeatPassenger(inst) end
+	end
+end)
+R.CartInput.OnServerEvent:Connect(function(player, throttle, brake, action)
+	local d = playerData[player]
+	local inst = d and d.ridingCart
+	if not inst then return end
+	if d.cartPassenger and action ~= "exit" then return end -- no controls on the perch
+	if action == "exit" then
+		if tick() - (d.lastCartToggle or -9) < 0.7 then return end
+		d.lastCartToggle = tick()
+		CONFIG.cartRideExit(player, true, false)
+		return
+	end
+	throttle = tonumber(throttle)
+	if not throttle or throttle ~= throttle or throttle == math.huge or throttle == -math.huge then
+		throttle = 0
+	end
+	inst.cart.throttle = math.clamp(throttle, -1, 1)
+	inst.cart.brake = brake == true
+	inst.cart.lastInputAt = tick()
+end)
+
+function installBeam(player, zoneIdx)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to install supports.") return end
+	if not remoteGate(player, "beam", 0.6) then return end
+	local d = playerData[player]
+	local inst = d and d.instance
+	if not inst then toast(player, "Take a contract first.") return end
+	if not finiteIndex(zoneIdx) then toast(player, "Stand in an unstable zone and use SHORE UP.") return end
+	local u = inst.unstable[zoneIdx]
+	if not u then toast(player, "That zone is solid already.") return end
+	if inst.shored[zoneIdx] then toast(player, "Already shored up.") return end
+	if d.timber <= 0 then toast(player, "No timbers left -- buy more at the outfitters.") return end
+	local root = hrp(player)
+	if not root or (root.Position - Vector3.new(u.center.x, root.Position.Y, u.center.z)).Magnitude > 32 then
+		toast(player, "Stand in the red-ring zone to install supports.")
+		return
+	end
+	d.timber -= 1
+	inst.shored[zoneIdx] = true
+	if inst.warning and inst.warning.zone == zoneIdx then inst.warning = nil end
+	-- real timber set replaces the ghost
+	local prevWorld = world
+	world = inst.folder
+	setOff(inst.originX, inst.originZ)
+	local c = inst.zoneCenters[zoneIdx]
+	timberFrame(inst.folder, c.x, c.z, 0, 15, 12.5)
+	timberFrame(inst.folder, c.x, c.z - 9, 0, 15, 12.5)
+	timberFrame(inst.folder, c.x, c.z + 9, 0, 15, 12.5)
+	setOff(0, 0)
+	world = prevWorld
+	for _, seg in ipairs(u.ring) do seg.Transparency = 1 end
+	for _, gpart in ipairs(u.ghost) do gpart.Transparency = 1 end
+	toast(player, "Supports installed. That roof is not coming down.")
+	snapshotProgress(player)
+	savePlayer(player, true)
+	broadcastState(player)
+end
+
+local function buyUpgrade(player, id)
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Exit the cart to shop.") return end
+	if not remoteGate(player, "buy", 0.35) then return end
+	local d = playerData[player]
+	if not d then return end
+	if type(id) ~= "string" then toast(player, "That gear does not exist.") return end
+	local root = hrp(player)
+	if d.location ~= "hub" or not root
+		or (root.Position - CONFIG.ShopPos).Magnitude > CONFIG.ShopBuyRadius then
+		toast(player, "Visit Pick & Pack Outfitters in town to buy gear.")
+		return
+	end
+	local function charge(price)
+		if d.coins < price then
+			toast(player, string.format("Need %d coins -- you have %d.", price, d.coins))
+			return false
+		end
+		d.coins -= price
+		return true
+	end
+	if id == "gilded" then
+		local price = GILDED_PRICES[(d.up.gilded or 0) + 1]
+		if not price then toast(player, "Your pick is fully gilded.")
+		elseif charge(price) then d.up.gilded = (d.up.gilded or 0) + 1
+			toast(player, "Gilded trim tier " .. d.up.gilded .. " - it catches the lantern light.") end
+	elseif id == "timber" then
+		if charge(TIMBER_PRICE) then d.timber += 3 toast(player, "Bought 3 support timbers.") end
+	elseif id == "drill" then
+		if d.up.drill then toast(player, "You already own the drill.")
+		elseif charge(DRILL_PRICE) then d.up.drill = true toast(player, "Pneumatic drill! Hold LEFT MOUSE on a glowing crack to bore.") end
+	else
+		local tables = { pick = PICK_PRICE, pack = PACK_PRICE, cart = CART_PRICE,
+			lamp = LAMP_PRICE, boots = BOOT_PRICE }
+		local prices = tables[id]
+		if not prices then toast(player, "That gear does not exist.") return end
+		local price = prices[d.up[id] + 1]
+		if not price then toast(player, "Already maxed out.")
+		elseif charge(price) then
+			d.up[id] += 1
+			toast(player, "Upgraded! " .. id .. " is now tier " .. d.up[id] .. ".")
+			applyCharacter(player)
+		end
+	end
+	savePlayer(player, true)
+	broadcastState(player)
+end
+
+function applyCharacter(player)
+	local d = playerData[player]
+	local char = player.Character
+	if not d or not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = BOOT_SPEED[d.up.boots] end
+	local root = hrp(player)
+	if root then
+		local lamp = root:FindFirstChild("MinerLantern")
+		if not lamp then
+			lamp = Instance.new("PointLight")
+			lamp.Name = "MinerLantern"
+			lamp.Color = rgb(255, 198, 120)
+			lamp.Shadows = false
+			lamp.Parent = root
+		end
+		lamp.Range = LAMP_RANGE[d.up.lamp]
+		lamp.Brightness = 1.5
+	end
+end
+
+---------------------------------------------------------------- REMOTES
+R.Swing.OnServerEvent:Connect(onSwing)
+R.DrillTick.OnServerEvent:Connect(onDrill)
+R.PickupOre.OnServerEvent:Connect(pickupOre)
+R.DepositOre.OnServerEvent:Connect(depositOre)
+R.SendCart.OnServerEvent:Connect(sendCart)
+R.CallCart.OnServerEvent:Connect(callCart)
+R.InstallBeam.OnServerEvent:Connect(installBeam)
+R.BuyUpgrade.OnServerEvent:Connect(buyUpgrade)
+R.TakeJob.OnServerEvent:Connect(takeJob)
+R.FinishJob.OnServerEvent:Connect(finishJob)
+R.LeaveJob.OnServerEvent:Connect(function(player)
+	if remoteGate(player, "leave", 0.8) then leaveJobFn(player) end
+end)
+-- settings (remote keeps its wave-3 name): sound + accessibility
+R.SetSoundPrefs.OnServerEvent:Connect(function(player, vol, muted, textScale, reducedFx, highContrast, detailLevel, reducedMotion, promptDisplay)
+	if not remoteGate(player, "sound", 0.5) then return end -- settings spam cannot hammer the DataStore
+	local d = playerData[player]; if not d then return end
+	if type(vol) == "number" and vol == vol and vol ~= math.huge then d.soundVol = math.clamp(vol, 0, 1) end
+	if type(muted) == "boolean" then d.soundMuted = muted end
+	if type(textScale) == "number" and textScale == textScale and textScale ~= math.huge then
+		d.textScale = math.clamp(textScale, 0.85, 1.5) end
+	if type(reducedFx) == "boolean" then d.reducedFx = reducedFx end
+	if type(highContrast) == "boolean" then d.highContrast = highContrast end
+	if type(reducedMotion) == "boolean" then d.reducedMotion = reducedMotion end
+	if promptDisplay == "key" or promptDisplay == "tap" or promptDisplay == "both" then
+		d.promptDisplay = promptDisplay end
+	if detailLevel == "low" or detailLevel == "medium" or detailLevel == "high" then d.detailLevel = detailLevel end
+	savePlayer(player, true)
+	broadcastState(player)
+end)
+
+---------------------------------------------------------------- CO-OP INVITE (round 7: named roster picker, decline cooldown,
+-- 45s expiry sweep, cancel, leave-crew; flag OFF = solo unchanged)
+function R7.coopExpireSweep(target, inv)
+	task.spawn(function()
+		while tick() < inv.expires do
+			task.wait(math.min(5, inv.expires - tick()))
+		end
+		local td = playerData[target]
+		if td and td.coopInvite == inv then
+			td.coopInvite = nil
+			toast(target, "That co-op invite expired.")
+			broadcastState(target)
+			if playerData[inv.from] then
+				toast(inv.from, target.Name .. " did not answer the co-op invite (expired).")
+				broadcastState(inv.from)
+			end
+		end
+	end)
+end
+R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
+	local d = playerData[player]
+	if not d then return end
+	if not CONFIG.coopEnabled() then
+		if tick() - (d.lastCoopInviteAt or -9) >= 3 then
+			d.lastCoopInviteAt = tick()
+			toast(player, "Co-op is off on this server - contracts are solo.")
+		end
+		return
+	end
+	if tick() - (d.lastCoopInviteAt or -9) < CONFIG.Coop.InviteCooldown then
+		toast(player, "Easy - one invite at a time.")
+		return
+	end
+	d.lastCoopInviteAt = tick()
+	local inst = d.instance
+	if not inst then toast(player, "Take a contract first, then invite a partner to your site.") return end
+	if inst.owner ~= player then toast(player, "Only the contract owner can invite.") return end
+	if inst.finished then toast(player, "This contract is wrapping up - invite on the next one.") return end
+	if #CONFIG.coopMemberList(inst) >= CONFIG.Coop.MaxMembers then
+		toast(player, "This site already has a full crew (" .. CONFIG.Coop.MaxMembers .. ").")
+		return
+	end
+	if type(targetName) ~= "string" or #targetName == 0 or #targetName > 40 then
+		toast(player, "Pick a player from the CREW roster to invite.")
+		return
+	end
+	if targetName == player.Name then
+		toast(player, "You cannot invite yourself - you already own this contract.")
+		return
+	end
+	local target, targetData = nil, nil
+	for other, od in pairs(playerData) do
+		if other.Name == targetName then target, targetData = other, od end
+	end
+	if not target then toast(player, "No player named " .. targetName .. " here.") return end
+	if targetData.instance then toast(player, target.Name .. " is already on a contract.") return end
+	if targetData.ridingCart then toast(player, target.Name .. " is riding a cart - ask again once they hop off.") return end
+	if targetData.level < inst.def.level then
+		toast(player, string.format("%s needs level %d for %s.", target.Name, inst.def.level, inst.def.name))
+		return
+	end
+	if targetData.coopInvite and tick() < targetData.coopInvite.expires then
+		toast(player, target.Name .. " already has a pending invite.")
+		return
+	end
+	for _, od in pairs(playerData) do
+		if od.coopInvite and od.coopInvite.from == player and tick() < od.coopInvite.expires then
+			toast(player, "You already have an invite out - cancel it first (CREW panel).")
+			return
+		end
+	end
+	local declines = R7.coopDeclines[target]
+	if declines and (declines[player] or 0) > tick() then
+		toast(player, target.Name .. " declined recently - give them "
+			.. math.ceil(declines[player] - tick()) .. "s before re-inviting.")
+		return
+	end
+	local inv = { from = player, fromName = player.Name, inst = inst,
+		expires = tick() + CONFIG.Coop.InviteExpireSeconds }
+	targetData.coopInvite = inv
+	R7.coopExpireSweep(target, inv)
+	toast(player, "Invite sent to " .. target.Name .. ".")
+	toast(target, player.Name .. " invites you to co-op " .. inst.def.name
+		.. " -- ACCEPT or DECLINE within " .. CONFIG.Coop.InviteExpireSeconds
+		.. "s. Pay splits " .. CONFIG.Coop.PaySplit .. ".")
+	broadcastState(target)
+	broadcastState(player)
+end)
+R.CoopCancel.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCoopCancelAt or -9) < 1 then return end
+	d.lastCoopCancelAt = tick()
+	for other, od in pairs(playerData) do
+		if od.coopInvite and od.coopInvite.from == player then
+			od.coopInvite = nil
+			toast(player, "Co-op invite to " .. other.Name .. " cancelled.")
+			toast(other, player.Name .. " cancelled the co-op invite.")
+			broadcastState(other)
+			broadcastState(player)
+			return
+		end
+	end
+	toast(player, "No outgoing co-op invite to cancel.")
+end)
+R.CoopLeave.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCoopLeaveAt or -9) < 1 then return end
+	d.lastCoopLeaveAt = tick()
+	if not CONFIG.coopEnabled() then
+		toast(player, "Co-op is off - this contract is solo (LEAVE saves progress).")
+		return
+	end
+	if not d.instance then toast(player, "You are not on a crew contract.") return end
+	if #CONFIG.coopMemberList(d.instance) <= 1 then
+		toast(player, "Solo crew - LEAVE saves your progress and heads to town.")
+		return
+	end
+	toast(player, "Leaving the crew - heading back to town.")
+	coopDetach(player, false)
+end)
+R.CoopRespond.OnServerEvent:Connect(function(player, accept)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCoopRespondAt or -9) < 0.8 then return end
+	d.lastCoopRespondAt = tick()
+	if type(accept) ~= "boolean" then
+		toast(player, "Use ACCEPT or DECLINE on the co-op invite.")
+		return
+	end
+	local inv = d.coopInvite
+	if not inv then toast(player, "No pending co-op invite.") broadcastState(player) return end
+	d.coopInvite = nil -- one-shot either way
+	if tick() >= inv.expires then
+		toast(player, "That invite expired.")
+		if playerData[inv.from] then broadcastState(inv.from) end
+		broadcastState(player)
+		return
+	end
+	if accept ~= true then
+		R7.coopDeclines[player] = R7.coopDeclines[player] or {}
+		R7.coopDeclines[player][inv.from] = tick() + CONFIG.Coop.DeclineCooldown
+		toast(player, "Invite declined.")
+		if playerData[inv.from] then
+			toast(inv.from, player.Name .. " declined the invite.")
+			broadcastState(inv.from)
+		end
+		broadcastState(player)
+		return
+	end
+	if not CONFIG.coopEnabled() then toast(player, "Co-op is off on this server.") broadcastState(player) return end
+	local inst = inv.inst
+	if not inst or not inst.folder.Parent or inst.finished
+		or not CONFIG.coopIsMember(inst, inv.from) or inst.owner ~= inv.from then
+		toast(player, "That site is gone -- invite cancelled.")
+		broadcastState(player)
+		return
+	end
+	if d.instance then toast(player, "Finish or leave your current contract first.") broadcastState(player) return end
+	if d.ridingCart then toast(player, "Exit the cart first, then accept.") broadcastState(player) return end
+	if d.level < inst.def.level then
+		toast(player, string.format("%s needs level %d (you are %d).", inst.def.name, inst.def.level, d.level))
+		broadcastState(player)
+		return
+	end
+	if #CONFIG.coopMemberList(inst) >= CONFIG.Coop.MaxMembers then
+		toast(player, "That crew is already full.")
+		broadcastState(player)
+		return
+	end
+	removeFromBigQueue(player)
+	inst.members[player] = true
+	local listed = false
+	for _, m in ipairs(inst.memberList) do if m == player then listed = true break end end
+	if not listed then table.insert(inst.memberList, player) end
+	d.instance, d.location, d.combo = inst, "site", 0
+	teleport(player, inst.spawnWorld + Vector3.new(4, 0, 0))
+	toast(player, "Joined " .. inv.fromName .. "'s crew on " .. inst.def.name
+		.. " at " .. string.format("%.0f", instancePct(inst))
+		.. "% mined. Shared backpack/cart -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
+	CONFIG.coopToast(inst, player.Name .. " joined the crew!", player)
+	CONFIG.coopBroadcast(inst)
+end)
+R.Prestige.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if not CONFIG.Prestige.Enabled then toast(player, "Prestige is off on this server.") return end
+	if not remoteGate(player, "prestige", 1) then return end
+	if d.instance then toast(player, "Finish or leave your contract before prestiging.") return end
+	if d.level < CONFIG.Prestige.MinLevel then
+		toast(player, "Prestige needs level " .. CONFIG.Prestige.MinLevel .. " (you are " .. d.level .. ").")
+		return
+	end
+	d.prestige = (d.prestige or 0) + 1
+	d.level, d.xp = 1, 0
+	toast(player, string.format("PRESTIGE %d! Level reset, contract pay +%d%% forever. Gear and coins kept.",
+		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+	savePlayer(player, true)
+	broadcastState(player)
+end)
+
+---------------------------------------------------------------- PLAYERS
+-- Idempotent join init: catch-up loop below + PlayerAdded can both fire
+-- for one player; guard collapses to one load/leaderstats/connection.
+-- (Guard table hung off R7: main-chunk local budget.)
+R7.joiningPlayers = {}
+local function onPlayerAdded(player)
+	if playerData[player] or R7.joiningPlayers[player] then return end
+	R7.joiningPlayers[player] = "joining"
+	local d = defaultData()
+	if store then
+		local ok, saved = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
+		if ok then d = sanitizeSave(saved) end
+	end
+	if R7.joiningPlayers[player] == "left" then R7.joiningPlayers[player] = nil; return end
+	R7.joiningPlayers[player] = nil
+	playerData[player] = d
+	local stats = Instance.new("Folder"); stats.Name = "leaderstats"; stats.Parent = player
+	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Value = d.coins; coins.Parent = stats
+	local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = d.level; level.Parent = stats
+	player.CharacterAdded:Connect(function()
+		if d.ridingCart then CONFIG.cartRideExit(player, false, true) end
+		task.wait(0.2)
+		applyCharacter(player)
+		if d.instance then
+			teleport(player, d.instance.spawnWorld)
+			if d.diedOnce then
+				local hadCombo = (d.combo or 0) > 0
+				d.combo = 0
+				toast(player, "Back at the mine entrance. Backpack and cart kept" ..
+					(hadCombo and ", combo reset." or "."))
+			end
+		else teleport(player, CONFIG.HubSpawn) end
+		d.diedOnce = true
+		broadcastState(player)
+	end)
+	if player.Character then
+		applyCharacter(player)
+		teleport(player, CONFIG.HubSpawn)
+	end
+	task.delay(0.6, function()
+		if not d.seen.welcome then
+			markSeen(player, "welcome")
+			toast(player, "Welcome to Copper Creek! Open CONTRACTS (or hold E at the board) - Coal Creek Quarry is the starter contract.")
+		else
+			local waiting = nil
+			for _, def in ipairs(JOB_DEFS) do
+				local sv = d.savedJobs[def.id]
+				if sv and sv.nodeHp then
+					local mined, total = 0, 0
+					for i = 1, def.nodes do total += def.hp; mined += def.hp - (sv.nodeHp[i] or def.hp) end
+					if mined > 0 then
+						waiting = string.format("%s saved at %.1f%% mined - RESUME it from CONTRACTS.", def.name, mined / total * 100)
+						break
+					end
+				end
+			end
+			toast(player, waiting or "Welcome back to Copper Creek! CONTRACTS board has your work.")
+		end
+		broadcastState(player)
+	end)
+end
+R.RequestState.OnServerEvent:Connect(function(player) -- client self-heal
+	if playerData[player] then broadcastState(player)
+	else task.spawn(onPlayerAdded, player) end
+end)
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
+Players.PlayerRemoving:Connect(function(player)
+	if R7.joiningPlayers[player] then R7.joiningPlayers[player] = "left" end
+	local d = playerData[player]
+	R7.coopDeclines[player] = nil
+	for _, od in pairs(playerData) do
+		if od.coopInvite and od.coopInvite.from == player then od.coopInvite = nil end
+	end
+	for _, row in pairs(R7.coopDeclines) do row[player] = nil end
+	if d and d.ridingCart then CONFIG.cartRideExit(player, false, true) end
+	removeFromBigQueue(player)
+	local freedBig = false
+	if d and d.instance then
+		if not coopDetach(player, true) then
+			freedBig = d.instance.def.tier == "big"
+			snapshotProgress(player)
+			teardownInstance(d.instance)
+			d.instance = nil
+		end
+	end
+	savePlayer(player, true)
+	playerData[player] = nil
+	if freedBig then promoteBigQueue() end
+end)
+
+---------------------------------------------------------------- LOOPS
+-- NPC idle/walk, drips, ring pulse, cave-ins, drill cooling, autosave
+task.spawn(function()
+	local t = 0
+	local seasonalPollAt = 0
+	while true do
+		task.wait(0.12)
+		t += 0.12
+		if t - seasonalPollAt >= 1 then
+			seasonalPollAt = t
+			R7.syncSeasonal() -- live attribute toggle, whole-model cleanup
+			R7.syncSeason2()
+			-- round 8 environment poll: day/night + weather flags.
+			-- Clock itself advances smoothly below; clients apply
+			-- hub/quarry lighting from state.environment (caves keep
+			-- lantern lighting), server drives work-light heads.
+			local function attrBool(name, fallback)
+				local ok, v = pcall(function() return Workspace:GetAttribute(name) end)
+				if ok and type(v) == "boolean" then return v end
+				return fallback
+			end
+			local dn = attrBool("DayNightEnabled", CONFIG.DayNight.Enabled)
+			local wx = attrBool("WeatherEnabled", CONFIG.Weather.Enabled)
+			if dn ~= R8.dayNightOn then
+				R8.dayNightOn = dn
+				if not dn then
+					R8.phase = "day"; R8.phaseApplied = nil; R8.npcSpeed = 1
+					for _, head in ipairs(R8.workLights) do
+						head.Material = Enum.Material.Glass
+						head.Color = rgb(226, 230, 224)
+					end
+					R8.litApplied = false
+				end
+				broadcastAll()
+			end
+			if dn then
+				local ok, pin = pcall(function()
+					return Workspace:GetAttribute("DayNightClock") end)
+				if ok and type(pin) == "number" and pin == pin then
+					R8.clock = math.clamp(pin, CONFIG.DayNight.MinClock,
+						CONFIG.DayNight.MaxClock)
+				end
+			end
+			if wx ~= R8.weatherOn then
+				R8.weatherOn = wx
+				broadcastAll()
+			end
+		end
+		if R8.dayNightOn then
+			local span = CONFIG.DayNight.MaxClock - CONFIG.DayNight.MinClock
+			R8.clock += span / (CONFIG.DayNight.CycleMinutes * 60) * 0.12 * R8.clockDir
+			if R8.clock >= CONFIG.DayNight.MaxClock then
+				R8.clock = CONFIG.DayNight.MaxClock; R8.clockDir = -1
+			elseif R8.clock <= CONFIG.DayNight.MinClock then
+				R8.clock = CONFIG.DayNight.MinClock; R8.clockDir = 1
+			end
+			local clock = R8.clock
+			R8.phase = clock < 8 and "morning" or clock < 17 and "day"
+				or clock < 18.8 and "evening" or "night"
+			if R8.phaseApplied ~= R8.phase then
+				R8.phaseApplied = R8.phase
+				R8.npcSpeed = R8.phase == "night" and 0.45
+					or R8.phase == "evening" and 0.75 or 1
+				broadcastAll() -- clients relight hub/quarry per phase
+			end
+			local lit = clock >= 17.4 or clock <= 7.2
+			if R8.litApplied ~= lit then
+				R8.litApplied = lit
+				for _, head in ipairs(R8.workLights) do
+					head.Material = lit and Enum.Material.Neon or Enum.Material.Glass
+					head.Color = lit and rgb(255, 226, 170) or rgb(226, 230, 224)
+				end
+			end
+		end
+		local ppos = {}
+		for player in pairs(playerData) do
+			local root = hrp(player)
+			if root then table.insert(ppos, root.Position) end
+		end
+		for ni, entry in ipairs(npcs) do
+			local bob = math.sin(t * 2.2 + entry.phase) * 0.07
+			local dx, dz, swing = 0, 0, 0
+			if entry.walk then
+				local w = entry.walk
+				-- round 8 schedule: town walkers slow at dusk/night
+				local cycle = (t * w.speed * (entry.owner and 1 or R8.npcSpeed)
+					+ entry.phase * 0.1) % 2
+				local frac = cycle < 1 and cycle or 2 - cycle
+				dx = (w.x1 + (w.x2 - w.x1) * frac) - entry.home.X
+				dz = (w.z1 + (w.z2 - w.z1) * frac) - entry.home.Z
+				swing = math.sin(t * 5.2 + entry.phase) * 0.32
+				bob = math.abs(math.sin(t * 5.2 + entry.phase)) * 0.14
+			end
+			local cx, cz = entry.home.X + dx, entry.home.Z + dz
+			local nearDist, nearPos = 1e9, nil
+			for _, pp in ipairs(ppos) do
+				local dd = math.sqrt((pp.X - cx) ^ 2 + (pp.Z - cz) ^ 2)
+				if dd < nearDist then nearDist, nearPos = dd, pp end
+			end
+			local reacting = entry.reaction and tick() >= (entry.reactAt or 0) and tick() < (entry.reactionUntil or 0)
+			if not reacting and not entry.walk and nearDist > 200 and (math.floor(t / 0.12) + ni) % 4 ~= 0 then
+				continue -- perf: far idle NPCs at 1/4 rate
+			end
+			if not reacting and nearDist < 11 and tick() - (entry.waveAt or 0) > 14 then
+				entry.waveAt = tick(); entry.reaction = "wave"; entry.reactAt = tick()
+				entry.reactionUntil = tick() + 1.8; reacting = true
+				npcSay(entry, entry.owner and "Hey! Face is looking good."
+					or entry.role == "BunkMiner" and "Off shift? Table's free."
+					or "Hey! Board's got fresh contracts.", 2.8)
+			end
+			if entry.bubble then -- speech bubble near players only, toggle on change
+				local show = entry.sayText and tick() >= (entry.sayAt or 0)
+					and tick() < (entry.sayUntil or 0) and nearDist < 95
+				local key = show and entry.sayText or nil
+				if key ~= entry.sayShown then
+					entry.sayShown = key
+					entry.bubble.Enabled = key ~= nil
+					if key then entry.bubbleLabel.Text = key end
+				end
+			end
+			local kind = reacting and entry.reaction or nil
+			if kind == "cheer" then bob += math.abs(math.sin(t * 9 + entry.phase)) * 0.5 end
+			local lookYaw = 0
+			if nearPos and nearDist < 20 then
+				local want = math.atan2(nearPos.X - cx, nearPos.Z - cz) - math.rad(entry.ry)
+				while want > math.pi do want -= math.pi * 2 end
+				while want < -math.pi do want += math.pi * 2 end
+				lookYaw = math.clamp(want, -0.85, 0.85)
+			end
+			local HEAD = { Head = true, Beard = true, BeardLong = true, EyeL = true, EyeR = true,
+				BrowL = true, BrowR = true, Nose = true, EarL = true, EarR = true,
+				CheekL = true, CheekR = true, SideburnL = true, SideburnR = true,
+				GlassL = true, GlassR = true, GlassBridge = true, HatBrim = true, HatDome = true }
+			for name, part in pairs(entry.parts) do
+				local base = entry.base[name]
+				if base then
+					local rot = 0
+					if name == "LegL" or name == "ArmR" then rot = swing
+					elseif name == "LegR" or name == "ArmL" then rot = -swing end
+					local off = Vector3.new(dx, bob, dz)
+					if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
+						or name == "ArmR" or name == "HandR" or name == "CuffR") then
+						off += Vector3.new(0, 2.2, 0)
+					elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then
+						off += Vector3.new(math.sin(t * 11) * 0.35, 2.1, 0)
+					elseif kind == "wince" and HEAD[name] then
+						off += Vector3.new(math.sin(t * 26) * 0.14, -0.18, 0)
+					end
+					local cf = (base + off) * CFrame.Angles(rot, 0, 0)
+					if HEAD[name] and lookYaw ~= 0 then
+						local center = Vector3.new(cx, cf.Position.Y, cz)
+						cf = (CFrame.new(center) * CFrame.Angles(0, lookYaw, 0)
+							* CFrame.new(-center)) * cf
+					end
+					part.CFrame = cf
+				end
+			end
+		end
+		-- pair chatter: the two street walkers swap lines when they cross
+		do
+			local walkers = {}
+			for _, e2 in ipairs(npcs) do if e2.walk and not e2.owner then table.insert(walkers, e2) end end
+			if #walkers >= 2 then
+				local a, b = walkers[1], walkers[2]
+				local function wpos(e2)
+					local w = e2.walk
+					local cycle = (t * w.speed + e2.phase * 0.1) % 2
+					local frac = cycle < 1 and cycle or 2 - cycle
+					return w.x1 + (w.x2 - w.x1) * frac, w.z1 + (w.z2 - w.z1) * frac
+				end
+				local ax, az = wpos(a); local bx, bz = wpos(b)
+				if (ax - bx) ^ 2 + (az - bz) ^ 2 < 18 * 18 and tick() - (a.chatterAt or 0) > 30 then
+					a.chatterAt = tick(); b.chatterAt = tick()
+					local pairs2 = {
+						{ "Goldmother pay still the best?", "If the roof lets you keep it." },
+						{ "Bunkhouse stove's lit again.", "About time. Cards tonight?" },
+						{ "Assayer raised copper today.", "Then my cart's rolling twice." },
+						{ "Heard dust in chamber three.", "Shore it or run. No third option." },
+					}
+					local pair = pairs2[1 + math.floor(tick() / 30) % #pairs2]
+					npcSay(a, pair[1], 3.6)
+					b.sayText = pair[2]; b.sayAt = tick() + 3.8; b.sayUntil = tick() + 7.4
+				end
+			end
+		end
+		for _, drip in ipairs(drips) do
+			drip.y -= drip.speed * 0.12
+			if drip.y < 0.4 then drip.y = drip.top end
+			local p = drip.part.Position
+			drip.part.CFrame = CFrame.new(p.X, drip.y, p.Z)
+		end
+		for _, inst in ipairs(activeInstances) do
+			for zoneIdx, u in pairs(inst.unstable) do
+				if not inst.shored[zoneIdx] then
+					local warning = inst.warning and inst.warning.zone == zoneIdx
+					local pulse = warning and (0.05 + 0.3 * math.abs(math.sin(t * 9)))
+						or (0.4 + 0.25 * math.sin(t * 2.4))
+					for _, seg in ipairs(u.ring) do seg.Transparency = pulse end
+					for _, gpart in ipairs(u.ghost) do
+						gpart.Transparency = 0.62 + 0.18 * math.sin(t * 3)
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for player, d in pairs(playerData) do
+			if d.drillHeat > 0 and tick() - d.lastDrill > 1.2 then
+				d.drillHeat = math.max(0, d.drillHeat - 22)
+			end
+			local stats = player:FindFirstChild("leaderstats")
+			if stats then
+				local c = stats:FindFirstChild("Coins")
+				local l = stats:FindFirstChild("Level")
+				if c then c.Value = d.coins end
+				if l then l.Value = d.level end
+			end
+		end
+		for player, d in pairs(playerData) do
+			local root = hrp(player)
+			if root and root.Position.Y < -25 then
+				if d.ridingCart then CONFIG.cartRideExit(player, false, true) end
+				teleport(player, d.instance and d.instance.spawnWorld or CONFIG.HubSpawn)
+				toast(player, "Back on solid ground - progress is saved.")
+			end
+		end
+		-- round 6 cart auto-return (OFF default: AutoReturnSeconds=0)
+		if CONFIG.Vehicle.AutoReturnSeconds > 0 then
+			for _, inst in ipairs(activeInstances) do
+				local cart = inst.cart
+				if cart and cart.state == "idle" and not cart.rider and not cart.passenger
+					and cart.idleSince and tick() - cart.idleSince >= CONFIG.Vehicle.AutoReturnSeconds
+					and math.abs(cart.z - inst.stops[1].z) > 2 then
+					cart.state = "called"
+					cart.stopIdx = 1
+					CONFIG.coopToast(inst, "Cart auto-returning to stop 1.")
+					animateCart(inst, inst.originX, inst.stops[1].z, function()
+						cart.state = "idle"
+						cart.idleSince = tick()
+						CONFIG.coopBroadcast(inst)
+					end)
+				end
+			end
+		end
+		-- cave-in scheduler
+		for _, inst in ipairs(activeInstances) do
+			local player = inst.owner
+			local root = hrp(player)
+			local function anyMemberNear(cx, cz, r)
+				for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+					local mr = hrp(m)
+					if mr and math.abs(mr.Position.X - cx) < r and math.abs(mr.Position.Z - cz) < r then
+						return true
+					end
+				end
+				return false
+			end
+			if inst.warning then
+				if not inst.warning.midWarned and tick() >= inst.warning.at - 3.5 then
+					inst.warning.midWarned = true
+					local mc = inst.unstable[inst.warning.zone].center
+					R.SwingFX:FireAllClients(player, Vector3.new(mc.x, 10, mc.z), "warning", inst.def.ore)
+					CONFIG.coopToast(inst, "ROCK IS FALLING -- GET OUT OF THE RED RING NOW!")
+				end
+				if tick() >= inst.warning.at then
+					local zone = inst.warning.zone
+					inst.warning = nil
+					inst.nextCaveIn = tick() + rng:NextNumber(80, 125)
+					inst.perfectsInZone[zone] = 0
+					local c = inst.unstable[zone].center
+					-- falling rock debris
+					setOff(inst.originX, inst.originZ)
+					local prevWorld = world
+					world = inst.folder
+					for i = 1, 9 do
+						rockCluster(inst.folder, c.x - inst.originX + rng:NextNumber(-13, 13),
+							rng:NextNumber(0.6, 2.2), c.z + rng:NextNumber(-13, 13),
+							rng:NextNumber(1.6, 3.2), PALETTE_BY_ORE[inst.def.ore],
+							rng:NextInteger(1, 99999), { count = 6, collide = true })
+					end
+					setOff(0, 0)
+					world = prevWorld
+					R.SwingFX:FireAllClients(player, Vector3.new(c.x, 8, c.z), "cavein", inst.def.ore)
+					local caught = {}
+					for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+						local mr = hrp(m)
+						if mr and math.abs(mr.Position.X - c.x) < 19 and math.abs(mr.Position.Z - c.z) < 19 then
+							table.insert(caught, m)
+						end
+					end
+					if #caught > 0 then
+						-- shared backpack: half lost ONCE total, not per member
+						local lost = math.ceil(inst.backpack / 2)
+						inst.backpack -= lost
+						for _, m in ipairs(caught) do
+							if playerData[m] and playerData[m].ridingCart then
+								CONFIG.cartRideExit(m, false, true)
+							end
+							teleport(m, Vector3.new(c.x, 3.2, c.z + 26))
+							toast(m, string.format(
+								"CAVE-IN! You scrambled out and dropped %d chunks by your feet - pick them back up. Shore that zone up!", lost))
+						end
+						for _ = 1, lost do spawnLooseChunk(inst, Vector3.new(c.x, 1, c.z + 26)) end
+					else
+						CONFIG.coopToast(inst, "The unstable roof came down -- good thing you were clear of it.")
+					end
+						-- buried faces regain a little rock
+					for _, node in ipairs(inst.nodes) do
+						if node.zone == zone and not node.cleared then
+							for _, weak in ipairs(node.weak) do
+								weak.hp = math.min(weak.maxHp, weak.hp + weak.maxHp * 0.15)
+								weak.announced = weak.hp <= 0
+							end
+							node.hp = 0
+							for _, w in ipairs(node.weak) do node.hp += math.max(0, w.hp) end
+							applyNodeVisual(node)
+						end
+					end
+					snapshotProgress(player)
+					CONFIG.coopBroadcast(inst)
+				end
+			elseif tick() >= inst.nextCaveIn then
+				-- pick an unshored unstable zone the player is working
+				local candidates = {}
+				for zoneIdx in pairs(inst.unstable) do
+					if not inst.shored[zoneIdx] then table.insert(candidates, zoneIdx) end
+				end
+				if #candidates == 0 then
+					inst.nextCaveIn = tick() + 60
+				else
+					local zone = candidates[rng:NextInteger(1, #candidates)]
+					local c = inst.unstable[zone].center
+					local near = anyMemberNear(c.x, c.z, 30)
+					local hammered = (inst.perfectsInZone[zone] or 0) >= 6
+					if hammered and not near and not anyMemberNear(c.x, c.z, 48) then
+						-- worked hard but player already left: warn, don't punish empty rock
+					inst.nextCaveIn = tick() + 25
+					toastThrottled(player, "roofHint", "The roof groans over " ..
+						(inst.def.kind == "cave" and "chamber " or "zone ") .. zone ..
+						" - shore it up with timbers before you work it again.")
+				elseif near or hammered then
+						inst.warning = { zone = zone, at = tick() + 7, midWarned = false }
+						npcReact(inst, "wince", 3, "warning")
+					CONFIG.coopToast(inst, "DUST FROM THE ROOF in " ..
+						(inst.def.kind == "cave" and "chamber " or "zone ") .. zone ..
+						" -- CAVE-IN IN 7s! Run toward the entrance, out of the red ring!")
+						R.SwingFX:FireAllClients(player, Vector3.new(c.x, 10, c.z), "warning", inst.def.ore)
+						CONFIG.coopBroadcast(inst)
+					else
+						inst.nextCaveIn = tick() + 18
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.AutosaveInterval)
+		for player, d in pairs(playerData) do
+			if d.instance then snapshotProgress(player) end
+			savePlayer(player, true)
+		end
+	end
+end)
+
+---------------------------------------------------------------- WORLD INIT
+Lighting.ClockTime = 15.2 -- warm afternoon (interior/entry readability pass)
+Lighting.Brightness = 2.2
+Lighting.Ambient = rgb(132, 124, 112) -- warm floor: interiors never read dark
+Lighting.OutdoorAmbient = rgb(140, 134, 126)
+Lighting.FogColor = rgb(196, 178, 158)
+Lighting.FogStart = 260
+Lighting.FogEnd = 780
+Lighting.GlobalShadows = true
+local atmosphere = Instance.new("Atmosphere")
+atmosphere.Density = 0.32
+atmosphere.Offset = 0.25
+atmosphere.Color = rgb(214, 196, 172)
+atmosphere.Decay = rgb(120, 104, 92)
+atmosphere.Glare = 0.35
+atmosphere.Haze = 1.6
+atmosphere.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.55
+bloom.Size = 24
+bloom.Threshold = 0.92
+bloom.Parent = Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Saturation = 0.38 -- DEEP-I vibrant parity -- vibrant palette pass
+cc.Contrast = 0.06
+cc.Brightness = 0.05
+cc.TintColor = rgb(255, 244, 228)
+cc.Parent = Lighting
+local sun = Instance.new("SunRaysEffect")
+sun.Intensity = 0.08
+sun.Spread = 0.7
+sun.Parent = Lighting
+
+---------------------------------------------------------------- R9 SPAWN DENSITY
+-- Spawn-eye already dense centre; flanks/foreground edges were thin.
+-- Pines, lantern posts (emissive, no PointLight), ore cart, fence,
+-- crates/barrels, horizon cabins. Centre lane kept clear. ~220 cap.
+do
+	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
+	for _, t in ipairs({ { -24, 76, 1.15 }, { 26, 78, 1.1 }, { -40, 64, 1.3 }, { 44, 62, 1.25 },
+		{ -34, 92, 1.4 }, { 38, 94, 1.35 } }) do pine(g, t[1], t[2], t[3], 9100 + t[1]) end
+	for _, l in ipairs({ { -13, 70 }, { 15, 70 }, { -20, 52 }, { 30, 52 } }) do
+		box(g, "R9LampPost", 0.55, 8.6, 0.55, l[1], 4.3, l[2], rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
+		box(g, "R9LampArm", 2.4, 0.4, 0.4, l[1] + (l[1] < 0 and 1.1 or -1.1), 8.5, l[2], rgb(70, 52, 36), Enum.Material.Wood)
+		lantern(g, l[1] + (l[1] < 0 and 2.1 or -2.1), 7.3, l[2], false, 8.5)
+	end
+	-- ore cart foreground-left: tub, wheels, rails stub, ore load
+	do
+		local cx, cz = -19, 60
+		box(g, "R9CartTub", 6.4, 2.2, 3.6, cx, 2.2, cz, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true, ry = 18 })
+		box(g, "R9CartRim", 6.8, 0.45, 4.0, cx, 3.45, cz, rgb(70, 52, 36), Enum.Material.Wood, { ry = 18 })
+		for i = 1, 6 do ball(g, "R9CartOre", 1.5, 1.1, 1.4, cx - 2.2 + (i % 3) * 2.2, 3.8, cz - 0.8 + math.floor(i / 3) * 1.6,
+			i % 2 == 0 and rgb(196, 150, 60) or rgb(96, 98, 108), Enum.Material.Rock, { ry = i * 37 }) end
+		for _, wx in ipairs({ -2.3, 2.3 }) do for _, wz in ipairs({ -1.9, 1.9 }) do
+			cyl(g, "R9CartWheel", 0.5, 1.7, cx + wx, 0.85, cz + wz, rgb(52, 44, 38), Enum.Material.Metal, { rx = 90 })
+		end end
+		rails(g, cx - 9, cz + 4.5, cx + 9, cz - 1.5, 0)
+	end
+	for _, c in ipairs({ { 24, 62 }, { 27.4, 62.4 }, { -30, 52 } }) do crate(g, c[1], c[2], 0, 2.8, 14) end
+	barrel(g, 31, 60, 0); barrel(g, -33, 56, 0); barrel(g, 21, 86, 0)
+	for x = -52, 52, 6.5 do -- split-rail fence south, centre gap
+		if math.abs(x) > 9 then box(g, "R9FencePost", 0.6, 3.6, 0.6, x, 1.8, 102, rgb(96, 70, 46), Enum.Material.Wood, { collide = true, rz = (x % 13 == 0) and 4 or -3 }) end
+	end
+	for _, ry in ipairs({ 1.2, 2.6 }) do
+		box(g, "R9FenceRail", 42, 0.4, 0.3, -31, ry, 102, rgb(122, 88, 56), Enum.Material.Wood, { rz = 1.5 })
+		box(g, "R9FenceRail", 42, 0.4, 0.3, 31, ry, 102, rgb(122, 88, 56), Enum.Material.Wood, { rz = -1.5 })
+	end
+	for _, cab in ipairs({ { -96, -128 }, { -30, -136 }, { 110, -124 } }) do
+		box(g, "R9Cabin", 24, 11, 17, cab[1], 5.5, cab[2], rgb(140, 104, 76), Enum.Material.WoodPlanks, { collide = true })
+		wedge(g, "R9CabinRoof", 27, 6, 20, cab[1], 14, cab[2], rgb(96, 64, 48), Enum.Material.WoodPlanks, {})
+		for _, wx in ipairs({ -7, 0, 7 }) do box(g, "R9CabinWindow", 3.2, 3.8, 0.3, cab[1] + wx, 6, cab[2] + 8.65,
+			rgb(255, 220, 150), Enum.Material.Glass, { shadow = false, decor = true }) end
+	end
+end
+
+
+do -- R9 iter2: foreground-right barrels/crates + JOBS signpost
+	local g = Instance.new("Model"); g.Name = "SpawnDensityR9b"; g.Parent = world
+	barrel(g, 19, 72, 0); barrel(g, 21.6, 73.5, 0); crate(g, 17, 75, 0, 2.8, -12)
+	box(g, "R9SignPost", 0.55, 8.4, 0.55, -8, 4.2, 56, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	sign(g, "JOBS ->", 9, 2.2, -8, 7.8, 56, 0, rgb(96, 70, 44), rgb(250, 232, 190))
+end
+
+
+---------------------------------------------------------------- DETAIL WAVE D1 (2026-12-31 worker D)
+-- Vibrant spawn/street dressing: striped shop awnings, flower beds,
+-- sample stall, pennant strings, gem planters. All non-collidable,
+-- query=false so dressing never eats a click or blocks a walk lane.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD1"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	local function awningRow(cx, cz, width, colA, colB)
+		local n = math.floor(width / 2.2)
+		for i = 0, n - 1 do
+			box(g, "D1Awning", 2.25, 0.3, 6.8, cx - width / 2 + 1.1 + i * 2.2, 9.2, cz,
+				i % 2 == 0 and colA or colB, Enum.Material.Fabric,
+				{ rx = 16, shadow = false, decor = true, query = false })
+			ball(g, "D1AwningScallop", 2.1, 1.0, 0.5, cx - width / 2 + 1.1 + i * 2.2, 8.25, cz + 3.25,
+				i % 2 == 0 and colA or colB, Enum.Material.Fabric, D)
+		end
+		for _, s in ipairs({ -1, 1 }) do
+			cyl(g, "D1AwningPole", 8.4, 0.42, cx + s * (width / 2 - 0.4), 4.2, cz + 3.1,
+				rgb(96, 66, 40), Enum.Material.Wood, D)
+		end
+	end
+	awningRow(-34, 15.5, 24, rgb(230, 90, 60), rgb(255, 248, 232)) -- outfitters
+	awningRow(34, 12.5, 22, rgb(26, 150, 150), rgb(255, 248, 232)) -- assayer
+	-- flower beds flanking the spawn lane (soil mound, stems, blooms)
+	local bloomCols = { rgb(255, 90, 120), rgb(255, 190, 40), rgb(150, 100, 255),
+		rgb(255, 120, 60), rgb(90, 200, 255) }
+	for bi, bed in ipairs({ { -12.5, 53 }, { -14, 43 }, { 23, 53 }, { 25, 43 }, { -13, 70 }, { 24, 70 } }) do
+		cyl(g, "D1BedSoil", 0.7, 6.4, bed[1], 0.35, bed[2], rgb(92, 64, 42), Enum.Material.Ground, D)
+		cyl(g, "D1BedRim", 0.9, 6.9, bed[1], 0.3, bed[2], rgb(150, 116, 78), Enum.Material.WoodPlanks, D)
+		for i = 1, 9 do
+			local a = i / 9 * math.pi * 2 + bi
+			local fx, fz = bed[1] + math.cos(a) * 2.1, bed[2] + math.sin(a) * 2.1
+			cyl(g, "D1Stem", 1.5, 0.16, fx, 1.15, fz, rgb(52, 140, 70), Enum.Material.Grass, D)
+			ball(g, "D1Bloom", 0.95, 0.8, 0.95, fx, 2.0, fz, bloomCols[(i + bi) % 5 + 1],
+				Enum.Material.SmoothPlastic, D)
+			ball(g, "D1Leaf", 1.1, 0.5, 0.7, fx + 0.5, 1.0, fz, rgb(70, 170, 90), Enum.Material.Grass, D)
+		end
+		ball(g, "D1BloomCore", 1.3, 1.0, 1.3, bed[1], 2.2, bed[2], bloomCols[bi % 5 + 1],
+			Enum.Material.SmoothPlastic, D)
+	end
+	-- ore-sample stall, left flank of the lane
+	do
+		local sx, sz = -21.5, 39
+		for _, px in ipairs({ sx - 5, sx + 5 }) do
+			cyl(g, "D1StallPole", 8.6, 0.5, px, 4.3, sz + 2.4, rgb(96, 66, 40), Enum.Material.Wood, D)
+			cyl(g, "D1StallPole", 8.6, 0.5, px, 4.3, sz - 2.4, rgb(96, 66, 40), Enum.Material.Wood, D)
+		end
+		for i = 0, 5 do
+			box(g, "D1StallCanopy", 2.0, 0.3, 7.2, sx - 5 + i * 2.0, 9.0, sz,
+				i % 2 == 0 and rgb(255, 170, 40) or rgb(255, 248, 232), Enum.Material.Fabric,
+				{ rx = 12, shadow = false, decor = true, query = false })
+		end
+		box(g, "D1StallCounter", 11, 0.5, 4.4, sx, 2.2, sz, rgb(196, 132, 72), Enum.Material.WoodPlanks, D)
+		box(g, "D1StallFront", 11, 2.0, 0.4, sx, 1.1, sz + 2.1, rgb(150, 104, 62), Enum.Material.WoodPlanks, D)
+		for i, kind in ipairs({ "coal", "copper", "gold", "gem" }) do
+			oreChunkModel(g, kind, sx - 3.9 + i * 2.6, 2.9, sz, 1.15, 9700 + i)
+		end
+		sign(g, "ORE SAMPLES", 8, 1.8, sx, 6.6, sz + 2.7, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	end
+	-- pennant strings across the street + spawn lane
+	for _, row in ipairs({ { -22, 22, 34, 13 }, { -14, 20, 52, 12.6 } }) do
+		for i = 0, 12 do
+			local t = i / 12
+			local x = row[1] + (row[2] - row[1]) * t
+			local y = row[4] - math.sin(t * math.pi) * 1.6
+			wedge(g, "D1Pennant", 1.15, 1.55, 0.14, x, y - 1.0, row[3],
+				bloomCols[i % 5 + 1], Enum.Material.Fabric,
+				{ rx = 180, ry = 90, shadow = false, decor = true, query = false })
+			if i < 12 then
+				local t2 = (i + 0.5) / 12
+				box(g, "D1PennantRope", (row[2] - row[1]) / 12, 0.09, 0.09,
+					row[1] + (row[2] - row[1]) * t2, row[4] - math.sin(t2 * math.pi) * 1.6, row[3],
+					rgb(70, 54, 38), Enum.Material.Fabric, D)
+			end
+		end
+	end
+	-- gem crystal planters flanking the spawn arch
+	for _, px in ipairs({ -14.5, 14.5 }) do
+		cyl(g, "D1Planter", 1.6, 4.6, px, 0.8, 68, rgb(120, 92, 64), Enum.Material.WoodPlanks, D)
+		for i = 1, 5 do
+			local a = i / 5 * math.pi * 2
+			wedge(g, "D1Crystal", 0.9, 2.6 + (i % 3) * 0.7, 0.9,
+				px + math.cos(a) * 1.1, 2.4, 68 + math.sin(a) * 1.1,
+				i % 2 == 0 and rgb(90, 230, 255) or rgb(190, 120, 255), Enum.Material.Neon,
+				{ ry = i * 40, rz = (i % 2 == 0 and 14 or -14), shadow = false, decor = true, query = false, noJitter = true })
+		end
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE D2 (worker D)
+-- D1 render critique fixes are in D1 block edits; D2 = bright assayer
+-- interior (posters/shelf/lanterns/rug/plant) + horizon water tower,
+-- windmill, street flower scatter + puddles. Non-collidable decor.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD2"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	-- assayer interior: back wall z=-10.6, room x 19..49, z -11..11
+	for i, px in ipairs({ 24, 34, 44 }) do
+		box(g, "D2PosterFrame", 5.2, 6.4, 0.25, px, 6.6, -10.35, rgb(96, 66, 40), Enum.Material.Wood, D)
+		box(g, "D2Poster", 4.5, 5.7, 0.3, px, 6.6, -10.3,
+			({ rgb(255, 240, 210), rgb(210, 240, 235), rgb(255, 226, 200) })[i], Enum.Material.SmoothPlastic, D)
+		wedge(g, "D2PosterGem", 2.0, 2.6, 0.35, px, 7.2, -10.1,
+			({ rgb(90, 230, 255), rgb(255, 190, 40), rgb(190, 120, 255) })[i], Enum.Material.Neon,
+			{ rz = 45, shadow = false, decor = true, query = false, noJitter = true })
+		box(g, "D2PosterBar", 3.4, 0.5, 0.35, px, 4.6, -10.1, rgb(70, 54, 38), Enum.Material.Wood, D)
+	end
+	for i, pz in ipairs({ -6, 1, 8 }) do -- left wall posters
+		box(g, "D2SideFrame", 0.25, 5.6, 4.6, 19.7, 6.4, pz, rgb(96, 66, 40), Enum.Material.Wood, D)
+		box(g, "D2SidePoster", 0.3, 4.9, 3.9, 19.75, 6.4, pz,
+			({ rgb(255, 226, 200), rgb(220, 245, 215), rgb(255, 240, 210) })[i], Enum.Material.SmoothPlastic, D)
+		ball(g, "D2SideOre", 0.4, 1.7, 1.7, 19.95, 6.9, pz,
+			({ rgb(255, 170, 40), rgb(90, 200, 120), rgb(90, 180, 255) })[i], Enum.Material.Neon, D)
+	end
+	-- shelf with sample jars, right back corner
+	for lvl = 0, 2 do
+		box(g, "D2Shelf", 9, 0.35, 1.8, 43.5, 3.2 + lvl * 2.4, -9.6, rgb(150, 104, 62), Enum.Material.WoodPlanks, D)
+		for j = 0, 4 do
+			cyl(g, "D2Jar", 1.5, 1.0, 40.2 + j * 1.7, 4.15 + lvl * 2.4, -9.6,
+				rgb(210, 235, 240), Enum.Material.Glass, { transp = 0.35, shadow = false, decor = true, query = false })
+			ball(g, "D2JarOre", 0.7, 0.6, 0.7, 40.2 + j * 1.7, 3.85 + lvl * 2.4, -9.6,
+				({ rgb(60, 60, 66), rgb(200, 120, 60), rgb(255, 190, 40), rgb(90, 230, 255), rgb(190, 120, 255) })[(j + lvl) % 5 + 1],
+				Enum.Material.Neon, D)
+			cyl(g, "D2JarLid", 0.25, 1.1, 40.2 + j * 1.7, 5.0 + lvl * 2.4, -9.6,
+				rgb(196, 64, 52), Enum.Material.Metal, D)
+		end
+	end
+	-- colourful paper lanterns (emissive, no PointLight) + cords
+	for i, lx in ipairs({ 25, 31, 37, 43 }) do
+		cyl(g, "D2LanternCord", 2.2, 0.09, lx, 11.2, -3, rgb(50, 40, 32), Enum.Material.Fabric, D)
+		ball(g, "D2PaperLantern", 1.5, 1.3, 1.5, lx, 9.6, -3,
+			({ rgb(255, 120, 90), rgb(255, 200, 80), rgb(110, 220, 170), rgb(120, 190, 255) })[i],
+			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true, transp = 0.12 })
+	end
+	for _, px in ipairs({ 21.5, 46.5 }) do
+		cyl(g, "D2PlantPot", 1.8, 2.2, px, 0.9, 8.5, rgb(200, 100, 60), Enum.Material.Concrete, D)
+		for i = 1, 6 do
+			local a = i / 6 * math.pi * 2
+			wedge(g, "D2PlantLeaf", 0.7, 2.6, 0.25, px + math.cos(a) * 0.8, 2.8, 8.5 + math.sin(a) * 0.8,
+				rgb(60, 180, 100), Enum.Material.Grass,
+				{ ry = math.deg(a), rz = 24, shadow = false, decor = true, query = false })
+		end
+	end
+	box(g, "D2WainscotStripe", 29, 0.5, 0.2, 34, 3.4, -10.45, rgb(26, 150, 150), Enum.Material.Wood, D)
+	-- horizon: water tower (left) + windmill (right), pennant caps
+	do
+		local tx, tz = -118, -92
+		for _, s in ipairs({ -1, 1 }) do for _, t in ipairs({ -1, 1 }) do
+			cyl(g, "D2TowerLeg", 30, 1.1, tx + s * 6, 15, tz + t * 6, rgb

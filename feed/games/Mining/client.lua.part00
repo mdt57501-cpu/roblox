@@ -1,0 +1,1959 @@
+--!nonstrict
+--[[
+	Mining Simulator -- CLIENT (LocalScript, StarterPlayerScripts)
+	Weak-point pickaxe verb: aim the mouse at a glowing crack,
+	HOLD Left Mouse/touch to run the power meter, RELEASE in the gold
+	sweet zone for a PERFECT chunk-cracking hit. Click ore chunks
+	to pick them up, click the cart to load/send it. Drill = hold
+	Left Mouse on a crack when owned. Hold E at board/shop/exit.
+	Lighting follows location: warm dusk hub, bright quarry,
+	dark foggy cave. No external asset IDs.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local remotes = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+	-- Duplicate folders (stale place / script re-run) made
+	-- WaitForChild bind the wrong one and state never arrived.
+	-- Poll briefly for the folder holding every required remote;
+	-- fall back to the most complete one seen.
+	local required = { "Swing", "DrillTick", "PickupOre", "DepositOre", "SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }
+	local deadline = os.clock() + 15
+	local best, bestScore, polls = nil, -1, 0
+	while true do
+		polls += 1
+		for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+			if c.Name == "Remotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+		-- Complete folder: bind now. Folder with the state remote
+		-- but missing optional remotes: brief grace for a more
+		-- complete duplicate to replicate, then bind (server reuses
+		-- and tops up this folder; never stall the HUD on optionals).
+		if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
+		if polls >= 4 and best and best:FindFirstChild("StateUpdate") then break end
+		if not best then break end -- no folder yet: WaitForChild below does the waiting (server singleton)
+		task.wait(0.25)
+	end
+	if best and not best.Parent then
+		-- chosen folder was destroyed by server dedupe: rescan once
+		best, bestScore = nil, -1
+		for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+			if c.Name == "Remotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+	end
+	return best or ReplicatedStorage:WaitForChild("Remotes")
+end)()
+local R = {}
+for _, name in ipairs({ "Swing", "DrillTick", "PickupOre", "DepositOre",
+	"SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob",
+	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }) do
+	R[name] = remotes:WaitForChild(name)
+end
+
+local state = nil
+local charging = false
+local chargeStart = 0
+local chargePower = 0
+local swingCooldownUntil = 0
+local drilling = false
+local lastDrillSend = 0
+local hover = nil -- {kind="weak"|"chunk"|"cart", nodeId, weakIdx, chunkId, aim, pos}
+
+---------------------------------------------------------------- GUI HELPERS
+local gui = Instance.new("ScreenGui")
+gui.Name = "MiningGui"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false -- R9 explicit: HUD sits below Roblox topbar
+gui.Parent = player:WaitForChild("PlayerGui")
+local rootFrame = Instance.new("Frame")
+rootFrame.Name = "Root"; rootFrame.Size = UDim2.fromScale(1, 1)
+rootFrame.BackgroundTransparency = 1; rootFrame.BorderSizePixel = 0
+rootFrame.Parent = gui
+local uiScale = Instance.new("UIScale"); uiScale.Parent = rootFrame
+local function applyUiScale(s)
+	uiScale.Scale = s
+	rootFrame.Size = UDim2.fromScale(1 / s, 1 / s) -- counter-scale: scale-pos children stay on-screen
+end
+gui = rootFrame
+local textScale, reducedFx, highContrast = 1, false, false -- accessibility (persisted)
+local reducedMotion, promptDisplay = false, "both" -- round 8 (persisted)
+local weatherOn = false -- round 8 rain/dust flag from state
+local R8C = { weatherDrops = {}, envClockAt = 0 } -- round 8 state in one local (register headroom)
+
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+---------------------------------------------------------------- SOUND HOOKS
+-- Central sound config, every id EMPTY on purpose (no external
+-- assets ship). Paste a full sound asset string into id to enable;
+-- empty = silent no-op. Volume/mute persist server-side.
+local SOUND_CONFIG = {
+	verb = { swing = { id = "", vol = 0.7 }, perfect = { id = "", vol = 0.95 },
+		good = { id = "", vol = 0.75 }, glance = { id = "", vol = 0.6 },
+		drill = { id = "", vol = 0.55 }, pickup = { id = "", vol = 0.7 },
+		cart = { id = "", vol = 0.8 } },
+	ui = { click = { id = "", vol = 0.5 }, panel = { id = "", vol = 0.5 } },
+	ambient = { hub = { id = "", vol = 0.35, loop = true },
+		quarry = { id = "", vol = 0.3, loop = true },
+		cave = { id = "", vol = 0.3, loop = true } },
+	success = { finish = { id = "", vol = 1.0 }, cavein = { id = "", vol = 1.0 },
+		warning = { id = "", vol = 0.85 } },
+}
+local soundVol, soundMuted = 0.8, false
+local liveSounds, ambientSound, ambientKind = 0, nil, nil
+local function playSound(cat, name)
+	local cfg = SOUND_CONFIG[cat] and SOUND_CONFIG[cat][name]
+	if not cfg or cfg.id == "" or soundMuted or soundVol <= 0 then return false end
+	if liveSounds >= 6 then return false end
+	local snd = Instance.new("Sound")
+	snd.SoundId = cfg.id
+	snd.Volume = math.clamp((cfg.vol or 0.7) * soundVol, 0, 1)
+	snd.Looped = cfg.loop == true
+	snd.Parent = game:GetService("SoundService")
+	liveSounds += 1
+	snd:Play()
+	task.delay(4, function() liveSounds -= 1; snd:Destroy() end)
+	return true
+end
+local function setAmbient(kind)
+	if ambientKind == kind then return end
+	ambientKind = kind
+	if ambientSound then ambientSound:Stop(); ambientSound:Destroy(); ambientSound = nil end
+	local cfg = SOUND_CONFIG.ambient[kind]
+	if not cfg or cfg.id == "" or soundMuted then return end
+	ambientSound = Instance.new("Sound")
+	ambientSound.SoundId = cfg.id
+	ambientSound.Volume = math.clamp(cfg.vol * soundVol, 0, 1)
+	ambientSound.Looped = true
+	ambientSound.Parent = game:GetService("SoundService")
+	ambientSound:Play()
+end
+local PANEL = rgb(38, 32, 28)
+local PANEL2 = rgb(54, 45, 38)
+local GOLD = rgb(245, 196, 84)
+local CREAM = rgb(246, 236, 214)
+local MUTED = rgb(196, 182, 160)
+
+local function frame(parent, x, y, w, h, color, transp)
+	local f = Instance.new("Frame")
+	f.Position = UDim2.new(x, 0, y, 0)
+	f.Size = UDim2.new(w, 0, h, 0)
+	f.BackgroundColor3 = color or PANEL
+	f.BackgroundTransparency = transp or 0.08
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = f
+	local grad = Instance.new("UIGradient") -- glossy gradient pill sheen
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1.42, 1.42, 1.42)),
+		ColorSequenceKeypoint.new(0.45, Color3.new(1.05, 1.05, 1.05)),
+		ColorSequenceKeypoint.new(1, Color3.new(0.60, 0.60, 0.60)) })
+	grad.Rotation = 90
+	grad.Parent = f
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = rgb(24, 18, 14); stroke.Thickness = 2.6
+	stroke.Parent = f
+	-- Themed gloss (panel family): seeded crystal/gem motif per panel,
+	-- never the same cap twice (Bobby: no uniform sheen).
+	local baseCol = color or PANEL
+	local seed = math.floor(baseCol.R * 255) + math.floor(baseCol.G * 149) + math.floor(baseCol.B * 71)
+		+ math.floor((x or 0) * 100) + math.floor((y or 0) * 37)
+	grad.Rotation = 90 -- vertical gloss; crystal/nugget/lantern motifs carry the shine
+	local function shape(sx, sy, px, py, col, transp)
+		local g = Instance.new("Frame")
+		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
+		g.Position = UDim2.new(px, 0, py, 0); g.Size = UDim2.new(sx, 0, sy, 0)
+		g.BackgroundColor3 = col; g.BackgroundTransparency = transp
+		g.BorderSizePixel = 0; g.ZIndex = (f.ZIndex or 1) + 1; g.Parent = f
+		local gc = Instance.new("UICorner"); gc.CornerRadius = UDim.new(0.5, 0); gc.Parent = g
+	end
+	local j = (seed % 8) / 100
+	if seed % 3 == 0 then -- crystal shards rising at top-left
+		shape(0.05, 0.34, 0.05 + j, 0.06, rgb(190, 240, 255), 0.55)
+		shape(0.04, 0.24, 0.11 + j, 0.12, rgb(255, 240, 200), 0.6)
+		shape(0.03, 0.16, 0.16 + j, 0.18, rgb(190, 240, 255), 0.65)
+	elseif seed % 3 == 1 then -- gold nugget dots
+		shape(0.07, 0.16, 0.84 - j, 0.08, rgb(255, 220, 130), 0.5)
+		shape(0.05, 0.11, 0.74 - j, 0.20, rgb(255, 240, 190), 0.6)
+		shape(0.04, 0.09, 0.90 - j, 0.26, rgb(255, 220, 130), 0.65)
+	else -- lantern glow: dot + halo dash
+		shape(0.09, 0.20, 0.07 + j, 0.08, rgb(255, 205, 110), 0.45)
+		shape(0.22, 0.08, 0.18 + j, 0.14, rgb(255, 235, 190), 0.65)
+	end
+	return f
+end
+-- striped awning header for shop-style panels (reference bar)
+function R8C.awning(parent, colA, colB)
+	for i = 0, 11 do
+		local seg = Instance.new("Frame")
+		seg.Position = UDim2.new(i / 12, 0, 0, 0)
+		seg.Size = UDim2.new(1 / 12, 1, 0.052, 0)
+		seg.BackgroundColor3 = i % 2 == 0 and colA or colB
+		seg.BorderSizePixel = 0
+		seg.ZIndex = parent.ZIndex + 1
+		seg.Parent = parent
+		local sc = Instance.new("Frame") -- scallop
+		sc.AnchorPoint = Vector2.new(0.5, 0.5)
+		sc.Position = UDim2.new(0.5, 0, 1, 0)
+		sc.Size = UDim2.new(1, 0, 0, 14)
+		sc.BackgroundColor3 = seg.BackgroundColor3
+		sc.BorderSizePixel = 0
+		sc.ZIndex = seg.ZIndex
+		sc.Parent = seg
+		local cc = Instance.new("UICorner")
+		cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = sc
+	end
+end
+local function label(parent, text, x, y, w, h, size, color, align)
+	local l = Instance.new("TextLabel")
+	l.Position = UDim2.new(x, 0, y, 0)
+	l.Size = UDim2.new(w, 0, h, 0)
+	l.BackgroundTransparency = 1
+	l.Text = text
+	l.TextColor3 = color or CREAM
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = size or 16
+	l.TextXAlignment = align or Enum.TextXAlignment.Left
+	l.TextYAlignment = Enum.TextYAlignment.Center
+	l.TextWrapped = true
+	l.TextStrokeTransparency = 0.35; l.TextStrokeColor3 = rgb(24, 18, 14)
+	local ls = Instance.new("UIStroke") -- bold outline
+	ls.Color = rgb(24, 18, 14); ls.Thickness = 1.3; ls.Transparency = 0.45; ls.Parent = l
+	l.Parent = parent
+	return l
+end
+local function button(parent, text, x, y, w, h, color, fn)
+	local b = Instance.new("TextButton")
+	b.Position = UDim2.new(x, 0, y, 0)
+	b.Size = UDim2.new(w, 0, h, 0)
+	b.BackgroundColor3 = color or PANEL2
+	b.TextColor3 = CREAM
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 16
+	b.Text = text
+	b.BorderSizePixel = 0
+	b.AutoButtonColor = true
+	b.TextStrokeTransparency = 0.12
+	b.TextStrokeColor3 = rgb(20, 14, 10)
+	b.Parent = parent
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0) -- glossy pill
+	corner.Parent = b
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1.5, 1.5, 1.5)),
+		ColorSequenceKeypoint.new(0.45, Color3.new(1.08, 1.08, 1.08)),
+		ColorSequenceKeypoint.new(1, Color3.new(0.55, 0.55, 0.55)) })
+	grad.Rotation = 90
+	grad.Parent = b
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = rgb(24, 18, 14)
+	stroke.Thickness = 3
+	stroke.Parent = b
+	-- Themed gloss (button family): seeded by label -- gem facet band,
+	-- nuggets, crystal shards, or lantern dot. No identical sheen.
+	local seed = 0
+	for i = 1, #text do seed += string.byte(text, i) * (i + 1) end
+	grad.Rotation = 90 -- vertical pill gloss; gem/nugget/crystal motifs carry the shine, no diagonal streak
+	local function shape(sx, sy, px, py, col, transp)
+		local g = Instance.new("Frame")
+		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
+		g.Position = UDim2.new(px, 0, py, 0); g.Size = UDim2.new(sx, 0, sy, 0)
+		g.BackgroundColor3 = col; g.BackgroundTransparency = transp
+		g.BorderSizePixel = 0; g.ZIndex = (b.ZIndex or 1) + 1; g.Parent = b
+		local gc = Instance.new("UICorner"); gc.CornerRadius = UDim.new(0.5, 0); gc.Parent = g
+	end
+	local j = (seed % 9) / 100
+	local variant = seed % 4
+	if variant == 0 then -- gem facet band
+		shape(0.44 + j, 0.15, 0.10 + j, 0.08, rgb(200, 245, 255), 0.58)
+		shape(0.07, 0.16, 0.60 + j, 0.10, rgb(255, 255, 255), 0.55)
+	elseif variant == 1 then -- gold nuggets
+		shape(0.10, 0.24, 0.06 + j, 0.08, rgb(255, 222, 130), 0.48)
+		shape(0.07, 0.16, 0.17 + j, 0.20, rgb(255, 242, 195), 0.58)
+		shape(0.05, 0.12, 0.25 + j, 0.08, rgb(255, 222, 130), 0.62)
+	elseif variant == 2 then -- crystal shards, right
+		shape(0.05, 0.36, 0.86 - j, 0.05, rgb(185, 238, 255), 0.52)
+		shape(0.04, 0.25, 0.79 - j, 0.13, rgb(255, 240, 205), 0.6)
+	else -- lantern glow dot + dash
+		shape(0.12, 0.28, 0.80 - j, 0.07, rgb(255, 208, 115), 0.45)
+		shape(0.26, 0.09, 0.48 - j, 0.15, rgb(255, 238, 195), 0.64)
+	end
+	if fn then b.MouseButton1Click:Connect(fn) end
+	return b
+end
+
+local buildPickaxe, pickTierKey -- R9 forward (tier rebuild from state handler)
+-- top bar
+local topBar = frame(gui, 0.5, 0.012, 0.62, 0.052, PANEL, 0.12)
+topBar.AnchorPoint = Vector2.new(0.5, 0)
+local topLabel = label(topBar, "Copper Creek Mining Co.", 0.02, 0, 0.96, 1, 17, CREAM,
+	Enum.TextXAlignment.Center)
+topLabel.Visible = false -- replaced by currency pills below
+R8C.pillLabels = {}
+for i, spec in ipairs({ { "coin", rgb(245, 196, 84) }, { "level", rgb(64, 150, 235) },
+		{ "timber", rgb(150, 104, 62) }, { "pick", rgb(120, 84, 190) } }) do
+	local pill = frame(topBar, 0.012 + (i - 1) * 0.248, 0.14, 0.232, 0.72, spec[2], 0.05)
+	local dot = frame(pill, 0.03, 0.18, 0.14, 0.64, rgb(255, 248, 220), 0)
+	local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(0.5, 0); dc.Parent = dot
+	label(dot, ({ "$", "\u{2605}", "\u{25A0}", "\u{25C6}" })[i], 0, 0, 1, 1, 14, rgb(84, 54, 8),
+		Enum.TextXAlignment.Center) -- shaded icon glyph on glossy disc
+	R8C.pillLabels[spec[1]] = label(pill, "", 0.19, 0, 0.79, 1, 15, rgb(255, 250, 238),
+		Enum.TextXAlignment.Left)
+	R8C.pillLabels[spec[1]].TextStrokeTransparency = 0.45
+end
+-- objective line
+local objBar = frame(gui, 0.5, 0.07, 0.62, 0.064, Color3.fromRGB(36, 104, 216), 0.05) -- chunky tutorial card -- R9 taller: long queue objective wraps 2 lines, not cut
+objBar.AnchorPoint = Vector2.new(0.5, 0)
+R8C.stepChip = frame(objBar, 0.008, 0.16, 0.085, 0.68, rgb(255, 170, 40), 0)
+R8C.stepLabel = label(R8C.stepChip, "STEP 1", 0, 0, 1, 1, 13, rgb(70, 40, 6),
+	Enum.TextXAlignment.Center)
+local objLabel = label(objBar, "Pick a contract on the board.", 0.10, 0, 0.89, 1, 15, GOLD,
+	Enum.TextXAlignment.Center)
+objLabel.TextStrokeTransparency = 0.4
+-- progress bar
+local progBg = frame(gui, 0.5, 0.142, 0.5, 0.02, rgb(24, 20, 18), 0.15) -- R9 below taller objective
+progBg.AnchorPoint = Vector2.new(0.5, 0)
+local progFill = frame(progBg, 0, 0, 0, 1, GOLD, 0)
+progBg.Visible = false
+
+-- side buttons
+local jobsBtn = button(gui, "TAKE A JOB", 0.012, 0.16, 0.115, 0.055, rgb(34, 158, 92)) -- R9 labeled JOBS (panel still MINING CONTRACTS), always visible
+local shopBtn = button(gui, "\u{25CF} SHOP", 0.012, 0.225, 0.115, 0.055, rgb(206, 102, 26))
+local finishBtn = button(gui, "\u{2605} FINISH", 0.012, 0.29, 0.115, 0.055, rgb(34, 158, 92))
+local leaveBtn = button(gui, "LEAVE", 0.012, 0.355, 0.115, 0.055, rgb(196, 64, 52))
+local sendBtn = button(gui, "\u{25B2} SEND CART", 0.873, 0.16, 0.115, 0.055, rgb(206, 140, 26))
+local beamBtn = button(gui, "\u{25A0} SHORE UP", 0.873, 0.225, 0.115, 0.055, rgb(26, 150, 150))
+-- round 5 ride HUD: speed + station + mobile pedals (visible riding)
+local rideBar = frame(gui, 0.5, 0.905, 0.56, 0.06, PANEL, 0.08)
+rideBar.AnchorPoint = Vector2.new(0.5, 0)
+rideBar.Visible = false
+local rideLabel = label(rideBar, "0 studs/s", 0.02, 0, 0.72, 1, 17, GOLD, Enum.TextXAlignment.Center)
+local rideExitBtn = button(rideBar, "EXIT", 0.76, 0.12, 0.22, 0.76, rgb(140, 60, 40))
+rideExitBtn.Name = "RideExitBtn"
+local rideTouch = { fwd = false, rev = false, brake = false }
+local rideExitRequested = false
+rideExitBtn.MouseButton1Click:Connect(function() rideExitRequested = true end)
+local function pedal(name, text, x, y, color, flag)
+	local b = button(gui, text, x, y, 0.11, 0.11, color)
+	b.Name = name
+	b.Visible = false
+	b.InputBegan:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
+			rideTouch[flag] = true
+			b.BackgroundTransparency = 0.35
+		end
+	end)
+	b.InputEnded:Connect(function(input)
+		local t = input.UserInputType
+		if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
+			rideTouch[flag] = false
+			b.BackgroundTransparency = 0
+		end
+	end)
+	return b
+end
+local rideFwdBtn = pedal("RideFwdBtn", "TO TIPPLE", 0.865, 0.83, rgb(20, 120, 66), "fwd")
+local rideRevBtn = pedal("RideRevBtn", "DEEP", 0.025, 0.83, rgb(96, 70, 44), "rev")
+local rideBrakeBtn = pedal("RideBrakeBtn", "BRAKE", 0.865, 0.70, rgb(150, 60, 40), "brake")
+local function riding()
+	return state ~= nil and state.job ~= nil and state.job.cartRide ~= nil
+		and state.job.cartRide.riding == true
+end
+local pushToastRef = nil
+local settingsBtn = button(gui, "SETTINGS", 0.873, 0.29, 0.115, 0.055, rgb(72, 110, 180))
+R8C.trophyBtn = button(gui, "\u{2605} TROPHIES", 0.873, 0.42, 0.115, 0.055, rgb(190, 132, 26))
+R8C.trophyBtn.Name = "TrophyBtn"
+-- Round 7 co-op UI (flag OFF = hidden): CREW opens a roster panel
+-- (named invite, eligibility reasons, cancel, leave crew); incoming
+-- invites get ACCEPT / DECLINE banner with live countdown.
+local coopBtn = button(gui, "CO-OP CREW", 0.012, 0.42, 0.115, 0.055, rgb(64, 130, 220))
+coopBtn.Name = "CoopBtn"; coopBtn.Visible = false
+local crewPanel = frame(gui, 0.5, 0.5, 0.44, 0.74, PANEL, 0.03)
+crewPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+crewPanel.Name = "CrewPanel"; crewPanel.Visible = false
+label(crewPanel, "CO-OP CREW - invite players, pay splits equally", 0.05, 0.015, 0.72, 0.07, 19, GOLD)
+local crewClose = button(crewPanel, "X", 0.86, 0.015, 0.11, 0.07, rgb(118, 74, 60))
+crewClose.MouseButton1Click:Connect(function() crewPanel.Visible = false; if R8C.syncBackdrop then R8C.syncBackdrop() end end)
+local crewMembersLbl = label(crewPanel, "", 0.05, 0.09, 0.9, 0.06, 15, rgb(190, 235, 200))
+local crewHintLbl = label(crewPanel, "Invite a player in town:", 0.05, 0.15, 0.9, 0.05, 14, MUTED)
+local rosterRows = {}
+for i = 1, 6 do
+	local y = 0.205 + (i - 1) * 0.088
+	local rowLbl = label(crewPanel, "", 0.05, y, 0.62, 0.08, 15, CREAM)
+	local rowBtn = button(crewPanel, "INVITE", 0.70, y, 0.25, 0.08, rgb(52, 116, 72))
+	rowBtn.TextSize = 15
+	local row = { lbl = rowLbl, btn = rowBtn, name = nil }
+	rowBtn.MouseButton1Click:Connect(function()
+		if row.name then R.CoopInvite:FireServer(row.name) end
+	end)
+	rosterRows[i] = row
+end
+local outgoingLbl = label(crewPanel, "", 0.05, 0.745, 0.9, 0.055, 15, GOLD,
+	Enum.TextXAlignment.Center)
+local cancelInviteBtn = button(crewPanel, "CANCEL INVITE", 0.05, 0.815, 0.43, 0.085,
+	rgb(118, 74, 60))
+cancelInviteBtn.TextSize = 15
+cancelInviteBtn.MouseButton1Click:Connect(function() R.CoopCancel:FireServer() end)
+local leaveCrewBtn = button(crewPanel, "LEAVE CREW", 0.52, 0.815, 0.43, 0.085,
+	rgb(150, 74, 66))
+leaveCrewBtn.TextSize = 15
+leaveCrewBtn.MouseButton1Click:Connect(function()
+	crewPanel.Visible = false; R.CoopLeave:FireServer()
+end)
+coopBtn.MouseButton1Click:Connect(function()
+	crewPanel.Visible = not crewPanel.Visible
+end)
+local inviteBanner = frame(gui, 0.5, 0.215, 0.46, 0.15, PANEL, 0.03) -- R9 below objective/progress
+inviteBanner.AnchorPoint = Vector2.new(0.5, 0)
+inviteBanner.Name = "CoopInviteBanner"; inviteBanner.Visible = false
+local inviteLbl = label(inviteBanner, "", 0.04, 0.04, 0.92, 0.42, 16, GOLD,
+	Enum.TextXAlignment.Center)
+local acceptBtn = button(inviteBanner, "ACCEPT", 0.04, 0.52, 0.44, 0.42, rgb(52, 116, 72))
+acceptBtn.Name = "CoopAcceptBtn"
+acceptBtn.MouseButton1Click:Connect(function()
+	inviteBanner.Visible = false; R.CoopRespond:FireServer(true)
+end)
+local declineBtn = button(inviteBanner, "DECLINE", 0.52, 0.52, 0.44, 0.42, rgb(150, 74, 66))
+declineBtn.Name = "CoopDeclineBtn"
+declineBtn.MouseButton1Click:Connect(function()
+	inviteBanner.Visible = false; R.CoopRespond:FireServer(false)
+end)
+local inviteDeadline, inviteFromName, inviteJobTitle = 0, nil, nil
+RunService.RenderStepped:Connect(function()
+	if not inviteBanner.Visible then return end
+	local left = math.ceil(inviteDeadline - os.clock())
+	if left <= 0 then inviteBanner.Visible = false return end
+	inviteLbl.Text = string.format("%s invites you to co-op %s - pay splits equally (%ds)",
+		inviteFromName or "?", inviteJobTitle or "a contract", left)
+end)
+local prestigeBtn = button(gui, "\u{2605} PRESTIGE", 0.873, 0.355, 0.115, 0.055, rgb(140, 84, 200))
+prestigeBtn.Name = "PrestigeBtn"; prestigeBtn.Visible = false
+prestigeBtn.MouseButton1Click:Connect(function() R.Prestige:FireServer() end)
+local settingsPanel = frame(gui, 0.5, 0.5, 0.42, 0.92, PANEL, 0.03)
+settingsPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+settingsPanel.Visible = false
+label(settingsPanel, "SETTINGS (saved)", 0.05, 0.02, 0.7, 0.09, 21, GOLD)
+local muteBtn = button(settingsPanel, "SOUND: ON", 0.05, 0.10, 0.9, 0.09, rgb(66, 104, 84))
+local volBtn = button(settingsPanel, "VOLUME: 80%", 0.05, 0.205, 0.9, 0.09, rgb(66, 104, 84))
+local textBtn = button(settingsPanel, "TEXT SIZE: 100%", 0.05, 0.31, 0.9, 0.09, rgb(66, 104, 84))
+local fxBtn = button(settingsPanel, "REDUCED FX: OFF", 0.05, 0.415, 0.9, 0.09, rgb(66, 104, 84))
+local contrastBtn = button(settingsPanel, "HIGH CONTRAST: OFF", 0.05, 0.52, 0.9, 0.09, rgb(66, 104, 84))
+local detailBtn = button(settingsPanel, "DETAIL: MEDIUM", 0.05, 0.625, 0.9, 0.09, rgb(66, 104, 84))
+R8C.motionBtn = button(settingsPanel, "REDUCED MOTION: OFF", 0.05, 0.73, 0.9, 0.09, rgb(66, 104, 84))
+R8C.promptBtn = button(settingsPanel, "PROMPT LABELS: E / TAP", 0.05, 0.835, 0.9, 0.09, rgb(66, 104, 84))
+button(settingsPanel, "CLOSE", 0.78, 0.02, 0.18, 0.09, rgb(118, 74, 60),
+	function() settingsPanel.Visible = false; if R8C.syncBackdrop then R8C.syncBackdrop() end end)
+
+---------------------------------------------------------------- CLIENT LOD (wave 4)
+-- Server tags small/thin decor with DecorLOD attribute. Locally hide it
+-- beyond the Detail distance (LocalTransparencyModifier never replicates,
+-- gameplay parts are never tagged) and switch far PointLights off locally.
+-- Round-robin so a full server never scans everything in one frame.
+local detailLevel = "medium"
+local DETAIL_DIST = { low = 85, medium = 170, high = 100000 }
+local DETAIL_LIGHT_DIST = { low = 70, medium = 140, high = 100000 }
+local decorParts, decorLights, decorIdx = {}, {}, 1
+local function lodTrack(inst)
+	if inst:IsA("BasePart") and inst:GetAttribute("DecorLOD") then
+		table.insert(decorParts, inst)
+	elseif inst:IsA("PointLight") and inst.Name ~= "MinerLantern" then
+		table.insert(decorLights, inst)
+	end
+end
+for _, d in ipairs(Workspace:GetDescendants()) do lodTrack(d) end
+Workspace.DescendantAdded:Connect(lodTrack)
+local function lodStep()
+	local ch = player.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local dist = DETAIL_DIST[detailLevel] or 170
+	local budget = 250
+	while budget > 0 and #decorParts > 0 do
+		if decorIdx > #decorParts then decorIdx = 1; break end
+		local part = decorParts[decorIdx]
+		decorIdx += 1; budget -= 1
+		if part.Parent then
+			local d = (part.Position - root.Position).Magnitude
+			if d > dist then part.LocalTransparencyModifier = 1
+			elseif d < dist * 0.92 then part.LocalTransparencyModifier = 0 end
+		end
+	end
+	local lightDist = DETAIL_LIGHT_DIST[detailLevel] or 140
+	for i = #decorLights, 1, -1 do
+		local light = decorLights[i]
+		local holder = light.Parent
+		if not holder then table.remove(decorLights, i)
+		elseif holder:IsA("BasePart") then
+			light.Enabled = (holder.Position - root.Position).Magnitude <= lightDist
+		end
+	end
+end
+RunService.RenderStepped:Connect(lodStep)
+
+local function refreshSoundButtons()
+	muteBtn.Text = soundMuted and "SOUND: OFF" or "SOUND: ON"
+	volBtn.Text = "VOLUME: " .. math.floor(soundVol * 100 + 0.5) .. "%"
+	textBtn.Text = "TEXT SIZE: " .. math.floor(textScale * 100 + 0.5) .. "%"
+	fxBtn.Text = reducedFx and "REDUCED FX: ON" or "REDUCED FX: OFF"
+	contrastBtn.Text = highContrast and "HIGH CONTRAST: ON" or "HIGH CONTRAST: OFF"
+	detailBtn.Text = "DETAIL: " .. string.upper(detailLevel) .. " (far decor)"
+	R8C.motionBtn.Text = reducedMotion and "REDUCED MOTION: ON" or "REDUCED MOTION: OFF"
+	R8C.promptBtn.Text = "PROMPT LABELS: " .. (promptDisplay == "key" and "HOLD E"
+		or promptDisplay == "tap" and "TAP + HOLD" or "E / TAP")
+end
+function R8C.refreshHelp()
+	if not R8C.helpLabelRef then return end
+	local promptText = promptDisplay == "key" and "Hold E at signs"
+		or promptDisplay == "tap" and "Tap + hold signs"
+		or "Hold E (or tap + hold) at signs"
+	R8C.helpLabelRef.Text = "Hold Left Mouse on a diamond crack, release in the PERFECT zone"
+		.. "  |  Click chunk = pick up  |  Click cart = load / send  |  "
+		.. promptText .. "  |  Shift = sprint"
+		.. "  |  Ores: square Coal / disc Copper / star Gold / diamond Gem"
+end
+local function saveSettings()
+	refreshSoundButtons()
+	applyUiScale(textScale)
+	R.SetSoundPrefs:FireServer(soundVol, soundMuted, textScale, reducedFx, highContrast, detailLevel, reducedMotion, promptDisplay)
+	R8C.refreshHelp()
+end
+settingsBtn.MouseButton1Click:Connect(function()
+	playSound("ui", "panel")
+	settingsPanel.Visible = not settingsPanel.Visible
+	refreshSoundButtons()
+end)
+muteBtn.MouseButton1Click:Connect(function()
+	soundMuted = not soundMuted
+	if soundMuted and ambientSound then ambientSound:Stop() end
+	if not soundMuted then ambientKind = nil end
+	saveSettings()
+	if pushToastRef then pushToastRef(soundMuted and "Sound muted (saved)." or "Sound on (saved).") end
+end)
+volBtn.MouseButton1Click:Connect(function()
+	soundVol = soundVol >= 0.99 and 0.25 or math.min(1, soundVol + 0.25)
+	soundMuted = false
+	playSound("ui", "click")
+	saveSettings()
+	if pushToastRef then pushToastRef("Volume " .. math.floor(soundVol * 100 + 0.5) .. "% (saved).") end
+end)
+textBtn.MouseButton1Click:Connect(function()
+	local steps = { 0.85, 1, 1.15, 1.3, 1.5 }
+	local nxt = steps[1]
+	for i, v in ipairs(steps) do
+		if textScale < v - 0.01 then nxt = v; break end
+		if i == #steps then nxt = steps[1] end
+	end
+	textScale = nxt
+	saveSettings()
+	if pushToastRef then pushToastRef("Text size " .. math.floor(textScale * 100 + 0.5) .. "% (saved).") end
+end)
+fxBtn.MouseButton1Click:Connect(function()
+	reducedFx = not reducedFx
+	saveSettings()
+	if pushToastRef then pushToastRef(reducedFx and "Reduced FX on - no debris or camera kick (saved)." or "Reduced FX off (saved).") end
+end)
+contrastBtn.MouseButton1Click:Connect(function()
+	highContrast = not highContrast
+	saveSettings()
+	if pushToastRef then pushToastRef(highContrast and "High contrast on (saved)." or "High contrast off (saved).") end
+end)
+detailBtn.MouseButton1Click:Connect(function()
+	detailLevel = detailLevel == "medium" and "high" or detailLevel == "high" and "low" or "medium"
+	decorIdx = 1
+	saveSettings()
+	if pushToastRef then pushToastRef("Detail " .. detailLevel .. " (saved) - far small decor " ..
+		(detailLevel == "high" and "always shown." or "hidden past " .. DETAIL_DIST[detailLevel] .. " studs.")) end
+end)
+R8C.motionBtn.MouseButton1Click:Connect(function()
+	reducedMotion = not reducedMotion
+	saveSettings()
+	if pushToastRef then pushToastRef(reducedMotion
+		and "Reduced motion on - steady meter, no banner flash (saved)."
+		or "Reduced motion off (saved).") end
+end)
+R8C.promptBtn.MouseButton1Click:Connect(function()
+	promptDisplay = promptDisplay == "both" and "key"
+		or promptDisplay == "key" and "tap" or "both"
+	saveSettings()
+	if pushToastRef then pushToastRef("Prompt labels: " .. R8C.promptBtn.Text .. " (saved).") end
+end)
+-- mobile layout: narrow screens get wider tap targets + bars, no help line
+local layoutClock = 0
+local function layoutForViewport()
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local narrow = cam.ViewportSize.X < 700
+	local short = cam.ViewportSize.Y < 500 -- landscape phone: 0.055 tall = ~21px tap target
+	local bw = narrow and 0.17 or (short and 0.14 or 0.115)
+	local bh = short and 0.08 or 0.055
+	local step = short and 0.088 or 0.065
+	local y0 = short and 0.14 or 0.16
+	for _, b in ipairs({ jobsBtn, shopBtn, finishBtn, leaveBtn, sendBtn, beamBtn, settingsBtn, R8C.trophyBtn, prestigeBtn, coopBtn }) do
+		b.Size = UDim2.new(bw, 0, bh, 0)
+	end
+	jobsBtn.Position = UDim2.new(0.012, 0, y0, 0)
+	shopBtn.Position = UDim2.new(0.012, 0, y0 + step, 0)
+	finishBtn.Position = UDim2.new(0.012, 0, y0 + step * 2, 0)
+	leaveBtn.Position = UDim2.new(0.012, 0, y0 + step * 3, 0)
+	coopBtn.Position = UDim2.new(0.012, 0, y0 + step * 4, 0)
+	sendBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0, 0)
+	beamBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step, 0)
+	settingsBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 2, 0)
+	prestigeBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 3, 0)
+	R8C.trophyBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 4, 0)
+	topBar.Size = UDim2.new(narrow and 0.94 or 0.62, 0, 0.052, 0)
+	objBar.Size = UDim2.new(narrow and 0.94 or 0.62, 0, 0.064, 0) -- keep 2-line height
+end
+finishBtn.Visible = false
+leaveBtn.Visible = false
+sendBtn.Visible = false
+beamBtn.Visible = false
+
+-- toast
+local toastLabel = label(gui, "", 0.28, 0.8, 0.44, 0.07, 19, GOLD, Enum.TextXAlignment.Center)
+toastLabel.TextStrokeTransparency = 0.35
+toastLabel.BackgroundColor3 = PANEL; toastLabel.BackgroundTransparency = 0.1
+toastLabel.Visible = false -- never an empty toast bar
+local toastCorner = Instance.new("UICorner"); toastCorner.CornerRadius = UDim.new(0, 10)
+toastCorner.Parent = toastLabel
+local toastUntil = 0
+local toastQueue = {}
+local function pushToast(msg)
+	if msg == nil or tostring(msg) == "" then return end
+	if toastLabel.Text == "" then
+		toastLabel.Text = msg; toastLabel.Visible = true; toastUntil = tick() + 3.4
+	elseif #toastQueue < 3 and toastQueue[#toastQueue] ~= msg then table.insert(toastQueue, msg) end
+end
+pushToastRef = pushToast
+R.Toast.OnClientEvent:Connect(pushToast)
+local popupLabel = label(gui, "", 0.32, 0.68, 0.36, 0.06, 30, GOLD, Enum.TextXAlignment.Center)
+popupLabel.TextStrokeTransparency = 0.35
+popupLabel.BackgroundColor3 = PANEL; popupLabel.BackgroundTransparency = 0.15
+popupLabel.Visible = false
+local popupUntil = 0
+local function popup(text, color) popupLabel.Text = text; popupLabel.Visible = text ~= ""; popupLabel.TextColor3 = color or GOLD; popupLabel.TextSize = (reducedFx or reducedMotion) and 22 or popupLabel.TextSize; popupUntil = tick() + 1.5 end
+
+-- crosshair: 4 ticks + center dot, gold over a crack
+local cross = {}
+for i = 1, 4 do
+	local f = Instance.new("Frame")
+	f.BackgroundColor3 = CREAM
+	f.BorderSizePixel = 0
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Parent = gui
+	cross[i] = f
+end
+local crossDot = Instance.new("Frame")
+crossDot.BackgroundColor3 = GOLD
+crossDot.BorderSizePixel = 0
+crossDot.AnchorPoint = Vector2.new(0.5, 0.5)
+crossDot.Size = UDim2.fromOffset(5, 5)
+crossDot.Parent = gui
+local hintLabel = label(gui, "", 0.32, 0.56, 0.36, 0.04, 15, CREAM, Enum.TextXAlignment.Center)
+hintLabel.TextStrokeTransparency = 0.4
+hintLabel.BackgroundColor3 = PANEL; hintLabel.BackgroundTransparency = 0.15
+hintLabel.Visible = false
+local hintCorner = Instance.new("UICorner"); hintCorner.CornerRadius = UDim.new(0, 9)
+hintCorner.Parent = hintLabel
+
+-- power meter: track, good zone, sweet zone, needle
+local meterBg = frame(gui, 0.5, 0.865, 0.42, 0.045, rgb(24, 20, 18), 0.1)
+meterBg.AnchorPoint = Vector2.new(0.5, 0)
+local goodZone = frame(meterBg, 0.48, 0.12, 0.49, 0.76, rgb(150, 128, 74), 0.25)
+local sweetZone = frame(meterBg, 0.72, 0.06, 0.16, 0.88, GOLD, 0)
+-- round 8: zone names + boundary ticks printed on the meter itself
+label(goodZone, "GOOD", 0.04, 0, 0.42, 1, 13, rgb(40, 34, 24), Enum.TextXAlignment.Center)
+label(sweetZone, "PERFECT", 0, 0, 1, 1, 13, rgb(64, 44, 10), Enum.TextXAlignment.Center)
+for _, tx in ipairs({ 0.48, 0.72, 0.88, 0.97 }) do
+	frame(meterBg, tx, -0.22, 0.006, 1.44, rgb(255, 246, 224), 0)
+end
+local needle = frame(meterBg, 0, -0.18, 0.008, 1.36, rgb(255, 240, 210), 0)
+local meterLabel = label(gui, "HOLD to charge -- release in the PERFECT zone", 0.29, 0.915, 0.42, 0.035,
+	14, MUTED, Enum.TextXAlignment.Center)
+meterBg.Visible = false
+meterLabel.Visible = false
+local comboLabel = label(gui, "", 0.62, 0.83, 0.2, 0.05, 22, GOLD, Enum.TextXAlignment.Left)
+comboLabel.TextStrokeTransparency = 0.35
+comboLabel.BackgroundColor3 = PANEL; comboLabel.BackgroundTransparency = 0.15
+comboLabel.Visible = false
+-- cave-in warning banner
+local warnLabel = label(gui, "", 0.25, 0.2, 0.5, 0.07, 30, rgb(255, 96, 70),
+	Enum.TextXAlignment.Center)
+warnLabel.TextStrokeTransparency = 0.25
+warnLabel.BackgroundColor3 = rgb(120, 30, 20); warnLabel.BackgroundTransparency = 0.1
+warnLabel.Visible = false
+-- marker (board / shop / cart direction + distance)
+local markerLabel = label(gui, "", 0.4, 0.17, 0.2, 0.04, 15, CREAM, Enum.TextXAlignment.Center) -- R9
+local objectiveRing = Instance.new("Part") -- glowing objective ring (reference bar)
+objectiveRing.Name = "ObjectiveRing"; objectiveRing.Shape = Enum.PartType.Cylinder
+objectiveRing.Size = Vector3.new(0.3, 7, 7); objectiveRing.Color = Color3.fromRGB(255, 196, 48)
+objectiveRing.Material = Enum.Material.Neon; objectiveRing.Anchored = true
+objectiveRing.CanCollide = false; objectiveRing.CanQuery = false; objectiveRing.CanTouch = false
+objectiveRing.CastShadow = false; objectiveRing.Transparency = 0.25
+objectiveRing.Parent = Workspace
+markerLabel.TextStrokeTransparency = 0.4
+markerLabel.BackgroundColor3 = PANEL; markerLabel.BackgroundTransparency = 0.2
+markerLabel.Visible = false
+local helpLabel = label(gui,
+	"Hold Left Mouse on a glowing crack, release in the gold  |  Click chunk = pick up  |  Click cart = load / send  |  Hold E at signs  |  Shift = sprint",
+	0.08, 0.958, 0.84, 0.035, 14, MUTED, Enum.TextXAlignment.Center)
+helpLabel.TextStrokeTransparency = 0.4
+helpLabel.BackgroundColor3 = PANEL; helpLabel.BackgroundTransparency = 0.25
+R8C.helpLabelRef = helpLabel
+R8C.refreshHelp()
+local function localToast(msg) pushToast(msg) end
+
+---------------------------------------------------------------- PANELS
+local jobsPanel = frame(gui, 0.5, 0.5, 0.66, 0.72, PANEL, 0.04)
+jobsPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+jobsPanel.Visible = false
+label(jobsPanel, "TAKE A JOB - mining contracts", 0.03, 0.015, 0.7, 0.06, 24, GOLD)
+local jobsSub = label(jobsPanel, "QUICK = surface quarry. BIG = deep cave system. Progress saves if you leave.",
+	0.03, 0.075, 0.94, 0.045, 14, MUTED)
+local jobsList = Instance.new("ScrollingFrame")
+jobsList.Position = UDim2.new(0.03, 0, 0.13, 0)
+jobsList.Size = UDim2.new(0.94, 0, 0.82, 0)
+jobsList.BackgroundTransparency = 1
+jobsList.BorderSizePixel = 0
+jobsList.ScrollBarThickness = 6
+jobsList.CanvasSize = UDim2.new(0, 0, 0, 0)
+jobsList.Parent = jobsPanel
+local jobsClose = button(jobsPanel, "CLOSE", 0.83, 0.015, 0.14, 0.06, rgb(118, 74, 60),
+	function() jobsPanel.Visible = false; if R8C.syncBackdrop then R8C.syncBackdrop() end end)
+
+local shopPanel = frame(gui, 0.5, 0.5, 0.6, 0.72, PANEL, 0.04)
+shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+shopPanel.Visible = false
+label(shopPanel, "PICK & PACK OUTFITTERS", 0.03, 0.015, 0.75, 0.06, 24, GOLD)
+local shopSub = label(shopPanel, "", 0.03, 0.075, 0.94, 0.045, 14, MUTED)
+local shopList = Instance.new("ScrollingFrame")
+shopList.Position = UDim2.new(0.03, 0, 0.13, 0)
+shopList.Size = UDim2.new(0.94, 0, 0.82, 0)
+shopList.BackgroundTransparency = 1
+shopList.BorderSizePixel = 0
+shopList.ScrollBarThickness = 6
+shopList.CanvasSize = UDim2.new(0, 0, 0, 0)
+shopList.Parent = shopPanel
+button(shopPanel, "CLOSE", 0.83, 0.015, 0.14, 0.06, rgb(118, 74, 60),
+	function() shopPanel.Visible = false; if R8C.syncBackdrop then R8C.syncBackdrop() end end)
+
+R8C.trophyPanel = frame(gui, 0.5, 0.5, 0.6, 0.72, PANEL, 0.04)
+R8C.trophyPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+R8C.trophyPanel.Name = "TrophyPanel"; R8C.trophyPanel.Visible = false
+label(R8C.trophyPanel, "TROPHY HALL - achievements + collections", 0.03, 0.015, 0.8, 0.06, 22, GOLD)
+R8C.trophySub = label(R8C.trophyPanel, "", 0.03, 0.075, 0.94, 0.045, 14, MUTED)
+R8C.trophyList = Instance.new("ScrollingFrame")
+R8C.trophyList.Position = UDim2.new(0.03, 0, 0.13, 0)
+R8C.trophyList.Size = UDim2.new(0.94, 0, 0.82, 0)
+R8C.trophyList.BackgroundTransparency = 1
+R8C.trophyList.BorderSizePixel = 0
+R8C.trophyList.ScrollBarThickness = 6
+R8C.trophyList.CanvasSize = UDim2.new(0, 0, 0, 0)
+R8C.trophyList.Parent = R8C.trophyPanel
+button(R8C.trophyPanel, "CLOSE", 0.83, 0.015, 0.14, 0.06, rgb(118, 74, 60),
+	function() R8C.trophyPanel.Visible = false; if R8C.syncBackdrop then R8C.syncBackdrop() end end)
+for _, spec in ipairs({ { jobsPanel, rgb(26, 150, 150) }, { shopPanel, rgb(230, 90, 60) },
+		{ R8C.trophyPanel, rgb(245, 196, 84) }, { settingsPanel, rgb(72, 110, 180) },
+		{ crewPanel, rgb(64, 130, 220) } }) do
+	spec[1].ZIndex = 10
+	R8C.awning(spec[1], spec[2], rgb(255, 248, 232))
+end
+-- click-away backdrop: any open panel can always be dismissed
+-- (backdrop tap, CLOSE, toggle button, or Esc) - no stuck state.
+do
+local backdrop = Instance.new("TextButton")
+backdrop.Name = "PanelBackdrop"
+backdrop.Size = UDim2.fromScale(1, 1)
+backdrop.BackgroundColor3 = rgb(10, 8, 6)
+backdrop.BackgroundTransparency = 0.45
+backdrop.Text = ""
+backdrop.BorderSizePixel = 0
+backdrop.AutoButtonColor = false
+backdrop.ZIndex = 5
+backdrop.Visible = false
+backdrop.Parent = gui
+local function closeAllPanels()
+	jobsPanel.Visible = false; shopPanel.Visible = false
+	settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
+	crewPanel.Visible = false
+	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
+	if R8C.ref and R8C.ref.closeDialogue then R8C.ref.closeDialogue() end
+	backdrop.Visible = false
+end
+backdrop.MouseButton1Click:Connect(closeAllPanels)
+R8C.syncBackdrop = function()
+	backdrop.Visible = jobsPanel.Visible or shopPanel.Visible
+		or settingsPanel.Visible or R8C.trophyPanel.Visible or crewPanel.Visible
+		or (R8C.ref and R8C.ref.workerPanel and R8C.ref.workerPanel.Visible) or false
+end
+R8C.closeAllPanels = closeAllPanels
+settingsBtn.MouseButton1Click:Connect(function()
+	if settingsPanel.Visible then
+		jobsPanel.Visible = false; shopPanel.Visible = false
+		R8C.trophyPanel.Visible = false; crewPanel.Visible = false
+	end
+	R8C.syncBackdrop()
+end)
+coopBtn.MouseButton1Click:Connect(function()
+	if crewPanel.Visible then
+		jobsPanel.Visible = false; shopPanel.Visible = false
+		settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
+	end
+	R8C.syncBackdrop()
+end)
+-- responsive panels: phone panels were 42-66% wide (settings about
+-- 164px on a 390px phone); narrow screens get near-full panels.
+end
+function R8C.layoutPanels()
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local narrow = cam.ViewportSize.X < 700
+	local short = cam.ViewportSize.Y < 500
+	jobsPanel.Size = UDim2.new(narrow and 0.96 or 0.66, 0, short and 0.94 or 0.72, 0)
+	shopPanel.Size = UDim2.new(narrow and 0.96 or 0.6, 0, short and 0.94 or 0.72, 0)
+	R8C.trophyPanel.Size = UDim2.new(narrow and 0.96 or 0.6, 0, short and 0.94 or 0.72, 0)
+	settingsPanel.Size = UDim2.new(narrow and 0.94 or 0.42, 0, 0.92, 0)
+	crewPanel.Size = UDim2.new(narrow and 0.94 or 0.44, 0, short and 0.94 or 0.74, 0)
+	inviteBanner.Size = UDim2.new(narrow and 0.94 or 0.46, 0, 0.15, 0)
+end
+function R8C.refreshTrophies()
+	for _, c in ipairs(R8C.trophyList:GetChildren()) do
+		if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
+	end
+	local ach = state and state.achievements
+	if not ach then R8C.trophySub.Text = "Trophy data loads with your save..."; return end
+	R8C.trophySub.Text = string.format("Unlocked %d / %d (display only - no coins, just bragging rights)",
+		ach.unlocked or 0, ach.total or 0)
+	local y = 0
+	for _, a in ipairs(ach.list or {}) do
+		local row = frame(R8C.trophyList, 0, 0, 1, 0, PANEL2, a.done and 0.02 or 0.18)
+		row.Position = UDim2.new(0, 0, 0, y)
+		row.Size = UDim2.new(1, -8, 0, 62)
+		label(row, (a.done and "[DONE] " or "[    ] ") .. a.name,
+			0.02, 0.05, 0.66, 0.42, 18, a.done and GOLD or CREAM)
+		label(row, a.desc, 0.02, 0.5, 0.66, 0.42, 13, MUTED)
+		label(row, string.format("%d / %d", a.prog or 0, a.goal or 0),
+			0.72, 0.05, 0.26, 0.42, 17, CREAM, Enum.TextXAlignment.Right)
+		local barBack = frame(row, 0.72, 0.58, 0.26, 0.24, rgb(24, 20, 18), 0.15)
+		local frac = (a.goal or 0) > 0 and math.clamp((a.prog or 0) / a.goal, 0, 1) or 0
+		frame(barBack, 0, 0, frac, 1, a.done and GOLD or rgb(84, 140, 96), 0)
+		y += 70
+	end
+	local head = frame(R8C.trophyList, 0, 0, 1, 0, PANEL, 1)
+	head.Position = UDim2.new(0, 0, 0, y); head.Size = UDim2.new(1, -8, 0, 34)
+	label(head, "COLLECTIONS (lifetime sold, by ore shape)", 0.02, 0, 0.9, 1, 17, GOLD)
+	y += 40
+	for _, c in ipairs(ach.collections or {}) do
+		local row = frame(R8C.trophyList, 0, 0, 1, 0, PANEL2, 0.1)
+		row.Position = UDim2.new(0, 0, 0, y)
+		row.Size = UDim2.new(1, -8, 0, 46)
+		label(row, c.name, 0.02, 0, 0.66, 1, 17, CREAM)
+		label(row, tostring(c.count or 0), 0.72, 0, 0.26, 1, 19, CREAM,
+			Enum.TextXAlignment.Right)
+		y += 54
+	end
+	R8C.trophyList.CanvasSize = UDim2.new(0, 0, 0, y)
+end
+R8C.trophyBtn.MouseButton1Click:Connect(function()
+	playSound("ui", "panel")
+	jobsPanel.Visible = false; shopPanel.Visible = false; settingsPanel.Visible = false
+	crewPanel.Visible = false
+	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
+	R8C.trophyPanel.Visible = not R8C.trophyPanel.Visible
+	if R8C.trophyPanel.Visible then R8C.refreshTrophies() end
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
+end)
+
+local function clearChildren(f)
+	for _, c in ipairs(f:GetChildren()) do
+		if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
+	end
+end
+
+local function refreshPanels()
+	if not state then return end
+	clearChildren(jobsList)
+	local y = 0
+	for _, job in ipairs(state.jobs) do
+		local tabOk = not R8C.jobTab or R8C.jobTab == "ALL"
+			or string.upper(job.tier) == R8C.jobTab
+		local searchOk = not R8C.jobSearch or R8C.jobSearch == ""
+			or string.find(string.lower(job.name .. " " .. job.oreName), R8C.jobSearch, 1, true)
+		if tabOk and searchOk then
+		local row = frame(jobsList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, y)
+		row.Size = UDim2.new(1, -8, 0, 86)
+		local tierCol = job.tier == "big" and rgb(255, 150, 90) or rgb(140, 220, 160)
+		label(row, string.format("%s  [%s]%s", job.name, job.tier:upper(), (state.level == 1 and job.id == "coal_quarry" and not job.savedPct) and "   <- START HERE" or ""), 0.02, 0.04, 0.72, 0.3, 19, CREAM)
+		label(row, string.format("%s ore @ %d coins  -  %d faces  -  contract %d  -  Lv %d%s",
+			job.oreName, job.price, job.nodes, job.pay, job.level,
+			job.savedPct and string.format("  -  RESUME SAVED %.1f%% (progress kept)", job.savedPct) or ""),
+			0.02, 0.34, 0.72, 0.26, 14, tierCol)
+		label(row, job.desc .. (job.bigFull and "  [cave crews full - TAKE queues you]" or ""), 0.02, 0.62, 0.72, 0.34, 13, MUTED)
+		local btn = button(row, job.locked and ("LV " .. job.level) or (job.bigFull and "QUEUE" or (job.savedPct and "RESUME" or "TAKE")),
+			0.78, 0.22, 0.19, 0.56, job.locked and rgb(90, 84, 80) or rgb(84, 118, 66), function()
+				if not job.locked then
+					jobsPanel.Visible = false
+					if R8C.syncBackdrop then R8C.syncBackdrop() end
+					R.TakeJob:FireServer(job.id)
+				end
+			end)
+		y += 94
+		end
+	end
+	if y == 0 then
+		local row = frame(jobsList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72)
+		label(row, "No contracts match -- clear the search or pick ALL.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
+			Enum.TextXAlignment.Center)
+		y = 80
+	end
+	jobsList.CanvasSize = UDim2.new(0, 0, 0, y)
+	clearChildren(shopList)
+	shopSub.Text = string.format("Coins: %d   Timbers: %d   Pick: %s   (buy in town, near the shop)",
+		state.coins, state.timber, state.pickName)
+	y = 0
+	for _, item in ipairs(state.shop) do
+		local row = frame(shopList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, y)
+		row.Size = UDim2.new(1, -8, 0, 76)
+		label(row, item.name .. "  (tier " .. item.tier .. ")", 0.02, 0.05, 0.7, 0.34, 18, CREAM)
+		label(row, item.desc, 0.02, 0.44, 0.7, 0.5, 13, MUTED)
+		button(row, item.maxed and "MAX" or ((state.coins >= item.price and "BUY " or "") .. item.price .. " coins"), 0.76, 0.2, 0.21, 0.6,
+			item.maxed and rgb(90, 84, 80) or (state.coins >= item.price and rgb(84, 118, 66) or rgb(96, 70, 44)), function()
+				if not item.maxed then R.BuyUpgrade:FireServer(item.id) end
+			end)
+		y += 84
+	end
+	if y == 0 then
+		local row = frame(shopList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72)
+		label(row, "No upgrades listed yet -- check back in a moment.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
+			Enum.TextXAlignment.Center)
+		y = 80
+	end
+	shopList.CanvasSize = UDim2.new(0, 0, 0, y)
+end
+
+jobsBtn.MouseButton1Click:Connect(function()
+	playSound("ui", "panel")
+	shopPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
+	crewPanel.Visible = false
+	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
+	jobsPanel.Visible = not jobsPanel.Visible
+	refreshPanels(); R8C.syncBackdrop()
+end)
+shopBtn.MouseButton1Click:Connect(function()
+	playSound("ui", "panel")
+	jobsPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
+	crewPanel.Visible = false
+	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
+	shopPanel.Visible = not shopPanel.Visible
+	refreshPanels(); R8C.syncBackdrop()
+end)
+finishBtn.MouseButton1Click:Connect(function() R.FinishJob:FireServer() end)
+leaveBtn.MouseButton1Click:Connect(function() R.LeaveJob:FireServer() end)
+sendBtn.MouseButton1Click:Connect(function() R.SendCart:FireServer() end)
+beamBtn.MouseButton1Click:Connect(function()
+	-- shore the nearest unstable zone (server validates distance)
+	if state and state.job then
+		for zi, zone in ipairs(state.job.zones) do
+			if zone.unstable and not zone.shored then
+				R.InstallBeam:FireServer(zi)
+				return
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- LIGHTING
+local function applyLighting()
+	if not state then return end
+	local env = state.environment
+	if env and env.dayNight and not (state.location == "site" and state.job
+		and state.job.kind == "cave") then
+		-- interpolate the server clock locally between state pushes
+		local clock = R8C.envClock or env.clock or 16.4
+		local span = 19.8 - 6.2
+		local travelled = (tick() - R8C.envClockAt) * span / (16 * 60)
+		local t = ((clock - 6.2) + travelled) % (span * 2)
+		if t > span then t = span * 2 - t end
+		clock = 6.2 + t
+		local sun = math.sin(math.clamp(t / span, 0, 1) * math.pi)
+		Lighting.ClockTime = clock
+		Lighting.Brightness = 1.15 + sun * 1.15
+		local amb = 58 + math.floor(sun * 54)
+		Lighting.Ambient = rgb(amb, amb - 2, amb + 8)
+		Lighting.OutdoorAmbient = rgb(amb + 12, amb + 10, amb + 16)
+		Lighting.FogColor = sun > 0.35 and rgb(196, 178, 158) or rgb(104, 102, 124)
+		Lighting.FogStart = 260; Lighting.FogEnd = 780
+	elseif state.location == "site" and state.job and state.job.kind == "cave" then
+		Lighting.ClockTime = 0
+		Lighting.Brightness = 0.75
+		Lighting.Ambient = rgb(56, 52, 66) -- cave stays lantern-dark but readable
+		Lighting.OutdoorAmbient = rgb(30, 30, 42)
+		Lighting.FogColor = rgb(24, 24, 34)
+		Lighting.FogStart = 26
+		Lighting.FogEnd = 165
+	elseif state.location == "site" then
+		Lighting.ClockTime = 13.6
+		Lighting.Brightness = 2.4
+		Lighting.Ambient = rgb(112, 108, 112)
+		Lighting.OutdoorAmbient = rgb(124, 120, 124)
+		Lighting.FogColor = rgb(206, 196, 178)
+		Lighting.FogStart = 300
+		Lighting.FogEnd = 900
+	else
+		Lighting.ClockTime = 15.2
+		Lighting.Brightness = 2.2
+		Lighting.Ambient = rgb(132, 124, 112)
+		Lighting.OutdoorAmbient = rgb(140, 134, 126)
+		Lighting.FogColor = rgb(196, 178, 158)
+		Lighting.FogStart = 260
+		Lighting.FogEnd = 780
+	end
+end
+
+---------------------------------------------------------------- STATE
+R.StateUpdate.OnClientEvent:Connect(function(s)
+	state = s
+	if s.sound then
+		soundVol = math.clamp(s.sound.vol or 0.8, 0, 1)
+		soundMuted = s.sound.muted == true
+	end
+	if s.settings then
+		textScale = math.clamp(s.settings.textScale or 1, 0.85, 1.5)
+		reducedFx = s.settings.reducedFx == true
+		highContrast = s.settings.highContrast == true
+		reducedMotion = s.settings.reducedMotion == true
+		if s.settings.promptDisplay == "key" or s.settings.promptDisplay == "tap"
+			or s.settings.promptDisplay == "both" then
+			promptDisplay = s.settings.promptDisplay
+		end
+		R8C.refreshHelp()
+		if s.settings.detailLevel == "low" or s.settings.detailLevel == "medium" or s.settings.detailLevel == "high" then
+			detailLevel = s.settings.detailLevel
+		end
+		applyUiScale(textScale)
+		topBar.BackgroundTransparency = highContrast and 0 or 0.12
+		objBar.BackgroundTransparency = highContrast and 0 or 0.08
+	end
+	refreshSoundButtons()
+	setAmbient(s.job and (s.job.kind == "cave" and "cave" or "quarry") or "hub")
+	if s.pickName and s.pickName ~= pickTierKey and player.Character then buildPickaxe(player.Character) end -- R9 tier swap rebuilds in-hand model
+	R8C.pillLabels.coin.Text = tostring(s.coins)
+	R8C.pillLabels.level.Text = string.format("Lv %d  %d/%d XP", s.level, s.xp, s.xpNext)
+	R8C.pillLabels.timber.Text = tostring(s.timber) .. " timber"
+	R8C.pillLabels.pick.Text = s.pickName or ""
+	R8C.stepLabel.Text = not s.job and "STEP 1"
+		or (s.job.cartLoad >= s.job.cartCap and "STEP 5")
+		or (s.job.backpack >= s.job.packCap and "STEP 4")
+		or (s.job.loose > 0 and s.job.backpack == 0 and "STEP 3") or "STEP 2"
+	if s.job then
+		local teach = ""
+		if not (s.seen and s.seen.firstPerfect) and s.job.pct < 1 and s.job.backpack == 0 and s.job.loose == 0 then teach = "  |  HOLD Left Mouse on a glowing crack, RELEASE in the gold"
+		elseif s.job.loose > 0 and s.job.backpack == 0 then teach = "  |  Click loose chunks to pick them up"
+		elseif s.job.backpack >= s.job.packCap then teach = "  |  Backpack full - click the cart to load it"
+		elseif s.job.cartLoad >= s.job.cartCap then teach = "  |  Cart full - click it again to send to the tipple" end
+		objLabel.Text = string.format("%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s",
+			s.job.name, s.job.pct, s.job.finishPct, s.job.backpack, s.job.packCap,
+			s.job.cartLoad, s.job.cartCap, s.job.cartState ~= "idle" and "(rolling)" or "",
+			s.job.loose, (s.job.bonusMet and "   FOREMAN BONUS MET" or "") .. teach)
+		local goal
+		if s.job.pct < 25 then goal = "Next goal: 25% mined"
+		elseif s.job.pct < 50 then goal = "Next goal: 50% mined"
+		elseif s.job.pct < 75 then goal = "Next goal: 75% mined"
+		elseif s.job.pct < s.job.finishPct then goal = "Next goal: " .. s.job.finishPct .. "% - finish unlocks"
+		elseif not s.job.bonusMet then goal = "Next goal: foreman zone " .. "90% for +15% pay"
+		elseif s.job.pct < 100 then goal = "Next goal: 100% + tip"
+		else goal = "Fully mined - FINISH for full pay" end
+		objLabel.Text ..= "   |   " .. goal
+			.. ((s.perfects or 0) > 0 and ("   |   Perfects " .. s.perfects) or "")
+		if s.job.cartRide and s.job.cartRide.riding then
+			objLabel.Text = string.format("Riding the cart: load %d/%d - W/LMB to the tipple to dump + get paid, S deep, Space brake, EXIT at a stop.",
+				s.job.cartLoad, s.job.cartCap)
+		end
+		progBg.Visible = true
+		progFill.Size = UDim2.new(math.clamp(s.job.pct / 100, 0, 1), 0, 1, 0)
+		finishBtn.Visible = true
+		leaveBtn.Visible = true
+		leaveBtn.Text = "LEAVE"
+		sendBtn.Visible = true
+		local anyUnstable = false
+		for _, zone in ipairs(s.job.zones) do
+			if zone.unstable and not zone.shored then anyUnstable = true end
+		end
+		beamBtn.Visible = anyUnstable
+		warnLabel.Text = s.job.warningZone and "!! CAVE-IN -- GET OUT OF THE RED RING !!" or ""
+	else
+		objLabel.Text = "Copper Creek: take a contract, mine the glowing cracks, haul ore to the tipple."
+		if s.jobs then for _, j in ipairs(s.jobs) do
+			if j.savedPct and j.savedPct > 0 then
+				objLabel.Text = string.format("Saved contract waiting: %s at %.1f%% mined - RESUME from TAKE A JOB.", j.name, j.savedPct)
+				break
+			end
+		end end
+		if s.bigQueue and s.bigQueue.pos then
+			objLabel.Text = string.format("Queued #%d for a cave crew (%d/%d caves running) - you head underground automatically. QUICK quarries are open now, LEAVE QUEUE cancels.",
+				s.bigQueue.pos, s.bigQueue.active, s.bigQueue.cap)
+		end
+		progBg.Visible = false
+		finishBtn.Visible = false
+		leaveBtn.Visible = (s.bigQueue and s.bigQueue.pos ~= nil) or false
+		leaveBtn.Text = (s.bigQueue and s.bigQueue.pos) and "LEAVE QUEUE" or "LEAVE"
+		sendBtn.Visible = false
+		beamBtn.Visible = false
+		warnLabel.Text = ""
+	end
+	comboLabel.Text = (s.combo and s.combo >= 2) and ("COMBO x" .. s.combo ..
+		(s.combo >= 15 and "  LEGENDARY" or s.combo >= 10 and "  BLAZING" or s.combo >= 5 and "  HOT" or "")) or ""
+	comboLabel.TextSize = s.combo and s.combo >= 15 and 30 or s.combo and s.combo >= 10 and 26 or 22
+	comboLabel.TextColor3 = s.combo and s.combo >= 10 and rgb(255, 170, 80) or GOLD
+	comboLabel.Visible = comboLabel.Text ~= ""
+	warnLabel.Visible = warnLabel.Text ~= ""
+	applyLighting()
+	if s.coop then
+		coopBtn.Visible = s.coop.enabled and s.job ~= nil
+		if not coopBtn.Visible then crewPanel.Visible = false end
+		if s.coop.enabled and s.coop.pendingInvite then
+			inviteFromName = s.coop.pendingInvite.from
+			inviteJobTitle = s.coop.pendingInvite.jobTitle
+			inviteDeadline = os.clock() + (s.coop.pendingInvite.expiresIn or 45)
+			inviteBanner.Visible = true
+		else
+			inviteBanner.Visible = false
+		end
+		if s.coop.enabled and s.job then
+			crewMembersLbl.Text = "Crew (" .. (s.coop.crew or 1) .. "/"
+				.. (s.coop.maxCrew or 2) .. "): " .. table.concat(s.coop.members, " + ")
+				.. (s.coop.isOwner and "  |  you call FINISH" or "  |  owner calls FINISH")
+			crewHintLbl.Text = s.coop.isOwner
+				and ((s.coop.crew or 1) >= (s.coop.maxCrew or 2)
+					and "Crew is full." or "Invite a player in town:")
+				or "Only the contract owner can invite."
+			local roster = s.coop.roster or {}
+			for i, row in ipairs(rosterRows) do
+				local entry = roster[i]
+				if entry and s.coop.isOwner then
+					row.lbl.Visible = true
+					row.btn.Visible = true
+					row.name = entry.eligible and entry.name or nil
+					row.lbl.Text = entry.name .. "  Lv " .. entry.level .. " - " .. entry.status
+					row.btn.Text = entry.eligible and "INVITE" or "—"
+					row.btn.BackgroundColor3 = entry.eligible and rgb(52, 116, 72)
+						or rgb(84, 88, 92)
+					row.btn.Active = entry.eligible == true
+				else
+					row.lbl.Visible = false
+					row.btn.Visible = false
+					row.name = nil
+				end
+			end
+			if s.coop.outgoingInvite then
+				outgoingLbl.Text = "Invite out to " .. s.coop.outgoingInvite.to
+					.. " (" .. s.coop.outgoingInvite.expiresIn .. "s)"
+				cancelInviteBtn.Visible = true
+			else
+				outgoingLbl.Text = #roster > 6
+					and ("+" .. (#roster - 6) .. " more players online") or ""
+				cancelInviteBtn.Visible = false
+			end
+			leaveCrewBtn.Visible = (s.coop.crew or 1) > 1
+		end
+		if s.job and #(s.coop.members or {}) > 1 then
+			objLabel.Text ..= "   |   Crew: " .. table.concat(s.coop.members, " + ")
+		end
+	end
+	if s.contracts and ((s.seen and s.seen.firstFinish) or s.level > 1) then -- round 7 first-5 declutter
+		local dc, wc = s.contracts.daily, s.contracts.weekly
+		objLabel.Text ..= string.format("   |   Daily: %s %d/%d%s   Weekly: %s %d/%d%s",
+			dc.text, math.min(dc.prog, dc.goal), dc.goal, dc.done and " DONE" or "",
+			wc.text, math.min(wc.prog, wc.goal), wc.goal, wc.done and " DONE" or "")
+	end
+	prestigeBtn.Visible = s.prestige ~= nil and s.prestige.enabled and not s.job
+	local isRiding = riding()
+	local isPassenger = isRiding and s.job.cartRide.role == "passenger"
+	rideBar.Visible = isRiding
+	rideFwdBtn.Visible = isRiding and not isPassenger
+	rideRevBtn.Visible = isRiding and not isPassenger
+	rideBrakeBtn.Visible = isRiding and not isPassenger
+	if isRiding then
+		local cr = s.job.cartRide
+		rideLabel.Text = cr.role == "passenger"
+			and string.format("Riding shotgun: %d studs/s   Cart %d/%d - EXIT at a stop", math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap)
+			or string.format("%d studs/s   Cart %d/%d   Stop %d/%d - W/LMB tipple, S deep, Space brake",
+			math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap, cr.stopIdx, cr.stops)
+	end
+	R8C.trophyBtn.Visible = not s.job
+	if s.environment then
+		R8C.envClock = s.environment.clock; R8C.envClockAt = tick()
+		weatherOn = s.environment.weather == true
+	end
+	if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
+	if R8C.trophyPanel.Visible then R8C.refreshTrophies() end
+end)
+
+---------------------------------------------------------------- PICKAXE VIEWMODEL
+local pickModel = nil
+local swingAnimT = -1
+buildPickaxe = function(char) -- R9 forward-declared above
+	if pickModel then pickModel.model:Destroy() pickModel = nil end -- pickModel is a table {model,weld}
+	-- R9 tier variants: head/handle colors follow owned pick (state.pickName)
+	local pn = (state and state.pickName) or ""
+	pickTierKey = pn
+	local headCol, handleCol = rgb(96, 98, 106), rgb(122, 88, 56)
+	if pn:find("Steel") then headCol = rgb(150, 156, 168)
+	elseif pn:find("Reinforced") then headCol, handleCol = rgb(110, 130, 150), rgb(96, 66, 40)
+	elseif pn:find("Carbide") then headCol, handleCol = rgb(70, 74, 92), rgb(60, 48, 44)
+	elseif pn:find("Titan") then headCol, handleCol = rgb(196, 210, 226), rgb(48, 52, 64) end
+	local gilded = pn:find("Gilded") ~= nil
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	if not hand then return end
+	local g = Instance.new("Model")
+	g.Name = "PickaxeView"
+	g.Parent = char
+	local function part(name, shape, sx, sy, sz, off, rot, color, mat)
+		local p = Instance.new(shape == "wedge" and "WedgePart" or "Part")
+		p.Name = name
+		p.Size = Vector3.new(sx, sy, sz)
+		p.Color = color
+		p.Material = mat
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.Parent = g
+		local weld = Instance.new("Weld")
+		weld.Part0 = hand
+		weld.Part1 = p
+		weld.C0 = CFrame.new(off) * CFrame.Angles(rot.X, rot.Y, rot.Z)
+		weld.Parent = p
+		return p, weld
+	end
+	local handle, handleWeld = part("Handle", "box", 0.34, 3.4, 0.34,
+		Vector3.new(0, -0.6, -0.4), Vector3.new(math.rad(72), 0, 0),
+		handleCol, Enum.Material.Wood) -- R9 tier handle
+	part("GripWrap", "box", 0.44, 0.9, 0.44, Vector3.new(0, -0.25, -0.25),
+		Vector3.new(math.rad(72), 0, 0), rgb(84, 60, 40), Enum.Material.Leather)
+	for i = 0, 2 do -- round 7 verb detail: leather grip wrap rings
+		part("GripRing", "box", 0.5, 0.16, 0.5,
+			Vector3.new(0, -0.52 + i * 0.27, -0.16 - i * 0.085),
+			Vector3.new(math.rad(72), 0, 0), rgb(62, 44, 30), Enum.Material.Leather)
+	end
+	part("HeadBar", "box", 3.1, 0.42, 0.42, Vector3.new(0, -1.15, -1.95),
+		Vector3.new(0, 0, 0), gilded and rgb(226, 182, 70) or headCol, Enum.Material.Metal) -- R9 tier/gilded head
+	part("PickPointL", "wedge", 1.5, 0.5, 0.4, Vector3.new(-1.95, -1.5, -1.95),
+		Vector3.new(0, 0, math.rad(128)), rgb(120, 122, 132), Enum.Material.Metal)
+	part("PickPointR", "wedge", 1.5, 0.5, 0.4, Vector3.new(1.95, -1.5, -1.95),
+		Vector3.new(0, 0, math.rad(-128)), rgb(120, 122, 132), Enum.Material.Metal)
+	for _, sx in ipairs({ -1.25, 1.25 }) do -- head rivets
+		part("HeadRivet", "box", 0.24, 0.24, 0.5, Vector3.new(sx, -1.15, -1.95),
+			Vector3.new(0, 0, 0), rgb(150, 130, 80), Enum.Material.Metal)
+	end
+	part("HeadBand", "box", 0.6, 0.6, 0.6, Vector3.new(0, -1.15, -1.95),
+		Vector3.new(0, 0, 0), rgb(70, 70, 78), Enum.Material.Metal)
+	-- R9 hit-origin marker at the pick point (debris/FX already land on
+	-- the server hit pos; this names the modeled tip that reaches it)
+	part("HeadEdgeL", "box", 1.5, 0.16, 0.46, Vector3.new(-1.15, -0.9, -1.95),
+		Vector3.new(0, 0, math.rad(10)), rgb(255, 240, 200), Enum.Material.Metal)
+	part("HeadEdgeR", "box", 1.5, 0.16, 0.46, Vector3.new(1.15, -0.9, -1.95),
+		Vector3.new(0, 0, math.rad(-10)), rgb(255, 240, 200), Enum.Material.Metal)
+	part("TierBand", "box", 0.56, 0.34, 0.56, Vector3.new(0, 0.62, -0.72),
+		Vector3.new(math.rad(72), 0, 0), gilded and rgb(245, 196, 84) or rgb(64, 180, 200),
+		Enum.Material.Metal)
+	part("Pommel", "box", 0.62, 0.62, 0.62, Vector3.new(0, 0.95, -0.82),
+		Vector3.new(math.rad(72), 0, 0), gilded and rgb(245, 196, 84) or headCol, Enum.Material.Metal)
+	if gilded then
+		part("GemInlay", "box", 0.34, 0.34, 0.2, Vector3.new(0, -1.15, -2.22),
+			Vector3.new(0, 0, math.rad(45)), rgb(90, 230, 255), Enum.Material.Neon)
+	end
+	part("CharmChain", "box", 0.09, 0.7, 0.09, Vector3.new(0.32, 0.55, -0.7),
+		Vector3.new(0, 0, math.rad(12)), rgb(70, 70, 78), Enum.Material.Metal)
+	part("CharmLamp", "box", 0.42, 0.52, 0.42, Vector3.new(0.4, 0.08, -0.7),
+		Vector3.new(0, 0, 0), rgb(255, 196, 90), Enum.Material.Neon)
+	local tipPart = part("PickTip", "box", 0.18, 0.18, 0.18, Vector3.new(2.55, -1.95, -1.95),
+		Vector3.new(0, 0, 0), rgb(255, 230, 160), Enum.Material.Neon)
+	tipPart.Transparency = 0.55
+	pickModel = { model = g, weld = handleWeld,
+		baseC0 = handleWeld.C0, parts = g:GetChildren() }
+	-- welds for non-handle parts are static; animate whole model via handle weld only
+	-- (other parts welded to hand directly, so store their welds too)
+	pickModel.welds = {}
+	for _, p in ipairs(g:GetChildren()) do
+		local w = p:FindFirstChildOfClass("Weld")
+		if w then table.insert(pickModel.welds, { weld = w, base = w.C0 }) end
+	end
+end
+local function onCharacter(char)
+	task.wait(0.3)
+	buildPickaxe(char)
+end
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then task.spawn(onCharacter, player.Character) end
+
+local function playSwingAnim()
+	swingAnimT = 0
+end
+
+---------------------------------------------------------------- DEBRIS FX
+local debris = {}
+R.SwingFX.OnClientEvent:Connect(function(_who, pos, quality, _ore, combo)
+	if typeof(pos) ~= "Vector3" then return end
+	if quality == "perfect" then
+		playSound("verb", "perfect")
+		popup(combo and combo >= 3 and ("PERFECT!  combo x" .. combo) or "PERFECT!", GOLD)
+		popupLabel.TextSize = combo and combo >= 15 and 46 or combo and combo >= 10 and 42 or combo and combo >= 5 and 38 or 30
+	elseif quality == "good" then playSound("verb", "good"); popup("GOOD HIT", rgb(220, 205, 170)); popupLabel.TextSize = 24
+	elseif quality == "glance" then playSound("verb", "glance"); popup("GLANCED - release in the gold", rgb(200, 170, 150)); popupLabel.TextSize = 20
+	elseif quality == "drill" then playSound("verb", "drill")
+	elseif quality == "pickup" then playSound("verb", "pickup"); popup("+1 CHUNK", rgb(170, 240, 180)); popupLabel.TextSize = 30
+	elseif quality == "finish" then playSound("success", "finish"); popup("CONTRACT COMPLETE!", GOLD); popupLabel.TextSize = 34
+	elseif quality == "cavein" then playSound("success", "cavein"); popup("CAVE-IN!", rgb(255, 120, 90)); popupLabel.TextSize = 34
+	elseif quality == "warning" then playSound("success", "warning"); popup("DUST FROM THE ROOF!", rgb(255, 170, 110)); popupLabel.TextSize = 30 end
+	if reducedFx or reducedMotion or #debris > 90 then return end -- FX perf cap / accessibility
+	local n = quality == "perfect" and 16 or quality == "cavein" and 30 or quality == "warning" and 12 or 8
+	local col = quality == "perfect" and rgb(255, 220, 140) or rgb(150, 140, 132)
+	for i = 1, n do
+		local p = Instance.new("Part")
+		p.Name = "Debris"
+		p.Size = Vector3.new(0.32, 0.32, 0.32)
+		p.Shape = Enum.PartType.Ball
+		p.Color = col
+		p.Material = quality == "perfect" and Enum.Material.Neon or Enum.Material.Slate
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CFrame = CFrame.new(pos)
+		p.Parent = Workspace
+		table.insert(debris, { part = p,
+			vel = Vector3.new((math.random() - 0.5) * 13, math.random() * 9 + 3, (math.random() - 0.5) * 13),
+			life = 0.85 })
+	end
+	-- expanding hit ring at the crack (verb feel; reduced FX returned above)
+	if quality == "perfect" or quality == "good" then
+		local ring = Instance.new("Part")
+		ring.Name = "HitRing"; ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.18, 1.2, 1.2)
+		ring.Color = quality == "perfect" and rgb(255, 220, 120) or rgb(220, 230, 240)
+		ring.Material = Enum.Material.Neon; ring.Transparency = 0.25
+		ring.Anchored = true; ring.CanCollide = false; ring.CanQuery = false
+		ring.CanTouch = false; ring.CastShadow = false
+		ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Parent = Workspace
+		task.spawn(function()
+			for i = 1, 10 do
+				local d = 1.2 + i * 0.55
+				ring.Size = Vector3.new(0.18, d, d)
+				ring.Transparency = 0.25 + i * 0.07
+				task.wait(0.03)
+			end
+			ring:Destroy()
+		end)
+	end
+	-- small camera kick on perfect (off with reduced FX)
+	if quality == "perfect" and not reducedFx and not reducedMotion then
+		local cam = Workspace.CurrentCamera
+		if cam then cam.CFrame = cam.CFrame * CFrame.Angles(math.rad(-0.7), 0, 0) end
+	end
+end)
+
+---------------------------------------------------------------- AIM + INPUT
+local function raycastAim(screenPos)
+	local cam = Workspace.CurrentCamera
+	if not cam then return nil end
+	local mouse = screenPos or UserInputService:GetMouseLocation()
+	local ray = cam:ScreenPointToRay(mouse.X, mouse.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local exclude = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then table.insert(exclude, p.Character) end
+	end
+	-- Occlusion pass (trash-click class): NPCs, translucent decor and
+	-- crack dressing in front of a weak point/chunk/cart must not eat
+	-- the click. Skip and re-cast; opaque rock/walls still stop the ray
+	-- (face-rock fallback below then finds the nearest crack).
+	local hit = nil
+	for _ = 1, 8 do
+		params.FilterDescendantsInstances = exclude
+		hit = Workspace:Raycast(ray.Origin, ray.Direction * 60, params)
+		if not hit or not hit.Instance then return nil end
+		local inst0 = hit.Instance
+		if inst0:GetAttribute("nodeId") or inst0:GetAttribute("chunkId")
+			or (inst0.Parent and inst0.Parent.Name == "OreCart")
+			or inst0.Name == "FaceRock" or inst0.Name == "Vein" then
+			break
+		end
+		local skip = (inst0.Transparency and inst0.Transparency > 0.3)
+			or inst0:GetAttribute("DecorLOD") == true -- DEEP-H opaque decor/signs ate crack clicks
+			or inst0.Name == "Sign" or inst0.Name == "SignTrim" or inst0.Name == "SignBackPoster"
+		local anc = inst0.Parent
+		while anc and not skip do
+			if anc:FindFirstChildOfClass("Humanoid") then skip = true end
+			anc = anc.Parent
+		end
+		if not skip then break end
+		table.insert(exclude, inst0)
+		hit = nil
+	end
+	if not hit or not hit.Instance then return nil end
+	local inst = hit.Instance
+	local nodeId = inst:GetAttribute("nodeId")
+	local weakIdx = inst:GetAttribute("weakIdx")
+	local chunkId = inst:GetAttribute("chunkId")
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local dist = root and (root.Position - hit.Position).Magnitude or 999
+	if nodeId and weakIdx then
+		local aim = math.clamp(1 - (hit.Position - inst.Position).Magnitude / 1.7, 0, 1)
+		return { kind = "weak", nodeId = nodeId, weakIdx = weakIdx, inst = inst,
+			aim = math.max(0.35, aim), pos = hit.Position, dist = dist }
+	end
+	if chunkId then
+		return { kind = "chunk", chunkId = chunkId, inst = inst, pos = hit.Position, dist = dist }
+	end
+	local name = inst.Name
+	if inst.Parent and inst.Parent.Name == "OreCart" then
+		return { kind = "cart", inst = inst, pos = hit.Position, dist = dist }
+	end
+	if name == "FaceRock" or name == "Vein" then
+		-- hitting rock near a crack: find nearest weak core in that node model
+		local model = inst.Parent
+		if model then
+			local best, bestD = nil, 1e9
+			for _, d in ipairs(model:GetChildren()) do
+				local nid = d:GetAttribute("nodeId")
+				if nid then
+					local dd = (d.Position - hit.Position).Magnitude
+					if dd < bestD then bestD, best = dd, d end
+				end
+			end
+			if best then
+				return { kind = "weak", inst = best, nodeId = best:GetAttribute("nodeId"),
+					weakIdx = best:GetAttribute("weakIdx"),
+					aim = math.clamp(0.55 - bestD * 0.09, 0.05, 0.55),
+					pos = hit.Position, dist = dist }
+			end
+		end
+	end
+	return nil
+end
+
+local hoverHighlight = Instance.new("Highlight")
+hoverHighlight.FillTransparency = 0.55
+hoverHighlight.OutlineTransparency = 0.1
+hoverHighlight.FillColor = GOLD
+hoverHighlight.OutlineColor = rgb(255, 220, 140)
+hoverHighlight.Parent = gui
+local function panelOpen()
+	if jobsPanel.Visible or shopPanel.Visible or settingsPanel.Visible or R8C.trophyPanel.Visible or crewPanel.Visible
+		or (R8C.ref and R8C.ref.workerPanel and R8C.ref.workerPanel.Visible)
+		or (R8C.ref and R8C.ref.dlg and R8C.ref.dlg.Visible) then return true end
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "DeepHowToCard" and d.Visible then return true end
+		end
+	end
+	return false
+end
+
+local chargeScreenPos = nil
+local hubToastAt = 0
+local lmbHeld = false
+local rideWas, lastRideKey, rideAcc = false, nil, 0
+local function beginCharge(screenPos, isTouch)
+	if riding() then return end -- LMB is cart throttle while riding
+	if panelOpen() then return end
+	if not state then localToast("Still loading - give it a second.") return end
+	if state.location ~= "site" then
+		if tick() - (hubToastAt) > 3 then
+			hubToastAt = tick()
+			localToast("Click TAKE A JOB (or hold E at the board) and take a contract first.")
+		end
+		return
+	end
+	if tick() < swingCooldownUntil then return end
+	chargeScreenPos = screenPos
+	hover = raycastAim(screenPos)
+	if hover and hover.kind == "chunk" then
+		R.PickupOre:FireServer(hover.chunkId)
+		return
+	end
+	if hover and hover.kind == "cart" then
+		if state.job and state.job.backpack > 0 and state.job.cartLoad < state.job.cartCap then
+			R.DepositOre:FireServer()
+		else
+			R.SendCart:FireServer()
+		end
+		return
+	end
+	if state.drill and hover and hover.kind == "weak" then
+		drilling = true -- hold Left Mouse to bore (no F key)
+		return
+	end
+	-- mobile: a touch that is not on a crack/chunk/cart is a camera drag,
+	-- not a swing - do not start charging (no whiff toast on release)
+	if isTouch and not (hover and hover.kind == "weak") then return end
+	charging = true
+	chargeStart = tick()
+	chargePower = 0
+	meterBg.Visible = true
+	meterLabel.Visible = true
+end
+
+local function releaseCharge()
+	if drilling then drilling = false return end
+	if not charging then return end
+	charging = false
+	meterBg.Visible = false
+	meterLabel.Visible = false
+	swingCooldownUntil = tick() + 0.55
+	playSwingAnim()
+	local aimNow = raycastAim(chargeScreenPos) or hover
+	if aimNow and aimNow.kind == "weak" then
+		R.Swing:FireServer(aimNow.nodeId, aimNow.weakIdx, chargePower, aimNow.aim)
+	else
+		localToast("Whiff! Hold Left Mouse while aiming at a glowing crack, release in the gold.")
+	end
+end
+
+R.OpenPanel.OnClientEvent:Connect(function(which)
+	jobsPanel.Visible = which == "jobs"; shopPanel.Visible = which == "shop"
+	settingsPanel.Visible = false; R8C.trophyPanel.Visible = false; crewPanel.Visible = false
+	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
+	if which == "jobs" or which == "shop" then refreshPanels() end
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.Escape and panelOpen() then R8C.closeAllPanels() return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then lmbHeld = true end
+	if processed then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		beginCharge(UserInputService:GetMouseLocation())
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		beginCharge(Vector2.new(input.Position.X, input.Position.Y), true)
+	end -- sprint handled per-frame from server walkSpeed (exact restore)
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then lmbHeld = false end
+	if riding() then charging, drilling = false, false return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		releaseCharge()
+	end
+end)
+
+---------------------------------------------------------------- FRAME LOOP
+RunService.RenderStepped:Connect(function(dt)
+	dt = dt or 0.016
+	layoutClock += dt
+	if layoutClock > 1 then
+		layoutClock = 0
+		layoutForViewport()
+		if R8C.layoutPanels then R8C.layoutPanels() end
+		if R8C.syncBackdrop then R8C.syncBackdrop() end
+		local cam2 = Workspace.CurrentCamera
+		if cam2 then helpLabel.Visible = cam2.ViewportSize.X >= 700 end
+	end
+	local humS = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humS and state and state.walkSpeed then
+		local okS, sprinting = pcall(function() return UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) end)
+		humS.WalkSpeed = (okS and sprinting) and state.walkSpeed * 1.38 or state.walkSpeed
+	end
+	-- toast queue drain (pay/level toasts no longer overwrite each other)
+	if toastLabel.Text ~= "" and tick() > toastUntil then
+		toastLabel.Text = table.remove(toastQueue, 1) or ""
+		toastLabel.Visible = toastLabel.Text ~= ""
+		if toastLabel.Text ~= "" then toastUntil = tick() + 3.4 end
+	end
+	if popupLabel.Text ~= "" and tick() > popupUntil then popupLabel.Text = ""; popupLabel.Visible = false end
+	-- power meter: ping-pong sweep, sweet zone is the gold band
+	if charging then
+		local t = (tick() - chargeStart) / 0.92
+		local cyc = t % 2
+		chargePower = cyc < 1 and cyc or 2 - cyc
+		needle.Position = UDim2.new(chargePower, 0, -0.18, 0)
+		local inSweet = chargePower >= 0.72 and chargePower <= 0.88
+		needle.BackgroundColor3 = inSweet and GOLD or rgb(255, 240, 210)
+		needle.Size = UDim2.new(inSweet and 0.016 or 0.008, 0, 1.36, 0)
+		sweetZone.BackgroundTransparency = inSweet and 0
+			or reducedMotion and 0.25
+			or 0.25 + 0.2 * math.abs(math.sin(tick() * 6))
+		meterLabel.Text = inSweet and "RELEASE - PERFECT zone!" or "HOLD to charge -- release in the PERFECT zone"
+		meterLabel.TextColor3 = inSweet and GOLD or MUTED
+	end
+	-- crosshair follows mouse, gold over cracks
+	local mouse = UserInputService:GetMouseLocation()
+	local cam = Workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	hover = (state and state.location == "site" and not panelOpen()) and raycastAim() or nil
+	local hot = hover and hover.kind == "weak" and hover.aim >= 0.62
+	local col = hot and GOLD or CREAM
+	local gap = (charging and not reducedMotion) and 16 or 11
+	local len = 11
+	local pos = { { 0, -gap - len / 2, 3, len }, { 0, gap + len / 2, 3, len },
+		{ -gap - len / 2, 0, len, 3 }, { gap + len / 2, 0, len, 3 } }
+	for i, f in ipairs(cross) do
+		f.Position = UDim2.fromOffset(mouse.X + pos[i][1], mouse.Y + pos[i][2])
+		f.Size = UDim2.fromOffset(pos[i][3], pos[i][4])
+		f.BackgroundColor3 = col
+	end
+	crossDot.Position = UDim2.fromOffset(mouse.X, mouse.Y)
+	crossDot.BackgroundColor3 = col
+	if hover and hover.kind == "weak" and hover.dist > 23 then
+		hintLabel.Text = "Too far - walk closer to the face"
+	elseif hover and hover.kind == "weak" then
+		hintLabel.Text = hot and "Diamond crack! Hold, release in the PERFECT zone" or "Closer to the diamond crack center..."
+	elseif hover and hover.kind == "chunk" then
+		hintLabel.Text = "Click: pick up ore chunk"
+	elseif hover and hover.kind == "cart" then
+		hintLabel.Text = (state.job and state.job.backpack > 0 and state.job.cartLoad < state.job.cartCap)
+			and "Click: load cart" or "Click: send cart to tipple"
+	elseif state and state.location == "site" and state.drill then
+		hintLabel.Text = "Hold Left Mouse on a crack: drill  (heat " .. (state.drillHeat or 0) .. "%)"
+	else
+		hintLabel.Text = ""
+	end
+	hintLabel.Visible = hintLabel.Text ~= ""
+	hoverHighlight.Adornee = (hover and hover.inst) or nil
+	-- DEEP-G weak-point ring: dashed segments around the crack centre,
+	-- shrinking as aim quality rises, gold in the diamond zone. Pool
+	-- lives on R8C (main chunk register headroom).
+	do
+		if not R8C.weakSegs then
+			R8C.weakSegs = {}
+			for i = 1, 10 do
+				local seg = Instance.new("Part")
+				seg.Name = "WeakSeg"; seg.Anchored = true
+				seg.CanCollide = false; seg.CanQuery = false; seg.CanTouch = false
+				seg.CastShadow = false; seg.Material = Enum.Material.Neon
+				seg.Transparency = 1; seg.Parent = Workspace
+				R8C.weakSegs[i] = seg
+			end
+		end
+		local showRing = hover and hover.kind == "weak" and hover.pos and cam
+		for i, seg in ipairs(R8C.weakSegs) do
+			if showRing then
+				local r = 1.75 - (hover.aim or 0) * 0.95
+				local spin = reducedMotion and 0 or tick() * 2.2
+				local a = spin + (i - 1) / #R8C.weakSegs * math.pi * 2
+				local off = cam.CFrame.RightVector * (math.cos(a) * r)
+					+ cam.CFrame.UpVector * (math.sin(a) * r)
+				seg.Size = Vector3.new(0.55, 0.16, 0.16)
+				seg.Color = hot and GOLD or CREAM
+				seg.CFrame = CFrame.lookAt(hover.pos + off, hover.pos)
+				seg.Transparency = 0.18
+			else
+				seg.Transparency = 1
+			end
+		end
+	end
+	-- drill ticks while Left Mouse held and aiming at a crack
+	if drilling and state and state.drill and hover and hover.kind == "weak"
+		and tick() - lastDrillSend > 0.32 then
+		lastDrillSend = tick()
+		playSwingAnim()
+		R.DrillTick:FireServer(hover.nodeId, hover.weakIdx)
+	end
+	-- swing animation: rotate pickaxe welds through an arc
+	if pickModel and swingAnimT >= 0 then
+		swingAnimT += dt * 3.4
+		local t = swingAnimT
+		if t >= 1 then
+			swingAnimT = -1
+			for _, entry in ipairs(pickModel.welds) do entry.weld.C0 = entry.base end
+		else
+			local arc = math.sin(t * math.pi) * -1.15
+			for _, entry in ipairs(pickModel.welds) do
+				entry.weld.C0 = CFrame.Angles(arc, 0, 0) * entry.base
+			end
+		end
+	end
+	-- round 5 verb detail: gravel kicked up at speed while riding
+	if riding() and not reducedFx and not reducedMotion and state.job.cartRide.speed > 17
+		and #debris < 80 and math.random() < 0.5 then
+		local cp = state.job.cartPos
+		local p = Instance.new("Part")
+		p.Name = "Debris"
+		p.Size = Vector3.new(0.3, 0.3, 0.3)
+		p.Shape = Enum.PartType.Ball
+		p.Color = rgb(140, 128, 112)
+		p.Material = Enum.Material.Slate
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CFrame = CFrame.new(cp.x + (math.random() - 0.5) * 3, 0.8, cp.z - 4)
+		p.Parent = Workspace
+		table.insert(debris, { part = p,
+			vel = Vector3.new((math.random() - 0.5) * 6, math.random() * 5 + 2, -6 - math.random() * 6),
+			life = 0.6 })
+	end
+	-- debris physics (client-local)
+	for i = #debris, 1, -1 do
+		local d = debris[i]
+		d.life -= dt
+		if d.life <= 0 then
+			d.part:Destroy()
+			table.remove(debris, i)
+		else
+			d.vel = d.vel + Vector3.new(0, -42 * dt, 0)
+			d.part.CFrame = d.part.CFrame + d.vel * dt
+			d.part.Transparency = 1 - d.life / 0.85
+		end
+	end
+	-- round 5 ride input: W/S + arrows, hold LMB = to tipple,
+	-- Space brake, pedals on touch. Streamed ~7/s + on change;
+	-- pedal flags cleared on ride start/end so a finger lifted
+	-- while the HUD was hidden can never stick the throttle.
+	do
+		local isRiding = riding()
+		if isRiding ~= rideWas then
+			rideWas = isRiding
+			rideTouch = { fwd = false, rev = false, brake = false }
+			rideExitRequested = false
+			charging, drilling = false, false
+			meterBg.Visible = false
+			lastRideKey = nil
+			rideAcc = 1
+		end
+		if isRiding then
+			if rideExitRequested then
+				rideExitRequested = false
+				R.CartInput:FireServer(0, false, "exit")
+			else
+			local function keyDown(k)
+				local ok, v = pcall(function() return UserInputService:IsKeyDown(k) end)
+				return ok and v == true
+			end
+			local throttle, brake = 0, rideTouch.brake or keyDown(Enum.KeyCode.Space)
+			if not panelOpen() then
+				if keyDown(Enum.KeyCode.W) or keyDown(Enum.KeyCode.Up)
+					or rideTouch.fwd or lmbHeld then throttle += 1 end
+				if keyDown(Enum.KeyCode.S) or keyDown(Enum.KeyCode.Down)
+					or rideTouch.rev then throttle -= 1 end
+			end
+			rideAcc = (rideAcc or 0) + dt
+			local key = throttle .. "," .. tostring(brake)
+			if key ~= lastRideKey or rideAcc >= 0.15 then
+				lastRideKey = key
+				rideAcc = 0
+				R.CartInput:FireServer(throttle, brake, "")
+			end
+			end
+		end
+	end
+	-- marker: nearest objective
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and state then
+		local target, text
+		if state.job then
+			target = Vector3.new(state.job.cartPos.x, 4, state.job.cartPos.z)
+			text = "Cart"
+		else
+			target = Vector3.new(state.boardPos.x, 6, state.boardPos.z)
+			text = "Contracts"
+		end
+		local dist = math.floor((root.Position - target).Magnitude)
+		markerLabel.Text = dist > 14 and string.format("%s - %d studs", text, dist) or ""
+		markerLabel.Visible = markerLabel.Text ~= ""
+		objectiveRing.CFrame = CFrame.new(target.X, 0.35, target.Z) * CFrame.Angles(0, 0, math.rad(90))
+		objectiveRing.Transparency = dist > 6 and 0.25 or 0.65
+	else
+		markerLabel.Text = ""; markerLabel.Visible = false
+	end
+	-- warning banner pulse
+	if warnLabel.Text ~= "" then
+		-- reduced motion: steady warning color, no flash cycle
+		warnLabel.TextColor3 = reducedMotion and rgb(255, 150, 110)
+			or (math.floor(tick() * 4) % 2 == 0)
+			and rgb(255, 96, 70) or rgb(255, 210, 120)
+	end
+end)
+-- Round 8 weather: client-local visual only (server flag in state).
+-- Surface = rain streaks, cave = slow dust motes. Hard cap 110
+-- (40 + near-static under reduced motion); never replicates.
+function R8C.weatherStep(dt)
+	local cam = Workspace.CurrentCamera
+	if not weatherOn or not cam then
+		if R8C.weatherFolder then
+			R8C.weatherFolder:Destroy(); R8C.weatherFolder = nil; R8C.weatherDrops = {}
+		end
+		return
+	end
+	if not R8C.weatherFolder then
+		R8C.weatherFolder = Instance.new("Folder"); R8C.weatherFolder.Name = "LocalWeather"
+		R8C.weatherFolder.Parent = Workspace
+	end
+	local inCave = state ~= nil and state.job ~= nil and state.job.kind == "cave"
+	local cap = reducedMotion and 40 or 110
+	local centre = cam.CFrame.Position
+	while #R8C.weatherDrops < cap do
+		local drop = Instance.new("Part")
+		drop.Name = inCave and "DustMote" or "RainStreak"
+		drop.Size = inCave and Vector3.new(0.28, 0.28, 0.28)
+			or Vector3.new(0.06, reducedMotion and 0.5 or 1.7, 0.06)
+		if inCave then drop.Shape = Enum.PartType.Ball end
+		drop.Anchored = true; drop.CanCollide = false; drop.CanQuery = false
+		drop.CanTouch = false; drop.CastShadow = false
+		drop.Material = inCave and Enum.Material.SmoothPlastic or Enum.Material.Glass
+		drop.Color = inCave and rgb(214, 196, 164) or rgb(170, 200, 225)
+		drop.Transparency = inCave and 0.55 or 0.45
+		drop.CFrame = CFrame.new(centre + Vector3.new(
+			math.random(-42, 42), math.random(2, 30), math.random(-42, 42)))
+		drop.Parent = R8C.weatherFolder
+		table.insert(R8C.weatherDrops, drop)
+	end
+	local fall = reducedMotion and 0 or (inCave and 2.2 or 36)
+	for i = #R8C.weatherDrops, 1, -1 do
+		local drop = R8C.weatherDrops[i]
+		if i > cap or not drop.Parent then
+			drop:Destroy(); table.remove(R8C.weatherDrops, i)
+		else
+			local p = drop.Position
+			local ny = p.Y - fall * dt
+			if ny < centre.Y - 6 or math.abs(p.X - centre.X) > 55
+				or math.abs(p.Z - centre.Z) > 55 then
+				drop.CFrame = CFrame.new(centre + Vector3.new(
+					math.random(-42, 42), math.random(16, 32), math.random(-42, 42)))
+			else
+				drop.CFrame = CFrame.new(p.X + dt * (inCave and 0.7 or 3), ny, p.Z)
+			end
+		end
+	end
+end
+RunService.RenderStepped:Connect(function(dt)
+	R8C.weatherStep(math.min(dt or 0.016, 0.05))
+end)
+
+---------------------------------------------------------------- REFERENCE UI (worker D, frat-tycoon bar, no copy/theme)
+-- Top-right objective card + minimap, left icon rail, green arrow
+-- trail, NPC dialogue (name+text+next/skip, NO portrait), worker
+-- hire/manage cards (stars/speed/skill/stamina/wage/hire/fire/
+-- assign), jobs tabs+search. All panels hidden at spawn.
+-- (function scope: client chunk is at the 200-local register cap)
+;(function()
+	local REF = { workers = {}, hired = {}, dialogue = nil, lineIdx = 1,
+		typeToken = 0, npcCooldown = {}, arrows = {}, arrowAt = 0 }
+	R8C.ref = REF
+	-- left icon rail backdrop behind the side-button column
+	local rail = frame(gui, 0.004, 0.145, 0.131, 0.42, rgb(24, 20, 18), 0.35)
+	rail.ZIndex = 0
+	-- top-right objective card: step count + minimap
+	local card = frame(gui, 0.838, 0.012, 0.15, 0.135, rgb(18, 28, 48), 0.06)
+	card.Name = "ObjectiveCard"
+	REF.cardStep = label(card, "STEP 1/5", 0.06, 0.03, 0.88, 0.2, 15, GOLD, Enum.TextXAlignment.Center)
+	REF.cardText = label(card, "Take a contract", 0.06, 0.23, 0.88, 0.3, 12, CREAM, Enum.TextXAlignment.Center)
+	local map = frame(card, 0.08, 0.55, 0.84, 0.41, rgb(52, 96, 64), 0.05)
+	map.Name = "Minimap"
+	REF.mapDots = {}
+	for _, spec in ipairs({ { "board", rgb(255, 210, 80) }, { "shop", rgb(255, 140, 70) },
+			{ "player", rgb(255, 255, 255) }, { "target", rgb(90, 255, 140) } }) do
+		local dot = frame(map, 0.5, 0.5, 0.09, 0.16, spec[2], 0)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = dot
+		REF.mapDots[spec[1]] = dot
+	end
+	local function mapPos(dot, x, z) -- hub x -90..90, z -30..90 -> map
+		dot.Position = UDim2.new(math.clamp((x + 90) / 180, 0.04, 0.96), 0,
+			math.clamp((z + 30) / 120, 0.08, 0.92), 0)
+	end
+	mapPos(REF.mapDots.board, 16, 44)
+	mapPos(REF.mapDots.shop, -34, 14)
+	-- dialogue card (bottom centre): name chip + typewriter + next/skip
+	local dlg = frame(gui, 0.5, 0.78, 0.52, 0.15, rgb(16, 26, 48), 0.04)
+	dlg.AnchorPoint = Vector2.new(0.5, 0)
+	dlg.Name = "DialogueCard"; dlg.Visible = false; dlg.ZIndex = 14
+	REF.dlgName = label(dlg, "", 0.04, 0.06, 0.6, 0.24, 16, GOLD)
+	REF.dlgText = label(dlg, "", 0.04, 0.32, 0.92, 0.44, 16, CREAM)
+	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
+	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
+	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
+	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
+	local function typeLine(text)
+		REF.typeToken += 1
+		local token = REF.typeToken
+		REF.dlgText.Text = text
+		REF.dlgText.MaxVisibleGraphemes = 0
+		local total = utf8.len(text) or #text
+		task.spawn(function()
+			for i = 1, total do
+				if REF.typeToken ~= token or not dlg.Visible then return end
+				REF.dlgText.MaxVisibleGraphemes = i
+				task.wait(reducedMotion and 0 or 0.018)
+			end
+		end)
+	end
+	local function closeDialogue()
+		dlg.Visible = false; REF.dialogue = nil; REF.typeToken += 1
+	end
+	REF.dlg = dlg; REF.closeDialogue = closeDialogue
+	local function showDialogue(npc)
+		REF.dialogue = npc; REF.lineIdx = 1
+		REF.dlgName.Text = npc.name .. "  -  " .. npc.role
+		dlg.Visible = true
+		typeLine(npc.lines[1])
+	end
+	nextBtn.MouseButton1Click:Connect(function()
+		if not REF.dialogue then return end
+		local full = REF.dialogue.lines[REF.lineIdx]
+		if (REF.dlgText.MaxVisibleGraphemes or 0) < (utf8.len(full) or #full) then
+			REF.typeToken += 1; REF.dlgText.MaxVisibleGraphemes = utf8.len(full) or #full; return
+		end
+		REF.lineIdx += 1
+		if REF.lineIdx > #REF.dialogue.lines then closeDialogue()
+		else typeLine(REF.dialogue.lines[REF.lineIdx]) end
+	end)
+	skipBtn.MouseButton1Click:Connect(closeDialogue)
+	REF.npcs = {
+		{ name = "Foreman Gus", role = "Contract board", pos = Vector3.new(16, 3, 49),
+			lines = { "Morning! Board's got fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
+				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
+				"Need hands? Open WORKERS and hire a crew. They'll follow your assign orders." } },
+		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
+			lines = { "Prices are on the board - square Coal, disc Copper, star Gold, diamond Gem.",
+				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
+		{ name = "Outfitter Cole", role = "Pick & Pack", pos = Vector3.new(-28, 3, 17.5),
+			lines = { "Better pick, bigger pack, faster boots - that's the ladder, friend.",
+				"Gilded trim if you're feeling fancy. It does nothing but shine. Shine matters." } },
+	}
+	-- worker hire/manage panel: tabs + search + cards
+	REF.candidates = {
+		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 180 },
+		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 260 },
+		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 420 },
+		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 210 },
+		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 130 },
+		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 300 },
+	}
+	local panel = frame(gui, 0.5, 0.5, 0.68, 0.78, PANEL, 0.03)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Name = "WorkersPanel"; panel.Visible = false; panel.ZIndex = 10
+	R8C.awning(panel, rgb(34, 158, 92), rgb(255, 248, 232))
+	label(panel, "WORKERS - hire, assign, fire", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
+	button(panel, "CLOSE", 0.86, 0.015, 0.12, 0.06, rgb(196, 64, 52),
+		function() panel.Visible = false; R8C.syncBackdrop() end)
+	REF.workerTab = "ALL"; REF.workerSearch = ""
+	local tabBtns = {}
+	for i, tab in ipairs({ "ALL", "Miner", "Hauler", "Sorter", "HIRED" }) do
+		local b = button(panel, tab:upper(), 0.03 + (i - 1) * 0.
