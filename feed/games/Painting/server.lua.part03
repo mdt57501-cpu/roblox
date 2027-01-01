@@ -1,4 +1,5 @@
-IG.ShopPos.Z },
+UB_SPAWN.Z },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		boardPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
 		trayPos = inst and { x = inst.trayPos.X, y = inst.trayPos.Y, z = inst.trayPos.Z } or nil,
 		palette = seasonalEnabled() and (function() local t = {} for _, c in ipairs(PALETTE) do table.insert(t, c) end for _, c in ipairs(SEASONAL_COLORS) do table.insert(t, c) end return t end)() or PALETTE, jobs = jobs,
@@ -159,6 +160,12 @@ local function loadData(player)
 				for k in pairs(d.tiers) do
 					d.tiers[k] = math.floor(sane(raw.tiers[k], 0, caps[k] or 0, 0))
 				end
+			end
+			-- CREW-A first buy: pre-grant saves top up to cheapest gear
+			if d.jobsDone == 0 and (d.fundLevel or 0) == 0 then
+				local bought = false
+				for _, tv in pairs(d.tiers) do if tv > 0 then bought = true end end
+				if not bought then d.coins = math.max(d.coins, LOAD_PRICE[1]) end
 			end
 			if raw.v == CONFIG.SaveSurfaceVersion and type(raw.savedJob) == "table"
 				and JOB_BY_ID[raw.savedJob.jobId] then
@@ -1693,6 +1700,10 @@ local function poseNpc(npc, t, pose)
 			angX, angZ = -0.85, -sx * 0.55
 		elseif pose.wave and sx == 1 then
 			angX, angZ = -2.85, 0.35 + math.sin(t * 9) * 0.4
+		elseif pose.work and sx == 1 then -- CREW-A rolling / stirring arm
+			angX, angZ = pose.workAng or -1.25, 0.12
+		elseif pose.work then -- off hand holds tray / steadies the can
+			angX, angZ = -0.85, -0.3
 		end
 		local shoulder = base * CFrame.new(sx * 1.28, 5.15, 0)
 			* CFrame.Angles(angX, 0, angZ)
@@ -1766,8 +1777,27 @@ task.spawn(function()
 						if d < nearDist then nearDist = d end
 					end
 				end
-				if npc.inst then
-					local pct = jobPct(npc.inst)
+			if npc.role == "crewPainter" or npc.role == "crewMixer" then
+				-- CREW-A visible workers doing the verb at the hub
+					pose = { work = true, workAng = -1.25 + math.sin(t * 2.2 + npc.phase) * 0.55 }
+					npcSay(npc, nearDist < 30 and npc.say or nil)
+					if npc.role == "crewPainter" and CONFIG.crewRoller then
+						local strokeY = 4.7 + math.sin(t * 2.2 + npc.phase) * 2.0
+						CONFIG.crewRoller.sleeve.CFrame = CFrame.new(38.3, strokeY, 33.05)
+							* CFrame.Angles(0, 0, math.pi / 2)
+						CONFIG.crewRoller.handle.CFrame = CFrame.lookAt(
+							Vector3.new(38.3, strokeY - 0.9, 33.7),
+							Vector3.new(38.3, strokeY, 33.05)) * CFrame.Angles(math.pi / 2, 0, 0)
+						local stripe = CONFIG.crewRoller.stripe
+						stripe.Size = Vector3.new(2.45, math.max(strokeY - 0.4, 0.4), 0.12)
+						stripe.CFrame = CFrame.new(38.3, 0.5 + math.max(strokeY - 0.4, 0.4) / 2, 32.78)
+					elseif npc.role == "crewMixer" and CONFIG.crewStir then
+						local a = t * 2.6 + npc.phase
+						CONFIG.crewStir.CFrame = CFrame.new(42.8 + math.cos(a) * 0.55, 3.1, -26.6 + math.sin(a) * 0.55)
+							* CFrame.Angles(math.cos(a) * 0.35, 0, math.sin(a) * 0.35)
+					end
+				elseif npc.inst then
+				local pct = jobPct(npc.inst)
 					if pct >= 90 then pose = { celebrate = true }
 					elseif pct >= 65 then pose = { thumbsUp = true }
 					elseif pct >= 30 then pose = { handsOnHips = true }
@@ -1997,36 +2027,4 @@ local function buildPaintVan(parent, x, z, yawDeg)
 	for _, cz in ipairs({ 4.55, 5.55 }) do
 		P(m, Vector3.new(0.72, 0.72, 0.2),
 			base * CFrame.new(0, 3.78, cz) * CFrame.Angles(math.rad(90), 0, 0),
-			C.black, Enum.Material.Rubber,
-			{ name = "R6Cupholder", shape = Enum.PartType.Cylinder, query = false })
-	end
-	lb(1.55, 4.82, 7.15, 1.55, 0.14, 1.05, Color3.fromRGB(246, 244, 236),
-		Enum.Material.SmoothPlastic, -14, 8, 0, { name = "R6Clipboard", query = false })
-	for i = 0, 4 do -- swatch fan fanned on the dash
-		lb(-0.35 + i * 0.34, 4.86, 7.3 - math.abs(i - 2) * 0.07, 0.3, 0.1, 1.05,
-			color3(PALETTE[i * 2 + 1].id), Enum.Material.SmoothPlastic,
-			-12, (i - 2) * 13, 0, { name = "R6SwatchFan", query = false })
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		for i = 0, 5 do -- rainbow livery segments under the sign
-			lb(sx * 3.36, 4.62, -6.4 + i * 1.55, 0.12, 0.42, 1.42,
-				color3(PALETTE[(i * 2 + (sx > 0 and 1 or 0)) % #PALETTE + 1].id),
-				Enum.Material.Metal, 0, 0, 0, { name = "R6LiveryStripe", query = false, refl = 0.12 })
-		end
-		lb(sx * 1.7, 1.85, -8.78, 2.7, 0.55, 0.12, Color3.fromRGB(232, 150, 40),
-			Enum.Material.SmoothPlastic, 0, 0, sx * 24, { name = "R6RearChevron", query = false })
-	end
-	lb(0, 1.62, -8.92, 2.1, 0.62, 0.1, C.white, Enum.Material.SmoothPlastic,
-		0, 0, 0, { name = "R6Plate", query = false })
-	P(m, Vector3.new(2.4, 0.5, 0.5),
-		base * CFrame.new(2.3, 0.85, -8.9) * CFrame.Angles(0, 0, math.rad(90)),
-		C.metal, Enum.Material.Metal,
-		{ name = "R6Exhaust", shape = Enum.PartType.Cylinder, query = false })
-	return m
-end
-local sendState = sendStateRef
--- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
--- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
--- every world part is anchored and the hub is flat, so Heartbeat moves
--- the anchored model on a capped-speed bicycle model. No flipping, no
--- falling through slabs, headless-harness verifiable (
+			C.black, Enum.Material

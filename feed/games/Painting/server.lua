@@ -3858,7 +3858,7 @@ function CONFIG.workerDefsPayload()
 end
 
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0,
+	return { coins = 300, level = 1, xp = 0, -- CREW-A first buy: starter grant = Bigger load tier 1
 		tiers = { roller = 0, load = 0, brush = 0, pole = 0, scaffold = 0 },
 		tool = "roller", colorId = "sage", loadedColor = "sage",
 		load = 100, overloadedUntil = 0, savedJob = nil, instance = nil,
@@ -5183,6 +5183,12 @@ local function loadData(player)
 				for k in pairs(d.tiers) do
 					d.tiers[k] = math.floor(sane(raw.tiers[k], 0, caps[k] or 0, 0))
 				end
+			end
+			-- CREW-A first buy: pre-grant saves top up to cheapest gear
+			if d.jobsDone == 0 and (d.fundLevel or 0) == 0 then
+				local bought = false
+				for _, tv in pairs(d.tiers) do if tv > 0 then bought = true end end
+				if not bought then d.coins = math.max(d.coins, LOAD_PRICE[1]) end
 			end
 			if raw.v == CONFIG.SaveSurfaceVersion and type(raw.savedJob) == "table"
 				and JOB_BY_ID[raw.savedJob.jobId] then
@@ -6717,6 +6723,10 @@ local function poseNpc(npc, t, pose)
 			angX, angZ = -0.85, -sx * 0.55
 		elseif pose.wave and sx == 1 then
 			angX, angZ = -2.85, 0.35 + math.sin(t * 9) * 0.4
+		elseif pose.work and sx == 1 then -- CREW-A rolling / stirring arm
+			angX, angZ = pose.workAng or -1.25, 0.12
+		elseif pose.work then -- off hand holds tray / steadies the can
+			angX, angZ = -0.85, -0.3
 		end
 		local shoulder = base * CFrame.new(sx * 1.28, 5.15, 0)
 			* CFrame.Angles(angX, 0, angZ)
@@ -6790,8 +6800,27 @@ task.spawn(function()
 						if d < nearDist then nearDist = d end
 					end
 				end
-				if npc.inst then
-					local pct = jobPct(npc.inst)
+			if npc.role == "crewPainter" or npc.role == "crewMixer" then
+				-- CREW-A visible workers doing the verb at the hub
+					pose = { work = true, workAng = -1.25 + math.sin(t * 2.2 + npc.phase) * 0.55 }
+					npcSay(npc, nearDist < 30 and npc.say or nil)
+					if npc.role == "crewPainter" and CONFIG.crewRoller then
+						local strokeY = 4.7 + math.sin(t * 2.2 + npc.phase) * 2.0
+						CONFIG.crewRoller.sleeve.CFrame = CFrame.new(38.3, strokeY, 33.05)
+							* CFrame.Angles(0, 0, math.pi / 2)
+						CONFIG.crewRoller.handle.CFrame = CFrame.lookAt(
+							Vector3.new(38.3, strokeY - 0.9, 33.7),
+							Vector3.new(38.3, strokeY, 33.05)) * CFrame.Angles(math.pi / 2, 0, 0)
+						local stripe = CONFIG.crewRoller.stripe
+						stripe.Size = Vector3.new(2.45, math.max(strokeY - 0.4, 0.4), 0.12)
+						stripe.CFrame = CFrame.new(38.3, 0.5 + math.max(strokeY - 0.4, 0.4) / 2, 32.78)
+					elseif npc.role == "crewMixer" and CONFIG.crewStir then
+						local a = t * 2.6 + npc.phase
+						CONFIG.crewStir.CFrame = CFrame.new(42.8 + math.cos(a) * 0.55, 3.1, -26.6 + math.sin(a) * 0.55)
+							* CFrame.Angles(math.cos(a) * 0.35, 0, math.sin(a) * 0.35)
+					end
+				elseif npc.inst then
+				local pct = jobPct(npc.inst)
 					if pct >= 90 then pose = { celebrate = true }
 					elseif pct >= 65 then pose = { thumbsUp = true }
 					elseif pct >= 30 then pose = { handsOnHips = true }
@@ -7674,23 +7703,77 @@ makePerson(world, Vector3.new(60, 0, 84), 180, { -- plaza-edge walker
 	shirt = Color3.fromRGB(232, 196, 104), vest = true, cap = Color3.fromRGB(62, 66, 72),
 	path = { Vector3.new(-40, 0, 80), Vector3.new(70, 0, 80) },
 })
-makePerson(world, Vector3.new(44, 0, -28), 140, { -- yard crew by the van
-	name = "Customer", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
+makePerson(world, Vector3.new(44, 0, -28), 140, { -- CREW-A mixer stirring a paint barrel by the parked van
+	name = "CrewMixer", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
 	shirt = Color3.fromRGB(232, 150, 40), vest = true, cap = color3("teal"),
-	say = "Van's loaded and parked for the day -- decoration only, no driving.", role = "customer",
+	say = "Stirring sage -- van stays parked, the roller does the work.", role = "crewMixer",
 })
+do -- mixing barrel + stir stick (animated in the NPC loop)
+	P(world, Vector3.new(2.5, 3.2, 2.5), CFrame.new(42.8, 1.6, -26.6),
+		color3("teal"), Enum.Material.Metal, { name = "CrewMixBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(world, Vector3.new(2.2, 0.18, 2.2), CFrame.new(42.8, 3.22, -26.6),
+		color3("sage"), Enum.Material.SmoothPlastic, { name = "CrewMixPaint", shape = Enum.PartType.Cylinder, query = false })
+	CONFIG.crewStir = P(world, Vector3.new(0.22, 3.4, 0.22), CFrame.new(42.8, 3.1, -26.6),
+		C.woodDark, Enum.Material.Wood, { name = "CrewStirStick", shape = Enum.PartType.Cylinder, query = false })
+end
 makePerson(world, Vector3.new(62, 0, -30), -60, {
 	name = "Walker", skin = SKIN_TONES[1], hair = HAIR_TONES[5], longHair = true,
 	shirt = color3("brick_red"),
 	path = { Vector3.new(24, 0, -16), Vector3.new(76, 0, -16) },
 	say = "Van stays parked in its bay -- mind the paint crates!",
 })
-makePerson(world, Vector3.new(34, 0, 42), 200, { -- round 7 board painter
-	name = "BoardPainter", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
+makePerson(world, Vector3.new(37, 0, 35.4), 0, { -- CREW-A crew painter rolling the demo wall by the board
+	name = "CrewPainter", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
 	shirt = Color3.fromRGB(44, 92, 104), apron = Color3.fromRGB(238, 226, 196),
 	cap = Color3.fromRGB(212, 172, 84),
-	say = "START HERE quick job first. Tape, dip, roll -- contracts on the card pay extra!", role = "customer",
+	say = "Rolling sage -- tape, dip, roll. START HERE quick job first!", role = "crewPainter",
 })
+do -- demo wall detail: framed siding panel (painted half + wet stripe),
+	-- drop cloth, tray, labelled cans, ladder. No sign: board names it.
+	box(world, 38, 4.2, 32.4, 11, 8.4, 0.5, Color3.fromRGB(238, 226, 196), Enum.Material.WoodPlanks, 0,
+		{ name = "CrewDemoWall", collide = true, shadow = true })
+	for i = 0, 5 do
+		box(world, 38, 1.1 + i * 1.35, 32.68, 11, 0.14, 0.1, Color3.fromRGB(196, 178, 148),
+			Enum.Material.Wood, 0, { name = "CrewDemoSidingLine", query = false })
+	end
+	box(world, 34.6, 4.2, 32.72, 3.6, 7.8, 0.12, color3("sage"), Enum.Material.SmoothPlastic, 0,
+		{ name = "CrewDemoPaintedHalf", query = false })
+	for _, fx in ipairs({ 32.3, 43.7 }) do
+		box(world, fx, 4.4, 32.55, 0.6, 8.8, 0.6, color3("teal"), Enum.Material.Wood, 0,
+			{ name = "CrewDemoFramePost", collide = true, shadow = true })
+	end
+	box(world, 38, 8.75, 32.55, 12.2, 0.6, 0.6, color3("teal"), Enum.Material.Wood, 0,
+		{ name = "CrewDemoFrameRail", shadow = true })
+	box(world, 38, 0.34, 34.6, 10.5, 0.1, 4.6, Color3.fromRGB(226, 218, 198), Enum.Material.Fabric, 0,
+		{ name = "CrewDropCloth", query = false })
+	box(world, 35.2, 0.55, 35.8, 2.6, 0.35, 3.4, Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
+		{ name = "CrewTray", collide = true })
+	box(world, 35.2, 0.76, 35.2, 2.2, 0.1, 1.6, color3("sage"), Enum.Material.SmoothPlastic, 0,
+		{ name = "CrewTrayPaint", query = false })
+	for i, cx in ipairs({ 40.8, 42.3 }) do
+		P(world, Vector3.new(1.25, 1.5, 1.25), CFrame.new(cx, 1.05, 35.6),
+			C.metal, Enum.Material.Metal, { name = "CrewPaintCan", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(world, Vector3.new(1.3, 0.55, 1.3), CFrame.new(cx, 1.1, 35.6),
+			i == 1 and color3("sage") or color3("brick_red"), Enum.Material.SmoothPlastic,
+			{ name = "CrewPaintCanLabel", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for _, lx in ipairs({ 41.9, 43.1 }) do -- leaning ladder, clear of the painter
+		box(world, lx, 3.6, 34.3, 0.28, 7.6, 0.28, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "CrewLadderRail", collide = true })
+	end
+	for i = 0, 4 do
+		box(world, 42.5, 1.1 + i * 1.35, 34.3, 1.4, 0.22, 0.34, C.wood, Enum.Material.Wood, 0,
+			{ name = "CrewLadderRung", query = false })
+	end
+	CONFIG.crewRoller = {
+		sleeve = P(world, Vector3.new(0.85, 2.45, 0.85), CFrame.new(38.3, 4.7, 33.05) * CFrame.Angles(0, 0, math.pi / 2),
+			color3("sage"), Enum.Material.Fabric, { name = "CrewRollerSleeve", shape = Enum.PartType.Cylinder, query = false }),
+		handle = P(world, Vector3.new(0.2, 2.2, 0.2), CFrame.new(38.3, 3.8, 33.7),
+			C.woodDark, Enum.Material.Wood, { name = "CrewRollerHandle", shape = Enum.PartType.Cylinder, query = false }),
+		stripe = box(world, 38.3, 2.6, 32.78, 2.45, 4.3, 0.12, Color3.fromRGB(142, 172, 134),
+			Enum.Material.SmoothPlastic, 0, { name = "CrewWetStripe", query = false, refl = 0.35 }),
+	}
+end
 -- ROUND 5 detail iter 2 (render critique: yard slab flat grey,
 -- van bay unmarked, annex window light flat): painted van bay +
 -- oil stains + tire arcs on yard, loading crates/barrels by the

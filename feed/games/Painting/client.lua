@@ -452,7 +452,7 @@ end
 task.spawn(function()
 	while true do fitScale() task.wait(1) end
 end)
-local hud = make("Frame", { Size = UDim2.fromOffset(340, 200),
+local hud = make("Frame", { Size = UDim2.fromOffset(340, 254), -- CREW-A +next-goal roller stripe
 	Position = UDim2.new(0, 14, 0, 64), -- spawn-fix: 64px topbar inset BackgroundColor3 = Color3.fromRGB(24, 30, 38),
 	BackgroundTransparency = 0.18 }, gui)
 corner(hud, 12)
@@ -493,6 +493,25 @@ local _, loadFill = bar(hud, UDim2.fromOffset(196, 16), UDim2.fromOffset(46, 115
 local loadLabel = label(hud, "load", UDim2.fromOffset(84, 24), UDim2.fromOffset(248, 110), 13)
 local objectiveLabel = label(hud, "Next: TAKE A JOB (bottom right) or hold E at the JOB BOARD", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
 	Color3.fromRGB(255, 238, 200))
+-- CREW-A next-goal HUD (always visible): wet roller stripe that fills
+-- toward the cheapest unowned gear. Own look: sage stripe + drip end.
+do
+	local stripe = make("Frame", { Name = "NextGoalStripe", Size = UDim2.fromOffset(316, 30),
+		Position = UDim2.fromOffset(12, 198), BackgroundColor3 = Color3.fromRGB(238, 226, 196),
+		BorderSizePixel = 0, ZIndex = 7 }, hud)
+	corner(stripe, 6)
+	settings._nextGoalFill = make("Frame", { Name = "NextGoalFill", Size = UDim2.fromOffset(316, 30),
+		Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(128, 152, 120),
+		BorderSizePixel = 0, ZIndex = 8 }, stripe)
+	corner(settings._nextGoalFill, 6)
+	local drip = make("Frame", { Name = "NextGoalDrip", Size = UDim2.fromOffset(10, 14),
+		Position = UDim2.fromOffset(300, 24), BackgroundColor3 = Color3.fromRGB(128, 152, 120),
+		BorderSizePixel = 0, ZIndex = 8 }, stripe)
+	corner(drip, 5)
+	settings._nextGoal = label(stripe, "NEXT GEAR: Bigger load $300 -- READY in SHOP",
+		UDim2.fromOffset(304, 30), UDim2.fromOffset(8, 0), 14, Color3.fromRGB(28, 36, 28))
+	settings._nextGoal.Name = "NextGoal"; settings._nextGoal.ZIndex = 9
+end
 
 local toastLabel = label(gui, "", UDim2.new(0.7, 0, 0, 64), UDim2.new(0.15, 0, 0, 272), 19, -- spawn-fix: was y18 under topbar/cut off
 	Color3.fromRGB(255, 244, 214), Enum.TextXAlignment.Center)
@@ -820,7 +839,7 @@ local TUTORIAL = {
 	"2. Hold E at the job sign to tape the edges (+8% pay), then check your loaded color matches the order.",
 	"3. Hold LEFT MOUSE and drag the roller over the walls. Paint lays where the roller passes.",
 	"4. Load running low or wrong color? Dip at the tray (TRAY marker): COLORS pick, then DIP.",
-	"5. Body done? BRUSH for trim. FINISH at the card %; HUB saves progress. Van in the yard: hold E at cab to drive, other side rides shotgun. Contracts on the card; CO-OP CREW invites if enabled.",
+	"5. Body done? BRUSH for trim. FINISH at the card %; HUB saves progress. Van in the yard is parked decoration -- no driving. Contracts on the card; CO-OP CREW invites if enabled.",
 }
 local function refreshTutorial()
 	helpLabel.Visible = settings.hints ~= false
@@ -1154,8 +1173,8 @@ local function rebuildJobs()
 end
 
 local SHOP_ROWS = {
+	{ id = "load", name = "Bigger load", desc = "FIRST BUY (starter coins): more paint per dip, fewer tray trips." },
 	{ id = "roller", name = "Wider roller", desc = "Bigger stripe per pass; sleeve visibly grows." },
-	{ id = "load", name = "Bigger load", desc = "More paint per dip, fewer tray trips." },
 	{ id = "brush", name = "Better brush", desc = "Wider, cleaner trim line." },
 	{ id = "pole", name = "Extension pole", desc = "Reach higher/farther without climbing." },
 	{ id = "scaffold", name = "Scaffold kit", desc = "+reach from decks and ladders." },
@@ -1270,6 +1289,26 @@ local function refreshHUD()
 	coinsLabel.Text = "$" .. fmt(state.coins) .. "    Lv " .. state.level
 		.. "   XP " .. state.xp .. "/" .. state.xpNext
 		.. (type(state.career) == "table" and ("    " .. tostring(state.career.rank)) or "")
+	-- CREW-A next goal: cheapest unowned gear (fund last), always on
+	do
+		local best, bestName = nil, nil
+		for _, row in ipairs(SHOP_ROWS) do
+			if row.id ~= "fund" then
+				local p = state.prices and state.prices[row.id]
+				if p and (not best or p < best) then best, bestName = p, row.name end
+			end
+		end
+		if not best and state.prices then best, bestName = state.prices.fund, "Crew Fund" end
+		if best then
+			settings._nextGoal.Text = state.coins >= best
+				and ("NEXT GEAR: " .. bestName .. " $" .. fmt(best) .. " -- READY in SHOP!")
+				or ("NEXT GEAR: " .. bestName .. "  $" .. fmt(state.coins) .. "/$" .. fmt(best))
+			settings._nextGoalFill.Size = UDim2.fromOffset(math.floor(316 * math.clamp(state.coins / best, 0, 1)), 30)
+		else
+			settings._nextGoal.Text = "NEXT GEAR: all gear maxed -- Crew Chief!"
+			settings._nextGoalFill.Size = UDim2.fromOffset(316, 30)
+		end
+	end
 	if state.job then
 		local _, bn = paletteRGB(state.job.body)
 		local _, tn = paletteRGB(state.job.trim)
