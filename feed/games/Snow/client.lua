@@ -18,7 +18,45 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local remotes = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+	-- Duplicate folders (stale place / script re-run) made
+	-- WaitForChild bind the wrong one and state never arrived.
+	-- Poll briefly for the folder holding every required remote;
+	-- fall back to the most complete one seen.
+	local required = { "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim", "SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "SnowInit", "SnowStroke", "SnowClear", "WorkFX", "OpenPanel", "SetSoundPrefs", "DriveInput", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest", "SnowStrokeBatch" }
+	local deadline = os.clock() + 15
+	local best, bestScore, polls = nil, -1, 0
+	while true do
+		polls += 1
+		for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+			if c.Name == "Remotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+		-- Complete folder: bind now. Folder with the state remote
+		-- but missing optional remotes: brief grace for a more
+		-- complete duplicate to replicate, then bind (server reuses
+		-- and tops up this folder; never stall the HUD on optionals).
+		if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
+		if polls >= 4 and best and best:FindFirstChild("StateUpdate") then break end
+		if not best then break end -- no folder yet: WaitForChild below does the waiting (server singleton)
+		task.wait(0.25)
+	end
+	if best and not best.Parent then
+		-- chosen folder was destroyed by server dedupe: rescan once
+		best, bestScore = nil, -1
+		for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+			if c.Name == "Remotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+	end
+	return best or ReplicatedStorage:WaitForChild("Remotes")
+end)()
 local R = {}
 for _, name in ipairs({ "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim",
 	"SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob",
