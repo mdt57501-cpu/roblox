@@ -1352,7 +1352,10 @@ ActionR.OnServerEvent:Connect(function(player, action, arg)
 	elseif action=="prestige" then doPrestige(player)
 	elseif action=="daily" then doDaily(player)
 	elseif action=="quest" and type(arg)=="string" then doQuest(player, arg)
-	elseif action=="state" then sendState(player) end
+	elseif action=="state" then
+		if data[player] then sendState(player)
+		elseif plots.onPlayerAdded then task.spawn(plots.onPlayerAdded, player) end -- self-heal missed join
+	end
 end)
 for _,plot in ipairs(plots) do
 	plot.sellPrompt.Triggered:Connect(function(player)
@@ -1367,28 +1370,42 @@ for _,plot in ipairs(plots) do
 end
 
 for _,p in ipairs(plots) do refreshPlot(p) end
-Players.PlayerAdded:Connect(function(player)
+-- Idempotent join init + catch-up: PlayerAdded connects after the world
+-- build, so early joiners are picked up by the GetPlayers loop; guard
+-- (on the plots table; NOT data, whose pairs() loops are player states) collapses event/loop/"state" self-heal races to
+-- one load, one leaderstats, one plot claim.
+plots.joiningPlayers = {}
+plots.onPlayerAdded = function(player)
+	if data[player] or plots.joiningPlayers[player] then return end
+	plots.joiningPlayers[player] = "joining"
 	local ls = Instance.new("Folder"); ls.Name="leaderstats"; ls.Parent=player
 	for _,n in ipairs({"Cash","Level","Prestige"}) do
 		local v=Instance.new("IntValue"); v.Name=n; v.Parent=ls
 	end
-	load(player)
-	local plot=nil
+	load(player) -- yields on DataStore
+	if plots.joiningPlayers[player] == "left" then plots.joiningPlayers[player] = nil; data[player]=nil; return end
+	plots.joiningPlayers[player] = nil
+	local plot=plotOf(player)
 	for _,p in ipairs(plots) do if not p.owner then plot=p break end end
 	if plot then
 		plot.owner = player; refreshPlot(plot)
 		player:SetAttribute("PlotX", plot.ox)
 	end
-	player.CharacterAdded:Connect(function(char)
+	local function onCharacter(char)
 		task.wait(0.2)
 		local hrp = char:FindFirstChild("HumanoidRootPart")
 		if hrp and plot then hrp.CFrame = CFrame.new(plot.ox, 4, 52) end
 		sendState(player)
-	end)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter, player.Character) end -- already spawned (catch-up join)
 	task.delay(1, function() sendState(player)
 		toast(player,"Welcome! Hand-make soap: MIX the bowl, POUR the mold, CUT bars, SELL.") end)
-end)
+end
+Players.PlayerAdded:Connect(plots.onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(plots.onPlayerAdded, player) end
 Players.PlayerRemoving:Connect(function(player)
+	if plots.joiningPlayers[player] then plots.joiningPlayers[player] = "left" end
 	save(player, true)
 	local plot = plotOf(player)
 	if plot then plot.owner=nil; refreshPlot(plot) end
@@ -1561,4 +1578,152 @@ end)()
  end
  local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false; d.CastShadow=false end end
  print(string.format("DEEP-H soap detail parts=%d",n))
+end)()
+
+-- ===== DEEP-I detail loops x3 (plaza edges; start plot untouched) =====
+;(function()
+ local world=WS:FindFirstChild("SoapWorld") or WS
+ local g=Instance.new("Model"); g.Name="DeepIPlaza"; g.Parent=world
+ -- BLOCKER: no fall rescue -- off-plot fall = stuck (spawn plaza 0,86)
+ task.spawn(function() while true do task.wait(1)
+  for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do
+   local char=pl.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
+   if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,86) end end end end)
+ -- I1 delivery truck west plaza: cab, box body, soap mural bars, wheels, ramp
+ do local x,z=-34,68 -- loop2: in plaza frame
+  box(g,"ITruckBox",10,9,17,x,7.2,z,PAL.white,Enum.Material.SmoothPlastic)
+  box(g,"ITruckStripe",10.3,2.2,17.3,x,4.6,z,PAL.teal,Enum.Material.SmoothPlastic)
+  for i=0,3 do box(g,"ITruckBar",0.5,3.4,2.3,x+5.15,8.6,z-6+i*4,({PAL.pink,PAL.sunny,PAL.mint,PAL.sky})[i+1],Enum.Material.SmoothPlastic)
+   ball(g,"ITruckBub",1.5,x+5.3,11.0,z-6+i*4,C(225,250,255),Enum.Material.Glass,{transparency=0.3}) end
+  box(g,"ITruckCab",9,6.4,6.5,x,5.0,z+12,PAL.coral,Enum.Material.Metal)
+  box(g,"ITruckGlass",8.2,2.8,0.5,x,6.6,z+15.4,C(150,225,250),Enum.Material.Glass,{transparency=0.2})
+  box(g,"ITruckGrille",7.6,1.8,0.5,x,3.4,z+15.4,PAL.dark,Enum.Material.Metal)
+  for _,s in ipairs({-1,1}) do
+   ball(g,"ITruckLight",1.5,x+s*3.4,4.9,z+15.5,PAL.sunny,Enum.Material.Neon)
+   box(g,"ITruckMirror",0.5,1.8,1.2,x+s*5.0,6.8,z+14.6,PAL.dark,Enum.Material.Metal)
+   for _,wz in ipairs({z+11.5,z-5.5}) do
+    cyl(g,"ITruckWheel",2.5,1.4,x+s*4.9,2.5,wz,PAL.dark,Enum.Material.Rubber,{pitch=90,roll=0})
+    cyl(g,"ITruckHub",1.25,1.55,x+s*4.9,2.5,wz,PAL.sunny,Enum.Material.Metal,{pitch=90,roll=0}) end end
+  box(g,"ITruckRamp",8.5,0.5,7,x,1.6,z-12,PAL.darkwood,Enum.Material.WoodPlanks,{pitch=-16})
+  for i=0,2 do box(g,"ITruckCrate",3.2,2.4,3.2,x-2.6+i*2.7,1.2,z-17.5,PAL.wood,Enum.Material.Wood,{yaw=i*12-10}) end
+ end
+ -- I2 scent-sample stalls east plaza: 3 mini stalls, jars, flower crowns
+ do local cols={PAL.pink,PAL.mint,PAL.purple}
+  for st=0,2 do local x,z=34,52+st*15 -- loop2; local col=cols[st+1]
+   box(g,"IStallBody",8.5,3.2,5.5,x,2.8,z,PAL.wood,Enum.Material.WoodPlanks)
+   box(g,"IStallTop",9.2,0.55,6.2,x,4.7,z,PAL.darkwood,Enum.Material.Wood)
+   for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
+    cyl(g,"IStallPost",0.32,6.8,x+s[1]*4.1,8.0,z+s[2]*2.7,PAL.darkwood,Enum.Material.Wood,{roll=0}) end
+   for i=0,5 do box(g,"IStallAwning",1.65,0.32,7.4,x-4.1+i*1.65,11.6,z,i%2==0 and col or PAL.white,Enum.Material.Fabric,{roll=7})
+    ball(g,"IStallScallop",1.35,x-4.1+i*1.65,10.95,z+3.65,i%2==0 and col or PAL.white,Enum.Material.Fabric) end
+   for i=0,3 do
+    cyl(g,"IStallJar",0.8,2.1,x-3.1+i*2.05,6.05,z+1.2,C(215,248,255),Enum.Material.Glass,{roll=0,transparency=0.3})
+    ball(g,"IStallJarBub",1.05,x-3.1+i*2.05,6.3,z+1.2,cols[1+(i+st)%3],Enum.Material.SmoothPlastic)
+    box(g,"IStallBar",1.9,0.8,1.3,x-3.1+i*2.05,5.4,z-1.5,cols[1+(i+st+1)%3],Enum.Material.SmoothPlastic,{yaw=(i%2)*12-6}) end
+   for i=0,7 do local a=i/8*6.283
+    ball(g,"IStallFlower",0.85,x+math.cos(a)*2.6,12.9+math.sin(a)*0.5,z+math.sin(a)*2.6,cols[1+i%3],Enum.Material.SmoothPlastic) end
+  end
+ end
+ -- I3 bubble lamp rows flanking plaza approach (sides only, path clear)
+ do for i=0,4 do for _,s in ipairs({-1,1}) do local x,z=s*15.5,96-i*7
+   cyl(g,"ILampPost",0.4,8.5,x,4.25,z,PAL.teal,Enum.Material.Metal,{roll=0})
+   ball(g,"ILampOrb",2.0,x,9.6,z,C(225,250,255),Enum.Material.Glass,{transparency=0.28})
+   ball(g,"ILampCore",1.25,x,9.6,z,({PAL.pink,PAL.sunny,PAL.mint,PAL.sky,PAL.purple})[i+1],Enum.Material.Neon)
+   cyl(g,"ILampBase",1.5,0.9,x,0.45,z,PAL.coral,Enum.Material.Concrete,{roll=0})
+   ball(g,"ILampMini",0.95,x+s*1.5,7.6,z+0.8,C(225,250,255),Enum.Material.Glass,{transparency=0.35}) end end
+ end
+ local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false; d.CastShadow=false end end
+ print(string.format("DEEP-I soap detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(255,110,199), Color3.fromRGB(64,196,255), Color3.fromRGB(255,201,40), Color3.fromRGB(72,230,160) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()

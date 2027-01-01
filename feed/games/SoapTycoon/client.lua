@@ -62,22 +62,30 @@ local function frame(parent,x,y,w,h,color,radius,gradTo)
 		local g=Instance.new("UIGradient"); g.Color=ColorSequence.new(color,gradTo)
 		g.Rotation=90; g.Parent=f
 	end
-	-- GLOSSY (RoCode bar): diagonal gloss streak + top highlight +
-	-- bottom shade, clipped to the rounded face. Pills/cards only.
+	-- Themed gloss built into the face (Bobby: no uniform diagonal
+	-- streak / identical sheen): seeded bubble cluster, foam scallops,
+	-- sparkle, or soap-bar shine, + bottom shade. Pills/cards only.
 	if w>0.09 and h>0.028 then
 		f.ClipsDescendants=true
-		local gloss=Instance.new("Frame"); gloss.Name="GlossStreak"
-		gloss.Position=UDim2.new(0.06,0,-0.55,0); gloss.Size=UDim2.new(0.30,0,2.1,0)
-		gloss.Rotation=24; gloss.BackgroundColor3=WHITE; gloss.BackgroundTransparency=0.82
-		gloss.BorderSizePixel=0; gloss.Parent=f
-		local gloss2=Instance.new("Frame"); gloss2.Name="GlossStreak2"
-		gloss2.Position=UDim2.new(0.42,0,-0.55,0); gloss2.Size=UDim2.new(0.10,0,2.1,0)
-		gloss2.Rotation=24; gloss2.BackgroundColor3=WHITE; gloss2.BackgroundTransparency=0.88
-		gloss2.BorderSizePixel=0; gloss2.Parent=f
-		local hi=Instance.new("Frame"); hi.Name="GlossTop"
-		hi.Position=UDim2.new(0.03,0,0.05,0); hi.Size=UDim2.new(0.94,0,0.34,0)
-		hi.BackgroundColor3=WHITE; hi.BackgroundTransparency=0.80; hi.BorderSizePixel=0; hi.Parent=f
-		local hc=Instance.new("UICorner"); hc.CornerRadius=UDim.new(0,12); hc.Parent=hi
+		local seed=math.floor(color.R*255)+math.floor(color.G*141)+math.floor(color.B*67)+math.floor(x*100)+math.floor(y*53)
+		local function shape(sx,sy,px,py,col,transp)
+			local g=Instance.new("Frame"); g.Name="ThemedGloss"
+			g.Position=UDim2.new(px,0,py,0); g.Size=UDim2.new(sx,0,sy,0)
+			g.BackgroundColor3=col; g.BackgroundTransparency=transp
+			g.BorderSizePixel=0; g.Active=false; g.Parent=f
+			local gc=Instance.new("UICorner"); gc.CornerRadius=UDim.new(0.5,0); gc.Parent=g
+		end
+		local j=(seed%8)/100
+		if seed%4==0 then -- bubble cluster
+			shape(0.13,0.30,0.05+j,0.07,WHITE,0.55); shape(0.09,0.20,0.17+j,0.04,C(220,250,255),0.62)
+			shape(0.06,0.13,0.12+j,0.34,WHITE,0.68)
+		elseif seed%4==1 then -- foam scallops
+			for k=0,3 do shape(0.14,0.20,0.10+k*0.20+j,0.03,C(240,255,255),0.66) end
+		elseif seed%4==2 then -- sparkle plus, right
+			shape(0.16,0.07,0.78-j,0.16,WHITE,0.5); shape(0.05,0.26,0.835-j,0.05,WHITE,0.5)
+		else -- soap-bar shine dot + dash
+			shape(0.10,0.22,0.82-j,0.07,C(255,240,250),0.52); shape(0.26,0.08,0.52-j,0.14,WHITE,0.68)
+		end
 		local shade=Instance.new("Frame"); shade.Name="BottomShade"
 		shade.Position=UDim2.new(0.03,0,0.82,0); shade.Size=UDim2.new(0.94,0,0.15,0)
 		shade.BackgroundColor3=C(20,16,48); shade.BackgroundTransparency=0.78; shade.BorderSizePixel=0; shade.Parent=f
@@ -169,15 +177,31 @@ local function button(parent,text,iconKind,x,y,w,h,color,gradTo,fn)
 	local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0,16); c.Parent=b
 	local s=Instance.new("UIStroke"); s.Thickness=3.5; s.Color=INK; s.Parent=b
 	local g=Instance.new("UIGradient"); g.Color=ColorSequence.new(gradTo or color,color); g.Rotation=90; g.Parent=b
-	-- glossy top highlight
-	local hi=Instance.new("Frame"); hi.Position=UDim2.new(0.04,0,0.06,0); hi.Size=UDim2.new(0.92,0,0.38,0)
-	hi.BackgroundColor3=WHITE; hi.BackgroundTransparency=0.72; hi.BorderSizePixel=0; hi.Parent=b
-	local hc=Instance.new("UICorner"); hc.CornerRadius=UDim.new(0,12); hc.Parent=hi
+	-- Themed gloss seeded by label (bubbles / foam / sparkle / shine);
+	-- no diagonal streak, no identical sheen (Bobby).
 	b.ClipsDescendants=true
-	local streak=Instance.new("Frame"); streak.Name="GlossStreak"
-	streak.Position=UDim2.new(0.10,0,-0.6,0); streak.Size=UDim2.new(0.22,0,2.2,0)
-	streak.Rotation=24; streak.BackgroundColor3=WHITE; streak.BackgroundTransparency=0.84
-	streak.BorderSizePixel=0; streak.Parent=b
+	local seed=0
+	for i=1,#text do seed+=string.byte(text,i)*(i+2) end
+	g.Rotation=68+(seed%5)*11
+	local function shape(sx,sy,px,py,col,transp)
+		local f=Instance.new("Frame"); f.Name="ThemedGloss"
+		f.Position=UDim2.new(px,0,py,0); f.Size=UDim2.new(sx,0,sy,0)
+		f.BackgroundColor3=col; f.BackgroundTransparency=transp
+		f.BorderSizePixel=0; f.Active=false; f.Parent=b
+		local fc=Instance.new("UICorner"); fc.CornerRadius=UDim.new(0.5,0); fc.Parent=f
+	end
+	local j=(seed%9)/100
+	local variant=seed%4
+	if variant==0 then
+		shape(0.14,0.32,0.05+j,0.07,WHITE,0.5); shape(0.09,0.20,0.18+j,0.04,C(220,250,255),0.6)
+		shape(0.06,0.13,0.13+j,0.36,WHITE,0.65)
+	elseif variant==1 then
+		for k=0,3 do shape(0.15,0.20,0.12+k*0.20+j,0.03,C(242,255,255),0.62) end
+	elseif variant==2 then
+		shape(0.17,0.08,0.76-j,0.15,WHITE,0.48); shape(0.055,0.28,0.82-j,0.04,WHITE,0.48)
+	else
+		shape(0.11,0.24,0.82-j,0.06,C(255,242,252),0.5); shape(0.28,0.09,0.50-j,0.13,WHITE,0.66)
+	end
 	local bshade=Instance.new("Frame"); bshade.Name="BottomShade"
 	bshade.Position=UDim2.new(0.03,0,0.84,0); bshade.Size=UDim2.new(0.94,0,0.13,0)
 	bshade.BackgroundColor3=C(20,16,48); bshade.BackgroundTransparency=0.76; bshade.BorderSizePixel=0; bshade.Parent=b
@@ -293,7 +317,7 @@ local function panel(title,iconKind)
 	p.Visible=false
 	return p
 end
-local shopP,questP,setP = panel("SHOP","cart"),panel("QUESTS","star"),panel("SETTINGS","gear")
+local shopP,questP,setP = panel("BUILD / BUY","cart"),panel("QUESTS","star"),panel("SETTINGS","gear")
 local function fitPanels()
 	local cam=workspace.CurrentCamera
 	local vp=cam and cam.ViewportSize or Vector2.new(1280,720)
@@ -324,7 +348,7 @@ for i,s in ipairs(STATIONS) do
 	bt.TextSize=14
 	shopCards[s.id]={btn=b,lbl=bt,card=card}
 end
-local hireBtn,hireLbl=button(shopP,"HIRE WORKER","star",0.035,0.865,0.455,0.075,C(139,92,246),C(190,140,255),function() ActionR:FireServer("hire") end)
+local hireBtn,hireLbl=button(shopP,"HIRE +1 WORKER","star",0.035,0.865,0.455,0.075,C(139,92,246),C(190,140,255),function() ActionR:FireServer("hire") end)
 button(shopP,"DAILY +$250","money",0.52,0.865,0.445,0.075,C(255,170,0),C(255,215,90),function() ActionR:FireServer("daily") end)
 for i,q in ipairs(QUESTS) do
 	local y=0.14+(i-1)*0.125
@@ -354,7 +378,7 @@ end
 toggleRow(0.18,"MUSIC","music"); toggleRow(0.36,"SOUND","sound"); toggleRow(0.54,"OBJECTIVE TRAIL","trail")
 label(setP,"Hand-make soap: MIX → POUR → CUT → SELL. Buy stations in order to automate!",0.08,0.74,0.84,0.14,15,C(90,90,120))
 
-button(gui,"SHOP","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
+button(gui,"BUILD / BUY","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
 button(gui,"QUESTS","star",0.17,0.86,0.145,0.095,C(139,92,246),C(190,140,255),function() questP.Visible=not questP.Visible; shopP.Visible=false; setP.Visible=false end)
 button(gui,"","gear",0.925,0.075,0.06,0.075,C(64,196,255),C(150,230,255),function() setP.Visible=not setP.Visible; shopP.Visible=false; questP.Visible=false end)
 cashPlus.MouseButton1Click:Connect(function() shopP.Visible=true end)
@@ -399,7 +423,7 @@ StateR.OnClientEvent:Connect(function(s)
 		else r.lbl.Text="SAVE UP"; r.btn.BackgroundColor3=C(255,140,0) end
 		prevOwned = prevOwned and s.owned[st.id]
 	end
-	hireLbl.Text=s.workers>=5 and "WORKERS FULL" or ("HIRE WORKER $"..WORKER_COST[s.workers+1])
+	hireLbl.Text=s.workers>=5 and "WORKERS FULL" or ("HIRE +1 WORKER $"..WORKER_COST[s.workers+1])
 	for _,q in ipairs(QUESTS) do
 		local r=questRows[q.id]; local prog=s[q.field]
 		r.name.Text=q.name.."  ("..math.min(prog,q.goal).."/"..q.goal..")"
@@ -416,9 +440,9 @@ UIS.InputBegan:Connect(function(input,processed)
 	-- (world clicks fired through them; Esc never closed them)
 	local overlayOpen=false
 	for _,d in ipairs(playerGui:GetDescendants()) do
-		if d.Visible and (d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" or d.Name=="WorkerE_Manage") then overlayOpen=true end
+		if d.Visible and (d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" or d.Name=="WorkerE_Manage" or d.Name=="HowToCard") then overlayOpen=true end
 	end
-	if input.KeyCode==Enum.KeyCode.Escape then shopP.Visible=false; questP.Visible=false; setP.Visible=false
+	if input.KeyCode==Enum.KeyCode.Escape then shopP.Visible=false; questP.Visible=false; setP.Visible=false; local hc=gui:FindFirstChild("HowToCard",true); if hc then hc.Visible=false end
 		for _,d in ipairs(playerGui:GetDescendants()) do
 			if d.Name=="WorkerE_Hidden" then d.Visible=false end
 			if d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" then d.Visible=false end
@@ -460,6 +484,24 @@ task.spawn(function()
 		else for _,p in ipairs(trail) do p.Transparency=1 end end
 	end
 end)
+
+-- DEEP-I BLOCKER parity: soap had NO how-to (car/mining/fishing do) and
+-- NO sound hooks. Glossy pill + hidden card (black-box rule: starts
+-- Visible=false, in world-click guard + Esc above). Sound ids EMPTY
+-- placeholders (no external assets); fill from Creator Store by ID.
+local SND={mix="",pour="",cut="",sell="",buy="",pop=""}
+local function playSnd(k)
+ if not settings.sound or not SND[k] or SND[k]=="" then return end
+ local s=Instance.new("Sound"); s.SoundId=SND[k]; s.Volume=0.5; s.Parent=gui
+ s:Play(); task.delay(3,function() s:Destroy() end)
+end
+local howP=frame(gui,0.5,0.5,0.52,0.62,C(255,238,214),20,C(255,220,190))
+howP.Name="HowToCard"; howP.AnchorPoint=Vector2.new(0.5,0.5); howP.Visible=false
+label(howP,"HOW TO PLAY",0.05,0.03,0.9,0.11,26,C(180,60,40))
+label(howP,"1  MIX the bowl, POUR the mold, CUT the bars (click / tap the bench, or the big button).\n\n2  Carry the crate to SELL SOAP. Hold E at buy pads + sell.\n\n3  Spend cash in BUILD / BUY: Work Table, then Soap Press, conveyor and more - hand work becomes automation.\n\n4  WORKERS hires/manages crew, claim QUESTS, prestige for +25% value. Follow the objective card + arrows.",0.07,0.16,0.86,0.68,17,C(70,60,110))
+button(howP,"GOT IT!",nil,0.30,0.86,0.40,0.10,C(46,205,110),C(140,255,180),function() howP.Visible=false; playSnd("pop") end)
+button(gui,"HOW TO PLAY","star",0.40,0.015,0.20,0.055,C(64,196,255),C(150,230,255),function()
+ howP.Visible=not howP.Visible; shopP.Visible=false; questP.Visible=false; setP.Visible=false; playSnd("pop") end)
 ActionR:FireServer("state")
 print("[SoapTycoon] client ready")
 
@@ -479,10 +521,10 @@ print("[SoapTycoon] client ready")
 		accent2 = {255, 170, 120},
 		objY = 128,
 		railY = 252,
-		tab1 = "STATIONS",
+		tab1 = "MY FACTORY", -- management/tracking; buying happens in BUILD / BUY
 		tab2 = "WORKERS",
-		tab3 = "QUESTS",
-		panelTitle = "SOAP CREW BOARD",
+		tab3 = "GOALS", -- tracking; claiming happens in the QUESTS panel
+		panelTitle = "FACTORY BOARD - track builds, hire workers",
 		panelFoot = "Click a card for stats • ASSIGN cycles a worker's station role • M opens/closes",
 		npcName = "Mina — Soap Maker",
 		npcShort = "Mina",
@@ -492,10 +534,10 @@ print("[SoapTycoon] client ready")
 		objSub = "Hand-make soap, then automate it",
 		objWork = "Make",
 		careerName = "Soap empire",
-		crewHint = "Hire workers in the SHOP panel.",
+		crewHint = "WORKERS hires/manages crew. BUILD / BUY builds stations.",
 		landmarks = {"NPC", "Worker", "StageMarker"},
 		npcParts = {["NPC"] = true},
-		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in SHOP — the press and conveyor do the boring parts for you.", "Hire workers when you can, and check the crew board (left rail) to assign their roles. Now go make bubbles!"}
+		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / BUY — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; MY FACTORY tracks builds. Now go make bubbles!"}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -544,10 +586,24 @@ print("[SoapTycoon] client ready")
 			TextStrokeTransparency = 0.4, AutoButtonColor = true, ZIndex = z or 46 }, parent)
 		corner(b, 14); stroke(b, INK, 3)
 		if color2 then grad(b, color2, color) end
-		local hi = mk("Frame", { Size = UDim2.new(0.92, 0, 0.36, 0), Position = UDim2.new(0.04, 0, 0.06, 0),
-			BackgroundColor3 = WHITE, BackgroundTransparency = 0.78, BorderSizePixel = 0,
-			ZIndex = (z or 46) }, b)
-		corner(hi, 10)
+		-- seeded bubble/sparkle gloss (overlay family, no uniform sheen)
+		local seed = 0
+		for i = 1, #s do seed += string.byte(s, i) * (i + 3) end
+		local j = (seed % 8) / 100
+		local function shape(sx, sy, px, py, transp)
+			local f = mk("Frame", { Name = "ThemedGloss", Size = UDim2.new(sx, 0, sy, 0),
+				Position = UDim2.new(px, 0, py, 0), BackgroundColor3 = WHITE,
+				BackgroundTransparency = transp, BorderSizePixel = 0, Active = false,
+				ZIndex = (z or 46) }, b)
+			corner(f, 99)
+		end
+		if seed % 3 == 0 then
+			shape(0.13, 0.30, 0.06 + j, 0.08, 0.52); shape(0.08, 0.18, 0.19 + j, 0.05, 0.62)
+		elseif seed % 3 == 1 then
+			shape(0.16, 0.08, 0.76 - j, 0.15, 0.5); shape(0.05, 0.27, 0.815 - j, 0.04, 0.5)
+		else
+			for k = 0, 2 do shape(0.15, 0.19, 0.16 + k * 0.22 + j, 0.04, 0.64) end
+		end
 		return b
 	end
 	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
@@ -1225,7 +1281,7 @@ print("[SoapTycoon] client ready")
 			local step = stageStep[state.stage] or 4
 			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
 			if state.owned and state.owned.press and state.stage == "carry" then
-				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in SHOP", 1
+				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in BUILD / BUY", 1
 			end
 			local need = (state.owned and state.owned.table) and 2 or 4
 			local sub = CFG.objSub
@@ -1254,14 +1310,24 @@ print("[SoapTycoon] client ready")
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
 
-	-- green arrow trail (client-only wedges, non-collide/query/touch)
+	-- Flowing chevron trail (Bobby: arrows, not blocks): each chevron
+	-- is two angled bars forming a > that streams toward the target.
 	local arrows = {}
 	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
 	for i = 1, 9 do
-		local a = mk("WedgePart", { Name = "Arrow" .. i, Size = Vector3.new(2.2, 0.5, 2.6),
-			Color = GREEN, Material = Enum.Material.SmoothPlastic, Anchored = true,
-			CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
-		arrows[i] = a
+		local wings = {}
+		for w = 1, 2 do
+			wings[w] = mk("Part", { Name = "Chevron" .. i .. "_" .. w, Size = Vector3.new(0.55, 0.35, 2.1),
+				Color = GREEN, Material = Enum.Material.Neon, Anchored = true, CastShadow = false,
+				CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
+		end
+		arrows[i] = wings
+	end
+	local function placeChevron(wings, p, tgt, transp)
+		local base = CFrame.lookAt(p, Vector3.new(tgt.X, p.Y, tgt.Z))
+		wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
+		wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		wings[1].Transparency = transp; wings[2].Transparency = transp
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
@@ -1299,21 +1365,20 @@ print("[SoapTycoon] client ready")
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
 			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			for i, a in ipairs(arrows) do
+			local flow = (os.clock() * 1.1) % 1 -- chevrons stream to target
+			for i, wings in ipairs(arrows) do
 				if trailOn and dist > 14 then
-					local t = i / (#arrows + 1)
-					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.25, p.Z)
-					local flat = Vector3.new(tgt.X, p.Y, tgt.Z)
-					a.CFrame = CFrame.lookAt(p, flat) * CFrame.Angles(0, math.rad(180), 0)
-					a.Transparency = 0.08 + t * 0.5
+					local t = ((i - 1) + flow) / #arrows
+					local p = hrp.Position:Lerp(tgt, 0.06 + t * 0.88)
+					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.18, p.Z)
+					placeChevron(wings, p, tgt, 0.05 + t * 0.45)
 				else
-					a.Transparency = 1
+					wings[1].Transparency = 1; wings[2].Transparency = 1
 				end
 			end
 		else
 			objDist.Text = ""
-			for _, a in ipairs(arrows) do a.Transparency = 1 end
+			for _, wings in ipairs(arrows) do wings[1].Transparency = 1; wings[2].Transparency = 1 end
 		end
 		-- minimap (player-centred, north-up, 220 stud range)
 		if hrp and mapCard.Visible then
@@ -1394,4 +1459,123 @@ print("[SoapTycoon] client ready")
 		task.spawn(function() while true do task.wait(0.1); onTick() end end)
 	end
 	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()
+
+-- ============================================================
+-- BESPOKE BUTTON DESIGNS (Bobby: "dont just make something that
+-- has an icon and then text, then lay the gloss. Make them all
+-- unique.") Every main button gets its own composition: shape,
+-- silhouette artwork with the gloss integrated into the artwork,
+-- border and typography treatment differ per button. Artwork is
+-- click-transparent and kept to the edges so labels stay readable.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
+	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
+		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+		f.Rotation = rot or 0; f.BackgroundColor3 = col
+		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
+		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
+		b.BorderSizePixel = 0; b.ClipsDescendants = true
+		local corner = b:FindFirstChildOfClass("UICorner")
+		if corner then corner.CornerRadius = UDim.new(0, radius) end
+		local st = b:FindFirstChildOfClass("UIStroke")
+		if st and strokeCol then st.Color = strokeCol; st.Thickness = thick or 3 end
+		if font then pcall(function() b.Font = font end) end
+		if rot then b.Rotation = rot end
+	end
+	local DESIGNS = {
+
+		{ "SELL ALL", function(b) -- soap bar stack + coin, right
+			restyle(b, 18, C(16, 70, 66), 3.5, Enum.Font.GothamBlack, -1)
+			shape(b, 0.24, 0.26, 0.72, 0.60, C(255, 170, 215), 0.1, 0, 0.35)
+			shape(b, 0.24, 0.26, 0.72, 0.36, C(150, 225, 255), 0.1, 0, 0.35)
+			shape(b, 0.13, 0.30, 0.80, 0.06, C(255, 222, 110), 0.08)
+			shape(b, 0.05, 0.10, 0.76, 0.42, C(255, 255, 255), 0.3) -- gloss on the bar
+		end },
+		{ "MIX", function(b) -- mixing bowl with foam, bottom-right (verb)
+			restyle(b, 24, C(90, 30, 40), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.34, 0.30, 0.62, 0.62, C(240, 244, 250), 0.12, 0, 0.3)
+			shape(b, 0.28, 0.16, 0.65, 0.52, C(255, 200, 230), 0.15)
+			shape(b, 0.10, 0.16, 0.70, 0.38, C(255, 240, 250), 0.3)
+			shape(b, 0.07, 0.11, 0.82, 0.32, C(230, 250, 255), 0.35)
+			shape(b, 0.04, 0.30, 0.86, 0.20, C(170, 116, 66), 0.15, 28, 0.45) -- spoon
+		end },
+		{ "BUILD", function(b) -- shopping basket of soap bars
+			restyle(b, 14, C(90, 56, 10), 3.5, Enum.Font.GothamBlack, 1)
+			shape(b, 0.30, 0.30, 0.66, 0.56, C(190, 120, 70), 0.12, 0, 0.2)
+			shape(b, 0.22, 0.20, 0.70, 0.40, C(255, 170, 215), 0.12, -8, 0.35)
+			shape(b, 0.20, 0.18, 0.72, 0.26, C(160, 240, 190), 0.12, 7, 0.35)
+		end },
+		{ "QUESTS", function(b) -- sparkle star, top-right
+			restyle(b, 20, C(60, 40, 110), 3, Enum.Font.GothamBlack, -0.8)
+			shape(b, 0.20, 0.10, 0.74, 0.24, C(255, 240, 180), 0.12, 0, 0.45)
+			shape(b, 0.07, 0.36, 0.805, 0.11, C(255, 240, 180), 0.12, 0, 0.45)
+			shape(b, 0.05, 0.09, 0.68, 0.10, C(255, 255, 255), 0.3)
+		end },
+		{ "HOW TO PLAY", function(b) -- bubble trail rising left to right
+			restyle(b, 18, C(20, 60, 90), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.07, 0.22, 0.04, 0.62, C(230, 250, 255), 0.3)
+			shape(b, 0.09, 0.28, 0.13, 0.40, C(220, 248, 255), 0.35)
+			shape(b, 0.11, 0.34, 0.88, 0.10, C(240, 252, 255), 0.28)
+			shape(b, 0.04, 0.12, 0.915, 0.16, C(255, 255, 255), 0.25) -- gloss in the bubble
+		end },
+		{ "HIRE", function(b) -- worker cap + head, left
+			restyle(b, 16, C(60, 40, 110), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.13, 0.44, 0.03, 0.38, C(255, 205, 160), 0.12)
+			shape(b, 0.17, 0.20, 0.01, 0.22, C(64, 196, 255), 0.12)
+			shape(b, 0.20, 0.10, 0.00, 0.40, C(46, 165, 220), 0.12, 0, 0.45)
+		end },
+		{ "DAILY", function(b) -- sun + calendar page, right
+			restyle(b, 16, C(90, 56, 10), 3, Enum.Font.GothamBlack, 0.8)
+			shape(b, 0.18, 0.44, 0.78, 0.30, C(255, 250, 240), 0.12, 0, 0.15)
+			shape(b, 0.18, 0.13, 0.78, 0.30, C(255, 92, 92), 0.12, 0, 0.2)
+			shape(b, 0.10, 0.24, 0.82, 0.52, C(255, 214, 90), 0.12)
+		end },
+		{ "PRESTIGE", function(b) -- golden soap bar with wings of bubbles
+			restyle(b, 22, C(110, 40, 90), 3.5, Enum.Font.GothamBlack, 1.2)
+			shape(b, 0.20, 0.34, 0.76, 0.30, C(255, 222, 110), 0.1, 0, 0.35)
+			shape(b, 0.07, 0.16, 0.80, 0.36, C(255, 250, 225), 0.25) -- gloss on the gold bar
+			shape(b, 0.06, 0.14, 0.68, 0.18, C(240, 252, 255), 0.35)
+			shape(b, 0.05, 0.11, 0.94, 0.14, C(240, 252, 255), 0.4)
+		end },
+		{ "GOT IT", function(b) -- check mark in a bubble, right
+			restyle(b, 18, C(20, 60, 40), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.20, 0.52, 0.76, 0.24, C(230, 250, 255), 0.45)
+			shape(b, 0.11, 0.10, 0.80, 0.54, C(240, 255, 244), 0.1, 40, 0.4)
+			shape(b, 0.17, 0.10, 0.85, 0.40, C(240, 255, 244), 0.1, -48, 0.4)
+		end },
+
+	}
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
+				and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = string.upper(d.Text or "")
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or text:find(entry[1], 1, true) then
+						d:SetAttribute("BespokeDesign", true)
+						pcall(entry[2], d)
+						break
+					end
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.4); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
 end)()
