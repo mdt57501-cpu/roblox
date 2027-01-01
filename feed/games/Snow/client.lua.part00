@@ -1913,9 +1913,17 @@ local function updateMarker()
 	local origin = hrpPos()
 	if not origin then return end
 	local target, label
-	if state.location == "site" and state.job and state.job.pos then
-		target = Vector3.new(state.job.pos.x, 0, state.job.pos.z)
-		label = "JOB SIGN"
+	if state.location == "site" and state.job then
+		-- nearest uncleared snow, never job.pos (entry sign)
+		local best, bestD2 = nil, nil
+		for _, r in ipairs(state.job.remaining or {}) do
+			local d2 = (r.x - origin.X) ^ 2 + (r.z - origin.Z) ^ 2
+			if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+		end
+		if best then
+			target = Vector3.new(best.x, 0, best.z)
+			label = "SNOW"
+		end
 	elseif state.hubPos then
 		target = Vector3.new(state.hubPos.x, 0, state.hubPos.z)
 		label = "JOBS BOARD"
@@ -2169,11 +2177,4 @@ do
 	local pendingLabel = Instance.new("TextLabel")
 	pendingLabel.Size = UDim2.new(1, -28, 0, 30)
 	pendingLabel.Position = UDim2.new(0, 14, 1, -78)
-	pendingLabel.BackgroundTransparency = 1
-	pendingLabel.Text = ""
-	pendingLabel.TextColor3 = Color3.fromRGB(232, 196, 120)
-	pendingLabel.Font = Enum.Font.GothamBold
-	pendingLabel.TextSize = 15
-	pendingLabel.ZIndex = 11
-	pendingLabel.Parent = panel
-	local can
+	pendingL

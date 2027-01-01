@@ -1,4 +1,30 @@
-irs(guiParent:GetDescendants()) do
+pad.Parent = btn
+				elseif pad and pad.Name == "MuseIconPad" then
+					pad.PaddingLeft = UDim.new(0, img.Visible and 40 or 0)
+				end
+			end
+		end
+		apply()
+		RS.ChildAdded:Connect(function(ch)
+			if ch.Name == "MuseTextures" then ch.ChildAdded:Connect(apply); apply() end
+		end)
+		for _, folder in ipairs(RS:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+		end
+	end
+	local function buttonText(b)
+		-- button Text plus every child label (soap/rail buttons carry
+		-- glyph + label as children; first-child-only missed the label)
+		local t = string.upper(b.Text or "")
+		for _, ch in ipairs(b:GetChildren()) do
+			if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+				t = t .. " " .. string.upper(ch.Text)
+			end
+		end
+		return t
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
 			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
 				local text = buttonText(d)
 				for _, entry in ipairs(MAP) do

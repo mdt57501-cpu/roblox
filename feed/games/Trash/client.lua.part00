@@ -1464,8 +1464,10 @@ RunService.RenderStepped:Connect(function(dt)
 		if state.carried and state.job.bins then
 			local bestD = 1e9
 			for _, b in ipairs(state.job.bins) do
-				local d = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
-				if d < bestD then bestD = d end
+				if b.cat == state.carried.cat or not state.carried.cat then
+					local d = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
+					if d < bestD then bestD = d end
+				end
 			end
 			markerLbl.Text = bestD > 16 and string.format("Sorting bins - %d studs", math.floor(bestD)) or ""
 		elseif not state.carried then
@@ -1892,6 +1894,4 @@ end)
 	pcall(function()
 		local cap = Instance.new("UISizeConstraint")
 		cap.MinSize = Vector2.new(308, 96); cap.MaxSize = Vector2.new(308, 96)
-		cap.Parent = card
-		local grad = Instance.new("UIGradient")
-		grad.Color 
+	

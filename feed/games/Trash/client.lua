@@ -1464,8 +1464,10 @@ RunService.RenderStepped:Connect(function(dt)
 		if state.carried and state.job.bins then
 			local bestD = 1e9
 			for _, b in ipairs(state.job.bins) do
-				local d = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
-				if d < bestD then bestD = d end
+				if b.cat == state.carried.cat or not state.carried.cat then
+					local d = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
+					if d < bestD then bestD = d end
+				end
 			end
 			markerLbl.Text = bestD > 16 and string.format("Sorting bins - %d studs", math.floor(bestD)) or ""
 		elseif not state.carried then
@@ -2293,12 +2295,37 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only, hides on arrival / at job sites)
+		-- Trail: hub = board; on site = nearest unfinished task
+		-- (carrying: nearest bin for that category; else nearest
+		-- trash). Never back to the board/entry from a job site.
 		local showTrail = false
 		if hrp then
 			local target = CFG.board
-			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
-			if dist > 9 and dist < 230 then
+			if state and state.location == "site" and state.job then
+				target = nil
+				local bestD2 = nil
+				if state.carried and state.job.bins then
+					for _, b in ipairs(state.job.bins) do
+						if b.cat == state.carried.cat or not state.carried.cat then
+							local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
+							if not bestD2 or d2 < bestD2 then
+								bestD2, target = d2, Vector3.new(b.x, 4, b.z)
+							end
+						end
+					end
+				elseif not state.carried then
+					for _, t2 in ipairs(hoverTargets) do
+						if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+							local d2 = (t2.pos.X - hrp.Position.X) ^ 2
+								+ (t2.pos.Z - hrp.Position.Z) ^ 2
+							if not bestD2 or d2 < bestD2 then bestD2, target = d2, t2.pos end
+						end
+					end
+				end
+			end
+			local dist = target and (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude or 0
+			local minD = (state and state.location == "site") and 7 or 9
+			if target and dist > minD and dist < 230 then
 				showTrail = true
 				local from = hrp.Position + Vector3.new(0, -2.4, 0)
 				local to = Vector3.new(target.X, hrp.Position.Y - 2.4, target.Z)
@@ -2758,8 +2785,28 @@ end)
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				local dx = CFG.board.X - hrp.Position.X
-				local dz = CFG.board.Z - hrp.Position.Z
+				-- minimap goal: board at hub; nearest task on site
+				local gx, gz = CFG.board.X, CFG.board.Z
+				if state and state.location == "site" and state.job then
+					local bestD2 = nil
+					if state.carried and state.job.bins then
+						for _, b in ipairs(state.job.bins) do
+							if b.cat == state.carried.cat or not state.carried.cat then
+								local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
+								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, b.x, b.z end
+							end
+						end
+					elseif not state.carried then
+						for _, t2 in ipairs(hoverTargets) do
+							if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+								local d2 = (t2.pos.X - hrp.Position.X) ^ 2 + (t2.pos.Z - hrp.Position.Z) ^ 2
+								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, t2.pos.X, t2.pos.Z end
+							end
+						end
+					end
+				end
+				local dx = gx - hrp.Position.X
+				local dz = gz - hrp.Position.Z
 				local scale = 90 -- studs to minimap edge
 				local mx = math.clamp(dx / scale, -1, 1) * 34
 				local mz = math.clamp(dz / scale, -1, 1) * 28

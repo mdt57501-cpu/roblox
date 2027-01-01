@@ -1,4 +1,4 @@
-ayer)
+)
 end)
 R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 	if not remoteGate(player, "prestige", 1) then return end
@@ -1445,3 +1445,292 @@ end
 	end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do kill(p) end
+		end
+	end
+	local function moveSignTexts(root, texts, dx, dz)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
+		end
+	end
+	-- clear small collidable props off a walk corridor
+	local function clearCorridor(root, ax, az, bx, bz, halfW, keepNames)
+		if not root then return end
+		local vx, vz = bx - ax, bz - az
+		local len2 = vx * vx + vz * vz
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.CanCollide and not (keepNames and keepNames[p.Name]) then
+				local s = p.Size
+				if math.max(s.X, s.Y, s.Z) < 7 and p.Position.Y < 6 and p.Position.Y > 0.4 then
+					local t = len2 > 0 and ((p.Position.X - ax) * vx + (p.Position.Z - az) * vz) / len2 or 0
+					t = math.clamp(t, 0, 1)
+					local dx = p.Position.X - (ax + vx * t)
+					local dz = p.Position.Z - (az + vz * t)
+					if dx * dx + dz * dz < halfW * halfW then kill(p) end
+				end
+			end
+		end
+	end
+	-- NPC entries: shift every stored home/pos field with the model
+	local function npcHome(e)
+		if type(e.x) == "number" and type(e.z) == "number" then return e.x, e.z end
+		if e.homePos then return e.homePos.X, e.homePos.Z end
+		if e.pos then return e.pos.X, e.pos.Z end
+		if e.model then
+			local ps = partsOf(e.model)
+			if #ps > 0 then
+				local sx, sz = 0, 0
+				for _, p in ipairs(ps) do sx += p.Position.X sz += p.Position.Z end
+				return sx / #ps, sz / #ps
+			end
+		end
+		return nil, nil
+	end
+	local function shiftNpc(e, dx, dz)
+		local delta = Vector3.new(dx, 0, dz)
+		if e.pos then e.pos = e.pos + delta end
+		if e.homePos then e.homePos = e.homePos + delta end
+		if type(e.x) == "number" then e.x += dx end
+		if type(e.z) == "number" then e.z += dz end
+		if e.headBase then e.headBase = e.headBase + delta end
+		if e.base and typeof(e.base) == "CFrame" then e.base = e.base + delta end
+		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
+		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
+		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end
+		if e.patrol then
+			for _, pt in ipairs(e.patrol) do pt[1] += dx pt[2] += dz end
+		end
+		if e.headGroup then
+			for _, h in ipairs(e.headGroup) do if h.base then h.base = h.base + delta end end
+		end
+		if e.arms then
+			for _, a in ipairs(e.arms) do
+				if a.armBase then a.armBase = a.armBase + delta end
+				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
+			end
+		end
+		if e.walk and type(e.walk) == "table" then
+			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
+			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
+		end
+		if e.model then moveInst(e.model, dx, dz) end
+	end
+	local function isHubNpc(e)
+		return not e.inst and not e.siteJob and not e.site and not e.owner
+	end
+	local function shiftNpcsInRect(list, rect, dx, dz)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
+			end
+		end
+	end
+	local function clampNpcs(list, rect)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				-- clamp walker paths/patrols point by point
+				if e.path then
+					for i, v in ipairs(e.path) do
+						e.path[i] = Vector3.new(
+							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
+							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
+					end
+				end
+				if e.patrol then
+					for _, pt in ipairs(e.patrol) do
+						pt[1] = math.clamp(pt[1], rect[1] + 6, rect[3] - 6)
+						pt[2] = math.clamp(pt[2], rect[2] + 6, rect[4] - 6)
+					end
+				end
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and not inRect(hx, hz, rect) then
+					local cx = math.clamp(hx, rect[1] + 8, rect[3] - 8)
+					local cz = math.clamp(hz, rect[2] + 8, rect[4] - 8)
+					shiftNpc(e, cx - hx, cz - hz)
+				end
+			end
+		end
+	end
+	-- vehicle entries: bounds to the compact rect, home shifts with model
+	local function compactVehicles(list, rect, moveName, dx, dz)
+		for _, e in ipairs(list) do
+			e.bounds = { re

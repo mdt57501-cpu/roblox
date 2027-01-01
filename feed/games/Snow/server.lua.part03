@@ -1,4 +1,15 @@
-false, true) end
+ter.Z)
+	local entryLocal = job.entry - job.center
+	makePerson("Homeowner", entryLocal.X + 9, entryLocal.Z - 7, 160,
+		COATS[(job.def.seed % #COATS) + 1], job.def.seed + 77, job)
+	setOff(0, 0)
+	world = prevWorld
+end
+
+---------------------------------------------------------------- JOB FLOW
+local function teleportPlayer(player, pos, lookPos)
+	-- round 5: never teleport a seated driver (exit first, no place)
+	if R5.byPlayer[player] then R5.exit(player, false, true) end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return false end
@@ -846,7 +857,7 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if d.job or not hrp
-		or (hrp.Position - Vector3.new(CONFIG.ShopPos.X, hrp.Position.Y, -64)).Magnitude
+		or (hrp.Position - Vector3.new(CONFIG.ShopPos.X, hrp.Position.Y, CONFIG.ShopPos.Z)).Magnitude
 			> CONFIG.ShopBuyRadius then
 		toast(player, "Head to the Winter Outfitter at the hub to shop.")
 		return
@@ -1802,3 +1813,113 @@ end)()
 	box("HangingSignSnow", -30, 17.55, -70.6, 10.4, 0.55, 1.0, SNOWC, Enum.Material.Snow)
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = 

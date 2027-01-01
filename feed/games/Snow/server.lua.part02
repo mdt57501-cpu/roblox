@@ -1,4 +1,5 @@
-55, -1.5, 0.16, 0.85, 17, Color3.fromRGB(36, 66, 96),
+the orange slab)
+		TP(sx * 1.36, 4.55, -1.5, 0.16, 0.85, 17, Color3.fromRGB(36, 66, 96),
 			Enum.Material.Metal, { name = "LiveryStripe", query = false })
 		for rz = -3, 3, 2 do
 			TP(sx * 1.38, 3.4, 2 + rz * 1.9, 0.18, 4.2, 0.5,
@@ -306,7 +307,7 @@
 		"JobBoardPrompt"), "Job board", "Take a job", function(player)
 		R.OpenPanel:FireClient(player, "jobs")
 	end, { teleport = true })
-	addPrompt(promptAnchor(hub, 0, 3, -66, "ShopPrompt"),
+	addPrompt(promptAnchor(hub, 0, 3, 14, "ShopPrompt"),
 		"Winter Outfitter", "Shop", function(player)
 		R.OpenPanel:FireClient(player, "shop")
 	end, { teleport = true })
@@ -1483,6 +1484,9 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			pct = math.floor(jobPct(d.job) * 10) / 10,
 			finishPct = d.job.def.finishPct or CONFIG.FinishMinPct,
 			zones = jobZones(d.job),
+			-- sampled uncleared nodes (world = center + local): on-site
+			-- trail/marker aim at the nearest, never the job sign
+			remaining = (function() local out = {} local stride = math.max(1, math.floor(#d.job.nodes / 160)) for i, n in ipairs(d.job.nodes) do if i % stride == 0 and not n.cleared then out[#out + 1] = { x = d.job.center.X + n.x, y = n.y, z = d.job.center.Z + n.z } end end return out end)(),
 			pos = { x = d.job.signPos.X, z = d.job.signPos.Z },
 			neatThrows = d.job.neatThrows, throws = d.job.throws,
 		}
@@ -1496,7 +1500,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		location = d.job and "site" or "hub",
 		site = d.job and { slot = d.job.slot, jobId = d.job.def.id } or nil,
 		hubPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
-		shopPos = { x = CONFIG.ShopPos.X, z = -64 },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		jobs = jobs, job = jobInfo,
 		truck = R5.stateFor(player),
 		coop = R5.coopState(player, d),
@@ -2026,15 +2030,4 @@ spawnSiteHomeowner = function(job)
 	-- homeowner watches from the porch/entry, bundled up
 	local prevWorld = world
 	world = job.folder
-	setOff(job.center.X, job.center.Z)
-	local entryLocal = job.entry - job.center
-	makePerson("Homeowner", entryLocal.X + 9, entryLocal.Z - 7, 160,
-		COATS[(job.def.seed % #COATS) + 1], job.def.seed + 77, job)
-	setOff(0, 0)
-	world = prevWorld
-end
-
----------------------------------------------------------------- JOB FLOW
-local function teleportPlayer(player, pos, lookPos)
-	-- round 5: never teleport a seated driver (exit first, no place)
-	if R5.byPlayer[player] then R5.exit(player, 
+	setOff(job.center.X, job.cen

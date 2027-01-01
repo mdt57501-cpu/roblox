@@ -2835,9 +2835,11 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only, hides on arrival / at job sites)
+		-- REF wedge trail disabled: duplicate of the DeepUI chevron
+		-- trail, and it always aimed at the board (back toward entry
+		-- while chopping). DeepUI chevrons now follow objectivePos.
 		local showTrail = false
-		if hrp then
+		if false and hrp then
 			local target = CFG.board
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
@@ -3220,8 +3222,12 @@ end)
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				local dx = CFG.board.X - hrp.Position.X
-				local dz = CFG.board.Z - hrp.Position.Z
+				-- minimap goal = objectivePos (nearest task), not board
+				local gx, gz = CFG.board.X, CFG.board.Z
+				local op = lastState and lastState.objectivePos
+				if type(op) == "table" and op.x and op.z then gx, gz = op.x, op.z end
+				local dx = gx - hrp.Position.X
+				local dz = gz - hrp.Position.Z
 				local scale = 90 -- studs to minimap edge
 				local mx = math.clamp(dx / scale, -1, 1) * 34
 				local mz = math.clamp(dz / scale, -1, 1) * 28
@@ -3318,14 +3324,21 @@ for i = 1, 8 do
   end
   chevs[i] = wings
 end
-local target = Vector3.new(-106, 3, 20)
 local function tick()
   local char = player.Character
   local hrp = char and char:FindFirstChild("HumanoidRootPart")
   if not hrp then return end
+  -- Server objectivePos = nearest unfinished task (tree / sawmill
+  -- sell / gate). Was hardcoded to the board (-106,20): chevrons
+  -- pointed back to entry while working. Fallback = board.
+  local target = Vector3.new(-106, 3, 20)
+  local op = lastState and lastState.objectivePos
+  if type(op) == "table" and op.x and op.z then
+    target = Vector3.new(op.x, op.y or 3, op.z)
+  end
   local from = hrp.Position
   local dist = (target - from).Magnitude
-  local show = dist > 14 and dist < 320
+  local show = dist > 8 and dist < 320
   local flow = (os.clock() * 1.1) % 1
   for i, wings in ipairs(chevs) do
     local tr = show and (0.05 + (i / #chevs) * 0.4) or 1
@@ -3336,8 +3349,10 @@ local function tick()
       local bob = math.abs(math.sin(os.clock() * 4 - i * 0.7)) * 0.35
       local base = CFrame.lookAt(Vector3.new(pos.X, 1.6 + bob, pos.Z),
         Vector3.new(target.X, 1.6 + bob, target.Z))
-      wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
-      wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
+      -- lookAt base (-Z at target): rear centres + flipped yaw =
+      -- tip front-centre; old signs pointed back at player (PW fix)
+      wings[1].CFrame = base * CFrame.new(-0.74, 0, 0.16) * CFrame.Angles(0, math.rad(-42), 0)
+      wings[2].CFrame = base * CFrame.new(0.74, 0, 0.16) * CFrame.Angles(0, math.rad(42), 0)
     end
   end
 end

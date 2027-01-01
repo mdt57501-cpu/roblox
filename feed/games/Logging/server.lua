@@ -6390,11 +6390,8 @@ print("[LumberMill] v2 world built: " .. #trees .. " trees, " .. #AREAS .. " zon
 			part(root, "RefBarLampCap", Vector3.new(0.34, 0.85, 0.85), CFrame.new(x, 8.4, z), CORAL, Enum.Material.Metal, "Cyl")
 				.CFrame = CFrame.new(x, 8.4, z) * CFrame.Angles(0, 0, math.pi / 2)
 		end
-				stall(-104, 42, -2.481, GREEN, CREAM, CORAL, "TIMBER", "logging", GREEN, CORAL)
-		stall(-106, -2, -0.433, CORAL, CREAM, GREEN, "TOOL SHED", "logging", CORAL, GREEN)
-		sellScale(-96, 36, -2.07, "logging")
 				plaza(-116, 34, 0.74, 3, 2, 3.2); plaza(-116, 10, 0.74, 3, 2, 3.2) -- workb side strips
-				pennantString(-108, 34, -108, 10, 12)
+-- hub-compact: pennant string OFF
 				lanternPole(-114, 38)
 		lanternPole(-114, 6)
 		lanternPole(-98, 14)
@@ -6761,6 +6758,7 @@ end)()
 -- ============================================================
 ;(function()
 local WS = game:GetService("Workspace")
+if true then return end -- hub-compact: DeepDetailF mini props OFF
 if WS:FindFirstChild("DeepDetailF") then return end
 local root = Instance.new("Model"); root.Name = "DeepDetailF"; root.Parent = WS
 local function P(name, size, cf, col, mat, shape, transp)
@@ -7065,7 +7063,7 @@ print(string.format("DEEP-F logging detail parts=%d", n))
 end)()
 
 -- ===== DEEP-G detail loops x3 (non-collide, clear of lanes) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-G mini props OFF
 	local g = Instance.new("Folder"); g.Name = "DeepG"; g.Parent = world
 	local INK = Color3.fromRGB(34,30,28)
 	-- G1 bear + cub at the stream bank (modeled, off-path)
@@ -7120,7 +7118,7 @@ end)()
 end)()
 
 -- ===== DEEP-H detail loops x3 (non-collide, clear of lanes) =====
-;(function()
+;(function() if true then return end -- hub-compact: DEEP-H mini props OFF
 	local g = Instance.new("Folder"); g.Name = "DeepH"; g.Parent = world
 	local INK = Color3.fromRGB(34, 30, 28)
 	-- H1 log flume: raised channel, water, floating logs, trestles

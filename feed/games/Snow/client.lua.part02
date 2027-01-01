@@ -1,3 +1,45 @@
+ = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
+						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
+					for _, part in pairs(h.helper.parts) do
+						local off = part:GetAttribute("off")
+						if not off then
+							off = part.Position
+							part:SetAttribute("off", off)
+						end
+						part.CFrame = face * CFrame.new(off)
+					end
+				end
+			end
+		end
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		if nearNpc then
+			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()
+
+-- DEEP-UI snow (2026-12-31): playful clear HOW-TO button + card
 -- (hidden default, no black box), brighter objective chevron trail.
 -- Worker cards/dialogue/objective card already in WorkerE overlay above.
 ;(function()
@@ -88,7 +130,10 @@ local function tick()
   if not hrp then return end
   local from = hrp.Position
   local dist = (target - from).Magnitude
-  local show = dist > 14 and dist < 320
+  -- Disabled duplicate: this wedge trail always aimed at the
+  -- hub board, including from inside a job site (pointing back
+  -- at entry). WorkerE chevrons cover hub + nearest-task on site.
+  local show = false
   for i, p in ipairs(chevs) do
     p.Transparency = show and 0.12 or 1
     if show then
