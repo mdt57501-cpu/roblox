@@ -1,0 +1,2047 @@
+	v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
+	}
+end
+
+-- Snapshot the active job's cleaned patches into d.savedJob. Called by
+-- saveData so every save path (5% trigger, zone complete, autosave,
+-- PlayerRemoving, BindToClose, finish) persists current progress.
+local function refreshSavedJob(player)
+	local d = playerData[player]
+	if not d or not d.job then return end
+	local job = d.job
+	if job.owner ~= player then return end
+	local cleaned = {}
+	for i, patch in ipairs(job.dirt) do
+		if patch.hp <= 0 then table.insert(cleaned, i) end
+	end
+	-- Never overwrite a different job's saved progress with an untouched
+	-- job: the slot only changes hands once new progress exists.
+	if #cleaned == 0 and d.savedJob and d.savedJob.jobId ~= job.id then return end
+	if #cleaned == 0 then
+		if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
+		return
+	end
+	d.savedJob = {
+		v = CONFIG.SaveSurfaceVersion, jobId = job.id, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = job.bonusAnnounced,
+		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
+	}
+end
+
+local function loadData(player)
+	local d = defaultData()
+	playerData[player] = d
+	if not store then return d end
+	local key = "Player_" .. player.UserId
+	local ok, saved = pcall(function()
+		return store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- locked by another live session: abort, do not touch
+			end
+			local base = type(old) == "table" and old or {}
+			if game.JobId ~= "" then base.lock = { jobId = game.JobId, time = os.time() } end
+			return base
+		end)
+	end)
+	if not ok or saved == nil then
+		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
+		d.canSave = false
+		d.loaded = false
+		if ok and saved == nil then
+			task.delay(2, function()
+				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
+			end)
+		end
+		return d
+	end
+	d.canSave = true
+	d.loaded = true
+	-- WAVE3 save fuzz: finite-only, hard caps. NaN/inf/1e308 in a corrupt
+	-- or old save must never grant infinite money or hang addXP.
+	local function sane(v, lo, hi, fallback)
+		if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+			return fallback
+		end
+		return math.clamp(v, lo, hi)
+	end
+	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
+	d.level = math.floor(sane(saved.level, 1, 99, 1))
+	d.xp = sane(saved.xp, 0, 5000, 0)
+	if type(saved.owned) == "table" then
+		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
+	end
+	if type(saved.tiers) == "table" then
+		d.tiers.pressure = math.floor(sane(saved.tiers.pressure, 0, #PRESSURE_PRICE, 0))
+		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
+		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
+	end
+	if type(saved.nozzle) == "string" and NOZZLES[saved.nozzle]
+		and (saved.nozzle == "fan" or d.owned[saved.nozzle]) then
+		d.nozzle = saved.nozzle
+	end
+	d.foamOn = saved.foamOn == true and d.owned.foam
+	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
+	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
+	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
+	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
+	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
+	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
+	d.weekDone = saved.weekDone == true
+	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
+	d.contractDone = saved.contractDone == true
+	if type(saved.settings) == "table" then
+		local v = tonumber(saved.settings.volume)
+		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
+		d.settings.muted = saved.settings.muted == true
+		d.settings.particles = saved.settings.particles ~= false
+		d.settings.shake = saved.settings.shake ~= false
+		d.settings.hints = saved.settings.hints ~= false
+		d.settings.detail = saved.settings.detail == "balanced" and "balanced" or "high"
+		-- round 8 a11y fuzz: whitelist/clamp, garbage -> defaults
+		local ts = tonumber(saved.settings.textScale)
+		d.settings.textScale = (ts and ts == ts) and math.clamp(ts, 0.85, 1.45) or 1
+		d.settings.reducedMotion = saved.settings.reducedMotion == true
+		d.settings.colorblind = saved.settings.colorblind == true
+		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
+			and saved.settings.promptKey or "E"
+	end
+	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
+	d.bestPct = sane(saved.bestPct, 0, 100, 0)
+	d.savedJob = validateSavedJob(saved.savedJob)
+	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	d.tank = tankMax(d)
+	return d
+end
+
+local function saveData(player, releasing)
+	local d = playerData[player]
+	if not d or not d.canSave or not store then return end
+	refreshSavedJob(player) -- persist in-progress job with every save
+	d.lastProgressSave = os.clock()
+	d.progressSavePending = false
+	local key = "Player_" .. player.UserId
+	local payload = serialize(d, releasing)
+	pcall(function()
+		store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- another session took the lock; do not overwrite
+			end
+			return payload
+		end)
+	end)
+end
+
+---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
+local TIER_COLORS = {
+	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
+	-- part-built. Starter gun is now teal/orange like the brand.
+	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
+	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
+}
+local NOZZLE_TIP_COLORS = {
+	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
+	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
+}
+
+local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
+	local p = Instance.new("Part")
+	if name then p.Name = name end
+	p.Size = size
+	p.CFrame = offset
+	p.Color = color
+	p.Material = material
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Massless = true
+	if shape then p.Shape = shape end
+	if mesh then
+		-- never assign an invalid MeshType (there is no Cone member);
+		-- anything unrecognised falls back to Cylinder
+		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
+			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
+			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
+			or mesh == Enum.MeshType.FileMesh
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
+		m.Parent = p
+	end
+	p.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+local function giveTool(player)
+	local d = playerData[player]
+	if not d then return end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	-- Preserve equipped state: buying / switching nozzle used to dump
+	-- the wand back in the backpack, forcing a re-equip every time.
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("PressureWand") ~= nil
+	for _, loc in ipairs({ backpack, player.Character }) do
+		if loc then
+			local old = loc:FindFirstChild("PressureWand")
+			if old then old:Destroy() end
+		end
+	end
+	local tier = d.tiers.pressure
+	local color = TIER_COLORS[tier]
+	local tool = Instance.new("Tool")
+	tool.Name = "PressureWand"
+	tool.ToolTip = "Pressure Wand - hold click and aim"
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.45, 1.7, 0.45)
+	handle.Color = C.black
+	handle.Material = Enum.Material.Rubber
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+	-- PRESSURE GUN (Bobby 2026-12-31: "add a pressure washing gun...
+	-- make the water come from the pressure washer nozzle"). Modeled
+	-- gun: ribbed grip, trigger + guard, pump body w/ vents + gauge,
+	-- fore-grip, shrouded lance, nozzle head per type, hose inlet at
+	-- the grip base. The NozzleTip attachment sits EXACTLY at the
+	-- nozzle face; the client stream/particles originate there (the
+	-- old fallback origin was handle + LookVector*1.4, i.e. inside
+	-- the barrel near the hand). Water rate/mask math untouched.
+	local barrelLen = 2.6 + tier * 0.55
+	local tipColor = NOZZLE_TIP_COLORS[d.nozzle] or NOZZLE_TIP_COLORS.fan
+	local darkMetal = Color3.fromRGB(52, 56, 64)
+	-- grip ribs + pommel + hose inlet coupler at grip base
+	for i = 0, 2 do
+		toolPart(tool, handle, Vector3.new(0.56, 0.16, 0.56),
+			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
+	end
+	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
+		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
+	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
+		* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
+	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
+		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
+		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
+	-- pump body + top rail + side panels/vents
+	toolPart(tool, handle, Vector3.new(0.85 + tier * 0.12, 1.1, 2.1), CFrame.new(0, 1.05, -0.55),
+		color, Enum.Material.Metal, nil, nil, "GunBody")
+	toolPart(tool, handle, Vector3.new(0.4, 0.22, 1.9), CFrame.new(0, 1.7, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TopRail")
+	for _, sx in ipairs({ -1, 1 }) do
+		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
+			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
+			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
+		for v = 0, 2 do
+			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
+				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
+				C.black, Enum.Material.SmoothPlastic, nil, nil, "Vent")
+		end
+	end
+	-- trigger + guard (in front of the grip, under the body)
+	toolPart(tool, handle, Vector3.new(0.16, 0.85, 0.3),
+		CFrame.new(0, 0.42, -0.52) * CFrame.Angles(math.rad(-18), 0, 0),
+		C.red, Enum.Material.SmoothPlastic, nil, nil, "Trigger")
+	toolPart(tool, handle, Vector3.new(0.14, 0.14, 1.05), CFrame.new(0, 0.02, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuard")
+	toolPart(tool, handle, Vector3.new(0.14, 0.62, 0.14),
+		CFrame.new(0, 0.28, -1.02) * CFrame.Angles(math.rad(16), 0, 0),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuardFront")
+	-- detergent/foam canister under the body (foam = bigger, white)
+	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
+		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
+		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
+	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
+		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BottleCap")
+	-- fore-grip under the lance root
+	toolPart(tool, handle, Vector3.new(0.42, 1.15, 0.42),
+		CFrame.new(0, 0.62, -1.95) * CFrame.Angles(math.rad(14), 0, 0),
+		C.black, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "ForeGrip")
+	toolPart(tool, handle, Vector3.new(0.5, 0.35, 0.7), CFrame.new(0, 1.18, -1.9),
+		darkMetal, Enum.Material.Metal, nil, nil, "ForeGripMount")
+	-- shrouded lance: fat shroud at root, slim lance to the nozzle
+	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
+		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
+		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "LanceShroud")
+	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
+		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
+	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
+		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
+	for i = 0, 1 do -- muzzle rings
+		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
+			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "MuzzleRing")
+	end
+	-- nozzle head per type; tipZ = exact water origin (handle-local)
+	local tipZ = -2.05 - barrelLen
+	if d.nozzle == "jet" then -- long narrow cone + pinhole face
+		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
+			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
+			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
+		tipZ = -2.55 - barrelLen
+	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
+		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(0, 1.25, -1.95 - barrelLen),
+			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
+		for _, a in ipairs({ 35, 155, 275 }) do
+			local rad = math.rad(a)
+			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
+				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
+					* CFrame.Angles(math.rad(-90), 0, rad),
+				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
+		end
+		tipZ = -2.5 - barrelLen
+	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
+		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
+			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
+		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
+			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
+		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
+			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
+		tipZ = -2.75 - barrelLen
+	else -- fan: flat wide wedge tip (fan spray reads from the shape)
+		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
+			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
+		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
+			CFrame.new(0, 1.25, -2.25 - barrelLen),
+			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
+		fan.Shape = Enum.PartType.Block
+		tipZ = -2.7 - barrelLen
+	end
+	-- THE origin: client stream + particles start exactly here
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "NozzleTip"
+	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
+	tipAtt.Parent = handle
+	local inletAtt = Instance.new("Attachment")
+	inletAtt.Name = "HoseInlet"
+	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
+	inletAtt.Parent = handle
+	if tier >= 2 then -- side pressure tanks appear from tier 2
+		for _, sx in ipairs({ -0.78, 0.78 }) do
+			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
+				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
+			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
+				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
+		end
+	end
+	if tier >= 4 then -- gold crown ring on the max pump
+		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
+			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
+	end
+	-- hose coil on the body grows/recolors with hose tier (the live
+	-- hose to the backpack tank is drawn client-side, sagging)
+	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
+		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
+	for i = 0, 1 + d.tiers.hose do
+		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
+			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),
+			hoseColors[d.tiers.hose], Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "HoseCoil")
+	end
+	if tier >= 1 then -- pressure gauge dial + needle
+		toolPart(tool, handle, Vector3.new(0.55, 0.18, 0.55),
+			CFrame.new(0, 1.9, -0.15) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "Gauge")
+		toolPart(tool, handle, Vector3.new(0.08, 0.34, 0.08),
+			CFrame.new(0, 2.0, -0.15) * CFrame.Angles(0, 0, math.rad(-30 - tier * 28)),
+			C.red, Enum.Material.SmoothPlastic, nil, nil, "GaugeNeedle")
+	end
+	-- WAVE2 cosmetic tiers by career rank: stripe rings climb the
+	-- lance (1 per rank past Rookie), gold finial at Crew Chief.
+	local rankIdx = 1
+	for i, r in ipairs(RANKS) do if (d.rankPoints or 0) >= r.jobs then rankIdx = i end end
+	local rankCols = { Color3.fromRGB(150, 156, 164), Color3.fromRGB(196, 138, 82),
+		Color3.fromRGB(198, 204, 212), Color3.fromRGB(64, 190, 160),
+		Color3.fromRGB(90, 160, 240), Color3.fromRGB(255, 220, 90) }
+	for i = 2, rankIdx do
+		toolPart(tool, handle, Vector3.new(0.46, 0.26, 0.46),
+			CFrame.new(0, 1.25, -2.35 - (i - 2) * 0.5) * CFrame.Angles(math.rad(90), 0, 0),
+			rankCols[i], Enum.Material.Metal, Enum.PartType.Cylinder, nil, "RankRing")
+	end
+	if rankIdx >= 6 then
+		toolPart(tool, handle, Vector3.new(0.7, 0.9, 0.7),
+			CFrame.new(0, 2.3, -0.5), rankCols[6], Enum.Material.Metal, Enum.PartType.Ball, nil, "RankFinial") -- gold ball finial (Roblox has no cone MeshType)
+	end
+	tool.Parent = (wasEquipped and player.Character) or backpack
+	-- backpack water tank welded to the torso
+	local char = player.Character
+	local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+	if torso then
+		local oldTank = char:FindFirstChild("BackpackTank")
+		if oldTank then oldTank:Destroy() end
+		local tankModel = Instance.new("Model")
+		tankModel.Name = "BackpackTank"
+		local tankPart = Instance.new("Part")
+		tankPart.Name = "Tank"
+		local tankScale = 1 + d.tiers.tank * 0.16
+		tankPart.Size = Vector3.new(1.7 * tankScale, 2.5 * tankScale, 1.7 * tankScale)
+		tankPart.Color = Color3.fromRGB(70, 150, 220)
+		tankPart.Material = Enum.Material.Metal
+		tankPart.Shape = Enum.PartType.Cylinder
+		tankPart.Anchored = false
+		tankPart.CanCollide = false
+		tankPart.CanQuery = false
+		tankPart.Massless = true
+		tankPart.CFrame = torso.CFrame * CFrame.new(0, 0.1, 1.05) * CFrame.Angles(0, 0, math.rad(90))
+		tankPart.Parent = tankModel
+		-- tank cap + level stripe + hose port (client hose ends here)
+		local function tankExtra(name, size, off, color, shape)
+			local q = Instance.new("Part")
+			q.Name = name; q.Size = size; q.Color = color
+			q.Material = Enum.Material.Metal; q.Anchored = false
+			q.CanCollide = false; q.CanQuery = false; q.Massless = true
+			if shape then q.Shape = shape end
+			q.CFrame = torso.CFrame * off
+			q.Parent = tankModel
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = torso; w.Part1 = q; w.Parent = q
+			return q
+		end
+		tankExtra("TankCap", Vector3.new(0.7, 0.45, 0.7),
+			CFrame.new(0, 1.45 * tankScale, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
+		tankExtra("TankStripe", Vector3.new(1.78 * tankScale, 0.35, 1.78 * tankScale),
+			CFrame.new(0, -0.5, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(245, 245, 250), Enum.PartType.Cylinder)
+		tankExtra("TankValve", Vector3.new(0.4, 0.65, 0.4),
+			CFrame.new(0.75 * tankScale, -0.9, 1.25) * CFrame.Angles(math.rad(50), 0, math.rad(-30)),
+			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
+		local oldPort = torso:FindFirstChild("TankPort")
+		if oldPort then oldPort:Destroy() end
+		local port = Instance.new("Attachment")
+		port.Name = "TankPort"
+		port.Position = Vector3.new(0.95 * tankScale, -1.15, 1.45)
+		port.Parent = torso
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = torso
+		weld.Part1 = tankPart
+		weld.Parent = tankPart
+		tankModel.Parent = char
+	end
+end
+
+---------------------------------------------------------------- JOB FLOW
+function broadcastState()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if playerData[p] then
+			sendState(p)
+		elseif CONFIG._initPlayer and not CONFIG._initing[p] then
+			-- Self-heal: a player in Players with no data missed every
+			-- join path (early queue + catch-up). The 5s broadcast
+			-- initialises them instead of sendState() no-oping forever.
+			-- Spawned: init may yield on the DataStore load.
+			task.spawn(CONFIG._initPlayer, p)
+		end
+	end
+end
+
+local function teleportPlayer(player, pos, lookPos)
+	-- round 4: never teleport a seated driver (anchored HRP would
+	-- snap back into the cab on the next drive step)
+	if truck.byPlayer[player] then truck.exit(player, false, true) end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	-- DEEP6: kill velocity so a fall/sprint/drive exit cannot fling
+	-- the character through the arrival floor after teleport.
+	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+	pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+	if lookPos then
+		root.CFrame = CFrame.lookAt(pos, Vector3.new(lookPos.X, pos.Y, lookPos.Z))
+	else
+		root.CFrame = CFrame.new(pos)
+	end
+end
+
+-- v8: send the owner client everything needed to build pixel dirt
+-- masks for this site: washable surfaces (world coords), dirt-type
+-- weights, deterministic seed, and already-cleaned node positions
+-- (resume: client pre-erases discs there; exact % stays server-side).
+function sendDirtInit(player, job)
+	local template = job.template
+	local surfaces = {}
+	for i, surf in ipairs(template.surfaces) do
+		surfaces[i] = {
+			cx = surf.c[1] + job.offX, cy = surf.c[2], cz = surf.c[3] + job.offZ,
+			w = surf.w, h = surf.h, facing = surf.facing,
+			mud = surf.weights.mud or 0, algae = surf.weights.algae or 0,
+			oil = surf.weights.oil or 0, rust = surf.weights.rust or 0,
+			tiltDeg = surf.tilt and surf.tilt.deg or 0,
+			upZ = surf.tilt and surf.tilt.upZ or 0,
+		}
+	end
+	local seed = 7000
+	for i, t in ipairs(jobOrder) do if t.id == job.id then seed = 7000 + i * 131 end end
+	if CONFIG.coopEnabled() then
+		-- Late-join catch-up: checkpoint snapshot (cleaned + damaged
+		-- node positions at snapshot.seq) then replay the bounded
+		-- stroke log after it. Live batches carry seq > job.coopSeq
+		-- at send time; the client dedupes by seq, so a batch that
+		-- races this init can never double-erase.
+		-- co-op switched on mid-job (or resumed): first coop init
+		-- checkpoints current node state so pre-enable strokes are
+		-- in the snapshot, not lost to the joining partner.
+		if (job.coopSeq or 0) == 0 and #(job.coopLog or {}) == 0 then
+			CONFIG.coopCheckpoint(job)
+		end
+		local snap = job.coopSnapshot or { seq = 0, cleaned = {}, damaged = {} }
+		local cleaned, damaged = {}, {}
+		for _, idx in ipairs(snap.cleaned) do
+			local cell = job.dirt[idx]
+			if cell then table.insert(cleaned, { cell.surfIndex, cell.u, cell.v }) end
+		end
+		for _, e in ipairs(snap.damaged) do
+			local cell = job.dirt[e[1]]
+			if cell then table.insert(damaged, { cell.surfIndex, cell.u, cell.v, e[2] }) end
+		end
+		R.DirtInit:FireClient(player, { jobId = job.id, seed = seed,
+			surfaces = surfaces, cleaned = cleaned, damaged = damaged,
+			entryX = job.entryPos.X, entryZ = job.entryPos.Z,
+			coop = { snapshotSeq = snap.seq, seq = job.coopSeq or 0,
+				log = job.coopLog, compactions = job.coopCompactions or 0 } })
+		return
+	end
+	local cleaned = {}
+	for _, cell in ipairs(job.dirt) do
+		if cell.hp <= 0 then
+			table.insert(cleaned, { cell.surfIndex, cell.u, cell.v })
+		end
+	end
+	R.DirtInit:FireClient(player, { jobId = job.id, seed = seed,
+		surfaces = surfaces, cleaned = cleaned,
+		entryX = job.entryPos.X, entryZ = job.entryPos.Z })
+end
+
+local function finishJob(player, auto)
+	local d = playerData[player]
+	if not d or not d.job then return end
+	if truck.byPlayer[player] then
+		if not auto then
+			toast(player, "Exit the truck first (hold E / EXIT), then finish.")
+			return
+		end
+		truck.exit(player, false, true) -- auto-finish: never strand driver
+	end
+	local job = d.job
+	if job.finished then return end -- settled exactly once (spam/race guard)
+	local members = CONFIG.coopMemberList(job)
+	if #members == 0 then members = { player } end
+	-- co-op: only the site owner finishes (partner griefing guard);
+	-- auto-finish at 100% is server-triggered and always allowed.
+	if not auto and #members > 1 and job.owner ~= player then
+		toast(player, "Only the site owner (" .. job.owner.Name
+			.. ") can finish this co-op job -- keep spraying!")
+		return
+	end
+	local pct = jobPct(job)
+	if auto or pct >= job.finishPct then job.finished = true end
+	if not auto and pct < job.finishPct then
+		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.", pct, job.finishPct))
+		return
+	end
+	local tipMult = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
+	local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+	local jobPay = math.floor(job.pay * pct / 100 * tipMult
+		* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5)
+	-- Pay split (co-op): jobPay is shared; first-job bonus and the
+	-- daily contract stay personal. Default equal; "contribution"
+	-- weights by cells killed (falls back to equal at zero kills).
+	-- Remainder coins go to the owner so shares sum to jobPay exactly.
+	local shares, totalContrib = {}, 0
+	for _, m in ipairs(members) do totalContrib += (job.coopContrib[m] or 0) end
+	local assigned = 0
+	for _, m in ipairs(members) do
+		if #members == 1 then
+			shares[m] = jobPay
+		elseif CONFIG.Coop.PaySplit == "contribution" and totalContrib > 0 then
+			shares[m] = math.floor(jobPay * (job.coopContrib[m] or 0) / totalContrib)
+		else
+			shares[m] = math.floor(jobPay / #members)
+		end
+		assigned += shares[m]
+	end
+	if #members > 1 then shares[job.owner] = (shares[job.owner] or 0) + (jobPay - assigned) end
+	CONFIG.coopFlush(job) -- final strokes land before masks clear
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			-- Round 2 pacing: first finished job pays a new-hire bonus
+			local firstBonus = md.jobsDone == 0 and 250 or 0
+			local contract = contractFor(md)
+			local contractPay = 0
+			if not contract.done then
+				local met = (contract.kind == 0 and job.tier == "quick")
+					or (contract.kind == 1 and pct >= 95)
+					or (contract.kind == 2 and bonusDone)
+				if met then
+					contractPay = contract.reward
+					md.contractDay = math.floor(os.time() / 86400)
+					md.contractDone = true
+				end
+			end
+			local rankBefore = careerFor(md).rank
+			md.jobsDone += 1
+			local week = math.floor(os.time() / 604800)
+			if md.weekIdx ~= week then md.weekIdx, md.weekProg, md.weekDone = week, 0, false end
+			local weeklyPay = 0
+			if not md.weekDone then
+				md.weekProg = (md.weekProg or 0) + 1
+				if md.weekProg >= CONFIG.WeeklyContract.Goal then
+					md.weekDone = true
+					weeklyPay = CONFIG.WeeklyContract.Reward
+				end
+			end
+			md.rankPoints = (md.rankPoints or 0) + (job.tier == "big" and 3 or 1)
+			local pay = math.floor(shares[m] * CONFIG.prestigeMult(md)) + firstBonus + contractPay + weeklyPay
+			md.coins += pay
+			-- round 5 lifetime earnings milestones (goal, not a farm:
+			-- bonuses are ~1-3% of the earnings that unlock them)
+			local earnedBefore = md.totalEarned
+			md.totalEarned += pay
+			for _, ms in ipairs({ { 50000, 1000 }, { 150000, 3000 },
+				{ 400000, 8000 }, { 1000000, 20000 } }) do
+				if earnedBefore < ms[1] and md.totalEarned >= ms[1] then
+					md.coins += ms[2]
+					toast(m, string.format("EARNINGS MILESTONE: %d lifetime coins earned! +%d bonus coins.", ms[1], ms[2]))
+				end
+			end
+			if pct > md.bestPct then md.bestPct = pct end
+			local rankAfter = careerFor(md).rank
+			if rankAfter ~= rankBefore then
+				task.delay(2.5, function()
+					if m.Parent then toast(m, "Rank up! You are now a " .. rankAfter .. ".") end
+				end)
+			end
+			addXP(m, job.pay / 36)
+			md.job = nil
+			md.jobId = nil
+			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
+			saveData(m, false) -- bank pay + clear saved progress immediately
+			R.DirtClear:FireClient(m)
+			teleportPlayer(m, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			local tipNote = tipMult > 1 and string.format(" (includes %d%% tip!)", math.floor((tipMult - 1) * 100)) or ""
+			if bonusDone then
+				tipNote ..= " Bonus earned: +15% pay!"
+			end
+			if #members > 1 then
+				tipNote ..= string.format(" Co-op split: your share of %d (%s).",
+					jobPay, CONFIG.Coop.PaySplit)
+			end
+			if firstBonus > 0 then
+				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus -- SHOP at the hub for your first upgrade!"
+			end
+			if contractPay > 0 then
+				tipNote ..= " Crew contract done: +" .. contractPay .. "!"
+			end
+			if weeklyPay > 0 then
+				tipNote ..= " Weekly contract done: +" .. weeklyPay .. "!"
+			end
+			if auto then
+				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
+			else
+				toast(m, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
+			end
+		end
+	end
+	teardownInstance(job)
+	broadcastState()
+end
+
+-- Co-op detach: remove one member without tearing the site down.
+-- Owner leaving/disconnecting promotes the partner (site, dirt, log
+-- and refill points carry over; progress becomes theirs to save).
+-- Returns "promoted" | "left" | nil (was solo / not a member).
+function CONFIG.coopDetach(player) -- on CONFIG: 200-local limit
+	local d = playerData[player]
+	if not d or not d.job then return nil end
+	local job = d.job
+	local members = CONFIG.coopMemberList(job)
+	if #members <= 1 or not CONFIG.coopIsMember(job, player) then return nil end
+	job.members[player] = nil
+	for i = #job.memberList, 1, -1 do
+		if job.memberList[i] == player then table.remove(job.memberList, i) end
+	end
+	-- shared progress now belongs to whoever stays: the leaver must
+	-- not also resume a duplicate copy of the same site later.
+	if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
+	d.job = nil
+	d.jobId = nil
+	if job.owner == player then
+		local newOwner = CONFIG.coopMemberList(job)[1]
+		job.owner = newOwner
+		for _, entry in ipairs(job.refillEntries) do entry.owner = newOwner end
+		if job.truck then job.truck.owner = newOwner end
+		if newOwner then
+			toast(newOwner, player.Name .. " left -- you own this site now. "
+				.. "Progress saves to you; finish or return to hub as usual.")
+		end
+		return "promoted"
+	end
+	if job.owner and playerData[job.owner] then
+		toast(job.owner, player.Name .. " left the co-op site -- solo from here, progress kept.")
+	end
+	return "left"
+end
+
+-- LeaveJob: abandon the site, progress saved, return to hub.
+-- Co-op partner: just detaches (site stays up for the owner).
+-- Co-op owner: partner is promoted, site stays up for them.
+local function leaveJob(player)
+	local d = playerData[player]
+	if not d then return end
+	if truck.byPlayer[player] then
+		toast(player, "Exit the truck first (hold E / EXIT), then return to hub.")
+		return
+	end
+	-- WAVE2 adversarial: rapid leave/take/leave -- second leave in
+	-- 0.8s is ignored (first already saved + tore down + teleported).
+	if os.clock() - (d.lastLeaveAt or -99) < 0.8 then return end
+	d.lastLeaveAt = os.clock()
+	if not d.job then
+		toast(player, "You are already at the hub. Take a job from the board!")
+		return
+	end
+	local job = d.job
+	local pct = jobPct(job)
+	local detached = CONFIG.coopDetach(player)
+	if detached then
+		saveData(player, false)
+		R.DirtClear:FireClient(player)
+		teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+		toast(player, string.format("Left the co-op site %s at %.0f%% -- your partner keeps the site and its progress.", job.name, pct))
+		broadcastState()
+		return
+	end
+	saveData(player, false) -- snapshots cleaned indices before teardown
+	R.DirtClear:FireClient(player)
+	d.job = nil
+	d.jobId = nil
+	teardownInstance(job)
+	teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+	if pct > 0 then
+		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it from the board to resume your site.", job.name, pct))
+	else
+		toast(player, string.format("Left %s - back at the hub.", job.name))
+	end
+	broadcastState()
+end
+leaveJobFn = leaveJob
+R.LeaveJob.OnServerEvent:Connect(function(player)
+	leaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it
+end)
+
+
+-- DEEP5 worker hire/fire/assign (server-authoritative, persisted)
+function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
+	local d = playerData[player]; if not d then return end
+	if os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end
+	d.lastWorkerAt = os.clock()
+	local def
+	for _, w in ipairs(CONFIG.WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	d.workers = d.workers or {}
+	local cur = d.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if d.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
+		end
+		d.coins -= def.cost
+		d.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage).", def.name, CONFIG.workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		d.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick a crew role from the card."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, CONFIG.workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
+	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
+end)
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, d in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(CONFIG.WORKERS) do
+				local w = d.workers and d.workers[def.id]
+				if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+			end
+			if total > 0 then
+				d.coins += total
+				d.totalEarned = (d.totalEarned or 0) + total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+
+R.Prestige.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if not CONFIG.Prestige.Enabled then toast(player, "Prestige is off on this server.") return end
+	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
+	d.lastPrestigeAt = os.clock()
+	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
+	if truck.byPlayer[player] then toast(player, "Exit the truck first, then prestige.") return end
+	if d.level < CONFIG.Prestige.MinLevel then
+		toast(player, "Prestige needs level " .. CONFIG.Prestige.MinLevel .. " (you are " .. d.level .. ").")
+		return
+	end
+	d.prestige = (d.prestige or 0) + 1
+	d.level, d.xp = 1, 0
+	toast(player, string.format("PRESTIGE %d! Level reset, job pay +%d%% forever. Gear and coins kept.",
+		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+	saveData(player, false)
+	sendState(player)
+end)
+
+---------------------------------------------------------------- CO-OP INVITES (round 7 picker)
+-- Owner on site picks from the roster (StateUpdate.coop.roster);
+-- CoopInvite(name) is server-validated: self / on-a-job / pending /
+-- decline-cooldown / level-gate / full-crew all reject with a reason.
+-- No name = first eligible hub player (legacy fallback, UI sends names).
+R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
+	local d = playerData[player]
+	if not d then return end
+	if not CONFIG.coopEnabled() then
+		toastThrottled(player, "coopoff", "Co-op is not enabled on this server yet -- sites are private solo.", 6)
+		return
+	end
+	if os.clock() - (d.lastCoopInviteAt or -99) < CONFIG.Coop.InviteCooldown then
+		toastThrottled(player, "coopspam", "Give invites a moment -- one every "
+			.. CONFIG.Coop.InviteCooldown .. "s.", 3)
+		return
+	end
+	d.lastCoopInviteAt = os.clock()
+	if not d.job or d.job.owner ~= player then
+		toast(player, "Take a job first -- the site owner invites a partner onto their site.")
+		return
+	end
+	local job = d.job
+	if #CONFIG.coopMemberList(job) >= CONFIG.Coop.MaxMembers then
+		toast(player, "This site already has a full crew (" .. CONFIG.Coop.MaxMembers .. ").")
+		sendState(player)
+		return
+	end
+	if targetName ~= nil and type(targetName) ~= "string" then
+		toast(player, "Pick a player from the co-op list.")
+		return
+	end
+	if type(targetName) == "string" and #targetName > 64 then
+		toast(player, "That player name is too long -- pick from the co-op list.")
+		return
+	end
+	if targetName == player.Name then
+		toast(player, "You can't invite yourself -- pick someone at the hub.")
+		return
+	end
+	local target = nil
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pd = playerData[p]
+		if p ~= player and pd then
+			if type(targetName) == "string" and targetName ~= "" then
+				if p.Name == targetName then target = p break end
+			elseif not pd.job and not (pd.coopInvite and pd.coopInvite.expires > os.clock())
+				and not (pd.coopDeclined and (pd.coopDeclined[player] or 0) > os.clock())
+				and pd.level >= job.level then
+				target = p break
+			end
+		end
+	end
+	if not target then
+		toast(player, type(targetName) == "string" and targetName ~= ""
+			and (string.sub(targetName, 1, 24) .. " is not in this server.")
+			or "No one eligible is waiting at the hub right now.")
+		sendState(player)
+		return
+	end
+	local td = playerData[target]
+	if td.job then
+		toast(player, target.Name .. " is already on a job -- they need to be at the hub.")
+		sendState(player)
+		return
+	end
+	if td.coopInvite and td.coopInvite.expires > os.clock() then
+		toast(player, target.Name .. " already has a co-op invite pending -- give them a moment.")
+		sendState(player)
+		return
+	end
+	if td.coopDeclined and (td.coopDeclined[player] or 0) > os.clock() then
+		toast(player, target.Name .. " declined recently -- try again in "
+			.. math.ceil(td.coopDeclined[player] - os.clock()) .. "s.")
+		sendState(player)
+		return
+	end
+	if td.level < job.level then
+		toast(player, target.Name .. " needs level " .. job.level .. " for " .. job.name .. ".")
+		sendState(player)
+		return
+	end
+	td.coopInvite = { from = player, job = job,
+		expires = os.clock() + CONFIG.Coop.InviteExpireSeconds }
+	toast(player, "Co-op invite sent to " .. target.Name .. " for " .. job.name .. ".")
+	toast(target, player.Name .. " invites you to co-op " .. job.name
+		.. " -- ACCEPT or DECLINE in the popup within " .. CONFIG.Coop.InviteExpireSeconds
+		.. "s. Pay splits " .. CONFIG.Coop.PaySplit .. ".")
+	sendState(target)
+	sendState(player)
+end)
+
+R.CoopRespond.OnServerEvent:Connect(function(player, accept)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
+	d.lastCoopRespondAt = os.clock()
+	local inv = d.coopInvite
+	-- round 5 adversarial: accepting while driving the hub truck
+	-- used to force-exit + teleport mid-drive, abandoning the truck
+	-- rolling in the street. Block and keep the invite alive.
+	if accept == true and truck.byPlayer[player] then
+		toast(player, "Park and exit the truck first, then tap ACCEPT CO-OP again -- invite kept.")
+		sendState(player)
+		return
+	end
+	d.coopInvite = nil
+	if not CONFIG.coopEnabled() or not inv or inv.expires <= os.clock() then
+		toast(player, "That co-op invite expired -- ask for a fresh one.")
+		if inv and inv.from and playerData[inv.from] then sendState(inv.from) end
+		sendState(player)
+		return
+	end
+	local job = inv.job
+	if accept ~= true then
+		-- round 7 decline cooldown: this inviter waits before re-asking
+		d.coopDeclined = d.coopDeclined or {}
+		d.coopDeclined[inv.from] = os.clock() + CONFIG.Coop.DeclineCooldown
+		toast(player, "Declined. " .. inv.from.Name .. " can ask again in "
+			.. CONFIG.Coop.DeclineCooldown .. "s.")
+		if inv.from and playerData[inv.from] then
+			toast(inv.from, player.Name .. " declined the co-op invite (ask again in "
+				.. CONFIG.Coop.DeclineCooldown .. "s).")
+			sendState(inv.from)
+		end
+		sendState(player)
+		return
+	end
+	if d.job or job.tornDown or not CONFIG.coopIsMember(job, inv.from)
+		or #CONFIG.coopMemberList(job) >= CONFIG.Coop.MaxMembers then
+		toast(player, "That co-op site is no longer open -- take a job from the board instead.")
+		sendState(player)
+		return
+	end
+	-- join: shared dirt/log, own tank/nozzle/gear, snapshot+log masks
+	job.members[player] = true
+	table.insert(job.memberList, player)
+	job.coopContrib[player] = job.coopContrib[player] or 0
+	d.job = job
+	d.jobId = job.id
+	d.saveBucket = math.floor(jobPct(job) / 5)
+	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
+	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
+	toast(player, "Joined " .. inv.from.Name .. "'s site: " .. job.name
+		.. " at " .. string.format("%.0f", jobPct(job)) .. "% clean. Spray together -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
+	toast(inv.from, player.Name .. " joined your site -- co-op " .. job.name .. "!")
+	broadcastState()
+end)
+
+
+-- ROUND 7 leave-crew button: same detach/promote path as LeaveJob,
+-- but only meaningful in a crew of 2+ (solo gets a clear toast).
+R.CoopLeave.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastCoopLeaveAt or -99) < 0.8 then return end
+	d.lastCoopLeaveAt = os.clock()
+	if not CONFIG.coopEnabled() or not d.job
+		or #CONFIG.coopMemberList(d.job) <= 1 then
+		toast(player, "You're not in a co-op crew right now.")
+		return
+	end
+	leaveJob(player) -- partner detaches; owner leaving promotes partner
+end)
+
+-- Apply saved cleaned indices to the fresh private site. Exact %:
+-- dirt starts untouched, so counts decrement once per saved index.
+local function applySavedProgress(player, job)
+	local d = playerData[player]
+	local saved = d and d.savedJob
+	if not saved or saved.jobId ~= job.id then return false end
+	for _, idx in ipairs(saved.cleaned) do
+		local patch = job.dirt[idx]
+		if patch and patch.hp > 0 then
+			patch.hp = 0
+			patch.foamUntil = 0
+			job.dirtLeft -= 1
+			job.zoneLeft[patch.zone] = (job.zoneLeft[patch.zone] or 1) - 1
+			updatePatchVisual(patch)
+		end
+	end
+	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
+	if CONFIG.coopEnabled() then CONFIG.coopCheckpoint(job) end -- snapshot = resumed state
+	d.saveBucket = math.floor(jobPct(job) / 5)
+	if job.dirtLeft <= 0 then
+		finishJob(player, true) -- saved set completed the property: pay out
+	end
+	return true
+end
+
+-- On join do NOT teleport or auto-claim: the player stays at the hub
+-- and the saved job waits on the board (savedPct) until TakeJob
+-- rebuilds their private site and applies the cleaned indices.
+local function notifySavedJob(player)
+	local d = playerData[player]
+	if not d or d.job or not d.savedJob then return end
+	local template = jobs[d.savedJob.jobId]
+	if not template then return end
+	local pct = template.dirtTotal > 0
+		and math.floor(#d.savedJob.cleaned / template.dirtTotal * 1000) / 10 or 0
+	task.delay(2, function()
+		if player.Parent and playerData[player] == d and not d.job then
+			toast(player, string.format("Saved job waiting: %s at %.0f%% - take it from the job board to resume your site.", template.name, pct))
+		end
+	end)
+end
+
+R.TakeJob.OnServerEvent:Connect(function(player, jobId)
+	local d = playerData[player]
+	if not d then return end
+	if truck.byPlayer[player] then
+		toast(player, "Park and exit the truck first (hold E / EXIT), then take a job.")
+		return
+	end
+	-- Double-click spam guard, scoped: only a successful take / a
+	-- send-back starts the cooldown. A failed attempt (unknown job,
+	-- level gate) must never block the next legitimate click.
+	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
+	if d.job then
+		d.lastTakeAt = os.clock()
+		-- never a silent/stranding no-op: send them back to their site
+		toast(player, "You're already on " .. d.job.name
+			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
+		sendDirtInit(player, d.job)
+		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
+		broadcastState()
+		return
+	end
+	local template = type(jobId) == "string" and jobs[jobId] or nil
+	if not template then
+		toast(player, "That job isn't on the board anymore -- pick another one.")
+		return
+	end
+	if d.level < template.level then
+		toast(player, string.format("%s needs level %d (you are %d). Finish quick jobs to level up.",
+			template.name, template.level, d.level))
+		return
+	end
+	-- WAVE4 concurrency guard: BIG sites are the part-count driver
+	-- (streaming off), so they cap + queue; QUICK always builds.
+	if template.tier == "big" and CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap() then
+		local pos = CONFIG.bigQueue.pos(player)
+		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
+		else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
+		toast(player, string.format(
+			"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
+			.. "QUICK jobs are still open, and we'll toast you the moment a BIG spot opens.",
+			CONFIG.bigQueue.active(), CONFIG.bigQueue.cap(), pos, template.name))
+		broadcastState()
+		return
+	end
+	toast(player, "Building your private site for " .. template.name .. "...")
+	-- Build + VERIFY before teleporting (same fix class as Painting
+	-- 2026-12-31): a build error used to escape the handler, leaving a
+	-- partial folder, swapped world/OFF globals, and no house. Retry
+	-- once in a fresh slot; only a verified site receives the player.
+	local job = nil
+	for attempt = 1, 2 do
+		local slot = allocSlot()
+		if not slot then
+			toast(player, "All job sites are busy right now - hang out at the hub and try again in a minute.")
+			return
+		end
+		local partsSnapshot, refillSnapshot = partCount, #refillPoints
+		local npcSnapshot, homeSnapshot = #npcs, #siteHomeowners
+		local foldersBefore = {}
+		for _, c in ipairs(worldRoot:GetChildren()) do foldersBefore[c] = true end
+		local ok, built = pcall(buildSiteInstance, player, template, slot)
+		if ok and built and (built.partCountSite or 0) >= 300
+			and (built.dirtTotal or 0) > 0 and built.entryPos then
+			job = built
+			break
+		end
+		warn("site build failed", template.id, "attempt", attempt, built)
+		-- restore every global/registry the partial build may have touched
+		world = worldRoot
+		currentSiteOwner = nil
+		setOff(0, 0)
+		for _, c in ipairs(worldRoot:GetChildren()) do
+			if not foldersBefore[c] then c:Destroy() end
+		end
+		for i = #refillPoints, refillSnapshot + 1, -1 do table.remove(refillPoints, i) end
+		-- round 4: unregister any driveable truck the partial build made
+		for i = #truck.list, 1, -1 do
+			local entry = truck.list[i]
+			if entry ~= truck.hub and entry.model
+				and not entry.model:IsDescendantOf(worldRoot) then
+				truck.unregister(entry)
+			end
+		end
+		for i = #npcs, npcSnapshot + 1, -1 do table.remove(npcs, i) end
+		for i = #siteHomeowners, homeSnapshot + 1, -1 do table.remove(siteHomeowners, i) end
+		if ok and built then teardownInstance(built) end
+		partCount = partsSnapshot
+		if attempt == 1 then
+			toast(player, "That site hit a snag building -- rebuilding it for you...")
+		else
+			toast(player, "ERROR: " .. template.name .. " failed to build twice. "
+				.. "You are still at the hub -- pick another job or try again.")
+			return
+		end
+	end
+	d.job = job
+	d.jobId = job.id
+	d.lastTakeAt = os.clock()
+	d.saveBucket = 0
+	job.bonusAnnounced = false
+	local resumed = false
+	if d.savedJob and d.savedJob.jobId == job.id then
+		resumed = applySavedProgress(player, job)
+		if d.job ~= job then return end -- auto-finished at 100%, already back at hub
+	end
+	sendDirtInit(player, job) -- client builds dirt masks while arriving
+	teleportPlayer(player, job.entryPos, job.lookPos)
+	task.delay(0.8, function()
+		if d.job ~= job then return end
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and (root.Position - job.entryPos).Magnitude > 80 then
+			teleportPlayer(player, job.entryPos, job.lookPos)
+			toast(player, "Sending you back to your site -- " .. job.name .. " is built and waiting.")
+		end
+	end)
+	if resumed then
+		toast(player, string.format("Resumed %s at %.0f%% - your private site is ready.", job.name, jobPct(job)))
+	else
+		if d.savedJob then
+			toast(player, string.format("Heads up: your saved progress on %s will be replaced once you start cleaning %s.",
+				jobs[d.savedJob.jobId].name, job.name))
+		end
+		local zoneNames = {}
+		for _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end
+		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!",
+			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct))
+	end
+	broadcastState()
+end)
+
+R.FinishJob.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	-- WAVE2 adversarial: finish/leave spam can't double-pay or
+	-- double-teardown (job nils on first success; this also stops
+	-- toast flooding from a held/spammed FINISH button).
+	if os.clock() - (d.lastFinishAt or -99) < 0.8 then return end
+	d.lastFinishAt = os.clock()
+	if not d.job then
+		toast(player, "You have no active job. Take one from the job board!")
+		return
+	end
+	finishJob(player, false)
+end)
+
+---------------------------------------------------------------- SHOP
+R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
+	local d = playerData[player]
+	if not d then return end
+	if truck.byPlayer[player] then
+		toast(player, "Exit the truck to shop (hold E / EXIT).")
+		return
+	end
+	if type(id) ~= "string" then
+		toastThrottled(player, "badbuy", "That item isn't in the shop catalogue.", 4)
+		return
+	end
+	-- spam-click guard: a double-click must not buy two tiers by accident
+	if os.clock() - d.lastBuyAt < 0.4 then return end
+	d.lastBuyAt = os.clock()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root or (root.Position - CONFIG.ShopPos).Magnitude > CONFIG.ShopBuyRadius then
+		toast(player, d.job and "Shop is back at the hub -- finish or RETURN TO HUB to buy. Your site progress saves." or "Visit the Pressure Pro Shop at the hub (north side of Main St) to buy upgrades.")
+		return
+	end
+	local price, apply, label
+	if id == "fund" then
+		price = fundPrice(d.fundLevel or 0)
+		label = "Crew Fund level " .. ((d.fundLevel or 0) + 1)
+		apply = function() d.fundLevel = (d.fundLevel or 0) + 1 end
+	elseif id == "nozzle_jet" or id == "nozzle_turbo" or id == "nozzle_surface" then
+		local key = string.sub(id, 8) -- jet / turbo / surface
+		if d.owned[key] then toast(player, "You already own that nozzle.") return end
+		price = ONE_TIME_PRICE[id]
+		label = key .. " nozzle"
+		apply = function() d.owned[key] = true; d.nozzle = key; d.foamOn = false end
+	elseif id == "foam" then
+		if d.owned.foam then toast(player, "You already own the foam cannon.") return end
+		price = ONE_TIME_PRICE.foam
+		label = "foam cannon"
+		apply = function() d.owned.foam = true; d.foamOn = true end
+	elseif id == "pressure" or id == "tank" or id == "hose" then
+		local prices = id == "pressure" and PRESSURE_PRICE or (id == "tank" and TANK_PRICE or HOSE_PRICE)
+		local nextTier = d.tiers[id] + 1
+		if not prices[nextTier] then toast(player, "That upgrade is already maxed out.") return end
+		price = prices[nextTier]
+		label = id .. " tier " .. nextTier
+		apply = function()
+			d.tiers[id] = nextTier
+			if id == "tank" then d.tank = tankMax(d) end
+		end
+	else
+		toast(player, "That item isn't in the shop catalogue.")
+		return
+	end
+	if d.coins < price then
+		toast(player, string.format("Need %d coins for %s (you have %d).", price, label, d.coins))
+		return
+	end
+	d.coins -= price
+	apply()
+	toast(player, string.format("Bought %s for %d coins!", label, price))
+	giveTool(player) -- refresh wand visuals / backpack tank
+	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
+	sendState(player)
+end)
+
+R.SetNozzle.OnServerEvent:Connect(function(player, id)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
+	d.lastNozzleAt = os.clock()
+	if type(id) ~= "string" or not NOZZLES[id] then
+		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
+		return
+	end
+	if d.nozzle == id and not d.foamOn then return end -- no-op switch: no tool rebuild
+	if id ~= "fan" and not d.owned[id] then
+		toast(player, "You don't own the " .. id .. " nozzle yet - check the shop.")
+		return
+	end
+	d.nozzle = id
+	d.foamOn = false
+	giveTool(player); saveData(player, false) -- DEEP7 persist choice
+	sendState(player)
+end)
+
+R.ToggleFoam.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
+	d.lastFoamAt = os.clock()
+	if not d.owned.foam then
+		toast(player, "Foam cannon is " .. ONE_TIME_PRICE.foam .. " coins at the shop.")
+		return
+	end
+	d.foamOn = not d.foamOn
+	toast(player, d.foamOn and "Foam mode ON - coat dirt, then rinse for 2x damage." or "Foam mode off - rinsing.")
+	saveData(player, false); sendState(player) -- DEEP7 persist
+end)
+
+-- Round 3: persisted settings (sound volume/mute + particles/shake).
+-- Validated + clamped; only saves when something actually changed so
+-- slider drags cannot spam DataStore writes.
+R.SetSettings.OnServerEvent:Connect(function(player, incoming)
+	local d = playerData[player]
+	if not d or type(incoming) ~= "table" then return end
+	-- WAVE2 adversarial: settings spam (slider drag / scripted flood)
+	-- applies at most 4x/sec; values still validated/clamped below.
+	if os.clock() - (d.lastSettingsAt or -99) < 0.25 then return end
+	d.lastSettingsAt = os.clock()
+	local changed = false
+	local v = tonumber(incoming.volume)
+	if v and v == v then
+		v = math.clamp(v, 0, 1)
+		if math.abs(v - d.settings.volume) > 0.001 then d.settings.volume = v changed = true end
+	end
+	for _, k in ipairs({ "muted", "particles", "shake", "hints", "reducedMotion", "colorblind" }) do
+		if type(incoming[k]) == "boolean" and d.settings[k] ~= incoming[k] then
+			d.settings[k] = incoming[k] changed = true
+		end
+	end
+	-- WAVE4 detail LOD mode: only the two known values ever stick
+	if (incoming.detail == "high" or incoming.detail == "balanced")
+		and d.settings.detail ~= incoming.detail then
+		d.settings.detail = incoming.detail changed = true
+	end
+	-- round 8 a11y: clamped text scale + whitelisted prompt key
+	local ts = tonumber(incoming.textScale)
+	if ts and ts == ts then
+		ts = math.clamp(ts, 0.85, 1.45)
+		if math.abs(ts - (d.settings.textScale or 1)) > 0.001 then
+			d.settings.textScale = ts changed = true
+		end
+	end
+	if ({ E = true, F = true, Q = true, R = true })[incoming.promptKey]
+		and d.settings.promptKey ~= incoming.promptKey then
+		d.settings.promptKey = incoming.promptKey changed = true
+	end
+	if changed then
+		saveData(player, false)
+		sendState(player)
+	end
+end)
+
+---------------------------------------------------------------- SPRAY (core verb)
+function updatePatchVisual(patch)
+	-- v8: dirt has no server parts; visual state lives in the owner
+	-- client's EditableImage masks, driven by DirtInit/DirtStroke.
+end
+
+R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
+	local d = playerData[player]
+	if not d then return end
+	if typeof(hitPos) ~= "Vector3" or type(spraying) ~= "boolean" then return end
+	if not spraying then return end
+	if hitPos.X ~= hitPos.X or hitPos.Y ~= hitPos.Y or hitPos.Z ~= hitPos.Z then return end -- NaN guard
+	if hitPos.X < -400 or hitPos.X > 8000 or hitPos.Z < -400 or hitPos.Z > 8000 or hitPos.Y < -5 or hitPos.Y > 90 then return end
+	local now = os.clock()
+	if now - d.lastSpray < CONFIG.SprayMinInterval then return end -- rate limit
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return end
+	if truck.byPlayer[player] then
+		toastThrottled(player, "drivespray", "Exit the truck to spray (hold E / EXIT).", 4)
+		return
+	end
+	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
+		toastThrottled(player, "hose", "Out of hose reach -- move closer (hose upgrades reach farther).", 4)
+		return
+	end
+
+	local foamMode = d.foamOn and d.owned.foam
+	if d.job and d.tank <= 0 then
+		toastThrottled(player, "tank", "Tank empty! Refill at a hydrant, the truck, or the shop tank.", 4)
+		sendState(player)
+		return
+	end
+	d.lastSpray = now
+	-- Practice spraying at the hub is free: draining the tank before
+	-- the first job just teaches that spraying is punished.
+	if d.job then
+		d.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))
+	end
+	R.SprayFX:FireAllClients(player, hitPos, foamMode and "foam" or d.nozzle)
+
+	-- Dirt only cleans on the player's own site instance (co-op:
+	-- any member of that site; solo: the owner, as before).
+	local job = d.job
+	if job and (job.owner == player or CONFIG.coopIsMember(job, player)) then
+		local nozzle = NOZZLES[d.nozzle]
+		local radius2 = nozzle.radius * nozzle.radius
+		local baseDmg = CONFIG.SprayTickDamage * PRESSURE_MULT[d.tiers.pressure] * nozzle.dmg
+		local killedAny, zoneCompleted = false, false
+		-- candidates from spatial buckets overlapped by the stream radius
+		local candidates = job.dirt
+		if job.dirtGrid then
+			candidates = {}
+			local r = nozzle.radius
+			for bx = math.floor((hitPos.X - r) / 6), math.floor((hitPos.X + r) / 6) do
+				for by = math.floor((hitPos.Y - r) / 6), math.floor((hitPos.Y + r) / 6) do
+					for bz = math.floor((hitPos.Z - r) / 6), math.floor((hitPos.Z + r) / 6) do
+						local bucket = job.dirtGrid[bx .. ":" .. by .. ":" .. bz]
+						if bucket then for _, c in ipairs(bucket) do table.insert(candidates, c) end end
+					end
+				end
+			end
+		end
+		for _, patch in ipairs(candidates) do
+			if patch.hp > 0 then
+				local delta = patch.pos - hitPos
+				local dist2 = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z
+				if dist2 <= radius2 then
+					if foamMode then
+						patch.foamUntil = now + CONFIG.FoamDuration
+					else
+						local eff = nozzle.eff[patch.dtype] or 1
+						if d.nozzle == "surface" and patch.facing ~= "up" then eff *= 0.3 end
+						-- v7 stream falloff: center cleans fast, edges fade --
+						-- sweeping leaves a line, a held point only a small circle
+						local falloff = math.clamp(1.18 - (math.sqrt(dist2) / nozzle.radius) ^ 1.5, 0.12, 1)
+						local dmg = baseDmg * eff * falloff
+						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
+						patch.hp -= dmg
+						if patch.hp <= 0 then
+							patch.hp = 0
+							job.dirtLeft -= 1
+							job.zoneLeft[patch.zone] = (job.zoneLeft[patch.zone] or 1) - 1
+							if job.zoneLeft[patch.zone] <= 0 then zoneCompleted = true end
+							killedAny = true
+						job.coopContrib[player] = (job.coopContrib[player] or 0) + 1
+							addXP(player, DIRT_TYPES[patch.dtype].xp)
+						end
+						updatePatchVisual(patch)
+					end
+				end
+			end
+		end
+		-- v8: erase stroke for the client dirt masks. Client
+		-- recomputes per-pixel erase from nozzle/type/pressure so oil
+		-- and rust resist exactly like the authoritative nodes do.
+		-- Co-op ON: quantized entry logged + batched to ALL members
+		-- (sender included, identical entry = exact convergence).
+		-- Co-op OFF: legacy immediate stroke to the owner only.
+		if not CONFIG.coopRecordStroke(job, hitPos, foamMode and "foam" or d.nozzle,
+			nozzle.radius, PRESSURE_MULT[d.tiers.pressure]) then
+			R.DirtStroke:FireClient(player, hitPos, foamMode and "foam" or d.nozzle,
+				nozzle.radius, PRESSURE_MULT[d.tiers.pressure])
+		end
+		if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
+			job.bonusAnnounced = true
+			for _, m in ipairs(CONFIG.coopMemberList(job)) do
+				toast(m, job.bonusText)
+				sendState(m)
+			end
+		end
+		-- save/resume triggers: every 5% of progress, and zone completion.
+		-- Throttled; a pending flag flushes from the refill loop so a fast
+		-- surface-cleaner sweep cannot spam DataStore writes.
+		if killedAny then
+			local bucket = math.floor(jobPct(job) / 5)
+			if bucket > d.saveBucket or zoneCompleted then
+				d.saveBucket = math.max(d.saveBucket, bucket)
+				-- shared progress persists under the site OWNER, whoever sprayed
+				local ownerData = playerData[job.owner]
+				if ownerData and os.clock() - ownerData.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
+					saveData(job.owner, false)
+				elseif ownerData then
+					ownerData.progressSavePending = true
+				end
+			end
+		end
+		if job.dirtLeft <= 0 then
+			finishJob(player, true) -- auto-complete at 100%
+			return
+		end
+		d.sprayCount = (d.sprayCount or 0) + 1
+		if killedAny or d.sprayCount % 2 == 0 then
+			for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
+		end
+	else
+		if not d.job then
+			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
+		end
+		d.sprayCount = (d.sprayCount or 0) + 1
+		if d.sprayCount % 2 == 0 then sendState(player) end
+	end
+end)
+
+---------------------------------------------------------------- LOOPS: refill, foam expiry, autosave, heartbeat
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local d = playerData[player]
+			if d and d.progressSavePending
+				and os.clock() - d.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
+				saveData(player, false) -- flush throttled progress save
+			end
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if d and root and root.Position.Y < -10 then
+				-- fall rescue: back to site entry (job kept) or hub spawn
+				if d.job then
+					teleportPlayer(player, d.job.entryPos, d.job.lookPos)
+				else
+					teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+				end
+			end
+			if d and root and d.tank < tankMax(d) then
+				for _, point in ipairs(refillPoints) do
+					if point.on and (point.owner == nil or point.owner == player
+						or (point.instance and CONFIG.coopIsMember(point.instance, player)))
+						and (root.Position - point.pos).Magnitude <= 13 then
+						d.tank = math.min(tankMax(d), d.tank + 18)
+						if d.tank >= tankMax(d) then
+							toastThrottled(player, "refill", "Tank full!", 5)
+						end
+						sendState(player)
+						break
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		for _, job in ipairs(activeInstances) do
+			if job.owner then
+				for _, patch in ipairs(job.dirt) do
+					if patch.foamUntil > 0 and patch.foamUntil <= now then
+						patch.foamUntil = 0
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.AutosaveInterval)
+		for _, player in ipairs(Players:GetPlayers()) do saveData(player, false) end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(5)
+		broadcastState() -- keeps board/state fresh on clients
+	end
+end)
+
+---------------------------------------------------------------- JOIN / LEAVE
+-- initPlayer is THE join path, idempotent and reachable four ways:
+-- (1) the early PlayerAdded connection by the Remotes (queued while
+--     the hub builds, direct after), (2) the GetPlayers() catch-up
+--     below for anyone already in Players, (3) broadcastState's 5s
+--     self-heal, (4) the client's RequestState remote. Double-init is
+--     guarded twice: playerData presence (done) and _initing (loadData
+--     yields on the DataStore, so a second path can arrive mid-init).
+CONFIG._initPlayer = function(player)
+	print("[Muse PW] init player=" .. tostring(player.Name)
+		.. " already=" .. tostring(playerData[player] ~= nil))
+	if playerData[player] then
+		sendState(player) -- already in: just refresh, never re-init
+		return
+	end
+	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
+	CONFIG._initing[player] = true
+	local ok, err = pcall(function()
+		if not player:FindFirstChild("leaderstats") then
+			local ls = Instance.new("Folder")
+			ls.Name = "leaderstats"
+			local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
+			local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
+			ls.Parent = player
+		end
+		local d = loadData(player)
+		player.CharacterAdded:Connect(function()
+			if truck.byPlayer[player] then truck.exit(player, false, true) end
+			task.wait(0.2)
+			-- spawn/respawn: hub normally; if they died on their site,
+			-- back to the site entry with the job kept. Read the CURRENT
+			-- data, not the init-time table, so a rejoin-safe respawn
+			-- never acts on a stale job.
+			local cd = playerData[player] or d
+			if cd.job then
+				teleportPlayer(player, cd.job.entryPos, cd.job.lookPos)
+			else
+				teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			end
+			giveTool(player)
+			sendState(player)
+		end)
+		if player.Character then
+			-- Character already exists = missed-join catch-up (they
+			-- spawned while the hub was still building). Put them at
+			-- the hub spawn properly instead of leaving them wherever
+			-- the raw SpawnLocation dropped them.
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			giveTool(player)
+		end
+		notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
+		sendState(player)
+		task.delay(1.5, function()
+			if player.Parent and playerData[player] == d then
+				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
+					toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB (top right), pick a QUICK job, and we send you to your own site. Hold LEFT MOUSE and aim to spray!")
+				elseif not d.job and not d.savedJob then
+					local c = careerFor(d)
+					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
+						.. (c.nextRank and (" -- " .. c.jobsToNext .. " rank point(s) to " .. c.nextRank .. " (big job = 3).") or "."))
+				end
+				sendState(player)
+			end
+		end)
+	end)
+	CONFIG._initing[player] = nil
+	if not ok then
+		-- Never leave a half-init wedged: clear the guard (above) so
+		-- RequestState/broadcast can retry, and say so in Output.
+		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
+	end
+end
+
+-- Drain the early-join queue + catch up anyone already in Players
+-- (Studio Play puts the player in before this chunk finishes; their
+-- PlayerAdded fired before any connection existed). Spawned per
+-- player: init may yield on the DataStore and must not stall the
+-- rest of startup (NPCs/SITESTATS below).
+for _, player in ipairs(CONFIG._earlyJoins) do
+	task.spawn(CONFIG._initPlayer, player)
+end
+CONFIG._earlyJoins = {}
+for _, player in ipairs(Players:GetPlayers()) do
+	if not playerData[player] and not CONFIG._initing[player] then
+		task.spawn(CONFIG._initPlayer, player)
+	end
+end
+
+-- Client self-heal: fired on bind, on a no-state watchdog, and when
+-- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
+-- per player so a spamming client cannot farm StateUpdates.
+R.RequestState.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
+	CONFIG._requestStateAt[player] = now
+	if playerData[player] then
+		sendState(player)
+	else
+		CONFIG._initPlayer(player) -- sends state itself when done
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	if truck.byPlayer[player] then truck.exit(player, false, true) end
+	for i = #CONFIG.bigQueue, 1, -1 do if CONFIG.bigQueue[i].player == player then table.remove(CONFIG.bigQueue, i) end end
+	local d = playerData[player]
+	-- co-op disconnect: partner keeps the site (promoted if owner
+	-- left); rejoining later needs a fresh invite from the new owner.
+	local detached = d and CONFIG.coopDetach(player) or nil
+	saveData(player, true) -- snapshots in-progress job before teardown
+	if d and d.job and not detached then
+		teardownInstance(d.job)
+		d.job = nil
+		d.jobId = nil
+	end
+	playerData[player] = nil
+	CONFIG._initing[player] = nil
+	CONFIG._requestStateAt[player] = nil
+end)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do saveData(player, true) end
+end)
+
+
+---------------------------------------------------------------- NPC PEOPLE (vertical-slice detail pass)
+-- Part-built people with varied skin/hair/clothing, animated server-side on
+-- Heartbeat: idle sway, walk cycles, waves, a dog walk, a kid on a bike,
+-- a jogger, a mail carrier, a porch sitter, kids tossing a ball.
+-- Local space: forward = -Z (matches CFrame.lookAt). Parts are anchored,
+-- non-colliding, non-queryable so spray passes through them.
+-- npcs registry forward-declared near the top (site teardown prunes it)
+
+local function npcPart(parent, size, color, material, shape)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = math.max(size.X, size.Y, size.Z) >= 1.0 -- WAVE4 tiny-decor shadow cut
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if shape then p.Shape = shape end
+	p.Parent = parent
+	partCount += 1
+	return p
+end
+
+
+-- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
+-- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
+-- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
+-- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
+-- exists in ServerStorage/MuseModels, makePerson clones it and
+-- posePerson swings the named limbs around shoulder/hip/neck/wrist/
+-- ankle pivots (walk cycle, wave, seated pedal, celebrate...).
+-- Absent/error/single-mesh-with-no-parts -> nil and the part-built
+-- block figure below is built exactly as before (fallback).
+CONFIG.heroSeg = { -- on CONFIG: 200-local cap head = "head", torso = "torso", body = "torso",
+	arml = "arm_l", leftarm = "arm_l", armr = "arm_r", rightarm = "arm_r",
+	handl = "hand_l", lefthand = "hand_l", handr = "hand_r", righthand = "hand_r",
+	legl = "leg_l", leftleg = "leg_l", legr = "leg_r", rightleg = "leg_r",
+	footl = "foot_l", leftfoot = "foot_l", shoel = "foot_l",
+	footr = "foot_r", rightfoot = "foot_r", shoer = "foot_r" }
+function CONFIG.heroSegOf(part)
+	-- plugin tags exact segment names as MuseAnimPart; generated part
+	-- names may carry prefixes/suffixes, so match normalized contains
+	local tag = nil
+	pcall(function() tag = part:GetAttribute("MuseAnimPart") end)
+	if type(tag) == "string" and CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))] then
+		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
+	end
+	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
+	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
+	for key, seg in pairs(CONFIG.heroSeg) do
+		if string.find(n, key, 1, true) then return seg end
+	end
+	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
+end
+
+function CONFIG.makeHeroPerson(name, opts)
+	if not opts.character then return nil end
+	local clone = CONFIG.cloneHeroModel(opts.character)
+	if not clone then return nil end
+	local ok, npc = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("character model has no parts") end
+		-- bbox of the clone as generated
+		local lo = Vector3.new(math.huge, math.huge, math.huge)
+		local hi = -lo
+		for _, p in ipairs(parts) do
+			local h = p.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
+				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+			end end end
+		end
+		local size, center = hi - lo, (hi + lo) / 2
+		if size.Y < 0.5 then error("character model degenerate") end
+		-- normalize: height = block figure height (5.7 * scale), feet at
+		-- root y=0, centred on x/z; front faces -Z like posePerson
+		local sc = opts.scale or 1
+		local factor = math.clamp(5.7 * sc / size.Y, 0.001, 1000)
+		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
+		local hero = { parts = {}, pivots = {}, height = 5.7 * sc }
+		local m = model(world, "NPC_" .. name)
+		clone.Name = "Character_" .. opts.character
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = true
+			local relPos = yaw:VectorToWorldSpace(Vector3.new(
+				(p.Position.X - center.X) * factor,
+				(p.Position.Y - lo.Y) * factor,
+				(p.Position.Z - center.Z) * factor))
+			p.Size = p.Size * factor
+			local relCF = CFrame.new(relPos) * yaw * (p.CFrame - p.Position)
+			p.CFrame = relCF
+			local seg = CONFIG.heroSegOf(p)
+			table.insert(hero.parts, { part = p, rel = relCF, seg = seg })
+			-- joint pivot: top-centre of the segment (shoulder/hip/
+			-- wrist/ankle); neck = bottom-centre of head
+			local topY = relPos.Y + p.Size.Y / 2
+			local botY = relPos.Y - p.Size.Y / 2
+			if seg == "head" then
+				hero.pivots.head = Vector3.new(relPos.X, botY, relPos.Z)
+			elseif seg ~= "torso" and seg ~= "extra" then
+				local cur = hero.pivots[seg]
+				if not cur or topY > cur.Y then
+					hero.pivots[seg] = Vector3.new(relPos.X, topY, relPos.Z)
+				end
+			end
+		end
+		clone.Parent = m
+		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
+			parts = {}, opts = opts, hero = hero }
+		-- speech bubble on the head segment (or tallest part if the
+		-- generation came back as one rigid mesh)
+		local headPart, headY = nil, -1
+		for _, e in ipairs(hero.parts) do
+			if e.seg == "head" then headPart = e.part break end
+			if e.rel.Position.Y > headY then headY, headPart = e.rel.Position.Y, e.part end
+		end
+		person.parts.head = headPart
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 1.9 * sc, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 34
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = headPart
+		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+		table.insert(npcs, person)
+		return person
+	end)
+	if ok and npc then return npc end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
+-- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor,
+-- character (MuseModels Char_* name; cloned + limb-posed when present, block fallback)
+local function makePerson(name, opts)
+	-- hero clone only when textured/vivid (heroVerdict in
+	-- cloneHeroModel); blank/gray generations fall through to the
+	-- detailed part-built person below -- never a gray placeholder
+	local heroNpc = CONFIG.makeHeroPerson(name, opts)
+	if heroNpc then return heroNpc end
+	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
+	opts.shirt = opts.shirt or Color3.fromRGB(0, 168, 168)
+	opts.pants = opts.pants or Color3.fromRGB(52, 84, 140)
+	opts.hairColor = opts.hairColor or Color3.fromRGB(60, 40, 24)
+	opts.hairStyle = opts.hairStyle or "short"
+	opts.shoes = opts.shoes or Color3.fromRGB(255, 122, 26)
+	local s = opts.scale or 1
+	local m = model(world, "NPC_" .. name)
+	local npc = { model = m, scale = s, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
+	local P_ = npc.parts
+	-- legs: hip pivot at y=2.3s, shoe at bottom
+	for _, side in ipairs({ "L", "R" }) do
+		local sx = side == "L" and -0.42 or 0.42
+		P_["leg" .. side] = npcPart(m, Vector3.new(0.72 * s, 2.1 * s, 0.8 * s), opts.pants, Enum.Material.Fabric)
+		P_["shoe" .. side] = npcPart(m, Vector3.new(0.75 * s, 0.4 * s, 1.25 * s), opts.shoes or C.white, Enum.Material.SmoothPlastic)
+		npc["hip" .. side] = Vector3.new(sx * s, 2.3 * s, 0)
+	end
+	-- torso with shirt stripe + collar (+ apron for the shopkeeper)
+	P_.torso = npcPart(m, Vector3.new(1.9 * s, 2.1 * s, 1.0 * s), opts.shirt, Enum.Material.Fabric)
+	P_.stripe = npcPart(m, Vector3.new(1.94 * s, 0.45 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	P_.collar = npcPart(m, Vector3.new(1.0 * s, 0.3 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	if opts.apron then
+		P_.apron = npcPart(m, Vector3.new(1.5 * s, 1.9 * s, 0.14 * s), Color3.fromRGB(240, 240, 235), Enum.Material.Fabric)
+		P_.apronStrap = npcPart(m, Vector3.new(1.5 * s, 0.28 * s, 0.16 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric)
+	end
+	-- v9 clothing layers: open jacket panels over the shirt, belt with
+	-- buckle, chest pocket, shoe soles + toe caps, ears, watch
+	local jacketC = opts.jacket or Color3.new(opts.shirt.R * 0.62, opts.shirt.G * 0.62, opts.shirt.B * 0.68)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["jacket" .. side] = npcPart(m, Vector3.new(0.62 * s, 2.05 * s, 1.08 * s), jacketC, Enum.Material.Fabric)
+		P_["sole" .. side] = npcPart(m, Vector3.new(0.82 * s, 0.22 * s, 1.34 * s), Color3.fromRGB(40, 38, 42), Enum.Material.Rubber)
+		P_["ear" .. side] = npcPart(m, Vector3.new(0.18 * s, 0.42 * s, 0.34 * s), opts.skin, Enum.Material.SmoothPlastic)
+	end
+	P_.belt = npcPart(m, Vector3.new(1.96 * s, 0.34 * s, 1.06 * s), Color3.fromRGB(66, 48, 34), Enum.Material.Fabric)
+	P_.buckle = npcPart(m, Vector3.new(0.5 * s, 0.3 * s, 0.1 * s), Color3.fromRGB(212, 178, 92), Enum.Material.Metal)
+	P_.pocket = npcPart(m, Vector3.new(0.55 * s, 0.6 * s, 0.1 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	P_.watch = npcPart(m, Vector3.new(0.62 * s, 0.34 * s, 0.68 * s), Color3.fromRGB(40, 42, 48), Enum.Material.Metal)
+	-- round 3 clothing variety: hi-vis vest, scarf, shorts (skin lower legs)
+	if opts.vest then
+		P_.vest = npcPart(m, Vector3.new(2.0 * s, 1.5 * s, 1.12 * s), opts.vest, Enum.Material.Fabric)
+		P_.vestStripe = npcPart(m, Vector3.new(2.04 * s, 0.3 * s, 1.16 * s),
+			Color3.fromRGB(225, 232, 238), Enum.Material.SmoothPlastic)
+	end
+	if opts.scarf then
+		P_.scarf = npcPart(m, Vector3.new(1.35 * s, 0.42 * s, 1.3 * s), opts.scarf, Enum.Material.Fabric)
+		P_.scarfTail = npcPart(m, Vector3.new(0.5 * s, 1.15 * s, 0.16 * s), opts.scarf, Enum.Material.Fabric)
+	end
+	if opts.shorts then
+		for _, side in ipairs({ "L", "R" }) do
+			P_["shin" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.skin, Enum.Material.SmoothPlastic)
+		end
+	end
+	P_.cheekL = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
+	P_.cheekR = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
+	-- arms: shoulder pivot y=4.15s; sleeve (upper) + skin forearm + hand, one part each segment
+	for _, side in ipairs({ "L", "R" }) do
+		P_["arm" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.shirt, Enum.Material.Fabric)
+		P_["fore" .. side] = npcPart(m, Vector3.new(0.55 * s, 1.05 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic)
+		P_["hand" .. side] = npcPart(m, Vector3.new(0.55 * s, 0.55 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		npc["shoulder" .. side] = Vector3.new((side == "L" and -1.28 or 1.28) * s, 4.15 * s, 0)
+	end
+	-- head + face
+	P_.head = npcPart(m, Vector3.new(1.15 * s, 1.25 * s, 1.1 * s), opts.skin, Enum.Material.SmoothPlastic)
+	P_.nose = npcPart(m, Vector3.new(0.22 * s, 0.3 * s, 0.22 * s), opts.skin, Enum.Material.SmoothPlastic)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["eye" .. side] = npcPart(m, Vector3.new(0.16 * s, 0.22 * s, 0.08 * s), C.black, Enum.Material.SmoothPlastic)
+		P_["brow" .. side] = npcPart(m, Vector3.new(0.3 * s, 0.09 * s, 0.08 * s), opts.hairColor, Enum.Material.SmoothPlastic)
+	end
+	P_.mouth = npcPart(m, Vector3.new(0.42 * s, 0.1 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic)
+	if opts.glasses then
+		P_.glasses = npcPart(m, Vector3.new(1.15 * s, 0.42 * s, 0.1 * s), C.black, Enum.Material.SmoothPlastic)
+		P_.glasses.Transparency = 0.55
+	end
+	-- hair styles
+	local hc = opts.hairColor
+	if opts.hairStyle == "short" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.75 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	elseif opts.hairStyle == "bun" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.8 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	elseif opts.hairStyle == "long" then
+		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.8 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(1.24 * s, 2.2 * s, 0.4 * s), hc, Enum.Material.SmoothPlastic)
+	elseif opts.hairStyle == "cap" then
+		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.7 * s, 1.24 * s), opts.hatColor or C.red, Enum.Material.Fabric, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(1.1 * s, 0.14 * s, 0.95 * s), opts.hatColor or C.red, Enum.Material.Fabric)
+	elseif opts.hairStyle == "hat" then
+		P_.hair = npcPart(m, Vector3.new(2.1 * s, 0.16 * s, 2.1 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
+		P_.hairExtra = npcPart(m, Vector3.new(1.25 * s, 0.75 * s, 1.25 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
+	elseif opts.hairStyle == "mohawk" then
+		P_.hair = npcPart(m, Vector3.new(0.34 * s, 0.95 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic)
+	elseif opts.hairStyle == "greybun" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.72 * s, 1.22 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(0.6 * s, 0.6 * s, 0.6 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	end
+	if opts.hairStyle == "long" or opts.hairStyle == "bun" or opts.hairStyle == "short" then
+		for _, side in ipairs({ "L", "R" }) do
+			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.3 * s,
+				(opts.hairStyle == "long" and 1.9 or 1.0) * s, 1.05 * s), hc, Enum.Material.SmoothPlastic)
+		end
+	end
+	-- round 3 speech bubble (BillboardGui on the head; text set by
+	-- npcSay, cached so Heartbeat does not rewrite it every frame)
+	do
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 1.9 * s, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 34 -- declutter: bubbles only when near enough to read
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = P_.head
+		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+	end
+	table.insert(npcs, npc)
+	return npc
+end
+
+local function npcSay(npc, text)
+	if not npc or npc.bubbleText == text then return end
+	npc.bubbleText = text
+	if npc.bubbleLabel then npc.bubbleLabel.Text = text end
+	if npc.bubble then npc.bubble.Enabled = text ~= "" end
+end
+
+-- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing amount,
+-- wave (0..1), armsCrossed, seated, lean (radians), armRaiseL/R overrides.
+local function posePerson(npc, rootCF, t, pose)
+	pose = pose or {}
+	if npc.hero then
+		-- articulated generated character: same pose vocabulary as the
+		-- block figure, applied as rotations of the named segmentParts
+		-- around their joint pivots (shoulder/hip/neck/wrist/ankle)
+		local s = npc.scale
+		local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
+			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
+			or math.sin(t * 1.6 + npc.phase) * 0.045 * s
+		local base = rootCF * CFrame.new(0, bob, 0)
+			* CFrame.Angles(pose.lean or 0, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
+		local swing = pose.swing or 0.55
+		local function joint(seg, angX, angY, angZ)
+			local piv = npc.hero.pivots[seg]
+			if not piv then return CFrame.new() end
+			return CFrame.new(piv) * CFrame.Angles(angX or 0, angY or 0, angZ or 0)
+				* CFrame.new(-piv)
+		end
+		local legAng, armAng, armZ = {}, {}, {}
+		for _, side in ipairs({ "L", "R" }) do
+			local sign = side == "L" and 1 or -1
+			if pose.seated then
+				legAng[side] = -1.35 + (pose.pedal and pose.walkPhase
+					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
+			elseif pose.walkPhase then legAng[side] = math.sin(pose.walkPhase) * swing * sign
+			else legAng[side] = 0.03 * sign end
+			local aX, aZ = 0.06 * sign, 0.1 * -sign
+			if pose.celebrate then
+				aX, aZ = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
+			elseif pose.handsOnHips then aX, aZ = -0.35, 0.95 * -sign
+			elseif pose.thumbsUp and side == "R" then aX, aZ = -1.5, 0.15
+			elseif pose.armsCrossed then aX, aZ = -0.55, 0.85 * sign
+			elseif pose.holdBars then aX = -0.95
+			elseif pose.walkPhase then
+				aX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
+			end
+			if side == "R" and pose.wave and pose.wave > 0 then
+				aX = -2.85 * pose.wave
+				aZ = math.sin(t * 9) * 0.45 * pose.wave
+			end
+			if side == "L" and pose.armRaiseL then aX = pose.armRaiseL end
+			if side == "R" and pose.armRaiseR then aX = pose.armRaiseR end
+			armAng[side], armZ[side] = aX, aZ
+		end
+		local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
+		local segCF = {
+			head = joint("head", pose.headTilt or 0, headYaw, 0),
+			arm_l = joint("arm_l", armAng.L, 0, armZ.L),
+			arm_r = joint("arm_r", armAng.R, 0, armZ.R),
+			leg_l = joint("leg_l", legAng.L, 0, 0),
+			leg_r = joint("leg_r", legAng.R, 0, 0),
+		}
+		-- hands/feet ride their limb, then flop/flatten at wrist/ankle
+		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.18, 0, 0)
+		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.18, 0, 0)
+		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.22, 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.22, 0, 0)
+		for _, e in ipairs(npc.hero.parts) do
+			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
+			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
+			if e.seg == "hand_l" then npc.handLCF = e.part.CFrame end
+		end
+		return
+	end
+	local s = npc.scale
+	local P_ = npc.parts
+	local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
+		or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
+		or math.sin(t * 1.6 + npc.phase) * 0.045 * s -- breathing
+	local lean = pose.lean or 0
+	local base = rootCF * CFrame.new(0, bob, 0) * CFrame.Angles(lean, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
+	local swing = pose.swing or 0.55
+	local function limbCF(pivot, angX, angZ, drop)
+		return base * CFrame.new(pivot) * CFrame.Angles(angX, 0, angZ or 0) * CFrame.new(0, -drop, 0)
+	end
+	-- legs + shoes
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local ang
+		if pose.seated then ang = -1.35 + (pose.pedal and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
+		elseif pose.walkPhase then ang = math.sin(pose.walkPhase) * swing * sign
+		else ang = 0.03 * sign end
+		local hip = npc["h
