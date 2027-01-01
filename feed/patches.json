@@ -1,14 +1,52 @@
 {
  "games": {
-  "PressureWash": {},
-  "Pizza": {},
+  "PressureWash": {
+   "server": {
+    "baseHash": "4b27ed939414eae9090d93f0ff684a9cc78b10954f79de996b0466a641a5ee4c",
+    "targetHash": "9b4eb336450388936aee8d6f5466105296c80eee59f40dd411a64713c627b276",
+    "baseBytes": 641055,
+    "targetBytes": 641059,
+    "ops": [
+     {
+      "find": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "replace": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t-- root y=0, centred on x/z; front faces -Z like posePerson\n\t\tlocal sc = opts.scale or 1\n\t\tlocal factor = math.clamp(5.7 * sc / size.Y, 0.01, 100)\n\t\tlocal yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)\n\t\tlocal hero = { parts = {}, pivots = {}, height = 5.7 * sc }\n",
+      "replace": "\t\t-- root y=0, centred on x/z; front faces -Z like posePerson\n\t\tlocal sc = opts.scale or 1\n\t\tlocal factor = math.clamp(5.7 * sc / size.Y, 0.001, 1000)\n\t\tlocal yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)\n\t\tlocal hero = { parts = {}, pivots = {}, height = 5.7 * sc }\n",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "Pizza": {
+   "server": {
+    "baseHash": "f7142ec2ad5e41e9d1fc631c425a9224a66b9383de45952fc492a2e01f20f915",
+    "targetHash": "1e1e5097f13b10edda43536f4763bae97ed9c9e2ce48868569000f167d31202c",
+    "baseBytes": 354770,
+    "targetBytes": 354772,
+    "ops": [
+     {
+      "find": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "replace": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "count": 1
+     }
+    ]
+   }
+  },
   "Trash": {
    "server": {
     "baseHash": "4ece8e47356283b87a469d6c3da2e5504161bf482563d2896fe2a9270f5733e2",
-    "targetHash": "0c5b3c7bb41f244561635ee36662fd9eca4439337a8059766f73f2cb66fd0139",
+    "targetHash": "614f859310b869d8f9d353da9cc2b5b592a825417edf904a53461eca6c7ae775",
     "baseBytes": 432440,
-    "targetBytes": 438264,
+    "targetBytes": 438266,
     "ops": [
+     {
+      "find": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "replace": "\t\tlocal lo, hi = bbox()\n\t\tlocal size, center = hi - lo, (hi + lo) / 2\n\t\tlocal factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)\n\t\tlocal rot = CFrame.Angles(0, yawRad or 0, 0)\n\t\tfor _, p in ipairs(parts) do\n",
+      "count": 1
+     },
      {
       "find": "\treturn g, mouth, ram\nend\n-- Round 8: 3D category shape badge (white geometry, readable in\n-- grayscale). Front-plane badge at (x,y,z) facing ry, scale ~1.\n",
       "replace": "\treturn g, mouth, ram\nend\n\n-- HYBRID TRASH TRUCK: generated Hero_TrashTruck body (looks) +\n-- code part-built functional rear (open hopper cavity, animated\n-- compactor ram plate, sill, hydraulics, chevrons), part wheels\n-- (VehicleWheel spin/steer via vehicle.register), chassis rails,\n-- beacon. Front = local +Z (cab), rear hopper = local -Z, same\n-- convention as compactorTruck. No hero model -> full part-built\n-- compactorTruck fallback, unchanged. Returns model, mouth, ram.\nfunction CONFIG.hybridTruck(parent, x, z, ry, y, label)\n\ty = y or 0\n\tlocal hero = CONFIG.cloneHeroModel(\"Hero_TrashTruck\")\n\tif not hero then return compactorTruck(parent, x, z, ry, y, label) end\n\tlocal g = model(parent, \"HybridTrashTruck\")\n\tlocal placed = CONFIG.placeHeroModel(hero, g, x, y, z, 29, ry)\n\tif not placed then\n\t\tpcall(function() g:Destroy() end)\n\t\treturn compactorTruck(parent, x, z, ry, y, label)\n\tend\n\tplaced.Name = \"HeroTrashTruckBody\"\n\tlocal c, sn = math.cos(ry), math.sin(ry)\n\tlocal function L(lx, ly, lz) return x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c end\n\tlocal px, py, pz\n\t-- chassis rails + underbody (driveable collision mass)\n\tpx, py, pz = L(0, 1.35, 0); box(g, 7.2, 0.9, 30, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry, collide = true, name = \"HybridChassis\" })\n\tfor _, sx in ipairs({ -3.7, 3.7 }) do for _, sz in ipairs({ 10.8, -6.4, -10.2 }) do\n\t\tlocal wx, wy, wz = L(sx, 1.85, sz); wheel(g, wx, wy, wz, 3.7, ry)\n\tend end\n\t-- beacon (spins via vehicle transform)\n\tpx, py, pz = L(0, 10.6, 9.5)\n\tbox(g, 1.7, 0.85, 0.6, px, py, pz, C.amber, Enum.Material.Neon,\n\t\t{ ry = ry, noJitter = true, shadow = false, name = \"VehicleBeacon\" })\n\t-- OPEN REAR HOPPER overlay: generated bodies come flat-backed,\n\t-- so the functional cavity is built proud of the rear face.\n\t-- Side walls + top lip frame a dark cavity; ram plate inside\n\t-- slides forward (+Z local, compacting) on load/finale/demo.\n\tlocal body = C.depotGreen\n\tfor _, sx in ipairs({ -3.9, 3.9 }) do\n\t\tpx, py, pz = L(sx, 5.6, -14.2)\n\t\tbox(g, 0.55, 7.6, 3.6, px, py, pz, jitterColor(body, 0.15), Enum.Material.Metal,\n\t\t\t{ ry = ry, collide = true, name = \"HopperSideWall\" })\n\t\tpx, py, pz = L(sx * 0.92, 6.4, -13.4)\n\t\tcyl(g, 4.6, 0.62, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, rx = math.rad(58), name = \"HydraulicRam\" })\n\t\tpx, py, pz = L(sx, 7.9, -15.9); ball(g, 0.62, 0.62, 0.4, px, py, pz, C.amber, Enum.Material.Glass, { ry = ry })\n\t\tpx, py, pz = L(sx, 2.2, -16.0); box(g, 1.1, 0.7, 0.3, px, py, pz, Color3.fromRGB(150, 52, 48), Enum.Material.Glass, { ry = ry, name = \"TailLight\" })\n\t\tpx, py, pz = L(sx * 0.94, 1.5, -12.6); box(g, 1.8, 2.1, 0.26, px, py, pz, Color3.fromRGB(36, 36, 40), Enum.Material.Rubber, { ry = ry, name = \"Mudflap\" })\n\t\t-- grab rails + rear step (crew ride-along look)\n\t\tpx, py, pz = L(sx * 1.05, 4.6, -15.8); post(g, 5.2, 0.28, px, py, pz, C.steel, Enum.Material.Metal)\n\tend\n\tpx, py, pz = L(0, 9.55, -14.2); box(g, 8.35, 0.65, 3.8, px, py, pz, jitterColor(body, 0.1), Enum.Material.Metal, { ry = ry, name = \"HopperTopLip\" })\n\t-- dark cavity back + floor: reads as a real open mouth\n\tpx, py, pz = L(0, 5.4, -12.55)\n\tlocal mouth = box(g, 7.3, 7.2, 0.35, px, py, pz, Color3.fromRGB(22, 24, 26), Enum.Material.Metal, { ry = ry, name = \"HopperMouth\" })\n\tpx, py, pz = L(0, 1.95, -14.2); box(g, 7.6, 0.4, 3.6, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = \"HopperFloor\" })\n\t-- loading sill wedge at the mouth bottom (throw trash over it)\n\tpx, py, pz = L(0, 2.6, -16.1); wedge(g, 8.0, 1.7, 1.6, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry + math.pi, collide = true, name = \"LoadingSill\" })\n\tpx, py, pz = L(0, 1.15, -16.2); box(g, 8.2, 0.7, 0.55, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = \"RearBumper\" })\n\t-- compactor ram plate (animated): ribbed steel, home inside cavity\n\tpx, py, pz = L(0, 5.3, -14.9)\n\tlocal ram = box(g, 6.9, 6.2, 0.5, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, name = \"RamPlate\" })\n\tfor i = -2, 2 do\n\t\tpx, py, pz = L(i * 1.35, 5.3, -15.22)\n\t\tlocal rib = box(g, 0.42, 6.2, 0.2, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = \"RamRib\" })\n\t\trib:SetAttribute(\"RamRib\", true)\n\tend\n\tfor i = -2, 2 do -- reflective chevrons on top lip, read from behind\n\t\tpx, py, pz = L(i * 1.55, 9.55, -16.15)\n\t\tlocal ch = box(g, 0.85, 0.6, 0.18, px, py, pz,\n\t\t\ti % 2 == 0 and Color3.fromRGB(216, 84, 52) or Color3.fromRGB(240, 236, 220),\n\t\t\tEnum.Material.SmoothPlastic, { ry = ry, noJitter = true, shadow = false, name = \"RearChevron\" })\n\t\tch.CFrame = ch.CFrame * CFrame.Angles(0, 0, (i < 0 and -1 or 1) * 0.6)\n\tend\n\tpcall(function() g:SetAttribute(\"HybridTruck\", true) end)\n\treturn g, mouth, ram\nend\n\n-- Compact cycle: ram plate + ribs slide forward (local +Z of the\n-- truck = world dir from ram toward mouth centre) and return.\n-- Used on every finale load (trash thrown in -> compact), the\n-- PullCompactor finale, and the depot demo. Re-entry guarded.\nCONFIG._ramBusy = false\nfunction CONFIG.compactCycle(ram, mouth, dist, dur)\n\tif not ram or CONFIG._ramBusy then return end\n\tCONFIG._ramBusy = true\n\ttask.spawn(function()\n\t\tpcall(function()\n\t\t\tlocal parts = { ram }\n\t\t\tlocal parent = ram.Parent\n\t\t\tif parent then\n\t\t\t\tfor _, d in ipairs(parent:GetDescendants()) do\n\t\t\t\t\tif d:GetAttribute(\"RamRib\") then table.insert(parts, d) end\n\t\t\t\tend\n\t\t\tend\n\t\t\tlocal homes = {}\n\t\t\tfor i, part in ipairs(parts) do homes[i] = part.CFrame end\n\t\t\tlocal dir = Vector3.new(0, 0, 1)\n\t\t\tif mouth then\n\t\t\t\tlocal d = Vector3.new(mouth.Position.X - ram.Position.X, 0,\n\t\t\t\t\tmouth.Position.Z - ram.Position.Z)\n\t\t\t\tif d.Magnitude > 0.3 then dir = d.Unit end\n\t\t\tend\n\t\t\tlocal steps = 26\n\t\t\tfor i = 1, steps do\n\t\t\t\tlocal push = math.sin(i / steps * math.pi) * (dist or 2.0)\n\t\t\t\tfor j, part in ipairs(parts) do\n\t\t\t\t\tif part.Parent then part.CFrame = homes[j] + dir * push end\n\t\t\t\tend\n\t\t\t\ttask.wait((dur or 2.2) / steps)\n\t\t\tend\n\t\t\tfor j, part in ipairs(parts) do\n\t\t\t\tif part.Parent then part.CFrame = homes[j] end\n\t\t\tend\n\t\tend)\n\t\tCONFIG._ramBusy = false\n\tend)\nend\n\n-- Thrown-bag visual: dark bag arcs from player into hopper mouth.\nfunction CONFIG.throwBagVisual(fromPos, mouth)\n\tif not mouth then return end\n\ttask.spawn(function()\n\t\tpcall(function()\n\t\t\tlocal bag = Instance.new(\"Part\")\n\t\t\tbag.Name = \"ThrownBag\"; bag.Shape = Enum.PartType.Ball\n\t\t\tbag.Size = Vector3.new(1.7, 1.9, 1.7)\n\t\t\tbag.Color = Color3.fromRGB(38, 42, 40); bag.Material = Enum.Material.Fabric\n\t\t\tbag.Anchored = true; bag.CanCollide = false; bag.CanQuery = false\n\t\t\tbag.CFrame = CFrame.new(fromPos + Vector3.new(0, 2.5, 0))\n\t\t\tbag.Parent = Workspace\n\t\t\tlocal target = mouth.Position + Vector3.new(0, 0.6, 0)\n\t\t\tlocal start = bag.Position\n\t\t\tfor i = 1, 18 do\n\t\t\t\tlocal t = i / 18\n\t\t\t\tlocal pos = start:Lerp(target, t)\n\t\t\t\t\t+ Vector3.new(0, math.sin(t * math.pi) * 4.5, 0)\n\t\t\t\tbag.CFrame = CFrame.new(pos) * CFrame.Angles(t * 5, t * 3, 0)\n\t\t\t\ttask.wait(0.035)\n\t\t\tend\n\t\t\tbag:Destroy()\n\t\tend)\n\tend)\nend\n\n-- Round 8: 3D category shape badge (white geometry, readable in\n-- grayscale). Front-plane badge at (x,y,z) facing ry, scale ~1.\n",
@@ -46,6 +84,6 @@
   "Fishing": {},
   "Logging": {}
  },
- "version": "v2027-01-01.0623 UTC",
- "generated": "v2027-01-01.0623 UTC"
+ "version": "v2027-01-01.0634 UTC",
+ "generated": "v2027-01-01.0634 UTC"
 }

@@ -571,7 +571,7 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
 		end
 		local lo, hi = bbox()
 		local size, center = hi - lo, (hi + lo) / 2
-		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)
 		local rot = CFrame.Angles(0, yawRad or 0, 0)
 		for _, p in ipairs(parts) do
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
@@ -11186,7 +11186,7 @@ function CONFIG.makeHeroPerson(name, opts)
 		-- normalize: height = block figure height (5.7 * scale), feet at
 		-- root y=0, centred on x/z; front faces -Z like posePerson
 		local sc = opts.scale or 1
-		local factor = math.clamp(5.7 * sc / size.Y, 0.01, 100)
+		local factor = math.clamp(5.7 * sc / size.Y, 0.001, 1000)
 		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
 		local hero = { parts = {}, pivots = {}, height = 5.7 * sc }
 		local m = model(world, "NPC_" .. name)

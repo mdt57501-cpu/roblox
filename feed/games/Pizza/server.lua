@@ -637,7 +637,7 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
 		end
 		local lo, hi = bbox()
 		local size, center = hi - lo, (hi + lo) / 2
-		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)
 		local rot = CFrame.Angles(0, yawRad or 0, 0)
 		for _, p in ipairs(parts) do
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
