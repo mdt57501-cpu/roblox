@@ -171,7 +171,7 @@ local function frame(parent, x, y, w, h, color, transp)
 	local baseCol = color or PANEL
 	local seed = math.floor(baseCol.R * 255) + math.floor(baseCol.G * 149) + math.floor(baseCol.B * 71)
 		+ math.floor((x or 0) * 100) + math.floor((y or 0) * 37)
-	grad.Rotation = 72 + (seed % 4) * 12
+	grad.Rotation = 90 -- vertical gloss; crystal/nugget/lantern motifs carry the shine
 	local function shape(sx, sy, px, py, col, transp)
 		local g = Instance.new("Frame")
 		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
@@ -267,7 +267,7 @@ local function button(parent, text, x, y, w, h, color, fn)
 	-- nuggets, crystal shards, or lantern dot. No identical sheen.
 	local seed = 0
 	for i = 1, #text do seed += string.byte(text, i) * (i + 1) end
-	grad.Rotation = 66 + (seed % 5) * 12
+	grad.Rotation = 90 -- vertical pill gloss; gem/nugget/crystal motifs carry the shine, no diagonal streak
 	local function shape(sx, sy, px, py, col, transp)
 		local g = Instance.new("Frame")
 		g.Name = "ThemedGloss"; g.Active = false; g.Selectable = false
@@ -598,15 +598,24 @@ local function layoutForViewport()
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
 	local narrow = cam.ViewportSize.X < 700
-	local bw = narrow and 0.17 or 0.115
+	local short = cam.ViewportSize.Y < 500 -- landscape phone: 0.055 tall = ~21px tap target
+	local bw = narrow and 0.17 or (short and 0.14 or 0.115)
+	local bh = short and 0.08 or 0.055
+	local step = short and 0.088 or 0.065
+	local y0 = short and 0.14 or 0.16
 	for _, b in ipairs({ jobsBtn, shopBtn, finishBtn, leaveBtn, sendBtn, beamBtn, settingsBtn, R8C.trophyBtn, prestigeBtn, coopBtn }) do
-		b.Size = UDim2.new(bw, 0, 0.055, 0)
+		b.Size = UDim2.new(bw, 0, bh, 0)
 	end
-	sendBtn.Position = UDim2.new(1 - bw - 0.012, 0, 0.16, 0)
-	beamBtn.Position = UDim2.new(1 - bw - 0.012, 0, 0.225, 0)
-	settingsBtn.Position = UDim2.new(1 - bw - 0.012, 0, 0.29, 0)
-	R8C.trophyBtn.Position = UDim2.new(1 - bw - 0.012, 0, 0.42, 0)
-	prestigeBtn.Position = UDim2.new(1 - bw - 0.012, 0, 0.355, 0)
+	jobsBtn.Position = UDim2.new(0.012, 0, y0, 0)
+	shopBtn.Position = UDim2.new(0.012, 0, y0 + step, 0)
+	finishBtn.Position = UDim2.new(0.012, 0, y0 + step * 2, 0)
+	leaveBtn.Position = UDim2.new(0.012, 0, y0 + step * 3, 0)
+	coopBtn.Position = UDim2.new(0.012, 0, y0 + step * 4, 0)
+	sendBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0, 0)
+	beamBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step, 0)
+	settingsBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 2, 0)
+	prestigeBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 3, 0)
+	R8C.trophyBtn.Position = UDim2.new(1 - bw - 0.012, 0, y0 + step * 4, 0)
 	topBar.Size = UDim2.new(narrow and 0.94 or 0.62, 0, 0.052, 0)
 	objBar.Size = UDim2.new(narrow and 0.94 or 0.62, 0, 0.064, 0) -- keep 2-line height
 end
@@ -907,6 +916,13 @@ local function refreshPanels()
 		y += 94
 		end
 	end
+	if y == 0 then
+		local row = frame(jobsList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72)
+		label(row, "No contracts match -- clear the search or pick ALL.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
+			Enum.TextXAlignment.Center)
+		y = 80
+	end
 	jobsList.CanvasSize = UDim2.new(0, 0, 0, y)
 	clearChildren(shopList)
 	shopSub.Text = string.format("Coins: %d   Timbers: %d   Pick: %s   (buy in town, near the shop)",
@@ -923,6 +939,13 @@ local function refreshPanels()
 				if not item.maxed then R.BuyUpgrade:FireServer(item.id) end
 			end)
 		y += 84
+	end
+	if y == 0 then
+		local row = frame(shopList, 0, 0, 1, 0, PANEL2, 0.05)
+		row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72)
+		label(row, "No upgrades listed yet -- check back in a moment.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
+			Enum.TextXAlignment.Center)
+		y = 80
 	end
 	shopList.CanvasSize = UDim2.new(0, 0, 0, y)
 end
@@ -1870,11 +1893,13 @@ end)
 	local function typeLine(text)
 		REF.typeToken += 1
 		local token = REF.typeToken
-		REF.dlgText.Text = ""
+		REF.dlgText.Text = text
+		REF.dlgText.MaxVisibleGraphemes = 0
+		local total = utf8.len(text) or #text
 		task.spawn(function()
-			for i = 1, #text do
+			for i = 1, total do
 				if REF.typeToken ~= token or not dlg.Visible then return end
-				REF.dlgText.Text = string.sub(text, 1, i)
+				REF.dlgText.MaxVisibleGraphemes = i
 				task.wait(reducedMotion and 0 or 0.018)
 			end
 		end)
@@ -1892,8 +1917,8 @@ end)
 	nextBtn.MouseButton1Click:Connect(function()
 		if not REF.dialogue then return end
 		local full = REF.dialogue.lines[REF.lineIdx]
-		if REF.dlgText.Text ~= full then
-			REF.typeToken += 1; REF.dlgText.Text = full; return
+		if (REF.dlgText.MaxVisibleGraphemes or 0) < (utf8.len(full) or #full) then
+			REF.typeToken += 1; REF.dlgText.MaxVisibleGraphemes = utf8.len(full) or #full; return
 		end
 		REF.lineIdx += 1
 		if REF.lineIdx > #REF.dialogue.lines then closeDialogue()
@@ -2019,6 +2044,14 @@ end)
 				y += 112
 			end
 		end
+		if y == 0 then
+			local row = frame(list, 0, 0, 1, 0, PANEL2, 0.05)
+			row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72); row.ZIndex = 11
+			label(row, REF.workerTab == "HIRED" and "No crew hired yet -- HIRE someone from ALL."
+				or "No workers match -- clear the search.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
+				Enum.TextXAlignment.Center)
+			y = 80
+		end
 		list.CanvasSize = UDim2.new(0, 0, 0, y)
 	end
 	local workersBtn = button(gui, "\u{2605} WORKERS", 0.012, 0.485, 0.115, 0.055, rgb(34, 158, 92))
@@ -2107,8 +2140,11 @@ end)
 		if not root then return end
 		local step = R8C.stepLabel and R8C.stepLabel.Text or "STEP 1"
 		REF.cardStep.Text = step .. "/5"
-		REF.cardText.Text = state and state.job and (state.job.name or "Mine the cracks")
-			or "Take a contract at the board"
+		local tgt0 = (state and state.job and state.job.cartPos)
+			and Vector3.new(state.job.cartPos.x, 1, state.job.cartPos.z) or Vector3.new(16, 1, 44)
+		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
+		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
+			or "Take a contract at the board") .. "  -  " .. dist0 .. "m"
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target
 		if state and state.job and state.job.cartPos then
@@ -2421,8 +2457,283 @@ end)()
 			end
 		end
 	end
+	pcall(function()
+		guiParent.DescendantAdded:Connect(function(d)
+			if d:IsA("TextButton") then task.defer(scan) end
+		end)
+	end)
 	task.spawn(function()
 		task.wait(0.4); scan()
-		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+		while true do task.wait(6); scan() end -- dynamic rows, any time
 	end)
+end)()
+
+-- ============================================================
+-- GENERATED IMAGE ICONS (Bobby redirect: image-generator icons,
+-- drawn UI is fallback only). ImageLabels wired to uploaded IDs
+-- in ReplicatedStorage/MuseTextures/<UI_*Icon> (bare or _vN,
+-- highest version wins; EVERY same-name folder scanned so an
+-- empty duplicate cannot shadow the real one). An icon shows
+-- ONLY when an ID exists; with no textures uploaded the drawn
+-- button art underneath is the complete UI. No generated
+-- model/texture dependency, nothing uploaded from here.
+-- Slots: coin / clipboard / awning / gear / workers / pin /
+-- talk / trail + Mining game icons, over each button's own
+-- themed art (gloss stays in the artwork, no overlay streak).
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local ICONS = {} -- { img=, names={candidate,...} }
+	local function texValue(child)
+		local v = nil
+		pcall(function()
+			if child:IsA("StringValue") then v = child.Value
+			elseif child:IsA("Decal") or child:IsA("Texture") then v = child.Texture
+			elseif child:IsA("ImageLabel") or child:IsA("ImageButton") then v = child.Image
+			end
+			if (not v or v == "") then v = child:GetAttribute("TextureId") or child:GetAttribute("Image") end
+		end)
+		if type(v) == "string" and v ~= "" then return v end
+		return nil
+	end
+	local function bestTex(name)
+		local best, bestVer = nil, -1
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseTextures" then
+				for _, child in ipairs(folder:GetChildren()) do
+					local ver = nil
+					if child.Name == name then ver = 0
+					elseif string.sub(child.Name, 1, #name + 2) == name .. "_v" then
+						local digits = string.sub(child.Name, #name + 3)
+						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+					end
+					if ver and ver > bestVer then
+						local v = texValue(child)
+						if v then best, bestVer = v, ver end
+					end
+				end
+			end
+		end
+		return best
+	end
+	local function applyIcons()
+		for _, rec in ipairs(ICONS) do
+			if rec.img.Parent then
+				local found = nil
+				for _, name in ipairs(rec.names) do
+					found = bestTex(name)
+					if found then break end
+				end
+				if found then rec.img.Image = found; rec.img.Visible = true
+				else rec.img.Visible = false end
+			end
+		end
+	end
+	-- slot: "left" | "right" | "top" (rail) | "corner" (minimap)
+	local function museIcon(parent, names, slot, px, z)
+		local img = Instance.new("ImageLabel")
+		img.Name = "MuseIcon_" .. names[1]
+		img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+		img.Active = false; img.Selectable = false
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = UDim2.fromOffset(px, px)
+		if slot == "right" then
+			img.AnchorPoint = Vector2.new(1, 0.5); img.Position = UDim2.new(1, -4, 0.5, 0)
+		elseif slot == "top" then
+			img.AnchorPoint = Vector2.new(0.5, 0); img.Position = UDim2.new(0.5, 0, 0, 1)
+		elseif slot == "corner" then
+			img.AnchorPoint = Vector2.new(1, 1); img.Position = UDim2.new(1, -4, 1, -4)
+		else
+			img.AnchorPoint = Vector2.new(0, 0.5); img.Position = UDim2.new(0, 4, 0.5, 0)
+		end
+		img.ZIndex = z or ((parent.ZIndex or 1) + 6)
+		img.Visible = false
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.22, 0); c.Parent = img
+		img.Parent = parent
+		ICONS[#ICONS + 1] = { img = img, names = names }
+		return img
+	end
+	-- drawn fallback shapes (only where no drawn icon existed: coin, pin)
+	local function drawnCoin(parent, x, y, px, z)
+		local function disc(dx, dy, w, col, tr)
+			local f = Instance.new("Frame")
+			f.Name = "DrawnCoinFallback"; f.Active = false; f.BorderSizePixel = 0
+			f.Size = UDim2.fromOffset(w, w); f.Position = UDim2.fromOffset(x + dx, y + dy)
+			f.BackgroundColor3 = col; f.BackgroundTransparency = tr or 0
+			f.ZIndex = z; f.Parent = parent
+			local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = f
+			return f
+		end
+		disc(0, 2, px, Color3.fromRGB(176, 118, 20))            -- rim shade
+		disc(0, 0, px, Color3.fromRGB(255, 201, 40))            -- face
+		disc(px * 0.18, px * 0.18, px * 0.64, Color3.fromRGB(255, 226, 130))
+		disc(px * 0.24, px * 0.12, px * 0.26, Color3.fromRGB(255, 250, 220), 0.25) -- gloss in the coin
+	end
+	local function drawnPin(parent, px, z)
+		local f = Instance.new("Frame")
+		f.Name = "DrawnPinFallback"; f.Active = false; f.BorderSizePixel = 0
+		f.AnchorPoint = Vector2.new(1, 1); f.Position = UDim2.new(1, -7, 1, -7)
+		f.Size = UDim2.fromOffset(px, px); f.Rotation = 45
+		f.BackgroundColor3 = Color3.fromRGB(255, 92, 92); f.ZIndex = z; f.Parent = parent
+		local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = f
+		local dot = Instance.new("Frame")
+		dot.Name = "DrawnPinFallback"; dot.Active = false; dot.BorderSizePixel = 0
+		dot.AnchorPoint = Vector2.new(0.5, 0.5); dot.Position = UDim2.fromScale(0.42, 0.42)
+		dot.Size = UDim2.fromOffset(px * 0.42, px * 0.42)
+		dot.BackgroundColor3 = Color3.fromRGB(255, 248, 235); dot.ZIndex = z + 1; dot.Parent = f
+		local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(0.5, 0); dc.Parent = dot
+	end
+	local COIN = { "UI_CoinStackIcon", "UI_CoinIcon" }
+	local CLIP = { "UI_JobsClipboardIcon" }
+	local AWNING = { "UI_ShopAwningIcon" }
+	local GEAR = { "UI_GearIcon" }
+	local WORKERS = { "UI_WorkersIcon" }
+	local PIN = { "UI_MapPinIcon" }
+	local TALK = { "UI_TalkBubbleIcon" }
+	local TRAIL = { "UI_TrailArrowsIcon" }
+	local GAME = { "UI_MineCartIcon", "UI_CartIcon", "UI_PickaxeIcon" }
+	local GAME2 = { "UI_GemIcon", "UI_LanternIcon" }
+	-- ordered: first match wins. side = where that button's drawn art lives.
+	local RULES = {
+		{ "TAKE A JOB", GAME, "right" }, { "TAKE JOB", GAME, "right" },
+		{ "SHOP", GAME2, "right" }, { "SEND CART", GAME, "right" },
+		{ "SHORE", { "UI_LanternIcon", "UI_GemIcon" }, "right" },
+		{ "FINISH", GAME2, "right" },
+		{ "CONTRACT", CLIP, "left" }, { "TRACK", CLIP, "left" },
+		{ "WORKER", WORKERS, "left" }, { "CREW", WORKERS, "left" },
+		{ "HIRE", WORKERS, "left" }, { "FIRE", WORKERS, "left" },
+		{ "ASSIGN", WORKERS, "left" },
+		{ "SETTING", GEAR, "right" }, { "ACCESS", GEAR, "left" },
+		{ "MAP", PIN, "top" }, { "TALK", TALK, "top" },
+		{ "TRAIL", TRAIL, "top" },
+		{ "NEXT", TALK, "right" }, { "SKIP", TALK, "right" },
+		{ "HOW TO", GAME, "left" }, { "GOT IT", GAME, "left" },
+		{ "LEAVE", PIN, "right" }, { "RETURN", PIN, "right" },
+		{ "BUY", COIN, "left" }, { "STAT", CLIP, "left" },
+	}
+	local function wireButton(b)
+		if b:GetAttribute("MuseIconWired") then return end
+		if (b.BackgroundTransparency or 0) > 0.6 then return end
+		local key = string.upper((b.Name or "") .. " " .. (b.Text or ""))
+		if key:find("BACKDROP", 1, true) or key:find("CLOSE", 1, true) then return end
+		local rail = string.sub(b.Name or "", 1, 5) == "Rail_"
+		for _, rule in ipairs(RULES) do
+			if key:find(rule[1], 1, true) then
+				b:SetAttribute("MuseIconWired", true)
+				local h, w = b.AbsoluteSize.Y, b.AbsoluteSize.X
+				if not rail and h > 0 and h < 34 then return end -- tiny buttons keep drawn art only
+				local px = rail and 34 or math.clamp(h > 0 and h - 8 or 38, 26, 42)
+				if w > 0 then px = math.min(px, math.max(22, w * 0.45)) end
+				local slot = rail and "top" or rule[3]
+				museIcon(b, rule[2], slot, px)
+				-- keep label clear of the icon slot (only if art pad absent)
+				if not rail and #(b.Text or "") > 6 then
+					local pad = b:FindFirstChildOfClass("UIPadding")
+					if not pad then
+						pad = Instance.new("UIPadding"); pad.Parent = b
+					end
+					if slot == "left" and pad.PaddingLeft.Offset < px + 6 then
+						pad.PaddingLeft = UDim.new(0, px + 6)
+						if b.TextXAlignment == Enum.TextXAlignment.Center then
+							b.TextXAlignment = Enum.TextXAlignment.Left
+						end
+					elseif slot == "right" and pad.PaddingRight.Offset < px + 6 then
+						pad.PaddingRight = UDim.new(0, px + 6)
+						if b.TextXAlignment == Enum.TextXAlignment.Center then
+							b.TextXAlignment = Enum.TextXAlignment.Right
+						end
+					end
+				end
+				return
+			end
+		end
+	end
+	local function wireCoinLabel(l)
+		if l:GetAttribute("MuseCoinWired") then return end
+		local parent = l.Parent
+		if not parent or not parent:IsA("Frame") then return end
+		l:SetAttribute("MuseCoinWired", true)
+		local y = l.Position.Y.Offset
+		drawnCoin(parent, 8, y + 1, 30, (l.ZIndex or 1) + 2)
+		local img = museIcon(parent, COIN, "left", 32, (l.ZIndex or 1) + 4)
+		img.AnchorPoint = Vector2.new(0, 0); img.Position = UDim2.fromOffset(7, y)
+		if l.Position.X.Offset < 46 then
+			l.Position = UDim2.new(l.Position.X.Scale, 46, l.Position.Y.Scale, y)
+			l.Size = UDim2.new(l.Size.X.Scale, l.Size.X.Offset - 34, l.Size.Y.Scale, l.Size.Y.Offset)
+		end
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") then pcall(wireButton, d)
+			elseif d:IsA("TextLabel") and string.match(d.Text or "", "^Coins") then
+				pcall(wireCoinLabel, d)
+			elseif d:IsA("TextLabel") and d.Text == "$" and d.Parent and d.Parent:IsA("Frame")
+				and not d.Parent:GetAttribute("MuseCoinWired") then
+				-- mining coin pill: generated coin covers the glyph disc
+				d.Parent:SetAttribute("MuseCoinWired", true)
+				local img = museIcon(d.Parent, COIN, "left", 30, (d.ZIndex or 1) + 4)
+				img.AnchorPoint = Vector2.new(0.5, 0.5)
+				img.Position = UDim2.fromScale(0.5, 0.5)
+				img.Size = UDim2.fromScale(1.15, 1.15)
+			elseif d:IsA("Frame") and (d.Name == "WorkerE_Minimap" or d.Name == "Minimap")
+				and not d:GetAttribute("MusePinWired") then
+				d:SetAttribute("MusePinWired", true)
+				drawnPin(d, 24, (d.ZIndex or 1) + 6)
+				museIcon(d, PIN, "corner", 28, (d.ZIndex or 1) + 8)
+			end
+		end
+		applyIcons()
+	end
+	scan()
+	pcall(function()
+		guiParent.DescendantAdded:Connect(function(d)
+			if d:IsA("TextButton") then task.defer(function() pcall(wireButton, d); applyIcons() end) end
+		end)
+		ReplicatedStorage.ChildAdded:Connect(function(c)
+			if c.Name == "MuseTextures" then
+				c.ChildAdded:Connect(applyIcons); applyIcons()
+			end
+		end)
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(applyIcons) end
+		end
+	end)
+	task.spawn(function()
+		while true do task.wait(5); scan() end -- late rows + late texture replication
+	end)
+	-- narrow phone: objective/minimap card leaves the top bar (it sat
+	-- on the currency pills) and parks below the right column;
+	-- WORKERS button joins the short-screen column rhythm.
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			local cam = workspace.CurrentCamera
+			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+			for _, d in ipairs(guiParent:GetDescendants()) do
+				if d.Name == "ObjectiveCard" and d:IsA("Frame") then
+					if vp.X < 700 then
+						d.Position = UDim2.new(0.80, 0, 0.56, 0)
+						d.Size = UDim2.new(0.19, 0, 0.17, 0)
+					else
+						d.Position = UDim2.new(0.838, 0, 0.012, 0)
+						d.Size = UDim2.new(0.15, 0, 0.135, 0)
+					end
+				elseif d.Name == "WorkersBtn" and d:IsA("TextButton") then
+					if vp.Y < 500 then
+						d.Position = UDim2.new(0.012, 0, 0.58, 0)
+						d.Size = UDim2.new(vp.X < 700 and 0.17 or 0.14, 0, 0.08, 0)
+					else
+						d.Position = UDim2.new(0.012, 0, 0.485, 0)
+						d.Size = UDim2.new(vp.X < 700 and 0.17 or 0.115, 0, 0.055, 0)
+					end
+				end
+			end
+		end
+	end)
+	print("[MuseIcons] Mining icon slots wired (drawn fallback until MuseTextures IDs land)")
 end)()

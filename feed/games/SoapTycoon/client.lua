@@ -277,11 +277,12 @@ do
 		img.ZIndex=5; img.Parent=gui
 		local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0.25,0); c.Parent=img
 		local function apply()
-			local folder=RS:FindFirstChild("MuseTextures")
-			-- base-name version-agnostic: bare/_v1.._v4, highest wins
+			-- base-name version-agnostic: bare/_v1.._v4, highest wins,
+			-- every duplicate MuseTextures folder scanned
 			local v=nil
-			if folder then
+			do
 				local base=string.gsub(name,"_v%d+$",""); local bestVer=-1
+				for _,folder in ipairs(RS:GetChildren()) do if folder.Name=="MuseTextures" then
 				for _,child in ipairs(folder:GetChildren()) do
 					local ver=nil
 					if child.Name==base then ver=0
@@ -291,6 +292,7 @@ do
 					end
 					if ver and ver>bestVer and type(child.Value)=="string" and child.Value~="" then v,bestVer=child,ver end
 				end
+				end end
 			end
 			if v and type(v.Value)=="string" and v.Value~="" then
 				img.Image=v.Value; img.Visible=true
@@ -303,7 +305,7 @@ do
 		local f0=RS:FindFirstChild("MuseTextures")
 		if f0 then f0.ChildAdded:Connect(apply) end
 	end
-	texIcon("UI_CoinIcon",0.017,0.070)
+	texIcon("UI_CoinStackIcon",0.017,0.070) -- detailed coin stack; UI_CoinIcon wired by tail scan fallback
 	texIcon("UI_SoapIcon",0.017,0.135)
 end
 local lvlPill=frame(gui,0.015,0.205,0.205,0.048,C(139,92,246),99,C(190,140,255))
@@ -394,7 +396,7 @@ local function panel(title,iconKind)
 	p.Visible=false
 	return p
 end
-local shopP,questP,setP = panel("BUILD / BUY","cart"),panel("QUESTS","star"),panel("SETTINGS","gear")
+local shopP,questP,setP = panel("BUILD / EXPAND","cart"),panel("QUESTS","star"),panel("SETTINGS","gear")
 local function fitPanels()
 	local cam=workspace.CurrentCamera
 	local vp=cam and cam.ViewportSize or Vector2.new(1280,720)
@@ -455,7 +457,7 @@ end
 toggleRow(0.18,"MUSIC","music"); toggleRow(0.36,"SOUND","sound"); toggleRow(0.54,"OBJECTIVE TRAIL","trail")
 label(setP,"Hand-make soap: MIX → POUR → CUT → SELL. Buy stations in order to automate!",0.08,0.74,0.84,0.14,15,C(90,90,120))
 
-button(gui,"BUILD / BUY","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
+button(gui,"BUILD / EXPAND","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
 button(gui,"QUESTS","star",0.17,0.86,0.145,0.095,C(139,92,246),C(190,140,255),function() questP.Visible=not questP.Visible; shopP.Visible=false; setP.Visible=false end)
 button(gui,"","gear",0.925,0.075,0.06,0.075,C(64,196,255),C(150,230,255),function() setP.Visible=not setP.Visible; shopP.Visible=false; questP.Visible=false end)
 cashPlus.MouseButton1Click:Connect(function() shopP.Visible=true end)
@@ -516,6 +518,8 @@ UIS.InputBegan:Connect(function(input,processed)
 	-- DEEP-H: WorkerE dialogue/worker/manage panels were NOT in this guard
 	-- (world clicks fired through them; Esc never closed them)
 	local overlayOpen=false
+	local playerGui=player:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then return end
 	for _,d in ipairs(playerGui:GetDescendants()) do
 		if d.Visible and (d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Card" or d.Name=="WorkerE_Manage" or d.Name=="HowToCard") then overlayOpen=true end
 	end
@@ -575,7 +579,7 @@ end
 local howP=frame(gui,0.5,0.5,0.52,0.62,C(255,238,214),20,C(255,220,190))
 howP.Name="HowToCard"; howP.AnchorPoint=Vector2.new(0.5,0.5); howP.Visible=false
 label(howP,"HOW TO PLAY",0.05,0.03,0.9,0.11,26,C(180,60,40))
-label(howP,"1  MIX the bowl, POUR the mold, CUT the bars (click / tap the bench, or the big button).\n\n2  Carry the crate to SELL SOAP. Hold E at buy pads + sell.\n\n3  Spend cash in BUILD / BUY: Work Table, then Soap Press, conveyor and more - hand work becomes automation.\n\n4  WORKERS hires/manages crew, claim QUESTS, prestige for +25% value. Follow the objective card + arrows.",0.07,0.16,0.86,0.68,17,C(70,60,110))
+label(howP,"1  MIX the bowl, POUR the mold, CUT the bars (click / tap the bench, or the big button).\n\n2  Carry the crate to SELL SOAP. Hold E at buy pads + sell.\n\n3  Spend cash in BUILD / EXPAND: Work Table, then Soap Press, conveyor and more - hand work becomes automation.\n\n4  WORKERS hires/manages crew, claim QUESTS, prestige for +25% value. Follow the objective card + arrows.",0.07,0.16,0.86,0.68,17,C(70,60,110))
 button(howP,"GOT IT!",nil,0.30,0.86,0.40,0.10,C(46,205,110),C(140,255,180),function() howP.Visible=false; playSnd("pop") end)
 button(gui,"HOW TO PLAY","star",0.40,0.015,0.20,0.055,C(64,196,255),C(150,230,255),function()
  howP.Visible=not howP.Visible; shopP.Visible=false; questP.Visible=false; setP.Visible=false; playSnd("pop") end)
@@ -584,7 +588,7 @@ print("[SoapTycoon] client ready")
 
 -- ===== WORKER-E UI OVERLAY v1 =====
 -- Reference-pattern pass (idea only): objective card top-right with step
--- count, dialogue box (drawn portrait + name + typewriter + skip), NPC /
+-- count, dialogue box (portrait-free: name + typewriter + NEXT/SKIP), NPC /
 -- worker stat card (stars, stat bars, match %, offer/leave), management
 -- panel (tabs + search + role list + assign/track), left icon rail,
 -- green arrow trail, minimap. Vibrant chunky, LMB + hold-E, no external
@@ -598,7 +602,7 @@ print("[SoapTycoon] client ready")
 		accent2 = {255, 170, 120},
 		objY = 128,
 		railY = 252,
-		tab1 = "MY FACTORY", -- management/tracking; buying happens in BUILD / BUY
+		tab1 = "MY FACTORY", -- management/tracking; buying happens in BUILD / EXPAND
 		tab2 = "WORKERS",
 		tab3 = "GOALS", -- tracking; claiming happens in the QUESTS panel
 		panelTitle = "FACTORY BOARD - track builds, hire workers",
@@ -611,10 +615,10 @@ print("[SoapTycoon] client ready")
 		objSub = "Hand-make soap, then automate it",
 		objWork = "Make",
 		careerName = "Soap empire",
-		crewHint = "WORKERS hires/manages crew. BUILD / BUY builds stations.",
+		crewHint = "WORKERS hires/manages crew. BUILD / EXPAND builds stations.",
 		landmarks = {"NPC", "Worker", "StageMarker"},
 		npcParts = {["NPC"] = true},
-		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / BUY — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; MY FACTORY tracks builds. Now go make bubbles!"}
+		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; MY FACTORY tracks builds. Now go make bubbles!"}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -683,15 +687,14 @@ print("[SoapTycoon] client ready")
 		end
 		return b
 	end
-	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
-	local SKINS = { {255,205,160},{240,180,130},{198,140,95},{150,100,65} }
-	local HAIRS = { {60,40,25},{25,25,30},{150,95,45},{220,180,90},{180,60,60} }
+	-- portrait-free medallion (Bobby: no portraits in dialogue/cards):
+	-- shaded soap bar + bubbles + mixing-bowl rim, seeded colours.
+	local SOAP_COLS = { {255,150,205},{150,225,255},{160,240,190},{255,220,140},{210,180,255} }
 	local function portrait(parent, pos, size, seed, z)
 		seed = math.abs(math.floor(seed or 1))
 		local box = chunky(parent, UDim2.fromOffset(size, size), pos, ACCENT, ACCENT2, math.floor(size * 0.22), z or 45)
 		box.ClipsDescendants = true
-		local skin = SKINS[seed % #SKINS + 1]
-		local hair = HAIRS[math.floor(seed / 3) % #HAIRS + 1]
+		local bar = SOAP_COLS[seed % #SOAP_COLS + 1]
 		local function part(sx, sy, px, py, c, r, zz)
 			local f = mk("Frame", { Size = UDim2.new(sx, 0, sy, 0), Position = UDim2.new(px, 0, py, 0),
 				BackgroundColor3 = Color3.fromRGB(c[1], c[2], c[3]), BorderSizePixel = 0,
@@ -699,17 +702,14 @@ print("[SoapTycoon] client ready")
 			corner(f, r or 99)
 			return f
 		end
-		part(0.86, 0.5, 0.07, 0.68, CFG.accent, 18)              -- shoulders / shirt
-		part(0.86, 0.14, 0.07, 0.68, CFG.accent2, 8)             -- collar stripe
-		part(0.52, 0.56, 0.24, 0.16, skin, 99)                   -- head
-		part(0.56, 0.24, 0.22, 0.10, hair, 99)                   -- hair cap
-		part(0.60, 0.10, 0.20, 0.24, CFG.accent2, 99)            -- cap brim band
-		part(0.09, 0.11, 0.36, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye L
-		part(0.09, 0.11, 0.56, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye R
-		part(0.13, 0.07, 0.30, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek L
-		part(0.13, 0.07, 0.59, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek R
-		local smile = part(0.24, 0.07, 0.39, 0.60, {120,60,50}, 99, (z or 45) + 2)
-		smile.Rotation = 0
+		part(0.78, 0.20, 0.11, 0.74, {240,244,250}, 12)          -- mixing bowl
+		part(0.62, 0.10, 0.19, 0.68, {255,200,230}, 99)          -- foam in bowl
+		part(0.66, 0.34, 0.17, 0.34, {190,90,150}, 16)           -- soap bar shade edge
+		part(0.66, 0.32, 0.17, 0.28, bar, 16)                    -- soap bar
+		part(0.36, 0.12, 0.32, 0.38, {255,255,255}, 10, (z or 45) + 2) -- bar gloss (in the artwork)
+		part(0.20, 0.20, 0.66, 0.08, {220,250,255}, 99, (z or 45) + 2) -- bubble
+		part(0.13, 0.13, 0.14, 0.12, {220,250,255}, 99, (z or 45) + 2) -- bubble
+		part(0.09, 0.09, 0.30, 0.05, {255,255,255}, 99, (z or 45) + 2)
 		return box
 	end
 	local function stars(parent, pos, n, px, z)
@@ -891,9 +891,9 @@ print("[SoapTycoon] client ready")
 	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
 	local dlgText = txt(dlg, "", UDim2.fromOffset(700, 64), UDim2.fromOffset(22, 60), 19, WHITE, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(444, 106),
+	local skipBtn = btn(dlg, "SKIP", UDim2.fromOffset(130, 44), UDim2.fromOffset(444, 106),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(584, 106), GREEN,
+	local nextBtn = btn(dlg, "NEXT", UDim2.fromOffset(150, 44), UDim2.fromOffset(584, 106), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
 	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
 		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, ZIndex = 71 }, dlg)
@@ -1266,7 +1266,7 @@ print("[SoapTycoon] client ready")
 		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
 		dlgShown = 0
 		dlgText.Text = ""
-		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
+		nextBtn.Text = (i >= #CFG.lines) and "DONE" or "NEXT"
 	end
 	local function openDlg()
 		showOnly("dlg")
@@ -1358,7 +1358,7 @@ print("[SoapTycoon] client ready")
 			local step = stageStep[state.stage] or 4
 			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
 			if state.owned and state.owned.press and state.stage == "carry" then
-				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in BUILD / BUY", 1
+				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in BUILD / EXPAND", 1
 			end
 			local need = (state.owned and state.owned.table) and 2 or 4
 			local sub = CFG.objSub
@@ -1590,11 +1590,26 @@ end)()
 			shape(b, 0.07, 0.11, 0.82, 0.32, C(230, 250, 255), 0.35)
 			shape(b, 0.04, 0.30, 0.86, 0.20, C(170, 116, 66), 0.15, 28, 0.45) -- spoon
 		end },
-		{ "BUILD", function(b) -- shopping basket of soap bars
+		{ "BUILD", function(b) -- striped shop awning over soap bars
 			restyle(b, 14, C(90, 56, 10), 3.5, Enum.Font.GothamBlack, 1)
-			shape(b, 0.30, 0.30, 0.66, 0.56, C(190, 120, 70), 0.12, 0, 0.2)
-			shape(b, 0.22, 0.20, 0.70, 0.40, C(255, 170, 215), 0.12, -8, 0.35)
-			shape(b, 0.20, 0.18, 0.72, 0.26, C(160, 240, 190), 0.12, 7, 0.35)
+			for k = 0, 3 do
+				shape(b, 0.09, 0.26, 0.62 + k * 0.09, 0.06, k % 2 == 0 and C(255, 92, 92) or C(255, 250, 238), 0.1, 0, 0.25)
+				shape(b, 0.09, 0.12, 0.62 + k * 0.09, 0.28, k % 2 == 0 and C(255, 92, 92) or C(255, 250, 238), 0.1)
+			end
+			shape(b, 0.24, 0.22, 0.68, 0.58, C(255, 170, 215), 0.12, -6, 0.35)
+			shape(b, 0.20, 0.18, 0.72, 0.42, C(160, 240, 190), 0.12, 7, 0.35)
+		end },
+		{ "POUR", function(b) -- mold tray with bars, bottom-right
+			restyle(b, 24, C(30, 70, 90), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.34, 0.28, 0.62, 0.62, C(120, 200, 235), 0.14, 0, 0.25)
+			for k = 0, 2 do shape(b, 0.08, 0.18, 0.66 + k * 0.10, 0.67, C(255, 240, 250), 0.12, 0, 0.3) end
+			shape(b, 0.05, 0.26, 0.78, 0.30, C(255, 200, 230), 0.3, 0, 0.45) -- pour stream
+		end },
+		{ "CUT", function(b) -- soap bar + cutter blade, right
+			restyle(b, 24, C(70, 40, 90), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.30, 0.30, 0.64, 0.52, C(255, 170, 215), 0.12, 0, 0.3)
+			shape(b, 0.26, 0.10, 0.66, 0.36, C(222, 230, 240), 0.14, -18, 0.3)
+			shape(b, 0.08, 0.10, 0.70, 0.60, C(255, 255, 255), 0.3)
 		end },
 		{ "QUESTS", function(b) -- sparkle star, top-right
 			restyle(b, 20, C(60, 40, 110), 3, Enum.Font.GothamBlack, -0.8)
@@ -1609,11 +1624,38 @@ end)()
 			shape(b, 0.11, 0.34, 0.88, 0.10, C(240, 252, 255), 0.28)
 			shape(b, 0.04, 0.12, 0.915, 0.16, C(255, 255, 255), 0.25) -- gloss in the bubble
 		end },
-		{ "HIRE", function(b) -- worker cap + head, left
+		{ "HIRE", function(b) -- soap bar + bubbles, left (portrait-free)
 			restyle(b, 16, C(60, 40, 110), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.13, 0.44, 0.03, 0.38, C(255, 205, 160), 0.12)
-			shape(b, 0.17, 0.20, 0.01, 0.22, C(64, 196, 255), 0.12)
-			shape(b, 0.20, 0.10, 0.00, 0.40, C(46, 165, 220), 0.12, 0, 0.45)
+			shape(b, 0.18, 0.34, 0.03, 0.40, C(255, 170, 215), 0.12, -8, 0.35)
+			shape(b, 0.08, 0.14, 0.07, 0.48, C(255, 255, 255), 0.3)
+			shape(b, 0.09, 0.20, 0.16, 0.16, C(220, 250, 255), 0.3)
+			shape(b, 0.06, 0.13, 0.05, 0.20, C(240, 252, 255), 0.35)
+		end },
+		{ "WORKERS", function(b) -- bubble cluster, right
+			restyle(b, 16, C(60, 40, 110), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.16, 0.36, 0.78, 0.30, C(220, 250, 255), 0.3)
+			shape(b, 0.11, 0.24, 0.66, 0.14, C(255, 220, 240), 0.3)
+			shape(b, 0.08, 0.18, 0.88, 0.10, C(255, 255, 255), 0.35)
+		end },
+		{ "MAP", function(b) -- map pin, right
+			restyle(b, 16, C(20, 60, 90), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.22, 0.44, 0.72, 0.12, C(255, 92, 92), 0.12)
+			shape(b, 0.09, 0.18, 0.785, 0.24, C(255, 250, 238), 0.1)
+			shape(b, 0.13, 0.26, 0.765, 0.52, C(255, 92, 92), 0.12, 45, 0.25)
+		end },
+		{ "TALK", function(b) -- speech bubble, right
+			restyle(b, 16, C(90, 30, 70), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.26, 0.42, 0.68, 0.16, C(255, 250, 238), 0.14, 0, 0.3)
+			shape(b, 0.11, 0.20, 0.74, 0.56, C(255, 250, 238), 0.14, 35, 0.3)
+			shape(b, 0.05, 0.10, 0.75, 0.32, C(255, 110, 199), 0.1)
+			shape(b, 0.05, 0.10, 0.85, 0.32, C(255, 110, 199), 0.1)
+		end },
+		{ "TRAIL", function(b) -- green chevrons, right
+			restyle(b, 16, C(90, 56, 10), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.16, 0.12, 0.72, 0.30, C(46, 205, 110), 0.14, 42, 0.4)
+			shape(b, 0.16, 0.12, 0.72, 0.58, C(46, 205, 110), 0.14, -42, 0.4)
+			shape(b, 0.16, 0.12, 0.84, 0.30, C(120, 255, 170), 0.2, 42, 0.4)
+			shape(b, 0.16, 0.12, 0.84, 0.58, C(120, 255, 170), 0.2, -42, 0.4)
 		end },
 		{ "DAILY", function(b) -- sun + calendar page, right
 			restyle(b, 16, C(90, 56, 10), 3, Enum.Font.GothamBlack, 0.8)
@@ -1641,8 +1683,13 @@ end)()
 			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
 				and (d.BackgroundTransparency or 0) <= 0.6 then
 				local text = string.upper(d.Text or "")
+				for _, ch in ipairs(d:GetChildren()) do -- label/glyph children
+					if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+						text = text .. " " .. string.upper(ch.Text)
+					end
+				end
 				for _, entry in ipairs(DESIGNS) do
-					if d.Name == entry[1] or text:find(entry[1], 1, true) then
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
 						d:SetAttribute("BespokeDesign", true)
 						pcall(entry[2], d)
 						break
@@ -1654,5 +1701,139 @@ end)()
 	task.spawn(function()
 		task.wait(0.4); scan()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
+end)()
+
+-- ============================================================
+-- GENERATED ICONS (Bobby redirect: image-generator icons instead
+-- of code-designed; drawn art stays as fallback). ImageLabels
+-- wire to ReplicatedStorage/MuseTextures/<UI_*Icon> StringValues
+-- (version-agnostic: bare/_vN, highest wins, every duplicate
+-- folder scanned) and only appear when a texture ID is present,
+-- so the game is complete with no upload. Fallback chains try
+-- the detailed icon first, then the simpler one.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local RS = game:GetService("ReplicatedStorage")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local MAP = {
+		{ "BUILD", { "UI_ShopAwningIcon", "UI_SoapBarIcon" } },
+		{ "MIX", { "UI_MixingBowlIcon", "UI_SoapIcon" } },
+		{ "POUR", { "UI_SoapMoldIcon", "UI_SoapIcon" } },
+		{ "CUT", { "UI_SoapBarIcon", "UI_SoapIcon" } },
+		{ "SELL", { "UI_CoinStackIcon", "UI_CoinIcon" } },
+		{ "QUESTS", { "UI_JobsClipboardIcon", "UI_GoalsStarIcon" } },
+		{ "WORKERS", { "UI_WorkersIcon" } },
+		{ "HIRE", { "UI_WorkersIcon" } },
+		{ "MY FACTORY", { "UI_SoapFactoryIcon", "UI_ShopAwningIcon" } },
+		{ "MAP", { "UI_MapPinIcon" } },
+		{ "TALK", { "UI_TalkBubbleIcon" } },
+		{ "TRAIL", { "UI_TrailArrowsIcon" } },
+		{ "HOW TO PLAY", { "UI_HowToIcon", "UI_TalkBubbleIcon" } },
+		{ "DAILY", { "UI_CoinStackIcon", "UI_CoinIcon" } },
+		{ "PRESTIGE", { "UI_SoapBarIcon", "UI_GoalsStarIcon" } },
+		{ "NEXT", { "UI_TalkBubbleIcon" } },
+	}
+	local function versionOf(childName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+	local function textureFor(names)
+		for _, base in ipairs(names) do
+			local best, bestVer = nil, -1
+			for _, folder in ipairs(RS:GetChildren()) do
+				if folder.Name == "MuseTextures" then
+					for _, child in ipairs(folder:GetChildren()) do
+						local ver = versionOf(child.Name, base)
+						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+							best, bestVer = child.Value, ver
+						end
+					end
+				end
+			end
+			if best then return best end
+		end
+		return nil
+	end
+	local wired = {}
+	local function wire(btn, names)
+		if wired[btn] then return end
+		wired[btn] = true
+		local img = Instance.new("ImageLabel")
+		img.Name = "MuseIcon_" .. names[1]
+		img.AnchorPoint = Vector2.new(0, 0.5)
+		img.Position = UDim2.new(0, 3, 0.5, 0)
+		img.Size = UDim2.fromOffset(38, 38)
+		img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+		img.Active = false; img.Selectable = false
+		img.ZIndex = (btn.ZIndex or 1) + 6; img.Visible = false
+		img.Parent = btn
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.25, 0); c.Parent = img
+		local pad = btn:FindFirstChildOfClass("UIPadding")
+		local function apply()
+			local bh = btn.AbsoluteSize and btn.AbsoluteSize.Y or 0
+			if bh > 0 then
+				local sz = math.clamp(bh - 10, 24, 38)
+				img.Size = UDim2.fromOffset(sz, sz)
+			end
+			local tex = textureFor(names)
+			img.Visible = tex ~= nil
+			if tex then img.Image = tex end
+			-- shift centred text right of the icon only while it shows;
+			-- drawn fallback layout is untouched when no texture exists
+			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
+				if img.Visible and not pad then
+					pad = Instance.new("UIPadding")
+					pad.Name = "MuseIconPad"; pad.PaddingLeft = UDim.new(0, 40)
+					pad.Parent = btn
+				elseif pad and pad.Name == "MuseIconPad" then
+					pad.PaddingLeft = UDim.new(0, img.Visible and 40 or 0)
+				end
+			end
+		end
+		apply()
+		RS.ChildAdded:Connect(function(ch)
+			if ch.Name == "MuseTextures" then ch.ChildAdded:Connect(apply); apply() end
+		end)
+		for _, folder in ipairs(RS:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+		end
+	end
+	local function buttonText(b)
+		-- button Text plus every child label (soap/rail buttons carry
+		-- glyph + label as children; first-child-only missed the label)
+		local t = string.upper(b.Text or "")
+		for _, ch in ipairs(b:GetChildren()) do
+			if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+				t = t .. " " .. string.upper(ch.Text)
+			end
+		end
+		return t
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = buttonText(d)
+				for _, entry in ipairs(MAP) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						wire(d, entry[2]); break
+					end
+				end
+			elseif d.Name == "CoinsPanel" then
+				wire(d, { "UI_CoinStackIcon", "UI_CoinIcon" })
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.5); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
 	end)
 end)()

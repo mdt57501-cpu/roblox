@@ -908,127 +908,53 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, glossDot)
 	end
 end
--- Generated UI icons (Bobby: UI icons better, detailed Roblox AI
--- generation). Plugin harvests texture IDs to ReplicatedStorage/
--- MuseTextures/<UI_*Icon>; an ImageLabel covers the drawn button art
--- when the texture exists, drawn art stays as the fallback. Icons
--- are front-facing on a plain deep-teal background, so the label is
--- rounded-clipped to sit inside each button silhouette.
-function state._museIcon(parent, texName, x, y, w, h, z)
-	-- Preferred: ViewportFrame rendering the ACTUAL generated icon model
-	-- from ReplicatedStorage/MuseIconModels (plugin HARVEST/SYNC copies
-	-- UI_* models there). This works even when the mesh has no usable
-	-- flat texture ID -- the failure Bobby hit: 13 icon models in
-	-- ServerStorage, nothing changed in UI. ImageLabel texture is
-	-- fallback, drawn art final fallback. Scan EVERY same-name folder:
-	-- an empty duplicate MuseTextures/MuseIconModels must not shadow
-	-- the real one (FindFirstChild picks arbitrarily).
+-- GENERATED IMAGE ICONS (Bobby redirect 2027-01-01: image-generator
+-- icons, drawn UI is fallback only). ImageLabel wired to uploaded
+-- IDs in ReplicatedStorage/MuseTextures/<UI_*Icon> (bare or _vN,
+-- highest version wins, every same-name folder scanned). Visible
+-- ONLY when an ID exists; drawn art underneath is complete without.
+-- ViewportFrame / MuseIconModels dependence REMOVED.
+function state._museIcon(parent, texName, x, y, w, h, z, altName)
 	local img = make("ImageLabel", { Name = "MuseIcon_" .. texName,
 		Size = UDim2.fromOffset(w, h), Position = UDim2.fromOffset(x, y),
 		BackgroundTransparency = 1, BorderSizePixel = 0, Active = false,
-		ZIndex = 90, Visible = false }, parent)
+		ScaleType = Enum.ScaleType.Fit, ZIndex = z or 90, Visible = false }, parent)
 	make("UICorner", { CornerRadius = UDim.new(0.25, 0) }, img)
-	local view = make("ViewportFrame", { Name = "MuseIcon3D_" .. texName,
-		Size = UDim2.fromOffset(w, h), Position = UDim2.fromOffset(x, y),
-		BackgroundTransparency = 1, BorderSizePixel = 0, Active = false,
-		ZIndex = 91, Visible = false,
-		Ambient = Color3.fromRGB(220, 225, 235),
-		LightColor = Color3.fromRGB(255, 250, 235),
-		LightDirection = Vector3.new(-0.4, -1, -0.6) }, parent)
-	local function versionOf(childName, base)
-		if childName == base then return 0 end
-		if string.sub(childName, 1, #base + 2) == base .. "_v" then
-			local digits = string.sub(childName, #base + 3)
-			if string.match(digits, "^%d+$") then return tonumber(digits) end
-		end
-		return nil
-	end
-	local function bestChild(folderName, base, usable)
+	local function bestId(base)
 		local best, bestVer = nil, -1
 		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
-			if folder.Name == folderName then
+			if folder.Name == "MuseTextures" then
 				for _, child in ipairs(folder:GetChildren()) do
-					local ver = versionOf(child.Name, base)
-					if ver and ver > bestVer and usable(child) then
-						best, bestVer = child, ver
+					local ver = nil
+					if child.Name == base then ver = 0
+					elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+						local digits = string.sub(child.Name, #base + 3)
+						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+					end
+					if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+						best, bestVer = child.Value, ver
 					end
 				end
 			end
 		end
 		return best
 	end
-	local shownModel = nil
-	local function applyTex()
-		local base = string.gsub(texName, "_v%d+$", "")
-		local model = bestChild("MuseIconModels", base, function(c)
-			return c:IsA("Model") or c:IsA("BasePart")
-		end)
-		if model and model ~= shownModel then
-			shownModel = model
-			for _, c in ipairs(view:GetChildren()) do c:Destroy() end
-			local world = make("WorldModel", { Name = "IconWorld" }, view)
-			local ok, clone = pcall(function() return model:Clone() end)
-			if ok and clone then
-				clone.Parent = world
-				local cam = make("Camera", { Name = "IconCamera",
-					FieldOfView = 35 }, view)
-				local cf, size
-				local okBox = pcall(function()
-					if clone:IsA("Model") then
-						cf, size = clone:GetBoundingBox()
-					else
-						cf, size = clone.CFrame, clone.Size
-					end
-				end)
-				if okBox and cf and size then
-					local radius = math.max(size.X, size.Y, size.Z, 0.1)
-					local dist = radius * 2.4
-					cam.CFrame = CFrame.lookAt(
-						cf.Position + Vector3.new(dist * 0.35, dist * 0.25, dist),
-						cf.Position)
-					cam.Focus = cf
-				end
-				view.CurrentCamera = cam
-				view.Visible = true
-				img.Visible = false
-				return
-			end
-		elseif model then
-			view.Visible = true; img.Visible = false; return
-		end
-		view.Visible = false
-		local v = bestChild("MuseTextures", base, function(c)
-			return type(c.Value) == "string" and c.Value ~= ""
-		end)
-		if v then img.Image = v.Value; img.Visible = true
-		else img.Visible = false end
+	local function apply()
+		local id = bestId(string.gsub(texName, "_v%d+$", ""))
+		if not id and altName then id = bestId(string.gsub(altName, "_v%d+$", "")) end
+		if id then img.Image = id; img.Visible = true else img.Visible = false end
 	end
-	applyTex()
+	apply()
 	ReplicatedStorage.ChildAdded:Connect(function(c)
-		if c.Name == "MuseTextures" or c.Name == "MuseIconModels" then
-			c.ChildAdded:Connect(applyTex); applyTex()
-		end
+		if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
 	end)
 	for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
-		if folder.Name == "MuseTextures" or folder.Name == "MuseIconModels" then
-			folder.ChildAdded:Connect(applyTex)
-		end
+		if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
 	end
 	return img
 end
--- Coin stack: detailed UI_CoinStackIcon preferred, UI_CoinIcon v1
--- next, drawn coin stack fallback.
-do
-	local img = state._museIcon(topLeft, "UI_CoinStackIcon", 4, 0, 40, 40, 10)
-	img.Name = "CoinIconImage"
-	-- v1 fallback only if neither 3D model nor texture showed
-	local function fallbackV1()
-		local view = topLeft:FindFirstChild("MuseIcon3D_UI_CoinStackIcon")
-		if img.Visible or (view and view.Visible) then return end
-		state._museIcon(topLeft, "UI_CoinIcon", 4, 0, 40, 40, 10)
-	end
-	task.delay(2, fallbackV1)
-end
+-- Coin stack image icon over the drawn stack (drawn = fallback).
+state._museIcon(topLeft, "UI_CoinStackIcon", 4, 0, 40, 40, 10, "UI_CoinIcon")
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.fromOffset(48, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
@@ -6520,7 +6446,7 @@ settings.TRAIL.start()
 	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 56, 50) -- folded map
 	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 54, 50) -- speech bubble
 	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 54, 54) -- dotted trail
-	-- generated icons over the drawn rail art (fallback when absent)
+	-- generated image icons over the drawn rail art (drawn = fallback)
 	if state._museIcon then
 		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 9, 2, 36, 34, 45)
 		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 10, 1, 36, 32, 45)
@@ -7049,7 +6975,11 @@ settings.TRAIL.start()
 			task.wait(0.03)
 			if dlg.Visible and dlgShown < #dlgFull then
 				dlgShown = math.min(#dlgFull, dlgShown + 2)
-				dlgText.Text = string.sub(dlgFull, 1, dlgShown)
+				-- utf8-safe cut: extend past continuation bytes, never split a char
+				local cut = dlgShown
+				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(dlgFull, 1, cut)
 			end
 		end
 	end)

@@ -305,7 +305,7 @@ function updateHudScale() -- global: settings toggle (defined later) calls it
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
 	local vp = cam.ViewportSize
-	local k = math.clamp(math.min(vp.X / 1050, vp.Y / 620), 0.8, 1)
+	local k = math.clamp(math.min(vp.X / 1050, vp.Y / 620), 0.62, 1) -- phone shrinks, ultrawide capped at 1
 	local textK = settings.textScale == "XLarge" and 1.32 or settings.textScale == "Large" and 1.18 or 1
 	if settings.bigText then textK = math.max(textK, 1.18) end -- legacy Large Text
 	if textK > 1 then k = math.min(k * textK, textK) end -- R8 text scaling
@@ -563,7 +563,7 @@ local function sideButton(name, text, y, color)
 	end
 	return b
 end
--- R9 START FISHING button created after toast stack (200-local cap)
+-- R9 TAKE A JOB button created after toast stack (200-local cap)
 local shopButton = sideButton("ShopButton", "$ SHOP", 156, Color3.fromRGB(46, 165, 95))
 local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 220, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
 local settingsButton = sideButton("SettingsButton", "OPTIONS", 284, Color3.fromRGB(80, 105, 140))
@@ -1214,10 +1214,10 @@ toastLayout.Parent = toastFrame
 local shortLayout = false -- landscape-phone height breakpoint (see below)
 local lastToastText, lastToastAt = nil, -10
 do -- R9 always-visible labeled START (fresh spawn had no jobs/start tab)
-	local startButton = sideButton("StartButton", "\u{25B6} START FISHING", 92, Color3.fromRGB(38, 150, 90))
+	local startButton = sideButton("StartButton", "\u{25B6} TAKE A JOB", 92, Color3.fromRGB(38, 150, 90)) -- clear job entry (Bobby)
 	startButton.TextSize = 13
 	startButton.MouseButton1Click:Connect(function()
-		if showToast then showToast("Follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!") end
+		if showToast then showToast("Job taken: follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!") end
 	end)
 end
 showToast = function(text)
@@ -2706,14 +2706,16 @@ end)
 		npcCooldown = {}, arrows = {} }
 	settings._ref = REF
 	-- top-right objective card + minimap (below side buttons)
-	local card = panel(gui, "ObjectiveCard", UDim2.new(0, 150, 0, 104),
+	local card = panel(gui, "ObjectiveCard", UDim2.new(0, 150, 0, 122),
 		UDim2.new(1, -162, 0, 348), Color3.fromRGB(18, 28, 48), 0.06)
 	REF.cardStep = makeLabel(card, "CardStep", UDim2.new(1, -12, 0, 20), UDim2.new(0, 6, 0, 3),
 		"STEP 1/4", 14, GOLD, Enum.TextXAlignment.Center)
 	REF.cardText = makeLabel(card, "CardText", UDim2.new(1, -12, 0, 30), UDim2.new(0, 6, 0, 22),
 		"Fish at a glowing spot", 11, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
 	REF.cardText.TextWrapped = true
-	local map = panel(card, "Minimap", UDim2.new(0, 72, 0, 44), UDim2.new(0.5, -36, 0, 54),
+	REF.cardDist = makeLabel(card, "CardDist", UDim2.new(1, -12, 0, 18), UDim2.new(0, 6, 0, 52),
+		"", 13, Color3.fromRGB(140, 255, 170), Enum.TextXAlignment.Center)
+	local map = panel(card, "Minimap", UDim2.new(0, 72, 0, 44), UDim2.new(0.5, -36, 0, 72),
 		Color3.fromRGB(52, 128, 178), 0.05)
 	REF.mapDots = {}
 	for _, spec in ipairs({ { "player", Color3.fromRGB(255, 255, 255) },
@@ -2731,10 +2733,10 @@ end)
 	-- left icon rail (round chunky buttons; hidden on short screens)
 	REF.rail = panel(gui, "IconRail", UDim2.new(0, 58, 0, 218), UDim2.new(0, 8, 0, 292),
 		Color3.fromRGB(16, 26, 42), 0.3)
-	for i, spec in ipairs({ { "$", shop, Color3.fromRGB(46, 165, 95) },
-			{ "\u{2605}", questsPanel, Color3.fromRGB(46, 130, 160) },
-			{ "\u{2605}", rewardsPanel, Color3.fromRGB(205, 150, 40) },
-			{ "\u{25C6}", settingsPanel, Color3.fromRGB(80, 105, 140) } }) do
+	for i, spec in ipairs({ { "$", shop, Color3.fromRGB(46, 165, 95), "SHOP" },
+			{ "\u{2605}", questsPanel, Color3.fromRGB(46, 130, 160), "GOALS" },
+			{ "\u{25C6}", rewardsPanel, Color3.fromRGB(205, 150, 40), "GIFT" },
+			{ "\u{2699}", settingsPanel, Color3.fromRGB(80, 105, 140), "OPTS" } }) do
 		local b = Instance.new("TextButton")
 		b.Name = "RailBtn" .. i
 		b.Size = UDim2.new(0, 46, 0, 46)
@@ -2747,6 +2749,9 @@ end)
 		b.Parent = REF.rail
 		rounded(b, 23)
 		stroke(b, Color3.fromRGB(10, 22, 36), 2.4)
+		local railLbl = makeLabel(b, "RailLabel", UDim2.new(1, 0, 0, 13), UDim2.new(0, 0, 1, -14),
+			spec[4], 10, Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
+		railLbl.ZIndex = (b.ZIndex or 1) + 2
 		local target = spec[2]
 		b.MouseButton1Click:Connect(function() togglePanel(target) end)
 	end
@@ -2766,7 +2771,7 @@ end)
 	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
 	local function dlgBtn(text, x, col)
 		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(0, 92, 0, 30); b.Position = UDim2.new(1, x, 1, -38)
+		b.Size = UDim2.new(0, 92, 0, 36); b.Position = UDim2.new(1, x, 1, -42)
 		b.BackgroundColor3 = col; b.Text = text; b.TextSize = 15
 		b.Font = Enum.Font.GothamBold; b.TextColor3 = Color3.fromRGB(255, 255, 255)
 		b.TextStrokeTransparency = 0.55; b.BorderSizePixel = 0
@@ -2774,7 +2779,7 @@ end)
 		rounded(b, 10); stroke(b, Color3.fromRGB(10, 22, 36), 2.2)
 		return b
 	end
-	local nextBtn = dlgBtn("NEXT >", -200, Color3.fromRGB(34, 158, 92))
+	local nextBtn = dlgBtn("NEXT", -200, Color3.fromRGB(34, 158, 92))
 	local skipBtn = dlgBtn("SKIP", -100, Color3.fromRGB(150, 110, 70))
 	local function typeLine(text)
 		REF.typeToken += 1
@@ -2879,7 +2884,7 @@ end)
 	local stations = { "FOLLOW", "PIER", "MARKET", "BAIT", "BOAT" }
 	function REF.refreshWorkers()
 		for _, c in ipairs(list:GetChildren()) do c:Destroy() end
-		local y = 0
+		local y, shownWorkers = 0, 0
 		for _, w in ipairs(REF.candidates) do
 			local hired = REF.hired[w.name] ~= nil
 			local tabOk = REF.workerTab == "ALL"
@@ -2887,6 +2892,7 @@ end)
 			local searchOk = REF.workerSearch == ""
 				or string.find(string.lower(w.name .. " " .. w.role), REF.workerSearch, 1, true)
 			if tabOk and searchOk then
+				shownWorkers += 1
 				local row = panel(list, "WorkerCard", UDim2.new(1, -8, 0, 108),
 					UDim2.new(0, 0, 0, y), NAVY2, 0.08)
 				row.ZIndex = 11
@@ -2910,9 +2916,9 @@ end)
 						or Color3.fromRGB(255, 130, 80), 0)
 					fill.ZIndex = 12
 				end
-				local function cardBtn(text, yy, col, fn)
+				local function cardBtn(text, yy, col, fn, hh)
 					local b = Instance.new("TextButton")
-					b.Size = UDim2.new(0, 150, 0, 40); b.Position = UDim2.new(1, -162, 0, yy)
+					b.Size = UDim2.new(0, 150, 0, hh or 40); b.Position = UDim2.new(1, -162, 0, yy)
 					b.BackgroundColor3 = col; b.Text = text; b.TextSize = 15
 					b.Font = Enum.Font.GothamBold
 					b.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -2923,22 +2929,25 @@ end)
 					return b
 				end
 				if hired then
-					cardBtn("ASSIGN: " .. REF.hired[w.name].station, 10,
+					cardBtn("ASSIGN: " .. REF.hired[w.name].station, 4,
 						Color3.fromRGB(64, 130, 220), function()
 							if not REF.hired[w.name] then return end
 							local idx = table.find(stations, REF.hired[w.name].station) or 1
 							REF.hired[w.name].station = stations[idx % #stations + 1]
 							REF.refreshWorkers()
-						end)
-					cardBtn("FIRE", 58, Color3.fromRGB(196, 64, 52), function()
+						end, 32)
+					cardBtn("FIRE", 40, Color3.fromRGB(196, 64, 52), function()
 						if not REF.hired[w.name] then return end
 						if REF.hired[w.name].model then REF.hired[w.name].model:Destroy() end
 						REF.hired[w.name] = nil
 						if showToast then showToast(w.name .. " let go. No hard feelings.") end
 						REF.refreshWorkers()
-					end)
+					end, 32)
+					cardBtn("LEAVE", 76, Color3.fromRGB(96, 110, 140), function()
+						panel2.Visible = false
+					end, 28)
 				else
-					cardBtn("HIRE  " .. w.wage .. "c", 32, Color3.fromRGB(34, 158, 92), function()
+					cardBtn("HIRE  " .. w.wage .. "c", 14, Color3.fromRGB(34, 158, 92), function()
 						if lastState and (lastState.coins or 0) < w.wage then
 							if showToast then showToast("Need " .. w.wage .. " coins in hand to hire " .. w.name .. ".") end
 							return
@@ -2946,10 +2955,19 @@ end)
 						REF.hired[w.name] = { station = "FOLLOW", data = w }
 						if showToast then showToast(w.name .. " hired! Assign them a station.") end
 						REF.refreshWorkers()
-					end)
+					end, 40)
+					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function()
+						panel2.Visible = false
+					end, 36)
 				end
 				y += 116
 			end
+		end
+		if shownWorkers == 0 then -- empty-panel guard
+			local empty = makeLabel(list, "WorkersEmpty", UDim2.new(1, -16, 0, 44), UDim2.new(0, 8, 0, 8),
+				"No crew matches - clear the search or pick ALL.", 15,
+				Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
+			empty.TextWrapped = true; empty.ZIndex = 12; y = 60
 		end
 		list.CanvasSize = UDim2.new(0, 0, 0, y)
 	end
@@ -2972,7 +2990,12 @@ end)
 			AREAS = { sunset = true, deep = true },
 			CREW = { helper = true, prestige = true } }
 		local tab = "ALL"; local query = ""
+		local shopEmpty = makeLabel(shopScroll, "ShopEmpty", UDim2.new(1, -16, 0, 44),
+			UDim2.new(0, 8, 0, 0), "Nothing matches - clear the search.", 15,
+			Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
+		shopEmpty.LayoutOrder = 999; shopEmpty.ZIndex = 12; shopEmpty.Visible = false
 		local function applyFilter()
+			local visibleCards = 0
 			for _, c in ipairs(shopScroll:GetChildren()) do
 				if c:IsA("Frame") and string.sub(c.Name, 1, 5) == "Card_" then
 					local id = string.sub(c.Name, 6)
@@ -2980,10 +3003,12 @@ end)
 					local text = nameLbl and string.lower(nameLbl.Text) or id
 					c.Visible = (tab == "ALL" or (groups[tab] and groups[tab][id]))
 						and (query == "" or string.find(text, query, 1, true) ~= nil)
-				elseif c:IsA("TextLabel") then
+					if c.Visible then visibleCards += 1 end
+				elseif c:IsA("TextLabel") and c.Name ~= "ShopEmpty" then
 					c.Visible = tab == "ALL"
 				end
 			end
+			shopEmpty.Visible = visibleCards == 0
 		end
 		local tabBtns2 = {}
 		for i, tname in ipairs({ "ALL", "UPGRADES", "AREAS", "CREW" }) do
@@ -3088,6 +3113,10 @@ end)
 					break
 				end
 			end
+		end
+		if REF.cardDist then
+			REF.cardDist.Text = target and ((target - root.Position).Magnitude > 7
+				and (math.floor((target - root.Position).Magnitude) .. "m away") or "HERE") or ""
 		end
 		if target then
 			local dir = target - root.Position
@@ -3198,7 +3227,7 @@ body.Text = table.concat({
   "3. On a bite, HOLD/RELEASE REEL - keep tension in the GREEN.",
   "4. Sell at the Fish Market, buy rods in the SHOP.",
   "5. Hold E at gates and to talk. Fish from the pier!",
-  "6. WORKERS = hire/manage crew: stars + stats, then HIRE / ASSIGN / FIRE.",
+  "6. TAKE A JOB starts fishing. WORKERS = crew: stars + stats, HIRE / ASSIGN / FIRE / LEAVE.",
 }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -3282,10 +3311,34 @@ end)()
 			shape(b, 0.24, 0.20, 0.72, 0.42, C(255, 226, 130), 0.1)
 			shape(b, 0.07, 0.08, 0.78, 0.46, C(255, 252, 230), 0.3)
 		end },
-		{ "START FISHING", function(b) -- pier posts + plank along the bottom
+		{ "TAKE A JOB", function(b) -- clipboard over pier posts + plank
 			restyle(b, 16, C(10, 34, 26), 3.5, Enum.Font.GothamBlack, -0.8)
 			shape(b, 0.94, 0.14, 0.03, 0.70, C(150, 104, 62), 0.18, 0, 0.3)
 			for k = 0, 3 do shape(b, 0.06, 0.30, 0.10 + k * 0.26, 0.70, C(110, 76, 48), 0.2, 0, 0.3) end
+			shape(b, 0.16, 0.44, 0.80, 0.10, C(255, 250, 238), 0.12, 0, 0.18) -- clipboard page
+			shape(b, 0.10, 0.10, 0.83, 0.06, C(150, 225, 255), 0.1) -- clip
+			shape(b, 0.10, 0.06, 0.83, 0.30, C(46, 130, 200), 0.35, 0, 0.4)
+			shape(b, 0.10, 0.06, 0.83, 0.42, C(46, 130, 200), 0.45, 0, 0.4)
+		end },
+		{ "HIRE", function(b) -- fish + hook, right
+			restyle(b, 14, C(10, 40, 30), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.20, 0.36, 0.76, 0.32, C(170, 232, 255), 0.16)
+			shape(b, 0.05, 0.10, 0.80, 0.42, C(10, 30, 50), 0.05)
+			shape(b, 0.02, 0.30, 0.90, 0.02, C(245, 250, 255), 0.35, 0, 0.45)
+		end },
+		{ "FIRE", function(b) -- bobber, left
+			restyle(b, 14, C(60, 20, 16), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.16, 0.44, 0.04, 0.28, C(248, 250, 252), 0.1)
+			shape(b, 0.16, 0.22, 0.04, 0.28, C(235, 70, 60), 0.1)
+		end },
+		{ "ASSIGN", function(b) -- wave scallops, bottom
+			restyle(b, 14, C(10, 30, 60), 3, Enum.Font.GothamBlack, 0)
+			for k = 0, 3 do shape(b, 0.16, 0.18, 0.10 + k * 0.22, 0.80, C(190, 238, 255), 0.4) end
+		end },
+		{ "LEAVE", function(b) -- pier arrow back, left
+			restyle(b, 14, C(30, 40, 60), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.20, 0.14, 0.06, 0.43, C(255, 244, 205), 0.18, 0, 0.4)
+			shape(b, 0.12, 0.34, 0.03, 0.33, C(255, 244, 205), 0.18, 45, 0.25)
 		end },
 		{ "WORKERS", function(b) -- two fisher hats, bottom corners
 			restyle(b, 20, C(10, 22, 36), 3, Enum.Font.GothamBlack, -0.7)
@@ -3361,5 +3414,136 @@ end)()
 	task.spawn(function()
 		task.wait(0.4); scan()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
+end)()
+
+-- ============================================================
+-- GENERATED ICONS (Bobby redirect: image-generator icons instead
+-- of code-designed; drawn art stays as fallback). ImageLabels
+-- wire to ReplicatedStorage/MuseTextures/<UI_*Icon> StringValues
+-- (version-agnostic: bare/_vN, highest wins, every duplicate
+-- folder scanned) and only appear when a texture ID is present,
+-- so the game is complete with no upload. Fallback chains try
+-- the detailed icon first, then the simpler one.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local RS = game:GetService("ReplicatedStorage")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local MAP = {
+		{ "TAKE A JOB", { "UI_JobsClipboardIcon", "UI_FishIcon" } },
+		{ "SHOP", { "UI_ShopAwningIcon" } },
+		{ "GOALS", { "UI_GoalsStarIcon", "UI_JobsClipboardIcon" } },
+		{ "REWARDS", { "UI_CoinStackIcon", "UI_CoinIcon" } },
+		{ "OPTIONS", { "UI_GearIcon" } },
+		{ "WORKERS", { "UI_WorkersIcon" } },
+		{ "HIRE", { "UI_WorkersIcon" } },
+		{ "CAST", { "UI_FishingRodIcon", "UI_FishIcon" } },
+		{ "REEL", { "UI_FishIcon" } },
+		{ "GIFT", { "UI_CoinStackIcon", "UI_CoinIcon" } },
+		{ "OPTS", { "UI_GearIcon" } },
+		{ "HOW TO PLAY", { "UI_HowToIcon", "UI_TalkBubbleIcon" } },
+		{ "NEXT", { "UI_TalkBubbleIcon" } },
+	}
+	local function versionOf(childName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+	local function textureFor(names)
+		for _, base in ipairs(names) do
+			local best, bestVer = nil, -1
+			for _, folder in ipairs(RS:GetChildren()) do
+				if folder.Name == "MuseTextures" then
+					for _, child in ipairs(folder:GetChildren()) do
+						local ver = versionOf(child.Name, base)
+						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+							best, bestVer = child.Value, ver
+						end
+					end
+				end
+			end
+			if best then return best end
+		end
+		return nil
+	end
+	local wired = {}
+	local function wire(btn, names)
+		if wired[btn] then return end
+		wired[btn] = true
+		local img = Instance.new("ImageLabel")
+		img.Name = "MuseIcon_" .. names[1]
+		img.AnchorPoint = Vector2.new(0, 0.5)
+		img.Position = UDim2.new(0, 3, 0.5, 0)
+		img.Size = UDim2.fromOffset(38, 38)
+		img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+		img.Active = false; img.Selectable = false
+		img.ZIndex = (btn.ZIndex or 1) + 6; img.Visible = false
+		img.Parent = btn
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.25, 0); c.Parent = img
+		local pad = btn:FindFirstChildOfClass("UIPadding")
+		local function apply()
+			local bh = btn.AbsoluteSize and btn.AbsoluteSize.Y or 0
+			if bh > 0 then
+				local sz = math.clamp(bh - 10, 24, 38)
+				img.Size = UDim2.fromOffset(sz, sz)
+			end
+			local tex = textureFor(names)
+			img.Visible = tex ~= nil
+			if tex then img.Image = tex end
+			-- shift centred text right of the icon only while it shows;
+			-- drawn fallback layout is untouched when no texture exists
+			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
+				if img.Visible and not pad then
+					pad = Instance.new("UIPadding")
+					pad.Name = "MuseIconPad"; pad.PaddingLeft = UDim.new(0, 40)
+					pad.Parent = btn
+				elseif pad and pad.Name == "MuseIconPad" then
+					pad.PaddingLeft = UDim.new(0, img.Visible and 40 or 0)
+				end
+			end
+		end
+		apply()
+		RS.ChildAdded:Connect(function(ch)
+			if ch.Name == "MuseTextures" then ch.ChildAdded:Connect(apply); apply() end
+		end)
+		for _, folder in ipairs(RS:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+		end
+	end
+	local function buttonText(b)
+		-- button Text plus every child label (soap/rail buttons carry
+		-- glyph + label as children; first-child-only missed the label)
+		local t = string.upper(b.Text or "")
+		for _, ch in ipairs(b:GetChildren()) do
+			if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+				t = t .. " " .. string.upper(ch.Text)
+			end
+		end
+		return t
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = buttonText(d)
+				for _, entry in ipairs(MAP) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						wire(d, entry[2]); break
+					end
+				end
+			elseif d.Name == "CoinsPanel" then
+				wire(d, { "UI_CoinStackIcon", "UI_CoinIcon" })
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.5); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
 	end)
 end)()

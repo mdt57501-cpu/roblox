@@ -312,7 +312,7 @@ function updateHudScale() -- global: W3 settings toggle calls it
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local vp = cam.ViewportSize
-	local k = math.clamp(math.min(vp.X / 1050, vp.Y / 620), 0.8, 1)
+	local k = math.clamp(math.min(vp.X / 1050, vp.Y / 620), 0.62, 1) -- phone shrinks, ultrawide capped at 1
 	local textK = settings.textScale == "XLarge" and 1.32 or settings.textScale == "Large" and 1.18 or 1
 	if settings.bigText then textK = math.max(textK, 1.18) end -- legacy Large Text
 	if textK > 1 then k = math.min(k * textK, textK) end -- R8 text scaling
@@ -496,7 +496,7 @@ local function sideButton(name, text, y, color)
 	end)
 	return b
 end
-local startButton = sideButton("StartButton", "CHOP TREES", 238, Color3.fromRGB(46, 150, 70)) -- spawn-fix: always-visible start control (was none)
+local startButton = sideButton("StartButton", "TAKE A JOB", 238, Color3.fromRGB(46, 150, 70)) -- spawn-fix: always-visible start control (was none)
 startButton.Visible = true
 startButton.TextWrapped = true; startButton.TextSize = 14 -- one obvious start-work entry
 local shopButton = sideButton("ShopButton", "SHOP", 302, Color3.fromRGB(32, 132, 72))
@@ -735,7 +735,7 @@ local function togglePanel(p)
 	rewardsPanel.Visible = false
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Job taken: follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -2390,6 +2390,26 @@ end)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RefBarGui"; gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = false; gui.DisplayOrder = 40; gui.Parent = pgui
+	-- responsive root: fixed-offset card/panel/dialogue scale down on
+	-- phones and stay capped on ultrawide (720p = design size)
+	local refRoot = Instance.new("Frame")
+	refRoot.Name = "RefBarRoot"; refRoot.Size = UDim2.fromScale(1, 1)
+	refRoot.BackgroundTransparency = 1; refRoot.BorderSizePixel = 0; refRoot.Parent = gui
+	local refScale = Instance.new("UIScale"); refScale.Parent = refRoot
+	local function fitRef()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		local k = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.45, 1)
+		refScale.Scale = k
+		refRoot.Size = UDim2.fromScale(1 / k, 1 / k)
+	end
+	fitRef()
+	task.spawn(function()
+		local cam = workspace.CurrentCamera
+		while not cam do task.wait(0.25); cam = workspace.CurrentCamera end
+		fitRef(); cam:GetPropertyChangedSignal("ViewportSize"):Connect(fitRef)
+	end)
+	gui = refRoot
 	local WHITE = Color3.fromRGB(255, 255, 255)
 	local GOLD = Color3.fromRGB(255, 205, 64)
 	local function corner(parent, r)
@@ -2939,7 +2959,7 @@ end)
 		14, WHITE, Enum.TextXAlignment.Center)
 	local dlgText = label(dlg, "", UDim2.new(1, -32, 0, 52), UDim2.new(0, 16, 0, 20), 17, WHITE)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local dlgNext = chunkyBtn(dlg, "NEXT >", UDim2.new(0, 118, 0, 36),
+	local dlgNext = chunkyBtn(dlg, "NEXT", UDim2.new(0, 118, 0, 36),
 		UDim2.new(1, -134, 1, -46), Color3.fromRGB(46, 190, 96), 16)
 	dlgNext.Name = "WorkBDialogueNext"
 	local dlgSkip = chunkyBtn(dlg, "SKIP", UDim2.new(0, 92, 0, 36),
@@ -2951,7 +2971,7 @@ end)
 		if not line then dlg.Visible = false; dlgDone = true; return end
 		dlgNameLbl.Text = line[1]
 		dlgShown = 0; dlgText.Text = ""
-		dlgNext.Text = dlgIdx >= #CFG.dialogue and "DONE" or "NEXT >"
+		dlgNext.Text = dlgIdx >= #CFG.dialogue and "DONE" or "NEXT"
 		dlg.Visible = true
 	end
 	dlgNext.MouseButton1Click:Connect(function()
@@ -3131,6 +3151,10 @@ end)
 				end)
 				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
 					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+				local leaveBtn = chunkyBtn(cardF, "LEAVE", UDim2.new(0, 104, 0, 44),
+					UDim2.new(1, -116, 0, 98), Color3.fromRGB(96, 110, 140), 16)
+				leaveBtn.Name = "WorkBLeave_" .. def.id
+				leaveBtn.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
 					local idx = 1
@@ -3243,7 +3267,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. CHOP TREES / follow the GREEN arrows to a pine and swing.",
+    "1. TAKE A JOB, then follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
     "3. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
@@ -3334,7 +3358,7 @@ if not guiParent then return end
 local INK = Color3.fromRGB(18, 24, 44)
 local ICONS = {
   { "JOBS", "▦" }, { "WORKER", "★" }, { "CREW", "★" }, { "MAP", "◎" },
-  { "TALK", "💬" }, { "TRAIL", "➤" }, { "SHOP", "🛒" }, { "START", "▶" },
+  { "TALK", "…" }, { "TRAIL", "➤" }, { "SHOP", "$" }, { "TAKE A JOB", "▦" }, { "START", "▶" },
   { "HIRE", "✓" }, { "FIRE", "✕" }, { "ASSIGN", "➜" }, { "SELL", "$" },
   { "HOW TO", "?" }, { "GOT IT", "✓" }, { "NEXT", "▶" }, { "SKIP", "»" },
   { "CLOSE", "✕" }, { "QUEST", "!" }, { "UPGRADE", "⬆" }, { "LEAVE", "↩" },
@@ -3789,7 +3813,7 @@ end)()
 	end
 	local DESIGNS = {
 
-		{ "CHOP TREES", function(b) -- log end with growth rings, right
+		{ "TAKE A JOB", function(b) -- clipboard + log end with growth rings, right
 			restyle(b, 16, C(40, 28, 16), 3.5, Enum.Font.GothamBlack, -1)
 			shape(b, 0.26, 0.52, 0.70, 0.24, C(238, 205, 160), 0.08)
 			shape(b, 0.17, 0.34, 0.745, 0.33, C(214, 170, 120), 0.08)
@@ -3837,6 +3861,44 @@ end)()
 				shape(b, 0.09, 0.24, 0.10 + k * 0.36, 0.48, C(72, 178, 100), 0.3, 0, 0.35)
 			end
 		end },
+		{ "CREW", function(b) -- log pile, bottom
+			restyle(b, 16, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.34, 0.16, 0.08, 0.78, C(170, 116, 66), 0.15, 0, 0.45)
+			shape(b, 0.34, 0.16, 0.52, 0.78, C(190, 132, 78), 0.15, 0, 0.45)
+			shape(b, 0.10, 0.14, 0.12, 0.79, C(238, 205, 160), 0.15)
+		end },
+		{ "TALK", function(b) -- speech bubble, right
+			restyle(b, 16, C(20, 34, 60), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.24, 0.40, 0.70, 0.18, C(255, 250, 238), 0.14, 0, 0.3)
+			shape(b, 0.10, 0.18, 0.76, 0.56, C(255, 250, 238), 0.14, 35, 0.3)
+			shape(b, 0.05, 0.10, 0.76, 0.32, C(84, 140, 255), 0.1)
+			shape(b, 0.05, 0.10, 0.85, 0.32, C(84, 140, 255), 0.1)
+		end },
+		{ "MAP", function(b) -- map pin, right
+			restyle(b, 16, C(70, 44, 10), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.20, 0.42, 0.74, 0.14, C(255, 92, 92), 0.12)
+			shape(b, 0.08, 0.16, 0.80, 0.26, C(255, 250, 238), 0.1)
+			shape(b, 0.12, 0.24, 0.78, 0.52, C(255, 92, 92), 0.12, 45, 0.25)
+		end },
+		{ "HIRE", function(b) -- saw blade, top-right
+			restyle(b, 14, C(24, 50, 30), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.30, 0.20, 0.66, 0.12, C(222, 230, 240), 0.16, 0, 0.2)
+			for k = 0, 3 do shape(b, 0.06, 0.12, 0.68 + k * 0.075, 0.30, C(222, 230, 240), 0.16, 0, 0.3) end
+		end },
+		{ "FIRE", function(b) -- log rings, left
+			restyle(b, 14, C(60, 24, 16), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.18, 0.44, 0.04, 0.28, C(238, 205, 160), 0.12)
+			shape(b, 0.11, 0.28, 0.075, 0.36, C(214, 170, 120), 0.12)
+		end },
+		{ "ASSIGN", function(b) -- pine row, bottom
+			restyle(b, 14, C(20, 40, 60), 3, Enum.Font.GothamBlack, 0)
+			for k = 0, 2 do shape(b, 0.12, 0.26, 0.14 + k * 0.30, 0.72, C(72, 178, 100), 0.3, 0, 0.35) end
+		end },
+		{ "LEAVE", function(b) -- trail arrow back, left
+			restyle(b, 14, C(30, 40, 60), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.20, 0.14, 0.06, 0.43, C(255, 244, 205), 0.18, 0, 0.4)
+			shape(b, 0.12, 0.34, 0.03, 0.33, C(255, 244, 205), 0.18, 45, 0.25)
+		end },
 		{ "GOT IT", function(b) -- check mark, right
 			restyle(b, 16, C(20, 50, 32), 3, Enum.Font.GothamBlack, 0)
 			shape(b, 0.15, 0.12, 0.75, 0.52, C(240, 255, 244), 0.12, 40, 0.4)
@@ -3862,5 +3924,138 @@ end)()
 	task.spawn(function()
 		task.wait(0.4); scan()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
+end)()
+
+-- ============================================================
+-- GENERATED ICONS (Bobby redirect: image-generator icons instead
+-- of code-designed; drawn art stays as fallback). ImageLabels
+-- wire to ReplicatedStorage/MuseTextures/<UI_*Icon> StringValues
+-- (version-agnostic: bare/_vN, highest wins, every duplicate
+-- folder scanned) and only appear when a texture ID is present,
+-- so the game is complete with no upload. Fallback chains try
+-- the detailed icon first, then the simpler one.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local RS = game:GetService("ReplicatedStorage")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local MAP = {
+		{ "TAKE A JOB", { "UI_JobsClipboardIcon", "UI_AxeIcon" } },
+		{ "SHOP", { "UI_ShopAwningIcon", "UI_SawIcon" } },
+		{ "GOALS", { "UI_GoalsStarIcon", "UI_PineTreeIcon" } },
+		{ "GOAL", { "UI_GoalsStarIcon", "UI_PineTreeIcon" } },
+		{ "REWARDS", { "UI_CoinStackIcon", "UI_CoinIcon" } },
+		{ "OPTIONS", { "UI_GearIcon" } },
+		{ "CREW", { "UI_WorkersIcon" } },
+		{ "WORKERS", { "UI_WorkersIcon" } },
+		{ "HIRE", { "UI_WorkersIcon" } },
+		{ "MAP", { "UI_MapPinIcon" } },
+		{ "TALK", { "UI_TalkBubbleIcon" } },
+		{ "TRAIL", { "UI_TrailArrowsIcon" } },
+		{ "CHOP", { "UI_AxeIcon", "UI_LogIcon" } },
+		{ "HOW TO PLAY", { "UI_HowToIcon", "UI_TalkBubbleIcon" } },
+		{ "NEXT", { "UI_TalkBubbleIcon" } },
+	}
+	local function versionOf(childName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+	local function textureFor(names)
+		for _, base in ipairs(names) do
+			local best, bestVer = nil, -1
+			for _, folder in ipairs(RS:GetChildren()) do
+				if folder.Name == "MuseTextures" then
+					for _, child in ipairs(folder:GetChildren()) do
+						local ver = versionOf(child.Name, base)
+						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+							best, bestVer = child.Value, ver
+						end
+					end
+				end
+			end
+			if best then return best end
+		end
+		return nil
+	end
+	local wired = {}
+	local function wire(btn, names)
+		if wired[btn] then return end
+		wired[btn] = true
+		local img = Instance.new("ImageLabel")
+		img.Name = "MuseIcon_" .. names[1]
+		img.AnchorPoint = Vector2.new(0, 0.5)
+		img.Position = UDim2.new(0, 3, 0.5, 0)
+		img.Size = UDim2.fromOffset(38, 38)
+		img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+		img.Active = false; img.Selectable = false
+		img.ZIndex = (btn.ZIndex or 1) + 6; img.Visible = false
+		img.Parent = btn
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.25, 0); c.Parent = img
+		local pad = btn:FindFirstChildOfClass("UIPadding")
+		local function apply()
+			local bh = btn.AbsoluteSize and btn.AbsoluteSize.Y or 0
+			if bh > 0 then
+				local sz = math.clamp(bh - 10, 24, 38)
+				img.Size = UDim2.fromOffset(sz, sz)
+			end
+			local tex = textureFor(names)
+			img.Visible = tex ~= nil
+			if tex then img.Image = tex end
+			-- shift centred text right of the icon only while it shows;
+			-- drawn fallback layout is untouched when no texture exists
+			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
+				if img.Visible and not pad then
+					pad = Instance.new("UIPadding")
+					pad.Name = "MuseIconPad"; pad.PaddingLeft = UDim.new(0, 40)
+					pad.Parent = btn
+				elseif pad and pad.Name == "MuseIconPad" then
+					pad.PaddingLeft = UDim.new(0, img.Visible and 40 or 0)
+				end
+			end
+		end
+		apply()
+		RS.ChildAdded:Connect(function(ch)
+			if ch.Name == "MuseTextures" then ch.ChildAdded:Connect(apply); apply() end
+		end)
+		for _, folder in ipairs(RS:GetChildren()) do
+			if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+		end
+	end
+	local function buttonText(b)
+		-- button Text plus every child label (soap/rail buttons carry
+		-- glyph + label as children; first-child-only missed the label)
+		local t = string.upper(b.Text or "")
+		for _, ch in ipairs(b:GetChildren()) do
+			if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+				t = t .. " " .. string.upper(ch.Text)
+			end
+		end
+		return t
+	end
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = buttonText(d)
+				for _, entry in ipairs(MAP) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						wire(d, entry[2]); break
+					end
+				end
+			elseif d.Name == "CoinsPanel" then
+				wire(d, { "UI_CoinStackIcon", "UI_CoinIcon" })
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.5); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
 	end)
 end)()

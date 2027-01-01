@@ -353,6 +353,55 @@ local function button(parent, text, size, pos, bg, fontSize)
 	buttonArt(b, text)
 	return b
 end
+-- GENERATED IMAGE ICONS (Bobby redirect 2027-01-01: image-generator
+-- icons, drawn UI is fallback only). ImageLabel wired to uploaded
+-- IDs in ReplicatedStorage/MuseTextures/<UI_*Icon> (bare or _vN,
+-- highest version wins, every same-name folder scanned so an empty
+-- duplicate cannot shadow the real one). Visible ONLY when an ID
+-- exists; with no textures the drawn button art underneath is the
+-- complete UI. No ViewportFrame / generated-model dependence.
+local function museIcon(parent, texName, pos, w, h, z, altName)
+	local img = Instance.new("ImageLabel")
+	img.Name = "MuseIcon_" .. texName
+	img.Size = UDim2.fromOffset(w, h); img.Position = pos
+	img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+	img.Active = false; img.Visible = false
+	img.ScaleType = Enum.ScaleType.Fit; img.ZIndex = z or 30
+	img.Parent = parent
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.25, 0); uc.Parent = img
+	local function bestId(base)
+		local best, bestVer = nil, -1
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseTextures" then
+				for _, child in ipairs(folder:GetChildren()) do
+					local ver = nil
+					if child.Name == base then ver = 0
+					elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+						local digits = string.sub(child.Name, #base + 3)
+						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+					end
+					if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+						best, bestVer = child.Value, ver
+					end
+				end
+			end
+		end
+		return best
+	end
+	local function apply()
+		local id = bestId(string.gsub(texName, "_v%d+$", ""))
+		if not id and altName then id = bestId(string.gsub(altName, "_v%d+$", "")) end
+		if id then img.Image = id; img.Visible = true else img.Visible = false end
+	end
+	apply()
+	ReplicatedStorage.ChildAdded:Connect(function(c)
+		if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
+	end)
+	for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+		if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+	end
+	return img
+end
 local function bar(parent, size, pos, fillColor)
 	local bg = make("Frame", { Size = size, Position = pos,
 		BackgroundColor3 = Color3.fromRGB(30, 34, 40), BackgroundTransparency = 0.25 }, parent)
@@ -551,6 +600,16 @@ local setBtn = button(gui, "SET", UDim2.fromOffset(70, 48), UDim2.new(1, -84, 0,
 local coopBtn = button(gui, "CO-OP CREW", UDim2.fromOffset(170, 48), UDim2.new(1, -268, 0, 64),
 	Color3.fromRGB(44, 92, 104), 15) -- round 7 muted slate-teal (was saturated purple)
 coopBtn.Name = "CoopBtn"
+-- generated image icons over drawn art (drawn = fallback, see museIcon)
+museIcon(hud, "UI_CoinStackIcon", UDim2.fromOffset(4, 2), 38, 38, 12, "UI_CoinIcon")
+museIcon(jobsBtn, "UI_JobsClipboardIcon", UDim2.fromOffset(4, 5), 48, 48, 12)
+museIcon(shopBtn, "UI_ShopAwningIcon", UDim2.fromOffset(4, 9), 40, 40, 12)
+museIcon(setBtn, "UI_GearIcon", UDim2.fromOffset(19, 2), 32, 32, 12)
+setBtn.TextYAlignment = Enum.TextYAlignment.Bottom
+museIcon(rollerBtn, "UI_PaintRollerIcon", UDim2.fromOffset(4, 5), 48, 48, 12, "UI_RollerIcon")
+museIcon(brushBtn, "UI_PaintBrushIcon", UDim2.fromOffset(4, 5), 48, 48, 12, "UI_BrushIcon")
+museIcon(dipBtn, "UI_PaintCanIcon", UDim2.fromOffset(4, 5), 48, 48, 12)
+museIcon(colorBtn, "UI_PaintPaletteIcon", UDim2.fromOffset(4, 5), 48, 48, 12, "UI_PaletteIcon")
 coopBtn.Visible = false
 jobsBtn.Name = "JobsBtn"; jobsBtn.Visible = true -- spawn-fix: always-visible start control
 -- DEEP4 portrait: bottom rows restack (action row above tool row)
@@ -1026,7 +1085,13 @@ end
 
 local function rebuildJobs()
 	clearList(jobsList)
-	if not state then return end
+	if not state or not state.jobs or #state.jobs == 0 then
+		label(jobsList, state and "No jobs listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)",
+			UDim2.new(1, -8, 0, 44), UDim2.fromOffset(0, 0), 16,
+			Color3.fromRGB(205, 216, 224), Enum.TextXAlignment.Center)
+		return
+	end
 	for i, j in ipairs(state.jobs) do
 		local card = make("Frame", { Size = UDim2.new(1, -8, 0, 92),
 			BackgroundColor3 = j.tier == "big" and Color3.fromRGB(44, 58, 78) or Color3.fromRGB(52, 66, 58),
@@ -1079,7 +1144,12 @@ local SHOP_ROWS = {
 }
 local function rebuildShop()
 	clearList(shopList)
-	if not state then return end
+	if not state then
+		label(shopList, "Waiting for server... (asking again automatically)",
+			UDim2.new(1, -8, 0, 44), UDim2.fromOffset(0, 0), 16,
+			Color3.fromRGB(205, 216, 224), Enum.TextXAlignment.Center)
+		return
+	end
 	for i, row in ipairs(SHOP_ROWS) do
 		local card = make("Frame", { Size = UDim2.new(1, -8, 0, 76),
 			BackgroundColor3 = Color3.fromRGB(44, 52, 62), LayoutOrder = i }, shopList)
@@ -1103,7 +1173,13 @@ end
 
 local function rebuildColors()
 	clearList(colorList)
-	if not state then return end
+	if not state or not state.palette or #state.palette == 0 then
+		label(colorList, state and "No colors listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)",
+			UDim2.new(1, -8, 0, 44), UDim2.fromOffset(0, 0), 16,
+			Color3.fromRGB(205, 216, 224), Enum.TextXAlignment.Center)
+		return
+	end
 	if state.job then
 		local _, bn = paletteRGB(state.job.body)
 		local _, tn = paletteRGB(state.job.trim)
@@ -3194,6 +3270,12 @@ settings.TEX.start()
 	railBtn(3, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
 	railBtn(4, "💬", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
 	railBtn(5, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+-- generated image icons over drawn rail art (drawn = fallback)
+museIcon(railBtns[CFG.tab1], "UI_JobsClipboardIcon", UDim2.fromOffset(9, 1), 36, 32, 49)
+museIcon(railBtns[CFG.tab2], "UI_WorkersIcon", UDim2.fromOffset(9, 1), 36, 32, 49)
+museIcon(railBtns["MAP"], "UI_MapPinIcon", UDim2.fromOffset(9, 1), 36, 32, 49)
+museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", UDim2.fromOffset(9, 1), 36, 32, 49)
+museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32, 49)
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -3693,7 +3775,10 @@ settings.TEX.start()
 			task.wait(0.03)
 			if dlg.Visible and dlgShown < #dlgFull then
 				dlgShown = math.min(#dlgFull, dlgShown + 2)
-				dlgText.Text = string.sub(dlgFull, 1, dlgShown)
+				local cut = dlgShown
+				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(dlgFull, 1, cut)
 			end
 		end
 	end)

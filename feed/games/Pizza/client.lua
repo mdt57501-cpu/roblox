@@ -436,6 +436,55 @@ local function button(parent, text, size, pos, bg, fontSize)
 	end)
 	return b
 end
+-- GENERATED IMAGE ICONS (Bobby redirect 2027-01-01: image-generator
+-- icons, drawn UI is fallback only). ImageLabel wired to uploaded
+-- IDs in ReplicatedStorage/MuseTextures/<UI_*Icon> (bare or _vN,
+-- highest version wins, every same-name folder scanned so an empty
+-- duplicate cannot shadow the real one). Visible ONLY when an ID
+-- exists; with no textures the drawn button art underneath is the
+-- complete UI. No ViewportFrame / generated-model dependence.
+local function museIcon(parent, texName, pos, w, h, z, altName)
+	local img = Instance.new("ImageLabel")
+	img.Name = "MuseIcon_" .. texName
+	img.Size = UDim2.fromOffset(w, h); img.Position = pos
+	img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+	img.Active = false; img.Visible = false
+	img.ScaleType = Enum.ScaleType.Fit; img.ZIndex = z or 30
+	img.Parent = parent
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.25, 0); uc.Parent = img
+	local function bestId(base)
+		local best, bestVer = nil, -1
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseTextures" then
+				for _, child in ipairs(folder:GetChildren()) do
+					local ver = nil
+					if child.Name == base then ver = 0
+					elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+						local digits = string.sub(child.Name, #base + 3)
+						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+					end
+					if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+						best, bestVer = child.Value, ver
+					end
+				end
+			end
+		end
+		return best
+	end
+	local function apply()
+		local id = bestId(string.gsub(texName, "_v%d+$", ""))
+		if not id and altName then id = bestId(string.gsub(altName, "_v%d+$", "")) end
+		if id then img.Image = id; img.Visible = true else img.Visible = false end
+	end
+	apply()
+	ReplicatedStorage.ChildAdded:Connect(function(c)
+		if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
+	end)
+	for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+		if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+	end
+	return img
+end
 local function panel(title, w, h)
 	local p = make("Frame", { Size = UDim2.new(0, w, 0, h), BorderSizePixel = 0,
 		Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2), BackgroundColor3 = CREAM,
@@ -486,57 +535,23 @@ end
 glossify(top, 0.88)
 drawIcon(top, "coins", 324, 11, 36)
 drawIcon(top, "star", 538, 11, 36)
--- Generated UI icons (plugin -> ReplicatedStorage/MuseTextures).
--- ImageLabels cover drawn icons when present; drawn = fallback.
-do
-	local function texIcon(name, pos)
-		local img = make("ImageLabel", { Name = name .. "Image",
-			Size = UDim2.new(0, 38, 0, 38), Position = pos,
-			BackgroundTransparency = 1, BorderSizePixel = 0,
-			ZIndex = 15, Visible = false }, top)
-		corner(img, 9)
-		local function apply()
-			local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
-			-- base-name version-agnostic: bare/_v1.._v4, highest wins
-			local v = nil
-			if folder then
-				local base = string.gsub(name, "_v%d+$", "")
-				local bestVer = -1
-				for _, child in ipairs(folder:GetChildren()) do
-					local ver = nil
-					if child.Name == base then ver = 0
-					elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
-						local digits = string.sub(child.Name, #base + 3)
-						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
-					end
-					if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
-						v, bestVer = child, ver
-					end
-				end
-			end
-			if v and type(v.Value) == "string" and v.Value ~= "" then
-				img.Image = v.Value; img.Visible = true
-			else img.Visible = false end
-		end
-		apply()
-		ReplicatedStorage.ChildAdded:Connect(function(c)
-			if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
-		end)
-		local f0 = ReplicatedStorage:FindFirstChild("MuseTextures")
-		if f0 then f0.ChildAdded:Connect(apply) end
-	end
-	texIcon("UI_CoinIcon", UDim2.new(0, 323, 0, 10))
-	texIcon("UI_PizzaIcon", UDim2.new(1, -614, 0, 10))
-end
+-- generated image icons over drawn icons (drawn = fallback)
+museIcon(top, "UI_CoinStackIcon", UDim2.new(0, 323, 0, 10), 38, 38, 15, "UI_CoinIcon")
+museIcon(top, "UI_PizzaIcon", UDim2.new(1, -614, 0, 10), 38, 38, 15)
+museIcon(top, "UI_StarIcon", UDim2.new(0, 537, 0, 10), 38, 38, 15)
 local titleLbl = label(top, "NONNA'S PIZZA", UDim2.new(0, 300, 0, 40), UDim2.new(0, 16, 0, 8), 26, CREAM)
 local coinsLbl = label(top, "Coins: 0", UDim2.new(0, 150, 0, 40), UDim2.new(0, 362, 0, 10), 20, Color3.fromRGB(255, 220, 150))
 local levelLbl = label(top, "Level 1", UDim2.new(0, 124, 0, 40), UDim2.new(0, 576, 0, 10), 20, CREAM)
-local shiftsBtn = button(top, "TAKE A SHIFT", UDim2.new(0, 150, 0, 42), UDim2.new(1, -570, 0, 8), RED, 17)
+local shiftsBtn = button(top, "TAKE A JOB", UDim2.new(0, 150, 0, 42), UDim2.new(1, -570, 0, 8), RED, 17)
 shiftsBtn.Name = "ShiftsBtn"; shiftsBtn.Visible = true -- spawn-fix always-visible
 local shopBtn = button(top, "UPGRADES", UDim2.new(0, 150, 0, 42), UDim2.new(1, -410, 0, 8), GREEN, 18)
 local helpBtn = button(top, "HOW TO PLAY", UDim2.new(0, 150, 0, 42), UDim2.new(1, -250, 0, 8), Color3.fromRGB(120, 84, 56), 16)
 local leaveBtn = button(top, "LEAVE", UDim2.new(0, 90, 0, 42), UDim2.new(1, -100, 0, 8), Color3.fromRGB(90, 90, 96), 16)
 leaveBtn.Visible = false
+museIcon(shiftsBtn, "UI_JobsClipboardIcon", UDim2.fromOffset(3, 2), 38, 38, 15)
+museIcon(shopBtn, "UI_ShopAwningIcon", UDim2.fromOffset(3, 2), 38, 38, 15)
+museIcon(helpBtn, "UI_HelpIcon", UDim2.fromOffset(3, 2), 38, 38, 15)
+museIcon(leaveBtn, "UI_HubHouseIcon", UDim2.fromOffset(2, 2), 34, 34, 15)
 -- ROUND 7 real crew panel (was: one button overlapping HELP, accept-
 -- only, placeholder invite). Picker = server-judged candidates,
 -- accept/decline + expiry, crew list, leave/cancel. Muted brown+gold.
@@ -650,7 +665,7 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: TAKE A SHIFT (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 130), 20, RED, Enum.TextXAlignment.Center) -- spawn-fix: scale width, wrapped, below topbar
+local banner = label(gui, "START: TAKE A JOB (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 130), 20, RED, Enum.TextXAlignment.Center) -- spawn-fix: scale width, wrapped, below topbar
 banner.BackgroundColor3 = Color3.fromRGB(46, 34, 28); banner.BackgroundTransparency = 0.25; banner.Name = "Objective"
 local toastLbl = make("TextLabel", { Text = "", Size = UDim2.new(0, 540, 0, 48),
 	Position = UDim2.new(0.5, -270, 1, -150), BackgroundColor3 = Color3.fromRGB(46, 34, 28),
@@ -1314,7 +1329,7 @@ leaveBtn.MouseButton1Click:Connect(function() fire("LeaveShift") end)
 finishBtn.MouseButton1Click:Connect(function() fire("FinishShift") end)
 
 ---------------------------------------------------------------- PANELS
-local shiftsPanel, shiftsScroll = panel("TAKE A SHIFT", 720, 620)
+local shiftsPanel, shiftsScroll = panel("TAKE A JOB", 720, 620)
 local shopPanel, shopScroll = panel("UPGRADES", 720, 560)
 local helpPanel, helpScroll = panel("HOW TO PLAY", 700, 620)
 local settingsPanel, settingsScroll = panel("SETTINGS", 560, 480)
@@ -1374,7 +1389,13 @@ local function cardRow(scroll, h)
 end
 local function rebuildShifts()
 	clearList(shiftsScroll)
-	if not state then return end
+	if not state or not state.shifts or #state.shifts == 0 then
+		label(shiftsScroll, state and "No jobs listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)",
+			UDim2.new(1, 0, 0, 44), UDim2.new(0, 4, 0, 0), 17, INK,
+			Enum.TextXAlignment.Center)
+		return
+	end
 	for _, tier in ipairs({ "quick", "big" }) do
 		local head = label(shiftsScroll, tier == "quick" and "QUICK SHIFTS  (~4-8 min)"
 			or string.format("BIG CATERING  (~34-42 min)  (%d/%d BIG stations busy)",
@@ -1395,7 +1416,7 @@ local function rebuildShifts()
 				local b = button(c, s.locked and ("LEVEL " .. s.level)
 					or queuedHere and ("QUEUED #" .. state.queue.position)
 					or bigFull and "QUEUE"
-					or (s.savedDone and "RESUME" or "TAKE SHIFT"),
+					or (s.savedDone and "RESUME" or "TAKE JOB"),
 					UDim2.new(0, 160, 0, 52), UDim2.new(1, -176, 0.5, -26),
 					s.locked and Color3.fromRGB(150, 150, 150)
 					or queuedHere and Color3.fromRGB(200, 130, 40) or GREEN, 17)
@@ -1410,7 +1431,12 @@ local function rebuildShifts()
 end
 local function rebuildShop()
 	clearList(shopScroll)
-	if not state then return end
+	if not state then
+		label(shopScroll, "Waiting for server... (asking again automatically)",
+			UDim2.new(1, 0, 0, 44), UDim2.new(0, 4, 0, 0), 17, INK,
+			Enum.TextXAlignment.Center)
+		return
+	end
 	label(shopScroll, "Coins: " .. state.coins .. "   (earn by serving graded pizzas + finishing shifts)",
 		UDim2.new(1, 0, 0, 34), UDim2.new(0, 4, 0, 0), 18, INK)
 	for _, id in ipairs({ "oven", "prep", "counter", "scooter" }) do
@@ -1624,7 +1650,7 @@ local function refresh()
 		banner.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
-			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / TAKE A SHIFT to choose. Quick ~4-8 min, Big ~34-42.")
+			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / TAKE A JOB to choose. Quick ~4-8 min, Big ~34-42.")
 		local nextUnlock = ""
 		for _, s in ipairs(state.shifts or {}) do
 			if s.locked then nextUnlock = "   Next unlock: " .. s.name .. " at level " .. s.level; break end
@@ -2783,6 +2809,10 @@ end)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
 		Color3.fromRGB(226, 56, 44), 19)
 	wClose.Name = "WorkBWorkerClose"
+	local wLeave = chunkyBtn(wpanel, "LEAVE", UDim2.new(0, 110, 0, 42),
+		UDim2.new(1, -182, 0, 28), Color3.fromRGB(120, 128, 150), 16)
+	wLeave.Name = "WorkBWorkerLeave"
+	wLeave.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 	wClose.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 	local tabWorkers = chunkyBtn(wpanel, "HIRE", UDim2.new(0, 150, 0, 40),
 		UDim2.new(0, 20, 0, 76), Color3.fromRGB(46, 190, 96), 16)
@@ -2822,7 +2852,7 @@ end)
 	end
 	local function starsText(n)
 		local s = ""
-		for i = 1, 5 do return s .. (i <= n and "\u{2605}" or "\u{2606}") end
+		for i = 1, 5 do s ..= (i <= n and "\u{2605}" or "\u{2606}") end
 		return s
 	end
 	local function statBar(parent, name, val, y, color)
@@ -2917,6 +2947,7 @@ end)
 						or Color3.fromRGB(46, 190, 96), 16)
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
+					if hired and CFG.kind ~= "logging" then return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -2924,6 +2955,7 @@ end)
 					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
+					if not hired then return end
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -2931,6 +2963,7 @@ end)
 					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
+					if not hired then return end
 					local idx = 1
 					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
 					local nextRole = CFG.roles[idx % #CFG.roles + 1]
@@ -2978,6 +3011,9 @@ end)
 		local b = chunkyBtn(rail, def[1], UDim2.new(0, 76, 0, 54),
 			UDim2.new(0, 0, 0, (i - 1) * 64), def[2], 15)
 		b.Name = "WorkBRail_" .. def[1]
+		local railIcon = ({ WORKERS = "UI_WorkersIcon", TALK = "UI_TalkBubbleIcon",
+			MAP = "UI_MapPinIcon", GOAL = "UI_TrailArrowsIcon" })[def[1]]
+		if railIcon then museIcon(b, railIcon, UDim2.fromOffset(20, 1), 36, 32, 30) end
 		b.MouseButton1Click:Connect(def[3])
 	end
 	-- DEEP2 responsive fit: refbar is its own ScreenGui (no UIScale),
@@ -3042,7 +3078,10 @@ end)
 			local line = CFG.dialogue[dlgIdx]
 			if line and dlgShown < #line[2] then
 				dlgShown = math.min(#line[2], dlgShown + (dt or 0.016) * 55)
-				dlgText.Text = string.sub(line[2], 1, math.floor(dlgShown))
+				local cut = math.floor(dlgShown)
+				while cut < #line[2] do local b = string.byte(line[2], cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(line[2], 1, cut)
 			end
 		end
 		mapT += dt or 0.016

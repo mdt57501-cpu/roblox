@@ -249,6 +249,13 @@ local function buttonArt(b, label, z)
 		-- compactor hazard stripes along the bottom
 		for i = 0, 6 do shb(4 + i * 20, 2, 12, 13, i % 2 == 0 and Color3.fromRGB(255, 200, 50) or BAG, 0.12, 24, 3) end
 		b.Font = Enum.Font.LuckiestGuy
+	elseif has("LEAVE") then
+		-- depot door at the right end, arrow heading out
+		shr(8, 4, 28, 42, Color3.fromRGB(240, 245, 240), 0.05, 0, 5)
+		shr(13, 9, 18, 16, Color3.fromRGB(190, 230, 245), 0.15, 0, 4)
+		shr(24, 27, 16, 7, Color3.fromRGB(255, 200, 50), 0.05)
+		shr(8, 23, 12, 12, Color3.fromRGB(255, 200, 50), 0.05, 45, 3)
+		b.Font = Enum.Font.GothamBold
 	elseif has("RETURN") or has("HUB") or has("EXIT") then
 		-- crew truck silhouette along the bottom-right
 		shb(52, 12, 58, 24, Color3.fromRGB(240, 245, 240), 0.08, 0, 5)
@@ -355,6 +362,55 @@ local function button(parent, text, w, h, x, y, color, anchor) -- workb chunky
 		g.Rotation = 70 + seed % 41; g.Parent = b
 	end)
 	return b
+end
+-- GENERATED IMAGE ICONS (Bobby redirect 2027-01-01: image-generator
+-- icons, drawn UI is fallback only). ImageLabel wired to uploaded
+-- IDs in ReplicatedStorage/MuseTextures/<UI_*Icon> (bare or _vN,
+-- highest version wins, every same-name folder scanned so an empty
+-- duplicate cannot shadow the real one). Visible ONLY when an ID
+-- exists; with no textures the drawn button art underneath is the
+-- complete UI. No ViewportFrame / generated-model dependence.
+local function museIcon(parent, texName, pos, w, h, z, altName)
+	local img = Instance.new("ImageLabel")
+	img.Name = "MuseIcon_" .. texName
+	img.Size = UDim2.fromOffset(w, h); img.Position = pos
+	img.BackgroundTransparency = 1; img.BorderSizePixel = 0
+	img.Active = false; img.Visible = false
+	img.ScaleType = Enum.ScaleType.Fit; img.ZIndex = z or 30
+	img.Parent = parent
+	local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0.25, 0); uc.Parent = img
+	local function bestId(base)
+		local best, bestVer = nil, -1
+		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+			if folder.Name == "MuseTextures" then
+				for _, child in ipairs(folder:GetChildren()) do
+					local ver = nil
+					if child.Name == base then ver = 0
+					elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+						local digits = string.sub(child.Name, #base + 3)
+						if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+					end
+					if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+						best, bestVer = child.Value, ver
+					end
+				end
+			end
+		end
+		return best
+	end
+	local function apply()
+		local id = bestId(string.gsub(texName, "_v%d+$", ""))
+		if not id and altName then id = bestId(string.gsub(altName, "_v%d+$", "")) end
+		if id then img.Image = id; img.Visible = true else img.Visible = false end
+	end
+	apply()
+	ReplicatedStorage.ChildAdded:Connect(function(c)
+		if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
+	end)
+	for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
+		if folder.Name == "MuseTextures" then folder.ChildAdded:Connect(apply) end
+	end
+	return img
 end
 ---------------------------------------------------------------- SOUND HOOKS
 -- Central sound config. Every id is EMPTY on purpose: no external
@@ -493,6 +549,15 @@ trophyBtn.Position = UDim2.new(1, -14, 0, 598)
 local inviteBtn = button(gui, "CO-OP", 150, 52, -164, 496, Color3.fromRGB(62, 124, 92), Vector2.new(1, 0))
 inviteBtn.Position = UDim2.new(1, -14, 0, 658)
 inviteBtn.Visible = false
+-- generated image icons over drawn art (drawn = fallback, see museIcon)
+museIcon(coinPill, "UI_CoinStackIcon", UDim2.fromOffset(2, 1), 36, 36, 12, "UI_CoinIcon")
+museIcon(jobsBtn, "UI_JobsClipboardIcon", UDim2.fromOffset(4, 3), 46, 46, 12)
+museIcon(shopBtn, "UI_ShopAwningIcon", UDim2.fromOffset(4, 6), 40, 40, 12)
+museIcon(settingsBtn, "UI_GearIcon", UDim2.fromOffset(104, 6), 40, 40, 12)
+museIcon(trophyBtn, "UI_TrophyIcon", UDim2.fromOffset(104, 6), 40, 40, 12)
+museIcon(finishBtn, "UI_FinishFlagIcon", UDim2.fromOffset(4, 6), 40, 40, 12)
+museIcon(dropBtn, "UI_TrashBagIcon", UDim2.fromOffset(4, 6), 40, 40, 12)
+museIcon(leaveBtn, "UI_HubHouseIcon", UDim2.fromOffset(4, 6), 40, 40, 12)
 local crewPanel = frame(gui, 400, 470, 0, 0, PANEL, 0.04, Vector2.new(0.5, 0.5))
 crewPanel.Name = "CrewPanel"
 crewPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -980,7 +1045,13 @@ trophyBtn.MouseButton1Click:Connect(function()
 end)
 local function refreshJobs()
 	clearScroll(jobsScroll)
-	if not state then return end
+	if not state or not state.jobs or #state.jobs == 0 then
+		label(jobsScroll, state and "No jobs listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)",
+			560, 44, 4, 0, 16, Color3.fromRGB(240, 220, 170), Enum.TextXAlignment.Center)
+		jobsScroll.CanvasSize = UDim2.fromOffset(596, 64)
+		return
+	end
 	local y = 0
 	for _, tier in ipairs({ "quick", "big" }) do
 		label(jobsScroll, tier == "quick" and "QUICK JOBS (4-8 min)" or ("BIG PROJECTS (34-42 min + finale)" ..
@@ -1016,7 +1087,12 @@ end
 local UPGRADE_ORDER = { "reach", "boots", "magnet", "scanner", "strength", "polish" }
 local function refreshShop()
 	clearScroll(shopScroll)
-	if not state then return end
+	if not state then
+		label(shopScroll, "Waiting for server... (asking again automatically)",
+			560, 44, 4, 0, 16, Color3.fromRGB(240, 220, 170), Enum.TextXAlignment.Center)
+		shopScroll.CanvasSize = UDim2.fromOffset(596, 64)
+		return
+	end
 	label(shopScroll, "Coins: " .. state.coins .. "   (buy at the depot kiosk)", 560, 30, 4, 0, 17, Color3.fromRGB(240, 220, 170))
 	local y = 38
 	for _, id in ipairs(UPGRADE_ORDER) do
@@ -2400,6 +2476,10 @@ end)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
 		Color3.fromRGB(226, 56, 44), 19)
 	wClose.Name = "WorkBWorkerClose"
+	local wLeave = chunkyBtn(wpanel, "LEAVE", UDim2.new(0, 110, 0, 42),
+		UDim2.new(1, -182, 0, 28), Color3.fromRGB(120, 128, 150), 16)
+	wLeave.Name = "WorkBWorkerLeave"
+	wLeave.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 	wClose.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 	local tabWorkers = chunkyBtn(wpanel, "HIRE", UDim2.new(0, 150, 0, 40),
 		UDim2.new(0, 20, 0, 76), Color3.fromRGB(46, 190, 96), 16)
@@ -2534,6 +2614,7 @@ end)
 						or Color3.fromRGB(46, 190, 96), 16)
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
+					if hired and CFG.kind ~= "logging" then return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -2541,6 +2622,7 @@ end)
 					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
+					if not hired then return end
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -2548,6 +2630,7 @@ end)
 					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
+					if not hired then return end
 					local idx = 1
 					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
 					local nextRole = CFG.roles[idx % #CFG.roles + 1]
@@ -2595,6 +2678,9 @@ end)
 		local b = chunkyBtn(rail, def[1], UDim2.new(0, 76, 0, 54),
 			UDim2.new(0, 0, 0, (i - 1) * 64), def[2], 15)
 		b.Name = "WorkBRail_" .. def[1]
+		local railIcon = ({ WORKERS = "UI_WorkersIcon", TALK = "UI_TalkBubbleIcon",
+			MAP = "UI_MapPinIcon", GOAL = "UI_TrailArrowsIcon" })[def[1]]
+		if railIcon then museIcon(b, railIcon, UDim2.fromOffset(20, 1), 36, 32, 30) end
 		b.MouseButton1Click:Connect(def[3])
 	end
 	-- DEEP2 responsive fit: refbar is its own ScreenGui (no UIScale),
@@ -2660,7 +2746,10 @@ end)
 			local line = CFG.dialogue[dlgIdx]
 			if line and dlgShown < #line[2] then
 				dlgShown = math.min(#line[2], dlgShown + (dt or 0.016) * 55)
-				dlgText.Text = string.sub(line[2], 1, math.floor(dlgShown))
+				local cut = math.floor(dlgShown)
+				while cut < #line[2] do local b = string.byte(line[2], cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(line[2], 1, cut)
 			end
 		end
 		mapT += dt or 0.016
