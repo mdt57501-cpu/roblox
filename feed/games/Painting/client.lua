@@ -3662,7 +3662,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
-	local rowPool, emptyRow = {}, nil
+	local rowPool, emptyRow, emptyLabel = {}, nil, nil
 	local rebuildList
 	local function makeSlot(i)
 		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
@@ -3725,10 +3725,10 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if not emptyRow then
 				emptyRow = chunky(list, UDim2.new(1, -14, 0, 64), UDim2.fromOffset(0, 0), WHITE, nil, 16, 62)
 				emptyRow.LayoutOrder = 1
-				emptyRow.TextLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
+				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
 			end
 			emptyRow.Visible = true
-			emptyRow.TextLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
+			emptyLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
 		elseif emptyRow then
 			emptyRow.Visible = false
 		end

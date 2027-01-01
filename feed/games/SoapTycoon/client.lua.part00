@@ -1157,7 +1157,7 @@ print("[SoapTycoon] client ready")
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
-	local rowPool, emptyRow = {}, nil
+	local rowPool, emptyRow, emptyLabel = {}, nil, nil
 	local rebuildList
 	local function makeSlot(i)
 		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
@@ -1220,10 +1220,10 @@ print("[SoapTycoon] client ready")
 			if not emptyRow then
 				emptyRow = chunky(list, UDim2.new(1, -14, 0, 64), UDim2.fromOffset(0, 0), WHITE, nil, 16, 62)
 				emptyRow.LayoutOrder = 1
-				emptyRow.TextLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
+				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
 			end
 			emptyRow.Visible = true
-			emptyRow.TextLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
+			emptyLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
 		elseif emptyRow then
 			emptyRow.Visible = false
 		end
@@ -1796,4 +1796,4 @@ end)()
 			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
 				if img.Visible and not pad then
 					pad = Instance.new("UIPadding")
-					pad.Name = "MuseIconPad"; pad.PaddingLe
+					pad.Name = "MuseIconPad"; pad.PaddingL
