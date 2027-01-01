@@ -857,9 +857,28 @@ local panelSig = nil
 local function updateMarker()
 	if not state then marker.Visible = false return end
 	local tx, tz, text, color
-	if state.job and state.trayPos then
+	-- On site: TRAY only when a dip is actually needed (dry/low or
+	-- wrong color loaded); otherwise nearest unpainted node. Never
+	-- the entry sign (job.pos).
+	local needDip = state.job and ((state.load or 0) < 18
+		or (state.loadedColor ~= state.job.body
+			and state.loadedColor ~= state.job.trim))
+	if state.job and needDip and state.trayPos then
 		tx, tz, text, color = state.trayPos.x, state.trayPos.z, "TRAY",
 			Color3.fromRGB(240, 200, 90)
+	elseif state.job then
+		local char0 = player.Character
+		local root0 = char0 and char0:FindFirstChild("HumanoidRootPart")
+		local best, bestD2 = nil, nil
+		for _, r in ipairs(state.job.remaining or {}) do
+			local d2 = root0 and ((r.x - root0.Position.X) ^ 2
+				+ (r.z - root0.Position.Z) ^ 2) or 0
+			if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+		end
+		if best then
+			tx, tz, text, color = best.x, best.z, "PAINT",
+				Color3.fromRGB(120, 230, 140)
+		end
 	elseif state.boardPos then
 		tx, tz, text, color = state.boardPos.x, state.boardPos.z, "JOB BOARD",
 			Color3.fromRGB(120, 196, 120)
@@ -2017,12 +2036,4 @@ local function bindRemotes()
 	local comboStart, comboMark = nil, 0
 	if remotes.StateUpdate then
 		remotes.StateUpdate.OnClientEvent:Connect(function(s)
-			local hadJob = prevJob ~= nil
-			if type(s.settings) == "table" and os.clock() > settingsDirtyUntil then
-				if type(s.settings.volume) == "number" then settings.volume = math.clamp(s.settings.volume, 0, 1) end
-				if type(s.settings.muted) == "boolean" then settings.muted = s.settings.muted end
-				if type(s.settings.particles) == "boolean" then settings.particles = s.settings.particles end
-				if type(s.settings.shake) == "boolean" then settings.shake = s.settings.shake end
-				if type(s.settings.hints) == "boolean" then settings.hints = s.settings.hints end
-			if s.settings.detail == "high" or s.settings.detail == "balanced" then settings.detail = s.settings.detail end
-			if tonumber(s.settings.textScale) then settings.textScale = math.clamp(s.settings.textScale, 0.85, 1.45)
+			

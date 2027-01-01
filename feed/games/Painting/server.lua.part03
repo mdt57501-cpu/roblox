@@ -1,4 +1,5 @@
- HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+IG.ShopPos.Z },
+		boardPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
 		trayPos = inst and { x = inst.trayPos.X, y = inst.trayPos.Y, z = inst.trayPos.Z } or nil,
 		palette = seasonalEnabled() and (function() local t = {} for _, c in ipairs(PALETTE) do table.insert(t, c) end for _, c in ipairs(SEASONAL_COLORS) do table.insert(t, c) end return t end)() or PALETTE, jobs = jobs,
 		jobsDone = d.jobsDone, contract = contractFor(d), weekly = weeklyFor(d),
@@ -26,6 +27,9 @@
 			pct = jobPct(inst), bodyPct = zonePct(inst, "body"),
 			trimPct = zonePct(inst, "trim"), mess = inst.mess,
 			taped = inst.taped, tapeBonus = inst.tapeBonus,
+			-- sampled unfinished (not-yet-correct) nodes, world coords:
+			-- on-site trail/marker aim at the nearest, never the sign
+			remaining = (function() local out = {} local stride = math.max(1, math.floor(#(inst.nodes or {}) / 160)) for i, n in ipairs(inst.nodes or {}) do local s = inst.surfaces[n.s] if i % stride == 0 and s and n.color ~= s.colorId then out[#out + 1] = { x = n.pos.X, y = n.pos.Y, z = n.pos.Z } end end return out end)(),
 			pos = { x = inst.signPos.X, z = inst.signPos.Z } }
 	end
 	R.StateUpdate:FireClient(player, state)
@@ -2025,13 +2029,4 @@ local sendState = sendStateRef
 -- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
 -- every world part is anchored and the hub is flat, so Heartbeat moves
 -- the anchored model on a capped-speed bicycle model. No flipping, no
--- falling through slabs, headless-harness verifiable (enter ->
--- DriveInput -> displacement -> exit). Driver HRP anchored in the seat
--- and re-seated every step; exit unanchors beside the vehicle.
--- Collision = overlap query vs collidable scenery (low curbs/pads pass
--- under, cones knock-through, NPCs/players block). Bounds clamp inside
--- the hub so it can never reach a private site or break teleports.
-do
-	local KNOCK_THROUGH = { WorkCone = true, TrafficCone = true, Cone = true }
-	local function originCF(e)
-		return CFra
+-- falling through slabs, headless-harness verifiable (

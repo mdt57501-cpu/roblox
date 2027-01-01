@@ -57,7 +57,7 @@ local CONFIG = {
 	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -52), ShopBuyRadius = 46, -- hub shop (v6 generous hub)
+	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 34, -- hub-compact: shop pulled to z=-22, short walk from spawn
 	JobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no dirt, no signs,
@@ -283,7 +283,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
-print("[Muse PW] version 2027-01-01-pw-fix4")
+print("[Muse PW] version 2027-01-01-pw-fix5-hub-compact")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -340,7 +340,7 @@ worldRoot.Parent = Workspace
 local world = worldRoot
 local HUB_BOARD_POS = { x = 17, z = 52 } -- job board on the hub plaza
 local HUB_SPAWN = Vector3.new(0, 3.2, 58)
-local HUB_TRUCK_POS = Vector3.new(38, 0, -34) -- parked prop by the shop
+local HUB_TRUCK_POS = Vector3.new(34, 0, -22) -- parked prop by the shop
 local currentSiteOwner = nil -- player whose site is being built (prompt ownership)
 local siteHomeowners = {}
 local npcs = {} -- all NPC people (hub cast + site homeowners) -- per-instance homeowner NPC entries (pruned on teardown)
@@ -1642,5 +1642,3 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 		tp(Vector3.new(2.0, 2.6, 0.7), sx * 1.6, 4.6, 3.4, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
 			{ name = "CabSeatBack", query = false })
 		tp(Vector3.new(2.0, 0.6, 2.0), sx * 1.6, 3.4, 4.2, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
-			{ name = "CabSeat", query = false })
-	

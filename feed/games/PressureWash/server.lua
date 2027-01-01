@@ -57,7 +57,7 @@ local CONFIG = {
 	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -52), ShopBuyRadius = 46, -- hub shop (v6 generous hub)
+	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 34, -- hub-compact: shop pulled to z=-22, short walk from spawn
 	JobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no dirt, no signs,
@@ -283,7 +283,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
-print("[Muse PW] version 2027-01-01-pw-fix4")
+print("[Muse PW] version 2027-01-01-pw-fix5-hub-compact")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -340,7 +340,7 @@ worldRoot.Parent = Workspace
 local world = worldRoot
 local HUB_BOARD_POS = { x = 17, z = 52 } -- job board on the hub plaza
 local HUB_SPAWN = Vector3.new(0, 3.2, 58)
-local HUB_TRUCK_POS = Vector3.new(38, 0, -34) -- parked prop by the shop
+local HUB_TRUCK_POS = Vector3.new(34, 0, -22) -- parked prop by the shop
 local currentSiteOwner = nil -- player whose site is being built (prompt ownership)
 local siteHomeowners = {}
 local npcs = {} -- all NPC people (hub cast + site homeowners) -- per-instance homeowner NPC entries (pruned on teardown)
@@ -6082,7 +6082,7 @@ end
 -- plaza south-center, wide main street between them, truck yard west,
 -- leaderboard/fountain plaza east, reserved future lots NE/NW,
 -- park SW, deco storefronts lining both streets. NO job properties.
-local HUB_W, HUB_D = 520, 420
+local HUB_W, HUB_D = 230, 200 -- hub-compact Jan1: was 520x420 city yard
 
 local function reservedLot(parent, cx, cz, name, sub)
 	-- grassed-over future lot with stacked materials: intentional, not
@@ -6913,27 +6913,13 @@ function CONFIG.buildSpawnDensity(hub)
 	local teal = Color3.fromRGB(0, 168, 168)
 	local orange = Color3.fromRGB(255, 122, 26)
 	local navy = Color3.fromRGB(20, 60, 110)
-	-- paved aprons over striped grass (stalls at z=26 sit on them)
-	for _, sx in ipairs({ -1, 1 }) do
-		box(m, sx * 27, 0.1, 34, 42, 0.2, 26, Color3.fromRGB(188, 186, 178),
-			Enum.Material.Concrete, 0,
-			{ name = "MarketApron", collide = true, tex = "concrete", texFaces = "Top" })
-		box(m, sx * 27, 0.24, 21.4, 42, 0.1, 1.1, sx < 0 and teal or orange,
-			Enum.Material.SmoothPlastic, 0, { name = "ApronStripe", query = false })
-		box(m, sx * 27, 0.24, 46.6, 42, 0.1, 1.1, sx < 0 and orange or teal,
-			Enum.Material.SmoothPlastic, 0, { name = "ApronStripe", query = false })
-		for i = 0, 5 do -- apron expansion joints
-			box(m, sx * 27 - 17.5 + i * 7, 0.23, 34, 0.28, 0.08, 25,
-				C.concreteDark, Enum.Material.Concrete, 0, { query = false })
-		end
-	end
 	-- pw-fix4: gateway arch + PRESSURE PRO SHOP sign, SHOP pylon and
 	-- path-side crate/barrel/reel clusters REMOVED (overlapping
 	-- billboards + mini props in the spawn view). Aprons above stay
 	-- as open paved plaza/parking pads either side of the path.
 	-- wash-bay canopy east of the path (4 posts, beams, striped roof
 	-- resting ON the beams, demo back wall, drain, washer unit)
-	local bx, bz = 54, 52
+	local bx, bz = 42, 38 -- hub-compact: wash bay close to spawn/board
 	for _, dx in ipairs({ -8, 8 }) do for _, dz in ipairs({ -6, 6 }) do
 		box(m, bx + dx, 5.5, bz + dz, 1.0, 11, 1.0, teal, Enum.Material.Metal, 0,
 			{ name = "WashBayPost", collide = true, shadow = true })
@@ -6969,16 +6955,6 @@ function CONFIG.buildSpawnDensity(hub)
 		* CFrame.Angles(0, math.pi, 0), orange)
 	v9Barrel(m, bx + 6.2, bz + 3.8, teal)
 	v9Crate(m, bx + 6.4, 1.5, bz - 3.6, 3.0, -11)
-	-- skyline ground aprons: hub slab -> neighbour buildings, so
-	-- roofs/walls meet visible ground instead of floating over void
-	for _, ap in ipairs({
-		{ 0, -278, 514, 140 }, { 0, 278, 514, 140 },
-		{ -322, 0, 130, 416 }, { 322, 0, 130, 416 },
-	}) do
-		box(m, ap[1], -0.28, ap[2], ap[3], 0.55, ap[4],
-			Color3.fromRGB(66, 132, 60), Enum.Material.Grass, 0,
-			{ name = "SkylineGround", query = false })
-	end
 	return m
 end
 
@@ -6994,14 +6970,14 @@ function CONFIG.buildHeroGunDisplay(hub)
 		or cloneHeroModel("Hero_PWGun")
 	if not gun then return end
 	local m = model(hub, "HeroGunDisplay")
-	if not CONFIG.placeHeroModel(gun, m, -12, 3.35, -35, 3, math.rad(-35)) then
+	if not CONFIG.placeHeroModel(gun, m, -14, 3.35, -7, 3, math.rad(-35)) then
 		m:Destroy(); return
 	end
-	P(m, Vector3.new(3.2, 4.6, 4.6), CFrame.new(-12, 1.6, -35) * CFrame.Angles(0, 0, math.rad(90)),
+	P(m, Vector3.new(3.2, 4.6, 4.6), CFrame.new(-14, 1.6, -7) * CFrame.Angles(0, 0, math.rad(90)),
 		C.trim, Enum.Material.Marble, { name = "HeroGunPedestal", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(0.35, 5.4, 5.4), CFrame.new(-12, 3.18, -35) * CFrame.Angles(0, 0, math.rad(90)),
+	P(m, Vector3.new(0.35, 5.4, 5.4), CFrame.new(-14, 3.18, -7) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(0, 180, 200), Enum.Material.SmoothPlastic, { name = "HeroGunPedestalCap", shape = Enum.PartType.Cylinder, query = false })
-	sign(m, -12, 1.7, -32.4, 6.4, 1.6, 180, "PRO WAND", "see it in the shop", Color3.fromRGB(20, 60, 110), C.white)
+	sign(m, -14, 1.7, -4.4, 6.4, 1.6, 180, "PRO WAND", "see it in the shop", Color3.fromRGB(20, 60, 110), C.white)
 end
 
 local function buildHub()
@@ -7027,161 +7003,44 @@ local function buildHub()
 		{ Color3.fromRGB(78, 148, 62), Color3.fromRGB(116, 186, 88), Color3.fromRGB(140, 180, 84) },
 		Enum.Material.Grass, 31337, 0.7, 1.7)
 	-- wide streets: main EW, north/south EW, two NS cross streets
-	roadEW(hub, -260, 260, 0, 28)
-	roadEW(hub, -260, 260, -128, 22)
-	roadEW(hub, -260, 260, 128, 22)
-	roadNS(hub, -150, -210, 210, 22)
-	roadNS(hub, 150, -210, 210, 22)
-	sidewalkEW(hub, -260, 260, -18)
-	sidewalkEW(hub, -260, 260, 18)
-	sidewalkEW(hub, -260, 260, -114)
-	sidewalkEW(hub, -260, 260, 114)
-	for _, c in ipairs({ -14.6, 14.6, -117.6, 117.6 }) do
-		box(hub, 0, 0.35, c, 520, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
+	roadEW(hub, -115, 115, 0, 28) -- hub-compact: one street, no city grid
+	sidewalkEW(hub, -115, 115, -18)
+	sidewalkEW(hub, -115, 115, 18)
+	for _, c in ipairs({ -14.6, 14.6 }) do
+		box(hub, 0, 0.35, c, 230, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
 			{ name = "Curb", collide = true })
 	end
-	for _, cx in ipairs({ -150, 0, 150 }) do -- crosswalks over main street
+	for _, cx in ipairs({ 0 }) do -- crosswalk over main street
 		for i = -5, 5 do
 			box(hub, cx, 0.2, i * 2.6, 6, 0.06, 1.5, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
 		end
 	end
 	-- shop + spawn plaza (reused builders at hub offset)
-	setOff(152, 0)
+	setOff(152, 28) -- hub-compact: shop centre (0,-30), front z=-15, clear of street
 	buildShop()
+	setOff(152, 0)
 	buildSpawnPlaza()
 	setOff(0, 0)
-	-- deco storefronts lining main street + north/south streets
-	local deco = model(hub, "HubDeco")
-	decoStorefront(deco, -86, -62, 1, "BAKERY", "fresh bread daily", Color3.fromRGB(232, 206, 178), Color3.fromRGB(170, 90, 50))
-	decoStorefront(deco, 86, -62, 1, "HARDWARE", "tools - paint - keys", Color3.fromRGB(196, 206, 220), Color3.fromRGB(52, 92, 140))
-	decoStorefront(deco, -86, 62, -1, "FLORIST", "bouquets", Color3.fromRGB(236, 214, 220), Color3.fromRGB(190, 90, 130))
-	decoStorefront(deco, 86, 62, -1, "DINER", "open late", Color3.fromRGB(226, 220, 204), Color3.fromRGB(200, 60, 50))
-	decoStorefront(deco, -86, -168, 1, "CAFE", "coffee - sandwiches", Color3.fromRGB(220, 196, 180), Color3.fromRGB(90, 60, 44))
-	decoStorefront(deco, 86, -168, 1, "BOOKS", "used + new", Color3.fromRGB(206, 226, 202), Color3.fromRGB(52, 110, 74))
-	decoStorefront(deco, -86, 168, -1, "PHARMACY", "prescriptions", Color3.fromRGB(214, 232, 238), Color3.fromRGB(40, 140, 160))
-	decoStorefront(deco, 86, 168, -1, "BARBER", "walk-ins welcome", Color3.fromRGB(222, 204, 190), Color3.fromRGB(60, 64, 78))
-	-- paved paths spawn -> board -> shop + planter rings (foreground
+	-- paved paths spawn -> board -> shop (foreground
 	-- detail where the player actually stands)
 	box(hub, 8, 0.14, 46, 30, 0.28, 7, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
-	box(hub, 0, 0.14, 8, 7, 0.28, 72, C.concrete, Enum.Material.Concrete, 0,
+	box(hub, 0, 0.14, 24, 7, 0.28, 56, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
 	for i = 0, 9 do
 		box(hub, 0, 0.31, -24 + i * 7.2, 7, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
 	end
-	for _, pl in ipairs({ { -14, 46 }, { 30, 46 }, { -14, 20 }, { 14, 20 }, { -14, -28 }, { 14, -28 } }) do
-		P(hub, Vector3.new(1.5, 5.6, 5.6), CFrame.new(pl[1], 0.75, pl[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(150, 96, 72), Enum.Material.Brick,
-			{ name = "Planter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(hub, Vector3.new(0.5, 5.0, 5.0), CFrame.new(pl[1], 1.55, pl[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
-			{ name = "PlanterSoil", shape = Enum.PartType.Cylinder, query = false })
-		makeBush(hub, pl[1], pl[2], 0.85, false)
-	end
-	grassTufts(hub, -60, 34, 60, 34, 40, 991)
-	grassTufts(hub, -60, -36, 60, -36, 40, 997)
-	-- truck yard west: pad, 3 parked trucks (props + refill), equipment
-	local yard = model(hub, "TruckYard")
-	parkingPad(yard, -205, -52, 92, 96)
-	sign(yard, -205, 9, -104, 34, 4.4, 180, "TRUCK YARD", "fleet trucks parked here - stand by a truck to refill free", Color3.fromRGB(20, 60, 110), C.white)
-	box(yard, -219, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	box(yard, -191, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	buildWorkTruckProp(yard, Vector3.new(-228, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(yard, Vector3.new(-205, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(yard, Vector3.new(-182, 0, -70), 0, "free refill - truck yard")
 	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "parked truck - free refill here",
 		{ driveable = false, hub = true, bounds = { -250, -200, 250, 200 } }) -- Jan 1: parked decoration only, no driving
 	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
-	for i = 0, 5 do -- crates, cones, hose reels, spare tanks in the yard
-		box(yard, -238 + i * 13, 1.6, -24, 4.2, 3.2, 4.2, C.wood, Enum.Material.WoodPlanks, i * 17,
-			{ name = "YardCrate", collide = true, shadow = true })
-		P(yard, Vector3.new(1.5, 2.4, 1.5), CFrame.new(-232 + i * 13, 1.2, -14),
-			Color3.fromRGB(240, 110, 40), Enum.Material.Plastic, { name = "TrafficCone", mesh = "cone", collide = true })
-	end
-	for _, hx in ipairs({ -240, -170 }) do
-		P(yard, Vector3.new(6, 11, 6), CFrame.new(hx, 3.8, -96) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(70, 150, 220), Enum.Material.Metal,
-			{ name = "YardTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	end
-	makeFence(yard, -252, -6, -158, -6, Color3.fromRGB(196, 196, 200))
-	-- reserved future lots (signposted empty pads, breathing room)
-	-- v9: reserved lots built out into real company buildings
-	buildHubGarage(hub, 205, -168)
-	buildHubShowroom(hub, -205, 168, -1)
-	buildHubTraining(hub, 205, 168, -1)
-	-- leaderboard / fountain plaza east
-	local east = model(hub, "LeaderboardPlaza")
-	P(east, Vector3.new(0.5, 44, 44), CFrame.new(205, 0.25, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		C.concrete, Enum.Material.Concrete, { name = "EastPlazaSlab", shape = Enum.PartType.Cylinder, collide = true })
-	P(east, Vector3.new(1.6, 15, 15), CFrame.new(205, 0.8, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		C.concrete, Enum.Material.Concrete, { name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(east, Vector3.new(0.5, 13, 13), CFrame.new(205, 1.6, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(96, 150, 186), Enum.Material.Glass, { name = "FountainWater", shape = Enum.PartType.Cylinder, transp = 0.3 })
-	P(east, Vector3.new(1.1, 5, 1.1), CFrame.new(205, 3.8, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		C.concrete, Enum.Material.Concrete, { name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true })
-	P(east, Vector3.new(3, 3, 3), CFrame.new(205, 7, 52),
-		Color3.fromRGB(170, 220, 250), Enum.Material.Glass, { name = "FountainSpray", shape = Enum.PartType.Ball, transp = 0.45, query = false })
-	sign(east, 205, 10, 22, 30, 5, 180, "RANK LADDER", "Rookie to Legend - earn XP washing", Color3.fromRGB(120, 84, 44), C.white)
-	-- round 3: winner podium + trophy cups under the rank board
-	for i, hgt in ipairs({ 1.1, 1.9, 1.45 }) do
-		box(east, 196 + i * 6.4, hgt / 2, 30, 5.6, hgt, 5.6,
-			({ Color3.fromRGB(176, 120, 72), Color3.fromRGB(212, 178, 92), Color3.fromRGB(168, 172, 178) })[i],
-			Enum.Material.Metal, 0, { name = "PodiumStep", collide = true, shadow = true })
-		P(east, Vector3.new(1.5, 1.9, 1.5), CFrame.new(196 + i * 6.4, hgt + 1.15, 30),
-			({ Color3.fromRGB(196, 138, 82), Color3.fromRGB(240, 204, 96), Color3.fromRGB(198, 204, 212) })[i],
-			Enum.Material.Metal, { name = "TrophyCup", mesh = "cone", query = false, refl = 0.35 })
-		P(east, Vector3.new(0.5, 0.7, 0.5), CFrame.new(196 + i * 6.4, hgt + 0.35, 30),
-			C.woodDark, Enum.Material.Wood, { name = "TrophyStem", shape = Enum.PartType.Cylinder, query = false })
-	end
-
-	-- WAVE2: one trophy + plaque per career rank beside the podium, so
-	-- the whole ladder (not just top-3) is visible in-world.
-	for i, rn in ipairs({ "Rookie", "Washer", "Pro Washer", "Crew Lead", "Pressure Pro", "Crew Chief", "Master Washer", "Pressure Legend" }) do
-		local tx = 186 + i * 4.7
-		local metal = i >= 5 and Color3.fromRGB(240, 204, 96)
-			or i >= 3 and Color3.fromRGB(198, 204, 212) or Color3.fromRGB(196, 138, 82)
-		P(east, Vector3.new(2.2, 1.6 + i * 0.35, 2.2), CFrame.new(tx, (1.6 + i * 0.35) / 2, 14),
-			C.trim, Enum.Material.Marble, { name = "Wave2RankPlinth", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(east, Vector3.new(1.1 + i * 0.12, 1.5 + i * 0.22, 1.1 + i * 0.12),
-			CFrame.new(tx, 1.6 + i * 0.35 + 0.95 + i * 0.11, 14), metal, Enum.Material.Metal,
-			{ name = "Wave2RankTrophy", mesh = "cone", query = false, refl = 0.4 })
-		sign(east, tx, 1.1, 16.6, 4.8, 1.5, 180, rn, nil, V9.navy, C.white)
-	end
-	box(east, 193, 5, 22, 0.6, 10, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	box(east, 217, 5, 22, 0.6, 10, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	for _, b in ipairs({ { 182, 38 }, { 228, 38 }, { 182, 68 }, { 228, 68 } }) do
-		box(east, b[1], 1.2, b[2], 7, 0.4, 2, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true })
-		box(east, b[1], 0.6, b[2], 5.5, 1.2, 1.4, C.black, Enum.Material.Metal)
-	end
-	-- pw-fix4: NOTICE/CREW notice boards REMOVED (billboards on the plaza/shop axis)
-	-- pw-fix4: pennant bunting over the spawn path REMOVED (overhead clutter in spawn view)
-	-- park SW: pond, picnic tables, benches, trees
-	local park = model(hub, "HubPark")
-	P(park, Vector3.new(0.5, 52, 72), CFrame.new(-205, 0.16, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(232, 214, 170), Enum.Material.Sand, { name = "PondSand", shape = Enum.PartType.Cylinder, collide = true })
-	P(park, Vector3.new(0.55, 44, 64), CFrame.new(-205, 0.22, 52) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(70, 170, 235), Enum.Material.Glass, { name = "PondWater", shape = Enum.PartType.Cylinder, transp = 0.22, collide = true })
-	for _, t in ipairs({ { -238, 24 }, { -172, 24 }, { -238, 82 }, { -172, 82 } }) do
-		box(park, t[1], 2.5, t[2], 6, 0.35, 3.2, C.wood, Enum.Material.WoodPlanks, 0, { name = "PicnicTop", collide = true })
-		box(park, t[1], 1.5, t[2] - 2.3, 6, 0.3, 1.1, C.wood, Enum.Material.WoodPlanks, 0, { name = "PicnicBench", collide = true })
-		box(park, t[1], 1.5, t[2] + 2.3, 6, 0.3, 1.1, C.wood, Enum.Material.WoodPlanks, 0, { name = "PicnicBench", collide = true })
-	end
-	sign(park, -205, 7, 8, 22, 4, 180, "COMPANY PARK", "break spot - mind the ducks", Color3.fromRGB(36, 110, 66), C.white)
 	-- streetlights, hydrants (refill), parked cars, mailboxes, signs
-	for _, x in ipairs({ -230, -150, -70, 70, 150, 230 }) do
+	for _, x in ipairs({ -70, 70 }) do -- hub-compact
 		makeStreetlight(hub, x, -17, 1)
 		makeStreetlight(hub, x + 35, 17, -1)
 	end
-	for _, hp in ipairs({ { -40, -20 }, { 58, 20 }, { -160, -20 }, { 160, 20 }, { -40, 116 }, { 40, -116 } }) do
+	for _, hp in ipairs({ { -40, -20 }, { 58, 20 } }) do -- hub-compact: refill close
 		makeHydrant(hub, hp[1], hp[2])
 		table.insert(refillPoints, { pos = Vector3.new(hp[1], 2, hp[2]), on = true })
-	end
-	makeCar(hub, -105, -8, 90, Color3.fromRGB(196, 52, 48), "HubCarRed")
-	makeCar(hub, 112, 8, 90, Color3.fromRGB(52, 96, 190), "HubCarBlue")
-	makeCar(hub, -105, 120, 90, Color3.fromRGB(235, 235, 238), "HubCarWhite")
-	makeCar(hub, 118, -120, 90, Color3.fromRGB(90, 160, 220), "HubCarSky")
-	for _, m in ipairs({ { -30, -20, 180 }, { 30, 20, 0 }, { -158, 20, 0 }, { 158, -20, 180 } }) do
-		makeMailbox(hub, m[1], m[2], m[3])
 	end
 	-- pw-fix4 declutter (Bobby: overlapping BEFORE/AFTER / NOZZLE
 	-- RAINBOW / TANKS / FOAM LAB / WASH CREW signs, mini toy trucks,
@@ -7191,11 +7050,11 @@ local function buildHub()
 	-- paths, HubDetailWave spaced landscaping, facade articulation.
 	-- One sign per building; spawn view clear. Builders stay defined
 	-- (dead code) so re-enabling is one line if Bobby asks.
-	CONFIG.buildHubDetailWave(hub) -- spaced benches/planters/lamps/trees/median/skyline
-	CONFIG.buildHubFacadeWave(hub) -- facade articulation (pilasters/dentils/valances/roofs; blade signs off)
+	-- hub-compact: HubDetailWave OFF (planter/bench/skyline clutter)
+	-- hub-compact: HubFacadeWave OFF (extra signs/planters)
 	CONFIG.buildSpawnDensity(hub) -- thinned pw-fix4: paved aprons + wash bay + skyline ground only
 	-- power poles along the north sidewalk + sagging wire spans
-	local poleXs = { -230, -185, -140, -95, -50, 50, 95, 140, 185, 230 }
+	local poleXs = { -50, 50 } -- hub-compact
 	for pi, x in ipairs(poleXs) do
 		P(hub, Vector3.new(24, 0.8, 0.8), CFrame.new(x, 12, -21) * CFrame.Angles(0, 0, math.rad(90)),
 			C.woodDark, Enum.Material.Wood, { name = "PowerPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
@@ -7346,44 +7205,21 @@ local function buildHub()
 		"Open job board", "Take a job -- we send you to your site", function(player)
 			R.OpenPanel:FireClient(player, "jobs")
 		end, 0.45)
-	addPrompt(promptAnchor(hub, 0, 3, -40, "ShopPrompt"),
+	addPrompt(promptAnchor(hub, 0, 3, -12, "ShopPrompt"),
 		"Open shop", "Upgrades", function(player)
 			R.OpenPanel:FireClient(player, "shop")
 		end, 0.45)
-	addPrompt(promptAnchor(hub, -205, 3, -40, "TruckYardPrompt"),
-		"Truck yard", "Your truck", function(player)
-			if toast then toast(player, "Fleet trucks park here as decoration -- no driving. Stand by any truck (or your job-site curb truck) to refill free.") end
-		end)
-	addPrompt(promptAnchor(hub, 205, 3, -146, "GaragePrompt"),
-		"Company garage", "Fleet service", function(player)
-			if toast then toast(player, "Company garage - lifts, tools and the fleet. The parked curb truck refills free at any job site.") end
-		end)
-	addPrompt(promptAnchor(hub, -205, 3, 146, "ShowroomPrompt"),
-		"Showroom", "Pressure Pro", function(player)
-			if toast then toast(player, "Showroom - every nozzle on a pedestal, demo wall inside. Buy gear at the shop.") end
-		end)
-	addPrompt(promptAnchor(hub, 205, 3, 146, "TrainingPrompt"),
-		"Training lot", "Practice surfaces", function(player)
-			if toast then toast(player, "Training lot - practice panels and a roof mock. Real pay is on the job board.") end
-		end)
 	-- trees / bushes / fences / perimeter hedge (keeps players on the slab)
-	for _, t in ipairs({ { -245, -195 }, { -120, -195 }, { 120, -195 }, { 245, -195 },
-		{ -245, 195 }, { -120, 195 }, { 120, 195 }, { 245, 195 },
-		{ -245, -120 }, { 245, -120 }, { -245, 120 }, { 245, 120 },
-		{ -60, -100 }, { 60, -100 }, { -60, 100 }, { 60, 100 },
-		{ -130, -40 }, { 130, 40 }, { -130, 88 }, { 130, -88 } }) do
+	for _, t in ipairs({ { -100, -85 }, { 100, -85 }, { -100, 85 }, { 100, 85 }, { -60, -85 }, { 60, 85 } }) do -- hub-compact perimeter trees
 		makeTree(hub, t[1], t[2], rng:NextNumber(1.0, 1.45), rng:NextNumber() < 0.35)
 	end
-	for _, b in ipairs({ { -44, -36 }, { 44, 36 }, { -44, 80 }, { 44, -80 },
-		{ -170, -110 }, { 170, 110 }, { -170, 110 }, { 170, -110 } }) do
+	for _, b in ipairs({ { -90, 70 }, { 90, -60 } }) do -- hub-compact: planter/bush clutter out
 		makeBush(hub, b[1], b[2], 1.1, true)
 	end
-	makeFence(hub, -140, 96, -110, 96, C.white)
-	makeFence(hub, 110, -96, 140, -96, Color3.fromRGB(214, 196, 170))
-	hedgeRun(hub, -259, -209, 259, -209, 6.5)
-	hedgeRun(hub, -259, 209, 259, 209, 6.5)
-	hedgeRun(hub, -259, -209, -259, 209, 6.5)
-	hedgeRun(hub, 259, -209, 259, 209, 6.5)
+	hedgeRun(hub, -114, -99, 114, -99, 6.5)
+	hedgeRun(hub, -114, 99, 114, 99, 6.5)
+	hedgeRun(hub, -114, -99, -114, 99, 6.5)
+	hedgeRun(hub, 114, -99, 114, 99, 6.5)
 	-- distant hills + clouds (fog silhouettes around the hub)
 	for _, hill in ipairs({ { -520, -520, 420, 90 }, { 0, -580, 520, 110 }, { 520, -520, 420, 90 },
 		{ -520, 520, 460, 100 }, { 100, 580, 540, 115 }, { 560, 500, 420, 90 },
@@ -7435,9 +7271,9 @@ end
 for _, step in ipairs({
 	{ "buildHub", buildHub },
 	{ "setupLighting", setupLighting },
-	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, 205, -58) end }, -- round 8
+	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, -44, 30) end }, -- hub-compact: trophies beside spawn, -- round 8
 	{ "buildWorkLight board", function() CONFIG.buildWorkLight(worldRoot, 17, 58, 180) end },
-	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 0, -40, 0) end },
+	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 0, -12, 0) end },
 	{ "applySeasonal", function() CONFIG.applySeasonal() end }, -- round 7: OFF default
 	{ "pollEnv", function() CONFIG.pollEnv(0) end }, -- round 8: OFF = base lighting
 }) do
@@ -12039,10 +11875,10 @@ end
 
 -- Walkers: ping-pong along a straight sidewalk path.
 local walkers = {
-	{ npc = dogWalker, from = Vector3.new(-235, 0.45, 18), to = Vector3.new(235, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
-	{ npc = jogger, from = Vector3.new(235, 0.45, -18), to = Vector3.new(-235, 0.45, -18), speed = 13, dist = 90, dir = 1, jogging = true },
-	{ npc = mailCarrier, from = Vector3.new(-235, 0.45, 16.8), to = Vector3.new(120, 0.45, 16.8), speed = 6, dist = 150, dir = 1, mail = true },
-	{ npc = bikeKid, from = Vector3.new(-240, 0, -8.6), to = Vector3.new(240, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
+	{ npc = dogWalker, from = Vector3.new(-85, 0.45, 18), to = Vector3.new(85, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
+	{ npc = jogger, from = Vector3.new(85, 0.45, -18), to = Vector3.new(-85, 0.45, -18), speed = 13, dist = 60, dir = 1, jogging = true },
+	{ npc = mailCarrier, from = Vector3.new(-85, 0.45, 16.8), to = Vector3.new(85, 0.45, 16.8), speed = 6, dist = 60, dir = 1, mail = true },
+	{ npc = bikeKid, from = Vector3.new(-85, 0, -8.6), to = Vector3.new(85, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
 }
 
 local npcTime = 0
@@ -12052,7 +11888,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = npcTime
 
 	-- Shopkeeper behind the counter; waves when a player is near.
-	local skPos = Vector3.new(8, 0.6, -68)
+	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
@@ -12070,7 +11906,7 @@ RunService.Heartbeat:Connect(function(dt)
 		"Co-op on? CO-OP CREW invites a partner." }
 	npcSay(boardCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
 
-	local svPos = Vector3.new(-14, 0.45, 24.2)
+	local svPos = Vector3.new(-8, 0.45, 40) -- hub-compact worker by board/trophy lane
 	local svNear = nearestPlayerPos(svPos, 24)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
@@ -12139,14 +11975,14 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
-	props.mug.CFrame = CFrame.new(4, 4.6, -64) -- parked on the shop counter
+	props.mug.CFrame = CFrame.new(4, 4.6, -36) -- parked on the shop counter
 	-- WAVE2 hub pair conversations: kids trade lines on a slow cycle,
 	-- porch sitter comments when a player is near. Cached bubble text,
 	-- only changes on cycle turn (no per-frame string churn).
 	local convoStep = math.floor(t / 4.5) % 4
 	local kidLines = { { "Bet I can hit the fountain!", "" }, { "", "You said that yesterday." },
 		{ "Today's the day. Watch.", "" }, { "", "Throw it already!" } }
-	if nearestPlayerPos(Vector3.new(-36, 0, 58), 42) then
+	if nearestPlayerPos(Vector3.new(-9, 0, 44), 42) then
 		npcSay(kidA, kidLines[convoStep + 1][1])
 		npcSay(kidB, kidLines[convoStep + 1][2])
 	else
@@ -12172,7 +12008,7 @@ RunService.Heartbeat:Connect(function(dt)
 	props.cane.CFrame = chairCF * CFrame.new(1.7, 1.8, -0.6) * CFrame.Angles(math.rad(14), 0, math.rad(-10))
 
 	-- Kids tossing a ball on the hub plaza grass.
-	local aPos, bPos = Vector3.new(-42, 0, 58), Vector3.new(-30, 0, 58)
+	local aPos, bPos = Vector3.new(-14, 0, 44), Vector3.new(-4, 0, 44) -- hub-compact: clear of trophy front
 	local toss = (t % 2.4) / 2.4
 	local fromA = math.floor(t / 2.4) % 2 == 0
 	local p0, p1 = fromA and aPos or bPos, fromA and bPos or aPos

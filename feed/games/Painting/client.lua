@@ -857,9 +857,28 @@ local panelSig = nil
 local function updateMarker()
 	if not state then marker.Visible = false return end
 	local tx, tz, text, color
-	if state.job and state.trayPos then
+	-- On site: TRAY only when a dip is actually needed (dry/low or
+	-- wrong color loaded); otherwise nearest unpainted node. Never
+	-- the entry sign (job.pos).
+	local needDip = state.job and ((state.load or 0) < 18
+		or (state.loadedColor ~= state.job.body
+			and state.loadedColor ~= state.job.trim))
+	if state.job and needDip and state.trayPos then
 		tx, tz, text, color = state.trayPos.x, state.trayPos.z, "TRAY",
 			Color3.fromRGB(240, 200, 90)
+	elseif state.job then
+		local char0 = player.Character
+		local root0 = char0 and char0:FindFirstChild("HumanoidRootPart")
+		local best, bestD2 = nil, nil
+		for _, r in ipairs(state.job.remaining or {}) do
+			local d2 = root0 and ((r.x - root0.Position.X) ^ 2
+				+ (r.z - root0.Position.Z) ^ 2) or 0
+			if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+		end
+		if best then
+			tx, tz, text, color = best.x, best.z, "PAINT",
+				Color3.fromRGB(120, 230, 140)
+		end
 	elseif state.boardPos then
 		tx, tz, text, color = state.boardPos.x, state.boardPos.z, "JOB BOARD",
 			Color3.fromRGB(120, 196, 120)
@@ -2744,9 +2763,11 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only, hides on arrival / at job sites)
+		-- trail to board (hub only: gated off on site, where the
+		-- WorkerE chevrons aim at the nearest unpainted node; this
+		-- trail used to point back at the board from the job site)
 		local showTrail = false
-		if hrp then
+		if hrp and not (state and state.job) then
 			local target = CFG.board
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
@@ -3830,11 +3851,29 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			return Vector3.new(ox - 6, 5, -2)
 		end
+		if state and state.job and state.location == "site" then
+			-- On site: nearest unfinished task (server-sampled
+			-- job.remaining), NEVER job.pos -- that is the entry sign
+			-- and pointing back at it while working was the bug (PW
+			-- parity). None left = no trail/distance/minimap dot.
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local best, bestD2 = nil, nil
+			for _, r in ipairs(state.job.remaining or {}) do
+				if type(r) == "table" and r.x and r.z then
+					local d2 = hrp and ((r.x - hrp.Position.X) ^ 2
+						+ (r.z - hrp.Position.Z) ^ 2) or 0
+					if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+				end
+			end
+			if best then return Vector3.new(best.x, best.y or 4, best.z) end
+			return nil
+		end
 		if state and state.job then
 			local p = state.job.pos
 			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
 			if typeof(p) == "Vector3" then return p end
-			return nil -- on site: work is around you, no trail needed
+			return nil
 		end
 		return boardPos()
 	end
@@ -3914,11 +3953,12 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		-- trail + distance
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
-			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			local minD = (state and state.location == "site") and 7 or 14
+			objDist.Text = dist > minD and (math.floor(dist) .. "m ▸") or "HERE ✓"
 			local flow = (os.clock() * 1.9) % 1
 			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
 			for i, chev in ipairs(arrows) do
-				if trailOn and dist > 14 then
+				if trailOn and dist > minD then
 					local t = ((i - 1 + flow) / #arrows) * 0.9 + 0.05
 					local p = hrp.Position:Lerp(tgt, t)
 					p = Vector3.new(p.X, hrp.Position.Y - 2.2

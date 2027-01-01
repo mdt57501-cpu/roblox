@@ -2626,9 +2626,11 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only, hides on arrival / at job sites)
+		-- trail to board (hub only: gated off at the station, where
+		-- the work is the bench/oven/pass panels; this trail used to
+		-- point back at the board from inside the shift)
 		local showTrail = false
-		if hrp then
+		if hrp and not (state and state.station) then
 			local target = CFG.board
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
@@ -3089,14 +3091,19 @@ end)
 			mapT = 0
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp then
+			if hrp and not (state and state.station) then
+				-- minimap goal = board at hub only; at the station the
+				-- work is here, no dot/distance back to the board
 				local dx = CFG.board.X - hrp.Position.X
 				local dz = CFG.board.Z - hrp.Position.Z
 				local scale = 90 -- studs to minimap edge
 				local mx = math.clamp(dx / scale, -1, 1) * 34
 				local mz = math.clamp(dz / scale, -1, 1) * 28
+				mapGoal.Visible = true
 				mapGoal.Position = UDim2.new(0.5, mx, 0.5, mz)
 				progLabel.Text = math.floor(math.sqrt(dx * dx + dz * dz)) .. " studs"
+			elseif hrp then
+				mapGoal.Visible = false
 			end
 		end
 	end)

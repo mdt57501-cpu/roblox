@@ -1,162 +1,4 @@
-6 * s) end
-	if P_.hair then
-		local style = npc.opts.hairStyle
-		if style == "hat" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.55 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
-			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.85 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
-		elseif style == "cap" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.42 * s, 0.06 * s)
-			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.34 * s, -0.85 * s) * CFrame.Angles(math.rad(-8), 0, 0)
-		elseif style == "mohawk" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.85 * s, 0)
-		else
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.4 * s, 0.1 * s)
-			if P_.hairExtra then
-				if style == "long" then
-					P_.hairExtra.CFrame = headCF * CFrame.new(0, -0.55 * s, 0.52 * s)
-				else -- bun
-					P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.78 * s, 0.42 * s)
-				end
-			end
-		end
-	end
-end
-
-local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Color3.fromRGB(198, 140, 100),
-	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
-
--- The cast
-local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
-	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
-	hairStyle = "short", apron = true, glasses = true })
-local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
-	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
-local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
-	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
-	hairStyle = "mohawk", scale = 0.72 })
-local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
-	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
-	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
-local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
-	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
-	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
-local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
-	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
-	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
-local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
-	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local boardCrew = makePerson("BoardCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
-	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
-	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
-CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
-	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
-	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
-local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
-	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
--- v6: one homeowner per PRIVATE SITE, spawned with the instance and
--- torn down with it. Looks per job; pos/hint come from the template.
-local HOMEOWNER_LOOKS = {
-	maple_house = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
-		pants = Color3.fromRGB(90, 100, 120), hairColor = Color3.fromRGB(90, 60, 36),
-		hairStyle = "cap", hatColor = Color3.fromRGB(40, 90, 60) },
-	blue_house = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
-		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short" },
-	brick_pool = { character = "Char_HomeownerWoman", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
-		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true },
-	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
-		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun" },
-	mansion_estate = { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
-		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
-		hairStyle = "greybun", glasses = true },
-	storefront_plaza = { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
-		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
-		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true },
-	farm = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
-		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
-		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60) },
-}
-local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
-	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
-
--- Called by buildSiteInstance while world/OFF point at the site, so
--- the model + talk prompt land in the site folder (owner-validated).
--- WAVE2 homeowner personality lines by job type: {near, 30%, 65%, 90%}
-local HOMEOWNER_LINES = {
-	maple_house = { "Mind the flower beds!", "The siding's waking up...", "Wow, look at that shine!", "Nearly perfect -- porch lemonade's on me!" },
-	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
-	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
-	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had chrome.", "Showroom fresh. Both of them!" },
-	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radiant, darling.", "The estate has not gleamed like this since '98." },
-	storefront_plaza = { "Inspector comes Monday -- no pressure!", "Lot lines are showing again.", "Customers will think we remodeled.", "Health inspector? Bring him on!" },
-	farm = { "Mind the hens, they mind you.", "Barn's red again under there!", "Silo shines clear to the road.", "Finest-looking farm in the county!" },
-	_quick = { "Mind the flower beds!", "Getting there...", "Wow, look at that shine!", "Nearly perfect!" },
-}
-spawnSiteHomeowner = function(instance)
-	local site = instance.template.site
-	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
-	local person = makePerson("Homeowner_" .. instance.id, look)
-	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
-	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
-	instance.homeownerEntry = entry
-	table.insert(siteHomeowners, entry)
-	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
-	local hint = site.hint
-	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
-		"Talk", "Homeowner", function(player)
-			if toast then toast(player, hint) end
-		end)
-end
-
--- Dog (animated with the walker)
-local dog = { parts = {} }
-do
-	local m = model(world, "NPC_Dog")
-	dog.model = m
-	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
-	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
-	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
-	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
-	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
-	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
-	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
-	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
-		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
-	end
-	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
-end
-
--- Bike for the kid
-local bike = { parts = {} }
-do
-	local m = model(world, "NPC_Bike")
-	bike.model = m
-	local frameC = Color3.fromRGB(220, 60, 60)
-	for _, w in ipairs({ "wheelF", "wheelR" }) do
-		bike.parts[w] = npcPart(m, Vector3.new(0.22, 2.5, 2.5), C.black, Enum.Material.Rubber, Enum.PartType.Cylinder)
-		bike.parts[w .. "Hub"] = npcPart(m, Vector3.new(0.3, 0.55, 0.55), C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
-		bike.parts[w .. "Spoke"] = npcPart(m, Vector3.new(0.12, 2.3, 0.16), C.metal, Enum.Material.Metal)
-	end
-	bike.parts.frame = npcPart(m, Vector3.new(0.24, 0.24, 3.1), frameC, Enum.Material.Metal)
-	bike.parts.seatPost = npcPart(m, Vector3.new(0.2, 1.5, 0.2), C.metal, Enum.Material.Metal)
-	bike.parts.seat = npcPart(m, Vector3.new(0.75, 0.28, 1.15), C.black, Enum.Material.SmoothPlastic)
-	bike.parts.bars = npcPart(m, Vector3.new(1.9, 0.2, 0.2), C.metal, Enum.Material.Metal)
-	bike.parts.fork = npcPart(m, Vector3.new(0.2, 2.2, 0.2), frameC, Enum.Material.Metal)
-end
-
--- Rocking chair + cane for the porch sitter; mail bag; homeowner mug; ball
-local props = {}
-do
-	local m = model(world, "NPC_Props")
-	props.chairSeat = npcPart(m, Vector3.new(2.4, 0.3, 2.2), C.wood, Enum.Material.WoodPlanks)
-	props.chairBack = npcPart(m, Vector3.new(2.4, 3.0, 0.28), C.wood, Enum.Material.WoodPlanks)
-	props.chairLegL = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
-	props.chairLegR = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
-	props.cane = npcPart(m, Vector3.new(0.14, 3.6, 0.14), C.woodDark, Enum.Material.Wood)
-	props.mailBag = npcPart(m, Vector3.new(1.5, 1.7, 0.7), Color3.fromRGB(70, 90, 140), Enum.Material.Fabric)
-	props.mug = npcPart(m, Vector3.new(0.55, 0.65, 0.55), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-	props.ball = npcPart(m, Vector3.new(1.15, 1.15, 1.15), Color3.fromRGB(240, 120, 40), Enum.Material.Rubber, Enum.PartType.Ball)
+1.15, 1.15, 1.15), Color3.fromRGB(240, 120, 40), Enum.Material.Rubber, Enum.PartType.Ball)
 end
 
 local function nearestPlayerPos(pos, maxDist)
@@ -173,10 +15,10 @@ end
 
 -- Walkers: ping-pong along a straight sidewalk path.
 local walkers = {
-	{ npc = dogWalker, from = Vector3.new(-235, 0.45, 18), to = Vector3.new(235, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
-	{ npc = jogger, from = Vector3.new(235, 0.45, -18), to = Vector3.new(-235, 0.45, -18), speed = 13, dist = 90, dir = 1, jogging = true },
-	{ npc = mailCarrier, from = Vector3.new(-235, 0.45, 16.8), to = Vector3.new(120, 0.45, 16.8), speed = 6, dist = 150, dir = 1, mail = true },
-	{ npc = bikeKid, from = Vector3.new(-240, 0, -8.6), to = Vector3.new(240, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
+	{ npc = dogWalker, from = Vector3.new(-85, 0.45, 18), to = Vector3.new(85, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
+	{ npc = jogger, from = Vector3.new(85, 0.45, -18), to = Vector3.new(-85, 0.45, -18), speed = 13, dist = 60, dir = 1, jogging = true },
+	{ npc = mailCarrier, from = Vector3.new(-85, 0.45, 16.8), to = Vector3.new(85, 0.45, 16.8), speed = 6, dist = 60, dir = 1, mail = true },
+	{ npc = bikeKid, from = Vector3.new(-85, 0, -8.6), to = Vector3.new(85, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
 }
 
 local npcTime = 0
@@ -186,7 +28,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = npcTime
 
 	-- Shopkeeper behind the counter; waves when a player is near.
-	local skPos = Vector3.new(8, 0.6, -68)
+	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
@@ -204,7 +46,7 @@ RunService.Heartbeat:Connect(function(dt)
 		"Co-op on? CO-OP CREW invites a partner." }
 	npcSay(boardCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
 
-	local svPos = Vector3.new(-14, 0.45, 24.2)
+	local svPos = Vector3.new(-8, 0.45, 40) -- hub-compact worker by board/trophy lane
 	local svNear = nearestPlayerPos(svPos, 24)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
@@ -273,14 +115,14 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
-	props.mug.CFrame = CFrame.new(4, 4.6, -64) -- parked on the shop counter
+	props.mug.CFrame = CFrame.new(4, 4.6, -36) -- parked on the shop counter
 	-- WAVE2 hub pair conversations: kids trade lines on a slow cycle,
 	-- porch sitter comments when a player is near. Cached bubble text,
 	-- only changes on cycle turn (no per-frame string churn).
 	local convoStep = math.floor(t / 4.5) % 4
 	local kidLines = { { "Bet I can hit the fountain!", "" }, { "", "You said that yesterday." },
 		{ "Today's the day. Watch.", "" }, { "", "Throw it already!" } }
-	if nearestPlayerPos(Vector3.new(-36, 0, 58), 42) then
+	if nearestPlayerPos(Vector3.new(-9, 0, 44), 42) then
 		npcSay(kidA, kidLines[convoStep + 1][1])
 		npcSay(kidB, kidLines[convoStep + 1][2])
 	else
@@ -306,7 +148,7 @@ RunService.Heartbeat:Connect(function(dt)
 	props.cane.CFrame = chairCF * CFrame.new(1.7, 1.8, -0.6) * CFrame.Angles(math.rad(14), 0, math.rad(-10))
 
 	-- Kids tossing a ball on the hub plaza grass.
-	local aPos, bPos = Vector3.new(-42, 0, 58), Vector3.new(-30, 0, 58)
+	local aPos, bPos = Vector3.new(-14, 0, 44), Vector3.new(-4, 0, 44) -- hub-compact: clear of trophy front
 	local toss = (t % 2.4) / 2.4
 	local fromA = math.floor(t / 2.4) % 2 == 0
 	local p0, p1 = fromA and aPos or bPos, fromA and bPos or aPos

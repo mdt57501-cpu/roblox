@@ -1,4 +1,12 @@
- end
+local hadJob = prevJob ~= nil
+			if type(s.settings) == "table" and os.clock() > settingsDirtyUntil then
+				if type(s.settings.volume) == "number" then settings.volume = math.clamp(s.settings.volume, 0, 1) end
+				if type(s.settings.muted) == "boolean" then settings.muted = s.settings.muted end
+				if type(s.settings.particles) == "boolean" then settings.particles = s.settings.particles end
+				if type(s.settings.shake) == "boolean" then settings.shake = s.settings.shake end
+				if type(s.settings.hints) == "boolean" then settings.hints = s.settings.hints end
+			if s.settings.detail == "high" or s.settings.detail == "balanced" then settings.detail = s.settings.detail end
+			if tonumber(s.settings.textScale) then settings.textScale = math.clamp(s.settings.textScale, 0.85, 1.45) end
 			if type(s.settings.reducedMotion) == "boolean" then settings.reducedMotion = s.settings.reducedMotion end
 			if type(s.settings.colorblind) == "boolean" then settings.colorblind = s.settings.colorblind end
 			if ({ E = true, F = true, Q = true, R = true })[s.settings.promptKey] then settings.promptKey = s.settings.promptKey end
@@ -717,9 +725,11 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only, hides on arrival / at job sites)
+		-- trail to board (hub only: gated off on site, where the
+		-- WorkerE chevrons aim at the nearest unpainted node; this
+		-- trail used to point back at the board from the job site)
 		local showTrail = false
-		if hrp then
+		if hrp and not (state and state.job) then
 			local target = CFG.board
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
@@ -1803,11 +1813,29 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			return Vector3.new(ox - 6, 5, -2)
 		end
+		if state and state.job and state.location == "site" then
+			-- On site: nearest unfinished task (server-sampled
+			-- job.remaining), NEVER job.pos -- that is the entry sign
+			-- and pointing back at it while working was the bug (PW
+			-- parity). None left = no trail/distance/minimap dot.
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local best, bestD2 = nil, nil
+			for _, r in ipairs(state.job.remaining or {}) do
+				if type(r) == "table" and r.x and r.z then
+					local d2 = hrp and ((r.x - hrp.Position.X) ^ 2
+						+ (r.z - hrp.Position.Z) ^ 2) or 0
+					if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+				end
+			end
+			if best then return Vector3.new(best.x, best.y or 4, best.z) end
+			return nil
+		end
 		if state and state.job then
 			local p = state.job.pos
 			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
 			if typeof(p) == "Vector3" then return p end
-			return nil -- on site: work is around you, no trail needed
+			return nil
 		end
 		return boardPos()
 	end
@@ -1868,39 +1896,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	local tickN = 0
 	local function onTick()
 		tickN += 1
-		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
-		fitScale()
-		local char = plr.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local step, total, title, sub, frac = objective()
-		objStep.Text = "STEP " .. step .. "/" .. total
-		objTitle.Text = title
-		if not trackedName or (state and state.job) then objSub.Text = sub end
-		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
-		-- compact objective while a job card is already on screen
-		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
-		objSub.Visible = not compact
-		objBarBack.Visible = not compact
-		local tgt = targetPos()
-		scanLandmarks()
-		-- trail + distance
-		if hrp and tgt then
-			local dist = (tgt - hrp.Position).Magnitude
-			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			local flow = (os.clock() * 1.9) % 1
-			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
-			for i, chev in ipairs(arrows) do
-				if trailOn and dist > 14 then
-					local t = ((i - 1 + flow) / #arrows) * 0.9 + 0.05
-					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2
-						+ math.sin(os.clock() * 5 + i) * 0.2, p.Z)
-					local base = CFrame.new(p) * CFrame.Angles(0, yaw, 0)
-					local pulse = 0.9 + 0.25 * math.sin(os.clock() * 5 + i)
-					for _, side in ipairs({ "l", "r" }) do
-						local a = chev[side]
-						a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
-						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
-							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
-						a.Transparency = 0.08 + t * 0
+		if tickN % 6 ~=

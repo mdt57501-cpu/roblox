@@ -6846,3 +6846,447 @@ end
 	end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do kill(p) end
+		end
+	end
+	local function moveSignTexts(root, texts, dx, dz)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
+		end
+	end
+	-- clear small collidable props off a walk corridor
+	local function clearCorridor(root, ax, az, bx, bz, halfW, keepNames)
+		if not root then return end
+		local vx, vz = bx - ax, bz - az
+		local len2 = vx * vx + vz * vz
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.CanCollide and not (keepNames and keepNames[p.Name]) then
+				local s = p.Size
+				if math.max(s.X, s.Y, s.Z) < 7 and p.Position.Y < 6 and p.Position.Y > 0.4 then
+					local t = len2 > 0 and ((p.Position.X - ax) * vx + (p.Position.Z - az) * vz) / len2 or 0
+					t = math.clamp(t, 0, 1)
+					local dx = p.Position.X - (ax + vx * t)
+					local dz = p.Position.Z - (az + vz * t)
+					if dx * dx + dz * dz < halfW * halfW then kill(p) end
+				end
+			end
+		end
+	end
+	-- NPC entries: shift every stored home/pos field with the model
+	local function npcHome(e)
+		if type(e.x) == "number" and type(e.z) == "number" then return e.x, e.z end
+		if e.homePos then return e.homePos.X, e.homePos.Z end
+		if e.pos then return e.pos.X, e.pos.Z end
+		if e.model then
+			local ps = partsOf(e.model)
+			if #ps > 0 then
+				local sx, sz = 0, 0
+				for _, p in ipairs(ps) do sx += p.Position.X sz += p.Position.Z end
+				return sx / #ps, sz / #ps
+			end
+		end
+		return nil, nil
+	end
+	local function shiftNpc(e, dx, dz)
+		local delta = Vector3.new(dx, 0, dz)
+		if e.pos then e.pos = e.pos + delta end
+		if e.homePos then e.homePos = e.homePos + delta end
+		if type(e.x) == "number" then e.x += dx end
+		if type(e.z) == "number" then e.z += dz end
+		if e.headBase then e.headBase = e.headBase + delta end
+		if e.base and typeof(e.base) == "CFrame" then e.base = e.base + delta end
+		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
+		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
+		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end
+		if e.patrol then
+			for _, pt in ipairs(e.patrol) do pt[1] += dx pt[2] += dz end
+		end
+		if e.headGroup then
+			for _, h in ipairs(e.headGroup) do if h.base then h.base = h.base + delta end end
+		end
+		if e.arms then
+			for _, a in ipairs(e.arms) do
+				if a.armBase then a.armBase = a.armBase + delta end
+				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
+			end
+		end
+		if e.walk and type(e.walk) == "table" then
+			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
+			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
+		end
+		if e.model then moveInst(e.model, dx, dz) end
+	end
+	local function isHubNpc(e)
+		return not e.inst and not e.siteJob and not e.site and not e.owner
+	end
+	local function shiftNpcsInRect(list, rect, dx, dz)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
+			end
+		end
+	end
+	local function clampNpcs(list, rect)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				-- clamp walker paths/patrols point by point
+				if e.path then
+					for i, v in ipairs(e.path) do
+						e.path[i] = Vector3.new(
+							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
+							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
+					end
+				end
+				if e.patrol then
+					for _, pt in ipairs(e.patrol) do
+						pt[1] = math.clamp(pt[1], rect[1] + 6, rect[3] - 6)
+						pt[2] = math.clamp(pt[2], rect[2] + 6, rect[4] - 6)
+					end
+				end
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and not inRect(hx, hz, rect) then
+					local cx = math.clamp(hx, rect[1] + 8, rect[3] - 8)
+					local cz = math.clamp(hz, rect[2] + 8, rect[4] - 8)
+					shiftNpc(e, cx - hx, cz - hz)
+				end
+			end
+		end
+	end
+	-- vehicle entries: bounds to the compact rect, home shifts with model
+	local function compactVehicles(list, rect, moveName, dx, dz)
+		for _, e in ipairs(list) do
+			e.bounds = { rect[1] + 4, rect[2] + 4, rect[3] - 4, rect[4] - 4 }
+			if moveName and e.model and e.model.Name == moveName then
+				local delta = Vector3.new(dx, 0, dz)
+				if e.pos then e.pos = e.pos + delta end
+				if e.homePos then e.homePos = e.homePos + delta end
+			end
+		end
+	end
+	-- giant ground/road slabs centered in the hub extend hundreds
+	-- of studs past the rect: resize + recenter them to fit
+	local function clampSlabs(root, rect)
+		if not root then return end
+		local w, d = rect[3] - rect[1], rect[4] - rect[2]
+		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.Position.Y < 2
+				and math.abs(p.CFrame.LookVector.X) < 0.1 then
+				-- shrink any low slab that pokes past the rect edge
+				local sx, sz = p.Size.X, p.Size.Z
+				local x0, x1 = p.Position.X - sx / 2, p.Position.X + sx / 2
+				local z0, z1 = p.Position.Z - sz / 2, p.Position.Z + sz / 2
+				if x0 < rect[1] - 2 or x1 > rect[3] + 2 or z0 < rect[2] - 2 or z1 > rect[4] + 2 then
+					x0 = math.max(x0, rect[1] - 2) x1 = math.min(x1, rect[3] + 2)
+					z0 = math.max(z0, rect[2] - 2) z1 = math.min(z1, rect[4] + 2)
+					if x1 - x0 > 0.5 and z1 - z0 > 0.5 then
+						p.Size = Vector3.new(x1 - x0, p.Size.Y, z1 - z0)
+						p.CFrame = p.CFrame + Vector3.new(
+							(x0 + x1) / 2 - p.Position.X, 0, (z0 + z1) / 2 - p.Position.Z)
+					else
+						kill(p)
+					end
+				end
+			end
+		end
+	end
+	-- finish: ground slab + hedge edge + readable paths
+	local function finishHub(rect, groundColor, hedgeColor, pathColor, paths)
+		local g = Instance.new("Model")
+		g.Name = "HubCompact"
+		g.Parent = WS
+		local function slab(name, x, y, z, sx, sy, sz, color, yaw)
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Size = Vector3.new(sx, sy, sz)
+			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, yaw or 0, 0)
+			p.Color = color
+			p.Material = Enum.Material.SmoothPlastic
+			p.Anchored = true
+			p.CanCollide = true
+			p.Parent = g
+			return p
+		end
+		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
+		local w, d = rect[3] - rect[1], rect[4] - rect[2]
+		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor)
+		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor)
+		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor)
+		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor)
+		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor)
+		slab("HedgeTopN", cx, 2.35, rect[2], w, 0.3, 2.4, hedgeColor)
+		slab("HedgeTopS", cx, 2.35, rect[4], w, 0.3, 2.4, hedgeColor)
+		slab("HedgeTopW", rect[1], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		slab("HedgeTopE", rect[3], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		for _, seg in ipairs(paths) do
+			local ax, az, bx, bz = seg[1], seg[2], seg[3], seg[4]
+			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
+			if len > 4 then
+				local p = slab("CompactPath", (ax + bx) / 2, 0.07, (az + bz) / 2,
+					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az))
+				p.CanCollide = false
+			end
+		end
+		return g
+	end
+	local function report(tag, rect)
+		local n = 0
+		for _, p in ipairs(partsOf(WS)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then n += 1 end
+		end
+		print(string.format(
+			"HUBCOMPACT %s removed=%d movedParts=%d partsInRect=%d rect=[%d,%d..%d,%d]",
+			tag, removed, movedParts, n, rect[1], rect[2], rect[3], rect[4]))
+	end
+	-- PIZZA: spawn (0,62) board (20,30) upgrades/shop (-30,30);
+	-- trophy wall was x72 deep east, restaurant wings to x+-136
+	-- with bakery/florist + skyline city backdrop. Rect 124x140.
+	local RECT = { -62, -62, 62, 78 }
+	local hub = findPath("PizzaShopWorld/HubRestaurant")
+	killRoot("RefBarMarket")
+	for _, n in ipairs({ "WorkBDressing", "WorkBFratDressing", "DeepRoundDressing",
+		"Deep6Dressing", "Deep5Dressing", "Deep2Dressing", "Deep7Dressing", "FacadePass" }) do
+		killRoot(n) -- skyline city block + dressing/mini-prop passes
+	end
+	-- trophy display moves to a stand by the board (plaques + sign
+	-- + prompt); backing panel added below
+	moveNamed(hub, "R8TrophyPlaque", -28, 14)
+	moveSignTexts(hub, { ["TROPHY HALL"] = true }, -28, 14)
+	movePath("PizzaShopWorld/HubRestaurant/R8TrophyPromptAnchor", -28, 14)
+	-- one sign per station; menu keeps the center board only
+	killSignClutter(hub)
+	killSignTexts(hub, {
+		["TODAY"] = true, ["SHIFTS"] = true, ["PLEASE WAIT"] = true,
+		["BAKERY"] = true, ["FLORIST"] = true, ["ENTER"] = true,
+		["MARGHERITA 26"] = true, ["SUPREME 42"] = true,
+		["NAPOLI"] = true, ["FORNO"] = true, ["HOST"] = true,
+		["MENU"] = true, ["OPEN"] = true, ["PIZZA"] = true,
+		["NOW HIRING"] = true, ["STAFF - SHIFT BOARD"] = true,
+		["GELATO"] = true, ["NAPKINS - PARMESAN"] = true,
+		["DELIVERY PICKUP"] = true, ["YOUR TROPHIES"] = true,
+		["STAFF ROOM"] = true, ["DELIVERY SCOOTER"] = true,
+	})
+	-- mini tableware + side-wing dining clutter
+	killNamed(hub, { StringBulb = true, StringWire = true, R5TablePep = true, R5Plate = true, R5Cutlery = true,
+		RugDiamond = true, MatRib = true, GarlandBulb = true })
+	-- cut the restaurant wings at |x|<=58: cull outside rect, then
+	-- clamp over-wide centered slabs (floor/roof/walls) to fit
+	cullOutside(hub, RECT, nil, { NpcPart = true })
+	for _, p in ipairs(partsOf(hub)) do
+		if p.Parent and p.Size.X > 116 and math.abs(p.Position.X) < 8
+			and math.abs(p.CFrame.LookVector.X) < 0.1 then
+			p.Size = Vector3.new(116, p.Size.Y, p.Size.Z)
+		end
+	end
+	thin(hub, { TexSpeckle = true, GrassTuft = true,
+		PlanterFlower = true, HangingLamp = true }, 2)
+	thinModels(hub, { Plant = 2, Tree = 2 })
+	killNamed(hub, { Plate = true, PlateInner = true, Glass = true,
+		Pepperoni = true, MarbleVein = true }) -- tabletop mini props
+	-- keep one parked scooter by the door, drop the rest
+	local scooters = {}
+	for _, c in ipairs(hub:GetChildren()) do
+		if c.Name == "DeliveryScooter" then scooters[#scooters + 1] = c end
+	end
+	for i, s in ipairs(scooters) do if i > 1 then kill(s) end end
+	clearCorridor(hub, 0, 62, 0, 34, 5, { NpcPart = true })
+	clampNpcs(npcs, { -50, -50, 50, 66 })
+	compactVehicles(VEH.list, RECT)
+	clampSlabs(hub, RECT)
+	local g = finishHub(RECT, Color3.fromRGB(196, 188, 172), Color3.fromRGB(70, 140, 76),
+		Color3.fromRGB(238, 226, 204),
+		{ { 0, 62, 0, 36 }, { 0, 62, -30, 40 }, { 0, 62, 38, 44 } })
+	-- trophy stand backing + restaurant end walls where wings were cut
+	local function extra(name, x, y, z, sx, sy, sz, color)
+		local p = Instance.new("Part")
+		p.Name = name p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) p.Color = color
+		p.Material = Enum.Material.SmoothPlastic p.Anchored = true
+		p.CanCollide = true p.Parent = g
+	end
+	extra("TrophyStandBack", 45.5, 7, 30, 1, 14, 22, Color3.fromRGB(120, 82, 52))
+	extra("TrophyStandPost", 45.5, 2, 21, 1.4, 4, 1.4, Color3.fromRGB(96, 64, 40))
+	extra("TrophyStandPost", 45.5, 2, 39, 1.4, 4, 1.4, Color3.fromRGB(96, 64, 40))
+	extra("EndWallW", -58, 6, -11, 2, 12, 92, Color3.fromRGB(168, 92, 72))
+	extra("EndWallE", 58, 6, -11, 2, 12, 92, Color3.fromRGB(168, 92, 72))
+	report("pizza", RECT)
+end)()

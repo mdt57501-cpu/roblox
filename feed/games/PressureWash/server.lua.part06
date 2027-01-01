@@ -1,240 +1,4 @@
-ettings.colorblind = saved.settings.colorblind == true
-		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
-			and saved.settings.promptKey or "E"
-	end
-	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
-	d.bestPct = sane(saved.bestPct, 0, 100, 0)
-	d.savedJob = validateSavedJob(saved.savedJob)
-	d.workers = CONFIG.sanitizeWorkers(saved.workers)
-	d.tank = tankMax(d)
-	return d
-end
-
-local function saveData(player, releasing)
-	local d = playerData[player]
-	if not d or not d.canSave or not store then return end
-	refreshSavedJob(player) -- persist in-progress job with every save
-	d.lastProgressSave = os.clock()
-	d.progressSavePending = false
-	local key = "Player_" .. player.UserId
-	local payload = serialize(d, releasing)
-	pcall(function()
-		store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.lock) == "table"
-				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
-				and os.time() - (old.lock.time or 0) < 180 then
-				return nil -- another session took the lock; do not overwrite
-			end
-			return payload
-		end)
-	end)
-end
-
----------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
-local TIER_COLORS = {
-	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
-	-- part-built. Starter gun is now teal/orange like the brand.
-	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
-	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
-}
-local NOZZLE_TIP_COLORS = {
-	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
-	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
-}
-
-local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
-	local p = Instance.new("Part")
-	if name then p.Name = name end
-	p.Size = size
-	p.CFrame = offset
-	p.Color = color
-	p.Material = material
-	p.Anchored = false
-	p.CanCollide = false
-	p.CanQuery = false
-	p.Massless = true
-	if shape then p.Shape = shape end
-	if mesh then
-		-- never assign an invalid MeshType (there is no Cone member);
-		-- anything unrecognised falls back to Cylinder
-		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
-			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
-			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
-			or mesh == Enum.MeshType.FileMesh
-		local m = Instance.new("SpecialMesh")
-		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
-		m.Parent = p
-	end
-	p.Parent = tool
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = p
-	weld.Parent = p
-	return p
-end
-
-local function giveTool(player)
-	local d = playerData[player]
-	if not d then return end
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack then return end
-	-- Preserve equipped state: buying / switching nozzle used to dump
-	-- the wand back in the backpack, forcing a re-equip every time.
-	local wasEquipped = player.Character
-		and player.Character:FindFirstChild("PressureWand") ~= nil
-	for _, loc in ipairs({ backpack, player.Character }) do
-		if loc then
-			local old = loc:FindFirstChild("PressureWand")
-			if old then old:Destroy() end
-		end
-	end
-	local tier = d.tiers.pressure
-	local color = TIER_COLORS[tier]
-	local tool = Instance.new("Tool")
-	tool.Name = "PressureWand"
-	tool.ToolTip = "Pressure Wand - hold click and aim"
-	tool.RequiresHandle = true
-	tool.CanBeDropped = false
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.45, 1.7, 0.45)
-	handle.Color = C.black
-	handle.Material = Enum.Material.Rubber
-	handle.Anchored = false
-	handle.CanCollide = false
-	handle.CanQuery = false
-	handle.Massless = true
-	handle.Parent = tool
-	-- PRESSURE GUN (Bobby 2026-12-31: "add a pressure washing gun...
-	-- make the water come from the pressure washer nozzle"). Modeled
-	-- gun: ribbed grip, trigger + guard, pump body w/ vents + gauge,
-	-- fore-grip, shrouded lance, nozzle head per type, hose inlet at
-	-- the grip base. The NozzleTip attachment sits EXACTLY at the
-	-- nozzle face; the client stream/particles originate there (the
-	-- old fallback origin was handle + LookVector*1.4, i.e. inside
-	-- the barrel near the hand). Water rate/mask math untouched.
-	local barrelLen = 2.6 + tier * 0.55
-	local tipColor = NOZZLE_TIP_COLORS[d.nozzle] or NOZZLE_TIP_COLORS.fan
-	local darkMetal = Color3.fromRGB(52, 56, 64)
-	-- grip ribs + pommel + hose inlet coupler at grip base
-	for i = 0, 2 do
-		toolPart(tool, handle, Vector3.new(0.56, 0.16, 0.56),
-			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
-	end
-	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
-		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
-	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
-		* CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
-	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
-		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
-		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
-	-- pump body + top rail + side panels/vents
-	toolPart(tool, handle, Vector3.new(0.85 + tier * 0.12, 1.1, 2.1), CFrame.new(0, 1.05, -0.55),
-		color, Enum.Material.Metal, nil, nil, "GunBody")
-	toolPart(tool, handle, Vector3.new(0.4, 0.22, 1.9), CFrame.new(0, 1.7, -0.55),
-		darkMetal, Enum.Material.Metal, nil, nil, "TopRail")
-	for _, sx in ipairs({ -1, 1 }) do
-		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
-			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
-			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
-		for v = 0, 2 do
-			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
-				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
-				C.black, Enum.Material.SmoothPlastic, nil, nil, "Vent")
-		end
-	end
-	-- trigger + guard (in front of the grip, under the body)
-	toolPart(tool, handle, Vector3.new(0.16, 0.85, 0.3),
-		CFrame.new(0, 0.42, -0.52) * CFrame.Angles(math.rad(-18), 0, 0),
-		C.red, Enum.Material.SmoothPlastic, nil, nil, "Trigger")
-	toolPart(tool, handle, Vector3.new(0.14, 0.14, 1.05), CFrame.new(0, 0.02, -0.55),
-		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuard")
-	toolPart(tool, handle, Vector3.new(0.14, 0.62, 0.14),
-		CFrame.new(0, 0.28, -1.02) * CFrame.Angles(math.rad(16), 0, 0),
-		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuardFront")
-	-- detergent/foam canister under the body (foam = bigger, white)
-	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
-		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
-		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
-		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
-	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
-		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
-		darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BottleCap")
-	-- fore-grip under the lance root
-	toolPart(tool, handle, Vector3.new(0.42, 1.15, 0.42),
-		CFrame.new(0, 0.62, -1.95) * CFrame.Angles(math.rad(14), 0, 0),
-		C.black, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "ForeGrip")
-	toolPart(tool, handle, Vector3.new(0.5, 0.35, 0.7), CFrame.new(0, 1.18, -1.9),
-		darkMetal, Enum.Material.Metal, nil, nil, "ForeGripMount")
-	-- shrouded lance: fat shroud at root, slim lance to the nozzle
-	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
-		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
-		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "LanceShroud")
-	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
-		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
-	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
-	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
-		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
-	for i = 0, 1 do -- muzzle rings
-		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
-			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "MuzzleRing")
-	end
-	-- nozzle head per type; tipZ = exact water origin (handle-local)
-	local tipZ = -2.05 - barrelLen
-	if d.nozzle == "jet" then -- long narrow cone + pinhole face
-		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
-			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
-			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
-		tipZ = -2.55 - barrelLen
-	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
-		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
-			CFrame.new(0, 1.25, -1.95 - barrelLen),
-			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
-		for _, a in ipairs({ 35, 155, 275 }) do
-			local rad = math.rad(a)
-			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
-				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
-					* CFrame.Angles(math.rad(-90), 0, rad),
-				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
-		end
-		tipZ = -2.5 - barrelLen
-	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
-		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
-			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
-		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
-			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
-		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
-			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
-		tipZ = -2.75 - barrelLen
-	else -- fan: flat wide wedge tip (fan spray reads from the shape)
-		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
-			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
-		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
-			CFrame.new(0, 1.25, -2.25 - barrelLen),
-			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
-		fan.Shape = Enum.PartType.Block
-		tipZ = -2.7 - barrelLen
-	end
-	-- THE origin: client stream + particles start exactly here
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "NozzleTip"
-	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
-	tipAtt.Parent = handle
-	local inletAtt = Instance.new("Attachment")
-	inletAtt.Name = "HoseInlet"
-	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
-	inletAtt.Parent = handle
-	if tier >= 2 then -- side pressure tanks appear from tier 2
-		for _, sx in ipairs({ -0.78, 0.78 }) do
+ -0.78, 0.78 }) do
 			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
 				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
 				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
@@ -2030,4 +1794,162 @@ local function posePerson(npc, rootCF, t, pose)
 		P_.hairSideL.CFrame = headCF * CFrame.new(-0.58 * s, drop * s, 0.08 * s)
 		P_.hairSideR.CFrame = headCF * CFrame.new(0.58 * s, drop * s, 0.08 * s)
 	end
-	if P_.glasses then P_.glasses.CFrame = headCF * CFrame.new(0, 0.14 * s, -0.
+	if P_.glasses then P_.glasses.CFrame = headCF * CFrame.new(0, 0.14 * s, -0.6 * s) end
+	if P_.hair then
+		local style = npc.opts.hairStyle
+		if style == "hat" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.55 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.85 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
+		elseif style == "cap" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.42 * s, 0.06 * s)
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.34 * s, -0.85 * s) * CFrame.Angles(math.rad(-8), 0, 0)
+		elseif style == "mohawk" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.85 * s, 0)
+		else
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.4 * s, 0.1 * s)
+			if P_.hairExtra then
+				if style == "long" then
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, -0.55 * s, 0.52 * s)
+				else -- bun
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.78 * s, 0.42 * s)
+				end
+			end
+		end
+	end
+end
+
+local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Color3.fromRGB(198, 140, 100),
+	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
+
+-- The cast
+local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
+	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
+	hairStyle = "short", apron = true, glasses = true })
+local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
+local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
+	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
+	hairStyle = "mohawk", scale = 0.72 })
+local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
+	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
+local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
+	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
+local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
+	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
+local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
+	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
+local boardCrew = makePerson("BoardCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
+	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
+CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
+	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
+local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
+	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
+-- v6: one homeowner per PRIVATE SITE, spawned with the instance and
+-- torn down with it. Looks per job; pos/hint come from the template.
+local HOMEOWNER_LOOKS = {
+	maple_house = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
+		pants = Color3.fromRGB(90, 100, 120), hairColor = Color3.fromRGB(90, 60, 36),
+		hairStyle = "cap", hatColor = Color3.fromRGB(40, 90, 60) },
+	blue_house = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
+		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short" },
+	brick_pool = { character = "Char_HomeownerWoman", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
+		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true },
+	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
+		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun" },
+	mansion_estate = { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
+		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
+		hairStyle = "greybun", glasses = true },
+	storefront_plaza = { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
+		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
+		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true },
+	farm = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
+		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
+		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60) },
+}
+local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
+	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
+
+-- Called by buildSiteInstance while world/OFF point at the site, so
+-- the model + talk prompt land in the site folder (owner-validated).
+-- WAVE2 homeowner personality lines by job type: {near, 30%, 65%, 90%}
+local HOMEOWNER_LINES = {
+	maple_house = { "Mind the flower beds!", "The siding's waking up...", "Wow, look at that shine!", "Nearly perfect -- porch lemonade's on me!" },
+	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
+	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
+	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had chrome.", "Showroom fresh. Both of them!" },
+	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radiant, darling.", "The estate has not gleamed like this since '98." },
+	storefront_plaza = { "Inspector comes Monday -- no pressure!", "Lot lines are showing again.", "Customers will think we remodeled.", "Health inspector? Bring him on!" },
+	farm = { "Mind the hens, they mind you.", "Barn's red again under there!", "Silo shines clear to the road.", "Finest-looking farm in the county!" },
+	_quick = { "Mind the flower beds!", "Getting there...", "Wow, look at that shine!", "Nearly perfect!" },
+}
+spawnSiteHomeowner = function(instance)
+	local site = instance.template.site
+	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
+	local person = makePerson("Homeowner_" .. instance.id, look)
+	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
+	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
+	instance.homeownerEntry = entry
+	table.insert(siteHomeowners, entry)
+	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
+	local hint = site.hint
+	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
+		"Talk", "Homeowner", function(player)
+			if toast then toast(player, hint) end
+		end)
+end
+
+-- Dog (animated with the walker)
+local dog = { parts = {} }
+do
+	local m = model(world, "NPC_Dog")
+	dog.model = m
+	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
+	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
+	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
+	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
+	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
+	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
+	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
+	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
+	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
+	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
+		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
+	end
+	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
+end
+
+-- Bike for the kid
+local bike = { parts = {} }
+do
+	local m = model(world, "NPC_Bike")
+	bike.model = m
+	local frameC = Color3.fromRGB(220, 60, 60)
+	for _, w in ipairs({ "wheelF", "wheelR" }) do
+		bike.parts[w] = npcPart(m, Vector3.new(0.22, 2.5, 2.5), C.black, Enum.Material.Rubber, Enum.PartType.Cylinder)
+		bike.parts[w .. "Hub"] = npcPart(m, Vector3.new(0.3, 0.55, 0.55), C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
+		bike.parts[w .. "Spoke"] = npcPart(m, Vector3.new(0.12, 2.3, 0.16), C.metal, Enum.Material.Metal)
+	end
+	bike.parts.frame = npcPart(m, Vector3.new(0.24, 0.24, 3.1), frameC, Enum.Material.Metal)
+	bike.parts.seatPost = npcPart(m, Vector3.new(0.2, 1.5, 0.2), C.metal, Enum.Material.Metal)
+	bike.parts.seat = npcPart(m, Vector3.new(0.75, 0.28, 1.15), C.black, Enum.Material.SmoothPlastic)
+	bike.parts.bars = npcPart(m, Vector3.new(1.9, 0.2, 0.2), C.metal, Enum.Material.Metal)
+	bike.parts.fork = npcPart(m, Vector3.new(0.2, 2.2, 0.2), frameC, Enum.Material.Metal)
+end
+
+-- Rocking chair + cane for the porch sitter; mail bag; homeowner mug; ball
+local props = {}
+do
+	local m = model(world, "NPC_Props")
+	props.chairSeat = npcPart(m, Vector3.new(2.4, 0.3, 2.2), C.wood, Enum.Material.WoodPlanks)
+	props.chairBack = npcPart(m, Vector3.new(2.4, 3.0, 0.28), C.wood, Enum.Material.WoodPlanks)
+	props.chairLegL = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
+	props.chairLegR = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
+	props.cane = npcPart(m, Vector3.new(0.14, 3.6, 0.14), C.woodDark, Enum.Material.Wood)
+	props.mailBag = npcPart(m, Vector3.new(1.5, 1.7, 0.7), Color3.fromRGB(70, 90, 140), Enum.Material.Fabric)
+	props.mug = npcPart(m, Vector3.new(0.55, 0.65, 0.55), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	props.ball = npcPart(m, Vector3.new(

@@ -1,175 +1,4 @@
-.fence),
-		S("Sides", C(aGarage + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
-		-- BACKYARD: full back wall, back roof slope, patio, garage back
-		-- wall, retaining wall, back + side fences inside AND outside
-		S("Backyard", C(0, 7.4, -spec.d / 2 - 0.3), 29, 12.4, backFace, W.backWall),
-		S("Backyard", C(0, 17.8, -7.05), 30, 10.5, "up", W.roof, nil, { deg = -fz * 25.6, upZ = fz }),
-		S("Backyard", C(pat.a, 0.7, pat.b), pat.w - 1, pat.h - 1, "up", W.patio),
-		S("Backyard", C(gs * 23.5, 5.2, -10.3), 16, 8.6, backFace, W.sideWall),
-		S("Backyard", C(gs * 6, 1.0, -34.0), 44, 1.7, frontFace, W.shed, 1.5),
-		S("Backyard", C(gs * 6, 2.2, -35.7), 54, 3.2, frontFace, W.fence),
-		S("Backyard", C(gs * 6, 2.2, -36.3), 54, 3.2, backFace, W.fence),
-		S("Backyard", C(aFree + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
-		S("Backyard", C(aGarage - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
-		-- EXTRAS: shed front/inner side/back/roof, mailbox, bin pad
-		S("Extras", C(gs * 29, 4.2, -24.2), 10, 7, frontFace, W.shed),
-		S("Extras", C(gs * 23.2, 4.2, -29), 8, 7, freeFace, W.shed),
-		S("Extras", C(gs * 29, 4.2, -33.8), 10, 7, backFace, W.shed),
-		S("Extras", C(gs * 29, 9.2, -29), 11, 9.5, "up", W.roof),
-		S("Extras", { spec.cx + 12, 3.5, spec.cz + fz * 38 }, 2.4, 1.8, frontFace, W.shed, 0.9),
-		S("Extras", C(gs * 34, 0.46, 6), 4, 6.4, "up", W.drive, 1.6),
-	}
-	-- front fence inside + outside faces, and sidewalk + curb strips in
-	-- front of the lot: segmented around the driveway/walkway gaps so no
-	-- dirt floats across the openings.
-	local function frontSegments(zone, y, b, h, facing, weights, spacing, gaps)
-		local sorted = {}
-		for _, g in ipairs(gaps) do table.insert(sorted, g) end
-		table.sort(sorted, function(p, q) return p[1] < q[1] end)
-		local cursor = aMin
-		local function emit(a1, a2)
-			if a2 - a1 >= 3 then
-				table.insert(surfs, S(zone, C((a1 + a2) / 2, y, b), a2 - a1, h, facing, weights, spacing))
-			end
-		end
-		for _, gap in ipairs(sorted) do
-			emit(cursor, gap[1])
-			cursor = math.max(cursor, gap[2])
-		end
-		emit(cursor, aMax)
-	end
-	local fenceGaps = { { doorA - 3.2, doorA + 3.2 }, { driveA - 7.2, driveA + 7.2 } }
-	frontSegments("Front", 2.2, 31.7, 3.2, backFace, W.fence, nil, fenceGaps)
-	frontSegments("Front", 2.2, 32.3, 3.2, frontFace, W.fence, nil, fenceGaps)
-	local walkGaps = { { doorA - 2.4, doorA + 2.4 }, { driveA - 7, driveA + 7 } }
-	frontSegments("Front", 0.52, 41.5, 5.2, "up", W.walk, nil, walkGaps)
-	frontSegments("Front", 0.8, 45.4, 1.1, "up", W.walk, 1.3, walkGaps)
-	if spec.porch then
-		table.insert(surfs, S("Front", C(-gs * 3.75, 1.44, spec.d / 2 + 3.2), 17.6, 5.6, "up", W.patio))
-	else
-		table.insert(surfs, S("Front", C(doorA, 0.74, 16.5), 14, 5.5, "up", W.patio))
-	end
-	-- v9 interiors: garage lean-to bay floor + tool-wall panel +
-	-- patio-room side deck strip (geometry in buildHouseInteriorV9)
-	table.insert(surfs, S("Extras", C(gs * 23.5, 0.72, -16), 15.5, 9.5, "up", W.drive, 1.9))
-	table.insert(surfs, S("Extras", C(gs * 23.5, 3.6, -11.05), 12, 3.8, backFace, W.shed, 1.7))
-	table.insert(surfs, S("Extras", C(pat.a + gs * (pat.w / 2 + 2.2), 0.76, pat.b), 4.2, pat.h - 1.2, "up", W.patio, 1.7))
-	if spec.kind == "dog_garden" then
-		table.insert(surfs, S("Backyard", C(gs * 15, 0.4, -26.5), 20, 3, "up", W.walk))
-		table.insert(surfs, S("Backyard", C(-gs * 17, 0.32, -25.5), 13, 6, "up", W.walk))
-		table.insert(surfs, S("Extras", C(-gs * 17, 2.0, -27.2), 5, 3.4, frontFace, W.shed, 1.4))
-		table.insert(surfs, S("Extras", C(-gs * 17, 4.95, -30), 5, 4.6, "up", W.roof, 1.4))
-		for i = 0, 2 do -- raised garden bed fronts
-			table.insert(surfs, S("Extras", C(gs * (8 + i * 7), 0.9, -29.0), 5.4, 1.4, frontFace, W.shed, 1.2))
-		end
-		table.insert(surfs, S("Extras", C(-gs * 14, 3.85, 26), 3.6, 3.6, "up", W.backWall, 1.2))
-	elseif spec.kind == "court" then
-		table.insert(surfs, S("Backyard", C(-gs * 13, 0.54, -28), 21, 14, "up", W.flat))
-		table.insert(surfs, S("Extras", C(gs * 17, 2.98, -32), 8.6, 8.6, "up", W.patio, 1.7))
-		table.insert(surfs, S("Extras", C(-gs * 13, 12.6, -32), 5.2, 3.4, frontFace, W.upper, 1.4))
-	elseif spec.kind == "pool" then
-		local pa, pb = -gs * 14, -27
-		table.insert(surfs, S("Backyard", C(pa, 0.66, pb - 7.2), 21, 2.2, "up", W.patio))
-		table.insert(surfs, S("Backyard", C(pa, 0.66, pb + 7.2), 21, 2.2, "up", W.patio))
-		table.insert(surfs, S("Backyard", C(pa - 9.9, 0.66, pb), 2.2, 11, "up", W.patio))
-		table.insert(surfs, S("Backyard", C(pa + 9.9, 0.66, pb), 2.2, 11, "up", W.patio))
-		-- pool inner walls above the waterline
-		table.insert(surfs, S("Backyard", C(pa, 1.05, pb - 5.9), 17, 0.9, frontFace, W.backWall, 1.3))
-		table.insert(surfs, S("Backyard", C(pa, 1.05, pb + 5.9), 17, 0.9, backFace, W.backWall, 1.3))
-		table.insert(surfs, S("Backyard", C(pa - 8.9, 1.05, pb), 11, 0.9, garageFace, W.backWall, 1.3))
-		table.insert(surfs, S("Backyard", C(pa + 8.9, 1.05, pb), 11, 0.9, freeFace, W.backWall, 1.3))
-		table.insert(surfs, S("Extras", C(pa, 1.18, pb - 7.4), 24, 1.1, "up", W.backWall, 1.4))
-		table.insert(surfs, S("Extras", C(pa, 1.18, pb + 7.4), 24, 1.1, "up", W.backWall, 1.4))
-		table.insert(surfs, S("Extras", C(pa, 3.34, pb - 7.6), 2.2, 5.4, "up", W.patio, 1.4))
-	elseif spec.kind == "greenhouse" then
-		local ga = -gs * 15
-		table.insert(surfs, S("Backyard", C(ga, 4.4, -22.8), 13.6, 7.6, frontFace, W.backWall))
-		table.insert(surfs, S("Backyard", C(ga, 4.4, -33.2), 13.6, 7.6, backFace, W.backWall))
-		table.insert(surfs, S("Backyard", C(ga - 7.3, 4.4, -28), 9.6, 7.6, "west", W.backWall))
-		table.insert(surfs, S("Backyard", C(ga + 7.3, 4.4, -28), 9.6, 7.6, "east", W.backWall))
-		table.insert(surfs, S("Backyard", C(ga, 10.7, -25.3), 13.6, 4.8, "up", W.roof, nil,
-			{ deg = fz * 32, upZ = -fz }))
-		table.insert(surfs, S("Backyard", C(ga, 10.7, -30.7), 13.6, 4.8, "up", W.roof, nil,
-			{ deg = -fz * 32, upZ = fz }))
-		table.insert(surfs, S("Backyard", C(gs * 12, 0.4, -28), 16, 3, "up", W.walk))
-		table.insert(surfs, S("Extras", C(-gs * 14, 3.85, 26), 3.6, 3.6, "up", W.backWall, 1.2))
-		-- the two cars on the driveway (template-local coords)
-		table.insert(surfs, S("Extras", { -4.5, 5.46, -33.6 }, 5, 6, "up", W.shed, 1.55))
-		table.insert(surfs, S("Extras", { -4.5, 5.46, -20.1 }, 5, 6, "up", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -7.68, 2.2, -33 }, 11, 2.2, "west", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -1.32, 2.2, -33 }, 11, 2.2, "east", W.garageDoor, 1.55))
-		table.insert(surfs, S("Extras", { -7.68, 2.2, -19.5 }, 11, 2.2, "west", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -1.32, 2.2, -19.5 }, 11, 2.2, "east", W.garageDoor, 1.55))
-	end
-	return surfs
-end
-
-local JOB_DEFS = {
-	{ id = "maple_house", tier = "big", name = "Maple House - Whole Property", level = 1, pay = 1400, gearFactor = 1.0,
-		sizeLabel = "Full house", signPos = { -104, 20 }, signYaw = 0,
-		bonusText = "Homeowner bonus: get the Extras (dog house, garden beds, bird bath, shed, mailbox, garage bay + patio deck) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.maple) },
-	{ id = "blue_house", tier = "big", name = "Blue House - Whole Property", level = 2, pay = 1700, gearFactor = 1.0,
-		sizeLabel = "Full house", signPos = { -72, -20 }, signYaw = 180,
-		bonusText = "Homeowner bonus: get the Extras (trampoline, backboard, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.blue) },
-	{ id = "brick_pool", tier = "big", name = "Brick House & Pool", level = 4, pay = 2100, gearFactor = 1.0,
-		sizeLabel = "Full house + pool", signPos = { -44, 20 }, signYaw = 0,
-		bonusText = "Homeowner bonus: get the Extras (pool coping, diving board, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.brick) },
-	{ id = "green_cars", tier = "big", name = "Green House & Two Cars", level = 5, pay = 2400, gearFactor = 1.0,
-		sizeLabel = "Full house + cars", signPos = { 5, -20 }, signYaw = 180,
-		bonusText = "Homeowner bonus: get the Extras (both cars, bird bath, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.green) },
-	{ id = "mansion_estate", tier = "big", name = "Mansion Estate", level = 7, pay = 6000, gearFactor = 1.44,
-		sizeLabel = "Estate", signPos = { 128, 20 }, signYaw = 0,
-		bonusText = "Estate bonus: get the Extras (fountain, gazebo, coping, mailbox, conservatory + carriage bay) 80% clean for +15% pay!",
-		surfaces = {
-			S("Front", { 133, 0.4, 29 }, 16, 15, "up", W.flat, 2.25),
-			S("Front", { 169, 0.4, 29 }, 16, 15, "up", W.flat, 2.25),
-			S("Front", { 151, 0.4, 21.5 }, 38, 3, "up", W.flat, 2.25),
-			S("Front", { 121.5, 0.42, 33 }, 12.5, 24, "up", W.drive, 2.25),
-			S("Front", { 160, 0.46, 32 }, 4, 22, "up", W.walk, 2.25),
-			S("Front", { 155, 1.44, 41.8 }, 23, 5.6, "up", W.patio, 2.25),
-			S("Front", { 150, 10, 44.7 }, 36, 15, "north", W.frontWall, 2.25),
-			S("Front", { 121.5, 4.6, 45.8 }, 12.5, 8, "north", W.garageDoor, 2.25),
-			S("Sides", { 170.3, 10, 60 }, 26, 15, "east", W.sideWall, 2.25),
-			S("Sides", { 112.7, 4.8, 59 }, 24, 8, "west", W.sideWall, 2.25),
-			S("Sides", { 175.5, 0.5, 60 }, 5.4, 58, "up", W.walk, 2.25),
-			S("Sides", { 110.5, 0.5, 60 }, 4.4, 58, "up", W.walk, 2.25),
-			S("Backyard", { 150, 10, 75.3 }, 36, 15, "south", W.backWall, 2.25),
-			S("Backyard", { 150, 0.74, 82 }, 42, 11.5, "up", W.patio, 2.25),
-			S("Backyard", { 162, 0.66, 90.6 }, 29, 3, "up", W.patio, 2.25),
-			S("Backyard", { 162, 0.66, 105.4 }, 29, 3, "up", W.patio, 2.25),
-			S("Backyard", { 149.2, 0.66, 98 }, 3, 13, "up", W.patio, 2.25),
-			S("Backyard", { 174.8, 0.66, 98 }, 3, 13, "up", W.patio, 2.25),
-			S("Backyard", { 122, 0.54, 90 }, 4.4, 20, "up", W.walk, 2.25),
-			S("Backyard", { 150, 0.54, 90 }, 34, 4.4, "up", W.walk, 2.25),
-			S("Backyard", { 145, 3, 111.7 }, 68, 5, "north", W.fence, 2.25),
-			S("Backyard", { 181.7, 3, 82 }, 52, 5, "west", W.fence, 2.25),
-			S("Backyard", { 108.3, 3, 95 }, 30, 5, "east", W.fence, 2.25),
-			S("Extras", { 151, 1.85, 29 }, 10, 10, "up", W.backWall, 1.8),
-			S("Extras", { 122, 0.75, 98 }, 13, 13, "up", W.patio, 1.9),
-			S("Extras", { 166, 3.5, 20 }, 2.4, 1.8, "north", W.shed, 0.9),
-			S("Extras", { 162, 3.34, 89.2 }, 2.4, 5.6, "up", W.patio, 1.4),
-			S("Extras", { 162, 1.2, 90.6 }, 24.6, 1.1, "up", W.backWall, 1.5),
-			S("Extras", { 162, 1.2, 105.4 }, 24.6, 1.1, "up", W.backWall, 1.5),
-			S("Backyard", { 162, 1.05, 91.6 }, 23, 0.9, "north", W.backWall, 1.3),
-			S("Backyard", { 162, 1.05, 104.4 }, 23, 0.9, "south", W.backWall, 1.3),
-			S("Backyard", { 149.8, 1.05, 98 }, 13, 0.9, "west", W.backWall, 1.3),
-			S("Backyard", { 174.2, 1.05, 98 }, 13, 0.9, "east", W.backWall, 1.3),
-			-- fence outside faces + sidewalk/curb in front of the estate
-			S("Backyard", { 145, 2.8, 112.3 }, 68, 4.4, "south", W.fence, 2.25),
-			S("Sides", { 182.3, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
-			S("Sides", { 107.7, 2.8, 90 }, 44, 4.4, "west", W.fence, 2.25),
-			S("Front", { 143, 0.52, 16.5 }, 29, 5.2, "up", W.walk, 2.25),
-			S("Front", { 172, 0.52, 16.5 }, 19.6, 5.2, "up", W.walk, 2.25),
-			S("Front", { 143, 0.8, 12.6 }, 29, 1.1, "up", W.walk, 1.3),
-			S("Front", { 172, 0.8, 12.6 }, 19.6, 1.1, "up", W.walk, 1.3),
-			S("Extras", { 151, 1.2, 22.6 }, 12, 1.4, "north", W.backWall, 1.3),
-			-- v9 conservatory floor + carriage bay floor (interiors)
-			S("Extras", { 163, 0.95, 82 }, 13.5, 11.5, "up", W.patio, 1.9),
-			S("Extras", { 110, 0.72, 50 }, 11.5, 11.5, "up", W.drive, 1.9),
+("Extras", { 110, 0.72, 50 }, 11.5, 11.5, "up", W.drive, 1.9),
 			-- roof slopes + gables + garage roof (estate scaffold roof prompt)
 			S("Roofline", { 150, 25.8, 52.1 }, 38, 12, "up", W.roof, 2.25, { deg = -28.5, upZ = 1 }),
 			S("Roofline", { 150, 25.8, 67.9 }, 38, 12, "up", W.roof, 2.25, { deg = 28.5, upZ = -1 }),
@@ -1764,4 +1593,240 @@ local function loadData(player)
 		local ts = tonumber(saved.settings.textScale)
 		d.settings.textScale = (ts and ts == ts) and math.clamp(ts, 0.85, 1.45) or 1
 		d.settings.reducedMotion = saved.settings.reducedMotion == true
-		d.s
+		d.settings.colorblind = saved.settings.colorblind == true
+		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
+			and saved.settings.promptKey or "E"
+	end
+	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
+	d.bestPct = sane(saved.bestPct, 0, 100, 0)
+	d.savedJob = validateSavedJob(saved.savedJob)
+	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	d.tank = tankMax(d)
+	return d
+end
+
+local function saveData(player, releasing)
+	local d = playerData[player]
+	if not d or not d.canSave or not store then return end
+	refreshSavedJob(player) -- persist in-progress job with every save
+	d.lastProgressSave = os.clock()
+	d.progressSavePending = false
+	local key = "Player_" .. player.UserId
+	local payload = serialize(d, releasing)
+	pcall(function()
+		store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- another session took the lock; do not overwrite
+			end
+			return payload
+		end)
+	end)
+end
+
+---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
+local TIER_COLORS = {
+	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
+	-- part-built. Starter gun is now teal/orange like the brand.
+	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
+	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
+}
+local NOZZLE_TIP_COLORS = {
+	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
+	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
+}
+
+local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
+	local p = Instance.new("Part")
+	if name then p.Name = name end
+	p.Size = size
+	p.CFrame = offset
+	p.Color = color
+	p.Material = material
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Massless = true
+	if shape then p.Shape = shape end
+	if mesh then
+		-- never assign an invalid MeshType (there is no Cone member);
+		-- anything unrecognised falls back to Cylinder
+		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
+			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
+			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
+			or mesh == Enum.MeshType.FileMesh
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
+		m.Parent = p
+	end
+	p.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+local function giveTool(player)
+	local d = playerData[player]
+	if not d then return end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	-- Preserve equipped state: buying / switching nozzle used to dump
+	-- the wand back in the backpack, forcing a re-equip every time.
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("PressureWand") ~= nil
+	for _, loc in ipairs({ backpack, player.Character }) do
+		if loc then
+			local old = loc:FindFirstChild("PressureWand")
+			if old then old:Destroy() end
+		end
+	end
+	local tier = d.tiers.pressure
+	local color = TIER_COLORS[tier]
+	local tool = Instance.new("Tool")
+	tool.Name = "PressureWand"
+	tool.ToolTip = "Pressure Wand - hold click and aim"
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.45, 1.7, 0.45)
+	handle.Color = C.black
+	handle.Material = Enum.Material.Rubber
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+	-- PRESSURE GUN (Bobby 2026-12-31: "add a pressure washing gun...
+	-- make the water come from the pressure washer nozzle"). Modeled
+	-- gun: ribbed grip, trigger + guard, pump body w/ vents + gauge,
+	-- fore-grip, shrouded lance, nozzle head per type, hose inlet at
+	-- the grip base. The NozzleTip attachment sits EXACTLY at the
+	-- nozzle face; the client stream/particles originate there (the
+	-- old fallback origin was handle + LookVector*1.4, i.e. inside
+	-- the barrel near the hand). Water rate/mask math untouched.
+	local barrelLen = 2.6 + tier * 0.55
+	local tipColor = NOZZLE_TIP_COLORS[d.nozzle] or NOZZLE_TIP_COLORS.fan
+	local darkMetal = Color3.fromRGB(52, 56, 64)
+	-- grip ribs + pommel + hose inlet coupler at grip base
+	for i = 0, 2 do
+		toolPart(tool, handle, Vector3.new(0.56, 0.16, 0.56),
+			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
+	end
+	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
+		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
+	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
+		* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
+	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
+		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
+		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
+	-- pump body + top rail + side panels/vents
+	toolPart(tool, handle, Vector3.new(0.85 + tier * 0.12, 1.1, 2.1), CFrame.new(0, 1.05, -0.55),
+		color, Enum.Material.Metal, nil, nil, "GunBody")
+	toolPart(tool, handle, Vector3.new(0.4, 0.22, 1.9), CFrame.new(0, 1.7, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TopRail")
+	for _, sx in ipairs({ -1, 1 }) do
+		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
+			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
+			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
+		for v = 0, 2 do
+			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
+				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
+				C.black, Enum.Material.SmoothPlastic, nil, nil, "Vent")
+		end
+	end
+	-- trigger + guard (in front of the grip, under the body)
+	toolPart(tool, handle, Vector3.new(0.16, 0.85, 0.3),
+		CFrame.new(0, 0.42, -0.52) * CFrame.Angles(math.rad(-18), 0, 0),
+		C.red, Enum.Material.SmoothPlastic, nil, nil, "Trigger")
+	toolPart(tool, handle, Vector3.new(0.14, 0.14, 1.05), CFrame.new(0, 0.02, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuard")
+	toolPart(tool, handle, Vector3.new(0.14, 0.62, 0.14),
+		CFrame.new(0, 0.28, -1.02) * CFrame.Angles(math.rad(16), 0, 0),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuardFront")
+	-- detergent/foam canister under the body (foam = bigger, white)
+	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
+		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
+		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
+	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
+		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BottleCap")
+	-- fore-grip under the lance root
+	toolPart(tool, handle, Vector3.new(0.42, 1.15, 0.42),
+		CFrame.new(0, 0.62, -1.95) * CFrame.Angles(math.rad(14), 0, 0),
+		C.black, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "ForeGrip")
+	toolPart(tool, handle, Vector3.new(0.5, 0.35, 0.7), CFrame.new(0, 1.18, -1.9),
+		darkMetal, Enum.Material.Metal, nil, nil, "ForeGripMount")
+	-- shrouded lance: fat shroud at root, slim lance to the nozzle
+	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
+		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
+		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "LanceShroud")
+	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
+		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
+	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
+		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
+	for i = 0, 1 do -- muzzle rings
+		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
+			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "MuzzleRing")
+	end
+	-- nozzle head per type; tipZ = exact water origin (handle-local)
+	local tipZ = -2.05 - barrelLen
+	if d.nozzle == "jet" then -- long narrow cone + pinhole face
+		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
+			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
+			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
+		tipZ = -2.55 - barrelLen
+	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
+		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(0, 1.25, -1.95 - barrelLen),
+			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
+		for _, a in ipairs({ 35, 155, 275 }) do
+			local rad = math.rad(a)
+			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
+				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
+					* CFrame.Angles(math.rad(-90), 0, rad),
+				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
+		end
+		tipZ = -2.5 - barrelLen
+	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
+		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
+			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
+		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
+			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
+		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
+			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
+		tipZ = -2.75 - barrelLen
+	else -- fan: flat wide wedge tip (fan spray reads from the shape)
+		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
+			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
+		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
+			CFrame.new(0, 1.25, -2.25 - barrelLen),
+			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
+		fan.Shape = Enum.PartType.Block
+		tipZ = -2.7 - barrelLen
+	end
+	-- THE origin: client stream + particles start exactly here
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "NozzleTip"
+	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
+	tipAtt.Parent = handle
+	local inletAtt = Instance.new("Attachment")
+	inletAtt.Name = "HoseInlet"
+	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
+	inletAtt.Parent = handle
+	if tier >= 2 then -- side pressure tanks appear from tier 2
+		for _, sx in ipairs({
