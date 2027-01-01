@@ -1,4 +1,166 @@
-_INTERVAL -- send immediately on press
+lips, so mirror through
+			-- the screen centre before clamping or it points wrong.
+			x, y = vp.X - x, vp.Y - y
+			onScreen = false
+		end
+		if onScreen then
+			y = y - 46 -- float above the target, not covering it
+		end
+		-- Clamp inside the HUD-safe area: below objective+env stack
+		-- (declutter: markers never sit on the objective), above nozzle.
+		x = clamp(x, 64, math.max(64, vp.X - 64))
+		y = clamp(y, 168, math.max(168, vp.Y - 84))
+		-- De-overlap: the two hub pills never stack unreadably; the
+		-- second one placed steps down until clear of the first.
+		if V6._markerRect and pill ~= V6._markerPill
+			and math.abs(x - V6._markerRect[1]) < 112
+			and math.abs(y - V6._markerRect[2]) < 34 then
+			y = math.min(y + 36, math.max(168, vp.Y - 84))
+		end
+		V6._markerRect, V6._markerPill = { x, y }, pill
+		local scale = uiScale.Scale
+		if scale <= 0 then scale = 1 end
+		pill.Position = UDim2.fromOffset(x / scale, y / scale)
+		pill.BackgroundColor3 = color
+		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
+		if text.Text ~= shown then text.Text = shown end
+		pill.Visible = openPanel == nil
+	end
+
+	function V6.updateMarkers()
+		-- Glowing trail target. On site: nearest unfinished wash
+		-- surface/zone, never job.pos (the entry sign). At the hub:
+		-- unchanged, the job board. minDist: on site the next dirty
+		-- surface is often <16 studs away, so chevrons show from 7;
+		-- hub keeps the old 16.
+		if settings.TRAIL then
+			if atSite() then
+				local t = settings._nearestWashTarget
+					and settings._nearestWashTarget() or nil
+				settings.TRAIL.target = t and { t.x, t.z } or nil
+				settings.TRAIL.minDist = 7
+			else
+				local bp = nil
+				for _, j in ipairs(state.jobs or {}) do
+					if type(j.pos) == "table" then bp = j.pos break end
+				end
+				settings.TRAIL.target = bp and { bp.x, bp.z } or nil
+				settings.TRAIL.minDist = 16
+			end
+		end
+		if atSite() then
+			-- On site: no JOB distance marker, no BOARD marker.
+			-- Guidance is the trail/objective to remaining dirt;
+			-- nothing points back at the entry.
+			V6.jobMarker.Visible = false
+			V6.boardMarker.Visible = false
+			return
+		end
+		-- Hub (or location unknown): shop + board. Board position
+		-- comes from jobs[].pos (all rows point at the hub board),
+		-- falling back to hubPos, then job.pos (hub board while a
+		-- job is paused). No pos = no pill, never a guessed way.
+		if type(state.shopPos) == "table" then
+			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
+				state.shopPos.z, "SHOP", COL.cyan, 9)
+		else
+			V6.jobMarker.Visible = false
+		end
+		local boardPos = nil
+		for _, j in ipairs(state.jobs or {}) do
+			if type(j.pos) == "table" then boardPos = j.pos break end
+		end
+		if not boardPos and type(state.hubPos) == "table" then
+			boardPos = state.hubPos
+		end
+		if not boardPos and state.job and type(state.job.pos) == "table" then
+			boardPos = state.job.pos
+		end
+		if boardPos then
+			placeMarker(V6.boardMarker, V6.boardMarkerText, boardPos.x,
+				boardPos.z, "BOARD", COL.green, 9)
+		else
+			V6.boardMarker.Visible = false
+		end
+	end
+
+	-- Sprint: only touch WalkSpeed while Shift is held (or to undo
+	-- our own change), so server speeds are never fought.
+	local sprintManaged = false
+	function V6.updateSprint()
+		local hum = humanoid()
+		if not hum then return end
+		if V6.sprintHeld then
+			if hum.WalkSpeed ~= 26 then
+				pcall(function() hum.WalkSpeed = 26 end)
+			end
+			sprintManaged = true
+		elseif sprintManaged then
+			if hum.WalkSpeed ~= 16 then
+				pcall(function() hum.WalkSpeed = 16 end)
+			end
+			sprintManaged = false
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Spray input state
+----------------------------------------------------------------------
+
+local mouseHeld, touchHeld = false, false
+local spraying = false
+local lastAim = nil
+local sendAccumulator = 0
+local sprayTime = 0
+
+local function tryEquipWand()
+	local equipped = wandEquipped()
+	if equipped then return true end
+	local tool = wandInBackpack()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if tool and hum then
+		pcall(function() hum:EquipTool(tool) end)
+		return wandEquipped()
+	end
+	-- No wand anywhere: server may run wand-less; spraying still works
+	-- (FX falls back to the root part) rather than dead-ending the game.
+	return tool == nil
+end
+
+local function stopSpraying()
+	if spraying then
+		spraying = false
+		settings.R3.spraying = false
+		settings.R3.loopStop("verb")
+		settings.R3.play("verb", "stop")
+		-- Exactly one release message with the last aim point.
+		if lastAim then fire("SprayAim", lastAim, false) end
+	end
+	hideRig(localRig)
+end
+
+local function updateSprayHeld()
+	if state.truck and state.truck.driving then
+		mouseHeld, touchHeld = false, false
+		if spraying then stopSpraying() end
+		return
+	end
+	local want = mouseHeld or touchHeld
+	if want and not spraying then
+		if openPanel then return end
+		if not tryEquipWand() then
+			showToast("Equip your pressure wand first.")
+			mouseHeld, touchHeld = false, false
+			return
+		end
+		spraying = true
+		settings.R3.spraying = true
+		settings.R3.play("verb", "start")
+		settings.R3.loopStart("verb", "loop")
+		tutorialSprayed = true
+		sendAccumulator = SEND_INTERVAL -- send immediately on press
 	elseif not want and spraying then
 		stopSpraying()
 	end
@@ -1782,7 +1944,7 @@ end
 -- advances, wrapping), pulse in a wave travelling toward the target,
 -- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
 -- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
-settings.TRAIL = { chevrons = {}, target = nil, enabled = true }
+settings.TRAIL = { chevrons = {}, target = nil, enabled = true, minDist = 16 }
 settings.TRAIL.start = function()
 	local ws = game:GetService("Workspace")
 	local folder = Instance.new("Folder")
@@ -1829,7 +1991,7 @@ settings.TRAIL.start = function()
 					-- stream: each chevron advances toward the target
 					-- and wraps back near the player (flow, not blocks)
 					local step = 4 + ((i - 1 + flow) % 10) * 3.4
-					if dist > 16 and step < dist - 3 then
+					if dist > (settings.TRAIL.minDist or 16) and step < dist - 3 then
 						local t = step / dist
 						local bob = settings.reducedMotion and 0
 							or math.sin(now * 6 - i * 0.9) * 0.08
@@ -1842,8 +2004,23 @@ settings.TRAIL.start = function()
 						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
 						for side = -1, 1, 2 do
 							local b = bars[side]
+							-- ORIENTATION (verified by endpoints):
+							-- base = lookAt(pos, target), so local
+							-- -Z points AT the target, +Z back at
+							-- the player. Bar is 1.5 long in Z,
+							-- centre (side*0.52, 0, 0.32). Yaw
+							-- +side*42 swings the bar's +Z (rear)
+							-- end outward: right bar ends land at
+							-- ~(0.02,-0.24) tip, centre-front, and
+							-- ~(1.02,0.88) rear-right -- apex
+							-- toward the target, wings trailing.
+							-- The old -side*42 put the meeting
+							-- point at ~(0,0.88), i.e. the chevron
+							-- pointed BACK at the player (that
+							-- sign is only right when the base
+							-- orients +Z at the target, atan2-style).
 							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
-								* CFrame.Angles(0, math.rad(-side * 42), 0)
+								* CFrame.Angles(0, math.rad(side * 42), 0)
 							b.Transparency = transp
 						end
 					else
@@ -2132,108 +2309,4 @@ settings.TRAIL.start()
 		local function part(sx, sy, px, py, c, r, zz)
 			local f = mk("Frame", { Size = UDim2.new(sx, 0, sy, 0), Position = UDim2.new(px, 0, py, 0),
 				BackgroundColor3 = Color3.fromRGB(c[1], c[2], c[3]), BorderSizePixel = 0,
-				ZIndex = zz or ((z or 45) + 1) }, box)
-			corner(f, r or 99)
-			return f
-		end
-		part(0.86, 0.5, 0.07, 0.68, CFG.accent, 18)              -- shoulders / shirt
-		part(0.86, 0.14, 0.07, 0.68, CFG.accent2, 8)             -- collar stripe
-		part(0.52, 0.56, 0.24, 0.16, skin, 99)                   -- head
-		part(0.56, 0.24, 0.22, 0.10, hair, 99)                   -- hair cap
-		part(0.60, 0.10, 0.20, 0.24, CFG.accent2, 99)            -- cap brim band
-		part(0.09, 0.11, 0.36, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye L
-		part(0.09, 0.11, 0.56, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye R
-		part(0.13, 0.07, 0.30, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek L
-		part(0.13, 0.07, 0.59, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek R
-		local smile = part(0.24, 0.07, 0.39, 0.60, {120,60,50}, 99, (z or 45) + 2)
-		smile.Rotation = 0
-		return box
-	end
-	local function stars(parent, pos, n, px, z)
-		local s = ""
-		for i = 1, 5 do s ..= (i <= n and "★" or "☆") end
-		return txt(parent, s, UDim2.fromOffset(120, 24), pos, px or 18, GOLD, Enum.TextXAlignment.Left, z)
-	end
-	local function statBar(parent, labelText, frac, y, w, color, z)
-		txt(parent, labelText, UDim2.fromOffset(86, 18), UDim2.fromOffset(0, y), 12, INK, Enum.TextXAlignment.Left, z)
-		local back = mk("Frame", { Size = UDim2.fromOffset(w, 14), Position = UDim2.fromOffset(88, y + 2),
-			BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = z or 45 }, parent)
-		corner(back, 7); stroke(back, INK, 2)
-		local fill = mk("Frame", { Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0), Position = UDim2.fromOffset(0, 0),
-			BackgroundColor3 = color or GREEN, BorderSizePixel = 0, ZIndex = (z or 45) + 1 }, back)
-		corner(fill, 7)
-		return fill
-	end
-
-	-- root overlay (own UIScale: ultrawide capped, phone shrinks)
-	local root = mk("Frame", { Name = "WorkerE_Root", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
-		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, gui)
-	local uiScale = mk("UIScale", { Scale = 1 }, root)
-	local function fitScale()
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		-- design space 1280x720; cap growth on ultrawide, shrink on phone
-		-- DEEP4 BLOCKER FIX: root was NOT counter-scaled, so at any
-		-- viewport wider than 1280 (s>1) right/bottom-anchored cards
-		-- (objective, minimap, manage panel) slid off-screen -- the
-		-- same trap as Bobby's missing JOBS. Root Size=1/s makes the
-		-- scaled root exactly viewport-sized. Narrow screens scale
-		-- to a 700-unit design width (manage panel is 660 wide).
-		local s
-		if vp.X < 760 and vp.Y > vp.X then
-			s = clamp(vp.X / 700, 0.5, 0.85)
-		else
-			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
-		end
-		uiScale.Scale = s
-		root.Size = UDim2.fromScale(1 / s, 1 / s)
-		return vp, s
-	end
-	fitScale()
-
-	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
-	local objCard = chunky(root, UDim2.fromOffset(308, 128), UDim2.new(1, -328, 0, CFG.objY),
-		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
-	objCard.Name = "WorkerE_Objective"
-	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
-	local objDist = txt(objCard, "", UDim2.fromOffset(166, 24), UDim2.fromOffset(130, 6), 13,
-		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
-	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
-	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
-		Color3.fromRGB(205, 220, 245))
-	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(284, 10), Position = UDim2.fromOffset(12, 108),
-		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
-	corner(objBarBack, 5)
-	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
-		BorderSizePixel = 0, ZIndex = 45 }, objBarBack)
-	corner(objBar, 5)
-	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
-		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
-
-	-- ===== left icon rail =====
-	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
-	-- MAP/TALK/TRAIL. No JOBS button here: taking a job is only the
-	-- TAKE A JOB pill, top right. Each rail button is its own
-	-- silhouette (see btn art): figures / medal / folded map /
-	-- speech bubble / dotted trail.
-	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
-	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(68, 5 * 66),
-		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
-	local railBtns = {}
-	local function railBtn(i, labelText, color, color2, bw, bh)
-		local b = btn(rail, "", UDim2.fromOffset(bw or 62, bh or 62),
-			UDim2.fromOffset((68 - (bw or 62)) / 2, (i - 1) * 66 + (62 - (bh or 62)) / 2),
-			color, color2, 15, 41, labelText)
-		b.Name = "Rail_" .. labelText
-		txt(b, labelText, UDim2.fromOffset(bw or 62, 16), UDim2.fromOffset(0, (bh or 62) - 18),
-			11, WHITE, Enum.TextXAlignment.Center, 47)
-		railBtns[labelText] = b
-		return b
-	end
-	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 62, 62) -- WORKERS figures
-	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 62, 62) -- CAREER medal
-	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 64, 58) -- folded map
-	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 62, 58) -- speech bubble
-	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 62, 62) -- dotted trail
-	-- generated image icons over the drawn rail art (drawn = fallback)
-	if state._museIc
+				ZInd

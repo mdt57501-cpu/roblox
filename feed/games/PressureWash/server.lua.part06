@@ -1,112 +1,4 @@
-	v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
-		cleaned = cleaned,
-		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
-	}
-end
-
--- Snapshot the active job's cleaned patches into d.savedJob. Called by
--- saveData so every save path (5% trigger, zone complete, autosave,
--- PlayerRemoving, BindToClose, finish) persists current progress.
-local function refreshSavedJob(player)
-	local d = playerData[player]
-	if not d or not d.job then return end
-	local job = d.job
-	if job.owner ~= player then return end
-	local cleaned = {}
-	for i, patch in ipairs(job.dirt) do
-		if patch.hp <= 0 then table.insert(cleaned, i) end
-	end
-	-- Never overwrite a different job's saved progress with an untouched
-	-- job: the slot only changes hands once new progress exists.
-	if #cleaned == 0 and d.savedJob and d.savedJob.jobId ~= job.id then return end
-	if #cleaned == 0 then
-		if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
-		return
-	end
-	d.savedJob = {
-		v = CONFIG.SaveSurfaceVersion, jobId = job.id, dirtTotal = job.dirtTotal,
-		cleaned = cleaned,
-		bonusActive = job.bonusAnnounced,
-		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
-	}
-end
-
-local function loadData(player)
-	local d = defaultData()
-	playerData[player] = d
-	if not store then return d end
-	local key = "Player_" .. player.UserId
-	local ok, saved = pcall(function()
-		return store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.lock) == "table"
-				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
-				and os.time() - (old.lock.time or 0) < 180 then
-				return nil -- locked by another live session: abort, do not touch
-			end
-			local base = type(old) == "table" and old or {}
-			if game.JobId ~= "" then base.lock = { jobId = game.JobId, time = os.time() } end
-			return base
-		end)
-	end)
-	if not ok or saved == nil then
-		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
-		d.canSave = false
-		d.loaded = false
-		if ok and saved == nil then
-			task.delay(2, function()
-				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
-			end)
-		end
-		return d
-	end
-	d.canSave = true
-	d.loaded = true
-	-- WAVE3 save fuzz: finite-only, hard caps. NaN/inf/1e308 in a corrupt
-	-- or old save must never grant infinite money or hang addXP.
-	local function sane(v, lo, hi, fallback)
-		if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
-			return fallback
-		end
-		return math.clamp(v, lo, hi)
-	end
-	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
-	d.level = math.floor(sane(saved.level, 1, 99, 1))
-	d.xp = sane(saved.xp, 0, 5000, 0)
-	if type(saved.owned) == "table" then
-		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
-	end
-	if type(saved.tiers) == "table" then
-		d.tiers.pressure = math.floor(sane(saved.tiers.pressure, 0, #PRESSURE_PRICE, 0))
-		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
-		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
-	end
-	if type(saved.nozzle) == "string" and NOZZLES[saved.nozzle]
-		and (saved.nozzle == "fan" or d.owned[saved.nozzle]) then
-		d.nozzle = saved.nozzle
-	end
-	d.foamOn = saved.foamOn == true and d.owned.foam
-	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
-	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
-	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
-	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
-	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
-	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
-	d.weekDone = saved.weekDone == true
-	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
-	d.contractDone = saved.contractDone == true
-	if type(saved.settings) == "table" then
-		local v = tonumber(saved.settings.volume)
-		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
-		d.settings.muted = saved.settings.muted == true
-		d.settings.particles = saved.settings.particles ~= false
-		d.settings.shake = saved.settings.shake ~= false
-		d.settings.hints = saved.settings.hints ~= false
-		d.settings.detail = saved.settings.detail == "balanced" and "balanced" or "high"
-		-- round 8 a11y fuzz: whitelist/clamp, garbage -> defaults
-		local ts = tonumber(saved.settings.textScale)
-		d.settings.textScale = (ts and ts == ts) and math.clamp(ts, 0.85, 1.45) or 1
-		d.settings.reducedMotion = saved.settings.reducedMotion == true
-		d.settings.colorblind = saved.settings.colorblind == true
+ettings.colorblind = saved.settings.colorblind == true
 		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
 			and saved.settings.promptKey or "E"
 	end
@@ -2044,4 +1936,98 @@ local function posePerson(npc, rootCF, t, pose)
 		if pose.seated then ang = -1.35 + (pose.pedal and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
 		elseif pose.walkPhase then ang = math.sin(pose.walkPhase) * swing * sign
 		else ang = 0.03 * sign end
-		local hip = npc["h
+		local hip = npc["hip" .. side]
+		P_["leg" .. side].CFrame = limbCF(hip, ang, 0, 1.05 * s)
+		-- shoe follows leg end, kept flatter
+		local shoeCF = base * CFrame.new(hip) * CFrame.Angles(ang * 0.82, 0, 0) * CFrame.new(0, -2.18 * s, -0.18 * s)
+		P_["shoe" .. side].CFrame = shoeCF
+		if P_["sole" .. side] then P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.28 * s, 0) end
+		if P_["shin" .. side] then
+			P_["shin" .. side].CFrame = base * CFrame.new(hip) * CFrame.Angles(ang * 0.92, 0, 0)
+				* CFrame.new(0, -1.72 * s, 0)
+		end
+	end
+	-- torso stack
+	P_.torso.CFrame = base * CFrame.new(0, 3.35 * s, 0)
+	P_.stripe.CFrame = base * CFrame.new(0, 3.05 * s, 0)
+	P_.collar.CFrame = base * CFrame.new(0, 4.32 * s, 0)
+	if P_.jacketL then
+		P_.jacketL.CFrame = base * CFrame.new(-0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, 0.05)
+		P_.jacketR.CFrame = base * CFrame.new(0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, -0.05)
+		P_.belt.CFrame = base * CFrame.new(0, 2.42 * s, 0)
+		P_.buckle.CFrame = base * CFrame.new(0, 2.42 * s, -0.56 * s)
+		P_.pocket.CFrame = base * CFrame.new(-0.48 * s, 3.85 * s, -0.56 * s)
+	end
+	if P_.vest then
+		P_.vest.CFrame = base * CFrame.new(0, 3.55 * s, 0)
+		P_.vestStripe.CFrame = base * CFrame.new(0, 3.35 * s, 0)
+	end
+	if P_.scarf then
+		P_.scarf.CFrame = base * CFrame.new(0, 4.52 * s, 0)
+		P_.scarfTail.CFrame = base * CFrame.new(0.34 * s, 3.85 * s, -0.62 * s) * CFrame.Angles(0.08, 0, 0.1)
+	end
+	if P_.apron then
+		P_.apron.CFrame = base * CFrame.new(0, 3.25 * s, -0.57 * s)
+		P_.apronStrap.CFrame = base * CFrame.new(0, 3.95 * s, -0.58 * s)
+	end
+	-- arms
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local shoulder = npc["shoulder" .. side]
+		local angX, angZ, elbow = 0.06 * sign, 0.1 * -sign, -0.25
+		if pose.celebrate then
+			angX, angZ, elbow = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, -0.25
+		elseif pose.handsOnHips then
+			angX, angZ, elbow = -0.35, 0.95 * -sign, -2.15
+		elseif pose.thumbsUp and side == "R" then
+			angX, angZ, elbow = -1.5, 0.15, -0.55
+		elseif pose.armsCrossed then
+			angX, angZ, elbow = -0.55, 0.85 * sign, -1.5
+		elseif pose.holdBars then
+			angX, elbow = -0.95, -0.35
+		elseif pose.walkPhase then
+			angX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
+			elbow = pose.jogging and -1.25 or -0.4
+		end
+		if side == "R" and pose.wave and pose.wave > 0 then
+			angX = -2.85 * pose.wave
+			angZ = math.sin(t * 9) * 0.45 * pose.wave
+			elbow = -0.35
+		end
+		if side == "L" and pose.armRaiseL then angX, elbow = pose.armRaiseL, -0.2 end
+		if side == "R" and pose.armRaiseR then angX, elbow = pose.armRaiseR, -0.2 end
+		local upperCF = limbCF(shoulder, angX, angZ, 0.55 * s)
+		P_["arm" .. side].CFrame = upperCF
+		local elbowPos = base * CFrame.new(shoulder) * CFrame.Angles(angX, 0, angZ) * CFrame.new(0, -1.15 * s, 0)
+		local foreCF = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.5 * s, 0)
+		P_["fore" .. side].CFrame = foreCF
+		P_["hand" .. side].CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -1.12 * s, 0)
+		if side == "L" and P_.watch then
+			P_.watch.CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.82 * s, 0)
+		end
+		if side == "R" then npc.handRCF = P_["hand" .. side].CFrame end
+		if side == "L" then npc.handLCF = P_["hand" .. side].CFrame end
+	end
+	-- head + face (slight look-around when idle)
+	local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
+	local headCF = base * CFrame.new(0, 5.05 * s, 0) * CFrame.Angles(pose.headTilt or 0, headYaw, 0)
+	P_.head.CFrame = headCF
+	P_.nose.CFrame = headCF * CFrame.new(0, -0.08 * s, -0.62 * s)
+	for _, side in ipairs({ "L", "R" }) do
+		local ex = (side == "L" and -0.28 or 0.28) * s
+		P_["eye" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.56 * s)
+		P_["brow" .. side].CFrame = headCF * CFrame.new(ex, 0.36 * s, -0.56 * s)
+	end
+	P_.mouth.CFrame = headCF * CFrame.new(0, -0.38 * s, -0.56 * s)
+	if P_.earL then
+		P_.earL.CFrame = headCF * CFrame.new(-0.62 * s, -0.02 * s, 0)
+		P_.earR.CFrame = headCF * CFrame.new(0.62 * s, -0.02 * s, 0)
+		P_.cheekL.CFrame = headCF * CFrame.new(-0.4 * s, -0.24 * s, -0.56 * s)
+		P_.cheekR.CFrame = headCF * CFrame.new(0.4 * s, -0.24 * s, -0.56 * s)
+	end
+	if P_.hairSideL then
+		local drop = npc.opts.hairStyle == "long" and -0.35 or 0.18
+		P_.hairSideL.CFrame = headCF * CFrame.new(-0.58 * s, drop * s, 0.08 * s)
+		P_.hairSideR.CFrame = headCF * CFrame.new(0.58 * s, drop * s, 0.08 * s)
+	end
+	if P_.glasses then P_.glasses.CFrame = headCF * CFrame.new(0, 0.14 * s, -0.

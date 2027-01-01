@@ -1,4 +1,108 @@
-on then
+ex = zz or ((z or 45) + 1) }, box)
+			corner(f, r or 99)
+			return f
+		end
+		part(0.86, 0.5, 0.07, 0.68, CFG.accent, 18)              -- shoulders / shirt
+		part(0.86, 0.14, 0.07, 0.68, CFG.accent2, 8)             -- collar stripe
+		part(0.52, 0.56, 0.24, 0.16, skin, 99)                   -- head
+		part(0.56, 0.24, 0.22, 0.10, hair, 99)                   -- hair cap
+		part(0.60, 0.10, 0.20, 0.24, CFG.accent2, 99)            -- cap brim band
+		part(0.09, 0.11, 0.36, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye L
+		part(0.09, 0.11, 0.56, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye R
+		part(0.13, 0.07, 0.30, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek L
+		part(0.13, 0.07, 0.59, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek R
+		local smile = part(0.24, 0.07, 0.39, 0.60, {120,60,50}, 99, (z or 45) + 2)
+		smile.Rotation = 0
+		return box
+	end
+	local function stars(parent, pos, n, px, z)
+		local s = ""
+		for i = 1, 5 do s ..= (i <= n and "★" or "☆") end
+		return txt(parent, s, UDim2.fromOffset(120, 24), pos, px or 18, GOLD, Enum.TextXAlignment.Left, z)
+	end
+	local function statBar(parent, labelText, frac, y, w, color, z)
+		txt(parent, labelText, UDim2.fromOffset(86, 18), UDim2.fromOffset(0, y), 12, INK, Enum.TextXAlignment.Left, z)
+		local back = mk("Frame", { Size = UDim2.fromOffset(w, 14), Position = UDim2.fromOffset(88, y + 2),
+			BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = z or 45 }, parent)
+		corner(back, 7); stroke(back, INK, 2)
+		local fill = mk("Frame", { Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0), Position = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = color or GREEN, BorderSizePixel = 0, ZIndex = (z or 45) + 1 }, back)
+		corner(fill, 7)
+		return fill
+	end
+
+	-- root overlay (own UIScale: ultrawide capped, phone shrinks)
+	local root = mk("Frame", { Name = "WorkerE_Root", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, gui)
+	local uiScale = mk("UIScale", { Scale = 1 }, root)
+	local function fitScale()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		-- design space 1280x720; cap growth on ultrawide, shrink on phone
+		-- DEEP4 BLOCKER FIX: root was NOT counter-scaled, so at any
+		-- viewport wider than 1280 (s>1) right/bottom-anchored cards
+		-- (objective, minimap, manage panel) slid off-screen -- the
+		-- same trap as Bobby's missing JOBS. Root Size=1/s makes the
+		-- scaled root exactly viewport-sized. Narrow screens scale
+		-- to a 700-unit design width (manage panel is 660 wide).
+		local s
+		if vp.X < 760 and vp.Y > vp.X then
+			s = clamp(vp.X / 700, 0.5, 0.85)
+		else
+			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
+		end
+		uiScale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		return vp, s
+	end
+	fitScale()
+
+	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
+	local objCard = chunky(root, UDim2.fromOffset(308, 128), UDim2.new(1, -328, 0, CFG.objY),
+		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
+	objCard.Name = "WorkerE_Objective"
+	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
+	local objDist = txt(objCard, "", UDim2.fromOffset(166, 24), UDim2.fromOffset(130, 6), 13,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
+	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
+	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
+		Color3.fromRGB(205, 220, 245))
+	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(284, 10), Position = UDim2.fromOffset(12, 108),
+		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
+	corner(objBarBack, 5)
+	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = 45 }, objBarBack)
+	corner(objBar, 5)
+	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
+
+	-- ===== left icon rail =====
+	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
+	-- MAP/TALK/TRAIL. No JOBS button here: taking a job is only the
+	-- TAKE A JOB pill, top right. Each rail button is its own
+	-- silhouette (see btn art): figures / medal / folded map /
+	-- speech bubble / dotted trail.
+	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
+	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(68, 5 * 66),
+		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
+	local railBtns = {}
+	local function railBtn(i, labelText, color, color2, bw, bh)
+		local b = btn(rail, "", UDim2.fromOffset(bw or 62, bh or 62),
+			UDim2.fromOffset((68 - (bw or 62)) / 2, (i - 1) * 66 + (62 - (bh or 62)) / 2),
+			color, color2, 15, 41, labelText)
+		b.Name = "Rail_" .. labelText
+		txt(b, labelText, UDim2.fromOffset(bw or 62, 16), UDim2.fromOffset(0, (bh or 62) - 18),
+			11, WHITE, Enum.TextXAlignment.Center, 47)
+		railBtns[labelText] = b
+		return b
+	end
+	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 62, 62) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 62, 62) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 64, 58) -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 62, 58) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 62, 62) -- dotted trail
+	-- generated image icons over the drawn rail art (drawn = fallback)
+	if state._museIcon then
 		-- icons fill the button above the label (62 wide: 50x42 icon,
 		-- label strip 44..62); drawn art stays as fallback underneath
 		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 6, 1, 50, 42, 45)
@@ -585,11 +689,22 @@ on then
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			return Vector3.new(ox - 6, 5, -2)
 		end
+		if atSite() then
+			-- On site the objective (distance + minimap dot) aims
+			-- at the nearest unfinished wash surface/zone, same
+			-- as the chevron trail -- never state.job.pos (entry
+			-- sign) and never the hub board. Nil when the
+			-- checklist is done: no distance readout, no dot.
+			local t = settings._nearestWashTarget
+				and settings._nearestWashTarget() or nil
+			if t then return Vector3.new(t.x, 4, t.z) end
+			return nil
+		end
 		if state and state.job then
 			local p = state.job.pos
 			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
 			if typeof(p) == "Vector3" then return p end
-			return nil -- on site: work is around you, no trail needed
+			return nil
 		end
 		return boardPos()
 	end
@@ -662,10 +777,13 @@ on then
 		objBarBack.Visible = not compact
 		local tgt = targetPos()
 		scanLandmarks()
-		-- distance readout (chevron trail itself is settings.TRAIL)
+		-- distance readout (chevron trail itself is settings.TRAIL);
+		-- on site "HERE" only within 4 studs of remaining dirt,
+		-- hub keeps the old 14-stud arrival radius
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
-			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			objDist.Text = dist > (atSite() and 4 or 14)
+				and (math.floor(dist) .. "m ▸") or "HERE ✓"
 		else
 			objDist.Text = ""
 		end

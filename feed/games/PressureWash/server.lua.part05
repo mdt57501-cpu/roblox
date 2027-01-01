@@ -1,110 +1,4 @@
-ox(q, cx - 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	box(q, cx + 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	sign(q, cx, 8.6, cz - 5.45, 10, 1.9, 0, "EQUIPMENT", nil, Color3.fromRGB(90, 110, 82), C.white)
-	-- workbench + tool rack on the pad front
-	box(q, cx - 8.5, 2.2, 31.5, 6, 0.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "Workbench", collide = true, shadow = true })
-	for _, off in ipairs({ { -2.6, -1 }, { 2.6, -1 }, { -2.6, 1 }, { 2.6, 1 } }) do
-		box(q, cx - 8.5 + off[1], 1.1, 31.5 + off[2], 0.4, 2.2, 0.4, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "WorkbenchLeg" })
-	end
-	for i = 0, 2 do
-		P(q, Vector3.new(4.6, 0.16, 0.16), CFrame.new(cx - 10.6 + i * 1.1, 2.3, 29.6) * CFrame.Angles(0, 0, math.rad(90)),
-			C.woodDark, Enum.Material.Wood, { name = "ToolHandle", shape = Enum.PartType.Cylinder })
-	end
-	-- Extras: movable barrels (east pad edge), trough, crate stack
-	local barrelParts = { promptAnchor(q, 286.5, 4.6, 33, "QuickBarrelsPrompt") }
-	for i, bp in ipairs({ { 286.5, 30.5 }, { 286.5, 33.2 }, { 284.2, 31.8 } }) do
-		table.insert(barrelParts, P(q, Vector3.new(3.5, 2.3, 2.3),
-			CFrame.new(bp[1], 1.95, bp[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			({ Color3.fromRGB(70, 90, 120), Color3.fromRGB(160, 60, 50), Color3.fromRGB(90, 130, 80) })[i],
-			Enum.Material.Metal, { name = "EquipBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true }))
-	end
-	makeMovable(q, barrelParts, Vector3.new(0, 0, 7), "Roll barrels aside", "Equipment barrels",
-		"Barrels rolled aside - rust rings on the pad.")
-	box(q, 266, 1.1, 31, 8, 2.2, 3.2, C.metal, Enum.Material.Metal, 0,
-		{ name = "ShedTrough", collide = true, shadow = true })
-	box(q, 266, 2.25, 31, 7.4, 0.25, 2.6, Color3.fromRGB(96, 150, 186), Enum.Material.Glass, 0,
-		{ name = "ShedTroughWater", transp = 0.3 })
-	for i = 0, 1 do
-		box(q, 286.8, 1.1 + i * 2.1, 43.5, 3.4, 2.0, 3.4, C.wood, Enum.Material.WoodPlanks, i * 12,
-			{ name = "ShedCrate", collide = true, shadow = true })
-	end
-end
-
----------------------------------------------------------------- JOBS + DIRT
--- Dirt surfaces per zone. facing "up": w=x extent, h=z extent.
--- "south"/"north": w=x, h=y. "east"/"west": w=z extent, h=y.
--- Zones: Front / Sides / Backyard / Extras (+ Roofline on mansion & farm).
-local W = {
-	drive = { mud = 0.5, oil = 0.3, algae = 0.2 },
-	walk = { mud = 0.55, algae = 0.45 },
-	frontWall = { algae = 0.45, mud = 0.4, rust = 0.15 },
-	garageDoor = { oil = 0.35, rust = 0.3, mud = 0.35 },
-	sideWall = { algae = 0.6, mud = 0.4 },
-	backWall = { algae = 0.65, mud = 0.35 },
-	patio = { mud = 0.55, algae = 0.45 },
-	fence = { algae = 0.7, mud = 0.3 },
-	shed = { algae = 0.5, rust = 0.25, mud = 0.25 },
-	upper = { algae = 0.55, rust = 0.25, mud = 0.2 },
-	flat = { mud = 0.6, algae = 0.25, oil = 0.15 },
-	roof = { algae = 0.6, mud = 0.3, rust = 0.1 }, -- shingle algae streaks
-	-- v4.1 quick-job mixes
-	vehicle = { oil = 0.4, rust = 0.3, mud = 0.3 }, -- coupe: oil/rust matchup
-	play = { mud = 0.55, algae = 0.45 },
-	grease = { oil = 0.35, mud = 0.45, rust = 0.2 }, -- food truck
-	deck = { algae = 0.55, mud = 0.45 },
-}
--- tilt (optional, facing "up" only): { deg = pitch around world X for the
--- patch part, upZ = world-Z sign toward the ridge }. v offsets run up-slope.
-local function S(zone, c, w, h, facing, weights, spacing, tilt)
-	return { zone = zone, c = c, w = w, h = h, facing = facing, weights = weights, spacing = spacing, tilt = tilt }
-end
-
--- Full-property surfaces for a job house, generated from its lot spec so
--- dirt always matches the built geometry. RETUNE: roughly double the v4
--- area (~2,900 -> ~5,600-6,000 sq studs) with real surfaces -- full-height
--- walls, both roof slopes, garage roof, fence inside AND outside faces,
--- driveway apron + sidewalk + curb, shed walls+roof, kind extras. Spacing
--- stays 1.95; dirt HP unchanged. Roof access: scaffold -> roof prompt.
-local function houseSurfaces(spec)
-	local gs, fz = spec.gs, spec.fz
-	local frontFace = fz == 1 and "south" or "north"
-	local backFace = fz == 1 and "north" or "south"
-	local freeFace = gs == -1 and "east" or "west"
-	local garageFace = gs == -1 and "west" or "east"
-	local doorA, driveA = -gs * spec.w / 4, gs * (spec.w / 2 + 8.5)
-	local aFree, aGarage = -gs * 24, gs * 36
-	local aMin, aMax = math.min(aFree, aGarage), math.max(aFree, aGarage)
-	local pat = lotPatio(spec)
-	local function C(a, y, b)
-		local x, z = lotXZ(spec, a, b)
-		return { x, y, z }
-	end
-	local surfs = {
-		-- FRONT: driveway + apron, walkway, full front wall, garage door,
-		-- front roof slope (algae shingles; scaffold/roof prompt access)
-		S("Front", C(driveA, 0.42, 25), 13, 26, "up", W.drive),
-		S("Front", C(driveA, 0.52, 41.3), 13, 6.4, "up", W.drive),
-		S("Front", C(doorA, 0.46, 25), 4.4, 26, "up", W.walk),
-		S("Front", C(-gs * 2, 7.4, spec.d / 2 + 0.3), 29, 12.4, frontFace, W.frontWall),
-		S("Front", C(driveA, 4.6, 12.3), 12.5, 8, frontFace, W.garageDoor),
-		S("Front", C(driveA, 9.9, 12.3), 16.5, 1.8, frontFace, W.sideWall, 1.5),
-		S("Front", C(0, 17.8, 7.05), 30, 10.5, "up", W.roof, nil, { deg = fz * 25.6, upZ = -fz }),
-		-- SIDES: full free wall + gable, garage outer wall + gable, garage
-		-- roof, side walkway, garage side pad, side fences both faces
-		S("Sides", C(-gs * (spec.w / 2 + 0.3), 7.4, 0), 25, 12.4, freeFace, W.sideWall),
-		S("Sides", C(-gs * 15.3, 15.3, 0), 13, 2.8, freeFace, W.upper, 1.6),
-		S("Sides", C(gs * (spec.w / 2 + 17.3), 5.3, 1), 21, 9, garageFace, W.sideWall),
-		S("Sides", C(gs * 15.3, 15.3, 0), 13, 2.8, garageFace, W.upper, 1.6),
-		S("Sides", C(gs * 23.5, 12.05, 1), 13, 18, "up", W.roof),
-		S("Sides", C(-gs * 18, 0.5, 0), 4.6, 56, "up", W.walk),
-		S("Sides", C(gs * 34, 0.46, 0), 3.2, 40, "up", W.walk),
-		S("Sides", C(aFree + gs * 0.3, 2.2, 21), 20, 3.2, freeFace, W.fence),
-		S("Sides", C(aGarage - gs * 0.3, 2.2, 17), 28, 3.2, garageFace, W.fence),
-		S("Sides", C(aFree - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
+.fence),
 		S("Sides", C(aGarage + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
 		-- BACKYARD: full back wall, back roof slope, patio, garage back
 		-- wall, retaining wall, back + side fences inside AND outside
@@ -395,10 +289,10 @@ local JOB_DEFS = {
 			S("Vehicle", { 55.5, 0.52, -16.5 }, 23, 5.2, "up", W.walk, 2.1),
 			S("Vehicle", { 55.5, 0.8, -12.6 }, 23, 1.1, "up", W.walk, 2.1),
 			-- Extras: bin pad (slide the bins), mailbox, backboard, cart top
-			S("Extras", { 50.8, 0.46, -25.8 }, 4, 7.6, "up", W.drive, 2.1),
+			S("Extras", { 46.5, 0.46, -25.8 }, 4, 7.6, "up", W.drive, 2.1),
 			S("Extras", { 44, 3.5, -18.7 }, 2.4, 1.8, "south", W.shed, 1.2),
 			S("Extras", { 61, 12.6, -38.25 }, 5.4, 3.6, "south", W.upper, 2.1),
-			S("Extras", { 60.8, 3.35, -36.5 }, 2.7, 3.7, "up", W.shed, 1.4),
+			S("Extras", { 66.5, 3.35, -36.5 }, 2.7, 3.7, "up", W.shed, 1.4),
 		} },
 	{ id = "quick_playground", name = "Playground Cleanup", level = 1, pay = 200, gearFactor = 1.17,
 		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
@@ -408,11 +302,11 @@ local JOB_DEFS = {
 			-- Playset: rubber mat, fence inside faces, slide chute/platform/
 			-- canopy, swing seats, climber top grid
 			S("Playset", { 54, 0.55, 60 }, 10.5, 37, "up", W.play, 2.1),
-			S("Playset", { 48.85, 1.9, 60 }, 36, 2.6, "east", W.fence, 2.1),
-			S("Playset", { 59.15, 1.9, 60 }, 36, 2.6, "west", W.fence, 2.1),
-			S("Playset", { 54, 1.9, 78.65 }, 10, 2.6, "north", W.fence, 2.1),
-			S("Playset", { 50, 1.9, 41.35 }, 3, 2.6, "south", W.fence, 2.1),
-			S("Playset", { 58, 1.9, 41.35 }, 3, 2.6, "south", W.fence, 2.1),
+			CONFIG.F("Playset", { 42.35, 1.9, 60 }, 36, "east", W.fence, "rail"),
+			CONFIG.F("Playset", { 65.65, 1.9, 60 }, 36, "west", W.fence, "rail"),
+			CONFIG.F("Playset", { 54, 1.9, 78.65 }, 22, "north", W.fence, "rail"),
+			CONFIG.F("Playset", { 46.75, 1.9, 41.35 }, 8, "south", W.fence, "rail"),
+			CONFIG.F("Playset", { 61.25, 1.9, 41.35 }, 8, "south", W.fence, "rail"),
 			S("Playset", { 52.5, 3.15, 53 }, 2.4, 7.2, "up", W.play, 2.1, { deg = 32, upZ = -1 }),
 			S("Playset", { 52.5, 5.65, 46.5 }, 5.6, 5.6, "up", W.play, 2.1),
 			S("Playset", { 52.5, 10.0, 46.5 }, 6.6, 6.6, "up", W.roof, 2.1),
@@ -421,9 +315,9 @@ local JOB_DEFS = {
 			S("Playset", { 54, 5.6, 73.5 }, 7.4, 6.8, "up", W.play, 2.1),
 			-- Extras: entry path (picnic table slides off it), table + benches
 			S("Extras", { 54, 0.42, 34.5 }, 8.6, 12.4, "up", W.walk, 2.1),
-			S("Extras", { 51.5, 2.85, 34.5 }, 5.8, 3.0, "up", W.patio, 2.1),
-			S("Extras", { 57.6, 1.65, 31.5 }, 1.6, 5.0, "up", W.patio, 2.1),
-			S("Extras", { 57.6, 1.65, 37.5 }, 1.6, 5.0, "up", W.patio, 2.1),
+			S("Extras", { 45.5, 2.55, 34.5 }, 4.8, 2.4, "up", W.patio, 2.1),
+			S("Extras", { 62.5, 1.65, 31.5 }, 1.6, 5.0, "up", W.patio, 2.1),
+			S("Extras", { 62.5, 1.65, 37.5 }, 1.6, 5.0, "up", W.patio, 2.1),
 		} },
 	{ id = "quick_fence_patio", name = "Fence Line + Patio", level = 2, pay = 210, gearFactor = 1.10,
 		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
@@ -432,20 +326,20 @@ local JOB_DEFS = {
 		surfaces = {
 			-- Fence: deco picket fence BOTH faces, new side fence both
 			-- faces, patio slab, sidewalk strip in front of the fence
-			S("Fence", { 92, 2.2, -23.65 }, 27, 3.8, "south", W.fence, 2.1),
-			S("Fence", { 92, 2.2, -24.35 }, 27, 3.8, "north", W.fence, 2.1),
-			S("Fence", { 105.85, 2.3, -27.5 }, 7, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 106.55, 2.3, -27.5 }, 7, 3.8, "east", W.fence, 2.1),
-			S("Fence", { 105.85, 2.3, -39 }, 6, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 106.55, 2.3, -39 }, 6, 3.8, "east", W.fence, 2.1),
+			CONFIG.F("Fence", { 92, 2.2, -23.65 }, 37, "south", W.fence, "picket", -17.9),
+			CONFIG.F("Fence", { 92, 2.2, -24.35 }, 37, "north", W.fence, "picket", -17.9),
+			S("Fence", { 111.65, 2.3, -27.5 }, 7, 3.8, "west", W.fence, 2.1),
+			S("Fence", { 112.35, 2.3, -27.5 }, 7, 3.8, "east", W.fence, 2.1),
+			S("Fence", { 111.65, 2.3, -39 }, 6, 3.8, "west", W.fence, 2.1),
+			S("Fence", { 112.35, 2.3, -39 }, 6, 3.8, "east", W.fence, 2.1),
 			S("Fence", { 97, 0.58, -33.5 }, 17.4, 14.4, "up", W.patio, 2.1),
 			S("Fence", { 92, 0.52, -16.5 }, 27, 5.2, "up", W.walk, 2.1),
 			-- Extras: planter fronts, storage box top/front, grill top
-			S("Extras", { 91, 1.0, -25.55 }, 5.8, 1.8, "south", W.shed, 2.1),
-			S("Extras", { 101, 1.0, -25.55 }, 5.8, 1.8, "south", W.shed, 2.1),
-			S("Extras", { 103.5, 3.6, -39.5 }, 5.1, 2.7, "up", W.shed, 2.1),
-			S("Extras", { 103.5, 1.6, -38.05 }, 4.8, 3.0, "south", W.shed, 2.1),
-			S("Extras", { 89.5, 3.55, -39.5 }, 2.4, 2.4, "up", W.garageDoor, 1.4),
+			S("Extras", { 86, 1.0, -26.25 }, 5.8, 1.8, "south", W.shed, 2.1),
+			S("Extras", { 104, 1.0, -26.25 }, 5.8, 1.8, "south", W.shed, 2.1),
+			S("Extras", { 109, 3.6, -41 }, 5.1, 2.7, "up", W.shed, 2.1),
+			S("Extras", { 109, 1.6, -39.55 }, 4.8, 3.0, "south", W.shed, 2.1),
+			S("Extras", { 85, 3.55, -41 }, 2.4, 2.4, "up", W.garageDoor, 1.4),
 		} },
 	{ id = "quick_food_truck", name = "Food Truck Wash", level = 3, pay = 300, gearFactor = 0.51,
 		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
@@ -462,10 +356,10 @@ local JOB_DEFS = {
 			S("Truck", { -115.2, 5.95, -34 }, 3.4, 6.2, "up", W.grease, 2.1),
 			S("Truck", { -122.5, 0.36, -34 }, 16, 13, "up", W.drive, 2.1),
 			-- Extras: menu board face, crate pad, awning top, barrel top
-			S("Extras", { -117.9, 5.9, -27.55 }, 4.4, 4.2, "south", W.upper, 2.1),
-			S("Extras", { -131.1, 0.4, -28.4 }, 4.2, 4.2, "up", W.grease, 2.1),
+			S("Extras", { -114, 5.9, -27.55 }, 4.4, 4.2, "south", W.upper, 2.1),
+			S("Extras", { -135, 0.4, -28.4 }, 4.2, 4.2, "up", W.grease, 2.1),
 			S("Extras", { -125, 9.0, -29.4 }, 9.6, 3.0, "up", W.grease, 2.1),
-			S("Extras", { -131.7, 3.55, -39.4 }, 2.0, 2.0, "up", W.grease, 1.2),
+			S("Extras", { -135.5, 3.55, -39.4 }, 2.0, 2.0, "up", W.grease, 1.2),
 		} },
 	{ id = "quick_pool_deck", name = "Pool Deck Only", level = 4, pay = 280, gearFactor = 1.18,
 		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
@@ -486,11 +380,11 @@ local JOB_DEFS = {
 			S("Deck", { 73.65, 1.0, -62.5 }, 32.6, 0.9, "west", W.backWall, 2.1),
 			S("Deck", { 70.5, 1.0, -45.95 }, 5.8, 0.9, "north", W.backWall, 2.1),
 			S("Deck", { 70.5, 1.0, -79.05 }, 5.8, 0.9, "south", W.backWall, 2.1),
-			S("Deck", { 65.35, 1.9, -62.5 }, 45, 2.6, "east", W.fence, 2.1),
-			S("Deck", { 75.65, 1.9, -62.5 }, 45, 2.6, "west", W.fence, 2.1),
-			S("Deck", { 70.5, 1.9, -85.65 }, 10.4, 2.6, "north", W.fence, 2.1),
-			S("Deck", { 66.5, 1.9, -38.65 }, 3, 2.6, "south", W.fence, 2.1),
-			S("Deck", { 74.5, 1.9, -38.65 }, 3, 2.6, "south", W.fence, 2.1),
+			CONFIG.F("Deck", { 59.35, 1.9, -62.5 }, 45, "east", W.fence, "rail"),
+			CONFIG.F("Deck", { 81.65, 1.9, -62.5 }, 45, "west", W.fence, "rail"),
+			CONFIG.F("Deck", { 70.5, 1.9, -85.65 }, 21, "north", W.fence, "rail"),
+			CONFIG.F("Deck", { 63.5, 1.9, -38.65 }, 7.5, "south", W.fence, "rail"),
+			CONFIG.F("Deck", { 77.5, 1.9, -38.65 }, 7.5, "south", W.fence, "rail"),
 			-- Extras: entry path, lounge tops, umbrella, shower wall face
 			S("Extras", { 69.5, 0.42, -33.5 }, 6.1, 10.4, "up", W.walk, 2.1),
 			S("Extras", { 68.1, 1.35, -42.5 }, 2.3, 5.4, "up", W.patio, 2.1),
@@ -512,12 +406,43 @@ local JOB_DEFS = {
 			S("Shed", { 276, 10.35, 43.7 }, 14.8, 5.8, "up", W.roof, 2.1, { deg = 28, upZ = -1 }),
 			S("Shed", { 276, 0.38, 37 }, 25.4, 19.4, "up", W.flat, 2.1),
 			-- Extras: barrel pad (roll them aside), trough, crates, bench
-			S("Extras", { 285.8, 0.42, 31.8 }, 5.4, 5.4, "up", W.drive, 2.1),
-			S("Extras", { 266, 2.45, 31 }, 7.6, 2.9, "up", W.backWall, 2.1),
-			S("Extras", { 286.8, 3.35, 43.5 }, 3.2, 3.2, "up", W.shed, 1.6),
-			S("Extras", { 267.5, 2.5, 31.5 }, 5.8, 2.4, "up", W.patio, 2.1),
+			S("Extras", { 289.8, 0.42, 31.8 }, 5.4, 5.4, "up", W.drive, 2.1),
+			S("Extras", { 262, 2.45, 31 }, 7.6, 2.9, "up", W.backWall, 2.1),
+			S("Extras", { 290.8, 3.35, 43.5 }, 3.2, 3.2, "up", W.shed, 1.6),
+			S("Extras", { 265, 2.5, 31.5 }, 5.8, 2.4, "up", W.patio, 2.1),
 		} },
 }
+
+-- pw-fix4 fence-dirt expansion (see CONFIG.F above): segmented
+-- rail/picket strips, no dirt in the gaps. Runs once at load,
+-- before templates build dirt specs, so DirtInit sends only strips.
+do -- do-block: expansion locals must not eat the 200-local budget
+for _, def in ipairs(JOB_DEFS) do
+	local expanded = {}
+	for _, surf in ipairs(def.surfaces) do
+		if surf.fenceSeg == "rail" then
+			for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
+					surf.w, 0.6, surf.facing, surf.weights, 4.0)) -- strip 0.6 tall: rail 0.3 + grime halo, gaps stay clear
+			end
+		elseif surf.fenceSeg == "picket" then
+			for _, ry in ipairs({ 1.5, 3.4 }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
+					surf.w, 0.6, surf.facing, surf.weights, 3.2))
+			end
+			local off = surf.picketFirst or (-surf.w / 2 + 1.1)
+			while off <= surf.w / 2 - 0.4 do
+				table.insert(expanded, S(surf.zone, { surf.c[1] + off, 2.2, surf.c[3] },
+					0.95, 3.6, surf.facing, surf.weights, 4.4))
+				off += 2.1 -- makeFence picket pitch
+			end
+		else
+			table.insert(expanded, surf)
+		end
+	end
+	def.surfaces = expanded
+end
+end
 
 local jobs = {}       -- id -> job runtime table
 local jobOrder = {}
@@ -644,6 +569,9 @@ local function buildDirtSpecs(job, seedIndex)
 	job.estMinutes = math.floor((job.area / (180 * (job.gearFactor or 1)) + zoneCount * (job.estZoneMinutes or 0.7)) * 2 + 0.5) / 2
 end
 
+-- pw-fix4: quick bounds expanded 150x136 -> 210x196 (same centres):
+-- bigger lawn/hedge/deco spread around each quick property; dirt
+-- surfaces/sizes unchanged except fence segmentation + moved props.
 -- Site template metadata in template-local (v4) coords.
 -- bounds = {minX, minZ, maxX, maxZ} of the site slab (bigger lots
 -- than the v5 town parcels: street + across-street neighbors + yard
@@ -673,22 +601,22 @@ local SITE_TEMPLATES = {
 	farm = { bounds = { 210, -44, 390, 162 }, frontDir = -1, streetZ = 30,
 		entry = { 296, 48 }, ownerPos = { 296, 74 },
 		hint = "Barn, silo, farmhouse, pens, tractor - whole farm, friend. Roll the hay bales aside and check under them. Spigot's on the barn. Equipment bay east of the barn counts!" },
-	quick_car_detail = { bounds = { -20, -58, 130, 78 }, frontDir = 1, streetZ = 0,
+	quick_car_detail = { bounds = { -50, -88, 160, 108 }, frontDir = 1, streetZ = 0,
 		entry = { 62, -16 }, ownerPos = { 62, -22 },
 		hint = "She's my baby - coupe, driveway pad, the lot. Slide the bins, there's oil under there. Jet nozzle loves this stuff." },
-	quick_playground = { bounds = { -21, -58, 129, 92 }, frontDir = -1, streetZ = 10,
+	quick_playground = { bounds = { -51, -88, 159, 122 }, frontDir = -1, streetZ = 10,
 		entry = { 54, 30 }, ownerPos = { 58, 36 },
 		hint = "Playset, mat, fences, slide - kids are back Monday. Slide the picnic table off the entry path, please." },
-	quick_fence_patio = { bounds = { 17, -58, 167, 78 }, frontDir = 1, streetZ = 0,
+	quick_fence_patio = { bounds = { -13, -88, 197, 108 }, frontDir = 1, streetZ = 0,
 		entry = { 92, -16 }, ownerPos = { 90, -29 },
 		hint = "Fence both faces and the patio. Side gate swings open - planters and grill are the extras." },
-	quick_food_truck = { bounds = { -197, -58, -47, 78 }, frontDir = 1, streetZ = 0,
+	quick_food_truck = { bounds = { -227, -88, -17, 108 }, frontDir = 1, streetZ = 0,
 		entry = { -118, -18 }, ownerPos = { -114, -27 },
 		hint = "Grease everywhere, friend. Both faces, roof, rear doors. Slide the crates - pad underneath is nasty." },
-	quick_pool_deck = { bounds = { -4, -98, 146, 68 }, frontDir = 1, streetZ = -8,
+	quick_pool_deck = { bounds = { -34, -128, 176, 98 }, frontDir = 1, streetZ = -8,
 		entry = { 69.5, -30 }, ownerPos = { 73, -36 },
 		hint = "Deck ring, coping, inner walls, fence faces. Wheel the lounge chairs out the gate - algae underneath." },
-	quick_shed_pad = { bounds = { 201, -72, 351, 62 }, frontDir = -1, streetZ = 4,
+	quick_shed_pad = { bounds = { 171, -102, 381, 92 }, frontDir = -1, streetZ = 4,
 		entry = { 276, 20 }, ownerPos = { 284, 28 },
 		hint = "Shed walls, both roof slopes, and the pad. Roll the barrels aside and check under them." },
 }
@@ -826,7 +754,7 @@ local function buildTemplateGeometry(template, folder)
 		buildQuickPlayground()
 	elseif id == "quick_fence_patio" then
 		buildQuickFencePatio()
-		makeFence(folder, 78, -24, 106, -24, C.white)
+		makeFence(folder, 72, -24, 112, -24, C.white) -- pw-fix4 lengthened with the patio spread
 	elseif id == "quick_food_truck" then
 		buildQuickFoodTruck()
 	elseif id == "quick_pool_deck" then
@@ -1728,4 +1656,112 @@ local function validateSavedJob(raw)
 	if #cleaned == 0 then return nil end
 	table.sort(cleaned)
 	return {
-	
+		v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
+	}
+end
+
+-- Snapshot the active job's cleaned patches into d.savedJob. Called by
+-- saveData so every save path (5% trigger, zone complete, autosave,
+-- PlayerRemoving, BindToClose, finish) persists current progress.
+local function refreshSavedJob(player)
+	local d = playerData[player]
+	if not d or not d.job then return end
+	local job = d.job
+	if job.owner ~= player then return end
+	local cleaned = {}
+	for i, patch in ipairs(job.dirt) do
+		if patch.hp <= 0 then table.insert(cleaned, i) end
+	end
+	-- Never overwrite a different job's saved progress with an untouched
+	-- job: the slot only changes hands once new progress exists.
+	if #cleaned == 0 and d.savedJob and d.savedJob.jobId ~= job.id then return end
+	if #cleaned == 0 then
+		if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
+		return
+	end
+	d.savedJob = {
+		v = CONFIG.SaveSurfaceVersion, jobId = job.id, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = job.bonusAnnounced,
+		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
+	}
+end
+
+local function loadData(player)
+	local d = defaultData()
+	playerData[player] = d
+	if not store then return d end
+	local key = "Player_" .. player.UserId
+	local ok, saved = pcall(function()
+		return store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- locked by another live session: abort, do not touch
+			end
+			local base = type(old) == "table" and old or {}
+			if game.JobId ~= "" then base.lock = { jobId = game.JobId, time = os.time() } end
+			return base
+		end)
+	end)
+	if not ok or saved == nil then
+		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
+		d.canSave = false
+		d.loaded = false
+		if ok and saved == nil then
+			task.delay(2, function()
+				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
+			end)
+		end
+		return d
+	end
+	d.canSave = true
+	d.loaded = true
+	-- WAVE3 save fuzz: finite-only, hard caps. NaN/inf/1e308 in a corrupt
+	-- or old save must never grant infinite money or hang addXP.
+	local function sane(v, lo, hi, fallback)
+		if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+			return fallback
+		end
+		return math.clamp(v, lo, hi)
+	end
+	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
+	d.level = math.floor(sane(saved.level, 1, 99, 1))
+	d.xp = sane(saved.xp, 0, 5000, 0)
+	if type(saved.owned) == "table" then
+		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
+	end
+	if type(saved.tiers) == "table" then
+		d.tiers.pressure = math.floor(sane(saved.tiers.pressure, 0, #PRESSURE_PRICE, 0))
+		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
+		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
+	end
+	if type(saved.nozzle) == "string" and NOZZLES[saved.nozzle]
+		and (saved.nozzle == "fan" or d.owned[saved.nozzle]) then
+		d.nozzle = saved.nozzle
+	end
+	d.foamOn = saved.foamOn == true and d.owned.foam
+	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
+	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
+	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
+	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
+	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
+	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
+	d.weekDone = saved.weekDone == true
+	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
+	d.contractDone = saved.contractDone == true
+	if type(saved.settings) == "table" then
+		local v = tonumber(saved.settings.volume)
+		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
+		d.settings.muted = saved.settings.muted == true
+		d.settings.particles = saved.settings.particles ~= false
+		d.settings.shake = saved.settings.shake ~= false
+		d.settings.hints = saved.settings.hints ~= false
+		d.settings.detail = saved.settings.detail == "balanced" and "balanced" or "high"
+		-- round 8 a11y fuzz: whitelist/clamp, garbage -> defaults
+		local ts = tonumber(saved.settings.textScale)
+		d.settings.textScale = (ts and ts == ts) and math.clamp(ts, 0.85, 1.45) or 1
+		d.settings.reducedMotion = saved.settings.reducedMotion == true
+		d.s

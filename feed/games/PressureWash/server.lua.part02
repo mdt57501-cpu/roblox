@@ -1,4 +1,4 @@
-.0 }, { -3.2, 2.0 }, { 3.2, 2.0 } }) do
+pairs({ { -3.2, -2.0 }, { 3.2, -2.0 }, { -3.2, 2.0 }, { 3.2, 2.0 } }) do
 		P(m, Vector3.new(0.4, 3.4, 3.4),
 			CFrame.new(284 + off[1], 1.75, 112 + off[2]) * CFrame.Angles(0, math.rad(18), 0),
 			C.woodDark, Enum.Material.Wood, { name = "WagonWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
@@ -50,42 +50,42 @@ local function buildQuickDressingV9(parent, id)
 		v9Plant(m, 40, -20, 1.0)
 		v9DemoPanel(m, CFrame.new(72, 0.4, -30) * CFrame.Angles(0, math.rad(-90), 0), 8, 5.5)
 	elseif id == "quick_playground" then
-		v9Table(m, CFrame.new(40, 0.4, 54), 6.5, 3.2, C.wood)
-		v9Chair(m, CFrame.new(36.5, 0.4, 54) * CFrame.Angles(0, math.rad(90), 0), V9.teal)
-		v9Chair(m, CFrame.new(43.5, 0.4, 54) * CFrame.Angles(0, math.rad(-90), 0), V9.terra)
+		v9Table(m, CFrame.new(36, 0.4, 54), 6.5, 3.2, C.wood)
+		v9Chair(m, CFrame.new(32.5, 0.4, 54) * CFrame.Angles(0, math.rad(90), 0), V9.teal)
+		v9Chair(m, CFrame.new(39.5, 0.4, 54) * CFrame.Angles(0, math.rad(-90), 0), V9.terra)
 		v9Plant(m, 70, 52, 1.1)
 		v9Plant(m, 38, 58, 0.95, V9.navy)
 		for i, cc in ipairs({ V9.terra, V9.mustard, V9.teal }) do
-			P(m, Vector3.new(1.5, 1.5, 1.5), CFrame.new(64 + i * 2.2, 0.95, 66),
+			P(m, Vector3.new(1.5, 1.5, 1.5), CFrame.new(70 + i * 2.2, 0.95, 66),
 				cc, Enum.Material.Rubber, { name = "PlayBall", shape = Enum.PartType.Ball, collide = true, shadow = true })
 		end
 	elseif id == "quick_fence_patio" then
 		v9Sofa(m, CFrame.new(82.5, 0.4, -33.5) * CFrame.Angles(0, math.rad(-90), 0), 7.5, V9.sage)
 		v9Rug(m, 86, -33.5, 5.5, 9, V9.sand)
-		v9Plant(m, 104, -27.5, 1.05)
+		v9Plant(m, 108.5, -27.5, 1.05)
 		v9FloorLamp(m, 82, -39.5)
-		v9StringLights(m, 86, 7.6, -42, 106, 7.6, -26, 8)
+		v9StringLights(m, 86, 7.6, -42, 112, 7.6, -26, 8)
 	elseif id == "quick_food_truck" then
 		v9Table(m, CFrame.new(-106, 0.4, -22), 6.5, 3.0, C.white)
 		v9Chair(m, CFrame.new(-109.5, 0.4, -22) * CFrame.Angles(0, math.rad(90), 0), V9.terra)
 		v9Chair(m, CFrame.new(-102.5, 0.4, -22) * CFrame.Angles(0, math.rad(-90), 0), V9.teal)
-		v9Barrel(m, -132, -40, Color3.fromRGB(70, 160, 90))
+		v9Barrel(m, -142, -30, Color3.fromRGB(70, 160, 90))
 		v9Plant(m, -96, -28, 1.0)
 		v9StringLights(m, -132, 8.6, -24, -104, 8.6, -24, 9)
 	elseif id == "quick_pool_deck" then
 		v9Plant(m, 52, -52, 1.15)
 		v9Plant(m, 88, -52, 1.15, V9.navy)
-		v9Table(m, CFrame.new(70, 0.4, -54), 5.5, 2.6, C.white)
+		v9Table(m, CFrame.new(62, 0.4, -62), 5.5, 2.6, C.white) -- pw-fix4: was on the basin, now west margin
 		for i, cc in ipairs({ V9.teal, V9.mustard, V9.terra }) do
-			P(m, Vector3.new(1.6, 1.6, 1.6), CFrame.new(55.5 + i * 3.2, 1.0, -48),
+			P(m, Vector3.new(1.6, 1.6, 1.6), CFrame.new(48 + i * 3.2, 1.0, -48),
 				cc, Enum.Material.Rubber, { name = "PoolBall", shape = Enum.PartType.Ball, collide = true, shadow = true })
 		end
 	elseif id == "quick_shed_pad" then
-		v9Shelf(m, CFrame.new(262, 0.4, 34) * CFrame.Angles(0, math.pi, 0), 8, 3, C.woodDark, 11601)
-		v9TireStack(m, 292, 36, 3)
+		v9Shelf(m, CFrame.new(260, 0.4, 40) * CFrame.Angles(0, math.pi, 0), 8, 3, C.woodDark, 11601)
+		v9TireStack(m, 296, 38, 3)
 		v9Barrel(m, 288, 14, Color3.fromRGB(150, 62, 52))
 		v9Plant(m, 258, 16, 1.0)
-		v9Crate(m, 266, 1.6, 38, 3.4, 10)
+		v9Crate(m, 260, 1.6, 46, 3.4, 10)
 	end
 end
 
@@ -472,16 +472,20 @@ local function buildLot(spec)
 	local latch = box(lot, hingeX, 3.4, hingeZ - fz * 4.7, 0.5, 0.35, 0.5, C.black, Enum.Material.Metal, 0, { name = "GateLatch" })
 	table.insert(gateParts, latch)
 	table.insert(gateOffsets, CFrame.new(0, 3.4, -fz * 4.7))
-	local gateOpen, gateAngle = false, 0
+	local gateOpen, gateAngle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
 	local gateAnchorX, gateAnchorZ = lotXZ(spec, aFree, 8)
 	addPrompt(promptAnchor(lot, gateAnchorX, 3, gateAnchorZ, "GatePrompt"), "Open / close gate", "Side gate",
 		function(player)
 			gateOpen = not gateOpen
 			local target = gateOpen and (-gs * fz * math.rad(102)) or 0
 			local from = gateAngle
+			gateGen += 1
+			local myGen = gateGen
 			task.spawn(function()
-				for i = 1, 10 do
-					gateAngle = from + (target - from) * i / 10
+				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
+					if myGen ~= gateGen then return end
+					local t = i / 20
+					gateAngle = from + (target - from) * (1 - (1 - t) ^ 3)
 					for j, p in ipairs(gateParts) do
 						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, gateAngle, 0) * gateOffsets[j] end
 					end
@@ -905,7 +909,7 @@ local function buildShop()
 				Enum.Material.Brick, 0, { name = "ShopSideBatten", query = false })
 		end
 	end
-	sign(shop, cx + 21.2, 13.8, cz, 16, 3.2, 90, "WASH - RINSE - SHINE", "pressure pro since forever", Color3.fromRGB(20, 60, 110), C.yellow)
+	-- pw-fix4: WASH-RINSE-SHINE side sign removed (one sign per building)
 	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(38, 70, 112), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true })
 	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	-- striped awning over entrance, sloped, with support rods + front
@@ -941,8 +945,7 @@ local function buildShop()
 			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
 			{ name = "DoorHandle", shape = Enum.PartType.Cylinder, query = false })
 	end
-	sign(shop, cx + 7.6, 8.6, cz + 15.7, 4.6, 1.7, 180, "OPEN", "walk in - gear inside",
-		Color3.fromRGB(30, 110, 60), C.white)
+	-- pw-fix4: OPEN sign removed (one sign per building)
 	-- sign raised + moved forward of the roof edge: at y19.6/z+14.5 the
 	-- roof slab (front edge z+16.5, top y17.1) occluded the subtext
 	-- from eye level (Bobby screenshot: "nozzles - pumps..." clipped)
@@ -988,7 +991,7 @@ local function buildShop()
 		Color3.fromRGB(70, 150, 220), Enum.Material.Metal, { name = "RefillTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 	P(shop, Vector3.new(7.4, 1.2, 7.4), CFrame.new(cx + 26, 8.6, cz + 10) * CFrame.Angles(0, 0, math.rad(90)),
 		C.white, Enum.Material.Metal, { name = "TankBand", shape = Enum.PartType.Cylinder })
-	sign(shop, cx + 26, 5.5, cz + 13.8, 8, 2.4, 180, "FREE REFILL", "stand here to fill your tank", Color3.fromRGB(30, 110, 60), C.white)
+	-- pw-fix4: FREE REFILL sign removed; tank + refill point stay
 	table.insert(refillPoints, { pos = Vector3.new(cx + 26 + ox, 2, cz + 12 + oz), on = true })
 	-- parking stripes in front
 	for i = 0, 4 do
@@ -1023,20 +1026,8 @@ local function buildSpawnPlaza()
 	sign(plaza, cx, 9, cz + 15, 26, 5, 0, "PRESSURE WASH SIMULATOR", "grab a job - hold click and aim to spray", Color3.fromRGB(0, 150, 200), C.white)
 	box(plaza, cx - 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	box(plaza, cx + 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	-- tutorial signs facing the spawn (viewer looks +Z/south at them -> yaw 0 faces -Z... signs north of spawn face south = yaw 180)
-	-- Round 2 spawn-eye critique: three 11-wide boards + the job board
-	-- formed a wall of signs filling the first view. Smaller, lower,
-	-- spread wider so the plaza/shop/street read behind them.
-	local tutorials = {
-		{ cx - 19, cz - 10, "1. TAKE A JOB", "JOBS button or hold E at the board", Color3.fromRGB(255, 140, 0) },
-		{ cx - 2, cz - 17, "2. HOLD + AIM", "hold LEFT MOUSE, aim the ring at dirt", Color3.fromRGB(0, 180, 170) },
-		{ cx + 30, cz - 10, "3. YOUR OWN SITE", "we send you to your private job site", Color3.fromRGB(150, 90, 240) },
-	}
-	for _, t in ipairs(tutorials) do
-		box(plaza, t[1], 1.7, t[2], 0.45, 3.4, 0.45, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-		sign(plaza, t[1], 3.7, t[2], 7.2, 2.1, 180, t[3], t[4], t[5], C.white)
-		box(plaza, t[1], 4.85, t[2] + 0.25, 7.6, 0.35, 1.5, C.white, Enum.Material.Fabric, 0, { query = false })
-	end
+	-- pw-fix4: 3 tutorial billboards REMOVED from the spawn view
+	-- (JOB BOARD + shop sign carry the read; how-to is in the UI).
 	-- job board
 	local bx, bz = cx + 17, cz - 6
 	box(plaza, bx - 5, 3.5, bz, 0.6, 7, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
@@ -1075,8 +1066,8 @@ local function buildSpawnPlaza()
 			awnC, Enum.Material.Fabric, { name = "BoardScallop", shape = Enum.PartType.Ball, query = false })
 	end
 	v9StringLights(plaza, bx - 6.4, 9.55, bz + 1.1, bx + 6.4, 9.55, bz + 1.1, 9)
-	-- modeled washer by the board (east side, off the spawn path)
-	CONFIG.v9WasherUnit(plaza, CFrame.new(cx + 25, 0.55, cz + 3) * CFrame.Angles(0, math.pi + 0.4, 0), Color3.fromRGB(36, 104, 170))
+	-- pw-fix4: mini washer unit by the board REMOVED (toy prop);
+	-- the wash bay keeps the one demo washer.
 	-- benches, planters, fountain-ish water feature
 	for _, off in ipairs({ { -10, 8 }, { 10, 8 } }) do
 		box(plaza, cx + off[1], 1.2, cz + off[2], 6, 0.4, 1.8, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true })
@@ -1089,9 +1080,7 @@ local function buildSpawnPlaza()
 			Color3.fromRGB(170, 90, 60), Enum.Material.Brick, { name = "Planter", shape = Enum.PartType.Cylinder, collide = true })
 		makeBush(plaza, cx + off[1], cz + off[2], 0.85)
 	end
-	-- Plaza edge: how-it-works sign + bike rack (truck yard is west).
-	box(plaza, cx - 2, 2.6, cz - 26, 0.5, 5.2, 0.5, C.metal, Enum.Material.Metal, 0, { collide = true })
-	sign(plaza, cx - 2, 6.8, cz - 26, 17, 3.8, 180, "YOUR JOB SITE", "private site - truck + refill at curb", Color3.fromRGB(20, 60, 110), C.white)
+	-- pw-fix4: YOUR JOB SITE billboard REMOVED; bike rack stays.
 	for i = 0, 3 do
 		P(plaza, Vector3.new(2.6, 0.3, 0.3), CFrame.new(cx + 8, 1.3, cz - 28 + i * 1.8) * CFrame.Angles(0, 0, math.rad(90)),
 			C.metal, Enum.Material.Metal, { name = "BikeRack", shape = Enum.PartType.Cylinder, collide = true })
@@ -1297,15 +1286,19 @@ local function buildMansionGrounds()
 		table.insert(gateParts, p)
 		table.insert(gateOffsets, CFrame.new(0, board[1], -3))
 	end
-	local gateOpen, gateAngle = false, 0
+	local gateOpen, gateAngle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
 	addPrompt(promptAnchor(m, 108, 3.4, 81, "EstateGatePrompt"), "Open / close gate", "Estate gate",
 		function(player)
 			gateOpen = not gateOpen
 			local target = gateOpen and math.rad(100) or 0
 			local from = gateAngle
+			gateGen += 1
+			local myGen = gateGen
 			task.spawn(function()
-				for i = 1, 10 do
-					gateAngle = from + (target - from) * i / 10
+				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
+					if myGen ~= gateGen then return end
+					local t = i / 20
+					gateAngle = from + (target - from) * (1 - (1 - t) ^ 3)
 					for j, p in ipairs(gateParts) do
 						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, gateAngle, 0) * gateOffsets[j] end
 					end
@@ -1475,4 +1468,20 @@ local function buildFarm()
 		-- side windows with white frames
 		for _, wz in ipairs({ bz - 8, bz + 2, bz + 10 }) do
 			box(f, bx + sx * 19.1, 11, wz, 0.3, 4.4, 3.6, C.trim, Enum.Material.Wood, 0, { name = "BarnWindowFrame" })
-			box(f, bx + sx * 19.2, 11, 
+			box(f, bx + sx * 19.2, 11, wz, 0.25, 3.8, 3.0, C.glass, Enum.Material.Glass, 0,
+				{ name = "BarnWindow", transp = 0.3 })
+		end
+	end
+	-- gambrel-ish roof: steep lower slabs + shallow upper slabs + ridge
+	local roofC = Color3.fromRGB(96, 92, 100)
+	for _, s in ipairs({ -1, 1 }) do
+		local lower = box(f, bx, 21.5, bz + s * 13.4, 41, 0.6, 10.5, roofC, Enum.Material.Slate, 0,
+			{ name = "BarnRoofLower", collide = true, shadow = true })
+		lower.CFrame = CFrame.new(bx + ox, 21.5, bz + s * 13.4 + oz) * CFrame.Angles(math.rad(s * 52), 0, 0)
+		local upper = box(f, bx, 26.6, bz + s * 6.2, 41, 0.6, 14.5, roofC, Enum.Material.Slate, 0,
+			{ name = "BarnRoofUpper", collide = true, shadow = true })
+		upper.CFrame = CFrame.new(bx + ox, 26.6, bz + s * 6.2 + oz) * CFrame.Angles(math.rad(s * 24), 0, 0)
+		-- stepped gambrel gable ends
+		for _, sx in ipairs({ -1, 1 }) do
+			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, barnRed, Enum.Material.WoodPlanks, 0,
+				{

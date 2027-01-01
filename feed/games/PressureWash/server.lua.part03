@@ -1,20 +1,4 @@
-wz, 0.25, 3.8, 3.0, C.glass, Enum.Material.Glass, 0,
-				{ name = "BarnWindow", transp = 0.3 })
-		end
-	end
-	-- gambrel-ish roof: steep lower slabs + shallow upper slabs + ridge
-	local roofC = Color3.fromRGB(96, 92, 100)
-	for _, s in ipairs({ -1, 1 }) do
-		local lower = box(f, bx, 21.5, bz + s * 13.4, 41, 0.6, 10.5, roofC, Enum.Material.Slate, 0,
-			{ name = "BarnRoofLower", collide = true, shadow = true })
-		lower.CFrame = CFrame.new(bx + ox, 21.5, bz + s * 13.4 + oz) * CFrame.Angles(math.rad(s * 52), 0, 0)
-		local upper = box(f, bx, 26.6, bz + s * 6.2, 41, 0.6, 14.5, roofC, Enum.Material.Slate, 0,
-			{ name = "BarnRoofUpper", collide = true, shadow = true })
-		upper.CFrame = CFrame.new(bx + ox, 26.6, bz + s * 6.2 + oz) * CFrame.Angles(math.rad(s * 24), 0, 0)
-		-- stepped gambrel gable ends
-		for _, sx in ipairs({ -1, 1 }) do
-			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, barnRed, Enum.Material.WoodPlanks, 0,
-				{ name = "BarnGable", collide = true })
+ name = "BarnGable", collide = true })
 			box(f, bx + sx * 18.6, 24.8, bz, 0.7, 4.4, 15, barnRed, Enum.Material.WoodPlanks, 0,
 				{ name = "BarnGable2", collide = true })
 		end
@@ -194,15 +178,19 @@ wz, 0.25, 3.8, 3.0, C.glass, Enum.Material.Glass, 0,
 		table.insert(gateParts, p)
 		table.insert(gateOffsets, CFrame.new(4, board[1], 0))
 	end
-	local gateOpen, gateAngle = false, 0
+	local gateOpen, gateAngle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
 	addPrompt(promptAnchor(f, 300, 3.2, 62, "FarmGatePrompt"), "Open / close gate", "Farm gate",
 		function(player)
 			gateOpen = not gateOpen
 			local target = gateOpen and math.rad(-96) or 0
 			local from = gateAngle
+			gateGen += 1
+			local myGen = gateGen
 			task.spawn(function()
-				for i = 1, 10 do
-					gateAngle = from + (target - from) * i / 10
+				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
+					if myGen ~= gateGen then return end
+					local t = i / 20
+					gateAngle = from + (target - from) * (1 - (1 - t) ^ 3)
 					for j, p in ipairs(gateParts) do
 						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, gateAngle, 0) * gateOffsets[j] end
 					end
@@ -1691,4 +1679,20 @@ function CONFIG.buildDeep5(hub)
   end
   sign(m, 13, 12.6, 53.5, 11, 2.4, 180, "WASH CREW", "jobs - shop - upgrades",
     Color3.fromRGB(0,150,190), C.white)
-  -- foam bubble clusters at medallion e
+  -- foam bubble clusters at medallion edge
+  for i = 1, 10 do
+    local ang = i / 10 * math.pi * 2
+    local r = 7.2 + (i % 3) * 0.8
+    local s = 0.9 + (i % 4) * 0.35
+    P(m, Vector3.new(s, s, s),
+      CFrame.new(6 + math.cos(ang) * r, 0.6 + s / 2, 54 + math.sin(ang) * r),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep5Foam", shape = Enum.PartType.Ball, query = false, transp = 0.3, refl = 0.4 })
+  end
+  -- rainbow balloons, NW + NE horizon (modeled: envelope stripes,
+  -- basket, ropes) -- vibrant focal points, not slabs
+  for bi, bp in ipairs({ { -130, 58, -150, 15 }, { 150, 70, -170, 11 } }) do
+    local bx, by, bz, br = bp[1], bp[2], bp[3], bp[4]
+    for i = 0, 5 do
+      local ang = i / 6 * math.pi * 2
+      P(m, Vector3.new(

@@ -3200,11 +3200,16 @@ local function fxPart(name)
 	return p
 end
 
+-- Water lifetimes cut 35% (x0.65) across stream/splash/mist/bubbles:
+-- fewer particles alive at once, less lingering haze. Stream speed
+-- scales up by 1/0.65 in drawRig so the jet still reaches the hit
+-- point (same travel distance, shorter-lived particles); the solid
+-- beam cylinder is unchanged, so the stream still reads continuous.
 local function makeEmitter(parent, rate, spread)
 	local e = make("ParticleEmitter", {
 		Rate = rate,
 		Enabled = false,
-		Lifetime = NumberRange.new(0.25, 0.4),
+		Lifetime = NumberRange.new(0.16, 0.26), -- was 0.25-0.4
 		Speed = NumberRange.new(30, 40),
 		SpreadAngle = Vector2.new(spread, spread),
 		EmissionDirection = Enum.NormalId.Front,
@@ -3239,7 +3244,7 @@ local function makeStreamRig()
 	local splashPart = fxPart("Splash")
 	local splash = makeEmitter(splashPart, 0, 55)
 	splash.Speed = NumberRange.new(4, 10)
-	splash.Lifetime = NumberRange.new(0.25, 0.55)
+	splash.Lifetime = NumberRange.new(0.16, 0.36) -- was 0.25-0.55 (x0.65)
 	splash.Acceleration = Vector3.new(0, -28, 0)
 	splash.EmissionDirection = Enum.NormalId.Top
 	splash.Size = NumberSequence.new({
@@ -3249,7 +3254,7 @@ local function makeStreamRig()
 	-- v9: slow mist cloud at impact + foam bubbles that cling and pop
 	local mist = makeEmitter(splashPart, 0, 80)
 	mist.Speed = NumberRange.new(1.2, 3.2)
-	mist.Lifetime = NumberRange.new(0.55, 1.0)
+	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
 	mist.Acceleration = Vector3.new(0, 1.6, 0)
 	mist.EmissionDirection = Enum.NormalId.Top
 	mist.LightEmission = 0.15
@@ -3263,7 +3268,7 @@ local function makeStreamRig()
 	})
 	local bubbles = makeEmitter(splashPart, 0, 65)
 	bubbles.Speed = NumberRange.new(1.5, 4.5)
-	bubbles.Lifetime = NumberRange.new(0.7, 1.5)
+	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
 	bubbles.Acceleration = Vector3.new(0, -6, 0)
 	bubbles.EmissionDirection = Enum.NormalId.Top
 	bubbles.LightEmission = 0.25
@@ -3361,9 +3366,13 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
 	rig.emitter.Rate = sputter and 25 or def.rate
 	rig.emitter.SpreadAngle = Vector2.new(def.spread, def.spread)
-	local speed = clamp(dist * 2.6, 25, 110)
+	-- x0.65 lifetime, speed /0.65 (2.6->4.0, caps 25/110->38/170):
+	-- speed*life (travel distance) is unchanged at every range, so
+	-- particles still reach the splash point, they just live 35%
+	-- less long (and ~35% fewer are alive at any moment).
+	local speed = clamp(dist * 4.0, 38, 170)
 	rig.emitter.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
-	local life = clamp(dist / speed, 0.12, 0.6)
+	local life = clamp(dist / speed, 0.08, 0.39) -- was clamp(..., 0.12, 0.6)
 	rig.emitter.Lifetime = NumberRange.new(life * 0.8, life * 1.05)
 	rig.emitter.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, foam and COL.foam or COL.water),
@@ -3784,11 +3793,13 @@ local function buildImageSurface(rec, seed)
 	rec.img = img
 	rec.buf = buffer.create(W * H * 4)
 	rec.typeBuf = buffer.create(W * H)
+	local dirtyPx = 0 -- baseline dirt coverage, for trail targeting
 	for py = 0, H - 1 do
 		local dv = (0.5 - (py + 0.5) / H) * def.h
 		for px = 0, W - 1 do
 			local du = ((px + 0.5) / W - 0.5) * def.w
 			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
+			if a > 0.1 then dirtyPx += 1 end
 			local o = (py * W + px) * 4
 			buffer.writeu8(rec.buf, o, math.floor(r))
 			buffer.writeu8(rec.buf, o + 1, math.floor(g))
@@ -3797,6 +3808,9 @@ local function buildImageSurface(rec, seed)
 			buffer.writeu8(rec.typeBuf, py * W + px, ti)
 		end
 	end
+	-- Pre-erase (resume/co-op) runs after build, so this baseline is
+	-- the untouched dirt; remaining/base = unfinished fraction.
+	rec._dirtBase = dirtyPx / math.max(W * H, 1)
 	local okWrite = pcall(function()
 		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
 	end)
@@ -3826,6 +3840,8 @@ end
 -- Fallback: overlapping soft discs (only if EditableImage unavailable).
 local function buildDiscSurface(rec, seed)
 	local def = rec.def
+	rec.buf = nil -- image build may have failed after allocating it;
+	-- trail scan must read discs (its _dirtBase units), not stale buf
 	rec.discs = {}
 	local pitch = 0.85
 	local cols = math.max(1, math.floor(def.w / pitch))
@@ -3860,6 +3876,10 @@ local function buildDiscSurface(rec, seed)
 			end
 		end
 	end
+	-- Baseline mean disc alpha (same units the trail scan re-reads).
+	local alphaSum = 0
+	for _, d in ipairs(rec.discs) do alphaSum += d.alpha end
+	rec._dirtBase = alphaSum / math.max(#rec.discs, 1)
 	rec.built = true
 	return true
 end
@@ -4128,11 +4148,110 @@ function onDirtInit(data)
 end
 
 ----------------------------------------------------------------------
+-- Nearest unfinished wash target (on site only). The server sends
+-- checklist zones as {name,pct,left,total} with NO position, and
+-- DirtInit surfaces with NO zone name, so the trail/objective cannot
+-- aim at a named zone from state alone. What the client does know:
+-- every dirt surface's geometry and its remaining dirt (mask alpha
+-- vs the untouched baseline captured at build). So: prefer an
+-- explicit zone position if the server ever sends one (z.pos/z.x,z.z,
+-- pct < 95 = not checked off); otherwise aim at the remaining-dirt
+-- centroid of the nearest surface that is still >5% dirty (the
+-- checklist's 95% rule, mirrored visually). The checklist still
+-- gates: all zones >= 95 (or job 100%) = no target. NEVER job.pos:
+-- on site that is the entry sign, and pointing back at it while
+-- working was the bug. Scan is cached 1s (updateMarkers runs every
+-- frame; ~400 alpha samples/surface/sec is trivial). Returns
+-- {x, z, name?} or nil (hub, no job, done, or dirt not built yet).
+----------------------------------------------------------------------
+settings._washScan = { at = -99, jobId = nil, list = {} }
+settings._nearestWashTarget = function()
+	if not atSite() or not state.job then return nil end
+	local job = state.job
+	if (tonumber(job.pct) or 0) >= 100 then return nil end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local px, pz = root.Position.X, root.Position.Z
+	local zones = type(job.zones) == "table" and job.zones or nil
+	local anyUnfinished = zones == nil
+	local best, bestD2 = nil, nil
+	if zones then
+		for _, z in ipairs(zones) do
+			if type(z) == "table" and (tonumber(z.pct) or 0) < 95 then
+				anyUnfinished = true
+				local zp = type(z.pos) == "table" and z.pos or z
+				local zx, zz = tonumber(zp.x), tonumber(zp.z)
+				if zx and zz then
+					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2
+					if not bestD2 or d2 < bestD2 then
+						best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+					end
+				end
+			end
+		end
+	end
+	if best then return best end
+	if not anyUnfinished then return nil end
+	local scan = settings._washScan
+	local now = os.clock()
+	if scan.jobId ~= maskJobId or now - scan.at >= 1 then
+		scan.at, scan.jobId, scan.list = now, maskJobId, {}
+		for _, rec in ipairs(maskSurfaces) do
+			if rec.built and (rec._dirtBase or 0) > 0.01 then
+				local dirty, sumDu, sumDv, ratio = 0, 0, 0, 0
+				if rec.buf and rec.W and rec.H then
+					local samples = 0
+					local step = math.max(1,
+						math.floor(math.sqrt(rec.W * rec.H / 400)))
+					for py = 0, rec.H - 1, step do
+						local dv = (0.5 - (py + 0.5) / rec.H) * rec.def.h
+						for pxx = 0, rec.W - 1, step do
+							samples += 1
+							if buffer.readu8(rec.buf,
+								(py * rec.W + pxx) * 4 + 3) > 26 then
+								dirty += 1
+								sumDu += ((pxx + 0.5) / rec.W - 0.5) * rec.def.w
+								sumDv += dv
+							end
+						end
+					end
+					ratio = (samples > 0 and dirty / samples or 0) / rec._dirtBase
+				elseif rec.discs and #rec.discs > 0 then
+					local alphaSum = 0
+					for _, d in ipairs(rec.discs) do
+						alphaSum += d.alpha
+						if d.alpha > 0.1 then
+							dirty += 1
+							sumDu += d.du
+							sumDv += d.dv
+						end
+					end
+					ratio = (alphaSum / #rec.discs) / rec._dirtBase
+				end
+				if dirty > 0 and ratio > 0.05 then
+					local c = rec.center + rec.right * (sumDu / dirty)
+						+ rec.upv * (sumDv / dirty)
+					table.insert(scan.list, { x = c.X, z = c.Z })
+				end
+			end
+		end
+	end
+	for _, t in ipairs(scan.list) do
+		local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
+		if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
+	end
+	return best
+end
+
+----------------------------------------------------------------------
 -- v7 markers + sprint.
 -- Marker: project the target to screen; off-screen (or behind the
 -- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) + BOARD (green). On site: JOB sign /
--- homeowner area (gold, via job.pos). Sprint: Shift, as v5.
+-- At the hub: SHOP (cyan) + BOARD (green). On site: NO distance
+-- marker at all (the old gold JOB pill pointed back at the entry
+-- sign); the chevron trail + objective aim at the nearest
+-- unfinished wash surface instead. Sprint: Shift, as v5.
 ----------------------------------------------------------------------
 
 do
@@ -4208,31 +4327,31 @@ do
 	end
 
 	function V6.updateMarkers()
-		-- glowing trail target mirrors the primary marker
+		-- Glowing trail target. On site: nearest unfinished wash
+		-- surface/zone, never job.pos (the entry sign). At the hub:
+		-- unchanged, the job board. minDist: on site the next dirty
+		-- surface is often <16 studs away, so chevrons show from 7;
+		-- hub keeps the old 16.
 		if settings.TRAIL then
-		if atSite() and state.job and type(state.job.pos) == "table" then
-			settings.TRAIL.target = { state.job.pos.x, state.job.pos.z }
-		elseif not atSite() then
-			local bp = nil
-			for _, j in ipairs(state.jobs or {}) do
-				if type(j.pos) == "table" then bp = j.pos break end
+			if atSite() then
+				local t = settings._nearestWashTarget
+					and settings._nearestWashTarget() or nil
+				settings.TRAIL.target = t and { t.x, t.z } or nil
+				settings.TRAIL.minDist = 7
+			else
+				local bp = nil
+				for _, j in ipairs(state.jobs or {}) do
+					if type(j.pos) == "table" then bp = j.pos break end
+				end
+				settings.TRAIL.target = bp and { bp.x, bp.z } or nil
+				settings.TRAIL.minDist = 16
 			end
-			settings.TRAIL.target = bp and { bp.x, bp.z } or nil
-		else
-			settings.TRAIL.target = nil
-		end
 		end
 		if atSite() then
-			-- On site the only marker is the job sign / homeowner
-			-- area, and only once you are well away from it -- it
-			-- must not nag while you are spraying the property.
-			local job = state.job
-			if job and type(job.pos) == "table" then
-				placeMarker(V6.jobMarker, V6.jobMarkerText, job.pos.x,
-					job.pos.z, "JOB", COL.gold, 30)
-			else
-				V6.jobMarker.Visible = false
-			end
+			-- On site: no JOB distance marker, no BOARD marker.
+			-- Guidance is the trail/objective to remaining dirt;
+			-- nothing points back at the entry.
+			V6.jobMarker.Visible = false
 			V6.boardMarker.Visible = false
 			return
 		end
@@ -6124,7 +6243,7 @@ end
 -- advances, wrapping), pulse in a wave travelling toward the target,
 -- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
 -- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
-settings.TRAIL = { chevrons = {}, target = nil, enabled = true }
+settings.TRAIL = { chevrons = {}, target = nil, enabled = true, minDist = 16 }
 settings.TRAIL.start = function()
 	local ws = game:GetService("Workspace")
 	local folder = Instance.new("Folder")
@@ -6171,7 +6290,7 @@ settings.TRAIL.start = function()
 					-- stream: each chevron advances toward the target
 					-- and wraps back near the player (flow, not blocks)
 					local step = 4 + ((i - 1 + flow) % 10) * 3.4
-					if dist > 16 and step < dist - 3 then
+					if dist > (settings.TRAIL.minDist or 16) and step < dist - 3 then
 						local t = step / dist
 						local bob = settings.reducedMotion and 0
 							or math.sin(now * 6 - i * 0.9) * 0.08
@@ -6184,8 +6303,23 @@ settings.TRAIL.start = function()
 						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
 						for side = -1, 1, 2 do
 							local b = bars[side]
+							-- ORIENTATION (verified by endpoints):
+							-- base = lookAt(pos, target), so local
+							-- -Z points AT the target, +Z back at
+							-- the player. Bar is 1.5 long in Z,
+							-- centre (side*0.52, 0, 0.32). Yaw
+							-- +side*42 swings the bar's +Z (rear)
+							-- end outward: right bar ends land at
+							-- ~(0.02,-0.24) tip, centre-front, and
+							-- ~(1.02,0.88) rear-right -- apex
+							-- toward the target, wings trailing.
+							-- The old -side*42 put the meeting
+							-- point at ~(0,0.88), i.e. the chevron
+							-- pointed BACK at the player (that
+							-- sign is only right when the base
+							-- orients +Z at the target, atan2-style).
 							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
-								* CFrame.Angles(0, math.rad(-side * 42), 0)
+								* CFrame.Angles(0, math.rad(side * 42), 0)
 							b.Transparency = transp
 						end
 					else
@@ -7165,11 +7299,22 @@ settings.TRAIL.start()
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			return Vector3.new(ox - 6, 5, -2)
 		end
+		if atSite() then
+			-- On site the objective (distance + minimap dot) aims
+			-- at the nearest unfinished wash surface/zone, same
+			-- as the chevron trail -- never state.job.pos (entry
+			-- sign) and never the hub board. Nil when the
+			-- checklist is done: no distance readout, no dot.
+			local t = settings._nearestWashTarget
+				and settings._nearestWashTarget() or nil
+			if t then return Vector3.new(t.x, 4, t.z) end
+			return nil
+		end
 		if state and state.job then
 			local p = state.job.pos
 			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
 			if typeof(p) == "Vector3" then return p end
-			return nil -- on site: work is around you, no trail needed
+			return nil
 		end
 		return boardPos()
 	end
@@ -7242,10 +7387,13 @@ settings.TRAIL.start()
 		objBarBack.Visible = not compact
 		local tgt = targetPos()
 		scanLandmarks()
-		-- distance readout (chevron trail itself is settings.TRAIL)
+		-- distance readout (chevron trail itself is settings.TRAIL);
+		-- on site "HERE" only within 4 studs of remaining dirt,
+		-- hub keeps the old 14-stud arrival radius
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
-			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			objDist.Text = dist > (atSite() and 4 or 14)
+				and (math.floor(dist) .. "m ▸") or "HERE ✓"
 		else
 			objDist.Text = ""
 		end

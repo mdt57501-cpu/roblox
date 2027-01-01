@@ -89,7 +89,7 @@ local CONFIG = {
 	DataStoreName = "PressureWashV4_v1",
 	-- Save/resume: cleaned patch indices are only valid for this surface
 	-- layout. Bump when job surfaces change; stale saves are discarded.
-	SaveSurfaceVersion = 4, -- v9 interior Extras surfaces added: v8 saved indices invalid, discarded safely
+	SaveSurfaceVersion = 5, -- pw-fix4: fence dirt segmented to rails/pickets + quick-site spread; v4 saved indices invalid, discarded safely
 	ProgressSaveMinInterval = 8, -- throttle DataStore writes from spray triggers
 	-- ROUND 4 CO-OP (optional, OFF by default: solo behaviour is
 	-- byte-for-byte the old path -- immediate DirtStroke to the owner,
@@ -283,7 +283,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
-print("[Muse PW] version 2027-01-01-pw-fix3")
+print("[Muse PW] version 2027-01-01-pw-fix4")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -1643,4 +1643,4 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 			{ name = "CabSeatBack", query = false })
 		tp(Vector3.new(2.0, 0.6, 2.0), sx * 1.6, 3.4, 4.2, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
 			{ name = "CabSeat", query = false })
-		tp(Vector3.new(0.18, 3.4, 0.14),
+	
