@@ -1,0 +1,1995 @@
+te(member) end
+	end
+end
+local function checkSpots(player, inst)
+	local now = tick()
+	local formed = 0
+	local formedPos = {}
+	for _, node in ipairs(inst.nodes) do
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds - 30
+			and now - node.wetAt <= CONFIG.SpotAfterSeconds and player
+			and (not inst.spotWarnAt or now - inst.spotWarnAt > 45) then
+			inst.spotWarnAt = now
+			if toast then toast(player, "Wet panels are about to spot - dry them in the next ~30 seconds!") end
+		end
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds then
+			local seq = inst.tpl.panels[node.p].seq
+			local nxt = seq[node.stage + 1]
+			if nxt == "dry" or nxt == "clay" then
+				node.spot = true
+				formed += 1
+				if #formedPos < 120 then
+					local wp = node.pos + Vector3.new(inst.offX, 0, inst.offZ)
+					formedPos[#formedPos + 1] = { x = wp.X, y = wp.Y, z = wp.Z }
+				end
+			end
+		end
+	end
+	if formed > 0 and player then
+		if coopEnabled() and inst.members and crewCount(inst) >= 1 and inst.coopLog then
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		elseif coopEnabled() then
+			coopInit(inst)
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		else
+			R.PanelStroke:FireClient(player, { tool = "__spots", spots = formedPos })
+		end
+	end
+	if formed > 0 and player and (not inst.spotToastAt or now - inst.spotToastAt > 30) then
+		inst.spotToastAt = now
+		if toast then toast(player, "Water spots formed on wet panels - dry towel works slower there. Dry sooner!") end
+	end
+	return formed
+end
+
+---------------------------------------------------------------- PLAYER DATA
+local store = nil
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+
+-- WAVE 3 save fuzz guard: every loaded field is type/finite/range checked.
+-- Corrupt, old, huge, NaN or missing data can never crash load or mint
+-- infinite money; unknown keys are dropped, tiers clamp to real maxima.
+local HINT_KEYS = { welcome = true, firstJob = true, firstWork = true, firstFinish = true }
+local function finiteNum(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+local function clampInt(v, lo, hi, fallback)
+	if not finiteNum(v) then return fallback end
+	return math.clamp(math.floor(v), lo, hi)
+end
+local function sanitizeSettings(raw)
+	-- round8 accessibility: shape icons (default ON), reduced motion,
+	-- text scale, remappable prompt key display (E/F/Q). Fuzz-safe:
+	-- anything unrecognised degrades to the safe default.
+	local out = { uiScale = 1, calm = false, contrast = false, detail = "balanced",
+		icons = true, motion = false, textScale = 1, promptKey = "E" }
+	if type(raw) == "table" then
+		if finiteNum(raw.uiScale) then
+			out.uiScale = raw.uiScale >= 1.22 and 1.3 or raw.uiScale >= 1.07 and 1.15 or 1
+		end
+		out.calm = raw.calm == true
+		out.contrast = raw.contrast == true
+		if raw.detail == "high" or raw.detail == "low" then out.detail = raw.detail end
+		out.icons = raw.icons ~= false
+		out.motion = raw.motion == true
+		if finiteNum(raw.textScale) then
+			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
+		end
+		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
+	end
+	return out
+end
+local function sanitizeHints(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for k in pairs(HINT_KEYS) do if raw[k] == true then out[k] = true end end
+	end
+	return out
+end
+local function defaultContracts()
+	return { dailyDay = -1, dailyJobs = 0, dailyClaimed = false,
+		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
+end
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0],
+		tool = "foam", saved = {}, active = nil, location = "hub", lastToolAt = 0,
+		lastStateAt = 0, lastSaveAt = 0, lastFinish = nil,
+		soundVolume = 0.8, soundMuted = false,
+		settings = sanitizeSettings(nil), seenHints = {},
+		jobsDone = 0, tipFinishes = 0, goalsDone = {},
+		prestige = 0, contracts = defaultContracts(),
+		seasonal = { id = "", jobs = 0, claimed = false } }
+end
+local function savePlayer(player, force)
+	local d = playerData[player]
+	if not d or not store then return end
+	local now = tick()
+	if not force and now - d.lastSaveAt < CONFIG.ProgressSaveMinInterval then return end
+	d.lastSaveAt = now
+	if d.active and (not d.active.owner or d.active.owner == player) then
+		local pct = jobPctOf(d.active)
+		if pct > 0.5 and pct < 99.9 then
+			d.saved[d.active.tpl.def.id] = { v = CONFIG.SaveSurfaceVersion,
+				stages = encodeStages(d.active.nodes), pct = pct }
+		end
+	end
+	local payload = { coins = d.coins, level = d.level, xp = d.xp,
+		upgrades = d.upgrades, saved = d.saved,
+		soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+		jobsDone = d.jobsDone, tipFinishes = d.tipFinishes, goalsDone = d.goalsDone,
+		settings = d.settings, seenHints = d.seenHints,
+		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal }
+	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
+end
+local function loadPlayer(player)
+	local d = defaultData()
+	if store then
+		local ok, payload = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
+		if ok and type(payload) == "table" then
+			d.coins = clampInt(payload.coins, 0, 10000000, 0)
+			d.level = clampInt(payload.level, 1, 50, 1)
+			d.xp = clampInt(payload.xp, 0, 100000, 0)
+			d.upgrades = {}
+			if type(payload.upgrades) == "table" then
+				for _, u in ipairs(UPGRADES) do
+					local t = payload.upgrades[u.id]
+					-- out-of-range tier = corrupt, not free max gear
+					d.upgrades[u.id] = (finiteNum(t) and t >= 0 and t <= #u.prices)
+						and math.floor(t) or 0
+				end
+			end
+			d.soundVolume = math.clamp(finiteNum(payload.soundVolume) and payload.soundVolume or 0.8, 0, 1)
+			d.soundMuted = payload.soundMuted == true
+			d.settings = sanitizeSettings(payload.settings)
+			d.seenHints = sanitizeHints(payload.seenHints)
+			d.jobsDone = clampInt(payload.jobsDone, 0, 1000000, 0)
+			d.tipFinishes = clampInt(payload.tipFinishes, 0, 1000000, 0)
+			d.goalsDone = {}
+			if type(payload.goalsDone) == "table" then
+				for _, g in ipairs(GOALS) do
+					if payload.goalsDone[g.id] == true then d.goalsDone[g.id] = true end
+				end
+			end
+			-- round 6 progression fuzz: corrupt values degrade safely
+			d.prestige = clampInt(payload.prestige, 0, CONFIG.Progression.PrestigeMax, 0)
+			if type(payload.contracts) == "table" then
+				local c = payload.contracts
+				d.contracts = {
+					dailyDay = clampInt(c.dailyDay, -1, 1000000, -1),
+					dailyJobs = clampInt(c.dailyJobs, 0, 1000, 0),
+					dailyClaimed = c.dailyClaimed == true,
+					weeklyWeek = clampInt(c.weeklyWeek, -1, 1000000, -1),
+					weeklyJobs = clampInt(c.weeklyJobs, 0, 1000, 0),
+					weeklyClaimed = c.weeklyClaimed == true }
+			end
+			if type(payload.seasonal) == "table" then
+				d.seasonal = {
+					id = (type(payload.seasonal.id) == "string"
+						and #payload.seasonal.id <= 48) and payload.seasonal.id or "",
+					jobs = clampInt(payload.seasonal.jobs, 0, 1000, 0),
+					claimed = payload.seasonal.claimed == true }
+			end
+			-- keep only structurally valid saved jobs (known id, layout
+			-- version, exact stage-string length + charset, sane pct)
+			d.saved = {}
+			if type(payload.saved) == "table" then
+				for jobId, sv in pairs(payload.saved) do
+					local tpl = type(jobId) == "string" and templates[jobId] or nil
+					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
+						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
+						and not string.find(sv.stages, "[^0-9A-J]") then
+						d.saved[jobId] = { v = sv.v, stages = sv.stages,
+							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
+					end
+				end
+			end
+		end
+	end
+	d.tank = TANK_MAX[d.upgrades.tank or 0]
+	playerData[player] = d
+	return d
+end
+toast = function(player, msg) R.Toast:FireClient(player, msg) end
+-- Once-only onboarding hints (persisted; never re-teach a returning player)
+local function hintOnce(player, key, msg)
+	local d = playerData[player]
+	if not d or d.seenHints[key] then return false end
+	d.seenHints[key] = true
+	toast(player, msg)
+	savePlayer(player, true)
+	return true
+end
+local function nextGoal(d)
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] then
+			return { id = g.id, label = g.label, reward = g.reward,
+				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
+		end
+	end
+	return nil
+end
+local function checkGoals(player)
+	local d = playerData[player]
+	if not d then return nil end
+	local earned = nil
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
+			d.goalsDone[g.id] = true
+			d.coins += g.reward
+			earned = g
+			toast(player, string.format("GOAL DONE: %s (+%d coins)", g.label, g.reward))
+		end
+	end
+	return earned
+end
+local function celebrateNpcs(owner, seconds)
+	local untilT = tick() + (seconds or 3)
+	for _, n in ipairs(npcs) do
+		if owner == nil or n.owner == owner then n.celebrateUntil = untilT end
+	end
+end
+local function addXp(player, amount)
+	local d = playerData[player]
+	if not d then return end
+	if not finiteNum(amount) then return end
+	d.xp = math.clamp(d.xp + amount, 0, 100000)
+	for _ = 1, 60 do
+		if d.xp < xpForNext(d.level) then break end
+		d.xp -= xpForNext(d.level)
+		d.level += 1
+		toast(player, "Level up! You are now level " .. d.level)
+	end
+end
+-- effective tool stats with upgrades
+local TOOL_UPGRADE = { foam = "foam", mitt = "mitt", dry = "mitt", wipe = "mitt",
+	rinse = "rinse", clay = "finish", polish = "finish", wax = "finish",
+	wheel = "finish", vacuum = "finish" }
+local function toolStats(d, toolId)
+	local base = TOOLS[toolId]
+	if not base then return nil end
+	local tier = d.upgrades[TOOL_UPGRADE[toolId]] or 0
+	local hose = d.upgrades.hose or 0
+	local spray = (toolId == "foam" or toolId == "rinse")
+	return {
+		id = toolId, name = base.name, key = base.key, tier = tier,
+		radius = base.radius * (1 + 0.09 * tier),
+		power = base.power * (1 + 0.22 * tier) * (spray and (1 + 0.10 * hose) or 1), -- hose = spray pressure too
+		reach = base.reach + (spray and hose * 4.5 or hose * 0.7),
+		water = base.water,
+	}
+end
+
+---------------------------------------------------------------- TOOL MODELS (visible upgrades)
+local function buildToolModel(player)
+	local d = playerData[player]
+	if not d then return end
+	local char = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	for _, item in ipairs(backpack:GetChildren()) do
+		if item.Name == "DetailTool" then item:Destroy() end
+	end
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item.Name == "DetailTool" then item:Destroy() end
+		end
+	end
+	local toolId = d.tool
+	local tier = d.upgrades[TOOL_UPGRADE[toolId]] or 0
+	local tierColors = { Color3.fromRGB(210, 90, 50), Color3.fromRGB(64, 140, 190),
+		Color3.fromRGB(40, 160, 110), Color3.fromRGB(150, 70, 180) }
+	local accent = tierColors[math.min(4, tier + 1)]
+	local tool = Instance.new("Tool")
+	tool.Name = "DetailTool"
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.42, 0.42, 1.5)
+	handle.Color = Color3.fromRGB(40, 42, 48)
+	handle.Material = Enum.Material.SmoothPlastic
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.CFrame = CFrame.new(0, 0, 0)
+	handle.Parent = tool
+	local function tpart(name, size, offset, color, mat, shape)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.CanCollide = false
+		p.Massless = true
+		if shape then p.Shape = shape end
+		p.CFrame = CFrame.new(offset)
+		p.Parent = tool
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.Parent = p
+		return p
+	end
+	if toolId == "foam" then
+		tpart("Lance", Vector3.new(0.2, 0.2, 2.4), Vector3.new(0, 0.12, -1.7), C.metal, Enum.Material.Metal)
+		tpart("Nozzle", Vector3.new(0.55, 0.55, 0.7), Vector3.new(0, 0.12, -3.0), accent, Enum.Material.Metal, Enum.PartType.Cylinder)
+		local bs = 0.85 + tier * 0.24
+		tpart("FoamBottle", Vector3.new(0.95 * bs, 1.35 * bs, 0.95 * bs), Vector3.new(0, -0.95 * bs, -1.15),
+			Color3.fromRGB(242, 247, 251), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		tpart("BottleBand", Vector3.new(1.0 * bs, 0.4 * bs, 1.0 * bs), Vector3.new(0, -0.95 * bs, -1.15),
+			accent, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif toolId == "rinse" then
+		tpart("Lance", Vector3.new(0.18, 0.18, 2.9), Vector3.new(0, 0.1, -1.95), C.metal, Enum.Material.Metal)
+		tpart("FanTip", Vector3.new(0.85, 0.3, 0.55), Vector3.new(0, 0.1, -3.55), accent, Enum.Material.Metal)
+		tpart("Grip", Vector3.new(0.5, 1.0, 0.5), Vector3.new(0, -0.55, 0.25), accent, Enum.Material.Rubber)
+	elseif toolId == "mitt" then
+		local mittColors = { Color3.fromRGB(120, 190, 220), Color3.fromRGB(90, 200, 140),
+			Color3.fromRGB(240, 200, 70), Color3.fromRGB(200, 120, 220) }
+		local mc = mittColors[math.min(4, tier + 1)]
+		local s = 1 + tier * 0.13
+		for i = 0, 6 do
+			local a = i * 0.9
+			tpart("MittPile", Vector3.new(0.85 * s, 0.85 * s, 0.85 * s),
+				Vector3.new(math.cos(a) * 0.42 * s, math.sin(a) * 0.42 * s, -1.15 - (i % 2) * 0.35),
+				mc, Enum.Material.Fabric, Enum.PartType.Ball)
+		end
+		tpart("MittCuff", Vector3.new(0.95, 0.95, 0.7), Vector3.new(0, 0, -0.35), accent, Enum.Material.Fabric, Enum.PartType.Cylinder)
+	elseif toolId == "dry" or toolId == "wipe" then
+		local tc = toolId == "dry" and Color3.fromRGB(240, 200, 70) or Color3.fromRGB(150, 210, 235)
+		local s = 1 + tier * 0.12
+		tpart("Towel", Vector3.new(1.7 * s, 0.42, 1.9 * s), Vector3.new(0, 0, -1.25), tc, Enum.Material.Fabric)
+		tpart("TowelFold", Vector3.new(1.7 * s, 0.3, 0.7), Vector3.new(0, 0.32, -1.7),
+			Color3.new(tc.R * 0.85, tc.G * 0.85, tc.B * 0.85), Enum.Material.Fabric)
+	elseif toolId == "clay" then
+		tpart("ClayPad", Vector3.new(1.25, 0.4, 1.55), Vector3.new(0, 0, -1.2), accent, Enum.Material.SmoothPlastic)
+		tpart("ClayBar", Vector3.new(0.95, 0.34, 1.2), Vector3.new(0, -0.36, -1.2),
+			Color3.fromRGB(90, 150, 220), Enum.Material.SmoothPlastic)
+	elseif toolId == "polish" then
+		tpart("PolisherBody", Vector3.new(0.95, 0.95, 2.1), Vector3.new(0, 0.25, -1.2), accent, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		tpart("PolishDisc", Vector3.new(1.65 + tier * 0.16, 0.34, 1.65 + tier * 0.16), Vector3.new(0, -0.42, -2.0),
+			Color3.fromRGB(246, 246, 242), Enum.Material.Fabric, Enum.PartType.Cylinder)
+		tpart("PolishPad", Vector3.new(1.5 + tier * 0.16, 0.22, 1.5 + tier * 0.16), Vector3.new(0, -0.66, -2.0),
+			Color3.fromRGB(220, 120, 60), Enum.Material.Fabric, Enum.PartType.Cylinder)
+	elseif toolId == "wax" then
+		tpart("WaxPad", Vector3.new(1.45, 0.42, 1.45), Vector3.new(0, -0.2, -1.35),
+			Color3.fromRGB(250, 238, 200), Enum.Material.Fabric, Enum.PartType.Cylinder)
+		tpart("WaxTin", Vector3.new(1.15, 0.55, 1.15), Vector3.new(0, 0.45, -0.55), accent, Enum.Material.Metal, Enum.PartType.Cylinder)
+	elseif toolId == "wheel" then
+		tpart("BrushHead", Vector3.new(0.75, 0.75, 1.7), Vector3.new(0, 0, -1.7), accent, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			tpart("Bristle", Vector3.new(0.3, 0.3, 1.5),
+				Vector3.new(math.cos(a) * 0.48, math.sin(a) * 0.48, -1.7),
+				Color3.fromRGB(52, 52, 58), Enum.Material.Rubber, Enum.PartType.Ball)
+		end
+	elseif toolId == "vacuum" then
+		tpart("VacNozzle", Vector3.new(1.7, 0.55, 1.1), Vector3.new(0, -0.15, -1.85), accent, Enum.Material.SmoothPlastic)
+		tpart("VacTube", Vector3.new(0.5, 0.5, 1.9), Vector3.new(0, 0.15, -0.75), Color3.fromRGB(40, 40, 46), Enum.Material.Rubber, Enum.PartType.Cylinder)
+		tpart("VacHoseStub", Vector3.new(0.62, 0.62, 1.1), Vector3.new(0, 0.5, 0.75), Color3.fromRGB(40, 40, 46), Enum.Material.Rubber, Enum.PartType.Cylinder)
+	end
+	-- R9 TOOL ORIGIN: client spray FX starts at this Attachment =
+	-- foam/rinse lance nozzle, mitt/towel/pad contact face.
+	local tipOffsets = { foam = Vector3.new(0, 0.12, -3.35), rinse = Vector3.new(0, 0.1, -3.85),
+		mitt = Vector3.new(0, 0, -1.95), dry = Vector3.new(0, 0, -2.2), wipe = Vector3.new(0, 0, -2.2),
+		clay = Vector3.new(0, -0.2, -2.0), polish = Vector3.new(0, -0.66, -2.0),
+		wax = Vector3.new(0, -0.2, -2.1), wheel = Vector3.new(0, 0, -2.6),
+		vacuum = Vector3.new(0, -0.15, -2.4) }
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "Tip"
+	tipAtt.Position = tipOffsets[toolId] or Vector3.new(0, 0, -2)
+	tipAtt.Parent = handle
+	tool.Parent = backpack
+	if char then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hum then pcall(function() hum:EquipTool(tool) end) end
+	end
+end
+
+---------------------------------------------------------------- STATE
+local progressionState -- round 6, defined after broadcastState
+local lastSeasonalSyncAt = 0
+sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = playerData[player]
+	if not d then return end
+	if syncSeasonalDecor and tick() - lastSeasonalSyncAt > 2 then
+		lastSeasonalSyncAt = tick(); syncSeasonalDecor()
+	end
+	d.lastStateAt = tick()
+	local jobs = {}
+	for _, tpl in ipairs(templateOrder) do
+		local def = tpl.def
+		local saved = d.saved[def.id]
+		jobs[#jobs + 1] = { id = def.id, name = def.name, tier = def.tier, level = def.level,
+			pay = def.pay, estMinutes = def.estMinutes, finishPct = def.finishPct,
+			site = def.site, cars = #def.cars, savedPct = saved and saved.pct or nil,
+			pos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z } }
+	end
+	local tools = {}
+	for _, id in ipairs(TOOL_ORDER) do
+		local st = toolStats(d, id)
+		tools[#tools + 1] = { id = id, name = st.name, key = st.key, radius = st.radius, tier = st.tier }
+	end
+	local upgrades = {}
+	for _, u in ipairs(UPGRADES) do
+		local tier = d.upgrades[u.id] or 0
+		upgrades[#upgrades + 1] = { id = u.id, name = u.name, desc = u.desc, tier = tier,
+			maxTier = #u.prices, price = u.prices[tier + 1] }
+	end
+	local active = nil
+	if d.active then
+		local inst = d.active
+		checkSpots(player, inst)
+		local pct = jobPctOf(inst)
+		local nextCounts = {}
+		local remaining = {}
+		if pct >= 78 then
+			local stride = math.max(1, math.floor(#inst.nodes / 220))
+			for i, n in ipairs(inst.nodes) do
+				if n.stage < #inst.tpl.panels[n.p].seq and i % stride == 0 then
+					local wp = n.pos + Vector3.new(inst.offX, 0, inst.offZ)
+					remaining[#remaining + 1] = { x = wp.X, y = wp.Y, z = wp.Z }
+				end
+			end
+		end
+		for _, n in ipairs(inst.nodes) do
+			local nxt = inst.tpl.panels[n.p].seq[n.stage + 1]
+			if nxt then nextCounts[nxt] = (nextCounts[nxt] or 0) + 1 end
+		end
+		active = { id = inst.tpl.def.id, name = inst.tpl.def.name, tier = inst.tpl.def.tier,
+			pct = pct, finishPct = inst.tpl.def.finishPct, zones = zonePcts(inst),
+			spots = spotCount(inst), nextCounts = nextCounts, remaining = remaining,
+			pos = { x = inst.signWorld.X, z = inst.signWorld.Z } }
+	end
+	R.StateUpdate:FireClient(player, {
+		coins = d.coins, level = d.level, xp = d.xp, xpNext = xpForNext(d.level),
+		tool = d.tool, tools = tools, upgrades = upgrades, jobs = jobs, job = active,
+		location = d.location,
+		site = d.active and { slot = d.active.slot, jobId = d.active.tpl.def.id } or nil,
+		hubPos = { x = CONFIG.HubSpawn.X, z = CONFIG.HubSpawn.Z },
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		boardPos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z },
+		spigotPos = d.active and { x = d.active.offX + 34, z = d.active.offZ + 18 } or nil,
+		tank = math.floor(d.tank), tankMax = TANK_MAX[d.upgrades.tank or 0],
+		lastFinish = d.lastFinish,
+		sound = { volume = d.soundVolume, muted = d.soundMuted },
+		goal = nextGoal(d), jobsDone = d.jobsDone, tipFinishes = d.tipFinishes,
+		settings = d.settings,
+		queue = queueInfo(player), capacity = capacityInfo(),
+		vehicle = vehicle.stateFor(player), coop = coopStateFor(player),
+		progression = progressionState(d),
+		achievements = achievementsState(d), ambience = ambienceState(),
+		fresh = d.jobsDone == 0 and next(d.saved) == nil,
+	})
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Car sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, tpl in ipairs(templateOrder) do local def = tpl.def rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, level = def.level, pay = def.pay, estMinutes = def.estMinutes, finishPct = def.finishPct, site = def.site, cars = #def.cars, pos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
+				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
+				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
+				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				bigSites = { active = 0, cap = 0, queued = 0 },
+				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
+				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
+				queue = {}, capacity = {}, trophies = {}, achievements = {}, env = {}, ambience = {},
+				seen = {}, load = 0, loadMax = 1, tank = 0, tankMax = 1, salt = 0, saltMax = 0,
+				fresh = false, version = "minimal" })
+			end)
+		end
+	end
+end)()
+vehicle.sendState = function(player) sendState(player) end
+vehicle.restoreSpeed = function(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and not vehicle.byPlayer[player] then hum.WalkSpeed = 16 end
+end
+broadcastState = function()
+	for _, player in ipairs(Players:GetPlayers()) do sendState(player) end
+end
+---------------------------------------------------------------- PROGRESSION (round 6)
+-- Prestige (rebirth): Lv 15 gate, resets level/XP only, +2% finish
+-- pay per prestige (cap 10). Contracts daily 3 jobs +350 / weekly
+-- 12 +1750 UTC once per period. Car Show Season framework flag OFF;
+-- enabled: 10 jobs pays +2500 once.
+local CONTRACTS = { dailyNeed = 3, dailyReward = 350,
+	weeklyNeed = 12, weeklyReward = 1750,
+	seasonalNeed = 10, seasonalReward = 2500 }
+local function utcDay() return math.floor(os.time() / 86400) end
+local function utcWeek() return math.floor(utcDay() / 7) end
+local function ensureContracts(d)
+	d.contracts = d.contracts or defaultContracts()
+	local day, week = utcDay(), utcWeek()
+	if d.contracts.dailyDay ~= day then
+		d.contracts.dailyDay = day; d.contracts.dailyJobs = 0
+		d.contracts.dailyClaimed = false
+	end
+	if d.contracts.weeklyWeek ~= week then
+		d.contracts.weeklyWeek = week; d.contracts.weeklyJobs = 0
+		d.contracts.weeklyClaimed = false
+	end
+	d.seasonal = d.seasonal or { id = "", jobs = 0, claimed = false }
+	if seasonalEnabled()
+			and d.seasonal.id ~= CONFIG.Progression.SeasonalName then
+		d.seasonal = { id = CONFIG.Progression.SeasonalName, jobs = 0, claimed = false }
+	end
+end
+local function prestigeMult(d)
+	if not CONFIG.Progression.PrestigeEnabled then return 1 end
+	return 1 + math.min(d.prestige or 0, CONFIG.Progression.PrestigeMax)
+		* CONFIG.Progression.PrestigePayPer
+end
+progressionState = function(d)
+	ensureContracts(d)
+	return {
+		prestige = d.prestige or 0, prestigeMax = CONFIG.Progression.PrestigeMax,
+		prestigeLevel = CONFIG.Progression.PrestigeLevel,
+		prestigePayPct = math.floor((prestigeMult(d) - 1) * 100 + 0.5),
+		canPrestige = CONFIG.Progression.PrestigeEnabled
+			and d.level >= CONFIG.Progression.PrestigeLevel
+			and (d.prestige or 0) < CONFIG.Progression.PrestigeMax
+			and not d.active,
+		daily = { jobs = d.contracts.dailyJobs, need = CONTRACTS.dailyNeed,
+			reward = CONTRACTS.dailyReward, claimed = d.contracts.dailyClaimed },
+		weekly = { jobs = d.contracts.weeklyJobs, need = CONTRACTS.weeklyNeed,
+			reward = CONTRACTS.weeklyReward, claimed = d.contracts.weeklyClaimed },
+		seasonal = { enabled = seasonalEnabled(),
+			name = CONFIG.Progression.SeasonalName,
+			jobs = d.seasonal.jobs, need = CONTRACTS.seasonalNeed,
+			reward = CONTRACTS.seasonalReward, claimed = d.seasonal.claimed },
+		seasonal2 = { enabled = seasonal2Enabled(),
+			name = CONFIG.Progression.Seasonal2Name },
+	}
+end
+local function recordContractJob(player)
+	local d = playerData[player]
+	if not d or not CONFIG.Progression.ContractsEnabled then return 0 end
+	ensureContracts(d)
+	local bonus = 0
+	d.contracts.dailyJobs = math.min(CONTRACTS.dailyNeed, d.contracts.dailyJobs + 1)
+	d.contracts.weeklyJobs = math.min(CONTRACTS.weeklyNeed, d.contracts.weeklyJobs + 1)
+	if not d.contracts.dailyClaimed
+			and d.contracts.dailyJobs >= CONTRACTS.dailyNeed then
+		d.contracts.dailyClaimed = true -- set before coins: no double-pay
+		bonus += CONTRACTS.dailyReward
+		toast(player, string.format("DAILY CONTRACT DONE: %d cars today (+%d coins).",
+			CONTRACTS.dailyNeed, CONTRACTS.dailyReward))
+	end
+	if not d.contracts.weeklyClaimed
+			and d.contracts.weeklyJobs >= CONTRACTS.weeklyNeed then
+		d.contracts.weeklyClaimed = true
+		bonus += CONTRACTS.weeklyReward
+		toast(player, string.format("WEEKLY CONTRACT DONE: %d cars this week (+%d coins).",
+			CONTRACTS.weeklyNeed, CONTRACTS.weeklyReward))
+	end
+	if seasonalEnabled() and not d.seasonal.claimed then
+		d.seasonal.jobs = math.min(CONTRACTS.seasonalNeed, d.seasonal.jobs + 1)
+		if d.seasonal.jobs >= CONTRACTS.seasonalNeed then
+			d.seasonal.claimed = true
+			bonus += CONTRACTS.seasonalReward
+			toast(player, string.format("%s COMPLETE: %d cars (+%d coins)!",
+				string.upper(CONFIG.Progression.SeasonalName),
+				CONTRACTS.seasonalNeed, CONTRACTS.seasonalReward))
+		end
+	end
+	if bonus > 0 then d.coins += bonus end
+	return bonus
+end
+sendPanelInit = function(player, inst)
+	local coopPayload = nil
+	local snapStages = nil
+	if coopEnabled() then
+		coopInit(inst)
+		snapStages = inst.coopSnapshotStages
+		coopPayload = { snapshotSeq = inst.coopSnapshotSeq, seq = inst.coopSeq,
+			log = inst.coopLog, compactions = inst.coopCompactions }
+	end
+	local panels = {}
+	for _, p in ipairs(inst.tpl.panels) do
+		-- per-panel stage string for resume-accurate mask seeding
+		local grid = {}
+		for i = 1, p.cols * p.rows do grid[i] = "x" end
+		for i = p.nodeStart, p.nodeEnd do
+			local n = inst.nodes[i]
+			local col = math.clamp(math.floor((n.du + p.w / 2) / p.w * p.cols), 0, p.cols - 1)
+			local row = math.clamp(math.floor((n.dv + p.h / 2) / p.h * p.rows), 0, p.rows - 1)
+			if snapStages then
+				grid[row * p.cols + col + 1] = string.sub(snapStages, i, i)
+			else
+				grid[row * p.cols + col + 1] = n.spot and string.char(65 + n.stage) or tostring(n.stage)
+			end
+		end
+		local chars = grid
+		local center = p.center + Vector3.new(inst.offX, 0, inst.offZ)
+		panels[#panels + 1] = { id = p.id, name = p.name, zone = p.zone, kind = p.kind,
+			seq = p.seq, cx = center.X, cy = center.Y, cz = center.Z,
+			rx = p.right.X, ry = p.right.Y, rz = p.right.Z,
+			ux = p.up.X, uy = p.up.Y, uz = p.up.Z,
+			w = p.w, h = p.h, cols = p.cols, rows = p.rows,
+			seed = p.seed, dirt = p.dirt, stages = table.concat(chars),
+			nodeStart = p.nodeStart, nodeEnd = p.nodeEnd }
+	end
+	R.PanelInit:FireClient(player, { jobId = inst.tpl.def.id, panels = panels, coop = coopPayload })
+end
+
+---------------------------------------------------------------- JOB FLOW
+local slotsUsed = {}
+local function allocSlot()
+	for slot = 1, 32 do
+		if not slotsUsed[slot] then slotsUsed[slot] = true; return slot end
+	end
+	return nil
+end
+local function slotCenter(slot)
+	local col = (slot - 1) % 8
+	local row = math.floor((slot - 1) / 8)
+	return 2400 + col * 1000, 2400 + row * 1000
+end
+local function teleport(player, pos)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then hrp.CFrame = CFrame.new(pos) end
+end
+local function teardownInst(inst)
+	if inst.folder then inst.folder:Destroy() end
+	slotsUsed[inst.slot] = nil
+	for i = #refillPoints, 1, -1 do
+		local rp = refillPoints[i]
+		if rp.inst == inst or (not rp.inst and rp.owner == inst.owner) then
+			table.remove(refillPoints, i)
+		end
+	end
+end
+local function teardownSite(player)
+	local d = playerData[player]
+	if not d or not d.active then return end
+	local inst = d.active
+	d.active = nil
+	d.location = "hub"
+	R.PanelClear:FireClient(player)
+	teardownInst(inst)
+	processQueue() -- a freed spot admits the queue head immediately
+end
+local function transitionBlocked(player, d)
+	local now = tick()
+	if d.transitioning or (d.lastTransitionAt and now - d.lastTransitionAt < CONFIG.TransitionCooldown) then
+		if not d.transitionToastAt or now - d.transitionToastAt > 3 then
+			d.transitionToastAt = now
+			toast(player, "One sec - the shop is moving cars around.")
+		end
+		return true
+	end
+	d.lastTransitionAt = now
+	return false
+end
+
+---------------------------------------------------------------- CO-OP FLOW
+coopLeave = function(player, finished, removing)
+	local d = playerData[player]
+	local inst = d and d.active
+	if not inst then return false end
+	local members = {}
+	for member in pairs(inst.members or { [player] = true }) do members[#members + 1] = member end
+	if finished then
+		-- owner finished: caller already paid everyone; clear + teardown once
+		for _, member in ipairs(members) do
+			local md = playerData[member]
+			if md then
+				md.active = nil; md.location = "hub"; md.coopStash = nil
+				R.PanelClear:FireClient(member)
+				teleport(member, CONFIG.HubSpawn)
+			end
+		end
+		teardownInst(inst)
+		processQueue()
+		return true
+	end
+	if inst.owner ~= player then
+		-- partner detach: site stays, stash restored (shared progress
+		-- never overwrites the partner's own saved copy)
+		inst.members[player] = nil
+		d.active = nil; d.location = "hub"
+		if d.coopStash then d.saved[inst.tpl.def.id] = d.coopStash.saved; d.coopStash = nil end
+		R.PanelClear:FireClient(player)
+		if not removing then teleport(player, CONFIG.HubSpawn) end
+		savePlayer(player, true)
+		if inst.owner and playerData[inst.owner] then
+			toast(inst.owner, player.Name .. " left the crew - the car stays with you.")
+			sendState(inst.owner)
+		end
+		if not removing then sendState(player) end
+		return true
+	end
+	-- owner leaves with a partner: promote partner, site stays
+	local partner = nil
+	for member in pairs(inst.members or {}) do if member ~= player then partner = member end end
+	if not partner then return false end
+	inst.members[player] = nil
+	d.active = nil; d.location = "hub"
+	d.saved[inst.tpl.def.id] = nil -- shared progress now belongs to partner
+	d.coopStash = nil
+	inst.owner = partner
+	local pd = playerData[partner]
+	if pd then pd.coopStash = nil end
+	for _, rp in ipairs(refillPoints) do if rp.inst == inst then rp.owner = partner end end
+	-- site customer celebration now follows the promoted owner
+	for _, n in ipairs(npcs) do if n.owner == player then n.owner = partner end end
+	R.PanelClear:FireClient(player)
+	if not removing then teleport(player, CONFIG.HubSpawn) end
+	savePlayer(player, true)
+	toast(partner, player.Name .. " left - you are crew lead now. Finish or leave when ready; progress saves to you.")
+	sendState(partner)
+	if not removing then sendState(player) end
+	return true
+end
+-- ROUND 7 real invite flow: picker sends an explicit name (nil =
+-- legacy placeholder kept only for old clients, still fully validated).
+-- Anti-spam: cooldown + one outgoing + one pending per target; spam
+-- toasts are throttled so 20 clicks cannot flood either player.
+local function coopSpamToast(player, d, msg)
+	if tick() - (d.lastCoopToastAt or 0) < 2 then return end
+	d.lastCoopToastAt = tick()
+	toast(player, msg)
+end
+coopInviteFn = function(player, targetName)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCoopInviteAt or 0) < CONFIG.Coop.InviteCooldown then
+		coopSpamToast(player, d, "One sec - invites have a short cooldown.")
+		return
+	end
+	d.lastCoopInviteAt = tick()
+	if not coopEnabled() then toast(player, "Co-op is off right now - solo detailing only."); return end
+	purgeCoopInvites()
+	local inst = d.active
+	if not inst or inst.owner ~= player then
+		toast(player, "Start a job first - the crew lead invites from the site.")
+		return
+	end
+	if inst.finishing then toast(player, "This job is finishing - invite on the next car."); return end
+	if crewCount(inst) >= CONFIG.Coop.MaxCrew then
+		toast(player, "Crew is full (" .. CONFIG.Coop.MaxCrew .. "/" .. CONFIG.Coop.MaxCrew .. ").")
+		return
+	end
+	local outTarget = coopOutgoingFor(player)
+	if outTarget then
+		toast(player, "Invite to " .. outTarget.Name .. " is still pending - cancel it in the CREW panel first.")
+		return
+	end
+	local target = nil
+	if targetName ~= nil then
+		if type(targetName) ~= "string" or #targetName < 1 or #targetName > 40 then
+			toast(player, "Pick a player from the CREW list to invite."); return
+		end
+		if targetName == player.Name then
+			toast(player, "You cannot invite yourself - pick someone at the hub."); return
+		end
+		for _, pl in ipairs(Players:GetPlayers()) do
+			if pl.Name == targetName then target = pl end
+		end
+		if not target then toast(player, "No player named " .. targetName .. " here."); return end
+	else
+		for _, pl in ipairs(Players:GetPlayers()) do
+			local pd = playerData[pl]
+			if pl ~= player and pd and not pd.active and not vehicle.byPlayer[pl]
+				and pd.level >= inst.tpl.def.level and not coopInvites[pl] then
+				target = pl; break
+			end
+		end
+		if not target then toast(player, "Nobody eligible at the hub to invite right now."); return end
+	end
+	local td = playerData[target]
+	if not td then toast(player, target.Name .. " is still joining - try again in a moment."); return end
+	if td.active then toast(player, target.Name .. " is already on a job."); return end
+	if vehicle.byPlayer[target] then
+		toast(player, target.Name .. " is in the runabout - they must hop out first."); return
+	end
+	if td.level < inst.tpl.def.level then
+		toast(player, target.Name .. " needs level " .. inst.tpl.def.level .. " for this job."); return
+	end
+	if coopInvites[target] then
+		toast(player, target.Name .. " already has a crew invite pending."); return
+	end
+	coopInvites[target] = { from = player, inst = inst,
+		expires = tick() + CONFIG.Coop.InviteExpireSeconds }
+	toast(player, "Crew invite sent to " .. target.Name .. " - equal pay split, expires in "
+		.. CONFIG.Coop.InviteExpireSeconds .. "s.")
+	toast(target, player.Name .. " invited you to crew on " .. inst.tpl.def.name
+		.. " - ACCEPT or DECLINE in the CREW panel (equal split, "
+		.. CONFIG.Coop.InviteExpireSeconds .. "s).")
+	sendState(target); sendState(player)
+end
+coopRespondFn = function(player, accept)
+	local d = playerData[player]
+	if not d then return end
+	if accept ~= true and accept ~= false then
+		coopSpamToast(player, d, "Use ACCEPT or DECLINE in the CREW panel.")
+		return
+	end
+	if tick() - (d.lastCoopRespondAt or 0) < CONFIG.Coop.RespondCooldown then return end
+	d.lastCoopRespondAt = tick()
+	local inv = coopInvites[player]
+	coopInvites[player] = nil -- one-shot, whatever happens next
+	if not inv then
+		toast(player, "No crew invite pending.")
+		sendState(player); return
+	end
+	if tick() >= inv.expires then
+		toast(player, "That crew invite expired - ask for a fresh one.")
+		if playerData[inv.from] then
+			toast(inv.from, "Your crew invite to " .. player.Name .. " expired.")
+			sendState(inv.from)
+		end
+		sendState(player); return
+	end
+	if accept == false then
+		toast(player, "Declined " .. inv.from.Name .. "'s crew invite.")
+		if playerData[inv.from] then
+			toast(inv.from, player.Name .. " declined the crew invite.")
+			sendState(inv.from)
+		end
+		sendState(player); return
+	end
+	local inst = inv.inst
+	if inst.finishing then
+		toast(player, "That crew just finished - ask for a fresh invite.")
+		sendState(player); return
+	end
+	local ownerData = playerData[inv.from]
+	if not coopEnabled() or not ownerData or ownerData.active ~= inst or inst.owner ~= inv.from then
+		toast(player, "That crew job is gone.")
+		sendState(player); return
+	end
+	if d.active then
+		toast(player, "Finish or leave your current job before joining a crew.")
+		sendState(player); return
+	end
+	if vehicle.byPlayer[player] then
+		toast(player, "Hop out of the runabout first, then accept the crew invite.")
+		sendState(player); return
+	end
+	if d.level < inst.tpl.def.level then
+		toast(player, "Level " .. inst.tpl.def.level .. " required for this job.")
+		sendState(player); return
+	end
+	if crewCount(inst) >= CONFIG.Coop.MaxCrew then
+		toast(player, "Crew is already full.")
+		sendState(player); return
+	end
+	coopInit(inst)
+	d.coopStash = { saved = d.saved[inst.tpl.def.id] }
+	removeFromQueue(player)
+	inst.members = inst.members or { [inst.owner] = true }
+	inst.members[player] = true
+	inst.contrib = inst.contrib or {}
+	inst.contrib[player] = inst.contrib[player] or 0
+	d.active = inst
+	d.location = "site"
+	d.lastFinish = nil
+	d.milestones = {}
+	local pct = jobPctOf(inst)
+	for _, ms in ipairs({ 25, 50, 75, 90 }) do if pct >= ms then d.milestones[ms] = true end end
+	teleport(player, inst.entryWorld + Vector3.new(4, 0, 4))
+	sendPanelInit(player, inst) -- snapshot stages + bounded stroke log
+	toast(player, string.format("Crewed up on %s at %.1f%% - same car, same masks, equal split. Crew lead finishes.", inst.tpl.def.name, pct))
+	toast(inv.from, player.Name .. " joined your crew!")
+	stateToMembers(inst)
+end
+-- CREW panel LEAVE/CANCEL: cancels a pending outgoing invite, or
+-- leaves a 2-person crew (partner detaches / owner promotes, exactly
+-- like LeaveJob). Solo owner is told to use Return to shop instead,
+-- so this button can never silently abandon a saved job.
+coopLeaveFn = function(player)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastCoopLeaveAt or 0) < CONFIG.Coop.LeaveCooldown then return end
+	d.lastCoopLeaveAt = tick()
+	if not coopEnabled() then toast(player, "Co-op is off right now."); return end
+	purgeCoopInvites()
+	local outTarget, outInv = coopOutgoingFor(player)
+	if outTarget and outInv then
+		coopInvites[outTarget] = nil
+		toast(player, "Cancelled the crew invite to " .. outTarget.Name .. ".")
+		if playerData[outTarget] then
+			toast(outTarget, player.Name .. " cancelled the crew invite.")
+			sendState(outTarget)
+		end
+		sendState(player); return
+	end
+	local inst = d.active
+	if inst and crewCount(inst) > 1 then
+		local wasOwner = inst.owner == player
+		local pct = jobPctOf(inst)
+		coopLeave(player, false)
+		toast(player, wasOwner and "Crew lead handed over - the car stays on site."
+			or string.format("Left the crew at %.1f%% - your own saved copy is untouched.", pct))
+		return
+	end
+	toast(player, inst and "Solo job: use Return to shop to leave (progress saves)."
+		or "No crew to leave - start a job, then invite from the CREW panel.")
+	sendState(player)
+end
+takeJob = function(player, jobId, fromQueue)
+	local d = playerData[player]
+	local tpl = templates[jobId]
+	if not d then return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then take a job."); return end
+	if not tpl then toast(player, "That job is not available - pick another at the board."); return end
+	if d.active then toast(player, "Finish or leave your current job first (Return to shop button)."); return end
+	if d.level < tpl.def.level then
+		toast(player, "Level " .. tpl.def.level .. " required for " .. tpl.def.name)
+		return
+	end
+	if not fromQueue then
+		local qi = queueIndex(player)
+		if qi and siteQueue[qi].id == jobId then
+			removeFromQueue(player)
+			for _, e in ipairs(siteQueue) do sendState(e.player) end -- positions shifted
+			toast(player, "Left the line for " .. tpl.def.name .. " - pick any job at the board.")
+			sendState(player); return
+		end
+		if not canAdmit(tpl.def.tier) then
+			enqueue(player, jobId, tpl.def.tier, tpl.def.name); return
+		end
+	end
+	removeFromQueue(player) -- admitted (directly or from queue): no longer waiting
+	if not fromQueue and transitionBlocked(player, d) then return end
+	if fromQueue then d.lastTransitionAt = tick() end
+	d.transitioning = true
+	local slot = allocSlot()
+	if not slot then toast(player, "All detail bays are busy - try again in a moment."); return end
+	local offX, offZ = slotCenter(slot)
+	local folder = Instance.new("Folder")
+	folder.Name = "Site_" .. slot .. "_" .. jobId
+	folder.Parent = worldRoot
+	local partsBefore = partCount
+	local refillBefore = #refillPoints
+	local prevWorld = world
+	world = folder
+	setOff(offX, offZ)
+	SITE_BUILDERS[tpl.def.site](folder, tpl.def, player)
+	for _, carSpec in ipairs(tpl.def.cars) do makeCar(folder, carSpec) end
+	-- job sign + customer at the entry
+	local info = SITE_INFO[tpl.def.site]
+	for _, px in ipairs({ info.signPos.X - 7, info.signPos.X + 7 }) do
+		box(folder, px, 3.2, info.signPos.Z, 0.75, 6.4, 0.75, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "JobSignPost", collide = true, shadow = true })
+	end
+	sign(folder, info.signPos.X, 7.4, info.signPos.Z, 21, 4.4, 180, tpl.def.name,
+		(tpl.def.tier == "quick" and "QUICK" or "BIG") .. " - finish at " .. tpl.def.finishPct .. "%",
+		tpl.def.tier == "quick" and Color3.fromRGB(28, 84, 60) or Color3.fromRGB(120, 64, 28))
+	makePerson(folder, info.signPos.X - 10, info.signPos.Z + 3, 195,
+		Color3.fromRGB(90, 130, 190), Color3.fromRGB(60, 62, 70),
+		Color3.fromRGB(232, 190, 160), Color3.fromRGB(44, 34, 28), "SiteCustomer",
+		{ role = "siteCustomer", owner = player,
+			line = tpl.def.tier == "big" and "Take your time - make them perfect."
+				or "Quick wash, please - no spots!",
+			celebrateLine = "Look at that shine!" })
+	setOff(0, 0)
+	world = prevWorld
+	-- instance nodes (clone stages; resume exact if saved)
+	local nodes = {}
+	for i, tn in ipairs(tpl.nodes) do
+		nodes[i] = { p = tn.p, du = tn.du, dv = tn.dv, pos = tn.pos,
+			stage = 0, prog = 0, spot = false, wetAt = nil }
+	end
+	local resumed = false
+	local saved = d.saved[jobId]
+	if saved and saved.v == CONFIG.SaveSurfaceVersion then
+		resumed = decodeStages(nodes, saved.stages)
+	end
+	local inst = { tpl = tpl, nodes = nodes, folder = folder, slot = slot,
+		owner = player, members = { [player] = true }, contrib = { [player] = 0 },
+		offX = offX, offZ = offZ,
+		signWorld = Vector3.new(info.signPos.X + offX, 4, info.signPos.Z + offZ),
+		entryWorld = Vector3.new(info.entry.X + offX, info.entry.Y, info.entry.Z + offZ),
+		spotToastAt = nil }
+	d.active = inst
+	for i = refillBefore + 1, #refillPoints do refillPoints[i].inst = inst end
+	if coopEnabled() then coopInit(inst) end
+	d.milestones = {}
+	local startPct = jobPctOf(inst)
+	for _, ms in ipairs({ 25, 50, 75, 90 }) do
+		if startPct >= ms then d.milestones[ms] = true end
+	end
+	d.location = "site"
+	d.lastFinish = nil
+	print(string.format("SITESTATS job=%s slot=%d parts=%d nodes=%d resumed=%s",
+		jobId, slot, partCount - partsBefore, #nodes, tostring(resumed)))
+	if partCount - partsBefore > CONFIG.PartBudgetSite then
+		print("PARTBUDGET WARNING site " .. jobId .. " " .. (partCount - partsBefore))
+	end
+	teleport(player, inst.entryWorld)
+	sendPanelInit(player, inst)
+	sendState(player)
+	d.transitioning = false
+	if resumed then
+		toast(player, string.format("Resumed %s at %.1f%% - pick up the stage order where you left it (foam, mitt, rinse, dry).", tpl.def.name, startPct))
+	elseif d.jobsDone == 0 and hintOnce(player, "firstJob",
+		"First job! HOLD LEFT MOUSE to foam the whole car white, then mitt, rinse, dry - in that order. Keys 1-0 / wheel switch tools.") then
+		-- hint toast above is the start message this once
+	else
+		toast(player, "Started " .. tpl.def.name .. " - HOLD LEFT MOUSE to foam first, then mitt, rinse, dry. Keys 1-0 / wheel switch tools.")
+	end
+end
+-- Hold-E quick start: resume a saved job, else first unlocked QUICK,
+-- else first unlocked. Every refusal toasts (never silent).
+quickStartJobFn = function(player)
+	local d = playerData[player]
+	if not d then return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then hold E at the board."); return end
+	if d.active then toast(player, "Already on a job - finish it or Return to shop first."); return end
+	for _, def in ipairs(JOB_DEFS) do
+		if d.saved[def.id] and CONFIG.EnabledTiers[def.tier] and d.level >= def.level then
+			takeJob(player, def.id); return
+		end
+	end
+	for _, tier in ipairs({ "quick", "big" }) do
+		if CONFIG.EnabledTiers[tier] then
+			for _, def in ipairs(JOB_DEFS) do
+				if def.tier == tier and d.level >= def.level then takeJob(player, def.id); return end
+			end
+		end
+	end
+	toast(player, "No job unlocked yet - click the board or JOBS to see level requirements.")
+end
+leaveJobFn = function(player)
+	local d = playerData[player]
+	if not d then return end
+	if not d.active then toast(player, "No job running - hold E at the job board to start one."); return end
+	if transitionBlocked(player, d) then return end
+	local pct = jobPctOf(d.active)
+	if crewCount(d.active) > 1 or d.active.owner ~= player then
+		local wasOwner = d.active.owner == player
+		coopLeave(player, false)
+		toast(player, wasOwner and "Crew lead handed over - the car stays on site."
+			or string.format("Left the crew at %.1f%% - your own saved copy is untouched.", pct))
+		return
+	end
+	savePlayer(player, true)
+	local name = d.active.tpl.def.name
+	teardownSite(player)
+	teleport(player, CONFIG.HubSpawn)
+	sendState(player)
+	toast(player, string.format("Back at the shop. %s saved at %.1f%%.", name, pct))
+end
+local function finishJob(player)
+	local d = playerData[player]
+	if not d then return end
+	if not d.active then toast(player, "No job running - hold E at the job board to start one."); return end
+	if transitionBlocked(player, d) then return end
+	local inst = d.active
+	if inst.finishing then return end -- round 6: no double-pay on spam
+	if inst.owner and inst.owner ~= player then
+		toast(player, "Crew lead " .. inst.owner.Name .. " finishes the job - keep detailing!")
+		return
+	end
+	local pct = jobPctOf(inst)
+	local def = inst.tpl.def
+	if pct < def.finishPct then
+		toast(player, string.format("Not yet - %.1f%% done, need %d%% to finish.", pct, def.finishPct))
+		return
+	end
+	local spots = spotCount(inst)
+	local pay = def.pay * (0.55 + 0.45 * pct / 100)
+	if pct >= 95 then pay *= 1.15 end -- tip
+	pay *= math.max(0.9, 1 - spots * 0.002) -- water-spot penalty, capped
+	pay = math.floor(pay + 0.5)
+	local xpGain = math.floor(def.pay / 22 + pct / 4)
+	-- equal split among crew present; remainder to crew lead so the
+	-- shares sum exactly to the solo total (no coin inflation)
+	inst.finishing = true -- locked before any coins move
+	local members = {}
+	for member in pairs(inst.members or { [player] = true }) do
+		if playerData[member] then members[#members + 1] = member end
+	end
+	if #members == 0 then members = { player } end
+	local share = math.floor(pay / #members)
+	local remainder = pay - share * #members
+	local firstFinishers = {}
+	local paidByMember = {}
+	for _, member in ipairs(members) do
+		local md = playerData[member]
+		if md then
+			local myPay = math.floor((share + (member == player and remainder or 0))
+				* prestigeMult(md))
+			paidByMember[member] = myPay
+			md.coins += myPay
+			md.saved[def.id] = nil
+			md.jobsDone += 1
+			recordContractJob(member)
+			if pct >= 95 then md.tipFinishes += 1 end
+			local goalEarned = checkGoals(member)
+			md.lastFinish = { name = def.name, pay = myPay, pct = pct, spots = spots,
+				goal = goalEarned and goalEarned.label or nil }
+			addXp(member, xpGain)
+			if md.jobsDone == 1 then firstFinishers[#firstFinishers + 1] = member end
+		end
+	end
+	if #members > 1 then coopLeave(player, true) else teardownSite(player) end
+	teleport(player, CONFIG.HubSpawn)
+	celebrateNpcs(nil, 3.5) -- hub cast reacts to the finished car
+	for _, member in ipairs(members) do
+		if playerData[member] then savePlayer(member, true); sendState(member) end
+	end
+	if #members > 1 then
+		for _, member in ipairs(members) do
+			toast(member, string.format("%s done at %.1f%% - crew split paid you %d coins (total %d%s).",
+				def.name, pct, paidByMember[member] or 0, pay, pct >= 95 and ", tip included" or ""))
+		end
+	else
+		toast(player, string.format("%s done at %.1f%% - paid %d coins%s.", def.name, pct, pay,
+			pct >= 95 and " (tip included)" or ""))
+	end
+	for _, member in ipairs(firstFinishers) do
+		local m = member
+		task.delay(4.5, function()
+			hintOnce(m, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. HOLD E at the board for another job.")
+		end)
+	end
+	if false then
+		task.delay(4.5, function()
+			hintOnce(player, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. HOLD E at the board for another job.")
+		end)
+	end
+end
+
+---------------------------------------------------------------- TOOL APPLICATION
+local function applyTool(player, hitPos, toolId)
+	local d = playerData[player]
+	if not d then return end
+	if vehicle.byPlayer[player] then return end -- no detailing from the cab
+	-- Round 4: NaN aim passed the reach check (NaN comparisons are
+	-- false) and drained the tank; reject non-finite aim up front.
+	if typeof(hitPos) ~= "Vector3" or hitPos.X ~= hitPos.X or hitPos.Y ~= hitPos.Y
+		or hitPos.Z ~= hitPos.Z or math.abs(hitPos.X) >= 1e6 or math.abs(hitPos.Z) >= 1e6
+		or type(toolId) ~= "string" or not TOOLS[toolId] then
+		if d and (not d.badAimToastAt or tick() - d.badAimToastAt > 8) then
+			d.badAimToastAt = tick()
+			toast(player, "Pick a tool (1-0 / toolbar), then hold Left Mouse on a panel.")
+		end
+		return
+	end
+	if not d.active then
+		if not d.noJobToastAt or tick() - d.noJobToastAt > 8 then
+			d.noJobToastAt = tick()
+			toast(player, "No car yet - HOLD E at the JOB BOARD to start a job, then foam first.")
+		end
+		return
+	end
+	local stats = toolStats(d, toolId)
+	if not stats then return end
+	local now = tick()
+	if now - d.lastToolAt < CONFIG.ToolMinInterval then return end
+	d.lastToolAt = now
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	if (hrp.Position - hitPos).Magnitude > stats.reach + 3 then
+		if not d.reachToastAt or now - d.reachToastAt > 8 then
+			d.reachToastAt = now
+			toast(player, "Too far - step closer to the panel (contact tools need arm's reach).")
+		end
+		return
+	end
+	if stats.water > 0 then
+		if d.tank <= 0 then
+			if not d.tankToastAt or now - d.tankToastAt > 6 then
+				d.tankToastAt = now
+				toast(player, "Tank empty - stand at the WATER spigot to refill.")
+			end
+			return
+		end
+		d.tank = math.max(0, d.tank - stats.water)
+	end
+	local inst = d.active
+	checkSpots(player, inst)
+	if coopEnabled() then
+		-- quantize before the node loop so every crew mask stroke is
+		-- the exact stroke the server scored
+		hitPos = Vector3.new(math.floor(hitPos.X * 20 + 0.5) / 20,
+			math.floor(hitPos.Y * 20 + 0.5) / 20,
+			math.floor(hitPos.Z * 20 + 0.5) / 20)
+	end
+	local localHit = hitPos - Vector3.new(inst.offX, 0, inst.offZ)
+	local radius = stats.radius
+	local advanced, regressed, wrongHint = 0, 0, nil
+	local panelsTouchedDone = {}
+	local touched, finishedTouched = 0, 0
+	for _, node in ipairs(inst.nodes) do
+		local dx = node.pos.X - localHit.X
+		local dy = node.pos.Y - localHit.Y
+		local dz = node.pos.Z - localHit.Z
+		local dist2 = dx * dx + dy * dy + dz * dz
+		if dist2 <= radius * radius then
+			touched += 1
+			local seq = inst.tpl.panels[node.p].seq
+			if node.stage >= #seq then finishedTouched += 1 end
+			local nxt = seq[node.stage + 1]
+			if nxt == toolId then
+				local falloff = 1 - 0.5 * (math.sqrt(dist2) / radius)
+				local power = stats.power * falloff
+				if node.spot and toolId == "dry" then power *= 0.45 end
+				node.prog += power
+				if node.prog >= 1 then
+					node.prog = 0
+					node.stage += 1
+					advanced += 1
+					if node.stage >= #seq then panelsTouchedDone[node.p] = true end
+					if toolId == "rinse" then node.wetAt = now end
+					if toolId == "dry" or toolId == "clay" then
+						node.spot = false
+						node.wetAt = nil
+					end
+					if node.stage >= #seq then node.wetAt = nil; node.spot = false end
+				end
+			elseif toolId == "rinse" and node.stage == 1 and seq[1] == "foam" and (seq[2] == "mitt" or seq[2] == "wheel") then
+				-- rinsing unscrubbed foam washes it off: back to dirty
+				node.prog += stats.power * 0.8
+				if node.prog >= 1 then
+					node.prog = 0
+					node.stage = 0
+					regressed += 1
+				end
+			elseif nxt and not wrongHint then
+				wrongHint = nxt
+			end
+		end
+	end
+	-- WAVE 2 verb feel: panel-complete pop (first time a panel's every
+	-- node reaches the end of its sequence) + stage-transition cheer
+	local panelPop, stageDoneTool = nil, nil
+	if advanced > 0 then
+		inst.panelsDone = inst.panelsDone or {}
+		for pIdx in pairs(panelsTouchedDone) do
+			if not inst.panelsDone[pIdx] then
+				local panel = inst.tpl.panels[pIdx]
+				local allDone = true
+				for ni = panel.nodeStart, panel.nodeEnd do
+					if inst.nodes[ni].stage < #panel.seq then allDone = false; break end
+				end
+				if allDone then inst.panelsDone[pIdx] = true; panelPop = panel.name end
+			end
+		end
+		inst.stageCheered = inst.stageCheered or {}
+		if not inst.stageCheered[toolId] then
+			local anyLeft, anyDone = false, false
+			for _, node in ipairs(inst.nodes) do
+				local seq = inst.tpl.panels[node.p].seq
+				if seq[node.stage + 1] == toolId then anyLeft = true end
+				if node.stage > 0 and seq[node.stage] == toolId then anyDone = true end
+			end
+			if anyDone and not anyLeft then
+				inst.stageCheered[toolId] = true; stageDoneTool = toolId
+			end
+		end
+		if panelPop then celebrateNpcs(inst.owner or player, 1.6) end
+		if stageDoneTool then
+			celebrateNpcs(inst.owner or player, 2.2)
+			toast(player, TOOLS[stageDoneTool].name .. " stage complete everywhere - next tool in the order!")
+		end
+	end
+	if advanced > 0 then
+		addXp(player, advanced * 0.012)
+		hintOnce(player, "firstWork", "That's it - white foam on, then scrub it off with the mitt (key 2). Rinse (3), dry (4). Watch the % climb.")
+		local pctNow = jobPctOf(inst)
+		for _, ms in ipairs({ 25, 50, 75, 90 }) do
+			if pctNow >= ms and not (d.milestones and d.milestones[ms]) then
+				d.milestones = d.milestones or {}; d.milestones[ms] = true
+				if ms >= 50 then celebrateNpcs(inst.owner or player, 2.5) end
+				toast(player, string.format("%d%% done - %s", ms,
+					ms >= 90 and "almost there, hunt the gold markers!" or ms == 50 and "customer is watching - 95%+ earns a 15% tip!" or "keep the stage order going."))
+			end
+		end
+	end
+	if regressed > 0 and (not d.rinseToastAt or now - d.rinseToastAt > 8) then
+		d.rinseToastAt = now
+		toast(player, "You rinsed the foam off before scrubbing - foam again, then mitt (wheel brush on wheels).")
+	elseif advanced == 0 and wrongHint and (d.hintTool ~= toolId
+		or not d.hintToastAt or now - d.hintToastAt > 10) then
+		d.hintToastAt = now
+		d.hintTool = toolId
+		-- wrong-order feel: name both tools + the order; refund spray water
+		if stats.water > 0 then d.tank = math.min(TANK_MAX[d.upgrades.tank or 0], d.tank + stats.water) end
+		toast(player, string.format("%s won't work yet - that panel needs %s next. Order: foam, mitt, rinse, dry, then finish tools.",
+			TOOLS[toolId].name, TOOLS[wrongHint].name))
+	elseif advanced == 0 and touched > 0 and finishedTouched == touched
+		and (not d.doneToastAt or now - d.doneToastAt > 10) then
+		d.doneToastAt = now
+		toast(player, "That panel is finished - move to a dirty panel (gold markers past 78%).")
+	elseif advanced == 0 and touched == 0 and (not d.missToastAt or now - d.missToastAt > 10) then
+		d.missToastAt = now
+		toast(player, "No panel there - aim at the car body, glass, wheels or seats.")
+	end
+	if advanced > 0 then
+		inst.contrib = inst.contrib or {}
+		inst.contrib[player] = (inst.contrib[player] or 0) + advanced
+	end
+	if coopEnabled() then
+		coopRelay(inst, { x = hitPos.X, y = hitPos.Y, z = hitPos.Z,
+			tool = toolId, radius = radius, power = stats.power,
+			panelPop = panelPop, stageDone = stageDoneTool, actor = player.Name })
+	else
+		R.PanelStroke:FireClient(player, { x = hitPos.X, y = hitPos.Y, z = hitPos.Z,
+			tool = toolId, radius = radius, power = stats.power,
+			panelPop = panelPop, stageDone = stageDoneTool })
+	end
+	-- FX cap: only broadcast other-player FX when someone else can see it
+	if #Players:GetPlayers() > 1 then R.ToolFX:FireAllClients(player, hitPos, toolId) end
+	if now - d.lastStateAt > 0.45 then
+		if coopEnabled() and crewCount(inst) > 1 then stateToMembers(inst) else sendState(player) end
+	end
+	if advanced > 0 and (not inst.owner or inst.owner == player) then savePlayer(player, false) end
+end
+
+---------------------------------------------------------------- REMOTES / BOOT
+R.ToolAim.OnServerEvent:Connect(function(player, hitPos, active, toolId)
+	if active then applyTool(player, hitPos, toolId) end
+end)
+R.SetTool.OnServerEvent:Connect(function(player, toolId)
+	local d = playerData[player]
+	if not d then -- self-heal a missed join (client fires SetTool on bind)
+		if onPlayerAdded then task.spawn(onPlayerAdded, player) end
+		return
+	end
+	if vehicle.byPlayer[player] then sendState(player); return end
+	if type(toolId) ~= "string" or not TOOLS[toolId] then toast(player, "That tool does not exist - keys 1-0 or click the toolbar."); return end
+	if d.tool ~= toolId then
+		d.tool = toolId
+		buildToolModel(player)
+	end
+	sendState(player)
+end)
+R.SetSoundPrefs.OnServerEvent:Connect(function(player, volume, muted)
+	local d = playerData[player]
+	if not d then return end
+	local volNum = tonumber(volume) -- NaN volume poisoned the save payload
+	if volNum and volNum == volNum then d.soundVolume = math.clamp(volNum, 0, 1) end
+	d.soundMuted = muted == true
+	savePlayer(player, false)
+	sendState(player)
+end)
+R.SetSettings.OnServerEvent:Connect(function(player, raw)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastSettingsAt or 0) < 0.5 then return end -- spam: forced save per call
+	d.lastSettingsAt = tick()
+	d.settings = sanitizeSettings(raw)
+	savePlayer(player, true)
+	sendState(player)
+	toast(player, "Settings saved.")
+end)
+R.BuyUpgrade.OnServerEvent:Connect(function(player, upgradeId)
+	local d = playerData[player]
+	if not d then return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then shop."); return end
+	if tick() - (d.lastBuyAt or 0) < 0.35 then return end -- double-click must not buy two tiers
+	d.lastBuyAt = tick()
+	if d.active then
+		toast(player, "Shop is back at Apex - finish or leave this job, then buy upgrades (no mid-job tank refills).")
+		return
+	end
+	local foundUpgrade = false
+	for _, u in ipairs(UPGRADES) do if u.id == upgradeId then foundUpgrade = true end end
+	if not foundUpgrade then toast(player, "That upgrade does not exist - pick one in SHOP."); return end
+	for _, u in ipairs(UPGRADES) do
+		if u.id == upgradeId then
+			local tier = d.upgrades[u.id] or 0
+			local price = u.prices[tier + 1]
+			if not price then toast(player, u.name .. " is maxed out."); return end
+			if d.coins < price then
+				toast(player, "Need " .. price .. " coins for " .. u.name .. " tier " .. (tier + 1) .. ".")
+				return
+			end
+			d.coins -= price
+			d.upgrades[u.id] = tier + 1
+			if u.id == "tank" then d.tank = TANK_MAX[tier + 1] end
+			buildToolModel(player) -- visible change in hand
+			savePlayer(player, true)
+			sendState(player)
+			toast(player, u.name .. " upgraded to tier " .. (tier + 1) .. " - check your tool!")
+			return
+		end
+	end
+end)
+R.TakeJob.OnServerEvent:Connect(takeJob)
+R.FinishJob.OnServerEvent:Connect(finishJob)
+R.LeaveJob.OnServerEvent:Connect(leaveJobFn)
+R.CoopInvite.OnServerEvent:Connect(function(player, targetName) coopInviteFn(player, targetName) end)
+R.CoopRespond.OnServerEvent:Connect(function(player, accept) coopRespondFn(player, accept) end)
+R.CoopLeave.OnServerEvent:Connect(function(player) coopLeaveFn(player) end)
+R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
+	local d = playerData[player]
+	if not d then return end
+	if tick() - (d.lastPrestigeAt or 0) < 1 then return end
+	d.lastPrestigeAt = tick()
+	if not CONFIG.Progression.PrestigeEnabled then
+		toast(player, "Prestige is switched off right now.")
+		return
+	end
+	if confirm ~= "confirm" then
+		toast(player, string.format(
+			"Prestige resets your level to 1 (coins/gear/saved cars kept) for +%d%% pay forever. Tap PRESTIGE again to confirm.",
+			math.floor(CONFIG.Progression.PrestigePayPer * 100 + 0.5)))
+		return
+	end
+	if d.active then toast(player, "Finish or leave your job first, then prestige.") return end
+	if vehicle.byPlayer[player] then toast(player, "Hop out of the runabout first, then prestige.") return end
+	if (d.prestige or 0) >= CONFIG.Progression.PrestigeMax then
+		toast(player, "Prestige maxed (" .. CONFIG.Progression.PrestigeMax .. ") - show legend status locked in.")
+		return
+	end
+	if d.level < CONFIG.Progression.PrestigeLevel then
+		toast(player, string.format("Prestige needs level %d (you are %d). Keep detailing!",
+			CONFIG.Progression.PrestigeLevel, d.level))
+		return
+	end
+	d.prestige = (d.prestige or 0) + 1
+	d.level = 1
+	d.xp = 0
+	savePlayer(player, true)
+	sendState(player)
+	celebrateNpcs(nil, 3.5)
+	toast(player, string.format(
+		"PRESTIGE %d! Level reset to 1, finish pay now +%d%% forever. Coins, gear and saved cars kept.",
+		d.prestige, math.floor((prestigeMult(d) - 1) * 100 + 0.5)))
+end)
+
+---------------------------------------------------------------- R9 SPAWN DENSITY
+-- Spawn-eye critique: flat plaza/parking expanse, blank sign back left,
+-- flat horizon. Modeled props + a display car + horizon buildings,
+-- off spawn->board lane, no new lights. ~280 parts cap.
+do
+	local g = model(worldRoot, "SpawnDensityR9")
+	local function bench(x, z, yaw)
+		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw), 0)
+		for i = -1, 1 do LP(g, base, 0, 1.15, i * 0.62, 6.2, 0.28, 0.5, C.wood, Enum.Material.WoodPlanks, 0, 0, 0, { name = "R9BenchSlat", collide = true, shadow = true }) end
+		for i = 0, 1 do LP(g, base, 0, 2.1 + i * 0.85, -1.05, 6.2, 0.55, 0.24, C.wood, Enum.Material.WoodPlanks, -12, 0, 0, { name = "R9BenchBack", shadow = true }) end
+		for _, sx in ipairs({ -2.6, 2.6 }) do LP(g, base, sx, 0.55, 0, 0.45, 1.1, 1.7, C.black, Enum.Material.Metal, 0, 0, 0, { name = "R9BenchLeg", collide = true }) end
+	end
+	local function planter(x, z)
+		box(g, x, 0.8, z, 7.5, 1.6, 3.2, Color3.fromRGB(150, 96, 72), Enum.Material.Brick, 0, { name = "R9Planter", collide = true, shadow = true })
+		box(g, x, 1.7, z, 7.0, 0.3, 2.7, Color3.fromRGB(64, 46, 32), Enum.Material.Ground, 0, { name = "R9PlanterSoil", query = false })
+		for i = -1, 1 do makeBush(g, x + i * 2.3, z, 0.8) end
+	end
+	local function building(x, z, w, h, wall, accent)
+		box(g, x, h / 2, z, w, h, 20, wall, Enum.Material.Concrete, 0, { name = "R9HorizonBuilding", collide = true, shadow = true })
+		box(g, x, h + 0.8, z, w + 2, 1.6, 22, accent, Enum.Material.Metal, 0, { name = "R9Parapet", shadow = true })
+		for i = 0, math.floor(w / 9) - 1 do
+			box(g, x - w / 2 + 6 + i * 9, h * 0.58, z + 10.15, 5.5, h * 0.5, 0.3, C.glass, Enum.Material.Glass, 0, { name = "R9Window", query = false, refl = 0.4 })
+		end
+		box(g, x, 3.4, z + 10.2, 6, 6.8, 0.35, accent, Enum.Material.Metal, 0, { name = "R9Door", query = false })
+	end
+	for _, t in ipairs({ { -30, 78, 1.25, false }, { 34, 80, 1.2, false }, { -56, 64, 1.35, true },
+		{ 60, 66, 1.3, false }, { -44, 96, 1.4, false }, { 48, 98, 1.35, true } }) do makeTree(g, t[1], t[2], t[3], t[4]) end
+	for _, l in ipairs({ { -14, 72, -1 }, { 16, 72, -1 }, { -14, 46, 1 }, { 38, 46, 1 } }) do makeStreetlight(g, l[1], l[2], l[3]) end
+	bench(-20, 70, 20); bench(26, 74, -20)
+	planter(-26, 56); planter(44, 58); planter(-10, 88); planter(18, 90)
+	makeCar(g, { type = "hatch", x = -54, z = 52, yaw = 90, color = Color3.fromRGB(210, 150, 44), name = "R9DisplayHatch", interior = true })
+	makeCone(g, -38, 66); makeCone(g, -34, 70); makeCone(g, 52, 72)
+	makeBucket(g, -40, 60, C.foamBlue); makeBucket(g, 48, 64, Color3.fromRGB(220, 120, 60))
+	makeCart(g, 56, 54, -18)
+	hedgeRun(g, -70, 104, -12, 104, 3.6); hedgeRun(g, 12, 104, 70, 104, 3.6)
+	building(-130, -176, 52, 22, Color3.fromRGB(206, 212, 218), C.navy)
+	building(-44, -182, 44, 28, Color3.fromRGB(222, 214, 198), C.teal)
+	building(44, -178, 48, 24, Color3.fromRGB(214, 204, 190), Color3.fromRGB(150, 74, 52))
+	building(132, -172, 52, 20, Color3.fromRGB(200, 210, 220), C.navy)
+end
+
+
+do -- R9 iter2: in-frame trees/cart/cones at plaza edges
+	local g = model(worldRoot, "SpawnDensityR9b")
+	makeTree(g, -24, 60, 1.15, false); makeTree(g, 42, 62, 1.1, false)
+	makeCart(g, -18, 66, 24); makeBucket(g, -15, 63, C.foamBlue)
+	makeCone(g, -12, 58); makeCone(g, 34, 66); makeCone(g, 37, 63)
+	sign(g, -17, 6.8, 52, 8, 2.2, 180, "JOBS ->", "hold E at the board", Color3.fromRGB(28, 84, 60), C.white)
+	box(g, -17, 3.2, 52, 0.55, 6.4, 0.55, C.woodDark, Enum.Material.Wood, 0, { name = "R9SignPost", collide = true, shadow = true })
+end
+
+
+setupLighting()
+buildHub()
+if syncSeasonalDecor then syncSeasonalDecor() end
+-- ROUND 8 AMBIENCE: gentle afternoon->golden->evening cycle (clock
+-- 14.8-17.9, ambient floor keeps panel masks readable), work-light
+-- lenses brighten at evening, hub NPC schedule lines change by phase.
+-- Perf: 2s tick, lighting writes only on real change, work-light /
+-- NPC-line writes only on phase change. CONFIG.Ambience.DayNightEnabled.
+do
+	local workLights = nil
+	local NPC_LINES = {
+		staff = { afternoon = nil, -- keep authored line
+			golden = "Golden hour - best light to check your gloss.",
+			evening = "Evening details under the bay lights. Foam first." },
+		customer = { afternoon = nil,
+			golden = "That sunset shine better be on my coupe.",
+			evening = "Picking up before close - is it gleaming?" },
+		queue = { afternoon = nil,
+			golden = "Golden hour queue... worth it for the shine.",
+			evening = "Last cars of the day, right?" },
+		wipe = { afternoon = nil,
+			golden = "Keys here - golden-hour pickups are my favourite.",
+			evening = "Evening pickups at the counter, keys ready." },
+		lounge = { afternoon = nil,
+			golden = "Bay cam at golden hour. Cinema.",
+			evening = "Evening bay cam + coffee. Perfect." },
+	}
+	local function applyPhase(phase)
+		-- work lights: cache hub lenses/bulbs once, brighten at evening
+		if not workLights and hubModel then
+			workLights = {}
+			for _, d in ipairs(hubModel:GetDescendants()) do
+				if d:IsA("BasePart") and (string.find(d.Name, "Lens", 1, true)
+						or string.find(d.Name, "Bulb", 1, true)
+						or string.find(d.Name, "BollardLight", 1, true)
+						or string.find(d.Name, "Lantern", 1, true)) then
+					workLights[#workLights + 1] = { part = d, base = d.Color }
+				end
+			end
+		end
+		local warm = Color3.fromRGB(255, 214, 150)
+		for _, rec in ipairs(workLights or {}) do
+			if rec.part.Parent then
+				rec.part.Color = phase == "evening" and warm
+					or phase == "golden" and Color3.fromRGB(255, 228, 180) or rec.base
+			end
+		end
+		-- NPC schedules: hub cast lines by role + phase (site customers
+		-- keep their job lines; celebrate lines always win in anim loop)
+		for _, n in ipairs(npcs) do
+			if not n.owner and n.line then
+				if not n.baseLine then n.baseLine = n.line end
+				local byRole = NPC_LINES[n.role]
+				n.line = (byRole and byRole[phase]) or n.baseLine
+			end
+		end
+		print("AMBIENCE phase=" .. phase .. " clock=" .. string.format("%.2f", ambienceClock))
+		if broadcastState then broadcastState() end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(2)
+			if CONFIG.Ambience.DayNightEnabled then
+				local cycle = math.max(60, CONFIG.Ambience.CycleSeconds or 720)
+				local t = (tick() % cycle) / cycle
+				local clock = 15.65 + 0.95 * math.sin(t * math.pi * 2 - 0.6) -- 14.70-16.60, never dusk-dark (floor above 14.5 readability bound)
+				local phase = clock < 15.4 and "afternoon"
+					or clock < 16.1 and "golden" or "evening"
+				if math.abs(clock - ambienceClock) > 0.02 then
+					ambienceClock = clock
+					Lighting.ClockTime = clock
+					-- readability floor: never below these, masks stay legible
+					local evening = phase == "evening"
+					Lighting.Brightness = evening and 2.05 or 2.2
+					Lighting.Ambient = evening and Color3.fromRGB(120, 116, 126)
+						or Color3.fromRGB(130, 134, 142)
+					Lighting.OutdoorAmbient = evening and Color3.fromRGB(126, 124, 138)
+						or Color3.fromRGB(138, 144, 154)
+					Lighting.FogColor = evening and Color3.fromRGB(226, 196, 176)
+						or Color3.fromRGB(188, 216, 236)
+				end
+				if phase ~= ambiencePhase then
+					ambiencePhase = phase
+					applyPhase(phase)
+				end
+			end
+		end
+	end)
+end
+print(string.format("HUBSTATS parts=%d jobs=%d", partCount, #templateOrder))
+if partCount > CONFIG.PartBudgetHub then
+	print("PARTBUDGET WARNING hub " .. partCount .. " > " .. CONFIG.PartBudgetHub)
+end
+
+-- Join init is idempotent and catch-up safe: PlayerAdded connects only
+-- after the long world build, so anyone who joined during the build is
+-- picked up by the GetPlayers loop below; the guard makes event+loop+
+-- SetTool self-heal races collapse to one init (one leaderstats, one
+-- CharacterAdded connection, one data load).
+onPlayerAdded = function(player)
+	if playerData[player] or joiningPlayers[player] then return end
+	joiningPlayers[player] = "joining"
+	local d = loadPlayer(player) -- yields on DataStore
+	if joiningPlayers[player] == "left" then joiningPlayers[player] = nil; playerData[player] = nil; return end
+	joiningPlayers[player] = nil
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"; coins.Value = d.coins; coins.Parent = leaderstats
+	local level = Instance.new("IntValue")
+	level.Name = "Level"; level.Value = d.level; level.Parent = leaderstats
+	local firstSpawn = true
+	local function onCharacter()
+		task.wait(0.2)
+		if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
+		if d.active then teleport(player, d.active.entryWorld)
+		else teleport(player, CONFIG.HubSpawn) end
+		buildToolModel(player)
+		if d.active then
+			sendPanelInit(player, d.active)
+			if not firstSpawn then
+				toast(player, "Back at your car - stage progress and tank kept. Foam, mitt, rinse, dry.")
+			end
+		end
+		firstSpawn = false
+		sendState(player)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter) end -- already spawned (catch-up join)
+	task.spawn(function()
+		task.wait(0.6)
+		sendState(player)
+		local savedName, savedPct, savedCount = nil, nil, 0
+		for jobId, sv in pairs(d.saved or {}) do
+			savedCount += 1
+			if not savedName and templates[jobId] then
+				savedName = templates[jobId].def.name; savedPct = sv.pct
+			end
+		end
+		if savedName then
+			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. HOLD E at the JOB BOARD to resume it.",
+				savedName, savedPct or 0, savedCount > 1 and (" (+" .. (savedCount - 1) .. " more saved)") or ""))
+		elseif d.jobsDone == 0 then
+			hintOnce(player, "welcome", "Welcome to Apex! Follow the chevrons to the JOB BOARD and HOLD E to start your first wash.")
+		else
+			toast(player, "Welcome back to Apex. HOLD E at the JOB BOARD for your next job.")
+		end
+	end)
+end
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
+Players.PlayerRemoving:Connect(function(player)
+	if joiningPlayers[player] then joiningPlayers[player] = "left" end -- left mid-load: init aborts
+	removeFromQueue(player)
+	coopInvites[player] = nil
+	for target, inv in pairs(coopInvites) do
+		if inv.from == player then
+			coopInvites[target] = nil
+			if toast and playerData[target] then
+				toast(target, player.Name .. " left - crew invite cancelled.")
+				if sendState then sendState(target) end
+			end
+		end
+	end
+	if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
+	local d = playerData[player]
+	if d and d.active and (crewCount(d.active) > 1 or d.active.owner ~= player) then
+		coopLeave(player, false, true) -- detach/promote; saves inside
+	else
+		savePlayer(player, true)
+		if d and d.active then teardownSite(player) end
+	end
+	playerData[player] = nil
+end)
+-- NPC life: idle bob/sway, waypoint walk (leg/arm swing, facing),
+-- celebrate (arms up + hop). Perf cap: first MaxAnimatedNpcs animate;
+-- extra private-site customers stay posed rather than costing frames.
+task.spawn(function()
+	while true do
+		task.wait(0.14)
+		local now = tick()
+		local animated = 0
+		for i = #npcs, 1, -1 do
+			local n = npcs[i]
+			if not n.model or not n.model.Parent then
+				table.remove(npcs, i)
+			elseif animated < CONFIG.MaxAnimatedNpcs then
+				animated += 1
+				if not n.parts then
+					n.parts = {}
+					for _, ch in ipairs(n.model:GetChildren()) do
+						if ch:IsA("BasePart") then
+							n.parts[#n.parts + 1] = { part = ch, base = ch.CFrame, name = ch.Name }
+						end
+					end
+				end
+				local celebrating = now < (n.celebrateUntil or 0)
+				if n.bubble then
+					local want = celebrating and (n.celebrateLine or n.line) or n.line
+					if want and n.bubble.Text ~= want then n.bubble.Text = want end
+				end
+				local offset = Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.055, 0)
+				local yawDelta, swing = 0, 0
+				if not celebrating and n.role == "queue" then
+					-- impatience readable: shuffle + fast foot tap
+					offset = Vector3.new(math.sin(now * 0.9 + n.phase) * 0.35,
+						math.abs(math.sin(now * 9 + n.phase)) * 0.05, 0)
+					swing = math.sin(now * 9 + n.phase) * 0.22
+				elseif not celebrating and n.role == "wipe" then
+					swing = math.sin(now * 5.2 + n.phase) * 0.6 -- counter wiping
+				elseif not celebrating and n.role == "lounge" then
+					yawDelta = math.sin(now * 0.6 + n.phase) * 0.35 -- watching bay cam
+				end
+				if celebrating then
+					offset = Vector3.new(0, math.abs(math.sin(now * 7 + n.phase)) * 0.55, 0)
+					swing = 2.6
+				elseif n.walk and #n.walk >= 2 then
+					-- ping-pong along waypoint loop (closed), face travel dir
+					local pts = n.walk
+					local total = 0
+					local segs = {}
+					for k = 1, #pts do
+						local a, b = pts[k], pts[k % #pts + 1]
+						local len = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+						segs[k] = len; total += len
+					end
+					local dist = (now * n.speed + n.phase * 10) % math.max(total, 0.01)
+					for k = 1, #pts do
+						if dist <= segs[k] or k == #pts then
+							local a, b = pts[k], pts[k % #pts + 1]
+							local t = segs[k] > 0 and dist / segs[k] or 0
+							local px, pz = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
+							offset = Vector3.new(px - n.x,
+								math.abs(math.sin(now * 6.5 + n.phase)) * 0.09, pz - n.z)
+							local targetYaw = math.deg(math.atan2(b.x - a.x, b.z - a.z))
+							yawDelta = math.rad(targetYaw - n.yaw)
+							swing = math.sin(now * 6.5 + n.phase) * 0.55
+							break
+						end
+						dist -= segs[k]
+					end
+				end
+				local pivot = CFrame.new(n.x, 0, n.z)
+				local moved = CFrame.new(n.x + offset.X, offset.Y, n.z + offset.Z)
+					* CFrame.Angles(0, yawDelta, 0)
+				for _, rec in ipairs(n.parts) do
+					local cf = moved * (pivot:Inverse() * rec.base)
+					local nm = rec.name
+					if celebrating and (string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
+						or string.sub(nm, 1, 10) == "SleeveCuff") then
+						cf = cf * CFrame.Angles(0, 0, string.sub(nm, -1) == "R" and -swing or swing)
+					elseif n.role == "wipe" and not celebrating then
+						if nm == "ArmR" or nm == "HandR" or nm == "SleeveCuffR" then
+							cf = cf * CFrame.Angles(swing, 0, 0)
+						end
+					elseif swing ~= 0 and not celebrating then
+						if string.sub(nm, 1, 3) == "Leg" or string.sub(nm, 1, 4) == "Shoe"
+							or string.sub(nm, 1, 4) == "Cuff" or string.sub(nm, 1, 6) == "ToeCap" then
+							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and swing or -swing, 0, 0)
+						elseif string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
+							or string.sub(nm, 1, 10) == "SleeveCuff" then
+							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and -swing * 0.7 or swing * 0.7, 0, 0)
+						end
+					elseif nm == "Head" then
+						cf = cf + Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.04, 0)
+					end
+					rec.part.CFrame = cf
+				end
+			end
+		end
+	end
+end)
+-- refill + autosave loops (never depend on the player being awake)
+task.spawn(function()
+	while true do
+		task.wait(0.4)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local d = playerData[player]
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if d and hrp then
+				local maxTank = TANK_MAX[d.upgrades.tank or 0]
+				if d.tank < maxTank then
+					for _, rp in ipairs(refillPoints) do
+						if (rp.owner == nil or rp.owner == player
+								or (rp.inst and d.active == rp.inst))
+							and (hrp.Position - rp.pos).Magnitude <= 9 then
+							local before = d.tank
+							d.tank = math.min(maxTank, d.tank + 14)
+							if before < maxTank and d.tank >= maxTank then
+								toast(player, "Tank full.")
+							end
+							if tick() - d.lastStateAt > 0.45 then sendState(player) end
+							break
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.AutosaveInterval)
+		for _, player in ipairs(Players:GetPlayers()) do savePlayer(player, true) end
+	end
+end)
+
+-- ===== WorkerC detail pass (2026-12-31): spawn forecourt, board awning, horizon.
+-- Visual only: non-collide/query/touch, no lights/prompts/economy. Guarded.
+-- Waves: (1) paver apron + planters + display coupe at spawn, (2) striped
+-- awning + tire stack + foam cannon at job board, (3) horizon buildings/trees.
+;(function()
+	local WS = game:GetService("Workspace")
+	if not WS:FindFirstChild("WorkerCDetail") then
+		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
+		local function part(name, size, cf, color, mat, shape)
+			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
+			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			if shape == "Ball" then p.Shape = Enum.PartType.Ball
+			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
+			elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+			p.CastShadow = false -- DEEP-F perf: decor never casts (w4 shadow budget)
+			p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Parent = root; return p
+		end
+		local TEAL = Color3.fromRGB(16, 190, 200)
+		local CORAL = Color3.fromRGB(255, 92, 72)
+		local GOLD = Color3.fromRGB(255, 196, 64)
+		local GREEN = Color3.fromRGB(52, 190, 96)
+		local CREAM = Color3.fromRGB(255, 244, 220)
+		local DARK = Color3.fromRGB(34, 38, 46)
+		local GLASS = Color3.fromRGB(120, 210, 245)
+		-- wave 1: patterned paver apron around spawn (0,62), off the board path
+		local tileCols = { Color3.fromRGB(238, 226, 200), TEAL, Color3.fromRGB(248, 210, 150), CORAL }
+		for ix = -3, 3 do
+			for iz = 0, 2 do
+				if not (ix >= 1 and iz == 0) then -- keep board diagonal clear
+					part("WC_Paver", Vector3.new(4.7, 0.22, 4.7),
+						CFrame.new(ix * 5, 0.14, 66 + iz * 5),
+						tileCols[1 + (ix + iz * 2) % 4], Enum.Material.Concrete)
+				end
+			end
+		end
+		local function planter(x, z, col)
+			part("WC_PlanterBox", Vector3.new(6.4, 1.7, 2.6), CFrame.new(x, 0.85, z), col, Enum.Material.WoodPlanks)
+			part("WC_PlanterTrim", Vector3.new(6.7, 0.4, 2.9), CFrame.new(x, 1.85, z), CREAM, Enum.Material.Wood)
+			for i = 0, 4 do
+				part("WC_PlanterShrub", Vector3.new(1.7, 1.5, 1.7),
+					CFrame.new(x - 2.4 + i * 1.2, 2.7, z), GREEN, Enum.Material.Grass, "Ball")
+				part("WC_PlanterFlower", Vector3.new(0.55, 0.55, 0.55),
+					CFrame.new(x - 2.4 + i * 1.2, 3.55, z + 0.4),
+					({ CORAL, GOLD, Color3.fromRGB(255, 110, 180) })[1 + i % 3], nil, "Ball")
+			end
+		end
+		planter(-11, 60, TEAL); planter(12, 74, CORAL); planter(-13, 74, GOLD)
+		-- display coupe east of spawn, angled (modeled: body/cabin/wheels/trim)
+		local carCF = CFrame.new(30, 0, 72) * CFrame.Angles(0, math.rad(-24), 0)
+		local function carPart(name, size, off, color, mat, shape)
+			return part(name, size, carCF * CFrame.new(off), color, mat, shape)
+		end
+		carPart("WC_CarBody", Vector3.new(15.5, 2.5, 6.6), Vector3.new(0, 2.2, 0), TEAL, Enum.Material.Metal)
+		carPart("WC_CarNose", Vector3.new(3.6, 1.7, 6.2), Vector3.new(8.6, 1.85, 0), TEAL, Enum.Material.Metal)
+		carPart("WC_CarCabin", Vector3.new(7.6, 2.5, 5.9), Vector3.new(-0.8, 4.55, 0), GLASS, Enum.Material.Glass)
+		carPart("WC_CarRoof", Vector3.new(6.8, 0.5, 5.5), Vector3.new(-0.8, 5.95, 0), DARK, Enum.Material.Metal)
+		carPart("WC_CarStripe", Vector3.new(15.6, 0.7, 6.7), Vector3.new(0, 1.55, 0), CREAM, Enum.Material.SmoothPlastic)
+		carPart("WC_CarSpoiler", Vector3.new(1.6, 0.35, 6.4), Vector3.new(-8.2, 4.5, 0), CORAL, Enum.Material.Metal)
+		carPart("WC_CarSpoilerPost", Vector3.new(0.4, 1.2, 0.4), Vector3.new(-7.9, 3.8, -2.4), DARK, Enum.Material.Metal)
+		carPart("WC_CarSpoilerPost", Vector3.new(0.4, 1.2, 0.4), Vector3.new(-7.9, 3.8, 2.4), DARK, Enum.Material.Metal)
+		for _, w in ipairs({ { 5.4, -3.35 }, { 5.4, 3.35 }, { -5.4, -3.35 }, { -5.4, 3.35 } }) do
+			local wheel = carPart("WC_CarWheel", Vector3.new(1.1, 3.1, 3.1),
+				Vector3.new(w[1], 1.55, w[2]), DARK, Enum.Material.Rubber, "Cyl")
+			wheel.CFrame = carCF * CFrame.new(w[1], 1.55, w[2]) * CFrame.Angles(math.pi / 2, 0, 0)
+			local hub = carPart("WC_CarHub", Vector3.new(1.25, 1.7, 1.7),
+				Vector3.new(w[1], 1.55, w[2]), GOLD, Enum.Material.Metal, "Cyl")
+			hub.CFrame = carCF * CFrame.new(w[1], 1.55, w[2]) * CFrame.Angles(math.pi / 2, 0, 0)
+		end
+		carPart("WC_CarHeadlight", Vector3.new(0.4, 0.9, 1.6), Vector3.new(10.45, 2.1, -2), Color3.fromRGB(255, 240, 170), Enum.Material.Neon)
+		carPart("WC_CarHeadlight", Vector3.new(0.4, 0.9, 1.6), Vector3.new(10.45, 2.1, 2), Color3.fromRGB(255, 240, 170), Enum.Material.Neon)
+		carPart("WC_CarTaillight", Vector3.new(0.4, 0.8, 5.6), Vector3.new(-7.85, 2.6, 0), CORAL, Enum.Material.Neon)
+		-- cones + bucket + cart west of spawn
+		for i, cp in ipairs({ { -7, 68 }, { -9.5, 71 }, { 6, 76 } }) do
+			part("WC_Cone", Vector3.new(1.5, 2.4, 1.5),
+				CFrame.new(cp[1], 1.2, cp[2]) * CFrame.Angles(0, 0, 0), CORAL, Enum.Material.SmoothPlastic, "Wedge")
+			part("WC_ConeBand", Vector3.new(1.15, 0.5, 1.15), CFrame.new(cp[1], 1.25, cp[2]), CREAM, nil, "Ball")
+			part("WC_ConeBase", Vector3.new(2.0, 0.25, 2.0), CFrame.new(cp[1], 0.13, cp[2]), DARK, Enum.Material.Rubber)
+		end
+		-- wave 2: striped awning over job board (20,52) + tire stack + foam cannon
+		for i = 0, 8 do
+			part("WC_BoardAwning", Vector3.new(3.1, 0.32, 6.4),
+				CFrame.new(7.6 + i * 3.1, 11.6, 54.6) * CFrame.Angles(0.38, 0, 0),
+				i % 2 == 0 and TEAL or CREAM, Enum.Material.Fabric)
+			part("WC_BoardScallop", Vector3.new(2.9, 1.15, 0.4),
+				CFrame.new(7.6 + i * 3.1, 10.25, 57.3), i % 2 == 0 and TEAL or CREAM, Enum.Material.Fabric, "Ball")
+		end
+		for i = 0, 2 do
+			local tire = part("WC_TireStack", Vector3.new(1.6, 4.4, 4.4),
+				CFrame.new(36, 0.85 + i * 1.65, 56), DARK, Enum.Material.Rubber, "Cyl")
+			tire.CFrame = CFrame.new(36, 0.85 + i * 1.65, 56) * CFrame.Angles(0, 0, math.pi / 2)
+			local rim = part("WC_TireRim", Vector3.new(1.7, 2.2, 2.2),
+				CFrame.new(36, 0.85 + i * 1.65, 56), GOLD, Enum.Material.Metal, "Cyl")
+			rim.CFrame = CFrame.new(36, 0.85 + i * 1.65, 56) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+		part("WC_FoamTank", Vector3.new(2.0, 3.6, 2.0), CFrame.new(-7, 1.8, 44), CORAL, Enum.Material.Metal, "Cyl")
+		part("WC_FoamTankBand", Vector3.new(2.15, 0.6, 2.15), CFrame.new(-7, 2.7, 44), CREAM, Enum.Material.Metal, "Cyl")
+		part("WC_FoamLance", Vector3.new(0.35, 4.4, 0.35),
+			CFrame.new(-5.6, 2.8, 44.8) * CFrame.Angles(0, 0, -0.7), DARK, Enum.Material.Metal)
+		part("WC_FoamNozzle", Vector3.new(0.9, 1.3, 0.9),
+			CFrame.new(-4.3, 4.1, 44.8) * CFrame.Angles(0, 0, -0.7), GOLD, Enum.Material.Metal, "Wedge")
+		for i = 0, 4 do
+			part("WC_FoamBlob", Vector3.new(1.15 - i * 0.14, 1.15 - i * 0.14, 1.15 - i * 0.14),
+				CFrame.new(-3.6 + i * 0.75, 4.6 + i * 0.45, 44.8), CREAM, Enum.Material.Snow, "Ball")
+		end
+		-- wave 3: horizon buildings + trees north/sides
+		local function building(x, z, w, h, wall, roof)
+			part("WC_HorizonWall", Vector3.new(w, h, 14), CFrame.new(x, h / 2, z), wall, Enum.Material.Brick)
+			part("WC_HorizonRoof", Vector3.new(w + 2, 4.5, 16),
+				CFrame.new(x, h + 2, z) * CFrame.Angles(0, math.pi / 2, 0), roof, Enum.Material.Slate, "Wedge")
+			for i = 0, 3 do
+				part("WC_HorizonWindow", Vector3.new(3.2, 4.2, 0.3),
+					CFrame.new(x - w / 2 + 4 + i * (w - 8) / 3, h * 0.58, z + 7.1),
+					Color3.fromRGB(255, 230, 160), Enum.Material.Neon)
+			end
+			part("WC_HorizonAwning", Vector3.new(w * 0.7, 0.35, 4.5),
+				CFrame.new(x, h * 0.34, z + 8.6) * CFrame.Angles(0.35, 0, 0), CORAL, Enum.Material.Fabric)
+		end
+		building(-118, -152, 34, 22, Color3.fromRGB(252, 214, 160), Color3.fromRGB(64, 150, 170))
+		building(104, -158, 38, 26, Color3.fromRGB(176, 224, 252), Color3.fromRGB(220, 92, 72))
+		building(172, -104, 30, 19, Color3.fromRGB(255, 202, 176), Color3.fromRGB(52, 170, 110))
+		building(-176, -96, 30, 20, Color3.fromRGB(214, 252, 206), Color3.fromRGB(120, 92, 200))
+		for i = 0, 9 do
+			local x = -168 + i * 37 + (i % 3) * 6
+			local z = -176 - (i % 2) * 16
+			part("WC_HorizonTrunk", Vector3.new(1.2, 6, 1.2), CFrame.new(x, 3, z),
+				Color3.fromRGB(140, 96, 60), Enum.Material.Wood)
+			part("WC_HorizonCanopy", Vector3.new(10, 8, 10), CFrame.new(x, 10, z),
+				({ GREEN, TEAL, Color3.fromRGB(96, 210, 110) })[1 + i % 3], Enum.Material.Grass, "Ball")
+			part("WC_HorizonCanopy2", Vector3.new(6.5, 5.5, 6.5), CFrame.new(x + 3, 13, z + 1),
+				GOLD, Enum.Material.Grass, "Ball")
+		end
+		local n = 0
+		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+		print(string.format("WORKERC car detail parts=%d", n))
+	end
+end)()
+
+-- ===== DEEP-H detail loops x3 (hub forecourt; non-collide/query/shadow) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepHDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
+ local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
+ local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
+ -- H1 modeled pressure-washer carts flanking spawn path (tank/gauge/hose/wand/wheels)
+ local function washer(x,z,col,yaw)
+  local cf=CFrame.new(x,0,z)*CFrame.Angles(0,math.rad(yaw),0)
+  local function P(n,s,o,c,m,sh) return part(n,s,cf*CFrame.new(o),c,m,sh) end
+  P("HWasherBody",Vector3.new(3.4,3.2,2.6),Vector3.new(0,2.4,0),col,Enum.Material.Metal)
+  P("HWasherTank",Vector3.new(2.2,2.6,2.2),Vector3.new(0,5.2,0),CREAM,Enum.Material.SmoothPlastic,"Cyl")
+  P("HWasherCap",Vector3.new(0.9,0.7,0.9),Vector3.new(0,6.8,0),DARK,Enum.Material.Rubber,"Cyl")
+  P("HWasherPanel",Vector3.new(2.6,1.5,0.25),Vector3.new(0,2.9,1.42),DARK,Enum.Material.Metal)
+  P("HWasherGauge",Vector3.new(0.9,0.9,0.3),Vector3.new(-0.7,3.1,1.6),CREAM,Enum.Material.Glass,"Ball")
+  P("HWasherDial",Vector3.new(0.55,0.55,0.35),Vector3.new(0.7,3.1,1.6),GOLD,Enum.Material.Metal,"Ball")
+  for i=0,2 do P("HWasherBtn",Vector3.new(0.42,0.42,0.3),Vector3.new(-0.8+i*0.8,2.25,1.6),({GREEN,CORAL,TEAL})[i+1],Enum.Material.Neon,"Ball") end
+  for _,s in ipairs({-1,1}) do
+   local w=P("HWasherWheel",Vector3.new(0.7,2.2,2.2),Vector3.new(s*1.95,1.1,-0.7),DARK,Enum.Material.Rubber,"Cyl")
+   w.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
+   local h=P("HWasherHub",Vector3.new(0.8,1.0,1.0),Vector3.new(s*1.95,1.1,-0.7),GOLD,Enum.Material.Metal,"Cyl")
+   h.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
+   P("HWasherLeg",Vector3.new(0.4,1.6,0.4),Vector3.new(s*1.3,0.8,1.1),DARK,Enum.Material.Metal)
+   P("HWasherHandle",Vector3.new(0.35,3.4,0.35),Vector3.new(s*1.5,4.4,-1.9),DARK,Enum.Material.Metal)
+  end
+  P("HWasherGrip",Vector3.new(3.3,0.45,0.45),Vector3.new(0,6.1,-1.9),CORAL,Enum.Material.Rubber)
+  for i=0,3 do -- hose coil rings on side
+   local r=P("HWasherHose",Vector3.new(0.45,2.5-i*0.28,2.5-i*0.28),Vector3.new(1.95,3.4,0.5),TEAL,Enum.Material.Rubber,"Cyl")
+   r.CFrame=cf*CFrame.new(1.95+i*0.18,3.4,0.5)*CFrame.Angles(0,0,math.pi/2) end
+  local wand=P("HWasherWand",Vector3.new(0.32,5.2,0.32),Vector3.new(-2.4,3.6,1.2),DARK,Enum.Material.Metal)
+  wand.CFrame=cf*CFrame.new(-2.4,3.6,1
