@@ -1,4 +1,51 @@
-, rect[4] - 6))
+se) == "CFrame" then e.base = e.base + delta end
+		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
+		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
+		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end
+		if e.patrol then
+			for _, pt in ipairs(e.patrol) do pt[1] += dx pt[2] += dz end
+		end
+		if e.headGroup then
+			for _, h in ipairs(e.headGroup) do if h.base then h.base = h.base + delta end end
+		end
+		if e.arms then
+			for _, a in ipairs(e.arms) do
+				if a.armBase then a.armBase = a.armBase + delta end
+				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
+			end
+		end
+		if e.walk and type(e.walk) == "table" then
+			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
+			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
+		end
+		if e.model then moveInst(e.model, dx, dz) end
+	end
+	local function isHubNpc(e)
+		return not e.inst and not e.siteJob and not e.site and not e.owner
+	end
+	local function shiftNpcsInRect(list, rect, dx, dz)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
+			end
+		end
+	end
+	local function clampNpcs(list, rect)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				-- clamp walker paths/patrols point by point
+				if e.path then
+					for i, v in ipairs(e.path) do
+						e.path[i] = Vector3.new(
+							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
+							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
 					end
 				end
 				if e.patrol then
@@ -139,8 +186,6 @@
 	-- billboard duplicates go
 	killSignClutter(hub)
 	killSignTexts(hub, {
-		["DAILY + WEEKLY CONTRACTS\nfinish routes - bonus coins"] = true,
-		["PRESTIGE at Lv 20: +2% pay forever"] = true,
 		["CREW TRUCK Parked - depot display"] = true,
 		["FUTURE CREW YARD"] = true, ["CITY CLEANUP"] = true,
 		["your routes, sorted counts + golden finds - open TROPHIES"] = true,

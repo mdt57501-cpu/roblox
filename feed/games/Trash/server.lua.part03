@@ -1,4 +1,30 @@
- transp = 0.1 })
+	box(st, 78, 4.5, 34, 0, 2.25, -D / 2 + 26, C.iron, Enum.Material.Metal, { collide = true })
+	for i = 0, 12 do box(st, 78.4, 0.5, 0.6, 0, 4.6, -D / 2 + 11 + i * 2.6, C.steelDark, Enum.Material.Metal, { shadow = false }) end
+	box(st, 70, 26, 1.6, 0, 17.5, -D / 2 + 10.5, Color3.fromRGB(58, 60, 72), Enum.Material.Fabric, { collide = true })
+	for i = 0, 6 do box(st, 4.5, 24, 0.5, -30 + i * 10, 17.5, -D / 2 + 11.6, pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted }),
+		Enum.Material.Fabric, { shadow = false }) end
+	sign(st, 56, 9, 0, 26.5, -D / 2 + 11.8, 0, "SUMMERFEST", C.iron, Color3.fromRGB(240, 220, 170))
+	for _, sx in ipairs({ -42, 42 }) do
+		for _, ox in ipairs({ -2.2, 2.2 }) do for _, oz in ipairs({ -2.2, 2.2 }) do
+			post(st, 36, 0.55, sx + ox, 18, -D / 2 + 26 + oz, C.steel, Enum.Material.Metal, { collide = ox < 0 and oz < 0 })
+		end end
+		for lvl = 0, 7 do
+			local y = 3 + lvl * 4.6
+			beam(st, V(sx - 2.2, y, -D / 2 + 23.8), V(sx + 2.2, y + 4.6, -D / 2 + 23.8), 0.2, C.steel, Enum.Material.Metal, { shadow = false })
+			beam(st, V(sx + 2.2, y, -D / 2 + 28.2), V(sx - 2.2, y + 4.6, -D / 2 + 28.2), 0.2, C.steel, Enum.Material.Metal, { shadow = false })
+		end
+		for sp = 0, 3 do
+			box(st, 7.5, 5.6, 6, sx, 8 + sp * 5.9, -D / 2 + 26, C.iron, Enum.Material.Metal, { collide = sp == 0 })
+			disc(st, 4.2, 0.5, sx, 8 + sp * 5.9, -D / 2 + 29.2, Color3.fromRGB(40, 40, 46), Enum.Material.Rubber)
+			disc(st, 2.2, 0.55, sx, 8 + sp * 5.9, -D / 2 + 29.3, C.steelDark, Enum.Material.Metal)
+		end
+	end
+	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.Metal)
+	for i = 0, 9 do
+		local lx = -36 + i * 8
+		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
+		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
+			Enum.Material.Glass, { transp = 0.1 })
 	end
 	for i = 0, 4 do -- drum kit + mic stands silhouettes on deck
 		disc(st, 4.6 - i * 0.5, 1.6, -8 + i * 4.2, 6.2 + (i % 2), -D / 2 + 17, pick({ C.redMuted, C.blueMuted, C.cream }), Enum.Material.Metal)
@@ -1838,7 +1864,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 				md.coins += rankInfo[2]
 				task.delay(1.2, function()
 					if playerData[m] == md then
-						toast(m, string.format("RANK UP: %s! +%d bonus coins. Crew goals board is in the dispatch office.",
+						toast(m, string.format("RANK UP: %s! +%d bonus coins. Goals + contracts are in your panels.",
 							rankInfo[1], rankInfo[2]))
 					end
 				end)
@@ -1874,48 +1900,4 @@ local function workerAction(player, action, id, role)
 	d.lastWorkerAt = tick()
 	local def
 	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
-	if not def then toast(player, "That worker does not exist."); return end
-	d.workers = d.workers or {}
-	local cur = d.workers[def.id]
-	if action == "hire" then
-		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
-		if d.coins < def.cost then
-			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
-		end
-		d.coins -= def.cost
-		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
-	elseif action == "fire" then
-		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
-		d.workers[def.id] = nil
-		toast(player, def.name .. " let go. No refund on the hire fee.")
-	elseif action == "assign" then
-		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
-		local ok = false
-		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
-		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
-		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
-	else return end
-	saveData(player); sendState(player)
-end
-task.spawn(function() -- worker passive net, 1/min, online only
-	while true do
-		task.wait(60)
-		for player, d in pairs(playerData) do
-			local total = 0
-			for _, def in ipairs(WORKERS) do
-				local w = d.workers and d.workers[def.id]
-				if w and w.hired then total += workerNet(def, w.role) end
-			end
-			if total > 0 then
-				d.coins += total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
-				sendState(player)
-			end
-		end
-	end
-end)
-R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
-end
-R.BuyUpgrade.OnServerEvent:Co
+	if not def then toast(player, "That worker does not exist."); return

@@ -1521,7 +1521,15 @@ local function buildHub()
 		box(office, 26 - i * 2.5, 0.5, 0.25, 58, 8.6 + i * 2.1, -145.65, CAT_INFO[cat].color, Enum.Material.SmoothPlastic, { shadow = false, name = "RouteLine_" .. cat })
 		ball(office, 0.85, 0.85, 0.5, 46 + i * 6.5, 8.6 + i * 2.1, -145.6, CAT_INFO[cat].dark, Enum.Material.SmoothPlastic, { shadow = false })
 	end
-	sign(office, 24, 3.6, 58, 20.6, -146.0, 0, "TODAY'S ROUTES", C.depotGreen, C.white)
+	-- CrewA declutter: TODAY'S ROUTES board removed (routes live
+	-- in the TAKE A JOB tab). The modeled route map stays, now
+	-- with a brass compass rose in its corner.
+	for i = 0, 3 do
+		box(office, 0.28, 3.4 - (i % 2) * 1.4, 0.5, 70.5, 16.4, -145.6,
+			C.amber, Enum.Material.Metal, { ry = i * math.pi / 4, shadow = false, name = "RouteCompass" })
+	end
+	ball(office, 0.9, 0.9, 0.5, 70.5, 16.4, -145.55, C.amber,
+		Enum.Material.Metal, { shadow = false, name = "RouteCompassHub" })
 	-- dispatcher desks (two), monitors, radio shelf, chairs
 	for _, dx in ipairs({ 48, 68 }) do
 		box(office, 15, 0.55, 5, dx, 3.6, -140, C.woodDark, Enum.Material.Wood, { collide = true, name = "DispatchDesk" })
@@ -1544,11 +1552,27 @@ local function buildHub()
 	box(office, 2.8, 1.8, 0.25, 87, 5.5, -95.9, C.glass, Enum.Material.Glass, { transp = 0.35, refl = 0.3 })
 	disc(office, 3.4, 2.2, 41, 1.9, -98, C.brick, Enum.Material.Brick, { collide = true, name = "OfficePlantPot" })
 	bush(office, 41, -98, 1.35, 2.6, true)
-	-- crew-goals board + trophy case on the west wall (in-world rewards)
-	box(office, 0.5, 12, 30, 36.6, 11.5, -124, C.mulch, Enum.Material.Wood, { name = "CrewGoalsBoard" })
-	sign(office, 22, 3.4, 37.1, 16.4, -124, math.pi / 2, "CREW GOALS", C.amber, C.iron)
-	for i = 0, 5 do box(office, 0.25, 2.6, 3.6, 37.0, 12.6 - math.floor(i / 3) * 3.6, -131 + (i % 3) * 7,
-		pick({ C.white, C.amber, C.tealMuted }), Enum.Material.Fabric, { shadow = false, name = "GoalCard" }) end
+	-- CrewA declutter: CREW GOALS board + goal cards removed
+	-- (goals/contracts live in the panels). West wall now carries
+	-- modeled reward shelves: graduated grabbers + category bins.
+	for row = 0, 1 do
+		local sy = 8.6 + row * 5.2
+		box(office, 2.2, 0.45, 30, 37.6, sy, -124, C.woodDark,
+			Enum.Material.WoodPlanks, { collide = true, shadow = true, name = "RewardShelf" })
+		for i = 1, 5 do
+			local gz = -135.5 + i * 4.6
+			local metal = i >= 4 and Color3.fromRGB(240, 204, 96)
+				or i >= 3 and Color3.fromRGB(198, 204, 212)
+				or Color3.fromRGB(196, 138, 82)
+			cyl(office, 2.4 + i * 0.3, 0.32, 37.6, sy + 1.5, gz, metal,
+				Enum.Material.Metal, { rz = math.rad(18), shadow = false, name = "RewardGrabber" })
+			ball(office, 0.85, 0.85, 0.85, 37.6, sy + 2.85 + i * 0.15, gz, metal,
+				Enum.Material.Metal, { shadow = false, name = "RewardGrabberClaw" })
+			box(office, 1.7, 1.9, 1.7, 37.6, sy + 1.18, gz + 2.1,
+				CAT_INFO[CATEGORIES[(i + row) % #CATEGORIES + 1]].color,
+				Enum.Material.SmoothPlastic, { collide = true, shadow = true, name = "RewardBin" })
+		end
+	end
 	box(office, 3.4, 9.5, 12, 38.6, 5.5, -104, C.woodDark, Enum.Material.Wood, { collide = true, name = "TrophyCase" })
 	box(office, 0.3, 7.6, 10.6, 40.4, 6.2, -104, C.glass, Enum.Material.Glass, { transp = 0.4, refl = 0.4, shadow = false })
 	cyl(office, 5.6, 0.4, 39.2, 6.4, -104, Color3.fromRGB(245, 205, 90), Enum.Material.Metal, { rz = math.rad(64), name = "GoldenGrabber" })
@@ -1608,15 +1632,4 @@ local function buildHub()
 		box(hall, 3.1, 0.1, 34, -192 + (i - 1) * 9.5, 0.5, -33, CAT_INFO[cat].dark,
 			Enum.Material.SmoothPlastic, { shadow = false, name = "InteriorLane_" .. cat })
 	end
-	-- conveyor along the north wall: belt, rollers, rails, legs, piles
-	box(hall, 34, 0.5, 3.6, -178, 3.1, -55.5, C.iron, Enum.Material.Rubber, { collide = true, name = "ConveyorBelt" })
-	for i = 0, 11 do cyl(hall, 3.4, 0.55, -193 + i * 2.8, 2.75, -55.5, C.steel, Enum.Material.Metal, { rx = math.rad(90) }) end
-	for _, sz in ipairs({ -57.5, -53.5 }) do box(hall, 34, 0.8, 0.35, -178, 3.8, sz, C.steelDark, Enum.Material.Metal) end
-	for i = 0, 4 do for _, sz in ipairs({ -57, -54 }) do
-		box(hall, 0.6, 2.9, 0.6, -192 + i * 7, 1.45, sz, C.steelDark, Enum.Material.Metal, { collide = true }) end end
-	for i, cat in ipairs(CATEGORIES) do
-		ball(hall, 3.4, 1.7, 2.8, -190 + (i - 1) * 8, 3.9, -55.5, CAT_INFO[cat].color, Enum.Material.Fabric, { name = "SortedPile_" .. cat })
-		ball(hall, 2.2, 1.2, 2.0, -188.6 + (i - 1) * 8, 4.4, -55.2, CAT_INFO[cat].dark, Enum.Material.Fabric)
-	end
-	wedge(hall, 5, 4.5, 4.6, -159.5, 5.2, -55.5, C.amber, Enum.Material.Metal, { ry = math.pi / 2, name = "ConveyorHopper" })
-	-- lockers on the east wall (ven
+	-- conveyor along the n

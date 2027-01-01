@@ -24,7 +24,7 @@
 	Remotes (ReplicatedStorage/Remotes):
   GrabAttempt(hitPos, itemIndex?)  mouse-click grab that exact item
   DepositAttempt(hitPos, binCat?)  mouse-click deposit into that bin
-  OpenPanel("jobs"|"shop") server -> client (hold-E board/kiosk)
+  OpenPanel("jobs"|"shop") server -> client (tab / hold-E kiosk)
   DropCarried() / TakeJob(id) / FinishJob() / LeaveJob()
 	  BuyUpgrade(id) / PullCompactor() / Ping() (forces StateUpdate)
 	  StateUpdate(table) / Toast(string) server -> client
@@ -3114,7 +3114,15 @@ local function buildHub()
 		box(office, 26 - i * 2.5, 0.5, 0.25, 58, 8.6 + i * 2.1, -145.65, CAT_INFO[cat].color, Enum.Material.SmoothPlastic, { shadow = false, name = "RouteLine_" .. cat })
 		ball(office, 0.85, 0.85, 0.5, 46 + i * 6.5, 8.6 + i * 2.1, -145.6, CAT_INFO[cat].dark, Enum.Material.SmoothPlastic, { shadow = false })
 	end
-	sign(office, 24, 3.6, 58, 20.6, -146.0, 0, "TODAY'S ROUTES", C.depotGreen, C.white)
+	-- CrewA declutter: TODAY'S ROUTES board removed (routes live
+	-- in the TAKE A JOB tab). The modeled route map stays, now
+	-- with a brass compass rose in its corner.
+	for i = 0, 3 do
+		box(office, 0.28, 3.4 - (i % 2) * 1.4, 0.5, 70.5, 16.4, -145.6,
+			C.amber, Enum.Material.Metal, { ry = i * math.pi / 4, shadow = false, name = "RouteCompass" })
+	end
+	ball(office, 0.9, 0.9, 0.5, 70.5, 16.4, -145.55, C.amber,
+		Enum.Material.Metal, { shadow = false, name = "RouteCompassHub" })
 	-- dispatcher desks (two), monitors, radio shelf, chairs
 	for _, dx in ipairs({ 48, 68 }) do
 		box(office, 15, 0.55, 5, dx, 3.6, -140, C.woodDark, Enum.Material.Wood, { collide = true, name = "DispatchDesk" })
@@ -3137,11 +3145,27 @@ local function buildHub()
 	box(office, 2.8, 1.8, 0.25, 87, 5.5, -95.9, C.glass, Enum.Material.Glass, { transp = 0.35, refl = 0.3 })
 	disc(office, 3.4, 2.2, 41, 1.9, -98, C.brick, Enum.Material.Brick, { collide = true, name = "OfficePlantPot" })
 	bush(office, 41, -98, 1.35, 2.6, true)
-	-- crew-goals board + trophy case on the west wall (in-world rewards)
-	box(office, 0.5, 12, 30, 36.6, 11.5, -124, C.mulch, Enum.Material.Wood, { name = "CrewGoalsBoard" })
-	sign(office, 22, 3.4, 37.1, 16.4, -124, math.pi / 2, "CREW GOALS", C.amber, C.iron)
-	for i = 0, 5 do box(office, 0.25, 2.6, 3.6, 37.0, 12.6 - math.floor(i / 3) * 3.6, -131 + (i % 3) * 7,
-		pick({ C.white, C.amber, C.tealMuted }), Enum.Material.Fabric, { shadow = false, name = "GoalCard" }) end
+	-- CrewA declutter: CREW GOALS board + goal cards removed
+	-- (goals/contracts live in the panels). West wall now carries
+	-- modeled reward shelves: graduated grabbers + category bins.
+	for row = 0, 1 do
+		local sy = 8.6 + row * 5.2
+		box(office, 2.2, 0.45, 30, 37.6, sy, -124, C.woodDark,
+			Enum.Material.WoodPlanks, { collide = true, shadow = true, name = "RewardShelf" })
+		for i = 1, 5 do
+			local gz = -135.5 + i * 4.6
+			local metal = i >= 4 and Color3.fromRGB(240, 204, 96)
+				or i >= 3 and Color3.fromRGB(198, 204, 212)
+				or Color3.fromRGB(196, 138, 82)
+			cyl(office, 2.4 + i * 0.3, 0.32, 37.6, sy + 1.5, gz, metal,
+				Enum.Material.Metal, { rz = math.rad(18), shadow = false, name = "RewardGrabber" })
+			ball(office, 0.85, 0.85, 0.85, 37.6, sy + 2.85 + i * 0.15, gz, metal,
+				Enum.Material.Metal, { shadow = false, name = "RewardGrabberClaw" })
+			box(office, 1.7, 1.9, 1.7, 37.6, sy + 1.18, gz + 2.1,
+				CAT_INFO[CATEGORIES[(i + row) % #CATEGORIES + 1]].color,
+				Enum.Material.SmoothPlastic, { collide = true, shadow = true, name = "RewardBin" })
+		end
+	end
 	box(office, 3.4, 9.5, 12, 38.6, 5.5, -104, C.woodDark, Enum.Material.Wood, { collide = true, name = "TrophyCase" })
 	box(office, 0.3, 7.6, 10.6, 40.4, 6.2, -104, C.glass, Enum.Material.Glass, { transp = 0.4, refl = 0.4, shadow = false })
 	cyl(office, 5.6, 0.4, 39.2, 6.4, -104, Color3.fromRGB(245, 205, 90), Enum.Material.Metal, { rz = math.rad(64), name = "GoldenGrabber" })
@@ -3338,8 +3362,21 @@ local function buildHub()
 		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
-	sign(g, 22, 5.5, 20, 8.6, 52, 0, "HOW IT WORKS\nCLICK trash to grab it - CLICK a bin to sort it", C.depotGreen, C.white, { double = true })
-	for _, sx in ipairs({ 10, 30 }) do post(g, 11, 0.7, sx, 5.5, 52, C.woodDark, Enum.Material.Wood, { collide = true }) end
+	-- CrewA declutter: HOW IT WORKS board + posts removed (verb
+	-- is in HOW TO PLAY + objective; demo bins west already show
+	-- it). Footprint is open plaza: category-color paving inlay
+	-- discs (walk-over) + two planters framing the shop lane.
+	for i, cat in ipairs(CATEGORIES) do
+		disc(g, 5.2, 0.16, 11.6 + i * 4.2, 0.58, 52, CAT_INFO[cat].color,
+			Enum.Material.Concrete, { shadow = false, name = "SortInlay" })
+		disc(g, 3.4, 0.18, 11.6 + i * 4.2, 0.60, 52, C.concrete,
+			Enum.Material.Concrete, { shadow = false, name = "SortInlayCore" })
+	end
+	for _, px in ipairs({ 7.5, 32.5 }) do
+		disc(g, 3.6, 1.7, px, 1.35, 52, C.brick, Enum.Material.Brick,
+			{ collide = true, shadow = true, name = "SortPlanter" })
+		bush(g, px, 52, 1.15, 3.1, true)
+	end
 	-- painted ground arrows: spawn -> gear shop (right); jobs = TAKE A JOB tab
 	local function chevron(cx, cz, ang, col, nm)
 		for _, s in ipairs({ -1, 1 }) do
@@ -3588,11 +3625,20 @@ local function buildHub()
 	-- prestige board by the job board, grabber demo stand at spawn,
 	-- sorting-hall safety dressing, dispatch prestige shelf, and the
 	-- seasonal Park Cleanup Day arch (built only when the flag is on).
-	sign(g, 20, 5, 42, 8.6, 46, 0,
-		"DAILY + WEEKLY CONTRACTS\nfinish routes - bonus coins", C.amber, C.iron, { double = true })
-	for _, px in ipairs({ 33.5, 50.5 }) do post(g, 8.6, 0.7, px, 4.3, 46, C.steelDark, Enum.Material.Metal, { collide = true }) end
-	sign(g, 17, 4, 42, 4.4, 46, 0,
-		"PRESTIGE at Lv 20: +2% pay forever", C.depotGreen, C.white, { double = true })
+	-- CrewA declutter: DAILY+WEEKLY CONTRACTS + PRESTIGE boards
+	-- removed at source (both live in the panels; hub-compact was
+	-- already killing them). Footprint: modeled coin-crate stack.
+	for i, crate in ipairs({ { 38, 1.7, 46, 0 }, { 44.5, 1.7, 46, 12 },
+		{ 41.2, 4.9, 46, -8 }, { 41.2, 8.0, 46, 20 } }) do
+		box(g, 5.6, 3.2, 5.6, crate[1], crate[2], crate[3], C.wood,
+			Enum.Material.WoodPlanks, { ry = math.rad(crate[4]), collide = true,
+			shadow = true, name = "ContractCrate" })
+		for k = 0, 3 do
+			disc(g, 1.15, 0.28, crate[1] - 1.5 + (k % 2) * 3, crate[2] + 1.75,
+				crate[3] - 1.5 + math.floor(k / 2) * 3, Color3.fromRGB(240, 204, 96),
+				Enum.Material.Metal, { shadow = false, name = "ContractCoin" })
+		end
+	end
 	do -- grabber demo stand: pedestal, angled pole, claw prongs, demo can
 		local dg = model(g, "GrabberDemo")
 		box(dg, 4.6, 2.6, 4.6, -30, 1.65, 58, C.concrete, Enum.Material.Concrete, { collide = true, name = "DemoPedestal" })
@@ -6423,7 +6469,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 				md.coins += rankInfo[2]
 				task.delay(1.2, function()
 					if playerData[m] == md then
-						toast(m, string.format("RANK UP: %s! +%d bonus coins. Crew goals board is in the dispatch office.",
+						toast(m, string.format("RANK UP: %s! +%d bonus coins. Goals + contracts are in your panels.",
 							rankInfo[1], rankInfo[2]))
 					end
 				end)
@@ -8373,8 +8419,6 @@ end)()
 	-- billboard duplicates go
 	killSignClutter(hub)
 	killSignTexts(hub, {
-		["DAILY + WEEKLY CONTRACTS\nfinish routes - bonus coins"] = true,
-		["PRESTIGE at Lv 20: +2% pay forever"] = true,
 		["CREW TRUCK Parked - depot display"] = true,
 		["FUTURE CREW YARD"] = true, ["CITY CLEANUP"] = true,
 		["your routes, sorted counts + golden finds - open TROPHIES"] = true,

@@ -1,4 +1,15 @@
-ts, handles, bench)
+orth wall: belt, rollers, rails, legs, piles
+	box(hall, 34, 0.5, 3.6, -178, 3.1, -55.5, C.iron, Enum.Material.Rubber, { collide = true, name = "ConveyorBelt" })
+	for i = 0, 11 do cyl(hall, 3.4, 0.55, -193 + i * 2.8, 2.75, -55.5, C.steel, Enum.Material.Metal, { rx = math.rad(90) }) end
+	for _, sz in ipairs({ -57.5, -53.5 }) do box(hall, 34, 0.8, 0.35, -178, 3.8, sz, C.steelDark, Enum.Material.Metal) end
+	for i = 0, 4 do for _, sz in ipairs({ -57, -54 }) do
+		box(hall, 0.6, 2.9, 0.6, -192 + i * 7, 1.45, sz, C.steelDark, Enum.Material.Metal, { collide = true }) end end
+	for i, cat in ipairs(CATEGORIES) do
+		ball(hall, 3.4, 1.7, 2.8, -190 + (i - 1) * 8, 3.9, -55.5, CAT_INFO[cat].color, Enum.Material.Fabric, { name = "SortedPile_" .. cat })
+		ball(hall, 2.2, 1.2, 2.0, -188.6 + (i - 1) * 8, 4.4, -55.2, CAT_INFO[cat].dark, Enum.Material.Fabric)
+	end
+	wedge(hall, 5, 4.5, 4.6, -159.5, 5.2, -55.5, C.amber, Enum.Material.Metal, { ry = math.pi / 2, name = "ConveyorHopper" })
+	-- lockers on the east wall (vents, handles, bench)
 	for i = 0, 5 do
 		local lz = -52 + i * 3.1
 		box(hall, 1.6, 7.6, 2.8, -157.6, 4.1, lz, i % 2 == 0 and C.depotGreen or C.tealMuted, Enum.Material.Metal, { collide = true, name = "Locker" })
@@ -124,8 +135,21 @@ ts, handles, bench)
 		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
-	sign(g, 22, 5.5, 20, 8.6, 52, 0, "HOW IT WORKS\nCLICK trash to grab it - CLICK a bin to sort it", C.depotGreen, C.white, { double = true })
-	for _, sx in ipairs({ 10, 30 }) do post(g, 11, 0.7, sx, 5.5, 52, C.woodDark, Enum.Material.Wood, { collide = true }) end
+	-- CrewA declutter: HOW IT WORKS board + posts removed (verb
+	-- is in HOW TO PLAY + objective; demo bins west already show
+	-- it). Footprint is open plaza: category-color paving inlay
+	-- discs (walk-over) + two planters framing the shop lane.
+	for i, cat in ipairs(CATEGORIES) do
+		disc(g, 5.2, 0.16, 11.6 + i * 4.2, 0.58, 52, CAT_INFO[cat].color,
+			Enum.Material.Concrete, { shadow = false, name = "SortInlay" })
+		disc(g, 3.4, 0.18, 11.6 + i * 4.2, 0.60, 52, C.concrete,
+			Enum.Material.Concrete, { shadow = false, name = "SortInlayCore" })
+	end
+	for _, px in ipairs({ 7.5, 32.5 }) do
+		disc(g, 3.6, 1.7, px, 1.35, 52, C.brick, Enum.Material.Brick,
+			{ collide = true, shadow = true, name = "SortPlanter" })
+		bush(g, px, 52, 1.15, 3.1, true)
+	end
 	-- painted ground arrows: spawn -> gear shop (right); jobs = TAKE A JOB tab
 	local function chevron(cx, cz, ang, col, nm)
 		for _, s in ipairs({ -1, 1 }) do
@@ -374,11 +398,20 @@ ts, handles, bench)
 	-- prestige board by the job board, grabber demo stand at spawn,
 	-- sorting-hall safety dressing, dispatch prestige shelf, and the
 	-- seasonal Park Cleanup Day arch (built only when the flag is on).
-	sign(g, 20, 5, 42, 8.6, 46, 0,
-		"DAILY + WEEKLY CONTRACTS\nfinish routes - bonus coins", C.amber, C.iron, { double = true })
-	for _, px in ipairs({ 33.5, 50.5 }) do post(g, 8.6, 0.7, px, 4.3, 46, C.steelDark, Enum.Material.Metal, { collide = true }) end
-	sign(g, 17, 4, 42, 4.4, 46, 0,
-		"PRESTIGE at Lv 20: +2% pay forever", C.depotGreen, C.white, { double = true })
+	-- CrewA declutter: DAILY+WEEKLY CONTRACTS + PRESTIGE boards
+	-- removed at source (both live in the panels; hub-compact was
+	-- already killing them). Footprint: modeled coin-crate stack.
+	for i, crate in ipairs({ { 38, 1.7, 46, 0 }, { 44.5, 1.7, 46, 12 },
+		{ 41.2, 4.9, 46, -8 }, { 41.2, 8.0, 46, 20 } }) do
+		box(g, 5.6, 3.2, 5.6, crate[1], crate[2], crate[3], C.wood,
+			Enum.Material.WoodPlanks, { ry = math.rad(crate[4]), collide = true,
+			shadow = true, name = "ContractCrate" })
+		for k = 0, 3 do
+			disc(g, 1.15, 0.28, crate[1] - 1.5 + (k % 2) * 3, crate[2] + 1.75,
+				crate[3] - 1.5 + math.floor(k / 2) * 3, Color3.fromRGB(240, 204, 96),
+				Enum.Material.Metal, { shadow = false, name = "ContractCoin" })
+		end
+	end
 	do -- grabber demo stand: pedestal, angled pole, claw prongs, demo can
 		local dg = model(g, "GrabberDemo")
 		box(dg, 4.6, 2.6, 4.6, -30, 1.65, 58, C.concrete, Enum.Material.Concrete, { collide = true, name = "DemoPedestal" })
@@ -1343,30 +1376,3 @@ SITE_BUILDERS.festival = function(g, W, D)
 	speckle(g, 0, 6, W - 24, 15, 40, { Color3.fromRGB(150, 130, 96), Color3.fromRGB(184, 164, 126) }, 0.26, 0.6, 1.8, Enum.Material.Ground)
 	-- main stage north: deck, truss towers, speaker stacks, light bar, banner
 	local st = model(g, "Stage")
-	box(st, 78, 4.5, 34, 0, 2.25, -D / 2 + 26, C.iron, Enum.Material.Metal, { collide = true })
-	for i = 0, 12 do box(st, 78.4, 0.5, 0.6, 0, 4.6, -D / 2 + 11 + i * 2.6, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-	box(st, 70, 26, 1.6, 0, 17.5, -D / 2 + 10.5, Color3.fromRGB(58, 60, 72), Enum.Material.Fabric, { collide = true })
-	for i = 0, 6 do box(st, 4.5, 24, 0.5, -30 + i * 10, 17.5, -D / 2 + 11.6, pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted }),
-		Enum.Material.Fabric, { shadow = false }) end
-	sign(st, 56, 9, 0, 26.5, -D / 2 + 11.8, 0, "SUMMERFEST", C.iron, Color3.fromRGB(240, 220, 170))
-	for _, sx in ipairs({ -42, 42 }) do
-		for _, ox in ipairs({ -2.2, 2.2 }) do for _, oz in ipairs({ -2.2, 2.2 }) do
-			post(st, 36, 0.55, sx + ox, 18, -D / 2 + 26 + oz, C.steel, Enum.Material.Metal, { collide = ox < 0 and oz < 0 })
-		end end
-		for lvl = 0, 7 do
-			local y = 3 + lvl * 4.6
-			beam(st, V(sx - 2.2, y, -D / 2 + 23.8), V(sx + 2.2, y + 4.6, -D / 2 + 23.8), 0.2, C.steel, Enum.Material.Metal, { shadow = false })
-			beam(st, V(sx + 2.2, y, -D / 2 + 28.2), V(sx - 2.2, y + 4.6, -D / 2 + 28.2), 0.2, C.steel, Enum.Material.Metal, { shadow = false })
-		end
-		for sp = 0, 3 do
-			box(st, 7.5, 5.6, 6, sx, 8 + sp * 5.9, -D / 2 + 26, C.iron, Enum.Material.Metal, { collide = sp == 0 })
-			disc(st, 4.2, 0.5, sx, 8 + sp * 5.9, -D / 2 + 29.2, Color3.fromRGB(40, 40, 46), Enum.Material.Rubber)
-			disc(st, 2.2, 0.55, sx, 8 + sp * 5.9, -D / 2 + 29.3, C.steelDark, Enum.Material.Metal)
-		end
-	end
-	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.Metal)
-	for i = 0, 9 do
-		local lx = -36 + i * 8
-		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
-		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
-			Enum.Material.Glass, {

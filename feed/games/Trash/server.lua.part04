@@ -1,4 +1,48 @@
-nnect(function(player, id)
+ end
+	d.workers = d.workers or {}
+	local cur = d.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if d.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
+		end
+		d.coins -= def.cost
+		d.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		d.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, d in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(WORKERS) do
+				local w = d.workers and d.workers[def.id]
+				if w and w.hired then total += workerNet(def, w.role) end
+			end
+			if total > 0 then
+				d.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
+end
+R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	if not remoteGate(player, "buy", 0.35) then return end
 	local d = playerData[player]
 	if not d then return end
@@ -1680,51 +1724,4 @@ end)()
 		if type(e.x) == "number" then e.x += dx end
 		if type(e.z) == "number" then e.z += dz end
 		if e.headBase then e.headBase = e.headBase + delta end
-		if e.base and typeof(e.base) == "CFrame" then e.base = e.base + delta end
-		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
-		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
-		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end
-		if e.patrol then
-			for _, pt in ipairs(e.patrol) do pt[1] += dx pt[2] += dz end
-		end
-		if e.headGroup then
-			for _, h in ipairs(e.headGroup) do if h.base then h.base = h.base + delta end end
-		end
-		if e.arms then
-			for _, a in ipairs(e.arms) do
-				if a.armBase then a.armBase = a.armBase + delta end
-				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
-			end
-		end
-		if e.walk and type(e.walk) == "table" then
-			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
-			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
-		end
-		if e.model then moveInst(e.model, dx, dz) end
-	end
-	local function isHubNpc(e)
-		return not e.inst and not e.siteJob and not e.site and not e.owner
-	end
-	local function shiftNpcsInRect(list, rect, dx, dz)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				if e.walk and type(e.walk) == "table" and e.walk.ax then
-					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
-					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
-					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
-					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
-				end
-				local hx, hz = npcHome(e)
-				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
-			end
-		end
-	end
-	local function clampNpcs(list, rect)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				-- clamp walker paths/patrols point by point
-				if e.path then
-					for i, v in ipairs(e.path) do
-						e.path[i] = Vector3.new(
-							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
-							math.clamp(v.Z, rect[2] + 6
+		if e.base and typeof(e.ba
