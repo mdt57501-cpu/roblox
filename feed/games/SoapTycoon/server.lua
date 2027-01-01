@@ -51,8 +51,39 @@ do
 	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.25; bl.Size = 24; bl.Threshold = 0.85; bl.Parent = Lighting
 	local at = Instance.new("Atmosphere"); at.Density = 0.18; at.Color = Color3.fromRGB(200,235,255); at.Decay = Color3.fromRGB(120,190,230); at.Parent = Lighting
 end
-local remotes = Instance.new("Folder"); remotes.Name = "SoapRemotes"; remotes.Parent = RS
-local function remote(n) local r = Instance.new("RemoteEvent"); r.Name = n; r.Parent = remotes; return r end
+local remotes
+do -- STATE-SAFETY v1: singleton SoapRemotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(RS:GetChildren()) do
+		if c.Name == "SoapRemotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("State") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "SoapRemotes"; remotes.Parent = RS
+	end
+end
+local function remote(n)
+	local r = remotes:FindFirstChild(n)
+	if r and not r:IsA("RemoteEvent") then r:Destroy(); r = nil end
+	if not r then r = Instance.new("RemoteEvent"); r.Name = n; r.Parent = remotes end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= r and dup.Name == n then dup:Destroy() end
+	end
+	return r
+end
 local StateR, ActionR, ToastR = remote("State"), remote("Action"), remote("Toast")
 
 -- ---------- part helpers ----------
@@ -1168,7 +1199,7 @@ local function refreshPlot(plot)
 		if t then t.Text = plot.owner and (plot.owner.DisplayName.."'s SOAP FACTORY") or "CLAIM THIS PLOT" end
 	end
 end
-local function sendState(player)
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
 	local st = data[player]; if not st then return end
 	local plot = plotOf(player)
 	local ownedList = {}
@@ -1186,6 +1217,30 @@ local function sendState(player)
 		ls.Cash.Value = st.cash; ls.Level.Value = st.level; ls.Prestige.Value = st.prestige
 	end
 end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] SoapTycoon sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				StateR:FireClient(player, { _minimal = true, cash = 0, bars = 0, cap = 0, level = 1, xp = 0,
+				xpNext = 100, prestige = 0, workers = 0, barValue = 0, auto = 0,
+				owned = {}, pressed = 0, sold = 0, earned = 0, tutorial = 0,
+				plotX = 0, stage = "mix", mix = 0, dailyReady = false, questsDone = {} })
+			end)
+		end
+	end
+end)()
 local function toast(player,msg) ToastR:FireClient(player,msg) end
 local function gainXP(player, st, n)
 	st.xp = st.xp + n

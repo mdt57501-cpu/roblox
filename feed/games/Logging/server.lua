@@ -174,13 +174,37 @@ local function millCapOf(d) return 0.20 + 0.03 * ((d.upgrades and d.upgrades.mil
 local function millWindowOf(d) return 25 + 3 * ((d.upgrades and d.upgrades.mill) or 0) end
 
 ---------------------------------------------------------------- remotes
-local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-if not remotes then
-	remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("State") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
 end
 local function getRemote(n)
 	local r = remotes:FindFirstChild(n)
+	if r and not r:IsA("RemoteEvent") then r:Destroy(); r = nil end
 	if not r then r = Instance.new("RemoteEvent"); r.Name = n; r.Parent = remotes end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= r and dup.Name == n then dup:Destroy() end
+	end
 	return r
 end
 local Action = getRemote("Action")
@@ -3132,7 +3156,7 @@ local function bannerAll(text, sub)
 	for player in pairs(dataByPlayer) do banner(player, text, sub) end
 end
 
-local function sendState(player)
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
 	local d = dataByPlayer[player]
 	if not d then return end
 	local unlockedList = {}
@@ -3186,6 +3210,37 @@ local function sendState(player)
 		if l then l.Value = math.clamp(d.level, 0, 2000000000) end
 	end
 end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Logging sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				State:FireClient(player, { kind = "state", _minimal = true, data = { _minimal = true,
+				coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				carry = 0, cap = 0, capacity = 0, carryValue = 0, total = 0,
+				upgrades = {}, unlocked = {}, achievements = {}, achievementCount = 0,
+				combo = 0, comboMult = 1, comboFrac = 0, working = false,
+				toolTier = 0, toolName = "", quest = nil, objective = nil,
+				prestige = 0, prestigeMult = 1, prestigeLevel = 0, prestigeNeed = 0,
+				prestigeProgress = 0, helper = 0, helperCost = 0,
+				settings = {}, soundVolume = 0.8, soundMuted = false,
+				lifetime = 0, collection = {}, collectionTotal = 0, playSeconds = 0,
+				dailyStreak = 0, dailyCanClaim = false, eventActive = false, eventName = "" } })
+			end)
+		end
+	end
+end)()
 local function checkProgress(player)
 	local d = dataByPlayer[player]
 	if not d then return end

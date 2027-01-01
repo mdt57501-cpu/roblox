@@ -4,7 +4,45 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local player = Players.LocalPlayer
-local remotes = RS:WaitForChild("SoapRemotes")
+local remotes = (function() -- STATE-SAFETY v1: prefer the complete SoapRemotes folder
+	-- Duplicate folders (stale place / script re-run) made
+	-- WaitForChild bind the wrong one and state never arrived.
+	-- Poll briefly for the folder holding every required remote;
+	-- fall back to the most complete one seen.
+	local required = { "State", "Action", "Toast" }
+	local deadline = os.clock() + 15
+	local best, bestScore, polls = nil, -1, 0
+	while true do
+		polls += 1
+		for _, c in ipairs(RS:GetChildren()) do
+			if c.Name == "SoapRemotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+		-- Complete folder: bind now. Folder with the state remote
+		-- but missing optional remotes: brief grace for a more
+		-- complete duplicate to replicate, then bind (server reuses
+		-- and tops up this folder; never stall the HUD on optionals).
+		if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
+		if polls >= 4 and best and best:FindFirstChild("State") then break end
+		if not best then break end -- no folder yet: WaitForChild below does the waiting (server singleton)
+		task.wait(0.25)
+	end
+	if best and not best.Parent then
+		-- chosen folder was destroyed by server dedupe: rescan once
+		best, bestScore = nil, -1
+		for _, c in ipairs(RS:GetChildren()) do
+			if c.Name == "SoapRemotes" and c:IsA("Folder") then
+				local score = 0
+				for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+				if score > bestScore then best, bestScore = c, score end
+			end
+		end
+	end
+	return best or RS:WaitForChild("SoapRemotes")
+end)()
 local StateR, ActionR, ToastR = remotes:WaitForChild("State"), remotes:WaitForChild("Action"), remotes:WaitForChild("Toast")
 
 local STATIONS = {
