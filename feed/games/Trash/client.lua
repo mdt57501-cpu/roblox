@@ -3174,3 +3174,54 @@ end)()
 	print("[DeepUI] trash how-to button/card ready")
 end)()
 
+
+-- crewB next-goal HUD: always-on amber route tag (punched hole, matte,
+-- own design - no gloss template). Cheapest next upgrade + cost +
+-- coin progress; READY state when affordable. Polish excluded.
+do
+	local tag = Instance.new("Frame"); tag.Name = "NextGoalHUD"
+	tag.Size = UDim2.fromOffset(330, 56); tag.Position = UDim2.new(0, 14, 1, -124)
+	tag.BackgroundColor3 = Color3.fromRGB(196, 128, 32); tag.BorderSizePixel = 0
+	tag.Rotation = -2; tag.ZIndex = 40; tag.Parent = gui
+	local hole = Instance.new("Frame"); hole.Size = UDim2.fromOffset(16, 16)
+	hole.Position = UDim2.fromOffset(8, 20); hole.BackgroundColor3 = Color3.fromRGB(70, 48, 18)
+	hole.BorderSizePixel = 0; hole.ZIndex = 41; hole.Parent = tag
+	local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(1, 0); hc.Parent = hole
+	local lbl = Instance.new("TextLabel"); lbl.Name = "NextGoalText"
+	lbl.Size = UDim2.fromOffset(288, 26); lbl.Position = UDim2.fromOffset(34, 7)
+	lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 15
+	lbl.TextColor3 = Color3.fromRGB(255, 250, 235); lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd; lbl.ZIndex = 42; lbl.Parent = tag
+	lbl.Text = "NEXT: Longer Grabber - 50 coins"
+	local barBg = Instance.new("Frame"); barBg.Size = UDim2.fromOffset(288, 9)
+	barBg.Position = UDim2.fromOffset(34, 38); barBg.BackgroundColor3 = Color3.fromRGB(96, 62, 16)
+	barBg.BorderSizePixel = 0; barBg.ZIndex = 41; barBg.Parent = tag
+	local bar = Instance.new("Frame"); bar.Size = UDim2.fromScale(0, 1)
+	bar.BackgroundColor3 = Color3.fromRGB(64, 210, 130); bar.BorderSizePixel = 0
+	bar.ZIndex = 42; bar.Parent = barBg
+	task.spawn(function()
+		while true do
+			task.wait(0.3)
+			local coins = (state and state.coins) or 0
+			local bestName, bestPrice = nil, nil
+			if state and state.upgrades then
+				for id, u in pairs(state.upgrades) do
+					if id ~= "polish" and type(u) == "table" and type(u.price) == "number"
+						and (not bestPrice or u.price < bestPrice) then
+						bestName, bestPrice = u.label or id, u.price
+					end
+				end
+			end
+			if bestPrice then
+				local ready = coins >= bestPrice
+				lbl.Text = (ready and "READY - buy " or "NEXT: ") .. bestName .. " - " .. bestPrice
+					.. " coins (" .. coins .. "/" .. bestPrice .. ")"
+				bar.Size = UDim2.fromScale(math.clamp(coins / math.max(bestPrice, 1), 0, 1), 1)
+				bar.BackgroundColor3 = ready and Color3.fromRGB(120, 255, 160) or Color3.fromRGB(64, 210, 130)
+			else
+				lbl.Text = "All gear maxed - chase tips + prestige"
+				bar.Size = UDim2.fromScale(1, 1)
+			end
+		end
+	end)
+end

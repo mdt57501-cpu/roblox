@@ -1,4 +1,29 @@
-fcz), V(gx, gy - 2.6, fcz), 0.24, C.steelDark, Enum.Material.Metal)
+etal)
+	for i = 0, 9 do
+		local lx = -36 + i * 8
+		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
+		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
+			Enum.Material.Glass, { transp = 0.1 })
+	end
+	for i = 0, 4 do -- drum kit + mic stands silhouettes on deck
+		disc(st, 4.6 - i * 0.5, 1.6, -8 + i * 4.2, 6.2 + (i % 2), -D / 2 + 17, pick({ C.redMuted, C.blueMuted, C.cream }), Enum.Material.Metal)
+	end
+	avoid(0, -D / 2 + 26, 46)
+	-- ferris wheel west: rim segments, spokes, gondolas, supports
+	local fw = model(g, "FerrisWheel")
+	local fcx, fcy, fcz, fr = -96, 27, -44, 24
+	for i = 0, 23 do
+		local a0, a1 = i / 24 * math.pi * 2, (i + 1) / 24 * math.pi * 2
+		beam(fw, V(fcx + math.cos(a0) * fr, fcy + math.sin(a0) * fr, fcz),
+			V(fcx + math.cos(a1) * fr, fcy + math.sin(a1) * fr, fcz), 0.55, C.steel, Enum.Material.Metal)
+		beam(fw, V(fcx + math.cos(a0) * (fr - 4), fcy + math.sin(a0) * (fr - 4), fcz),
+			V(fcx + math.cos(a1) * (fr - 4), fcy + math.sin(a1) * (fr - 4), fcz), 0.35, C.steel, Enum.Material.Metal, { shadow = false })
+	end
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		beam(fw, V(fcx, fcy, fcz), V(fcx + math.cos(a) * fr, fcy + math.sin(a) * fr, fcz), 0.32, C.steel, Enum.Material.Metal, { shadow = false })
+		local gx, gy = fcx + math.cos(a) * fr, fcy + math.sin(a) * fr
+		beam(fw, V(gx, gy, fcz), V(gx, gy - 2.6, fcz), 0.24, C.steelDark, Enum.Material.Metal)
 		local col = pick({ C.redMuted, C.amber, C.tealMuted, C.blueMuted })
 		box(fw, 5.4, 4.4, 4.6, gx, gy - 5.1, fcz, col, Enum.Material.Metal, { collide = gy < 12 })
 		wedge(fw, 6.1, 1.7, 5.3, gx, gy - 2.1, fcz, jitterColor(col, 0.2), Enum.Material.Metal, { ry = math.pi })
@@ -429,7 +454,7 @@ function sanitizeWorkers(raw)
 end
 
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, upgrades = {}, saved = {}, totalSorted = 0, jobsDone = 0,
+	return { coins = 60, level = 1, xp = 0, upgrades = {}, saved = {}, totalSorted = 0, jobsDone = 0, -- crewB starter coins: Longer Grabber (50) buyable in first minute
 		catSorted = { recycle = 0, trash = 0, compost = 0, hazard = 0 }, goldenFinds = 0,
 		soundVol = 0.8, soundMuted = false, textScale = 1, reducedFx = false, highContrast = false,
 		reducedMotion = false, promptDisplay = "both",
@@ -1887,38 +1912,4 @@ task.spawn(function() -- worker passive net, 1/min, online only
 			for _, def in ipairs(WORKERS) do
 				local w = d.workers and d.workers[def.id]
 				if w and w.hired then total += workerNet(def, w.role) end
-			end
-			if total > 0 then
-				d.coins += total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
-				sendState(player)
-			end
-		end
-	end
-end)
-R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
-end
-R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
-	if not remoteGate(player, "buy", 0.35) then return end
-	local d = playerData[player]
-	if not d then return end
-	local u = type(id) == "string" and UPGRADES[id] or nil -- UPGRADES[NaN] throws
-	if not u then toast(player, "That gear does not exist.") return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then shop.") return end
-	if d.site then toast(player, "Gear shop is back at the depot hub.") return end
-	local hrp = hrpOf(player)
-	if hrp then
-		local dx, dz = hrp.Position.X - HUB_SHOP.x, hrp.Position.Z - HUB_SHOP.z
-		if dx * dx + dz * dz > 60 * 60 then toast(player, "Walk to the gear shop kiosk to buy.") return end
-	end
-	local tier = d.upgrades[id] or 0
-	local price = u.prices[tier + 1]
-	if not price then toast(player, u.label .. " is already maxed.") return end
-	if d.coins < price then toast(player, "Need " .. price .. " coins for " .. u.label .. ".") return end
-	d.coins -= price
-	d.upgrades[id] = tier + 1
-	applySpeed(player)
-	buildClaw(player)
-	toast(player, u.label .. " upgraded to tier " .. (tier + 1) .. "!")
-	saveData(player)
-	sendState(player
+	

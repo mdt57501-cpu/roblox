@@ -1,4 +1,38 @@
-)
+		end
+			if total > 0 then
+				d.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
+end
+R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
+	if not remoteGate(player, "buy", 0.35) then return end
+	local d = playerData[player]
+	if not d then return end
+	local u = type(id) == "string" and UPGRADES[id] or nil -- UPGRADES[NaN] throws
+	if not u then toast(player, "That gear does not exist.") return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then shop.") return end
+	if d.site then toast(player, "Gear shop is back at the depot hub.") return end
+	local hrp = hrpOf(player)
+	if hrp then
+		local dx, dz = hrp.Position.X - HUB_SHOP.x, hrp.Position.Z - HUB_SHOP.z
+		if dx * dx + dz * dz > 60 * 60 then toast(player, "Walk to the gear shop kiosk to buy.") return end
+	end
+	local tier = d.upgrades[id] or 0
+	local price = u.prices[tier + 1]
+	if not price then toast(player, u.label .. " is already maxed.") return end
+	if d.coins < price then toast(player, "Need " .. price .. " coins for " .. u.label .. ".") return end
+	d.coins -= price
+	d.upgrades[id] = tier + 1
+	applySpeed(player)
+	buildClaw(player)
+	toast(player, u.label .. " upgraded to tier " .. (tier + 1) .. "!")
+	saveData(player)
+	sendState(player)
 end)
 R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 	if not remoteGate(player, "prestige", 1) then return end
@@ -164,7 +198,18 @@ local function updateNPCs(dt)
 			elseif name == "LegR" or name == "ShoeR" or name == "KneeR" or name == "BootCuffR" then lz -= swing
 			elseif name == "ArmL" or name == "HandL" or name == "CuffL" then lz -= swing * 0.7
 			elseif name == "ArmR" or name == "HandR" or name == "CuffR" or name == "GrabPole" or name == "GrabHead" then lz += swing * 0.7 end
-			if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
+			if n.verb == "sort" and not kind and not n.moving then
+			-- crewB verb cycle: reach down to table, lift can, swing to bin
+			local cyc = (npcClock * 0.55 + n.phase) % 1
+			local dip = cyc < 0.45 and math.sin(cyc / 0.45 * math.pi) or 0
+			local swingSide = cyc >= 0.45 and math.sin((cyc - 0.45) / 0.55 * math.pi) or 0
+			if name == "ArmR" or name == "HandR" or name == "CuffR" or name == "GrabPole" or name == "GrabHead" then
+				lz += dip * 1.5; ly -= dip * 0.9; lx -= swingSide * 0.8; ly += swingSide * 0.5
+			elseif name == "ArmL" or name == "HandL" or name == "CuffL" then
+				lz += dip * 0.5; ly -= dip * 0.3
+			elseif HEAD_PARTS[name] then ly -= dip * 0.22; lz += dip * 0.3 end
+		end
+		if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
 				or name == "ArmR" or name == "HandR" or name == "CuffR") then
 				ly += 2.3; lx += (lx < 0 and -0.55 or 0.55)
 			elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then
@@ -1675,62 +1720,4 @@ end)()
 				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
 			end
 		end
-		if e.walk and type(e.walk) == "table" then
-			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
-			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
-		end
-		if e.model then moveInst(e.model, dx, dz) end
-	end
-	local function isHubNpc(e)
-		return not e.inst and not e.siteJob and not e.site and not e.owner
-	end
-	local function shiftNpcsInRect(list, rect, dx, dz)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				if e.walk and type(e.walk) == "table" and e.walk.ax then
-					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
-					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
-					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
-					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
-				end
-				local hx, hz = npcHome(e)
-				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
-			end
-		end
-	end
-	local function clampNpcs(list, rect)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				-- clamp walker paths/patrols point by point
-				if e.path then
-					for i, v in ipairs(e.path) do
-						e.path[i] = Vector3.new(
-							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
-							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
-					end
-				end
-				if e.patrol then
-					for _, pt in ipairs(e.patrol) do
-						pt[1] = math.clamp(pt[1], rect[1] + 6, rect[3] - 6)
-						pt[2] = math.clamp(pt[2], rect[2] + 6, rect[4] - 6)
-					end
-				end
-				if e.walk and type(e.walk) == "table" and e.walk.ax then
-					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
-					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
-					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
-					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
-				end
-				local hx, hz = npcHome(e)
-				if hx and not inRect(hx, hz, rect) then
-					local cx = math.clamp(hx, rect[1] + 8, rect[3] - 8)
-					local cz = math.clamp(hz, rect[2] + 8, rect[4] - 8)
-					shiftNpc(e, cx - hx, cz - hz)
-				end
-			end
-		end
-	end
-	-- vehicle entries: bounds to the compact rect, home shifts with model
-	local function compactVehicles(list, rect, moveName, dx, dz)
-		for _, e in ipairs(list) do
-			e.bounds = { re
+		
