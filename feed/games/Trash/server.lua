@@ -397,19 +397,25 @@ local function model(parent, name)
 end
 
 ---------------------------------------------------------------- HERO MODELS
--- Optional generated mesh models in ServerStorage/MuseModels. Exact
--- name first, then the _v3 suffix variant (and the bare base when a
--- _v3 name is passed). Absent/error -> nil and the part-built
--- fallback is left completely unchanged. All pcall-guarded.
+-- Optional generated mesh models in ServerStorage/MuseModels.
+-- Base-name, version-agnostic lookup: caller may pass the bare base
+-- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
+-- match, highest version present wins. Absent/error -> nil and the
+-- part-built fallback is left completely unchanged. pcall-guarded.
 function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
 		if not folder then return nil end
-		local src = folder:FindFirstChild(name)
-		if not src then src = folder:FindFirstChild(name .. "_v3") end
-		if not src then
-			local base = string.gsub(name, "_v3$", "")
-			if base ~= name then src = folder:FindFirstChild(base) end
+		local base = string.gsub(name, "_v%d+$", "")
+		local src, bestVer = nil, -1
+		for _, child in ipairs(folder:GetChildren()) do
+			local ver = nil
+			if child.Name == base then ver = 0
+			elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+				local digits = string.sub(child.Name, #base + 3)
+				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+			end
+			if ver and ver > bestVer then src, bestVer = child, ver end
 		end
 		if not src then return nil end
 		pcall(function() src.Archivable = true end)
@@ -3068,7 +3074,7 @@ local function buildHub()
 	compactorTruck(g, 158, -52, -0.06, 0.32, "RECYCLE CREW")
 	compactorTruck(g, 128, -96, math.pi + 0.05, 0.32, "CITY CLEANUP")
 	-- Hero truck display in the empty yard bay beside it (158,-96),
-	-- rear hopper toward the plaza, only if Hero_TrashTruck(_v3) is
+	-- rear hopper toward the plaza, only if Hero_TrashTruck (any _vN) is
 	-- in ServerStorage/MuseModels; absent -> nothing built, part-
 	-- built trucks unchanged. ~18 studs = authored size. If it has
 	-- a compactor_plate segment, demo-slide it on a slow cycle
@@ -3076,7 +3082,7 @@ local function buildHub()
 	pcall(function()
 		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
 		local heroTruck = CONFIG._heroTruck
-		local hero = placeHeroModel(cloneHeroModel("Hero_TrashTruck_v3"), g, 158, 0.32, -96, 18, math.pi)
+		local hero = placeHeroModel(cloneHeroModel("Hero_TrashTruck"), g, 158, 0.32, -96, 18, math.pi)
 		if not hero then return end
 		hero.Name = "HeroTrashTruckDisplay"
 		for _, d in ipairs(hero:GetDescendants()) do

@@ -580,19 +580,25 @@ local function model(parent, name)
 end
 
 ---------------------------------------------------------------- HERO MODELS
--- Optional generated mesh models in ServerStorage/MuseModels. Exact
--- name first, then the _v3 suffix variant (and the bare base when a
--- _v3 name is passed). Absent/error -> nil and the part-built
--- fallback is left completely unchanged. All pcall-guarded.
+-- Optional generated mesh models in ServerStorage/MuseModels.
+-- Base-name, version-agnostic lookup: caller may pass the bare base
+-- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
+-- match, highest version present wins. Absent/error -> nil and the
+-- part-built fallback is left completely unchanged. pcall-guarded.
 function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
 		if not folder then return nil end
-		local src = folder:FindFirstChild(name)
-		if not src then src = folder:FindFirstChild(name .. "_v3") end
-		if not src then
-			local base = string.gsub(name, "_v3$", "")
-			if base ~= name then src = folder:FindFirstChild(base) end
+		local base = string.gsub(name, "_v%d+$", "")
+		local src, bestVer = nil, -1
+		for _, child in ipairs(folder:GetChildren()) do
+			local ver = nil
+			if child.Name == base then ver = 0
+			elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+				local digits = string.sub(child.Name, #base + 3)
+				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+			end
+			if ver and ver > bestVer then src, bestVer = child, ver end
 		end
 		if not src then return nil end
 		pcall(function() src.Archivable = true end)
@@ -2286,11 +2292,11 @@ local function buildHub()
 	brickOven(hub, -34, -46, 0, 1.15)
 	brickOven(hub, 30, -46, 0, 0.95)
 	-- Hero oven display beside the decorative hub oven at (-34,-46),
-	-- only if Hero_PizzaOven(_v3) is in ServerStorage/MuseModels;
+	-- only if Hero_PizzaOven (any _vN) is in ServerStorage/MuseModels;
 	-- absent -> nothing built. Functional oven logic untouched.
 	pcall(function()
 		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
-		local hero = placeHeroModel(cloneHeroModel("Hero_PizzaOven_v3"), hub, -52, 0.12, -46, 9, 0)
+		local hero = placeHeroModel(cloneHeroModel("Hero_PizzaOven"), hub, -52, 0.12, -46, 9, 0)
 		if hero then hero.Name = "HeroPizzaOvenDisplay" end
 	end)
 	prepCounter(hub, -6, -30, 56, 0, {})

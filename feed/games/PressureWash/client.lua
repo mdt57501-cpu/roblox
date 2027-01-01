@@ -923,7 +923,23 @@ function state._museIcon(parent, texName, x, y, w, h, z)
 	make("UICorner", { CornerRadius = UDim.new(0.25, 0) }, img)
 	local function applyTex()
 		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
-		local v = folder and folder:FindFirstChild(texName)
+		-- base-name version-agnostic: bare/_v1.._v4, highest wins
+		local v = nil
+		if folder then
+			local base = string.gsub(texName, "_v%d+$", "")
+			local bestVer = -1
+			for _, child in ipairs(folder:GetChildren()) do
+				local ver = nil
+				if child.Name == base then ver = 0
+				elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+					local digits = string.sub(child.Name, #base + 3)
+					if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+				end
+				if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+					v, bestVer = child, ver
+				end
+			end
+		end
 		if v and type(v.Value) == "string" and v.Value ~= "" then
 			img.Image = v.Value; img.Visible = true
 		else img.Visible = false end
@@ -947,7 +963,20 @@ do
 	local function fallbackV1()
 		if img.Visible then return end
 		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
-		local v = folder and folder:FindFirstChild("UI_CoinIcon")
+		local v, bestVer = nil, -1 -- UI_CoinIcon any _vN, highest wins
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				local ver = nil
+				if child.Name == "UI_CoinIcon" then ver = 0
+				elseif string.sub(child.Name, 1, 13) == "UI_CoinIcon_v" then
+					local digits = string.sub(child.Name, 14)
+					if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+				end
+				if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+					v, bestVer = child, ver
+				end
+			end
+		end
 		if v and type(v.Value) == "string" and v.Value ~= "" then
 			img.Image = v.Value; img.Visible = true
 		end

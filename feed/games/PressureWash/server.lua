@@ -514,19 +514,25 @@ local function model(parent, name)
 end
 
 ---------------------------------------------------------------- HERO MODELS
--- Optional generated mesh models in ServerStorage/MuseModels. Exact
--- name first, then the _v3 suffix variant (and the bare base when a
--- _v3 name is passed). Absent/error -> nil and the part-built
--- fallback is left completely unchanged. All pcall-guarded.
+-- Optional generated mesh models in ServerStorage/MuseModels.
+-- Base-name, version-agnostic lookup: caller may pass the bare base
+-- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
+-- match, highest version present wins. Absent/error -> nil and the
+-- part-built fallback is left completely unchanged. pcall-guarded.
 function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
 		if not folder then return nil end
-		local src = folder:FindFirstChild(name)
-		if not src then src = folder:FindFirstChild(name .. "_v3") end
-		if not src then
-			local base = string.gsub(name, "_v3$", "")
-			if base ~= name then src = folder:FindFirstChild(base) end
+		local base = string.gsub(name, "_v%d+$", "")
+		local src, bestVer = nil, -1
+		for _, child in ipairs(folder:GetChildren()) do
+			local ver = nil
+			if child.Name == base then ver = 0
+			elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+				local digits = string.sub(child.Name, #base + 3)
+				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+			end
+			if ver and ver > bestVer then src, bestVer = child, ver end
 		end
 		if not src then return nil end
 		pcall(function() src.Archivable = true end)
@@ -11122,7 +11128,7 @@ end
 
 
 -- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
--- characters, detailed Roblox AI generation). Queue Char_*_v1 models
+-- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
 -- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
 -- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
 -- exists in ServerStorage/MuseModels, makePerson clones it and
@@ -11589,56 +11595,56 @@ local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Col
 	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
 
 -- The cast
-local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper_v1", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
+local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
 	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
 	hairStyle = "short", apron = true, glasses = true })
-local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman_v1", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
 	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
-local bikeKid = makePerson("BikeKid", { character = "Char_Kid_v1", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
+local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
 	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "mohawk", scale = 0.72 })
-local jogger = makePerson("Jogger", { character = "Char_Jogger_v1", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
 	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
 	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
-local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier_v1", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
 	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
 	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
-local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman_v1", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
 	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
 	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
-local kidA = makePerson("KidA", { character = "Char_Kid_v1", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
+local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
 	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local boardCrew = makePerson("BoardCrew", { character = "Char_Worker_v1", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+local boardCrew = makePerson("BoardCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
 	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
-CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker_v1", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
 	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
 	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
-local kidB = makePerson("KidB", { character = "Char_Kid_v1", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
+local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
 	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
 -- v6: one homeowner per PRIVATE SITE, spawned with the instance and
 -- torn down with it. Looks per job; pos/hint come from the template.
 local HOMEOWNER_LOOKS = {
-	maple_house = { character = "Char_HomeownerMan_v1", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
+	maple_house = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
 		pants = Color3.fromRGB(90, 100, 120), hairColor = Color3.fromRGB(90, 60, 36),
 		hairStyle = "cap", hatColor = Color3.fromRGB(40, 90, 60) },
-	blue_house = { character = "Char_HomeownerMan_v1", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
+	blue_house = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
 		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short" },
-	brick_pool = { character = "Char_HomeownerWoman_v1", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
+	brick_pool = { character = "Char_HomeownerWoman", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
 		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true },
-	green_cars = { character = "Char_HomeownerWoman_v1", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
+	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
 		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun" },
-	mansion_estate = { character = "Char_HomeownerWoman_v1", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
+	mansion_estate = { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
 		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
 		hairStyle = "greybun", glasses = true },
-	storefront_plaza = { character = "Char_Shopkeeper_v1", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
+	storefront_plaza = { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
 		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
 		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true },
-	farm = { character = "Char_HomeownerMan_v1", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
+	farm = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
 		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
 		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60) },
 }
-local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan_v1", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
+local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
 	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
 
 -- Called by buildSiteInstance while world/OFF point at the site, so
