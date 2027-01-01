@@ -1,0 +1,1924 @@
+gy, fcz), V(gx, gy - 2.6, fcz), 0.24, C.steelDark, Enum.Material.Metal)
+		local col = pick({ C.redMuted, C.amber, C.tealMuted, C.blueMuted })
+		box(fw, 5.4, 4.4, 4.6, gx, gy - 5.1, fcz, col, Enum.Material.Metal, { collide = gy < 12 })
+		wedge(fw, 6.1, 1.7, 5.3, gx, gy - 2.1, fcz, jitterColor(col, 0.2), Enum.Material.Metal, { ry = math.pi })
+		box(fw, 4.6, 2.2, 0.35, gx, gy - 4.6, fcz + 2.35, C.glass, Enum.Material.Glass, { transp = 0.35, refl = 0.3 })
+	end
+	disc(fw, 4.6, 2.6, fcx, fcy, fcz, C.amber, Enum.Material.Metal, { ry = math.pi / 2 })
+	for _, sx in ipairs({ -13, 13 }) do
+		beam(fw, V(fcx + sx, 0.3, fcz - 7), V(fcx, fcy, fcz), 0.85, C.steelDark, Enum.Material.Metal)
+		beam(fw, V(fcx + sx, 0.3, fcz + 7), V(fcx, fcy, fcz), 0.85, C.steelDark, Enum.Material.Metal)
+	end
+	box(fw, 20, 1.2, 14, fcx, 0.6, fcz + 13, C.wood, Enum.Material.WoodPlanks, { collide = true })
+	avoid(fcx, fcz, 30)
+	-- booths / tents rows east + south: striped roofs, counters, prizes
+	local boothNames = { "RING TOSS", "LEMONADE", "CORN DOGS", "FACE PAINT", "DARTS", "POPCORN", "TICKETS", "PRIZES" }
+	local boothPos = { { 74, -62, -math.pi / 2 }, { 74, -28, -math.pi / 2 }, { 74, 6, -math.pi / 2 }, { 74, 40, -math.pi / 2 },
+		{ -58, 72, math.pi }, { -20, 72, math.pi }, { 30, 72, math.pi }, { 68, 72, math.pi } }
+	for bi, bp in ipairs(boothPos) do
+		local bx, bz, ry = bp[1], bp[2], bp[3]
+		local col = pick({ C.redMuted, C.tealMuted, C.amber, C.blueMuted })
+		local b = model(g, "Booth")
+		local c, s = math.cos(ry), math.sin(ry)
+		local function L(lx, ly, lz) return bx + lx * c + lz * s, ly, bz - lx * s + lz * c end
+		local px, py, pz = L(0, 5.5, -3.5); box(b, 17, 11, 1.2, px, py, pz, C.cream, Enum.Material.Fabric, { ry = ry, collide = true })
+		for i = 0, 5 do px, py, pz = L(-7.1 + i * 2.85, 5.5, -4.25)
+			box(b, 1.5, 10.6, 0.35, px, py, pz, i % 2 == 0 and col or C.cream, Enum.Material.Fabric, { ry = ry, shadow = false }) end
+		px, py, pz = L(0, 9.2, -4.5); sign(b, 13, 3.2, px, py, pz, ry + math.pi, boothNames[bi], col, C.white)
+		for _, sx in ipairs({ -8.2, 8.2 }) do px, py, pz = L(sx, 5.5, 0) box(b, 1.1, 11, 8.2, px, py, pz, jitterColor(C.cream, 0.14), Enum.Material.Fabric, { ry = ry }) end
+		px, py, pz = L(0, 3.4, 3.6); box(b, 17.4, 1.0, 3.4, px, py, pz, C.wood, Enum.Material.WoodPlanks, { ry = ry, collide = true })
+		px, py, pz = L(0, 1.7, 3.4); box(b, 16.6, 3.4, 2.6, px, py, pz, col, Enum.Material.Fabric, { ry = ry })
+		for i = 0, 5 do
+			px, py, pz = L(-7.5 + i * 3, 12.6, 1.6)
+			wedge(b, 3.05, 3.6, 10.5, px, py, pz, i % 2 == 0 and col or C.cream, Enum.Material.Fabric, { ry = ry + math.pi })
+		end
+		px, py, pz = L(0, 10.1, 4.6); sign(b, 14.5, 3.4, px, py, pz, ry, boothNames[bi], col, C.white)
+		for i = 0, 4 do -- prize plush row
+			px, py, pz = L(-6 + i * 3, 8.6, -2.6)
+			ball(b, 1.7, 1.9, 1.5, px, py, pz, pick({ C.amber, C.tealMuted, Color3.fromRGB(196, 150, 160), C.blueMuted }), Enum.Material.Fabric)
+			ball(b, 0.55, 0.7, 0.4, px - 0.55, py + 1.05, pz, C.cream, Enum.Material.Fabric, { shadow = false })
+			ball(b, 0.55, 0.7, 0.4, px + 0.55, py + 1.05, pz, C.cream, Enum.Material.Fabric, { shadow = false })
+		end
+		avoid(bx, bz, 14)
+		hide(bx + 11, bz + 6)
+	end
+	-- food truck, picnic grove, hay bales, string-light poles, banner flags
+	local ft2 = model(g, "FoodTruck")
+	box(ft2, 30, 11, 11, 96, 7.6, 76, C.cream, Enum.Material.Metal, { ry = 0.5, collide = true })
+	box(ft2, 16, 5.4, 0.6, 91.5, 9.2, 70.2, C.glass, Enum.Material.Glass, { ry = 0.5, transp = 0.3, refl = 0.3 })
+	box(ft2, 18, 0.8, 4.2, 90.6, 12.3, 68.6, C.redMuted, Enum.Material.Metal, { ry = 0.5 })
+	sign(ft2, 22, 4.4, 96, 14.6, 72.4, 0.5 + math.pi, "TASTY TRUCK", C.redMuted, C.white)
+	for _, wp in ipairs({ { 86, 82 }, { 106, 70 } }) do wheel(ft2, wp[1], 1.9, wp[2], 3.8, 0.5) end
+	avoid(96, 76, 19)
+	for _, pt in ipairs({ { -84, 34, 0.3 }, { -60, 52, -0.4 }, { 34, 40, 0.8 }, { 52, -52, 0.1 }, { -38, -38, 1.1 } }) do
+		picnicTable(g, pt[1], pt[2], pt[3], 0.1); hide(pt[1] + 4.5, pt[2] + 3)
+	end
+	for _, hb in ipairs({ { -104, 66 }, { -98, 58 }, { 112, -20 }, { 104, 24 } }) do
+		cyl(g, 4.6, 4.4, hb[1], 2.3, hb[2], Color3.fromRGB(204, 178, 116), Enum.Material.Grass, { ry = rng:NextNumber(0, 3), rz = 0, collide = true })
+		disc(g, 3.2, 0.3, hb[1], 2.3, hb[2], Color3.fromRGB(188, 162, 102), Enum.Material.Grass, { ry = rng:NextNumber(0, 3) })
+		hide(hb[1] + 4.4, hb[2] + 2)
+	end
+	local polePts = {}
+	for _, pp in ipairs({ { -52, -18 }, { 44, -18 }, { -52, 30 }, { 44, 30 }, { -4, 52 } }) do
+		post(g, 17, 0.55, pp[1], 8.5, pp[2], C.woodDark, Enum.Material.Wood, { collide = true })
+		table.insert(polePts, pp)
+	end
+	stringLights(g, V(-52, 16.8, -18), V(44, 16.8, -18), 3.4, 13)
+	stringLights(g, V(-52, 16.8, 30), V(44, 16.8, 30), 3.4, 13)
+	stringLights(g, V(-52, 16.8, -18), V(-52, 16.8, 30), 3, 9)
+	stringLights(g, V(44, 16.8, -18), V(44, 16.8, 30), 3, 9)
+	for i = 0, 15 do -- pennant flags on the midway lines
+		local t = i / 15
+		local x = -52 + 96 * t; local y = 16.8 - math.sin(t * math.pi) * 3.4
+		wedge(g, 1.7, 2.3, 0.14, x, y - 1.25, -18, pick({ C.redMuted, C.amber, C.tealMuted, C.blueMuted }),
+			Enum.Material.Fabric, { rz = math.pi, shadow = false })
+	end
+	for _, tp in ipairs({ { -122, 88 }, { 122, 88 }, { -122, -88 }, { 122, -80 }, { -20, 92 } }) do -- wave4: was {0,96} = tree trunk on the spawn pad
+		tree(g, tp[1], tp[2], rng:NextNumber(1.0, 1.3)); bush(g, tp[1] + 7, tp[2] - 4, 1.2, 0, true); hide(tp[1] + 7, tp[2] - 6.6)
+	end
+	grassTufts(g, 0, 0, W - 20, D - 20, 36, 0.1)
+	fenceRun(g, -W / 2, -D / 2, W / 2, -D / 2, 4.6, "picket")
+	fenceRun(g, -W / 2, D / 2, -24, D / 2, 4.6, "picket"); fenceRun(g, 24, D / 2, W / 2, D / 2, 4.6, "picket")
+	fenceRun(g, -W / 2, -D / 2, -W / 2, D / 2, 4.6, "picket"); fenceRun(g, W / 2, -D / 2, W / 2, D / 2, 4.6, "picket")
+end
+
+---------------------------------------------------------------- JOBS
+-- counts tuned by duration_sim.py: QUICK 4-8 min, BIG 34-42 min starter
+local JOB_DEFS = {
+	{ id = "lot", tier = "quick", title = "Fresh Mart Lot", sub = "QUICK - parking lot sweep",
+		W = 150, D = 112, count = 72, heavy = 2, hidden = 8, pool = "generic", pay = 500, level = 1,
+		stations = { { 34, 34, math.pi } }, spawn = { 0, 40 } },
+	{ id = "playground", tier = "quick", title = "Sunny Playground", sub = "QUICK - after-school mess",
+		W = 150, D = 118, count = 68, heavy = 1, hidden = 9, pool = "park", pay = 540, level = 1,
+		stations = { { 48, 44, math.pi } }, spawn = { 62, 26 }, face = { -1, 0 } },
+	{ id = "park", tier = "big", title = "Riverside Park", sub = "BIG PROJECT - whole park",
+		W = 272, D = 216, count = 358, heavy = 9, hidden = 42, pool = "park", pay = 2900, level = 2,
+		stations = { { -96, 84, math.pi }, { 96, -84, 0 } }, spawn = { 0, 92 }, truck = { 34, 96, math.pi } },
+	{ id = "street", tier = "big", title = "Main Street", sub = "BIG PROJECT - parade aftermath",
+		W = 272, D = 196, count = 350, heavy = 8, hidden = 36, pool = "street", pay = 2700, level = 3,
+		stations = { { -104, 62, math.pi }, { 104, -62, 0 } }, spawn = { -120, 0 }, face = { 1, 0 }, truck = { -112, -62, 0 } },
+	{ id = "beach", tier = "big", title = "Sunny Cove Beach", sub = "BIG PROJECT - holiday weekend",
+		W = 272, D = 216, count = 354, heavy = 7, hidden = 34, pool = "beach", pay = 2750, level = 4,
+		stations = { { -96, 84, math.pi }, { 96, 84, math.pi } }, spawn = { 0, 88 }, truck = { 40, 92, math.pi } },
+	{ id = "alley", tier = "big", title = "Service Alley", sub = "BIG PROJECT - dumpster row",
+		W = 150, D = 232, count = 368, heavy = 11, hidden = 38, pool = "alley", pay = 2900, level = 5,
+		stations = { { 0, -98, 0 }, { -36, 98, math.pi } }, -- wave4: south station offset (was 6 ahead of spawn)
+		 spawn = { 0, 104 }, signSpread = 15, truck = { 44, 100, math.pi } },
+	{ id = "festival", tier = "big", title = "Summerfest Grounds", sub = "BIG PROJECT - festival teardown",
+		W = 272, D = 216, count = 372, heavy = 8, hidden = 40, pool = "festival", pay = 3100, level = 6,
+		stations = { { -96, 88, math.pi }, { 96, -70, 0 } }, spawn = { 0, 96 }, truck = { -40, 96, math.pi } },
+}
+local JOBS = {}
+for i, def in ipairs(JOB_DEFS) do
+	if CONFIG.EnabledTiers[def.tier] then def.order = i; JOBS[def.id] = def end
+end
+for _, def in ipairs(JOB_DEFS) do
+	print(string.format("JOBSTATS %s tier=%s count=%d heavy=%d hidden=%d pay=%d size=%dx%d",
+		def.id, def.tier, def.count, def.heavy, def.hidden, def.pay, def.W, def.D))
+end
+-- deterministic layout: same seed -> same items/positions every build,
+-- so saved collected-indices resume EXACTLY.
+local function generateLayout(def)
+	local lrng = Random.new(77000 + def.order * 131)
+	local pool = POOLS[def.pool]
+	local totalW = 0
+	for _, e in ipairs(pool) do totalW += e[2] end
+	local function rollType()
+		local r = lrng:NextNumber(0, totalW)
+		for _, e in ipairs(pool) do r -= e[2]; if r <= 0 then return e[1] end end
+		return pool[1][1]
+	end
+	local items = {}
+	local function clearOf(x, z, minGap)
+		for _, az in ipairs(avoidZones) do
+			local dx, dz = x - az.x, z - az.z
+			if dx * dx + dz * dz < az.r * az.r then return false end
+		end
+		for _, it in ipairs(items) do
+			local dx, dz = x - it.x, z - it.z
+			if dx * dx + dz * dz < minGap * minGap then return false end
+		end
+		return true
+	end
+	-- hidden items first, tucked at hide spots (bushes/benches/crates)
+	local hs = {}
+	for i, h in ipairs(hideSpots) do hs[i] = h end
+	lrng:Shuffle(hs)
+	for i = 1, math.min(def.hidden, #hs) do
+		local h = hs[i]
+		table.insert(items, { type = rollType(), x = h.x + lrng:NextNumber(-0.8, 0.8),
+			z = h.z + lrng:NextNumber(-0.8, 0.8), ry = lrng:NextNumber(0, 6.28), hidden = true })
+	end
+	-- heavy items: spread out, away from stations
+	for i = 1, def.heavy do
+		for _ = 1, 60 do
+			local x = lrng:NextNumber(-def.W / 2 + 14, def.W / 2 - 14)
+			local z = lrng:NextNumber(-def.D / 2 + 14, def.D / 2 - 14)
+			if clearOf(x, z, 17) then
+				table.insert(items, { type = HEAVY_POOL[((i - 1) % #HEAVY_POOL) + 1], x = x, z = z,
+					ry = lrng:NextNumber(0, 6.28), hidden = false })
+				break
+			end
+		end
+	end
+	-- the rest: clustered litter (wind piles) + uniform scatter
+	local clusters = {}
+	for i = 1, math.max(6, math.floor(def.count / 26)) do
+		table.insert(clusters, { lrng:NextNumber(-def.W / 2 + 16, def.W / 2 - 16),
+			lrng:NextNumber(-def.D / 2 + 16, def.D / 2 - 16) })
+	end
+	local guard = 0
+	while #items < def.count and guard < def.count * 40 do
+		guard += 1
+		local x, z
+		if lrng:NextNumber() < 0.55 then
+			local cl = clusters[lrng:NextInteger(1, #clusters)]
+			x = cl[1] + (lrng:NextNumber() + lrng:NextNumber() - 1) * 13
+			z = cl[2] + (lrng:NextNumber() + lrng:NextNumber() - 1) * 13
+		else
+			x = lrng:NextNumber(-def.W / 2 + 9, def.W / 2 - 9)
+			z = lrng:NextNumber(-def.D / 2 + 9, def.D / 2 - 9)
+		end
+		x = math.clamp(x, -def.W / 2 + 7, def.W / 2 - 7)
+		z = math.clamp(z, -def.D / 2 + 7, def.D / 2 - 7)
+		if clearOf(x, z, 2.6) then
+			table.insert(items, { type = rollType(), x = x, z = z, ry = lrng:NextNumber(0, 6.28), hidden = false })
+		end
+	end
+	return items
+end
+---------------------------------------------------------------- SITE INSTANCE
+local slotUsed = {}
+local function allocSlot()
+	for i = 1, 32 do if not slotUsed[i] then slotUsed[i] = true; return i end end
+	return nil
+end
+local function slotCenter(slot)
+	local col = (slot - 1) % 6; local row = math.floor((slot - 1) / 6)
+	return 4000 + col * 900, 4000 + row * 900
+end
+local function buildSite(player, def, saved)
+	local slot = allocSlot()
+	if not slot then return nil end
+	local ox, oz = slotCenter(slot)
+	local folder = model(world, "Site_" .. slot .. "_" .. def.id)
+	hideSpots = {}; avoidZones = {}
+	setOff(ox, oz)
+	local ok, err = pcall(SITE_BUILDERS[def.id], folder, def.W, def.D)
+	if not ok then warn("site build failed " .. def.id .. ": " .. tostring(err)) end
+	disc(folder, 11, 0.3, def.spawn[1], 0.42, def.spawn[2], C.concreteDark, Enum.Material.Concrete, { shadow = false, name = "ArrivalPad" })
+	disc(folder, 8.4, 0.34, def.spawn[1], 0.44, def.spawn[2], C.depotGreen, Enum.Material.Concrete, { shadow = false, name = "ArrivalRing" })
+	disc(folder, 5.6, 0.38, def.spawn[1], 0.46, def.spawn[2], C.depotCream, Enum.Material.Concrete, { shadow = false, name = "ArrivalCore" })
+	for _, co in ipairs({ { -6.5, -6.5 }, { 6.5, -6.5 }, { -6.5, 6.5 }, { 6.5, 6.5 } }) do cone(folder, def.spawn[1] + co[1], def.spawn[2] + co[2], 0.36) end
+	-- Round 6 detail wave D (arrival pad was three flat discs):
+	-- category disc ring + welcome strip + pennant line to the exit.
+	for i, cat in ipairs(CATEGORIES) do
+		local a = (i - 1) / 4 * math.pi * 2 + 0.4
+		disc(folder, 2.5, 0.4, def.spawn[1] + math.cos(a) * 7.6, 0.48,
+			def.spawn[2] + math.sin(a) * 7.6, CAT_INFO[cat].color,
+			Enum.Material.SmoothPlastic, { shadow = false, name = "ArrivalCatDisc_" .. cat })
+		disc(folder, 1.15, 0.46, def.spawn[1] + math.cos(a) * 7.6, 0.5,
+			def.spawn[2] + math.sin(a) * 7.6, C.white,
+			Enum.Material.SmoothPlastic, { shadow = false })
+	end
+	box(folder, 9.5, 0.3, 2.4, def.spawn[1], 0.5, def.spawn[2] + 5.6,
+		C.depotGreen, Enum.Material.Fabric, { shadow = false, name = "ArrivalWelcomeMat" })
+	for i = -2, 2 do
+		box(folder, 1.15, 0.34, 2.0, def.spawn[1] + i * 1.9, 0.52, def.spawn[2] + 5.6,
+			C.depotCream, Enum.Material.Fabric, { shadow = false })
+	end
+	-- wave 4 arrival framing (eye renders): signs were 6 studs ahead and
+	-- filled the whole first view. Now face-aware, 17 ahead, spread to the
+	-- frame edges, tutorial smaller -- the site itself is the first read.
+	local face = def.face or { 0, -1 }
+	local perp = { -face[2], face[1] }
+	local spread = def.signSpread or 19
+	local signRy = math.atan2(-face[1], -face[2]) -- viewer side back toward spawn
+	local function arrivalAt(ahead, side)
+		return def.spawn[1] + face[1] * ahead + perp[1] * side,
+			def.spawn[2] + face[2] * ahead + perp[2] * side
+	end
+	local ssx, ssz = arrivalAt(17, spread)
+	siteSign(folder, ssx, ssz, signRy, def.title, def.sub)
+	local tsx, tsz = arrivalAt(17, -spread)
+	sign(folder, 16, 4.6, tsx, 6.8, tsz, signRy,
+		"CLICK trash to grab it\nCLICK the right bin to sort it", C.depotGreen, C.white, { double = true })
+	local exx, exz = arrivalAt(-6, 0)
+	local exitAnchor = box(folder, 2, 2, 2, exx, 4, exz, C.white,
+		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "SiteExitAnchor" })
+	prompt(exitAnchor, "Return to depot (progress saved)", "Crew exit", 14, function(p)
+		-- any crew member may leave (co-op partner detaches, owner
+		-- leaving promotes the partner); strangers are ignored
+		local d = playerData[p]
+		if d and d.site and d.site.folder == folder and leaveSite then
+			toast(p, "Progress saved. The site will be waiting.")
+			leaveSite(p, false)
+		end
+	end, 0.6)
+	sign(folder, 12, 3.4, exx, 7.6, exz, math.atan2(face[1], face[2]), "CREW EXIT", C.redMuted, C.white, { double = true })
+	local e1x, e1z = arrivalAt(-6, -5); local e2x, e2z = arrivalAt(-6, 5)
+	post(folder, 8.6, 0.7, e1x, 4.3, e1z, C.steelDark, Enum.Material.Metal, { collide = true })
+	post(folder, 8.6, 0.7, e2x, 4.3, e2z, C.steelDark, Enum.Material.Metal, { collide = true })
+	local bins = {}
+	for _, st in ipairs(def.stations) do
+		for _, b in ipairs(sortingStation(folder, st[1], st[2], st[3])) do table.insert(bins, b) end
+	end
+	-- compactor truck finale (big) / parked crew truck (quick flavour)
+	local truck, mouth, ram, lever
+	if def.truck then
+		truck, mouth, ram = CONFIG.hybridTruck(folder, def.truck[1], def.truck[2], def.truck[3], 0.36, "CITY CLEANUP")
+		avoid(def.truck[1], def.truck[2], 20)
+		local lx, lz = def.truck[1] + 9, def.truck[2] - 12
+		post(folder, 4.2, 0.7, lx, 2.1, lz, C.steelDark, Enum.Material.Metal, { collide = true, name = "CompactorLeverPost" })
+		lever = ball(folder, 1.15, 1.15, 1.15, lx, 4.7, lz, C.redMuted, Enum.Material.SmoothPlastic, { name = "CompactorLever" })
+		cyl(folder, 2.4, 0.3, lx, 3.9, lz, C.steel, Enum.Material.Metal, { rz = math.rad(55) })
+		sign(folder, 15, 3.6, lx, 7.4, lz, math.pi, "COMPACTOR", C.amber, C.iron, { double = true })
+	end
+	local layout = generateLayout(def)
+	local collected = {}
+	if saved and saved.collected then for _, idx in ipairs(saved.collected) do collected[idx] = true end end
+	local trashFolder = model(folder, "Trash")
+	local items = {}
+	local partBefore = #folder:GetDescendants()
+	for i, spec in ipairs(layout) do
+		local tdef = TRASH_TYPES[spec.type]
+		local m = model(trashFolder, "Trash_" .. i .. "_" .. spec.type)
+		m:SetAttribute("Index", i); m:SetAttribute("Type", spec.type)
+		m:SetAttribute("Category", tdef.cat); m:SetAttribute("Heavy", tdef.heavy)
+		m:SetAttribute("Hidden", spec.hidden)
+		local L = itemFrame(spec.x, spec.z, spec.ry)
+		tdef.build(m, L, spec.ry)
+		box(m, 5.5, 4.5, 5.5, spec.x, 2.0, spec.z, C.cream, Enum.Material.SmoothPlastic, { transp = 1, shadow = false, collide = false, name = "ClickHitbox" }) -- click-fix large invisible target
+		if spec.hidden then -- faint glint so a careful eye can spot it
+			ball(m, 0.42, 0.42, 0.42, spec.x, 1.7, spec.z, Color3.fromRGB(245, 238, 200),
+				Enum.Material.Glass, { transp = 0.35, shadow = false, name = "Glint" })
+		end
+		local entry = { index = i, type = spec.type, cat = tdef.cat, heavy = tdef.heavy,
+			metal = tdef.metal, small = tdef.small, hidden = spec.hidden, model = m,
+			x = spec.x + ox, z = spec.z + oz, lx = spec.x, lz = spec.z, ry = spec.ry,
+			state = collected[i] and "gone" or "ground" }
+		if collected[i] then m:Destroy() end
+		items[i] = entry
+	end
+	setOff(0, 0)
+	local site = { player = player, members = { [player] = true },
+		def = def, slot = slot, ox = ox, oz = oz, folder = folder,
+		items = items, bins = bins, total = #layout, truck = truck, mouth = mouth, ram = ram,
+		lever = lever, finaleLoads = {}, finaleSpawned = false,
+		correct = saved and saved.correct or 0, attempts = saved and saved.attempts or 0,
+		finaleDone = saved and saved.finaleDone or 0, startedAt = os.clock() }
+	local gone = 0
+	for _, e in ipairs(items) do if e.state == "gone" then gone += 1 end end
+	-- golden find: one glinting item per CONTRACT pays +25 when sorted.
+	-- Wave 3 exploit fix: the index + claimed flag persist in the save.
+	-- Before, leaving/rejoining re-rolled a fresh golden item every time
+	-- (sort golden -> leave -> rejoin -> new golden = repeat +25 farm).
+	site.goldenIndex = nil
+	site.goldenClaimed = saved and saved.goldenClaimed == true or false
+	if not site.goldenClaimed then
+		local cand = saved and saved.goldenIndex and items[saved.goldenIndex] or nil
+		if not (cand and cand.state == "ground" and not cand.heavy) then
+			cand = nil
+			if not (saved and saved.goldenIndex) then -- fresh contract only: pick once
+				for _ = 1, 40 do local c2 = items[rng:NextInteger(1, #items)]
+					if c2 and c2.state == "ground" and not c2.heavy then cand = c2 break end end
+			end
+		end
+		if cand then site.goldenIndex = cand.index
+			setOff(ox, oz); disc(cand.model, 2.6, 0.16, cand.lx, 0.5, cand.lz, Color3.fromRGB(245, 205, 90), Enum.Material.Neon, { shadow = false, name = "GoldenRing" }); setOff(0, 0)
+		end
+	end
+	site.collectedCount = gone
+	if def.tier == "big" and site.finaleDone >= CONFIG.FinaleLoads then site.finaleSpawned = true end
+	site.crushed = saved and saved.crushed == true or false
+	if site.crushed and site.mouth then -- bale already crushed before leaving: show it
+		setOff(ox, oz)
+		local mp = site.mouth.Position
+		box(folder, 7.5, 4.2, 5.5, mp.X - ox, 3.4, mp.Z - oz, Color3.fromRGB(150, 148, 140),
+			Enum.Material.Metal, { collide = true, name = "CrushedBale" })
+		setOff(0, 0)
+	end
+	if site.lever and site.finaleDone >= CONFIG.FinaleLoads and not site.crushed then
+		site.lever.Material = Enum.Material.Neon -- lever glows when the hopper is full
+	end
+	local parts = 0
+	for _, d in ipairs(folder:GetDescendants()) do if d:IsA("BasePart") then parts += 1 end end
+	print(string.format("SITESTATS %s slot=%d parts=%d trash=%d collected=%d pct=%.2f",
+		def.id, slot, parts, site.total, gone, site.total > 0 and gone / site.total * 100 or 0))
+	-- site host NPC by the sign
+	setOff(ox, oz)
+	local hface = def.face or { 0, -1 }
+	local host = npc(folder, def.spawn[1] + hface[1] * 3 - hface[2] * 8, def.spawn[2] + hface[2] * 3 + hface[1] * 8, math.atan2(-hface[1], -hface[2]), C.depotGreen, C.iron,
+		Color3.fromRGB(196, 150, 116), "hard")
+	host.site = site
+	setOff(0, 0)
+	return site
+end
+local function teardownSite(site)
+	slotUsed[site.slot] = nil
+	for i = #npcs, 1, -1 do if npcs[i].site == site then table.remove(npcs, i) end end
+	site.folder:Destroy()
+end
+local function sitePct(site)
+	return site.total > 0 and site.collectedCount / site.total * 100 or 0
+end
+local function spawnFinaleLoads(site)
+	if site.finaleSpawned then return end
+	site.finaleSpawned = true
+	local def = site.def
+	local trashFolder = site.folder:FindFirstChild("Trash")
+	setOff(site.ox, site.oz)
+	local base = def.stations[1]
+	for i = 1, CONFIG.FinaleLoads - site.finaleDone do
+		local lx = base[1] - 18 + (i - 1) * 5.2
+		local lz = base[2] + (base[3] == 0 and 13 or -13)
+		local m = model(trashFolder, "FinaleLoad_" .. i)
+		m:SetAttribute("Finale", true)
+		TRASH_TYPES.bagged_load.build(m, itemFrame(lx, lz, i * 0.7), i * 0.7)
+		table.insert(site.finaleLoads, { index = 10000 + i, type = "bagged_load", cat = "compactor",
+			heavy = false, metal = false, small = false, hidden = false, model = m,
+			x = lx + site.ox, z = lz + site.oz, lx = lx, lz = lz, ry = i * 0.7, state = "ground", finale = true })
+	end
+	setOff(0, 0)
+	for _, m in ipairs(siteMembers(site)) do
+		toast(m, "Compactor truck is ready! Load the bagged piles into the hopper, then pull the red lever.")
+	end
+	coopRelay(site, "finaleReady", nil, site.player)
+	hostSay(site, "finale")
+end
+
+---------------------------------------------------------------- PLAYER DATA
+local store = nil
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+local SEEN_KEYS = { welcome = true, firstJob = true, firstGrab = true, firstSort = true,
+	firstWrong = true, firstFinish = true, firstHeavy = true, firstFinale = true }
+local function defaultContracts()
+	return { dailyDay = -1, dailyJobs = 0, dailyClaimed = false,
+		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
+end
+
+-- WORKB workers: hire/fire/assign stat-card crew. Bounded passive net
+-- (payback ~4h, well under active play); wage shown, net = earn - wage,
+-- best-role assignment +25 pct. Server-authoritative, persisted.
+WORKERS = { -- global: register budget
+	{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70,
+		cost = 2000, wage = 18, earn = 26, best = "Sorting" },
+	{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 6000, wage = 42, earn = 64, best = "Driving" },
+	{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88,
+		cost = 18000, wage = 110, earn = 175, best = "Spotting" },
+}
+WORKER_ROLES = { "Sorting", "Driving", "Spotting" }
+function workerNet(def, role)
+	local earn = def.earn * (role == def.best and 1.25 or 1)
+	return math.floor(earn + 0.5) - def.wage
+end
+function sanitizeWorkers(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for _, def in ipairs(WORKERS) do
+			local w = raw[def.id]
+			if type(w) == "table" and w.hired == true then
+				local role = def.best
+				for _, r in ipairs(WORKER_ROLES) do if w.role == r then role = r end end
+				out[def.id] = { hired = true, role = role }
+			end
+		end
+	end
+	return out
+end
+
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0, upgrades = {}, saved = {}, totalSorted = 0, jobsDone = 0,
+		catSorted = { recycle = 0, trash = 0, compost = 0, hazard = 0 }, goldenFinds = 0,
+		soundVol = 0.8, soundMuted = false, textScale = 1, reducedFx = false, highContrast = false,
+		reducedMotion = false, promptDisplay = "both",
+		detailLevel = "medium", seen = {},
+		prestige = 0, contracts = defaultContracts(),
+		seasonal = { id = "", jobs = 0, claimed = false }, workers = {} }
+end
+-- Wave 3 save fuzz hardening: a corrupt/old/huge/NaN save must degrade to
+-- sane values, never crash or grant absurd state. Old-version tables are
+-- migrated field-by-field instead of wiped; non-tables become fresh saves.
+local function cleanNum(v, default, lo, hi)
+	if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return default end
+	return math.clamp(v, lo, hi)
+end
+local function cleanInt(v, default, lo, hi) return math.floor(cleanNum(v, default, lo, hi)) end
+local function sanitizeSave(saved)
+	local d = defaultData()
+	if type(saved) ~= "table" then return d end
+	d.coins = cleanInt(saved.coins, 0, 0, 1000000000)
+	d.level = cleanInt(saved.level, 1, 1, 200)
+	d.xp = cleanNum(saved.xp, 0, 0, xpForNext(d.level) - 1)
+	d.totalSorted = cleanInt(saved.totalSorted, 0, 0, 10000000)
+	d.jobsDone = cleanInt(saved.jobsDone, 0, 0, 1000000)
+	d.soundVol = cleanNum(saved.soundVol, 0.8, 0, 1)
+	d.soundMuted = saved.soundMuted == true
+	d.textScale = cleanNum(saved.textScale, 1, 0.85, 1.5)
+	d.reducedFx = saved.reducedFx == true
+	d.highContrast = saved.highContrast == true
+	d.reducedMotion = saved.reducedMotion == true
+	d.promptDisplay = (saved.promptDisplay == "key" or saved.promptDisplay == "tap")
+		and saved.promptDisplay or "both"
+	d.goldenFinds = cleanInt(saved.goldenFinds, 0, 0, 100000)
+	if type(saved.catSorted) == "table" then
+		for _, cat in ipairs(CATEGORIES) do
+			d.catSorted[cat] = cleanInt(saved.catSorted[cat], 0, 0, 10000000)
+		end
+	end
+	d.detailLevel = (saved.detailLevel == "low" or saved.detailLevel == "high") and saved.detailLevel or "medium"
+	if type(saved.upgrades) == "table" then
+		for id, u in pairs(UPGRADES) do
+			local tier = cleanInt(saved.upgrades[id], 0, 0, #u.prices)
+			if tier > 0 then d.upgrades[id] = tier end
+		end
+	end
+	if type(saved.seen) == "table" then
+		for k in pairs(SEEN_KEYS) do if saved.seen[k] == true then d.seen[k] = true end end
+	end
+	-- Round 6 progression fuzz: prestige/contracts/seasonal sanitize
+	-- field-by-field; corrupt values degrade, never mint bonuses.
+	d.workers = sanitizeWorkers(saved.workers)
+	d.prestige = cleanInt(saved.prestige, 0, 0, CONFIG.Progression.PrestigeMax)
+	if type(saved.contracts) == "table" then
+		local c = saved.contracts
+		d.contracts = {
+			dailyDay = cleanInt(c.dailyDay, -1, -1, 1000000),
+			dailyJobs = cleanInt(c.dailyJobs, 0, 0, 1000),
+			dailyClaimed = c.dailyClaimed == true,
+			weeklyWeek = cleanInt(c.weeklyWeek, -1, -1, 1000000),
+			weeklyJobs = cleanInt(c.weeklyJobs, 0, 0, 1000),
+			weeklyClaimed = c.weeklyClaimed == true }
+	end
+	if type(saved.seasonal) == "table" then
+		d.seasonal = {
+			id = (type(saved.seasonal.id) == "string"
+				and #saved.seasonal.id <= 48) and saved.seasonal.id or "",
+			jobs = cleanInt(saved.seasonal.jobs, 0, 0, 1000),
+			claimed = saved.seasonal.claimed == true }
+	end
+	if type(saved.saved) == "table" then
+		for _, def in ipairs(JOB_DEFS) do
+			local sv = saved.saved[def.id]
+			if type(sv) == "table" then
+				local collected, seenIdx = {}, {}
+				if type(sv.collected) == "table" then
+					for _, idx in ipairs(sv.collected) do
+						-- reject out-of-range indices outright (clamping 999 -> last item would invent progress)
+						local i = (type(idx) == "number" and idx == idx and idx >= 1 and idx <= def.count)
+							and math.floor(idx) or 0
+						if i >= 1 and not seenIdx[i] then seenIdx[i] = true; table.insert(collected, i) end
+						if #collected >= def.count then break end
+					end
+				end
+				local attempts = cleanInt(sv.attempts, 0, 0, 100000)
+				d.saved[def.id] = { collected = collected,
+					correct = math.min(cleanInt(sv.correct, 0, 0, 100000), attempts),
+					attempts = attempts,
+					finaleDone = (type(sv.finaleDone) == "number" and sv.finaleDone >= 0
+						and sv.finaleDone <= CONFIG.FinaleLoads) and math.floor(sv.finaleDone) or 0,
+					crushed = sv.crushed == true,
+					goldenIndex = (type(sv.goldenIndex) == "number" and sv.goldenIndex >= 1
+						and sv.goldenIndex <= def.count) and math.floor(sv.goldenIndex) or nil,
+					goldenClaimed = sv.goldenClaimed == true }
+			end
+		end
+	end
+	return d
+end
+local function loadData(player)
+	local d = defaultData()
+	if store then
+		local ok, saved = pcall(function() return store:GetAsync("p_" .. player.UserId) end)
+		if ok then d = sanitizeSave(saved) end
+	end
+	d.carried = nil; d.site = nil; d.lastGrab = 0; d.dirty = false; d.streak = 0
+	playerData[player] = d
+	return d
+end
+local saveData -- fwd (defined below)
+-- once-only onboarding hints: mark + persist, returns true first time
+local function markSeen(player, key)
+	local d = playerData[player]
+	if not d or d.seen[key] then return false end
+	d.seen[key] = true
+	saveData(player)
+	return true
+end
+saveData = function(player)
+	local d = playerData[player]
+	if not d or not store then return end
+	-- fold live site progress into saved before writing (co-op: only
+	-- the site owner folds shared progress; a partner's own saved
+	-- copy for this route is stashed on join and restored on leave)
+	if d.site and d.site.player == player then
+		local idx = {}
+		for _, e in ipairs(d.site.items) do if e.state == "gone" then table.insert(idx, e.index) end end
+		d.saved[d.site.def.id] = { collected = idx, correct = d.site.correct,
+			attempts = d.site.attempts, finaleDone = d.site.finaleDone, crushed = d.site.crushed == true,
+			goldenIndex = d.site.goldenIndex, goldenClaimed = d.site.goldenClaimed == true }
+	end
+	local payload = { version = CONFIG.SaveVersion, coins = d.coins, level = d.level, xp = d.xp,
+		upgrades = d.upgrades, saved = d.saved, totalSorted = d.totalSorted, jobsDone = d.jobsDone,
+		soundVol = d.soundVol, soundMuted = d.soundMuted, textScale = d.textScale,
+		reducedFx = d.reducedFx, highContrast = d.highContrast,
+		reducedMotion = d.reducedMotion, promptDisplay = d.promptDisplay,
+		catSorted = d.catSorted, goldenFinds = d.goldenFinds or 0,
+		detailLevel = d.detailLevel, seen = d.seen,
+		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal, workers = d.workers }
+	pcall(function() store:SetAsync("p_" .. player.UserId, payload) end)
+	d.dirty = false
+end
+toast = function(player, msg) R.Toast:FireClient(player, msg) end
+local function upVal(d, id)
+	local tier = d.upgrades[id] or 0
+	return UPGRADES[id].values[tier], tier
+end
+local function hrpOf(player)
+	local ch = player.Character
+	return ch and ch:FindFirstChild("HumanoidRootPart")
+end
+local function teleport(player, pos)
+	local hrp = hrpOf(player)
+	if hrp then hrp.CFrame = CFrame.new(pos) end
+end
+local function applySpeed(player)
+	local d = playerData[player]; if not d then return end
+	local ch = player.Character
+	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if vehicle.byPlayer[player] then hum.WalkSpeed = 0; return end
+	local speed = upVal(d, "boots")
+	if d.carried and d.carried.heavy then
+		speed *= upVal(d, "strength")
+	elseif d.carried then
+		speed *= 0.94
+	end
+	hum.WalkSpeed = speed
+end
+vehicle.restoreSpeed = applySpeed
+vehicle.sendState = function(player) if sendState then sendState(player) end end
+---------------------------------------------------------------- PROGRESSION (round 6)
+-- Prestige (rebirth): level gate, resets level/XP only, permanent
+-- +2% finish pay per prestige (cap 10). Contracts: daily 3 jobs
+-- +300 / weekly 12 jobs +1500, UTC periods, once per period.
+-- Seasonal Park Cleanup Day: framework only, flag OFF by default;
+-- when enabled, 10 jobs in the season pays +2000 once.
+local CONTRACTS = { dailyNeed = 3, dailyReward = 300,
+	weeklyNeed = 12, weeklyReward = 1500,
+	seasonalNeed = 10, seasonalReward = 2000 }
+local function utcDay() return math.floor(os.time() / 86400) end
+local function utcWeek() return math.floor(utcDay() / 7) end
+local function ensureContracts(d)
+	d.contracts = d.contracts or defaultContracts()
+	local day, week = utcDay(), utcWeek()
+	if d.contracts.dailyDay ~= day then
+		d.contracts.dailyDay = day; d.contracts.dailyJobs = 0
+		d.contracts.dailyClaimed = false
+	end
+	if d.contracts.weeklyWeek ~= week then
+		d.contracts.weeklyWeek = week; d.contracts.weeklyJobs = 0
+		d.contracts.weeklyClaimed = false
+	end
+	d.seasonal = d.seasonal or { id = "", jobs = 0, claimed = false }
+	if CONFIG.Progression.SeasonalEnabled
+			and d.seasonal.id ~= CONFIG.Progression.SeasonalName then
+		d.seasonal = { id = CONFIG.Progression.SeasonalName, jobs = 0, claimed = false }
+	end
+end
+local function prestigeMult(d)
+	if not CONFIG.Progression.PrestigeEnabled then return 1 end
+	return 1 + math.min(d.prestige or 0, CONFIG.Progression.PrestigeMax)
+		* CONFIG.Progression.PrestigePayPer
+end
+-- Round 8 achievements/collections: pure display derived from
+-- existing lifetime stats + per-category counts. No coins, no XP:
+-- unlocking can never be farmed for economy.
+local ACHIEVEMENTS = {
+	{ id = "first_route", name = "First Route", desc = "Finish 1 route", goal = 1,
+		prog = function(d) return d.jobsDone or 0 end },
+	{ id = "routes_10", name = "Crew Regular", desc = "Finish 10 routes", goal = 10,
+		prog = function(d) return d.jobsDone or 0 end },
+	{ id = "routes_50", name = "Route Legend", desc = "Finish 50 routes", goal = 50,
+		prog = function(d) return d.jobsDone or 0 end },
+	{ id = "sorted_100", name = "Sharp Eye", desc = "Sort 100 pieces", goal = 100,
+		prog = function(d) return d.totalSorted or 0 end },
+	{ id = "sorted_1000", name = "Depot Pro", desc = "Sort 1,000 pieces", goal = 1000,
+		prog = function(d) return d.totalSorted or 0 end },
+	{ id = "sorted_5000", name = "Clean City", desc = "Sort 5,000 pieces", goal = 5000,
+		prog = function(d) return d.totalSorted or 0 end },
+	{ id = "all_cats", name = "All Four Bins", desc = "25 sorted in every category", goal = 25,
+		prog = function(d)
+			local m = math.huge
+			for _, cat in ipairs(CATEGORIES) do
+				m = math.min(m, (d.catSorted and d.catSorted[cat]) or 0)
+			end
+			return m
+		end },
+	{ id = "golden_5", name = "Golden Finder", desc = "Find 5 golden pieces", goal = 5,
+		prog = function(d) return d.goldenFinds or 0 end },
+	{ id = "level_10", name = "Seasoned Sorter", desc = "Reach level 10", goal = 10,
+		prog = function(d) return d.level or 1 end },
+	{ id = "prestige_1", name = "Depot Legend", desc = "Prestige once", goal = 1,
+		prog = function(d) return d.prestige or 0 end },
+}
+local function achievementState(d)
+	local list, unlocked = {}, 0
+	for _, a in ipairs(ACHIEVEMENTS) do
+		local prog = math.min(a.prog(d), a.goal)
+		local done = prog >= a.goal
+		if done then unlocked += 1 end
+		table.insert(list, { id = a.id, name = a.name, desc = a.desc,
+			prog = prog, goal = a.goal, done = done })
+	end
+	local collections = {}
+	for _, cat in ipairs(CATEGORIES) do
+		table.insert(collections, { id = cat, name = catTag(cat),
+			count = (d.catSorted and d.catSorted[cat]) or 0 })
+	end
+	table.insert(collections, { id = "golden", name = "Golden finds",
+		count = d.goldenFinds or 0 })
+	return { list = list, unlocked = unlocked, total = #ACHIEVEMENTS,
+		collections = collections }
+end
+-- one toast per newly-unlocked achievement per session (runtime set
+-- seeded on first check so old unlocks never re-toast on join)
+local function maybeAchievementToast(player)
+	local d = playerData[player]
+	if not d then return end
+	if not d.achToasted then
+		d.achToasted = {}
+		for _, a in ipairs(achievementState(d).list) do
+			if a.done then d.achToasted[a.id] = true end
+		end
+		return
+	end
+	for _, a in ipairs(achievementState(d).list) do
+		if a.done and not d.achToasted[a.id] then
+			d.achToasted[a.id] = true
+			toast(player, "ACHIEVEMENT: " .. a.name .. " - " .. a.desc
+				.. ". See the Trophy Hall / TROPHIES panel.")
+		end
+	end
+end
+local function progressionState(d)
+	ensureContracts(d)
+	return {
+		prestige = d.prestige or 0, prestigeMax = CONFIG.Progression.PrestigeMax,
+		prestigeLevel = CONFIG.Progression.PrestigeLevel,
+		prestigePayPct = math.floor((prestigeMult(d) - 1) * 100 + 0.5),
+		canPrestige = CONFIG.Progression.PrestigeEnabled
+			and d.level >= CONFIG.Progression.PrestigeLevel
+			and (d.prestige or 0) < CONFIG.Progression.PrestigeMax
+			and not d.site,
+		daily = { jobs = d.contracts.dailyJobs, need = CONTRACTS.dailyNeed,
+			reward = CONTRACTS.dailyReward, claimed = d.contracts.dailyClaimed },
+		weekly = { jobs = d.contracts.weeklyJobs, need = CONTRACTS.weeklyNeed,
+			reward = CONTRACTS.weeklyReward, claimed = d.contracts.weeklyClaimed },
+		seasonal = { enabled = CONFIG.Progression.SeasonalEnabled,
+			name = CONFIG.Progression.SeasonalName,
+			jobs = d.seasonal.jobs, need = CONTRACTS.seasonalNeed,
+			reward = CONTRACTS.seasonalReward, claimed = d.seasonal.claimed },
+	}
+end
+-- Called once per finished job per crew member. Claims are one-shot
+-- per period (claimed flag set before coins move: no double-pay).
+local function recordContractJob(player)
+	local d = playerData[player]
+	if not d or not CONFIG.Progression.ContractsEnabled then return 0 end
+	ensureContracts(d)
+	local bonus = 0
+	d.contracts.dailyJobs += 1
+	d.contracts.weeklyJobs += 1
+	if not d.contracts.dailyClaimed
+			and d.contracts.dailyJobs >= CONTRACTS.dailyNeed then
+		d.contracts.dailyClaimed = true
+		bonus += CONTRACTS.dailyReward
+		toast(player, string.format("DAILY CONTRACT DONE: %d routes today (+%d coins).",
+			CONTRACTS.dailyNeed, CONTRACTS.dailyReward))
+	end
+	if not d.contracts.weeklyClaimed
+			and d.contracts.weeklyJobs >= CONTRACTS.weeklyNeed then
+		d.contracts.weeklyClaimed = true
+		bonus += CONTRACTS.weeklyReward
+		toast(player, string.format("WEEKLY CONTRACT DONE: %d routes this week (+%d coins).",
+			CONTRACTS.weeklyNeed, CONTRACTS.weeklyReward))
+	end
+	if CONFIG.Progression.SeasonalEnabled and not d.seasonal.claimed then
+		d.seasonal.jobs += 1
+		if d.seasonal.jobs >= CONTRACTS.seasonalNeed then
+			d.seasonal.claimed = true
+			bonus += CONTRACTS.seasonalReward
+			toast(player, string.format("%s COMPLETE: %d routes (+%d coins)!",
+				string.upper(CONFIG.Progression.SeasonalName),
+				CONTRACTS.seasonalNeed, CONTRACTS.seasonalReward))
+		end
+	end
+	if bonus > 0 then d.coins += bonus end
+	return bonus
+end
+---------------------------------------------------------------- GRABBER TOOL
+-- visible claw on a pole, rebuilt per character; prongs open/close.
+local function buildClaw(player)
+	local ch = player.Character; if not ch then return end
+	local old = ch:FindFirstChild("GrabberClaw"); if old then old:Destroy() end
+	local d = playerData[player]
+	local g = model(ch, "GrabberClaw")
+	local hrp = hrpOf(player)
+	local base = hrp and hrp.Position or V(0, 3, 0)
+	local function part(sx, sy, sz, off, color, mat, shape)
+		local p = Instance.new("Part"); p.Name = "ClawPart"; p.Size = V(sx, sy, sz)
+		if shape then p.Shape = Enum.PartType[shape] end
+		p.Color = color; p.Material = mat; p.Anchored = false; p.CanCollide = false
+		p.CanQuery = false; p.CanTouch = false; p.CastShadow = true
+		p.CFrame = CFrame.new(base + off); p.Parent = g
+		local weld = Instance.new("WeldConstraint"); weld.Part0 = hrp; weld.Part1 = p; weld.Parent = p
+		return p
+	end
+	-- angled pole from right hand forward-down, grip, trigger, claw head
+	local pole = part(0.3, 0.3, 5.6, V(1.7, -0.4, -2.6), C.steel, Enum.Material.Metal, "Cylinder")
+	pole.CFrame = CFrame.new(base + V(1.7, -0.4, -2.6)) * CFrame.Angles(math.rad(78), 0, 0)
+	local gripPart = part(0.55, 1.7, 0.7, V(1.7, 0.75, 0.35), C.iron, Enum.Material.Rubber); gripPart.Name = "GrabberGrip"
+	part(0.34, 0.34, 2.4, V(0.85, 0.75, 0.35), C.iron, Enum.Material.Rubber).Name = "WristStrap" -- tool-fix: grip reaches toward hand, not floating
+	part(0.3, 0.9, 0.35, V(1.7, 0.15, -0.25), C.redMuted, Enum.Material.SmoothPlastic)
+	local polishTier = d and (d.upgrades.polish or 0) or 0
+	local clawCol = polishTier > 0 and Color3.fromRGB(212 + polishTier * 8, 168 + polishTier * 10, 60) or C.redMuted
+	local clawHead = part(1.05, 0.8, 1.15, V(1.7, -1.55, -5.15), clawCol, Enum.Material.Metal); clawHead.Name = "ClawHead"
+	local tip = Instance.new("Attachment"); tip.Name = "ToolTip"; tip.Position = V(0, -1.05, -2.45); tip.Parent = clawHead -- grab point between prong tips
+	for _, sx in ipairs({ -0.62, 0.62 }) do -- hinge discs the prongs pivot on
+		local hinge = part(0.24, 0.85, 0.85, V(1.7 + sx, -1.72, -5.6), C.steelDark, Enum.Material.Metal, "Cylinder")
+		hinge.CFrame = CFrame.new(base + V(1.7 + sx, -1.72, -5.6)) * CFrame.Angles(0, 0, math.rad(90))
+	end
+	for i = 0, 2 do -- grip ridges on the handle
+		part(0.62, 0.16, 0.78, V(1.7, 0.28 + i * 0.42, 0.35), C.iron, Enum.Material.Rubber)
+	end
+	if d and (d.upgrades.magnet or 0) > 0 then
+		local mag = part(1.35, 0.42, 1.35, V(1.7, -1.05, -5.15), Color3.fromRGB(90, 100, 130), Enum.Material.Metal, "Cylinder")
+		mag.CFrame = CFrame.new(base + V(1.7, -1.05, -5.15)) * CFrame.Angles(0, 0, math.rad(90))
+	end
+	for _, sx in ipairs({ -0.42, 0.42 }) do -- curved prongs: 3 segments each
+		local p1 = part(0.24, 0.24, 1.5, V(1.7 + sx, -1.75, -6.15), C.steelDark, Enum.Material.Metal)
+		p1.CFrame = CFrame.new(base + V(1.7 + sx, -1.75, -6.15)) * CFrame.Angles(math.rad(18), sx * 0.5, 0)
+		local p2 = part(0.2, 0.2, 1.25, V(1.7 + sx * 0.72, -2.2, -7.15), C.steelDark, Enum.Material.Metal)
+		p2.CFrame = CFrame.new(base + V(1.7 + sx * 0.72, -2.2, -7.15)) * CFrame.Angles(math.rad(-32), -sx * 0.4, 0)
+		part(0.34, 0.3, 0.5, V(1.7 + sx * 0.5, -2.62, -7.55), C.iron, Enum.Material.Rubber)
+	end
+	return g
+end
+local function moveModelTo(entry, pos, ry)
+	-- translate every part of the trash model so its origin sits at pos
+	local dx, dy, dz = pos.X - entry.x, pos.Y - (entry.y or 0), pos.Z - entry.z
+	for _, p in ipairs(entry.model:GetDescendants()) do
+		if p:IsA("BasePart") then p.CFrame = p.CFrame + V(dx, dy, dz) end
+	end
+	entry.x += dx; entry.z += dz; entry.y = pos.Y
+end
+---------------------------------------------------------------- STATE
+sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = playerData[player]; if not d then return end
+	if not d.achToasted then maybeAchievementToast(player) end -- seed unlocks
+	local jobs = {}
+	for _, def in ipairs(JOB_DEFS) do
+		if JOBS[def.id] then
+			local sv = d.saved[def.id]
+			local savedPct = nil
+			if sv and sv.collected then savedPct = #sv.collected / def.count * 100 end
+			if d.site and d.site.def.id == def.id then savedPct = sitePct(d.site) end
+			table.insert(jobs, { id = def.id, title = def.title, sub = def.sub, tier = def.tier,
+				pay = def.pay, level = def.level, count = def.count, savedPct = savedPct,
+				bigFull = def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites,
+				pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } })
+		end
+	end
+	local ups = {}
+	for id, u in pairs(UPGRADES) do
+		local tier = d.upgrades[id] or 0
+		ups[id] = { label = u.label, blurb = u.blurb, tier = tier, maxTier = #u.prices,
+			price = u.prices[tier + 1], value = u.values[tier], nextValue = u.values[tier + 1] }
+	end
+	local job = nil
+	if d.site then
+		local s = d.site
+		local remaining = {}
+		for _, cat in ipairs(CATEGORIES) do remaining[cat] = 0 end
+		for _, e in ipairs(s.items) do
+			if e.state == "ground" then remaining[e.cat] += 1 end
+		end
+		local binPos = {}
+		for _, b in ipairs(s.bins) do table.insert(binPos, { cat = b.cat, x = b.x + s.ox, z = b.z + s.oz }) end
+		job = { id = s.def.id, title = s.def.title, tier = s.def.tier, pct = sitePct(s), bins = binPos,
+			collected = s.collectedCount, total = s.total, remaining = remaining,
+			accuracy = s.attempts > 0 and (s.correct / s.attempts * 100) or 100,
+			attempts = s.attempts, correct = s.correct,
+			finaleAt = CONFIG.FinaleAtPct, finaleSpawned = s.finaleSpawned,
+			finaleDone = s.finaleDone, finaleTotal = CONFIG.FinaleLoads,
+			finishMin = CONFIG.FinishMinPct,
+			pos = { x = s.ox + s.def.spawn[1], z = s.oz + s.def.spawn[2] } }
+	end
+	local coopState = nil
+	if coopEnabled() then
+		local members, pending, outgoing, roster = {}, nil, nil, {}
+		if d.site then
+			for _, m in ipairs(siteMembers(d.site)) do table.insert(members, m.Name) end
+		end
+		local inv = coopInvites[player]
+		if inv and os.clock() < inv.expires then
+			pending = { from = inv.from.Name, jobTitle = inv.site.def.title,
+				expiresIn = math.max(0, math.ceil(inv.expires - os.clock())) }
+		end
+		for target, oinv in pairs(coopInvites) do
+			if oinv.from == player and os.clock() < oinv.expires then
+				outgoing = { to = target.Name,
+					expiresIn = math.max(0, math.ceil(oinv.expires - os.clock())) }
+			end
+		end
+		-- round 7 roster for the picker: every other player with an
+		-- eligibility reason, so the UI never invites blind.
+		if d.site and d.site.player == player then
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= player then
+					local pd = playerData[p]
+					local status, eligible = "at the depot", true
+					if not pd then status, eligible = "joining...", false
+					elseif pd.site then status, eligible = "on a route", false
+					elseif vehicle.byPlayer[p] then status, eligible = "in the crew truck", false
+					elseif pd.level < d.site.def.level then
+						status, eligible = "needs Lv " .. d.site.def.level, false
+					elseif coopInvites[p] and os.clock() < coopInvites[p].expires then
+						status, eligible = "invite pending", false
+					elseif coopDeclines[p] and (coopDeclines[p][player] or 0) > os.clock() then
+						status, eligible = "declined - cooling down", false
+					end
+					table.insert(roster, { name = p.Name,
+						level = pd and pd.level or 1, status = status, eligible = eligible })
+				end
+			end
+			table.sort(roster, function(a, b) return a.name < b.name end)
+		end
+		local checksum = 0
+		if d.site then
+			for _, e in ipairs(d.site.items) do
+				if e.state == "gone" then checksum += e.index end
+			end
+		end
+		coopState = { enabled = true, paySplit = CONFIG.Coop.PaySplit,
+			isOwner = d.site ~= nil and d.site.player == player,
+			members = members, crew = #members, maxCrew = CONFIG.Coop.MaxCrew,
+			pendingInvite = pending, outgoingInvite = outgoing, roster = roster,
+			seq = d.site and d.site.coopSeq or 0,
+			snapshotSeq = d.site and d.site.coopSnapshotSeq or 0,
+			logSize = d.site and d.site.coopLog and #d.site.coopLog or 0,
+			compactions = d.site and d.site.coopCompactions or 0,
+			collectedChecksum = checksum }
+	end
+	local carried = nil
+	if d.carried then
+		carried = { label = TRASH_TYPES[d.carried.type].label, cat = d.carried.cat,
+			heavy = d.carried.heavy, finale = d.carried.finale or false }
+	end
+	R.StateUpdate:FireClient(player, {
+		version = "trash-v1", coins = d.coins, level = d.level, xp = d.xp, xpNext = xpForNext(d.level),
+		location = d.site and "site" or "hub",
+		site = d.site and { slot = d.site.slot, jobId = d.site.def.id } or nil,
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
+		boardPos = { x = HUB_BOARD.x, z = HUB_BOARD.z }, shopPos = { x = HUB_SHOP.x, z = HUB_SHOP.z },
+		jobs = jobs, upgrades = ups, job = job, carried = carried,
+		scanner = upVal(d, "scanner"), magnet = upVal(d, "magnet"), reach = upVal(d, "reach"),
+		walkSpeed = upVal(d, "boots") * (d.carried and (d.carried.heavy and upVal(d, "strength") or 0.94) or 1),
+		jobsDone = d.jobsDone, totalSorted = d.totalSorted, streak = d.streak or 0, workers = d.workers,
+		sound = { vol = d.soundVol or 0.8, muted = d.soundMuted == true },
+		settings = { textScale = d.textScale or 1, reducedFx = d.reducedFx == true,
+			highContrast = d.highContrast == true, detailLevel = d.detailLevel or "medium",
+			reducedMotion = d.reducedMotion == true,
+			promptDisplay = d.promptDisplay or "both" },
+		achievements = achievementState(d),
+		environment = { dayNight = R8.dayNightOn, weather = R8.weatherOn,
+			weatherKind = CONFIG.Weather.Kind, phase = R8.phase,
+			clock = math.floor(R8.clock * 10 + 0.5) / 10 },
+		bigQueue = { pos = queuePosOf(player), waiting = #bigQueue,
+			active = bigSiteCount(), cap = CONFIG.MaxConcurrentBigSites },
+		progression = progressionState(d),
+		vehicle = vehicle.stateFor(player), coop = coopState,
+		seen = d.seen,
+	})
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Trash sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOB_DEFS) do rows[#rows+1] = { id = def.id, title = def.title, sub = def.sub, tier = def.tier, pay = def.pay, level = def.level, count = def.count, pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
+				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
+				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
+				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				bigSites = { active = 0, cap = 0, queued = 0 },
+				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
+				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
+				queue = {}, capacity = {}, trophies = {}, achievements = {}, env = {}, ambience = {},
+				seen = {}, load = 0, loadMax = 1, tank = 0, tankMax = 1, salt = 0, saltMax = 0,
+				fresh = false, version = "minimal" })
+			end)
+		end
+	end
+end)()
+broadcastState = function()
+	for p in pairs(playerData) do sendState(p) end
+end
+local function stateToMembers(site)
+	for _, m in ipairs(siteMembers(site)) do sendState(m) end
+end
+
+-- spam gate: one toast per burst, silent drops inside the window
+local function remoteGate(player, key, interval)
+	local d = playerData[player]; if not d then return false end
+	d.lastRemote = d.lastRemote or {}
+	local now = os.clock()
+	if now - (d.lastRemote[key] or -9) < interval then
+		if now - (d.lastRemote[key .. "Toast"] or -9) > 2.5 then
+			d.lastRemote[key .. "Toast"] = now
+			toast(player, "Easy - one click at a time, the crew is on it.")
+		end
+		return false
+	end
+	d.lastRemote[key] = now
+	return true
+end
+-- NPC reactions: site host / hub crew cheer, wince, or point. Wave 2:
+-- reactions stagger per NPC (not a synchronized chorus) and carry a
+-- personality line in the speech bubble, chosen by progress band.
+local function npcSay(n, text, dur)
+	if not n or n.role == "capped" then return end
+	n.sayText = text; n.sayAt = 0; n.sayUntil = os.clock() + (dur or 3.4)
+end
+local HOST_LINES = {
+	early = { "Fresh route! Click a piece, click its bin.", "Mind the hidden stuff under the bushes." },
+	mid = { "Halfway there - pace is looking good.", "Bins are hungry. Keep feeding them right." },
+	late = { "Nearly spotless. Don't rush the last sorts!", "Crew chief is going to love this one." },
+	wrong = { "Clang! Read the label, then bin it.", "Nope - that one lives in a different bin." },
+	heavy = { "Heavy one! Drag it, don't fight it.", "Mind your back on that haul." },
+	streak = { "On fire! Streak's climbing!", "That's the rhythm - clean sorts, no clangs." },
+	golden = { "Golden find! The depot owes you one.", "Shiny! Bonus coins, nice eye." },
+	finale = { "Compactor time - load those bagged piles!", "Hopper's waiting. Lever when it's full!" },
+	crush = { "FLAT! That's a proper bale.", "Crushed it. Literally." },
+	milestone = { "Look at that ground coming back!", "That's real progress. Keep going!" },
+}
+hostSay = function(site, band)
+	if not site then return end
+	local pct = sitePct(site)
+	if band == "progress" then band = pct < 35 and "early" or pct < 75 and "mid" or "late" end
+	local lines = HOST_LINES[band]
+	if not lines then return end
+	for _, n in ipairs(npcs) do
+		if n.site == site then npcSay(n, lines[1 + (math.floor(os.clock()) + (n.variant or 0)) % #lines]) return end
+	end
+end
+local HUB_LINES = {
+	"Routes are posted - grab one at the board.",
+	"Sorting hall's open if you want to see the belt.",
+	"Dispatch office has today's route map up.",
+	"Accuracy pays. Wrong bins clang for a reason.",
+	"Golden trash glints if you look close.",
+}
+local function npcReact(site, kind, dur, lineBand)
+	local now = os.clock()
+	local idx = 0
+	for _, n in ipairs(npcs) do
+		if (site and n.site == site) or (not site and not n.site and not n.patrol) then
+			idx += 1
+			n.reaction = kind
+			n.reactAt = now + (idx - 1) * 0.22 -- stagger: crew reacts in a ripple
+			n.reactionUntil = n.reactAt + (dur or 2.2)
+			if site then
+				if lineBand then hostSay(site, lineBand) end
+				return
+			elseif kind == "cheer" then
+				npcSay(n, HUB_LINES[1 + (idx + math.floor(now)) % #HUB_LINES], 3.2)
+			end
+		end
+	end
+end
+---------------------------------------------------------------- ACTIONS
+local function gainXP(player, amount)
+	local d = playerData[player]
+	d.xp += amount
+	while d.xp >= xpForNext(d.level) do
+		d.xp -= xpForNext(d.level); d.level += 1
+		toast(player, "Level up! You are now level " .. d.level .. ".")
+	end
+end
+local function dropCarried(player, silent)
+	local d = playerData[player]
+	if not d or not d.carried then return end
+	local e = d.carried
+	local hrp = hrpOf(player)
+	if hrp and e.model and e.model.Parent then
+		moveModelTo(e, V(hrp.Position.X + 3, 0, hrp.Position.Z), e.ry)
+	end
+	e.state = "ground"
+	e.claimedBy = nil
+	d.carried = nil
+	applySpeed(player)
+	if d.site then coopRelay(d.site, "dropped", e, player) end
+	if not silent then toast(player, "Dropped the " .. TRASH_TYPES[e.type].label .. ".") end
+end
+local function allItems(site)
+	local out = {}
+	for _, e in ipairs(site.items) do table.insert(out, e) end
+	for _, e in ipairs(site.finaleLoads) do table.insert(out, e) end
+	return out
+end
+R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
+	local d = playerData[player]
+	if not d then return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
+	if not d.site then toast(player, "Take a job from the JOB BOARD first, then click trash to grab it.") return end
+	if d.carried then toast(player, "Your claw is full - click a bin to sort it, or DROP it first.") return end
+	-- Round 4: a table hitPos with string/nil/NaN X,Z errored the handler
+	-- silently; validate finite numbers before any arithmetic.
+	if (type(hitPos) ~= "userdata" and type(hitPos) ~= "table")
+		or type(hitPos.X) ~= "number" or type(hitPos.Z) ~= "number"
+		or hitPos.X ~= hitPos.X or hitPos.Z ~= hitPos.Z
+		or math.abs(hitPos.X) >= 1e6 or math.abs(hitPos.Z) >= 1e6 then
+		toast(player, "Click directly on a piece of trash to grab it.") return
+	end
+	local now = os.clock()
+	if now - d.lastGrab < CONFIG.GrabCooldown then
+		if now - (d.lastGrabToast or 0) > 2 then d.lastGrabToast = now; toast(player, "Claw is still swinging - click again in a beat.") end
+		return end
+	local hrp = hrpOf(player)
+	if not hrp then toast(player, "No character yet - wait a second and click again.") return end
+	local reach = upVal(d, "reach")
+	local magnetR = upVal(d, "magnet")
+	local best, bestDist, exactLocked = nil, 9.5, false -- click-fix generous
+	local nearest, nearestPlayerDist = nil, 1e9
+	local claimedExact = nil -- round 6 claim race: partner beat you to it
+	for _, e in ipairs(allItems(d.site)) do
+		if e.state == "carried" and type(itemIndex) == "number"
+				and e.index == itemIndex and e.claimedBy and e.claimedBy ~= player then
+			claimedExact = e
+		end
+		if e.state == "ground" then
+			local dx, dz = e.x - hitPos.X, e.z - hitPos.Z
+			local dist = math.sqrt(dx * dx + dz * dz)
+			local pdx, pdz = e.x - hrp.Position.X, e.z - hrp.Position.Z
+			local pdist = math.sqrt(pdx * pdx + pdz * pdz)
+			if pdist < nearestPlayerDist then nearest, nearestPlayerDist = e, pdist end
+			local capture = 9.5
+			if e.metal and e.small and magnetR > 0 then capture = math.max(capture, magnetR) end
+			local maxReach = reach + 14 + ((e.metal and e.small and magnetR > 0) and magnetR or 0) -- click-fix generous reach
+			-- exact item the mouse clicked wins over mere proximity
+			if type(itemIndex) == "number" and e.index == itemIndex then
+				if dist <= 45 and pdist <= maxReach then best, bestDist, exactLocked = e, dist, true -- ray hit the model; player reach is the real gate
+				elseif pdist > maxReach then
+					toast(player, "Too far to grab that - walk closer, then click it.")
+					return
+				end
+			elseif not exactLocked and dist < capture and dist < bestDist and pdist <= maxReach then
+				best, bestDist = e, dist
+			end
+		end
+	end
+	if not best then
+		if claimedExact then
+			toast(player, claimedExact.claimedBy.Name .. " just grabbed that one - click another piece!")
+		elseif nearest and nearestPlayerDist > reach + 6 then
+			toast(player, "No trash in reach there - walk closer and click directly on a piece of trash.")
+		else
+			toast(player, "No trash there - click directly on a piece of trash to grab it.")
+		end
+		return
+	end
+	d.lastGrab = now
+	best.state = "carried"
+	best.claimedBy = player -- round 6: single-claim stamp, cleared on drop/sort
+	d.carried = best
+	coopRelay(d.site, "claimed", best, player)
+	applySpeed(player)
+	R.GrabFX:FireAllClients(player, V(best.x, 1.5, best.z), best.heavy and "heavy" or "grab")
+	if markSeen(player, "firstGrab") then
+		toast(player, "Grabbed! Now click the matching sorting bin - wrong bins clang and cost accuracy.")
+	end
+	if best.heavy then
+		markSeen(player, "firstHeavy")
+		npcReact(d.site, "point", 2, "heavy")
+		if not d.site.heavyHint then d.site.heavyHint = true
+			toast(player, "Heavy drag slows you down - Grip Strength at the gear shop fixes that.") end
+		toast(player, "Dragging the " .. TRASH_TYPES[best.type].label .. " - haul it to the " ..
+			(CAT_INFO[best.cat] and CAT_INFO[best.cat].label or "COMPACTOR") .. " bin and click the bin.")
+	elseif best.finale then
+		toast(player, "Bagged load in the claw - carry it to the compactor hopper and click the hopper!")
+	else
+		toast(player, "Grabbed: " .. TRASH_TYPES[best.type].label .. ". Click the bin it belongs in.")
+	end
+	sendState(player)
+end)
+local function depositInto(player, cat)
+	local d = playerData[player]
+	local e = d.carried
+	local site = d.site
+	if not e or not site then return false end
+	if e.claimedBy and e.claimedBy ~= player then
+		toast(player, "That item is in your partner's claw.")
+		return false
+	end
+	if e.finale then
+		if site.finaleDone >= CONFIG.FinaleLoads then
+			toast(player, "Hopper is already full - click the red lever to CRUSH!")
+			return false
+		end
+		if cat ~= "compactor" then toast(player, "That load goes in the compactor hopper!") return false end
+		e.state = "gone"
+		e.claimedBy = nil
+		if e.model then e.model:Destroy() end
+		d.carried = nil
+		site.finaleDone = math.min(CONFIG.FinaleLoads, site.finaleDone + 1)
+		-- trash thrown in -> bag arcs into hopper, ram compacts it
+		local thrower = hrpOf(player)
+		if thrower then CONFIG.throwBagVisual(thrower.Position, site.mouth) end
+		CONFIG.compactCycle(site.ram, site.mouth, 1.6, 1.8)
+		coopRelay(site, "finale", e, player)
+		applySpeed(player)
+		local left = CONFIG.FinaleLoads - site.finaleDone
+		if left <= 0 and site.lever then site.lever.Material = Enum.Material.Neon end
+		R.GrabFX:FireAllClients(player, site.mouth and site.mouth.Position or V(e.x, 3, e.z), "load", nil, site.finaleDone)
+		stateToMembers(site)
+		toast(player, left <= 0 and "Hopper FULL - the lever is glowing. Click it to CRUSH!"
+			or left == 1 and string.format("Load in (%d/%d) - ONE more, then the lever!", site.finaleDone, CONFIG.FinaleLoads)
+			or left <= 3 and string.format("Load in (%d/%d) - nearly there, %d to go.", site.finaleDone, CONFIG.FinaleLoads, left)
+			or string.format("Load in the hopper (%d/%d) - %d to go.", site.finaleDone, CONFIG.FinaleLoads, left))
+		if left == 3 then hostSay(site, "finale") end
+		stateToMembers(site)
+		return true
+	end
+	site.attempts += 1
+	if cat ~= e.cat then
+		coopRelay(site, "rejected", e, player)
+		markSeen(player, "firstWrong")
+		d.streak = 0
+		toast(player, "CLANG! The " .. catTag(cat) .. " bin rejects the " ..
+			TRASH_TYPES[e.type].label .. " - that one is " .. catTag(e.cat) ..
+			". Click the " .. catTag(e.cat) .. " bin.")
+		R.GrabFX:FireAllClients(player, V(e.x, 2, e.z), "reject", e.cat)
+		npcReact(site, "wince", 1.6, "wrong")
+		sendState(player)
+		return false
+	end
+	site.correct += 1
+	if markSeen(player, "firstSort") then
+		toast(player, "Sorted! Accuracy prices your pay - keep the streak clean.")
+	end
+	if site.goldenIndex == e.index and not site.goldenClaimed then site.goldenClaimed = true; d.coins += 25; d.goldenFinds = (d.goldenFinds or 0) + 1; toast(player, "GOLDEN FIND! +25 bonus coins."); npcReact(site, "cheer", 2.6, "golden") end
+	d.streak = (d.streak or 0) + 1
+	if d.streak % 10 == 0 then gainXP(player, 8); toast(player, d.streak .. " sorted in a row! Streak bonus XP."); npcReact(site, "cheer", 2.6, "streak")
+	elseif d.streak == 5 then toast(player, "Streak x5 - clean sorting! Keep the rhythm.")
+	elseif d.streak == 15 then toast(player, "Streak x15! The host is impressed.")
+	elseif d.streak == 25 then gainXP(player, 15); toast(player, "Streak x25 - depot legend pace. Bonus XP!"); npcReact(site, "cheer", 3, "streak") end
+	e.state = "gone"
+	e.claimedBy = nil
+	if e.model then e.model:Destroy() end
+	d.carried = nil
+	site.collectedCount += 1
+	coopRelay(site, "sorted", e, player)
+	d.totalSorted += 1
+	d.catSorted = d.catSorted or { recycle = 0, trash = 0, compost = 0, hazard = 0 }
+	d.catSorted[e.cat] = (d.catSorted[e.cat] or 0) + 1
+	maybeAchievementToast(player)
+	gainXP(player, e.heavy and 6 or 1.6)
+	applySpeed(player)
+	local pct = sitePct(site)
+	for _, m in ipairs({ 25, 50, 75 }) do
+		if pct >= m and not site["milestone" .. m] then site["milestone" .. m] = true
+			toast(player, m .. "% clean - " .. (m == 75 and "nearly there, finish unlocks at " .. CONFIG.FinishMinPct .. "%!" or "keep going!"))
+			npcReact(site, "cheer", 2.4, "milestone") end
+	end
+	if pct >= CONFIG.FinishMinPct and not site.finishReadyToast then site.finishReadyToast = true
+		toast(player, "Clean enough to sign off (FINISH JOB) - or push to 100% for full pay + tip.") end
+	if site.def.tier == "big" and pct >= CONFIG.FinaleAtPct and not site.finaleSpawned then
+		spawnFinaleLoads(site)
+	end
+	R.GrabFX:FireAllClients(player, V(e.x, 2.5, e.z), e.heavy and "heavySort" or "sort", e.cat, d.streak)
+	stateToMembers(site)
+	return true
+end
+R.DepositAttempt.OnServerEvent:Connect(function(player, hitPos, binCat)
+	if not remoteGate(player, "deposit", 0.12) then return end
+	local d = playerData[player]
+	if not d then return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
+	if not d.site then toast(player, "You are at the depot - take a job first.") return end
+	if not d.carried then toast(player, "Claw is empty - click a piece of trash to grab it first.") return end
+	if (type(hitPos) ~= "userdata" and type(hitPos) ~= "table")
+		or type(hitPos.X) ~= "number" or type(hitPos.Z) ~= "number"
+		or hitPos.X ~= hitPos.X or hitPos.Z ~= hitPos.Z
+		or math.abs(hitPos.X) >= 1e6 or math.abs(hitPos.Z) >= 1e6 then
+		toast(player, "Click a sorting bin to sort what you are carrying.") return
+	end
+	local hrp = hrpOf(player)
+	if not hrp then toast(player, "No character yet - wait a second and click again.") return end
+	local site = d.site
+	-- compactor hopper (clicked directly, or by category tag)
+	if d.carried.finale and site.mouth then
+		local mp = site.mouth.Position
+		local dx, dz = mp.X - hitPos.X, mp.Z - hitPos.Z
+		local pdx, pdz = mp.X - hrp.Position.X, mp.Z - hrp.Position.Z
+		if binCat == "compactor" or dx * dx + dz * dz < 144 then
+			if pdx * pdx + pdz * pdz > 900 then
+				toast(player, "Walk closer to the compactor hopper, then click it.")
+			else
+				depositInto(player, "compactor")
+			end
+			return
+		end
+		toast(player, "That bagged load goes in the compactor hopper - click the truck mouth.")
+		return
+	end
+	local best, bestDist, exactLocked = nil, 10, false -- generous click radius
+	local clickedTooFar = false
+	for _, b in ipairs(site.bins) do
+		local bx, bz = b.x + site.ox, b.z + site.oz
+		local dx, dz = bx - hitPos.X, bz - hitPos.Z
+		local dist = math.sqrt(dx * dx + dz * dz)
+		local pdx, pdz = bx - hrp.Position.X, bz - hrp.Position.Z
+		local pdist2 = pdx * pdx + pdz * pdz
+		if type(binCat) == "string" and b.cat == binCat and dist <= 18 then
+			if pdist2 <= 676 then best, bestDist, exactLocked = b, dist, true else clickedTooFar = true end
+		elseif not exactLocked and dist < bestDist then
+			if pdist2 <= 676 then best, bestDist = b, dist else clickedTooFar = true end
+		end
+	end
+	if best then depositInto(player, best.cat)
+	elseif clickedTooFar then toast(player, "Too far from that bin - walk closer, then click the bin.")
+	else toast(player, "No bin there - click directly on a sorting bin.") end
+end)
+R.DropCarried.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "drop", 0.25) then return end
+	local d = playerData[player]
+	if not d then return end
+	if d and not d.carried then toast(player, "Claw is empty - nothing to drop.") return end
+	dropCarried(player)
+	sendState(player)
+end)
+R.PullCompactor.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "lever", 0.6) then return end
+	local d = playerData[player]
+	if not d or not d.site then toast(player, "No compactor here - take a BIG job first.") return end
+	local site = d.site
+	if site.def.tier ~= "big" then toast(player, "No compactor on a quick job.") return end
+	local hrp2 = hrpOf(player)
+	if site.lever and hrp2 and (site.lever.Position - hrp2.Position).Magnitude > 32 then
+		toast(player, "Walk to the red compactor lever, then click it.")
+		return
+	end
+	if site.finaleDone < CONFIG.FinaleLoads then
+		toast(player, string.format("Hopper not full yet: %d/%d loads. Keep loading!",
+			site.finaleDone, CONFIG.FinaleLoads))
+		return
+	end
+	if site.crushed then toast(player, "Already crushed flat. Finish the job to collect pay!") return end
+	if site.crushing then toast(player, "Ram is already moving - stand clear!") return end
+	site.crushing = true
+	site.crushed = true -- bonus locked now; bale visual lands when the ram returns
+	-- ram animation: plate + ribs drive in and back over ~2.4s
+	if site.ram then
+		CONFIG._ramBusy = false -- finale overrides a load cycle
+		CONFIG.compactCycle(site.ram, site.mouth, 2.6, 2.4)
+		task.spawn(function()
+			task.wait(2.4)
+			site.crushing = false
+			if site.mouth and site.folder.Parent then
+				setOff(site.ox, site.oz)
+				local mp = site.mouth.Position
+				box(site.folder, 7.5, 4.2, 5.5, mp.X - site.ox, 3.4, mp.Z - site.oz,
+					Color3.fromRGB(150, 148, 140), Enum.Material.Metal,
+					{ collide = true, name = "CrushedBale" })
+				setOff(0, 0)
+			end
+		end)
+	else
+		site.crushing = false
+	end
+	gainXP(player, 40)
+	coopRelay(site, "crush", nil, player)
+	toast(player, "CRUSH! The whole load is one flat bale. Finale complete - finish for full pay!")
+	R.GrabFX:FireAllClients(player, site.mouth and site.mouth.Position or V(0, 4, 0), "crush")
+	npcReact(site, "cheer", 3, "crush")
+	stateToMembers(site)
+end)
+-- wave 4: BIG concurrency cap + FIFO queue. QUICK is never capped;
+-- taking a QUICK route (or RETURN) cancels a queued BIG request.
+local startJob -- fwd
+local function removeFromBigQueue(player)
+	for i = #bigQueue, 1, -1 do if bigQueue[i].player == player then table.remove(bigQueue, i); return true end end
+	return false
+end
+local function promoteBigQueue()
+	while bigSiteCount() < CONFIG.MaxConcurrentBigSites and #bigQueue > 0 do
+		local q = table.remove(bigQueue, 1)
+		local d = playerData[q.player]
+		local def = JOBS[q.jobId]
+		if d and def and not d.site and d.level >= def.level then
+			toast(q.player, "A BIG crew slot opened - " .. def.title .. " is yours. Heading out!")
+			if startJob(q.player, def) then
+				for i, w in ipairs(bigQueue) do
+					toast(w.player, string.format("BIG queue: you are #%d of %d waiting.", i, #bigQueue))
+				end
+				return
+			end
+		end
+		-- stale entry (left / already on a route / level changed): drop, try next
+	end
+end
+startJob = function(player, def)
+	local d = playerData[player]
+	if not d or d.site then return false end
+	if vehicle.byPlayer[player] then
+		toast(player, "Exit the crew truck first, then take a route.")
+		return false
+	end
+	local site = buildSite(player, def, d.saved[def.id])
+	if not site then toast(player, "All crew slots are busy - try again in a moment.") return false end
+	d.site = site
+	activeSites[player] = site
+	if coopEnabled() then coopInit(site) end
+	teleport(player, V(site.ox + def.spawn[1], 4, site.oz + def.spawn[2]))
+	applySpeed(player)
+	local pct = sitePct(site)
+	if pct > 0 then
+		local acc = site.attempts > 0 and (site.correct / site.attempts * 100) or 100
+		toast(player, string.format("Resuming %s at %.1f%% clean - %d items left, %.0f%% accuracy. RETURN saves, FINISH unlocks at %d%%.",
+			def.title, pct, site.total - site.collectedCount, acc, CONFIG.FinishMinPct))
+		if def.tier == "big" and site.crushed then
+			toast(player, "Compactor bale is already crushed - finish for full pay.")
+		elseif def.tier == "big" and site.finaleDone >= CONFIG.FinaleLoads then
+			toast(player, "Hopper is full from before - click the glowing red lever to crush!")
+		elseif def.tier == "big" and pct >= CONFIG.FinaleAtPct and site.finaleDone < CONFIG.FinaleLoads then
+			spawnFinaleLoads(site)
+			if site.finaleDone > 0 then
+				toast(player, string.format("Finale resumed: %d/%d loads already in the hopper.", site.finaleDone, CONFIG.FinaleLoads))
+			end
+		end
+	else
+		toast(player, def.title .. ": CLICK trash with your mouse to grab it, then CLICK the right bin!")
+		if markSeen(player, "firstJob") then
+			toast(player, "First route: the carried card (bottom) names the bin while you learn. RETURN saves progress any time.")
+		end
+	end
+	sendState(player)
+	return true
+end
+R.TakeJob.OnServerEvent:Connect(function(player, jobId)
+	if not remoteGate(player, "take", 0.8) then return end
+	local d = playerData[player]
+	local def = JOBS[jobId]
+	if not d then return end
+	if not def then toast(player, "That route does not exist - pick one from JOBS.") return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then take a route.") return end
+	if d.site then toast(player, "Finish or RETURN from your current route first.") return end
+	if d.level < def.level then
+		toast(player, def.title .. " needs level " .. def.level .. ". Finish easier routes first!")
+		return
+	end
+	if def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites then
+		local pos = queuePosOf(player)
+		if pos then
+			bigQueue[pos].jobId = def.id -- re-pick updates the queued route, keeps place
+			toast(player, string.format("BIG crews are full (%d/%d). You are #%d in queue for %s - QUICK routes are open now (taking one leaves the queue), RETURN cancels.",
+				CONFIG.MaxConcurrentBigSites, CONFIG.MaxConcurrentBigSites, pos, def.title))
+		elseif #bigQueue >= CONFIG.MaxBigQueue then
+			toast(player, "BIG crews and the queue are full right now - run a QUICK route and try BIG again shortly.")
+		else
+			table.insert(bigQueue, { player = player, jobId = def.id })
+			toast(player, string.format("BIG crews are full (%d/%d) - queued #%d for %s. You will head out automatically when a crew finishes. QUICK routes are open now (taking one leaves the queue).",
+				CONFIG.MaxConcurrentBigSites, CONFIG.MaxConcurrentBigSites, #bigQueue, def.title))
+		end
+		sendState(player)
+		return
+	end
+	if def.tier == "quick" and removeFromBigQueue(player) then
+		toast(player, "Left the BIG queue - QUICK route it is.")
+	end
+	startJob(player, def)
+end)
+leaveSite = function(player, finished, pay)
+	local d = playerData[player]
+	local site = d and d.site
+	if not site then return end
+	if coopLeave and (site.player ~= player or #siteMembers(site) > 1) then
+		coopLeave(player, finished)
+		return
+	end
+	dropCarried(player, true)
+	if finished then
+		d.saved[site.def.id] = nil
+	else
+		local idx = {}
+		for _, e in ipairs(site.items) do if e.state == "gone" then table.insert(idx, e.index) end end
+		d.saved[site.def.id] = { collected = idx, correct = site.correct,
+			attempts = site.attempts, finaleDone = site.finaleDone, crushed = site.crushed == true,
+			goldenIndex = site.goldenIndex, goldenClaimed = site.goldenClaimed == true }
+	end
+	local wasBig = site.def.tier == "big"
+	teardownSite(site)
+	d.site = nil
+	activeSites[player] = nil
+	teleport(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z))
+	applySpeed(player)
+	saveData(player)
+	sendState(player)
+	if wasBig then promoteBigQueue() end -- wave 4: freed BIG slot goes to queue head
+end
+
+---------------------------------------------------------------- CO-OP
+-- Shared-site leave/promote/finish + invite/respond. Flag OFF: invites
+-- are refused and every site has exactly one member, so leaveSite
+-- never routes here and solo flow is unchanged.
+coopLeave = function(player, finished)
+	local d = playerData[player]
+	local site = d and d.site
+	if not site then return end
+	local members = siteMembers(site)
+	if finished and site.player == player then
+		-- owner sign-off: tear down ONCE, everyone back to the depot
+		for _, m in ipairs(members) do
+			local md = playerData[m]
+			if md then
+				dropCarried(m, true)
+				md.saved[site.def.id] = nil
+				md.coopStash = nil
+				md.site = nil
+			end
+			activeSites[m] = nil
+		end
+		local wasBig = site.def.tier == "big"
+		teardownSite(site)
+		for _, m in ipairs(members) do
+			teleport(m, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z))
+			applySpeed(m)
+			saveData(m)
+			sendState(m)
+		end
+		if wasBig then promoteBigQueue() end
+		return
+	end
+	-- unfinished leave (partner detach, or owner leaves -> promote)
+	dropCarried(player, true)
+	coopRelay(site, "left", nil, player)
+	coopFlush(site)
+	site.members[player] = nil
+	activeSites[player] = nil
+	d.site = nil
+	if site.player == player then
+		-- promote the partner; shared progress becomes theirs to save,
+		-- the leaver's saved copy is cleared (no duplicate progress)
+		local partner = nil
+		for _, m in ipairs(members) do if m ~= player then partner = m end end
+		d.saved[site.def.id] = nil
+		if partner then
+			site.player = partner
+			local pd = playerData[partner]
+			if pd then pd.coopStash = nil end
+			toast(partner, player.Name .. " left - you are crew lead now. "
+				.. "Progress saves under you; FINISH is yours to call.")
+			sendState(partner)
+		end
+	else
+		-- partner detach: restore their own pre-join saved copy
+		if d.coopStash then
+			d.saved[site.def.id] = d.coopStash.saved
+			d.coopStash = nil
+		end
+		if site.player and playerData[site.player] then
+			toast(site.player, player.Name .. " left the crew. The route is yours again.")
+			sendState(site.player)
+		end
+	end
+	teleport(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z))
+	applySpeed(player)
+	saveData(player)
+	sendState(player)
+end
+-- Round 7 invite validation. Named target REQUIRED (the roster picker
+-- is the UI; no blind first-eligible auto-pick). Anti-spam layers:
+-- 5s invite gate, one outgoing invite per lead, one pending invite
+-- per target, 20s pair cooldown after a decline, 45s expiry sweep
+-- that notifies both sides and refreshes both HUDs.
+local function coopExpireSweep(target, inv)
+	task.spawn(function()
+		while os.clock() < inv.expires do
+			task.wait(math.min(5, inv.expires - os.clock()))
+		end
+		if coopInvites[target] == inv then
+			coopInvites[target] = nil
+			if playerData[target] then
+				toast(target, "That crew invite expired.")
+				sendState(target)
+			end
+			if playerData[inv.from] then
+				toast(inv.from, target.Name .. " did not answer the crew invite (expired).")
+				sendState(inv.from)
+			end
+		end
+	end)
+end
+R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
+	if not coopEnabled() then
+		if remoteGate(player, "coopInvite", 3) then
+			toast(player, "Co-op is switched off right now - routes are solo.")
+		end
+		return
+	end
+	if not remoteGate(player, "coopInvite", CONFIG.Coop.InviteCooldown) then return end
+	local d = playerData[player]
+	if not d or not d.site or d.site.player ~= player then
+		toast(player, "Take a route first - the crew lead invites from the site.")
+		return
+	end
+	local site = d.site
+	if site.finishing then toast(player, "This route is wrapping up - invite on the next one.") return end
+	if #siteMembers(site) >= CONFIG.Coop.MaxCrew then
+		toast(player, "Crew is full (" .. CONFIG.Coop.MaxCrew .. ").")
+		return
+	end
+	if type(targetName) ~= "string" or #targetName == 0 or #targetName > 40 then
+		toast(player, "Pick a player from the CREW roster to invite.")
+		return
+	end
+	if targetName == player.Name then
+		toast(player, "You cannot invite yourself - you are already crew lead.")
+		return
+	end
+	local target = nil
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Name == targetName then target = p end
+	end
+	if not target then toast(player, "No player named " .. targetName .. " here.") return end
+	local td = playerData[target]
+	if not td then toast(player, target.Name .. " is still joining - try again in a moment.") return end
+	if td.site then toast(player, target.Name .. " is already on a route.") return end
+	if vehicle.byPlayer[target] then toast(player, target.Name .. " is in the crew truck - ask again once they hop out.") return end
+	if td.level < site.def.level then
+		toast(player, target.Name .. " needs level " .. site.def.level .. " for this route.")
+		return
+	end
+	local existing = coopInvites[target]
+	if existing and os.clock() < existing.expires then
+		toast(player, target.Name .. " already has a crew invite pending.")
+		return
+	end
+	for _, oinv in pairs(coopInvites) do
+		if oinv.from == player and os.clock() < oinv.expires then
+			toast(player, "You already have an invite out - cancel it first (CREW panel).")
+			return
+		end
+	end
+	local declines = coopDeclines[target]
+	if declines and (declines[player] or 0) > os.clock() then
+		toast(player, target.Name .. " declined recently - give them "
+			.. math.ceil(declines[player] - os.clock()) .. "s before re-inviting.")
+		return
+	end
+	local inv = { from = player, site = site,
+		expires = os.clock() + CONFIG.Coop.InviteExpireSeconds }
+	coopInvites[target] = inv
+	coopExpireSweep(target, inv)
+	toast(player, "Crew invite sent to " .. target.Name .. " for " .. site.def.title .. ".")
+	toast(target, player.Name .. " invites you to crew " .. site.def.title
+		.. " - pay splits equally. ACCEPT or DECLINE (" .. CONFIG.Coop.InviteExpireSeconds .. "s).")
+	sendState(target)
+	sendState(player)
+end)
+R.CoopCancel.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "coopCancel", 1) then return end
+	for target, inv in pairs(coopInvites) do
+		if inv.from == player then
+			coopInvites[target] = nil
+			toast(player, "Crew invite to " .. target.Name .. " cancelled.")
+			if playerData[target] then
+				toast(target, player.Name .. " cancelled the crew invite.")
+				sendState(target)
+			end
+			sendState(player)
+			return
+		end
+	end
+	toast(player, "No outgoing crew invite to cancel.")
+end)
+R.CoopLeave.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "coopLeave", 1) then return end
+	if not coopEnabled() then
+		toast(player, "Co-op is switched off - this route is solo (RETURN saves progress).")
+		return
+	end
+	local d = playerData[player]
+	if not d or not d.site then toast(player, "You are not on a crew route.") return end
+	if #siteMembers(d.site) <= 1 then
+		toast(player, "Solo crew - RETURN saves your progress and heads to the depot.")
+		return
+	end
+	-- partner detach / owner promotes partner (existing coopLeave)
+	toast(player, "Leaving the crew - heading back to the depot.")
+	coopLeave(player, false)
+end)
+R.CoopRespond.OnServerEvent:Connect(function(player, accept)
+	if not remoteGate(player, "coopRespond", 0.8) then return end
+	if type(accept) ~= "boolean" then
+		toast(player, "Use ACCEPT or DECLINE on the crew invite.")
+		return
+	end
+	local inv = coopInvites[player]
+	if not inv then
+		toast(player, "No crew invite pending.")
+		sendState(player)
+		return
+	end
+	coopInvites[player] = nil -- one-shot either way
+	if os.clock() >= inv.expires then
+		toast(player, "That crew invite expired - ask for a fresh one.")
+		if playerData[inv.from] then sendState(inv.from) end
+		sendState(player)
+		return
+	end
+	local owner, site = inv.from, inv.site
+	if accept ~= true then
+		coopDeclines[player] = coopDeclines[player] or {}
+		coopDeclines[player][owner] = os.clock() + CONFIG.Coop.DeclineCooldown
+		toast(player, "Invite declined.")
+		if playerData[owner] then
+			toast(owner, player.Name .. " declined the crew invite.")
+			sendState(owner)
+		end
+		sendState(player)
+		return
+	end
+	if site.finishing then
+		toast(player, "That crew just finished - ask for a fresh invite.")
+		sendState(player)
+		return
+	end
+	local d, od = playerData[player], playerData[owner]
+	if not coopEnabled() or not d or not od or od.site ~= site
+		or site.player ~= owner or activeSites[owner] ~= site then
+		toast(player, "That crew is gone - the route already ended.")
+		sendState(player)
+		return
+	end
+	if d.site then toast(player, "Finish or RETURN from your current route first.") sendState(player) return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then join.") sendState(player) return end
+	if d.level < site.def.level then
+		toast(player, "This route needs level " .. site.def.level .. ".")
+		sendState(player)
+		return
+	end
+	if #siteMembers(site) >= CONFIG.Coop.MaxCrew then
+		toast(player, "That crew just filled up.")
+		sendState(player)
+		return
+	end
+	coopInit(site)
+	d.coopStash = { saved = d.saved[site.def.id] }
+	d.site = site
+	activeSites[player] = site
+	site.members[player] = true
+	removeFromBigQueue(player)
+	teleport(player, V(site.ox + site.def.spawn[1] + 4, 4, site.oz + site.def.spawn[2] + 4))
+	applySpeed(player)
+	-- late-join sync: checkpoint snapshot + bounded event log after it
+	R.CoopItemBatch:FireClient(player, {
+		snapshot = site.coopSnapshot, snapshotSeq = site.coopSnapshotSeq,
+		log = site.coopLog, seq = site.coopSeq })
+	coopRelay(site, "joined", nil, player)
+	toast(player, "Crewing " .. site.def.title .. " with " .. owner.Name
+		.. " - shared progress, pay splits equally, crew lead calls FINISH.")
+	toast(owner, player.Name .. " joined your crew!")
+	stateToMembers(site)
+end)
+
+R.LeaveJob.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "leave", 0.8) then return end
+	local d = playerData[player]
+	if d and not d.site and removeFromBigQueue(player) then
+		toast(player, "Left the BIG queue. Pick any route from JOBS.")
+		sendState(player)
+		return
+	end
+	if d and not d.site then toast(player, "You are already at the depot.") return end
+	if d and d.site then
+		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
+		leaveSite(player, false)
+	end
+end)
+R.FinishJob.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "finish", 0.8) then return end
+	local d = playerData[player]
+	if not d then return end
+	if not d.site then toast(player, "Take a job from JOBS first.") return end
+	local site = d.site
+	if site.finishing then return end -- round 6: double-finish cannot double-pay
+	if site.player ~= player then
+		toast(player, "Crew lead " .. site.player.Name .. " calls FINISH - keep sorting, pay splits equally.")
+		return
+	end
+	local pct = sitePct(site)
+	if pct < CONFIG.FinishMinPct then
+		toast(player, string.format("Only %.1f%% clean - the crew chief wants at least %d%% before sign-off.",
+			pct, CONFIG.FinishMinPct))
+		return
+	end
+	local accuracy = site.attempts > 0 and site.correct / site.attempts or 1
+	local finaleBonus = 0
+	if site.def.tier == "big" then
+		if site.crushed then finaleBonus = 0.18
+		elseif site.finaleDone >= CONFIG.FinaleLoads then finaleBonus = 0.08 end
+	end
+	local cleanMult = 0.55 + 0.45 * (pct / 100)
+	local accMult = 0.7 + 0.3 * accuracy
+	local pay = math.floor(site.def.pay * cleanMult * accMult * (1 + finaleBonus))
+	local tip = 0
+	if pct >= 99 and accuracy >= 0.95 then tip = math.floor(site.def.pay * 0.15) end
+	-- Round 5 co-op: total pay is unchanged, split EQUALLY among crew
+	-- present (remainder to the crew lead so shares sum exactly).
+	-- Solo: one member, share == total, identical to before.
+	site.finishing = true -- locked before any coins move
+	local members = siteMembers(site)
+	local totalPay = pay + tip
+	local share = math.floor(totalPay / #members)
+	local remainder = totalPay - share * #members
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			-- prestige bonus applies per member on their equal share
+			local myPay = math.floor((share + (m == player and remainder or 0))
+				* prestigeMult(md))
+			md.coins += myPay
+			md.jobsDone += 1
+			recordContractJob(m)
+			-- Round 4 late game: crew ranks with one-time bonuses
+			local rankInfo = ({ [1] = { "Crew", 50 }, [3] = { "Regular", 100 },
+				[6] = { "Pro", 200 }, [10] = { "Veteran", 350 },
+				[16] = { "Foreman", 600 }, [25] = { "Depot Legend", 1000 },
+				[40] = { "Clean Sweep", 1750 }, [60] = { "City Keeper", 3000 },
+				[100] = { "Spotless", 6000 } })[md.jobsDone]
+			if rankInfo then
+				md.coins += rankInfo[2]
+				task.delay(1.2, function()
+					if playerData[m] == md then
+						toast(m, string.format("RANK UP: %s! +%d bonus coins. Crew goals board is in the dispatch office.",
+							rankInfo[1], rankInfo[2]))
+					end
+				end)
+			end
+			gainXP(m, site.def.tier == "big" and 120 or 35)
+			if m == player then
+				toast(m, string.format("%s signed off! %.1f%% clean, %.0f%% sorting accuracy. Pay %d coins%s.",
+					site.def.title, pct, accuracy * 100, pay,
+					tip > 0 and (" + " .. tip .. " tip") or ""))
+				if #members > 1 then
+					toast(m, string.format("Crew split: %d coins to you (equal split of %d).", myPay, totalPay))
+				end
+			else
+				toast(m, string.format("%s signed off! %.1f%% clean. Your equal crew share: %d coins.",
+					site.def.title, pct, myPay))
+			end
+			if markSeen(m, "firstFinish") then
+				toast(m, "Coins banked! GEAR SHOP (hold E at the kiosk): Longer Grabber + Work Boots are the first buys.")
+			else
+				toast(m, "Coins banked! GEAR SHOP (hold E at the kiosk) has upgrades and Golden Grabber Polish.")
+			end
+		end
+	end
+	leaveSite(player, true, pay + tip)
+	npcReact(nil, "cheer", 3)
+	R.GrabFX:FireAllClients(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z), "finish")
+end)
+
+do -- scoped: register budget
+local function workerAction(player, action, id, role)
+	local d = playerData[player]; if not d then return end
+	if tick() - (d.lastWorkerAt or 0) < 0.35 then return end
+	d.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	d.workers = d.workers or {}
+	local cur = d.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if d.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
+		end
+		d.coins -= def.cost
+		d.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		d.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
+end
+task.spawn(function() -- worker passive net, 1/min, online only
+	while true do
+		task.wait(60)
+		for player, d in pairs(playerData) do
+			local total = 0
+			for _, def in ipairs(WORKERS) do
+				local w = d.workers and d.workers[def.id]
+				if w and w.hired then total += workerNet(def, w.role) end
+			end
+			if total > 0 then
+				d.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
+end
+R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
+	if not remoteGate(player, "buy", 0.35) then return end
+	local d = playerData[player]
+	if not d then return end
+	local u = type(id) == "string" and UPGRADES[id] or nil -- UPGRADES[NaN] throws
+	if not u then toast(player, "That gear does not exist.") return end
+	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then shop.") return end
+	if d.site then toast(player, "Gear shop is back at the depot hub.") return end
+	local hrp = hrpOf(player)
+	if hrp then
+		local dx, dz = hrp.Position.X - HUB_SHOP.x, hrp.Position.Z - HUB_SHOP.z
+		if dx * dx + dz * dz > 60 * 60 then toast(player, "Walk to the gear shop kiosk to buy.") return end
+	end
+	local tier = d.upgrades[id] or 0
+	local price = u.prices[tier + 1]
+	if not price then toast(player, u.label .. " is already maxed.") return end
+	if d.coins < price then toast(player, "Need " .. price .. " coins for " .. u.label .. ".") return end
+	d.coins -= price
+	d.upgrades[id] = tier + 1
+	applySpeed(player)
+	buildClaw(player)
+	toast(player, u.label .. " upgraded to tier " .. (tier + 1) .. "!")
+	saveData(player)
+	sendState(pl
