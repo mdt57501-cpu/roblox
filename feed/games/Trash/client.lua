@@ -972,9 +972,17 @@ local function makePanel(title)
 	p.Position = UDim2.new(0.5, 0, 0.5, 0)
 	p.Visible = false
 	-- workb: striped shop-awning header + white outline
+	-- CrewA UI detail: stripe color derived from the panel's own
+	-- title, so each panel header reads differently.
+	local seed = 0
+	for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
+	local awningCols = { Color3.fromRGB(22, 170, 100), Color3.fromRGB(240, 176, 32),
+		Color3.fromRGB(0, 150, 190), Color3.fromRGB(226, 92, 52),
+		Color3.fromRGB(130, 90, 200), Color3.fromRGB(64, 180, 90) }
+	local awningC = awningCols[seed % #awningCols + 1]
 	for i = 0, 15 do
 		local strip = frame(p, 40, 20, i * 40, 0,
-			i % 2 == 0 and Color3.fromRGB(22, 170, 100) or Color3.fromRGB(255, 240, 214), 0)
+			i % 2 == 0 and awningC or Color3.fromRGB(255, 240, 214), 0)
 		strip.ZIndex = 2
 	end
 	pcall(function()

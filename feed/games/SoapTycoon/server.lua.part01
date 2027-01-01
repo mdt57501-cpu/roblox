@@ -1,4 +1,74 @@
--- arm verb cycle
+) end
+		sendState(player)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter, player.Character) end -- already spawned (catch-up join)
+	task.delay(1, function() sendState(player)
+		toast(player,"Welcome! Hand-make soap: MIX the bowl, POUR the mold, CUT bars, SELL.") end)
+end
+Players.PlayerAdded:Connect(plots.onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(plots.onPlayerAdded, player) end
+Players.PlayerRemoving:Connect(function(player)
+	if plots.joiningPlayers[player] then plots.joiningPlayers[player] = "left" end
+	save(player, true)
+	local plot = plotOf(player)
+	if plot then plot.owner=nil; refreshPlot(plot) end
+	data[player]=nil
+end)
+
+-- auto production + conveyor + NPC bob + autosave
+task.spawn(function()
+	local acc = {}
+	while true do
+		task.wait(0.25)
+		for player, st in pairs(data) do
+			local rate = autoRate(st)
+			if rate > 0 and st.bars < storageCap(st) then
+				acc[player] = (acc[player] or 0) + rate*0.25
+				if acc[player] >= 1 then
+					local add = math.floor(acc[player]); acc[player] = acc[player]-add
+					st.bars = math.min(storageCap(st), st.bars+add)
+					sendState(player)
+				end
+			end
+		end
+		for _,plot in ipairs(plots) do
+			-- belt bars ONLY when conveyor owned (loop used to un-hide
+			-- them floating over the yard before the belt existed)
+			local active = plot.owner and data[plot.owner] and data[plot.owner].owned.conveyor
+				and (autoRate(data[plot.owner])>0 or data[plot.owner].bars>0)
+			for i,pair in ipairs(plot.beltBars) do
+				local b, sw = pair[1], pair[2]
+				b.Transparency = active and 0 or 1
+				sw.Transparency = active and 0 or 1
+				if active then
+					local z = b.Position.Z + 1.1
+					if z > 28 then z = -2 end
+					b.Position = Vector3.new(plot.ox, 3.6, z)
+					sw.Position = Vector3.new(plot.ox, 4.12, z)
+				end
+				local _=i
+			end
+			-- Workers stand AT owned stations doing the verb (arm chop/stir),
+			-- not bobbing in a row. Anchor per worker, owned-filtered.
+			local wst = plot.owner and data[plot.owner]
+			local anchors = {}
+			if wst then
+				-- {station, anchorX, anchorZ, faceX, faceZ}: worker FACES the
+				-- station it works (built facing +Z; rig rotated per anchor)
+				local cand = { {"press",5.5,-8,0,-8}, {"conveyor",6,14,0,14},
+					{"mixer",-24,-11,-24,-18}, {"mold",24,-11,24,-18},
+					{"pack",-24,-28,-24,-34}, {"store",8,27,0,32},
+					{"scent",-24,14,-24,8} }
+				for _,c in ipairs(cand) do if wst.owned[c[1]] then anchors[#anchors+1]=c end end
+				if #anchors == 0 then anchors = { {"conveyor",6,14,0,14} } end
+			end
+			for wi,m in ipairs(plot.workerModels) do
+				local ph = m:GetAttribute("Phase") or 0
+				local a = anchors[((wi-1) % math.max(#anchors,1)) + 1]
+				if a and wst and wst.workers >= wi then
+					local ax, az = plot.ox + a[2] + math.floor((wi-1)/math.max(#anchors,1))*3, a[3]
+					local chop = math.sin(os.clock()*4.2+ph) -- arm verb cycle
 					local bob = math.abs(math.sin(os.clock()*4.2+ph))*0.12
 					-- facing: built +Z; yaw so +Z points anchor -> station
 					local yaw = math.atan2((plot.ox + a[4]) - ax, a[5] - az)

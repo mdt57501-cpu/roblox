@@ -1,4 +1,41 @@
-		S("Extras", { 125, 2.6, -49.6 }, 6.6, 4.6, "south", W.shed, 1.5),
+162, 1.05, 91.6 }, 23, 0.9, "north", W.backWall, 1.3),
+			S("Backyard", { 162, 1.05, 104.4 }, 23, 0.9, "south", W.backWall, 1.3),
+			S("Backyard", { 149.8, 1.05, 98 }, 13, 0.9, "west", W.backWall, 1.3),
+			S("Backyard", { 174.2, 1.05, 98 }, 13, 0.9, "east", W.backWall, 1.3),
+			-- fence outside faces + sidewalk/curb in front of the estate
+			S("Backyard", { 145, 2.8, 112.3 }, 68, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 182.3, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
+			S("Sides", { 107.7, 2.8, 90 }, 44, 4.4, "west", W.fence, 2.25),
+			S("Front", { 143, 0.52, 16.5 }, 29, 5.2, "up", W.walk, 2.25),
+			S("Front", { 172, 0.52, 16.5 }, 19.6, 5.2, "up", W.walk, 2.25),
+			S("Front", { 143, 0.8, 12.6 }, 29, 1.1, "up", W.walk, 1.3),
+			S("Front", { 172, 0.8, 12.6 }, 19.6, 1.1, "up", W.walk, 1.3),
+			S("Extras", { 151, 1.2, 22.6 }, 12, 1.4, "north", W.backWall, 1.3),
+			-- v9 conservatory floor + carriage bay floor (interiors)
+			S("Extras", { 163, 0.95, 82 }, 13.5, 11.5, "up", W.patio, 1.9),
+			S("Extras", { 110, 0.72, 50 }, 11.5, 11.5, "up", W.drive, 1.9),
+			-- roof slopes + gables + garage roof (estate scaffold roof prompt)
+			S("Roofline", { 150, 25.8, 52.1 }, 38, 12, "up", W.roof, 2.25, { deg = -28.5, upZ = 1 }),
+			S("Roofline", { 150, 25.8, 67.9 }, 38, 12, "up", W.roof, 2.25, { deg = 28.5, upZ = -1 }),
+			S("Roofline", { 170.3, 22.8, 60 }, 17, 3.6, "east", W.upper, 1.8),
+			S("Roofline", { 129.7, 22.8, 60 }, 17, 3.6, "west", W.upper, 1.8),
+			S("Sides", { 121.5, 12.05, 59 }, 16, 24, "up", W.roof, 2.25),
+		} },
+	{ id = "storefront_plaza", tier = "big", name = "Maple Mart Plaza", level = 9, pay = 7200, gearFactor = 1.28,
+		sizeLabel = "Plaza", signPos = { 126, -18 }, signYaw = 180,
+		bonusText = "Manager bonus: get the Extras (dumpsters, crates, cart corral, menu board, fascia, stockroom bay) 80% clean for +15% pay!",
+		surfaces = {
+			S("Front", { 152, 6, -43.6 }, 40, 10, "south", W.garageDoor, 2.25),
+			S("Front", { 152, 0.36, -28 }, 57, 27, "up", W.drive, 2.25),
+			S("Front", { 152, 11.65, -41.2 }, 42, 4.6, "up", W.upper, 1.9),
+			S("Sides", { 174.3, 7, -58 }, 26, 12, "east", W.sideWall, 2.25),
+			S("Sides", { 129.7, 7, -58 }, 26, 12, "west", W.sideWall, 2.25),
+			S("Sides", { 181, 0.42, -56 }, 11.5, 42, "up", W.drive, 2.25),
+			S("Sides", { 125, 0.46, -56 }, 13.5, 18.5, "up", W.drive, 2.25),
+			S("Backyard", { 152, 7, -72.3 }, 40, 12, "north", W.backWall, 2.25),
+			S("Backyard", { 152, 0.42, -78 }, 57, 11.5, "up", W.flat, 2.25),
+			S("Backyard", { 140, 5.6, -72.6 }, 6.6, 7.2, "north", W.garageDoor, 1.7),
+			S("Extras", { 125, 2.6, -49.6 }, 6.6, 4.6, "south", W.shed, 1.5),
 			S("Extras", { 125, 2.6, -57.7 }, 6.6, 4.6, "south", W.shed, 1.5),
 			S("Extras", { 176.5, 0.36, -50 }, 5, 5, "up", W.drive, 1.4),
 			S("Extras", { 172, 0.36, -32.6 }, 7, 11, "up", W.flat, 1.7),
@@ -1785,51 +1822,3 @@ local function giveTool(player)
 		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
 			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
 			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
-		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
-			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
-		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
-			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
-		tipZ = -2.75 - barrelLen
-	else -- fan: flat wide wedge tip (fan spray reads from the shape)
-		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
-			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
-		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
-			CFrame.new(0, 1.25, -2.25 - barrelLen),
-			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
-		fan.Shape = Enum.PartType.Block
-		tipZ = -2.7 - barrelLen
-	end
-	-- THE origin: client stream + particles start exactly here
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "NozzleTip"
-	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
-	tipAtt.Parent = handle
-	local inletAtt = Instance.new("Attachment")
-	inletAtt.Name = "HoseInlet"
-	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
-	inletAtt.Parent = handle
-	if tier >= 2 then -- side pressure tanks appear from tier 2
-		for _, sx in ipairs({ -0.78, 0.78 }) do
-			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
-				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
-			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
-				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
-		end
-	end
-	if tier >= 4 then -- gold crown ring on the max pump
-		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
-			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
-	end
-	-- hose coil on the body grows/recolors with hose tier (the live
-	-- hose to the backpack tank is drawn client-side, sagging)
-	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
-		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
-	for i = 0, 1 + d.tiers.hose do
-		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
-			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),

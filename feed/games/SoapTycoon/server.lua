@@ -678,6 +678,11 @@ local function buildPlot(idx)
 	plot.knife = box(hg,"KnifeBlade",0.25,1.1,3.6,ox+8.6,4.6,-2,PAL.metal,Enum.Material.Metal,{action="cut"})
 	box(hg,"KnifeHandle",0.6,0.6,2.2,ox+8.6,5.4,-2,PAL.coral,Enum.Material.Wood,{action="cut"})
 	sign(hg,"3 CUT",6.4,1.9,ox+5,9.9,-3.4,PAL.coral,PAL.white)
+	-- Crew-C hand texture: bowl foam, mold swirls, loaf stamp, crumbs.
+	for i=1,7 do ball(hg,"MixFoam",0.55+(i%3)*0.2,ox-12.5+math.sin(i*2.3)*1.5,5.95,-2+math.cos(i*2.3)*1.5,C(235,252,255),Enum.Material.Glass,{transparency=0.25,action="mix"}) end
+	plot.moldSwirls={} for i=1,3 do plot.moldSwirls[i]=box(hg,"MoldSwirl",5.4,0.22,0.85,ox-4,4.95,-3.3+i*1.3,({PAL.white,PAL.soapB,PAL.soapC})[i],Enum.Material.SmoothPlastic,{action="pour",transparency=1,yaw=(i%2==0) and 7 or -7}) end
+	plot.loafStamp=box(hg,"LoafStamp",3.2,0.3,1.9,ox+5,5.75,-2,PAL.pink,Enum.Material.SmoothPlastic,{action="cut",transparency=1})
+	for i=1,6 do ball(hg,"CutCrumb",0.34+(i%3)*0.12,ox+2.8+i*0.85,4.35,-0.2+((i%2)*0.9),PAL.soapC,Enum.Material.SmoothPlastic,{action="cut"}) end
 	crate(hg,ox+11,1.6,2,3.2,PAL.sunny); soapStack(hg,ox+11,3.3,2,3)
 	-- bench furniture detail: back board + shelf + hanging tools + drawers
 	box(hg,"BenchBackBoard",15,4.6,0.55,ox-8,6.4,-5.6,PAL.darkwood,Enum.Material.WoodPlanks,{collide=true})
@@ -749,8 +754,7 @@ local function buildPlot(idx)
 	box(hg,"RegisterScreen",2.6,1.7,0.4,ox+4.6,6.6,31.6,PAL.mint,Enum.Material.Neon,{action="sell",pitch=-14})
 	for r=1,3 do for cix=1,4 do box(hg,"RegisterKey",0.5,0.28,0.5,ox+3.7+cix*0.62,5.95,29.9+r*0.55,
 		({PAL.sunny,PAL.pink,PAL.sky,PAL.white})[((r+cix)%4)+1],Enum.Material.SmoothPlastic,{action="sell"}) end end
-	sign(hg,"SOAP $8",6,1.8,ox-5.2,6.4,33.2,PAL.sunny,PAL.navy)
-	box(hg,"PricePost",0.4,6.4,0.4,ox-5.2,3.2,33.2,PAL.darkwood,Enum.Material.Wood)
+	-- Crew-C: static SOAP $8 board removed (stale after value upgrades; stats pill is live).
 	for _,dx in ipairs({-7,7}) do
 		cyl(hg,"QueuePost",0.32,4.2,ox+dx,2.1,36.5,PAL.sunny,Enum.Material.Metal,{roll=0,collide=true})
 		ball(hg,"QueueBall",0.85,ox+dx,4.5,36.5,PAL.coral,Enum.Material.Metal)
@@ -903,7 +907,17 @@ local function buildPlot(idx)
 	ball(press,"PressLeverKnob",1,ox-7.7,7.8,-4.6,PAL.coral,Enum.Material.SmoothPlastic)
 	box(press,"PressHazard",11.4,0.9,11.4,ox,0.45,-8,PAL.sunny,Enum.Material.SmoothPlastic)
 	for i=1,6 do box(press,"PressHazardStripe",1.4,0.95,11.5,ox-4.6+i*1.85,0.46,-8,PAL.dark,Enum.Material.SmoothPlastic,{yaw=24}) end
-	sign(press,"CLICK! SOAP PRESS",17,3,ox,17,-8,PAL.coral,PAL.white)
+	-- Crew-C press detail: crank spokes/grip, guide rods, mold
+	-- cavities, stamped bar + bubbles, oil can.
+	for i=1,4 do box(press,"PressWheelSpoke",0.35,4.6,0.35,ox+6.2,10,-8,PAL.purple,Enum.Material.Metal,{roll=i*45,action="press"}) end
+	ball(press,"PressCrankGrip",0.85,ox+7.1,12,-8,PAL.coral,Enum.Material.Wood,{action="press"})
+	for _,dx in ipairs({-2.6,2.6}) do cyl(press,"PressGuideRod",0.32,8.5,ox+dx,8.2,-8,PAL.metal,Enum.Material.Metal,{roll=0,action="press"}) end
+	for i=1,3 do box(press,"PressMoldCavity",1.7,0.5,4.6,ox-2.2+i*2.2,3.75,-8,PAL.navy,Enum.Material.SmoothPlastic,{action="press"}) end
+	box(press,"PressBarStamp",2.6,0.28,1.6,ox,5.35,-8,PAL.pink,Enum.Material.SmoothPlastic,{action="press"})
+	for i=1,5 do ball(press,"PressBarBubble",0.42+(i%3)*0.14,ox-2+i*1.05,5.6,-8+((i%2)*1.4-0.7),C(230,252,255),Enum.Material.Glass,{transparency=0.3,action="press"}) end
+	cyl(press,"PressOilCan",0.85,2.1,ox-6.6,3,-11.5,PAL.teal,Enum.Material.Metal,{roll=0})
+	beam(press,"PressOilSpout",ox-6.6,4.1,-11.5,ox-5.7,5,-11.5,0.3,PAL.metal,Enum.Material.Metal)
+	sign(press,"SOAP PRESS",17,3,ox,17,-8,PAL.coral,PAL.white)
 	box(press,"ClickPad_press",13,12,11,ox,6,-8,PAL.white,Enum.Material.SmoothPlastic,{transparency=1,action="press"})
 	plot.pressPos = Vector3.new(ox,4,-8)
 	-- conveyor to sell counter
@@ -919,6 +933,12 @@ local function buildPlot(idx)
 		box(plot.beltGroup,"BeltLeg",0.7,2.2,0.7,ox+dx,1.1,-1+i*7,PAL.dark,Enum.Material.Metal)
 	end end
 	for _,dx in ipairs({-3.8,3.8}) do box(plot.beltGroup,"BeltRail",0.4,0.9,34,ox+dx,3.7,12,PAL.teal,Enum.Material.Metal) end
+	-- Crew-C conveyor detail: chevron belt texture, guide rollers,
+	-- end chute, motor cooling fins.
+	for i=1,10 do box(plot.beltGroup,"BeltChevron",4.6,0.16,0.7,ox,3.08,-1.5+i*3,PAL.teal,Enum.Material.Rubber,{yaw=(i%2==0) and 18 or -18}) end
+	for i=1,6 do for _,dx in ipairs({-3.55,3.55}) do cyl(plot.beltGroup,"BeltGuideRoller",0.42,1.15,ox+dx,3.55,1+i*4.6,PAL.sunny,Enum.Material.Metal,{roll=0}) end end
+	box(plot.beltGroup,"BeltChute",6.4,0.5,5.5,ox,2.5,29.5,PAL.metal,Enum.Material.DiamondPlate,{pitch=22})
+	for i=1,4 do box(plot.beltGroup,"BeltMotorFin",5,0.35,4.9,ox+6.4,0.7+i*0.85,24,PAL.dark,Enum.Material.Metal) end
 	box(plot.beltGroup,"BeltMotor",4.6,3.6,4.6,ox+6.4,1.8,24,PAL.coral,Enum.Material.Metal,{collide=true})
 	cyl(plot.beltGroup,"BeltMotorFan",1.5,0.5,ox+6.4,1.8,21.6,PAL.dark,Enum.Material.Metal,{pitch=90,roll=0})
 	-- sell counter front
@@ -1145,6 +1165,13 @@ local function refreshPlot(plot)
 		local show = rank >= 0 and rank <= 2
 		plot.pads[s.id].Transparency = rank == 0 and 0 or (show and 0.45 or 1)
 		plot.pads[s.id].CanQuery = rank == 0
+		-- Crew-C next-3 read: next pad mint when affordable, sunny
+		-- while saving; +1/+2 previews stay dim ghosts.
+		if rank == 0 then
+			plot.pads[s.id].Color = (st and st.cash >= s.cost) and PAL.mint or PAL.sunny
+		elseif show then
+			plot.pads[s.id].Color = PAL.sunny
+		end
 		if plot.padDecor and plot.padDecor[s.id] then
 			for _,d in ipairs(plot.padDecor[s.id]) do
 				d.Transparency = rank == 0 and 0 or (show and 0.35 or 1); d.CanQuery = false
@@ -1233,7 +1260,7 @@ local function doHand(player, action)
 		if st.mix >= needMix then st.stage="pour"; st.tutorial=math.max(st.tutorial,2); toast(player,"Mixed! Click the MOLD to pour.") end
 	elseif action=="pour" then
 		if st.stage~="pour" then toast(player,"Mix the bowl first!") return end
-		st.stage="cut"; plot.moldFill.Transparency=0; plot.cutLoaf.Transparency=0
+		st.stage="cut"; plot.moldFill.Transparency=0; plot.cutLoaf.Transparency=0; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=0 end; if plot.loafStamp then plot.loafStamp.Transparency=0 end
 		plot.moldFill.Size = Vector3.new(6.2,0.9,4.2) -- poured high, settles
 		task.delay(0.35,function() plot.moldFill.Size = Vector3.new(6.2,0.45,4.2) end)
 		toast(player,"Poured! Click the CUTTING BOARD to cut bars.")
@@ -1248,7 +1275,7 @@ local function doHand(player, action)
 		if st.mix >= needMix + 3 then
 			local gained = st.owned.table and 6 or 4
 			st.bars = math.min(storageCap(st), st.bars+gained); st.pressed = st.pressed+gained
-			st.stage="carry"; st.mix=0; plot.moldFill.Transparency=1; plot.cutLoaf.Transparency=1; plot.mixSoap.Transparency=0.55
+			st.stage="carry"; st.mix=0; plot.moldFill.Transparency=1; plot.cutLoaf.Transparency=1; plot.mixSoap.Transparency=0.55; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=1 end; if plot.loafStamp then plot.loafStamp.Transparency=1 end
 			st.tutorial=math.max(st.tutorial,3)
 			toast(player,"Cut "..gained.." bars! Carry the crate to SELL SOAP.")
 			gainXP(player,st,4)

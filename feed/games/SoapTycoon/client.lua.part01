@@ -1,4 +1,37 @@
- = true
+ldName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+	local function textureFor(names)
+		for _, base in ipairs(names) do
+			local best, bestVer = nil, -1
+			for _, folder in ipairs(RS:GetChildren()) do
+				if folder.Name == "MuseTextures" then
+					for _, child in ipairs(folder:GetChildren()) do
+						local ver = versionOf(child.Name, base)
+						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+							best, bestVer = child.Value, ver
+						end
+					end
+				end
+			end
+			if best then return best end
+		end
+		return nil
+	end
+	local wired, fallbackNoted = {}, {}
+	local function noteFallback(name) -- info once per icon/session
+		if fallbackNoted[name] then return end
+		fallbackNoted[name] = true
+		print("[icons] SoapTycoon drawn fallback (no generated texture yet): " .. name)
+	end
+	local function wire(btn, names)
+		if wired[btn] then return end
+		wired[btn] = true
 		local img = Instance.new("ImageLabel")
 		img.Name = "MuseIcon_" .. names[1]
 		img.AnchorPoint = Vector2.new(0, 0.5)

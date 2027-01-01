@@ -493,9 +493,19 @@ StateR.OnClientEvent:Connect(function(s)
 		else tutL.Text="STEP 4: Carry crate to SELL SOAP!"; actionLbl.Text="SELL!" end
 	else tutL.Text="Grow! Next: "..nextName; actionLbl.Text=s.owned.press and "PRESS!" or "MIX!" end
 	if s.tutorial>=5 and s.stage=="mix" and s.owned.press then tutL.Text="Grow! Next: "..nextName end
-	local prevOwned=true
+	-- Crew-C next-3 shop: owned + next 3 builds (mirrors physical
+	-- pads); later stations hidden, cards reflow. No 11-card wall.
+	local prevOwned=true; local ahead=0; local slot=0
 	for _,st in ipairs(STATIONS) do
 		local r=shopCards[st.id]
+		local isNext = prevOwned and not s.owned[st.id]
+		if isNext then ahead+=1 end
+		local show = s.owned[st.id] or (isNext and ahead<=3)
+		r.card.Visible = show
+		if show then
+			local col=slot%2; local row=math.floor(slot/2); slot+=1
+			r.card.Position=UDim2.new(0.035+col*0.485,0,0.13+row*0.12,0)
+		end
 		if s.owned[st.id] then r.lbl.Text="BUILT"; r.btn.BackgroundColor3=C(120,130,160)
 		elseif not prevOwned then r.lbl.Text="LOCKED"; r.btn.BackgroundColor3=C(150,150,170)
 		elseif s.cash>=st.cost then r.lbl.Text="BUY"; r.btn.BackgroundColor3=C(46,205,110)
@@ -602,10 +612,10 @@ print("[SoapTycoon] client ready")
 		accent2 = {255, 170, 120},
 		objY = 128,
 		railY = 252,
-		tab1 = "MY FACTORY", -- management/tracking; buying happens in BUILD / EXPAND
+		tab1 = "MY FACTORY", -- retired Crew-C (BUILD / EXPAND is the station list)
 		tab2 = "WORKERS",
-		tab3 = "GOALS", -- tracking; claiming happens in the QUESTS panel
-		panelTitle = "MY FACTORY - track builds, hire workers", -- Jan 1: no physical job board; UI only
+		tab3 = "GOALS", -- retired Crew-C (QUESTS panel claims)
+		panelTitle = "WORKERS - hire, assign, fire", -- Crew-C: one list per job
 		panelFoot = "Click a card for stats • ASSIGN cycles a worker's station role • M opens/closes",
 		npcName = "Mina — Soap Maker",
 		npcShort = "Mina",
@@ -618,7 +628,7 @@ print("[SoapTycoon] client ready")
 		crewHint = "WORKERS hires/manages crew. BUILD / EXPAND builds stations.",
 		landmarks = {"NPC", "Worker", "StageMarker"},
 		npcParts = {["NPC"] = true},
-		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; MY FACTORY tracks builds. Now go make bubbles!"}
+		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; Only the next 3 builds show — hand work becomes automation. Now go make bubbles!"}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -774,11 +784,12 @@ print("[SoapTycoon] client ready")
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, "▦", CFG.tab1, GREEN, Color3.fromRGB(120, 255, 170))
-	railBtn(2, "☺", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
-	railBtn(3, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
-	railBtn(4, "…", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
-	railBtn(5, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+	-- Crew-C declutter: no MY FACTORY rail button (duplicated BUILD
+	-- / EXPAND station list). Rail = unique actions only.
+	railBtn(1, "☺", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
+	railBtn(2, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
+	railBtn(3, "…", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
+	railBtn(4, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -833,8 +844,8 @@ print("[SoapTycoon] client ready")
 	txt(panel, CFG.panelTitle, UDim2.fromOffset(420, 34), UDim2.fromOffset(18, 40), 24, INK, Enum.TextXAlignment.Left, 63)
 	local panelClose = btn(panel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(600, 38),
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 18, 64)
-	local tabBtns, curTab = {}, CFG.tab1
-	local tabs = { CFG.tab1, CFG.tab2, CFG.tab3 }
+	local tabBtns, curTab = {}, CFG.tab2 -- Crew-C: workers panel default
+	local tabs = { CFG.tab2 } -- Crew-C: WORKERS only (stations=BUILD, quests=QUESTS)
 	for i, t in ipairs(tabs) do
 		tabBtns[t] = btn(panel, t, UDim2.fromOffset(140, 44), UDim2.fromOffset(18 + (i - 1) * 150, 82),
 			ACCENT, ACCENT2, 16, 64)
@@ -1250,8 +1261,10 @@ print("[SoapTycoon] client ready")
 		if curRow then cardRole.Text = curRow.role end
 	end)
 	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
-	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
+	-- objective card opens BUILD / EXPAND (the one station list)
+	objHit.MouseButton1Click:Connect(function()
+		shopP.Visible = not shopP.Visible; questP.Visible = false; setP.Visible = false
+	end)
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end)
 	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
@@ -1373,8 +1386,19 @@ print("[SoapTycoon] client ready")
 				return 4, 4, "BUY " .. nxt.name .. " $" .. nxt.cost,
 					"Hold E at the glowing pad (or BUILD / EXPAND)", 1
 			end
-			local goal = nxt and ("Next: " .. nxt.name .. " $" .. nxt.cost
-				.. " (have $" .. (state.cash or 0) .. ")") or "Next: Prestige"
+			-- hand -> automation phase + next-3 road ahead
+			local phase = (state.workers or 0) > 0 and "CREW AUTO"
+				or (state.owned and state.owned.conveyor) and "AUTO LINE"
+				or (state.owned and state.owned.press) and "PRESS"
+				or "HAND-MADE"
+			local aheadNames = {}
+			for _, st in ipairs(STATIONS) do
+				if not (state.owned and state.owned[st.id]) and #aheadNames < 3 then
+					aheadNames[#aheadNames + 1] = st.name
+				end
+			end
+			local goal = nxt and (phase .. "  •  Next 3: " .. table.concat(aheadNames, " > ")
+				.. "  ($" .. nxt.cost .. ", have $" .. (state.cash or 0) .. ")") or "Next: Prestige"
 			local sub = goal
 			local frac = clamp(step / 4, 0.05, 1)
 			if state.stage == "mix" then
@@ -1756,37 +1780,4 @@ end)()
 		{ "PRESTIGE", { "UI_SoapBarIcon", "UI_GoalsStarIcon" } },
 		{ "NEXT", { "UI_TalkBubbleIcon" } },
 	}
-	local function versionOf(childName, base)
-		if childName == base then return 0 end
-		if string.sub(childName, 1, #base + 2) == base .. "_v" then
-			local digits = string.sub(childName, #base + 3)
-			if string.match(digits, "^%d+$") then return tonumber(digits) end
-		end
-		return nil
-	end
-	local function textureFor(names)
-		for _, base in ipairs(names) do
-			local best, bestVer = nil, -1
-			for _, folder in ipairs(RS:GetChildren()) do
-				if folder.Name == "MuseTextures" then
-					for _, child in ipairs(folder:GetChildren()) do
-						local ver = versionOf(child.Name, base)
-						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
-							best, bestVer = child.Value, ver
-						end
-					end
-				end
-			end
-			if best then return best end
-		end
-		return nil
-	end
-	local wired, fallbackNoted = {}, {}
-	local function noteFallback(name) -- info once per icon/session
-		if fallbackNoted[name] then return end
-		fallbackNoted[name] = true
-		print("[icons] SoapTycoon drawn fallback (no generated texture yet): " .. name)
-	end
-	local function wire(btn, names)
-		if wired[btn] then return end
-		wired[btn]
+	local function versionOf(chi

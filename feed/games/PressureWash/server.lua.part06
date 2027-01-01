@@ -1,3 +1,52 @@
+
+		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
+			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
+		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
+			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
+		tipZ = -2.75 - barrelLen
+	else -- fan: flat wide wedge tip (fan spray reads from the shape)
+		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
+			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
+		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
+			CFrame.new(0, 1.25, -2.25 - barrelLen),
+			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
+		fan.Shape = Enum.PartType.Block
+		tipZ = -2.7 - barrelLen
+	end
+	-- THE origin: client stream + particles start exactly here
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "NozzleTip"
+	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
+	tipAtt.Parent = handle
+	local inletAtt = Instance.new("Attachment")
+	inletAtt.Name = "HoseInlet"
+	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
+	inletAtt.Parent = handle
+	if tier >= 2 then -- side pressure tanks appear from tier 2
+		for _, sx in ipairs({ -0.78, 0.78 }) do
+			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
+				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
+			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
+				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
+		end
+	end
+	if tier >= 4 then -- gold crown ring on the max pump
+		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
+			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
+	end
+	-- hose coil on the body grows/recolors with hose tier (the live
+	-- hose to the backpack tank is drawn client-side, sagging)
+	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
+		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
+	for i = 0, 1 + d.tiers.hose do
+		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
+			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),
 			hoseColors[d.tiers.hose], Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "HoseCoil")
 	end
 	if tier >= 1 then -- pressure gauge dial + needle
@@ -1906,51 +1955,4 @@ local HOMEOWNER_LINES = {
 	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
 	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
 	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had chrome.", "Showroom fresh. Both of them!" },
-	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radiant, darling.", "The estate has not gleamed like this since '98." },
-	storefront_plaza = { "Inspector comes Monday -- no pressure!", "Lot lines are showing again.", "Customers will think we remodeled.", "Health inspector? Bring him on!" },
-	farm = { "Mind the hens, they mind you.", "Barn's red again under there!", "Silo shines clear to the road.", "Finest-looking farm in the county!" },
-	_quick = { "Mind the flower beds!", "Getting there...", "Wow, look at that shine!", "Nearly perfect!" },
-}
-spawnSiteHomeowner = function(instance)
-	local site = instance.template.site
-	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
-	local person = makePerson("Homeowner_" .. instance.id, look)
-	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
-	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
-	instance.homeownerEntry = entry
-	table.insert(siteHomeowners, entry)
-	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
-	local hint = site.hint
-	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
-		"Talk", "Homeowner", function(player)
-			if toast then toast(player, hint) end
-		end)
-end
-
--- Dog (animated with the walker)
-local dog = { parts = {} }
-do
-	local m = model(world, "NPC_Dog")
-	dog.model = m
-	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
-	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
-	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
-	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
-	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
-	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
-	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
-	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
-		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
-	end
-	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
-end
-
--- Bike for the kid
-local bike = { parts = {} }
-do
-	local m = model(world, "NPC_Bike")
-	bike.model = m
-	local frameC = Color3.fromRGB(220, 60, 60)
-	for _, w in ip
+	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radia

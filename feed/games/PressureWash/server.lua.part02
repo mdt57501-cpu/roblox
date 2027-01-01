@@ -408,10 +408,26 @@ local function buildHubTraining(parent, cx, cz, fz)
 
 	-- WAVE2 D1: training lot second layer -- scoreboard, water cooler,
 	-- clipboard stand, stacked buckets, ladder rack under the pergola.
-	sign(m, cx + 30, 7.6, cz - fz * 24, 16, 3.4, fz == 1 and 180 or 0,
-		"STRIPE SCOREBOARD", "fan wide - jet detail - foam on oil", V9.charcoal, C.white)
-	for _, px in ipairs({ cx + 23.5, cx + 36.5 }) do
-		box(m, px, 2.8, cz - fz * 24, 0.55, 5.6, 0.55, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	-- CrewA declutter: STRIPE SCOREBOARD board removed (stats live
+	-- in the CAREER tab). Footprint is now a modeled stripe demo:
+	-- dirty / foam / clean panels on a low plinth, no text board.
+	box(m, cx + 30, 0.6, cz - fz * 24, 17, 1.2, 3.2, C.concrete,
+		Enum.Material.Concrete, 0, { name = "StripeDemoPlinth", collide = true, shadow = true, tex = "concrete" })
+	for i, panel in ipairs({ { Color3.fromRGB(96, 74, 52), "stucco" },
+		{ Color3.fromRGB(238, 246, 250), "stucco" },
+		{ Color3.fromRGB(196, 224, 238), "marble" } }) do
+		box(m, cx + 24.6 + (i - 1) * 5.4, 4.6, cz - fz * 24, 5.0, 6.8, 0.7,
+			panel[1], Enum.Material.Concrete, 0,
+			{ name = "StripeDemoPanel", collide = true, shadow = true, tex = panel[2] })
+	end
+	for i = 0, 5 do -- foam edge down the middle panel + dirt streaks left
+		P(m, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(cx + 27.9, 2.2 + i * 1.05, cz - fz * 24 + fz * 0.55),
+			C.white, Enum.Material.SmoothPlastic,
+			{ name = "StripeDemoFoam", shape = Enum.PartType.Ball, query = false, transp = 0.18, refl = 0.4 })
+		box(m, cx + 23.2 + (i % 3) * 1.5, 5.4 - (i % 2) * 1.6, cz - fz * 24 + fz * 0.42,
+			0.7, 3.4 - (i % 3) * 0.7, 0.12, Color3.fromRGB(70, 54, 36),
+			Enum.Material.Ground, 0, { name = "StripeDemoStreak", query = false })
 	end
 	P(m, Vector3.new(1.7, 4.6, 1.7), CFrame.new(cx + 36, 2.3, cz + fz * 11),
 		C.white, Enum.Material.SmoothPlastic, { name = "Wave2WaterCooler", shape = Enum.PartType.Cylinder, collide = true })
@@ -1467,18 +1483,4 @@ local function buildFarm()
 	P(f, Vector3.new(6.4, 3.4, 6.4), CFrame.new(bx, 34.6, bz), roofC, Enum.Material.Slate,
 		{ name = "CupolaRoof", mesh = "cone", shadow = true })
 	P(f, Vector3.new(0.22, 3.6, 0.22), CFrame.new(bx, 37.6, bz) * CFrame.Angles(0, 0, math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "VanePole", shape = Enum.PartType.Cylinder })
-	box(f, bx + 1.1, 38.8, bz, 2.6, 0.9, 0.16, C.black, Enum.Material.Metal, 0, { name = "VaneArrow" })
-	-- big sliding doors with white X braces (front)
-	for _, sx in ipairs({ -1, 1 }) do
-		local dx = bx + sx * 6.2
-		box(f, dx, 7, bz - 15.25, 11.6, 13.4, 0.5, barnDark, Enum.Material.WoodPlanks, 0,
-			{ name = "BarnDoor", collide = true, shadow = true })
-		box(f, dx, 13.2, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
-		box(f, dx, 0.9, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
-		for _, ang in ipairs({ 48, -48 }) do
-			local bracePart = box(f, dx, 7, bz - 15.6, 15.5, 0.9, 0.22, C.trim, Enum.Material.Wood, 0, { query = false })
-			bracePart.CFrame = CFrame.new(dx + ox, 7, bz - 15.6 + oz) * CFrame.Angles(0, 0, math.rad(ang))
-		end
-	end
-	box(f, bx, 14.6, bz - 15.4, 26, 0.7, 0.7, C.metal, Enum.Material.Meta
+		C.

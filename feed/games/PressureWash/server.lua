@@ -3754,10 +3754,26 @@ local function buildHubTraining(parent, cx, cz, fz)
 
 	-- WAVE2 D1: training lot second layer -- scoreboard, water cooler,
 	-- clipboard stand, stacked buckets, ladder rack under the pergola.
-	sign(m, cx + 30, 7.6, cz - fz * 24, 16, 3.4, fz == 1 and 180 or 0,
-		"STRIPE SCOREBOARD", "fan wide - jet detail - foam on oil", V9.charcoal, C.white)
-	for _, px in ipairs({ cx + 23.5, cx + 36.5 }) do
-		box(m, px, 2.8, cz - fz * 24, 0.55, 5.6, 0.55, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	-- CrewA declutter: STRIPE SCOREBOARD board removed (stats live
+	-- in the CAREER tab). Footprint is now a modeled stripe demo:
+	-- dirty / foam / clean panels on a low plinth, no text board.
+	box(m, cx + 30, 0.6, cz - fz * 24, 17, 1.2, 3.2, C.concrete,
+		Enum.Material.Concrete, 0, { name = "StripeDemoPlinth", collide = true, shadow = true, tex = "concrete" })
+	for i, panel in ipairs({ { Color3.fromRGB(96, 74, 52), "stucco" },
+		{ Color3.fromRGB(238, 246, 250), "stucco" },
+		{ Color3.fromRGB(196, 224, 238), "marble" } }) do
+		box(m, cx + 24.6 + (i - 1) * 5.4, 4.6, cz - fz * 24, 5.0, 6.8, 0.7,
+			panel[1], Enum.Material.Concrete, 0,
+			{ name = "StripeDemoPanel", collide = true, shadow = true, tex = panel[2] })
+	end
+	for i = 0, 5 do -- foam edge down the middle panel + dirt streaks left
+		P(m, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(cx + 27.9, 2.2 + i * 1.05, cz - fz * 24 + fz * 0.55),
+			C.white, Enum.Material.SmoothPlastic,
+			{ name = "StripeDemoFoam", shape = Enum.PartType.Ball, query = false, transp = 0.18, refl = 0.4 })
+		box(m, cx + 23.2 + (i % 3) * 1.5, 5.4 - (i % 2) * 1.6, cz - fz * 24 + fz * 0.42,
+			0.7, 3.4 - (i % 3) * 0.7, 0.12, Color3.fromRGB(70, 54, 36),
+			Enum.Material.Ground, 0, { name = "StripeDemoStreak", query = false })
 	end
 	P(m, Vector3.new(1.7, 4.6, 1.7), CFrame.new(cx + 36, 2.3, cz + fz * 11),
 		C.white, Enum.Material.SmoothPlastic, { name = "Wave2WaterCooler", shape = Enum.PartType.Cylinder, collide = true })
@@ -5894,8 +5910,23 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			{ name = "TrophyPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 		makeBush(hall, pp[1], pp[2], 0.9, false)
 	end
-	sign(hall, cx - 23.2, 6.5, cz + 8, 12, 4.6, 90, "COLLECTIONS",
-		"nozzles - tiers - ranks: see TROPHIES panel", Color3.fromRGB(30, 40, 56), C.white)
+	-- CrewA declutter: COLLECTIONS poster board removed (the
+	-- TROPHIES panel owns collections). West wall now carries a
+	-- modeled graduated nozzle display on a marble plinth.
+	box(hall, cx - 23.2, 1.1, cz + 8, 2.6, 2.2, 13, C.trim,
+		Enum.Material.Marble, 0, { name = "CollectionPlinth", collide = true, shadow = true, tex = "marble" })
+	for i, c in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120),
+		Color3.fromRGB(240, 204, 96) }) do
+		local nz = cz + 3.2 + (i - 1) * 2.4
+		P(hall, Vector3.new(1.1 + i * 0.22, 1.9 + i * 0.4, 1.1 + i * 0.22),
+			CFrame.new(cx - 23.2, 3.1 + i * 0.2, nz), c, Enum.Material.Metal,
+			{ name = "CollectionNozzle", mesh = "cone", query = false, refl = 0.45 })
+		P(hall, Vector3.new(0.5, 1.0, 1.0),
+			CFrame.new(cx - 23.2, 2.45, nz) * CFrame.Angles(0, 0, math.rad(90)),
+			C.woodDark, Enum.Material.Wood,
+			{ name = "CollectionNozzleStem", shape = Enum.PartType.Cylinder, query = false })
+	end
 	CONFIG.buildWorkLight(hall, cx - 17, cz + 10, 180)
 	CONFIG.buildWorkLight(hall, cx + 17, cz + 10, 180)
 
@@ -6480,8 +6511,17 @@ function CONFIG.buildDeep5(hub)
       C.white, Enum.Material.SmoothPlastic,
       { name = "Deep5ArchFoam", shape = Enum.PartType.Ball, query = false, transp = 0.25, refl = 0.4 })
   end
-  sign(m, 13, 12.6, 53.5, 11, 2.4, 180, "WASH CREW", "jobs - shop - upgrades",
-    Color3.fromRGB(0,150,190), C.white)
+  -- CrewA declutter: WASH CREW board removed (jobs/shop/upgrades
+  -- are tabs). Arch keeps modeled droplet ornaments instead.
+  for i = 0, 4 do
+    P(m, Vector3.new(1.15, 1.7, 1.15),
+      CFrame.new(9.2 + i * 1.9, 12.15 - math.abs(i - 2) * 0.28, 53.5),
+      ({ Color3.fromRGB(0,190,200), Color3.fromRGB(255,196,40),
+        Color3.fromRGB(226,52,44), Color3.fromRGB(64,180,90),
+        Color3.fromRGB(150,90,220) })[i + 1],
+      Enum.Material.Glass,
+      { name = "CrewADroplet", mesh = "cone", query = false, transp = 0.22, refl = 0.45 })
+  end
   -- foam bubble clusters at medallion edge
   for i = 1, 10 do
     local ang = i / 10 * math.pi * 2
@@ -6560,8 +6600,15 @@ function CONFIG.buildDeep6(hub)
       i % 2 == 0 and teal or C.white, Enum.Material.Fabric,
       { name = "Deep6AwningScallop", shape = Enum.PartType.Ball, query = false })
   end
-  sign(m, wx, 15.2, wz + 0.8, 19, 2.8, 180, "BEFORE / AFTER",
-    "hold LMB - aim - sweep the line", Color3.fromRGB(0,140,190), C.white)
+  -- CrewA declutter: BEFORE/AFTER board removed (verb is in
+  -- HOW TO PLAY + objective). Droplet ornaments hang off the awning.
+  for i = 0, 6 do
+    P(m, Vector3.new(0.85, 1.35, 0.85),
+      CFrame.new(wx - 8.4 + i * 2.8, 14.15, wz + 1.6),
+      i % 2 == 0 and teal or Color3.fromRGB(255,196,40),
+      Enum.Material.Glass,
+      { name = "CrewADemoDrop", mesh = "cone", query = false, transp = 0.2, refl = 0.45 })
+  end
   -- modeled wand on a stand spraying the split: handle, lance, grip,
   -- translucent fan cone to the foam edge, impact foam + puddle
   local tip = Vector3.new(wx + 4.5, 6.2, wz + 9.5)
@@ -6622,8 +6669,8 @@ function CONFIG.buildDeep6(hub)
   end
   box(m, gx + 0.75, 9.35, gz + 0.45, 0.22, 2.1, 0.14, Color3.fromRGB(226,52,44),
     Enum.Material.SmoothPlastic, -38, { name = "Deep6GaugeNeedle", query = false })
-  sign(m, gx, 5.6, gz + 0.7, 7.5, 1.7, 180, "PSI", "pressure tiers in SHOP",
-    Color3.fromRGB(20,60,130), C.white)
+  -- CrewA declutter: PSI board removed (pressure tiers live in
+  -- the SHOP tab); the modeled gauge dial already reads in-world.
   -- nozzle rack: 4 modeled nozzles (fan/jet/turbo/surface) + label bars
   local rx, rz = -13, 50 -- LOOP2: was behind camera
   box(m, rx, 2.2, rz, 11, 0.6, 2.2, C.woodDark, Enum.Material.Wood, 18,
@@ -6644,8 +6691,8 @@ function CONFIG.buildDeep6(hub)
     box(m, nx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, 18,
       { name = "Deep6RackLabel", query = false })
   end
-  sign(m, rx, 6.3, rz + 0.6, 11, 1.9, 180, "NOZZLES", "1-4 keys swap in game",
-    Color3.fromRGB(0,140,190), C.white)
+  -- CrewA declutter: NOZZLES board removed (1-4 keys are in
+  -- HOW TO PLAY); the modeled rack + color label bars stay.
   -- mist rainbow over the demo bay (arc segments, translucent)
   for band, c in ipairs(cols) do
     local r = 17 - band * 1.15
