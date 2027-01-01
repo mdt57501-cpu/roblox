@@ -1,4 +1,4 @@
-lines then closeDialogue()
+REF.dialogue.lines then closeDialogue()
 		else typeLine(REF.dialogue.lines[REF.lineIdx]) end
 	end)
 	skipBtn.MouseButton1Click:Connect(closeDialogue)
@@ -234,12 +234,7 @@ lines then closeDialogue()
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not root then return end
-		local step = R8C.stepLabel and R8C.stepLabel.Text or "STEP 1"
-		REF.cardStep.Text = step .. "/5"
-		local tgt0 = R8C.mineTarget(root)
-		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
-		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
-			or "Take a contract in TAKE A JOB")
+		-- minimap only (objective text lives on the top-centre bar)
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target = R8C.mineTarget(root)
 		mapPos(REF.mapDots.target, target.X, target.Z)

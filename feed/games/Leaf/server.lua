@@ -3188,16 +3188,9 @@ local function buildSpawnPlaza()
 	sign(plaza, cx, 9, cz + 15, 26, 5, 0, "LEAF BLOWER SIMULATOR", "grab a job - herd leaves to the tarp, bag the pile", Color3.fromRGB(20, 60, 110), C.white)
 	box(plaza, cx - 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	box(plaza, cx + 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	-- tutorial signs facing the spawn (viewer looks +Z/south at them -> yaw 0 faces -Z... signs north of spawn face south = yaw 180)
-	local tutorials = {
-		{ cx - 13, cz - 12, "1. TAKE A JOB", "top-right tab or press J" },
-		{ cx, cz - 15, "2. HOLD + AIM", "blow leaf patches up close" },
-		{ cx + 13, cz - 12, "3. YOUR OWN SITE", "we send you to your private job site" },
-	}
-	for _, t in ipairs(tutorials) do
-		box(plaza, t[1], 2.2, t[2], 0.5, 4.4, 0.5, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-		sign(plaza, t[1], 5.6, t[2], 11, 3.2, 180, t[3], t[4], Color3.fromRGB(24, 52, 84), C.white)
-	end
+	-- Crew B declutter: physical tutorial step signs REMOVED (they
+	-- duplicated the HOW-TO card / objective UI and left orphan posts
+	-- after hub-compact sign culling). Title sign + UI carry it.
 	-- (Jan 1 Bobby: no physical job board -- TAKE A JOB tab only;
 	-- plaza space reclaimed, benches/planters stay)
 	-- benches, planters, fountain-ish water feature
@@ -4320,7 +4313,7 @@ local function setupLighting()
 	atm.Haze = 1.2
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.40 -- DEEP-H vibrant parity (was 0.24, muted vs siblings)
+	cc.Saturation = 0.44 -- Crew B vibrant parity (was 0.40, muted vs Logging 0.45)
 	cc.Contrast = 0.07
 	cc.Brightness = 0.05
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 244, 230) end)
@@ -10931,4 +10924,73 @@ end)()
 		Color3.fromRGB(240, 228, 200),
 		{ { 0, 58, 0, 10 } }) -- spawn -> shop path only
 	report("leaf", RECT)
+end)()
+
+----------------------------------------------------------------------
+-- Crew B hero model: leaf-vacuum trailer + bag stack
+-- Decorative only (no seat/prompt/collide/query/shadow), off the
+-- spawn corridor, vibrant, unique TexKind panel. Vehicles stay
+-- parked props (Bobby Jan 1).
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	local m = Instance.new("Model"); m.Name = "CrewBVacTrailer"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+
+	local cx, cz = -28, 68
+	-- autumn panel backdrop (unique texture)
+	B("CrewBAutumnPanel", 13, 6.5, 0.5, cx, 4.4, cz + 5.2, 240, 170, 84, Enum.Material.WoodPlanks, 0, 0, nil, "autumn")
+	B("CrewBAutumnFrame", 13.6, 0.55, 0.7, cx, 7.9, cz + 5.2, 122, 62, 28, Enum.Material.Wood)
+	for _, dx in ipairs({ -6.2, 6.2 }) do
+		B("CrewBAutumnPost", 0.6, 8.2, 0.6, cx + dx, 4.1, cz + 5.2, 122, 62, 28, Enum.Material.Wood)
+	end
+	-- vacuum trailer body (parked prop: no seat, no prompt, no drive)
+	B("CrewBVacBody", 7.6, 4.2, 4.6, cx - 1, 3.6, cz, 255, 140, 40, Enum.Material.SmoothPlastic)
+	B("CrewBVacRoof", 8.1, 0.5, 5.1, cx - 1, 5.95, cz, 196, 84, 28, Enum.Material.SmoothPlastic)
+	B("CrewBVacStripe", 7.7, 0.8, 4.7, cx - 1, 2.2, cz, 255, 214, 80, Enum.Material.SmoothPlastic)
+	B("CrewBVacWindow", 3.2, 1.7, 0.24, cx - 2.4, 4.5, cz - 2.36, 168, 224, 248, Enum.Material.Glass)
+	B("CrewBVacVent", 2.6, 2.2, 0.24, cx + 1.4, 4.2, cz - 2.36, 64, 72, 84, Enum.Material.Metal)
+	for i = 0, 4 do B("CrewBVacVentSlat", 2.4, 0.22, 0.3, cx + 1.4, 3.5 + i * 0.42, cz - 2.4, 150, 162, 178, Enum.Material.Metal) end
+	for _, dz in ipairs({ -2.55, 2.55 }) do
+		B("CrewBVacWheel", 0.6, 2.7, 2.7, cx - 1.6, 1.35, cz + dz, 36, 40, 48, Enum.Material.Rubber, 0, 0, Enum.PartType.Cylinder)
+		B("CrewBVacHub", 0.75, 1.0, 1.0, cx - 1.6, 1.35, cz + dz, 255, 214, 80, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	end
+	B("CrewBVacHitch", 3.6, 0.35, 0.35, cx + 4.4, 1.5, cz, 64, 72, 84, Enum.Material.Metal, 0, 8)
+	-- intake hose arcing to a ground nozzle + leaf stream
+	for i = 0, 6 do
+		local t = i / 6
+		B("CrewBVacHose", 1.15, 1.15, 1.15, cx - 5.2 - t * 3.4, 5.2 - t * t * 3.6, cz - 1 + t * 1.6,
+			52, 58, 68, Enum.Material.Rubber, 0, 0, Enum.PartType.Ball)
+	end
+	B("CrewBVacNozzle", 2.2, 1.1, 1.7, cx - 9.4, 0.85, cz + 0.9, 255, 92, 60, Enum.Material.SmoothPlastic, 18, 0)
+	local leafCols = { { 255, 140, 40 }, { 255, 199, 44 }, { 214, 72, 40 }, { 255, 122, 160 } }
+	for i = 0, 9 do
+		local c = leafCols[i % 4 + 1]
+		B("CrewBLeafStream", 0.75, 0.22, 0.55, cx - 8.6 + (i % 3) * 0.7, 1.5 + i * 0.38, cz + 0.6 - (i % 2) * 0.5,
+			c[1], c[2], c[3], Enum.Material.SmoothPlastic, i * 37, 24)
+	end
+	-- filled leaf bags stacked beside the trailer
+	for i, off in ipairs({ { 5.6, 2.8 }, { 7.3, 2.6 }, { 6.4, 2.7 }, { 6.4, 0.9 } }) do
+		local y = i == 3 and 3.1 or 1.35
+		B("CrewBLeafBag", 1.9, 2.5, 1.9, cx + off[1], y, cz + off[2] - 1.6,
+			58, 52, 48, Enum.Material.Fabric, i * 24, 0, Enum.PartType.Ball)
+		B("CrewBLeafBagTie", 0.55, 0.7, 0.55, cx + off[1], y + 1.45, cz + off[2] - 1.6,
+			255, 199, 44, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	end
+
 end)()

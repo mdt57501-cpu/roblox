@@ -932,10 +932,18 @@ local function makePanel(title, w, h)
 		Visible = false }, gui)
 	corner(p, 18)
 	make("UIStroke", { Thickness = 3.5, Color = Color3.fromRGB(38, 32, 72) }, p)
+	-- CrewA UI detail: awning stripe color derived from the
+	-- panel's own title, so each panel header reads differently.
+	local seed = 0
+	for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
+	local awningCols = { Color3.fromRGB(255, 92, 92), Color3.fromRGB(0, 170, 160),
+		Color3.fromRGB(255, 176, 32), Color3.fromRGB(120, 90, 220),
+		Color3.fromRGB(64, 180, 90), Color3.fromRGB(240, 110, 160) }
+	local awningC = awningCols[seed % #awningCols + 1]
 	for i = 0, 11 do -- striped awning header + scallops (shop reference)
 		local stripe = make("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34),
 			Position = UDim2.new(i / 12, 0, 0, 0), BorderSizePixel = 0,
-			BackgroundColor3 = (i % 2 == 0) and Color3.fromRGB(255, 92, 92) or Color3.fromRGB(255, 255, 255) }, p)
+			BackgroundColor3 = (i % 2 == 0) and awningC or Color3.fromRGB(255, 255, 255) }, p)
 		corner(stripe, 8)
 		local scallop = make("Frame", { Size = UDim2.new(1 / 12, 0, 0, 18),
 			Position = UDim2.new(i / 12, 0, 0, 26), BorderSizePixel = 0,

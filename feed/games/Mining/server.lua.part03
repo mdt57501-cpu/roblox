@@ -1,4 +1,27 @@
-ar", 9, 0.45, 0.45, rx, 4.6, rz, rgb(96, 66, 40), Enum.Material.Wood, D)
+60), rgb(255, 110, 90), rgb(110, 220, 170), rgb(120, 190, 255) })[i % 4 + 1],
+			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true })
+	end
+	-- street benches + planters (flanks, off lane)
+	for _, b in ipairs({ { -18, 28, 0 }, { 20, 24, 0 }, { -20, 62, 0 }, { 30, 64, 0 } }) do
+		box(g, "D3BenchSeat", 6.4, 0.45, 2.0, b[1], 1.7, b[2], rgb(160, 112, 68), Enum.Material.WoodPlanks, D)
+		box(g, "D3BenchBack", 6.4, 1.8, 0.35, b[1], 2.9, b[2] - 1.0, rgb(140, 96, 58), Enum.Material.WoodPlanks, D)
+		for _, s in ipairs({ -1, 1 }) do
+			box(g, "D3BenchLeg", 0.5, 1.6, 1.7, b[1] + s * 2.7, 0.8, b[2], rgb(80, 62, 48), Enum.Material.Metal, D)
+		end
+		cyl(g, "D3BenchPlanter", 1.5, 2.6, b[1] + 4.6, 0.75, b[2], rgb(200, 100, 60), Enum.Material.Concrete, D)
+		ball(g, "D3BenchShrub", 2.3, 1.7, 2.3, b[1] + 4.6, 2.1, b[2], rgb(64, 165, 92), Enum.Material.Grass, D)
+		for i = 1, 5 do
+			local a = i / 5 * math.pi * 2
+			ball(g, "D3BenchBloom", 0.55, 0.5, 0.55, b[1] + 4.6 + math.cos(a) * 0.95, 2.6,
+				b[2] + math.sin(a) * 0.95,
+				({ rgb(255, 90, 120), rgb(255, 190, 40), rgb(255, 255, 255) })[i % 3 + 1],
+				Enum.Material.SmoothPlastic, D)
+		end
+	end
+	-- pickaxe rack by outfitters front (-34, front z=14)
+	do
+		local rx, rz = -44, 17
+		box(g, "D3RackBar", 9, 0.45, 0.45, rx, 4.6, rz, rgb(96, 66, 40), Enum.Material.Wood, D)
 		box(g, "D3RackBar", 9, 0.45, 0.45, rx, 1.2, rz, rgb(96, 66, 40), Enum.Material.Wood, D)
 		for _, s in ipairs({ -1, 1 }) do
 			cyl(g, "D3RackPost", 5.4, 0.45, rx + s * 4.4, 2.7, rz, rgb(80, 56, 36), Enum.Material.Wood, D)

@@ -1,10 +1,4 @@
- 1.8, "south", W.shed, 1.2),
-			S("Extras", { 61, 12.6, -38.25 }, 5.4, 3.6, "south", W.upper, 2.1),
-			S("Extras", { 60.8, 3.35, -36.5 }, 2.7, 3.7, "up", W.shed, 1.4),
-		} },
-	{ id = "quick_playground", name = "Playground Leaf Cleanup", level = 1, pay = 260, gearFactor = 1.0,
-		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
-		sizeLabel = "Quick cleanup", signPos = { 53.5, 25 }, signYaw = 0,
+ignYaw = 0,
 		bonusText = "Parent bonus: get the Extras (entry path, picnic table, benches) 80% cleared for +15% pay!",
 		surfaces = {
 			-- Playset: rubber mat, fence inside faces, slide chute/platform/
@@ -1864,4 +1858,13 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player)
 			"Prestige needs %d jobs since your last prestige (%d to go).",
 			CONFIG.Prestige.RequiredJobs,
 			math.max(0, CONFIG.Prestige.RequiredJobs
-				- ((d.jobsDone or 0) - (d.pre
+				- ((d.jobsDone or 0) - (d.prestigeBase or 0)))))
+		return
+	end
+	-- two-step confirm: first click arms, second within 10s confirms
+	if os.clock() - (d.prestigeArmAt or -99) > 10 then
+		d.prestigeArmAt = os.clock()
+		toast(player, string.format(
+			"Prestige to level %d? You KEEP coins and gear, gain +%d%% pay forever and +%d coins. Click PRESTIGE again to confirm.",
+			(d.prestige or 0) + 1,
+			math.floor(CONFIG.Prestige.PayBonusPer 

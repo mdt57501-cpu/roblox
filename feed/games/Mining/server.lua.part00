@@ -584,6 +584,50 @@ local function oreChunkModel(parent, kind, x, y, z, s, seed)
 			def.color, def.mat, { ry = r:NextNumber(0, 360), rx = r:NextNumber(-30, 30),
 			rz = r:NextNumber(-30, 30), refl = def.refl, transp = kind == "gem" and 0.25 or 0 })
 	end
+	-- Crew-C texture detail: each ore reads by surface, not colour
+	-- alone. Coal = glossy facets + dust; copper = patina discs;
+	-- gold = nuggets + glints; gem = inner core + facet shards.
+	-- Decor/query-off: never eats a crack/chunk click.
+	for i = 1, 5 do
+		local a = r:NextNumber() * math.pi * 2
+		local px2 = x + math.cos(a) * s * r:NextNumber(0.25, 0.62)
+		local pz2 = z + math.sin(a) * s * r:NextNumber(0.25, 0.62)
+		local py2 = y + s * r:NextNumber(0.05, 0.55)
+		if kind == "coal" then
+			wedge(g, "CoalFacet", s * 0.3, s * 0.42, s * 0.3, px2, py2, pz2,
+				rgb(52, 50, 62), Enum.Material.Slate,
+				{ ry = r:NextNumber(0, 360), rz = r:NextNumber(-35, 35),
+				  refl = 0.55, shadow = false, decor = true, query = false })
+			ball(g, "CoalDust", s * 0.2, s * 0.1, s * 0.2, px2, py2 + s * 0.2, pz2,
+				rgb(128, 124, 118), Enum.Material.Ground,
+				{ shadow = false, decor = true, query = false })
+		elseif kind == "copper" then
+			ball(g, "CopperPatina", s * 0.34, s * 0.34, s * 0.12, px2, py2, pz2,
+				rgb(72, 178, 152), Enum.Material.Metal,
+				{ ry = r:NextNumber(0, 360), refl = 0.2,
+				  shadow = false, decor = true, query = false })
+		elseif kind == "gold" then
+			ball(g, "GoldNugget", s * 0.32, s * 0.26, s * 0.32, px2, py2, pz2,
+				rgb(255, 214, 92), Enum.Material.Metal,
+				{ refl = 0.65, shadow = false, decor = true, query = false })
+			if i <= 2 then
+				ball(g, "GoldGlint", s * 0.1, s * 0.1, s * 0.1,
+					px2 + s * 0.12, py2 + s * 0.16, pz2,
+					rgb(255, 248, 210), Enum.Material.Neon,
+					{ noJitter = true, shadow = false, decor = true, query = false })
+			end
+		else
+			wedge(g, "GemShard", s * 0.2, s * 0.55, s * 0.2, px2, py2 + s * 0.12, pz2,
+				rgb(170, 250, 255), Enum.Material.Glass,
+				{ ry = r:NextNumber(0, 360), rz = r:NextNumber(-28, 28),
+				  refl = 0.7, transp = 0.3, shadow = false, decor = true, query = false })
+		end
+	end
+	if kind == "gem" then
+		ball(g, "GemCore", s * 0.5, s * 0.65, s * 0.5, x, y + s * 0.42, z,
+			rgb(120, 235, 245), Enum.Material.Neon,
+			{ noJitter = true, transp = 0.35, shadow = false, decor = true, query = false })
+	end
 	-- round 8: one white shape marker on top (square/disc/star/diamond)
 	local ms = s * 0.52
 	local markerCol = rgb(246, 240, 226)
@@ -1586,11 +1630,8 @@ local function buildHub()
 	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
-	sign(hub, "HOW IT WORKS\nHOLD Left Mouse on a glowing crack - RELEASE in the gold!",
-		23, 4.2, -26, 7.8, 54, 0, rgb(64, 44, 28), rgb(250, 232, 190))
-	for _, sx in ipairs({ -38, -14 }) do
-		box(hub, "TutorialPost", 0.8, 9.0, 0.8, sx, 4.5, 54, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	end
+	-- Crew-C declutter: no physical HOW IT WORKS board (HOW TO PLAY
+	-- UI + objective bar + foreman dialogue already teach the verb).
 	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
 	-- ore-cart planters flanking spawn
 	for _, sx in ipairs({ -10, 10 }) do
@@ -1666,33 +1707,4 @@ local function buildHub()
 	-- water tower
 	local wt = Instance.new("Model"); wt.Name = "WaterTower"; wt.Parent = hub
 	local tx, tz = -58, -70
-	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-		box(wt, "TowerLeg", 1.1, 26, 1.1, tx + sx * 6, 13, tz + sz * 6, rgb(96, 70, 46),
-			Enum.Material.Wood, { rz = sx * 7, rx = -sz * 7, collide = true })
-	end end
-	for lvl = 1, 3 do
-		box(wt, "TowerBrace", 13.5, 0.7, 0.7, tx, lvl * 7, tz + 6 - lvl * 0.7, rgb(84, 60, 40), Enum.Material.Wood)
-		box(wt, "TowerBrace", 13.5, 0.7, 0.7, tx, lvl * 7, tz - 6 + lvl * 0.7, rgb(84, 60, 40), Enum.Material.Wood)
-	end
-	cyl(wt, "Tank", 13, 15, tx, 32, tz, rgb(140, 104, 72), Enum.Material.WoodPlanks, { collide = true })
-	for _, dy in ipairs({ 27, 32, 37 }) do
-		cyl(wt, "TankBand", 0.5, 15.3, tx, dy, tz, rgb(70, 68, 72), Enum.Material.Metal)
-	end
-	wedge(wt, "TankRoof", 16.5, 5.5, 16.5, tx, 41.2, tz, rgb(96, 64, 48), Enum.Material.WoodPlanks, { ry = 45 })
-	cyl(wt, "Spout", 9, 0.8, tx + 6, 22, tz + 6, rgb(90, 90, 96), Enum.Material.Metal, { rz = 38 })
-	-- blacksmith forge glow + anvil + grindstone
-	local forge = box(hub, "ForgeFire", 4.2, 2.2, 3, 96, 2.2, 17.5, rgb(255, 140, 50),
-		Enum.Material.Neon, { noJitter = true })
-	pointLight(forge, rgb(255, 150, 70), 26, 1.8)
-	rockCluster(hub, 96, 1.2, 17.5, 2.6, "dark", 555, { count = 7 })
-	box(hub, "Anvil", 3.2, 1.1, 1.3, 90, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { refl = 0.4, collide = true })
-	wedge(hub, "AnvilHorn", 1.8, 0.9, 1.0, 88.1, 2.1, 18, rgb(84, 86, 94), Enum.Material.Metal, { ry = 90 })
-	cyl(hub, "AnvilStump", 1.7, 2.2, 90, 0.85, 18, rgb(104, 76, 50), Enum.Material.Wood, { collide = true })
-	cyl(hub, "Grindstone", 0.9, 4.4, 103, 2.6, 18, rgb(150, 148, 152), Enum.Material.Concrete, { rz = 0 })
-	-- ore piles + sample chunks by exchange, timber stacks, crates/barrels
-	for i, kind in ipairs({ "coal", "copper", "gold", "gem" }) do
-		local ox = -112 + i * 8.5
-		rockCluster(hub, ox, 1.0, 17, 2.8, "dark", 900 + i, { count = 9 })
-		for c = 1, 5 do
-			oreChunkModel(hub, kind, ox + rng:NextNumber(-2.4, 2.4), 1.7 + rng:NextNumber(0, 0.8),
-				17 + rng:Next
+	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 

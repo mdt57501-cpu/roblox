@@ -1912,12 +1912,13 @@ end)
 	-- left icon rail backdrop behind the side-button column
 	local rail = frame(gui, 0.004, 0.145, 0.131, 0.42, rgb(24, 20, 18), 0.35)
 	rail.ZIndex = 0
-	-- top-right objective card: step count + minimap
+	-- Crew-C declutter: ONE objective display (the top-centre bar
+	-- with step/backpack/cart/next-buy). This card is minimap-only;
+	-- it used to repeat a truncated copy of the same objective.
 	local card = frame(gui, 0.838, 0.012, 0.15, 0.135, rgb(18, 28, 48), 0.06)
 	card.Name = "ObjectiveCard"
-	REF.cardStep = label(card, "STEP 1/5", 0.06, 0.03, 0.88, 0.2, 15, GOLD, Enum.TextXAlignment.Center)
-	REF.cardText = label(card, "Take a contract", 0.06, 0.23, 0.88, 0.3, 12, CREAM, Enum.TextXAlignment.Center)
-	local map = frame(card, 0.08, 0.55, 0.84, 0.41, rgb(52, 96, 64), 0.05)
+	label(card, "MAP", 0.06, 0.02, 0.88, 0.16, 13, GOLD, Enum.TextXAlignment.Center)
+	local map = frame(card, 0.06, 0.20, 0.88, 0.74, rgb(52, 96, 64), 0.05)
 	map.Name = "Minimap"
 	REF.mapDots = {}
 	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
@@ -2209,12 +2210,7 @@ end)
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not root then return end
-		local step = R8C.stepLabel and R8C.stepLabel.Text or "STEP 1"
-		REF.cardStep.Text = step .. "/5"
-		local tgt0 = R8C.mineTarget(root)
-		local dist0 = math.floor((tgt0 - root.Position).Magnitude)
-		REF.cardText.Text = (state and state.job and (state.job.name or "Mine the cracks")
-			or "Take a contract in TAKE A JOB")
+		-- minimap only (objective text lives on the top-centre bar)
 		mapPos(REF.mapDots.player, root.Position.X, root.Position.Z)
 		local target = R8C.mineTarget(root)
 		mapPos(REF.mapDots.target, target.X, target.Z)

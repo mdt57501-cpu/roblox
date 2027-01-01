@@ -1,10 +1,4 @@
-"CustomerCar2")
-	-- drive-thru lane east side: lane slab, menu board, pickup window, canopy
-	box(s, cx + 29, 0.14, cz + 2, 13, 0.28, 44, C.asphalt, Enum.Material.Asphalt, 0,
-		{ name = "DriveThruLane", collide = true })
-	box(s, cx + 22.6, 4.6, cz - 2, 0.5, 5.4, 7, C.glass, Enum.Material.Glass, 0,
-		{ name = "DriveThruWindow", transp = 0.3, collide = true })
-	box(s, cx + 25.5, 9.2, cz - 2, 7, 0.5, 11, Color3.fromRGB(120, 44, 44), Enum.Material.Slate, 0,
+fromRGB(120, 44, 44), Enum.Material.Slate, 0,
 		{ name = "DriveThruCanopy", collide = true, shadow = true })
 	box(s, cx + 33, 3.4, cz + 12, 0.6, 6.8, 0.6, C.metal, Enum.Material.Metal, 0, { collide = true })
 	sign(s, cx + 33, 8.6, cz + 12, 8, 5.4, 90, "DRIVE-THRU", "coffee - sandwiches - shakes", Color3.fromRGB(40, 44, 52), C.white)
@@ -837,7 +831,7 @@ local function setupLighting()
 	atm.Haze = 1.2
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.40 -- DEEP-H vibrant parity (was 0.24, muted vs siblings)
+	cc.Saturation = 0.44 -- Crew B vibrant parity (was 0.40, muted vs Logging 0.45)
 	cc.Contrast = 0.07
 	cc.Brightness = 0.05
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 244, 230) end)
@@ -1605,4 +1599,15 @@ function R7.build(g)
 			{ name = "SeasonalStallSide", collide = true })
 	end
 	for i = 1, 3 do
-		local cx = sx - 5 + (i - 1)
+		local cx = sx - 5 + (i - 1) * 5
+		box(g, cx, 5.35, sz + 2.6, 4.2, 1.3, 3.0,
+			Color3.fromRGB(146, 108, 72), Enum.Material.WoodPlanks, i * 7,
+			{ name = "SeasonalStallCrate", collide = true })
+		pumpkin(cx - 1, 6.6, sz + 2.6, 1.9)
+		pumpkin(cx + 1.1, 6.45, sz + 2.9, 1.55)
+	end
+	for i = 0, 1 do
+		local bx = sx - 3.4 + i * 6.8
+		P(g, Vector3.new(1.7, 3.4, 3.4),
+			CFrame.new(bx, 6.55, sz - 3.2) * CFrame.Angles(0, 0, math.pi / 2),
+	

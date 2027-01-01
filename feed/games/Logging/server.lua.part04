@@ -258,3 +258,71 @@ end)()
 	end
 	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()
+
+----------------------------------------------------------------------
+-- Crew B hero model: lumber grading rack + saw blade
+-- Decorative only (no seat/prompt/collide/query/shadow), off the
+-- spawn corridor, vibrant, unique TexKind panel. Vehicles stay
+-- parked props (Bobby Jan 1).
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	local m = Instance.new("Model"); m.Name = "CrewBGradingRack"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+
+	local cx, cz = -102, 36
+	-- grading table + A-frame legs
+	B("CrewBGradeTop", 12, 0.5, 4.4, cx, 3.1, cz, 150, 104, 62, Enum.Material.WoodPlanks, 0, 0, nil, "rings")
+	for _, dx in ipairs({ -5.2, 5.2 }) do
+		B("CrewBGradeLeg", 0.55, 3.4, 0.55, cx + dx, 1.55, cz - 1.7, 96, 64, 38, Enum.Material.Wood, 0, 12)
+		B("CrewBGradeLeg", 0.55, 3.4, 0.55, cx + dx, 1.55, cz + 1.7, 96, 64, 38, Enum.Material.Wood, 0, -12)
+		B("CrewBGradeBrace", 0.4, 0.4, 3.8, cx + dx, 1.1, cz, 120, 82, 48, Enum.Material.Wood)
+	end
+	-- stacked graded planks, grade-stamp discs on the ends
+	local grades = { { 52, 199, 123 }, { 255, 199, 44 }, { 255, 122, 69 }, { 80, 170, 255 } }
+	for row = 0, 3 do
+		for col = 0, 2 do
+			B("CrewBPlank", 3.6, 0.42, 1.05, cx - 4 + col * 4, 3.6 + row * 0.5, cz - 1.1 + (row % 2) * 2.2,
+				226 - row * 14, 188 - row * 10, 132, Enum.Material.WoodPlanks)
+		end
+		local g = grades[row + 1]
+		B("CrewBGradeStamp", 0.18, 0.85, 0.85, cx + 6.15, 3.6 + row * 0.5, cz - 1.1 + (row % 2) * 2.2,
+			g[1], g[2], g[3], Enum.Material.Neon, 0, 0, Enum.PartType.Cylinder)
+	end
+	-- measuring caliper over the stack
+	B("CrewBCaliperBar", 8.5, 0.28, 0.28, cx, 6.15, cz, 64, 72, 84, Enum.Material.Metal)
+	B("CrewBCaliperJaw", 0.3, 1.7, 0.3, cx - 3.4, 5.35, cz, 255, 92, 60, Enum.Material.Metal)
+	B("CrewBCaliperJaw", 0.3, 1.7, 0.3, cx + 1.8, 5.35, cz, 255, 92, 60, Enum.Material.Metal)
+	for i = 0, 8 do B("CrewBCaliperTick", 0.14, 0.42, 0.34, cx - 4 + i, 6.32, cz, 240, 244, 248, Enum.Material.SmoothPlastic) end
+	-- big saw blade on a stand, teeth around the rim
+	B("CrewBSawStand", 0.7, 4.6, 0.7, cx - 8.6, 2.3, cz + 2.6, 72, 80, 92, Enum.Material.Metal, 0, 10)
+	B("CrewBSawStand", 0.7, 4.6, 0.7, cx - 8.6, 2.3, cz + 2.6, 72, 80, 92, Enum.Material.Metal, 0, -10)
+	B("CrewBSawBlade", 0.32, 6.4, 6.4, cx - 8.6, 5.6, cz + 2.6, 205, 218, 232, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewBSawHub", 0.6, 1.5, 1.5, cx - 8.6, 5.6, cz + 2.6, 255, 122, 69, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	for i = 0, 17 do
+		local a = i / 18 * math.pi * 2
+		B("CrewBSawTooth", 0.34, 0.72, 0.5, cx - 8.6, 5.6 + math.sin(a) * 3.35, cz + 2.6 + math.cos(a) * 3.35,
+			170, 186, 204, Enum.Material.Metal, 0, math.deg(a))
+	end
+	-- log-end rounds leaning at the table foot (rings texture)
+	for i, dx in ipairs({ -3.5, 0.5, 4.2 }) do
+		B("CrewBLogRound", 0.9, 3.1 - i * 0.35, 3.1 - i * 0.35, cx + dx, 1.45, cz + 3.6,
+			232, 204, 158, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder, "rings")
+	end
+
+end)()

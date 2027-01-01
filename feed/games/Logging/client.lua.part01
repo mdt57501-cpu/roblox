@@ -1538,6 +1538,12 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "rings" then -- Crew B: tree-ring end grain
+			local du, dv = (u % 3.2) - 1.6, (v % 3.2) - 1.6
+			local r = math.sqrt(du * du + dv * dv)
+			local ring = 0.78 + 0.34 * math.abs(math.sin(r * 7.5))
+			local crack = math.abs(du) < 0.035 and r > 0.5 and 0.55 or 1
+			return ring * crack, r < 0.16
 		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
 			local band = ((u + v) % 2.2) < 1.1
 			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
@@ -1962,11 +1968,4 @@ end)()
 			local tex = textureFor(names)
 			img.Visible = tex ~= nil
 			if tex then img.Image = tex end
-			-- shift centred text right of the icon only while it shows;
-			-- drawn fallback layout is untouched when no texture exists
-			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
-				if img.Visible and not pad then
-					pad = Instance.new("UIPadding")
-					pad.Name = "MuseIconPad"; pad.PaddingLeft = UDim.new(0, 40)
-					pad.Parent = btn
-				else
+			-- shift centred text right of the icon only

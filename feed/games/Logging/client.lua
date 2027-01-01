@@ -3599,6 +3599,12 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "rings" then -- Crew B: tree-ring end grain
+			local du, dv = (u % 3.2) - 1.6, (v % 3.2) - 1.6
+			local r = math.sqrt(du * du + dv * dv)
+			local ring = 0.78 + 0.34 * math.abs(math.sin(r * 7.5))
+			local crack = math.abs(du) < 0.035 and r > 0.5 and 0.55 or 1
+			return ring * crack, r < 0.16
 		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
 			local band = ((u + v) % 2.2) < 1.1
 			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
@@ -4143,3 +4149,50 @@ do
 		end
 	end)
 end
+
+----------------------------------------------------------------------
+-- Crew B unique UI motif: saw-blade chip. Shaped icon chip, bottom-left,
+-- non-interactive (Frame/TextLabel only, never eats clicks/panel
+-- input), game-specific colours + silhouette -- not the shared
+-- icon+text+gloss template.
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CrewBMotifGui"; gui.ResetOnSpawn = false
+	gui.DisplayOrder = 4; gui.IgnoreGuiInset = false
+	local chip = Instance.new("Frame")
+	chip.Name = "CrewBMotif"; chip.AnchorPoint = Vector2.new(0, 1)
+	chip.Position = UDim2.new(0, 14, 1, -14); chip.Size = UDim2.new(0, 172, 0, 46)
+	chip.BackgroundColor3 = Color3.fromRGB(96, 58, 30); chip.BorderSizePixel = 0
+	chip.Active = false; chip.Parent = gui
+	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = chip
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 199, 44); stroke.Thickness = 3; stroke.Parent = chip
+	local function F(x, y, w, h, rot, r, g, b)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.new(0, x, 0, y); f.Size = UDim2.new(0, w, 0, h)
+		f.Rotation = rot or 0; f.BackgroundColor3 = Color3.fromRGB(r, g, b)
+		f.BorderSizePixel = 0; f.Active = false; f.Parent = chip
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+		return f
+	end
+
+	F(26, 23, 30, 30, 0, 205, 218, 232)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		F(26 + math.cos(a) * 16, 23 + math.sin(a) * 16, 7, 5, math.deg(a), 170, 186, 204)
+	end
+	F(26, 23, 11, 11, 0, 255, 122, 69)
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0, 0.5); label.Position = UDim2.new(0, 52, 0.5, 0)
+	label.Size = UDim2.new(0, 114, 0, 34); label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack; label.TextSize = 15
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = "TIMBER CREW"; label.Active = false; label.Parent = chip
+	local pg = player:WaitForChild("PlayerGui", 10)
+	if pg then gui.Parent = pg end
+end)()

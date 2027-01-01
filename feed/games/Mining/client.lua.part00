@@ -1912,12 +1912,13 @@ end)
 	-- left icon rail backdrop behind the side-button column
 	local rail = frame(gui, 0.004, 0.145, 0.131, 0.42, rgb(24, 20, 18), 0.35)
 	rail.ZIndex = 0
-	-- top-right objective card: step count + minimap
+	-- Crew-C declutter: ONE objective display (the top-centre bar
+	-- with step/backpack/cart/next-buy). This card is minimap-only;
+	-- it used to repeat a truncated copy of the same objective.
 	local card = frame(gui, 0.838, 0.012, 0.15, 0.135, rgb(18, 28, 48), 0.06)
 	card.Name = "ObjectiveCard"
-	REF.cardStep = label(card, "STEP 1/5", 0.06, 0.03, 0.88, 0.2, 15, GOLD, Enum.TextXAlignment.Center)
-	REF.cardText = label(card, "Take a contract", 0.06, 0.23, 0.88, 0.3, 12, CREAM, Enum.TextXAlignment.Center)
-	local map = frame(card, 0.08, 0.55, 0.84, 0.41, rgb(52, 96, 64), 0.05)
+	label(card, "MAP", 0.06, 0.02, 0.88, 0.16, 13, GOLD, Enum.TextXAlignment.Center)
+	local map = frame(card, 0.06, 0.20, 0.88, 0.74, rgb(52, 96, 64), 0.05)
 	map.Name = "Minimap"
 	REF.mapDots = {}
 	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
@@ -1973,4 +1974,4 @@ end)
 			REF.typeToken += 1; REF.dlgText.MaxVisibleGraphemes = utf8.len(full) or #full; return
 		end
 		REF.lineIdx += 1
-		if REF.lineIdx > #REF.dialogue.
+		if REF.lineIdx > #

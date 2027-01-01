@@ -1,13 +1,4 @@
-stigeBase or 0)))))
-		return
-	end
-	-- two-step confirm: first click arms, second within 10s confirms
-	if os.clock() - (d.prestigeArmAt or -99) > 10 then
-		d.prestigeArmAt = os.clock()
-		toast(player, string.format(
-			"Prestige to level %d? You KEEP coins and gear, gain +%d%% pay forever and +%d coins. Click PRESTIGE again to confirm.",
-			(d.prestige or 0) + 1,
-			math.floor(CONFIG.Prestige.PayBonusPer * 100 + 0.5),
+* 100 + 0.5),
 			CONFIG.Prestige.CoinBonus * ((d.prestige or 0) + 1)))
 		return
 	end
@@ -1877,4 +1868,14 @@ end)()
 				or string.find(cur.Name, "NPC_", 1, true) then return true end
 			cur = cur.Parent
 		end
-		return fal
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, r

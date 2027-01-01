@@ -584,6 +584,50 @@ local function oreChunkModel(parent, kind, x, y, z, s, seed)
 			def.color, def.mat, { ry = r:NextNumber(0, 360), rx = r:NextNumber(-30, 30),
 			rz = r:NextNumber(-30, 30), refl = def.refl, transp = kind == "gem" and 0.25 or 0 })
 	end
+	-- Crew-C texture detail: each ore reads by surface, not colour
+	-- alone. Coal = glossy facets + dust; copper = patina discs;
+	-- gold = nuggets + glints; gem = inner core + facet shards.
+	-- Decor/query-off: never eats a crack/chunk click.
+	for i = 1, 5 do
+		local a = r:NextNumber() * math.pi * 2
+		local px2 = x + math.cos(a) * s * r:NextNumber(0.25, 0.62)
+		local pz2 = z + math.sin(a) * s * r:NextNumber(0.25, 0.62)
+		local py2 = y + s * r:NextNumber(0.05, 0.55)
+		if kind == "coal" then
+			wedge(g, "CoalFacet", s * 0.3, s * 0.42, s * 0.3, px2, py2, pz2,
+				rgb(52, 50, 62), Enum.Material.Slate,
+				{ ry = r:NextNumber(0, 360), rz = r:NextNumber(-35, 35),
+				  refl = 0.55, shadow = false, decor = true, query = false })
+			ball(g, "CoalDust", s * 0.2, s * 0.1, s * 0.2, px2, py2 + s * 0.2, pz2,
+				rgb(128, 124, 118), Enum.Material.Ground,
+				{ shadow = false, decor = true, query = false })
+		elseif kind == "copper" then
+			ball(g, "CopperPatina", s * 0.34, s * 0.34, s * 0.12, px2, py2, pz2,
+				rgb(72, 178, 152), Enum.Material.Metal,
+				{ ry = r:NextNumber(0, 360), refl = 0.2,
+				  shadow = false, decor = true, query = false })
+		elseif kind == "gold" then
+			ball(g, "GoldNugget", s * 0.32, s * 0.26, s * 0.32, px2, py2, pz2,
+				rgb(255, 214, 92), Enum.Material.Metal,
+				{ refl = 0.65, shadow = false, decor = true, query = false })
+			if i <= 2 then
+				ball(g, "GoldGlint", s * 0.1, s * 0.1, s * 0.1,
+					px2 + s * 0.12, py2 + s * 0.16, pz2,
+					rgb(255, 248, 210), Enum.Material.Neon,
+					{ noJitter = true, shadow = false, decor = true, query = false })
+			end
+		else
+			wedge(g, "GemShard", s * 0.2, s * 0.55, s * 0.2, px2, py2 + s * 0.12, pz2,
+				rgb(170, 250, 255), Enum.Material.Glass,
+				{ ry = r:NextNumber(0, 360), rz = r:NextNumber(-28, 28),
+				  refl = 0.7, transp = 0.3, shadow = false, decor = true, query = false })
+		end
+	end
+	if kind == "gem" then
+		ball(g, "GemCore", s * 0.5, s * 0.65, s * 0.5, x, y + s * 0.42, z,
+			rgb(120, 235, 245), Enum.Material.Neon,
+			{ noJitter = true, transp = 0.35, shadow = false, decor = true, query = false })
+	end
 	-- round 8: one white shape marker on top (square/disc/star/diamond)
 	local ms = s * 0.52
 	local markerCol = rgb(246, 240, 226)
@@ -1586,11 +1630,8 @@ local function buildHub()
 	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
-	sign(hub, "HOW IT WORKS\nHOLD Left Mouse on a glowing crack - RELEASE in the gold!",
-		23, 4.2, -26, 7.8, 54, 0, rgb(64, 44, 28), rgb(250, 232, 190))
-	for _, sx in ipairs({ -38, -14 }) do
-		box(hub, "TutorialPost", 0.8, 9.0, 0.8, sx, 4.5, 54, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	end
+	-- Crew-C declutter: no physical HOW IT WORKS board (HOW TO PLAY
+	-- UI + objective bar + foreman dialogue already teach the verb).
 	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
 	-- ore-cart planters flanking spawn
 	for _, sx in ipairs({ -10, 10 }) do
@@ -3463,16 +3504,10 @@ local function buildInstance(player, def)
 		rgb(118, 74, 60), rgb(250, 232, 190))
 	box(folder, "ExitPostL", 0.7, 8.4, 0.7, exitLocalX - 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
 	box(folder, "ExitPostR", 0.7, 8.4, 0.7, exitLocalX + 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	sign(folder, "HOLD Left Mouse on a glowing crack - RELEASE in the gold. Click chunks, click the cart.",
-		19, 2.7, exitLocalX - 20, 6.8, inst.spawnLocal.Z - 14, 0, rgb(64, 44, 28), rgb(250, 232, 190)) -- wave4 arrival: was -24/-8, half out of frame
-	box(folder, "TutorialPostL", 0.7, 8.2, 0.7, exitLocalX - 29, 4.1, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	box(folder, "TutorialPostR", 0.7, 8.2, 0.7, exitLocalX - 11, 4.1, inst.spawnLocal.Z - 14, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	sign(folder, "CREW BOARD - OWNER FINISHES, PAY SPLITS EQUAL", 13, 2.4,
-		exitLocalX + 17, 6.4, inst.spawnLocal.Z - 14, 0, rgb(64, 44, 28), rgb(250, 232, 190))
-	for _, sx in ipairs({ 11.5, 22.5 }) do
-		box(folder, "CrewBoardPost", 0.7, 7.6, 0.7, exitLocalX + sx - 0, 3.8, inst.spawnLocal.Z - 14,
-			rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	end
+	-- Crew-C declutter: no physical tutorial/crew boards at arrival
+	-- (objective bar + HOW TO PLAY + CO-OP CREW panel own that text;
+	-- same rule as the removed contract board). Arrival frame now
+	-- reads: exit sign, pick rack, assay table, cracks ahead.
 	for i = -2, 2 do box(folder, "ArrivalPlank", 3.4, 0.42, 13, i * 3.55, 0.42, inst.spawnLocal.Z + 1, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true }) end
 	for _, sx in ipairs({ -1, 1 }) do box(folder, "RackPost", 0.55, 5.6, 0.55, sx * 5 + 14, 2.8, inst.spawnLocal.Z - 12, rgb(84, 60, 40), Enum.Material.Wood, { collide = true }) end
 	box(folder, "RackBar", 11, 0.5, 0.5, 14, 5.3, inst.spawnLocal.Z - 12, rgb(96, 70, 46), Enum.Material.Wood)
