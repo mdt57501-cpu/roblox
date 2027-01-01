@@ -1,4 +1,22 @@
-the orange slab)
+2.9, -2.1, -1.3 }) do
+		TP(gx, 5.95, -11.32, 0.62, 0.62, 0.14,
+			i == 2 and Color3.fromRGB(255, 190, 90) or Color3.fromRGB(170, 220, 255),
+			Enum.Material.Neon, { name = "DashGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	end
+	TP(0.4, 5.5, -11.32, 2.0, 0.85, 0.14, Color3.fromRGB(24, 28, 34),
+		Enum.Material.SmoothPlastic, { name = "DashRadio", query = false })
+	TP(0.4, 5.62, -11.22, 1.5, 0.4, 0.08, Color3.fromRGB(90, 200, 170),
+		Enum.Material.Neon, { name = "DashRadioGlow", query = false, noJitter = true })
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		TP(sx, 5.8, -11.32, 1.1, 0.55, 0.14, Color3.fromRGB(24, 28, 34),
+			Enum.Material.SmoothPlastic, { name = "DashVent", query = false })
+		TP(sx * 1.28, 5.2, -10.2, 0.22, 2.6, 4.6, Color3.fromRGB(58, 62, 72),
+			Enum.Material.Fabric, { name = "DoorCard", query = false })
+		TP(sx * 0.62, 2.62, -10.4, 2.3, 0.12, 3.2, Color3.fromRGB(30, 32, 38),
+			Enum.Material.Rubber, { name = "FloorMat", query = false })
+		TP(sx * 0.62, 5.6, -8.95, 0.28, 3.4, 0.12, Color3.fromRGB(196, 60, 52),
+			Enum.Material.Fabric, { name = "SeatBelt", query = false })
+		-- livery: side stripe + bed ribs (breaks the orange slab)
 		TP(sx * 1.36, 4.55, -1.5, 0.16, 0.85, 17, Color3.fromRGB(36, 66, 96),
 			Enum.Material.Metal, { name = "LiveryStripe", query = false })
 		for rz = -3, 3, 2 do
@@ -1411,7 +1429,7 @@ end)
 ---------------------------------------------------------------- PLAYER DATA
 local function defaultData()
 	return {
-		coins = 0, xp = 0, level = 1,
+		coins = 60, xp = 0, level = 1, -- crewB starter coins: Steel-Edge Shovel (60) buyable in first minute
 		tiers = { shovel = 0, boots = 0, gloves = 0 },
 		owned = {},
 		salt = 0, saltMax = 60,
@@ -1998,36 +2016,4 @@ local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 	local npc = { model = m, base = base, head = head, headBase = head.CFrame,
 		headGroup = headGroup, arms = arms, legs = legs, siteJob = siteJob,
 		phase = r:NextNumber() * 10, x = x + OFF.x, z = z + OFF.z,
-		name = name, bubble = bubble, bubbleLabel = bubbleLabel,
-		root = CFrame.new(OFF.x, 0, OFF.z) * base, scale = sc }
-	npc.allParts = {}
-	for _, child in ipairs(m:GetChildren()) do
-		if child:IsA("BasePart") then
-			npc.allParts[#npc.allParts + 1] =
-				{ part = child, localCF = npc.root:Inverse() * child.CFrame }
-		end
-	end
-	npcs[#npcs + 1] = npc
-	return npc
-end
--- hub cast
-makePerson("Shopkeeper", 14, -112, 0, COATS[2], 11001) -- inside, behind counter
-makePerson("PlowDriver", 68, -44, 130, COATS[4], 11002)
-makePerson("SkaterKid", -170, -104, 40, COATS[1], 11003)
-local dogWalkerNpc = makePerson("DogWalker", -86, 30, -70, COATS[3], 11004)
-makePerson("CocoaFan", -40, 36, -140, COATS[5], 11005) -- by sleds/fort: pair-chatters with SledKid
-local kidNpc = makePerson("SledKid", -52, 22, 40, COATS[1], 11006)
--- walkers ping-pong a sidewalk stretch (hub life, perf-capped cast)
-if dogWalkerNpc then
-	dogWalkerNpc.walk = { ax = -96, az = 30, bx = -96, bz = -88,
-		speed = 4.6, t = 0.25, dir = 1 }
-end
-if kidNpc then
-	kidNpc.walk = { ax = -62, az = 24, bx = -30, bz = 44,
-		speed = 6.4, t = 0.1, dir = 1 }
-end
-spawnSiteHomeowner = function(job)
-	-- homeowner watches from the porch/entry, bundled up
-	local prevWorld = world
-	world = job.folder
-	setOff(job.center.X, job.cen
+		name = name, bubble = bubble, b

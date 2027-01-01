@@ -87,7 +87,7 @@ local SNOW_TYPES = {
 -- Shovel tiers: blade radius (studs), load cap, scrape dps mult.
 local SHOVEL = {
 	[0] = { radius = 1.55, cap = 14, dps = 1.0,  name = "Plastic Shovel" },
-	{ radius = 1.8,  cap = 20, dps = 1.18, name = "Steel-Edge Shovel", price = 400 },
+	{ radius = 1.8,  cap = 20, dps = 1.18, name = "Steel-Edge Shovel", price = 60 }, -- crewB first-buy: starter-priced, wider blade visible
 	{ radius = 2.05, cap = 28, dps = 1.38, name = "Ergo Push Shovel", price = 1300 },
 	{ radius = 2.35, cap = 38, dps = 1.62, name = "Sleigh Scoop", price = 3200 },
 	{ radius = 2.7,  cap = 52, dps = 1.9,  name = "Titanium Snow Pusher", price = 7500 },
@@ -3531,6 +3531,19 @@ local function buildHub()
 		Enum.Material.Fabric, 0, { query = false, name = "ShopRug" })
 	box(shop, sx, 0.72, sz + 10, 8.4, 0.06, 22.4, Color3.fromRGB(196, 120, 70),
 		Enum.Material.Fabric, 0, { query = false, shadow = false, name = "ShopRugInner" })
+	-- crewB facade depth: exterior shovel rack by the door (starter
+	-- Steel-Edge display) - modelled handles/grips/blades, snow caps
+	box(shop, sx + 12, 2.6, sz + 23.6, 9, 0.35, 0.35, Color3.fromRGB(96, 70, 48), Enum.Material.Wood, 0, { name = "ShovelRackBar" })
+	for _, rx in ipairs({ sx + 8, sx + 16 }) do
+		box(shop, rx, 1.3, sz + 23.6, 0.4, 2.6, 0.4, Color3.fromRGB(80, 58, 40), Enum.Material.Wood, 0, { collide = true, name = "ShovelRackPost" })
+	end
+	for i, bladeC in ipairs({ Color3.fromRGB(232, 96, 40), Color3.fromRGB(40, 140, 220), Color3.fromRGB(240, 190, 50) }) do
+		local gx = sx + 9.6 + (i - 1) * 2.6
+		box(shop, gx, 2.5, sz + 24.1, 0.22, 3.6, 0.22, Color3.fromRGB(150, 104, 58), Enum.Material.Wood, 0, { name = "RackShovelHandle" })
+		box(shop, gx, 4.45, sz + 24.1, 0.85, 0.22, 0.22, Color3.fromRGB(40, 44, 52), Enum.Material.SmoothPlastic, 0, { name = "RackShovelGrip" })
+		box(shop, gx, 0.65, sz + 24.1, 1.5, 1.15, 0.18, bladeC, Enum.Material.Metal, 0, { name = "RackShovelBlade" })
+		blob(shop, gx, 1.35, sz + 24.1, 1.3, 0.35, 0.5, SNOW_C, SNOW_MAT, { query = false, name = "RackShovelSnow" })
+	end
 	box(shop, sx + 14, 2.3, sz - 12, 34, 3.6, 3.4,
 		Color3.fromRGB(110, 80, 54), Enum.Material.WoodPlanks, 0,
 		{ collide = true, name = "ShopCounter" })
@@ -5300,7 +5313,7 @@ end)
 ---------------------------------------------------------------- PLAYER DATA
 local function defaultData()
 	return {
-		coins = 0, xp = 0, level = 1,
+		coins = 60, xp = 0, level = 1, -- crewB starter coins: Steel-Edge Shovel (60) buyable in first minute
 		tiers = { shovel = 0, boots = 0, gloves = 0 },
 		owned = {},
 		salt = 0, saltMax = 60,
@@ -6223,7 +6236,7 @@ local function finishJob(player)
 	if d.jobsDone == 1 then
 		task.delay(1.2, function()
 			if playerData[player] == d then
-				toast(player, "First job banked! SHOP (hold E at the Winter Outfitter) - gloves/boots/shovel are one job away.")
+				toast(player, "First job banked! SHOP (hold E at the Winter Outfitter) - gloves/boots are next.")
 			end
 		end)
 	end

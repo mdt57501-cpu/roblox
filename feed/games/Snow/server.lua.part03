@@ -1,4 +1,36 @@
-ter.Z)
+ubbleLabel = bubbleLabel,
+		root = CFrame.new(OFF.x, 0, OFF.z) * base, scale = sc }
+	npc.allParts = {}
+	for _, child in ipairs(m:GetChildren()) do
+		if child:IsA("BasePart") then
+			npc.allParts[#npc.allParts + 1] =
+				{ part = child, localCF = npc.root:Inverse() * child.CFrame }
+		end
+	end
+	npcs[#npcs + 1] = npc
+	return npc
+end
+-- hub cast
+makePerson("Shopkeeper", 14, -112, 0, COATS[2], 11001) -- inside, behind counter
+makePerson("PlowDriver", 68, -44, 130, COATS[4], 11002)
+makePerson("SkaterKid", -170, -104, 40, COATS[1], 11003)
+local dogWalkerNpc = makePerson("DogWalker", -86, 30, -70, COATS[3], 11004)
+makePerson("CocoaFan", -40, 36, -140, COATS[5], 11005) -- by sleds/fort: pair-chatters with SledKid
+local kidNpc = makePerson("SledKid", -52, 22, 40, COATS[1], 11006)
+-- walkers ping-pong a sidewalk stretch (hub life, perf-capped cast)
+if dogWalkerNpc then
+	dogWalkerNpc.walk = { ax = -96, az = 30, bx = -96, bz = -88,
+		speed = 4.6, t = 0.25, dir = 1 }
+end
+if kidNpc then
+	kidNpc.walk = { ax = -62, az = 24, bx = -30, bz = 44,
+		speed = 6.4, t = 0.1, dir = 1 }
+end
+spawnSiteHomeowner = function(job)
+	-- homeowner watches from the porch/entry, bundled up
+	local prevWorld = world
+	world = job.folder
+	setOff(job.center.X, job.center.Z)
 	local entryLocal = job.entry - job.center
 	makePerson("Homeowner", entryLocal.X + 9, entryLocal.Z - 7, 160,
 		COATS[(job.def.seed % #COATS) + 1], job.def.seed + 77, job)
@@ -302,7 +334,7 @@ local function finishJob(player)
 	if d.jobsDone == 1 then
 		task.delay(1.2, function()
 			if playerData[player] == d then
-				toast(player, "First job banked! SHOP (hold E at the Winter Outfitter) - gloves/boots/shovel are one job away.")
+				toast(player, "First job banked! SHOP (hold E at the Winter Outfitter) - gloves/boots are next.")
 			end
 		end)
 	end
@@ -1885,41 +1917,4 @@ end)()
 		for _, p in ipairs(partsOf(root)) do
 			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
 		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, rect) then kill(p) end
-			end
-		end
-	end
-	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, names, mod)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and names[p.Name] then
-				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
-				if h ~= 0 then kill(p) end
-			end
-		end
-	end
-	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
-	local function thinModels(root, mods)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				local mod = 
+	e
