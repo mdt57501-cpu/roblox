@@ -1139,6 +1139,148 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	end
 	return g, mouth, ram
 end
+
+-- HYBRID TRASH TRUCK: generated Hero_TrashTruck body (looks) +
+-- code part-built functional rear (open hopper cavity, animated
+-- compactor ram plate, sill, hydraulics, chevrons), part wheels
+-- (VehicleWheel spin/steer via vehicle.register), chassis rails,
+-- beacon. Front = local +Z (cab), rear hopper = local -Z, same
+-- convention as compactorTruck. No hero model -> full part-built
+-- compactorTruck fallback, unchanged. Returns model, mouth, ram.
+function CONFIG.hybridTruck(parent, x, z, ry, y, label)
+	y = y or 0
+	local hero = CONFIG.cloneHeroModel("Hero_TrashTruck")
+	if not hero then return compactorTruck(parent, x, z, ry, y, label) end
+	local g = model(parent, "HybridTrashTruck")
+	local placed = CONFIG.placeHeroModel(hero, g, x, y, z, 29, ry)
+	if not placed then
+		pcall(function() g:Destroy() end)
+		return compactorTruck(parent, x, z, ry, y, label)
+	end
+	placed.Name = "HeroTrashTruckBody"
+	local c, sn = math.cos(ry), math.sin(ry)
+	local function L(lx, ly, lz) return x + lx * c + lz * sn, y + ly, z - lx * sn + lz * c end
+	local px, py, pz
+	-- chassis rails + underbody (driveable collision mass)
+	px, py, pz = L(0, 1.35, 0); box(g, 7.2, 0.9, 30, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry, collide = true, name = "HybridChassis" })
+	for _, sx in ipairs({ -3.7, 3.7 }) do for _, sz in ipairs({ 10.8, -6.4, -10.2 }) do
+		local wx, wy, wz = L(sx, 1.85, sz); wheel(g, wx, wy, wz, 3.7, ry)
+	end end
+	-- beacon (spins via vehicle transform)
+	px, py, pz = L(0, 10.6, 9.5)
+	box(g, 1.7, 0.85, 0.6, px, py, pz, C.amber, Enum.Material.Neon,
+		{ ry = ry, noJitter = true, shadow = false, name = "VehicleBeacon" })
+	-- OPEN REAR HOPPER overlay: generated bodies come flat-backed,
+	-- so the functional cavity is built proud of the rear face.
+	-- Side walls + top lip frame a dark cavity; ram plate inside
+	-- slides forward (+Z local, compacting) on load/finale/demo.
+	local body = C.depotGreen
+	for _, sx in ipairs({ -3.9, 3.9 }) do
+		px, py, pz = L(sx, 5.6, -14.2)
+		box(g, 0.55, 7.6, 3.6, px, py, pz, jitterColor(body, 0.15), Enum.Material.Metal,
+			{ ry = ry, collide = true, name = "HopperSideWall" })
+		px, py, pz = L(sx * 0.92, 6.4, -13.4)
+		cyl(g, 4.6, 0.62, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, rx = math.rad(58), name = "HydraulicRam" })
+		px, py, pz = L(sx, 7.9, -15.9); ball(g, 0.62, 0.62, 0.4, px, py, pz, C.amber, Enum.Material.Glass, { ry = ry })
+		px, py, pz = L(sx, 2.2, -16.0); box(g, 1.1, 0.7, 0.3, px, py, pz, Color3.fromRGB(150, 52, 48), Enum.Material.Glass, { ry = ry, name = "TailLight" })
+		px, py, pz = L(sx * 0.94, 1.5, -12.6); box(g, 1.8, 2.1, 0.26, px, py, pz, Color3.fromRGB(36, 36, 40), Enum.Material.Rubber, { ry = ry, name = "Mudflap" })
+		-- grab rails + rear step (crew ride-along look)
+		px, py, pz = L(sx * 1.05, 4.6, -15.8); post(g, 5.2, 0.28, px, py, pz, C.steel, Enum.Material.Metal)
+	end
+	px, py, pz = L(0, 9.55, -14.2); box(g, 8.35, 0.65, 3.8, px, py, pz, jitterColor(body, 0.1), Enum.Material.Metal, { ry = ry, name = "HopperTopLip" })
+	-- dark cavity back + floor: reads as a real open mouth
+	px, py, pz = L(0, 5.4, -12.55)
+	local mouth = box(g, 7.3, 7.2, 0.35, px, py, pz, Color3.fromRGB(22, 24, 26), Enum.Material.Metal, { ry = ry, name = "HopperMouth" })
+	px, py, pz = L(0, 1.95, -14.2); box(g, 7.6, 0.4, 3.6, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "HopperFloor" })
+	-- loading sill wedge at the mouth bottom (throw trash over it)
+	px, py, pz = L(0, 2.6, -16.1); wedge(g, 8.0, 1.7, 1.6, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry + math.pi, collide = true, name = "LoadingSill" })
+	px, py, pz = L(0, 1.15, -16.2); box(g, 8.2, 0.7, 0.55, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RearBumper" })
+	-- compactor ram plate (animated): ribbed steel, home inside cavity
+	px, py, pz = L(0, 5.3, -14.9)
+	local ram = box(g, 6.9, 6.2, 0.5, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, name = "RamPlate" })
+	for i = -2, 2 do
+		px, py, pz = L(i * 1.35, 5.3, -15.22)
+		local rib = box(g, 0.42, 6.2, 0.2, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RamRib" })
+		rib:SetAttribute("RamRib", true)
+	end
+	for i = -2, 2 do -- reflective chevrons on top lip, read from behind
+		px, py, pz = L(i * 1.55, 9.55, -16.15)
+		local ch = box(g, 0.85, 0.6, 0.18, px, py, pz,
+			i % 2 == 0 and Color3.fromRGB(216, 84, 52) or Color3.fromRGB(240, 236, 220),
+			Enum.Material.SmoothPlastic, { ry = ry, noJitter = true, shadow = false, name = "RearChevron" })
+		ch.CFrame = ch.CFrame * CFrame.Angles(0, 0, (i < 0 and -1 or 1) * 0.6)
+	end
+	pcall(function() g:SetAttribute("HybridTruck", true) end)
+	return g, mouth, ram
+end
+
+-- Compact cycle: ram plate + ribs slide forward (local +Z of the
+-- truck = world dir from ram toward mouth centre) and return.
+-- Used on every finale load (trash thrown in -> compact), the
+-- PullCompactor finale, and the depot demo. Re-entry guarded.
+CONFIG._ramBusy = false
+function CONFIG.compactCycle(ram, mouth, dist, dur)
+	if not ram or CONFIG._ramBusy then return end
+	CONFIG._ramBusy = true
+	task.spawn(function()
+		pcall(function()
+			local parts = { ram }
+			local parent = ram.Parent
+			if parent then
+				for _, d in ipairs(parent:GetDescendants()) do
+					if d:GetAttribute("RamRib") then table.insert(parts, d) end
+				end
+			end
+			local homes = {}
+			for i, part in ipairs(parts) do homes[i] = part.CFrame end
+			local dir = Vector3.new(0, 0, 1)
+			if mouth then
+				local d = Vector3.new(mouth.Position.X - ram.Position.X, 0,
+					mouth.Position.Z - ram.Position.Z)
+				if d.Magnitude > 0.3 then dir = d.Unit end
+			end
+			local steps = 26
+			for i = 1, steps do
+				local push = math.sin(i / steps * math.pi) * (dist or 2.0)
+				for j, part in ipairs(parts) do
+					if part.Parent then part.CFrame = homes[j] + dir * push end
+				end
+				task.wait((dur or 2.2) / steps)
+			end
+			for j, part in ipairs(parts) do
+				if part.Parent then part.CFrame = homes[j] end
+			end
+		end)
+		CONFIG._ramBusy = false
+	end)
+end
+
+-- Thrown-bag visual: dark bag arcs from player into hopper mouth.
+function CONFIG.throwBagVisual(fromPos, mouth)
+	if not mouth then return end
+	task.spawn(function()
+		pcall(function()
+			local bag = Instance.new("Part")
+			bag.Name = "ThrownBag"; bag.Shape = Enum.PartType.Ball
+			bag.Size = Vector3.new(1.7, 1.9, 1.7)
+			bag.Color = Color3.fromRGB(38, 42, 40); bag.Material = Enum.Material.Fabric
+			bag.Anchored = true; bag.CanCollide = false; bag.CanQuery = false
+			bag.CFrame = CFrame.new(fromPos + Vector3.new(0, 2.5, 0))
+			bag.Parent = Workspace
+			local target = mouth.Position + Vector3.new(0, 0.6, 0)
+			local start = bag.Position
+			for i = 1, 18 do
+				local t = i / 18
+				local pos = start:Lerp(target, t)
+					+ Vector3.new(0, math.sin(t * math.pi) * 4.5, 0)
+				bag.CFrame = CFrame.new(pos) * CFrame.Angles(t * 5, t * 3, 0)
+				task.wait(0.035)
+			end
+			bag:Destroy()
+		end)
+	end)
+end
+
 -- Round 8: 3D category shape badge (white geometry, readable in
 -- grayscale). Front-plane badge at (x,y,z) facing ry, scale ~1.
 local function catShapeBadge(parent, cat, x, y, z, ry, sc)
@@ -3070,42 +3212,20 @@ local function buildHub()
 	-- truck yard: parked compactors, wash bay, fuel island
 	-- Round 5: the first yard truck is the DRIVEABLE crew truck
 	-- (hold E at the cab door, WASD + mobile pedals, hub bounds).
-	local crewTruck = compactorTruck(g, 128, -52, 0.12, 0.32, "CITY CLEANUP")
+	local crewTruck, crewMouth, crewRam = CONFIG.hybridTruck(g, 128, -52, 0.12, 0.32, "CITY CLEANUP")
 	compactorTruck(g, 158, -52, -0.06, 0.32, "RECYCLE CREW")
 	compactorTruck(g, 128, -96, math.pi + 0.05, 0.32, "CITY CLEANUP")
-	-- Hero truck display in the empty yard bay beside it (158,-96),
-	-- rear hopper toward the plaza, only if Hero_TrashTruck (any _vN) is
-	-- in ServerStorage/MuseModels; absent -> nothing built, part-
-	-- built trucks unchanged. ~18 studs = authored size. If it has
-	-- a compactor_plate segment, demo-slide it on a slow cycle
-	-- (PullCompactor finale triggers the same slide).
-	pcall(function()
-		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
-		local heroTruck = CONFIG._heroTruck
-		local hero = placeHeroModel(cloneHeroModel("Hero_TrashTruck"), g, 158, 0.32, -96, 18, math.pi)
-		if not hero then return end
-		hero.Name = "HeroTrashTruckDisplay"
-		for _, d in ipairs(hero:GetDescendants()) do
-			if d.Name == "compactor_plate"
-				or d:GetAttribute("MuseAnimPart") == "compactor_plate" then
-				heroTruck.plate = d; break
+	-- Hybrid crew truck demo: ram plate compact cycle in the bay
+	-- (only when generated body present; part fallback stays still).
+	if crewTruck:GetAttribute("HybridTruck") then
+		CONFIG._heroTruck.plate = crewRam
+		task.spawn(function()
+			while crewRam and crewRam.Parent do
+				task.wait(14)
+				CONFIG.compactCycle(crewRam, crewMouth, 2.0, 2.2)
 			end
-		end
-		if heroTruck.plate then
-			-- slide toward the truck centre (cab/compacting direction),
-			-- whatever axis the generated model was authored facing
-			local pp = heroTruck.plate:IsA("Model") and heroTruck.plate:GetPivot().Position
-				or heroTruck.plate.Position
-			local dir = Vector3.new(158 - pp.X, 0, -96 - pp.Z)
-			if dir.Magnitude > 0.5 then heroTruck.forward = dir.Unit end
-			task.spawn(function()
-				while heroTruck.plate and heroTruck.plate.Parent do
-					task.wait(14)
-					CONFIG.animateHeroCompactor()
-				end
-			end)
-		end
-	end)
+		end)
+	end
 	vehicle.register(crewTruck, V(128, 0, -52), 0.12, {
 		hub = true, label = "City Cleanup crew truck", shortLabel = "crew truck",
 		bounds = { -262, -212, 262, 212 }, halfW = 4.3, halfL = 15.5, halfH = 5.2,
@@ -4702,7 +4822,7 @@ local function buildSite(player, def, saved)
 	-- compactor truck finale (big) / parked crew truck (quick flavour)
 	local truck, mouth, ram, lever
 	if def.truck then
-		truck, mouth, ram = compactorTruck(folder, def.truck[1], def.truck[2], def.truck[3], 0.36, "CITY CLEANUP")
+		truck, mouth, ram = CONFIG.hybridTruck(folder, def.truck[1], def.truck[2], def.truck[3], 0.36, "CITY CLEANUP")
 		avoid(def.truck[1], def.truck[2], 20)
 		local lx, lz = def.truck[1] + 9, def.truck[2] - 12
 		post(folder, 4.2, 0.7, lx, 2.1, lz, C.steelDark, Enum.Material.Metal, { collide = true, name = "CompactorLeverPost" })
@@ -5624,6 +5744,10 @@ local function depositInto(player, cat)
 		if e.model then e.model:Destroy() end
 		d.carried = nil
 		site.finaleDone = math.min(CONFIG.FinaleLoads, site.finaleDone + 1)
+		-- trash thrown in -> bag arcs into hopper, ram compacts it
+		local thrower = hrpOf(player)
+		if thrower then CONFIG.throwBagVisual(thrower.Position, site.mouth) end
+		CONFIG.compactCycle(site.ram, site.mouth, 1.6, 1.8)
 		coopRelay(site, "finale", e, player)
 		applySpeed(player)
 		local left = CONFIG.FinaleLoads - site.finaleDone
@@ -5766,21 +5890,12 @@ R.PullCompactor.OnServerEvent:Connect(function(player)
 	if site.crushing then toast(player, "Ram is already moving - stand clear!") return end
 	site.crushing = true
 	site.crushed = true -- bonus locked now; bale visual lands when the ram returns
-	CONFIG.animateHeroCompactor() -- hero display plate proof; no-op if absent
-	-- ram animation: plate drives in and back over ~2.4s
+	-- ram animation: plate + ribs drive in and back over ~2.4s
 	if site.ram then
-		local ram = site.ram
-		local start = ram.CFrame
+		CONFIG._ramBusy = false -- finale overrides a load cycle
+		CONFIG.compactCycle(site.ram, site.mouth, 2.6, 2.4)
 		task.spawn(function()
-			for i = 1, 24 do
-				ram.CFrame = start + V(0, 0, 0) -- placeholder replaced by offset below
-				local t = i / 24
-				local push = math.sin(t * math.pi) * 2.6
-				local dir = start.LookVector
-				ram.CFrame = start + dir * push
-				task.wait(0.1)
-			end
-			ram.CFrame = start
+			task.wait(2.4)
 			site.crushing = false
 			if site.mouth and site.folder.Parent then
 				setOff(site.ox, site.oz)
