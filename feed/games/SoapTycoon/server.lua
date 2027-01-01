@@ -13,8 +13,8 @@ local CONFIG = {
 	DailyReward = 250,
 }
 -- Station order is the tycoon spine. value = multiplier added, auto = bars/sec.
-local STATIONS = {
-	{ id="table",    name="Work Table",      cost=60,    value=0.25, auto=0,   desc="Faster hands, +25% value", tag="START" },
+local STATIONS = { -- table $32 = one hand batch (first buy <60s)
+	{ id="table",    name="Work Table",      cost=32,    value=0.25, auto=0,   desc="Faster hands, +25% value", tag="START" },
 	{ id="press",    name="Soap Press",      cost=250,   value=0,    auto=0,   desc="Click press: +2 bars", tag="BEST" },
 	{ id="conveyor", name="Conveyor Belt",   cost=1500,   value=0,    auto=0.25,desc="+0.25 bars/sec auto", tag="HOT" },
 	{ id="mixer",    name="Bubble Mixer",    cost=4000,  value=0.6,  auto=0,   desc="+60% bar value" },
@@ -1125,23 +1125,27 @@ local function refreshPlot(plot)
 	setModelVisible(plot.sellGroup, owned("store"))
 	setModelVisible(plot.dressGroup, owned("scent"))
 	setModelVisible(plot.customer, owned("store"))
-	-- only the NEXT buy pad shows (tycoon order, no clutter)
-	local nextId = nil
-	for _,s in ipairs(STATIONS) do if not owned(s.id) then nextId = s.id break end end
+	-- Next-3 buy pads visible (name+price signs): next = solid + hold-E,
+	-- +1/+2 = dim preview so the spine ahead is readable, no clutter.
+	-- Footprint only for the next build; prompts only on the next pad.
+	local nextIdx = nil
+	for i,s in ipairs(STATIONS) do if not owned(s.id) then nextIdx = i break end end
+	local nextId = nextIdx and STATIONS[nextIdx].id or nil
 	if plot.footprints then
 		for id,g in pairs(plot.footprints) do setModelVisible(g, plot.owner ~= nil and id == nextId) end
 	end
-	for _,s in ipairs(STATIONS) do
-		local show = (s.id == nextId) and plot.owner ~= nil
-		plot.pads[s.id].Transparency = show and 0 or 1
-		plot.pads[s.id].CanQuery = show
+	for i,s in ipairs(STATIONS) do
+		local rank = (nextIdx and plot.owner ~= nil) and (i - nextIdx) or 99
+		local show = rank >= 0 and rank <= 2
+		plot.pads[s.id].Transparency = rank == 0 and 0 or (show and 0.45 or 1)
+		plot.pads[s.id].CanQuery = rank == 0
 		if plot.padDecor and plot.padDecor[s.id] then
 			for _,d in ipairs(plot.padDecor[s.id]) do
-				d.Transparency = show and 0 or 1; d.CanQuery = false -- DEEP-G pad decor must not eat the buy click
+				d.Transparency = rank == 0 and 0 or (show and 0.35 or 1); d.CanQuery = false
 				local g=d:FindFirstChildOfClass("SurfaceGui"); if g then g.Enabled=show end
 			end
 		end
-		plot["prompt_"..s.id].Enabled = show
+		plot["prompt_"..s.id].Enabled = rank == 0
 	end
 	for i,m in ipairs(plot.workerModels) do setModelVisible(m, st ~= nil and st.workers >= i) end
 	local gui = plot.ownerSign:FindFirstChildOfClass("SurfaceGui")
@@ -1451,13 +1455,37 @@ task.spawn(function()
 				end
 				local _=i
 			end
-			for _,m in ipairs(plot.workerModels) do
+			-- Workers stand AT owned stations doing the verb (arm chop/stir),
+			-- not bobbing in a row. Anchor per worker, owned-filtered.
+			local wst = plot.owner and data[plot.owner]
+			local anchors = {}
+			if wst then
+				local cand = { {"press",5.5,-8}, {"conveyor",6,14}, {"mixer",-24,-11},
+					{"mold",24,-11}, {"pack",-24,-28}, {"store",8,27}, {"scent",-24,14} }
+				for _,c in ipairs(cand) do if wst.owned[c[1]] then anchors[#anchors+1]=c end end
+				if #anchors == 0 then anchors = { {"conveyor",6,14} } end
+			end
+			for wi,m in ipairs(plot.workerModels) do
 				local ph = m:GetAttribute("Phase") or 0
-				local dy = math.abs(math.sin(os.clock()*3+ph))*0.35
-				for _,d in ipairs(m:GetChildren()) do
-					if d:IsA("BasePart") then
-						if d:GetAttribute("BaseY")==nil then d:SetAttribute("BaseY", d.Position.Y) end
-						if d.Transparency < 1 then d.Position = Vector3.new(d.Position.X, d:GetAttribute("BaseY")+dy, d.Position.Z) end
+				local a = anchors[((wi-1) % math.max(#anchors,1)) + 1]
+				if a and wst and wst.workers >= wi then
+					local ax, az = plot.ox + a[2] + math.floor((wi-1)/math.max(#anchors,1))*3, a[3]
+					local chop = math.sin(os.clock()*4.2+ph) -- arm verb cycle
+					local bob = math.abs(math.sin(os.clock()*4.2+ph))*0.12
+					for _,d in ipairs(m:GetChildren()) do
+						if d:IsA("BasePart") and d.Transparency < 1 then
+							if d:GetAttribute("OffX")==nil then
+								-- offsets from build row (ox-14+wi*6, -16)
+								d:SetAttribute("OffX", d.Position.X - (plot.ox-14+wi*6))
+								d:SetAttribute("OffY", d.Position.Y)
+								d:SetAttribute("OffZ", d.Position.Z - (-16))
+							end
+							local ay = 0
+							if d.Name=="ArmR" or d.Name=="HandR" then ay = chop*0.55
+							elseif d.Name=="ArmL" or d.Name=="HandL" then ay = -chop*0.35 end
+							d.Position = Vector3.new(ax + d:GetAttribute("OffX"),
+								d:GetAttribute("OffY") + bob + ay, az + d:GetAttribute("OffZ"))
+						end
 					end
 				end
 			end

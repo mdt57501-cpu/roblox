@@ -46,7 +46,7 @@ end)()
 local StateR, ActionR, ToastR = remotes:WaitForChild("State"), remotes:WaitForChild("Action"), remotes:WaitForChild("Toast")
 
 local STATIONS = {
-	{ id="table", name="Work Table", cost=60, desc="Faster hands +25%", tag="START", col={255,170,0}, icon="table" },
+	{ id="table", name="Work Table", cost=32, desc="Faster hands +25%", tag="START", col={255,170,0}, icon="table" },
 	{ id="press", name="Soap Press", cost=250, desc="Click: +2 bars", tag="BEST", col={255,92,92}, icon="press" },
 	{ id="conveyor", name="Conveyor Belt", cost=1500, desc="+0.25 bars/sec", tag="HOT", col={0,191,178}, icon="belt" },
 	{ id="mixer", name="Bubble Mixer", cost=4000, desc="+60% bar value", col={64,196,255}, icon="tank" },
@@ -483,7 +483,7 @@ StateR.OnClientEvent:Connect(function(s)
 	xpFill.Size=UDim2.new(math.max(0.04,math.clamp(s.xp/s.xpNext,0,1)),0,1,0)
 	statsL.Text="Bar $"..s.barValue.."  Auto "..string.format("%.1f",s.auto).."/s  Workers "..s.workers.."/5"
 	-- tutorial + contextual verb
-	local nextName="Work Table ($60)"
+	local nextName="Work Table ($32)"
 	for _,st in ipairs(STATIONS) do if not s.owned[st.id] then nextName=st.name.." ($"..st.cost..")" break end end
 	if s.stage=="mix" then tutL.Text="STEP 1: MIX the bowl! ("..s.mix.."/"..(s.owned.table and 2 or 4)..")"; actionLbl.Text="MIX!"
 	elseif s.stage=="pour" then tutL.Text="STEP 2: POUR into the mold!"; actionLbl.Text="POUR!"
@@ -551,7 +551,7 @@ task.spawn(function()
 		task.wait(0.08)
 		if os.clock()>toastUntil then toastF.Visible=false end
 		local char=player.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
-		if hrp and state and settings.trail then
+		if false then -- bubble trail retired: green chevrons only (settings toggle gates them below)
 			local ox=state.plotX
 			local target
 			if state.stage=="carry" then target=Vector3.new(ox,4,30)
@@ -1336,11 +1336,24 @@ print("[SoapTycoon] client ready")
 		end
 		return landmarks[1] and landmarks[1].pos or nil
 	end
+	local SOAP_PADS = { table={-18,10}, press={10,-14}, conveyor={10,4}, mixer={-24,-6},
+		mold={24,-6}, scent={-24,20}, garden={22,2}, pack={-24,-24}, store={-16,24},
+		truck={14,20}, rooftop={16,-24} } -- mirror server padPos
+	local function soapNext()
+		if not state or not state.owned then return nil end
+		for _, st in ipairs(STATIONS) do if not state.owned[st.id] then return st end end
+		return nil
+	end
 	local function targetPos()
 		if CFG.kind == "soap" then
 			if not state then return nil end
 			local ox = state.plotX or 0
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
+			local nxt = soapNext() -- trail to nearest unfinished: affordable buy pad
+			if nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then
+				local pp = SOAP_PADS[nxt.id]
+				return Vector3.new(ox + pp[1], 4, pp[2])
+			end
 			return Vector3.new(ox - 6, 5, -2)
 		end
 		if state and state.job then
@@ -1361,15 +1374,22 @@ print("[SoapTycoon] client ready")
 				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in BUILD / EXPAND", 1
 			end
 			local need = (state.owned and state.owned.table) and 2 or 4
-			local sub = CFG.objSub
+			local nxt = soapNext()
+			if nxt and state.stage ~= "carry" and (state.cash or 0) >= nxt.cost then
+				return 4, 4, "BUY " .. nxt.name .. " $" .. nxt.cost,
+					"Hold E at the glowing pad (or BUILD / EXPAND)", 1
+			end
+			local goal = nxt and ("Next: " .. nxt.name .. " $" .. nxt.cost
+				.. " (have $" .. (state.cash or 0) .. ")") or "Next: Prestige"
+			local sub = goal
 			local frac = clamp(step / 4, 0.05, 1)
 			if state.stage == "mix" then
-				sub = "Stir " .. (state.mix or 0) .. "/" .. need .. " — click the bowl or MIX!"
+				sub = "Stir " .. (state.mix or 0) .. "/" .. need .. "  •  " .. goal
 				frac = clamp((state.mix or 0) / need, 0.05, 1)
 			elseif state.stage == "cut" then
 				sub = "Chop " .. math.max(0, (state.mix or 0) - need) .. "/3 — click the board or CUT!"
 			elseif state.stage == "carry" then
-				sub = "Follow the green arrows to SELL SOAP"
+				sub = "Follow the green arrows to SELL SOAP  •  " .. goal
 			end
 			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or sub, frac
 		end
@@ -1448,7 +1468,7 @@ print("[SoapTycoon] client ready")
 			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
 			local flow = (os.clock() * 1.1) % 1 -- chevrons stream to target
 			for i, wings in ipairs(arrows) do
-				if trailOn and dist > 14 then
+				if trailOn and settings.trail and dist > 14 then
 					local t = ((i - 1) + flow) / #arrows
 					local p = hrp.Position:Lerp(tgt, 0.06 + t * 0.88)
 					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.18, p.Z)
