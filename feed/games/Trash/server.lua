@@ -364,6 +364,107 @@ end
 local function model(parent, name)
 	local m = Instance.new("Model"); m.Name = name; m.Parent = parent; return m
 end
+
+---------------------------------------------------------------- HERO MODELS
+-- Optional generated mesh models in ServerStorage/MuseModels. Exact
+-- name first, then the _v3 suffix variant (and the bare base when a
+-- _v3 name is passed). Absent/error -> nil and the part-built
+-- fallback is left completely unchanged. All pcall-guarded.
+function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
+	local ok, clone = pcall(function()
+		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
+		if not folder then return nil end
+		local src = folder:FindFirstChild(name)
+		if not src then src = folder:FindFirstChild(name .. "_v3") end
+		if not src then
+			local base = string.gsub(name, "_v3$", "")
+			if base ~= name then src = folder:FindFirstChild(base) end
+		end
+		if not src then return nil end
+		pcall(function() src.Archivable = true end)
+		return src:Clone()
+	end)
+	if ok then return clone end
+	return nil
+end
+
+-- Scale a hero clone so its longest bbox side is targetMax studs,
+-- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
+-- every part (display only: no collide/query, scripts stripped).
+-- Returns the clone, or nil (clone destroyed) on any failure.
+function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
+	if not clone then return nil end
+	local ok = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("hero model has no parts") end
+		local function bbox()
+			local lo = Vector3.new(math.huge, math.huge, math.huge)
+			local hi = -lo
+			for _, p in ipairs(parts) do
+				local s = p.Size / 2
+				for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+					local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+					lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+					hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+				end end end
+			end
+			return lo, hi
+		end
+		local lo, hi = bbox()
+		local size, center = hi - lo, (hi + lo) / 2
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)
+		local rot = CFrame.Angles(0, yawRad or 0, 0)
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			local pos = center + rot:VectorToWorldSpace((p.Position - center) * factor)
+			p.Size = p.Size * factor
+			p.CFrame = CFrame.new(pos) * rot * (p.CFrame - p.Position)
+		end
+		local lo2, hi2 = bbox()
+		local delta = Vector3.new(cx - (lo2.X + hi2.X) / 2, baseY - lo2.Y, cz - (lo2.Z + hi2.Z) / 2)
+		for _, p in ipairs(parts) do p.CFrame = p.CFrame + delta end
+		clone.Parent = parent
+	end)
+	if ok then return clone end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
+-- Hero truck compactor-plate animation proof. The segmented part is
+-- the descendant named compactor_plate / tagged MuseAnimPart=
+-- "compactor_plate" (genqueue v3 convention). No segmented part (or
+-- no hero truck) -> every call is a no-op. Slide is along the
+-- display truck's forward (toward the cab), pivot restored after.
+CONFIG._heroTruck = { plate = nil, forward = Vector3.new(0, 0, -1), busy = false } -- on CONFIG: 200-local cap
+function CONFIG.animateHeroCompactor()
+	local heroTruck = CONFIG._heroTruck
+	if heroTruck.busy or not heroTruck.plate then return end
+	pcall(function()
+		local plate = heroTruck.plate
+		if not plate.Parent then return end
+		heroTruck.busy = true
+		local isModel = plate:IsA("Model")
+		local home = isModel and plate:GetPivot() or plate.CFrame
+		task.spawn(function()
+			pcall(function()
+				for i = 1, 24 do
+					local cf = home + heroTruck.forward * (math.sin(i / 24 * math.pi) * 2.2)
+					if isModel then plate:PivotTo(cf) else plate.CFrame = cf end
+					task.wait(0.09)
+				end
+			end)
+			pcall(function()
+				if isModel then plate:PivotTo(home) else plate.CFrame = home end
+			end)
+			heroTruck.busy = false
+		end)
+	end)
+end
 local function jitterColor(c, amt)
 	local f = (rng:NextNumber() - 0.5) * (amt or 0.1)
 	return Color3.new(math.clamp(c.R + f, 0, 1), math.clamp(c.G + f, 0, 1), math.clamp(c.B + f, 0, 1))
@@ -2935,6 +3036,39 @@ local function buildHub()
 	local crewTruck = compactorTruck(g, 128, -52, 0.12, 0.32, "CITY CLEANUP")
 	compactorTruck(g, 158, -52, -0.06, 0.32, "RECYCLE CREW")
 	compactorTruck(g, 128, -96, math.pi + 0.05, 0.32, "CITY CLEANUP")
+	-- Hero truck display in the empty yard bay beside it (158,-96),
+	-- rear hopper toward the plaza, only if Hero_TrashTruck(_v3) is
+	-- in ServerStorage/MuseModels; absent -> nothing built, part-
+	-- built trucks unchanged. ~18 studs = authored size. If it has
+	-- a compactor_plate segment, demo-slide it on a slow cycle
+	-- (PullCompactor finale triggers the same slide).
+	pcall(function()
+		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
+		local heroTruck = CONFIG._heroTruck
+		local hero = placeHeroModel(cloneHeroModel("Hero_TrashTruck_v3"), g, 158, 0.32, -96, 18, math.pi)
+		if not hero then return end
+		hero.Name = "HeroTrashTruckDisplay"
+		for _, d in ipairs(hero:GetDescendants()) do
+			if d.Name == "compactor_plate"
+				or d:GetAttribute("MuseAnimPart") == "compactor_plate" then
+				heroTruck.plate = d; break
+			end
+		end
+		if heroTruck.plate then
+			-- slide toward the truck centre (cab/compacting direction),
+			-- whatever axis the generated model was authored facing
+			local pp = heroTruck.plate:IsA("Model") and heroTruck.plate:GetPivot().Position
+				or heroTruck.plate.Position
+			local dir = Vector3.new(158 - pp.X, 0, -96 - pp.Z)
+			if dir.Magnitude > 0.5 then heroTruck.forward = dir.Unit end
+			task.spawn(function()
+				while heroTruck.plate and heroTruck.plate.Parent do
+					task.wait(14)
+					CONFIG.animateHeroCompactor()
+				end
+			end)
+		end
+	end)
 	vehicle.register(crewTruck, V(128, 0, -52), 0.12, {
 		hub = true, label = "City Cleanup crew truck", shortLabel = "crew truck",
 		bounds = { -262, -212, 262, 212 }, halfW = 4.3, halfL = 15.5, halfH = 5.2,
@@ -5561,6 +5695,7 @@ R.PullCompactor.OnServerEvent:Connect(function(player)
 	if site.crushing then toast(player, "Ram is already moving - stand clear!") return end
 	site.crushing = true
 	site.crushed = true -- bonus locked now; bale visual lands when the ram returns
+	CONFIG.animateHeroCompactor() -- hero display plate proof; no-op if absent
 	-- ram animation: plate drives in and back over ~2.4s
 	if site.ram then
 		local ram = site.ram

@@ -443,6 +443,76 @@ local function model(parent, name)
 	return m
 end
 
+---------------------------------------------------------------- HERO MODELS
+-- Optional generated mesh models in ServerStorage/MuseModels. Exact
+-- name first, then the _v3 suffix variant (and the bare base when a
+-- _v3 name is passed). Absent/error -> nil and the part-built
+-- fallback is left completely unchanged. All pcall-guarded.
+function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
+	local ok, clone = pcall(function()
+		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
+		if not folder then return nil end
+		local src = folder:FindFirstChild(name)
+		if not src then src = folder:FindFirstChild(name .. "_v3") end
+		if not src then
+			local base = string.gsub(name, "_v3$", "")
+			if base ~= name then src = folder:FindFirstChild(base) end
+		end
+		if not src then return nil end
+		pcall(function() src.Archivable = true end)
+		return src:Clone()
+	end)
+	if ok then return clone end
+	return nil
+end
+
+-- Scale a hero clone so its longest bbox side is targetMax studs,
+-- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
+-- every part (display only: no collide/query, scripts stripped).
+-- Returns the clone, or nil (clone destroyed) on any failure.
+function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
+	if not clone then return nil end
+	local ok = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("hero model has no parts") end
+		local function bbox()
+			local lo = Vector3.new(math.huge, math.huge, math.huge)
+			local hi = -lo
+			for _, p in ipairs(parts) do
+				local s = p.Size / 2
+				for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+					local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+					lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+					hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+				end end end
+			end
+			return lo, hi
+		end
+		local lo, hi = bbox()
+		local size, center = hi - lo, (hi + lo) / 2
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)
+		local rot = CFrame.Angles(0, yawRad or 0, 0)
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			local pos = center + rot:VectorToWorldSpace((p.Position - center) * factor)
+			p.Size = p.Size * factor
+			p.CFrame = CFrame.new(pos) * rot * (p.CFrame - p.Position)
+		end
+		local lo2, hi2 = bbox()
+		local delta = Vector3.new(cx - (lo2.X + hi2.X) / 2, baseY - lo2.Y, cz - (lo2.Z + hi2.Z) / 2)
+		for _, p in ipairs(parts) do p.CFrame = p.CFrame + delta end
+		clone.Parent = parent
+	end)
+	if ok then return clone end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
 -- WAVE4 lighting cap: every PointLight funnels through here. Cap is
 -- per scene root (hub folder / one private site folder) so a future
 -- dressing pass cannot quietly stack dozens of dynamic lights into
@@ -6549,6 +6619,28 @@ function CONFIG.buildHubFacadeWave(hub)
 	roofDress(-205, 168, 56, 32, 16.7, 1)
 end
 
+-- Hero gun display: only if a generated gun model is present in
+-- ServerStorage/MuseModels; absent -> nothing built, shop/demo
+-- part-built dressing unchanged. Pedestal on the shop forecourt
+-- (-12,-35), clear of the x=0 path, planters (-14,-28) and the
+-- hub truck (38,-34); gun scaled to ~3 studs, angled to the path.
+function CONFIG.buildHeroGunDisplay(hub)
+	local cloneHeroModel = CONFIG.cloneHeroModel
+	local gun = cloneHeroModel("Hero_PressureWasherGun")
+		or cloneHeroModel("MuseGenTest_PressureWasherGun")
+		or cloneHeroModel("Hero_PWGun")
+	if not gun then return end
+	local m = model(hub, "HeroGunDisplay")
+	if not CONFIG.placeHeroModel(gun, m, -12, 3.35, -35, 3, math.rad(-35)) then
+		m:Destroy(); return
+	end
+	P(m, Vector3.new(3.2, 4.6, 4.6), CFrame.new(-12, 1.6, -35) * CFrame.Angles(0, 0, math.rad(90)),
+		C.trim, Enum.Material.Marble, { name = "HeroGunPedestal", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(0.35, 5.4, 5.4), CFrame.new(-12, 3.18, -35) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(0, 180, 200), Enum.Material.SmoothPlastic, { name = "HeroGunPedestalCap", shape = Enum.PartType.Cylinder, query = false })
+	sign(m, -12, 1.7, -32.4, 6.4, 1.6, 180, "PRO WAND", "see it in the shop", Color3.fromRGB(20, 60, 110), C.white)
+end
+
 local function buildHub()
 	local hub = model(world, "Hub")
 	local prevWorld = world
@@ -6754,6 +6846,7 @@ local function buildHub()
 	CONFIG.buildDeep6(hub) -- DEEP6 demo bay/nozzle rack/rainbow
 	CONFIG.buildDeep7(hub) -- DEEP7 foam lab/bubble columns/refill hero
 	CONFIG.buildHubFacadeWave(hub) -- facade articulation (pilasters/dentils/valances/blade signs/roofs)
+	pcall(CONFIG.buildHeroGunDisplay, hub) -- hero gun pedestal, only if model present
 	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans

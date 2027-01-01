@@ -547,6 +547,76 @@ end
 local function model(parent, name)
 	local m = Instance.new("Model"); m.Name = name; m.Parent = parent; return m
 end
+
+---------------------------------------------------------------- HERO MODELS
+-- Optional generated mesh models in ServerStorage/MuseModels. Exact
+-- name first, then the _v3 suffix variant (and the bare base when a
+-- _v3 name is passed). Absent/error -> nil and the part-built
+-- fallback is left completely unchanged. All pcall-guarded.
+function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
+	local ok, clone = pcall(function()
+		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
+		if not folder then return nil end
+		local src = folder:FindFirstChild(name)
+		if not src then src = folder:FindFirstChild(name .. "_v3") end
+		if not src then
+			local base = string.gsub(name, "_v3$", "")
+			if base ~= name then src = folder:FindFirstChild(base) end
+		end
+		if not src then return nil end
+		pcall(function() src.Archivable = true end)
+		return src:Clone()
+	end)
+	if ok then return clone end
+	return nil
+end
+
+-- Scale a hero clone so its longest bbox side is targetMax studs,
+-- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
+-- every part (display only: no collide/query, scripts stripped).
+-- Returns the clone, or nil (clone destroyed) on any failure.
+function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
+	if not clone then return nil end
+	local ok = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("hero model has no parts") end
+		local function bbox()
+			local lo = Vector3.new(math.huge, math.huge, math.huge)
+			local hi = -lo
+			for _, p in ipairs(parts) do
+				local s = p.Size / 2
+				for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+					local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+					lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+					hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+				end end end
+			end
+			return lo, hi
+		end
+		local lo, hi = bbox()
+		local size, center = hi - lo, (hi + lo) / 2
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.01, 100)
+		local rot = CFrame.Angles(0, yawRad or 0, 0)
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			local pos = center + rot:VectorToWorldSpace((p.Position - center) * factor)
+			p.Size = p.Size * factor
+			p.CFrame = CFrame.new(pos) * rot * (p.CFrame - p.Position)
+		end
+		local lo2, hi2 = bbox()
+		local delta = Vector3.new(cx - (lo2.X + hi2.X) / 2, baseY - lo2.Y, cz - (lo2.Z + hi2.Z) / 2)
+		for _, p in ipairs(parts) do p.CFrame = p.CFrame + delta end
+		clone.Parent = parent
+	end)
+	if ok then return clone end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
 local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, sMin, sMax)
 	local r = Random.new(seed)
 	for _ = 1, count do
@@ -2184,6 +2254,14 @@ local function buildHub()
 	end
 	brickOven(hub, -34, -46, 0, 1.15)
 	brickOven(hub, 30, -46, 0, 0.95)
+	-- Hero oven display beside the decorative hub oven at (-34,-46),
+	-- only if Hero_PizzaOven(_v3) is in ServerStorage/MuseModels;
+	-- absent -> nothing built. Functional oven logic untouched.
+	pcall(function()
+		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
+		local hero = placeHeroModel(cloneHeroModel("Hero_PizzaOven_v3"), hub, -52, 0.12, -46, 9, 0)
+		if hero then hero.Name = "HeroPizzaOvenDisplay" end
+	end)
 	prepCounter(hub, -6, -30, 56, 0, {})
 	ingredientRail(hub, -6, 4.35, -32.2, 0, 8)
 	prepCounter(hub, 52, -30, 30, 90, {})
