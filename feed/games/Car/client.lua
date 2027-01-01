@@ -164,7 +164,7 @@ local function button(parent, text, size, pos, bg, fontSize)
 		BackgroundColor3 = bg or Color3.fromRGB(38, 64, 92),
 		TextColor3 = Color3.fromRGB(245, 248, 252),
 		Font = Enum.Font.GothamBold, TextSize = fontSize or 15,
-		AutoButtonColor = true,
+		AutoButtonColor = true, BorderSizePixel = 0,
 	}, parent)
 	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b) -- GLOSS pill
 	stroke(b, Color3.fromRGB(32, 28, 64), 3)
@@ -177,16 +177,36 @@ local function button(parent, text, size, pos, bg, fontSize)
 	b.Font = Enum.Font.GothamBlack
 	b.TextStrokeColor3 = Color3.fromRGB(32, 28, 64); b.TextStrokeTransparency = 0
 	b.ClipsDescendants = true
-	local sheen = make("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.62,
-		BorderSizePixel = 0 }, b)
-	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
-	local streak = make("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
-		Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18,
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.72,
-		BorderSizePixel = 0 }, b)
-	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, streak)
+	-- Themed gloss built into the button (Bobby: no uniform diagonal
+	-- stripe / identical sheen). Seed = label+colour, so every button
+	-- gets its own detailing motif: foam bubbles, rinse arc, sun dot
+	-- + dash, or droplet pair; gradient angle varies with the seed.
+	local seed = math.floor(base.R * 255) + math.floor(base.G * 131) + math.floor(base.B * 57)
+	for i = 1, #text do seed += string.byte(text, i) * i end
+	grad.Rotation = 68 + (seed % 5) * 11
+	local tint = Color3.new(math.min(1, base.R * 0.35 + 0.68), math.min(1, base.G * 0.35 + 0.72), math.min(1, base.B * 0.3 + 0.78))
+	local function shape(sx, sy, px, py, col, transp)
+		local f = make("Frame", { Name = "ThemedGloss", Size = UDim2.new(sx, 0, sy, 0),
+			Position = UDim2.new(px, 0, py, 0), BackgroundColor3 = col,
+			BackgroundTransparency = transp, BorderSizePixel = 0, Active = false }, b)
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, f)
+	end
+	local j = (seed % 9) / 100 -- per-button placement jitter
+	local variant = seed % 4
+	if variant == 0 then -- foam bubbles, top-left cluster
+		shape(0.16, 0.34, 0.05 + j, 0.08, tint, 0.45)
+		shape(0.10, 0.22, 0.19 + j, 0.05, Color3.fromRGB(220, 245, 255), 0.55)
+		shape(0.07, 0.15, 0.13 + j, 0.34, tint, 0.6)
+	elseif variant == 1 then -- rinse arc: wide thin band, offset by seed
+		shape(0.52 + j, 0.16, 0.08 + j, 0.07, Color3.fromRGB(190, 235, 255), 0.58)
+		shape(0.08, 0.18, 0.66 + j, 0.10, tint, 0.5)
+	elseif variant == 2 then -- sun dot + short dash (golden-hour hub)
+		shape(0.13, 0.30, 0.78 - j, 0.07, Color3.fromRGB(255, 224, 140), 0.42)
+		shape(0.24, 0.10, 0.52 - j, 0.16, tint, 0.62)
+	else -- droplet pair, right side
+		shape(0.09, 0.26, 0.84 - j, 0.06, Color3.fromRGB(170, 225, 255), 0.48)
+		shape(0.06, 0.17, 0.74 - j, 0.20, tint, 0.58)
+	end
 	return b
 end
 local function bar(parent, size, pos, fillColor)
@@ -221,7 +241,7 @@ local goalLabel = label(wallet, "", UDim2.fromOffset(218, 30), UDim2.fromOffset(
 goalLabel.TextWrapped = true
 goalLabel.TextYAlignment = Enum.TextYAlignment.Top
 -- top-center objective
-local objective = label(root, "HOLD E at the JOB BOARD to start (or click it / JOBS to choose)", UDim2.fromOffset(640, 52),
+local objective = label(root, "Click TAKE A JOB to start work (or HOLD E at the JOB BOARD)", UDim2.fromOffset(640, 52),
 	UDim2.new(0.5, -320, 0, 70), 19, Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center) -- R9 below topbar, wraps 2 lines
 objective.TextWrapped = true
 objective.TextStrokeTransparency = 0.45
@@ -229,7 +249,7 @@ objective.BackgroundColor3 = Color3.fromRGB(36, 104, 216) -- chunky tutorial car
 objective.BackgroundTransparency = 0.05
 corner(objective, 14); stroke(objective, Color3.fromRGB(255, 196, 48), 3)
 -- top-right buttons
-local jobsBtn = button(root, "JOBS", UDim2.fromOffset(104, 44), UDim2.new(1, -232, 0, 70), GREEN, 18) -- R9 topbar-clear
+local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(140, 44), UDim2.new(1, -268, 0, 70), GREEN, 17) -- ONE obvious take-a-job entry -- R9 topbar-clear
 local shopBtn = button(root, "SHOP", UDim2.fromOffset(104, 44), UDim2.new(1, -118, 0, 70),
 	Color3.fromRGB(190, 130, 40), 18)
 local showToast -- forward declaration (defined with toast UI below)
@@ -406,14 +426,14 @@ for i, id in ipairs(TOOL_ORDER) do
 	connect(b, "MouseButton1Click", function() selectTool(id) end)
 end
 local controlsLbl = label(root,
-	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    HOLD E at board: start job    CLICK board / JOBS: choose    Tap WORK on mobile",
+	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    HOLD E at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile",
 	UDim2.fromOffset(1120, 28), UDim2.new(0.5, -560, 1, -104), 14,
 	Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center)
 controlsLbl.BackgroundColor3 = NAVY; controlsLbl.BackgroundTransparency = 0.3
 controlsLbl.TextStrokeTransparency = 0.4
 refreshControlsText = function()
 	controlsLbl.Text = "HOLD LEFT MOUSE: o foam / # mitt / ~ rinse / = dry    1-0 or wheel or click: tool    HOLD "
-		.. settings.promptKey .. " at board: start job    CLICK board / JOBS: choose    Tap WORK on mobile"
+		.. settings.promptKey .. " at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile"
 end
 -- touch WORK button
 local workBtn = button(root, "WORK", UDim2.fromOffset(112, 112),
@@ -434,7 +454,7 @@ crewLabel.TextStrokeTransparency = 0.4
 -- ROUND 7 real crew panel: picker (server-judged candidates),
 -- accept/decline with expiry, crew list, leave/cancel. Muted navy +
 -- gold trim. Hidden entirely when co-op flag is OFF (solo unchanged).
-local crewBtn = button(root, "CREW", UDim2.fromOffset(160, 38),
+local crewBtn = button(root, "CO-OP CREW", UDim2.fromOffset(160, 38),
 	UDim2.new(0.5, -80, 0, 140), Color3.fromRGB(128, 96, 44), 15)
 crewBtn.Name = "CrewBtn"; crewBtn.Visible = false; crewBtn.ZIndex = 18
 local crewPanel = make("Frame", { Name = "CrewPanel", Size = UDim2.fromOffset(280, 344),
@@ -1136,7 +1156,7 @@ local function refreshHUD()
 		objective.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
 			state.queue.position, state.queue.name)
-			or state.location == "hub" and ("HOLD " .. settings.promptKey .. " at the JOB BOARD to start (click board / JOBS to choose)") or "Detailing..."
+			or state.location == "hub" and ("HOLD " .. settings.promptKey .. " at the JOB BOARD to start (or click TAKE A JOB to choose)") or "Detailing..."
 		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
 	end
 	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
@@ -2227,10 +2247,10 @@ refreshHUD()
 		accent2 = {190, 140, 255},
 		objY = 212,
 		railY = 182,
-		tab1 = "JOBS",
+		tab1 = "TRACK JOBS", -- management board, NOT where you take a job (that is TAKE A JOB)
 		tab2 = "WORKERS",
 		tab3 = "STATS",
-		panelTitle = "DETAIL CREW BOARD",
+		panelTitle = "CREW BOARD - track jobs, hire workers",
 		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
 		npcName = "Maya — Detail Shop Owner",
 		npcShort = "Maya",
@@ -2240,10 +2260,10 @@ refreshHUD()
 		objSub = "QUICK one-car jobs first — follow the arrows",
 		objWork = "Detail",
 		careerName = "Detailing career",
-		crewHint = "Invite crew with the CREW button.",
+		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",
 		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
 		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
-		lines = {"Hey, Maya here. Start with a QUICK one-car detail off the job board.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "Left rail: crew board, minimap, and me. Track jobs and assign detailer roles there."}
+		lines = {"Hey, Maya here. Start with a QUICK one-car detail off the job board.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -2270,17 +2290,37 @@ refreshHUD()
 			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(0.45, b),
 			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
 	end
-	local function gloss(p, z) -- diagonal gloss streak + top sheen (child, clipped)
+	-- Themed gloss (overlay family): seeded motif per button/card --
+	-- wax swirl dots, foam scallops, polish arc, or chrome dash.
+	-- No uniform stripe/sheen (Bobby). Shapes inset + rounded.
+	local function gloss(p, z, seedText)
 		p.ClipsDescendants = true
-		local sheen = mk("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
-			Position = UDim2.fromScale(0, 0), BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.62, BorderSizePixel = 0, ZIndex = z or 46 }, p)
-		mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
-		local streak = mk("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
-			Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18, BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.72, BorderSizePixel = 0, ZIndex = z or 46 }, p)
-		corner(streak, 99)
+		local base = p.BackgroundColor3
+		local seed = math.floor(base.R * 211) + math.floor(base.G * 97) + math.floor(base.B * 53)
+		for i = 1, #(seedText or "") do seed += string.byte(seedText, i) * (i + 2) end
+		local tint = Color3.new(math.min(1, base.R * 0.3 + 0.72), math.min(1, base.G * 0.3 + 0.74), math.min(1, base.B * 0.3 + 0.76))
+		local function shape(sx, sy, px, py, col, transp)
+			local f = mk("Frame", { Name = "ThemedGloss", Size = UDim2.new(sx, 0, sy, 0),
+				Position = UDim2.new(px, 0, py, 0), BackgroundColor3 = col,
+				BackgroundTransparency = transp, BorderSizePixel = 0, Active = false,
+				ZIndex = z or 46 }, p)
+			corner(f, 99)
+		end
+		local j = (seed % 8) / 100
+		local variant = seed % 4
+		if variant == 0 then -- wax swirl: shrinking dots arc
+			shape(0.11, 0.24, 0.06 + j, 0.10, tint, 0.5)
+			shape(0.08, 0.17, 0.17 + j, 0.06, WHITE, 0.6)
+			shape(0.05, 0.11, 0.26 + j, 0.14, tint, 0.65)
+		elseif variant == 1 then -- foam scallops along the top
+			for k = 0, 3 do shape(0.13, 0.20, 0.10 + k * 0.19 + j, 0.04, Color3.fromRGB(225, 248, 255), 0.62) end
+		elseif variant == 2 then -- polish arc band
+			shape(0.46 + j, 0.14, 0.30 - j, 0.08, tint, 0.55)
+			shape(0.07, 0.15, 0.16 - j, 0.12, WHITE, 0.55)
+		else -- chrome dash + dot
+			shape(0.28, 0.09, 0.62 - j, 0.12, Color3.fromRGB(235, 242, 250), 0.5)
+			shape(0.09, 0.20, 0.88 - j, 0.07, tint, 0.48)
+		end
 	end
 	-- chunky frame: shadow is a CHILD, never a sibling (black-box class)
 	local function chunky(parent, size, pos, color, color2, radius, z)
@@ -2292,7 +2332,7 @@ refreshHUD()
 			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
 			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
 		corner(sh, 8)
-		gloss(f, z or 40)
+		gloss(f, z or 40, tostring(color))
 		return f
 	end
 	local function txt(parent, s, size, pos, px, color, align, z)
@@ -2309,7 +2349,7 @@ refreshHUD()
 			TextStrokeTransparency = 0, AutoButtonColor = true, ZIndex = z or 46 }, parent)
 		mk("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b); stroke(b, INK, 3) -- GLOSS pill
 		if color2 then grad(b, color2, color) end
-		gloss(b, z or 46)
+		gloss(b, z or 46, s)
 		return b
 	end
 	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
@@ -2581,7 +2621,7 @@ refreshHUD()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with JOBS.",
+				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with TAKE A JOB.",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -3007,14 +3047,24 @@ refreshHUD()
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
 
-	-- green arrow trail (client-only wedges, non-collide/query/touch)
+	-- Flowing chevron trail (Bobby: arrows, not blocks): each chevron
+	-- is two angled bars forming a > that streams toward the target.
 	local arrows = {}
 	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
 	for i = 1, 9 do
-		local a = mk("WedgePart", { Name = "Arrow" .. i, Size = Vector3.new(2.2, 0.5, 2.6),
-			Color = GREEN, Material = Enum.Material.SmoothPlastic, Anchored = true,
-			CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
-		arrows[i] = a
+		local wings = {}
+		for w = 1, 2 do
+			wings[w] = mk("Part", { Name = "Chevron" .. i .. "_" .. w, Size = Vector3.new(0.55, 0.35, 2.1),
+				Color = GREEN, Material = Enum.Material.Neon, Anchored = true, CastShadow = false,
+				CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
+		end
+		arrows[i] = wings
+	end
+	local function placeChevron(wings, p, tgt, transp)
+		local base = CFrame.lookAt(p, Vector3.new(tgt.X, p.Y, tgt.Z))
+		wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
+		wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		wings[1].Transparency = transp; wings[2].Transparency = transp
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
@@ -3053,21 +3103,20 @@ refreshHUD()
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
 			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			for i, a in ipairs(arrows) do
+			local flow = (os.clock() * 1.1) % 1 -- chevrons stream to target
+			for i, wings in ipairs(arrows) do
 				if trailOn and dist > 14 then
-					local t = i / (#arrows + 1)
-					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.25, p.Z)
-					local flat = Vector3.new(tgt.X, p.Y, tgt.Z)
-					a.CFrame = CFrame.lookAt(p, flat) * CFrame.Angles(0, math.rad(180), 0)
-					a.Transparency = 0.08 + t * 0.5
+					local t = ((i - 1) + flow) / #arrows
+					local p = hrp.Position:Lerp(tgt, 0.06 + t * 0.88)
+					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.18, p.Z)
+					placeChevron(wings, p, tgt, 0.05 + t * 0.45)
 				else
-					a.Transparency = 1
+					wings[1].Transparency = 1; wings[2].Transparency = 1
 				end
 			end
 		else
 			objDist.Text = ""
-			for _, a in ipairs(arrows) do a.Transparency = 1 end
+			for _, wings in ipairs(arrows) do wings[1].Transparency = 1; wings[2].Transparency = 1 end
 		end
 		-- minimap (player-centred, north-up, 220 stud range)
 		if hrp and mapCard.Visible then
@@ -3178,7 +3227,16 @@ local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
 btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -142)
 btn.BackgroundColor3 = Color3.fromRGB(139, 92, 246); btn.TextColor3 = Color3.fromRGB(255,255,255)
 btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
-btn.AutoButtonColor = true; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
+btn.AutoButtonColor = true; btn.BorderSizePixel = 0; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
+do -- foam-bubble gloss, this button only
+  for _, s in ipairs({{0.14,0.30,0.05,0.08},{0.09,0.20,0.18,0.05},{0.06,0.13,0.12,0.36}}) do
+    local f = Instance.new("Frame"); f.Name = "ThemedGloss"
+    f.Size = UDim2.new(s[1],0,s[2],0); f.Position = UDim2.new(s[3],0,s[4],0)
+    f.BackgroundColor3 = Color3.fromRGB(230,215,255); f.BackgroundTransparency = 0.5
+    f.BorderSizePixel = 0; f.Active = false; f.Parent = btn
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
+  end
+end
 local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
 backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
 backdrop.BackgroundColor3 = Color3.fromRGB(8, 14, 22)
@@ -3212,8 +3270,15 @@ local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
 close.Size = UDim2.fromOffset(190, 56); close.AnchorPoint = Vector2.new(0.5, 1)
 close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(44,190,96)
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
-close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
+close.TextSize = 22; close.Text = "GOT IT - GO!"; close.BorderSizePixel = 0; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
+do -- rinse-arc gloss, distinct from the open button
+  local f = Instance.new("Frame"); f.Name = "ThemedGloss"
+  f.Size = UDim2.new(0.48,0,0.15,0); f.Position = UDim2.new(0.34,0,0.08,0)
+  f.BackgroundColor3 = Color3.fromRGB(200,255,225); f.BackgroundTransparency = 0.55
+  f.BorderSizePixel = 0; f.Active = false; f.Parent = close
+  local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
+end
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
 btn.Activated:Connect(function() setCard(not card.Visible) end)
 close.Activated:Connect(function() setCard(false) end)
@@ -3223,4 +3288,151 @@ if UIS2.InputBegan then UIS2.InputBegan:Connect(function(input)
   if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
 end) end
 print("[DeepUI] how-to button/card ready")
+end)()
+
+-- ============================================================
+-- BESPOKE BUTTON DESIGNS (Bobby: "dont just make something that
+-- has an icon and then text, then lay the gloss. Make them all
+-- unique.") Every main button gets its own composition: shape,
+-- silhouette artwork with the gloss integrated into the artwork,
+-- border and typography treatment differ per button. Artwork is
+-- click-transparent and kept to the edges so labels stay readable.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
+	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
+		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+		f.Rotation = rot or 0; f.BackgroundColor3 = col
+		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
+		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
+		b.BorderSizePixel = 0; b.ClipsDescendants = true
+		local corner = b:FindFirstChildOfClass("UICorner")
+		if corner then corner.CornerRadius = UDim.new(0, radius) end
+		local st = b:FindFirstChildOfClass("UIStroke")
+		if st and strokeCol then st.Color = strokeCol; st.Thickness = thick or 3 end
+		if font then pcall(function() b.Font = font end) end
+		if rot then b.Rotation = rot end
+	end
+	local DESIGNS = {
+
+		{ "TAKE A JOB", function(b) -- wheel rolling out of the bottom-right corner
+			restyle(b, 14, C(24, 34, 52), 3.5, Enum.Font.GothamBlack, -1)
+			shape(b, 0.30, 0.72, 0.74, 0.42, C(26, 28, 36), 0.08)
+			shape(b, 0.19, 0.46, 0.795, 0.55, C(198, 208, 220), 0.05)
+			shape(b, 0.07, 0.17, 0.855, 0.695, C(40, 48, 64), 0)
+			shape(b, 0.05, 0.12, 0.79, 0.50, C(255, 255, 255), 0.35) -- gloss on the rim
+		end },
+		{ "SHOP", function(b) -- license plate bolted across the top
+			restyle(b, 10, C(24, 34, 52), 3, Enum.Font.GothamBlack, 1)
+			shape(b, 0.62, 0.30, 0.19, 0.04, C(246, 248, 240), 0.12, 0, 0.25)
+			shape(b, 0.62, 0.09, 0.19, 0.04, C(52, 110, 190), 0.1, 0, 0.4)
+			shape(b, 0.045, 0.11, 0.22, 0.20, C(120, 130, 145), 0)
+			shape(b, 0.045, 0.11, 0.735, 0.20, C(120, 130, 145), 0)
+		end },
+		{ "SOUND", function(b) -- speaker cone + sound arcs on the right
+			restyle(b, 18, C(24, 34, 52), 2.5, Enum.Font.GothamBold, 0)
+			shape(b, 0.10, 0.34, 0.80, 0.33, C(240, 244, 250), 0.15, 0, 0.2)
+			shape(b, 0.13, 0.52, 0.845, 0.24, C(240, 244, 250), 0.3, 45, 0.2)
+			shape(b, 0.05, 0.30, 0.93, 0.35, C(190, 230, 255), 0.45)
+		end },
+		{ "SETTINGS", function(b) -- gear peeking from the top-right
+			restyle(b, 12, C(24, 34, 52), 3, Enum.Font.GothamBold, 0)
+			for k = 0, 5 do
+				local a = k * math.pi / 3
+				shape(b, 0.07, 0.20, 0.855 + math.cos(a) * 0.075, 0.16 + math.sin(a) * 0.20,
+					C(210, 220, 232), 0.18, math.deg(a), 0.3)
+			end
+			shape(b, 0.17, 0.42, 0.805, 0.06, C(226, 234, 244), 0.12)
+			shape(b, 0.07, 0.17, 0.855, 0.185, C(70, 90, 120), 0.1)
+		end },
+		{ "WORK", function(b) -- foam gauge ring + bubbles (big round verb)
+			restyle(b, 30, C(24, 34, 52), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.72, 0.72, 0.14, 0.30, C(190, 235, 255), 0.72)
+			shape(b, 0.56, 0.56, 0.22, 0.38, C(120, 200, 240), 0.78)
+			shape(b, 0.16, 0.16, 0.10, 0.06, C(240, 252, 255), 0.3)
+			shape(b, 0.11, 0.11, 0.26, 0.03, C(220, 248, 255), 0.4)
+			shape(b, 0.08, 0.08, 0.76, 0.10, C(240, 252, 255), 0.35)
+		end },
+		{ "CREW", function(b) -- two crew heads along the bottom edge
+			restyle(b, 20, C(24, 34, 52), 3, Enum.Font.GothamBlack, -0.7)
+			shape(b, 0.13, 0.52, 0.04, 0.52, C(255, 205, 160), 0.15)
+			shape(b, 0.17, 0.30, 0.02, 0.84, C(52, 110, 190), 0.15, 0, 0.4)
+			shape(b, 0.13, 0.52, 0.83, 0.52, C(198, 140, 95), 0.15)
+			shape(b, 0.17, 0.30, 0.81, 0.84, C(76, 148, 104), 0.15, 0, 0.4)
+		end },
+		{ "TROPHIES", function(b) -- gold cup, stem and base top-centre
+			restyle(b, 16, C(90, 64, 16), 3, Enum.Font.GothamBlack, 0.7)
+			shape(b, 0.22, 0.34, 0.39, 0.02, C(255, 210, 80), 0.12, 0, 0.3)
+			shape(b, 0.06, 0.20, 0.47, 0.34, C(230, 180, 60), 0.12, 0, 0.3)
+			shape(b, 0.20, 0.10, 0.40, 0.52, C(200, 150, 44), 0.12, 0, 0.4)
+			shape(b, 0.05, 0.12, 0.43, 0.06, C(255, 246, 210), 0.3) -- gloss on the cup
+		end },
+		{ "PRESTIGE", function(b) -- starburst of gold dots, top-right
+			restyle(b, 22, C(70, 40, 110), 3.5, Enum.Font.GothamBlack, 1.2)
+			for k = 0, 7 do
+				local a = k * math.pi / 4
+				shape(b, 0.045, 0.13, 0.865 + math.cos(a) * 0.07, 0.20 + math.sin(a) * 0.22,
+					C(255, 222, 130), 0.2)
+			end
+			shape(b, 0.09, 0.26, 0.845, 0.13, C(255, 240, 190), 0.1)
+		end },
+		{ "EXIT", function(b) -- open door frame on the right
+			restyle(b, 10, C(60, 24, 20), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.05, 0.78, 0.86, 0.11, C(255, 240, 230), 0.25, 0, 0.3)
+			shape(b, 0.16, 0.09, 0.80, 0.11, C(255, 240, 230), 0.25, 0, 0.4)
+			shape(b, 0.16, 0.09, 0.80, 0.80, C(255, 240, 230), 0.25, 0, 0.4)
+			shape(b, 0.04, 0.10, 0.83, 0.45, C(255, 210, 120), 0.1)
+		end },
+		{ "GAS", function(b) -- pedal ridges across the bottom
+			restyle(b, 30, C(20, 40, 28), 3.5, Enum.Font.GothamBlack, 0)
+			for k = 0, 3 do shape(b, 0.09, 0.30, 0.16 + k * 0.19, 0.68, C(220, 245, 228), 0.35, 0, 0.35) end
+		end },
+		{ "BRAKE", function(b) -- brake disc + caliper, left
+			restyle(b, 30, C(60, 24, 20), 3.5, Enum.Font.GothamBlack, 0)
+			shape(b, 0.34, 0.34, 0.04, 0.04, C(205, 212, 222), 0.18)
+			shape(b, 0.16, 0.16, 0.13, 0.13, C(90, 100, 118), 0.15)
+			shape(b, 0.12, 0.22, 0.28, 0.06, C(230, 70, 55), 0.1, 0, 0.3)
+		end },
+		{ "HOW TO PLAY", function(b) -- road dashes along the bottom
+			restyle(b, 16, C(24, 34, 52), 3, Enum.Font.GothamBlack, 0)
+			for k = 0, 3 do shape(b, 0.14, 0.09, 0.08 + k * 0.24, 0.86, C(255, 240, 190), 0.25, 0, 0.45) end
+		end },
+		{ "GOT IT", function(b) -- big check mark, right
+			restyle(b, 16, C(20, 50, 32), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.16, 0.13, 0.74, 0.52, C(240, 255, 244), 0.12, 40, 0.4)
+			shape(b, 0.26, 0.13, 0.80, 0.34, C(240, 255, 244), 0.12, -48, 0.4)
+		end },
+
+	}
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
+				and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = string.upper(d.Text or "")
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or text:find(entry[1], 1, true) then
+						d:SetAttribute("BespokeDesign", true)
+						pcall(entry[2], d)
+						break
+					end
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.4); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
 end)()

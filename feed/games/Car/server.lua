@@ -194,7 +194,8 @@ worldRoot.Name = "CarDetailingWorld"
 worldRoot.Parent = Workspace
 local world = worldRoot -- swapped to site folder while a site builds
 local playerData = {}
-local toast, broadcastState, sendPanelInit, leaveJobFn, quickStartJobFn, sendState, takeJob
+local toast, broadcastState, sendPanelInit, leaveJobFn, quickStartJobFn, sendState, takeJob, onPlayerAdded, joiningPlayers
+joiningPlayers = {} -- join-init guard (idempotent PlayerAdded/catch-up/self-heal)
 local updateTrophyHall -- round8: defined with achievements below
 local vehicle = { list = {}, byPlayer = {}, hub = nil, arrival = nil }
 local coopInvites = {}
@@ -6436,7 +6437,10 @@ R.ToolAim.OnServerEvent:Connect(function(player, hitPos, active, toolId)
 end)
 R.SetTool.OnServerEvent:Connect(function(player, toolId)
 	local d = playerData[player]
-	if not d then return end
+	if not d then -- self-heal a missed join (client fires SetTool on bind)
+		if onPlayerAdded then task.spawn(onPlayerAdded, player) end
+		return
+	end
 	if vehicle.byPlayer[player] then sendState(player); return end
 	if type(toolId) ~= "string" or not TOOLS[toolId] then toast(player, "That tool does not exist - keys 1-0 or click the toolbar."); return end
 	if d.tool ~= toolId then
@@ -6686,8 +6690,17 @@ if partCount > CONFIG.PartBudgetHub then
 	print("PARTBUDGET WARNING hub " .. partCount .. " > " .. CONFIG.PartBudgetHub)
 end
 
-Players.PlayerAdded:Connect(function(player)
-	local d = loadPlayer(player)
+-- Join init is idempotent and catch-up safe: PlayerAdded connects only
+-- after the long world build, so anyone who joined during the build is
+-- picked up by the GetPlayers loop below; the guard makes event+loop+
+-- SetTool self-heal races collapse to one init (one leaderstats, one
+-- CharacterAdded connection, one data load).
+onPlayerAdded = function(player)
+	if playerData[player] or joiningPlayers[player] then return end
+	joiningPlayers[player] = "joining"
+	local d = loadPlayer(player) -- yields on DataStore
+	if joiningPlayers[player] == "left" then joiningPlayers[player] = nil; playerData[player] = nil; return end
+	joiningPlayers[player] = nil
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
@@ -6696,7 +6709,7 @@ Players.PlayerAdded:Connect(function(player)
 	local level = Instance.new("IntValue")
 	level.Name = "Level"; level.Value = d.level; level.Parent = leaderstats
 	local firstSpawn = true
-	player.CharacterAdded:Connect(function()
+	local function onCharacter()
 		task.wait(0.2)
 		if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
 		if d.active then teleport(player, d.active.entryWorld)
@@ -6710,7 +6723,9 @@ Players.PlayerAdded:Connect(function(player)
 		end
 		firstSpawn = false
 		sendState(player)
-	end)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter) end -- already spawned (catch-up join)
 	task.spawn(function()
 		task.wait(0.6)
 		sendState(player)
@@ -6730,8 +6745,11 @@ Players.PlayerAdded:Connect(function(player)
 			toast(player, "Welcome back to Apex. HOLD E at the JOB BOARD for your next job.")
 		end
 	end)
-end)
+end
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
 Players.PlayerRemoving:Connect(function(player)
+	if joiningPlayers[player] then joiningPlayers[player] = "left" end -- left mid-load: init aborts
 	removeFromQueue(player)
 	coopInvites[player] = nil
 	for target, inv in pairs(coopInvites) do
@@ -7116,4 +7134,163 @@ end)()
  end
  local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
  print(string.format("DEEP-H car detail parts=%d",n))
+end)()
+-- ===== DEEP-I detail loops x3 (secondary sightlines; spawn already dense) =====
+;(function()
+ local WS=game:GetService("Workspace")
+ if WS:FindFirstChild("DeepIDetail") then return end
+ local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
+ local function part(name,size,cf,color,mat,shape,transp)
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
+  p.Material=mat or Enum.Material.SmoothPlastic
+  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
+  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
+  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
+  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Parent=root; return p end
+ local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
+ local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
+ local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
+ local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
+ local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
+
+ -- BLOCKER: no fall rescue (mining/fishing have one) -- off-map = stuck
+ task.spawn(function() while true do task.wait(1)
+  for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do
+   local hrp=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+   if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,62) end end end end)
+ -- I1 tire + rim display rack west forecourt (stacked tires, chrome rims, sign posts)
+ do local x,z=-27,24 -- loop2: was edge-hidden behind truck
+  for _,s in ipairs({-1,1}) do part("IRackPost",Vector3.new(0.7,11,0.7),CFrame.new(x+s*5.5,5.5,z),DARK,Enum.Material.Metal) end
+  for lvl=0,2 do part("IRackShelf",Vector3.new(12,0.5,3.4),CFrame.new(x,1.2+lvl*3.6,z),TEAL,Enum.Material.Metal)
+   for i=0,3 do local tx=x-4.2+i*2.8
+    local t=part("ITire",Vector3.new(1.5,2.7,2.7),CFrame.new(tx,2.9+lvl*3.6,z),DARK,Enum.Material.Rubber,"Cyl")
+    t.CFrame=CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(0,0,math.pi/2)
+    local r=part("IRim",Vector3.new(1.65,1.5,1.5),CFrame.new(tx,2.9+lvl*3.6,z),({GOLD,CREAM,CORAL,PURP})[1+(i+lvl)%4],Enum.Material.Metal,"Cyl")
+    r.CFrame=CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(0,0,math.pi/2)
+    for sp=0,2 do part("IRimSpoke",Vector3.new(1.75,0.32,1.35),CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(sp*1.05,0,0),CREAM,Enum.Material.Metal) end
+   end end
+  part("IRackSign",Vector3.new(11,2.0,0.4),CFrame.new(x,12.2,z),CORAL,Enum.Material.SmoothPlastic)
+  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.Material.Neon,"Ball") end
+ end
+ -- I2 vacuum + air station east: twin canisters, hose loops, gauge tower, cones
+ do local x,z=29,24 -- loop2: was hidden behind board
+  part("IVacBase",Vector3.new(11,0.6,6),CFrame.new(x,0.3,z),CREAM,Enum.Material.Concrete)
+  for i=0,1 do local vx=x-3+i*6; local col=i==0 and PURP or TEAL
+   part("IVacBody",Vector3.new(3.6,6.4,3.6),CFrame.new(vx,3.8,z),col,Enum.Material.Metal,"Cyl")
+   part("IVacDome",Vector3.new(3.2,2.0,3.2),CFrame.new(vx,7.8,z),CREAM,Enum.Material.SmoothPlastic,"Ball")
+   part("IVacSlot",Vector3.new(1.6,0.5,0.4),CFrame.new(vx,5.6,z+1.85),GOLD,Enum.Material.Neon)
+   part("IVacGauge",Vector3.new(1.3,1.3,0.4),CFrame.new(vx,4.4,z+1.85),CREAM,Enum.Material.Glass,"Ball")
+   for h=0,3 do local ring=part("IVacHose",Vector3.new(0.5,3.4-h*0.4,3.4-h*0.4),CFrame.new(vx+2.1+h*0.22,4.2,z),DARK,Enum.Material.Rubber,"Cyl")
+    ring.CFrame=CFrame.new(vx+2.1+h*0.22,4.2,z)*CFrame.Angles(0,0,math.pi/2) end
+   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.6,1.8,z+1.4)*CFrame.Angles(0,0,0.4),GOLD,Enum.Material.Metal,"Wedge")
+  end
+  for i=0,3 do local cx=x-6+i*4
+   part("ICone",Vector3.new(1.7,2.6,1.7),CFrame.new(cx,1.3,z+5.2),Color3.fromRGB(255,120,40),Enum.Material.SmoothPlastic,"Wedge")
+   part("IConeBand",Vector3.new(1.35,0.55,1.35),CFrame.new(cx,1.5,z+5.2),CREAM,Enum.Material.Neon)
+   part("IConeBase",Vector3.new(2.2,0.35,2.2),CFrame.new(cx,0.2,z+5.2),DARK,Enum.Material.Rubber) end
+ end
+ -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
+ do local z=-2
+  for _,s in ipairs({-1,1}) do part("IBridgePost",Vector3.new(1.1,19,1.1),CFrame.new(s*19,9.5,z),TEAL,Enum.Material.Metal)
+   part("IBridgeBall",Vector3.new(2.4,2.4,2.4),CFrame.new(s*19,20.2,z),GOLD,Enum.Material.Neon,"Ball") end
+  part("IBridgeBeam",Vector3.new(39,1.6,1.2),CFrame.new(0,18.6,z),CORAL,Enum.Material.Metal)
+  for i=0,12 do local bx=-18+i*3
+   part("IBridgeBubble",Vector3.new(1.7,1.7,1.7),CFrame.new(bx,16.4-math.sin(i/12*math.pi)*1.6,z),Color3.fromRGB(200,240,255),Enum.Material.Glass,"Ball",0.3)
+   part("IBridgeDrop",Vector3.new(0.22,1.8,0.22),CFrame.new(bx,17.6-math.sin(i/12*math.pi)*1.6,z),CREAM,Enum.Material.Fabric) end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-I detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()

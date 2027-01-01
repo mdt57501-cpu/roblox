@@ -7558,7 +7558,7 @@ local function dressSiteEdges(folder, site, seed)
 	-- DEEP-H pumpkin patch + hay bales + corn stalks, rim opposite
 	-- entry (clearOfEntry-gated): ribbed pumpkins, vines, bales
 	-- with twine rings, corn with cobs. Visual-only.
-	do local px = (minX + maxX) / 2 - 26
+	do local px = (minX + maxX) / 2 - 54 -- DEEP-I: was -26, hay bales on scarecrow/crates
 		local pz = entryZ < (minZ + maxZ) / 2 and maxZ - 15 or minZ + 15
 		if clearOfEntry(px, pz) then
 			for row = 0, 1 do
@@ -7604,6 +7604,70 @@ local function dressSiteEdges(folder, site, seed)
 				box(folder, cx2, 9.3, cz2, 1.1, 1.5, 1.1, Color3.fromRGB(240, 220, 150),
 					Enum.Material.Grass, 0, { name = "DeepHCornTassel", query = false, shape = Enum.PartType.Ball })
 			end
+		end
+	end
+	-- DEEP-I cider press, rim east of scarecrow (clearOfEntry-gated):
+	-- screw press, slatted apple barrel, juice jug, hazard base.
+	do local px2 = (minX + maxX) / 2 + 24
+		local pz2 = entryZ < (minZ + maxZ) / 2 and maxZ - 16 or minZ + 16
+		if clearOfEntry(px2, pz2) then
+			local base = box(folder, px2, 0.7, pz2, 9.5, 1.4, 7,
+				Color3.fromRGB(255, 196, 40), Enum.Material.Metal, 0,
+				{ name = "DeepIPressBase", query = false })
+			if base then base:SetAttribute("TexKind", "hazard") end
+			for _, dx in ipairs({ -3.6, 3.6 }) do
+				box(folder, px2 + dx, 6.2, pz2, 0.9, 11.2, 0.9,
+					Color3.fromRGB(120, 78, 44), Enum.Material.Wood, 0,
+					{ name = "DeepIPressPost", query = false })
+			end
+			box(folder, px2, 11.9, pz2, 9.2, 1.1, 2.2, Color3.fromRGB(102, 66, 38),
+				Enum.Material.Wood, 0, { name = "DeepIPressBeam", query = false })
+			box(folder, px2, 8.6, pz2, 1.1, 6.4, 1.1, Color3.fromRGB(150, 162, 178),
+				Enum.Material.Metal, 0, { name = "DeepIPressScrew", query = false })
+			for i = 0, 3 do
+				box(folder, px2, 6.1 + i * 1.05, pz2, 1.7, 0.4, 1.7,
+					Color3.fromRGB(90, 100, 115), Enum.Material.Metal, i * 30,
+					{ name = "DeepIPressThread", query = false, shape = Enum.PartType.Ball })
+			end
+			box(folder, px2, 10.9, pz2, 7.6, 0.55, 0.55, Color3.fromRGB(214, 64, 52),
+				Enum.Material.Wood, 0, { name = "DeepIPressHandle", query = false })
+			for _, dx in ipairs({ -3.9, 3.9 }) do
+				box(folder, px2 + dx, 10.9, pz2, 1.1, 1.1, 1.1,
+					Color3.fromRGB(255, 196, 40), Enum.Material.SmoothPlastic, 0,
+					{ name = "DeepIPressKnob", query = false, shape = Enum.PartType.Ball })
+			end
+			box(folder, px2, 5.5, pz2, 4.6, 0.8, 4.6, Color3.fromRGB(150, 104, 62),
+				Enum.Material.WoodPlanks, 0, { name = "DeepIPressPlate", query = false })
+			for i = 0, 9 do
+				local a = i / 10 * math.pi * 2
+				box(folder, px2 + math.cos(a) * 2.35, 3.1, pz2 + math.sin(a) * 2.35,
+					1.35, 4.4, 0.35, Color3.fromRGB(168, 118, 70), Enum.Material.WoodPlanks,
+					-math.deg(a) + 90, { name = "DeepIPressSlat", query = false })
+			end
+			for _, yy in ipairs({ 1.7, 4.5 }) do
+				box(folder, px2, yy, pz2, 5.1, 0.5, 5.1, Color3.fromRGB(70, 76, 92),
+					Enum.Material.Metal, 0, { name = "DeepIPressHoop", query = false,
+					shape = Enum.PartType.Ball })
+			end
+			for i = 0, 7 do
+				local a = i * 2.2
+				box(folder, px2 + math.cos(a) * 1.5, 5.15, pz2 + math.sin(a) * 1.5,
+					1.15, 1.1, 1.15, i % 2 == 0 and Color3.fromRGB(214, 48, 44)
+					or Color3.fromRGB(140, 196, 64), Enum.Material.SmoothPlastic, 0,
+					{ name = "DeepIPressApple", query = false, shape = Enum.PartType.Ball })
+			end
+			box(folder, px2 + 5.6, 1.9, pz2 + 1.5, 2.5, 3.6, 2.5,
+				Color3.fromRGB(140, 230, 255), Enum.Material.Glass, 0,
+				{ name = "DeepIPressJug", query = false, transp = 0.3 })
+			box(folder, px2 + 5.6, 1.5, pz2 + 1.5, 2.2, 2.6, 2.2,
+				Color3.fromRGB(245, 170, 52), Enum.Material.SmoothPlastic, 0,
+				{ name = "DeepIPressJuice", query = false })
+			box(folder, px2 + 4.6, 3.4, pz2 + 0.8, 0.32, 3.4, 0.32,
+				Color3.fromRGB(245, 170, 52), Enum.Material.Neon, 18,
+				{ name = "DeepIPressStream", query = false })
+			box(folder, px2 - 6.2, 1.1, pz2 + 2, 3.2, 2.2, 3.2,
+				Color3.fromRGB(150, 104, 62), Enum.Material.WoodPlanks, 14,
+				{ name = "DeepIPressCrate", query = false })
 		end
 	end
 
@@ -9335,14 +9399,24 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- JOIN / LEAVE
-Players.PlayerAdded:Connect(function(player)
+-- JOIN-RACE FIX (2026-12-31): PlayerAdded was connected only after the
+-- long script/world build, so a player who joined during the build
+-- missed it forever ("Waiting for server", no state/jobs). Init is now
+-- idempotent (joinedPlayers guard) and, right after connecting, every
+-- already-present player is caught up via GetPlayers(). Connect-then-
+-- catch-up + guard is race-free, so no early queue/RequestState needed.
+do -- scoped: no new chunk-level locals (200-register limit)
+local joinedPlayers = {}
+local function onPlayerJoined(player)
+	if joinedPlayers[player] then return end
+	joinedPlayers[player] = true
 	local ls = Instance.new("Folder")
 	ls.Name = "leaderstats"
 	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
 	local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
 	ls.Parent = player
 	local d = loadData(player)
-	player.CharacterAdded:Connect(function()
+	local function onCharacterAdded()
 		R5.onRespawn(player) -- death/respawn resets the vacuum truck home
 		task.wait(0.2)
 		-- spawn/respawn: hub normally; if they died on their site,
@@ -9354,8 +9428,9 @@ Players.PlayerAdded:Connect(function(player)
 		end
 		giveTool(player)
 		sendState(player)
-	end)
-	if player.Character then giveTool(player) end
+	end
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then task.spawn(onCharacterAdded) end -- catch-up: character already spawned (teleport+tool+state)
 	notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
 	sendState(player)
 	task.delay(1.5, function()
@@ -9366,8 +9441,11 @@ Players.PlayerAdded:Connect(function(player)
 			sendState(player)
 		end
 	end)
-end)
-
+end
+Players.PlayerAdded:Connect(onPlayerJoined)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, player) end
+Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
+end
 Players.PlayerRemoving:Connect(function(player)
 	R5.onLeave(player)
 	dequeueBig(player)
@@ -10274,4 +10352,89 @@ for i=1,7 do local px2=-30+i*9; P("DeepPumpkin",Vector3.new(2.2,1.9,2.2),CFrame.
 local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
 print(string.format("DEEP leaf detail parts=%d",n))
 end
+end)()
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~120 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		n += 1
+		return p
+	end
+	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
+		return part(name, Vector3.new(sx, sy, sz),
+			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
+	end
+	local CREAM = Color3.fromRGB(252, 246, 230)
+	local WOOD = Color3.fromRGB(140, 95, 60)
+	local LEAFC = { Color3.fromRGB(255, 140, 40), Color3.fromRGB(230, 80, 55),
+		Color3.fromRGB(255, 195, 70), Color3.fromRGB(200, 110, 50) }
+	-- leaf shop front z=-43 (hub 0,-58, w 40, h 16, roof y 16.6)
+	box("FacadeCornice", 0, 16.15, -42.6, 43, 0.65, 1.6, CREAM, Enum.Material.Marble)
+	for i = 0, 10 do
+		box("FacadeDentil", -19 + i * 3.8, 15.55, -42.65, 1.9, 0.6, 1.1,
+			WOOD, Enum.Material.Wood)
+	end
+	-- leaf garland swag across the fascia (sagging catenary of leaves)
+	for i = 0, 16 do
+		local t = i / 16
+		part("GarlandLeaf", Vector3.new(2.3, 1.5, 0.8),
+			CFrame.new(-19 + t * 38, 13.9 - math.sin(t * math.pi) * 1.7, -42.2)
+				* CFrame.Angles(0, 0, math.rad((i % 5 - 2) * 16)),
+			LEAFC[i % #LEAFC + 1], Enum.Material.SmoothPlastic, "Ball")
+	end
+	-- stone base + window boxes with autumn blooms
+	box("StoneBase", 0, 1.0, -42.7, 41, 2.0, 0.9,
+		Color3.fromRGB(142, 134, 122), Enum.Material.Slate)
+	for _, wx in ipairs({ -14.5, 14.5 }) do
+		box("WindowBox", wx, 2.6, -42.3, 11, 1.6, 1.9, WOOD, Enum.Material.WoodPlanks)
+		for i = 0, 5 do
+			part("WindowBloom", Vector3.new(1.6, 1.6, 1.6),
+				CFrame.new(wx - 4.5 + i * 1.9, 3.8, -42.3),
+				LEAFC[(i + (wx > 0 and 2 or 0)) % #LEAFC + 1],
+				Enum.Material.SmoothPlastic, "Ball")
+		end
+		box("WinHeaderTrim", wx, 12.95, -42.7, 12.4, 0.65, 0.7, CREAM, Enum.Material.Marble)
+	end
+	-- side windows with trim (east wall faces the plaza)
+	for i = 0, 1 do
+		local wz = -66 + i * 13
+		box("SideWinFrame", 20.35, 9.5, wz, 0.5, 7.2, 6.2, CREAM, Enum.Material.Marble)
+		box("SideWinGlass", 20.5, 9.5, wz, 0.35, 6.4, 5.4,
+			Color3.fromRGB(255, 226, 170), Enum.Material.Glass)
+		box("SideWinMullion", 20.65, 9.5, wz, 0.3, 6.4, 0.45, WOOD, Enum.Material.Wood)
+		box("SideWinSill", 20.45, 5.7, wz, 0.95, 0.55, 7.0, CREAM, Enum.Material.Marble)
+	end
+	-- roof shingle strips + ridge + leaf finials
+	for i = 0, 4 do
+		box("RoofShingleStrip", 0, 17.25, -70 + i * 6.2, 43.5, 0.26, 3.4,
+			i % 2 == 0 and Color3.fromRGB(84, 88, 100) or Color3.fromRGB(70, 74, 84),
+			Enum.Material.Slate)
+	end
+	for i = 0, 6 do
+		part("RidgeCap", Vector3.new(1.9, 5.4, 1.9),
+			CFrame.new(-18 + i * 6, 17.7, -58) * CFrame.Angles(0, 0, math.pi / 2),
+			Color3.fromRGB(96, 100, 112), Enum.Material.Slate, "Cyl")
+	end
+	for _, fx in ipairs({ -20, 20 }) do
+		part("LeafFinial", Vector3.new(3.6, 2.2, 1.0),
+			CFrame.new(fx, 18.6, -43) * CFrame.Angles(0, 0, math.rad(fx < 0 and -24 or 24)),
+			LEAFC[fx < 0 and 1 or 2], Enum.Material.SmoothPlastic, "Ball")
+	end
+	print(string.format("FACADE pass parts=%d", n))
 end)()

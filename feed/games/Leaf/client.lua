@@ -264,6 +264,150 @@ local function label(parent, text, size, pos, fontSize, color, align)
 	return l
 end
 
+-- BESPOKE BUTTON ART (Bobby: "dont just make something that has an
+-- icon and then text, then lay the gloss. Make them all unique."):
+-- every button family gets its own themed silhouette/composition,
+-- layout (art left/right/top/bottom), typography and tilt. Gloss is
+-- part of the artwork (wet paint, cheese, sparkle, snow, leaf
+-- shine), never a uniform overlay. Shapes are inset ellipses/rounded
+-- forms only -- no square outlines past pill/circle edges.
+COL.buttonArt = function(b, label, z) -- in COL: chunk is at the 200-local limit
+	if b:GetAttribute("BespokeArt") then return end
+	b:SetAttribute("BespokeArt", true)
+	local t = string.upper(label or "")
+	local zz = z or ((b.ZIndex or 1) + 1)
+	local function sh(x, y, w, h, c, tr, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Size = UDim2.fromOffset(w, h)
+		f.Position = UDim2.fromOffset(x, y); f.Rotation = rot or 0
+		f.BackgroundColor3 = c; f.BackgroundTransparency = tr or 0.2
+		f.BorderSizePixel = 0; f.Active = false; f.ZIndex = zz; f.Parent = b
+		local u = Instance.new("UICorner"); u.CornerRadius = UDim.new(0, rad or 99); u.Parent = f
+		return f
+	end
+	local function shr(x, y, w, h, c, tr, rot, rad) -- x = inset from right edge
+		local f = sh(0, y, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(1, -x - w, 0, y); return f
+	end
+	local function shb(x, y, w, h, c, tr, rot, rad) -- y = inset from bottom edge
+		local f = sh(x, 0, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(0, x, 1, -y - h); return f
+	end
+	local function pad(px)
+		local p = Instance.new("UIPadding"); p.PaddingLeft = UDim.new(0, px); p.Parent = b
+		b.TextXAlignment = Enum.TextXAlignment.Left
+	end
+	local function has(k) return t:find(k, 1, true) ~= nil end
+	local ORANGE = Color3.fromRGB(255, 140, 40)
+	local REDL = Color3.fromRGB(230, 80, 55)
+	local GOLDL = Color3.fromRGB(255, 195, 70)
+	if has("TAKE") or has("JOBS") or has("RESUME") then
+		-- leaf pile spilling from the left end
+		sh(2, 22, 34, 20, ORANGE, 0.05, -14); sh(16, 14, 34, 20, REDL, 0.05, 10)
+		sh(8, 6, 30, 17, GOLDL, 0.06, -24); sh(30, 26, 28, 16, ORANGE, 0.1, 18)
+		sh(20, 12, 22, 4, Color3.fromRGB(140, 80, 40), 0.2, -20, 2)
+		pad(64); b.Font = Enum.Font.FredokaOne; b.Rotation = -1
+	elseif has("SHOP") or has("BUY") then
+		-- blower nozzle + wind lines at the right
+		shr(4, 14, 34, 20, Color3.fromRGB(70, 75, 85), 0.04, -8, 8)
+		shr(30, 8, 16, 32, ORANGE, 0.05, 0, 8)
+		sh(8, 10, 30, 6, Color3.fromRGB(200, 240, 255), 0.4, -6)
+		sh(12, 24, 26, 6, Color3.fromRGB(200, 240, 255), 0.5, 4)
+		b.Font = Enum.Font.Bangers; b.Rotation = 1
+	elseif has("BLOW") then
+		-- wind swirl taking the right half
+		shr(6, 6, 44, 13, Color3.fromRGB(210, 245, 255), 0.25, -8)
+		shr(14, 20, 38, 12, Color3.fromRGB(210, 245, 255), 0.35, 6)
+		shr(4, 32, 30, 11, Color3.fromRGB(210, 245, 255), 0.45, -4)
+		shr(40, 12, 16, 10, ORANGE, 0.15, 24)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("FINISH") then
+		-- tied leaf bag at the right end
+		shr(7, 14, 34, 32, Color3.fromRGB(190, 160, 115), 0.04, 0, 13)
+		shr(16, 5, 16, 12, Color3.fromRGB(170, 140, 95), 0.04, 12, 6)
+		shr(14, 24, 20, 13, ORANGE, 0.18, -16)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("RETURN") or has("HUB") or has("LEAVE") or has("EXIT") then
+		-- house under a leaf roof
+		shr(8, 20, 30, 24, Color3.fromRGB(255, 242, 220), 0.05, 0, 4)
+		shr(6, 6, 34, 18, REDL, 0.05, -8)
+		shr(19, 30, 9, 14, Color3.fromRGB(130, 85, 55), 0.05, 0, 3)
+		b.Font = Enum.Font.GothamBold
+	elseif has("TROPH") then
+		-- golden leaf trophy
+		shr(8, 4, 34, 24, GOLDL, 0.04, -24)
+		shr(14, 24, 24, 5, Color3.fromRGB(170, 120, 45), 0.08, -24, 2)
+		shr(16, 36, 20, 6, Color3.fromRGB(140, 95, 50), 0.05, 0, 3)
+		b.Font = Enum.Font.LuckiestGuy; b.Rotation = -1
+	elseif has("ACCESS") then
+		-- stepping-stone path of leaves
+		sh(6, 30, 24, 13, ORANGE, 0.1, -14); sh(24, 18, 24, 13, GOLDL, 0.1, 10)
+		sh(42, 6, 24, 13, REDL, 0.1, -18)
+		pad(74); b.Font = Enum.Font.FredokaOne
+	elseif has("CONTRACT") or has("TRACK") then
+		sh(8, 6, 30, 40, Color3.fromRGB(252, 246, 228), 0.04, -3, 5)
+		sh(16, 3, 14, 8, ORANGE, 0.04, -3, 3)
+		for i = 0, 3 do sh(13, 16 + i * 7, 20 - i * 3, 3, Color3.fromRGB(140, 110, 75), 0.28, -3, 2) end
+		pad(46); b.Font = Enum.Font.GothamBold
+	elseif has("WORKER") or has("CREW") or has("HIRE") then
+		-- two work caps along the top
+		sh(8, 10, 34, 17, Color3.fromRGB(70, 160, 90), 0.05, -5)
+		sh(28, 22, 22, 7, Color3.fromRGB(55, 135, 75), 0.05, -5, 3)
+		sh(54, 10, 34, 17, ORANGE, 0.05, 5)
+		sh(46, 22, 22, 7, Color3.fromRGB(230, 115, 30), 0.05, 5, 3)
+		b.Font = Enum.Font.FredokaOne
+	elseif has("MAP") or has("TRAIL") then
+		-- park tree + path
+		sh(18, 2, 30, 28, ORANGE, 0.07); sh(26, 26, 8, 18, Color3.fromRGB(130, 85, 55), 0.05, 0, 3)
+		for i = 0, 3 do sh(52 + i * 14, 36 - i * 5, 9, 9, GOLDL, 0.2) end
+		pad(58); b.Font = Enum.Font.GothamBold
+	elseif has("TALK") or has("NEXT") or has("SKIP") then
+		shr(5, 7, 36, 24, Color3.fromRGB(255, 250, 235), 0.05)
+		shr(13, 29, 12, 10, Color3.fromRGB(255, 250, 235), 0.05, 35, 3)
+		shr(16, 12, 18, 11, ORANGE, 0.12, -20)
+		b.Font = Enum.Font.FredokaOne; b.Rotation = 1
+	elseif has("HOW") or has("GOT IT") then
+		sh(8, 6, 32, 36, Color3.fromRGB(252, 246, 228), 0.04, -3, 5)
+		sh(13, 12, 22, 13, ORANGE, 0.1, -20)
+		for i = 0, 1 do sh(13, 29 + i * 7, 20 - i * 4, 3, Color3.fromRGB(140, 110, 75), 0.3, -3, 2) end
+		pad(50); b.Font = Enum.Font.FredokaOne
+	elseif has("RAKE") or has("NOZZLE") then
+		-- rake teeth along the bottom
+		shb(6, 12, 64, 7, Color3.fromRGB(150, 155, 165), 0.08, 0, 3)
+		for i = 0, 6 do shb(8 + i * 10, 1, 5, 13, Color3.fromRGB(150, 155, 165), 0.08, 0, 2) end
+		b.Font = Enum.Font.GothamBlack
+	elseif has("STAT") then
+		shb(8, 3, 12, 16, ORANGE, 0.12, 0, 3); shb(24, 3, 12, 26, GOLDL, 0.12, 0, 3)
+		shb(40, 3, 12, 36, REDL, 0.12, 0, 3)
+		pad(60); b.Font = Enum.Font.GothamBlack
+	elseif t == "X" or has("CLOSE") or has("DECLINE") or has("FIRE") or has("CLR") then
+		-- crossed twigs
+		sh(7, 16, 28, 7, Color3.fromRGB(140, 95, 55), 0.06, 42, 3)
+		sh(7, 16, 28, 7, Color3.fromRGB(160, 110, 65), 0.06, -42, 3)
+		sh(16, 8, 13, 9, ORANGE, 0.12, -24)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("ACCEPT") or has("ASSIGN") or has("SELECT") then
+		sh(6, 9, 32, 19, Color3.fromRGB(120, 220, 130), 0.1, -22)
+		sh(13, 24, 16, 7, Color3.fromRGB(255, 255, 255), 0.05, 42, 3)
+		sh(25, 13, 24, 7, Color3.fromRGB(255, 255, 255), 0.05, -48, 3)
+		pad(56); b.Font = Enum.Font.FredokaOne
+	elseif has("SET") then
+		-- leaf gear at the right
+		for i = 0, 5 do shr(15, 11, 9, 26, Color3.fromRGB(215, 200, 170), 0.14, i * 30, 3) end
+		shr(12, 12, 21, 21, Color3.fromRGB(245, 238, 220), 0.07)
+		shr(17, 16, 11, 8, ORANGE, 0.1, -22)
+		b.Font = Enum.Font.GothamBold
+	elseif has("GOAL") then
+		shr(6, 4, 36, 36, Color3.fromRGB(255, 250, 235), 0.08)
+		shr(12, 10, 24, 24, ORANGE, 0.1, -18); shr(19, 17, 10, 10, GOLDL, 0.05)
+		b.Font = Enum.Font.FredokaOne
+	else
+		local seed = 7
+		for i = 1, #t do seed = (seed * 31 + string.byte(t, i)) % 997 end
+		sh(6 + seed % 30, 4 + seed % 8, 30, 17,
+			seed % 3 == 0 and ORANGE or (seed % 3 == 1 and REDL or GOLDL), 0.3, -30 + seed % 45)
+	end
+end
 local function button(parent, text, size, pos, bg, fontSize)
 	local b = make("TextButton", {
 		BackgroundColor3 = bg or COL.panelLight,
@@ -276,9 +420,11 @@ local function button(parent, text, size, pos, bg, fontSize)
 		Text = text or "",
 		AutoButtonColor = true,
 		TextWrapped = true,
+		BorderSizePixel = 0,
 	}, parent)
 	corner(b, 10)
 	stroke(b, COL.stroke, 1.5)
+	COL.buttonArt(b, text)
 	return b
 end
 
@@ -483,7 +629,7 @@ SOUND.goalLabel = label(topLeft, "", UDim2.fromOffset(228, 22),
 	UDim2.fromOffset(12, 84), 13, COL.muted)
 
 -- Top-center: objective --------------------------------------------
-local objective = label(root, "At the hub -- JOBS for a site, SHOP for gear",
+local objective = label(root, "At the hub -- TAKE JOB for a site, SHOP for gear, WORKERS (left rail) for crew",
 	UDim2.fromOffset(620, 52), UDim2.new(0.5, -310, 0, 72), 19, COL.text, Enum.TextXAlignment.Center) -- R9: below topbar, 2-line wrap fits longest objective
 objective.TextStrokeTransparency = 0.4
 objective.TextStrokeColor3 = COL.dark
@@ -493,7 +639,7 @@ corner(objective, 14)
 stroke(objective, Color3.fromRGB(255, 196, 48), 3)
 
 -- Top-right: JOBS / SHOP / settings --------------------------------
-local jobsBtn = button(root, "JOBS", UDim2.fromOffset(104, 46), UDim2.new(1, -332, 0, 72), Color3.fromRGB(24, 196, 96), 19) -- R9 topbar-clear, always visible
+local jobsBtn = button(root, "TAKE JOB", UDim2.fromOffset(104, 46), UDim2.new(1, -332, 0, 72), Color3.fromRGB(24, 196, 96), 19) -- R9 topbar-clear, always visible
 local shopBtn = button(root, "SHOP", UDim2.fromOffset(104, 46), UDim2.new(1, -218, 0, 72), Color3.fromRGB(255, 150, 32), 19)
 local settingsBtn = button(root, "SET", UDim2.fromOffset(64, 46), UDim2.new(1, -104, 0, 72), COL.panelLight, 15)
 
@@ -795,7 +941,7 @@ end
 
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
-local jobsPanel, jobsList, jobsClose = makePanel("JOB BOARD", 560, 520)
+local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
 local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
@@ -1554,7 +1700,7 @@ function refreshHUD()
 		setBar(jobFill, 0)
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-			or "Quick jobs ~5 min, big projects ~35 min.\nOpen JOBS -- we send you to your site."
+			or "Quick jobs ~5 min, big projects ~35 min.\nOpen TAKE JOB -- we send you to your site."
 		finishBtn.BackgroundColor3 = COL.grey
 		finishBtn.Text = "FINISH JOB"
 	end
@@ -1587,15 +1733,15 @@ function refreshHUD()
 		objective.Text = "Job done -- Return to hub (button, right)"
 	elseif not job and (function() for _, j in ipairs(state.jobs or {}) do
 			if (savedPctOf(j) or 0) > 0 then return j end end return nil end)() then
-		objective.Text = "RESUME: a job is saved part-done -- JOBS shows its % and jumps you back in"
+		objective.Text = "RESUME: a job is saved part-done -- TAKE JOB shows its % and jumps you back in"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
-		objective.Text = "START: open JOBS, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
+		objective.Text = "START: open TAKE JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
 	elseif not job and (state.coins or 0) >= 300 then
-		objective.Text = "At the hub -- you can afford gear at the SHOP, then JOBS for the next site"
+		objective.Text = "At the hub -- you can afford gear at the SHOP, then TAKE JOB for the next site"
 	elseif not job then
-		objective.Text = "At the hub -- JOBS for a site, SHOP for gear, truck is just for fun"
+		objective.Text = "At the hub -- TAKE JOB for a site, SHOP for gear, truck is just for fun"
 	elseif atHub() then
-		objective.Text = "Progress saved -- JOBS to return to your site"
+		objective.Text = "Progress saved -- TAKE JOB to return to your site"
 	elseif tank <= 0 and tankMax > 0 then
 		objective.Text = "Out of fuel -- fuel can / truck (rake still works, 6)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
@@ -3518,19 +3664,22 @@ connect(RunService, "RenderStepped", function(dt)
 				end
 				SOUND.herdChevs = {}
 				for i = 1, 3 do
-					local ch = Instance.new("Part")
-					ch.Name = "HerdChevron"
-					ch.Shape = Enum.PartType.Wedge
-					ch.Size = Vector3.new(1.9, 0.4, 1.3)
-					ch.Anchored = true
-					ch.CanCollide = false
-					ch.CanQuery = false
-					ch.CanTouch = false
-					ch.CastShadow = false
-					ch.Material = Enum.Material.Neon
-					ch.Transparency = 1
-					ch.Parent = workspace
-					SOUND.herdChevs[i] = ch
+					local chev = {}
+					for _, side in ipairs({ "l", "r" }) do
+						local ch = Instance.new("Part")
+						ch.Name = "HerdChevron"
+						ch.Size = Vector3.new(0.5, 0.36, 1.7)
+						ch.Anchored = true
+						ch.CanCollide = false
+						ch.CanQuery = false
+						ch.CanTouch = false
+						ch.CastShadow = false
+						ch.Material = Enum.Material.Neon
+						ch.Transparency = 1
+						ch.Parent = workspace
+						chev[side] = ch
+					end
+					SOUND.herdChevs[i] = chev
 				end
 			end
 			if hitPos and state.job then
@@ -3562,27 +3711,32 @@ connect(RunService, "RenderStepped", function(dt)
 					local dist = math.sqrt(dx * dx + dz * dz)
 					local march = SOUND.a11y.reduceMotion and 0.5
 						or (os.clock() * 1.4) % 1
-					for i, ch in ipairs(SOUND.herdChevs) do
+					for i, chev in ipairs(SOUND.herdChevs) do
 						local d = 2.6 + (i - 1 + march) * 2.6
 						if dist > 4 and d < dist - 1.5 then
 							local px = hitPos.X + dx / dist * d
 							local pz = hitPos.Z + dz / dist * d
-							ch.Color = SOUND.herdLabel.TextColor3
-							ch.CFrame = CFrame.lookAt(
-								Vector3.new(px, hitPos.Y + 0.55, pz),
-								Vector3.new(best.x, hitPos.Y + 0.55, best.z))
-								* CFrame.Angles(0, math.pi, 0)
-							ch.Transparency = 0.2
+							local yaw = math.atan2(dx, dz)
+							local base = CFrame.new(px, hitPos.Y + 0.55, pz)
+								* CFrame.Angles(0, yaw, 0)
+							for _, side in ipairs({ "l", "r" }) do
+								local ch = chev[side]
+								ch.Color = SOUND.herdLabel.TextColor3
+								ch.CFrame = base
+									* CFrame.new(side == "l" and -0.55 or 0.55, 0, -0.1)
+									* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+								ch.Transparency = 0.2
+							end
 						else
-							ch.Transparency = 1
+							chev.l.Transparency = 1; chev.r.Transparency = 1
 						end
 					end
 				else
-					for _, ch in ipairs(SOUND.herdChevs) do ch.Transparency = 1 end
+					for _, chev in ipairs(SOUND.herdChevs) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
 				end
 			else
 				for _, seg in ipairs(SOUND.coneSegs) do seg.Transparency = 1 end
-				for _, ch in ipairs(SOUND.herdChevs) do ch.Transparency = 1 end
+				for _, chev in ipairs(SOUND.herdChevs) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
 			end
 		end
 		if hitPos then
@@ -3613,7 +3767,7 @@ connect(RunService, "RenderStepped", function(dt)
 			for _, seg in ipairs(SOUND.coneSegs) do seg.Transparency = 1 end
 		end
 		if SOUND.herdChevs then
-			for _, ch in ipairs(SOUND.herdChevs) do ch.Transparency = 1 end
+			for _, chev in ipairs(SOUND.herdChevs) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
 		end
 	end
 	-- bag-ready tarp pulse: a tarp holding a big pile (>60, the
@@ -4592,23 +4746,23 @@ end)()
 		accent2 = {255, 200, 90},
 		objY = 128,
 		railY = 206,
-		tab1 = "JOBS",
+		tab1 = "CONTRACTS", -- management/track list; taking work is TAKE A JOB only
 		tab2 = "WORKERS",
 		tab3 = "STATS",
-		panelTitle = "YARD CREW BOARD",
-		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
+		panelTitle = "WORKERS & CONTRACTS",
+		panelFoot = "CONTRACTS = track work • WORKERS = hire/manage crew • STATS = career • M opens/closes",
 		npcName = "Lena — Yard Shop Owner",
 		npcShort = "Lena",
 		npcSeed = 31,
 		roles = {"Blower", "Raker", "Bagger", "Mulcher"},
-		objStart = "Pick a job at the board",
+		objStart = "Take a job to start",
 		objSub = "QUICK yards first — follow the green arrows",
 		objWork = "Clear",
 		careerName = "Leaf career",
 		crewHint = "Invite crew from the hub co-op panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job off the board.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "Objective card up top-right shows your step and clearance %. Green arrows point the way.", "Crew board's on the left rail — track jobs, assign roles, check stats. Mind the minimap!"}
+		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job off the board.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "Objective card up top-right shows your step and clearance %. Green arrows point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -4657,10 +4811,7 @@ end)()
 			TextStrokeTransparency = 0.4, AutoButtonColor = true, ZIndex = z or 46 }, parent)
 		corner(b, 14); stroke(b, INK, 3)
 		if color2 then grad(b, color2, color) end
-		local hi = mk("Frame", { Size = UDim2.new(0.92, 0, 0.36, 0), Position = UDim2.new(0.04, 0, 0.06, 0),
-			BackgroundColor3 = WHITE, BackgroundTransparency = 0.78, BorderSizePixel = 0,
-			ZIndex = (z or 46) }, b)
-		corner(hi, 10)
+		if s ~= "" then COL.buttonArt(b, s, (z or 46) + 1) end
 		return b
 	end
 	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
@@ -4749,8 +4900,8 @@ end)()
 	local function railBtn(i, glyph, labelText, color, color2)
 		local b = btn(rail, "", UDim2.fromOffset(54, 54), UDim2.fromOffset(0, (i - 1) * 58), color, color2, 15, 41)
 		b.Name = "Rail_" .. labelText
-		txt(b, glyph, UDim2.fromOffset(54, 28), UDim2.fromOffset(0, 2), 20, WHITE, Enum.TextXAlignment.Center, 47)
-		txt(b, labelText, UDim2.fromOffset(54, 16), UDim2.fromOffset(0, 32), 10, WHITE, Enum.TextXAlignment.Center, 47)
+		COL.buttonArt(b, labelText, 47)
+		txt(b, labelText, UDim2.fromOffset(54, 16), UDim2.fromOffset(0, 36), #labelText > 7 and 8 or 10, WHITE, Enum.TextXAlignment.Center, 48)
 		railBtns[labelText] = b
 		return b
 	end
@@ -4931,7 +5082,7 @@ end)()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with JOBS.",
+				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (or hold E at the job board).",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -5357,14 +5508,20 @@ end)()
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
 
-	-- green arrow trail (client-only wedges, non-collide/query/touch)
+	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing
+	-- toward the tracked target (client-only, non-collide/query/touch)
 	local arrows = {}
 	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
 	for i = 1, 9 do
-		local a = mk("WedgePart", { Name = "Arrow" .. i, Size = Vector3.new(2.2, 0.5, 2.6),
-			Color = GREEN, Material = Enum.Material.SmoothPlastic, Anchored = true,
-			CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
-		arrows[i] = a
+		local chev = {}
+		for _, side in ipairs({ "l", "r" }) do
+			chev[side] = mk("Part", { Name = "Chevron" .. i .. side,
+				Size = Vector3.new(0.58, 0.4, 2.0),
+				Color = GREEN, Material = Enum.Material.Neon, Anchored = true,
+				CanCollide = false, CanQuery = false, CanTouch = false,
+				CastShadow = false, Transparency = 1 }, arrowFolder)
+		end
+		arrows[i] = chev
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
@@ -5403,21 +5560,30 @@ end)()
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
 			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			for i, a in ipairs(arrows) do
+			local flow = (os.clock() * 1.9) % 1
+			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
+			for i, chev in ipairs(arrows) do
 				if trailOn and dist > 14 then
-					local t = i / (#arrows + 1)
+					local t = ((i - 1 + flow) / #arrows) * 0.9 + 0.05
 					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.25, p.Z)
-					local flat = Vector3.new(tgt.X, p.Y, tgt.Z)
-					a.CFrame = CFrame.lookAt(p, flat) * CFrame.Angles(0, math.rad(180), 0)
-					a.Transparency = 0.08 + t * 0.5
+					p = Vector3.new(p.X, hrp.Position.Y - 2.2
+						+ math.sin(os.clock() * 5 + i) * 0.2, p.Z)
+					local base = CFrame.new(p) * CFrame.Angles(0, yaw, 0)
+					local pulse = 0.9 + 0.25 * math.sin(os.clock() * 5 + i)
+					for _, side in ipairs({ "l", "r" }) do
+						local a = chev[side]
+						a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
+						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
+							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+						a.Transparency = 0.08 + t * 0.5
+					end
 				else
-					a.Transparency = 1
+					chev.l.Transparency = 1; chev.r.Transparency = 1
 				end
 			end
 		else
 			objDist.Text = ""
-			for _, a in ipairs(arrows) do a.Transparency = 1 end
+			for _, chev in ipairs(arrows) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
 		end
 		-- minimap (player-centred, north-up, 220 stud range)
 		if hrp and mapCard.Visible then
@@ -5531,11 +5697,11 @@ local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
 btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -142)
 btn.BackgroundColor3 = Color3.fromRGB(255,128,32); btn.TextColor3 = Color3.fromRGB(255,255,255)
 btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
-btn.AutoButtonColor = true; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
+btn.AutoButtonColor = true; btn.BorderSizePixel = 0; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
 local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
-card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+card.BorderSizePixel = 0; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
 head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
@@ -5558,7 +5724,7 @@ local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
 close.Size = UDim2.fromOffset(190, 56); close.AnchorPoint = Vector2.new(0.5, 1)
 close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.fromRGB(44,190,96)
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
-close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
+close.TextSize = 22; close.Text = "GOT IT - GO!"; close.BorderSizePixel = 0; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
 local backdrop = Instance.new("TextButton"); backdrop.Name = "DeepHowToBackdrop"
 backdrop.Size = UDim2.fromScale(1, 1); backdrop.Text = ""
@@ -5632,6 +5798,10 @@ local function darken(c, f) return Color3.new(c.R * f, c.G * f, c.B * f) end
 local function styleButton(b)
   if b:GetAttribute("Glossy") then return end
   b:SetAttribute("Glossy", true)
+  b.BorderSizePixel = 0
+  local seed = 47
+  local key = (b.Text or "") .. (b.Name or "")
+  for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
   local base = b.BackgroundColor3 or Color3.fromRGB(52, 140, 255)
   -- skip near-transparent / backdrop buttons
   if (b.BackgroundTransparency or 0) > 0.6 then return end
@@ -5643,62 +5813,21 @@ local function styleButton(b)
       ColorSequenceKeypoint.new(0.52, darken(base, 0.92)),
       ColorSequenceKeypoint.new(1, darken(base, 0.66)),
     })
-    g.Rotation = 90; g.Parent = b
+    g.Rotation = 68 + seed % 45; g.Parent = b
   end
   if not b:FindFirstChildOfClass("UICorner") then
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = b
   end
   if not b:FindFirstChildOfClass("UIStroke") then
-    local s = Instance.new("UIStroke"); s.Color = INK; s.Thickness = 3
+    local s = Instance.new("UIStroke"); s.Color = INK; s.Thickness = 2.5 + (seed % 3) * 0.5
     s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = b
   end
-  -- gloss highlight: white sheen over top half, never blocks clicks
-  if not b:FindFirstChild("GlossSheen") then
-    local sheen = Instance.new("Frame"); sheen.Name = "GlossSheen"
-    sheen.Size = UDim2.new(1, -10, 0.46, 0); sheen.Position = UDim2.fromOffset(5, 3)
-    sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    sheen.BackgroundTransparency = 0.62; sheen.BorderSizePixel = 0
-    sheen.Active = false; sheen.ZIndex = (b.ZIndex or 1) + 1; sheen.Parent = b
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = sheen
-    local g = Instance.new("UIGradient")
-    g.Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(255,255,255))
-    g.Transparency = NumberSequence.new({
-      NumberSequenceKeypoint.new(0, 0.25),
-      NumberSequenceKeypoint.new(1, 1),
-    })
-    g.Rotation = 90; g.Parent = sheen
-  end
+  COL.buttonArt(b, b.Text)
   -- bold outlined text
   pcall(function()
     b.Font = Enum.Font.GothamBlack
     b.TextStrokeColor3 = INK; b.TextStrokeTransparency = 0.25
   end)
-  -- shaded icon badge for known actions (left pill, gradient + outline)
-  local txt = string.upper(b.Text or "")
-  local wideEnough = true
-  pcall(function() wideEnough = (b.AbsoluteSize.X or 200) >= 118 end)
-  for _, pair in ipairs(ICONS) do
-    if wideEnough and txt:find(pair[1], 1, true) and not b:FindFirstChild("GlossIcon") then
-      local badge = Instance.new("TextLabel"); badge.Name = "GlossIcon"
-      badge.Size = UDim2.fromOffset(34, 34); badge.AnchorPoint = Vector2.new(0, 0.5)
-      badge.Position = UDim2.new(0, 6, 0.5, 0)
-      badge.BackgroundColor3 = lighten(base, 1.25, 0.08)
-      badge.TextColor3 = Color3.fromRGB(255, 255, 255)
-      badge.Font = Enum.Font.GothamBlack; badge.TextSize = 19
-      badge.Text = pair[2]; badge.TextStrokeColor3 = INK
-      badge.TextStrokeTransparency = 0.2; badge.BorderSizePixel = 0
-      badge.Active = false; badge.ZIndex = (b.ZIndex or 1) + 2; badge.Parent = b
-      local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = badge
-      local s = Instance.new("UIStroke"); s.Color = INK; s.Thickness = 2.5; s.Parent = badge
-      local g = Instance.new("UIGradient")
-      g.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, lighten(base, 1.6, 0.2)),
-        ColorSequenceKeypoint.new(1, darken(base, 0.6)),
-      })
-      g.Rotation = 90; g.Parent = badge
-      break
-    end
-  end
 end
 local function styleLabel(l)
   if l:GetAttribute("Glossy") then return end
@@ -5841,6 +5970,11 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
+			local band = ((u + v) % 2.2) < 1.1
+			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
+			if band then return 0.16 * wear, false end
+			return 1.12 * wear, false
 		elseif kind == "snow" then
 			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
 			local spark = hash2(math.floor(u * 11), math.floor(v * 11))
