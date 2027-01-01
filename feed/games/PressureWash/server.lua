@@ -36,7 +36,8 @@
 	  DriveInput(throttle, steer, action?, brake?)    client -> server
 	                             throttle/steer in [-1,1] (steer + = right);
 	                             action="exit" leaves the cab; brake bool
-	  StateUpdate(table)                              server -> client
+	  RequestState()  client self-heal: init me if needed + resend state
+  StateUpdate(table)                              server -> client
 	    v5 fields plus location="hub"|"site",
 	    site={slot=number,jobId=string}|nil, hubPos={x,z};
 	    job.pos = site sign world pos on site else hub board pos;
@@ -209,18 +210,55 @@ local RunService = game:GetService("RunService")
 -- scripts into a place with streaming ON would teleport players into
 -- unloaded private sites. Attempt runtime off + warn loudly.
 pcall(function() Workspace.StreamingEnabled = false end)
-if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
+-- pcall the read too: nothing before Remotes/early-join-queue below may
+-- error, or the client sits on "Waiting for server..." forever.
+CONFIG._streamingOn = false -- on CONFIG: main chunk is at the 200-local cap
+pcall(function() CONFIG._streamingOn = Workspace.StreamingEnabled end)
+if CONFIG._streamingOn then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
 
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
 remotes.Parent = ReplicatedStorage
 local R = {}
-for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleFoam", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "SprayFX", "DirtInit", "DirtStroke", "DirtClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "DirtStrokeBatch", "Prestige", "WorkerAction" }) do
+for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleFoam", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "SprayFX", "DirtInit", "DirtStroke", "DirtClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "DirtStrokeBatch", "Prestige", "WorkerAction", "RequestState" }) do
 	local ev = Instance.new("RemoteEvent")
 	ev.Name = name
 	ev.Parent = remotes
 	R[name] = ev
 end
+
+-- JOIN-RACE FIX (Bobby Play 2026-12-31: JOBS "Waiting for server..."
+-- forever). The real initPlayer is defined in JOIN/LEAVE ~10k lines
+-- down, AFTER the long hub build. In Studio the player can already be
+-- in Players before this chunk reaches that connect -- PlayerAdded
+-- then never fires for them, playerData is never created, sendState()
+-- returns early forever, and the 5s broadcast cannot help. So connect
+-- PlayerAdded HERE, the moment Remotes exist: anyone who joins during
+-- the build is queued and initialised when initPlayer is defined;
+-- after that this same connection routes straight to it. Belt and
+-- braces in JOIN/LEAVE: a GetPlayers() catch-up loop, a broadcast
+-- self-heal, and the client's RequestState remote. (Stashed on CONFIG:
+-- main chunk is at Luau's 200-local limit.)
+CONFIG._earlyJoins = {}
+CONFIG._initPlayer = nil -- assigned in JOIN/LEAVE
+CONFIG._initing = {} -- player -> true while initPlayer is in flight
+CONFIG._requestStateAt = {} -- player -> os.clock() of last RequestState
+Players.PlayerAdded:Connect(function(player)
+	if CONFIG._initPlayer then
+		CONFIG._initPlayer(player)
+	else
+		table.insert(CONFIG._earlyJoins, player)
+	end
+end)
+Players.PlayerRemoving:Connect(function(player)
+	-- left before init was defined: drop them from the queue so the
+	-- catch-up never initialises a gone player. (The real removing
+	-- handler in JOIN/LEAVE does save/teardown; both connections run.)
+	for i = #CONFIG._earlyJoins, 1, -1 do
+		if CONFIG._earlyJoins[i] == player then table.remove(CONFIG._earlyJoins, i) end
+	end
+	CONFIG._requestStateAt[player] = nil
+end)
 
 local worldRoot = Instance.new("Folder")
 worldRoot.Name = "PressureWashWorld"
@@ -3864,7 +3902,7 @@ local function buildShop()
 	end
 	sign(shop, cx + 21.2, 13.8, cz, 16, 3.2, 90, "WASH - RINSE - SHINE", "pressure pro since forever", Color3.fromRGB(20, 60, 110), C.yellow)
 	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(38, 70, 112), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true })
-	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true })
+	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	-- striped awning over entrance, sloped, with support rods + front
 	-- bar (was a flat floating slab in Bobby's screenshot)
 	for i = 0, 7 do
@@ -4720,7 +4758,7 @@ local function decoStorefront(parent, cx, cz, face, name, sub, wallC, signC)
 			Enum.Material.SmoothPlastic, 0, { query = false })
 	end
 	box(s, cx, 14.6, cz, 38, 1.2, 28, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0,
-		{ name = "DecoRoof", collide = true, shadow = true })
+		{ name = "DecoRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	box(s, cx, 15.45, cz + face * 13.6, 38, 0.7, 0.8, C.trim, Enum.Material.SmoothPlastic, 0,
 		{ name = "ParapetCap", shadow = true })
 	box(s, cx, 13.55, cz + face * 13.35, 37, 0.55, 0.7, C.trim, Enum.Material.SmoothPlastic, 0,
@@ -6326,6 +6364,191 @@ function CONFIG.buildDeep6(hub)
   end
 end
 
+-- DEEP7 detail: right foreground was empty vs demo bay left.
+-- FOAM LAB hero: cannon on tripod, bubble columns, refill tank,
+-- foam mound + drip tray. Off walk lane (x>=24), masses collide.
+function CONFIG.buildDeep7(hub)
+  local m = model(hub, "Deep7")
+  local cx, cz = 34, 44 -- LOOP3 clear of lane/board
+  local pink = Color3.fromRGB(240,90,170)
+  local teal = Color3.fromRGB(0,190,200)
+  box(m, cx, 0.5, cz, 20, 1, 14, C.concrete, Enum.Material.Concrete, 0,
+    { name = "Deep7FoamBase", collide = true, shadow = true, tex = "concrete" })
+  for i = 0, 7 do -- checker drip-tray inlay
+    box(m, cx - 8.75 + i * 2.5, 1.08, cz + 5.2, 2.3, 0.16, 2.3,
+      i % 2 == 0 and pink or C.white, Enum.Material.SmoothPlastic, 0,
+      { name = "Deep7TrayCheck", query = false, refl = 0.3 })
+  end
+  -- foam cannon: barrel, cone muzzle, tank, handles, tripod
+  P(m, Vector3.new(7.5, 2.6, 2.6), CFrame.new(cx - 2, 7.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
+    pink, Enum.Material.Metal, { name = "Deep7CannonBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true, refl = 0.35 })
+  P(m, Vector3.new(3.2, 3.6, 3.6), CFrame.new(cx - 7.2, 7.2, cz) * CFrame.Angles(0, math.rad(90), 0),
+    Color3.fromRGB(255,196,40), Enum.Material.Metal, { name = "Deep7CannonMuzzle", mesh = "cone", query = false, refl = 0.4 })
+  P(m, Vector3.new(4.6, 4.6, 4.6), CFrame.new(cx + 3.4, 7.4, cz),
+    teal, Enum.Material.Metal, { name = "Deep7FoamTank", shape = Enum.PartType.Ball, collide = true, shadow = true, refl = 0.3 })
+  box(m, cx + 3.4, 10.1, cz, 1.2, 1.1, 1.2, Color3.fromRGB(52,54,58), Enum.Material.Metal, 0,
+    { name = "Deep7TankCap", query = false })
+  for _, a in ipairs({ -0.7, 0, 0.7 }) do
+    box(m, cx - 1 + a * 4, 3.2, cz + a * 3.4, 0.65, 6.4, 0.65, Color3.fromRGB(52,54,58),
+      Enum.Material.Metal, a * 18, { name = "Deep7TripodLeg", collide = true })
+  end
+  -- foam stream + mound where it lands (left, toward lane edge)
+  for i = 0, 11 do
+    local t = i / 11
+    P(m, Vector3.new(1.1 + t * 1.6, 1.1 + t * 1.6, 1.1 + t * 1.6),
+      CFrame.new(cx - 9 - t * 5, 7.2 - t * t * 5.4, cz),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep7FoamStream", shape = Enum.PartType.Ball, query = false, transp = 0.15, refl = 0.45 })
+  end
+  for i = 1, 14 do
+    local ang = i * 2.4
+    P(m, Vector3.new(2.2, 1.7, 2.2),
+      CFrame.new(cx - 14.5 + math.cos(ang) * (i % 4), 1.7 + (i % 3) * 0.7, cz + math.sin(ang) * (i % 4)),
+      i % 3 == 0 and Color3.fromRGB(255,214,236) or C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep7FoamMound", shape = Enum.PartType.Ball, query = false, refl = 0.4 })
+  end
+  -- bubble columns flanking (glass tube + bubbles + cap)
+  for _, bx in ipairs({ cx - 8.5, cx + 8.5 }) do
+    P(m, Vector3.new(9.5, 2.7, 2.7), CFrame.new(bx, 5.8, cz - 5) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(170,225,255), Enum.Material.Glass,
+      { name = "Deep7BubbleTube", shape = Enum.PartType.Cylinder, collide = true, transp = 0.45 })
+    for i = 0, 8 do
+      P(m, Vector3.new(1.15, 1.15, 1.15),
+        CFrame.new(bx + ((i % 3) - 1) * 0.55, 2 + i * 0.95, cz - 5 + ((i % 2) - 0.5) * 0.7),
+        ({ pink, teal, Color3.fromRGB(255,196,40) })[i % 3 + 1], Enum.Material.SmoothPlastic,
+        { name = "Deep7Bubble", shape = Enum.PartType.Ball, query = false, transp = 0.2, refl = 0.5 })
+    end
+    box(m, bx, 10.9, cz - 5, 3.4, 0.7, 3.4, pink, Enum.Material.Metal, 0,
+      { name = "Deep7BubbleCap", query = false, refl = 0.3 })
+  end
+  sign(m, cx, 13.4, cz - 4.2, 18, 2.8, 180, "FOAM LAB",
+    "coat it pink - rinse for 2x", pink, C.white)
+  for _, sx in ipairs({ -8.5, 8.5 }) do
+    box(m, cx + sx, 6, cz - 4.6, 0.7, 12, 0.7, Color3.fromRGB(52,54,58),
+      Enum.Material.Metal, 0, { name = "Deep7SignPost", collide = true })
+  end
+end
+
+-- HUB FACADE WAVE (Bobby 2026-12-31: buildings look like 2000s
+-- Roblox next to the UI). Detailed-LOOKING, not part spam: ~400
+-- small parts total across 11 hub buildings, nearly all query=false
+-- (client LOD fades them at distance), no new lights, no collision
+-- changes. What sells a facade at gameplay distance is articulation:
+-- pilasters breaking up flat walls, a stone base course, dentils
+-- under the cornice, scalloped awning valances, window planters,
+-- blade signs sticking out perpendicular (readable down the street),
+-- parapet caps + rooftop HVAC/vents so roofs aren't blank slabs,
+-- and gutters/downspouts. Materials vary per element (marble trim,
+-- brick base, metal gutters, fabric valance, wood planters).
+function CONFIG.buildHubFacadeWave(hub)
+	local dw = model(hub, "HubFacadeWave")
+	local stone = Color3.fromRGB(232, 226, 212)
+	local stoneDark = Color3.fromRGB(196, 188, 170)
+	-- one storefront front: cx,cz centre, face = +1 front toward +Z,
+	-- w/h wall size, frontOff = front wall offset from centre
+	local function dressFront(cx, cz, face, w, h, frontOff, accent, bladeText)
+		local fz = cz + face * frontOff
+		-- stone base course along the front
+		box(dw, cx, 0.8, fz + face * 0.32, w + 0.4, 1.6, 0.65, stoneDark, Enum.Material.Marble, 0,
+			{ name = "FacadeBase", query = false })
+		-- pilasters: corners + bays, with capitals
+		for _, px in ipairs({ -w / 2 + 0.7, -w / 6, w / 6, w / 2 - 0.7 }) do
+			box(dw, cx + px, h / 2, fz + face * 0.3, 1.1, h - 0.6, 0.6, stone, Enum.Material.Marble, 0,
+				{ name = "FacadePilaster", query = false })
+			box(dw, cx + px, h - 0.9, fz + face * 0.38, 1.7, 0.7, 0.8, stoneDark, Enum.Material.Marble, 0,
+				{ name = "FacadeCapital", query = false })
+		end
+		-- dentil row under the cornice
+		local n = math.floor(w / 5)
+		for i = 0, n - 1 do
+			box(dw, cx - w / 2 + 2.5 + i * 5, h - 1.55, fz + face * 1.02, 1.5, 0.65, 0.5,
+				stone, Enum.Material.Marble, 0, { name = "FacadeDentil", query = false })
+		end
+		-- gutter + corner downspouts
+		box(dw, cx, h + 0.15, fz + face * 0.55, w + 0.6, 0.4, 0.55, C.metal, Enum.Material.Metal, 0,
+			{ name = "FacadeGutter", query = false })
+		for _, sx in ipairs({ -1, 1 }) do
+			P(dw, Vector3.new(0.42, h, 0.42),
+				CFrame.new(cx + sx * (w / 2 - 0.4), h / 2, fz + face * 0.62)
+					* CFrame.Angles(0, 0, math.rad(90)),
+				C.metal, Enum.Material.Metal,
+				{ name = "FacadeDownspout", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- blade sign perpendicular at the right corner (reads down
+		-- the street, like a real shop sign)
+		if bladeText then
+			sign(dw, cx + w / 2 + 0.4, h - 3.2, fz + face * 2.2, 6, 2.0,
+				90, bladeText, nil, accent, C.white)
+			box(dw, cx + w / 2 + 0.4, h - 1.7, fz + face * 1.3, 0.3, 0.3, 2.8,
+				C.black, Enum.Material.Metal, 0, { name = "BladeSignArm", query = false })
+		end
+	end
+	local function roofDress(cx, cz, w, d, roofY, seed)
+		-- parapet caps on back + sides (front already has cornice)
+		box(dw, cx, roofY + 0.55, cz - d / 2 + 0.4, w, 0.7, 0.8, stone, Enum.Material.Marble, 0,
+			{ name = "ParapetCapBack", query = false })
+		for _, sx in ipairs({ -1, 1 }) do
+			box(dw, cx + sx * (w / 2 - 0.4), roofY + 0.55, cz, 0.8, 0.7, d, stone, Enum.Material.Marble, 0,
+				{ name = "ParapetCapSide", query = false })
+		end
+		-- rooftop HVAC box + vent stack (roofs stop being blank slabs)
+		local hx = cx + ((seed % 3) - 1) * w * 0.22
+		box(dw, hx, roofY + 1.5, cz - d * 0.18, 6.5, 3, 5, C.metal, Enum.Material.Metal, 0,
+			{ name = "RoofHVAC", shadow = true })
+		P(dw, Vector3.new(2.6, 0.35, 2.6), CFrame.new(hx, roofY + 3.15, cz - d * 0.18)
+			* CFrame.Angles(0, 0, math.rad(90)), C.black, Enum.Material.Metal,
+			{ name = "RoofHVACFan", shape = Enum.PartType.Cylinder, query = false })
+		P(dw, Vector3.new(3.6, 1.1, 1.1), CFrame.new(cx - w * 0.3, roofY + 1.8, cz + d * 0.2)
+			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+			{ name = "RoofVent", shape = Enum.PartType.Cylinder, query = false })
+	end
+	local function awningValance(cx, cz, face, w, y, accent)
+		-- scalloped valance along the awning front edge
+		local n = math.floor(w / 3.6)
+		for i = 0, n - 1 do
+			P(dw, Vector3.new(3.4, 1.5, 0.45),
+				CFrame.new(cx - w / 2 + 1.8 + i * 3.6, y, cz),
+				i % 2 == 0 and accent or C.white, Enum.Material.Fabric,
+				{ name = "AwningScallop", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	local function windowPlanters(cx, cz, face, ys)
+		for i = -1, 1 do
+			box(dw, cx + i * 6.8, ys, cz, 3.8, 0.9, 1.1, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "WindowPlanter", query = false })
+			P(dw, Vector3.new(3.5, 1.0, 1.0), CFrame.new(cx + i * 6.8, ys + 0.7, cz),
+				C.leaf, Enum.Material.Grass,
+				{ name = "PlanterGreenery", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	-- 8 deco storefronts (36x14 walls, front offset 13)
+	local deco = {
+		{ -86, -62, 1, "BAKERY", Color3.fromRGB(170, 90, 50) },
+		{ 86, -62, 1, "HARDWARE", Color3.fromRGB(52, 92, 140) },
+		{ -86, 62, -1, "FLORIST", Color3.fromRGB(190, 90, 130) },
+		{ 86, 62, -1, "DINER", Color3.fromRGB(200, 60, 50) },
+		{ -86, -168, 1, "CAFE", Color3.fromRGB(90, 60, 44) },
+		{ 86, -168, 1, "BOOKS", Color3.fromRGB(52, 110, 74) },
+		{ -86, 168, -1, "PHARMACY", Color3.fromRGB(40, 140, 160) },
+		{ 86, 168, -1, "BARBER", Color3.fromRGB(60, 64, 78) },
+	}
+	for i, d in ipairs(deco) do
+		dressFront(d[1], d[2], d[3], 36, 14, 13, d[5], d[4])
+		awningValance(d[1], d[2] + d[3] * 17.7, d[3], 34, 8.35, d[5])
+		windowPlanters(d[1], d[2] + d[3] * 13.7, d[3], 8.15)
+		roofDress(d[1], d[2], 38, 28, 15.2, i)
+	end
+	-- Pressure Pro Shop (0,-58; front +Z at z=-43, walls 40x16)
+	dressFront(0, -58, 1, 40, 16, 15, Color3.fromRGB(220, 70, 60), "SHOP")
+	awningValance(0, -58 + 20.4, 1, 23, 10.55, Color3.fromRGB(220, 70, 60))
+	roofDress(0, -58, 43, 33, 17.1, 2)
+	-- Company Garage (205,-168; front +Z) + Showroom (-205,168; front -Z)
+	dressFront(205, -168, 1, 56, 16, 10.5, V9.navy, "GARAGE")
+	roofDress(205, -168, 60, 33, 17.2, 3)
+	dressFront(-205, 168, -1, 52, 16, 12.5, V9.teal, "SHOWROOM")
+	roofDress(-205, 168, 56, 32, 16.7, 1)
+end
+
 local function buildHub()
 	local hub = model(world, "Hub")
 	local prevWorld = world
@@ -6529,6 +6752,8 @@ local function buildHub()
 	CONFIG.buildDeep3(hub) -- DEEP3 spawn/horizon wave
 	CONFIG.buildDeep5(hub) -- DEEP5 spawn medallion/arch/balloons
 	CONFIG.buildDeep6(hub) -- DEEP6 demo bay/nozzle rack/rainbow
+	CONFIG.buildDeep7(hub) -- DEEP7 foam lab/bubble columns/refill hero
+	CONFIG.buildHubFacadeWave(hub) -- facade articulation (pilasters/dentils/valances/blade signs/roofs)
 	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans
@@ -6827,13 +7052,23 @@ local function buildMansionHouse(parent)
 	makeMailbox(parent, 166, 20, 180)
 end
 
-buildHub()
-setupLighting()
-CONFIG.buildTrophyHall(worldRoot, 205, -58) -- round 8, east quadrant by rank plaza
-CONFIG.buildWorkLight(worldRoot, 17, 58, 180) -- board plaza night light
-CONFIG.buildWorkLight(worldRoot, 0, -40, 0) -- shop approach night light
-CONFIG.applySeasonal() -- round 7: OFF default = no decor, lighting untouched
-CONFIG.pollEnv(0) -- round 8: season2/day-night/weather OFF = base lighting
+-- Each hub-build step is pcall'd: a build error here must never kill
+-- the chunk before JOIN/LEAVE connects initPlayer -- that orphaned
+-- every join (Remotes existed, client bound, no state ever sent,
+-- JOBS stuck on "Waiting for server..."). Partial hub + playable
+-- jobs beats a dead server; the warn names the failed step.
+for _, step in ipairs({
+	{ "buildHub", buildHub },
+	{ "setupLighting", setupLighting },
+	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, 205, -58) end }, -- round 8
+	{ "buildWorkLight board", function() CONFIG.buildWorkLight(worldRoot, 17, 58, 180) end },
+	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 0, -40, 0) end },
+	{ "applySeasonal", function() CONFIG.applySeasonal() end }, -- round 7: OFF default
+	{ "pollEnv", function() CONFIG.pollEnv(0) end }, -- round 8: OFF = base lighting
+}) do
+	local ok, err = pcall(step[2])
+	if not ok then warn("[join-fix] hub build step " .. step[1] .. " failed (continuing so joins/state still work): " .. tostring(err)) end
+end
 ---------------------------------------------------------------- QUICK-JOB SET PIECES (v4.1)
 -- ALL quick-tier geometry lives in this one section and only builds when
 -- CONFIG.EnabledTiers.quick is true (see CONFIG for tier removal). The
@@ -9438,7 +9673,17 @@ end
 
 ---------------------------------------------------------------- JOB FLOW
 function broadcastState()
-	for _, p in ipairs(Players:GetPlayers()) do sendState(p) end
+	for _, p in ipairs(Players:GetPlayers()) do
+		if playerData[p] then
+			sendState(p)
+		elseif CONFIG._initPlayer and not CONFIG._initing[p] then
+			-- Self-heal: a player in Players with no data missed every
+			-- join path (early queue + catch-up). The 5s broadcast
+			-- initialises them instead of sendState() no-oping forever.
+			-- Spawned: init may yield on the DataStore load.
+			task.spawn(CONFIG._initPlayer, p)
+		end
+	end
 end
 
 local function teleportPlayer(player, pos, lookPos)
@@ -9732,7 +9977,7 @@ local function leaveJob(player)
 end
 leaveJobFn = leaveJob
 R.LeaveJob.OnServerEvent:Connect(function(player)
-	leaveJob(player)
+	leaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it
 end)
 
 
@@ -10221,12 +10466,15 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	apply()
 	toast(player, string.format("Bought %s for %d coins!", label, price))
 	giveTool(player) -- refresh wand visuals / backpack tank
+	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
 	sendState(player)
 end)
 
 R.SetNozzle.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
+	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
+	d.lastNozzleAt = os.clock()
 	if type(id) ~= "string" or not NOZZLES[id] then
 		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
 		return
@@ -10238,20 +10486,22 @@ R.SetNozzle.OnServerEvent:Connect(function(player, id)
 	end
 	d.nozzle = id
 	d.foamOn = false
-	giveTool(player)
+	giveTool(player); saveData(player, false) -- DEEP7 persist choice
 	sendState(player)
 end)
 
 R.ToggleFoam.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
+	d.lastFoamAt = os.clock()
 	if not d.owned.foam then
 		toast(player, "Foam cannon is " .. ONE_TIME_PRICE.foam .. " coins at the shop.")
 		return
 	end
 	d.foamOn = not d.foamOn
 	toast(player, d.foamOn and "Foam mode ON - coat dirt, then rinse for 2x damage." or "Foam mode off - rinsing.")
-	sendState(player)
+	saveData(player, false); sendState(player) -- DEEP7 persist
 end)
 
 -- Round 3: persisted settings (sound volume/mute + particles/shake).
@@ -10512,41 +10762,103 @@ task.spawn(function()
 end)
 
 ---------------------------------------------------------------- JOIN / LEAVE
-Players.PlayerAdded:Connect(function(player)
-	local ls = Instance.new("Folder")
-	ls.Name = "leaderstats"
-	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
-	local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
-	ls.Parent = player
-	local d = loadData(player)
-	player.CharacterAdded:Connect(function()
-		if truck.byPlayer[player] then truck.exit(player, false, true) end
-		task.wait(0.2)
-		-- spawn/respawn: hub normally; if they died on their site,
-		-- back to the site entry with the job kept
-		if d.job then
-			teleportPlayer(player, d.job.entryPos, d.job.lookPos)
-		else
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+-- initPlayer is THE join path, idempotent and reachable four ways:
+-- (1) the early PlayerAdded connection by the Remotes (queued while
+--     the hub builds, direct after), (2) the GetPlayers() catch-up
+--     below for anyone already in Players, (3) broadcastState's 5s
+--     self-heal, (4) the client's RequestState remote. Double-init is
+--     guarded twice: playerData presence (done) and _initing (loadData
+--     yields on the DataStore, so a second path can arrive mid-init).
+CONFIG._initPlayer = function(player)
+	if playerData[player] then
+		sendState(player) -- already in: just refresh, never re-init
+		return
+	end
+	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
+	CONFIG._initing[player] = true
+	local ok, err = pcall(function()
+		if not player:FindFirstChild("leaderstats") then
+			local ls = Instance.new("Folder")
+			ls.Name = "leaderstats"
+			local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
+			local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
+			ls.Parent = player
 		end
-		giveTool(player)
-		sendState(player)
-	end)
-	if player.Character then giveTool(player) end
-	notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
-	sendState(player)
-	task.delay(1.5, function()
-		if player.Parent then
-			if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
-				toast(player, "Welcome to Pressure Pro HQ! Tap JOBS, pick a QUICK job, and we send you to your own site. Hold LEFT MOUSE and aim to spray!")
-			elseif not d.job and not d.savedJob then
-				local c = careerFor(d)
-				toast(player, "Welcome back, " .. c.rank .. "! JOBS for work, SHOP for gear"
-					.. (c.nextRank and (" -- " .. c.jobsToNext .. " rank point(s) to " .. c.nextRank .. " (big job = 3).") or "."))
+		local d = loadData(player)
+		player.CharacterAdded:Connect(function()
+			if truck.byPlayer[player] then truck.exit(player, false, true) end
+			task.wait(0.2)
+			-- spawn/respawn: hub normally; if they died on their site,
+			-- back to the site entry with the job kept. Read the CURRENT
+			-- data, not the init-time table, so a rejoin-safe respawn
+			-- never acts on a stale job.
+			local cd = playerData[player] or d
+			if cd.job then
+				teleportPlayer(player, cd.job.entryPos, cd.job.lookPos)
+			else
+				teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
 			end
+			giveTool(player)
 			sendState(player)
+		end)
+		if player.Character then
+			-- Character already exists = missed-join catch-up (they
+			-- spawned while the hub was still building). Put them at
+			-- the hub spawn properly instead of leaving them wherever
+			-- the raw SpawnLocation dropped them.
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			giveTool(player)
 		end
+		notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
+		sendState(player)
+		task.delay(1.5, function()
+			if player.Parent and playerData[player] == d then
+				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
+					toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB (top right), pick a QUICK job, and we send you to your own site. Hold LEFT MOUSE and aim to spray!")
+				elseif not d.job and not d.savedJob then
+					local c = careerFor(d)
+					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
+						.. (c.nextRank and (" -- " .. c.jobsToNext .. " rank point(s) to " .. c.nextRank .. " (big job = 3).") or "."))
+				end
+				sendState(player)
+			end
+		end)
 	end)
+	CONFIG._initing[player] = nil
+	if not ok then
+		-- Never leave a half-init wedged: clear the guard (above) so
+		-- RequestState/broadcast can retry, and say so in Output.
+		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
+	end
+end
+
+-- Drain the early-join queue + catch up anyone already in Players
+-- (Studio Play puts the player in before this chunk finishes; their
+-- PlayerAdded fired before any connection existed). Spawned per
+-- player: init may yield on the DataStore and must not stall the
+-- rest of startup (NPCs/SITESTATS below).
+for _, player in ipairs(CONFIG._earlyJoins) do
+	task.spawn(CONFIG._initPlayer, player)
+end
+CONFIG._earlyJoins = {}
+for _, player in ipairs(Players:GetPlayers()) do
+	if not playerData[player] and not CONFIG._initing[player] then
+		task.spawn(CONFIG._initPlayer, player)
+	end
+end
+
+-- Client self-heal: fired on bind, on a no-state watchdog, and when
+-- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
+-- per player so a spamming client cannot farm StateUpdates.
+R.RequestState.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
+	CONFIG._requestStateAt[player] = now
+	if playerData[player] then
+		sendState(player)
+	else
+		CONFIG._initPlayer(player) -- sends state itself when done
+	end
 end)
 
 Players.PlayerRemoving:Connect(function(player)
@@ -10563,6 +10875,8 @@ Players.PlayerRemoving:Connect(function(player)
 		d.jobId = nil
 	end
 	playerData[player] = nil
+	CONFIG._initing[player] = nil
+	CONFIG._requestStateAt[player] = nil
 end)
 
 game:BindToClose(function()

@@ -403,6 +403,7 @@ end
 local function label(parent, text, size, pos, fontSize, color, align)
 	local l = make("TextLabel", {
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		Size = size,
 		Position = pos or UDim2.fromOffset(0, 0),
 		Font = Enum.Font.GothamBold,
@@ -416,41 +417,397 @@ local function label(parent, text, size, pos, fontSize, color, align)
 	return l
 end
 
+-- BESPOKE BUTTONS (Bobby 2026-12-31: "dont just make something that
+-- has an icon and then text, then lay the gloss. Make them all
+-- unique."). There is NO shared gloss overlay any more: every button
+-- is its own little composition -- silhouette (corner radius), layout
+-- (where the words sit), artwork built from frames, gradient
+-- direction, border colour/weight and typeface are chosen per button
+-- below. TAKE A JOB is a clipboard with a checklist, SHOP wears a
+-- striped awning, SET is a gear, SPRAY is a droplet burst, FINISH
+-- flies a chequered flag... Repeatable rows (take/buy/toggles) get a
+-- deterministic design from their own text/colour/position so no two
+-- neighbours match either. All artwork is inset >=3px and rounded:
+-- ClipsDescendants clips the rectangle, not the corner radius, so a
+-- flush square-cornered shape would poke a square outline outside a
+-- pill/circle silhouette (the old sheen/streak bug). BorderSizePixel
+-- is 0 everywhere for the same reason.
 local function button(parent, text, size, pos, bg, fontSize)
+	local base = bg or COL.panelLight
+	local w = (size and size.X.Offset > 0) and size.X.Offset or 120
+	local h = (size and size.Y.Offset > 0) and size.Y.Offset or 44
+	local key = string.upper(text or "")
+	-- design: art, radius(scale), gradient rotation, border, font
+	local D = { art = "hash", radius = 0.5, rot = 90, stroke = COL.stroke,
+		thick = 3, font = Enum.Font.GothamBlack, mid = 0.45 }
+	if key == "TAKE A JOB" or key == "JOBS" then
+		D = { art = "clipboard", radius = 0.16, rot = 100, stroke = COL.gold, thick = 3, font = Enum.Font.GothamBlack, mid = 0.4 }
+	elseif key == "SHOP" then
+		D = { art = "awning", radius = 0.26, rot = 78, stroke = Color3.fromRGB(255, 244, 214), thick = 3, font = Enum.Font.FredokaOne, mid = 0.55 }
+	elseif key == "SET" then
+		D = { art = "gear", radius = 0.5, rot = 45, stroke = COL.sky, thick = 3, font = Enum.Font.Michroma, mid = 0.5 }
+	elseif key == "CO-OP CREW" then
+		D = { art = "crew", radius = 0.5, rot = 115, stroke = COL.teal, thick = 3, font = Enum.Font.Nunito, mid = 0.42 }
+	elseif key == "PRESTIGE" then
+		D = { art = "crown", radius = 0.3, rot = 65, stroke = COL.gold, thick = 4, font = Enum.Font.LuckiestGuy, mid = 0.38 }
+	elseif key == "TROPHIES" then
+		D = { art = "trophy", radius = 0.34, rot = 125, stroke = Color3.fromRGB(255, 220, 120), thick = 3, font = Enum.Font.FredokaOne, mid = 0.5 }
+	elseif string.find(key, "SPRAY", 1, true) then
+		D = { art = "droplet", radius = 0.5, rot = 55, stroke = COL.foam, thick = 4, font = Enum.Font.Bangers, mid = 0.42 }
+	elseif string.find(key, "FOAM", 1, true) then
+		D = { art = "bubbles", radius = 0.3, rot = 105, stroke = COL.foam, thick = 3, font = Enum.Font.FredokaOne, mid = 0.5 }
+	elseif string.find(key, "FAN", 1, true) then
+		D = { art = "fan", radius = 0.24, rot = 70, stroke = COL.cyan, thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif string.find(key, "JET", 1, true) then
+		D = { art = "jet", radius = 0.24, rot = 20, stroke = Color3.fromRGB(150, 230, 255), thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif string.find(key, "TURBO", 1, true) then
+		D = { art = "turbo", radius = 0.24, rot = 140, stroke = Color3.fromRGB(255, 170, 0), thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif string.find(key, "SURFACE", 1, true) then
+		D = { art = "surface", radius = 0.24, rot = 90, stroke = COL.teal, thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif string.find(key, "FINISH JOB", 1, true) then
+		D = { art = "flag", radius = 0.28, rot = 85, stroke = COL.gold, thick = 3, font = Enum.Font.GothamBlack, mid = 0.5 }
+	elseif string.find(key, "RETURN TO HUB", 1, true) then
+		D = { art = "house", radius = 0.36, rot = 110, stroke = COL.sky, thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif key == "EXIT" then
+		D = { art = "door", radius = 0.22, rot = 60, stroke = Color3.fromRGB(255, 180, 140), thick = 3, font = Enum.Font.Oswald, mid = 0.45 }
+	elseif key == "ACCEPT" then
+		D = { art = "check", radius = 0.5, rot = 95, stroke = COL.green, thick = 4, font = Enum.Font.FredokaOne, mid = 0.42 }
+	elseif key == "DECLINE" then
+		D = { art = "cross", radius = 0.2, rot = 130, stroke = COL.red, thick = 3, font = Enum.Font.Oswald, mid = 0.5 }
+	elseif string.find(key, "LEAVE CREW", 1, true) then
+		D = { art = "leave", radius = 0.3, rot = 75, stroke = Color3.fromRGB(255, 170, 150), thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	elseif string.find(key, "MUTE", 1, true) then
+		D = { art = "speaker", radius = 0.22, rot = 100, stroke = COL.sky, thick = 3, font = Enum.Font.Nunito, mid = 0.5 }
+	elseif key == "X" or key == "-" then
+		D = { art = key == "X" and "cross" or "minus", radius = 0.32, rot = 45, stroke = Color3.fromRGB(255, 200, 190), thick = 3, font = Enum.Font.GothamBlack, mid = 0.5 }
+	elseif key == "NEXT" then
+		D = { art = "chevrons", radius = 0.5, rot = 90, stroke = COL.teal, thick = 3, font = Enum.Font.FredokaOne, mid = 0.45 }
+	elseif string.find(key, "GO TO", 1, true) then
+		D = { art = "path", radius = 0.3, rot = 80, stroke = COL.green, thick = 3, font = Enum.Font.GothamBlack, mid = 0.42 }
+	elseif string.find(key, "RESUME", 1, true) then
+		D = { art = "resume", radius = 0.3, rot = 120, stroke = COL.cyan, thick = 3, font = Enum.Font.GothamBlack, mid = 0.42 }
+	elseif key == "LOCKED" then
+		D = { art = "padlock", radius = 0.18, rot = 90, stroke = Color3.fromRGB(170, 180, 200), thick = 3, font = Enum.Font.Oswald, mid = 0.55 }
+	elseif key == "ON SITE" then
+		D = { art = "pin", radius = 0.3, rot = 70, stroke = COL.gold, thick = 3, font = Enum.Font.GothamBlack, mid = 0.42 }
+	elseif key == "TAKEN" or key == "COOLDOWN" then
+		D = { art = key == "TAKEN" and "slash" or "clock", radius = 0.18, rot = 110, stroke = Color3.fromRGB(170, 180, 200), thick = 3, font = Enum.Font.Oswald, mid = 0.55 }
+	elseif string.find(key, "BUY", 1, true) then
+		D = { art = "coins", radius = 0.3, rot = 65, stroke = COL.gold, thick = 3, font = Enum.Font.FredokaOne, mid = 0.42 }
+	elseif key == "MAXED" then
+		D = { art = "star", radius = 0.3, rot = 45, stroke = COL.gold, thick = 4, font = Enum.Font.LuckiestGuy, mid = 0.5 }
+	elseif string.find(key, "AT THE HUB", 1, true) then
+		D = { art = "house", radius = 0.3, rot = 95, stroke = Color3.fromRGB(170, 180, 200), thick = 3, font = Enum.Font.Nunito, mid = 0.5 }
+	elseif key == "GAS" then
+		D = { art = "pedalgas", radius = 0.28, rot = 90, stroke = COL.green, thick = 4, font = Enum.Font.Bangers, mid = 0.42 }
+	elseif string.find(key, "BRAKE", 1, true) then
+		D = { art = "pedalbrake", radius = 0.2, rot = 90, stroke = COL.red, thick = 4, font = Enum.Font.Bangers, mid = 0.5 }
+	elseif key == "<" or key == ">" then
+		D = { art = key == "<" and "steerleft" or "steerright", radius = 0.5, rot = key == "<" and 135 or 45, stroke = COL.sky, thick = 4, font = Enum.Font.GothamBlack, mid = 0.45 }
+	elseif key == "ON" or key == "OFF" or key == "HIGH" or key == "BALANCED"
+		or string.find(key, "%%") or string.find(key, "HOLD", 1, true) then
+		D = { art = "switch", radius = 0.5, rot = 90, stroke = COL.teal, thick = 3, font = Enum.Font.Nunito, mid = 0.45 }
+	end
 	local b = make("TextButton", {
-		BackgroundColor3 = bg or COL.panelLight,
+		BackgroundColor3 = base,
 		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
 		Size = size,
 		Position = pos or UDim2.fromOffset(0, 0),
-		Font = Enum.Font.GothamBold,
+		Font = D.font,
 		TextSize = fontSize or 16,
 		TextColor3 = COL.text,
 		Text = text or "",
 		AutoButtonColor = true,
 		TextWrapped = true,
 	}, parent)
-	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b) -- GLOSS pill
-	stroke(b, COL.stroke, 3) -- chunky outlined (reference UI bar)
-	-- glossy gradient: light top -> base colour (playful, not flat)
-	local base = bg or COL.panelLight
-	local grad = make("UIGradient", { Rotation = 90 }, b)
-	grad.Color = ColorSequence.new({ -- GLOSS 3-stop pill
+	make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b)
+	stroke(b, D.stroke, D.thick)
+	-- gradient is part of each design (direction + stops vary), not a
+	-- gloss layer laid over the top
+	local grad = make("UIGradient", { Rotation = D.rot }, b)
+	grad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.new(math.min(1, base.R * 1.5 + 0.16), math.min(1, base.G * 1.5 + 0.16), math.min(1, base.B * 1.5 + 0.16))),
-		ColorSequenceKeypoint.new(0.45, base),
+		ColorSequenceKeypoint.new(D.mid, base),
 		ColorSequenceKeypoint.new(1, Color3.new(base.R * 0.6, base.G * 0.6, base.B * 0.7)) })
-	b.Font = Enum.Font.GothamBlack
 	b.TextStrokeColor3 = Color3.fromRGB(32, 28, 64); b.TextStrokeTransparency = 0
 	b.ClipsDescendants = true
-	local sheen = make("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.62,
-		BorderSizePixel = 0 }, b)
-	make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
-	local streak = make("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
-		Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18,
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255), BackgroundTransparency = 0.72,
-		BorderSizePixel = 0 }, b)
-	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, streak)
+	-- artwork primitives (inset + rounded, always)
+	local function fr(part, x, y, fw, fh, color, transp, rot, rad)
+		local f = make("Frame", { Name = "BtnHighlight_" .. D.art .. "_" .. part,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(fw, fh),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0 }, b)
+		make("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
+	end
+	local function ring(part, x, y, d, color, thick)
+		local f = fr(part, x, y, d, d, color, 1)
+		make("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0.1 }, f)
+		return f
+	end
+	local function pad(left, right, top, bottom)
+		make("UIPadding", { PaddingLeft = UDim.new(0, left or 0),
+			PaddingRight = UDim.new(0, right or 0), PaddingTop = UDim.new(0, top or 0),
+			PaddingBottom = UDim.new(0, bottom or 0) }, b)
+	end
+	local INK = Color3.fromRGB(32, 28, 64)
+	local CREAM = Color3.fromRGB(255, 244, 214)
+	if D.art == "clipboard" then
+		-- paper sheet on the left with checklist rows; words right
+		fr("paper", 7, 8, 32, h - 16, CREAM, 0.05, 0, 0.18)
+		fr("clip", 16, 3, 14, 9, COL.gold, 0, 0, 0.4)
+		fr("clipHole", 21, 5, 4, 4, INK, 0.25)
+		for i = 0, 2 do
+			local y = 16 + i * 12
+			ring("box" .. i, 11, y, 7, Color3.fromRGB(20, 110, 80), 2)
+			if i < 2 then fr("tick" .. i, 12, y + 2, 5, 3, COL.green, 0, -18, 0.5) end
+			fr("line" .. i, 21, y + 2, 14 - i * 3, 3, Color3.fromRGB(90, 110, 140), 0.35)
+		end
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(46, 6, 4, 0)
+	elseif D.art == "awning" then
+		-- striped shop awning scallops across the top; words below
+		local n = 5
+		for i = 0, n - 1 do
+			local x = 6 + i * ((w - 12) / n)
+			fr("scallop" .. i, x, 3, (w - 12) / n - 2, 15,
+				i % 2 == 0 and CREAM or Color3.fromRGB(200, 60, 60), 0.08)
+		end
+		ring("tagHole", w - 17, h - 17, 9, CREAM, 2)
+		pad(4, 4, 16, 2)
+	elseif D.art == "gear" then
+		-- gear teeth around the rim, hub behind the word
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			local cx, cy = w / 2 + math.cos(a) * (w / 2 - 11), h / 2 + math.sin(a) * (h / 2 - 11)
+			fr("tooth" .. i, cx - 5, cy - 5, 10, 10, COL.sky, 0.35, math.deg(a), 0.3)
+		end
+		ring("hub", w / 2 - 17, h / 2 - 17, 34, Color3.fromRGB(180, 225, 255), 3)
+	elseif D.art == "crew" then
+		for i = 0, 1 do
+			local x = 9 + i * 19
+			fr("head" .. i, x + 3, 8, 11, 11, i == 0 and Color3.fromRGB(255, 205, 160) or Color3.fromRGB(198, 140, 95), 0)
+			fr("shoulders" .. i, x, 21, 17, 13, i == 0 and COL.teal or COL.gold, 0.1, 0, 0.45)
+		end
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(50, 6, 0, 0)
+	elseif D.art == "crown" then
+		for i = 0, 2 do
+			fr("point" .. i, w / 2 - 22 + i * 16, 4 + (i == 1 and 0 or 4), 11, 11, COL.gold, 0, 45, 0.25)
+		end
+		fr("band", w / 2 - 24, 15, 48, 6, Color3.fromRGB(255, 220, 120), 0, 0, 0.5)
+		pad(4, 4, 18, 0)
+	elseif D.art == "trophy" then
+		fr("cup", 10, 7, 20, 16, COL.gold, 0, 0, 0.35)
+		ring("handleL", 5, 10, 10, COL.gold, 3)
+		ring("handleR", 25, 10, 10, COL.gold, 3)
+		fr("stem", 17, 24, 6, 8, Color3.fromRGB(220, 170, 40), 0, 0, 0.3)
+		fr("base", 11, 33, 18, 5, Color3.fromRGB(160, 110, 30), 0, 0, 0.4)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(42, 4, 0, 0)
+	elseif D.art == "droplet" then
+		fr("drop", w / 2 - 13, 12, 26, 26, COL.water, 0.15)
+		fr("dropTip", w / 2 - 7, 4, 14, 14, COL.water, 0.15, 45, 0.3)
+		fr("dropShine", w / 2 - 8, 18, 7, 10, COL.foam, 0.35, -15)
+		for i = 0, 4 do
+			local a = math.rad(-50 + i * 25)
+			fr("sprayDot" .. i, w / 2 + math.cos(a) * 42 - 3, 34 + math.sin(a) * 30 - 3,
+				6, 6, COL.cyan, 0.3)
+		end
+		ring("ripple", w / 2 - 34, h - 30, 68, Color3.fromRGB(150, 225, 255), 3)
+		pad(6, 6, 34, 4)
+	elseif D.art == "bubbles" then
+		ring("bub1", 4, 4, 15, COL.foam, 2)
+		ring("bub2", 13, 15, 10, Color3.fromRGB(200, 240, 255), 2)
+		ring("bub3", w - 18, h - 18, 13, COL.foam, 2)
+		fr("bubDot", w - 13, 5, 6, 6, COL.foam, 0.4)
+	elseif D.art == "fan" then
+		for i = 0, 2 do
+			fr("ray" .. i, 5, 5 + i * 7, 22, 4, COL.cyan, 0.45, -18 + i * 18)
+		end
+		fr("nozzleDot", 4, 10, 7, 7, COL.foam, 0.2)
+	elseif D.art == "jet" then
+		fr("beam", 4, 6, w - 18, 5, Color3.fromRGB(180, 235, 255), 0.35)
+		fr("beamTip", w - 15, 4, 9, 9, COL.foam, 0.2, 45, 0.3)
+	elseif D.art == "turbo" then
+		for i = 0, 4 do
+			local a = i * 1.25
+			fr("swirl" .. i, w - 24 + math.cos(a) * 9, 13 + math.sin(a) * 8, 7, 7,
+				Color3.fromRGB(255, 190, 80), 0.3)
+		end
+	elseif D.art == "surface" then
+		fr("deck", 8, h - 13, w - 16, 6, COL.teal, 0.25, 0, 0.5)
+		for i = 0, 5 do
+			fr("bristle" .. i, 12 + i * ((w - 24) / 5), h - 8, 3, 5, CREAM, 0.4, 0, 0.5)
+		end
+	elseif D.art == "flag" then
+		local n = math.floor((w - 16) / 13)
+		for i = 0, n - 1 do
+			for j = 0, 1 do
+				fr("sq" .. i .. "_" .. j, 8 + i * 13, 4 + j * 7, 12, 6,
+					(i + j) % 2 == 0 and INK or CREAM, 0.15, 0, 0.15)
+			end
+		end
+		pad(4, 4, 15, 0)
+	elseif D.art == "house" then
+		fr("roof", 9, 9, 18, 18, Color3.fromRGB(220, 90, 70), 0.05, 45, 0.2)
+		fr("walls", 10, 20, 16, h - 27, CREAM, 0.1, 0, 0.15)
+		fr("door", 15, h - 17, 7, 10, Color3.fromRGB(120, 80, 50), 0, 0, 0.3)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(36, 6, 0, 0)
+	elseif D.art == "door" then
+		fr("doorFrame", w - 30, 7, 20, h - 14, CREAM, 0.25, 0, 0.2)
+		fr("arrowShaft", w - 26, h / 2 - 3, 14, 6, COL.gold, 0)
+		fr("arrowHead", w - 16, h / 2 - 7, 10, 10, COL.gold, 0, 45, 0.25)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 36, 0, 0)
+	elseif D.art == "check" then
+		fr("tickShort", 12, h / 2, 16, 7, COL.foam, 0, 40)
+		fr("tickLong", 22, h / 2 - 13, 26, 7, COL.foam, 0, -42)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(54, 6, 0, 0)
+	elseif D.art == "cross" then
+		local s = math.min(w, h)
+		fr("barA", w / 2 - s * 0.26, h / 2 - 3, s * 0.52, 6, Color3.fromRGB(255, 220, 210), 0.1, 45)
+		fr("barB", w / 2 - s * 0.26, h / 2 - 3, s * 0.52, 6, Color3.fromRGB(255, 220, 210), 0.1, -45)
+		if key == "X" then b.TextTransparency = 1 end
+	elseif D.art == "minus" then
+		fr("bar", w / 2 - 9, h / 2 - 3, 18, 6, CREAM, 0.1)
+		b.TextTransparency = 1
+	elseif D.art == "leave" then
+		fr("figHead", 12, 9, 11, 11, Color3.fromRGB(255, 205, 160), 0)
+		fr("figBody", 9, 22, 17, 13, COL.red, 0.15, 0, 0.45)
+		fr("awayArrow", 30, h / 2 - 3, 14, 6, CREAM, 0.2, 180)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(52, 6, 0, 0)
+	elseif D.art == "speaker" then
+		fr("cabinet", 12, h / 2 - 8, 10, 16, CREAM, 0.1, 0, 0.25)
+		fr("cone", 20, h / 2 - 11, 15, 15, COL.sky, 0.15, 45, 0.2)
+		ring("wave", 30, h / 2 - 10, 20, Color3.fromRGB(180, 225, 255), 3)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(58, 6, 0, 0)
+	elseif D.art == "chevrons" then
+		for i = 0, 1 do
+			fr("chevTop" .. i, w - 30 + i * 12, h / 2 - 11, 14, 6, COL.foam, 0.15, 40)
+			fr("chevBot" .. i, w - 30 + i * 12, h / 2 + 4, 14, 6, COL.foam, 0.15, -40)
+		end
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(12, 34, 0, 0)
+	elseif D.art == "path" then
+		for i = 0, 3 do
+			fr("step" .. i, w - 34 + i * 8, h - 16 - i * 8, 6, 6, COL.foam, 0.25)
+		end
+		fr("pinHead", w - 16, 5, 11, 11, COL.gold, 0)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 38, 0, 0)
+	elseif D.art == "resume" then
+		ring("loop", w - 34, h / 2 - 14, 28, COL.cyan, 4)
+		fr("loopHead", w - 14, 6, 10, 10, COL.foam, 0, 45, 0.25)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 40, 0, 0)
+	elseif D.art == "padlock" then
+		ring("shackle", w - 32, 8, 20, Color3.fromRGB(200, 210, 230), 4)
+		fr("body", w - 35, 22, 26, 24, Color3.fromRGB(150, 160, 185), 0.1, 0, 0.25)
+		fr("keyhole", w - 25, 30, 6, 10, INK, 0.2)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 42, 0, 0)
+	elseif D.art == "pin" then
+		fr("pinHead", w - 30, 8, 20, 20, COL.gold, 0)
+		fr("pinTip", w - 25, 24, 10, 10, COL.gold, 0, 45, 0.25)
+		fr("pinDot", w - 24, 14, 8, 8, INK, 0.15)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 38, 0, 0)
+	elseif D.art == "slash" then
+		ring("disc", w - 36, h / 2 - 14, 28, Color3.fromRGB(200, 210, 230), 4)
+		fr("slashBar", w - 34, h / 2 - 3, 24, 6, COL.red, 0.1, -45)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 42, 0, 0)
+	elseif D.art == "clock" then
+		ring("face", w - 36, h / 2 - 14, 28, CREAM, 4)
+		fr("handH", w - 23, h / 2 - 11, 4, 11, INK, 0.1, 0, 0.5)
+		fr("handM", w - 22, h / 2 - 2, 10, 4, INK, 0.1, 0, 0.5)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(10, 42, 0, 0)
+	elseif D.art == "coins" then
+		for i = 0, 2 do
+			fr("coin" .. i, 8 + (i % 2) * 4, h - 18 - i * 8, 24, 10, COL.gold, 0.05)
+		end
+		fr("coinShine", 13, h - 34, 8, 4, CREAM, 0.3, -12)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(40, 6, 0, 0)
+	elseif D.art == "star" then
+		fr("starA", w / 2 - 11, 5, 22, 22, COL.gold, 0.1, 0, 0.3)
+		fr("starB", w / 2 - 11, 5, 22, 22, Color3.fromRGB(255, 220, 120), 0.1, 45, 0.3)
+		pad(4, 4, 24, 0)
+	elseif D.art == "pedalgas" then
+		for i = 0, 3 do
+			fr("rib" .. i, 18 + i * 26, h - 30, 12, 22, Color3.fromRGB(140, 255, 180), 0.4, 0, 0.4)
+		end
+		pad(6, 6, 0, 30)
+	elseif D.art == "pedalbrake" then
+		for i = 0, 2 do
+			fr("rib" .. i, 16, h - 24 - i * 16, w - 32, 9, Color3.fromRGB(255, 180, 150), 0.4, 0, 0.5)
+		end
+		pad(6, 6, 0, 44)
+	elseif D.art == "steerleft" or D.art == "steerright" then
+		local dir = D.art == "steerleft" and -1 or 1
+		ring("wheel", w / 2 - 30, h / 2 - 30, 60, Color3.fromRGB(180, 225, 255), 5)
+		fr("spoke", w / 2 - 26, h / 2 - 3, 52, 6, COL.sky, 0.35, dir * 24)
+		fr("hub", w / 2 - 8, h / 2 - 8, 16, 16, CREAM, 0.15)
+		b.TextTransparency = 1
+	elseif D.art == "switch" then
+		fr("track", w - 42, h / 2 - 11, 36, 22, INK, 0.45)
+		local on = key == "ON" or key == "HIGH"
+		fr("knob", on and (w - 26) or (w - 39), h / 2 - 8, 16, 16,
+			on and COL.green or CREAM, 0.05)
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		pad(12, 48, 0, 0)
+	else
+		-- deterministic one-off for repeatable rows: shape, tint,
+		-- gradient direction, radius and border all derive from this
+		-- button's own text/colour/position/size, so neighbours differ
+		local seed = w * 3 + h * 7 + math.floor(base.R * 255) + math.floor(base.G * 255) * 2
+			+ math.floor(base.B * 255) * 3
+			+ (pos and (math.abs(pos.X.Offset) + math.abs(pos.Y.Offset) * 5) or 0)
+		for i = 1, #key do seed += string.byte(key, i) * i end
+		local tints = { COL.cyan, COL.gold, COL.teal, Color3.fromRGB(255, 170, 220),
+			Color3.fromRGB(170, 255, 190), Color3.fromRGB(190, 180, 255), COL.sky, CREAM }
+		local tint = tints[seed % #tints + 1]
+		grad.Rotation = 35 + (seed % 10) * 11
+		local cornerInst = b:FindFirstChildWhichIsA("UICorner")
+		if cornerInst then cornerInst.CornerRadius = UDim.new(0.18 + (seed % 4) * 0.09, 0) end
+		local shape = seed % 8
+		if shape == 0 then -- bubble trio, corner varies with seed
+			local cx = (seed % 2 == 0) and 5 or (w - 26)
+			ring("bubA", cx, 4, 14, tint, 2)
+			ring("bubB", cx + 9, 14, 9, tint, 2)
+			fr("bubC", cx + 3, h - 11, 6, 6, tint, 0.4)
+		elseif shape == 1 then -- wave along the bottom
+			for i = 0, 3 do
+				fr("wave" .. i, 8 + i * ((w - 16) / 4), h - 11 + (i % 2) * 3, (w - 16) / 4 - 3, 6, tint, 0.45)
+			end
+		elseif shape == 2 then -- dotted path to a pin
+			for i = 0, 3 do
+				fr("dot" .. i, 8 + i * 9, h - 13 - i * 6, 5, 5, tint, 0.35)
+			end
+			fr("pin", w - 17, 5, 10, 10, tint, 0.15, 45, 0.3)
+		elseif shape == 3 then -- corner arc
+			ring("arc", (seed % 2 == 0) and 4 or (w - 30), 4, 26, tint, 3)
+			fr("arcDot", w / 2 - 3, h - 10, 6, 6, tint, 0.4)
+		elseif shape == 4 then -- side pill
+			fr("side", (seed % 2 == 0) and 5 or (w - 13), 8, 8, h - 16, tint, 0.45)
+		elseif shape == 5 then -- sparkle + dot
+			fr("spark", w - 20, 6, 11, 11, tint, 0.2, 45, 0.25)
+			fr("sparkDot", 7, h - 13, 6, 6, tint, 0.35)
+		elseif shape == 6 then -- underline ribbon
+			fr("ribbon", 12, h - 10, w - 24, 5, tint, 0.4)
+			fr("ribbonNotch", w / 2 - 5, h - 14, 10, 10, tint, 0.4, 45, 0.25)
+		else -- ring + centre dot, offset by seed
+			ring("ring", 6 + (seed % 3) * 4, h / 2 - 11, 22, tint, 3)
+			fr("ringDot", 14 + (seed % 3) * 4, h / 2 - 3, 6, 6, tint, 0.25)
+		end
+	end
 	return b
 end
 
@@ -558,18 +915,23 @@ local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 6
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
-local objective = label(panelFrame(root, UDim2.fromOffset(500, 52), UDim2.new(0.5, -250, 0, 64)), "At the hub -- JOBS for a site, SHOP for gear",
-	UDim2.fromOffset(476, 52), UDim2.fromOffset(12, 0), 17, COL.text, Enum.TextXAlignment.Center)
+local objective = label(panelFrame(root, UDim2.fromOffset(452, 52), UDim2.new(0.5, -226, 0, 64)), "At the hub -- TAKE A JOB for a site, SHOP for gear",
+	UDim2.fromOffset(428, 52), UDim2.fromOffset(12, 0), 17, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
 objective.Name = "Objective"
 objective.ZIndex = 7
 objective.TextWrapped = true
 
--- Top-right: JOBS / SHOP / settings --------------------------------
--- JOBS is ALWAYS visible (never gated on job state): the objective
--- tells a fresh spawn to open it, so it must be on screen at spawn.
-local jobsBtn = button(root, "JOBS", UDim2.fromOffset(118, 56), UDim2.new(1, -346, 0, 64), Color3.fromRGB(20, 110, 80), 22)
+-- Top-right: TAKE A JOB / SHOP / settings ---------------------------
+-- NAVIGATION (Bobby 2026-12-31: two different "JOBS" tabs confused
+-- him): there is exactly ONE take-a-job entry in the whole UI -- this
+-- clipboard pill. The left rail no longer has a JOBS button at all;
+-- it is WORKERS (hire/manage crew) + CAREER (rank/contracts/stats)
+-- + MAP/TALK/TRAIL. No label does two different things.
+-- TAKE A JOB is ALWAYS visible (never gated on job state): the
+-- objective tells a fresh spawn to open it, so it must be on screen.
+local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(168, 56), UDim2.new(1, -396, 0, 64), Color3.fromRGB(20, 110, 80), 17)
 jobsBtn.Name = "JobsBtn"
 jobsBtn.Visible = true
 jobsBtn.ZIndex = 10
@@ -800,7 +1162,7 @@ zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(260, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local _, jobFill = bar(jobCard, UDim2.fromOffset(260, 14), UDim2.fromOffset(12, 90), COL.green)
-local jobDetail = label(jobCard, "Open JOBS and pick one -- we send you to your own site.", UDim2.fromOffset(260, 40), UDim2.fromOffset(12, 106), 14, COL.muted, Enum.TextXAlignment.Center)
+local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(260, 40), UDim2.fromOffset(12, 106), 14, COL.muted, Enum.TextXAlignment.Center)
 jobDetail.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Zone rows (pool of 6; contract sends 4-5). Row = name+left, mini
@@ -1112,7 +1474,7 @@ end
 
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
-local jobsPanel, jobsList, jobsClose = makePanel("JOB BOARD", 560, 520)
+local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
 local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
@@ -1163,6 +1525,21 @@ local function fire(name, ...)
 	return false
 end
 
+-- JOIN-RACE SELF-HEAL (Bobby Play 2026-12-31: JOBS stuck on "Waiting
+-- for server..." forever). The server may have sent its first
+-- StateUpdate before this client connected OnClientEvent, or missed
+-- our join entirely during its long hub build. Either way: ask.
+-- Fired on bind, by a watchdog until state lands, and when TAKE A
+-- JOB opens with no jobs. Client-rate-limited; server rate-limits too
+-- and inits us if it never did.
+settings._lastStateAt = 0
+settings._lastRequestAt = -10
+settings._requestState = function()
+	if os.clock() - settings._lastRequestAt < 3 then return false end
+	settings._lastRequestAt = os.clock()
+	return fire("RequestState")
+end
+
 -- Forward declarations (defined below, used by remote handlers).
 local refreshHUD, rebuildJobs, rebuildShop, showToast, coinPopup, onOtherSpray
 local onDirtInit, applyStroke, clearMasks -- v8 dirt masks, defined below (co-op batch on state: 200-local limit)
@@ -1209,6 +1586,13 @@ local function bindRemotes(folder)
 			else rebuildJobs() showPanel(jobsPanel) end
 		end)
 	end
+	remotes.RequestState = folder:FindFirstChild("RequestState") -- join-race self-heal
+	if not remotes.RequestState then
+		task.spawn(function()
+			remotes.RequestState = folder:WaitForChild("RequestState", 10)
+			if remotes.RequestState and not gotFirstState then settings._requestState() end
+		end)
+	end
 	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
 	remotes.DriveInput = folder:FindFirstChild("DriveInput") -- round 4 driveable truck
 	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
@@ -1223,6 +1607,7 @@ local function bindRemotes(folder)
 
 	connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
 		if type(incoming) ~= "table" then return end
+		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
 		local hadJob = state.job ~= nil
 		local prevLocation = state.location
@@ -1380,6 +1765,16 @@ task.spawn(function()
 	if refreshHUD then refreshHUD() end
 	if rebuildJobs then rebuildJobs() end
 	if rebuildShop then rebuildShop() end
+	-- Ask for state immediately (the server's first send may have
+	-- raced past our OnClientEvent connect), then keep asking every
+	-- few seconds until a jobs list actually lands. Stops for good
+	-- once it does -- normal play never fires this again.
+	settings._requestState()
+	while not gotFirstState or not state.jobs or #state.jobs == 0 do
+		task.wait(4)
+		if gotFirstState and state.jobs and #state.jobs > 0 then break end
+		settings._requestState()
+	end
 end)
 
 ----------------------------------------------------------------------
@@ -1500,12 +1895,12 @@ local tutorialStep = 1
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
-	"1. You start at the hub. Open JOBS (top right): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site.",
+	"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Truck at the yard: hold E at the cab to drive, other side rides shotgun.",
-	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts are on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
+	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
 }
 
 local function refreshTutorial()
@@ -1892,7 +2287,7 @@ function refreshHUD()
 		end
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-								or ("Quick jobs ~5 min, big projects ~35 min.\nOpen JOBS -- we send you to your site." .. contractLine
+								or ("Quick jobs ~5 min, big projects ~35 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
 						.. (type(state.career) == "table" and state.career.nextRank
 							and ("\nRank: " .. tostring(state.career.rank) .. " -- "
 								.. tostring(state.career.jobsToNext) .. " rank point(s) to "
@@ -1947,16 +2342,16 @@ function refreshHUD()
 			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
 		end
 		if (tonumber(state.jobsDone) or 0) == 0 then
-			objective.Text = "Start here: JOBS -> a QUICK job (~5 min). First finish pays a +250 new-hire bonus!"
+			objective.Text = "Start here: TAKE A JOB -> a QUICK job (~5 min). First finish pays a +250 new-hire bonus!"
 		elseif cheapest and (tonumber(state.coins) or 0) >= cheapest then
-			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or JOBS for more work"
+			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or TAKE A JOB for more work"
 		elseif cheapest then
-			objective.Text = "Next upgrade: " .. cheapestName .. " needs " .. fmt(cheapest - (tonumber(state.coins) or 0)) .. " more coins -- JOBS to earn"
+			objective.Text = "Next upgrade: " .. cheapestName .. " needs " .. fmt(cheapest - (tonumber(state.coins) or 0)) .. " more coins -- TAKE A JOB to earn"
 		else
-			objective.Text = "At the hub -- JOBS for a site, SHOP for gear"
+			objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear"
 		end
 	elseif atHub() then
-		objective.Text = "Progress saved -- JOBS to return to your site"
+		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
 	elseif tank <= 0 and tankMax > 0 then
 		objective.Text = "Tank empty -- hydrant / spigot prompt (E / tap)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
@@ -2011,7 +2406,7 @@ local function clearList(list)
 end
 
 function rebuildJobs()
-	local parts = { tostring(state.level), tostring(state.location),
+	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
 		state.job and tostring(state.job.id) or "-",
 		state.job and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
 	for _, j in ipairs(state.jobs or {}) do
@@ -2034,8 +2429,8 @@ function rebuildJobs()
 	clearList(jobsList)
 
 	if not state.jobs or #state.jobs == 0 then
-		local l = label(jobsList, remotesReady and "No jobs listed yet -- check back in a moment."
-			or "Waiting for server...", UDim2.fromOffset(520, 44), nil, 16, COL.muted)
+		local l = label(jobsList, gotFirstState and "No jobs listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)", UDim2.fromOffset(520, 44), nil, 16, COL.muted)
 		l.LayoutOrder = 1
 		return
 	end
@@ -2192,7 +2587,7 @@ function rebuildJobs()
 						closePanels()
 						task.delay(9, function()
 							if not (state and state.job) then
-								showToast("Site didn't load -- tap JOBS and take it again. If it keeps failing, tell the crew chief.")
+								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
 							end
 						end)
 					end
@@ -2405,24 +2800,27 @@ do
 end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
-		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/JOBS/SHOP/RETURN "
+		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
 		.. "are buttons, Shift sprint. Truck: hold E at the cab to drive "
 		.. "(W/S + A/D, Space brake; GAS/BRAKE/steer pedals on touch), "
 		.. "hold E / EXIT to get out -- refill rides with you.\n\n"
-		.. "Hub + private sites: you start at the hub (shop + job "
-		.. "board). Picking a job sends you to your own site -- nobody "
+		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
+		.. "right) is the only job list; picking one sends you to your own site -- nobody "
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "
-		.. "progress is saved and the board shows your % to resume.\n\n"
-		.. "The board mixes QUICK JOBS (~5 min) and BIG PROJECTS "
+		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
+		.. "TAKE A JOB mixes QUICK JOBS (~5 min) and BIG PROJECTS "
 		.. "(~35 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders, spigots. Truck: hold E at the cab; passenger side rides shotgun. Contracts on the job card. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+		.. "gates, furniture, ladders, spigots. Truck: hold E at the cab; passenger side rides shotgun. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 220), nil, 14, COL.muted)
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
-connect(jobsBtn, "MouseButton1Click", function() rebuildJobs() showPanel(jobsPanel) end)
+connect(jobsBtn, "MouseButton1Click", function()
+	if not state.jobs or #state.jobs == 0 then settings._requestState() end
+	rebuildJobs() showPanel(jobsPanel)
+end)
 connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
 connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
 connect(state._prestigeBtn, "MouseButton1Click", function()
@@ -2470,7 +2868,7 @@ local finishCooldownUntil = 0
 connect(finishBtn, "MouseButton1Click", function()
 	local job = state.job
 	if not job then
-		showToast("No active job -- take one from JOBS.")
+		showToast("No active job -- tap TAKE A JOB (top right).")
 		return
 	end
 	local pct = tonumber(job.pct) or 0
@@ -4030,7 +4428,7 @@ local function updateScale()
 	state._topY = topY
 	topLeft.Position = UDim2.fromOffset(14, topY)
 	local stackY = portrait and 96 or 0 -- objective below coins/JOBS row
-	objective.Parent.Position = UDim2.new(0.5, -250, 0, topY + stackY)
+	objective.Parent.Position = UDim2.new(0.5, -226, 0, topY + stackY)
 	-- Declutter: whole centre stack rides topY so small viewports
 	-- (topY grows as scale shrinks) never overlap objective/env/
 	-- location/coop pills into one unreadable pile.
@@ -4044,7 +4442,7 @@ local function updateScale()
 		state._coopUI.pill.Position = UDim2.new(0.5, -160, 0, topY + 174 + stackY)
 		state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218 + stackY)
 	end
-	jobsBtn.Position = UDim2.new(1, -346, 0, topY)
+	jobsBtn.Position = UDim2.new(1, -396, 0, topY)
 	shopBtn.Position = UDim2.new(1, -218, 0, topY)
 	settingsBtn.Position = UDim2.new(1, -104, 0, topY)
 	state._coopBtn.Position = UDim2.new(1, -392, 0, topY + 68)
@@ -4817,53 +5215,89 @@ settings.gainPopup = function(text, color)
 	end)
 	task.delay(ok and 1.55 or 1.2, function() if p.Parent then p:Destroy() end end)
 end
-settings.TRAIL = { dots = {}, target = nil }
+-- ONE trail system (Bobby: "trail arrows instead of block one"):
+-- animated glowing CHEVRONS flowing toward the target. This replaces
+-- both old trails (gold cylinder dots here + green wedges in the
+-- WorkerE overlay, which pointed at the same place simultaneously).
+-- Each chevron is two angled Neon bars forming a > lying flat on the
+-- ground, tip toward the target; chevrons stream forward (phase
+-- advances, wrapping), pulse in a wave travelling toward the target,
+-- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
+-- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
+settings.TRAIL = { chevrons = {}, target = nil, enabled = true }
 settings.TRAIL.start = function()
 	local ws = game:GetService("Workspace")
 	local folder = Instance.new("Folder")
 	folder.Name = "ObjectiveTrail"
 	folder.Parent = ws
-	for i = 1, 14 do
-		local d = Instance.new("Part")
-		d.Name = "TrailDot"
-		d.Shape = Enum.PartType.Cylinder
-		d.Size = Vector3.new(0.22, 1.7, 1.7)
-		d.Color = Color3.fromRGB(255, 205, 60)
-		d.Material = Enum.Material.Neon
-		d.Anchored = true
-		d.CanCollide = false
-		d.CanQuery = false
-		d.CanTouch = false
-		d.CastShadow = false
-		d.Transparency = 1
-		d.Parent = folder
-		settings.TRAIL.dots[i] = d
+	for i = 1, 10 do
+		local bars = {}
+		for side = -1, 1, 2 do
+			local b = Instance.new("Part")
+			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
+			b.Size = Vector3.new(0.62, 0.24, 2.5)
+			b.Color = Color3.fromRGB(255, 205, 60)
+			b.Material = Enum.Material.Neon
+			b.Anchored = true
+			b.CanCollide = false
+			b.CanQuery = false
+			b.CanTouch = false
+			b.CastShadow = false
+			b.Transparency = 1
+			b.Parent = folder
+			bars[side] = b
+		end
+		settings.TRAIL.chevrons[i] = bars
 	end
+	-- one soft light riding the lead chevron (glow without 10 lights)
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 210, 90)
+	glow.Brightness = 1.1
+	glow.Range = 13
+	glow.Parent = settings.TRAIL.chevrons[1][-1]
 	task.spawn(function()
 		while true do
-			task.wait(0.12)
+			task.wait(0.05)
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local tgt = settings.TRAIL.target
-			if root and tgt and not settings.reducedMotion then
+			if root and tgt and settings.TRAIL.enabled then
 				local from = root.Position
 				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
 				local dist = math.sqrt(dx * dx + dz * dz)
-				local pulse = 0.5 + 0.5 * math.sin(os.clock() * 5)
-				for i, d in ipairs(settings.TRAIL.dots) do
-					local step = i * 4.2
+				local now = os.clock()
+				local flow = settings.reducedMotion and 0 or ((now * 0.85) % 1)
+				for i, bars in ipairs(settings.TRAIL.chevrons) do
+					-- stream: each chevron advances toward the target
+					-- and wraps back near the player (flow, not blocks)
+					local step = 4 + ((i - 1 + flow) % 10) * 4.2
 					if dist > 16 and step < dist - 3 then
 						local t = step / dist
-						d.CFrame = CFrame.new(from.X + dx * t, 0.55, from.Z + dz * t)
-							* CFrame.Angles(0, 0, math.rad(90))
-						d.Transparency = 0.25 + 0.45 * ((i / #settings.TRAIL.dots) )
-							- pulse * 0.15
+						local bob = settings.reducedMotion and 0
+							or math.sin(now * 6 - i * 0.9) * 0.16
+						local pos = Vector3.new(from.X + dx * t, 0.62 + bob, from.Z + dz * t)
+						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
+						-- pulse wave travelling toward the target +
+						-- fade with distance from the player
+						local pulse = settings.reducedMotion and 0.5
+							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
+						local transp = math.clamp(0.08 + (step / 46) * 0.5 - pulse * 0.22, 0.02, 0.85)
+						for side = -1, 1, 2 do
+							local b = bars[side]
+							b.CFrame = base * CFrame.new(side * 0.88, 0, 0.55)
+								* CFrame.Angles(0, math.rad(-side * 42), 0)
+							b.Transparency = transp
+						end
 					else
-						d.Transparency = 1
+						bars[-1].Transparency = 1
+						bars[1].Transparency = 1
 					end
 				end
 			else
-				for _, d in ipairs(settings.TRAIL.dots) do d.Transparency = 1 end
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Transparency = 1
+					bars[1].Transparency = 1
+				end
 			end
 		end
 	end)
@@ -4886,23 +5320,26 @@ settings.TRAIL.start()
 		accent2 = {90, 240, 220},
 		objY = 128,
 		railY = 196,
-		tab1 = "JOBS",
-		tab2 = "WORKERS",
-		tab3 = "STATS",
-		panelTitle = "WASH CREW BOARD",
-		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
+		-- NAVIGATION: no JOBS tab here any more (that was the second,
+		-- different "JOBS" Bobby hit). Taking a job lives ONLY on the
+		-- TAKE A JOB clipboard pill (top right). This panel is crew +
+		-- career: WORKERS = hire/manage, CAREER = rank/contracts/stats.
+		tab1 = "WORKERS",
+		tab2 = "CAREER",
+		panelTitle = "CREW & CAREER",
+		panelFoot = "WORKERS = hire/manage crew • CAREER = rank, contracts, stats • Jobs: TAKE A JOB (top right)",
 		npcName = "Wanda — Wash Shop Owner",
 		npcShort = "Wanda",
 		npcSeed = 12,
 		roles = {"Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"},
-		objStart = "Pick a job at the board",
-		objSub = "QUICK jobs first — follow the green arrows",
+		objStart = "Tap TAKE A JOB (top right)",
+		objSub = "QUICK jobs first — WORKERS/CAREER on the left rail",
 		objWork = "Wash",
 		careerName = "Pressure wash career",
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"JobBoard", "Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here. Grab a QUICK job off the board first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Check the crew board on the left rail — track jobs, assign roles, and watch your stats grow."}
+		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -4924,51 +5361,204 @@ settings.TRAIL.start()
 	end
 	local function corner(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 14) }, p) end
 	local function stroke(p, c, t) mk("UIStroke", { Color = c or INK, Thickness = t or 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
-	local function grad(p, a, b) -- GLOSS: 3-stop pill gradient
-		mk("UIGradient", { Rotation = 90, Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(0.45, b),
+	local function grad(p, a, b, rot, mid) -- per-design gradient direction/stops
+		mk("UIGradient", { Rotation = rot or 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(mid or 0.45, b),
 			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
 	end
-	local function gloss(p, z) -- diagonal gloss streak + top sheen (child, clipped)
-		p.ClipsDescendants = true
-		local sheen = mk("Frame", { Name = "GlossSheen", Size = UDim2.new(1, 0, 0.42, 0),
-			Position = UDim2.fromScale(0, 0), BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.62, BorderSizePixel = 0, ZIndex = z or 46 }, p)
-		mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, sheen)
-		local streak = mk("Frame", { Name = "GlossStreak", Size = UDim2.new(0.16, 0, 1.6, 0),
-			Position = UDim2.new(0.16, 0, -0.3, 0), Rotation = 18, BackgroundColor3 = WHITE,
-			BackgroundTransparency = 0.72, BorderSizePixel = 0, ZIndex = z or 46 }, p)
-		corner(streak, 99)
+	-- BESPOKE ART (Bobby: "Make them all unique" -- no icon+text+gloss
+	-- template). Every rail button is its own silhouette/composition:
+	-- WORKERS = two crew figures, CAREER = medal with ribbons, MAP =
+	-- folded map panels with a route, TALK = speech bubble with tail,
+	-- TRAIL = dotted path to an arrowhead. Panel buttons each get
+	-- their own composition too. Artwork is inset >=3px and rounded
+	-- (ClipsDescendants clips the rectangle, not the corner radius,
+	-- so flush square corners would outline pills/circles in squares).
+	local function art(p, name, x, y, w, h, color, transp, rot, rad, z)
+		local f = mk("Frame", { Name = "BtnHighlight_" .. name,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = z or 46 }, p)
+		mk("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
 	end
-	-- chunky frame: shadow is a CHILD, never a sibling (black-box class)
+	local function artRing(p, name, x, y, d, color, thick, z)
+		local f = art(p, name, x, y, d, d, color, 1, 0, 0.5, z)
+		mk("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0.1 }, f)
+		return f
+	end
+	-- chunky frame: shadow is a CHILD, never a sibling (black-box class).
+	-- Each panel/card gets a one-off accent from its own size+colour
+	-- (corner blob / offset arc / side pill / dot row / ribbon), and
+	-- its gradient direction varies the same way -- no shared sheen.
 	local function chunky(parent, size, pos, color, color2, radius, z)
 		local f = mk("Frame", { Size = size, Position = pos, BackgroundColor3 = color,
 			BorderSizePixel = 0, ZIndex = z or 40 }, parent)
 		corner(f, radius or 16); stroke(f, INK, 3)
-		if color2 then grad(f, color2, color) end
+		local w = size.X.Offset > 0 and size.X.Offset or 200
+		local h = size.Y.Offset > 0 and size.Y.Offset or 100
+		local seed = w * 3 + h * 7 + math.floor(color.R * 255) + math.floor(color.G * 255) * 2
+			+ math.floor(color.B * 255) * 3
+		if color2 then grad(f, color2, color, 40 + (seed % 9) * 12, 0.35 + (seed % 4) * 0.08) end
 		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
 			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
 			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
 		corner(sh, 8)
-		gloss(f, z or 40)
+		f.ClipsDescendants = true
+		local tint = color2 or WHITE
+		local shape = seed % 5
+		if shape == 0 then
+			art(f, "chunky_blob", w - 34, 5, 26, 16, tint, 0.72, 0, 0.5, z or 40)
+			art(f, "chunky_blobDot", w - 44, 8, 7, 7, tint, 0.6, 0, 0.5, z or 40)
+		elseif shape == 1 then
+			artRing(f, "chunky_arc", 5, 5, 30, tint, 3, z or 40)
+		elseif shape == 2 then
+			art(f, "chunky_side", 5, 14, 7, math.max(h - 28, 10), tint, 0.72, 0, 0.5, z or 40)
+		elseif shape == 3 then
+			for i = 0, 2 do
+				art(f, "chunky_dot" .. i, w - 52 + i * 16, 6, 8, 8, tint, 0.65, 0, 0.5, z or 40)
+			end
+		else
+			art(f, "chunky_ribbon", 14, 5, math.min(w - 28, 120), 6, tint, 0.72, 0, 0.5, z or 40)
+		end
 		return f
 	end
 	local function txt(parent, s, size, pos, px, color, align, z)
 		return mk("TextLabel", { Text = s, Size = size, Position = pos,
-			BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = px or 15,
+			BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = px or 15,
 			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
 			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true,
 			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
 	end
-	local function btn(parent, s, size, pos, color, color2, px, z)
+	-- btn: design chosen by styleKey (rail) or its own label. Silhouette
+	-- (corner radius), gradient direction, typeface and artwork all
+	-- differ per button; rail art sits above the rail label, panel
+	-- buttons compose art + words side by side or stacked.
+	local function btn(parent, s, size, pos, color, color2, px, z, styleKey)
+		local key = styleKey or s or ""
+		local w = size.X.Offset > 0 and size.X.Offset or 100
+		local h = size.Y.Offset > 0 and size.Y.Offset or 44
+		local D = { radius = 0.5, rot = 90, font = Enum.Font.GothamBlack, art = "hash" }
+		if key == "WORKERS" then D = { radius = 0.32, rot = 115, font = Enum.Font.Nunito, art = "workers" }
+		elseif key == "CAREER" then D = { radius = 0.5, rot = 55, font = Enum.Font.LuckiestGuy, art = "career" }
+		elseif key == "MAP" then D = { radius = 0.18, rot = 80, font = Enum.Font.Nunito, art = "map" }
+		elseif key == "TALK" then D = { radius = 0.42, rot = 100, font = Enum.Font.FredokaOne, art = "talk" }
+		elseif key == "TRAIL" then D = { radius = 0.28, rot = 65, font = Enum.Font.Bangers, art = "trail" }
+		elseif key == "TRACK" then D = { radius = 0.34, rot = 75, font = Enum.Font.FredokaOne, art = "track" }
+		elseif key == "ASSIGN" then D = { radius = 0.22, rot = 120, font = Enum.Font.Nunito, art = "assign" }
+		elseif key == "LEAVE" then D = { radius = 0.3, rot = 95, font = Enum.Font.Oswald, art = "leave" }
+		elseif string.find(key, "SKIP", 1, true) then D = { radius = 0.5, rot = 90, font = Enum.Font.Nunito, art = "skip" }
+		elseif string.find(key, "NEXT", 1, true) or string.find(key, "DONE", 1, true) then D = { radius = 0.5, rot = 70, font = Enum.Font.FredokaOne, art = "next" }
+		elseif key == "CLR" then D = { radius = 0.26, rot = 130, font = Enum.Font.Oswald, art = "eraser" }
+		elseif key == "✕" then D = { radius = 0.36, rot = 45, font = Enum.Font.GothamBlack, art = "cross" }
+		elseif key == "ACT" then D = { radius = 0.3, rot = 85, font = Enum.Font.FredokaOne, art = "offer" }
+		end
 		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
-			BackgroundColor3 = color, BorderSizePixel = 0, Font = Enum.Font.GothamBlack,
+			BackgroundColor3 = color, BorderSizePixel = 0, Font = D.font,
 			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
 			TextStrokeTransparency = 0, AutoButtonColor = true, ZIndex = z or 46 }, parent)
-		mk("UICorner", { CornerRadius = UDim.new(0.5, 0) }, b); stroke(b, INK, 3) -- GLOSS pill
-		if color2 then grad(b, color2, color) end
-		gloss(b, z or 46)
+		mk("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b); stroke(b, INK, 3)
+		if color2 then grad(b, color2, color, D.rot, 0.42) end
+		b.ClipsDescendants = true
+		local zz = (z or 46) + 1
+		local rail = h >= 50 and w <= 60 -- rail buttons: art over label
+		if D.art == "workers" then
+			local fx = rail and 8 or 10
+			for i = 0, 1 do
+				local x = fx + i * 20
+				art(b, "workers_head" .. i, x + 3, 5, 12, 12,
+					i == 0 and Color3.fromRGB(255, 205, 160) or Color3.fromRGB(150, 100, 65), 0, 0, 0.5, zz)
+				art(b, "workers_cap" .. i, x + 2, 4, 14, 6, i == 0 and ACCENT or GOLD, 0, 0, 0.5, zz)
+				art(b, "workers_body" .. i, x, 19, 18, 13, i == 0 and ACCENT or Color3.fromRGB(255, 170, 0), 0.08, 0, 0.45, zz)
+			end
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "career" then
+			local cx = rail and (w / 2) or 26
+			art(b, "career_ribbonL", cx - 13, 20, 10, 16, Color3.fromRGB(220, 60, 80), 0.05, 18, 0.3, zz)
+			art(b, "career_ribbonR", cx + 3, 20, 10, 16, Color3.fromRGB(64, 140, 255), 0.05, -18, 0.3, zz)
+			art(b, "career_medal", cx - 12, 4, 24, 24, GOLD, 0, 0, 0.5, zz)
+			art(b, "career_starA", cx - 7, 9, 14, 14, Color3.fromRGB(255, 240, 180), 0, 0, 0.3, zz)
+			art(b, "career_starB", cx - 7, 9, 14, 14, CREAM, 0.15, 45, 0.3, zz)
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "map" then
+			-- folded map: three panels, route dots, pin
+			local shades = { Color3.fromRGB(220, 245, 220), Color3.fromRGB(180, 230, 200), Color3.fromRGB(220, 245, 220) }
+			for i = 0, 2 do
+				art(b, "map_fold" .. i, 6 + i * 15, 5, 14, 26, shades[i + 1], 0.12, 0, 0.18, zz)
+			end
+			for i = 0, 3 do
+				art(b, "map_route" .. i, 9 + i * 10, 24 - i * 5, 5, 5, Color3.fromRGB(220, 60, 80), 0.1, 0, 0.5, zz)
+			end
+			art(b, "map_pin", 40, 4, 9, 9, Color3.fromRGB(220, 60, 80), 0, 0, 0.5, zz)
+		elseif D.art == "talk" then
+			art(b, "talk_bubble", 8, 5, w - 16, 24, WHITE, 0.12, 0, 0.42, zz)
+			art(b, "talk_tail", 13, 26, 11, 11, WHITE, 0.12, 45, 0.25, zz)
+			for i = 0, 2 do
+				art(b, "talk_dot" .. i, w / 2 - 14 + i * 11, 14, 7, 7,
+					Color3.fromRGB(255, 110, 199), 0.05, 0, 0.5, zz)
+			end
+		elseif D.art == "trail" then
+			for i = 0, 4 do
+				art(b, "trail_step" .. i, 7 + i * 8, 28 - math.floor(math.sin(i * 1.4) * 7) - i * 3,
+					6, 6, CREAM, 0.2, 0, 0.5, zz)
+			end
+			art(b, "trail_head", w - 19, 4, 13, 13, Color3.fromRGB(46, 205, 110), 0, 45, 0.25, zz)
+			art(b, "trail_flag", 6, 6, 12, 8, Color3.fromRGB(220, 60, 80), 0.05, 0, 0.25, zz)
+		elseif D.art == "track" then
+			art(b, "track_pinHead", 10, 7, 18, 18, Color3.fromRGB(220, 60, 80), 0, 0, 0.5, zz)
+			art(b, "track_pinTip", 14, 21, 10, 10, Color3.fromRGB(220, 60, 80), 0, 45, 0.25, zz)
+			art(b, "track_pinDot", 15, 12, 8, 8, WHITE, 0, 0, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 36) }, b)
+		elseif D.art == "assign" then
+			art(b, "assign_tag", 8, h / 2 - 11, 24, 22, CREAM, 0.08, -12, 0.25, zz)
+			art(b, "assign_hole", 12, h / 2 - 7, 7, 7, INK, 0.25, 0, 0.5, zz)
+			art(b, "assign_line", 15, h / 2 + 2, 13, 4, ACCENT, 0.2, -12, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 38) }, b)
+		elseif D.art == "leave" then
+			art(b, "leave_door", 9, 8, 18, h - 16, CREAM, 0.3, 0, 0.2, zz)
+			art(b, "leave_arrow", 13, h / 2 - 3, 15, 6, GOLD, 0, 0, 0.5, zz)
+			art(b, "leave_head", 24, h / 2 - 7, 10, 10, GOLD, 0, 45, 0.25, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 36) }, b)
+		elseif D.art == "skip" then
+			for i = 0, 1 do
+				art(b, "skip_chevT" .. i, w - 34 + i * 12, h / 2 - 11, 14, 6, WHITE, 0.2, 40, 0.5, zz)
+				art(b, "skip_chevB" .. i, w - 34 + i * 12, h / 2 + 4, 14, 6, WHITE, 0.2, -40, 0.5, zz)
+			end
+			art(b, "skip_bar", w - 12, h / 2 - 11, 5, 22, WHITE, 0.2, 0, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 36) }, b)
+		elseif D.art == "next" then
+			for i = 0, 1 do
+				art(b, "next_chevT" .. i, w - 32 + i * 12, h / 2 - 11, 14, 6, WHITE, 0.1, 40, 0.5, zz)
+				art(b, "next_chevB" .. i, w - 32 + i * 12, h / 2 + 4, 14, 6, WHITE, 0.1, -40, 0.5, zz)
+			end
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 34) }, b)
+		elseif D.art == "eraser" then
+			art(b, "eraser_body", 7, 8, w - 14, 16, Color3.fromRGB(255, 180, 210), 0.1, -14, 0.3, zz)
+			art(b, "eraser_sleeve", 7, 8, 14, 16, Color3.fromRGB(90, 140, 255), 0.1, -14, 0.3, zz)
+			mk("UIPadding", { PaddingTop = UDim.new(0, 20) }, b)
+		elseif D.art == "cross" then
+			art(b, "cross_barA", w / 2 - 11, h / 2 - 3, 22, 6, WHITE, 0.05, 45, 0.5, zz)
+			art(b, "cross_barB", w / 2 - 11, h / 2 - 3, 22, 6, WHITE, 0.05, -45, 0.5, zz)
+			b.TextTransparency = 1
+		elseif D.art == "offer" then
+			for i = 0, 1 do
+				art(b, "offer_coin" .. i, 7 + i * 3, h - 17 - i * 8, 20, 9, GOLD, 0.08, 0, 0.5, zz)
+			end
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 32) }, b)
+		else
+			local seed = w * 3 + h * 7 + (pos and (math.abs(pos.X.Offset) + math.abs(pos.Y.Offset) * 5) or 0)
+			for i = 1, #key do seed += string.byte(key, i) * i end
+			art(b, "hash_dot", 6 + (seed % 3) * 5, 5, 8, 8, WHITE, 0.55, 0, 0.5, zz)
+			art(b, "hash_arc", w - 24, h - 18, 16, 10, WHITE, 0.65, 0, 0.5, zz)
+		end
 		return b
 	end
 	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
@@ -5059,27 +5649,33 @@ settings.TRAIL.start()
 		BorderSizePixel = 0, ZIndex = 45 }, objBarBack)
 	corner(objBar, 5)
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
-		BackgroundTransparency = 1, ZIndex = 47 }, objCard)
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
 
 	-- ===== left icon rail =====
+	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
+	-- MAP/TALK/TRAIL. No JOBS button here: taking a job is only the
+	-- TAKE A JOB pill, top right. Each rail button is its own
+	-- silhouette (see btn art): figures / medal / folded map /
+	-- speech bubble / dotted trail.
 	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
 	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 58),
-		Position = railPos, BackgroundTransparency = 1, ZIndex = 40 }, root)
+		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
 	local railBtns = {}
-	local function railBtn(i, glyph, labelText, color, color2)
-		local b = btn(rail, "", UDim2.fromOffset(54, 54), UDim2.fromOffset(0, (i - 1) * 58), color, color2, 15, 41)
+	local function railBtn(i, labelText, color, color2, bw, bh)
+		local b = btn(rail, "", UDim2.fromOffset(bw or 54, bh or 54),
+			UDim2.fromOffset((58 - (bw or 54)) / 2, (i - 1) * 58 + (54 - (bh or 54)) / 2),
+			color, color2, 15, 41, labelText)
 		b.Name = "Rail_" .. labelText
-		txt(b, glyph, UDim2.fromOffset(54, 28), UDim2.fromOffset(0, 4), 21, INK, Enum.TextXAlignment.Center, 46)
-		txt(b, glyph, UDim2.fromOffset(54, 28), UDim2.fromOffset(0, 2), 20, WHITE, Enum.TextXAlignment.Center, 47)
-		txt(b, labelText, UDim2.fromOffset(54, 16), UDim2.fromOffset(0, 32), 10, WHITE, Enum.TextXAlignment.Center, 47)
+		txt(b, labelText, UDim2.fromOffset(bw or 54, 15), UDim2.fromOffset(0, (bh or 54) - 17),
+			10, WHITE, Enum.TextXAlignment.Center, 47)
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, "▦", CFG.tab1, GREEN, Color3.fromRGB(120, 255, 170))
-	railBtn(2, "☺☺", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
-	railBtn(3, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
-	railBtn(4, "💬", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
-	railBtn(5, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 54, 54) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 54, 54) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 56, 50) -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 54, 50) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 54, 54) -- dotted trail
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -5135,10 +5731,10 @@ settings.TRAIL.start()
 	local panelClose = btn(panel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(600, 38),
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 18, 64)
 	local tabBtns, curTab = {}, CFG.tab1
-	local tabs = { CFG.tab1, CFG.tab2, CFG.tab3 }
+	local tabs = { CFG.tab1, CFG.tab2 } -- WORKERS | CAREER only
 	for i, t in ipairs(tabs) do
-		tabBtns[t] = btn(panel, t, UDim2.fromOffset(140, 44), UDim2.fromOffset(18 + (i - 1) * 150, 82),
-			ACCENT, ACCENT2, 16, 64)
+		tabBtns[t] = btn(panel, t, UDim2.fromOffset(212, 44), UDim2.fromOffset(18 + (i - 1) * 222, 82),
+			ACCENT, ACCENT2, 16, 64, t)
 	end
 	local search = mk("TextBox", { Name = "WorkerE_Search", Text = "", PlaceholderText = "Search…",
 		Size = UDim2.fromOffset(128, 44), Position = UDim2.fromOffset(468, 82),
@@ -5166,7 +5762,7 @@ settings.TRAIL.start()
 	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
 	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
 	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
-		BackgroundTransparency = 1, ZIndex = 71 }, card)
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, card)
 	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 244), 19,
 		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
 	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 278),
@@ -5197,7 +5793,7 @@ settings.TRAIL.start()
 	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 106), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
 	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
-		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, ZIndex = 71 }, dlg)
+		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
 
 	-- proximity talk chip (HUD, hidden until near an NPC)
 	local chip = chunky(root, UDim2.fromOffset(300, 46), UDim2.new(0.5, -150, 1, -238),
@@ -5252,7 +5848,7 @@ settings.TRAIL.start()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with JOBS.",
+				note = "Tracking points the arrows at the job board. Take jobs with TAKE A JOB (top right).",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -5315,7 +5911,7 @@ settings.TRAIL.start()
 		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
 			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
 		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
-			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(38, 48, 92),
+			Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(38, 48, 92),
 			BackgroundTransparency = 0.15, Font = Enum.Font.GothamBlack, TextSize = 15,
 			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
 		corner(tag, 10); stroke(tag, INK, 2)
@@ -5382,12 +5978,34 @@ settings.TRAIL.start()
 				{ "Level", clamp(lvl / 20, 0.08, 1) },
 				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
 			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
-			action = "TRACK", note = "Bars read live from your saved progress.", role = CFG.roles[1] }
+			action = "TRACK", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
+		-- contracts live in CAREER (daily + weekly), not a jobs tab
+		if state and type(state.contract) == "table" and state.contract.text then
+			local c = state.contract
+			rows[#rows + 1] = { name = "Daily contract", seed = 21,
+				sub = tostring(c.text) .. "  •  reward $" .. fmtN(c.reward or 0)
+					.. (c.done and "  •  DONE today" or ""),
+				stars = 3, bars = { { "Today", c.done and 1 or 0.15 } },
+				match = c.done and 100 or 0, matchLabel = c.done and "Complete" or "In progress",
+				action = "TRACK", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
+		end
+		if state and type(state.weekly) == "table" and state.weekly.text then
+			local wk = state.weekly
+			local goal = math.max(tonumber(wk.goal) or 1, 1)
+			rows[#rows + 1] = { name = "Weekly contract", seed = 33,
+				sub = tostring(wk.text) .. "  •  " .. tostring(wk.prog or 0) .. "/" .. tostring(goal)
+					.. "  •  reward $" .. fmtN(wk.reward or 0) .. (wk.done and "  •  DONE" or ""),
+				stars = 4, bars = { { "Week", clamp((tonumber(wk.prog) or 0) / goal, 0.03, 1) } },
+				match = clamp(math.floor(100 * (tonumber(wk.prog) or 0) / goal), 0, 100),
+				matchLabel = "Weekly progress",
+				action = "TRACK", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
+		end
 		return rows
 	end
 	local function rowsFor(tab)
-		if tab == CFG.tab1 then return jobRows()
-		elseif tab == CFG.tab2 then return crewRows()
+		-- WORKERS = hire/manage crew only. CAREER = rank + contracts
+		-- + stats (the old JOBS/STATS management tabs, merged).
+		if tab == CFG.tab1 then return crewRows()
 		else return statRows() end
 	end
 
@@ -5459,10 +6077,10 @@ settings.TRAIL.start()
 		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
 		slot.mini = txt(r, "", UDim2.fromOffset(240, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64)
 		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
-			BackgroundTransparency = 1, ZIndex = 65 }, r)
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 65 }, r)
 		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
 		slot.act = btn(r, "", UDim2.fromOffset(104, 52), UDim2.new(1, -226, 0, 17), GREEN,
-			Color3.fromRGB(120, 255, 170), 16, 66)
+			Color3.fromRGB(120, 255, 170), 16, 66, "ACT")
 		slot.act.MouseButton1Click:Connect(function()
 			if slot.row then doAction(slot.row); rebuildList() end
 		end)
@@ -5538,12 +6156,13 @@ settings.TRAIL.start()
 		if curRow then cardRole.Text = curRow.role end
 	end)
 	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
-	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
-	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end)
+	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
+	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
+	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
 	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		trailOn = not trailOn
+		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
 		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
 	end)
 
@@ -5665,15 +6284,9 @@ settings.TRAIL.start()
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
 
-	-- green arrow trail (client-only wedges, non-collide/query/touch)
-	local arrows = {}
-	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
-	for i = 1, 9 do
-		local a = mk("WedgePart", { Name = "Arrow" .. i, Size = Vector3.new(2.2, 0.5, 2.6),
-			Color = GREEN, Material = Enum.Material.SmoothPlastic, Anchored = true,
-			CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, arrowFolder)
-		arrows[i] = a
-	end
+	-- Trail: ONE animated chevron system (settings.TRAIL, gold Neon
+	-- chevrons flowing to the target). The old green wedge arrows here
+	-- duplicated it -- removed; the rail TRAIL button toggles it.
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
 		if processed then return end
@@ -5714,25 +6327,12 @@ settings.TRAIL.start()
 		objBarBack.Visible = not compact
 		local tgt = targetPos()
 		scanLandmarks()
-		-- trail + distance
+		-- distance readout (chevron trail itself is settings.TRAIL)
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
 			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			for i, a in ipairs(arrows) do
-				if trailOn and dist > 14 then
-					local t = i / (#arrows + 1)
-					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.25, p.Z)
-					local flat = Vector3.new(tgt.X, p.Y, tgt.Z)
-					a.CFrame = CFrame.lookAt(p, flat) * CFrame.Angles(0, math.rad(180), 0)
-					a.Transparency = 0.08 + t * 0.5
-				else
-					a.Transparency = 1
-				end
-			end
 		else
 			objDist.Text = ""
-			for _, a in ipairs(arrows) do a.Transparency = 1 end
 		end
 		-- minimap (player-centred, north-up, 220 stud range)
 		if hrp and mapCard.Visible then

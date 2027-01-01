@@ -3217,6 +3217,81 @@ function CONFIG.buildDeep6(parent)
   end
 end
 
+-- DEEP7 detail: right foreground empty vs COLOR LAB left.
+-- PREP STATION hero: tape tower, drop-cloth table, ladder-shelf
+-- of cans, brush jar. Off walk lane, masses collide.
+function CONFIG.buildDeep7(parent)
+  local m = model(parent, "Deep7")
+  local cx, cz = 31, 46 -- LOOP3 clear of lane/board
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  box(m, cx, 0.5, cz, 20, 1, 14, C.concrete, Enum.Material.Concrete, 0,
+    { name = "Deep7PrepBase", collide = true, shadow = true, tex = "concrete" })
+  -- drop-cloth table: cloth drape + splatters + tray + roller rest
+  box(m, cx - 4, 3.4, cz + 2, 11, 0.6, 6, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep7TableTop", collide = true, shadow = true })
+  for _, dx in ipairs({ -8.6, 0.6 }) do for _, dz in ipairs({ -0.4, 4.4 }) do
+    box(m, cx + dx, 1.7, cz + dz, 0.7, 3.4, 0.7, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7TableLeg", collide = true })
+  end end
+  box(m, cx - 4, 3.85, cz + 2, 11.6, 0.35, 6.6, Color3.fromRGB(246,242,230),
+    Enum.Material.Fabric, 0, { name = "Deep7DropCloth", query = false })
+  for i = 1, 16 do
+    P(m, Vector3.new(1.1, 0.22, 1.1),
+      CFrame.new(cx - 9 + (i * 37 % 10), 4.12, cz - 0.6 + (i * 23 % 5)),
+      cols[i % 6 + 1], Enum.Material.SmoothPlastic,
+      { name = "Deep7Splatter", shape = Enum.PartType.Cylinder, query = false, refl = 0.35 })
+  end
+  box(m, cx - 7.5, 4.5, cz + 2, 4.6, 0.9, 3.4, Color3.fromRGB(52,54,58),
+    Enum.Material.Metal, 0, { name = "Deep7Tray", collide = true })
+  box(m, cx - 7.5, 5.05, cz + 2, 4.1, 0.25, 2.9, Color3.fromRGB(0,190,200),
+    Enum.Material.SmoothPlastic, 0, { name = "Deep7TrayPaint", query = false, refl = 0.5 })
+  -- tape tower: stacked tape rolls on a pole (prep = tape first)
+  box(m, cx + 6.5, 6, cz - 3, 0.65, 12, 0.65, C.metal, Enum.Material.Metal, 0,
+    { name = "Deep7TapePole", collide = true })
+  for i = 0, 5 do
+    P(m, Vector3.new(1.5, 4.4 - i * 0.28, 4.4 - i * 0.28),
+      CFrame.new(cx + 6.5, 2.2 + i * 1.75, cz - 3) * CFrame.Angles(0, 0, math.rad(90)),
+      i % 2 == 0 and Color3.fromRGB(70,160,240) or Color3.fromRGB(246,242,230),
+      Enum.Material.SmoothPlastic,
+      { name = "Deep7TapeRoll", shape = Enum.PartType.Cylinder, collide = true, refl = 0.3 })
+    P(m, Vector3.new(1.65, 1.7, 1.7),
+      CFrame.new(cx + 6.5, 2.2 + i * 1.75, cz - 3) * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(180,140,96), Enum.Material.Cardboard,
+      { name = "Deep7TapeCore", shape = Enum.PartType.Cylinder, query = false })
+  end
+  -- can shelf: 2 shelves x 4 labeled cans + brush jar
+  for _, sy in ipairs({ 5.2, 8.6 }) do
+    box(m, cx + 1, sy, cz - 5.4, 12, 0.55, 2.6, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7Shelf", collide = true, shadow = true })
+    for i = 0, 3 do
+      local px = cx - 3.4 + i * 2.95
+      P(m, Vector3.new(2.5, 2.1, 2.1), CFrame.new(px, sy + 1.55, cz - 5.4) * CFrame.Angles(0, 0, math.rad(90)),
+        cols[(i + (sy > 6 and 2 or 0)) % 6 + 1], Enum.Material.Metal,
+        { name = "Deep7ShelfCan", shape = Enum.PartType.Cylinder, collide = true, refl = 0.35 })
+      box(m, px, sy + 1.55, cz - 4.28, 1.7, 1.15, 0.14, C.white,
+        Enum.Material.SmoothPlastic, 0, { name = "Deep7CanLabel", query = false })
+    end
+  end
+  for _, dx in ipairs({ -5.2, 7.2 }) do
+    box(m, cx + dx, 5.4, cz - 5.4, 0.65, 10.8, 0.65, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep7ShelfPost", collide = true })
+  end
+  P(m, Vector3.new(2.6, 2.3, 2.3), CFrame.new(cx + 1.5, 5.3, cz + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(170,225,255), Enum.Material.Glass,
+    { name = "Deep7BrushJar", shape = Enum.PartType.Cylinder, collide = true, transp = 0.4 })
+  for i = 0, 4 do
+    box(m, cx + 0.7 + i * 0.45, 7.6, cz + 3.6, 0.32, 3.6, 0.32, C.wood,
+      Enum.Material.Wood, (i - 2) * 7, { name = "Deep7BrushHandle", query = false })
+    box(m, cx + 0.7 + i * 0.45 + (i - 2) * 0.22, 9.6, cz + 3.6, 0.62, 1.0, 0.4,
+      cols[i % 6 + 1], Enum.Material.Fabric, (i - 2) * 7,
+      { name = "Deep7BrushTip", query = false, refl = 0.3 })
+  end
+  sign(m, cx, 13.2, cz - 4.6, 18, 2.8, 180, "PREP STATION",
+    "tape - cloth - dip - roll", Color3.fromRGB(0,140,150), C.white)
+end
+
 local function buildHub()
 	local parent = world
 	lotGround(parent, 520, 420, 7)
@@ -3615,6 +3690,7 @@ local function buildHub()
 	CONFIG.buildDeep3(parent) -- DEEP3 spawn/horizon wave
 	CONFIG.buildDeep5(parent) -- DEEP5 medallion/can-arch/balloon
   CONFIG.buildDeep6(parent) -- DEEP6 color lab/swatch fan/waterfall
+  CONFIG.buildDeep7(parent) -- DEEP7 prep station/tape tower/drop-cloth hero
 end
 
 local function setupLighting()
@@ -6229,6 +6305,8 @@ end)
 R.SetTool.OnServerEvent:Connect(function(player, tool)
 	local d = playerData[player]
 	if not d then return end
+	if os.clock() - (d.lastToolAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
+	d.lastToolAt = os.clock()
 	if tool ~= "roller" and tool ~= "brush" then
 		toastThrottled(player, "badtool", "Tools are ROLLER (1) and BRUSH (2).", 4)
 		return
@@ -6241,6 +6319,9 @@ end)
 R.SetColor.OnServerEvent:Connect(function(player, colorId)
 	local d = playerData[player]
 	if not d then return end
+	if os.clock() - (d.lastColorAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
+	d.lastColorAt = os.clock()
+	if d.colorId == colorId then return end -- DEEP7 no-op re-pick
 	if type(colorId) ~= "string" or not PALETTE_BY_ID[colorId] then
 		toastThrottled(player, "badcolor", "That color isn't on the color wall -- pick from COLORS.", 4)
 		return
@@ -6336,7 +6417,7 @@ end)
 leaveJobFn = leaveJob
 R.FinishJob.OnServerEvent:Connect(function(player)
 	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
-	finishJob(player)
+	finishJob(player) -- DEEP7: internal guards already; remote pre-arm broke them
 end)
 R.LeaveJob.OnServerEvent:Connect(function(player)
 	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
@@ -6344,9 +6425,19 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 end)
 
 ---------------------------------------------------------------- JOIN / LEAVE
-Players.PlayerAdded:Connect(function(player)
+-- JOIN-RACE FIX (2026-12-31): PlayerAdded was connected only after the
+-- long script/world build, so a player who joined during the build
+-- missed it forever ("Waiting for server", no state/jobs). Init is now
+-- idempotent (joinedPlayers guard) and, right after connecting, every
+-- already-present player is caught up via GetPlayers(). Connect-then-
+-- catch-up + guard is race-free, so no early queue/RequestState needed.
+do -- scoped: no new chunk-level locals (200-register limit)
+local joinedPlayers = {}
+local function onPlayerJoined(player)
+	if joinedPlayers[player] then return end
+	joinedPlayers[player] = true
 	local d = loadData(player)
-	player.CharacterAdded:Connect(function(char)
+	local function onCharacterAdded(char)
 		if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 		char:WaitForChild("HumanoidRootPart", 5)
 		-- respawn goes back to the active site, not the hub: dying or
@@ -6359,13 +6450,19 @@ Players.PlayerAdded:Connect(function(player)
 		end
 		giveTool(player)
 		sendState(player)
-	end)
+	end
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then task.spawn(onCharacterAdded, player.Character) end -- catch-up: character already spawned
 	sendState(player)
 	if d.savedJob then
 		toast(player, "Saved job in progress: " .. (JOB_BY_ID[d.savedJob.jobId].name)
 			.. string.format(" at %.1f%%. Retake it from the job board to resume.", d.savedJob.pct or 0))
 	end
-end)
+end
+Players.PlayerAdded:Connect(onPlayerJoined)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, player) end
+Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
+end
 Players.PlayerRemoving:Connect(function(player)
 	if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 	for i = #bigQueue, 1, -1 do if bigQueue[i].player == player then table.remove(bigQueue, i) end end
@@ -7961,4 +8058,87 @@ print("House Painting server ready. Jobs: " .. tostring(#JOB_DEFS))
 		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
 		print(string.format("REFBAR market parts=%d", n))
 	end
+end)()
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~130 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		n += 1
+		return p
+	end
+	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
+		return part(name, Vector3.new(sx, sy, sz),
+			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
+	end
+	local TEAL = Color3.fromRGB(20, 150, 160)
+	local CREAM = Color3.fromRGB(250, 244, 228)
+	local WOOD = Color3.fromRGB(150, 105, 70)
+	-- shop front z=-58.3, cx=-70, width 74, parapet y~18.6
+	box("FacadeCornice2", -70, 17.0, -57.7, 76, 0.55, 1.5, CREAM, Enum.Material.Marble)
+	for i = 0, 17 do -- dentil row under cornice
+		box("FacadeDentil", -104 + i * 4, 16.45, -57.75, 1.7, 0.6, 1.1, TEAL, Enum.Material.Slate)
+	end
+	for _, px in ipairs({ -105.5, -63.5, -35 }) do -- pilaster cap + base
+		box("PilasterCap", px, 11.2, -57.8, 4.2, 0.8, 1.3, CREAM, Enum.Material.Marble)
+		box("PilasterBase", px, 0.9, -57.8, 4.2, 1.8, 1.3, Color3.fromRGB(154, 96, 76), Enum.Material.Brick)
+	end
+	-- exterior colour-swatch grid on the plain swatch wing (x -53..-33)
+	local SW = { Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 180, 60),
+		Color3.fromRGB(255, 230, 90), Color3.fromRGB(90, 220, 130),
+		Color3.fromRGB(70, 170, 255), Color3.fromRGB(170, 110, 255) }
+	for r = 0, 2 do for c = 0, 5 do
+		box("FacadeSwatch", -50 + c * 3.4, 9.2 - r * 3.1, -57.85, 2.9, 2.6, 0.35,
+			SW[(c + r * 2) % #SW + 1], Enum.Material.SmoothPlastic)
+	end end
+	box("SwatchFrame", -41.5, 10.9, -57.9, 23, 0.6, 0.5, WOOD, Enum.Material.Wood)
+	-- flower boxes under the glass bay with paint-colour blooms
+	for _, fx in ipairs({ -96, -84, -72 }) do
+		box("WindowBox", fx, 2.2, -57.4, 10, 1.6, 1.8, WOOD, Enum.Material.WoodPlanks)
+		for i = 0, 4 do
+			part("WindowBloom", Vector3.new(1.5, 1.5, 1.5),
+				CFrame.new(fx - 4 + i * 2, 3.4, -57.4), SW[(i + fx) % #SW + 1],
+				Enum.Material.SmoothPlastic, "Ball")
+		end
+	end
+	-- east side wall (faces plaza): three trimmed windows + mini awnings
+	for i = 0, 2 do
+		local wz = -88 + i * 11
+		box("SideWinFrame", -33.1, 9.5, wz, 0.5, 7.4, 6.4, CREAM, Enum.Material.Marble)
+		box("SideWinGlass", -32.95, 9.5, wz, 0.35, 6.6, 5.6,
+			Color3.fromRGB(170, 220, 240), Enum.Material.Glass)
+		box("SideWinMullion", -32.8, 9.5, wz, 0.3, 6.6, 0.45, WOOD, Enum.Material.Wood)
+		box("SideWinSill", -32.9, 5.6, wz, 0.9, 0.55, 7.2, CREAM, Enum.Material.Marble)
+		box("SideWinAwning", -32.2, 13.6, wz, 2.6, 0.35, 7.4,
+			i % 2 == 0 and TEAL or CREAM, Enum.Material.Fabric)
+	end
+	-- roof: shingle strips on parapet + paint-can finials at corners
+	for i = 0, 5 do
+		box("RoofShingleStrip", -70, 19.45, -94 + i * 6.4, 76, 0.28, 3.2,
+			i % 2 == 0 and Color3.fromRGB(18, 130, 140) or TEAL, Enum.Material.Slate)
+	end
+	for _, fx in ipairs({ -105, -35 }) do
+		part("CanFinial", Vector3.new(3.4, 4.2, 3.4),
+			CFrame.new(fx, 21.2, -58) * CFrame.Angles(0, 0, math.pi / 2),
+			Color3.fromRGB(240, 242, 245), Enum.Material.Metal, "Cyl")
+		part("CanFinialPaint", Vector3.new(3.5, 1.2, 3.5),
+			CFrame.new(fx, 23.2, -58) * CFrame.Angles(0, 0, math.pi / 2),
+			SW[fx < -70 and 1 or 5], Enum.Material.SmoothPlastic, "Cyl")
+	end
+	print(string.format("FACADE pass parts=%d", n))
 end)()
