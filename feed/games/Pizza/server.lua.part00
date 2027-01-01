@@ -1,0 +1,1780 @@
+--!nonstrict
+--[[
+	Pizza Shop -- SERVER (single Script, ServerScriptService)
+	Hub restaurant + private kitchen stations (v8 Pressure Wash structure
+	adapted): a generous hub pizzeria at the origin (dining room, counter,
+	open kitchen, patio, street) and, on taking a shift, a private kitchen
+	station built on demand in a far slot (16 base, auto-expanding to 32),
+	teleporting only the owner. Two players on the same shift get two
+	independent stations/orders. Mixed tiers: QUICK shifts (~4-8 min) and
+	BIG catering/rush shifts (~34-42 min), either tier removable via
+	CONFIG.EnabledTiers. Save/resume of shift progress (exact order index),
+	coins/level/upgrades in one DataStore.
+
+	VERB CHAIN (aim / timing / focus, never walk-over-tile):
+	  dough toss timing (needle in the sweet zone, 3 tosses, tear if
+	  sloppy) -> sauce ladle drag spiral (coverage graded on a disc grid)
+	  -> cheese scatter aim (coverage + clumping graded) -> topping
+	  click-place per ticket (count + evenness + clustering graded) ->
+	  oven slide-in + pull timing (browning stages, burnt/underdone) ->
+	  box flap sequence -> serve. Prep the next pizza while one bakes:
+	  orders queue with patience, rush events squeeze patience for bonus
+	  tips. Server is authoritative for every grade; the client only sends
+	  toss quality, stroke/scatter points, placements, and timings.
+	No external asset IDs: parts, materials, SurfaceGuis, lights only.
+	Procedural textures: material + shade jitter + speckle/grain/vein
+	overlays. Sound is hook-only (client SOUND config, EMPTY placeholder
+	IDs, silent-safe; volume/mute persist via SetSoundPrefs). Nothing published; delivery scooter is a parked prop + tip
+	bonus; round 5: hub scooter is DRIVEABLE with a capped delivery
+	mini-loop, and co-op two-cooks-one-station is implemented flag-OFF.
+
+	Remote contract (ReplicatedStorage/Remotes):
+	  TakeShift(shiftId) / LeaveShift() / FinishShift()  client -> server
+	  PizzaAction(action, dataTable)                     client -> server
+	    toss{quality,torn} sauce{points} cheese{points}
+	    topping{type,u,v} undoTopping{} finishToppings{}
+	    ovenInsert{} ovenPull{slot} box{index,quality} serve{index}
+	    trash{}
+	  BuyUpgrade(id)                                     client -> server
+	  StateUpdate(table) / Toast(string)                 server -> client
+	  PizzaFX(player, kind)                              server -> all
+	  DriveInput(throttle,steer,action?,brake?)          client -> server
+  CO-OP (round 5, CONFIG.Coop.Enabled=false): CoopInvite/CoopRespond
+  client->server, PizzaStrokeBatch{table} server->station members
+]]
+
+---------------------------------------------------------------- CONFIG
+local CONFIG = {
+	EnabledTiers = { big = true, quick = true }, -- flip one off: tier gone
+	DataStoreName = "PizzaShop_v1",
+	SaveVersion = 1,
+	AutosaveInterval = 120,
+	HubSpawn = Vector3.new(0, 3.2, 62),
+	BoardPos = { x = 20, z = 30 }, -- INSIDE, right of the open entrance
+	ShopPos = Vector3.new(-30, 4, 30),
+	QueueVisible = 4,
+	RushPatienceMult = 1.6, RushDuration = 70, RushTipMult = 1.5,
+	MaxAnimatedNpcs = 36, -- perf cap; extra station NPCs idle static
+	-- WAVE 4 concurrency caps (streaming OFF, every station replicates
+	-- to everyone): hub 5,742 parts + station 2,740 (same build for
+	-- QUICK and BIG). 32 stations was ~93k parts - the top perf risk.
+	-- Total 12 keeps a full server <= ~38.6k parts; BIG capped at 6
+	-- (35-42 min occupancy). QUICK bypasses the BIG cap and only
+	-- queues if the total cap is also full. Overflow = FIFO queue.
+	MaxConcurrentBigStations = 6, MaxConcurrentStations = 12,
+	PartBudgetHub = 6350, -- round5: +scooter prompt/markers/detail (LOD decor)
+	PartBudgetStation = 3050, -- streaming-off guardrails
+	TransitionCooldown = 0.7, -- take/leave/finish spam debounce (station rebuild guard)
+	-- ROUND 5 CO-OP: two cooks, one station (PW/Painting pattern, see
+	-- COOP-DESIGN.md). OFF = solo path unchanged (no log/batch/members,
+	-- invites refused). Workspace attribute CoopEnabled=true enables.
+	Coop = { Enabled = false, MaxMembers = 2, PaySplit = "equal",
+		StrokeBatchInterval = 0.12, StrokeBatchMax = 24,
+		StrokeLogMax = 600, InviteExpireSeconds = 45, InviteCooldown = 3,
+		RespondCooldown = 0.8, LeaveCooldown = 0.8, MaxCandidates = 12 }, -- round7 invite UI
+	-- ROUND 5 delivery mini-loop caps (economy: ~18-30 coins/run,
+	-- 12/day max = <=360/day, well under one QUICK shift's pay)
+	DeliveryDailyCap = 12, DeliveryBasePay = 18,
+	-- ROUND 6 flags (defaults queued for Bobby): scooter passenger OFF
+	-- (hot box eats the pillion; prompt explains), auto-return OFF
+	-- (scooter stays where parked). Workspace attributes
+	-- VehiclePassenger / VehicleAutoReturn / SeasonalEnabled override.
+	Vehicle = { PassengerEnabled = false, AutoReturnEnabled = false,
+		AutoReturnSeconds = 90 },
+	Seasonal = { Enabled = false, Name = "Autumn Festival Week",
+		RushTipMult = 1.10, DecorCap = 300 }, -- round7 first season, flag OFF
+	-- ROUND 8 second season (flag OFF, decor-only, no economy change):
+	-- Winter Hearth Week. Workspace attribute Seasonal2Enabled. If
+	-- both seasons are on, season 2 wins (one folder, cap never
+	-- doubles; autumn rush-tip pauses while winter is up).
+	Seasonal2 = { Enabled = false, Name = "Winter Hearth Week",
+		DecorCap = 260 },
+	-- ROUND 8 ambience: gentle day/night (afternoon->golden->evening,
+	-- never night-dark; canvas readability floor) + visual-only
+	-- evening rain on street/windows (client-local, cap 48).
+	-- Attributes: WeatherEnabled. Day/night CONFIG-only.
+	Ambience = { DayNightEnabled = true, CycleSeconds = 720,
+		WeatherEnabled = false, WeatherCap = 48 },
+}
+
+local TOPPINGS = {
+	pepperoni = { label = "Pepperoni", color = Color3.fromRGB(150, 44, 38), size = 0.62 },
+	basil     = { label = "Basil",     color = Color3.fromRGB(52, 110, 52), size = 0.5 },
+	tomato    = { label = "Tomato",    color = Color3.fromRGB(196, 62, 44), size = 0.58 },
+	mushroom  = { label = "Mushroom",  color = Color3.fromRGB(196, 172, 140), size = 0.55 },
+	pepper    = { label = "Pepper",    color = Color3.fromRGB(58, 138, 66), size = 0.52 },
+	onion     = { label = "Onion",     color = Color3.fromRGB(222, 206, 226), size = 0.5 },
+	sausage   = { label = "Sausage",   color = Color3.fromRGB(122, 78, 52), size = 0.5 },
+	bacon     = { label = "Bacon",     color = Color3.fromRGB(166, 84, 62), size = 0.56 },
+	ham       = { label = "Ham",       color = Color3.fromRGB(214, 138, 140), size = 0.56 },
+	pineapple = { label = "Pineapple", color = Color3.fromRGB(232, 190, 72), size = 0.5 },
+	chicken   = { label = "Chicken",   color = Color3.fromRGB(216, 184, 138), size = 0.54 },
+	olive     = { label = "Olive",     color = Color3.fromRGB(52, 56, 44), size = 0.4 },
+}
+local RECIPES = {
+	{ id = "margherita", name = "Margherita", price = 26, tops = { basil = 8, tomato = 6 } },
+	{ id = "pepperoni", name = "Pepperoni", price = 30, tops = { pepperoni = 12 } },
+	{ id = "veggie", name = "Garden Veggie", price = 32, tops = { pepper = 8, mushroom = 8, onion = 6 } },
+	{ id = "meat", name = "Meat Lovers", price = 38, tops = { pepperoni = 10, sausage = 8, bacon = 6 } },
+	{ id = "hawaiian", name = "Hawaiian", price = 34, tops = { ham = 8, pineapple = 8 } },
+	{ id = "bbq", name = "BBQ Chicken", price = 38, tops = { chicken = 8, onion = 6, bacon = 4 } },
+	{ id = "supreme", name = "Supreme", price = 42, tops = { pepperoni = 8, mushroom = 6, pepper = 6, sausage = 6 } },
+	{ id = "olive", name = "Olive & Basil", price = 30, tops = { olive = 10, basil = 6 } },
+}
+local RECIPE_BY_ID = {}
+for _, r in ipairs(RECIPES) do RECIPE_BY_ID[r.id] = r end
+
+-- Shift = job. QUICK 8-11 pizzas, BIG 52-64 (duration sim: duration_sim.py)
+local SHIFTS = {
+	{ id = "lunch_counter", tier = "quick", name = "Lunch Counter", pizzas = 8, pay = 430, level = 1, patience = 210,
+	  blurb = "Eight lunch orders. Learn the line: toss, sauce, cheese, top, bake, box." },
+	{ id = "school_lunch", tier = "quick", name = "School Lunch Run", pizzas = 9, pay = 470, level = 1, patience = 195,
+	  blurb = "Nine pizzas, hungry kids, patience runs thin. Keep the oven loaded." },
+	{ id = "dinner_rush", tier = "quick", name = "Dinner Rush", pizzas = 10, pay = 540, level = 2, patience = 185,
+	  blurb = "Ten dinner orders and a rush in the middle. Multitask the bake." },
+	{ id = "late_slice", tier = "quick", name = "Late-Night Slices", pizzas = 11, pay = 600, level = 3, patience = 175,
+	  blurb = "Eleven late orders. Tired customers tip big for golden crusts." },
+	{ id = "office_party", tier = "big", name = "Office Party Catering", pizzas = 52, pay = 3900, level = 3, patience = 240,
+	  blurb = "Fifty-two pizzas for an office party. A whole shift on the line." },
+	{ id = "wedding", tier = "big", name = "Wedding Catering", pizzas = 56, pay = 4300, level = 4, patience = 235,
+	  blurb = "Fifty-six wedding pizzas. Presentation grades matter." },
+	{ id = "stadium", tier = "big", name = "Stadium Night", pizzas = 60, pay = 4700, level = 5, patience = 225,
+	  blurb = "Sixty pizzas, two rushes, no mercy from the queue." },
+	{ id = "festival", tier = "big", name = "Festival Weekend", pizzas = 64, pay = 5100, level = 6, patience = 220,
+	  blurb = "Sixty-four festival pizzas. The full catering marathon." },
+}
+local SHIFT_BY_ID = {}
+for _, s in ipairs(SHIFTS) do SHIFT_BY_ID[s.id] = s end
+
+local UPGRADES = {
+	oven    = { label = "Brick Oven", prices = { 500, 3000, 14000 },
+		desc = { "Faster bake, wider golden window", "SECOND oven slot: bake two at once", "Blazing deck, widest golden window" } },
+	prep    = { label = "Prep Station", prices = { 400, 2400, 11000 },
+		desc = { "Bigger ladle + cheese scatter", "Wider dough sweet zone", "Pro bench: everything wider" } },
+	counter = { label = "Counter & Queue", prices = { 350, 1600, 6000 },
+		desc = { "Customers wait 25% longer", "Comfy queue: 55% patience, tips +15%", "Lounge queue: 85% patience, tips +25%" } },
+	scooter = { label = "Delivery Scooter", prices = { 450, 3200 },
+		desc = { "Delivery tips +70%, all tips +10%, delivery runs pay more", "Hot-box scooter: delivery tips +150%, all tips +20%" } },
+}
+local BAKE_TIME = { [0] = 48, 42, 36, 30 }
+local GOLDEN = { [0] = { 0.94, 1.10 }, { 0.92, 1.13 }, { 0.90, 1.16 }, { 0.88, 1.20 } }
+local function ovenSlots(tier) return tier >= 2 and 2 or 1 end
+local function xpForNext(level) return 60 + (level - 1) * 40 end
+-- Mid/late goals (persisted; small coin rewards, next goal in HUD)
+local GOALS = {
+	{ id = "shift1", label = "Finish your first shift", stat = "shiftsDone", need = 1, reward = 200 },
+	{ id = "pizza25", label = "Serve 25 pizzas", stat = "pizzasMade", need = 25, reward = 300 },
+	{ id = "perfect5", label = "Serve 5 pizzas graded 90+", stat = "perfectPizzas", need = 5, reward = 500 },
+	{ id = "shift5", label = "Finish 5 shifts", stat = "shiftsDone", need = 5, reward = 800 },
+	{ id = "pizza100", label = "Serve 100 pizzas", stat = "pizzasMade", need = 100, reward = 1500 },
+	{ id = "perfect25", label = "Serve 25 pizzas graded 90+", stat = "perfectPizzas", need = 25, reward = 3000 },
+	{ id = "pizza400", label = "Serve 400 pizzas (BIG catering pro)", stat = "pizzasMade", need = 400, reward = 6000 },
+	{ id = "pizza1000", label = "Serve 1000 pizzas (Nonna legend)", stat = "pizzasMade", need = 1000, reward = 8000 },
+	{ id = "deliver10", label = "Complete 10 scooter deliveries", stat = "deliveries", need = 10, reward = 250 },
+	{ id = "deliver60", label = "Complete 60 scooter deliveries", stat = "deliveries", need = 60, reward = 750 },
+}
+
+-- ROUND 6 seasonal framework (flag OFF): Festival Rush Week only
+-- multiplies tips INSIDE an existing rush by 1.10 (capped, no new
+-- rushes, no duration change) + hub bunting when enabled at boot.
+local function seasonal2Enabled()
+	local o = game:GetService("Workspace"):GetAttribute("Seasonal2Enabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Seasonal2.Enabled == true
+end
+local function seasonalEnabled()
+	if seasonal2Enabled() then return false end -- round8 precedence
+	local o = game:GetService("Workspace"):GetAttribute("SeasonalEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Seasonal.Enabled == true
+end
+local function weatherEnabled()
+	local o = game:GetService("Workspace"):GetAttribute("WeatherEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Ambience.WeatherEnabled == true
+end
+-- ROUND 8 ambience phase (written by the ambience loop after boot)
+local ambiencePhase, ambienceClock = "afternoon", 17.6
+local function ambienceState()
+	return { phase = ambiencePhase, clock = ambienceClock,
+		dayNight = CONFIG.Ambience.DayNightEnabled == true,
+		weather = weatherEnabled(), weatherCap = CONFIG.Ambience.WeatherCap }
+end
+
+-- ROUND 6 prestige (NON-destructive): titles from lifetime pizzas;
+-- no reset, no pay multiplier. True rebirth queued for Bobby.
+local PRESTIGE = {
+	{ pizzas = 400, name = "Prestige I - Catering Pro" },
+	{ pizzas = 1000, name = "Prestige II - Nonna Legend" },
+	{ pizzas = 2500, name = "Prestige III - Oven Master" },
+	{ pizzas = 5000, name = "Prestige IV - Pizza Royalty" },
+	{ pizzas = 10000, name = "Prestige V - Living Legend" },
+}
+local function prestigeFor(d)
+	local n = d.pizzasMade or 0
+	local level, title, nxt = 0, nil, PRESTIGE[1]
+	for i, r in ipairs(PRESTIGE) do
+		if n >= r.pizzas then level, title, nxt = i, r.name, PRESTIGE[i + 1] end
+	end
+	return { level = level, title = title, pizzasMade = n,
+		nextAt = nxt and nxt.pizzas or nil, nextTitle = nxt and nxt.name or nil }
+end
+-- ROUND 8 achievements/collections: derived from save, shape glyph +
+-- done/progress/need/reward (never colour-only). Economy-safe: the
+-- trophy wall + panel only DISPLAY; goal coins pay in the existing
+-- finish flow exactly as before.
+local ACH_SHAPES = { "*", "#", "+", "o", "@", "^", "=", "%", "~", "!" }
+local function achievementsState(d)
+	local list, done = {}, 0
+	for i, g in ipairs(GOALS) do
+		local prog = math.min(d[g.stat] or 0, g.need)
+		local isDone = (d.goalsDone and d.goalsDone[g.id] == true) or prog >= g.need
+		if isDone then done += 1 end
+		list[i] = { id = g.id, label = g.label, shape = ACH_SHAPES[(i - 1) % #ACH_SHAPES + 1],
+			done = isDone, progress = prog, need = g.need, reward = g.reward }
+	end
+	local tiers, tierMax = 0, 0
+	for id, def in pairs(UPGRADES) do
+		tiers += (d.upgrades and d.upgrades[id]) or 0
+		tierMax += #def.prices
+	end
+	local pr = prestigeFor(d)
+	local collections = {
+		{ id = "gear", label = "Kitchen gear tiers owned", shape = "#",
+			progress = tiers, need = tierMax },
+		{ id = "prestige", label = "Prestige titles earned", shape = "*",
+			progress = pr.level, need = #PRESTIGE },
+		{ id = "perfect", label = "Perfect pizzas (90+) served", shape = "+",
+			progress = math.min(d.perfectPizzas or 0, 100), need = 100 },
+	}
+	return { list = list, done = done, total = #GOALS, collections = collections }
+end
+-- ROUND 6 daily/weekly contracts (personal, finish-only progress so
+-- leave/spam cannot farm; co-op members each progress their own).
+-- Caps: daily <=500 (< one QUICK shift total ~800), weekly <=1800
+-- (~2 QUICK shifts). Economy-checked in economy_sim.py.
+local function contractFor(d)
+	local day = math.floor(os.time() / 86400)
+	local kind = day % 3
+	local defs = {
+		[0] = { text = "Daily contract: finish any QUICK shift", reward = 250 },
+		[1] = { text = "Daily contract: finish a shift at avg grade 85+", reward = 350 },
+		[2] = { text = "Daily contract: finish any shift", reward = 500 },
+	}
+	local c = defs[kind]
+	return { text = c.text, reward = c.reward, kind = kind,
+		done = d.contractDay == day and d.contractDone == true }
+end
+local function weeklyFor(d)
+	local week = math.floor(os.time() / 604800)
+	local kind = week % 3
+	local defs = {
+		[0] = { text = "Weekly contract: finish 3 shifts", need = 3, reward = 1200 },
+		[1] = { text = "Weekly contract: serve 32 pizzas on finished shifts", need = 32, reward = 1500 },
+		[2] = { text = "Weekly contract: finish 2 shifts at avg grade 85+", need = 2, reward = 1800 },
+	}
+	local c = defs[kind]
+	local fresh = d.weeklyWeek == week
+	return { text = c.text, need = c.need, reward = c.reward, kind = kind, week = week,
+		progress = fresh and math.min(d.weeklyProgress or 0, c.need) or 0,
+		done = fresh and d.weeklyDone == true }
+end
+-- Returns daily+weekly pay for this finish (personal).
+local function contractsOnFinish(d, st, avg)
+	local pay = 0
+	local c = contractFor(d)
+	if not c.done then
+		local met = (c.kind == 0 and st.shift.tier == "quick")
+			or (c.kind == 1 and avg >= 85) or c.kind == 2
+		if met then
+			pay += c.reward
+			d.contractDay = math.floor(os.time() / 86400)
+			d.contractDone = true
+		end
+	end
+	local w = weeklyFor(d)
+	if d.weeklyWeek ~= w.week then
+		d.weeklyWeek, d.weeklyProgress, d.weeklyDone = w.week, 0, false
+	end
+	if not d.weeklyDone then
+		local inc = 0
+		if w.kind == 0 then inc = 1
+		elseif w.kind == 1 then inc = st.served
+		elseif w.kind == 2 and avg >= 85 then inc = 1 end
+		d.weeklyProgress = math.min(w.need, (d.weeklyProgress or 0) + inc)
+		if d.weeklyProgress >= w.need then
+			d.weeklyDone = true
+			pay += w.reward
+		end
+	end
+	return pay
+end
+
+---------------------------------------------------------------- SERVICES
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+-- SPAWN-FIX (Bobby Studio blocker): streaming must be OFF (hub+sites
+-- built at runtime, teleport far). Serialized false in .rbxlx; also
+-- attempt runtime + warn loudly if a published place re-enabled it.
+pcall(function() Workspace.StreamingEnabled = false end)
+if Workspace.StreamingEnabled then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
+
+local RunService = game:GetService("RunService")
+
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("StateUpdate") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
+end
+local R = {}
+for _, name in ipairs({ "TakeShift", "LeaveShift", "FinishShift", "PizzaAction",
+	"BuyUpgrade", "StateUpdate", "Toast", "PizzaFX", "OpenPanel", "SetSoundPrefs", "SetSettings",
+	"DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PizzaStrokeBatch", "WorkerAction" }) do
+	local ev = remotes:FindFirstChild(name)
+	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
+	if not ev then
+		ev = Instance.new("RemoteEvent"); ev.Name = name; ev.Parent = remotes
+	end
+	for _, dup in ipairs(remotes:GetChildren()) do
+		if dup ~= ev and dup.Name == name then dup:Destroy() end
+	end
+	R[name] = ev
+end
+local worldRoot = Instance.new("Folder"); worldRoot.Name = "PizzaShopWorld"; worldRoot.Parent = Workspace
+local world = worldRoot
+local OFF = { x = 0, z = 0 }
+local function setOff(x, z) OFF.x, OFF.z = x, z end
+local playerData = {}
+local toast, broadcastState, leaveShiftFn, quickStartShiftFn, sendState, takeShift
+local VEH = { list = {}, byPlayer = {} } -- round 5 driveable scooter registry
+local hubModel, seasonalFolder, seasonalPartCount = nil, nil, 0
+local seasonal2Folder, seasonal2PartCount = nil, 0 -- round8 second season
+local trophyCups, trophyPlaques, trophyHeader = {}, {}, nil -- round8 trophy wall
+local updateTrophyHall -- round8 forward (defined after buildHub)
+local syncSeasonalDecor -- round7: assigned after buildHub; toggle-safe
+
+---------------------------------------------------------------- WAVE 4 STATION QUEUE
+-- Caps above keep a full streaming-off server inside the part budget.
+-- Overflow players queue FIFO and are auto-teleported when a spot opens;
+-- QUICK jobs bypass the BIG cap. Clicking the queued job again cancels.
+local stationQueue = {}
+local function activeCounts()
+	local total, big, seen = 0, 0, {}
+	for _, d in pairs(playerData) do
+		-- co-op partners share one station: count the STATION once
+		if d.station and not seen[d.station] then
+			seen[d.station] = true
+			total += 1
+			if d.station.shift.tier == "big" then big += 1 end
+		end
+	end
+	return total, big
+end
+local function capacityInfo()
+	local total, big = activeCounts()
+	return { total = total, totalCap = CONFIG.MaxConcurrentStations,
+		big = big, bigCap = CONFIG.MaxConcurrentBigStations, queued = #stationQueue }
+end
+local function canAdmit(tier)
+	local total, big = activeCounts()
+	if total >= CONFIG.MaxConcurrentStations then return false end
+	if tier == "big" and big >= CONFIG.MaxConcurrentBigStations then return false end
+	return true
+end
+local function queueIndex(player)
+	for i, e in ipairs(stationQueue) do if e.player == player then return i end end
+	return nil
+end
+local function queueInfo(player)
+	local i = queueIndex(player)
+	if not i then return nil end
+	local e = stationQueue[i]
+	return { position = i, total = #stationQueue, jobId = e.id, tier = e.tier, name = e.name }
+end
+local function removeFromQueue(player)
+	local i = queueIndex(player)
+	if i then table.remove(stationQueue, i) end
+	return i ~= nil
+end
+local function enqueue(player, id, tier, name)
+	local i = queueIndex(player)
+	if i then stationQueue[i] = { player = player, id = id, tier = tier, name = name }
+	else table.insert(stationQueue, { player = player, id = id, tier = tier, name = name }); i = #stationQueue end
+	local total, big = activeCounts()
+	if tier == "big" and big >= CONFIG.MaxConcurrentBigStations then
+		toast(player, string.format("All %d BIG kitchen stations are busy - you are #%d in line for %s. QUICK jobs still start right away, or click %s again to leave the line. We will teleport you when a BIG station opens.",
+			CONFIG.MaxConcurrentBigStations, i, name, name))
+	else
+		toast(player, string.format("All %d kitchen stations are busy (%d active) - you are #%d in line for %s. Click it again to leave the line; we will teleport you when a spot opens.",
+			CONFIG.MaxConcurrentStations, total, i, name))
+	end
+	if sendState then sendState(player) end
+end
+local function processQueue()
+	for i = #stationQueue, 1, -1 do
+		local e = stationQueue[i]
+		if not playerData[e.player] or playerData[e.player].station then table.remove(stationQueue, i) end
+	end
+	local guard = 0
+	while #stationQueue > 0 and guard <= #stationQueue + 2 do
+		guard += 1
+		local admitted = false
+		for i, e in ipairs(stationQueue) do
+			if canAdmit(e.tier) then -- QUICK may skip a BIG-blocked head
+				table.remove(stationQueue, i)
+				toast(e.player, "A kitchen station opened - starting " .. e.name .. " now!")
+				takeShift(e.player, e.id, true)
+				admitted = true
+				break
+			end
+		end
+		if not admitted then break end
+	end
+	for _, e in ipairs(stationQueue) do if sendState then sendState(e.player) end end
+end
+local npcs = {}
+local fireLights = {}
+
+---------------------------------------------------------------- BUILD HELPERS
+local rng = Random.new(20261230)
+local partCount = 0
+
+-- WAVE 4 LOD: small/non-structural detail is tagged LodDecor; the client
+-- hides it beyond the player's Detail radius (High/Balanced/Low setting).
+-- Colliding and work-surface parts are never tagged.
+local LOD_DECOR_NAMES = { TexSpeckle = true, MowStripe = true, MarbleVein = true,
+	GrassTuft = true, Flower = true, SmokePuff = true, FoamPuddle = true,
+	Puddle = true, LaneDash = true, MortarJoint = true, DriveJoint = true,
+	WalkJoint = true, SidewalkJoint = true, MatRib = true, ContainerRib = true,
+	RollupSlat = true, DrainSlat = true, HedgeBlob = true, BushClump = true,
+	BoothTuft = true, FoamBubble = true, Suds = true }
+local TEXTURED = {}
+for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks", "Grass",
+	"Slate", "Ground", "Sand", "Marble", "Fabric", "Metal", "Rubber", "Granite", "Pebble" }) do
+	TEXTURED[Enum.Material[m]] = true
+end
+local function P(parent, size, cf, color, material, opts)
+	opts = opts or {}
+	if OFF.x ~= 0 or OFF.z ~= 0 then cf = CFrame.new(OFF.x, 0, OFF.z) * cf end
+	local p = Instance.new(opts.wedge and "WedgePart" or opts.corner and "CornerWedgePart" or "Part")
+	p.Name = opts.name or "Part"; p.Size = size; p.CFrame = cf
+	if material and not opts.noJitter and (TEXTURED[material] or material == Enum.Material.SmoothPlastic) then
+		local pos = cf.Position
+		local h = math.sin(pos.X * 12.9898 + pos.Y * 78.233 + pos.Z * 37.719) * 43758.5453
+		local amp = TEXTURED[material] and 0.15 or 0.06
+		local f = (1 - amp / 2) + (h - math.floor(h)) * amp
+		color = Color3.new(math.clamp(color.R * f, 0, 1), math.clamp(color.G * f, 0, 1), math.clamp(color.B * f, 0, 1))
+	end
+	p.Color = color; p.Material = material or Enum.Material.SmoothPlastic
+	if opts.refl then p.Reflectance = opts.refl end
+	p.Anchored = true; p.CanCollide = opts.collide == true
+	p.CanQuery = opts.query ~= false; p.CanTouch = false
+	p.Transparency = opts.transp or 0
+	-- WAVE 4 shadow audit: only structural/large parts cast. Small trim,
+	-- thin strips and decor no longer pay shadow-map cost (explicit
+	-- opts.shadow still wins either way).
+	local dims = { size.X, size.Y, size.Z }
+	table.sort(dims)
+	local floorish = string.find(p.Name, "Floor") or string.find(p.Name, "Ground")
+		or string.find(p.Name, "Road") or string.find(p.Name, "Sidewalk")
+		or string.find(p.Name, "Driveway") or string.find(p.Name, "Plaza")
+		or string.find(p.Name, "Street") or string.find(p.Name, "Parking")
+		or string.find(p.Name, "Carpet") or string.find(p.Name, "Rug")
+		or string.find(p.Name, "Asphalt") or string.find(p.Name, "Grout")
+	-- foliage blobs / sign trim / chair slats / small props: thousands of
+	-- casters for no readable shadow (hedge core, sign backer, chair seat
+	-- still cast the readable shape). Overrides explicit opts.shadow.
+	local noShadow = p.Name == "HedgeBlob" or p.Name == "BushClump"
+		or p.Name == "LeafBlade" or p.Name == "FacadeIvy"
+		or p.Name == "GrassTuft" or p.Name == "Flower"
+		or p.Name == "SignCap" or p.Name == "SignRail" or p.Name == "Sign"
+		or p.Name == "BackSlat" or p.Name == "DoughBall" or p.Name == "Pot"
+	p.CastShadow = not noShadow and (opts.shadow == true or (opts.shadow ~= false
+		and opts.query ~= false and (opts.transp or 0) < 0.5 and not floorish
+		and ((opts.collide == true and dims[3] >= 2)
+			or (dims[3] * dims[2] >= 8 and dims[2] >= 1)
+			or size.X * size.Y * size.Z >= 4)))
+	if opts.decor == true or (opts.collide ~= true and (LOD_DECOR_NAMES[p.Name]
+		or (opts.query == false and dims[3] <= 1.2))) then
+		p:SetAttribute("LodDecor", true)
+	end
+
+	-- DEEP5 texture auto-tag: large flat surfaces get a client
+	-- EditableImage pattern by material (see client DEEP5 block).
+	-- Signs/labels/NPCs/items excluded; geometry lines stay as the
+	-- fallback if EditableImage APIs are off. No asset IDs.
+	do
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "wood",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "tile",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Granite] = "concrete",
+			[Enum.Material.Pebble] = "concrete", [Enum.Material.Sand] = "stucco",
+			[Enum.Material.Ground] = "grass",
+		}
+		local kind = kindByMat[material or Enum.Material.SmoothPlastic]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.wedge and not opts.corner and not opts.shape
+			and (opts.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Trash")
+			and not string.find(nm, "Item") and not string.find(nm, "Pizza")
+			and not string.find(nm, "Dough") and not string.find(nm, "Cheese") then
+			p:SetAttribute("TexKind", kind)
+		end
+	end
+
+	p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+	if opts.shape and not opts.wedge and not opts.corner then p.Shape = opts.shape end
+	if opts.mesh then
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = opts.mesh == "cone" and Enum.MeshType.Wedge --[[no cone member in MeshType; Wedge approximates it]] or opts.mesh == "sphere" and Enum.MeshType.Sphere or Enum.MeshType.Cylinder
+		m.Scale = Vector3.new(1, 1, 1); m.Parent = p
+	end
+	p.Parent = parent; partCount += 1
+	return p
+end
+local function box(parent, x, y, z, sx, sy, sz, color, material, yawDeg, opts)
+	local cf = CFrame.new(x, y, z)
+	if yawDeg and yawDeg ~= 0 then cf = cf * CFrame.Angles(0, math.rad(yawDeg), 0) end
+	return P(parent, Vector3.new(sx, sy, sz), cf, color, material, opts)
+end
+local function disc(parent, x, y, z, diam, thick, color, material, opts)
+	return P(parent, Vector3.new(thick, diam, diam),
+		CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90)), color, material, opts)
+end
+local function ball(parent, x, y, z, sx, sy, sz, color, material, opts)
+	opts = opts or {}; opts.shape = Enum.PartType.Ball
+	return P(parent, Vector3.new(sx, sy, sz), CFrame.new(x, y, z), color, material, opts)
+end
+local function model(parent, name)
+	local m = Instance.new("Model"); m.Name = name; m.Parent = parent; return m
+end
+
+---------------------------------------------------------------- HERO MODELS
+-- Optional generated mesh models in ServerStorage/MuseModels.
+-- Base-name, version-agnostic lookup: caller may pass the bare base
+-- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
+-- match, highest version present wins. Absent/error -> nil and the
+-- part-built fallback is left completely unchanged. pcall-guarded.
+function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
+	local ok, clone = pcall(function()
+		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
+		if not folder then return nil end
+		local base = string.gsub(name, "_v%d+$", "")
+		local src, bestVer = nil, -1
+		for _, child in ipairs(folder:GetChildren()) do
+			local ver = nil
+			if child.Name == base then ver = 0
+			elseif string.sub(child.Name, 1, #base + 2) == base .. "_v" then
+				local digits = string.sub(child.Name, #base + 3)
+				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+			end
+			if ver and ver > bestVer then src, bestVer = child, ver end
+		end
+		if not src then return nil end
+		pcall(function() src.Archivable = true end)
+		return src:Clone()
+	end)
+	if ok then return clone end
+	return nil
+end
+
+-- Scale a hero clone so its longest bbox side is targetMax studs,
+-- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
+-- every part (display only: no collide/query, scripts stripped).
+-- Returns the clone, or nil (clone destroyed) on any failure.
+function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
+	if not clone then return nil end
+	local ok = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("hero model has no parts") end
+		local function bbox()
+			local lo = Vector3.new(math.huge, math.huge, math.huge)
+			local hi = -lo
+			for _, p in ipairs(parts) do
+				local s = p.Size / 2
+				for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+					local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+					lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+					hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+				end end end
+			end
+			return lo, hi
+		end
+		local lo, hi = bbox()
+		local size, center = hi - lo, (hi + lo) / 2
+		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)
+		local rot = CFrame.Angles(0, yawRad or 0, 0)
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			local pos = center + rot:VectorToWorldSpace((p.Position - center) * factor)
+			p.Size = p.Size * factor
+			p.CFrame = CFrame.new(pos) * rot * (p.CFrame - p.Position)
+		end
+		local lo2, hi2 = bbox()
+		local delta = Vector3.new(cx - (lo2.X + hi2.X) / 2, baseY - lo2.Y, cz - (lo2.Z + hi2.Z) / 2)
+		for _, p in ipairs(parts) do p.CFrame = p.CFrame + delta end
+		clone.Parent = parent
+	end)
+	if ok then return clone end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, sMin, sMax)
+	local r = Random.new(seed)
+	for _ = 1, count do
+		local sx = r:NextNumber(sMin or 0.2, sMax or 0.7)
+		box(parent, cx + r:NextNumber(-w / 2, w / 2), y, cz + r:NextNumber(-d / 2, d / 2),
+			sx, 0.05, sx * r:NextNumber(0.5, 1.4), colors[r:NextInteger(1, #colors)],
+			material, r:NextNumber(0, 180), { name = "TexSpeckle", query = false })
+	end
+end
+local function marbleVeins(parent, cx, cz, w, d, y, count, seed)
+	local r = Random.new(seed)
+	for _ = 1, count do
+		local x, z = cx + r:NextNumber(-w / 2, w / 2), cz + r:NextNumber(-d / 2, d / 2)
+		local a = r:NextNumber(0, 180); local len = r:NextNumber(2.5, 6)
+		box(parent, x, y, z, len, 0.04, 0.1, Color3.fromRGB(150, 152, 160), Enum.Material.Marble, a,
+			{ name = "MarbleVein", query = false, transp = 0.35 })
+		box(parent, x + math.cos(math.rad(a)) * len * 0.45, y, z - math.sin(math.rad(a)) * len * 0.45,
+			len * 0.5, 0.04, 0.07, Color3.fromRGB(170, 168, 160), Enum.Material.Marble, a + r:NextNumber(-35, 35),
+			{ name = "MarbleVein", query = false, transp = 0.45 })
+	end
+end
+local function sign(parent, x, y, z, w, h, yawDeg, text, sub, bg, fg)
+	local frameC = Color3.fromRGB(56, 40, 30)
+	box(parent, x, y, z, w + 0.7, h + 0.7, 0.22, frameC, Enum.Material.Wood, yawDeg, { name = "SignBacker", shadow = true })
+	local rad = math.rad(yawDeg or 0); local fx, fz = -math.sin(rad), -math.cos(rad)
+	box(parent, x + fx * 0.05, y + h / 2 + 0.45, z + fz * 0.05, w + 1.1, 0.45, 0.9, frameC, Enum.Material.Wood, yawDeg, { name = "SignCap", shadow = true })
+	box(parent, x, y - h / 2 - 0.4, z, w + 0.9, 0.4, 0.6, frameC, Enum.Material.Wood, yawDeg, { name = "SignRail", shadow = true })
+	local board = box(parent, x + fx * 0.14, y, z + fz * 0.14, w, h, 0.35, bg or Color3.fromRGB(74, 36, 30), Enum.Material.SmoothPlastic, yawDeg, { name = "Sign", shadow = true })
+	local gui = Instance.new("SurfaceGui"); gui.Face = Enum.NormalId.Front
+	gui.CanvasSize = Vector2.new(w * 40, h * 40); gui.Parent = board
+	local label = Instance.new("TextLabel"); label.Size = UDim2.fromScale(1, sub and 0.66 or 1)
+	label.BackgroundTransparency = 1; label.Text = text
+	label.TextColor3 = fg or Color3.fromRGB(250, 240, 220); label.Font = Enum.Font.GothamBold
+	label.TextScaled = true; label.Parent = gui
+	if sub then
+		local s = label:Clone(); s.Position = UDim2.fromScale(0, 0.66); s.Size = UDim2.fromScale(1, 0.34)
+		s.Text = sub; s.Font = Enum.Font.Gotham; s.Parent = gui
+	end
+	return board
+end
+-- Hold-E prompt (Bobby standard: teleport/shift/enter = hold E; core verb
+-- = Left Mouse). ClickablePrompt keeps mobile tap working.
+local function addPrompt(anchor, actionText, objectText, handler)
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = actionText; pr.ObjectText = objectText
+	pr.KeyboardKeyCode = Enum.KeyCode.E
+	pr.HoldDuration = 0.6; pr.MaxActivationDistance = 14
+	pr.RequiresLineOfSight = false; pr.ClickablePrompt = true
+	pr.Parent = anchor
+	pr.Triggered:Connect(function(player)
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		-- round 5: while driving only the scooter prompt works
+		if VEH.byPlayer[player]
+			and not string.find(string.lower(actionText or ""), "scooter", 1, true) then
+			if toast then toast(player, "Exit the scooter first (hold E / EXIT).") end
+			return
+		end
+		if hrp and (hrp.Position - anchor.Position).Magnitude <= 20 then handler(player)
+		elseif toast then toast(player, "Walk up to the shift board first, then hold E.") end
+	end)
+	return pr
+end
+local function addClick(part, handler)
+	local cd = Instance.new("ClickDetector")
+	cd.MaxActivationDistance = 36; cd.Parent = part
+	cd.MouseClick:Connect(function(player) handler(player) end)
+	return cd
+end
+local C = {
+	cream = Color3.fromRGB(238, 228, 208), white = Color3.fromRGB(246, 244, 238), creamDark = Color3.fromRGB(216, 200, 172),
+	brick = Color3.fromRGB(150, 82, 62), brickDark = Color3.fromRGB(122, 64, 48),
+	terra = Color3.fromRGB(176, 96, 64), wood = Color3.fromRGB(146, 104, 64),
+	woodDark = Color3.fromRGB(102, 70, 42), woodLight = Color3.fromRGB(182, 140, 94),
+	marble = Color3.fromRGB(232, 230, 226), steel = Color3.fromRGB(158, 164, 170),
+	steelDark = Color3.fromRGB(104, 110, 118), black = Color3.fromRGB(34, 32, 34),
+	red = Color3.fromRGB(164, 52, 42), green = Color3.fromRGB(74, 116, 66),
+	leaf = Color3.fromRGB(62, 112, 58), leafDark = Color3.fromRGB(44, 88, 48),
+	glass = Color3.fromRGB(120, 150, 158), brass = Color3.fromRGB(176, 140, 78),
+	tileA = Color3.fromRGB(226, 216, 196), tileB = Color3.fromRGB(120, 62, 52),
+	asphalt = Color3.fromRGB(54, 56, 62), concrete = Color3.fromRGB(176, 176, 172),
+	grass = Color3.fromRGB(92, 140, 72), dough = Color3.fromRGB(236, 214, 168),
+}
+
+---------------------------------------------------------------- SCENERY
+local function brickWall(parent, x, y, z, len, h, thick, yawDeg, baseColor, collide)
+	local m = model(parent, "BrickWall")
+	local rad = math.rad(yawDeg or 0)
+	local function localBox(lx, ly, lz, sx, sy, sz, col, mat, opts)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, y + ly, wz, sx, sy, sz, col, mat, yawDeg, opts)
+	end
+	localBox(0, 0, 0, len, h, thick, baseColor or C.brick, Enum.Material.Brick,
+		{ name = "WallCore", collide = collide, shadow = true })
+	local courses = math.floor(h / 1.15)
+	for i = 1, courses - 1 do
+		-- Round 4: transp 0.25 mortar vanished; walls read as flat slabs.
+		localBox(0, -h / 2 + i * 1.15, thick / 2 + 0.03, len, 0.32, 0.1,
+			Color3.fromRGB(222, 206, 182), Enum.Material.Concrete, { name = "MortarCourse", query = false, transp = 0.02 })
+		localBox(0, -h / 2 + i * 1.15, -thick / 2 - 0.03, len, 0.32, 0.1,
+			Color3.fromRGB(216, 200, 176), Enum.Material.Concrete, { name = "MortarCourse", query = false, transp = 0.05 })
+	end
+	local r = Random.new(math.floor(x * 7 + z * 13 + len))
+	for i = 0, courses - 1 do
+		local off = (i % 2) * 1.6
+		local lx = -len / 2 + off + 1.6
+		while lx < len / 2 - 0.5 do
+			if r:NextNumber() < 0.16 then -- round8 trim funds trophy wall
+				localBox(lx, -h / 2 + i * 1.15 + 0.57, thick / 2 + 0.03, 0.18, 0.95, 0.08,
+					Color3.fromRGB(206, 188, 164), Enum.Material.Concrete, { name = "MortarJoint", query = false, transp = 0.12 })
+			end
+			lx += 4.8
+		end
+	end
+	localBox(0, h / 2 + 0.22, 0, len + 0.5, 0.45, thick + 0.55, C.creamDark, Enum.Material.Concrete,
+		{ name = "WallCap", shadow = true })
+	return m
+end
+local function tileFloor(parent, cx, cz, w, d, y, colA, colB, tile)
+	tile = tile or 4
+	box(parent, cx, y - 0.16, cz, w, 0.32, d, Color3.fromRGB(120, 112, 100), Enum.Material.Concrete,
+		0, { name = "GroutBase", collide = true })
+	local nx, nz = math.floor(w / tile), math.floor(d / tile)
+	for ix = 0, nx - 1 do for iz = 0, nz - 1 do
+		local col = (ix + iz) % 2 == 0 and colA or colB
+		box(parent, cx - w / 2 + tile * (ix + 0.5), y, cz - d / 2 + tile * (iz + 0.5),
+			tile - 0.14, 0.14, tile - 0.14, col, Enum.Material.Marble, 0,
+			{ name = "FloorTile", query = false })
+	end end
+	speckle(parent, cx, cz, w - 2, d - 2, y + 0.09, math.floor(w * d / 130),
+		{ Color3.fromRGB(150, 140, 124), Color3.fromRGB(96, 84, 72) }, Enum.Material.Marble, 777, 0.15, 0.45)
+end
+local function hangingLamp(parent, x, yTop, z, drop, shadeColor, withLight)
+	local m = model(parent, "HangingLamp")
+	P(m, Vector3.new(drop, 0.09, 0.09), CFrame.new(x, yTop - drop / 2, z) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "LampCord", query = false })
+	disc(m, x, yTop - 0.12, z, 0.7, 0.22, C.brass, Enum.Material.Metal, { name = "CeilingRose", query = false })
+	local shadeY = yTop - drop
+	P(m, Vector3.new(2.3, 1.5, 2.3), CFrame.new(x, shadeY, z) * CFrame.Angles(math.rad(180), 0, 0),
+		shadeColor or C.red, Enum.Material.Metal, { name = "LampShade", mesh = "cone", shadow = true })
+	disc(m, x, shadeY - 0.72, z, 2.34, 0.12, C.brass, Enum.Material.Metal, { name = "ShadeRim", query = false })
+	local bulb = ball(m, x, shadeY - 0.95, z, 0.62, 0.72, 0.62, Color3.fromRGB(255, 226, 170),
+		Enum.Material.Neon, { name = "Bulb", query = false, noJitter = true })
+	if withLight then
+		local li = Instance.new("PointLight"); li.Color = Color3.fromRGB(255, 214, 160)
+		li.Brightness = 2.4; li.Range = 38; li.Parent = bulb -- WAVE4 trim 26->20
+	end
+	return m
+end
+local function chair(parent, x, z, yawDeg, seatColor)
+	local m = model(parent, "Chair")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, opts)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, opts)
+	end
+	lb(0, 1.55, 0, 1.9, 0.22, 1.9, seatColor or C.wood, Enum.Material.Wood, { name = "ChairSeat", collide = true, shadow = true })
+	lb(0, 1.72, 0, 1.7, 0.14, 1.7, C.red, Enum.Material.Fabric, { name = "SeatPad", query = false })
+	for _, s in ipairs({ { -0.8, -0.8 }, { 0.8, -0.8 }, { -0.8, 0.8 }, { 0.8, 0.8 } }) do
+		lb(s[1], 0.72, s[2], 0.2, 1.45, 0.2, C.woodDark, Enum.Material.Wood, { name = "ChairLeg", query = false })
+	end
+	for i = -1, 1 do
+		lb(i * 0.62, 2.75, -0.88 - math.abs(i) * 0.1, 0.5, 2.3, 0.16, C.wood, Enum.Material.Wood,
+			{ name = "BackSlat", shadow = true })
+	end
+	lb(0, 3.85, -0.95, 1.95, 0.3, 0.2, C.woodDark, Enum.Material.Wood, { name = "BackRail", shadow = true })
+	return m
+end
+local function tableSet(parent, x, z, seats, seed)
+	local m = model(parent, "TableSet")
+	local r = Random.new(seed or 5)
+	disc(m, x, 2.62, z, 5.6, 0.28, C.marble, Enum.Material.Marble, { name = "TableTop", collide = true, shadow = true })
+	disc(m, x, 2.44, z, 5.9, 0.14, C.woodDark, Enum.Material.Wood, { name = "TableEdge", query = false })
+	P(m, Vector3.new(2.1, 0.55, 0.55), CFrame.new(x, 1.25, z) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "Pedestal", shape = Enum.PartType.Cylinder, shadow = true })
+	disc(m, x, 0.16, z, 3.0, 0.3, C.black, Enum.Material.Metal, { name = "PedestalFoot", collide = true })
+	marbleVeins(m, x, z, 4.6, 4.6, 2.78, 3, (seed or 5) + 40)
+	for i = 1, seats do
+		local a = (i - 1) / seats * math.pi * 2 + 0.4
+		local px, pz = x + math.cos(a) * 1.85, z + math.sin(a) * 1.85
+		disc(m, px, 2.82, pz, 1.5, 0.1, Color3.fromRGB(246, 244, 238), Enum.Material.SmoothPlastic, { name = "Plate", query = false })
+		disc(m, px, 2.88, pz, 1.05, 0.08, Color3.fromRGB(232, 226, 214), Enum.Material.SmoothPlastic, { name = "PlateInner", query = false })
+		P(m, Vector3.new(0.55, 0.34, 0.34), CFrame.new(px + 0.75, 3.05, pz + 0.3) * CFrame.Angles(0, 0, math.rad(90)),
+			C.glass, Enum.Material.Glass, { name = "Glass", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+		chair(m, x + math.cos(a) * 3.9, z + math.sin(a) * 3.9, -math.deg(a) + 90, C.wood)
+	end
+	disc(m, x, 2.95, z, 0.55, 0.4, C.brass, Enum.Material.Metal, { name = "CandleCup", query = false })
+	ball(m, x, 3.3, z, 0.22, 0.4, 0.22, Color3.fromRGB(255, 196, 110), Enum.Material.Neon, { name = "Flame", query = false, noJitter = true })
+	box(m, x + 1.1, 3.25, z - 0.9, 0.12, 1.0, 0.8, C.cream, Enum.Material.SmoothPlastic, 25, { name = "MenuStand", query = false })
+	box(m, x - 1.15, 3.0, z + 0.85, 0.7, 0.45, 0.25, C.steel, Enum.Material.Metal, -15, { name = "NapkinHolder", query = false })
+	if r:NextNumber() < 0.7 then
+		disc(m, x - 0.2, 2.86, z + 0.15, 2.5, 0.14, Color3.fromRGB(222, 176, 104), Enum.Material.SmoothPlastic, { name = "TablePizzaCrust", query = false })
+		disc(m, x - 0.2, 2.95, z + 0.15, 2.15, 0.08, Color3.fromRGB(238, 196, 96), Enum.Material.SmoothPlastic, { name = "TablePizzaCheese", query = false })
+		for _ = 1, 7 do
+			local a, rr = r:NextNumber(0, 6.28), r:NextNumber(0.2, 0.85)
+			disc(m, x - 0.2 + math.cos(a) * rr, 3.02, z + 0.15 + math.sin(a) * rr, 0.42, 0.07,
+				Color3.fromRGB(150, 44, 38), Enum.Material.SmoothPlastic, { name = "Pepperoni", query = false })
+		end
+	end
+	return m
+end
+local function plant(parent, x, z, scale, potColor)
+	local m = model(parent, "Plant"); scale = scale or 1
+	P(m, Vector3.new(1.5 * scale, 1.9 * scale, 1.9 * scale),
+		CFrame.new(x, 0.75 * scale, z) * CFrame.Angles(math.rad(180), 0, 0),
+		potColor or C.terra, Enum.Material.Slate, { name = "Pot", mesh = "cone", collide = true, shadow = true })
+	disc(m, x, 1.52 * scale, z, 2.0 * scale, 0.22 * scale, potColor or C.terra, Enum.Material.Slate, { name = "PotRim", query = false })
+	disc(m, x, 1.6 * scale, z, 1.75 * scale, 0.12, Color3.fromRGB(74, 54, 38), Enum.Material.Ground, { name = "Soil", query = false })
+	local r = Random.new(math.floor(x * 3 + z * 7))
+	for i = 1, 5 do -- round8 trim (leaf blades)
+		local a = i / 5 * math.pi * 2 + r:NextNumber(-0.3, 0.3)
+		local lean = r:NextNumber(18, 42)
+		P(m, Vector3.new(2.6 * scale, 0.55 * scale, 0.16),
+			CFrame.new(x + math.cos(a) * 0.8 * scale, (2.6 + r:NextNumber(0, 0.7)) * scale, z + math.sin(a) * 0.8 * scale)
+				* CFrame.Angles(0, -a, math.rad(lean)),
+			i % 2 == 0 and C.leaf or C.leafDark, Enum.Material.Grass, { name = "LeafBlade", query = false, shadow = true })
+	end
+	ball(m, x, 2.5 * scale, z, 1.7 * scale, 1.5 * scale, 1.7 * scale, C.leafDark, Enum.Material.Grass, { name = "PlantCore", query = false })
+	return m
+end
+local SKIN = { Color3.fromRGB(238, 196, 160), Color3.fromRGB(206, 156, 116), Color3.fromRGB(150, 104, 72), Color3.fromRGB(104, 70, 48) }
+local SHIRTS = { Color3.fromRGB(164, 52, 42), Color3.fromRGB(74, 96, 128), Color3.fromRGB(88, 128, 84),
+	Color3.fromRGB(210, 180, 120), Color3.fromRGB(120, 84, 140), Color3.fromRGB(226, 222, 214) }
+local HAIR = { Color3.fromRGB(52, 38, 28), Color3.fromRGB(24, 22, 24), Color3.fromRGB(150, 108, 62), Color3.fromRGB(190, 190, 186) }
+local function npc(parent, x, z, yawDeg, seed, opts)
+	opts = opts or {}
+	local r = Random.new(seed)
+	local m = model(parent, opts.name or "NPC")
+	local rad = math.rad(yawDeg or 0)
+	local skin, shirt, hair = SKIN[r:NextInteger(1, #SKIN)], opts.shirt or SHIRTS[r:NextInteger(1, #SHIRTS)], HAIR[r:NextInteger(1, #HAIR)]
+	local pants = ({ Color3.fromRGB(58, 60, 72), Color3.fromRGB(84, 68, 54),
+		Color3.fromRGB(46, 64, 84), Color3.fromRGB(110, 96, 80) })[r:NextInteger(1, 4)]
+	local shoeC = ({ C.black, Color3.fromRGB(240, 240, 238), Color3.fromRGB(190, 60, 50) })[r:NextInteger(1, 3)]
+	local seated = opts.seated
+	local hipY = seated and 1.75 or 2.55
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	if seated then
+		for _, s in ipairs({ -0.42, 0.42 }) do
+			lb(s, 1.62, 0.75, 0.55, 0.55, 1.6, pants, Enum.Material.Fabric, { name = "Thigh" .. (s > 0 and "R" or "L"), query = false })
+			lb(s, 0.75, 1.45, 0.5, 1.5, 0.5, pants, Enum.Material.Fabric, { name = "Shin" .. (s > 0 and "R" or "L"), query = false })
+			lb(s, 0.14, 1.72, 0.55, 0.26, 0.95, shoeC, Enum.Material.Rubber, { name = "Shoe", query = false })
+		end
+	else
+		for _, s in ipairs({ -0.42, 0.42 }) do
+			lb(s, 1.32, 0, 0.58, 2.45, 0.62, pants, Enum.Material.Fabric, { name = "Leg" .. (s > 0 and "R" or "L"), query = false, shadow = true })
+			lb(s, 0.14, 0.18, 0.6, 0.28, 1.0, shoeC, Enum.Material.Rubber, { name = "Shoe", query = false })
+		end
+	end
+	lb(0, hipY + 0.95, 0, 1.65, 1.95, 0.95, shirt, Enum.Material.Fabric, { name = "Torso", shadow = true })
+	lb(0, hipY + 0.12, 0, 1.7, 0.35, 1.0, pants, Enum.Material.Fabric, { name = "Waistband", query = false })
+	if opts.apron then
+		lb(0, hipY + 0.72, 0.52, 1.35, 1.75, 0.1, Color3.fromRGB(240, 236, 226), Enum.Material.Fabric, { name = "Apron", query = false })
+		lb(0, hipY + 1.62, 0.52, 1.35, 0.22, 0.1, C.red, Enum.Material.Fabric, { name = "ApronStrap", query = false })
+		lb(0.32, hipY + 0.35, 0.58, 0.55, 0.5, 0.08, Color3.fromRGB(222, 216, 200), Enum.Material.Fabric, { name = "ApronPocket", query = false })
+	end
+	local armSwing = opts.armPose or 0
+	for _, s in ipairs({ -1, 1 }) do
+		local ax = s * 1.08
+		lb(ax, hipY + 1.28, armSwing * 0.3, 0.48, 1.25, 0.52, shirt, Enum.Material.Fabric, { name = "UpperArm" .. (s > 0 and "R" or "L"), query = false, shadow = true })
+		lb(ax, hipY + 0.42, armSwing * 0.75, 0.42, 1.05, 0.46, skin, Enum.Material.SmoothPlastic, { name = "Forearm" .. (s > 0 and "R" or "L"), query = false })
+		ball(m, x + (ax) * math.cos(rad) + (armSwing * 0.95) * math.sin(rad), hipY - 0.18,
+			z - ax * math.sin(rad) + (armSwing * 0.95) * math.cos(rad), 0.46, 0.5, 0.46, skin,
+			Enum.Material.SmoothPlastic, { name = "Hand" .. (s > 0 and "R" or "L"), query = false })
+	end
+	local headY = hipY + 2.55
+	ball(m, x, headY, z, 1.18, 1.3, 1.12, skin, Enum.Material.SmoothPlastic, { name = "Head", shadow = true })
+	ball(m, x - math.sin(rad) * 0.1, headY + 0.34, z - math.cos(rad) * 0.1, 1.26, 0.85, 1.2, hair, Enum.Material.Fabric, { name = "Hair", query = false })
+	if r:NextNumber() < 0.45 then
+		ball(m, x - math.sin(rad) * 0.55, headY + 0.62, z - math.cos(rad) * 0.55, 0.55, 0.55, 0.55, hair, Enum.Material.Fabric, { name = "HairBun", query = false })
+	end
+	if opts.chefHat then
+		disc(m, x, headY + 0.78, z, 1.3, 0.5, Color3.fromRGB(248, 246, 240), Enum.Material.Fabric, { name = "ChefHatBand", query = false })
+		ball(m, x, headY + 1.35, z, 1.55, 1.0, 1.5, Color3.fromRGB(248, 246, 240), Enum.Material.Fabric, { name = "ChefHatTop", query = false })
+	end
+	for _, s in ipairs({ -0.26, 0.26 }) do
+		local wx = x + s * math.cos(rad) + 0.55 * math.sin(rad)
+		local wz = z - s * math.sin(rad) + 0.55 * math.cos(rad)
+		ball(m, wx, headY + 0.08, wz, 0.13, 0.17, 0.08, C.black, Enum.Material.SmoothPlastic, { name = "Eye", query = false, noJitter = true })
+	end
+	local mx, mz = x + 0.56 * math.sin(rad), z + 0.56 * math.cos(rad)
+	box(m, mx, headY - 0.34, mz, 0.42, 0.09, 0.07, Color3.fromRGB(150, 84, 72), Enum.Material.SmoothPlastic, yawDeg, { name = "Mouth", query = false })
+	ball(m, mx, headY - 0.12, mz, 0.2, 0.28, 0.18, skin, Enum.Material.SmoothPlastic, { name = "Nose", query = false })
+	for _, s in ipairs({ -1, 1 }) do
+		local bx = x + s * 0.26 * math.cos(rad) + 0.55 * math.sin(rad)
+		local bz = z - s * 0.26 * math.sin(rad) + 0.55 * math.cos(rad)
+		box(m, bx, headY + 0.3, bz, 0.32, 0.08, 0.07, hair, Enum.Material.Fabric, yawDeg, { name = "Brow", query = false })
+		local cx2 = x + s * 0.44 * math.cos(rad) + 0.5 * math.sin(rad)
+		local cz2 = z - s * 0.44 * math.sin(rad) + 0.5 * math.cos(rad)
+		ball(m, cx2, headY - 0.22, cz2, 0.26, 0.18, 0.1, Color3.fromRGB(226, 150, 140),
+			Enum.Material.SmoothPlastic, { name = "Cheek", query = false })
+	end
+	-- clothing variety: stripe / cardigan / scarf / cap / glasses / watch
+	local v = r:NextInteger(1, 12)
+	if not opts.apron and v % 3 == 0 then
+		lb(0, hipY + 1.35, 0.5, 1.66, 0.4, 0.08, C.cream, Enum.Material.Fabric, { name = "ShirtStripe", query = false })
+	elseif not opts.apron and v % 3 == 1 then
+		for _, s2 in ipairs({ -0.56, 0.56 }) do
+			lb(s2, hipY + 0.95, 0.48, 0.55, 1.9, 0.09, pants, Enum.Material.Fabric, { name = "Cardigan", query = false })
+		end
+	end
+	if v % 4 == 0 and not opts.chefHat then
+		ball(m, x, headY + 0.52, z, 1.34, 0.55, 1.28, C.red, Enum.Material.Fabric, { name = "Cap", query = false })
+		local bx2, bz2 = x + 0.78 * math.sin(rad), z + 0.78 * math.cos(rad)
+		box(m, bx2, headY + 0.38, bz2, 0.95, 0.1, 0.55, C.red, Enum.Material.Fabric, yawDeg, { name = "CapBrim", query = false })
+	end
+	if v % 5 == 0 then
+		for _, s2 in ipairs({ -0.26, 0.26 }) do
+			local gx = x + s2 * math.cos(rad) + 0.58 * math.sin(rad)
+			local gz = z - s2 * math.sin(rad) + 0.58 * math.cos(rad)
+			box(m, gx, headY + 0.08, gz, 0.4, 0.34, 0.06, C.black, Enum.Material.SmoothPlastic, yawDeg,
+				{ name = "Glasses", query = false })
+		end
+	end
+	if seated then -- napkin + fork hand dressing for diners
+		lb(0, hipY + 0.28, 0.62, 1.1, 0.5, 0.07, C.cream, Enum.Material.Fabric, { name = "Napkin", query = false })
+	end
+	local walk = nil
+	if opts.walk then
+		walk = {}
+		for _, wp in ipairs(opts.walk) do walk[#walk + 1] = { x = wp[1] + OFF.x, z = wp[2] + OFF.z } end
+	end
+	-- WAVE 2 personality bubble (BillboardGui, MaxDistance local)
+	local bubbleLabel = nil
+	if opts.line then
+		local anchor = ball(m, x, headY + 1.55, z, 0.35, 0.35, 0.35, C.cream,
+			Enum.Material.SmoothPlastic, { name = "BubbleAnchor", query = false })
+		anchor.Transparency = 1
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"; gui.Size = UDim2.fromOffset(200, 42)
+		gui.StudsOffset = Vector3.new(0, 1.1, 0); gui.MaxDistance = 40
+		gui.AlwaysOnTop = false; gui.Parent = anchor
+		bubbleLabel = Instance.new("TextLabel")
+		bubbleLabel.Size = UDim2.fromScale(1, 1)
+		bubbleLabel.BackgroundColor3 = Color3.fromRGB(250, 243, 228)
+		bubbleLabel.BackgroundTransparency = 0.08
+		bubbleLabel.TextColor3 = Color3.fromRGB(46, 34, 28)
+		bubbleLabel.Font = Enum.Font.GothamBold; bubbleLabel.TextSize = 15
+		bubbleLabel.TextWrapped = true; bubbleLabel.Text = opts.line
+		bubbleLabel.Parent = gui
+	end
+	table.insert(npcs, { model = m, phase = r:NextNumber(0, 6.28), seated = seated,
+		bubble = bubbleLabel, line = opts.line, celebrateLine = opts.celebrateLine,
+		x = x + OFF.x, z = z + OFF.z, yaw = yawDeg or 0, role = opts.role or (seated and "diner" or "idle"),
+		walk = walk, speed = opts.speed or 2.0, owner = opts.owner, celebrateUntil = 0 })
+	return m
+end
+
+local function brickOven(parent, x, z, yawDeg, scale)
+	scale = scale or 1
+	local m = model(parent, "BrickOven")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	lb(0, 0.5, 0, 15 * scale, 1.0, 10 * scale, C.concrete, Enum.Material.Concrete, { name = "Hearth", collide = true, shadow = true })
+	lb(0, 3.4, -0.6, 14 * scale, 4.8, 8.6 * scale, C.brick, Enum.Material.Brick, { name = "OvenBody", collide = true, shadow = true })
+	lb(0, 6.6, -0.9, 12.4 * scale, 1.8, 7.6 * scale, C.brickDark, Enum.Material.Brick, { name = "OvenDome1", shadow = true })
+	lb(0, 8.1, -1.2, 10.2 * scale, 1.5, 6.4 * scale, C.brick, Enum.Material.Brick, { name = "OvenDome2", shadow = true })
+	lb(0, 9.3, -1.5, 7.6 * scale, 1.2, 5.2 * scale, C.brickDark, Enum.Material.Brick, { name = "OvenDome3", shadow = true })
+	for i = 1, 5 do
+		lb(0, 1.6 + i * 1.05, 3.78 * scale, 13.6 * scale, 0.13, 0.07, Color3.fromRGB(206, 190, 168),
+			Enum.Material.Concrete, { name = "OvenMortar", query = false, transp = 0.3 })
+	end
+	local mouthY, mouthZ = 3.6 * scale, 3.75 * scale
+	lb(0, mouthY, mouthZ - 0.7, 6.4 * scale, 4.4 * scale, 1.6, Color3.fromRGB(24, 16, 12),
+		Enum.Material.Slate, { name = "OvenMouth", query = false, noJitter = true })
+	for i = 0, 10 do
+		local a = math.pi * (i / 10)
+		local ax, ay = math.cos(a) * 3.55 * scale, mouthY + 0.6 + math.sin(a) * 2.5 * scale
+		local wx = x + ax * math.cos(rad) + (mouthZ + 0.25) * math.sin(rad)
+		local wz = z - ax * math.sin(rad) + (mouthZ + 0.25) * math.cos(rad)
+		P(m, Vector3.new(1.15 * scale, 1.7 * scale, 0.7),
+			CFrame.new(wx, ay, wz) * CFrame.Angles(0, rad, a - math.pi / 2),
+			i % 2 == 0 and C.terra or C.brickDark, Enum.Material.Brick,
+			{ name = "ArchStone", wedge = true, shadow = true })
+	end
+	lb(0, mouthY - 2.35 * scale, mouthZ + 0.5, 8.2 * scale, 0.55, 1.7, C.concrete, Enum.Material.Concrete,
+		{ name = "OvenSill", collide = true, shadow = true })
+	for i = -1, 1 do
+		local wx = x + (i * 1.1) * math.cos(rad) + (mouthZ - 0.5) * math.sin(rad)
+		local wz = z - (i * 1.1) * math.sin(rad) + (mouthZ - 0.5) * math.cos(rad)
+		P(m, Vector3.new(2.6 * scale, 0.5, 0.5), CFrame.new(wx, mouthY - 1.75 * scale, wz)
+			* CFrame.Angles(0, rad + i * 0.5, math.rad(90)), Color3.fromRGB(70, 46, 30),
+			Enum.Material.Wood, { name = "FireLog", shape = Enum.PartType.Cylinder, query = false })
+	end
+	lb(0, mouthY - 2.0 * scale, mouthZ - 0.4, 4.6 * scale, 0.35, 1.1, Color3.fromRGB(255, 110, 40),
+		Enum.Material.Neon, { name = "EmberBed", query = false, noJitter = true })
+	for i = -2, 2 do
+		local fx = i * 0.85 * scale
+		local wx = x + fx * math.cos(rad) + (mouthZ - 0.45) * math.sin(rad)
+		local wz = z - fx * math.sin(rad) + (mouthZ - 0.45) * math.cos(rad)
+		P(m, Vector3.new(0.85 * scale, (1.7 - math.abs(i) * 0.3) * scale, 0.85 * scale),
+			CFrame.new(wx, mouthY - 0.95 * scale, wz),
+			i % 2 == 0 and Color3.fromRGB(255, 150, 50) or Color3.fromRGB(255, 196, 84),
+			Enum.Material.Neon, { name = "Flame", mesh = "cone", query = false, noJitter = true })
+	end
+	local glowAnchor = lb(0, mouthY, mouthZ + 1.2, 0.4, 0.4, 0.4, C.black, Enum.Material.SmoothPlastic,
+		{ name = "FireGlowAnchor", query = false, transp = 1 })
+	local li = Instance.new("PointLight"); li.Color = Color3.fromRGB(255, 150, 70)
+	li.Brightness = 2.2; li.Range = 24; li.Parent = glowAnchor -- WAVE4 trim 30->24
+	table.insert(fireLights, li)
+	lb(2.8 * scale, 11.4, -2.2 * scale, 2.0, 3.6, 2.0, C.brick, Enum.Material.Brick, { name = "Chimney", shadow = true })
+	lb(2.8 * scale, 13.4, -2.2 * scale, 2.6, 0.45, 2.6, C.concrete, Enum.Material.Concrete, { name = "ChimneyCap", shadow = true })
+	for i = 1, 4 do
+		local sx2 = 2.8 * scale + i * 0.55
+		local wx = x + sx2 * math.cos(rad) + (-2.2 * scale) * math.sin(rad)
+		local wz = z - sx2 * math.sin(rad) + (-2.2 * scale) * math.cos(rad)
+		ball(m, wx, 13.9 + i * 1.05, wz, 1.1 + i * 0.45, 0.9 + i * 0.3, 1.1 + i * 0.45,
+			Color3.fromRGB(226, 228, 230), Enum.Material.SmoothPlastic,
+			{ name = "SmokePuff", query = false, transp = 0.45 + i * 0.09 })
+	end
+	lb(0, 7.85, 3.1 * scale, 11 * scale, 0.35, 1.3, C.woodDark, Enum.Material.Wood, { name = "Mantel", shadow = true })
+	for i = -2, 2 do
+		local jx = i * 2.1 * scale
+		local wx = x + jx * math.cos(rad) + 3.1 * scale * math.sin(rad)
+		local wz = z - jx * math.sin(rad) + 3.1 * scale * math.cos(rad)
+		P(m, Vector3.new(0.95, 0.8, 0.8), CFrame.new(wx, 8.5, wz) * CFrame.Angles(0, 0, math.rad(90)),
+			({ C.terra, C.green, C.cream, C.red, C.brass })[i + 3], Enum.Material.Slate,
+			{ name = "MantelJar", shape = Enum.PartType.Cylinder, query = false })
+		disc(m, wx, 9.02, wz, 0.7, 0.14, C.woodDark, Enum.Material.Wood, { name = "JarLid", query = false })
+	end
+	local px = 6.4 * scale
+	local pwx = x + px * math.cos(rad) + 4.4 * math.sin(rad)
+	local pwz = z - px * math.sin(rad) + 4.4 * math.cos(rad)
+	P(m, Vector3.new(7.5, 0.22, 0.22), CFrame.new(pwx, 3.4, pwz) * CFrame.Angles(0, rad, math.rad(68)),
+		C.woodLight, Enum.Material.Wood, { name = "PeelHandle", query = false, shadow = true })
+	disc(m, pwx - math.sin(rad) * 0.4, 6.9, pwz - math.cos(rad) * 0.4, 2.6, 0.16, C.woodLight,
+		Enum.Material.Wood, { name = "PeelHead", query = false, shadow = true })
+	for row = 0, 2 do for i = 0, 3 - row do
+		local lx = -8.6 * scale + i * 1.15
+		local wx = x + lx * math.cos(rad) + 3.4 * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + 3.4 * math.cos(rad)
+		P(m, Vector3.new(2.4, 0.95, 0.95), CFrame.new(wx, 0.55 + row * 0.92, wz) * CFrame.Angles(0, rad, 0),
+			Color3.fromRGB(110, 78, 50), Enum.Material.Wood, { name = "Firewood", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	end end
+	return m
+end
+local BIN_ORDER = { "pepperoni", "mushroom", "pepper", "onion", "sausage", "basil", "tomato", "olive" }
+local function ingredientRail(parent, x, y, z, yawDeg, count)
+	local m = model(parent, "IngredientRail")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, y + ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	count = count or 8
+	lb(0, -0.55, 0, count * 2.15 + 0.6, 0.35, 2.5, C.steelDark, Enum.Material.Metal, { name = "RailBase", shadow = true })
+	local r = Random.new(4242)
+	for i = 1, count do
+		local lx = -((count - 1) * 2.15) / 2 + (i - 1) * 2.15
+		local top = TOPPINGS[BIN_ORDER[((i - 1) % #BIN_ORDER) + 1]]
+		lb(lx, 0, 0, 1.95, 0.95, 2.25, C.steel, Enum.Material.Metal, { name = "Bin", shadow = true })
+		lb(lx, 0.52, 0, 1.75, 0.22, 2.05, top.color, Enum.Material.SmoothPlastic, { name = "BinContents", query = false })
+		for _ = 1, 6 do
+			local ox, oz = lx + r:NextNumber(-0.65, 0.65), r:NextNumber(-0.75, 0.75)
+			local wx = x + ox * math.cos(rad) + oz * math.sin(rad)
+			local wz = z - ox * math.sin(rad) + oz * math.cos(rad)
+			disc(m, wx, y + 0.68, wz, r:NextNumber(0.4, 0.62), 0.12, top.color,
+				Enum.Material.SmoothPlastic, { name = "BinPiece", query = false })
+		end
+		lb(lx, -0.1, 1.16, 1.5, 0.5, 0.06, C.cream, Enum.Material.SmoothPlastic, { name = "BinLabel", query = false })
+	end
+	return m
+end
+local function prepCounter(parent, x, z, len, yawDeg, opts)
+	opts = opts or {}
+	local m = model(parent, "PrepCounter")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	lb(0, 1.55, 0, len, 3.1, 4.6, opts.cabinet or Color3.fromRGB(84, 104, 92), Enum.Material.Wood,
+		{ name = "CounterBody", collide = true, shadow = true })
+	lb(0, 3.28, 0, len + 0.7, 0.42, 5.3, C.marble, Enum.Material.Marble, { name = "MarbleTop", collide = true, shadow = true })
+	lb(0, 0.22, 2.15, len, 0.44, 0.35, C.black, Enum.Material.Rubber, { name = "ToeKick", query = false })
+	local doors = math.floor(len / 4.4)
+	for i = 1, doors do
+		local lx = -len / 2 + (i - 0.5) * (len / doors)
+		lb(lx, 1.6, 2.34, len / doors - 0.35, 2.55, 0.12, Color3.fromRGB(94, 116, 102), Enum.Material.Wood,
+			{ name = "CabinetDoor", query = false })
+		lb(lx + len / doors / 2 - 0.55, 2.45, 2.48, 0.14, 0.9, 0.14, C.brass, Enum.Material.Metal,
+			{ name = "DoorHandle", query = false })
+		lb(lx, 2.98, 2.36, len / doors - 0.35, 0.1, 0.1, C.woodDark, Enum.Material.Wood, { name = "DrawerLine", query = false })
+	end
+	local fx = x + (-len / 4) * math.cos(rad); local fz = z - (-len / 4) * math.sin(rad)
+	speckle(m, fx, fz, len / 2.4, 3.6, 3.52, 26, { Color3.fromRGB(250, 248, 242), Color3.fromRGB(240, 234, 220) },
+		Enum.Material.SmoothPlastic, math.floor(x + z), 0.3, 0.9)
+	lb(len / 2 - 3.4, 3.58, -0.9, 5.6, 0.16, 3.4, C.steel, Enum.Material.Metal, { name = "DoughTray", query = false })
+	for i = 0, 2 do for j = 0, 1 do
+		local lx, lz = len / 2 - 5.1 + i * 1.75, -1.7 + j * 1.65
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		ball(m, wx, 3.95, wz, 1.35, 0.85, 1.35, C.dough, Enum.Material.SmoothPlastic, { name = "DoughBall", query = false, shadow = true })
+	end end
+	local rpx = x + (len / 5) * math.cos(rad) + 1.5 * math.sin(rad)
+	local rpz = z - (len / 5) * math.sin(rad) + 1.5 * math.cos(rad)
+	P(m, Vector3.new(3.4, 0.55, 0.55), CFrame.new(rpx, 3.78, rpz) * CFrame.Angles(0, rad + 0.4, math.rad(90)),
+		C.woodLight, Enum.Material.Wood, { name = "RollingPin", shape = Enum.PartType.Cylinder, query = false })
+	lb(-len / 2 + 2.2, 3.72, 1.4, 1.5, 0.5, 0.12, C.steel, Enum.Material.Metal, { name = "BenchScraper", query = false })
+	return m
+end
+local function scooter(parent, x, z, yawDeg, bodyColor)
+	local m = model(parent, "DeliveryScooter")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	local function wheel(lx)
+		local wx = x + lx * math.cos(rad); local wz = z - lx * math.sin(rad)
+		P(m, Vector3.new(0.55, 2.1, 2.1), CFrame.new(wx, 1.05, wz) * CFrame.Angles(0, rad, 0),
+			C.black, Enum.Material.Rubber, { name = "ScooterWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.62, 0.9, 0.9), CFrame.new(wx, 1.05, wz) * CFrame.Angles(0, rad, 0),
+			C.steel, Enum.Material.Metal, { name = "WheelHub", shape = Enum.PartType.Cylinder, query = false })
+	end
+	wheel(2.5); wheel(-2.5)
+	lb(0, 1.15, 0, 4.6, 0.35, 1.5, C.steelDark, Enum.Material.Metal, { name = "Floorboard", shadow = true })
+	local shx = x + 2.15 * math.cos(rad); local shz = z - 2.15 * math.sin(rad)
+	P(m, Vector3.new(0.7, 3.1, 1.9), CFrame.new(shx, 2.7, shz) * CFrame.Angles(0, rad, math.rad(-14)),
+		bodyColor or C.red, Enum.Material.SmoothPlastic, { name = "LegShield", wedge = true, shadow = true, refl = 0.25 })
+	lb(-0.5, 2.15, 0, 3.6, 1.15, 1.55, bodyColor or C.red, Enum.Material.SmoothPlastic, { name = "ScooterBody", shadow = true, refl = 0.25 })
+	lb(-0.7, 2.95, 0, 2.7, 0.5, 1.35, Color3.fromRGB(52, 40, 34), Enum.Material.Fabric, { name = "ScooterSeat", shadow = true })
+	ball(m, x + 2.62 * math.cos(rad), 3.6, z - 2.62 * math.sin(rad), 0.75, 0.75, 0.75,
+		Color3.fromRGB(255, 240, 200), Enum.Material.Neon, { name = "Headlamp", query = false, noJitter = true })
+	lb(2.0, 4.35, 0, 0.28, 0.28, 2.5, C.steel, Enum.Material.Metal, { name = "Handlebar", query = false })
+	for _, s in ipairs({ -1, 1 }) do
+		local mx2 = x + 1.9 * math.cos(rad) + s * 1.45 * math.sin(rad)
+		local mz2 = z - 1.9 * math.sin(rad) + s * 1.45 * math.cos(rad)
+		P(m, Vector3.new(0.9, 0.12, 0.12), CFrame.new(mx2, 4.85, mz2) * CFrame.Angles(0, rad, math.rad(55 * s)),
+			C.steelDark, Enum.Material.Metal, { name = "MirrorStalk", query = false })
+		disc(m, mx2, 5.25, mz2, 0.72, 0.12, C.glass, Enum.Material.Glass, { name = "Mirror", query = false, refl = 0.6 })
+	end
+	lb(-3.1, 2.35, 0, 0.9, 0.25, 1.8, C.steelDark, Enum.Material.Metal, { name = "RearRack", query = false })
+	lb(-3.35, 4.05, 0, 2.9, 3.1, 2.9, C.red, Enum.Material.Fabric, { name = "HotBox", collide = true, shadow = true })
+	lb(-3.35, 5.68, 0, 3.05, 0.28, 3.05, Color3.fromRGB(140, 42, 34), Enum.Material.Fabric, { name = "HotBoxLid", query = false })
+	sign(m, x - 3.35 * math.cos(rad) + 1.52 * math.sin(rad), 4.05, z + 3.35 * math.sin(rad) + 1.52 * math.cos(rad),
+		2.2, 1.4, yawDeg + 90, "PIZZA", "HOT & FAST", C.cream, C.red)
+	lb(0.6, 0.55, 0.85, 0.16, 1.1, 0.16, C.steelDark, Enum.Material.Metal, { name = "Kickstand", query = false })
+	-- ROUND 6 scooter interior/livery wave: pillion pad + pegs + grab
+	-- rail (passenger flag OFF default -- hot box crowds it), checker
+	-- livery band, leg-shield badge, exhaust, plate, helmet on rack.
+	lb(-2.05, 3.32, 0, 1.15, 0.42, 1.25, Color3.fromRGB(66, 50, 40),
+		Enum.Material.Fabric, { name = "R6Pillion", shadow = true })
+	for _, s2 in ipairs({ -1, 1 }) do
+		lb(-1.85, 1.55, s2 * 1.0, 0.85, 0.18, 0.42, C.steelDark,
+			Enum.Material.Metal, { name = "R6PassengerPeg", query = false })
+		lb(-0.5, 1.78, s2 * 0.82, 3.5, 0.34, 0.1, C.cream,
+			Enum.Material.SmoothPlastic, { name = "R6LiveryBand", query = false })
+		for k = 0, 4 do
+			lb(-1.9 + k * 0.72, 1.78, s2 * 0.89, 0.34, 0.34, 0.06,
+				k % 2 == 0 and C.red or C.green, Enum.Material.SmoothPlastic,
+				{ name = "R6Checker", query = false })
+		end
+	end
+	lb(-2.62, 3.95, 0, 0.18, 0.18, 1.7, C.steel, Enum.Material.Metal,
+		{ name = "R6GrabRail", query = false })
+	disc(m, x + 2.55 * math.cos(rad), 3.15, z - 2.55 * math.sin(rad), 0.85, 0.14,
+		C.cream, Enum.Material.SmoothPlastic, { name = "R6Badge", query = false })
+	lb(-3.35, 1.55, 0, 1.7, 0.55, 0.1, C.white, Enum.Material.SmoothPlastic,
+		{ name = "R6Plate", query = false })
+	P(m, Vector3.new(2.0, 0.42, 0.42),
+		CFrame.new(x - 1.6 * math.cos(rad) + 0.75 * math.sin(rad), 0.72,
+			z + 1.6 * math.sin(rad) + 0.75 * math.cos(rad))
+			* CFrame.Angles(0, rad, math.rad(90)),
+		C.steel, Enum.Material.Metal,
+		{ name = "R6Exhaust", shape = Enum.PartType.Cylinder, query = false })
+	ball(m, x - 2.45 * math.cos(rad), 4.15, z + 2.45 * math.sin(rad), 1.05, 0.95, 1.05,
+		C.red, Enum.Material.SmoothPlastic, { name = "R6Helmet", query = false, refl = 0.3 })
+	return m
+end
+local checkGoalsRef, saveDataRef, celebrateNpcsRef
+
+---------------------------------------------------------------- DELIVERY MINI-LOOP (round 5)
+-- Drive the hub scooter to the glowing drop ring, stop inside it, get
+-- paid, next drop appears. Hub-only, capped per day (persisted), pay
+-- scales with the scooter upgrade. Never touches shift state: you
+-- cannot enter while on a shift, and taking a shift while driving is
+-- refused, so the loop cannot break a shift.
+local DELIVERY_SPOTS = {
+	{ x = -86, z = 66, label = "the Nonna's sign" },
+	{ x = 96, z = 62, label = "the east parking row" },
+	{ x = -112, z = 30, label = "the west patio" },
+	{ x = 112, z = -6, label = "the east scooters" },
+	{ x = -96, z = -66, label = "the back alley" },
+	{ x = 88, z = -72, label = "the rear delivery door" },
+	{ x = 0, z = 84, label = "the street curb" },
+	{ x = -58, z = 48, label = "the patio umbrellas" },
+}
+local deliveryRing = nil
+local function deliveryDay() return math.floor(os.time() / 86400) end
+local function deliveryLeft(pd)
+	if pd.data.deliveryDay ~= deliveryDay() then return CONFIG.DeliveryDailyCap end
+	return math.max(0, CONFIG.DeliveryDailyCap - (pd.data.deliveriesToday or 0))
+end
+local function showDeliveryRing(spot)
+	if not deliveryRing then
+		local m = model(worldRoot, "DeliveryRing")
+		local ring = disc(m, 0, 0.45, 0, 9, 0.3, Color3.fromRGB(255, 190, 70),
+			Enum.Material.Neon, { name = "DeliveryRingDisc", query = false, noJitter = true })
+		ring.Transparency = 0.45
+		local beam = P(m, Vector3.new(26, 0.8, 0.8), CFrame.new(0, 13, 0)
+			* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 190, 70),
+			Enum.Material.Neon, { name = "DeliveryBeam", shape = Enum.PartType.Cylinder,
+				query = false, noJitter = true })
+		beam.Transparency = 0.65
+		local pin = ball(m, 0, 8.5, 0, 2.2, 2.8, 2.2, Color3.fromRGB(255, 170, 50),
+			Enum.Material.Neon, { name = "DeliveryPin", query = false, noJitter = true })
+		pin.Transparency = 0.25
+		deliveryRing = m
+	end
+	for _, part in ipairs(deliveryRing:GetDescendants()) do
+		if part:IsA("BasePart") and spot then
+			part.CFrame = CFrame.new(spot.x, part.Position.Y, spot.z)
+				* (part.CFrame - part.CFrame.Position)
+		end
+	end
+	if deliveryRing then
+		deliveryRing.Parent = spot and worldRoot or nil
+	end
+end
+local function assignDelivery(player, e)
+	local pd = playerData[player]
+	if not pd then return end
+	if deliveryLeft(pd) <= 0 then
+		e.delivery = nil
+		showDeliveryRing(nil)
+		toast(player, "Delivery board is done for today ("
+			.. CONFIG.DeliveryDailyCap .. " runs) -- shifts pay the real money.")
+		return
+	end
+	local spot
+	for _ = 1, 8 do
+		spot = DELIVERY_SPOTS[math.random(#DELIVERY_SPOTS)]
+		local dx, dz = spot.x - e.pos.X, spot.z - e.pos.Z
+		if dx * dx + dz * dz > 900 then break end -- at least 30 studs away
+	end
+	e.delivery = spot
+	showDeliveryRing(spot)
+	toast(player, "Delivery up! Ride to " .. spot.label
+		.. " and stop in the gold ring. (" .. deliveryLeft(pd) .. " runs left today)")
+	if sendState then sendState(player) end
+end
+local function deliveryStep(e, dt)
+	local player = e.driver
+	if not player or not e.delivery then return end
+	local pd = playerData[player]
+	if not pd then return end
+	local dx, dz = e.delivery.x - e.pos.X, e.delivery.z - e.pos.Z
+	if dx * dx + dz * dz <= 81 and math.abs(e.speed) < 3 then
+		if pd.data.deliveryDay ~= deliveryDay() then
+			pd.data.deliveryDay = deliveryDay()
+			pd.data.deliveriesToday = 0
+		end
+		if (pd.data.deliveriesToday or 0) >= CONFIG.DeliveryDailyCap then
+			e.delivery = nil; showDeliveryRing(nil); return
+		end
+		pd.data.deliveriesToday += 1
+		pd.data.deliveries = (pd.data.deliveries or 0) + 1
+		local pay = CONFIG.DeliveryBasePay + (pd.data.upgrades.scooter or 0) * 6
+		pd.data.coins += pay
+		if checkGoalsRef then checkGoalsRef(player) end
+		saveDataRef(player)
+		toast(player, string.format("Delivered hot! +%d coins (%d runs left today)",
+			pay, deliveryLeft(pd)))
+		celebrateNpcsRef(nil, 2, { customer = true })
+		e.delivery = nil
+		assignDelivery(player, e)
+	end
+end
+-- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
+-- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
+-- every world part is anchored and the hub is flat, so Heartbeat moves
+-- the anchored model on a capped-speed bicycle model. No flipping, no
+-- falling through slabs, headless-harness verifiable (enter ->
+-- DriveInput -> displacement -> exit). Driver HRP anchored in the seat
+-- and re-seated every step; exit unanchors beside the vehicle.
+-- Collision = overlap query vs collidable scenery (low curbs/pads pass
+-- under, cones knock-through, NPCs/players block). Bounds clamp inside
+-- the hub so it can never reach a private site or break teleports.
+do
+	local KNOCK_THROUGH = { WorkCone = true, TrafficCone = true, Cone = true }
+	local function originCF(e)
+		return CFrame.new(e.pos) * CFrame.Angles(0, e.yaw, 0)
+			* CFrame.Angles(e.pitch or 0, 0, e.roll or 0)
+	end
+	local function applyTransform(e)
+		local origin = originCF(e)
+		for _, rec in ipairs(e.parts) do
+			if rec.part.Parent then rec.part.CFrame = origin * rec.localCF end
+		end
+		for _, rec in ipairs(e.wheels) do
+			if rec.part.Parent then
+				rec.part.CFrame = origin * rec.localCF
+					* CFrame.Angles(0, rec.front and -(e.steerVis or 0) or 0, 0)
+					* CFrame.Angles(e.spin or 0, 0, 0)
+			end
+		end
+		for _, occ in ipairs({ { e.driver, e.seat }, { e.passenger, e.passengerSeat } }) do
+			local who, seatPos = occ[1], occ[2]
+			local root = who and seatPos and who.Character
+				and who.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				root.CFrame = origin * CFrame.new(seatPos.X, seatPos.Y, seatPos.Z)
+					* CFrame.Angles(0, e.seatYaw, 0)
+			end
+		end
+	end
+	VEH.applyTransform = applyTransform
+	-- Headless stub returns {} (no physics): harness displacement is
+	-- unobstructed and audits the drive corridor geometrically.
+	local function blockedAt(e, pos, yaw, sizeOverride)
+		local ok, parts = pcall(function()
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local excl = { e.model }
+			if e.driver and e.driver.Character then
+				table.insert(excl, e.driver.Character)
+			end
+			if e.passenger and e.passenger.Character then
+				table.insert(excl, e.passenger.Character)
+			end
+			params.FilterDescendantsInstances = excl
+			pcall(function() params.RespectCanCollide = true end)
+			local cf = CFrame.new(pos.X, 3, pos.Z) * CFrame.Angles(0, yaw, 0)
+			return Workspace:GetPartBoundsInBox(cf,
+				sizeOverride or Vector3.new(e.halfX * 2, 6, e.halfZ * 2), params)
+		end)
+		if not ok or type(parts) ~= "table" then return false end
+		for _, part in ipairs(parts) do
+			if part:IsA("BasePart") and not KNOCK_THROUGH[part.Name]
+				and (part.Transparency or 0) < 0.55 then
+				local top = part.Position.Y + part.Size.Y / 2
+				local bottom = part.Position.Y - part.Size.Y / 2
+				if top > 1.7 and bottom < 8.4 then
+					if part.CanCollide then return true end
+					local node, depth = part.Parent, 0
+					while node and depth < 4 do
+						local nm = node.Name or ""
+						if string.sub(nm, 1, 4) == "NPC_" or nm == "NPC"
+							or nm == "Person" or nm == "Customer"
+							or nm == "Shopkeeper" or nm == "Walker"
+							or nm == "Homeowner" then
+							return true -- never drive through people
+						end
+						node, depth = node.Parent, depth + 1
+					end
+				end
+			end
+		end
+		return false
+	end
+	VEH.blockedAt = blockedAt
+	-- ROUND 6: passenger + auto-return, both flag-gated. Attribute
+	-- override wins so a playtest can flip without editing CONFIG.
+	local function vehFlag(name, fallback)
+		local o = Workspace:GetAttribute(name)
+		if type(o) == "boolean" then return o end
+		return fallback == true
+	end
+	local function passengerEnabled(e)
+		return vehFlag("VehiclePassenger", e.passengerEnabled)
+	end
+	local function autoReturnEnabled(e)
+		return vehFlag("VehicleAutoReturn", e.autoReturnEnabled)
+	end
+	local function promptText(e)
+		if e.prompt then
+			e.prompt.ActionText = e.driver and ("Exit " .. e.kind) or ("Drive " .. e.kind)
+			e.prompt.ObjectText = e.driver
+				and (e.label .. " - " .. e.driver.Name .. " driving")
+				or (e.label .. " - hold E to drive")
+		end
+		if e.passengerPrompt then
+			e.passengerPrompt.ActionText = e.passenger
+				and ("Exit " .. e.kind) or "Ride shotgun"
+			e.passengerPrompt.ObjectText = e.passenger
+				and (e.label .. " - " .. e.passenger.Name .. " riding")
+				or (passengerEnabled(e)
+					and (e.label .. " - hold E to ride")
+					or (e.label .. " - passenger seat off"))
+		end
+	end
+	function VEH.register(model, pos, yaw, opts)
+		opts = opts or {}
+		local e = {
+			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
+			homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
+			speed = 0, steerVis = 0, spin = 0, pitch = 0, roll = 0,
+			throttle = 0, steer = 0, brake = false, driver = nil,
+			bounds = opts.bounds, kind = opts.kind or "vehicle",
+			label = opts.label or "Vehicle",
+			seat = opts.seat or Vector3.new(0, 4, 0),
+			seatYaw = opts.seatYaw or math.pi,
+			fwdOff = opts.fwdOff or 0,
+			halfX = opts.halfX or 3, halfZ = opts.halfZ or 6,
+			maxF = opts.maxF or 32, maxR = opts.maxR or 12,
+			accel = opts.accel or 24, turn = opts.turn or 1.0,
+			wheelNames = opts.wheelNames or {},
+			passenger = nil, passengerSeat = opts.passengerSeat,
+			passengerEnabled = opts.passengerEnabled,
+			autoReturnEnabled = opts.autoReturnEnabled,
+			autoReturnSeconds = opts.autoReturnSeconds or 90,
+			emptySince = nil,
+			canEnter = opts.canEnter, onEnter = opts.onEnter,
+			onExit = opts.onExit, onStep = opts.onStep,
+			extra = opts.extra,
+			parts = {}, wheels = {}, lastInputAt = 0, stateAcc = 0,
+			blockedToastAt = 0,
+		}
+		local inv = (CFrame.new(pos) * CFrame.Angles(0, yaw, 0)):Inverse()
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local localCF = inv * part.CFrame
+				if e.wheelNames[part.Name] then
+					table.insert(e.wheels, { part = part, localCF = localCF,
+						front = e.wheelNames[part.Name] == "front"
+							or (e.wheelNames[part.Name] == true
+								and localCF.Position.Z > 0) })
+				else
+					table.insert(e.parts, { part = part, localCF = localCF })
+				end
+			end
+		end
+		local anchorLocal = opts.anchor or Vector3.new(-(e.halfX + 1), 3, 0)
+		local anchor = P(model, Vector3.new(1, 1, 1),
+			CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+				* CFrame.new(anchorLocal.X, anchorLocal.Y, anchorLocal.Z),
+			C.white, Enum.Material.SmoothPlastic,
+			{ name = "VehiclePromptAnchor", transp = 1, query = false })
+		table.insert(e.parts, { part = anchor, localCF = CFrame.new(
+			anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
+		e.anchor = anchor
+		e.prompt = addPrompt(anchor, "Drive " .. e.kind,
+			e.label .. " - hold E to drive",
+			function(player) VEH.toggle(player, e) end, 0.45)
+		if e.passengerSeat then
+			local pLocal = opts.passengerAnchor or Vector3.new(e.halfX + 1, 3, 0)
+			local pAnchor = P(model, Vector3.new(1, 1, 1),
+				CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+					* CFrame.new(pLocal.X, pLocal.Y, pLocal.Z),
+				C.white, Enum.Material.SmoothPlastic,
+				{ name = "PassengerPromptAnchor", transp = 1, query = false })
+			table.insert(e.parts, { part = pAnchor, localCF = CFrame.new(
+				pLocal.X, pLocal.Y, pLocal.Z) })
+			e.passengerAnchorPart = pAnchor
+			e.passengerPrompt = addPrompt(pAnchor, "Ride shotgun",
+				e.label .. " - hold E to ride",
+				function(player) VEH.togglePassenger(player, e) end, 0.45)
+		end
+		promptText(e)
+		pcall(function() model:SetAttribute("DriveableVehicle", true) end)
+		table.insert(VEH.list, e)
+		return e
+	end
+	function VEH.enter(player, e)
+		if e.dead or not e.model or not e.model.Parent then return false end
+		if VEH.byPlayer[player] then
+			if toast then toast(player, "You are already driving -- exit first (hold E / EXIT).") end
+			return false
+		end
+		if e.driver then
+			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+			return false
+		end
+		if e.canEnter and not e.canEnter(player, e) then return false end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		if (root.Position - e.pos).Magnitude > 20 then
+			if toast then toast(player, "Get closer to the " .. e.kind .. " to drive.") end
+			return false
+		end
+		if math.abs(e.speed) > 2 then
+			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop first.") end
+			return false
+		end
+		e.driver = player
+		e.emptySince = nil
+		VEH.byPlayer[player] = e
+		e.throttle, e.steer, e.brake = 0, 0, false
+		e.lastInputAt = os.clock()
+		pcall(function() hum:UnequipTools() end)
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			e.diedConn = hum.Died:Connect(function()
+				VEH.exit(player, false, true)
+			end)
+		end
+		promptText(e)
+		applyTransform(e)
+		if toast then
+			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
+				.. "hold E or EXIT to get out.")
+		end
+		if e.onEnter then e.onEnter(player, e) end
+		if sendState then sendState(player) end
+		return true
+	end
+	function VEH.exit(player, place, force)
+		local e = VEH.byPlayer[player]
+		if not e then return false end
+		if not force and math.abs(e.speed) > 6 then
+			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			return false
+		end
+		VEH.byPlayer[player] = nil
+		if e.driver == player then e.driver = nil end
+		if e.passenger == player then e.passenger = nil end
+		if not e.driver and not e.passenger then e.emptySince = os.clock() end
+		e.throttle, e.steer, e.brake = 0, 0, false
+		if e.diedConn then
+			pcall(function() e.diedConn:Disconnect() end)
+			e.diedConn = nil
+		end
+		if e.passengerDiedConn and e.passenger == player then
+			pcall(function() e.passengerDiedConn:Disconnect() end)
+			e.passengerDiedConn = nil
+		end
+		promptText(e)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function() hum.WalkSpeed = 16 end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			local cy, sy = math.cos(e.yaw), math.sin(e.yaw)
+			local dx, dz = e.halfX + 2.2, e.halfZ + 2.2
+			for _, off in ipairs({ { -dx, 0 }, { dx, 0 }, { 0, -dz }, { 0, dz } }) do
+				local wx = e.pos.X + off[1] * cy + off[2] * sy
+				local wz = e.pos.Z - off[1] * sy + off[2] * cy
+				local b = e.bounds
+				local inBounds = not b or (wx > b[1] + 1.5 and wx < b[3] - 1.5
+					and wz > b[2] + 1.5 and wz < b[4] - 1.5)
+				if inBounds and not blockedAt(e, Vector3.new(wx, 0, wz),
+					e.yaw, Vector3.new(2.4, 5, 2.4)) then
+					root.CFrame = CFrame.new(wx, 3.2, wz)
+						* CFrame.Angles(0, e.yaw + math.pi, 0)
+					pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+					pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+					break
+				end
+			end
+		end
+		applyTransform(e)
+		if e.onExit then e.onExit(player, e) end
+		if sendState then sendState(player) end
+		return true
+	end
+	function VEH.enterPassenger(player, e)
+		if e.dead or not e.model or not e.model.Parent then return false end
+		if not passengerEnabled(e) then
+			if toast then toast(player, "Passenger seat is off on this "
+				.. e.kind .. " for now (CONFIG.Vehicle.PassengerEnabled).") end
+			return false
+		end
+		if VEH.byPlayer[player] then
+			if toast then toast(player, "You are already in a vehicle -- exit first (hold E / EXIT).") end
+			return false
+		end
+		if e.passenger then
+			if toast then toast(player, e.passenger.Name .. " is already riding shotgun.") end
+			return false
+		end
+		if e.canEnter and not e.canEnter(player, e) then return false end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		if (root.Position - e.pos).Magnitude > 20 then
+			if toast then toast(player, "Get closer to the " .. e.kind .. " to ride.") end
+			return false
+		end
+		if math.abs(e.speed) > 2 then
+			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop before hopping in.") end
+			return false
+		end
+		e.passenger = player
+		e.emptySince = nil
+		VEH.byPlayer[player] = e
+		pcall(function() hum:UnequipTools() end)
+		pcall(function() hum.Sit = true end)
+		pcall(function() hum.AutoRotate = false end)
+		pcall(function() hum.WalkSpeed = 0 end)
+		root.Anchored = true
+		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			e.passengerDiedConn = hum.Died:Connect(function()
+				VEH.exitPassenger(player, false, true)
+			end)
+		end
+		promptText(e)
+		applyTransform(e)
+		if toast then
+			toast(player, e.driver and ("Riding shotgun with " .. e.driver.Name
+				.. " -- hold E or EXIT to hop out.")
+				or "Shotgun claimed -- waiting on a driver. Hold E or EXIT to hop out.")
+		end
+		if sendState then sendState(player) end
+		if e.driver and sendState then sendState(e.driver) end
+		return true
+	end
+	function VEH.exitPassenger(player, place, force)
+		local e = VEH.byPlayer[player]
+		if not e or e.passenger ~= player then return false end
+		if not force and math.abs(e.speed) > 6 then
+			if toast then toast(player, "Wait for a stop first, then hop out.") end
+			return false
+		end
+		if e.passengerDiedConn then
+			pcall(function() e.passengerDiedConn:Disconnect() end)
+			e.passengerDiedConn = nil
+		end
+		-- reuse driver-exit placement/unanchor, passenger-aware above
+		local ok = VEH.exit(player, place, force)
+		if ok and e.driver and sendState then sendState(e.driver) end
+		return ok
+	end
+	function VEH.togglePassenger(player, e)
+		if e.passenger == player then
+			VEH.exitPassenger(player, true, false)
+		elseif e.driver == player then
+			if toast then toast(player, "You are driving -- passenger prompt is for your rider.") end
+		else
+			VEH.enterPassenger(player, e)
+		end
+	end
+	function VEH.toggle(player, e)
+		if e.driver == player then
+			VEH.exit(player, true, false)
+		elseif e.driver then
+			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+		else
+			VEH.enter(player, e)
+		end
+	end
+	function VEH.stateFor(player)
+		local e = VEH.byPlayer[player] or VEH.list[1]
+		if not e then return nil end
+		local out = { x = e.pos.X, z = e.pos.Z, kind = e.kind,
+			driving = e.driver == player,
+			passenger = e.passenger == player,
+			passengerName = e.passenger and e.passenger.Name or nil,
+			driverName = e.driver and e.driver.Name or nil,
+			passengerEnabled = passengerEnabled(e),
+			autoReturnEnabled = autoReturnEnabled(e),
+			autoReturnSeconds = e.autoReturnSeconds,
+			homeX = e.homePos.X, homeZ = e.homePos.Z,
+			speed = math.floor(math.abs(e.speed) * 10 + 0.5) / 10,
+			yaw = e.yaw + e.fwdOff }
+		if e.extra then
+			local x = e.extra(player, e)
+			if type(x) == "table" then
+				for k, v in pairs(x) do out[k] = v end
+			end
+		end
+		return out
+	end
+	local BRAKE, REV_ACCEL, DRAG = 52, 16, 9
+	local function step(e, dt)
+		if e.dead then return end
+		if e.driver then
+			local char = e.driver.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not root or not hum or hum.Health <= 0 then
+				VEH.exit(e.driver, false, true)
+				return
+			end
+			if os.clock() - e.lastInputAt > 0.7 then
+				e.throttle, e.steer, e.brake = 0, 0, false -- input died: coast
+			end
+		else
+			e.throttle, e.steer, e.brake = 0, 0, false
+		end
+		local prevSpeed = e.speed
+		if e.brake then
+			local dec = BRAKE * dt
+			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
+				or math.min(0, e.speed + dec)
+		elseif e.throttle > 0 then
+			local rate = e.speed < 0 and BRAKE or e.accel
+			e.speed = math.min(e.maxF, e.speed + rate * e.throttle * dt)
+		elseif e.throttle < 0 then
+			if e.speed > 0.5 then
+				e.speed = math.max(0, e.speed - BRAKE * -e.throttle * dt)
+			else
+				e.speed = math.max(-e.maxR,
+					e.speed + REV_ACCEL * e.throttle * dt)
+			end
+		else
+			local dec = DRAG * dt
+			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
+				or math.min(0, e.speed + dec)
+			if math.abs(e.speed) < 0.15 then e.speed = 0 end
+		end
+		local steerTarget = e.steer * 0.52
+		e.steerVis += (steerTarget - e.steerVis) * math.clamp(dt * 8, 0, 1)
+		if e.speed ~= 0 then
+			local effSteer = e.steerVis / 0.52
+			local turnFactor = math.clamp(math.abs(e.speed) / 9, 0, 1)
+				* (1 - 0.42 * math.clamp(math.abs(e.speed) / e.max

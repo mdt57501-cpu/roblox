@@ -1,0 +1,1532 @@
+F, 0, 1))
+			local yawDelta = -effSteer * e.turn * turnFactor
+				* (e.speed >= 0 and 1 or -1) * dt
+			local candYaw = e.yaw + yawDelta
+			local fa = candYaw + e.fwdOff
+			local fwd = Vector3.new(math.sin(fa), 0, math.cos(fa))
+			local candPos = e.pos + fwd * (e.speed * dt)
+			local b = e.bounds
+			if b then
+				local hx = math.abs(math.sin(candYaw)) * e.halfZ
+					+ math.abs(math.cos(candYaw)) * e.halfX + 0.4
+				local hz = math.abs(math.cos(candYaw)) * e.halfZ
+					+ math.abs(math.sin(candYaw)) * e.halfX + 0.4
+				candPos = Vector3.new(
+					math.clamp(candPos.X, b[1] + hx, b[3] - hx), 0,
+					math.clamp(candPos.Z, b[2] + hz, b[4] - hz))
+			end
+			if not blockedAt(e, e.pos, e.yaw) and blockedAt(e, candPos, candYaw) then
+				local oa = e.yaw + e.fwdOff
+				local fwdOld = Vector3.new(math.sin(oa), 0, math.cos(oa))
+				local slidePos = e.pos + fwdOld * (e.speed * dt)
+				if b then
+					slidePos = Vector3.new(
+						math.clamp(slidePos.X, b[1] + 4, b[3] - 4), 0,
+						math.clamp(slidePos.Z, b[2] + 4, b[4] - 4))
+				end
+				if not blockedAt(e, slidePos, e.yaw) then
+					candPos, candYaw = slidePos, e.yaw
+				elseif not blockedAt(e, e.pos, candYaw) then
+					candPos = e.pos
+					e.speed *= 0.55
+				else
+					candPos, candYaw = e.pos, e.yaw
+					e.speed = 0
+					if e.driver and toast
+						and os.clock() - e.blockedToastAt > 4 then
+						e.blockedToastAt = os.clock()
+						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+					end
+				end
+			end
+			local moved = (candPos - e.pos).Magnitude
+				* (e.speed >= 0 and 1 or -1)
+			e.pos, e.yaw = candPos, candYaw
+			e.spin += moved / 1.4
+		end
+		local accel = (e.speed - prevSpeed) / math.max(dt, 0.001)
+		local pitchT = math.clamp(-accel * 0.0009, -0.035, 0.035)
+		local rollT = math.clamp((e.steerVis / 0.52)
+			* math.clamp(math.abs(e.speed) / e.maxF, 0, 1) * 0.045,
+			-0.05, 0.05)
+		local blend = math.clamp(dt * 6, 0, 1)
+		e.pitch += (pitchT - e.pitch) * blend
+		e.roll += (rollT - e.roll) * blend
+		applyTransform(e)
+		if e.onStep then e.onStep(e, dt) end
+		if e.passenger then
+			local pchar = e.passenger.Character
+			local proot = pchar and pchar:FindFirstChild("HumanoidRootPart")
+			local phum = pchar and pchar:FindFirstChildOfClass("Humanoid")
+			if not proot or not phum or phum.Health <= 0 then
+				VEH.exitPassenger(e.passenger, false, true)
+			end
+		end
+		if e.driver or e.passenger then
+			e.stateAcc += dt
+			if e.stateAcc >= 0.25 then
+				e.stateAcc = 0
+				if sendState and e.driver then sendState(e.driver) end
+				if sendState and e.passenger then sendState(e.passenger) end
+			end
+		end
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		dt = tonumber(dt) or 0.016
+		if dt <= 0 or dt ~= dt then dt = 0.016 end
+		if dt > 0.25 then dt = 0.25 end
+		local steps = math.max(1, math.ceil(dt / 0.034))
+		local sub = dt / steps
+		local snapshot = {}
+		for _, e in ipairs(VEH.list) do table.insert(snapshot, e) end
+		for _, e in ipairs(snapshot) do
+			if e.driver or e.passenger or e.speed ~= 0 then
+				for _ = 1, steps do step(e, sub) end
+			elseif autoReturnEnabled(e) and e.emptySince
+				and os.clock() - e.emptySince >= (e.autoReturnSeconds or 90)
+				and (e.pos - e.homePos).Magnitude > 3 then
+				-- ROUND 6 auto-return (flag OFF default): empty vehicle
+				-- left away from home teleports back to its bay. Never
+				-- with an occupant, never while rolling.
+				e.pos, e.yaw, e.speed = e.homePos, e.homeYaw, 0
+				e.throttle, e.steer, e.brake = 0, 0, false
+				e.emptySince = nil
+				applyTransform(e)
+				promptText(e)
+				if sendState then
+					for pl in pairs(playerData) do sendState(pl) end
+				end
+			end
+		end
+	end)
+	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		local e = VEH.byPlayer[player]
+		if not e then return end
+		if e.passenger == player then
+			-- passenger input can only hop out; never steer/throttle
+			if action == "exit" then VEH.exitPassenger(player, true, false) end
+			return
+		end
+		if action == "exit" then
+			VEH.exit(player, true, false)
+			return
+		end
+		-- spam bound: input state only, capped at ~30/sec
+		if os.clock() - (e.lastDriveAt or 0) < 0.03 then return end
+		e.lastDriveAt = os.clock()
+		throttle, steer = tonumber(throttle), tonumber(steer)
+		if not throttle or throttle ~= throttle then throttle = 0 end
+		if not steer or steer ~= steer then steer = 0 end
+		e.throttle = math.clamp(throttle, -1, 1)
+		e.steer = math.clamp(steer, -1, 1)
+		e.brake = brake == true
+		e.lastInputAt = os.clock()
+	end)
+end
+
+-- register helper used by buildHub for the driveable hub scooter
+local function registerScooter(m, x, z, yawDeg)
+	return VEH.register(m, Vector3.new(x, 0, z), math.rad(yawDeg or 0), {
+		kind = "scooter", label = "Delivery scooter",
+		bounds = { -136, -101, 136, 101 },
+		seat = Vector3.new(-0.7, 4.35, 0), seatYaw = -math.pi / 2,
+		passengerSeat = Vector3.new(-2.05, 4.7, 0),
+		passengerEnabled = CONFIG.Vehicle.PassengerEnabled,
+		autoReturnEnabled = CONFIG.Vehicle.AutoReturnEnabled,
+		autoReturnSeconds = CONFIG.Vehicle.AutoReturnSeconds,
+		fwdOff = math.pi / 2, -- scooter model faces local +X
+		anchor = Vector3.new(0, 3, 2.6),
+		passengerAnchor = Vector3.new(-2.2, 3, 2.6),
+		halfX = 1.7, halfZ = 4.8, maxF = 38, maxR = 12, accel = 30, turn = 1.25,
+		wheelNames = { ScooterWheel = true, WheelHub = true },
+		canEnter = function(player)
+			local pd = playerData[player]
+			if pd and pd.station then
+				toast(player, "Finish or leave the shift first -- scooter stays at the hub.")
+				return false
+			end
+			if queueIndex(player) then
+				toast(player, "You are in line for a station -- riding off would lose your spot.")
+				return false
+			end
+			return true
+		end,
+		onEnter = function(player, e) assignDelivery(player, e) end,
+		onExit = function(player, e)
+			e.delivery = nil
+			showDeliveryRing(nil)
+		end,
+		onStep = deliveryStep,
+		extra = function(player, e)
+			if e.driver == player and e.delivery then
+				local pd = playerData[player]
+				return { delivery = { x = e.delivery.x, z = e.delivery.z,
+					label = e.delivery.label,
+					left = pd and deliveryLeft(pd) or 0 } }
+			end
+			return nil
+		end,
+	})
+end
+
+local function shelfUnit(parent, x, z, yawDeg, seed)
+	local m = model(parent, "ShelfUnit")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	for _, s in ipairs({ -4.6, 4.6 }) do
+		lb(s, 4.4, 0, 0.35, 8.8, 2.6, C.steelDark, Enum.Material.Metal, { name = "ShelfUpright", collide = true, shadow = true })
+	end
+	local r = Random.new(seed or 9)
+	local crateCols = { C.terra, C.green, C.wood, Color3.fromRGB(196, 160, 90) }
+	for lvl = 0, 3 do
+		local y = 0.7 + lvl * 2.45
+		lb(0, y, 0, 9.6, 0.28, 2.7, C.wood, Enum.Material.Wood, { name = "ShelfBoard", shadow = true })
+		local lx = -3.9
+		while lx < 3.6 do
+			local w = r:NextNumber(1.7, 2.6)
+			local kind = r:NextInteger(1, 3)
+			if kind == 1 then
+				lb(lx + w / 2, y + 0.85, 0, w, 1.45, 2.2, crateCols[r:NextInteger(1, #crateCols)], Enum.Material.Wood, { name = "Crate", shadow = true })
+				for _ = 1, 5 do
+					local ox, oz = lx + w / 2 + r:NextNumber(-w / 3, w / 3), r:NextNumber(-0.7, 0.7)
+					local wx = x + ox * math.cos(rad) + oz * math.sin(rad)
+					local wz = z - ox * math.sin(rad) + oz * math.cos(rad)
+					ball(m, wx, y + 1.7, wz, 0.62, 0.58, 0.62,
+						({ Color3.fromRGB(196, 62, 44), Color3.fromRGB(88, 140, 66), Color3.fromRGB(232, 190, 72) })[r:NextInteger(1, 3)],
+						Enum.Material.SmoothPlastic, { name = "Produce", query = false })
+				end
+			elseif kind == 2 then
+				local wx = x + (lx + w / 2) * math.cos(rad); local wz = z - (lx + w / 2) * math.sin(rad)
+				ball(m, wx, y + 0.95, wz, w, 1.7, 2.0, Color3.fromRGB(232, 222, 198), Enum.Material.Fabric, { name = "FlourSack", shadow = true })
+				lb(lx + w / 2, y + 1.55, 0, w * 0.7, 0.3, 0.2, C.red, Enum.Material.Fabric, { name = "SackLabel", query = false })
+			else
+				for j = 0, 2 do
+					local ox = lx + 0.45 + j * 0.85
+					local wx = x + ox * math.cos(rad); local wz = z - ox * math.sin(rad)
+					P(m, Vector3.new(1.15, 0.68, 0.68), CFrame.new(wx, y + 0.75, wz) * CFrame.Angles(0, 0, math.rad(90)),
+						({ Color3.fromRGB(180, 60, 40), Color3.fromRGB(120, 140, 70), Color3.fromRGB(220, 190, 120) })[j + 1],
+						Enum.Material.Glass, { name = "Jar", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+					disc(m, wx, y + 1.38, wz, 0.6, 0.14, C.brass, Enum.Material.Metal, { name = "JarLid", query = false })
+				end
+			end
+			lx += w + 0.35
+		end
+	end
+	return m
+end
+
+local function windowWall(parent, x, z, len, yawDeg, yBase)
+	local m = model(parent, "WindowWall")
+	local rad = math.rad(yawDeg or 0)
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, o)
+		local wx = x + lx * math.cos(rad) + lz * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + lz * math.cos(rad)
+		return box(m, wx, yBase + ly, wz, sx, sy, sz, col, mat, yawDeg, o)
+	end
+	lb(0, 1.1, 0, len, 2.2, 1.1, C.brick, Enum.Material.Brick, { name = "WindowSillWall", collide = true, shadow = true })
+	lb(0, 2.35, 0, len + 0.4, 0.35, 1.5, C.creamDark, Enum.Material.Concrete, { name = "SillCap", query = false })
+	lb(0, 10.6, 0, len, 3.4, 1.1, C.cream, Enum.Material.Concrete, { name = "HeaderWall", collide = true, shadow = true })
+	lb(0, 6.1, 0, len, 7.0, 0.18, C.glass, Enum.Material.Glass, { name = "Glass", collide = true, transp = 0.32, refl = 0.45 })
+	lb(0, 8.15, 0.12, len, 0.4, 0.3, C.woodDark, Enum.Material.Wood, { name = "Transom", query = false })
+	local n = math.floor(len / 7)
+	for i = 0, n do
+		lb(-len / 2 + i * (len / n), 6.1, 0.1, 0.45, 7.0, 0.34, C.woodDark, Enum.Material.Wood, { name = "Mullion", shadow = true })
+	end
+	for i = 1, n do
+		lb(-len / 2 + (i - 0.5) * (len / n), 7.6, -0.55, len / n - 1.2, 0.5, 0.1,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, { name = "WindowGlow", query = false, transp = 0.35, noJitter = true })
+	end
+	return m
+end
+local function awning(parent, x, y, z, len, yawDeg)
+	local m = model(parent, "Awning")
+	local rad = math.rad(yawDeg or 0)
+	local stripes = math.floor(len / 3.2)
+	for i = 0, stripes - 1 do
+		local lx = -len / 2 + (i + 0.5) * (len / stripes)
+		local wx = x + lx * math.cos(rad) + 2.6 * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + 2.6 * math.cos(rad)
+		P(m, Vector3.new(len / stripes - 0.08, 0.22, 5.6),
+			CFrame.new(wx, y, wz) * CFrame.Angles(math.rad(24), rad, 0),
+			i % 2 == 0 and C.red or C.cream, Enum.Material.Fabric, { name = "AwningStripe", shadow = true })
+	end
+	for i = 0, stripes * 2 - 1 do
+		local lx = -len / 2 + (i + 0.5) * (len / (stripes * 2))
+		local wx = x + lx * math.cos(rad) + 5.05 * math.sin(rad)
+		local wz = z - lx * math.sin(rad) + 5.05 * math.cos(rad)
+		ball(m, wx, y - 1.55, wz, 1.55, 1.1, 0.3, i % 2 == 0 and C.red or C.cream,
+			Enum.Material.Fabric, { name = "ValanceScallop", query = false })
+	end
+	return m
+end
+local function tree(parent, x, z, scale)
+	-- DEEP ROUND modeled tree: root flares, tapered ridged trunk,
+	-- 5 two-segment branches, 3 flattened canopy layers + fringe.
+	local m = model(parent, "Tree"); scale = scale or 1
+	local bark, barkHi = Color3.fromRGB(96, 68, 44), Color3.fromRGB(128, 92, 58)
+	local function beam(x1,y1,z1,x2,y2,z2,thick,col,name)
+		local a,b = Vector3.new(x1,y1,z1), Vector3.new(x2,y2,z2)
+		P(m, Vector3.new(thick,thick,(b-a).Magnitude), CFrame.lookAt((a+b)/2,b),
+			col, Enum.Material.Wood, { name = name or "Branch", query = false, shadow = false })
+	end
+	disc(m, x, 0.14, z, 5.6 * scale, 0.26, Color3.fromRGB(84, 62, 42), Enum.Material.Ground, { name = "Mulch", query = false })
+	for i = 1, 8 do local a = i / 8 * math.pi * 2
+		ball(m, x + math.cos(a) * 2.65 * scale, 0.3, z + math.sin(a) * 2.65 * scale,
+			0.85 * scale, 0.5 * scale, 0.65 * scale, Color3.fromRGB(196,188,172),
+			Enum.Material.Slate, { name = "MulchStone", query = false })
+	end
+	for i = 1, 5 do local a = i / 5 * math.pi * 2 + 0.4
+		beam(x, 1.1 * scale, z, x + math.cos(a) * 2.1 * scale, 0.12, z + math.sin(a) * 2.1 * scale, 0.6 * scale, bark, "Root")
+	end
+	P(m, Vector3.new(3.4 * scale, 2.0 * scale, 2.0 * scale),
+		CFrame.new(x, 1.7 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		bark, Enum.Material.Wood, { name = "Trunk", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(3.6 * scale, 1.45 * scale, 1.45 * scale),
+		CFrame.new(x + 0.2 * scale, 4.9 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		barkHi, Enum.Material.Wood, { name = "TrunkMid", shape = Enum.PartType.Cylinder, query = false, shadow = false })
+	P(m, Vector3.new(3.2 * scale, 1.0 * scale, 1.0 * scale),
+		CFrame.new(x + 0.45 * scale, 7.8 * scale, z) * CFrame.Angles(0, 0, math.rad(90)),
+		bark, Enum.Material.Wood, { name = "TrunkTop", shape = Enum.PartType.Cylinder, query = false, shadow = false })
+	for i = 1, 6 do local a = i / 6 * math.pi * 2
+		box(m, x + math.cos(a) * 0.92 * scale, 3.4 * scale, z + math.sin(a) * 0.92 * scale,
+			0.3 * scale, 5.6 * scale, 0.3 * scale, i % 2 == 0 and barkHi or Color3.fromRGB(76,52,34),
+			Enum.Material.Wood, math.deg(a), { name = "BarkRidge", query = false })
+	end
+	local r = Random.new(math.floor(x * 5 + z * 11))
+	local tips = {}
+	for i = 1, 5 do
+		local a = i / 5 * math.pi * 2 + r:NextNumber(-0.3, 0.3)
+		local mx, my, mz = x + 0.4 * scale + math.cos(a) * 2.3 * scale, (8.8 + (i % 2)) * scale, z + math.sin(a) * 2.3 * scale
+		local tx, ty, tz = x + 0.4 * scale + math.cos(a) * 4.2 * scale, (10.8 + (i % 3) * 0.8) * scale, z + math.sin(a) * 4.2 * scale
+		beam(x + 0.35 * scale, 7.4 * scale, z, mx, my, mz, 0.52 * scale, bark)
+		beam(mx, my, mz, tx, ty, tz, 0.3 * scale, barkHi, "BranchTip")
+		tips[i] = { tx, ty, tz }
+	end
+	beam(x + 0.45 * scale, 8.8 * scale, z, x + 0.75 * scale, 12.6 * scale, z, 0.34 * scale, bark, "Leader")
+	local leafDark = Color3.fromRGB(44, 128, 58)
+	ball(m, x + 0.4 * scale, 10.4 * scale, z, 9.8 * scale, 3.5 * scale, 9.8 * scale, leafDark, Enum.Material.Grass, { name = "CanopyUnder", query = false, shadow = true })
+	ball(m, x + 0.1 * scale, 11.9 * scale, z - 0.3 * scale, 8.8 * scale, 3.9 * scale, 8.8 * scale, C.leaf, Enum.Material.Grass, { name = "CanopyMid", query = false, shadow = true })
+	ball(m, x + 0.7 * scale, 13.4 * scale, z + 0.2 * scale, 6.4 * scale, 3.3 * scale, 6.4 * scale,
+		Color3.fromRGB(110, 196, 92), Enum.Material.Grass, { name = "CanopyTop", query = false, shadow = true })
+	for i, t in ipairs(tips) do
+		ball(m, t[1], t[2] + 0.7 * scale, t[3], 3.7 * scale, 2.3 * scale, 3.7 * scale,
+			i % 2 == 0 and C.leaf or Color3.fromRGB(110,196,92), Enum.Material.Grass, { name = "LeafCluster", query = false })
+		ball(m, t[1] * 0.92 + x * 0.08, t[2] - 0.5 * scale, t[3] * 0.92 + z * 0.08, 2.8 * scale, 1.8 * scale, 2.8 * scale,
+			leafDark, Enum.Material.Grass, { name = "LeafClusterLow", query = false })
+	end
+	return m
+end
+
+---------------------------------------------------------------- HUB
+
+-- SPAWN-FIX model density: street trees/lamps/benches/planters/parked
+-- car+neighbor storefronts (was flat beige plaza + empty horizon).
+local function spawnDensity(hub)
+	-- TEXTURE PASS: procedural surface detail readable at player distance
+	for i = 0, 11 do -- grass variation patches
+		box(hub, 0 - 55 + (i * 37) % 110, 0.16, 48 - 30 + (i * 23) % 60, 7 + (i % 3) * 3, 0.1, 5 + (i % 4) * 2,
+			i % 2 == 0 and Color3.fromRGB(96, 148, 74) or Color3.fromRGB(74, 128, 62), Enum.Material.Grass, i * 15, { name = "GrassPatch", query = false })
+	end
+	for i = 0, 9 do -- concrete cracks/stains on plaza
+		box(hub, 0 - 30 + (i * 17) % 60, 0.34, 48 + (i * 13) % 36, 3.5, 0.06, 0.28, Color3.fromRGB(92, 90, 86), Enum.Material.Concrete, i * 37, { name = "ConcreteCrack", query = false })
+		box(hub, 0 - 26 + (i * 19) % 52, 0.33, 48 + 4 + (i * 11) % 30, 2.6, 0.06, 1.8, Color3.fromRGB(128, 124, 116), Enum.Material.Concrete, i * 21, { name = "ConcreteStain", query = false })
+	end
+	for r = 0, 5 do -- brick mortar courses + offset joints on facade band
+		box(hub, 0, 2.2 + r * 1.35, 33.2, 64, 0.16, 0.18, Color3.fromRGB(216, 204, 188), Enum.Material.Concrete, 0, { name = "BrickMortar", query = false })
+		for j = 0, 7 do box(hub, 0 - 28 + j * 8 + (r % 2) * 4, 2.85 + r * 1.35, 33.2, 0.18, 1.2, 0.18, Color3.fromRGB(216, 204, 188), Enum.Material.Concrete, 0, { name = "BrickJoint", query = false }) end
+	end
+	for i = 0, 7 do -- wood plank walkway boards with grain strips
+		box(hub, 0 - 8.5 + (i % 2) * 17, 0.3, 48 + 6 + math.floor(i / 2) * 3.2, 6.4, 0.22, 2.9, i % 2 == 0 and Color3.fromRGB(150, 110, 72) or Color3.fromRGB(134, 96, 62), Enum.Material.WoodPlanks, 0, { name = "WalkPlank", query = false })
+		box(hub, 0 - 8.5 + (i % 2) * 17, 0.43, 48 + 6 + math.floor(i / 2) * 3.2, 5.6, 0.05, 0.3, Color3.fromRGB(104, 74, 46), Enum.Material.Wood, 0, { name = "WoodGrain", query = false })
+	end
+	for r = 0, 3 do -- roof shingle rows on facade awning band
+		box(hub, 0, 11.6 + r * 0.85, 33.2 + 1.2 - r * 0.55, 66, 0.22, 1.7, r % 2 == 0 and Color3.fromRGB(112, 72, 58) or Color3.fromRGB(96, 60, 48), Enum.Material.Slate, 0, { name = "RoofShingle", query = false })
+	end
+	for i = 0, 9 do -- metal panel seams (side wall / containers)
+		box(hub, 0 - 45 + i * 10, 4.5, 33.2 - 6, 0.22, 9, 0.22, Color3.fromRGB(90, 96, 102), Enum.Material.Metal, 0, { name = "MetalSeam", query = false })
+	end
+
+	local g = model(hub, "SpawnDensity")
+	tree(g, -30, 52, 1.05); tree(g, 30, 52, 1.05); tree(g, -52, 38, 1.2); tree(g, 52, 38, 1.2)
+	local function lamp2(x, z)
+		P(g, Vector3.new(10, 0.42, 0.42), CFrame.new(x, 5, z) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(56, 48, 44), Enum.Material.Metal, { name = "LampPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		box(g, x, 0.5, z, 1.6, 1, 1.6, Color3.fromRGB(140, 132, 120), Enum.Material.Concrete, 0, { name = "LampBase", collide = true })
+		ball(g, x, 10.4, z, 1.6, 1.3, 1.6, Color3.fromRGB(255, 228, 170), Enum.Material.Glass, { name = "LampGlobe", query = false })
+		box(g, x, 11.3, z, 2.1, 0.4, 2.1, Color3.fromRGB(56, 48, 44), Enum.Material.Metal, 0, { name = "LampCap", query = false })
+	end
+	lamp2(-16, 56); lamp2(16, 56); lamp2(-40, 46); lamp2(40, 46)
+	local function bench2(x, z, yaw)
+		for _, s in ipairs({ -2.4, 2.4 }) do box(g, x + s, 0.9, z, 0.35, 1.8, 1.9, Color3.fromRGB(56, 48, 44), Enum.Material.Metal, yaw, { name = "BenchEnd", collide = true }) end
+		for i = 0, 2 do box(g, x, 1.85, z + (i - 1) * 0.55, 6, 0.22, 0.44, Color3.fromRGB(156, 112, 70), Enum.Material.WoodPlanks, yaw, { name = "BenchSeat" }) end
+		for i = 0, 1 do box(g, x, 2.8 + i * 0.7, z - 0.95, 6, 0.5, 0.2, Color3.fromRGB(156, 112, 70), Enum.Material.WoodPlanks, yaw, { name = "BenchBack" }) end
+	end
+	bench2(-29, 57, 0); bench2(29, 57, 0) -- workb clear of stalls
+	for _, px in ipairs({ -10.5, 10.5 }) do for _, pz in ipairs({ 44, 52 }) do
+		box(g, px, 1.1, pz, 4.6, 2.2, 2.2, Color3.fromRGB(150, 84, 62), Enum.Material.Brick, 0, { name = "Planter", collide = true, shadow = true })
+		for i = 0, 4 do ball(g, px - 1.6 + i * 0.8, 2.7, pz, 1.15, 0.95, 1.15,
+			({ Color3.fromRGB(74, 138, 66), Color3.fromRGB(196, 110, 120), Color3.fromRGB(240, 210, 130) })[i % 3 + 1],
+			Enum.Material.Grass, { name = "PlanterFlower", query = false }) end
+	end end
+	for _, sx in ipairs({ -15, 15 }) do -- A-frame menu signs with posts/feet
+		box(g, sx, 2.6, 54, 4.2, 5.2, 0.35, Color3.fromRGB(58, 74, 58), Enum.Material.Wood, sx > 0 and -14 or 14, { name = "AFrameSign", collide = true, shadow = true })
+		box(g, sx, 5.5, 54, 4.6, 0.5, 1.1, Color3.fromRGB(120, 84, 56), Enum.Material.Wood, 0, { name = "AFrameTop", query = false })
+		sign(g, sx, 2.7, 54.35, 3.6, 4.4, 180, sx < 0 and "TODAY" or "SHIFTS", sx < 0 and "wood-fired" or "START inside", Color3.fromRGB(250, 243, 228), Color3.fromRGB(164, 52, 42))
+	end
+	for i = 0, 5 do box(g, -26 + (i % 3) * 2.7, 1.1 + math.floor(i / 3) * 2.2, 40, 2.5, 2.1, 2.5,
+		Color3.fromRGB(172, 134, 88), Enum.Material.WoodPlanks, i * 8, { name = "Crate", collide = i < 3, shadow = true }) end
+	-- parked car right (body/cabin/wheels/lights/bumpers)
+	local car = model(g, "ParkedCar")
+	box(car, 40, 2.2, 70, 15, 2.6, 6.4, Color3.fromRGB(150, 64, 54), Enum.Material.Metal, 0, { name = "CarBody", collide = true, shadow = true })
+	box(car, 39, 4.6, 70, 8.4, 2.6, 5.8, Color3.fromRGB(170, 205, 225), Enum.Material.Glass, 0, { name = "CarCabin", shadow = true })
+	box(car, 39, 6.1, 70, 8.8, 0.5, 6.1, Color3.fromRGB(150, 64, 54), Enum.Material.Metal, 0, { name = "CarRoof", query = false })
+	for _, wx in ipairs({ 34.5, 45.5 }) do for _, wz in ipairs({ 66.6, 73.4 }) do
+		P(car, Vector3.new(1.1, 2.7, 2.7), CFrame.new(wx, 1.35, wz), Color3.fromRGB(36, 36, 40), Enum.Material.Rubber,
+			{ name = "CarWheel", shape = Enum.PartType.Cylinder, query = false })
+	end end
+	for _, wz in ipairs({ 67.8, 72.2 }) do ball(car, 47.7, 2.5, wz, 0.7, 0.9, 0.9, Color3.fromRGB(255, 240, 190), Enum.Material.Glass, { name = "Headlight", query = false }) end
+	-- INTERIOR-FIX: bright entry/dining/counter read at eye level
+	for _, lp in ipairs({ { -28, 24 }, { 0, 24 }, { 28, 24 }, { -28, -8 }, { 28, -8 }, { 0, -34 } }) do
+		hangingLamp(g, lp[1], 14.6, lp[2], 4.4, C.red, false) -- emissive only, PointLight cap 6
+	end
+	tableSet(g, -14, 30, 3, 901); tableSet(g, 38, 27, 3, 902)
+	npc(g, -8, 27, 160, 901, { line = "Table for two, please!" })
+	npc(g, 9, 25, -140, 902, { line = "Smells amazing in here." })
+	npc(g, -2, -9.5, 180, 903, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226), line = "Welcome to Nonna's!" })
+	-- host stand + menu at entry
+	box(g, -7, 2.2, 31, 3.4, 4.4, 2.2, Color3.fromRGB(120, 84, 56), Enum.Material.Wood, 12, { name = "HostStand", collide = true, shadow = true })
+	sign(g, -7, 5.6, 31.6, 4.6, 2.6, 180, "PLEASE WAIT", "to be seated", C.cream, C.red)
+	-- register + display case with pizzas on counter (counter z=-4)
+	box(g, -30, 4.6, -4, 3.2, 2.2, 2.6, Color3.fromRGB(52, 54, 58), Enum.Material.Metal, 0, { name = "Register", collide = true, shadow = true })
+	box(g, -30, 6.1, -4.6, 2.6, 1.1, 0.3, Color3.fromRGB(170, 220, 200), Enum.Material.Glass, 0, { name = "RegisterScreen", query = false })
+	for i = 0, 3 do box(g, -31.1 + i * 0.75, 5.05, -2.55, 0.55, 0.22, 0.4, C.cream, Enum.Material.SmoothPlastic, 0, { name = "RegisterKey", query = false }) end
+	box(g, -14, 4.35, -4, 13, 0.5, 4.6, C.woodDark, Enum.Material.Wood, 0, { name = "DisplayCaseBase", collide = true })
+	box(g, -14, 5.9, -4, 13, 2.6, 4.6, Color3.fromRGB(190, 220, 235), Enum.Material.Glass, 0, { name = "DisplayCaseGlass", transp = 0.55, query = false })
+	for i = 0, 2 do
+		disc(g, -18 + i * 4, 4.85, -4, 3.1, 0.22, Color3.fromRGB(222, 176, 104), Enum.Material.SmoothPlastic, { name = "DisplayPizzaCrust", query = false })
+		disc(g, -18 + i * 4, 5.0, -4, 2.7, 0.14, Color3.fromRGB(238, 196, 96), Enum.Material.SmoothPlastic, { name = "DisplayPizzaCheese", query = false })
+		for k = 0, 5 do disc(g, -18 + i * 4 + math.cos(k * 1.05) * 0.85, 5.12, -4 + math.sin(k * 1.05) * 0.85, 0.5, 0.1, Color3.fromRGB(150, 44, 38), Enum.Material.SmoothPlastic, { name = "DisplayPepperoni", query = false }) end
+	end
+	for i = 0, 5 do -- ingredient bowls on counter
+		ball(g, 6 + i * 3.4, 4.15, -4, 2.2, 1.1, 2.2, C.steel, Enum.Material.Metal, { name = "IngredientBowl", query = false })
+		disc(g, 6 + i * 3.4, 4.62, -4, 1.9, 0.22, ({ Color3.fromRGB(176, 52, 36), Color3.fromRGB(240, 206, 110), Color3.fromRGB(52, 110, 52), Color3.fromRGB(150, 44, 38), Color3.fromRGB(196, 172, 140), Color3.fromRGB(52, 138, 66) })[i + 1], Enum.Material.SmoothPlastic, { name = "IngredientFill", query = false })
+	end
+	-- oven glow mouths (north kitchen) + wall decor frames south wall
+	for _, ox in ipairs({ -38, 38 }) do
+		ball(g, ox, 4.6, -44, 7.5, 4.6, 1.2, Color3.fromRGB(255, 140, 60), Enum.Material.Neon, { name = "OvenGlow", query = false, noJitter = true })
+		box(g, ox, 8.6, -44, 10, 1.2, 1.4, C.woodDark, Enum.Material.Wood, 0, { name = "OvenMantel", query = false })
+	end
+	for i, fx in ipairs({ -48, -24, 24, 48 }) do
+		box(g, fx, 9.5, 32.6, 9, 6.5, 0.4, C.woodDark, Enum.Material.Wood, 0, { name = "WallArtFrame", query = false })
+		box(g, fx, 9.5, 32.35, 7.8, 5.3, 0.3, ({ Color3.fromRGB(238, 196, 96), Color3.fromRGB(150, 190, 170), Color3.fromRGB(220, 150, 130), Color3.fromRGB(170, 200, 230) })[i], Enum.Material.SmoothPlastic, 0, { name = "WallArt", query = false })
+		disc(g, fx, 9.5, 32.1, 3.4, 0.24, Color3.fromRGB(222, 176, 104), Enum.Material.SmoothPlastic, { name = "WallArtPizza", query = false })
+	end
+	-- neighbor storefronts + horizon blocks
+	for _, s in ipairs({ -1, 1 }) do
+		local x = s * 98
+		box(g, x, 11, 26, 34, 22, 30, s < 0 and Color3.fromRGB(206, 186, 160) or Color3.fromRGB(186, 196, 200),
+			Enum.Material.Brick, 0, { name = "NeighborShop", collide = true, shadow = true })
+		box(g, x, 23.2, 26, 36, 2.2, 32, Color3.fromRGB(110, 82, 64), Enum.Material.Slate, 0, { name = "NeighborRoof", shadow = true })
+		for i = -1, 1 do box(g, x + i * 10, 8, 41.4, 6.4, 9, 0.4, Color3.fromRGB(180, 214, 228), Enum.Material.Glass, 0, { name = "ShopWindow", query = false }) end
+		P(g, Vector3.new(30, 0.5, 6), CFrame.new(x, 13.6, 43.5) * CFrame.Angles(math.rad(-18), 0, 0),
+			s < 0 and Color3.fromRGB(74, 116, 66) or Color3.fromRGB(164, 52, 42), Enum.Material.Fabric, { name = "ShopAwning", shadow = true })
+		sign(g, x, 18.5, 41.5, 24, 4.6, 180, s < 0 and "BAKERY" or "FLORIST", nil, Color3.fromRGB(58, 44, 36), Color3.fromRGB(250, 240, 220))
+		box(g, s * 72, 17, -78, 30, 34, 26, Color3.fromRGB(196, 182, 168), Enum.Material.Concrete, 0, { name = "HorizonBlock", shadow = true })
+		for r = 0, 3 do for cix = -1, 1 do box(g, s * 72 + cix * 8, 8 + r * 7, -64.7, 4, 4.6, 0.35,
+			Color3.fromRGB(255, 226, 170), Enum.Material.Glass, 0, { name = "HorizonWindow", query = false }) end end
+	end
+end
+
+local hubPartStart = 0
+local function buildHub()
+	hubPartStart = partCount
+	local hub = model(world, "HubRestaurant")
+	hubModel = hub
+	local _dok, _derr = pcall(spawnDensity, hub); if not _dok then warn('[spawn-fix] density failed, hub continues', _derr) end
+	box(hub, 0, -0.55, 0, 280, 1.1, 210, C.grass, Enum.Material.Grass, 0, { name = "HubGround", collide = true })
+	speckle(hub, 0, 20, 260, 180, 0.06, 40, { Color3.fromRGB(110, 160, 84), Color3.fromRGB(74, 120, 60) }, Enum.Material.Grass, 31337, 0.4, 1.1)
+	box(hub, 0, 0.02, 74, 280, 0.24, 22, C.asphalt, Enum.Material.Asphalt, 0, { name = "Street", collide = true })
+	for x = -130, 130, 14 do
+		box(hub, x, 0.18, 74, 7, 0.06, 0.7, Color3.fromRGB(232, 220, 170), Enum.Material.Concrete, 0, { name = "LaneDash", query = false })
+	end
+	box(hub, 0, 0.1, 60, 280, 0.35, 7, C.concrete, Enum.Material.Concrete, 0, { name = "Sidewalk", collide = true })
+	for x = -136, 136, 12 do
+		box(hub, x, 0.3, 60, 0.22, 0.05, 6.6, Color3.fromRGB(140, 140, 136), Enum.Material.Concrete, 0, { name = "SidewalkJoint", query = false })
+	end
+	box(hub, 104, 0.04, 8, 52, 0.22, 96, Color3.fromRGB(66, 68, 74), Enum.Material.Asphalt, 0, { name = "ParkingLot", collide = true })
+	for i = 0, 7 do
+		box(hub, 84, 0.2, -34 + i * 12, 26, 0.06, 0.55, Color3.fromRGB(230, 230, 226), Enum.Material.Concrete, 0, { name = "BayLine", query = false })
+	end
+	tileFloor(hub, 0, -12, 150, 92, 0.12, C.tileA, C.tileB, 4)
+	brickWall(hub, 0, 7.5, -58, 152, 15, 1.6, 0, C.brick, true)
+	brickWall(hub, -75, 7.5, -12, 92, 15, 1.6, 90, C.brick, true)
+	brickWall(hub, 75, 7.5, -12, 92, 15, 1.6, 90, C.brick, true)
+	windowWall(hub, -42, 34, 62, 180, 0)
+	windowWall(hub, 42, 34, 62, 180, 0)
+	-- OPEN ENTRANCE (fix: was a solid 22x15 EntranceWall + colliding
+	-- DoorGlass -- nobody could get inside). Side piers + header only;
+	-- 11-wide x 9.5-tall clear doorway, glass doors swung flat open
+	-- against the inside wall, non-colliding.
+	for _, s in ipairs({ -1, 1 }) do
+		box(hub, s * 8.25, 7.5, 34, 5.5, 15, 1.6, C.cream, Enum.Material.Concrete, 0, { name = "EntrancePier", collide = true, shadow = true })
+		box(hub, s * 5.65, 4.75, 34, 0.5, 9.5, 1.9, C.woodDark, Enum.Material.Wood, 0, { name = "DoorJamb", collide = true, shadow = true })
+		-- swung-open glass door leaf, flat to interior wall (no collision)
+		box(hub, s * 8.1, 4.4, 32.9, 4.4, 8.8, 0.3, C.glass, Enum.Material.Glass, 0, { name = "DoorGlassOpen", transp = 0.3, refl = 0.4 })
+		box(hub, s * 8.1, 8.75, 32.9, 4.6, 0.35, 0.4, C.woodDark, Enum.Material.Wood, 0, { name = "DoorLeafRail", query = false })
+		box(hub, s * 8.1, 0.55, 32.9, 4.6, 1.1, 0.38, C.steelDark, Enum.Material.Metal, 0, { name = "DoorKickPlate", query = false })
+		box(hub, s * 6.15, 4.4, 32.65, 0.22, 2.6, 0.22, C.brass, Enum.Material.Metal, 0, { name = "DoorPull", query = false })
+		-- sidelight window in each pier
+		box(hub, s * 8.25, 5.6, 34.85, 3.2, 6.4, 0.25, C.glass, Enum.Material.Glass, 0, { name = "Sidelight", transp = 0.28, refl = 0.45 })
+		box(hub, s * 8.25, 5.6, 34.95, 0.3, 6.4, 0.2, C.woodDark, Enum.Material.Wood, 0, { name = "SidelightMullion", query = false })
+	end
+	box(hub, 0, 12.25, 34, 11, 5.5, 1.6, C.cream, Enum.Material.Concrete, 0, { name = "EntranceHeader", collide = true, shadow = true })
+	box(hub, 0, 9.65, 34, 11.4, 0.5, 2.0, C.woodDark, Enum.Material.Wood, 0, { name = "DoorTransom", query = false })
+	box(hub, 0, 10.6, 34.2, 10.6, 1.5, 0.25, C.glass, Enum.Material.Glass, 0, { name = "TransomGlass", transp = 0.3, refl = 0.4 })
+	sign(hub, 0, 12.3, 35.0, 10.5, 2.2, 180, "ENTER", "SHIFT BOARD INSIDE ->", C.green, C.cream)
+	-- flush threshold (steppable, never a trip lip)
+	box(hub, 0, 0.14, 34, 11, 0.28, 3.2, C.steelDark, Enum.Material.Metal, 0, { name = "Threshold", collide = true })
+	box(hub, 0, 0.28, 38.5, 16, 0.55, 7, C.concrete, Enum.Material.Concrete, 0, { name = "EntranceStep", collide = true })
+	box(hub, 0, 0.62, 36.8, 10, 0.12, 3.4, Color3.fromRGB(70, 52, 44), Enum.Material.Fabric, 0, { name = "DoorMat", query = false })
+	sign(hub, 0, 12.6, 35.6, 34, 4.6, 180, "NONNA'S PIZZA", "WOOD FIRED - SINCE 1987", C.red, C.cream)
+	awning(hub, -42, 10.4, 34.8, 60, 180); awning(hub, 42, 10.4, 34.8, 60, 180)
+	box(hub, 0, 15.6, -12, 154, 1.2, 96, C.creamDark, Enum.Material.Concrete, 0, { name = "ParapetSlab", shadow = true })
+	for _, s in ipairs({ -1, 1 }) do
+		P(hub, Vector3.new(146, 7, 46), CFrame.new(0, 19.4, -12 + s * 22.5) * CFrame.Angles(0, s > 0 and 0 or math.pi, 0),
+			C.terra, Enum.Material.Slate, { name = "RoofPlane", wedge = true, shadow = true })
+	end
+	box(hub, 0, 23.1, -12, 148, 0.9, 2.2, C.brickDark, Enum.Material.Slate, 0, { name = "RidgeRoll", shadow = true })
+	for x = -60, 60, 24 do
+		P(hub, Vector3.new(2.6, 1.5, 1.5), CFrame.new(x, 17.6, -40) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steel, Enum.Material.Metal, { name = "RoofVent", shape = Enum.PartType.Cylinder, query = false })
+	end
+	prepCounter(hub, -18, -4, 62, 0, {})
+	prepCounter(hub, 44, -4, 34, 0, { cabinet = Color3.fromRGB(120, 72, 54) })
+	box(hub, 0, 3.5, -4, 6, 0.4, 5.4, C.marble, Enum.Material.Marble, 0, { name = "PassGapTop", collide = true })
+	for i, txt in ipairs({ "MARGHERITA 26", "PEPPERONI 30", "SUPREME 42" }) do
+		sign(hub, -38 + (i - 1) * 38, 11.8, -6.5, 30, 4.2, 180, txt, i == 2 and "WOOD FIRED - 90 SECONDS" or "TOSSED TO ORDER",
+			Color3.fromRGB(44, 40, 38), Color3.fromRGB(250, 240, 220))
+	end
+	brickOven(hub, -34, -46, 0, 1.15)
+	brickOven(hub, 30, -46, 0, 0.95)
+	-- Hero oven display beside the decorative hub oven at (-34,-46),
+	-- only if Hero_PizzaOven (any _vN) is in ServerStorage/MuseModels;
+	-- absent -> nothing built. Functional oven logic untouched.
+	pcall(function()
+		local cloneHeroModel, placeHeroModel = CONFIG.cloneHeroModel, CONFIG.placeHeroModel
+		local hero = placeHeroModel(cloneHeroModel("Hero_PizzaOven"), hub, -52, 0.12, -46, 9, 0)
+		if hero then hero.Name = "HeroPizzaOvenDisplay" end
+	end)
+	prepCounter(hub, -6, -30, 56, 0, {})
+	ingredientRail(hub, -6, 4.35, -32.2, 0, 8)
+	prepCounter(hub, 52, -30, 30, 90, {})
+	shelfUnit(hub, -66, -34, 90, 21)
+	shelfUnit(hub, 66, -20, -90, 33)
+	box(hub, 68, 5, -44, 9, 10, 7, C.steel, Enum.Material.Metal, 0, { name = "WalkInFridge", collide = true, shadow = true })
+	box(hub, 63.4, 5, -44, 0.3, 8.6, 5.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeDoor", query = false })
+	box(hub, 62.9, 5.2, -41.8, 0.22, 3.2, 0.22, C.brass, Enum.Material.Metal, 0, { name = "FridgeHandle", query = false })
+	for i = 0, 3 do
+		local z = 4 + i * 8.5
+		box(hub, -70.5, 2.0, z, 3.2, 4.0, 7.4, C.red, Enum.Material.Fabric, 0, { name = "BoothBack", collide = true, shadow = true })
+		box(hub, -68.2, 1.55, z, 2.2, 0.5, 7.4, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "BoothSeat", collide = true })
+		for k = -2, 2 do
+			box(hub, -68.85, 3.1, z + k * 1.45, 0.25, 2.2, 0.5, Color3.fromRGB(120, 38, 32), Enum.Material.Fabric, 0, { name = "BoothTuft", query = false })
+		end
+		box(hub, -64.6, 2.7, z, 4.6, 0.3, 6.4, C.marble, Enum.Material.Marble, 0, { name = "BoothTable", collide = true, shadow = true })
+		chair(hub, -60.8, z - 1.8, -90, C.wood); chair(hub, -60.8, z + 1.8, -90, C.wood)
+		npc(hub, -67.6, z - 1.6, 90, 100 + i, { seated = true })
+		if i % 2 == 0 then npc(hub, -60.8, z + 1.8, -90, 120 + i, { seated = true }) end
+	end
+	local tableSpots = { { -38, 16 }, { -18, 22 }, { 4, 16 }, { 26, 22 }, { 48, 16 }, { 62, 26 },
+		{ -44, 28 }, { 14, 29 }, { 40, 29 }, { -8, 8 }, { 34, 8 }, { 58, 6 } }
+	for i, s in ipairs(tableSpots) do
+		tableSet(hub, s[1], s[2], i % 3 == 0 and 4 or 3, 200 + i * 7)
+		if i % 2 == 1 then npc(hub, s[1] + 3.9, s[2], -90, 300 + i, { seated = true }) end
+	end
+	-- ROUND 2: dining rug + border (breaks checker dominance)
+	for _, rcx in ipairs({ -30, 34 }) do
+		box(hub, rcx, 0.3, 17, 46, 0.14, 30, Color3.fromRGB(110, 58, 52),
+			Enum.Material.Fabric, 0, { name = "DiningRug", query = false })
+		for _, rz in ipairs({ 2.6, 31.4 }) do
+			box(hub, rcx, 0.4, rz, 46, 0.08, 1.0, Color3.fromRGB(206, 176, 120),
+				Enum.Material.Fabric, 0, { name = "RugBorder", query = false })
+		end
+		for i = 0, 5 do for j = 0, 2 do
+			box(hub, rcx - 18 + i * 7.2, 0.4, 9 + j * 8, 2.4, 0.08, 2.4,
+				Color3.fromRGB(142, 84, 72), Enum.Material.Fabric, 45,
+				{ name = "RugDiamond", query = false })
+		end end
+	end
+	for x = -56, 56, 28 do for z = 8, 28, 20 do
+		hangingLamp(hub, x, 14.6, z, 4.6, C.red, (x + z) % 56 == 0)
+	end end
+	for x = -40, 40, 40 do hangingLamp(hub, x, 14.6, -22, 4.2, C.green, x == 0) end
+	for _, s in ipairs({ { -72, 30 }, { 72, 30 }, { -72, -2 }, { 72, -2 }, { -14, 31 }, { 14, 31 } }) do
+		plant(hub, s[1], s[2], 1.25)
+	end
+	for i, z in ipairs({ 10, 20 }) do
+		sign(hub, -74, 9.5, z, 9, 6, 90, i == 1 and "NAPOLI" or "FORNO", i == 1 and "EST. 1987" or "900 DEGREES", C.cream, C.red)
+		-- round8: east PIZZA/VINO signs removed - trophy wall lives there
+	end
+	disc(hub, 0, 13.2, -57, 3.4, 0.3, C.cream, Enum.Material.SmoothPlastic, { name = "WallClock", query = false })
+	npc(hub, -20, -9.5, 180, 401, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226), armPose = 0.7,
+		line = "Golden crust or it goes back!", celebrateLine = "Perfetto!" })
+	npc(hub, 18, -9.5, 180, 402, { apron = true, armPose = 0.4,
+		line = "Ticket up - keep it moving.", celebrateLine = "Served!" })
+	npc(hub, -30, -18, 90, 403, { apron = true, chefHat = true, shirt = Color3.fromRGB(240, 236, 226),
+		armPose = 0.9, role = "staff", walk = { { -30, -18 }, { 30, -18 } }, speed = 2.8 })
+	for i = 1, 4 do npc(hub, -30 + i * 1.5, 2 + i * 3.4, 180, 410 + i,
+		{ role = "queue", line = ({ "Smells amazing in here.", "Pepperoni, extra crispy.",
+			"How long is the wait?", "I dream about this crust." })[i],
+			celebrateLine = "Finally - pizza!" }) end
+	npc(hub, 0, 28, 180, 420, { role = "customer", walk = { { 0, 28 }, { 0, 8 } }, speed = 2.0,
+		line = "Table for two, please.", celebrateLine = "Best seat in the house!" })
+	-- WAVE 2 staff routines: server dining loop + delivery driver loop
+	npc(hub, -8, 12, 90, 430, { apron = true, role = "staff", speed = 2.7,
+		walk = { { -8, 12 }, { 30, 12 }, { 30, 24 }, { -20, 24 } },
+		line = "More parmesan, anyone?", celebrateLine = "Hot and fresh!" })
+	npc(hub, 64, 10, 0, 431, { role = "staff", speed = 3.0,
+		walk = { { 64, 10 }, { 64, 28 }, { 8, 28 }, { 8, 36 } },
+		line = "Scooters stay parked - shifts pay the money.", celebrateLine = "On my way!" })
+	local boardPart = sign(hub, CONFIG.BoardPos.x, 6.4, CONFIG.BoardPos.z, 17, 7, 0, "SHIFT BOARD", "HOLD E = START SHIFT", Color3.fromRGB(44, 64, 52), C.cream)
+	box(hub, CONFIG.BoardPos.x - 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
+	box(hub, CONFIG.BoardPos.x + 6.5, 2.4, CONFIG.BoardPos.z, 0.7, 4.8, 0.7, C.woodDark, Enum.Material.Wood, 0, { name = "BoardPost", collide = true })
+	sign(hub, CONFIG.BoardPos.x, 1.9, CONFIG.BoardPos.z - 0.6, 15, 1.7, 0, "CLICK BOARD = CHOOSE SHIFT", nil, C.red, C.cream)
+	-- pinned shift cards on the board face (south side, facing entry)
+	for i = 0, 5 do
+		local cx = CONFIG.BoardPos.x - 6.8 + i * 2.75
+		box(hub, cx, 4.6, CONFIG.BoardPos.z - 0.42, 2.2, 2.9, 0.12,
+			i % 2 == 0 and Color3.fromRGB(250, 243, 228) or Color3.fromRGB(255, 226, 170),
+			Enum.Material.SmoothPlastic, (i % 3 - 1) * 4, { name = "ShiftCard", query = false })
+		disc(hub, cx, 5.95, CONFIG.BoardPos.z - 0.55, 0.32, 0.16, C.red, Enum.Material.SmoothPlastic, { name = "CardPin", query = false })
+		for ln = 0, 2 do
+			box(hub, cx, 5.15 - ln * 0.55, CONFIG.BoardPos.z - 0.28, 1.6, 0.16, 0.06, -- deep2: in front of card face
+				Color3.fromRGB(120, 100, 80), Enum.Material.SmoothPlastic, 0, { name = "CardLine", query = false })
+		end
+	end
+	-- THE shift-start interactions: hold E = quick-start, click = choose
+	local boardAnchor = box(hub, CONFIG.BoardPos.x, 3.2, CONFIG.BoardPos.z - 3.5, 0.6, 0.6, 0.6,
+		C.black, Enum.Material.SmoothPlastic, 0, { name = "ShiftPromptAnchor", transp = 1, query = false })
+	addPrompt(boardAnchor, "Start Shift", "Shift Board - hold E (click board to choose)", function(player)
+		if quickStartShiftFn then quickStartShiftFn(player)
+		elseif toast then toast(player, "Shift board is warming up - try again in a second.") end
+	end)
+	addClick(boardPart, function(player)
+		R.OpenPanel:FireClient(player, "shifts")
+		if toast then toast(player, "Pick a shift - TAKE SHIFT starts it. (Hold E at the board quick-starts.)") end
+	end)
+	sign(hub, CONFIG.ShopPos.X, 6.2, CONFIG.ShopPos.Z + 6, 15, 5.5, 180, "UPGRADES", "OVEN - PREP - COUNTER - SCOOTER", C.cream, C.red)
+	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
+	-- Scooter built anchored as dressing; registerScooter skipped, so
+	-- no drive prompt/seat (delivery mini-loop unreachable).
+	scooter(hub, -44, 48, 25, C.red)
+	scooter(hub, -52, 48, 25, C.green)
+	sign(hub, -48, 8.6, 54.5, 17, 3.2, 180, "DELIVERY SCOOTER",
+		"parked decoration - no riding", C.red, C.cream)
+	box(hub, 0, 0.16, 48, 150, 0.32, 17, Color3.fromRGB(196, 178, 156), Enum.Material.Concrete, 0, { name = "PatioPavers", collide = true })
+	for x = -72, 72, 12 do box(hub, x, 0.35, 48, 0.25, 0.06, 16.5, Color3.fromRGB(160, 144, 122), Enum.Material.Concrete, 0, { name = "PaverJoint", query = false }) end
+	for i, x in ipairs({ -58, -30, 30, 58 }) do
+		tableSet(hub, x, 48, 3, 500 + i)
+		P(hub, Vector3.new(9.5, 2.6, 9.5), CFrame.new(x, 8.6, 48) * CFrame.Angles(math.rad(180), 0, 0),
+			i % 2 == 0 and C.green or C.red, Enum.Material.Fabric, { name = "Umbrella", mesh = "cone", shadow = true })
+		P(hub, Vector3.new(6.4, 0.22, 0.22), CFrame.new(x, 5.6, 48) * CFrame.Angles(0, 0, math.rad(90)),
+			C.woodDark, Enum.Material.Wood, { name = "UmbrellaPole", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for x = -66, 66, 22 do
+		if x ~= 0 then -- keep the spawn->door walk line clear
+			box(hub, x, 1.0, 57.5, 9, 2.0, 2.6, C.brick, Enum.Material.Brick, 0, { name = "Planter", collide = true, shadow = true })
+			for k = -2, 2 do plant(hub, x + k * 1.9, 57.5, 0.8) end
+		end
+	end
+	P(hub, Vector3.new(17, 0.6, 0.6), CFrame.new(-86, 8.5, 56) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steelDark, Enum.Material.Metal, { name = "SignPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	sign(hub, -86, 15.5, 56, 17, 6.5, 180, "NONNA'S", "PIZZA - OPEN LATE", C.red, C.cream)
+	disc(hub, -86, 20.6, 56, 4.6, 0.5, Color3.fromRGB(222, 176, 104), Enum.Material.SmoothPlastic, { name = "PizzaSignDisc", shadow = true })
+	for i = 1, 8 do
+		local a = i / 8 * math.pi * 2
+		disc(hub, -86 + math.cos(a) * 1.45, 20.95, 56 + math.sin(a) * 1.45, 0.85, 0.3,
+			Color3.fromRGB(150, 44, 38), Enum.Material.SmoothPlastic, { name = "SignPepperoni", query = false })
+	end
+	tree(hub, -96, 30, 1.15); tree(hub, 96, -52, 1.25); tree(hub, -96, -52, 1.05); tree(hub, 122, 52, 1.0)
+	-- WAVE 3 spawn-eye find: a lamp post sat at x=0, z=64.5, dead centre
+	-- in a fresh player's face 2.5 studs from spawn. Offset the row.
+	for x = -67.5, 67.5, 45 do
+		P(hub, Vector3.new(13, 0.4, 0.4), CFrame.new(x, 6.5, 64.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Metal, { name = "StreetLampPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		ball(hub, x, 13.3, 64.5, 1.15, 1.3, 1.15, Color3.fromRGB(255, 226, 170), Enum.Material.Neon, { name = "StreetLampGlobe", query = false, noJitter = true })
+		disc(hub, x, 14.15, 64.5, 1.9, 0.35, C.black, Enum.Material.Metal, { name = "LampCap", query = false })
+	end
+	-- WAVE 3 spawn-eye detail: carpet edge checker + bollard lights so the
+	-- spawn plaza foreground is not one flat beige slab
+	for i = 0, 9 do
+		for _, sx in ipairs({ -4.6, 4.6 }) do
+			box(hub, sx, 0.16, 58 - i * 2.6, 1.1, 0.1, 1.3,
+				i % 2 == 0 and C.cream or C.red, Enum.Material.Marble, 0,
+				{ name = "CarpetEdgeTile", query = false })
+		end
+	end
+	for _, bx in ipairs({ -7, 7 }) do
+		for _, bz in ipairs({ 56, 46 }) do
+			P(hub, Vector3.new(1.7, 0.42, 0.42), CFrame.new(bx, 0.85, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				C.black, Enum.Material.Metal, { name = "CarpetBollard", shape = Enum.PartType.Cylinder, collide = true })
+			ball(hub, bx, 1.9, bz, 0.55, 0.55, 0.55, Color3.fromRGB(255, 226, 170),
+				Enum.Material.Neon, { name = "CarpetBollardLight", query = false, noJitter = true })
+		end
+	end
+	-- detail pass 1: mats, runner, dividers, host stand, queue rope, roof, string lights
+	for x = -44, 44, 22 do
+		box(hub, x, 0.3, -18, 18, 0.18, 5.5, Color3.fromRGB(52, 54, 58), Enum.Material.Rubber, 0, { name = "KitchenMat", query = false })
+		for k = -3, 3 do box(hub, x + k * 2.4, 0.42, -18, 0.5, 0.06, 5.0, Color3.fromRGB(70, 72, 78), Enum.Material.Rubber, 0, { name = "MatRib", query = false }) end
+		disc(hub, x + 8, 0.32, -24, 1.6, 0.14, C.steelDark, Enum.Material.Metal, { name = "FloorDrain", query = false })
+	end
+	box(hub, 0, 0.28, 14, 7, 0.16, 34, Color3.fromRGB(140, 52, 44), Enum.Material.Fabric, 0, { name = "DiningRunner", query = false })
+	for k = -7, 7 do box(hub, 0, 0.38, 14 + k * 2.3, 6.2, 0.05, 0.5, Color3.fromRGB(190, 150, 90), Enum.Material.Fabric, 0, { name = "RunnerStripe", query = false }) end
+	for _, s in ipairs({ { -28, 18 }, { 16, 18 }, { 52, 22 } }) do
+		box(hub, s[1], 1.5, s[2], 10, 3.0, 1.8, C.brick, Enum.Material.Brick, 0, { name = "DividerPlanter", collide = true, shadow = true })
+		for k = -2, 2 do plant(hub, s[1] + k * 2.0, s[2], 0.75) end
+	end
+	box(hub, 10, 2.2, 29, 3.4, 4.4, 2.2, C.woodDark, Enum.Material.Wood, -12, { name = "HostStand", collide = true, shadow = true })
+	box(hub, 10, 4.55, 29, 3.8, 0.3, 2.6, C.marble, Enum.Material.Marble, -12, { name = "HostStandTop", query = false })
+	sign(hub, 10, 3.2, 30.3, 3.0, 1.6, 180, "HOST", "", C.cream, C.red)
+	box(hub, -12, 1.5, 30, 12, 0.5, 2.6, C.red, Enum.Material.Fabric, 0, { name = "WaitingBench", collide = true, shadow = true })
+	box(hub, -12, 3.0, 31.2, 12, 2.6, 0.6, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "BenchBack", shadow = true })
+	for i = 1, 4 do
+		local x = -30 + i * 3.4
+		P(hub, Vector3.new(4.4, 0.3, 0.3), CFrame.new(x, 2.2, 6) * CFrame.Angles(0, 0, math.rad(90)),
+			C.brass, Enum.Material.Metal, { name = "Stanchion", shape = Enum.PartType.Cylinder, collide = true })
+		ball(hub, x, 4.55, 6, 0.62, 0.62, 0.62, C.brass, Enum.Material.Metal, { name = "StanchionBall", query = false })
+		if i < 4 then
+			box(hub, x + 1.7, 3.9, 6, 3.4, 0.32, 0.32, C.red, Enum.Material.Fabric, 0, { name = "QueueRope", query = false })
+			box(hub, x + 1.7, 3.55, 6, 2.2, 0.28, 0.28, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "QueueRopeSag", query = false })
+		end
+	end
+	for row = 0, 5 do for _, s in ipairs({ -1, 1 }) do
+		box(hub, 0, 16.6 + row * 1.12, -12 + s * (41 - row * 6.4), 147, 0.32, 1.1,
+			row % 2 == 0 and Color3.fromRGB(190, 108, 72) or C.terra, Enum.Material.Slate, 0, { name = "RoofTileRow", query = false })
+	end end
+	for _, s in ipairs({ -1, 1 }) do
+		P(hub, Vector3.new(152, 0.65, 0.65), CFrame.new(0, 15.2, -12 + s * 47.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steelDark, Enum.Material.Metal, { name = "Gutter", shape = Enum.PartType.Cylinder, query = false })
+		for _, x in ipairs({ -72, 72 }) do
+			P(hub, Vector3.new(15, 0.45, 0.45), CFrame.new(x, 7.5, -12 + s * 47.5) * CFrame.Angles(0, 0, math.rad(90)),
+				C.steelDark, Enum.Material.Metal, { name = "Downspout", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	brickWall(hub, -52, 20, -44, 5, 9, 5, 0, C.brick, false)
+	for span = 0, 2 do
+		local x0 = -60 + span * 60
+		for _, x in ipairs({ x0, x0 + 60 }) do
+			if x ~= 0 then -- no pole in the spawn->door walk line
+				P(hub, Vector3.new(11, 0.35, 0.35), CFrame.new(x, 5.5, 55) * CFrame.Angles(0, 0, math.rad(90)),
+					C.woodDark, Enum.Material.Wood, { name = "StringPole", shape = Enum.PartType.Cylinder, collide = true })
+			end
+		end
+		for i = 0, 14 do
+			local t = i / 14
+			ball(hub, x0 + t * 60, 11 - math.sin(t * math.pi) * 1.7, 55, 0.42, 0.52, 0.42,
+				Color3.fromRGB(255, 220, 160), Enum.Material.Neon, { name = "StringBulb", query = false, noJitter = true })
+		end
+	end
+	-- detail pass 2: facade piers/cornice/planters, beams, backsplash, utensils
+	for x = -70, 70, 14 do
+		if math.abs(x) > 12 then
+			box(hub, x, 6.2, 34.9, 2.2, 12.4, 1.2, C.brick, Enum.Material.Brick, 0, { name = "FacadePier", shadow = true })
+			box(hub, x, 12.7, 34.9, 2.8, 0.7, 1.6, C.creamDark, Enum.Material.Concrete, 0, { name = "PierCap", query = false })
+		end
+	end
+	box(hub, 0, 13.9, 34.8, 152, 1.1, 1.7, C.cream, Enum.Material.Concrete, 0, { name = "Cornice", shadow = true })
+	box(hub, 0, 14.65, 34.8, 152, 0.45, 2.1, C.terra, Enum.Material.Slate, 0, { name = "CorniceCap", query = false })
+	for x = -56, 56, 28 do
+		if math.abs(x) > 10 then
+			box(hub, x, 1.9, 36.2, 12, 1.3, 1.7, C.woodDark, Enum.Material.Wood, 0, { name = "WindowPlanter", collide = true, shadow = true })
+			for k = -4, 4 do
+				ball(hub, x + k * 1.25, 2.85, 36.2, 0.85, 0.7, 0.85,
+					k % 3 == 0 and Color3.fromRGB(210, 90, 90) or C.leaf, Enum.Material.Grass, { name = "PlanterFlower", query = false })
+			end
+		end
+	end
+	sign(hub, 13.5, 6.4, 35.6, 6.5, 4.5, 180, "MENU", "SUPREME 42", Color3.fromRGB(44, 40, 38), C.cream)
+	sign(hub, -13.5, 8.6, 35.6, 6.5, 2.6, 180, "OPEN", "TILL LATE", C.green, C.cream)
+	for x = -63, 63, 21 do
+		box(hub, x, 14.35, -12, 1.1, 0.9, 92, C.woodDark, Enum.Material.Wood, 0, { name = "CeilingBeam", shadow = true })
+	end
+	for ix = 0, 27 do for iy = 0, 1 do
+		box(hub, -54 + ix * 4, 4.9 + iy * 2.7, -36.8, 3.8, 2.55, 0.18,
+			(ix + iy) % 2 == 0 and Color3.fromRGB(84, 124, 104) or Color3.fromRGB(96, 138, 116),
+			Enum.Material.Marble, 0, { name = "BacksplashTile", query = false, refl = 0.3 })
+	end end
+	box(hub, 0, 10.6, -36.4, 70, 0.28, 0.28, C.steel, Enum.Material.Metal, 0, { name = "UtensilRail", query = false })
+	for i = 0, 9 do
+		local x = -31.5 + i * 7
+		P(hub, Vector3.new(2.6, 0.16, 0.16), CFrame.new(x, 9.2, -36.3) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steel, Enum.Material.Metal, { name = "UtensilHandle", query = false })
+		if i % 3 == 0 then disc(hub, x, 7.7, -36.3, 1.15, 0.16, C.steel, Enum.Material.Metal, { name = "LadleBowl", query = false })
+		elseif i % 3 == 1 then box(hub, x, 7.7, -36.3, 1.5, 1.1, 0.14, C.woodLight, Enum.Material.Wood, 0, { name = "HangingPeel", query = false })
+		else box(hub, x, 7.7, -36.3, 0.9, 1.4, 0.14, C.steelDark, Enum.Material.Metal, 0, { name = "HangingSpatula", query = false }) end
+	end
+	P(hub, Vector3.new(2.4, 0.85, 0.85), CFrame.new(58, 1.4, -8) * CFrame.Angles(0, 0, math.rad(90)),
+		C.red, Enum.Material.Metal, { name = "FireExtinguisher", shape = Enum.PartType.Cylinder, collide = true })
+	-- DETAIL ITERATION A (entry legibility): red carpet spawn->door,
+	-- chevron arrows, A-frame, lanterns, flanking planters (off-path)
+	box(hub, 0, 0.34, 49, 6.5, 0.1, 26, Color3.fromRGB(150, 44, 38), Enum.Material.Fabric, 0, { name = "EntryCarpet", query = false })
+	for i = 0, 4 do
+		local cz = 58 - i * 5.2
+		for _, s in ipairs({ -1, 1 }) do
+			box(hub, s * 1.35, 0.42, cz, 3.1, 0.08, 0.85, Color3.fromRGB(255, 220, 150),
+				Enum.Material.Neon, s * 38, { name = "EntryChevron", query = false, noJitter = true })
+		end
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		plant(hub, s * 10.5, 38.5, 1.35)
+		box(hub, s * 7.2, 8.6, 35.3, 0.9, 1.5, 0.9, C.black, Enum.Material.Metal, 0, { name = "LanternCase", query = false })
+		ball(hub, s * 7.2, 8.6, 35.35, 0.62, 0.95, 0.62, Color3.fromRGB(255, 214, 150), Enum.Material.Neon, { name = "LanternGlow", query = false, noJitter = true })
+	end
+	-- A-frame sidewalk sign pointing in (off the walk line)
+	for _, s in ipairs({ -1, 1 }) do
+		box(hub, -8.5, 2.0, 44 + s * 0.75, 4.6, 4.2, 0.25, C.woodDark, Enum.Material.Wood, 0, { name = "AFrameLeg", collide = true, shadow = true })
+	end
+	sign(hub, -8.5, 2.2, 45.0, 4.2, 3.4, 180, "PIZZA", "ENTER -> SHIFT BOARD", Color3.fromRGB(44, 40, 38), C.cream)
+	sign(hub, 8.5, 3.4, 44, 5.5, 2.4, 180, "NOW HIRING", "HOLD E AT BOARD", C.green, C.cream)
+	box(hub, 8.5, 1.1, 44, 0.5, 2.2, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "HiringSignPost", collide = true })
+	-- DETAIL ITERATION B (board corner + interior wayfinding): floor
+	-- arrows door->board, pendant over board, ticket rail, bench, clock
+	for i = 0, 3 do
+		local ax, az = 4 + i * 4.6, 30.5 - i * 1.1
+		for _, s in ipairs({ -1, 1 }) do
+			box(hub, ax, 0.3, az + s * 0.9, 2.6, 0.07, 0.7, C.green, Enum.Material.Neon,
+				-52 + s * 38, { name = "BoardArrow", query = false, noJitter = true })
+		end
+	end
+	hangingLamp(hub, CONFIG.BoardPos.x, 14.6, CONFIG.BoardPos.z - 4, 5.2, C.green, true)
+	box(hub, CONFIG.BoardPos.x, 10.9, CONFIG.BoardPos.z - 0.8, 17, 0.3, 0.3, C.steel, Enum.Material.Metal, 0, { name = "TicketRail", query = false })
+	for i = 0, 7 do
+		box(hub, CONFIG.BoardPos.x - 7.4 + i * 2.1, 10.15, CONFIG.BoardPos.z - 0.8, 1.5, 1.2, 0.1,
+			Color3.fromRGB(250, 243, 228), Enum.Material.SmoothPlastic, (i % 3 - 1) * 5, { name = "RailTicket", query = false })
+	end
+	box(hub, 31.5, 1.5, 30, 2.4, 0.5, 11, C.red, Enum.Material.Fabric, 0, { name = "BoardBench", collide = true, shadow = true })
+	box(hub, 32.6, 3.0, 30, 0.6, 2.6, 11, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0, { name = "BoardBenchBack", shadow = true })
+	sign(hub, 20, 12.6, 32.8, 15, 2.0, 0, "STAFF - SHIFT BOARD", nil, C.red, C.cream)
+	-- DETAIL ROUND 3 (render critique: flat roof slab, sparse dining)
+	for _, dx in ipairs({ -45, 0, 45 }) do -- roof dormers with lit windows
+		box(hub, dx, 20.2, 6, 9, 5.5, 7, C.cream, Enum.Material.Concrete, 0, { name = "Dormer", shadow = true })
+		P(hub, Vector3.new(10, 3.2, 8.4), CFrame.new(dx, 24.2, 6), C.terra, Enum.Material.Slate, { name = "DormerRoof", wedge = true, shadow = true })
+		box(hub, dx, 20.4, 9.6, 5.6, 3.8, 0.3, Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0, { name = "DormerWindow", query = false, noJitter = true })
+		box(hub, dx, 20.4, 9.8, 0.3, 3.8, 0.2, C.woodDark, Enum.Material.Wood, 0, { name = "DormerMullion", query = false })
+	end
+	for i = 0, 26 do -- ivy climbing facade piers
+		local ix = -70 + (i % 9) * 17.5 + math.sin(i * 7.3) * 1.6
+		if math.abs(ix) > 13 then
+			ball(hub, ix, 1.2 + (i % 5) * 1.9, 35.65, 2.2, 1.7, 0.7,
+				i % 2 == 0 and C.leaf or C.leafDark, Enum.Material.Grass, { name = "FacadeIvy", query = false, shadow = true })
+		end
+	end
+	for _, fx in ipairs({ -36, 0, 36 }) do -- ceiling fans over dining
+		P(hub, Vector3.new(2.6, 0.22, 0.22), CFrame.new(fx, 13.4, 18) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Metal, { name = "FanStem", shape = Enum.PartType.Cylinder, query = false })
+		for b = 0, 4 do
+			local a = b / 5 * math.pi * 2
+			box(hub, fx + math.cos(a) * 2.6, 12.1, 18 + math.sin(a) * 2.6, 4.6, 0.14, 1.05,
+				C.wood, Enum.Material.Wood, -math.deg(a), { name = "FanBlade", query = false, shadow = true })
+		end
+		ball(hub, fx, 11.8, 18, 0.8, 0.7, 0.8, Color3.fromRGB(255, 226, 170), Enum.Material.Neon, { name = "FanLight", query = false, noJitter = true })
+	end
+	for i, ax in ipairs({ -52, -26, 52 }) do -- framed wall art, dining south wall inside
+		box(hub, ax, 8.8, 32.9, 8.4, 5.6, 0.3, C.woodDark, Enum.Material.Wood, 0, { name = "ArtFrame", query = false })
+		box(hub, ax, 8.8, 32.7, 7.6, 4.8, 0.2, ({ C.red, C.green, Color3.fromRGB(210, 160, 80) })[i],
+			Enum.Material.SmoothPlastic, 0, { name = "ArtCanvas", query = false })
+		disc(hub, ax, 8.8, 32.55, 3.2, 0.18, Color3.fromRGB(238, 205, 140), Enum.Material.SmoothPlastic, { name = "ArtPizza", query = false })
+	end
+	box(hub, 20, 0.24, 24.5, 20, 0.09, 9, Color3.fromRGB(74, 116, 66), Enum.Material.Fabric, 0, { name = "BoardRug", query = false })
+	scooter(hub, 96, 22, 90, Color3.fromRGB(210, 160, 60)); scooter(hub, 96, 4, 90, C.red)
+	-- ROUND 3 dining/kitchen dressing: wainscot + chair rail, pass heat
+	-- lamps, dough sheeter, proofing cabinet, gelato case, coat rack,
+	-- high chairs, condiment caddies, floor inlay medallions
+	for _, wx in ipairs({ -74, 74 }) do
+		box(hub, wx, 2.2, 12, 0.35, 4.4, 44, Color3.fromRGB(96, 116, 104), Enum.Material.WoodPlanks, 0,
+			{ name = "Wainscot", query = false })
+		box(hub, wx, 4.55, 12, 0.45, 0.3, 44, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "ChairRail", query = false })
+	end
+	for i = 0, 4 do -- heat lamps over the pass gap
+		local hx = -16 + i * 8
+		P(hub, Vector3.new(2.2, 0.14, 0.14), CFrame.new(hx, 8.6, -4) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steelDark, Enum.Material.Metal, { name = "HeatLampCord", shape = Enum.PartType.Cylinder, query = false })
+		P(hub, Vector3.new(1.5, 1.3, 1.3), CFrame.new(hx, 7.3, -4) * CFrame.Angles(math.rad(180), 0, 0),
+			C.steel, Enum.Material.Metal, { name = "HeatLampShade", mesh = "cone", query = false, shadow = true })
+		ball(hub, hx, 6.85, -4, 0.62, 0.62, 0.62, Color3.fromRGB(255, 170, 90), Enum.Material.Neon,
+			{ name = "HeatLampBulb", query = false, noJitter = true })
+	end
+	box(hub, -58, 3.1, -24, 7, 6.2, 5, C.steel, Enum.Material.Metal, 0,
+		{ name = "DoughSheeter", collide = true, shadow = true })
+	P(hub, Vector3.new(5.6, 1.1, 1.1), CFrame.new(-58, 5.2, -24) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steelDark, Enum.Material.Metal, { name = "SheeterRoller", shape = Enum.PartType.Cylinder, query = false })
+	box(hub, -58, 6.35, -24, 5.4, 0.25, 3.6, C.dough, Enum.Material.SmoothPlastic, 6,
+		{ name = "SheetedDough", query = false })
+	box(hub, 62, 5.5, -36, 8, 11, 6, Color3.fromRGB(210, 220, 224), Enum.Material.Metal, 0,
+		{ name = "ProofingCabinet", collide = true, shadow = true })
+	box(hub, 57.9, 5.5, -36, 0.25, 9.4, 4.8, C.glass, Enum.Material.Glass, 0,
+		{ name = "ProofingGlass", transp = 0.35, query = false, refl = 0.45 })
+	for lvl = 0, 4 do
+		for k = -1, 1 do
+			ball(hub, 62, 2.2 + lvl * 1.9, -36 + k * 1.7, 1.35, 0.7, 1.35, C.dough,
+				Enum.Material.SmoothPlastic, { name = "ProofBall", query = false })
+		end
+	end
+	-- gelato case by the counter (coloured tubs under glass)
+	box(hub, 34, 2.4, 2, 13, 4.8, 5, C.steel, Enum.Material.Metal, 0,
+		{ name = "GelatoCase", collide = true, shadow = true })
+	box(hub, 34, 5.15, 2, 12.4, 0.7, 4.4, C.glass, Enum.Material.Glass, 0,
+		{ name = "GelatoGlass", transp = 0.3, query = false, refl = 0.5 })
+	for i, gc in ipairs({ Color3.fromRGB(240, 200, 210), Color3.fromRGB(150, 200, 150),
+		Color3.fromRGB(120, 80, 50), Color3.fromRGB(250, 240, 210), Color3.fromRGB(240, 190, 90) }) do
+		disc(hub, 29.6 + i * 2.2, 4.85, 2, 1.9, 0.35, gc, Enum.Material.SmoothPlastic,
+			{ name = "GelatoTub", query = false })
+	end
+	sign(hub, 34, 7.3, 4.8, 11, 1.8, 180, "GELATO", nil, C.green, C.cream)
+	-- coat rack + high chairs + condiment caddies near tables
+	P(hub, Vector3.new(8.5, 0.35, 0.35), CFrame.new(-70, 4.25, 30) * CFrame.Angles(0, 0, math.rad(90)),
+		C.woodDark, Enum.Material.Wood, { name = "CoatRack", shape = Enum.PartType.Cylinder, collide = true })
+	for i, cc in ipairs({ C.red, C.green, Color3.fromRGB(70, 90, 130) }) do
+		ball(hub, -70 + (i - 2) * 0.9, 6.9, 30, 1.15, 2.4, 0.8, cc, Enum.Material.Fabric,
+			{ name = "HangingCoat", query = false })
+	end
+	for _, hc in ipairs({ { -14, 26 }, { 44, 26 } }) do
+		box(hub, hc[1], 3.1, hc[2], 2.0, 0.3, 2.0, C.woodLight, Enum.Material.Wood, 0,
+			{ name = "HighChairSeat", collide = true })
+		box(hub, hc[1], 3.9, hc[2] + 0.9, 2.0, 1.6, 0.25, C.woodLight, Enum.Material.Wood, 0,
+			{ name = "HighChairBack", query = false })
+		for _, sx in ipairs({ -0.8, 0.8 }) do
+			box(hub, hc[1] + sx, 1.5, hc[2], 0.28, 3.0, 0.28, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "HighChairLeg", query = false })
+		end
+	end
+	-- ROUND 3 iteration 2 (render: checker expanse + slab mats)
+	for i = -4, 4 do
+		box(hub, i * 7, 0.14, -11.5, 3.4, 0.06, 3.4, C.terra, Enum.Material.Marble, 45,
+			{ name = "KitchenInlay", query = false })
+		box(hub, i * 7, 0.15, -11.5, 1.7, 0.06, 1.7, C.cream, Enum.Material.Marble, 45,
+			{ name = "KitchenInlayCore", query = false })
+	end
+	for i = -3, 3 do
+		box(hub, i * 9, 0.42, -18, 7.6, 0.05, 0.5, C.red, Enum.Material.Fabric, 0,
+			{ name = "MatStripe", query = false })
+	end
+	box(hub, 0, 2.2, 3.35, 62, 0.9, 0.18, C.green, Enum.Material.Marble, 0,
+		{ name = "CounterTileBand", query = false })
+	for _, md in ipairs({ { -30, 17 }, { 34, 17 } }) do -- rug medallion inlays
+		disc(hub, md[1], 0.46, md[2], 7.5, 0.07, Color3.fromRGB(206, 176, 120), Enum.Material.Fabric,
+			{ name = "RugMedallion", query = false })
+		disc(hub, md[1], 0.5, md[2], 5.2, 0.07, Color3.fromRGB(140, 52, 44), Enum.Material.Fabric,
+			{ name = "RugMedallionIn", query = false })
+	end
+	-- WAVE 2 dining depth: wall sconces, garland string lights, serving
+	-- station (bus tubs/napkins) -- all off the spawn->board walk lines
+	for _, sx in ipairs({ -73.6, 73.6 }) do for _, sz in ipairs({ 0, 14, 28 }) do
+		box(hub, sx, 8.6, sz, 0.5, 1.7, 0.9, C.brass, Enum.Material.Metal, 0,
+			{ name = "Sconce", query = false })
+		ball(hub, sx + (sx < 0 and 0.55 or -0.55), 9.15, sz, 0.62, 0.8, 0.62,
+			Color3.fromRGB(255, 220, 160), Enum.Material.Neon, { name = "SconceGlow", query = false, noJitter = true })
+	end end
+	for span = 0, 2 do -- garland swags across dining beams
+		local gx0 = -48 + span * 48
+		for i = 0, 12 do
+			local t = i / 12
+			ball(hub, gx0 + t * 48, 12.6 - math.sin(t * math.pi) * 1.6, 18,
+				0.4, 0.5, 0.4, i % 2 == 0 and Color3.fromRGB(255, 220, 160) or C.red,
+				Enum.Material.Neon, { name = "GarlandBulb", query = false, noJitter = true })
+		end
+	end
+	box(hub, -58, 2.0, 30.5, 10, 4.0, 2.6, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "ServingStation", collide = true, shadow = true })
+	box(hub, -58, 4.15, 30.5, 10.5, 0.3, 3.1, C.marble, Enum.Material.Marble, 0,
+		{ name = "ServingTop", query = false })
+	for i = 0, 2 do
+		box(hub, -61.2 + i * 3.2, 4.75, 30.5, 2.5, 0.9, 2.0,
+			({ C.steel, C.cream, C.red })[i + 1], Enum.Material.SmoothPlastic, 0,
+			{ name = "BusTub", query = false })
+	end
+	sign(hub, -58, 6.6, 31.9, 8.5, 1.6, 180, "NAPKINS - PARMESAN", nil, C.green, C.cream)
+	-- WAVE 2 delivery counter (east dining wall): hot shelf, boxes,
+	-- helmet hooks, ticket rail, goal trophy shelf above
+	box(hub, 69.5, 2.1, 16, 4.6, 4.2, 17, Color3.fromRGB(96, 116, 104), Enum.Material.Wood, 0,
+		{ name = "DeliveryCounter", collide = true, shadow = true })
+	box(hub, 69.5, 4.35, 16, 5.2, 0.3, 17.6, C.marble, Enum.Material.Marble, 0,
+		{ name = "DeliveryTop", query = false })
+	sign(hub, 66.9, 7.6, 16, 13, 2.2, -90, "DELIVERY PICKUP", "hot shelf - check ticket", C.red, C.cream)
+	for lvl = 0, 1 do -- hot shelf tiers with boxed pizzas + heat glow
+		box(hub, 71.6, 5.6 + lvl * 2.3, 16, 2.2, 0.24, 15, C.steel, Enum.Material.Metal, 0,
+			{ name = "HotShelf", query = false })
+		for i = 0, 3 do
+			box(hub, 71.6, 6.15 + lvl * 2.3, 10.6 + i * 3.6, 1.9, 0.85, 3.1,
+				Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, (i % 2) * 6 - 3,
+				{ name = "HotBoxPizza", query = false, shadow = true })
+		end
+		for i = 0, 3 do
+			ball(hub, 70.6, 7.15 + lvl * 2.3, 10.6 + i * 3.6, 0.5, 0.5, 0.5,
+				Color3.fromRGB(255, 170, 90), Enum.Material.Neon,
+				{ name = "HotShelfGlow", query = false, noJitter = true })
+		end
+	end
+	for i = 0, 2 do -- helmets on hooks by the counter
+		ball(hub, 73.2, 5.4, 25.5 + i * 2.6, 1.35, 1.15, 1.35,
+			({ C.red, C.green, Color3.fromRGB(70, 90, 130) })[i + 1],
+			Enum.Material.SmoothPlastic, { name = "Helmet", query = false, shadow = true })
+	end
+	box(hub, 67.2, 9.6, 16, 0.4, 0.3, 15, C.steelDark, Enum.Material.Metal, 0,
+		{ name = "DeliveryTicketRail", query = false })
+	for i = 0, 5 do
+		box(hub, 67.0, 8.85, 10.2 + i * 2.3, 0.1, 1.25, 1.6, C.cream,
+			Enum.Material.SmoothPlastic, (i % 3 - 1) * 5, { name = "DeliveryTicket", query = false })
+	end
+	-- ROUND 8 TROPHY WALL (east wall over delivery counter): back
+	-- panel + header + 10 cups/plaques rewritten from the viewer's
+	-- save by updateTrophyHall (hold E at lectern). Gold cup + DONE
+	-- text = earned; dim cup + progress = open (never colour-only).
+	-- Shared display: last viewer wins; TROPHIES panel is personal.
+	box(hub, 73.9, 13.4, 16, 0.4, 7.6, 20.5, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "R8TrophyBack", query = false })
+	box(hub, 73.65, 17.35, 16, 0.5, 0.4, 20.9, C.brass, Enum.Material.Metal, 0,
+		{ name = "R8TrophyTrim", query = false })
+	box(hub, 73.65, 9.5, 16, 0.5, 0.4, 20.9, C.brass, Enum.Material.Metal, 0,
+		{ name = "R8TrophyTrim", query = false })
+	trophyHeader = sign(hub, 73.2, 16.0, 16, 15, 2.0, -90, "TROPHY HALL",
+		"hold E at the lectern - gold cup + DONE = earned",
+		Color3.fromRGB(74, 52, 40), C.cream)
+	box(hub, 72.8, 11.3, 16, 2.4, 0.28, 19, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "GoalShelf", query = false })
+	-- round8 render iteration: brass shelf lip + warm glow strip so
+	-- the wall reads at dining distance (no PointLights)
+	box(hub, 71.55, 11.3, 16, 0.22, 0.5, 19, C.brass, Enum.Material.Metal, 0,
+		{ name = "R8TrophyShelfLip", query = false })
+	box(hub, 72.8, 10.95, 16, 1.8, 0.16, 18.4, Color3.fromRGB(255, 214, 150),
+		Enum.Material.Neon, 0, { name = "R8TrophyGlowStrip", query = false, noJitter = true, transp = 0.25 })
+	for _, gz in ipairs({ 6.2, 25.8 }) do
+		ball(hub, 72.9, 16.0, gz, 0.85, 1.05, 0.85, Color3.fromRGB(255, 224, 168),
+			Enum.Material.Neon, { name = "R8TrophySconceGlow", query = false, noJitter = true })
+	end
+	for i, g in ipairs(GOALS) do
+		local gz = 8.4 + (i - 1) * 1.72
+		trophyCups[i] = P(hub, Vector3.new(1.05, 1.05, 1.05), CFrame.new(72.8, 12.05, gz),
+			Color3.fromRGB(120, 124, 132), Enum.Material.Metal,
+			{ name = "R8TrophyCup", mesh = "cone", query = false, refl = 0.15, transp = 0.35 })
+		local plaque = box(hub, 72.35, 13.55, gz, 0.18, 1.5, 1.6,
+			Color3.fromRGB(74, 52, 40), Enum.Material.Wood, 0,
+			{ name = "R8TrophyPlaque", query = false })
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Left; gui.CanvasSize = Vector2.new(160, 150)
+		gui.Parent = plaque
+		local tl = Instance.new("TextLabel")
+		tl.Size = UDim2.fromScale(1, 1); tl.BackgroundTransparency = 1
+		tl.TextColor3 = C.cream; tl.Font = Enum.Font.GothamBold
+		tl.TextSize = 30; tl.TextWrapped = true
+		tl.Text = ACH_SHAPES[(i - 1) % #ACH_SHAPES + 1] .. " " .. g.id .. "\n0/" .. g.need
+		tl.Parent = gui
+		trophyPlaques[i] = tl
+	end
+	-- lectern south of delivery counter (staff x64 lane stays clear)
+	box(hub, 67.5, 1.6, 27.5, 1.7, 3.2, 1.7, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "R8TrophyLectern", collide = true, shadow = true })
+	box(hub, 67.5, 3.45, 27.5, 2.3, 0.35, 2.3, C.marble, Enum.Material.Marble, 0,
+		{ name = "R8TrophyLecternTop", query = false })
+	local lecternSign = sign(hub, 67.5, 5.6, 27.5, 6.5, 1.7, -90, "YOUR TROPHIES",
+		"hold E - click for panel", Color3.fromRGB(74, 52, 40), C.cream)
+	addClick(lecternSign, function(player)
+		R.OpenPanel:FireClient(player, "trophies")
+		if toast then toast(player, "Trophy Hall panel open - hold E at the lectern to put your cups on the wall.") end
+	end)
+	local trophyAnchor = box(hub, 65.8, 3.2, 27.5, 0.6, 0.6, 0.6, C.cream,
+		Enum.Material.SmoothPlastic, 0, { name = "R8TrophyPromptAnchor", query = false, transp = 1 })
+	addPrompt(trophyAnchor, "View Trophies", "Trophy Wall - hold E", function(player)
+		if updateTrophyHall then updateTrophyHall(player) end
+	end)
+	-- WAVE 2 staff room (NE kitchen corner, enterable): partition walls
+	-- with a real doorway gap in the south wall (x 55..59), lockers,
+	-- bench, break table, microwave counter, clock, coat hooks.
+	-- Walk-in fridge (68,-44) ends up inside; proofing cabinet stays out.
+	box(hub, 54, 5, -49, 0.7, 10, 18, C.cream, Enum.Material.Concrete, 0,
+		{ name = "StaffWallW", collide = true, shadow = true })
+	box(hub, 66, 5, -40, 18, 10, 0.7, C.cream, Enum.Material.Concrete, 0,
+		{ name = "StaffWallS", collide = true, shadow = true })
+	box(hub, 57, 8.6, -40, 4.4, 2.8, 0.7, C.cream, Enum.Material.Concrete, 0,
+		{ name = "StaffDoorHeader", collide = true })
+	sign(hub, 57, 6.9, -39.4, 5.2, 1.5, 180, "STAFF ROOM", nil, C.green, C.cream)
+	box(hub, 64, 0.32, -49, 19, 0.12, 17, Color3.fromRGB(96, 116, 104), Enum.Material.Fabric, 0,
+		{ name = "StaffRug", query = false })
+	for i = 0, 4 do -- lockers along north wall
+		box(hub, 57.5 + i * 2.7, 4.1, -56.2, 2.4, 8.2, 1.7,
+			({ C.green, Color3.fromRGB(70, 90, 130), C.red, C.steel, C.terra })[i + 1],
+			Enum.Material.Metal, 0, { name = "Locker", collide = true, shadow = true })
+		box(hub, 57.5 + i * 2.7, 6.9, -55.25, 1.7, 0.16, 0.1, C.steelDark,
+			Enum.Material.Metal, 0, { name = "LockerVent", query = false })
+		ball(hub, 58.4 + i * 2.7, 4.3, -55.25, 0.32, 0.32, 0.32, C.brass,
+			Enum.Material.Metal, { name = "LockerKnob", query = false })
+	end
+	box(hub, 62, 1.5, -53.2, 13, 0.5, 2.2, C.wood, Enum.Material.Wood, 0,
+		{ name = "StaffBench", collide = true, shadow = true })
+	disc(hub, 63, 2.75, -46.5, 6.2, 0.3, C.woodLight, Enum.Material.Wood,
+		{ name = "BreakTable", collide = true, shadow = true })
+	P(hub, Vector3.new(2.6, 0.5, 0.5), CFrame.new(63, 1.3, -46.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steelDark, Enum.Material.Metal, { name = "BreakTableLeg", shape = Enum.PartType.Cylinder, query = false })
+	chair(hub, 63, -42.6, 180, C.wood) -- west chair removed: sealed the staff-room lane
+	box(hub, 55.4, 2.1, -49, 2.6, 4.2, 9, C.steel, Enum.Material.Metal, 0,
+		{ name = "StaffCounter", collide = true, shadow = true })
+	box(hub, 55.4, 4.85, -49, 2.2, 1.5, 3.4, C.black, Enum.Material.Metal, 0,
+		{ name = "Microwave", query = false })
+	box(hub, 56.6, 4.85, -49, 0.12, 1.15, 2.4, Color3.fromRGB(255, 214, 150),
+		Enum.Material.Glass, 0, { name = "MicrowaveWindow", query = false, refl = 0.4 })
+	disc(hub, 63, 9.8, -57.2, 3.0, 0.28, C.cream, Enum.Material.SmoothPlastic,
+		{ name = "StaffClock", query = false })
+	for i = 0, 2 do
+		ball(hub, 54.7, 6.4, -46 + i * 2.2, 1.0, 2.1, 0.75,
+			({ C.red, C.green, Color3.fromRGB(70, 90, 130) })[i + 1],
+			Enum.Material.Fabric, { name = "StaffCoat", query = false })
+	end
+	npc(hub, 66.5, -49.5, -90, 440, { apron = true, role = "staff",
+		line = "Break's over in five.", celebrateLine = "Back to the ovens!" })
+
+	-- WAVE 5 final detail (eye critique: flat beige plaza flanks + blank
+	-- red sign slab from spawn): topiary balls framing the carpet, paver
+	-- diamond inlays on the plaza, pizza medallions on the sign corners.
+	-- All non-collidable decor (LodDecor via query=false), off the walk lane.
+	for _, sx in ipairs({ -9.5, 9.5 }) do
+		for _, zz in ipairs({ 44, 52, 60 }) do
+			box(hub, sx, 0.9, zz, 1.7, 1.8, 1.7, C.terracotta or Color3.fromRGB(168, 92, 62),
+				Enum.Material.Brick, 0, { name = "TopiaryPot", query = false })
+			ball(hub, sx, 3.1, zz, 2.5, 2.7, 2.5, Color3.fromRGB(62, 128, 66),
+				Enum.Material.Grass, { name = "HedgeBlob", query = false })
+			ball(hub, sx, 4.35, zz, 1.5, 1.4, 1.5, Color3.fromRGB(82, 150, 78),
+				Enum.Material.Grass, { name = "HedgeBlob", query = false })
+		end
+	end
+	for _, sx in ipairs({ -20, -14, 14, 20 }) do
+		for _, zz in ipairs({ 42, 50, 58 }) do
+			box(hub, sx, 0.16, zz, 2.6, 0.1, 2.6,
+				(sx + zz) % 12 == 0 and Color3.fromRGB(140, 52, 44) or Color3.fromRGB(96, 128, 96),
+				Enum.Material.Slate, 45, { name = "PaverDiamond", query = false })
+		end
+	end
+	for _, sx in ipairs({ -15.2, 15.2 }) do
+		P(hub, Vector3.new(0.3, 3.1, 3.1),
+			CFrame.new(sx, 12.6, 36.05) * CFrame.Angles(0, math.rad(90), 0),
+			Color3.fromRGB(232, 196, 140), Enum.Material.SmoothPlastic,
+			{ name = "SignMedallion", query = false, shape = Enum.PartType.Cylinder })
+		for _, off in ipairs({ { -0.7, 0.6 }, { 0.75, 0.35 }, { 0, -0.8 } }) do
+			P(hub, Vector3.new(0.22, 0.85, 0.85),
+				CFrame.new(sx + off[1], 12.6 + off[2], 36.25) * CFrame.Angles(0, math.rad(90), 0),
+				Color3.fromRGB(168, 52, 40), Enum.Material.SmoothPlastic,
+				{ name = "SignMedallionPep", query = false, shape = Enum.PartType.Cylinder })
+		end
+	end
+	-- ROUND 5 detail iter 1 (render critique: dining checker harsh,
+	-- tables sparse, customers static): table settings on every table,
+	-- counter pastry dome + cup stacks, window banquette cushions,
+	-- sconce glow discs (no new PointLights), photo wall, queue decals,
+	-- two more animated customers (phone at host stand, kid waving).
+	for _, s in ipairs(tableSpots) do
+		for k = 0, 2 do
+			local a = k * 2.1 + s[1] * 0.01
+			disc(hub, s[1] + math.cos(a) * 1.7, 3.08, s[2] + math.sin(a) * 1.7,
+				1.15, 0.1, Color3.fromRGB(246, 244, 238), Enum.Material.SmoothPlastic,
+				{ name = "R5Plate", query = false })
+			box(hub, s[1] + math.cos(a) * 2.35, 3.1, s[2] + math.sin(a) * 2.35,
+				0.16, 0.08, 0.85, C.steel, Enum.Material.Metal, -math.deg(a),
+				{ name = "R5Cutlery", query = false })
+		end
+		disc(hub, s[1], 3.12, s[2], 2.3, 0.16, Color3.fromRGB(232, 196, 140),
+			Enum.Material.SmoothPlastic, { name = "R5TablePizza", query = false })
+		for k = 0, 4 do
+			local a = k * 1.26 + s[2] * 0.02
+			disc(hub, s[1] + math.cos(a) * 0.65, 3.24, s[2] + math.sin(a) * 0.65,
+				0.42, 0.1, Color3.fromRGB(150, 44, 38), Enum.Material.SmoothPlastic,
+				{ name = "R5TablePep", query = false })
+		end
+		P(hub, Vector3.new(1.15, 0.5, 0.5), CFrame.new(s[1] + 1.1, 3.65, s[2] - 1.0)
+			* CFrame.Angles(0, 0, math.rad(90)), C.red, Enum.Material.Glass,
+			{ name = "R5Shaker", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- pastry dome + cannoli tray on the counter pass
+	ball(hub, 6, 4.6, -4, 4.6, 2.6, 4.6, C.glass, Enum.Material.Glass,
+		{ name = "R5PastryDome", query = false, refl = 0.5 })
+	for i = 0, 5 do
+		local a = i * 1.05
+		P(hub, Vector3.new(1.5, 0.55, 0.55),
+			CFrame.new(6 + math.cos(a) * 1.25, 3.95, -4 + math.sin(a) * 1.25)
+				* CFrame.Angles(0, -a, math.rad(90)),
+			Color3.fromRGB(214, 170, 110), Enum.Material.SmoothPlastic,
+			{ name = "R5Cannoli", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 3 do
+		P(hub, Vector3.new(1.15, 0.85, 0.85), CFrame.new(-14 + i * 0.15, 4.15 + i * 0.62, -4)
+			* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(246, 244, 238),
+			Enum.Material.SmoothPlastic, { name = "R5CupStack",
+				shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- banquette cushions along front windows + sconces
+	for i = 0, 5 do
+		local bx = -55 + i * 22
+		if math.abs(bx) > 12 then
+			box(hub, bx, 2.0, 31.8, 13, 1.5, 2.6, C.green, Enum.Material.Fabric, 0,
+				{ name = "R5Banquette", collide = true, shadow = true })
+			for k = 0, 3 do
+				box(hub, bx - 4.5 + k * 3, 3.05, 31.9, 2.6, 0.65, 2.2,
+					k % 2 == 0 and Color3.fromRGB(96, 138, 86) or C.terra,
+					Enum.Material.Fabric, (k - 1.5) * 4,
+					{ name = "R5BanquetteCushion", query = false })
+			end
+		end
+	end
+	for _, sx in ipairs({ -63, -35, 35, 63 }) do
+		box(hub, sx, 9.6, 33.6, 0.5, 2.6, 0.5, C.brass, Enum.Material.Metal, 0,
+			{ name = "R5SconceArm", query = false })
+		ball(hub, sx, 11.2, 33.4, 1.05, 1.25, 1.05, Color3.fromRGB(255, 224, 168),
+			Enum.Material.Neon, { name = "R5SconceGlow", query = false, noJitter = true })
+	end
+	-- photo wall (framed prints, dining west wall)
+	for i = 0, 3 do
+		box(hub, -74.2, 9.2 - (i % 2) * 3.4, -6 + math.floor(i / 2) * 9,
+			0.3, 2.9, 3.8, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R5PhotoFrame", query = false })
+		box(hub, -74.0, 9.2 - (i % 2) * 3.4, -6 + math.floor(i / 2) * 9,
+			0.16, 2.4, 3.3, ({ C.terra, C.green, C.cream, C.red })[i + 1],
+			Enum.Material.SmoothPlastic, 0, { name = "R5Photo", query = false })
+	end
+	npc(hub, 14.5, 33, 180, 450, { role = "customer", armPose = 1.15,
+		line = "Table for four? We're outside on the scooter.",
+		celebrateLine = "Grazie!" })
+	npc(hub, -22, 26, 90, 451, { role = "customer",
+		walk = { { -22, 26 }, { -22, 10 }, { 8, 10 }, { 8, 26 } }, speed = 2.2,
+		line = "Is the gelato case open?", celebrateLine = "Mint chip!" })
+	-- ROUND 5 detail iter 2 (render critique: checker still harsh at
+	-- eye level, roof/grass read flat in iso, scooter bay unmarked):
+	-- soft rug discs under table clusters, pendant glow pools (neon,
+	-- no new PointLights), crosswalk at street curb, painted scooter
+	-- bay + cone, grass tufts/flowers along patio edge. All LOD decor.
+	for i, s in ipairs(tableSpots) do
+		if i % 2 == 1 then
+			disc(hub, s[1], 0.14, s[2], 7.5, 0.12,
+				i % 4 == 1 and Color3.fromRGB(150, 62, 52) or Color3.fromRGB(84, 104, 78),
+				Enum.Material.Fabric, { name = "R5RugDisc", query = false })
+			disc(hub, s[1], 0.2, s[2], 6.2, 0.1, Color3.fromRGB(226, 208, 182),
+				Enum.Material.Fabric, { name = "R5RugInner", query = false })
+		end
+		disc(hub, s[1], 8.6, s[2], 2.6, 0.16, Color3.fromRGB(255, 214, 150),
+			Enum.Material.Neon, { name = "R5PendantGlow", query = false, noJitter = true, transp = 0.35 })
+	end
+	for k = 0, 5 do -- crosswalk stripes at street curb delivery spot
+		box(hub, -7.5 + k * 3, 0.16, 84, 1.8, 0.1, 7, C.white,
+			Enum.Material.SmoothPlastic, 0, { name = "R5Crosswalk", query = false })
+	end
+	for _, lx in ipairs({ -49.5, -38.5 }) do -- scooter bay lines
+		box(hub, lx, 0.16, 48, 0.45, 0.1, 13, Color3.fromRGB(240, 196, 72),
+			Enum.Material.SmoothPlastic, 0, { name = "R5ScooterBay", query = false })
+	end
+	box(hub, -44, 0.16, 54.8, 11.4, 0.1, 0.45, Color3.fromRGB(240, 196, 72),
+		Enum.Material.SmoothPlastic, 0, { name = "R5ScooterBay", query = false })
+	for k = 1, 26 do -- patio-edge grass tufts + flowers (deterministic)
+		local gx = -120 + k * 9.3
+		local gz = 62 + math.sin(k * 2.7) * 4
+		ball(hub, gx, 0.55, gz, 1.5, 1.1, 1.5,
+			k % 2 == 0 and C.leaf or C.leafDark, Enum.Material.Grass,
+			{ name = "GrassTuft", query = false })
+		if k % 3 == 0 then
+			ball(hub, gx + 0.7, 1.05, gz + 0.4, 0.42, 0.42, 0.42,
+				Color3.fromRGB(232, 150, 170), Enum.Material.SmoothPlastic,
+				{ name = "Flower", query = false })
+		end
+	end
+	-- ROUND 6 detail wave 3 (NPC/verb): delivery driver waiting by the
+	-- scooter bay with a line about the passenger flag, pass bell +
+	-- ticket spike on the hub counter (verb read at eye level).
+	npc(hub, -38, 42, 160, 460, { role = "customer", armPose = 0.7,
+		line = "Scooters are parked decoration now - no riding.",
+		celebrateLine = "Hot and fast!" })
+	disc(hub, 12, 4.05, -4, 1.2, 0.38, C.brass, Enum.Material.Metal,
+		{ name = "R6HubPassBell", query = false, refl = 0.4 })
+	for i = 0, 2 do
+		box(hub, 15.5, 4.0 + i * 0.3, -4, 1.7, 0.1, 2.3, C.cream,
+			Enum.Material.SmoothPlastic, i * 11 - 9, { name = "R6HubTicket", query = false })
+	end
+	-- ROUND 6 detail wave 1 (spawn render: plaza flat beige, scattered
+	-- tiles read as debris, topiary balls plain): carpet-edge brass
+	-- studs, plaza inlay rings, topiary trunk wraps + flower collars,
+	-- menu A-frame feet/chain, seasonal festival bunting ONLY when the
+	-- seasonal flag is on at boot (framework proof, default off).
+	for i = 0, 9 do
+		for _, sx in ipairs({ -4.6, 4.6 }) do
+			disc(hub, sx, 0.22, 60 - i * 2.6, 0.55, 0.12, C.brass,
+				Enum.Material.Metal, { name = "R6CarpetStud", query = false })
+		end
+	end
+	for _, ring in ipairs({ { -26, 58, 9 }, { 26, 58, 9 }, { -26, 40, 7 }, { 26, 40, 7 } }) do
+		for k = 0, 7 do
+			local a = k / 8 * math.pi * 2
+			box(hub, ring[1] + math.cos(a) * ring[3], 0.15, ring[2] + math.sin(a) * ring[3],
+				1.5, 0.09, 0.55, k % 2 == 0 and C.terra or C.green,
+				Enum.Material.Slate, -math.deg(a), { name = "R6PlazaInlay", query = false })
+		end
+	end
+	-- ROUND 7 detail wave 1 (spawn/entry): muted-gold carpet studs
+	-- already read; add entry lantern posts with warm glow discs
+	-- (no PointLights), menu-stand candle jars, welcome mat border.
+	for _, lx in ipairs({ -9, 9 }) do
+		box(hub, lx, 3.4, 52, 0.5, 6.8, 0.5, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R7LanternPost", collide = true, shadow = true })
+		box(hub, lx, 7.15, 52, 1.5, 1.7, 1.5, Color3.fromRGB(58, 40, 34),
+			Enum.Material.Metal, 0, { name = "R7LanternBox", shadow = true })
+		disc(hub, lx, 7.15, 51.15, 1.05, 0.14, Color3.fromRGB(240, 206, 150),
+			Enum.Material.Neon, { name = "R7LanternGlow", query = false, noJitter = true, transp = 0.15 })
+		ball(hub, lx, 8.35, 52, 0.62, 0.62, 0.62, C.brass, Enum.Material.Metal,
+			{ name = "R7LanternFinial", query = false })
+	end
+	for i = 0, 3 do
+		disc(hub, -6 + i * 4, 0.3, 44, 1.1, 0.16, C.brass, Enum.Material.Metal,
+			{ name = "R7MatStud", query = false })
+	end
+	-- ROUND 7 detail wave 2 (interior/verb read): dining wall trim
+	-- rail + pass heat-lamp glow discs over hub counter (no lights),
+	-- ticket-rail clips. Non-collidable, off walk lanes.
+	box(hub, 0, 9.6, -57.1, 90, 0.4, 0.35, C.brass, Enum.Material.Metal, 0,
+		{ name = "R7WallTrimRail", query = false })
+	for i = 0, 5 do
+		disc(hub, -15 + i * 6, 6.4, -4, 1.7, 0.16, Color3.fromRGB(240, 196, 140),
+			Enum.Material.Neon, { name = "R7PassGlow", query = false, noJitter = true, transp = 0.3 })
+		box(hub, -15 + i * 6, 7.3, -4, 0.22, 1.7, 0.22, C.steelDark,
+			Enum.Material.Metal, 0, { name = "R7PassLampStem", query = false })
+	end
+	for i = 0, 6 do
+		box(hub, -18 + i * 6, 10.55, -4, 0.5, 0.7, 0.3, C.brass,
+			Enum.Material.Metal, 0, { name = "R7TicketClip", query = false })
+	end
+	-- ROUND 8 detail wave 1 (spawn critique: red facade sign read as
+	-- blank slab, plaza flanks flat): brass frame + corner rosettes
+	-- around the facade sign, stone edging along topiary rows,
+	-- gold carpet edge strips. Non-collidable, off walk lane.
+	for _, fy in ipairs({ 10.35, 14.85 }) do
+		box(hub, 0, fy, 36.15, 33, 0.4, 0.3, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8SignFrame", query = false })
+	end
+	for _, fx in ipairs({ -16.4, 16.4 }) do
+		box(hub, fx, 12.6, 36.15, 0.4, 4.9, 0.3, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8SignFrame", query = false })
+		for _, fy in ipairs({ 10.35, 14.85 }) do
+			ball(hub, fx, fy, 36.3, 0.85, 0.85, 0.5, C.brass, Enum.Material.Metal,
+				{ name = "R8SignRosette", query = false })
+		end
+	end
+	for _, sx in ipairs({ -11.2, 11.2 }) do
+		for i = 0, 7 do
+			box(hub, sx, 0.35, 40 + i * 3.4, 0.8, 0.7, 2.2,
+				Color3.fromRGB(150, 142, 130), Enum.Material.Concrete, (i % 2) * 6 - 3,
+				{ name = "R8PlanterStone", query = false })
+		end
+	end
+	for _, sx in ipairs({ -4.6, 4.6 }) do
+		box(hub, sx, 0.32, 48, 0.35, 0.08, 26, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8CarpetEdge", query = false })
+	end
+	-- ROUND 8 detail wave 2 (interior critique: dining walls flat
+	-- between sconces): wainscot rail + framed menu boards on east/
+	-- west dining walls, brass picture lights. Off lanes, no lights.
+	for _, sx in ipairs({ -74.3, 74.3 }) do
+		box(hub, sx, 4.6, 14, 0.35, 0.4, 44, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R8WainscotRail", query = false })
+		box(hub, sx, 2.2, 14, 0.3, 4.4, 44, Color3.fromRGB(96, 116, 104),
+			Enum.Material.Wood, 0, { name = "R8Wainscot", query = false })
+	end
+	for _, mp in ipairs({ { 74.2, -4 }, { 74.2, 4 }, { -74.2, 28 } }) do
+		local mx, mz = mp[1], mp[2]
+		local inward = mx > 0 and -1 or 1
+		box(hub, mx, 8.2, mz, 0.3, 3.6, 5.2, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R8MenuFrame", query = false })
+		box(hub, mx + inward * 0.2, 8.2, mz, 0.16, 3.1, 4.7, C.cream,
+			Enum.Material.SmoothPlastic, 0, { name = "R8MenuBoard", query = false })
+		box(hub, mx + inward * 0.3, 10.25, mz, 0.5, 0.22, 3.4, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8MenuLight", query = false })
+	end
+	-- seasonal decor is NOT built here: syncSeasonalDecor() owns a
+	-- separate capped folder so the flag can toggle without a rebuild.
+	print(string.format("HUBSTATS parts=%d", partCount - hubPartStart))
+	if partCount - hubPartStart > CONFIG.PartBudgetHub then
+		print("PARTBUDGET WARNING hub " .. (partCount - hubPartStart))
+	end
+	return hub
+end
+
+-- ROUND 7 FIRST SEASON: Autumn Festival Week decor (flag OFF).
+-- Harvest-festival dressing in muted rust/gold/cream: arch + sign,
+-- garland swags, pumpkin stacks (ribbed balls + stems), hay bales,
+-- market crates, lantern string. Capped <= Seasonal.DecorCap (300)
+-- hub parts in its own folder, zero PointLights, mostly LodDecor.
+-- Toggle via Workspace attribute SeasonalEnabled (signal + throttled
+-- sync from sendState); cleanup destroys folder + restores partCount.
+local function buildSeasonalDecor(parent)
+	local gold = Color3.fromRGB(176, 140, 78)
+	local cream = Color3.fromRGB(238, 228, 208)
+	local rust = Color3.fromRGB(150, 74, 48)
+	local pumpkin = Color3.fromRGB(186, 104, 52)
+	local hay = Color3.fromRGB(206, 176, 110)
+	local leafMuted = Color3.fromRGB(112, 96, 52)
+	for _, sx in ipairs({ -26, 26 }) do
+		box(parent, sx, 7.5, 44, 1.0, 15, 1.0, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R7SeasonalPost", collide = true, shadow = true })
+		box(parent, sx, 0.9, 44, 2.4, 1.8, 2.4, Color3.fromRGB(120, 112, 104),
+			Enum.Material.Concrete, 0, { name = "R7SeasonalPostBase", collide = true, shadow = true })
+		ball(parent, sx, 15.7, 44, 1.7, 1.7, 1.7, gold, Enum.Material.Metal,
+			{ name = "R7SeasonalFinial", query = false })
+		for band = 0, 3 do
+			box(parent, sx, 3.2 + band * 3.4, 44, 1.3, 0.45, 1.3, gold,
+				Enum.Material.Metal, 0, { name = "R7SeasonalPostBand", query = false })
+		end
+	end
+	box(parent, 0, 14.8, 44, 54, 1.2, 1.5, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "R7SeasonalArchBeam", shadow = true })
+	box(parent, 0, 14.05, 44, 54, 0.32, 1.7, gold, Enum.Material.Metal, 0,
+		{ name = "R7SeasonalArchTrim", query = false })
+	sign(parent, 0, 11.9, 44, 34, 3.8, 180, "AUTUMN FESTIVAL WEEK",
+		"harvest slices - rush tips +10%", Color3.fromRGB(128, 72, 44), cream)
+	for i = 0, 17 do -- garland swag: leaf balls + gold berries
+		local t = i / 17
+		local gx, gy = -25 + 50 * t, 13.4 - math.sin(t * math.pi) * 1.9
+		ball(parent, gx, gy, 45.1, 1.25, 1.05, 1.0,
+			({ rust, leafMuted, gold, cream })[i % 4 + 1], Enum.Material.Fabric,
+			{ name = "R7SeasonalGarland", query = false, decor = true })
+	end
+	local function pumpkinStack(cx, cz, big)
+		local sizes = big and { 3.2, 2.5, 1.8 } or { 2.6, 1.9 }
+		local y = 0
+		for _, d in ipairs(sizes) do
+			y += d * 0.38
+			ball(parent, cx, y, cz, d, d * 0.78, d, pumpkin, Enum.Material.SmoothPlastic,
+				{ name = "R7SeasonalPumpkin", collide = true, shadow = true })
+			for rib = 0, 3 do
+				local a = rib / 4 * math.pi
+				box(parent, cx + math.cos(a) * d * 0.46, y, cz + math.sin(a) * d * 0.46,
+					0.16, d * 0.62, 0.16, Color3.fromRGB(158, 84, 40),
+					Enum.Material.SmoothPlastic, -math.deg(a),
+					{ name = "R7SeasonalPumpkinRib", query = false, decor = true })
+			end
+			y += d * 0.38
+		end
+		box(parent, cx, y + 0.45, cz, 0.42, 1.0, 0.42, Color3.fromRGB(84, 96, 52),
+			Enum.Material.Wood, 12, { name = "R7SeasonalPumpkinStem", query = false })
+	end
+	pumpkinStack(-20, 50, true); pumpkinStack(20, 50, true)
+	pumpkinStack(-32, 38, false); pumpkinStack(32, 38, false)
+	for _, hx in ipairs({ -38, 38 }) do -- hay bales with twine bands
+		P(parent, Vector3.new(3.4, 3.4, 3.4),
+			CFrame.new(hx, 1.7, 48) * CFrame.Angles(math.rad(90), 0, 0), hay,
+			Enum.Material.Grass, { name = "R7SeasonalHayBale", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		for band = -1, 1 do
+			disc(parent, hx, 1.7, 48 + band * 1.1, 3.55, 0.22,
+				Color3.fromRGB(150, 118, 72), Enum.Material.Fabric,
+				{ name = "R7SeasonalHayBand", query = false, decor = true })
+		end
+	end
+	for _, cx in ipairs({ -14, 14 }) do -- harvest crates with produce
+		box(parent, cx, 1.1, 54, 4.6, 2.2, 3.4, C.wood, Enum.Material.Wood, 0,
+			{ name = "R7SeasonalCrate", collide = true, shadow = true })
+		for slat = 0, 2 do
+			box(parent, cx, 0.55 + slat * 0.75, 52.25, 4.7, 0.32, 0.18, C.woodDark,
+				Enum.Material.Wood, 0, { name = "R7SeasonalCrateSlat", query = false })
+		end
+		for i = 0, 5 do
+			ball(parent, cx - 1.6 + (i % 3) * 1.6, 2.55, 53.4 + math.floor(i / 3) * 1.3,
+				1.15, 1.0, 1.15, ({ pumpkin, rust, gold })[i % 3 + 1],
+				Enum.Material.SmoothPlastic,
+				{ name = "R7SeasonalProduce", query = false, decor = true })
+		end
+	end
+	for i = 0, 11 do -- lantern string across plaza (glow discs, no lights)
+		local t = i / 11
+		local lx, ly = -33 + 66 * t, 12.6 - math.sin(t * math.pi) * 2.2
+		box(parent, lx, ly + 0.75, 58, 0.14, 1.1, 0.14, C.black, Enum.Material.Metal, 0,
+			{ name = "R7SeasonalLanternCord", query = false, decor = true })
+		ball(parent, lx, ly, 58, 1.15, 1.35, 1.15,
+			({ Color3.fromRGB(240, 206, 150), rust, cream })[i % 3 + 1],
+			Enum.Material.Neon, { name = "R7SeasonalLantern", query = false, noJitter = true, transp = 0.12, decor = true })
+	end
+	for i = 0, 9 do -- fallen-leaf drifts on plaza edges
+		local lx = -40 + i * 8.5
+		box(parent, lx, 0.22, 63 + (i % 2) * 2.5, 3.2, 0.14, 2.2,
+			({ rust, leafMuted, hay })[i % 3 + 1], Enum.Material.Ground, i * 23,
+			{ name = "R7SeasonalLeafDrift", query = false, decor = true })
+	end
+end
+-- ROUND 8 SECOND SEASON: Winter Hearth Week (flag OFF, decor-only).
+-- Evergreen garland + berries, wreaths, snow caps/drifts, warm
+-- lanterns, woodpile, hearth sign. Same arch footprint as autumn so
+-- precedence swap is clean. Cap Seasonal2.DecorCap (260).
+local function buildSeasonal2Decor(parent)
+	local pine = Color3.fromRGB(44, 84, 52)
+	local pineDark = Color3.fromRGB(32, 64, 42)
+	local snow = Color3.fromRGB(242, 246, 250)
+	local berry = Color3.fromRGB(168, 44, 40)
+	local amber = Color3.fromRGB(255, 196, 110)
+	local cream = Color3.fromRGB(238, 228, 208)
+	for _, sx in ipairs({ -26, 26 }) do
+		box(parent, sx, 7.5, 44, 1.0, 15, 1.0, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R8Season2Post", collide = true, shadow = true })
+		box(parent, sx, 0.9, 44, 2.4, 1.8, 2.4, Color3.fromRGB(120, 112, 104),
+			Enum.Material.Concrete, 0, { name = "R8Season2PostBase", collide = true, shadow = true })
+		ball(parent, sx, 15.7, 44, 1.9, 1.1, 1.9, snow, Enum.Material.Snow,
+			{ name = "R8Season2SnowCap", query = false })
+		ball(parent, sx, 16.15, 44, 0.8, 0.8, 0.8, amber, Enum.Material.Neon,
+			{ name = "R8Season2Finial", query = false, noJitter = true, transp = 0.1 })
+		-- wreath on each post (pine ring + berries + bow)
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			ball(parent, sx + math.cos(a) * 1.25, 9.6 + math.sin(a) * 1.25, 44.75,
+				0.85, 0.85, 0.7, i % 2 == 0 and pine or pineDark, Enum.Material.Grass,
+				{ name = "R8Season2Wreath", query = false, decor = true })
+			if i % 3 == 0 then
+				ball(parent, sx + math.cos(a) * 1.3, 9.6 + math.sin(a) * 1.3, 45.25,
+					0.34, 0.34, 0.34, berry, Enum.Material.SmoothPlastic,
+					{ name = "R8Season2Berry", query = false, decor = true })
+			end
+		end
+		box(parent, sx, 8.05, 45.0, 1.1, 0.7, 0.4, berry, Enum.Material.Fabric, 0,
+			{ name = "R8Season2Bow", query = false, decor = true })
+	end
+	box(parent, 0, 14.8, 44, 54, 1.2, 1.5, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "R8Season2ArchBeam", shadow = true })
+	box(parent, 0, 15.65, 44, 54, 0.5, 1.9, snow, Enum.Material.Snow, 0,
+		{ name = "R8Season2ArchSnow", query = false })
+	sign(parent, 0, 11.9, 44, 34, 3.8, 180, "WINTER HEARTH WEEK",
+		"wood-fired warmth - same menu, cozier room", Color3.fromRGB(52, 74, 58), cream)
+	for i = 0, 21 do -- evergreen garland swag + berries + amber bulbs
+		local t = i / 21
+		local gx, gy = -25 + 50 * t, 13.4 - math.sin(t * math.pi) * 1.9
+		ball(parent, gx, gy, 45.1, 1.3, 1.1, 1.0,
+			i % 2 == 0 and pine or pineDark, Enum.Material.Grass,
+			{ name = "R8Season2Garland", query = false, decor = true })
+		if i % 3 == 1 then
+			ball(parent, gx, gy - 0.55, 45.45, 0.42, 0.42, 0.42, amber,
+				Enum.Material.Neon, { name = "R8Season2Bulb", query = false, noJitter = true, transp = 0.1, decor = true })
+		elseif i % 3 == 0 then
+			ball(parent, gx, gy + 0.3, 45.5, 0.34, 0.34, 0.34, berry,
+				Enum.Material.SmoothPlastic, { name = "R8Season2Berry", query = false, decor = true })
+		end
+	end
+	for _, wx in ipairs({ -20, 20 }) do -- woodpiles with snow tops
+		for row = 0, 2 do
+			for k = 0, 3 - row do
+				P(parent, Vector3.new(3.6, 0.85, 0.85),
+					CFrame.new(wx - 1.4 + k * 0.95 + row * 0.48, 0.55 + row * 0.82, 50)
+						* CFrame.Angles(0, math.rad(90), math.rad(90)),
+					C.wood, Enum.Material.Wood,
+					{ name = "R8Season2Log", shape = Enum.PartType.Cylinder, collide = row == 0, shadow = true })
+			end
+		end
+		ball(parent, wx, 3.15, 50, 3.6, 0.8, 3.2, snow, Enum.Material.Snow,
+			{ name = "R8Season2WoodSnow", query = false })
+	end
+	for _, lx in ipairs({ -14, 14 }) do -- hearth lanterns on crates
+		box(parent, lx, 1.1, 54, 4.2, 2.2, 3.2, C.wood, Enum.Material.Wood, 0,
+			{ name = "R8Season2Crate", collide = true, shadow = true })
+		box(parent, lx, 2.35, 54, 4.4, 0.3, 3.4, snow, Enum.Material.Snow, 0,
+			{ name = "R8Season2CrateSnow", query = false })
+		box(parent, lx, 3.6, 54, 1.5, 1.9, 1.5, Color3.fromRGB(58, 40, 34),
+			Enum.Material.Metal, 0, { name = "R8Seas

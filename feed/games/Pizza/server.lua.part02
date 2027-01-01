@@ -1,0 +1,1915 @@
+on2LanternBox", shadow = true })
+		ball(parent, lx, 3.6, 54, 0.95, 1.15, 0.95, amber, Enum.Material.Neon,
+			{ name = "R8Season2LanternGlow", query = false, noJitter = true, transp = 0.15 })
+		ball(parent, lx, 4.85, 54, 1.7, 0.6, 1.7, snow, Enum.Material.Snow,
+			{ name = "R8Season2LanternSnow", query = false })
+	end
+	for i = 0, 9 do -- snow drifts on plaza edges
+		local lx = -40 + i * 8.5
+		ball(parent, lx, 0.35, 63 + (i % 2) * 2.5, 4.2, 0.9, 2.8, snow,
+			Enum.Material.Snow, { name = "R8Season2Drift", query = false, decor = true })
+	end
+	for _, px in ipairs({ -32, 32 }) do -- potted pines with lights
+		P(parent, Vector3.new(2.6, 2.2, 2.6),
+			CFrame.new(px, 1.1, 38) * CFrame.Angles(math.rad(180), 0, 0),
+			Color3.fromRGB(168, 92, 62), Enum.Material.Slate,
+			{ name = "R8Season2PinePot", mesh = "cone", collide = true, shadow = true })
+		P(parent, Vector3.new(4.4, 7.5, 4.4), CFrame.new(px, 6.2, 38),
+			pine, Enum.Material.Grass, { name = "R8Season2Pine", mesh = "cone", shadow = true })
+		P(parent, Vector3.new(3.2, 3.4, 3.2), CFrame.new(px, 8.6, 38),
+			snow, Enum.Material.Snow, { name = "R8Season2PineSnow", mesh = "cone", query = false })
+		for i = 0, 5 do
+			local a = i * 1.15
+			ball(parent, px + math.cos(a) * 1.7, 4.2 + i * 0.85, 38 + math.sin(a) * 1.7,
+				0.4, 0.4, 0.4, i % 2 == 0 and amber or berry, Enum.Material.Neon,
+				{ name = "R8Season2PineLight", query = false, noJitter = true, transp = 0.1, decor = true })
+		end
+	end
+end
+syncSeasonalDecor = function()
+	if not hubModel then return end
+	-- round8 precedence: season 2 wins; only one folder at a time
+	local want2 = seasonal2Enabled()
+	local want1 = (not want2) and seasonalEnabled()
+	if want2 and not seasonal2Folder then
+		if seasonalFolder then
+			seasonalFolder:Destroy(); seasonalFolder = nil
+			partCount -= seasonalPartCount; seasonalPartCount = 0
+			print("SEASONALSTATS off parts=0 (season2 precedence)")
+		end
+		local folder = Instance.new("Folder")
+		folder.Name = "Seasonal2Decor"
+		folder.Parent = hubModel
+		local before = partCount
+		buildSeasonal2Decor(folder)
+		seasonal2PartCount = partCount - before
+		if seasonal2PartCount > CONFIG.Seasonal2.DecorCap then
+			print("SEASONAL2 DECOR OVER CAP " .. seasonal2PartCount)
+		end
+		seasonal2Folder = folder
+		print(string.format("SEASONAL2STATS on parts=%d cap=%d",
+			seasonal2PartCount, CONFIG.Seasonal2.DecorCap))
+	elseif not want2 and seasonal2Folder then
+		seasonal2Folder:Destroy()
+		seasonal2Folder = nil
+		partCount -= seasonal2PartCount
+		seasonal2PartCount = 0
+		print("SEASONAL2STATS off parts=0")
+	end
+	if want1 and not seasonalFolder then
+		local folder = Instance.new("Folder")
+		folder.Name = "SeasonalDecor"
+		folder.Parent = hubModel
+		local before = partCount
+		buildSeasonalDecor(folder)
+		seasonalPartCount = partCount - before
+		if seasonalPartCount > CONFIG.Seasonal.DecorCap then
+			print("SEASONAL DECOR OVER CAP " .. seasonalPartCount)
+		end
+		seasonalFolder = folder
+		print(string.format("SEASONALSTATS on parts=%d cap=%d",
+			seasonalPartCount, CONFIG.Seasonal.DecorCap))
+	elseif not want1 and seasonalFolder then
+		seasonalFolder:Destroy()
+		seasonalFolder = nil
+		partCount -= seasonalPartCount
+		seasonalPartCount = 0
+		print("SEASONALSTATS off parts=0")
+	end
+end
+for _, attr in ipairs({ "SeasonalEnabled", "Seasonal2Enabled", "WeatherEnabled" }) do
+	pcall(function()
+		Workspace:GetAttributeChangedSignal(attr):Connect(function()
+			syncSeasonalDecor()
+			if broadcastState then broadcastState() end
+		end)
+	end)
+end
+-- ROUND 8 trophy wall update: display only, moves no coins.
+local lastTrophyAt = {}
+updateTrophyHall = function(player)
+	local pd = playerData[player]
+	if not pd then return end
+	if tick() - (lastTrophyAt[player] or -9) < 1 then
+		if toast then toast(player, "Trophy wall is still settling - one moment.") end
+		return
+	end
+	lastTrophyAt[player] = tick()
+	local ach = achievementsState(pd.data)
+	for i, a in ipairs(ach.list) do
+		local cup, plaque = trophyCups[i], trophyPlaques[i]
+		if cup then
+			cup.Color = a.done and Color3.fromRGB(222, 186, 92) or Color3.fromRGB(120, 124, 132)
+			cup.Transparency = a.done and 0 or 0.35
+			cup.Reflectance = a.done and 0.65 or 0.15
+		end
+		if plaque then
+			plaque.Text = a.shape .. " " .. a.id .. "\n"
+				.. (a.done and "DONE" or (a.progress .. "/" .. a.need))
+		end
+	end
+	if trophyHeader then
+		local labels = {}
+		for _, d in ipairs(trophyHeader:GetDescendants()) do
+			if d:IsA("TextLabel") then labels[#labels + 1] = d end
+		end
+		if labels[1] then labels[1].Text = player.Name .. " - TROPHY HALL" end
+		if labels[2] then
+			labels[2].Text = ach.done .. "/" .. ach.total
+				.. " goals done - gold cup + DONE = earned"
+		end
+	end
+	if toast then
+		toast(player, string.format("Trophy wall updated for %s: %d/%d goals done. (Shared wall - last viewer wins; TROPHIES panel is yours.)",
+			player.Name, ach.done, ach.total))
+	end
+	if sendState then sendState(player) end
+end
+
+---------------------------------------------------------------- STATION
+local currentStationOwner = nil
+local function buildStation(parent, shiftName)
+	local st = model(parent, "KitchenStation")
+	box(st, 0, -0.55, 0, 150, 1.1, 120, C.grass, Enum.Material.Grass, 0, { name = "StationGround", collide = true })
+	box(st, 0, 0.02, 52, 150, 0.24, 16, C.asphalt, Enum.Material.Asphalt, 0, { name = "StationStreet", collide = true })
+	tileFloor(st, 0, 0, 116, 84, 0.12, Color3.fromRGB(232, 224, 206), Color3.fromRGB(96, 116, 104), 4)
+	brickWall(st, 0, 7.5, -42, 118, 15, 1.6, 0, C.brick, true)
+	brickWall(st, -58, 7.5, 0, 84, 15, 1.6, 90, C.brick, true)
+	brickWall(st, 58, 7.5, 0, 84, 15, 1.6, 90, C.brick, true)
+	windowWall(st, -30, 42, 52, 180, 0)
+	windowWall(st, 32, 42, 48, 180, 0)
+	sign(st, 0, 12.8, 43.4, 40, 4.4, 180, shiftName or "PIZZA KITCHEN", "YOUR PRIVATE STATION", C.red, C.cream)
+	awning(st, 0, 10.2, 42.8, 86, 180)
+	box(st, 0, 15.6, 0, 120, 1.2, 88, C.creamDark, Enum.Material.Concrete, 0, { name = "StationRoofSlab", shadow = true })
+	for _, s in ipairs({ -1, 1 }) do
+		P(st, Vector3.new(112, 6, 42), CFrame.new(0, 19, s * 20.5) * CFrame.Angles(0, s > 0 and 0 or math.pi, 0),
+			C.terra, Enum.Material.Slate, { name = "StationRoof", wedge = true, shadow = true })
+	end
+	brickOven(st, -16, -33, 0, 1.25)
+	brickOven(st, 22, -34, 0, 0.9)
+	prepCounter(st, 0, -13, 64, 0, {})
+	ingredientRail(st, 0, 4.35, -15.4, 0, 8)
+	for _, s in ipairs({ -24, 24 }) do
+		disc(st, s, 3.72, -11.2, 4.6, 0.5, C.steel, Enum.Material.Metal, { name = "SauceWell", query = false })
+		disc(st, s, 3.98, -11.2, 4.0, 0.22, s < 0 and Color3.fromRGB(176, 52, 36) or Color3.fromRGB(240, 206, 110),
+			Enum.Material.SmoothPlastic, { name = "WellContents", query = false })
+		P(st, Vector3.new(3.2, 0.16, 0.16), CFrame.new(s + 1.2, 4.5, -10.4) * CFrame.Angles(0, 0.6, math.rad(62)),
+			C.steel, Enum.Material.Metal, { name = "LadleHandle", query = false })
+		ball(st, s + 0.2, 4.15, -11.0, 0.95, 0.5, 0.95, C.steel, Enum.Material.Metal, { name = "LadleCup", query = false })
+	end
+	prepCounter(st, -44, -8, 34, 90, { cabinet = Color3.fromRGB(120, 72, 54) })
+	prepCounter(st, 42, 6, 38, 90, {})
+	box(st, 42, 8.6, 6, 0.5, 0.35, 34, C.steelDark, Enum.Material.Metal, 0, { name = "TicketRail", query = false })
+	for i = 0, 6 do
+		box(st, 41.6, 7.7, -8 + i * 4.6, 0.1, 1.7, 2.4, C.cream, Enum.Material.SmoothPlastic, 0, { name = "TicketStub", query = false })
+		box(st, 41.55, 8.25, -8 + i * 4.6, 0.1, 0.4, 2.4, C.red, Enum.Material.SmoothPlastic, 0, { name = "TicketStripe", query = false })
+	end
+	for stack = 0, 2 do for i = 0, 4 do
+		box(st, 42 + (stack - 1) * 0.15, 3.75 + i * 0.52, -6 + stack * 7, 5.4, 0.48, 5.4,
+			Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, (i % 2) * 4 - 2,
+			{ name = "PizzaBoxStack", query = false, shadow = true })
+	end end
+	sign(st, 42, 6.4, 20.5, 13, 3.4, 180, "PASS", "BOX - SERVE", C.green, C.cream)
+	prepCounter(st, -18, 27, 52, 180, { cabinet = Color3.fromRGB(84, 104, 92) })
+	sign(st, -18, 9.6, 24.5, 30, 4.0, 180, "ORDER HERE", "TICKETS ON THE RAIL", Color3.fromRGB(44, 40, 38), C.cream)
+	for i = 1, 5 do npc(st, -34 + i * 3.2, 34 + (i % 2) * 2.2, 180, 700 + i,
+		{ role = "queue", owner = currentStationOwner,
+			line = ({ "One supreme, please!", "Extra basil on mine.", "No pineapple. Ever.",
+				"Make it golden!", "I can smell the oven..." })[i],
+			celebrateLine = "That's mine - thanks!" }) end
+	npc(st, -24, 21.5, 180, 710, { apron = true, armPose = 0.5, role = "staff", owner = currentStationOwner,
+		walk = { { -24, 21.5 }, { 24, 18 }, { 36, 12 }, { 0, 16 } }, speed = 2.8,
+		line = "Pass is clear - box it hot.", celebrateLine = "Order up!" })
+	tableSet(st, 30, 32, 3, 720); tableSet(st, 46, 30, 3, 721)
+	npc(st, 33.9, 32, -90, 722, { seated = true })
+	shelfUnit(st, -52, -28, 90, 51)
+	shelfUnit(st, 52, -28, -90, 52)
+	box(st, 50, 5, -38, 10, 10, 6.5, C.steel, Enum.Material.Metal, 0, { name = "StationFridge", collide = true, shadow = true })
+	box(st, 44.8, 5, -38, 0.3, 8.6, 5.2, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeDoor", query = false })
+	prepCounter(st, -44, 22, 26, 90, { cabinet = C.steelDark })
+	box(st, -44, 3.45, 22, 4.2, 0.3, 7.5, C.steelDark, Enum.Material.Metal, 0, { name = "SinkBasin", query = false })
+	P(st, Vector3.new(2.2, 0.28, 0.28), CFrame.new(-46.2, 4.6, 22) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steel, Enum.Material.Metal, { name = "FaucetPost", shape = Enum.PartType.Cylinder, query = false })
+	box(st, -45.2, 5.65, 22, 2.2, 0.28, 0.28, C.steel, Enum.Material.Metal, 0, { name = "FaucetArm", query = false })
+	for i = 0, 4 do
+		disc(st, -44, 3.85 + i * 0.22, 15.5, 2.6, 0.14, Color3.fromRGB(246, 244, 238), Enum.Material.SmoothPlastic, { name = "PlateStack", query = false })
+	end
+	for x = -42, 42, 28 do for z = -24, 24, 24 do
+		hangingLamp(st, x, 14.6, z, 4.6, (x + z) % 56 == 0 and C.green or C.red, x == -14 and z == 0)
+	end end
+	for _, s in ipairs({ { -54, 38 }, { 54, 38 }, { -54, -2 }, { 54, 14 } }) do plant(st, s[1], s[2], 1.2) end
+	sign(st, -57, 9.5, 8, 10, 6, 90, "DOUGH", "TOSS - STRETCH - SAUCE", C.cream, C.red)
+	sign(st, 57, 9.5, -12, 10, 6, -90, "FORNO", "PULL IT GOLDEN", C.green, C.cream)
+	disc(st, 0, 13.4, -41, 3.6, 0.3, C.cream, Enum.Material.SmoothPlastic, { name = "StationClock", query = false })
+	scooter(st, 48, 44, -30, C.red)
+	tree(st, -66, 34, 1.1); tree(st, 66, -30, 1.2)
+	sign(st, 8, 5.6, 40.5, 11, 7, 180, "TODAY", "SUPREME + RUSH TIPS", Color3.fromRGB(48, 58, 52), C.cream)
+	-- detail pass 1: mats, proofing/speed racks, bins, delivery staging
+	for x = -36, 36, 24 do
+		box(st, x, 0.3, -6.5, 20, 0.18, 5.5, Color3.fromRGB(52, 54, 58), Enum.Material.Rubber, 0, { name = "StationMat", query = false })
+		for k = -3, 3 do box(st, x + k * 2.6, 0.42, -6.5, 0.5, 0.06, 5.0, Color3.fromRGB(70, 72, 78), Enum.Material.Rubber, 0, { name = "MatRib", query = false }) end
+	end
+	box(st, 0, 0.28, 12, 56, 0.16, 6, Color3.fromRGB(96, 116, 104), Enum.Material.Fabric, 0, { name = "KitchenRunner", query = false })
+	-- WAVE 4 arrival: entry runner spawn->kitchen (checker foreground broke up)
+	box(st, 0, 0.27, 9, 7, 0.15, 22, Color3.fromRGB(140, 52, 44), Enum.Material.Fabric, 0, { name = "EntryRunner", query = false })
+	for _, rx in ipairs({ -3.2, 3.2 }) do
+		box(st, rx, 0.37, 9, 0.6, 0.06, 22, Color3.fromRGB(206, 176, 120),
+			Enum.Material.Fabric, 0, { name = "RunnerBorder", query = false })
+	end
+	for i = 0, 4 do
+		box(st, 0, 0.37, 1 + i * 4.2, 2.4, 0.06, 2.4, Color3.fromRGB(170, 80, 66),
+			Enum.Material.Fabric, 45, { name = "RunnerDiamond", query = false })
+	end
+	for _, rz in ipairs({ 9.4, 14.6 }) do
+		box(st, 0, 0.38, rz, 56, 0.07, 0.7, Color3.fromRGB(206, 176, 120),
+			Enum.Material.Fabric, 0, { name = "RunnerBorder", query = false })
+	end
+	for i = 0, 7 do
+		box(st, -24.5 + i * 7, 0.38, 12, 2.0, 0.07, 2.0, Color3.fromRGB(122, 140, 126),
+			Enum.Material.Fabric, 45, { name = "RunnerDiamond", query = false })
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		box(st, -34 + s * 3.4, 4.6, 8, 0.35, 9.2, 5.5, C.steelDark, Enum.Material.Metal, 0, { name = "RackUpright", collide = true, shadow = true })
+	end
+	for lvl = 0, 5 do
+		box(st, -34, 1.0 + lvl * 1.55, 8, 7.2, 0.22, 5.2, C.steel, Enum.Material.Metal, 0, { name = "ProofTray", shadow = true })
+		for k = -1, 1 do
+			ball(st, -34 + k * 2.2, 1.45 + lvl * 1.55, 8, 1.5, 0.75, 1.5, C.dough, Enum.Material.SmoothPlastic, { name = "ProofDough", query = false })
+		end
+	end
+	sign(st, -34, 10.3, 8, 8, 2.2, 180, "PROOFING", "", C.cream, C.red)
+	for _, s in ipairs({ -1, 1 }) do
+		box(st, 30 + s * 3.0, 4.2, -2, 0.32, 8.4, 4.6, C.steelDark, Enum.Material.Metal, 0, { name = "SpeedRackUpright", collide = true, shadow = true })
+	end
+	for lvl = 0, 6 do
+		box(st, 30, 0.9 + lvl * 1.2, -2, 6.4, 0.16, 4.2, lvl % 2 == 0 and C.steel or Color3.fromRGB(190, 196, 202), Enum.Material.Metal, 0, { name = "SheetPan", query = false })
+	end
+	for i, col in ipairs({ C.green, Color3.fromRGB(70, 90, 130), C.red }) do
+		local x = -50 + i * 3.4
+		P(st, Vector3.new(3.6, 2.5, 2.5), CFrame.new(x, 1.8, 34) * CFrame.Angles(0, 0, math.rad(90)),
+			col, Enum.Material.Metal, { name = "KitchenBin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		disc(st, x, 3.68, 34, 2.65, 0.25, C.steelDark, Enum.Material.Metal, { name = "BinLid", query = false })
+	end
+	box(st, 18, 2.5, 34, 16, 0.4, 5.5, C.wood, Enum.Material.Wood, 0, { name = "StagingTop", collide = true, shadow = true })
+	for _, s in ipairs({ -7, 7 }) do box(st, 18 + s, 1.2, 34, 0.5, 2.4, 5.0, C.woodDark, Enum.Material.Wood, 0, { name = "StagingLeg", query = false }) end
+	for i = 0, 3 do
+		box(st, 12.5 + i * 3.7, 3.05, 34, 3.3, 0.7, 3.3, Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, i * 5 - 7,
+			{ name = "StagedBox", query = false, shadow = true })
+	end
+	sign(st, 18, 6.2, 36.8, 13, 3.0, 180, "DELIVERY", "SCOOTER STAGING", C.red, C.cream)
+	-- detail pass 2: backsplash, utensils, beams, extinguisher
+	for ix = 0, 13 do for iy = 0, 1 do
+		box(st, -52 + ix * 8, 4.9 + iy * 2.7, -40.8, 7.8, 2.55, 0.18,
+			(ix + iy) % 2 == 0 and Color3.fromRGB(84, 124, 104) or Color3.fromRGB(96, 138, 116),
+			Enum.Material.Marble, 0, { name = "BacksplashTile", query = false, refl = 0.3 })
+	end end
+	box(st, 8, 10.6, -40.4, 64, 0.28, 0.28, C.steel, Enum.Material.Metal, 0, { name = "UtensilRail", query = false })
+	for i = 0, 8 do
+		local x = -20 + i * 7
+		P(st, Vector3.new(2.6, 0.16, 0.16), CFrame.new(x, 9.2, -40.3) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steel, Enum.Material.Metal, { name = "UtensilHandle", query = false })
+		if i % 2 == 0 then disc(st, x, 7.7, -40.3, 1.15, 0.16, C.steel, Enum.Material.Metal, { name = "LadleBowl", query = false })
+		else box(st, x, 7.7, -40.3, 1.5, 1.1, 0.14, C.woodLight, Enum.Material.Wood, 0, { name = "HangingPeel", query = false }) end
+	end
+	for x = -49, 49, 24.5 do
+		box(st, x, 14.35, 0, 1.1, 0.9, 84, C.woodDark, Enum.Material.Wood, 0, { name = "CeilingBeam", shadow = true })
+	end
+	P(st, Vector3.new(2.4, 0.85, 0.85), CFrame.new(54, 1.4, 20) * CFrame.Angles(0, 0, math.rad(90)),
+		C.red, Enum.Material.Metal, { name = "FireExtinguisher", shape = Enum.PartType.Cylinder, collide = true })
+	-- DETAIL ROUND 5 (render critique: empty checker centre)
+	prepCounter(st, -22, 2, 30, 0, { cabinet = Color3.fromRGB(96, 116, 104) })
+	for i = 0, 5 do
+		disc(st, -34 + i * 4.8, 3.85, 2, 3.4, 0.22, C.steel, Enum.Material.Metal, { name = "IslandPan", query = false })
+		ball(st, -34 + i * 4.8, 4.15, 2, 1.6, 0.8, 1.6, C.dough, Enum.Material.SmoothPlastic, { name = "IslandDough", query = false })
+	end
+	for i, cp in ipairs({ { 14, 2 }, { 19, 2 }, { 16.5, 6 } }) do
+		box(st, cp[1], 1.6 + (i == 3 and 3.1 or 0), cp[2], 4.6, 3.2, 4.6, C.wood, Enum.Material.WoodPlanks, i * 7,
+			{ name = "FlourCrate", collide = true, shadow = true })
+		ball(st, cp[1], 3.7 + (i == 3 and 3.1 or 0), cp[2], 3.4, 1.5, 3.4, C.cream, Enum.Material.Fabric, { name = "FlourSack", query = false })
+	end
+	box(st, -22, 10.8, 2, 30, 0.3, 0.3, C.steelDark, Enum.Material.Metal, 0, { name = "PanRail", query = false })
+	for i = 0, 6 do
+		local px = -34 + i * 4
+		P(st, Vector3.new(1.8, 0.14, 0.14), CFrame.new(px, 9.9, 2) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steel, Enum.Material.Metal, { name = "PanHook", query = false })
+		disc(st, px, 8.6, 2, 2.7, 0.22, i % 2 == 0 and C.steelDark or Color3.fromRGB(150, 90, 60),
+			Enum.Material.Metal, { name = "HangingPan", query = false, shadow = true })
+	end
+	for i = 0, 3 do
+		disc(st, -30 + i * 5.5, 2.5, 8.5, 2.0, 0.3, C.red, Enum.Material.Fabric, { name = "StoolSeat", collide = true, shadow = true })
+		P(st, Vector3.new(2.4, 0.3, 0.3), CFrame.new(-30 + i * 5.5, 1.2, 8.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steelDark, Enum.Material.Metal, { name = "StoolLeg", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- ROUND 2 detail: herb pots on pass, pepper/garlic strings by ovens,
+	-- flour dust at bench, mop corner, framed photos (checker-breakers)
+	for i, hx in ipairs({ 38, 42, 46 }) do
+		P(st, Vector3.new(1.1, 1.5, 1.5), CFrame.new(hx, 4.05, 14.5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(170, 96, 66), Enum.Material.Brick,
+			{ name = "HerbPot", shape = Enum.PartType.Cylinder, query = false })
+		ball(st, hx, 5.05, 14.5, 1.7, 1.15, 1.7, i == 2 and C.leafDark or C.leaf,
+			Enum.Material.Grass, { name = "HerbTop", query = false })
+	end
+	for _, sx in ipairs({ -30, 36 }) do
+		for i = 0, 6 do
+			ball(st, sx, 11.6 - i * 0.72, -39.6, 0.55, 0.85, 0.55,
+				i % 2 == 0 and C.red or Color3.fromRGB(240, 236, 220),
+				Enum.Material.SmoothPlastic, { name = "PepperString", query = false })
+		end
+	end
+	for _, fp in ipairs({ { -8, -6, 7 }, { 9, -5, 5.5 }, { -20, 6, 6 } }) do
+		P(st, Vector3.new(0.07, fp[3], fp[3] * 0.72),
+			CFrame.new(fp[1], 0.34, fp[2]) * CFrame.Angles(0, fp[1] * 4, math.rad(90)),
+			Color3.fromRGB(246, 242, 232), Enum.Material.SmoothPlastic,
+			{ name = "FlourDust", shape = Enum.PartType.Cylinder, transp = 0.45, query = false })
+	end
+	P(st, Vector3.new(3.2, 2.9, 2.9), CFrame.new(-53, 1.6, 28) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(220, 180, 60), Enum.Material.Metal,
+		{ name = "MopBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(st, Vector3.new(7.5, 0.22, 0.22), CFrame.new(-51.6, 4.4, 28) * CFrame.Angles(0, 0, math.rad(78)),
+		C.wood, Enum.Material.Wood, { name = "MopHandle", shape = Enum.PartType.Cylinder, query = false })
+	ball(st, -50.4, 1.15, 28, 1.5, 1.9, 1.5, Color3.fromRGB(226, 222, 210),
+		Enum.Material.Fabric, { name = "MopHead", query = false })
+	for i, fx in ipairs({ -36, -24, 24, 36 }) do
+		box(st, fx, 11.4, 41.2, 7.5, 5.2, 0.3, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "PhotoFrame", query = false })
+		box(st, fx, 11.4, 41.0, 6.6, 4.4, 0.32,
+			({ Color3.fromRGB(226, 190, 140), Color3.fromRGB(176, 90, 70),
+				Color3.fromRGB(120, 150, 110), Color3.fromRGB(240, 214, 160) })[i],
+			Enum.Material.SmoothPlastic, 0, { name = "PhotoPrint", query = false })
+		disc(st, fx, 11.4, 40.8, 3.1, 0.36, Color3.fromRGB(232, 196, 140),
+			Enum.Material.SmoothPlastic, { name = "PhotoPizza", query = false })
+	end
+	-- ROUND 3 station dressing: heat lamps, sheeter, proofing cabinet,
+	-- dining-nook wainscot/pendants, queue rope to the counter
+	for i = 0, 3 do
+		local hx = 36 + i * 4.2
+		P(st, Vector3.new(2.0, 0.14, 0.14), CFrame.new(hx, 8.4, 12) * CFrame.Angles(0, 0, math.rad(90)),
+			C.steelDark, Enum.Material.Metal, { name = "HeatLampCord", shape = Enum.PartType.Cylinder, query = false })
+		P(st, Vector3.new(1.4, 1.2, 1.2), CFrame.new(hx, 7.2, 12) * CFrame.Angles(math.rad(180), 0, 0),
+			C.steel, Enum.Material.Metal, { name = "HeatLampShade", mesh = "cone", query = false })
+		ball(st, hx, 6.8, 12, 0.58, 0.58, 0.58, Color3.fromRGB(255, 170, 90), Enum.Material.Neon,
+			{ name = "HeatLampBulb", query = false, noJitter = true })
+	end
+	box(st, -50, 3.1, -18, 7, 6.2, 5, C.steel, Enum.Material.Metal, 0,
+		{ name = "DoughSheeter", collide = true, shadow = true })
+	P(st, Vector3.new(5.6, 1.1, 1.1), CFrame.new(-50, 5.2, -18) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steelDark, Enum.Material.Metal, { name = "SheeterRoller", shape = Enum.PartType.Cylinder, query = false })
+	box(st, -50, 6.35, -18, 5.4, 0.25, 3.6, C.dough, Enum.Material.SmoothPlastic, -6,
+		{ name = "SheetedDough", query = false })
+	box(st, 52, 5.5, -16, 8, 11, 6, Color3.fromRGB(210, 220, 224), Enum.Material.Metal, 0,
+		{ name = "ProofingCabinet", collide = true, shadow = true })
+	box(st, 47.9, 5.5, -16, 0.25, 9.4, 4.8, C.glass, Enum.Material.Glass, 0,
+		{ name = "ProofingGlass", transp = 0.35, query = false, refl = 0.45 })
+	for lvl = 0, 4 do for k = -1, 1 do
+		ball(st, 52, 2.2 + lvl * 1.9, -16 + k * 1.7, 1.35, 0.7, 1.35, C.dough,
+			Enum.Material.SmoothPlastic, { name = "ProofBall", query = false })
+	end end
+	box(st, 38, 0.3, 31, 34, 0.14, 15, Color3.fromRGB(110, 58, 52), Enum.Material.Fabric, 0,
+		{ name = "NookRug", query = false })
+	disc(st, 38, 0.42, 31, 7.5, 0.07, Color3.fromRGB(206, 176, 120), Enum.Material.Fabric,
+		{ name = "NookMedallion", query = false })
+	for i = 1, 3 do -- queue rope guiding customers to ORDER HERE
+		local qx = -40 + i * 6
+		P(st, Vector3.new(4.4, 0.3, 0.3), CFrame.new(qx, 2.2, 30) * CFrame.Angles(0, 0, math.rad(90)),
+			C.brass, Enum.Material.Metal, { name = "Stanchion", shape = Enum.PartType.Cylinder, collide = true })
+		ball(st, qx, 4.55, 30, 0.62, 0.62, 0.62, C.brass, Enum.Material.Metal,
+			{ name = "StanchionBall", query = false })
+		if i < 3 then
+			box(st, qx + 3, 3.9, 30, 6, 0.32, 0.32, C.red, Enum.Material.Fabric, 0,
+				{ name = "QueueRope", query = false })
+			box(st, qx + 3, 3.5, 30, 4.2, 0.28, 0.28, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0,
+				{ name = "QueueRopeSag", query = false })
+		end
+	end
+	-- WAVE 2 station depth: delivery counter tiers + insulated bags,
+	-- dining-nook booth/sconces/menu, goal plaques by the pass
+	for lvl = 0, 1 do
+		box(st, 18, 5.3 + lvl * 2.2, 36.6, 15, 0.24, 2.0, C.steel, Enum.Material.Metal, 0,
+			{ name = "StationHotShelf", query = false })
+		for i = 0, 3 do
+			box(st, 12.5 + i * 3.7, 5.85 + lvl * 2.2, 36.6, 3.1, 0.8, 1.8,
+				Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, (i % 2) * 5 - 2,
+				{ name = "StationHotBox", query = false, shadow = true })
+		end
+	end
+	for i = 0, 2 do -- insulated delivery bags on hooks
+		box(st, 8.5 + i * 3.4, 3.6, 37.6, 2.7, 3.4, 1.6,
+			({ C.red, C.green, Color3.fromRGB(70, 90, 130) })[i + 1],
+			Enum.Material.Fabric, 0, { name = "DeliveryBag", collide = true, shadow = true })
+		box(st, 8.5 + i * 3.4, 5.45, 37.6, 2.2, 0.35, 1.3, C.cream,
+			Enum.Material.Fabric, 0, { name = "BagFlap", query = false })
+	end
+	box(st, 54.5, 2.0, 31, 3.4, 4.0, 13, C.red, Enum.Material.Fabric, 0,
+		{ name = "NookBoothBack", collide = true, shadow = true })
+	box(st, 52.2, 1.55, 31, 2.2, 0.5, 13, Color3.fromRGB(140, 44, 36), Enum.Material.Fabric, 0,
+		{ name = "NookBoothSeat", collide = true })
+	for _, sz in ipairs({ 25.5, 31, 36.5 }) do
+		ball(st, 56.8, 8.8, sz, 0.62, 0.8, 0.62, Color3.fromRGB(255, 220, 160),
+			Enum.Material.Neon, { name = "NookSconce", query = false, noJitter = true })
+	end
+	sign(st, 57, 11.2, 31, 11, 3.2, -90, "NONNA'S", "golden crust - every time", C.cream, C.red)
+	for i, g in ipairs(GOALS) do -- goal plaques over the pass counter
+		sign(st, 30 + (i - 1) * 3.4, 10.6, 18.6, 3.0, 1.7, 180,
+			string.upper(string.sub(g.id, 1, 6)), "+" .. g.reward, Color3.fromRGB(74, 52, 40), C.cream)
+	end
+
+	-- WAVE 5 final detail (arrival eye: flat green counter front, bare
+	-- back-wall band over the ovens, checker foreground with no frame):
+	-- counter slats + brass foot rail, jar shelf over the ovens, brass
+	-- stanchions framing the entry runner. Non-collidable, off walk lane.
+	for i = -7, 7 do
+		box(st, i * 4.0, 1.55, -10.55, 0.55, 2.7, 0.22, C.woodDark,
+			Enum.Material.Wood, 0, { name = "CounterSlat", query = false })
+	end
+	box(st, 0, 0.55, -10.25, 58, 0.28, 0.28, Color3.fromRGB(196, 158, 84),
+		Enum.Material.Metal, 0, { name = "CounterFootRail", query = false })
+	box(st, 0, 8.6, -40.6, 62, 0.4, 1.6, C.wood, Enum.Material.Wood, 0,
+		{ name = "OvenShelf", query = false })
+	for i = -5, 5 do
+		ball(st, i * 5.6, 9.55, -40.6, 1.5, 1.7, 1.5,
+			({ Color3.fromRGB(196, 92, 60), Color3.fromRGB(120, 150, 84),
+				Color3.fromRGB(222, 190, 130), Color3.fromRGB(150, 70, 60) })[i % 4 + 1],
+			Enum.Material.SmoothPlastic, { name = "ShelfJar", query = false })
+		box(st, i * 5.6, 10.55, -40.6, 1.1, 0.35, 1.1, C.woodDark,
+			Enum.Material.Wood, 0, { name = "ShelfJarLid", query = false })
+	end
+	for _, sx in ipairs({ -6.5, 6.5 }) do
+		for _, zz in ipairs({ 10, 2 }) do
+			disc(st, sx, 0.18, zz, 1.5, 0.3, Color3.fromRGB(170, 140, 80),
+				Enum.Material.Metal, { name = "StanchionBase", query = false })
+			box(st, sx, 1.7, zz, 0.32, 3.0, 0.32, Color3.fromRGB(196, 158, 84),
+				Enum.Material.Metal, 0, { name = "StanchionPost", query = false })
+			ball(st, sx, 3.45, zz, 0.75, 0.75, 0.75, Color3.fromRGB(220, 182, 100),
+				Enum.Material.Metal, { name = "StanchionBall", query = false })
+		end
+	end
+	-- ROUND 6 detail wave 2 (station render: prep bench bare at eye
+	-- level, queue wall plain): tomato crate + knife block on island,
+	-- ticket spike + bell at pass, flour handprints by bench, wall
+	-- menu strips in nook, oven peel leaning + wood basket.
+	box(st, -16, 4.15, 2, 5.2, 1.1, 3.6, C.wood, Enum.Material.WoodPlanks, 4,
+		{ name = "R6TomatoCrate", query = false })
+	for i = 0, 5 do
+		ball(st, -17.8 + (i % 3) * 1.7, 4.95, 1.3 + math.floor(i / 3) * 1.5,
+			1.15, 1.0, 1.15, Color3.fromRGB(196, 62, 44), Enum.Material.SmoothPlastic,
+			{ name = "R6Tomato", query = false, refl = 0.25 })
+	end
+	box(st, -27, 4.5, 2, 2.2, 2.4, 1.6, C.woodDark, Enum.Material.Wood, -8,
+		{ name = "R6KnifeBlock", query = false })
+	for i = 0, 2 do
+		box(st, -27.5 + i * 0.55, 6.15, 2, 0.18, 1.5, 0.5, C.steel,
+			Enum.Material.Metal, (i - 1) * 7, { name = "R6Knife", query = false })
+	end
+	disc(st, 42, 3.95, 16.5, 1.15, 0.35, C.brass, Enum.Material.Metal,
+		{ name = "R6PassBell", query = false, refl = 0.4 })
+	P(st, Vector3.new(2.6, 0.14, 0.14), CFrame.new(44.5, 4.9, 16.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.steelDark, Enum.Material.Metal, { name = "R6TicketSpike", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 3 do
+		box(st, 44.5, 4.15 + i * 0.34, 16.5, 1.7, 0.1, 2.3, C.cream,
+			Enum.Material.SmoothPlastic, i * 9 - 12, { name = "R6SpikedTicket", query = false })
+	end
+	for i = 0, 4 do
+		P(st, Vector3.new(0.06, 1.5, 1.9),
+			CFrame.new(-8 + i * 4.2, 3.78, -9.2) * CFrame.Angles(math.rad(90), 0, i * 0.8),
+			Color3.fromRGB(246, 242, 232), Enum.Material.SmoothPlastic,
+			{ name = "R6FlourPrint", shape = Enum.PartType.Cylinder, transp = 0.35, query = false })
+	end
+	box(st, -4, 2.2, -27.5, 4.6, 4.4, 3.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+		{ name = "R6WoodBasket", collide = true, shadow = true })
+	for i = 0, 3 do
+		P(st, Vector3.new(3.6, 0.85, 0.85),
+			CFrame.new(-4 + (i % 2) * 0.8 - 0.4, 4.75 + math.floor(i / 2) * 0.75, -27.5)
+				* CFrame.Angles(0, i * 0.35, math.rad(90)),
+			C.wood, Enum.Material.Wood, { name = "R6FireLog", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(st, Vector3.new(7.5, 0.22, 0.22), CFrame.new(6.5, 4.2, -29) * CFrame.Angles(0, 0, math.rad(68)),
+		C.woodLight, Enum.Material.Wood, { name = "R6LeanPeelHandle", shape = Enum.PartType.Cylinder, query = false })
+	box(st, 4.2, 7.6, -29, 3.4, 0.18, 3.0, C.woodLight, Enum.Material.Wood, 0,
+		{ name = "R6LeanPeelHead", query = false })
+	-- ROUND 7 station detail (verb/interior): dough proofing trays
+	-- with cloth covers, peel rack, muted-gold pass trim.
+	for i = 0, 2 do
+		box(st, 24, 3.9 + i * 0.85, -18, 6.5, 0.35, 4.2, C.woodLight,
+			Enum.Material.WoodPlanks, 0, { name = "R7ProofTray", query = false })
+		box(st, 24, 4.22 + i * 0.85, -18, 6.1, 0.28, 3.8, C.cream,
+			Enum.Material.Fabric, 0, { name = "R7ProofCloth", query = false })
+	end
+	for _, px in ipairs({ 20.8, 27.2 }) do
+		box(st, px, 4.6, -18, 0.4, 2.6, 4.0, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R7ProofRackSide", collide = true })
+	end
+	box(st, 42, 3.55, 8.2, 10, 0.3, 0.4, C.brass, Enum.Material.Metal, 0,
+		{ name = "R7PassTrim", query = false })
+	for i = 0, 3 do
+		disc(st, 38.5 + i * 2.4, 6.2, 12, 1.5, 0.15, Color3.fromRGB(240, 196, 140),
+			Enum.Material.Neon, { name = "R7PassGlow", query = false, noJitter = true, transp = 0.3 })
+	end
+	return {
+		folder = st, prepPos = Vector3.new(0, 3.62, -11.4), ovenPos = Vector3.new(-16, 2.2, -28.6),
+		passPos = Vector3.new(42, 3.62, 12), spawnPos = Vector3.new(0, 3.2, 18),
+		boardPos = Vector3.new(0, 6, 38),
+	}
+end
+
+local function buildPizzaDisplay(parent, pos)
+	local m = model(parent, "PizzaDisplay")
+	local crust = disc(m, pos.X, pos.Y + 0.16, pos.Z, 5.2, 0.32, Color3.fromRGB(232, 196, 140),
+		Enum.Material.SmoothPlastic, { name = "PizzaCrust", query = false, shadow = true })
+	disc(m, pos.X, pos.Y + 0.3, pos.Z, 5.55, 0.3, Color3.fromRGB(222, 176, 104),
+		Enum.Material.SmoothPlastic, { name = "PizzaRim", query = false })
+	for i = 0, 13 do
+		local a = i / 14 * math.pi * 2
+		ball(m, pos.X + math.cos(a) * 2.55, pos.Y + 0.42, pos.Z + math.sin(a) * 2.55,
+			0.95, 0.55, 0.95, i % 3 == 0 and Color3.fromRGB(206, 150, 88) or Color3.fromRGB(232, 196, 140),
+			Enum.Material.SmoothPlastic, { name = "CrustBump", query = false })
+	end
+	local sauce = disc(m, pos.X, pos.Y + 0.36, pos.Z, 4.5, 0.12, Color3.fromRGB(176, 52, 36),
+		Enum.Material.SmoothPlastic, { name = "PizzaSauce", query = false })
+	local cheese = disc(m, pos.X, pos.Y + 0.44, pos.Z, 4.3, 0.12, Color3.fromRGB(240, 206, 110),
+		Enum.Material.SmoothPlastic, { name = "PizzaCheese", query = false })
+	sauce.Transparency = 1; cheese.Transparency = 1
+	local tops = model(m, "PizzaToppings")
+	return { model = m, crust = crust, sauce = sauce, cheese = cheese, tops = tops, pos = pos }
+end
+local function refreshPizzaDisplay(disp, pizza)
+	if not disp then return end
+	local stage = pizza and pizza.stage or "none"
+	disp.sauce.Transparency = (stage == "sauce" or stage == "none" or stage == "dough") and 1 or 0
+	disp.cheese.Transparency = (stage == "toppings" or stage == "oven" or stage == "box" or stage == "done") and 0 or 1
+	if pizza and pizza.sauceCov then
+		local d = 2.2 + pizza.sauceCov * 2.6
+		disp.sauce.Size = Vector3.new(0.12, d, d)
+	end
+	if pizza and pizza.cheeseCov then
+		local d = 2.0 + pizza.cheeseCov * 2.6
+		disp.cheese.Size = Vector3.new(0.12, d, d)
+	end
+	local bake = pizza and pizza.bakeFrac or 0
+	local pale, golden, burnt = Color3.fromRGB(232, 196, 140), Color3.fromRGB(206, 142, 66), Color3.fromRGB(84, 54, 34)
+	disp.crust.Color = bake <= 1 and pale:Lerp(golden, math.clamp(bake, 0, 1))
+		or golden:Lerp(burnt, math.clamp((bake - 1) / 0.5, 0, 1))
+	for _, ch in ipairs(disp.tops:GetChildren()) do ch:Destroy() end
+	if pizza then
+		for _, t in ipairs(pizza.placed) do
+			local def = TOPPINGS[t.type]
+			disc(disp.tops, disp.pos.X + t.u * 2.15, disp.pos.Y + 0.56, disp.pos.Z + t.v * 2.15,
+				def.size, 0.14, def.color, Enum.Material.SmoothPlastic, { name = "Top_" .. t.type, query = false })
+			if t.type == "pepperoni" or t.type == "tomato" then
+				disc(disp.tops, disp.pos.X + t.u * 2.15, disp.pos.Y + 0.66, disp.pos.Z + t.v * 2.15,
+					def.size * 0.68, 0.1, Color3.new(def.color.R * 1.18, def.color.G * 1.25, def.color.B * 1.2),
+					Enum.Material.SmoothPlastic, { name = "TopCup", query = false })
+			elseif t.type == "basil" then
+				ball(disp.tops, disp.pos.X + t.u * 2.15, disp.pos.Y + 0.62, disp.pos.Z + t.v * 2.15,
+					0.62, 0.16, 0.4, Color3.fromRGB(74, 140, 70),
+					Enum.Material.SmoothPlastic, { name = "BasilLeaf", query = false })
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- LIGHTING
+-- Lighting.Technology=Future is serialized in the .rbxlx (non-scriptable at runtime)
+Lighting.Ambient = Color3.fromRGB(188, 168, 142) -- ref-bar vibrant warm
+Lighting.OutdoorAmbient = Color3.fromRGB(202, 184, 158)
+Lighting.Brightness = 2.6; Lighting.ClockTime = 14.8
+Lighting.FogColor = Color3.fromRGB(255, 222, 188); Lighting.FogStart = 260; Lighting.FogEnd = 780
+Lighting.GlobalShadows = true
+pcall(function()
+	local at = Instance.new("Atmosphere"); at.Density = 0.16; at.Offset = 0.25
+	at.Color = Color3.fromRGB(240, 220, 196); at.Decay = Color3.fromRGB(120, 100, 92); at.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect"); cc.Saturation = 0.42; cc.Contrast = 0.12 -- ref-bar vibrant
+	cc.TintColor = Color3.fromRGB(255, 244, 230); cc.Parent = Lighting
+	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.35; bl.Size = 24; bl.Threshold = 1.1; bl.Parent = Lighting
+end)
+
+local _hok, _herr = pcall(buildHub); if not _hok then warn('[spawn-fix] buildHub FAILED', _herr) end
+if syncSeasonalDecor then syncSeasonalDecor() end
+
+-- ROUND 8 AMBIENCE: gentle day/night + NPC schedules + work lights.
+-- Clock stays afternoon->golden->evening (never night-dark) with an
+-- ambient floor so the pizza canvas/tickets stay readable. Writes
+-- throttled (2s tick, lighting only on change, lights/lines only on
+-- phase change). Weather is client-local visual (state flag only).
+task.spawn(function()
+	local workLights = {}
+	if hubModel then
+		for _, d in ipairs(hubModel:GetDescendants()) do
+			if d:IsA("PointLight") then
+				workLights[#workLights + 1] = { light = d, base = d.Brightness }
+			end
+		end
+	end
+	local LINES = {
+		staff = { golden = "Golden hour - ovens glow best now.",
+			evening = "Evening service - lamps up, tickets moving." },
+		queue = { golden = "Sunset slices hit different.",
+			evening = "Dinner rush - worth the wait." },
+		customer = { golden = "That golden light on the patio...",
+			evening = "Cozy in here tonight." },
+		diner = { golden = "Best table at golden hour.",
+			evening = "Candlelight pizza. Perfect." },
+		idle = { golden = "Nice evening for a slice.",
+			evening = "Warm room, hot oven." },
+	}
+	local function applyPhase(phase)
+		local mult = phase == "evening" and 1.4 or phase == "golden" and 1.18 or 1
+		for _, rec in ipairs(workLights) do
+			pcall(function() rec.light.Brightness = rec.base * mult end)
+		end
+		for _, n in ipairs(npcs) do
+			if n.bubble and not n.owner then
+				if n.baseLine == nil then n.baseLine = n.line end
+				local set = LINES[n.role] or LINES.idle
+				n.line = (phase ~= "afternoon" and set[phase]) or n.baseLine
+				if tick() >= (n.celebrateUntil or 0) then n.bubble.Text = n.line end
+			end
+		end
+		print(string.format("AMBIENCE phase=%s clock=%.2f", phase, ambienceClock))
+		if broadcastState then broadcastState() end
+	end
+	if CONFIG.Ambience.DayNightEnabled ~= true then
+		ambiencePhase, ambienceClock = "evening", 17.6
+		return
+	end
+	local startedAt = tick()
+	local lastPhase = nil
+	while true do
+		local cycle = math.max(60, CONFIG.Ambience.CycleSeconds or 720)
+		local t = ((tick() - startedAt) % cycle) / cycle
+		local clock = 15.1 + 1.1 * math.sin(t * math.pi * 2 - 0.6) -- ref-bar brighter cycle
+		local phase = clock < 15.4 and "afternoon"
+			or clock < 16.1 and "golden" or "evening"
+		if math.abs(clock - ambienceClock) > 0.02 then
+			ambienceClock = clock
+			Lighting.ClockTime = clock
+			Lighting.Brightness = phase == "evening" and 2.35 or 2.6
+			Lighting.Ambient = phase == "evening"
+				and Color3.fromRGB(172, 148, 124) or Color3.fromRGB(188, 168, 142)
+			Lighting.OutdoorAmbient = phase == "evening"
+				and Color3.fromRGB(180, 158, 138) or Color3.fromRGB(202, 184, 158)
+			Lighting.FogColor = phase == "evening"
+				and Color3.fromRGB(252, 204, 166) or Color3.fromRGB(255, 222, 188)
+		end
+		if phase ~= lastPhase then
+			lastPhase = phase
+			ambiencePhase = phase
+			applyPhase(phase)
+		end
+		task.wait(2)
+	end
+end)
+
+---------------------------------------------------------------- PLAYER DATA
+local store
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+
+-- WAVE 3 save fuzz guard: every loaded field is type/finite/range checked.
+-- Corrupt, old-version, huge, NaN or missing data can never crash load or
+-- mint infinite money; unknown keys dropped, tiers clamp to real maxima,
+-- a structurally bogus savedShift is discarded instead of resumed.
+local HINT_KEYS = { welcome = true, firstShift = true, firstServe = true, firstFinish = true }
+local function finiteNum(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+local function clampInt(v, lo, hi, fallback)
+	if not finiteNum(v) then return fallback end
+	return math.clamp(math.floor(v), lo, hi)
+end
+local function sanitizeSettings(raw)
+	-- round8 accessibility: icons default ON, reduced motion,
+	-- text scale, prompt key E/F/Q. Fuzz degrades to safe defaults.
+	local out = { uiScale = 1, calm = false, contrast = false, detail = "balanced",
+		icons = true, motion = false, textScale = 1, promptKey = "E" }
+	if type(raw) == "table" then
+		if finiteNum(raw.uiScale) then
+			out.uiScale = raw.uiScale >= 1.22 and 1.3 or raw.uiScale >= 1.07 and 1.15 or 1
+		end
+		out.calm = raw.calm == true
+		out.contrast = raw.contrast == true
+		if raw.detail == "high" or raw.detail == "low" then out.detail = raw.detail end
+		out.icons = raw.icons ~= false
+		out.motion = raw.motion == true
+		if finiteNum(raw.textScale) then
+			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
+		end
+		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
+	end
+	return out
+end
+local function sanitizeHints(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for k in pairs(HINT_KEYS) do if raw[k] == true then out[k] = true end end
+	end
+	return out
+end
+
+-- WORKB workers: hire/fire/assign stat-card crew. Bounded passive net
+-- (payback ~4h, well under active play); wage shown, net = earn - wage,
+-- best-role assignment +25 pct. Server-authoritative, persisted.
+local WORKERS = {
+	{ id = "w1", name = "Marco the Prepper", stars = 2, speed = 55, skill = 48, stamina = 70,
+		cost = 2000, wage = 18, earn = 26, best = "Prep" },
+	{ id = "w2", name = "Sofia the Baker", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 6000, wage = 42, earn = 64, best = "Oven" },
+	{ id = "w3", name = "Enzo the Maestro", stars = 5, speed = 90, skill = 94, stamina = 88,
+		cost = 18000, wage = 110, earn = 175, best = "Counter" },
+}
+local WORKER_ROLES = { "Prep", "Oven", "Counter" }
+local function workerNet(def, role)
+	local earn = def.earn * (role == def.best and 1.25 or 1)
+	return math.floor(earn + 0.5) - def.wage
+end
+local function sanitizeWorkers(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for _, def in ipairs(WORKERS) do
+			local w = raw[def.id]
+			if type(w) == "table" and w.hired == true then
+				local role = def.best
+				for _, r in ipairs(WORKER_ROLES) do if w.role == r then role = r end end
+				out[def.id] = { hired = true, role = role }
+			end
+		end
+	end
+	return out
+end
+
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0, upgrades = { oven = 0, prep = 0, counter = 0, scooter = 0 },
+		savedShift = nil, shiftsDone = 0, pizzasMade = 0,
+		soundVolume = 0.8, soundMuted = false, perfectPizzas = 0, goalsDone = {},
+		deliveries = 0, deliveriesToday = 0, deliveryDay = 0,
+		contractDay = 0, contractDone = false,
+		weeklyWeek = 0, weeklyProgress = 0, weeklyDone = false,
+		settings = sanitizeSettings(nil), seenHints = {}, workers = {} }
+end
+local function loadData(player)
+	local d = defaultData()
+	if store then
+		local ok, saved = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
+		-- accept current + older/missing version (migrate through the
+		-- sanitizer); a bare data table with no wrapper also migrates
+		local raw = nil
+		if ok and type(saved) == "table" then
+			raw = type(saved.data) == "table" and saved.data or saved
+		end
+		if type(raw) == "table" then
+			d.coins = clampInt(raw.coins, 0, 10000000, 0)
+			d.level = clampInt(raw.level, 1, 50, 1)
+			d.xp = clampInt(raw.xp, 0, 100000, 0)
+			d.upgrades = { oven = 0, prep = 0, counter = 0, scooter = 0 }
+			if type(raw.upgrades) == "table" then
+				for id, def in pairs(UPGRADES) do
+					local t = raw.upgrades[id]
+					d.upgrades[id] = (finiteNum(t) and t >= 0 and t <= #def.prices)
+						and math.floor(t) or 0
+				end
+			end
+			d.shiftsDone = clampInt(raw.shiftsDone, 0, 1000000, 0)
+			d.pizzasMade = clampInt(raw.pizzasMade, 0, 1000000, 0)
+			d.perfectPizzas = clampInt(raw.perfectPizzas, 0, 1000000, 0)
+			d.deliveries = clampInt(raw.deliveries, 0, 1000000, 0)
+			d.deliveriesToday = clampInt(raw.deliveriesToday, 0, CONFIG.DeliveryDailyCap, 0)
+			d.deliveryDay = clampInt(raw.deliveryDay, 0, 100000, 0)
+			d.contractDay = clampInt(raw.contractDay, 0, 100000, 0)
+			d.contractDone = raw.contractDone == true
+			d.weeklyWeek = clampInt(raw.weeklyWeek, 0, 100000, 0)
+			d.weeklyProgress = clampInt(raw.weeklyProgress, 0, 32, 0)
+			d.weeklyDone = raw.weeklyDone == true
+			d.soundVolume = math.clamp(finiteNum(raw.soundVolume) and raw.soundVolume or 0.8, 0, 1)
+			d.soundMuted = raw.soundMuted == true
+			d.workers = sanitizeWorkers(raw.workers)
+			d.settings = sanitizeSettings(raw.settings)
+			d.seenHints = sanitizeHints(raw.seenHints)
+			d.goalsDone = {}
+			if type(raw.goalsDone) == "table" then
+				for _, g in ipairs(GOALS) do
+					if raw.goalsDone[g.id] == true then d.goalsDone[g.id] = true end
+				end
+			end
+			d.savedShift = nil
+			local sv = raw.savedShift
+			if type(sv) == "table" and type(sv.shiftId) == "string" and SHIFT_BY_ID[sv.shiftId] then
+				local shift = SHIFT_BY_ID[sv.shiftId]
+				-- out-of-range served = corrupt: discard, never resume
+				-- a minted near-complete shift with a huge banked pot
+				local served = (finiteNum(sv.served) and sv.served >= 0
+					and sv.served <= shift.pizzas - 1) and math.floor(sv.served) or -1
+				if served >= 0 then
+					d.savedShift = { shiftId = sv.shiftId, served = served,
+						banked = clampInt(sv.banked, 0, served * 120, 0),
+						gradeSum = math.clamp(finiteNum(sv.gradeSum) and sv.gradeSum or 0, 0, 100 * served),
+						orderIndex = served + 1 }
+				end
+			end
+		end
+	end
+	return d
+end
+local function saveData(player)
+	local pd = playerData[player]; if not pd or not store then return end
+	local d = pd.data
+	pcall(function()
+		store:SetAsync("player_" .. player.UserId, { version = CONFIG.SaveVersion, data = {
+			coins = d.coins, level = d.level, xp = d.xp, upgrades = d.upgrades,
+			savedShift = d.savedShift, shiftsDone = d.shiftsDone, pizzasMade = d.pizzasMade,
+			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+			perfectPizzas = d.perfectPizzas, goalsDone = d.goalsDone,
+			deliveries = d.deliveries, deliveriesToday = d.deliveriesToday,
+			deliveryDay = d.deliveryDay, contractDay = d.contractDay,
+			contractDone = d.contractDone, weeklyWeek = d.weeklyWeek,
+			weeklyProgress = d.weeklyProgress, weeklyDone = d.weeklyDone,
+			settings = d.settings, seenHints = d.seenHints, workers = d.workers } })
+	end)
+end
+toast = function(player, msg) R.Toast:FireClient(player, msg) end
+saveDataRef = saveData
+-- Once-only onboarding hints (persisted; never re-teach a returning player)
+local function hintOnce(player, key, msg)
+	local pd = playerData[player]
+	if not pd or pd.data.seenHints[key] then return false end
+	pd.data.seenHints[key] = true
+	toast(player, msg)
+	saveData(player)
+	return true
+end
+local function nextGoal(d)
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] then
+			return { id = g.id, label = g.label, reward = g.reward,
+				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
+		end
+	end
+	return nil
+end
+local function checkGoals(player)
+	local pd = playerData[player]
+	if not pd then return nil end
+	local earned = nil
+	for _, g in ipairs(GOALS) do
+		if not pd.data.goalsDone[g.id] and (pd.data[g.stat] or 0) >= g.need then
+			pd.data.goalsDone[g.id] = true
+			pd.data.coins += g.reward
+			earned = g
+			toast(player, string.format("GOAL DONE: %s (+%d coins)", g.label, g.reward))
+		end
+	end
+	return earned
+end
+local function celebrateNpcs(owner, seconds, roles)
+	local untilT = tick() + (seconds or 3)
+	for _, n in ipairs(npcs) do
+		if (owner == nil or n.owner == owner) and (not roles or roles[n.role]) then
+			n.celebrateUntil = untilT
+		end
+	end
+end
+
+celebrateNpcsRef = celebrateNpcs
+checkGoalsRef = checkGoals
+
+---------------------------------------------------------------- CO-OP (round 5, flag OFF)
+-- Two cooks, one station: partner shares the owner's station object
+-- (orders/prep/oven/pass/banked). Canvas sync = sequenced stroke
+-- entries (sauce/cheese quantized points, topping placements, stage
+-- events) batched to every member incl. sender; late join =
+-- checkpoint snapshot (prep stage/grades/points/placed) + bounded
+-- log replay. Solo unchanged with flag off: no log, no batch, invite
+-- refused. Owner gear governs the station (bake time/oven slots/
+-- prep radius/tips); pay splits at finish; finish is owner-only.
+local function coopEnabled()
+	local o = Workspace:GetAttribute("CoopEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Coop.Enabled == true
+end
+local function coopMembers(st)
+	local out = {}
+	if st and st.members then
+		-- owner first, then partner (deterministic pay remainder)
+		if st.owner and st.members[st.owner] then table.insert(out, st.owner) end
+		for m in pairs(st.members) do
+			if m ~= st.owner then table.insert(out, m) end
+		end
+	end
+	return out
+end
+-- ROUND 7 invite lifecycle: purge expired once + notify both sides;
+-- one outgoing per owner, one pending per target (stored on target pd).
+local function purgeCoopInvites()
+	local now = tick()
+	for target, td in pairs(playerData) do
+		local inv = td.coopInvite
+		if inv and now >= inv.expires then
+			td.coopInvite = nil
+			if toast then toast(target, "Co-op invite from " .. inv.from.Name .. " expired.") end
+			if toast and playerData[inv.from] then
+				toast(inv.from, "Co-op invite to " .. target.Name .. " expired - invite again if you still want a second cook.")
+			end
+		end
+	end
+end
+local function coopOutgoingFor(player)
+	for target, td in pairs(playerData) do
+		if td.coopInvite and td.coopInvite.from == player then
+			return target, td.coopInvite
+		end
+	end
+	return nil, nil
+end
+local function coopSpamToast(player, pd, msg)
+	if tick() - (pd.lastCoopToastAt or 0) < 2 then return end
+	pd.lastCoopToastAt = tick()
+	toast(player, msg)
+end
+local function quantizePoints(points)
+	local out = {}
+	local capped = math.min(#points, 640)
+	for i = 1, capped do
+		local v = tonumber(points[i]) or 0
+		if v ~= v then v = 0 end
+		out[i] = math.floor(math.clamp(v, -1.2, 1.2) * 100 + 0.5) / 100
+	end
+	return out
+end
+local function coopSnapshotOf(st)
+	local p = st.prep
+	local placed = {}
+	if p then
+		for i, pl in ipairs(p.placed) do
+			placed[i] = { type = pl.type, u = pl.u, v = pl.v }
+		end
+	end
+	return { seq = st.coopSeq or 0, served = st.served, banked = st.banked,
+		orderIndex = st.orderIndex,
+		prep = p and { stage = p.stage, orderIndex = p.order.index,
+			recipeId = p.order.recipeId, grades = p.grades,
+			sauceCov = p.sauceCov, cheeseCov = p.cheeseCov,
+			saucePoints = p.saucePoints, cheesePoints = p.cheesePoints,
+			placed = placed, boxed = p.boxed } or nil }
+end
+local function coopCheckpoint(st)
+	st.coopSnapshot = coopSnapshotOf(st)
+	st.coopSnapshotSeq = st.coopSeq or 0
+	st.coopLog = {}
+	st.coopCompactions = (st.coopCompactions or 0) + 1
+end
+local function coopFlush(st)
+	if not st.coopPending or #st.coopPending == 0 then return end
+	local batch = st.coopPending
+	st.coopPending = {}
+	for start = 1, #batch, CONFIG.Coop.StrokeBatchMax do
+		local strokes = {}
+		for i = start, math.min(#batch, start + CONFIG.Coop.StrokeBatchMax - 1) do
+			table.insert(strokes, batch[i])
+		end
+		for _, m in ipairs(coopMembers(st)) do
+			R.PizzaStrokeBatch:FireClient(m,
+				{ shiftId = st.shift.id, slot = st.slot, strokes = strokes })
+		end
+	end
+end
+local function coopRecord(st, entry)
+	if not coopEnabled() or not st then return false end
+	st.coopSeq = (st.coopSeq or 0) + 1
+	entry[1] = st.coopSeq
+	st.coopLog = st.coopLog or {}
+	st.coopPending = st.coopPending or {}
+	table.insert(st.coopLog, entry)
+	table.insert(st.coopPending, entry)
+	if #st.coopLog > CONFIG.Coop.StrokeLogMax then coopCheckpoint(st) end
+	if #st.coopPending >= CONFIG.Coop.StrokeBatchMax then coopFlush(st) end
+	return true
+end
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.Coop.StrokeBatchInterval)
+		if coopEnabled() then
+			local seen = {}
+			for _, pd in pairs(playerData) do
+				local st = pd.station
+				if st and not seen[st] then
+					seen[st] = true
+					coopFlush(st)
+				end
+			end
+		end
+	end
+end)
+local function coopSendAll(st)
+	for _, m in ipairs(coopMembers(st)) do sendState(m) end
+end
+
+---------------------------------------------------------------- SHIFT STATE
+local slots = {}
+local function allocSlot()
+	for i = 1, 32 do if not slots[i] then return i end end
+	return nil
+end
+local function slotCenter(i) return Vector3.new(2400 + (i % 8) * 420, 0, 2400 + math.floor((i - 1) / 8) * 420) end
+
+local function makeOrders(shift, seedSalt)
+	local r = Random.new(9000 + shift.pizzas * 131 + (seedSalt or 0))
+	local orders = {}
+	for i = 1, shift.pizzas do
+		local recipe = RECIPES[r:NextInteger(1, #RECIPES)]
+		orders[i] = { index = i, recipeId = recipe.id, delivery = r:NextNumber() < 0.3,
+			patience = shift.patience * r:NextNumber(0.9, 1.15) }
+	end
+	return orders
+end
+local function newPizza(order)
+	return { order = order, stage = "dough", grades = {}, placed = {},
+		sauceCov = 0, cheeseCov = 0, bakeFrac = 0, bakeStart = nil, slot = nil, boxed = false }
+end
+local function currentOrder(st) return st.orders[st.orderIndex] end
+local function ensurePrep(st)
+	if not st.prep and currentOrder(st) and st.served + (#st.oven) + (#st.pass) < #st.orders then
+		local idx = st.nextPrepIndex
+		if idx <= #st.orders then
+			st.prep = newPizza(st.orders[idx]); st.nextPrepIndex = idx + 1
+			st.orders[idx].startedAt = tick()
+		end
+	end
+end
+
+local function shiftRows(pd)
+	local rows = {}
+	for _, s in ipairs(SHIFTS) do
+		if CONFIG.EnabledTiers[s.tier] then
+			local saved = pd.data.savedShift
+			table.insert(rows, { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas,
+				pay = s.pay, level = s.level, blurb = s.blurb, locked = pd.data.level < s.level,
+				savedDone = (saved and saved.shiftId == s.id) and saved.served or nil,
+				pos = CONFIG.BoardPos })
+		end
+	end
+	return rows
+end
+local function pizzaPayload(p, withPoints)
+	if not p then return nil end
+	local recipe = RECIPE_BY_ID[p.order.recipeId]
+	local need = {}
+	for t, n in pairs(recipe.tops) do
+		local have = 0
+		for _, pl in ipairs(p.placed) do if pl.type == t then have += 1 end end
+		table.insert(need, { type = t, label = TOPPINGS[t].label, need = n, have = have })
+	end
+	table.sort(need, function(a, b) return a.type < b.type end)
+	local out = { stage = p.stage, recipeId = recipe.id, recipeName = recipe.name, price = recipe.price,
+		delivery = p.order.delivery, orderIndex = p.order.index, grades = p.grades,
+		sauceCov = p.sauceCov, cheeseCov = p.cheeseCov, bakeFrac = p.bakeFrac,
+		placed = p.placed, need = need, boxed = p.boxed }
+	if withPoints then
+		out.saucePoints = p.saucePoints
+		out.cheesePoints = p.cheesePoints
+	end
+	return out
+end
+local lastSeasonalSyncAt = 0
+sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local pd = playerData[player]; if not pd then return end
+	if syncSeasonalDecor and tick() - lastSeasonalSyncAt > 2 then
+		lastSeasonalSyncAt = tick(); syncSeasonalDecor()
+	end
+	local st = pd.station
+	local payload = {
+		coins = pd.data.coins, level = pd.data.level, xp = pd.data.xp, xpNext = xpForNext(pd.data.level),
+		upgrades = pd.data.upgrades, upgradeDefs = UPGRADES, shifts = shiftRows(pd),
+		location = st and "station" or "hub", hubPos = { x = 0, z = 48 }, shopPos = CONFIG.ShopPos,
+		boardPos = CONFIG.BoardPos, pizzasMade = pd.data.pizzasMade, shiftsDone = pd.data.shiftsDone,
+		sound = { volume = pd.data.soundVolume, muted = pd.data.soundMuted },
+		goal = nextGoal(pd.data), perfectPizzas = pd.data.perfectPizzas, workers = pd.data.workers,
+		contract = contractFor(pd.data), weekly = weeklyFor(pd.data),
+		prestige = prestigeFor(pd.data),
+		seasonal = { enabled = seasonalEnabled(), name = CONFIG.Seasonal.Name },
+		seasonal2 = { enabled = seasonal2Enabled(), name = CONFIG.Seasonal2.Name },
+		achievements = achievementsState(pd.data),
+		ambience = ambienceState(),
+		settings = pd.data.settings,
+		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
+		deliveries = pd.data.deliveries,
+		queue = queueInfo(player), capacity = capacityInfo(),
+		coop = (function()
+			if coopEnabled() then purgeCoopInvites() end
+			local names = {}
+			if st then
+				for _, m in ipairs(coopMembers(st)) do table.insert(names, m.Name) end
+			end
+			local inv = pd.coopInvite
+			local pending = nil
+			if inv and inv.expires > tick() then
+				pending = { from = inv.from.Name, jobTitle = inv.shiftName,
+					expiresIn = math.max(0, math.ceil(inv.expires - tick())) }
+			end
+			local outTarget, outInv = coopOutgoingFor(player)
+			local outgoing = nil
+			if outTarget then
+				outgoing = { to = outTarget.Name,
+					expiresIn = math.max(0, math.ceil(outInv.expires - tick())) }
+			end
+			local candidates = {}
+			if coopEnabled() and st and st.owner == player
+				and #coopMembers(st) < CONFIG.Coop.MaxMembers then
+				local others = {}
+				for other in pairs(playerData) do
+					if other ~= player then others[#others + 1] = other end
+				end
+				table.sort(others, function(a, b) return a.Name < b.Name end)
+				for _, other in ipairs(others) do
+					if #candidates >= CONFIG.Coop.MaxCandidates then break end
+					local od = playerData[other]
+					local reason, eligible = "ready", true
+					if od.station then reason, eligible = "on a shift", false
+					elseif VEH.byPlayer[other] then reason, eligible = "on the scooter", false
+					elseif od.data.level < st.shift.level then
+						reason, eligible = "needs Lv " .. st.shift.level, false
+					elseif od.coopInvite then reason, eligible = "invite pending", false
+					end
+					candidates[#candidates + 1] = { name = other.Name,
+						level = od.data.level, eligible = eligible, reason = reason }
+				end
+			end
+			local out = { enabled = coopEnabled(),
+				isOwner = st ~= nil and st.owner == player,
+				members = names, crew = st and #coopMembers(st) or 0,
+				maxCrew = CONFIG.Coop.MaxMembers,
+				paySplit = CONFIG.Coop.PaySplit,
+				pendingInvite = pending, outgoingInvite = outgoing,
+				candidates = candidates,
+				canInvite = st ~= nil and st.owner == player
+					and #coopMembers(st) < CONFIG.Coop.MaxMembers
+					and not st.finished,
+				canLeaveCrew = st ~= nil and #coopMembers(st) > 1,
+				inviteFrom = pending and pending.from or nil }
+			if st and pd.coopCatchup then
+				-- deep2: snapshot was one-shot; an intermediate sendState
+				-- (worker tick/toast) could consume it before the client
+				-- applied it. Send on 3 consecutive states; client dedupes.
+				pd.coopCatchup = (type(pd.coopCatchup) == "number" and pd.coopCatchup - 1) or 2
+				if pd.coopCatchup <= 0 then pd.coopCatchup = nil end
+				if not st.coopSnapshot then coopCheckpoint(st) end
+				out.snapshot = st.coopSnapshot
+				out.snapshotSeq = st.coopSnapshotSeq or 0
+				out.seq = st.coopSeq or 0
+				out.log = st.coopLog or {}
+				out.compactions = st.coopCompactions or 0
+			end
+			return out
+		end)(),
+		fresh = pd.data.pizzasMade == 0 and pd.data.shiftsDone == 0 and pd.data.savedShift == nil,
+	}
+	if st then
+		local queue = {}
+		for i = st.orderIndex, math.min(#st.orders, st.orderIndex + CONFIG.QueueVisible - 1) do
+			local o = st.orders[i]
+			table.insert(queue, { index = i, recipeName = RECIPE_BY_ID[o.recipeId].name,
+				delivery = o.delivery, patienceLeft = math.max(0, o.patienceLeft or o.patience),
+				patience = o.patience })
+		end
+		local oven = {}
+		for slot, p in pairs(st.oven) do
+			local frac = p.bakeStart and (tick() - p.bakeStart) / st.bakeTime or 0
+			local gw = GOLDEN[pd.data.upgrades.oven] or GOLDEN[0]
+			oven[slot] = { slot = slot, bakeFrac = frac, recipeName = RECIPE_BY_ID[p.order.recipeId].name,
+				orderIndex = p.order.index, goldenLo = gw[1], goldenHi = gw[2] }
+		end
+		local pass = {}
+		for i, p in ipairs(st.pass) do pass[i] = pizzaPayload(p) end
+		payload.station = { slot = st.slot, shiftId = st.shift.id, shiftName = st.shift.name,
+			tier = st.shift.tier, total = #st.orders, served = st.served, banked = st.banked,
+			avgGrade = st.served > 0 and st.gradeSum / st.served or 0,
+			rush = tick() < st.rushUntil, queue = queue, prep = pizzaPayload(st.prep),
+			oven = oven, ovenSlots = ovenSlots((playerData[st.owner] or pd).data.upgrades.oven), pass = pass,
+			bakeTime = st.bakeTime, pos = { x = st.center.X, z = st.center.Z } }
+	end
+	R.StateUpdate:FireClient(player, payload)
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Pizza sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				jobs = {}, shifts = (function() local ok, rows = pcall(function() local rows = {} for _, s in ipairs(SHIFTS) do if CONFIG.EnabledTiers[s.tier] then rows[#rows+1] = { id = s.id, tier = s.tier, name = s.name, pizzas = s.pizzas, pay = s.pay, level = s.level, blurb = s.blurb, locked = false, pos = CONFIG.BoardPos } end end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), job = nil, location = "hub", jobsDone = 0,
+				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
+				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
+				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
+				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				bigSites = { active = 0, cap = 0, queued = 0 },
+				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
+				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
+				queue = {}, capacity = {}, trophies = {}, achievements = {}, env = {}, ambience = {},
+				seen = {}, load = 0, loadMax = 1, tank = 0, tankMax = 1, salt = 0, saltMax = 0,
+				fresh = false, version = "minimal" })
+			end)
+		end
+	end
+end)()
+broadcastState = function()
+	for player in pairs(playerData) do sendState(player) end
+end
+
+local function teleport(player, pos)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero end) -- DEEP6 anti-fling
+		pcall(function() hrp.AssemblyAngularVelocity = Vector3.zero end)
+		hrp.CFrame = CFrame.new(pos)
+	end
+end
+-- DEEP5 fall rescue (Pizza was the only game without one): falling
+-- through / respawning into the void returns you to your station
+-- entry (shift kept) or the hub spawn. Checked every 0.5s.
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for player, pd in pairs(playerData) do
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp.Position.Y < -10 then
+				if pd.station then
+					teleport(player, pd.station.center + pd.station.refs.spawnPos)
+				else
+					teleport(player, CONFIG.HubSpawn)
+				end
+				toast(player, "Back on solid ground - your shift progress is kept.")
+			end
+		end
+	end
+end)
+local function teardownStation(player)
+	local pd = playerData[player]; if not pd or not pd.station then return end
+	local st = pd.station
+	slots[st.slot] = nil
+	if st.folder then st.folder:Destroy() end
+	-- detach every member (co-op partner returns to hub with owner)
+	for _, m in ipairs(coopMembers(st)) do
+		local md = playerData[m]
+		if md and md.station == st then md.station = nil end
+	end
+	pd.station = nil
+	processQueue() -- a freed station admits the queue head immediately
+end
+local function persistShiftProgress(player)
+	local pd = playerData[player]; local st = pd and pd.station
+	if not st then return end
+	if st.owner ~= player then return end -- only owner snapshots shared progress
+	if st.served >= #st.orders then pd.data.savedShift = nil
+	else
+		pd.data.savedShift = { shiftId = st.shift.id, served = st.served, banked = st.banked,
+			gradeSum = st.gradeSum, orderIndex = st.orderIndex }
+	end
+	saveData(player)
+end
+local function transitionBlocked(player, pd)
+	local now = tick()
+	if pd.transitioning or (pd.lastTransitionAt and now - pd.lastTransitionAt < CONFIG.TransitionCooldown) then
+		if not pd.transitionToastAt or now - pd.transitionToastAt > 3 then
+			pd.transitionToastAt = now
+			toast(player, "One sec - the kitchen is resetting your station.")
+		end
+		return true
+	end
+	pd.lastTransitionAt = now
+	return false
+end
+leaveShiftFn = function(player, silent)
+	local pd = playerData[player]
+	if not pd then return end
+	if not pd.station then if not silent then toast(player, "No shift running - hold E at the shift board inside to start one.") end; return end
+	if transitionBlocked(player, pd) and not silent then return end
+	local st = pd.station
+	local members = coopMembers(st)
+	if #members > 1 and st.owner ~= player then
+		-- partner leaves: detach, station stays, partner save untouched
+		st.members[player] = nil
+		pd.station = nil
+		teleport(player, CONFIG.HubSpawn)
+		if not silent then toast(player, "Left the co-op station. Your own saved shift is untouched.") end
+		toast(st.owner, player.Name .. " left the station -- solo from here.")
+		sendState(player); sendState(st.owner)
+		return
+	end
+	if #members > 1 and st.owner == player then
+		-- owner leaves: promote partner, progress becomes theirs
+		local partner
+		for _, m in ipairs(members) do if m ~= player then partner = m end end
+		st.members[player] = nil
+		st.owner = partner
+		pd.station = nil
+		pd.data.savedShift = nil -- no duplicate resume copy for the leaver
+		teleport(player, CONFIG.HubSpawn)
+		if not silent then toast(player, "Handed the station to " .. partner.Name .. ".") end
+		toast(partner, "You are station owner now -- finish or leave to save progress.")
+		persistShiftProgress(partner)
+		sendState(player); sendState(partner)
+		return
+	end
+	persistShiftProgress(player)
+	teardownStation(player)
+	teleport(player, CONFIG.HubSpawn)
+	if not silent then toast(player, "Back at the hub. Shift progress saved - retake it to resume.") end
+	sendState(player)
+end
+
+takeShift = function(player, shiftId, fromQueue)
+	local pd = playerData[player]
+	if not pd then return end
+	if VEH.byPlayer[player] and not fromQueue then
+		toast(player, "Exit the scooter first (hold E / EXIT), then start a shift.")
+		return
+	end
+	if pd.station then toast(player, "You are already on a shift - LEAVE first to pick another."); return end
+	local shift = SHIFT_BY_ID[shiftId]
+	if not shift or not CONFIG.EnabledTiers[shift.tier] then toast(player, "That shift is not available."); return end
+	if pd.data.level < shift.level then toast(player, "Reach level " .. shift.level .. " for " .. shift.name .. "."); return end
+	if not fromQueue then
+		local qi = queueIndex(player)
+		if qi and stationQueue[qi].id == shiftId then
+			removeFromQueue(player)
+			for _, e in ipairs(stationQueue) do sendState(e.player) end -- positions shifted
+			toast(player, "Left the line for " .. shift.name .. " - pick any shift at the board.")
+			sendState(player); return
+		end
+		if not canAdmit(shift.tier) then
+			enqueue(player, shiftId, shift.tier, shift.name); return
+		end
+	end
+	removeFromQueue(player) -- admitted (directly or from queue): no longer waiting
+	if not fromQueue and transitionBlocked(player, pd) then return end
+	if fromQueue then pd.lastTransitionAt = tick() end
+	pd.transitioning = true
+	-- DEEP6: build+verify before teleport, retry once in a fresh slot
+	-- (Painting parity). Was unprotected: a build error wedged
+	-- pd.transitioning=true forever (every later shift refused),
+	-- leaked the half-built folder, and left world/OFF pointing at
+	-- the dead station for every later builder.
+	local slot, center, folder, refs, disp, before
+	for attempt = 1, 2 do
+		slot = allocSlot()
+		if not slot then pd.transitioning = false; toast(player, "All kitchen stations are busy right now."); return end
+		slots[slot] = true -- reserve during build (allocSlot alone did not)
+		center = slotCenter(slot)
+		folder = model(world, "Station_" .. slot .. "_" .. shift.id)
+		before = partCount
+		setOff(center.X, center.Z); world = folder
+		currentStationOwner = player
+		local okB, built = pcall(buildStation, folder, shift.name)
+		currentStationOwner = nil
+		world = worldRoot; setOff(0, 0)
+		refs = okB and built or nil
+		local okD, builtDisp = false, nil
+		if refs and refs.spawnPos and refs.prepPos and partCount - before >= 200 then
+			okD, builtDisp = pcall(buildPizzaDisplay, folder, center + refs.prepPos)
+		end
+		if okD and builtDisp then disp = builtDisp; break end
+		warn("station build failed", shift.id, "attempt", attempt, built)
+		if folder then folder:Destroy() end
+		slots[slot] = nil
+		folder, refs, disp = nil, nil, nil
+		if attempt == 1 then
+			toast(player, "That station hit a snag building -- rebuilding it for you...")
+		else
+			pd.transitioning = false
+			toast(player, "ERROR: " .. shift.name .. " failed to build twice. You are still at the hub -- pick another shift or try again.")
+			processQueue()
+			return
+		end
+	end
+	local saved = pd.data.savedShift
+	local resumed = saved and saved.shiftId == shift.id
+	local patienceMult = 1 + (pd.data.upgrades.counter >= 3 and 0.85 or pd.data.upgrades.counter == 2 and 0.55 or pd.data.upgrades.counter == 1 and 0.25 or 0)
+	local orders = makeOrders(shift, player.UserId % 997)
+	for _, o in ipairs(orders) do o.patience = o.patience * patienceMult; o.patienceLeft = o.patience end
+	local st = { slot = slot, center = center, folder = folder, refs = refs, display = disp,
+		shift = shift, orders = orders, served = resumed and saved.served or 0,
+		banked = resumed and saved.banked or 0, gradeSum = resumed and saved.gradeSum or 0,
+		orderIndex = resumed and saved.orderIndex or 1, prep = nil, oven = {}, pass = {},
+		bakeTime = BAKE_TIME[pd.data.upgrades.oven], rushUntil = 0, rushFired = {},
+		startedAt = tick(), owner = player, members = { [player] = true },
+		coopSeq = 0, coopLog = {}, coopPending = {}, contrib = {} }
+	st.nextPrepIndex = st.orderIndex
+	pd.station = st; slots[slot] = st
+	local okP, errP = pcall(function() ensurePrep(st); refreshPizzaDisplay(disp, st.prep) end)
+	if not okP then -- DEEP6: never wedge transitioning / leak station
+		warn("station prep failed", shift.id, errP)
+		pd.station = nil; slots[slot] = nil
+		if folder then folder:Destroy() end
+		pd.transitioning = false
+		toast(player, "ERROR: station prep failed -- you are still at the hub, try the shift again.")
+		processQueue(); return
+	end
+	teleport(player, center + refs.spawnPos)
+	if partCount - before > CONFIG.PartBudgetStation then
+		print("PARTBUDGET WARNING station " .. (partCount - before))
+	end
+	print(string.format("SITESTATS shift=%s slot=%d parts=%d resumed=%s served=%d",
+		shift.id, slot, partCount - before, tostring(resumed == true), st.served))
+	if resumed then
+		toast(player, string.format("Resumed %s at %d/%d served (banked %d) - ticket up! Toss the dough.",
+			shift.name, st.served, #st.orders, st.banked))
+	elseif pd.data.pizzasMade == 0 and hintOnce(player, "firstShift",
+		"First shift! Click the pizza in the GREEN zone x3, drag sauce spiral, scatter cheese, place toppings, oven, box, serve.") then
+		-- hint toast above is the start message this once
+	else
+		toast(player, "Started " .. shift.name .. " - ticket up! Toss the dough.")
+	end
+	pd.transitioning = false
+	sendState(player)
+end
+
+-- Hold-E quick start: resume saved shift, else first unlocked QUICK,
+-- else first unlocked. Never silent: every refusal toasts.
+quickStartShiftFn = function(player)
+	local pd = playerData[player]
+	if not pd then return end
+	if pd.station then toast(player, "Already on a shift - LEAVE first to pick another."); return end
+	local saved = pd.data.savedShift
+	if saved and SHIFT_BY_ID[saved.shiftId] then takeShift(player, saved.shiftId); return end
+	for _, tier in ipairs({ "quick", "big" }) do
+		if CONFIG.EnabledTiers[tier] then
+			for _, s in ipairs(SHIFTS) do
+				if s.tier == tier and pd.data.level >= s.level then takeShift(player, s.id); return end
+			end
+		end
+	end
+	toast(player, "No shift unlocked yet - click the board or SHIFTS to see level requirements.")
+end
+
+local function finishShift(player)
+	local pd = playerData[player]; local st = pd and pd.station
+	if not st then if pd then toast(player, "No shift running - hold E at the shift board to start one.") end; return end
+	if st.owner ~= player then
+		toast(player, "Only the station owner (" .. st.owner.Name .. ") can finish the shift.")
+		return
+	end
+	if st.finished then return end -- ROUND 6: double-finish can never double-pay
+	if st.served < #st.orders then
+		toast(player, string.format("Shift not done: %d/%d pizzas served.", st.served, #st.orders)); return
+	end
+	if transitionBlocked(player, pd) then return end
+	local avg = st.gradeSum / math.max(1, st.served)
+	local bonus = math.floor(st.shift.pay * (0.55 + 0.45 * avg / 100))
+	local total = st.banked + bonus
+	st.finished = true
+	local members = coopMembers(st)
+	coopFlush(st)
+	-- pay split: equal default, contribution weights by pizzas served;
+	-- remainder to owner so shares sum exactly. Solo = unchanged.
+	local shares = {}
+	if #members <= 1 then
+		shares[player] = total
+	else
+		local weights, wsum = {}, 0
+		for _, m in ipairs(members) do
+			weights[m] = CONFIG.Coop.PaySplit == "contribution"
+				and (st.contrib[m] or 0) or 1
+			wsum += weights[m]
+		end
+		if wsum <= 0 then
+			for _, m in ipairs(members) do weights[m] = 1 end
+			wsum = #members
+		end
+		local paid = 0
+		for _, m in ipairs(members) do
+			shares[m] = math.floor(total * weights[m] / wsum)
+			paid += shares[m]
+		end
+		shares[player] += total - paid
+	end
+	local xpGain = math.floor(st.shift.pizzas * 10 * (0.7 + avg / 200))
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			local contractPay = contractsOnFinish(md.data, st, avg)
+			md.data.coins += (shares[m] or 0) + contractPay
+			if contractPay > 0 then
+				toast(m, "Contract bonus +" .. contractPay .. " coins (daily/weekly).")
+			end
+			md.data.shiftsDone += 1
+			if m == player then md.data.savedShift = nil end
+			checkGoals(m)
+			md.data.xp = math.clamp(md.data.xp + xpGain, 0, 100000)
+			for _ = 1, 60 do
+				if md.data.xp < xpForNext(md.data.level) then break end
+				md.data.xp -= xpForNext(md.data.level); md.data.level += 1
+				toast(m, "Level up! You are now level " .. md.data.level .. ".")
+			end
+			saveData(m)
+		end
+	end
+	teardownStation(player)
+	for _, m in ipairs(members) do teleport(m, CONFIG.HubSpawn) end
+	celebrateNpcs(nil, 3.5, { queue = true, diner = true, customer = true })
+	for _, m in ipairs(members) do
+		toast(m, string.format("%s complete! Avg grade %d, banked %d + bonus %d = %d coins%s.",
+			st.shift.name, math.floor(avg), st.banked, bonus, shares[m] or 0,
+			#members > 1 and (" (co-op split of " .. total .. ", " .. CONFIG.Coop.PaySplit .. ")") or ""))
+		sendState(m)
+	end
+	if pd.data.shiftsDone == 1 then
+		task.delay(4.5, function()
+			hintOnce(player, "firstFinish", "Shift paid! Open UPGRADES - oven tier 2 bakes two at once. HOLD E at the board for your next shift (level 2 unlocks Dinner Rush).")
+		end)
+	end
+	sendState(player)
+end
+
+---------------------------------------------------------------- GRADING
+-- Round 4: math.max(lo, NaN) is NaN in Luau, so a NaN quality/u/v from
+-- the client poisoned grades -> pay -> coins. Clamp is finite-safe now.
+local function clamp(v, lo, hi)
+	if type(v) ~= "number" or v ~= v then return lo end
+	return math.max(lo, math.min(hi, v))
+end
+local function coverageGrade(points, radius, ideal)
+	local N = 26
+	local covered, total = 0, 0
+	local sectors = { 0, 0, 0, 0, 0, 0, 0, 0 }
+	local sectorTotal = { 0, 0, 0, 0, 0, 0, 0, 0 }
+	local pts = {}
+	local capped = math.min(#points, 640) -- spam/perf cap; client sends ~220 max
+	for i = 1, capped - 1, 2 do
+		local u, v = tonumber(points[i]), tonumber(points[i + 1])
+		if u and v and u == u and v == v and math.abs(u) < 1e6 and math.abs(v) < 1e6 then
+			table.insert(pts, { clamp(u, -1.2, 1.2), clamp(v, -1.2, 1.2) })
+		end
+	end
+	if #pts == 0 then return 0, 0, 0, 0 end
+	for ix = 0, N - 1 do for iy = 0, N - 1 do
+		local u = -1 + (ix + 0.5) * 2 / N
+		local v = -1 + (iy + 0.5) * 2 / N
+		local rr = math.sqrt(u * u + v * v)
+		if rr <= 0.94 then
+			total += 1
+			local sec = math.floor((math.atan2(v, u) + math.pi) / (math.pi / 4)) % 8 + 1
+			sectorTotal[sec] += 1
+			for _, p in ipairs(pts) do
+				local du, dv = u - p[1], v - p[2]
+				if du * du + dv * dv <= radius * radius then
+					covered += 1; sectors[sec] += 1; break
+				end
+			end
+		end
+	end end
+	local cov = covered / math.max(1, total)
+	local spill = 0
+	for _, p in ipairs(pts) do
+		if math.sqrt(p[1] ^ 2 + p[2] ^ 2) > 0.9 then spill += 1 end
+	end
+	spill = spill / #pts
+	local mean, var = 0, 0
+	for s = 1, 8 do mean += sectors[s] / math.max(1, sectorTotal[s]) end
+	mean /= 8
+	for s = 1, 8 do local d = sectors[s] / math.max(1, sectorTotal[s]) - mean; var += d * d end
+	local even = clamp(1 - math.sqrt(var / 8) * 2.2, 0, 1)
+	local grade = clamp(100 - math.abs(cov - ideal) * 230 - spill * 35 - (1 - even) * 28, 5, 100)
+	return cov, spill, even, grade
+end
+local function toppingGrade(pizza)
+	local recipe = RECIPE_BY_ID[pizza.order.recipeId]
+	local countScore, kinds, wrong = 0, 0, 0
+	for t, n in pairs(recipe.tops) do
+		kinds += 1
+		local have = 0
+		for _, pl in ipairs(pizza.placed) do if pl.type == t then have += 1 end end
+		countScore += math.max(0, 1 - math.abs(have - n) / math.max(1, n))
+	end
+	countScore = kinds > 0 and countScore / kinds or 1
+	for _, pl in ipairs(pizza.placed) do if not recipe.tops[pl.type] then wrong += 1 end end
+	local sectors = { 0, 0, 0, 0, 0, 0, 0, 0 }
+	for _, pl in ipairs(pizza.placed) do
+		local sec = math.floor((math.atan2(pl.v, pl.u) + math.pi) / (math.pi / 4)) % 8 + 1
+		sectors[sec] += 1
+	end
+	local mean = #pizza.placed / 8
+	local var = 0
+	for s = 1, 8 do var += (sectors[s] - mean) ^ 2 end
+	local even = clamp(1 - math.sqrt(var / 8) / math.max(1, mean) * 0.85, 0, 1)
+	local minDist = 9
+	for i = 1, #pizza.placed do for j = i + 1, #pizza.placed do
+		local a, b = pizza.placed[i], pizza.placed[j]
+		local d = math.sqrt((a.u - b.u) ^ 2 + (a.v - b.v) ^ 2)
+		if d < minDist then minDist = d end
+	end end
+	local cluster = #pizza.placed > 1 and clamp(minDist / 0.22, 0, 1) or 1
+	local rim = 0
+	for _, pl in ipairs(pizza.placed) do
+		if math.sqrt(pl.u ^ 2 + pl.v ^ 2) > 0.88 then rim += 1 end
+	end
+	local grade = clamp(countScore * 55 + even * 25 + cluster * 20 - wrong * 7 - rim * 2, 5, 100)
+	return grade, even, cluster
+end
+local function bakeGrade(frac, ovenTier)
+	local g = GOLDEN[ovenTier] or GOLDEN[0]
+	if frac >= g[1] and frac <= g[2] then return 100 end
+	if frac < g[1] then return clamp(100 - (g[1] - frac) * 260, 5, 100) end
+	return clamp(100 - (frac - g[2]) * 300, 5, 100)
+end
+local function overallGrade(p)
+	local g = p.grades
+	return (g.dough or 60) * 0.14 + (g.sauce or 60) * 0.18 + (g.cheese or 60) * 0.16
+		+ (g.toppings or 60) * 0.24 + (g.bake or 60) * 0.20 + (g.box or 70) * 0.08
+end
+
+local function servePizza(player, st, idx)
+	local pd = playerData[st.owner] or playerData[player] -- owner gear governs
+	local p = st.pass[idx]
+	if not p then toast(player, "Nothing at the pass to serve - box a pizza first."); return end
+	if not p.boxed then toast(player, "Box it first - fold the flaps, then serve."); return end
+	table.remove(st.pass, idx)
+	local grade = overallGrade(p)
+	local recipe = RECIPE_BY_ID[p.order.recipeId]
+	local patienceFrac = clamp((p.order.patienceLeft or 0) / math.max(1, p.order.patience), 0, 1)
+	local tip = recipe.price * (grade / 100) * (0.25 + patienceFrac * 0.75)
+	if tick() < st.rushUntil then
+		tip *= CONFIG.RushTipMult
+		if seasonalEnabled() then tip *= CONFIG.Seasonal.RushTipMult end
+	end
+	if p.order.delivery then
+		tip *= 1 + (pd.data.upgrades.scooter >= 2 and 1.5 or pd.data.upgrades.scooter == 1 and 0.7 or 0)
+	end
+	tip *= 1 + (pd.data.upgrades.scooter >= 2 and 0.2 or pd.data.upgrades.scooter == 1 and 0.1 or 0)
+	if pd.data.upgrades.counter >= 3 then tip *= 1.25
+	elseif pd.data.upgrades.counter >= 2 then tip *= 1.15 end
+	local regularBonus = (st.served + 1) % 4 == 0 and 15 or 0
+	local earned = math.floor(recipe.price * (0.45 + 0.55 * grade / 100) + tip) + regularBonus
+	st.banked += earned; st.gradeSum += grade; st.served += 1
+	st.contrib = st.contrib or {}
+	st.contrib[player] = (st.contrib[player] or 0) + 1
+	for _, m in ipairs(coopMembers(st)) do
+		local md = playerData[m]
+		if md then
+			md.data.pizzasMade += 1
+			if grade >= 90 then md.data.perfectPizzas += 1 end
+			checkGoals(m)
+		end
+	end
+	celebrateNpcs(player, 2.2, { queue = true })
+	st.orderIndex = st.served + 1
+	local stars = grade >= 92 and "***** PERFECT" or grade >= 82 and "****" or grade >= 70 and "***" or grade >= 55 and "**" or "*"
+	toast(player, string.format("%s served! Grade %d %s  +%d coins (banked %d)",
+		recipe.name, math.floor(grade), stars, earned, st.banked))
+	local gg = p.grades
+	toast(player, string.format("Breakdown: dough %d - sauce %d - cheese %d - toppings %d - bake %d - box %d",
+		math.floor(gg.dough or 60), math.floor(gg.sauce or 60), math.floor(gg.cheese or 60),
+		math.floor(gg.toppings or 60), math.floor(gg.bake or 60), math.floor(gg.box or 70)))
+	R.PizzaFX:FireAllClients(player, "serve", earned, math.floor(grade),
+		{ dough = gg.dough, sauce = gg.sauce, cheese = gg.cheese,
+			toppings = gg.toppings, bake = gg.bake, box = gg.box })
+	if regularBonus > 0 then toast(player, "A regular loved that one - +15 bonus coins!") end
+	if st.served >= #st.orders then
+		toast(player, "All pizzas served! Hit FINISH SHIFT to collect pay.")
+	else
+		ensurePrep(st)
+	end
+	persistShiftProgress(st.owner)
+	if playerData[player] and playerData[player].data.pizzasMade == 1 then
+		task.delay(4.5, function()
+			hintOnce(player, "firstServe", "First pizza served! While the next one bakes, start prepping the one after - that's how you beat the queue.")
+		end)
+	end
+end
+
+local function pizzaAction(player, action, data)
+	local pd = playerData[player]; local st = pd and pd.station
+	if not st then
+		if pd and (not pd.actionToastAt or tick() - pd.actionToastAt > 6) then
+			pd.actionToastAt = tick()
+			toast(player, "Start a shift first - hold E at the shift board inside.")
+		end
+		return
+	end
+	if type(action) ~= "string" then
+		toast(player, "Use the prep panel buttons - toss, sauce, cheese, toppings, oven.")
+		return
+	end
+	data = type(data) == "table" and data or {}
+	-- spam guard: identical duplicate actions inside 0.15s are dropped
+	-- (signature includes slot/index/quality so legit fast play passes)
+	pd.lastActionAt = pd.lastActionAt or {}
+	local sig = action .. ":" .. tostring(data.slot or data.index or data.quality or "")
+		.. ":" .. st.served .. ":" .. (st.prep and st.prep.order.index or 0)
+		.. ":" .. (data.slot and st.oven[data.slot] and st.oven[data.slot].order.index or 0)
+	if action ~= "topping" and pd.lastActionAt[sig]
+		and tick() - pd.lastActionAt[sig] < 0.15 then
+		if not pd.spamToastAt or tick() - pd.spamToastAt > 6 then
+			pd.spamToastAt = tick()
+			toast(player, "Easy - one step at a time, the line is keeping up.")
+		end
+		return
+	end
+	pd.lastActionAt[sig] = tick()
+	local ownerPd = playerData[st.owner] or pd
+	local prepTier = ownerPd.data.upgrades.prep
+	if action == "toss" and st.prep and st.prep.stage == "dough" then
+		local q = clamp(tonumber(data.quality) or 0, 0, 1)
+		if data.torn then
+			st.prep.grades.dough = math.max(25, q * 60)
+			toast(player, "Dough tore! Re-balled it - toss again, gentler on the stretch.")
+			st.prep.tornOnce = true
+		else
+			local g = 35 + q * 65
+			if st.prep.tornOnce then g = math.min(g, 72) end
+			st.prep.grades.dough = g; st.prep.stage = "sauce"
+			toast(player, string.format("Dough stretched (grade %d). Ladle the sauce in a spiral.", math.floor(g)))
+		end
+	elseif action == "sauce" and st.prep and st.prep.stage == "sauce" then
+		if type(data.points) ~= "table" or #data.points < 10 then
+			toast(player, "Drag the ladle in a spiral first - cover ~78% of the base."); return
+		end
+		local radius = 0.17 + prepTier * 0.02
+		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.78)
+		st.prep.saucePoints = quantizePoints(data.points)
+		st.prep.sauceCov = cov; st.prep.grades.sauce = grade; st.prep.stage = "cheese"
+		toast(player, string.format("Sauce %d%% coverage (grade %d). Scatter the cheese.", math.floor(cov * 100), math.floor(grade)))
+	elseif action == "cheese" and st.prep and st.prep.stage == "cheese" then
+		if type(data.points) ~= "table" or #data.points < 10 then
+			toast(player, "Drag to scatter the cheese first - cover ~72%, even."); return
+		end
+		local radius = 0.14 + prepTier * 0.018
+		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.72)
+		st.prep.cheesePoints = quantizePoints(data.points)
+		st.prep.cheeseCov = cov; st.prep.grades.cheese = grade; st.prep.stage = "toppings"
+		toast(player, string.format("Cheese %d%% coverage (grade %d). Place toppings per ticket.", math.floor(cov * 100), math.floor(grade)))
+	elseif action == "topping" and st.prep and st.prep.stage == "toppings" then
+		local t = tostring(data.type or "")
+		local u, v = clamp(tonumber(data.u) or 0, -1, 1), clamp(tonumber(data.v) or 0, -1, 1)
+		if not TOPPINGS[t] then
+			toast(player, "Pick a topping bin first, then click the pizza.")
+		elseif #st.prep.placed >= 60 then
+			toast(player, "That pizza is loaded - DONE TOPPING and into the oven!")
+		elseif math.sqrt(u * u + v * v) > 1.02 then
+			toast(player, "Off the pizza - click on the base to place it.")
+		else
+			table.insert(st.prep.placed, { type = t, u = u, v = v })
+			local recipe = RECIPE_BY_ID[st.prep.order.recipeId]
+			local have = 0
+			for _, pl in ipairs(st.prep.placed) do if pl.type == t then have += 1 end end
+			if not recipe.tops[t] and not st.prep.wrongWarned then
+				st.prep.wrongWarned = true
+				toast(player, TOPPINGS[t].label .. " is not on this ticket - it costs grade. UNDO removes it.")
+			elseif recipe.tops[t] and have == recipe.tops[t] + 1 then
+				toast(player, "That's more " .. TOPPINGS[t].label .. " than the ticket asks - extra costs grade.")
+			end
+		end
+	elseif action == "undoTopping" and st.prep and st.prep.stage == "toppings" then
+		if #st.prep.placed == 0 then toast(player, "Nothing to undo - place a topping first.")
+		else table.remove(st.prep.placed) end
+	elseif action == "finishToppings" and st.prep and st.prep.stage == "toppings" then
+		if #st.prep.placed == 0 then
+			toast(player, "No toppings placed yet - click pieces onto the pizza per ticket."); return
+		end
+		local grade = toppingGrade(st.prep)
+		st.prep.grades.toppings = grade; st.prep.stage = "ovenReady"
+		toast(player, string.format("Toppings graded %d. Slide it into the oven!", math.floor(grade)))
+	elseif action == "ovenInsert" and st.prep and st.prep.stage == "ovenReady" then
+		local slotsN = ovenSlots(ownerPd.data.upgrades.oven)
+		local free = nil
+		for s = 1, slotsN do if not st.oven[s] then free = s break end end
+		if not free then toast(player, "Oven full! Pull a pizza first (or buy Oven tier 2)."); return end
+		st.prep.stage = "baking"; st.prep.bakeStart = tick(); st.prep.slot = free
+		st.oven[free] = st.prep; st.prep = nil
+		ensurePrep(st)
+		toast(player, "In the oven. Prep the next pizza while it bakes - pull it golden!")
+		R.PizzaFX:FireAllClients(player, "ovenIn")
+	elseif action == "ovenPull" then
+		local slot = math.floor(clamp(tonumber(data.slot) or 1, 1, 8)) -- NaN slot index throws
+		local p = st.oven[slot]
+		if not p then
+			toast(player, "That oven slot is empty - slide a topped pizza in first.")
+		elseif (tick() - p.bakeStart) / st.bakeTime < 0.5 and not p.pullWarned then
+			p.pullWarned = true
+			toast(player, string.format("That pizza is RAW (%d%% baked) - PULL again to take it out anyway.",
+				math.floor((tick() - p.bakeStart) / st.bakeTime * 100)))
+			return
+		else
+			local frac = (tick() - p.bakeStart) / st.bakeTime
+			p.bakeFrac = frac; p.grades.bake = bakeGrade(frac, ownerPd.data.upgrades.oven)
+			p.stage = "box"; st.oven[slot] = nil
+			table.insert(st.pass, p)
+			local word = frac < 0.9 and "underdone - pale crust" or frac > 1.3 and "BURNT edges!"
+				or frac > 1.16 and "dark, a touch over" or "golden!"
+			toast(player, string.format("Pulled %s (bake grade %d). Box it at the pass.", word, math.floor(p.grades.bake)))
+			R.PizzaFX:FireAllClients(player, "ovenOut")
+		end
+	elseif action == "box" then
+		local idx = math.floor(clamp(tonumber(data.index) or 1, 1, 32))
+		local p = st.pass[idx]
+		if not p then
+			toast(player, "Nothing at the pass to box - pull a pizza from the oven first.")
+		elseif p.boxed then
+			toast(player, "Already boxed - hit SERVE!")
+		else
+			local q = clamp(tonumber(data.quality) or 0.5, 0, 1)
+			p.grades.box = 40 + q * 60; p.boxed = true; p.stage = "done"
+			toast(player, "Boxed clean. Serve it!")
+		end
+	elseif action == "serve" then
+		servePizza(player, st, math.floor(clamp(tonumber(data.index) or 1, 1, 32)))
+	elseif action == "trash" and st.prep then
+		if st.prep.stage ~= "dough" and (not st.prep.trashArmedAt or tick() - st.prep.trashArmedAt > 5) then
+			st.prep.trashArmedAt = tick()
+			toast(player, "Trash this pizza and lose the work? Hit TRASH again to confirm.")
+			return
+		end
+		toast(player, "Trashed that base. Fresh dough ball - same ticket.")
+		local order = st.prep.order
+		st.prep = newPizza(order)
+	else
+		if not pd.actionToastAt or tick() - pd.actionToastAt > 6 then
+			pd.actionToastAt = tick()
+			local stage = st.prep and st.prep.stage or "oven/pass"
+			toast(player, "Not that step yet - current step: " .. stage .. ". Follow the stage label on the prep panel.")
+		end
+		return
+	end
+	-- co-op stroke sync: sequenced entry to every member (incl. sender)
+	if coopEnabled() then
+		local entry = { 0, action }
+		if action == "sauce" and st.prep then entry[3] = st.prep.saucePoints
+		elseif action == "cheese" and st.prep then entry[3] = st.prep.cheesePoints
+		elseif action == "topping" then
+			entry[3] = tostring(data.type or "")
+			entry[4] = math.floor(clamp(tonumber(data.u) or 0, -1, 1) * 100 + 0.5) / 100
+			entry[5] = math.floor(clamp(tonumber(data.v) or 0, -1, 1) * 100 + 0.5) / 100
+		elseif action == "ovenPull" or action == "box" or action == "serve" then
+			entry[3] = math.floor(clamp(tonumber(data.slot or data.index) or 1, 1, 32))
+		end
+		entry[6] = st.prep and st.prep.stage or "oven/pass"
+		entry[7] = st.served
+		coopRecord(st, entry)
+	end
+	refreshPizzaDisplay(st.display, st.prep)
+	if coopEnabled() and #coopMembers(st) > 1 then coopSendAll(st)
+	else sendState(player) end
+end
+
+local function buyUpgrade(player, id)
+	local pd = playerData[player]; if not pd then return end
+	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
+	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
+	pd.lastBuyAt = tick()
+	if pd.station then
+		toast(player, "Upgrades are at the hub - finish or leave this shift first (oven changes mid-bake would break timings).")
+		return
+	end
+	local def = UPGRADES[id]; if not def then toast(player, "That upgrade does not exist."); return end
+	local tier = pd.data.upgrades[id] or 0
+	if tier >= #def.prices then toast(player, def.label .. " is maxed."); return end
+	local price = def.prices[tier + 1]
+	if pd.data.coins < price then
+		toast(player, string.format("%s tier %d costs %d - you have %d.", def.label, tier + 1, price, pd.data.coins)); return
+	end
+	pd.data.coins -= price; pd.data.upgrades[id] = tier + 1
+	saveData(player)
+	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
+	sendState(player)
+end
+
+
+local function workerAction(player, action, id, role)
+	local pd = playerData[player]; if not pd then return end
+	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
+	pd.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	pd.data.workers = pd.data.workers or {}
+	local cur = pd.data.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if pd.data.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, pd.data.coins)); return
+		end
+		pd.data.coins -= def.cost
+		pd.data.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		pd.data.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(pla
