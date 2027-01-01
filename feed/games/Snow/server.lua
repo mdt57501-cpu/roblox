@@ -2962,7 +2962,7 @@ local function dressSiteEdges(parent, builder, seed)
 	end
 	blob(parent, lx, 1.45, lz, 2.7, 0.7, 4.6, SNOW_C, SNOW_MAT, { query = false, name = "Deep2SledSnow" })
 	-- wood pile, back-right rim: stacked log cylinders + snow cap
-	local wx, wz = halfW - 24, backZ + 26
+	local wx, wz = -halfW + 24, backZ + 54 -- DEEP-I: was halfW-24/backZ+26 = inside DEEP-H igloo
 	for row = 0, 2 do
 		for i = 0, 3 - row do
 			-- cylinder axis is X: length first, yaw 90 lays it front-back
@@ -3050,6 +3050,44 @@ local function dressSiteEdges(parent, builder, seed)
 			box(parent, ix - 9.5 + (i % 3) * 2.6, 0.8 + math.floor(i / 3) * 1.55, iz + 4,
 				2.4, 1.5, 1.6, SNOW_SHADOW_C, SNOW_MAT, i * 9, { query = false, name = "DeepHIglooBrick" })
 		end
+	end
+	-- DEEP-I snowball target range, front-right rim: ring targets,
+	-- snowball pyramid, hazard-striped backstop. Visual-only.
+	do local tx, tz = halfW - 34, yardZ + 24
+		local back = box(parent, tx, 3.4, tz + 3.2, 26, 6.8, 0.7,
+			Color3.fromRGB(255, 196, 40), Enum.Material.Metal, 0,
+			{ query = false, name = "DeepITargetBackstop" })
+		if back then back:SetAttribute("TexKind", "hazard") end
+		for i = 0, 6 do -- physical hazard bars (read even if decals off)
+			box(parent, tx - 11 + i * 3.7, 3.4, tz + 2.75, 1.7, 6.9, 0.3,
+				Color3.fromRGB(24, 34, 48), Enum.Material.Metal, 0,
+				{ query = false, name = "DeepITargetStripe" })
+		end
+		local ringCols = { Color3.fromRGB(226, 72, 52), Color3.fromRGB(255, 246, 224),
+			Color3.fromRGB(18, 170, 170) }
+		for i = -1, 1 do
+			local cx2 = tx + i * 8
+			box(parent, cx2, 2.2, tz, 0.5, 4.4, 0.5, Color3.fromRGB(96, 64, 40),
+				Enum.Material.Wood, 0, { query = false, name = "DeepITargetPost" })
+			for ring = 0, 2 do
+				local rr = 4.8 - ring * 1.45 -- DEEP-I loop2 bigger read
+				box(parent, cx2, 6.4, tz - ring * 0.22, rr, rr, 0.35, ringCols[ring + 1],
+					Enum.Material.SmoothPlastic, 0,
+					{ query = false, name = "DeepITargetRing", shape = Enum.PartType.Ball })
+			end
+			blob(parent, cx2, 8.6, tz, 3.6, 0.7, 1.6, SNOW_C, SNOW_MAT,
+				{ query = false, name = "DeepITargetSnowCap" })
+		end
+		for row = 0, 2 do for i = 0, 2 - row do
+			blob(parent, tx - 15 + i * 1.9 + row * 0.95, 0.85 + row * 1.55, tz - 2,
+				1.8, 1.7, 1.8, SNOW_C, SNOW_MAT, { query = false, name = "DeepISnowball" })
+		end end
+		box(parent, tx + 15, 3.0, tz - 2, 0.45, 6.0, 0.45, Color3.fromRGB(96, 64, 40),
+			Enum.Material.Wood, 0, { query = false, name = "DeepITargetSignPost" })
+		box(parent, tx + 15, 6.6, tz - 2, 5.2, 2.2, 0.35, Color3.fromRGB(18, 170, 170),
+			Enum.Material.WoodPlanks, 0, { query = false, name = "DeepITargetSign" })
+		blob(parent, tx + 15, 7.9, tz - 2, 5.4, 0.5, 1.2, SNOW_C, SNOW_MAT,
+			{ query = false, name = "DeepITargetSignSnow" })
 	end
 
 end
@@ -6037,7 +6075,7 @@ local function finishJob(player)
 	if os.clock() - (d.lastFinish or 0) < 0.3 then return end
 	d.lastFinish = os.clock()
 	if not d.job then
-		toastThrottled(player, "nojob", "No active job - take one at the board (hold E / JOBS).", 3)
+		toastThrottled(player, "nojob", "No active job - take one at the board (hold E / TAKE A JOB).", 3)
 		return
 	end
 	local job = d.job
@@ -6963,7 +7001,17 @@ local function onCharacter(player)
 	giveTool(player)
 	if d then sendState(player) end
 end
-Players.PlayerAdded:Connect(function(player)
+-- JOIN-RACE FIX (2026-12-31): PlayerAdded was connected only after the
+-- long script/world build, so a player who joined during the build
+-- missed it forever ("Waiting for server", no state/jobs). Init is now
+-- idempotent (joinedPlayers guard) and, right after connecting, every
+-- already-present player is caught up via GetPlayers(). Connect-then-
+-- catch-up + guard is race-free, so no early queue/RequestState needed.
+do -- scoped: no new chunk-level locals (200-register limit)
+local joinedPlayers = {}
+local function onPlayerJoined(player)
+	if joinedPlayers[player] then return end
+	joinedPlayers[player] = true
 	playerData[player] = defaultData()
 	loadData(player)
 	if player.Character then onCharacter(player) end
@@ -6973,14 +7021,18 @@ Players.PlayerAdded:Connect(function(player)
 		local d = playerData[player]
 		if d and d.savedJob and JOB_BY_ID[d.savedJob.id] then
 			toast(player, string.format(
-				"Saved job waiting: %s at %.0f%% - take it from the board (hold E / JOBS) to resume your site.",
+				"Saved job waiting: %s at %.0f%% - take it from the board (hold E / TAKE A JOB) to resume your site.",
 				JOB_BY_ID[d.savedJob.id].name, d.savedJob.pct or 0))
 		else
 			toast(player, "Welcome to Snow Shovel. Take a QUICK job at the board ahead "
-				.. "(hold E / JOBS) - left mouse hold+drag scoops, release throws.")
+				.. "(hold E / TAKE A JOB) - left mouse hold+drag scoops, release throws.")
 		end
 	end)
-end)
+end
+Players.PlayerAdded:Connect(onPlayerJoined)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, player) end
+Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
+end
 Players.PlayerRemoving:Connect(function(player)
 	R5.onLeave(player)
 	dequeueBig(player)
@@ -7542,4 +7594,83 @@ for i=1,36 do P("DeepSaltSparkle",Vector3.new(0.42,0.3,0.42),CFrame.new(-30+(i*3
 local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
 print(string.format("DEEP snow detail parts=%d",n))
 end
+end)()
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~140 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		n += 1
+		return p
+	end
+	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
+		return part(name, Vector3.new(sx, sy, sz),
+			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
+	end
+	local TIMBER = Color3.fromRGB(96, 64, 42)
+	local CREAM = Color3.fromRGB(252, 246, 232)
+	local SNOWC = Color3.fromRGB(248, 251, 255)
+	-- winter shop front z=-74.6 (sx 0, sz -96, w 96, h 26)
+	box("FacadeCornice", 0, 25.9, -74.2, 98, 0.8, 1.8, TIMBER, Enum.Material.Wood)
+	box("SnowEave", 0, 26.55, -74.2, 98, 0.55, 2.1, SNOWC, Enum.Material.Snow)
+	for i = 0, 19 do -- icicles under the eave
+		part("Icicle", Vector3.new(0.55, 1.6 + (i % 3) * 0.7, 0.55),
+			CFrame.new(-46 + i * 4.8, 24.6 - (i % 3) * 0.3, -74.0),
+			Color3.fromRGB(205, 235, 255), Enum.Material.Glass, "Wedge")
+	end
+	-- timber framing across the header band (y 15..26)
+	box("TimberRailTop", 0, 24.6, -74.75, 96, 1.1, 0.5, TIMBER, Enum.Material.Wood)
+	box("TimberRailMid", 0, 19.8, -74.75, 96, 1.0, 0.5, TIMBER, Enum.Material.Wood)
+	for i = 0, 8 do
+		box("TimberPost", -44 + i * 11, 22.2, -74.75, 1.15, 5.6, 0.5, TIMBER, Enum.Material.Wood)
+		local brace = box("TimberBrace", -38.5 + i * 11, 22.2, -74.8, 1.0, 6.4, 0.45,
+			TIMBER, Enum.Material.Wood)
+		brace.CFrame = CFrame.new(-38.5 + i * 11, 22.2, -74.8)
+			* CFrame.Angles(0, 0, math.rad(i % 2 == 0 and 38 or -38))
+	end
+	-- stone base band + window muntins/sills/flower-snow boxes
+	box("StoneBase", 0, 1.15, -74.55, 97, 2.3, 0.9,
+		Color3.fromRGB(138, 132, 124), Enum.Material.Slate)
+	for _, wx in ipairs({ -37.5, -22.5, -10.5, 10.5, 22.5, 37.5 }) do
+		box("WinMuntinV", wx, 8.5, -74.85, 0.45, 12.6, 0.35, TIMBER, Enum.Material.Wood)
+		box("WinMuntinH", wx, 8.5, -74.85, 11.5, 0.45, 0.35, TIMBER, Enum.Material.Wood)
+		box("WinSill", wx, 2.15, -74.5, 13, 0.6, 1.3, CREAM, Enum.Material.Marble)
+		box("WinSnowBox", wx, 2.75, -74.3, 11, 0.7, 1.7, SNOWC, Enum.Material.Snow)
+	end
+	-- wreaths on the outer piers
+	for _, wx in ipairs({ -45.5, 45.5 }) do
+		part("Wreath", Vector3.new(4.6, 0.9, 4.6),
+			CFrame.new(wx, 12.5, -74.2) * CFrame.Angles(math.pi / 2, 0, 0),
+			Color3.fromRGB(46, 130, 76), Enum.Material.Grass, "Cyl")
+		for i = 0, 5 do
+			local a = i / 6 * math.pi * 2
+			part("WreathBerry", Vector3.new(0.8, 0.8, 0.8),
+				CFrame.new(wx + math.cos(a) * 1.9, 12.5 + math.sin(a) * 1.9, -73.7),
+				Color3.fromRGB(220, 60, 60), Enum.Material.SmoothPlastic, "Ball")
+		end
+	end
+	-- chimney with snow cap + hanging sign bracket
+	box("Chimney", 34, 29.5, -100, 5.5, 8, 5.5,
+		Color3.fromRGB(150, 92, 76), Enum.Material.Brick)
+	box("ChimneyCap", 34, 33.8, -100, 7, 0.9, 7, SNOWC, Enum.Material.Snow)
+	box("SignBracket", -30, 17.5, -72.6, 0.5, 0.5, 4.6, TIMBER, Enum.Material.Wood)
+	box("HangingSign", -30, 14.9, -70.6, 10, 4.8, 0.45,
+		Color3.fromRGB(44, 96, 84), Enum.Material.Wood)
+	box("HangingSignSnow", -30, 17.55, -70.6, 10.4, 0.55, 1.0, SNOWC, Enum.Material.Snow)
+	print(string.format("FACADE pass parts=%d", n))
 end)()

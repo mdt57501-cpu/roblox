@@ -5241,7 +5241,11 @@ end
 
 Action.OnServerEvent:Connect(function(player, action, arg)
 	local d = dataByPlayer[player]
-	if not d or type(action) ~= "string" then return end
+	if not d then -- self-heal a missed join (client retries claimQuest)
+		if action == "claimQuest" and R6.onPlayerAdded then task.spawn(R6.onPlayerAdded, player) end
+		return
+	end
+	if type(action) ~= "string" then return end
 	-- remote spam guard: legit clicks are never this fast; silent drop
 	if os.clock() - (d.lastActionAt or 0) < 0.12 then return end
 	d.lastActionAt = os.clock()
@@ -6030,6 +6034,7 @@ local function onPlayerAdded(player)
 		end
 	end)
 end
+R6.onPlayerAdded = onPlayerAdded -- claimQuest self-heal hook (above)
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, p in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, p) end
 Players.PlayerRemoving:Connect(function(p)
@@ -7127,4 +7132,150 @@ end)()
 	end
 	local n = 0; for _, d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n += 1; d.CanCollide = false; d.CanQuery = false end end
 	print(string.format("DEEP-H logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-I: tethered hot-air balloon skyline + hazard winch.
+-- Balloon high (no lane collision), vibrant striped envelope.
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepI"; g.Parent = world
+	local INK = Color3.fromRGB(34, 30, 28)
+	do local x, z, y = -38, -88, 74
+		local cols = { Color3.fromRGB(226, 72, 52), Color3.fromRGB(255, 196, 40),
+			Color3.fromRGB(18, 170, 170), Color3.fromRGB(150, 90, 220),
+			Color3.fromRGB(46, 190, 96), Color3.fromRGB(255, 246, 224) }
+		for ring = 0, 5 do
+			local t = ring / 5
+			local rr = 13 * math.sin(math.pi * (0.18 + t * 0.72))
+			local yy = y - 11 + ring * 4.4
+			for i = 0, 11 do
+				local a = i / 12 * math.pi * 2
+				part(g, "IBalloonStripe", Vector3.new(rr * 0.64, 5.8, 1.6),
+					Vector3.new(x + math.cos(a) * rr, yy, z + math.sin(a) * rr),
+					cols[i % 6 + 1], Enum.Material.Fabric, nil, false, 0,
+					Vector3.new(0, -math.deg(a) + 90, 0))
+			end
+		end
+		ball(g, "IBalloonCore", Vector3.new(15, 19, 15), Vector3.new(x, y + 1, z), Color3.fromRGB(38, 90, 110), Enum.Material.Fabric, false)
+		ball(g, "IBalloonCap", Vector3.new(9, 5, 9), Vector3.new(x, y + 12.5, z), cols[1], Enum.Material.Fabric, false)
+		ball(g, "IBalloonThroat", Vector3.new(6.5, 4.5, 6.5), Vector3.new(x, y - 13.5, z), INK, Enum.Material.Fabric, false)
+		part(g, "IBalloonBurnerGlow", Vector3.new(2.2, 2.2, 2.2), Vector3.new(x, y - 16.5, z),
+			Color3.fromRGB(255, 170, 60), Enum.Material.Neon, nil, false)
+		for _, dx in ipairs({ -2.6, 2.6 }) do for _, dz in ipairs({ -2.6, 2.6 }) do
+			beam(g, "IBalloonRope", Vector3.new(x + dx * 1.7, y - 12, z + dz * 1.7),
+				Vector3.new(x + dx, y - 19, z + dz), 0.18, INK, Enum.Material.Fabric, false)
+		end end
+		for i = 0, 3 do
+			part(g, "IBalloonBasket", Vector3.new(6.4 - i * 0.35, 1.15, 6.4 - i * 0.35),
+				Vector3.new(x, y - 22.6 + i * 1.18, z),
+				i % 2 == 0 and WOOD or WOOD_DARK, Enum.Material.WoodPlanks, nil, false)
+		end
+		part(g, "IBalloonBasketRim", Vector3.new(7.0, 0.7, 7.0), Vector3.new(x, y - 17.6, z), WOOD_LIGHT, Enum.Material.Wood, nil, false)
+		for _, dx in ipairs({ -3.6, 3.6 }) do
+			ball(g, "IBalloonSandbag", Vector3.new(1.7, 2.4, 1.7), Vector3.new(x + dx, y - 20.5, z),
+				Color3.fromRGB(196, 170, 120), Enum.Material.Fabric, false)
+		end
+		beam(g, "IBalloonFlagPole", Vector3.new(x, y - 17.6, z), Vector3.new(x, y - 13.8, z), 0.16, WOOD_DARK, Enum.Material.Wood, false)
+		part(g, "IBalloonFlag", Vector3.new(3.2, 1.7, 0.16), Vector3.new(x + 1.7, y - 14.6, z),
+			Color3.fromRGB(46, 190, 96), Enum.Material.Fabric, nil, false)
+		beam(g, "IBalloonTether", Vector3.new(x, y - 23.2, z), Vector3.new(x + 6, 1.2, z + 8), 0.14, INK, Enum.Material.Metal, false)
+		local winch = part(g, "IBalloonWinch", Vector3.new(4.6, 2.6, 3.4), Vector3.new(x + 6, 1.3, z + 8),
+			Color3.fromRGB(255, 196, 40), Enum.Material.Metal, nil, false)
+		if winch then winch:SetAttribute("TexKind", "hazard") end
+		cyl(g, "IBalloonWinchDrum", 3.2, 1.9, Vector3.new(x + 6, 3.1, z + 8),
+			Color3.fromRGB(150, 162, 178), Enum.Material.Metal, false, Vector3.new(90, 0, 0))
+	end
+	local n = 0; for _, d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n += 1; d.CanCollide = false; d.CanQuery = false end end
+	print(string.format("DEEP-I logging detail parts=%d", n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(46,150,80), Color3.fromRGB(220,140,50), Color3.fromRGB(160,90,50), Color3.fromRGB(90,140,190) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
 end)()

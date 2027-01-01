@@ -458,10 +458,11 @@ local function sideButton(name, text, y, color)
 	end)
 	return b
 end
-local startButton = sideButton("StartButton", "START", 238, Color3.fromRGB(46, 150, 70)) -- spawn-fix: always-visible start control (was none)
+local startButton = sideButton("StartButton", "CHOP TREES", 238, Color3.fromRGB(46, 150, 70)) -- spawn-fix: always-visible start control (was none)
 startButton.Visible = true
+startButton.TextWrapped = true; startButton.TextSize = 14 -- one obvious start-work entry
 local shopButton = sideButton("ShopButton", "SHOP", 302, Color3.fromRGB(32, 132, 72))
-local questsButton = sideButton("QuestsButton", "QUESTS", 366, Color3.fromRGB(140, 100, 62)) -- R7 palette: wood brown, rewards keeps amber
+local questsButton = sideButton("QuestsButton", "GOALS", 366, Color3.fromRGB(140, 100, 62)) -- R7 palette: wood brown, rewards keeps amber
 local settingsButton = sideButton("SettingsButton", "OPTIONS", 430, Color3.fromRGB(80, 105, 140))
 local rewardsButton = sideButton("RewardsButton", "REWARDS", 494, Color3.fromRGB(196, 118, 28))
 rewardsButton.TextSize = 15
@@ -525,7 +526,7 @@ local function makePanel(name, title, w, h)
 end
 
 local shop, shopScroll = makePanel("Shop", "Upgrades & Areas", 452, 540)
-local questsPanel, questsScroll = makePanel("Quests", "Quests · Achievements · Wood Collection", 452, 540)
+local questsPanel, questsScroll = makePanel("Quests", "Goals · Achievements · Wood Collection", 452, 540)
 local settingsPanel, settingsScroll = makePanel("Settings", "Options", 360, 320)
 
 -- REWARDS panel (Round 5): daily streak, playtime milestone, codes.
@@ -696,7 +697,7 @@ local function togglePanel(p)
 	rewardsPanel.Visible = false
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end) -- START opens quest/start panel
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -829,7 +830,7 @@ settings._trophyLine = panelLine(questsScroll, qOrder,
 -- picker + invite popup). Server validates everything; this is a view.
 -- Flag OFF: roster empty, popup never shows, solo HUD unchanged.
 qOrder = qOrder + 1
-panelLine(questsScroll, qOrder, "— CONTRACTS · SEASON · CREW —", 15, GOLD, 26)
+panelLine(questsScroll, qOrder, "— GOALS · SEASON · CO-OP CREW —", 15, GOLD, 26)
 qOrder = qOrder + 1
 settings._r6Line = panelLine(questsScroll, qOrder,
 	"Daily/weekly contracts progress as you play.", 14, Color3.fromRGB(190, 220, 240), 64)
@@ -2942,7 +2943,7 @@ end)
 		strip.Parent = wpanel
 		corner(strip, 9)
 	end
-	label(wpanel, "CREW MANAGEMENT", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
+	label(wpanel, "WORKERS - hire & manage crew", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
 		Color3.fromRGB(226, 56, 44), 19)
 	wClose.Name = "WorkBWorkerClose"
@@ -2985,7 +2986,7 @@ end)
 	end
 	local function starsText(n)
 		local s = ""
-		for i = 1, 5 do s = s .. (i <= n and "*" or "-") end
+		for i = 1, 5 do s = s .. (i <= n and "\u{2605}" or "\u{2606}") end -- DEEP-I star glyphs (was ASCII)
 		return s
 	end
 	local function statBar(parent, name, val, y, color)
@@ -3204,7 +3205,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the START board.",
+    "1. CHOP TREES / follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
     "3. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
@@ -3241,14 +3242,19 @@ do
     end)
   end
 end
--- bright green objective chevrons (client-only, non-collide)
+-- Flowing chevron trail (Bobby: arrows, not blocks): two angled
+-- bars per chevron streaming toward the target.
 local chevs = {}
 for i = 1, 8 do
-  local p = Instance.new("Part"); p.Name = "DeepTrailChevron"
-  p.Size = Vector3.new(2.6, 0.5, 1.7); p.Shape = Enum.PartType.Wedge
-  p.Color = Color3.fromRGB(64, 255, 130); p.Material = Enum.Material.Neon
-  p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-  p.Transparency = 0.12; p.Parent = workspace; chevs[i] = p
+  local wings = {}
+  for w = 1, 2 do
+    local p = Instance.new("Part"); p.Name = "ChevronTrail"
+    p.Size = Vector3.new(0.55, 0.35, 2.1)
+    p.Color = Color3.fromRGB(64, 255, 130); p.Material = Enum.Material.Neon
+    p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+    p.CastShadow = false; p.Transparency = 1; p.Parent = workspace; wings[w] = p
+  end
+  chevs[i] = wings
 end
 local target = Vector3.new(-106, 3, 20)
 local function tick()
@@ -3258,14 +3264,18 @@ local function tick()
   local from = hrp.Position
   local dist = (target - from).Magnitude
   local show = dist > 14 and dist < 320
-  for i, p in ipairs(chevs) do
-    p.Transparency = show and 0.12 or 1
+  local flow = (os.clock() * 1.1) % 1
+  for i, wings in ipairs(chevs) do
+    local tr = show and (0.05 + (i / #chevs) * 0.4) or 1
+    wings[1].Transparency = tr; wings[2].Transparency = tr
     if show then
-      local t = (i / (#chevs + 1))
+      local t = 0.06 + (((i - 1) + flow) / #chevs) * 0.88
       local pos = from:Lerp(target, t)
-      local bob = math.abs(math.sin(os.clock() * 4 - i * 0.7)) * 0.7
-      p.CFrame = CFrame.lookAt(Vector3.new(pos.X, 1.6 + bob, pos.Z),
-        Vector3.new(target.X, 1.6 + bob, target.Z)) * CFrame.Angles(0, math.pi, 0)
+      local bob = math.abs(math.sin(os.clock() * 4 - i * 0.7)) * 0.35
+      local base = CFrame.lookAt(Vector3.new(pos.X, 1.6 + bob, pos.Z),
+        Vector3.new(target.X, 1.6 + bob, target.Z))
+      wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
+      wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
     end
   end
 end
@@ -3318,21 +3328,36 @@ local function styleButton(b)
     local s = Instance.new("UIStroke"); s.Color = INK; s.Thickness = 3
     s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = b
   end
-  -- gloss highlight: white sheen over top half, never blocks clicks
-  if not b:FindFirstChild("GlossSheen") then
-    local sheen = Instance.new("Frame"); sheen.Name = "GlossSheen"
-    sheen.Size = UDim2.new(1, -10, 0.46, 0); sheen.Position = UDim2.fromOffset(5, 3)
-    sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    sheen.BackgroundTransparency = 0.62; sheen.BorderSizePixel = 0
-    sheen.Active = false; sheen.ZIndex = (b.ZIndex or 1) + 1; sheen.Parent = b
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = sheen
-    local g = Instance.new("UIGradient")
-    g.Color = ColorSequence.new(Color3.fromRGB(255,255,255), Color3.fromRGB(255,255,255))
-    g.Transparency = NumberSequence.new({
-      NumberSequenceKeypoint.new(0, 0.25),
-      NumberSequenceKeypoint.new(1, 1),
-    })
-    g.Rotation = 90; g.Parent = sheen
+  b.BorderSizePixel = 0 -- rounded button: no square default border
+  -- Themed gloss seeded by label: log rings / leaf dots / saw teeth /
+  -- sun band. No uniform sheen, never blocks clicks (Bobby).
+  if not b:FindFirstChild("ThemedGloss") then
+    local seed = 0
+    local txt0 = b.Text or ""
+    for i = 1, #txt0 do seed += string.byte(txt0, i) * (i + 1) end
+    local function shape(sx, sy, px, py, col, transp)
+      local f = Instance.new("Frame"); f.Name = "ThemedGloss"
+      f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+      f.BackgroundColor3 = col; f.BackgroundTransparency = transp
+      f.BorderSizePixel = 0; f.Active = false
+      f.ZIndex = (b.ZIndex or 1) + 1; f.Parent = b
+      local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = f
+    end
+    local j = (seed % 9) / 100
+    local variant = seed % 4
+    if variant == 0 then -- log end rings, right
+      shape(0.16, 0.34, 0.78 - j, 0.07, Color3.fromRGB(255, 232, 195), 0.55)
+      shape(0.09, 0.19, 0.815 - j, 0.145, Color3.fromRGB(214, 170, 120), 0.55)
+    elseif variant == 1 then -- leaf dots, top-left
+      shape(0.11, 0.24, 0.06 + j, 0.08, Color3.fromRGB(205, 255, 205), 0.5)
+      shape(0.08, 0.17, 0.17 + j, 0.05, Color3.fromRGB(235, 255, 225), 0.6)
+      shape(0.05, 0.11, 0.13 + j, 0.32, Color3.fromRGB(205, 255, 205), 0.65)
+    elseif variant == 2 then -- saw teeth along the top
+      for k = 0, 4 do shape(0.07, 0.13, 0.16 + k * 0.13 + j, 0.05, Color3.fromRGB(240, 248, 255), 0.6) end
+    else -- sun dot + dash
+      shape(0.13, 0.28, 0.80 - j, 0.07, Color3.fromRGB(255, 226, 145), 0.48)
+      shape(0.26, 0.09, 0.50 - j, 0.15, Color3.fromRGB(255, 244, 210), 0.64)
+    end
   end
   -- bold outlined text
   pcall(function()
@@ -3498,6 +3523,11 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
+			local band = ((u + v) % 2.2) < 1.1
+			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
+			if band then return 0.16 * wear, false end
+			return 1.12 * wear, false
 		elseif kind == "snow" then
 			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
 			local spark = hash2(math.floor(u * 11), math.floor(v * 11))
@@ -3636,4 +3666,163 @@ end)()
 		end
 	end)
 	print("[DEEP-H] procedural surface textures ready (distance-culled decals)")
+end)()
+
+-- DEEP-I: Shift sprint (Logging was the only sibling without it) +
+-- H how-to key. Sprint captures server-set base (upgrade speedOf)
+-- while not sprinting, restores exactly; never seated/frozen.
+;(function()
+	local Players = game:GetService("Players")
+	local UIS = game:GetService("UserInputService")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local base, sprinting = nil, false
+	task.spawn(function()
+		while true do
+			task.wait(0.12)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hum and not hum.Sit and hum.WalkSpeed > 0 then
+				local ok, down = pcall(function()
+					return UIS:IsKeyDown(Enum.KeyCode.LeftShift) or UIS:IsKeyDown(Enum.KeyCode.RightShift)
+				end)
+				if ok and down then
+					if not sprinting then base = hum.WalkSpeed; sprinting = true end
+					local target = math.max((base or 16) * 1.38, (base or 16) + 5)
+					if hum.WalkSpeed ~= target then hum.WalkSpeed = target end
+				elseif sprinting then
+					sprinting = false
+					if base then hum.WalkSpeed = base end
+				end
+			elseif sprinting then
+				sprinting = false
+			end
+		end
+	end)
+	if UIS.InputBegan then
+		UIS.InputBegan:Connect(function(input, processed)
+			if processed or input.KeyCode ~= Enum.KeyCode.H then return end
+			local pg = player:FindFirstChildOfClass("PlayerGui")
+			if not pg then return end
+			for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then
+					d.Visible = not d.Visible
+				end
+			end
+		end)
+	end
+	print("[DEEP-I] logging sprint + H key ready")
+end)()
+
+-- ============================================================
+-- BESPOKE BUTTON DESIGNS (Bobby: "dont just make something that
+-- has an icon and then text, then lay the gloss. Make them all
+-- unique.") Every main button gets its own composition: shape,
+-- silhouette artwork with the gloss integrated into the artwork,
+-- border and typography treatment differ per button. Artwork is
+-- click-transparent and kept to the edges so labels stay readable.
+-- ============================================================
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
+	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
+		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+		f.Rotation = rot or 0; f.BackgroundColor3 = col
+		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
+		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
+		b.BorderSizePixel = 0; b.ClipsDescendants = true
+		local corner = b:FindFirstChildOfClass("UICorner")
+		if corner then corner.CornerRadius = UDim.new(0, radius) end
+		local st = b:FindFirstChildOfClass("UIStroke")
+		if st and strokeCol then st.Color = strokeCol; st.Thickness = thick or 3 end
+		if font then pcall(function() b.Font = font end) end
+		if rot then b.Rotation = rot end
+	end
+	local DESIGNS = {
+
+		{ "CHOP TREES", function(b) -- log end with growth rings, right
+			restyle(b, 16, C(40, 28, 16), 3.5, Enum.Font.GothamBlack, -1)
+			shape(b, 0.26, 0.52, 0.70, 0.24, C(238, 205, 160), 0.08)
+			shape(b, 0.17, 0.34, 0.745, 0.33, C(214, 170, 120), 0.08)
+			shape(b, 0.08, 0.16, 0.79, 0.42, C(180, 132, 86), 0.08)
+			shape(b, 0.05, 0.10, 0.75, 0.30, C(255, 248, 230), 0.3) -- gloss on the cut face
+		end },
+		{ "SHOP", function(b) -- hand saw: blade, teeth, handle
+			restyle(b, 12, C(40, 28, 16), 3, Enum.Font.GothamBlack, 1)
+			shape(b, 0.52, 0.24, 0.40, 0.16, C(222, 230, 240), 0.14, 0, 0.2)
+			for k = 0, 5 do shape(b, 0.06, 0.12, 0.42 + k * 0.085, 0.38, C(222, 230, 240), 0.14, 0, 0.3) end
+			shape(b, 0.16, 0.40, 0.84, 0.10, C(150, 96, 54), 0.1, 0, 0.3)
+			shape(b, 0.08, 0.20, 0.88, 0.20, C(110, 68, 38), 0.1, 0, 0.35)
+		end },
+		{ "GOALS", function(b) -- pine tree, left
+			restyle(b, 18, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.22, 0.24, 0.03, 0.62, C(46, 140, 76), 0.12, 0, 0.35)
+			shape(b, 0.17, 0.22, 0.055, 0.42, C(56, 158, 86), 0.12, 0, 0.35)
+			shape(b, 0.12, 0.20, 0.08, 0.24, C(72, 178, 100), 0.12, 0, 0.35)
+			shape(b, 0.05, 0.18, 0.115, 0.82, C(110, 76, 48), 0.1, 0, 0.3)
+		end },
+		{ "OPTIONS", function(b) -- axe leaning on the right edge
+			restyle(b, 14, C(24, 32, 48), 3, Enum.Font.GothamBold, 0)
+			shape(b, 0.055, 0.72, 0.85, 0.24, C(170, 116, 66), 0.12, 18, 0.4)
+			shape(b, 0.20, 0.26, 0.76, 0.06, C(205, 214, 226), 0.12, 18, 0.2)
+			shape(b, 0.05, 0.10, 0.80, 0.10, C(255, 255, 255), 0.3) -- gloss on the steel
+		end },
+		{ "REWARDS", function(b) -- sun rising over a log pile
+			restyle(b, 22, C(90, 56, 16), 3.5, Enum.Font.GothamBlack, 1.2)
+			shape(b, 0.18, 0.36, 0.78, 0.04, C(255, 226, 145), 0.15)
+			shape(b, 0.30, 0.16, 0.66, 0.78, C(170, 116, 66), 0.12, 0, 0.45)
+			shape(b, 0.30, 0.16, 0.66, 0.62, C(190, 132, 78), 0.12, 0, 0.45)
+		end },
+		{ "CHOP!", function(b) -- log slice with axe bite, bottom-right
+			restyle(b, 24, C(60, 36, 14), 4, Enum.Font.GothamBlack, 0)
+			shape(b, 0.30, 0.52, 0.68, 0.50, C(238, 205, 160), 0.1)
+			shape(b, 0.19, 0.33, 0.735, 0.595, C(214, 170, 120), 0.1)
+			shape(b, 0.09, 0.16, 0.785, 0.68, C(180, 132, 86), 0.1)
+			shape(b, 0.05, 0.30, 0.80, 0.18, C(170, 116, 66), 0.12, 24, 0.4)
+			shape(b, 0.16, 0.18, 0.72, 0.10, C(205, 214, 226), 0.12, 24, 0.2)
+		end },
+		{ "HOW TO PLAY", function(b) -- three pines along the bottom
+			restyle(b, 16, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
+			for k = 0, 2 do
+				shape(b, 0.13, 0.30, 0.08 + k * 0.36, 0.66, C(56, 158, 86), 0.3, 0, 0.35)
+				shape(b, 0.09, 0.24, 0.10 + k * 0.36, 0.48, C(72, 178, 100), 0.3, 0, 0.35)
+			end
+		end },
+		{ "GOT IT", function(b) -- check mark, right
+			restyle(b, 16, C(20, 50, 32), 3, Enum.Font.GothamBlack, 0)
+			shape(b, 0.15, 0.12, 0.75, 0.52, C(240, 255, 244), 0.12, 40, 0.4)
+			shape(b, 0.24, 0.12, 0.81, 0.34, C(240, 255, 244), 0.12, -48, 0.4)
+		end },
+
+	}
+	local function scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
+				and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = string.upper(d.Text or "")
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or text:find(entry[1], 1, true) then
+						d:SetAttribute("BespokeDesign", true)
+						pcall(entry[2], d)
+						break
+					end
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.4); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
+	end)
 end)()
