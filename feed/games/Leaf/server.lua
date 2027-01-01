@@ -26,7 +26,7 @@ local CONFIG = {
 	BlowMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	BlowTickDamage = 7.5,                      -- base HP per accepted tick, fan, pressure 0
 	RakeDuration = 20, RakeDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -52), ShopBuyRadius = 46, -- hub shop (v6 generous hub)
+	ShopPos = Vector3.new(0, 4, -6), ShopBuyRadius = 32, -- hub compact: shop moved in close
 	JobResetCooldown = 45,                    -- legacy field; private sites re-leafy by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no leaf, no signs,
@@ -4661,7 +4661,7 @@ local function buildHub()
 		"Job board", "Take a job", function(player)
 			R.OpenPanel:FireClient(player, "jobs")
 		end, { teleport = true })
-	addPrompt(promptAnchor(hub, 0, 3, -40, "ShopPrompt"),
+	addPrompt(promptAnchor(hub, 0, 3, 6, "ShopPrompt"),
 		"Shop", "Upgrades", function(player)
 			R.OpenPanel:FireClient(player, "shop")
 		end, { teleport = true })
@@ -8062,6 +8062,9 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			-- sampled uncleared leaf cells (world): on-site trail/marker
+			-- aim at the nearest, never the entry sign
+			remaining = (function() local out = {} local stride = math.max(1, math.floor(#(job.leaf or {}) / 160)) for i, c in ipairs(job.leaf or {}) do if i % stride == 0 and (c.hp or 0) > 0 then out[#out + 1] = { x = c.pos.X, y = c.pos.Y, z = c.pos.Z } end end return out end)(),
 			pos = { x = job.signWorldPos.x, z = job.signWorldPos.z },
 			tarps = (function()
 				local out = {}
@@ -9973,10 +9976,10 @@ end
 
 -- Walkers: ping-pong along a straight sidewalk path.
 local walkers = {
-	{ npc = dogWalker, from = Vector3.new(-235, 0.45, 18), to = Vector3.new(235, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
-	{ npc = jogger, from = Vector3.new(235, 0.45, -18), to = Vector3.new(-235, 0.45, -18), speed = 13, dist = 90, dir = 1, jogging = true },
-	{ npc = mailCarrier, from = Vector3.new(-235, 0.45, 16.8), to = Vector3.new(120, 0.45, 16.8), speed = 6, dist = 150, dir = 1, mail = true },
-	{ npc = bikeKid, from = Vector3.new(-240, 0, -8.6), to = Vector3.new(240, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
+	{ npc = dogWalker, from = Vector3.new(-48, 0.45, 24), to = Vector3.new(48, 0.45, 24), speed = 7, dist = 40, dir = 1, dog = true },
+	{ npc = jogger, from = Vector3.new(48, 0.45, 28), to = Vector3.new(-48, 0.45, 28), speed = 13, dist = 40, dir = 1, jogging = true },
+	{ npc = mailCarrier, from = Vector3.new(-48, 0.45, 22.8), to = Vector3.new(48, 0.45, 22.8), speed = 6, dist = 60, dir = 1, mail = true },
+	{ npc = bikeKid, from = Vector3.new(-48, 0, 32), to = Vector3.new(64, 0, 32), speed = 17, dist = 20, dir = 1, bike = true },
 }
 
 local npcTime = 0
@@ -9986,7 +9989,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = npcTime
 
 	-- Shopkeeper behind the counter; waves when a player is near.
-	local skPos = Vector3.new(8, 0.6, -68)
+	local skPos = Vector3.new(8, 0.6, -22)
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
@@ -10036,7 +10039,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		end
 	end
-	props.mug.CFrame = CFrame.new(4, 4.6, -64) -- parked on the shop counter
+	props.mug.CFrame = CFrame.new(4, 4.6, -18) -- parked on the shop counter (hub compact)
 
 	-- Porch sitter rocking by the hub plaza bench.
 	local rock = math.sin(t * 1.5) * 0.07
@@ -10497,4 +10500,445 @@ end)()
 			LEAFC[fx < 0 and 1 or 2], Enum.Material.SmoothPlastic, "Ball")
 	end
 	print(string.format("FACADE pass parts=%d", n))
+end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do kill(p) end
+		end
+	end
+	local function moveSignTexts(root, texts, dx, dz)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
+		end
+	end
+	-- clear small collidable props off a walk corridor
+	local function clearCorridor(root, ax, az, bx, bz, halfW, keepNames)
+		if not root then return end
+		local vx, vz = bx - ax, bz - az
+		local len2 = vx * vx + vz * vz
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.CanCollide and not (keepNames and keepNames[p.Name]) then
+				local s = p.Size
+				if math.max(s.X, s.Y, s.Z) < 7 and p.Position.Y < 6 and p.Position.Y > 0.4 then
+					local t = len2 > 0 and ((p.Position.X - ax) * vx + (p.Position.Z - az) * vz) / len2 or 0
+					t = math.clamp(t, 0, 1)
+					local dx = p.Position.X - (ax + vx * t)
+					local dz = p.Position.Z - (az + vz * t)
+					if dx * dx + dz * dz < halfW * halfW then kill(p) end
+				end
+			end
+		end
+	end
+	-- NPC entries: shift every stored home/pos field with the model
+	local function npcHome(e)
+		if type(e.x) == "number" and type(e.z) == "number" then return e.x, e.z end
+		if e.homePos then return e.homePos.X, e.homePos.Z end
+		if e.pos then return e.pos.X, e.pos.Z end
+		if e.model then
+			local ps = partsOf(e.model)
+			if #ps > 0 then
+				local sx, sz = 0, 0
+				for _, p in ipairs(ps) do sx += p.Position.X sz += p.Position.Z end
+				return sx / #ps, sz / #ps
+			end
+		end
+		return nil, nil
+	end
+	local function shiftNpc(e, dx, dz)
+		local delta = Vector3.new(dx, 0, dz)
+		if e.pos then e.pos = e.pos + delta end
+		if e.homePos then e.homePos = e.homePos + delta end
+		if type(e.x) == "number" then e.x += dx end
+		if type(e.z) == "number" then e.z += dz end
+		if e.headBase then e.headBase = e.headBase + delta end
+		if e.base and typeof(e.base) == "CFrame" then e.base = e.base + delta end
+		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
+		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
+		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end
+		if e.patrol then
+			for _, pt in ipairs(e.patrol) do pt[1] += dx pt[2] += dz end
+		end
+		if e.headGroup then
+			for _, h in ipairs(e.headGroup) do if h.base then h.base = h.base + delta end end
+		end
+		if e.arms then
+			for _, a in ipairs(e.arms) do
+				if a.armBase then a.armBase = a.armBase + delta end
+				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
+			end
+		end
+		if e.walk and type(e.walk) == "table" then
+			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
+			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
+		end
+		if e.model then moveInst(e.model, dx, dz) end
+	end
+	local function isHubNpc(e)
+		return not e.inst and not e.siteJob and not e.site and not e.owner
+	end
+	local function shiftNpcsInRect(list, rect, dx, dz)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
+			end
+		end
+	end
+	local function clampNpcs(list, rect)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				-- clamp walker paths/patrols point by point
+				if e.path then
+					for i, v in ipairs(e.path) do
+						e.path[i] = Vector3.new(
+							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
+							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
+					end
+				end
+				if e.patrol then
+					for _, pt in ipairs(e.patrol) do
+						pt[1] = math.clamp(pt[1], rect[1] + 6, rect[3] - 6)
+						pt[2] = math.clamp(pt[2], rect[2] + 6, rect[4] - 6)
+					end
+				end
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and not inRect(hx, hz, rect) then
+					local cx = math.clamp(hx, rect[1] + 8, rect[3] - 8)
+					local cz = math.clamp(hz, rect[2] + 8, rect[4] - 8)
+					shiftNpc(e, cx - hx, cz - hz)
+				end
+			end
+		end
+	end
+	-- vehicle entries: bounds to the compact rect, home shifts with model
+	local function compactVehicles(list, rect, moveName, dx, dz)
+		for _, e in ipairs(list) do
+			e.bounds = { rect[1] + 4, rect[2] + 4, rect[3] - 4, rect[4] - 4 }
+			if moveName and e.model and e.model.Name == moveName then
+				local delta = Vector3.new(dx, 0, dz)
+				if e.pos then e.pos = e.pos + delta end
+				if e.homePos then e.homePos = e.homePos + delta end
+			end
+		end
+	end
+	-- giant ground/road slabs centered in the hub extend hundreds
+	-- of studs past the rect: resize + recenter them to fit
+	local function clampSlabs(root, rect)
+		if not root then return end
+		local w, d = rect[3] - rect[1], rect[4] - rect[2]
+		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.Position.Y < 2
+				and math.abs(p.CFrame.LookVector.X) < 0.1 then
+				-- shrink any low slab that pokes past the rect edge
+				local sx, sz = p.Size.X, p.Size.Z
+				local x0, x1 = p.Position.X - sx / 2, p.Position.X + sx / 2
+				local z0, z1 = p.Position.Z - sz / 2, p.Position.Z + sz / 2
+				if x0 < rect[1] - 2 or x1 > rect[3] + 2 or z0 < rect[2] - 2 or z1 > rect[4] + 2 then
+					x0 = math.max(x0, rect[1] - 2) x1 = math.min(x1, rect[3] + 2)
+					z0 = math.max(z0, rect[2] - 2) z1 = math.min(z1, rect[4] + 2)
+					if x1 - x0 > 0.5 and z1 - z0 > 0.5 then
+						p.Size = Vector3.new(x1 - x0, p.Size.Y, z1 - z0)
+						p.CFrame = p.CFrame + Vector3.new(
+							(x0 + x1) / 2 - p.Position.X, 0, (z0 + z1) / 2 - p.Position.Z)
+					else
+						kill(p)
+					end
+				end
+			end
+		end
+	end
+	-- finish: ground slab + hedge edge + readable paths
+	local function finishHub(rect, groundColor, hedgeColor, pathColor, paths)
+		local g = Instance.new("Model")
+		g.Name = "HubCompact"
+		g.Parent = WS
+		local function slab(name, x, y, z, sx, sy, sz, color, yaw)
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Size = Vector3.new(sx, sy, sz)
+			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, yaw or 0, 0)
+			p.Color = color
+			p.Material = Enum.Material.SmoothPlastic
+			p.Anchored = true
+			p.CanCollide = true
+			p.Parent = g
+			return p
+		end
+		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
+		local w, d = rect[3] - rect[1], rect[4] - rect[2]
+		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor)
+		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor)
+		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor)
+		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor)
+		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor)
+		slab("HedgeTopN", cx, 2.35, rect[2], w, 0.3, 2.4, hedgeColor)
+		slab("HedgeTopS", cx, 2.35, rect[4], w, 0.3, 2.4, hedgeColor)
+		slab("HedgeTopW", rect[1], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		slab("HedgeTopE", rect[3], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		for _, seg in ipairs(paths) do
+			local ax, az, bx, bz = seg[1], seg[2], seg[3], seg[4]
+			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
+			if len > 4 then
+				local p = slab("CompactPath", (ax + bx) / 2, 0.07, (az + bz) / 2,
+					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az))
+				p.CanCollide = false
+			end
+		end
+		return g
+	end
+	local function report(tag, rect)
+		local n = 0
+		for _, p in ipairs(partsOf(WS)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then n += 1 end
+		end
+		print(string.format(
+			"HUBCOMPACT %s removed=%d movedParts=%d partsInRect=%d rect=[%d,%d..%d,%d]",
+			tag, removed, movedParts, n, rect[1], rect[2], rect[3], rect[4]))
+	end
+	-- LEAF: spawn (0,58) board (17,52); shop was (0,-52), trophy
+	-- hall x183..227, deco-store city + truck yard far out.
+	-- Rect 150x130.
+	local RECT = { -60, -35, 90, 95 }
+	local world = findPath("LeafBlowerWorld")
+	local hub = findPath("LeafBlowerWorld/Hub")
+	killRoot("DeepDetail")
+	killRoot("WorkerCDetail")
+	killRoot("FacadePass")
+	for _, n in ipairs({ "HubDeco", "TruckYard", "LeaderboardPlaza", "HubPark",
+		"RankBoard", "HubCarRed", "HubCarBlue", "HubCarWhite", "HubCarSky",
+		"PowerWire" }) do
+		killPath("LeafBlowerWorld/Hub/" .. n)
+	end
+	-- shop south to the plaza (sign -> (0,3); ShopPos/prompt and
+	-- shopkeeper pose re-pointed in source); refill point rides
+	movePath("LeafBlowerWorld/Hub/Shop", 0, 46)
+	-- trophy hall east of the board
+	movePath("LeafBlowerWorld/TrophyHall", -148, -62)
+	-- hub truck (refill) parked between shop and trophy hall
+	movePath("LeafBlowerWorld/Hub/WorkTruck", 8, 34)
+	for i = #refillPoints, 1, -1 do
+		local r = refillPoints[i]
+		if not r.owner then
+			if inRect(r.pos.X, r.pos.Z, { -30, -80, 32, -25 }) then
+				r.pos = r.pos + Vector3.new(0, 0, 46) -- shop refill
+			elseif inRect(r.pos.X, r.pos.Z, { 25, -45, 50, -25 }) then
+				r.pos = r.pos + Vector3.new(8, 0, 34) -- truck refill
+			elseif not inRect(r.pos.X, r.pos.Z, { -120, -120, 140, 140 }) then
+				-- far hub refill (truck yard) is gone with its building;
+				-- site refills sit thousands of studs out and stay
+				if math.abs(r.pos.X) < 400 and math.abs(r.pos.Z) < 400 then
+					table.remove(refillPoints, i)
+				end
+			end
+		end
+	end
+	-- one sign per building/station (FREE REFILL stays: functional)
+	killSignClutter(world)
+	killSignTexts(world, {
+		["FAN NOZZLE"] = true, ["JET NOZZLE"] = true, ["TURBO NOZZLE"] = true,
+		["WIDE NOZZLE"] = true, ["MOTOR UPGRADES"] = true,
+		["TRY BEFORE YOU BUY"] = true, ["OPEN"] = true,
+		["LEAF BLOWER SIMULATOR"] = true, ["1. TAKE A JOB"] = true,
+		["2. HOLD + AIM"] = true, ["3. YOUR OWN SITE"] = true,
+		["YOUR JOB SITE"] = true, ["NOTICE BOARD"] = true,
+		["CREW BOARD"] = true, ["ETERNAL AUTUMN"] = true,
+		["COMPANY HQ"] = true, ["MAIN STREET"] = true,
+		["QUICK ~5 MIN"] = true, ["NOZZLES"] = true, ["RAKE"] = true,
+		["VACUUM"] = true, ["CREW RANKS"] = true,
+		["FUTURE GARAGE"] = true, ["FUTURE SHOWROOM"] = true,
+		["FUTURE TRAINING LOT"] = true, ["LEADERBOARD PLAZA"] = true,
+		["COMPANY PARK"] = true, ["TRUCK YARD"] = true, ["VACUUM MULCHER"] = true,
+		["JOBS ->"] = true,
+	})
+	cullOutside(world, RECT)
+	thin(world, { TexSpeckle = true, GrassTuft = true, Bush = true,
+		Flower = true, HedgeBlob = true }, 3)
+	thinModels(world, { Tree = 3, Streetlight = 2 })
+	clearCorridor(world, 0, 58, 17, 54, 4.5)
+	clearCorridor(world, 0, 58, 0, 8, 5)
+	clearCorridor(world, 17, 54, 52, 42, 4.5)
+	clampNpcs(npcs, RECT)
+	compactVehicles(R5.list, RECT)
+	clampSlabs(world, RECT)
+	finishHub(RECT, Color3.fromRGB(104, 172, 82), Color3.fromRGB(196, 110, 44),
+		Color3.fromRGB(240, 228, 200),
+		{ { 0, 58, 17, 54 }, { 0, 58, 0, 10 }, { 17, 54, 52, 42 } })
+	report("leaf", RECT)
 end)()

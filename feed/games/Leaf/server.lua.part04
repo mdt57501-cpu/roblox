@@ -1,4 +1,4 @@
-cle, 2.1),
+ehicle, 2.1),
 			S("Vehicle", { 55.5, 3.25, -28.0 }, 5, 3.6, "up", W.vehicle, 2.1),
 			S("Vehicle", { 55.5, 3.25, -38.4 }, 5, 2.8, "up", W.vehicle, 2.1),
 			S("Vehicle", { 52.32, 2.2, -33 }, 11, 2.2, "west", W.vehicle, 2.1),
@@ -1241,6 +1241,9 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			-- sampled uncleared leaf cells (world): on-site trail/marker
+			-- aim at the nearest, never the entry sign
+			remaining = (function() local out = {} local stride = math.max(1, math.floor(#(job.leaf or {}) / 160)) for i, c in ipairs(job.leaf or {}) do if i % stride == 0 and (c.hp or 0) > 0 then out[#out + 1] = { x = c.pos.X, y = c.pos.Y, z = c.pos.Z } end end return out end)(),
 			pos = { x = job.signWorldPos.x, z = job.signWorldPos.z },
 			tarps = (function()
 				local out = {}
@@ -1854,15 +1857,4 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player)
 	d.lastPrestige = os.clock()
 	if not CONFIG.Prestige.Enabled then
 		toast(player, "Prestige is not enabled on this server yet.")
-		return
-	end
-	if (d.prestige or 0) >= CONFIG.Prestige.Max then
-		toast(player, "Max prestige reached -- legend status is permanent.")
-		return
-	end
-	if not R6.prestigeReady(d) then
-		toast(player, string.format(
-			"Prestige needs %d jobs since your last prestige (%d to go).",
-			CONFIG.Prestige.RequiredJobs,
-			math.max(0, CONFIG.Prestige.RequiredJobs
-				- ((d.jobsDone or 0) - (d.pres
+		

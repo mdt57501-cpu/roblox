@@ -1089,13 +1089,20 @@ do
 
 	function V6.updateMarkers()
 		if atSite() then
-			-- On site the only marker is the job sign / homeowner
-			-- area, and only once you are well away from it -- it
-			-- must not nag while you are blowing the property.
+			-- On site: nearest uncleared leaf cell, NEVER job.pos
+			-- (entry sign -- pointing back at it was the bug).
 			local job = state.job
-			if job and type(job.pos) == "table" then
-				placeMarker(V6.jobMarker, V6.jobMarkerText, job.pos.x,
-					job.pos.z, "JOB", COL.gold, 30)
+			local root0 = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			local best, bestD2 = nil, nil
+			for _, r in ipairs(job and job.remaining or {}) do
+				local d2 = root0 and ((r.x - root0.Position.X) ^ 2
+					+ (r.z - root0.Position.Z) ^ 2) or 0
+				if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+			end
+			if best then
+				placeMarker(V6.jobMarker, V6.jobMarkerText, best.x,
+					best.z, "LEAVES", COL.gold, 12)
 			else
 				V6.jobMarker.Visible = false
 			end
@@ -2485,10 +2492,3 @@ end)()
 		local function row(title, value, onClick)
 			order += 1
 			local card = panelFrame(accessList, UDim2.fromOffset(484, 64), nil)
-			card.LayoutOrder = order
-			local l = label(card, title, UDim2.fromOffset(300, 64),
-				UDim2.fromOffset(14, 0), 16, COL.text)
-			l.ZIndex = 12
-			local b = button(card, value, UDim2.fromOffset(140, 44),
-				UDim2.fromOffset(330, 10), COL.panel, 16)
-			b.Z

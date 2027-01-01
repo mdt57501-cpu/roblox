@@ -1,4 +1,15 @@
-tigeBase or 0)))))
+return
+	end
+	if (d.prestige or 0) >= CONFIG.Prestige.Max then
+		toast(player, "Max prestige reached -- legend status is permanent.")
+		return
+	end
+	if not R6.prestigeReady(d) then
+		toast(player, string.format(
+			"Prestige needs %d jobs since your last prestige (%d to go).",
+			CONFIG.Prestige.RequiredJobs,
+			math.max(0, CONFIG.Prestige.RequiredJobs
+				- ((d.jobsDone or 0) - (d.prestigeBase or 0)))))
 		return
 	end
 	-- two-step confirm: first click arms, second within 10s confirms
@@ -1285,10 +1296,10 @@ end
 
 -- Walkers: ping-pong along a straight sidewalk path.
 local walkers = {
-	{ npc = dogWalker, from = Vector3.new(-235, 0.45, 18), to = Vector3.new(235, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
-	{ npc = jogger, from = Vector3.new(235, 0.45, -18), to = Vector3.new(-235, 0.45, -18), speed = 13, dist = 90, dir = 1, jogging = true },
-	{ npc = mailCarrier, from = Vector3.new(-235, 0.45, 16.8), to = Vector3.new(120, 0.45, 16.8), speed = 6, dist = 150, dir = 1, mail = true },
-	{ npc = bikeKid, from = Vector3.new(-240, 0, -8.6), to = Vector3.new(240, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
+	{ npc = dogWalker, from = Vector3.new(-48, 0.45, 24), to = Vector3.new(48, 0.45, 24), speed = 7, dist = 40, dir = 1, dog = true },
+	{ npc = jogger, from = Vector3.new(48, 0.45, 28), to = Vector3.new(-48, 0.45, 28), speed = 13, dist = 40, dir = 1, jogging = true },
+	{ npc = mailCarrier, from = Vector3.new(-48, 0.45, 22.8), to = Vector3.new(48, 0.45, 22.8), speed = 6, dist = 60, dir = 1, mail = true },
+	{ npc = bikeKid, from = Vector3.new(-48, 0, 32), to = Vector3.new(64, 0, 32), speed = 17, dist = 20, dir = 1, bike = true },
 }
 
 local npcTime = 0
@@ -1298,7 +1309,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local t = npcTime
 
 	-- Shopkeeper behind the counter; waves when a player is near.
-	local skPos = Vector3.new(8, 0.6, -68)
+	local skPos = Vector3.new(8, 0.6, -22)
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
@@ -1348,7 +1359,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		end
 	end
-	props.mug.CFrame = CFrame.new(4, 4.6, -64) -- parked on the shop counter
+	props.mug.CFrame = CFrame.new(4, 4.6, -18) -- parked on the shop counter (hub compact)
 
 	-- Porch sitter rocking by the hub plaza bench.
 	local rock = math.sin(t * 1.5) * 0.07
@@ -1810,3 +1821,58 @@ end)()
 	end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) d

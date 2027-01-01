@@ -666,7 +666,7 @@ end
 local lastFinishSeen = nil
 -- direction markers
 local markers = {}
-for _, name in ipairs({ "SHOP", "BOARD", "JOB", "WATER" }) do
+for _, name in ipairs({ "SHOP", "BOARD", "NEXT", "WATER" }) do
 	local m = label(root, name, UDim2.fromOffset(90, 26), UDim2.fromOffset(0, 0), 14,
 		name == "JOB" and GOLD or ACCENT, Enum.TextXAlignment.Center)
 	m.TextStrokeTransparency = 0.4
@@ -2106,8 +2106,15 @@ local function updateMarkers()
 		return
 	end
 	local targets = {}
-	if state.location == "site" and state.job and state.job.pos then
-		targets.JOB = Vector3.new(state.job.pos.x, 7, state.job.pos.z)
+	if state.location == "site" and state.job then
+		-- nearest unfinished node, never job.pos (entry sign)
+		local hrp0 = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local best, bestD2 = nil, nil
+		for _, r in ipairs(state.job.remaining or {}) do
+			local d2 = hrp0 and ((r.x - hrp0.Position.X) ^ 2 + (r.z - hrp0.Position.Z) ^ 2) or 0
+			if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+		end
+		if best then targets.NEXT = Vector3.new(best.x, 7, best.z) end
 		if state.spigotPos and (state.tank or 100) < 35 then
 			targets.WATER = Vector3.new(state.spigotPos.x, 6, state.spigotPos.z)
 		end
@@ -3069,11 +3076,29 @@ refreshHUD()
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			return Vector3.new(ox - 6, 5, -2)
 		end
+		if state and state.job and state.location == "site" then
+			-- On site: nearest unfinished task (server-sampled
+			-- job.remaining), NEVER job.pos -- that is the entry sign
+			-- and pointing back at it while working was the bug (PW
+			-- parity). None left = no trail/distance/minimap dot.
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local best, bestD2 = nil, nil
+			for _, r in ipairs(state.job.remaining or {}) do
+				if type(r) == "table" and r.x and r.z then
+					local d2 = hrp and ((r.x - hrp.Position.X) ^ 2
+						+ (r.z - hrp.Position.Z) ^ 2) or 0
+					if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+				end
+			end
+			if best then return Vector3.new(best.x, best.y or 4, best.z) end
+			return nil
+		end
 		if state and state.job then
 			local p = state.job.pos
 			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
 			if typeof(p) == "Vector3" then return p end
-			return nil -- on site: work is around you, no trail needed
+			return nil
 		end
 		return boardPos()
 	end
@@ -3118,8 +3143,12 @@ refreshHUD()
 	end
 	local function placeChevron(wings, p, tgt, transp)
 		local base = CFrame.lookAt(p, Vector3.new(tgt.X, p.Y, tgt.Z))
-		wings[1].CFrame = base * CFrame.new(-0.74, 0, -0.16) * CFrame.Angles(0, math.rad(42), 0)
-		wings[2].CFrame = base * CFrame.new(0.74, 0, -0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		-- lookAt base: -Z at target, +Z back at player. Wing centres
+		-- sit +Z (rear) and yaw signs put the meeting tip at ~(0,-0.62)
+		-- front-centre; the old -0.16/+42 pairing met at the rear and
+		-- the chevron pointed BACK at the player (PW fix, same class).
+		wings[1].CFrame = base * CFrame.new(-0.74, 0, 0.16) * CFrame.Angles(0, math.rad(-42), 0)
+		wings[2].CFrame = base * CFrame.new(0.74, 0, 0.16) * CFrame.Angles(0, math.rad(42), 0)
 		wings[1].Transparency = transp; wings[2].Transparency = transp
 	end
 	local eHeldAt, nearNpc = nil, nil
@@ -3158,10 +3187,11 @@ refreshHUD()
 		-- trail + distance
 		if hrp and tgt then
 			local dist = (tgt - hrp.Position).Magnitude
-			objDist.Text = dist > 14 and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			local minD = (state and state.location == "site") and 7 or 14
+			objDist.Text = dist > minD and (math.floor(dist) .. "m ▸") or "HERE ✓"
 			local flow = (os.clock() * 1.1) % 1 -- chevrons stream to target
 			for i, wings in ipairs(arrows) do
-				if trailOn and dist > 14 then
+				if trailOn and dist > minD then
 					local t = ((i - 1) + flow) / #arrows
 					local p = hrp.Position:Lerp(tgt, 0.06 + t * 0.88)
 					p = Vector3.new(p.X, hrp.Position.Y - 2.2 + math.sin(os.clock() * 5 + i) * 0.18, p.Z)

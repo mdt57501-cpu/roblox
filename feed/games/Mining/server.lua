@@ -92,7 +92,7 @@ local CONFIG = {
 	Contracts = { DailyReward = 450, WeeklyReward = 2600 },
 	HubSpawn = Vector3.new(0, 3.2, 64),
 	BoardPos = { x = 16, z = 44 },
-	ShopPos = Vector3.new(-34, 4, 6), ShopBuyRadius = 60,
+	ShopPos = Vector3.new(-34, 4, 6), ShopBuyRadius = 40,
 }
 
 -- Round 8 accessibility: every ore carries a shape name + marker
@@ -1351,7 +1351,7 @@ local TROPHY_PLAQUES = {
 }
 local function buildTrophyHall(hub)
 	local th = Instance.new("Model"); th.Name = "TrophyHall"; th.Parent = hub
-	local cx, cz = -36, 76 -- back wall south at z=86, front open to street
+	local cx, cz = -30, 72 -- hub-compact: trophies near spawn (0,64), front open to street
 	box(th, "TrophyPad", 36, 0.55, 22, cx, 0.45, cz, rgb(138, 128, 116),
 		Enum.Material.Cobblestone, { collide = true })
 	for i = -3, 3 do
@@ -1503,11 +1503,11 @@ end
 local function buildHub()
 	local hub = Instance.new("Folder"); hub.Name = "Hub"; hub.Parent = world
 	-- ground: big collide slab under dirt/grass patch discs (no flat look)
-	box(hub, "HubGround", 560, 2, 460, 0, -1.05, 0, rgb(104, 122, 66), Enum.Material.Ground, { collide = true })
+	box(hub, "HubGround", 280, 2, 220, 0, -1.05, 20, rgb(104, 122, 66), Enum.Material.Ground, { collide = true })
 	local groundCols = { rgb(92, 142, 70), rgb(118, 158, 76), rgb(142, 122, 78), rgb(76, 132, 78), rgb(156, 132, 84) }
 	for i = 1, 34 do
-		local gx = rng:NextNumber(-265, 265)
-		local gz = rng:NextNumber(-215, 215)
+		local gx = rng:NextNumber(-130, 130)
+		local gz = rng:NextNumber(-80, 120)
 		if math.abs(gz - 30) > 13 then -- keep main street clear
 			ball(hub, "GroundPatch", rng:NextNumber(8, 19), 0.5, rng:NextNumber(6, 14),
 				gx, 0.02, gz, groundCols[rng:NextInteger(1, #groundCols)],
@@ -1516,22 +1516,22 @@ local function buildHub()
 		end
 	end
 	-- main street: packed dirt discs + wheel ruts + boardwalks
-	for x = -240, 240, 12 do
+	for x = -130, 130, 12 do
 		ball(hub, "Street", 13, 0.5, 19, x + rng:NextNumber(-1.5, 1.5), 0.06, 30,
 			rgb(168, 128, 80), Enum.Material.Ground, { jitter = 0.1, shadow = false, decor = true })
 	end
 	for _, rz in ipairs({ 24.5, 35.5 }) do
-		for x = -235, 235, 10 do
+		for x = -125, 125, 10 do
 			ball(hub, "Rut", 8, 0.34, 1.5, x, 0.14, rz + rng:NextNumber(-0.4, 0.4),
 				rgb(128, 92, 58), Enum.Material.Ground, { shadow = false, decor = true })
 		end
 	end
 	for _, bz in ipairs({ 16.5, 43.5 }) do
-		for x = -150, 150, 5.6 do
+		for x = -120, 120, 5.6 do
 			box(hub, "Boardwalk", 5.35, 0.42, 5.6, x, 0.42, bz, rgb(134, 100, 66),
 				Enum.Material.WoodPlanks, { collide = true, jitter = 0.09 })
 		end
-		for x = -150, 150, 15.5 do
+		for x = -120, 120, 15.5 do
 			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz - 2.6, rgb(96, 70, 46), Enum.Material.Wood)
 			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz + 2.6, rgb(96, 70, 46), Enum.Material.Wood)
 		end
@@ -1545,19 +1545,11 @@ local function buildHub()
 		{ porch = true, windows = { -8.5, 8.5 } })
 	building(hub, 96, 2, 0, 28, 20, 11, rgb(232, 116, 84), rgb(74, 82, 96), "BLACKSMITH",
 		{ porch = true, chimney = true, windows = { -8.5, 8.5 }, shutter = rgb(90, 60, 48) })
-	building(hub, -150, 4, 0, 32, 20, 10, rgb(128, 178, 224), rgb(196, 84, 58), "MINERS' BUNKHOUSE",
-		{ porch = true, lamp = true, windows = { -11, -4, 5, 12 }, enterable = true, interior = "bunk" })
-	building(hub, 152, 4, 0, 30, 20, 10, rgb(250, 196, 92), rgb(64, 158, 96), "GENERAL STORE",
-		{ porch = true, windows = { -9, 9 } })
 	-- south side (faces -z toward street: ry=180)
 	building(hub, -70, 74, 180, 30, 20, 11, rgb(196, 150, 224), rgb(84, 96, 168), "LANTERN & LAMP CO.",
 		{ porch = true, lamp = true, windows = { -9, 9 } })
 	building(hub, 78, 74, 180, 32, 20, 12, rgb(140, 200, 140), rgb(150, 96, 58), "TIMBER YARD OFFICE",
 		{ porch = true, windows = { -10, 10 } })
-	building(hub, -168, 72, 180, 28, 18, 10, rgb(150, 118, 88), rgb(94, 64, 48), "CARTOGRAPHER",
-		{ porch = true, windows = { -8, 8 } })
-	building(hub, 172, 72, 180, 28, 18, 10, rgb(144, 112, 86), rgb(88, 62, 48), "STABLES",
-		{ porch = false, windows = { -8, 8 } })
 	-- job board plaza
 	local plaza = Instance.new("Model"); plaza.Name = "ContractPlaza"; plaza.Parent = hub
 	for i = 1, 18 do
@@ -1762,32 +1754,17 @@ local function buildHub()
 			end
 		end
 	end
-	-- reserved future lots (grassed, staked, signed)
-	for i, lot in ipairs({ { -196, -70 }, { 196, -70 }, { -196, 130 }, { 196, 130 }, { 0, -130 } }) do
-		for s = 1, 16 do
-			ball(hub, "LotGrass", rng:NextNumber(10, 20), 0.5, rng:NextNumber(9, 16),
-				lot[1] + rng:NextNumber(-26, 26), 0.05, lot[2] + rng:NextNumber(-18, 18),
-				rgb(100, 128, 70), Enum.Material.Grass, { ry = rng:NextNumber(0, 360) })
-		end
-		for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-			box(hub, "LotStake", 0.5, 3.4, 0.5, lot[1] + sx * 30, 1.7, lot[2] + sz * 22,
-				rgb(150, 110, 70), Enum.Material.Wood, { rz = sx * 6 })
-			box(hub, "LotFlag", 1.7, 1.0, 0.12, lot[1] + sx * 30 + 0.8, 3.1, lot[2] + sz * 22,
-				rgb(214, 84, 64), Enum.Material.Fabric)
-		end end
-		sign(hub, "RESERVED LOT " .. i, 13, 2.6, lot[1], 5.2, lot[2] + 24, 0, rgb(64, 44, 28), rgb(240, 226, 196))
-	end
 	-- pines + rock outcrops dressing (kept off street/plaza)
-	for i = 1, 48 do
-		local px = rng:NextNumber(-255, 255)
-		local pz = rng:NextNumber(-205, 205)
+	for i = 1, 20 do
+		local px = rng:NextNumber(-135, 135)
+		local pz = rng:NextNumber(-85, 125)
 		if math.abs(pz - 30) > 34 and math.abs(px) > 30 or math.abs(pz) > 120 then
 			pine(hub, px, pz, rng:NextNumber(0.8, 1.5), 4000 + i)
 		end
 	end
-	for i = 1, 34 do
-		local px = rng:NextNumber(-250, 250)
-		local pz = rng:NextNumber(-200, 200)
+	for i = 1, 14 do
+		local px = rng:NextNumber(-130, 130)
+		local pz = rng:NextNumber(-80, 120)
 		if math.abs(pz - 30) > 30 then
 			rockCluster(hub, px, rng:NextNumber(0.6, 1.8), pz, rng:NextNumber(2, 4.6),
 				({ "slate", "brown", "redrock" })[rng:NextInteger(1, 3)], 5000 + i,
@@ -1870,31 +1847,6 @@ local function buildHub()
 	box(hub, "OpenSignPost", 0.45, 5.2, 0.45, 40.5, 2.6, 18.5, rgb(84, 60, 40),
 		Enum.Material.Wood, { collide = true })
 	sign(hub, "OPEN", 4.6, 1.9, 40.5, 5.9, 18.5, 0, rgb(52, 104, 66), rgb(250, 240, 210))
-	-- Vibrant reference pass: striped ore stall + bunting + lantern.
-	for _, px in ipairs({ 50, 60 }) do
-		box(hub, "StallPost", 0.55, 8.8, 0.55, px, 4.4, 22, rgb(146, 96, 52),
-			Enum.Material.Wood, { collide = true })
-	end
-	for i = 0, 5 do
-		box(hub, "StallAwning", 1.8, 0.32, 6.4, 50.8 + i * 1.75, 9.3, 22.6,
-			i % 2 == 0 and rgb(255, 110, 40) or rgb(250, 248, 240),
-			Enum.Material.Fabric, { rx = 14, shadow = false, decor = true })
-	end
-	box(hub, "StallCounter", 10.5, 0.5, 4.6, 55, 2.1, 22, rgb(196, 132, 72),
-		Enum.Material.WoodPlanks, { collide = true })
-	for i, kind in ipairs({ "gold", "gem", "copper", "coal" }) do
-		oreChunkModel(hub, kind, 51.5 + i * 2.3, 3.2, 22, 1.25, 9600 + i)
-	end
-	for i = 0, 7 do
-		box(hub, "Bunting", 1.6, 2.0, 0.14, 24 + i * 3.2,
-			11.4 - math.sin(i / 7 * math.pi) * 1.1, 17.5,
-			({ rgb(255, 80, 60), rgb(255, 190, 40), rgb(50, 200, 110), rgb(60, 160, 255) })[i % 4 + 1],
-			Enum.Material.Fabric, { mesh = "wedge", shadow = false, decor = true })
-	end
-	box(hub, "LanternPost", 0.5, 8.4, 0.5, 47, 4.2, 20, rgb(70, 52, 36),
-		Enum.Material.Wood, { collide = true })
-	box(hub, "LanternGlow", 1.5, 1.9, 1.5, 47, 8.9, 20, rgb(255, 196, 80),
-		Enum.Material.Neon, { shadow = false, decor = true, noJitter = true })
 	-- Texture/models pass (procedural): liner wood grain, porch shingle
 	-- rows, foundation mortar, street dirt/grass variation, crate frame
 	-- edges replacing flat crate boxes. Decor only.
@@ -5425,7 +5377,7 @@ sun.Parent = Lighting
 -- Spawn-eye already dense centre; flanks/foreground edges were thin.
 -- Pines, lantern posts (emissive, no PointLight), ore cart, fence,
 -- crates/barrels, horizon cabins. Centre lane kept clear. ~220 cap.
-do
+if false then -- hub-compact: spawn-density OFF
 	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
 	for _, t in ipairs({ { -24, 76, 1.15 }, { 26, 78, 1.1 }, { -40, 64, 1.3 }, { 44, 62, 1.25 },
 		{ -34, 92, 1.4 }, { 38, 94, 1.35 } }) do pine(g, t[1], t[2], t[3], 9100 + t[1]) end
@@ -5464,7 +5416,7 @@ do
 end
 
 
-do -- R9 iter2: foreground-right barrels/crates + JOBS signpost
+if false then -- hub-compact: R9b barrels/sign OFF
 	local g = Instance.new("Model"); g.Name = "SpawnDensityR9b"; g.Parent = world
 	barrel(g, 19, 72, 0); barrel(g, 21.6, 73.5, 0); crate(g, 17, 75, 0, 2.8, -12)
 	box(g, "R9SignPost", 0.55, 8.4, 0.55, -8, 4.2, 56, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
@@ -5799,7 +5751,7 @@ end
 ---------------------------------------------------------------- DETAIL WAVE F (deep round)
 -- Ore pedestals on spawn lane, storefront hanging signs/flower boxes,
 -- roofline flags + chimney smoke. Decor: query=false, no PointLights.
-do
+if false then -- hub-compact: DetailF pedestals/hanging signs OFF
 	local g = Instance.new("Model"); g.Name = "DetailF"; g.Parent = world
 	local D = { shadow = false, decor = true, query = false }
 	local cols = { rgb(255,92,72), rgb(255,170,40), rgb(255,220,64),

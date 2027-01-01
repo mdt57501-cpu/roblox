@@ -1,150 +1,4 @@
-{ name = "R8CompassHub", shape = Enum.PartType.Cylinder, query = false })
-	for _, pl in ipairs({ { -13, 40 }, { 13, 40 } }) do
-		for i = -3, 3 do
-			P(hub, Vector3.new(0.85, 0.7, 0.85),
-				CFrame.new(pl[1] + i * 1.15, 0.35, pl[2] + 1.85),
-				Color3.fromRGB(150, 146, 138), Enum.Material.Concrete,
-				{ name = "R8PlanterStone", shape = Enum.PartType.Ball, query = false })
-		end
-	end
-	-- ROUND 8 detail wave 2 (fountain read as grey drum + flat water):
-	-- rim stones, inner step ring, ripple discs. Non-collidable.
-	for i = 0, 11 do
-		local a = i / 12 * math.pi * 2
-		P(hub, Vector3.new(1.5, 1.1, 1.5),
-			CFrame.new(96 + math.cos(a) * 8.1, 1.55, 62 + math.sin(a) * 8.1),
-			Color3.fromRGB(158, 154, 146), Enum.Material.Concrete,
-			{ name = "R8FountainStone", shape = Enum.PartType.Ball, query = false })
-	end
-	for i, rr in ipairs({ 6.4, 4.6, 2.9 }) do
-		P(hub, Vector3.new(0.1, rr * 2, rr * 2),
-			CFrame.new(96, 1.68 + i * 0.03, 62) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(140, 196, 228), Enum.Material.Glass,
-			{ name = "R8FountainRipple", shape = Enum.PartType.Cylinder, query = false, transp = 0.35, refl = 0.5 })
-	end
-	-- seasonal decor is NOT built here: syncSeasonalDecor() owns a
-	-- DEEP-F (work-mode): foam-arch gateway + pennants + bay dressing +
-	-- roofline bubbles/flags. Render critique: spawn sightline was a
-	-- plain path to a distant shop, board slab dominating right.
-	-- All decor: query=false, shadow=false, LodDecor via opts.decor.
-	do
-		local m = model(hub, "DeepF")
-		local D = { name = "DeepF", query = false, shadow = false, decor = true }
-		local function dbox(x, y, z, sx, sy, sz, col, mat, yaw)
-			local o = { name = "DeepF", query = false, shadow = false, decor = true }
-			return box(m, x, y, z, sx, sy, sz, col, mat or Enum.Material.SmoothPlastic, yaw or 0, o)
-		end
-		local function dball(x, y, z, s, col, mat, transp, refl)
-			return P(m, Vector3.new(s, s, s), CFrame.new(x, y, z), col,
-				mat or Enum.Material.SmoothPlastic,
-				{ name = "DeepF", shape = Enum.PartType.Ball, query = false,
-					shadow = false, decor = true, transp = transp or 0, refl = refl or 0 })
-		end
-		local cols = { Color3.fromRGB(255,92,72), Color3.fromRGB(255,170,40),
-			Color3.fromRGB(255,220,64), Color3.fromRGB(64,200,110),
-			Color3.fromRGB(32,190,205), Color3.fromRGB(150,100,240) }
-		local cream = Color3.fromRGB(255,246,226)
-		-- F1: foam arch gateway over plaza path (z=34, clear of board diag)
-		for _, sx in ipairs({ -12, 12 }) do
-			for i = 0, 5 do
-				dbox(sx, 1.1 + i * 2.1, 34, 2.2, 2.1, 2.2,
-					i % 2 == 0 and Color3.fromRGB(0,175,190) or cream, Enum.Material.Metal)
-			end
-			dball(sx, 13.6, 34, 2.6, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-			-- foam cannon totem at post base: tank, band, lance, nozzle, foam
-			P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(sx * 1.28, 1.5, 37.5) * CFrame.Angles(0, 0, math.rad(90)),
-				sx < 0 and cols[1] or cols[5], Enum.Material.Metal,
-				{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
-			dbox(sx * 1.28, 3.1, 37.5, 2.8, 0.5, 2.8, cream, Enum.Material.Metal)
-			local lance = dbox(sx * 1.28 - sx * 0.09, 4.6, 37.5, 0.4, 4.6, 0.4,
-				Color3.fromRGB(40,44,52), Enum.Material.Metal)
-			lance.CFrame = CFrame.new(sx * 1.19, 4.6, 37.5) * CFrame.Angles(0, 0, math.rad(sx < 0 and -32 or 32))
-			for i = 0, 4 do
-				dball(sx * 1.19 - sx * (0.16 + i * 0.05), 6.6 + i * 0.55, 37.5,
-					1.15 - i * 0.13, cream, Enum.Material.Snow)
-			end
-			-- bucket stack beside totem
-			for i = 0, 2 do
-				P(m, Vector3.new(1.7 - i * 0.22, 2.3 - i * 0.25, 2.3 - i * 0.25),
-					CFrame.new(sx * 1.45, 0.85 + i * 1.55, 34.5) * CFrame.Angles(0, 0, math.rad(90)),
-					cols[(i + (sx < 0 and 2 or 4)) % 6 + 1], Enum.Material.SmoothPlastic,
-					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
-			end
-		end
-		for i = 0, 11 do -- rainbow beam segments
-			dbox(-11 + i * 2, 13.4, 34, 2.05, 2.0, 2.2, cols[i % 6 + 1], Enum.Material.Metal)
-		end
-		for i = 0, 10 do -- bubble row under beam
-			dball(-10 + i * 2, 11.9 - math.sin(i / 10 * math.pi) * 0.5, 34,
-				1.25, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.3, 0.6)
-		end
-		sign(m, 0, 16.6, 34, 21, 3.0, 180, "SHINE CO", "foam - mitt - rinse - dry",
-			Color3.fromRGB(0,140,165), cream)
-		dbox(0, 18.35, 34.3, 21.6, 0.45, 0.3, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-		dbox(0, 14.85, 34.3, 21.6, 0.45, 0.3, Color3.fromRGB(255,92,72), Enum.Material.Metal)
-		for _, sx in ipairs({ -10.8, 10.8 }) do
-			dball(sx, 18.4, 34.3, 1.5, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.3, 0.6)
-			dball(sx, 14.8, 34.3, 1.2, cream, Enum.Material.Snow)
-		end
-		-- F2: pennant strings across the walk to the shop (sagging, high)
-		for _, zz in ipairs({ 24, 2 }) do
-			for _, sx in ipairs({ -15, 15 }) do
-				dbox(sx, 6.5, zz, 0.55, 13, 0.55, Color3.fromRGB(52,58,68), Enum.Material.Metal)
-				dball(sx, 13.3, zz, 1.0, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-			end
-			for i = 0, 13 do
-				local t = i / 13
-				local x = -14 + t * 28
-				local y = 12.6 - math.sin(t * math.pi) * 1.7
-				P(m, Vector3.new(1.7, 2.1, 0.16), CFrame.new(x, y - 1.05, zz)
-					* CFrame.Angles(0, 0, math.rad(180)), cols[i % 6 + 1],
-					Enum.Material.Fabric, { name = "DeepF", wedge = true, query = false, shadow = false, decor = true })
-			end
-		end
-		-- F2b: glossy wet-look bay mats + hose coils + bottle crates (apron)
-		for b = 0, 2 do
-			local bx = 14 + b * 17
-			local mat1 = dbox(bx, 0.22, -42, 13, 0.1, 12, cols[b * 2 + 1], Enum.Material.SmoothPlastic)
-			mat1.Reflectance = 0.45
-			for i = 0, 3 do
-				dbox(bx - 4.8 + i * 3.2, 0.3, -42, 1.5, 0.08, 11, cream, Enum.Material.SmoothPlastic)
-			end
-			for ring = 0, 2 do
-				P(m, Vector3.new(0.5, 3.4 - ring * 0.7, 3.4 - ring * 0.7),
-					CFrame.new(bx + 8.6, 0.35 + ring * 0.5, -44) * CFrame.Angles(0, 0, math.rad(90)),
-					Color3.fromRGB(36,60,90), Enum.Material.Rubber,
-					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
-			end
-		end
-		for i = 0, 5 do -- bottle crate row left of bays
-			local cx = -52 + i * 4.4
-			dbox(cx, 0.9, -44, 3.8, 1.8, 3.2, Color3.fromRGB(120,84,52), Enum.Material.WoodPlanks)
-			for j = 0, 2 do
-				P(m, Vector3.new(1.15, 0.95, 0.95), CFrame.new(cx - 1.1 + j * 1.1, 2.35, -44)
-					* CFrame.Angles(0, 0, math.rad(90)), cols[(i + j) % 6 + 1],
-					Enum.Material.SmoothPlastic, { name = "DeepF", shape = Enum.PartType.Cylinder,
-						query = false, shadow = false, decor = true })
-			end
-		end
-		-- F3: roofline bubble cluster + flag poles flanking plaza
-		for i = 0, 8 do
-			dball(-26 + i * 6.5, 19.6 + math.sin(i * 1.3) * 1.1, -66,
-				3.4 - (i % 3) * 0.6, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.28, 0.65)
-		end
-		for _, fp in ipairs({ { -44, 44 }, { 44, 44 }, { -44, 78 }, { 52, 78 } }) do
-			dbox(fp[1], 8, fp[2], 0.5, 16, 0.5, Color3.fromRGB(52,58,68), Enum.Material.Metal)
-			dball(fp[1], 16.4, fp[2], 1.1, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-			for i = 0, 2 do
-				dbox(fp[1] + 1.7, 14.9 - i * 1.05, fp[2], 3.4 - i * 0.6, 0.95, 0.18,
-					cols[(i + (fp[1] > 0 and 3 or 0)) % 6 + 1], Enum.Material.Fabric)
-			end
-			dball(fp[1], 1.2, fp[2], 3.2, Color3.fromRGB(64,180,96), Enum.Material.Grass)
-			for i = 0, 4 do
-				local a = i / 5 * math.pi * 2
-				dball(fp[1] + math.cos(a) * 1.5, 2.6, fp[2] + math.sin(a) * 1.5, 0.8, cols[i % 6 + 1])
-			end
-		end
-		-- F3b: colored runner strips flanking spawn path (foreground was plain)
+b: colored runner strips flanking spawn path (foreground was plain)
 		for i = 0, 7 do
 			for _, sx in ipairs({ -6.5, 6.5 }) do
 				dbox(sx, 0.26, 58 - i * 3.1, 2.6, 0.09, 2.7, cols[(i + (sx > 0 and 3 or 0)) % 6 + 1],
@@ -153,7 +7,7 @@
 		end
 		print("DEEPF car detail wave done")
 	end
-	CONFIG.buildDeep3(hub) -- DEEP3 customer-entry/horizon wave
+	-- hub-compact: Deep3 horizon wave OFF
 	-- DEEP-F perf: shadow-trim pass. Density waves pushed hub casters
 	-- to 964 (w4 budget <900); small/thin non-collide decor casts no
 	-- readable shadow, so it stops paying shadow-map cost. Structural
@@ -1706,4 +1560,180 @@ local function coopStateFor(player)
 end
 local function stateToMembers(inst)
 	if sendState then
-		for member in pairs(inst.members or {}) do sendSta
+		for member in pairs(inst.members or {}) do sendState(member) end
+	end
+end
+local function checkSpots(player, inst)
+	local now = tick()
+	local formed = 0
+	local formedPos = {}
+	for _, node in ipairs(inst.nodes) do
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds - 30
+			and now - node.wetAt <= CONFIG.SpotAfterSeconds and player
+			and (not inst.spotWarnAt or now - inst.spotWarnAt > 45) then
+			inst.spotWarnAt = now
+			if toast then toast(player, "Wet panels are about to spot - dry them in the next ~30 seconds!") end
+		end
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds then
+			local seq = inst.tpl.panels[node.p].seq
+			local nxt = seq[node.stage + 1]
+			if nxt == "dry" or nxt == "clay" then
+				node.spot = true
+				formed += 1
+				if #formedPos < 120 then
+					local wp = node.pos + Vector3.new(inst.offX, 0, inst.offZ)
+					formedPos[#formedPos + 1] = { x = wp.X, y = wp.Y, z = wp.Z }
+				end
+			end
+		end
+	end
+	if formed > 0 and player then
+		if coopEnabled() and inst.members and crewCount(inst) >= 1 and inst.coopLog then
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		elseif coopEnabled() then
+			coopInit(inst)
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		else
+			R.PanelStroke:FireClient(player, { tool = "__spots", spots = formedPos })
+		end
+	end
+	if formed > 0 and player and (not inst.spotToastAt or now - inst.spotToastAt > 30) then
+		inst.spotToastAt = now
+		if toast then toast(player, "Water spots formed on wet panels - dry towel works slower there. Dry sooner!") end
+	end
+	return formed
+end
+
+---------------------------------------------------------------- PLAYER DATA
+local store = nil
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+
+-- WAVE 3 save fuzz guard: every loaded field is type/finite/range checked.
+-- Corrupt, old, huge, NaN or missing data can never crash load or mint
+-- infinite money; unknown keys are dropped, tiers clamp to real maxima.
+local HINT_KEYS = { welcome = true, firstJob = true, firstWork = true, firstFinish = true }
+local function finiteNum(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+local function clampInt(v, lo, hi, fallback)
+	if not finiteNum(v) then return fallback end
+	return math.clamp(math.floor(v), lo, hi)
+end
+local function sanitizeSettings(raw)
+	-- round8 accessibility: shape icons (default ON), reduced motion,
+	-- text scale, remappable prompt key display (E/F/Q). Fuzz-safe:
+	-- anything unrecognised degrades to the safe default.
+	local out = { uiScale = 1, calm = false, contrast = false, detail = "balanced",
+		icons = true, motion = false, textScale = 1, promptKey = "E" }
+	if type(raw) == "table" then
+		if finiteNum(raw.uiScale) then
+			out.uiScale = raw.uiScale >= 1.22 and 1.3 or raw.uiScale >= 1.07 and 1.15 or 1
+		end
+		out.calm = raw.calm == true
+		out.contrast = raw.contrast == true
+		if raw.detail == "high" or raw.detail == "low" then out.detail = raw.detail end
+		out.icons = raw.icons ~= false
+		out.motion = raw.motion == true
+		if finiteNum(raw.textScale) then
+			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
+		end
+		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
+	end
+	return out
+end
+local function sanitizeHints(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for k in pairs(HINT_KEYS) do if raw[k] == true then out[k] = true end end
+	end
+	return out
+end
+local function defaultContracts()
+	return { dailyDay = -1, dailyJobs = 0, dailyClaimed = false,
+		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
+end
+local function defaultData()
+	return { coins = 0, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0],
+		tool = "foam", saved = {}, active = nil, location = "hub", lastToolAt = 0,
+		lastStateAt = 0, lastSaveAt = 0, lastFinish = nil,
+		soundVolume = 0.8, soundMuted = false,
+		settings = sanitizeSettings(nil), seenHints = {},
+		jobsDone = 0, tipFinishes = 0, goalsDone = {},
+		prestige = 0, contracts = defaultContracts(),
+		seasonal = { id = "", jobs = 0, claimed = false } }
+end
+local function savePlayer(player, force)
+	local d = playerData[player]
+	if not d or not store then return end
+	local now = tick()
+	if not force and now - d.lastSaveAt < CONFIG.ProgressSaveMinInterval then return end
+	d.lastSaveAt = now
+	if d.active and (not d.active.owner or d.active.owner == player) then
+		local pct = jobPctOf(d.active)
+		if pct > 0.5 and pct < 99.9 then
+			d.saved[d.active.tpl.def.id] = { v = CONFIG.SaveSurfaceVersion,
+				stages = encodeStages(d.active.nodes), pct = pct }
+		end
+	end
+	local payload = { coins = d.coins, level = d.level, xp = d.xp,
+		upgrades = d.upgrades, saved = d.saved,
+		soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+		jobsDone = d.jobsDone, tipFinishes = d.tipFinishes, goalsDone = d.goalsDone,
+		settings = d.settings, seenHints = d.seenHints,
+		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal }
+	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
+end
+local function loadPlayer(player)
+	local d = defaultData()
+	if store then
+		local ok, payload = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
+		if ok and type(payload) == "table" then
+			d.coins = clampInt(payload.coins, 0, 10000000, 0)
+			d.level = clampInt(payload.level, 1, 50, 1)
+			d.xp = clampInt(payload.xp, 0, 100000, 0)
+			d.upgrades = {}
+			if type(payload.upgrades) == "table" then
+				for _, u in ipairs(UPGRADES) do
+					local t = payload.upgrades[u.id]
+					-- out-of-range tier = corrupt, not free max gear
+					d.upgrades[u.id] = (finiteNum(t) and t >= 0 and t <= #u.prices)
+						and math.floor(t) or 0
+				end
+			end
+			d.soundVolume = math.clamp(finiteNum(payload.soundVolume) and payload.soundVolume or 0.8, 0, 1)
+			d.soundMuted = payload.soundMuted == true
+			d.settings = sanitizeSettings(payload.settings)
+			d.seenHints = sanitizeHints(payload.seenHints)
+			d.jobsDone = clampInt(payload.jobsDone, 0, 1000000, 0)
+			d.tipFinishes = clampInt(payload.tipFinishes, 0, 1000000, 0)
+			d.goalsDone = {}
+			if type(payload.goalsDone) == "table" then
+				for _, g in ipairs(GOALS) do
+					if payload.goalsDone[g.id] == true then d.goalsDone[g.id] = true end
+				end
+			end
+			-- round 6 progression fuzz: corrupt values degrade safely
+			d.prestige = clampInt(payload.prestige, 0, CONFIG.Progression.PrestigeMax, 0)
+			if type(payload.contracts) == "table" then
+				local c = payload.contracts
+				d.contracts = {
+					dailyDay = clampInt(c.dailyDay, -1, 1000000, -1),
+					dailyJobs = clampInt(c.dailyJobs, 0, 1000, 0),
+					dailyClaimed = c.dailyClaimed == true,
+					weeklyWeek = clampInt(c.weeklyWeek, -1, 1000000, -1),
+					weeklyJobs = clampInt(c.weeklyJobs, 0, 1000, 0),
+					weeklyClaimed = c.weeklyClaimed == true }
+			end
+			if type(payload.seasonal) == "table" then
+				d.seasonal = {
+					id = (type(payload.seasonal.id) == "string"
+						and #payload.seasonal.id <= 48) and payload.seasonal.id or "",
+					jobs = clampInt(payload.seasonal.jobs, 0, 1000, 0),
+					claimed = payload.seasonal.claimed == true }
+			end
+			-- keep only structurally valid saved jobs (known id, layout
+			-- version, exact stage-string length + charset, sane pct)
+			d.saved = {}
+			if type(payload.saved) == "table" then
+				for jobId, sv in pairs(payload.saved) do
+					local tpl = type(jobId) == "string" and templates[job

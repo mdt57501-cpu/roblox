@@ -88,7 +88,7 @@ local CONFIG = {
 	-- client drizzle on the plaza, flag OFF (attribute WeatherEnabled).
 	Ambience = { DayNightEnabled = true, CycleSeconds = 720,
 		WeatherEnabled = false, WeatherCap = 48 },
-	ShopPos = Vector3.new(0, 4, -58),
+	ShopPos = Vector3.new(0, 4, -38), -- hub-compact
 	BoardPos = Vector3.new(20, 4, 54),
 	HubSpawn = Vector3.new(0, 3.2, 62),
 }
@@ -2690,25 +2690,19 @@ end
 local function buildHub()
 	local hub = model(worldRoot, "Hub")
 	hubModel = hub
-	groundSlab(hub, 0, 0, 520, 420, C.grass, Enum.Material.Grass, "HubGround")
-	mowStripes(hub, 0, 0, 520, 420, 0.03, 26) -- Round5 perf trim
+	groundSlab(hub, 0, 0, 260, 220, -- hub-compact Jan1: was 520x420
+		 C.grass, Enum.Material.Grass, "HubGround")
+	mowStripes(hub, 0, 0, 260, 220, 0.03, 26) -- Round5 perf trim
 	-- streets + sidewalks
-	roadEW(hub, -260, 260, 18, 17)
-	sidewalkEW(hub, -260, 260, 30.5)
-	sidewalkEW(hub, -260, 260, 5.5)
+	roadEW(hub, -130, 130, 18, 17)
+	sidewalkEW(hub, -130, 130, 30.5)
+	sidewalkEW(hub, -130, 130, 5.5)
 	-- shop apron + parking
-	box(hub, 0, 0.05, -34, 150, 0.14, 52, C.concrete, Enum.Material.Concrete, 0,
+	box(hub, 0, 0.05, -16, 110, 0.14, 44, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "ShopApron", collide = true })
-	speckle(hub, 0, -34, 148, 50, 0.14, 12, { C.concreteDark, Color3.fromRGB(196, 198, 200) },
+	speckle(hub, 0, -16, 108, 42, 0.14, 12, { C.concreteDark, Color3.fromRGB(196, 198, 200) },
 		Enum.Material.Concrete, 4242, 0.3, 0.9)
-	parkingLines(hub, -118, -30, 6, 13, 22, 0)
-	box(hub, -118, 0.04, -30, 86, 0.12, 30, C.asphalt, Enum.Material.Asphalt, 0,
-		{ name = "DisplayLot", collide = true })
-	buildShop(hub, 0, -58)
-	-- display cars on the lot (detailed, not jobs)
-	makeCar(hub, { type = "coupe", x = -140, z = -30, yaw = 0, color = Color3.fromRGB(196, 52, 48), name = "DisplayCoupe", interior = true })
-	makeCar(hub, { type = "suv", x = -114, z = -30, yaw = 0, color = Color3.fromRGB(52, 96, 190), name = "DisplaySUV", interior = true })
-	makeCar(hub, { type = "classic", x = -88, z = -30, yaw = 0, color = Color3.fromRGB(64, 150, 120), name = "DisplayClassic", interior = true })
+	buildShop(hub, 0, -38) -- hub-compact: shop front z=-40, short walk from spawn
 	-- job board plaza south
 	box(hub, 0, 0.08, 58, 92, 0.18, 46, Color3.fromRGB(196, 190, 178), Enum.Material.Concrete, 0,
 		{ name = "Plaza", collide = true })
@@ -2735,7 +2729,6 @@ local function buildHub()
 			{ name = "BoardPost", collide = true, shadow = true })
 	end
 	local boardPart = sign(hub, 20, 7.6, 52, 27, 5.2, 180, "JOB BOARD", "HOLD E = START JOB", Color3.fromRGB(28, 84, 60))
-	sign(hub, 20, 4.4, 52.6, 22, 1.7, 180, "CLICK BOARD = CHOOSE JOB", nil, C.navy)
 	for i = 0, 7 do
 		local cx = 9.5 + i * 3.0
 		box(hub, cx, 6.1, 52.45, 2.4, 3.0, 0.12,
@@ -2755,84 +2748,19 @@ local function buildHub()
 		R.OpenPanel:FireClient(player, "jobs")
 		if toast then toast(player, "Pick a job - TAKE starts it. (Hold E at the board quick-starts.)") end
 	end)
-	-- fountain + planters + benches east plaza
-	local fx, fz = 96, 62
-	P(hub, Vector3.new(1.5, 17, 17), CFrame.new(fx, 0.75, fz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(168, 164, 156), Enum.Material.Concrete,
-		{ name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(hub, Vector3.new(0.35, 15.2, 15.2), CFrame.new(fx, 1.45, fz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(96, 158, 196), Enum.Material.Glass,
-		{ name = "FountainWater", shape = Enum.PartType.Cylinder, transp = 0.25, query = false, refl = 0.55 })
-	P(hub, Vector3.new(3.6, 1.5, 1.5), CFrame.new(fx, 3.0, fz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(168, 164, 156), Enum.Material.Concrete,
-		{ name = "FountainStem", shape = Enum.PartType.Cylinder, shadow = true })
-	P(hub, Vector3.new(0.5, 5.6, 5.6), CFrame.new(fx, 4.9, fz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(178, 174, 166), Enum.Material.Concrete,
-		{ name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true })
-	for i = 0, 7 do
-		local a = i * math.pi / 4
-		P(hub, Vector3.new(0.34, 3.4, 0.34),
-			CFrame.new(fx + math.cos(a) * 3.4, 3.6, fz + math.sin(a) * 3.4) * CFrame.Angles(math.sin(a) * 0.5, 0, math.cos(a) * -0.5),
-			Color3.fromRGB(170, 210, 235), Enum.Material.Glass,
-			{ name = "FountainJet", shape = Enum.PartType.Cylinder, transp = 0.4, query = false })
-	end
-	for _, bp in ipairs({ { 74, 44, 0 }, { 118, 44, 0 }, { 74, 80, 180 }, { 118, 80, 180 } }) do
-		local base = CFrame.new(bp[1], 0, bp[2]) * CFrame.Angles(0, math.rad(bp[3]), 0)
-		LP(hub, base, 0, 1.15, 0, 6.4, 0.32, 1.7, C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
-			{ name = "BenchSeat", collide = true, shadow = true })
-		LP(hub, base, 0, 2.15, -0.85, 6.4, 1.5, 0.26, C.wood, Enum.Material.WoodPlanks, -10, 0, 0,
-			{ name = "BenchBack", shadow = true })
-		for _, sx in ipairs({ -2.7, 2.7 }) do
-			LP(hub, base, sx, 0.55, 0, 0.5, 1.1, 1.5, Color3.fromRGB(60, 64, 70), Enum.Material.Metal, 0, 0, 0,
-				{ name = "BenchLeg", collide = true })
-		end
-	end
-	-- park SW + reserved lots NE/NW + hedges/trees/lamps
-	hedgeRun(hub, -238, 96, -120, 96, 3.4)
-	hedgeRun(hub, -238, 96, -238, 190, 3.4)
-	for _, tp in ipairs({ { -210, 130, 1.25, false }, { -168, 158, 1.05, true }, { -140, 118, 1.15, false },
-		{ 170, 120, 1.2, false }, { 214, 86, 1.0, true }, { 150, -120, 1.15, false },
-		{ -196, -130, 1.2, false }, { -228, -70, 1.0, true }, { 228, -150, 1.1, false },
-		{ 120, 150, 1.05, false }, { -90, 150, 1.1, true } }) do
-		makeTree(hub, tp[1], tp[2], tp[3], tp[4])
-	end
-	for _, bp in ipairs({ { -52, 40 }, { 52, 40 }, { -52, 76 }, { 66, 30 }, { -66, -8 }, { 66, -8 } }) do
-		makeBush(hub, bp[1], bp[2], 1.1)
-	end
-	for _, lx in ipairs({ -180, -90, 90, 180 }) do
-		makeStreetlight(hub, lx, 28.5, -1)
-		makeStreetlight(hub, lx + 45, 7.5, 1)
-	end
-	grassTufts(hub, -250, 34, 250, 34, 8, 777)
-	grassTufts(hub, -250, 2, 250, 2, 8, 778)
-	-- reserved future lots (grassed, staked, signed small)
-	for _, lot in ipairs({ { 186, -96, "FUTURE BAY 4" }, { -196, 168, "FUTURE SHOWROOM" } }) do
-		box(hub, lot[1], 0.05, lot[2], 74, 0.12, 58, C.grassDark, Enum.Material.Grass, 0,
-			{ name = "ReservedLot", collide = true })
-		mowStripes(hub, lot[1], lot[2], 74, 58, 0.13, 9)
-		for _, sx in ipairs({ -34, 34 }) do
-			for _, sz in ipairs({ -26, 26 }) do
-				box(hub, lot[1] + sx, 0.9, lot[2] + sz, 0.35, 1.8, 0.35, C.wood, Enum.Material.Wood, 0,
-					{ name = "SurveyStake", query = false })
-			end
-		end
-		box(hub, lot[1] - 18, 1.0, lot[2] + 12, 12, 1.6, 3.2, C.wood, Enum.Material.WoodPlanks, 8,
-			{ name = "LumberStack", collide = true, shadow = true })
-		sign(hub, lot[1], 3.6, lot[2] - 24, 17, 2.6, 180, lot[3], "coming soon", C.navy)
-	end
 	-- hub props: cart, buckets, vacuum, cones, refill spigot, work van
-	makeCart(hub, -34, -38, 24)
-	makeBucket(hub, -30, -34, C.foamBlue)
-	makeBucket(hub, 30, -36, Color3.fromRGB(220, 120, 60))
-	makeVacuumUnit(hub, 40, -40, -30)
+	makeCart(hub, -34, -24, 24)
+	makeBucket(hub, -30, -22, C.foamBlue)
+	makeBucket(hub, 30, -24, Color3.fromRGB(220, 120, 60))
+	makeVacuumUnit(hub, 40, -26, -30)
 	makeCone(hub, -58, -12); makeCone(hub, 58, -12); makeCone(hub, 0, 38)
-	makeSpigot(hub, 52, -44, nil)
+	makeSpigot(hub, 52, -30, nil)
 	-- Jan 1 (Bobby): shop runabout is decoration only, no driving.
 	-- Customer/job cars stay fixed; customer arrival car below keeps
 	-- its NPC autopilot (driveable=false, no player control).
-	local runabout = makeCar(hub, { type = "van", x = 128, z = -34, yaw = 90, color = C.white, name = "WorkVan", interior = true })
+	local runabout = makeCar(hub, { type = "van", x = 62, z = -18, yaw = 90, color = C.white, name = "WorkVan", interior = true })
 	do
-		local base = CFrame.new(128, 0, -34) * CFrame.Angles(0, math.rad(90), 0)
+		local base = CFrame.new(62, 0, -18) * CFrame.Angles(0, math.rad(90), 0)
 		for _, sx in ipairs({ -1, 1 }) do
 			LP(runabout, base, sx * 3.42, 5.55, -1.7, 0.12, 1.35, 9.2, C.teal, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "RunaboutLivery", query = false, noJitter = true })
 			LP(runabout, base, sx * 3.44, 4.62, -1.7, 0.1, 0.34, 9.2, C.yellow, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "RunaboutStripe", query = false, noJitter = true })
@@ -2958,7 +2886,7 @@ local function buildHub()
 		box(hub, px, 2.6, -23, 0.55, 5.2, 0.55, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "RunaboutSignPost", collide = true, shadow = true })
 	end
-	sign(hub, 128, 6.1, -23, 20, 2.6, 180, "APEX MOBILE DETAILING", "shop runabout - parked display", C.navy)
+	sign(hub, 62, 6.1, -7, 20, 2.6, 180, "APEX MOBILE DETAILING", "shop runabout - parked display", C.navy)
 	-- Round 5 animated customer arrival/departure (ambient, not a job
 	-- car): drives the road, turns into the customer bay, pauses with
 	-- the driver inside, leaves east, loops with a new colour.
@@ -3022,62 +2950,35 @@ local function buildHub()
 		},
 	})
 	-- hub cast
-	makePerson(hub, -20, -44, 90, C.teal, Color3.fromRGB(52, 56, 66),
+	makePerson(hub, -20, -24, 90, C.teal, Color3.fromRGB(52, 56, 66),
 		Color3.fromRGB(232, 190, 160), Color3.fromRGB(60, 42, 30), "ShopTech",
-		{ role = "staff", apron = true, cap = C.teal, walk = { { -20, -44 }, { 24, -44 } }, speed = 2.6,
+		{ role = "staff", apron = true, cap = C.teal, walk = { { -20, -24 }, { 24, -24 } }, speed = 2.6,
 			line = "Foam first. The shop runabout is parked by the east bay.", celebrateLine = "That's the shine!" })
 	makePerson(hub, 30, 46, 90, Color3.fromRGB(220, 170, 60), Color3.fromRGB(70, 74, 84),
 		Color3.fromRGB(198, 150, 118), Color3.fromRGB(30, 26, 24), "Customer",
 		{ role = "customer", walk = { { 30, 46 }, { 48, 46 }, { 48, 72 }, { 30, 72 } }, speed = 1.9,
 			line = "My coupe better sparkle.", celebrateLine = "Worth every coin!" })
-	makePerson(hub, 80, 50, 90, Color3.fromRGB(190, 80, 90), Color3.fromRGB(240, 240, 238),
+	makePerson(hub, 56, 50, 90, Color3.fromRGB(190, 80, 90), Color3.fromRGB(240, 240, 238),
 		Color3.fromRGB(240, 204, 176), Color3.fromRGB(120, 84, 50), "Customer2",
-		{ role = "customer", walk = { { 80, 50 }, { 112, 50 }, { 112, 74 }, { 80, 74 } }, speed = 1.7,
+		{ role = "customer", walk = { { 56, 50 }, { 76, 50 }, { 76, 74 }, { 56, 74 } }, speed = 1.7,
 			line = "95% gets a tip, right?", celebrateLine = "Tip earned!" })
 	-- WAVE 2 staff routines + lounge/queue cast (cap still MaxAnimatedNpcs)
-	makePerson(hub, 14, -40, 0, C.teal, Color3.fromRGB(52, 56, 66),
+	makePerson(hub, 14, -22, 0, C.teal, Color3.fromRGB(52, 56, 66),
 		Color3.fromRGB(150, 104, 72), Color3.fromRGB(24, 22, 24), "BayRunner",
-		{ role = "staff", apron = true, walk = { { 14, -40 }, { 48, -40 }, { 48, -48 }, { 14, -48 } },
+		{ role = "staff", apron = true, walk = { { 14, -22 }, { 48, -22 }, { 48, -30 }, { 14, -30 } },
 			speed = 3.1, line = "Bay 2 needs towels! Crew up at the board for big jobs!", celebrateLine = "Bays are humming!" })
-	makePerson(hub, 1, -75.5, 180, Color3.fromRGB(240, 236, 226), Color3.fromRGB(70, 74, 84),
+	makePerson(hub, 1, -55.5, 180, Color3.fromRGB(240, 236, 226), Color3.fromRGB(70, 74, 84),
 		Color3.fromRGB(238, 196, 160), Color3.fromRGB(150, 108, 62), "CounterStaff",
 		{ role = "wipe", apron = true, line = "Keys here when you're done.",
 			celebrateLine = "Another happy driver!" })
-	makePerson(hub, 2.6, -72, 0, Color3.fromRGB(120, 84, 140), Color3.fromRGB(58, 60, 72),
+	makePerson(hub, 2.6, -52, 0, Color3.fromRGB(120, 84, 140), Color3.fromRGB(58, 60, 72),
 		Color3.fromRGB(206, 156, 116), Color3.fromRGB(52, 38, 28), "QueueCustomer",
 		{ role = "queue", line = "How long for a full detail?",
 			celebrateLine = "That was fast!" })
-	makePerson(hub, -14, -44, 0, Color3.fromRGB(88, 128, 84), Color3.fromRGB(84, 68, 54),
+	makePerson(hub, -14, -24, 0, Color3.fromRGB(88, 128, 84), Color3.fromRGB(84, 68, 54),
 		Color3.fromRGB(104, 70, 48), Color3.fromRGB(190, 190, 186), "LoungeCustomer",
 		{ role = "lounge", line = "Bay cam is my favourite show.",
 			celebrateLine = "Look at that gloss!" })
-	-- north service yard: employee parking, storage containers, tire
-	-- stacks, chemical shed (fills the generous hub's north half)
-	box(hub, 150, 0.05, -150, 150, 0.12, 74, C.asphalt, Enum.Material.Asphalt, 0,
-		{ name = "NorthYard", collide = true })
-	parkingLines(hub, 150, -168, 8, 15, 24, 0)
-	makeCar(hub, { type = "hatch", x = 102, z = -168, yaw = 0, color = Color3.fromRGB(210, 120, 50), name = "StaffHatch", interior = false })
-	makeCar(hub, { type = "sedan", x = 132, z = -168, yaw = 0, color = Color3.fromRGB(90, 160, 120), name = "StaffSedan", interior = false })
-	makeCar(hub, { type = "pickup", x = 164, z = -168, yaw = 0, color = Color3.fromRGB(70, 74, 84), name = "StaffPickup", interior = false })
-	for i, cp in ipairs({ { -150, -152 }, { -150, -118 }, { -104, -152 } }) do
-		local contC = ({ Color3.fromRGB(52, 96, 150), Color3.fromRGB(178, 84, 52), Color3.fromRGB(70, 140, 90) })[i]
-		box(hub, cp[1], 4.4, cp[2], 34, 8.6, 16, contC, Enum.Material.Metal, 0,
-			{ name = "StorageContainer", collide = true, shadow = true })
-		for r = 0, 9 do
-			box(hub, cp[1] - 15 + r * 3.3, 4.4, cp[2] + 8.1, 0.7, 8.2, 0.3,
-				Color3.new(contC.R * 0.8, contC.G * 0.8, contC.B * 0.8), Enum.Material.Metal, 0,
-				{ name = "ContainerRib", query = false })
-		end
-	end
-	sign(hub, -127, 10.6, -132, 30, 2.8, 180, "CHEMICAL STORAGE", nil, C.navy)
-	for i = 0, 2 do
-		for j = 0, 3 do
-			P(hub, Vector3.new(1.25, 3.6, 3.6),
-				CFrame.new(-66 + i * 7, 0.65 + j * 1.3, -140) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(28, 28, 32), Enum.Material.Rubber,
-				{ name = "TireStack", shape = Enum.PartType.Cylinder, collide = j == 0, shadow = true })
-		end
-	end
 	-- paved paths: plaza -> road crossing -> shop apron, with crosswalk
 	box(hub, 0, 0.07, 44, 13, 0.14, 30, Color3.fromRGB(196, 190, 178), Enum.Material.Concrete, 0,
 		{ name = "PlazaPath", collide = true })
@@ -3092,38 +2993,11 @@ local function buildHub()
 			{ name = "Planter", collide = true, shadow = true })
 		makeBush(hub, px - 2, 40, 0.95); makeBush(hub, px + 2, 40, 0.85)
 	end
-	-- south park: winding path slabs, gazebo, more trees (south half)
-	for i = 0, 9 do
-		local px = -150 + i * 17
-		local pz = 128 + math.sin(i * 0.9) * 13
-		box(hub, px, 0.07, pz, 15, 0.14, 8.5, Color3.fromRGB(204, 196, 182), Enum.Material.Concrete,
-			math.deg(math.cos(i * 0.9)) * 0.32, { name = "ParkPath", collide = true })
-	end
-	local gz = model(hub, "Gazebo")
-	P(gz, Vector3.new(0.7, 19, 19), CFrame.new(56, 0.35, 142) * CFrame.Angles(0, 0, math.rad(90)),
-		C.concrete, Enum.Material.Concrete,
-		{ name = "GazeboFloor", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	for i = 0, 5 do
-		local a = i * math.pi / 3
-		P(gz, Vector3.new(8.6, 0.62, 0.62),
-			CFrame.new(56 + math.cos(a) * 8.2, 4.6, 142 + math.sin(a) * 8.2) * CFrame.Angles(0, 0, math.rad(90)),
-			C.trim, Enum.Material.Wood,
-			{ name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	end
-	P(gz, Vector3.new(21, 6.5, 21), CFrame.new(56, 12.2, 142),
-		Color3.fromRGB(96, 78, 70), Enum.Material.Slate,
-		{ name = "GazeboRoof", mesh = "cone", shadow = true })
-	P(gz, Vector3.new(0.9, 0.9, 0.9), CFrame.new(56, 15.9, 142), Color3.fromRGB(206, 178, 92),
-		Enum.Material.Metal, { name = "GazeboFinial", shape = Enum.PartType.Ball, query = false, refl = 0.6 })
-	for _, tp in ipairs({ { -60, 176, 1.2, false }, { 8, 168, 1.05, true }, { 150, 150, 1.2, false },
-		{ 196, 110, 1.05, false }, { -196, -96, 1.1, true }, { 210, -70, 1.15, false } }) do
-		makeTree(hub, tp[1], tp[2], tp[3], tp[4])
-	end
 	-- perimeter hedge so the hub reads as a place, not a slab
-	hedgeRun(hub, -254, -204, 254, -204, 4.2)
-	hedgeRun(hub, -254, 204, 254, 204, 4.2)
-	hedgeRun(hub, -254, -204, -254, 204, 4.2)
-	hedgeRun(hub, 254, -204, 254, 204, 4.2)
+	hedgeRun(hub, -129, -109, 129, -109, 4.2)
+	hedgeRun(hub, -129, 109, 129, 109, 4.2)
+	hedgeRun(hub, -129, -109, -129, 109, 4.2)
+	hedgeRun(hub, 129, -109, 129, 109, 4.2)
 	-- DETAIL ITERATION A: spawn->board wayfinding (carpet + chevrons)
 	box(hub, 10, 0.24, 60, 22, 0.08, 5.5, Color3.fromRGB(28, 84, 60), Enum.Material.Fabric, 0,
 		{ name = "BoardCarpet", query = false })
@@ -3472,7 +3346,7 @@ local function buildHub()
 	-- roofline bubbles/flags. Render critique: spawn sightline was a
 	-- plain path to a distant shop, board slab dominating right.
 	-- All decor: query=false, shadow=false, LodDecor via opts.decor.
-	do
+	if false then -- hub-compact: DeepF arch/pennants/flags OFF
 		local m = model(hub, "DeepF")
 		local D = { name = "DeepF", query = false, shadow = false, decor = true }
 		local function dbox(x, y, z, sx, sy, sz, col, mat, yaw)
@@ -3598,7 +3472,7 @@ local function buildHub()
 		end
 		print("DEEPF car detail wave done")
 	end
-	CONFIG.buildDeep3(hub) -- DEEP3 customer-entry/horizon wave
+	-- hub-compact: Deep3 horizon wave OFF
 	-- DEEP-F perf: shadow-trim pass. Density waves pushed hub casters
 	-- to 964 (w4 budget <900); small/thin non-collide decor casts no
 	-- readable shadow, so it stops paying shadow-map cost. Structural
@@ -5574,7 +5448,10 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		local pct = jobPctOf(inst)
 		local nextCounts = {}
 		local remaining = {}
-		if pct >= 78 then
+		-- Always sampled: on-site trail/marker target the NEAREST
+		-- unfinished node, never job.pos (entry sign). Client pool
+		-- markers still only render these at pct >= 78.
+		do
 			local stride = math.max(1, math.floor(#inst.nodes / 220))
 			for i, n in ipairs(inst.nodes) do
 				if n.stage < #inst.tpl.panels[n.p].seq and i % stride == 0 then
@@ -6608,7 +6485,7 @@ end)
 -- Spawn-eye critique: flat plaza/parking expanse, blank sign back left,
 -- flat horizon. Modeled props + a display car + horizon buildings,
 -- off spawn->board lane, no new lights. ~280 parts cap.
-do
+if false then -- hub-compact: spawn-density planters/horizon OFF
 	local g = model(worldRoot, "SpawnDensityR9")
 	local function bench(x, z, yaw)
 		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw), 0)
@@ -6646,7 +6523,7 @@ do
 end
 
 
-do -- R9 iter2: in-frame trees/cart/cones at plaza edges
+if false then -- hub-compact: R9b mini props/sign OFF
 	local g = model(worldRoot, "SpawnDensityR9b")
 	makeTree(g, -24, 60, 1.15, false); makeTree(g, 42, 62, 1.1, false)
 	makeCart(g, -18, 66, 24); makeBucket(g, -15, 63, C.foamBlue)
