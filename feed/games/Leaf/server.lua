@@ -4516,10 +4516,10 @@ local function buildHub()
 	sign(yard, -205, 9, -104, 34, 4.4, 180, "TRUCK YARD", "your truck waits at your job site curb", Color3.fromRGB(20, 60, 110), C.white)
 	box(yard, -219, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	box(yard, -191, 4, -104, 0.6, 8, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	buildWorkTruckProp(yard, Vector3.new(-228, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(yard, Vector3.new(-205, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(yard, Vector3.new(-182, 0, -70), 0, "free refill - truck yard")
-	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "drive me - hold E at the cab", true)
+	buildWorkTruckProp(yard, Vector3.new(-228, 0, -70), 0, "free refill - truck yard", false)
+	buildWorkTruckProp(yard, Vector3.new(-205, 0, -70), 0, "free refill - truck yard", false)
+	buildWorkTruckProp(yard, Vector3.new(-182, 0, -70), 0, "free refill - truck yard", false)
+	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "free refill - parked hub truck", false) -- Jan 1: decoration only, no driving
 	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
 	-- round 5 detail iter 2: flat lawn around the vacuum truck.
 	-- Leaf-drift mounds (soft blobs, autumn palette), paper-bag row,
@@ -7922,7 +7922,7 @@ local function buildSiteInstance(owner, template, slot)
 	truckLocalX = math.clamp(truckLocalX, minX + 14, maxX - 14)
 	local truckPos = Vector3.new(truckLocalX + offX, 0,
 		site.streetZ - site.frontDir * 7 + offZ)
-	buildWorkTruckProp(folder, truckPos, 90, "free fuel - your job-site truck")
+	buildWorkTruckProp(folder, truckPos, 90, "free fuel - your job-site truck", false)
 	local hydrantLocalX = math.clamp(site.entry[1] - 12, minX + 8, maxX - 8)
 	local hydrantZ = site.streetZ - site.frontDir * 16.5
 	-- hydrant geometry in local coords needs OFF; refill entry is world

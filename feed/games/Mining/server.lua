@@ -3452,19 +3452,9 @@ local function buildInstance(player, def)
 	local sendPrompt = prompt(sendAnchor, "Send to tipple", "Ore cart", 14, function(p)
 		if CONFIG.coopIsMember(inst, p) then sendCart(p) end
 	end)
-	-- round 5: hold E to ride the cart (prompt flips to Exit while
-	-- riding; anchor rides with the cart like the others)
-	local rideAnchor = cartAnchor("RideAnchor", 0, -4.45)
-	inst.cart.ridePrompt = prompt(rideAnchor, "Ride cart", "Ore cart - W/S + LMB, Space brake", 15, function(p)
-		if CONFIG.coopIsMember(inst, p) and CONFIG.cartRideToggle then CONFIG.cartRideToggle(p, inst) end
-	end, 0.45)
-	-- round 6 passenger perch (front end, no controls)
-	if CONFIG.Vehicle.PassengerSeat then
-		local passAnchor = cartAnchor("PassengerAnchor", 0, 4.45)
-		inst.cart.passPrompt = prompt(passAnchor, "Ride shotgun", "Ore cart passenger perch", 15, function(p)
-			if CONFIG.coopIsMember(inst, p) and CONFIG.cartPassengerToggle then CONFIG.cartPassengerToggle(p, inst) end
-		end, 0.45)
-	end
+	-- Jan 1 (Bobby): cart is decoration/automation only -- no ride or
+	-- passenger prompts. Load cart + Send to tipple (above) stay as
+	-- stationary automation; the cart rolls itself, nobody rides it.
 	-- round 5: rideable-cart rail bounds (derail-proof clamp) +
 	-- station platforms so stops read as stations, not just signs
 	inst.railMaxZ = inst.tipplePos.z

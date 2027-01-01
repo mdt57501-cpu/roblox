@@ -496,7 +496,7 @@ for _, fr in ipairs({ comboPanel, carryBack, xpBack }) do
 end
 
 local hintLabel = makeLabel(gui, "Hint", UDim2.new(0, 238, 0, 40), UDim2.new(0, 12, 0, 246), -- below objective card
-	"Glowing spot: HOLD Left Mouse to charge cast. Bite: HOLD/RELEASE, keep tension green! Hold E at gates - and at the SS Sunny boat rail (east) to sail.",
+	"Glowing spot: HOLD Left Mouse to charge cast. Bite: HOLD/RELEASE, keep tension green! Hold E at gates. SS Sunny is moored decoration - fish from the pier!",
 	12.5, Color3.fromRGB(235, 244, 250))
 hintLabel.TextWrapped = true
 if UserInputService.TouchEnabled then
@@ -1013,7 +1013,7 @@ settings._textScaleRow.button.MouseButton1Click:Connect(function()
 end)
 settings._paintTextScale()
 settings._promptKeyRow = makeCard(settingsScroll, 12, "set_promptKey", "Prompt Key",
-	"Hold-key for gates/vehicle: E / F / G (saved; touch unchanged)")
+	"Hold-key for gates: E / F / G (saved; touch unchanged)")
 function settings._paintPromptKey()
 	settings._promptKeyRow.button.Text = "HOLD " .. (settings.promptKey or "E")
 	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
@@ -3197,7 +3197,7 @@ body.Text = table.concat({
   "2. HOLD Left Mouse (or CAST) to charge, release to cast.",
   "3. On a bite, HOLD/RELEASE REEL - keep tension in the GREEN.",
   "4. Sell at the Fish Market, buy rods in the SHOP.",
-  "5. Hold E at gates, the boat rail, and to talk.",
+  "5. Hold E at gates and to talk. Fish from the pier!",
   "6. WORKERS = hire/manage crew: stars + stats, then HIRE / ASSIGN / FIRE.",
 }, "\n")
 body.Parent = card

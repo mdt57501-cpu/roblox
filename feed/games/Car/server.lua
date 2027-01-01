@@ -2827,10 +2827,9 @@ local function buildHub()
 	makeVacuumUnit(hub, 40, -40, -30)
 	makeCone(hub, -58, -12); makeCone(hub, 58, -12); makeCone(hub, 0, 38)
 	makeSpigot(hub, 52, -44, nil)
-	-- Round 5: driveable shop runabout. Customer/job cars stay fixed:
-	-- their panels/nodes/masks/save state are placed surfaces, so
-	-- driving one would break the detailing loop. The runabout is the
-	-- yard vehicle; customer cars arrive/depart animated (below).
+	-- Jan 1 (Bobby): shop runabout is decoration only, no driving.
+	-- Customer/job cars stay fixed; customer arrival car below keeps
+	-- its NPC autopilot (driveable=false, no player control).
 	local runabout = makeCar(hub, { type = "van", x = 128, z = -34, yaw = 90, color = C.white, name = "WorkVan", interior = true })
 	do
 		local base = CFrame.new(128, 0, -34) * CFrame.Angles(0, math.rad(90), 0)
@@ -2934,6 +2933,7 @@ local function buildHub()
 		end
 	end
 	vehicle.register(runabout, Vector3.new(128, 0, -34), math.rad(90), {
+		driveable = false, -- Jan 1: parked display, no drive/ride prompts
 		hub = true, label = "Apex shop runabout", shortLabel = "runabout",
 		bounds = { -252, -202, 252, 202 }, halfW = 3.4, halfL = 7.7, halfH = 4.1,
 		seat = Vector3.new(-1.45, 4.85, 3.75), promptAt = Vector3.new(-4.7, 3.6, 4.2),
@@ -2958,7 +2958,7 @@ local function buildHub()
 		box(hub, px, 2.6, -23, 0.55, 5.2, 0.55, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "RunaboutSignPost", collide = true, shadow = true })
 	end
-	sign(hub, 128, 6.1, -23, 20, 2.6, 180, "APEX MOBILE DETAILING", "hold E at the runabout door to drive", C.navy)
+	sign(hub, 128, 6.1, -23, 20, 2.6, 180, "APEX MOBILE DETAILING", "shop runabout - parked display", C.navy)
 	-- Round 5 animated customer arrival/departure (ambient, not a job
 	-- car): drives the road, turns into the customer bay, pauses with
 	-- the driver inside, leaves east, loops with a new colour.
@@ -3025,7 +3025,7 @@ local function buildHub()
 	makePerson(hub, -20, -44, 90, C.teal, Color3.fromRGB(52, 56, 66),
 		Color3.fromRGB(232, 190, 160), Color3.fromRGB(60, 42, 30), "ShopTech",
 		{ role = "staff", apron = true, cap = C.teal, walk = { { -20, -44 }, { 24, -44 } }, speed = 2.6,
-			line = "Foam first. Runabout is by the east bay if you need wheels.", celebrateLine = "That's the shine!" })
+			line = "Foam first. The shop runabout is parked by the east bay.", celebrateLine = "That's the shine!" })
 	makePerson(hub, 30, 46, 90, Color3.fromRGB(220, 170, 60), Color3.fromRGB(70, 74, 84),
 		Color3.fromRGB(198, 150, 118), Color3.fromRGB(30, 26, 24), "Customer",
 		{ role = "customer", walk = { { 30, 46 }, { 48, 46 }, { 48, 72 }, { 30, 72 } }, speed = 1.9,

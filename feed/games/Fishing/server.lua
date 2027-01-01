@@ -28,6 +28,9 @@
 -- Round 8: Winter Harbor second-season decor (flag OFF), weather
 -- ambience (visual only, flag OFF), dusk day/night cycle + NPC dusk
 -- schedule, trophy wall/summary, accessibility settings, detail x2.
+-- Jan 1 (Bobby): all vehicles decoration only -- SS Sunny stays moored
+-- east of Sunny Pier, no board/helm prompts, no sailing; pier fishing
+-- unchanged. DriveInput remote kept only so the client still loads.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -262,11 +265,11 @@ if not driveRemote then driveRemote = Instance.new("RemoteEvent"); driveRemote.N
 for _, dup in ipairs(remotes:GetChildren()) do if dup ~= driveRemote and dup.Name == "DriveInput" then dup:Destroy() end end
 -- Vehicle registry (one table: main chunk local budget). Model/parts are
 -- built with the world below; enter/exit/step methods are filled in after
--- toast/sendState exist. BOAT_FISHING: cast from the stopped boat
--- (Sunny zone only) -- flip to false to make the boat transport-only.
+-- toast/sendState exist. Jan 1: decoration only (boatFishing=false,
+-- enter/enterPassenger hard-refuse, no prompts) -- never boardable.
 local VEH = { driver = nil, passenger = nil, pos = Vector3.new(23, -2.3, 24), yaw = 0,
 	speed = 0, steerVis = 0, throttle = 0, steer = 0, brake = false,
-	parts = {}, bounds = { 21, 12, 74, 58 }, boatFishing = true,
+	parts = {}, bounds = { 21, 12, 74, 58 }, boatFishing = false,
 	deckExit = Vector3.new(11, 3.2, 24), lastInputAt = 0, stateAcc = 0,
 	blockedToastAt = 0, bobAcc = 0, bobT = 0, pitch = 0, roll = 0,
 	homePos = Vector3.new(23, -2.3, 24), homeYaw = 0, emptySince = nil }
@@ -278,7 +281,7 @@ local CONFIG = {
 	coopEnabled = false, -- alpha OFF: solo unchanged until enabled
 	coopCrewCap = 2, coopPaySplit = "equal", coopPartnerMinLevel = 1,
 	coopSellShareFrac = 0.10, -- partner share on top of earner's 100%
-	passengerEnabled = true, -- boat passenger seat (queued default)
+	passengerEnabled = false, -- Jan 1: boat is decoration only, no seats
 	autoReturnEnabled = false, autoReturnSeconds = 180, -- queued default OFF
 	seasonalEnabled = false, seasonalId = "summer-festival-1",
 	seasonalName = "Summer Festival Derby",
@@ -1936,7 +1939,7 @@ do -- R5 bait-shop boat corner (west wall, off the aisle): life ring + SS Sunny 
 		ball(world, "ShopLifeRing", Vector3.new(0.5, 0.5, 0.5), Vector3.new(17.6, 6.4 + math.sin(a) * 1.05, -24 + math.cos(a) * 1.05), i % 2 == 0 and CREAM or Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
 	end
 	local poster = part(world, "BoatPoster", Vector3.new(0.22, 3.4, 4.6), Vector3.new(17.55, 5.6, -29.5), Color3.fromRGB(38, 128, 150), Enum.Material.WoodPlanks, false)
-	sign(poster, "SS SUNNY\nBoat at Sunny Pier rail\nHold E - sail + fish!", Color3.fromRGB(255, 236, 180), 0.1, 200, 2.6)
+	sign(poster, "SS SUNNY\nMoored at Sunny Pier\nFish from the pier!", Color3.fromRGB(255, 236, 180), 0.1, 200, 2.6)
 	part(world, "BoatPosterHull", Vector3.new(0.3, 0.9, 3.4), Vector3.new(17.7, 4.6, -29.5), Color3.fromRGB(240, 120, 80), Enum.Material.Wood, false)
 	wedge(world, "BoatPosterBow", Vector3.new(0.3, 0.9, 1.3), Vector3.new(17.7, 4.6, -27.4), Color3.fromRGB(240, 120, 80), Enum.Material.Wood, false, Vector3.new(0, 180, 0))
 end
@@ -2007,15 +2010,14 @@ makeBoat(-43, 148, 14, Color3.fromRGB(70, 162, 112), CREAM, false)
 makeBoat(35, 184, -12, Color3.fromRGB(240, 170, 60), Color3.fromRGB(255, 240, 220), true)
 makeBoat(-31, 194, 40, Color3.fromRGB(150, 90, 180), CREAM, false)
 
----------------------------------------------------------------- driveable skiff (round 5)
--- Detailed motor skiff moored east of Sunny Pier. Kinematic server-side
--- driving (PW truck pattern): anchored parts moved by Heartbeat, driver
--- HRP anchored at the helm. Channel bounds keep it in Sunny water only.
+---------------------------------------------------------------- moored skiff decoration (round 5 build, Jan 1 no-drive)
+-- Detailed motor skiff moored east of Sunny Pier as decoration only:
+-- anchored parts, gentle bob in step(), no prompts, never boardable.
 do
 	local model = Instance.new("Model")
 	model.Name = "SunnySkiff"
 	model.Parent = world
-	pcall(function() model:SetAttribute("DriveableBoat", true) end)
+	pcall(function() model:SetAttribute("DriveableBoat", false); model:SetAttribute("DecorativeBoat", true) end)
 	VEH.model = model
 	local base = CFrame.new(VEH.pos) * CFrame.Angles(0, VEH.yaw, 0)
 	local HULL = Color3.fromRGB(38, 128, 150)
@@ -2156,21 +2158,9 @@ do
 		local bowWave = bp("SkiffBowWave", Vector3.new(1.7, 0.35, 3.4), Vector3.new(sx * 2.9, 0.22, 5.6), Color3.fromRGB(242, 250, 255), Enum.Material.SmoothPlastic, false, "ball", CFrame.Angles(0, math.rad(sx * 22), 0), "wake", nil, 1)
 		bowWave.CanQuery = false; bowWave.CastShadow = false
 	end
-	-- boarding prompt anchor on the Sunny deck rail + helm prompt on boat
-	local deckAnchor = part(world, "BoatPromptAnchor", Vector3.new(1, 1, 1), Vector3.new(12.8, 2.6, 24), CREAM, Enum.Material.SmoothPlastic, false, 1)
-	deckAnchor.CanQuery = false; deckAnchor.CastShadow = false
-	VEH.deckAnchor = deckAnchor
-	local helmAnchor = bp("BoatHelmAnchor", Vector3.new(1, 1, 1), Vector3.new(-0.9, 4.6, 0.4), CREAM, Enum.Material.SmoothPlastic, false, nil, nil, nil, nil, 1)
-	helmAnchor.CanQuery = false; helmAnchor.CastShadow = false
+	-- Jan 1: no boarding/helm prompts -- moored decoration only.
 	VEH.prompts = {}
-	for _, anchorPart in ipairs({ deckAnchor, helmAnchor }) do
-		local gp = Instance.new("ProximityPrompt")
-		gp.Name = "BoatPrompt"; gp.ActionText = "Board boat"; gp.ObjectText = "SS Sunny - Sunny channel"
-		gp.KeyboardKeyCode = Enum.KeyCode.E; gp.HoldDuration = 0.45; gp.MaxActivationDistance = 13
-		gp.RequiresLineOfSight = false; gp.Parent = anchorPart
-		table.insert(VEH.prompts, gp)
-	end
-	boardSign(12.6, 3.6, 30.5, "SS SUNNY BOAT\nHold E at the rail - WASD to sail", Color3.fromRGB(170, 235, 255), -90, 6)
+	boardSign(12.6, 3.6, 30.5, "SS SUNNY\nMoored here - fish from the pier!", Color3.fromRGB(170, 235, 255), -90, 6)
 	-- detail iter2 (render critique: flat teal hull side, slab windshield,
 	-- flat canopy edge): hull ribs + cream waterline, shield side frames,
 	-- canopy scallops, bow rail + anchor/chain, bucket + gaff.
@@ -2644,7 +2634,7 @@ do
 		["Bait Keeper Bea"] = { "Bea: Bait, rods, tall tales - all stocked!", "Bea: Stock room's through the beads, hon", "Bea: Gold band casts, that's the secret" },
 		["Dockhand Doss"] = { "Doss: Fresh bait in, every morning!", "Doss: Mind the hand truck, she's loaded", "Doss: Bea runs the shop, I run the dock" },
 		["Old Salty Pete"] = { "Pete: Release in the gold band, deep water!", "Pete: Forty years, never snapped a line. Twice.", "Pete: Watch the shadows, lad" },
-		["Little Fisher Finn"] = { "Finn: I caught a Koi once! Nearly", "Finn: Pete says patience. I say snacks.", "Finn: The SS Sunny boat is MINE when I grow up. Hold E at the rail!" },
+		["Little Fisher Finn"] = { "Finn: I caught a Koi once! Nearly", "Finn: Pete says patience. I say snacks.", "Finn: The SS Sunny boat is MINE when I grow up. She just sits there now!" },
 		["Sunset Sue"] = { "Sue: Ease off when it surges, love", "Sue: Sunset water holds the pretty ones", "Sue: Green tension, green money" },
 		["Captain Deep"] = { "Captain: Big shadows mean big fish", "Captain: The deep platform rewards the patient", "Captain: Mythics bite when it's quiet" },
 	}
@@ -5001,6 +4991,7 @@ do
 			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
 	end
 	function VEH.enter(player)
+		do return false end -- Jan 1: SS Sunny is moored decoration, never boardable
 		if VEH.driver == player or VEH.passenger == player then return false end
 		if VEH.driver then return VEH.enterPassenger(player) end
 		local char = player.Character
@@ -5083,6 +5074,7 @@ do
 	-- Round 6 passenger seat (stern bench). Same guards as driver:
 	-- near rail/boat, boat settled, not mid-cast, seat free, flag on.
 	function VEH.enterPassenger(player)
+		do return false end -- Jan 1: no passenger seat, decoration only
 		if not CONFIG.passengerEnabled then
 			toast(player, VEH.driver and (VEH.driver.Name .. " is sailing the SS Sunny.")
 				or "Passenger seat is off.")

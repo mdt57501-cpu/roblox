@@ -1645,6 +1645,8 @@ end)()
    local char=pl.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
    if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,86) end end end end)
  -- I1 delivery truck west plaza: cab, box body, soap mural bars, wheels, ramp
+ -- Jan 1 verified: decoration only -- no seat/prompt/drive on this truck
+ -- (only prompts in file: Sell counter + station Buy pads).
  do local x,z=-34,68 -- loop2: in plaza frame
   box(g,"ITruckBox",10,9,17,x,7.2,z,PAL.white,Enum.Material.SmoothPlastic)
   box(g,"ITruckStripe",10.3,2.2,17.3,x,4.6,z,PAL.teal,Enum.Material.SmoothPlastic)
