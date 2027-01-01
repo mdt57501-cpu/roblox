@@ -1,42 +1,4 @@
-[2] + OFF.z)
-	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
-	instance.homeownerEntry = entry
-	table.insert(siteHomeowners, entry)
-	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
-	local hint = site.hint
-	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
-		"Talk", "Homeowner", function(player)
-			if toast then toast(player, hint) end
-		end)
-end
-
--- Dog (animated with the walker)
-local dog = { parts = {} }
-do
-	local m = model(world, "NPC_Dog")
-	dog.model = m
-	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
-	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
-	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
-	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
-	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
-	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
-	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
-	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
-		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
-	end
-	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
-end
-
--- Bike for the kid
-local bike = { parts = {} }
-do
-	local m = model(world, "NPC_Bike")
-	bike.model = m
-	local frameC = Color3.fromRGB(220, 60, 60)
-	for _, w in ipairs({ "wheelF", "wheelR" }) do
+airs({ "wheelF", "wheelR" }) do
 		bike.parts[w] = npcPart(m, Vector3.new(0.22, 2.5, 2.5), C.black, Enum.Material.Rubber, Enum.PartType.Cylinder)
 		bike.parts[w .. "Hub"] = npcPart(m, Vector3.new(0.3, 0.55, 0.55), C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
 		bike.parts[w .. "Spoke"] = npcPart(m, Vector3.new(0.12, 2.3, 0.16), C.metal, Enum.Material.Metal)
@@ -95,19 +57,19 @@ RunService.Heartbeat:Connect(function(dt)
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
 	posePerson(shopkeeper, skCF, t, { wave = near and 1 or 0 })
 	npcSay(shopkeeper, near and "Gear's inside -- foam is 2x clean!" or "")
-	-- round 7 board crew: rotating first-5-minutes guidance
+	-- round 7 plaza crew: rotating first-5-minutes guidance
 	local bcPos = Vector3.new(27, 0.45, 45)
 	local bcNear = nearestPlayerPos(bcPos, 30)
 	local bcCF = bcNear and CFrame.lookAt(bcPos, Vector3.new(bcNear.X, bcPos.Y, bcNear.Z))
 		or CFrame.new(bcPos) * CFrame.Angles(0, math.pi * 0.8 + math.sin(t * 0.35) * 0.3, 0)
-	posePerson(boardCrew, bcCF, t, { wave = bcNear and 1 or 0 })
-	local bcLines = { "START HERE quick job first -- ~5 min!",
+	posePerson(plazaCrew, bcCF, t, { wave = bcNear and 1 or 0 })
+	local bcLines = { "Tap TAKE A JOB -- START HERE quick job first, ~5 min!",
 		"Contracts on your job card pay extra.",
 		"Trucks are parked decoration -- refill free beside one.",
 		"Co-op on? CO-OP CREW invites a partner." }
-	npcSay(boardCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
+	npcSay(plazaCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
 
-	local svPos = Vector3.new(-8, 0.45, 40) -- hub-compact worker by board/trophy lane
+	local svPos = Vector3.new(-8, 0.45, 40) -- hub-compact worker by plaza/trophy lane
 	local svNear = nearestPlayerPos(svPos, 24)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)

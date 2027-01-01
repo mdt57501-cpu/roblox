@@ -1,4 +1,11 @@
- 0.28 })
+ 0.62, 0.1, x, y, z, C.steel, Enum.Material.Metal, { refl = 0.35 })
+	x, y, z = L(0, 0.68, 0); disc(g, 0.84, 0.34, x, y, z, C.white, Enum.Material.SmoothPlastic, { noJitter = true })
+end)
+defType("bottle", "Glass bottle", "recycle", {}, function(g, L, ry)
+	local col = pick({ Color3.fromRGB(84, 132, 96), Color3.fromRGB(120, 92, 60), Color3.fromRGB(96, 140, 160) })
+	local x, y, z = L(0, 0.85, 0)
+	post(g, 1.7, 0.82, x, y, z, col, Enum.Material.Glass, { transp = 0.28, refl = 0.3 })
+	x, y, z = L(0, 1.95, 0); ball(g, 0.8, 0.62, 0.8, x, y, z, col, Enum.Material.Glass, { transp = 0.28 })
 	x, y, z = L(0, 2.42, 0); post(g, 0.75, 0.4, x, y, z, col, Enum.Material.Glass, { transp = 0.28 })
 	x, y, z = L(0, 2.86, 0); post(g, 0.22, 0.46, x, y, z, C.amber, Enum.Material.Metal)
 	x, y, z = L(0, 0.95, 0); disc(g, 0.88, 0.72, x, y, z, C.cream, Enum.Material.Fabric)
@@ -1612,12 +1619,4 @@ local function buildHub()
 		ball(hall, 2.2, 1.2, 2.0, -188.6 + (i - 1) * 8, 4.4, -55.2, CAT_INFO[cat].dark, Enum.Material.Fabric)
 	end
 	wedge(hall, 5, 4.5, 4.6, -159.5, 5.2, -55.5, C.amber, Enum.Material.Metal, { ry = math.pi / 2, name = "ConveyorHopper" })
-	-- lockers on the east wall (vents, handles, bench)
-	for i = 0, 5 do
-		local lz = -52 + i * 3.1
-		box(hall, 1.6, 7.6, 2.8, -157.6, 4.1, lz, i % 2 == 0 and C.depotGreen or C.tealMuted, Enum.Material.Metal, { collide = true, name = "Locker" })
-		for v = 0, 2 do box(hall, 0.2, 0.28, 1.8, -156.7, 6.6 - v * 0.55, lz, C.iron, Enum.Material.Metal, { shadow = false }) end
-		ball(hall, 0.32, 0.32, 0.32, -156.7, 4.2, lz + 0.9, C.steel, Enum.Material.Metal)
-	end
-	box(hall, 2.2, 0.45, 17, -159.6, 1.5, -44.5, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "LockerBench" })
-	-- break corner SW: table, sto
+	-- lockers on the east wall (ven

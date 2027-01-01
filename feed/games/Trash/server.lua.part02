@@ -1,4 +1,12 @@
-ols, cooler, corkboard with route cards
+ts, handles, bench)
+	for i = 0, 5 do
+		local lz = -52 + i * 3.1
+		box(hall, 1.6, 7.6, 2.8, -157.6, 4.1, lz, i % 2 == 0 and C.depotGreen or C.tealMuted, Enum.Material.Metal, { collide = true, name = "Locker" })
+		for v = 0, 2 do box(hall, 0.2, 0.28, 1.8, -156.7, 6.6 - v * 0.55, lz, C.iron, Enum.Material.Metal, { shadow = false }) end
+		ball(hall, 0.32, 0.32, 0.32, -156.7, 4.2, lz + 0.9, C.steel, Enum.Material.Metal)
+	end
+	box(hall, 2.2, 0.45, 17, -159.6, 1.5, -44.5, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "LockerBench" })
+	-- break corner SW: table, stools, cooler, corkboard with route cards
 	disc(hall, 5.4, 0.4, -194, 2.9, -22, C.wood, Enum.Material.WoodPlanks, { collide = true, name = "BreakTable" })
 	post(hall, 2.7, 0.7, -194, 1.35, -22, C.steelDark, Enum.Material.Metal, { collide = true })
 	for i = 0, 3 do local a = i * math.pi / 2 + 0.4
@@ -106,24 +114,10 @@ ols, cooler, corkboard with route cards
 	for i = 0, 4 do box(wb, 1.2, 0.56, 38, 190 + i * 7, 0.6, -100, C.steelDark, Enum.Material.Metal, { shadow = false }) end
 	sign(wb, 30, 5, 204, 12.8, -79.6, 0, "TRUCK WASH", C.blueMuted, C.white)
 	for i = 0, 3 do barrel(wb, 188 + i * 4.2, -76, pick({ C.blueMuted, C.depotGreen, C.steel }), 0.32) end
-	-- job board plaza: big framed board, planters, benches, fountain-ish planter
-	local jb = model(g, "JobBoard")
-	for _, sx in ipairs({ -34, -2 }) do post(jb, 13, 0.9, sx, 6.8, HUB_BOARD.z, C.steelDark, Enum.Material.Metal, { collide = true }) end
-	sign(jb, 24, 6.4, HUB_BOARD.x, 12.2, HUB_BOARD.z, 0, "JOB BOARD\nGrab a route!", C.depotGreen, C.white, { double = true }) -- deep2: was 30x8 wall at spawn
-	-- route cards pinned under the board so the slab is not blank at eye level
-	for i = 1, 7 do
-		local cx = HUB_BOARD.x - 13.5 + (i - 1) * 4.5
-		box(jb, 3.6, 4.6, 0.22, cx, 5.6, HUB_BOARD.z + 0.6, C.depotCream, Enum.Material.SmoothPlastic, { name = "RouteCard" })
-		box(jb, 3.6, 0.9, 0.26, cx, 7.45, HUB_BOARD.z + 0.82, i <= 2 and C.depotGreen or C.amber, Enum.Material.SmoothPlastic, { name = "RouteCardStripe" }) -- deep2 forward of card
-		for ln = 1, 3 do box(jb, 2.7 - ln * 0.4, 0.28, 0.26, cx - 0.2, 6.5 - ln * 0.85, HUB_BOARD.z + 0.82, C.steelDark, Enum.Material.SmoothPlastic, { shadow = false, name = "RouteCardLine" }) end
-	end
-	-- hold-E travel/open prompts (Bobby standard) + click tutorial at spawn
-	local boardAnchor = box(jb, 2, 2, 2, HUB_BOARD.x, 4, HUB_BOARD.z + 4, C.white,
-		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "JobBoardAnchor" })
-	prompt(boardAnchor, "Open job board", "Job board", 16, function(p)
-		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
-		R.OpenPanel:FireClient(p, "jobs")
-	end, 0.6)
+	-- Bobby Jan 1: NO physical job board (clutter next to the
+	-- TAKE A JOB tab). Jobs open from the tab / J key only; the
+	-- plaza west of spawn stays open. Demo sorting bins below
+	-- are the verb tutorial, not a board.
 	local shopAnchor = box(g, 2, 2, 2, HUB_SHOP.x, 4, HUB_SHOP.z + 12, C.white,
 		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "GearShopAnchor" })
 	prompt(shopAnchor, "Open gear shop", "Gear shop", 16, function(p)
@@ -132,7 +126,7 @@ ols, cooler, corkboard with route cards
 	end, 0.6)
 	sign(g, 22, 5.5, 20, 8.6, 52, 0, "HOW IT WORKS\nCLICK trash to grab it - CLICK a bin to sort it", C.depotGreen, C.white, { double = true })
 	for _, sx in ipairs({ 10, 30 }) do post(g, 11, 0.7, sx, 5.5, 52, C.woodDark, Enum.Material.Wood, { collide = true }) end
-	-- painted ground arrows: spawn -> job board (left) and -> gear shop (right)
+	-- painted ground arrows: spawn -> gear shop (right); jobs = TAKE A JOB tab
 	local function chevron(cx, cz, ang, col, nm)
 		for _, s in ipairs({ -1, 1 }) do
 			box(g, 0.55, 0.12, 2.2, cx + math.cos(ang) * s * 0.75, 0.58, cz - math.sin(ang) * s * 0.75, col,
@@ -140,7 +134,6 @@ ols, cooler, corkboard with route cards
 		end
 	end
 	for i = 0, 3 do
-		chevron(-6 - i * 4.5, 60 - i * 3.4, math.rad(128), C.amber, "SpawnArrowJobs")
 		chevron(8 + i * 6.5, 58 - i * 5.5, math.rad(-140), C.tealMuted, "SpawnArrowShop")
 	end
 	-- plaza medallion: concentric paving rings + category inlay spokes at spawn
@@ -186,8 +179,18 @@ ols, cooler, corkboard with route cards
 				Enum.Material.SmoothPlastic, { shadow = false })
 		end
 	end
-	box(jb, 40, 0.7, 1.6, HUB_BOARD.x, 17.6, HUB_BOARD.z, C.woodDark, Enum.Material.Wood)
-	for i, cat in ipairs(CATEGORIES) do sortingBin(jb, -36 + (i - 1) * 8.6, 30, 0, cat, 0.34) end
+	for i, cat in ipairs(CATEGORIES) do sortingBin(g, -36 + (i - 1) * 8.6, 30, 0, cat, 0.34) end -- demo bins, board gone
+	-- reclaimed board footprint: flat category-colour paving inlay
+	-- (procedural detail at ankle height, walk-over, no structure)
+	for i, cat in ipairs(CATEGORIES) do
+		box(g, 6.4, 0.1, 2.0, -30 + (i - 1) * 8, 0.56, 44,
+			CAT_INFO[cat].color, Enum.Material.Concrete,
+			{ shadow = false, name = "PlazaCategoryInlay" })
+	end
+	box(g, 34, 0.08, 0.7, -18, 0.55, 41.6, C.depotCream,
+		Enum.Material.Concrete, { shadow = false, name = "PlazaInlayEdge" })
+	box(g, 34, 0.08, 0.7, -18, 0.55, 46.4, C.depotCream,
+		Enum.Material.Concrete, { shadow = false, name = "PlazaInlayEdge" })
 	-- shop kiosk east of plaza
 	local shop = model(g, "ShopKiosk")
 	box(shop, 34, 13, 24, HUB_SHOP.x, 6.8, HUB_SHOP.z - 4, C.depotCream, Enum.Material.Concrete, { collide = true })
@@ -1361,4 +1364,9 @@ SITE_BUILDERS.festival = function(g, W, D)
 			disc(st, 2.2, 0.55, sx, 8 + sp * 5.9, -D / 2 + 29.3, C.steelDark, Enum.Material.Metal)
 		end
 	end
-	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.M
+	beam(st, V(-42, 36.5, -D / 2 + 26), V(42, 36.5, -D / 2 + 26), 0.6, C.steel, Enum.Material.Metal)
+	for i = 0, 9 do
+		local lx = -36 + i * 8
+		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
+		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
+			Enum.Material.Glass, {

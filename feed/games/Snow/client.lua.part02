@@ -1,20 +1,4 @@
- = false
-				end
-			end
-		end
-		-- hired helpers follow in formation (role = slot), bobbing walk
-		if hrp then
-			local slot = 0
-			for _, h in pairs(hired) do
-				slot += 1
-				if h.helper then
-					local side = (slot - 2) * 3.4
-					local back = 4.5 + (slot % 2) * 1.6
-					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
-					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					-- crewB verb cycle: scoop down-forward, lift, toss-side
+- crewB verb cycle: scoop down-forward, lift, toss-side
 					local cyc = (os.clock() * 0.6 + h.helper.phase) % 1
 					local scoop = cyc < 0.5 and math.sin(cyc / 0.5 * math.pi) or 0
 					local toss = cyc >= 0.5 and math.sin((cyc - 0.5) / 0.5 * math.pi) or 0
@@ -110,7 +94,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the job board.",
+    "1. Open TAKE A JOB and pick a QUICK job.",
     "2. Pick a QUICK job first, then a BIG house.",
     "3. Hold LEFT CLICK to scoop, throw snow in the pile.",
     "4. Hold E to talk / use prompts. T = dialogue.",
@@ -148,7 +132,7 @@ for i = 1, 8 do
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
   p.Transparency = 0.12; p.Parent = workspace; chevs[i] = p
 end
-local target = Vector3.new(20, 3, 56)
+local target = Vector3.new(0, 3, 66) -- spawn (disabled trail)
 local function tick()
   local char = player.Character
   local hrp = char and char:FindFirstChild("HumanoidRootPart")

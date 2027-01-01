@@ -1,9 +1,4 @@
-e at the bottom covers
-	-- that case, so only refresh here if they exist yet.
-	if refreshHUD then refreshHUD() end
-	if rebuildJobs then rebuildJobs() end
-	if rebuildShop then rebuildShop() end
-	-- Ask for state immediately (the server's first send may have
+st send may have
 	-- raced past our OnClientEvent connect), then keep asking every
 	-- few seconds until a jobs list actually lands. Stops for good
 	-- once it does -- normal play never fires this again.
@@ -138,7 +133,7 @@ local TUTORIAL = {
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
-	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, board shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
+	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
 }
 
@@ -170,7 +165,7 @@ local function refreshTutorial()
 	if tutorialStep == 6 and tutorialJobFinished then
 		tutorialDone = true
 		tutPanel.Visible = false
-		showToast("Nice work -- back at the hub, take another from the board.")
+		showToast("Nice work -- back at the hub, tap TAKE A JOB for another.")
 		return
 	end
 	tutPanel.Visible = true
@@ -713,7 +708,7 @@ function refreshHUD()
 end
 
 ----------------------------------------------------------------------
--- Job board + shop lists (rebuilt when their inputs change)
+-- TAKE A JOB + shop lists (rebuilt when their inputs change)
 ----------------------------------------------------------------------
 
 local jobsSignature, shopSignature = nil, nil
@@ -2306,6 +2301,13 @@ end
 -- v7 markers + sprint.
 -- Marker: project the target to screen; off-screen (or behind the
 -- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) + BOARD (green). On site: NO distance
+-- At the hub: SHOP (cyan) only. On site: NO distance
 -- marker at all (the old gold JOB pill pointed back at the entry
--- sign); the che
+-- sign); the chevron trail + objective aim at the nearest
+-- unfinished wash surface instead. Sprint: Shift, as v5.
+----------------------------------------------------------------------
+
+do
+	local function hrp()
+		local char = player.Character
+		return char and

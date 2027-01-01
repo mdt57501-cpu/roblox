@@ -880,7 +880,11 @@ local function buildPlot(idx)
 	ball(plot.factoryGroup,"FactoryKnob",0.8,ox-3.6,5.4,-36.6,PAL.sunny,Enum.Material.Metal)
 	awning(plot.factoryGroup,ox,12.4,-35.8,15,PAL.purple,PAL.white,0)
 	for _,dx in ipairs({-20,20}) do lantern(plot.factoryGroup,ox+dx,0,-34.5,PAL.sunny) end
-	-- soap press (core verb, modeled)
+	-- soap press (core verb, modeled). Hero-prop ref exists (Matthew
+	-- top-4 only, 01-soap-press-ref.png; no new batch): hand-crank press,
+	-- bubble pink/aqua/lemon painted metal, crank wheel player-right,
+	-- mold tray + glossy bars, no baked text. Part-built press below is
+	-- the fallback until a generated mesh is wired by the coordinator.
 	local press = Instance.new("Model"); press.Name="SoapPress"; press.Parent=folder; plot.pressGroup = press
 	box(press,"PressBase",11,2,11,ox,1,-8,PAL.navy,Enum.Material.DiamondPlate,{collide=true,action="press"})
 	box(press,"PressColumnL",1.8,11,1.8,ox-4.4,7.5,-8,PAL.coral,Enum.Material.Metal,{collide=true,action="press"})
@@ -994,8 +998,10 @@ local function buildPlot(idx)
 		local pp = padPos[st.id]
 		local pad = cyl(folder,"BuyPad_"..st.id,3.3,0.55,ox+pp[1],0.55,pp[2],PAL.sunny,Enum.Material.SmoothPlastic,{roll=0,collide=false,action="buy",station=st.id})
 		local ring=cyl(folder,"BuyPadRing",3.9,0.35,ox+pp[1],0.4,pp[2],PAL.coral,Enum.Material.SmoothPlastic,{roll=0})
-		local psign=sign(folder,st.name.."  $"..st.cost,12,2.2,ox+pp[1],5.6,pp[2],PAL.navy,PAL.white)
-		local post=cyl(folder,"PadPost",0.3,5,ox+pp[1]-6.8,2.5,pp[2],PAL.dark,Enum.Material.Metal,{roll=0})
+		-- two-line pad sign (name / price) reads from the gate; post sits
+		-- under the sign span (was past its edge: floating-sign look)
+		local psign=sign(folder,st.name.."\n$"..st.cost,12,3.2,ox+pp[1],6.0,pp[2],PAL.navy,PAL.white)
+		local post=cyl(folder,"PadPost",0.3,5,ox+pp[1]-5.2,2.5,pp[2],PAL.dark,Enum.Material.Metal,{roll=0})
 		plot.padDecor = plot.padDecor or {}; plot.padDecor[st.id]={ring,psign,post}
 		plot.pads[st.id] = pad
 		local pr = prompt(pad, "Buy "..st.name.." $"..st.cost, 0.45)
@@ -1178,13 +1184,13 @@ end
 	-- jobs forever. On failure send a minimal jobs/state payload
 	-- (unless a full state landed in the last 30s, so a transient
 	-- error never clobbers a good HUD); next broadcast self-heals.
-	local lastWarnAt, lastOkAt = 0, {}
+	local fallbackNoted, lastOkAt = false, {}
 	return function(player)
 		local ok, err = pcall(impl, player)
 		if ok then lastOkAt[player] = os.clock(); return end
-		if os.clock() - lastWarnAt > 10 then
-			lastWarnAt = os.clock()
-			warn("[state-safety] SoapTycoon sendState failed, minimal state fallback: " .. tostring(err))
+		if not fallbackNoted then -- info once per session, never warn-spam
+			fallbackNoted = true
+			print("[state-safety] SoapTycoon sendState fallback (once/session): " .. tostring(err))
 		end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
@@ -1460,28 +1466,18 @@ task.spawn(function()
 			local wst = plot.owner and data[plot.owner]
 			local anchors = {}
 			if wst then
-				local cand = { {"press",5.5,-8}, {"conveyor",6,14}, {"mixer",-24,-11},
-					{"mold",24,-11}, {"pack",-24,-28}, {"store",8,27}, {"scent",-24,14} }
+				-- {station, anchorX, anchorZ, faceX, faceZ}: worker FACES the
+				-- station it works (built facing +Z; rig rotated per anchor)
+				local cand = { {"press",5.5,-8,0,-8}, {"conveyor",6,14,0,14},
+					{"mixer",-24,-11,-24,-18}, {"mold",24,-11,24,-18},
+					{"pack",-24,-28,-24,-34}, {"store",8,27,0,32},
+					{"scent",-24,14,-24,8} }
 				for _,c in ipairs(cand) do if wst.owned[c[1]] then anchors[#anchors+1]=c end end
-				if #anchors == 0 then anchors = { {"conveyor",6,14} } end
+				if #anchors == 0 then anchors = { {"conveyor",6,14,0,14} } end
 			end
 			for wi,m in ipairs(plot.workerModels) do
 				local ph = m:GetAttribute("Phase") or 0
 				local a = anchors[((wi-1) % math.max(#anchors,1)) + 1]
 				if a and wst and wst.workers >= wi then
 					local ax, az = plot.ox + a[2] + math.floor((wi-1)/math.max(#anchors,1))*3, a[3]
-					local chop = math.sin(os.clock()*4.2+ph) -- arm verb cycle
-					local bob = math.abs(math.sin(os.clock()*4.2+ph))*0.12
-					for _,d in ipairs(m:GetChildren()) do
-						if d:IsA("BasePart") and d.Transparency < 1 then
-							if d:GetAttribute("OffX")==nil then
-								-- offsets from build row (ox-14+wi*6, -16)
-								d:SetAttribute("OffX", d.Position.X - (plot.ox-14+wi*6))
-								d:SetAttribute("OffY", d.Position.Y)
-								d:SetAttribute("OffZ", d.Position.Z - (-16))
-							end
-							local ay = 0
-							if d.Name=="ArmR" or d.Name=="HandR" then ay = chop*0.55
-							elseif d.Name=="ArmL" or d.Name=="HandL" then ay = -chop*0.35 end
-							d.Position = Vector3.new(ax + d:GetAttribute("OffX"),
-		
+					local chop = math.sin(os.clock()*4.2+ph) 

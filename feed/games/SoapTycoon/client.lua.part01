@@ -1,4 +1,6 @@
-.Name = "MuseIcon_" .. names[1]
+ = true
+		local img = Instance.new("ImageLabel")
+		img.Name = "MuseIcon_" .. names[1]
 		img.AnchorPoint = Vector2.new(0, 0.5)
 		img.Position = UDim2.new(0, 3, 0.5, 0)
 		img.Size = UDim2.fromOffset(38, 38)
@@ -15,6 +17,7 @@
 				img.Size = UDim2.fromOffset(sz, sz)
 			end
 			local tex = textureFor(names)
+			if not tex then noteFallback(names[1]) end
 			img.Visible = tex ~= nil
 			if tex then img.Image = tex end
 			-- shift centred text right of the icon only while it shows;

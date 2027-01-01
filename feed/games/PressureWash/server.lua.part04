@@ -1,38 +1,4 @@
-[4]
-    for i = 0, 5 do
-      local ang = i / 6 * math.pi * 2
-      P(m, Vector3.new(br * 1.15, br * 1.7, br * 0.62),
-        CFrame.new(bx + math.cos(ang) * br * 0.42, by, bz + math.sin(ang) * br * 0.42)
-          * CFrame.Angles(0, -ang, 0),
-        cols[(i + bi) % 6 + 1], Enum.Material.Fabric,
-        { name = "Deep5Balloon", shape = Enum.PartType.Ball, query = false })
-    end
-    box(m, bx, by - br * 1.25, bz, 4.6, 3.6, 4.6, C.woodDark, Enum.Material.Wood, 0,
-      { name = "Deep5Basket", query = false, shadow = true })
-    for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-      local top = Vector3.new(bx + sx * br * 0.5, by - br * 0.55, bz + sz * br * 0.5)
-      local bot = Vector3.new(bx + sx * 2.1, by - br * 1.25 + 1.8, bz + sz * 2.1)
-      P(m, Vector3.new(0.22, 0.22, (bot - top).Magnitude),
-        CFrame.lookAt((top + bot) / 2, bot), C.woodDark, Enum.Material.Wood,
-        { name = "Deep5BalloonRope", query = false })
-    end end
-  end
-end
-
-
--- DEEP6 detail loop L1: spawn critique (deep5 render) = foreground
--- cluttered, board at frame edge, no readable demo of the verb.
--- Adds a modeled BEFORE/AFTER demo bay on the LEFT lane edge (never
--- in the walk lane), nozzle rack, hose reel, gauge, mist rainbow,
--- and flat lane dots spawn->board. Visual only; masses collide.
-function CONFIG.buildDeep6(hub)
-  local m = model(hub, "Deep6")
-  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
-    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
-    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
-  local teal = Color3.fromRGB(0,190,200)
-  -- demo wall at (-34,42), face toward spawn (south-east read)
-  local wx, wz = -22, 34 -- LOOP3 -- LOOP2: in spawn FOV (was -34,42 off-frame)
+LOOP2: in spawn FOV (was -34,42 off-frame)
   box(m, wx, 0.5, wz, 22, 1, 3, C.concrete, Enum.Material.Concrete, 0,
     { name = "Deep6DemoBase", collide = true, shadow = true, tex = "concrete" })
   box(m, wx - 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(96,74,52),
@@ -416,13 +382,13 @@ function CONFIG.buildSpawnDensity(hub)
 			{ name = "WashBaySignHanger", query = false })
 	end
 	box(m, bx, 4.2, bz - 6.4, 16, 8.4, 0.5, Color3.fromRGB(196, 188, 172),
-		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true })
+		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
 	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(104, 88, 62),
 		Enum.Material.Ground, 0, { name = "WashBayDirtHalf", query = false })
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false })
 	box(m, bx, 0.16, bz, 17, 0.32, 13, Color3.fromRGB(170, 174, 180),
-		Enum.Material.Concrete, 0, { name = "WashBaySlab", collide = true })
+		Enum.Material.Concrete, 0, { name = "WashBaySlab", collide = true, tex = "concrete", texFaces = "Top" })
 	box(m, bx, 0.38, bz + 3.5, 12, 0.1, 1.2, C.black, Enum.Material.Metal, 0,
 		{ name = "WashBayDrain", query = false })
 	CONFIG.v9WasherUnit(m, CFrame.new(bx - 5.5, 0.32, bz + 2.5)
@@ -519,7 +485,7 @@ local function buildHub()
 	-- pw-fix4 declutter (Bobby: overlapping BEFORE/AFTER / NOZZLE
 	-- RAINBOW / TANKS / FOAM LAB / WASH CREW signs, mini toy trucks,
 	-- clutter): market stalls + Deep3/5/6/7 sign/prop waves OFF.
-	-- Kept: shop, job board, wash bay (in buildSpawnDensity, thinned
+	-- Kept: shop, plaza, wash bay (in buildSpawnDensity, thinned
 	-- to aprons+wash bay), parking + full-size decorative truck,
 	-- paths, HubDetailWave spaced landscaping, facade articulation.
 	-- One sign per building; spawn view clear. Builders stay defined
@@ -564,24 +530,24 @@ local function buildHub()
 		end
 	end
 	-- DETAIL R1 (2026-12-31): spawn foreground was flat lawn. Paved
-	-- entry walk spawn->board, flower beds, lamps, welcome sign,
+	-- entry walk spawn->hub path junction, flower beds, lamps,
 	-- nozzle pedestal row so the verb reads before the first job.
 	do
 		local entry = model(hub, "EntryWalk")
 		for i = 0, 6 do
 			local t = i / 6
-			local px, pz = 0 + 15 * t, 64 - 10 * t
+			local px, pz = 0 + 10 * t, 64 - 14 * t
 			box(entry, px, 0.22, pz, 8, 0.3, 3.6, Color3.fromRGB(196, 188, 172),
-				Enum.Material.Concrete, -34, { name = "EntrySlab", collide = true })
+				Enum.Material.Concrete, -36, { name = "EntrySlab", collide = true, tex = "concrete", texFaces = "Top" })
 			box(entry, px, 0.4, pz, 8, 0.08, 0.5, C.concreteDark,
-				Enum.Material.Concrete, -34, { query = false })
+				Enum.Material.Concrete, -36, { query = false })
 		end
 		for _, side in ipairs({ -1, 1 }) do
 			for i = 0, 4 do
 				local t = i / 4
-				local px, pz = 15 * t + side * 7, 64 - 10 * t + side * 5
+				local px, pz = 10 * t + side * 7, 64 - 14 * t + side * 5
 				box(entry, px, 0.35, pz, 6, 0.7, 3.4, Color3.fromRGB(92, 66, 44),
-					Enum.Material.Ground, -34, { name = "EntryBed", collide = true })
+					Enum.Material.Ground, -36, { name = "EntryBed", collide = true })
 				if i % 2 == 0 then makeBush(entry, px, pz, 0.75) end
 			end
 		end
@@ -590,7 +556,7 @@ local function buildHub()
 		-- pw-fix4: PRESSURE PRO entry sign REMOVED (duplicated the plaza title sign behind spawn)
 	-- ROUND 7 detail wave 1 (spawn read: entry slabs floated on
 		-- lawn, no arrival focal point): flat spawn medallion rings +
-		-- brass guide discs along the walk edge toward the board.
+		-- brass guide discs along the walk edge toward the plaza.
 		-- Flat/query-off: walk-over, never blocks the START HERE path.
 		for _, ring in ipairs({ { 11, Color3.fromRGB(196, 188, 172) },
 			{ 8.4, Color3.fromRGB(120, 140, 128) }, { 5.6, Color3.fromRGB(212, 172, 84) } }) do
@@ -602,14 +568,14 @@ local function buildHub()
 		for i = 0, 6 do
 			local t = i / 6
 			P(entry, Vector3.new(0.14, 1.25, 1.25), -- wave 2: discs read too small in render
-				CFrame.new(15 * t + 2.6, 0.56, 64 - 10 * t + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+				CFrame.new(10 * t + 2.6, 0.56, 64 - 14 * t + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
 				Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
 				{ name = "GuideDisc", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
 		end
 		-- ROUND 7 detail wave 2 (render critique: guide discs lost,
-		-- board approach had no human focal point): lantern posts
-		-- flanking the walk (off-lane, query-off) + crew NPC at board
-		-- (cast/pose below) explaining contracts/co-op/truck.
+		-- plaza approach had no human focal point): lantern posts
+		-- flanking the walk (off-lane, query-off) + crew NPC on the
+		-- plaza (cast/pose below) explaining contracts/co-op/truck.
 		for _, lp in ipairs({ { -7, 60 }, { 23, 47 } }) do
 			P(entry, Vector3.new(0.42, 7.6, 0.42), CFrame.new(lp[1], 3.8, lp[2]),
 				C.woodDark, Enum.Material.Wood, { name = "EntryLanternPost", shape = Enum.PartType.Cylinder, query = false, shadow = true })
@@ -625,7 +591,7 @@ local function buildHub()
 	-- DETAIL R3: benches + planters flanking the entry walk
 	for _, b in ipairs({ { -14, 52 }, { 34, 52 } }) do
 		box(hub, b[1], 1.5, b[2], 8, 0.4, 2.2, C.wood, Enum.Material.WoodPlanks, 0,
-			{ name = "EntryBench", collide = true, shadow = true })
+			{ name = "EntryBench", collide = true, shadow = true, tex = "wood", texFaces = "Top,Back" })
 		box(hub, b[1], 2.9, b[2] + 1.1, 8, 1.6, 0.35, C.wood, Enum.Material.WoodPlanks, 0,
 			{ query = false })
 		for _, sx in ipairs({ -1, 1 }) do
@@ -636,7 +602,7 @@ local function buildHub()
 	-- DETAIL D2 (round 2): spawn-eye midground was flat lawn between
 	-- the signs. Ground-level dressing in the actual first view:
 	-- reflective puddles, a hose reel + coiled hose, crates, a small
-	-- tree framing the board, drain grates on the path edge.
+	-- tree framing the plaza, drain grates on the path edge.
 	do
 		local fg = model(hub, "SpawnForeground")
 		for _, pud in ipairs({ { -11, 33, 4.2 }, { 22, 34, 5.5 }, { -24, 52, 6 } }) do
@@ -660,8 +626,8 @@ local function buildHub()
 					* CFrame.Angles(0, math.rad(12 * math.cos(i * 1.4)), 0),
 				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, { name = "HoseTail", shape = Enum.PartType.Cylinder, query = false })
 		end
-		box(fg, -28, 1.4, 40, 3.6, 2.8, 3.6, C.wood, Enum.Material.WoodPlanks, 14, { name = "SpawnCrate", collide = true, shadow = true })
-		box(fg, -27.2, 3.9, 40.4, 2.8, 2.2, 2.8, C.wood, Enum.Material.WoodPlanks, -9, { name = "SpawnCrate", collide = true, shadow = true })
+		box(fg, -28, 1.4, 40, 3.6, 2.8, 3.6, C.wood, Enum.Material.WoodPlanks, 14, { name = "SpawnCrate", collide = true, shadow = true, tex = "wood", texFaces = "Back,Front,Left,Right" })
+		box(fg, -27.2, 3.9, 40.4, 2.8, 2.2, 2.8, C.wood, Enum.Material.WoodPlanks, -9, { name = "SpawnCrate", collide = true, shadow = true, tex = "wood", texFaces = "Back,Front,Left,Right" })
 		P(fg, Vector3.new(1.6, 2.3, 1.6), CFrame.new(-24.5, 1.15, 43),
 			Color3.fromRGB(220, 70, 60), Enum.Material.Plastic, { name = "SpawnBucket", mesh = "cone", collide = true, shadow = true })
 		makeTree(fg, 36, 30, 0.95, false)
@@ -674,11 +640,8 @@ local function buildHub()
 			end
 		end
 	end
-	-- hub interactables (owner=nil prompts): board / shop / truck yard
-	addPrompt(promptAnchor(hub, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z, "JobBoardPrompt"),
-		"Open job board", "Take a job -- we send you to your site", function(player)
-			R.OpenPanel:FireClient(player, "jobs")
-		end, 0.45)
+	-- hub interactables (owner=nil prompts): shop / truck yard.
+	-- No physical job board (Bobby 2027-01-01): TAKE A JOB tab only.
 	addPrompt(promptAnchor(hub, 0, 3, -12, "ShopPrompt"),
 		"Open shop", "Upgrades", function(player)
 			R.OpenPanel:FireClient(player, "shop")
@@ -746,7 +709,7 @@ for _, step in ipairs({
 	{ "buildHub", buildHub },
 	{ "setupLighting", setupLighting },
 	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, -44, 30) end }, -- hub-compact: trophies beside spawn, -- round 8
-	{ "buildWorkLight board", function() CONFIG.buildWorkLight(worldRoot, 17, 58, 180) end },
+	{ "buildWorkLight plaza", function() CONFIG.buildWorkLight(worldRoot, 17, 58, 180) end },
 	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 0, -12, 0) end },
 	{ "applySeasonal", function() CONFIG.applySeasonal() end }, -- round 7: OFF default
 	{ "pollEnv", function() CONFIG.pollEnv(0) end }, -- round 8: OFF = base lighting
@@ -866,8 +829,8 @@ local function buildQuickCarDetail()
 		box(q, cp[1], 0.12, cp[2], 1.7, 0.24, 1.7, Color3.fromRGB(240, 110, 40), Enum.Material.Plastic)
 	end
 	box(q, 66.5, 1.6, -36.5, 2.6, 2.6, 3.6, Color3.fromRGB(52, 92, 140), Enum.Material.Metal, 0,
-		{ name = "DetailCart", collide = true, shadow = true })
-	box(q, 66.5, 3.05, -36.5, 2.9, 0.3, 3.9, C.woodDark, Enum.Material.Wood, 0, { name = "DetailCartTop" })
+		{ name = "DetailCart", collide = true, shadow = true, tex = "metal", texFaces = "Back,Front,Left,Right" })
+	box(q, 66.5, 3.05, -36.5, 2.9, 0.3, 3.9, C.woodDark, Enum.Material.Wood, 0, { name = "DetailCartTop", tex = "wood", texFaces = "Top" })
 	for i = 0, 2 do
 		P(q, Vector3.new(0.55, 1.1, 0.55), CFrame.new(65.9 + i * 0.7, 3.75, -37.4) * CFrame.Angles(0, 0, math.rad(90)),
 			({ Color3.fromRGB(240, 160, 60), Color3.fromRGB(90, 200, 120), Color3.fromRGB(120, 200, 240) })[i + 1],
@@ -1547,4 +1510,26 @@ local JOB_DEFS = {
 			S("Extras", { 151, 1.2, 22.6 }, 12, 1.4, "north", W.backWall, 1.3),
 			-- v9 conservatory floor + carriage bay floor (interiors)
 			S("Extras", { 163, 0.95, 82 }, 13.5, 11.5, "up", W.patio, 1.9),
-			S
+			S("Extras", { 110, 0.72, 50 }, 11.5, 11.5, "up", W.drive, 1.9),
+			-- roof slopes + gables + garage roof (estate scaffold roof prompt)
+			S("Roofline", { 150, 25.8, 52.1 }, 38, 12, "up", W.roof, 2.25, { deg = -28.5, upZ = 1 }),
+			S("Roofline", { 150, 25.8, 67.9 }, 38, 12, "up", W.roof, 2.25, { deg = 28.5, upZ = -1 }),
+			S("Roofline", { 170.3, 22.8, 60 }, 17, 3.6, "east", W.upper, 1.8),
+			S("Roofline", { 129.7, 22.8, 60 }, 17, 3.6, "west", W.upper, 1.8),
+			S("Sides", { 121.5, 12.05, 59 }, 16, 24, "up", W.roof, 2.25),
+		} },
+	{ id = "storefront_plaza", tier = "big", name = "Maple Mart Plaza", level = 9, pay = 7200, gearFactor = 1.28,
+		sizeLabel = "Plaza", signPos = { 126, -18 }, signYaw = 180,
+		bonusText = "Manager bonus: get the Extras (dumpsters, crates, cart corral, menu board, fascia, stockroom bay) 80% clean for +15% pay!",
+		surfaces = {
+			S("Front", { 152, 6, -43.6 }, 40, 10, "south", W.garageDoor, 2.25),
+			S("Front", { 152, 0.36, -28 }, 57, 27, "up", W.drive, 2.25),
+			S("Front", { 152, 11.65, -41.2 }, 42, 4.6, "up", W.upper, 1.9),
+			S("Sides", { 174.3, 7, -58 }, 26, 12, "east", W.sideWall, 2.25),
+			S("Sides", { 129.7, 7, -58 }, 26, 12, "west", W.sideWall, 2.25),
+			S("Sides", { 181, 0.42, -56 }, 11.5, 42, "up", W.drive, 2.25),
+			S("Sides", { 125, 0.46, -56 }, 13.5, 18.5, "up", W.drive, 2.25),
+			S("Backyard", { 152, 7, -72.3 }, 40, 12, "north", W.backWall, 2.25),
+			S("Backyard", { 152, 0.42, -78 }, 57, 11.5, "up", W.flat, 2.25),
+			S("Backyard", { 140, 5.6, -72.6 }, 6.6, 7.2, "north", W.garageDoor, 1.7),
+	

@@ -263,7 +263,7 @@ end
 local objectiveLabel = make("TextLabel", { Name = "Objective",
 	Position = UDim2.new(0.14, 0, 0, 172), Size = UDim2.new(0.72, 0, 0, 44), -- spawn-fix scale width
 	BackgroundTransparency = 1,
-	Text = "START: TAKE A JOB (left) or hold E at the JOB BOARD ahead - take a QUICK job",
+	Text = "START: open TAKE A JOB (left) - take a QUICK job",
 	TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 17,
 	TextWrapped = true, BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25,
 	Visible = false }, root) -- WorkerC: text source for tutorial card; not a second panel
@@ -930,14 +930,14 @@ local function renderState()
 		local sj = (function() for _, j in ipairs(state.jobs or {}) do
 			if j.savedPct then return j end end end)()
 		objectiveLabel.Text = string.format(
-			"RESUME: %s is saved at %.0f%% - JOBS / board to jump back in",
+			"RESUME: %s is saved at %.0f%% - TAKE A JOB to jump back in",
 			sj.name, sj.savedPct)
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
-		objectiveLabel.Text = "START: take a QUICK job at the board ahead (hold E / TAKE A JOB) - ~5 min, pays for your first upgrade"
+		objectiveLabel.Text = "START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade"
 	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price
-		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then take the next job at the board"
+		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one"
 	else
-		objectiveLabel.Text = "Take a QUICK job at the board ahead (hold E / TAKE A JOB) - SHOP for gear - truck is just for fun"
+		objectiveLabel.Text = "Open TAKE A JOB for a QUICK job - SHOP for gear - truck is just for fun"
 	end
 	jobCard.Visible = onSite
 	loadCard.Visible = onSite -- WorkerC: meter only where scooping happens
@@ -1924,10 +1924,7 @@ local function updateMarker()
 			target = Vector3.new(best.x, 0, best.z)
 			label = "SNOW"
 		end
-	elseif state.hubPos then
-		target = Vector3.new(state.hubPos.x, 0, state.hubPos.z)
-		label = "JOBS BOARD"
-	end
+	end -- hub: no marker (jobs are in the TAKE A JOB tab)
 	if not target then marker.Text = "" return end
 	local dist = math.floor((Vector3.new(origin.X, 0, origin.Z) - target).Magnitude)
 	marker.Text = dist > 26 and (label .. "  " .. dist .. " studs") or ""
@@ -2176,4 +2173,7 @@ do
 	end
 	local pendingLabel = Instance.new("TextLabel")
 	pendingLabel.Size = UDim2.new(1, -28, 0, 30)
-	pendingLabel.Position = UDim2
+	pendingLabel.Position = UDim2.new(0, 14, 1, -78)
+	pendingLabel.BackgroundTransparency = 1
+	pendingLabel.Text = ""
+	pendingLabel.TextColor3 = Color3.fromRGB(232, 196, 12

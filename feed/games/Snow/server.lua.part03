@@ -1,9 +1,4 @@
-ubbleLabel = bubbleLabel,
-		root = CFrame.new(OFF.x, 0, OFF.z) * base, scale = sc }
-	npc.allParts = {}
-	for _, child in ipairs(m:GetChildren()) do
-		if child:IsA("BasePart") then
-			npc.allParts[#npc.allParts + 1] =
+ =
 				{ part = child, localCF = npc.root:Inverse() * child.CFrame }
 		end
 	end
@@ -246,7 +241,7 @@ local function finishJob(player)
 	if os.clock() - (d.lastFinish or 0) < 0.3 then return end
 	d.lastFinish = os.clock()
 	if not d.job then
-		toastThrottled(player, "nojob", "No active job - take one at the board (hold E / TAKE A JOB).", 3)
+		toastThrottled(player, "nojob", "No active job - open TAKE A JOB to pick one.", 3)
 		return
 	end
 	local job = d.job
@@ -326,7 +321,7 @@ local function finishJob(player)
 		d.coins += rankInfo[2]
 		task.delay(1.2, function()
 			if playerData[player] == d then
-				toast(player, string.format("RANK UP: %s! +%d bonus coins. Next rank is on the crew board by the job board.",
+				toast(player, string.format("RANK UP: %s! +%d bonus coins. Crew ranks live in WORKERS.",
 					rankInfo[1], rankInfo[2]))
 			end
 		end)
@@ -393,7 +388,7 @@ local function takeJob(player, jobId, fromQueue)
 	if not fromQueue and os.clock() - (d.lastTake or 0) < 0.45 then return end -- spam guard
 	d.lastTake = os.clock()
 	if not def then
-		toastThrottled(player, "badjob", "That job is not on the board any more - reopen JOBS.", 3)
+		toastThrottled(player, "badjob", "That job is not available any more - reopen TAKE A JOB.", 3)
 		return
 	end
 	if d.job then
@@ -1192,11 +1187,11 @@ local function onPlayerJoined(player)
 		local d = playerData[player]
 		if d and d.savedJob and JOB_BY_ID[d.savedJob.id] then
 			toast(player, string.format(
-				"Saved job waiting: %s at %.0f%% - take it from the board (hold E / TAKE A JOB) to resume your site.",
+				"Saved job waiting: %s at %.0f%% - resume it from TAKE A JOB.",
 				JOB_BY_ID[d.savedJob.id].name, d.savedJob.pct or 0))
 		else
-			toast(player, "Welcome to Snow Shovel. Take a QUICK job at the board ahead "
-				.. "(hold E / TAKE A JOB) - left mouse hold+drag scoops, release throws.")
+			toast(player, "Welcome to Snow Shovel. Open TAKE A JOB for a QUICK job "
+				.. "- left mouse hold+drag scoops, release throws.")
 		end
 	end)
 end
@@ -1580,27 +1575,7 @@ end)()
 			part("WC_SaltBinLid", Vector3.new(2.7, 0.35, 2.7), CFrame.new(bx, 2.15, 70), SNOW, Enum.Material.Snow)
 			part("WC_SaltBinStripe", Vector3.new(2.45, 0.45, 2.45), CFrame.new(bx, 1.45, 70), GOLD, Enum.Material.SmoothPlastic)
 		end
-		-- wave 2: banner poles flanking the job board (20,56) + lantern trim
-		for _, bx in ipairs({ 7.5, 32.5 }) do
-			part("WC_BannerPole", Vector3.new(0.5, 15, 0.5), CFrame.new(bx, 7.5, 54), WOOD, Enum.Material.Wood)
-			part("WC_BannerBall", Vector3.new(1.0, 1.0, 1.0), CFrame.new(bx, 15.4, 54), GOLD, Enum.Material.Metal, "Ball")
-			for i = 0, 4 do
-				part("WC_BannerFlag", Vector3.new(1.5, 0.8, 0.14),
-					CFrame.new(bx, 13.6 - i * 1.05, 54.4),
-					({ CORAL, GOLD, TEAL, BLUE, Color3.fromRGB(255, 110, 180) })[i + 1],
-					Enum.Material.Fabric, "Wedge")
-			end
-			part("WC_BoardLantern", Vector3.new(1.1, 1.35, 1.1),
-				CFrame.new(bx, 5.6, 55.2), Color3.fromRGB(255, 214, 92), Enum.Material.Neon, "Ball")
-		end
-		-- modeled trim on board front face (never a blank navy slab)
-		part("WC_BoardTrimTop", Vector3.new(19.6, 0.55, 0.3), CFrame.new(20, 12.15, 56.45), GOLD, Enum.Material.Metal)
-		part("WC_BoardTrimBot", Vector3.new(19.6, 0.55, 0.3), CFrame.new(20, 5.05, 56.45), GOLD, Enum.Material.Metal)
-		for i = -4, 4 do
-			part("WC_BoardDiamond", Vector3.new(0.95, 0.95, 0.22),
-				CFrame.new(20 + i * 2.1, 5.85, 56.5) * CFrame.Angles(0, 0, math.pi / 4),
-				({ CORAL, GOLD, TEAL, BLUE })[1 + (i + 4) % 4], Enum.Material.SmoothPlastic)
-		end
+		-- (board banner poles/trim removed Jan 1 with the job board)
 		-- wave 3: pine ridge + cabins on the horizon (north/east/west)
 		local function pine(x, z, s, tint)
 			part("WC_PineTrunk", Vector3.new(0.9 * s, 3.4 * s, 0.9 * s), CFrame.new(x, 1.7 * s, z), WOOD, Enum.Material.Wood)
@@ -1917,4 +1892,52 @@ end)()
 		for _, p in ipairs(partsOf(root)) do
 			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
 		end
-	e
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		en

@@ -1,37 +1,3 @@
-ock
-		tipZ = -2.7 - barrelLen
-	end
-	-- THE origin: client stream + particles start exactly here
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "NozzleTip"
-	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
-	tipAtt.Parent = handle
-	local inletAtt = Instance.new("Attachment")
-	inletAtt.Name = "HoseInlet"
-	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
-	inletAtt.Parent = handle
-	if tier >= 2 then -- side pressure tanks appear from tier 2
-		for _, sx in ipairs({ -0.78, 0.78 }) do
-			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
-				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
-			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
-				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
-		end
-	end
-	if tier >= 4 then -- gold crown ring on the max pump
-		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
-			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
-	end
-	-- hose coil on the body grows/recolors with hose tier (the live
-	-- hose to the backpack tank is drawn client-side, sagging)
-	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
-		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
-	for i = 0, 1 + d.tiers.hose do
-		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
-			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),
 			hoseColors[d.tiers.hose], Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "HoseCoil")
 	end
 	if tier >= 1 then -- pressure gauge dial + needle
@@ -313,7 +279,7 @@ local function finishJob(player, auto)
 			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
 			saveData(m, false) -- bank pay + clear saved progress immediately
 			R.DirtClear:FireClient(m)
-			teleportPlayer(m, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			teleportPlayer(m, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 			local tipNote = tipMult > 1 and string.format(" (includes %d%% tip!)", math.floor((tipMult - 1) * 100)) or ""
 			if bonusDone then
 				tipNote ..= " Bonus earned: +15% pay!"
@@ -393,7 +359,7 @@ local function leaveJob(player)
 	if os.clock() - (d.lastLeaveAt or -99) < 0.8 then return end
 	d.lastLeaveAt = os.clock()
 	if not d.job then
-		toast(player, "You are already at the hub. Take a job from the board!")
+		toast(player, "You are already at the hub. Tap TAKE A JOB to pick work!")
 		return
 	end
 	local job = d.job
@@ -402,7 +368,7 @@ local function leaveJob(player)
 	if detached then
 		saveData(player, false)
 		R.DirtClear:FireClient(player)
-		teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 		toast(player, string.format("Left the co-op site %s at %.0f%% -- your partner keeps the site and its progress.", job.name, pct))
 		broadcastState()
 		return
@@ -412,9 +378,9 @@ local function leaveJob(player)
 	d.job = nil
 	d.jobId = nil
 	teardownInstance(job)
-	teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it from the board to resume your site.", job.name, pct))
+		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -630,7 +596,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	end
 	if d.job or job.tornDown or not CONFIG.coopIsMember(job, inv.from)
 		or #CONFIG.coopMemberList(job) >= CONFIG.Coop.MaxMembers then
-		toast(player, "That co-op site is no longer open -- take a job from the board instead.")
+		toast(player, "That co-op site is no longer open -- tap TAKE A JOB instead.")
 		sendState(player)
 		return
 	end
@@ -691,7 +657,7 @@ local function applySavedProgress(player, job)
 end
 
 -- On join do NOT teleport or auto-claim: the player stays at the hub
--- and the saved job waits on the board (savedPct) until TakeJob
+-- and the saved job waits in TAKE A JOB (savedPct) until TakeJob
 -- rebuilds their private site and applies the cleaned indices.
 local function notifySavedJob(player)
 	local d = playerData[player]
@@ -702,7 +668,7 @@ local function notifySavedJob(player)
 		and math.floor(#d.savedJob.cleaned / template.dirtTotal * 1000) / 10 or 0
 	task.delay(2, function()
 		if player.Parent and playerData[player] == d and not d.job then
-			toast(player, string.format("Saved job waiting: %s at %.0f%% - take it from the job board to resume your site.", template.name, pct))
+			toast(player, string.format("Saved job waiting: %s at %.0f%% - retake it in TAKE A JOB to resume your site.", template.name, pct))
 		end
 	end)
 end
@@ -730,7 +696,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	local template = type(jobId) == "string" and jobs[jobId] or nil
 	if not template then
-		toast(player, "That job isn't on the board anymore -- pick another one.")
+		toast(player, "That job isn't listed anymore -- pick another in TAKE A JOB.")
 		return
 	end
 	if d.level < template.level then
@@ -846,7 +812,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	if os.clock() - (d.lastFinishAt or -99) < 0.8 then return end
 	d.lastFinishAt = os.clock()
 	if not d.job then
-		toast(player, "You have no active job. Take one from the job board!")
+		toast(player, "You have no active job. Tap TAKE A JOB to pick one!")
 		return
 	end
 	finishJob(player, false)
@@ -1155,7 +1121,7 @@ task.spawn(function()
 				if d.job then
 					teleportPlayer(player, d.job.entryPos, d.job.lookPos)
 				else
-					teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 				end
 			end
 			if d and root and d.tank < tankMax(d) then
@@ -1202,7 +1168,7 @@ end)
 task.spawn(function()
 	while true do
 		task.wait(5)
-		broadcastState() -- keeps board/state fresh on clients
+		broadcastState() -- keeps job list/state fresh on clients
 	end
 end)
 
@@ -1243,7 +1209,7 @@ CONFIG._initPlayer = function(player)
 			if cd.job then
 				teleportPlayer(player, cd.job.entryPos, cd.job.lookPos)
 			else
-				teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+				teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 			end
 			giveTool(player)
 			sendState(player)
@@ -1253,7 +1219,7 @@ CONFIG._initPlayer = function(player)
 			-- spawned while the hub was still building). Put them at
 			-- the hub spawn properly instead of leaving them wherever
 			-- the raw SpawnLocation dropped them.
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 			giveTool(player)
 		end
 		notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
@@ -1854,7 +1820,7 @@ local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman
 	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
 local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
 	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local boardCrew = makePerson("BoardCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+local plazaCrew = makePerson("PlazaCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
 	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
 CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
@@ -1949,4 +1915,42 @@ spawnSiteHomeowner = function(instance)
 	local site = instance.template.site
 	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
 	local person = makePerson("Homeowner_" .. instance.id, look)
-	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos
+	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
+	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
+	instance.homeownerEntry = entry
+	table.insert(siteHomeowners, entry)
+	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
+	local hint = site.hint
+	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
+		"Talk", "Homeowner", function(player)
+			if toast then toast(player, hint) end
+		end)
+end
+
+-- Dog (animated with the walker)
+local dog = { parts = {} }
+do
+	local m = model(world, "NPC_Dog")
+	dog.model = m
+	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
+	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
+	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
+	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
+	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
+	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
+	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
+	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
+	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
+	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
+		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
+	end
+	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
+end
+
+-- Bike for the kid
+local bike = { parts = {} }
+do
+	local m = model(world, "NPC_Bike")
+	bike.model = m
+	local frameC = Color3.fromRGB(220, 60, 60)
+	for _, w in ip

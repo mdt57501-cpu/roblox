@@ -5,7 +5,7 @@
 	think it might be better to just send people to their own job sites";
 	hub err LARGE: "dont make the hub too small... better too big then
 	too small"). One generous company-yard hub (~520x420 at the origin:
-	shop, job-board plaza, truck yard, reserved future lots, park,
+	shop, plaza, truck yard, reserved future lots, park,
 	fountain plaza, wide streets) and NO town/job properties in it.
 	Taking a job builds that property ON DEMAND as a private site in a
 	slot thousands of studs away (16 base slots, auto-expanding to 32;
@@ -40,8 +40,7 @@
   StateUpdate(table)                              server -> client
 	    v5 fields plus location="hub"|"site",
 	    site={slot=number,jobId=string}|nil, hubPos={x,z};
-	    job.pos = site sign world pos on site else hub board pos;
-	    jobs[].pos = hub board pos; jobs[].savedPct on the saved row;
+	    job.pos = site sign world pos on site; jobs[].savedPct on the saved row;
 	    shopPos = hub shop; truck = your truck {x,z,driving,speed}
 	                             (site truck on site, hub truck at hub)
 	  SetSettings({volume,muted,particles,shake})     client -> server (round 3, persisted)
@@ -338,7 +337,6 @@ worldRoot.Parent = Workspace
 -- (and restore it after), so every model(world,...) in the reused v5
 -- builders lands inside the instance and dies with it on teardown.
 local world = worldRoot
-local HUB_BOARD_POS = { x = 17, z = 52 } -- job board on the hub plaza
 local HUB_SPAWN = Vector3.new(0, 3.2, 58)
 local HUB_TRUCK_POS = Vector3.new(34, 0, -22) -- parked prop by the shop
 local currentSiteOwner = nil -- player whose site is being built (prompt ownership)
@@ -597,7 +595,7 @@ function CONFIG.heroVerdict(root, requireMesh)
 	return false, "verdict error: " .. tostring(res)
 end
 
-CONFIG._heroVerdictCache = {} -- source name -> ok (warn once per blank model)
+CONFIG._heroVerdictCache = {} -- source name -> ok (print once per blank model, never orange warn)
 function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
@@ -619,14 +617,14 @@ function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 		for _, cand in ipairs(candidates) do
 			local src = cand.child
 			if CONFIG._heroVerdictCache[src.Name] == false then
-				-- known blank/gray: skip without re-cloning or re-warning
+				-- known blank/gray: skip without re-cloning or re-printing
 			else
 				pcall(function() src.Archivable = true end)
 				local c = src:Clone()
 				local pass, why = CONFIG.heroVerdict(c, requireMesh)
 				CONFIG._heroVerdictCache[src.Name] = pass
 				if pass then return c end
-				warn("[Muse PW] hero model " .. src.Name .. " rejected: " .. tostring(why)
+				print("[Muse PW] hero model " .. src.Name .. " rejected: " .. tostring(why)
 					.. " -- using detailed part-built fallback")
 				pcall(function() c:Destroy() end)
 				-- fall through: an older _vN may still be textured
@@ -671,11 +669,15 @@ function CONFIG.hideGeneratedPreviews()
 			return false
 		end
 		local movedN, keptN, quarN = 0, 0, 0
+		CONFIG._quarantineLogged = CONFIG._quarantineLogged or {}
 		local function quarantine(child, why)
 			child.Parent = hidden
 			quarN += 1
-			warn("[Muse PW] quarantined generated preview " .. child.Name
-				.. " to ServerStorage/MuseGeneratedHidden (" .. why .. ")")
+			if not CONFIG._quarantineLogged[child.Name] then -- print once per model name, no orange spam
+				CONFIG._quarantineLogged[child.Name] = true
+				print("[Muse PW] quarantined generated preview " .. child.Name
+					.. " to ServerStorage/MuseGeneratedHidden (" .. why .. ")")
+			end
 		end
 		-- blank guns in ReplicatedStorage would still be cloned by
 		-- the client as the held tool: quarantine failures, keep passes
@@ -1474,7 +1476,7 @@ end
 -- prompts still build headless, handlers just never fire there.
 -- Controls standard (Bobby): core verb = Left Mouse hold; every
 -- prompt = hold E (tap on mobile). Teleport prompts (climb, leave,
--- board/shop) hold longer so a stray tap never moves you.
+-- shop) hold longer so a stray tap never moves you.
 local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	local owner = currentSiteOwner -- site prompts belong to the site owner only
 	local pr = Instance.new("ProximityPrompt")
@@ -1501,7 +1503,7 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 					end
 				end
 				-- Round 4: while driving, only the truck's own prompt
-				-- works. Ladder/gate/board/leave prompts must never
+				-- works. Ladder/gate/leave prompts must never
 				-- teleport or tear down a site under a seated driver.
 				if truck.byPlayer[player]
 					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
@@ -1641,4 +1643,4 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	for _, sx in ipairs({ -1, 1 }) do
 		tp(Vector3.new(2.0, 2.6, 0.7), sx * 1.6, 4.6, 3.4, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
 			{ name = "CabSeatBack", query = false })
-		tp(Vector3.new(2.0, 0.6, 2.0), sx * 1.6, 3.4, 4.2, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
+		tp(Vecto

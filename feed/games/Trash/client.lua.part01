@@ -1,5 +1,4 @@
-	cap.Parent = card
-		local grad = Instance.new("UIGradient")
+ient")
 		grad.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(38, 56, 118)),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(24, 34, 74)),
@@ -399,12 +398,13 @@
 				end
 			end
 		end
-		-- Trail: hub = board; on site = nearest unfinished task
-		-- (carrying: nearest bin for that category; else nearest
-		-- trash). Never back to the board/entry from a job site.
+		-- Trail: on site = nearest unfinished task (carrying:
+		-- nearest bin for that category; else nearest trash).
+		-- Hub has NO trail target: jobs live in the TAKE A JOB
+		-- tab (Bobby Jan 1, physical board removed).
 		local showTrail = false
 		if hrp then
-			local target = CFG.board
+			local target = nil
 			if state and state.location == "site" and state.job then
 				target = nil
 				local bestD2 = nil
@@ -889,8 +889,8 @@
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				-- minimap goal: board at hub; nearest task on site
-				local gx, gz = CFG.board.X, CFG.board.Z
+				-- minimap goal: nearest task on site; none at hub
+				local gx, gz = hrp.Position.X, hrp.Position.Z
 				if state and state.location == "site" and state.job then
 					local bestD2 = nil
 					if state.carried and state.job.bins then
@@ -1243,12 +1243,12 @@ end)()
 	body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 	body.TextYAlignment = Enum.TextYAlignment.Top
 	body.Text = table.concat({
-		"1. Follow the GREEN arrows to the JOB BOARD.",
-		"2. TAKE A JOB first (right side / JOB BOARD), then LEFT-CLICK a piece of trash to grab it (click where",
+		"1. Open TAKE A JOB (right side) and pick a route.",
+		"2. Then LEFT-CLICK a piece of trash to grab it (click where",
 		"    your mouse points - the claw reaches it).",
 		"3. LEFT-CLICK the matching colour bin to sort it.",
 		"    Wrong bin = no pay. Golden trash = big bonus!",
-		"4. Hold E at signs / the crew truck cab.",
+		"4. Hold E at signs. Green arrows point at the nearest trash/bin.",
 		"5. Keys: J jobs, B shop, H this card, Shift sprint.",
 		"6. WORKERS (left rail) hires/manages crew: HIRE / ASSIGN /",
 		"    FIRE with the big clear buttons. Esc closes panels.",

@@ -1,7 +1,4 @@
-.new(0, 14, 1, -78)
-	pendingLabel.BackgroundTransparency = 1
-	pendingLabel.Text = ""
-	pendingLabel.TextColor3 = Color3.fromRGB(232, 196, 120)
+0)
 	pendingLabel.Font = Enum.Font.GothamBold
 	pendingLabel.TextSize = 15
 	pendingLabel.ZIndex = 11
@@ -565,9 +562,8 @@ end)
 	local CFG = {
 		kind = "snow", symbol = "❄",
 		accent = Color3.fromRGB(52, 160, 255),
-		title = "Take a job at the board",
+		title = "Take a job in TAKE A JOB",
 		hint = "Follow the gold trail - scroll in close for your shovel",
-		board = Vector3.new(20, 4, 56),
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -988,12 +984,12 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only: gated off on site, where the
-		-- WorkerE chevrons aim at the nearest uncleared snow; this
-		-- trail used to point back at the board from the job site)
+		-- No hub trail: jobs live in the TAKE A JOB tab (Bobby
+		-- Jan 1, board removed). WorkerE chevrons aim at the
+		-- nearest uncleared snow on site.
 		local showTrail = false
-		if hrp and not (state and state.location == "site") then
-			local target = CFG.board
+		if false and hrp then
+			local target = Vector3.new(0, 4, 66) -- spawn (dead block)
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
 				showTrail = true
@@ -1091,9 +1087,9 @@ end)()
 		objWork = "Clear",
 		careerName = "Snow career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",
-		landmarks = {"JobBoard", "Homeowner", "Shop"},
+		landmarks = {"Homeowner", "Shop"},
 		npcParts = {["Homeowner"] = true},
-		lines = {"Sven here. Snow's not going to shovel itself — grab a QUICK driveway off the board.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Sven here. Snow's not going to shovel itself — grab a QUICK driveway in TAKE A JOB.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1413,7 +1409,7 @@ end)()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (or hold E at the job board).",
+				note = "CONTRACTS only tracks work. To start, use TAKE A JOB.",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -1793,17 +1789,8 @@ end)()
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
+	local function boardPos() -- legacy name; hub has no trail target
+		return nil -- jobs are in the TAKE A JOB tab (board removed)
 	end
 	local function targetPos()
 		if CFG.kind == "soap" then
@@ -1968,4 +1955,20 @@ end)()
 					d.Visible = true
 					d.Position = plot(lm.pos)
 				else
-					d.Visible
+					d.Visible = false
+				end
+			end
+		end
+		-- hired helpers follow in formation (role = slot), bobbing walk
+		if hrp then
+			local slot = 0
+			for _, h in pairs(hired) do
+				slot += 1
+				if h.helper then
+					local side = (slot - 2) * 3.4
+					local back = 4.5 + (slot % 2) * 1.6
+					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
+					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
+					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
+						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
+					-

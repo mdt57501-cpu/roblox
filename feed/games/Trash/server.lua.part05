@@ -1,35 +1,4 @@
-if e.walk and type(e.walk) == "table" then
-			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
-			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
-		end
-		if e.model then moveInst(e.model, dx, dz) end
-	end
-	local function isHubNpc(e)
-		return not e.inst and not e.siteJob and not e.site and not e.owner
-	end
-	local function shiftNpcsInRect(list, rect, dx, dz)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				if e.walk and type(e.walk) == "table" and e.walk.ax then
-					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
-					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
-					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
-					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
-				end
-				local hx, hz = npcHome(e)
-				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
-			end
-		end
-	end
-	local function clampNpcs(list, rect)
-		for _, e in ipairs(list) do
-			if isHubNpc(e) then
-				-- clamp walker paths/patrols point by point
-				if e.path then
-					for i, v in ipairs(e.path) do
-						e.path[i] = Vector3.new(
-							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
-							math.clamp(v.Z, rect[2] + 6, rect[4] - 6))
+, rect[4] - 6))
 					end
 				end
 				if e.patrol then

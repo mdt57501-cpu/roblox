@@ -1,9 +1,4 @@
-etal)
-	for i = 0, 9 do
-		local lx = -36 + i * 8
-		box(st, 2.6, 2.6, 3, lx, 34.6, -D / 2 + 27, C.iron, Enum.Material.Metal)
-		ball(st, 1.7, 1.7, 0.7, lx, 34.6, -D / 2 + 28.7, pick({ Color3.fromRGB(240, 220, 170), C.tealMuted, C.amber }),
-			Enum.Material.Glass, { transp = 0.1 })
+ transp = 0.1 })
 	end
 	for i = 0, 4 do -- drum kit + mic stands silhouettes on deck
 		disc(st, 4.6 - i * 0.5, 1.6, -8 + i * 4.2, 6.2 + (i % 2), -D / 2 + 17, pick({ C.redMuted, C.blueMuted, C.cream }), Enum.Material.Metal)
@@ -853,7 +848,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 			table.insert(jobs, { id = def.id, title = def.title, sub = def.sub, tier = def.tier,
 				pay = def.pay, level = def.level, count = def.count, savedPct = savedPct,
 				bigFull = def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites,
-				pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } })
+				pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } })
 		end
 	end
 	local ups = {}
@@ -947,7 +942,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		location = d.site and "site" or "hub",
 		site = d.site and { slot = d.site.slot, jobId = d.site.def.id } or nil,
 		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
-		boardPos = { x = HUB_BOARD.x, z = HUB_BOARD.z }, shopPos = { x = HUB_SHOP.x, z = HUB_SHOP.z },
+		shopPos = { x = HUB_SHOP.x, z = HUB_SHOP.z },
 		jobs = jobs, upgrades = ups, job = job, carried = carried,
 		scanner = upVal(d, "scanner"), magnet = upVal(d, "magnet"), reach = upVal(d, "reach"),
 		walkSpeed = upVal(d, "boots") * (d.carried and (d.carried.heavy and upVal(d, "strength") or 0.94) or 1),
@@ -985,13 +980,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOB_DEFS) do rows[#rows+1] = { id = def.id, title = def.title, sub = def.sub, tier = def.tier, pay = def.pay, level = def.level, count = def.count, pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOB_DEFS) do rows[#rows+1] = { id = def.id, title = def.title, sub = def.sub, tier = def.tier, pay = def.pay, level = def.level, count = def.count, pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -1054,7 +1049,7 @@ hostSay = function(site, band)
 	end
 end
 local HUB_LINES = {
-	"Routes are posted - grab one at the board.",
+	"Routes are up - grab one in TAKE A JOB.",
 	"Sorting hall's open if you want to see the belt.",
 	"Dispatch office has today's route map up.",
 	"Accuracy pays. Wrong bins clang for a reason.",
@@ -1112,7 +1107,7 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	local d = playerData[player]
 	if not d then return end
 	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
-	if not d.site then toast(player, "Take a job from the JOB BOARD first, then click trash to grab it.") return end
+	if not d.site then toast(player, "Take a job from TAKE A JOB first, then click trash to grab it.") return end
 	if d.carried then toast(player, "Your claw is full - click a bin to sort it, or DROP it first.") return end
 	-- Round 4: a table hitPos with string/nil/NaN X,Z errored the handler
 	-- silently; validate finite numbers before any arithmetic.
@@ -1912,4 +1907,15 @@ task.spawn(function() -- worker passive net, 1/min, online only
 			for _, def in ipairs(WORKERS) do
 				local w = d.workers and d.workers[def.id]
 				if w and w.hired then total += workerNet(def, w.role) end
-	
+			end
+			if total > 0 then
+				d.coins += total
+				toast(player, string.format("Crew earned +%d (after wages).", total))
+				sendState(player)
+			end
+		end
+	end
+end)
+R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
+end
+R.BuyUpgrade.OnServerEvent:Co

@@ -1,4 +1,5 @@
- = true, shadow = true })
+.2, 112, 8.5, 0.5, 4.6, C.wood, Enum.Material.WoodPlanks, 18,
+		{ name = "WagonBed", collide = true, shadow = true })
 	for _, off in ipairs({ { -3.2, -2.0 }, { 3.2, -2.0 }, { -3.2, 2.0 }, { 3.2, 2.0 } }) do
 		P(m, Vector3.new(0.4, 3.4, 3.4),
 			CFrame.new(284 + off[1], 1.75, 112 + off[2]) * CFrame.Angles(0, math.rad(18), 0),
@@ -911,7 +912,7 @@ local function buildShop()
 		end
 	end
 	-- pw-fix4: WASH-RINSE-SHINE side sign removed (one sign per building)
-	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(38, 70, 112), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true })
+	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(38, 70, 112), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
 	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	-- striped awning over entrance, sloped, with support rods + front
 	-- bar (was a flat floating slab in Bobby's screenshot)
@@ -959,7 +960,7 @@ local function buildShop()
 			C.metal, Enum.Material.Metal, { name = "SignBrace", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- interior: counter, register, shelves with nozzle display models + price signs
-	box(shop, cx + 8, 2.2, cz - 6, 16, 3.4, 3, C.wood, Enum.Material.WoodPlanks, 0, { name = "Counter", collide = true, shadow = true })
+	box(shop, cx + 8, 2.2, cz - 6, 16, 3.4, 3, C.wood, Enum.Material.WoodPlanks, 0, { name = "Counter", collide = true, shadow = true, tex = "wood", texFaces = "Back,Top" })
 	box(shop, cx + 8, 4.05, cz - 6, 16.6, 0.35, 3.6, C.woodDark, Enum.Material.Wood, 0, { name = "CounterTop" })
 	box(shop, cx + 13, 5.0, cz - 6, 2.2, 1.6, 1.8, C.black, Enum.Material.SmoothPlastic, 0, { name = "Register" })
 	box(shop, cx + 13, 6.1, cz - 6.4, 2.0, 1.0, 0.2, Color3.fromRGB(120, 230, 160), Enum.Material.Neon, 0, { name = "RegisterScreen" })
@@ -998,7 +999,7 @@ local function buildShop()
 	for i = 0, 4 do
 		box(shop, cx - 16 + i * 8, 0.14, cz + 26, 0.5, 0.08, 13, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
 	end
-	box(shop, cx, 0.1, cz + 26, 44, 0.2, 15, C.asphalt, Enum.Material.Asphalt, 0, { name = "ShopLot", collide = true })
+	box(shop, cx, 0.1, cz + 26, 44, 0.2, 15, C.asphalt, Enum.Material.Asphalt, 0, { name = "ShopLot", collide = true, tex = "asphalt", texFaces = "Top" })
 	CONFIG.pointLight(box(shop, cx, 13, cz, 1, 0.5, 1, Color3.fromRGB(255, 244, 210), Enum.Material.Neon, 0, { name = "ShopLight" }), Color3.fromRGB(255, 240, 210), 1.8, 44)
 	buildShopInteriorV9(shop, cx, cz) -- v9 full interior detail
 end
@@ -1024,54 +1025,23 @@ local function buildSpawnPlaza()
 	spawn.Neutral = true
 	spawn.Parent = plaza
 	partCount += 1
-	sign(plaza, cx, 9, cz + 15, 26, 5, 0, "PRESSURE WASH SIMULATOR", "grab a job - hold click and aim to spray", Color3.fromRGB(0, 150, 200), C.white)
+	sign(plaza, cx, 9, cz + 15, 26, 5, 0, "PRESSURE WASH SIMULATOR", "tap TAKE A JOB - hold click and aim to spray", Color3.fromRGB(0, 150, 200), C.white)
 	box(plaza, cx - 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	box(plaza, cx + 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	-- pw-fix4: 3 tutorial billboards REMOVED from the spawn view
-	-- (JOB BOARD + shop sign carry the read; how-to is in the UI).
-	-- job board
-	local bx, bz = cx + 17, cz - 6
-	box(plaza, bx - 5, 3.5, bz, 0.6, 7, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	box(plaza, bx + 5, 3.5, bz, 0.6, 7, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	sign(plaza, bx, 6.9, bz, 12.5, 5.2, 180, "JOB BOARD", "JOBS button - or hold E here", Color3.fromRGB(20, 140, 90), C.white)
-	box(plaza, bx, 9.9, bz, 13.5, 0.5, 2.4, C.woodDark, Enum.Material.Wood, 0, { name = "BoardRoof", shadow = true })
-	-- round 3: pinned job cards + string lights so the board reads as
-	-- a working notice board from spawn, not a blank slab
-	for i = 0, 5 do
-		box(plaza, bx - 4.6 + (i % 3) * 4.6, 5.1 - math.floor(i / 3) * 1.9, bz + 0.42,
-			3.4, 1.5, 0.1, ({ Color3.fromRGB(250, 246, 232), Color3.fromRGB(214, 238, 220),
-				Color3.fromRGB(252, 232, 196) })[i % 3 + 1],
-			Enum.Material.SmoothPlastic, (i * 11) % 9 - 4, { name = "JobCardPin", query = false })
-		P(plaza, Vector3.new(0.32, 0.32, 0.32),
-			CFrame.new(bx - 4.6 + (i % 3) * 4.6, 5.75 - math.floor(i / 3) * 1.9, bz + 0.52),
-			C.red, Enum.Material.SmoothPlastic, { name = "CardPin", shape = Enum.PartType.Ball, query = false })
-		-- round 5: cards were blank white slabs at spawn; header
-		-- strip + printed lines so they read as job postings
-		local cardX = bx - 4.6 + (i % 3) * 4.6
-		local cardY = 5.1 - math.floor(i / 3) * 1.9
-		box(plaza, cardX, cardY + 0.52, bz + 0.48, 3.4, 0.42, 0.06,
-			({ Color3.fromRGB(36, 92, 160), Color3.fromRGB(46, 140, 90),
-				Color3.fromRGB(196, 120, 40) })[i % 3 + 1],
-			Enum.Material.SmoothPlastic, 0, { name = "JobCardHeader", query = false })
-		for ln = 0, 2 do
-			box(plaza, cardX - 0.25 + (ln % 2) * 0.3, cardY + 0.05 - ln * 0.34, bz + 0.48,
-				2.5 - ln * 0.45, 0.13, 0.06, Color3.fromRGB(96, 100, 108),
-				Enum.Material.SmoothPlastic, 0, { name = "JobCardLine", query = false })
-		end
+	-- pw-fix4: 3 tutorial billboards REMOVED from the spawn view.
+	-- 2027-01-01 (Bobby): physical JOB BOARD removed -- TAKE A JOB tab
+	-- is the only job picker. Its footprint is now an open plaza
+	-- medallion (flat inlay rings, walk-over) so spawn reads clean.
+	for _, ring in ipairs({ { 13, Color3.fromRGB(196, 188, 172) },
+		{ 10.2, Color3.fromRGB(120, 140, 128) }, { 7.4, Color3.fromRGB(212, 172, 84) } }) do
+		P(plaza, Vector3.new(0.14, ring[1], ring[1]),
+			CFrame.new(cx + 17, 0.32, cz - 6) * CFrame.Angles(0, 0, math.rad(90)),
+			ring[2], Enum.Material.Concrete,
+			{ name = "PlazaMedallion", shape = Enum.PartType.Cylinder, query = false })
 	end
-	for i = 0, 7 do
-		local awnC = (i % 2 == 0) and Color3.fromRGB(255, 92, 92) or C.white
-		box(plaza, bx - 6.1 + i * 1.75, 10.15, bz + 1.15, 1.75, 0.22, 3.1, awnC, Enum.Material.Fabric, 0,
-			{ name = "BoardAwning", query = false })
-		P(plaza, Vector3.new(1.55, 1.55, 1.55), CFrame.new(bx - 6.1 + i * 1.75, 9.75, bz + 2.6),
-			awnC, Enum.Material.Fabric, { name = "BoardScallop", shape = Enum.PartType.Ball, query = false })
-	end
-	v9StringLights(plaza, bx - 6.4, 9.55, bz + 1.1, bx + 6.4, 9.55, bz + 1.1, 9)
-	-- pw-fix4: mini washer unit by the board REMOVED (toy prop);
-	-- the wash bay keeps the one demo washer.
 	-- benches, planters, fountain-ish water feature
 	for _, off in ipairs({ { -10, 8 }, { 10, 8 } }) do
-		box(plaza, cx + off[1], 1.2, cz + off[2], 6, 0.4, 1.8, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true })
+		box(plaza, cx + off[1], 1.2, cz + off[2], 6, 0.4, 1.8, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true, tex = "wood", texFaces = "Top,Back" })
 		box(plaza, cx + off[1], 2.4, cz + off[2] + 0.9, 6, 1.6, 0.3, C.wood, Enum.Material.WoodPlanks)
 		box(plaza, cx + off[1] - 2.4, 0.6, cz + off[2], 0.5, 1.2, 1.6, C.black, Enum.Material.Metal)
 		box(plaza, cx + off[1] + 2.4, 0.6, cz + off[2], 0.5, 1.2, 1.6, C.black, Enum.Material.Metal)
@@ -1484,4 +1454,31 @@ local function buildFarm()
 		upper.CFrame = CFrame.new(bx + ox, 26.6, bz + s * 6.2 + oz) * CFrame.Angles(math.rad(s * 24), 0, 0)
 		-- stepped gambrel gable ends
 		for _, sx in ipairs({ -1, 1 }) do
-			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, b
+			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, barnRed, Enum.Material.WoodPlanks, 0,
+				{ name = "BarnGable", collide = true })
+			box(f, bx + sx * 18.6, 24.8, bz, 0.7, 4.4, 15, barnRed, Enum.Material.WoodPlanks, 0,
+				{ name = "BarnGable2", collide = true })
+		end
+	end
+	box(f, bx, 29.6, bz, 41.5, 0.7, 2.2, Color3.fromRGB(70, 66, 74), Enum.Material.Slate, 0,
+		{ name = "BarnRidge", shadow = true })
+	-- cupola + weathervane
+	box(f, bx, 31.4, bz, 4.4, 3.2, 4.4, C.trim, Enum.Material.Wood, 0, { name = "Cupola", collide = true, shadow = true })
+	P(f, Vector3.new(6.4, 3.4, 6.4), CFrame.new(bx, 34.6, bz), roofC, Enum.Material.Slate,
+		{ name = "CupolaRoof", mesh = "cone", shadow = true })
+	P(f, Vector3.new(0.22, 3.6, 0.22), CFrame.new(bx, 37.6, bz) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "VanePole", shape = Enum.PartType.Cylinder })
+	box(f, bx + 1.1, 38.8, bz, 2.6, 0.9, 0.16, C.black, Enum.Material.Metal, 0, { name = "VaneArrow" })
+	-- big sliding doors with white X braces (front)
+	for _, sx in ipairs({ -1, 1 }) do
+		local dx = bx + sx * 6.2
+		box(f, dx, 7, bz - 15.25, 11.6, 13.4, 0.5, barnDark, Enum.Material.WoodPlanks, 0,
+			{ name = "BarnDoor", collide = true, shadow = true })
+		box(f, dx, 13.2, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
+		box(f, dx, 0.9, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
+		for _, ang in ipairs({ 48, -48 }) do
+			local bracePart = box(f, dx, 7, bz - 15.6, 15.5, 0.9, 0.22, C.trim, Enum.Material.Wood, 0, { query = false })
+			bracePart.CFrame = CFrame.new(dx + ox, 7, bz - 15.6 + oz) * CFrame.Angles(0, 0, math.rad(ang))
+		end
+	end
+	box(f, bx, 14.6, bz - 15.4, 26, 0.7, 0.7, C.metal, Enum.Material.Meta

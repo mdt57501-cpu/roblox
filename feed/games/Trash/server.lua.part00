@@ -402,6 +402,14 @@ end
 -- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
 -- match, highest version present wins. Absent/error -> nil and the
 -- part-built fallback is left completely unchanged. pcall-guarded.
+CONFIG._heroFallbackLogged = {} -- crewB: orange warn spam -> white info, once per model/session
+function CONFIG.heroFallbackInfo(name, why)
+	local base = string.gsub(tostring(name or "hero"), "_v%d+$", "")
+	if CONFIG._heroFallbackLogged[base] then return end
+	CONFIG._heroFallbackLogged[base] = true
+	print("[hero] " .. base .. " " .. tostring(why or "unavailable")
+		.. " - part-built fallback in use (info only, once per session)")
+end
 function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
@@ -421,7 +429,8 @@ function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 		pcall(function() src.Archivable = true end)
 		return src:Clone()
 	end)
-	if ok then return clone end
+	if ok and clone then return clone end
+	CONFIG.heroFallbackInfo(name, "not in ServerStorage/MuseModels")
 	return nil
 end
 
@@ -496,6 +505,7 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad, 
 		clone.Parent = parent
 	end)
 	if ok then return clone end
+	CONFIG.heroFallbackInfo(clone.Name, "rejected at placement")
 	pcall(function() clone:Destroy() end)
 	return nil
 end
@@ -1581,11 +1591,4 @@ defType("can", "Soda can", "recycle", { metal = true }, function(g, L, ry)
 	cyl(g, 1.15, 0.78, x, y, z, col, Enum.Material.Metal, { rz = math.rad(90) + rng:NextNumber(-0.35, 0.35), ry = ry, refl = 0.25 })
 	x, y, z = L(0.18, 0.55, 0.12) -- crumple dent: squashed second segment
 	ball(g, 0.72, 0.62, 0.72, x, y, z, jitterColor(col, 0.3), Enum.Material.Metal, { refl = 0.2 })
-	x, y, z = L(0, 1.22, 0); disc(g, 0.62, 0.1, x, y, z, C.steel, Enum.Material.Metal, { refl = 0.35 })
-	x, y, z = L(0, 0.68, 0); disc(g, 0.84, 0.34, x, y, z, C.white, Enum.Material.SmoothPlastic, { noJitter = true })
-end)
-defType("bottle", "Glass bottle", "recycle", {}, function(g, L, ry)
-	local col = pick({ Color3.fromRGB(84, 132, 96), Color3.fromRGB(120, 92, 60), Color3.fromRGB(96, 140, 160) })
-	local x, y, z = L(0, 0.85, 0)
-	post(g, 1.7, 0.82, x, y, z, col, Enum.Material.Glass, { transp = 0.28, refl = 0.3 })
-	x, y, z = L(0, 1.95, 0); ball(g, 0.8, 0.62, 0.8, x, y, z, col, Enum.Material.Glass, { transp =
+	x, y, z = L(0, 1.22, 0); disc(g,

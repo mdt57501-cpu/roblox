@@ -177,7 +177,15 @@ local worldRoot = Instance.new("Folder")
 worldRoot.Name = "SnowShovelWorld"
 worldRoot.Parent = Workspace
 local world = worldRoot -- swapped to site folder during site builds
-local HUB_BOARD_POS = { x = 20, z = 56 }
+local HUB_BOARD_POS = { x = 20, z = 56 } -- legacy plaza centre (board removed Jan 1)
+CONFIG._heroFallbackLogged = {} -- crewB: orange warn spam -> white info, once per model/session
+function CONFIG.heroFallbackInfo(name, why)
+	local base = string.gsub(tostring(name or "hero"), "_v%d+$", "")
+	if CONFIG._heroFallbackLogged[base] then return end
+	CONFIG._heroFallbackLogged[base] = true
+	print("[hero] " .. base .. " " .. tostring(why or "unavailable")
+		.. " - part-built fallback in use (info only, once per session)")
+end
 local COATS = { Color3.fromRGB(180, 60, 56), Color3.fromRGB(52, 92, 140),
 	Color3.fromRGB(60, 128, 84), Color3.fromRGB(220, 150, 52),
 	Color3.fromRGB(120, 84, 160), Color3.fromRGB(70, 74, 84) }
@@ -3437,25 +3445,15 @@ local function buildHub()
 		blob(hub, 20 + math.cos(a) * 30, 0.5, 46 + math.sin(a) * 30,
 			6.5, 1.3, 6.5, SNOW_C, SNOW_MAT, { query = false, name = "PlazaEdgeDrift" })
 	end
-	-- job board: framed, roofed, lit
-	local board = model(hub, "JobBoard")
-	for _, sx in ipairs({ -8.5, 8.5 }) do
-		box(board, HUB_BOARD_POS.x + sx, 4.4, HUB_BOARD_POS.z, 0.8, 8.8, 0.8,
-			Color3.fromRGB(74, 56, 42), Enum.Material.Wood, 0,
-			{ collide = true, name = "BoardPost" })
+	-- Bobby Jan 1: NO physical job board (clutter next to the
+	-- TAKE A JOB tab). Flat ice inlay on the plaza instead:
+	-- ankle-height procedural detail, walk-over, space reclaimed.
+	for i = 0, 3 do
+		local a = i * math.pi / 4
+		box(hub, HUB_BOARD_POS.x, 0.34, HUB_BOARD_POS.z, 15, 0.08, 1.1,
+			i % 2 == 0 and Color3.fromRGB(150, 205, 235) or Color3.fromRGB(240, 246, 252),
+			Enum.Material.Ice, a, { query = false, shadow = false, name = "PlazaIceInlay" })
 	end
-	sign(board, HUB_BOARD_POS.x, 8.6, HUB_BOARD_POS.z, 19, 7.4, 0,
-		"SNOW JOBS", "Pick a job - your own site, your own snow",
-		Color3.fromRGB(36, 66, 96), Color3.fromRGB(240, 246, 252))
-	local boardRoof = P(board, Vector3.new(22, 3.4, 5.5),
-		CFrame.new(HUB_BOARD_POS.x, 13.6, HUB_BOARD_POS.z + 0.4)
-			* CFrame.Angles(0, math.pi, 0),
-		Color3.fromRGB(84, 62, 58), Enum.Material.Slate,
-		{ wedge = true, name = "BoardRoof" })
-	blob(board, HUB_BOARD_POS.x, 14.9, HUB_BOARD_POS.z - 0.6, 21, 1, 3.6,
-		SNOW_C, SNOW_MAT, { query = false, name = "BoardRoofSnow" })
-	icicles(board, HUB_BOARD_POS.x - 10, 12.2, HUB_BOARD_POS.z + 2.9,
-		HUB_BOARD_POS.x + 10, HUB_BOARD_POS.z + 2.9, 9401)
 	-- benches with snow seats
 	for _, bx in ipairs({ -16, 56 }) do
 		for i = 0, 2 do
@@ -4071,8 +4069,8 @@ local function buildHub()
 	end
 	stringLights(-44, 19, -70, -30, 15, 30, 10001)
 	stringLights(44, 19, -70, 58, 15, 30, 10002)
-	stringLights(-30, 15, 30, 20, 14.5, 52, 10003)
-	stringLights(58, 15, 30, 20, 14.5, 52, 10004)
+	stringLights(-30, 15, 30, 8, 9.2, 60, 10003) -- ends on plaza lantern (board gone)
+	stringLights(58, 15, 30, 32, 9.2, 60, 10004) -- ends on plaza lantern (board gone)
 	for _, pole in ipairs({ { -30, 30 }, { 58, 30 } }) do
 		box(hub, pole[1], 7.5, pole[2], 0.5, 15, 0.5,
 			Color3.fromRGB(64, 50, 40), Enum.Material.Wood, 0,
@@ -4203,12 +4201,8 @@ local function buildHub()
 				tc, Enum.Material.Metal, 0, { name = "RankTrophyStem" })
 		end
 	end
-	-- hub prompts: hold E at the board/shop opens that panel (the
-	-- HUD JOBS/SHOP buttons do the same; prompts must not be dead ends)
-	addPrompt(promptAnchor(hub, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z + 5,
-		"JobBoardPrompt"), "Job board", "Take a job", function(player)
-		R.OpenPanel:FireClient(player, "jobs")
-	end, { teleport = true })
+	-- hub prompt: hold E at the shop opens SHOP. Jobs have no
+	-- physical prompt (TAKE A JOB tab only, Bobby Jan 1).
 	addPrompt(promptAnchor(hub, 0, 3, 14, "ShopPrompt"),
 		"Winter Outfitter", "Shop", function(player)
 		R.OpenPanel:FireClient(player, "shop")
@@ -4514,8 +4508,8 @@ function R7.build(g)
 				* CFrame.Angles(0, math.pi / 2, 0),
 			red, Enum.Material.Fabric, { name = "SeasonalFenceRope", query = false })
 	end
-	-- wreaths: job-board post + shop door
-	for _, w in ipairs({ { 11.5, 6.2, 57.3 }, { 0, 11.5, -73.2 } }) do
+	-- wreath: shop door only (board-post wreath removed with board)
+	for _, w in ipairs({ { 0, 11.5, -73.2 } }) do
 		for j = 0, 8 do
 			local a = (j / 9) * math.pi * 2
 			blob(g, w[1] + math.cos(a) * 1.65, w[2] + math.sin(a) * 1.65, w[3],
@@ -5374,7 +5368,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		jobs[#jobs + 1] = {
 			id = def.id, name = def.name, tier = def.tier, pay = def.pay,
 			levelReq = def.levelReq, finishPct = def.finishPct or CONFIG.FinishMinPct,
-			pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+			pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
 			savedPct = (d.savedJob and d.savedJob.id == def.id)
 				and d.savedJob.pct or nil,
 		}
@@ -5401,7 +5395,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		salt = math.floor(d.salt), saltMax = d.saltMax,
 		location = d.job and "site" or "hub",
 		site = d.job and { slot = d.job.slot, jobId = d.job.def.id } or nil,
-		hubPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
 		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		jobs = jobs, job = jobInfo,
 		truck = R5.stateFor(player),
@@ -5444,13 +5438,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOBS) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, pay = def.pay, levelReq = def.levelReq, finishPct = def.finishPct, pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOBS) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, pay = def.pay, levelReq = def.levelReq, finishPct = def.finishPct, pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -6148,7 +6142,7 @@ local function finishJob(player)
 	if os.clock() - (d.lastFinish or 0) < 0.3 then return end
 	d.lastFinish = os.clock()
 	if not d.job then
-		toastThrottled(player, "nojob", "No active job - take one at the board (hold E / TAKE A JOB).", 3)
+		toastThrottled(player, "nojob", "No active job - open TAKE A JOB to pick one.", 3)
 		return
 	end
 	local job = d.job
@@ -6228,7 +6222,7 @@ local function finishJob(player)
 		d.coins += rankInfo[2]
 		task.delay(1.2, function()
 			if playerData[player] == d then
-				toast(player, string.format("RANK UP: %s! +%d bonus coins. Next rank is on the crew board by the job board.",
+				toast(player, string.format("RANK UP: %s! +%d bonus coins. Crew ranks live in WORKERS.",
 					rankInfo[1], rankInfo[2]))
 			end
 		end)
@@ -6295,7 +6289,7 @@ local function takeJob(player, jobId, fromQueue)
 	if not fromQueue and os.clock() - (d.lastTake or 0) < 0.45 then return end -- spam guard
 	d.lastTake = os.clock()
 	if not def then
-		toastThrottled(player, "badjob", "That job is not on the board any more - reopen JOBS.", 3)
+		toastThrottled(player, "badjob", "That job is not available any more - reopen TAKE A JOB.", 3)
 		return
 	end
 	if d.job then
@@ -7094,11 +7088,11 @@ local function onPlayerJoined(player)
 		local d = playerData[player]
 		if d and d.savedJob and JOB_BY_ID[d.savedJob.id] then
 			toast(player, string.format(
-				"Saved job waiting: %s at %.0f%% - take it from the board (hold E / TAKE A JOB) to resume your site.",
+				"Saved job waiting: %s at %.0f%% - resume it from TAKE A JOB.",
 				JOB_BY_ID[d.savedJob.id].name, d.savedJob.pct or 0))
 		else
-			toast(player, "Welcome to Snow Shovel. Take a QUICK job at the board ahead "
-				.. "(hold E / TAKE A JOB) - left mouse hold+drag scoops, release throws.")
+			toast(player, "Welcome to Snow Shovel. Open TAKE A JOB for a QUICK job "
+				.. "- left mouse hold+drag scoops, release throws.")
 		end
 	end)
 end
@@ -7482,27 +7476,7 @@ end)()
 			part("WC_SaltBinLid", Vector3.new(2.7, 0.35, 2.7), CFrame.new(bx, 2.15, 70), SNOW, Enum.Material.Snow)
 			part("WC_SaltBinStripe", Vector3.new(2.45, 0.45, 2.45), CFrame.new(bx, 1.45, 70), GOLD, Enum.Material.SmoothPlastic)
 		end
-		-- wave 2: banner poles flanking the job board (20,56) + lantern trim
-		for _, bx in ipairs({ 7.5, 32.5 }) do
-			part("WC_BannerPole", Vector3.new(0.5, 15, 0.5), CFrame.new(bx, 7.5, 54), WOOD, Enum.Material.Wood)
-			part("WC_BannerBall", Vector3.new(1.0, 1.0, 1.0), CFrame.new(bx, 15.4, 54), GOLD, Enum.Material.Metal, "Ball")
-			for i = 0, 4 do
-				part("WC_BannerFlag", Vector3.new(1.5, 0.8, 0.14),
-					CFrame.new(bx, 13.6 - i * 1.05, 54.4),
-					({ CORAL, GOLD, TEAL, BLUE, Color3.fromRGB(255, 110, 180) })[i + 1],
-					Enum.Material.Fabric, "Wedge")
-			end
-			part("WC_BoardLantern", Vector3.new(1.1, 1.35, 1.1),
-				CFrame.new(bx, 5.6, 55.2), Color3.fromRGB(255, 214, 92), Enum.Material.Neon, "Ball")
-		end
-		-- modeled trim on board front face (never a blank navy slab)
-		part("WC_BoardTrimTop", Vector3.new(19.6, 0.55, 0.3), CFrame.new(20, 12.15, 56.45), GOLD, Enum.Material.Metal)
-		part("WC_BoardTrimBot", Vector3.new(19.6, 0.55, 0.3), CFrame.new(20, 5.05, 56.45), GOLD, Enum.Material.Metal)
-		for i = -4, 4 do
-			part("WC_BoardDiamond", Vector3.new(0.95, 0.95, 0.22),
-				CFrame.new(20 + i * 2.1, 5.85, 56.5) * CFrame.Angles(0, 0, math.pi / 4),
-				({ CORAL, GOLD, TEAL, BLUE })[1 + (i + 4) % 4], Enum.Material.SmoothPlastic)
-		end
+		-- (board banner poles/trim removed Jan 1 with the job board)
 		-- wave 3: pine ridge + cabins on the horizon (north/east/west)
 		local function pine(x, z, s, tint)
 			part("WC_PineTrunk", Vector3.new(0.9 * s, 3.4 * s, 0.9 * s), CFrame.new(x, 1.7 * s, z), WOOD, Enum.Material.Wood)

@@ -1,31 +1,4 @@
-arnRed, Enum.Material.WoodPlanks, 0,
-				{ name = "BarnGable", collide = true })
-			box(f, bx + sx * 18.6, 24.8, bz, 0.7, 4.4, 15, barnRed, Enum.Material.WoodPlanks, 0,
-				{ name = "BarnGable2", collide = true })
-		end
-	end
-	box(f, bx, 29.6, bz, 41.5, 0.7, 2.2, Color3.fromRGB(70, 66, 74), Enum.Material.Slate, 0,
-		{ name = "BarnRidge", shadow = true })
-	-- cupola + weathervane
-	box(f, bx, 31.4, bz, 4.4, 3.2, 4.4, C.trim, Enum.Material.Wood, 0, { name = "Cupola", collide = true, shadow = true })
-	P(f, Vector3.new(6.4, 3.4, 6.4), CFrame.new(bx, 34.6, bz), roofC, Enum.Material.Slate,
-		{ name = "CupolaRoof", mesh = "cone", shadow = true })
-	P(f, Vector3.new(0.22, 3.6, 0.22), CFrame.new(bx, 37.6, bz) * CFrame.Angles(0, 0, math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "VanePole", shape = Enum.PartType.Cylinder })
-	box(f, bx + 1.1, 38.8, bz, 2.6, 0.9, 0.16, C.black, Enum.Material.Metal, 0, { name = "VaneArrow" })
-	-- big sliding doors with white X braces (front)
-	for _, sx in ipairs({ -1, 1 }) do
-		local dx = bx + sx * 6.2
-		box(f, dx, 7, bz - 15.25, 11.6, 13.4, 0.5, barnDark, Enum.Material.WoodPlanks, 0,
-			{ name = "BarnDoor", collide = true, shadow = true })
-		box(f, dx, 13.2, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
-		box(f, dx, 0.9, bz - 15.6, 11.6, 0.9, 0.25, C.trim, Enum.Material.Wood, 0, { query = false })
-		for _, ang in ipairs({ 48, -48 }) do
-			local bracePart = box(f, dx, 7, bz - 15.6, 15.5, 0.9, 0.22, C.trim, Enum.Material.Wood, 0, { query = false })
-			bracePart.CFrame = CFrame.new(dx + ox, 7, bz - 15.6 + oz) * CFrame.Angles(0, 0, math.rad(ang))
-		end
-	end
-	box(f, bx, 14.6, bz - 15.4, 26, 0.7, 0.7, C.metal, Enum.Material.Metal, 0, { name = "DoorRail" })
+l, 0, { name = "DoorRail" })
 	-- hay loft door + pulley beam above
 	box(f, bx, 20.5, bz - 15.25, 6.4, 6.4, 0.45, barnDark, Enum.Material.WoodPlanks, 0,
 		{ name = "LoftDoor", collide = true })
@@ -678,7 +651,7 @@ function CONFIG.seasonalBuild()
 			end
 		end
 	end
-	-- spawn path + board plaza + shop approach swags (overhead)
+	-- spawn path + plaza + shop approach swags (overhead)
 	swag(-15.5, 11.2, 46, 15.5, 11.2, 46, 16, 0)
 	swag(-12, 10.6, 66, 26, 10.6, 40, 18, 1)
 	swag(-20, 11.4, -34, 20, 11.4, -34, 16, 2)
@@ -695,7 +668,7 @@ function CONFIG.seasonalBuild()
 		P(f, Vector3.new(0.5, 0.18, 0.5), CFrame.new(lx, ly - 2.12, 46),
 			goldC, Enum.Material.Metal, { name = "LanternCap", shape = Enum.PartType.Cylinder, query = false })
 	end
-	-- tulip planters flanking entry walk + board (stem + petal cup + leaf)
+	-- tulip planters flanking entry walk + plaza (stem + petal cup + leaf)
 	local tulipCols = { Color3.fromRGB(214, 110, 120), Color3.fromRGB(232, 196, 104),
 		Color3.fromRGB(240, 226, 208), Color3.fromRGB(196, 140, 180) }
 	for _, base in ipairs({ { -8, 62 }, { 8, 68 }, { 24, 62 }, { 30, 44 }, { -16, 38 }, { 40, 38 } }) do
@@ -718,7 +691,7 @@ function CONFIG.seasonalBuild()
 				leafC, Enum.Material.Grass, { name = "TulipLeaf", wedge = true, query = false })
 		end
 	end
-	-- blossom wreaths on the notice/crew boards (ring of clusters)
+	-- blossom wreaths on the plaza/shop signs (ring of clusters)
 	for _, wb in ipairs({ { -24, 34 }, { 24, -34 } }) do
 		for k = 0, 11 do
 			local a = k / 12 * math.pi * 2
@@ -801,7 +774,7 @@ function CONFIG.seasonal2Build()
 				{ name = "SummerTowel", query = false })
 		end
 	end
-	-- inflatable rings leaning by the board + shop (ball-segment torus)
+	-- inflatable rings leaning by the plaza + shop (ball-segment torus)
 	for _, r in ipairs({ { 12, 58, 0 }, { 34, 40, 1 }, { -22, -22, 2 } }) do
 		for k = 0, 9 do
 			local a = k / 10 * math.pi * 2
@@ -1693,4 +1666,38 @@ function CONFIG.buildDeep5(hub)
   -- rainbow balloons, NW + NE horizon (modeled: envelope stripes,
   -- basket, ropes) -- vibrant focal points, not slabs
   for bi, bp in ipairs({ { -130, 58, -150, 15 }, { 150, 70, -170, 11 } }) do
-    local bx, by, bz, br = bp[1], bp[2], bp[3], bp
+    local bx, by, bz, br = bp[1], bp[2], bp[3], bp[4]
+    for i = 0, 5 do
+      local ang = i / 6 * math.pi * 2
+      P(m, Vector3.new(br * 1.15, br * 1.7, br * 0.62),
+        CFrame.new(bx + math.cos(ang) * br * 0.42, by, bz + math.sin(ang) * br * 0.42)
+          * CFrame.Angles(0, -ang, 0),
+        cols[(i + bi) % 6 + 1], Enum.Material.Fabric,
+        { name = "Deep5Balloon", shape = Enum.PartType.Ball, query = false })
+    end
+    box(m, bx, by - br * 1.25, bz, 4.6, 3.6, 4.6, C.woodDark, Enum.Material.Wood, 0,
+      { name = "Deep5Basket", query = false, shadow = true })
+    for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+      local top = Vector3.new(bx + sx * br * 0.5, by - br * 0.55, bz + sz * br * 0.5)
+      local bot = Vector3.new(bx + sx * 2.1, by - br * 1.25 + 1.8, bz + sz * 2.1)
+      P(m, Vector3.new(0.22, 0.22, (bot - top).Magnitude),
+        CFrame.lookAt((top + bot) / 2, bot), C.woodDark, Enum.Material.Wood,
+        { name = "Deep5BalloonRope", query = false })
+    end end
+  end
+end
+
+
+-- DEEP6 detail loop L1: spawn critique (deep5 render) = foreground
+-- cluttered, board at frame edge, no readable demo of the verb.
+-- Adds a modeled BEFORE/AFTER demo bay on the LEFT lane edge (never
+-- in the walk lane), nozzle rack, hose reel, gauge, mist rainbow,
+-- and flat lane dots spawn->board. Visual only; masses collide.
+function CONFIG.buildDeep6(hub)
+  local m = model(hub, "Deep6")
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  local teal = Color3.fromRGB(0,190,200)
+  -- demo wall at (-34,42), face toward spawn (south-east read)
+  local wx, wz = -22, 34 -- LOOP3 -- 

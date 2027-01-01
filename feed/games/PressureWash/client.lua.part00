@@ -8,12 +8,12 @@
 	v7: HUB + PRIVATE JOB SITES (Bobby: "it doesnt need to be a town.
 	i think it might be better to just send people to their own job
 	sites"). No town, no minimap, no teleport stops. You spawn at the hub
-	(shop + job board), pick a QUICK JOB (~5 min) or BIG PROJECT
-	(~35 min) on the board, and taking it travels you to your own
-	private site. "Return to hub (progress saved)" brings you back
-	any time; the board shows your saved % so you can resume. The
-	shop only works at the hub. Screen-edge markers point at the
-	shop / board at the hub and at the job sign on site. Shift sprints.
+	(shop + plaza), pick a QUICK JOB (~5 min) or BIG PROJECT
+	(~35 min) in the TAKE A JOB tab (no physical job board), and
+	taking it travels you to your own private site. "Return to hub
+	(progress saved)" brings you back any time; TAKE A JOB shows
+	your saved % so you can resume. The shop only works at the hub.
+	Screen-edge marker points at the shop. Shift sprints.
 	Round 4: the hub truck + site-curb truck are DRIVEABLE (hold E at
 	the cab; WASD/arrows + Space brake, mobile GAS/BRAKE-REV/steer
 	pedals, EXIT button). Server owns movement; refill rides along.
@@ -34,8 +34,7 @@
 	                     StateUpdate also carries location="hub"|"site",
 	                       site={slot,jobId}|nil, hubPos={x,z},
 	                       shopPos={x,z}, truck={x,z,driving,speed},
-	                       job.pos (site sign on site, hub board at hub),
-	                       jobs[].pos (hub board) -- every one of these
+	                       job.pos (site sign on site) -- every one of these
 	                       nil-guarded so a lagging server still runs
 
 	The client is presentation + input only. Cleaning, pay, tank drain,
@@ -265,11 +264,11 @@ local state = {
 	hoseRange = nil,    -- merged if sent; aim clamp stays MAX_RANGE
 	location = nil,     -- v7 "hub" | "site"; nil until first state lands
 	site = nil,         -- v7 {slot, jobId} while on a private site
-	hubPos = nil,       -- v7 {x,z} hub centre (board marker fallback)
+	hubPos = nil,       -- v7 {x,z} hub spawn centre
 	shopPos = nil,      -- {x,z} shop sign (hub marker); may be nil
 	truck = nil,        -- {x,z,driving,speed} your truck; driving shows drive HUD
 	savedJob = nil,
-	saved = nil,        -- alias holder, same shape as savedJob     -- {jobId, pct} if the server sends it (board
+	saved = nil,        -- alias holder, same shape as savedJob     -- {jobId, pct} if the server sends it (TAKE A JOB
 	                    -- saved-% badge; also read per-row, see below)
 	prices = {},        -- {[buyId] = number | {price=, ...}}
 	jobsDone = nil,     -- round 2: first-job pacing + START HERE tag
@@ -335,7 +334,7 @@ local function atHub()
 	return state.location == "hub"
 end
 
--- Saved progress % for a board row, if the server provides it.
+-- Saved progress % for a TAKE A JOB row, if the server provides it.
 -- Checked in order: per-row fields, a top-level savedJob/saved
 -- table naming this job, and (job kept active while back at the
 -- hub) the active job's own pct. Nil = show nothing, never guess.
@@ -1411,9 +1410,9 @@ local V6 = { sprayBtnBase = false, sprintHeld = false, bannerToken = 0,
 	keys = {}, driveTouch = {}, driveAcc = 0, wasDriving = false }
 
 do
-	-- Marker pills. Primary: JOB sign on site (gold) / SHOP at the
-	-- hub (cyan). Secondary, hub only: BOARD (green) so both hub
-	-- destinations are findable from spawn. Dark text on a bright
+	-- Marker pill: SHOP at the hub (cyan), the one physical hub
+	-- destination (jobs are TAKE A JOB UI only, no board marker).
+	-- Dark text on a bright
 	-- pill reads at a glance; AnchorPoint centre so placement is
 	-- just "put the centre here".
 	local function markerPill(name, w, h, fontSize)
@@ -1436,8 +1435,6 @@ do
 		return pill, text
 	end
 	V6.jobMarker, V6.jobMarkerText = markerPill("JobMarker", 106, 27, 14)
-	V6.boardMarker, V6.boardMarkerText = markerPill("BoardMarker", 100, 25, 13)
-	V6.boardMarker.BackgroundColor3 = COL.green
 
 	-- Arrival banner: brief, subtle overlay when location flips
 	-- hub <-> site ("Arriving at Maple House -- your site" / "Back
@@ -1910,7 +1907,7 @@ local function bindRemotes(folder)
 				closePanels()
 			else
 				V6.showLocationBanner("Back at the hub",
-					"Shop + job board are here. Your progress is saved.",
+					"Tap TAKE A JOB for work; SHOP for gear. Your progress is saved.",
 					COL.cyan)
 				closePanels()
 			end
@@ -1976,4 +1973,9 @@ task.spawn(function()
 		task.wait(2)
 	end
 	-- Remotes may resolve before the UI functions below are defined
-	-- (task.spawn runs immediately); boot cod
+	-- (task.spawn runs immediately); boot code at the bottom covers
+	-- that case, so only refresh here if they exist yet.
+	if refreshHUD then refreshHUD() end
+	if rebuildJobs then rebuildJobs() end
+	if rebuildShop then rebuildShop() end
+	-- Ask for state immediately (the server's fir

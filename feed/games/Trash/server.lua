@@ -402,6 +402,14 @@ end
 -- or any _vN name; bare, _v1, _v2, _v3, _v4 (any _v<number>) all
 -- match, highest version present wins. Absent/error -> nil and the
 -- part-built fallback is left completely unchanged. pcall-guarded.
+CONFIG._heroFallbackLogged = {} -- crewB: orange warn spam -> white info, once per model/session
+function CONFIG.heroFallbackInfo(name, why)
+	local base = string.gsub(tostring(name or "hero"), "_v%d+$", "")
+	if CONFIG._heroFallbackLogged[base] then return end
+	CONFIG._heroFallbackLogged[base] = true
+	print("[hero] " .. base .. " " .. tostring(why or "unavailable")
+		.. " - part-built fallback in use (info only, once per session)")
+end
 function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
@@ -421,7 +429,8 @@ function CONFIG.cloneHeroModel(name) -- on CONFIG: main chunk at 200-local cap
 		pcall(function() src.Archivable = true end)
 		return src:Clone()
 	end)
-	if ok then return clone end
+	if ok and clone then return clone end
+	CONFIG.heroFallbackInfo(name, "not in ServerStorage/MuseModels")
 	return nil
 end
 
@@ -496,6 +505,7 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad, 
 		clone.Parent = parent
 	end)
 	if ok then return clone end
+	CONFIG.heroFallbackInfo(clone.Name, "rejected at placement")
 	pcall(function() clone:Destroy() end)
 	return nil
 end
@@ -3318,24 +3328,10 @@ local function buildHub()
 	for i = 0, 4 do box(wb, 1.2, 0.56, 38, 190 + i * 7, 0.6, -100, C.steelDark, Enum.Material.Metal, { shadow = false }) end
 	sign(wb, 30, 5, 204, 12.8, -79.6, 0, "TRUCK WASH", C.blueMuted, C.white)
 	for i = 0, 3 do barrel(wb, 188 + i * 4.2, -76, pick({ C.blueMuted, C.depotGreen, C.steel }), 0.32) end
-	-- job board plaza: big framed board, planters, benches, fountain-ish planter
-	local jb = model(g, "JobBoard")
-	for _, sx in ipairs({ -34, -2 }) do post(jb, 13, 0.9, sx, 6.8, HUB_BOARD.z, C.steelDark, Enum.Material.Metal, { collide = true }) end
-	sign(jb, 24, 6.4, HUB_BOARD.x, 12.2, HUB_BOARD.z, 0, "JOB BOARD\nGrab a route!", C.depotGreen, C.white, { double = true }) -- deep2: was 30x8 wall at spawn
-	-- route cards pinned under the board so the slab is not blank at eye level
-	for i = 1, 7 do
-		local cx = HUB_BOARD.x - 13.5 + (i - 1) * 4.5
-		box(jb, 3.6, 4.6, 0.22, cx, 5.6, HUB_BOARD.z + 0.6, C.depotCream, Enum.Material.SmoothPlastic, { name = "RouteCard" })
-		box(jb, 3.6, 0.9, 0.26, cx, 7.45, HUB_BOARD.z + 0.82, i <= 2 and C.depotGreen or C.amber, Enum.Material.SmoothPlastic, { name = "RouteCardStripe" }) -- deep2 forward of card
-		for ln = 1, 3 do box(jb, 2.7 - ln * 0.4, 0.28, 0.26, cx - 0.2, 6.5 - ln * 0.85, HUB_BOARD.z + 0.82, C.steelDark, Enum.Material.SmoothPlastic, { shadow = false, name = "RouteCardLine" }) end
-	end
-	-- hold-E travel/open prompts (Bobby standard) + click tutorial at spawn
-	local boardAnchor = box(jb, 2, 2, 2, HUB_BOARD.x, 4, HUB_BOARD.z + 4, C.white,
-		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "JobBoardAnchor" })
-	prompt(boardAnchor, "Open job board", "Job board", 16, function(p)
-		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
-		R.OpenPanel:FireClient(p, "jobs")
-	end, 0.6)
+	-- Bobby Jan 1: NO physical job board (clutter next to the
+	-- TAKE A JOB tab). Jobs open from the tab / J key only; the
+	-- plaza west of spawn stays open. Demo sorting bins below
+	-- are the verb tutorial, not a board.
 	local shopAnchor = box(g, 2, 2, 2, HUB_SHOP.x, 4, HUB_SHOP.z + 12, C.white,
 		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "GearShopAnchor" })
 	prompt(shopAnchor, "Open gear shop", "Gear shop", 16, function(p)
@@ -3344,7 +3340,7 @@ local function buildHub()
 	end, 0.6)
 	sign(g, 22, 5.5, 20, 8.6, 52, 0, "HOW IT WORKS\nCLICK trash to grab it - CLICK a bin to sort it", C.depotGreen, C.white, { double = true })
 	for _, sx in ipairs({ 10, 30 }) do post(g, 11, 0.7, sx, 5.5, 52, C.woodDark, Enum.Material.Wood, { collide = true }) end
-	-- painted ground arrows: spawn -> job board (left) and -> gear shop (right)
+	-- painted ground arrows: spawn -> gear shop (right); jobs = TAKE A JOB tab
 	local function chevron(cx, cz, ang, col, nm)
 		for _, s in ipairs({ -1, 1 }) do
 			box(g, 0.55, 0.12, 2.2, cx + math.cos(ang) * s * 0.75, 0.58, cz - math.sin(ang) * s * 0.75, col,
@@ -3352,7 +3348,6 @@ local function buildHub()
 		end
 	end
 	for i = 0, 3 do
-		chevron(-6 - i * 4.5, 60 - i * 3.4, math.rad(128), C.amber, "SpawnArrowJobs")
 		chevron(8 + i * 6.5, 58 - i * 5.5, math.rad(-140), C.tealMuted, "SpawnArrowShop")
 	end
 	-- plaza medallion: concentric paving rings + category inlay spokes at spawn
@@ -3398,8 +3393,18 @@ local function buildHub()
 				Enum.Material.SmoothPlastic, { shadow = false })
 		end
 	end
-	box(jb, 40, 0.7, 1.6, HUB_BOARD.x, 17.6, HUB_BOARD.z, C.woodDark, Enum.Material.Wood)
-	for i, cat in ipairs(CATEGORIES) do sortingBin(jb, -36 + (i - 1) * 8.6, 30, 0, cat, 0.34) end
+	for i, cat in ipairs(CATEGORIES) do sortingBin(g, -36 + (i - 1) * 8.6, 30, 0, cat, 0.34) end -- demo bins, board gone
+	-- reclaimed board footprint: flat category-colour paving inlay
+	-- (procedural detail at ankle height, walk-over, no structure)
+	for i, cat in ipairs(CATEGORIES) do
+		box(g, 6.4, 0.1, 2.0, -30 + (i - 1) * 8, 0.56, 44,
+			CAT_INFO[cat].color, Enum.Material.Concrete,
+			{ shadow = false, name = "PlazaCategoryInlay" })
+	end
+	box(g, 34, 0.08, 0.7, -18, 0.55, 41.6, C.depotCream,
+		Enum.Material.Concrete, { shadow = false, name = "PlazaInlayEdge" })
+	box(g, 34, 0.08, 0.7, -18, 0.55, 46.4, C.depotCream,
+		Enum.Material.Concrete, { shadow = false, name = "PlazaInlayEdge" })
 	-- shop kiosk east of plaza
 	local shop = model(g, "ShopKiosk")
 	box(shop, 34, 13, 24, HUB_SHOP.x, 6.8, HUB_SHOP.z - 4, C.depotCream, Enum.Material.Concrete, { collide = true })
@@ -5428,7 +5433,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 			table.insert(jobs, { id = def.id, title = def.title, sub = def.sub, tier = def.tier,
 				pay = def.pay, level = def.level, count = def.count, savedPct = savedPct,
 				bigFull = def.tier == "big" and bigSiteCount() >= CONFIG.MaxConcurrentBigSites,
-				pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } })
+				pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } })
 		end
 	end
 	local ups = {}
@@ -5522,7 +5527,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		location = d.site and "site" or "hub",
 		site = d.site and { slot = d.site.slot, jobId = d.site.def.id } or nil,
 		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
-		boardPos = { x = HUB_BOARD.x, z = HUB_BOARD.z }, shopPos = { x = HUB_SHOP.x, z = HUB_SHOP.z },
+		shopPos = { x = HUB_SHOP.x, z = HUB_SHOP.z },
 		jobs = jobs, upgrades = ups, job = job, carried = carried,
 		scanner = upVal(d, "scanner"), magnet = upVal(d, "magnet"), reach = upVal(d, "reach"),
 		walkSpeed = upVal(d, "boots") * (d.carried and (d.carried.heavy and upVal(d, "strength") or 0.94) or 1),
@@ -5560,13 +5565,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOB_DEFS) do rows[#rows+1] = { id = def.id, title = def.title, sub = def.sub, tier = def.tier, pay = def.pay, level = def.level, count = def.count, pos = { x = HUB_BOARD.x, z = HUB_BOARD.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOB_DEFS) do rows[#rows+1] = { id = def.id, title = def.title, sub = def.sub, tier = def.tier, pay = def.pay, level = def.level, count = def.count, pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -5629,7 +5634,7 @@ hostSay = function(site, band)
 	end
 end
 local HUB_LINES = {
-	"Routes are posted - grab one at the board.",
+	"Routes are up - grab one in TAKE A JOB.",
 	"Sorting hall's open if you want to see the belt.",
 	"Dispatch office has today's route map up.",
 	"Accuracy pays. Wrong bins clang for a reason.",
@@ -5687,7 +5692,7 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	local d = playerData[player]
 	if not d then return end
 	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
-	if not d.site then toast(player, "Take a job from the JOB BOARD first, then click trash to grab it.") return end
+	if not d.site then toast(player, "Take a job from TAKE A JOB first, then click trash to grab it.") return end
 	if d.carried then toast(player, "Your claw is full - click a bin to sort it, or DROP it first.") return end
 	-- Round 4: a table hitPos with string/nil/NaN X,Z errored the handler
 	-- silently; validate finite numbers before any arithmetic.
@@ -6651,7 +6656,7 @@ local function updateNPCs(dt)
 		-- greeting wave when a player walks up (crew + host, cooldown)
 		if not reacting and nearDist < 11 and now - (n.waveAt or 0) > 14 then
 			n.waveAt = now; n.reaction = "wave"; n.reactAt = now; n.reactionUntil = now + 1.8; reacting = true
-			npcSay(n, n.site and "Hey! Route's going well?" or "Hey! Board's got fresh routes.", 2.8)
+			npcSay(n, n.site and "Hey! Route's going well?" or "Hey! TAKE A JOB has fresh routes.", 2.8)
 		end
 		-- speech bubble: show only near players, toggle only on change
 		if n.bubble then
@@ -6812,7 +6817,7 @@ local function onPlayerJoined(player)
 	local d0 = playerData[player]
 	if d0 and not d0.seen.welcome then
 		markSeen(player, "welcome")
-		toast(player, "Welcome to City Cleanup! Open TAKE A JOB (or hold E at the board) - Fresh Mart Lot is the starter route.")
+		toast(player, "Welcome to City Cleanup! Open TAKE A JOB - Fresh Mart Lot is the starter route.")
 	else
 		-- resume clarity on rejoin: name any saved route waiting
 		local waiting = nil
@@ -6823,7 +6828,7 @@ local function onPlayerJoined(player)
 				break
 			end
 		end end
-		toast(player, waiting or "Welcome back to City Cleanup! JOBS board has your routes.")
+		toast(player, waiting or "Welcome back to City Cleanup! TAKE A JOB has your routes.")
 	end
 end
 Players.PlayerAdded:Connect(onPlayerJoined)
@@ -7293,20 +7298,7 @@ do
 		local RED = Color3.fromRGB(226, 72, 52)
 		local STEEL = Color3.fromRGB(96, 104, 112)
 		local DARK = Color3.fromRGB(44, 48, 52)
-		-- 1) striped awning over the JOB BOARD + scallops
-		for i = 0, 10 do
-			B("BoardAwning", Vector3.new(2.55, 0.3, 5.2), -30.8 + i * 2.55, 17.0, 46.2,
-				i % 2 == 0 and GREEN or CREAM, Enum.Material.Fabric, nil, -0.36, 0, 0)
-			B("BoardScallop", Vector3.new(2.2, 1.2, 0.5), -30.8 + i * 2.55, 16.1, 48.4,
-				i % 2 == 0 and CREAM or GREEN, Enum.Material.Fabric, "Ball")
-		end
-		-- route map easel beside board approach
-		B("RouteEasel", Vector3.new(5.2, 6.6, 0.35), -4.5, 3.9, 39, Color3.fromRGB(36, 92, 66), Enum.Material.Wood, nil, -0.1, -0.4, 0)
-		B("RouteMap", Vector3.new(4.5, 5.6, 0.2), -4.35, 4.0, 39.25, CREAM, Enum.Material.SmoothPlastic, nil, -0.1, -0.4, 0)
-		for i = 0, 3 do
-			B("RouteLine", Vector3.new(3.4 - i * 0.4, 0.42, 0.14), -4.3, 5.6 - i * 1.15, 39.42,
-				({ GREEN, BLUE, GOLD, RED })[i + 1], Enum.Material.SmoothPlastic, nil, -0.1, -0.4, 0)
-		end
+		-- (board awning/easel removed Jan 1 with the job board)
 		-- 2) forklift (east yard, clear of shop anchor lane)
 		local fx, fz = 52, 38
 		B("ForkBody", Vector3.new(7.5, 3.2, 4.2), fx, 2.6, fz, GOLD, Enum.Material.Metal)

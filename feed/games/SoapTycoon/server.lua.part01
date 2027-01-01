@@ -1,4 +1,19 @@
-						d:GetAttribute("OffY") + bob + ay, az + d:GetAttribute("OffZ"))
+-- arm verb cycle
+					local bob = math.abs(math.sin(os.clock()*4.2+ph))*0.12
+					-- facing: built +Z; yaw so +Z points anchor -> station
+					local yaw = math.atan2((plot.ox + a[4]) - ax, a[5] - az)
+					local rigCf = CFrame.new(ax, bob, az) * CFrame.Angles(0, yaw, 0)
+					for _,d in ipairs(m:GetChildren()) do
+						if d:IsA("BasePart") and d.Transparency < 1 then
+							if d:GetAttribute("RelCF")==nil then
+								-- part CFrame relative to build row (ox-14+wi*6, -16)
+								local rel = CFrame.new(plot.ox-14+wi*6, 0, -16):Inverse() * d.CFrame
+								d:SetAttribute("RelCF", rel)
+							end
+							local ay = 0
+							if d.Name=="ArmR" or d.Name=="HandR" then ay = chop*0.55
+							elseif d.Name=="ArmL" or d.Name=="HandL" then ay = -chop*0.35 end
+							d.CFrame = (rigCf * d:GetAttribute("RelCF")) + Vector3.new(0, ay, 0)
 						end
 					end
 				end

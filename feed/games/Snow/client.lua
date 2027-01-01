@@ -263,7 +263,7 @@ end
 local objectiveLabel = make("TextLabel", { Name = "Objective",
 	Position = UDim2.new(0.14, 0, 0, 172), Size = UDim2.new(0.72, 0, 0, 44), -- spawn-fix scale width
 	BackgroundTransparency = 1,
-	Text = "START: TAKE A JOB (left) or hold E at the JOB BOARD ahead - take a QUICK job",
+	Text = "START: open TAKE A JOB (left) - take a QUICK job",
 	TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 17,
 	TextWrapped = true, BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25,
 	Visible = false }, root) -- WorkerC: text source for tutorial card; not a second panel
@@ -930,14 +930,14 @@ local function renderState()
 		local sj = (function() for _, j in ipairs(state.jobs or {}) do
 			if j.savedPct then return j end end end)()
 		objectiveLabel.Text = string.format(
-			"RESUME: %s is saved at %.0f%% - JOBS / board to jump back in",
+			"RESUME: %s is saved at %.0f%% - TAKE A JOB to jump back in",
 			sj.name, sj.savedPct)
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
-		objectiveLabel.Text = "START: take a QUICK job at the board ahead (hold E / TAKE A JOB) - ~5 min, pays for your first upgrade"
+		objectiveLabel.Text = "START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade"
 	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price
-		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then take the next job at the board"
+		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one"
 	else
-		objectiveLabel.Text = "Take a QUICK job at the board ahead (hold E / TAKE A JOB) - SHOP for gear - truck is just for fun"
+		objectiveLabel.Text = "Open TAKE A JOB for a QUICK job - SHOP for gear - truck is just for fun"
 	end
 	jobCard.Visible = onSite
 	loadCard.Visible = onSite -- WorkerC: meter only where scooping happens
@@ -1924,10 +1924,7 @@ local function updateMarker()
 			target = Vector3.new(best.x, 0, best.z)
 			label = "SNOW"
 		end
-	elseif state.hubPos then
-		target = Vector3.new(state.hubPos.x, 0, state.hubPos.z)
-		label = "JOBS BOARD"
-	end
+	end -- hub: no marker (jobs are in the TAKE A JOB tab)
 	if not target then marker.Text = "" return end
 	local dist = math.floor((Vector3.new(origin.X, 0, origin.Z) - target).Magnitude)
 	marker.Text = dist > 26 and (label .. "  " .. dist .. " studs") or ""
@@ -2743,9 +2740,8 @@ end)
 	local CFG = {
 		kind = "snow", symbol = "❄",
 		accent = Color3.fromRGB(52, 160, 255),
-		title = "Take a job at the board",
+		title = "Take a job in TAKE A JOB",
 		hint = "Follow the gold trail - scroll in close for your shovel",
-		board = Vector3.new(20, 4, 56),
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -3166,12 +3162,12 @@ end)
 				end
 			end
 		end
-		-- trail to board (hub only: gated off on site, where the
-		-- WorkerE chevrons aim at the nearest uncleared snow; this
-		-- trail used to point back at the board from the job site)
+		-- No hub trail: jobs live in the TAKE A JOB tab (Bobby
+		-- Jan 1, board removed). WorkerE chevrons aim at the
+		-- nearest uncleared snow on site.
 		local showTrail = false
-		if hrp and not (state and state.location == "site") then
-			local target = CFG.board
+		if false and hrp then
+			local target = Vector3.new(0, 4, 66) -- spawn (dead block)
 			local dist = (Vector3.new(target.X, hrp.Position.Y, target.Z) - hrp.Position).Magnitude
 			if dist > 9 and dist < 230 then
 				showTrail = true
@@ -3269,9 +3265,9 @@ end)()
 		objWork = "Clear",
 		careerName = "Snow career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",
-		landmarks = {"JobBoard", "Homeowner", "Shop"},
+		landmarks = {"Homeowner", "Shop"},
 		npcParts = {["Homeowner"] = true},
-		lines = {"Sven here. Snow's not going to shovel itself — grab a QUICK driveway off the board.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Sven here. Snow's not going to shovel itself — grab a QUICK driveway in TAKE A JOB.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -3591,7 +3587,7 @@ end)()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (or hold E at the job board).",
+				note = "CONTRACTS only tracks work. To start, use TAKE A JOB.",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -3971,17 +3967,8 @@ end)()
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
+	local function boardPos() -- legacy name; hub has no trail target
+		return nil -- jobs are in the TAKE A JOB tab (board removed)
 	end
 	local function targetPos()
 		if CFG.kind == "soap" then
@@ -4258,7 +4245,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the job board.",
+    "1. Open TAKE A JOB and pick a QUICK job.",
     "2. Pick a QUICK job first, then a BIG house.",
     "3. Hold LEFT CLICK to scoop, throw snow in the pile.",
     "4. Hold E to talk / use prompts. T = dialogue.",
@@ -4296,7 +4283,7 @@ for i = 1, 8 do
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
   p.Transparency = 0.12; p.Parent = workspace; chevs[i] = p
 end
-local target = Vector3.new(20, 3, 56)
+local target = Vector3.new(0, 3, 66) -- spawn (disabled trail)
 local function tick()
   local char = player.Character
   local hrp = char and char:FindFirstChild("HumanoidRootPart")

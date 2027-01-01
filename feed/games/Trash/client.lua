@@ -6,7 +6,7 @@
 	claw-grab it, carry it in the claw (heavy junk drags), click the
 	correct sorting bin to deposit. Wrong bin = clang + accuracy loss.
 	No GRAB button. Tap works the same on mobile (tap the item/bin).
-	Hold E at board/kiosk/exit signs; Shift sprints; DROP/RETURN are
+	Hold E at kiosk/exit signs; Shift sprints; DROP/RETURN are
 	buttons. Scanner upgrade reveals hidden trash + bin hint.
 	Round 5: driveable crew truck in the yard (hold E at cab, WASD +
 	mobile pedals, EXIT button) and co-op crew invite/accept + item
@@ -1274,7 +1274,7 @@ local function clickAt(screenPos)
 	if state.location ~= "site" then
 		if os.clock() - (clickHubToastAt) > 3 then
 			clickHubToastAt = os.clock()
-			localToast("Open TAKE A JOB (or hold E at the job board) and pick a route first.")
+			localToast("Open TAKE A JOB and pick a route first.")
 		end
 		return
 	end
@@ -1841,11 +1841,11 @@ end)
 	local CFG = {
 		kind = "trash", symbol = "♻",
 		accent = Color3.fromRGB(64, 200, 92),
-		title = "Pick a route at the board",
+		title = "Pick a route in TAKE A JOB",
 		hint = "Follow the green arrows - scroll in close for your grabber",
 		steps = 7, npc = "Foreman Dee",
 		dialogue = {
-			{ "Foreman Dee", "New boots! Grab a route at the JOB BOARD, follow the green arrows." },
+			{ "Foreman Dee", "New boots! Grab a route in TAKE A JOB, then follow the green arrows to the trash." },
 			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
 			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
 		},
@@ -1855,7 +1855,6 @@ end)
 			{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Driving" },
 			{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88, cost = 18000, wage = 110, earn = 175, best = "Spotting" },
 		},
-		board = Vector3.new(-18, 4, 44),
 	}
 	local pgui = player:WaitForChild("PlayerGui")
 	if pgui:FindFirstChild("RefBarGui") then return end
@@ -2295,12 +2294,13 @@ end)
 				end
 			end
 		end
-		-- Trail: hub = board; on site = nearest unfinished task
-		-- (carrying: nearest bin for that category; else nearest
-		-- trash). Never back to the board/entry from a job site.
+		-- Trail: on site = nearest unfinished task (carrying:
+		-- nearest bin for that category; else nearest trash).
+		-- Hub has NO trail target: jobs live in the TAKE A JOB
+		-- tab (Bobby Jan 1, physical board removed).
 		local showTrail = false
 		if hrp then
-			local target = CFG.board
+			local target = nil
 			if state and state.location == "site" and state.job then
 				target = nil
 				local bestD2 = nil
@@ -2785,8 +2785,8 @@ end)
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				-- minimap goal: board at hub; nearest task on site
-				local gx, gz = CFG.board.X, CFG.board.Z
+				-- minimap goal: nearest task on site; none at hub
+				local gx, gz = hrp.Position.X, hrp.Position.Z
 				if state and state.location == "site" and state.job then
 					local bestD2 = nil
 					if state.carried and state.job.bins then
@@ -3139,12 +3139,12 @@ end)()
 	body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 	body.TextYAlignment = Enum.TextYAlignment.Top
 	body.Text = table.concat({
-		"1. Follow the GREEN arrows to the JOB BOARD.",
-		"2. TAKE A JOB first (right side / JOB BOARD), then LEFT-CLICK a piece of trash to grab it (click where",
+		"1. Open TAKE A JOB (right side) and pick a route.",
+		"2. Then LEFT-CLICK a piece of trash to grab it (click where",
 		"    your mouse points - the claw reaches it).",
 		"3. LEFT-CLICK the matching colour bin to sort it.",
 		"    Wrong bin = no pay. Golden trash = big bonus!",
-		"4. Hold E at signs / the crew truck cab.",
+		"4. Hold E at signs. Green arrows point at the nearest trash/bin.",
 		"5. Keys: J jobs, B shop, H this card, Shift sprint.",
 		"6. WORKERS (left rail) hires/manages crew: HIRE / ASSIGN /",
 		"    FIRE with the big clear buttons. Esc closes panels.",

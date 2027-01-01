@@ -605,7 +605,7 @@ print("[SoapTycoon] client ready")
 		tab1 = "MY FACTORY", -- management/tracking; buying happens in BUILD / EXPAND
 		tab2 = "WORKERS",
 		tab3 = "GOALS", -- tracking; claiming happens in the QUESTS panel
-		panelTitle = "FACTORY BOARD - track builds, hire workers",
+		panelTitle = "MY FACTORY - track builds, hire workers", -- Jan 1: no physical job board; UI only
 		panelFoot = "Click a card for stats • ASSIGN cycles a worker's station role • M opens/closes",
 		npcName = "Mina — Soap Maker",
 		npcShort = "Mina",
@@ -951,7 +951,7 @@ print("[SoapTycoon] client ready")
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with JOBS.",
+				note = "Tracking points the arrows at the job site. Take jobs in the JOBS tab only.",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -1139,7 +1139,7 @@ print("[SoapTycoon] client ready")
 				local h = hired[row.name]
 				if h and h.helper then h.helper.model:Destroy() end
 				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
+				objSub.Text = "Fired " .. row.name .. " — slot open, hire in WORKERS"
 			else
 				local count = 0
 				for _ in pairs(hired) do count += 1 end
@@ -1325,16 +1325,10 @@ print("[SoapTycoon] client ready")
 		end
 	end
 	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
+		-- Jan 1 (Bobby): no physical job board in any game. Trail /
+		-- objective / minimap target the work itself (soap: bench,
+		-- sell counter, affordable buy pad above), never a board.
+		return nil
 	end
 	local SOAP_PADS = { table={-18,10}, press={10,-14}, conveyor={10,4}, mixer={-24,-6},
 		mold={24,-6}, scent={-24,20}, garden={22,2}, pack={-24,-24}, store={-16,24},
@@ -1387,7 +1381,7 @@ print("[SoapTycoon] client ready")
 				sub = "Stir " .. (state.mix or 0) .. "/" .. need .. "  •  " .. goal
 				frac = clamp((state.mix or 0) / need, 0.05, 1)
 			elseif state.stage == "cut" then
-				sub = "Chop " .. math.max(0, (state.mix or 0) - need) .. "/3 — click the board or CUT!"
+				sub = "Chop " .. math.max(0, (state.mix or 0) - need) .. "/3 — click the cutting board or CUT!"
 			elseif state.stage == "carry" then
 				sub = "Follow the green arrows to SELL SOAP  •  " .. goal
 			end
@@ -1787,7 +1781,12 @@ end)()
 		end
 		return nil
 	end
-	local wired = {}
+	local wired, fallbackNoted = {}, {}
+	local function noteFallback(name) -- info once per icon/session
+		if fallbackNoted[name] then return end
+		fallbackNoted[name] = true
+		print("[icons] SoapTycoon drawn fallback (no generated texture yet): " .. name)
+	end
 	local function wire(btn, names)
 		if wired[btn] then return end
 		wired[btn] = true
@@ -1809,6 +1808,7 @@ end)()
 				img.Size = UDim2.fromOffset(sz, sz)
 			end
 			local tex = textureFor(names)
+			if not tex then noteFallback(names[1]) end
 			img.Visible = tex ~= nil
 			if tex then img.Image = tex end
 			-- shift centred text right of the icon only while it shows;

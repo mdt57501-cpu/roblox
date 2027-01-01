@@ -177,7 +177,15 @@ local worldRoot = Instance.new("Folder")
 worldRoot.Name = "SnowShovelWorld"
 worldRoot.Parent = Workspace
 local world = worldRoot -- swapped to site folder during site builds
-local HUB_BOARD_POS = { x = 20, z = 56 }
+local HUB_BOARD_POS = { x = 20, z = 56 } -- legacy plaza centre (board removed Jan 1)
+CONFIG._heroFallbackLogged = {} -- crewB: orange warn spam -> white info, once per model/session
+function CONFIG.heroFallbackInfo(name, why)
+	local base = string.gsub(tostring(name or "hero"), "_v%d+$", "")
+	if CONFIG._heroFallbackLogged[base] then return end
+	CONFIG._heroFallbackLogged[base] = true
+	print("[hero] " .. base .. " " .. tostring(why or "unavailable")
+		.. " - part-built fallback in use (info only, once per session)")
+end
 local COATS = { Color3.fromRGB(180, 60, 56), Color3.fromRGB(52, 92, 140),
 	Color3.fromRGB(60, 128, 84), Color3.fromRGB(220, 150, 52),
 	Color3.fromRGB(120, 84, 160), Color3.fromRGB(70, 74, 84) }
@@ -2104,13 +2112,4 @@ local function makeHouse(parent, cx, cz, opts)
 	if opts.garage and opts.garage ~= 0 then
 		local gx = cx + opts.garage * (w / 2 + 13)
 		local gw, gd, gh = 26, 30, 11
-		box(m, gx, 0.8, cz + 2, gw + 1.4, 1.6, gd + 1.4,
-			Color3.fromRGB(118, 116, 112), Enum.Material.Concrete, 0,
-			{ collide = true, name = "GarageFoundation" })
-		box(m, gx, 1.6 + gh / 2, cz + 2 - gd / 2 + 0.6, gw, gh, 1.2, wall,
-			Enum.Material.WoodPlanks, 0, { collide = true, name = "GarageBack" })
-		for _, sx in ipairs({ -1, 1 }) do
-			box(m, gx + sx * (gw / 2 - 0.6), 1.6 + gh / 2, cz + 2, 1.2, gh, gd,
-				wall, Enum.Material.WoodPlanks, 0, { collide = true, name = "GarageSide" })
-		end
-		local gFront = cz + 2 + gd / 2 - 0
+		box(m, gx, 0.8, cz + 2, gw + 1.4, 1.6, gd + 1.4

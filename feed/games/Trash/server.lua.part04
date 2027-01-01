@@ -1,15 +1,4 @@
-		end
-			if total > 0 then
-				d.coins += total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
-				sendState(player)
-			end
-		end
-	end
-end)
-R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role) workerAction(player, tostring(action), tostring(id), tostring(role)) end)
-end
-R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
+nnect(function(player, id)
 	if not remoteGate(player, "buy", 0.35) then return end
 	local d = playerData[player]
 	if not d then return end
@@ -162,7 +151,7 @@ local function updateNPCs(dt)
 		-- greeting wave when a player walks up (crew + host, cooldown)
 		if not reacting and nearDist < 11 and now - (n.waveAt or 0) > 14 then
 			n.waveAt = now; n.reaction = "wave"; n.reactAt = now; n.reactionUntil = now + 1.8; reacting = true
-			npcSay(n, n.site and "Hey! Route's going well?" or "Hey! Board's got fresh routes.", 2.8)
+			npcSay(n, n.site and "Hey! Route's going well?" or "Hey! TAKE A JOB has fresh routes.", 2.8)
 		end
 		-- speech bubble: show only near players, toggle only on change
 		if n.bubble then
@@ -323,7 +312,7 @@ local function onPlayerJoined(player)
 	local d0 = playerData[player]
 	if d0 and not d0.seen.welcome then
 		markSeen(player, "welcome")
-		toast(player, "Welcome to City Cleanup! Open TAKE A JOB (or hold E at the board) - Fresh Mart Lot is the starter route.")
+		toast(player, "Welcome to City Cleanup! Open TAKE A JOB - Fresh Mart Lot is the starter route.")
 	else
 		-- resume clarity on rejoin: name any saved route waiting
 		local waiting = nil
@@ -334,7 +323,7 @@ local function onPlayerJoined(player)
 				break
 			end
 		end end
-		toast(player, waiting or "Welcome back to City Cleanup! JOBS board has your routes.")
+		toast(player, waiting or "Welcome back to City Cleanup! TAKE A JOB has your routes.")
 	end
 end
 Players.PlayerAdded:Connect(onPlayerJoined)
@@ -804,20 +793,7 @@ do
 		local RED = Color3.fromRGB(226, 72, 52)
 		local STEEL = Color3.fromRGB(96, 104, 112)
 		local DARK = Color3.fromRGB(44, 48, 52)
-		-- 1) striped awning over the JOB BOARD + scallops
-		for i = 0, 10 do
-			B("BoardAwning", Vector3.new(2.55, 0.3, 5.2), -30.8 + i * 2.55, 17.0, 46.2,
-				i % 2 == 0 and GREEN or CREAM, Enum.Material.Fabric, nil, -0.36, 0, 0)
-			B("BoardScallop", Vector3.new(2.2, 1.2, 0.5), -30.8 + i * 2.55, 16.1, 48.4,
-				i % 2 == 0 and CREAM or GREEN, Enum.Material.Fabric, "Ball")
-		end
-		-- route map easel beside board approach
-		B("RouteEasel", Vector3.new(5.2, 6.6, 0.35), -4.5, 3.9, 39, Color3.fromRGB(36, 92, 66), Enum.Material.Wood, nil, -0.1, -0.4, 0)
-		B("RouteMap", Vector3.new(4.5, 5.6, 0.2), -4.35, 4.0, 39.25, CREAM, Enum.Material.SmoothPlastic, nil, -0.1, -0.4, 0)
-		for i = 0, 3 do
-			B("RouteLine", Vector3.new(3.4 - i * 0.4, 0.42, 0.14), -4.3, 5.6 - i * 1.15, 39.42,
-				({ GREEN, BLUE, GOLD, RED })[i + 1], Enum.Material.SmoothPlastic, nil, -0.1, -0.4, 0)
-		end
+		-- (board awning/easel removed Jan 1 with the job board)
 		-- 2) forklift (east yard, clear of shop anchor lane)
 		local fx, fz = 52, 38
 		B("ForkBody", Vector3.new(7.5, 3.2, 4.2), fx, 2.6, fz, GOLD, Enum.Material.Metal)
@@ -1720,4 +1696,35 @@ end)()
 				if a.mittenBase then a.mittenBase = a.mittenBase + delta end
 			end
 		end
-		
+		if e.walk and type(e.walk) == "table" then
+			if e.walk.ax then e.walk.ax += dx e.walk.bx += dx end
+			if e.walk.az then e.walk.az += dz e.walk.bz += dz end
+		end
+		if e.model then moveInst(e.model, dx, dz) end
+	end
+	local function isHubNpc(e)
+		return not e.inst and not e.siteJob and not e.site and not e.owner
+	end
+	local function shiftNpcsInRect(list, rect, dx, dz)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				if e.walk and type(e.walk) == "table" and e.walk.ax then
+					e.walk.ax = math.clamp(e.walk.ax, rect[1] + 6, rect[3] - 6)
+					e.walk.bx = math.clamp(e.walk.bx, rect[1] + 6, rect[3] - 6)
+					e.walk.az = math.clamp(e.walk.az, rect[2] + 6, rect[4] - 6)
+					e.walk.bz = math.clamp(e.walk.bz, rect[2] + 6, rect[4] - 6)
+				end
+				local hx, hz = npcHome(e)
+				if hx and inRect(hx, hz, rect) then shiftNpc(e, dx, dz) end
+			end
+		end
+	end
+	local function clampNpcs(list, rect)
+		for _, e in ipairs(list) do
+			if isHubNpc(e) then
+				-- clamp walker paths/patrols point by point
+				if e.path then
+					for i, v in ipairs(e.path) do
+						e.path[i] = Vector3.new(
+							math.clamp(v.X, rect[1] + 6, rect[3] - 6), v.Y,
+							math.clamp(v.Z, rect[2] + 6

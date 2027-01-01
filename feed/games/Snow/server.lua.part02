@@ -1,4 +1,4 @@
-2.9, -2.1, -1.3 }) do
+) do
 		TP(gx, 5.95, -11.32, 0.62, 0.62, 0.14,
 			i == 2 and Color3.fromRGB(255, 190, 90) or Color3.fromRGB(170, 220, 255),
 			Enum.Material.Neon, { name = "DashGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
@@ -187,8 +187,8 @@
 	end
 	stringLights(-44, 19, -70, -30, 15, 30, 10001)
 	stringLights(44, 19, -70, 58, 15, 30, 10002)
-	stringLights(-30, 15, 30, 20, 14.5, 52, 10003)
-	stringLights(58, 15, 30, 20, 14.5, 52, 10004)
+	stringLights(-30, 15, 30, 8, 9.2, 60, 10003) -- ends on plaza lantern (board gone)
+	stringLights(58, 15, 30, 32, 9.2, 60, 10004) -- ends on plaza lantern (board gone)
 	for _, pole in ipairs({ { -30, 30 }, { 58, 30 } }) do
 		box(hub, pole[1], 7.5, pole[2], 0.5, 15, 0.5,
 			Color3.fromRGB(64, 50, 40), Enum.Material.Wood, 0,
@@ -319,12 +319,8 @@
 				tc, Enum.Material.Metal, 0, { name = "RankTrophyStem" })
 		end
 	end
-	-- hub prompts: hold E at the board/shop opens that panel (the
-	-- HUD JOBS/SHOP buttons do the same; prompts must not be dead ends)
-	addPrompt(promptAnchor(hub, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z + 5,
-		"JobBoardPrompt"), "Job board", "Take a job", function(player)
-		R.OpenPanel:FireClient(player, "jobs")
-	end, { teleport = true })
+	-- hub prompt: hold E at the shop opens SHOP. Jobs have no
+	-- physical prompt (TAKE A JOB tab only, Bobby Jan 1).
 	addPrompt(promptAnchor(hub, 0, 3, 14, "ShopPrompt"),
 		"Winter Outfitter", "Shop", function(player)
 		R.OpenPanel:FireClient(player, "shop")
@@ -630,8 +626,8 @@ function R7.build(g)
 				* CFrame.Angles(0, math.pi / 2, 0),
 			red, Enum.Material.Fabric, { name = "SeasonalFenceRope", query = false })
 	end
-	-- wreaths: job-board post + shop door
-	for _, w in ipairs({ { 11.5, 6.2, 57.3 }, { 0, 11.5, -73.2 } }) do
+	-- wreath: shop door only (board-post wreath removed with board)
+	for _, w in ipairs({ { 0, 11.5, -73.2 } }) do
 		for j = 0, 8 do
 			local a = (j / 9) * math.pi * 2
 			blob(g, w[1] + math.cos(a) * 1.65, w[2] + math.sin(a) * 1.65, w[3],
@@ -1490,7 +1486,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		jobs[#jobs + 1] = {
 			id = def.id, name = def.name, tier = def.tier, pay = def.pay,
 			levelReq = def.levelReq, finishPct = def.finishPct or CONFIG.FinishMinPct,
-			pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+			pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
 			savedPct = (d.savedJob and d.savedJob.id == def.id)
 				and d.savedJob.pct or nil,
 		}
@@ -1517,7 +1513,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		salt = math.floor(d.salt), saltMax = d.saltMax,
 		location = d.job and "site" or "hub",
 		site = d.job and { slot = d.job.slot, jobId = d.job.def.id } or nil,
-		hubPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z },
 		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		jobs = jobs, job = jobInfo,
 		truck = R5.stateFor(player),
@@ -1560,13 +1556,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOBS) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, pay = def.pay, levelReq = def.levelReq, finishPct = def.finishPct, pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(JOBS) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, pay = def.pay, levelReq = def.levelReq, finishPct = def.finishPct, pos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -2016,4 +2012,9 @@ local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 	local npc = { model = m, base = base, head = head, headBase = head.CFrame,
 		headGroup = headGroup, arms = arms, legs = legs, siteJob = siteJob,
 		phase = r:NextNumber() * 10, x = x + OFF.x, z = z + OFF.z,
-		name = name, bubble = bubble, b
+		name = name, bubble = bubble, bubbleLabel = bubbleLabel,
+		root = CFrame.new(OFF.x, 0, OFF.z) * base, scale = sc }
+	npc.allParts = {}
+	for _, child in ipairs(m:GetChildren()) do
+		if child:IsA("BasePart") then
+			npc.allParts[#npc.allParts + 1]
