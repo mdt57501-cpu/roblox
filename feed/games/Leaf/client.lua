@@ -620,13 +620,15 @@ SOUND.coneRadii = { fan = 2.0, jet = 1.05, turbo = 2.1, surface = 3.6,
 	vacuum = 2.2, rake = 1.7 }
 
 -- Top-left: coins + level/XP ---------------------------------------
-local topLeft = panelFrame(root, UDim2.fromOffset(252, 112), UDim2.fromOffset(14, 72)) -- R9: clear of Roblox topbar (~58px, IgnoreGuiInset=true)
+local topLeft = panelFrame(root, UDim2.fromOffset(252, 134), UDim2.fromOffset(14, 72)) -- +next-buy goal line -- R9: clear of Roblox topbar (~58px, IgnoreGuiInset=true)
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(228, 34), UDim2.fromOffset(12, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 66), COL.cyan)
-SOUND.goalLabel = label(topLeft, "", UDim2.fromOffset(228, 22),
+SOUND.goalLabel = label(topLeft, "", UDim2.fromOffset(228, 44),
 	UDim2.fromOffset(12, 84), 13, COL.muted)
+SOUND.goalLabel.TextWrapped = true
+SOUND.goalLabel.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Top-center: objective --------------------------------------------
 local objective = label(root, "At the hub -- TAKE A JOB for a site, SHOP for gear, WORKERS (left rail) for crew",
@@ -1647,10 +1649,22 @@ function refreshHUD()
 	coinsLabel.Text = "Coins  " .. fmt(displayedCoins)
 	local rank, nextRank = SOUND.rankFor(state.jobsDone or 0)
 	levelLabel.Text = "Level " .. tostring(state.level or 1) .. " - " .. rank.name
-	SOUND.goalLabel.Text = nextRank
+	-- next-goal HUD, always: rank + cheapest next buy (READY = shop now)
+	local nbName, nbPrice = nil, nil
+	for _, it in ipairs({ { "tank", "Tank" }, { "pressure", "Pressure" },
+		{ "hose", "Hose" }, { "nozzle_jet", "Jet nozzle" }, { "rake", "Rake" },
+		{ "nozzle_turbo", "Turbo nozzle" }, { "nozzle_surface", "Wide nozzle" },
+		{ "nozzle_vacuum", "Vacuum" } }) do
+		local pr = state.prices and tonumber(state.prices[it[1]])
+		if pr and (not nbPrice or pr < nbPrice) then nbName, nbPrice = it[2], pr end
+	end
+	SOUND.goalLabel.Text = (nextRank
 		and ("Next rank: " .. nextRank.name .. " at " .. nextRank.jobs
 			.. " jobs (" .. tostring(state.jobsDone or 0) .. " done)")
-		or "Top rank - chase 95%+ tips and bag streaks"
+		or "Top rank - chase 95%+ tips and bag streaks")
+		.. (nbPrice and ("\nNext buy: " .. nbName .. " " .. fmt(nbPrice)
+			.. (coins >= nbPrice and " - READY in SHOP"
+				or " - need " .. fmt(nbPrice - coins) .. " more")) or "\nShop maxed - Leaf Legend gear")
 	SOUND.play(state.location == "site" and "ambientSite" or "ambientHub")
 	SOUND.stop(state.location == "site" and "ambientHub" or "ambientSite")
 	local xp, xpNext = state.xp or 0, state.xpNext or 0
@@ -5203,7 +5217,14 @@ end)()
 			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
 			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
 			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
+			-- verb tool (re-skinned per role every tick, so ASSIGN
+			-- swaps the tool too): shaft / head / load-or-puff
+			toolA = limb(0.3, 2.4, 0.3, 0.7, 1.8, -1.2, ACCENT2),
+			toolB = limb(0.8, 0.5, 0.8, 0.7, 0.8, -2.0, INK),
+			toolC = limb(0.9, 0.9, 0.9, 0.7, 0.6, -2.6, GREEN),
 		}
+		parts.toolA.Shape = Enum.PartType.Cylinder
+		parts.toolC.Shape = Enum.PartType.Ball
 		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
 			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
 		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
@@ -5627,6 +5648,10 @@ end)()
 			local minD = (state and state.location == "site") and 7 or 14
 			objDist.Text = dist > minD and (math.floor(dist) .. "m ▸") or "HERE ✓"
 			local flow = (os.clock() * 1.9) % 1
+			-- chevron tip meets at local +Z (wing ends ~(0,+0.69) vs
+			-- tails (+-1.24,-0.89)); yaw=atan2(dx,dz) maps +Z onto
+			-- (dx,dz)/dist, so the tip points AT the target. Verified
+			-- Crew-C round (Car/Mining use lookAt with tip at -Z).
 			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
 			for i, chev in ipairs(arrows) do
 				if trailOn and dist > minD then
@@ -5681,25 +5706,99 @@ end)()
 				end
 			end
 		end
-		-- hired helpers follow in formation (role = slot), bobbing walk
+		-- hired helpers: formation follow + VISIBLE VERB. On site they
+		-- face the nearest unfinished target (tgt, same as the trail)
+		-- and work their role tool in a cycle; at the hub they walk
+		-- with leg/arm swing, tool shouldered. No economy change.
 		if hrp then
 			local slot = 0
+			local working = state ~= nil and state.job ~= nil
 			for _, h in pairs(hired) do
 				slot += 1
 				if h.helper then
 					local side = (slot - 2) * 3.4
 					local back = 4.5 + (slot % 2) * 1.6
 					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
+					local ph = h.helper.phase
+					local bob = working and math.abs(math.sin(os.clock() * 3.2 + ph)) * 0.12
+						or math.abs(math.sin(os.clock() * 7 + ph)) * 0.35
+					local look = (working and tgt) or hrp.Position
 					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					for _, part in pairs(h.helper.parts) do
+						Vector3.new(look.X, base.Y + bob, look.Z))
+					local cyc = math.sin(os.clock() * 3.4 + ph)
+					local walk = math.sin(os.clock() * 7 + ph)
+					local role = h.role or ""
+					-- role tool skin: {sizeA,colA,shapeA, sizeB,colB,shapeB, sizeC,colC}
+					local skins = {
+					Blower = { Vector3.new(0.34, 2.7, 0.34), Color3.fromRGB(255, 140, 40), Enum.PartType.Cylinder,
+						Vector3.new(0.62, 0.9, 0.62), Color3.fromRGB(52, 56, 68), Enum.PartType.Cylinder,
+						Vector3.new(1.15, 0.8, 1.15), Color3.fromRGB(240, 150, 60) },
+					Raker = { Vector3.new(0.2, 3.4, 0.2), Color3.fromRGB(150, 105, 64), Enum.PartType.Cylinder,
+						Vector3.new(1.9, 0.28, 0.4), Color3.fromRGB(96, 140, 70), Enum.PartType.Block,
+						Vector3.new(1.3, 0.65, 1.0), Color3.fromRGB(230, 120, 45) },
+					Bagger = { Vector3.new(0.5, 1.1, 0.5), Color3.fromRGB(196, 160, 110), Enum.PartType.Cylinder,
+						Vector3.new(1.25, 1.5, 1.05), Color3.fromRGB(214, 178, 124), Enum.PartType.Ball,
+						Vector3.new(1.0, 0.7, 0.9), Color3.fromRGB(245, 170, 60) },
+					Mulcher = { Vector3.new(1.35, 1.5, 1.15), Color3.fromRGB(52, 140, 80), Enum.PartType.Block,
+						Vector3.new(1.5, 0.3, 1.3), Color3.fromRGB(38, 104, 62), Enum.PartType.Block,
+						Vector3.new(1.05, 0.6, 0.95), Color3.fromRGB(235, 140, 50) },
+					default = { Vector3.new(0.3, 2.4, 0.3), ACCENT2, Enum.PartType.Cylinder,
+						Vector3.new(0.8, 0.5, 0.8), INK, Enum.PartType.Block,
+						Vector3.new(0.9, 0.9, 0.9), GREEN },
+				}
+					local skin = skins[role] or skins.default
+					local P = h.helper.parts
+					P.toolA.Size, P.toolA.Color, P.toolA.Shape = skin[1], skin[2], skin[3]
+					P.toolB.Size, P.toolB.Color, P.toolB.Shape = skin[4], skin[5], skin[6]
+					P.toolC.Size, P.toolC.Color = skin[7], skin[8]
+					P.toolC.Shape = Enum.PartType.Ball
+					-- verb motion class per role
+					local sweep = role == "Blower" or role == "Washer"
+					local pull = role == "Raker" or role == "Interior Pro"
+					local lift = role == "Bagger" or role == "Finisher"
+					local shake = role == "Mulcher" or role == "Polisher"
+					for key, part in pairs(P) do
 						local off = part:GetAttribute("off")
 						if not off then
 							off = part.Position
 							part:SetAttribute("off", off)
 						end
-						part.CFrame = face * CFrame.new(off)
+						local pos, rot = off, CFrame.new()
+						if key == "legL" or key == "legR" then
+							local s = key == "legL" and 1 or -1
+							rot = CFrame.Angles(working and s * 0.16 or walk * 0.55 * s, 0, 0)
+						elseif key == "armL" or key == "armR" then
+							local s = key == "armL" and 1 or -1
+							if working then
+								-- both arms forward on the tool, cycling
+								rot = CFrame.Angles(-0.95 + cyc * (pull and 0.45 or 0.22), 0, s * 0.18)
+								pos = off + Vector3.new(0, 0.25, -0.55)
+							else
+								rot = CFrame.Angles(walk * 0.5 * -s, 0, s * 0.08)
+							end
+						elseif key == "torso" or key == "head" or key == "cap" then
+							if working then -- lean into the work
+								local lean = 0.16 + (lift and math.max(0, cyc) * 0.22 or cyc * 0.05)
+								rot = CFrame.Angles(lean, sweep and cyc * 0.3 or 0, 0)
+								pos = off + Vector3.new(0, -lean * 0.35, -lean * 0.8)
+							end
+						elseif key == "toolA" or key == "toolB" or key == "toolC" then
+							local k = key == "toolA" and 0 or (key == "toolB" and 1 or 2)
+							if working then
+								local yaw = sweep and cyc * 0.55 or (shake and math.sin(os.clock() * 11 + ph) * 0.14 or 0)
+								local pitch = pull and (0.85 + cyc * 0.4)
+									or (lift and 0.35 + math.max(0, cyc) * 0.5 or 0.8)
+								local reach = 1.15 + k * 0.85 + (pull and cyc * 0.45 or 0)
+								local liftY = lift and math.max(0, cyc) * (0.5 + k * 0.35) or 0
+								pos = Vector3.new(math.sin(yaw) * reach * 0.8,
+									2.15 - k * 0.55 + liftY, -math.cos(yaw) * reach)
+								rot = CFrame.Angles(pitch, yaw, shake and os.clock() * 2.4 + ph or 0)
+							else -- shouldered carry at the hub
+								pos = Vector3.new(0.95, 2.9 - k * 0.3, 0.35 + k * 0.25)
+								rot = CFrame.Angles(0.5, 0, 0.35)
+							end
+						end
+						part.CFrame = face * CFrame.new(pos) * rot
 					end
 				end
 			end

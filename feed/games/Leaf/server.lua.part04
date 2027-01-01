@@ -1,4 +1,5 @@
-ehicle, 2.1),
+alk + curb strip in front of the lot
+			S("Vehicle", { 55.5, 5.46, -33.6 }, 5, 6, "up", W.vehicle, 2.1),
 			S("Vehicle", { 55.5, 3.25, -28.0 }, 5, 3.6, "up", W.vehicle, 2.1),
 			S("Vehicle", { 55.5, 3.25, -38.4 }, 5, 2.8, "up", W.vehicle, 2.1),
 			S("Vehicle", { 52.32, 2.2, -33 }, 11, 2.2, "west", W.vehicle, 2.1),
@@ -1169,7 +1170,7 @@ end
 
 local function defaultData()
 	return {
-		coins = 0, level = 1, xp = 0, jobsDone = 0,
+		coins = 350, level = 1, xp = 0, jobsDone = 0, starterGrant = true, -- first buy <60s
 		tank = TANK_MAX[0],
 		nozzle = "fan", rakeOn = false,
 		owned = { jet = false, turbo = false, surface = false, rake = false, vacuum = false },
@@ -1359,7 +1360,7 @@ local function serialize(d, releasing)
 		soundVol = d.soundVol, soundMute = d.soundMute,
 		fxParticles = d.fxParticles ~= false, fxShake = d.fxShake ~= false,
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
-		seenIntro = d.seenIntro == true,
+		seenIntro = d.seenIntro == true, starterGrant = d.starterGrant == true,
 		a11y = R8.cleanA11y(nil, d.a11y),
 		owned = d.owned, tiers = d.tiers,
 		savedJob = d.savedJob,
@@ -1490,6 +1491,15 @@ local function loadData(player)
 	d.fxParticles = saved.fxParticles ~= false
 	d.fxShake = saved.fxShake ~= false
 	d.seenIntro = saved.seenIntro == true or d.jobsDone > 0
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	d.starterGrant = saved.starterGrant == true
+	if not d.starterGrant then
+		d.starterGrant = true
+		local bought = d.tiers.pressure + d.tiers.tank + d.tiers.hose > 0
+			or d.owned.jet or d.owned.turbo or d.owned.surface
+			or d.owned.rake or d.owned.vacuum
+		if d.jobsDone == 0 and not bought and d.coins < 350 then d.coins = 350 end
+	end
 	d.detailLevel = saved.detailLevel == "balanced" and "balanced" or "high"
 	d.a11y = R8.cleanA11y(saved.a11y, nil)
 		d.savedJob = validateSavedJob(saved.savedJob)
@@ -1842,19 +1852,4 @@ R6.contractTick = function(player)
 		toast(player, string.format("Daily contract done (%d jobs): +%d coins.",
 			CONFIG.Contracts.DailyGoal, CONFIG.Contracts.DailyReward))
 	end
-	if d.contractWeekly >= CONFIG.Contracts.WeeklyGoal
-		and not d.contractWeeklyClaimed then
-		d.contractWeeklyClaimed = true
-		d.coins += CONFIG.Contracts.WeeklyReward
-		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
-			CONFIG.Contracts.WeeklyGoal, CONFIG.Contracts.WeeklyReward))
-	end
-end
-R.PrestigeRequest.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if os.clock() - (d.lastPrestige or 0) < 0.8 then return end
-	d.lastPrestige = os.clock()
-	if not CONFIG.Prestige.Enabled then
-		toast(player, "Prestige is not enabled on this server yet.")
-		
+	if d.contractWeekly >= CONFIG.Contracts

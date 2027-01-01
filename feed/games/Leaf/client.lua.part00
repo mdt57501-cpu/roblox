@@ -620,13 +620,15 @@ SOUND.coneRadii = { fan = 2.0, jet = 1.05, turbo = 2.1, surface = 3.6,
 	vacuum = 2.2, rake = 1.7 }
 
 -- Top-left: coins + level/XP ---------------------------------------
-local topLeft = panelFrame(root, UDim2.fromOffset(252, 112), UDim2.fromOffset(14, 72)) -- R9: clear of Roblox topbar (~58px, IgnoreGuiInset=true)
+local topLeft = panelFrame(root, UDim2.fromOffset(252, 134), UDim2.fromOffset(14, 72)) -- +next-buy goal line -- R9: clear of Roblox topbar (~58px, IgnoreGuiInset=true)
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(228, 34), UDim2.fromOffset(12, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 66), COL.cyan)
-SOUND.goalLabel = label(topLeft, "", UDim2.fromOffset(228, 22),
+SOUND.goalLabel = label(topLeft, "", UDim2.fromOffset(228, 44),
 	UDim2.fromOffset(12, 84), 13, COL.muted)
+SOUND.goalLabel.TextWrapped = true
+SOUND.goalLabel.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Top-center: objective --------------------------------------------
 local objective = label(root, "At the hub -- TAKE A JOB for a site, SHOP for gear, WORKERS (left rail) for crew",
@@ -1647,10 +1649,22 @@ function refreshHUD()
 	coinsLabel.Text = "Coins  " .. fmt(displayedCoins)
 	local rank, nextRank = SOUND.rankFor(state.jobsDone or 0)
 	levelLabel.Text = "Level " .. tostring(state.level or 1) .. " - " .. rank.name
-	SOUND.goalLabel.Text = nextRank
+	-- next-goal HUD, always: rank + cheapest next buy (READY = shop now)
+	local nbName, nbPrice = nil, nil
+	for _, it in ipairs({ { "tank", "Tank" }, { "pressure", "Pressure" },
+		{ "hose", "Hose" }, { "nozzle_jet", "Jet nozzle" }, { "rake", "Rake" },
+		{ "nozzle_turbo", "Turbo nozzle" }, { "nozzle_surface", "Wide nozzle" },
+		{ "nozzle_vacuum", "Vacuum" } }) do
+		local pr = state.prices and tonumber(state.prices[it[1]])
+		if pr and (not nbPrice or pr < nbPrice) then nbName, nbPrice = it[2], pr end
+	end
+	SOUND.goalLabel.Text = (nextRank
 		and ("Next rank: " .. nextRank.name .. " at " .. nextRank.jobs
 			.. " jobs (" .. tostring(state.jobsDone or 0) .. " done)")
-		or "Top rank - chase 95%+ tips and bag streaks"
+		or "Top rank - chase 95%+ tips and bag streaks")
+		.. (nbPrice and ("\nNext buy: " .. nbName .. " " .. fmt(nbPrice)
+			.. (coins >= nbPrice and " - READY in SHOP"
+				or " - need " .. fmt(nbPrice - coins) .. " more")) or "\nShop maxed - Leaf Legend gear")
 	SOUND.play(state.location == "site" and "ambientSite" or "ambientHub")
 	SOUND.stop(state.location == "site" and "ambientHub" or "ambientSite")
 	local xp, xpNext = state.xp or 0, state.xpNext or 0
@@ -2150,23 +2164,4 @@ settingsRow(2, "Camera shake", "shake")
 		end
 	end
 	SOUND.refreshUI = refresh
-	local function send(force)
-		if not force and os.clock() - SOUND.lastSend < 0.3 then return end
-		SOUND.lastSend = os.clock()
-		fire("SetSoundPrefs", SOUND.vol, SOUND.mute,
-			state.settings.particles, state.settings.shake,
-			state.seenIntro == true, SOUND.detailLevel, SOUND.a11y)
-	end
-	SOUND.sendPrefs = send
-	local function setVol(v, doSend)
-		SOUND.vol = clamp(v, 0, 1)
-		if SOUND.vol > 0 then SOUND.mute = false end
-		refresh()
-		if doSend ~= false then send() end
-	end
-	SOUND.setVol = setVol
-	connect(minus, "MouseButton1Click", function() setVol(SOUND.vol - 0.1) SOUND.play("uiClick") end)
-	connect(plus, "MouseButton1Click", function() setVol(SOUND.vol + 0.1) SOUND.play("uiClick") end)
-	connect(track, "InputBegan", function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserIn
+	local funct

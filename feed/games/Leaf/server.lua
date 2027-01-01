@@ -108,9 +108,11 @@ local LEAF_TYPES = {
 	twig  = { hp = 33, xp = 0.03, color = Color3.fromRGB(110, 78, 44), mat = Enum.Material.Wood, transp = 0.0, refl = 0 },
 }
 -- Tiered upgrades: index = tier reached (1..n). Tier 0 = starter gear.
--- Retune prices scale with the doubled house pay (1400..9000). Starting
--- coins are 0 and there is no partial pay, so nothing (jet included) is
--- buyable before the first job finishes; Maple House pay (~1400 at 100%,
+-- Retune prices scale with the doubled house pay (1400..9000). Crew-C
+-- research round: a one-time 350 starter grant makes the first buy
+-- land inside the first minute (tank 300 / pressure+hose 350 in SHOP
+-- at the compact hub) instead of after a 4-6 min first QUICK job;
+-- Maple House pay (~1400 at 100%,
 -- ~1260 at 90%+tip) then covers pressure1+tank1 (650) with room for hose1
 -- or the jet -- a real choice, not the whole shop.
 -- Pressure tiers are deliberately modest (+12%ish each): with the old
@@ -7990,7 +7992,7 @@ end
 
 local function defaultData()
 	return {
-		coins = 0, level = 1, xp = 0, jobsDone = 0,
+		coins = 350, level = 1, xp = 0, jobsDone = 0, starterGrant = true, -- first buy <60s
 		tank = TANK_MAX[0],
 		nozzle = "fan", rakeOn = false,
 		owned = { jet = false, turbo = false, surface = false, rake = false, vacuum = false },
@@ -8180,7 +8182,7 @@ local function serialize(d, releasing)
 		soundVol = d.soundVol, soundMute = d.soundMute,
 		fxParticles = d.fxParticles ~= false, fxShake = d.fxShake ~= false,
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
-		seenIntro = d.seenIntro == true,
+		seenIntro = d.seenIntro == true, starterGrant = d.starterGrant == true,
 		a11y = R8.cleanA11y(nil, d.a11y),
 		owned = d.owned, tiers = d.tiers,
 		savedJob = d.savedJob,
@@ -8311,6 +8313,15 @@ local function loadData(player)
 	d.fxParticles = saved.fxParticles ~= false
 	d.fxShake = saved.fxShake ~= false
 	d.seenIntro = saved.seenIntro == true or d.jobsDone > 0
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	d.starterGrant = saved.starterGrant == true
+	if not d.starterGrant then
+		d.starterGrant = true
+		local bought = d.tiers.pressure + d.tiers.tank + d.tiers.hose > 0
+			or d.owned.jet or d.owned.turbo or d.owned.surface
+			or d.owned.rake or d.owned.vacuum
+		if d.jobsDone == 0 and not bought and d.coins < 350 then d.coins = 350 end
+	end
 	d.detailLevel = saved.detailLevel == "balanced" and "balanced" or "high"
 	d.a11y = R8.cleanA11y(saved.a11y, nil)
 		d.savedJob = validateSavedJob(saved.savedJob)
@@ -9499,7 +9510,7 @@ local function onPlayerJoined(player)
 	task.delay(1.5, function()
 		if player.Parent then
 			if not d.job then
-				toast(player, "Welcome to Leaf Crew HQ! Take a job from the board (J) and we will send you to your own private job site. Hold click and aim the wind cone - herd leaves onto a tarp, then bag the pile!")
+				toast(player, d.jobsDone == 0 and "Welcome to Leaf Crew HQ! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then take a QUICK job from the board (J). Hold click: herd leaves onto a tarp, then bag the pile!" or "Welcome to Leaf Crew HQ! Take a job from the board (J) - hold click, herd leaves onto a tarp, then bag the pile!")
 			end
 			sendState(player)
 		end
@@ -10430,12 +10441,15 @@ end)()
 	local n = 0
 	local function part(name, size, cf, color, mat, shape)
 		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
-		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		-- +46z: hub-compact (below) moves the Shop model +46z; the
+		-- facade is built at the shop's FINAL spot so trim lands on it
+		p.Name = name; p.Size = size; p.CFrame = cf + Vector3.new(0, 0, 46); p.Color = color
 		p.Material = mat or Enum.Material.SmoothPlastic
 		if shape == "Ball" then p.Shape = Enum.PartType.Ball
 		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
 		n += 1
 		return p
 	end
@@ -10880,7 +10894,7 @@ end)()
 	local hub = findPath("LeafBlowerWorld/Hub")
 	killRoot("DeepDetail")
 	killRoot("WorkerCDetail")
-	killRoot("FacadePass")
+	-- FacadePass kept: built pre-shifted to the shop final spot (above)
 	for _, n in ipairs({ "HubDeco", "TruckYard", "LeaderboardPlaza", "HubPark",
 		"RankBoard", "HubCarRed", "HubCarBlue", "HubCarWhite", "HubCarSky",
 		"PowerWire" }) do
