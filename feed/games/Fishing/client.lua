@@ -2223,16 +2223,19 @@ refresh = function(data)
 	objectiveLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	updateRewards(data)
 	local zoneNames = { start = "Sunny Pier", sunset = "Sunset Dock", deep = "Deep Sea Platform" }
+	-- Next-goal HUD always (server nextGoal); bonus/event rides after it.
+	local goalText = data.nextGoal or ""
 	if data.eventActive or data.goldenHour then
-		bonusLabel.Text = string.upper(data.eventName or "Golden Hour")
-			.. "! Epic, Legendary & Mythic biting NOW"
+		bonusLabel.Text = goalText .. "  |  " .. string.upper(data.eventName or "Golden Hour") .. "!"
 		bonusLabel.TextColor3 = Color3.fromRGB(255, 190, 80)
 	elseif data.bonusArea then
-		bonusLabel.Text = "Bonus zone x2: " .. (zoneNames[data.bonusArea] or tostring(data.bonusArea))
+		bonusLabel.Text = goalText .. "  |  Bonus x2: " .. (zoneNames[data.bonusArea] or tostring(data.bonusArea))
 		bonusLabel.TextColor3 = GOLD
 	else
-		bonusLabel.Text = ""
+		bonusLabel.Text = goalText
+		bonusLabel.TextColor3 = Color3.fromRGB(170, 255, 190)
 	end
+	bonusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	bonusLabel.Visible = bonusLabel.Text ~= ""
 	objectivePanel.Size = UDim2.new(0, 238, 0, bonusLabel.Visible and 96 or 76)
 	settings._stepLabel.Text = (carry >= capacity and "STEP 4")
@@ -2837,7 +2840,7 @@ end)
 	panel2.Visible = false; panel2.ZIndex = 10
 	REF.workerPanel = panel2
 	makeLabel(panel2, "WorkersTitle", UDim2.new(1, -70, 0, 38), UDim2.new(0, 16, 0, 8),
-		"WORKERS - hire, assign, fire", 20, GOLD).ZIndex = 11
+		"DECKHAND - your pier helper", 20, GOLD).ZIndex = 11
 	local closeB = Instance.new("TextButton")
 	closeB.Size = UDim2.new(0, 44, 0, 40); closeB.Position = UDim2.new(1, -56, 0, 8)
 	closeB.BackgroundColor3 = Color3.fromRGB(196, 64, 52); closeB.Text = "X"
@@ -2881,12 +2884,11 @@ end)
 	list.BackgroundTransparency = 1; list.BorderSizePixel = 0
 	list.ScrollBarThickness = 7; list.CanvasSize = UDim2.new(0, 0, 0, 0)
 	list.ZIndex = 11; list.Parent = panel2
-	local stations = { "FOLLOW", "PIER", "MARKET", "BAIT", "BOAT" }
 	function REF.refreshWorkers()
 		for _, c in ipairs(list:GetChildren()) do c:Destroy() end
 		local y, shownWorkers = 0, 0
 		for _, w in ipairs(REF.candidates) do
-			local hired = REF.hired[w.name] ~= nil
+			local hired = (lastState and (lastState.helper or 0) > 0) and w == REF.candidates[1]
 			local tabOk = REF.workerTab == "ALL"
 				or (REF.workerTab == "HIRED" and hired) or w.role == REF.workerTab
 			local searchOk = REF.workerSearch == ""
@@ -2900,8 +2902,7 @@ end)
 				makeLabel(row, "WName", UDim2.new(0.58, 0, 0, 24), UDim2.new(0, 12, 0, 5),
 					w.name .. "  " .. stars, 17, Color3.fromRGB(255, 255, 255)).ZIndex = 12
 				makeLabel(row, "WRole", UDim2.new(0.58, 0, 0, 20), UDim2.new(0, 12, 0, 29),
-					w.role .. " - wage " .. w.wage .. "c/shift"
-					.. (hired and (" - " .. REF.hired[w.name].station) or ""), 13, GOLD).ZIndex = 12
+					hired and ("ON THE PIER - Deckhand Lv" .. tostring(lastState.helper) .. ", rod out, fishing for you") or (w.role .. " crew - one deckhand fishes your pier (SHOP > Crew)"), 13, GOLD).ZIndex = 12
 				for bi, spec in ipairs({ { "SPEED", w.speed }, { "SKILL", w.skill }, { "STAMINA", w.stamina } }) do
 					local by = 52 + (bi - 1) * 18
 					makeLabel(row, "BarLbl", UDim2.new(0, 62, 0, 16), UDim2.new(0, 12, 0, by),
@@ -2928,37 +2929,22 @@ end)
 					b.MouseButton1Click:Connect(fn)
 					return b
 				end
-				if hired then
-					cardBtn("ASSIGN: " .. REF.hired[w.name].station, 4,
-						Color3.fromRGB(64, 130, 220), function()
-							if not REF.hired[w.name] then return end
-							local idx = table.find(stations, REF.hired[w.name].station) or 1
-							REF.hired[w.name].station = stations[idx % #stations + 1]
-							REF.refreshWorkers()
-						end, 32)
-					cardBtn("FIRE", 40, Color3.fromRGB(196, 64, 52), function()
-						if not REF.hired[w.name] then return end
-						if REF.hired[w.name].model then REF.hired[w.name].model:Destroy() end
-						REF.hired[w.name] = nil
-						if showToast then showToast(w.name .. " let go. No hard feelings.") end
-						REF.refreshWorkers()
-					end, 32)
-					cardBtn("LEAVE", 76, Color3.fromRGB(96, 110, 140), function()
-						panel2.Visible = false
-					end, 28)
+								if hired then
+					cardBtn("UPGRADE " .. tostring(lastState.helperCost or "MAX") .. "c", 14,
+						Color3.fromRGB(64, 130, 220), function() actionRemote:FireServer("hire") end, 40)
+					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
+				elseif w == REF.candidates[1] then
+					cardBtn("HIRE DECKHAND " .. tostring((lastState and lastState.helperCost) or 4500) .. "c", 14,
+						Color3.fromRGB(34, 158, 92), function()
+							actionRemote:FireServer("hire") -- server charges + spawns rod rig
+							if showToast then showToast("Deckhand hiring - he fishes the pier for you.") end
+						end, 40)
+					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
 				else
-					cardBtn("HIRE  " .. w.wage .. "c", 14, Color3.fromRGB(34, 158, 92), function()
-						if lastState and (lastState.coins or 0) < w.wage then
-							if showToast then showToast("Need " .. w.wage .. " coins in hand to hire " .. w.name .. ".") end
-							return
-						end
-						REF.hired[w.name] = { station = "FOLLOW", data = w }
-						if showToast then showToast(w.name .. " hired! Assign them a station.") end
-						REF.refreshWorkers()
+					cardBtn("CREW PREVIEW", 14, Color3.fromRGB(96, 110, 140), function()
+						if showToast then showToast("One deckhand at a time - level him up in SHOP > Crew.") end
 					end, 40)
-					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function()
-						panel2.Visible = false
-					end, 36)
+					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
 				end
 				y += 116
 			end
@@ -3045,27 +3031,7 @@ end)
 		shopScroll.Position = UDim2.new(0, 10, 0, 128)
 		shopScroll.Size = UDim2.new(1, -20, 1, -138)
 	end
-	-- follower models + arrow trail
-	local function workerModel(w)
-		local g = Instance.new("Model"); g.Name = "Worker_" .. w.name; g.Parent = Workspace
-		local cols = { Color3.fromRGB(64, 180, 220), Color3.fromRGB(240, 170, 60), Color3.fromRGB(120, 220, 160) }
-		local col = cols[(#w.name % 3) + 1]
-		local function wp(name, sx, sy, sz, ox, oy, oz, c)
-			local p = Instance.new("Part"); p.Name = name
-			p.Size = Vector3.new(sx, sy, sz); p.Color = c
-			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-			p.CastShadow = false; p.Parent = g
-			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
-			return p
-		end
-		wp("Legs", 1.3, 1.6, 0.8, 0, 0.8, 0, Color3.fromRGB(70, 80, 96))
-		wp("Torso", 1.7, 1.9, 0.9, 0, 2.55, 0, col)
-		wp("Head", 1.05, 1.05, 1.05, 0, 4.05, 0, Color3.fromRGB(240, 200, 160))
-		wp("Hat", 1.5, 0.45, 1.5, 0, 4.75, 0, Color3.fromRGB(255, 220, 90))
-		wp("ArmL", 0.55, 1.7, 0.55, -1.15, 2.5, 0, col)
-		wp("ArmR", 0.55, 1.7, 0.55, 1.15, 2.5, 0, col)
-		return g
-	end
+	-- arrow trail (helper = server deckhand rig)
 	-- Flowing chevron trail (Bobby: arrows, not blocks)
 	for i = 1, 10 do
 		local wings = {}
@@ -3140,27 +3106,8 @@ end)
 				end
 			end
 		end
-		local slot = 0
-		for name, h in pairs(REF.hired) do
-			slot += 1
-			if not h.model then h.model = workerModel(h.data) end
-			local dest
-			if h.station == "PIER" then dest = Vector3.new(-8 + slot * 2.4, 0.6, 24)
-			elseif h.station == "MARKET" then dest = Vector3.new(-14 + slot * 2.4, 0, -20)
-			elseif h.station == "BAIT" then dest = Vector3.new(20 + slot * 2.4, 0, -16)
-			elseif h.station == "BOAT" then dest = Vector3.new(18, 0.6, 18 + slot * 2.4)
-			else dest = root.Position + Vector3.new(-3 - slot * 1.6, -2.8, 3.5) end
-			for _, p in ipairs(h.model:GetChildren()) do
-				if p:IsA("BasePart") then
-					local want = Vector3.new(dest.X + (p:GetAttribute("ox") or 0),
-						math.max(dest.Y, 0) + (p:GetAttribute("oy") or 0)
-						+ math.abs(math.sin(tick() * 6 + slot)) * 0.12,
-						dest.Z + (p:GetAttribute("oz") or 0))
-					p.CFrame = CFrame.new(p.Position:Lerp(want, 0.35))
-				end
-			end
-		end
-	end)
+		-- helper is the server deckhand rig (rod + sway on the pier); no client follower
+			end)
 end)()
 
 -- DEEP-F HOW TO PLAY (glossy pill + responsive card, hidden at spawn;
