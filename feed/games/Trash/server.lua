@@ -429,7 +429,7 @@ end
 -- yaw it, sit its bbox bottom on baseY centred at (cx, cz), anchor
 -- every part (display only: no collide/query, scripts stripped).
 -- Returns the clone, or nil (clone destroyed) on any failure.
-function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
+function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad, opts)
 	if not clone then return nil end
 	local ok = pcall(function()
 		local parts = {}
@@ -454,12 +454,40 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
 		end
 		local lo, hi = bbox()
 		local size, center = hi - lo, (hi + lo) / 2
-		local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)
+		-- Non-uniform proportions (Bobby: truck size good but smashed
+		-- rear / needs longer): opts.lengthStretch stretches ONLY the
+		-- length axis (larger horizontal bbox axis) by that factor
+		-- over the height/width fit, capped at opts.targetLength.
+		-- Truck target box: 24 long x 9 high x 7.5 wide studs.
+		local fx, fy, fz
+		if opts and opts.lengthStretch then
+			local lengthIsX = size.X >= size.Z
+			local rawLen = lengthIsX and size.X or size.Z
+			local rawWid = lengthIsX and size.Z or size.X
+			local base = math.min((opts.targetHeight or 9) / math.max(size.Y, 0.001),
+				(opts.targetWidth or 7.5) / math.max(rawWid, 0.001))
+			base = math.clamp(base, 0.001, 1000)
+			local lenF = math.clamp(math.min(base * opts.lengthStretch,
+				(opts.targetLength or 24) / math.max(rawLen, 0.001)), 0.001, 1000)
+			fy = base
+			if lengthIsX then fx, fz = lenF, base else fx, fz = base, lenF end
+		else
+			local factor = math.clamp(targetMax / math.max(size.X, size.Y, size.Z, 0.001), 0.001, 1000)
+			fx, fy, fz = factor, factor, factor
+		end
 		local rot = CFrame.Angles(0, yawRad or 0, 0)
 		for _, p in ipairs(parts) do
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-			local pos = center + rot:VectorToWorldSpace((p.Position - center) * factor)
-			p.Size = p.Size * factor
+			local off = p.Position - center
+			local scaledOff = Vector3.new(off.X * fx, off.Y * fy, off.Z * fz)
+			local pos = center + rot:VectorToWorldSpace(scaledOff)
+			-- map world-axis factors onto part-local axes (rotated parts)
+			local cf = p.CFrame
+			local function axisF(v)
+				return math.sqrt((v.X * fx) ^ 2 + (v.Y * fy) ^ 2 + (v.Z * fz) ^ 2)
+			end
+			p.Size = Vector3.new(p.Size.X * axisF(cf.RightVector),
+				p.Size.Y * axisF(cf.UpVector), p.Size.Z * axisF(cf.LookVector))
 			p.CFrame = CFrame.new(pos) * rot * (p.CFrame - p.Position)
 		end
 		local lo2, hi2 = bbox()
@@ -978,7 +1006,7 @@ local function compactorTruck(parent, x, z, ry, y, label)
 		px, py, pz = L(sx, 0.95, -11.2); box(g, 1.7, 1.9, 0.24, px, py, pz, Color3.fromRGB(36, 36, 40), Enum.Material.Rubber, { ry = ry })
 	end
 	px, py, pz = L(3.9, 4.4, 6.2); post(g, 7.5, 0.55, px, py, pz, C.steel, Enum.Material.Metal)
-	px, py, pz = L(0, 1.35, 0); box(g, 7.2, 0.9, 30, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry })
+	px, py, pz = L(0, 1.35, -0.6); box(g, 6.8, 0.9, 25, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry })
 	-- Round 5 detail iter 1 (yard eye: trucks read as green boxes, cab
 	-- glass a dark band): cab interior behind the glass, door seams /
 	-- handles / steps, side stripe + reflective rear chevrons, fuel
@@ -1032,8 +1060,8 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	end
 	for i = -2, 2 do px, py, pz = L(i * 1.35, 7.05, 13.15); ball(g, 0.48, 0.42, 0.3, px, py, pz, C.amber, Enum.Material.Neon, { ry = ry, noJitter = true, shadow = false, name = "RoofMarker" }) end
 	px, py, pz = L(0, 3.72, 10.5); box(g, 7.85, 0.55, 6.55, px, py, pz, C.depotCream, Enum.Material.Metal, { ry = ry, shadow = false, name = "CabBand" })
-	for _, sx in ipairs({ -3.7, 3.7 }) do for _, sz in ipairs({ 10.8, -6.4, -10.2 }) do
-		local wx, wy, wz = L(sx, 1.85, sz); wheel(g, wx, wy, wz, 3.7, ry)
+	for _, sx in ipairs({ -3.55, 3.55 }) do for _, sz in ipairs({ 8.6, -3.6, -7.4 }) do
+		local wx, wy, wz = L(sx, 1.7, sz); wheel(g, wx, wy, wz, 3.4, ry)
 	end end
 	-- Round 6 detail wave A (cab read as glass band + two seat slabs;
 	-- body sides flat green): full cab dressing + livery swoosh +
@@ -1152,7 +1180,8 @@ function CONFIG.hybridTruck(parent, x, z, ry, y, label)
 	local hero = CONFIG.cloneHeroModel("Hero_TrashTruck")
 	if not hero then return compactorTruck(parent, x, z, ry, y, label) end
 	local g = model(parent, "HybridTrashTruck")
-	local placed = CONFIG.placeHeroModel(hero, g, x, y, z, 29, ry)
+	local placed = CONFIG.placeHeroModel(hero, g, x, y, z, 24, ry,
+		{ lengthStretch = 1.4, targetLength = 24, targetHeight = 9, targetWidth = 7.5 })
 	if not placed then
 		pcall(function() g:Destroy() end)
 		return compactorTruck(parent, x, z, ry, y, label)
@@ -1167,7 +1196,7 @@ function CONFIG.hybridTruck(parent, x, z, ry, y, label)
 		local wx, wy, wz = L(sx, 1.85, sz); wheel(g, wx, wy, wz, 3.7, ry)
 	end end
 	-- beacon (spins via vehicle transform)
-	px, py, pz = L(0, 10.6, 9.5)
+	px, py, pz = L(0, 9.45, 7.8)
 	box(g, 1.7, 0.85, 0.6, px, py, pz, C.amber, Enum.Material.Neon,
 		{ ry = ry, noJitter = true, shadow = false, name = "VehicleBeacon" })
 	-- OPEN REAR HOPPER overlay: generated bodies come flat-backed,
@@ -1175,36 +1204,36 @@ function CONFIG.hybridTruck(parent, x, z, ry, y, label)
 	-- Side walls + top lip frame a dark cavity; ram plate inside
 	-- slides forward (+Z local, compacting) on load/finale/demo.
 	local body = C.depotGreen
-	for _, sx in ipairs({ -3.9, 3.9 }) do
-		px, py, pz = L(sx, 5.6, -14.2)
-		box(g, 0.55, 7.6, 3.6, px, py, pz, jitterColor(body, 0.15), Enum.Material.Metal,
+	for _, sx in ipairs({ -3.75, 3.75 }) do
+		px, py, pz = L(sx, 5.35, -11.7)
+		box(g, 0.55, 7.3, 3.4, px, py, pz, jitterColor(body, 0.15), Enum.Material.Metal,
 			{ ry = ry, collide = true, name = "HopperSideWall" })
-		px, py, pz = L(sx * 0.92, 6.4, -13.4)
+		px, py, pz = L(sx * 0.92, 6.2, -10.9)
 		cyl(g, 4.6, 0.62, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, rx = math.rad(58), name = "HydraulicRam" })
-		px, py, pz = L(sx, 7.9, -15.9); ball(g, 0.62, 0.62, 0.4, px, py, pz, C.amber, Enum.Material.Glass, { ry = ry })
-		px, py, pz = L(sx, 2.2, -16.0); box(g, 1.1, 0.7, 0.3, px, py, pz, Color3.fromRGB(150, 52, 48), Enum.Material.Glass, { ry = ry, name = "TailLight" })
-		px, py, pz = L(sx * 0.94, 1.5, -12.6); box(g, 1.8, 2.1, 0.26, px, py, pz, Color3.fromRGB(36, 36, 40), Enum.Material.Rubber, { ry = ry, name = "Mudflap" })
+		px, py, pz = L(sx, 7.7, -13.35); ball(g, 0.62, 0.62, 0.4, px, py, pz, C.amber, Enum.Material.Glass, { ry = ry })
+		px, py, pz = L(sx, 2.2, -13.45); box(g, 1.1, 0.7, 0.3, px, py, pz, Color3.fromRGB(150, 52, 48), Enum.Material.Glass, { ry = ry, name = "TailLight" })
+		px, py, pz = L(sx * 0.94, 1.5, -9.9); box(g, 1.8, 2.1, 0.26, px, py, pz, Color3.fromRGB(36, 36, 40), Enum.Material.Rubber, { ry = ry, name = "Mudflap" })
 		-- grab rails + rear step (crew ride-along look)
-		px, py, pz = L(sx * 1.05, 4.6, -15.8); post(g, 5.2, 0.28, px, py, pz, C.steel, Enum.Material.Metal)
+		px, py, pz = L(sx * 1.05, 4.6, -13.25); post(g, 5.2, 0.28, px, py, pz, C.steel, Enum.Material.Metal)
 	end
-	px, py, pz = L(0, 9.55, -14.2); box(g, 8.35, 0.65, 3.8, px, py, pz, jitterColor(body, 0.1), Enum.Material.Metal, { ry = ry, name = "HopperTopLip" })
+	px, py, pz = L(0, 9.15, -11.7); box(g, 8.05, 0.65, 3.6, px, py, pz, jitterColor(body, 0.1), Enum.Material.Metal, { ry = ry, name = "HopperTopLip" })
 	-- dark cavity back + floor: reads as a real open mouth
-	px, py, pz = L(0, 5.4, -12.55)
-	local mouth = box(g, 7.3, 7.2, 0.35, px, py, pz, Color3.fromRGB(22, 24, 26), Enum.Material.Metal, { ry = ry, name = "HopperMouth" })
-	px, py, pz = L(0, 1.95, -14.2); box(g, 7.6, 0.4, 3.6, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "HopperFloor" })
+	px, py, pz = L(0, 5.25, -10.05)
+	local mouth = box(g, 7.0, 6.9, 0.35, px, py, pz, Color3.fromRGB(22, 24, 26), Enum.Material.Metal, { ry = ry, name = "HopperMouth" })
+	px, py, pz = L(0, 1.95, -11.7); box(g, 7.3, 0.4, 3.4, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "HopperFloor" })
 	-- loading sill wedge at the mouth bottom (throw trash over it)
-	px, py, pz = L(0, 2.6, -16.1); wedge(g, 8.0, 1.7, 1.6, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry + math.pi, collide = true, name = "LoadingSill" })
-	px, py, pz = L(0, 1.15, -16.2); box(g, 8.2, 0.7, 0.55, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RearBumper" })
+	px, py, pz = L(0, 2.6, -13.55); wedge(g, 7.7, 1.7, 1.5, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry + math.pi, collide = true, name = "LoadingSill" })
+	px, py, pz = L(0, 1.15, -13.65); box(g, 7.9, 0.7, 0.55, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RearBumper" })
 	-- compactor ram plate (animated): ribbed steel, home inside cavity
-	px, py, pz = L(0, 5.3, -14.9)
-	local ram = box(g, 6.9, 6.2, 0.5, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, name = "RamPlate" })
+	px, py, pz = L(0, 5.15, -12.35)
+	local ram = box(g, 6.6, 5.9, 0.5, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, name = "RamPlate" })
 	for i = -2, 2 do
-		px, py, pz = L(i * 1.35, 5.3, -15.22)
-		local rib = box(g, 0.42, 6.2, 0.2, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RamRib" })
+		px, py, pz = L(i * 1.3, 5.15, -12.67)
+		local rib = box(g, 0.42, 5.9, 0.2, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, name = "RamRib" })
 		rib:SetAttribute("RamRib", true)
 	end
 	for i = -2, 2 do -- reflective chevrons on top lip, read from behind
-		px, py, pz = L(i * 1.55, 9.55, -16.15)
+		px, py, pz = L(i * 1.5, 9.15, -13.6)
 		local ch = box(g, 0.85, 0.6, 0.18, px, py, pz,
 			i % 2 == 0 and Color3.fromRGB(216, 84, 52) or Color3.fromRGB(240, 236, 220),
 			Enum.Material.SmoothPlastic, { ry = ry, noJitter = true, shadow = false, name = "RearChevron" })
@@ -3226,12 +3255,19 @@ local function buildHub()
 			end
 		end)
 	end
+	local hybridCrew = crewTruck:GetAttribute("HybridTruck") == true
 	vehicle.register(crewTruck, V(128, 0, -52), 0.12, {
 		hub = true, label = "City Cleanup crew truck", shortLabel = "crew truck",
-		bounds = { -262, -212, 262, 212 }, halfW = 4.3, halfL = 15.5, halfH = 5.2,
-		seat = V(-1.9, 5.1, 10.2), promptAt = V(-5.4, 4.5, 10.5),
-		passengerSeat = V(1.9, 5.1, 10.2), passengerPromptAt = V(5.4, 4.5, 10.5),
-		maxF = 30, maxR = 12, accel = 20, wheelR = 1.85,
+		bounds = { -262, -212, 262, 212 },
+		-- hybrid body is 24 long x 9 high x 7.5 wide (+ rear overlay);
+		-- part-built fallback keeps its original 30-long dimensions
+		halfW = hybridCrew and 4.05 or 4.3, halfL = hybridCrew and 13.4 or 15.5,
+		halfH = hybridCrew and 4.7 or 5.2,
+		seat = V(-1.9, hybridCrew and 4.8 or 5.1, hybridCrew and 8.4 or 10.2),
+		promptAt = V(-5.2, 4.5, hybridCrew and 8.7 or 10.5),
+		passengerSeat = V(1.9, hybridCrew and 4.8 or 5.1, hybridCrew and 8.4 or 10.2),
+		passengerPromptAt = V(5.2, 4.5, hybridCrew and 8.7 or 10.5),
+		maxF = 30, maxR = 12, accel = 20, wheelR = hybridCrew and 1.7 or 1.85,
 		canEnter = function(p)
 			local d = playerData[p]
 			if d and d.site then
