@@ -1,89 +1,4 @@
-aterial.Neon,"Ball") end
- end
- -- I2 vacuum + air station east: twin canisters, hose loops, gauge tower, cones
- do local x,z=29,24 -- loop2: was hidden behind board
-  part("IVacBase",Vector3.new(11,0.6,6),CFrame.new(x,0.3,z),CREAM,Enum.Material.Concrete)
-  for i=0,1 do local vx=x-3+i*6; local col=i==0 and PURP or TEAL
-   part("IVacBody",Vector3.new(3.6,6.4,3.6),CFrame.new(vx,3.8,z),col,Enum.Material.Metal,"Cyl")
-   part("IVacDome",Vector3.new(3.2,2.0,3.2),CFrame.new(vx,7.8,z),CREAM,Enum.Material.SmoothPlastic,"Ball")
-   part("IVacSlot",Vector3.new(1.6,0.5,0.4),CFrame.new(vx,5.6,z+1.85),GOLD,Enum.Material.Neon)
-   part("IVacGauge",Vector3.new(1.3,1.3,0.4),CFrame.new(vx,4.4,z+1.85),CREAM,Enum.Material.Glass,"Ball")
-   for h=0,3 do local ring=part("IVacHose",Vector3.new(0.5,3.4-h*0.4,3.4-h*0.4),CFrame.new(vx+2.1+h*0.22,4.2,z),DARK,Enum.Material.Rubber,"Cyl")
-    ring.CFrame=CFrame.new(vx+2.1+h*0.22,4.2,z)*CFrame.Angles(0,0,math.pi/2) end
-   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.6,1.8,z+1.4)*CFrame.Angles(0,0,0.4),GOLD,Enum.Material.Metal,"Wedge")
-  end
-  for i=0,3 do local cx=x-6+i*4
-   part("ICone",Vector3.new(1.7,2.6,1.7),CFrame.new(cx,1.3,z+5.2),Color3.fromRGB(255,120,40),Enum.Material.SmoothPlastic,"Wedge")
-   part("IConeBand",Vector3.new(1.35,0.55,1.35),CFrame.new(cx,1.5,z+5.2),CREAM,Enum.Material.Neon)
-   part("IConeBase",Vector3.new(2.2,0.35,2.2),CFrame.new(cx,0.2,z+5.2),DARK,Enum.Material.Rubber) end
- end
- -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
- do local z=-2
-  for _,s in ipairs({-1,1}) do part("IBridgePost",Vector3.new(1.1,19,1.1),CFrame.new(s*19,9.5,z),TEAL,Enum.Material.Metal)
-   part("IBridgeBall",Vector3.new(2.4,2.4,2.4),CFrame.new(s*19,20.2,z),GOLD,Enum.Material.Neon,"Ball") end
-  part("IBridgeBeam",Vector3.new(39,1.6,1.2),CFrame.new(0,18.6,z),CORAL,Enum.Material.Metal)
-  for i=0,12 do local bx=-18+i*3
-   part("IBridgeBubble",Vector3.new(1.7,1.7,1.7),CFrame.new(bx,16.4-math.sin(i/12*math.pi)*1.6,z),Color3.fromRGB(200,240,255),Enum.Material.Glass,"Ball",0.3)
-   part("IBridgeDrop",Vector3.new(0.22,1.8,0.22),CFrame.new(bx,17.6-math.sin(i/12*math.pi)*1.6,z),CREAM,Enum.Material.Fabric) end
- end
- local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
- print(string.format("DEEP-I detail parts=%d",n))
-end)()
-
-
--- ============================================================
--- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
--- blocks next to the UI). Dresses large wall slabs in place:
--- cornice + sign band, base skirting, framed windows with
--- mullions and reflective glass, striped awning, corner trim.
--- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
--- non-query/no-shadow parts, colours varied per building.
--- ============================================================
-;(function() -- own registers: main chunk is at the local limit
-	local WS = game:GetService("Workspace")
-	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
-	local GLASS = Color3.fromRGB(150, 205, 235)
-	local CREAM = Color3.fromRGB(246, 240, 226)
-	local DARK = Color3.fromRGB(52, 56, 68)
-	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
-	local dressed, added = 0, 0
-	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
-		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
-		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-		p.CanTouch = false; p.CastShadow = false
-		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
-		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
-		if roll then cf = cf * CFrame.Angles(0, 0, math.rad(roll)) end
-		p.CFrame = cf; p.Parent = folder; added += 1
-		pcall(function() p:SetAttribute("LodDecor", true) end)
-		return p
-	end
-	local walls = {}
-	for _, d in ipairs(WS:GetDescendants()) do
-		if d:IsA("BasePart") and d.Transparency < 0.1 then
-			local s, n = d.Size, string.lower(d.Name)
-			local wallLike = (s.X >= 11 and s.Z <= 3.2) or (s.Z >= 11 and s.X <= 3.2)
-			wallLike = wallLike and s.Y >= 6.5
-			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
-				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
-				or n:find("hutwall") or n:find("cabinwall")) and math.max(s.X, s.Z) >= 8
-			local skip = n:find("glass") or n:find("window") or n:find("door")
-				or n:find("sign") or n:find("roof") or n:find("floor")
-				or n:find("ground") or n:find("road") or n:find("facade")
-			if (wallLike or named) and not skip and s.Y >= 5.5 then
-				walls[#walls + 1] = d
-			end
-		end
-	end
-	-- biggest facades first, cap for perf
-	table.sort(walls, function(a, b) return math.max(a.Size.X, a.Size.Z) * a.Size.Y > math.max(b.Size.X, b.Size.Z) * b.Size.Y end)
-	for _, wall in ipairs(walls) do
-		if dressed >= 36 then break end
-		dressed += 1
-		local s = wall.Size
-		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
++ s.X)
 		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
 		local frameCol = (seed % 2 == 0) and CREAM or DARK
 		-- side walls (width along local Z) dress transposed, so east/
@@ -117,19 +32,30 @@ end)()
 					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
 					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
 					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
-					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
-					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
-					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+					if side > 0 then -- mullions + sill: front face only (perf trim)
+						trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+						trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+						trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+					end
 				end
 			end
 		end
-		-- striped awning over the ground floor (front only)
+		-- striped awning ABOVE the ground-row windows (front only).
+		-- Was centred on the window row, cutting through the glass;
+		-- now sits over the window heads, skipped if it would hit
+		-- the sign band or the upper row. 5 wider slats (perf trim).
 		if s.Y >= 10 then
-			local slats = 7
-			for k = 0, slats - 1 do
-				local ox = (k - (slats - 1) / 2) * (W * 0.8 / slats)
-				trim(wall, W * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
-					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			local groundOy = -(rows - 1) / 2 * (s.Y / (rows + 0.9)) - 0.4
+			local awnOy = groundOy + 2.1 + 0.95
+			local ceilOy = s.Y / 2 - 2.6
+			if rows > 1 then ceilOy = math.min(ceilOy, groundOy + s.Y / (rows + 0.9) - 2.6) end
+			if awnOy < ceilOy then
+				local slats = 5
+				for k = 0, slats - 1 do
+					local ox = (k - (slats - 1) / 2) * (W * 0.8 / slats)
+					trim(wall, W * 0.8 / slats + 0.06, 0.22, 3.4, ox, awnOy,
+						front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+				end
 			end
 		end
 	end

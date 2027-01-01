@@ -2226,13 +2226,11 @@ end
 
 ---------------------------------------------------------------- round 6 detail
 -- Spawn/arrival dressing (non-collidable, off corridor/spot pads):
--- derby + contract boards by the market, tackle crates/rope at spawn
--- boardwalk edges, pennant strings over Sunset/Deep gate tops.
+-- tackle crates/rope at spawn boardwalk edges, pennant strings over
+-- Sunset/Deep gate tops. Jan 1 (Bobby): physical derby/contract
+-- board removed -- contracts/crew live in the GOALS tab only.
 do
-	boardSign(-12.5, 4.4, -24.5, "SUMMER FESTIVAL DERBY\nContracts + crew: QUESTS panel", Color3.fromRGB(255, 214, 130), 18, 7.5)
 	for _, sx in ipairs({ -1, 1 }) do
-		cyl(world, "DerbyBoardPost", 4.6, 0.55, Vector3.new(-12.5 + sx * 3.1, 2.0, -24.9), WOOD_DARK, Enum.Material.Wood, false)
-		ball(world, "DerbyBoardFinial", Vector3.new(0.8, 0.8, 0.8), Vector3.new(-12.5 + sx * 3.1, 4.55, -24.9), Color3.fromRGB(240, 170, 60), Enum.Material.Wood, false)
 		part(world, "SpawnTackleCrate", Vector3.new(2.2, 1.6, 2.2), Vector3.new(sx * 8.6, 1.15, -19.5), WOOD_LIGHT, Enum.Material.WoodPlanks, false)
 		part(world, "SpawnTackleCrateLid", Vector3.new(2.35, 0.32, 2.35), Vector3.new(sx * 8.6, 2.1, -19.5), WOOD, Enum.Material.Wood, false)
 		cyl(world, "SpawnRopeCoil", 0.4, 1.7, Vector3.new(sx * 8.6, 2.45, -19.5), Color3.fromRGB(206, 182, 132), Enum.Material.Fabric, false)
@@ -3228,13 +3226,13 @@ end
 	-- jobs forever. On failure send a minimal jobs/state payload
 	-- (unless a full state landed in the last 30s, so a transient
 	-- error never clobbers a good HUD); next broadcast self-heals.
-	local lastWarnAt, lastOkAt = 0, {}
+	local fallbackNoted, lastOkAt = false, {}
 	return function(player)
 		local ok, err = pcall(impl, player)
 		if ok then lastOkAt[player] = os.clock(); return end
-		if os.clock() - lastWarnAt > 10 then
-			lastWarnAt = os.clock()
-			warn("[state-safety] Fishing sendState failed, minimal state fallback: " .. tostring(err))
+		if not fallbackNoted then -- info once per session, never warn-spam
+			fallbackNoted = true
+			print("[state-safety] Fishing sendState fallback (once/session): " .. tostring(err))
 		end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
@@ -3716,28 +3714,11 @@ do
 	R6.clearDecor = clearDecor
 
 	
----------------------------------------------------------------- R9 SPAWN DENSITY + START BOARD
--- Spawn-eye critique: flat water/sand flanks, random foreground cubes,
--- flat red horizon wall. Modeled palms/boats/buoys/crates/lamps +
--- horizon sailboats/island, pier lane clear. Physical START board
--- with hold-E prompt beside spawn. No new PointLights (lamp cap).
-do
-	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
-	-- physical START board + hold-E prompt (mirrors START FISHING button)
-	boardSign(7.5, 5.2, -19, "START FISHING\nGold marker = glowing spot\nHold Left Mouse to cast!", Color3.fromRGB(170, 255, 200), -14, 10)
-	local anchor = part(world, "StartBoardAnchor", Vector3.new(2, 2, 2), Vector3.new(7.5, 3, -17.5),
-		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, false, 1)
-	anchor.CanQuery = false
-	local pr = Instance.new("ProximityPrompt")
-	pr.Name = "StartPrompt"; pr.ActionText = "Start fishing"
-	pr.ObjectText = "Start board - follow the gold marker"
-	pr.KeyboardKeyCode = Enum.KeyCode.E; pr.HoldDuration = 0.6
-	pr.MaxActivationDistance = 14; pr.RequiresLineOfSight = false
-	pr.Parent = anchor
-	if pr.Triggered then pr.Triggered:Connect(function(player)
-		toast(player, "Follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!")
-	end) end
-end
+---------------------------------------------------------------- R9 SPAWN DENSITY
+-- Jan 1 (Bobby): physical START/job board + its hold-E prompt REMOVED
+-- ("no reason to have a job board and a jobs tab -- just clutter").
+-- TAKE A JOB tab/UI is the only job entry; objective marker/trail
+-- point at the glowing spot, never at a board. Hub space reclaimed.
 
 
 do -- R9 iter2: foreground dock props in spawn frame (edges only)
@@ -4676,8 +4657,20 @@ local function refreshHelperNpc(player)
 	end
 	local yaw = (slot.X < 0) and 90 or -90
 	local rig = makeNPC("Deckhand Lv" .. entry.data.helper, slot, yaw,
-		Color3.fromRGB(70, 170, 150), Color3.fromRGB(60, 74, 96), Color3.fromRGB(232, 186, 150),
+		Color3.fromRGB(255, 140, 40), Color3.fromRGB(60, 74, 96), Color3.fromRGB(232, 186, 150),
 		Color3.fromRGB(250, 220, 120), "bandana")
+	-- hi-vis crew vest so YOUR deckhand reads at a glance among pier NPCs
+	-- (front/back reflective bands ride the rig base CFrames, no prompt)
+	do
+		local vestCf = CFrame.new(slot) * CFrame.Angles(0, rig.yaw, 0)
+		for _, zo in ipairs({ -0.58, 0.58 }) do
+			local band = part(rig.model, "DeckhandVestBand", Vector3.new(1.96, 0.42, 0.14),
+				(vestCf * CFrame.new(0, 3.15, zo)).Position,
+				Color3.fromRGB(255, 235, 90), Enum.Material.Neon, false)
+			band.CFrame = vestCf * CFrame.new(0, 3.15, zo)
+			rig.base[band] = band.CFrame
+		end
+	end
 	rig.role = "fish"
 	rig.isHelper = true
 	rig.slot = (not shared) and slotIdx or nil

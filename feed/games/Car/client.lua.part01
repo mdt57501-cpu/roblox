@@ -1,6 +1,4 @@
-bestScore = nil, -1
-			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
-				if c.Name == "Remotes" and c:IsA("Folder") then
+es" and c:IsA("Folder") then
 					local score = 0
 					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
 					if score > bestScore then best, bestScore = c, score end
@@ -80,7 +78,6 @@ local function updateMarkers()
 		end
 	else
 		if state.shopPos then targets.SHOP = Vector3.new(state.shopPos.x, 12, state.shopPos.z) end
-		if state.boardPos then targets.BOARD = Vector3.new(state.boardPos.x, 9, state.boardPos.z) end
 	end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -268,23 +265,23 @@ refreshHUD()
 		accent2 = {190, 140, 255},
 		objY = 212,
 		railY = 222, -- below SETTINGS under the wallet
-		tab1 = "TRACK JOBS", -- management board, NOT where you take a job (that is TAKE A JOB)
+		tab1 = "TRACK JOBS", -- management list, NOT where you take a job (that is TAKE A JOB)
 		tab2 = "WORKERS",
 		tab3 = "STATS",
-		panelTitle = "CREW BOARD - track jobs, hire workers",
+		panelTitle = "CREW - track jobs, hire workers",
 		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
 		npcName = "Maya — Detail Shop Owner",
 		npcShort = "Maya",
 		npcSeed = 41,
 		roles = {"Washer", "Polisher", "Interior Pro", "Finisher"},
-		objStart = "Pick a job at the board",
+		objStart = "Pick a job in TAKE A JOB",
 		objSub = "QUICK one-car jobs first — follow the arrows",
 		objWork = "Detail",
 		careerName = "Detailing career",
 		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",
 		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
 		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
-		lines = {"Hey, Maya here. Start with a QUICK one-car detail off the job board.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
+		lines = {"Hey, Maya here. Start with a QUICK one-car detail in TAKE A JOB.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -642,7 +639,7 @@ refreshHUD()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with TAKE A JOB.",
+				note = "Tracking follows your active job. Start work with TAKE A JOB (top-right).",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -837,7 +834,7 @@ refreshHUD()
 				local h = hired[row.name]
 				if h and h.helper then h.helper.model:Destroy() end
 				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
+				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"
 			else
 				local count = 0
 				for _ in pairs(hired) do count += 1 end
@@ -1024,18 +1021,10 @@ refreshHUD()
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
-	end
+	-- No physical job board (Bobby Jan 1): at the hub with no job
+	-- there is no trail target -- the objective card points at the
+	-- TAKE A JOB tab. Trail only ever aims at unfinished work.
+	local function hubTrailTarget() return nil end
 	local function targetPos()
 		if CFG.kind == "soap" then
 			if not state then return nil end
@@ -1067,7 +1056,7 @@ refreshHUD()
 			if typeof(p) == "Vector3" then return p end
 			return nil
 		end
-		return boardPos()
+		return hubTrailTarget()
 	end
 	local function objective()
 		if CFG.kind == "soap" then
@@ -1384,7 +1373,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the job board.",
+    "1. Click TAKE A JOB (top-right) and pick a QUICK wash.",
     "2. Pick a QUICK one-car job first, then BIG.",
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",

@@ -241,7 +241,7 @@ local goalLabel = label(wallet, "", UDim2.fromOffset(218, 54), UDim2.fromOffset(
 goalLabel.TextWrapped = true
 goalLabel.TextYAlignment = Enum.TextYAlignment.Top
 -- top-center objective
-local objective = label(root, "Click TAKE A JOB to start work (or HOLD E at the JOB BOARD)", UDim2.fromOffset(640, 52),
+local objective = label(root, "Click TAKE A JOB (top-right) to start work", UDim2.fromOffset(640, 52),
 	UDim2.new(0.5, -320, 0, 70), 19, Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center) -- R9 below topbar, wraps 2 lines
 objective.TextWrapped = true
 objective.TextStrokeTransparency = 0.45
@@ -426,14 +426,14 @@ for i, id in ipairs(TOOL_ORDER) do
 	connect(b, "MouseButton1Click", function() selectTool(id) end)
 end
 local controlsLbl = label(root,
-	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    HOLD E at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile",
+	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    CLICK TAKE A JOB: choose a job    Tap WORK on mobile",
 	UDim2.fromOffset(1120, 28), UDim2.new(0.5, -560, 1, -104), 14,
 	Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center)
 controlsLbl.BackgroundColor3 = NAVY; controlsLbl.BackgroundTransparency = 0.3
 controlsLbl.TextStrokeTransparency = 0.4
 refreshControlsText = function()
 	controlsLbl.Text = "HOLD LEFT MOUSE: o foam / # mitt / ~ rinse / = dry    1-0 or wheel or click: tool    HOLD "
-		.. settings.promptKey .. " at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile"
+		.. "    CLICK TAKE A JOB: choose a job    Tap WORK on mobile"
 end
 -- touch WORK button
 local workBtn = button(root, "WORK", UDim2.fromOffset(112, 112),
@@ -666,7 +666,7 @@ end
 local lastFinishSeen = nil
 -- direction markers
 local markers = {}
-for _, name in ipairs({ "SHOP", "BOARD", "NEXT", "WATER" }) do
+for _, name in ipairs({ "SHOP", "NEXT", "WATER" }) do -- no BOARD marker (no physical board)
 	local m = label(root, name, UDim2.fromOffset(90, 26), UDim2.fromOffset(0, 0), 14,
 		name == "JOB" and GOLD or ACCENT, Enum.TextXAlignment.Center)
 	m.TextStrokeTransparency = 0.4
@@ -694,7 +694,7 @@ local function makePanel(title, width, height)
 	connect(close, "MouseButton1Click", function() frame.Visible = false; if PANELSAFE then PANELSAFE.sync() end end)
 	return frame, list, layout
 end
-local jobsPanel, jobsList = makePanel("Job Board - pick a car", 640, 560)
+local jobsPanel, jobsList = makePanel("TAKE A JOB - pick a car", 640, 560)
 local shopPanel, shopList = makePanel("Gear Shop - upgrades change your tools", 620, 520)
 local clearList -- forward (defined below panels)
 local settingsPanel, settingsList = makePanel("Settings", 540, 470)
@@ -857,7 +857,7 @@ local function rebuildSettings()
 			playSound("ui_click"); row.action(); rebuildSettings()
 		end)
 	end
-	local note = label(settingsList, "Settings save to your account. Controls: hold Left Mouse to work, hold your prompt key at the board, tap WORK on mobile.",
+	local note = label(settingsList, "Settings save to your account. Controls: hold Left Mouse to work, TAKE A JOB (top-right) starts work, tap WORK on mobile.",
 		UDim2.fromOffset(492, 64), UDim2.fromOffset(0, 0), 14, Color3.fromRGB(190, 208, 226))
 	note.TextWrapped = true; note.LayoutOrder = 13
 	settingsList.CanvasSize = UDim2.fromOffset(0, 640)
@@ -1179,7 +1179,7 @@ local function refreshHUD()
 		objective.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
 			state.queue.position, state.queue.name)
-			or state.location == "hub" and ("HOLD " .. settings.promptKey .. " at the JOB BOARD to start (or click TAKE A JOB to choose)") or "Detailing..."
+			or state.location == "hub" and "Click TAKE A JOB (top-right) to start" or "Detailing..."
 		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
 	end
 	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
@@ -2045,4 +2045,6 @@ task.spawn(function()
 		end
 		if best and not best.Parent then
 			-- chosen folder was destroyed by server dedupe: rescan once
-			best, 
+			best, bestScore = nil, -1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remot

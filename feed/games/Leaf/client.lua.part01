@@ -1,8 +1,4 @@
-ion send(force)
-		if not force and os.clock() - SOUND.lastSend < 0.3 then return end
-		SOUND.lastSend = os.clock()
-		fire("SetSoundPrefs", SOUND.vol, SOUND.mute,
-			state.settings.particles, state.settings.shake,
+gs.particles, state.settings.shake,
 			state.seenIntro == true, SOUND.detailLevel, SOUND.a11y)
 	end
 	SOUND.sendPrefs = send
@@ -69,10 +65,10 @@ local settingsNote = label(settingsList,
 	"Left mouse hold: blow / rake-pull. Keys: 1-5 nozzle, 6 rake, J jobs, B shop, H return to hub, hold E prompts, "
 		.. "Shift sprint. Hold mouse / BLOW to herd leaves to a tarp.\n\n"
 		.. "Hub + private sites: you start at the hub (shop + job "
-		.. "board). Picking a job sends you to your own site -- nobody "
+		.. "tab). Picking a job sends you to your own site -- nobody "
 		.. "else's leaf, nobody waiting on you. Return to hub any time; "
-		.. "progress is saved and the board shows your % to resume.\n\n"
-		.. "The board mixes QUICK JOBS (~5 min) and BIG PROJECTS "
+		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
+		.. "TAKE A JOB mixes QUICK JOBS (~5 min) and BIG PROJECTS "
 		.. "(~35 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
@@ -1039,7 +1035,7 @@ end
 -- v7 markers + sprint.
 -- Marker: project the target to screen; off-screen (or behind the
 -- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) + BOARD (green). On site: JOB sign /
+-- At the hub: SHOP (cyan) only. On site: nearest leaves /
 -- homeowner area (gold, via job.pos). Sprint: Shift, as v5.
 ----------------------------------------------------------------------
 
@@ -1125,35 +1121,10 @@ do
 			else
 				V6.jobMarker.Visible = false
 			end
-			V6.boardMarker.Visible = false
 			return
 		end
-		-- Hub (or location unknown): shop + board. Board position
-		-- comes from jobs[].pos (all rows point at the hub board),
-		-- falling back to hubPos, then job.pos (hub board while a
-		-- job is paused). No pos = no pill, never a guessed way.
-		if type(state.shopPos) == "table" then
-			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
-				state.shopPos.z, "SHOP", COL.cyan, 9)
-		else
-			V6.jobMarker.Visible = false
-		end
-		local boardPos = nil
-		for _, j in ipairs(state.jobs or {}) do
-			if type(j.pos) == "table" then boardPos = j.pos break end
-		end
-		if not boardPos and type(state.hubPos) == "table" then
-			boardPos = state.hubPos
-		end
-		if not boardPos and state.job and type(state.job.pos) == "table" then
-			boardPos = state.job.pos
-		end
-		if boardPos then
-			placeMarker(V6.boardMarker, V6.boardMarkerText, boardPos.x,
-				boardPos.z, "BOARD", COL.green, 9)
-		else
-			V6.boardMarker.Visible = false
-		end
+		-- Hub: SHOP marker only. Jobs start in TAKE A JOB (tab),
+		-- never a physical board (Bobby Jan 1).
 	end
 
 	-- Sprint: only touch WalkSpeed while Shift is held (or to undo
@@ -2488,4 +2459,32 @@ end)()
 		head("Achievements (shape + text, never colour alone)")
 		for _, a in ipairs(ach.list or {}) do
 			order += 1
-			local
+			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 58), nil)
+			card.LayoutOrder = order
+			local l = label(card, string.format("%s [%s] %s - %s",
+				a.earned and "EARNED" or "LOCKED", a.icon or "*",
+				a.name, a.desc), UDim2.fromOffset(496, 26),
+				UDim2.fromOffset(14, 4), 16,
+				a.earned and COL.green or COL.muted)
+			l.ZIndex = 12
+			local l2 = label(card, string.format("Progress %d / %d",
+				a.cur or 0, a.goal or 0), UDim2.fromOffset(496, 22),
+				UDim2.fromOffset(14, 30), 14, COL.muted)
+			l2.ZIndex = 12
+		end
+	end
+	function SOUND.rebuildTrophies()
+		if trophiesPanel.Visible then rebuildTrophies() end
+	end
+	local function rebuildAccess()
+		clearList(accessList)
+		local order = 0
+		local function row(title, value, onClick)
+			order += 1
+			local card = panelFrame(accessList, UDim2.fromOffset(484, 64), nil)
+			card.LayoutOrder = order
+			local l = label(card, title, UDim2.fromOffset(300, 64),
+				UDim2.fromOffset(14, 0), 16, COL.text)
+			l.ZIndex = 12
+			local b = button(card, value, UDim2.fromOffset(140, 44),
+				UDi

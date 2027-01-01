@@ -1,22 +1,4 @@
-d = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-		elseif VEH.throttle > 0 then
-			local rate = VEH.speed < 0 and BRAKE or ACCEL
-			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
-		elseif VEH.throttle < 0 then
-			if VEH.speed > 0.5 then
-				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
-			else
-				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
-			end
-		else
-			local dec = DRAG * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-			if math.abs(VEH.speed) < 0.12 then VEH.speed = 0 end
-		end
-		local steerTarget = VEH.steer * 0.5
-		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 6, 0, 1)
+
 		if VEH.speed ~= 0 then
 			local effSteer = VEH.steerVis / 0.5
 			-- boats turn even at low speed, less at full throttle
@@ -1795,4 +1777,11 @@ end)()
  end
  -- I2 striped lighthouse west horizon (tall read from spawn, off pier)
  do local x,z=-40,72 -- loop2: nearer horizon read
-  cyl(world,"ILightRock",5,15,Vector3.new(x,-3.5,z),C
+  cyl(world,"ILightRock",5,15,Vector3.new(x,-3.5,z),Color3.fromRGB(110,108,124),Enum.Material.Slate,false)
+  for i=0,4 do cyl(world,"ILightBand",5.2,7.6-i*0.55,Vector3.new(x,1.5+i*5.1,z),i%2==0 and CORAL or CREAM,Enum.Material.Concrete,false) end
+  cyl(world,"ILightGallery",1.0,8.6,Vector3.new(x,27.6,z),NAVY,Enum.Material.Metal,false)
+  for i=0,9 do local a=i/10*math.pi*2
+   cyl(world,"ILightRail",2.0,0.22,Vector3.new(x+math.cos(a)*4.1,29.1,z+math.sin(a)*4.1),NAVY,Enum.Material.Metal,false) end
+  cyl(world,"ILightLampRoom",3.6,4.6,Vector3.new(x,29.9,z),Color3.fromRGB(255,240,170),Enum.Material.Glass,false)
+  ball(world,"ILightLamp",Vector3.new(2.8,2.8,2.8),Vector3.new(x,29.9,z),Color3.fromRGB(255,244,190),Enum.Material.Neon,false)
+  wedge(world,"ILightRoof",Vector3.new(6.4,3.6,6.4),Vector3.new(x,33.6,z),NAVY,Enu

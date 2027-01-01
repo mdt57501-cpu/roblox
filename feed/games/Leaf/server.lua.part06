@@ -1,64 +1,4 @@
-t") then t[#t + 1] = inst end
-		for _, d in ipairs(inst:GetDescendants()) do
-			if d:IsA("BasePart") then t[#t + 1] = d end
-		end
-		return t
-	end
-	local function kill(inst)
-		if inst and inst.Parent then
-			removed += #partsOf(inst)
-			inst:Destroy()
-		end
-	end
-	local function findPath(path)
-		local cur = WS
-		for seg in string.gmatch(path, "[^/]+") do
-			cur = cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
+se
 	end
 	-- delete parts outside rect; onlyNames/keepNames filter by part name
 	local function cullOutside(root, rect, onlyNames, keepNames)
@@ -349,7 +289,7 @@ t") then t[#t + 1] = inst end
 			"HUBCOMPACT %s removed=%d movedParts=%d partsInRect=%d rect=[%d,%d..%d,%d]",
 			tag, removed, movedParts, n, rect[1], rect[2], rect[3], rect[4]))
 	end
-	-- LEAF: spawn (0,58) board (17,52); shop was (0,-52), trophy
+	-- LEAF: spawn (0,58), no job board (Jan 1); shop was (0,-52), trophy
 	-- hall x183..227, deco-store city + truck yard far out.
 	-- Rect 150x130.
 	local RECT = { -60, -35, 90, 95 }
@@ -394,8 +334,7 @@ t") then t[#t + 1] = inst end
 		["TRY BEFORE YOU BUY"] = true, ["OPEN"] = true,
 		["LEAF BLOWER SIMULATOR"] = true, ["1. TAKE A JOB"] = true,
 		["2. HOLD + AIM"] = true, ["3. YOUR OWN SITE"] = true,
-		["YOUR JOB SITE"] = true, ["NOTICE BOARD"] = true,
-		["CREW BOARD"] = true, ["ETERNAL AUTUMN"] = true,
+		["YOUR JOB SITE"] = true, ["ETERNAL AUTUMN"] = true,
 		["COMPANY HQ"] = true, ["MAIN STREET"] = true,
 		["QUICK ~5 MIN"] = true, ["NOZZLES"] = true, ["RAKE"] = true,
 		["VACUUM"] = true, ["CREW RANKS"] = true,
@@ -408,14 +347,12 @@ t") then t[#t + 1] = inst end
 	thin(world, { TexSpeckle = true, GrassTuft = true, Bush = true,
 		Flower = true, HedgeBlob = true }, 3)
 	thinModels(world, { Tree = 3, Streetlight = 2 })
-	clearCorridor(world, 0, 58, 17, 54, 4.5)
-	clearCorridor(world, 0, 58, 0, 8, 5)
-	clearCorridor(world, 17, 54, 52, 42, 4.5)
+	clearCorridor(world, 0, 58, 0, 8, 5) -- spawn -> shop only (no board)
 	clampNpcs(npcs, RECT)
 	compactVehicles(R5.list, RECT)
 	clampSlabs(world, RECT)
 	finishHub(RECT, Color3.fromRGB(104, 172, 82), Color3.fromRGB(196, 110, 44),
 		Color3.fromRGB(240, 228, 200),
-		{ { 0, 58, 17, 54 }, { 0, 58, 0, 10 }, { 17, 54, 52, 42 } })
+		{ { 0, 58, 0, 10 } }) -- spawn -> shop path only
 	report("leaf", RECT)
 end)()

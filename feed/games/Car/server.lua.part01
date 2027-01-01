@@ -1,4 +1,12 @@
- 2.2, 180, "APEX", "foam - clay - wax", C.navy)
+ + tier * 3.4, 90, tier)
+	end
+	sign(m, cx - 44, 6.1, cz + 3, 11, 1.4, -90, "GEAR UPGRADES", "shop button", C.navy)
+	-- DETAIL: office interior dressing (counter, chairs, posters, clock)
+	box(m, cx + 1, 2.2, cz - 20, 5.4, 4.4, 1.6, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "OfficeCounter", collide = true, shadow = true })
+	box(m, cx + 1, 4.55, cz - 20, 5.8, 0.3, 2.0, C.trim, Enum.Material.Marble, 0,
+		{ name = "OfficeCounterTop", query = false })
+	sign(m, cx + 1, 7.6, cz - 28.4, 5.6, 2.2, 180, "APEX", "foam - clay - wax", C.navy)
 	for i, dz in ipairs({ -10, -14 }) do
 		box(m, cx - 1.2, 1.5, cz + dz, 1.9, 0.35, 1.9, C.teal, Enum.Material.Fabric, 0,
 			{ name = "WaitingChair", collide = true, shadow = true })
@@ -983,7 +991,7 @@ local function buildHub()
 	speckle(hub, 0, -16, 108, 42, 0.14, 12, { C.concreteDark, Color3.fromRGB(196, 198, 200) },
 		Enum.Material.Concrete, 4242, 0.3, 0.9)
 	buildShop(hub, 0, -38) -- hub-compact: shop front z=-40, short walk from spawn
-	-- job board plaza south
+	-- spawn plaza south (no physical job board -- TAKE A JOB tab only)
 	box(hub, 0, 0.08, 58, 92, 0.18, 46, Color3.fromRGB(196, 190, 178), Enum.Material.Concrete, 0,
 		{ name = "Plaza", collide = true })
 	for i = 0, 7 do
@@ -1004,30 +1012,6 @@ local function buildHub()
 		box(hub, -38 + i * 11, 0.21, 58, 3.2, 0.06, 3.2, i % 2 == 0 and C.teal or C.yellow,
 			Enum.Material.Concrete, 45, { name = "Wave5PlazaDiamond", query = false })
 	end
-	for _, px in ipairs({ 8, 32 }) do
-		box(hub, px, 3.4, 52, 0.8, 6.8, 0.8, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "BoardPost", collide = true, shadow = true })
-	end
-	local boardPart = sign(hub, 20, 7.6, 52, 27, 5.2, 180, "JOB BOARD", "HOLD E = START JOB", Color3.fromRGB(28, 84, 60))
-	for i = 0, 7 do
-		local cx = 9.5 + i * 3.0
-		box(hub, cx, 6.1, 52.45, 2.4, 3.0, 0.12,
-			i % 2 == 0 and Color3.fromRGB(248, 246, 238) or Color3.fromRGB(255, 232, 180),
-			Enum.Material.SmoothPlastic, (i % 3 - 1) * 4, { name = "JobCard", query = false })
-		P(hub, Vector3.new(0.34, 0.34, 0.34), CFrame.new(cx, 7.45, 52.6),
-			C.red, Enum.Material.SmoothPlastic, { name = "CardPin", shape = Enum.PartType.Ball, query = false })
-	end
-	addPrompt(promptAnchor(hub, 20, 3.2, 55.5, "JobPromptAnchor"), "Start Job",
-		"Job Board - hold E (click board to choose)", function(player)
-			if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then hold E at the board.")
-			elseif quickStartJobFn then quickStartJobFn(player)
-			elseif toast then toast(player, "Job board is warming up - try again in a second.") end
-		end)
-	addClick(boardPart, function(player)
-		if vehicle.byPlayer[player] then toast(player, "Exit the runabout first."); return end
-		R.OpenPanel:FireClient(player, "jobs")
-		if toast then toast(player, "Pick a job - TAKE starts it. (Hold E at the board quick-starts.)") end
-	end)
 	-- hub props: cart, buckets, vacuum, cones, refill spigot, work van
 	makeCart(hub, -34, -24, 24)
 	makeBucket(hub, -30, -22, C.foamBlue)
@@ -1246,7 +1230,7 @@ local function buildHub()
 	makePerson(hub, 14, -22, 0, C.teal, Color3.fromRGB(52, 56, 66),
 		Color3.fromRGB(150, 104, 72), Color3.fromRGB(24, 22, 24), "BayRunner",
 		{ role = "staff", apron = true, walk = { { 14, -22 }, { 48, -22 }, { 48, -30 }, { 14, -30 } },
-			speed = 3.1, line = "Bay 2 needs towels! Crew up at the board for big jobs!", celebrateLine = "Bays are humming!" })
+			speed = 3.1, line = "Bay 2 needs towels! Crew up for big jobs!", celebrateLine = "Bays are humming!" })
 	makePerson(hub, 1, -55.5, 180, Color3.fromRGB(240, 236, 226), Color3.fromRGB(70, 74, 84),
 		Color3.fromRGB(238, 196, 160), Color3.fromRGB(150, 108, 62), "CounterStaff",
 		{ role = "wipe", apron = true, line = "Keys here when you're done.",
@@ -1278,19 +1262,9 @@ local function buildHub()
 	hedgeRun(hub, -129, 109, 129, 109, 4.2)
 	hedgeRun(hub, -129, -109, -129, 109, 4.2)
 	hedgeRun(hub, 129, -109, 129, 109, 4.2)
-	-- DETAIL ITERATION A: spawn->board wayfinding (carpet + chevrons)
-	box(hub, 10, 0.24, 60, 22, 0.08, 5.5, Color3.fromRGB(28, 84, 60), Enum.Material.Fabric, 0,
-		{ name = "BoardCarpet", query = false })
-	for i = 0, 4 do
-		local ax = 2 + i * 4.2
-		for _, s in ipairs({ -1, 1 }) do
-			box(hub, ax, 0.32, 60 + s * 1.0, 2.8, 0.07, 0.8, Color3.fromRGB(255, 220, 150),
-				Enum.Material.Neon, 90 + s * 38, { name = "BoardChevron", query = false, noJitter = true })
-		end
-	end
 	-- WAVE 3 spawn-eye find: sign was a huge dark slab 6 studs ahead-left
 	-- of spawn blocking the shop view; smaller, further, framed + lit
-	sign(hub, -15, 5.4, 50, 11, 2.2, 180, "APEX DETAILING", "JOB BOARD -> HOLD E", C.navy)
+	sign(hub, -15, 5.4, 50, 11, 2.2, 180, "APEX DETAILING", "TAKE A JOB (top-right) to start", C.navy)
 	box(hub, -19.5, 2.1, 50, 0.5, 4.2, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "SpawnSignPost", collide = true })
 	box(hub, -10.5, 2.1, 50, 0.5, 4.2, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "SpawnSignPost", collide = true })
 	for _, lx in ipairs({ -19.5, -10.5 }) do
@@ -1329,31 +1303,15 @@ local function buildHub()
 			Enum.Material.Brick, 0, { name = "PlazaPlanter", collide = true, shadow = true })
 		makeBush(hub, px - 3, 78, 1.0); makeBush(hub, px + 3, 78, 0.9)
 	end
-	-- DETAIL ITERATION B: board canopy + lanterns + bench + planters
-	for _, px in ipairs({ 7, 33 }) do
-		P(hub, Vector3.new(11, 0.55, 0.55), CFrame.new(px, 5.5, 57.5) * CFrame.Angles(0, 0, math.rad(90)),
-			C.navy, Enum.Material.Metal, { name = "CanopyPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	end
-	for i = 0, 6 do
-		box(hub, 7.5 + i * 4.2, 11.3, 54.6, 4.0, 0.28, 7.5,
-			i % 2 == 0 and C.teal or C.trim, Enum.Material.Fabric, 0,
-			{ name = "BoardCanopyStripe", shadow = true })
-	end
-	for _, px in ipairs({ 10, 20, 30 }) do
-		P(hub, Vector3.new(0.7, 0.85, 0.7), CFrame.new(px, 10.4, 56.5),
-			Color3.fromRGB(255, 226, 170), Enum.Material.Neon,
-			{ name = "BoardLantern", shape = Enum.PartType.Ball, query = false, noJitter = true })
-	end
-	box(hub, 20, 1.4, 62.5, 14, 0.45, 2.2, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "BoardBench", collide = true, shadow = true })
+	-- plaza planters (board canopy/bench removed Jan 1, space reclaimed)
 	for _, px in ipairs({ 4, 36 }) do
 		box(hub, px, 1.0, 56, 6, 2.0, 2.6, Color3.fromRGB(120, 84, 62), Enum.Material.Brick, 0,
-			{ name = "BoardPlanter", collide = true, shadow = true })
+			{ name = "PlazaPlanter", collide = true, shadow = true })
 		makeBush(hub, px - 1.4, 56, 0.95); makeBush(hub, px + 1.4, 56, 0.85)
 	end
 	-- Round 5 detail iter 1 (hub eye: planters read as brown slabs with
 	-- bush balls): brick courses, pale rim, soil and flower dots on the
-	-- spawn/board/plaza planters. No new lights; LOD-sized trim.
+	-- spawn/plaza planters. No new lights; LOD-sized trim.
 	for _, pl in ipairs({ { -13, 40, 7.5, 2.6 }, { 13, 40, 7.5, 2.6 },
 		{ -36, 78, 11, 3.0 }, { -20, 78, 11, 3.0 }, { 38, 78, 11, 3.0 },
 		{ 4, 56, 6, 2.6 }, { 36, 56, 6, 2.6 } }) do
@@ -1374,7 +1332,7 @@ local function buildHub()
 	end
 	-- Round 6 detail wave B (spawn foreground / progression invisible
 	-- in-world / verb not shown): contracts + prestige board east of
-	-- the job board, foam-cannon demo stand west of spawn, safety
+	-- the plaza, foam-cannon demo stand west of spawn, safety
 	-- dressing by the shop, seasonal Car Show Season arch (flag-gated).
 	sign(hub, 48, 7.6, 64, 19, 3.4, 180, "DAILY + WEEKLY CONTRACTS",
 		"finish cars - bonus coins", Color3.fromRGB(150, 110, 40))
@@ -1431,7 +1389,7 @@ local function buildHub()
 		box(hub, -9.55, 9.15, -52.2, 0.16, 1.9, 0.18, C.black, Enum.Material.Metal, 0, { query = false })
 	end
 	-- ROUND 7 detail wave 1 (spawn foreground / verb read): muted-gold
-	-- welcome inlay chevrons from spawn toward board, bollard caps,
+	-- welcome inlay chevrons at spawn, bollard caps,
 	-- foam-demo stage discs (foam>mitt>rinse>dry colours, muted).
 	for i = 0, 5 do
 		box(hub, -3.2 + i * 1.28, 0.24, 57.5 - i * 0.9, 1.5, 0.09, 0.5,
@@ -1452,23 +1410,12 @@ local function buildHub()
 			col, Enum.Material.SmoothPlastic, { name = "R7DemoStageDisc", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- ROUND 7 detail wave 2 (interior/queue/NPC corner): contracts-board
-	-- gold trim + queue rope posts by job board + trophy plinth trim.
+	-- gold trim + trophy plinth trim. (Queue posts by the old board removed.)
 	-- All non-collidable except posts, off the spawn->board lane.
 	box(hub, 48, 9.55, 63.6, 19.4, 0.35, 0.5, Color3.fromRGB(176, 140, 78),
 		Enum.Material.Metal, 0, { name = "R7ContractsTrim", query = false })
 	box(hub, 48, 2.75, 63.6, 17.4, 0.3, 0.5, Color3.fromRGB(176, 140, 78),
 		Enum.Material.Metal, 0, { name = "R7ContractsTrim", query = false })
-	for _, qx in ipairs({ 8, 14, 26, 32 }) do
-		box(hub, qx, 1.5, 47, 0.4, 3.0, 0.4, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "R7QueuePost", collide = true, shadow = true })
-		P(hub, Vector3.new(0.62, 0.62, 0.62), CFrame.new(qx, 3.25, 47),
-			Color3.fromRGB(176, 140, 78), Enum.Material.Metal,
-			{ name = "R7QueueFinial", shape = Enum.PartType.Ball, query = false })
-	end
-	for _, seg in ipairs({ { 11, 6 }, { 29, 6 } }) do
-		box(hub, seg[1], 2.75, 47, seg[2], 0.28, 0.28, Color3.fromRGB(128, 52, 48),
-			Enum.Material.Fabric, 0, { name = "R7QueueRope", query = false })
-	end
 	-- ROUND 8 TROPHY HALL (west plaza pavilion, balances contracts
 	-- board east): open colonnade, back wall with wainscot + brick
 	-- courses, carpet runner, 8 pedestals (one per goal) with cups +
@@ -1743,4 +1690,59 @@ local function buildHub()
 				dball(fp[1] + math.cos(a) * 1.5, 2.6, fp[2] + math.sin(a) * 1.5, 0.8, cols[i % 6 + 1])
 			end
 		end
-		-- F3
+		-- F3b: colored runner strips flanking spawn path (foreground was plain)
+		for i = 0, 7 do
+			for _, sx in ipairs({ -6.5, 6.5 }) do
+				dbox(sx, 0.26, 58 - i * 3.1, 2.6, 0.09, 2.7, cols[(i + (sx > 0 and 3 or 0)) % 6 + 1],
+					Enum.Material.SmoothPlastic)
+			end
+		end
+		print("DEEPF car detail wave done")
+	end
+	-- hub-compact: Deep3 horizon wave OFF
+	-- DEEP-F perf: shadow-trim pass. Density waves pushed hub casters
+	-- to 964 (w4 budget <900); small/thin non-collide decor casts no
+	-- readable shadow, so it stops paying shadow-map cost. Structural
+	-- and colliding parts keep theirs.
+	do
+		local trimmed = 0
+		for _, d in ipairs(hub:GetDescendants()) do
+			if d:IsA("BasePart") and d.CastShadow and not d.CanCollide then
+				local mx = math.max(d.Size.X, d.Size.Y, d.Size.Z)
+				local mn = math.min(d.Size.X, d.Size.Y, d.Size.Z)
+				if mx <= 3.2 or mn <= 0.4 then d.CastShadow = false; trimmed += 1 end
+			end
+		end
+		print("DEEPF shadow-trimmed " .. trimmed .. " hub casters")
+	end
+	-- separate capped folder so the flag can toggle without a rebuild.
+	return hub
+end
+
+-- Site environments. All build in site-local coords (OFF = slot centre);
+-- cars are placed by the job def inside the cleared work area.
+-- ROUND 7 FIRST SEASON: Summer Car Show Season decor (flag OFF default).
+-- Detailed but capped: <= SeasonalDecorCap (300) hub parts in its own
+-- folder, all non-collidable except arch posts, LodDecor where small,
+-- zero PointLights. Toggle via Workspace attribute SeasonalEnabled
+-- (signal + throttled sync from sendState); cleanup destroys the whole
+-- folder and restores partCount, so on/off/on never leaks or doubles.
+
+-- DEEP3 (2026-12-31 work-mode): customer entry + horizon. Render
+-- critique: plaza centre sparse, north horizon flat,
+-- no customer read at spawn. Adds key-drop +
+-- waiting umbrella bench, customer sedan SW, board-card color bars,
+-- bubble columns at shop entry, water tower + north house row.
+-- Visual only (customer car is a parked prop, not a job).
+function CONFIG.buildDeep3(hub)
+	local m = model(hub, "Deep3")
+	local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+		Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+		Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+	-- key drop + waiting bench/umbrella west plaza edge
+	box(m, -40, 2.2, 66, 3.2, 4.4, 2.2, Color3.fromRGB(28,84,140), Enum.Material.Metal, 0,
+		{ name = "Deep3KeyDrop", collide = true, shadow = true })
+	box(m, -40, 3.6, 67.2, 2.2, 0.35, 0.15, C.black, Enum.Material.Metal, 0,
+		{ name = "Deep3KeySlot", query = false })
+	sign(m, -40, 6.2, 66, 10, 2.2, 180, "KEY DROP", "customers check in here", Color3.fromRGB(28,84,140), C.white)
+	box(m, -40, 4.4, 66, 0.5, 1.6, 0.5, C.woodDark, Enum.Material.Wood, 0, { name = "Deep3

@@ -1,4 +1,20 @@
-			eligible = reason == nil, reason = reason })
+eclineBlock[target]
+		if block and (block[player] or 0) > os.clock() then
+			return "declined recently"
+		end
+		return nil
+	end
+	function R5.candidates(player, job)
+		local out = {}
+		if not R5.coopEnabled() or not job or job.owner ~= player then
+			return out
+		end
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player and playerData[p] then
+				local reason = R5.ineligibleReason(player, p, job)
+				table.insert(out, { name = p.Name,
+					level = playerData[p].level,
+					eligible = reason == nil, reason = reason })
 			end
 		end
 		table.sort(out, function(a, b)
@@ -1362,7 +1378,7 @@ local function buildSpawnPlaza()
 	box(plaza, cx + 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	-- tutorial signs facing the spawn (viewer looks +Z/south at them -> yaw 0 faces -Z... signs north of spawn face south = yaw 180)
 	local tutorials = {
-		{ cx - 13, cz - 12, "1. TAKE A JOB", "job board or press J" },
+		{ cx - 13, cz - 12, "1. TAKE A JOB", "top-right tab or press J" },
 		{ cx, cz - 15, "2. HOLD + AIM", "blow leaf patches up close" },
 		{ cx + 13, cz - 12, "3. YOUR OWN SITE", "we send you to your private job site" },
 	}
@@ -1370,12 +1386,8 @@ local function buildSpawnPlaza()
 		box(plaza, t[1], 2.2, t[2], 0.5, 4.4, 0.5, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 		sign(plaza, t[1], 5.6, t[2], 11, 3.2, 180, t[3], t[4], Color3.fromRGB(24, 52, 84), C.white)
 	end
-	-- job board
-	local bx, bz = cx + 17, cz - 6
-	box(plaza, bx - 5, 3.5, bz, 0.6, 7, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	box(plaza, bx + 5, 3.5, bz, 0.6, 7, 0.6, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	sign(plaza, bx, 7.6, bz, 15, 6.4, 180, "JOB BOARD", "Take a job (J) and we send you\nto your own private job site.\nFinish or leave to come back here.\nProgress saves if you leave.", Color3.fromRGB(120, 84, 44), C.white)
-	box(plaza, bx, 11.3, bz, 16, 0.5, 2.4, C.woodDark, Enum.Material.Wood, 0, { name = "BoardRoof", shadow = true })
+	-- (Jan 1 Bobby: no physical job board -- TAKE A JOB tab only;
+	-- plaza space reclaimed, benches/planters stay)
 	-- benches, planters, fountain-ish water feature
 	for _, off in ipairs({ { -10, 8 }, { 10, 8 } }) do
 		box(plaza, cx + off[1], 1.2, cz + off[2], 6, 0.4, 1.8, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true })
@@ -1389,7 +1401,7 @@ local function buildSpawnPlaza()
 		makeBush(plaza, cx + off[1], cz + off[2], 0.85)
 	end
 	-- round-2 arrival dressing in the spawn sightline (north): bunting
-	-- board->tutorials, pumpkin cluster, play leaf-mound with rake,
+	-- tutorials, pumpkin cluster, play leaf-mound with rake,
 	-- foreground drifts so first view is not flat lawn + sign backs
 	for i = 0, 12 do
 		local t = i / 12
@@ -1657,5 +1669,4 @@ local function buildStorefront()
 	end
 	sign(s, cx + 20, 5.2, cz + 19.6, 9, 2.2, 180, "CART RETURN", nil, Color3.fromRGB(120, 44, 44), C.white)
 	makeCar(s, cx - 14, cz + 36, 180, Color3.fromRGB(180, 180, 186), "CustomerCar")
-	makeCar(s, cx + 6, cz + 36, 180, Color3.fromRGB(90, 160, 120), "CustomerCar2")
-	--
+	makeCar(s, cx + 6, cz + 36, 180, Color3.fromRGB(90, 160, 120), 

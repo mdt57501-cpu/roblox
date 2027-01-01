@@ -10,12 +10,12 @@
 	i think it might be better to just send people to their own job
 	sites"). No town, no minimap, no teleport stops, no driving --
 	the truck is parked at the hub as dressing. You spawn at the hub
-	(shop + job board), pick a QUICK JOB (~5 min) or BIG PROJECT
-	(~35 min) on the board, and taking it travels you to your own
+	(shop), pick a QUICK JOB (~5 min) or BIG PROJECT
+	(~35 min) in TAKE A JOB, and taking it travels you to your own
 	private site. "Return to hub (progress saved)" brings you back
-	any time; the board shows your saved % so you can resume. The
+	any time; TAKE A JOB shows your saved % so you can resume. The
 	shop only works at the hub. Screen-edge markers point at the
-	shop / board at the hub and at the job sign on site. Shift sprints.
+	shop at the hub and at the job sign on site. Shift sprints.
 
 	Remote contract (ReplicatedStorage/Remotes, RemoteEvents):
 	  Client -> Server : BlowAim(hitPos: Vector3, blowing: boolean) ~10/sec
@@ -32,8 +32,8 @@
 	                     StateUpdate also carries location="hub"|"site",
 	                       site={slot,jobId}|nil, hubPos={x,z},
 	                       shopPos={x,z}, truck={x,z,driving=false},
-	                       job.pos (site sign on site, hub board at hub),
-	                       jobs[].pos (hub board) -- every one of these
+	                       job.pos (site sign on site),
+	                       -- every one of these
 	                       nil-guarded so a lagging server still runs
 
 	The client is presentation + input only. Cleaning, pay, tank drain,
@@ -116,7 +116,7 @@ local state = {
 	hoseRange = nil,    -- merged if sent; aim clamp stays MAX_RANGE
 	location = nil,     -- v7 "hub" | "site"; nil until first state lands
 	site = nil,         -- v7 {slot, jobId} while on a private site
-	hubPos = nil,       -- v7 {x,z} hub centre (board marker fallback)
+	hubPos = nil,       -- v7 {x,z} hub spawn centre
 	shopPos = nil,      -- {x,z} shop sign (hub marker); may be nil
 	truck = nil,        -- {x,z,driving=false} parked at hub; unused by UI
 	savedJob = nil,
@@ -183,7 +183,7 @@ local function atHub()
 	return state.location == "hub"
 end
 
--- Saved progress % for a board row, if the server provides it.
+-- Saved progress % for a TAKE A JOB row, if the server provides it.
 -- Checked in order: per-row fields, a top-level savedJob/saved
 -- table naming this job, and (job kept active while back at the
 -- hub) the active job's own pct. Nil = show nothing, never guess.
@@ -829,9 +829,8 @@ completeBanner.Visible = false
 local V6 = { sprayBtnBase = false, sprintHeld = false, bannerToken = 0 }
 
 do
-	-- Marker pills. Primary: JOB sign on site (gold) / SHOP at the
-	-- hub (cyan). Secondary, hub only: BOARD (green) so both hub
-	-- destinations are findable from spawn. Dark text on a bright
+	-- Marker pill: nearest leaves on site (gold) / SHOP at the
+	-- hub (cyan). No board marker (no physical job board). Dark text on a bright
 	-- pill reads at a glance; AnchorPoint centre so placement is
 	-- just "put the centre here".
 	local function markerPill(name, w, h, fontSize)
@@ -854,8 +853,7 @@ do
 		return pill, text
 	end
 	V6.jobMarker, V6.jobMarkerText = markerPill("JobMarker", 124, 32, 16)
-	V6.boardMarker, V6.boardMarkerText = markerPill("BoardMarker", 118, 28, 14)
-	V6.boardMarker.BackgroundColor3 = COL.green
+	-- (Jan 1 Bobby: no BOARD marker -- no physical job board)
 
 	-- Arrival banner: brief, subtle overlay when location flips
 	-- hub <-> site ("Arriving at Maple House -- your site" / "Back
@@ -1191,7 +1189,7 @@ local function bindRemotes(folder)
 				closePanels()
 			else
 				V6.showLocationBanner("Back at the hub",
-					"Shop + job board are here. Your progress is saved.",
+					"Shop is here; TAKE A JOB (top-right) starts work. Progress is saved.",
 					COL.cyan)
 				closePanels()
 			end
@@ -1398,11 +1396,11 @@ local tutorialStep = 1
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
-	"1. You start at the hub. Hold E at the board (or open JOBS, top right): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site.",
+	"1. You start at the hub. Open TAKE A JOB (top right, or press J): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site.",
 	"2. Hold LEFT MOUSE (or BLOW) and aim the wind cone. HERD leaves toward a blue tarp -- blowing away from tarps scatters them back. Bag the pile at the tarp (hold E).",
 	"3. Wet clumps barely move from range -- get close and blast, or rake them loose (6, once owned). Too close with Turbo/Wide blasts piles apart. Shift sprints.",
 	"4. Watch fuel (bottom left). Empty? Refill at a fuel can / truck. Wind gusts push loose leaves back -- bagged piles are safe, so bag as you go.",
-	"5. Need gear, or just a break? RETURN TO HUB (right, or H) any time -- progress is saved, and the board shows your % so you can resume. The SHOP only works at the hub.",
+	"5. Need gear, or just a break? RETURN TO HUB (right, or H) any time -- progress is saved, and TAKE A JOB shows your % so you can resume. The SHOP only works at the hub.",
 	"6. A gold BONUS banner is a customer request -- do it for extra pay. FINISH JOB unlocks at that job's finish % (on its card); 100% pays full.",
 }
 
@@ -1430,7 +1428,7 @@ local function refreshTutorial()
 	if tutorialStep == 6 and tutorialJobFinished then
 		tutorialDone = true
 		tutPanel.Visible = false
-		showToast("Nice work -- back at the hub, take another from the board.")
+		showToast("Nice work -- back at the hub, TAKE A JOB for another.")
 		return
 	end
 	tutPanel.Visible = true
@@ -1838,7 +1836,7 @@ function refreshHUD()
 end
 
 ----------------------------------------------------------------------
--- Job board + shop lists (rebuilt when their inputs change)
+-- TAKE A JOB + shop lists (rebuilt when their inputs change)
 ----------------------------------------------------------------------
 
 local jobsSignature, shopSignature = nil, nil
@@ -2164,4 +2162,8 @@ settingsRow(2, "Camera shake", "shake")
 		end
 	end
 	SOUND.refreshUI = refresh
-	local funct
+	local function send(force)
+		if not force and os.clock() - SOUND.lastSend < 0.3 then return end
+		SOUND.lastSend = os.clock()
+		fire("SetSoundPrefs", SOUND.vol, SOUND.mute,
+			state.settin

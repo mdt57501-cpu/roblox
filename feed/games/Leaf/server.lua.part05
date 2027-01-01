@@ -1,30 +1,4 @@
-.WeeklyGoal
-		and not d.contractWeeklyClaimed then
-		d.contractWeeklyClaimed = true
-		d.coins += CONFIG.Contracts.WeeklyReward
-		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
-			CONFIG.Contracts.WeeklyGoal, CONFIG.Contracts.WeeklyReward))
-	end
-end
-R.PrestigeRequest.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if os.clock() - (d.lastPrestige or 0) < 0.8 then return end
-	d.lastPrestige = os.clock()
-	if not CONFIG.Prestige.Enabled then
-		toast(player, "Prestige is not enabled on this server yet.")
-		return
-	end
-	if (d.prestige or 0) >= CONFIG.Prestige.Max then
-		toast(player, "Max prestige reached -- legend status is permanent.")
-		return
-	end
-	if not R6.prestigeReady(d) then
-		toast(player, string.format(
-			"Prestige needs %d jobs since your last prestige (%d to go).",
-			CONFIG.Prestige.RequiredJobs,
-			math.max(0, CONFIG.Prestige.RequiredJobs
-				- ((d.jobsDone or 0) - (d.prestigeBase or 0)))))
+stigeBase or 0)))))
 		return
 	end
 	-- two-step confirm: first click arms, second within 10s confirms
@@ -93,7 +67,7 @@ local function finishJob(player, auto)
 	if rankInfo then
 		local rn, bonus = rankInfo[1], rankInfo[2]
 		task.delay(1.2, function()
-			toast(player, string.format("RANK UP: %s! +%d bonus coins. Next rank is on the crew board by the job board.", rn, bonus))
+			toast(player, string.format("RANK UP: %s! +%d bonus coins. Next rank is in STATS (left rail).", rn, bonus))
 		end)
 		-- bonus folded into pay below via d.coins after pay lands
 		d.rankBonusPending = bonus
@@ -112,7 +86,7 @@ local function finishJob(player, auto)
 	saveData(player, false) -- bank pay + clear saved progress immediately
 	R.LeafClear:FireClient(player)
 	teardownInstance(job)
-	teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 	local tipNote = tipMult > 1 and string.format(" (includes %d%% tip!)", math.floor((tipMult - 1) * 100)) or ""
 	if bonusDone then
 		tipNote ..= " Bonus earned: +15% pay!"
@@ -139,7 +113,7 @@ local function finishJob(player, auto)
 			md.jobId = nil
 			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
 			R.LeafClear:FireClient(member)
-			teleportPlayer(member, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			teleportPlayer(member, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 			toast(member, string.format("Co-op job done at %.0f%%. Your equal share: %d coins.", pct, share))
 			saveData(member, false)
 		end
@@ -152,7 +126,7 @@ local function leaveJob(player)
 	local d = playerData[player]
 	if not d then return end
 	if not d.job then
-		toast(player, "You are already at the hub. Take a job from the board!")
+		toast(player, "You are already at the hub. TAKE A JOB (top-right) starts work!")
 		return
 	end
 	local job = d.job
@@ -164,7 +138,7 @@ local function leaveJob(player)
 		R.LeafClear:FireClient(player)
 		d.job = nil
 		d.jobId = nil
-		teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 		toast(player, detach == "promoted"
 			and "Back at the hub. Your partner now owns the job and its progress."
 			or "Back at the hub. The job continues with its owner.")
@@ -177,9 +151,9 @@ local function leaveJob(player)
 	d.job = nil
 	d.jobId = nil
 	teardownInstance(job)
-	teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it from the board to resume your site.", job.name, pct))
+		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -227,7 +201,7 @@ local function applySavedProgress(player, job)
 end
 
 -- On join do NOT teleport or auto-claim: the player stays at the hub
--- and the saved job waits on the board (savedPct) until TakeJob
+-- and the saved job waits in TAKE A JOB (savedPct) until TakeJob
 -- rebuilds their private site and applies the cleaned indices.
 local function notifySavedJob(player)
 	local d = playerData[player]
@@ -238,7 +212,7 @@ local function notifySavedJob(player)
 		and math.floor(#d.savedJob.cleaned / template.leafTotal * 1000) / 10 or 0
 	task.delay(2, function()
 		if player.Parent and playerData[player] == d and not d.job then
-			toast(player, string.format("Saved job waiting: %s at %.0f%% - take it from the job board to resume your site.", template.name, pct))
+			toast(player, string.format("Saved job waiting: %s at %.0f%% - take it in TAKE A JOB to resume your site.", template.name, pct))
 		end
 	end)
 end
@@ -254,7 +228,7 @@ local function takeJob(player, jobId, fromQueue)
 	d.lastTake = os.clock()
 	local template = jobs[jobId]
 	if not template then
-		toastThrottled(player, "badjob", "That job is not on the board any more - reopen JOBS.", 3)
+		toastThrottled(player, "badjob", "That job is not available any more - reopen TAKE A JOB.", 3)
 		return
 	end
 	if d.job then
@@ -362,7 +336,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	if os.clock() - (d.lastFinish or 0) < 0.3 then return end
 	d.lastFinish = os.clock()
 	if not d.job then
-		toast(player, "You have no active job. Take one from the job board!")
+		toast(player, "You have no active job. TAKE A JOB (top-right) starts one!")
 		return
 	end
 	finishJob(player, false)
@@ -680,7 +654,7 @@ task.spawn(function()
 				if d.job then
 					teleportPlayer(player, d.job.entryPos, d.job.lookPos)
 				else
-					teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 				end
 			end
 			if d and root and d.tank < tankMax(d) then
@@ -822,7 +796,7 @@ local function onPlayerJoined(player)
 		if d.job then
 			teleportPlayer(player, d.job.entryPos, d.job.lookPos)
 		else
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(HUB_BOARD_POS.x, 3.2, HUB_BOARD_POS.z))
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 		end
 		giveTool(player)
 		sendState(player)
@@ -834,7 +808,7 @@ local function onPlayerJoined(player)
 	task.delay(1.5, function()
 		if player.Parent then
 			if not d.job then
-				toast(player, d.jobsDone == 0 and "Welcome to Leaf Crew HQ! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then take a QUICK job from the board (J). Hold click: herd leaves onto a tarp, then bag the pile!" or "Welcome to Leaf Crew HQ! Take a job from the board (J) - hold click, herd leaves onto a tarp, then bag the pile!")
+				toast(player, d.jobsDone == 0 and "Welcome to Leaf Crew HQ! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then TAKE A JOB (top-right, or J) for a QUICK job. Hold click: herd leaves onto a tarp, then bag the pile!" or "Welcome to Leaf Crew HQ! TAKE A JOB (top-right, or J) - hold click, herd leaves onto a tarp, then bag the pile!")
 			end
 			sendState(player)
 		end
@@ -1496,7 +1470,7 @@ local hubPartCount = partCount
 local hubRefillCount = #refillPoints
 local hubNpcCount = #npcs
 if hubPartCount > CONFIG.HubPartCap then
-	warn(string.format("[LeafBlower] hub parts=%d over cap %d", hubPartCount, CONFIG.HubPartCap))
+	CONFIG.logFallbackOnce("hub-cap", string.format("[LeafBlower] hub parts=%d over cap %d", hubPartCount, CONFIG.HubPartCap))
 end
 print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
 	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
@@ -1509,10 +1483,10 @@ print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d
 	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
 	#npcs, hubNpcCount, #activeInstances))
 
--- ===== WorkerC detail pass (2026-12-31): spawn framing, board garland, horizon.
+-- ===== WorkerC detail pass (2026-12-31): spawn framing, horizon.
 -- Visual only: non-collide/query/touch, no lights/prompts/economy. Guarded.
 -- Waves: (1) leaf-bag/rake/birdhouse framing at spawn, (2) garland +
--- pumpkin trim on job board, (3) autumn tree line + houses on horizon.
+-- (3) autumn tree line + houses on horizon. (Board garland removed Jan 1.)
 ;(function()
 	local WS = game:GetService("Workspace")
 	if not WS:FindFirstChild("WorkerCDetail") then
@@ -1588,22 +1562,6 @@ print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d
 				CFrame.new(6.5 - (i % 2) * 1.6, 0.5, 65 - i * 3.6),
 				({ ORANGE, RED, GOLD })[1 + i % 3], Enum.Material.Grass, "Ball")
 		end
-		-- wave 2: garland + pumpkins on the job board (17,52)
-		for i = 0, 9 do
-			local t = i / 9
-			local x = 9.5 + t * 15
-			local y = 12.3 - math.sin(t * math.pi) * 1.6
-			part("WC_BoardGarland", Vector3.new(1.5, 1.5, 1.5), CFrame.new(x, y, 53.2),
-				({ ORANGE, RED, GOLD, GREEN })[1 + i % 4], Enum.Material.Grass, "Ball")
-		end
-		for _, px in ipairs({ 8.5, 25.5 }) do
-			part("WC_Pumpkin", Vector3.new(2.6, 2.1, 2.6), CFrame.new(px, 1.05, 55), ORANGE, Enum.Material.SmoothPlastic, "Ball")
-			part("WC_PumpkinRib", Vector3.new(2.75, 1.9, 0.5), CFrame.new(px, 1.05, 55), Color3.fromRGB(224, 104, 24), nil, "Ball")
-			part("WC_PumpkinStem", Vector3.new(0.45, 0.9, 0.45),
-				CFrame.new(px, 2.45, 55) * CFrame.Angles(0, 0, 0.3), GREEN, Enum.Material.Grass)
-			part("WC_BoardLantern", Vector3.new(1.05, 1.3, 1.05), CFrame.new(px, 5.4, 54.6),
-				Color3.fromRGB(255, 214, 92), Enum.Material.Neon, "Ball")
-		end
 		-- wave 3: autumn tree line + houses on the horizon
 		local function autumnTree(x, z, s, tint)
 			part("WC_TreeTrunk", Vector3.new(1.1 * s, 5 * s, 1.1 * s), CFrame.new(x, 2.5 * s, z), WOOD, Enum.Material.Wood)
@@ -1643,7 +1601,7 @@ print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d
 end)()
 
 -- DEEP-DETAIL leaf (2026-12-31 work-mode): modeled maples/carts/interior/
--- horizon/ground litter. Visual-only, off spawn->board path.
+-- horizon/ground litter. Visual-only, off the spawn path.
 ;(function()
 
 local WS = game:GetService("Workspace")
@@ -1850,7 +1808,7 @@ end)()
 -- the compact rect, keeps one sign per building/station, clears
 -- the walk corridors, and finishes the edge with ground + hedge +
 -- paths so the smaller hub reads intentional. Gameplay anchors
--- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- (shop prompt, buy radius via CONFIG.ShopPos, trophy
 -- plaques/prompts) move with their buildings; job sites untouched.
 -- closure: main chunk is at the 200-local cap in several games;
 -- upvalues (npcs/vehicle registries/refillPoints) still capture.
@@ -1859,4 +1817,64 @@ end)()
 	local removed, movedParts = 0, 0
 	local function partsOf(inst)
 		local t = {}
-		if inst:IsA("BasePar
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return fal

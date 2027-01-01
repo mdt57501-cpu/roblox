@@ -71,6 +71,19 @@ local CONFIG = {
 	Weather = { Enabled = false },
 }
 
+-- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
+-- print info ONCE per model name per session. Any hero/generated
+-- model rejection that falls back to the part-built version must
+-- route through here, never warn(). On CONFIG: local-register cap.
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
+
 -- Nozzles: radius (studs), damage mult, per-leaf-type effectiveness.
 -- Gear/geometry balance (QA duration sim, calibrated to Bobby's v3 play):
 -- the old fan (radius 3.6) + old pressure/nozzle mults made a house ~22 min
@@ -196,7 +209,6 @@ worldRoot.Parent = Workspace
 -- (and restore it after), so every model(world,...) in the reused v5
 -- builders lands inside the instance and dies with it on teardown.
 local world = worldRoot
-local HUB_BOARD_POS = { x = 17, z = 52 } -- job board on the hub plaza
 local HUB_SPAWN = Vector3.new(0, 3.2, 58)
 local HUB_TRUCK_POS = Vector3.new(38, 0, -34) -- parked prop by the shop
 local currentSiteOwner = nil -- player whose site is being built (prompt ownership)
@@ -1798,20 +1810,4 @@ do
 		end
 		local inv = R5.invites[target]
 		if inv and os.clock() < inv.expires then return "invite pending" end
-		local block = R5.declineBlock and R5.declineBlock[target]
-		if block and (block[player] or 0) > os.clock() then
-			return "declined recently"
-		end
-		return nil
-	end
-	function R5.candidates(player, job)
-		local out = {}
-		if not R5.coopEnabled() or not job or job.owner ~= player then
-			return out
-		end
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= player and playerData[p] then
-				local reason = R5.ineligibleReason(player, p, job)
-				table.insert(out, { name = p.Name,
-					level = playerData[p].level,
-		
+		local block = R5.declineBlock and R5.d

@@ -10,12 +10,12 @@
 	i think it might be better to just send people to their own job
 	sites"). No town, no minimap, no teleport stops, no driving --
 	the truck is parked at the hub as dressing. You spawn at the hub
-	(shop + job board), pick a QUICK JOB (~5 min) or BIG PROJECT
-	(~35 min) on the board, and taking it travels you to your own
+	(shop), pick a QUICK JOB (~5 min) or BIG PROJECT
+	(~35 min) in TAKE A JOB, and taking it travels you to your own
 	private site. "Return to hub (progress saved)" brings you back
-	any time; the board shows your saved % so you can resume. The
+	any time; TAKE A JOB shows your saved % so you can resume. The
 	shop only works at the hub. Screen-edge markers point at the
-	shop / board at the hub and at the job sign on site. Shift sprints.
+	shop at the hub and at the job sign on site. Shift sprints.
 
 	Remote contract (ReplicatedStorage/Remotes, RemoteEvents):
 	  Client -> Server : BlowAim(hitPos: Vector3, blowing: boolean) ~10/sec
@@ -32,8 +32,8 @@
 	                     StateUpdate also carries location="hub"|"site",
 	                       site={slot,jobId}|nil, hubPos={x,z},
 	                       shopPos={x,z}, truck={x,z,driving=false},
-	                       job.pos (site sign on site, hub board at hub),
-	                       jobs[].pos (hub board) -- every one of these
+	                       job.pos (site sign on site),
+	                       -- every one of these
 	                       nil-guarded so a lagging server still runs
 
 	The client is presentation + input only. Cleaning, pay, tank drain,
@@ -116,7 +116,7 @@ local state = {
 	hoseRange = nil,    -- merged if sent; aim clamp stays MAX_RANGE
 	location = nil,     -- v7 "hub" | "site"; nil until first state lands
 	site = nil,         -- v7 {slot, jobId} while on a private site
-	hubPos = nil,       -- v7 {x,z} hub centre (board marker fallback)
+	hubPos = nil,       -- v7 {x,z} hub spawn centre
 	shopPos = nil,      -- {x,z} shop sign (hub marker); may be nil
 	truck = nil,        -- {x,z,driving=false} parked at hub; unused by UI
 	savedJob = nil,
@@ -183,7 +183,7 @@ local function atHub()
 	return state.location == "hub"
 end
 
--- Saved progress % for a board row, if the server provides it.
+-- Saved progress % for a TAKE A JOB row, if the server provides it.
 -- Checked in order: per-row fields, a top-level savedJob/saved
 -- table naming this job, and (job kept active while back at the
 -- hub) the active job's own pct. Nil = show nothing, never guess.
@@ -829,9 +829,8 @@ completeBanner.Visible = false
 local V6 = { sprayBtnBase = false, sprintHeld = false, bannerToken = 0 }
 
 do
-	-- Marker pills. Primary: JOB sign on site (gold) / SHOP at the
-	-- hub (cyan). Secondary, hub only: BOARD (green) so both hub
-	-- destinations are findable from spawn. Dark text on a bright
+	-- Marker pill: nearest leaves on site (gold) / SHOP at the
+	-- hub (cyan). No board marker (no physical job board). Dark text on a bright
 	-- pill reads at a glance; AnchorPoint centre so placement is
 	-- just "put the centre here".
 	local function markerPill(name, w, h, fontSize)
@@ -854,8 +853,7 @@ do
 		return pill, text
 	end
 	V6.jobMarker, V6.jobMarkerText = markerPill("JobMarker", 124, 32, 16)
-	V6.boardMarker, V6.boardMarkerText = markerPill("BoardMarker", 118, 28, 14)
-	V6.boardMarker.BackgroundColor3 = COL.green
+	-- (Jan 1 Bobby: no BOARD marker -- no physical job board)
 
 	-- Arrival banner: brief, subtle overlay when location flips
 	-- hub <-> site ("Arriving at Maple House -- your site" / "Back
@@ -1191,7 +1189,7 @@ local function bindRemotes(folder)
 				closePanels()
 			else
 				V6.showLocationBanner("Back at the hub",
-					"Shop + job board are here. Your progress is saved.",
+					"Shop is here; TAKE A JOB (top-right) starts work. Progress is saved.",
 					COL.cyan)
 				closePanels()
 			end
@@ -1398,11 +1396,11 @@ local tutorialStep = 1
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
-	"1. You start at the hub. Hold E at the board (or open JOBS, top right): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site.",
+	"1. You start at the hub. Open TAKE A JOB (top right, or press J): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site.",
 	"2. Hold LEFT MOUSE (or BLOW) and aim the wind cone. HERD leaves toward a blue tarp -- blowing away from tarps scatters them back. Bag the pile at the tarp (hold E).",
 	"3. Wet clumps barely move from range -- get close and blast, or rake them loose (6, once owned). Too close with Turbo/Wide blasts piles apart. Shift sprints.",
 	"4. Watch fuel (bottom left). Empty? Refill at a fuel can / truck. Wind gusts push loose leaves back -- bagged piles are safe, so bag as you go.",
-	"5. Need gear, or just a break? RETURN TO HUB (right, or H) any time -- progress is saved, and the board shows your % so you can resume. The SHOP only works at the hub.",
+	"5. Need gear, or just a break? RETURN TO HUB (right, or H) any time -- progress is saved, and TAKE A JOB shows your % so you can resume. The SHOP only works at the hub.",
 	"6. A gold BONUS banner is a customer request -- do it for extra pay. FINISH JOB unlocks at that job's finish % (on its card); 100% pays full.",
 }
 
@@ -1430,7 +1428,7 @@ local function refreshTutorial()
 	if tutorialStep == 6 and tutorialJobFinished then
 		tutorialDone = true
 		tutPanel.Visible = false
-		showToast("Nice work -- back at the hub, take another from the board.")
+		showToast("Nice work -- back at the hub, TAKE A JOB for another.")
 		return
 	end
 	tutPanel.Visible = true
@@ -1838,7 +1836,7 @@ function refreshHUD()
 end
 
 ----------------------------------------------------------------------
--- Job board + shop lists (rebuilt when their inputs change)
+-- TAKE A JOB + shop lists (rebuilt when their inputs change)
 ----------------------------------------------------------------------
 
 local jobsSignature, shopSignature = nil, nil
@@ -2235,10 +2233,10 @@ local settingsNote = label(settingsList,
 	"Left mouse hold: blow / rake-pull. Keys: 1-5 nozzle, 6 rake, J jobs, B shop, H return to hub, hold E prompts, "
 		.. "Shift sprint. Hold mouse / BLOW to herd leaves to a tarp.\n\n"
 		.. "Hub + private sites: you start at the hub (shop + job "
-		.. "board). Picking a job sends you to your own site -- nobody "
+		.. "tab). Picking a job sends you to your own site -- nobody "
 		.. "else's leaf, nobody waiting on you. Return to hub any time; "
-		.. "progress is saved and the board shows your % to resume.\n\n"
-		.. "The board mixes QUICK JOBS (~5 min) and BIG PROJECTS "
+		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
+		.. "TAKE A JOB mixes QUICK JOBS (~5 min) and BIG PROJECTS "
 		.. "(~35 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
@@ -3205,7 +3203,7 @@ end
 -- v7 markers + sprint.
 -- Marker: project the target to screen; off-screen (or behind the
 -- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) + BOARD (green). On site: JOB sign /
+-- At the hub: SHOP (cyan) only. On site: nearest leaves /
 -- homeowner area (gold, via job.pos). Sprint: Shift, as v5.
 ----------------------------------------------------------------------
 
@@ -3291,35 +3289,10 @@ do
 			else
 				V6.jobMarker.Visible = false
 			end
-			V6.boardMarker.Visible = false
 			return
 		end
-		-- Hub (or location unknown): shop + board. Board position
-		-- comes from jobs[].pos (all rows point at the hub board),
-		-- falling back to hubPos, then job.pos (hub board while a
-		-- job is paused). No pos = no pill, never a guessed way.
-		if type(state.shopPos) == "table" then
-			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
-				state.shopPos.z, "SHOP", COL.cyan, 9)
-		else
-			V6.jobMarker.Visible = false
-		end
-		local boardPos = nil
-		for _, j in ipairs(state.jobs or {}) do
-			if type(j.pos) == "table" then boardPos = j.pos break end
-		end
-		if not boardPos and type(state.hubPos) == "table" then
-			boardPos = state.hubPos
-		end
-		if not boardPos and state.job and type(state.job.pos) == "table" then
-			boardPos = state.job.pos
-		end
-		if boardPos then
-			placeMarker(V6.boardMarker, V6.boardMarkerText, boardPos.x,
-				boardPos.z, "BOARD", COL.green, 9)
-		else
-			V6.boardMarker.Visible = false
-		end
+		-- Hub: SHOP marker only. Jobs start in TAKE A JOB (tab),
+		-- never a physical board (Bobby Jan 1).
 	end
 
 	-- Sprint: only touch WalkSpeed while Shift is held (or to undo
@@ -4815,13 +4788,13 @@ end)()
 		npcSeed = 31,
 		roles = {"Blower", "Raker", "Bagger", "Mulcher"},
 		objStart = "Take a job to start",
-		objSub = "QUICK yards first — follow the green arrows",
+		objSub = "QUICK yards first — TAKE A JOB (top-right)",
 		objWork = "Clear",
 		careerName = "Leaf career",
 		crewHint = "Invite crew from the hub co-op panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job off the board.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "Objective card up top-right shows your step and clearance %. Green arrows point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE JOB starts work."}
+		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job in TAKE A JOB.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "Objective card up top-right shows your step and clearance %. Green arrows point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -5141,7 +5114,7 @@ end)()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (or hold E at the job board).",
+				note = "CONTRACTS only tracks work. To start, use TAKE A JOB (top-right).",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -5336,7 +5309,7 @@ end)()
 				local h = hired[row.name]
 				if h and h.helper then h.helper.model:Destroy() end
 				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
+				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"
 			else
 				local count = 0
 				for _ in pairs(hired) do count += 1 end
@@ -5523,18 +5496,10 @@ end)()
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
-	end
+	-- No physical job board (Bobby Jan 1): at the hub with no job
+	-- there is no trail target -- the objective card points at the
+	-- TAKE A JOB tab. Trail only ever aims at unfinished work.
+	local function hubTrailTarget() return nil end
 	local function targetPos()
 		if CFG.kind == "soap" then
 			if not state then return nil end
@@ -5566,7 +5531,7 @@ end)()
 			if typeof(p) == "Vector3" then return p end
 			return nil
 		end
-		return boardPos()
+		return hubTrailTarget()
 	end
 	local function objective()
 		if CFG.kind == "soap" then
@@ -5877,7 +5842,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the job board.",
+    "1. Click TAKE A JOB (top-right) and pick a QUICK job.",
     "2. Pick a QUICK yard first, then a BIG yard.",
     "3. Hold LEFT CLICK: herd leaves onto a TARP, then bag it.",
     "4. Hold E to talk / use prompts. T = dialogue.",
@@ -5923,7 +5888,7 @@ local function tick()
   local from = hrp.Position
   local dist = (target - from).Magnitude
   -- Disabled duplicate: this wedge trail always aimed at the
-  -- hub board, including from inside a job site (pointing back
+  -- hub, including from inside a job site (pointing back
   -- at entry). WorkerE chevrons cover hub + nearest-task on site.
   local show = false
   for i, p in ipairs(chevs) do

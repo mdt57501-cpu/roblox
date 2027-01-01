@@ -3422,7 +3422,12 @@ end)()
 		end
 		return nil
 	end
-	local wired = {}
+	local wired, fallbackNoted = {}, {}
+	local function noteFallback(name) -- info once per icon/session
+		if fallbackNoted[name] then return end
+		fallbackNoted[name] = true
+		print("[icons] Fishing drawn fallback (no generated texture yet): " .. name)
+	end
 	local function wire(btn, names)
 		if wired[btn] then return end
 		wired[btn] = true
@@ -3444,6 +3449,7 @@ end)()
 				img.Size = UDim2.fromOffset(sz, sz)
 			end
 			local tex = textureFor(names)
+			if not tex then noteFallback(names[1]) end
 			img.Visible = tex ~= nil
 			if tex then img.Image = tex end
 			-- shift centred text right of the icon only while it shows;

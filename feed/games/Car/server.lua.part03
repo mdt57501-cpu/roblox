@@ -1,104 +1,4 @@
-.saved = {}
-			if type(payload.saved) == "table" then
-				for jobId, sv in pairs(payload.saved) do
-					local tpl = type(jobId) == "string" and templates[jobId] or nil
-					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
-						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
-						and not string.find(sv.stages, "[^0-9A-J]") then
-						d.saved[jobId] = { v = sv.v, stages = sv.stages,
-							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
-					end
-				end
-			end
-		end
-	end
-	-- one-time starter grant for pre-grant saves that never bought/worked
-	if d.starterGrant ~= true then
-		d.starterGrant = true
-		local bought = false
-		for _, u in ipairs(UPGRADES) do if (d.upgrades[u.id] or 0) > 0 then bought = true end end
-		if (d.jobsDone or 0) == 0 and not bought and d.coins < 350 then d.coins = 350 end
-	end
-	d.tank = TANK_MAX[d.upgrades.tank or 0]
-	playerData[player] = d
-	return d
-end
-toast = function(player, msg) R.Toast:FireClient(player, msg) end
--- Once-only onboarding hints (persisted; never re-teach a returning player)
-local function hintOnce(player, key, msg)
-	local d = playerData[player]
-	if not d or d.seenHints[key] then return false end
-	d.seenHints[key] = true
-	toast(player, msg)
-	savePlayer(player, true)
-	return true
-end
-local function nextGoal(d)
-	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id] then
-			return { id = g.id, label = g.label, reward = g.reward,
-				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
-		end
-	end
-	return nil
-end
-local function checkGoals(player)
-	local d = playerData[player]
-	if not d then return nil end
-	local earned = nil
-	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
-			d.goalsDone[g.id] = true
-			d.coins += g.reward
-			earned = g
-			toast(player, string.format("GOAL DONE: %s (+%d coins)", g.label, g.reward))
-		end
-	end
-	return earned
-end
-local function celebrateNpcs(owner, seconds)
-	local untilT = tick() + (seconds or 3)
-	for _, n in ipairs(npcs) do
-		if owner == nil or n.owner == owner then n.celebrateUntil = untilT end
-	end
-end
-local function addXp(player, amount)
-	local d = playerData[player]
-	if not d then return end
-	if not finiteNum(amount) then return end
-	d.xp = math.clamp(d.xp + amount, 0, 100000)
-	for _ = 1, 60 do
-		if d.xp < xpForNext(d.level) then break end
-		d.xp -= xpForNext(d.level)
-		d.level += 1
-		toast(player, "Level up! You are now level " .. d.level)
-	end
-end
--- effective tool stats with upgrades
-local TOOL_UPGRADE = { foam = "foam", mitt = "mitt", dry = "mitt", wipe = "mitt",
-	rinse = "rinse", clay = "finish", polish = "finish", wax = "finish",
-	wheel = "finish", vacuum = "finish" }
-local function toolStats(d, toolId)
-	local base = TOOLS[toolId]
-	if not base then return nil end
-	local tier = d.upgrades[TOOL_UPGRADE[toolId]] or 0
-	local hose = d.upgrades.hose or 0
-	local spray = (toolId == "foam" or toolId == "rinse")
-	return {
-		id = toolId, name = base.name, key = base.key, tier = tier,
-		radius = base.radius * (1 + 0.09 * tier),
-		power = base.power * (1 + 0.22 * tier) * (spray and (1 + 0.10 * hose) or 1), -- hose = spray pressure too
-		reach = base.reach + (spray and hose * 4.5 or hose * 0.7),
-		water = base.water,
-	}
-end
-
----------------------------------------------------------------- TOOL MODELS (visible upgrades)
-local function buildToolModel(player)
-	local d = playerData[player]
-	if not d then return end
-	local char = player.Character
-	local backpack = player:FindFirstChildOfClass("Backpack")
+ck = player:FindFirstChildOfClass("Backpack")
 	if not backpack then return end
 	for _, item in ipairs(backpack:GetChildren()) do
 		if item.Name == "DetailTool" then item:Destroy() end
@@ -235,7 +135,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		jobs[#jobs + 1] = { id = def.id, name = def.name, tier = def.tier, level = def.level,
 			pay = def.pay, estMinutes = def.estMinutes, finishPct = def.finishPct,
 			site = def.site, cars = #def.cars, savedPct = saved and saved.pct or nil,
-			pos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z } }
+			}
 	end
 	local tools = {}
 	for _, id in ipairs(TOOL_ORDER) do
@@ -283,7 +183,6 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		site = d.active and { slot = d.active.slot, jobId = d.active.tpl.def.id } or nil,
 		hubPos = { x = CONFIG.HubSpawn.X, z = CONFIG.HubSpawn.Z },
 		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
-		boardPos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z },
 		spigotPos = d.active and { x = d.active.offX + 34, z = d.active.offZ + 18 } or nil,
 		tank = math.floor(d.tank), tankMax = TANK_MAX[d.upgrades.tank or 0],
 		lastFinish = d.lastFinish,
@@ -314,13 +213,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, tpl in ipairs(templateOrder) do local def = tpl.def rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, level = def.level, pay = def.pay, estMinutes = def.estMinutes, finishPct = def.finishPct, site = def.site, cars = #def.cars, pos = { x = CONFIG.BoardPos.X, z = CONFIG.BoardPos.Z } } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, tpl in ipairs(templateOrder) do local def = tpl.def rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, level = def.level, pay = def.pay, estMinutes = def.estMinutes, finishPct = def.finishPct, site = def.site, cars = #def.cars } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 62 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -767,7 +666,7 @@ takeJob = function(player, jobId, fromQueue)
 	local tpl = templates[jobId]
 	if not d then return end
 	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then take a job."); return end
-	if not tpl then toast(player, "That job is not available - pick another at the board."); return end
+	if not tpl then toast(player, "That job is not available - pick another in TAKE A JOB."); return end
 	if d.active then toast(player, "Finish or leave your current job first (Return to shop button)."); return end
 	if d.level < tpl.def.level then
 		toast(player, "Level " .. tpl.def.level .. " required for " .. tpl.def.name)
@@ -778,7 +677,7 @@ takeJob = function(player, jobId, fromQueue)
 		if qi and siteQueue[qi].id == jobId then
 			removeFromQueue(player)
 			for _, e in ipairs(siteQueue) do sendState(e.player) end -- positions shifted
-			toast(player, "Left the line for " .. tpl.def.name .. " - pick any job at the board.")
+			toast(player, "Left the line for " .. tpl.def.name .. " - pick any job in TAKE A JOB.")
 			sendState(player); return
 		end
 		if not canAdmit(tpl.def.tier) then
@@ -865,31 +764,10 @@ takeJob = function(player, jobId, fromQueue)
 		toast(player, "Started " .. tpl.def.name .. " - HOLD LEFT MOUSE to foam first, then mitt, rinse, dry. Keys 1-0 / wheel switch tools.")
 	end
 end
--- Hold-E quick start: resume a saved job, else first unlocked QUICK,
--- else first unlocked. Every refusal toasts (never silent).
-quickStartJobFn = function(player)
-	local d = playerData[player]
-	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then hold E at the board."); return end
-	if d.active then toast(player, "Already on a job - finish it or Return to shop first."); return end
-	for _, def in ipairs(JOB_DEFS) do
-		if d.saved[def.id] and CONFIG.EnabledTiers[def.tier] and d.level >= def.level then
-			takeJob(player, def.id); return
-		end
-	end
-	for _, tier in ipairs({ "quick", "big" }) do
-		if CONFIG.EnabledTiers[tier] then
-			for _, def in ipairs(JOB_DEFS) do
-				if def.tier == tier and d.level >= def.level then takeJob(player, def.id); return end
-			end
-		end
-	end
-	toast(player, "No job unlocked yet - click the board or JOBS to see level requirements.")
-end
 leaveJobFn = function(player)
 	local d = playerData[player]
 	if not d then return end
-	if not d.active then toast(player, "No job running - hold E at the job board to start one."); return end
+	if not d.active then toast(player, "No job running - TAKE A JOB (top-right) to start one."); return end
 	if transitionBlocked(player, d) then return end
 	local pct = jobPctOf(d.active)
 	if crewCount(d.active) > 1 or d.active.owner ~= player then
@@ -909,7 +787,7 @@ end
 local function finishJob(player)
 	local d = playerData[player]
 	if not d then return end
-	if not d.active then toast(player, "No job running - hold E at the job board to start one."); return end
+	if not d.active then toast(player, "No job running - TAKE A JOB (top-right) to start one."); return end
 	if transitionBlocked(player, d) then return end
 	local inst = d.active
 	if inst.finishing then return end -- round 6: no double-pay on spam
@@ -977,12 +855,12 @@ local function finishJob(player)
 	for _, member in ipairs(firstFinishers) do
 		local m = member
 		task.delay(4.5, function()
-			hintOnce(m, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. HOLD E at the board for another job.")
+			hintOnce(m, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. TAKE A JOB for another job.")
 		end)
 	end
 	if false then
 		task.delay(4.5, function()
-			hintOnce(player, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. HOLD E at the board for another job.")
+			hintOnce(player, "firstFinish", "Paid! Open SHOP - a bigger mitt or tank makes the next car faster. TAKE A JOB for another job.")
 		end)
 	end
 end
@@ -1006,7 +884,7 @@ local function applyTool(player, hitPos, toolId)
 	if not d.active then
 		if not d.noJobToastAt or tick() - d.noJobToastAt > 8 then
 			d.noJobToastAt = tick()
-			toast(player, "No car yet - HOLD E at the JOB BOARD to start a job, then foam first.")
+			toast(player, "No car yet - TAKE A JOB (top-right) to start a job, then foam first.")
 		end
 		return
 	end
@@ -1335,7 +1213,7 @@ if false then -- hub-compact: R9b mini props/sign OFF
 	makeTree(g, -24, 60, 1.15, false); makeTree(g, 42, 62, 1.1, false)
 	makeCart(g, -18, 66, 24); makeBucket(g, -15, 63, C.foamBlue)
 	makeCone(g, -12, 58); makeCone(g, 34, 66); makeCone(g, 37, 63)
-	sign(g, -17, 6.8, 52, 8, 2.2, 180, "JOBS ->", "hold E at the board", Color3.fromRGB(28, 84, 60), C.white)
+	sign(g, -17, 6.8, 52, 8, 2.2, 180, "APEX", "TAKE A JOB (top-right)", Color3.fromRGB(28, 84, 60), C.white)
 	box(g, -17, 3.2, 52, 0.55, 6.4, 0.55, C.woodDark, Enum.Material.Wood, 0, { name = "R9SignPost", collide = true, shadow = true })
 end
 
@@ -1481,12 +1359,12 @@ onPlayerAdded = function(player)
 			end
 		end
 		if savedName then
-			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. HOLD E at the JOB BOARD to resume it.",
+			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. TAKE A JOB (top-right) to resume it.",
 				savedName, savedPct or 0, savedCount > 1 and (" (+" .. (savedCount - 1) .. " more saved)") or ""))
 		elseif d.jobsDone == 0 then
-			hintOnce(player, "welcome", "Welcome to Apex! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then follow the chevrons to the JOB BOARD and HOLD E for your first wash.")
+			hintOnce(player, "welcome", "Welcome to Apex! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then TAKE A JOB (top-right) for your first wash.")
 		else
-			toast(player, "Welcome back to Apex. HOLD E at the JOB BOARD for your next job.")
+			toast(player, "Welcome back to Apex. TAKE A JOB (top-right) for your next job.")
 		end
 	end)
 end
@@ -1652,7 +1530,7 @@ end)
 -- ===== WorkerC detail pass (2026-12-31): spawn forecourt, board awning, horizon.
 -- Visual only: non-collide/query/touch, no lights/prompts/economy. Guarded.
 -- Waves: (1) paver apron + planters + display coupe at spawn, (2) striped
--- awning + tire stack + foam cannon at job board, (3) horizon buildings/trees.
+-- tire stack + foam cannon at plaza, (3) horizon buildings/trees.
 ;(function()
 	local WS = game:GetService("Workspace")
 	if not WS:FindFirstChild("WorkerCDetail") then
@@ -1675,7 +1553,7 @@ end)
 		local CREAM = Color3.fromRGB(255, 244, 220)
 		local DARK = Color3.fromRGB(34, 38, 46)
 		local GLASS = Color3.fromRGB(120, 210, 245)
-		-- wave 1: patterned paver apron around spawn (0,62), off the board path
+		-- wave 1: patterned paver apron around spawn (0,62)
 		local tileCols = { Color3.fromRGB(238, 226, 200), TEAL, Color3.fromRGB(248, 210, 150), CORAL }
 		for ix = -3, 3 do
 			for iz = 0, 2 do
@@ -1728,14 +1606,6 @@ end)
 				CFrame.new(cp[1], 1.2, cp[2]) * CFrame.Angles(0, 0, 0), CORAL, Enum.Material.SmoothPlastic, "Wedge")
 			part("WC_ConeBand", Vector3.new(1.15, 0.5, 1.15), CFrame.new(cp[1], 1.25, cp[2]), CREAM, nil, "Ball")
 			part("WC_ConeBase", Vector3.new(2.0, 0.25, 2.0), CFrame.new(cp[1], 0.13, cp[2]), DARK, Enum.Material.Rubber)
-		end
-		-- wave 2: striped awning over job board (20,52) + tire stack + foam cannon
-		for i = 0, 8 do
-			part("WC_BoardAwning", Vector3.new(3.1, 0.32, 6.4),
-				CFrame.new(7.6 + i * 3.1, 11.6, 54.6) * CFrame.Angles(0.38, 0, 0),
-				i % 2 == 0 and TEAL or CREAM, Enum.Material.Fabric)
-			part("WC_BoardScallop", Vector3.new(2.9, 1.15, 0.4),
-				CFrame.new(7.6 + i * 3.1, 10.25, 57.3), i % 2 == 0 and TEAL or CREAM, Enum.Material.Fabric, "Ball")
 		end
 		for i = 0, 2 do
 			local tire = part("WC_TireStack", Vector3.new(1.6, 4.4, 4.4),
@@ -1915,4 +1785,89 @@ end)()
     for sp=0,2 do part("IRimSpoke",Vector3.new(1.75,0.32,1.35),CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(sp*1.05,0,0),CREAM,Enum.Material.Metal) end
    end end
   part("IRackSign",Vector3.new(11,2.0,0.4),CFrame.new(x,12.2,z),CORAL,Enum.Material.SmoothPlastic)
-  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.M
+  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.Material.Neon,"Ball") end
+ end
+ -- I2 vacuum + air station east: twin canisters, hose loops, gauge tower, cones
+ do local x,z=29,24 -- loop2: was hidden behind board
+  part("IVacBase",Vector3.new(11,0.6,6),CFrame.new(x,0.3,z),CREAM,Enum.Material.Concrete)
+  for i=0,1 do local vx=x-3+i*6; local col=i==0 and PURP or TEAL
+   part("IVacBody",Vector3.new(3.6,6.4,3.6),CFrame.new(vx,3.8,z),col,Enum.Material.Metal,"Cyl")
+   part("IVacDome",Vector3.new(3.2,2.0,3.2),CFrame.new(vx,7.8,z),CREAM,Enum.Material.SmoothPlastic,"Ball")
+   part("IVacSlot",Vector3.new(1.6,0.5,0.4),CFrame.new(vx,5.6,z+1.85),GOLD,Enum.Material.Neon)
+   part("IVacGauge",Vector3.new(1.3,1.3,0.4),CFrame.new(vx,4.4,z+1.85),CREAM,Enum.Material.Glass,"Ball")
+   for h=0,3 do local ring=part("IVacHose",Vector3.new(0.5,3.4-h*0.4,3.4-h*0.4),CFrame.new(vx+2.1+h*0.22,4.2,z),DARK,Enum.Material.Rubber,"Cyl")
+    ring.CFrame=CFrame.new(vx+2.1+h*0.22,4.2,z)*CFrame.Angles(0,0,math.pi/2) end
+   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.6,1.8,z+1.4)*CFrame.Angles(0,0,0.4),GOLD,Enum.Material.Metal,"Wedge")
+  end
+  for i=0,3 do local cx=x-6+i*4
+   part("ICone",Vector3.new(1.7,2.6,1.7),CFrame.new(cx,1.3,z+5.2),Color3.fromRGB(255,120,40),Enum.Material.SmoothPlastic,"Wedge")
+   part("IConeBand",Vector3.new(1.35,0.55,1.35),CFrame.new(cx,1.5,z+5.2),CREAM,Enum.Material.Neon)
+   part("IConeBase",Vector3.new(2.2,0.35,2.2),CFrame.new(cx,0.2,z+5.2),DARK,Enum.Material.Rubber) end
+ end
+ -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
+ do local z=-2
+  for _,s in ipairs({-1,1}) do part("IBridgePost",Vector3.new(1.1,19,1.1),CFrame.new(s*19,9.5,z),TEAL,Enum.Material.Metal)
+   part("IBridgeBall",Vector3.new(2.4,2.4,2.4),CFrame.new(s*19,20.2,z),GOLD,Enum.Material.Neon,"Ball") end
+  part("IBridgeBeam",Vector3.new(39,1.6,1.2),CFrame.new(0,18.6,z),CORAL,Enum.Material.Metal)
+  for i=0,12 do local bx=-18+i*3
+   part("IBridgeBubble",Vector3.new(1.7,1.7,1.7),CFrame.new(bx,16.4-math.sin(i/12*math.pi)*1.6,z),Color3.fromRGB(200,240,255),Enum.Material.Glass,"Ball",0.3)
+   part("IBridgeDrop",Vector3.new(0.22,1.8,0.22),CFrame.new(bx,17.6-math.sin(i/12*math.pi)*1.6,z),CREAM,Enum.Material.Fabric) end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-I detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		if roll then cf = cf * CFrame.Angles(0, 0, math.rad(roll)) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = (s.X >= 11 and s.Z <= 3.2) or (s.Z >= 11 and s.X <= 3.2)
+			wallLike = wallLike and s.Y >= 6.5
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and math.max(s.X, s.Z) >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return math.max(a.Size.X, a.Size.Z) * a.Size.Y > math.max(b.Size.X, b.Size.Z) * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end -- perf cap (trim Jan 1)
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 

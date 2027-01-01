@@ -1,17 +1,4 @@
-alk + curb strip in front of the lot
-			S("Vehicle", { 55.5, 5.46, -33.6 }, 5, 6, "up", W.vehicle, 2.1),
-			S("Vehicle", { 55.5, 3.25, -28.0 }, 5, 3.6, "up", W.vehicle, 2.1),
-			S("Vehicle", { 55.5, 3.25, -38.4 }, 5, 2.8, "up", W.vehicle, 2.1),
-			S("Vehicle", { 52.32, 2.2, -33 }, 11, 2.2, "west", W.vehicle, 2.1),
-			S("Vehicle", { 58.68, 2.2, -33 }, 11, 2.2, "east", W.vehicle, 2.1),
-			S("Vehicle", { 55.5, 2.0, -26.25 }, 5, 2.0, "south", W.vehicle, 2.1),
-			S("Vehicle", { 55.5, 2.0, -39.75 }, 5, 2.0, "north", W.vehicle, 2.1),
-			S("Vehicle", { 55.5, 0.42, -33 }, 12.5, 25, "up", W.drive, 2.1),
-			S("Vehicle", { 55.5, 0.52, -16.5 }, 23, 5.2, "up", W.walk, 2.1),
-			S("Vehicle", { 55.5, 0.8, -12.6 }, 23, 1.1, "up", W.walk, 2.1),
-			-- Extras: bin pad (slide the bins), mailbox, backboard, cart top
-			S("Extras", { 50.8, 0.46, -25.8 }, 4, 7.6, "up", W.drive, 2.1),
-			S("Extras", { 44, 3.5, -18.7 }, 2.4, 1.8, "south", W.shed, 1.2),
+ 1.8, "south", W.shed, 1.2),
 			S("Extras", { 61, 12.6, -38.25 }, 5.4, 3.6, "south", W.upper, 2.1),
 			S("Extras", { 60.8, 3.35, -36.5 }, 2.7, 3.7, "up", W.shed, 1.4),
 		} },
@@ -1123,7 +1110,7 @@ local function buildSiteInstance(owner, template, slot)
 	end
 	instance.partCountSite = partCount - partsBefore
 	if instance.partCountSite > CONFIG.SitePartCap then
-		warn(string.format("[LeafBlower] site %s parts=%d over cap %d (streaming off)",
+		CONFIG.logFallbackOnce("site-cap:" .. tostring(template.id), string.format("[LeafBlower] site %s parts=%d over cap %d (streaming off)",
 			template.id, instance.partCountSite, CONFIG.SitePartCap))
 	end
 	slotOwner[slot] = instance
@@ -1262,7 +1249,6 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			id = job.id, name = job.name, level = job.level, pay = job.pay,
 			estMinutes = job.estMinutes, sizeLabel = job.sizeLabel,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
-			pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
 			locked = d.level < job.level,
 			taken = false, -- private sites: another player never blocks you
 			cooldown = 0,  -- sites rebuild fresh; no shared-property cooldown
@@ -1282,7 +1268,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		hoseRange = hoseRange(d),
 		location = d.job and "site" or "hub",
 		site = d.job and { slot = d.job.slot, jobId = d.job.id } or nil,
-		hubPos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z }, -- spawn plaza (no job board)
 		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
 		truck = R5.stateFor(player),
 		coop = R5.coopState(player, d),
@@ -1320,13 +1306,13 @@ end
 		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
 			pcall(function()
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
-				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, job in ipairs(jobOrder) do rows[#rows+1] = { id = job.id, name = job.name, level = job.level, pay = job.pay, estMinutes = job.estMinutes, sizeLabel = job.sizeLabel, tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct, pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z }, locked = false, taken = false, cooldown = 0 } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
+				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, job in ipairs(jobOrder) do rows[#rows+1] = { id = job.id, name = job.name, level = job.level, pay = job.pay, estMinutes = job.estMinutes, sizeLabel = job.sizeLabel, tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct, locked = false, taken = false, cooldown = 0 } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
 				tools = {}, workers = {}, workerDefs = {}, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
-				hubPos = { x = 0, z = 0 }, shopPos = { x = 0, z = 0 }, boardPos = { x = 0, z = 0 },
+				hubPos = { x = 0, z = 58 }, shopPos = { x = 0, z = 0 },
 				bigSites = { active = 0, cap = 0, queued = 0 },
 				bigQueue = { pos = 0, waiting = 0, active = 0, cap = 0 },
 				bigQueuePos = 0, bigSitesActive = 0, maxConcurrentBigSites = 0,
@@ -1852,4 +1838,30 @@ R6.contractTick = function(player)
 		toast(player, string.format("Daily contract done (%d jobs): +%d coins.",
 			CONFIG.Contracts.DailyGoal, CONFIG.Contracts.DailyReward))
 	end
-	if d.contractWeekly >= CONFIG.Contracts
+	if d.contractWeekly >= CONFIG.Contracts.WeeklyGoal
+		and not d.contractWeeklyClaimed then
+		d.contractWeeklyClaimed = true
+		d.coins += CONFIG.Contracts.WeeklyReward
+		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
+			CONFIG.Contracts.WeeklyGoal, CONFIG.Contracts.WeeklyReward))
+	end
+end
+R.PrestigeRequest.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastPrestige or 0) < 0.8 then return end
+	d.lastPrestige = os.clock()
+	if not CONFIG.Prestige.Enabled then
+		toast(player, "Prestige is not enabled on this server yet.")
+		return
+	end
+	if (d.prestige or 0) >= CONFIG.Prestige.Max then
+		toast(player, "Max prestige reached -- legend status is permanent.")
+		return
+	end
+	if not R6.prestigeReady(d) then
+		toast(player, string.format(
+			"Prestige needs %d jobs since your last prestige (%d to go).",
+			CONFIG.Prestige.RequiredJobs,
+			math.max(0, CONFIG.Prestige.RequiredJobs
+				- ((d.jobsDone or 0) - (d.pre

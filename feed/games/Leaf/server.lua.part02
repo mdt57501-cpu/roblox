@@ -1,4 +1,5 @@
- drive-thru lane east side: lane slab, menu board, pickup window, canopy
+"CustomerCar2")
+	-- drive-thru lane east side: lane slab, menu board, pickup window, canopy
 	box(s, cx + 29, 0.14, cz + 2, 13, 0.28, 44, C.asphalt, Enum.Material.Asphalt, 0,
 		{ name = "DriveThruLane", collide = true })
 	box(s, cx + 22.6, 4.6, cz - 2, 0.5, 5.4, 7, C.glass, Enum.Material.Glass, 0,
@@ -942,7 +943,7 @@ local function buildHub()
 	decoStorefront(deco, 86, -168, 1, "BOOKS", "used + new", Color3.fromRGB(206, 226, 202), Color3.fromRGB(52, 110, 74))
 	decoStorefront(deco, -86, 168, -1, "PHARMACY", "prescriptions", Color3.fromRGB(214, 232, 238), Color3.fromRGB(40, 140, 160))
 	decoStorefront(deco, 86, 168, -1, "BARBER", "walk-ins welcome", Color3.fromRGB(222, 204, 190), Color3.fromRGB(60, 64, 78))
-	-- crew-rank board + trophies by the job board (rank rewards in-world)
+	-- crew-rank board + trophies by the plaza (rank rewards in-world)
 	do
 		local rb = model(hub, "RankBoard")
 		for _, sx2 in ipairs({ -6.5, 6.5 }) do
@@ -965,7 +966,7 @@ local function buildHub()
 				tc, Enum.Material.Metal, 0, { name = "RankTrophyStem" })
 		end
 	end
-	-- paved paths spawn -> board -> shop + planter rings (foreground
+	-- paved paths spawn -> shop + planter rings (foreground
 	-- detail where the player actually stands)
 	box(hub, 8, 0.14, 46, 30, 0.28, 7, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "HubPath", collide = true })
@@ -1109,13 +1110,6 @@ local function buildHub()
 		box(east, b[1], 1.2, b[2], 7, 0.4, 2, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true })
 		box(east, b[1], 0.6, b[2], 5.5, 1.2, 1.4, C.black, Enum.Material.Metal)
 	end
-	-- notice boards by the plaza + shop
-	for _, nb in ipairs({ { -24, 34, "NOTICE BOARD", "new sites daily - check the job board" },
-		{ 24, -34, "CREW BOARD", "leave a job anytime - progress saves" } }) do
-		box(hub, nb[1] - 5, 3.2, nb[2], 0.55, 6.4, 0.55, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-		box(hub, nb[1] + 5, 3.2, nb[2], 0.55, 6.4, 0.55, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-		sign(hub, nb[1], 7.2, nb[2], 15, 4.2, 180, nb[3], nb[4], Color3.fromRGB(120, 84, 44), C.white)
-	end
 	-- park SW: pond, picnic tables, benches, trees
 	local park = model(hub, "HubPark")
 	P(park, Vector3.new(0.5, 52, 72), CFrame.new(-205, 0.16, 52) * CFrame.Angles(0, 0, math.rad(90)),
@@ -1144,7 +1138,7 @@ local function buildHub()
 	for _, m in ipairs({ { -30, -20, 180 }, { 30, 20, 0 }, { -158, 20, 0 }, { 158, -20, 180 } }) do
 		makeMailbox(hub, m[1], m[2], m[3])
 	end
-	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - job board - truck yard")
+	districtSign(hub, 0, -104, 180, "COMPANY HQ", "shop - truck yard")
 	districtSign(hub, -150, 104, 0, "MAIN STREET", "hub - take a job for your own site")
 	-- power poles along the north sidewalk + sagging wire spans
 	local poleXs = { -230, -185, -140, -95, -50, 50, 95, 140, 185, 230 }
@@ -1182,11 +1176,8 @@ local function buildHub()
 			end
 		end
 	end
-	-- hub interactables (owner=nil prompts): board / shop / truck yard
-	addPrompt(promptAnchor(hub, HUB_BOARD_POS.x, 3, HUB_BOARD_POS.z + 5, "JobBoardPrompt"),
-		"Job board", "Take a job", function(player)
-			R.OpenPanel:FireClient(player, "jobs")
-		end, { teleport = true })
+	-- hub interactables (owner=nil prompts): shop / truck yard
+	-- (no job-board prompt: TAKE A JOB tab only, Bobby Jan 1)
 	addPrompt(promptAnchor(hub, 0, 3, 6, "ShopPrompt"),
 		"Shop", "Upgrades", function(player)
 			R.OpenPanel:FireClient(player, "shop")
@@ -1338,20 +1329,20 @@ local function hubAutumnDecor()
 	speckle(g, 0, 20, 240, 170, 0.09, 220,
 		{ Color3.fromRGB(188, 96, 36), Color3.fromRGB(164, 66, 30), Color3.fromRGB(212, 138, 48) },
 		Enum.Material.Ground, 5150, 0.7, 1.6)
-	-- ROUND 7 detail wave 1 (spawn/board): lantern pair south of the
-	-- board, duration sign (first-5 QUICK vs BIG), boot brush + leaf
+	-- ROUND 7 detail wave 1 (spawn/plaza): lantern pair on the
+	-- plaza, duration sign (first-5 QUICK vs BIG), boot brush + leaf
 	-- bin where players stand.
 	for _, lx in ipairs({ 10, 24 }) do
 		P(g, Vector3.new(7.6, 0.55, 0.55),
 			CFrame.new(lx, 3.8, 62) * CFrame.Angles(0, 0, math.pi / 2),
 			Color3.fromRGB(52, 48, 44), Enum.Material.Metal,
-			{ name = "R7BoardLanternPost", shape = Enum.PartType.Cylinder, collide = true })
+			{ name = "R7PlazaLanternPost", shape = Enum.PartType.Cylinder, collide = true })
 		P(g, Vector3.new(2.1, 1.1, 2.1), CFrame.new(lx, 8.15, 62),
 			Color3.fromRGB(96, 70, 30), Enum.Material.Metal,
-			{ name = "R7BoardLanternCap", mesh = "cone" })
+			{ name = "R7PlazaLanternCap", mesh = "cone" })
 		local core = P(g, Vector3.new(1.25, 1.45, 1.25),
 			CFrame.new(lx, 7.35, 62), Color3.fromRGB(255, 206, 140),
-			Enum.Material.Neon, { name = "R7BoardLanternCore",
+			Enum.Material.Neon, { name = "R7PlazaLanternCore",
 				shape = Enum.PartType.Ball, query = false, noJitter = true })
 		local pl = Instance.new("PointLight")
 		pl.Color = Color3.fromRGB(255, 205, 145)
@@ -1377,7 +1368,7 @@ local function hubAutumnDecor()
 		Color3.fromRGB(196, 110, 38), Enum.Material.Ground,
 		{ name = "R7LeafBinFill", shape = Enum.PartType.Ball, query = false })
 	-- ROUND 7 detail wave 2 (verb/interior): nozzle display stand west
-	-- of the board (gear you can see before you can afford it) +
+	-- of the plaza (gear you can see before you can afford it) +
 	-- flower boxes under the florist/diner windows.
 	box(g, -18, 2.2, 52, 1.1, 4.4, 1.1, C.woodDark, Enum.Material.Wood, 0,
 		{ name = "R7NozzleStandPost", collide = true })
@@ -1479,8 +1470,6 @@ do -- R9 iter2: bag cluster + rake rack + signpost in spawn frame
 		box(g, rx, 3.4, 63.5, 0.24, 6.8, 0.24, C.woodDark, Enum.Material.Wood, 0, { name = "R9RakeHandle", shadow = true })
 		box(g, rx, 6.9, 63.5, 1.5, 0.24, 0.24, C.metal, Enum.Material.Metal, 0, { name = "R9RakeHead", query = false })
 	end
-	box(g, -15, 4.2, 50, 0.55, 8.4, 0.55, C.woodDark, Enum.Material.Wood, 0, { name = "R9SignPost", collide = true, shadow = true })
-	sign(g, -15, 7.6, 50, 8, 2.2, 180, "JOBS ->", "hold E at the board", Color3.fromRGB(20, 110, 80), C.white)
 end
 
 
@@ -1494,7 +1483,7 @@ setupLighting()
 -- Workspace SeasonalEvent attribute names a known event. Hub-only,
 -- detailed-not-blocky (garland arch, striped market stall, bunting,
 -- scarecrow, corn bundles), capped at CONFIG.Seasonal.DecorCap (300)
--- hub parts, colliding masses off the spawn->board path. Toggle off
+-- colliding masses off the spawn path.
 -- destroys the whole folder (cleanup proof in harness_r7). Other
 -- known events (spring_cleanup) are pay-only this round.
 local R7 = { folder = nil, parts = 0, builtFor = nil }
@@ -1594,4 +1583,26 @@ function R7.build(g)
 	local sx, sz = -40, 8
 	for _, off in ipairs({ { -7, -3.5 }, { 7, -3.5 }, { -7, 3.5 }, { 7, 3.5 } }) do
 		box(g, sx + off[1], 4.6, sz + off[2], 0.65, 9.2, 0.65,
-			C.woodDark, E
+			C.woodDark, Enum.Material.Wood, 0,
+			{ name = "SeasonalStallPost", collide = true })
+	end
+	box(g, sx, 2.1, sz + 2.6, 15, 4.2, 2.6, C.wood,
+		Enum.Material.WoodPlanks, 0, { name = "SeasonalStallCounter", collide = true })
+	box(g, sx, 4.45, sz + 2.6, 15.8, 0.5, 3.4, C.woodDark,
+		Enum.Material.Wood, 0, { name = "SeasonalStallCounterTop" })
+	box(g, sx, 5.6, sz - 3.2, 14, 0.4, 1.8, C.woodDark,
+		Enum.Material.Wood, 0, { name = "SeasonalStallShelf" })
+	for i = 0, 6 do
+		P(g, Vector3.new(2.35, 1.6, 9.6),
+			CFrame.new(sx - 7.05 + i * 2.35, 10.3, sz + 0.4)
+				* CFrame.Angles(math.rad(-16), math.pi, 0),
+			i % 2 == 0 and rust or cream, Enum.Material.Fabric,
+			{ name = "SeasonalStallAwning", wedge = true })
+	end
+	for _, sgn in ipairs({ -1, 1 }) do
+		box(g, sx + sgn * 7.4, 3.4, sz, 0.4, 6.8, 7.6,
+			Color3.fromRGB(170, 90, 50), Enum.Material.WoodPlanks, 0,
+			{ name = "SeasonalStallSide", collide = true })
+	end
+	for i = 1, 3 do
+		local cx = sx - 5 + (i - 1)

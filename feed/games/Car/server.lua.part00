@@ -89,9 +89,21 @@ local CONFIG = {
 	Ambience = { DayNightEnabled = true, CycleSeconds = 720,
 		WeatherEnabled = false, WeatherCap = 48 },
 	ShopPos = Vector3.new(0, 4, -38), -- hub-compact
-	BoardPos = Vector3.new(20, 4, 54),
 	HubSpawn = Vector3.new(0, 3.2, 62),
 }
+
+-- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
+-- print info ONCE per model name per session. Any hero/generated
+-- model rejection that falls back to the part-built version must
+-- route through here, never warn(). On CONFIG: local-register cap.
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
 
 -- Tools: radius = work disc (studs), power = node progress per tick at
 -- centre (node stage needs 1.0), reach = max HRP->hit distance,
@@ -220,7 +232,7 @@ worldRoot.Name = "CarDetailingWorld"
 worldRoot.Parent = Workspace
 local world = worldRoot -- swapped to site folder while a site builds
 local playerData = {}
-local toast, broadcastState, sendPanelInit, leaveJobFn, quickStartJobFn, sendState, takeJob, onPlayerAdded, joiningPlayers
+local toast, broadcastState, sendPanelInit, leaveJobFn, sendState, takeJob, onPlayerAdded, joiningPlayers
 joiningPlayers = {} -- join-init guard (idempotent PlayerAdded/catch-up/self-heal)
 local updateTrophyHall -- round8: defined with achievements below
 local vehicle = { list = {}, byPlayer = {}, hub = nil, arrival = nil }
@@ -574,7 +586,7 @@ local function addPrompt(anchor, actionText, objectText, handler)
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
 			if hrp and (hrp.Position - anchor.Position).Magnitude <= 20 then handler(player)
-			elseif toast then toast(player, "Walk up to the job board first, then hold E.") end
+			elseif toast then toast(player, "Walk up to it first, then hold E.") end
 		end)
 	end
 	return pr
@@ -1710,12 +1722,4 @@ local function buildShop(parent, cx, cz)
 	box(m, cx - 44, 2.6, cz + 3, 1.1, 5.2, 12, C.woodDark, Enum.Material.Wood, 0,
 		{ name = "RackBack", collide = true, shadow = true })
 	for tier = 0, 3 do
-		makeWasherUnit(m, cx - 41.5, cz - 1.5 + tier * 3.4, 90, tier)
-	end
-	sign(m, cx - 44, 6.1, cz + 3, 11, 1.4, -90, "GEAR UPGRADES", "shop button", C.navy)
-	-- DETAIL: office interior dressing (counter, chairs, posters, clock)
-	box(m, cx + 1, 2.2, cz - 20, 5.4, 4.4, 1.6, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "OfficeCounter", collide = true, shadow = true })
-	box(m, cx + 1, 4.55, cz - 20, 5.8, 0.3, 2.0, C.trim, Enum.Material.Marble, 0,
-		{ name = "OfficeCounterTop", query = false })
-	sign(m, cx + 1, 7.6, cz - 28.4, 5.6,
+		makeWasherUnit(m, cx - 41.5, cz - 1.5

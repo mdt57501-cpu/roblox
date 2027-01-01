@@ -241,7 +241,7 @@ local goalLabel = label(wallet, "", UDim2.fromOffset(218, 54), UDim2.fromOffset(
 goalLabel.TextWrapped = true
 goalLabel.TextYAlignment = Enum.TextYAlignment.Top
 -- top-center objective
-local objective = label(root, "Click TAKE A JOB to start work (or HOLD E at the JOB BOARD)", UDim2.fromOffset(640, 52),
+local objective = label(root, "Click TAKE A JOB (top-right) to start work", UDim2.fromOffset(640, 52),
 	UDim2.new(0.5, -320, 0, 70), 19, Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center) -- R9 below topbar, wraps 2 lines
 objective.TextWrapped = true
 objective.TextStrokeTransparency = 0.45
@@ -426,14 +426,14 @@ for i, id in ipairs(TOOL_ORDER) do
 	connect(b, "MouseButton1Click", function() selectTool(id) end)
 end
 local controlsLbl = label(root,
-	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    HOLD E at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile",
+	"HOLD LEFT MOUSE: foam / mitt / rinse / dry    1-0 or wheel or click: tool    CLICK TAKE A JOB: choose a job    Tap WORK on mobile",
 	UDim2.fromOffset(1120, 28), UDim2.new(0.5, -560, 1, -104), 14,
 	Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center)
 controlsLbl.BackgroundColor3 = NAVY; controlsLbl.BackgroundTransparency = 0.3
 controlsLbl.TextStrokeTransparency = 0.4
 refreshControlsText = function()
 	controlsLbl.Text = "HOLD LEFT MOUSE: o foam / # mitt / ~ rinse / = dry    1-0 or wheel or click: tool    HOLD "
-		.. settings.promptKey .. " at board: start job    CLICK TAKE A JOB: choose    Tap WORK on mobile"
+		.. "    CLICK TAKE A JOB: choose a job    Tap WORK on mobile"
 end
 -- touch WORK button
 local workBtn = button(root, "WORK", UDim2.fromOffset(112, 112),
@@ -666,7 +666,7 @@ end
 local lastFinishSeen = nil
 -- direction markers
 local markers = {}
-for _, name in ipairs({ "SHOP", "BOARD", "NEXT", "WATER" }) do
+for _, name in ipairs({ "SHOP", "NEXT", "WATER" }) do -- no BOARD marker (no physical board)
 	local m = label(root, name, UDim2.fromOffset(90, 26), UDim2.fromOffset(0, 0), 14,
 		name == "JOB" and GOLD or ACCENT, Enum.TextXAlignment.Center)
 	m.TextStrokeTransparency = 0.4
@@ -694,7 +694,7 @@ local function makePanel(title, width, height)
 	connect(close, "MouseButton1Click", function() frame.Visible = false; if PANELSAFE then PANELSAFE.sync() end end)
 	return frame, list, layout
 end
-local jobsPanel, jobsList = makePanel("Job Board - pick a car", 640, 560)
+local jobsPanel, jobsList = makePanel("TAKE A JOB - pick a car", 640, 560)
 local shopPanel, shopList = makePanel("Gear Shop - upgrades change your tools", 620, 520)
 local clearList -- forward (defined below panels)
 local settingsPanel, settingsList = makePanel("Settings", 540, 470)
@@ -857,7 +857,7 @@ local function rebuildSettings()
 			playSound("ui_click"); row.action(); rebuildSettings()
 		end)
 	end
-	local note = label(settingsList, "Settings save to your account. Controls: hold Left Mouse to work, hold your prompt key at the board, tap WORK on mobile.",
+	local note = label(settingsList, "Settings save to your account. Controls: hold Left Mouse to work, TAKE A JOB (top-right) starts work, tap WORK on mobile.",
 		UDim2.fromOffset(492, 64), UDim2.fromOffset(0, 0), 14, Color3.fromRGB(190, 208, 226))
 	note.TextWrapped = true; note.LayoutOrder = 13
 	settingsList.CanvasSize = UDim2.fromOffset(0, 640)
@@ -1179,7 +1179,7 @@ local function refreshHUD()
 		objective.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
 			state.queue.position, state.queue.name)
-			or state.location == "hub" and ("HOLD " .. settings.promptKey .. " at the JOB BOARD to start (or click TAKE A JOB to choose)") or "Detailing..."
+			or state.location == "hub" and "Click TAKE A JOB (top-right) to start" or "Detailing..."
 		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
 	end
 	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
@@ -2127,7 +2127,6 @@ local function updateMarkers()
 		end
 	else
 		if state.shopPos then targets.SHOP = Vector3.new(state.shopPos.x, 12, state.shopPos.z) end
-		if state.boardPos then targets.BOARD = Vector3.new(state.boardPos.x, 9, state.boardPos.z) end
 	end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -2315,23 +2314,23 @@ refreshHUD()
 		accent2 = {190, 140, 255},
 		objY = 212,
 		railY = 222, -- below SETTINGS under the wallet
-		tab1 = "TRACK JOBS", -- management board, NOT where you take a job (that is TAKE A JOB)
+		tab1 = "TRACK JOBS", -- management list, NOT where you take a job (that is TAKE A JOB)
 		tab2 = "WORKERS",
 		tab3 = "STATS",
-		panelTitle = "CREW BOARD - track jobs, hire workers",
+		panelTitle = "CREW - track jobs, hire workers",
 		panelFoot = "Click a card for stats • TRACK points the arrows • ASSIGN cycles crew roles • M opens/closes",
 		npcName = "Maya — Detail Shop Owner",
 		npcShort = "Maya",
 		npcSeed = 41,
 		roles = {"Washer", "Polisher", "Interior Pro", "Finisher"},
-		objStart = "Pick a job at the board",
+		objStart = "Pick a job in TAKE A JOB",
 		objSub = "QUICK one-car jobs first — follow the arrows",
 		objWork = "Detail",
 		careerName = "Detailing career",
 		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",
 		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
 		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
-		lines = {"Hey, Maya here. Start with a QUICK one-car detail off the job board.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
+		lines = {"Hey, Maya here. Start with a QUICK one-car detail in TAKE A JOB.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -2689,7 +2688,7 @@ refreshHUD()
 				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
 					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
 				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking points the arrows at the job board. Take the job there (hold E) or with TAKE A JOB.",
+				note = "Tracking follows your active job. Start work with TAKE A JOB (top-right).",
 				role = j.tier == "big" and "Big project" or "Quick job" }
 		end
 		return rows
@@ -2884,7 +2883,7 @@ refreshHUD()
 				local h = hired[row.name]
 				if h and h.helper then h.helper.model:Destroy() end
 				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
+				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"
 			else
 				local count = 0
 				for _ in pairs(hired) do count += 1 end
@@ -3071,18 +3070,10 @@ refreshHUD()
 			if #landmarks >= 8 then break end
 		end
 	end
-	local function boardPos()
-		if state then
-			local bp = state.boardPos or state.hubPos or state.shopPos
-			if type(bp) == "table" and bp.x then return Vector3.new(bp.x, bp.y or 4, bp.z) end
-			if typeof(bp) == "Vector3" then return bp end
-		end
-		scanLandmarks()
-		for _, lm in ipairs(landmarks) do
-			if string.find(lm.name, "Board") or string.find(lm.name, "Shop") then return lm.pos end
-		end
-		return landmarks[1] and landmarks[1].pos or nil
-	end
+	-- No physical job board (Bobby Jan 1): at the hub with no job
+	-- there is no trail target -- the objective card points at the
+	-- TAKE A JOB tab. Trail only ever aims at unfinished work.
+	local function hubTrailTarget() return nil end
 	local function targetPos()
 		if CFG.kind == "soap" then
 			if not state then return nil end
@@ -3114,7 +3105,7 @@ refreshHUD()
 			if typeof(p) == "Vector3" then return p end
 			return nil
 		end
-		return boardPos()
+		return hubTrailTarget()
 	end
 	local function objective()
 		if CFG.kind == "soap" then
@@ -3431,7 +3422,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Follow the GREEN arrows to the job board.",
+    "1. Click TAKE A JOB (top-right) and pick a QUICK wash.",
     "2. Pick a QUICK one-car job first, then BIG.",
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
