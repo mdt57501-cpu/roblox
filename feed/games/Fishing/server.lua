@@ -224,18 +224,42 @@ for _, child in ipairs(Workspace:GetChildren()) do
 end
 
 ---------------------------------------------------------------- remotes
-local remotes = Instance.new("Folder")
-remotes.Name = "Remotes"
-remotes.Parent = ReplicatedStorage
-local actionRemote = Instance.new("RemoteEvent")
-actionRemote.Name = "Action"
-actionRemote.Parent = remotes
-local stateRemote = Instance.new("RemoteEvent")
-stateRemote.Name = "State"
-stateRemote.Parent = remotes
-local driveRemote = Instance.new("RemoteEvent") -- round 5 driveable skiff
-driveRemote.Name = "DriveInput"
-driveRemote.Parent = remotes
+local remotes
+do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
+	-- left duplicate folders and clients bound the wrong one, so no
+	-- state ever arrived. Keep the most complete folder (has the
+	-- state remote, then most children), destroy the rest, and reuse
+	-- its RemoteEvents below instead of duplicating them.
+	local best, bestScore = nil, -1
+	for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+		if c.Name == "Remotes" and c:IsA("Folder") then
+			local score = #c:GetChildren()
+			if c:FindFirstChild("State") then score += 1000 end
+			if score > bestScore then
+				if best then best:Destroy() end
+				best, bestScore = c, score
+			else
+				c:Destroy()
+			end
+		end
+	end
+	remotes = best
+	if not remotes then
+		remotes = Instance.new("Folder"); remotes.Name = "Remotes"; remotes.Parent = ReplicatedStorage
+	end
+end
+local actionRemote = remotes:FindFirstChild("Action")
+if actionRemote and not actionRemote:IsA("RemoteEvent") then actionRemote:Destroy(); actionRemote = nil end
+if not actionRemote then actionRemote = Instance.new("RemoteEvent"); actionRemote.Name = "Action"; actionRemote.Parent = remotes end
+for _, dup in ipairs(remotes:GetChildren()) do if dup ~= actionRemote and dup.Name == "Action" then dup:Destroy() end end
+local stateRemote = remotes:FindFirstChild("State")
+if stateRemote and not stateRemote:IsA("RemoteEvent") then stateRemote:Destroy(); stateRemote = nil end
+if not stateRemote then stateRemote = Instance.new("RemoteEvent"); stateRemote.Name = "State"; stateRemote.Parent = remotes end
+for _, dup in ipairs(remotes:GetChildren()) do if dup ~= stateRemote and dup.Name == "State" then dup:Destroy() end end
+local driveRemote = remotes:FindFirstChild("DriveInput")
+if driveRemote and not driveRemote:IsA("RemoteEvent") then driveRemote:Destroy(); driveRemote = nil end
+if not driveRemote then driveRemote = Instance.new("RemoteEvent"); driveRemote.Name = "DriveInput"; driveRemote.Parent = remotes end
+for _, dup in ipairs(remotes:GetChildren()) do if dup ~= driveRemote and dup.Name == "DriveInput" then dup:Destroy() end end
 -- Vehicle registry (one table: main chunk local budget). Model/parts are
 -- built with the world below; enter/exit/step methods are filled in after
 -- toast/sendState exist. BOAT_FISHING: cast from the stopped boat
@@ -3120,7 +3144,7 @@ local function objectiveOf(player, entry)
 	return "Fish at " .. ZONE_NAMES[best] .. " (glowing spots)", nearestSpotPos(player, d, best)
 end
 
-local function sendState(player)
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
 	local entry = playersData[player]
 	if not entry then return end
 	local d = entry.data
@@ -3173,6 +3197,37 @@ local function sendState(player)
 		},
 	})
 end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Fishing sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				stateRemote:FireClient(player, { kind = "state", _minimal = true, data = { _minimal = true,
+				coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
+				carry = 0, cap = 0, capacity = 0, carryValue = 0, total = 0,
+				upgrades = {}, unlocked = {}, achievements = {}, achievementCount = 0,
+				combo = 0, comboMult = 1, comboFrac = 0, working = false,
+				toolTier = 0, toolName = "", quest = nil, objective = nil,
+				prestige = 0, prestigeMult = 1, prestigeLevel = 0, prestigeNeed = 0,
+				prestigeProgress = 0, helper = 0, helperCost = 0,
+				settings = {}, soundVolume = 0.8, soundMuted = false,
+				lifetime = 0, collection = {}, collectionTotal = 0, playSeconds = 0,
+				dailyStreak = 0, dailyCanClaim = false, eventActive = false, eventName = "" } })
+			end)
+		end
+	end
+end)()
 
 local function syncLeaderstats(player)
 	local entry = playersData[player]
