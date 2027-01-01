@@ -216,9 +216,60 @@ CONFIG._streamingOn = false -- on CONFIG: main chunk is at the 200-local cap
 pcall(function() CONFIG._streamingOn = Workspace.StreamingEnabled end)
 if CONFIG._streamingOn then warn("[spawn-fix] StreamingEnabled is ON - hub/site parts may not replicate; turn it OFF in Workspace properties") end
 
+-- DUPLICATE-SCRIPT FIX (Bobby Studio: jobs still never load after the
+-- join-race fix; headless single-copy harness passes). Suspect: the
+-- .rbxlx place's untagged Pressure-Wash-Simulator-v9Server/Client AND
+-- the plugin's tagged Muse_PressureWash_Server/Client both run. Each
+-- server copy used to create its OWN ReplicatedStorage/Remotes folder;
+-- the client bound whichever folder WaitForChild returned first
+-- (possibly the old copy's, whose handlers/state are stale or error),
+-- while the new copy's StateUpdate went to the other folder. Fixes:
+-- (a) singleton guard: a second copy of THIS script returns at once;
+-- (b) this copy's Remotes folder is canonical (MusePWRemotes
+-- attribute, which replicates so the client can prefer it) and every
+-- other Remotes folder is destroyed, at startup and if a duplicate
+-- server creates one later -- whichever copy runs second, the newest
+-- complete folder wins and the client rebinds to it. An OLD copy
+-- (no guard) running first or second therefore cannot strand the
+-- client: its folder is destroyed and its remotes die with it.
+-- (Stashed on CONFIG: main chunk is at Luau's 200-local limit.)
+-- Guard state: _G (shared across server scripts in Roblox; pcall --
+-- readonly in some Luau contexts) plus a ReplicatedStorage attribute
+-- (plugin install clears it, so a saved place can never carry a
+-- stale guard into Play; runtime sets live only in the Play copy).
+CONFIG._pwAlreadyRunning = false
+pcall(function() CONFIG._pwAlreadyRunning = _G.__MusePWServerRunning == true end)
+if not CONFIG._pwAlreadyRunning then
+	pcall(function()
+		CONFIG._pwAlreadyRunning =
+			ReplicatedStorage:GetAttribute("MusePWServerRunning") == true
+	end)
+end
+if CONFIG._pwAlreadyRunning then
+	warn("[Muse PW] duplicate Pressure Wash server script ignored (singleton guard); "
+		.. "delete the extra copy in ServerScriptService")
+	print("[Muse PW] duplicate server ignored")
+	return
+end
+pcall(function() _G.__MusePWServerRunning = true end)
+pcall(function() ReplicatedStorage:SetAttribute("MusePWServerRunning", true) end)
+CONFIG._pwRemotes = nil -- canonical folder, set below
+CONFIG._pwDestroyDupRemotes = function(keep)
+	local destroyed = 0
+	for _, child in ipairs(ReplicatedStorage:GetChildren()) do
+		if child ~= keep and child.Name == "Remotes" then
+			warn("[Muse PW] destroying duplicate Remotes folder (duplicate game script?)")
+			pcall(function() child:Destroy() end)
+			destroyed += 1
+		end
+	end
+	return destroyed
+end
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
+pcall(function() remotes:SetAttribute("MusePWRemotes", true) end)
 remotes.Parent = ReplicatedStorage
+CONFIG._pwRemotes = remotes
 local R = {}
 for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleFoam", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "SprayFX", "DirtInit", "DirtStroke", "DirtClear", "OpenPanel", "SetSettings", "CoopInvite", "CoopRespond", "CoopLeave", "DirtStrokeBatch", "Prestige", "WorkerAction", "RequestState" }) do
 	local ev = Instance.new("RemoteEvent")
@@ -226,6 +277,25 @@ for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNo
 	ev.Parent = remotes
 	R[name] = ev
 end
+-- Destroy pre-existing duplicate folders only AFTER ours is complete,
+-- so a client rebind always has a complete folder to land on. Then
+-- watch for a duplicate server creating another one later; only
+-- PW-looking folders (SprayAim) are destroyed by the watcher, so a
+-- different game's Remotes is never nuked by a stray PW copy.
+CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
+print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
+ReplicatedStorage.ChildAdded:Connect(function(child)
+	if child ~= remotes and child.Name == "Remotes" then
+		task.defer(function()
+			if child.Parent == ReplicatedStorage
+				and child:FindFirstChild("SprayAim") then
+				warn("[Muse PW] destroying late duplicate Remotes folder")
+				pcall(function() child:Destroy() end)
+				print("[Muse PW] remotes late-duplicate destroyed")
+			end
+		end)
+	end
+end)
 
 -- JOIN-RACE FIX (Bobby Play 2026-12-31: JOBS "Waiting for server..."
 -- forever). The real initPlayer is defined in JOIN/LEAVE ~10k lines
@@ -9192,10 +9262,14 @@ local function careerFor(d)
 		totalEarned = d.totalEarned, bestPct = d.bestPct }
 end
 
-function sendState(player)
-	truck.sendState = sendState -- drive loop speedometer updates
+-- Full payload builder. NEVER call directly: sendState below pcalls
+-- this and falls back to a minimal jobs payload on any error, so one
+-- broken optional field (truck/coop/workers/season/...) can no longer
+-- silently kill the whole StateUpdate and strand JOBS on "Waiting
+-- for server..." (the duplicate-copy suspect's sibling).
+CONFIG._sendStateFull = function(player)
 	local d = playerData[player]
-	if not d then return end
+	if not d then return 0 end
 	local jobState = nil
 	if d.job then
 		local job = d.job
@@ -9264,6 +9338,47 @@ function sendState(player)
 	if ls then
 		ls.Coins.Value = d.coins
 		ls.Level.Value = d.level
+	end
+	return #jobList
+end
+
+function sendState(player)
+	truck.sendState = sendState -- drive loop speedometer updates
+	local d = playerData[player]
+	if not d then return end
+	local ok, jobCount = pcall(CONFIG._sendStateFull, player)
+	if ok then
+		print("[Muse PW] state sent jobs=" .. tostring(jobCount)
+			.. " player=" .. tostring(player.Name))
+		return
+	end
+	warn("[Muse PW] full sendState failed, sending minimal jobs fallback: "
+		.. tostring(jobCount))
+	-- Minimal fallback: built only from fields that cannot error
+	-- (plain data + jobOrder templates). jobs ALWAYS load.
+	local ok2, err2 = pcall(function()
+		local jobList = {}
+		for _, job in ipairs(jobOrder) do
+			table.insert(jobList, {
+				id = job.id, name = job.name, level = job.level,
+				pay = job.pay, estMinutes = job.estMinutes,
+				sizeLabel = job.sizeLabel, tier = job.tier,
+				finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+				pos = { x = HUB_BOARD_POS.x, z = HUB_BOARD_POS.z },
+				locked = (d.level or 1) < (job.level or 1),
+				taken = false, cooldown = 0,
+			})
+		end
+		R.StateUpdate:FireClient(player, {
+			coins = d.coins or 0, level = d.level or 1,
+			jobs = jobList, job = nil,
+			location = d.job and "site" or "hub",
+		})
+		print("[Muse PW] state fallback sent jobs=" .. #jobList
+			.. " player=" .. tostring(player.Name))
+	end)
+	if not ok2 then
+		warn("[Muse PW] minimal sendState fallback ALSO failed: " .. tostring(err2))
 	end
 end
 
@@ -10863,6 +10978,8 @@ end)
 --     guarded twice: playerData presence (done) and _initing (loadData
 --     yields on the DataStore, so a second path can arrive mid-init).
 CONFIG._initPlayer = function(player)
+	print("[Muse PW] init player=" .. tostring(player.Name)
+		.. " already=" .. tostring(playerData[player] ~= nil))
 	if playerData[player] then
 		sendState(player) -- already in: just refresh, never re-init
 		return
@@ -11003,8 +11120,139 @@ local function npcPart(parent, size, color, material, shape)
 	return p
 end
 
--- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor
+
+-- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
+-- characters, detailed Roblox AI generation). Queue Char_*_v1 models
+-- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
+-- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
+-- exists in ServerStorage/MuseModels, makePerson clones it and
+-- posePerson swings the named limbs around shoulder/hip/neck/wrist/
+-- ankle pivots (walk cycle, wave, seated pedal, celebrate...).
+-- Absent/error/single-mesh-with-no-parts -> nil and the part-built
+-- block figure below is built exactly as before (fallback).
+CONFIG.heroSeg = { -- on CONFIG: 200-local cap head = "head", torso = "torso", body = "torso",
+	arml = "arm_l", leftarm = "arm_l", armr = "arm_r", rightarm = "arm_r",
+	handl = "hand_l", lefthand = "hand_l", handr = "hand_r", righthand = "hand_r",
+	legl = "leg_l", leftleg = "leg_l", legr = "leg_r", rightleg = "leg_r",
+	footl = "foot_l", leftfoot = "foot_l", shoel = "foot_l",
+	footr = "foot_r", rightfoot = "foot_r", shoer = "foot_r" }
+function CONFIG.heroSegOf(part)
+	-- plugin tags exact segment names as MuseAnimPart; generated part
+	-- names may carry prefixes/suffixes, so match normalized contains
+	local tag = nil
+	pcall(function() tag = part:GetAttribute("MuseAnimPart") end)
+	if type(tag) == "string" and CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))] then
+		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
+	end
+	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
+	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
+	for key, seg in pairs(CONFIG.heroSeg) do
+		if string.find(n, key, 1, true) then return seg end
+	end
+	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
+end
+
+function CONFIG.makeHeroPerson(name, opts)
+	if not opts.character then return nil end
+	local clone = CONFIG.cloneHeroModel(opts.character)
+	if not clone then return nil end
+	local ok, npc = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("character model has no parts") end
+		-- bbox of the clone as generated
+		local lo = Vector3.new(math.huge, math.huge, math.huge)
+		local hi = -lo
+		for _, p in ipairs(parts) do
+			local h = p.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
+				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+			end end end
+		end
+		local size, center = hi - lo, (hi + lo) / 2
+		if size.Y < 0.5 then error("character model degenerate") end
+		-- normalize: height = block figure height (5.7 * scale), feet at
+		-- root y=0, centred on x/z; front faces -Z like posePerson
+		local sc = opts.scale or 1
+		local factor = math.clamp(5.7 * sc / size.Y, 0.01, 100)
+		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
+		local hero = { parts = {}, pivots = {}, height = 5.7 * sc }
+		local m = model(world, "NPC_" .. name)
+		clone.Name = "Character_" .. opts.character
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = true
+			local relPos = yaw:VectorToWorldSpace(Vector3.new(
+				(p.Position.X - center.X) * factor,
+				(p.Position.Y - lo.Y) * factor,
+				(p.Position.Z - center.Z) * factor))
+			p.Size = p.Size * factor
+			local relCF = CFrame.new(relPos) * yaw * (p.CFrame - p.Position)
+			p.CFrame = relCF
+			local seg = CONFIG.heroSegOf(p)
+			table.insert(hero.parts, { part = p, rel = relCF, seg = seg })
+			-- joint pivot: top-centre of the segment (shoulder/hip/
+			-- wrist/ankle); neck = bottom-centre of head
+			local topY = relPos.Y + p.Size.Y / 2
+			local botY = relPos.Y - p.Size.Y / 2
+			if seg == "head" then
+				hero.pivots.head = Vector3.new(relPos.X, botY, relPos.Z)
+			elseif seg ~= "torso" and seg ~= "extra" then
+				local cur = hero.pivots[seg]
+				if not cur or topY > cur.Y then
+					hero.pivots[seg] = Vector3.new(relPos.X, topY, relPos.Z)
+				end
+			end
+		end
+		clone.Parent = m
+		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
+			parts = {}, opts = opts, hero = hero }
+		-- speech bubble on the head segment (or tallest part if the
+		-- generation came back as one rigid mesh)
+		local headPart, headY = nil, -1
+		for _, e in ipairs(hero.parts) do
+			if e.seg == "head" then headPart = e.part break end
+			if e.rel.Position.Y > headY then headY, headPart = e.rel.Position.Y, e.part end
+		end
+		person.parts.head = headPart
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 1.9 * sc, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 34
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = headPart
+		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+		table.insert(npcs, person)
+		return person
+	end)
+	if ok and npc then return npc end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
+-- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor,
+-- character (MuseModels Char_* name; cloned + limb-posed when present, block fallback)
 local function makePerson(name, opts)
+	local heroNpc = CONFIG.makeHeroPerson(name, opts)
+	if heroNpc then return heroNpc end
 	local s = opts.scale or 1
 	local m = model(world, "NPC_" .. name)
 	local npc = { model = m, scale = s, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
@@ -11138,6 +11386,69 @@ end
 -- wave (0..1), armsCrossed, seated, lean (radians), armRaiseL/R overrides.
 local function posePerson(npc, rootCF, t, pose)
 	pose = pose or {}
+	if npc.hero then
+		-- articulated generated character: same pose vocabulary as the
+		-- block figure, applied as rotations of the named segmentParts
+		-- around their joint pivots (shoulder/hip/neck/wrist/ankle)
+		local s = npc.scale
+		local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
+			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
+			or math.sin(t * 1.6 + npc.phase) * 0.045 * s
+		local base = rootCF * CFrame.new(0, bob, 0)
+			* CFrame.Angles(pose.lean or 0, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
+		local swing = pose.swing or 0.55
+		local function joint(seg, angX, angY, angZ)
+			local piv = npc.hero.pivots[seg]
+			if not piv then return CFrame.new() end
+			return CFrame.new(piv) * CFrame.Angles(angX or 0, angY or 0, angZ or 0)
+				* CFrame.new(-piv)
+		end
+		local legAng, armAng, armZ = {}, {}, {}
+		for _, side in ipairs({ "L", "R" }) do
+			local sign = side == "L" and 1 or -1
+			if pose.seated then
+				legAng[side] = -1.35 + (pose.pedal and pose.walkPhase
+					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
+			elseif pose.walkPhase then legAng[side] = math.sin(pose.walkPhase) * swing * sign
+			else legAng[side] = 0.03 * sign end
+			local aX, aZ = 0.06 * sign, 0.1 * -sign
+			if pose.celebrate then
+				aX, aZ = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
+			elseif pose.handsOnHips then aX, aZ = -0.35, 0.95 * -sign
+			elseif pose.thumbsUp and side == "R" then aX, aZ = -1.5, 0.15
+			elseif pose.armsCrossed then aX, aZ = -0.55, 0.85 * sign
+			elseif pose.holdBars then aX = -0.95
+			elseif pose.walkPhase then
+				aX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
+			end
+			if side == "R" and pose.wave and pose.wave > 0 then
+				aX = -2.85 * pose.wave
+				aZ = math.sin(t * 9) * 0.45 * pose.wave
+			end
+			if side == "L" and pose.armRaiseL then aX = pose.armRaiseL end
+			if side == "R" and pose.armRaiseR then aX = pose.armRaiseR end
+			armAng[side], armZ[side] = aX, aZ
+		end
+		local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
+		local segCF = {
+			head = joint("head", pose.headTilt or 0, headYaw, 0),
+			arm_l = joint("arm_l", armAng.L, 0, armZ.L),
+			arm_r = joint("arm_r", armAng.R, 0, armZ.R),
+			leg_l = joint("leg_l", legAng.L, 0, 0),
+			leg_r = joint("leg_r", legAng.R, 0, 0),
+		}
+		-- hands/feet ride their limb, then flop/flatten at wrist/ankle
+		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.18, 0, 0)
+		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.18, 0, 0)
+		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.22, 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.22, 0, 0)
+		for _, e in ipairs(npc.hero.parts) do
+			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
+			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
+			if e.seg == "hand_l" then npc.handLCF = e.part.CFrame end
+		end
+		return
+	end
 	local s = npc.scale
 	local P_ = npc.parts
 	local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
@@ -11278,56 +11589,56 @@ local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Col
 	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
 
 -- The cast
-local shopkeeper = makePerson("Shopkeeper", { skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
+local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper_v1", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
 	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
 	hairStyle = "short", apron = true, glasses = true })
-local dogWalker = makePerson("DogWalker", { skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman_v1", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
 	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
-local bikeKid = makePerson("BikeKid", { skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
+local bikeKid = makePerson("BikeKid", { character = "Char_Kid_v1", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
 	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "mohawk", scale = 0.72 })
-local jogger = makePerson("Jogger", { skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+local jogger = makePerson("Jogger", { character = "Char_Jogger_v1", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
 	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
 	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
-local mailCarrier = makePerson("MailCarrier", { skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier_v1", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
 	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
 	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
-local porchSitter = makePerson("PorchSitter", { skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman_v1", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
 	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
 	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
-local kidA = makePerson("KidA", { skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
+local kidA = makePerson("KidA", { character = "Char_Kid_v1", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
 	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local boardCrew = makePerson("BoardCrew", { skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+local boardCrew = makePerson("BoardCrew", { character = "Char_Worker_v1", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
 	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
-CONFIG.stallVendor = makePerson("StallVendor", { skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker_v1", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
 	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
 	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
-local kidB = makePerson("KidB", { skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
+local kidB = makePerson("KidB", { character = "Char_Kid_v1", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
 	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
 -- v6: one homeowner per PRIVATE SITE, spawned with the instance and
 -- torn down with it. Looks per job; pos/hint come from the template.
 local HOMEOWNER_LOOKS = {
-	maple_house = { skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
+	maple_house = { character = "Char_HomeownerMan_v1", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
 		pants = Color3.fromRGB(90, 100, 120), hairColor = Color3.fromRGB(90, 60, 36),
 		hairStyle = "cap", hatColor = Color3.fromRGB(40, 90, 60) },
-	blue_house = { skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
+	blue_house = { character = "Char_HomeownerMan_v1", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
 		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short" },
-	brick_pool = { skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
+	brick_pool = { character = "Char_HomeownerWoman_v1", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
 		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true },
-	green_cars = { skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
+	green_cars = { character = "Char_HomeownerWoman_v1", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
 		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun" },
-	mansion_estate = { skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
+	mansion_estate = { character = "Char_HomeownerWoman_v1", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
 		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
 		hairStyle = "greybun", glasses = true },
-	storefront_plaza = { skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
+	storefront_plaza = { character = "Char_Shopkeeper_v1", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
 		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
 		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true },
-	farm = { skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
+	farm = { character = "Char_HomeownerMan_v1", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
 		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
 		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60) },
 }
-local QUICK_OWNER_LOOK = { skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
+local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan_v1", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
 	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
 
 -- Called by buildSiteInstance while world/OFF point at the site, so

@@ -908,18 +908,22 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, glossDot)
 	end
 end
--- Generated UI icon (plugin harvests texture ID to
--- ReplicatedStorage/MuseTextures/UI_CoinIcon). ImageLabel covers the
--- drawn coin stack when present; drawn stack is the fallback.
-do
-	local img = make("ImageLabel", { Name = "CoinIconImage",
-		Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(4, 0),
-		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 10,
-		Visible = false }, topLeft)
+-- Generated UI icons (Bobby: UI icons better, detailed Roblox AI
+-- generation). Plugin harvests texture IDs to ReplicatedStorage/
+-- MuseTextures/<UI_*Icon>; an ImageLabel covers the drawn button art
+-- when the texture exists, drawn art stays as the fallback. Icons
+-- are front-facing on a plain deep-teal background, so the label is
+-- rounded-clipped to sit inside each button silhouette.
+function state._museIcon(parent, texName, x, y, w, h, z)
+	local img = make("ImageLabel", { Name = "MuseIcon_" .. texName,
+		Size = UDim2.fromOffset(w, h), Position = UDim2.fromOffset(x, y),
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		ZIndex = z or ((parent.ZIndex or 10) + 2),
+		Visible = false }, parent)
 	make("UICorner", { CornerRadius = UDim.new(0.25, 0) }, img)
 	local function applyTex()
 		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
-		local v = folder and folder:FindFirstChild("UI_CoinIcon")
+		local v = folder and folder:FindFirstChild(texName)
 		if v and type(v.Value) == "string" and v.Value ~= "" then
 			img.Image = v.Value; img.Visible = true
 		else img.Visible = false end
@@ -932,6 +936,27 @@ do
 	end)
 	local folder0 = ReplicatedStorage:FindFirstChild("MuseTextures")
 	if folder0 then folder0.ChildAdded:Connect(applyTex) end
+	return img
+end
+-- Coin stack: detailed UI_CoinStackIcon preferred, UI_CoinIcon v1
+-- next, drawn coin stack fallback.
+do
+	local img = state._museIcon(topLeft, "UI_CoinStackIcon", 4, 0, 40, 40, 10)
+	img.Name = "CoinIconImage"
+	local folder0 = ReplicatedStorage:FindFirstChild("MuseTextures")
+	local function fallbackV1()
+		if img.Visible then return end
+		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
+		local v = folder and folder:FindFirstChild("UI_CoinIcon")
+		if v and type(v.Value) == "string" and v.Value ~= "" then
+			img.Image = v.Value; img.Visible = true
+		end
+	end
+	fallbackV1()
+	if folder0 then folder0.ChildAdded:Connect(fallbackV1) end
+	ReplicatedStorage.ChildAdded:Connect(function(c)
+		if c.Name == "MuseTextures" then c.ChildAdded:Connect(fallbackV1) end
+	end)
 end
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.fromOffset(48, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
@@ -966,6 +991,17 @@ shopBtn.ZIndex = 10
 local settingsBtn = button(root, "SET", UDim2.fromOffset(64, 56), UDim2.new(1, -104, 0, 64), COL.panelLight, 15)
 settingsBtn.Name = "SettingsBtn"
 settingsBtn.ZIndex = 10
+-- generated icons over the drawn clipboard/awning/gear art (drawn
+-- art remains the fallback until the queue items are generated)
+state._museIcon(jobsBtn, "UI_JobsClipboardIcon", 3, 4, 42, 48)
+state._museIcon(shopBtn, "UI_ShopAwningIcon", 3, 8, 40, 40)
+do -- shop words move right of the icon slot (drawn awning was on top)
+	local pad = shopBtn:FindFirstChildOfClass("UIPadding")
+	if pad then pad.PaddingLeft = UDim.new(0, 47); pad.PaddingTop = UDim.new(0, 0) end
+	shopBtn.TextXAlignment = Enum.TextXAlignment.Left
+end
+state._museIcon(settingsBtn, "UI_GearIcon", 16, 2, 32, 32)
+settingsBtn.TextYAlignment = Enum.TextYAlignment.Bottom
 -- Co-op (round 4): hidden unless server StateUpdate.coop.enabled.
 -- Owner on site: INVITE CO-OP. Invited at hub: ACCEPT CO-OP.
 state._coopBtn = button(root, "CO-OP CREW", UDim2.fromOffset(164, 44), UDim2.new(1, -392, 0, 132), Color3.fromRGB(44, 92, 104), 15)
@@ -1569,10 +1605,69 @@ end
 local refreshHUD, rebuildJobs, rebuildShop, showToast, coinPopup, onOtherSpray
 local onDirtInit, applyStroke, clearMasks -- v8 dirt masks, defined below (co-op batch on state: 200-local limit)
 
+-- DUPLICATE-REMOTES FIX (Bobby Studio: jobs never load; headless
+-- single-copy harness passes). Duplicate server scripts (untagged
+-- .rbxlx copy + plugin tagged copy) each create a Remotes folder;
+-- WaitForChild("Remotes") bound whichever came first, possibly the
+-- stale copy's, and StateUpdate from the live copy went elsewhere.
+-- Now: score every Remotes folder (canonical MusePWRemotes attribute
+-- set by the current server wins, then RequestState+StateUpdate
+-- completeness), bind the best, and REBIND if a better folder
+-- appears later (ChildAdded + watchdog poll until jobs land).
+-- Handlers guard on the bound folder, so a stale folder's events are
+-- ignored even if its connections could not be disconnected.
+settings._boundFolder = nil
+settings._boundScore = -1
+settings._remoteConns = {}
+settings._remotesScore = function(folder)
+	if not folder or folder.Name ~= "Remotes" then return -1 end
+	local score = 0
+	local ok, canonical = pcall(function()
+		return folder:GetAttribute("MusePWRemotes") end)
+	if ok and canonical == true then score += 100 end
+	if folder:FindFirstChild("StateUpdate") then score += 10 end
+	if folder:FindFirstChild("SprayAim") then score += 10 end
+	if folder:FindFirstChild("RequestState")
+		and folder:FindFirstChild("StateUpdate") then score += 40 end
+	local ok2, kids = pcall(function() return folder:GetChildren() end)
+	if ok2 and type(kids) == "table" then
+		score += math.min(#kids, 30)
+	end
+	return score
+end
+settings._bestRemotes = function()
+	local best, bestScore = nil, -1
+	for _, child in ipairs(ReplicatedStorage:GetChildren()) do
+		if child.Name == "Remotes" then
+			local score = settings._remotesScore(child)
+			if score > bestScore then best, bestScore = child, score end
+		end
+	end
+	return best, bestScore
+end
+
 local function bindRemotes(folder)
+	-- Never stall on WaitForChild against a stale/incomplete folder:
+	-- require the two remotes jobs depend on, resolve the rest by
+	-- FindFirstChild (fire() nil-guards; async fills below).
+	if not folder:FindFirstChild("StateUpdate")
+		or not folder:FindFirstChild("SprayAim") then
+		return false
+	end
+	for _, conn in ipairs(settings._remoteConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	settings._remoteConns = {}
+	settings._boundFolder = folder
+	settings._boundScore = settings._remotesScore(folder)
+	local function track(conn)
+		if conn then table.insert(settings._remoteConns, conn) end
+		return conn
+	end
+	settings._trackConn = track
 	for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob",
 		"SetNozzle", "ToggleFoam", "StateUpdate", "Toast", "SprayFX" }) do
-		remotes[name] = folder:WaitForChild(name, 5)
+		remotes[name] = folder:FindFirstChild(name)
 	end
 	-- LeaveJob is v7-new: never let a missing one (lagging server)
 	-- stall binding the rest. fire() nil-guards until it resolves,
@@ -1581,23 +1676,23 @@ local function bindRemotes(folder)
 		remotes[name] = folder:FindFirstChild(name)
 		if remotes[name] then
 			if name == "DirtInit" then
-				connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end)
+				track(connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end))
 			elseif name == "DirtStroke" then
-				connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
+				track(connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
 					if typeof(hitPos) == "Vector3" then
 						applyStroke(hitPos, nozzleId, radius or 1.7, pressureMult or 1)
 					end
-				end)
+				end))
 			else
-				connect(remotes[name], "OnClientEvent", function() clearMasks() end)
+				track(connect(remotes[name], "OnClientEvent", function() clearMasks() end))
 			end
 		end
 	end
 	remotes.DirtStrokeBatch = folder:FindFirstChild("DirtStrokeBatch")
 	if remotes.DirtStrokeBatch then
-		connect(remotes.DirtStrokeBatch, "OnClientEvent", function(data)
+		track(connect(remotes.DirtStrokeBatch, "OnClientEvent", function(data)
 			if state._applyStrokeBatch then state._applyStrokeBatch(data) end
-		end)
+		end))
 	end
 	remotes.CoopInvite = folder:FindFirstChild("CoopInvite")
 	remotes.Prestige = folder:FindFirstChild("Prestige")
@@ -1605,17 +1700,20 @@ local function bindRemotes(folder)
 	remotes.CoopLeave = folder:FindFirstChild("CoopLeave") -- round 7 leave-crew
 	remotes.OpenPanel = folder:FindFirstChild("OpenPanel")
 	if remotes.OpenPanel then
-		connect(remotes.OpenPanel, "OnClientEvent", function(which)
+		track(connect(remotes.OpenPanel, "OnClientEvent", function(which)
 			if which == "shop" then rebuildShop() showPanel(shopPanel)
 			elseif which == "trophies" and settings.R8 then settings.R8.openTrophies()
 			else rebuildJobs() showPanel(jobsPanel) end
-		end)
+		end))
 	end
 	remotes.RequestState = folder:FindFirstChild("RequestState") -- join-race self-heal
 	if not remotes.RequestState then
 		task.spawn(function()
-			remotes.RequestState = folder:WaitForChild("RequestState", 10)
-			if remotes.RequestState and not gotFirstState then settings._requestState() end
+			local found = folder:WaitForChild("RequestState", 10)
+			if found and settings._boundFolder == folder then
+				remotes.RequestState = found
+				if not gotFirstState then settings._requestState() end
+			end
 		end)
 	end
 	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
@@ -1623,14 +1721,18 @@ local function bindRemotes(folder)
 	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
 	if not remotes.LeaveJob then
 		task.spawn(function()
-			remotes.LeaveJob = folder:WaitForChild("LeaveJob", 10)
+			local found = folder:WaitForChild("LeaveJob", 10)
+			if found and settings._boundFolder == folder then
+				remotes.LeaveJob = found
+			end
 		end)
 	end
 	remotesReady = remotes.SprayAim ~= nil
 	if not remotesReady then return false end
 	banner.Visible = false
 
-	connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
+	track(connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
+		if settings._boundFolder ~= folder then return end -- stale duplicate
 		if type(incoming) ~= "table" then return end
 		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
@@ -1757,28 +1859,58 @@ local function bindRemotes(folder)
 		refreshHUD()
 		rebuildJobs()
 		rebuildShop()
-	end)
+	end))
 
-	connect(remotes.Toast, "OnClientEvent", function(msg)
+	track(connect(remotes.Toast, "OnClientEvent", function(msg)
+		if settings._boundFolder ~= folder then return end
 		if msg ~= nil then showToast(tostring(msg)) end
-	end)
+	end))
 
-	connect(remotes.SprayFX, "OnClientEvent", function(otherPlayer, hitPos, nozzleId)
+	track(connect(remotes.SprayFX, "OnClientEvent", function(otherPlayer, hitPos, nozzleId)
+		if settings._boundFolder ~= folder then return end
 		onOtherSpray(otherPlayer, hitPos, nozzleId)
-	end)
+	end))
+	print("[Muse PW] client bound Remotes score=" .. settings._boundScore
+		.. " requestState=" .. tostring(remotes.RequestState ~= nil))
 	return true
 end
+
+-- Rebind if a strictly better Remotes folder exists (canonical
+-- folder from the current server appearing after a stale one), or
+-- the bound folder was destroyed by the server's dedupe.
+settings._maybeRebindRemotes = function()
+	local best, bestScore = settings._bestRemotes()
+	if not best then return false end
+	local boundGone = settings._boundFolder == nil
+		or settings._boundFolder.Parent == nil
+	if best ~= settings._boundFolder
+		and (boundGone or bestScore > settings._boundScore) then
+		warn("[Muse PW] rebinding Remotes score " .. settings._boundScore
+			.. " -> " .. bestScore)
+		if bindRemotes(best) then
+			settings._lastRequestAt = -10 -- ask the new folder at once
+			settings._requestState()
+			return true
+		end
+	end
+	return false
+end
+connect(ReplicatedStorage, "ChildAdded", function(child)
+	if child.Name == "Remotes" then
+		task.defer(function() settings._maybeRebindRemotes() end)
+	end
+end)
 
 task.spawn(function()
 	banner.Visible = true
 	bannerText.Text = "Connecting to server..."
 	local waited = 0
 	while true do
-		local folder = ReplicatedStorage:WaitForChild("Remotes", 10)
+		local folder = settings._bestRemotes()
 		if folder and bindRemotes(folder) then
 			break
 		end
-		waited = waited + 10
+		waited = waited + 2
 		banner.Visible = true
 		bannerText.Text = "Waiting for server (Remotes not found, " .. waited .. "s). "
 			.. "If this never clears, the server script is not running."
@@ -1798,6 +1930,7 @@ task.spawn(function()
 	while not gotFirstState or not state.jobs or #state.jobs == 0 do
 		task.wait(4)
 		if gotFirstState and state.jobs and #state.jobs > 0 then break end
+		settings._maybeRebindRemotes() -- better folder may have appeared
 		settings._requestState()
 	end
 end)
@@ -5701,6 +5834,13 @@ settings.TRAIL.start()
 	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 56, 50) -- folded map
 	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 54, 50) -- speech bubble
 	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 54, 54) -- dotted trail
+	-- generated icons over the drawn rail art (fallback when absent)
+	if state._museIcon then
+		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 9, 2, 36, 34, 45)
+		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 10, 1, 36, 32, 45)
+		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 9, 1, 36, 32, 45)
+		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 9, 2, 36, 34, 45)
+	end
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
