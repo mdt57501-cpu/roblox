@@ -230,13 +230,13 @@ local root = make("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1),
 local uiScale = make("UIScale", { Scale = 1 }, root)
 
 -- top-left: coins + level
-local wallet = make("Frame", { Size = UDim2.fromOffset(238, 100), Position = UDim2.fromOffset(14, 70), -- R9 clear of Roblox topbar (IgnoreGuiInset=true)
+local wallet = make("Frame", { Size = UDim2.fromOffset(238, 124), Position = UDim2.fromOffset(14, 70), -- +next-buy goal line -- R9 clear of Roblox topbar (IgnoreGuiInset=true)
 	BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.12, BorderSizePixel = 0 }, root)
 corner(wallet, 10); stroke(wallet, Color3.fromRGB(80, 120, 155), 1.5)
 local coinsLabel = label(wallet, "Coins 0", UDim2.fromOffset(218, 30), UDim2.fromOffset(12, 4), 21, GOLD)
 local levelLabel = label(wallet, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 38), 15)
 local _, xpFill = bar(wallet, UDim2.fromOffset(104, 12), UDim2.fromOffset(122, 44), ACCENT)
-local goalLabel = label(wallet, "", UDim2.fromOffset(218, 30), UDim2.fromOffset(12, 64), 12,
+local goalLabel = label(wallet, "", UDim2.fromOffset(218, 54), UDim2.fromOffset(12, 64), 12,
 	Color3.fromRGB(255, 220, 150))
 goalLabel.TextWrapped = true
 goalLabel.TextYAlignment = Enum.TextYAlignment.Top
@@ -1035,12 +1035,19 @@ local function refreshHUD()
 	end
 	if state.settings then applySettings(state.settings) end
 	setAmbient(state.location == "site" and "ambient_site" or "ambient_hub")
-	if state.goal then
-		goalLabel.Text = string.format("Goal: %s (%d/%d, +%d)", state.goal.label,
-			state.goal.progress, state.goal.need, state.goal.reward)
-	else
-		goalLabel.Text = "All goals done - detail legend."
+	-- next-goal HUD, always: milestone + cheapest next buy
+	local nbName, nbPrice = nil, nil
+	for _, u in ipairs(state.upgrades or {}) do
+		if u.price and (not nbPrice or u.price < nbPrice) then nbName, nbPrice = u.name, u.price end
 	end
+	goalLabel.Text = (state.goal
+		and string.format("Goal: %s (%d/%d, +%d)", state.goal.label,
+			state.goal.progress, state.goal.need, state.goal.reward)
+		or "All goals done - detail legend.")
+		.. (nbPrice and ("\nNext buy: " .. nbName .. " " .. fmt(nbPrice)
+			.. ((state.coins or 0) >= nbPrice and " - READY in SHOP"
+				or " - need " .. fmt(nbPrice - (state.coins or 0)) .. " more"))
+			or "\nShop maxed - detail legend gear")
 	banner.Visible = not remotesReady
 	coinsLabel.Text = "Coins " .. fmt(state.coins)
 	local prog = state.progression
@@ -2038,19 +2045,4 @@ task.spawn(function()
 		end
 		if best and not best.Parent then
 			-- chosen folder was destroyed by server dedupe: rescan once
-			best, bestScore = nil, -1
-			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
-				if c.Name == "Remotes" and c:IsA("Folder") then
-					local score = 0
-					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
-					if score > bestScore then best, bestScore = c, score end
-				end
-			end
-		end
-		return best
-	end)()
-	if folder then bindRemotes(folder) end
-end)
-
--- ROUND 8 WEATHER: plaza drizzle, client-local only (zero replication,
--- cap 48 st
+			best, 

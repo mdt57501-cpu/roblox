@@ -1,4 +1,19 @@
-reaks, recycled). Server CONFIG/attribute decides via
+bestScore = nil, -1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remotes" and c:IsA("Folder") then
+					local score = 0
+					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+					if score > bestScore then best, bestScore = c, score end
+				end
+			end
+		end
+		return best
+	end)()
+	if folder then bindRemotes(folder) end
+end)
+
+-- ROUND 8 WEATHER: plaza drizzle, client-local only (zero replication,
+-- cap 48 streaks, recycled). Server CONFIG/attribute decides via
 -- state.ambience.weather; reduced motion = fewer, slower streaks.
 -- Visual only: no tank/job/economy effect. Globals: register budget.
 R8Rain = { folder = nil, parts = {}, lastAt = 0 }
@@ -703,7 +718,14 @@ refreshHUD()
 			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
 			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
 			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
+			-- verb tool (re-skinned per role every tick, so ASSIGN
+			-- swaps the tool too): shaft / head / load-or-puff
+			toolA = limb(0.3, 2.4, 0.3, 0.7, 1.8, -1.2, ACCENT2),
+			toolB = limb(0.8, 0.5, 0.8, 0.7, 0.8, -2.0, INK),
+			toolC = limb(0.9, 0.9, 0.9, 0.7, 0.6, -2.6, GREEN),
 		}
+		parts.toolA.Shape = Enum.PartType.Cylinder
+		parts.toolC.Shape = Enum.PartType.Ball
 		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
 			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
 		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
@@ -1179,25 +1201,99 @@ refreshHUD()
 				end
 			end
 		end
-		-- hired helpers follow in formation (role = slot), bobbing walk
+		-- hired helpers: formation follow + VISIBLE VERB. On site they
+		-- face the nearest unfinished target (tgt, same as the trail)
+		-- and work their role tool in a cycle; at the hub they walk
+		-- with leg/arm swing, tool shouldered. No economy change.
 		if hrp then
 			local slot = 0
+			local working = state ~= nil and state.job ~= nil
 			for _, h in pairs(hired) do
 				slot += 1
 				if h.helper then
 					local side = (slot - 2) * 3.4
 					local back = 4.5 + (slot % 2) * 1.6
 					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
+					local ph = h.helper.phase
+					local bob = working and math.abs(math.sin(os.clock() * 3.2 + ph)) * 0.12
+						or math.abs(math.sin(os.clock() * 7 + ph)) * 0.35
+					local look = (working and tgt) or hrp.Position
 					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					for _, part in pairs(h.helper.parts) do
+						Vector3.new(look.X, base.Y + bob, look.Z))
+					local cyc = math.sin(os.clock() * 3.4 + ph)
+					local walk = math.sin(os.clock() * 7 + ph)
+					local role = h.role or ""
+					-- role tool skin: {sizeA,colA,shapeA, sizeB,colB,shapeB, sizeC,colC}
+					local skins = {
+					Washer = { Vector3.new(0.28, 2.8, 0.28), Color3.fromRGB(64, 150, 235), Enum.PartType.Cylinder,
+						Vector3.new(0.55, 0.8, 0.55), Color3.fromRGB(40, 90, 170), Enum.PartType.Cylinder,
+						Vector3.new(1.25, 1.0, 1.25), Color3.fromRGB(250, 252, 255) },
+					Polisher = { Vector3.new(0.3, 1.7, 0.3), Color3.fromRGB(220, 80, 90), Enum.PartType.Cylinder,
+						Vector3.new(1.35, 0.4, 1.35), Color3.fromRGB(255, 220, 150), Enum.PartType.Cylinder,
+						Vector3.new(0.8, 0.5, 0.8), Color3.fromRGB(190, 235, 255) },
+					["Interior Pro"] = { Vector3.new(0.42, 2.5, 0.42), Color3.fromRGB(70, 76, 92), Enum.PartType.Cylinder,
+						Vector3.new(0.36, 1.8, 0.36), Color3.fromRGB(52, 56, 68), Enum.PartType.Cylinder,
+						Vector3.new(1.0, 0.6, 0.8), Color3.fromRGB(150, 160, 180) },
+					Finisher = { Vector3.new(1.25, 0.22, 0.95), Color3.fromRGB(120, 220, 235), Enum.PartType.Block,
+						Vector3.new(0.5, 1.05, 0.5), Color3.fromRGB(255, 170, 60), Enum.PartType.Cylinder,
+						Vector3.new(0.85, 0.55, 0.85), Color3.fromRGB(255, 240, 190) },
+					default = { Vector3.new(0.3, 2.4, 0.3), ACCENT2, Enum.PartType.Cylinder,
+						Vector3.new(0.8, 0.5, 0.8), INK, Enum.PartType.Block,
+						Vector3.new(0.9, 0.9, 0.9), GREEN },
+				}
+					local skin = skins[role] or skins.default
+					local P = h.helper.parts
+					P.toolA.Size, P.toolA.Color, P.toolA.Shape = skin[1], skin[2], skin[3]
+					P.toolB.Size, P.toolB.Color, P.toolB.Shape = skin[4], skin[5], skin[6]
+					P.toolC.Size, P.toolC.Color = skin[7], skin[8]
+					P.toolC.Shape = Enum.PartType.Ball
+					-- verb motion class per role
+					local sweep = role == "Blower" or role == "Washer"
+					local pull = role == "Raker" or role == "Interior Pro"
+					local lift = role == "Bagger" or role == "Finisher"
+					local shake = role == "Mulcher" or role == "Polisher"
+					for key, part in pairs(P) do
 						local off = part:GetAttribute("off")
 						if not off then
 							off = part.Position
 							part:SetAttribute("off", off)
 						end
-						part.CFrame = face * CFrame.new(off)
+						local pos, rot = off, CFrame.new()
+						if key == "legL" or key == "legR" then
+							local s = key == "legL" and 1 or -1
+							rot = CFrame.Angles(working and s * 0.16 or walk * 0.55 * s, 0, 0)
+						elseif key == "armL" or key == "armR" then
+							local s = key == "armL" and 1 or -1
+							if working then
+								-- both arms forward on the tool, cycling
+								rot = CFrame.Angles(-0.95 + cyc * (pull and 0.45 or 0.22), 0, s * 0.18)
+								pos = off + Vector3.new(0, 0.25, -0.55)
+							else
+								rot = CFrame.Angles(walk * 0.5 * -s, 0, s * 0.08)
+							end
+						elseif key == "torso" or key == "head" or key == "cap" then
+							if working then -- lean into the work
+								local lean = 0.16 + (lift and math.max(0, cyc) * 0.22 or cyc * 0.05)
+								rot = CFrame.Angles(lean, sweep and cyc * 0.3 or 0, 0)
+								pos = off + Vector3.new(0, -lean * 0.35, -lean * 0.8)
+							end
+						elseif key == "toolA" or key == "toolB" or key == "toolC" then
+							local k = key == "toolA" and 0 or (key == "toolB" and 1 or 2)
+							if working then
+								local yaw = sweep and cyc * 0.55 or (shake and math.sin(os.clock() * 11 + ph) * 0.14 or 0)
+								local pitch = pull and (0.85 + cyc * 0.4)
+									or (lift and 0.35 + math.max(0, cyc) * 0.5 or 0.8)
+								local reach = 1.15 + k * 0.85 + (pull and cyc * 0.45 or 0)
+								local liftY = lift and math.max(0, cyc) * (0.5 + k * 0.35) or 0
+								pos = Vector3.new(math.sin(yaw) * reach * 0.8,
+									2.15 - k * 0.55 + liftY, -math.cos(yaw) * reach)
+								rot = CFrame.Angles(pitch, yaw, shake and os.clock() * 2.4 + ph or 0)
+							else -- shouldered carry at the hub
+								pos = Vector3.new(0.95, 2.9 - k * 0.3, 0.35 + k * 0.25)
+								rot = CFrame.Angles(0.5, 0, 0.35)
+							end
+						end
+						part.CFrame = face * CFrame.new(pos) * rot
 					end
 				end
 			end

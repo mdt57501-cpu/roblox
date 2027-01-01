@@ -1653,7 +1653,7 @@ local function defaultContracts()
 		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
 end
 local function defaultData()
-	return { coins = 0, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0],
+	return { coins = 350, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0], starterGrant = true, -- first buy <60s: tank 300 / mitt+hose 350
 		tool = "foam", saved = {}, active = nil, location = "hub", lastToolAt = 0,
 		lastStateAt = 0, lastSaveAt = 0, lastFinish = nil,
 		soundVolume = 0.8, soundMuted = false,
@@ -1680,7 +1680,8 @@ local function savePlayer(player, force)
 		soundVolume = d.soundVolume, soundMuted = d.soundMuted,
 		jobsDone = d.jobsDone, tipFinishes = d.tipFinishes, goalsDone = d.goalsDone,
 		settings = d.settings, seenHints = d.seenHints,
-		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal }
+		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal,
+		starterGrant = d.starterGrant == true }
 	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
 end
 local function loadPlayer(player)
@@ -1705,6 +1706,7 @@ local function loadPlayer(player)
 			d.settings = sanitizeSettings(payload.settings)
 			d.seenHints = sanitizeHints(payload.seenHints)
 			d.jobsDone = clampInt(payload.jobsDone, 0, 1000000, 0)
+			d.starterGrant = payload.starterGrant == true
 			d.tipFinishes = clampInt(payload.tipFinishes, 0, 1000000, 0)
 			d.goalsDone = {}
 			if type(payload.goalsDone) == "table" then
@@ -1733,7 +1735,4 @@ local function loadPlayer(player)
 			end
 			-- keep only structurally valid saved jobs (known id, layout
 			-- version, exact stage-string length + charset, sane pct)
-			d.saved = {}
-			if type(payload.saved) == "table" then
-				for jobId, sv in pairs(payload.saved) do
-					local tpl = type(jobId) == "string" and templates[job
+			d

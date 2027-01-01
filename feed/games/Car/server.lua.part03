@@ -1,4 +1,7 @@
-Id] or nil
+.saved = {}
+			if type(payload.saved) == "table" then
+				for jobId, sv in pairs(payload.saved) do
+					local tpl = type(jobId) == "string" and templates[jobId] or nil
 					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
 						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
 						and not string.find(sv.stages, "[^0-9A-J]") then
@@ -8,6 +11,13 @@ Id] or nil
 				end
 			end
 		end
+	end
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	if d.starterGrant ~= true then
+		d.starterGrant = true
+		local bought = false
+		for _, u in ipairs(UPGRADES) do if (d.upgrades[u.id] or 0) > 0 then bought = true end end
+		if (d.jobsDone or 0) == 0 and not bought and d.coins < 350 then d.coins = 350 end
 	end
 	d.tank = TANK_MAX[d.upgrades.tank or 0]
 	playerData[player] = d
@@ -1474,7 +1484,7 @@ onPlayerAdded = function(player)
 			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. HOLD E at the JOB BOARD to resume it.",
 				savedName, savedPct or 0, savedCount > 1 and (" (+" .. (savedCount - 1) .. " more saved)") or ""))
 		elseif d.jobsDone == 0 then
-			hintOnce(player, "welcome", "Welcome to Apex! Follow the chevrons to the JOB BOARD and HOLD E to start your first wash.")
+			hintOnce(player, "welcome", "Welcome to Apex! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then follow the chevrons to the JOB BOARD and HOLD E for your first wash.")
 		else
 			toast(player, "Welcome back to Apex. HOLD E at the JOB BOARD for your next job.")
 		end
@@ -1905,12 +1915,4 @@ end)()
     for sp=0,2 do part("IRimSpoke",Vector3.new(1.75,0.32,1.35),CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(sp*1.05,0,0),CREAM,Enum.Material.Metal) end
    end end
   part("IRackSign",Vector3.new(11,2.0,0.4),CFrame.new(x,12.2,z),CORAL,Enum.Material.SmoothPlastic)
-  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.Material.Neon,"Ball") end
- end
- -- I2 vacuum + air station east: twin canisters, hose loops, gauge tower, cones
- do local x,z=29,24 -- loop2: was hidden behind board
-  part("IVacBase",Vector3.new(11,0.6,6),CFrame.new(x,0.3,z),CREAM,Enum.Material.Concrete)
-  for i=0,1 do local vx=x-3+i*6; local col=i==0 and PURP or TEAL
-   part("IVacBody",Vector3.new(3.6,6.4,3.6),CFrame.new(vx,3.8,z),col,Enum.Material.Metal,"Cyl")
-   part("IVacDome",Vector3.new(3.2,2.0,3.2),CFrame.new(vx,7.8,z),CREAM,Enum.Material.SmoothPlastic,"Ball")
-   part("IVacSlot",Vector3.new(1.6,0.5,0.
+  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.M
