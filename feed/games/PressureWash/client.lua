@@ -908,6 +908,31 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, glossDot)
 	end
 end
+-- Generated UI icon (plugin harvests texture ID to
+-- ReplicatedStorage/MuseTextures/UI_CoinIcon). ImageLabel covers the
+-- drawn coin stack when present; drawn stack is the fallback.
+do
+	local img = make("ImageLabel", { Name = "CoinIconImage",
+		Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(4, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 10,
+		Visible = false }, topLeft)
+	make("UICorner", { CornerRadius = UDim.new(0.25, 0) }, img)
+	local function applyTex()
+		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
+		local v = folder and folder:FindFirstChild("UI_CoinIcon")
+		if v and type(v.Value) == "string" and v.Value ~= "" then
+			img.Image = v.Value; img.Visible = true
+		else img.Visible = false end
+	end
+	applyTex()
+	ReplicatedStorage.ChildAdded:Connect(function(c)
+		if c.Name == "MuseTextures" then
+			c.ChildAdded:Connect(applyTex); applyTex()
+		end
+	end)
+	local folder0 = ReplicatedStorage:FindFirstChild("MuseTextures")
+	if folder0 then folder0.ChildAdded:Connect(applyTex) end
+end
 local coinsLabel = label(topLeft, "Coins  0", UDim2.fromOffset(192, 34), UDim2.fromOffset(48, 4), 24, COL.gold)
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 40), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(118, 24), UDim2.fromOffset(122, 40), 13, COL.muted, Enum.TextXAlignment.Right)

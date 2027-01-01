@@ -486,6 +486,32 @@ end
 glossify(top, 0.88)
 drawIcon(top, "coins", 324, 11, 36)
 drawIcon(top, "star", 538, 11, 36)
+-- Generated UI icons (plugin -> ReplicatedStorage/MuseTextures).
+-- ImageLabels cover drawn icons when present; drawn = fallback.
+do
+	local function texIcon(name, pos)
+		local img = make("ImageLabel", { Name = name .. "Image",
+			Size = UDim2.new(0, 38, 0, 38), Position = pos,
+			BackgroundTransparency = 1, BorderSizePixel = 0,
+			ZIndex = 15, Visible = false }, top)
+		corner(img, 9)
+		local function apply()
+			local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
+			local v = folder and folder:FindFirstChild(name)
+			if v and type(v.Value) == "string" and v.Value ~= "" then
+				img.Image = v.Value; img.Visible = true
+			else img.Visible = false end
+		end
+		apply()
+		ReplicatedStorage.ChildAdded:Connect(function(c)
+			if c.Name == "MuseTextures" then c.ChildAdded:Connect(apply); apply() end
+		end)
+		local f0 = ReplicatedStorage:FindFirstChild("MuseTextures")
+		if f0 then f0.ChildAdded:Connect(apply) end
+	end
+	texIcon("UI_CoinIcon", UDim2.new(0, 323, 0, 10))
+	texIcon("UI_PizzaIcon", UDim2.new(1, -614, 0, 10))
+end
 local titleLbl = label(top, "NONNA'S PIZZA", UDim2.new(0, 300, 0, 40), UDim2.new(0, 16, 0, 8), 26, CREAM)
 local coinsLbl = label(top, "Coins: 0", UDim2.new(0, 150, 0, 40), UDim2.new(0, 362, 0, 10), 20, Color3.fromRGB(255, 220, 150))
 local levelLbl = label(top, "Level 1", UDim2.new(0, 124, 0, 40), UDim2.new(0, 576, 0, 10), 20, CREAM)

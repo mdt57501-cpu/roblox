@@ -229,6 +229,32 @@ local function pill(y,iconKind,color,outer,outerHi)
 end
 local cashL,cashPlus = pill(0.075,"money",C(255,225,90),C(46,205,110),C(140,255,180))
 local barsL,barsPlus = pill(0.14,"soap",C(255,150,205),C(255,110,199),C(255,190,235))
+-- Generated UI icons (plugin -> ReplicatedStorage/MuseTextures).
+-- ImageLabels cover drawn pill icons when present; drawn = fallback.
+do
+	local function texIcon(name,x,y)
+		local img=Instance.new("ImageLabel"); img.Name=name.."Image"
+		img.Position=UDim2.new(x,0,y,0); img.Size=UDim2.new(0.040,0,0.066,0)
+		img.BackgroundTransparency=1; img.BorderSizePixel=0; img.Visible=false
+		img.ZIndex=5; img.Parent=gui
+		local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(0.25,0); c.Parent=img
+		local function apply()
+			local folder=RS:FindFirstChild("MuseTextures")
+			local v=folder and folder:FindFirstChild(name)
+			if v and type(v.Value)=="string" and v.Value~="" then
+				img.Image=v.Value; img.Visible=true
+			else img.Visible=false end
+		end
+		apply()
+		RS.ChildAdded:Connect(function(ch)
+			if ch.Name=="MuseTextures" then ch.ChildAdded:Connect(apply); apply() end
+		end)
+		local f0=RS:FindFirstChild("MuseTextures")
+		if f0 then f0.ChildAdded:Connect(apply) end
+	end
+	texIcon("UI_CoinIcon",0.017,0.070)
+	texIcon("UI_SoapIcon",0.017,0.135)
+end
 local lvlPill=frame(gui,0.015,0.205,0.205,0.048,C(139,92,246),99,C(190,140,255))
 local lvlInner=frame(lvlPill,0.20,0.16,0.74,0.68,C(38,32,72),99,C(64,54,120))
 icon(lvlPill,"star",0.015,-0.02,0.17,C(255,225,90))
