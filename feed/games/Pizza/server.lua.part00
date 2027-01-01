@@ -976,6 +976,17 @@ local function npc(parent, x, z, yawDeg, seed, opts)
 	if seated then -- napkin + fork hand dressing for diners
 		lb(0, hipY + 0.28, 0.62, 1.1, 0.5, 0.07, C.cream, Enum.Material.Fabric, { name = "Napkin", query = false })
 	end
+	if opts.work == "toss" then -- CREW-A dough disc tossed over the hands
+		disc(m, x, hipY + 2.6, z + 0.9, 2.3, 0.22, C.dough, Enum.Material.SmoothPlastic,
+			{ name = "CrewDough", query = false, shadow = true })
+		disc(m, x, hipY + 2.74, z + 0.9, 1.7, 0.1, Color3.fromRGB(246, 232, 200), Enum.Material.SmoothPlastic,
+			{ name = "CrewDoughTop", query = false })
+	elseif opts.work == "sauce" then -- CREW-A ladle + sauce pot in hand line
+		ball(m, x + 1.1, hipY + 0.1, z + 0.95, 0.85, 0.5, 0.85, C.steel,
+			Enum.Material.Metal, { name = "CrewLadleCup", query = false })
+		disc(m, x + 1.1, hipY + 0.34, z + 0.95, 0.68, 0.12, Color3.fromRGB(176, 52, 36),
+			Enum.Material.SmoothPlastic, { name = "CrewLadleSauce", query = false })
+	end
 	local walk = nil
 	if opts.walk then
 		walk = {}
@@ -1003,7 +1014,8 @@ local function npc(parent, x, z, yawDeg, seed, opts)
 	table.insert(npcs, { model = m, phase = r:NextNumber(0, 6.28), seated = seated,
 		bubble = bubbleLabel, line = opts.line, celebrateLine = opts.celebrateLine,
 		x = x + OFF.x, z = z + OFF.z, yaw = yawDeg or 0, role = opts.role or (seated and "diner" or "idle"),
-		walk = walk, speed = opts.speed or 2.0, owner = opts.owner, celebrateUntil = 0 })
+		walk = walk, speed = opts.speed or 2.0, owner = opts.owner, celebrateUntil = 0,
+		work = opts.work }) -- CREW-A verb animation tag
 	return m
 end
 
@@ -1757,24 +1769,4 @@ do
 			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
 				or math.min(0, e.speed + dec)
 		elseif e.throttle > 0 then
-			local rate = e.speed < 0 and BRAKE or e.accel
-			e.speed = math.min(e.maxF, e.speed + rate * e.throttle * dt)
-		elseif e.throttle < 0 then
-			if e.speed > 0.5 then
-				e.speed = math.max(0, e.speed - BRAKE * -e.throttle * dt)
-			else
-				e.speed = math.max(-e.maxR,
-					e.speed + REV_ACCEL * e.throttle * dt)
-			end
-		else
-			local dec = DRAG * dt
-			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
-				or math.min(0, e.speed + dec)
-			if math.abs(e.speed) < 0.15 then e.speed = 0 end
-		end
-		local steerTarget = e.steer * 0.52
-		e.steerVis += (steerTarget - e.steerVis) * math.clamp(dt * 8, 0, 1)
-		if e.speed ~= 0 then
-			local effSteer = e.steerVis / 0.52
-			local turnFactor = math.clamp(math.abs(e.speed) / 9, 0, 1)
-				* (1 - 0.42 * math.clamp(math.abs(e.speed) / e.max
+	

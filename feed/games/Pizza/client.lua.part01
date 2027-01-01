@@ -1,4 +1,49 @@
-Dim2.new(zone * 2, 0, 1, 0)
+er.Size = UDim2.new(0.72, 0, 0, 44); banner.Position = UDim2.new(0.14, 0, 0, 130)
+		progressLbl.Position = UDim2.new(0, 16, 0, 134)
+		finishBtn.Position = UDim2.new(0.5, -180, 0, 180)
+		prep.Position = UDim2.new(0, 14, 0, 176)
+		queueFrame.Position = UDim2.new(1, -266, 0, 138)
+		ovenPanel.Position = UDim2.new(1, -620, 0, 176)
+		passPanel.Position = UDim2.new(1, -620, 0, 488)
+		controlsLbl.Visible = true
+		coopBtn.Position = UDim2.new(1, -266, 0, 576) -- under queue column
+		crewPanel.Position = UDim2.new(0.5, -140, 0, 178)
+	end
+end
+local boardMarker = label(gui, "SHIFT BOARD", UDim2.new(0, 190, 0, 30),
+	UDim2.new(0, 0, 0, 0), 16, GREEN, Enum.TextXAlignment.Center)
+boardMarker.TextStrokeTransparency = 0.35; boardMarker.ZIndex = 14
+RunService.RenderStepped:Connect(function(dt)
+	needleT += dt or 0.016
+	local cam = workspace.CurrentCamera
+	if cam then
+		uiScale.Scale = math.min(clamp(math.min(cam.ViewportSize.X / 1500, cam.ViewportSize.Y / 820), 0.42, 1) * settings.uiScale * settings.textScale, 1.3) -- uiscale-fix counter-scaled root
+		root.Size = UDim2.fromScale(1 / uiScale.Scale, 1 / uiScale.Scale)
+		root.Position = UDim2.fromOffset(0, math.max(0, 62 - 64 * uiScale.Scale))
+		applyLayout(cam.ViewportSize.X / uiScale.Scale < 1150)
+		local bp = state and state.boardPos
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if bp and hrp and not (state and state.station) then
+			local target = Vector3.new(bp.x, 8, bp.z)
+			local dist = (hrp.Position - target).Magnitude
+			local screen = cam:WorldToViewportPoint(target)
+			local vw = cam.ViewportSize.X / uiScale.Scale
+			local vh = cam.ViewportSize.Y / uiScale.Scale
+			local x = clamp(screen.X / uiScale.Scale - 95, 8, vw - 198)
+			local y = clamp(screen.Y / uiScale.Scale - 15, 140, vh - 90)
+			if screen.Z < 0 then x = vw - x - 190 end
+			boardMarker.Position = UDim2.new(0, x, 0, y)
+			boardMarker.Text = string.format("SHIFT BOARD %dm - HOLD %s", math.floor(dist), settings.promptKey)
+			boardMarker.Visible = dist > 15
+		else boardMarker.Visible = false end
+	end
+	if needleBg.Visible then
+		sweetZone.BackgroundTransparency = reducedMotion() and 0.2 or 0.12 + 0.18 * (math.sin(needleT * 6) + 1) / 2
+		local pos = (math.sin(needleT * 3.4) + 1) / 2
+		needle.Position = UDim2.new(pos, -4, 0, -3)
+		local zone = 0.11 + ((state and state.upgrades and state.upgrades.prep or 0) * 0.02)
+		sweetZone.Size = UDim2.new(zone * 2, 0, 1, 0)
 		sweetZone.Position = UDim2.new(0.5 - zone, 0, 0, 0)
 	end
 	if toastLbl.Visible and tick() > toastUntil then toastLbl.Visible = false end

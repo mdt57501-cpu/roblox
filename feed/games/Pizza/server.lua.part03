@@ -1,4 +1,60 @@
-yer); sendState(player)
+opEnabled() and #coopMembers(st) > 1 then coopSendAll(st)
+	else sendState(player) end
+end
+
+local function buyUpgrade(player, id)
+	local pd = playerData[player]; if not pd then return end
+	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
+	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
+	pd.lastBuyAt = tick()
+	if pd.station then
+		toast(player, "Upgrades are at the hub - finish or leave this shift first (oven changes mid-bake would break timings).")
+		return
+	end
+	local def = UPGRADES[id]; if not def then toast(player, "That upgrade does not exist."); return end
+	local tier = pd.data.upgrades[id] or 0
+	if tier >= #def.prices then toast(player, def.label .. " is maxed."); return end
+	local price = def.prices[tier + 1]
+	if pd.data.coins < price then
+		toast(player, string.format("%s tier %d costs %d - you have %d.", def.label, tier + 1, price, pd.data.coins)); return
+	end
+	pd.data.coins -= price; pd.data.upgrades[id] = tier + 1
+	saveData(player)
+	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
+	sendState(player)
+end
+
+
+local function workerAction(player, action, id, role)
+	local pd = playerData[player]; if not pd then return end
+	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
+	pd.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
+	pd.data.workers = pd.data.workers or {}
+	local cur = pd.data.workers[def.id]
+	if action == "hire" then
+		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
+		if pd.data.coins < def.cost then
+			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, pd.data.coins)); return
+		end
+		pd.data.coins -= def.cost
+		pd.data.workers[def.id] = { hired = true, role = def.best }
+		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+	elseif action == "fire" then
+		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
+		pd.data.workers[def.id] = nil
+		toast(player, def.name .. " let go. No refund on the hire fee.")
+	elseif action == "assign" then
+		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
+		local ok = false
+		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
+		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
+		cur.role = role
+		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+	else return end
+	saveData(player); sendState(player)
 end
 task.spawn(function() -- worker passive net, 1/min, online only
 	while true do
@@ -314,7 +370,7 @@ local function animateNpcs(now)
 		local n = npcs[i]
 		if not n.model or not n.model.Parent then
 			table.remove(npcs, i)
-		elseif animated < CONFIG.MaxAnimatedNpcs then
+		elseif animated < CONFIG.MaxAnimatedNpcs or n.work then -- CREW-A crew always animated
 			animated += 1
 			if not n.parts then
 				n.parts = {}
@@ -325,6 +381,7 @@ local function animateNpcs(now)
 				end
 			end
 			local celebrating = now < (n.celebrateUntil or 0)
+			local workSwing = n.work and math.sin(now * 3.1 + n.phase) * 0.75 or 0
 			if n.bubble and celebrating and n.celebrateLine then n.bubble.Text = n.celebrateLine end
 			local offset = Vector3.new(0, math.sin(now * 1.8 + n.phase) * 0.04, 0)
 			local yawDelta, swing = 0, 0
@@ -366,7 +423,18 @@ local function animateNpcs(now)
 			for _, rec in ipairs(n.parts) do
 				local cf = moved * (pivot:Inverse() * rec.base)
 				local nm = rec.name
-				if celebrating and (string.sub(nm, 1, 8) == "UpperArm"
+				if n.work and (nm == "CrewDough" or nm == "CrewDoughTop") then
+					-- tossed dough: rises, spins, settles back to the hands
+					local lift = math.abs(math.sin(now * 3.1 + n.phase))
+					cf = cf + Vector3.new(0, lift * 1.9, 0)
+					cf = cf * CFrame.Angles(0, now * 4.2 + n.phase, math.sin(now * 3.1 + n.phase) * 0.22)
+				elseif n.work and (string.sub(nm, 1, 8) == "UpperArm"
+					or string.sub(nm, 1, 7) == "Forearm" or string.sub(nm, 1, 4) == "Hand"
+					or nm == "CrewLadleCup" or nm == "CrewLadleSauce") then
+					-- both arms work the verb (toss / ladle circles)
+					cf = cf * CFrame.Angles(workSwing, 0, string.sub(nm, -1) == "R" and -0.18 or 0.18)
+						+ Vector3.new(0, math.abs(workSwing) * 0.35, 0)
+				elseif celebrating and (string.sub(nm, 1, 8) == "UpperArm"
 					or string.sub(nm, 1, 7) == "Forearm" or string.sub(nm, 1, 4) == "Hand") then
 					cf = cf * CFrame.Angles(0, 0, string.sub(nm, -1) == "R" and -swing or swing)
 				elseif n.seated and (nm == "ForearmR" or nm == "HandR") then
@@ -1657,115 +1725,4 @@ end)()
 	local function findPath(path)
 		local cur = WS
 		for seg in string.gmatch(path, "[^/]+") do
-			cur = cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, rect) then kill(p) end
-			end
-		end
-	end
-	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, names, mod)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and names[p.Name] then
-				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
-				if h ~= 0 then kill(p) end
-			end
-		end
-	end
-	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
-	local function thinModels(root, mods)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				local mod = mods[c.Name]
-				if mod and not c:IsA("BasePart") then
-					local ps = partsOf(c)
-					if #ps > 0 then
-						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
-						if h ~= 0 then kill(c) end
-					end
-				else
-					walk(c)
-				end
-			end
-		end
-		walk(root)
-	end
-	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
-	local function signSiblings(part)
-		local out = { part }
-		local parent = part.Parent
-		if parent then
-			for _, c in ipairs(parent:GetChildren()) do
-				if c ~= part and c:IsA("BasePart")
-					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
-					local d = c.Position - part.Position
-					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
-						out[#out + 1] = c
-					end
-				end
-			end
-		end
-		return out
-	end
-	local function signPartsByText(root, texts)
-		local found, seen = {}, {}
-		if not root then return found end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and texts[d.Text] then
-				local anc = d.Parent
-				while anc and not anc:IsA("BasePart") do anc = anc.Parent 
+			cur =
