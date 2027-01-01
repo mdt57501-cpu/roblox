@@ -1,0 +1,1771 @@
+variant.name
+	model.Parent = treesFolder
+	local parts = {} -- animated together (shake / fall)
+	local canopies = {}
+	local function tp(name, size, pos, color, mat, shape, collide, rotDeg)
+		local p = part(model, name, size, pos, color, mat, shape, collide, 0, rotDeg)
+		table.insert(parts, p)
+		return p
+	end
+	local trunkH
+	if variant.style == "pine" then
+		trunkH = 9.5 * s
+		local trunk = tp("Trunk", Vector3.new(trunkH, 2.1 * s, 2.1 * s), Vector3.new(x, trunkH / 2, z),
+			variant.trunk, Enum.Material.Wood, Enum.PartType.Cylinder, true, Vector3.new(0, 0, 90))
+		-- bark rings
+		for i = 1, 1 do
+			tp("BarkRing", Vector3.new(0.5, 2.3 * s, 2.3 * s), Vector3.new(x, trunkH * 0.42, z),
+				shade(variant.trunk, 0.78), Enum.Material.Wood, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+		end
+		-- workb modeled conifer: each tier is a drooping wedge skirt
+		-- (6 sloped fronds) over a small core, not a flat disc plate.
+		local layers = { { 11.2, 0.5 }, { 9.0, 0.66 }, { 6.6, 0.82 }, { 4.2, 0.98 } }
+		for i, layer in ipairs(layers) do
+			local d = layer[1] * s
+			local cy = trunkH * layer[2] + 2.2 * s
+			local c = tp("Canopy", Vector3.new(1.7 * s, d * 0.62, d * 0.62), Vector3.new(x, cy + 0.5 * s, z),
+				shade(variant.canopy, 0.9 + i * 0.09), Enum.Material.Grass, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+			table.insert(canopies, c)
+			for k = 0, 5 do
+				local ang = k / 6 * math.pi * 2 + i * 0.52 + rng:NextNumber(-0.14, 0.14)
+				local frond = wedge(model, "CanopyFrond",
+					Vector3.new(d * 0.42, 1.15 * s, d * 0.62),
+					Vector3.new(x + math.cos(ang) * d * 0.3, cy - 0.35 * s, z + math.sin(ang) * d * 0.3),
+					shade(variant.canopy, 0.84 + i * 0.09 + (k % 2) * 0.07), Enum.Material.Grass, false,
+					Vector3.new(0, -math.deg(ang) + 270, 0))
+				table.insert(parts, frond)
+				table.insert(canopies, frond)
+			end
+		end
+		local spike = wedge(model, "CanopyTop", Vector3.new(2.9 * s, 5.6 * s, 2.9 * s),
+			Vector3.new(x, trunkH + 4.6 * s, z), shade(variant.canopy, 1.18), Enum.Material.Grass, false,
+			Vector3.new(0, 45, 0))
+		table.insert(parts, spike)
+		table.insert(canopies, spike)
+		-- pine cones
+		for i = 1, 2 do
+			local ang = rng:NextNumber(0, 6.28)
+			tp("PineCone", Vector3.new(0.55 * s, 0.85 * s, 0.55 * s),
+				Vector3.new(x + math.cos(ang) * 3.6 * s, trunkH * 0.62, z + math.sin(ang) * 3.6 * s),
+				Color3.fromRGB(110, 76, 44), Enum.Material.Wood, Enum.PartType.Ball, false)
+		end
+	elseif variant.style == "oak" then
+		trunkH = 8.6 * s
+		tp("Trunk", Vector3.new(trunkH, 2.7 * s, 2.7 * s), Vector3.new(x, trunkH / 2, z),
+			variant.trunk, Enum.Material.Wood, Enum.PartType.Cylinder, true, Vector3.new(0, 0, 90))
+		if variant.name == "Birch" then
+			for i = 1, 4 do
+				tp("BirchMark", Vector3.new(0.42, 2.85 * s, 2.85 * s), Vector3.new(x, trunkH * (0.18 + i * 0.18), z),
+					Color3.fromRGB(52, 50, 54), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+			end
+		end
+		-- root flares
+		for i = 0, 1 do
+			local ang = i / 2 * math.pi * 2 + rng:NextNumber(0, 1)
+			local root = wedge(model, "Root", Vector3.new(1.1 * s, 2.2 * s, 2.6 * s),
+				Vector3.new(x + math.cos(ang) * 1.5 * s, 0.9 * s, z + math.sin(ang) * 1.5 * s),
+				shade(variant.trunk, 0.85), Enum.Material.Wood, false, Vector3.new(0, -math.deg(ang) + 270, 0)) -- tall edge at trunk, slope down outward
+			table.insert(parts, root)
+		end
+		-- branches into the canopy
+		for i = 1, 3 do
+			local ang = i / 3 * math.pi * 2 + rng:NextNumber(0, 1.2)
+			local b = beam(model, "Branch", Vector3.new(x, trunkH * 0.82, z),
+				Vector3.new(x + math.cos(ang) * 3.6 * s, trunkH + 2.4 * s, z + math.sin(ang) * 3.6 * s),
+				0.85 * s, shade(variant.trunk, 0.9), Enum.Material.Wood)
+			table.insert(parts, b)
+		end
+		local blobs = { -- workb: clustered puffs, no single giant blob
+			{ 0, 4.0, 0, 7.4 }, { 3.4, 2.4, 1.9, 5.6 }, { -3.4, 2.7, -1.5, 5.4 },
+			{ 1.4, 5.8, -2.4, 5.0 }, { -1.8, 5.4, 2.6, 4.8 }, { 0.4, 7.4, 0.6, 4.4 },
+			{ -4.2, 4.2, 3.0, 4.2 }, { 4.3, 4.4, -2.8, 4.3 }, { 2.6, 3.2, 3.6, 3.8 },
+			{ -2.8, 3.4, -3.4, 3.7 }, { 0.2, 2.2, -4.2, 3.9 }, { -0.4, 2.4, 4.4, 3.8 },
+		}
+		for i, b in ipairs(blobs) do
+			local c = tp("Canopy", Vector3.new(b[4] * s, b[4] * 0.82 * s, b[4] * s),
+				Vector3.new(x + b[1] * s, trunkH + b[2] * s, z + b[3] * s),
+				shade(variant.canopy, 0.92 + i * 0.06), Enum.Material.Grass, Enum.PartType.Ball, false)
+			table.insert(canopies, c)
+		end
+		if variant.name == "Oak" then
+			for i = 1, 2 do
+				local ang = rng:NextNumber(0, 6.28)
+				tp("Acorn", Vector3.new(0.5 * s, 0.65 * s, 0.5 * s),
+					Vector3.new(x + math.cos(ang) * 4.4 * s, trunkH + 1.2 * s, z + math.sin(ang) * 4.4 * s),
+					Color3.fromRGB(196, 150, 84), Enum.Material.SmoothPlastic, Enum.PartType.Ball, false)
+			end
+		end
+	else -- redwood giant
+		trunkH = 15 * s
+		tp("Trunk", Vector3.new(trunkH, 4.4 * s, 4.4 * s), Vector3.new(x, trunkH / 2, z),
+			variant.trunk, Enum.Material.Wood, Enum.PartType.Cylinder, true, Vector3.new(0, 0, 90))
+		for i = 1, 2 do
+			tp("BarkRing", Vector3.new(0.7, 4.65 * s, 4.65 * s), Vector3.new(x, trunkH * (0.2 + i * 0.24), z),
+				shade(variant.trunk, 0.76), Enum.Material.Wood, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+		end
+		for i = 0, 2 do
+			local ang = i / 3 * math.pi * 2 + 0.4
+			local root = wedge(model, "Root", Vector3.new(1.9 * s, 4.2 * s, 4.6 * s),
+				Vector3.new(x + math.cos(ang) * 2.6 * s, 1.7 * s, z + math.sin(ang) * 2.6 * s),
+				shade(variant.trunk, 0.82), Enum.Material.Wood, false, Vector3.new(0, -math.deg(ang) + 270, 0)) -- tall edge at trunk, slope down outward
+			table.insert(parts, root)
+		end
+		local blobs = { -- workb clustered crown
+			{ 0, 4.6, 0, 9.6 }, { 4.6, 2.6, 2.6, 7.0 }, { -4.6, 3.0, -2.2, 6.8 },
+			{ 0, 8.4, 0, 7.4 }, { 2.8, 6.4, -3.4, 5.6 }, { -3.0, 6.8, 3.2, 5.4 },
+			{ 5.2, 4.8, -1.8, 5.0 }, { -5.4, 5.2, 1.6, 4.9 },
+		}
+		for i, b in ipairs(blobs) do
+			local c = tp("Canopy", Vector3.new(b[4] * s, b[4] * 0.8 * s, b[4] * s),
+				Vector3.new(x + b[1] * s, trunkH + b[2] * s, z + b[3] * s),
+				shade(variant.canopy, 0.92 + i * 0.06), Enum.Material.Grass, Enum.PartType.Ball, false)
+			table.insert(canopies, c)
+		end
+		-- hanging moss strands
+		for i = 1, 3 do
+			local ang = rng:NextNumber(0, 6.28)
+			tp("Moss", Vector3.new(0.5 * s, 4.6 * s, 0.5 * s),
+				Vector3.new(x + math.cos(ang) * 5.2 * s, trunkH + 0.6 * s, z + math.sin(ang) * 5.2 * s),
+				Color3.fromRGB(96, 156, 96), Enum.Material.Grass, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+		end
+	end
+	-- bark texture: vertical dark strips hugging the trunk + root flares
+	-- for every style; canopy edge blobs so tiers/blobs read as foliage mass
+	local trunkR = (variant.style == "redwood" and 2.2 or variant.style == "oak" and 1.35 or 1.05) * s
+	for i = 0, 3 do
+		local ang = i / 4 * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+		local bx, bz = x + math.cos(ang) * trunkR * 0.96, z + math.sin(ang) * trunkR * 0.96
+		local strip = beam(model, "BarkStrip", Vector3.new(bx, 0.4, bz),
+			Vector3.new(bx * 0.995 + x * 0.005, trunkH * rng:NextNumber(0.55, 0.85), bz * 0.995 + z * 0.005),
+			0.3 * s, shade(variant.trunk, 0.68), Enum.Material.Wood)
+		table.insert(parts, strip)
+	end
+	for i = 0, 3 do
+		local ang = i / 4 * math.pi * 2 + rng:NextNumber(0, 1.2)
+		local root = wedge(model, "RootFlare", Vector3.new(0.95 * s, 1.9 * s, 2.4 * s),
+			Vector3.new(x + math.cos(ang) * trunkR * 1.25, 0.75 * s, z + math.sin(ang) * trunkR * 1.25),
+			shade(variant.trunk, 0.84), Enum.Material.Wood, false, Vector3.new(0, -math.deg(ang) + 270, 0))
+		table.insert(parts, root)
+	end
+	local canopySnapshot = {}
+	for _, c in ipairs(canopies) do table.insert(canopySnapshot, c) end
+	for ci, c in ipairs(canopySnapshot) do
+		if ci <= 3 then -- R2 perf: 9 edge blobs/tree (was 16), reinvested in NPC/mill detail
+			for b = 0, 2 do
+				local ang = rng:NextNumber(0, 6.28)
+				local rad = c.Size.Y * rng:NextNumber(0.34, 0.46)
+				local blob = tp("CanopyBlob",
+					Vector3.new(c.Size.Y * 0.34, c.Size.Y * 0.28, c.Size.Y * 0.34),
+					Vector3.new(c.Position.X + math.cos(ang) * rad,
+						c.Position.Y + rng:NextNumber(-0.8, 0.8) * s,
+						c.Position.Z + math.sin(ang) * rad),
+					shade(variant.canopy, rng:NextNumber(0.85, 1.16)), Enum.Material.Grass, Enum.PartType.Ball, false)
+				table.insert(canopies, blob)
+			end
+		end
+	end
+	-- TAPER: stacked trunk segments (wide flare -> narrow top) so trunks
+	-- silhouette as trees, not poles; sunlit rim blobs on the west face.
+	for seg = 0, 2 do
+		local segH = trunkH * 0.36
+		local diam = trunkR * 2 * (1.28 - seg * 0.24) * (variant.name == "Birch" and 0.8 or 1)
+		tp("TrunkTaper", Vector3.new(segH, diam, diam), Vector3.new(x, segH / 2 + seg * segH * 0.92, z),
+			shade(variant.trunk, 0.9 + seg * 0.1), Enum.Material.Wood, Enum.PartType.Cylinder, false, Vector3.new(0, 0, 90))
+	end
+	for i = 1, 3 do
+		local ang = math.pi + rng:NextNumber(-1.1, 1.1) -- west / sun side
+		local rr = trunkR * rng:NextNumber(2.6, 4.2)
+		local rim = tp("SunRim", Vector3.new(rng:NextNumber(2.2, 3.6) * s, rng:NextNumber(1.8, 2.8) * s, rng:NextNumber(2.2, 3.6) * s),
+			Vector3.new(x + math.cos(ang) * rr, trunkH * rng:NextNumber(0.72, 1.18), z + math.sin(ang) * rr),
+			Color3.new(math.clamp(variant.canopy.R * 1.45 + 0.1, 0, 1), math.clamp(variant.canopy.G * 1.22 + 0.08, 0, 1), variant.canopy.B * 0.8),
+			Enum.Material.Grass, Enum.PartType.Ball, false)
+		table.insert(canopies, rim)
+	end
+	for i = 1, 3 do -- visible branch beams trunk->canopy (all species)
+		local ang = i / 4 * math.pi * 2 + rng:NextNumber(-0.4, 0.4)
+		local br = beam(model, "BranchBeam", Vector3.new(x, trunkH * 0.78, z),
+			Vector3.new(x + math.cos(ang) * trunkR * 3.4, trunkH * 1.02, z + math.sin(ang) * trunkR * 3.4),
+			0.55 * s, shade(variant.trunk, 0.88), Enum.Material.Wood)
+		table.insert(parts, br)
+	end
+	-- mulch ring at the base (forest-floor grounding, collidable ground)
+	local mulch = cyl(model, "MulchRing", 0.34, trunkR * 4.6, Vector3.new(x, 0.5, z),
+		Color3.fromRGB(104, 80, 52), Enum.Material.Ground, true)
+	mulch.CanQuery = false
+	local shadeDisc = cyl(model, "CanopyShade", 0.1, trunkR * 8.0, Vector3.new(x + 1.2, 0.46, z + 0.8),
+		Color3.fromRGB(38, 72, 40), Enum.Material.SmoothPlastic, false)
+	shadeDisc.Transparency = 0.68
+	shadeDisc.CanQuery = false
+	if variant.style == "pine" then
+		for i = 0, 5 do -- drooping branch wedges under the lowest tier
+			local ang = i / 6 * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+			local br = wedge(model, "PineBranch", Vector3.new(1.5 * s, 0.55 * s, 4.6 * s),
+				Vector3.new(x + math.cos(ang) * 3.4 * s, trunkH * 0.52 + 1.5 * s, z + math.sin(ang) * 3.4 * s),
+				shade(variant.canopy, 0.82), Enum.Material.Grass, false,
+				Vector3.new(0, -math.deg(ang) + 270, 0))
+			table.insert(parts, br)
+			table.insert(canopies, br)
+		end
+	end
+	local stump = part(model, "Stump", Vector3.new(1.7, 3.0 * s, 3.0 * s), Vector3.new(x, 0.85, z),
+		Color3.fromRGB(172, 134, 90), Enum.Material.Wood, Enum.PartType.Cylinder, false, 1, Vector3.new(0, 0, 90))
+	local stumpTop = part(model, "StumpTop", Vector3.new(0.3, 2.6 * s, 2.6 * s), Vector3.new(x, 1.78, z),
+		Color3.fromRGB(218, 188, 138), Enum.Material.Wood, Enum.PartType.Cylinder, false, 1, Vector3.new(0, 0, 90))
+	-- stump growth rings (shown when felled)
+	local stumpRings = {}
+	for i, rd in ipairs({ 2.05, 1.45, 0.85 }) do
+		local ring = part(model, "StumpRing", Vector3.new(0.34, rd * s, rd * s), Vector3.new(x, 1.8, z),
+			i % 2 == 0 and Color3.fromRGB(196, 160, 108) or Color3.fromRGB(228, 198, 148),
+			Enum.Material.Wood, Enum.PartType.Cylinder, false, 1, Vector3.new(0, 0, 90))
+		ring.CanQuery = false
+		table.insert(stumpRings, ring)
+	end
+	-- notch wedge + fall-direction arrow (shown while damaged; verb polish)
+	local notch = wedge(model, "Notch", Vector3.new(1.5 * s, 1.15 * s, 1.7 * s), Vector3.new(x, 2.6, z),
+		Color3.fromRGB(238, 206, 150), Enum.Material.Wood, false, nil, 1)
+	notch.CanQuery = false
+	local arrow = wedge(model, "FallArrow", Vector3.new(2.4, 0.34, 5.2), Vector3.new(x, 0.72, z + 5),
+		Color3.fromRGB(255, 190, 70), Enum.Material.Neon, false, nil, 1)
+	arrow.CanQuery = false
+	-- wood-chip particles on the trunk
+	local att = Instance.new("Attachment")
+	att.Position = Vector3.new(0, 0, 0)
+	att.Parent = parts[1]
+	local chips = Instance.new("ParticleEmitter")
+	chips.Name = "Chips"
+	chips.Color = ColorSequence.new(Color3.fromRGB(196, 152, 92))
+	chips.Size = NumberSequence.new(0.38)
+	chips.Lifetime = NumberRange.new(0.4, 0.85)
+	chips.Rate = 0
+	chips.Speed = NumberRange.new(6, 11)
+	chips.SpreadAngle = Vector2.new(65, 65)
+	chips.Acceleration = Vector3.new(0, -26, 0)
+	chips.Parent = att
+	-- leaf burst when felled / regrown
+	local leafAtt = Instance.new("Attachment")
+	leafAtt.Parent = canopies[1]
+	local leaves = Instance.new("ParticleEmitter")
+	leaves.Name = "Leaves"
+	leaves.Color = ColorSequence.new(variant.canopy)
+	leaves.Size = NumberSequence.new(0.55)
+	leaves.Lifetime = NumberRange.new(0.7, 1.4)
+	leaves.Rate = 0
+	leaves.Speed = NumberRange.new(4, 9)
+	leaves.SpreadAngle = Vector2.new(80, 80)
+	leaves.Acceleration = Vector3.new(0, -12, 0)
+	leaves.Parent = leafAtt
+	-- HP billboard (shown while damaged)
+	local hpGui = Instance.new("BillboardGui")
+	hpGui.Name = "HpGui"
+	hpGui.Size = UDim2.fromOffset(120, 30)
+	hpGui.StudsOffset = Vector3.new(0, trunkH * 0.72 + 2, 0) -- label at canopy height
+	hpGui.MaxDistance = 30 -- near-only: 90 labels must not clutter/perf-hit
+	hpGui.Enabled = false
+	hpGui.Parent = parts[1]
+	local hpLabel = Instance.new("TextLabel")
+	hpLabel.Size = UDim2.fromScale(1, 1)
+	hpLabel.BackgroundColor3 = Color3.fromRGB(30, 42, 28)
+	hpLabel.BackgroundTransparency = 0.25
+	hpLabel.Text = variant.name
+	hpLabel.TextColor3 = Color3.new(1, 1, 1)
+	hpLabel.TextScaled = true
+	hpLabel.Font = Enum.Font.GothamBold
+	hpLabel.Parent = hpGui
+	local baseCFs, baseColors, canopySizes = {}, {}, {}
+	for _, p in ipairs(parts) do
+		baseCFs[p] = p.CFrame
+		baseColors[p] = p.Color
+	end
+	for _, c in ipairs(canopies) do canopySizes[c] = c.Size end
+	table.insert(trees, {
+		model = model, parts = parts, canopies = canopies, stump = stump, stumpTop = stumpTop,
+		stumpRings = stumpRings, notch = notch, arrow = arrow, trunkR = trunkR,
+		chips = chips, leaves = leaves, hpGui = hpGui, hpLabel = hpLabel,
+		area = area, variant = variant, hp = area.hp, maxHp = area.hp, alive = true,
+		respawnAt = 0, pos = Vector3.new(x, 0, z), baseCFs = baseCFs, baseColors = baseColors,
+		canopySizes = canopySizes, golden = false, falling = false, trunkH = trunkH, scale = s,
+	})
+end
+
+local TREES_PER_AREA = { pine = 36, oak = 30, redwood = 24 }
+for ai, area in ipairs(AREAS) do
+	part(world, "Ground_" .. area.id, Vector3.new(area.w, 0.42, area.d), Vector3.new(area.cx, 0.21, area.cz),
+		area.ground, Enum.Material.Grass, nil, true)
+	-- forest floor variation: leaf-litter discs
+	for i = 1, 13 do
+		local p = cyl(world, "LeafTint", 0.15, rng:NextNumber(5, 11),
+			Vector3.new(area.cx + rng:NextNumber(-area.w / 2 + 4, area.w / 2 - 4), 0.48,
+				rng:NextNumber(-area.d / 2 + 4, area.d / 2 - 4)),
+			ai == 3 and Color3.fromRGB(126, 100, 72) or Color3.fromRGB(96, 128, 62), Enum.Material.Grass, false)
+		p.CanQuery = false; p.CastShadow = false
+	end
+	boardSign(area.cx - area.w / 2 + 9, 6.2, -area.d / 2 + 7,
+		area.name .. (area.cost > 0 and ("\nUnlock: " .. area.cost .. " coins") or "\nFree to chop")
+		.. "\n" .. area.logs .. " logs x " .. area.logValue .. " coins", 0, 15)
+	-- jittered-grid placement: guaranteed count, path (|z|<9) kept clear
+	local cells = {}
+	local cols, rows = 8, 8
+	for cxI = 1, cols do
+		for czI = 1, rows do
+			local x = area.cx - area.w / 2 + (cxI - 0.5) * (area.w / cols)
+			local z = -area.d / 2 + (czI - 0.5) * (area.d / rows)
+			if math.abs(z) > 10 then table.insert(cells, { x = x, z = z }) end
+		end
+	end
+	for i = #cells, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		cells[i], cells[j] = cells[j], cells[i]
+	end
+	local placed = 0
+	for _, minDist2 in ipairs({ 72, 42, 20 }) do
+		for _, cell in ipairs(cells) do
+			if placed >= TREES_PER_AREA[area.id] then break end
+			local x = cell.x + rng:NextNumber(-2.6, 2.6)
+			local z = cell.z + rng:NextNumber(-2.6, 2.6)
+			local ok = true
+			for _, t in ipairs(trees) do
+				local dx, dz = t.pos.X - x, t.pos.Z - z
+				if dx * dx + dz * dz < minDist2 then ok = false break end
+			end
+			if ok then
+				makeTree(area, x, z)
+				placed = placed + 1
+			end
+		end
+		if placed >= TREES_PER_AREA[area.id] then break end
+	end
+	-- decor: bushes, rocks, mushrooms, flowers, grass tufts, fallen logs, stumps
+	for i = 1, 10 do
+		local bx = area.cx + rng:NextNumber(-area.w / 2 + 3, area.w / 2 - 3)
+		local bz = rng:NextNumber(-area.d / 2 + 3, area.d / 2 - 3)
+		if math.abs(bz) > 7.5 then
+			ball(world, "Bush", Vector3.new(rng:NextNumber(2.6, 4.2), rng:NextNumber(2.0, 3.0), rng:NextNumber(2.6, 4.2)),
+				Vector3.new(bx, 1.1, bz), Color3.fromRGB(62, 130, 62), Enum.Material.Grass, true)
+			ball(world, "BushTop", Vector3.new(2.2, 1.7, 2.2), Vector3.new(bx + 1.1, 2.1, bz + 0.6),
+				Color3.fromRGB(76, 148, 70), Enum.Material.Grass)
+			for b = 1, 2 do
+				ball(world, "Berry", Vector3.new(0.42, 0.42, 0.42),
+					Vector3.new(bx + rng:NextNumber(-1.6, 1.6), rng:NextNumber(1.4, 2.6), bz + rng:NextNumber(-1.6, 1.6)),
+					Color3.fromRGB(226, 70, 90), Enum.Material.SmoothPlastic)
+			end
+		end
+	end
+	for i = 1, 8 do
+		local rx = area.cx + rng:NextNumber(-area.w / 2 + 3, area.w / 2 - 3)
+		local rz = rng:NextNumber(-area.d / 2 + 3, area.d / 2 - 3)
+		if math.abs(rz) > 7.5 then
+			ball(world, "Rock", Vector3.new(rng:NextNumber(2.2, 4.4), rng:NextNumber(1.6, 3.2), rng:NextNumber(2.2, 4.2)),
+				Vector3.new(rx, 0.9, rz), Color3.fromRGB(132, 132, 138), Enum.Material.Rock, true)
+			ball(world, "RockMoss", Vector3.new(2.0, 0.9, 2.0), Vector3.new(rx + 0.6, 2.2, rz),
+				Color3.fromRGB(84, 146, 76), Enum.Material.Grass)
+		end
+	end
+	for i = 1, 9 do
+		local mx2 = area.cx + rng:NextNumber(-area.w / 2 + 4, area.w / 2 - 4)
+		local mz2 = rng:NextNumber(-area.d / 2 + 4, area.d / 2 - 4)
+		if math.abs(mz2) > 7 then
+			cyl(world, "MushroomStem", 0.85, 0.55, Vector3.new(mx2, 0.85, mz2), CREAM, Enum.Material.SmoothPlastic)
+			ball(world, "MushroomCap", Vector3.new(1.35, 0.85, 1.35), Vector3.new(mx2, 1.45, mz2),
+				(i % 2 == 0) and Color3.fromRGB(222, 74, 62) or Color3.fromRGB(240, 170, 80), Enum.Material.SmoothPlastic)
+		end
+	end
+	for i = 1, 10 do
+		local fx = area.cx + rng:NextNumber(-area.w / 2 + 3, area.w / 2 - 3)
+		local fz = rng:NextNumber(-area.d / 2 + 3, area.d / 2 - 3)
+		if math.abs(fz) > 6.5 then
+			ball(world, "Flower", Vector3.new(0.55, 0.55, 0.55), Vector3.new(fx, 0.95, fz),
+				({ Color3.fromRGB(250, 120, 150), Color3.fromRGB(255, 220, 90), Color3.fromRGB(190, 140, 255), CREAM })[1 + (i % 4)],
+				Enum.Material.SmoothPlastic)
+			cyl(world, "FlowerStem", 0.85, 0.14, Vector3.new(fx, 0.5, fz), Color3.fromRGB(64, 140, 66), Enum.Material.Grass)
+		end
+	end
+	for i = 1, 17 do
+		local gx = area.cx + rng:NextNumber(-area.w / 2 + 2, area.w / 2 - 2)
+		local gz = rng:NextNumber(-area.d / 2 + 2, area.d / 2 - 2)
+		if math.abs(gz) > 6 then
+			wedge(world, "GrassTuft", Vector3.new(1.15, rng:NextNumber(1.0, 1.7), 1.15),
+				Vector3.new(gx, 0.85, gz), Color3.fromRGB(76, 152, 70), Enum.Material.Grass, false,
+				Vector3.new(0, rng:NextNumber(0, 180), 0))
+		end
+	end
+	for i = 1, 3 do
+		local lx = area.cx + rng:NextNumber(-area.w / 2 + 8, area.w / 2 - 8)
+		local lz = rng:NextNumber(14, area.d / 2 - 6) * ((i % 2 == 0) and 1 or -1)
+		local fallen = cyl(world, "FallenLog", rng:NextNumber(8, 12), 1.9, Vector3.new(lx, 1.0, lz),
+			Color3.fromRGB(118, 84, 54), Enum.Material.Wood, true, Vector3.new(0, rng:NextNumber(0, 180), 0))
+		ball(world, "FallenLogMoss", Vector3.new(3.4, 1.1, 2.2), Vector3.new(lx + 1.4, 1.9, lz),
+			Color3.fromRGB(84, 146, 76), Enum.Material.Grass)
+	end
+	for i = 1, 4 do
+		local sx = area.cx + rng:NextNumber(-area.w / 2 + 5, area.w / 2 - 5)
+		local sz = rng:NextNumber(12, area.d / 2 - 5) * ((i % 2 == 0) and 1 or -1)
+		cyl(world, "DecorStump", 1.8, 2.7, Vector3.new(sx, 0.9, sz), Color3.fromRGB(172, 134, 90), Enum.Material.Wood, true)
+		cyl(world, "DecorStumpTop", 0.28, 2.35, Vector3.new(sx, 1.9, sz), Color3.fromRGB(218, 188, 138), Enum.Material.Wood)
+	end
+	-- undergrowth ferns so oak/redwood floors are not bare between giants
+	if ai >= 2 then
+		for i = 1, 16 do
+			local fx2 = area.cx + rng:NextNumber(-area.w / 2 + 4, area.w / 2 - 4)
+			local fz2 = rng:NextNumber(-area.d / 2 + 4, area.d / 2 - 4)
+			if math.abs(fz2) > 8 then
+				wedge(world, "Fern", Vector3.new(2.6, rng:NextNumber(1.6, 2.6), 2.6),
+					Vector3.new(fx2, 1.0, fz2),
+					ai == 3 and Color3.fromRGB(62, 128, 72) or Color3.fromRGB(78, 150, 74),
+					Enum.Material.Grass, false, Vector3.new(0, rng:NextNumber(0, 180), 0))
+				ball(world, "FernTop", Vector3.new(1.7, 1.1, 1.7), Vector3.new(fx2, 2.0, fz2),
+					Color3.fromRGB(92, 164, 82), Enum.Material.Grass, false)
+			end
+		end
+	end
+	-- forest-floor detail: leaf speckle, twigs, fern cones, path-edge tufts
+	for i = 1, 58 do -- W2 trim 80->58 leaf speckle
+		local sx3 = area.cx + rng:NextNumber(-area.w / 2 + 2, area.w / 2 - 2)
+		local sz3 = rng:NextNumber(-area.d / 2 + 2, area.d / 2 - 2)
+		if math.abs(sz3) > 6 then
+			local sp = ball(world, "LeafSpeckle", Vector3.new(rng:NextNumber(0.7, 1.5), 0.22, rng:NextNumber(0.7, 1.4)),
+				Vector3.new(sx3, 0.52, sz3),
+				({ Color3.fromRGB(104, 142, 66), Color3.fromRGB(150, 118, 66), Color3.fromRGB(86, 128, 60), Color3.fromRGB(172, 132, 74) })[1 + (i % 4)],
+				Enum.Material.Grass, false)
+			sp.CanQuery = false
+		end
+	end
+	for i = 1, 15 do -- W2 trim 22->15 twigs
+		local tx3 = area.cx + rng:NextNumber(-area.w / 2 + 3, area.w / 2 - 3)
+		local tz3 = rng:NextNumber(-area.d / 2 + 3, area.d / 2 - 3)
+		if math.abs(tz3) > 6.5 then
+			local ang = rng:NextNumber(0, 6.28)
+			beam(world, "Twig", Vector3.new(tx3, 0.58, tz3),
+				Vector3.new(tx3 + math.cos(ang) * rng:NextNumber(1.4, 2.6), 0.62, tz3 + math.sin(ang) * rng:NextNumber(1.4, 2.6)),
+				0.16, Color3.fromRGB(104, 76, 48), Enum.Material.Wood)
+		end
+	end
+	for i = 1, 18 do -- W2 trim 26->18 grass blade cones (3-blade tufts read soft, not wedges)
+		local gx3 = area.cx + rng:NextNumber(-area.w / 2 + 2, area.w / 2 - 2)
+		local gz3 = rng:NextNumber(-area.d / 2 + 2, area.d / 2 - 2)
+		if math.abs(gz3) > 6 then
+			for b = 0, 2 do
+				local blade = cyl(world, "GrassBlade", rng:NextNumber(1.0, 1.7), 0.3,
+					Vector3.new(gx3 + math.cos(b * 2.1) * 0.34, 0.95, gz3 + math.sin(b * 2.1) * 0.34),
+					Color3.fromRGB(82, 158, 72), Enum.Material.Grass, false,
+					Vector3.new(rng:NextNumber(-16, 16), 0, 90 + rng:NextNumber(-16, 16)))
+				blade.CanQuery = false
+			end
+		end
+	end
+	-- gate to the next area: arch + plank barrier + hedge fillers
+	if ai < #AREAS then
+		local nxt = AREAS[ai + 1]
+		local gx = (area.cx + area.w / 2 + nxt.cx - nxt.w / 2) / 2
+		for _, side in ipairs({ -1, 1 }) do
+			cyl(world, "GatePost", 12, 1.4, Vector3.new(gx, 6, side * 8.6), WOOD_DARK, Enum.Material.Wood, true)
+			cyl(world, "GatePostWrap", 0.55, 1.62, Vector3.new(gx, 9.8, side * 8.6), Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic)
+			cyl(world, "GatePostWrap", 0.55, 1.62, Vector3.new(gx, 2.2, side * 8.6), Color3.fromRGB(186, 158, 110), Enum.Material.SmoothPlastic)
+			ball(world, "GatePostCap", Vector3.new(1.6, 1.6, 1.6), Vector3.new(gx, 12.6, side * 8.6),
+				Color3.fromRGB(255, 205, 95), Enum.Material.Neon)
+			local filler = part(world, "GateWall", Vector3.new(2, 11, 62), Vector3.new(gx, 5.5, side * 40),
+				Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, nil, true, 1)
+			filler.CanQuery = false
+			for hz = 13, 68, 10.5 do
+				ball(world, "GateHedge", Vector3.new(7.5, rng:NextNumber(7, 10), 11),
+					Vector3.new(gx, 3.0, side * hz), Color3.fromRGB(54, 116, 60), Enum.Material.Grass, true)
+			end
+		end
+		part(world, "GateBeam", Vector3.new(1.3, 1.3, 19.4), Vector3.new(gx, 11.6, 0), WOOD_DARK, Enum.Material.Wood)
+		local gate = part(gatesFolder, "Gate_" .. nxt.id, Vector3.new(1.6, 10, 16.4), Vector3.new(gx, 5, 0),
+			Color3.fromRGB(122, 86, 52), Enum.Material.WoodPlanks, nil, true, 0.22)
+		sign(gate, nxt.name .. "\n" .. nxt.cost .. " coins\nUnlock in Shop", Enum.NormalId.Left)
+		sign(gate, nxt.name .. "\n" .. nxt.cost .. " coins", Enum.NormalId.Right)
+		billboard(gate, nxt.name .. " - " .. nxt.cost .. " coins", 8.6, 320)
+		local gp = Instance.new("ProximityPrompt")
+		gp.Name = "UnlockPrompt"; gp.ActionText = "Unlock " .. nxt.name; gp.ObjectText = nxt.cost .. " coins"
+		gp.KeyboardKeyCode = Enum.KeyCode.E; gp.HoldDuration = 0.6; gp.MaxActivationDistance = 13
+		gp.RequiresLineOfSight = false; gp.Parent = gate
+		table.insert(gatePrompts, { prompt = gp, area = nxt })
+		lamp(gx - 3.4, 0, -10.5)
+		lamp(gx - 3.4, 0, 10.5)
+		-- W4 zone-arrival dressing (eye critique: flat dark path centre past
+		-- the gate): warm stepping stones + lantern posts (neon only, NO new
+		-- PointLight) + fern/mushroom clusters, all off the walk lane.
+		for i = 0, 5 do
+			cyl(world, "ArrivalStone", 0.32, 3.4 - (i % 2) * 0.7,
+				Vector3.new(gx + 4 + i * 3.4, 0.62, (i % 2 == 0) and -0.9 or 0.9),
+				Color3.fromRGB(196, 176, 148), Enum.Material.Slate, false)
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			for _, dx in ipairs({ 5, 15 }) do
+				cyl(world, "ArrivalLanternPost", 4.4, 0.44,
+					Vector3.new(gx + dx, 2.4, side * 6.4), WOOD_DARK, Enum.Material.Wood, false)
+				ball(world, "ArrivalLantern", Vector3.new(0.95, 1.15, 0.95),
+					Vector3.new(gx + dx, 5.1, side * 6.4),
+					(nxt.id == "redwood") and Color3.fromRGB(255, 170, 110)
+					or Color3.fromRGB(255, 214, 130), Enum.Material.Neon, false, 0.1)
+			end
+			wedge(world, "ArrivalFern", Vector3.new(3.0, 2.4, 3.0),
+				Vector3.new(gx + 9, 1.2, side * 8.6), Color3.fromRGB(62, 140, 76),
+				Enum.Material.Grass, false, Vector3.new(0, side * 30, 0))
+			ball(world, "ArrivalFernTop", Vector3.new(2.0, 1.3, 2.0),
+				Vector3.new(gx + 9, 2.5, side * 8.6), Color3.fromRGB(84, 162, 88),
+				Enum.Material.Grass, false)
+			cyl(world, "ArrivalMushroomStem", 1.1, 0.55,
+				Vector3.new(gx + 12.5, 0.95, side * 7.4), CREAM, Enum.Material.SmoothPlastic, false)
+			ball(world, "ArrivalMushroomCap", Vector3.new(1.7, 0.95, 1.7),
+				Vector3.new(gx + 12.5, 1.75, side * 7.4),
+				(nxt.id == "redwood") and Color3.fromRGB(196, 84, 60)
+				or Color3.fromRGB(214, 140, 70), Enum.Material.SmoothPlastic, false)
+		end
+	end
+end
+
+
+-- WAVE 5 final detail (eye critique: flat grass foreground from spawn,
+-- flat red mill back wall, flat trunk walls at redwood arrival):
+-- stump seats with log-end rings flanking the spawn branch path,
+-- interior plank strips + hanging saw blades + sawdust piles in the
+-- mill, fallen logs + fern balls flanking the redwood path.
+-- All non-collidable decor, off walk lanes / office doorway.
+do
+	for _, sx in ipairs({ -126.5, -109.5 }) do
+		for _, zz in ipairs({ 13, 19.5, 26 }) do
+			cyl(world, "StumpSeat", 1.7, 2.3, Vector3.new(sx, 0.85, zz),
+				Color3.fromRGB(116, 82, 52), Enum.Material.Wood, false)
+			cyl(world, "StumpTop", 0.22, 2.05, Vector3.new(sx, 1.78, zz),
+				Color3.fromRGB(222, 192, 146), Enum.Material.WoodPlanks, false)
+			cyl(world, "StumpRing", 0.26, 1.15, Vector3.new(sx, 1.8, zz),
+				Color3.fromRGB(178, 140, 92), Enum.Material.Wood, false)
+		end
+	end
+	-- Round 4 iter2: mill side walls were flat red in the inside eye;
+	-- vertical plank strips on both interior side walls.
+	for _, sx in ipairs({ -130.55, -105.45 }) do
+		for i = 0, 5 do
+			part(world, "MillSideStrip", Vector3.new(0.2, 11.4, 0.55),
+				Vector3.new(sx, 6, -31.5 + i * 2.9), WOOD_DARK,
+				Enum.Material.Wood, nil, false)
+		end
+	end
+	for i = -4, 4 do -- mill interior back-wall plank strips (mx=-118, mz=-25)
+		part(world, "MillWallStrip", Vector3.new(0.55, 11.4, 0.2),
+			Vector3.new(-118 + i * 2.9, 6, -33.02), WOOD_DARK,
+			Enum.Material.Wood, nil, false)
+	end
+	for _, bx in ipairs({ -124.5, -118, -111.5 }) do
+		cyl(world, "HangingSawBlade", 0.22, 3.1, Vector3.new(bx, 8.6, -32.85),
+			Color3.fromRGB(196, 202, 210), Enum.Material.Metal, false,
+			Vector3.new(0, 90, 0))
+		cyl(world, "SawBladeHub", 0.4, 0.8, Vector3.new(bx, 8.6, -32.8),
+			Color3.fromRGB(90, 70, 48), Enum.Material.Wood, false,
+			Vector3.new(0, 90, 0))
+	end
+	for _, px in ipairs({ -123, -113 }) do
+		ball(world, "SawdustPile", Vector3.new(4.2, 1.15, 3.4),
+			Vector3.new(px, 0.55, -21.5), Color3.fromRGB(232, 206, 156),
+			Enum.Material.Sand, false)
+	end
+	-- Round 4: spawn branch path read as flat grass with stumps; stone
+	-- edging + worn dirt centre strip give the path a surface.
+	for i = 0, 7 do
+		for _, sx in ipairs({ -122.3, -113.7 }) do
+			ball(world, "SpawnPathStone", Vector3.new(1.15, 0.62, 1.5),
+				Vector3.new(sx + (i % 2) * 0.35, 0.32, 7 + i * 3.1),
+				i % 2 == 0 and Color3.fromRGB(146, 140, 130) or Color3.fromRGB(122, 116, 106),
+				Enum.Material.Slate, false)
+		end
+		part(world, "SpawnPathWorn", Vector3.new(5.6, 0.1, 2.7),
+			Vector3.new(-118, 0.14, 7 + i * 3.1),
+			i % 2 == 0 and Color3.fromRGB(150, 122, 88) or Color3.fromRGB(138, 112, 80),
+			Enum.Material.Ground, nil, false)
+	end
+	for _, sz in ipairs({ -7.6, 7.6 }) do -- redwood arrival fallen logs
+		cyl(world, "FallenLog", 10.5, 1.7, Vector3.new(124, 0.9, sz),
+			Color3.fromRGB(128, 78, 50), Enum.Material.Wood, false,
+			Vector3.new(0, 0, 0))
+		for _, ex in ipairs({ 118.9, 129.1 }) do
+			cyl(world, "FallenLogEnd", 0.3, 1.5, Vector3.new(ex, 0.9, sz),
+				Color3.fromRGB(224, 194, 148), Enum.Material.WoodPlanks, false,
+				Vector3.new(0, 0, 0))
+		end
+		for i = 0, 2 do
+			ball(world, "ArrivalFernBall", Vector3.new(2.3, 1.5, 2.3),
+				Vector3.new(119 + i * 5.5, 0.8, sz + (sz < 0 and -1.8 or 1.8)),
+				Color3.fromRGB(58, 136, 72), Enum.Material.Grass, false)
+		end
+	end
+end
+
+-- bonus grove marker (moved by server; x2 log value in that area)
+local bonusRing = cyl(world, "BonusRing", 0.4, 17, Vector3.new(-50, 0.75, 20),
+	Color3.fromRGB(255, 215, 70), Enum.Material.Neon)
+bonusRing.Transparency = 0.45
+bonusRing.CanQuery = false
+local bonusBeam = cyl(world, "BonusBeam", 48, 2.2, Vector3.new(-50, 24, 20),
+	Color3.fromRGB(255, 225, 120), Enum.Material.Neon)
+bonusBeam.Transparency = 0.85
+bonusBeam.CanQuery = false
+local bonusLabel = billboard(bonusRing, "BONUS x2 AREA\nPine Forest", 10, 320)
+
+---------------------------------------------------------------- NPC lumberjacks + deer
+local function propTree(x, z, scale)
+	local s = scale or 1
+	local model = Instance.new("Model")
+	model.Name = "PropTree"
+	model.Parent = world
+	cyl(model, "PropTrunk", 10 * s, 2.3 * s, Vector3.new(x, 5 * s, z), Color3.fromRGB(96, 63, 39), Enum.Material.Wood, true)
+	for i, layer in ipairs({ { 10.5, 6.2 }, { 8.4, 8.6 }, { 6.0, 10.9 } }) do
+		cyl(model, "PropCanopy", 3.0 * s, layer[1] * s, Vector3.new(x, layer[2] * s, z),
+			shade(Color3.fromRGB(46, 112, 56), 0.92 + i * 0.09), Enum.Material.Grass)
+	end
+	return model
+end
+local jack1 = makeNPC("Big Bruno", Vector3.new(-72, 0.4, 17.5), -90,
+	Color3.fromRGB(196, 62, 54), Color3.fromRGB(70, 80, 104), Color3.fromRGB(232, 186, 150),
+	Color3.fromRGB(60, 64, 74), "beanie")
+jack1.role = "chop"
+jack1.phrase = "Bruno: Gold centre, every time!"
+propTree(-75.5, 17.5, 0.95)
+npcAxe(jack1)
+table.insert(anim.npcs, jack1)
+local jack2 = makeNPC("Oakwood Olga", Vector3.new(34, 0.4, -19.5), 90,
+	Color3.fromRGB(70, 140, 90), Color3.fromRGB(96, 74, 52), Color3.fromRGB(196, 140, 105),
+	Color3.fromRGB(240, 190, 70), "cap")
+jack2.role = "chop"
+jack2.phrase = "Olga: Slice before you sell, +20%"
+propTree(30.5, -19.5, 1.15)
+npcAxe(jack2)
+table.insert(anim.npcs, jack2)
+local foreman = makeNPC("Foreman Fred", Vector3.new(-108, 0.4, 8.5), 180,
+	Color3.fromRGB(240, 170, 60), Color3.fromRGB(60, 66, 84), Color3.fromRGB(238, 196, 160),
+	Color3.fromRGB(250, 220, 90), "cap")
+foreman.role = "wave"
+foreman.phrase = "Fred: Sell on the pad, slice first!"
+table.insert(anim.npcs, foreman)
+
+-- Wave 2 NPC layer 2: personality lines rotate near players; pair chatter
+-- alternates on a shared clock (Fred/Yara in the yard, Bruno/Olga by radio
+-- call across the groves - they shout, it's a lumber camp).
+do
+	local byName = {}
+	for _, rig in ipairs(anim.npcs) do byName[rig.baseName] = rig end
+	local lines = {
+		["Millwright Mo"] = { "Mo: Mind the carriage - slice before you sell!", "Mo: Office ledger's never wrong. I am, sometimes.", "Mo: Blade sings when the slice is straight" },
+		["Big Bruno"] = { "Bruno: Gold centre, every time!", "Bruno: Pine fears me. Oak respects me.", "Bruno: Streaks make the needle faster, eh?" },
+		["Oakwood Olga"] = { "Olga: Slice before you sell, +20%", "Olga: Olga counts rings. Olga knows.", "Olga: Redwood next, if your axe is ready" },
+		["Foreman Fred"] = { "Fred: Sell on the pad, slice first!", "Fred: Yard's east, racks are labelled", "Fred: Full carry? Sell, don't hoard", "Fred: Log truck's parked on the road - decoration, not for driving" },
+		["Yard Hand Yara"] = { "Yara: Drying racks are full today!", "Yara: Pine left, oak right - mind the tags", "Yara: Firewood wall's my masterpiece" },
+	}
+	for name, phrases in pairs(lines) do
+		if byName[name] then byName[name].phrases = phrases end
+	end
+	local function pairChatter(aName, bName, script)
+		local a, b = byName[aName], byName[bName]
+		if a and b then
+			a.chatter, a.chatterSide = script, 0
+			b.chatter, b.chatterSide = script, 1
+		end
+	end
+	pairChatter("Foreman Fred", "Yard Hand Yara", {
+		"Fred: Yara, pine rack ready?", "Yara: Drying since dawn, Fred!",
+		"Fred: And the firewood?", "Yara: Stacked and counted!" })
+	pairChatter("Big Bruno", "Oakwood Olga", {
+		"Bruno: Olga! Crit streak, five!", "Olga: Olga had six yesterday.",
+		"Bruno: ...The needle got faster!", "Olga: It does that. Keep up." })
+end
+
+local function makeDeer(x, z, home)
+	local model = Instance.new("Model")
+	model.Name = "Deer"
+	model.Parent = npcFolder
+	local brown = Color3.fromRGB(168, 118, 78)
+	local light = Color3.fromRGB(214, 178, 138)
+	local deer = { model = model, pos = Vector3.new(x, 0, z), home = home, yaw = rng:NextNumber(0, 6.28),
+		target = nil, waitUntil = 0, parts = {}, legs = {} }
+	local function dp(name, size, off, color, shape)
+		local p = part(model, name, size, Vector3.new(x, 0, z) + off, color, Enum.Material.SmoothPlastic, shape, false)
+		deer.parts[p] = off
+		return p
+	end
+	deer.body = dp("DeerBody", Vector3.new(1.55, 1.7, 3.3), Vector3.new(0, 2.85, 0), brown, Enum.PartType.Ball)
+	dp("DeerBelly", Vector3.new(1.35, 1.3, 2.9), Vector3.new(0, 2.55, 0), light, Enum.PartType.Ball)
+	for i = 1, 5 do
+		dp("DeerSpot", Vector3.new(0.4, 0.3, 0.4),
+			Vector3.new(rng:NextNumber(-0.6, 0.6), 3.55, rng:NextNumber(-1.2, 1.2)), CREAM, Enum.PartType.Ball)
+	end
+	deer.neck = dp("DeerNeck", Vector3.new(0.85, 1.9, 0.95), Vector3.new(0, 4.0, -1.75), brown)
+	deer.head = dp("DeerHead", Vector3.new(0.95, 1.0, 1.5), Vector3.new(0, 5.0, -2.35), brown)
+	dp("DeerSnout", Vector3.new(0.62, 0.62, 0.8), Vector3.new(0, 4.8, -3.25), light)
+	dp("DeerNose", Vector3.new(0.4, 0.36, 0.3), Vector3.new(0, 4.92, -3.7), Color3.fromRGB(44, 36, 34), Enum.PartType.Ball)
+	dp("DeerEarL", Vector3.new(0.28, 0.85, 0.5), Vector3.new(-0.68, 5.55, -2.1), brown)
+	dp("DeerEarR", Vector3.new(0.28, 0.85, 0.5), Vector3.new(0.68, 5.55, -2.1), brown)
+	for _, side in ipairs({ -1, 1 }) do
+		local antler = beam(model, "DeerAntler", Vector3.new(x + side * 0.4, 5.5, z - 2.0),
+			Vector3.new(x + side * 0.95, 7.0, z - 1.55), 0.17, Color3.fromRGB(196, 170, 132), Enum.Material.Wood)
+		deer.parts[antler] = "antler" .. side
+		local tine = beam(model, "DeerAntlerTine", Vector3.new(x + side * 0.72, 6.35, z - 1.75),
+			Vector3.new(x + side * 1.25, 7.15, z - 2.15), 0.13, Color3.fromRGB(196, 170, 132), Enum.Material.Wood)
+		deer.parts[tine] = "tine" .. side
+	end
+	dp("DeerTail", Vector3.new(0.5, 0.95, 0.5), Vector3.new(0, 3.5, 1.8), light)
+	for _, legDef in ipairs({ { -0.52, -1.15 }, { 0.52, -1.15 }, { -0.52, 1.2 }, { 0.52, 1.2 } }) do
+		local leg = dp("DeerLeg", Vector3.new(0.48, 2.3, 0.52), Vector3.new(legDef[1], 1.15, legDef[2]), brown)
+		table.insert(deer.legs, leg)
+	end
+	table.insert(anim.deer, deer)
+	return deer
+end
+do -- hero first-tree base (spruce nearest the tutorial marker): sign, lantern,
+	-- mushroom ring, carved notch board. Static base dressing: tree can fall
+	-- and regrow without leaving floating props.
+	local hx, hz = -75.3, 16.7
+	boardSign(hx - 3.4, 4.4, hz + 3.2, "FIRST TREE\nGold centre = CRIT", -38, 8)
+	lamp(hx + 3.6, 0.4, hz + 2.8)
+	for i = 0, 7 do
+		local ang = i / 8 * math.pi * 2 + 0.4
+		local mx2, mz2 = hx + math.cos(ang) * 3.1, hz + math.sin(ang) * 3.1
+		cyl(world, "HeroMushroomStem", 0.55, 0.34, Vector3.new(mx2, 0.72, mz2),
+			Color3.fromRGB(240, 232, 214), Enum.Material.SmoothPlastic, false)
+		ball(world, "HeroMushroomCap", Vector3.new(0.95, 0.55, 0.95), Vector3.new(mx2, 1.08, mz2),
+			i % 2 == 0 and Color3.fromRGB(214, 84, 62) or Color3.fromRGB(232, 170, 80),
+			Enum.Material.SmoothPlastic, false)
+	end
+	for i = 1, 4 do -- fresh chips scattered where the tutorial swing lands
+		part(world, "HeroChip", Vector3.new(0.9, 0.16, 0.4),
+			Vector3.new(hx - 2.2 + i * 0.7, 0.62, hz - 2.4 + (i % 2) * 0.8),
+			Color3.fromRGB(226, 196, 146), Enum.Material.Wood, nil, false, 0, Vector3.new(0, i * 37, 0))
+	end
+end
+do -- mill yard richness: plank-end grain on stacks, hanging tools, log arch
+	for _, sx in ipairs({ -131, -104 }) do
+		for layer = 0, 4 do
+			part(world, "PlankEndGrain", Vector3.new(0.3, 0.5, 5.2),
+				Vector3.new(sx + 5.6, 0.55 + layer * 0.92, sx == -131 and 12 or 14),
+				Color3.fromRGB(226, 196, 146), Enum.Material.Wood, nil, false)
+		end
+	end
+	beam(world, "ToolRackBar", Vector3.new(-129.5, 5.6, -11.2), Vector3.new(-122.5, 5.6, -11.2), 0.3,
+		WOOD_DARK, Enum.Material.Wood, true)
+	for i = 0, 3 do
+		local tx = -128.6 + i * 1.9
+		beam(world, "HangingTool", Vector3.new(tx, 5.6, -11.2), Vector3.new(tx, 3.9, -11.2), 0.18,
+			Color3.fromRGB(120, 84, 48), Enum.Material.Wood)
+		wedge(world, "HangingToolHead", Vector3.new(0.28, 0.95, 1.15), Vector3.new(tx, 3.65, -11.2),
+			Color3.fromRGB(160, 166, 176), Enum.Material.Metal, false, Vector3.new(0, 90, 0))
+	end
+	for _, side in ipairs({ -1, 1 }) do -- log arch over the sell pad approach
+		cyl(world, "MillArchPost", 11, 1.35, Vector3.new(-118 + side * 12.5, 5.5, 12.5),
+			Color3.fromRGB(110, 76, 46), Enum.Material.Wood, true)
+		cyl(world, "MillArchWrap", 0.5, 1.58, Vector3.new(-118 + side * 12.5, 9.6, 12.5),
+			Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic)
+	end
+	beam(world, "MillArchBeam", Vector3.new(-131, 11.2, 12.5), Vector3.new(-105, 11.2, 12.5), 1.05,
+		Color3.fromRGB(110, 76, 46), Enum.Material.Wood)
+	for i = 0, 8 do
+		ball(world, "MillArchBulb", Vector3.new(0.55, 0.7, 0.55),
+			Vector3.new(-128.5 + i * 2.6, 10.35 - math.sin(i / 8 * math.pi) * 0.8, 12.5),
+			Color3.fromRGB(255, 214, 120), Enum.Material.Neon)
+	end
+end
+makeDeer(-38, 30, Vector3.new(-38, 0, 30))
+makeDeer(72, -32, Vector3.new(72, 0, -32))
+
+
+-- butterflies over the flower patches
+for i = 1, 7 do
+	local bf = { cx = rng:NextNumber(-90, 190), cz = rng:NextNumber(-40, 40),
+		ph = rng:NextNumber(0, 6), speed = rng:NextNumber(0.5, 0.9) }
+	local col = ({ Color3.fromRGB(250, 150, 200), Color3.fromRGB(140, 190, 255),
+		Color3.fromRGB(255, 210, 90), Color3.fromRGB(190, 150, 255) })[1 + (i % 4)]
+	bf.body = part(world, "ButterflyBody", Vector3.new(0.22, 0.22, 0.85), Vector3.new(bf.cx, 3, bf.cz),
+		Color3.fromRGB(52, 44, 40), Enum.Material.SmoothPlastic)
+	bf.wingL = part(world, "ButterflyWing", Vector3.new(1.05, 0.08, 0.8), Vector3.new(bf.cx - 0.6, 3, bf.cz),
+		col, Enum.Material.SmoothPlastic, nil, false, 0.18)
+	bf.wingR = part(world, "ButterflyWing", Vector3.new(1.05, 0.08, 0.8), Vector3.new(bf.cx + 0.6, 3, bf.cz),
+		col, Enum.Material.SmoothPlastic, nil, false, 0.18)
+	for _, p in ipairs({ bf.body, bf.wingL, bf.wingR }) do p.CanQuery = false end
+	table.insert(anim.butterflies, bf)
+end
+-- log cart parked by the sawmill pad
+do
+	local cx, cz, yaw = -104, 6.5, -18
+	local g = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(yaw), 0)
+	local function cp(name, size, off, color, mat, shape, rot)
+		local cf = g * CFrame.new(off) * (rot or CFrame.new())
+		local p = part(world, name, size, cf.Position, color, mat or Enum.Material.Wood, shape, true)
+		p.CFrame = cf
+		return p
+	end
+	cp("CartBed", Vector3.new(7.5, 0.55, 4.4), Vector3.new(0, 2.2, 0), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	cp("CartSideL", Vector3.new(7.5, 1.7, 0.4), Vector3.new(0, 3.2, -2.05), WOOD)
+	cp("CartSideR", Vector3.new(7.5, 1.7, 0.4), Vector3.new(0, 3.2, 2.05), WOOD)
+	cp("CartEnd", Vector3.new(0.4, 1.7, 4.4), Vector3.new(-3.6, 3.2, 0), WOOD)
+	for _, wx in ipairs({ -2.7, 2.7 }) do
+		for _, wz in ipairs({ -2.35, 2.35 }) do
+			cp("CartWheel", Vector3.new(0.5, 2.7, 2.7), Vector3.new(wx, 1.35, wz),
+				Color3.fromRGB(92, 64, 40), Enum.Material.Wood, Enum.PartType.Cylinder, CFrame.Angles(0, math.rad(90), 0))
+			cp("CartHub", Vector3.new(0.7, 0.9, 0.9), Vector3.new(wx, 1.35, wz),
+				Color3.fromRGB(70, 72, 80), Enum.Material.Metal, Enum.PartType.Cylinder, CFrame.Angles(0, math.rad(90), 0))
+		end
+	end
+	local handleA = (g * CFrame.new(3.7, 2.4, -1.5)).Position
+	local handleB = (g * CFrame.new(7.6, 0.7, -1.9)).Position
+	beam(world, "CartHandle", handleA, handleB, 0.34, WOOD_DARK, Enum.Material.Wood, true)
+	local handleC = (g * CFrame.new(3.7, 2.4, 1.5)).Position
+	local handleD = (g * CFrame.new(7.6, 0.7, 1.9)).Position
+	beam(world, "CartHandle", handleC, handleD, 0.34, WOOD_DARK, Enum.Material.Wood, true)
+	for i = 1, 4 do
+		cp("CartLog", Vector3.new(6.6, 1.55, 1.55), Vector3.new(0, 3.35 + (i > 2 and 1.35 or 0), -1.15 + (i % 2) * 2.3),
+			Color3.fromRGB(122, 82, 50), Enum.Material.Wood, Enum.PartType.Cylinder) -- axis X along cart
+	end
+end
+
+-- Round 5 log truck (Jan 1: parked decoration only), on the main road
+-- east of the yard (visible from spawn). Local front = +Z, home yaw
+-- faces east. Anchored parts; no prompts, never driveable.
+do
+	local model = Instance.new("Model")
+	model.Name = "LogTruck"
+	model.Parent = world
+	VEH.model = model
+	local origin = CFrame.new(VEH.pos) * CFrame.Angles(0, VEH.yaw, 0)
+	local CAB = Color3.fromRGB(178, 74, 44) -- sawmill rust-red
+	local CAB_D = Color3.fromRGB(140, 54, 34)
+	local STEEL = Color3.fromRGB(96, 102, 112)
+	local DARK = Color3.fromRGB(38, 40, 46)
+	local GLASS = Color3.fromRGB(150, 205, 225)
+	local function tp(name, size, off, color, mat, shape, kind, center, transp, rot)
+		local cf = origin * CFrame.new(off) * (rot or CFrame.new())
+		local q = part(model, name, size, cf.Position, color, mat or Enum.Material.SmoothPlastic,
+			shape, false, transp or 0)
+		q.CFrame = cf
+		q.CanQuery = false
+		table.insert(VEH.parts, { p = q, localCF = CFrame.new(off) * (rot or CFrame.new()),
+			kind = kind, center = center })
+		return q
+	end
+	-- chassis + flatbed
+	tp("TruckChassis", Vector3.new(5.6, 0.9, 15.6), Vector3.new(0, 1.85, -0.4), DARK, Enum.Material.Metal)
+	tp("TruckBed", Vector3.new(6.4, 0.55, 9.6), Vector3.new(0, 2.55, -3.6), WOOD_LIGHT, Enum.Material.WoodPlanks)
+	for i = 0, 5 do
+		tp("TruckBedPlank", Vector3.new(0.95, 0.16, 9.6), Vector3.new(-2.65 + i * 1.06, 2.9, -3.6),
+			i % 2 == 0 and WOOD_LIGHT or WOOD, Enum.Material.WoodPlanks)
+	end
+	-- stake sides + rear gate
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 0, 4 do
+			tp("TruckStake", Vector3.new(0.34, 3.1, 0.34), Vector3.new(sx * 3.05, 4.3, -7.9 + i * 2.15), WOOD_DARK, Enum.Material.Wood)
+		end
+		tp("TruckStakeRail", Vector3.new(0.3, 0.42, 9.4), Vector3.new(sx * 3.05, 5.75, -3.6), WOOD_DARK, Enum.Material.Wood)
+		tp("TruckStakeRail", Vector3.new(0.3, 0.36, 9.4), Vector3.new(sx * 3.05, 4.35, -3.6), WOOD, Enum.Material.Wood)
+		-- side sign board
+		local board = tp("TruckSign", Vector3.new(0.24, 1.7, 6.4), Vector3.new(sx * 3.28, 3.6, -3.6),
+			Color3.fromRGB(150, 62, 46), Enum.Material.WoodPlanks)
+		sign(board, "TROY'S SAWMILL\nHauling logs daily", sx < 0 and Enum.NormalId.Left or Enum.NormalId.Right)
+	end
+	tp("TruckRearGate", Vector3.new(6.2, 0.42, 0.3), Vector3.new(0, 5.75, -8.35), WOOD_DARK, Enum.Material.Wood)
+	tp("TruckRearGate", Vector3.new(6.2, 0.36, 0.3), Vector3.new(0, 4.35, -8.35), WOOD, Enum.Material.Wood)
+	-- log load: two rows + top log, end rings, bark strips, straps
+	local logRows = { { -1.7, 3.95 }, { 0, 3.95 }, { 1.7, 3.95 }, { -0.85, 5.35 }, { 0.85, 5.35 } }
+	for li, lr in ipairs(logRows) do
+		tp("TruckLog", Vector3.new(1.62, 1.62, 8.9), Vector3.new(lr[1], lr[2], -3.7),
+			Color3.fromRGB(122, 82, 50), Enum.Material.Wood, Enum.PartType.Cylinder, nil, nil, nil,
+			CFrame.Angles(0, math.rad(90), 0))
+		for _, ez in ipairs({ -8.18, 0.78 }) do
+			tp("TruckLogEnd", Vector3.new(1.45, 1.45, 0.16), Vector3.new(lr[1], lr[2], ez),
+				Color3.fromRGB(222, 192, 148), Enum.Material.Wood, Enum.PartType.Cylinder, nil, nil, nil,
+				CFrame.Angles(0, math.rad(90), 0))
+			tp("TruckLogRing", Vector3.new(0.9, 0.9, 0.2), Vector3.new(lr[1], lr[2], ez),
+				Color3.fromRGB(196, 158, 110), Enum.Material.Wood, Enum.PartType.Cylinder, nil, nil, nil,
+				CFrame.Angles(0, math.rad(90), 0))
+		end
+		tp("TruckLogBark", Vector3.new(0.5, 0.24, 8.9), Vector3.new(lr[1], lr[2] + 0.78, -3.7),
+			Color3.fromRGB(96, 64, 40), Enum.Material.Wood)
+	end
+	for _, sz in ipairs({ -6.8, -0.6 }) do
+		tp("TruckStrap", Vector3.new(6.7, 0.22, 0.5), Vector3.new(0, 6.28, sz), DARK, Enum.Material.Fabric)
+		for _, sx in ipairs({ -1, 1 }) do
+			tp("TruckStrapSide", Vector3.new(0.22, 3.6, 0.5), Vector3.new(sx * 3.3, 4.5, sz), DARK, Enum.Material.Fabric)
+		end
+	end
+	-- cab
+	tp("TruckCabLower", Vector3.new(6.2, 2.5, 4.6), Vector3.new(0, 3.55, 4.3), CAB, Enum.Material.Metal)
+	tp("TruckCabUpper", Vector3.new(5.9, 2.5, 4.0), Vector3.new(0, 6.0, 4.0), CAB, Enum.Material.Metal)
+	tp("TruckRoof", Vector3.new(6.3, 0.5, 4.4), Vector3.new(0, 7.45, 4.0), CAB_D, Enum.Material.Metal)
+	tp("TruckHood", Vector3.new(5.7, 1.7, 2.6), Vector3.new(0, 4.15, 7.6), CAB, Enum.Material.Metal)
+	tp("TruckHoodTop", Vector3.new(4.6, 0.4, 2.3), Vector3.new(0, 5.15, 7.6), CAB_D, Enum.Material.Metal)
+	tp("TruckGrille", Vector3.new(4.4, 1.9, 0.35), Vector3.new(0, 3.7, 8.95), STEEL, Enum.Material.Metal)
+	for i = 0, 4 do
+		tp("TruckGrilleBar", Vector3.new(0.34, 1.7, 0.2), Vector3.new(-1.6 + i * 0.8, 3.7, 9.16), DARK, Enum.Material.Metal)
+	end
+	tp("TruckBumperF", Vector3.new(6.5, 0.85, 0.6), Vector3.new(0, 2.2, 9.1), STEEL, Enum.Material.Metal)
+	tp("TruckBumperR", Vector3.new(6.5, 0.85, 0.6), Vector3.new(0, 2.2, -8.6), STEEL, Enum.Material.Metal)
+	for _, sx in ipairs({ -1, 1 }) do
+		tp("TruckHeadlight", Vector3.new(1.05, 1.05, 0.4), Vector3.new(sx * 2.45, 4.35, 8.95),
+			Color3.fromRGB(255, 240, 180), Enum.Material.Neon, Enum.PartType.Cylinder, nil, nil, nil,
+			CFrame.Angles(0, math.rad(90), 0))
+		tp("TruckTailLight", Vector3.new(0.8, 0.8, 0.35), Vector3.new(sx * 2.6, 3.1, -8.55),
+			Color3.fromRGB(230, 60, 50), Enum.Material.Neon)
+		tp("TruckFender", Vector3.new(1.15, 0.55, 4.1), Vector3.new(sx * 3.0, 3.6, 6.1), CAB_D, Enum.Material.Metal)
+		tp("TruckFenderR", Vector3.new(1.15, 0.55, 4.3), Vector3.new(sx * 3.0, 3.6, -5.4), CAB_D, Enum.Material.Metal)
+		tp("TruckMirrorArm", Vector3.new(1.15, 0.18, 0.18), Vector3.new(sx * 3.45, 6.7, 5.9), DARK, Enum.Material.Metal)
+		tp("TruckMirror", Vector3.new(0.22, 1.25, 0.85), Vector3.new(sx * 4.0, 6.45, 5.9),
+			Color3.fromRGB(200, 225, 240), Enum.Material.Metal)
+		tp("TruckDoorLine", Vector3.new(0.14, 4.3, 0.18), Vector3.new(sx * 3.12, 5.1, 5.95), CAB_D, Enum.Material.Metal)
+		tp("TruckDoorHandle", Vector3.new(0.2, 0.24, 0.95), Vector3.new(sx * 3.18, 5.35, 3.1), STEEL, Enum.Material.Metal)
+		tp("TruckStep", Vector3.new(1.0, 0.32, 2.6), Vector3.new(sx * 3.45, 1.55, 4.2), STEEL, Enum.Material.Metal)
+		tp("TruckStep", Vector3.new(1.0, 0.32, 2.6), Vector3.new(sx * 3.3, 2.35, 4.2), STEEL, Enum.Material.Metal)
+		tp("TruckMudflap", Vector3.new(1.25, 1.7, 0.22), Vector3.new(sx * 2.95, 1.15, -7.35), DARK, Enum.Material.Fabric)
+	end
+	-- glass + interior (driver seat local -X = north side at home yaw)
+	tp("TruckWindshield", Vector3.new(5.3, 2.15, 0.28), Vector3.new(0, 6.15, 6.05), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32,
+		CFrame.Angles(math.rad(-10), 0, 0))
+	tp("TruckRearGlass", Vector3.new(4.6, 1.7, 0.25), Vector3.new(0, 6.25, 1.95), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32)
+	for _, sx in ipairs({ -1, 1 }) do
+		tp("TruckSideGlass", Vector3.new(0.25, 1.9, 3.3), Vector3.new(sx * 2.97, 6.2, 4.1), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32)
+		tp("TruckSeat", Vector3.new(2.1, 0.7, 2.1), Vector3.new(sx * 1.45, 4.35, 3.2),
+			Color3.fromRGB(84, 96, 70), Enum.Material.Fabric)
+		tp("TruckSeatBack", Vector3.new(2.1, 2.5, 0.6), Vector3.new(sx * 1.45, 5.7, 2.25),
+			Color3.fromRGB(84, 96, 70), Enum.Material.Fabric)
+	end
+	tp("TruckDash", Vector3.new(5.4, 0.9, 1.1), Vector3.new(0, 5.15, 5.45), DARK, Enum.Material.SmoothPlastic)
+	for i = 0, 2 do
+		tp("TruckGauge", Vector3.new(0.62, 0.62, 0.2), Vector3.new(-2.0 + i * 0.95, 5.35, 4.85),
+			Color3.fromRGB(240, 246, 250), Enum.Material.Neon, Enum.PartType.Cylinder, nil, nil, nil,
+			CFrame.Angles(0, math.rad(90), 0))
+	end
+	-- steering wheel (spins with steer)
+	local wheelC = Vector3.new(-1.45, 5.55, 4.75)
+	tp("TruckWheelRim", Vector3.new(0.22, 1.85, 1.85), wheelC, DARK, Enum.Material.SmoothPlastic,
+		Enum.PartType.Cylinder, "swheel", wheelC, nil, CFrame.Angles(0, math.rad(90), 0))
+	tp("TruckWheelSpoke", Vector3.new(0.18, 1.7, 0.3), wheelC, STEEL, Enum.Material.Metal, nil, "swheel", wheelC)
+	tp("TruckWheelSpoke", Vector3.new(0.18, 0.3, 1.7), wheelC, STEEL, Enum.Material.Metal, nil, "swheel", wheelC)
+	tp("TruckWheelHub", Vector3.new(0.4, 0.55, 0.55), wheelC, CAB_D, Enum.Material.Metal,
+		Enum.PartType.Cylinder, "swheel", wheelC, nil, CFrame.Angles(0, math.rad(90), 0))
+	tp("TruckColumn", Vector3.new(0.32, 0.32, 1.3), Vector3.new(-1.45, 5.25, 5.25), DARK, Enum.Material.Metal)
+	-- exhaust stack + beacon + fuel tank + plate
+	tp("TruckStack", Vector3.new(0.62, 5.6, 0.62), Vector3.new(3.05, 6.4, 1.7), STEEL, Enum.Material.Metal,
+		Enum.PartType.Cylinder, nil, nil, nil, CFrame.Angles(0, 0, math.rad(90)))
+	tp("TruckStackCap", Vector3.new(0.85, 0.4, 0.85), Vector3.new(3.05, 9.3, 1.7), DARK, Enum.Material.Metal,
+		Enum.PartType.Cylinder, nil, nil, nil, CFrame.Angles(0, 0, math.rad(90)))
+	tp("TruckBeaconBase", Vector3.new(0.95, 0.35, 0.95), Vector3.new(0, 7.85, 4.0), DARK, Enum.Material.Metal)
+	tp("TruckBeacon", Vector3.new(0.8, 0.75, 0.8), Vector3.new(0, 8.35, 4.0),
+		Color3.fromRGB(255, 170, 40), Enum.Material.Neon, Enum.PartType.Ball, "beacon")
+	tp("TruckTank", Vector3.new(1.7, 1.7, 4.6), Vector3.new(-3.0, 2.0, 0.4), STEEL, Enum.Material.Metal,
+		Enum.PartType.Cylinder, nil, nil, nil, CFrame.Angles(0, math.rad(90), 0))
+	local plate = tp("TruckPlate", Vector3.new(2.2, 0.85, 0.18), Vector3.new(0, 2.25, -8.95),
+		CREAM, Enum.Material.SmoothPlastic)
+	sign(plate, "LOG-1", Enum.NormalId.Back)
+	-- wheels (spin + front steer): cylinder axis X
+	for _, w in ipairs({ { -2.95, 6.1, true }, { 2.95, 6.1, true },
+		{ -2.95, -4.3, false }, { 2.95, -4.3, false },
+		{ -2.95, -6.6, false }, { 2.95, -6.6, false } }) do
+		local c = Vector3.new(w[1], 1.62, w[2])
+		local kind = w[3] and "fwheel" or "rwheel"
+		tp("TruckTire", Vector3.new(1.15, 3.25, 3.25), c, DARK, Enum.Material.SmoothPlastic,
+			Enum.PartType.Cylinder, kind, c)
+		tp("TruckHub", Vector3.new(1.3, 1.5, 1.5), c, STEEL, Enum.Material.Metal,
+			Enum.PartType.Cylinder, kind, c)
+		for i = 0, 4 do
+			local a = i / 5 * math.pi * 2
+			tp("TruckLug", Vector3.new(1.36, 0.34, 0.34),
+				c + Vector3.new(0, math.sin(a) * 0.52, math.cos(a) * 0.52),
+				DARK, Enum.Material.Metal, nil, kind, c)
+		end
+		tp("TruckTread", Vector3.new(1.22, 0.5, 1.1), c + Vector3.new(0, 1.55, 0),
+			Color3.fromRGB(52, 54, 60), Enum.Material.SmoothPlastic, nil, kind, c)
+	end
+	-- Round 6 cab interior + livery wave: passenger cushion/headrest,
+	-- dash radio/vents, sun visors, door cards, gear lever, livery
+	-- band + roof marker strip (all ride VEH.parts, non-collidable).
+	for _, sx in ipairs({ -1, 1 }) do
+		tp("TruckSeatCushion", Vector3.new(2.0, 0.34, 2.0), Vector3.new(sx * 1.45, 4.85, 3.2),
+			sx < 0 and Color3.fromRGB(96, 110, 80) or Color3.fromRGB(150, 90, 50), Enum.Material.Fabric)
+		tp("TruckHeadrest", Vector3.new(1.25, 0.95, 0.42), Vector3.new(sx * 1.45, 7.05, 2.2),
+			Color3.fromRGB(84, 96, 70), Enum.Material.Fabric)
+		tp("TruckSunVisor", Vector3.new(2.2, 0.16, 1.05), Vector3.new(sx * 1.45, 7.05, 5.55),
+			CREAM, Enum.Material.Fabric, nil, nil, nil, nil, CFrame.Angles(math.rad(-24), 0, 0))
+		tp("TruckDoorCard", Vector3.new(0.16, 1.9, 3.4), Vector3.new(sx * 2.82, 4.9, 4.1),
+			Color3.fromRGB(110, 78, 52), Enum.Material.Fabric)
+		tp("TruckLiveryBand", Vector3.new(0.16, 0.4, 4.6), Vector3.new(sx * 3.14, 4.72, 4.3),
+			Color3.fromRGB(240, 170, 60), Enum.Material.Metal)
+	end
+	tp("TruckRadio", Vector3.new(1.5, 0.85, 0.4), Vector3.new(0.55, 5.3, 4.82), DARK, Enum.Material.SmoothPlastic)
+	tp("TruckRadioDial", Vector3.new(0.36, 0.36, 0.36), Vector3.new(0.2, 5.3, 4.58), STEEL, Enum.Material.Metal, Enum.PartType.Ball)
+	tp("TruckRadioLight", Vector3.new(0.2, 0.2, 0.2), Vector3.new(0.95, 5.48, 4.58),
+		Color3.fromRGB(120, 255, 170), Enum.Material.Neon, Enum.PartType.Ball)
+	for i = 0, 2 do
+		tp("TruckDashVent", Vector3.new(0.85, 0.2, 0.18), Vector3.new(-1.9 + i * 1.9, 5.72, 4.86), STEEL, Enum.Material.Metal)
+	end
+	tp("TruckGearLever", Vector3.new(0.2, 1.35, 0.2), Vector3.new(0, 4.55, 3.9), STEEL, Enum.Material.Metal,
+		nil, nil, nil, nil, CFrame.Angles(math.rad(-18), 0, 0))
+	tp("TruckGearKnob", Vector3.new(0.46, 0.46, 0.46), Vector3.new(0, 5.28, 3.68),
+		Color3.fromRGB(140, 54, 34), Enum.Material.Wood, Enum.PartType.Ball)
+	for i = 0, 4 do
+		tp("TruckRoofMarker", Vector3.new(0.42, 0.3, 0.3), Vector3.new(-2.2 + i * 1.1, 7.82, 6.05),
+			Color3.fromRGB(255, 170, 60), Enum.Material.Neon, Enum.PartType.Ball)
+	end
+	-- Jan 1: no cab-door Drive prompts -- parked decoration only.
+	-- detail iter2 (render critique: slab windshield, flat cab sides)
+	for _, sx in ipairs({ -1, 0, 1 }) do
+		tp("TruckShieldPost", Vector3.new(0.34, 2.3, 0.34), Vector3.new(sx * 2.62, 6.15, 6.08), CAB_D, Enum.Material.Metal, nil, nil, nil, nil, CFrame.Angles(math.rad(-10), 0, 0))
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		tp("TruckCabStripe", Vector3.new(0.16, 0.62, 4.6), Vector3.new(sx * 3.12, 4.15, 4.3), CREAM, Enum.Material.Metal)
+		tp("TruckMudStrip", Vector3.new(0.16, 0.85, 4.6), Vector3.new(sx * 3.12, 2.75, 4.3), Color3.fromRGB(92, 70, 48), Enum.Material.SmoothPlastic)
+		tp("TruckToolbox", Vector3.new(0.9, 1.5, 3.4), Vector3.new(sx * 3.15, 2.6, -1.2), STEEL, Enum.Material.Metal)
+	end
+	for i = 0, 4 do
+		tp("TruckRoofMarker", Vector3.new(0.5, 0.34, 0.34), Vector3.new(-1.9 + i * 0.95, 7.82, 5.9), Color3.fromRGB(255, 170, 40), Enum.Material.Neon)
+	end
+	for i = 0, 3 do
+		tp("TruckLadderRung", Vector3.new(1.7, 0.22, 0.22), Vector3.new(-2.2, 2.6 + i * 0.95, -8.72), STEEL, Enum.Material.Metal)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		tp("TruckLadderRail", Vector3.new(0.22, 3.6, 0.22), Vector3.new(-2.2 + sx * 0.85, 4.0, -8.72), STEEL, Enum.Material.Metal)
+	end
+	tp("TruckSpare", Vector3.new(2.9, 2.9, 1.0), Vector3.new(1.9, 2.9, -8.55), DARK, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, nil, nil, CFrame.Angles(0, math.rad(90), 0))
+	tp("TruckSpareHub", Vector3.new(1.3, 1.3, 1.15), Vector3.new(1.9, 2.9, -8.55), STEEL, Enum.Material.Metal, Enum.PartType.Cylinder, nil, nil, nil, CFrame.Angles(0, math.rad(90), 0))
+	-- road dressing at the home spot: cones + sign (off the road surface)
+	for _, cpos in ipairs({ { -93, 6.4 }, { -71, 6.4 }, { -93, -6.4 }, { -71, -6.4 } }) do
+		local cone = part(world, "TruckCone", Vector3.new(1.15, 1.9, 1.15), Vector3.new(cpos[1], 1.15, cpos[2]),
+			Color3.fromRGB(240, 120, 40), Enum.Material.SmoothPlastic, nil, false)
+		cone.CanQuery = false
+		local band = part(world, "TruckConeBand", Vector3.new(0.92, 0.42, 0.92), Vector3.new(cpos[1], 1.25, cpos[2]),
+			CREAM, Enum.Material.SmoothPlastic, nil, false)
+		band.CanQuery = false
+		local base = part(world, "TruckConeBase", Vector3.new(1.6, 0.24, 1.6), Vector3.new(cpos[1], 0.32, cpos[2]),
+			Color3.fromRGB(200, 96, 32), Enum.Material.SmoothPlastic, nil, false)
+		base.CanQuery = false
+	end
+	boardSign(-97, 3.6, 11.5, "LOG TRUCK\nParked here - decoration only", 180, 9)
+	for i, bx in ipairs({ -103.5, -101.8 }) do
+		cyl(world, "FuelBarrel", 2.7, 1.85, Vector3.new(bx, 1.55, 12.5),
+			i == 1 and Color3.fromRGB(150, 62, 46) or Color3.fromRGB(70, 110, 150), Enum.Material.Metal, true)
+		cyl(world, "FuelBarrelBand", 0.35, 1.95, Vector3.new(bx, 2.2, 12.5), DARK, Enum.Material.Metal, false)
+	end
+	for i = 0, 2 do
+		cyl(world, "TireStack", 0.95, 2.7, Vector3.new(-91.5, 0.75 + i * 0.98, 12.8), DARK, Enum.Material.SmoothPlastic, true)
+	end
+end
+-- beehive hanging in Oak Grove + owl watching Pine Forest
+local owlHead, owlBaseHead
+do
+	local hx, hz = 44, 24
+	beam(world, "HiveBranch", Vector3.new(hx - 4.5, 10.5, hz), Vector3.new(hx + 3.5, 11.6, hz), 0.75,
+		Color3.fromRGB(82, 54, 34), Enum.Material.Wood, true)
+	beam(world, "HiveCord", Vector3.new(hx, 11.2, hz), Vector3.new(hx, 9.4, hz), 0.14,
+		Color3.fromRGB(70, 58, 44), Enum.Material.SmoothPlastic)
+	for i = 0, 3 do
+		cyl(world, "Beehive", 1.05, 2.7 - math.abs(i - 1.5) * 0.55, Vector3.new(hx, 8.9 - i * 0.95, hz),
+			i % 2 == 0 and Color3.fromRGB(240, 190, 80) or Color3.fromRGB(222, 168, 62), Enum.Material.SmoothPlastic)
+	end
+	ball(world, "HiveHole", Vector3.new(0.7, 0.7, 0.4), Vector3.new(hx, 6.6, hz - 1.05),
+		Color3.fromRGB(70, 52, 30), Enum.Material.SmoothPlastic)
+	local beeAnchor = part(world, "BeeAnchor", Vector3.new(0.4, 0.4, 0.4), Vector3.new(hx, 7.4, hz),
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, nil, false, 1)
+	beeAnchor.CanQuery = false
+	local beeAtt = Instance.new("Attachment")
+	beeAtt.Parent = beeAnchor
+	local bees = Instance.new("ParticleEmitter")
+	bees.Color = ColorSequence.new(Color3.fromRGB(250, 205, 80))
+	bees.Size = NumberSequence.new(0.3)
+	bees.Lifetime = NumberRange.new(1.6, 2.8)
+	bees.Rate = 4
+	bees.Speed = NumberRange.new(2.2, 4.2)
+	bees.SpreadAngle = Vector2.new(180, 180)
+	bees.Parent = beeAtt
+
+	local ox, oz = -60, -26
+	beam(world, "OwlBranch", Vector3.new(ox - 5, 9.2, oz), Vector3.new(ox + 5, 10.1, oz), 0.8,
+		Color3.fromRGB(96, 63, 39), Enum.Material.Wood, true)
+	ball(world, "OwlBody", Vector3.new(1.65, 2.15, 1.45), Vector3.new(ox, 11.15, oz),
+		Color3.fromRGB(140, 108, 78), Enum.Material.SmoothPlastic)
+	ball(world, "OwlBelly", Vector3.new(1.25, 1.65, 0.7), Vector3.new(ox, 10.95, oz - 0.62),
+		Color3.fromRGB(226, 208, 182), Enum.Material.SmoothPlastic)
+	owlHead = ball(world, "OwlHead", Vector3.new(1.55, 1.3, 1.35), Vector3.new(ox, 12.85, oz),
+		Color3.fromRGB(152, 120, 88), Enum.Material.SmoothPlastic)
+	owlBaseHead = owlHead.CFrame
+	for _, side in ipairs({ -1, 1 }) do
+		ball(world, "OwlEyeWhite", Vector3.new(0.52, 0.52, 0.3), Vector3.new(ox + side * 0.38, 12.95, oz - 0.62),
+			CREAM, Enum.Material.SmoothPlastic)
+		ball(world, "OwlEye", Vector3.new(0.26, 0.26, 0.2), Vector3.new(ox + side * 0.38, 12.95, oz - 0.8),
+			Color3.fromRGB(36, 32, 30), Enum.Material.SmoothPlastic)
+		wedge(world, "OwlEar", Vector3.new(0.34, 0.85, 0.34), Vector3.new(ox + side * 0.58, 13.75, oz),
+			Color3.fromRGB(120, 92, 64), Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, side * -16))
+	end
+	wedge(world, "OwlBeak", Vector3.new(0.42, 0.42, 0.55), Vector3.new(ox, 12.55, oz - 0.78),
+		Color3.fromRGB(240, 170, 70), Enum.Material.SmoothPlastic, false, Vector3.new(0, 180, 0))
+end
+
+
+-- campfire rest spot by the mill (flickering flame + smoke + log seats)
+local campFlames = {}
+do
+	local cx, cz = -96, 22
+	cyl(world, "CampfirePit", 0.5, 4.6, Vector3.new(cx, 0.55, cz), Color3.fromRGB(96, 88, 82), Enum.Material.Slate, true)
+	for i = 0, 7 do
+		local ang = i / 8 * math.pi * 2
+		ball(world, "CampfireStone", Vector3.new(1.15, 0.9, 1.15),
+			Vector3.new(cx + math.cos(ang) * 2.35, 0.75, cz + math.sin(ang) * 2.35),
+			Color3.fromRGB(128, 122, 116), Enum.Material.Slate, true)
+	end
+	for i = 0, 2 do
+		local ang = i / 3 * math.pi * 2 + 0.5
+		local log = cyl(world, "CampfireLog", 3.4, 0.85,
+			Vector3.new(cx + math.cos(ang) * 0.7, 0.95, cz + math.sin(ang) * 0.7),
+			Color3.fromRGB(74, 50, 32), Enum.Material.Wood, true)
+		log.CFrame = CFrame.new(log.Position) * CFrame.Angles(math.rad(62), ang, 0)
+	end
+	for i, spec in ipairs({ { 1.7, 2.6, Color3.fromRGB(255, 120, 40) }, { 1.15, 1.9, Color3.fromRGB(255, 176, 60) },
+		{ 0.65, 1.25, Color3.fromRGB(255, 226, 130) } }) do
+		local flame = ball(world, "CampfireFlame", Vector3.new(spec[1], spec[2], spec[1]),
+			Vector3.new(cx, 1.5 + spec[2] * 0.32, cz), spec[3], Enum.Material.Neon, false, 0.22)
+		flame.CanQuery = false
+		table.insert(campFlames, { part = flame, base = flame.CFrame, size = flame.Size, ph = i * 1.7 })
+	end
+	local fireLight = Instance.new("PointLight")
+	fireLight.Color = Color3.fromRGB(255, 160, 80)
+	fireLight.Brightness = 1.6
+	fireLight.Range = 14 -- W4 range trim
+	fireLight.Parent = campFlames[1].part
+	local smokeAnchor = part(world, "CampSmokeAnchor", Vector3.new(0.4, 0.4, 0.4), Vector3.new(cx, 3.6, cz),
+		Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, nil, false, 1)
+	smokeAnchor.CanQuery = false
+	local smokeAtt = Instance.new("Attachment")
+	smokeAtt.Parent = smokeAnchor
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Color = ColorSequence.new(Color3.fromRGB(196, 196, 202))
+	smoke.Transparency = NumberSequence.new(0.55)
+	smoke.Size = NumberSequence.new(1.5)
+	smoke.Lifetime = NumberRange.new(2.2, 3.6)
+	smoke.Rate = 5
+	smoke.Speed = NumberRange.new(2.4, 3.6)
+	smoke.SpreadAngle = Vector2.new(14, 14)
+	smoke.Parent = smokeAtt
+	for i, ang in ipairs({ 0.6, 2.7, 4.8 }) do
+		local seat = cyl(world, "CampSeatLog", 5.2, 1.5,
+			Vector3.new(cx + math.cos(ang) * 5.6, 0.95, cz + math.sin(ang) * 5.6),
+			Color3.fromRGB(122, 82, 50), Enum.Material.Wood, true)
+		seat.CFrame = CFrame.lookAt(seat.Position, seat.Position + Vector3.new(-math.sin(ang), 0, math.cos(ang))) * CFrame.Angles(0, math.rad(90), 0)
+	end
+	-- canvas tent
+	local tx, tz = -100, 46 -- spawn-fix: was -103,31 blocking spawn corridor view
+	wedge(world, "TentSideL", Vector3.new(9, 5.4, 5.2), Vector3.new(tx, 2.7, tz - 2.45),
+		Color3.fromRGB(96, 128, 84), Enum.Material.Fabric, true, Vector3.new(0, 0, 0))
+	wedge(world, "TentSideR", Vector3.new(9, 5.4, 5.2), Vector3.new(tx, 2.7, tz + 2.45),
+		Color3.fromRGB(86, 116, 76), Enum.Material.Fabric, true, Vector3.new(0, 180, 0))
+	beam(world, "TentRidge", Vector3.new(tx - 4.8, 5.55, tz), Vector3.new(tx + 4.8, 5.55, tz), 0.4, WOOD_DARK, Enum.Material.Wood, true)
+	part(world, "TentDoor", Vector3.new(0.35, 3.9, 3.1), Vector3.new(tx - 4.45, 1.95, tz),
+		Color3.fromRGB(52, 68, 48), Enum.Material.Fabric, nil, true)
+end
+
+---------------------------------------------------------------- round 6 detail
+-- Spawn/mill dressing (non-collidable, off lanes): festival + contract
+-- board, bunting string over the spawn plaza edge, log-slice seats.
+do
+	boardSign(-112, 4.4, 33, "AUTUMN / REDWOOD FESTIVAL\nContracts + crew: QUESTS panel", 156, 8.5)
+	for i = 0, 12 do
+		local bx = -128 + i * 2.1
+		local sag = math.sin(i / 12 * math.pi) * 1.3
+		ball(world, "PlazaBunting", Vector3.new(0.66, 0.9, 0.32), Vector3.new(bx, 9.4 - sag, 33),
+			i % 3 == 0 and Color3.fromRGB(216, 118, 52) or (i % 3 == 1 and CREAM or Color3.fromRGB(140, 54, 34)),
+			Enum.Material.Fabric, false)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		cyl(world, "BuntingPole", 9.6, 0.55, Vector3.new(-118 + sx * 13.5, 4.8, 33), WOOD_DARK, Enum.Material.Wood, false)
+		ball(world, "BuntingFinial", Vector3.new(0.85, 0.85, 0.85), Vector3.new(-118 + sx * 13.5, 9.85, 33),
+			Color3.fromRGB(240, 170, 60), Enum.Material.Wood, false)
+		cyl(world, "LogSliceSeat", 1.15, 2.5, Vector3.new(-118 + sx * 7.5, 0.85, 30.5),
+			Color3.fromRGB(222, 192, 148), Enum.Material.Wood, false)
+		cyl(world, "LogSliceRing", 0.24, 1.55, Vector3.new(-118 + sx * 7.5, 1.5, 30.5),
+			Color3.fromRGB(196, 158, 110), Enum.Material.Wood, false)
+	end
+end
+
+
+---------------------------------------------------------------- round 7 detail
+-- Two logged waves, map kept, all non-collidable + off lanes/doorways.
+-- Wave 1: spawn plaza + mill office + Mo/Fred props. Wave 2: hero-tree
+-- verb dressing + yard tags/saw guard stripes.
+do
+	-- W1 spawn: plaza runner stripes + notice board by Fred's lane edge
+	for i = 0, 4 do
+		part(world, "R7RunnerStripe", Vector3.new(2.4, 0.14, 0.55),
+			Vector3.new(-112.5 + i * 0.0, 0.78, 18.5 + i * 2.9),
+			i % 2 == 0 and Color3.fromRGB(196, 96, 52) or CREAM,
+			Enum.Material.Fabric, nil, false)
+	end
+	for i = 0, 3 do
+		ball(world, "R7PlazaPebble", Vector3.new(0.7, 0.42, 0.7),
+			Vector3.new(-126 + i * 5.3, 0.82, 34.8),
+			Color3.fromRGB(168, 162, 150), Enum.Material.Rock, false)
+	end
+	local notice = part(world, "R7NoticeBoard", Vector3.new(4.6, 3.0, 0.35),
+		Vector3.new(-104.5, 3.9, 12.5), Color3.fromRGB(96, 66, 40),
+		Enum.Material.WoodPlanks, nil, false, 0, Vector3.new(0, -24, 0))
+	billboard(notice, "NOTICE BOARD\nCrew roster: QUESTS panel", 0.4, 240)
+	for _, sx in ipairs({ -1, 1 }) do
+		cyl(world, "R7NoticePost", 2.8, 0.42, Vector3.new(-104.5 + sx * 1.8, 1.4, 12.2),
+			WOOD_DARK, Enum.Material.Wood, false)
+	end
+	for i = 0, 2 do
+		part(world, "R7NoticeCard", Vector3.new(0.95, 1.2, 0.1),
+			Vector3.new(-105.6 + i * 1.25, 3.75, 12.95), CREAM,
+			Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, -24, 0))
+	end
+	-- W1 mill office (mx=-118, mz=-25): ledger stack, mug, calendar,
+	-- coat hooks -- office lane/doorway untouched
+	for i = 0, 2 do
+		part(world, "R7LedgerStack", Vector3.new(1.8, 0.24, 1.3),
+			Vector3.new(-129.3, 3.5 + i * 0.27, -30.3),
+			({ Color3.fromRGB(120, 52, 44), Color3.fromRGB(70, 110, 90),
+				Color3.fromRGB(90, 90, 140) })[i + 1],
+			Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, i * 9 - 8, 0))
+	end
+	cyl(world, "R7OfficeMug", 0.8, 0.68, Vector3.new(-125.6, 3.75, -28.6),
+		Color3.fromRGB(196, 96, 52), Enum.Material.SmoothPlastic, false)
+	beam(world, "R7OfficeMugHandle", Vector3.new(-125.25, 3.95, -28.6),
+		Vector3.new(-125.25, 3.55, -28.6), 0.1,
+		Color3.fromRGB(196, 96, 52), Enum.Material.SmoothPlastic, false)
+	part(world, "R7Calendar", Vector3.new(0.12, 2.6, 2.0),
+		Vector3.new(-123.85, 6.6, -29.5), CREAM, Enum.Material.SmoothPlastic, nil, false)
+	part(world, "R7CalendarHead", Vector3.new(0.14, 0.62, 2.0),
+		Vector3.new(-123.85, 7.65, -29.5), Color3.fromRGB(172, 74, 48),
+		Enum.Material.SmoothPlastic, nil, false)
+	for i = 0, 2 do
+		beam(world, "R7CoatHook", Vector3.new(-123.9, 6.2, -21.5 + i * 1.3),
+			Vector3.new(-123.25, 6.55, -21.5 + i * 1.3), 0.13,
+			Color3.fromRGB(92, 96, 106), Enum.Material.Metal, false)
+	end
+	ball(world, "R7CoatHat", Vector3.new(1.15, 0.55, 1.15),
+		Vector3.new(-123.2, 6.75, -20.2), Color3.fromRGB(150, 104, 58),
+		Enum.Material.Fabric, false)
+	-- W1 Mo prop: wrench + oil can on the sawmill floor edge
+	beam(world, "R7Wrench", Vector3.new(-110.5, 0.95, -29.5),
+		Vector3.new(-109.4, 0.95, -28.7), 0.2,
+		Color3.fromRGB(150, 156, 166), Enum.Material.Metal, false)
+	cyl(world, "R7WrenchHead", 0.24, 0.62, Vector3.new(-109.3, 0.95, -28.6),
+		Color3.fromRGB(150, 156, 166), Enum.Material.Metal, false)
+	cyl(world, "R7OilCan", 1.25, 0.85, Vector3.new(-110.8, 1.35, -27.8),
+		Color3.fromRGB(90, 130, 90), Enum.Material.Metal, false)
+	beam(world, "R7OilSpout", Vector3.new(-110.8, 1.95, -27.8),
+		Vector3.new(-110.35, 2.5, -27.8), 0.13,
+		Color3.fromRGB(92, 96, 106), Enum.Material.Metal, false)
+	-- W2 hero-tree verb dressing (near tutorial pine): measuring tape
+	-- stripes, chip pile, split-log wedges on a chopping stump
+	for i = 0, 4 do
+		part(world, "R7TapeStripe", Vector3.new(0.5, 0.16, 1.15),
+			Vector3.new(-88.5 + i * 1.35, 0.62, 12.2),
+			i % 2 == 0 and Color3.fromRGB(232, 184, 96) or CREAM,
+			Enum.Material.Fabric, nil, false)
+	end
+	for i = 0, 5 do
+		ball(world, "R7ChipPile", Vector3.new(0.85, 0.5, 0.85),
+			Vector3.new(-86.5 + (i % 3) * 0.95, 0.68, 19.8 + math.floor(i / 3) * 0.95),
+			Color3.fromRGB(222, 192, 148), Enum.Material.Wood, false)
+	end
+	cyl(world, "R7ChopStump", 1.7, 2.6, Vector3.new(-90.5, 0.95, 20.5),
+		Color3.fromRGB(172, 134, 90), Enum.Material.Wood, false)
+	cyl(world, "R7ChopStumpTop", 0.26, 2.25, Vector3.new(-90.5, 1.92, 20.5),
+		Color3.fromRGB(226, 196, 148), Enum.Material.Wood, false)
+	for _, sx in ipairs({ -1, 1 }) do
+		wedge(world, "R7SplitLog", Vector3.new(1.5, 0.95, 1.05),
+			Vector3.new(-90.5 + sx * 0.55, 2.5, 20.5),
+			Color3.fromRGB(206, 168, 116), Enum.Material.Wood, false,
+			Vector3.new(0, sx * 22, sx * 16))
+	end
+	-- W2 yard: rack tags + saw-guard hazard stripes (muted amber)
+	for i = 0, 3 do
+		part(world, "R7RackTag", Vector3.new(1.05, 0.7, 0.1),
+			Vector3.new(-100.5, 2.6, 6.5 + i * 3.1), CREAM,
+			Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, 90, 0))
+	end
+	for i = 0, 4 do
+		part(world, "R7GuardStripe", Vector3.new(0.62, 0.5, 0.14),
+			Vector3.new(-113.5 + i * 1.05, 2.2, -13.4),
+			i % 2 == 0 and Color3.fromRGB(226, 158, 70) or Color3.fromRGB(64, 62, 58),
+			Enum.Material.SmoothPlastic, nil, false)
+	end
+end
+
+---------------------------------------------------------------- player data
+local store = nil
+pcall(function() store = DataStoreService:GetDataStore(STORE_NAME) end)
+local dataByPlayer = {}
+local bonusArea = "pine"
+local nextBonusAt = os.clock() + 300
+local goldenTree = nil
+local goldenUntil = 0
+local nextGoldenAt = os.clock() + 150
+local grove = { active = false, nextAt = os.clock() + GROVE_FIRST, endsAt = 0 }
+
+local function defaults()
+	return {
+		coins = 0, level = 1, xp = 0, carry = 0, carryValue = 0, total = 0,
+		upgrades = { axe = 0, capacity = 0, speed = 0, value = 0, luck = 0, mill = 0 },
+		unlocked = { pine = true },
+		lifetime = 0, prestige = 0, prestigeBase = 0, helper = 0, questIdx = 1,
+		achievements = {}, collection = {},
+		counters = { felled = 0, golden = 0, oakFelled = 0, redwoodFelled = 0,
+			soldCoins = 0, unlocks = 0, comboBest = 0, crits = 0, slices = 0 },
+		soundVolume = 70, soundMuted = false, -- round 3 sound hooks
+		-- W3 accessibility/settings parity (persisted, whitelist-sanitized)
+		settings = { particles = true, popups = true, combo = true,
+			reducedFlash = false, bigText = false, detail = "High",
+			-- R8 accessibility (persisted, whitelist-sanitized)
+			reducedMotion = false, colorblindIcons = true,
+			textScale = "Normal", promptKey = "E" }, -- W4 LOD detail (persisted)
+		hints = {}, -- W3 once-only contextual hints already shown
+		lastChop = 0, combo = 0, comboAt = 0, workingUntil = 0, workPos = nil,
+		helperNpc = nil, helperTimer = 0, helperPayouts = 0,
+		saveOk = true, lastSaveAt = 0, lastActionAt = 0, lastWorkAt = -1000,
+		noSave = false, lockBlocked = false,
+		-- Round 5 retention (persisted; prestige keeps all of it)
+		dailyStreak = 0, dailyLastDay = 0, playSeconds = 0,
+		playMilestones = {}, redeemedCodes = {},
+		playFloat = 0, playTickAt = nil, codeLastAt = -100, codeFails = 0,
+		-- round 6 contracts + seasonal (persisted; prestige keeps both)
+		contracts = { day = 0, daily = 0, dailyDone = false,
+			week = 0, weekly = 0, weeklyDone = false },
+		seasonal = { id = "", points = 0, claimed = {} },
+	}
+end
+local function sanitize(raw)
+	local d = defaults()
+	if type(raw) ~= "table" then return d end
+	local function num(v, lo, hi)
+		if type(v) ~= "number" or v ~= v then return lo end
+		return math.clamp(math.floor(v), lo, hi)
+	end
+	d.coins = num(raw.coins, 0, 1000000000)
+	d.level = math.max(1, num(raw.level, 1, 40))
+	d.xp = math.min(num(raw.xp, 0, 1000000000), xpNeed(d.level) - 1)
+	d.total = num(raw.total, 0, 1000000000)
+	d.lifetime = num(raw.lifetime, 0, 1000000000)
+	d.prestige = num(raw.prestige, 0, 50) -- W3 fuzz cap
+	d.prestigeBase = num(raw.prestigeBase, 0, 1000000000)
+	if type(raw.prestigeBase) ~= "number" and d.prestige > 0 then
+		d.prestigeBase = d.lifetime -- migrate pre-round-4 saves
+	end
+	if d.prestigeBase > d.lifetime then d.prestigeBase = d.lifetime end
+	d.helper = num(raw.helper, 0, HELPER_MAX)
+	d.helperRole = (raw.helperRole == "oak" or raw.helperRole == "redwood") and raw.helperRole or "pine"
+	d.questIdx = math.clamp(num(raw.questIdx, 1, #QUESTS + 1), 1, #QUESTS + 1)
+	if type(raw.upgrades) == "table" then
+		for id, u in pairs(UPGRADES) do d.upgrades[id] = num(raw.upgrades[id], 0, u.max) end
+	end
+	if type(raw.unlocked) == "table" then
+		for _, a in ipairs(AREAS) do
+			if raw.unlocked[a.id] then d.unlocked[a.id] = true end
+		end
+	end
+	d.unlocked.pine = true
+	if d.unlocked.redwood then d.unlocked.oak = true end
+	if type(raw.achievements) == "table" then
+		for _, def in ipairs(ACHIEVEMENTS) do
+			if raw.achievements[def.id] == true then d.achievements[def.id] = true end
+		end
+	end
+	if type(raw.collection) == "table" then
+		for _, area in ipairs(AREAS) do
+			for _, variant in ipairs(area.variants) do
+				local c = num(raw.collection[variant.name], 0, 1000000)
+				if c > 0 then d.collection[variant.name] = c end
+			end
+		end
+	end
+	if type(raw.counters) == "table" then
+		for k in pairs(d.counters) do d.counters[k] = num(raw.counters[k], 0, 1000000000) end
+	end
+	-- Round 5 retention: type-check + clamp every field independently;
+	-- a corrupt retention field must not wipe or error the save.
+	d.dailyStreak = num(raw.dailyStreak, 0, 100000)
+	d.dailyLastDay = num(raw.dailyLastDay, 0, 1000000)
+	d.playSeconds = num(raw.playSeconds, 0, 100000000)
+	d.playFloat = d.playSeconds
+	if type(raw.playMilestones) == "table" then
+		for _, m in ipairs(MILESTONES) do
+			if raw.playMilestones[tostring(m.at)] == true then
+				d.playMilestones[tostring(m.at)] = true
+			end
+		end
+	end
+	if type(raw.redeemedCodes) == "table" then
+		for code in pairs(CODES) do
+			if raw.redeemedCodes[code] == true then d.redeemedCodes[code] = true end
+		end
+	end
+	-- round 6: whitelist + clamp; junk fields default, never wipe
+	if type(raw.contracts) == "table" then
+		d.contracts.day = num(raw.contracts.day, 0, 200000)
+		d.contracts.daily = num(raw.contracts.daily, 0, 100000)
+		d.contracts.dailyDone = raw.contracts.dailyDone == true
+		d.contracts.week = num(raw.contracts.week, 0, 100000)
+		d.contracts.weekly = num(raw.contracts.weekly, 0, 1000000)
+		d.contracts.weeklyDone = raw.contracts.weeklyDone == true
+	end
+	if type(raw.seasonal) == "table" then
+		if type(raw.seasonal.id) == "string" and #raw.seasonal.id <= 40 then
+			d.seasonal.id = raw.seasonal.id
+		end
+		d.seasonal.points = num(raw.seasonal.points, 0, 9999)
+		if type(raw.seasonal.claimed) == "table" then
+			for _, tier in ipairs(CONFIG.seasonalTiers) do
+				local key = tostring(tier[1])
+				if raw.seasonal.claimed[key] == true then
+					d.seasonal.claimed[key] = true
+				end
+			end
+		end
+	end
+	if d.counters.unlocks == 0 then
+		d.counters.unlocks = (d.unlocked.oak and 1 or 0) + (d.unlocked.redwood and 1 or 0)
+	end
+	d.soundVolume = num(raw.soundVolume, 0, 100)
+	if type(raw.soundVolume) ~= "number" or raw.soundVolume ~= raw.soundVolume then d.soundVolume = 70 end -- NaN too (W3 fuzz)
+	d.soundMuted = raw.soundMuted == true
+	if type(raw.settings) == "table" then
+		for k in pairs(d.settings) do
+			if type(raw.settings[k]) == "boolean" then d.settings[k] = raw.settings[k] end
+		end
+		local dv = raw.settings.detail -- W4: enum-whitelist, junk -> High
+		d.settings.detail = (dv == "Balanced" or dv == "Low") and dv or "High"
+		-- R8 enum-whitelists: junk -> safe defaults, never wipe the save
+		local tv = raw.settings.textScale
+		d.settings.textScale = (tv == "Large" or tv == "XLarge") and tv or "Normal"
+		local pv = raw.settings.promptKey
+		d.settings.promptKey = (pv == "F" or pv == "G") and pv or "E"
+	end
+	if type(raw.hints) == "table" then
+		for _, k in ipairs({ "slice", "sold" }) do
+			if raw.hints[k] == true then d.hints[k] = true end
+		end
+	end
+	return d
+end
+local toast -- forward declaration (defined below save)
+-- Session locking: claim the save with UpdateAsync so two servers never
+-- write the same player. Transforms never yield.
+local function claimSave(player, sessionId)
+	local outcome, claimed = "error", nil
+	local now = os.time()
+	local ok, err = pcall(function()
+		store:UpdateAsync("u_" .. player.UserId, function(old)
+			if old == nil then
+				claimed = { _v = 0, _ts = now, _lock = { id = sessionId, ts = now } }
+				outcome = "claimed"
+				return claimed
+			end
+			if type(old) ~= "table" then outcome = "corrupt" return nil end
+			local lock = old._lock
+			if type(lock) == "table" and type(lock.id) == "string" and lock.id ~= sessionId
+				and type(lock.ts) == "number" and now - lock.ts <= 300 then
+				outcome = "locked" -- fresh lock held by another server
+				return nil
+			end
+			local copy = {}
+			for k, v in pairs(old) do copy[k] = v end
+			copy._v = type(old._v) == "number" and old._v or 0
+			copy._ts = now
+			copy._lock = { id = sessionId, ts = now }
+			claimed = copy
+			outcome = "claimed"
+			return copy
+		end)
+	end)
+	if not ok then warn("[LumberMill] Save claim failed for", player.Name, err) end
+	return outcome, claimed
+end
+local function releaseClaim(player, d)
+	if not store or not d or not d._sessionId or not d._lockClaimed then return end
+	local sessionId = d._sessionId
+	d._lockClaimed = false
+	local now = os.time()
+	local ok, err = pcall(function()
+		store:UpdateAsync("u_" .. player.UserId, function(old)
+			if type(old) ~= "table" then return nil end
+			local lock = old._lock
+			if type(lock) ~= "table" or lock.id ~= sessionId then return nil end
+			local copy = {}
+			for k, v in pairs(old) do copy[k] = v end
+			copy._v = type(old._v) == "number" and old._v or 0
+			copy._ts = now
+			copy._lock = nil
+			return copy
+		end)
+	end)
+	if not ok then warn("[LumberMill] Lock release failed for", player.Name, err) end
+end
+local function save(player, force, releaseLock)
+	local d = dataByPlayer[player]
+	if not d or not store or not d.saveOk or d.noSave then return end
+	if d.saving then
+		if force then d.saveAgain = true end -- leave save queues, never drops
+		if releaseLock then d.releaseAgain = true end
+		return
+	end
+	if not force and os.clock() - (d.lastSaveAt or 0) < 20 then return end
+	d.saving = true
+	repeat
+		d.saveAgain = false
+		local release = releaseLock or d.releaseAgain
+		releaseLock = false
+		d.releaseAgain = false
+		d.lastSaveAt = os.clock()
+		local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
+		local snapshot = {
+			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
+			upgrades = copy(d.upgrades), unlocked = copy(d.unlocked), lifetime = d.lifetime,
+			prestige = d.prestige, prestigeBase = d.prestigeBase, helper = d.helper, helperRole = d.helperRole, questIdx = d.questIdx,
+			achievements = copy(d.achievements), collection = copy(d.collection), counters = copy(d.counters),
+			dailyStreak = d.dailyStreak, dailyLastDay = d.dailyLastDay,
+			playSeconds = math.floor(d.playFloat or d.playSeconds or 0),
+			playMilestones = copy(d.playMilestones or {}),
+			redeemedCodes = copy(d.redeemedCodes or {}),
+			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+			settings = copy(d.settings), hints = copy(d.hints),
+			contracts = copy(d.contracts),
+			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
+				claimed = copy(d.seasonal.claimed) },
+		}
+		local sessionId = d._sessionId
+		local now = os.time()
+		local outcome = "error"
+		local ok, err = pcall(function()
+			store:UpdateAsync("u_" .. player.UserId, function(old)
+				if old ~= nil and type(old) ~= "table" then
+					outcome = "corrupt" -- never overwrite a corrupt payload
+					return nil
+				end
+				local lock = old and old._lock
+				if sessionId and type(lock) == "table" and type(lock.id) == "string"
+					and lock.id ~= sessionId and type(lock.ts) == "number"
+					and now - lock.ts <= 300 then
+					outcome = "superseded" -- another server owns this save now
+					return nil
+				end
+				snapshot._v = ((old and type(old._v) == "number") and old._v or 0) + 1
+				snapshot._ts = now
+				if sessionId then
+					if release then snapshot._lock = nil else snapshot._lock = { id = sessionId, ts = now } end -- not `release and nil or ...` (and-or trap: never released)
+				else -- Studio (locking skipped): preserve any existing lock
+					snapshot._lock = old and old._lock or nil
+				end
+				outcome = "saved"
+				return snapshot
+			end)
+		end)
+		if not ok then
+			warn("[LumberMill] Save failed for", player.Name, err)
+		elseif outcome == "superseded" or outcome == "corrupt" then
+			d.noSave = true -- stop saving this session
+			warn("[LumberMill] Save aborted (" .. outcome .. ") for", player.Name)
+			if not d.supersededToasted then
+				d.supersededToasted = true
+				toast(player, "Your save is active in another server - progress won't save this session. Rejoin in a few minutes.")
+			end
+		elseif release then
+			d._lockClaimed = false
+		end
+	until not d.saveAgain or d.noSave
+	d.saving = false
+end
+toast = function(player, text) State:FireClient(player, { kind = "toast", text = text }) end
+local function banner(player, text, sub) State:FireClient(player, { kind = "banner", text = text, sub = sub }) end
+local function fx(player, kind, amount, pos)
+	State:FireClient(player, { kind = "fx", fx = kind, amount = amount,
+		x = pos and pos.X or 0, y = pos and pos.Y or 0, z = pos and pos.Z or 0 })
+end
+-- Round 3 NPC reactions: nearest rig within 36 studs cheers/claps briefly.
+local function npcReact(pos, kind, big)
+	if not pos then return end
+	-- W2 timing: nearest reacts after a beat; big moments pull a second
+	-- rig in a half-second later (staggered, not robotic unison).
+	local sorted = {}
+	for _, rig in ipairs(anim.npcs) do
+		local dist = (rig.pos - pos).Magnitude
+		if dist < 36 then table.insert(sorted, { rig = rig, dist = dist }) end
+	end
+	table.sort(sorted, function(a, b) return a.dist < b.dist end)
+	local now = os.clock()
+	if sorted[1] then
+		sorted[1].rig.reactAt = now + 0.22
+		sorted[1].rig.reactUntil = now + 1.95
+		sorted[1].rig.reactKind = kind
+	end
+	if big and sorted[2] then
+		sorted[2].rig.reactAt = now + 0.55
+		sorted[2].rig.reactUntil = now + 2.1
+		sorted[2].rig.reactKind = kind
+	end
+end
+local function speciesCount(d)
+	local n = 0
+	for _ in pairs(d.collection) do n = n + 1 end
+	return n
+end
+local function counterOf(d, kind)
+	if kind == "helper" then return d.helper
+	elseif kind == "prestige" then return d.prestige
+	elseif kind == "lifetime" then return d.lifetime
+	elseif kind == "species" then return speciesCount(d)
+	elseif kind == "level" then return d.level
+	else return d.counters[kind] or 0 end
+end
+local function comboMultOf(d) return 1 + math.min(d.combo or 0, 50) * 0.02 end
+local function hrpOf(player)
+	local ch = player.Character
+	if not ch then return nil end
+	return ch:FindFirstChild("HumanoidRootPart")
+end
+local function nearestTreePos(player, d, areaId)
+	-- marker on a real standing tree (nearest unlocked), not the area centre
+	local root = hrpOf(player)
+	local from = root and root.Position or Vector3.new(-118, 3, 24)
+	local bestPos, bestDist = nil, math.huge
+	for _, tree in ipairs(trees) do
+		if tree.alive and not tree.falling and d.unlocked[tree.area.id]
+			and (areaId == nil or tree.area.id == areaId) then
+			local dx, dz = tree.pos.X - from.X, tree.pos.Z - from.Z
+			local dist = dx * dx + dz * dz
+			if dist < bestDist then bestDist, bestPos = dist, tree.pos + Vector3.new(0, 2, 0) end
+		end
+	end
+	return bestPos, math.sqrt(bestDist)
+end
+local function objectiveOf(player, d)
+	if d.carry >= capOf(d) then
+		return "Full of logs! Drag the LOG slice at the Sawmill, then sell", SELL_POS
+	end
+	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
+	if d.counters.felled == 0 then
+		local pos = nearestTreePos(player, d, "pine")
+		return "Stand by a pine - Left Mouse swing, gold centre = CRIT", pos or Vector3.new(-84, 2, 16)
+	end
+	if goldenTree and goldenTree.alive and d.unlocked[goldenTree.area.id] and d.carry < capOf(d) then
+		return "GOLDEN TREE in " .. goldenTree.area.name .. " - fell it for 10x!", goldenTree.pos + Vector3.new(0, 2, 0)
+	end
+	if d.counters.soldCoins == 0 and d.carry < 9 and d.counters.felled > 0 then
+		-- R7 first-5: 1-8 logs taught nothing before the slice lesson
+		return "Fell " .. (9 - d.carry) .. " more logs, then slice + sell at the Sawmill",
+			nearestTreePos(player, d, "pine") or Vector3.new(-84, 2, 16)
+	end
+	if d.counters.soldCoins == 0 and d.carry >= 9 then
+		return "Head west: drag the LOG slice at the Sawmill (+" .. math.floor(millCapOf(d) * 100 + 0.5) .. "%), then sell", SELL_POS
+	end
+	local upgradeSum = d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck
+	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
+		return "Open SHOP (right) - buy Axe Power or Log Capacity", SELL_POS
+	end
+	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
+		return "Sell a few more logs - first upgrade is 35 coins",
+			nearestTreePos(player, d, "pine") or SELL_POS
+	end
+	if not d.unlocked.oak and d.coins >= AREA_BY_ID.oak.cost then
+		return "Oak Grove affordable! Hold E at its gate (or SHOP)", Vector3.new(2.5, 2, 0)
+	end
+	if d.unlocked.oak and not d.unlocked.redwood and d.coins >= AREA_BY_ID.redwood.cost then
+		return "Redwood Ridge affordable! Hold E at its gate (or SHOP)", Vector3.new(108.5, 2, 0)
+	end
+	if d.carry > 0 and d.carry >= capOf(d) * 0.75 then
+		return "Nearly full - slice + sell at the Sawmill soon", SELL_POS
+	end
+	local best = d.unlocked.redwood and "redwood" or (d.unlocked.oak and "oak" or "pine")
+	if bonusArea ~= best and d.unlocked[bonusArea] then
+		local a = AREA_BY_ID[bonusArea]
+		local pos = nearestTreePos(player, d, bonusArea)
+		return "Bonus x2 in " .. a.name .. " - chop there!", pos or Vector3.new(a.cx, 2, 20)
+	end
+	local a = AREA_BY_ID[best]
+	local pos = nearestTreePos(player, d, best)
+	return "Chop in " .. a.name, pos or Vector3.new(a.cx, 2, 20)
+end
+-- Round 5 retention helpers (server-authoritative; codes never sent out)
+local function todayIndex() return math.floor(os.time() / 86400) end
+local function dailyInfo(d)
+	local today = todayIndex()
+	local canClaim = d.dailyLastDay ~= today
+	local streak = d.dailyStreak
+	if canClaim then
+		streak = (d.dailyLastDay == today - 1) and (d.dailyStreak + 1) or 1
+	end
+	if streak < 1 then streak = 1 end
+	return canClaim, streak, DAILY_REWARDS[((streak - 1) % 7) + 1]
+end
+local function nextMilestone(d)
+	for _, m in ipairs(MILESTONES) do
+		if not d.playMilestones[tostring(m.at)] then return m.at, m.reward end
+	end
+	return nil, nil
+end
+local function bannerAll(text, sub)
+	for player in pairs(dataByPlayer) do banner(player, text, sub) end
+end
+
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = dataByPlayer[player]
+	if not d then return end
+	local unlockedList = {}
+	for id in pairs(d.unlocked) do table.insert(unlockedList, id) end
+	local quest = QUESTS[d.questIdx]
+	local objective, objectivePos = objectiveOf(player, d)
+	local achList = {}
+	for id in pairs(d.achievements) do table.insert(achList, id) end
+	local comboFrac = 0
+	if d.combo > 0 then
+		comboFrac = math.clamp(1 - (os.clock() - d.comboAt) / COMBO_WINDOW, 0, 1)
+	end
+	State:FireClient(player, { kind = "state", data = {
+		coins = d.coins, carry = d.carry, cap = capOf(d), capacity = capOf(d),
+		carryValue = d.carryValue, level = d.level, xp = d.xp, xpNeed = xpNeed(d.level),
+		xpNext = xpNeed(d.level), upgrades = d.upgrades, unlocked = unlockedList,
+		total = d.total, axe = axeOf(d),
+		working = os.clock() < d.workingUntil,
+		workPos = d.workPos and { x = d.workPos.X, y = d.workPos.Y, z = d.workPos.Z } or nil,
+		combo = d.combo, comboMult = comboMultOf(d), comboFrac = comboFrac,
+		toolTier = axeTierOf(d), toolName = AXE_TIERS[axeTierOf(d)].name,
+		quest = quest and { text = quest.text, prog = math.min(counterOf(d, quest.kind), quest.goal),
+			goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
+		achievements = achList, achievementCount = #achList,
+		helper = d.helper, helperCost = helperCost(d.helper), helperRole = d.helperRole or "pine",
+		prestige = d.prestige, prestigeLevel = d.prestige, prestigeMult = prestigeMultOf(d),
+		prestigeNeed = PRESTIGE_COINS, prestigeProgress = math.max(0, d.lifetime - (d.prestigeBase or 0)),
+		bonusArea = bonusArea, bonusMult = 2,
+		eventActive = grove.active, eventName = "Golden Grove Hour",
+		dailyCanClaim = select(1, dailyInfo(d)),
+		dailyStreak = select(2, dailyInfo(d)),
+		dailyReward = select(3, dailyInfo(d)),
+		playSeconds = math.floor(d.playFloat or d.playSeconds or 0),
+		nextMilestoneAt = nextMilestone(d),
+		nextMilestoneReward = select(2, nextMilestone(d)),
+		objective = objective,
+		objectivePos = { x = objectivePos.X, y = objectivePos.Y, z = objectivePos.Z },
+		nearTree = select(2, nearestTreePos(player, d, nil)) <= 13,
+		swingStreak = d.swingStreak or 0,
+		lifetime = d.lifetime, collection = d.collection, collectionTotal = speciesCount(d),
+		soundVolume = d.soundVolume, soundMuted = d.soundMuted, settings = d.settings,
+		vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 truck
+		r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
+		r8 = R8.stateFor and R8.stateFor(player) or nil, -- round 8 trophy summary
+	} })
+	local ls = player:FindFirstChild("leaderstats")
+	if ls then
+		local c = ls:FindFirstChild("Coins")
+		if c then c.Value = math.clamp(d.coins, 0, 2000000000) end
+		local l = ls:FindFirstChild("Level")
+		if l then l.Value = math.clamp(d.level, 0, 2000000000) end
+	end
+end
+	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
+	-- (settings/coop/seasonal/workers/vehicle/...) used to error before
+	-- FireClient, so the client sat on "Waiting for server" with no
+	-- jobs forever. On failure send a minimal jobs/state payload
+	-- (unless a full state landed in the last 30s, so a transient
+	-- error never clobbers a good HUD); next broadcast self-heals.
+	local lastWarnAt, lastOkAt = 0, {}
+	return function(player)
+		local ok, err = pcall(impl, player)
+		if ok then lastOkAt[player] = os.clock(); return end
+		if os.clock() - lastWarnAt > 10 then
+			lastWarnAt = os.clock()
+			warn("[state-safety] Logging sendState failed, minimal state fallback: " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(f

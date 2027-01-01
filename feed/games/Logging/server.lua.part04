@@ -1,0 +1,230 @@
+or3.fromRGB(90,96,110),Enum.Material.Metal,false)
+	end
+	-- G3 autumn maple row along path edge (vibrant, clear of |z|<9 path)
+	for i=0,7 do
+		local x = -62 + i*17; local z = (i%2==0) and 15.5 or -15.5
+		local col = ({Color3.fromRGB(240,120,52),Color3.fromRGB(232,72,58),Color3.fromRGB(250,178,60),Color3.fromRGB(214,92,120)})[1+(i%4)]
+		cyl(g,"GMapleTrunk",6.5,1.25,Vector3.new(x,3.25,z),Color3.fromRGB(110,74,46),Enum.Material.Wood,false)
+		for _,b in ipairs({{-2.4,8.6,0},{2.4,8.9,0.8},{0,9.8,-2.0}}) do
+			beam(g,"GMapleBranch",Vector3.new(x,5.6,z),Vector3.new(x+b[1],b[2],z+b[3]),0.42,Color3.fromRGB(110,74,46),Enum.Material.Wood,false)
+		end
+		ball(g,"GMapleCanopy",Vector3.new(9.5,5.6,9.5),Vector3.new(x,11.4,z),col,Enum.Material.Grass,false)
+		ball(g,"GMapleCanopyTop",Vector3.new(6.8,4.4,6.8),Vector3.new(x+0.8,14.0,z-0.5),col,Enum.Material.Grass,false)
+		for j=1,6 do local a=j*1.05
+			ball(g,"GMapleLeafFall",Vector3.new(0.85,0.28,0.85),Vector3.new(x+math.cos(a)*4.6,0.55,z+math.sin(a)*4.6),col,Enum.Material.Grass,false)
+		end
+	end
+	local n=0; for _,d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n+=1; d.CanCollide=false; d.CanQuery=false end end
+	print(string.format("DEEP-G logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-H detail loops x3 (non-collide, clear of lanes) =====
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepH"; g.Parent = world
+	local INK = Color3.fromRGB(34, 30, 28)
+	-- H1 log flume: raised channel, water, floating logs, trestles
+	do local x, z = 18, 54 -- LOOP4: occupancy audit clear strip z48-64 x16-64
+		for i = 0, 5 do
+			local fx = x + i * 7.5
+			part(g, "HFlumeBed", Vector3.new(7.6, 0.5, 3.6), Vector3.new(fx, 4.6 - i * 0.35, z), WOOD_DARK, Enum.Material.WoodPlanks, nil, false)
+			part(g, "HFlumeWater", Vector3.new(7.6, 0.35, 2.9), Vector3.new(fx, 5.0 - i * 0.35, z), Color3.fromRGB(70, 180, 235), Enum.Material.Glass, nil, false, 0.3)
+			for _, sd in ipairs({ -1, 1 }) do
+				part(g, "HFlumeWall", Vector3.new(7.6, 1.5, 0.45), Vector3.new(fx, 5.3 - i * 0.35, z + sd * 1.8), WOOD, Enum.Material.WoodPlanks, nil, false)
+				beam(g, "HFlumeLeg", Vector3.new(fx - 2.6, 0, z + sd * 2.4), Vector3.new(fx, 4.5 - i * 0.35, z + sd * 1.4), 0.55, WOOD_DARK, Enum.Material.Wood, false)
+			end
+			if i % 2 == 0 then
+				cyl(g, "HFlumeLog", 5.6, 1.5, Vector3.new(fx, 5.45 - i * 0.35, z), Color3.fromRGB(140, 96, 58), Enum.Material.Wood, false, Vector3.new(0, 90, 90))
+				cyl(g, "HFlumeLogEnd", 0.3, 1.3, Vector3.new(fx + 2.85, 5.45 - i * 0.35, z), Color3.fromRGB(232, 205, 160), Enum.Material.Wood, false, Vector3.new(0, 90, 90))
+			end
+		end
+		ball(g, "HFlumeSplash", Vector3.new(4.6, 1.1, 4.6), Vector3.new(x + 42, 1.2, z), Color3.fromRGB(190, 232, 255), Enum.Material.Glass, false, 0.35)
+	end
+	-- H2 picnic set: checkered top, benches, mugs, pie, lantern
+	do local x, z = -96, -36
+		for i = 0, 3 do for j = 0, 1 do
+			part(g, "HPicnicCheck", Vector3.new(1.9, 0.35, 1.9), Vector3.new(x - 2.85 + i * 1.9, 3.05, z - 0.95 + j * 1.9),
+				(i + j) % 2 == 0 and Color3.fromRGB(226, 72, 64) or Color3.fromRGB(255, 248, 235), Enum.Material.Fabric, nil, false)
+		end end
+		part(g, "HPicnicTop", Vector3.new(8.4, 0.4, 4.4), Vector3.new(x, 2.8, z), WOOD_LIGHT, Enum.Material.WoodPlanks, nil, false)
+		for _, sd in ipairs({ -1, 1 }) do
+			part(g, "HPicnicBench", Vector3.new(8.4, 0.4, 1.5), Vector3.new(x, 1.6, z + sd * 3.4), WOOD, Enum.Material.WoodPlanks, nil, false)
+			for _, dx in ipairs({ -3.4, 3.4 }) do
+				beam(g, "HPicnicLeg", Vector3.new(x + dx, 0, z + sd * 4.0), Vector3.new(x + dx * 0.7, 2.8, z), 0.5, WOOD_DARK, Enum.Material.Wood, false)
+			end
+		end
+		cyl(g, "HPicnicPie", 0.7, 2.6, Vector3.new(x - 1.6, 3.55, z), Color3.fromRGB(214, 140, 64), Enum.Material.SmoothPlastic, false)
+		ball(g, "HPicnicPieTop", Vector3.new(2.2, 0.8, 2.2), Vector3.new(x - 1.6, 3.95, z), Color3.fromRGB(240, 180, 96), Enum.Material.SmoothPlastic, false)
+		for i, mc in ipairs({ Color3.fromRGB(52, 150, 220), Color3.fromRGB(240, 170, 52), Color3.fromRGB(90, 200, 120) }) do
+			cyl(g, "HPicnicMug", 0.95, 0.85, Vector3.new(x + 1.2 + i * 1.15, 3.7, z + (i % 2 == 0 and 0.9 or -0.9)), mc, Enum.Material.SmoothPlastic, false)
+		end
+		part(g, "HPicnicLantern", Vector3.new(1.0, 1.5, 1.0), Vector3.new(x + 3.4, 4.0, z), Color3.fromRGB(255, 206, 110), Enum.Material.Neon, nil, false)
+		part(g, "HPicnicLanternCap", Vector3.new(1.4, 0.35, 1.4), Vector3.new(x + 3.4, 4.95, z), INK, Enum.Material.Metal, nil, false)
+	end
+	-- H3 beaver dam + beaver (sticks, mud, flat tail, teeth)
+	do local x, z = 72, 56 -- LOOP5: east of flume splash, clear of hedge
+		for i = 0, 9 do
+			local a = i * 0.85
+			beam(g, "HDamStick", Vector3.new(x - 7 + i * 1.55, 0.4, z + math.sin(a) * 1.6),
+				Vector3.new(x - 5.4 + i * 1.55, 2.5 + (i % 3) * 0.5, z + math.cos(a) * 1.6), 0.42,
+				i % 2 == 0 and WOOD_DARK or WOOD, Enum.Material.Wood, false)
+		end
+		ball(g, "HDamMud", Vector3.new(13, 1.7, 3.8), Vector3.new(x, 0.65, z), Color3.fromRGB(110, 82, 56), Enum.Material.Ground, false)
+		ball(g, "HBeaverBody", Vector3.new(3.6, 2.5, 2.5), Vector3.new(x + 3.4, 3.9, z + 2.2), Color3.fromRGB(128, 88, 54), Enum.Material.Fabric, false)
+		ball(g, "HBeaverHead", Vector3.new(1.9, 1.7, 1.8), Vector3.new(x + 5.5, 4.9, z + 2.2), Color3.fromRGB(140, 98, 62), Enum.Material.Fabric, false)
+		part(g, "HBeaverTail", Vector3.new(3.0, 0.4, 1.7), Vector3.new(x + 0.6, 2.5, z + 1.2), Color3.fromRGB(84, 60, 44), Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, 0, 14))
+		part(g, "HBeaverTeeth", Vector3.new(0.5, 0.75, 0.7), Vector3.new(x + 6.35, 3.55, z + 1.2), Color3.fromRGB(255, 252, 240), Enum.Material.SmoothPlastic, nil, false)
+		for _, sd in ipairs({ -1, 1 }) do
+			ball(g, "HBeaverEye", Vector3.new(0.32, 0.32, 0.2), Vector3.new(x + 6.05, 4.45, z + 1.2 + sd * 0.55), INK, Enum.Material.SmoothPlastic, false)
+			ball(g, "HBeaverEar", Vector3.new(0.65, 0.65, 0.35), Vector3.new(x + 5.0, 4.95, z + 1.2 + sd * 0.7), Color3.fromRGB(110, 76, 48), Enum.Material.Fabric, false)
+		end
+		cyl(g, "HBeaverStick", 3.4, 0.5, Vector3.new(x + 6.6, 3.2, z + 1.2), WOOD_LIGHT, Enum.Material.Wood, false, Vector3.new(0, 0, 68))
+	end
+	local n = 0; for _, d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n += 1; d.CanCollide = false; d.CanQuery = false end end
+	print(string.format("DEEP-H logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-I: tethered hot-air balloon skyline + hazard winch.
+-- Balloon high (no lane collision), vibrant striped envelope.
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepI"; g.Parent = world
+	local INK = Color3.fromRGB(34, 30, 28)
+	do local x, z, y = -38, -88, 74
+		local cols = { Color3.fromRGB(226, 72, 52), Color3.fromRGB(255, 196, 40),
+			Color3.fromRGB(18, 170, 170), Color3.fromRGB(150, 90, 220),
+			Color3.fromRGB(46, 190, 96), Color3.fromRGB(255, 246, 224) }
+		for ring = 0, 5 do
+			local t = ring / 5
+			local rr = 13 * math.sin(math.pi * (0.18 + t * 0.72))
+			local yy = y - 11 + ring * 4.4
+			for i = 0, 11 do
+				local a = i / 12 * math.pi * 2
+				part(g, "IBalloonStripe", Vector3.new(rr * 0.64, 5.8, 1.6),
+					Vector3.new(x + math.cos(a) * rr, yy, z + math.sin(a) * rr),
+					cols[i % 6 + 1], Enum.Material.Fabric, nil, false, 0,
+					Vector3.new(0, -math.deg(a) + 90, 0))
+			end
+		end
+		ball(g, "IBalloonCore", Vector3.new(15, 19, 15), Vector3.new(x, y + 1, z), Color3.fromRGB(38, 90, 110), Enum.Material.Fabric, false)
+		ball(g, "IBalloonCap", Vector3.new(9, 5, 9), Vector3.new(x, y + 12.5, z), cols[1], Enum.Material.Fabric, false)
+		ball(g, "IBalloonThroat", Vector3.new(6.5, 4.5, 6.5), Vector3.new(x, y - 13.5, z), INK, Enum.Material.Fabric, false)
+		part(g, "IBalloonBurnerGlow", Vector3.new(2.2, 2.2, 2.2), Vector3.new(x, y - 16.5, z),
+			Color3.fromRGB(255, 170, 60), Enum.Material.Neon, nil, false)
+		for _, dx in ipairs({ -2.6, 2.6 }) do for _, dz in ipairs({ -2.6, 2.6 }) do
+			beam(g, "IBalloonRope", Vector3.new(x + dx * 1.7, y - 12, z + dz * 1.7),
+				Vector3.new(x + dx, y - 19, z + dz), 0.18, INK, Enum.Material.Fabric, false)
+		end end
+		for i = 0, 3 do
+			part(g, "IBalloonBasket", Vector3.new(6.4 - i * 0.35, 1.15, 6.4 - i * 0.35),
+				Vector3.new(x, y - 22.6 + i * 1.18, z),
+				i % 2 == 0 and WOOD or WOOD_DARK, Enum.Material.WoodPlanks, nil, false)
+		end
+		part(g, "IBalloonBasketRim", Vector3.new(7.0, 0.7, 7.0), Vector3.new(x, y - 17.6, z), WOOD_LIGHT, Enum.Material.Wood, nil, false)
+		for _, dx in ipairs({ -3.6, 3.6 }) do
+			ball(g, "IBalloonSandbag", Vector3.new(1.7, 2.4, 1.7), Vector3.new(x + dx, y - 20.5, z),
+				Color3.fromRGB(196, 170, 120), Enum.Material.Fabric, false)
+		end
+		beam(g, "IBalloonFlagPole", Vector3.new(x, y - 17.6, z), Vector3.new(x, y - 13.8, z), 0.16, WOOD_DARK, Enum.Material.Wood, false)
+		part(g, "IBalloonFlag", Vector3.new(3.2, 1.7, 0.16), Vector3.new(x + 1.7, y - 14.6, z),
+			Color3.fromRGB(46, 190, 96), Enum.Material.Fabric, nil, false)
+		beam(g, "IBalloonTether", Vector3.new(x, y - 23.2, z), Vector3.new(x + 6, 1.2, z + 8), 0.14, INK, Enum.Material.Metal, false)
+		local winch = part(g, "IBalloonWinch", Vector3.new(4.6, 2.6, 3.4), Vector3.new(x + 6, 1.3, z + 8),
+			Color3.fromRGB(255, 196, 40), Enum.Material.Metal, nil, false)
+		if winch then winch:SetAttribute("TexKind", "hazard") end
+		cyl(g, "IBalloonWinchDrum", 3.2, 1.9, Vector3.new(x + 6, 3.1, z + 8),
+			Color3.fromRGB(150, 162, 178), Enum.Material.Metal, false, Vector3.new(90, 0, 0))
+	end
+	local n = 0; for _, d in ipairs(g:GetDescendants()) do if d:IsA("BasePart") then n += 1; d.CanCollide = false; d.CanQuery = false end end
+	print(string.format("DEEP-I logging detail parts=%d", n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(46,150,80), Color3.fromRGB(220,140,50), Color3.fromRGB(160,90,50), Color3.fromRGB(90,140,190) }
+	local GLASS = Color3.fromRGB(150, 205, 235)
+	local CREAM = Color3.fromRGB(246, 240, 226)
+	local DARK = Color3.fromRGB(52, 56, 68)
+	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
+	local dressed, added = 0, 0
+	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
+		local p = Instance.new("Part"); p.Name = "FacadeTrim"
+		p.Size = Vector3.new(sx, sy, sz); p.Color = col
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
+		if pitch then cf = cf * CFrame.Angles(math.rad(pitch), 0, 0) end
+		p.CFrame = cf; p.Parent = folder; added += 1
+		return p
+	end
+	local walls = {}
+	for _, d in ipairs(WS:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 0.1 then
+			local s, n = d.Size, string.lower(d.Name)
+			local wallLike = s.X >= 11 and s.Y >= 6.5 and s.Z <= 3.2
+			local named = (n:find("building") or n:find("block") or n:find("cabinbody")
+				or n:find("shopfront") or n:find("shopback") or n:find("shopsiding")
+				or n:find("hutwall") or n:find("cabinwall")) and s.X >= 8
+			local skip = n:find("glass") or n:find("window") or n:find("door")
+				or n:find("sign") or n:find("roof") or n:find("floor")
+				or n:find("ground") or n:find("road") or n:find("facade")
+			if (wallLike or named) and not skip and s.Y >= 5.5 then
+				walls[#walls + 1] = d
+			end
+		end
+	end
+	-- biggest facades first, cap for perf
+	table.sort(walls, function(a, b) return a.Size.X * a.Size.Y > b.Size.X * b.Size.Y end)
+	for _, wall in ipairs(walls) do
+		if dressed >= 36 then break end
+		dressed += 1
+		local s = wall.Size
+		local seed = math.floor(wall.Position.X * 3 + wall.Position.Z * 7 + s.X)
+		local accent = ACCENTS[(math.abs(seed) % #ACCENTS) + 1]
+		local frameCol = (seed % 2 == 0) and CREAM or DARK
+		local front = s.Z / 2 + 0.14
+		-- cornice + sign band + skirting (front and back)
+		for _, side in ipairs({ 1, -1 }) do
+			trim(wall, s.X + 0.8, 0.7, 0.5, 0, s.Y / 2 - 0.2, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, s.X * 0.72, 1.1, 0.3, 0, s.Y / 2 - 1.5, side * front, accent)
+			trim(wall, s.X + 0.4, 1.0, 0.4, 0, -s.Y / 2 + 0.5, side * front, DARK, Enum.Material.Concrete)
+			-- corner pilasters
+			trim(wall, 0.8, s.Y, 0.45, -s.X / 2 + 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+			trim(wall, 0.8, s.Y, 0.45, s.X / 2 - 0.4, 0, side * front, frameCol, Enum.Material.Wood)
+		end
+		-- framed windows with mullions, both faces
+		local cols = math.clamp(math.floor(s.X / 10), 1, 3)
+		local rows = math.clamp(math.floor(s.Y / 10), 1, 2)
+		for _, side in ipairs({ 1, -1 }) do
+			for cx = 1, cols do
+				for ry = 1, rows do
+					local ox = (cx - (cols + 1) / 2) * (s.X / (cols + 0.6))
+					local oy = (ry - (rows + 1) / 2) * (s.Y / (rows + 0.9)) - 0.4
+					trim(wall, 3.4, 4.2, 0.24, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 3.7, 0.3, ox, oy, side * front, GLASS, Enum.Material.Glass)
+					trim(wall, 0.22, 3.7, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 2.9, 0.22, 0.36, ox, oy, side * front, frameCol, Enum.Material.Wood)
+					trim(wall, 3.8, 0.35, 0.55, ox, oy - 2.25, side * front, frameCol, Enum.Material.Wood) -- sill
+				end
+			end
+		end
+		-- striped awning over the ground floor (front only)
+		if s.Y >= 10 then
+			local slats = 7
+			for k = 0, slats - 1 do
+				local ox = (k - (slats - 1) / 2) * (s.X * 0.8 / slats)
+				trim(wall, s.X * 0.8 / slats + 0.06, 0.22, 3.4, ox, -s.Y / 2 + 5.6,
+					front + 1.5, (k % 2 == 0) and accent or CREAM, Enum.Material.Fabric, -24)
+			end
+		end
+	end
+	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
+end)()

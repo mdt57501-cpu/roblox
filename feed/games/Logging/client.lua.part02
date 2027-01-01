@@ -1,0 +1,18 @@
+irs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = buttonText(d)
+				for _, entry in ipairs(MAP) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						wire(d, entry[2]); break
+					end
+				end
+			elseif d.Name == "CoinsPanel" then
+				wire(d, { "UI_CoinStackIcon", "UI_CoinIcon" })
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.5); scan()
+		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
+	end)
+end)()

@@ -1,0 +1,1650 @@
+er)
+		if root then fx(player, "complete", 0, root.Position + Vector3.new(0, 3, 0)) end
+		sendState(player)
+	elseif action == "unlock" then
+		if type(arg) ~= "string" or not AREA_BY_ID[arg] then
+			toast(player, "Unknown area")
+			return
+		end
+		local area = AREA_BY_ID[arg]
+		if d.unlocked[arg] then toast(player, area.name .. " already unlocked"); return end
+		if arg == "redwood" and not d.unlocked.oak then toast(player, "Unlock Oak Grove first"); return end
+		if d.coins < area.cost then toast(player, "Need " .. area.cost .. " coins to unlock " .. area.name); return end
+		d.coins = d.coins - area.cost
+		d.unlocked[arg] = true
+		d.counters.unlocks = d.counters.unlocks + 1
+		banner(player, "UNLOCKED!", area.name .. " is open - bigger trees, bigger pay")
+		toast(player, "Unlocked " .. area.name .. "!")
+		checkProgress(player)
+		sendState(player)
+	elseif action == "hire" then
+		local cost = helperCost(d.helper)
+		if not cost then toast(player, "Helper is max level (" .. HELPER_MAX .. ")"); return end
+		if d.coins < cost then
+			toast(player, "Need " .. cost .. " coins to hire a lumberjack (Lv" .. (d.helper + 1) .. ")")
+			return
+		end
+		d.coins = d.coins - cost
+		d.helper = d.helper + 1
+		refreshHelperNpc(player)
+		banner(player, "HELPER HIRED!", "Lv" .. d.helper .. " - chops and sells while you chop")
+		toast(player, "Lumberjack helper Lv" .. d.helper .. " hired!")
+		checkProgress(player)
+		sendState(player)
+	elseif action == "fireHelper" then -- workb worker card FIRE
+		if d.helper <= 0 then toast(player, "No helper to let go."); return end
+		d.helper = 0
+		refreshHelperNpc(player)
+		toast(player, "Helper let go. No refund on hire fees.")
+		sendState(player)
+	elseif action == "helperRole" then -- workb worker card ASSIGN focus
+		local role = tostring(arg or "")
+		if role ~= "pine" and role ~= "oak" and role ~= "redwood" then
+			toast(player, "Pick Pine, Oak or Redwood focus."); return
+		end
+		if not d.unlocked[role] then
+			toast(player, "Unlock that forest first - helper keeps his current focus."); return
+		end
+		d.helperRole = role
+		toast(player, "Helper assigned to " .. role .. " focus.")
+		sendState(player)
+	elseif action == "prestige" then
+		local progress = math.max(0, d.lifetime - (d.prestigeBase or 0))
+		if d.level < PRESTIGE_LEVEL and progress < PRESTIGE_COINS then
+			toast(player, "Prestige needs Lv " .. PRESTIGE_LEVEL .. " or " .. PRESTIGE_COINS
+				.. " earned since last prestige (you: Lv" .. d.level
+				.. ", " .. progress .. " earned)")
+			return
+		end
+		if VEH.driver == player then VEH.exit(player, false, true) end
+		if VEH.passenger == player and VEH.exitPassenger then VEH.exitPassenger(player, false, true) end
+		d.prestige = d.prestige + 1
+		d.prestigeBase = d.lifetime
+		d.coins = 0
+		d.level = 1
+		d.xp = 0
+		d.carry = 0
+		d.carryValue = 0
+		d.combo = 0
+		-- helper, quests, achievements, collection, lifetime, stats, settings kept
+		d.upgrades = { axe = 0, capacity = 0, speed = 0, value = 0, luck = 0, mill = 0 }
+		d.unlocked = { pine = true }
+		d.counters.unlocks = 0
+		refreshHelperNpc(player)
+		applySpeed(player)
+		buildAxe(player)
+		local root = hrpOf(player)
+		if root then
+			-- authored spawn facing (toward the pines), not identity
+			root.CFrame = CFrame.lookAt(Vector3.new(-118, 3, 24), Vector3.new(-84, 3, 16))
+			fx(player, "golden", 0, root.Position + Vector3.new(0, 3, 0))
+		end
+		banner(player, "LUMBER LEGEND x" .. d.prestige .. "!",
+			"Permanent +" .. (d.prestige * 25) .. "% log value. Helper + collection kept!")
+		toast(player, "Prestiged! Logs now worth x" .. string.format("%.2f", prestigeMultOf(d))
+			.. " Helper, quests, achievements, collection and rewards kept.")
+		checkProgress(player)
+		sendState(player)
+		save(player, true) -- prestige saves immediately
+	end
+end)
+
+---------------------------------------------------------------- main tick
+local HELPER_PAY = { pine = 9, oak = 20, redwood = 34 } -- per 20s at Lv1, x1.9/level
+local function reachableAreas()
+	local set = { pine = true }
+	for _, d in pairs(dataByPlayer) do
+		for id in pairs(d.unlocked) do set[id] = true end
+	end
+	return set
+end
+task.spawn(function()
+	local tickCount = 0
+	while true do
+		task.wait(0.2)
+		tickCount = tickCount + 1
+		local now = os.clock()
+		-- rotating bonus grove
+		if now >= nextBonusAt then
+			nextBonusAt = now + 300
+			-- only rotate into an area somebody online has unlocked, so the
+			-- bonus is never dead behind a gate for the whole server
+			local reachable = reachableAreas()
+			local options = {}
+			for _, a in ipairs(AREAS) do
+				if reachable[a.id] then table.insert(options, a.id) end
+			end
+			local pick = options[rng:NextInteger(1, #options)]
+			if pick == bonusArea and #options > 1 then
+				for i, id in ipairs(options) do
+					if id == pick then pick = options[1 + (i % #options)] break end
+				end
+			end
+			bonusArea = pick
+			local a = AREA_BY_ID[bonusArea]
+			bonusRing.CFrame = CFrame.new(a.cx, 0.75, 20) * CFrame.Angles(0, 0, math.rad(90))
+			bonusBeam.CFrame = CFrame.new(a.cx, 24, 20) * CFrame.Angles(0, 0, math.rad(90))
+			bonusLabel.Text = "BONUS x2 AREA\n" .. a.name
+			for player in pairs(dataByPlayer) do
+				banner(player, "BONUS AREA MOVED!", a.name .. " logs are worth x2 for 5 minutes")
+				sendState(player)
+			end
+		end
+		local pulse = 17 + math.sin(now * 2.2) * 1.8
+		bonusRing.Size = Vector3.new(0.4, pulse, pulse)
+		-- GOLDEN GROVE HOUR (signature event): +50% fell value, golden
+		-- sparkle on trees, warm light. Bonus-grove x2 may multiply it;
+		-- a golden (10x) tree never also gets the event multiplier.
+		if not grove.active and now >= grove.nextAt then
+			grove.active = true
+			grove.endsAt = now + GROVE_LENGTH
+			Lighting.ClockTime = 17.4
+			Lighting.Ambient = Color3.fromRGB(175, 150, 110)
+			Lighting.FogColor = Color3.fromRGB(245, 210, 150)
+			for _, tree in ipairs(trees) do
+				if tree.leaves then
+					tree.leaves.Color = ColorSequence.new(Color3.fromRGB(255, 210, 80))
+				end
+			end
+			bannerAll("GOLDEN GROVE HOUR!", "Every tree pays +50% for 2 minutes!")
+			for player in pairs(dataByPlayer) do sendState(player) end
+		elseif grove.active and now >= grove.endsAt then
+			grove.active = false
+			grove.nextAt = now + GROVE_EVERY
+			Lighting.ClockTime = 15.5
+			Lighting.Ambient = Color3.fromRGB(178, 156, 120)
+			Lighting.FogColor = Color3.fromRGB(238, 204, 160)
+			for _, tree in ipairs(trees) do
+				if tree.leaves then
+					tree.leaves.Color = ColorSequence.new(tree.variant.canopy)
+				end
+			end
+			bannerAll("Golden Grove Hour over", "Back to regular timber rates")
+			for player in pairs(dataByPlayer) do sendState(player) end
+		end
+		if grove.active and tickCount % 5 == 0 then -- sparkle, a few trees at a time
+			for _ = 1, 6 do
+				local tree = trees[rng:NextInteger(1, #trees)]
+				if tree and tree.alive and tree.leaves then tree.leaves:Emit(4) end
+			end
+		end
+		-- lifetime playtime (retention milestones); clamp hitch gaps
+		for player, d in pairs(dataByPlayer) do
+			if d.playTickAt then
+				d.playFloat = (d.playFloat or 0)
+					+ math.clamp(now - d.playTickAt, 0, 5)
+				d.playSeconds = math.floor(d.playFloat)
+				if tickCount % 5 == 0 then checkMilestones(player, d) end
+			end
+			d.playTickAt = now
+		end
+		-- golden tree event (never spawns during Golden Grove Hour)
+		if grove.active and now >= nextGoldenAt and not goldenTree then
+			nextGoldenAt = now + 30
+		end
+		if now >= nextGoldenAt and not goldenTree then
+			local alive = {}
+			local reachable = reachableAreas()
+			for _, tree in ipairs(trees) do
+				-- golden tree only where somebody online can actually reach it
+				if tree.alive and not tree.falling and tree.area.id ~= "redwood" and reachable[tree.area.id] then
+					table.insert(alive, tree)
+				end
+			end
+			if #alive > 0 then
+				goldenTree = alive[rng:NextInteger(1, #alive)]
+				goldenUntil = now + 75
+				nextGoldenAt = now + rng:NextNumber(170, 260)
+				setTreeGolden(goldenTree, true)
+				for player in pairs(dataByPlayer) do
+					banner(player, "GOLDEN TREE!", "A " .. goldenTree.variant.name .. " in "
+						.. goldenTree.area.name .. " turned to gold - fell it for 10x!")
+					toast(player, "Golden tree in " .. goldenTree.area.name .. " (75 seconds)!")
+				end
+			end
+		elseif goldenTree and now >= goldenUntil then
+			if goldenTree.alive then setTreeGolden(goldenTree, false) end
+			goldenTree = nil
+		end
+		-- tree regrow
+		for _, tree in ipairs(trees) do
+			if not tree.alive and not tree.falling and now >= tree.respawnAt then
+				setTreeAlive(tree, true)
+			end
+		end
+		for _, player in ipairs(Players:GetPlayers()) do
+			local d = dataByPlayer[player]
+			local hrp = hrpOf(player)
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if d and hrp and hum and hum.Health > 0 then
+				local pos = hrp.Position
+				-- sell at the sawmill
+				local dx, dz = pos.X - SELL_POS.X, pos.Z - SELL_POS.Z
+				if d.carry > 0 and (dx * dx + dz * dz) <= SELL_RADIUS * SELL_RADIUS and math.abs(pos.Y - 3) <= 8 then
+					local sliceMult = 1
+					if d.sliceBonus and os.clock() - (d.sliceBonusAt or 0) < millWindowOf(d) then -- R5 window scales
+						sliceMult = 1 + d.sliceBonus
+					end
+					d.sliceBonus = nil
+					local coins = math.floor(d.carryValue * valueMult(d) * sliceMult + 0.5)
+					local count = d.carry
+					d.coins = d.coins + coins
+					d.lifetime = d.lifetime + coins
+					d.counters.soldCoins = d.counters.soldCoins + coins
+					d.total = d.total + count
+					d.carry = 0
+					d.carryValue = 0
+					toast(player, "Sold " .. count .. " logs for +" .. coins .. " coins!"
+						.. (sliceMult > 1 and (" (slice bonus +" .. math.floor((sliceMult - 1) * 100 + 0.5) .. "%)") or ""))
+					if not d.hints.sold then d.hints.sold = true -- W3 once-only
+						toast(player, "Coins spend in the SHOP (right) - Capacity and Speed pay back fastest") end
+					R6.sellShare(player, coins) -- round 6 crew share (no-op solo/off)
+					fx(player, "sell", coins, SELL_POS + Vector3.new(0, 5, 0))
+					if millSawdust then millSawdust:Emit(30) end
+					checkProgress(player)
+					sendState(player)
+				end
+				-- auto-chop nearest alive unlocked tree
+				if VEH.driver ~= player and VEH.passenger ~= player and d.carry < capOf(d) and pos.Y <= 14 and now - d.lastChop >= math.max(0.55, CHOP_INTERVAL - 0.03 * d.upgrades.axe) then
+					local best, bestDist = nil, CHOP_RADIUS * CHOP_RADIUS
+					for _, tree in ipairs(trees) do
+						if tree.alive and not tree.falling and d.unlocked[tree.area.id] then
+							local tdx, tdz = tree.pos.X - pos.X, tree.pos.Z - pos.Z
+							local dist = tdx * tdx + tdz * tdz
+							if dist < bestDist then bestDist = dist; best = tree end
+						end
+					end
+					if best then
+						chopHit(player, d, best, pos, now, 1, nil, nil)
+					end
+				end
+				-- combo decay
+				if d.combo > 0 and now - d.comboAt > COMBO_WINDOW then
+					if d.combo >= 5 then toast(player, "Chop streak ended at " .. d.combo) end
+					d.combo = 0
+					sendState(player)
+				end
+				-- helper trickle, only while the player is active (no banked payout)
+				if d.helper > 0 then
+					d.helperTimer = d.helperTimer + 0.2
+					if d.helperTimer >= 20 then
+						d.helperTimer = 0
+						if now - (d.lastWorkAt or -1000) <= 60 then
+						local bestId = (d.helperRole and d.unlocked[d.helperRole]) and d.helperRole
+							or (d.unlocked.redwood and "redwood" or (d.unlocked.oak and "oak" or "pine")) -- workb assign focus
+						local pay = math.floor(HELPER_PAY[bestId] * (1.9 ^ (d.helper - 1)) * prestigeMultOf(d) + 0.5)
+						d.coins = d.coins + pay
+						d.lifetime = d.lifetime + pay
+						d.helperPayouts = d.helperPayouts + 1
+						local npcPos = d.helperNpc and d.helperNpc.pos or SELL_POS
+						fx(player, "sell", pay, npcPos + Vector3.new(0, 5.5, 0))
+						if d.helperPayouts % 3 == 1 then
+							toast(player, "Your helper sold his logs: +" .. pay .. " coins")
+						end
+						checkProgress(player)
+						sendState(player)
+						end
+					end
+				end
+				if tickCount % 5 == 0 then sendState(player) end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- ambient animation
+task.spawn(function()
+	local ambientTick = 0
+	while true do
+		task.wait(0.1)
+		ambientTick = ambientTick + 1
+		local halfRate = ambientTick % 2 == 0
+		local now = os.clock()
+		-- saw blade spin
+		bladeParts.angle = bladeParts.angle + 0.85
+		for _, item in ipairs(bladeParts.parts) do
+			if item.kind == "disc" then
+				item.p.CFrame = CFrame.new(bladeParts.center) * CFrame.Angles(bladeParts.angle, 0, 0) -- spin about disc axis X
+			else
+				local a = bladeParts.angle + item.i / 12 * math.pi * 2
+				local pos = bladeParts.center + Vector3.new(0, math.cos(a) * 4.85, math.sin(a) * 4.85)
+				item.p.CFrame = CFrame.new(pos) * CFrame.Angles(a, 0, 0)
+			end
+		end
+		-- water wheel turn
+		wheelParts.angle = wheelParts.angle + 0.045
+		for _, item in ipairs(wheelParts.parts) do
+			local a = wheelParts.angle + item.i / 8 * math.pi * 2
+			if item.kind == "paddle" then
+				local pos = wheelParts.center + Vector3.new(0, math.cos(a) * 4.6, math.sin(a) * 4.6)
+				item.p.CFrame = CFrame.new(pos) * CFrame.Angles(a, 0, 0)
+			else
+				item.p.CFrame = CFrame.new(wheelParts.center) * CFrame.Angles(a, 0, 0)
+			end
+		end
+		-- conveyor logs loop
+		for _, log in ipairs(conveyorLogs.logs) do
+			log.t = log.t + 0.011
+			if log.t > 1 then log.t = 0 end
+			local pos = conveyorLogs.a:Lerp(conveyorLogs.b, log.t)
+			log.p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(90), 0) -- log across conveyor
+		end
+		for _, bird in ipairs(halfRate and anim.birds or {}) do
+			local ang = now * bird.speed + bird.ph
+			local pos = Vector3.new(bird.cx + math.cos(ang) * bird.r,
+				bird.h + math.sin(now * 0.9 + bird.ph) * 1.8,
+				bird.cz + math.sin(ang) * bird.r)
+			local dirSign = bird.speed >= 0 and 1 or -1
+			local yaw = math.atan2(-(-math.sin(ang) * dirSign), -(math.cos(ang) * dirSign))
+			local flap = math.sin(now * 8 + bird.ph) * 0.6
+			local cf = CFrame.new(pos) * CFrame.Angles(0, yaw, 0.16 * dirSign)
+			bird.body.CFrame = cf
+			bird.head.CFrame = cf * CFrame.new(0, 0.24, -0.9)
+			bird.wingL.CFrame = cf * CFrame.new(-1.15, 0.14, 0) * CFrame.Angles(0, 0, flap)
+			bird.wingR.CFrame = cf * CFrame.new(1.15, 0.14, 0) * CFrame.Angles(0, 0, -flap)
+		end
+		for _, cloud in ipairs(halfRate and anim.clouds or {}) do
+			cloud.x = cloud.x + cloud.speed * 0.2
+			if cloud.x > 270 then cloud.x = -210 end
+			for _, item in ipairs(cloud.parts) do
+				item.p.CFrame = CFrame.new(Vector3.new(cloud.x, cloud.y, cloud.z) + item.off)
+			end
+		end
+		if ambientTick % 40 == 0 then -- W4: capped helpers claim freed rig slots
+			for plr, dd in pairs(dataByPlayer) do
+				if dd.helperRigCapped and dd.helper > 0 and not dd.helperNpc then
+					refreshHelperNpc(plr)
+				end
+			end
+		end
+		-- NPCs: chop swing / wave / idle bob
+		for _, rig in ipairs(anim.npcs) do
+			if rig.model and rig.model.Parent then
+				if ambientTick % 5 == 0 then -- phrase range + anim distance cull
+					local best = 999
+					for plr in pairs(dataByPlayer) do
+						local r = hrpOf(plr)
+						if r then best = math.min(best, (r.Position - rig.pos).Magnitude) end
+					end
+					rig.nearDist = best
+					if rig.nameLabel then
+						if best >= 17 then
+							rig.nameLabel.Text = rig.baseName
+						elseif rig.chatter then
+							local slot = math.floor(now / 4.5)
+							local lineIdx = 1 + (slot % #rig.chatter)
+							rig.nameLabel.Text = ((lineIdx - 1) % 2 == rig.chatterSide)
+								and rig.chatter[lineIdx] or rig.baseName
+						elseif rig.phrases then
+							local idx = 1 + (math.floor(now / 7 + rig.phase) % #rig.phrases)
+							rig.nameLabel.Text = rig.phrases[idx]
+						elseif rig.phrase then
+							rig.nameLabel.Text = rig.phrase
+						end
+					end
+				end
+				local helperHalfRate = rig.isHelper and (rig.nearDist or 999) > 35
+					and ambientTick % 2 == 1 and now >= (rig.reactUntil or 0)
+				if ((rig.nearDist or 999) > 120 and now >= (rig.reactUntil or 0)) or helperHalfRate then
+					-- perf cap: far rigs (and far helpers at half rate) skip
+				else
+				local reacting = now >= (rig.reactAt or 0) and now < (rig.reactUntil or 0)
+				local bob = math.sin(now * (reacting and 9 or 1.7) + rig.phase) * (reacting and 0.22 or 0.06)
+				if rig.eyelids then
+					local blink = ((now + rig.phase) % 3.7) < 0.13
+					for _, lid in ipairs(rig.eyelids) do lid.Transparency = blink and 0 or 1 end
+				end
+				for p, baseCf in pairs(rig.base) do
+					if p.Parent then p.CFrame = baseCf + Vector3.new(0, bob, 0) end
+				end
+				local function rotateAroundShoulder(p, angles)
+					local shoulder = rig.shoulderR + Vector3.new(0, bob, 0)
+					p.CFrame = CFrame.new(shoulder) * CFrame.Angles(0, rig.yaw, 0)
+						* angles * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulder) * (rig.base[p] + Vector3.new(0, bob, 0))
+				end
+				if rig.role == "chop" then
+					-- overhead chop cycle: raise slow, strike fast, pause
+					local cycle = (now * 0.85 + rig.phase) % 1
+					local swing
+					if cycle < 0.55 then
+						local t = cycle / 0.55
+						swing = -0.35 - t * t * 1.85
+					elseif cycle < 0.72 then
+						local t = (cycle - 0.55) / 0.17
+						swing = -2.2 + t * t * 1.95
+					else
+						swing = -0.25 + math.sin((cycle - 0.72) / 0.28 * math.pi) * -0.1
+					end
+					rotateAroundShoulder(rig.armR, CFrame.Angles(swing, 0, 0))
+					rotateAroundShoulder(rig.handR, CFrame.Angles(swing, 0, 0))
+					for _, p in ipairs(rig.extra) do
+						rotateAroundShoulder(p, CFrame.Angles(swing, 0, 0))
+					end
+					-- left arm follows at half strength
+					local shoulderL = rig.shoulderL + Vector3.new(0, bob, 0)
+					rig.armL.CFrame = CFrame.new(shoulderL) * CFrame.Angles(0, rig.yaw, 0)
+						* CFrame.Angles(swing * 0.55, 0, 0) * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulderL) * (rig.base[rig.armL] + Vector3.new(0, bob, 0))
+				elseif rig.role == "wave" then
+					local wave = -2.5 + math.sin(now * 5.2) * 0.45
+					rotateAroundShoulder(rig.armR, CFrame.Angles(0, 0, wave))
+					rotateAroundShoulder(rig.handR, CFrame.Angles(0, 0, wave))
+				elseif rig.role == "saw" then
+					-- push-pull carriage work: both arms drive forward/back
+					local push = 0.85 + math.sin(now * 2.4 + rig.phase) * 0.55
+					rotateAroundShoulder(rig.armR, CFrame.Angles(push, 0, 0))
+					rotateAroundShoulder(rig.handR, CFrame.Angles(push, 0, 0))
+					local shoulderL = rig.shoulderL + Vector3.new(0, bob, 0)
+					rig.armL.CFrame = CFrame.new(shoulderL) * CFrame.Angles(0, rig.yaw, 0)
+						* CFrame.Angles(push * 0.92, 0, 0) * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulderL) * (rig.base[rig.armL] + Vector3.new(0, bob, 0))
+					rig.handL.CFrame = CFrame.new(shoulderL) * CFrame.Angles(0, rig.yaw, 0)
+						* CFrame.Angles(push * 0.92, 0, 0) * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulderL) * (rig.base[rig.handL] + Vector3.new(0, bob, 0))
+				end
+				if reacting then
+					local lift = rig.reactKind == "cheer" and -2.45
+						or (-1.15 - math.sin(now * 13 + rig.phase) * 0.4)
+					rotateAroundShoulder(rig.armR, CFrame.Angles(0, 0, lift))
+					rotateAroundShoulder(rig.handR, CFrame.Angles(0, 0, lift))
+					for _, p in ipairs(rig.extra or {}) do
+						rotateAroundShoulder(p, CFrame.Angles(0, 0, lift * 0.6))
+					end
+					local shoulderL = rig.shoulderL + Vector3.new(0, bob, 0)
+					rig.armL.CFrame = CFrame.new(shoulderL) * CFrame.Angles(0, rig.yaw, 0)
+						* CFrame.Angles(0, 0, -lift) * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulderL) * (rig.base[rig.armL] + Vector3.new(0, bob, 0))
+					rig.handL.CFrame = CFrame.new(shoulderL) * CFrame.Angles(0, rig.yaw, 0)
+						* CFrame.Angles(0, 0, -lift) * CFrame.Angles(0, -rig.yaw, 0)
+						* CFrame.new(-shoulderL) * (rig.base[rig.handL] + Vector3.new(0, bob, 0))
+				end
+			end
+			end
+		end
+		for _, flame in ipairs(campFlames) do
+			local flick = 1 + math.sin(now * 9 + flame.ph) * 0.16 + math.sin(now * 23 + flame.ph) * 0.07
+			flame.part.Size = Vector3.new(flame.size.X * (2 - flick) * 0.92, flame.size.Y * flick, flame.size.Z * (2 - flick) * 0.92)
+			flame.part.CFrame = flame.base * CFrame.Angles(0, now * 1.4 + flame.ph, math.sin(now * 7 + flame.ph) * 0.09)
+		end
+		for _, bf in ipairs(halfRate and anim.butterflies or {}) do
+			local pos = Vector3.new(
+				bf.cx + math.sin(now * bf.speed + bf.ph) * 7,
+				2.6 + math.sin(now * 1.7 + bf.ph) * 1.1,
+				bf.cz + math.cos(now * bf.speed * 0.8 + bf.ph) * 6)
+			local yaw = math.atan2(-math.cos(now * bf.speed + bf.ph), math.sin(now * bf.speed * 0.8 + bf.ph))
+			local flap = math.sin(now * 16 + bf.ph) * 0.95
+			local cf = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+			bf.body.CFrame = cf
+			bf.wingL.CFrame = cf * CFrame.new(-0.62, 0.1, 0) * CFrame.Angles(0, 0, flap)
+			bf.wingR.CFrame = cf * CFrame.new(0.62, 0.1, 0) * CFrame.Angles(0, 0, -flap)
+		end
+		if owlHead then
+			owlHead.CFrame = owlBaseHead * CFrame.Angles(0, math.sin(now * 0.5) * 0.85, math.sin(now * 0.9) * 0.12)
+		end
+		-- deer wander + graze
+		for _, deer in ipairs(anim.deer) do
+			local moving = false
+			if now >= deer.waitUntil then
+				if not deer.target then
+					deer.target = deer.home + Vector3.new(rng:NextNumber(-26, 26), 0, rng:NextNumber(-20, 20))
+					deer.target = Vector3.new(deer.target.X, 0, math.clamp(deer.target.Z, -62, 62))
+					if math.abs(deer.target.Z) < 13 then
+					deer.target = Vector3.new(deer.target.X, 0, (deer.target.Z >= 0) and 15 or -15)
+				end
+				end
+				local to = deer.target - deer.pos
+				to = Vector3.new(to.X, 0, to.Z)
+				if to.Magnitude < 1.6 then
+					deer.target = nil
+					deer.waitUntil = now + rng:NextNumber(2.5, 6)
+				else
+					moving = true
+					local dir = to.Unit
+					deer.yaw = math.atan2(-dir.X, -dir.Z)
+					deer.pos = deer.pos + dir * 0.34
+				end
+			end
+			local graze = (not moving) and (math.sin(now * 0.55 + deer.home.X) * 0.5 + 0.5) or 0
+			local bobY = moving and math.abs(math.sin(now * 7)) * 0.22 or 0
+			local baseCf = CFrame.new(deer.pos + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, deer.yaw, 0)
+			for p, off in pairs(deer.parts) do
+				if typeof(off) == "Vector3" or (type(off) == "table" and off.X) then
+					local extra = CFrame.new()
+					if p == deer.head or p == deer.neck then
+						extra = CFrame.Angles(graze * 0.75, 0, 0)
+					end
+					p.CFrame = baseCf * CFrame.new(off) * extra
+				elseif type(off) == "string" then
+					-- antlers: rebuild from head offset each frame
+					local side = off:sub(-1) == "1" and 1 or -1
+					if off:sub(1, 6) == "antler" then
+						local a = baseCf * CFrame.new(side * 0.4, 5.5 - graze * 1.1, -2.0 - graze * 0.7)
+						local b = baseCf * CFrame.new(side * 0.95, 7.0 - graze * 1.5, -1.55 - graze * 0.9)
+						p.Size = Vector3.new(0.17, 0.17, (b.Position - a.Position).Magnitude)
+						p.CFrame = CFrame.lookAt((a.Position + b.Position) / 2, b.Position)
+					else
+						local a = baseCf * CFrame.new(side * 0.72, 6.35 - graze * 1.35, -1.75 - graze * 0.8)
+						local b = baseCf * CFrame.new(side * 1.25, 7.15 - graze * 1.6, -2.15 - graze * 0.95)
+						p.Size = Vector3.new(0.13, 0.13, (b.Position - a.Position).Magnitude)
+						p.CFrame = CFrame.lookAt((a.Position + b.Position) / 2, b.Position)
+					end
+				end
+			end
+			if moving then
+				for i, leg in ipairs(deer.legs) do
+					local off = deer.parts[leg]
+					local swing = math.sin(now * 7 + (i % 2) * math.pi) * 0.5
+					leg.CFrame = baseCf * CFrame.new(off + Vector3.new(0, 1.1, 0))
+						* CFrame.Angles(swing, 0, 0) * CFrame.new(0, -1.1, 0)
+				end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- join / leave
+local loadingPlayers = {}
+local function onPlayerAdded(player)
+	if dataByPlayer[player] or loadingPlayers[player] then return end
+	loadingPlayers[player] = true
+	local d = defaults()
+	if store then
+		if game.JobId == "" or game.JobId == nil then -- Studio: skip session locking
+			local ok, raw = pcall(function() return store:GetAsync("u_" .. player.UserId) end)
+			if ok and (raw == nil or type(raw) == "table") then
+				d = sanitize(raw)
+			else
+				-- load failed/corrupt shape: play on defaults, NEVER save over the real save
+				d.saveOk = false
+			end
+		else
+			local sessionId = game.JobId .. "-" .. player.UserId .. "-" .. os.time()
+				.. "-" .. math.random(1000000000)
+			local claimedData = nil
+			for attempt = 0, 4 do
+				local outcome, data = claimSave(player, sessionId)
+				if outcome == "claimed" then
+					claimedData = data
+					break
+				elseif outcome == "locked" then
+					if attempt < 4 then task.wait(5) end
+				else -- corrupt non-table or claim error: never overwrite
+					break
+				end
+				if attempt == 4 then
+					-- session-only: another server holds the save (or it is corrupt)
+					d.saveOk = false
+					d.lockBlocked = true
+				end
+			end
+			if claimedData then
+				d = sanitize(claimedData)
+				d._sessionId = sessionId
+				d._lockClaimed = true
+			elseif not d.lockBlocked then
+				d.saveOk = false
+			end
+		end
+	end
+	loadingPlayers[player] = nil
+	local stillHere = false
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p == player then stillHere = true break end
+	end
+	if not stillHere then releaseClaim(player, d) return end -- left while loading: no leaked session/lock
+	dataByPlayer[player] = d
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	ls.Parent = player
+	local c = Instance.new("IntValue"); c.Name = "Coins"; c.Value = math.clamp(d.coins, 0, 2000000000); c.Parent = ls
+	local l = Instance.new("IntValue"); l.Name = "Level"; l.Value = math.clamp(d.level, 0, 2000000000); l.Parent = ls
+	player.CharacterAdded:Connect(function()
+		if VEH.driver == player then VEH.exit(player, false, true) end
+		task.wait(0.2)
+		applySpeed(player)
+		buildAxe(player)
+		if d.spawnedOnce and d.carry > 0 then
+			toast(player, "Back on your feet - your " .. d.carry .. " logs are safe")
+		end
+		d.spawnedOnce = true
+		sendState(player)
+	end)
+	task.spawn(function()
+		task.wait(0.6)
+		applySpeed(player)
+		buildAxe(player)
+		refreshHelperNpc(player)
+		checkProgress(player)
+		sendState(player)
+		if d.counters.felled == 0 then toast(player, "Welcome! Follow the gold marker to a pine, Left Mouse to swing.")
+		elseif not d.lockBlocked then -- W3 resume clarity
+			toast(player, "Welcome back! Lv" .. d.level .. " - " .. d.coins .. " coins - "
+				.. d.counters.felled .. " trees felled. Gold marker = your next goal.")
+		end
+		if d.lockBlocked then
+			toast(player, "Your save is active in another server - progress won't save this session. Rejoin in a few minutes.")
+		elseif not d.saveOk then
+			toast(player, "Save data could not load - progress this session will not be saved.")
+		end
+		if d.prestige > 0 then
+			toast(player, "Lumber Legend x" .. d.prestige .. " - logs worth x" .. string.format("%.2f", prestigeMultOf(d)))
+		end
+	end)
+end
+R6.onPlayerAdded = onPlayerAdded -- claimQuest self-heal hook (above)
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, p in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, p) end
+Players.PlayerRemoving:Connect(function(p)
+	if VEH.driver == p then VEH.exit(p, false, true) end
+	if VEH.passenger == p and VEH.exitPassenger then VEH.exitPassenger(p, false, true) end
+	R6.onLeave(p) -- round 6 crew detach (partner notified)
+	local d = dataByPlayer[p]
+	if d then destroyHelperNpc(d) end
+	save(p, true, true)
+	dataByPlayer[p] = nil
+end)
+game:BindToClose(function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		save(p, true, true) -- final save releases the session lock
+		local d = dataByPlayer[p]
+		local waited = 0
+		while d and d.saving and waited < 25 do
+			task.wait(0.25)
+			waited = waited + 0.25
+		end
+	end
+end)
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for _, p in ipairs(Players:GetPlayers()) do save(p) end
+	end
+end)
+-- fall rescue: if anything ever gets below the world, put it back at spawn
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and VEH.driver ~= plr and VEH.passenger ~= plr and hrp.Position.Y < -4 then
+				-- authored spawn facing (toward the pines) + say why you moved
+				hrp.CFrame = CFrame.lookAt(Vector3.new(-118, 4, 24), Vector3.new(-84, 4, 16))
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				local d = dataByPlayer[plr]
+				if d and os.clock() - (d.lastRescueToastAt or -10) >= 5 then
+					d.lastRescueToastAt = os.clock()
+					toast(plr, "You slipped below the world - back at camp, logs safe")
+				end
+			end
+		end
+	end
+end)
+print("[LumberMill] v2 world built: " .. #trees .. " trees, " .. #AREAS .. " zones, " .. #anim.npcs .. " NPCs")
+
+-- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
+-- Vibrant saturated warm market dressing at spawn: striped-awning
+-- stalls, banners, lanterns, crates/sacks/coin stacks, NPC keeper,
+-- sell scale, patterned plaza tiles, pennant string. Visual only:
+-- no prompts, no PointLights, no collision/query/touch, no economy.
+;(function()
+	local WS = game:GetService("Workspace")
+	if not WS:FindFirstChild("RefBarMarket") then
+		local root = Instance.new("Model"); root.Name = "RefBarMarket"; root.Parent = WS
+		local CREAM = Color3.fromRGB(255, 240, 214)
+		local GOLD = Color3.fromRGB(255, 196, 64)
+		local WOOD = Color3.fromRGB(186, 108, 54)
+		local WOOD2 = Color3.fromRGB(150, 82, 40)
+		local TEAL = Color3.fromRGB(0, 176, 168)
+		local CORAL = Color3.fromRGB(255, 92, 72)
+		local PINK = Color3.fromRGB(255, 110, 168)
+		local GREEN = Color3.fromRGB(64, 200, 92)
+		local BLUE = Color3.fromRGB(52, 140, 255)
+		local PURPLE = Color3.fromRGB(150, 92, 255)
+		local YELLOW = Color3.fromRGB(255, 214, 64)
+		local MULTI = { CORAL, YELLOW, TEAL, PINK, GREEN, BLUE, PURPLE }
+		local function part(parent, name, size, cf, color, mat, shape)
+			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+			p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+			p.Material = mat or Enum.Material.SmoothPlastic
+			if shape == "Ball" then p.Shape = Enum.PartType.Ball
+			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false; p.Parent = parent
+			return p
+		end
+		-- local-space builder: front is +Z, yaw faces the stall at spawn
+		local function builder(parent, cx, cz, yaw)
+			local cosY, sinY = math.cos(yaw), math.sin(yaw)
+			return function(name, size, lx, ly, lz, color, mat, shape, rx, ry, rz)
+				local wx = cx + lx * cosY + lz * sinY
+				local wz = cz - lx * sinY + lz * cosY
+				local cf = CFrame.new(wx, ly, wz) * CFrame.Angles(0, yaw, 0)
+					* CFrame.Angles(rx or 0, ry or 0, rz or 0)
+				return part(parent, name, size, cf, color, mat, shape)
+			end
+		end
+		local function signLabel(anchor, text, bg)
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "RefBarSign"; bb.Size = UDim2.fromOffset(196, 56) -- workb clutter cap
+			bb.StudsOffset = Vector3.new(0, 3.4, 0); bb.MaxDistance = 64
+			bb.AlwaysOnTop = false; bb.Parent = anchor
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.new(1, 0, 1, 0); t.BackgroundColor3 = bg
+			t.BackgroundTransparency = 0.08; t.BorderSizePixel = 0
+			t.Text = text; t.TextColor3 = Color3.fromRGB(255, 252, 240)
+			t.Font = Enum.Font.GothamBlack; t.TextScaled = true
+			t.TextStrokeTransparency = 0.35; t.Parent = bb
+			local uc = Instance.new("UICorner"); uc.CornerRadius = UDim.new(0, 18); uc.Parent = t
+			local us = Instance.new("UIStroke"); us.Thickness = 4
+			us.Color = Color3.fromRGB(255, 255, 255); us.Parent = t
+		end
+		local function goods(B, kind)
+			-- coin stacks + crates + sacks flank every counter (ref market)
+			for i = 0, 2 do
+				B("RefBarCoins", Vector3.new(0.22 + i * 0.16, 0.9, 0.9), -4.6 + i * 0.95, 3.35, 1.7, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+			end
+			B("RefBarCrate", Vector3.new(1.9, 1.9, 1.9), 5.6, 0.95, 2.6, WOOD, Enum.Material.WoodPlanks)
+			B("RefBarCrateSlat", Vector3.new(2.0, 0.32, 0.14), 5.6, 0.95, 3.58, WOOD2, Enum.Material.Wood, nil, 0, 0, 0.7)
+			B("RefBarCrateSlat", Vector3.new(2.0, 0.32, 0.14), 5.6, 0.95, 3.58, WOOD2, Enum.Material.Wood, nil, 0, 0, -0.7)
+			B("RefBarCrate", Vector3.new(1.5, 1.5, 1.5), 5.5, 2.65, 2.5, Color3.fromRGB(214, 140, 74), Enum.Material.WoodPlanks, nil, 0, 0.4, 0)
+			B("RefBarSack", Vector3.new(1.7, 1.5, 1.7), -5.7, 0.72, 2.7, Color3.fromRGB(240, 206, 150), Enum.Material.Fabric, "Ball")
+			B("RefBarSack", Vector3.new(1.35, 1.2, 1.35), -5.5, 1.95, 2.6, TEAL, Enum.Material.Fabric, "Ball")
+			B("RefBarSackTie", Vector3.new(0.5, 0.5, 0.5), -5.5, 2.62, 2.6, CORAL, Enum.Material.Fabric, "Ball")
+			if kind == "paint" then
+				local cols = { CORAL, TEAL, YELLOW, PINK, BLUE, GREEN }
+				for i = 1, 6 do
+					local x = -3.4 + (i - 1) * 1.35
+					B("RefBarPaintCan", Vector3.new(1.25, 1.05, 1.05), x, 3.85, 0.6, Color3.fromRGB(245, 248, 250), Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+					B("RefBarPaintBand", Vector3.new(0.55, 1.1, 1.1), x, 3.8, 0.6, cols[i], Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+					B("RefBarPaintTop", Vector3.new(0.14, 0.92, 0.92), x, 4.52, 0.6, cols[i], Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				end
+				B("RefBarSwatch", Vector3.new(3.6, 2.2, 0.16), 3.9, 4.6, -1.4, YELLOW, Enum.Material.SmoothPlastic)
+				B("RefBarSwatch", Vector3.new(3.6, 0.7, 0.18), 3.9, 3.85, -1.38, CORAL, Enum.Material.SmoothPlastic)
+			elseif kind == "pizza" then
+				for i = 0, 3 do
+					B("RefBarPizzaBox", Vector3.new(2.5, 0.34, 2.5), -3.2, 3.45 + i * 0.37, 0.7, CREAM, Enum.Material.Cardboard, nil, 0, i * 0.16, 0)
+					B("RefBarPizzaBoxStripe", Vector3.new(2.54, 0.16, 0.7), -3.2, 3.45 + i * 0.37, 0.7, CORAL, Enum.Material.SmoothPlastic, nil, 0, i * 0.16, 0)
+				end
+				B("RefBarPizza", Vector3.new(0.22, 2.7, 2.7), 1.6, 3.45, 0.7, Color3.fromRGB(238, 178, 96), Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				B("RefBarPizzaCheese", Vector3.new(0.26, 2.3, 2.3), 1.6, 3.48, 0.7, Color3.fromRGB(255, 206, 84), Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				for i = 1, 6 do
+					local a = i / 6 * math.pi * 2
+					B("RefBarPepperoni", Vector3.new(0.3, 0.42, 0.42), 1.6 + math.cos(a) * 0.72, 3.56, 0.7 + math.sin(a) * 0.72, Color3.fromRGB(196, 52, 44), Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				end
+				B("RefBarTomatoes", Vector3.new(1.5, 0.7, 1.5), 4.1, 3.6, 0.7, Color3.fromRGB(226, 56, 44), Enum.Material.SmoothPlastic, "Ball")
+				B("RefBarBasil", Vector3.new(0.55, 1.1, 1.1), 4.1, 4.05, 0.7, GREEN, Enum.Material.Grass, "Ball")
+			elseif kind == "trash" then
+				local cols = { GREEN, BLUE, YELLOW, CORAL }
+				for i = 1, 4 do
+					local x = -3.6 + (i - 1) * 1.9
+					B("RefBarBin", Vector3.new(1.9, 1.35, 1.35), x, 4.15, 0.6, cols[i], Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+					B("RefBarBinRim", Vector3.new(0.28, 1.5, 1.5), x, 5.12, 0.6, CREAM, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				end
+				B("RefBarBag", Vector3.new(1.8, 1.7, 1.8), 3.9, 4.05, 0.7, Color3.fromRGB(38, 150, 96), Enum.Material.Fabric, "Ball")
+				B("RefBarBagTie", Vector3.new(0.55, 0.6, 0.55), 3.9, 5.05, 0.7, YELLOW, Enum.Material.Fabric, "Ball")
+				B("RefBarCan", Vector3.new(0.8, 0.55, 0.55), 2.2, 3.6, 1.5, Color3.fromRGB(210, 220, 228), Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+			elseif kind == "logging" then
+				for i = 0, 2 do
+					B("RefBarLog", Vector3.new(3.4, 0.85, 0.85), -2.9, 3.7 + (i == 2 and 0.78 or 0), 0.2 + (i % 2) * 0.95, Color3.fromRGB(146, 92, 52), Enum.Material.Wood, "Cyl")
+					B("RefBarLogEnd", Vector3.new(0.14, 0.78, 0.78), -1.15, 3.7 + (i == 2 and 0.78 or 0), 0.2 + (i % 2) * 0.95, Color3.fromRGB(240, 204, 150), Enum.Material.Wood, "Cyl")
+				end
+				B("RefBarAxeHandle", Vector3.new(0.22, 2.6, 0.22), 2.6, 4.4, 0.7, WOOD, Enum.Material.Wood, nil, 0, 0, 0.5)
+				B("RefBarAxeHead", Vector3.new(1.15, 0.75, 0.3), 3.25, 5.45, 0.7, Color3.fromRGB(190, 205, 218), Enum.Material.Metal, "Wedge", 0, 0, -0.5)
+				B("RefBarStump", Vector3.new(1.6, 1.1, 1.6), 4.3, 3.75, 0.7, Color3.fromRGB(172, 118, 70), Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+			elseif kind == "snow" then
+				for i = 1, 3 do
+					local x = -3.4 + (i - 1) * 1.8
+					B("RefBarSaltSack", Vector3.new(1.45, 1.6, 1.45), x, 4.0, 0.6, i == 2 and BLUE or CREAM, Enum.Material.Fabric, "Ball")
+					B("RefBarSaltBand", Vector3.new(0.4, 1.5, 1.5), x, 4.25, 0.6, CORAL, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				end
+				B("RefBarShovelShaft", Vector3.new(0.2, 2.9, 0.2), 2.7, 4.6, 0.7, WOOD, Enum.Material.Wood, nil, 0, 0, 0.45)
+				B("RefBarShovelBlade", Vector3.new(1.35, 1.5, 0.22), 3.45, 3.75, 0.7, YELLOW, Enum.Material.Metal, nil, 0, 0, 0.45)
+				B("RefBarCocoa", Vector3.new(0.9, 0.7, 0.7), 4.4, 3.65, 1.4, CORAL, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+				B("RefBarCocoaTop", Vector3.new(0.18, 0.62, 0.62), 4.4, 4.16, 1.4, CREAM, Enum.Material.SmoothPlastic, "Cyl", 0, 0, math.pi / 2)
+			end
+		end
+		local function keeper(B, apron, hat)
+			local k = Instance.new("Model"); k.Name = "RefBarKeeper"; k.Parent = root
+			-- rebuild through B but parent into keeper model for client bob
+			local function K(name, size, lx, ly, lz, color, mat, shape, rx, ry, rz)
+				local p = B(name, size, lx, ly, lz, color, mat, shape, rx, ry, rz)
+				p.Parent = k; return p
+			end
+			K("RefBarKeeperLegs", Vector3.new(1.5, 1.7, 0.9), 0, 0.85, -2.3, Color3.fromRGB(52, 84, 160), Enum.Material.Fabric)
+			K("RefBarKeeperTorso", Vector3.new(1.9, 2.1, 1.0), 0, 2.75, -2.3, apron, Enum.Material.Fabric)
+			K("RefBarKeeperApron", Vector3.new(1.5, 1.7, 0.16), 0, 2.6, -1.74, CREAM, Enum.Material.Fabric)
+			K("RefBarKeeperArmL", Vector3.new(0.55, 1.9, 0.55), -1.3, 2.9, -2.05, apron, Enum.Material.Fabric, nil, -0.55, 0, 0.35)
+			K("RefBarKeeperArmR", Vector3.new(0.55, 1.9, 0.55), 1.3, 3.15, -2.05, apron, Enum.Material.Fabric, nil, -0.9, 0, -0.55)
+			K("RefBarKeeperHandL", Vector3.new(0.62, 0.62, 0.62), -1.75, 2.15, -1.45, Color3.fromRGB(255, 196, 140), Enum.Material.SmoothPlastic, "Ball")
+			K("RefBarKeeperHandR", Vector3.new(0.62, 0.62, 0.62), 1.95, 3.6, -1.35, Color3.fromRGB(255, 196, 140), Enum.Material.SmoothPlastic, "Ball")
+			K("RefBarKeeperHead", Vector3.new(1.45, 1.45, 1.45), 0, 4.65, -2.3, Color3.fromRGB(255, 205, 150), Enum.Material.SmoothPlastic, "Ball")
+			K("RefBarKeeperEyeL", Vector3.new(0.18, 0.24, 0.1), -0.32, 4.78, -1.6, Color3.fromRGB(40, 32, 28), Enum.Material.SmoothPlastic)
+			K("RefBarKeeperEyeR", Vector3.new(0.18, 0.24, 0.1), 0.32, 4.78, -1.6, Color3.fromRGB(40, 32, 28), Enum.Material.SmoothPlastic)
+			K("RefBarKeeperSmile", Vector3.new(0.55, 0.14, 0.1), 0, 4.38, -1.58, Color3.fromRGB(180, 84, 60), Enum.Material.SmoothPlastic)
+			K("RefBarKeeperHatBrim", Vector3.new(0.22, 2.0, 2.0), 0, 5.42, -2.3, hat, Enum.Material.Fabric, "Cyl", 0, 0, math.pi / 2)
+			K("RefBarKeeperHatTop", Vector3.new(0.85, 1.35, 1.35), 0, 5.9, -2.3, hat, Enum.Material.Fabric, "Cyl", 0, 0, math.pi / 2)
+			K("RefBarKeeperHatBand", Vector3.new(0.3, 1.42, 1.42), 0, 5.62, -2.3, GOLD, Enum.Material.Fabric, "Cyl", 0, 0, math.pi / 2)
+		end
+		local function stall(cx, cz, yaw, awnA, awnB, backdrop, signText, kind, apron, hat)
+			local B = builder(root, cx, cz, yaw)
+			for _, sx in ipairs({ -5.2, 5.2 }) do
+				B("RefBarPost", Vector3.new(0.62, 9.6, 0.62), sx, 4.8, 2.5, WOOD, Enum.Material.Wood)
+				B("RefBarPost", Vector3.new(0.62, 8.4, 0.62), sx, 4.2, -2.6, WOOD, Enum.Material.Wood)
+				B("RefBarPostBall", Vector3.new(0.85, 0.85, 0.85), sx, 9.85, 2.5, GOLD, Enum.Material.Metal, "Ball")
+			end
+			-- backdrop banner with gold diamonds (ref red/gold stall back)
+			B("RefBarBackdrop", Vector3.new(11.4, 6.4, 0.35), 0, 4.6, -2.85, backdrop, Enum.Material.Fabric)
+			for i = -2, 2 do
+				B("RefBarDiamond", Vector3.new(1.25, 1.25, 0.18), i * 2.2, 5.6, -2.62, GOLD, Enum.Material.SmoothPlastic, nil, 0, 0, math.pi / 4)
+				B("RefBarDiamond", Vector3.new(0.8, 0.8, 0.18), i * 2.2 + 1.1, 3.9, -2.62, CREAM, Enum.Material.SmoothPlastic, nil, 0, 0, math.pi / 4)
+			end
+			-- counter + saturated front + gold trim
+			B("RefBarCounter", Vector3.new(11.4, 3.1, 2.6), 0, 1.55, 0.9, WOOD, Enum.Material.WoodPlanks)
+			B("RefBarCounterFront", Vector3.new(11.5, 2.2, 0.24), 0, 1.45, 2.28, awnA, Enum.Material.SmoothPlastic)
+			B("RefBarCounterTrim", Vector3.new(11.6, 0.34, 0.3), 0, 2.72, 2.3, GOLD, Enum.Material.Metal)
+			B("RefBarCounterTop", Vector3.new(11.8, 0.34, 3.1), 0, 3.27, 0.9, Color3.fromRGB(226, 156, 88), Enum.Material.WoodPlanks)
+			for i = -2, 2 do
+				B("RefBarFrontDiamond", Vector3.new(0.95, 0.95, 0.16), i * 2.2, 1.45, 2.46, CREAM, Enum.Material.SmoothPlastic, nil, 0, 0, math.pi / 4)
+			end
+			-- striped awning, slanted, scalloped front edge
+			for i = 0, 6 do
+				local x = -5.4 + i * 1.8
+				local col = i % 2 == 0 and awnA or awnB
+				B("RefBarAwning", Vector3.new(1.82, 0.3, 7.4), x, 9.15, 0.1, col, Enum.Material.Fabric, nil, 0.34, 0, 0)
+				B("RefBarScallop", Vector3.new(1.7, 1.05, 0.34), x, 7.85, 3.62, col, Enum.Material.Fabric, "Ball")
+			end
+			B("RefBarAwningBar", Vector3.new(12.4, 0.42, 0.42), 0, 8.28, 3.55, WOOD2, Enum.Material.Wood)
+			-- hanging lanterns (neon, no PointLight)
+			for _, sx in ipairs({ -4.4, 0, 4.4 }) do
+				B("RefBarLanternString", Vector3.new(0.09, 1.1, 0.09), sx, 7.75, 3.55, WOOD2, Enum.Material.SmoothPlastic)
+				B("RefBarLantern", Vector3.new(1.05, 1.3, 1.05), sx, 6.85, 3.55, Color3.fromRGB(255, 214, 92), Enum.Material.Neon, "Ball")
+				B("RefBarLanternCap", Vector3.new(0.3, 0.72, 0.72), sx, 7.58, 3.55, CORAL, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+			end
+			-- bunting across the front
+			for i = 0, 8 do
+				local x = -4.8 + i * 1.2
+				local sag = math.sin(i / 8 * math.pi) * 0.55
+				B("RefBarPennant", Vector3.new(0.95, 1.25, 0.12), x, 7.15 - sag, 3.78, MULTI[1 + (i % #MULTI)], Enum.Material.Fabric, "Wedge", math.pi, 0, 0)
+			end
+			-- top sign board + floating label
+			local board = B("RefBarSignBoard", Vector3.new(7.6, 1.9, 0.4), 0, 10.9, 1.4, CREAM, Enum.Material.WoodPlanks, nil, 0.18, 0, 0)
+			B("RefBarSignTrim", Vector3.new(7.9, 0.34, 0.46), 0, 11.92, 1.22, awnA, Enum.Material.SmoothPlastic, nil, 0.18, 0, 0)
+			signLabel(board, signText, awnA)
+			goods(B, kind)
+			keeper(B, apron, hat)
+		end
+		local function sellScale(cx, cz, yaw, kind)
+			local B = builder(root, cx, cz, yaw)
+			B("RefBarScaleBase", Vector3.new(3.4, 0.7, 2.2), 0, 0.35, 0, WOOD2, Enum.Material.Wood)
+			B("RefBarScalePost", Vector3.new(0.5, 6.4, 0.5), 0, 3.6, 0, WOOD, Enum.Material.Wood)
+			B("RefBarScaleBeam", Vector3.new(7.6, 0.42, 0.42), 0, 6.85, 0, GOLD, Enum.Material.Metal, nil, 0, 0, 0.06)
+			B("RefBarScalePivot", Vector3.new(0.95, 0.95, 0.95), 0, 6.85, 0.1, CORAL, Enum.Material.Metal, "Ball")
+			for _, sx in ipairs({ -3.5, 3.5 }) do
+				local py = sx < 0 and 5.35 or 4.75
+				B("RefBarScaleChain", Vector3.new(0.09, 6.7 - py, 0.09), sx - 0.8, (6.7 + py) / 2, 0, WOOD2, Enum.Material.Metal, nil, 0, 0, 0.5)
+				B("RefBarScaleChain", Vector3.new(0.09, 6.7 - py, 0.09), sx + 0.8, (6.7 + py) / 2, 0, WOOD2, Enum.Material.Metal, nil, 0, 0, -0.5)
+				B("RefBarScalePan", Vector3.new(0.4, 2.9, 2.9), sx, py, 0, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+			end
+			for i = 0, 2 do
+				B("RefBarScaleCoins", Vector3.new(0.3 + i * 0.18, 0.95, 0.95), 3.5 + (i - 1) * 0.75, 5.25, (i % 2) * 0.6 - 0.3, GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+			end
+			B("RefBarScaleGoods", Vector3.new(1.7, 1.4, 1.7), -3.5, 6.25, 0, TEAL, Enum.Material.Fabric, "Ball")
+			local anchor = B("RefBarScaleSign", Vector3.new(3.6, 1.5, 0.35), 0, 8.15, 0, CREAM, Enum.Material.WoodPlanks)
+			signLabel(anchor, "SELL", GREEN)
+		end
+		local function plaza(cx, cz, y, cols, rows, tile)
+			local cols3 = { Color3.fromRGB(255, 226, 186), Color3.fromRGB(255, 198, 160), Color3.fromRGB(255, 238, 210), Color3.fromRGB(248, 178, 150) }
+			for ix = 0, cols - 1 do
+				for iz = 0, rows - 1 do
+					local x = cx + (ix - (cols - 1) / 2) * tile
+					local z = cz + (iz - (rows - 1) / 2) * tile
+					local accent = (ix + iz * 3) % 7 == 0
+					local col = accent and MULTI[1 + ((ix + iz) % #MULTI)] or cols3[1 + ((ix * 2 + iz) % #cols3)]
+					part(root, "RefBarPlazaTile", Vector3.new(tile - 0.22, 0.14, tile - 0.22),
+						CFrame.new(x, y, z) * CFrame.Angles(0, ((ix * 7 + iz * 13) % 5 - 2) * 0.012, 0),
+						col, Enum.Material.Slate)
+					if (ix + iz) % 3 == 0 then
+						part(root, "RefBarCrack", Vector3.new(tile * 0.72, 0.17, 0.16),
+							CFrame.new(x + 0.3, y + 0.01, z - 0.4) * CFrame.Angles(0, (ix - iz) * 0.35, 0),
+							Color3.fromRGB(196, 128, 96), Enum.Material.Slate)
+					end
+				end
+			end
+		end
+		local function pennantString(x1, z1, x2, z2, h)
+			for _, e in ipairs({ { x1, z1 }, { x2, z2 } }) do
+				part(root, "RefBarPole", Vector3.new(0.55, h, 0.55), CFrame.new(e[1], h / 2, e[2]), WOOD, Enum.Material.Wood)
+				part(root, "RefBarPoleBall", Vector3.new(0.9, 0.9, 0.9), CFrame.new(e[1], h + 0.35, e[2]), GOLD, Enum.Material.Metal, "Ball")
+				part(root, "RefBarPoleLantern", Vector3.new(1.0, 1.25, 1.0), CFrame.new(e[1], h - 1.5, e[2]), Color3.fromRGB(255, 214, 92), Enum.Material.Neon, "Ball")
+			end
+			local n = 13
+			for i = 0, n - 1 do
+				local t = i / (n - 1)
+				local x = x1 + (x2 - x1) * t
+				local z = z1 + (z2 - z1) * t
+				local y = h - 0.4 - math.sin(t * math.pi) * 1.5
+				local yaw = math.atan2(x2 - x1, z2 - z1)
+				part(root, "RefBarStringPennant", Vector3.new(1.25, 1.65, 0.12),
+					CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.pi, 0, 0),
+					MULTI[1 + (i % #MULTI)], Enum.Material.Fabric, "Wedge")
+			end
+		end
+		local function lanternPole(x, z)
+			part(root, "RefBarLampPost", Vector3.new(0.5, 8.6, 0.5), CFrame.new(x, 4.3, z), WOOD, Enum.Material.Wood)
+			part(root, "RefBarLampArm", Vector3.new(2.0, 0.36, 0.36), CFrame.new(x, 8.5, z), WOOD2, Enum.Material.Wood)
+			part(root, "RefBarLamp", Vector3.new(1.15, 1.4, 1.15), CFrame.new(x, 7.55, z), Color3.fromRGB(255, 220, 110), Enum.Material.Neon, "Ball")
+			part(root, "RefBarLampCap", Vector3.new(0.34, 0.85, 0.85), CFrame.new(x, 8.4, z), CORAL, Enum.Material.Metal, "Cyl")
+				.CFrame = CFrame.new(x, 8.4, z) * CFrame.Angles(0, 0, math.pi / 2)
+		end
+				stall(-104, 42, -2.481, GREEN, CREAM, CORAL, "TIMBER", "logging", GREEN, CORAL)
+		stall(-106, -2, -0.433, CORAL, CREAM, GREEN, "TOOL SHED", "logging", CORAL, GREEN)
+		sellScale(-96, 36, -2.07, "logging")
+				plaza(-116, 34, 0.74, 3, 2, 3.2); plaza(-116, 10, 0.74, 3, 2, 3.2) -- workb side strips
+				pennantString(-108, 34, -108, 10, 12)
+				lanternPole(-114, 38)
+		lanternPole(-114, 6)
+		lanternPole(-98, 14)
+		lanternPole(-126, 32)
+		local n = 0
+		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+		print(string.format("REFBAR market parts=%d", n))
+	end
+end)()
+
+-- ============================================================
+-- WORKB detail loops (visual-only, non-collide/query/touch):
+-- 1) camp archway + string lights (spawn corridor frame, clear path)
+-- 2) woodpiles / chopping stump+axe / barrels / sawmill awning
+-- 3) horizon cabin + modeled ridge pines (wedge tiers, not blobs)
+-- ============================================================
+do
+	local WS = workspace
+	if not WS:FindFirstChild("WorkBDressing") then
+		local root = Instance.new("Model"); root.Name = "WorkBDressing"; root.Parent = WS
+		local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz)
+			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+			p.Name = name; p.Size = size
+			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			if shape == "Ball" then p.Shape = Enum.PartType.Ball
+			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+			p.CastShadow = false; p.Parent = root
+			return p
+		end
+		local ORANGE = Color3.fromRGB(255, 140, 32)
+		local CREAM = Color3.fromRGB(255, 240, 214)
+		local GOLD = Color3.fromRGB(255, 196, 64)
+		local GREEN = Color3.fromRGB(46, 160, 80)
+		local WOOD = Color3.fromRGB(140, 96, 58)
+		local WOOD2 = Color3.fromRGB(104, 70, 42)
+		local LOGEND = Color3.fromRGB(232, 198, 148)
+		-- 1) log archway over spawn->board path (posts off-lane, beam high)
+		for _, pz in ipairs({ 7, 33 }) do
+			B("ArchPost", Vector3.new(11, 1.25, 1.25), -110, 5.5, pz, WOOD2, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+			B("ArchPostCap", Vector3.new(1.15, 1.15, 1.15), -110, 11.3, pz, GOLD, Enum.Material.Metal, "Ball")
+		end
+		B("ArchBeam", Vector3.new(1.3, 1.3, 28), -110, 10.6, 20, WOOD, Enum.Material.Wood, "Cyl", math.pi / 2, 0, 0)
+		for i = 1, 7 do
+			local t = i / 8
+			B("ArchLight", Vector3.new(0.72, 0.72, 0.72), -110,
+				9.9 - math.sin(t * math.pi) * 1.1, 8 + t * 24,
+				i % 2 == 0 and GOLD or ORANGE, Enum.Material.Neon, "Ball")
+		end
+		-- 2) woodpiles (log ends read as texture), stump + axe, barrels
+		local function woodpile(cx, cz, yaw)
+			local c, s = math.cos(yaw), math.sin(yaw)
+			for row = 0, 2 do
+				for i = 0, 4 - row do
+					local lx, lz = (i - (4 - row) / 2) * 1.65, 0
+					local wx, wz = cx + lx * c, cz - lx * s
+					B("PileLog", Vector3.new(6.4, 1.5, 1.5), wx, 1.25 + row * 1.35, wz,
+						row % 2 == 0 and WOOD or WOOD2, Enum.Material.Wood, "Cyl", 0, yaw + math.pi / 2, 0)
+					B("PileLogEnd", Vector3.new(0.3, 1.34, 1.34),
+						wx + math.sin(yaw) * 3.25, 1.25 + row * 1.35, wz + math.cos(yaw) * 3.25,
+						LOGEND, Enum.Material.Wood, "Cyl", 0, yaw + math.pi / 2, 0)
+				end
+			end
+		end
+		woodpile(-131, 27, 0.5)
+		woodpile(-122, 38, -0.4)
+		B("ChopStump", Vector3.new(2.2, 3.4, 3.4), -101, 1.4, 17, LOGEND, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+		B("ChopLog", Vector3.new(2.6, 1.6, 1.6), -101, 3.9, 17, WOOD, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+		B("AxeHandle", Vector3.new(4.4, 0.42, 0.42), -100.2, 6.0, 17, WOOD, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2 - 0.62)
+		B("AxeHead", Vector3.new(1.7, 1.15, 0.5), -101.1, 4.9, 17, Color3.fromRGB(170, 180, 190), Enum.Material.Metal, "Wedge", 0, 0, -0.62)
+		for i = 0, 3 do
+			B("Barrel", Vector3.new(3.6, 2.6, 2.6), -126 + (i % 2) * 3.2, 2.0, 14 + math.floor(i / 2) * 3.2,
+				({ ORANGE, GREEN, WOOD, GOLD })[i + 1], Enum.Material.WoodPlanks, "Cyl", 0, 0, math.pi / 2)
+			B("BarrelBand", Vector3.new(0.42, 2.78, 2.78), -126 + (i % 2) * 3.2, 2.8, 14 + math.floor(i / 2) * 3.2,
+				WOOD2, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+		end
+		-- striped awning over SAWMILL sell pad (south of spawn)
+		for i = 0, 9 do
+			B("MillAwning", Vector3.new(2.6, 0.32, 7.5), -129.5 + i * 2.6, 12.6, 8.5,
+				i % 2 == 0 and ORANGE or CREAM, Enum.Material.Fabric, nil, 0.34, 0, 0)
+			B("MillScallop", Vector3.new(2.3, 1.25, 0.5), -129.5 + i * 2.6, 11.6, 11.9,
+				i % 2 == 0 and CREAM or ORANGE, Enum.Material.Fabric, "Ball")
+		end
+		for _, px in ipairs({ -131, -105 }) do
+			B("MillAwningPost", Vector3.new(12, 0.65, 0.65), px, 6.2, 11.5, WOOD2, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+		end
+		-- coin stack + sack cluster by sell pad corner
+		for i = 0, 4 do
+			B("CoinStack", Vector3.new(0.42, 1.7 - i * 0.12, 1.7 - i * 0.12), -106, 1.1 + i * 0.45, 6,
+				GOLD, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+		end
+		for i = 0, 2 do
+			B("Sack", Vector3.new(2.3, 2.7, 2.3), -108.5 + i * 2.2, 1.6, 3.5,
+				Color3.fromRGB(196, 168, 120), Enum.Material.Fabric, "Ball")
+		end
+		-- 3) horizon cabin (east ridge) + modeled pines (wedge tiers)
+		local hx, hz = 58, -96
+		B("CabinBody", Vector3.new(20, 11, 15), hx, 5.5, hz, WOOD, Enum.Material.WoodPlanks)
+		for i = 0, 4 do
+			B("CabinLogLine", Vector3.new(20.3, 0.5, 15.3), hx, 1.8 + i * 2.1, hz, WOOD2, Enum.Material.Wood)
+		end
+		B("CabinRoof", Vector3.new(23, 7, 18), hx, 14.5, hz, Color3.fromRGB(164, 74, 52), Enum.Material.Slate, "Wedge", 0, 0, 0)
+		B("CabinChimney", Vector3.new(2.6, 7, 2.6), hx + 6, 17, hz, Color3.fromRGB(150, 96, 78), Enum.Material.Brick)
+		B("CabinWindow", Vector3.new(4.2, 4.2, 0.4), hx - 5, 6, hz + 7.7, Color3.fromRGB(255, 226, 160), Enum.Material.Neon)
+		B("CabinWindow", Vector3.new(4.2, 4.2, 0.4), hx + 5, 6, hz + 7.7, Color3.fromRGB(255, 226, 160), Enum.Material.Neon)
+		B("CabinDoor", Vector3.new(4, 7.5, 0.4), hx, 3.9, hz + 7.7, WOOD2, Enum.Material.Wood)
+		local function ridgePine(px, pz, sc)
+			B("RidgeTrunk", Vector3.new(9 * sc, 1.6 * sc, 1.6 * sc), px, 4.5 * sc, pz, WOOD2, Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+			for tier = 0, 3 do
+				local d = (11 - tier * 2.3) * sc
+				local cy = (7.5 + tier * 3.1) * sc
+				for k = 0, 3 do
+					local ang = k * math.pi / 2 + tier * 0.6
+					B("RidgeFrond", Vector3.new(d * 0.46, 1.2 * sc, d * 0.66),
+						px + math.cos(ang) * d * 0.3, cy, pz + math.sin(ang) * d * 0.3,
+						tier % 2 == 0 and Color3.fromRGB(42, 140, 78) or Color3.fromRGB(56, 162, 88),
+						Enum.Material.Grass, "Wedge", 0, -ang + math.pi / 2, 0)
+				end
+			end
+		end
+		ridgePine(38, -88, 1.25); ridgePine(80, -90, 1.45); ridgePine(-150, -70, 1.6)
+		ridgePine(-168, -30, 1.3); ridgePine(96, 60, 1.5); ridgePine(-160, 72, 1.4)
+		-- fireflies / pollen sparkle around camp (neon dots, no lights)
+		for i = 0, 13 do
+			local ang = i * 2.4
+			B("Firefly", Vector3.new(0.42, 0.42, 0.42),
+				-112 + math.cos(ang) * (10 + i % 5 * 3), 3.2 + (i % 4) * 1.1, 22 + math.sin(ang) * (9 + i % 4 * 3),
+				Color3.fromRGB(255, 236, 150), Enum.Material.Neon, "Ball")
+		end
+		local n = 0
+		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+		print(string.format("WORKB logging dressing parts=%d", n))
+	end
+end
+
+-- WORKB frat-reference street/interior texture detail (visual only)
+do
+	local WS = workspace
+	local parent = WS
+	if not parent:FindFirstChild("WorkBFratDressing") then
+		local root = Instance.new("Model"); root.Name = "WorkBFratDressing"; root.Parent = parent
+		local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz)
+			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+			p.Name = name; p.Size = size
+			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			if shape == "Ball" then p.Shape = Enum.PartType.Ball
+			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+			p.CastShadow = false; p.Parent = root
+			return p
+		end
+		local BRICK = Color3.fromRGB(176, 92, 72)
+		local BRICK2 = Color3.fromRGB(196, 110, 84)
+		local CREAM = Color3.fromRGB(255, 244, 224)
+		local TUFT = Color3.fromRGB(84, 196, 84)
+		local function brickWalk(cx, cz, len, yaw)
+			local c, s = math.cos(yaw), math.sin(yaw)
+			for i = 0, math.floor(len / 2.2) do
+				for j = -1, 1 do
+					local lx, lz = -len / 2 + i * 2.2 + (j % 2) * 0.7, j * 1.55
+					B("BrickWalk", Vector3.new(2.0, 0.22, 1.4),
+						cx + lx * c + lz * s, 0.52, cz - lx * s + lz * c,
+						(i + j) % 2 == 0 and BRICK or BRICK2, Enum.Material.Brick, nil, 0, yaw, 0)
+				end
+			end
+		end
+		local function pickets(cx, cz, len, yaw)
+			local c, s = math.cos(yaw), math.sin(yaw)
+			for i = 0, math.floor(len / 1.7) do
+				local lx = -len / 2 + i * 1.7
+				B("Picket", Vector3.new(0.55, 3.1, 0.22),
+					cx + lx * c, 1.95, cz - lx * s, CREAM, Enum.Material.WoodPlanks, nil, 0, yaw, 0)
+				B("PicketTip", Vector3.new(0.55, 0.7, 0.22),
+					cx + lx * c, 3.8, cz - lx * s, CREAM, Enum.Material.WoodPlanks, "Wedge", 0, yaw, 0)
+			end
+			for _, ry in ipairs({ 1.5, 2.9 }) do
+				B("PicketRail", Vector3.new(len, 0.42, 0.18), cx, ry, cz,
+					CREAM, Enum.Material.WoodPlanks, nil, 0, yaw, 0)
+			end
+		end
+		local function tufts(cx, cz, n, spread)
+			for i = 1, n do
+				local a = i * 2.399
+				local r = spread * (0.3 + (i % 7) / 9)
+				B("GrassTuft", Vector3.new(0.5, 1.5, 1.1),
+					cx + math.cos(a) * r, 1.0, cz + math.sin(a) * r,
+					i % 2 == 0 and TUFT or Color3.fromRGB(64, 172, 76),
+					Enum.Material.Grass, "Wedge", 0, a, 0.18)
+			end
+		end
+
+		brickWalk(-110, 20, 24, math.pi / 2)
+		pickets(-122, 44, 24, 0); pickets(-98, 44, 20, 0)
+		tufts(-112, 30, 16, 10); tufts(-104, 12, 14, 9); tufts(-124, 18, 12, 8)
+		-- camp mailbox + notice barrel
+		B("MailboxPost", Vector3.new(3.2, 0.5, 0.5), -116, 2.1, 34, Color3.fromRGB(90, 64, 44), Enum.Material.Wood, "Cyl", 0, 0, math.pi / 2)
+		B("Mailbox", Vector3.new(3.4, 2.0, 2.0), -116, 4.4, 34, Color3.fromRGB(255, 140, 32), Enum.Material.Metal)
+		B("MailboxTop", Vector3.new(3.4, 1.0, 2.0), -116, 5.7, 34, Color3.fromRGB(255, 160, 64), Enum.Material.Metal, "Ball")
+
+		local n = 0
+		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+		print(string.format("WORKB frat dressing parts=%d", n))
+	end
+end
+
+-- DEEP-DETAIL logging (2026-12-31 work-mode): DECLUTTER spawn corridor +
+-- modeled trees/ground variation/horizon/mill interior. Visual-only new
+-- parts (non-collide/query/touch, DeepTint names never counted as ground);
+-- declutter only MOVES visual-only clutter out of the corridor.
+;(function()
+local WS = game:GetService("Workspace")
+-- declutter: shift non-collide dressing/signage out of spawn corridor
+-- (spawn -118,24; keep board/NPCs/ground/deep). Billboard signs raised+shrunk.
+local moved, signs = 0, 0
+for _, d in ipairs(WS:GetDescendants()) do
+  if d:IsA("BillboardGui") then
+    local ok, ad = pcall(function() return d.Adornee end)
+    if ok and ad and ad:IsA("BasePart") then
+      local p = ad.Position
+      if p.X > -140 and p.X < -96 and p.Z > 6 and p.Z < 44 then
+        pcall(function() d.MaxDistance = math.min(d.MaxDistance or 60, 46); d.StudsOffset = d.StudsOffset + Vector3.new(0, 3.5, 0) end)
+        signs += 1
+      end
+    end
+  elseif d:IsA("BasePart") and not d.CanCollide then
+    local nm = d.Name or ""
+    local clutter = nm:find("^RefBar") or nm:find("^Sign") or nm:find("^Bunting") or nm:find("^Arch")
+      or nm:find("^Mailbox") or nm:find("^R7Runner") or nm:find("^R8Bench") or nm:find("^StumpSeat")
+      or nm:find("^LogSliceSeat") or nm:find("^FlowerDrift") or nm:find("^YardFence")
+    local keep = not clutter or nm:find("Deep") or nm:find("Board") or nm:find("START") or nm:find("Spawn")
+      or nm:find("NPC") or nm:find("Helper") or nm:find("Gus") or nm:find("Cedar")
+      or nm:find("Ground") or nm:find("Path") or nm:find("Tint") or nm:find("Trail")
+    local par = d.Parent and d.Parent.Name or ""
+    if par:find("NPC") or par:find("Helper") then keep = true end
+    if not keep then
+      local p = d.Position
+      if p.X > -134 and p.X < -102 and p.Z > 13 and p.Z < 35 and p.Y < 10 and (d.Size.X > 2.2 or d.Size.Z > 2.2) then
+        local dir = (p.Z >= 24) and 17 or -17
+        pcall(function() d.CFrame = d.CFrame + Vector3.new(0, 0, dir) end)
+        moved += 1
+      end
+    end
+  end
+end
+print(string.format("DEEP logging declutter moved=%d signs=%d", moved, signs))
+
+local WS = game:GetService("Workspace")
+if not WS:FindFirstChild("DeepDetail") then
+local root = Instance.new("Model"); root.Name = "DeepDetail"; root.Parent = WS
+local function P(name, size, cf, col, mat, shape, transp)
+  local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
+  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  if shape == "Ball" then p.Shape = Enum.PartType.Ball
+  elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
+  elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
+  p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+  p.CastShadow = false; p.Transparency = transp or 0
+  p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+  p.Parent = root; return p
+end
+local function C(r,g,b) return Color3.fromRGB(r,g,b) end
+local function box(name,x,y,z,sx,sy,sz,col,mat,ry,shape,tr)
+  return P(name, Vector3.new(sx,sy,sz), CFrame.new(x,y,z)*CFrame.Angles(0,ry or 0,0), col, mat, shape, tr)
+end
+local function grain(x,y,z,len,ry,col) -- wood-grain texture strips
+  for i=-2,2 do box("DeepGrain",x+math.sin(ry or 0)*i*0.55,y,z+math.cos(ry or 0)*i*0.55,len,0.09,0.16,col,Enum.Material.Wood,ry) end
+end
+local function shingles(x,y,z,w,ry,col)
+  for r=0,3 do box("DeepShingle",x,y+r*0.85,z-r*0.7,w,0.22,1.5,col,Enum.Material.Slate,ry) end
+end
+
+local CORAL,TEAL,GOLD,WOOD,DARK,CREAM,GRASS,MOSS,DIRT = C(255,110,60),C(20,184,166),C(255,196,64),C(150,98,58),C(52,38,30),C(255,244,214),C(92,178,84),C(64,150,84),C(150,110,72)
+-- modeled pine (wedge fronds, not discs/blobs) + oak (clustered puffs)
+local function pine(x,z,s)
+  P("DeepPineTrunk",Vector3.new(1.15*s,5*s,1.15*s),CFrame.new(x,2.5*s,z)*CFrame.Angles(0,0,math.pi/2),C(122,78,48),Enum.Material.Wood,"Cyl")
+  for i=0,3 do P("DeepBarkStrip",Vector3.new(0.22*s,4.6*s,0.22*s),CFrame.new(x+math.cos(i*1.57)*0.58*s,2.5*s,z+math.sin(i*1.57)*0.58*s),C(92,56,34),Enum.Material.Wood) end
+  for t=0,2 do local w=(9-t*2.3)*s; local cy=(6+t*2.9)*s
+    P("DeepPineCore",Vector3.new(w*0.52,2.5*s,w*0.52),CFrame.new(x,cy,z),C(26,150,92),Enum.Material.Grass,"Ball")
+    for i=0,5 do local a=i*math.pi/3+t*0.5
+      P("DeepPineFrond",Vector3.new(w*0.52,1.2*s,w*0.7),CFrame.new(x+math.cos(a)*w*0.31,cy-0.55*s,z+math.sin(a)*w*0.31)*CFrame.Angles(math.sin(a)*0.58,-a,-math.cos(a)*0.58),t%2==0 and C(20,138,84) or C(44,172,104),Enum.Material.Grass,"Wedge") end
+  end
+  for i=1,5 do P("DeepPinecone",Vector3.new(0.55,0.85,0.55),CFrame.new(x+math.cos(i*2.4)*2.6*s,(5.4+i*0.8)*s,z+math.sin(i*2.4)*2.6*s),C(140,92,52),Enum.Material.Wood,"Ball") end
+end
+local function oak(x,z,s)
+  P("DeepOakTrunk",Vector3.new(1.7*s,6*s,1.7*s),CFrame.new(x,3*s,z)*CFrame.Angles(0,0,math.pi/2),C(110,72,44),Enum.Material.Wood,"Cyl")
+  for i=0,3 do local a=i*1.57+0.4
+    P("DeepOakBranch",Vector3.new(0.6*s,4.8*s,0.6*s),CFrame.new(x+math.cos(a)*1.9*s,7.4*s,z+math.sin(a)*1.9*s)*CFrame.Angles(math.sin(a)*0.75,0,-math.cos(a)*0.75),C(110,72,44),Enum.Material.Wood,"Cyl") end
+  for i=1,12 do local a=i*2.399; local r=(i%4)*1.7*s
+    P("DeepOakPuff",Vector3.new((5-(i%3)*0.7)*s,(3.8-(i%3)*0.5)*s,(5-(i%3)*0.7)*s),CFrame.new(x+math.cos(a)*r,(10.6+(i%3)*1.6)*s,z+math.sin(a)*r),({C(52,178,92),C(84,198,96),C(36,158,84),C(120,210,100)})[1+i%4],Enum.Material.Grass,"Ball") end
+  for i=1,6 do P("DeepAcorn",Vector3.new(0.5,0.7,0.5),CFrame.new(x+math.cos(i*2.1)*3.4*s,8.2*s,z+math.sin(i*2.1)*3.4*s),GOLD,Enum.Material.Wood,"Ball") end
+end
+-- hub edges only: clear of spawn corridor, yard lane (z~-0) and office lane
+pine(-146,44,1.2); pine(-88,48,1.1); oak(-150,-22,1.15); oak(-84,-34,1.05); pine(-70,58,1.25); oak(-158,58,1.0)
+-- ground variation: tint patches (DeepTint, never ground), dirt, moss, stones, ferns, mushrooms
+for i=1,56 do local a=i*2.399; local gx=-118+math.cos(a)*(30+(i*13)%64); local gz=10+math.sin(a)*(26+(i*17)%52)
+  if not (gx>-136 and gx<-100 and gz>12 and gz<36) then
+    P("DeepTint",Vector3.new(5+(i%4)*2,0.14,4+(i%3)*1.6),CFrame.new(gx,0.16,gz)*CFrame.Angles(0,a,0),({GRASS,MOSS,DIRT,C(120,196,96)})[1+i%4],Enum.Material.Grass,"Ball",0.18) end end
+for i=1,30 do local a=i*1.93; local gx=-118+math.cos(a)*(34+(i*11)%58); local gz=8+math.sin(a)*(28+(i*7)%48)
+  for j=0,2 do P("DeepFern",Vector3.new(0.34,1.7,0.85),CFrame.new(gx+j*0.5,0.85,gz)*CFrame.Angles(0.35-j*0.35,a,0),j%2==0 and MOSS or GRASS,Enum.Material.Grass,"Wedge") end end
+for i=1,22 do local a=i*2.7; P("DeepStone",Vector3.new(1.4+(i%3)*0.7,0.9,1.2+(i%2)*0.6),CFrame.new(-118+math.cos(a)*(32+(i*17)%60),0.45,10+math.sin(a)*(30+(i*13)%46))*CFrame.Angles(0,a,0),C(168,172,178),Enum.Material.Slate,"Ball") end
+for i=1,14 do local a=i*3.1; local gx=-118+math.cos(a)*(36+(i*19)%50); local gz=6+math.sin(a)*(32+(i*11)%42)
+  P("DeepMushStem",Vector3.new(0.55,0.9,0.55),CFrame.new(gx,0.45,gz)*CFrame.Angles(0,0,math.pi/2),CREAM,Enum.Material.SmoothPlastic,"Cyl")
+  P("DeepMushCap",Vector3.new(1.5,0.8,1.5),CFrame.new(gx,1.05,gz),i%2==0 and CORAL or GOLD,Enum.Material.SmoothPlastic,"Ball") end
+-- fallen logs with end rings + stumps with axe (edges)
+local function fallenLog(x,z,ry)
+  P("DeepFallenLog",Vector3.new(11,2.1,2.1),CFrame.new(x,1.05,z)*CFrame.Angles(0,ry,0),C(132,88,52),Enum.Material.Wood,"Cyl")
+  for _,s in ipairs({-1,1}) do local ex=x+math.cos(ry)*5.55*s; local ez=z-math.sin(ry)*5.55*s
+    P("DeepLogEnd",Vector3.new(0.3,1.95,1.95),CFrame.new(ex,1.05,ez)*CFrame.Angles(0,ry,0),C(240,204,150),Enum.Material.Wood,"Cyl")
+    P("DeepLogRing",Vector3.new(0.34,1.15,1.15),CFrame.new(ex,1.05,ez)*CFrame.Angles(0,ry,0),C(196,150,96),Enum.Material.Wood,"Cyl") end
+  for i=1,5 do P("DeepMossPatch",Vector3.new(1.6,0.5,1.4),CFrame.new(x-4+i*1.9,2.05,z+(i%2)*0.7-0.35),MOSS,Enum.Material.Grass,"Ball") end
+end
+fallenLog(-152,18,0.5); fallenLog(-76,-18,-0.4); fallenLog(-96,64,1.1)
+for _,st in ipairs({{-142,-34},{-80,36}}) do
+  P("DeepStump",Vector3.new(2.6,2.0,2.6),CFrame.new(st[1],1.0,st[2])*CFrame.Angles(0,0,math.pi/2),C(172,118,70),Enum.Material.Wood,"Cyl")
+  P("DeepStumpTop",Vector3.new(2.45,0.25,2.45),CFrame.new(st[1],2.05,st[2])*CFrame.Angles(0,0,math.pi/2),C(240,204,150),Enum.Material.Wood,"Cyl")
+  box("DeepAxeHandle",st[1]+0.5,3.4,st[2],0.28,3.2,0.28,WOOD,Enum.Material.Wood,0)
+  P("DeepAxeHead",Vector3.new(1.5,1.0,0.35),CFrame.new(st[1]-0.15,2.35,st[2]),C(190,205,218),Enum.Material.Metal,"Wedge")
+end
+-- open mill-shed interior south: conveyor rollers, saw blade teeth, plank stacks w/ grain
+local ix,iz=-118,-52
+box("DeepMillFloor",ix,0.35,iz,28,0.7,18,C(176,124,78),Enum.Material.WoodPlanks); grain(ix,0.75,iz,26,0,C(130,86,50))
+box("DeepMillBack",ix,7,iz-9,28,14,0.8,C(196,140,92),Enum.Material.WoodPlanks)
+for i=-6,6 do box("DeepPlankSeam",ix+i*2.2,7,iz-8.5,0.18,13.6,0.15,C(150,100,60),Enum.Material.Wood) end
+for _,s in ipairs({-1,1}) do box("DeepMillSide",ix+s*14,7,iz,0.8,14,18,C(182,128,84),Enum.Material.WoodPlanks) end
+P("DeepMillRoof",Vector3.new(30,6.5,20),CFrame.new(ix,17.2,iz)*CFrame.Angles(0,math.pi/2,0),C(150,70,50),Enum.Material.Slate,"Wedge")
+shingles(ix,15.4,iz+8,28,0,C(118,52,38))
+for i=0,7 do P("DeepRoller",Vector3.new(0.9,5.6,5.6),CFrame.new(ix-10.5+i*3,2.2,iz+1)*CFrame.Angles(0,0,math.pi/2),C(120,130,145),Enum.Material.Metal,"Cyl") end
+P("DeepConveyorLog",Vector3.new(16,2.3,2.3),CFrame.new(ix,4.1,iz+1),C(146,96,56),Enum.Material.Wood,"Cyl")
+P("DeepSawBlade",Vector3.new(0.35,7.6,7.6),CFrame.new(ix+2,6.4,iz+1)*CFrame.Angles(0,0,math.pi/2),C(210,222,235),Enum.Material.Metal,"Cyl")
+for i=0,15 do local a=i*math.pi/8; box("DeepSawTooth",ix+2,6.4+math.sin(a)*3.95,iz+1+math.cos(a)*3.95,0.4,0.75,0.75,C(180,195,212),Enum.Material.Metal) end
+box("DeepSawGuard",ix+2,10.6,iz+1,1.6,1.6,8.6,CORAL,Enum.Material.Metal)
+for s2=0,2 do for i=0,3 do box("DeepPlankStack",ix-9+s2*1.2,1.4+i*0.85,iz+6.4,11,0.7,2.6,C(232,190,130),Enum.Material.WoodPlanks) end
+  grain(ix-9+s2*1.2,4.85,iz+6.4,10.4,0,C(190,150,96)) end
+for i=1,6 do P("DeepSawdust",Vector3.new(2.6,1.1,2.6),CFrame.new(ix-8+i*3.4,0.9,iz-4.5+(i%2)*2),C(250,226,170),Enum.Material.Sand,"Ball") end
+-- horizon ridge + cabins + modeled tree line (south/west/east, behind mill)
+for i=0,6 do local mx=-230+i*62; P("DeepRidge",Vector3.new(72,34+(i%3)*10,42),CFrame.new(mx,14,-150-(i%2)*24)*CFrame.Angles(0,math.pi/2,0),C(74,140,92),Enum.Material.Grass,"Wedge") end
+local function cabin(x,z,wall,roof)
+  box("DeepCabinWall",x,5.5,z,19,11,14,wall,Enum.Material.WoodPlanks)
+  P("DeepCabinRoof",Vector3.new(21,6,16),CFrame.new(x,14,z)*CFrame.Angles(0,math.pi/2,0),roof,Enum.Material.Slate,"Wedge")
+  shingles(x,12.2,z+7,19,0,roof)
+  for _,wx in ipairs({-5.5,5.5}) do box("DeepCabinWindow",x+wx,6.4,z+7.1,3.4,4,0.3,C(255,220,130),Enum.Material.Neon)
+    box("DeepWindowCrossV",x+wx,6.4,z+7.3,0.28,4,0.16,CREAM,Enum.Material.Wood) end
+  box("DeepCabinDoor",x,3.4,z+7.1,3.6,6.8,0.3,DARK,Enum.Material.Wood)
+end
+cabin(-196,-104,C(214,132,84),C(150,52,52)); cabin(-40,-112,C(150,200,170),C(70,90,140)); cabin(60,92,C(250,206,110),C(60,150,100))
+for i=0,9 do if i%2==0 then pine(-215+i*46,-128-(i%2)*16,2.2+(i%3)*0.4) else oak(-215+i*46,-128-(i%2)*16,1.9+(i%3)*0.35) end end
+local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+print(string.format("DEEP logging detail parts=%d",n))
+end
+end)()
+
+-- ============================================================
+-- DETAIL WAVE F (deep round 2, visual-only, non-collide/query/touch,
+-- CastShadow off): modeled wildlife + zone identity. Clear of spawn
+-- corridor (x~-118,z 7..33), yard lane (z~0,x -107..-90), mill aisle
+-- (x -120.8..-115.2,z -32..-15), office lane. No ground-named parts,
+-- so the 14,852/14,852 ground audit is untouched.
+-- F1 deer pair + fox + owl + rabbits at forest edges.
+-- F2 waterwheel by the mill shed, drying racks, axe-throw target,
+--    campfire ring, beehives, birdhouses, resin taps.
+-- F3 carved totem at the redwood approach + mushroom fairy ring.
+-- ============================================================
+;(function()
+local WS = game:GetService("Workspace")
+if WS:FindFirstChild("DeepDetailF") then return end
+local root = Instance.new("Model"); root.Name = "DeepDetailF"; root.Parent = WS
+local function P(name, size, cf, col, mat, shape, transp)
+  local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
+  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  if shape == "Ball" then p.Shape = Enum.PartType.Ball
+  elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
+  elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
+  p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
+  p.CastShadow = false; p.Transparency = transp or 0
+  p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+  p.Parent = root; return p
+end
+local function C(r,g,b) return Color3.fromRGB(r,g,b) end
+local function box(name,x,y,z,sx,sy,sz,col,mat,ry,shape,tr)
+  return P(name, Vector3.new(sx,sy,sz), CFrame.new(x,y,z)*CFrame.Angles(0,ry or 0,0), col, mat, shape, tr)
+end
+local function beam(name, ax,ay,az, bx,by,bz, thick, col, mat)
+  local a, b = Vector3.new(ax,ay,az), Vector3.new(bx,by,bz)
+  return P(name, Vector3.new(thick,thick,(b-a).Magnitude),
+    CFrame.lookAt((a+b)/2, b), col, mat or Enum.Material.Wood)
+end
+local CREAM, GOLD, CORAL, TEAL = C(255,244,214), C(255,196,64), C(255,110,60), C(20,184,166)
+local WOOD, WOOD2, INK = C(150,98,58), C(104,70,42), C(36,28,22)
+
+-- F1 deer: body/neck/head/ears/antlers/legs/tail/spots (doe + fawn)
+local function deer(x, z, yaw, s, antlers)
+  local c, sn = math.cos(yaw), math.sin(yaw)
+  local function at(dx, dy, dz) return x + (dx*c + dz*sn)*s, dy*s, z + (-dx*sn + dz*c)*s end
+  local coat, belly = C(196,138,88), C(244,226,196)
+  local bx, by, bz = at(0, 3.1, 0)
+  P("FDeerBody", Vector3.new(1.7*s,1.8*s,3.4*s), CFrame.new(bx,by,bz)*CFrame.Angles(0,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
+  local ux, uy, uz = at(0, 2.55, 0.15)
+  P("FDeerBelly", Vector3.new(1.45*s,1.2*s,2.9*s), CFrame.new(ux,uy,uz)*CFrame.Angles(0,yaw,0), belly, Enum.Material.SmoothPlastic, "Ball")
+  for i = 0, 5 do
+    local px, py, pz = at((i%2==0 and -0.82 or 0.82), 3.45 - (i%3)*0.32, -0.9 + math.floor(i/2)*0.85)
+    P("FDeerSpot", Vector3.new(0.16*s,0.42*s,0.55*s), CFrame.new(px,py,pz)*CFrame.Angles(0,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Ball")
+  end
+  for _, lx in ipairs({-0.55, 0.55}) do for _, lz in ipairs({-1.25, 1.25}) do
+    local ax, ay, az = at(lx, 2.5, lz); local hx, hy, hz = at(lx, 0.15, lz)
+    beam("FDeerLeg", ax,ay,az, hx,hy,hz, 0.34*s, coat, Enum.Material.SmoothPlastic)
+    local fx, fy, fz = at(lx, 0.18, lz + 0.18)
+    box("FDeerHoof", fx,fy,fz, 0.4*s,0.3*s,0.62*s, INK, Enum.Material.SmoothPlastic, yaw)
+  end end
+  local nx, ny, nz = at(0, 3.7, 1.55); local hx, hy, hz = at(0, 5.15, 2.25)
+  beam("FDeerNeck", nx,ny,nz, hx,hy,hz, 0.72*s, coat, Enum.Material.SmoothPlastic)
+  P("FDeerHead", Vector3.new(0.95*s,1.0*s,1.55*s), CFrame.new(hx,hy+0.25*s,hz)*CFrame.Angles(0,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
+  local mx, my, mz = at(0, 5.2, 3.15)
+  P("FDeerMuzzle", Vector3.new(0.62*s,0.6*s,0.85*s), CFrame.new(mx,my,mz)*CFrame.Angles(0,yaw,0), belly, Enum.Material.SmoothPlastic, "Ball")
+  local ox, oy, oz = at(0, 5.32, 3.62)
+  P("FDeerNose", Vector3.new(0.34*s,0.3*s,0.3*s), CFrame.new(ox,oy,oz), INK, Enum.Material.SmoothPlastic, "Ball")
+  for _, sd in ipairs({-1, 1}) do
+    local ex, ey, ez = at(sd*0.48, 5.62, 2.55)
+    P("FDeerEye", Vector3.new(0.2*s,0.24*s,0.2*s), CFrame.new(ex,ey,ez), INK, Enum.Material.SmoothPlastic, "Ball")
+    local rx, ry, rz = at(sd*0.72, 5.95, 2.05)
+    P("FDeerEar", Vector3.new(0.85*s,0.5*s,0.18*s), CFrame.new(rx,ry,rz)*CFrame.Angles(0,yaw,sd*0.5), coat, Enum.Material.SmoothPlastic, "Wedge")
+    if antlers then
+      local ax2, ay2, az2 = at(sd*0.32, 6.05, 2.1)
+      local bx2, by2, bz2 = at(sd*1.05, 7.6, 1.55)
+      beam("FDeerAntler", ax2,ay2,az2, bx2,by2,bz2, 0.2*s, C(226,204,168), Enum.Material.Wood)
+      for t = 1, 3 do
+        local tx, ty, tz = at(sd*(0.32 + t*0.24), 6.05 + t*0.5, 2.1 - t*0.18)
+        local ux2, uy2, uz2 = at(sd*(0.5 + t*0.24), 6.85 + t*0.5, 2.35 - t*0.18)
+        beam("FDeerTine", tx,ty,tz, ux2,uy2,uz2, 0.13*s, C(226,204,168), Enum.Material.Wood)
+      end
+    end
+  end
+  local tx, ty, tz = at(0, 3.75, -1.85)
+  P("FDeerTail", Vector3.new(0.5*s,1.0*s,0.4*s), CFrame.new(tx,ty,tz)*CFrame.Angles(0.5,yaw,0), belly, Enum.Material.SmoothPlastic, "Ball")
+end
+deer(-81, 59, 0.7, 1.0, true)
+deer(-76.5, 53, 0.95, 0.62, false)
+deer(33, -29, -0.8, 0.95, true)
+
+-- F1 fox: orange coat, white chest/tail tip, pointed ears + snout
+do
+  local x, z, yaw = -88, -38, 0.5
+  local c, sn = math.cos(yaw), math.sin(yaw)
+  local function at(dx, dy, dz) return x + dx*c + dz*sn, dy, z - dx*sn + dz*c end
+  local coat = C(240,128,52)
+  local bx, by, bz = at(0, 1.55, 0)
+  P("FFoxBody", Vector3.new(1.15,1.25,2.5), CFrame.new(bx,by,bz)*CFrame.Angles(0,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
+  local cx2, cy2, cz2 = at(0, 1.35, 0.85)
+  P("FFoxChest", Vector3.new(0.95,1.05,1.1), CFrame.new(cx2,cy2,cz2)*CFrame.Angles(0,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Ball")
+  for _, lx in ipairs({-0.38, 0.38}) do for _, lz in ipairs({-0.85, 0.85}) do
+    local ax, ay, az = at(lx, 1.25, lz); local hx, hy, hz = at(lx, 0.12, lz)
+    beam("FFoxLeg", ax,ay,az, hx,hy,hz, 0.3, C(90,58,40), Enum.Material.SmoothPlastic)
+  end end
+  local hx, hy, hz = at(0, 2.35, 1.55)
+  P("FFoxHead", Vector3.new(1.05,0.95,1.15), CFrame.new(hx,hy,hz)*CFrame.Angles(0,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
+  local mx, my, mz = at(0, 2.18, 2.45)
+  P("FFoxSnout", Vector3.new(0.55,0.5,1.0), CFrame.new(mx,my,mz)*CFrame.Angles(0,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Wedge")
+  for _, sd in ipairs({-1, 1}) do
+    local ex, ey, ez = at(sd*0.42, 3.15, 1.35)
+    P("FFoxEar", Vector3.new(0.5,0.95,0.2), CFrame.new(ex,ey,ez)*CFrame.Angles(0,yaw,sd*0.22), coat, Enum.Material.SmoothPlastic, "Wedge")
+    local yx, yy, yz = at(sd*0.36, 2.5, 2.05)
+    P("FFoxEye", Vector3.new(0.17,0.2,0.17), CFrame.new(yx,yy,yz), INK, Enum.Material.SmoothPlastic, "Ball")
+  end
+  local tx, ty, tz = at(0, 1.8, -1.9)
+  P("FFoxTail", Vector3.new(0.95,1.05,2.0), CFrame.new(tx,ty,tz)*CFrame.Angles(-0.45,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
+  local wx, wy, wz = at(0, 2.35, -2.75)
+  P("FFoxTailTip", Vector3.new(0.8,0.85,0.9), CFrame.new(wx,wy,wz)*CFrame.Angles(-0.45,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Ball")
+end
+
+-- F1 owl on a branch post + rabbits by the oak edge
+do
+  local x, z = -96, 58
+  P("FOwlPost", Vector3.new(0.85,7.5,0.85), CFrame.new(x,3.75,z)*CFrame.Angles(0,0,math.pi/2), WOOD2, Enum.Material.Wood, "Cyl")
+  beam("FOwlBranch", x-2.6,7.3,z, x+2.6,7.7,z+0.4, 0.5, WOOD, Enum.Material.Wood)
+  P("FOwlBody", Vector3.new(1.7,2.3,1.5), CFrame.new(x,8.9,z+0.2), C(150,104,72), Enum.Material.SmoothPlastic, "Ball")
+  P("FOwlBelly", Vector3.new(1.25,1.7,0.7), CFrame.new(x,8.65,z+0.85), CREAM, Enum.Material.SmoothPlastic, "Ball")
+  for _, sd in ipairs({-1, 1}) do
+    P("FOwlWing", Vector3.new(0.35,1.9,1.25), CFrame.new(x+sd*0.9,8.85,z+0.1)*CFrame.Angles(0,0,sd*0.18), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
+    P("FOwlEyeDisc", Vector3.new(0.72,0.72,0.24), CFrame.new(x+sd*0.42,9.85,z+0.78), CREAM, Enum.Material.SmoothPlastic, "Ball")
+    P("FOwlEye", Vector3.new(0.3,0.3,0.2), CFrame.new(x+sd*0.42,9.85,z+0.95), INK, Enum.Material.SmoothPlastic, "Ball")
+    P("FOwlTuft", Vector3.new(0.34,0.85,0.2), CFrame.new(x+sd*0.62,10.55,z+0.25)*CFrame.Angles(0,0,sd*-0.35), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
+    beam("FOwlFoot", x+sd*0.42,7.95,z+0.35, x+sd*0.42,7.45,z+0.45, 0.22, GOLD, Enum.Material.SmoothPlastic)
+  end
+  P("FOwlBeak", Vector3.new(0.42,0.5,0.55), CFrame.new(x,9.42,z+0.95)*CFrame.Angles(math.pi,0,0), GOLD, Enum.Material.SmoothPlastic, "Wedge")
+end
+local function rabbit(x, z, yaw)
+  local c, sn = math.cos(yaw), math.sin(yaw)
+  local function at(dx, dy, dz) return x + dx*c + dz*sn, dy, z - dx*sn + dz*c end
+  local bx, by, bz = at(0, 0.85, 0)
+  P("FRabbitBody", Vector3.new(1.15,1.15,1.7), CFrame.new(bx,by,bz)*CFrame.Angles(0,yaw,0), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
+  local hx, hy, hz = at(0, 1.55, 0.95)
+  P("FRabbitHead", Vector3.new(0.95,0.9,0.95), CFrame.new(hx,hy,hz), C(226,218,210), Enum.Material.SmoothPlastic, "Ball")
+  for _, sd in ipairs({-1, 1}) do
+    local ex, ey, ez = at(sd*0.3, 2.75, 0.8)
+    P("FRabbitEar", Vector3.new(0.34,1.7,0.16), CFrame.new(ex,ey,ez)*CFrame.Angles(-0.18,yaw,sd*0.16), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
+    local ix, iy, iz = at(sd*0.3, 2.7, 0.92)
+    P("FRabbitEarPink", Vector3.new(0.18,1.25,0.1), CFrame.new(ix,iy,iz)*CFrame.Angles(-0.18,yaw,sd*0.16), C(255,170,190), Enum.Material.SmoothPlastic, "Ball")
+    local yx, yy, yz = at(sd*0.34, 1.7, 1.35)
+    P("FRabbitEye", Vector3.new(0.16,0.18,0.16), CFrame.new(yx,yy,yz), INK, Enum.Material.SmoothPlastic, "Ball")
+  end
+  local tx, ty, tz = at(0, 1.0, -0.95)
+  P("FRabbitTail", Vector3.new(0.62,0.62,0.62), CFrame.new(tx,ty,tz), CREAM, Enum.Material.SmoothPlastic, "Ball")
+end
+rabbit(25, 35, -0.6); rabbit(28.5, 31.5, 0.4); rabbit(-60, -44, 1.1)
+
+-- F2 waterwheel beside the open mill shed (rim/spokes/paddles/hub)
+do
+  local x, y, z, r = -135.5, 6.2, -52, 5.6
+  for i = 0, 15 do
+    local a = i / 16 * math.pi * 2
+    box("FWheelRim", x, y + math.sin(a)*r, z + math.cos(a)*r, 0.85, 1.15, 2.35, WOOD2, Enum.Material.Wood, 0)
+    box("FWheelPaddle", x, y + math.sin(a)*(r+0.55), z + math.cos(a)*(r+0.55), 1.7, 0.32, 1.9, WOOD, Enum.Material.WoodPlanks, 0)
+    if i % 2 == 0 then
+      beam("FWheelSpoke", x, y, z, x, y + math.sin(a)*(r-0.4), z + math.cos(a)*(r-0.4), 0.42, WOOD, Enum.Material.Wood)
+    end
+  end
+  P("FWheelHub", Vector3.new(2.4,1.7,1.7), CFrame.new(x,y,z), C(120,84,50), Enum.Material.Wood, "Cyl")
+  beam("FWheelAxle", x+0.8,y,z, x+4.2,y,z, 0.55, C(90,96,110), Enum.Material.Metal)
+  for _, sd in ipairs({-1, 1}) do
+    beam("FWheelLeg", x-0.9,0.2,z+sd*3.4, x-0.9,y-0.4,z, 0.6, WOOD2, Enum.Material.Wood)
+  end
+  for i = 0, 5 do
+    P("FWheelFoam", Vector3.new(2.2,0.4,1.3), CFrame.new(x-0.4+(i%3)*0.9, 0.42, z-3.6+i*1.45), CREAM, Enum.Material.SmoothPlastic, "Ball", 0.15)
+  end
+end
+
+-- F2 lumber drying racks (sticker strips between plank layers)
+for _, rack in ipairs({{-86,-18,0.12},{-74,-20,-0.08},{60,14,0.3}}) do
+  local x, z, ry = rack[1], rack[2], rack[3]
+  for layer = 0, 3 do
+    for i = 0, 3 do
+      box("FRackPlank", x, 0.85 + layer*0.95, z - 2.4 + i*1.6, 13, 0.55, 1.35,
+        layer % 2 == 0 and C(232,190,130) or C(218,172,112), Enum.Material.WoodPlanks, ry)
+    end
+    for _, sx in ipairs({-5, 0, 5}) do
+      box("FRackSticker", x + sx, 1.32 + layer*0.95, z, 0.5, 0.42, 6.4, WOOD2, Enum.Material.Wood, ry)
+    end
+  end
+  box("FRackTarp", x, 4.85, z, 13.6, 0.3, 7.0, TEAL, Enum.Material.Fabric, ry)
+end
+
+-- F2 axe-throwing target: stump slab + painted rings + stuck axes
+do
+  local x, z = -100, -30
+  P("FTargetSlab", Vector3.new(1.1,6.4,6.4), CFrame.new(x,3.4,z), C(226,192,142), Enum.Material.Wood, "Cyl")
+  for i, ring in ipairs({{5.3,CORAL},{3.9,CREAM},{2.5,TEAL},{1.25,GOLD}}) do
+    P("FTargetRing", Vector3.new(0.28,ring[1],ring[1]), CFrame.new(x+0.62,3.4,z), ring[2], Enum.Material.SmoothPlastic, "Cyl")
+  end
+  for _, leg in ipairs({-2.2, 2.2}) do
+    beam("FTargetLeg", x-0.4,3.2,z+leg, x-2.4,0.15,z+leg*1.25, 0.5, WOOD2, Enum.Material.Wood)
+  end
+  for i, off in ipairs({{0.7,0.9},{-1.3,-0.6}}) do
+    beam("FTargetAxeHandle", x+0.75,3.4+off[2],z+off[1], x+3.6,4.5+off[2],z+off[1]+0.5, 0.3, WOOD, Enum.Material.Wood)
+    box("FTargetAxeHead", x+0.95,3.4+off[2],z+off[1], 0.75,1.05,0.4, C(190,205,218), Enum.Material.Metal, 0, "Wedge")
+  end
+end
+
+-- F2 campfire ring: stones, teepee logs, neon flames, log benches
+do
+  local x, z = -90, 57
+  for i = 0, 11 do
+    local a = i / 12 * math.pi * 2
+    P("FFireStone", Vector3.new(1.15,0.85,0.95), CFrame.new(x+math.cos(a)*3.1,0.45,z+math.sin(a)*3.1)*CFrame.Angles(0,-a,0),
+      C(150,156,164), Enum.Material.Slate, "Ball")
+  end
+  for i = 0, 5 do
+    local a = i / 6 * math.pi * 2
+    beam("FFireLog", x+math.cos(a)*1.9,0.35,z+math.sin(a)*1.9, x,2.5,z, 0.42, WOOD2, Enum.Material.Wood)
+  end
+  P("FFlameOuter", Vector3.new(2.3,3.6,2.3), CFrame.new(x,2.1,z), C(255,120,40), Enum.Material.Neon, "Wedge", 0.18)
+  P("FFlameInner", Vector3.new(1.35,2.6,1.35), CFrame.new(x,1.9,z)*CFrame.Angles(0,0.7,0), C(255,206,80), Enum.Material.Neon, "Wedge", 0.1)
+  for i = 0, 7 do
+    P("FFireEmber", Vector3.new(0.34,0.34,0.34),
+      CFrame.new(x+math.sin(i*2.4)*1.1, 3.6+(i%4)*0.85, z+math.cos(i*2.4)*1.1), GOLD, Enum.Material.Neon, "Ball", 0.2)
+  end
+  for _, bench in ipairs({{x-6.4,z,0},{x+6.4,z,0},{x,z+6.4,math.pi/2}}) do
+    P("FFireBench", Vector3.new(7.5,1.5,1.5), CFrame.new(bench[1],0.85,bench[2])*CFrame.Angles(0,bench[3],0), WOOD, Enum.Material.Wood, "Cyl")
+    for _, e in ipairs({-3.4, 3.4}) do
+      local ex = bench[3] == 0 and bench[1]+e or bench[1]
+      local ez = bench[3] == 0 and bench[2] or bench[2]+e
+      P("FFireBenchEnd", Vector3.new(0.3,1.36,1.36), CFrame.new(ex,0.85,ez)*CFrame.Angles(0,bench[3],0), C(240,204,150), Enum.Material.Wood, "Cyl")
+    end
+  end
+end
+
+-- F2 beehives (stacked boxes + roof + bee dots) + birdhouses
+for _, hive in ipairs({{41,-37},{45,-33},{-58,40}}) do
+  local x, z = hive[1], hive[2]
+  for i = 0, 2 do
+    box("FHiveBox", x, 0.85 + i*1.25, z, 2.9, 1.15, 2.9, i%2==0 and GOLD or C(255,226,150), Enum.Material.WoodPlanks, i*0.06)
+  end
+  P("FHiveRoof", Vector3.new(3.7,1.5,3.7), CFrame.new(x,4.95,z)*CFrame.Angles(0,math.pi/2,0), CORAL, Enum.Material.Slate, "Wedge")
+  box("FHiveDoor", x, 0.75, z+1.48, 1.5, 0.5, 0.16, INK, Enum.Material.Wood)
+  for i = 0, 6 do
+    P("FBee", Vector3.new(0.34,0.3,0.44),
+      CFrame.new(x+math.sin(i*2.7)*2.6, 2.2+(i%3)*0.8, z+2.2+math.cos(i*2.7)*1.2), GOLD, Enum.Material.Neon, "Ball")
+  end
+end
+for _, bh in ipairs({{-104,44,CORAL},{-84,34,TEAL},{64,-24,GOLD},{96,26,CORAL}}) do
+  local x, z, col = bh[1], bh[2], bh[3]
+  P("FBirdPole", Vector3.new(0.55,8.5,0.55), CFrame.new(x,4.25,z)*CFrame.Angles(0,0,math.pi/2), WOOD2, Enum.Material.Wood, "Cyl")
+  box("FBirdHouse", x, 9.6, z, 2.5, 2.7, 2.5, col, Enum.Material.WoodPlanks)
+  P("FBirdRoof", Vector3.new(3.3,1.6,3.3), CFrame.new(x,11.6,z)*CFrame.Angles(0,math.pi/2,0), CREAM, Enum.Material.Slate, "Wedge")
+  P("FBirdHole", Vector3.new(0.95,0.95,0.24), CFrame.new(x,9.95,z+1.28), INK, Enum.Material.SmoothPlastic, "Ball")
+  beam("FBirdPerch", x,9.05,z+1.2, x,9.05,z+2.3, 0.2, WOOD, Enum.Material.Wood)
+  P("FBirdBody", Vector3.new(0.72,0.8,1.15), CFrame.new(x,9.65,z+2.0), TEAL, Enum.Material.SmoothPlastic, "Ball")
+  P("FBirdHead", Vector3.new(0.58,0.55,0.6), CFrame.new(x,10.25,z+2.35), C(255,170,60), Enum.Material.SmoothPlastic, "Ball")
+  P("FBirdBeak", Vector3.new(0.26,0.26,0.6), CFrame.new(x,10.18,z+2.95)*CFrame.Angles(math.pi,0,0), CORAL, Enum.Material.SmoothPlastic, "Wedge")
+end
+
+-- F2 resin taps: spile + bucket on pine-edge trunks (standalone posts)
+for _, tap in ipairs({{-52,-36},{-44,30},{13,43}}) do
+  local x, z = tap[1], tap[2]
+  P("FTapTrunk", Vector3.new(2.0,11,2.0), CFrame.new(x,5.5,z)*CFrame.Angles(0,0,math.pi/2), C(122,78,48), Enum.Material.Wood, "Cyl")
+  for i = 0, 3 do
+    P("FTapBark", Vector3.new(0.3,10.4,0.3), CFrame.new(x+math.cos(i*1.57)*1.02,5.5,z+math.sin(i*1.57)*1.02), C(92,56,34), Enum.Material.Wood)
+  end
+  for t = 0, 2 do
+    local w = 8.5 - t*2.1
+    P("FTapCanopy", Vector3.new(w*0.55,2.3,w*0.55), CFrame.new(x,12.4+t*2.6,z), C(26,150,92), Enum.Material.Grass, "Ball")
+    for i = 0, 5 do
+      local a = i*math.pi/3 + t*0.5
+      P("FTapFrond", Vector3.new(w*0.5,1.1,w*0.66),
+        CFrame.new(x+math.cos(a)*w*0.3, 11.9+t*2.6, z+math.sin(a)*w*0.3)*CFrame.Angles(math.sin(a)*0.58,-a,-math.cos(a)*0.58),
+        C(20,138,84), Enum.Material.Grass, "Wedge")
+    end
+  end
+  beam("FTapSpile", x,4.6,z+0.8, x,4.25,z+2.0, 0.24, C(190,205,218), Enum.Material.Metal)
+  P("FTapBucket", Vector3.new(1.5,1.7,1.5), CFrame.new(x,3.15,z+2.15)*CFrame.Angles(0,0,math.pi/2), CORAL, Enum.Material.Metal, "Cyl")
+  P("FTapSap", Vector3.new(1.25,0.22,1.25), CFrame.new(x,3.95,z+2.15)*CFrame.Angles(0,0,math.pi/2), GOLD, Enum.Material.Neon, "Cyl")
+end
+
+-- F3 carved totem at redwood approach: stacked faces, wings, beaks
+do
+  local x, z = 97, -15
+  local faces = {
+    {C(240,110,70), C(255,244,214)}, {C(20,184,166), C(255,196,64)},
+    {C(255,196,64), C(200,70,60)}, {C(120,90,200), C(255,244,214)},
+  }
+  P("FTotemBase", Vector3.new(4.6,1.4,4.6), CFrame.new(x,0.7,z)*CFrame.Angles(0,0,math.pi/2), C(150,156,164), Enum.Material.Slate, "Cyl")
+  for i, f in ipairs(faces) do
+    local y = 3.1 + (i-1)*3.6
+    P("FTotemSeg", Vector3.new(3.3,3.5,3.3), CFrame.new(x,y,z)*CFrame.Angles(0,0,math.pi/2), f[1], Enum.Material.Wood, "Cyl")
+    for _, sd in ipairs({-1, 1}) do
+      P("FTotemEye", Vector3.new(0.85,0.85,0.4), CFrame.new(x+sd*0.85,y+0.65,z+1.62), CREAM, Enum.Material.SmoothPlastic, "Ball")
+      P("FTotemPupil", Vector3.new(0.42,0.42,0.3), CFrame.new(x+sd*0.85,y+0.65,z+1.85), INK, Enum.Material.SmoothPlastic, "Ball")
+      P("FTotemWing", Vector3.new(3.6,1.7,0.4), CFrame.new(x+sd*3.1,y+0.5,z-0.3)*CFrame.Angles(0,sd*0.25,sd*0.38), f[2], Enum.Material.Wood, "Wedge")
+    end
+    P("FTotemBeak", Vector3.new(1.0,1.15,1.5), CFrame.new(x,y-0.55,z+1.95)*CFrame.Angles(math.pi,0,0), f[2], Enum.Material.Wood, "Wedge")
+    box("FTotemMouth", x, y-1.35, z+1.6, 1.9, 0.42, 0.3, INK, Enum.Material.Wood)
+  end
+  P("FTotemCrest", Vector3.new(0.5,3.2,2.2), CFrame.new(x,16.6,z), CORAL, Enum.Material.Wood, "Wedge")
+end
+
+-- F3 mushroom fairy ring + glow dots at oak/redwood seam
+for i = 0, 11 do
+  local a = i / 12 * math.pi * 2
+  local x, z = 88 + math.cos(a)*7.5, 18 + math.sin(a)*7.5
+  local s = 0.8 + (i % 3) * 0.35
+  P("FFairyStem", Vector3.new(0.55*s,1.1*s,0.55*s), CFrame.new(x,0.55*s,z)*CFrame.Angles(0,0,math.pi/2), CREAM, Enum.Material.SmoothPlastic, "Cyl")
+  P("FFairyCap", Vector3.new(1.8*s,0.95*s,1.8*s), CFrame.new(x,1.3*s,z), i%2==0 and CORAL or TEAL, Enum.Material.Neon, "Ball", 0.08)
+  P("FFairyDot", Vector3.new(0.34,0.34,0.34), CFrame.new(x,2.5*s,z), GOLD, Enum.Material.Neon, "Ball", 0.25)
+end
+
+local n = 0; for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+print(string.format("DEEP-F logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-G detail loops x3 (non-collide, clear of lanes) =====
+;(function()
+	local g = Instance.new("Folder"); g.Name = "DeepG"; g.Parent = world
+	local INK = Color3.fromRGB(34,30,28)
+	-- G1 bear + cub at the stream bank (modeled, off-path)
+	local function bear(x,z,s,col)
+		ball(g,"GBearBody",Vector3.new(4.6*s,3.4*s,3.0*s),Vector3.new(x,2.6*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearHead",Vector3.new(2.3*s,2.1*s,2.1*s),Vector3.new(x+2.9*s,3.9*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearMuzzle",Vector3.new(1.5*s,1.05*s,1.25*s),Vector3.new(x+4.05*s,3.55*s,z),Color3.fromRGB(214,178,138),Enum.Material.Fabric,false)
+		ball(g,"GBearNose",Vector3.new(0.5*s,0.4*s,0.55*s),Vector3.new(x+4.75*s,3.85*s,z),INK,Enum.Material.SmoothPlastic,false)
+		for _,sd in ipairs({-1,1}) do
+			ball(g,"GBearEar",Vector3.new(0.85*s,0.85*s,0.45*s),Vector3.new(x+2.45*s,5.0*s,z+sd*0.85*s),col,Enum.Material.Fabric,false)
+			ball(g,"GBearEye",Vector3.new(0.34*s,0.34*s,0.2*s),Vector3.new(x+3.85*s,4.35*s,z+sd*0.62*s),INK,Enum.Material.SmoothPlastic,false)
+			for _,dx in ipairs({-1.55,1.55}) do
+				cyl(g,"GBearLeg",2.5*s,1.15*s,Vector3.new(x+dx*s,1.25*s,z+sd*1.05*s),col,Enum.Material.Fabric,false)
+				ball(g,"GBearPaw",Vector3.new(1.5*s,0.7*s,1.25*s),Vector3.new(x+(dx+0.35)*s,0.35*s,z+sd*1.05*s),col,Enum.Material.Fabric,false)
+			end
+		end
+		ball(g,"GBearTail",Vector3.new(0.9*s,0.9*s,0.9*s),Vector3.new(x-2.45*s,3.1*s,z),col,Enum.Material.Fabric,false)
+	end
+	bear(-38, 46, 1.15, Color3.fromRGB(122,82,52))
+	bear(-30.5, 50.5, 0.62, Color3.fromRGB(146,102,66))
+	-- G2 log crane at lumber-yard edge (A-frame, cable, hanging log)
+	do local x, z = -88, -50 -- clear south mill yard (render critique x2: campfire, then canopy)
+		for _,sd in ipairs({-1,1}) do
+			beam(g,"GCraneLeg",Vector3.new(x-5,0,z+sd*4.5),Vector3.new(x,15,z),0.85,WOOD_DARK,Enum.Material.Wood,false)
+			beam(g,"GCraneLeg",Vector3.new(x+5,0,z+sd*4.5),Vector3.new(x,15,z),0.85,WOOD_DARK,Enum.Material.Wood,false)
+			beam(g,"GCraneBrace",Vector3.new(x-3.4,4.6,z+sd*3.1),Vector3.new(x+3.4,4.6,z+sd*3.1),0.4,WOOD,Enum.Material.Wood,false)
+		end
+		beam(g,"GCraneBoom",Vector3.new(x,15,z),Vector3.new(x+11,12.5,z),0.7,WOOD_DARK,Enum.Material.Wood,false)
+		cyl(g,"GCraneWinch",1.6,2.0,Vector3.new(x-4.4,2.2,z),Color3.fromRGB(196,90,60),Enum.Material.Metal,false,Vector3.new(90,0,0))
+		beam(g,"GCraneCable",Vector3.new(x+10.6,12.6,z),Vector3.new(x+10.6,7.6,z),0.14,INK,Enum.Material.Metal,false)
+		for _,dx in ipairs({-2.6,2.6}) do beam(g,"GCraneSling",Vector3.new(x+10.6,7.6,z),Vector3.new(x+10.6+dx,5.9,z),0.16,Color3.fromRGB(196,170,120),Enum.Material.Fabric,false) end
+		cyl(g,"GCraneLog",8.5,2.3,Vector3.new(x+10.6,5.2,z),Color3.fromRGB(140,96,58),Enum.Material.Wood,false,Vector3.new(0,0,90))
+		for _,dx in ipairs({-4.3,4.3}) do cyl(g,"GCraneLogEnd",0.35,2.0,Vector3.new(x+10.6+dx,5.2,z),Color3.fromRGB(232,205,160),Enum.Material.Wood,false,Vector3.new(0,0,90)) end
+		ball(g,"GCraneHook",Vector3.new(0.7,0.9,0.7),Vector3.new(x+10.6,7.9,z),Col
