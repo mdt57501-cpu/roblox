@@ -71,27 +71,41 @@ local function frame(parent, w, h, x, y, color, transp, anchor)
 	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10); corner.Parent = f
 	return f
 end
-local function glossify(obj, streakT)
-	-- GLOSSY (RoCode bar): diagonal gloss streak + top highlight +
-	-- bottom shade, clipped to rounded corners. Non-interactive.
+local function glossify(obj, _unused)
+	-- SPARKLE GLOSS, unique per button/panel (no uniform overlay/stripe):
+	-- a clean-sparkle diamond + dot seeded by label/name; inset shapes
+	-- only, nothing square past a pill/circle edge.
 	pcall(function()
-		obj.ClipsDescendants = true
-		local function gf(name, sx, sy, px, py, col, transp, rot)
-			local f = Instance.new("Frame"); f.Name = name
-			f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
-			f.Rotation = rot or 0; f.BackgroundColor3 = col
-			f.BackgroundTransparency = transp; f.BorderSizePixel = 0; f.Parent = obj
-			return f
+		obj.ClipsDescendants = true; obj.BorderSizePixel = 0
+		local key = (obj:IsA("TextButton") and obj.Text or obj.Name or "") .. tostring(obj.Size)
+		local seed = 29
+		for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
+		local SPARK = { Color3.fromRGB(190, 255, 220), Color3.fromRGB(255, 255, 255),
+			Color3.fromRGB(255, 240, 160), Color3.fromRGB(160, 240, 255) }
+		local dia = Instance.new("Frame"); dia.Name = "CleanSparkle"
+		local ds = 10 + seed % 7
+		dia.Size = UDim2.fromOffset(ds, ds)
+		dia.Position = UDim2.new(0.05 + (seed % 22) / 100, 0, 0, 4 + seed % 5)
+		dia.Rotation = 38 + seed % 15
+		dia.BackgroundColor3 = SPARK[seed % #SPARK + 1]
+		dia.BackgroundTransparency = 0.38; dia.BorderSizePixel = 0; dia.Active = false
+		dia.ZIndex = (obj.ZIndex or 1) + 1; dia.Parent = obj
+		local dc = Instance.new("UICorner"); dc.CornerRadius = UDim.new(0, 3); dc.Parent = dia
+		for i = 1, 2 do
+			local k = seed + i * 157
+			local dot = Instance.new("Frame"); dot.Name = "SparkleDot" .. i
+			dot.Size = UDim2.fromOffset(5 + k % 7, 5 + k % 7)
+			dot.Position = UDim2.new(0.55 + (k % 36) / 100, 0, 0, 3 + k % 9)
+			dot.BackgroundColor3 = SPARK[k % #SPARK + 1]
+			dot.BackgroundTransparency = 0.42 + (k % 3) * 0.1
+			dot.BorderSizePixel = 0; dot.Active = false
+			dot.ZIndex = (obj.ZIndex or 1) + 1; dot.Parent = obj
+			local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = dot
 		end
-		gf("GlossStreak", 0.20, 2.2, 0.08, -0.6, Color3.fromRGB(255,255,255), streakT or 0.84, 24)
-		gf("GlossStreak2", 0.07, 2.2, 0.34, -0.6, Color3.fromRGB(255,255,255), 0.90, 24)
-		local hi = gf("GlossTop", 0.94, 0.34, 0.03, 0.05, Color3.fromRGB(255,255,255), 0.82)
-		local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 12); hc.Parent = hi
-		local shade = gf("BottomShade", 0.94, 0.15, 0.03, 0.82, Color3.fromRGB(16,24,20), 0.80)
-		local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(0, 10); sc.Parent = shade
 	end)
 	return obj
 end
+
 local function label(parent, text, w, h, x, y, size, color, align, anchor)
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.fromOffset(w, h); l.Position = UDim2.new(0, x, 0, y)
@@ -143,7 +157,146 @@ local function drawIcon(parent, kind, x, y, size)
 	end
 	return box
 end
+-- BESPOKE BUTTON ART (Bobby: "dont just make something that has an
+-- icon and then text, then lay the gloss. Make them all unique."):
+-- every button family gets its own themed silhouette/composition,
+-- layout (art left/right/top/bottom), typography and tilt. Gloss is
+-- part of the artwork (wet paint, cheese, sparkle, snow, leaf
+-- shine), never a uniform overlay. Shapes are inset ellipses/rounded
+-- forms only -- no square outlines past pill/circle edges.
+local function buttonArt(b, label, z)
+	if b:GetAttribute("BespokeArt") then return end
+	b:SetAttribute("BespokeArt", true)
+	local t = string.upper(label or "")
+	local zz = z or ((b.ZIndex or 1) + 1)
+	local function sh(x, y, w, h, c, tr, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Size = UDim2.fromOffset(w, h)
+		f.Position = UDim2.fromOffset(x, y); f.Rotation = rot or 0
+		f.BackgroundColor3 = c; f.BackgroundTransparency = tr or 0.2
+		f.BorderSizePixel = 0; f.Active = false; f.ZIndex = zz; f.Parent = b
+		local u = Instance.new("UICorner"); u.CornerRadius = UDim.new(0, rad or 99); u.Parent = f
+		return f
+	end
+	local function shr(x, y, w, h, c, tr, rot, rad) -- x = inset from right edge
+		local f = sh(0, y, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(1, -x - w, 0, y); return f
+	end
+	local function shb(x, y, w, h, c, tr, rot, rad) -- y = inset from bottom edge
+		local f = sh(x, 0, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(0, x, 1, -y - h); return f
+	end
+	local function pad(px)
+		local p = Instance.new("UIPadding"); p.PaddingLeft = UDim.new(0, px); p.Parent = b
+		b.TextXAlignment = Enum.TextXAlignment.Left
+	end
+	local function has(k) return t:find(k, 1, true) ~= nil end
+	local BIN = Color3.fromRGB(70, 175, 105)
+	local BAG = Color3.fromRGB(55, 60, 70)
+	if has("TAKE") or has("JOBS") or has("RESUME") then
+		-- route bin filling the left end, bag peeking over the rim
+		sh(10, 16, 32, 34, BIN, 0.03, 0, 6)
+		sh(7, 11, 38, 9, Color3.fromRGB(50, 140, 85), 0.03, 0, 4)
+		sh(16, 2, 20, 13, BAG, 0.05, -6)
+		sh(17, 24, 5, 18, Color3.fromRGB(255, 255, 255), 0.35, 0, 2)
+		sh(29, 24, 5, 18, Color3.fromRGB(255, 255, 255), 0.35, 0, 2)
+		pad(56); b.Font = Enum.Font.FredokaOne; b.Rotation = -1
+	elseif has("SHOP") or has("GEAR") or has("BUY") then
+		-- gear + spray can
+		for i = 0, 5 do sh(16, 10, 10, 30, Color3.fromRGB(210, 215, 225), 0.12, i * 30, 3) end
+		sh(13, 13, 24, 24, Color3.fromRGB(240, 243, 248), 0.06)
+		sh(21, 21, 8, 8, Color3.fromRGB(90, 95, 110), 0.08)
+		pad(50); b.Font = Enum.Font.Bangers; b.Rotation = 1
+	elseif has("FINISH") then
+		-- compactor hazard stripes along the bottom
+		for i = 0, 6 do shb(4 + i * 20, 2, 12, 13, i % 2 == 0 and Color3.fromRGB(255, 200, 50) or BAG, 0.12, 24, 3) end
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("RETURN") or has("HUB") or has("EXIT") then
+		-- crew truck silhouette along the bottom-right
+		shb(52, 12, 58, 24, Color3.fromRGB(240, 245, 240), 0.08, 0, 5)
+		shb(110, 6, 30, 30, Color3.fromRGB(90, 180, 120), 0.06, 0, 7)
+		shb(116, 22, 18, 12, Color3.fromRGB(190, 230, 245), 0.15, 0, 4)
+		shb(62, 1, 15, 15, BAG, 0.03); shb(118, 1, 15, 15, BAG, 0.03)
+		b.Font = Enum.Font.GothamBold
+	elseif has("DROP") then
+		-- falling trash bag with motion lines
+		sh(12, 20, 26, 26, BAG, 0.04, 8)
+		sh(20, 13, 10, 10, Color3.fromRGB(80, 86, 98), 0.06)
+		sh(8, 2, 5, 16, Color3.fromRGB(255, 255, 255), 0.45, 0, 2)
+		sh(34, 0, 5, 18, Color3.fromRGB(255, 255, 255), 0.5, 0, 2)
+		pad(52); b.Font = Enum.Font.LuckiestGuy; b.Rotation = 1
+	elseif has("WORKER") or has("HIRE") then
+		-- hi-vis vest: two reflective bands + zip
+		sh(14, 4, 13, 42, Color3.fromRGB(255, 220, 60), 0.1, 4, 4)
+		sh(34, 4, 13, 42, Color3.fromRGB(255, 220, 60), 0.1, -4, 4)
+		sh(28, 4, 5, 42, Color3.fromRGB(240, 245, 240), 0.15, 0, 2)
+		pad(58); b.Font = Enum.Font.FredokaOne
+	elseif has("CO-OP") or has("CREW") or has("INVITE") then
+		-- two hard hats along the top
+		sh(8, 8, 34, 18, Color3.fromRGB(255, 200, 50), 0.05, -4)
+		sh(5, 22, 40, 7, Color3.fromRGB(240, 180, 40), 0.05, -4, 3)
+		sh(52, 8, 34, 18, Color3.fromRGB(255, 140, 60), 0.05, 4)
+		sh(49, 22, 40, 7, Color3.fromRGB(235, 120, 45), 0.05, 4, 3)
+		b.Font = Enum.Font.FredokaOne
+	elseif has("ROLE") or has("ASSIGN") then
+		-- route clipboard
+		sh(8, 5, 30, 40, Color3.fromRGB(250, 246, 230), 0.04, 3, 5)
+		sh(16, 2, 14, 8, Color3.fromRGB(150, 155, 165), 0.04, 3, 3)
+		for i = 0, 3 do sh(13, 15 + i * 7, 20 - i * 3, 3, Color3.fromRGB(90, 130, 100), 0.28, 3, 2) end
+		pad(46); b.Font = Enum.Font.GothamBold
+	elseif has("MAP") or has("TRAIL") then
+		for i = 0, 5 do sh(8 + i * 15, 34 - i * 4, 8, 8, Color3.fromRGB(190, 255, 220), 0.2) end
+		shr(8, 4, 18, 18, BIN, 0.03); shr(13, 9, 8, 8, Color3.fromRGB(255, 255, 255), 0.03)
+		b.Font = Enum.Font.GothamBold
+	elseif has("TALK") or has("NEXT") or has("SKIP") then
+		shr(5, 5, 36, 25, Color3.fromRGB(245, 255, 248), 0.05)
+		shr(13, 28, 12, 10, Color3.fromRGB(245, 255, 248), 0.05, 35, 3)
+		shr(25, 14, 7, 7, BIN, 0.15); shr(14, 14, 7, 7, Color3.fromRGB(255, 200, 50), 0.12)
+		b.Font = Enum.Font.FredokaOne; b.Rotation = 1
+	elseif has("TROPH") or has("PRESTIGE") then
+		-- golden can trophy
+		shr(10, 10, 28, 32, Color3.fromRGB(255, 205, 60), 0.04, 0, 6)
+		shr(7, 4, 34, 9, Color3.fromRGB(240, 180, 40), 0.04, 0, 4)
+		shr(17, 18, 14, 14, Color3.fromRGB(255, 240, 180), 0.1, 45, 3)
+		b.Font = Enum.Font.LuckiestGuy; b.Rotation = -1
+	elseif has("SETTING") or has("SET") or has("ACCESS") then
+		shr(7, 6, 34, 34, Color3.fromRGB(240, 245, 240), 0.06)
+		shr(21, 10, 6, 16, BIN, 0.05, 35, 3)
+		shr(20, 19, 8, 8, Color3.fromRGB(70, 80, 75), 0.05)
+		b.Font = Enum.Font.GothamBold
+	elseif has("HOW") then
+		sh(7, 6, 32, 36, Color3.fromRGB(250, 248, 235), 0.04, -3, 5)
+		sh(18, 10, 10, 18, BIN, 0.1, 0, 3)
+		for i = 0, 2 do sh(11, 31 + i * 0, 22, 3, Color3.fromRGB(120, 130, 120), 0.3, -3, 2) end
+		pad(48); b.Font = Enum.Font.FredokaOne
+	elseif t == "X" or has("CLOSE") or has("DECLINE") or has("FIRE") or has("CANCEL") then
+		-- caution-tape X
+		sh(6, 16, 30, 9, Color3.fromRGB(255, 200, 50), 0.08, 42, 3)
+		sh(6, 16, 30, 9, Color3.fromRGB(255, 200, 50), 0.08, -42, 3)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("ACCEPT") or has("SELECT") then
+		-- recycle triangle of three arcs + check
+		sh(16, 4, 18, 9, Color3.fromRGB(140, 255, 180), 0.1, -18)
+		sh(6, 20, 18, 9, Color3.fromRGB(140, 255, 180), 0.1, 55)
+		sh(28, 22, 18, 9, Color3.fromRGB(140, 255, 180), 0.1, -55)
+		pad(56); b.Font = Enum.Font.FredokaOne
+	elseif has("GOAL") then
+		shr(6, 4, 36, 36, Color3.fromRGB(245, 255, 248), 0.08)
+		shr(12, 10, 24, 24, BIN, 0.08); shr(19, 17, 10, 10, Color3.fromRGB(255, 255, 255), 0.04)
+		b.Font = Enum.Font.FredokaOne
+	else
+		local seed = 7
+		for i = 1, #t do seed = (seed * 31 + string.byte(t, i)) % 997 end
+		for i = 1, 3 do
+			local k = seed + i * 157
+			local d = sh(8 + (k % 80), 5 + k % 9, 10, 10, Color3.fromRGB(190, 255, 220), 0.35, 45, 3)
+			d.Name = "BespokeArt"
+		end
+	end
+end
 local function button(parent, text, w, h, x, y, color, anchor) -- workb chunky
+	local seed = 31
+	for i = 1, #(text or "") do seed = (seed * 31 + string.byte(text, i)) % 997 end
 	local b = Instance.new("TextButton")
 	b.Size = UDim2.fromOffset(w, h); b.Position = UDim2.new(0, x, 0, y)
 	b.AnchorPoint = anchor or Vector2.new(0, 0)
@@ -153,15 +306,15 @@ local function button(parent, text, w, h, x, y, color, anchor) -- workb chunky
 	b.TextStrokeColor3 = Color3.fromRGB(28, 34, 32); b.TextStrokeTransparency = 0.18
 	b.Parent = parent
 	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = b
-	local stroke = Instance.new("UIStroke"); stroke.Thickness = 3
+	local stroke = Instance.new("UIStroke"); stroke.Thickness = 2.5 + (seed % 3) * 0.5
 	stroke.Color = Color3.fromRGB(28, 34, 32); stroke.Transparency = 0; stroke.Parent = b
-	glossify(b)
+	buttonArt(b, text)
 	pcall(function() -- outlined gradient button
 		local g = Instance.new("UIGradient")
 		g.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(math.min(color.R*1.35+0.08,1), math.min(color.G*1.35+0.08,1), math.min(color.B*1.35+0.08,1))),
 			ColorSequenceKeypoint.new(1, Color3.new(color.R*0.72, color.G*0.72, color.B*0.72)) })
-		g.Rotation = 90; g.Parent = b
+		g.Rotation = 70 + seed % 41; g.Parent = b
 	end)
 	return b
 end
@@ -281,7 +434,7 @@ popupLbl.Position = UDim2.new(0.5, 0, 1, -168); popupLbl.TextStrokeTransparency 
 local popupUntil = 0
 local function popup(text, color, size) popupLbl.Text = text; popupLbl.TextColor3 = color; popupLbl.TextSize = (reducedFx or reducedMotion) and 22 or (size or 26); popupUntil = os.clock() + 1.5 end
 -- side buttons
-local jobsBtn = button(gui, "JOBS - START", 150, 52, -164, 130, GREEN, Vector2.new(1, 0))
+local jobsBtn = button(gui, "TAKE A JOB", 150, 52, -164, 130, GREEN, Vector2.new(1, 0))
 jobsBtn.Position = UDim2.new(1, -14, 0, 238); jobsBtn.Name = "JobsBtn"; jobsBtn.Visible = true
 local shopBtn = button(gui, "GEAR SHOP", 150, 52, -164, 190, AMBER, Vector2.new(1, 0))
 shopBtn.Position = UDim2.new(1, -14, 0, 298)
@@ -299,14 +452,14 @@ settingsBtn.Position = UDim2.new(1, -14, 0, 538)
 -- invites get an ACCEPT / DECLINE banner with a live countdown.
 local trophyBtn = button(gui, "TROPHIES", 150, 52, -164, 436, Color3.fromRGB(138, 98, 32), Vector2.new(1, 0))
 trophyBtn.Position = UDim2.new(1, -14, 0, 598)
-local inviteBtn = button(gui, "CREW", 150, 52, -164, 496, Color3.fromRGB(62, 124, 92), Vector2.new(1, 0))
+local inviteBtn = button(gui, "CO-OP", 150, 52, -164, 496, Color3.fromRGB(62, 124, 92), Vector2.new(1, 0))
 inviteBtn.Position = UDim2.new(1, -14, 0, 658)
 inviteBtn.Visible = false
 local crewPanel = frame(gui, 400, 470, 0, 0, PANEL, 0.04, Vector2.new(0.5, 0.5))
 crewPanel.Name = "CrewPanel"
 crewPanel.Position = UDim2.new(0.5, 0, 0.5, 0)
 crewPanel.Visible = false
-label(crewPanel, "CREW - pay splits equally", 330, 34, 16, 8, 19,
+label(crewPanel, "CO-OP - invite a partner, pay splits equally", 330, 34, 16, 8, 19,
 	Color3.fromRGB(240, 220, 170))
 local crewClose = button(crewPanel, "X", 48, 44, 340, 8, Color3.fromRGB(120, 92, 84))
 crewClose.MouseButton1Click:Connect(function() playSound("ui", "click"); crewPanel.Visible = false end)
@@ -707,7 +860,7 @@ promptBtn.MouseButton1Click:Connect(function()
 end)
 local markerLbl = label(gui, "", 520, 28, 0, 118, 16, Color3.fromRGB(255, 240, 200), Enum.TextXAlignment.Center, Vector2.new(0.5, 0))
 markerLbl.Position = UDim2.new(0.5, 0, 0, 118)
-local helpLbl = label(gui, "Left-click trash = grab  |  Left-click bin = sort  |  Hold E at signs / crew truck cab  |  Shift = sprint", 860, 26, 14, -34, 14, Color3.fromRGB(230, 236, 228))
+local helpLbl = label(gui, "Left-click trash = grab  |  Left-click bin = sort  |  J jobs  B shop  H help  |  Hold E at signs  |  Shift = sprint", 860, 26, 14, -34, 14, Color3.fromRGB(230, 236, 228))
 helpLbl.Position = UDim2.new(0, 14, 1, -34)
 helpLblRef = helpLbl
 ---------------------------------------------------------------- PANELS
@@ -735,7 +888,7 @@ local function makePanel(title)
 	scroll.Parent = p
 	return p, scroll
 end
-local jobsPanel, jobsScroll = makePanel("JOB BOARD - pick a route")
+local jobsPanel, jobsScroll = makePanel("TAKE A JOB - pick a route")
 local shopPanel, shopScroll = makePanel("GEAR SHOP - depot kiosk")
 local trophyPanel, trophyScroll = makePanel("TROPHY HALL - achievements + collections")
 jobsPanel.Name = "JobsPanel"; shopPanel.Name = "ShopPanel"; trophyPanel.Name = "TrophyPanel"
@@ -849,11 +1002,24 @@ local function refreshShop()
 	end
 	shopScroll.CanvasSize = UDim2.fromOffset(596, y + 20)
 end
-jobsBtn.MouseButton1Click:Connect(function()
+local function deepiToggleJobs()
 	playSound("ui", "panel")
 	shopPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
 	jobsPanel.Visible = not jobsPanel.Visible
 	if jobsPanel.Visible then refreshJobs() end
+end
+jobsBtn.MouseButton1Click:Connect(deepiToggleJobs)
+-- DEEP-I keyboard parity (Snow/Leaf had J; Trash was mouse-only for
+-- main panels): J jobs, B shop, guarded vs typing in chat.
+game:GetService("UserInputService").InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.J then deepiToggleJobs()
+	elseif input.KeyCode == Enum.KeyCode.B then
+		playSound("ui", "panel")
+		jobsPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
+		shopPanel.Visible = not shopPanel.Visible
+		if shopPanel.Visible then refreshShop() end
+	end
 end)
 shopBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
@@ -994,7 +1160,7 @@ local function clickAt(screenPos)
 	if state.location ~= "site" then
 		if os.clock() - (clickHubToastAt) > 3 then
 			clickHubToastAt = os.clock()
-			localToast("Open JOBS (or hold E at the job board) and pick a route first.")
+			localToast("Open TAKE A JOB (or hold E at the job board) and pick a route first.")
 		end
 		return
 	end
@@ -1730,14 +1896,20 @@ end)
 		gains[#gains + 1] = { part = anchor, t0 = os.clock(), label = t }
 	end
 	-- glowing trail to the board + marker beam
+	-- CHEVRON TRAIL (Bobby: arrows, not blocks): each marker is two
+	-- angled bars forming a > that flows toward the target.
 	local trailParts = {}
 	for i = 1, 14 do
-		local p = Instance.new("WedgePart")
-		p.Name = "RefBarTrail"; p.Size = Vector3.new(2.3, 0.4, 3.0)
-			p.Color = Color3.fromRGB(64, 255, 110); p.Material = Enum.Material.Neon -- green arrow trail
-		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-		p.CanTouch = false; p.CastShadow = false
-		trailParts[i] = p
+		local chev = {}
+		for _, side in ipairs({ "l", "r" }) do
+			local p = Instance.new("Part")
+			p.Name = "RefBarChevron"; p.Size = Vector3.new(0.62, 0.34, 2.15)
+			p.Color = Color3.fromRGB(64, 255, 110); p.Material = Enum.Material.Neon
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			chev[side] = p
+		end
+		trailParts[i] = chev
 	end
 	local beam = Instance.new("Part")
 	beam.Name = "RefBarBeam"; beam.Shape = Enum.PartType.Cylinder
@@ -1850,6 +2022,7 @@ end)
 				pcall(function()
 					if d:IsA("TextButton") and not d:GetAttribute("RefBarStyled") then
 						d:SetAttribute("RefBarStyled", true)
+						d.BorderSizePixel = 0
 						if d.BackgroundTransparency < 0.6 then
 							d.BackgroundColor3 = boost(d.BackgroundColor3)
 						end
@@ -1862,6 +2035,7 @@ end)
 						and d.BackgroundTransparency < 0.45
 						and d.AbsoluteSize.X > 200 and d.AbsoluteSize.Y > 130 then
 						d:SetAttribute("RefBarStyled", true)
+						d.BorderSizePixel = 0
 						d.BackgroundColor3 = boost(d.BackgroundColor3)
 						if not d:FindFirstChildOfClass("UIStroke") then
 							stroke(d, Color3.fromRGB(255, 214, 120), 2.5)
@@ -2016,16 +2190,22 @@ end)
 				local to = Vector3.new(target.X, hrp.Position.Y - 2.4, target.Z)
 				local dir = to - from
 				local yaw = math.atan2(dir.X, dir.Z)
-				for i, p in ipairs(trailParts) do
-					local t = i / (#trailParts + 1)
+				local flow = (now * 1.9) % 1 -- chevrons march toward target
+				for i, chev in ipairs(trailParts) do
+					local t = ((i - 1 + flow) / #trailParts) * 0.92 + 0.04
 					local pos = from + dir * t
 					pos = Vector3.new(pos.X, pos.Y + 0.35
-						+ math.sin(now * 5 - i * 0.85) * 0.22, pos.Z)
-					p.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
-						* CFrame.Angles(-math.pi / 2, 0, 0)
-					local pulse = 0.85 + 0.3 * math.sin(now * 5 - i * 0.85)
-					p.Size = Vector3.new(2.3 * pulse, 0.4, 3.0 * pulse)
-					if p.Parent ~= Workspace then p.Parent = Workspace end
+						+ math.sin(now * 5 - i * 0.85) * 0.18, pos.Z)
+					local base = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+					local pulse = 0.9 + 0.25 * math.sin(now * 5 - i * 0.85)
+					for _, side in ipairs({ "l", "r" }) do
+						local p = chev[side]
+						p.Size = Vector3.new(0.62, 0.34, 2.15 * pulse)
+						p.CFrame = base * CFrame.new((side == "l" and -0.66 or 0.66) * pulse, 0, -0.12)
+							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+						p.Transparency = 0.05 + 0.35 * t
+						if p.Parent ~= Workspace then p.Parent = Workspace end
+					end
 				end
 				beam.CFrame = CFrame.new(target.X, 13, target.Z)
 					* CFrame.Angles(0, 0, math.pi / 2)
@@ -2037,8 +2217,9 @@ end)
 			end
 		end
 		if not showTrail then
-			for _, p in ipairs(trailParts) do
-				if p.Parent then p.Parent = nil end
+			for _, chev in ipairs(trailParts) do
+				if chev.l.Parent then chev.l.Parent = nil end
+				if chev.r.Parent then chev.r.Parent = nil end
 			end
 			if beam.Parent then beam.Parent = nil end
 			if diamond.Parent then diamond.Parent = nil end
@@ -2073,32 +2254,25 @@ end)
 	-- ============================================================
 	local NAVY = Color3.fromRGB(24, 34, 74)
 	local function chunkyBtn(parent, text, size, pos, bg, textSize)
+		-- SPARKLE GLOSS rail variant: diamond + dot seeded by label,
+		-- gradient angle + border weight vary per button.
+		local seed = 37
+		for i = 1, #(text or "") do seed = (seed * 31 + string.byte(text, i)) % 997 end
 		local b = Instance.new("TextButton")
 		b.Text = text; b.Size = size; b.Position = pos
 		b.BackgroundColor3 = bg; b.TextColor3 = WHITE
 		b.Font = Enum.Font.GothamBlack; b.TextSize = textSize or 15
 		b.TextStrokeTransparency = 0.25; b.AutoButtonColor = true
 		b.BorderSizePixel = 0; b.Parent = parent
-		corner(b, 13); stroke(b, Color3.fromRGB(18, 24, 52), 3) -- dark ink outline
+		corner(b, 13); stroke(b, Color3.fromRGB(18, 24, 52), 2.5 + (seed % 3) * 0.5)
 		b.ClipsDescendants = true
-		for _, gdef in ipairs({
-			{ "GlossStreak", UDim2.new(0.20, 0, 2.2, 0), UDim2.new(0.08, 0, -0.6, 0), 24, 255, 0.84 },
-			{ "GlossTop", UDim2.new(0.94, 0, 0.34, 0), UDim2.new(0.03, 0, 0.05, 0), 0, 255, 0.82 },
-			{ "BottomShade", UDim2.new(0.94, 0, 0.15, 0), UDim2.new(0.03, 0, 0.82, 0), 0, 18, 0.80 },
-		}) do
-			local gf = Instance.new("Frame")
-			gf.Name = gdef[1]; gf.Size = gdef[2]; gf.Position = gdef[3]
-			gf.Rotation = gdef[4]; gf.BorderSizePixel = 0; gf.Active = false
-			gf.BackgroundColor3 = Color3.fromRGB(gdef[5], gdef[5], gdef[5])
-			gf.BackgroundTransparency = gdef[6]; gf.ZIndex = (b.ZIndex or 1) + 1
-			gf.Parent = b; corner(gf, 10)
-		end
+		buttonArt(b, text)
 		pcall(function()
 			local g = Instance.new("UIGradient")
 			g.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, Color3.new(math.min(bg.R*1.35+0.08,1), math.min(bg.G*1.35+0.08,1), math.min(bg.B*1.35+0.08,1))),
 				ColorSequenceKeypoint.new(1, Color3.new(bg.R*0.72, bg.G*0.72, bg.B*0.72)) })
-			g.Rotation = 90; g.Parent = b
+			g.Rotation = 68 + seed % 45; g.Parent = b
 		end)
 		return b
 	end
@@ -2184,17 +2358,17 @@ end)
 		strip.Parent = wpanel
 		corner(strip, 9)
 	end
-	label(wpanel, "CREW MANAGEMENT", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
+	label(wpanel, "WORKERS - HIRE & MANAGE", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
 		Color3.fromRGB(226, 56, 44), 19)
 	wClose.Name = "WorkBWorkerClose"
 	wClose.MouseButton1Click:Connect(function() wpanel.Visible = false end)
-	local tabWorkers = chunkyBtn(wpanel, "WORKERS", UDim2.new(0, 150, 0, 40),
+	local tabWorkers = chunkyBtn(wpanel, "HIRE", UDim2.new(0, 150, 0, 40),
 		UDim2.new(0, 20, 0, 76), Color3.fromRGB(46, 190, 96), 16)
-	local tabRoles = chunkyBtn(wpanel, "ROLES", UDim2.new(0, 130, 0, 40),
+	local tabRoles = chunkyBtn(wpanel, "ASSIGN", UDim2.new(0, 130, 0, 40),
 		UDim2.new(0, 182, 0, 76), Color3.fromRGB(84, 110, 180), 16)
 	local search = Instance.new("TextBox")
-	search.Name = "WorkBWorkerSearch"; search.PlaceholderText = "Search crew..."
+	search.Name = "WorkBWorkerSearch"; search.PlaceholderText = "Search workers..."
 	search.Text = ""; search.Size = UDim2.new(0, 240, 0, 40)
 	search.Position = UDim2.new(1, -260, 0, 76)
 	search.BackgroundColor3 = Color3.fromRGB(255, 250, 238)
@@ -2227,7 +2401,7 @@ end)
 	end
 	local function starsText(n)
 		local s = ""
-		for i = 1, 5 do return s .. (i <= n and "\u{2605}" or "\u{2606}") end
+		for i = 1, 5 do s = s .. (i <= n and "\u{2605}" or "\u{2606}") end -- DEEP-I: was return-in-loop (1 star shown)
 		return s
 	end
 	local function statBar(parent, name, val, y, color)
@@ -2363,7 +2537,7 @@ end)
 	rail.Size = UDim2.new(0, 76, 0, 252); rail.BackgroundTransparency = 1
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
-		{ "CREW", Color3.fromRGB(46, 190, 96), function()
+		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
@@ -2390,16 +2564,23 @@ end)
 	-- portrait (close X off-screen = stuck panel) and the rail fell
 	-- off phone landscape. Fit every piece to the real viewport.
 	local function glossPanel(obj)
-		for _, gdef in ipairs({
-			{ "GlossTop", UDim2.new(0.96, 0, 0, 26), UDim2.new(0.02, 0, 0, 6), 255, 0.88 },
-			{ "BottomShade", UDim2.new(0.96, 0, 0, 18), UDim2.new(0.02, 0, 1, -24), 10, 0.82 },
-		}) do
-			local gf = Instance.new("Frame")
-			gf.Name = gdef[1]; gf.Size = gdef[2]; gf.Position = gdef[3]
+		-- SPARKLES along the panel top, seeded by panel name: varied
+		-- diamonds/dots, no uniform top band.
+		obj.BorderSizePixel = 0
+		local key = obj.Name or ""
+		local seed = 41
+		for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
+		for i = 1, 5 do
+			local k = seed + i * 139
+			local gf = Instance.new("Frame"); gf.Name = "CleanSparkle" .. i
+			local ds = 7 + k % 8
+			gf.Size = UDim2.fromOffset(ds, ds)
+			gf.Position = UDim2.new(i / 6 - 0.04 + (k % 5) / 100, 0, 0, 5 + k % 6)
+			gf.Rotation = 38 + k % 15
 			gf.BorderSizePixel = 0; gf.Active = false
-			gf.BackgroundColor3 = Color3.fromRGB(gdef[4], gdef[4], gdef[4])
-			gf.BackgroundTransparency = gdef[5]; gf.ZIndex = (obj.ZIndex or 1) + 1
-			gf.Parent = obj; corner(gf, 12)
+			gf.BackgroundColor3 = Color3.fromRGB(190, 255, 220)
+			gf.BackgroundTransparency = 0.72; gf.ZIndex = (obj.ZIndex or 1) + 1
+			gf.Parent = obj; corner(gf, 3)
 		end
 	end
 	glossPanel(card); glossPanel(dlg); glossPanel(wpanel)
@@ -2573,6 +2754,11 @@ end)()
 			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
+		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
+			local band = ((u + v) % 2.2) < 1.1
+			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
+			if band then return 0.16 * wear, false end
+			return 1.12 * wear, false
 		elseif kind == "snow" then
 			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
 			local spark = hash2(math.floor(u * 11), math.floor(v * 11))
@@ -2729,13 +2915,28 @@ end)()
 	local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = o end
 	local function stroke(o, col, th) local st = Instance.new("UIStroke"); st.Color = col; st.Thickness = th or 3; st.Parent = o end
 	local function gloss(o, top, bottom)
+		-- SPARKLE GLOSS (how-to family): gradient angle + sparkle seeded
+		-- by name, so button/card/close never share one overlay.
+		o.BorderSizePixel = 0
+		local key = o.Name or ""
+		local seed = 43
+		for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
 		local g = Instance.new("UIGradient")
-		g.Color = ColorSequence.new(top, bottom); g.Rotation = 90; g.Parent = o
-		local sheen = Instance.new("Frame"); sheen.Name = "GlossSheen"
-		sheen.Size = UDim2.new(1, -8, 0.42, 0); sheen.Position = UDim2.fromOffset(4, 3)
-		sheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-		sheen.BackgroundTransparency = 0.78; sheen.BorderSizePixel = 0
-		sheen.ZIndex = (o.ZIndex or 1) + 1; sheen.Parent = o; corner(sheen, 12)
+		g.Color = ColorSequence.new(top, bottom); g.Rotation = 70 + seed % 41; g.Parent = o
+		local dia = Instance.new("Frame"); dia.Name = "CleanSparkle"
+		local ds = 11 + seed % 7
+		dia.Size = UDim2.fromOffset(ds, ds)
+		dia.Position = UDim2.new(0.05 + (seed % 18) / 100, 0, 0, 5 + seed % 5)
+		dia.Rotation = 38 + seed % 15
+		dia.BackgroundColor3 = Color3.fromRGB(220, 255, 235)
+		dia.BackgroundTransparency = 0.42; dia.BorderSizePixel = 0; dia.Active = false
+		dia.ZIndex = (o.ZIndex or 1) + 1; dia.Parent = o; corner(dia, 3)
+		local dot = Instance.new("Frame"); dot.Name = "SparkleDot"
+		dot.Size = UDim2.fromOffset(6 + seed % 6, 6 + seed % 6)
+		dot.Position = UDim2.new(0.80 + (seed % 12) / 100, 0, 0, 5 + seed % 7)
+		dot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		dot.BackgroundTransparency = 0.5; dot.BorderSizePixel = 0; dot.Active = false
+		dot.ZIndex = (o.ZIndex or 1) + 1; dot.Parent = o; corner(dot, 99)
 	end
 	local backdrop = Instance.new("Frame"); backdrop.Name = "DeepHowToBackdrop"
 	backdrop.Size = UDim2.fromScale(1, 1); backdrop.BackgroundColor3 = Color3.fromRGB(10, 18, 26)
@@ -2747,7 +2948,7 @@ end)()
 	btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
 	btn.TextStrokeTransparency = 0.55; btn.AutoButtonColor = true; btn.Parent = gui
 	corner(btn, 16); stroke(btn, Color3.fromRGB(18, 34, 24), 3)
-	gloss(btn, Color3.fromRGB(96, 232, 150), Color3.fromRGB(28, 160, 82))
+	buttonArt(btn, "HOW TO PLAY")
 	local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 	card.Size = UDim2.new(0.94, 0, 0.86, 0); card.AnchorPoint = Vector2.new(0.5, 0.5)
 	local cap = Instance.new("UISizeConstraint"); cap.MaxSize = Vector2.new(520, 430); cap.Parent = card
@@ -2765,12 +2966,13 @@ end)()
 	body.TextYAlignment = Enum.TextYAlignment.Top
 	body.Text = table.concat({
 		"1. Follow the GREEN arrows to the JOB BOARD.",
-		"2. LEFT-CLICK a piece of trash to grab it (click where",
+		"2. TAKE A JOB first (right side / JOB BOARD), then LEFT-CLICK a piece of trash to grab it (click where",
 		"    your mouse points - the claw reaches it).",
 		"3. LEFT-CLICK the matching colour bin to sort it.",
 		"    Wrong bin = no pay. Golden trash = big bonus!",
 		"4. Hold E at signs / the crew truck cab.",
-		"5. Workers: check stars + stats, then HIRE / ASSIGN /",
+		"5. Keys: J jobs, B shop, H this card, Shift sprint.",
+		"6. WORKERS (left rail) hires/manages crew: HIRE / ASSIGN /",
 		"    FIRE with the big clear buttons. Esc closes panels.",
 	}, "\n")
 	body.Parent = card
@@ -2780,7 +2982,7 @@ end)()
 	close.TextColor3 = Color3.fromRGB(255, 255, 255); close.Font = Enum.Font.GothamBlack
 	close.TextSize = 22; close.Text = "GOT IT - GO!"; close.TextStrokeTransparency = 0.55
 	close.Parent = card; corner(close, 16); stroke(close, Color3.fromRGB(18, 34, 24), 3)
-	gloss(close, Color3.fromRGB(96, 232, 150), Color3.fromRGB(28, 160, 82))
+	buttonArt(close, "GOT IT")
 	local function setCard(open) card.Visible = open; backdrop.Visible = open end
 	btn.Activated:Connect(function() setCard(not card.Visible) end)
 	close.Activated:Connect(function() setCard(false) end)
@@ -2791,7 +2993,8 @@ end)()
 	local UIS = game:GetService("UserInputService")
 	if UIS.InputBegan then
 		UIS.InputBegan:Connect(function(input)
-			if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false) end
+			if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false)
+			elseif input.KeyCode == Enum.KeyCode.H then setCard(not card.Visible) end -- DEEP-I
 		end)
 	end
 	print("[DeepUI] trash how-to button/card ready")

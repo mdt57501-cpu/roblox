@@ -5091,9 +5091,15 @@ task.spawn(function() -- worker passive net, 1/min, online only
 end)
 
 ---------------------------------------------------------------- WIRING
-R.TakeShift.OnServerEvent:Connect(function(player, shiftId) takeShift(player, tostring(shiftId)) end)
-R.LeaveShift.OnServerEvent:Connect(function(player) leaveShiftFn(player) end)
-R.FinishShift.OnServerEvent:Connect(function(player) finishShift(player) end)
+-- DEEP7 anti-spam: shift remotes had no cooldown (toast/build spam)
+local function shiftGate(player, key)
+	local pd = playerData[player]; if not pd then return false end
+	if tick() - (pd[key] or -99) < 0.8 then return false end
+	pd[key] = tick(); return true
+end
+R.TakeShift.OnServerEvent:Connect(function(player, shiftId) if shiftGate(player, "lastTakeShiftAt") then takeShift(player, tostring(shiftId)) end end)
+R.LeaveShift.OnServerEvent:Connect(function(player) if shiftGate(player, "lastLeaveShiftAt") then leaveShiftFn(player) end end)
+R.FinishShift.OnServerEvent:Connect(function(player) if shiftGate(player, "lastFinishShiftAt") then finishShift(player) end end)
 R.PizzaAction.OnServerEvent:Connect(pizzaAction)
 -- ROUND 7 real invite flow: picker sends explicit name (nil = legacy
 -- placeholder, still validated). Anti-spam cooldown + one outgoing +
@@ -5300,10 +5306,20 @@ R.SetSettings.OnServerEvent:Connect(function(player, raw)
 	toast(player, "Settings saved.")
 end)
 
-Players.PlayerAdded:Connect(function(player)
+-- JOIN-RACE FIX (2026-12-31): PlayerAdded was connected only after the
+-- long script/world build, so a player who joined during the build
+-- missed it forever ("Waiting for server", no state/jobs). Init is now
+-- idempotent (joinedPlayers guard) and, right after connecting, every
+-- already-present player is caught up via GetPlayers(). Connect-then-
+-- catch-up + guard is race-free, so no early queue/RequestState needed.
+do -- scoped: no new chunk-level locals (200-register limit)
+local joinedPlayers = {}
+local function onPlayerJoined(player)
+	if joinedPlayers[player] then return end
+	joinedPlayers[player] = true
 	playerData[player] = { data = loadData(player), station = nil }
 	local firstSpawn = true
-	player.CharacterAdded:Connect(function()
+	local function onCharacterAdded()
 		if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 		task.wait(0.2)
 		local pd = playerData[player]
@@ -5319,7 +5335,9 @@ Players.PlayerAdded:Connect(function(player)
 			end
 		elseif pd then teleport(player, CONFIG.HubSpawn) end
 		firstSpawn = false
-	end)
+	end
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then task.spawn(onCharacterAdded) end -- catch-up: character already spawned
 	task.spawn(function()
 		task.wait(0.5)
 		local pd = playerData[player]
@@ -5337,7 +5355,11 @@ Players.PlayerAdded:Connect(function(player)
 			end
 		end
 	end)
-end)
+end
+Players.PlayerAdded:Connect(onPlayerJoined)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, player) end
+Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
+end
 Players.PlayerRemoving:Connect(function(player)
 	for target, td in pairs(playerData) do
 		if td.coopInvite and td.coopInvite.from == player then
@@ -6515,3 +6537,160 @@ do
     print(string.format("DEEP6 pizza dressing parts=%d", n))
   end
 end
+-- DEEP7 detail: right foreground oven hero (brick dome, fire glow,
+-- chimney smoke rings, pizza-box stack, peel leaning). Off-lane.
+do
+  local WS = workspace
+  if not WS:FindFirstChild("Deep7Dressing") then
+    local root = Instance.new("Model"); root.Name = "Deep7Dressing"; root.Parent = WS
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, collide, transp)
+      local p = Instance.new("Part")
+      p.Name = name; p.Size = size
+      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then p.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+      p.Anchored = true; p.CanCollide = collide == true
+      p.CanQuery = collide == true; p.CanTouch = false
+      p.Transparency = transp or 0; p.CastShadow = false; p.Parent = root
+      return p
+    end
+    local cx, cz = 34, 44 -- LOOP3 clear of lane/board
+    local BRICK = Color3.fromRGB(176,84,58)
+    local BRICK2 = Color3.fromRGB(150,66,46)
+    local CREAM = Color3.fromRGB(255,240,214)
+    local RED = Color3.fromRGB(206,62,48)
+    B("Deep7OvenBase", Vector3.new(18,1,13), cx,0.5,cz, Color3.fromRGB(150,148,144), Enum.Material.Concrete, nil,0,0,0,true)
+    B("Deep7OvenBody", Vector3.new(13,7,9), cx,4.5,cz-1, BRICK, Enum.Material.Brick, nil,0,0,0,true)
+    for i=0,3 do -- brick course lines
+      B("Deep7BrickLine", Vector3.new(13.2,0.32,9.2), cx,2.2+i*1.7,cz-1, BRICK2, Enum.Material.Brick)
+    end
+    B("Deep7OvenDome", Vector3.new(11,6,8), cx,9.6,cz-1, BRICK2, Enum.Material.Brick, "Ball",0,0,0,true)
+    B("Deep7OvenMouth", Vector3.new(6.4,4.6,1.2), cx,4.6,cz+3.6, Color3.fromRGB(38,26,22), Enum.Material.SmoothPlastic)
+    B("Deep7OvenArch", Vector3.new(7.6,1.4,1.0), cx,7.3,cz+3.7, CREAM, Enum.Material.SmoothPlastic)
+    for i=0,4 do -- fire glow + logs + pizza inside mouth
+      B("Deep7Flame", Vector3.new(1.1,1.8+(i%3)*0.7,1.1), cx-2.2+i*1.1,3.4,cz+3.9,
+        ({Color3.fromRGB(240,110,40),Color3.fromRGB(255,170,50),Color3.fromRGB(255,220,90)})[i%3+1],
+        Enum.Material.Neon, "Ball")
+    end
+    B("Deep7OvenPizza", Vector3.new(0.4,3.6,3.6), cx+1.6,3.1,cz+4.4, Color3.fromRGB(250,196,72),
+      Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
+    for k=0,4 do
+      local a=k*1.35
+      B("Deep7OvenPep", Vector3.new(0.5,0.8,0.8), cx+1.6+math.cos(a)*1.0,3.1+math.sin(a)*1.0,cz+4.65,
+        RED, Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
+    end
+    B("Deep7Chimney", Vector3.new(4.5,2.0,2.0), cx+3.8,13.6,cz-2, BRICK, Enum.Material.Brick, "Cyl", 0,0,math.pi/2, true)
+    for i=0,4 do -- smoke rings
+      B("Deep7Smoke", Vector3.new(1.6+i*0.55,1.3,1.6+i*0.55), cx+3.8+math.sin(i*1.4)*0.8,15.6+i*1.5,cz-2,
+        Color3.fromRGB(235,238,242), Enum.Material.SmoothPlastic, "Ball", 0,0,0,false,0.35)
+    end
+    for i=0,5 do -- pizza box stack left
+      B("Deep7PizzaBox", Vector3.new(5.6,0.85,5.6), cx-8.6,1.5+i*0.92,cz+3.4,
+        i%2==0 and CREAM or Color3.fromRGB(240,222,188), Enum.Material.Cardboard, nil,0,(i%3-1)*0.12,0,true)
+      B("Deep7BoxBand", Vector3.new(5.7,0.4,1.4), cx-8.6,1.5+i*0.92,cz+3.4, RED, Enum.Material.SmoothPlastic, nil,0,(i%3-1)*0.12,0)
+    end
+    -- peel leaning right: flat head + long handle
+    B("Deep7PeelHead", Vector3.new(0.35,4.4,4.4), cx+7.6,3.2,cz+3.8, Color3.fromRGB(200,205,212),
+      Enum.Material.Metal, "Cyl", 0,0,math.pi/2, true)
+    B("Deep7PeelHandle", Vector3.new(0.45,7.5,0.45), cx+8.6,6.4,cz+3.2, Color3.fromRGB(140,96,58),
+      Enum.Material.Wood, "Cyl", 0,0,math.rad(18))
+    local n=0
+    for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+    print(string.format("DEEP7 pizza dressing parts=%d", n))
+  end
+end
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~150 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		n += 1
+		return p
+	end
+	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
+		return part(name, Vector3.new(sx, sy, sz),
+			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
+	end
+	local CREAM = Color3.fromRGB(250, 243, 228)
+	local RED = Color3.fromRGB(190, 60, 48)
+	local STONE = Color3.fromRGB(214, 200, 178)
+	-- restaurant front z=34, width 152, parapet y~15.6, ridge y~23
+	box("FacadeCornice2", 0, 15.0, 35.0, 154, 0.6, 1.6, CREAM, Enum.Material.Marble)
+	for i = 0, 24 do
+		box("FacadeDentil", -72 + i * 6, 14.4, 35.0, 2.4, 0.65, 1.2, RED, Enum.Material.Slate)
+	end
+	for _, sx in ipairs({ -1, 1 }) do -- stone quoins up both corners
+		for i = 0, 6 do
+			box("Quoin", sx * 74.6, 1.6 + i * 2.1, 34.9, i % 2 == 0 and 3.4 or 2.4, 1.7, 1.1,
+				STONE, Enum.Material.Marble)
+		end
+		-- gutter downspout at each front corner
+		part("Downspout", Vector3.new(0.65, 15, 0.65),
+			CFrame.new(sx * 72.5, 7.5, 35.6), Color3.fromRGB(110, 80, 66),
+			Enum.Material.Metal, "Cyl")
+	end
+	-- sign backer + bulb border around NONNA'S PIZZA (y 12.6, w 34)
+	box("SignBacker", 0, 12.6, 34.95, 37, 5.6, 0.5, Color3.fromRGB(90, 40, 34), Enum.Material.Wood)
+	for i = 0, 12 do
+		part("SignBulb", Vector3.new(0.85, 0.85, 0.85),
+			CFrame.new(-18 + i * 3, 15.55, 35.3), Color3.fromRGB(255, 220, 130),
+			Enum.Material.Neon, "Ball")
+		part("SignBulb", Vector3.new(0.85, 0.85, 0.85),
+			CFrame.new(-18 + i * 3, 9.65, 35.3), Color3.fromRGB(255, 220, 130),
+			Enum.Material.Neon, "Ball")
+	end
+	-- awning scallop edge + flower boxes under both window walls
+	for _, cx in ipairs({ -42, 42 }) do
+		for i = 0, 11 do
+			part("AwningScallop", Vector3.new(2.6, 1.7, 1.2),
+				CFrame.new(cx - 27.5 + i * 5, 9.2, 38.6),
+				i % 2 == 0 and RED or CREAM, Enum.Material.Fabric, "Ball")
+		end
+		for _, fx in ipairs({ cx - 18, cx, cx + 18 }) do
+			box("WindowBox", fx, 1.9, 35.3, 13, 1.7, 2.0,
+				Color3.fromRGB(140, 95, 60), Enum.Material.WoodPlanks)
+			for i = 0, 5 do
+				part("WindowBloom", Vector3.new(1.6, 1.6, 1.6),
+					CFrame.new(fx - 5 + i * 2, 3.1, 35.3),
+					i % 2 == 0 and Color3.fromRGB(255, 110, 130)
+						or Color3.fromRGB(255, 240, 200),
+					Enum.Material.SmoothPlastic, "Ball")
+			end
+		end
+	end
+	-- menu boards flanking the entrance
+	for _, sx in ipairs({ -1, 1 }) do
+		box("MenuBoard", sx * 13.5, 6.4, 35.1, 6.4, 8.6, 0.45,
+			Color3.fromRGB(52, 46, 42), Enum.Material.Slate)
+		box("MenuFrame", sx * 13.5, 10.9, 35.15, 7.2, 0.7, 0.55,
+			Color3.fromRGB(140, 95, 60), Enum.Material.Wood)
+		for i = 0, 4 do
+			box("MenuLine", sx * 13.5, 9.2 - i * 1.45, 35.4, 4.6 - (i % 2) * 1.2, 0.32, 0.2,
+				CREAM, Enum.Material.SmoothPlastic)
+		end
+	end
+	-- ridge crest tiles along the roof peak
+	for i = 0, 20 do
+		part("RidgeCrest", Vector3.new(2.4, 3.4, 2.4),
+			CFrame.new(-70 + i * 7, 23.9, -12) * CFrame.Angles(0, 0, math.pi / 2),
+			i % 2 == 0 and Color3.fromRGB(198, 110, 74) or Color3.fromRGB(176, 92, 62),
+			Enum.Material.Slate, "Cyl")
+	end
+	print(string.format("FACADE pass parts=%d", n))
+end)()

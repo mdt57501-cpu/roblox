@@ -6408,7 +6408,17 @@ local function onCharacter(player)
 	buildClaw(player)
 	sendState(player)
 end
-Players.PlayerAdded:Connect(function(player)
+-- JOIN-RACE FIX (2026-12-31): PlayerAdded was connected only after the
+-- long script/world build, so a player who joined during the build
+-- missed it forever ("Waiting for server", no state/jobs). Init is now
+-- idempotent (joinedPlayers guard) and, right after connecting, every
+-- already-present player is caught up via GetPlayers(). Connect-then-
+-- catch-up + guard is race-free, so no early queue/RequestState needed.
+do -- scoped: no new chunk-level locals (200-register limit)
+local joinedPlayers = {}
+local function onPlayerJoined(player)
+	if joinedPlayers[player] then return end
+	joinedPlayers[player] = true
 	loadData(player)
 	local ls = Instance.new("Folder"); ls.Name = "leaderstats"; ls.Parent = player
 	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
@@ -6426,7 +6436,7 @@ Players.PlayerAdded:Connect(function(player)
 	local d0 = playerData[player]
 	if d0 and not d0.seen.welcome then
 		markSeen(player, "welcome")
-		toast(player, "Welcome to City Cleanup! Open JOBS (or hold E at the board) - Fresh Mart Lot is the starter route.")
+		toast(player, "Welcome to City Cleanup! Open TAKE A JOB (or hold E at the board) - Fresh Mart Lot is the starter route.")
 	else
 		-- resume clarity on rejoin: name any saved route waiting
 		local waiting = nil
@@ -6439,7 +6449,11 @@ Players.PlayerAdded:Connect(function(player)
 		end end
 		toast(player, waiting or "Welcome back to City Cleanup! JOBS board has your routes.")
 	end
-end)
+end
+Players.PlayerAdded:Connect(onPlayerJoined)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, player) end
+Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
+end
 Players.PlayerRemoving:Connect(function(player)
 	local d = playerData[player]
 	removeFromBigQueue(player)
@@ -7425,3 +7439,167 @@ do
     print(string.format("DEEP-H trash dressing parts=%d", n))
   end
 end
+
+-- ============================================================
+-- DEEP-I detail: magnet crane + scrap pile + tire stacks on the
+-- empty north plaza (0,-45 occupancy-audited empty in dump).
+-- Tall silhouette from spawn; big bodies solid, rest visual.
+-- Crane base carries TexKind=hazard (DEEP-I stripe pattern).
+-- ============================================================
+do
+  local parent = workspace:FindFirstChild("TrashCleanupWorld") or workspace
+  if not parent:FindFirstChild("DeepIDressing") then
+    local root = Instance.new("Model"); root.Name = "DeepIDressing"; root.Parent = parent
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, transp, collide)
+      local q = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+      q.Name = name; q.Size = size
+      q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      q.Color = color; q.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then q.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then q.Shape = Enum.PartType.Cylinder end
+      q.Anchored = true; q.CanCollide = collide == true; q.CanQuery = collide == true
+      q.CanTouch = false; q.Transparency = transp or 0; q.CastShadow = false
+      q.Parent = root; return q
+    end
+    local YEL = Color3.fromRGB(255, 196, 40); local NAVY = Color3.fromRGB(24, 44, 72)
+    local TEAL = Color3.fromRGB(18, 170, 170); local RED = Color3.fromRGB(226, 72, 52)
+    local CREAM = Color3.fromRGB(255, 246, 224); local STEEL = Color3.fromRGB(150, 162, 178)
+    local x, z = -16, -46 -- DEEP-I loop2: magnet clear of east building
+    local base = B("DeepICraneBase", Vector3.new(11, 3.2, 11), x, 1.6, z, YEL, Enum.Material.Metal, nil, 0, 0, 0, nil, true)
+    base:SetAttribute("TexKind", "hazard")
+    B("DeepICraneTrackL", Vector3.new(12.5, 1.6, 2.2), x, 0.8, z - 4.4, NAVY, Enum.Material.Rubber, nil, 0, 0, 0, nil, true)
+    B("DeepICraneTrackR", Vector3.new(12.5, 1.6, 2.2), x, 0.8, z + 4.4, NAVY, Enum.Material.Rubber, nil, 0, 0, 0, nil, true)
+    for i = -2, 2 do
+      B("DeepICraneWheel", Vector3.new(0.5, 1.3, 1.3), x + i * 2.6, 0.8, z - 5.6, STEEL, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+      B("DeepICraneWheel", Vector3.new(0.5, 1.3, 1.3), x + i * 2.6, 0.8, z + 5.6, STEEL, Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+    end
+    B("DeepICraneCab", Vector3.new(6.4, 5.2, 6.4), x - 1, 5.8, z, TEAL, Enum.Material.Metal, nil, 0, 0, 0, nil, true)
+    B("DeepICraneGlass", Vector3.new(0.3, 2.6, 4.6), x + 2.3, 6.6, z, Color3.fromRGB(140, 230, 255), Enum.Material.Glass, nil, 0, 0, 0, 0.25)
+    B("DeepICraneRoof", Vector3.new(7.2, 0.6, 7.2), x - 1, 8.7, z, NAVY, Enum.Material.Metal)
+    B("DeepICraneStripe", Vector3.new(6.5, 0.8, 6.5), x - 1, 3.9, z, YEL, Enum.Material.Neon)
+    B("DeepICraneCounter", Vector3.new(3.4, 4.4, 5.6), x - 5.6, 5.4, z, NAVY, Enum.Material.Metal, nil, 0, 0, 0, nil, true)
+    for _, dz in ipairs({ -1.5, 1.5 }) do
+      B("DeepICraneBoom", Vector3.new(30, 0.7, 0.7), x + 12, 17.5, z + dz, YEL, Enum.Material.Metal, nil, 0, 0, 0.62)
+      B("DeepICraneBoomLow", Vector3.new(30, 0.55, 0.55), x + 12, 15.6, z + dz, YEL, Enum.Material.Metal, nil, 0, 0, 0.62)
+    end
+    for i = 0, 7 do
+      local t = i / 7
+      B("DeepICraneRung", Vector3.new(0.45, 2.2, 3.4), x + 0.5 + t * 23, 10.6 + t * 13.4, z, RED, Enum.Material.Metal, nil, 0, 0, 0.62)
+    end
+    B("DeepICraneBeacon", Vector3.new(1.1, 1.1, 1.1), x + 24.2, 25.6, z, RED, Enum.Material.Neon, "Ball")
+    B("DeepICraneCable", Vector3.new(0.22, 15, 0.22), x + 23.4, 17.8, z, NAVY, Enum.Material.Metal)
+    B("DeepICraneMagnet", Vector3.new(1.5, 5.6, 5.6), x + 23.4, 9.6, z, Color3.fromRGB(70, 76, 92), Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+    B("DeepICraneMagnetRing", Vector3.new(1.6, 4.2, 4.2), x + 23.4, 9.55, z, RED, Enum.Material.Neon, "Cyl", 0, 0, math.pi / 2)
+    B("DeepIScrapFridge", Vector3.new(3.4, 6.2, 3.2), x + 23.4, 5.4, z, CREAM, Enum.Material.Metal, nil, 0.12, 0.4, 0.1, nil, true)
+    B("DeepIScrapFridgeStripe", Vector3.new(3.5, 0.7, 3.3), x + 23.4, 7.6, z, TEAL, Enum.Material.SmoothPlastic, nil, 0.12, 0.4, 0.1)
+    local scrapCols = { RED, TEAL, YEL, Color3.fromRGB(150, 90, 220), Color3.fromRGB(46, 190, 96), STEEL }
+    for i = 0, 11 do
+      local a = i * 2.4; local rr = 3 + (i % 4) * 1.9
+      B("DeepIScrapCube", Vector3.new(2.6, 2.0, 2.6), x + 23.4 + math.cos(a) * rr, 1.0 + (i % 3) * 0.9,
+        z + math.sin(a) * rr, scrapCols[i % 6 + 1], Enum.Material.Metal, nil, i * 0.2, i * 0.55, 0.15, nil, i < 4)
+    end
+    for i = 0, 3 do
+      B("DeepIScrapPipe", Vector3.new(7, 0.9, 0.9), x + 16 + i * 2.2, 0.7, z + 9.5, STEEL, Enum.Material.Metal, "Cyl", 0, i * 0.3, math.pi / 2)
+    end
+    local pad = B("DeepICranePad", Vector3.new(44, 0.35, 20), x + 9, 0.18, z, YEL, Enum.Material.Concrete)
+    pad:SetAttribute("TexKind", "hazard")
+    for i = 0, 5 do
+      B("DeepICone", Vector3.new(1.5, 2.4, 1.5), x - 8 + i * 7, 1.2, z + 12.5, Color3.fromRGB(245, 124, 32), Enum.Material.SmoothPlastic, "Wedge", 0, i * 0.4, 0)
+      B("DeepIConeStripe", Vector3.new(1.55, 0.5, 1.55), x - 8 + i * 7, 1.35, z + 12.5, CREAM, Enum.Material.Neon, nil, 0, i * 0.4, 0)
+      B("DeepIConeBase", Vector3.new(2.0, 0.3, 2.0), x - 8 + i * 7, 0.15, z + 12.5, NAVY, Enum.Material.Rubber)
+    end
+    for s = 0, 2 do for i = 0, 3 - (s == 2 and 1 or 0) do
+      B("DeepITire", Vector3.new(1.15, 3.3, 3.3), x - 13 + s * 4.4, 0.65 + i * 1.22, z + 8,
+        Color3.fromRGB(38, 40, 48), Enum.Material.Rubber, "Cyl", 0, 0, math.pi / 2, nil, i == 0)
+      B("DeepITireHub", Vector3.new(1.2, 1.1, 1.1), x - 13 + s * 4.4, 0.65 + i * 1.22, z + 8,
+        scrapCols[s + 1], Enum.Material.Metal, "Cyl", 0, 0, math.pi / 2)
+    end end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP-I trash dressing parts=%d", n))
+  end
+end
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~140 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false; p.Parent = root
+		n += 1
+		return p
+	end
+	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
+		return part(name, Vector3.new(sx, sy, sz),
+			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
+	end
+	local GREEN = Color3.fromRGB(46, 140, 92)
+	local CREAM = Color3.fromRGB(244, 240, 226)
+	local STEEL = Color3.fromRGB(120, 130, 140)
+	-- depot front z=-90 (x -157..33), office x 35..97
+	box("FacadeCornice2", -62, 34.2, -89.8, 196, 0.7, 1.6, CREAM, Enum.Material.Marble)
+	for i = 0, 24 do
+		box("FacadeDentil", -150 + i * 7.4, 33.5, -89.85, 3.0, 0.7, 1.1, GREEN, Enum.Material.Metal)
+	end
+	for d = 0, 3 do -- bay door surrounds + hazard bases + wall packs
+		local dx = -132 + d * 46
+		box("BaySurroundTop", dx, 20.1, -89.7, 27, 1.1, 0.9, CREAM, Enum.Material.Concrete)
+		for _, sx in ipairs({ -1, 1 }) do
+			box("BaySurroundSide", dx + sx * 13.1, 10, -89.7, 1.1, 20, 0.9,
+				CREAM, Enum.Material.Concrete)
+		end
+		for i = 0, 5 do
+			box("BayHazard", dx - 10 + i * 4, 0.75, -89.55, 2.4, 1.5, 0.5,
+				i % 2 == 0 and Color3.fromRGB(255, 200, 50) or Color3.fromRGB(45, 48, 52),
+				Enum.Material.SmoothPlastic)
+		end
+		box("WallPack", dx + 16.5, 22.6, -89.6, 2.2, 1.1, 0.8,
+			Color3.fromRGB(255, 224, 150), Enum.Material.Neon)
+	end
+	-- clerestory mullions (windows at y 23.6)
+	for i = 0, 11 do
+		box("ClerestoryMullion", -146 + i * 15.2, 23.6, -90.15, 0.45, 4.6, 0.35,
+			STEEL, Enum.Material.Metal)
+		box("ClerestorySill", -146 + i * 15.2, 21.1, -90.1, 11.6, 0.55, 0.8,
+			CREAM, Enum.Material.Concrete)
+	end
+	-- roof seam strips on the front slope + ridge caps
+	for i = 0, 12 do
+		local p = box("RoofSeam", -150 + i * 14.6, 39.9, -108, 0.55, 0.35, 41,
+			STEEL, Enum.Material.Metal)
+		p.CFrame = CFrame.new(-150 + i * 14.6, 39.9, -108)
+			* CFrame.Angles(math.rad(10), 0, 0)
+	end
+	for i = 0, 13 do
+		part("RidgeCap", Vector3.new(2.2, 12, 2.2),
+			CFrame.new(-150 + i * 13.6, 44.2, -128) * CFrame.Angles(0, 0, math.pi / 2),
+			GREEN, Enum.Material.Metal, "Cyl")
+	end
+	-- office: awning over door, sign bracket, conduit + junction boxes
+	for i = 0, 5 do
+		box("OfficeAwning", 54 + i * 4.8, 13.6, -88.6, 4.8, 0.35, 5.6,
+			i % 2 == 0 and GREEN or CREAM, Enum.Material.Fabric)
+	end
+	box("SignBracket", 66, 19.5, -89.2, 0.5, 0.5, 4.4, STEEL, Enum.Material.Metal)
+	box("HangingSign", 66, 16.8, -87.2, 9, 4.6, 0.45, GREEN, Enum.Material.Metal)
+	box("HangingSignStripe", 66, 15.2, -86.9, 9, 0.9, 0.3, CREAM, Enum.Material.SmoothPlastic)
+	for _, cx in ipairs({ 40, 92 }) do
+		part("Conduit", Vector3.new(0.5, 21, 0.5),
+			CFrame.new(cx, 11, -90.7), STEEL, Enum.Material.Metal, "Cyl")
+		box("JunctionBox", cx, 15.5, -90.6, 1.8, 2.4, 0.8, STEEL, Enum.Material.Metal)
+	end
+	print(string.format("FACADE pass parts=%d", n))
+end)()

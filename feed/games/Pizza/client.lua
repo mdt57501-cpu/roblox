@@ -193,32 +193,38 @@ local INK = Color3.fromRGB(46, 34, 28)
 local CREAM = Color3.fromRGB(250, 243, 228)
 local RED = Color3.fromRGB(164, 52, 42)
 local GREEN = Color3.fromRGB(74, 116, 66)
-local function glossify(obj, streakT)
-	-- GLOSSY (RoCode bar): diagonal gloss streak + top highlight +
-	-- bottom shade, clipped to rounded corners. Non-interactive.
+local function glossify(obj, _unused)
+	-- CHEESE GLOSS, unique per button/panel (no uniform overlay/stripe):
+	-- melted-cheese drip arc + bubbles seeded by label/name; inset
+	-- ellipses/circles only, nothing square past a pill/circle edge.
 	pcall(function()
-		obj.ClipsDescendants = true
-		local streak = make("Frame", { Name = "GlossStreak", Size = UDim2.new(0.20, 0, 2.2, 0),
-			Position = UDim2.new(0.08, 0, -0.6, 0), Rotation = 24,
-			BackgroundColor3 = Color3.fromRGB(255,255,255), BackgroundTransparency = streakT or 0.84,
-			BorderSizePixel = 0, ZIndex = (obj.ZIndex or 1) + 1 }, obj)
-		local streak2 = make("Frame", { Name = "GlossStreak2", Size = UDim2.new(0.07, 0, 2.2, 0),
-			Position = UDim2.new(0.34, 0, -0.6, 0), Rotation = 24,
-			BackgroundColor3 = Color3.fromRGB(255,255,255), BackgroundTransparency = 0.90,
-			BorderSizePixel = 0, ZIndex = (obj.ZIndex or 1) + 1 }, obj)
-		local hi = make("Frame", { Name = "GlossTop", Size = UDim2.new(0.94, 0, 0.34, 0),
-			Position = UDim2.new(0.03, 0, 0.05, 0),
-			BackgroundColor3 = Color3.fromRGB(255,255,255), BackgroundTransparency = 0.82,
-			BorderSizePixel = 0, ZIndex = (obj.ZIndex or 1) + 1 }, obj)
-		corner(hi, 12)
-		local shade = make("Frame", { Name = "BottomShade", Size = UDim2.new(0.94, 0, 0.15, 0),
-			Position = UDim2.new(0.03, 0, 0.82, 0),
-			BackgroundColor3 = Color3.fromRGB(30,18,14), BackgroundTransparency = 0.80,
-			BorderSizePixel = 0, ZIndex = (obj.ZIndex or 1) + 1 }, obj)
-		corner(shade, 10)
+		obj.ClipsDescendants = true; obj.BorderSizePixel = 0
+		local key = (obj:IsA("TextButton") and obj.Text or obj.Name or "") .. tostring(obj.Size)
+		local seed = 13
+		for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
+		local CHEESE = { Color3.fromRGB(255, 224, 130), Color3.fromRGB(255, 200, 80),
+			Color3.fromRGB(255, 240, 190), Color3.fromRGB(255, 170, 90) }
+		local drip = make("Frame", { Name = "CheeseDrip",
+			Size = UDim2.new(0.22 + (seed % 24) / 100, 0, 0, 7 + seed % 5),
+			Position = UDim2.new(0.06 + (seed % 34) / 100, 0, 0, 3 + seed % 4),
+			Rotation = -9 + seed % 19, BackgroundColor3 = CHEESE[seed % #CHEESE + 1],
+			BackgroundTransparency = 0.45, BorderSizePixel = 0, Active = false,
+			ZIndex = (obj.ZIndex or 1) + 1 }, obj)
+		corner(drip, 99)
+		for i = 1, 3 do
+			local k = seed + i * 149
+			local bub = make("Frame", { Name = "CheeseBubble" .. i,
+				Size = UDim2.fromOffset(6 + k % 9, 6 + k % 9),
+				Position = UDim2.new(0.08 + (k % 76) / 100, 0, 0, 3 + k % 9),
+				BackgroundColor3 = CHEESE[k % #CHEESE + 1],
+				BackgroundTransparency = 0.38 + (k % 3) * 0.12,
+				BorderSizePixel = 0, Active = false, ZIndex = (obj.ZIndex or 1) + 1 }, obj)
+			corner(bub, 99)
+		end
 	end)
 	return obj
 end
+
 local function label(parent, text, size, pos, fontSize, color, align)
 	local l = make("TextLabel", { Text = text, Size = size, Position = pos,
 		BackgroundTransparency = 1, TextColor3 = color or INK, Font = Enum.Font.GothamBlack,
@@ -264,25 +270,174 @@ local function drawIcon(parent, kind, x, y, size)
 	end
 	return box
 end
+-- BESPOKE BUTTON ART (Bobby: "dont just make something that has an
+-- icon and then text, then lay the gloss. Make them all unique."):
+-- every button family gets its own themed silhouette/composition,
+-- layout (art left/right/top/bottom), typography and tilt. Gloss is
+-- part of the artwork (wet paint, cheese, sparkle, snow, leaf
+-- shine), never a uniform overlay. Shapes are inset ellipses/rounded
+-- forms only -- no square outlines past pill/circle edges.
+local function buttonArt(b, label, z)
+	if b:GetAttribute("BespokeArt") then return end
+	b:SetAttribute("BespokeArt", true)
+	local t = string.upper(label or "")
+	local zz = z or ((b.ZIndex or 1) + 1)
+	local function sh(x, y, w, h, c, tr, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Size = UDim2.fromOffset(w, h)
+		f.Position = UDim2.fromOffset(x, y); f.Rotation = rot or 0
+		f.BackgroundColor3 = c; f.BackgroundTransparency = tr or 0.2
+		f.BorderSizePixel = 0; f.Active = false; f.ZIndex = zz; f.Parent = b
+		local u = Instance.new("UICorner"); u.CornerRadius = UDim.new(0, rad or 99); u.Parent = f
+		return f
+	end
+	local function shr(x, y, w, h, c, tr, rot, rad) -- x = inset from right edge
+		local f = sh(0, y, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(1, -x - w, 0, y); return f
+	end
+	local function shb(x, y, w, h, c, tr, rot, rad) -- y = inset from bottom edge
+		local f = sh(x, 0, w, h, c, tr, rot, rad)
+		f.Position = UDim2.new(0, x, 1, -y - h); return f
+	end
+	local function pad(px)
+		local p = Instance.new("UIPadding"); p.PaddingLeft = UDim.new(0, px); p.Parent = b
+		b.TextXAlignment = Enum.TextXAlignment.Left
+	end
+	local function has(k) return t:find(k, 1, true) ~= nil end
+	local CRUST = Color3.fromRGB(232, 178, 105)
+	local CHEESE = Color3.fromRGB(255, 205, 85)
+	local PEP = Color3.fromRGB(190, 55, 45)
+	if has("TAKE") or has("SHIFT") or has("JOBS") then
+		-- whole pizza filling the left end, label flows right of it
+		sh(4, 3, 42, 42, CRUST, 0.03); sh(8, 7, 34, 34, CHEESE, 0.03)
+		sh(14, 12, 11, 11, PEP, 0.03); sh(27, 20, 11, 11, PEP, 0.03); sh(15, 27, 10, 10, PEP, 0.03)
+		sh(24, 10, 7, 7, Color3.fromRGB(80, 170, 80), 0.1); sh(11, 20, 12, 6, Color3.fromRGB(255, 255, 255), 0.55, -18)
+		pad(54); b.Font = Enum.Font.FredokaOne; b.Rotation = -1
+	elseif has("UPGRADE") or has("SHOP") or has("BUY") then
+		-- brick oven arch at the right, fire inside
+		shr(5, 5, 40, 38, Color3.fromRGB(165, 85, 60), 0.05, 0, 16)
+		shr(12, 15, 26, 28, Color3.fromRGB(60, 35, 28), 0.05, 0, 12)
+		shr(18, 26, 14, 14, Color3.fromRGB(255, 140, 40), 0.1, 20)
+		shr(22, 20, 8, 12, Color3.fromRGB(255, 210, 80), 0.1, -15)
+		b.Font = Enum.Font.Bangers; b.Rotation = 1
+	elseif has("HOW") then
+		-- menu card with ruled lines
+		sh(7, 6, 32, 36, Color3.fromRGB(255, 248, 230), 0.03, -3, 5)
+		sh(11, 11, 24, 6, PEP, 0.1, -3, 3)
+		for i = 0, 2 do sh(11, 21 + i * 7, 22 - i * 4, 3, Color3.fromRGB(120, 100, 80), 0.3, -3, 2) end
+		pad(48); b.Font = Enum.Font.FredokaOne
+	elseif has("FINISH") or has("COLLECT") or has("SERVE") or has("BOX") then
+		-- pizza box along the bottom, steam curls above it
+		shb(6, 2, 64, 16, Color3.fromRGB(240, 220, 190), 0.06, 0, 4)
+		shb(6, 15, 64, 5, PEP, 0.15, 0, 2)
+		sh(16, 4, 8, 16, Color3.fromRGB(255, 255, 255), 0.55, 18)
+		sh(34, 2, 8, 18, Color3.fromRGB(255, 255, 255), 0.6, -14)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("TOSS") then
+		-- spinning dough disc top-centre with motion arcs
+		sh(44, 2, 52, 18, Color3.fromRGB(250, 238, 210), 0.06, -4)
+		sh(34, 8, 26, 7, Color3.fromRGB(255, 255, 255), 0.5, -16)
+		shr(30, 10, 26, 7, Color3.fromRGB(255, 255, 255), 0.5, 16)
+		b.Font = Enum.Font.LuckiestGuy; b.Rotation = -1
+	elseif has("WORKER") or has("CREW") or has("HIRE") or has("CO-OP") or has("COOP") then
+		-- chef hats bobbing along the top
+		for i = 0, 2 do
+			local x = 8 + i * 34
+			sh(x, 4, 26, 15, Color3.fromRGB(255, 255, 255), 0.06)
+			sh(x + 3, 15, 20, 7, Color3.fromRGB(235, 238, 245), 0.06, 0, 3)
+		end
+		b.Font = Enum.Font.FredokaOne
+	elseif has("ROLE") or has("ASSIGN") then
+		-- order ticket pinned at the left
+		sh(8, 5, 30, 38, Color3.fromRGB(255, 252, 240), 0.04, 3, 4)
+		sh(18, 2, 10, 10, PEP, 0.05)
+		for i = 0, 3 do sh(13, 15 + i * 7, 20 - i * 3, 3, Color3.fromRGB(110, 95, 75), 0.3, 3, 2) end
+		pad(46); b.Font = Enum.Font.GothamBold
+	elseif has("MAP") or has("TRAIL") then
+		-- delivery route: dotted path + pin
+		for i = 0, 5 do sh(8 + i * 15, 34 - i * 4, 8, 8, Color3.fromRGB(255, 255, 255), 0.25) end
+		shr(8, 4, 18, 18, PEP, 0.03); shr(13, 9, 8, 8, Color3.fromRGB(255, 255, 255), 0.03)
+		b.Font = Enum.Font.GothamBold
+	elseif has("TALK") or has("NEXT") or has("SKIP") then
+		shr(5, 5, 36, 25, Color3.fromRGB(255, 248, 230), 0.05)
+		shr(13, 28, 12, 10, Color3.fromRGB(255, 248, 230), 0.05, 35, 3)
+		shr(25, 14, 7, 7, PEP, 0.15); shr(14, 14, 7, 7, CHEESE, 0.1)
+		b.Font = Enum.Font.FredokaOne; b.Rotation = 1
+	elseif has("LEAVE") or has("RETURN") or has("EXIT") then
+		-- shop door at the right end
+		shr(8, 4, 28, 42, Color3.fromRGB(150, 95, 60), 0.05, 0, 5)
+		shr(13, 9, 18, 16, Color3.fromRGB(190, 230, 245), 0.15, 0, 4)
+		shr(27, 27, 7, 7, Color3.fromRGB(255, 210, 80), 0.03)
+		b.Font = Enum.Font.GothamBold
+	elseif has("TROPH") then
+		-- golden pizza on a trophy stem
+		shr(9, 3, 30, 30, Color3.fromRGB(255, 205, 60), 0.04)
+		shr(15, 9, 9, 9, PEP, 0.1); shr(26, 18, 9, 9, PEP, 0.1)
+		shr(20, 32, 8, 9, Color3.fromRGB(200, 150, 50), 0.04, 0, 3)
+		b.Font = Enum.Font.LuckiestGuy; b.Rotation = -1
+	elseif has("SETTING") or has("SOUND") or has("SET") then
+		-- oven dial at the right
+		shr(7, 6, 34, 34, Color3.fromRGB(240, 235, 225), 0.06)
+		shr(21, 10, 6, 16, PEP, 0.05, 35, 3)
+		shr(20, 19, 8, 8, Color3.fromRGB(80, 70, 60), 0.05)
+		b.Font = Enum.Font.GothamBold
+	elseif has("UNDO") then
+		for i = 0, 4 do sh(10 + i * 9, 26 - math.sin(i / 4 * 3.14) * 14, 8, 8, Color3.fromRGB(255, 255, 255), 0.2) end
+		sh(4, 20, 14, 8, Color3.fromRGB(255, 255, 255), 0.08, 40, 3)
+		pad(56); b.Font = Enum.Font.FredokaOne
+	elseif has("TRASH") then
+		sh(10, 14, 26, 30, Color3.fromRGB(120, 130, 140), 0.06, 0, 5)
+		sh(7, 9, 32, 8, Color3.fromRGB(90, 100, 110), 0.06, 0, 4)
+		pad(46); b.Font = Enum.Font.GothamBold
+	elseif has("PULL") or has("DONE") then
+		sh(10, 8, 16, 30, Color3.fromRGB(255, 140, 40), 0.1, 14)
+		sh(20, 14, 12, 24, Color3.fromRGB(255, 210, 80), 0.1, -12)
+		pad(46); b.Font = Enum.Font.LuckiestGuy
+	elseif t == "X" or has("CLOSE") or has("DECLINE") or has("FIRE") then
+		-- tomato splat X
+		sh(7, 16, 28, 9, PEP, 0.1, 42, 4); sh(7, 16, 28, 9, PEP, 0.1, -42, 4)
+		sh(15, 14, 12, 12, Color3.fromRGB(255, 110, 90), 0.15)
+		b.Font = Enum.Font.LuckiestGuy
+	elseif has("ACCEPT") or has("SELECT") then
+		-- basil leaf + check
+		sh(6, 10, 30, 17, Color3.fromRGB(80, 190, 90), 0.08, -24)
+		sh(12, 24, 16, 7, Color3.fromRGB(255, 255, 255), 0.05, 42, 3)
+		sh(24, 12, 24, 7, Color3.fromRGB(255, 255, 255), 0.05, -48, 3)
+		pad(54); b.Font = Enum.Font.FredokaOne
+	elseif has("GOAL") then
+		shr(6, 4, 36, 36, CRUST, 0.06); shr(11, 9, 26, 26, CHEESE, 0.06)
+		shr(19, 17, 10, 10, PEP, 0.03)
+		b.Font = Enum.Font.FredokaOne
+	else
+		local seed = 7
+		for i = 1, #t do seed = (seed * 31 + string.byte(t, i)) % 997 end
+		for i = 1, 3 do
+			local k = seed + i * 149
+			sh(8 + (k % 80), 4 + k % 10, 11, 11, i == 2 and Color3.fromRGB(80, 170, 80) or PEP, 0.3)
+		end
+	end
+end
 local function button(parent, text, size, pos, bg, fontSize)
-	local b = make("TextButton", { Text = text, Size = size, Position = pos,
+	local seed = 17
+	for i = 1, #(text or "") do seed = (seed * 31 + string.byte(text, i)) % 997 end
+	local b = make("TextButton", { Text = text, Size = size, Position = pos, BorderSizePixel = 0,
 		BackgroundColor3 = bg or RED, TextColor3 = CREAM, Font = Enum.Font.GothamBlack,
 		TextSize = fontSize or 16, AutoButtonColor = true }, parent)
-	corner(b, 14); stroke(b, INK, 3)
+	corner(b, 14); stroke(b, INK, 2.5 + (seed % 3) * 0.5)
 	b.TextStrokeColor3 = INK; b.TextStrokeTransparency = 0.18
-	glossify(b)
+	buttonArt(b, text)
 	pcall(function() -- workb: outlined gradient button (playful chunky UI)
 		local g = Instance.new("UIGradient")
 		local c = bg or RED
 		g.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.new(math.min(c.R*1.35+0.08,1), math.min(c.G*1.35+0.08,1), math.min(c.B*1.35+0.08,1))),
 			ColorSequenceKeypoint.new(1, Color3.new(c.R*0.72, c.G*0.72, c.B*0.72)) })
-		g.Rotation = 90; g.Parent = b
+		g.Rotation = 70 + seed % 41; g.Parent = b
 	end)
 	return b
 end
 local function panel(title, w, h)
-	local p = make("Frame", { Size = UDim2.new(0, w, 0, h),
+	local p = make("Frame", { Size = UDim2.new(0, w, 0, h), BorderSizePixel = 0,
 		Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2), BackgroundColor3 = CREAM,
 		Visible = false, ZIndex = 20 }, gui)
 	corner(p, 18); stroke(p, INK, 3.5); glossify(p, 0.92)
@@ -311,7 +466,7 @@ local function clearList(scroll)
 end
 
 ---------------------------------------------------------------- TOP BAR
-local top = make("Frame", { Size = UDim2.new(1, -24, 0, 58), Position = UDim2.new(0, 12, 0, 64),
+local top = make("Frame", { Size = UDim2.new(1, -24, 0, 58), Position = UDim2.new(0, 12, 0, 64), BorderSizePixel = 0,
 	BackgroundColor3 = Color3.fromRGB(196, 44, 36),
 	BackgroundTransparency = 0, ZIndex = 10 }, gui) -- workb: inset pill bar, not full-width slab
 corner(top, 20); stroke(top, Color3.fromRGB(255, 252, 240), 3)
@@ -323,7 +478,7 @@ pcall(function()
 end)
 -- currency / level pills inside the bar
 for _, pillDef in ipairs({ { 318, 196 }, { 532, 168 } }) do
-	local pill = make("Frame", { Size = UDim2.new(0, pillDef[2], 0, 40),
+	local pill = make("Frame", { Size = UDim2.new(0, pillDef[2], 0, 40), BorderSizePixel = 0,
 		Position = UDim2.new(0, pillDef[1], 0, 9), ZIndex = 10,
 		BackgroundColor3 = Color3.fromRGB(92, 28, 24), BackgroundTransparency = 0.15 }, top)
 	corner(pill, 20); stroke(pill, INK, 2.5); glossify(pill)
@@ -334,7 +489,7 @@ drawIcon(top, "star", 538, 11, 36)
 local titleLbl = label(top, "NONNA'S PIZZA", UDim2.new(0, 300, 0, 40), UDim2.new(0, 16, 0, 8), 26, CREAM)
 local coinsLbl = label(top, "Coins: 0", UDim2.new(0, 150, 0, 40), UDim2.new(0, 362, 0, 10), 20, Color3.fromRGB(255, 220, 150))
 local levelLbl = label(top, "Level 1", UDim2.new(0, 124, 0, 40), UDim2.new(0, 576, 0, 10), 20, CREAM)
-local shiftsBtn = button(top, "SHIFTS - START", UDim2.new(0, 150, 0, 42), UDim2.new(1, -570, 0, 8), RED, 17)
+local shiftsBtn = button(top, "TAKE A SHIFT", UDim2.new(0, 150, 0, 42), UDim2.new(1, -570, 0, 8), RED, 17)
 shiftsBtn.Name = "ShiftsBtn"; shiftsBtn.Visible = true -- spawn-fix always-visible
 local shopBtn = button(top, "UPGRADES", UDim2.new(0, 150, 0, 42), UDim2.new(1, -410, 0, 8), GREEN, 18)
 local helpBtn = button(top, "HOW TO PLAY", UDim2.new(0, 150, 0, 42), UDim2.new(1, -250, 0, 8), Color3.fromRGB(120, 84, 56), 16)
@@ -346,14 +501,14 @@ leaveBtn.Visible = false
 -- Hidden when co-op flag OFF (solo unchanged). Panel is a toggle
 -- modal (close X); on phone it overlays prep while open by design.
 local GOLD = Color3.fromRGB(176, 140, 78)
-local coopBtn = button(gui, "CREW", UDim2.new(0, 170, 0, 40),
+local coopBtn = button(gui, "CO-OP", UDim2.new(0, 170, 0, 40),
 	UDim2.new(1, -266, 0, 576), Color3.fromRGB(128, 96, 44), 16)
 coopBtn.Name = "CoopBtn"; coopBtn.Visible = false; coopBtn.ZIndex = 18
 local crewPanel = make("Frame", { Name = "CrewPanel", Size = UDim2.new(0, 280, 0, 344),
 	Position = UDim2.new(0.5, -140, 0, 178), BackgroundColor3 = Color3.fromRGB(58, 40, 34),
 	BackgroundTransparency = 0.04, BorderSizePixel = 0, Visible = false, ZIndex = 19 }, gui)
 corner(crewPanel, 12); stroke(crewPanel, GOLD, 2)
-label(crewPanel, "CREW - equal split", UDim2.new(0, 220, 0, 30),
+label(crewPanel, "CO-OP - invite a partner, equal split", UDim2.new(0, 220, 0, 30),
 	UDim2.new(0, 14, 0, 6), 17, Color3.fromRGB(240, 214, 160))
 local crewClose = button(crewPanel, "X", UDim2.new(0, 38, 0, 32),
 	UDim2.new(0, 230, 0, 6), Color3.fromRGB(90, 70, 54), 15)
@@ -403,16 +558,16 @@ local function updateCrewPanel(coop)
 		crewPanel.Visible = false; lastPendingFrom = nil; return
 	end
 	if coop.pendingInvite then
-		coopBtn.Text = "CREW INVITE!"
+		coopBtn.Text = "CO-OP INVITE!"
 		if lastPendingFrom ~= coop.pendingInvite.from then
 			lastPendingFrom = coop.pendingInvite.from
 			crewPanel.Visible = true
 		end
 	elseif (coop.crew or 0) > 1 then
-		coopBtn.Text = "CREW " .. coop.crew .. "/" .. (coop.maxCrew or 2)
+		coopBtn.Text = "CO-OP " .. coop.crew .. "/" .. (coop.maxCrew or 2)
 		lastPendingFrom = nil
 	elseif coop.outgoingInvite then
-		coopBtn.Text = "CREW - INVITED"; lastPendingFrom = nil
+		coopBtn.Text = "CO-OP - INVITED"; lastPendingFrom = nil
 	else
 		coopBtn.Text = "INVITE CO-OP"; lastPendingFrom = nil
 	end
@@ -453,7 +608,7 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: SHIFTS - START (top) or hold E at the SHIFT BOARD inside", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 130), 20, RED, Enum.TextXAlignment.Center) -- spawn-fix: scale width, wrapped, below topbar
+local banner = label(gui, "START: TAKE A SHIFT (top) or hold E at the SHIFT BOARD inside. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 130), 20, RED, Enum.TextXAlignment.Center) -- spawn-fix: scale width, wrapped, below topbar
 banner.BackgroundColor3 = Color3.fromRGB(46, 34, 28); banner.BackgroundTransparency = 0.25; banner.Name = "Objective"
 local toastLbl = make("TextLabel", { Text = "", Size = UDim2.new(0, 540, 0, 48),
 	Position = UDim2.new(0.5, -270, 1, -150), BackgroundColor3 = Color3.fromRGB(46, 34, 28),
@@ -1117,7 +1272,7 @@ leaveBtn.MouseButton1Click:Connect(function() fire("LeaveShift") end)
 finishBtn.MouseButton1Click:Connect(function() fire("FinishShift") end)
 
 ---------------------------------------------------------------- PANELS
-local shiftsPanel, shiftsScroll = panel("SHIFT BOARD", 720, 620)
+local shiftsPanel, shiftsScroll = panel("TAKE A SHIFT", 720, 620)
 local shopPanel, shopScroll = panel("UPGRADES", 720, 560)
 local helpPanel, helpScroll = panel("HOW TO PLAY", 700, 620)
 local settingsPanel, settingsScroll = panel("SETTINGS", 560, 480)
@@ -1427,7 +1582,7 @@ local function refresh()
 		banner.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
-			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / SHIFTS to choose. Quick ~4-8 min, Big ~34-42.")
+			or ("Walk inside: HOLD " .. settings.promptKey .. " at the SHIFT BOARD to start, or click it / TAKE A SHIFT to choose. Quick ~4-8 min, Big ~34-42.")
 		local nextUnlock = ""
 		for _, s in ipairs(state.shifts or {}) do
 			if s.locked then nextUnlock = "   Next unlock: " .. s.name .. " at level " .. s.level; break end
@@ -2082,14 +2237,20 @@ end)
 		gains[#gains + 1] = { part = anchor, t0 = os.clock(), label = t }
 	end
 	-- glowing trail to the board + marker beam
+	-- CHEVRON TRAIL (Bobby: arrows, not blocks): each marker is two
+	-- angled bars forming a > that flows toward the target.
 	local trailParts = {}
 	for i = 1, 14 do
-		local p = Instance.new("WedgePart")
-		p.Name = "RefBarTrail"; p.Size = Vector3.new(2.3, 0.4, 3.0)
-			p.Color = Color3.fromRGB(64, 255, 110); p.Material = Enum.Material.Neon -- green arrow trail
-		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-		p.CanTouch = false; p.CastShadow = false
-		trailParts[i] = p
+		local chev = {}
+		for _, side in ipairs({ "l", "r" }) do
+			local p = Instance.new("Part")
+			p.Name = "RefBarChevron"; p.Size = Vector3.new(0.62, 0.34, 2.15)
+			p.Color = Color3.fromRGB(64, 255, 110); p.Material = Enum.Material.Neon
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			chev[side] = p
+		end
+		trailParts[i] = chev
 	end
 	local beam = Instance.new("Part")
 	beam.Name = "RefBarBeam"; beam.Shape = Enum.PartType.Cylinder
@@ -2202,6 +2363,7 @@ end)
 				pcall(function()
 					if d:IsA("TextButton") and not d:GetAttribute("RefBarStyled") then
 						d:SetAttribute("RefBarStyled", true)
+						d.BorderSizePixel = 0
 						if d.BackgroundTransparency < 0.6 then
 							d.BackgroundColor3 = boost(d.BackgroundColor3)
 						end
@@ -2214,6 +2376,7 @@ end)
 						and d.BackgroundTransparency < 0.45
 						and d.AbsoluteSize.X > 200 and d.AbsoluteSize.Y > 130 then
 						d:SetAttribute("RefBarStyled", true)
+						d.BorderSizePixel = 0
 						d.BackgroundColor3 = boost(d.BackgroundColor3)
 						if not d:FindFirstChildOfClass("UIStroke") then
 							stroke(d, Color3.fromRGB(255, 214, 120), 2.5)
@@ -2368,16 +2531,22 @@ end)
 				local to = Vector3.new(target.X, hrp.Position.Y - 2.4, target.Z)
 				local dir = to - from
 				local yaw = math.atan2(dir.X, dir.Z)
-				for i, p in ipairs(trailParts) do
-					local t = i / (#trailParts + 1)
+				local flow = (now * 1.9) % 1 -- chevrons march toward target
+				for i, chev in ipairs(trailParts) do
+					local t = ((i - 1 + flow) / #trailParts) * 0.92 + 0.04
 					local pos = from + dir * t
 					pos = Vector3.new(pos.X, pos.Y + 0.35
-						+ math.sin(now * 5 - i * 0.85) * 0.22, pos.Z)
-					p.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
-						* CFrame.Angles(-math.pi / 2, 0, 0)
-					local pulse = 0.85 + 0.3 * math.sin(now * 5 - i * 0.85)
-					p.Size = Vector3.new(2.3 * pulse, 0.4, 3.0 * pulse)
-					if p.Parent ~= Workspace then p.Parent = Workspace end
+						+ math.sin(now * 5 - i * 0.85) * 0.18, pos.Z)
+					local base = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+					local pulse = 0.9 + 0.25 * math.sin(now * 5 - i * 0.85)
+					for _, side in ipairs({ "l", "r" }) do
+						local p = chev[side]
+						p.Size = Vector3.new(0.62, 0.34, 2.15 * pulse)
+						p.CFrame = base * CFrame.new((side == "l" and -0.66 or 0.66) * pulse, 0, -0.12)
+							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+						p.Transparency = 0.05 + 0.35 * t
+						if p.Parent ~= Workspace then p.Parent = Workspace end
+					end
 				end
 				beam.CFrame = CFrame.new(target.X, 13, target.Z)
 					* CFrame.Angles(0, 0, math.pi / 2)
@@ -2389,8 +2558,9 @@ end)
 			end
 		end
 		if not showTrail then
-			for _, p in ipairs(trailParts) do
-				if p.Parent then p.Parent = nil end
+			for _, chev in ipairs(trailParts) do
+				if chev.l.Parent then chev.l.Parent = nil end
+				if chev.r.Parent then chev.r.Parent = nil end
 			end
 			if beam.Parent then beam.Parent = nil end
 			if diamond.Parent then diamond.Parent = nil end
@@ -2425,32 +2595,25 @@ end)
 	-- ============================================================
 	local NAVY = Color3.fromRGB(24, 34, 74)
 	local function chunkyBtn(parent, text, size, pos, bg, textSize)
+		-- CHEESE GLOSS rail variant: drip + bubbles seeded by label,
+		-- gradient angle + border weight vary per button.
+		local seed = 19
+		for i = 1, #(text or "") do seed = (seed * 31 + string.byte(text, i)) % 997 end
 		local b = Instance.new("TextButton")
 		b.Text = text; b.Size = size; b.Position = pos
 		b.BackgroundColor3 = bg; b.TextColor3 = WHITE
 		b.Font = Enum.Font.GothamBlack; b.TextSize = textSize or 15
 		b.TextStrokeTransparency = 0.25; b.AutoButtonColor = true
 		b.BorderSizePixel = 0; b.Parent = parent
-		corner(b, 13); stroke(b, Color3.fromRGB(18, 24, 52), 3) -- dark ink outline
+		corner(b, 13); stroke(b, Color3.fromRGB(18, 24, 52), 2.5 + (seed % 3) * 0.5)
 		b.ClipsDescendants = true
-		for _, gdef in ipairs({
-			{ "GlossStreak", UDim2.new(0.20, 0, 2.2, 0), UDim2.new(0.08, 0, -0.6, 0), 24, 255, 0.84 },
-			{ "GlossTop", UDim2.new(0.94, 0, 0.34, 0), UDim2.new(0.03, 0, 0.05, 0), 0, 255, 0.82 },
-			{ "BottomShade", UDim2.new(0.94, 0, 0.15, 0), UDim2.new(0.03, 0, 0.82, 0), 0, 18, 0.80 },
-		}) do
-			local gf = Instance.new("Frame")
-			gf.Name = gdef[1]; gf.Size = gdef[2]; gf.Position = gdef[3]
-			gf.Rotation = gdef[4]; gf.BorderSizePixel = 0; gf.Active = false
-			gf.BackgroundColor3 = Color3.fromRGB(gdef[5], gdef[5], gdef[5])
-			gf.BackgroundTransparency = gdef[6]; gf.ZIndex = (b.ZIndex or 1) + 1
-			gf.Parent = b; corner(gf, 10)
-		end
+		buttonArt(b, text)
 		pcall(function()
 			local g = Instance.new("UIGradient")
 			g.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, Color3.new(math.min(bg.R*1.35+0.08,1), math.min(bg.G*1.35+0.08,1), math.min(bg.B*1.35+0.08,1))),
 				ColorSequenceKeypoint.new(1, Color3.new(bg.R*0.72, bg.G*0.72, bg.B*0.72)) })
-			g.Rotation = 90; g.Parent = b
+			g.Rotation = 68 + seed % 45; g.Parent = b
 		end)
 		return b
 	end
@@ -2536,17 +2699,17 @@ end)
 		strip.Parent = wpanel
 		corner(strip, 9)
 	end
-	label(wpanel, "CREW MANAGEMENT", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
+	label(wpanel, "WORKERS - HIRE & MANAGE", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
 		Color3.fromRGB(226, 56, 44), 19)
 	wClose.Name = "WorkBWorkerClose"
 	wClose.MouseButton1Click:Connect(function() wpanel.Visible = false end)
-	local tabWorkers = chunkyBtn(wpanel, "WORKERS", UDim2.new(0, 150, 0, 40),
+	local tabWorkers = chunkyBtn(wpanel, "HIRE", UDim2.new(0, 150, 0, 40),
 		UDim2.new(0, 20, 0, 76), Color3.fromRGB(46, 190, 96), 16)
-	local tabRoles = chunkyBtn(wpanel, "ROLES", UDim2.new(0, 130, 0, 40),
+	local tabRoles = chunkyBtn(wpanel, "ASSIGN", UDim2.new(0, 130, 0, 40),
 		UDim2.new(0, 182, 0, 76), Color3.fromRGB(84, 110, 180), 16)
 	local search = Instance.new("TextBox")
-	search.Name = "WorkBWorkerSearch"; search.PlaceholderText = "Search crew..."
+	search.Name = "WorkBWorkerSearch"; search.PlaceholderText = "Search workers..."
 	search.Text = ""; search.Size = UDim2.new(0, 240, 0, 40)
 	search.Position = UDim2.new(1, -260, 0, 76)
 	search.BackgroundColor3 = Color3.fromRGB(255, 250, 238)
@@ -2715,7 +2878,7 @@ end)
 	rail.Size = UDim2.new(0, 76, 0, 252); rail.BackgroundTransparency = 1
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
-		{ "CREW", Color3.fromRGB(46, 190, 96), function()
+		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
@@ -2742,16 +2905,22 @@ end)
 	-- portrait (close X off-screen = stuck panel) and the rail fell
 	-- off phone landscape. Fit every piece to the real viewport.
 	local function glossPanel(obj)
-		for _, gdef in ipairs({
-			{ "GlossTop", UDim2.new(0.96, 0, 0, 26), UDim2.new(0.02, 0, 0, 6), 255, 0.88 },
-			{ "BottomShade", UDim2.new(0.96, 0, 0, 18), UDim2.new(0.02, 0, 1, -24), 10, 0.82 },
-		}) do
-			local gf = Instance.new("Frame")
-			gf.Name = gdef[1]; gf.Size = gdef[2]; gf.Position = gdef[3]
+		-- CHEESE DRIPS along the panel top, seeded by panel name:
+		-- varied lengths/places, no uniform top band.
+		obj.BorderSizePixel = 0
+		local key = obj.Name or ""
+		local seed = 23
+		for i = 1, #key do seed = (seed * 31 + string.byte(key, i)) % 997 end
+		for i = 1, 5 do
+			local k = seed + i * 131
+			local gf = Instance.new("Frame"); gf.Name = "CheeseDrip" .. i
+			gf.Size = UDim2.fromOffset(16 + k % 22, 9 + k % 14)
+			gf.Position = UDim2.new(i / 6 - 0.04 + (k % 5) / 100, 0, 0, 4 + k % 4)
+			gf.Rotation = -7 + k % 15
 			gf.BorderSizePixel = 0; gf.Active = false
-			gf.BackgroundColor3 = Color3.fromRGB(gdef[4], gdef[4], gdef[4])
-			gf.BackgroundTransparency = gdef[5]; gf.ZIndex = (obj.ZIndex or 1) + 1
-			gf.Parent = obj; corner(gf, 12)
+			gf.BackgroundColor3 = Color3.fromRGB(255, 224, 130)
+			gf.BackgroundTransparency = 0.78; gf.ZIndex = (obj.ZIndex or 1) + 1
+			gf.Parent = obj; corner(gf, 99)
 		end
 	end
 	glossPanel(card); glossPanel(dlg); glossPanel(wpanel)
