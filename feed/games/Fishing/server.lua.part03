@@ -1,4 +1,75 @@
-el in first, then board.")
+ve.")
+		sendState(player)
+		return true
+	end
+	function VEH.exit(player, place, force)
+		if VEH.driver ~= player then return false end
+		if not force and math.abs(VEH.speed) > 4 then
+			toast(player, "Brake to a stop first (S / Space), then leave.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then endCast(player, entry, "idle") end
+		VEH.driver = nil
+		if not VEH.passenger then VEH.emptySince = os.clock() end
+		VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
+		if VEH.diedConn then
+			pcall(function() VEH.diedConn:Disconnect() end)
+			VEH.diedConn = nil
+		end
+		promptText()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function()
+				hum.WalkSpeed = entry and statsOf(entry.data).walkSpeed or 16
+			end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			-- always back to the Sunny deck: swim-proof, gate-proof
+			root.CFrame = CFrame.lookAt(VEH.deckExit, VEH.deckExit + Vector3.new(10, 0, 0))
+			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+			pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		end
+		applyTransform()
+		sendState(player)
+		return true
+	end
+	-- Round 6 passenger seat (stern bench). Same guards as driver:
+	-- near rail/boat, boat settled, not mid-cast, seat free, flag on.
+	function VEH.enterPassenger(player)
+		do return false end -- Jan 1: no passenger seat, decoration only
+		if not CONFIG.passengerEnabled then
+			toast(player, VEH.driver and (VEH.driver.Name .. " is sailing the SS Sunny.")
+				or "Passenger seat is off.")
+			return false
+		end
+		if VEH.passenger then
+			toast(player, "Passenger seat taken by " .. VEH.passenger.Name .. ".")
+			return false
+		end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 then return false end
+		local nearDeck = VEH.deckAnchor
+			and (root.Position - VEH.deckAnchor.Position).Magnitude <= 15
+		local nearBoat = (root.Position - VEH.pos).Magnitude <= 17
+		if not nearDeck and not nearBoat then
+			toast(player, "Board at the Sunny Pier rail sign (east side).")
+			return false
+		end
+		if math.abs(VEH.speed) > 2 then
+			toast(player, "Let the boat settle first.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then
+			toast(player, "Reel in first, then board.")
 			return false
 		end
 		VEH.passenger = player
@@ -1839,32 +1910,4 @@ end)()
 
 -- ===== DEEP-H detail loops x3 (off-deck water / deck edge, non-collide) =====
 ;(function() if true then return end -- hub-compact: DEEP-H plaza mini props OFF
- local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
- local TEAL=Color3.fromRGB(16,190,200); local GOLD=Color3.fromRGB(255,196,64)
- local NAVY=Color3.fromRGB(24,42,84)
- -- H1 modeled sailboat west water: hull, stripes, mast, sails, rigging, crew bench
- do local x,z=-34,30
-  ball(world,"HBoatHull",Vector3.new(7.5,4.2,20),Vector3.new(x,-1.2,z),CORAL,Enum.Material.Wood,false)
-  ball(world,"HBoatStripe",Vector3.new(7.9,1.1,20.4),Vector3.new(x,0.35,z),CREAM,Enum.Material.Wood,false)
-  part(world,"HBoatDeck",Vector3.new(6.4,0.6,17),Vector3.new(x,1.15,z),Color3.fromRGB(196,150,96),Enum.Material.WoodPlanks,false)
-  wedge(world,"HBoatBow",Vector3.new(6.8,3.6,5.5),Vector3.new(x,-0.4,z+11.5),CORAL,Enum.Material.Wood,false,Vector3.new(0,180,0))
-  cyl(world,"HBoatMast",19,0.65,Vector3.new(x,10.5,z+1),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
-  part(world,"HBoatBoom",Vector3.new(0.4,0.4,10.5),Vector3.new(x,3.4,z-3.6),Color3.fromRGB(120,80,48),Enum.Material.Wood,false)
-  for i=0,4 do -- striped mainsail segments (tapered)
-   part(world,"HBoatSail",Vector3.new(0.22,3.1,9.6-i*1.7),Vector3.new(x,5.2+i*3.05,z-3.4+i*0.85),i%2==0 and CREAM or TEAL,Enum.Material.Fabric,false) end
-  for i=0,3 do
-   part(world,"HBoatJib",Vector3.new(0.22,3.4,6.8-i*1.5),Vector3.new(x,5.6+i*3.3,z+5.6-i*0.75),i%2==0 and GOLD or CREAM,Enum.Material.Fabric,false) end
-  beam(world,"HBoatRigF",Vector3.new(x,19.6,z+1),Vector3.new(x,2.2,z+12.8),0.16,NAVY,Enum.Material.Fabric,false)
-  beam(world,"HBoatRigB",Vector3.new(x,19.6,z+1),Vector3.new(x,2.2,z-9.5),0.16,NAVY,Enum.Material.Fabric,false)
-  part(world,"HBoatFlag",Vector3.new(0.18,1.7,3.6),Vector3.new(x,20.4,z-0.8),CORAL,Enum.Material.Fabric,false)
-  for _,s in ipairs({-1,1}) do
-   part(world,"HBoatBench",Vector3.new(1.6,0.5,7),Vector3.new(x+s*2.3,1.9,z-4),Color3.fromRGB(150,104,62),Enum.Material.Wood,false)
-   ball(world,"HBoatBuoy",Vector3.new(1.5,1.5,1.5),Vector3.new(x+s*5.2,-1.7,z+6),s<0 and GOLD or TEAL,Enum.Material.SmoothPlastic,false) end
-  part(world,"HBoatCrate",Vector3.new(3,2.2,3),Vector3.new(x,2.6,z-7.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false)
-  for i=1,4 do ball(world,"HBoatFish",Vector3.new(0.8,0.6,2.2),Vector3.new(x-0.8+(i%2)*1.6,3.95,z-8.2+math.floor(i/2)*1.4),Color3.fromRGB(140,200,230),Enum.Material.SmoothPlastic,false) end
- end
- -- H2 fish-market stall east deck edge: awning, counter, iced fish, scales, crates
- do local x,z=10.5,26
-  for _,s in ipairs({{-1,-1},{1,-1},{-1,1},{1,1}}) do
-   part(world,"HStallPost",Vector3.new(0.55,8.6,0.55),Vector3.new(x+s[1]*4.6,4.3,z+s[2]*3.2),Color3.fromRGB(120,80,48),Enum.Material.Wood,false) end
-  for i=0,7 do part(world,"HStallAwning",Vector3.new(1.55,0
+ local CREAM=Color3.fromRGB(255,244,

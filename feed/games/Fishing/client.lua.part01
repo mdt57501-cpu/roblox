@@ -1384,3 +1384,231 @@ end)()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows/panels
 	end)
 end)()
+
+
+----------------------------------------------------------------------
+-- Procedural surface textures (Bobby: "better textures"; Fishing
+-- was the last sibling with NO surface-texture system). Server
+-- part() auto-tags large flat surfaces TexKind by material;
+-- client generates stud-space patterns tinted by part colour,
+-- Decal per big face, distance-culled (apply <380, remove >520,
+-- cap 300, batch 24/2s). Unique kind: "tidewood" -- salt-bleached
+-- pier planks with a pale tide line, grain, knots and barnacle
+-- dots. No asset IDs; if EditableImage is off this disables
+-- itself and material + geometry detail remain the fallback.
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	if not player then return end
+	local TEX = { cache = {}, applied = {}, count = 0, dead = false }
+	local function hash2(x, y)
+		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
+		return h - math.floor(h)
+	end
+	local function vnoise(x, y, scale)
+		local gx, gy = x / scale, y / scale
+		local ix, iy = math.floor(gx), math.floor(gy)
+		local fx, fy = gx - ix, gy - iy
+		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
+		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
+		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
+	end
+	local function pattern(kind, u, v)
+		if kind == "tidewood" then -- salt-bleached pier planks
+			local col = math.floor(u / 1.5)
+			local fu = (u / 1.5) % 1
+			local grain = 0.90 + 0.14 * math.sin(u * 17 + vnoise(u, v, 1.8) * 7)
+				+ hash2(col, 9) * 0.16
+			if fu < 0.06 then return 0.52, false end -- plank gap
+			-- pale salt tide line wandering across the boards
+			if math.abs(v - (2.2 + vnoise(u, 0, 6) * 1.6)) < 0.16 then
+				return 1.22 * grain, true
+			end
+			if hash2(col, math.floor(v / 3.4)) > 0.85
+				and math.abs(fu - 0.5) < 0.12 and (v % 3.4) < 0.34 then
+				return 0.60 * grain, false -- knot
+			end
+			local barn = hash2(math.floor(u * 6), math.floor(v * 6))
+			if barn > 0.965 then return 1.18, true end -- barnacle dot
+			return grain, false
+		elseif kind == "brick" then
+			local rowH, bw = 0.85, 2.6
+			local row = math.floor(v / rowH)
+			local uu = u + (row % 2) * bw / 2
+			local col = math.floor(uu / bw)
+			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
+			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
+			return (0.80 + hash2(col * 3, row * 7) * 0.38)
+				* (0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16), false
+		elseif kind == "concrete" then
+			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
+			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
+			if joint then return 0.62 * agg, false end
+			return agg * (0.88 + vnoise(u, v, 4.5) * 0.24), false
+		elseif kind == "shingle" then
+			local row = math.floor(v / 1.0)
+			local uu = u + (row % 2) * 1.1
+			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
+			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
+			if fv < 0.15 then return 0.50 * gran, false end
+			if fu < 0.05 then return 0.66 * gran, false end
+			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
+		elseif kind == "metal" then
+			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
+			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
+			if seam then return 0.70 * brush, false end
+			return brush, false
+		elseif kind == "tile" then
+			local fu, fv = (u / 2) % 1, (v / 2) % 1
+			if fu < 0.045 or fv < 0.045 then return 0.68, true end
+			return 0.96 + hash2(math.floor(u / 2), math.floor(v / 2)) * 0.08, false
+		elseif kind == "stucco" then
+			return (0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22)
+				* (0.92 + vnoise(u, v, 3.2) * 0.16), false
+		elseif kind == "grass" or kind == "leaf" then
+			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
+			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
+			if blade > 0.82 then return 1.28 * patch, false end
+			if blade < 0.14 then return 0.70 * patch, false end
+			return patch, false
+		elseif kind == "dirt" then
+			local clump = 0.74 + vnoise(u, v, 1.7) * 0.52
+			local peb = hash2(math.floor(u * 5), math.floor(v * 5))
+			if peb > 0.93 then return 1.25 * clump, true end
+			if peb < 0.08 then return 0.58 * clump, false end
+			return clump, false
+		end
+		return 1, false
+	end
+	local function imageFor(kind, tint, fw, fh)
+		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
+			math.floor(tint.R * 255), math.floor(tint.G * 255),
+			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
+		if TEX.cache[key] then return TEX.cache[key] end
+		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
+		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
+		local img = nil
+		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
+		if okSvc and svc then
+			local ok, res = pcall(function()
+				return svc:CreateEditableImage({ Size = Vector2.new(W, H) })
+			end)
+			if ok then img = res end
+		end
+		if not img then TEX.dead = true return nil end
+		local buf = buffer.create(W * H * 4)
+		local tr, tg, tb = tint.R * 255, tint.G * 255, tint.B * 255
+		for py = 0, H - 1 do
+			local v = (1 - (py + 0.5) / H) * fh
+			for px = 0, W - 1 do
+				local u = (px + 0.5) / W * fw
+				local shade, pale = pattern(kind, u, v)
+				local r, g, b
+				if pale then
+					r, g, b = 232 * shade, 228 * shade, 205 * shade
+				else
+					r, g, b = tr * shade, tg * shade, tb * shade
+				end
+				local o = (py * W + px) * 4
+				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
+				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, 255)
+			end
+		end
+		local okWrite = pcall(function()
+			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
+		end)
+		if not okWrite then TEX.dead = true return nil end
+		TEX.cache[key] = img
+		return img
+	end
+	local function stripDecals(part)
+		for _, ch in ipairs(part:GetChildren()) do
+			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
+				ch:Destroy()
+			end
+		end
+	end
+	local function bigFaces(part)
+		local s = part.Size
+		local cand = {
+			{ "Front", s.X, s.Y }, { "Back", s.X, s.Y },
+			{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y },
+			{ "Top", s.X, s.Z },
+		}
+		local out = {}
+		for _, c in ipairs(cand) do
+			if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
+				and c[2] <= 400 and c[3] <= 400 then
+				out[#out + 1] = c
+			end
+		end
+		table.sort(out, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
+		while #out > 3 do table.remove(out) end
+		return out
+	end
+	task.spawn(function()
+		local ws = game:GetService("Workspace")
+		while not TEX.dead do
+			task.wait(2)
+			local okRoot, root = pcall(function()
+				return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			end)
+			if okRoot and root then
+				for part in pairs(TEX.applied) do
+					if not part.Parent
+						or (part.Position - root.Position).Magnitude > 520 then
+						if part.Parent then stripDecals(part) end
+						TEX.applied[part] = nil
+						TEX.count -= 1
+					end
+				end
+				local cand = {}
+				for _, d in ipairs(ws:GetDescendants()) do
+					if d:IsA("Part") and not TEX.applied[d] then
+						local kind = d:GetAttribute("TexKind")
+						if kind and d.Shape == Enum.PartType.Block
+							and not d:FindFirstChildOfClass("SurfaceGui") then
+							local dist = (d.Position - root.Position).Magnitude
+							if dist < 380 then
+								table.insert(cand, { d, kind, dist })
+							end
+						end
+					end
+				end
+				table.sort(cand, function(a, b) return a[3] < b[3] end)
+				local done = 0
+				for _, e in ipairs(cand) do
+					if TEX.dead or done >= 24 or TEX.count >= 300 then break end
+					local part, kind = e[1], e[2]
+					local made = false
+					for _, fc in ipairs(bigFaces(part)) do
+						if not part:FindFirstChild("TexDecal_" .. fc[1]) then
+							local img = imageFor(kind, part.Color, fc[2], fc[3])
+							if img then
+								local decal = Instance.new("Decal")
+								decal.Name = "TexDecal_" .. fc[1]
+								decal.Face = Enum.NormalId[fc[1]]
+								decal.Transparency = 0.06
+								pcall(function()
+									decal.ColorMapContent = Content.fromObject(img)
+								end)
+								decal.Parent = part
+								made = true
+							end
+						end
+					end
+					if made or #bigFaces(part) == 0 then
+						TEX.applied[part] = true
+						TEX.count += 1
+					end
+					done += 1
+				end
+			end
+		end
+	end)
+	print("[Fishing] procedural surface textures ready (distance-culled decals)")
+end)()

@@ -403,6 +403,9 @@ end)()
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
 		p.Size = Vector3.new(sx, sy, sz); p.Color = col
 		p.Material = mat or Enum.Material.SmoothPlastic
+		if p.Material == Enum.Material.Glass then
+			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
+		end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
@@ -424,7 +427,21 @@ end)()
 			local skip = n:find("glass") or n:find("window") or n:find("door")
 				or n:find("sign") or n:find("roof") or n:find("floor")
 				or n:find("ground") or n:find("road") or n:find("facade")
-			if (wallLike or named) and not skip and s.Y >= 5.5 then
+			-- Declutter + part watch: building() walls already carry
+			-- glowing windows/muntins/shutters/battens/siding/sign/
+			-- porch. Dressing them again stacked a second window row,
+			-- sign band and awning over the first (duplicate facade)
+			-- for ~30 trim parts a wall. Only plain slabs get dressed.
+			local alreadyDetailed = false
+			if d.Parent then
+				for _, sib in ipairs(d.Parent:GetChildren()) do
+					if sib.Name == "WindowGlow" or sib.Name == "Batten"
+						or sib.Name == "SidingLine" then
+						alreadyDetailed = true; break
+					end
+				end
+			end
+			if (wallLike or named) and not skip and not alreadyDetailed and s.Y >= 5.5 then
 				walls[#walls + 1] = d
 			end
 		end

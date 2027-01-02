@@ -399,6 +399,46 @@ local function part(parent, name, size, pos, color, material, collide, transpare
 	p.Transparency = transparency or 0
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	-- Procedural surface textures (client block at file end): tag
+	-- large flat surfaces by material. Fishing was the last sibling
+	-- with no surface-texture system -- bait-shop/market walls, deck
+	-- slabs and ground read as flat colour cards. Signs/posters/
+	-- NPCs/spots/fish/glass/sails/water excluded; verb + hero
+	-- surfaces stay clean. Unique kind: "tidewood" salt-bleached
+	-- pier planks.
+	do
+		local kindByMat = { WoodPlanks = "tidewood", Wood = "tidewood",
+			Brick = "brick", Concrete = "concrete", Granite = "concrete",
+			Pebble = "concrete", Cobblestone = "concrete", Slate = "shingle",
+			Marble = "tile", Ice = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Sand = "stucco", Fabric = "stucco", Grass = "grass",
+			LeafyGrass = "leaf", Ground = "dirt" }
+		local kind = kindByMat[p.Material and p.Material.Name or ""]
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		local nm = name or ""
+		if kind and (not shape or shape == Enum.PartType.Block)
+			and (transparency or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign", 1, true)
+			and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true)
+			and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true)
+			and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true)
+			and not string.find(nm, "Spot", 1, true)
+			and not string.find(nm, "Fish", 1, true)
+			and not string.find(nm, "Glass", 1, true)
+			and not string.find(nm, "Window", 1, true)
+			and not string.find(nm, "Door", 1, true)
+			and not string.find(nm, "Sail", 1, true)
+			and not string.find(nm, "Water", 1, true)
+			and not string.find(nm, "Prompt", 1, true)
+			and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.Parent = parent
 	return p
 end
@@ -1430,44 +1470,4 @@ palm(-36, -44, -0.6, 0.9); palm(14, -46, 0.7, 1.0); palm(-14, -47, -0.9, 0.92); 
 -- low fence along the grass edge with a gap at the boardwalk
 for fx = -52, 52, 4 do
 	if math.abs(fx) > 5 then
-		part(world, "FencePost", Vector3.new(0.42, 2.4, 0.42), Vector3.new(fx, 1.2, -41), CREAM, Enum.Material.Wood)
-	end
-end
-part(world, "FenceRail", Vector3.new(46, 0.32, 0.3), Vector3.new(-29, 1.95, -41), CREAM, Enum.Material.Wood, false)
-part(world, "FenceRail", Vector3.new(46, 0.32, 0.3), Vector3.new(29, 1.95, -41), CREAM, Enum.Material.Wood, false)
-lamp(5.5, 0, -8); lamp(-5.5, 0, -34)
--- shoreline: wet-sand strip + foam lace where sand meets water (gap at pier)
-for fx = -54, 54, 4.5 do
-	if math.abs(fx) > 16 then
-		local wet = part(world, "WetSand", Vector3.new(4.6, 0.22, 3.4), Vector3.new(fx, -0.12, 3.6),
-			Color3.fromRGB(206, 176, 128), Enum.Material.Sand, false)
-		wet.CanQuery = false
-		local lace = part(world, "ShoreFoam", Vector3.new(rng:NextNumber(2.6, 4.2), 0.16, 1.1),
-			Vector3.new(fx + rng:NextNumber(-0.8, 0.8), -0.55, 5.6),
-			Color3.fromRGB(244, 251, 255), Enum.Material.SmoothPlastic, false, 0.35)
-		lace.CanQuery = false
-	end
-end
--- dune grass tufts along the grass/sand edge + shells and starfish on sand
-for i = 1, 22 do
-	local gx = rng:NextNumber(-54, 54)
-	if math.abs(gx) > 6 then
-		wedge(world, "DuneGrass", Vector3.new(1.5, rng:NextNumber(1.4, 2.3), 1.5),
-			Vector3.new(gx, 0.75, rng:NextNumber(-42, -38)),
-			Color3.fromRGB(110, 176, 92), Enum.Material.Grass, false,
-			Vector3.new(0, rng:NextNumber(0, 180), 0))
-	end
-end
-for i = 1, 14 do
-	local sx2, sz2 = rng:NextNumber(-50, 50), rng:NextNumber(-36, 0)
-	if math.abs(sx2) > 7 then
-		ball(world, "Shell", Vector3.new(0.62, 0.34, 0.62), Vector3.new(sx2, 0.16, sz2),
-			({ Color3.fromRGB(250, 226, 214), Color3.fromRGB(244, 196, 178), CREAM })[1 + (i % 3)],
-			Enum.Material.SmoothPlastic, false)
-	end
-end
-for i, st in ipairs({ { 30, -12 }, { -28, -6 }, { 44, -28 }, { -46, -18 }, { 18, -2 }, { -16, -34 } }) do
-	for arm = 0, 4 do
-		local ang = arm / 5 * math.pi * 2
-		beam(world, "Starfish", Vector3.new(st[1], 0.2, st[2]),
-			Vector3.new(s
+		part(world, "FencePost", Vector3.new(0.42, 2.4, 0.42

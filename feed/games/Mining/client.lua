@@ -3061,7 +3061,7 @@ end)()
 		local out = {}
 		for _, c in ipairs(cand) do
 			if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
-				and c[2] <= 110 and c[3] <= 110 then
+				and c[2] <= 400 and c[3] <= 400 then -- ground slabs (280x220) included: the surface under the player was the flattest in the game
 				out[#out + 1] = c
 			end
 		end

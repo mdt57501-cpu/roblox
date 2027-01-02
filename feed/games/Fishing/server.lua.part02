@@ -1,4 +1,70 @@
-ster: faster surges,
+tDay,
+			playSeconds = d.playSeconds,
+			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+			playMilestones = copyTable(d.playMilestones),
+			redeemedCodes = copyTable(d.redeemedCodes),
+			settings = copyTable(d.settings), hints = copyTable(d.hints),
+			contracts = copyTable(d.contracts),
+			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
+				claimed = copyTable(d.seasonal.claimed) },
+		}
+		if not entry.lockId then -- locking skipped (JobId == "")
+			local ok, err = pcall(function() store:SetAsync("u_" .. player.UserId, snapshot) end)
+			if not ok then warn("[FishingPier] Save failed for", player.Name, err) end
+		else
+			local myId = entry.lockId
+			local now = os.time()
+			local status = nil
+			local ok, err = pcall(function()
+				return store:UpdateAsync("u_" .. player.UserId, function(old)
+					if old ~= nil and type(old) ~= "table" then
+						status = "corrupt"
+						return nil -- never overwrite corrupt data
+					end
+					if freshOtherLock(old, myId, now) then
+						status = "superseded"
+						return nil -- another server took over: abort
+					end
+					status = "saved"
+					local out = copyTable(snapshot)
+					out._v = ((type(old) == "table" and type(old._v) == "number") and old._v or 0) + 1
+					out._ts = now
+					if not releaseThis then out._lock = { id = myId, ts = now } end -- release: _lock stays nil
+					return out
+				end)
+			end)
+			if not ok then
+				warn("[FishingPier] Save failed for", player.Name, err)
+			elseif status == "superseded" or status == "corrupt" then
+				entry.noSave = true
+				warn("[FishingPier] Save " .. status .. " for", player.Name, "- saving disabled this session")
+				if status == "superseded" and not entry.supersededToasted then
+					entry.supersededToasted = true
+					stateRemote:FireClient(player, { kind = "toast", text = LOCK_TOAST })
+				end
+			elseif releaseThis then
+				entry.released = true
+			end
+		end
+	until not entry.saveAgain or entry.released or entry.noSave
+	entry.saving = false
+end
+
+local function toast(player, text)
+	stateRemote:FireClient(player, { kind = "toast", text = text })
+end
+local function banner(player, text, sub)
+	stateRemote:FireClient(player, { kind = "banner", text = text, sub = sub })
+end
+local function fx(player, kind, amount, pos)
+	stateRemote:FireClient(player, { kind = "fx", fx = kind, amount = amount,
+		x = pos and pos.X or 0, y = pos and pos.Y or 0, z = pos and pos.Z or 0 })
+end
+local function sendPhase(player, phase, fight)
+	stateRemote:FireClient(player, { kind = "fish", phase = phase, fight = fight })
+end
+-- Round 5 rarity-scaled fight tiers (index = rarity 1..5). Rare = the old
+-- one-size fight; Common is gentler, Mythic is a monster: faster surges,
 -- tighter surge cycle, slower progress, shorter snap grace, longer limit.
 local FIGHT_TIERS = {
 	{ label = "Small fish", surge = 0.50, period = 1.15, progress = 1.15, snap = 0.55, limit = 10 },
@@ -2082,75 +2148,4 @@ do
 		promptText()
 		applyTransform()
 		toast(player, "Sailing! W/S throttle + reverse, A/D steer, Space brake. "
-			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to leave.")
-		sendState(player)
-		return true
-	end
-	function VEH.exit(player, place, force)
-		if VEH.driver ~= player then return false end
-		if not force and math.abs(VEH.speed) > 4 then
-			toast(player, "Brake to a stop first (S / Space), then leave.")
-			return false
-		end
-		local entry = playersData[player]
-		if entry and entry.phase ~= "idle" then endCast(player, entry, "idle") end
-		VEH.driver = nil
-		if not VEH.passenger then VEH.emptySince = os.clock() end
-		VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
-		if VEH.diedConn then
-			pcall(function() VEH.diedConn:Disconnect() end)
-			VEH.diedConn = nil
-		end
-		promptText()
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if root then root.Anchored = false end
-		if hum then
-			pcall(function() hum.Sit = false end)
-			pcall(function() hum.AutoRotate = true end)
-			pcall(function()
-				hum.WalkSpeed = entry and statsOf(entry.data).walkSpeed or 16
-			end)
-		end
-		if place and root and hum and hum.Health > 0 then
-			-- always back to the Sunny deck: swim-proof, gate-proof
-			root.CFrame = CFrame.lookAt(VEH.deckExit, VEH.deckExit + Vector3.new(10, 0, 0))
-			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-			pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
-		end
-		applyTransform()
-		sendState(player)
-		return true
-	end
-	-- Round 6 passenger seat (stern bench). Same guards as driver:
-	-- near rail/boat, boat settled, not mid-cast, seat free, flag on.
-	function VEH.enterPassenger(player)
-		do return false end -- Jan 1: no passenger seat, decoration only
-		if not CONFIG.passengerEnabled then
-			toast(player, VEH.driver and (VEH.driver.Name .. " is sailing the SS Sunny.")
-				or "Passenger seat is off.")
-			return false
-		end
-		if VEH.passenger then
-			toast(player, "Passenger seat taken by " .. VEH.passenger.Name .. ".")
-			return false
-		end
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not root or not hum or hum.Health <= 0 then return false end
-		local nearDeck = VEH.deckAnchor
-			and (root.Position - VEH.deckAnchor.Position).Magnitude <= 15
-		local nearBoat = (root.Position - VEH.pos).Magnitude <= 17
-		if not nearDeck and not nearBoat then
-			toast(player, "Board at the Sunny Pier rail sign (east side).")
-			return false
-		end
-		if math.abs(VEH.speed) > 2 then
-			toast(player, "Let the boat settle first.")
-			return false
-		end
-		local entry = playersData[player]
-		if entry and entry.phase ~= "idle" then
-			toast(player, "Re
+			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to lea

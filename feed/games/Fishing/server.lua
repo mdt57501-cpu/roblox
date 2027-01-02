@@ -399,6 +399,46 @@ local function part(parent, name, size, pos, color, material, collide, transpare
 	p.Transparency = transparency or 0
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	-- Procedural surface textures (client block at file end): tag
+	-- large flat surfaces by material. Fishing was the last sibling
+	-- with no surface-texture system -- bait-shop/market walls, deck
+	-- slabs and ground read as flat colour cards. Signs/posters/
+	-- NPCs/spots/fish/glass/sails/water excluded; verb + hero
+	-- surfaces stay clean. Unique kind: "tidewood" salt-bleached
+	-- pier planks.
+	do
+		local kindByMat = { WoodPlanks = "tidewood", Wood = "tidewood",
+			Brick = "brick", Concrete = "concrete", Granite = "concrete",
+			Pebble = "concrete", Cobblestone = "concrete", Slate = "shingle",
+			Marble = "tile", Ice = "tile", Metal = "metal",
+			DiamondPlate = "metal", CorrodedMetal = "metal",
+			Sand = "stucco", Fabric = "stucco", Grass = "grass",
+			LeafyGrass = "leaf", Ground = "dirt" }
+		local kind = kindByMat[p.Material and p.Material.Name or ""]
+		local dims = { size.X, size.Y, size.Z }; table.sort(dims)
+		local nm = name or ""
+		if kind and (not shape or shape == Enum.PartType.Block)
+			and (transparency or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not string.find(nm, "Sign", 1, true)
+			and not string.find(nm, "Poster", 1, true)
+			and not string.find(nm, "Label", 1, true)
+			and not string.find(nm, "Card", 1, true)
+			and not string.find(nm, "Menu", 1, true)
+			and not string.find(nm, "NPC", 1, true)
+			and not string.find(nm, "Npc", 1, true)
+			and not string.find(nm, "Spot", 1, true)
+			and not string.find(nm, "Fish", 1, true)
+			and not string.find(nm, "Glass", 1, true)
+			and not string.find(nm, "Window", 1, true)
+			and not string.find(nm, "Door", 1, true)
+			and not string.find(nm, "Sail", 1, true)
+			and not string.find(nm, "Water", 1, true)
+			and not string.find(nm, "Prompt", 1, true)
+			and not string.find(nm, "Anchor", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.Parent = parent
 	return p
 end
@@ -2034,7 +2074,17 @@ local function makeBoat(x, z, yawDeg, hullColor, sailColor, withCabin)
 	if withCabin then
 		bp("BoatCabin", Vector3.new(3.8, 2.6, 4.2), Vector3.new(0, 3.0, 3.4), CREAM, Enum.Material.WoodPlanks)
 		bp("BoatCabinRoof", Vector3.new(4.4, 0.45, 4.9), Vector3.new(0, 4.5, 3.4), hullColor, Enum.Material.Wood)
-		bp("BoatCabinGlass", Vector3.new(3.2, 1.3, 0.25), Vector3.new(0, 3.5, 1.22), Color3.fromRGB(170, 220, 245), Enum.Material.Neon)
+		-- solid glossy glass (was a flat Neon slab): framed front
+		-- pane with mullions + side panes, decorative boat only
+		local cabGlass = bp("BoatCabinGlass", Vector3.new(3.2, 1.3, 0.25), Vector3.new(0, 3.5, 1.22), Color3.fromRGB(140, 205, 238), Enum.Material.Glass)
+		cabGlass.Transparency = 0.16; cabGlass.Reflectance = 0.55
+		bp("BoatGlassMullion", Vector3.new(0.16, 1.3, 0.3), Vector3.new(0, 3.5, 1.2), WOOD_DARK, Enum.Material.Wood)
+		bp("BoatGlassSill", Vector3.new(3.5, 0.2, 0.34), Vector3.new(0, 2.8, 1.2), WOOD_DARK, Enum.Material.Wood)
+		for _, sx in ipairs({ -1, 1 }) do
+			local sideGlass = bp("BoatCabinSideGlass", Vector3.new(0.22, 1.1, 2.2), Vector3.new(sx * 1.92, 3.5, 3.4), Color3.fromRGB(140, 205, 238), Enum.Material.Glass)
+			sideGlass.Transparency = 0.16; sideGlass.Reflectance = 0.55
+			bp("BoatGlassMullion", Vector3.new(0.26, 1.1, 0.16), Vector3.new(sx * 1.92, 3.5, 3.4), WOOD_DARK, Enum.Material.Wood)
+		end
 	end
 	-- mast, boom, triangular sails, rigging, flag, lantern
 	bp("BoatMast", Vector3.new(0.42, 12.5, 0.42), Vector3.new(0, 7.4, -0.6), WOOD_DARK, Enum.Material.Wood)
@@ -7164,6 +7214,9 @@ end)()
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
 		p.Size = Vector3.new(sx, sy, sz); p.Color = col
 		p.Material = mat or Enum.Material.SmoothPlastic
+		if p.Material == Enum.Material.Glass then
+			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
+		end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
