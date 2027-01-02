@@ -1835,7 +1835,7 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 	if not remoteGate(player, "leave", 0.8) then return end
 	local d = playerData[player]
 	if d and not d.site and removeFromBigQueue(player) then
-		toast(player, "Left the BIG queue. Pick any route from JOBS.")
+		toast(player, "Left the BIG queue. Pick any route from TAKE A JOB.")
 		sendState(player)
 		return
 	end
@@ -1849,7 +1849,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	if not remoteGate(player, "finish", 0.8) then return end
 	local d = playerData[player]
 	if not d then return end
-	if not d.site then toast(player, "Take a job from JOBS first.") return end
+	if not d.site then toast(player, "Take a job from TAKE A JOB first.") return end
 	local site = d.site
 	if site.finishing then return end -- round 6: double-finish cannot double-pay
 	if site.player ~= player then
@@ -1880,4 +1880,4 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	local members = siteMembers(site)
 	local totalPay = pay + tip
 	local share = math.floor(totalPay / #members)
-	local remainder = totalPay - share * #me
+	local remainder = totalPay -

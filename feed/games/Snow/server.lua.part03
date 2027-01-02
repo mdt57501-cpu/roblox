@@ -478,7 +478,7 @@ leaveJobFn = function(player)
 	if os.clock() - (d.lastLeave or 0) < 0.3 then return end
 	d.lastLeave = os.clock()
 	if not d.job then
-		toastThrottled(player, "nojob2", "You are already at the hub - JOBS to take the next one.", 3)
+		toastThrottled(player, "nojob2", "You are already at the hub - TAKE A JOB to take the next one.", 3)
 		return
 	end
 	local job = d.job
@@ -778,7 +778,7 @@ end
 		elseif action == "fire" then
 			if not at then return end
 			table.remove(d.crew, at)
-			toast(player, "Fired " .. def.name .. " - slot open on the crew board.")
+			toast(player, "Fired " .. def.name .. " - slot open in WORKERS (left rail).")
 		elseif action == "assign" then
 			if not at then
 				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their role.") return
@@ -2019,4 +2019,4 @@ local function P(name, size, cf, col, mat, shape, transp)
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
   p.CastShadow = false; p.Transparency = transp or 0
-  p.TopSurface = Enum.SurfaceType.Smooth; p.Bo
+  p.TopSurface = Enum.SurfaceType.S

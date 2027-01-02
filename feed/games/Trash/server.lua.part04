@@ -1,4 +1,4 @@
-mbers
+ share * #members
 	for _, m in ipairs(members) do
 		local md = playerData[m]
 		if md then
@@ -447,7 +447,7 @@ local function onPlayerJoined(player)
 		if d0 then for _, def in ipairs(JOB_DEFS) do
 			local sv = d0.saved[def.id]
 			if sv and sv.collected and #sv.collected > 0 then
-				waiting = string.format("%s saved at %.1f%% - RESUME it from JOBS.", def.title, #sv.collected / def.count * 100)
+				waiting = string.format("%s saved at %.1f%% - RESUME it from TAKE A JOB.", def.title, #sv.collected / def.count * 100)
 				break
 			end
 		end end
@@ -1627,6 +1627,39 @@ do
 	end
 end
 
+
+-- Crew C detail: hand truck west of the bottle-return crates
+-- (-18.6,57; spawn corridor x~0 clear). Modeled frame rails,
+-- crossbars, toe plate, axle + wheels/hubs, one strapped crate;
+-- decor only, no prompt/sign.
+do
+	local g = model(worldRoot, "CrewCHandTruck")
+	local frameC = Color3.fromRGB(214, 120, 40)
+	local darkC = Color3.fromRGB(52, 54, 60)
+	for _, sgn in ipairs({ -1, 1 }) do
+		box(g, 0.28, 5.6, 0.28, -18.6 + sgn * 1.05, 3.1, 57, frameC,
+			Enum.Material.Metal, { name = "DollyRail", query = false, shadow = true })
+		cyl(g, 0.42, 1.5, -18.6 + sgn * 1.35, 0.78, 57.35, darkC,
+			Enum.Material.Rubber, { name = "DollyWheel", query = false, shadow = true, rz = 0 })
+		cyl(g, 0.5, 0.55, -18.6 + sgn * 1.35, 0.78, 57.35, Color3.fromRGB(200, 205, 212),
+			Enum.Material.Metal, { name = "DollyHub", query = false, rz = 0 })
+	end
+	for i = 0, 3 do
+		box(g, 2.4, 0.26, 0.22, -18.6, 1.5 + i * 1.35, 57, frameC,
+			Enum.Material.Metal, { name = "DollyCrossbar", query = false })
+	end
+	box(g, 2.5, 0.22, 1.9, -18.6, 0.32, 56.15, Color3.fromRGB(120, 126, 134),
+		Enum.Material.Metal, { name = "DollyToePlate", query = false, shadow = true })
+	box(g, 2.3, 0.3, 0.3, -18.6, 6.05, 57, darkC,
+		Enum.Material.Rubber, { name = "DollyGrip", query = false })
+	box(g, 3.4, 2.5, 2.6, -18.6, 1.75, 55.9, Color3.fromRGB(38, 110, 180),
+		Enum.Material.SmoothPlastic, { name = "DollyCrate", query = false, shadow = true })
+	box(g, 3.5, 0.35, 2.7, -18.6, 2.6, 55.9, Color3.fromRGB(28, 84, 142),
+		Enum.Material.SmoothPlastic, { name = "DollyCrateRim", query = false })
+	box(g, 0.5, 2.7, 2.8, -18.6, 1.8, 55.9, Color3.fromRGB(240, 196, 60),
+		Enum.Material.Fabric, { name = "DollyStrap", query = false })
+end
+
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
 -- spawn, market stalls + duplicate signs crowding spawn, deco
@@ -1634,56 +1667,4 @@ end
 -- at boot after every dressing pass: deletes clutter roots, moves
 -- shop/trophy/wash-equivalent buildings in close to spawn (model
 -- parts + NPC/vehicle homes shift together), culls scatter outside
--- the compact rect, keeps one sign per building/station, clears
--- the walk corridors, and finishes the edge with ground + hedge +
--- paths so the smaller hub reads intentional. Gameplay anchors
--- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
--- plaques/prompts) move with their buildings; job sites untouched.
--- closure: main chunk is at the 200-local cap in several games;
--- upvalues (npcs/vehicle registries/refillPoints) still capture.
-;(function()
-	local WS = game:GetService("Workspace")
-	local removed, movedParts = 0, 0
-	local function partsOf(inst)
-		local t = {}
-		if inst:IsA("BasePart") then t[#t + 1] = inst end
-		for _, d in ipairs(inst:GetDescendants()) do
-			if d:IsA("BasePart") then t[#t + 1] = d end
-		end
-		return t
-	end
-	local function kill(inst)
-		if inst and inst.Parent then
-			removed += #partsOf(inst)
-			inst:Destroy()
-		end
-	end
-	local function findPath(path)
-		local cur = WS
-		for seg in string.gmatch(path, "[^/]+") do
-			cur = cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >=
+-- the compact rect, keeps one sign per building

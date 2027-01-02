@@ -1,4 +1,56 @@
- r[2] and z <= r[4] end
+/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (board/shop prompts, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
 	local function moveNamed(root, name, dx, dz)
 		if not root then return end
 		for _, d in ipairs(root:GetDescendants()) do

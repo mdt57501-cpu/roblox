@@ -1262,7 +1262,8 @@ local holdStart = 0
 -- chunk, so scan PlayerGui by name (press/Esc only, never per-frame).
 local DEEPG_PANELS = { JobsPanel = true, ShopPanel = true, SoundPanel = true,
 	R8_TrophiesPanel = true, R8_AccessPanel = true, DeepHowToCard = true,
-	WorkerE_Manage = true }
+	WorkerE_Manage = true, WorkerE_Card = true, WorkerE_Dialogue = true,
+	WorkerE_Hidden = true }
 local function deepgPanelOpen()
 	for _, d in ipairs(playerGui:GetDescendants()) do
 		if DEEPG_PANELS[d.Name] and d.Visible then return true end
@@ -1271,7 +1272,11 @@ local function deepgPanelOpen()
 end
 local function deepgClosePanels()
 	for _, d in ipairs(playerGui:GetDescendants()) do
-		if DEEPG_PANELS[d.Name] and d.Name ~= "WorkerE_Manage" then d.Visible = false end
+		-- WorkerE_* is owned by the overlay's own Escape handler;
+		-- closing its backdrop here first would strand the panel open
+		if DEEPG_PANELS[d.Name] and string.sub(d.Name, 1, 8) ~= "WorkerE_" then
+			d.Visible = false
+		end
 	end
 end
 local lastSend = 0

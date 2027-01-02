@@ -6477,7 +6477,7 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 	if not remoteGate(player, "leave", 0.8) then return end
 	local d = playerData[player]
 	if d and not d.site and removeFromBigQueue(player) then
-		toast(player, "Left the BIG queue. Pick any route from JOBS.")
+		toast(player, "Left the BIG queue. Pick any route from TAKE A JOB.")
 		sendState(player)
 		return
 	end
@@ -6491,7 +6491,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	if not remoteGate(player, "finish", 0.8) then return end
 	local d = playerData[player]
 	if not d then return end
-	if not d.site then toast(player, "Take a job from JOBS first.") return end
+	if not d.site then toast(player, "Take a job from TAKE A JOB first.") return end
 	local site = d.site
 	if site.finishing then return end -- round 6: double-finish cannot double-pay
 	if site.player ~= player then
@@ -6971,7 +6971,7 @@ local function onPlayerJoined(player)
 		if d0 then for _, def in ipairs(JOB_DEFS) do
 			local sv = d0.saved[def.id]
 			if sv and sv.collected and #sv.collected > 0 then
-				waiting = string.format("%s saved at %.1f%% - RESUME it from JOBS.", def.title, #sv.collected / def.count * 100)
+				waiting = string.format("%s saved at %.1f%% - RESUME it from TAKE A JOB.", def.title, #sv.collected / def.count * 100)
 				break
 			end
 		end end
@@ -8149,6 +8149,39 @@ do
 				Enum.Material.Metal, { name = "BottleCap", query = false })
 		end
 	end
+end
+
+
+-- Crew C detail: hand truck west of the bottle-return crates
+-- (-18.6,57; spawn corridor x~0 clear). Modeled frame rails,
+-- crossbars, toe plate, axle + wheels/hubs, one strapped crate;
+-- decor only, no prompt/sign.
+do
+	local g = model(worldRoot, "CrewCHandTruck")
+	local frameC = Color3.fromRGB(214, 120, 40)
+	local darkC = Color3.fromRGB(52, 54, 60)
+	for _, sgn in ipairs({ -1, 1 }) do
+		box(g, 0.28, 5.6, 0.28, -18.6 + sgn * 1.05, 3.1, 57, frameC,
+			Enum.Material.Metal, { name = "DollyRail", query = false, shadow = true })
+		cyl(g, 0.42, 1.5, -18.6 + sgn * 1.35, 0.78, 57.35, darkC,
+			Enum.Material.Rubber, { name = "DollyWheel", query = false, shadow = true, rz = 0 })
+		cyl(g, 0.5, 0.55, -18.6 + sgn * 1.35, 0.78, 57.35, Color3.fromRGB(200, 205, 212),
+			Enum.Material.Metal, { name = "DollyHub", query = false, rz = 0 })
+	end
+	for i = 0, 3 do
+		box(g, 2.4, 0.26, 0.22, -18.6, 1.5 + i * 1.35, 57, frameC,
+			Enum.Material.Metal, { name = "DollyCrossbar", query = false })
+	end
+	box(g, 2.5, 0.22, 1.9, -18.6, 0.32, 56.15, Color3.fromRGB(120, 126, 134),
+		Enum.Material.Metal, { name = "DollyToePlate", query = false, shadow = true })
+	box(g, 2.3, 0.3, 0.3, -18.6, 6.05, 57, darkC,
+		Enum.Material.Rubber, { name = "DollyGrip", query = false })
+	box(g, 3.4, 2.5, 2.6, -18.6, 1.75, 55.9, Color3.fromRGB(38, 110, 180),
+		Enum.Material.SmoothPlastic, { name = "DollyCrate", query = false, shadow = true })
+	box(g, 3.5, 0.35, 2.7, -18.6, 2.6, 55.9, Color3.fromRGB(28, 84, 142),
+		Enum.Material.SmoothPlastic, { name = "DollyCrateRim", query = false })
+	box(g, 0.5, 2.7, 2.8, -18.6, 1.8, 55.9, Color3.fromRGB(240, 196, 60),
+		Enum.Material.Fabric, { name = "DollyStrap", query = false })
 end
 
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
