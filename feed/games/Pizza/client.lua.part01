@@ -1,4 +1,9 @@
-isible = p ~= nil and p.stage == "dough"
+ = st.served >= st.total and "All served - FINISH SHIFT to collect pay!"
+			or "Oven/pass work only - pull, box, serve."
+		localStage = nil
+	end
+	if not p or (p.stage ~= "sauce" and p.stage ~= "cheese") then coverageLbl.Text = "" end
+	needleBg.Visible = p ~= nil and p.stage == "dough"
 	tossBtn.Visible = needleBg.Visible
 	doneBtn.Visible = p ~= nil and p.stage ~= "dough"
 	doneBtn.Text = p and p.stage == "sauce" and "DONE SAUCING"
@@ -36,6 +41,8 @@ isible = p ~= nil and p.stage == "dough"
 	-- (every StateUpdate destroyed buttons under the cursor)
 	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
 		.. "|" .. tostring(state.shiftsDone) .. "|" .. (state.station and "st" or "hub")
+		.. "|" .. tostring(state.savedShift and (tostring(state.savedShift.shiftId) .. ":" .. tostring(state.savedShift.served)) or "-")
+		.. "|" .. tostring(state.queue and state.queue.position or "-")
 	if type(state.upgrades) == "table" then
 		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -438,7 +445,7 @@ task.spawn(function()
 		end)
 	end
 end)
-banner.Text = "Welcome to Nonna's. Tap TAKE A JOB (top) to start your first shift."
+banner.Text = "Welcome to Nonna's. UPGRADES Counter & Queue (350 starter), then TAKE A JOB for your first shift."
 if not imgOk then
 	showToast("EditableImage unavailable - pizza canvas uses fallback discs. Enable Mesh/Image APIs for the crisp version.")
 end
@@ -475,7 +482,7 @@ end)
 		hint = "Pick a QUICK shift - scroll in close for your peel",
 		steps = 8, npc = "Nonna Rosa",
 		dialogue = {
-			{ "Nonna Rosa", "Benvenuto! Tap TAKE A JOB up top and start your first shift." },
+			{ "Nonna Rosa", "Benvenuto! UPGRADES Counter & Queue with your 350 starter coins, then TAKE A JOB for your first shift." },
 			{ "Nonna Rosa", "Left Mouse works the prep table. Hold E at prompts. Golden oven zone = best tips." },
 			{ "Nonna Rosa", "When you are rich, open CREW on the left rail and hire help. Stars and stats do not lie." },
 		},

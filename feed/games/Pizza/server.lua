@@ -5663,7 +5663,7 @@ local function onPlayerJoined(player)
 					SHIFT_BY_ID[saved.shiftId].name, saved.served or 0,
 					SHIFT_BY_ID[saved.shiftId].pizzas, saved.banked or 0))
 			elseif pd.data.pizzasMade == 0 and pd.data.shiftsDone == 0 then
-				hintOnce(player, "welcome", "Welcome to Nonna's! Tap TAKE A JOB (top) to start your first shift.")
+				hintOnce(player, "welcome", "Welcome to Nonna's! UPGRADES Counter & Queue (350 starter coins), then TAKE A JOB for your first shift.")
 			else
 				toast(player, "Welcome back to Nonna's. Tap TAKE A JOB for your next shift.")
 			end

@@ -1,4 +1,27 @@
-
+dal("DriveRightBtn", ">", UDim2.new(0, 88, 0, 88),
+	UDim2.new(0, 124, 1, -300), Color3.fromRGB(90, 70, 54), "right")
+pedal("DriveGasBtn", "PARKED", UDim2.new(0, 132, 0, 132),
+	UDim2.new(1, -162, 1, -330), Color3.fromRGB(74, 116, 66), "gas")
+pedal("DriveBrakeBtn", "PARKED", UDim2.new(0, 132, 0, 96),
+	UDim2.new(1, -162, 1, -460), Color3.fromRGB(164, 52, 42), "brakeRev")
+local driveKeys = {}
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	driveKeys[input.KeyCode] = true
+end)
+UserInputService.InputEnded:Connect(function(input)
+	driveKeys[input.KeyCode] = false
+end)
+pcall(function()
+	UserInputService.WindowFocusReleased:Connect(function()
+		driveKeys, driveTouch = {}, {} -- never drive on stuck keys
+	end)
+end)
+local driveAcc, driveWas, driveLastKey = 0, false, nil
+RunService.RenderStepped:Connect(function(dt)
+	if not VEHICLES_DRIVEABLE then
+		driveRoot.Visible = false
+		for _, b in pairs(drivePedals) do b.Visible = false end
 		return -- parked decoration: no drive HUD, no DriveInput, ever
 	end
 	local veh = state and state.vehicle
@@ -1672,6 +1695,13 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "ColorPanel" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
@@ -1853,46 +1883,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
 	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
 	task.spawn(function()
-		while true do
-			task.wait(0.03)
-			if dlg.Visible and dlgShown < #dlgFull then
-				dlgShown = math.min(#dlgFull, dlgShown + 2)
-				local cut = dlgShown
-				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
-					if b >= 128 and b < 192 then cut += 1 else break end end
-				dlgText.Text = string.sub(dlgFull, 1, cut)
-			end
-		end
-	end)
-
-	-- ===== world targets: landmarks, trail arrows, objective =====
-	local landmarks, lmAt = {}, 0
-	local function partPos(inst)
-		if not inst then return nil end
-		if inst:IsA("BasePart") then return inst.Position end
-		local ok, piv = pcall(function() return inst:GetPivot() end)
-		if ok and piv then return piv.Position end
-		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
-		return bp and bp.Position or nil
-	end
-	local function scanLandmarks()
-		if os.clock() - lmAt < 3 then return end
-		lmAt = os.clock()
-		landmarks = {}
-		local seen = {}
-		for _, d in ipairs(workspace:GetDescendants()) do
-			for _, key in ipairs(CFG.landmarks) do
-				if d.Name == key and not seen[key] then
-					local p = partPos(d)
-					if p then
-						seen[key] = true
-						landmarks[#landmarks + 1] = { name = key, pos = p }
-					end
-				end
-			end
-			if #landmarks >= 8 then break end
-		end
-	end
-	local function targetPos()
-		if CFG.kind == "soap" then
-			if not st
+		wh

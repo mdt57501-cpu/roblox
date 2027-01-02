@@ -1120,11 +1120,20 @@ setClose.MouseButton1Click:Connect(function() settingsPanel.Visible = false end)
 refreshSettingsUI()
 
 local jobsPanel, jobsList = makePanel("TAKE A JOB -- pick a job, we send you to the site", 620, 520)
+jobsPanel.Name = "JobsPanel" -- one-modal scan target (WorkerE overlay)
 local shopPanel, shopList = makePanel("TrueCoat Paint Supply -- gear", 560, 480)
+shopPanel.Name = "ShopPanel"
 local colorPanel, colorList = makePanel("Colors -- select, then DIP at the tray to load", 520, 480)
+colorPanel.Name = "ColorPanel"
 local function closePanels()
 	jobsPanel.Visible = false shopPanel.Visible = false colorPanel.Visible = false
 	settingsPanel.Visible = false -- PW lesson: one modal at a time (settings used to stack)
+	-- one-modal: main panels never stack over the WORKERS overlay
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then d.Visible = false end
+	end end
 	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 end
 settings._closePanels = closePanels -- for the settings button declared above
@@ -1418,7 +1427,9 @@ local function refreshHUD()
 			contractLine = contractLine .. " Seasonal: " .. tostring(state.seasonal.name)
 				.. " colors in COLORS (annex free paint)."
 		end
-		if (tonumber(state.jobsDone) or 0) == 0 then
+		if (tonumber(state.jobsDone) or 0) == 0 and state.tiers and (state.tiers.load or 0) == 0 and (state.coins or 0) >= 300 then
+			objectiveLabel.Text = "Next: SHOP Bigger load ($300 starter coins), then TAKE A JOB -- START HERE quick job." .. contractLine
+		elseif (tonumber(state.jobsDone) or 0) == 0 then
 			objectiveLabel.Text = "Next: TAKE A JOB -- pick the START HERE quick job, we send you to the site." .. contractLine
 		elseif cheapest and state.coins >= cheapest then
 			objectiveLabel.Text = "Next: you can afford " .. cheapestName .. " ($" .. fmt(cheapest) .. ") at the SHOP -- or TAKE A JOB for more work." .. contractLine
@@ -1435,7 +1446,13 @@ local function refreshHUD()
 	-- Rebuild open panels only when their inputs changed: rebuilding
 	-- on every StateUpdate (several/sec while painting) destroyed
 	-- buttons under the cursor and reset scroll.
-	local sig = table.concat({ tostring(state.coins), tostring(state.level),
+	local tierSig = ""
+	if type(state.tiers) == "table" then
+		local ids = {} for id in pairs(state.tiers) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do tierSig ..= id .. "=" .. tostring(state.tiers[id]) .. ";" end
+	end
+	local sig = table.concat({ tostring(state.coins), tostring(state.level), tierSig,
 		tostring(state.jobsDone), tostring(state.loadedColor),
 		tostring(state.colorId),
 		state.job and (state.job.id .. ":" .. math.floor(state.job.pct)) or "-",
@@ -3688,6 +3705,13 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "ColorPanel" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
@@ -3959,6 +3983,12 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+		end
+		-- starter-buy step first, matching the HUD objective line
+		if (state.jobsDone or 0) == 0 and state.tiers
+			and (state.tiers.load or 0) == 0 and (state.coins or 0) >= 300 then
+			return 1, 3, "SHOP: Bigger load ($300)",
+				"Starter coins -- then TAKE A JOB, START HERE quick job", 0.08
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08

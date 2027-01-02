@@ -673,7 +673,7 @@ local function updateCrewPanel(coop)
 	crewLeave.Text = coop.outgoingInvite and "CANCEL INVITE" or "LEAVE CREW"
 end
 
-local banner = label(gui, "START: tap TAKE A JOB (top) to pick a shift. WORKERS (left rail) hires crew.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
+local banner = label(gui, "START: UPGRADES Counter & Queue (350 starter coins), then tap TAKE A JOB (top) to pick a shift.", UDim2.new(0.72, 0, 0, 44), UDim2.new(0.14, 0, 0, 182), 20, RED, Enum.TextXAlignment.Center) -- CREW-A lowered for next-goal ticket
 -- CREW-A next-goal HUD (always visible): order-ticket stub under the
 -- top bar, perforated edge + red stamp line. Own look, not a gloss pill.
 do
@@ -1728,6 +1728,8 @@ local function refresh()
 			or state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
+			or ((state.shiftsDone or 0) == 0 and state.upgrades and (state.upgrades.counter or 0) == 0 and (state.coins or 0) >= 350
+				and "START: UPGRADES Counter & Queue (350 starter coins), then TAKE A JOB for your first shift.")
 			or "Tap TAKE A JOB to choose a shift and start. Quick ~4-8 min, Big ~34-42."
 		local nextUnlock = ""
 		for _, s in ipairs(state.shifts or {}) do
@@ -1856,6 +1858,8 @@ local function refresh()
 	-- (every StateUpdate destroyed buttons under the cursor)
 	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
 		.. "|" .. tostring(state.shiftsDone) .. "|" .. (state.station and "st" or "hub")
+		.. "|" .. tostring(state.savedShift and (tostring(state.savedShift.shiftId) .. ":" .. tostring(state.savedShift.served)) or "-")
+		.. "|" .. tostring(state.queue and state.queue.position or "-")
 	if type(state.upgrades) == "table" then
 		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -2258,7 +2262,7 @@ task.spawn(function()
 		end)
 	end
 end)
-banner.Text = "Welcome to Nonna's. Tap TAKE A JOB (top) to start your first shift."
+banner.Text = "Welcome to Nonna's. UPGRADES Counter & Queue (350 starter), then TAKE A JOB for your first shift."
 if not imgOk then
 	showToast("EditableImage unavailable - pizza canvas uses fallback discs. Enable Mesh/Image APIs for the crisp version.")
 end
@@ -2295,7 +2299,7 @@ end)
 		hint = "Pick a QUICK shift - scroll in close for your peel",
 		steps = 8, npc = "Nonna Rosa",
 		dialogue = {
-			{ "Nonna Rosa", "Benvenuto! Tap TAKE A JOB up top and start your first shift." },
+			{ "Nonna Rosa", "Benvenuto! UPGRADES Counter & Queue with your 350 starter coins, then TAKE A JOB for your first shift." },
 			{ "Nonna Rosa", "Left Mouse works the prep table. Hold E at prompts. Golden oven zone = best tips." },
 			{ "Nonna Rosa", "When you are rich, open CREW on the left rail and hire help. Stars and stats do not lie." },
 		},
