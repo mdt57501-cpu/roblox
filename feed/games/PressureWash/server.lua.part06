@@ -1,4 +1,896 @@
-.StrokeBatchMax - 1) do
+is ran a full dirt scan (up to ~4.6k
+		-- cells on a BIG site) inside EVERY sendState -- and spray
+		-- sendStates fire up to 10x/sec while killing, per member.
+		-- Cache the per-zone nearest CELL: dirt only ever dies, so
+		-- while the cached cell is alive it stays the nearest alive
+		-- cell for that origin (killing other cells cannot make a
+		-- farther cell nearer). Rescan only when a cached cell died
+		-- (or a zone gained its first cache entry) or the player
+		-- moved >6 studs from the cache origin (trail re-aims).
+		-- pos is therefore always a real remaining dirt cell, at
+		-- most a few studs off strict-nearest mid-sweep.
+		-- Keep up to 4 origin caches, not one: co-op sendStates
+		-- alternate between two members standing far apart, and a
+		-- single-entry cache thrashed -- every payload rescanned
+		-- all ~4.6k cells because the other member's origin had
+		-- just evicted this one's. Solo still hits entry 1.
+		local caches = job._zonesNearestList
+		if not caches then caches = {} job._zonesNearestList = caches end
+		local cache = nil
+		for _, c in ipairs(caches) do
+			if (fromPos - c.origin).Magnitude <= 6 then
+				local alive = true
+				for zone in pairs(job.zoneTotal) do
+					local cell = c.cells[zone]
+					if (job.zoneLeft[zone] or 0) > 0
+						and (not cell or cell.hp <= 0) then
+						alive = false
+						break
+					end
+				end
+				if alive then cache = c break end
+			end
+		end
+		if cache then
+			nearest = {}
+			for zone, cell in pairs(cache.cells) do
+				if cell.hp > 0 then
+					nearest[zone] = { x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+				end
+			end
+		else
+			nearest = {}
+			local cells = {}
+			for _, cell in ipairs(job.dirt) do
+				if cell.hp > 0 then
+					-- 3D distance: XZ-only aimed the trail at roof dirt
+					-- directly overhead instead of reachable ground dirt
+					-- a few studs away (scaffold/roof players still win:
+					-- their Y is already up there).
+					local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
+					local d2 = dx * dx + dy * dy + dz * dz
+					local cur = nearest[cell.zone]
+					if not cur or d2 < cur.d2 then
+						nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+						cells[cell.zone] = cell
+					end
+				end
+			end
+			table.insert(caches, 1, { origin = fromPos, cells = cells })
+			while #caches > 4 do table.remove(caches) end
+		end
+	end
+	local zones = {}
+	for _, zone in ipairs(ZONE_ORDER) do
+		if job.zoneTotal[zone] then
+			local pct = zonePct(job, zone)
+			local near = nearest and nearest[zone] or nil
+			table.insert(zones, {
+				name = zone, pct = pct,
+				-- checklist rule, labelled: done = checked off at
+				-- ZoneDonePct, which is NOT the clean-enough finish
+				done = pct >= CONFIG.ZoneDonePct, donePct = CONFIG.ZoneDonePct,
+				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
+				-- always send the nearest remaining dirt, even in a
+				-- >=95% zone: hunting the last % for tip/100% still
+				-- needs a trail target (client gate is separate).
+				-- y rides along (round 9): the server pick above is
+				-- already 3D, but dropping y forced the client's
+				-- cross-zone pick back to XZ-only, so roof dirt
+				-- overhead could outrank reachable ground dirt in
+				-- another zone. Additive field; old clients ignore it.
+				pos = near and { x = near.x, y = near.y, z = near.z } or nil,
+			})
+		end
+	end
+	return zones
+end
+
+---------------------------------------------------------------- SITE SLOTS
+-- 16 base slots on a 1000-stud grid far from the hub; expands
+-- dynamically to 32 if a big server fills them, then TakeJob queues
+-- with a toast. Fog (200..700) hides every neighboring site.
+local SLOT_MAX = 32 -- WAVE4: unused SLOT_BASE dropped (200-local limit)
+local slotOwner = {} -- slot -> instance
+local function slotCenter(slot)
+	local i = slot - 1
+	return 3000 + (i % 4) * 1000, math.floor(i / 4) * 1000
+end
+local function allocSlot()
+	for slot = 1, SLOT_MAX do
+		if not slotOwner[slot] then return slot end
+	end
+	return nil
+end
+
+local HOUSE_OPTS = {
+	maple_house = { cx = -88, cz = 58, yaw = 180, spec = LOT_SPECS.maple,
+		opts = { name = "House_S1_MapleHouse", w = 30, d = 26, h = 13, garage = true, porch = true,
+			wall = Color3.fromRGB(226, 206, 172), roof = Color3.fromRGB(104, 72, 56), style = "siding",
+			door = Color3.fromRGB(40, 90, 60), shutter = Color3.fromRGB(40, 90, 60) } },
+	blue_house = { cx = -88, cz = -58, yaw = 0, spec = LOT_SPECS.blue,
+		opts = { name = "House_N1_BlueHouse", w = 30, d = 26, h = 13, garage = true, porch = false,
+			wall = Color3.fromRGB(148, 170, 188), roof = Color3.fromRGB(66, 72, 86), style = "siding",
+			door = Color3.fromRGB(36, 54, 110), shutter = Color3.fromRGB(250, 250, 248) } },
+	brick_pool = { cx = -28, cz = 58, yaw = 180, spec = LOT_SPECS.brick,
+		opts = { name = "House_S2_BrickPool", w = 30, d = 26, h = 13, garage = true, porch = true,
+			wall = Color3.fromRGB(164, 92, 72), roof = Color3.fromRGB(80, 60, 50), style = "brick",
+			door = Color3.fromRGB(70, 44, 30), shutter = Color3.fromRGB(60, 60, 64) } },
+	green_cars = { cx = -28, cz = -58, yaw = 0, spec = LOT_SPECS.green,
+		opts = { name = "House_N2_GreenCars", w = 30, d = 26, h = 13, garage = true, porch = false,
+			wall = Color3.fromRGB(178, 196, 168), roof = Color3.fromRGB(92, 68, 52), style = "siding",
+			door = Color3.fromRGB(150, 44, 44), shutter = Color3.fromRGB(90, 120, 84) } },
+}
+
+local DECO_WALLS = {
+	{ Color3.fromRGB(240, 226, 200), Color3.fromRGB(60, 64, 78) },
+	{ Color3.fromRGB(222, 190, 170), Color3.fromRGB(120, 80, 60) },
+	{ Color3.fromRGB(176, 194, 210), Color3.fromRGB(70, 80, 98) },
+	{ Color3.fromRGB(236, 204, 196), Color3.fromRGB(100, 66, 56) },
+	{ Color3.fromRGB(232, 220, 196), Color3.fromRGB(96, 70, 54) },
+	{ Color3.fromRGB(188, 204, 218), Color3.fromRGB(66, 72, 86) },
+}
+
+-- Template geometry dispatch (all in template-local coords, OFF set).
+local function buildTemplateGeometry(template, folder)
+	local id = template.id
+	local house = HOUSE_OPTS[id]
+	if house then
+		makeHouse(folder, house.cx, house.cz, house.yaw, house.opts)
+		buildLot(house.spec)
+		-- mailbox exactly under its dirt surface (v5 brick/green were offset)
+		makeMailbox(folder, house.spec.cx + 12, house.spec.cz + house.spec.fz * 38,
+			house.spec.fz == -1 and 180 or 0)
+		if id == "green_cars" then
+			makeCar(folder, -4.5, -33, 0, Color3.fromRGB(196, 52, 48), "JobCarRed")
+			makeCar(folder, -4.5, -19.5, 0, Color3.fromRGB(52, 96, 190), "JobCarBlue")
+		end
+	elseif id == "mansion_estate" then
+		buildMansionGrounds()
+		buildMansionHouse(folder)
+		buildMansionDressingV9(folder) -- v9 conservatory + carriage bay
+	elseif id == "storefront_plaza" then
+		buildStorefront()
+		buildStorefrontDressingV9(folder) -- v9 interior + stockroom bay
+	elseif id == "farm" then
+		buildFarm()
+		buildFarmDressingV9(folder) -- v9 equipment bay + yard dressing
+	elseif id == "quick_car_detail" then
+		buildQuickCarDetail()
+		makeCar(folder, 55.5, -33, 0, Color3.fromRGB(240, 190, 60), "QuickCoupe")
+		makeMailbox(folder, 44, -18, 0)
+		P(folder, Vector3.new(0.55, 13, 0.55), CFrame.new(61, 6.5, -40) * CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "HoopPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		box(folder, 61, 12.6, -38.6, 5.6, 3.8, 0.3, C.white, Enum.Material.SmoothPlastic, 0, { name = "Backboard", shadow = true })
+		P(folder, Vector3.new(1.7, 0.35, 1.7), CFrame.new(61, 11.2, -37.4) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(240, 120, 40), Enum.Material.Metal, { name = "Rim", shape = Enum.PartType.Cylinder })
+	elseif id == "quick_playground" then
+		buildQuickPlayground()
+	elseif id == "quick_fence_patio" then
+		buildQuickFencePatio()
+		makeFence(folder, 72, -24, 112, -24, Color3.fromRGB(234, 228, 216)) -- pw-fix4 lengthened with the patio spread
+	elseif id == "quick_food_truck" then
+		buildQuickFoodTruck()
+	elseif id == "quick_pool_deck" then
+		buildQuickPoolDeck()
+	elseif id == "quick_shed_pad" then
+		buildQuickShed()
+	end
+	if template.tier == "quick" then buildQuickDressingV9(folder, id) end -- v9 parity dressing
+end
+
+-- Build one private site instance. owner=nil only for the startup
+-- SITESTATS measurement builds (torn down immediately after).
+local function buildSiteInstance(owner, template, slot)
+	local site = template.site
+	local minX, minZ, maxX, maxZ = site.bounds[1], site.bounds[2], site.bounds[3], site.bounds[4]
+	local w, d = maxX - minX, maxZ - minZ
+	local cx, cz = (minX + maxX) / 2, (minZ + maxZ) / 2
+	local slotX, slotZ = slotCenter(slot)
+	local offX, offZ = slotX - cx, slotZ - cz
+
+	-- Arrival facing = dirt centroid, not bounds centre: bounds centre
+	-- faced quick-car arrivals AWAY from the car (round 2 arrival-eye
+	-- render showed neighbour houses, no target). Dirt centroid is
+	-- always the property you came to clean.
+	local lookX, lookZ, lookN = 0, 0, 0
+	for _, spec in ipairs(template.dirtSpecs) do
+		lookX += spec.pos.X lookZ += spec.pos.Z lookN += 1
+	end
+	if lookN > 0 then lookX, lookZ = lookX / lookN, lookZ / lookN
+	else lookX, lookZ = cx, cz end
+	local folder = Instance.new("Folder")
+	folder.Name = string.format("Site_%d_%s", slot, template.id)
+	folder.Parent = worldRoot
+
+	local instance = {
+		id = template.id, name = template.name, level = template.level, pay = template.pay,
+		tier = template.tier, finishPct = template.finishPct, bonusAtPct = template.bonusAtPct,
+		bonusText = template.bonusText, sizeLabel = template.sizeLabel,
+		estMinutes = template.estMinutes, template = template,
+		dirtTotal = template.dirtTotal, dirtLeft = template.dirtTotal,
+		zoneTotal = {}, zoneLeft = {}, dirt = {},
+		zoneDoneAnnounced = {}, -- zones already toasted as checked off
+		bonusAnnounced = false, owner = owner, slot = slot, folder = folder,
+		signWorldPos = { x = template.signPos[1] + offX, z = template.signPos[2] + offZ },
+		entryPos = Vector3.new(site.entry[1] + offX, 3.2, site.entry[2] + offZ),
+		lookPos = Vector3.new(lookX + offX, 3.2, lookZ + offZ),
+		refillEntries = {}, partCountSite = 0, siteW = w, siteD = d,
+		-- co-op (round 4): members set+list (owner first); stroke log is
+		-- only recorded when co-op is enabled, so solo pays nothing.
+		members = owner and { [owner] = true } or {},
+		memberList = owner and { owner } or {},
+		coopSeq = 0, coopLog = {}, coopPending = {},
+		coopSnapshot = { seq = 0, cleaned = {}, damaged = {} },
+		coopCompactions = 0, coopContrib = {}, crewNetPaid = 0, -- crew-net cap ledger (see minute loop)
+	}
+	for zone, n in pairs(template.zoneTotal) do
+		instance.zoneTotal[zone] = n
+		instance.zoneLeft[zone] = n
+	end
+
+	local partsBefore = partCount
+	local refillBefore = #refillPoints
+	local prevWorld, prevOwner = world, currentSiteOwner
+	world = folder
+	currentSiteOwner = owner
+	setOff(offX, offZ)
+	-- round 8: site work lights flanking the entry (night mask
+	-- readability; part of the site folder, die on teardown)
+	CONFIG.buildWorkLight(folder, instance.entryPos.X - offX - 9, instance.entryPos.Z - offZ + 4, 180)
+	CONFIG.buildWorkLight(folder, instance.entryPos.X - offX + 9, instance.entryPos.Z - offZ + 4, 180)
+
+	-- ground slab + street frontage (road, sidewalks, curbs)
+	-- DEEP4: site ground in <=65-stud grass-textured tiles
+	local gnx, gnz = math.max(1, math.ceil(w / 65)), math.max(1, math.ceil(d / 65))
+	local tileTones = { C.grass, Color3.fromRGB(72, 124, 60),
+		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
+	for ix = 0, gnx - 1 do
+		for iz = 0, gnz - 1 do
+			box(folder, cx - w / 2 + w * (ix + 0.5) / gnx, -0.5, cz - d / 2 + d * (iz + 0.5) / gnz,
+				w / gnx, 1, d / gnz, tileTones[(ix * 3 + iz * 7 + slot) % 4 + 1], Enum.Material.Grass, 0,
+				{ name = "SiteGround", collide = true, tex = "grass", texFaces = "Top" })
+		end
+	end
+	mowStripes(folder, cx, cz, w - 8, d - 8, 0.03, 13) -- Crew A ellipse patches, no bands
+	speckle(folder, cx, cz, w - 14, d - 14, 0.07, 130,
+		{ Color3.fromRGB(72, 112, 60), Color3.fromRGB(98, 136, 78), Color3.fromRGB(118, 146, 86) },
+		Enum.Material.Grass, slot * 101 + 7, 0.5, 1.3)
+	grassTufts(folder, minX + 6, site.streetZ - site.frontDir * 20.5,
+		maxX - 6, site.streetZ - site.frontDir * 20.5, 46, slot * 733 + 11)
+	grassTufts(folder, minX + 6, site.streetZ + site.frontDir * 20.5,
+		maxX - 6, site.streetZ + site.frontDir * 20.5, 46, slot * 733 + 29)
+	roadEW(folder, minX, maxX, site.streetZ, 24)
+	sidewalkEW(folder, minX, maxX, site.streetZ - site.frontDir * 16.5)
+	sidewalkEW(folder, minX, maxX, site.streetZ + site.frontDir * 16.5)
+	for _, s in ipairs({ -1, 1 }) do
+		box(folder, cx, 0.35, site.streetZ + s * 12.6, w, 0.7, 1.2, C.curb,
+			Enum.Material.Concrete, 0, { name = "Curb", collide = true })
+	end
+	-- neighboring deco houses across the street + mailboxes + trees
+	local decoSpread = w >= 170 and 58 or 48
+	local decoYaw = site.frontDir == 1 and 180 or 0
+	for i, sx in ipairs({ -1, 1 }) do
+		local palette = DECO_WALLS[((slot + i + #template.id) % #DECO_WALLS) + 1]
+		local hx = cx + sx * decoSpread
+		local hz = site.streetZ + site.frontDir * 55
+		makeHouse(folder, hx, hz, decoYaw, { name = "NeighborHouse", w = 30, d = 26,
+			h = i == 1 and 17 or 13, garage = false, porch = true,
+			wall = palette[1], roof = palette[2], style = i == 1 and "siding" or "brick",
+			door = Color3.fromRGB(70, 60, 90) })
+		makeMailbox(folder, hx + 12, hz - site.frontDir * 38, decoYaw)
+		makeTree(folder, hx - sx * 24, hz + site.frontDir * 10, 1.15, i == 2)
+		makeBush(folder, hx - 10, hz - site.frontDir * 16, 1, true)
+		makeBush(folder, hx + 10, hz - site.frontDir * 16, 1, true)
+	end
+	-- perimeter hedge + corner/back trees + streetlights + fences
+	hedgeRun(folder, minX + 1, minZ + 1, maxX - 1, minZ + 1, 6)
+	hedgeRun(folder, minX + 1, maxZ - 1, maxX - 1, maxZ - 1, 6)
+	hedgeRun(folder, minX + 1, minZ + 1, minX + 1, maxZ - 1, 6)
+	hedgeRun(folder, maxX - 1, minZ + 1, maxX - 1, maxZ - 1, 6)
+	for _, t in ipairs({ { minX + 12, minZ + 12 }, { maxX - 12, minZ + 12 },
+		{ minX + 12, maxZ - 12 }, { maxX - 12, maxZ - 12 },
+		{ cx - w / 4, site.frontDir == 1 and minZ + 14 or maxZ - 14 },
+		{ cx + w / 4, site.frontDir == 1 and minZ + 14 or maxZ - 14 } }) do
+		makeTree(folder, t[1], t[2], rng:NextNumber(1.05, 1.4), rng:NextNumber() < 0.35)
+	end
+	makeStreetlight(folder, cx - w / 3, site.streetZ - site.frontDir * 14.5, site.frontDir)
+	makeStreetlight(folder, cx + w / 3, site.streetZ + site.frontDir * 14.5, -site.frontDir)
+	makeFence(folder, minX + 6, site.streetZ - site.frontDir * 21,
+		minX + 34, site.streetZ - site.frontDir * 21, Color3.fromRGB(234, 228, 216))
+	makeFence(folder, maxX - 34, site.streetZ - site.frontDir * 21,
+		maxX - 6, site.streetZ - site.frontDir * 21, Color3.fromRGB(214, 196, 170))
+
+	-- the property itself (reused v5 builders, template-local coords)
+	buildTemplateGeometry(template, folder)
+
+	-- job sign at the template sign pos + return-to-hub prompt
+	local sx, sz = template.signPos[1], template.signPos[2]
+	-- crew4: small yard sign (was an 11.5x3.1 billboard at eye
+	-- level filling the arrival frame -- JOB-marker clutter).
+	-- Same spot/prompt, a third of the visual weight.
+	for _, px in ipairs({ -2.4, 2.4 }) do
+		local yawR = math.rad(template.signYaw or 0)
+		box(folder, sx + px * math.cos(yawR), 1.7, sz - px * math.sin(yawR),
+			0.45, 3.4, 0.45, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	end
+	sign(folder, sx, 3.9, sz, 6.4, 1.8, template.signYaw,
+		(template.tier == "quick" and "QUICK JOB: " or "BIG PROJECT: ") .. template.name,
+		string.format("~%g min - %d coins - level %d+ - finish %d%%",
+			template.estMinutes, template.pay, template.level, template.finishPct),
+		template.tier == "quick" and Color3.fromRGB(176, 104, 44) or Color3.fromRGB(44, 102, 62), C.white)
+	addPrompt(promptAnchor(folder, sx, 2.4, sz, "LeaveSitePrompt"),
+		"Return to hub", "Progress saves", function(player)
+			if leaveJobFn then leaveJobFn(player) end
+		end, 0.5)
+
+	-- v8: NO dirt parts. Authoritative coverage nodes only (invisible,
+	-- server-side); the owner client renders pixel dirt masks
+	-- (EditableImage decals) from DirtInit surfaces and erases alpha
+	-- along DirtStroke paths -- crisp lines, zero blocks, and ~4k
+	-- fewer parts per big site reinvested in world detail.
+	instance.dirtGrid = {}
+	instance.offX, instance.offZ = offX, offZ
+	for idx, spec in ipairs(template.dirtSpecs) do
+		local wp = spec.pos + Vector3.new(offX, 0, offZ)
+		local cell = {
+			pos = wp, dtype = spec.dtype, hp = spec.hp, maxHp = spec.hp,
+			facing = spec.facing, zone = spec.zone, foamUntil = 0,
+			surfIndex = spec.surfIndex, u = spec.u, v = spec.v, idx = idx,
+		}
+		table.insert(instance.dirt, cell)
+		local key = math.floor(wp.X / 6) .. ":" .. math.floor(wp.Y / 6) .. ":" .. math.floor(wp.Z / 6)
+		local bucket = instance.dirtGrid[key]
+		if not bucket then bucket = {}; instance.dirtGrid[key] = bucket end
+		table.insert(bucket, cell)
+	end
+
+	-- homeowner NPC (spawned by NPC section; world/OFF still site-local)
+	if spawnSiteHomeowner then spawnSiteHomeowner(instance) end
+
+	setOff(0, 0)
+	-- parked work truck at the curb (decoration + stationary refill) + hydrant (world coords,
+	-- OFF=0 so the prop builder does not double-offset)
+	local truckLocalX = site.entry[1] + (site.entry[1] < cx and 26 or -26)
+	truckLocalX = math.clamp(truckLocalX, minX + 14, maxX - 14)
+	local truckPos = Vector3.new(truckLocalX + offX, 0,
+		site.streetZ - site.frontDir * 7 + offZ)
+	local _, siteTruck = buildWorkTruckProp(folder, truckPos, 90,
+		"parked truck - free refill here",
+		{ driveable = false, owner = owner, -- Jan 1: parked decoration only; refill stays stationary
+			bounds = { minX + offX + 2, minZ + offZ + 2,
+				maxX + offX - 2, maxZ + offZ - 2 } })
+	instance.truck = siteTruck
+	if siteTruck then siteTruck.instance = instance end
+	local hydrantLocalX = math.clamp(site.entry[1] - 12, minX + 8, maxX - 8)
+	local hydrantZ = site.streetZ - site.frontDir * 16.5
+	-- hydrant geometry in local coords needs OFF; refill entry is world
+	setOff(offX, offZ)
+	makeHydrant(folder, hydrantLocalX, hydrantZ)
+	setOff(0, 0)
+	table.insert(refillPoints, {
+		pos = Vector3.new(hydrantLocalX + offX, 2, hydrantZ + offZ), on = true })
+
+	-- DETAIL R1: visible collidable arrival pad at the entry (world
+	-- coords; OFF is 0 here) so landing reads "site loaded"
+	do
+		local ex, ez = instance.entryPos.X, instance.entryPos.Z
+		box(folder, ex, 0.16, ez, 11, 0.32, 11, Color3.fromRGB(58, 62, 68),
+			Enum.Material.Concrete, 0, { name = "ArrivalSlab", collide = true, shadow = true })
+		box(folder, ex, 0.36, ez, 9.4, 0.1, 9.4, Color3.fromRGB(44, 102, 62),
+			Enum.Material.Fabric, 0, { name = "ArrivalMat", collide = true, query = false })
+		box(folder, ex, 0.44, ez, 9.4, 0.06, 1.1, C.white,
+			Enum.Material.SmoothPlastic, 0, { query = false })
+		for _, sx in ipairs({ -1, 1 }) do
+			box(folder, ex + sx * 5.2, 2.6, ez - 5.2, 0.45, 5.2, 0.45,
+				C.woodDark, Enum.Material.Wood, 0,
+				{ name = "ArrivalPost", collide = true, shadow = true })
+			P(folder, Vector3.new(1.15, 1.15, 1.15),
+				CFrame.new(ex + sx * 5.2, 5.5, ez - 5.2),
+				Color3.fromRGB(246, 236, 205), Enum.Material.Glass,
+				{ name = "ArrivalLamp", shape = Enum.PartType.Ball, transp = 0.15, query = false })
+		end
+	end
+	-- DETAIL R2: flower beds flanking the arrival pad
+	for _, sx in ipairs({ -1, 1 }) do
+		local bx = instance.entryPos.X + sx * 9.5
+		local bz = instance.entryPos.Z
+		box(folder, bx, 0.35, bz, 5.5, 0.7, 8, Color3.fromRGB(92, 66, 44),
+			Enum.Material.Ground, 0, { name = "ArrivalBed", collide = true })
+		makeBush(folder, bx, bz - 2.2, 0.8)
+		makeBush(folder, bx, bz + 2.2, 0.7)
+	end
+	-- DETAIL D3 (round 2): arrival read as a pad in a lawn. Work-zone
+	-- dressing tells the verb story on landing: cones marking the
+	-- work area, toolbox + bucket + coiled hose by the pad.
+	do
+		local ex, ez = instance.entryPos.X, instance.entryPos.Z
+		for _, cp in ipairs({ { -7, -7 }, { 7, -7 }, { -7, 7 }, { 7, 7 } }) do
+			P(folder, Vector3.new(1.4, 2.1, 1.4), CFrame.new(ex + cp[1], 1.05, ez + cp[2]),
+				Color3.fromRGB(240, 110, 40), Enum.Material.Plastic,
+				{ name = "WorkCone", mesh = "cone", collide = true, shadow = true })
+			box(folder, ex + cp[1], 0.12, ez + cp[2], 1.6, 0.24, 1.6,
+				Color3.fromRGB(240, 110, 40), Enum.Material.Plastic, 0, { query = false })
+			P(folder, Vector3.new(1.05, 0.5, 1.05), CFrame.new(ex + cp[1], 1.25, ez + cp[2]),
+				C.white, Enum.Material.SmoothPlastic, { name = "ConeBand", mesh = "cone", query = false })
+		end
+		box(folder, ex + 6.2, 0.85, ez + 3.4, 3.2, 1.7, 1.8, Color3.fromRGB(196, 52, 48),
+			Enum.Material.Metal, 18, { name = "Toolbox", collide = true, shadow = true })
+		box(folder, ex + 6.2, 1.95, ez + 3.4, 2.2, 0.5, 0.5, C.black, Enum.Material.Metal, 18, { query = false })
+		P(folder, Vector3.new(1.7, 2.0, 2.0), CFrame.new(ex - 6.2, 0.9, ez + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(52, 110, 180), Enum.Material.Plastic, { name = "ArrivalBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(folder, Vector3.new(0.35, 1.8, 1.8), CFrame.new(ex - 6.2, 1.85, ez + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(245, 248, 255), Enum.Material.SmoothPlastic, { name = "BucketSuds", shape = Enum.PartType.Cylinder, query = false })
+		for ring = 0, 2 do
+			P(folder, Vector3.new(0.32, 3.4 - ring * 0.55, 3.4 - ring * 0.55),
+				CFrame.new(ex + 6.4, 0.22 + ring * 0.34, ez - 3.8) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, { name = "HoseCoil", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- WAVE4 arrival-eye detail: first-5-seconds read was fence/sign
+	-- slabs + flat lawn. A low stepping-stone lead from the pad
+	-- toward the property (the look direction), lawn speckle around
+	-- it, and two planters flanking the lead give the eye a path.
+	-- Flat/query-off/non-colliding: never blocks walking or spray.
+	do
+		local ex, ez = instance.entryPos.X, instance.entryPos.Z
+		local dx, dz = instance.lookPos.X - ex, instance.lookPos.Z - ez
+		local len = math.max(math.sqrt(dx * dx + dz * dz), 1)
+		dx, dz = dx / len, dz / len
+		local yaw = math.deg(math.atan2(dx, dz))
+		for i = 1, 7 do
+			local dist = 8 + i * 3.6
+			local side = (i % 2 == 0) and 1.1 or -1.1
+			-- WAVE5: dark border underlay + inset top (was plain grey slab)
+			box(folder, ex + dx * dist - dz * side, 0.08, ez + dz * dist + dx * side,
+				3.9, 0.14, 2.9, C.concreteDark, Enum.Material.Slate, yaw,
+				{ name = "Wave5ArrivalStoneBorder", query = false })
+			box(folder, ex + dx * dist - dz * side, 0.16, ez + dz * dist + dx * side,
+				3.3, 0.18, 2.3, C.concrete, Enum.Material.Concrete, yaw,
+				{ name = "Wave4ArrivalStone", query = false })
+			box(folder, ex + dx * dist - dz * side, 0.27, ez + dz * dist + dx * side,
+				2.5, 0.06, 1.6, Color3.fromRGB(196, 198, 196), Enum.Material.Concrete, yaw,
+				{ name = "Wave5ArrivalStoneInset", query = false })
+			box(folder, ex + dx * dist - dz * (side + 2.2), 0.1, ez + dz * dist + dx * (side + 2.2),
+				1.1, 0.14, 1.1, C.concreteDark, Enum.Material.Slate, yaw + 20,
+				{ name = "Wave4ArrivalStoneChip", query = false })
+		end
+		speckle(folder, ex + dx * 22, ez + dz * 22, 34, 34, 0.09, 90,
+			{ Color3.fromRGB(70, 116, 58), Color3.fromRGB(104, 152, 78), Color3.fromRGB(150, 170, 96) },
+			Enum.Material.Grass, slot * 991 + 3, 0.25, 0.6)
+		for _, sx in ipairs({ -1, 1 }) do
+			local bx, bz = ex + dx * 11 - dz * sx * 5.5, ez + dz * 11 + dx * sx * 5.5
+			box(folder, bx, 0.35, bz, 4.6, 0.7, 3.2, Color3.fromRGB(92, 66, 44),
+				Enum.Material.Ground, yaw, { name = "Wave4ArrivalPlanter", collide = true })
+			box(folder, bx, 0.78, bz, 5.0, 0.22, 3.6, C.woodDark, Enum.Material.Wood, yaw,
+				{ name = "Wave5ArrivalPlanterRim", query = false })
+			box(folder, bx, 0.86, bz, 4.2, 0.14, 2.8, Color3.fromRGB(64, 48, 34), Enum.Material.Ground, yaw,
+				{ name = "Wave5ArrivalPlanterSoil", query = false })
+			makeBush(folder, bx, bz, 0.75)
+		end
+	end
+	world = prevWorld
+	currentSiteOwner = prevOwner
+
+	-- tag every refill point this build registered as owner-only;
+	-- teardown prunes exactly these entries (no leaks)
+	for i = refillBefore + 1, #refillPoints do
+		refillPoints[i].owner = owner
+		refillPoints[i].instance = instance
+		table.insert(instance.refillEntries, refillPoints[i])
+	end
+	instance.partCountSite = partCount - partsBefore
+	slotOwner[slot] = instance
+	table.insert(activeInstances, instance)
+	return instance
+end
+
+-- Full teardown: prune refill/NPC registries, destroy folder (prompts
+-- die with it), free the slot, return the part count to baseline.
+local function teardownInstance(instance)
+	if not instance or instance.tornDown then return end
+	instance.tornDown = true
+	CONFIG.pruneWorkLights(instance.folder)
+	-- round 4: a seated driver is force-exited before the folder
+	-- (and the truck model in it) is destroyed -- never stranded
+	if instance.truck then
+		truck.unregister(instance.truck)
+		instance.truck = nil
+	end
+	for _, entry in ipairs(instance.refillEntries) do
+		for i = #refillPoints, 1, -1 do
+			if refillPoints[i] == entry then table.remove(refillPoints, i) end
+		end
+	end
+	instance.refillEntries = {}
+	if instance.homeownerEntry then
+		for i = #siteHomeowners, 1, -1 do
+			if siteHomeowners[i] == instance.homeownerEntry then
+				table.remove(siteHomeowners, i)
+			end
+		end
+		if instance.homeownerEntry.npc then
+			for i = #npcs, 1, -1 do
+				if npcs[i] == instance.homeownerEntry.npc then table.remove(npcs, i) end
+			end
+		end
+		instance.homeownerEntry = nil
+	end
+	for i = #activeInstances, 1, -1 do
+		if activeInstances[i] == instance then table.remove(activeInstances, i) end
+	end
+	if slotOwner[instance.slot] == instance then slotOwner[instance.slot] = nil end
+	partCount -= instance.partCountSite
+	if instance.folder then instance.folder:Destroy() end
+	instance.folder = nil
+	instance.dirt = {}
+	instance.coopLog, instance.coopPending = {}, {}
+	instance.members, instance.memberList = {}, {}
+	if CONFIG.notifyBigQueue then CONFIG.notifyBigQueue() end -- WAVE4: a BIG spot may have opened
+end
+---------------------------------------------------------------- PLAYER DATA
+-- (playerData forward-declared near the top for prompt handlers)
+
+
+-- DEEP5 real workers (was: client-only session helpers, wage never
+-- charged, no benefit -- a fake HIRE button). Server-authoritative,
+-- persisted, bounded passive net (payback ~2h, well under active
+-- play); best-role assignment +25%. Same pattern as Pizza/Trash.
+CONFIG.WORKER_ROLES = { "Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand" } -- DEEP6: braces (was string: ASSIGN errored, rejoin w/ hired crew died in loadData)
+CONFIG.WORKERS = {
+	{ id = "w1", name = "Dex the Rinse Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
+		cost = 1500, wage = 14, earn = 21, best = "Foam Hand" },
+	{ id = "w2", name = "Mara the Nozzle Pro", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 5000, wage = 34, earn = 53, best = "Nozzle Pro" },
+	{ id = "w3", name = "Vince the Lead Washer", stars = 5, speed = 90, skill = 94, stamina = 88,
+		cost = 15000, wage = 88, earn = 146, best = "Lead Washer" },
+}
+function CONFIG.workerNet(def, role)
+	local earn = def.earn * (role == def.best and 1.25 or 1)
+	return math.floor(earn + 0.5) - def.wage
+end
+-- PW proof round 3: what each role visibly DOES on site (the crew
+-- system near the NPC section sprays real dirt by role). Toasts and
+-- the name tag quote this so ASSIGN is a real choice, not a label.
+CONFIG.WORKER_ROLE_DESC = {
+	["Lead Washer"] = "fans the dirtiest zone first",
+	["Nozzle Pro"] = "jets oil and rust spots",
+	["Finisher"] = "closes out zones nearest done",
+	["Foam Hand"] = "foam-coats, then rinses",
+}
+function CONFIG.sanitizeWorkers(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for _, def in ipairs(CONFIG.WORKERS) do
+			local w = raw[def.id]
+			if type(w) == "table" and w.hired == true then
+				local role = def.best
+				for _, r in ipairs(CONFIG.WORKER_ROLES) do if w.role == r then role = r end end
+				out[def.id] = { hired = true, role = role }
+			end
+		end
+	end
+	return out
+end
+function CONFIG.workerDefsPayload()
+	-- Constant table, rebuilt inside every sendState (up to
+	-- 10x/sec while spraying). Cache it: FireClient serializes a
+	-- copy, so sharing the server-side table is safe.
+	if CONFIG._workerDefsCache then return CONFIG._workerDefsCache end
+	local out = {}
+	for _, def in ipairs(CONFIG.WORKERS) do
+		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
+			speed = def.speed, skill = def.skill, stamina = def.stamina,
+			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
+			netBest = CONFIG.workerNet(def, def.best) }
+	end
+	CONFIG._workerDefsCache = out
+	return out
+end
+
+local function defaultData()
+	return {
+		coins = 250, level = 1, xp = 0, -- CREW-A first buy: starter grant = hose tier 1, buyable in minute 1
+		tank = TANK_MAX[0],
+		nozzle = "fan", foamOn = false,
+		owned = { jet = false, turbo = false, surface = false, foam = false },
+		tiers = { pressure = 0, tank = 0, hose = 0 },
+		jobId = nil,               -- active job id
+		job = nil,                 -- active private-site instance (v6)
+		savedJob = nil,            -- persisted in-progress job (see DATASTORE)
+		saveBucket = 0,            -- last saved 5%-progress bucket
+		lastProgressSave = 0, progressSavePending = false,
+		lastSpray = 0, lastToast = {}, refillToastAt = 0,
+		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
+		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
+		-- round 3: persisted client settings + career totals
+		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
+			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
+		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
+		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
+		workers = {}, -- DEEP5 real crew (persisted)
+		-- Achievement baseline: a FRESH player has earned nothing,
+		-- so start seeded-empty and the first earn toasts. loadData
+		-- resets this to nil for a real save so achCheck re-seeds
+		-- from the loaded fields instead of toasting old earns.
+		-- (No-store / session-locked loads keep the empty seed:
+		-- before this, their first earn was swallowed as baseline.)
+		_achSeen = {},
+	}
+end
+
+function toast(player, msg)
+	R.Toast:FireClient(player, msg)
+end
+
+-- WAVE4 concurrency guard (see CONFIG.MaxConcurrentBigSites).
+CONFIG.bigQueue = {} -- { player, jobId, name } waiting for a BIG spot (on CONFIG: 200-local limit)
+function CONFIG.bigQueue.cap()
+	local o = Workspace:GetAttribute("MaxConcurrentBigSites")
+	if type(o) == "number" and o == o and o >= 1 then
+		return math.clamp(math.floor(o), 1, 32)
+	end
+	return CONFIG.MaxConcurrentBigSites or 16
+end
+function CONFIG.bigQueue.active()
+	local n = 0
+	for _, inst in ipairs(activeInstances) do
+		if inst.tier == "big" and not inst.tornDown then n += 1 end
+	end
+	return n
+end
+function CONFIG.bigQueue.pos(player)
+	for i, q in ipairs(CONFIG.bigQueue) do if q.player == player then return i end end
+	return nil
+end
+function CONFIG.notifyBigQueue()
+	-- CREW-A: a queued player who took a QUICK job while waiting used
+	-- to be popped + silently dropped here when a BIG spot opened
+	-- mid-quick. Keep them queued (finish/leave re-notifies via
+	-- teardown); only prune players who left.
+	-- PW-SERVER: the old loop also toasted EVERY eligible waiter for
+	-- ONE open spot (active count does not change until someone
+	-- takes the job), so the whole queue raced and losers re-queued
+	-- at the back. Now a spot is RESERVED for the first eligible
+	-- waiter (notifiedAt mark, entry stays queued until they take a
+	-- BIG job or the 120s hold lapses and they move to the back);
+	-- reserved spots count against the cap, so one spot = one toast.
+	-- Called on teardown and from the 5s broadcast (hold expiry /
+	-- cap raised live), so a lapsed hold frees the next waiter even
+	-- when no site tears down.
+	local now = os.clock()
+	for i = #CONFIG.bigQueue, 1, -1 do
+		local q = CONFIG.bigQueue[i]
+		if not playerData[q.player] then
+			table.remove(CONFIG.bigQueue, i) -- left the server
+		elseif q.notifiedAt and now - q.notifiedAt > 120 then
+			-- PW proof round 5: a lapsed hold used to be re-offered
+			-- to the same (possibly AFK) player on the very next
+			-- notify pass -- sole waiter = spot held forever in
+			-- 2-minute loops, toast spam included. Lapsed entries
+			-- are skipped until the player taps a BIG job again
+			-- (TakeJob clears q.lapsed), so the spot can pass on.
+			q.notifiedAt = nil
+			q.lapsed = true
+			table.remove(CONFIG.bigQueue, i)
+			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
+			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ". Tap it in TAKE A JOB when you are ready and we will hold the next spot for you.")
+		end
+	end
+	local reserved = CONFIG.bigQueue.active()
+	for _, q in ipairs(CONFIG.bigQueue) do
+		if q.notifiedAt and playerData[q.player] and not playerData[q.player].job then
+			reserved += 1
+		end
+	end
+	while reserved < CONFIG.bigQueue.cap() do
+		local nxt = nil
+		for _, q in ipairs(CONFIG.bigQueue) do
+			if not q.notifiedAt and not q.lapsed and playerData[q.player]
+				and not playerData[q.player].job then nxt = q break end
+		end
+		if not nxt then return end
+		nxt.notifiedAt = now
+		reserved += 1
+		toast(nxt.player, "A BIG PROJECT spot opened -- take " .. nxt.name
+			.. " in TAKE A JOB now and your site will build. (Spot held 2 minutes.)")
+	end
+end
+
+---------------------------------------------------------------- CO-OP (round 4, flag OFF by default)
+-- Helpers live on CONFIG (200-local limit, same pattern as bigQueue).
+-- Stroke sync model: the server already owns coverage; the only thing
+-- that does not replicate is each client's EditableImage mask. Every
+-- accepted spray tick becomes ONE quantized stroke entry; ALL members
+-- (sender included -- no local prediction) apply the identical entry,
+-- so masks converge exactly. Entries batch at StrokeBatchInterval.
+-- Late join: checkpoint snapshot (cleaned indices + damaged fractions,
+-- captured at compaction) + replay of the bounded log since that
+-- checkpoint. Compaction = capture snapshot, drop log. See COOP-DESIGN.md.
+function CONFIG.coopEnabled()
+	local o = Workspace:GetAttribute("CoopEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Coop.Enabled == true
+end
+function CONFIG.coopIsMember(job, player)
+	return job ~= nil and job.members ~= nil and job.members[player] == true
+end
+function CONFIG.coopMemberList(job)
+	local out, seen = {}, {}
+	if job and job.memberList then
+		for _, m in ipairs(job.memberList) do
+			if playerData[m] and job.members[m] and not seen[m] then
+				seen[m] = true
+				table.insert(out, m)
+			end
+		end
+	end
+	return out
+end
+
+-- ROUND 7 invite-picker state: roster only for a site owner who can
+-- still invite (crew not full); everyone else gets an empty roster.
+-- Status per player: hub (eligible) | site | pending | cooldown |
+-- level. Self and current members never appear. Invite popup data
+-- (from/job/expiresIn) rides here too; inviteFrom kept for compat.
+function CONFIG.coopStateFor(player, d, job)
+	local enabled = CONFIG.coopEnabled()
+	local names, crew = {}, {}
+	if job then
+		for _, m in ipairs(CONFIG.coopMemberList(job)) do
+			table.insert(names, m.Name)
+			table.insert(crew, { name = m.Name, owner = job.owner == m })
+		end
+	end
+	local inv = d.coopInvite
+	local invite = nil
+	if enabled and inv and inv.expires > os.clock() and inv.from then
+		invite = { from = inv.from.Name, job = inv.job and inv.job.name or "co-op job",
+			expiresIn = math.max(0, math.ceil(inv.expires - os.clock())),
+			paySplit = CONFIG.Coop.PaySplit }
+	end
+	local roster = {}
+	local canInvite = enabled and job ~= nil and job.owner == player
+		and #names < CONFIG.Coop.MaxMembers
+	if canInvite then
+		local now = os.clock()
+		for _, p in ipairs(Players:GetPlayers()) do
+			local pd = playerData[p]
+			if p ~= player and pd and not CONFIG.coopIsMember(job, p) then
+				local status, note = "hub", nil
+				if pd.job then status = "site"
+				elseif pd.coopInvite and pd.coopInvite.expires > now then status = "pending"
+				elseif pd.coopDeclined and (pd.coopDeclined[player] or 0) > now then
+					status = "cooldown"
+					note = math.ceil(pd.coopDeclined[player] - now)
+				elseif pd.level < job.level then
+					status = "level"
+					note = job.level
+				end
+				table.insert(roster, { name = p.Name, level = pd.level,
+					status = status, note = note })
+			end
+		end
+		table.sort(roster, function(a, b)
+			local ae, be = a.status == "hub", b.status == "hub"
+			if ae ~= be then return ae end
+			return a.name < b.name
+		end)
+		while #roster > CONFIG.Coop.RosterMax do table.remove(roster) end
+	end
+	return { enabled = enabled, isOwner = job ~= nil and job.owner == player,
+		members = names, crew = crew, roster = roster, canInvite = canInvite,
+		crewFull = #names >= CONFIG.Coop.MaxMembers,
+		paySplit = CONFIG.Coop.PaySplit, invite = invite,
+		inviteFrom = invite and invite.from or nil }
+end
+-- ROUND 7 expiry sweep + roster refresh (called ~1x/sec): expired
+-- invites clear with toasts to both sides; owners/invite-holders get
+-- fresh state so picker statuses + popup countdown never go stale.
+function CONFIG.coopSweep()
+	if not CONFIG.coopEnabled() then return end
+	local now = os.clock()
+	for p, pd in pairs(playerData) do
+		local inv = pd.coopInvite
+		if inv and inv.expires <= now then
+			pd.coopInvite = nil
+			toast(p, "That co-op invite expired -- ask for a fresh one.")
+			if inv.from and playerData[inv.from] then
+				toast(inv.from, p.Name .. " let the co-op invite expire.")
+				sendState(inv.from)
+			end
+			sendState(p)
+		end
+	end
+end
+function CONFIG.prestigeEnabled() -- Workspace attribute overrides live (coop/seasonal pattern); default stays OFF
+	local o = Workspace:GetAttribute("PrestigeEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Prestige.Enabled == true
+end
+function CONFIG.prestigeMaxCount()
+	return math.max(0, math.floor((CONFIG.Prestige.MaxMult - 1) / CONFIG.Prestige.PayMultPer + 0.5))
+end
+function CONFIG.prestigeMult(d)
+	if not CONFIG.prestigeEnabled() then return 1 end
+	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
+end
+-- PW proof round 6 (checklist gap 10): daily/weekly contracts used
+-- to flip at UTC midnight = 6-7pm Central, mid-evening play: the
+-- "daily" goal changed under the player and a finished contract
+-- re-armed the same evening. Boundary is midnight Central.
+-- Round 9: round 6 used a fixed UTC-6, so all summer (CDT, UTC-5)
+-- the boundary actually flipped at 1:00 AM Central, not midnight
+-- -- a contract finished 12:30 AM CDT counted as yesterday's and
+-- re-armed an hour later. Offset is now DST-aware (US rule: DST
+-- 2nd Sunday of March 2 AM CST = 08:00 UTC to 1st Sunday of
+-- November 2 AM CDT = 07:00 UTC), pure civil-date math so it does
+-- not depend on the server's local timezone. Index values match
+-- the fixed-offset ones except 12-1 AM CDT, so no save migration:
+-- the only one-time effect is a contract finished in that hour
+-- under the old code re-arming once after this update.
+-- Legacy saves stored the UTC index, which is at most +1 ahead of
+-- the Central index (only 6pm-midnight Central), so index+1 still
+-- counts as current: an update can never wipe weekly progress or
+-- re-arm a contract finished earlier that Central day.
+function CONFIG.centralOffset(at) -- seconds west of UTC at epoch `at`
+	local t = at or os.time()
+	local year = tonumber(os.date("!%Y", t)) or 2027
+	local function daysFromCivil(y, m, d) -- Howard Hinnant's algorithm
+		if m <= 2 then y -= 1 end
+		local era = math.floor((y >= 0 and y or y - 399) / 400)
+		local yoe = y - era * 400
+		local mp = (m + 9) % 12
+		local doy = math.floor((153 * mp + 2) / 5) + d - 1
+		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+		return era * 146097 + doe - 719468
+	end
+	local function nthSunday(y, m, n) -- day-of-month; epoch day 0 = Thu
+		local wday = (daysFromCivil(y, m, 1) + 4) % 7 -- 0 = Sunday
+		return 1 + (7 - wday) % 7 + (n - 1) * 7
+	end
+	local dstStart = daysFromCivil(year, 3, nthSunday(year, 3, 2)) * 86400 + 8 * 3600
+	local dstEnd = daysFromCivil(year, 11, nthSunday(year, 11, 1)) * 86400 + 7 * 3600
+	return (t >= dstStart and t < dstEnd) and 18000 or 21600
+end
+function CONFIG.dayIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 86400)
+end
+function CONFIG.weekIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 604800)
+end
+function CONFIG.weeklyFor(d)
+	local week = CONFIG.weekIndex()
+	local current = d.weekIdx == week or d.weekIdx == week + 1
+	return { text = "Weekly contract: finish " .. CONFIG.WeeklyContract.Goal .. " jobs",
+		reward = CONFIG.WeeklyContract.Reward, goal = CONFIG.WeeklyContract.Goal,
+		prog = current and (d.weekProg or 0) or 0,
+		done = current and d.weekDone == true }
+end
+-- Capture authoritative node state as the late-join snapshot.
+function CONFIG.coopCheckpoint(job)
+	if not job or not job.dirt then return end
+	local cleaned, damaged = {}, {}
+	for i, cell in ipairs(job.dirt) do
+		if cell.hp <= 0 then
+			table.insert(cleaned, i)
+		elseif cell.hp < cell.maxHp and #damaged < CONFIG.Coop.SnapshotDamagedMax then
+			table.insert(damaged, { i, math.floor((1 - cell.hp / cell.maxHp) * 100 + 0.5) })
+		end
+	end
+	job.coopSnapshot = { seq = job.coopSeq or 0, cleaned = cleaned, damaged = damaged }
+	job.coopLog = {}
+end
+function CONFIG.coopFlush(job)
+	if not job or not job.coopPending or #job.coopPending == 0 then return end
+	local batch = job.coopPending
+	job.coopPending = {}
+	-- split defensively: a batch remote never carries > StrokeBatchMax
+	for start = 1, #batch, CONFIG.Coop.StrokeBatchMax do
+		local slice = {}
+		for i = start, math.min(#batch, start + CONFIG.Coop.StrokeBatchMax - 1) do
 			table.insert(slice, batch[i])
 		end
 		for _, member in ipairs(CONFIG.coopMemberList(job)) do
@@ -1047,971 +1939,4 @@ function broadcastState()
 		if playerData[p] then
 			sendState(p)
 		elseif CONFIG._initPlayer and not CONFIG._initing[p] then
-			-- Self-heal: a player in Players with no data missed every
-			-- join path (early queue + catch-up). The 5s broadcast
-			-- initialises them instead of sendState() no-oping forever.
-			-- Spawned: init may yield on the DataStore load.
-			task.spawn(CONFIG._initPlayer, p)
-		end
-	end
-end
-
-local function teleportPlayer(player, pos, lookPos)
-	-- round 4: never teleport a seated driver (anchored HRP would
-	-- snap back into the cab on the next drive step)
-	if truck.byPlayer[player] then truck.exit(player, false, true) end
-	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not root then return end
-	-- DEEP6: kill velocity so a fall/sprint/drive exit cannot fling
-	-- the character through the arrival floor after teleport.
-	pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-	pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
-	if lookPos then
-		root.CFrame = CFrame.lookAt(pos, Vector3.new(lookPos.X, pos.Y, lookPos.Z))
-	else
-		root.CFrame = CFrame.new(pos)
-	end
-end
-
--- v8: send the owner client everything needed to build pixel dirt
--- masks for this site: washable surfaces (world coords), dirt-type
--- weights, deterministic seed, and already-cleaned node positions
--- (resume: client pre-erases discs there; exact % stays server-side).
-function sendDirtInit(player, job)
-	local template = job.template
-	local surfaces = {}
-	for i, surf in ipairs(template.surfaces) do
-		surfaces[i] = {
-			cx = surf.c[1] + job.offX, cy = surf.c[2], cz = surf.c[3] + job.offZ,
-			w = surf.w, h = surf.h, facing = surf.facing,
-			mud = surf.weights.mud or 0, algae = surf.weights.algae or 0,
-			oil = surf.weights.oil or 0, rust = surf.weights.rust or 0,
-			tiltDeg = surf.tilt and surf.tilt.deg or 0,
-			upZ = surf.tilt and surf.tilt.upZ or 0,
-		}
-	end
-	local seed = 7000
-	for i, t in ipairs(jobOrder) do if t.id == job.id then seed = 7000 + i * 131 end end
-	if CONFIG.coopEnabled() then
-		-- Late-join catch-up: checkpoint snapshot (cleaned + damaged
-		-- node positions at snapshot.seq) then replay the bounded
-		-- stroke log after it. Live batches carry seq > job.coopSeq
-		-- at send time; the client dedupes by seq, so a batch that
-		-- races this init can never double-erase.
-		-- co-op switched on mid-job (or resumed): first coop init
-		-- checkpoints current node state so pre-enable strokes are
-		-- in the snapshot, not lost to the joining partner.
-		if (job.coopSeq or 0) == 0 and #(job.coopLog or {}) == 0 then
-			CONFIG.coopCheckpoint(job)
-		end
-		local snap = job.coopSnapshot or { seq = 0, cleaned = {}, damaged = {} }
-		local cleaned, damaged = {}, {}
-		for _, idx in ipairs(snap.cleaned) do
-			local cell = job.dirt[idx]
-			if cell then table.insert(cleaned, { cell.surfIndex, cell.u, cell.v }) end
-		end
-		for _, e in ipairs(snap.damaged) do
-			local cell = job.dirt[e[1]]
-			if cell then table.insert(damaged, { cell.surfIndex, cell.u, cell.v, e[2] }) end
-		end
-		R.DirtInit:FireClient(player, { jobId = job.id, seed = seed,
-			surfaces = surfaces, cleaned = cleaned, damaged = damaged,
-			entryX = job.entryPos.X, entryZ = job.entryPos.Z,
-			coop = { snapshotSeq = snap.seq, seq = job.coopSeq or 0,
-				log = job.coopLog, compactions = job.coopCompactions or 0 } })
-		return
-	end
-	local cleaned = {}
-	for _, cell in ipairs(job.dirt) do
-		if cell.hp <= 0 then
-			table.insert(cleaned, { cell.surfIndex, cell.u, cell.v })
-		end
-	end
-	R.DirtInit:FireClient(player, { jobId = job.id, seed = seed,
-		surfaces = surfaces, cleaned = cleaned,
-		entryX = job.entryPos.X, entryZ = job.entryPos.Z })
-end
-
--- Zone checked-off moment (proof round 4): the checklist flips a
--- zone to DONE at ZoneDonePct, but the server only ever toasted a
--- worker finishing a zone at 100% -- the player's own 95% crossing
--- was silent, and "done" read as the finish line. Spray paths pass
--- touched = { zone -> pct before this tick's kills }; each zone
--- toasts once per site instance, labelled checked-off vs fully
--- clean, and never confused with the clean-enough finish %.
-function CONFIG.announceZoneCrossings(job, touched, actorName)
-	if not job or not touched then return end
-	job.zoneDoneAnnounced = job.zoneDoneAnnounced or {}
-	for zone, before in pairs(touched) do
-		if not job.zoneDoneAnnounced[zone] then
-			local after = zonePct(job, zone)
-			if after >= CONFIG.ZoneDonePct then
-				job.zoneDoneAnnounced[zone] = true
-				if before < CONFIG.ZoneDonePct then
-					local msg
-					if after >= 100 then
-						msg = actorName
-							and string.format("%s fully cleaned the %s zone (100%%)!", actorName, zone)
-							or string.format("Zone fully clean: %s (100%%)!", zone)
-					else
-						msg = string.format("Zone checked off: %s at %.1f%% (checklist done at %d%%+ -- clean enough to finish is %d%% overall).",
-							zone, after, CONFIG.ZoneDonePct, job.finishPct)
-					end
-					for _, m in ipairs(CONFIG.coopMemberList(job)) do toast(m, msg) end
-				end
-			end
-		end
-	end
-end
-
-local function finishJob(player, auto)
-	local d = playerData[player]
-	if not d or not d.job then return end
-	if truck.byPlayer[player] then
-		if not auto then
-			toast(player, "Trucks are parked decoration -- refill standing beside one.")
-			return
-		end
-		truck.exit(player, false, true) -- auto-finish: never strand driver
-	end
-	local job = d.job
-	if job.finished then return end -- settled exactly once (spam/race guard)
-	local members = CONFIG.coopMemberList(job)
-	if #members == 0 then members = { player } end
-	-- co-op: only the site owner finishes (partner griefing guard);
-	-- auto-finish at 100% is server-triggered and always allowed.
-	if not auto and #members > 1 and job.owner ~= player then
-		toast(player, "Only the site owner (" .. job.owner.Name
-			.. ") can finish this co-op job -- keep spraying!")
-		return
-	end
-	local pct = jobPct(job)
-	if auto or pct >= job.finishPct then job.finished = true end
-	if not auto and pct < job.finishPct then
-		local worstName, worstPct = nil, 101
-		for zone in pairs(job.zoneTotal) do
-			local zp = zonePct(job, zone)
-			if zp < worstPct then worstName, worstPct = zone, zp end
-		end
-		toast(player, string.format("Not clean enough yet: %.1f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
-			pct, job.finishPct,
-			worstName and string.format(" Dirtiest zone: %s at %.1f%%.", worstName, worstPct) or ""))
-		return
-	end
-	local tipMult = CONFIG.tipMultFor(pct)
-	local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
-	local jobPay = math.floor(job.pay * pct / 100 * tipMult
-		* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5)
-	-- Pay split (co-op): jobPay is shared; first-job bonus and the
-	-- daily contract stay personal. Default equal; "contribution"
-	-- weights by cells killed (falls back to equal at zero kills).
-	-- Remainder coins go to the owner so shares sum to jobPay exactly.
-	local shares, totalContrib = {}, 0
-	for _, m in ipairs(members) do totalContrib += (job.coopContrib[m] or 0) end
-	local assigned = 0
-	for _, m in ipairs(members) do
-		if #members == 1 then
-			shares[m] = jobPay
-		elseif CONFIG.Coop.PaySplit == "contribution" and totalContrib > 0 then
-			shares[m] = math.floor(jobPay * (job.coopContrib[m] or 0) / totalContrib)
-		else
-			shares[m] = math.floor(jobPay / #members)
-		end
-		assigned += shares[m]
-	end
-	if #members > 1 then shares[job.owner] = (shares[job.owner] or 0) + (jobPay - assigned) end
-	CONFIG.coopFlush(job) -- final strokes land before masks clear
-	for _, m in ipairs(members) do
-		local md = playerData[m]
-		if md then
-			-- Round 2 pacing: first finished job pays a new-hire bonus
-			local firstBonus = md.jobsDone == 0 and 250 or 0
-			local contract = contractFor(md)
-			local contractPay = 0
-			if not contract.done then
-				local met = (contract.kind == 0 and job.tier == "quick")
-					or (contract.kind == 1 and pct >= CONFIG.ContractSpotlessPct)
-					or (contract.kind == 2 and bonusDone)
-				if met then
-					contractPay = contract.reward
-					md.contractDay = CONFIG.dayIndex()
-					md.contractDone = true
-				end
-			end
-			local rankBefore = careerFor(md).rank
-			md.jobsDone += 1
-			local week = CONFIG.weekIndex()
-			-- week+1 = legacy UTC index: keep prog, just normalize
-			if md.weekIdx == week + 1 then md.weekIdx = week end
-			if md.weekIdx ~= week then md.weekIdx, md.weekProg, md.weekDone = week, 0, false end
-			local weeklyPay = 0
-			if not md.weekDone then
-				md.weekProg = (md.weekProg or 0) + 1
-				if md.weekProg >= CONFIG.WeeklyContract.Goal then
-					md.weekDone = true
-					md.weeklyEver = true -- achievement survives week rollover
-					weeklyPay = CONFIG.WeeklyContract.Reward
-				end
-			end
-			md.rankPoints = (md.rankPoints or 0) + (job.tier == "big" and 3 or 1)
-			local pay = math.floor(shares[m] * CONFIG.prestigeMult(md)) + firstBonus + contractPay + weeklyPay
-			md.coins += pay
-			-- round 5 lifetime earnings milestones (goal, not a farm:
-			-- bonuses are ~1-3% of the earnings that unlock them)
-			local earnedBefore = md.totalEarned
-			md.totalEarned += pay
-			for _, ms in ipairs({ { 50000, 1000 }, { 150000, 3000 },
-				{ 400000, 8000 }, { 1000000, 20000 } }) do
-				if earnedBefore < ms[1] and md.totalEarned >= ms[1] then
-					md.coins += ms[2]
-					toast(m, string.format("EARNINGS MILESTONE: %d lifetime coins earned! +%d bonus coins.", ms[1], ms[2]))
-				end
-			end
-			if pct > md.bestPct then md.bestPct = pct end
-			local rankAfter = careerFor(md).rank
-			if rankAfter ~= rankBefore then
-				task.delay(2.5, function()
-					if m.Parent then toast(m, "Rank up! You are now a " .. rankAfter .. ".") end
-				end)
-			end
-			addXP(m, job.pay / 36)
-			md.job = nil
-			md.jobId = nil
-			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
-			saveData(m, false) -- bank pay + clear saved progress immediately
-			R.DirtClear:FireClient(m)
-			teleportPlayer(m, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-			local tipNote = tipMult > 1 and string.format(" (includes %d%% tip for %d%%+ clean!)",
-				math.floor((tipMult - 1) * 100 + 0.5),
-				pct >= CONFIG.TipPct2 and CONFIG.TipPct2 or CONFIG.TipPct1) or ""
-			if bonusDone then
-				tipNote ..= string.format(" Extras bonus earned: +%d%% pay (Extras zone %d%%+)!",
-					math.floor((CONFIG.BonusPayMult - 1) * 100 + 0.5), CONFIG.BonusExtrasPct)
-			end
-			if #members > 1 then
-				tipNote ..= string.format(" Co-op split: your share of %d (%s).",
-					jobPay, CONFIG.Coop.PaySplit)
-			end
-			if firstBonus > 0 then
-				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus -- SHOP at the hub for your first upgrade!"
-			end
-			if contractPay > 0 then
-				tipNote ..= " Crew contract done: +" .. contractPay .. "!"
-			end
-			if weeklyPay > 0 then
-				tipNote ..= " Weekly contract done: +" .. weeklyPay .. "!"
-			end
-			tipNote ..= CONFIG.nextGoalNote(md)
-			if auto then
-				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
-			else
-				toast(m, string.format("%s finished at %.1f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
-			end
-			CONFIG.achCheck(m, md) -- earn toast, delayed past the pay toast
-		end
-	end
-	teardownInstance(job)
-	broadcastState()
-end
-
--- Co-op detach: remove one member without tearing the site down.
--- Owner leaving/disconnecting promotes the partner (site, dirt, log
--- and refill points carry over; progress becomes theirs to save).
--- Returns "promoted" | "left" | nil (was solo / not a member).
-function CONFIG.coopDetach(player) -- on CONFIG: 200-local limit
-	local d = playerData[player]
-	if not d or not d.job then return nil end
-	local job = d.job
-	local members = CONFIG.coopMemberList(job)
-	if #members <= 1 or not CONFIG.coopIsMember(job, player) then return nil end
-	job.members[player] = nil
-	for i = #job.memberList, 1, -1 do
-		if job.memberList[i] == player then table.remove(job.memberList, i) end
-	end
-	-- shared progress now belongs to whoever stays: the leaver must
-	-- not also resume a duplicate copy of the same site later.
-	if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
-	d.job = nil
-	d.jobId = nil
-	if job.owner == player then
-		local newOwner = CONFIG.coopMemberList(job)[1]
-		job.owner = newOwner
-		for _, entry in ipairs(job.refillEntries) do entry.owner = newOwner end
-		if job.truck then job.truck.owner = newOwner end
-		if newOwner then
-			toast(newOwner, player.Name .. " left -- you own this site now. "
-				.. "Progress saves to you; finish or return to hub as usual.")
-		end
-		return "promoted"
-	end
-	if job.owner and playerData[job.owner] then
-		toast(job.owner, player.Name .. " left the co-op site -- solo from here, progress kept.")
-	end
-	return "left"
-end
-
--- LeaveJob: abandon the site, progress saved, return to hub.
--- Co-op partner: just detaches (site stays up for the owner).
--- Co-op owner: partner is promoted, site stays up for them.
-local function leaveJob(player)
-	local d = playerData[player]
-	if not d then return end
-	if truck.byPlayer[player] then
-		toast(player, "Trucks are parked decoration -- refill standing beside one.")
-		return
-	end
-	-- WAVE2 adversarial: rapid leave/take/leave -- second leave in
-	-- 0.8s is ignored (first already saved + tore down + teleported).
-	if os.clock() - (d.lastLeaveAt or -99) < 0.8 then return end
-	d.lastLeaveAt = os.clock()
-	if not d.job then
-		toast(player, "You are already at the hub. Tap TAKE A JOB to pick work!")
-		return
-	end
-	local job = d.job
-	local pct = jobPct(job)
-	local detached = CONFIG.coopDetach(player)
-	if detached then
-		saveData(player, false)
-		R.DirtClear:FireClient(player)
-		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-		toast(player, string.format("Left the co-op site %s at %.1f%% -- your partner keeps the site and its progress.", job.name, pct))
-		broadcastState()
-		return
-	end
-	saveData(player, false) -- snapshots cleaned indices before teardown
-	R.DirtClear:FireClient(player)
-	d.job = nil
-	d.jobId = nil
-	teardownInstance(job)
-	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-	if pct > 0 then
-		toast(player, string.format("Left %s at %.1f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
-	else
-		toast(player, string.format("Left %s - back at the hub.", job.name))
-	end
-	broadcastState()
-end
-leaveJobFn = leaveJob
-R.LeaveJob.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if d and CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to leave
-	leaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it
-end)
-
-
--- DEEP5 worker hire/fire/assign (server-authoritative, persisted)
-function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
-	local d = playerData[player]; if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end
-	d.lastWorkerAt = os.clock()
-	local def
-	for _, w in ipairs(CONFIG.WORKERS) do if w.id == id then def = w end end
-	if not def then toast(player, "That worker does not exist."); return end
-	d.workers = d.workers or {}
-	local cur = d.workers[def.id]
-	if action == "hire" then
-		if cur and cur.hired then toast(player, def.name .. " already works for you."); return end
-		if d.coins < def.cost then
-			toast(player, string.format("Hiring %s costs %d - you have %d.", def.name, def.cost, d.coins)); return
-		end
-		d.coins -= def.cost
-		d.workers[def.id] = { hired = true, role = def.best }
-		-- PW proof round 3: crew now visibly spray dirt on site
-		-- (server models, role behaviour, real cleaning) -- say so,
-		-- and say where they are headed based on current state.
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. %s %s -- %s.",
-			def.name, CONFIG.workerNet(def, def.best), def.best,
-			string.match(def.name, "^%S+") or def.name,
-			CONFIG.WORKER_ROLE_DESC[def.best] or "sprays dirt beside you",
-			d.job and "heading onto your site now" or "they will meet you on your next job site"))
-	elseif action == "fire" then
-		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
-		d.workers[def.id] = nil
-		toast(player, def.name .. " let go" .. (d.job and " and leaves the site" or "")
-			.. ". No refund on the hire fee.")
-	elseif action == "assign" then
-		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
-		local ok = false
-		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
-		if not ok then toast(player, "Pick a crew role from the card."); return end
-		if cur.role == role then
-			-- No-op assign (card re-tap / scripted repeat) must not
-			-- toast + DataStore-write every 0.35s for zero change.
-			toast(player, string.format("%s is already on %s (net +%d/min).",
-				def.name, role, CONFIG.workerNet(def, role)))
-			sendState(player)
-			return
-		end
-		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min) -- %s%s.",
-			def.name, role, CONFIG.workerNet(def, role),
-			CONFIG.WORKER_ROLE_DESC[role] or "sprays dirt beside you",
-			role == def.best and " (best role: +25% pay and spray power)" or ""))
-	else return end
-	saveData(player); sendState(player)
-end
-R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
-	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
-end)
-task.spawn(function() -- worker net, 1/min, ONLY while on a job site
-	-- CREW-A: crew used to earn at the hub forever (AFK farm: all
-	-- three = +139/min idle, inflating totalEarned milestones too).
-	-- PW proof round 3: crew visibly spray dirt on site and clean
-	-- real cells (counted in d._crewCells by the crew system), so
-	-- the minute toast reports coins AND cells -- the net is tied
-	-- to work the player can watch, not a passive drip.
-	while true do
-		task.wait(60)
-		for player, d in pairs(playerData) do
-			local total = 0
-			if d.job then -- at hub: crew is off the clock, earns nothing
-				for _, def in ipairs(CONFIG.WORKERS) do
-					local w = d.workers and d.workers[def.id]
-					if w and w.hired then total += CONFIG.workerNet(def, w.role) end
-				end
-			end
-			local cells = d._crewCells or 0
-			d._crewCells = 0
-			-- PW round 7 anti-farm: net used to pay every minute
-			-- spent standing on a site, forever -- park at
-			-- finish-ready (or with only roof dirt left the crew
-			-- cannot reach) and +139/min dripped with zero work.
-			-- Now a minute pays only while the job is still below
-			-- its clean-enough finish % (crew visibly working it)
-			-- or the crew cleaned cells that minute, and total
-			-- crew net on one job is capped at the job's headline
-			-- pay (ledger on the instance, shared in co-op,
-			-- persisted in savedJob so leave/resume cannot reset
-			-- it). Parking at finish-ready stops the drip; the
-			-- cap bounds every other idle cycle.
-			if total > 0 and d.job
-				and (cells > 0 or jobPct(d.job) < d.job.finishPct) then
-				local job = d.job
-				local room = math.max(0, job.pay - (job.crewNetPaid or 0))
-				local pay = math.min(total, room)
-				if pay > 0 then
-					job.crewNetPaid = (job.crewNetPaid or 0) + pay
-					d.coins += pay
-					d.totalEarned = (d.totalEarned or 0) + pay
-					local crewMsg = cells > 0
-						and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", pay, cells)
-						or string.format("Crew earned +%d on site (after wages).", pay)
-					toast(player, crewMsg .. (
-						pay < total and string.format(
-							" Crew net capped at this job's %d-coin pay -- finish it for the job pay.", job.pay) or ""))
-					if CONFIG.achCheck then CONFIG.achCheck(player, d) end
-					saveData(player, false) -- coalesced; bounds crash loss to this minute
-					sendState(player)
-				elseif not job.crewCapToasted then
-					job.crewCapToasted = true
-					toast(player, (cells > 0
-						and string.format("Crew cleaned %d dirt cells. ", cells) or "")
-						.. string.format(
-							"Crew net is capped at this job's %d-coin pay -- finish it for the job pay.",
-							job.pay))
-				end
-			end
-		end
-	end
-end)
-
-R.Prestige.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if not CONFIG.prestigeEnabled() then toastThrottled(player, "prestigeoff", "Prestige is off on this server.", 6) return end
-	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
-	d.lastPrestigeAt = os.clock()
-	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
-	if truck.byPlayer[player] then toast(player, "Trucks are parked decoration.") return end
-	if (d.prestige or 0) >= CONFIG.prestigeMaxCount() then
-		toast(player, string.format("Prestige maxed at %d (+%d%% job pay) -- no reset needed, keep washing!",
-			d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
-		return
-	end
-	if d.level < CONFIG.Prestige.MinLevel then
-		toast(player, "Prestige needs level " .. CONFIG.Prestige.MinLevel .. " (you are " .. d.level .. ").")
-		return
-	end
-	d.prestige = (d.prestige or 0) + 1
-	d.level, d.xp = 1, 0
-	toast(player, string.format("PRESTIGE %d! Level reset to 1 (level-gated jobs re-lock until you re-level), job pay +%d%% forever. Gear, coins and crew kept.%s",
-		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5),
-		d.savedJob and " Your saved job progress is kept, but retaking it needs its level again." or ""))
-	saveData(player, false)
-	sendState(player)
-end)
-
----------------------------------------------------------------- CO-OP INVITES (round 7 picker)
--- Owner on site picks from the roster (StateUpdate.coop.roster);
--- CoopInvite(name) is server-validated: self / on-a-job / pending /
--- decline-cooldown / level-gate / full-crew all reject with a reason.
--- No name = first eligible hub player (legacy fallback, UI sends names).
-R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if not CONFIG.coopEnabled() then
-		toastThrottled(player, "coopoff", "Co-op is not enabled on this server yet -- sites are private solo.", 6)
-		return
-	end
-	if os.clock() - (d.lastCoopInviteAt or -99) < CONFIG.Coop.InviteCooldown then
-		toastThrottled(player, "coopspam", "Give invites a moment -- one every "
-			.. CONFIG.Coop.InviteCooldown .. "s.", 3)
-		return
-	end
-	d.lastCoopInviteAt = os.clock()
-	if not d.job or d.job.owner ~= player then
-		toast(player, "Take a job first -- the site owner invites a partner onto their site.")
-		return
-	end
-	local job = d.job
-	if #CONFIG.coopMemberList(job) >= CONFIG.Coop.MaxMembers then
-		toast(player, "This site already has a full crew (" .. CONFIG.Coop.MaxMembers .. ").")
-		sendState(player)
-		return
-	end
-	if targetName ~= nil and type(targetName) ~= "string" then
-		toast(player, "Pick a player from the co-op list.")
-		return
-	end
-	if type(targetName) == "string" and #targetName > 64 then
-		toast(player, "That player name is too long -- pick from the co-op list.")
-		return
-	end
-	if targetName == player.Name then
-		toast(player, "You can't invite yourself -- pick someone at the hub.")
-		return
-	end
-	local target = nil
-	for _, p in ipairs(Players:GetPlayers()) do
-		local pd = playerData[p]
-		if p ~= player and pd then
-			if type(targetName) == "string" and targetName ~= "" then
-				if p.Name == targetName then target = p break end
-			elseif not pd.job and not (pd.coopInvite and pd.coopInvite.expires > os.clock())
-				and not (pd.coopDeclined and (pd.coopDeclined[player] or 0) > os.clock())
-				and pd.level >= job.level then
-				target = p break
-			end
-		end
-	end
-	if not target then
-		toast(player, type(targetName) == "string" and targetName ~= ""
-			and (string.sub(targetName, 1, 24) .. " is not in this server.")
-			or "No one eligible is waiting at the hub right now.")
-		sendState(player)
-		return
-	end
-	local td = playerData[target]
-	if td.job then
-		toast(player, target.Name .. " is already on a job -- they need to be at the hub.")
-		sendState(player)
-		return
-	end
-	if td.coopInvite and td.coopInvite.expires > os.clock() then
-		toast(player, target.Name .. " already has a co-op invite pending -- give them a moment.")
-		sendState(player)
-		return
-	end
-	if td.coopDeclined and (td.coopDeclined[player] or 0) > os.clock() then
-		toast(player, target.Name .. " declined recently -- try again in "
-			.. math.ceil(td.coopDeclined[player] - os.clock()) .. "s.")
-		sendState(player)
-		return
-	end
-	if td.level < job.level then
-		toast(player, target.Name .. " needs level " .. job.level .. " for " .. job.name .. ".")
-		sendState(player)
-		return
-	end
-	td.coopInvite = { from = player, job = job,
-		expires = os.clock() + CONFIG.Coop.InviteExpireSeconds }
-	toast(player, "Co-op invite sent to " .. target.Name .. " for " .. job.name .. ".")
-	toast(target, player.Name .. " invites you to co-op " .. job.name
-		.. " -- ACCEPT or DECLINE in the popup within " .. CONFIG.Coop.InviteExpireSeconds
-		.. "s. Pay splits " .. CONFIG.Coop.PaySplit .. ".")
-	sendState(target)
-	sendState(player)
-end)
-
-R.CoopRespond.OnServerEvent:Connect(function(player, accept)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if type(accept) ~= "boolean" then return end -- garbage must not read as a decline + cooldown
-	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
-	d.lastCoopRespondAt = os.clock()
-	local inv = d.coopInvite
-	-- round 5 adversarial: accepting while driving the hub truck
-	-- used to force-exit + teleport mid-drive, abandoning the truck
-	-- rolling in the street. Block and keep the invite alive.
-	if accept == true and truck.byPlayer[player] then
-		toast(player, "Trucks are parked decoration -- tap ACCEPT CO-OP again, invite kept.")
-		sendState(player)
-		return
-	end
-	d.coopInvite = nil
-	if not CONFIG.coopEnabled() or not inv or inv.expires <= os.clock() then
-		toast(player, "That co-op invite expired -- ask for a fresh one.")
-		if inv and inv.from and playerData[inv.from] then sendState(inv.from) end
-		sendState(player)
-		return
-	end
-	local job = inv.job
-	if accept ~= true then
-		-- round 7 decline cooldown: this inviter waits before re-asking
-		d.coopDeclined = d.coopDeclined or {}
-		d.coopDeclined[inv.from] = os.clock() + CONFIG.Coop.DeclineCooldown
-		toast(player, "Declined. " .. inv.from.Name .. " can ask again in "
-			.. CONFIG.Coop.DeclineCooldown .. "s.")
-		if inv.from and playerData[inv.from] then
-			toast(inv.from, player.Name .. " declined the co-op invite (ask again in "
-				.. CONFIG.Coop.DeclineCooldown .. "s).")
-			sendState(inv.from)
-		end
-		sendState(player)
-		return
-	end
-	if d.job or job.tornDown or not CONFIG.coopIsMember(job, inv.from)
-		or #CONFIG.coopMemberList(job) >= CONFIG.Coop.MaxMembers then
-		toast(player, "That co-op site is no longer open -- tap TAKE A JOB instead.")
-		sendState(player)
-		return
-	end
-	-- join: shared dirt/log, own tank/nozzle/gear, snapshot+log masks
-	job.members[player] = true
-	table.insert(job.memberList, player)
-	job.coopContrib[player] = job.coopContrib[player] or 0
-	d.job = job
-	d.jobId = job.id
-	d.tank = tankMax(d) -- arrive ready (see TakeJob)
-	d.saveBucket = math.floor(jobPct(job) / 5)
-	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
-	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
-	toast(player, string.format("Joined %s's site: %s at %.1f%% clean. Spray together -- pay splits %s!%s",
-		inv.from.Name, job.name, jobPct(job), CONFIG.Coop.PaySplit,
-		-- finishing/leaving this shared site clears a saved slot
-		-- for the same job (anti double-pay); say so up front
-		-- instead of silently eating their solo progress.
-		(d.savedJob and d.savedJob.jobId == job.id)
-			and " Note: your own saved progress on this job is replaced by this shared site." or ""))
-	toast(inv.from, player.Name .. " joined your site -- co-op " .. job.name .. "!")
-	broadcastState()
-end)
-
-
--- ROUND 7 leave-crew button: same detach/promote path as LeaveJob,
--- but only meaningful in a crew of 2+ (solo gets a clear toast).
-R.CoopLeave.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end -- load race: defaults are in no crew
-	if os.clock() - (d.lastCoopLeaveAt or -99) < 0.8 then return end
-	d.lastCoopLeaveAt = os.clock()
-	if not CONFIG.coopEnabled() or not d.job
-		or #CONFIG.coopMemberList(d.job) <= 1 then
-		toast(player, "You're not in a co-op crew right now.")
-		return
-	end
-	leaveJob(player) -- partner detaches; owner leaving promotes partner
-end)
-
--- Apply saved cleaned indices to the fresh private site. Exact %:
--- dirt starts untouched, so counts decrement once per saved index.
-local function applySavedProgress(player, job)
-	local d = playerData[player]
-	local saved = d and d.savedJob
-	if not saved or saved.jobId ~= job.id then return false end
-	for _, idx in ipairs(saved.cleaned) do
-		local patch = job.dirt[idx]
-		if patch and patch.hp > 0 then
-			patch.hp = 0
-			patch.foamUntil = 0
-			job.dirtLeft -= 1
-			job.zoneLeft[patch.zone] = (job.zoneLeft[patch.zone] or 1) - 1
-			updatePatchVisual(patch)
-		end
-	end
-	job.crewNetPaid = saved.crewNetPaid or 0
-	-- Cap already reached before leaving: do not re-toast it as
-	-- new news on the first crew minute after resume.
-	job.crewCapToasted = job.crewNetPaid >= job.pay
-	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
-	-- zones already checked off in the saved progress must not
-	-- re-toast as newly done on the first spray after resume
-	job.zoneDoneAnnounced = job.zoneDoneAnnounced or {}
-	for zone in pairs(job.zoneTotal) do
-		if zonePct(job, zone) >= CONFIG.ZoneDonePct then
-			job.zoneDoneAnnounced[zone] = true
-		end
-	end
-	if CONFIG.coopEnabled() then CONFIG.coopCheckpoint(job) end -- snapshot = resumed state
-	d.saveBucket = math.floor(jobPct(job) / 5)
-	if job.dirtLeft <= 0 then
-		finishJob(player, true) -- saved set completed the property: pay out
-	end
-	return true
-end
-
--- On join do NOT teleport or auto-claim: the player stays at the hub
--- and the saved job waits in TAKE A JOB (savedPct) until TakeJob
--- rebuilds their private site and applies the cleaned indices.
-local function notifySavedJob(player)
-	local d = playerData[player]
-	if not d or d.job or not d.savedJob then return end
-	local template = jobs[d.savedJob.jobId]
-	if not template then return end
-	local pct = template.dirtTotal > 0
-		and math.floor(#d.savedJob.cleaned / template.dirtTotal * 1000) / 10 or 0
-	task.delay(2, function()
-		if player.Parent and playerData[player] == d and not d.job then
-			toast(player, string.format("Saved job waiting: %s at %.1f%% - retake it in TAKE A JOB to resume your site.", template.name, pct))
-		end
-	end)
-end
-
-R.TakeJob.OnServerEvent:Connect(function(player, jobId)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if truck.byPlayer[player] then
-		toast(player, "Trucks are parked decoration -- TAKE A JOB when ready.")
-		return
-	end
-	-- Double-click spam guard, scoped: only a successful take / a
-	-- send-back starts the cooldown. A failed attempt (unknown job,
-	-- level gate) must never block the next legitimate click.
-	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
-	if d.job then
-		-- Send-back flood guard: DirtInit carries the cleaned-cell
-		-- list and broadcastState rebuilds every player's payload,
-		-- so scripted TakeJob taps every 1.5s were a bandwidth/CPU
-		-- lever. Full refresh at most every 10s; repeat taps still
-		-- teleport (masks from the take are already on the client).
-		local fullRefresh = os.clock() - d.lastTakeAt >= 10
-		d.lastTakeAt = os.clock()
-		-- never a silent/stranding no-op: send them back to their site
-		toast(player, "You're already on " .. d.job.name
-			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
-		if fullRefresh then sendDirtInit(player, d.job) end
-		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
-		if fullRefresh then broadcastState() else sendState(player) end
-		return
-	end
-	local template = type(jobId) == "string" and jobs[jobId] or nil
-	if not template then
-		toastThrottled(player, "badjob",
-			"That job isn't listed anymore -- pick another in TAKE A JOB.", 4)
-		return
-	end
-	if d.level < template.level then
-		toastThrottled(player, "joblevel", string.format(
-			"%s needs level %d (you are %d). Finish quick jobs to level up.",
-			template.name, template.level, d.level), 4)
-		return
-	end
-	-- WAVE4 concurrency guard: BIG sites are the part-count driver
-	-- (streaming off), so they cap + queue; QUICK always builds.
-	-- PW proof round 5 fairness: the gate used to check ONLY the
-	-- active count, so a spot RESERVED for the head waiter (toast:
-	-- "Spot held 2 minutes") could be sniped by any newcomer who
-	-- clicked BIG first -- the holder then re-queued and lost the
-	-- promised spot. Held spots and eligible waiters ahead of the
-	-- clicker now count against the cap; the holder themselves
-	-- (and only they) may build into their held spot. A lapsed
-	-- waiter never blocks anyone until they tap BIG again (this
-	-- click clears their own lapse: they are here and ready).
-	if template.tier == "big" then
-		local myPos = CONFIG.bigQueue.pos(player)
-		local mine = myPos and CONFIG.bigQueue[myPos] or nil
-		if mine then mine.lapsed = nil end
-		local blockers = 0
-		for i, q in ipairs(CONFIG.bigQueue) do
-			local qd = playerData[q.player]
-			if q.player ~= player and qd and not qd.job and not q.lapsed
-				and (q.notifiedAt or not myPos or i < myPos) then
-				blockers += 1 -- held spot, or eligible waiter ahead in line
-			end
-		end
-		local heldForMe = mine ~= nil and mine.notifiedAt ~= nil
-		-- a hold bypasses other waiters, never the active-site cap
-		if CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
-			or (not heldForMe
-				and CONFIG.bigQueue.active() + blockers >= CONFIG.bigQueue.cap()) then
-			local pos = myPos
-			if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
-			else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
-			-- Repeat queue taps update the entry above but must not
-			-- toast + broadcastState (all payloads) per click.
-			if os.clock() - (d.lastQueueToastAt or -99) < 2 then return end
-			d.lastQueueToastAt = os.clock()
-			toast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
-				and string.format(
-					"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
-					.. "QUICK jobs are still open, and we'll toast you the moment a BIG spot opens.",
-					CONFIG.bigQueue.active(), CONFIG.bigQueue.cap(), pos, template.name)
-				or string.format(
-					"The next BIG PROJECT spot is held for the player ahead of you -- you're #%d in line for %s. "
-					.. "QUICK jobs are still open, and we'll toast you the moment your spot opens.",
-					pos, template.name))
-			CONFIG.notifyBigQueue() -- offer any open spot to the head waiter now, not in 5s
-			broadcastState()
-			return
-		end
-	end
-	toast(player, "Building your private site for " .. template.name .. "...")
-	-- Build + VERIFY before teleporting (same fix class as Painting
-	-- 2026-12-31): a build error used to escape the handler, leaving a
-	-- partial folder, swapped world/OFF globals, and no house. Retry
-	-- once in a fresh slot; only a verified site receives the player.
-	local job = nil
-	for attempt = 1, 2 do
-		local slot = allocSlot()
-		if not slot then
-			toast(player, "All job sites are busy right now - hang out at the hub and try again in a minute.")
-			return
-		end
-		local partsSnapshot, refillSnapshot = partCount, #refillPoints
-		local npcSnapshot, homeSnapshot = #npcs, #siteHomeowners
-		local foldersBefore = {}
-		for _, c in ipairs(worldRoot:GetChildren()) do foldersBefore[c] = true end
-		local ok, built = pcall(buildSiteInstance, player, template, slot)
-		if ok and built and (built.partCountSite or 0) >= 300
-			and (built.dirtTotal or 0) > 0 and built.entryPos then
-			job = built
-			break
-		end
-		warn("site build failed", template.id, "attempt", attempt, built)
-		-- restore every global/registry the partial build may have touched
-		world = worldRoot
-		currentSiteOwner = nil
-		setOff(0, 0)
-		for _, c in ipairs(worldRoot:GetChildren()) do
-			if not foldersBefore[c] then c:Destroy() end
-		end
-		for i = #refillPoints, refillSnapshot + 1, -1 do table.remove(refillPoints, i) end
-		-- round 4: unregister any driveable truck the partial build made
-		for i = #truck.list, 1, -1 do
-			local entry = truck.list[i]
-			if entry ~= truck.hub and entry.model
-				and not entry.model:IsDescendantOf(worldRoot) then
-				truck.unregister(entry)
-			end
-		end
-		for i = #npcs, npcSnapshot + 1, -1 do table.remove(npcs, i) end
-		for i = #siteHomeowners, homeSnapshot + 1, -1 do table.remove(siteHomeowners, i) end
-		if ok and built then teardownInstance(built) end
-		partCount = partsSnapshot
-		if attempt == 1 then
-			toast(player, "That site hit a snag building -- rebuilding it for you...")
-		else
-			toast(player, "ERROR: " .. template.name .. " failed to build twice. "
-				.. "You are still at the hub -- pick another job or try again.")
-			return
-		end
-	end
-	d.job = job
-	d.jobId = job.id
-	-- PW proof round 6: arrive ready. Finishing/leaving on an empty
-	-- tank then retaking (or resuming) used to land the player on
-	-- site unable to spray until they found a refill -- the first
-	-- spray of the job read as broken. Refill at the hub is free
-	-- anyway; the crew rigs a full tank before sending you out.
-	d.tank = tankMax(d)
-	-- PW-SERVER queue lifecycle: taking a BIG job consumes the queue
-	-- entry (a stale entry used to re-toast "spot opened" after the
-	-- job they queued for was already done); taking a QUICK job
-	-- keeps the place but releases any held-spot reservation.
-	do
-		local qpos = CONFIG.bigQueue.pos(player)
-		if qpos then
-			if job.tier == "big" then table.remove(CONFIG.bigQueue, qpos)
-			else CONFIG.bigQueue[qpos].notifiedAt = nil end
-		end
-	end
-	d.lastTakeAt = os.clock()
-	d.saveBucket = 0
-	job.bonusAnnounced = false
-	local resumed = false
-	if d.savedJob and d.savedJob.jobId == job.id then
-		resumed = applySavedProgress(player, job)
-		if d.job ~= job then return end -- auto-finished at 100%, already back at hub
-	end
-	sendDirtInit(player, job) -- client builds dirt masks while arriving
-	teleportPlayer(player, job.entryPos, job.lookPos)
-	task.delay(0.8, function()
-		if d.job ~= job then return end
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and (root.Position - job.entryPos).Magnitude > 80 then
-			teleportPlayer(player, job.entryPos, job.lookPos)
-			toast(player, "Sending you back to your site -- " .. job.name .. " is built and waiting.")
-		end
-	end)
-	if resumed then
-		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - tank full, your private site is ready.",
-			job.name, jobPct(job), job.finishPct))
-	else
-		if d.savedJob then
-			toast(player, string.format("Heads up: your saved progress on %s will be replaced once you start cleaning %s.",
-				jobs[d.savedJob.jobId].name, job.name))
-		end
-		local zoneNames = {}
-		for _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end
-		-- PW proof round 3: Maple House is Lv1, so a brand-new
-		-- player can take a ~36-min whole property as job 1 with
-		-- nothing saying it is the long one. Warn in the same
-		-- toast (state-aware: only before their first finish),
-		-- and name the save/leave escape so it never feels like
-		-- a trap.
-		local longNote = (job.tier == "big" and d.jobsDone == 0)
-			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
-			or ""
-		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
-			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
-			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
-			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
-			.. " Tank full; refill free at the parked truck / hydrant. Follow the trail arrows to the nearest dirt."
-			.. longNote)
-	end
-	broadcastState()
-end)
-
-R.FinishJob.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to finish
-	-- WAVE2 adversarial: finish/leave spam can't double-pay or
-	-- double-teardown (job nils on first success; this also stops
-	-- toast flooding from a held/spammed FINISH button).
-	if os.clock() - (d.lastFinishAt or -99) < 0.8 then return end
-	d.lastFinishAt = os.clock()
-	if not d.job then
-		toast(player, "You have no active job. Tap TAKE A JOB to pick one!")
-		return
-	end
-	finishJob(player, false)
-end)
-
----------------------------------------------------------------- SHOP
-R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if truck.byPlayer[player] then
-		toast(player, "Trucks are parked decoration -- the shop is at the hub.")
-		return
-	end
-	if type(id) ~= "string" then
-		toastThrottled(player, "badbuy", "That item isn't in the shop catalogue.", 4)
-		return
-	end
-	-- spam-click guard: a double-click must not buy two tiers by accident
-	if os.clock() - d.lastBuyAt < 0.4 then return end
-	d.lastBuyAt = os.clock()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root or (root.Position - CONFIG.ShopPos).Magnitude > CONFIG.ShopBuyRadius then
-		toast(player, d.job and "Shop is back at the hub -- finish or RETURN TO HUB to buy. Your site progress saves." or "Visit the Pressure Pro Shop at the hub (north side o
+			-- Self-heal: a player in Players w

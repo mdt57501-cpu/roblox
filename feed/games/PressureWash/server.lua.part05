@@ -1,4 +1,707 @@
-ck on the pad front
+etlights, hydrants (refill), parked cars, mailboxes, signs
+	for _, x in ipairs({ -140, -70, 35, 105 }) do -- spaced along the wide main street
+		makeStreetlight(hub, x, -21, 1)
+		makeStreetlight(hub, x + 35, 21, -1)
+	end
+	for _, hp in ipairs({ { -56, -24 }, { 64, 24 } }) do -- refill hydrants on the sidewalks
+		makeHydrant(hub, hp[1], hp[2])
+		table.insert(refillPoints, { pos = Vector3.new(hp[1], 2, hp[2]), on = true })
+	end
+	-- pw-fix4 declutter (Bobby: overlapping BEFORE/AFTER / NOZZLE
+	-- RAINBOW / TANKS / FOAM LAB / WASH CREW signs, mini toy trucks,
+	-- clutter): market stalls + Deep3/5/6/7 sign/prop waves OFF.
+	-- Kept: shop, plaza, wash bay (in buildSpawnDensity, thinned
+	-- to aprons+wash bay), parking + full-size decorative truck,
+	-- paths, HubDetailWave spaced landscaping, facade articulation.
+	-- One sign per building; spawn view clear. Builders stay defined
+	-- (dead code) so re-enabling is one line if Bobby asks.
+	-- hub-compact: HubDetailWave OFF (planter/bench/skyline clutter)
+	-- hub-compact: HubFacadeWave OFF (extra signs/planters)
+	CONFIG.buildSpawnDensity(hub) -- thinned pw-fix4: paved aprons + wash bay + skyline ground only
+	CONFIG.buildSpawnVista(hub) -- Crew 1: avenue trees, flower beds, plaza paving, lawn tone
+	-- power poles along the north sidewalk + sagging wire spans
+	local poleXs = { -108, -54, 54, 108 } -- set back on the north lawn (z=-27), clear of avenues
+	for pi, x in ipairs(poleXs) do
+		P(hub, Vector3.new(24, 0.8, 0.8), CFrame.new(x, 12, -27) * CFrame.Angles(0, 0, math.rad(90)),
+			C.woodDark, Enum.Material.Wood, { name = "PowerPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		box(hub, x, 22.4, -27, 0.55, 0.55, 7.5, C.woodDark, Enum.Material.Wood, 0, { name = "Crossarm", shadow = true })
+		for _, iz in ipairs({ -30.2, -27, -23.8 }) do
+			P(hub, Vector3.new(0.55, 0.5, 0.5), CFrame.new(x, 22.95, iz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(120, 150, 160), Enum.Material.Glass,
+				{ name = "Insulator", shape = Enum.PartType.Cylinder, query = false })
+		end
+		if pi % 3 == 1 then
+			P(hub, Vector3.new(3.6, 2.3, 2.3), CFrame.new(x + 1.9, 19.5, -27) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(96, 104, 110), Enum.Material.Metal,
+				{ name = "Transformer", shape = Enum.PartType.Cylinder, shadow = true })
+		end
+		if pi > 1 then
+			local x0 = poleXs[pi - 1]
+			if x - x0 <= 60 then
+				for _, wz in ipairs({ -30.2, -27, -23.8 }) do
+					for seg = 0, 2 do
+						local t0, t1 = seg / 3, (seg + 1) / 3
+						local sag = function(t) return 23.2 - math.sin(t * math.pi) * 1.9 end
+						local ax, ay = x0 + (x - x0) * t0, sag(t0)
+						local bx, by = x0 + (x - x0) * t1, sag(t1)
+						local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+						P(hub, Vector3.new(len, 0.09, 0.09),
+							CFrame.new((ax + bx) / 2, (ay + by) / 2, wz)
+								* CFrame.Angles(0, 0, math.atan2(by - ay, bx - ax)),
+							Color3.fromRGB(24, 24, 28), Enum.Material.SmoothPlastic,
+							{ name = "PowerWire", shape = Enum.PartType.Cylinder, query = false })
+					end
+				end
+			end
+		end
+	end
+	-- Spawn foreground DECLUTTERED (Jan 2): entry slabs, flower beds,
+	-- streetlights and lantern posts that crowded spawn are GONE.
+	-- Only flat walk-over medallion rings + brass guide discs remain,
+	-- in a straight line down the promenade toward the shop.
+	do
+		local entry = model(hub, "EntryWalk")
+		for _, ring in ipairs({ { 11, Color3.fromRGB(196, 188, 172) },
+			{ 8.4, Color3.fromRGB(120, 140, 128) }, { 5.6, Color3.fromRGB(212, 172, 84) } }) do
+			P(entry, Vector3.new(0.14, ring[1], ring[1]),
+				CFrame.new(0, 0.3, 58) * CFrame.Angles(0, 0, math.rad(90)),
+				ring[2], Enum.Material.Concrete,
+				{ name = "SpawnMedallion", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 0, 6 do
+			P(entry, Vector3.new(0.14, 1.25, 1.25),
+				CFrame.new(3.4, 0.56, 50 - i * 7) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+				{ name = "GuideDisc", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+		end
+	end
+	-- Benches set well back from spawn (30+ studs), flanking the plaza
+	for _, b in ipairs({ { -30, 64 }, { 30, 64 } }) do
+		box(hub, b[1], 1.5, b[2], 8, 0.4, 2.2, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "EntryBench", collide = true, shadow = true, tex = "wood", texFaces = "Top,Back" })
+		box(hub, b[1], 2.9, b[2] + 1.1, 8, 1.6, 0.35, C.wood, Enum.Material.WoodPlanks, 0,
+			{ query = false })
+		for _, sx in ipairs({ -1, 1 }) do
+			box(hub, b[1] + sx * 3.4, 0.7, b[2], 0.5, 1.4, 1.8, C.black,
+				Enum.Material.Metal, 0, { collide = true })
+		end
+	end
+	-- Spawn midground DECLUTTERED (Jan 2): puddles, hose reel, crates,
+	-- bucket and drain grates that littered the first view are GONE.
+	-- Two framing trees at 58+ studs and open lawn either side of the
+	-- promenade; wash bay (east) and shop (north) are the landmarks.
+	do
+		local fg = model(hub, "SpawnForeground")
+		makeTree(fg, 62, 30, 1.1, false)
+		makeTree(fg, -62, 28, 1.2, false)
+	end
+	-- hub interactables (owner=nil prompts): shop / truck yard.
+	-- No physical job board (Bobby 2027-01-01): TAKE A JOB tab only.
+	addPrompt(promptAnchor(hub, 0, 3, -12, "ShopPrompt"),
+		"Open shop", "Upgrades", function(player)
+			R.OpenPanel:FireClient(player, "shop")
+		end, 0.45)
+	-- trees / bushes / fences / perimeter hedge (keeps players on the slab)
+	for _, t in ipairs({ { -158, -128 }, { 158, -84 }, { -158, 128 }, { 158, 128 },
+		{ -84, -128 }, { 84, 137 }, { -158, 0 }, { 158, 44 }, { -84, 84 }, { 40, -128 },
+		{ -44, -128 }, { 44, 137 } }) do -- spaced perimeter trees, none in the centre
+		makeTree(hub, t[1], t[2], rng:NextNumber(1.1, 1.55), rng:NextNumber() < 0.35)
+	end
+	for _, b in ipairs({ { -150, 64 }, { 150, -44 }, { -60, 137 }, { 52, -128 } }) do
+		makeBush(hub, b[1], b[2], 1.2, true)
+	end
+	hedgeRun(hub, -174, -144, 174, -144, 6.5)
+	hedgeRun(hub, -174, 144, 174, 144, 6.5)
+	hedgeRun(hub, -174, -144, -174, 144, 6.5)
+	hedgeRun(hub, 174, -144, 174, 144, 6.5)
+	-- distant hills + clouds (fog silhouettes around the hub)
+	for _, hill in ipairs({ { -520, -520, 420, 90 }, { 0, -580, 520, 110 }, { 520, -520, 420, 90 },
+		{ -520, 520, 460, 100 }, { 100, 580, 540, 115 }, { 560, 500, 420, 90 },
+		{ -720, 0, 420, 100 }, { 720, 0, 420, 100 } }) do
+		P(hub, Vector3.new(hill[3], hill[4], hill[3] * 0.8), CFrame.new(hill[1], -hill[4] * 0.32, hill[2]),
+			Color3.fromRGB(92, 150, 84), Enum.Material.Grass, { name = "Hill", shape = Enum.PartType.Ball, query = false })
+	end
+	for _ = 1, 8 do -- WAVE5: puffier 5-ball clusters (was 3 flat discs)
+		local cx, cy, cz = rng:NextNumber(-420, 420), rng:NextNumber(110, 160), rng:NextNumber(-340, 340)
+		for i = 0, 4 do
+			local lift = (i == 2) and rng:NextNumber(4, 8) or rng:NextNumber(-2, 3)
+			P(hub, Vector3.new(rng:NextNumber(24, 42), rng:NextNumber(13, 20), rng:NextNumber(18, 30)),
+				CFrame.new(cx + i * 17 - 34, cy + lift, cz + rng:NextNumber(-9, 9)),
+				Color3.fromRGB(252, 252, 255), Enum.Material.SmoothPlastic,
+				{ name = "Cloud", shape = Enum.PartType.Ball, transp = 0.22, query = false })
+		end
+	end
+	world = prevWorld
+end
+
+-- Mansion house + portico + fountain + mailbox (template-local coords;
+-- grounds are buildMansionGrounds). Extracted from the v5 town builder.
+local function buildMansionHouse(parent)
+	makeHouse(parent, 150, 60, 180, { name = "Mansion", w = 40, d = 30, h = 20, roofH = 9, garage = true, porch = true,
+		wall = Color3.fromRGB(242, 238, 228), roof = Color3.fromRGB(52, 56, 72), style = "brick",
+		door = Color3.fromRGB(30, 30, 36), shutter = Color3.fromRGB(30, 34, 44), driveLen = 26, walkLen = 26 })
+	for _, px in ipairs({ 136, 146, 156, 166 }) do
+		P(parent, Vector3.new(1.4, 15, 1.4), CFrame.new(px, 8.5, 41.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.trim, Enum.Material.Marble, { name = "Column", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		box(parent, px, 16.4, 41.5, 2.2, 0.8, 2.2, C.trim, Enum.Material.Marble)
+	end
+	box(parent, 151, 17.2, 41.5, 38, 1.0, 3.4, C.trim, Enum.Material.Marble, 0, { name = "Portico", shadow = true })
+	P(parent, Vector3.new(1.6, 13, 13), CFrame.new(151, 0.8, 29) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(parent, Vector3.new(0.5, 11.4, 11.4), CFrame.new(151, 1.5, 29) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(96, 150, 186), Enum.Material.Glass, { name = "FountainWater", shape = Enum.PartType.Cylinder, transp = 0.3 })
+	P(parent, Vector3.new(1.1, 4.6, 1.1), CFrame.new(151, 3.6, 29) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true })
+	P(parent, Vector3.new(2.6, 2.6, 2.6), CFrame.new(151, 6.4, 29), Color3.fromRGB(170, 220, 250), Enum.Material.Glass,
+		{ name = "FountainSpray", shape = Enum.PartType.Ball, transp = 0.45, query = false })
+	makeMailbox(parent, 166, 20, 180)
+end
+
+-- Each hub-build step is pcall'd: a build error here must never kill
+-- the chunk before JOIN/LEAVE connects initPlayer -- that orphaned
+-- every join (Remotes existed, client bound, no state ever sent,
+-- JOBS stuck on "Waiting for server..."). Partial hub + playable
+-- jobs beats a dead server; the warn names the failed step.
+for _, step in ipairs({
+	{ "buildHub", buildHub },
+	{ "setupLighting", setupLighting },
+	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, -84, -64) end }, -- Jan 2: set back NW, out of spawn view
+	{ "buildWorkLight plaza", function() CONFIG.buildWorkLight(worldRoot, 32, 86, 180) end },
+	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 16, -16, 0) end },
+	{ "applySeasonal", function() CONFIG.applySeasonal() end }, -- round 7: OFF default
+	{ "pollEnv", function() CONFIG.pollEnv(0) end }, -- round 8: OFF = base lighting
+}) do
+	local ok, err = pcall(step[2])
+	if not ok then warn("[join-fix] hub build step " .. step[1] .. " failed (continuing so joins/state still work): " .. tostring(err)) end
+end
+---------------------------------------------------------------- QUICK-JOB SET PIECES (v4.1)
+-- ALL quick-tier geometry lives in this one section and only builds when
+-- CONFIG.EnabledTiers.quick is true (see CONFIG for tier removal). The
+-- quick JOB_DEFS at the end of JOB_DEFS describe dirt on this geometry
+-- (plus a few pre-existing props: yellow coupe + driveway, deco fence,
+-- mailbox, hoop). Removing the quick tier = flip the flag; this whole
+-- section then never runs and the map is exactly v4 again.
+-- Every prompt goes through addPrompt/makeMovable, which distance-validate
+-- the triggering player server-side (HRP within 16 studs).
+
+-- Swing gate: hinge at (hx, hz), gate extends `len` studs toward
+-- (dirX, dirZ) (axis-aligned unit). Boards at the given heights.
+local function makeSwingGate(parent, hx, hz, len, dirX, dirZ, color, boardYs, objectText, toastText)
+	local parts, offsets = {}, {}
+	local hingeCF = CFrame.new(hx + OFF.x, 0, hz + OFF.z) -- gate parts build offset via P
+	local alongX = dirX ~= 0
+	for _, by in ipairs(boardYs) do
+		local cx, cz = hx + dirX * len / 2, hz + dirZ * len / 2
+		local p = box(parent, cx, by, cz, alongX and len or 0.32, 0.85, alongX and 0.32 or len,
+			color, Enum.Material.WoodPlanks, 0, { name = "QuickGateBoard", collide = true, shadow = true })
+		table.insert(parts, p)
+		table.insert(offsets, CFrame.new(dirX * len / 2, by, dirZ * len / 2))
+	end
+	-- diagonal brace + latch at the free end
+	local bx, bz = hx + dirX * len / 2, hz + dirZ * len / 2
+	local brace = box(parent, bx, boardYs[2] or 2, bz, alongX and len * 0.95 or 0.2, 0.6, alongX and 0.2 or len * 0.95,
+		C.woodDark, Enum.Material.Wood, 0, { name = "QuickGateBrace", collide = true })
+	local braceCF = CFrame.new(dirX * len / 2, boardYs[2] or 2, dirZ * len / 2)
+		* (alongX and CFrame.Angles(0, 0, math.rad(24)) or CFrame.Angles(math.rad(24), 0, 0))
+	brace.CFrame = hingeCF * braceCF
+	table.insert(parts, brace)
+	table.insert(offsets, braceCF)
+	local latch = box(parent, hx + dirX * (len - 0.4), (boardYs[2] or 2) + 0.6, hz + dirZ * (len - 0.4),
+		0.5, 0.35, 0.5, C.black, Enum.Material.Metal, 0, { name = "QuickGateLatch" })
+	table.insert(parts, latch)
+	table.insert(offsets, CFrame.new(dirX * (len - 0.4), (boardYs[2] or 2) + 0.6, dirZ * (len - 0.4)))
+	-- hinge post
+	box(parent, hx, 2.2, hz, 0.6, 4.4, 0.6, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "QuickGatePost", collide = true, shadow = true })
+	local open, angle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
+	addPrompt(promptAnchor(parent, bx, 3, bz, "QuickGatePrompt"), "Open / close gate", objectText,
+		function(player)
+			open = not open
+			local target = open and math.rad(100) or 0
+			local from = angle
+			gateGen += 1
+			local myGen = gateGen
+			task.spawn(function()
+				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
+					if myGen ~= gateGen then return end
+					local t = i / 20
+					angle = from + (target - from) * (1 - (1 - t) ^ 3)
+					for j, p in ipairs(parts) do
+						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, angle, 0) * offsets[j] end
+					end
+					task.wait(0.03)
+				end
+			end)
+			if toast then toast(player, open and toastText or "Gate closed.") end
+		end)
+end
+
+-- Low rail fence run (playground / pool): posts + two rails, axis-aligned.
+local function quickRailFence(parent, x1, z1, x2, z2, color)
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	if len < 0.5 then return end
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
+	-- Wood material (grain + per-part shade jitter): painted-wood /
+	-- vinyl-look rails, not flat blue metal (Jan 1 screenshot).
+	for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do -- 0.62-tall boards, open gaps between
+		LP(parent, base, 0, ry, 0, 0.28, 0.62, len, color, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "QuickFenceRail", collide = true })
+	end
+	local n = math.max(1, math.floor(len / 6))
+	for i = 0, n do
+		local lz = -len / 2 + len * i / n
+		LP(parent, base, 0, 1.8, lz, 0.4, 3.6, 0.4,
+			Color3.new(color.R * 0.88, color.G * 0.88, color.B * 0.88), Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "QuickFencePost", collide = true, shadow = true })
+		LP(parent, base, 0, 3.8, lz, 0.7, 0.4, 0.7, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PostCap", mesh = "cone", query = false })
+	end
+end
+
+-- 1. Car Detail props on the N3 driveway (yellow coupe + driveway already
+-- exist at 55.5,-33): movable bins on the west edge, bucket, cones, cart.
+local function buildQuickCarDetail()
+	local q = model(world, "QuickCarDetail")
+	-- pw-fix4 spread: 20-wide driveway pad (dirt surface 12.5 wide
+	-- centred on it, wash area unchanged) = ~6.8-stud walk lane each
+	-- side of the coupe; props pushed to the pad edges / grass.
+	box(q, 55.5, 0.15, -32, 20, 0.3, 34, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "QuickDriveway", collide = true, tex = "concrete", texFaces = "Top" })
+	for i = 1, 4 do
+		box(q, 55.5, 0.32, -46 + i * 7, 20, 0.05, 0.3, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	local binParts = { promptAnchor(q, 46.5, 4.6, -25.8, "QuickBinsPrompt") }
+	for i, binColor in ipairs({ Color3.fromRGB(70, 74, 80), Color3.fromRGB(52, 110, 180) }) do
+		local bz = -24 - (i - 1) * 3.6
+		table.insert(binParts, box(q, 46.5, 2.1, bz, 2.5, 4.2, 2.5, binColor, Enum.Material.Plastic, 0,
+			{ name = "QuickBin", collide = true, shadow = true }))
+		table.insert(binParts, box(q, 46.5, 4.35, bz, 2.7, 0.35, 2.7, C.black, Enum.Material.Plastic, 0,
+			{ name = "QuickBinLid" }))
+	end
+	makeMovable(q, binParts, Vector3.new(-6, 0, 0), "Slide bins aside", "Trash bins",
+		"Bins slid aside - oil-stained pad underneath.")
+	-- wash bucket + suds, traffic cones, detailing cart
+	P(q, Vector3.new(1.7, 1.9, 1.9), CFrame.new(63, 0.85, -23) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(220, 70, 60), Enum.Material.Plastic, { name = "WashBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(q, Vector3.new(0.4, 1.7, 1.7), CFrame.new(63, 1.75, -23) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(245, 248, 255), Enum.Material.SmoothPlastic, { name = "BucketSuds", shape = Enum.PartType.Cylinder, query = false })
+	for _, cp in ipairs({ { 45, -42 }, { 66, -19 } }) do
+		P(q, Vector3.new(1.5, 2.2, 1.5), CFrame.new(cp[1], 1.1, cp[2]),
+			Color3.fromRGB(240, 110, 40), Enum.Material.Plastic, { name = "TrafficCone", mesh = "cone", collide = true, shadow = true })
+		box(q, cp[1], 0.12, cp[2], 1.7, 0.24, 1.7, Color3.fromRGB(240, 110, 40), Enum.Material.Plastic)
+	end
+	box(q, 66.5, 1.6, -36.5, 2.6, 2.6, 3.6, Color3.fromRGB(52, 92, 140), Enum.Material.Metal, 0,
+		{ name = "DetailCart", collide = true, shadow = true, tex = "metal", texFaces = "Back,Front,Left,Right" })
+	box(q, 66.5, 3.05, -36.5, 2.9, 0.3, 3.9, C.woodDark, Enum.Material.Wood, 0, { name = "DetailCartTop", tex = "wood", texFaces = "Top" })
+	for i = 0, 2 do
+		P(q, Vector3.new(0.55, 1.1, 0.55), CFrame.new(65.9 + i * 0.7, 3.75, -37.4) * CFrame.Angles(0, 0, math.rad(90)),
+			({ Color3.fromRGB(240, 160, 60), Color3.fromRGB(90, 200, 120), Color3.fromRGB(120, 200, 240) })[i + 1],
+			Enum.Material.Plastic, { name = "DetailBottle", shape = Enum.PartType.Cylinder })
+	end
+end
+
+-- 2. Playground Cleanup: narrow community lot in the south gap between
+-- deco houses S3 (x<=47) and S4's garage (x>=60). Mat x48.5..59.5,
+-- z41..79; entry path + picnic area z28..41. Flag pole at (48,40) and
+-- tree at (76,40) stay clear of the fence.
+local function buildQuickPlayground()
+	local ox, oz = OFF.x, OFF.z
+	local q = model(world, "QuickPlayground")
+	local cx = 54
+	-- rubber mat + colored tile strips
+	box(q, cx, 0.22, 60, 11, 0.44, 38, Color3.fromRGB(74, 96, 120), Enum.Material.Rubber, 0,
+		{ name = "PlayMat", collide = true })
+	for i = 0, 5 do
+		box(q, cx, 0.47, 44.5 + i * 6.2, 10.6, 0.06, 2.6,
+			({ Color3.fromRGB(200, 90, 80), Color3.fromRGB(240, 190, 80), Color3.fromRGB(90, 170, 110) })[i % 3 + 1],
+			Enum.Material.Rubber, 0, { name = "PlayMatTile", query = false })
+	end
+	-- entry path slab (Extras, 12 wide) + bike rack off-lane west
+	box(q, cx, 0.18, 34, 12, 0.36, 15, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "PlayPath", collide = true })
+	for i = 0, 3 do
+		P(q, Vector3.new(2.6, 0.3, 0.3), CFrame.new(41.5, 1.3, 30.5 + i * 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "BikeRack", shape = Enum.PartType.Cylinder, collide = true })
+	end
+	-- perimeter low fence + openable front gate (gap x51.5..56.5 at z=41)
+	-- pw-fix4: fence spread x42..66 (was 48.5..59.5)
+	local fenceC = Color3.fromRGB(148, 114, 80) -- natural wood (was saturated blue metal)
+	quickRailFence(q, 42, 41, 42, 79, fenceC)
+	quickRailFence(q, 66, 41, 66, 79, fenceC)
+	quickRailFence(q, 42, 79, 66, 79, fenceC)
+	quickRailFence(q, 42, 41, 51.5, 41, fenceC)
+	quickRailFence(q, 56.5, 41, 66, 41, fenceC)
+	makeSwingGate(q, 51.5, 41, 5, 1, 0, fenceC, { 0.9, 1.9, 2.9 }, "Playground gate",
+		"Gate swung - mind the muddy mat inside.")
+	for _, px in ipairs({ 49.5, 58.5 }) do
+		box(q, px, 2.8, 40.6, 0.45, 5.6, 0.45, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	end
+	sign(q, cx, 5.6, 40.6, 11, 2.4, 0, "MAPLE PLAYGROUND", "please keep it clean", Color3.fromRGB(52, 120, 170), C.white)
+	-- slide structure (north end): platform, ladder, chute, canopy
+	local slideC = Color3.fromRGB(230, 90, 70)
+	for _, px in ipairs({ 50, 55 }) do
+		for _, pz in ipairs({ 44, 49 }) do
+			box(q, px, 2.6, pz, 0.55, 5.2, 0.55, C.metal, Enum.Material.Metal, 0,
+				{ name = "SlidePost", collide = true, shadow = true })
+		end
+	end
+	box(q, 52.5, 5.3, 46.5, 6, 0.45, 6, Color3.fromRGB(240, 190, 80), Enum.Material.Metal, 0,
+		{ name = "SlidePlatform", collide = true, shadow = true })
+	for i = 0, 4 do -- ladder rungs on the north face
+		box(q, 52.5, 0.9 + i * 1.05, 43.4, 2.6, 0.28, 0.28, C.metal, Enum.Material.Metal, 0, { name = "SlideLadderRung" })
+	end
+	for _, lx in ipairs({ 51.1, 53.9 }) do
+		box(q, lx, 2.6, 43.4, 0.32, 5.2, 0.32, C.metal, Enum.Material.Metal, 0, { name = "SlideLadderRail", collide = true })
+	end
+	local chute = box(q, 52.5, 2.9, 53, 2.6, 0.35, 8.6, slideC, Enum.Material.Plastic, 0,
+		{ name = "SlideChute", collide = true, shadow = true })
+	chute.CFrame = CFrame.new(52.5 + ox, 2.9, 53 + oz) * CFrame.Angles(math.rad(32), 0, 0)
+	for _, sx in ipairs({ -1.35, 1.35 }) do
+		local lip = box(q, 52.5 + sx, 3.15, 53, 0.25, 0.8, 8.6, slideC, Enum.Material.Plastic, 0, { name = "SlideLip" })
+		lip.CFrame = CFrame.new(52.5 + sx + ox, 3.15, 53 + oz) * CFrame.Angles(math.rad(32), 0, 0)
+	end
+	for _, px in ipairs({ 50, 55 }) do
+		box(q, px, 7.4, 46.5, 0.4, 4.2, 0.4, C.metal, Enum.Material.Metal, 0, { name = "CanopyPost" })
+	end
+	local canopy = box(q, 52.5, 9.7, 46.5, 7, 0.35, 7, Color3.fromRGB(90, 170, 110), Enum.Material.Fabric, 0,
+		{ name = "SlideCanopy", shadow = true })
+	canopy.CFrame = CFrame.new(52.5 + ox, 9.7, 46.5 + oz) * CFrame.Angles(math.rad(10), 0, 0)
+	-- swing frame (middle): A-legs, top bar, two swings
+	for _, px in ipairs({ 49.6, 58.4 }) do
+		for _, pz in ipairs({ 60.4, 65.6 }) do
+			local leg = box(q, px, 3.9, pz, 0.4, 8.2, 0.4, C.metal, Enum.Material.Metal, 0,
+				{ name = "SwingLeg", collide = true, shadow = true })
+			leg.CFrame = CFrame.new(px + ox, 3.9, pz + (pz < 63 and 1.1 or -1.1) + oz) * CFrame.Angles(math.rad(pz < 63 and -16 or 16), 0, 0)
+		end
+	end
+	P(q, Vector3.new(9.6, 0.45, 0.45), CFrame.new(cx, 7.7, 63),
+		Color3.fromRGB(52, 120, 170), Enum.Material.Metal, { name = "SwingBar", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	for _, sx in ipairs({ 51.8, 56.2 }) do
+		for _, cz in ipairs({ -0.8, 0.8 }) do
+			P(q, Vector3.new(5.4, 0.12, 0.12), CFrame.new(sx + cz, 5.0, 63) * CFrame.Angles(0, 0, math.rad(90)),
+				C.black, Enum.Material.Metal, { name = "SwingChain", shape = Enum.PartType.Cylinder, query = false })
+		end
+		box(q, sx, 2.25, 63, 2.2, 0.3, 1.1, Color3.fromRGB(40, 44, 52), Enum.Material.Rubber, 0,
+			{ name = "SwingSeat", collide = true, shadow = true })
+	end
+	-- climber (south end): posts + top bar grid + side rungs
+	for _, px in ipairs({ 50.2, 57.8 }) do
+		for _, pz in ipairs({ 70, 77 }) do
+			box(q, px, 2.6, pz, 0.45, 5.2, 0.45, Color3.fromRGB(230, 140, 50), Enum.Material.Metal, 0,
+				{ name = "ClimberPost", collide = true, shadow = true })
+		end
+	end
+	for i = 0, 4 do
+		P(q, Vector3.new(7.6, 0.3, 0.3), CFrame.new(cx, 5.3, 70.4 + i * 1.55),
+			Color3.fromRGB(230, 140, 50), Enum.Material.Metal, { name = "ClimberBar", shape = Enum.PartType.Cylinder, collide = true })
+	end
+	for i = 0, 3 do
+		box(q, 50.2, 1.1 + i * 1.25, 73.5, 0.28, 0.28, 7, C.metal, Enum.Material.Metal, 0, { name = "ClimberRung" })
+		box(q, 57.8, 1.1 + i * 1.25, 73.5, 0.28, 0.28, 7, C.metal, Enum.Material.Metal, 0, { name = "ClimberRung" })
+	end
+	-- Extras: movable picnic table WEST of the path (path lane stays
+	-- fully clear) + two benches east. pw-fix4 human scale: top
+	-- 5x2.6 at y2.2 (was 6x3.2 at y2.5, player-sized on the path).
+	local tableParts = { promptAnchor(q, 45.5, 3.2, 34.5, "QuickPicnicPrompt") }
+	table.insert(tableParts, box(q, 45.5, 2.2, 34.5, 5, 0.35, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
+		{ name = "PicnicTop", collide = true, shadow = true }))
+	for _, oz in ipairs({ -1.95, 1.95 }) do
+		table.insert(tableParts, box(q, 45.5, 1.35, 34.5 + oz, 5, 0.3, 0.95, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "PicnicBench", collide = true }))
+	end
+	for _, ox in ipairs({ -2.0, 2.0 }) do
+		table.insert(tableParts, box(q, 45.5 + ox, 1.1, 34.5, 0.4, 2.2, 4.6, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "PicnicLeg", collide = true }))
+	end
+	makeMovable(q, tableParts, Vector3.new(0, 0, -5), "Slide picnic table", "Picnic table",
+		"Picnic table slid - crumbs and mud underneath.")
+	for _, bz in ipairs({ 31.5, 37.5 }) do
+		box(q, 62.5, 1.35, bz, 1.7, 0.35, 5.2, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "PlayBench", collide = true, shadow = true })
+		box(q, 63.3, 2.5, bz, 0.3, 1.7, 5.2, C.wood, Enum.Material.WoodPlanks, 0, { name = "PlayBenchBack" })
+		for _, oz in ipairs({ -2.1, 2.1 }) do
+			box(q, 62.5, 0.65, bz + oz, 1.4, 1.3, 0.4, C.black, Enum.Material.Metal, 0, { name = "PlayBenchLeg" })
+		end
+	end
+end
+
+-- 3. Fence Line + Patio: patio slab behind the existing north deco picket
+-- fence (78..106, z=-24), east of N4's walkway (x~84.5). New side fence
+-- + gate at x=106.2 by the driveway; movable patio set on the slab.
+local function buildQuickFencePatio()
+	local q = model(world, "QuickFencePatio")
+	-- pw-fix4 spread: patio 24x18 (dirt 17.4x14.4 centred, unchanged),
+	-- side fence pushed east to x112, props to the corners.
+	box(q, 95, 0.26, -35, 24, 0.52, 18, Color3.fromRGB(206, 178, 150), Enum.Material.Concrete, 0,
+		{ name = "QuickPatio", collide = true })
+	for i = 1, 3 do
+		box(q, 83 + i * 6, 0.55, -35, 0.3, 0.06, 18, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	-- side privacy fence with a gate gap z-31..-36 (gate swings to driveway)
+	local fenceC = Color3.fromRGB(188, 182, 170) -- weathered warm grey boards
+	for _, seg in ipairs({ { -27.5, 7 }, { -39, 6 } }) do
+		box(q, 112, 2.3, seg[1], 0.35, 4.6, seg[2], fenceC, Enum.Material.WoodPlanks, 0,
+			{ name = "QuickSideFence", collide = true, shadow = true })
+		box(q, 112, 4.75, seg[1], 0.55, 0.35, seg[2], C.woodDark, Enum.Material.Wood, 0, { name = "QuickSideFenceRail" })
+		-- crew4: board lines + posts/caps so it reads as built fence,
+		-- not a flat slab (matches fenceRun). Lines protrude both
+		-- faces; dirt plane sits just proud of them.
+		local dark = Color3.new(fenceC.R * 0.58, fenceC.G * 0.58, fenceC.B * 0.58)
+		for pz = seg[1] - seg[2] / 2 + 0.95, seg[1] + seg[2] / 2 - 0.5, 1.9 do
+			box(q, 112, 2.3, pz, 0.5, 4.6, 0.24, dark, Enum.Material.Wood, 0,
+				{ name = "QuickSideFencePlankLine", query = false })
+		end
+		for _, pz in ipairs({ seg[1] - seg[2] / 2, seg[1] + seg[2] / 2 }) do
+			box(q, 112, 2.55, pz, 0.6, 5.1, 0.6, C.woodDark, Enum.Material.Wood, 0,
+				{ name = "QuickSideFencePost", collide = true, shadow = true })
+			P(q, Vector3.new(0.95, 0.7, 0.95), CFrame.new(112, 5.45, pz),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "PostCap", mesh = "cone", query = false })
+		end
+	end
+	makeSwingGate(q, 112, -31, 5, 0, -1, fenceC, { 1.2, 2.6, 4.0 }, "Patio side gate",
+		"Side gate open - patio this way.")
+	-- movable patio set (table, chairs, umbrella) - dirt underneath
+	local setParts = { promptAnchor(q, 96, 3.6, -33.5, "QuickPatioSetPrompt") }
+	table.insert(setParts, box(q, 96, 2.0, -33.5, 6.4, 0.4, 3.8, C.white, Enum.Material.SmoothPlastic, 0,
+		{ name = "QuickPatioTable", collide = true, shadow = true }))
+	for _, off in ipairs({ { -2.8, -1.5 }, { 2.8, -1.5 }, { -2.8, 1.5 }, { 2.8, 1.5 } }) do
+		table.insert(setParts, box(q, 96 + off[1], 1.0, -33.5 + off[2], 0.4, 2.0, 0.4, C.metal, Enum.Material.Metal, 0,
+			{ name = "QuickPatioTableLeg" }))
+	end
+	for _, off in ipairs({ { -4.6, 0 }, { 4.6, 0 }, { 0, -3.2 }, { 0, 3.2 } }) do
+		table.insert(setParts, box(q, 96 + off[1], 1.35, -33.5 + off[2], 1.9, 0.3, 1.9,
+			Color3.fromRGB(90, 140, 180), Enum.Material.Fabric, 0, { name = "QuickPatioChair", collide = true }))
+		table.insert(setParts, box(q, 96 + off[1], 2.3, -33.5 + off[2] + (off[2] == 0 and 0 or (off[2] > 0 and 0.85 or -0.85)),
+			1.9, 1.9, 0.3, Color3.fromRGB(90, 140, 180), Enum.Material.Fabric, 0, { name = "QuickPatioChairBack" }))
+	end
+	table.insert(setParts, P(q, Vector3.new(7.5, 0.35, 0.35), CFrame.new(96, 4.6, -33.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.woodDark, Enum.Material.Wood, { name = "QuickUmbrellaPole", shape = Enum.PartType.Cylinder }))
+	table.insert(setParts, P(q, Vector3.new(8.5, 2.2, 8.5), CFrame.new(96, 8.6, -33.5),
+		Color3.fromRGB(220, 90, 70), Enum.Material.Fabric, { name = "QuickUmbrella", mesh = "cone", shadow = true }))
+	makeMovable(q, setParts, Vector3.new(-7, 0, 0), "Slide patio set", "Patio furniture",
+		"Patio set slid aside - look at the dirt under there!")
+	-- Extras props: planters along the fence, storage box, grill
+	for _, px in ipairs({ 86, 104 }) do
+		box(q, px, 1.0, -27.5, 6, 2.0, 2.2, Color3.fromRGB(150, 84, 56), Enum.Material.Brick, 0,
+			{ name = "QuickPlanter", collide = true, shadow = true })
+		makeBush(q, px, -27.5, 0.85, true)
+	end
+	box(q, 109, 1.6, -41, 5, 3.2, 2.6, Color3.fromRGB(110, 130, 110), Enum.Material.Plastic, 0,
+		{ name = "QuickStorageBox", collide = true, shadow = true })
+	box(q, 109, 3.35, -41, 5.3, 0.3, 2.9, Color3.fromRGB(90, 110, 90), Enum.Material.Plastic, 0,
+		{ name = "QuickStorageLid" })
+	P(q, Vector3.new(1.6, 2.6, 2.6), CFrame.new(85, 2.6, -41) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "QuickGrill", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	for _, off in ipairs({ { -0.9, -0.9 }, { 0.9, -0.9 }, { -0.9, 0.9 }, { 0.9, 0.9 } }) do
+		box(q, 85 + off[1], 0.9, -41 + off[2], 0.25, 1.8, 0.25, C.metal, Enum.Material.Metal, 0, { name = "QuickGrillLeg" })
+	end
+end
+
+-- 4. Food Truck Wash: roadside pad between the shop lot (ends x=-130) and
+-- the blue house lot fence (x=-112). Truck faces the road (serving side
+-- south, z=-30.5); movable crates at the west end.
+local function buildQuickFoodTruck()
+	local ox, oz = OFF.x, OFF.z
+	local q = model(world, "QuickFoodTruck")
+	local cx, cz = -122.5, -34
+	box(q, cx, 0.14, cz, 30, 0.28, 24, C.asphalt, Enum.Material.Asphalt, 0, -- pw-fix4 pad spread (dirt pad unchanged)
+		{ name = "FoodTruckPad", collide = true })
+	for i = 0, 2 do
+		box(q, cx - 7 + i * 7, 0.31, cz + 6.8, 0.5, 0.06, 4.5, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
+	end
+	local bodyC = Color3.fromRGB(240, 140, 50)
+	local trimC = Color3.fromRGB(160, 44, 44)
+	-- cargo box body + roof + stripe
+	box(q, cx - 1.5, 5.2, cz, 14, 7.6, 7, bodyC, Enum.Material.Metal, 0,
+		{ name = "FoodTruckBody", collide = true, shadow = true })
+	box(q, cx - 1.5, 9.25, cz, 14.6, 0.5, 7.6, C.white, Enum.Material.Metal, 0,
+		{ name = "FoodTruckRoof", collide = true, shadow = true })
+	box(q, cx - 1.5, 2.6, cz + 3.56, 14, 1.1, 0.14, trimC, Enum.Material.Metal, 0, { name = "FoodTruckStripe", query = false })
+	box(q, cx - 1.5, 2.6, cz - 3.56, 14, 1.1, 0.14, trimC, Enum.Material.Metal, 0, { name = "FoodTruckStripe", query = false })
+	-- serving window (south face) + counter + striped awning
+	box(q, cx - 2.5, 6.2, cz + 3.55, 8.5, 3.4, 0.25, C.glass, Enum.Material.Glass, 0,
+		{ name = "ServingWindow", transp = 0.3, collide = true })
+	box(q, cx - 2.5, 4.35, cz + 4.3, 9.5, 0.35, 1.7, C.metal, Enum.Material.Metal, 0,
+		{ name = "ServingCounter", collide = true, shadow = true })
+	for i = 0, 5 do
+		local awn = box(q, cx - 6.6 + i * 1.65, 8.6, cz + 4.6, 1.65, 0.22, 3.4,
+			i % 2 == 0 and trimC or C.white, Enum.Material.Fabric, 0, { name = "FoodTruckAwning", shadow = true })
+		awn.CFrame = CFrame.new(cx - 6.6 + i * 1.65 + ox, 8.6, cz + 4.6 + oz) * CFrame.Angles(math.rad(18), 0, 0)
+	end
+	sign(q, cx - 1.5, 11.2, cz + 3.2, 13, 2.6, 180, "TACO TRUCK", "tacos - burritos - elotes", trimC, C.white)
+	box(q, cx - 6.5, 10.0, cz + 3.2, 0.4, 1.6, 0.4, C.metal, Enum.Material.Metal, 0, { name = "TruckSignPost" })
+	box(q, cx + 3.5, 10.0, cz + 3.2, 0.4, 1.6, 0.4, C.metal, Enum.Material.Metal, 0, { name = "TruckSignPost" })
+	-- cab at the east end
+	box(q, cx + 7.3, 3.6, cz, 3.6, 4.6, 6.6, trimC, Enum.Material.Metal, 0,
+		{ name = "FoodTruckCab", collide = true, shadow = true })
+	box(q, cx + 8.6, 5.2, cz, 1.6, 2.2, 5.8, C.glass, Enum.Material.Glass, 0,
+		{ name = "FoodTruckWindshield", transp = 0.35, collide = true })
+	box(q, cx + 9.25, 1.6, cz, 0.5, 1.1, 6.4, C.metal, Enum.Material.Metal, 0, { name = "FoodTruckBumper" })
+	for _, lz in ipairs({ -2.2, 2.2 }) do
+		box(q, cx + 9.2, 2.9, cz + lz, 0.25, 0.8, 1.5, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0,
+			{ name = "FoodTruckHeadlight" })
+	end
+	-- wheels + mud flaps + exhaust + propane tank (north side)
+	for _, wx in ipairs({ cx - 5.5, cx + 6.8 }) do
+		for _, wz in ipairs({ cz - 3.3, cz + 3.3 }) do
+			P(q, Vector3.new(1.1, 3.2, 3.2), CFrame.new(wx, 1.6, wz) * CFrame.Angles(0, math.rad(90), 0),
+				C.black, Enum.Material.Rubber, { name = "FoodTruckWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			P(q, Vector3.new(1.15, 1.6, 1.6), CFrame.new(wx, 1.6, wz) * CFrame.Angles(0, math.rad(90), 0),
+				C.metal, Enum.Material.Metal, { name = "FoodTruckHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	P(q, Vector3.new(5.5, 1.6, 1.6), CFrame.new(cx - 6, 3.2, cz - 4.1) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "PropaneTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(q, Vector3.new(6.5, 0.5, 0.5), CFrame.new(cx + 5.2, 6.5, cz - 3.8) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "TruckExhaust", shape = Enum.PartType.Cylinder, shadow = true })
+	-- rear doors (west face) with windows + handles
+	for _, dz in ipairs({ -1.8, 1.8 }) do
+		box(q, cx - 8.56, 5.0, cz + dz, 0.22, 6.8, 3.4, Color3.fromRGB(226, 120, 44), Enum.Material.Metal, 0,
+			{ name = "FoodTruckRearDoor", collide = true })
+		box(q, cx - 8.7, 7.2, cz + dz, 0.14, 2.0, 2.2, C.glass, Enum.Material.Glass, 0, { transp = 0.35, collide = true })
+	end
+	-- Extras: menu board by the serving side + movable crate stack
+	box(q, cx + 8.5, 2.4, cz + 6.2, 0.5, 4.8, 0.5, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	sign(q, cx + 8.5, 5.9, cz + 6.2, 4.6, 4.4, 180, "MENU", "taco 3 - burrito 6\nelote 4 - soda 2", Color3.fromRGB(40, 44, 52), C.white)
+	local crateParts = { promptAnchor(q, cx - 12.5, 6.4, cz + 5.6, "QuickCratesPrompt") }
+	for i = 0, 2 do
+		table.insert(crateParts, box(q, cx - 12.5, 1.1 + i * 2.1, cz + 5.6, 3.4, 2.0, 3.4, C.wood,
+			Enum.Material.WoodPlanks, i * 13, { name = "QuickCrate", collide = true, shadow = true }))
+	end
+	makeMovable(q, crateParts, Vector3.new(0, 0, -6), "Slide crates aside", "Supply crates",
+		"Crates slid aside - grease trap underneath.")
+	-- grease barrel + traffic cone by the rear
+	P(q, Vector3.new(3.4, 2.2, 2.2), CFrame.new(cx - 13, 1.7, cz - 5.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(70, 90, 120), Enum.Material.Metal, { name = "GreaseBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(q, Vector3.new(1.5, 2.2, 1.5), CFrame.new(cx + 12, 1.1, cz + 10),
+		Color3.fromRGB(240, 110, 40), Enum.Material.Plastic, { name = "TrafficCone", mesh = "cone", collide = true, shadow = true })
+end
+
+-- 5. Pool Deck Only: community lap pool in the north gap between N3's
+-- garage (x<=64) and N4 (x>=77). Deck x65.5..75.5, z-85..-40; entry
+-- path z-39..-28 (tree at 74,-36 stays east of the path).
+local function buildQuickPoolDeck()
+	local offX, offZ = OFF.x, OFF.z
+	local q = model(world, "QuickPoolDeck")
+	local cx = 70.5
+	box(q, 69.5, 0.18, -33.5, 9, 0.36, 11, C.concrete, Enum.Material.Concrete, 0, -- pw-fix4 path widened
+		{ name = "PoolEntryPath", collide = true })
+	-- deck slab + basin + water + coping ring
+	box(q, cx, 0.3, -62.5, 10, 0.6, 45, Color3.fromRGB(220, 212, 198), Enum.Material.Concrete, 0,
+		{ name = "PoolDeck", collide = true })
+	box(q, cx, 0.45, -62.5, 6.6, 0.9, 33.6, Color3.fromRGB(180, 220, 235), Enum.Material.Concrete, 0,
+		{ name = "PoolBasin", collide = true })
+	box(q, cx, 0.72, -62.5, 6.0, 0.5, 33, Color3.fromRGB(70, 180, 235), Enum.Material.Glass, 0,
+		{ name = "PoolWater", transp = 0.25 })
+	for _, edge in ipairs({ { 0, -17.3, 7.6, 1.0 }, { 0, 17.3, 7.6, 1.0 }, { -3.8, 0, 1.0, 33.6 }, { 3.8, 0, 1.0, 33.6 } }) do
+		box(q, cx + edge[1], 0.95, -62.5 + edge[2], edge[3], 0.5, edge[4], C.white, Enum.Material.Concrete, 0,
+			{ name = "PoolCoping", collide = true, shadow = true })
+	end
+	-- lane line floats + pool ladder at the north end
+	for i = 0, 7 do
+		P(q, Vector3.new(0.8, 0.8, 0.8), CFrame.new(cx, 1.05, -48 - i * 4.2),
+			i % 2 == 0 and Color3.fromRGB(220, 70, 60) or C.white, Enum.Material.Plastic,
+			{ name = "LaneFloat", shape = Enum.PartType.Ball, query = false })
+	end
+	for _, lx in ipairs({ -1.2, 1.2 }) do
+		P(q, Vector3.new(3.2, 0.3, 0.3), CFrame.new(cx + lx, 1.6, -44.6) * CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "PoolLadder", shape = Enum.PartType.Cylinder, collide = true })
+	end
+	box(q, cx, 3.1, -44.6, 2.7, 0.3, 0.3, C.metal, Enum.Material.Metal, 0, { name = "PoolLadderTop" })
+	-- perimeter fence + front gate (gap x68..73 at z=-39)
+	local fenceC = Color3.fromRGB(230, 226, 216)
+	-- pw-fix4: fence spread x59..82 (was 65..76); warm-white vinyl
+	quickRailFence(q, 59, -39, 59, -86, fenceC)
+	quickRailFence(q, 82, -39, 82, -86, fenceC)
+	quickRailFence(q, 59, -86, 82, -86, fenceC)
+	quickRailFence(q, 59, -39, 68, -39, fenceC)
+	quickRailFence(q, 73, -39, 82, -39, fenceC)
+	makeSwingGate(q, 68, -39, 5, 1, 0, fenceC, { 0.9, 1.9, 2.9 }, "Pool gate",
+		"Pool gate open - deck's all yours.")
+	for _, px in ipairs({ 66, 75 }) do
+		box(q, px, 2.8, -38.6, 0.45, 5.6, 0.45, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	end
+	sign(q, cx, 5.6, -38.6, 11, 2.4, 180, "MAPLE POOL", "deck wash wanted", Color3.fromRGB(30, 110, 160), C.white)
+	-- movable lounge pair on the north deck end (dirt underneath)
+	local loungeParts = { promptAnchor(q, cx, 3.4, -42.5, "QuickLoungePrompt") }
+	for _, ox in ipairs({ -2.4, 2.4 }) do
+		table.insert(loungeParts, box(q, cx + ox, 1.05, -42.5, 2.4, 0.35, 5.6, C.white, Enum.Material.Fabric, 0,
+			{ name = "PoolLounge", collide = true, shadow = true }))
+		local back = box(q, cx + ox, 2.0, -45.1, 2.4, 2.4, 0.35, Color3.fromRGB(90, 170, 220), Enum.Material.Fabric, 0,
+			{ name = "PoolLoungeBack" })
+		back.CFrame = CFrame.new(cx + ox + offX, 2.0, -45.1 + offZ) * CFrame.Angles(math.rad(-24), 0, 0)
+		table.insert(loungeParts, back)
+		for _, oz in ipairs({ -2.4, 2.4 }) do
+			table.insert(loungeParts, box(q, cx + ox, 0.55, -42.5 + oz, 2.0, 0.7, 0.4, C.metal, Enum.Material.Metal, 0,
+				{ name = "PoolLoungeLeg" }))
+		end
+	end
+	makeMovable(q, loungeParts, Vector3.new(0, 0, 7.5), "Slide lounge chairs", "Lounge chairs",
+		"Chairs wheeled out the gate - algae ring underneath.")
+	-- Extras: umbrella + outdoor shower at the south end, planters
+	P(q, Vector3.new(8.5, 0.35, 0.35), CFrame.new(74.6, 4.6, -82.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.woodDark, Enum.Material.Wood, { name = "PoolUmbrellaPole", shape = Enum.PartType.Cylinder, collide = true })
+	P(q, Vector3.new(9, 2.4, 9), CFrame.new(74.6, 9.2, -82.5),
+		Color3.fromRGB(90, 170, 220), Enum.Material.Fabric, { name = "PoolUmbrella", mesh = "cone", shadow = true })
+	box(q, 66.4, 3.4, -83.5, 1.6, 6.8, 0.6, Color3.fromRGB(180, 220, 235), Enum.Material.Concrete, 0,
+		{ name = "PoolShowerWall", collide = true, shadow = true })
+	P(q, Vector3.new(0.35, 1.3, 1.3), CFrame.new(67.6, 6.9, -83.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "PoolShowerHead", shape = Enum.PartType.Cylinder })
+	for _, pz in ipairs({ -50, -75 }) do
+		box(q, 62, 1.0, pz, 1.8, 2.0, 4.5, Color3.fromRGB(150, 84, 56), Enum.Material.Brick, 0,
+			{ name = "PoolPlanter", collide = true, shadow = true })
+		makeBush(q, 62, pz, 0.8, true)
+	end
+end
+
+-- 6. Equipment Shed + Pad: roadside at the farm edge west of the dirt
+-- road (x293..307); crop rows start x330, windmill at (256,44), hay bale
+-- at (268,52) -- pad x263..289, z27..47 clears all of them.
+local function buildQuickShed()
+	local ox, oz = OFF.x, OFF.z
+	local q = model(world, "QuickShed")
+	local cx, cz = 276, 41
+	box(q, cx, 0.16, 37, 36, 0.32, 26, C.concrete, Enum.Material.Concrete, 0, -- pw-fix4 pad spread (dirt pad unchanged)
+		{ name = "ShedPad", collide = true })
+	for i = 1, 3 do
+		box(q, cx - 18 + i * 9, 0.35, 37, 0.3, 0.06, 26, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	local shedC = Color3.fromRGB(120, 140, 110)
+	box(q, cx, 0.5, cz, 15, 1.0, 11, C.concreteDark, Enum.Material.Concrete, 0,
+		{ name = "ShedFoundation", collide = true })
+	box(q, cx, 4.6, cz, 14, 8.2, 10, shedC, Enum.Material.WoodPlanks, 0,
+		{ name = "EquipShed", collide = true, shadow = true })
+	for x = cx - 6, cx + 6, 2.4 do -- vertical board lines, front
+		box(q, x, 4.6, cz - 5.06, 0.2, 8.2, 0.1, Color3.fromRGB(100, 120, 92), Enum.Material.Wood, 0, { query = false })
+	end
+	-- gable roof slabs + ridge + stepped gable ends
+	for _, s in ipairs({ -1, 1 }) do
+		local slab = box(q, cx, 10.1, cz + s * 2.7, 15.4, 0.5, 6.6, Color3.fromRGB(84, 72, 64), Enum.Material.Slate, 0,
+			{ name = "ShedRoofSlab", collide = true, shadow = true })
+		slab.CFrame = CFrame.new(cx + ox, 10.1, cz + s * 2.7 + oz) * CFrame.Angles(math.rad(s * 28), 0, 0)
+	end
+	box(q, cx, 11.85, cz, 15.6, 0.5, 1.0, Color3.fromRGB(70, 60, 52), Enum.Material.Slate, 0, { name = "ShedRidge" })
+	for _, sx in ipairs({ -1, 1 }) do
+		box(q, cx + sx * 6.7, 9.6, cz, 0.6, 2.2, 7.5, shedC, Enum.Material.WoodPlanks, 0,
+			{ name = "ShedGable", collide = true })
+		box(q, cx + sx * 6.7, 11.0, cz, 0.6, 1.2, 4.0, shedC, Enum.Material.WoodPlanks, 0,
+			{ name = "ShedGable2", collide = true })
+	end
+	-- double doors (south face) + X braces + window + sign
+	for _, dx in ipairs({ -2.6, 2.6 }) do
+		box(q, cx + dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "ShedDoor", collide = true, shadow = true })
+		local brace = box(q, cx + dx, 4.0, cz - 5.4, 6.4, 0.7, 0.16, C.trim, Enum.Material.Wood, 0, { query = false })
+		brace.CFrame = CFrame.new(cx + dx + ox, 4.0, cz - 5.4 + oz) * CFrame.Angles(0, 0, math.rad(dx < 0 and 48 or -48))
+	end
+	box(q, cx - 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
+		{ name = "ShedWindow", transp = 0.3 })
+	box(q, cx + 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
+		{ name = "ShedWindow", transp = 0.3 })
+	sign(q, cx, 8.6, cz - 5.45, 10, 1.9, 0, "EQUIPMENT", nil, Color3.fromRGB(90, 110, 82), C.white)
+	-- workbench + tool rack on the pad front
 	box(q, cx - 11, 2.2, 31.5, 6, 0.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
 		{ name = "Workbench", collide = true, shadow = true })
 	for _, off in ipairs({ { -2.6, -1 }, { 2.6, -1 }, { -2.6, 1 }, { 2.6, 1 } }) do
@@ -112,10 +815,10 @@ local function houseSurfaces(spec)
 		S("Sides", C(gs * 23.5, 12.05, 1), 13, 18, "up", W.roof),
 		S("Sides", C(-gs * 18, 0.5, 0), 4.6, 56, "up", W.walk),
 		S("Sides", C(gs * 34, 0.46, 0), 3.2, 40, "up", W.walk),
-		S("Sides", C(aFree + gs * 0.3, 2.2, 21), 20, 3.2, freeFace, W.fence),
-		S("Sides", C(aGarage - gs * 0.3, 2.2, 17), 28, 3.2, garageFace, W.fence),
-		S("Sides", C(aFree - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
-		S("Sides", C(aGarage + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
+		S("Sides", C(aFree + gs * 0.24, 2.2, 21), 20, 3.2, freeFace, W.fence), -- crew4: dirt plane tight to panel face (was 0.3, floated at angles)
+		S("Sides", C(aGarage - gs * 0.24, 2.2, 17), 28, 3.2, garageFace, W.fence),
+		S("Sides", C(aFree - gs * 0.24, 2.2, -17), 34, 3.2, freeFace, W.fence),
+		S("Sides", C(aGarage + gs * 0.24, 2.2, -17), 34, 3.2, garageFace, W.fence),
 		-- BACKYARD: full back wall, back roof slope, patio, garage back
 		-- wall, retaining wall, back + side fences inside AND outside
 		S("Backyard", C(0, 7.4, -spec.d / 2 - 0.3), 29, 12.4, backFace, W.backWall),
@@ -123,10 +826,10 @@ local function houseSurfaces(spec)
 		S("Backyard", C(pat.a, 0.7, pat.b), pat.w - 1, pat.h - 1, "up", W.patio),
 		S("Backyard", C(gs * 23.5, 5.2, -10.3), 16, 8.6, backFace, W.sideWall),
 		S("Backyard", C(gs * 6, 1.0, -34.0), 44, 1.7, frontFace, W.shed, 1.5),
-		S("Backyard", C(gs * 6, 2.2, -35.7), 54, 3.2, frontFace, W.fence),
-		S("Backyard", C(gs * 6, 2.2, -36.3), 54, 3.2, backFace, W.fence),
-		S("Backyard", C(aFree + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
-		S("Backyard", C(aGarage - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
+		S("Backyard", C(gs * 6, 2.2, -35.76), 54, 3.2, frontFace, W.fence),
+		S("Backyard", C(gs * 6, 2.2, -36.24), 54, 3.2, backFace, W.fence),
+		S("Backyard", C(aFree + gs * 0.24, 2.2, -17), 34, 3.2, garageFace, W.fence),
+		S("Backyard", C(aGarage - gs * 0.24, 2.2, -17), 34, 3.2, freeFace, W.fence),
 		-- EXTRAS: shed front/inner side/back/roof, mailbox, bin pad
 		S("Extras", C(gs * 29, 4.2, -24.2), 10, 7, frontFace, W.shed),
 		S("Extras", C(gs * 23.2, 4.2, -29), 8, 7, freeFace, W.shed),
@@ -155,8 +858,8 @@ local function houseSurfaces(spec)
 		emit(cursor, aMax)
 	end
 	local fenceGaps = { { doorA - 3.2, doorA + 3.2 }, { driveA - 7.2, driveA + 7.2 } }
-	frontSegments("Front", 2.2, 31.7, 3.2, backFace, W.fence, nil, fenceGaps)
-	frontSegments("Front", 2.2, 32.3, 3.2, frontFace, W.fence, nil, fenceGaps)
+	frontSegments("Front", 2.2, 31.76, 3.2, backFace, W.fence, nil, fenceGaps)
+	frontSegments("Front", 2.2, 32.24, 3.2, frontFace, W.fence, nil, fenceGaps)
 	local walkGaps = { { doorA - 2.4, doorA + 2.4 }, { driveA - 7, driveA + 7 } }
 	frontSegments("Front", 0.52, 41.5, 5.2, "up", W.walk, nil, walkGaps)
 	frontSegments("Front", 0.8, 45.4, 1.1, "up", W.walk, 1.3, walkGaps)
@@ -261,9 +964,9 @@ local JOB_DEFS = {
 			S("Backyard", { 174.8, 0.66, 98 }, 3, 13, "up", W.patio, 2.25),
 			S("Backyard", { 122, 0.54, 90 }, 4.4, 20, "up", W.walk, 2.25),
 			S("Backyard", { 150, 0.54, 90 }, 34, 4.4, "up", W.walk, 2.25),
-			S("Backyard", { 145, 3, 111.7 }, 68, 5, "north", W.fence, 2.25),
-			S("Backyard", { 181.7, 3, 82 }, 52, 5, "west", W.fence, 2.25),
-			S("Backyard", { 108.3, 3, 98 }, 24, 5, "east", W.fence, 2.25), -- z86..110, gate gap 78..84 excluded
+			S("Backyard", { 145, 3, 111.74 }, 68, 5, "north", W.fence, 2.25),
+			S("Backyard", { 181.74, 3, 82 }, 52, 5, "west", W.fence, 2.25),
+			S("Backyard", { 108.26, 3, 98 }, 24, 5, "east", W.fence, 2.25), -- z86..110, gate gap 78..84 excluded
 			S("Extras", { 151, 1.85, 29 }, 10, 10, "up", W.backWall, 1.8),
 			S("Extras", { 122, 0.75, 98 }, 13, 13, "up", W.patio, 1.9),
 			S("Extras", { 166, 3.5, 20 }, 2.4, 1.8, "north", W.shed, 0.9),
@@ -275,9 +978,9 @@ local JOB_DEFS = {
 			S("Backyard", { 149.8, 1.05, 98 }, 13, 0.9, "west", W.backWall, 1.3),
 			S("Backyard", { 174.2, 1.05, 98 }, 13, 0.9, "east", W.backWall, 1.3),
 			-- fence outside faces + sidewalk/curb in front of the estate
-			S("Backyard", { 145, 2.8, 112.3 }, 68, 4.4, "south", W.fence, 2.25),
-			S("Sides", { 182.3, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
-			S("Sides", { 107.7, 2.8, 98 }, 24, 4.4, "west", W.fence, 2.25), -- z86..110 only; was 68..112 across the gate
+			S("Backyard", { 145, 2.8, 112.26 }, 68, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 182.26, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
+			S("Sides", { 107.74, 2.8, 98 }, 24, 4.4, "west", W.fence, 2.25), -- z86..110 only; was 68..112 across the gate
 			S("Front", { 143, 0.52, 16.5 }, 29, 5.2, "up", W.walk, 2.25),
 			S("Front", { 172, 0.52, 16.5 }, 19.6, 5.2, "up", W.walk, 2.25),
 			S("Front", { 143, 0.8, 12.6 }, 29, 1.1, "up", W.walk, 1.3),
@@ -319,12 +1022,12 @@ local JOB_DEFS = {
 			-- drive-thru canopy, sidewalk/curb, flat roof + parapet
 			S("Backyard", { 152, 0.4, -89 }, 56, 13, "up", W.flat, 2.25),
 			S("Backyard", { 140, 3.9, -73.5 }, 16, 1.2, "up", W.flat, 1.5),
-			S("Sides", { 117.2, 2.4, -56 }, 20, 4.4, "west", W.fence, 2.25),
-			S("Sides", { 118.8, 2.4, -56 }, 20, 4.4, "east", W.fence, 2.25),
-			S("Sides", { 125, 2.4, -66.3 }, 15, 4.4, "north", W.fence, 2.25),
-			S("Sides", { 125, 2.4, -65.7 }, 15, 4.4, "south", W.fence, 2.25),
-			S("Sides", { 121, 2.4, -45.7 }, 7, 4.4, "south", W.fence, 2.25),
-			S("Sides", { 121, 2.4, -46.3 }, 7, 4.4, "north", W.fence, 2.25),
+			S("Sides", { 117.24, 2.4, -56 }, 20, 4.4, "west", W.fence, 2.25),
+			S("Sides", { 118.76, 2.4, -56 }, 20, 4.4, "east", W.fence, 2.25),
+			S("Sides", { 125, 2.4, -66.26 }, 15, 4.4, "north", W.fence, 2.25),
+			S("Sides", { 125, 2.4, -65.74 }, 15, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 121, 2.4, -45.74 }, 7, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 121, 2.4, -46.26 }, 7, 4.4, "north", W.fence, 2.25),
 			S("Extras", { 177.5, 9.6, -60 }, 7, 11, "up", W.roof, 1.8),
 			S("Front", { 138, 0.52, -16.5 }, 34, 5.2, "up", W.walk, 2.25),
 			S("Front", { 172, 0.52, -16.5 }, 22, 5.2, "up", W.walk, 2.25),
@@ -418,11 +1121,11 @@ local JOB_DEFS = {
 			-- Playset: rubber mat, fence inside faces, slide chute/platform/
 			-- canopy, swing seats, climber top grid
 			S("Playset", { 54, 0.55, 60 }, 10.5, 37, "up", W.play, 2.1),
-			CONFIG.F("Playset", { 42.35, 1.9, 60 }, 36, "east", W.fence, "rail"),
-			CONFIG.F("Playset", { 65.65, 1.9, 60 }, 36, "west", W.fence, "rail"),
-			CONFIG.F("Playset", { 54, 1.9, 78.65 }, 22, "north", W.fence, "rail"),
-			CONFIG.F("Playset", { 46.75, 1.9, 41.35 }, 8, "south", W.fence, "rail"),
-			CONFIG.F("Playset", { 61.25, 1.9, 41.35 }, 8, "south", W.fence, "rail"),
+			CONFIG.F("Playset", { 42.18, 1.9, 60 }, 36, "east", W.fence, "rail"),
+			CONFIG.F("Playset", { 65.82, 1.9, 60 }, 36, "west", W.fence, "rail"),
+			CONFIG.F("Playset", { 54, 1.9, 78.82 }, 22, "north", W.fence, "rail"),
+			CONFIG.F("Playset", { 46.75, 1.9, 41.18 }, 8, "south", W.fence, "rail"),
+			CONFIG.F("Playset", { 61.25, 1.9, 41.18 }, 8, "south", W.fence, "rail"),
 			S("Playset", { 52.5, 3.15, 53 }, 2.4, 7.2, "up", W.play, 2.1, { deg = 32, upZ = -1 }),
 			S("Playset", { 52.5, 5.65, 46.5 }, 5.6, 5.6, "up", W.play, 2.1),
 			S("Playset", { 52.5, 10.0, 46.5 }, 6.6, 6.6, "up", W.roof, 2.1),
@@ -442,12 +1145,12 @@ local JOB_DEFS = {
 		surfaces = {
 			-- Fence: deco picket fence BOTH faces, new side fence both
 			-- faces, patio slab, sidewalk strip in front of the fence
-			CONFIG.F("Fence", { 92, 2.2, -23.65 }, 37, "south", W.fence, "picket", -17.9),
-			CONFIG.F("Fence", { 92, 2.2, -24.35 }, 37, "north", W.fence, "picket", -17.9),
-			S("Fence", { 111.65, 2.3, -27.5 }, 7, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 112.35, 2.3, -27.5 }, 7, 3.8, "east", W.fence, 2.1),
-			S("Fence", { 111.65, 2.3, -39 }, 6, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 112.35, 2.3, -39 }, 6, 3.8, "east", W.fence, 2.1),
+			CONFIG.F("Fence", { 92, 2.2, -23.82 }, 37, "south", W.fence, "picket", -17.9),
+			CONFIG.F("Fence", { 92, 2.2, -24.18 }, 37, "north", W.fence, "picket", -17.9),
+			S("Fence", { 111.77, 2.3, -27.5 }, 7, 3.8, "west", W.fence, 2.1),
+			S("Fence", { 112.23, 2.3, -27.5 }, 7, 3.8, "east", W.fence, 2.1),
+			S("Fence", { 111.77, 2.3, -39 }, 6, 3.8, "west", W.fence, 2.1),
+			S("Fence", { 112.23, 2.3, -39 }, 6, 3.8, "east", W.fence, 2.1),
 			S("Fence", { 97, 0.58, -33.5 }, 17.4, 14.4, "up", W.patio, 2.1),
 			S("Fence", { 92, 0.52, -16.5 }, 27, 5.2, "up", W.walk, 2.1),
 			-- Extras: planter fronts, storage box top/front, grill top
@@ -496,11 +1199,11 @@ local JOB_DEFS = {
 			S("Deck", { 73.65, 1.0, -62.5 }, 32.6, 0.9, "west", W.backWall, 2.1),
 			S("Deck", { 70.5, 1.0, -45.95 }, 5.8, 0.9, "north", W.backWall, 2.1),
 			S("Deck", { 70.5, 1.0, -79.05 }, 5.8, 0.9, "south", W.backWall, 2.1),
-			CONFIG.F("Deck", { 59.35, 1.9, -62.5 }, 45, "east", W.fence, "rail"),
-			CONFIG.F("Deck", { 81.65, 1.9, -62.5 }, 45, "west", W.fence, "rail"),
-			CONFIG.F("Deck", { 70.5, 1.9, -85.65 }, 21, "north", W.fence, "rail"),
-			CONFIG.F("Deck", { 63.5, 1.9, -38.65 }, 7.5, "south", W.fence, "rail"),
-			CONFIG.F("Deck", { 77.5, 1.9, -38.65 }, 7.5, "south", W.fence, "rail"),
+			CONFIG.F("Deck", { 59.18, 1.9, -62.5 }, 45, "east", W.fence, "rail"),
+			CONFIG.F("Deck", { 81.82, 1.9, -62.5 }, 45, "west", W.fence, "rail"),
+			CONFIG.F("Deck", { 70.5, 1.9, -85.82 }, 21, "north", W.fence, "rail"),
+			CONFIG.F("Deck", { 63.5, 1.9, -38.18 }, 7.5, "south", W.fence, "rail"),
+			CONFIG.F("Deck", { 77.5, 1.9, -38.18 }, 7.5, "south", W.fence, "rail"),
 			-- Extras: entry path, lounge tops, umbrella, shower wall face
 			S("Extras", { 69.5, 0.42, -33.5 }, 6.1, 10.4, "up", W.walk, 2.1),
 			S("Extras", { 68.1, 1.35, -42.5 }, 2.3, 5.4, "up", W.patio, 2.1),
@@ -794,900 +1497,4 @@ end
 local function jobZones(job, fromPos)
 	local nearest = nil
 	if fromPos and job.dirt then
-		-- PW round 12 perf: this ran a full dirt scan (up to ~4.6k
-		-- cells on a BIG site) inside EVERY sendState -- and spray
-		-- sendStates fire up to 10x/sec while killing, per member.
-		-- Cache the per-zone nearest CELL: dirt only ever dies, so
-		-- while the cached cell is alive it stays the nearest alive
-		-- cell for that origin (killing other cells cannot make a
-		-- farther cell nearer). Rescan only when a cached cell died
-		-- (or a zone gained its first cache entry) or the player
-		-- moved >6 studs from the cache origin (trail re-aims).
-		-- pos is therefore always a real remaining dirt cell, at
-		-- most a few studs off strict-nearest mid-sweep.
-		-- Keep up to 4 origin caches, not one: co-op sendStates
-		-- alternate between two members standing far apart, and a
-		-- single-entry cache thrashed -- every payload rescanned
-		-- all ~4.6k cells because the other member's origin had
-		-- just evicted this one's. Solo still hits entry 1.
-		local caches = job._zonesNearestList
-		if not caches then caches = {} job._zonesNearestList = caches end
-		local cache = nil
-		for _, c in ipairs(caches) do
-			if (fromPos - c.origin).Magnitude <= 6 then
-				local alive = true
-				for zone in pairs(job.zoneTotal) do
-					local cell = c.cells[zone]
-					if (job.zoneLeft[zone] or 0) > 0
-						and (not cell or cell.hp <= 0) then
-						alive = false
-						break
-					end
-				end
-				if alive then cache = c break end
-			end
-		end
-		if cache then
-			nearest = {}
-			for zone, cell in pairs(cache.cells) do
-				if cell.hp > 0 then
-					nearest[zone] = { x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
-				end
-			end
-		else
-			nearest = {}
-			local cells = {}
-			for _, cell in ipairs(job.dirt) do
-				if cell.hp > 0 then
-					-- 3D distance: XZ-only aimed the trail at roof dirt
-					-- directly overhead instead of reachable ground dirt
-					-- a few studs away (scaffold/roof players still win:
-					-- their Y is already up there).
-					local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
-					local d2 = dx * dx + dy * dy + dz * dz
-					local cur = nearest[cell.zone]
-					if not cur or d2 < cur.d2 then
-						nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
-						cells[cell.zone] = cell
-					end
-				end
-			end
-			table.insert(caches, 1, { origin = fromPos, cells = cells })
-			while #caches > 4 do table.remove(caches) end
-		end
-	end
-	local zones = {}
-	for _, zone in ipairs(ZONE_ORDER) do
-		if job.zoneTotal[zone] then
-			local pct = zonePct(job, zone)
-			local near = nearest and nearest[zone] or nil
-			table.insert(zones, {
-				name = zone, pct = pct,
-				-- checklist rule, labelled: done = checked off at
-				-- ZoneDonePct, which is NOT the clean-enough finish
-				done = pct >= CONFIG.ZoneDonePct, donePct = CONFIG.ZoneDonePct,
-				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
-				-- always send the nearest remaining dirt, even in a
-				-- >=95% zone: hunting the last % for tip/100% still
-				-- needs a trail target (client gate is separate).
-				-- y rides along (round 9): the server pick above is
-				-- already 3D, but dropping y forced the client's
-				-- cross-zone pick back to XZ-only, so roof dirt
-				-- overhead could outrank reachable ground dirt in
-				-- another zone. Additive field; old clients ignore it.
-				pos = near and { x = near.x, y = near.y, z = near.z } or nil,
-			})
-		end
-	end
-	return zones
-end
-
----------------------------------------------------------------- SITE SLOTS
--- 16 base slots on a 1000-stud grid far from the hub; expands
--- dynamically to 32 if a big server fills them, then TakeJob queues
--- with a toast. Fog (200..700) hides every neighboring site.
-local SLOT_MAX = 32 -- WAVE4: unused SLOT_BASE dropped (200-local limit)
-local slotOwner = {} -- slot -> instance
-local function slotCenter(slot)
-	local i = slot - 1
-	return 3000 + (i % 4) * 1000, math.floor(i / 4) * 1000
-end
-local function allocSlot()
-	for slot = 1, SLOT_MAX do
-		if not slotOwner[slot] then return slot end
-	end
-	return nil
-end
-
-local HOUSE_OPTS = {
-	maple_house = { cx = -88, cz = 58, yaw = 180, spec = LOT_SPECS.maple,
-		opts = { name = "House_S1_MapleHouse", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(226, 206, 172), roof = Color3.fromRGB(104, 72, 56), style = "siding",
-			door = Color3.fromRGB(40, 90, 60), shutter = Color3.fromRGB(40, 90, 60) } },
-	blue_house = { cx = -88, cz = -58, yaw = 0, spec = LOT_SPECS.blue,
-		opts = { name = "House_N1_BlueHouse", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(148, 170, 188), roof = Color3.fromRGB(66, 72, 86), style = "siding",
-			door = Color3.fromRGB(36, 54, 110), shutter = Color3.fromRGB(250, 250, 248) } },
-	brick_pool = { cx = -28, cz = 58, yaw = 180, spec = LOT_SPECS.brick,
-		opts = { name = "House_S2_BrickPool", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(164, 92, 72), roof = Color3.fromRGB(80, 60, 50), style = "brick",
-			door = Color3.fromRGB(70, 44, 30), shutter = Color3.fromRGB(60, 60, 64) } },
-	green_cars = { cx = -28, cz = -58, yaw = 0, spec = LOT_SPECS.green,
-		opts = { name = "House_N2_GreenCars", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(178, 196, 168), roof = Color3.fromRGB(92, 68, 52), style = "siding",
-			door = Color3.fromRGB(150, 44, 44), shutter = Color3.fromRGB(90, 120, 84) } },
-}
-
-local DECO_WALLS = {
-	{ Color3.fromRGB(240, 226, 200), Color3.fromRGB(60, 64, 78) },
-	{ Color3.fromRGB(222, 190, 170), Color3.fromRGB(120, 80, 60) },
-	{ Color3.fromRGB(176, 194, 210), Color3.fromRGB(70, 80, 98) },
-	{ Color3.fromRGB(236, 204, 196), Color3.fromRGB(100, 66, 56) },
-	{ Color3.fromRGB(232, 220, 196), Color3.fromRGB(96, 70, 54) },
-	{ Color3.fromRGB(188, 204, 218), Color3.fromRGB(66, 72, 86) },
-}
-
--- Template geometry dispatch (all in template-local coords, OFF set).
-local function buildTemplateGeometry(template, folder)
-	local id = template.id
-	local house = HOUSE_OPTS[id]
-	if house then
-		makeHouse(folder, house.cx, house.cz, house.yaw, house.opts)
-		buildLot(house.spec)
-		-- mailbox exactly under its dirt surface (v5 brick/green were offset)
-		makeMailbox(folder, house.spec.cx + 12, house.spec.cz + house.spec.fz * 38,
-			house.spec.fz == -1 and 180 or 0)
-		if id == "green_cars" then
-			makeCar(folder, -4.5, -33, 0, Color3.fromRGB(196, 52, 48), "JobCarRed")
-			makeCar(folder, -4.5, -19.5, 0, Color3.fromRGB(52, 96, 190), "JobCarBlue")
-		end
-	elseif id == "mansion_estate" then
-		buildMansionGrounds()
-		buildMansionHouse(folder)
-		buildMansionDressingV9(folder) -- v9 conservatory + carriage bay
-	elseif id == "storefront_plaza" then
-		buildStorefront()
-		buildStorefrontDressingV9(folder) -- v9 interior + stockroom bay
-	elseif id == "farm" then
-		buildFarm()
-		buildFarmDressingV9(folder) -- v9 equipment bay + yard dressing
-	elseif id == "quick_car_detail" then
-		buildQuickCarDetail()
-		makeCar(folder, 55.5, -33, 0, Color3.fromRGB(240, 190, 60), "QuickCoupe")
-		makeMailbox(folder, 44, -18, 0)
-		P(folder, Vector3.new(0.55, 13, 0.55), CFrame.new(61, 6.5, -40) * CFrame.Angles(0, 0, math.rad(90)),
-			C.metal, Enum.Material.Metal, { name = "HoopPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		box(folder, 61, 12.6, -38.6, 5.6, 3.8, 0.3, C.white, Enum.Material.SmoothPlastic, 0, { name = "Backboard", shadow = true })
-		P(folder, Vector3.new(1.7, 0.35, 1.7), CFrame.new(61, 11.2, -37.4) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(240, 120, 40), Enum.Material.Metal, { name = "Rim", shape = Enum.PartType.Cylinder })
-	elseif id == "quick_playground" then
-		buildQuickPlayground()
-	elseif id == "quick_fence_patio" then
-		buildQuickFencePatio()
-		makeFence(folder, 72, -24, 112, -24, Color3.fromRGB(234, 228, 216)) -- pw-fix4 lengthened with the patio spread
-	elseif id == "quick_food_truck" then
-		buildQuickFoodTruck()
-	elseif id == "quick_pool_deck" then
-		buildQuickPoolDeck()
-	elseif id == "quick_shed_pad" then
-		buildQuickShed()
-	end
-	if template.tier == "quick" then buildQuickDressingV9(folder, id) end -- v9 parity dressing
-end
-
--- Build one private site instance. owner=nil only for the startup
--- SITESTATS measurement builds (torn down immediately after).
-local function buildSiteInstance(owner, template, slot)
-	local site = template.site
-	local minX, minZ, maxX, maxZ = site.bounds[1], site.bounds[2], site.bounds[3], site.bounds[4]
-	local w, d = maxX - minX, maxZ - minZ
-	local cx, cz = (minX + maxX) / 2, (minZ + maxZ) / 2
-	local slotX, slotZ = slotCenter(slot)
-	local offX, offZ = slotX - cx, slotZ - cz
-
-	-- Arrival facing = dirt centroid, not bounds centre: bounds centre
-	-- faced quick-car arrivals AWAY from the car (round 2 arrival-eye
-	-- render showed neighbour houses, no target). Dirt centroid is
-	-- always the property you came to clean.
-	local lookX, lookZ, lookN = 0, 0, 0
-	for _, spec in ipairs(template.dirtSpecs) do
-		lookX += spec.pos.X lookZ += spec.pos.Z lookN += 1
-	end
-	if lookN > 0 then lookX, lookZ = lookX / lookN, lookZ / lookN
-	else lookX, lookZ = cx, cz end
-	local folder = Instance.new("Folder")
-	folder.Name = string.format("Site_%d_%s", slot, template.id)
-	folder.Parent = worldRoot
-
-	local instance = {
-		id = template.id, name = template.name, level = template.level, pay = template.pay,
-		tier = template.tier, finishPct = template.finishPct, bonusAtPct = template.bonusAtPct,
-		bonusText = template.bonusText, sizeLabel = template.sizeLabel,
-		estMinutes = template.estMinutes, template = template,
-		dirtTotal = template.dirtTotal, dirtLeft = template.dirtTotal,
-		zoneTotal = {}, zoneLeft = {}, dirt = {},
-		zoneDoneAnnounced = {}, -- zones already toasted as checked off
-		bonusAnnounced = false, owner = owner, slot = slot, folder = folder,
-		signWorldPos = { x = template.signPos[1] + offX, z = template.signPos[2] + offZ },
-		entryPos = Vector3.new(site.entry[1] + offX, 3.2, site.entry[2] + offZ),
-		lookPos = Vector3.new(lookX + offX, 3.2, lookZ + offZ),
-		refillEntries = {}, partCountSite = 0, siteW = w, siteD = d,
-		-- co-op (round 4): members set+list (owner first); stroke log is
-		-- only recorded when co-op is enabled, so solo pays nothing.
-		members = owner and { [owner] = true } or {},
-		memberList = owner and { owner } or {},
-		coopSeq = 0, coopLog = {}, coopPending = {},
-		coopSnapshot = { seq = 0, cleaned = {}, damaged = {} },
-		coopCompactions = 0, coopContrib = {}, crewNetPaid = 0, -- crew-net cap ledger (see minute loop)
-	}
-	for zone, n in pairs(template.zoneTotal) do
-		instance.zoneTotal[zone] = n
-		instance.zoneLeft[zone] = n
-	end
-
-	local partsBefore = partCount
-	local refillBefore = #refillPoints
-	local prevWorld, prevOwner = world, currentSiteOwner
-	world = folder
-	currentSiteOwner = owner
-	setOff(offX, offZ)
-	-- round 8: site work lights flanking the entry (night mask
-	-- readability; part of the site folder, die on teardown)
-	CONFIG.buildWorkLight(folder, instance.entryPos.X - offX - 9, instance.entryPos.Z - offZ + 4, 180)
-	CONFIG.buildWorkLight(folder, instance.entryPos.X - offX + 9, instance.entryPos.Z - offZ + 4, 180)
-
-	-- ground slab + street frontage (road, sidewalks, curbs)
-	-- DEEP4: site ground in <=65-stud grass-textured tiles
-	local gnx, gnz = math.max(1, math.ceil(w / 65)), math.max(1, math.ceil(d / 65))
-	for ix = 0, gnx - 1 do
-		for iz = 0, gnz - 1 do
-			box(folder, cx - w / 2 + w * (ix + 0.5) / gnx, -0.5, cz - d / 2 + d * (iz + 0.5) / gnz,
-				w / gnx, 1, d / gnz, C.grass, Enum.Material.Grass, 0,
-				{ name = "SiteGround", collide = true, tex = "grass", texFaces = "Top" })
-		end
-	end
-	local bandW = 9
-	for i = 0, math.floor(w / bandW) - 1 do
-		if i % 2 == 0 then -- broken subtle tone patches (was opaque full-depth stripes)
-			local lenFrac = 0.5 + 0.15 * ((i * 7) % 3)
-			box(folder, minX + bandW * (i + 0.5), 0.02, cz + (((i * 11) % 5) - 2) * d * 0.05,
-				bandW, 0.06, d * lenFrac,
-				Color3.fromRGB(102, 152, 80), Enum.Material.Grass, 0,
-				{ name = "MowStripe", query = false, transp = 0.78 })
-		end
-	end
-	speckle(folder, cx, cz, w - 14, d - 14, 0.07, 130,
-		{ Color3.fromRGB(72, 112, 60), Color3.fromRGB(98, 136, 78), Color3.fromRGB(118, 146, 86) },
-		Enum.Material.Grass, slot * 101 + 7, 0.5, 1.3)
-	grassTufts(folder, minX + 6, site.streetZ - site.frontDir * 20.5,
-		maxX - 6, site.streetZ - site.frontDir * 20.5, 46, slot * 733 + 11)
-	grassTufts(folder, minX + 6, site.streetZ + site.frontDir * 20.5,
-		maxX - 6, site.streetZ + site.frontDir * 20.5, 46, slot * 733 + 29)
-	roadEW(folder, minX, maxX, site.streetZ, 24)
-	sidewalkEW(folder, minX, maxX, site.streetZ - site.frontDir * 16.5)
-	sidewalkEW(folder, minX, maxX, site.streetZ + site.frontDir * 16.5)
-	for _, s in ipairs({ -1, 1 }) do
-		box(folder, cx, 0.35, site.streetZ + s * 12.6, w, 0.7, 1.2, C.curb,
-			Enum.Material.Concrete, 0, { name = "Curb", collide = true })
-	end
-	-- neighboring deco houses across the street + mailboxes + trees
-	local decoSpread = w >= 170 and 58 or 48
-	local decoYaw = site.frontDir == 1 and 180 or 0
-	for i, sx in ipairs({ -1, 1 }) do
-		local palette = DECO_WALLS[((slot + i + #template.id) % #DECO_WALLS) + 1]
-		local hx = cx + sx * decoSpread
-		local hz = site.streetZ + site.frontDir * 55
-		makeHouse(folder, hx, hz, decoYaw, { name = "NeighborHouse", w = 30, d = 26,
-			h = i == 1 and 17 or 13, garage = false, porch = true,
-			wall = palette[1], roof = palette[2], style = i == 1 and "siding" or "brick",
-			door = Color3.fromRGB(70, 60, 90) })
-		makeMailbox(folder, hx + 12, hz - site.frontDir * 38, decoYaw)
-		makeTree(folder, hx - sx * 24, hz + site.frontDir * 10, 1.15, i == 2)
-		makeBush(folder, hx - 10, hz - site.frontDir * 16, 1, true)
-		makeBush(folder, hx + 10, hz - site.frontDir * 16, 1, true)
-	end
-	-- perimeter hedge + corner/back trees + streetlights + fences
-	hedgeRun(folder, minX + 1, minZ + 1, maxX - 1, minZ + 1, 6)
-	hedgeRun(folder, minX + 1, maxZ - 1, maxX - 1, maxZ - 1, 6)
-	hedgeRun(folder, minX + 1, minZ + 1, minX + 1, maxZ - 1, 6)
-	hedgeRun(folder, maxX - 1, minZ + 1, maxX - 1, maxZ - 1, 6)
-	for _, t in ipairs({ { minX + 12, minZ + 12 }, { maxX - 12, minZ + 12 },
-		{ minX + 12, maxZ - 12 }, { maxX - 12, maxZ - 12 },
-		{ cx - w / 4, site.frontDir == 1 and minZ + 14 or maxZ - 14 },
-		{ cx + w / 4, site.frontDir == 1 and minZ + 14 or maxZ - 14 } }) do
-		makeTree(folder, t[1], t[2], rng:NextNumber(1.05, 1.4), rng:NextNumber() < 0.35)
-	end
-	makeStreetlight(folder, cx - w / 3, site.streetZ - site.frontDir * 14.5, site.frontDir)
-	makeStreetlight(folder, cx + w / 3, site.streetZ + site.frontDir * 14.5, -site.frontDir)
-	makeFence(folder, minX + 6, site.streetZ - site.frontDir * 21,
-		minX + 34, site.streetZ - site.frontDir * 21, Color3.fromRGB(234, 228, 216))
-	makeFence(folder, maxX - 34, site.streetZ - site.frontDir * 21,
-		maxX - 6, site.streetZ - site.frontDir * 21, Color3.fromRGB(214, 196, 170))
-
-	-- the property itself (reused v5 builders, template-local coords)
-	buildTemplateGeometry(template, folder)
-
-	-- job sign at the template sign pos + return-to-hub prompt
-	local sx, sz = template.signPos[1], template.signPos[2]
-	for _, px in ipairs({ -4.2, 4.2 }) do
-		local yawR = math.rad(template.signYaw or 0)
-		box(folder, sx + px * math.cos(yawR), 2.6, sz - px * math.sin(yawR),
-			0.55, 5.2, 0.55, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	end
-	sign(folder, sx, 6.4, sz, 11.5, 3.1, template.signYaw,
-		(template.tier == "quick" and "QUICK JOB: " or "BIG PROJECT: ") .. template.name,
-		string.format("~%g min - %d coins - level %d+ - finish %d%%",
-			template.estMinutes, template.pay, template.level, template.finishPct),
-		template.tier == "quick" and Color3.fromRGB(176, 104, 44) or Color3.fromRGB(44, 102, 62), C.white)
-	addPrompt(promptAnchor(folder, sx, 3, sz, "LeaveSitePrompt"),
-		"Return to hub", "Progress saves", function(player)
-			if leaveJobFn then leaveJobFn(player) end
-		end, 0.5)
-
-	-- v8: NO dirt parts. Authoritative coverage nodes only (invisible,
-	-- server-side); the owner client renders pixel dirt masks
-	-- (EditableImage decals) from DirtInit surfaces and erases alpha
-	-- along DirtStroke paths -- crisp lines, zero blocks, and ~4k
-	-- fewer parts per big site reinvested in world detail.
-	instance.dirtGrid = {}
-	instance.offX, instance.offZ = offX, offZ
-	for idx, spec in ipairs(template.dirtSpecs) do
-		local wp = spec.pos + Vector3.new(offX, 0, offZ)
-		local cell = {
-			pos = wp, dtype = spec.dtype, hp = spec.hp, maxHp = spec.hp,
-			facing = spec.facing, zone = spec.zone, foamUntil = 0,
-			surfIndex = spec.surfIndex, u = spec.u, v = spec.v, idx = idx,
-		}
-		table.insert(instance.dirt, cell)
-		local key = math.floor(wp.X / 6) .. ":" .. math.floor(wp.Y / 6) .. ":" .. math.floor(wp.Z / 6)
-		local bucket = instance.dirtGrid[key]
-		if not bucket then bucket = {}; instance.dirtGrid[key] = bucket end
-		table.insert(bucket, cell)
-	end
-
-	-- homeowner NPC (spawned by NPC section; world/OFF still site-local)
-	if spawnSiteHomeowner then spawnSiteHomeowner(instance) end
-
-	setOff(0, 0)
-	-- parked work truck at the curb (decoration + stationary refill) + hydrant (world coords,
-	-- OFF=0 so the prop builder does not double-offset)
-	local truckLocalX = site.entry[1] + (site.entry[1] < cx and 26 or -26)
-	truckLocalX = math.clamp(truckLocalX, minX + 14, maxX - 14)
-	local truckPos = Vector3.new(truckLocalX + offX, 0,
-		site.streetZ - site.frontDir * 7 + offZ)
-	local _, siteTruck = buildWorkTruckProp(folder, truckPos, 90,
-		"parked truck - free refill here",
-		{ driveable = false, owner = owner, -- Jan 1: parked decoration only; refill stays stationary
-			bounds = { minX + offX + 2, minZ + offZ + 2,
-				maxX + offX - 2, maxZ + offZ - 2 } })
-	instance.truck = siteTruck
-	if siteTruck then siteTruck.instance = instance end
-	local hydrantLocalX = math.clamp(site.entry[1] - 12, minX + 8, maxX - 8)
-	local hydrantZ = site.streetZ - site.frontDir * 16.5
-	-- hydrant geometry in local coords needs OFF; refill entry is world
-	setOff(offX, offZ)
-	makeHydrant(folder, hydrantLocalX, hydrantZ)
-	setOff(0, 0)
-	table.insert(refillPoints, {
-		pos = Vector3.new(hydrantLocalX + offX, 2, hydrantZ + offZ), on = true })
-
-	-- DETAIL R1: visible collidable arrival pad at the entry (world
-	-- coords; OFF is 0 here) so landing reads "site loaded"
-	do
-		local ex, ez = instance.entryPos.X, instance.entryPos.Z
-		box(folder, ex, 0.16, ez, 11, 0.32, 11, Color3.fromRGB(58, 62, 68),
-			Enum.Material.Concrete, 0, { name = "ArrivalSlab", collide = true, shadow = true })
-		box(folder, ex, 0.36, ez, 9.4, 0.1, 9.4, Color3.fromRGB(44, 102, 62),
-			Enum.Material.Fabric, 0, { name = "ArrivalMat", collide = true, query = false })
-		box(folder, ex, 0.44, ez, 9.4, 0.06, 1.1, C.white,
-			Enum.Material.SmoothPlastic, 0, { query = false })
-		for _, sx in ipairs({ -1, 1 }) do
-			box(folder, ex + sx * 5.2, 2.6, ez - 5.2, 0.45, 5.2, 0.45,
-				C.woodDark, Enum.Material.Wood, 0,
-				{ name = "ArrivalPost", collide = true, shadow = true })
-			P(folder, Vector3.new(1.15, 1.15, 1.15),
-				CFrame.new(ex + sx * 5.2, 5.5, ez - 5.2),
-				Color3.fromRGB(246, 236, 205), Enum.Material.Glass,
-				{ name = "ArrivalLamp", shape = Enum.PartType.Ball, transp = 0.15, query = false })
-		end
-	end
-	-- DETAIL R2: flower beds flanking the arrival pad
-	for _, sx in ipairs({ -1, 1 }) do
-		local bx = instance.entryPos.X + sx * 9.5
-		local bz = instance.entryPos.Z
-		box(folder, bx, 0.35, bz, 5.5, 0.7, 8, Color3.fromRGB(92, 66, 44),
-			Enum.Material.Ground, 0, { name = "ArrivalBed", collide = true })
-		makeBush(folder, bx, bz - 2.2, 0.8)
-		makeBush(folder, bx, bz + 2.2, 0.7)
-	end
-	-- DETAIL D3 (round 2): arrival read as a pad in a lawn. Work-zone
-	-- dressing tells the verb story on landing: cones marking the
-	-- work area, toolbox + bucket + coiled hose by the pad.
-	do
-		local ex, ez = instance.entryPos.X, instance.entryPos.Z
-		for _, cp in ipairs({ { -7, -7 }, { 7, -7 }, { -7, 7 }, { 7, 7 } }) do
-			P(folder, Vector3.new(1.4, 2.1, 1.4), CFrame.new(ex + cp[1], 1.05, ez + cp[2]),
-				Color3.fromRGB(240, 110, 40), Enum.Material.Plastic,
-				{ name = "WorkCone", mesh = "cone", collide = true, shadow = true })
-			box(folder, ex + cp[1], 0.12, ez + cp[2], 1.6, 0.24, 1.6,
-				Color3.fromRGB(240, 110, 40), Enum.Material.Plastic, 0, { query = false })
-			P(folder, Vector3.new(1.05, 0.5, 1.05), CFrame.new(ex + cp[1], 1.25, ez + cp[2]),
-				C.white, Enum.Material.SmoothPlastic, { name = "ConeBand", mesh = "cone", query = false })
-		end
-		box(folder, ex + 6.2, 0.85, ez + 3.4, 3.2, 1.7, 1.8, Color3.fromRGB(196, 52, 48),
-			Enum.Material.Metal, 18, { name = "Toolbox", collide = true, shadow = true })
-		box(folder, ex + 6.2, 1.95, ez + 3.4, 2.2, 0.5, 0.5, C.black, Enum.Material.Metal, 18, { query = false })
-		P(folder, Vector3.new(1.7, 2.0, 2.0), CFrame.new(ex - 6.2, 0.9, ez + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(52, 110, 180), Enum.Material.Plastic, { name = "ArrivalBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(folder, Vector3.new(0.35, 1.8, 1.8), CFrame.new(ex - 6.2, 1.85, ez + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(245, 248, 255), Enum.Material.SmoothPlastic, { name = "BucketSuds", shape = Enum.PartType.Cylinder, query = false })
-		for ring = 0, 2 do
-			P(folder, Vector3.new(0.32, 3.4 - ring * 0.55, 3.4 - ring * 0.55),
-				CFrame.new(ex + 6.4, 0.22 + ring * 0.34, ez - 3.8) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, { name = "HoseCoil", shape = Enum.PartType.Cylinder, query = false })
-		end
-	end
-	-- WAVE4 arrival-eye detail: first-5-seconds read was fence/sign
-	-- slabs + flat lawn. A low stepping-stone lead from the pad
-	-- toward the property (the look direction), lawn speckle around
-	-- it, and two planters flanking the lead give the eye a path.
-	-- Flat/query-off/non-colliding: never blocks walking or spray.
-	do
-		local ex, ez = instance.entryPos.X, instance.entryPos.Z
-		local dx, dz = instance.lookPos.X - ex, instance.lookPos.Z - ez
-		local len = math.max(math.sqrt(dx * dx + dz * dz), 1)
-		dx, dz = dx / len, dz / len
-		local yaw = math.deg(math.atan2(dx, dz))
-		for i = 1, 7 do
-			local dist = 8 + i * 3.6
-			local side = (i % 2 == 0) and 1.1 or -1.1
-			-- WAVE5: dark border underlay + inset top (was plain grey slab)
-			box(folder, ex + dx * dist - dz * side, 0.08, ez + dz * dist + dx * side,
-				3.9, 0.14, 2.9, C.concreteDark, Enum.Material.Slate, yaw,
-				{ name = "Wave5ArrivalStoneBorder", query = false })
-			box(folder, ex + dx * dist - dz * side, 0.16, ez + dz * dist + dx * side,
-				3.3, 0.18, 2.3, C.concrete, Enum.Material.Concrete, yaw,
-				{ name = "Wave4ArrivalStone", query = false })
-			box(folder, ex + dx * dist - dz * side, 0.27, ez + dz * dist + dx * side,
-				2.5, 0.06, 1.6, Color3.fromRGB(196, 198, 196), Enum.Material.Concrete, yaw,
-				{ name = "Wave5ArrivalStoneInset", query = false })
-			box(folder, ex + dx * dist - dz * (side + 2.2), 0.1, ez + dz * dist + dx * (side + 2.2),
-				1.1, 0.14, 1.1, C.concreteDark, Enum.Material.Slate, yaw + 20,
-				{ name = "Wave4ArrivalStoneChip", query = false })
-		end
-		speckle(folder, ex + dx * 22, ez + dz * 22, 34, 34, 0.09, 90,
-			{ Color3.fromRGB(70, 116, 58), Color3.fromRGB(104, 152, 78), Color3.fromRGB(150, 170, 96) },
-			Enum.Material.Grass, slot * 991 + 3, 0.25, 0.6)
-		for _, sx in ipairs({ -1, 1 }) do
-			local bx, bz = ex + dx * 11 - dz * sx * 5.5, ez + dz * 11 + dx * sx * 5.5
-			box(folder, bx, 0.35, bz, 4.6, 0.7, 3.2, Color3.fromRGB(92, 66, 44),
-				Enum.Material.Ground, yaw, { name = "Wave4ArrivalPlanter", collide = true })
-			box(folder, bx, 0.78, bz, 5.0, 0.22, 3.6, C.woodDark, Enum.Material.Wood, yaw,
-				{ name = "Wave5ArrivalPlanterRim", query = false })
-			box(folder, bx, 0.86, bz, 4.2, 0.14, 2.8, Color3.fromRGB(64, 48, 34), Enum.Material.Ground, yaw,
-				{ name = "Wave5ArrivalPlanterSoil", query = false })
-			makeBush(folder, bx, bz, 0.75)
-		end
-	end
-	world = prevWorld
-	currentSiteOwner = prevOwner
-
-	-- tag every refill point this build registered as owner-only;
-	-- teardown prunes exactly these entries (no leaks)
-	for i = refillBefore + 1, #refillPoints do
-		refillPoints[i].owner = owner
-		refillPoints[i].instance = instance
-		table.insert(instance.refillEntries, refillPoints[i])
-	end
-	instance.partCountSite = partCount - partsBefore
-	slotOwner[slot] = instance
-	table.insert(activeInstances, instance)
-	return instance
-end
-
--- Full teardown: prune refill/NPC registries, destroy folder (prompts
--- die with it), free the slot, return the part count to baseline.
-local function teardownInstance(instance)
-	if not instance or instance.tornDown then return end
-	instance.tornDown = true
-	CONFIG.pruneWorkLights(instance.folder)
-	-- round 4: a seated driver is force-exited before the folder
-	-- (and the truck model in it) is destroyed -- never stranded
-	if instance.truck then
-		truck.unregister(instance.truck)
-		instance.truck = nil
-	end
-	for _, entry in ipairs(instance.refillEntries) do
-		for i = #refillPoints, 1, -1 do
-			if refillPoints[i] == entry then table.remove(refillPoints, i) end
-		end
-	end
-	instance.refillEntries = {}
-	if instance.homeownerEntry then
-		for i = #siteHomeowners, 1, -1 do
-			if siteHomeowners[i] == instance.homeownerEntry then
-				table.remove(siteHomeowners, i)
-			end
-		end
-		if instance.homeownerEntry.npc then
-			for i = #npcs, 1, -1 do
-				if npcs[i] == instance.homeownerEntry.npc then table.remove(npcs, i) end
-			end
-		end
-		instance.homeownerEntry = nil
-	end
-	for i = #activeInstances, 1, -1 do
-		if activeInstances[i] == instance then table.remove(activeInstances, i) end
-	end
-	if slotOwner[instance.slot] == instance then slotOwner[instance.slot] = nil end
-	partCount -= instance.partCountSite
-	if instance.folder then instance.folder:Destroy() end
-	instance.folder = nil
-	instance.dirt = {}
-	instance.coopLog, instance.coopPending = {}, {}
-	instance.members, instance.memberList = {}, {}
-	if CONFIG.notifyBigQueue then CONFIG.notifyBigQueue() end -- WAVE4: a BIG spot may have opened
-end
----------------------------------------------------------------- PLAYER DATA
--- (playerData forward-declared near the top for prompt handlers)
-
-
--- DEEP5 real workers (was: client-only session helpers, wage never
--- charged, no benefit -- a fake HIRE button). Server-authoritative,
--- persisted, bounded passive net (payback ~2h, well under active
--- play); best-role assignment +25%. Same pattern as Pizza/Trash.
-CONFIG.WORKER_ROLES = { "Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand" } -- DEEP6: braces (was string: ASSIGN errored, rejoin w/ hired crew died in loadData)
-CONFIG.WORKERS = {
-	{ id = "w1", name = "Dex the Rinse Hand", stars = 2, speed = 55, skill = 48, stamina = 70,
-		cost = 1500, wage = 14, earn = 21, best = "Foam Hand" },
-	{ id = "w2", name = "Mara the Nozzle Pro", stars = 3, speed = 72, skill = 78, stamina = 64,
-		cost = 5000, wage = 34, earn = 53, best = "Nozzle Pro" },
-	{ id = "w3", name = "Vince the Lead Washer", stars = 5, speed = 90, skill = 94, stamina = 88,
-		cost = 15000, wage = 88, earn = 146, best = "Lead Washer" },
-}
-function CONFIG.workerNet(def, role)
-	local earn = def.earn * (role == def.best and 1.25 or 1)
-	return math.floor(earn + 0.5) - def.wage
-end
--- PW proof round 3: what each role visibly DOES on site (the crew
--- system near the NPC section sprays real dirt by role). Toasts and
--- the name tag quote this so ASSIGN is a real choice, not a label.
-CONFIG.WORKER_ROLE_DESC = {
-	["Lead Washer"] = "fans the dirtiest zone first",
-	["Nozzle Pro"] = "jets oil and rust spots",
-	["Finisher"] = "closes out zones nearest done",
-	["Foam Hand"] = "foam-coats, then rinses",
-}
-function CONFIG.sanitizeWorkers(raw)
-	local out = {}
-	if type(raw) == "table" then
-		for _, def in ipairs(CONFIG.WORKERS) do
-			local w = raw[def.id]
-			if type(w) == "table" and w.hired == true then
-				local role = def.best
-				for _, r in ipairs(CONFIG.WORKER_ROLES) do if w.role == r then role = r end end
-				out[def.id] = { hired = true, role = role }
-			end
-		end
-	end
-	return out
-end
-function CONFIG.workerDefsPayload()
-	-- Constant table, rebuilt inside every sendState (up to
-	-- 10x/sec while spraying). Cache it: FireClient serializes a
-	-- copy, so sharing the server-side table is safe.
-	if CONFIG._workerDefsCache then return CONFIG._workerDefsCache end
-	local out = {}
-	for _, def in ipairs(CONFIG.WORKERS) do
-		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
-			speed = def.speed, skill = def.skill, stamina = def.stamina,
-			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
-			netBest = CONFIG.workerNet(def, def.best) }
-	end
-	CONFIG._workerDefsCache = out
-	return out
-end
-
-local function defaultData()
-	return {
-		coins = 250, level = 1, xp = 0, -- CREW-A first buy: starter grant = hose tier 1, buyable in minute 1
-		tank = TANK_MAX[0],
-		nozzle = "fan", foamOn = false,
-		owned = { jet = false, turbo = false, surface = false, foam = false },
-		tiers = { pressure = 0, tank = 0, hose = 0 },
-		jobId = nil,               -- active job id
-		job = nil,                 -- active private-site instance (v6)
-		savedJob = nil,            -- persisted in-progress job (see DATASTORE)
-		saveBucket = 0,            -- last saved 5%-progress bucket
-		lastProgressSave = 0, progressSavePending = false,
-		lastSpray = 0, lastToast = {}, refillToastAt = 0,
-		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
-		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
-		-- round 3: persisted client settings + career totals
-		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
-			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
-		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
-		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
-		workers = {}, -- DEEP5 real crew (persisted)
-		-- Achievement baseline: a FRESH player has earned nothing,
-		-- so start seeded-empty and the first earn toasts. loadData
-		-- resets this to nil for a real save so achCheck re-seeds
-		-- from the loaded fields instead of toasting old earns.
-		-- (No-store / session-locked loads keep the empty seed:
-		-- before this, their first earn was swallowed as baseline.)
-		_achSeen = {},
-	}
-end
-
-function toast(player, msg)
-	R.Toast:FireClient(player, msg)
-end
-
--- WAVE4 concurrency guard (see CONFIG.MaxConcurrentBigSites).
-CONFIG.bigQueue = {} -- { player, jobId, name } waiting for a BIG spot (on CONFIG: 200-local limit)
-function CONFIG.bigQueue.cap()
-	local o = Workspace:GetAttribute("MaxConcurrentBigSites")
-	if type(o) == "number" and o == o and o >= 1 then
-		return math.clamp(math.floor(o), 1, 32)
-	end
-	return CONFIG.MaxConcurrentBigSites or 16
-end
-function CONFIG.bigQueue.active()
-	local n = 0
-	for _, inst in ipairs(activeInstances) do
-		if inst.tier == "big" and not inst.tornDown then n += 1 end
-	end
-	return n
-end
-function CONFIG.bigQueue.pos(player)
-	for i, q in ipairs(CONFIG.bigQueue) do if q.player == player then return i end end
-	return nil
-end
-function CONFIG.notifyBigQueue()
-	-- CREW-A: a queued player who took a QUICK job while waiting used
-	-- to be popped + silently dropped here when a BIG spot opened
-	-- mid-quick. Keep them queued (finish/leave re-notifies via
-	-- teardown); only prune players who left.
-	-- PW-SERVER: the old loop also toasted EVERY eligible waiter for
-	-- ONE open spot (active count does not change until someone
-	-- takes the job), so the whole queue raced and losers re-queued
-	-- at the back. Now a spot is RESERVED for the first eligible
-	-- waiter (notifiedAt mark, entry stays queued until they take a
-	-- BIG job or the 120s hold lapses and they move to the back);
-	-- reserved spots count against the cap, so one spot = one toast.
-	-- Called on teardown and from the 5s broadcast (hold expiry /
-	-- cap raised live), so a lapsed hold frees the next waiter even
-	-- when no site tears down.
-	local now = os.clock()
-	for i = #CONFIG.bigQueue, 1, -1 do
-		local q = CONFIG.bigQueue[i]
-		if not playerData[q.player] then
-			table.remove(CONFIG.bigQueue, i) -- left the server
-		elseif q.notifiedAt and now - q.notifiedAt > 120 then
-			-- PW proof round 5: a lapsed hold used to be re-offered
-			-- to the same (possibly AFK) player on the very next
-			-- notify pass -- sole waiter = spot held forever in
-			-- 2-minute loops, toast spam included. Lapsed entries
-			-- are skipped until the player taps a BIG job again
-			-- (TakeJob clears q.lapsed), so the spot can pass on.
-			q.notifiedAt = nil
-			q.lapsed = true
-			table.remove(CONFIG.bigQueue, i)
-			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
-			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ". Tap it in TAKE A JOB when you are ready and we will hold the next spot for you.")
-		end
-	end
-	local reserved = CONFIG.bigQueue.active()
-	for _, q in ipairs(CONFIG.bigQueue) do
-		if q.notifiedAt and playerData[q.player] and not playerData[q.player].job then
-			reserved += 1
-		end
-	end
-	while reserved < CONFIG.bigQueue.cap() do
-		local nxt = nil
-		for _, q in ipairs(CONFIG.bigQueue) do
-			if not q.notifiedAt and not q.lapsed and playerData[q.player]
-				and not playerData[q.player].job then nxt = q break end
-		end
-		if not nxt then return end
-		nxt.notifiedAt = now
-		reserved += 1
-		toast(nxt.player, "A BIG PROJECT spot opened -- take " .. nxt.name
-			.. " in TAKE A JOB now and your site will build. (Spot held 2 minutes.)")
-	end
-end
-
----------------------------------------------------------------- CO-OP (round 4, flag OFF by default)
--- Helpers live on CONFIG (200-local limit, same pattern as bigQueue).
--- Stroke sync model: the server already owns coverage; the only thing
--- that does not replicate is each client's EditableImage mask. Every
--- accepted spray tick becomes ONE quantized stroke entry; ALL members
--- (sender included -- no local prediction) apply the identical entry,
--- so masks converge exactly. Entries batch at StrokeBatchInterval.
--- Late join: checkpoint snapshot (cleaned indices + damaged fractions,
--- captured at compaction) + replay of the bounded log since that
--- checkpoint. Compaction = capture snapshot, drop log. See COOP-DESIGN.md.
-function CONFIG.coopEnabled()
-	local o = Workspace:GetAttribute("CoopEnabled")
-	if type(o) == "boolean" then return o end
-	return CONFIG.Coop.Enabled == true
-end
-function CONFIG.coopIsMember(job, player)
-	return job ~= nil and job.members ~= nil and job.members[player] == true
-end
-function CONFIG.coopMemberList(job)
-	local out, seen = {}, {}
-	if job and job.memberList then
-		for _, m in ipairs(job.memberList) do
-			if playerData[m] and job.members[m] and not seen[m] then
-				seen[m] = true
-				table.insert(out, m)
-			end
-		end
-	end
-	return out
-end
-
--- ROUND 7 invite-picker state: roster only for a site owner who can
--- still invite (crew not full); everyone else gets an empty roster.
--- Status per player: hub (eligible) | site | pending | cooldown |
--- level. Self and current members never appear. Invite popup data
--- (from/job/expiresIn) rides here too; inviteFrom kept for compat.
-function CONFIG.coopStateFor(player, d, job)
-	local enabled = CONFIG.coopEnabled()
-	local names, crew = {}, {}
-	if job then
-		for _, m in ipairs(CONFIG.coopMemberList(job)) do
-			table.insert(names, m.Name)
-			table.insert(crew, { name = m.Name, owner = job.owner == m })
-		end
-	end
-	local inv = d.coopInvite
-	local invite = nil
-	if enabled and inv and inv.expires > os.clock() and inv.from then
-		invite = { from = inv.from.Name, job = inv.job and inv.job.name or "co-op job",
-			expiresIn = math.max(0, math.ceil(inv.expires - os.clock())),
-			paySplit = CONFIG.Coop.PaySplit }
-	end
-	local roster = {}
-	local canInvite = enabled and job ~= nil and job.owner == player
-		and #names < CONFIG.Coop.MaxMembers
-	if canInvite then
-		local now = os.clock()
-		for _, p in ipairs(Players:GetPlayers()) do
-			local pd = playerData[p]
-			if p ~= player and pd and not CONFIG.coopIsMember(job, p) then
-				local status, note = "hub", nil
-				if pd.job then status = "site"
-				elseif pd.coopInvite and pd.coopInvite.expires > now then status = "pending"
-				elseif pd.coopDeclined and (pd.coopDeclined[player] or 0) > now then
-					status = "cooldown"
-					note = math.ceil(pd.coopDeclined[player] - now)
-				elseif pd.level < job.level then
-					status = "level"
-					note = job.level
-				end
-				table.insert(roster, { name = p.Name, level = pd.level,
-					status = status, note = note })
-			end
-		end
-		table.sort(roster, function(a, b)
-			local ae, be = a.status == "hub", b.status == "hub"
-			if ae ~= be then return ae end
-			return a.name < b.name
-		end)
-		while #roster > CONFIG.Coop.RosterMax do table.remove(roster) end
-	end
-	return { enabled = enabled, isOwner = job ~= nil and job.owner == player,
-		members = names, crew = crew, roster = roster, canInvite = canInvite,
-		crewFull = #names >= CONFIG.Coop.MaxMembers,
-		paySplit = CONFIG.Coop.PaySplit, invite = invite,
-		inviteFrom = invite and invite.from or nil }
-end
--- ROUND 7 expiry sweep + roster refresh (called ~1x/sec): expired
--- invites clear with toasts to both sides; owners/invite-holders get
--- fresh state so picker statuses + popup countdown never go stale.
-function CONFIG.coopSweep()
-	if not CONFIG.coopEnabled() then return end
-	local now = os.clock()
-	for p, pd in pairs(playerData) do
-		local inv = pd.coopInvite
-		if inv and inv.expires <= now then
-			pd.coopInvite = nil
-			toast(p, "That co-op invite expired -- ask for a fresh one.")
-			if inv.from and playerData[inv.from] then
-				toast(inv.from, p.Name .. " let the co-op invite expire.")
-				sendState(inv.from)
-			end
-			sendState(p)
-		end
-	end
-end
-function CONFIG.prestigeEnabled() -- Workspace attribute overrides live (coop/seasonal pattern); default stays OFF
-	local o = Workspace:GetAttribute("PrestigeEnabled")
-	if type(o) == "boolean" then return o end
-	return CONFIG.Prestige.Enabled == true
-end
-function CONFIG.prestigeMaxCount()
-	return math.max(0, math.floor((CONFIG.Prestige.MaxMult - 1) / CONFIG.Prestige.PayMultPer + 0.5))
-end
-function CONFIG.prestigeMult(d)
-	if not CONFIG.prestigeEnabled() then return 1 end
-	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
-end
--- PW proof round 6 (checklist gap 10): daily/weekly contracts used
--- to flip at UTC midnight = 6-7pm Central, mid-evening play: the
--- "daily" goal changed under the player and a finished contract
--- re-armed the same evening. Boundary is midnight Central.
--- Round 9: round 6 used a fixed UTC-6, so all summer (CDT, UTC-5)
--- the boundary actually flipped at 1:00 AM Central, not midnight
--- -- a contract finished 12:30 AM CDT counted as yesterday's and
--- re-armed an hour later. Offset is now DST-aware (US rule: DST
--- 2nd Sunday of March 2 AM CST = 08:00 UTC to 1st Sunday of
--- November 2 AM CDT = 07:00 UTC), pure civil-date math so it does
--- not depend on the server's local timezone. Index values match
--- the fixed-offset ones except 12-1 AM CDT, so no save migration:
--- the only one-time effect is a contract finished in that hour
--- under the old code re-arming once after this update.
--- Legacy saves stored the UTC index, which is at most +1 ahead of
--- the Central index (only 6pm-midnight Central), so index+1 still
--- counts as current: an update can never wipe weekly progress or
--- re-arm a contract finished earlier that Central day.
-function CONFIG.centralOffset(at) -- seconds west of UTC at epoch `at`
-	local t = at or os.time()
-	local year = tonumber(os.date("!%Y", t)) or 2027
-	local function daysFromCivil(y, m, d) -- Howard Hinnant's algorithm
-		if m <= 2 then y -= 1 end
-		local era = math.floor((y >= 0 and y or y - 399) / 400)
-		local yoe = y - era * 400
-		local mp = (m + 9) % 12
-		local doy = math.floor((153 * mp + 2) / 5) + d - 1
-		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
-		return era * 146097 + doe - 719468
-	end
-	local function nthSunday(y, m, n) -- day-of-month; epoch day 0 = Thu
-		local wday = (daysFromCivil(y, m, 1) + 4) % 7 -- 0 = Sunday
-		return 1 + (7 - wday) % 7 + (n - 1) * 7
-	end
-	local dstStart = daysFromCivil(year, 3, nthSunday(year, 3, 2)) * 86400 + 8 * 3600
-	local dstEnd = daysFromCivil(year, 11, nthSunday(year, 11, 1)) * 86400 + 7 * 3600
-	return (t >= dstStart and t < dstEnd) and 18000 or 21600
-end
-function CONFIG.dayIndex(at)
-	local t = at or os.time()
-	return math.floor((t - CONFIG.centralOffset(t)) / 86400)
-end
-function CONFIG.weekIndex(at)
-	local t = at or os.time()
-	return math.floor((t - CONFIG.centralOffset(t)) / 604800)
-end
-function CONFIG.weeklyFor(d)
-	local week = CONFIG.weekIndex()
-	local current = d.weekIdx == week or d.weekIdx == week + 1
-	return { text = "Weekly contract: finish " .. CONFIG.WeeklyContract.Goal .. " jobs",
-		reward = CONFIG.WeeklyContract.Reward, goal = CONFIG.WeeklyContract.Goal,
-		prog = current and (d.weekProg or 0) or 0,
-		done = current and d.weekDone == true }
-end
--- Capture authoritative node state as the late-join snapshot.
-function CONFIG.coopCheckpoint(job)
-	if not job or not job.dirt then return end
-	local cleaned, damaged = {}, {}
-	for i, cell in ipairs(job.dirt) do
-		if cell.hp <= 0 then
-			table.insert(cleaned, i)
-		elseif cell.hp < cell.maxHp and #damaged < CONFIG.Coop.SnapshotDamagedMax then
-			table.insert(damaged, { i, math.floor((1 - cell.hp / cell.maxHp) * 100 + 0.5) })
-		end
-	end
-	job.coopSnapshot = { seq = job.coopSeq or 0, cleaned = cleaned, damaged = damaged }
-	job.coopLog = {}
-end
-function CONFIG.coopFlush(job)
-	if not job or not job.coopPending or #job.coopPending == 0 then return end
-	local batch = job.coopPending
-	job.coopPending = {}
-	-- split defensively: a batch remote never carries > StrokeBatchMax
-	for start = 1, #batch, CONFIG.Coop.StrokeBatchMax do
-		local slice = {}
-		for i = start, math.min(#batch, start + CONFIG.Coop
+		-- PW round 12 perf: th

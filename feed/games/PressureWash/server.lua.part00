@@ -250,7 +250,7 @@ local function fundPrice(level) return math.min(1000000000, math.floor(4000 * (1
 -- pace a 34-38 min house needs ~16-18 refill trips, inside the 12-18
 -- budget; every lot has a toggleable spigot + hydrants nearby, so trips
 -- are short). Foam drains at half rate.
-local TANK_DRAIN_PER_TICK = 0.15
+local TANK_DRAIN_PER_TICK = 0.12 -- crew4 feel: ~83s continuous spray (was ~67s); refill trips were interrupting the first minutes
 local FOAM_DRAIN_PER_TICK = 0.075
 
 local function xpForNext(level) return 45 + (level - 1) * 28 end
@@ -579,15 +579,24 @@ end
 -- part count: each band is shortened/offset deterministically and
 -- mostly transparent, so the lawn reads as mowed-with-variation.
 local function mowStripes(parent, cx, cz, w, d, y, bandW)
+	-- Crew A: no straight-edged bands at all -- each mow pass is 2-3
+	-- overlapping rotated ellipse patches with soft alpha, tones
+	-- alternating light/dark/dry, so tone breaks up organically
+	local r = Random.new(math.floor(cx * 13 + cz * 7 + w))
+	local tones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
+		Color3.fromRGB(104, 146, 74), Color3.fromRGB(116, 148, 80) }
 	local n = math.floor(w / bandW)
 	for i = 0, n - 1 do
-		if i % 2 == 0 then
-			local lenFrac = 0.52 + 0.14 * ((i * 7) % 3) -- 0.52..0.80 of depth
-			local zOff = (((i * 11) % 5) - 2) * d * 0.055
-			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz + zOff,
-				bandW, 0.04, d * lenFrac,
-				Color3.fromRGB(102, 152, 80), Enum.Material.Grass,
-				0, { name = "MowStripe", query = false, transp = 0.8 })
+		local bx = cx - w / 2 + bandW * (i + 0.5)
+		for seg = 1, 3 do
+			local pw = bandW * r:NextNumber(1.15, 1.7)
+			P(parent, Vector3.new(pw, 0.07, d * r:NextNumber(0.3, 0.46)),
+				CFrame.new(bx + r:NextNumber(-2.5, 2.5), y + seg * 0.004,
+					cz + (seg - 2) * d * 0.3 + r:NextNumber(-3, 3))
+					* CFrame.Angles(0, r:NextNumber(-0.16, 0.16), 0),
+				tones[(i + seg) % 4 + 1], Enum.Material.Grass,
+				{ name = "MowPatch", shape = Enum.PartType.Ball, query = false,
+					transp = r:NextNumber(0.42, 0.66) })
 		end
 	end
 end
@@ -975,13 +984,15 @@ local C = {
 	-- Jan 1 visual pass: natural muted palette (was neon: grass
 	-- 74,168,62 / leaf 44,150,62 under +0.30 saturation). Warm-grey
 	-- concrete/asphalt, weathered wood, deep natural greens.
-	grass = Color3.fromRGB(94, 148, 74), grassDark = Color3.fromRGB(70, 118, 58),
+	-- Crew A foliage pass: deeper/richer greens (screenshot lawn read
+	-- flat lime under bright light); warmth comes from lighting now.
+	grass = Color3.fromRGB(78, 130, 62), grassDark = Color3.fromRGB(57, 103, 50),
 	asphalt = Color3.fromRGB(60, 61, 65), concrete = Color3.fromRGB(180, 175, 166),
 	concreteDark = Color3.fromRGB(138, 133, 124), curb = Color3.fromRGB(198, 194, 186),
 	white = Color3.fromRGB(242, 240, 234), trim = Color3.fromRGB(246, 244, 238),
 	glass = Color3.fromRGB(82, 116, 134), wood = Color3.fromRGB(152, 112, 74),
-	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(96, 72, 50),
-	leaf = Color3.fromRGB(64, 128, 64), leafDark = Color3.fromRGB(48, 102, 54),
+	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(90, 65, 44),
+	leaf = Color3.fromRGB(54, 112, 56), leafDark = Color3.fromRGB(37, 85, 44),
 	yellow = Color3.fromRGB(238, 188, 64), red = Color3.fromRGB(210, 64, 52),
 	black = Color3.fromRGB(30, 30, 32), metal = Color3.fromRGB(146, 150, 154),
 }
@@ -990,72 +1001,170 @@ local C = {
 local function makeTree(parent, x, z, scale, pine)
 	scale = scale or 1
 	local t = model(parent, "Tree")
-	local trunkH = (pine and 5 or 6) * scale
-	local lean = rng:NextNumber(-2.5, 2.5)
-	-- tapered trunk: two stacked cylinders, slight lean, root flare
-	P(t, Vector3.new(trunkH * 0.62, 1.35 * scale, 1.35 * scale),
-		CFrame.new(x, trunkH * 0.31, z) * CFrame.Angles(math.rad(lean), 0, math.rad(90)),
-		C.trunk, Enum.Material.Wood, { name = "Trunk", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(t, Vector3.new(trunkH * 0.55, 0.85 * scale, 0.85 * scale),
-		CFrame.new(x + lean * 0.06 * scale, trunkH * 0.82, z) * CFrame.Angles(math.rad(lean * 1.6), 0, math.rad(90)),
-		C.trunk, Enum.Material.Wood, { name = "TrunkTop", shape = Enum.PartType.Cylinder, shadow = true })
-	for i = 0, 3 do
-		local a = i * math.pi / 2 + rng:NextNumber(0, 0.6)
-		P(t, Vector3.new(1.5 * scale, 0.55 * scale, 0.55 * scale),
-			CFrame.new(x + math.cos(a) * 0.8 * scale, 0.28 * scale, z + math.sin(a) * 0.8 * scale)
-				* CFrame.Angles(0, -a, math.rad(72)),
-			C.trunk, Enum.Material.Wood, { name = "RootFlare", shape = Enum.PartType.Cylinder, query = false })
+	-- Crew A: every tree is its own shape now (Bobby: lollipops).
+	-- Broadleaf variant 1 = wide oak, 2 = round, 3 = tall/columnar;
+	-- trunk is 3 tapered segments following a gentle bend, canopy
+	-- is layered rotated clumps (dark core -> mid ring -> sunlit
+	-- outer), never the same fixed blob arrangement twice.
+	local variant = rng:NextInteger(1, 3)
+	local trunkH = (pine and rng:NextNumber(6.5, 8.2)
+		or variant == 3 and rng:NextNumber(7.0, 8.4)
+		or rng:NextNumber(5.4, 6.9)) * scale
+	local bendA = rng:NextNumber(0, 6.283)
+	local bend = rng:NextNumber(0.03, 0.15)
+	local bendX, bendZ = math.cos(bendA) * bend, math.sin(bendA) * bend
+	local girth = (pine and rng:NextNumber(0.9, 1.1) or rng:NextNumber(1.25, 1.65)) * scale
+	local bark = ({ C.trunk, Color3.fromRGB(78, 55, 37), Color3.fromRGB(104, 78, 52) })[rng:NextInteger(1, 3)]
+	local barkDark = Color3.fromRGB(66, 47, 32)
+	for seg = 0, 2 do
+		local f = seg / 3 + 1 / 6
+		local dia = girth * (1.3 - f * 0.75)
+		P(t, Vector3.new(trunkH / 3 * 1.18, dia, dia),
+			CFrame.new(x + bendX * trunkH * f * f, trunkH * f, z + bendZ * trunkH * f * f)
+				* CFrame.Angles(bendZ * (0.5 + f), 0, math.rad(90) - bendX * (0.5 + f)),
+			seg == 0 and barkDark or bark, Enum.Material.Wood,
+			{ name = "Trunk", shape = Enum.PartType.Cylinder, collide = seg == 0, shadow = true })
 	end
-	-- mulch ring at the base
-	P(t, Vector3.new(0.22, 4.6 * scale, 4.6 * scale),
+	local topX, topZ = x + bendX * trunkH, z + bendZ * trunkH
+	for i = 0, 3 do
+		local a = i * math.pi / 2 + rng:NextNumber(-0.45, 0.45)
+		local rl = rng:NextNumber(1.5, 2.3) * scale
+		P(t, Vector3.new(rl, 0.6 * scale, 0.6 * scale),
+			CFrame.new(x + math.cos(a) * rl * 0.42, 0.3 * scale, z + math.sin(a) * rl * 0.42)
+				* CFrame.Angles(0, -a, math.rad(rng:NextNumber(64, 78))),
+			barkDark, Enum.Material.Wood, { name = "RootFlare", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- irregular mulch bed: two overlapping offset discs + stones,
+	-- not one perfect coin under the trunk
+	local mulchA = rng:NextNumber(0, 6.283)
+	P(t, Vector3.new(0.22, 5.4 * scale, 5.4 * scale),
 		CFrame.new(x, 0.11, z) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
+		Color3.fromRGB(72, 52, 35), Enum.Material.Ground,
 		{ name = "MulchRing", shape = Enum.PartType.Cylinder, query = false })
+	P(t, Vector3.new(0.2, 3.7 * scale, 3.7 * scale),
+		CFrame.new(x + math.cos(mulchA) * 1.7 * scale, 0.13, z + math.sin(mulchA) * 1.7 * scale)
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(84, 62, 40), Enum.Material.Ground,
+		{ name = "MulchRing", shape = Enum.PartType.Cylinder, query = false })
+	for i = 1, 3 do
+		local a = mulchA + i * 2.1 + rng:NextNumber(-0.4, 0.4)
+		local ss = rng:NextNumber(0.55, 0.95) * scale
+		P(t, Vector3.new(ss, ss * 0.55, ss * 0.8),
+			CFrame.new(x + math.cos(a) * 2.55 * scale, ss * 0.22, z + math.sin(a) * 2.55 * scale)
+				* CFrame.Angles(0, rng:NextNumber(0, 3.14), 0),
+			Color3.fromRGB(138, 134, 126), Enum.Material.Slate,
+			{ name = "MulchStone", shape = Enum.PartType.Ball, query = false })
+	end
+	-- branch from a base point at yaw/elevation; returns the tip so
+	-- twigs and canopy clumps can sit where branches actually end
+	local function branch(bx, by, bz, ang, elevDeg, len, dia)
+		local elev = math.rad(elevDeg)
+		local dx, dy, dz = math.cos(ang) * math.cos(elev), math.sin(elev), math.sin(ang) * math.cos(elev)
+		P(t, Vector3.new(len, dia, dia),
+			CFrame.new(bx + dx * len / 2, by + dy * len / 2, bz + dz * len / 2)
+				* CFrame.Angles(0, -ang, elev),
+			bark, Enum.Material.Wood, { name = "Branch", shape = Enum.PartType.Cylinder, query = false })
+		return bx + dx * len, by + dy * len, bz + dz * len
+	end
 	if pine then
-		for i = 0, 4 do
-			local w = (7.6 - i * 1.45) * scale
-			P(t, Vector3.new(w, 4.6 * scale, w),
-				CFrame.new(x + rng:NextNumber(-0.3, 0.3) * scale,
-					trunkH + 1.4 * scale + i * 2.5 * scale, z + rng:NextNumber(-0.3, 0.3) * scale),
-				i % 2 == 0 and C.leafDark or C.leaf, Enum.Material.Grass,
-				{ name = "PineTier", mesh = "cone", shadow = true, query = false })
-		end
-	else
-		-- branches reaching into the canopy
+		-- drooping flattened tiers (the old "cone" mesh is really a
+		-- cylinder: stacked wedding-cake discs). Each tier is a
+		-- tilted ellipsoid + an offset rim clump, deep blue-green
+		-- with a sunlit rim, whorl branches showing under the skirt.
+		local pineGreens = { Color3.fromRGB(33, 77, 47), Color3.fromRGB(42, 92, 53),
+			Color3.fromRGB(27, 65, 43) }
+		local pineSun = Color3.fromRGB(66, 117, 62)
 		for i = 0, 3 do
-			local a = i * math.pi / 2 + rng:NextNumber(0, 0.9)
-			P(t, Vector3.new(3.6 * scale, 0.42 * scale, 0.42 * scale),
-				CFrame.new(x + math.cos(a) * 1.5 * scale, trunkH + 1.1 * scale, z + math.sin(a) * 1.5 * scale)
-					* CFrame.Angles(0, -a, math.rad(48)),
-				C.trunk, Enum.Material.Wood, { name = "Branch", shape = Enum.PartType.Cylinder, query = false })
+			local a = i * 1.7 + rng:NextNumber(-0.4, 0.4)
+			branch(topX, trunkH * rng:NextNumber(0.78, 0.95), topZ, a,
+				rng:NextNumber(-6, 10), rng:NextNumber(2.6, 3.6) * scale, 0.34 * scale)
 		end
-		local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
-		local blobs = { { 0, 0.6, 0, 7.6 }, { 2.7, 1.7, 1.1, 5.2 }, { -2.7, 1.5, -1, 4.9 },
-			{ 0.5, 3.1, -0.5, 4.7 }, { -1.6, 0.2, 2.4, 4.2 }, { 2.2, 0.1, -2.3, 4.0 },
-			{ -0.6, 2.2, 2.2, 3.8 }, { 1.4, 2.6, 1.8, 3.5 } }
-		for i, b in ipairs(blobs) do
-			local jx, jz = rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)
-			P(t, Vector3.new(b[4] * scale, b[4] * 0.82 * scale, b[4] * scale),
-				CFrame.new(x + (b[1] + jx) * scale, trunkH + 2.4 * scale + b[2] * scale, z + (b[3] + jz) * scale),
-				greens[(i % 3) + 1], Enum.Material.Grass,
-				{ name = "Canopy", shape = Enum.PartType.Ball, shadow = true, query = false })
+		for i = 0, 5 do
+			local w = (8.8 - i * 1.28) * scale * rng:NextNumber(0.92, 1.08)
+			local ty = trunkH + (0.7 + i * 1.95) * scale
+			local tx = topX + rng:NextNumber(-0.35, 0.35) * scale
+			local tz = topZ + rng:NextNumber(-0.35, 0.35) * scale
+			P(t, Vector3.new(w, w * rng:NextNumber(0.3, 0.42), w * rng:NextNumber(0.82, 0.98)),
+				CFrame.new(tx, ty, tz)
+					* CFrame.Angles(rng:NextNumber(-0.09, 0.09), rng:NextNumber(0, 3.14), rng:NextNumber(-0.09, 0.09)),
+				pineGreens[(i % 3) + 1], Enum.Material.Grass,
+				{ name = "PineTier", shape = Enum.PartType.Ball, shadow = true, query = false })
+			local ra = rng:NextNumber(0, 6.283)
+			local rw = w * rng:NextNumber(0.42, 0.58)
+			P(t, Vector3.new(rw, rw * 0.42, rw * 0.85),
+				CFrame.new(tx + math.cos(ra) * w * 0.3, ty - 0.35 * scale, tz + math.sin(ra) * w * 0.3)
+					* CFrame.Angles(rng:NextNumber(-0.16, 0.16), rng:NextNumber(0, 3.14), rng:NextNumber(-0.16, 0.16)),
+				i % 2 == 0 and pineSun or pineGreens[rng:NextInteger(1, 3)], Enum.Material.Grass,
+				{ name = "PineRim", shape = Enum.PartType.Ball, shadow = true, query = false })
 		end
-		-- DEEP4 canopy finish: sunlit highlight blobs + blossom dots
-		-- so trees read modeled/vibrant, not flat green masses.
-		for i = 1, 2 do
-			P(t, Vector3.new(3.1 * scale, 2.4 * scale, 3.1 * scale),
-				CFrame.new(x + (i == 1 and -1.7 or 1.9) * scale, trunkH + 5.6 * scale, z + 1.4 * scale),
-				Color3.fromRGB(96, 148, 78), Enum.Material.Grass,
-				{ name = "CanopyHighlight", shape = Enum.PartType.Ball, query = false })
+		P(t, Vector3.new(1.7 * scale, 3.4 * scale, 1.7 * scale),
+			CFrame.new(topX, trunkH + 12.1 * scale, topZ)
+				* CFrame.Angles(bendZ, 0, -bendX),
+			pineGreens[2], Enum.Material.Grass,
+			{ name = "PineTop", shape = Enum.PartType.Ball, shadow = true, query = false })
+	else
+		local spread = variant == 1 and 1.24 or variant == 3 and 0.76 or 1.0
+		local rise = variant == 3 and 1.32 or variant == 1 and 0.8 or 1.0
+		local cy = trunkH + 3.3 * scale * rise
+		-- 6 primary branches from staggered heights/angles (wide oak
+		-- reaches out flatter, columnar reaches up), twigs off 3 tips
+		local tips = {}
+		local phase = rng:NextNumber(0, 6.283)
+		for i = 0, 5 do
+			local a = phase + i * 1.047 + rng:NextNumber(-0.35, 0.35)
+			local hf = rng:NextNumber(0.7, 1.0)
+			local elev = variant == 1 and rng:NextNumber(24, 42)
+				or variant == 3 and rng:NextNumber(48, 66) or rng:NextNumber(34, 54)
+			local tx2, ty2, tz2 = branch(x + bendX * trunkH * hf * hf, trunkH * hf,
+				z + bendZ * trunkH * hf * hf, a, elev,
+				rng:NextNumber(3.6, 5.4) * scale * spread, rng:NextNumber(0.36, 0.52) * scale)
+			tips[#tips + 1] = { tx2, ty2, tz2, a }
+			if i % 2 == 0 then
+				branch(tx2, ty2, tz2, a + rng:NextNumber(-0.7, 0.7),
+					elev + rng:NextNumber(8, 26), rng:NextNumber(1.8, 2.8) * scale, 0.22 * scale)
+			end
+		end
+		-- layered canopy: dark interior core, mid ring sitting on the
+		-- branch tips, smaller sunlit clumps on the west/south face
+		-- (afternoon sun), two drooping skirt clumps low on one side.
+		-- Every clump is a rotated ellipsoid of its own size/tone, so
+		-- the silhouette is irregular with notches, not a smooth ball.
+		local core = { Color3.fromRGB(34, 76, 42), Color3.fromRGB(40, 86, 46) }
+		local mid = { C.leaf, Color3.fromRGB(62, 118, 58), Color3.fromRGB(48, 102, 54) }
+		local sun = { Color3.fromRGB(88, 142, 70), Color3.fromRGB(102, 152, 76) }
+		local function clump(cx2, cy2, cz2, w, color, name)
+			P(t, Vector3.new(w, w * rng:NextNumber(0.58, 0.82), w * rng:NextNumber(0.78, 1.05)),
+				CFrame.new(cx2, cy2, cz2)
+					* CFrame.Angles(rng:NextNumber(-0.28, 0.28), rng:NextNumber(0, 3.14), rng:NextNumber(-0.28, 0.28)),
+				color, Enum.Material.Grass,
+				{ name = name, shape = Enum.PartType.Ball, shadow = true, query = false })
 		end
 		for i = 1, 3 do
-			local a = rng:NextNumber(0, 6.28)
-			P(t, Vector3.new(0.55 * scale, 0.55 * scale, 0.55 * scale),
-				CFrame.new(x + math.cos(a) * 3.4 * scale, trunkH + rng:NextNumber(2.6, 5.2) * scale,
-					z + math.sin(a) * 3.4 * scale),
-				i % 2 == 0 and Color3.fromRGB(255, 170, 200) or Color3.fromRGB(255, 214, 92),
-				Enum.Material.SmoothPlastic,
-				{ name = "BlossomDot", shape = Enum.PartType.Ball, query = false })
+			clump(topX + rng:NextNumber(-1.4, 1.4) * scale * spread,
+				cy + rng:NextNumber(-0.6, 1.5) * scale * rise,
+				topZ + rng:NextNumber(-1.4, 1.4) * scale * spread,
+				rng:NextNumber(5.6, 7.2) * scale * (variant == 3 and 0.85 or 1),
+				core[(i % 2) + 1], "CanopyCore")
+		end
+		for i, tip in ipairs(tips) do
+			clump(tip[1] + rng:NextNumber(-0.5, 0.5) * scale,
+				math.max(tip[2], cy + rng:NextNumber(-1.6, 1.2) * scale * rise),
+				tip[3] + rng:NextNumber(-0.5, 0.5) * scale,
+				rng:NextNumber(3.7, 5.3) * scale, mid[(i % 3) + 1], "Canopy")
+		end
+		for i = 1, 5 do
+			local a = rng:NextNumber(2.2, 4.4) -- west through south face
+			local rr = rng:NextNumber(2.6, 4.3) * scale * spread
+			clump(topX + math.cos(a) * rr, cy + rng:NextNumber(0.4, 3.0) * scale * rise,
+				topZ + math.sin(a) * rr, rng:NextNumber(2.4, 3.8) * scale,
+				sun[(i % 2) + 1], "CanopySun")
+		end
+		local skirtA = rng:NextNumber(0, 6.283)
+		for i = 1, 2 do
+			local a = skirtA + (i - 1) * rng:NextNumber(0.7, 1.3)
+			clump(topX + math.cos(a) * 3.6 * scale * spread,
+				cy - rng:NextNumber(2.2, 3.1) * scale, topZ + math.sin(a) * 3.6 * scale * spread,
+				rng:NextNumber(2.9, 3.9) * scale, mid[rng:NextInteger(1, 3)], "CanopySkirt")
 		end
 	end
 	return t
@@ -1063,24 +1172,42 @@ end
 
 local function makeBush(parent, x, z, s, noFlowers)
 	s = s or 1
-	P(parent, Vector3.new(0.2, 3.9 * s, 3.9 * s),
+	-- Crew A: no two bushes alike -- offset mulch discs, 7 rotated
+	-- clumps (dark base ring, mid body, sunlit top), flowers in one
+	-- drift on one face instead of sprinkled evenly like confetti
+	local driftA = rng:NextNumber(0, 6.283)
+	P(parent, Vector3.new(0.2, 4.3 * s, 4.3 * s),
 		CFrame.new(x, 0.1, z) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
+		Color3.fromRGB(72, 52, 35), Enum.Material.Ground,
 		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
-	local clumps = { { 0, 1.15, 0, 3.0 }, { 1.1, 0.85, 0.5, 2.2 }, { -1.1, 0.9, -0.4, 2.3 },
-		{ 0.3, 1.7, -0.7, 2.0 }, { -0.4, 0.7, 1.0, 1.9 } }
-	for i, c in ipairs(clumps) do
-		P(parent, Vector3.new(c[4] * s, c[4] * 0.78 * s, c[4] * s),
-			CFrame.new(x + c[1] * s, c[2] * s, z + c[3] * s),
-			greens[(i % 3) + 1], Enum.Material.Grass,
+	P(parent, Vector3.new(0.18, 3.0 * s, 3.0 * s),
+		CFrame.new(x + math.cos(driftA) * 1.3 * s, 0.12, z + math.sin(driftA) * 1.3 * s)
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(84, 62, 40), Enum.Material.Ground,
+		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
+	local greens = { C.leafDark, C.leaf, Color3.fromRGB(62, 118, 58), Color3.fromRGB(88, 142, 70) }
+	for i = 1, 7 do
+		local a = driftA + i * 0.9 + rng:NextNumber(-0.4, 0.4)
+		local layer = i <= 3 and 0 or i <= 5 and 1 or 2
+		local rr = (layer == 0 and rng:NextNumber(0.9, 1.35)
+			or layer == 1 and rng:NextNumber(0.4, 0.9) or rng:NextNumber(0, 0.5)) * s
+		local w = rng:NextNumber(1.9, 2.9) * s * (layer == 2 and 0.8 or 1)
+		P(parent, Vector3.new(w, w * rng:NextNumber(0.62, 0.85), w * rng:NextNumber(0.8, 1.05)),
+			CFrame.new(x + math.cos(a) * rr, (0.75 + layer * 0.62 + rng:NextNumber(-0.15, 0.25)) * s,
+				z + math.sin(a) * rr)
+				* CFrame.Angles(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, 3.14), rng:NextNumber(-0.25, 0.25)),
+			greens[math.min(layer + rng:NextInteger(1, 2), 4)], Enum.Material.Grass,
 			{ name = "Bush", shape = Enum.PartType.Ball, shadow = true })
 	end
-	local flowerCols = { Color3.fromRGB(214, 120, 150), Color3.fromRGB(232, 226, 200) }
-	for i = 1, (noFlowers and 0 or 4) do
+	local flowerCols = { Color3.fromRGB(214, 120, 150), Color3.fromRGB(232, 226, 200),
+		Color3.fromRGB(238, 196, 92) }
+	local faceA = driftA + rng:NextNumber(-0.6, 0.6)
+	for i = 1, (noFlowers and 0 or 5) do
+		local a = faceA + rng:NextNumber(-0.7, 0.7)
 		P(parent, Vector3.new(0.3, 0.3, 0.3),
-			CFrame.new(x + rng:NextNumber(-1.5, 1.5) * s, rng:NextNumber(1.2, 2.3) * s, z + rng:NextNumber(-1.5, 1.5) * s),
-			flowerCols[(i % 2) + 1], Enum.Material.SmoothPlastic,
+			CFrame.new(x + math.cos(a) * rng:NextNumber(1.1, 1.6) * s,
+				rng:NextNumber(1.1, 2.2) * s, z + math.sin(a) * rng:NextNumber(1.1, 1.6) * s),
+			flowerCols[(i % 3) + 1], Enum.Material.SmoothPlastic,
 			{ name = "Flower", shape = Enum.PartType.Ball, query = false })
 	end
 end
@@ -1229,14 +1356,14 @@ end
 local function makeWindow(parent, base, lx, ly, lz, yawLocal, shutterColor)
 	local g = model(parent, "Window")
 	local wb = base * CFrame.new(lx, ly, lz) * CFrame.Angles(0, math.rad(yawLocal or 0), 0)
-	LP(g, wb, 0, 0, 0, 3.4, 4.6, 0.35, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Frame", shadow = true })
-	LP(g, wb, 0, 0, 0.12, 2.8, 4.0, 0.18, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "Glass", transp = 0.18, refl = 0.4 })
-	LP(g, wb, 0, 2.55, 0.22, 4.1, 0.5, 0.65, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Header", shadow = true })
+	LP(g, wb, 0, 0, 0, 3.7, 4.9, 0.45, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Frame", shadow = true })
+	LP(g, wb, 0, 0, 0.14, 2.9, 4.1, 0.2, Color3.fromRGB(64, 112, 140), Enum.Material.Glass, 0, 0, 0, { name = "Glass", transp = 0.16, refl = 0.45 })
+	LP(g, wb, 0, 2.68, 0.28, 4.5, 0.65, 0.85, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Header", shadow = true })
 	LP(g, wb, -1.5, -2.95, 0.18, 0.4, 0.55, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
 	LP(g, wb, 1.5, -2.95, 0.18, 0.4, 0.55, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
-	LP(g, wb, 0, 0, 0.24, 0.18, 4.0, 0.1, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
-	LP(g, wb, 0, 0, 0.24, 2.8, 0.18, 0.1, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
-	LP(g, wb, 0, -2.5, 0.25, 3.9, 0.35, 0.7, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Sill", shadow = true })
+	LP(g, wb, 0, 0, 0.28, 0.3, 4.1, 0.14, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Mullion", shadow = true })
+	LP(g, wb, 0, 0, 0.28, 2.9, 0.3, 0.14, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Mullion", shadow = true })
+	LP(g, wb, 0, -2.62, 0.32, 4.4, 0.5, 0.95, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Sill", shadow = true })
 	-- DEEP4 modeled window dressing: gathered curtains behind the
 	-- glass + a flower box under the sill (every house/deco window).
 	do
@@ -1257,11 +1384,12 @@ local function makeWindow(parent, base, lx, ly, lz, yawLocal, shutterColor)
 	end
 	if shutterColor then
 		for _, sx in ipairs({ -1, 1 }) do
-			LP(g, wb, sx * 2.25, 0, 0.05, 1.0, 4.6, 0.2, shutterColor, Enum.Material.Wood, 0, 0, 0, { name = "Shutter" })
+			LP(g, wb, sx * 2.55, 0, 0.08, 1.35, 4.9, 0.3, shutterColor, Enum.Material.WoodPlanks, 0, 0, 0,
+				{ name = "Shutter", shadow = true, tex = "siding" })
 			for i = 0, 4 do -- louver slats
-				LP(g, wb, sx * 2.25, -1.8 + i * 0.9, 0.18, 0.86, 0.16, 0.08,
-					Color3.new(shutterColor.R * 0.72, shutterColor.G * 0.72, shutterColor.B * 0.72),
-					Enum.Material.Wood, 0, 0, 0, { query = false })
+				LP(g, wb, sx * 2.55, -1.85 + i * 0.92, 0.27, 1.15, 0.26, 0.12,
+					Color3.new(shutterColor.R * 0.62, shutterColor.G * 0.62, shutterColor.B * 0.62),
+					Enum.Material.Wood, 0, 0, 0, { name = "ShutterLouver", shadow = true })
 			end
 		end
 	end
@@ -1291,6 +1419,7 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 	local step = opts.style == "brick" and 1.25 or 1.5 -- v7 denser courses/siding
 	for y = 2.2, h, step do
 		LP(house, base, 0, y, d / 2 + 0.06, w, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+		LP(house, base, 0, y, -d / 2 - 0.06, w, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false }) -- crew4: back face gets siding courses too
 		LP(house, base, -w / 2 - 0.06, y, 0, 0.1, 0.14, d, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
 		LP(house, base, w / 2 + 0.06, y, 0, 0.1, 0.14, d, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
 	end
@@ -1446,6 +1575,8 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 			{ name = "Garage", collide = true, shadow = true })
 		for y = 2.2, gh, 2.3 do
 			LP(house, base, gx, y, 1 + gd / 2 + 0.06, gw, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+			LP(house, base, gx + gw / 2 + 0.06, y, 1, 0.1, 0.14, gd, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false }) -- crew4: garage outer wall
+			LP(house, base, gx, y, 1 - gd / 2 - 0.06, gw, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false }) -- crew4: garage back wall
 		end
 		-- pitched garage roof (slab pair + ridge roll + fascia), not a slab
 		local gRoofH, gSlope = 3.4, math.deg(math.atan2(3.4, gd / 2 + 1.2))
@@ -1509,155 +1640,4 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 		end
 	end
 
-	-- walkway slabs from door to street
-	local walkLen = opts.walkLen or 24
-	for i = 0, math.floor(walkLen / 3.4) do
-		LP(house, base, doorX, 0.18, d / 2 + 3 + i * 3.4, 4.4, 0.36, 3.0, C.concrete, Enum.Material.Concrete, 0, 0, 0,
-			{ name = "WalkwaySlab", collide = true, tex = "concrete", texFaces = "Top" })
-	end
-	-- front mulch bed: dark soil strip, stone edging, foundation bushes
-	LP(house, base, -w / 8, 0.32, d / 2 + 2.1, w * 0.78, 0.5, 3.4,
-		Color3.fromRGB(74, 54, 36), Enum.Material.Ground, 0, 0, 0, { name = "MulchBed", query = false })
-	local stoneR = Random.new(math.floor(cx * 3 + cz * 11 + 77))
-	for i = 0, math.floor(w * 0.78 / 1.7) do
-		local sx2 = -w / 8 - w * 0.39 + i * 1.7
-		local ss = stoneR:NextNumber(0.75, 1.15)
-		LP(house, base, sx2, 0.42, d / 2 + 3.95, ss, ss * 0.62, ss * 0.8,
-			Color3.fromRGB(138, 134, 128), Enum.Material.Slate, 0, stoneR:NextNumber(0, 180), 0,
-			{ name = "EdgingStone", shape = Enum.PartType.Ball, query = false })
-	end
-	-- AC unit + hose bib detail on the side
-	LP(house, base, -w / 2 - 1.6, 1.5, -d / 4, 3, 3, 3, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "ACUnit", collide = true, shadow = true })
-	P(house, Vector3.new(2.2, 0.25, 2.2), base * CFrame.new(-w / 2 - 1.6, 3.1, -d / 4) * CFrame.Angles(0, 0, math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "ACFan", shape = Enum.PartType.Cylinder, query = false })
-	return house
-end
-
--- v8 blob hedge: opaque core (collide) + overlapping squashed canopy
--- balls along the top/front. Replaces the flat transparent green
--- walls -- the single most blocky offender in v7 renders.
-local function hedgeRun(parent, x1, z1, x2, z2, height)
-	height = height or 6
-	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
-	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
-	box(parent, (x1 + x2) / 2, height / 2, (z1 + z2) / 2, 1.6, height, len,
-		C.leafDark, Enum.Material.Grass, yaw, { name = "HedgeCore", collide = true })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60), Color3.fromRGB(48, 96, 52) }
-	local dirX, dirZ = (x2 - x1) / len, (z2 - z1) / len
-	local perpX, perpZ = -dirZ, dirX
-	local n = math.max(1, math.floor(len / 11.5)) -- 2026-12-31: 8.6->11.5 spacing funds detail wave; blobs already oversized
-	for row = 0, 1 do
-		for i = 0, n do
-			local t = (i + row * 0.5) / (n + 0.5)
-			if t <= 1 then
-				local off = (row == 0 and -0.9 or 0.9) + rng:NextNumber(-0.5, 0.5)
-				local hx = x1 + (x2 - x1) * t + perpX * off + rng:NextNumber(-0.8, 0.8)
-				local hz = z1 + (z2 - z1) * t + perpZ * off + rng:NextNumber(-0.8, 0.8)
-				local s = rng:NextNumber(5.9, 9.1)
-				P(parent, Vector3.new(s, s * rng:NextNumber(0.62, 0.92), s * rng:NextNumber(0.75, 1.0)),
-					CFrame.new(hx, height - 1.1 + rng:NextNumber(-0.9, 1.0), hz),
-					greens[rng:NextInteger(1, 4)], Enum.Material.Grass,
-					{ name = "HedgeBlob", shape = Enum.PartType.Ball, shadow = true, query = false })
-			end
-		end
-	end
-end
-
--- grass tufts: small cone clusters breaking hard lawn/concrete edges
-local function grassTufts(parent, x1, z1, x2, z2, count, seed)
-	count = math.max(4, math.floor(count * 0.6)) -- wave2 perf: 0.7->0.6, tufts taller below
-	local r = Random.new(seed or 4242)
-	local greens = { Color3.fromRGB(72, 120, 60), Color3.fromRGB(88, 132, 66), Color3.fromRGB(60, 106, 54) }
-	for _ = 1, count do
-		local t = r:NextNumber()
-		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.7, 0.7)
-		local z = z1 + (z2 - z1) * t + r:NextNumber(-0.7, 0.7)
-		local h = r:NextNumber(1.0, 1.85)
-		P(parent, Vector3.new(r:NextNumber(0.7, 1.15), h, r:NextNumber(0.7, 1.15)),
-			CFrame.new(x, h / 2, z) * CFrame.Angles(r:NextNumber(-0.14, 0.14), r:NextNumber(0, 3.14), r:NextNumber(-0.14, 0.14)),
-			greens[r:NextInteger(1, 3)], Enum.Material.Grass,
-			{ name = "GrassTuft", mesh = "cone", query = false })
-	end
-end
-
----------------------------------------------------------------- INTERACTABLES
--- ProximityPrompt helper. Server validates HRP distance <= 16 on trigger
--- (prompt itself shows at 11). Headless stub note: the mock runtime's
--- Instance proxy has no "Triggered" event, so the connect is guarded --
--- prompts still build headless, handlers just never fire there.
--- Controls standard (Bobby): core verb = Left Mouse hold; every
--- prompt = hold E (tap on mobile). Teleport prompts (climb, leave,
--- shop) hold longer so a stray tap never moves you.
-local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
-	local owner = currentSiteOwner -- site prompts belong to the site owner only
-	local pr = Instance.new("ProximityPrompt")
-	pr.ActionText = actionText
-	pr.ObjectText = objectText
-	pr.HoldDuration = holdSeconds or 0.3
-	pr.MaxActivationDistance = 9 -- declutter: prompts stop stacking through walls at range
-	pr.RequiresLineOfSight = false
-	pr.KeyboardKeyCode = Enum.KeyCode.E
-	pcall(function() pr.ClickablePrompt = true end)
-	pr.Parent = anchor
-	if pr.Triggered then
-		pr.Triggered:Connect(function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			-- PW round 8: a dead character's root still sits by the
-			-- prompt, so corpse triggers toggled gates/movables and
-			-- ladder prompts teleported the corpse. Prompts are for
-			-- living players; respawn lands at entry/hub as before.
-			if root and hum and hum.Health > 0
-				and (root.Position - anchor.Position).Magnitude <= 16 then
-				if owner and player ~= owner then
-					-- co-op partner on the same site may use its prompts
-					local pd = playerData[player]
-					-- membership in the CURRENT site is the test: the
-					-- build-time owner may have left and promoted this
-					-- player (members[oldOwner] is then nil, which used
-					-- to lock the new owner out of gate/spigot/ladder/
-					-- leave prompts on their own site). Distance <=16
-					-- already pins the prompt to this site (slots are
-				-- 1000 studs apart).
-					-- Tie membership to THIS prompt's site, not just
-					-- any site: a player who is a member of their OWN
-					-- job elsewhere (fly/teleport exploit onto this
-					-- site) passed the old check and could toggle
-					-- this site's gates/spigots/movables.
-					local shared = pd and pd.job and pd.job.members
-						and pd.job.members[player]
-						and pd.job.folder ~= nil
-						and anchor:IsDescendantOf(pd.job.folder)
-					if not shared then
-						if toast then toast(player, "This is someone else's private job site.") end
-						return
-					end
-				end
-				-- Round 4: while driving, only the truck's own prompt
-				-- works. Ladder/gate/leave prompts must never
-				-- teleport or tear down a site under a seated driver.
-				if truck.byPlayer[player]
-					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
-					if toast then toast(player, "Trucks are parked decoration -- refill standing beside one.") end
-					return
-				end
-				handler(player)
-			end
-		end)
-	end
-	return pr
-end
-
-local function promptAnchor(parent, x, y, z, name)
-	return P(parent, Vector3.new(1, 1, 1), CFrame.new(x, y, z), C.white,
-		Enum.Material.SmoothPlastic, { name = name or "PromptAnchor", transp = 1, query = false })
-end
-
--- Movable prop group: prompt slides every part by `slide` and back,
--- revealing the dirt underneath. Anchor rides along with the group.
-local function makeMovable(parent, parts, slide, actionText, objectText, toastText)
-	local orig = {}
-	for i, p in ipairs(parts) do orig[i] = p.CFrame end
-	local moved = false
-	addPrompt(parts[1], actionText, objectText, function(player)
-		-- PW round 8: sliding a set INTO 
+	-- walkway slabs from 

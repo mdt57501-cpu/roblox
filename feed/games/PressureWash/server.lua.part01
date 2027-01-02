@@ -1,4 +1,166 @@
-the player (or back onto
+door to street
+	local walkLen = opts.walkLen or 24
+	for i = 0, math.floor(walkLen / 3.4) do
+		LP(house, base, doorX, 0.18, d / 2 + 3 + i * 3.4, 4.4, 0.36, 3.0, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "WalkwaySlab", collide = true, tex = "concrete", texFaces = "Top" })
+	end
+	-- front mulch bed: dark soil strip, stone edging, foundation bushes
+	LP(house, base, -w / 8, 0.32, d / 2 + 2.1, w * 0.78, 0.5, 3.4,
+		Color3.fromRGB(74, 54, 36), Enum.Material.Ground, 0, 0, 0, { name = "MulchBed", query = false })
+	local stoneR = Random.new(math.floor(cx * 3 + cz * 11 + 77))
+	for i = 0, math.floor(w * 0.78 / 1.7) do
+		local sx2 = -w / 8 - w * 0.39 + i * 1.7
+		local ss = stoneR:NextNumber(0.75, 1.15)
+		LP(house, base, sx2, 0.42, d / 2 + 3.95, ss, ss * 0.62, ss * 0.8,
+			Color3.fromRGB(138, 134, 128), Enum.Material.Slate, 0, stoneR:NextNumber(0, 180), 0,
+			{ name = "EdgingStone", shape = Enum.PartType.Ball, query = false })
+	end
+	-- AC unit + hose bib detail on the side
+	LP(house, base, -w / 2 - 1.6, 1.5, -d / 4, 3, 3, 3, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "ACUnit", collide = true, shadow = true })
+	P(house, Vector3.new(2.2, 0.25, 2.2), base * CFrame.new(-w / 2 - 1.6, 3.1, -d / 4) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "ACFan", shape = Enum.PartType.Cylinder, query = false })
+	return house
+end
+
+-- v8 blob hedge: opaque core (collide) + overlapping squashed canopy
+-- balls along the top/front. Replaces the flat transparent green
+-- walls -- the single most blocky offender in v7 renders.
+local function hedgeRun(parent, x1, z1, x2, z2, height)
+	height = height or 6
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	-- Crew A: core sunk + darkened so it never shows as a flat wall
+	-- between blobs; silhouette is all varied clumps (same count)
+	box(parent, (x1 + x2) / 2, height * 0.4, (z1 + z2) / 2, 2.3, height * 0.8, len,
+		Color3.fromRGB(32, 70, 40), Enum.Material.Grass, yaw, { name = "HedgeCore", collide = true })
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(62, 118, 58),
+		Color3.fromRGB(44, 96, 50), Color3.fromRGB(88, 142, 70) }
+	local dirX, dirZ = (x2 - x1) / len, (z2 - z1) / len
+	local perpX, perpZ = -dirZ, dirX
+	local n = math.max(1, math.floor(len / 11.5)) -- 2026-12-31: 8.6->11.5 spacing funds detail wave; blobs already oversized
+	for row = 0, 1 do
+		for i = 0, n do
+			local t = (i + row * 0.5) / (n + 0.5)
+			if t <= 1 then
+				local off = (row == 0 and -1.15 or 1.15) + rng:NextNumber(-0.7, 0.7)
+				local hx = x1 + (x2 - x1) * t + perpX * off + rng:NextNumber(-1.1, 1.1)
+				local hz = z1 + (z2 - z1) * t + perpZ * off + rng:NextNumber(-1.1, 1.1)
+				-- occasional small/low clump = notch in the skyline;
+				-- clumps elongated along the run, rotated, sunlit tops
+				local notch = rng:NextNumber() < 0.18
+				local s = notch and rng:NextNumber(3.6, 5.0) or rng:NextNumber(5.6, 9.6)
+				local topRow = row == 1
+				P(parent, Vector3.new(s * rng:NextNumber(0.72, 0.95), s * rng:NextNumber(0.55, 0.95), s * rng:NextNumber(1.0, 1.35)),
+					CFrame.new(hx, height - 1.3 + rng:NextNumber(-1.3, 1.2) - (notch and 1.1 or 0), hz)
+						* CFrame.Angles(rng:NextNumber(-0.2, 0.2), math.rad(yaw) + rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.2, 0.2)),
+					greens[topRow and rng:NextInteger(1, 5) or rng:NextInteger(1, 4)], Enum.Material.Grass,
+					{ name = "HedgeBlob", shape = Enum.PartType.Ball, shadow = true, query = false })
+			end
+		end
+	end
+end
+
+-- grass tufts: small cone clusters breaking hard lawn/concrete edges
+local function grassTufts(parent, x1, z1, x2, z2, count, seed)
+	count = math.max(4, math.floor(count * 0.6)) -- wave2 perf: 0.7->0.6, tufts taller below
+	local r = Random.new(seed or 4242)
+	-- Crew A: wider tone range incl. dry blades, stronger lean and
+	-- size spread so tufts read as grass clumps, not green pegs
+	local greens = { Color3.fromRGB(66, 116, 56), Color3.fromRGB(88, 138, 66),
+		Color3.fromRGB(52, 98, 50), Color3.fromRGB(122, 144, 74), Color3.fromRGB(76, 128, 62) }
+	for _ = 1, count do
+		local t = r:NextNumber()
+		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.9, 0.9)
+		local z = z1 + (z2 - z1) * t + r:NextNumber(-0.9, 0.9)
+		local h = r:NextNumber(0.75, 1.7)
+		P(parent, Vector3.new(r:NextNumber(0.85, 1.55), h, r:NextNumber(0.85, 1.55)),
+			CFrame.new(x, h / 2, z) * CFrame.Angles(r:NextNumber(-0.24, 0.24), r:NextNumber(0, 3.14), r:NextNumber(-0.24, 0.24)),
+			greens[r:NextInteger(1, 5)], Enum.Material.Grass,
+			{ name = "GrassTuft", mesh = "cone", query = false })
+	end
+end
+
+---------------------------------------------------------------- INTERACTABLES
+-- ProximityPrompt helper. Server validates HRP distance <= 16 on trigger
+-- (prompt itself shows at 11). Headless stub note: the mock runtime's
+-- Instance proxy has no "Triggered" event, so the connect is guarded --
+-- prompts still build headless, handlers just never fire there.
+-- Controls standard (Bobby): core verb = Left Mouse hold; every
+-- prompt = hold E (tap on mobile). Teleport prompts (climb, leave,
+-- shop) hold longer so a stray tap never moves you.
+local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
+	local owner = currentSiteOwner -- site prompts belong to the site owner only
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = actionText
+	pr.ObjectText = objectText
+	pr.HoldDuration = holdSeconds or 0.3
+	pr.MaxActivationDistance = 9 -- declutter: prompts stop stacking through walls at range
+	pr.RequiresLineOfSight = false
+	pr.KeyboardKeyCode = Enum.KeyCode.E
+	pcall(function() pr.ClickablePrompt = true end)
+	pr.Parent = anchor
+	if pr.Triggered then
+		pr.Triggered:Connect(function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			-- PW round 8: a dead character's root still sits by the
+			-- prompt, so corpse triggers toggled gates/movables and
+			-- ladder prompts teleported the corpse. Prompts are for
+			-- living players; respawn lands at entry/hub as before.
+			if root and hum and hum.Health > 0
+				and (root.Position - anchor.Position).Magnitude <= 16 then
+				if owner and player ~= owner then
+					-- co-op partner on the same site may use its prompts
+					local pd = playerData[player]
+					-- membership in the CURRENT site is the test: the
+					-- build-time owner may have left and promoted this
+					-- player (members[oldOwner] is then nil, which used
+					-- to lock the new owner out of gate/spigot/ladder/
+					-- leave prompts on their own site). Distance <=16
+					-- already pins the prompt to this site (slots are
+				-- 1000 studs apart).
+					-- Tie membership to THIS prompt's site, not just
+					-- any site: a player who is a member of their OWN
+					-- job elsewhere (fly/teleport exploit onto this
+					-- site) passed the old check and could toggle
+					-- this site's gates/spigots/movables.
+					local shared = pd and pd.job and pd.job.members
+						and pd.job.members[player]
+						and pd.job.folder ~= nil
+						and anchor:IsDescendantOf(pd.job.folder)
+					if not shared then
+						if toast then toast(player, "This is someone else's private job site.") end
+						return
+					end
+				end
+				-- Round 4: while driving, only the truck's own prompt
+				-- works. Ladder/gate/leave prompts must never
+				-- teleport or tear down a site under a seated driver.
+				if truck.byPlayer[player]
+					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
+					if toast then toast(player, "Trucks are parked decoration -- refill standing beside one.") end
+					return
+				end
+				handler(player)
+			end
+		end)
+	end
+	return pr
+end
+
+local function promptAnchor(parent, x, y, z, name)
+	return P(parent, Vector3.new(1, 1, 1), CFrame.new(x, y, z), C.white,
+		Enum.Material.SmoothPlastic, { name = name or "PromptAnchor", transp = 1, query = false })
+end
+
+-- Movable prop group: prompt slides every part by `slide` and back,
+-- revealing the dirt underneath. Anchor rides along with the group.
+local function makeMovable(parent, parts, slide, actionText, objectText, toastText)
+	local orig = {}
+	for i, p in ipairs(parts) do orig[i] = p.CFrame end
+	local moved = false
+	addPrompt(parts[1], actionText, objectText, function(player)
+		-- PW round 8: sliding a set INTO the player (or back onto
 		-- the spot they are standing in to spray the revealed
 		-- dirt) wedged the character inside collide crates/bins.
 		-- Refuse while any solid part's destination overlaps the
@@ -1588,134 +1750,4 @@ local function buildHouseInteriorV9(parent, spec)
 	for _, off in ipairs({ { -3.5, 1.5 }, { 2.8, -2.2 }, { 5.6, 2.6 } }) do
 		P(m, Vector3.new(0.08, 3.4, 2.6), CFrame.new(bayX + off[1], 0.65, bayZ + fz * off[2]) * CFrame.Angles(0, 0, math.rad(90)),
 			Color3.fromRGB(38, 36, 40), Enum.Material.SmoothPlastic,
-			{ name = "OilStain", shape = Enum.PartType.Cylinder, query = false, transp = 0.35, refl = 0.4 })
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		box(m, bayX + sx * 7.8, 4.6, bayZ - fz * 4.6, 0.65, 9.2, 0.65, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "BayPost", collide = true, shadow = true })
-	end
-	local bayRoof = box(m, bayX, 9.7, bayZ, 17.5, 0.45, 12.2, Color3.fromRGB(96, 100, 108), Enum.Material.Slate, 0,
-		{ name = "BayRoof", collide = true, shadow = true })
-	bayRoof.CFrame = CFrame.new(bayX + OFF.x, 9.7, bayZ + OFF.z) * CFrame.Angles(math.rad(-fz * 9), 0, 0)
-	for i = 0, 7 do -- corrugated roof ribs
-		local rib = box(m, bayX - 7.7 + i * 2.2, 10.0, bayZ, 0.4, 0.3, 12.2, C.metal, Enum.Material.Metal, 0,
-			{ name = "BayRoofRib", query = false })
-		rib.CFrame = CFrame.new(bayX - 7.7 + i * 2.2 + OFF.x, 10.0, bayZ + OFF.z) * CFrame.Angles(math.rad(-fz * 9), 0, 0)
-	end
-	-- tool wall on the garage back wall (washable lower panel declared
-	-- in houseSurfaces at b = -10.55) + workbench + storage
-	local toolBase = CFrame.new(bayX, 0.6, bayZ + fz * 4.9) * CFrame.Angles(0, fz == 1 and 0 or math.pi, 0)
-	v9ToolWall(m, toolBase, 13)
-	v9Table(m, CFrame.new(bayX - 3.6, 0.6, bayZ + fz * 3.4) * CFrame.Angles(0, fz == 1 and math.pi or 0, 0),
-		7.5, 2.6, C.woodDark)
-	box(m, bayX - 5.6, 3.1, bayZ + fz * 3.4, 1.8, 1.1, 1.4, C.red, Enum.Material.Metal, 12,
-		{ name = "BenchToolbox", query = false })
-	P(m, Vector3.new(1.5, 1.5, 1.5), CFrame.new(bayX - 2.2, 3.3, bayZ + fz * 3.2),
-		C.metal, Enum.Material.Metal, { name = "BenchVice", shape = Enum.PartType.Ball, query = false })
-	v9Shelf(m, CFrame.new(bayX + 5.9, 0.6, bayZ + fz * 3.9) * CFrame.Angles(0, fz == 1 and 0 or math.pi, 0),
-		5.5, 3, C.woodDark, 6201)
-	v9TireStack(m, bayX + 6.9, bayZ - fz * 2.8, 3)
-	v9Barrel(m, bayX - 6.9, bayZ - fz * 3.1, Color3.fromRGB(52, 110, 180))
-	v9Crate(m, bayX - 6.6, 1.6, bayZ + fz * 0.6, 3.2, 10)
-	v9Crate(m, bayX - 6.3, 4.2, bayZ + fz * 0.4, 2.7, -7)
-	-- bike leaning on the bay post: wheels + frame (simple, readable)
-	local bikeX, bikeZ = bayX + 4.6, bayZ - fz * 4.1
-	for _, off in ipairs({ -1.7, 1.7 }) do
-		P(m, Vector3.new(0.22, 2.6, 2.6), CFrame.new(bikeX + off, 1.9, bikeZ),
-			C.black, Enum.Material.Rubber, { name = "BayBikeWheel", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(3.4, 0.24, 0.24), CFrame.new(bikeX, 2.9, bikeZ) * CFrame.Angles(0, 0, math.rad(90)),
-		V9.teal, Enum.Material.Metal, { name = "BayBikeFrame", shape = Enum.PartType.Cylinder, query = false })
-	box(m, bikeX - 1.5, 3.7, bikeZ, 1.0, 0.28, 0.7, C.black, Enum.Material.SmoothPlastic, 0,
-		{ name = "BayBikeSeat", query = false })
-	-- hanging shop light in the bay
-	CONFIG.pointLight(box(m, bayX, 8.2, bayZ, 2.6, 0.4, 0.9, Color3.fromRGB(255, 244, 214),
-		Enum.Material.Glass, 0, { name = "BayLight", query = false, transp = 0.2 }), Color3.fromRGB(255, 240, 214), 0.6, 20)
-end
-
----------------------------------------------------------------- BIG-SITE DRESSING (v9)
--- Mansion: conservatory annex on the terrace east end + carriage bay
--- dressing + formal garden detail. Washable Extras declared in JOB_DEFS.
-local function buildMansionDressingV9(parent)
-	local m = model(parent, "MansionDressingV9")
-	-- conservatory: glass annex over terrace east (x 156..170, z 76..88)
-	local cx, cz = 163, 82
-	box(m, cx, 0.72, cz, 14.5, 0.3, 12.5, Color3.fromRGB(206, 198, 182), Enum.Material.Marble, 0,
-		{ name = "ConservatoryFloor", collide = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		for _, sz in ipairs({ -1, 1 }) do
-			P(m, Vector3.new(9.6, 0.6, 0.6), CFrame.new(cx + sx * 6.9, 5.4, cz + sz * 5.9) * CFrame.Angles(0, 0, math.rad(90)),
-				C.trim, Enum.Material.Marble, { name = "ConservatoryPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		end
-	end
-	box(m, cx, 5.2, cz + 6.0, 14.2, 8.8, 0.18, C.glass, Enum.Material.Glass, 0,
-		{ name = "ConservatoryGlass", transp = 0.5, query = false })
-	for _, sx in ipairs({ -1, 1 }) do
-		box(m, cx + sx * 7.0, 5.2, cz, 0.18, 8.8, 12.2, C.glass, Enum.Material.Glass, 0,
-			{ name = "ConservatoryGlass", transp = 0.5, query = false })
-		for i = -1, 1 do
-			box(m, cx + i * 4.6, 5.2, cz + 6.05, 0.35, 8.8, 0.3, C.trim, Enum.Material.Marble, 0,
-				{ name = "ConservatoryMullion", query = false })
-		end
-	end
-	for _, s in ipairs({ -1, 1 }) do
-		local roofPart = box(m, cx, 11.6, cz + s * 3.1, 15.2, 0.22, 7.4, C.glass, Enum.Material.Glass, 0,
-			{ name = "ConservatoryRoof", transp = 0.45, shadow = true })
-		roofPart.CFrame = CFrame.new(cx + OFF.x, 11.6, cz + s * 3.1 + OFF.z) * CFrame.Angles(math.rad(s * 30), 0, 0)
-	end
-	box(m, cx, 13.5, cz, 15.4, 0.5, 0.9, C.trim, Enum.Material.Marble, 0, { name = "ConservatoryRidge", shadow = true })
-	for i = -2, 2 do
-		box(m, cx + i * 2.9, 5.2, cz + 6.08, 0.3, 8.8, 0.24, C.trim, Enum.Material.Marble, 0,
-			{ name = "ConservatoryMullionS", query = false })
-	end
-	box(m, cx, 8.6, cz + 6.08, 14.2, 0.35, 0.24, C.trim, Enum.Material.Marble, 0,
-		{ name = "ConservatoryTransom", query = false })
-	P(m, Vector3.new(0.9, 1.6, 0.9), CFrame.new(cx, 14.6, cz),
-		C.trim, Enum.Material.Marble, { name = "ConservatoryFinial", mesh = "cone", query = false })
-	v9Sofa(m, CFrame.new(cx - 2.5, 0.85, cz + 3.4), 7.5, V9.cream)
-	v9Rug(m, cx - 2.5, cz + 0.4, 9, 6, V9.terra)
-	v9Table(m, CFrame.new(cx - 2.5, 0.85, cz + 0.2), 4.2, 2.2, C.trim)
-	v9Plant(m, cx + 5.6, cz - 4.2, 1.35)
-	v9Plant(m, cx + 5.6, cz + 4.4, 1.15, V9.navy)
-	v9Plant(m, cx - 6.0, cz - 4.4, 1.0)
-	v9Chair(m, CFrame.new(cx + 3.8, 0.85, cz - 1.5) * CFrame.Angles(0, math.rad(-35), 0), V9.sage)
-	CONFIG.pointLight(box(m, cx, 9.8, cz, 0.6, 0.6, 0.6, Color3.fromRGB(255, 244, 214),
-		Enum.Material.Glass, 0, { name = "ConservatoryLight", query = false, transp = 0.25 }), Color3.fromRGB(255, 238, 205), 0.55, 22)
-	-- carriage bay dressing west of the garage (x 104..116, z 44..56):
-	-- open lean-to, washable floor declared in JOB_DEFS
-	box(m, 110, 0.3, 50, 12.5, 0.6, 12.5, Color3.fromRGB(172, 166, 156), Enum.Material.Concrete, 0,
-		{ name = "CarriageBayFloor", collide = true })
-	for _, sz in ipairs({ -1, 1 }) do
-		box(m, 104.6, 4.6, 50 + sz * 5.6, 0.65, 9.2, 0.65, C.trim, Enum.Material.Marble, 0,
-			{ name = "CarriagePost", collide = true, shadow = true })
-	end
-	local croof = box(m, 110, 9.8, 50, 13.5, 0.5, 13.5, Color3.fromRGB(52, 56, 72), Enum.Material.Slate, 0,
-		{ name = "CarriageRoof", collide = true, shadow = true })
-	croof.CFrame = CFrame.new(110 + OFF.x, 9.8, 50 + OFF.z) * CFrame.Angles(0, 0, math.rad(8))
-	v9Shelf(m, CFrame.new(114.8, 0.6, 50) * CFrame.Angles(0, math.rad(90), 0), 9, 3, C.woodDark, 7101)
-	v9TireStack(m, 106.5, 54.5, 3)
-	v9Crate(m, 106.8, 1.6, 45.8, 3.2, 12)
-	v9Barrel(m, 112.5, 44.6, V9.navy)
-	-- formal garden: urn planters flanking paths + statue plinth
-	for _, p in ipairs({ { 128, 76 }, { 172, 76 }, { 128, 104 }, { 118, 90 } }) do
-		P(m, Vector3.new(1.8, 2.2, 2.2), CFrame.new(p[1], 0.9, p[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			C.trim, Enum.Material.Marble, { name = "GardenUrn", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(2.3, 1.7, 2.3), CFrame.new(p[1], 2.6, p[2]),
-			C.leafDark, Enum.Material.Grass, { name = "UrnTopiary", shape = Enum.PartType.Ball, query = false, shadow = true })
-	end
-	box(m, 122, 1.6, 104, 2.6, 3.2, 2.6, C.trim, Enum.Material.Marble, 0,
-		{ name = "StatuePlinth", collide = true, shadow = true })
-	P(m, Vector3.new(1.5, 3.4, 1.5), CFrame.new(122, 5.0, 104),
-		Color3.fromRGB(226, 222, 212), Enum.Material.Marble, { name = "Statue", shape = Enum.PartType.Ball, shadow = true })
-	P(m, Vector3.new(1.0, 1.0, 1.0), CFrame.new(122, 7.2, 104),
-		Color3.fromRGB(226, 222, 212), Enum.Material.Marble, { name = "StatueHead", shape = Enum.PartType.Ball, query = false })
-	-- motor court: lantern posts + hedge balls breaking the flat lawn
-	for _, p in ipairs({ { 128, 22 }, { 174, 22 }, { 128, 38 }, { 174, 38 } }) do
-		P(m, Vector3.new(6.4, 0.4, 0.4), CFrame.new(p[1], 3.2, p[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			C.black, Enum.Material.Metal, { name = "LanternPost", shape = Enum.PartType.Cylinder, collide = true })
-		box(m, p[1], 6.9, p[2], 1.15, 1.5, 1.15, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0,
-			{ name = "Lantern", transp = 0.25, query = false })
-		P(m, Vector3.new(1.7, 0.8, 1.7), CFrame.new(p[1], 7.95, p[2]),
-			C.black, Enum.Material.Metal, { name = "LanternCap", mesh = "cone", query = false })
-	end
-	for _, p in i
+			{ name = "OilStain", shap

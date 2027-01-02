@@ -1,4 +1,1073 @@
-f
+.hair = npcPart(m, Vector3.new(0.30 * s, 0.88 * s, 1.04 * s), hc, Enum.Material.SmoothPlastic, BALL)
+		P_.hairBack = npcPart(m, Vector3.new(0.88 * s, 0.50 * s, 0.88 * s), shade(hc, 0.75), Enum.Material.SmoothPlastic, BALL) -- buzzed sides
+	elseif opts.hairStyle == "greybun" then
+		P_.hair = npcPart(m, Vector3.new(1.06 * s, 0.70 * s, 1.02 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(0.52 * s, 0.52 * s, 0.52 * s), Color3.fromRGB(228, 228, 232), Enum.Material.SmoothPlastic, BALL)
+		P_.hairBack = npcPart(m, Vector3.new(0.96 * s, 0.78 * s, 0.38 * s), Color3.fromRGB(198, 198, 204), Enum.Material.SmoothPlastic, BALL)
+	end
+	if opts.hairStyle == "long" or opts.hairStyle == "bun" or opts.hairStyle == "short" then
+		for _, side in ipairs({ "L", "R" }) do
+			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.26 * s,
+				(opts.hairStyle == "long" and 1.70 or 0.84) * s, 0.62 * s), shade(hc, 0.94), Enum.Material.SmoothPlastic, BALL)
+		end
+	end
+	do
+		local strandC = opts.hairStyle == "greybun" and Color3.fromRGB(232, 232, 236)
+			or (opts.hairStyle == "cap" or opts.hairStyle == "hat")
+				and shade(opts.hatColor or C.red, 0.68) or shade(hc, 1.10)
+		for _, side in ipairs({ "L", "R" }) do
+			if opts.hairStyle == "hat" and side == "L" then
+				P_.hairStrandL = npcPart(m, Vector3.new(0.20 * s, 1.10 * s, 1.10 * s), strandC, Enum.Material.Fabric, CYL) -- hat band
+			elseif opts.hairStyle == "cap" and side == "L" then
+				P_.hairStrandL = npcPart(m, Vector3.new(0.70 * s, 0.18 * s, 0.16 * s), strandC, Enum.Material.Fabric, BALL) -- back strap
+			elseif opts.hairStyle == "cap" then
+				P_.hairStrandR = npcPart(m, Vector3.new(0.11 * s, 0.50 * s, 0.90 * s), strandC, Enum.Material.Fabric, BALL) -- centre seam
+			else
+				P_["hairStrand" .. side] = npcPart(m, Vector3.new(0.24 * s, 0.62 * s, 0.30 * s),
+					strandC, Enum.Material.SmoothPlastic, BALL)
+			end
+		end
+	end
+	-- speech bubble above the nameplate; both distance-gated so the
+	-- hub never fills with floating labels
+	do
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 2.3 * s, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 30 -- bubbles only when near enough to read
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = P_.head
+		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+	end
+	CONFIG.npcNameplate(P_.head, opts.label, s)
+	table.insert(npcs, npc)
+	return npc
+end
+
+local function npcSay(npc, text)
+	if not npc or npc.bubbleText == text then return end
+	npc.bubbleText = text
+	if npc.bubbleLabel then npc.bubbleLabel.Text = text end
+	if npc.bubble then npc.bubble.Enabled = text ~= "" end
+end
+
+-- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing,
+-- armSwing, jogging, wave (0..1), gesture (talking hands), armsCrossed,
+-- handsOnHips, thumbsUp, holdBars, seated, pedal, celebrate, lean,
+-- twist (torso yaw), headTilt, armRaiseL/R (negative = raise forward,
+-- the callers' long-standing convention).
+-- SIGN FIX (Jan 1 audit): front is -Z, so a limb hanging -Y swings
+-- FORWARD (-Z) under a POSITIVE X rotation. The old code used
+-- negative angles for raises/seated/thumbs-up, so spraying arms,
+-- bike hands and seated legs all pointed BACKWARD through the body,
+-- and lean tilted people backward. All pose angles below are now
+-- positive-forward; armRaise* is negated at use to keep callers.
+local function posePerson(npc, rootCF, t, pose)
+	pose = pose or {}
+	local sweep = math.clamp(pose.sweep or 0, -1, 1)
+	local attention = math.clamp(pose.attention or (pose.gesture and 1 or 0), 0, 1)
+	-- ALIVE-FIRST: idle gaze holds a target, then glances to the
+	-- next (deterministic per person) instead of metronome sway;
+	-- attention (player near) pulls the face back to the player.
+	local lookCycle = t * 0.16 + npc.phase
+	local lookIdx = math.floor(lookCycle)
+	local lookFrac = lookCycle - lookIdx
+	local function lookVal(i) return math.sin(i * 12.9898 + npc.phase * 7.13) end
+	local blend = math.clamp((lookFrac - 0.68) / 0.32, 0, 1)
+	blend = blend * blend * (3 - 2 * blend)
+	local idleYaw = (lookVal(lookIdx) * (1 - blend) + lookVal(lookIdx + 1) * blend) * 0.42
+	local idlePitch = (math.sin(lookIdx * 4.7 + npc.phase) * (1 - blend)
+		+ math.sin((lookIdx + 1) * 4.7 + npc.phase) * blend) * 0.07
+	local headYaw, headPitch
+	if pose.work then
+		headYaw, headPitch = sweep * 0.30, -0.10 - math.abs(sweep) * 0.04 -- eyes on the dirt
+	elseif pose.walkPhase then
+		headYaw, headPitch = idleYaw * 0.22, idlePitch * 0.5
+	else
+		headYaw = idleYaw * (1 - attention) + math.sin(t * 1.7 + npc.phase) * 0.05 * attention
+		headPitch = idlePitch * (1 - attention)
+			+ (pose.gesture and math.sin(t * 2.6 + npc.phase) * 0.055 or 0)
+	end
+	if npc.hero then
+		-- articulated generated character: same pose vocabulary,
+		-- rotations of the named segmentParts around joint pivots
+		local s = npc.scale
+		local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
+			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.12 * s
+			or math.sin(t * 1.6 + npc.phase) * 0.04 * s
+		local shift = pose.work and sweep * 0.07 * s
+			or pose.walkPhase and math.sin(pose.walkPhase) * 0.05 * s
+			or math.sin(t * 0.55 + npc.phase) * 0.07 * s
+		local base = rootCF * CFrame.new(shift, bob, 0)
+			* CFrame.Angles(-(pose.lean or 0) - (pose.work and 0.05 or 0),
+				(pose.twist or 0) + (pose.work and sweep * 0.20 or 0)
+					+ (pose.walkPhase and -math.sin(pose.walkPhase) * 0.09 or idleYaw * 0.16),
+				pose.walkPhase and math.sin(pose.walkPhase) * 0.045
+					or math.sin(t * 0.55 + npc.phase) * 0.025)
+		local swing = pose.swing or 0.55
+		local function joint(seg, angX, angY, angZ)
+			local piv = npc.hero.pivots[seg]
+			if not piv then return CFrame.new() end
+			return CFrame.new(piv) * CFrame.Angles(angX or 0, angY or 0, angZ or 0)
+				* CFrame.new(-piv)
+		end
+		local legAng, armAng, armZ = {}, {}, {}
+		for _, side in ipairs({ "L", "R" }) do
+			local sign = side == "L" and 1 or -1
+			if pose.seated then
+				legAng[side] = 1.32 + (pose.pedal and pose.walkPhase
+					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.5 or 0)
+			elseif pose.work then legAng[side] = side == "L" and 0.30 or -0.24
+			elseif pose.walkPhase then legAng[side] = math.sin(pose.walkPhase) * swing * sign
+			else legAng[side] = 0.03 * sign end
+			local aX, aZ = 0.05 * sign + math.sin(t * 1.3 + npc.phase + sign) * 0.05, 0.12 * -sign
+			if pose.celebrate then
+				aX, aZ = 2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
+			elseif pose.work then
+				if side == "R" then aX, aZ = 1.16 + sweep * 0.16, -0.10 + sweep * 0.08
+				else aX, aZ = 0.94 + sweep * 0.20, 0.50 - sweep * 0.10 end
+			elseif pose.handsOnHips then aX, aZ = 0.35, 0.9 * -sign
+			elseif pose.thumbsUp and side == "R" then aX, aZ = 1.35, 0.15
+			elseif pose.armsCrossed then aX, aZ = 0.62, 0.55 * sign
+			elseif pose.holdBars then aX = 1.02
+			elseif pose.gesture then
+				aX = side == "R" and 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
+					or 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26
+				aZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+			elseif pose.walkPhase then
+				aX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
+			end
+			if side == "R" and pose.wave and pose.wave > 0 then
+				aX = 2.8 * pose.wave
+				aZ = math.sin(t * 9) * 0.4 * pose.wave - 0.15
+			end
+			if side == "L" and pose.armRaiseL then aX = -pose.armRaiseL end
+			if side == "R" and pose.armRaiseR then aX = -pose.armRaiseR end
+			armAng[side], armZ[side] = aX, aZ
+		end
+		local segCF = {
+			head = joint("head", -(pose.headTilt or 0) + headPitch, headYaw,
+				math.sin(t * 0.7 + npc.phase) * 0.035),
+			arm_l = joint("arm_l", armAng.L, 0, armZ.L),
+			arm_r = joint("arm_r", armAng.R, 0, armZ.R),
+			leg_l = joint("leg_l", legAng.L, 0, 0),
+			leg_r = joint("leg_r", legAng.R, 0, 0),
+		}
+		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.15, 0, 0)
+		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.15, 0, 0)
+		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.25, 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.25, 0, 0)
+		for _, e in ipairs(npc.hero.parts) do
+			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
+			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
+			if e.seg == "hand_l" then npc.handLCF = e.part.CFrame end
+		end
+		return
+	end
+	local s = npc.scale
+	local build = npc.build or 1
+	local P_ = npc.parts
+	local breath = math.sin(t * 1.6 + npc.phase)
+	local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
+		or pose.walkPhase and (math.abs(math.sin(pose.walkPhase)) * 0.11
+			+ math.sin(pose.walkPhase * 2) * 0.015) * s
+		or breath * 0.038 * s -- breathing
+	-- weight: idle shift onto one leg, walk hip sway, spray stance
+	-- leans into the sweep; pelvis roll follows the weight
+	local shift = pose.work and sweep * 0.07 * s
+		or pose.walkPhase and math.sin(pose.walkPhase) * 0.055 * s
+		or (not pose.seated) and math.sin(t * 0.55 + npc.phase) * 0.08 * s or 0
+	local pelvisRoll = pose.walkPhase and math.sin(pose.walkPhase) * 0.05
+		or pose.work and sweep * 0.04
+		or math.sin(t * 0.55 + npc.phase) * 0.028
+	local base = rootCF * CFrame.new(shift, bob, 0)
+		* CFrame.Angles(-(pose.lean or 0), 0, pelvisRoll)
+	-- upper body counter-rotates against the pelvis when walking,
+	-- twists into the wand sweep when working, turns a little
+	-- toward wherever the idle gaze is looking
+	local torsoYaw = (pose.twist or 0)
+		+ (pose.walkPhase and -math.sin(pose.walkPhase) * 0.11 or 0)
+		+ (pose.work and sweep * 0.22 or 0)
+		+ (not pose.walkPhase and not pose.work and idleYaw * 0.18 or 0)
+		+ (pose.gesture and math.sin(t * 1.3 + npc.phase) * 0.045 or 0)
+	local torsoPitch = (pose.walkPhase and -0.03 or 0)
+		+ (pose.work and -0.06 - math.abs(sweep) * 0.02 or 0)
+		+ (pose.gesture and -0.04 or 0)
+	local upper = base * CFrame.new(0, 2.86 * s, 0)
+		* CFrame.Angles(torsoPitch, torsoYaw, -pelvisRoll * 0.55)
+		* CFrame.new(0, -2.86 * s, 0)
+	local swing = pose.swing or 0.55
+	local ROLL = CFrame.Angles(0, 0, math.pi / 2) -- cylinder X axis -> vertical
+	-- legs: thigh swings at the hip, shin bends at the knee through
+	-- swing-through, ankle rolls heel-strike -> toe-off; spray
+	-- stance staggers the feet and bends both knees
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local thigh, knee, ankle, footYaw = 0, -0.05, 0, 0.07 * -sign
+		if pose.seated then
+			thigh = 1.32 + (pose.pedal and pose.walkPhase
+				and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.5 or 0)
+			knee = -1.28 + (pose.pedal and pose.walkPhase
+				and math.cos(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.45 or 0)
+		elseif pose.work then
+			if side == "L" then thigh, knee = 0.30 + sweep * 0.05, -0.38
+			else thigh, knee = -0.24 + sweep * 0.05, -0.16 end
+			footYaw = side == "L" and -0.10 or 0.16
+		elseif pose.walkPhase then
+			local ph = pose.walkPhase
+			thigh = math.sin(ph) * swing * sign + 0.04
+			local flex = math.max(0, math.cos(ph + 0.35) * sign)
+			knee = -(0.08 + (pose.jogging and 1.05 or 0.68) * flex)
+			ankle = 0.16 * math.max(0, math.sin(ph) * sign)
+				- 0.30 * math.max(0, -math.sin(ph) * sign)
+		else
+			-- standing leg straight, free leg soft, follows the shift
+			local free = (shift * sign) < 0
+			thigh, knee = 0.03 * sign, free and -0.17 or -0.04
+		end
+		local hip = npc["hip" .. side]
+		local hipCF = base * CFrame.new(hip) * CFrame.Angles(thigh, 0, 0.02 * -sign)
+		P_["leg" .. side].CFrame = hipCF * CFrame.new(0, -0.62 * s, 0) * ROLL
+		P_["crease" .. side].CFrame = hipCF * CFrame.new(0, -0.62 * s, -0.30 * s)
+		local kneeCF = hipCF * CFrame.new(0, -1.30 * s, 0)
+		P_["knee" .. side].CFrame = kneeCF
+		local shinCF = kneeCF * CFrame.Angles(knee, 0, 0)
+		P_["shin" .. side].CFrame = shinCF * CFrame.new(0, -0.56 * s, 0) * ROLL
+		if npc.opts.shorts then -- shorts hem above the knee
+			P_["cuffLeg" .. side].CFrame = hipCF * CFrame.new(0, -1.16 * s, 0) * ROLL
+		else -- trouser cuff at the ankle
+			P_["cuffLeg" .. side].CFrame = shinCF * CFrame.new(0, -1.02 * s, 0) * ROLL
+		end
+		local ankleCF = shinCF * CFrame.new(0, -1.14 * s, 0)
+		local shoeCF = ankleCF * CFrame.Angles(-(thigh + knee) * 0.88 + ankle, footYaw, 0)
+			* CFrame.new(0, -0.28 * s, -0.20 * s)
+		P_["shoe" .. side].CFrame = shoeCF
+		P_["toe" .. side].CFrame = shoeCF * CFrame.new(0, 0.02 * s, -0.40 * s)
+		P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.19 * s, 0)
+		P_["pocket" .. side].CFrame = base
+			* CFrame.new((side == "L" and -0.56 or 0.56) * build * s, 2.84 * s, -0.18 * s)
+			* CFrame.Angles(0, (side == "L" and 0.70 or -0.70), (side == "L" and -0.38 or 0.38))
+	end
+	-- torso stack on the counter-rotating upper frame; chest
+	-- swells a touch with the breath, shoulders ride it
+	P_.pelvis.CFrame = base * CFrame.new(0, 2.72 * s, 0)
+		* CFrame.Angles(0, pose.walkPhase and math.sin(pose.walkPhase) * 0.08
+			or pose.work and sweep * 0.08 or 0, 0)
+	P_.torso.CFrame = upper * CFrame.new(0, 3.66 * s, 0) * ROLL
+	P_.chest.Size = Vector3.new((1.42 * build + breath * 0.025) * s, 0.76 * s,
+		(0.94 + breath * 0.02) * s)
+	P_.chest.CFrame = upper * CFrame.new(0, (4.46 + breath * 0.018) * s, 0)
+	P_.stripe.CFrame = upper * CFrame.new(0, 3.04 * s, 0) * ROLL
+	P_.shirtFront.CFrame = upper * CFrame.new(0, 3.70 * s, -0.44 * s)
+	P_.belt.CFrame = base * CFrame.new(0, 2.80 * s, 0) * ROLL
+	P_.buckle.CFrame = base * CFrame.new(0, 2.80 * s, -0.47 * s)
+	P_.collar.CFrame = upper * CFrame.new(0, 4.76 * s, 0) * ROLL
+	P_.neck.CFrame = upper * CFrame.new(0, 4.90 * s, 0) * ROLL
+	P_.slopeL.CFrame = upper * CFrame.new(-0.58 * build * s, 4.60 * s, 0) * CFrame.Angles(0, 0, 0.48)
+	P_.slopeR.CFrame = upper * CFrame.new(0.58 * build * s, 4.60 * s, 0) * CFrame.Angles(0, 0, -0.48)
+	if P_.jacketL then
+		P_.jacketL.CFrame = upper * CFrame.new(-0.42 * build * s, 3.62 * s, -0.40 * s) * CFrame.Angles(0, 0.22, 0.04)
+		P_.jacketR.CFrame = upper * CFrame.new(0.42 * build * s, 3.62 * s, -0.40 * s) * CFrame.Angles(0, -0.22, -0.04)
+		P_.lapelL.CFrame = upper * CFrame.new(-0.28 * s, 4.22 * s, -0.50 * s) * CFrame.Angles(0, 0.30, 0.28)
+		P_.lapelR.CFrame = upper * CFrame.new(0.28 * s, 4.22 * s, -0.50 * s) * CFrame.Angles(0, -0.30, -0.28)
+		P_.jacketBack.CFrame = upper * CFrame.new(0, 3.62 * s, 0.42 * s)
+	end
+	if P_.vest then
+		P_.vest.CFrame = upper * CFrame.new(0, 3.78 * s, 0) * ROLL
+		P_.vestStripe.CFrame = upper * CFrame.new(0, 3.58 * s, 0) * ROLL
+		P_.vestPocketL.CFrame = upper * CFrame.new(-0.36 * build * s, 3.28 * s, -0.50 * s)
+		P_.vestPocketR.CFrame = upper * CFrame.new(0.36 * build * s, 3.28 * s, -0.50 * s)
+	end
+	if P_.scarf then
+		P_.scarf.CFrame = upper * CFrame.new(0, 4.78 * s, 0)
+		P_.scarfTail.CFrame = upper * CFrame.new(0.30 * s, 4.10 * s, -0.50 * s) * CFrame.Angles(0.08, 0, 0.10)
+	end
+	if P_.apron then
+		P_.apron.CFrame = upper * CFrame.new(0, 3.45 * s, -0.46 * s)
+		P_.apronStrap.CFrame = upper * CFrame.new(0, 4.26 * s, -0.48 * s)
+		P_.apronPocket.CFrame = upper * CFrame.new(0, 3.02 * s, -0.59 * s)
+	end
+	if P_.satchel then
+		P_.satchel.CFrame = upper * CFrame.new(-0.92 * build * s, 2.92 * s, 0.08 * s)
+		P_.satchelFlap.CFrame = upper * CFrame.new(-0.92 * build * s, 3.30 * s, 0.08 * s)
+		P_.satchelStrap.CFrame = upper * CFrame.new(0.08 * s, 3.86 * s, -0.54 * s) * CFrame.Angles(0, 0, 0.62)
+	end
+	if P_.towel then
+		P_.towel.CFrame = upper * CFrame.new(-0.62 * build * s, 4.00 * s, -0.40 * s) * CFrame.Angles(0.06, 0, 0.08)
+		P_.towelFold.CFrame = upper * CFrame.new(-0.70 * build * s, 4.58 * s, -0.05 * s) * CFrame.Angles(0, 0, 0.42)
+	end
+	-- idle life beat: every ~9s an unoccupied person lifts a hand
+	-- (check a watch / adjust a cap) instead of freezing
+	local idlePulse = 0
+	if not pose.walkPhase and not pose.gesture and not pose.work
+		and not pose.seated and not pose.armsCrossed and not pose.celebrate then
+		local cyc = (t * 0.11 + npc.phase * 0.37) % 1
+		if cyc < 0.12 then idlePulse = math.sin(cyc / 0.12 * math.pi) end
+	end
+	-- arms: counter-swing against the legs, talk with alternating
+	-- open hands, two-handed wand grip with recoil when working
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local shoulder = npc["shoulder" .. side]
+		local angX = 0.04 * sign + math.sin(t * 1.15 + npc.phase + sign * 1.7) * 0.045 + breath * 0.02
+		local angZ = (0.11 + breath * 0.015) * -sign
+		local elbow = (side == "R" and 0.40 or 0.28) + math.sin(t * 1.1 + npc.phase + sign) * 0.05
+		local elbowZ, handPitch = 0, 0.10
+		if pose.celebrate then
+			angX, angZ, elbow = 2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, 0.25
+		elseif pose.work then
+			local recoil = math.sin(t * 17 + npc.phase) * 0.012
+			if side == "R" then
+				angX, angZ, elbow, elbowZ = 1.16 + sweep * 0.16 + recoil, -0.10 + sweep * 0.08, 0.42, -0.12
+			else
+				angX, angZ, elbow, elbowZ = 0.94 + sweep * 0.20 + recoil, 0.50 - sweep * 0.10, 0.62, 0.18
+			end
+			handPitch = 0.55 -- wrapped around the wand grip
+		elseif pose.handsOnHips then
+			angX, angZ, elbow, elbowZ = 0.35, 0.90 * -sign, 1.65, 0.75 * sign
+		elseif pose.thumbsUp and side == "R" then
+			angX, angZ, elbow, handPitch = 1.35, 0.15, 0.50, -0.4
+		elseif pose.armsCrossed then
+			angX, angZ, elbow, elbowZ = 0.62, 0.55 * sign, 1.85, 0.90 * sign
+		elseif pose.holdBars then
+			angX, elbow, handPitch = 1.02, 0.32, 0.5
+		elseif pose.gesture then
+			if side == "R" then
+				angX = 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
+				elbow = 0.72 + math.cos(t * 2.7 + npc.phase) * 0.34
+				elbowZ = -0.18
+			else
+				angX = 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26
+				elbow = 0.95 + math.cos(t * 2.7 + npc.phase + 2.2) * 0.26
+				elbowZ = 0.22
+			end
+			angZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+			handPitch = -0.5 -- open palm up, talking
+		elseif pose.walkPhase then
+			angX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.55) * sign
+			elbow = pose.jogging and 1.15 + math.sin(pose.walkPhase * 2) * 0.16
+				or 0.34 + 0.28 * math.max(0, -math.sin(pose.walkPhase) * sign)
+		elseif side == "R" and idlePulse > 0 then
+			angX = angX + idlePulse * 0.55
+			elbow = elbow + idlePulse * 0.85
+			handPitch = -0.3 * idlePulse
+		end
+		if side == "R" and pose.wave and pose.wave > 0 then
+			angX = 2.8 * pose.wave
+			angZ = math.sin(t * 9) * 0.4 * pose.wave - 0.15
+			elbow = 0.22 + math.sin(t * 9 + 1.2) * 0.18 * pose.wave
+			handPitch = 0.2
+		end
+		if side == "L" and pose.armRaiseL then angX, elbow = -pose.armRaiseL, 0.35 end
+		if side == "R" and pose.armRaiseR then angX, elbow = -pose.armRaiseR, 0.35 end
+		local lift = (pose.gesture or pose.work) and 0.04 * s or breath * 0.015 * s
+		local shPos = Vector3.new(shoulder.X, shoulder.Y + lift, shoulder.Z)
+		local shCF = upper * CFrame.new(shPos) * CFrame.Angles(angX, 0, angZ)
+		P_["shoulder" .. side].CFrame = upper * CFrame.new(shPos)
+		P_["arm" .. side].CFrame = shCF * CFrame.new(0, -0.54 * s, 0) * ROLL
+		local elbowCF = shCF * CFrame.new(0, -1.10 * s, 0)
+		P_["elbow" .. side].CFrame = elbowCF
+		local foreCF = elbowCF * CFrame.Angles(elbow, 0, elbowZ)
+		P_["fore" .. side].CFrame = foreCF * CFrame.new(0, -0.49 * s, 0) * ROLL
+		if npc.opts.longSleeves then
+			P_["cuff" .. side].CFrame = foreCF * CFrame.new(0, -0.92 * s, 0) * ROLL
+		else -- sleeve hem at the end of the upper arm
+			P_["cuff" .. side].CFrame = shCF * CFrame.new(0, -1.02 * s, 0) * ROLL
+		end
+		local wristCF = foreCF * CFrame.new(0, -1.02 * s, 0)
+			* CFrame.Angles(handPitch, 0, elbowZ * 0.4)
+		P_["hand" .. side].CFrame = wristCF * CFrame.new(0, -0.14 * s, 0)
+		P_["fingers" .. side].CFrame = wristCF * CFrame.new(0, -0.46 * s, -0.01 * s)
+		P_["thumb" .. side].CFrame = wristCF
+			* CFrame.new((side == "L" and 0.23 or -0.23) * s, -0.22 * s, -0.10 * s)
+			* CFrame.Angles(0, 0, (side == "L" and -0.5 or 0.5))
+		if side == "R" then npc.handRCF = P_["hand" .. side].CFrame end
+		if side == "L" then npc.handLCF = P_["hand" .. side].CFrame end
+	end
+	-- head + acting face: blink, talking mouth, brows that raise
+	-- in greeting and lower in spray-focus, smile with attention
+	local blinkCycle = (t * 0.31 + npc.phase * 0.37) % 1
+	local blink = blinkCycle < 0.035 and math.sin(blinkCycle / 0.035 * math.pi) or 0
+	local eyeScale = 1 - blink * 0.88
+	local talk = pose.gesture and math.clamp(0.35 + 0.65 * math.abs(
+		math.sin(t * 6.3 + npc.phase) + 0.35 * math.sin(t * 11.7 + npc.phase)), 0, 1) or 0
+	local smile = pose.celebrate and 1 or pose.gesture and 0.55
+		or attention * 0.35 + (pose.work and 0.1 or 0)
+	local browRaise = (pose.celebrate and 0.05 or pose.gesture and 0.03
+		or pose.work and -0.035 or attention * 0.02) * s
+	local headCF = upper * CFrame.new(0, 5.40 * s, 0)
+		* CFrame.Angles(-(pose.headTilt or 0) + headPitch, headYaw,
+			-pelvisRoll * 0.6 + math.sin(t * 0.7 + npc.phase) * 0.03)
+	P_.head.CFrame = headCF
+	P_.jaw.CFrame = headCF * CFrame.new(0, -0.40 * s, -0.07 * s)
+	P_.nose.CFrame = headCF * CFrame.new(0, -0.07 * s, -0.48 * s)
+	for _, side in ipairs({ "L", "R" }) do
+		local ex = (side == "L" and -0.23 or 0.23) * s
+		P_["eye" .. side].Size = Vector3.new(0.23 * s, 0.29 * eyeScale * s, 0.13 * s)
+		P_["eye" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.42 * s)
+		P_["iris" .. side].Size = Vector3.new(0.15 * s, 0.20 * eyeScale * s, 0.08 * s)
+		P_["iris" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.46 * s)
+		P_["pupil" .. side].Size = Vector3.new(0.07 * s, 0.12 * eyeScale * s, 0.07 * s)
+		P_["pupil" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.49 * s)
+		P_["glint" .. side].Size = Vector3.new(0.045 * s, 0.045 * eyeScale * s, 0.04 * s)
+		P_["glint" .. side].CFrame = headCF * CFrame.new(ex + 0.04 * s, 0.20 * s, -0.525 * s)
+		local browAng = pose.work and (side == "L" and -0.30 or 0.30)
+			or (side == "L" and -0.10 or 0.10) * (1 - smile * 0.6)
+		P_["brow" .. side].CFrame = headCF
+			* CFrame.new(ex, 0.34 * s + browRaise, -0.34 * s)
+			* CFrame.Angles(0, 0, browAng)
+		P_["ear" .. side].CFrame = headCF * CFrame.new((side == "L" and -0.47 or 0.47) * s, -0.02 * s, 0)
+	end
+	P_.cheekL.CFrame = headCF * CFrame.new(-0.32 * s, -0.20 * s, -0.33 * s)
+	P_.cheekR.CFrame = headCF * CFrame.new(0.32 * s, -0.20 * s, -0.33 * s)
+	P_.mouth.Size = Vector3.new((0.26 + talk * 0.05) * s, (0.07 + talk * 0.13) * s, 0.08 * s)
+	P_.mouth.CFrame = headCF * CFrame.new(0, (-0.37 - talk * 0.02) * s, -0.44 * s)
+	P_.mouthL.CFrame = headCF
+		* CFrame.new((-0.17 - smile * 0.03) * s, (-0.33 + smile * 0.035 - talk * 0.01) * s, -0.38 * s)
+		* CFrame.Angles(0, 0, -0.55)
+	P_.mouthR.CFrame = headCF
+		* CFrame.new((0.17 + smile * 0.03) * s, (-0.33 + smile * 0.035 - talk * 0.01) * s, -0.38 * s)
+		* CFrame.Angles(0, 0, 0.55)
+	if P_.glassesL then
+		P_.glassesL.CFrame = headCF * CFrame.new(-0.23 * s, 0.14 * s, -0.52 * s)
+		P_.glassesR.CFrame = headCF * CFrame.new(0.23 * s, 0.14 * s, -0.52 * s)
+		P_.glassesBridge.CFrame = headCF * CFrame.new(0, 0.20 * s, -0.53 * s)
+	end
+	if P_.hairSideL and P_.hairSideR then
+		local drop = npc.opts.hairStyle == "long" and -0.34 or 0.12
+		P_.hairSideL.CFrame = headCF * CFrame.new(-0.48 * s, drop * s, 0.24 * s)
+		P_.hairSideR.CFrame = headCF * CFrame.new(0.48 * s, drop * s, 0.24 * s)
+	elseif P_.hairSideL then -- cap: hair mass showing at the back
+		P_.hairSideL.CFrame = headCF * CFrame.new(0, 0.02 * s, 0.38 * s)
+	end
+	if P_.hair then
+		local style = npc.opts.hairStyle
+		if style == "hat" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.48 * s, 0) * ROLL
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.76 * s, 0) * ROLL
+			P_.hairStrandL.CFrame = headCF * CFrame.new(0, 0.52 * s, 0) * ROLL -- band
+			P_.hairStrandR.CFrame = headCF * CFrame.new(0.42 * s, 0.60 * s, -0.18 * s) -- knot
+		elseif style == "cap" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.42 * s, 0.06 * s)
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.32 * s, -0.72 * s) * CFrame.Angles(-0.14, 0, 0)
+			P_.hairBack.CFrame = headCF * CFrame.new(0, 0.74 * s, 0.06 * s) -- button
+			P_.hairStrandL.CFrame = headCF * CFrame.new(0, 0.30 * s, 0.48 * s) -- back strap
+			P_.hairStrandR.CFrame = headCF * CFrame.new(0, 0.68 * s, 0.04 * s) -- centre seam
+		elseif style == "mohawk" then
+			P_.hairBack.CFrame = headCF * CFrame.new(0, 0.32 * s, 0.06 * s)
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.76 * s, 0)
+			P_.hairStrandL.CFrame = headCF * CFrame.new(0, 0.92 * s, -0.28 * s) * CFrame.Angles(0.25, 0, 0)
+			P_.hairStrandR.CFrame = headCF * CFrame.new(0, 0.92 * s, 0.28 * s) * CFrame.Angles(-0.25, 0, 0)
+		elseif style == "short" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.38 * s, 0.08 * s)
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.50 * s, -0.36 * s) * CFrame.Angles(0.35, 0, 0)
+			P_.hairBack.CFrame = headCF * CFrame.new(0, 0.04 * s, 0.38 * s)
+			P_.hairStrandL.CFrame = headCF * CFrame.new(-0.34 * s, 0.46 * s, -0.40 * s) * CFrame.Angles(0.2, 0, -0.35)
+			P_.hairStrandR.CFrame = headCF * CFrame.new(0.34 * s, 0.46 * s, -0.40 * s) * CFrame.Angles(0.2, 0, 0.35)
+		else
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.38 * s, 0.08 * s)
+			if P_.hairBack then P_.hairBack.CFrame = headCF * CFrame.new(0, 0.02 * s, 0.38 * s) end
+			if P_.hairExtra then
+				if style == "long" then
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, -0.58 * s, 0.44 * s)
+				else -- bun / greybun
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.72 * s, 0.36 * s)
+				end
+			end
+			local lockY = style == "long" and -0.16 or 0.28
+			P_.hairStrandL.CFrame = headCF * CFrame.new(-0.44 * s, lockY * s, -0.34 * s) * CFrame.Angles(0, 0, -0.12)
+			P_.hairStrandR.CFrame = headCF * CFrame.new(0.44 * s, lockY * s, -0.34 * s) * CFrame.Angles(0, 0, 0.12)
+		end
+	end
+end
+
+local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Color3.fromRGB(198, 140, 100),
+	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
+
+-- The cast
+local shopkeeper = makePerson("Shopkeeper", { label = "Wanda - Shop Owner", longSleeves = true, character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
+	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
+	hairStyle = "short", apron = true, glasses = true, build = 1.02,
+	jacket = Color3.fromRGB(34, 62, 104), shoes = Color3.fromRGB(52, 44, 48) })
+local dogWalker = makePerson("DogWalker", { label = "Neighbor - Dog Walker", character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true,
+	build = 0.94, jacket = Color3.fromRGB(0, 140, 140), shoes = Color3.fromRGB(245, 246, 248) })
+local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
+	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
+	hairStyle = "mohawk", scale = 0.72, build = 0.88, jacket = Color3.fromRGB(34, 120, 74),
+	shoes = Color3.fromRGB(220, 60, 50) })
+local jogger = makePerson("Jogger", { label = "Jogger", character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
+	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60), build = 0.92,
+	jacket = Color3.fromRGB(196, 72, 128) })
+local mailCarrier = makePerson("MailCarrier", { label = "Mail Carrier", longSleeves = true, character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
+	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40),
+	shoes = Color3.fromRGB(40, 42, 50) })
+local porchSitter = makePerson("PorchSitter", { label = "Neighbor", longSleeves = true, character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
+	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90),
+	build = 0.96, jacket = Color3.fromRGB(104, 84, 140), shoes = Color3.fromRGB(96, 64, 84) })
+local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
+	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68,
+	build = 0.86, jacket = Color3.fromRGB(196, 96, 30), shoes = Color3.fromRGB(245, 246, 248) })
+local plazaCrew = makePerson("PlazaCrew", { label = "Crew Guide", longSleeves = true, character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
+	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84),
+	build = 1.08, gloves = Color3.fromRGB(255, 122, 26), shoes = Color3.fromRGB(84, 60, 40) }) -- round 7
+CONFIG.stallVendor = makePerson("StallVendor", { label = "Stall Vendor", character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
+	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true, build = 1.04,
+	jacket = Color3.fromRGB(168, 72, 36), gloves = Color3.fromRGB(20, 168, 168),
+	shoes = Color3.fromRGB(245, 246, 248) })
+local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
+	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66,
+	build = 0.84, jacket = Color3.fromRGB(70, 120, 190), shoes = Color3.fromRGB(240, 110, 170) })
+-- CREW-A visible workers: Dex + Mara (the hireable crew) actually
+-- washing the hub wash-bay demo wall, animated in the NPC loop below
+-- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
+CONFIG.crewWash = makePerson("CrewDex", { label = "Dex - Demo Crew", character = "Char_Worker", skin = SKIN[3],
+	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
+	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
+	vest = Color3.fromRGB(212, 172, 84), build = 1.12,
+	gloves = Color3.fromRGB(255, 122, 26), shoes = Color3.fromRGB(40, 42, 50) })
+CONFIG.crewFoam = makePerson("CrewMara", { label = "Mara - Demo Crew", character = "Char_Worker", skin = SKIN[5],
+	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
+	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168), build = 0.96,
+	gloves = Color3.fromRGB(20, 168, 168), shoes = Color3.fromRGB(245, 246, 248) })
+do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
+	-- hose coil; no new sign -- WASH BAY already names it)
+	local m = model(world, "CrewWashProps")
+	local P_ = {}
+	CONFIG.crewProps = P_
+	P_.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22), Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
+	P_.wandTip = npcPart(m, Vector3.new(0.42, 0.5, 0.42), C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.stream = npcPart(m, Vector3.new(1, 0.32, 0.32), Color3.fromRGB(140, 225, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+	P_.stream.Transparency = 0.45
+	P_.splash = npcPart(m, Vector3.new(2.6, 2.6, 0.16), Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+	P_.splash.Transparency = 0.55
+	P_.cleanStripe = npcPart(m, Vector3.new(0.2, 7.6, 0.14), Color3.fromRGB(238, 240, 242), Enum.Material.Concrete, Enum.PartType.Ball)
+	P_.foamGun = npcPart(m, Vector3.new(0.5, 1.7, 0.5), Color3.fromRGB(250, 250, 252), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	P_.foamBlobs = {}
+	for i = 1, 6 do
+		local b = npcPart(m, Vector3.new(1.3, 1.3, 0.5), Color3.fromRGB(252, 254, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		b.Transparency = 0.15
+		P_.foamBlobs[i] = b
+	end
+	for _, fx in ipairs({ 33.8, 42, 50.2 }) do -- demo-wall frame posts
+		local post = npcPart(m, Vector3.new(0.55, 8.8, 0.55), Color3.fromRGB(0, 140, 150), Enum.Material.Metal)
+		post.CFrame = CFrame.new(fx, 4.4, 32.15); post.CanCollide = true
+	end
+	local rail = npcPart(m, Vector3.new(17.2, 0.55, 0.55), Color3.fromRGB(20, 60, 110), Enum.Material.Metal)
+	rail.CFrame = CFrame.new(42, 8.75, 32.15)
+	for i, px in ipairs({ 36.5, 41, 46.5 }) do -- wet sheen puddles on the slab
+		local pud = npcPart(m, Vector3.new(3.4 - i * 0.4, 0.08, 2.2), Color3.fromRGB(120, 200, 235), Enum.Material.Glass, Enum.PartType.Cylinder)
+		pud.CFrame = CFrame.new(px, 0.38, 36.2) * CFrame.Angles(0, 0, math.pi / 2)
+		pud.Transparency = 0.35
+	end
+	for i = 0, 2 do -- coiled hose rings by the washer unit
+		local ring = npcPart(m, Vector3.new(0.34, 2.5 - i * 0.45, 2.5 - i * 0.45), Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, Enum.PartType.Cylinder)
+		ring.CFrame = CFrame.new(35.2, 0.55 + i * 0.36, 41.6) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+end
+-- v6: one homeowner per PRIVATE SITE, spawned with the instance and
+-- torn down with it. Looks per job; pos/hint come from the template.
+local HOMEOWNER_LOOKS = {
+	maple_house = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 70, 60), stripe = C.white,
+		pants = Color3.fromRGB(90, 100, 120), hairColor = Color3.fromRGB(90, 60, 36),
+		hairStyle = "cap", hatColor = Color3.fromRGB(40, 90, 60), build = 1.06,
+		jacket = Color3.fromRGB(140, 48, 40), shoes = Color3.fromRGB(120, 84, 54) },
+	blue_house = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(70, 110, 200), stripe = C.white,
+		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short",
+		jacket = Color3.fromRGB(44, 74, 140), shoes = Color3.fromRGB(245, 246, 248) },
+	brick_pool = { character = "Char_HomeownerWoman", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
+		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true, build = 0.92,
+		jacket = Color3.fromRGB(196, 140, 36), shoes = Color3.fromRGB(20, 168, 168) },
+	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
+		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun",
+		jacket = Color3.fromRGB(52, 116, 64), shoes = Color3.fromRGB(245, 246, 248) },
+	mansion_estate = { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
+		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
+		hairStyle = "greybun", glasses = true, build = 0.94,
+		jacket = Color3.fromRGB(38, 40, 56), shoes = Color3.fromRGB(52, 44, 48) },
+	storefront_plaza = { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
+		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
+		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true, build = 1.08,
+		jacket = Color3.fromRGB(116, 32, 32), shoes = Color3.fromRGB(40, 42, 50) },
+	farm = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
+		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
+		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60),
+		build = 1.10, gloves = Color3.fromRGB(120, 84, 54), shoes = Color3.fromRGB(84, 60, 40) },
+}
+local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
+	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
+
+-- Called by buildSiteInstance while world/OFF point at the site, so
+-- the model + talk prompt land in the site folder (owner-validated).
+-- WAVE2 homeowner personality lines by job type: {near, 30%, 65%, 90%}
+local HOMEOWNER_LINES = {
+	maple_house = { "Mind the flower beds!", "The siding's waking up...", "Wow, look at that shine!", "Nearly perfect -- porch lemonade's on me!" },
+	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
+	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
+	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had chrome.", "Showroom fresh. Both of them!" },
+	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radiant, darling.", "The estate has not gleamed like this since '98." },
+	storefront_plaza = { "Inspector comes Monday -- no pressure!", "Lot lines are showing again.", "Customers will think we remodeled.", "Health inspector? Bring him on!" },
+	farm = { "Mind the hens, they mind you.", "Barn's red again under there!", "Silo shines clear to the road.", "Finest-looking farm in the county!" },
+	_quick = { "Mind the flower beds!", "Getting there...", "Wow, look at that shine!", "Nearly perfect!" },
+}
+spawnSiteHomeowner = function(instance)
+	local site = instance.template.site
+	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
+	look.label = look.label or "Homeowner"
+	local person = makePerson("Homeowner_" .. instance.id, look)
+	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
+	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
+	instance.homeownerEntry = entry
+	table.insert(siteHomeowners, entry)
+	posePerson(person, CFrame.new(pos) * CFrame.Angles(0, math.pi, 0), 0, { armsCrossed = true })
+	local hint = site.hint
+	addPrompt(promptAnchor(world, site.ownerPos[1], 3.4, site.ownerPos[2], "HomeownerPrompt"),
+		"Talk", "Homeowner", function(player)
+			if toast then toast(player, hint) end
+		end)
+end
+
+-- Dog (animated with the walker)
+local dog = { parts = {} }
+do
+	local m = model(world, "NPC_Dog")
+	dog.model = m
+	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
+	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+	dog.parts.body = npcPart(m, Vector3.new(1.10, 1.10, 2.30), fur, Enum.Material.Fabric, BALL)
+	dog.parts.head = npcPart(m, Vector3.new(0.98, 0.92, 1.02), fur, Enum.Material.Fabric, BALL)
+	dog.parts.snout = npcPart(m, Vector3.new(0.58, 0.52, 0.80), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.nose = npcPart(m, Vector3.new(0.32, 0.28, 0.24), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.eyeL = npcPart(m, Vector3.new(0.15, 0.17, 0.12), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.eyeR = npcPart(m, Vector3.new(0.15, 0.17, 0.12), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.tongue = npcPart(m, Vector3.new(0.30, 0.10, 0.52), Color3.fromRGB(240, 130, 150), Enum.Material.SmoothPlastic, BALL)
+	dog.parts.earL = npcPart(m, Vector3.new(0.30, 0.92, 0.58), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.earR = npcPart(m, Vector3.new(0.30, 0.92, 0.58), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.collar = npcPart(m, Vector3.new(0.36, 1.06, 1.06), C.red, Enum.Material.Fabric, CYL)
+	dog.parts.tail = npcPart(m, Vector3.new(1.30, 0.30, 0.30), furDark, Enum.Material.Fabric, CYL)
+	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
+		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(1.25, 0.44, 0.44), fur, Enum.Material.Fabric, CYL)
+	end
+	dog.parts.leash = npcPart(m, Vector3.new(1, 0.09, 0.09), C.red, Enum.Material.Fabric, Enum.PartType.Cylinder)
+end
+
+-- Bike for the kid
+local bike = { parts = {} }
+do
+	local m = model(world, "NPC_Bike")
+	bike.model = m
+	local frameC = Color3.fromRGB(220, 60, 60)
+	for _, w in ipairs({ "wheelF", "wheelR" }) do
+		bike.parts[w] = npcPart(m, Vector3.new(0.22, 2.5, 2.5), C.black, Enum.Material.Rubber, Enum.PartType.Cylinder)
+		bike.parts[w .. "Hub"] = npcPart(m, Vector3.new(0.3, 0.55, 0.55), C.metal, Enum.Material.Metal, Enum.PartType.Cylinder)
+		bike.parts[w .. "Spoke"] = npcPart(m, Vector3.new(0.12, 2.3, 0.16), C.metal, Enum.Material.Metal)
+	end
+	bike.parts.frame = npcPart(m, Vector3.new(0.24, 0.24, 3.1), frameC, Enum.Material.Metal)
+	bike.parts.seatPost = npcPart(m, Vector3.new(0.2, 1.5, 0.2), C.metal, Enum.Material.Metal)
+	bike.parts.seat = npcPart(m, Vector3.new(0.75, 0.28, 1.15), C.black, Enum.Material.SmoothPlastic)
+	bike.parts.bars = npcPart(m, Vector3.new(1.9, 0.2, 0.2), C.metal, Enum.Material.Metal)
+	bike.parts.fork = npcPart(m, Vector3.new(0.2, 2.2, 0.2), frameC, Enum.Material.Metal)
+end
+
+-- Rocking chair + cane for the porch sitter; mail bag; homeowner mug; ball
+local props = {}
+do
+	local m = model(world, "NPC_Props")
+	props.chairSeat = npcPart(m, Vector3.new(2.4, 0.3, 2.2), C.wood, Enum.Material.WoodPlanks)
+	props.chairBack = npcPart(m, Vector3.new(2.4, 3.0, 0.28), C.wood, Enum.Material.WoodPlanks)
+	props.chairLegL = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
+	props.chairLegR = npcPart(m, Vector3.new(0.3, 1.7, 2.6), C.woodDark, Enum.Material.Wood)
+	props.cane = npcPart(m, Vector3.new(0.14, 3.6, 0.14), C.woodDark, Enum.Material.Wood)
+	props.mailBag = npcPart(m, Vector3.new(1.5, 1.7, 0.7), Color3.fromRGB(70, 90, 140), Enum.Material.Fabric)
+	props.mug = npcPart(m, Vector3.new(0.55, 0.65, 0.55), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	props.ball = npcPart(m, Vector3.new(1.15, 1.15, 1.15), Color3.fromRGB(240, 120, 40), Enum.Material.Rubber, Enum.PartType.Ball)
+end
+
+local function nearestPlayerPos(pos, maxDist)
+	local best, bestD = nil, maxDist
+	for _, p in ipairs(Players:GetPlayers()) do
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local d = (root.Position - pos).Magnitude
+			if d < bestD then best, bestD = root.Position, d end
+		end
+	end
+	return best
+end
+
+-- Walkers: ping-pong along a straight sidewalk path.
+local walkers = {
+	{ npc = dogWalker, from = Vector3.new(-85, 0.45, 18), to = Vector3.new(85, 0.45, 18), speed = 7, dist = 40, dir = 1, dog = true },
+	{ npc = jogger, from = Vector3.new(85, 0.45, -18), to = Vector3.new(-85, 0.45, -18), speed = 13, dist = 60, dir = 1, jogging = true },
+	{ npc = mailCarrier, from = Vector3.new(-85, 0.45, 16.8), to = Vector3.new(85, 0.45, 16.8), speed = 6, dist = 60, dir = 1, mail = true },
+	{ npc = bikeKid, from = Vector3.new(-85, 0, -8.6), to = Vector3.new(85, 0, -8.6), speed = 17, dist = 20, dir = 1, bike = true },
+}
+
+local npcTime = 0
+RunService.Heartbeat:Connect(function(dt)
+	dt = math.min(dt or 0.016, 0.1)
+	-- Perf: hub NPCs posed at full Heartbeat rate (~60Hz),
+	-- ~15 people x ~30 anchored parts of CFrame writes that
+	-- replicate to every client -- including players on private
+	-- sites 3,000+ studs away who cannot see the hub through
+	-- fog. Pose at 30Hz, and skip hub posing entirely while
+	-- nobody is near the hub (sites start at x=3000; hub is
+	-- 230x200 around the origin). Site homeowners below still
+	-- run every step (milestones/bubbles), walkers freeze
+	-- while unseen and resume where they left off.
+	CONFIG._npcAcc = (CONFIG._npcAcc or 0) + dt -- on CONFIG: 200-local cap
+	if CONFIG._npcAcc < 1 / 30 then return end
+	dt = CONFIG._npcAcc
+	CONFIG._npcAcc = 0
+	npcTime += dt
+	local t = npcTime
+	local hubNear = false
+	for _, p in ipairs(Players:GetPlayers()) do
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if root and math.abs(root.Position.X) < 400
+			and math.abs(root.Position.Z) < 400 then
+			hubNear = true
+			break
+		end
+	end
+
+	if hubNear then
+	-- Shopkeeper behind the counter; waves when a player is near.
+	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
+	local near = nearestPlayerPos(skPos, 26)
+	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
+		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
+	posePerson(shopkeeper, skCF, t, { gesture = near ~= nil, attention = near and 1 or 0,
+		wave = near and ((t % 14) < 1.7 and math.sin((t % 14) / 1.7 * math.pi) or 0) or 0 }) -- Wanda greets + talks with her hands
+	npcSay(shopkeeper, near and "Gear's inside -- foam is 2x clean!" or "")
+	-- round 7 plaza crew: rotating first-5-minutes guidance
+	local bcPos = Vector3.new(8.6, 0.45, 43) -- promenade right edge, clear of the 10-wide path; seen from spawn (0,58)
+	local bcNear = nearestPlayerPos(bcPos, 30)
+	local bcCF = bcNear and CFrame.lookAt(bcPos, Vector3.new(bcNear.X, bcPos.Y, bcNear.Z))
+		or CFrame.new(bcPos) * CFrame.Angles(0, math.pi * 0.8 + math.sin(t * 0.35) * 0.3, 0)
+	posePerson(plazaCrew, bcCF, t, { gesture = bcNear ~= nil, attention = bcNear and 1 or 0,
+		wave = bcNear and (((t + 5) % 14) < 1.7 and math.sin(((t + 5) % 14) / 1.7 * math.pi) or 0) or 0 })
+	local bcLines = { "Tap TAKE A JOB -- START HERE quick job first, ~5 min!",
+		"Contracts on your job card pay extra.",
+		"Trucks are parked decoration -- refill free beside one.",
+		"Co-op on? CO-OP CREW invites a partner." }
+	npcSay(plazaCrew, bcNear and (CONFIG.npcPhase() == "night" and "Night shift -- work lights keep the dirt readable." or bcLines[math.floor(t / 6) % #bcLines + 1]) or "")
+
+	local svPos = Vector3.new(-8.6, 0.45, 35) -- promenade left edge, clear of the path; second hero face on the walk in
+	local svNear = nearestPlayerPos(svPos, 24)
+	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
+		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
+	posePerson(CONFIG.stallVendor, svCF, t, { gesture = svNear ~= nil, attention = svNear and 1 or 0,
+		wave = svNear and (((t + 9) % 14) < 1.7 and math.sin(((t + 9) % 14) / 1.7 * math.pi) or 0) or 0 })
+	npcSay(CONFIG.stallVendor, svNear and "Foam first, rinse second!" or "")
+	-- CREW-A: Dex pressure-washes the demo dirt half (sweeping wand,
+	-- live stream + splash, clean stripe eats the dirt on a 24s loop);
+	-- Mara foam-coats the clean half beside him.
+	do
+		local P_ = CONFIG.crewProps
+		local sweep = math.sin(t * 0.85)
+		local hitX, hitY = 38 + sweep * 3.1, 4.3 + math.cos(t * 0.85) * 1.9
+		posePerson(CONFIG.crewWash, CFrame.new(38, 0.32, 39.2), t,
+			{ work = true, sweep = sweep, lean = 0.1 }) -- staggered two-hand grip, torso/eyes follow the sweep
+		local hand = CONFIG.crewWash.handRCF and CONFIG.crewWash.handRCF.Position
+			or Vector3.new(39.3, 3.6, 38.4)
+		local tip = Vector3.new(hand.X + sweep * 0.7, hand.Y + 0.55, hand.Z - 2.3)
+		P_.wand.CFrame = CFrame.lookAt((hand + tip) / 2, tip) * CFrame.Angles(math.pi / 2, 0, 0)
+		P_.wandTip.CFrame = CFrame.lookAt(tip, Vector3.new(hitX, hitY, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+		local hit = Vector3.new(hitX, hitY, 32.05)
+		P_.stream.Size = Vector3.new((hit - tip).Magnitude, 0.32, 0.32)
+		P_.stream.CFrame = CFrame.lookAt((tip + hit) / 2, hit) * CFrame.Angles(0, math.pi / 2, 0)
+		P_.splash.CFrame = CFrame.new(hitX, hitY, 32.12) * CFrame.Angles(0, 0, math.pi / 2)
+		local k = (t % 24) / 24
+		local wdt = 0.2 + 7.6 * k
+		P_.cleanStripe.Size = Vector3.new(wdt, 7.6, 0.14)
+		P_.cleanStripe.CFrame = CFrame.new(34.1 + wdt / 2, 4.2, 32.1)
+		local crewNear = nearestPlayerPos(Vector3.new(42, 0, 38), 34)
+		npcSay(CONFIG.crewWash, crewNear and "Dex on the wand -- watch the dirt stripe vanish!" or "")
+		posePerson(CONFIG.crewFoam, CFrame.new(46.5, 0.32, 39.6), t,
+			{ work = true, sweep = math.sin(t * 1.1 + 2), lean = 0.08 })
+		local fhand = CONFIG.crewFoam.handRCF and CONFIG.crewFoam.handRCF.Position
+			or Vector3.new(47.8, 3.6, 38.8)
+		P_.foamGun.CFrame = CFrame.lookAt(fhand + Vector3.new(0, 0.2, -0.8),
+			Vector3.new(46.5 + math.sin(t * 1.1 + 2) * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+		for i, b in ipairs(P_.foamBlobs) do
+			local bx = 43.4 + ((i - 1) % 3) * 2.9 + math.sin(t * 0.7 + i * 1.7) * 0.35
+			local by = 2.4 + math.floor((i - 1) / 3) * 3.1 + math.sin(t * 1.3 + i) * 0.22
+			b.CFrame = CFrame.new(bx, by, 32.18)
+		end
+		npcSay(CONFIG.crewFoam, crewNear and "Mara foams first -- rinse does double work." or "")
+	end
+	end -- hubNear (shop/plaza/demo crew)
+	-- Site homeowners watch their property, arms crossed; wave near
+	-- the end. Entries are pruned by teardownInstance.
+	for _, ho in ipairs(siteHomeowners) do
+		local hoNear = nearestPlayerPos(ho.pos, 52)
+		-- perf: far-away site homeowners (other players' sites, empty
+		-- servers) skip posing entirely; milestone logic below is cheap
+		-- and owner-gated, bubble text only changes on state change.
+		local hoVisible = hoNear ~= nil
+		local pct = (ho.instance ~= nil and not ho.instance.tornDown) and jobPct(ho.instance) or 0
+		-- v9 reactions: skeptical -> hands on hips -> thumbs up -> party
+		local pose = { armsCrossed = true }
+		if pct >= 90 then pose = { celebrate = true }
+		elseif pct >= 65 then pose = { thumbsUp = true }
+		elseif pct >= 30 then pose = { handsOnHips = true }
+		elseif hoNear and (ho.pos - hoNear).Magnitude < 16 then pose = { wave = 1, attention = 1 } end
+		-- round 3 inspect walk: at each milestone band the homeowner
+		-- steps out toward the property and back (walk cycle), instead
+		-- of standing frozen for a 35-minute job.
+		ho.inspectT = ho.inspectT or 0
+		local band = pct >= 90 and 3 or pct >= 65 and 2 or pct >= 30 and 1 or 0
+		if ho.band ~= band then ho.band, ho.inspectT = band, 6 end
+		if ho.inspectT > 0 then ho.inspectT -= dt end
+		local hoPos = ho.pos
+		local walking = false
+		if ho.inspectT > 0 and hoNear then
+			local phase = 1 - ho.inspectT / 6 -- 0..1 out-and-back
+			local out = math.sin(phase * math.pi) * 7
+			local dir = (hoNear - ho.pos)
+			dir = Vector3.new(dir.X, 0, dir.Z)
+			if dir.Magnitude > 1 then
+				hoPos = ho.pos + dir.Unit * out
+				walking = math.cos(phase * math.pi) ~= 0
+				pose = { walkPhase = t * 7, swing = 0.5, armSwing = 0.45 }
+				if pct >= 90 and phase > 0.5 then pose = { celebrate = true } end
+			end
+		end
+		local hoCF = hoNear and CFrame.lookAt(hoPos, Vector3.new(hoNear.X, hoPos.Y, hoNear.Z))
+			or CFrame.new(hoPos) * CFrame.Angles(0, math.pi, 0)
+		if hoVisible then posePerson(ho.npc, hoCF, t, pose) end
+		-- WAVE2 personality: each job's owner talks like themselves;
+		-- lines still track the same % bands, bubble only on change.
+		local pers = HOMEOWNER_LINES[ho.jobId] or HOMEOWNER_LINES._quick
+		local lineIdx = pct >= 90 and 4 or pct >= 65 and 3 or pct >= 30 and 2
+			or (hoNear and (ho.pos - hoNear).Magnitude < 16) and 1 or 0
+		-- reaction timing polish: hold each new line a beat before the
+		-- bubble swaps, so crossing a band mid-spray doesn't flicker.
+		if ho.lineIdx ~= lineIdx then ho.lineIdx, ho.lineAt = lineIdx, t + 0.8 end
+		if t >= (ho.lineAt or 0) then npcSay(ho.npc, lineIdx > 0 and pers[lineIdx] or "") end
+		-- milestone toasts to the site owner (once each per instance)
+		local owner = ho.instance and ho.instance.owner
+		if owner and toast then
+			ho.milestone = ho.milestone or 0
+			local lines = { [50] = "Homeowner: Halfway there - it is already looking like a new place!",
+				[75] = "Homeowner: Wow. The neighbors are going to be jealous.",
+				[90] = "Homeowner: Nearly perfect! Finish strong and the bonus is yours." }
+			for _, mark in ipairs({ 50, 75, 90 }) do
+				if pct >= mark and ho.milestone < mark then
+					ho.milestone = mark
+					toast(owner, lines[mark])
+				end
+			end
+		end
+	end
+	if hubNear then
+	props.mug.CFrame = CFrame.new(4, 4.6, -36) -- parked on the shop counter
+	-- WAVE2 hub pair conversations: kids trade lines on a slow cycle,
+	-- porch sitter comments when a player is near. Cached bubble text,
+	-- only changes on cycle turn (no per-frame string churn).
+	local convoStep = math.floor(t / 4.5) % 4
+	local kidLines = { { "Bet I can hit the fountain!", "" }, { "", "You said that yesterday." },
+		{ "Today's the day. Watch.", "" }, { "", "Throw it already!" } }
+	if nearestPlayerPos(Vector3.new(-9, 0, 44), 42) then
+		npcSay(kidA, kidLines[convoStep + 1][1])
+		npcSay(kidB, kidLines[convoStep + 1][2])
+	else
+		npcSay(kidA, ""); npcSay(kidB, "")
+	end
+	if nearestPlayerPos(Vector3.new(-16, 0, 66), 24) then
+		local porchLines = { "That wand stripe? Pure satisfaction.",
+			"Crew Chief rank takes forty jobs. Forty!",
+			"Foam first on oil, youngster. Always foam first." }
+		npcSay(porchSitter, porchLines[math.floor(t / 6) % 3 + 1])
+	else
+		npcSay(porchSitter, "")
+	end
+
+	-- Porch sitter rocking by the hub plaza bench.
+	local rock = math.sin(t * 1.5) * 0.07
+	local chairCF = CFrame.new(-16, 1.3, 66) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(rock, 0, 0)
+	props.chairSeat.CFrame = chairCF * CFrame.new(0, 1.7, 0)
+	props.chairBack.CFrame = chairCF * CFrame.new(0, 3.1, 1.05) * CFrame.Angles(math.rad(10), 0, 0)
+	props.chairLegL.CFrame = chairCF * CFrame.new(-1.0, 0.85, 0)
+	props.chairLegR.CFrame = chairCF * CFrame.new(1.0, 0.85, 0)
+	posePerson(porchSitter, chairCF * CFrame.new(0, -0.35, 0.15), t, { seated = true, headTilt = 0.12 }) -- pelvis on the seat (was floating ~0.9 studs above it)
+	props.cane.CFrame = chairCF * CFrame.new(1.7, 1.8, -0.6) * CFrame.Angles(math.rad(14), 0, math.rad(-10))
+
+	-- Kids tossing a ball on the hub plaza grass.
+	local aPos, bPos = Vector3.new(-14, 0, 28), Vector3.new(-9.5, 0, 28) -- left lawn off the promenade (kidB was standing on the path)
+	local toss = (t % 2.4) / 2.4
+	local fromA = math.floor(t / 2.4) % 2 == 0
+	local p0, p1 = fromA and aPos or bPos, fromA and bPos or aPos
+	local ballPos = p0:Lerp(p1, toss) + Vector3.new(0, 3.4 + math.sin(toss * math.pi) * 4.2, 0)
+	props.ball.CFrame = CFrame.new(ballPos)
+	posePerson(kidA, CFrame.lookAt(aPos, bPos), t,
+		{ armRaiseR = fromA and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+	posePerson(kidB, CFrame.lookAt(bPos, aPos), t,
+		{ armRaiseR = (not fromA) and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+
+	-- Sidewalk / street walkers.
+	for _, w in ipairs(walkers) do
+		local pathLen = (w.to - w.from).Magnitude
+		w.dist += w.speed * dt * w.dir * select(2, CONFIG.npcPhase()) -- round 8 schedule
+		if w.dist > pathLen then w.dist, w.dir = pathLen, -1 end
+		if w.dist < 0 then w.dist, w.dir = 0, 1 end
+		local pos = w.from:Lerp(w.to, w.dist / pathLen)
+		local ahead = pos + (w.to - w.from).Unit * w.dir
+		local cf = CFrame.lookAt(pos, Vector3.new(ahead.X, pos.Y, ahead.Z))
+		local phase = w.dist * (w.bike and 1.5 or w.jogging and 1.15 or 1.35)
+		if w.bike then
+			-- bike under the kid; kid seated, pedaling, hands on bars
+			local spin = w.dist / 1.25
+			local bp = bike.parts
+			bp.wheelF.CFrame = cf * CFrame.new(0, 1.25, -1.95) * CFrame.Angles(spin, 0, 0)
+			bp.wheelR.CFrame = cf * CFrame.new(0, 1.25, 1.95) * CFrame.Angles(spin, 0, 0)
+			bp.wheelFHub.CFrame = cf * CFrame.new(0, 1.25, -1.95)
+			bp.wheelRHub.CFrame = cf * CFrame.new(0, 1.25, 1.95)
+			bp.wheelFSpoke.CFrame = cf * CFrame.new(0, 1.25, -1.95) * CFrame.Angles(spin, 0, 0)
+			bp.wheelRSpoke.CFrame = cf * CFrame.new(0, 1.25, 1.95) * CFrame.Angles(spin, 0, 0)
+			bp.frame.CFrame = cf * CFrame.new(0, 2.15, 0) * CFrame.Angles(math.rad(-9), 0, 0)
+			bp.seatPost.CFrame = cf * CFrame.new(0, 2.5, 1.15) * CFrame.Angles(math.rad(14), 0, 0)
+			bp.seat.CFrame = cf * CFrame.new(0, 3.3, 1.35)
+			bp.fork.CFrame = cf * CFrame.new(0, 2.3, -1.8) * CFrame.Angles(math.rad(-16), 0, 0)
+			bp.bars.CFrame = cf * CFrame.new(0, 3.55, -1.55)
+			posePerson(w.npc, cf * CFrame.new(0, 1.55, 0.55), t,
+				{ seated = true, pedal = true, walkPhase = phase, holdBars = true, lean = 0.28 })
+		else
+			posePerson(w.npc, cf, t, {
+				walkPhase = phase, jogging = w.jogging,
+				swing = w.jogging and 0.85 or 0.55, armSwing = w.jogging and 0.95 or 0.55,
+				lean = w.jogging and 0.14 or 0.03,
+				armRaiseR = w.dog and -0.7 or nil, -- leash hand held out
+			})
+		end
+		if w.mail and mailCarrier.handLCF then
+			props.mailBag.CFrame = cf * CFrame.new(-1.55, 2.9, 0.25)
+		end
+		if w.dog then
+			local dogCF = cf * CFrame.new(2.3, 0, -1.6)
+			local trot = math.sin(phase * 2) * 0.09
+			local dp = dog.parts
+			dp.body.CFrame = dogCF * CFrame.new(0, 1.55 + trot, 0)
+			dp.head.CFrame = dogCF * CFrame.new(0, 2.15 + trot, -1.35)
+			dp.snout.CFrame = dogCF * CFrame.new(0, 1.95 + trot, -2.1)
+			dp.nose.CFrame = dogCF * CFrame.new(0, 2.05 + trot, -2.48)
+			dp.earL.CFrame = dogCF * CFrame.new(-0.55, 2.2 + trot, -1.2) * CFrame.Angles(0.25, 0, 0.3)
+			dp.earR.CFrame = dogCF * CFrame.new(0.55, 2.2 + trot, -1.2) * CFrame.Angles(0.25, 0, -0.3)
+			dp.eyeL.CFrame = dogCF * CFrame.new(-0.30, 2.32 + trot, -1.78)
+			dp.eyeR.CFrame = dogCF * CFrame.new(0.30, 2.32 + trot, -1.78)
+			dp.tongue.CFrame = dogCF * CFrame.new(0, 1.72 + trot, -2.25) * CFrame.Angles(0.35, 0, 0)
+			dp.collar.CFrame = dogCF * CFrame.new(0, 2.0 + trot, -0.95) * CFrame.Angles(0, math.pi / 2, 0)
+			dp.tail.CFrame = dogCF * CFrame.new(0, 2.15 + trot, 1.25)
+				* CFrame.Angles(math.rad(48), math.sin(t * 11) * 0.55, 0) * CFrame.new(0, 0.55, 0)
+				* CFrame.Angles(0, 0, math.pi / 2)
+			for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
+				local lx = (leg == "FL" or leg == "BL") and -0.36 or 0.36
+				local lz = (leg == "FL" or leg == "FR") and -0.78 or 0.78
+				local diag = (leg == "FL" or leg == "BR") and 1 or -1
+				dp["leg" .. leg].CFrame = dogCF * CFrame.new(lx, 1.15, lz)
+					* CFrame.Angles(math.sin(phase * 2) * 0.6 * diag, 0, 0) * CFrame.new(0, -0.55, 0)
+					* CFrame.Angles(0, 0, math.pi / 2)
+			end
+			-- leash stretched hand -> collar
+			if dogWalker.handRCF then
+				local handPos = dogWalker.handRCF.Position
+				local collarPos = dp.collar.CFrame.Position
+				local mid = (handPos + collarPos) / 2
+				local len = (handPos - collarPos).Magnitude
+				dog.parts.leash.Size = Vector3.new(len, 0.09, 0.09)
+				dog.parts.leash.CFrame = CFrame.lookAt(mid, collarPos) * CFrame.Angles(0, math.pi / 2, 0)
+			end
+		end
+	end
+	end -- hubNear (kids/porch/ball/walkers)
+end)
+
+
+---------------------------------------------------------------- CREW VISIBLE WORK (PW proof round 3)
+-- Top ranked gap (PW-PROOF-CHECKLIST #2): hired workers were a
+-- client-only model that followed + bobbed while the hire toast
+-- said "watch them work" -- there was no work to watch. Now the
+-- crew is server-built (everyone on the site sees them), stands
+-- at real remaining dirt, faces it, sweeps a wand with a visible
+-- stream + splash, walks between zones as dirt clears, and the
+-- spray does REAL cleaning: same falloff/effectiveness math as
+-- the player's SprayAim, scaled by skill + role (+25% best role,
+-- mirroring the net-pay bonus), erased on the owner's mask via
+-- DirtStroke with pressureMult = that same power factor so the
+-- mask and the authoritative cells agree. Net coins/min are
+-- unchanged; the minute toast now also reports cells cleaned.
+-- Roles differ: Lead fans the dirtiest zone, Nozzle Pro jets
+-- oil/rust, Finisher closes zones nearest done, Foam Hand
+-- alternates foam-coat / rinse strokes. Ground crew: high dirt
+-- (roof/scaffold) is strongly deprioritised, not forbidden.
+-- Perf: max 3 per player (the defs), pose at 20Hz, target search
+-- only on retarget (cluster dead / 5s / role change), stand
+-- point kept while the cluster stays local, all parts
+-- query=false + non-colliding (npcPart), props reused.
+-- NOTE for the client crew: the old client-side CrewHelper
+-- follower should be retired now that the server crew exists,
+-- or hired workers will appear twice (server worker at the dirt
+-- + client follower at the player).
+do
+	local CW = {} -- single local: main chunk is at the 200-register cap
+	CW.crew = {} -- [player] = { [workerId] = entry }
+	CW.LOOKS = {
+		w1 = { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(0, 168, 168),
+			stripe = C.white, pants = Color3.fromRGB(38, 52, 72), hairColor = Color3.fromRGB(40, 28, 20),
+			hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26), vest = Color3.fromRGB(212, 172, 84),
+			build = 1.12, gloves = Color3.fromRGB(255, 122, 26), shoes = Color3.fromRGB(40, 42, 50) },
+		w2 = { character = "Char_Worker", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+			stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = C.black,
+			hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168), build = 0.96,
+			gloves = Color3.fromRGB(20, 168, 168), shoes = Color3.fromRGB(245, 246, 248) },
+		w3 = { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(20, 60, 110),
+			stripe = Color3.fromRGB(255, 122, 26), pants = Color3.fromRGB(34, 36, 44),
+			hairColor = Color3.fromRGB(70, 48, 30), hairStyle = "cap",
+			hatColor = Color3.fromRGB(220, 60, 50), vest = Color3.fromRGB(255, 122, 26),
+			build = 1.04, gloves = Color3.fromRGB(220, 60, 50), shoes = Color3.fromRGB(40, 42, 50) },
+	}
+	CW.ROLE_SPEC = {
+		["Lead Washer"] = { nozzle = "fan", radius = 1.7, power = 1.15,
+			stream = Color3.fromRGB(140, 225, 255) },
+		["Nozzle Pro"] = { nozzle = "jet", radius = 0.9, power = 1.1,
+			stream = Color3.fromRGB(170, 235, 255) },
+		["Finisher"] = { nozzle = "turbo", radius = 1.15, power = 1.05,
+			stream = Color3.fromRGB(120, 215, 255) },
+		["Foam Hand"] = { nozzle = "fan", radius = 1.9, power = 0.9,
+			stream = Color3.fromRGB(245, 250, 255) },
+	}
+	CW.NORMALS = {
+		south = Vector3.new(0, 0, 1), north = Vector3.new(0, 0, -1),
+		east = Vector3.new(1, 0, 0), west = Vector3.new(-1, 0, 0),
+	}
+	CW.rayParams = RaycastParams.new()
+	CW.rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	CW.rayParams.FilterDescendantsInstances = {}
+
+	function CW.shortName(def) return string.match(def.name, "^%S+") or def.name end
+	function CW.specOf(entry) return CW.ROLE_SPEC[entry.role] or CW.ROLE_SPEC["Lead Washer"] end
+	function CW.powerOf(entry)
+		-- 0.38 tuned headless: at 0.55 a full 3-crew cleaned
+		-- ~44 cells/min on a QUICK (full player pace) and would
+		-- halve BIG jobs; 0.38 lands the full crew near ~70% of
 		-- a player's rate -- real help, the job is still yours.
 		return (entry.def.skill / 100) * 0.38 * CW.specOf(entry).power
 			* (entry.role == entry.def.best and 1.25 or 1)
@@ -41,18 +1110,18 @@ f
 			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
 		parts.wandTip = npcPart(m, Vector3.new(0.44, 0.55, 0.44),
 			C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-		parts.stream = npcPart(m, Vector3.new(0.32, 0.32, 1),
-			Color3.fromRGB(140, 225, 255), Enum.Material.Neon)
+		parts.stream = npcPart(m, Vector3.new(1, 0.30, 0.30),
+			Color3.fromRGB(140, 225, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
 		parts.stream.Transparency = 1
 		parts.splash = npcPart(m, Vector3.new(2.3, 2.3, 0.55),
 			Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Ball)
 		parts.splash.Transparency = 1
 		parts.tank = npcPart(m, Vector3.new(1.35, 2.1, 0.8),
-			Color3.fromRGB(0, 150, 160), Enum.Material.Metal)
+			Color3.fromRGB(0, 150, 160), Enum.Material.Metal, Enum.PartType.Ball)
 		parts.tankCap = npcPart(m, Vector3.new(0.6, 0.45, 0.6),
 			Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-		parts.hose = npcPart(m, Vector3.new(0.16, 0.16, 1),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber)
+		parts.hose = npcPart(m, Vector3.new(1, 0.16, 0.16),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, Enum.PartType.Cylinder)
 		local entry = {
 			def = def, role = role, person = person, props = m, parts = parts,
 			job = job, target = nil, stand = nil, waypoint = nil,
@@ -228,7 +1297,7 @@ f
 					else
 						local eff = nozzle.eff[patch.dtype] or 1
 						local falloff = math.clamp(
-							1.18 - (math.sqrt(dist2) / radius) ^ 1.5, 0.12, 1)
+							1.22 - (math.sqrt(dist2) / radius) ^ 1.35, 0.16, 1) -- crew4: mirror player falloff
 						local dmg = CONFIG.SprayTickDamage * nozzle.dmg * eff
 							* falloff * power
 						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
@@ -415,8 +1484,7 @@ f
 			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
 		if spraying then
 			posePerson(entry.person, rootCF, now, {
-				armRaiseR = -1.25 + math.sin(now * 1.7 + entry.phase) * 0.28,
-				armRaiseL = -0.8, lean = 0.09, twist = math.sin(now * 1.7 + entry.phase) * 0.12,
+				work = true, sweep = math.sin(now * 1.7 + entry.phase), lean = 0.09,
 			})
 		elseif moving then
 			posePerson(entry.person, rootCF, now, {
@@ -441,13 +1509,13 @@ f
 		parts.tank.CFrame = rootCF * CFrame.new(0, 3.55, 0.88)
 		parts.tankCap.CFrame = rootCF * CFrame.new(0, 4.8, 0.88)
 		local tankTop = (rootCF * CFrame.new(0.4, 4.4, 0.8)).Position
-		parts.hose.Size = Vector3.new(0.16, 0.16, (hand - tankTop).Magnitude)
-		parts.hose.CFrame = CFrame.lookAt((hand + tankTop) / 2, hand)
+		parts.hose.Size = Vector3.new((hand - tankTop).Magnitude, 0.16, 0.16)
+		parts.hose.CFrame = CFrame.lookAt((hand + tankTop) / 2, hand) * CFrame.Angles(0, math.pi / 2, 0)
 		if spraying and aim then
 			parts.stream.Color = CW.specOf(entry).stream
 			parts.stream.Transparency = 0.42
-			parts.stream.Size = Vector3.new(0.32, 0.32, (aim - tip).Magnitude)
-			parts.stream.CFrame = CFrame.lookAt((tip + aim) / 2, aim)
+			parts.stream.Size = Vector3.new((aim - tip).Magnitude, 0.30, 0.30)
+			parts.stream.CFrame = CFrame.lookAt((tip + aim) / 2, aim) * CFrame.Angles(0, math.pi / 2, 0)
 			parts.splash.Transparency = 0.5
 			local pulse = 2.1 + math.sin(now * 11 + entry.phase) * 0.35
 			parts.splash.Size = Vector3.new(pulse, pulse, 0.55)
@@ -625,1064 +1693,4 @@ end
 -- The shop approach read empty on the west side; this is one readable
 -- work prop (caged tote with liquid level, valve, hose run, cannon on
 -- a tripod), no sign/board, clear of the x=0 shop path and the shop
--- wall (x=-20). Collide on pad/tote only; decor query=false.
--- Hero hook: a textured Hero_FoamCannon in ServerStorage/MuseModels
--- replaces the part-built cannon; absent/blank -> part-built stays.
-do
-	local m = model(worldRoot, "FoamCannonSkid")
-	local cx, cz = 72, -130
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "FoamSkidPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 4.2, 11.5, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "FoamSkidPadStripe", query = false })
-	-- pallet slats under the tote
-	for i = -2, 2 do
-		box(m, cx - 1.6 + i * 1.35, 0.55, cz - 1.2, 1.05, 0.45, 6.4, C.wood,
-			Enum.Material.WoodPlanks, 0, { name = "FoamSkidPallet", query = false })
-	end
-	-- IBC tote: translucent shell, detergent liquid level, cage frame
-	box(m, cx - 1.6, 3.35, cz - 1.2, 5.6, 5.2, 5.6, Color3.fromRGB(205, 232, 242),
-		Enum.Material.Glass, 0, { name = "FoamToteShell", collide = true, shadow = true, transp = 0.42 })
-	box(m, cx - 1.6, 2.45, cz - 1.2, 5.15, 3.4, 5.15, Color3.fromRGB(64, 190, 220),
-		Enum.Material.SmoothPlastic, 0, { name = "FoamToteLiquid", query = false, transp = 0.15 })
-	for i = 0, 5 do -- foam head on the liquid
-		P(m, Vector3.new(0.95, 0.95, 0.95),
-			CFrame.new(cx - 3.6 + (i % 3) * 1.9, 4.35, cz - 2.9 + math.floor(i / 3) * 3.2),
-			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-			{ name = "FoamToteBubbles", shape = Enum.PartType.Ball, query = false, transp = 0.2 })
-	end
-	for _, sx in ipairs({ -4.55, -1.6, 1.35 }) do
-		for _, sz in ipairs({ -4.15, 1.75 }) do
-			box(m, cx + sx, 3.35, cz + sz, 0.32, 5.5, 0.32, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCagePost", query = false })
-		end
-	end
-	for _, ry in ipairs({ 1.15, 3.35, 5.55 }) do
-		for _, sz in ipairs({ -4.15, 1.75 }) do
-			box(m, cx - 1.6, ry, cz + sz, 6.1, 0.3, 0.3, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
-		end
-		for _, sx in ipairs({ -4.55, 1.35 }) do
-			box(m, cx + sx, ry, cz - 1.2, 0.3, 0.3, 6.1, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
-		end
-	end
-	P(m, Vector3.new(1.5, 0.7, 1.5), CFrame.new(cx - 1.6, 6.25, cz - 1.2),
-		orange, Enum.Material.SmoothPlastic,
-		{ name = "FoamToteCap", shape = Enum.PartType.Cylinder, query = false })
-	-- outlet valve + wheel on the path-facing side
-	P(m, Vector3.new(0.55, 1.5, 0.55), CFrame.new(cx + 1.55, 1.35, cz - 1.2)
-		* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
-		{ name = "FoamToteValve", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.35, 1.35, 1.35), CFrame.new(cx + 1.55, 2.25, cz - 1.2)
-		* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
-		Enum.Material.Metal, { name = "FoamToteValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	-- hose run tote -> cannon (segmented sag, query-off)
-	for i = 0, 4 do
-		local t = i / 4
-		P(m, Vector3.new(0.38, 0.38, 1.85),
-			CFrame.new(cx + 2.1 + t * 2.3, 1.25 - math.sin(t * math.pi) * 0.55 + t * 1.5,
-				cz - 1.0 + t * 3.1) * CFrame.Angles(math.rad(-32), math.rad(-36), 0),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
-			{ name = "FoamSkidHose", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- foam cannon on tripod (hero clone if present, else part-built)
-	local gunX, gunZ = cx + 4.6, cz + 2.6
-	local hero = CONFIG.cloneHeroModel("Hero_FoamCannon")
-	if not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then
-		local base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)
-		for i = 0, 2 do
-			local a = i / 3 * math.pi * 2
-			LP(m, base, math.cos(a) * 1.05, 1.15, math.sin(a) * 1.05, 0.3, 2.6, 0.3,
-				navy, Enum.Material.Metal, math.sin(a) * 26, 0, -math.cos(a) * 26,
-				{ name = "FoamCannonLeg", query = false })
-		end
-		LP(m, base, 0, 2.75, 0, 1.15, 1.15, 3.4, orange, Enum.Material.Metal, 90, 0, 0,
-			{ name = "FoamCannonBarrel", shape = Enum.PartType.Cylinder, shadow = true })
-		LP(m, base, 0, 2.85, -2.15, 1.45, 1.5, 1.45, navy, Enum.Material.SmoothPlastic, -90, 0, 0,
-			{ name = "FoamCannonNozzle", mesh = "cone", query = false })
-		LP(m, base, 0, 1.75, 0.55, 1.5, 1.9, 1.5, Color3.fromRGB(190, 230, 245),
-			Enum.Material.Glass, 0, 0, 0,
-			{ name = "FoamCannonBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
-		LP(m, base, 0, 0.95, 0.55, 1.25, 0.85, 1.25, Color3.fromRGB(64, 190, 220),
-			Enum.Material.SmoothPlastic, 0, 0, 0,
-			{ name = "FoamCannonLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-		LP(m, base, 0, 3.55, 1.15, 0.35, 0.35, 1.9, C.black, Enum.Material.Rubber, 0, 0, 0,
-			{ name = "FoamCannonHandle", query = false })
-		for i = 0, 2 do -- foam blobs at the muzzle: it just fired
-			LP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,
-				0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
-		end
-	end
-	-- small detergent drum beside the tote
-	P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 4.9, 1.9, cz + 2.9),
-		teal, Enum.Material.Plastic,
-		{ name = "FoamSkidDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 4.9, 2.9, cz + 2.9),
-		navy, Enum.Material.Plastic,
-		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
-end
-
--- CREW-A modeled improvement: parked wash trailer on the open SE
--- lawn (76,52), clear of spawn->shop path (x=0), wash bay (42,38),
--- hydrant (58,20) and the street. Decorative only (no drive/seats,
--- Bobby Jan 1): twin water tanks with liquid levels, pump skid with
--- gauge + pull cord, hose reels, wand rack, detergent drums, spare
--- wheel, hitch + jack, tail lights. No sign/board. Collide on pad/
--- deck/tanks only, decor query=false. Hero hook: a textured
--- Hero_WashTrailer in ServerStorage/MuseModels replaces the
--- part-built trailer; absent/blank -> part-built stays.
-function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
-	local m = model(worldRoot, "WashTrailer")
-	local cx, cz = 156, -130
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 19, 0.32, 11, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, -18, { name = "TrailerPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 4.6, 19, 0.1, 0.7, orange,
-		Enum.Material.SmoothPlastic, -18, { name = "TrailerPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_WashTrailer")
-	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 15, math.rad(-18))) then
-		local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(-18), 0)
-		-- deck + frame rails + fenders
-		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
-		for _, sz in ipairs({ -2.9, 2.9 }) do
-			LP(m, base, 0, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
-				{ name = "TrailerRail", query = false })
-			LP(m, base, -0.5, 2.05, sz * 1.08, 5.6, 0.35, 1.1, orange, Enum.Material.Metal, 0, 0, 0,
-				{ name = "TrailerFender", collide = true, shadow = true })
-		end
-		-- wheels: tire, hub, lug dots; spare on the rear rack
-		for _, sz in ipairs({ -3.35, 3.35 }) do
-			LP(m, base, -0.5, 1.35, sz, 2.7, 2.7, 0.85, Color3.fromRGB(34, 36, 42),
-				Enum.Material.Rubber, 90, 0, 0, { name = "TrailerWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			LP(m, base, -0.5, 1.35, sz * 1.04, 1.25, 1.25, 0.9, C.metal,
-				Enum.Material.Metal, 90, 0, 0, { name = "TrailerHub", shape = Enum.PartType.Cylinder, query = false })
-		end
-		LP(m, base, -7.1, 2.6, 0, 2.4, 2.4, 0.7, Color3.fromRGB(34, 36, 42),
-			Enum.Material.Rubber, 0, 0, 90, { name = "TrailerSpare", shape = Enum.PartType.Cylinder, query = false })
-		-- twin water tanks: shell, liquid level, caps, straps, sight tube
-		for _, tx in ipairs({ -4.3, -0.9 }) do
-			LP(m, base, tx, 3.9, 0, 3.1, 4.3, 5.2, Color3.fromRGB(205, 232, 242),
-				Enum.Material.Glass, 0, 0, 0, { name = "TrailerTankShell", collide = true, shadow = true, transp = 0.4 })
-			LP(m, base, tx, 3.25, 0, 2.8, 3.0, 4.9, Color3.fromRGB(64, 170, 230),
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankLiquid", query = false, transp = 0.15 })
-			LP(m, base, tx, 6.3, 0, 1.1, 0.55, 1.1, orange,
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankCap", shape = Enum.PartType.Cylinder, query = false })
-			for _, sy in ipairs({ 2.4, 5.2 }) do
-				LP(m, base, tx, sy, 0, 3.3, 0.32, 5.4, navy, Enum.Material.Metal, 0, 0, 0,
-					{ name = "TrailerTankStrap", query = false })
-			end
-		end
-		LP(m, base, -2.6, 3.9, 2.85, 0.32, 3.6, 0.32, Color3.fromRGB(150, 220, 250),
-			Enum.Material.Glass, 0, 0, 0, { name = "TrailerSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-		-- pump skid: block, head, vents, gauge, pull cord, exhaust
-		LP(m, base, 2.6, 2.9, -1.2, 3.6, 2.3, 3.2, orange, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerPump", collide = true, shadow = true, tex = "metal" })
-		LP(m, base, 2.6, 4.35, -1.2, 2.6, 0.6, 2.4, navy, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerPumpHead", query = false })
-		for i = 0, 3 do
-			LP(m, base, 1.5 + i * 0.75, 3.1, 0.45, 0.4, 1.3, 0.12, C.black,
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerPumpVent", query = false })
-		end
-		LP(m, base, 4.55, 4.15, -1.2, 0.35, 1.15, 1.15, Color3.fromRGB(248, 250, 252),
-			Enum.Material.SmoothPlastic, 0, 0, 90, { name = "TrailerGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-		LP(m, base, 4.75, 4.35, -1.2, 0.1, 0.55, 0.12, Color3.fromRGB(220, 60, 50),
-			Enum.Material.SmoothPlastic, 0, 0, -35, { name = "TrailerGaugeNeedle", query = false })
-		LP(m, base, 3.4, 5.15, -2.2, 0.42, 1.1, 0.42, C.metal,
-			Enum.Material.Metal, 0, 0, 0, { name = "TrailerExhaust", shape = Enum.PartType.Cylinder, query = false })
-		-- hose reels on the front rack: flanges + wound hose + crank
-		for _, rz in ipairs({ 1.7, -0.2 }) do
-			for _, rx in ipairs({ 5.15, 6.35 }) do
-				LP(m, base, rx, 3.6, rz, 0.32, 2.5, 2.5, teal, Enum.Material.Metal, 0, 0, 90,
-					{ name = "TrailerReelFlange", shape = Enum.PartType.Cylinder, query = false })
-			end
-			LP(m, base, 5.75, 3.6, rz, 1.0, 2.05, 2.05, Color3.fromRGB(36, 92, 140),
-				Enum.Material.Rubber, 0, 0, 90, { name = "TrailerReelHose", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- wand rack: two docked wands with tips + trigger grips
-		for _, wz in ipairs({ 2.55, 2.95 }) do
-			LP(m, base, 3.9, 3.3, wz, 0.24, 4.4, 0.24, C.metal, Enum.Material.Metal, 18, 0, 0,
-				{ name = "TrailerWand", shape = Enum.PartType.Cylinder, query = false })
-			LP(m, base, 3.9, 5.35, wz - 0.68, 0.42, 0.7, 0.42, orange, Enum.Material.Metal, 18, 0, 0,
-				{ name = "TrailerWandTip", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- detergent drums + bucket at the rear corner
-		for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
-			LP(m, base, -6.1, 2.95, -2.2 + (i - 1) * 2.3, 1.9, 2.4, 1.9, dc,
-				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			LP(m, base, -6.1, 3.75, -2.2 + (i - 1) * 2.3, 2.0, 0.32, 2.0, navy,
-				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrumBand", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- hitch A-frame, coupler, jack stand + wheel, safety chains
-		for _, sz in ipairs({ -1.5, 1.5 }) do
-			LP(m, base, 8.3, 1.25, sz * 0.55, 3.6, 0.38, 0.38, navy, Enum.Material.Metal, 0, sz * 14, 0,
-				{ name = "TrailerHitchBar", query = false })
-		end
-		LP(m, base, 10.1, 1.35, 0, 1.1, 0.6, 0.8, C.metal, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerCoupler", query = false })
-		LP(m, base, 8.9, 1.15, 0.9, 0.34, 2.3, 0.34, C.metal, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerJack", shape = Enum.PartType.Cylinder, query = false })
-		LP(m, base, 8.9, 0.45, 0.9, 0.9, 0.9, 0.4, Color3.fromRGB(34, 36, 42),
-			Enum.Material.Rubber, 90, 0, 0, { name = "TrailerJackWheel", shape = Enum.PartType.Cylinder, query = false })
-		-- tail lights + reflectors (solid glossy, no see-through)
-		for _, sz in ipairs({ -2.7, 2.7 }) do
-			LP(m, base, -6.85, 1.7, sz, 0.3, 0.65, 1.0, Color3.fromRGB(220, 50, 45),
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTailLight", query = false, refl = 0.4 })
-		end
-	end
-end
-CONFIG.buildWashTrailer()
-
--- PW proof round 3 modeled detail: rinse-water cistern on the
--- open west lawn (-72,56), clear of the spawn->shop path (x=0),
--- trophy hall (-44,30), hose-reel cart (-42,38), plaza kids and
--- porch. Timber stand + banded tank with liquid level + sight
--- tube, valve wheel, hose run down to a rinse trough, ladder,
--- detergent barrels. No sign/board (SHOP/WORKERS tabs own the
--- info); collide on pad/legs/tank/trough only, decor query=false.
-do
-	local m = model(worldRoot, "RinseCistern")
-	local cx, cz = -140, 72
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 15, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "CisternPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 5.2, 15, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "CisternPadStripe", query = false })
-	-- timber stand: legs, cross braces, deck planks
-	for _, sx in ipairs({ -3.4, 3.4 }) do
-		for _, sz in ipairs({ -3.4, 3.4 }) do
-			box(m, cx + sx, 3.4, cz + sz, 0.85, 6.8, 0.85, C.woodDark,
-				Enum.Material.Wood, 0, { name = "CisternLeg", collide = true, shadow = true, tex = "wood" })
-		end
-		box(m, cx + sx, 3.2, cz, 0.4, 7.6, 0.4, C.wood,
-			Enum.Material.Wood, 0, { name = "CisternBrace", query = false })
-		-- rotate braces in the YZ plane via P directly
-		P(m, Vector3.new(0.4, 8.6, 0.4),
-			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(42), 0, 0),
-			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
-		P(m, Vector3.new(0.4, 8.6, 0.4),
-			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(-42), 0, 0),
-			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
-	end
-	for i = -3, 3 do
-		box(m, cx + i * 1.35, 6.95, cz, 1.2, 0.35, 8.6, C.wood,
-			Enum.Material.WoodPlanks, 0, { name = "CisternDeckPlank", collide = true, tex = "wood", texFaces = "Top" })
-	end
-	-- tank: shell, liquid level, steel bands, rivet ring, roof, cap
-	P(m, Vector3.new(6.4, 7.6, 7.6), CFrame.new(cx, 10.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(205, 232, 242), Enum.Material.Glass,
-		{ name = "CisternTankShell", shape = Enum.PartType.Cylinder, collide = true, shadow = true, transp = 0.38 })
-	P(m, Vector3.new(5.0, 7.15, 7.15), CFrame.new(cx, 9.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
-		{ name = "CisternLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-	for _, by in ipairs({ 7.6, 10.3, 13.0 }) do
-		P(m, Vector3.new(0.55, 7.85, 7.85), CFrame.new(cx, by, cz) * CFrame.Angles(0, 0, math.rad(90)),
-			navy, Enum.Material.Metal, { name = "CisternBand", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
-	end
-	for i = 0, 11 do -- rivets around the middle band
-		local a = i / 12 * math.pi * 2
-		P(m, Vector3.new(0.34, 0.34, 0.34),
-			CFrame.new(cx + math.cos(a) * 3.95, 10.3, cz + math.sin(a) * 3.95),
-			C.metal, Enum.Material.Metal, { name = "CisternRivet", shape = Enum.PartType.Ball, query = false })
-	end
-	P(m, Vector3.new(2.6, 8.6, 8.6), CFrame.new(cx, 14.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		orange, Enum.Material.Metal, { name = "CisternRoof", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
-	P(m, Vector3.new(1.1, 1.5, 1.5), CFrame.new(cx, 16.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		navy, Enum.Material.Metal, { name = "CisternVent", shape = Enum.PartType.Cylinder, query = false })
-	-- sight tube with float ball + tick marks on the path side
-	P(m, Vector3.new(0.34, 5.6, 0.34), CFrame.new(cx + 4.15, 10.1, cz + 1.8),
-		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
-		{ name = "CisternSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-	P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(cx + 4.15, 11.4, cz + 1.8),
-		Color3.fromRGB(220, 60, 50), Enum.Material.SmoothPlastic,
-		{ name = "CisternSightFloat", shape = Enum.PartType.Ball, query = false })
-	for i = 0, 4 do
-		box(m, cx + 4.15, 7.9 + i * 1.1, cz + 2.25, 0.12, 0.16, 0.55, navy,
-			Enum.Material.SmoothPlastic, 0, { name = "CisternSightTick", query = false })
-	end
-	-- outlet pipe + valve wheel (disc + spokes) feeding the trough
-	P(m, Vector3.new(0.55, 0.55, 3.4), CFrame.new(cx + 2.2, 6.4, cz + 4.6),
-		C.metal, Enum.Material.Metal, { name = "CisternOutlet", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.35, 2.0, 2.0), CFrame.new(cx + 2.2, 7.6, cz + 5.4) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
-		{ name = "CisternValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	for i = 0, 2 do
-		box(m, cx + 2.2, 7.6, cz + 5.4, 0.18, 1.9, 0.3, Color3.fromRGB(160, 40, 36),
-			Enum.Material.Metal, i * 60, { name = "CisternValveSpoke", query = false })
-	end
-	-- hose run tank -> trough (segmented sag)
-	for i = 0, 4 do
-		local t = i / 4
-		P(m, Vector3.new(0.38, 0.38, 1.9),
-			CFrame.new(cx + 2.2 + t * 2.6, 6.2 - t * 4.4, cz + 5.6 + t * 1.2)
-				* CFrame.Angles(math.rad(58), math.rad(-18), 0),
-			Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
-			{ name = "CisternHose", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- rinse trough: walls, water, foam blobs, drain grate
-	box(m, cx + 5.6, 0.85, cz + 6.4, 6.4, 1.7, 3.2, navy,
-		Enum.Material.Metal, 0, { name = "CisternTrough", collide = true, shadow = true, tex = "metal" })
-	box(m, cx + 5.6, 1.62, cz + 6.4, 5.9, 0.22, 2.7, Color3.fromRGB(120, 205, 240),
-		Enum.Material.Glass, 0, { name = "CisternTroughWater", query = false, transp = 0.3 })
-	for i = 0, 4 do
-		P(m, Vector3.new(0.85, 0.6, 0.85),
-			CFrame.new(cx + 3.6 + i * 1.05, 1.85, cz + 6.1 + (i % 2) * 0.7),
-			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-			{ name = "CisternTroughFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
-	end
-	for i = 0, 3 do
-		box(m, cx + 5.6, 0.4, cz + 8.35, 2.2, 0.12, 0.28, C.black,
-			Enum.Material.Metal, 0, { name = "CisternDrain", query = false })
-		box(m, cx + 4.9 + i * 0.45, 0.46, cz + 8.35, 0.2, 0.1, 0.5, C.metal,
-			Enum.Material.Metal, 0, { name = "CisternDrainBar", query = false })
-	end
-	-- ladder up the south face: rails + rungs
-	for _, sx in ipairs({ -0.85, 0.85 }) do
-		box(m, cx - 2.6 + sx, 3.9, cz + 4.35, 0.32, 7.8, 0.32, teal,
-			Enum.Material.Metal, 0, { name = "CisternLadderRail", query = false })
-	end
-	for i = 0, 6 do
-		P(m, Vector3.new(1.7, 0.26, 0.26), CFrame.new(cx - 2.6, 0.9 + i * 1.05, cz + 4.35)
-			* CFrame.Angles(0, 0, math.rad(90)),
-			C.metal, Enum.Material.Metal, { name = "CisternLadderRung", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- detergent barrels + bucket at the stand foot
-	for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
-		P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 5.6, 1.9, cz - 2.4 + (i - 1) * 2.7),
-			dc, Enum.Material.Plastic, { name = "CisternDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 5.6, 2.9, cz - 2.4 + (i - 1) * 2.7),
-			navy, Enum.Material.Plastic, { name = "CisternDrumBand", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
-		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
-end
-
--- PW proof round 4 modeled detail: filter / backwash skid on the
--- open NE lawn (68,-58), mirroring the rinse cistern SW. Clear of
--- the street (z -14..14), shop (0,-30), parked-truck pad
--- (34,-22), foam skid (-27,-24), pole (50,-21) and bush (90,-60):
--- pad spans x 60..76, z -64..-52, no corridor crosses it. Twin
--- sand-filter tanks with domed tops, multiport valve heads +
--- handle wheels, pressure gauges, pipe manifold with elbows,
--- sight glass with liquid level, backwash hose to a drain grate,
--- spare filter cartridges. No sign/board (tabs own the info);
--- collide on pad/tanks only, decor query=false. Hero hook: a
--- textured Hero_FilterSkid in ServerStorage/MuseModels replaces
--- the part-built unit; absent/blank -> part-built stays.
-function CONFIG.buildFilterSkid() -- on CONFIG: main chunk at 200-local cap
-	local m = model(worldRoot, "FilterSkid")
-	local cx, cz = 104, -68
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "FilterPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 5.2, 16, 0.1, 0.7, orange,
-		Enum.Material.SmoothPlastic, 0, { name = "FilterPadStripe", query = false })
-	-- gravel bed strip behind the tanks
-	box(m, cx, 0.42, cz - 4.4, 14, 0.5, 2.6, Color3.fromRGB(150, 140, 126),
-		Enum.Material.Ground, 0, { name = "FilterGravel", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_FilterSkid")
-	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(12))) then
-		-- twin filter tanks: body, dome, base ring, bands, label band
-		for _, tx in ipairs({ -3.6, 1.2 }) do
-			P(m, Vector3.new(4.4, 6.8, 4.4), CFrame.new(cx + tx, 3.9, cz - 1.4),
-				teal, Enum.Material.Metal,
-				{ name = "FilterTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
-			P(m, Vector3.new(4.4, 1.9, 4.4), CFrame.new(cx + tx, 7.5, cz - 1.4),
-				navy, Enum.Material.Metal,
-				{ name = "FilterTankDome", shape = Enum.PartType.Ball, query = false })
-			P(m, Vector3.new(4.9, 0.7, 4.9), CFrame.new(cx + tx, 0.85, cz - 1.4),
-				navy, Enum.Material.Metal,
-				{ name = "FilterTankBase", shape = Enum.PartType.Cylinder, collide = true })
-			for _, by in ipairs({ 2.2, 5.6 }) do
-				P(m, Vector3.new(4.62, 0.34, 4.62), CFrame.new(cx + tx, by, cz - 1.4),
-					orange, Enum.Material.Metal,
-					{ name = "FilterTankBand", shape = Enum.PartType.Cylinder, query = false })
-			end
-			box(m, cx + tx, 4.1, cz + 0.86, 2.2, 1.1, 0.1, Color3.fromRGB(248, 250, 252),
-				Enum.Material.SmoothPlastic, 0, { name = "FilterLabelBand", query = false })
-			-- multiport valve head + handle wheel on the dome
-			P(m, Vector3.new(1.7, 1.1, 1.7), CFrame.new(cx + tx, 8.55, cz - 1.4),
-				Color3.fromRGB(34, 36, 42), Enum.Material.SmoothPlastic,
-				{ name = "FilterValveHead", shape = Enum.PartType.Cylinder, query = false })
-			P(m, Vector3.new(0.32, 2.3, 2.3), CFrame.new(cx + tx, 9.35, cz - 1.4)
-				* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
-				Enum.Material.Metal, { name = "FilterValveWheel", shape = Enum.PartType.Cylinder, query = false })
-			for i = 0, 2 do
-				box(m, cx + tx, 9.35, cz - 1.4, 0.16, 2.15, 0.28, Color3.fromRGB(160, 40, 36),
-					Enum.Material.Metal, i * 60, { name = "FilterValveSpoke", query = false })
-			end
-			-- pressure gauge on the front of each tank
-			P(m, Vector3.new(1.15, 1.15, 0.34), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
-				* CFrame.Angles(math.rad(90), 0, 0), navy, Enum.Material.Metal,
-				{ name = "FilterGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
-			P(m, Vector3.new(0.92, 0.92, 0.38), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
-				* CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(248, 250, 252),
-				Enum.Material.SmoothPlastic,
-				{ name = "FilterGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-			box(m, cx + tx + 1.35, 6.48, cz + 0.78, 0.1, 0.55, 0.08, Color3.fromRGB(220, 60, 50),
-				Enum.Material.SmoothPlastic, -30, { name = "FilterGaugeNeedle", query = false })
-		end
-		-- pipe manifold linking the tanks, with elbow joints + drops
-		P(m, Vector3.new(0.55, 6.4, 0.55), CFrame.new(cx - 1.2, 7.9, cz - 3.6)
-			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
-			{ name = "FilterManifold", shape = Enum.PartType.Cylinder, query = false })
-		for _, tx in ipairs({ -3.6, 1.2 }) do
-			P(m, Vector3.new(0.55, 0.55, 2.4), CFrame.new(cx + tx, 7.9, cz - 2.6)
-				* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
-				{ name = "FilterManifoldDrop", shape = Enum.PartType.Cylinder, query = false })
-			P(m, Vector3.new(0.85, 0.85, 0.85), CFrame.new(cx + tx, 7.9, cz - 3.6),
-				navy, Enum.Material.Metal,
-				{ name = "FilterElbow", shape = Enum.PartType.Ball, query = false })
-		end
-		-- sight glass with liquid level + tick marks, front right
-		P(m, Vector3.new(0.4, 4.6, 0.4), CFrame.new(cx + 4.6, 3.4, cz + 0.6),
-			Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
-			{ name = "FilterSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-		P(m, Vector3.new(0.3, 2.9, 0.3), CFrame.new(cx + 4.6, 2.6, cz + 0.6),
-			Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
-			{ name = "FilterSightLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-		for i = 0, 4 do
-			box(m, cx + 4.6, 1.6 + i * 0.95, cz + 1.02, 0.55, 0.14, 0.1, navy,
-				Enum.Material.SmoothPlastic, 0, { name = "FilterSightTick", query = false })
-		end
-		for _, fy in ipairs({ 1.05, 5.75 }) do
-			P(m, Vector3.new(0.75, 0.5, 0.75), CFrame.new(cx + 4.6, fy, cz + 0.6),
-				orange, Enum.Material.Metal,
-				{ name = "FilterSightFitting", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- backwash hose: segmented sag from the manifold to the drain
-		for i = 0, 4 do
-			local t = i / 4
-			P(m, Vector3.new(0.38, 0.38, 2.0),
-				CFrame.new(cx + 2.6 + t * 3.4, 6.4 - t * 5.2, cz - 3.4 + t * 5.6)
-					* CFrame.Angles(math.rad(52), math.rad(-30), 0),
-				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
-				{ name = "FilterBackwashHose", shape = Enum.PartType.Cylinder, query = false })
-		end
-		box(m, cx + 6.2, 0.42, cz + 2.6, 2.6, 0.16, 2.6, C.black,
-			Enum.Material.Metal, 0, { name = "FilterDrain", query = false })
-		for i = 0, 3 do
-			box(m, cx + 5.45 + i * 0.5, 0.52, cz + 2.6, 0.18, 0.08, 2.3, C.metal,
-				Enum.Material.Metal, 0, { name = "FilterDrainBar", query = false })
-		end
-		-- spare filter cartridges leaning on the left tank: ribbed cores
-		for i = 0, 2 do
-			local px = cx - 6.3 + i * 1.15
-			P(m, Vector3.new(0.95, 4.6, 0.95),
-				CFrame.new(px, 2.55, cz + 1.6) * CFrame.Angles(math.rad(14), 0, 0),
-				Color3.fromRGB(240, 244, 248), Enum.Material.Fabric,
-				{ name = "FilterCartridge", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			for r = 0, 4 do
-				P(m, Vector3.new(1.05, 0.22, 1.05),
-					CFrame.new(px, 1.15 + r * 0.85, cz + 1.6 - (r - 2) * 0.21)
-						* CFrame.Angles(math.rad(14), 0, 0),
-					Color3.fromRGB(190, 205, 220), Enum.Material.Fabric,
-					{ name = "FilterCartridgeRib", shape = Enum.PartType.Cylinder, query = false })
-			end
-			P(m, Vector3.new(1.0, 0.4, 1.0),
-				CFrame.new(px, 4.85, cz + 1.05) * CFrame.Angles(math.rad(14), 0, 0),
-				teal, Enum.Material.Plastic,
-				{ name = "FilterCartridgeCap", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- sample tap + bucket at the front corner
-		P(m, Vector3.new(0.34, 1.3, 0.34), CFrame.new(cx + 4.6, 1.35, cz + 2.1)
-			* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
-			{ name = "FilterSampleTap", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.6, 1.25, cz + 3.3),
-			orange, Enum.Material.Plastic,
-			{ name = "FilterBucket", mesh = "cone", collide = true, shadow = true })
-	end
-end
-CONFIG.buildFilterSkid()
-
--- PW proof round 5 detail: reclaim-water separator on the open NW
--- lawn (-72,-58), mirroring the filter skid NE (68,-58) so the
--- north side reads as one water plant: settling tank with visible
--- liquid + oil layer, inclined plate pack, skimmer belt lifting
--- oil to a drum, weir outlet, inlet pipe + valve, sight tube,
--- gauge, control box with lamps, walkway + ladder. No sign/board.
--- Corridor math: pad x[-80,-64] z[-64,-52]; street z>=-18 (34
--- clear), shop x>=-20 (44 clear), hydrant (-40,-20), power pole
--- (-50,-21), perimeter tree (-60,-85) 21 clear, hedges x=-114 /
--- z=-99, spawn->shop path x=0. Hero hook: Hero_ReclaimSeparator
--- in ServerStorage/MuseModels replaces the part-built unit;
--- absent/blank -> part-built stays. Collide on pad/tank/drums
--- only, decor query=false.
-function CONFIG.buildReclaimSeparator() -- on CONFIG: main chunk at 200-local cap
-	local m = model(worldRoot, "ReclaimSeparator")
-	local cx, cz = 156, -68
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "ReclaimPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 5.2, 16, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "ReclaimPadStripe", query = false })
-	box(m, cx, 0.42, cz - 4.4, 14, 0.5, 2.6, Color3.fromRGB(150, 140, 126),
-		Enum.Material.Ground, 0, { name = "ReclaimGravel", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_ReclaimSeparator")
-	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(-12)) then return end
-	-- settling tank: legs, sloped hopper bottom, banded body, rim
-	for _, lx in ipairs({ -4.6, 2.6 }) do
-		for _, lz in ipairs({ -2.9, 1.9 }) do
-			box(m, cx + lx, 0.85, cz + lz, 0.6, 1.7, 0.6, navy,
-				Enum.Material.Metal, 0, { name = "ReclaimLeg", collide = true })
-		end
-	end
-	for _, sx in ipairs({ -1, 1 }) do -- hopper slopes meeting at the drain
-		P(m, Vector3.new(4.6, 1.9, 5.6),
-			CFrame.new(cx - 1 + sx * 2.25, 1.55, cz - 0.5)
-				* CFrame.Angles(0, sx > 0 and math.pi or 0, 0),
-			navy, Enum.Material.Metal,
-			{ name = "ReclaimHopper", wedge = true, collide = true, shadow = true })
-	end
-	P(m, Vector3.new(0.7, 1.1, 0.7), CFrame.new(cx - 1, 0.75, cz - 0.5),
-		C.metal, Enum.Material.Metal,
-		{ name = "ReclaimDrainValve", shape = Enum.PartType.Cylinder, query = false })
-	box(m, cx - 1, 4.15, cz - 0.5, 9.2, 3.5, 6.0, teal,
-		Enum.Material.Metal, 0, { name = "ReclaimTank", collide = true, shadow = true, tex = "metal" })
-	for _, by in ipairs({ 2.9, 5.35 }) do
-		box(m, cx - 1, by, cz - 0.5, 9.45, 0.38, 6.25, orange,
-			Enum.Material.Metal, 0, { name = "ReclaimTankBand", query = false })
-	end
-	box(m, cx - 1, 5.95, cz - 0.5, 9.6, 0.35, 6.4, navy,
-		Enum.Material.Metal, 0, { name = "ReclaimTankRim", collide = true, shadow = true })
-	-- open top: liquid surface, amber oil layer gathered at the weir end
-	box(m, cx - 1, 5.78, cz - 0.5, 8.7, 0.22, 5.5, Color3.fromRGB(64, 170, 230),
-		Enum.Material.Glass, 0, { name = "ReclaimLiquid", query = false, transp = 0.25, refl = 0.5 })
-	box(m, cx + 2.2, 5.92, cz - 0.5, 2.6, 0.14, 5.5, Color3.fromRGB(146, 96, 32),
-		Enum.Material.SmoothPlastic, 0, { name = "ReclaimOilLayer", query = false, refl = 0.45 })
-	-- inclined plate pack rising out of the liquid (the separator read)
-	for i = 0, 4 do
-		P(m, Vector3.new(0.22, 3.4, 5.0),
-			CFrame.new(cx - 4.1 + i * 1.05, 6.15, cz - 0.5)
-				* CFrame.Angles(0, 0, math.rad(-32)),
-			i % 2 == 0 and Color3.fromRGB(190, 205, 220) or teal,
-			Enum.Material.Metal, { name = "ReclaimPlate", query = false })
-	end
-	-- skimmer belt: inclined run + paddles + rollers, oil drum below
-	P(m, Vector3.new(6.8, 0.28, 1.7),
-		CFrame.new(cx + 4.15, 5.35, cz + 1.9) * CFrame.Angles(0, 0, math.rad(-26)),
-		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
-		{ name = "ReclaimSkimmerBelt", query = false })
-	for i = 0, 4 do
-		local t = i / 4
-		box(m, cx + 1.6 + t * 5.1, 6.55 - t * 2.5, cz + 1.9, 0.34, 0.62, 1.7,
-			orange, Enum.Material.Metal, 0, { name = "ReclaimSkimmerPaddle", query = false })
-	end
-	for _, r in ipairs({ { 1.35, 6.75 }, { 6.95, 4.0 } }) do
-		P(m, Vector3.new(0.65, 0.65, 2.0),
-			CFrame.new(cx + r[1], r[2], cz + 1.9) * CFrame.Angles(math.rad(90), 0, 0),
-			C.metal, Enum.Material.Metal,
-			{ name = "ReclaimSkimmerRoller", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(2.2, 3.2, 2.2), CFrame.new(cx + 6.3, 1.9, cz + 1.9),
-		Color3.fromRGB(52, 56, 64), Enum.Material.Metal,
-		{ name = "ReclaimOilDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(2.35, 0.45, 2.35), CFrame.new(cx + 6.3, 2.85, cz + 1.9),
-		Color3.fromRGB(146, 96, 32), Enum.Material.Metal,
-		{ name = "ReclaimOilDrumBand", shape = Enum.PartType.Cylinder, query = false })
-	-- inlet pipe west: riser, elbow, run into the tank, red valve wheel
-	P(m, Vector3.new(0.62, 4.6, 0.62), CFrame.new(cx - 6.9, 2.6, cz - 0.5),
-		C.metal, Enum.Material.Metal,
-		{ name = "ReclaimInletRiser", shape = Enum.PartType.Cylinder, collide = true })
-	P(m, Vector3.new(0.95, 0.95, 0.95), CFrame.new(cx - 6.9, 4.95, cz - 0.5),
-		navy, Enum.Material.Metal, { name = "ReclaimInletElbow", shape = Enum.PartType.Ball, query = false })
-	P(m, Vector3.new(0.62, 2.6, 0.62),
-		CFrame.new(cx - 5.85, 4.95, cz - 0.5) * CFrame.Angles(0, 0, math.rad(90)),
-		C.metal, Enum.Material.Metal,
-		{ name = "ReclaimInletRun", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.34, 2.1, 2.1),
-		CFrame.new(cx - 6.9, 3.6, cz + 0.55) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
-		{ name = "ReclaimValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	-- weir outlet east: clear-water pipe down to a sample bucket
-	P(m, Vector3.new(0.5, 2.4, 0.5),
-		CFrame.new(cx + 4.55, 5.2, cz - 2.2) * CFrame.Angles(0, 0, math.rad(90)),
-		C.metal, Enum.Material.Metal,
-		{ name = "ReclaimWeirPipe", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.5, 3.4, 0.5), CFrame.new(cx + 5.65, 3.6, cz - 2.2),
-		C.metal, Enum.Material.Metal,
-		{ name = "ReclaimWeirDrop", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(1.7, 2.3, 1.7), CFrame.new(cx + 5.65, 1.45, cz - 2.2),
-		teal, Enum.Material.Plastic,
-		{ name = "ReclaimSampleBucket", mesh = "cone", collide = true, shadow = true })
-	-- sight tube + liquid + ticks on the front face
-	P(m, Vector3.new(0.4, 3.6, 0.4), CFrame.new(cx - 4.9, 4.1, cz + 2.85),
-		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
-		{ name = "ReclaimSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-	P(m, Vector3.new(0.3, 2.5, 0.3), CFrame.new(cx - 4.9, 3.65, cz + 2.85),
-		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
-		{ name = "ReclaimSightLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-	for i = 0, 3 do
-		box(m, cx - 4.9, 2.7 + i * 0.95, cz + 3.22, 0.55, 0.14, 0.1, navy,
-			Enum.Material.SmoothPlastic, 0, { name = "ReclaimSightTick", query = false })
-	end
-	-- pressure gauge front-right of the tank
-	P(m, Vector3.new(1.15, 1.15, 0.34),
-		CFrame.new(cx + 2.6, 4.7, cz + 2.62) * CFrame.Angles(math.rad(90), 0, 0),
-		navy, Enum.Material.Metal,
-		{ name = "ReclaimGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.92, 0.92, 0.38),
-		CFrame.new(cx + 2.6, 4.7, cz + 2.62) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
-		{ name = "ReclaimGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-	box(m, cx + 2.6, 4.88, cz + 2.85, 0.1, 0.55, 0.08, Color3.fromRGB(220, 60, 50),
-		Enum.Material.SmoothPlastic, -30, { name = "ReclaimGaugeNeedle", query = false })
-	-- walkway grate + rails along the front, ladder rungs at the west end
-	box(m, cx - 1, 2.35, cz + 3.85, 9.2, 0.22, 1.7, Color3.fromRGB(96, 104, 110),
-		Enum.Material.Metal, 0, { name = "ReclaimWalkway", collide = true, tex = "metal" })
-	for _, px in ipairs({ -5.3, -1, 3.3 }) do
-		box(m, cx + px, 3.9, cz + 4.6, 0.28, 3.1, 0.28, navy,
-			Enum.Material.Metal, 0, { name = "ReclaimRailPost", query = false })
-	end
-	for _, ry in ipairs({ 4.35, 5.35 }) do
-		box(m, cx - 1, ry, cz + 4.6, 9.2, 0.24, 0.24, orange,
-			Enum.Material.Metal, 0, { name = "ReclaimRail", query = false })
-	end
-	for i = 0, 3 do
-		box(m, cx - 5.85, 0.8 + i * 0.85, cz + 3.85, 0.24, 0.24, 1.5, C.metal,
-			Enum.Material.Metal, 0, { name = "ReclaimLadderRung", query = false })
-	end
-	-- control box on legs with run lamps + cable to the skimmer motor
-	box(m, cx + 6.1, 2.9, cz - 4.3, 2.3, 3.0, 1.1, navy,
-		Enum.Material.Metal, 0, { name = "ReclaimControlBox", collide = true, shadow = true, tex = "metal" })
-	for i, lamp in ipairs({ Color3.fromRGB(64, 220, 110),
-		Color3.fromRGB(255, 190, 60), Color3.fromRGB(230, 70, 60) }) do
-		P(m, Vector3.new(0.42, 0.42, 0.42),
-			CFrame.new(cx + 5.45 + (i - 1) * 0.65, 3.75, cz - 3.68),
-			lamp, Enum.Material.Neon,
-			{ name = "ReclaimLamp", shape = Enum.PartType.Ball, query = false })
-	end
-	box(m, cx + 6.1, 2.55, cz - 3.68, 1.7, 1.15, 0.1, Color3.fromRGB(16, 42, 72),
-		Enum.Material.Glass, 0, { name = "ReclaimControlScreen", query = false, refl = 0.4 })
-	for i = 0, 2 do
-		local t = i / 2
-		P(m, Vector3.new(0.3, 0.3, 2.1),
-			CFrame.new(cx + 6.0 - t * 0.6, 4.35 - t * 0.4, cz - 3.2 + t * 2.6)
-				* CFrame.Angles(math.rad(78), 0, 0),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
-			{ name = "ReclaimCable", shape = Enum.PartType.Cylinder, query = false })
-	end
-end
-CONFIG.buildReclaimSeparator()
-
--- PW proof round 6 modeled detail: wand service bench on the open
--- east lawn (72,28) -- where lances/nozzles get swapped and seals
--- replaced. Corridor-clear by math: pad x[65,79] z[23,33]; wash
--- bay x[34,50] z[31,45] (15 clear), trailer pad centred (76,52)
--- 19x11 rotated -18deg reaches z~43 (10 clear), hydrant (58,20)
--- is 7.6 from the pad corner, street curb z=14.6 (8.4 clear),
--- spawn->shop path x=0. No sign/board (SHOP tab owns gear info);
--- collide on pad/bench only, decor query=false. Hero hook: a
--- textured Hero_WandServiceBench replaces the part-built bench.
-function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
-	local m = model(worldRoot, "WandServiceBench")
-	local cx, cz = 104, -130
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "BenchPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 4.4, 14, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "BenchPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_WandServiceBench")
-	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
-	-- bench: wood top, steel legs, lower shelf, drawer bank
-	box(m, cx, 3.1, cz, 10.5, 0.55, 4.2, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "BenchTop", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
-	for _, sx in ipairs({ -4.7, 4.7 }) do
-		for _, sz in ipairs({ -1.7, 1.7 }) do
-			box(m, cx + sx, 1.55, cz + sz, 0.55, 2.8, 0.55, navy, Enum.Material.Metal, 0,
-				{ name = "BenchLeg", collide = true, shadow = true })
-		end
-	end
-	box(m, cx, 0.85, cz, 9.6, 0.3, 3.6, C.woodDark, Enum.Material.WoodPlanks, 0,
-		{ name = "BenchShelf", query = false, tex = "wood", texFaces = "Top" })
-	box(m, cx + 3.4, 1.95, cz + 1.55, 3.4, 1.7, 0.9, teal, Enum.Material.Metal, 0,
-		{ name = "BenchDrawers", query = false, tex = "metal" })
-	for i = 0, 1 do
-		box(m, cx + 3.4, 1.6 + i * 0.75, cz + 2.05, 1.6, 0.18, 0.12, C.black,
-			Enum.Material.Metal, 0, { name = "BenchDrawerPull", query = false })
-	end
-	-- peg rail with hanging spare lances (modeled, no text/board)
-	box(m, cx, 6.6, cz - 1.95, 10.5, 0.4, 0.35, navy, Enum.Material.Metal, 0,
-		{ name = "BenchPegRail", query = false })
-	for _, sx in ipairs({ -4.7, 4.7 }) do
-		box(m, cx + sx, 4.9, cz - 1.95, 0.4, 3.4, 0.4, navy, Enum.Material.Metal, 0,
-			{ name = "BenchRailPost", query = false })
-	end
-	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
-		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
-		local lx = cx - 3.9 + (i - 1) * 2.6
-		P(m, Vector3.new(0.24, 3.1, 0.24), CFrame.new(lx, 4.9, cz - 1.7),
-			C.metal, Enum.Material.Metal, { name = "BenchLance", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(lx, 3.25, cz - 1.7),
-			tipC, Enum.Material.SmoothPlastic, { name = "BenchLanceTip", shape = Enum.PartType.Cylinder, query = false })
-		box(m, lx, 6.35, cz - 1.82, 0.18, 0.5, 0.5, C.black, Enum.Material.Metal, 0,
-			{ name = "BenchPegHook", query = false })
-	end
-	-- vise with a wand clamped in it (the verb: mid-repair)
-	box(m, cx - 3.6, 3.75, cz + 0.9, 1.7, 0.8, 1.3, navy, Enum.Material.Metal, 0,
-		{ name = "BenchViseBase", query = false, tex = "metal" })
-	box(m, cx - 3.6, 4.45, cz + 0.45, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
-		{ name = "BenchViseJaw", query = false })
-	box(m, cx - 3.6, 4.45, cz + 1.35, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
-		{ name = "BenchViseJaw", query = false })
-	P(m, Vector3.new(0.3, 4.4, 0.3),
-		CFrame.new(cx - 3.6, 4.6, cz + 0.9) * CFrame.Angles(0, 0, math.rad(90)),
-		orange, Enum.Material.Metal, { name = "BenchClampedWand", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(1.5, 0.22, 0.22),
-		CFrame.new(cx - 2.55, 4.0, cz + 1.9) * CFrame.Angles(0, math.rad(30), math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "BenchViseHandle", shape = Enum.PartType.Cylinder, query = false })
-	-- nozzle-tip tray: the four tip colours in a parts tray
-	box(m, cx + 0.4, 3.55, cz + 1.2, 3.4, 0.35, 1.7, Color3.fromRGB(196, 52, 48),
-		Enum.Material.Plastic, 0, { name = "BenchTipTray", query = false })
-	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
-		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
-		P(m, Vector3.new(0.55, 0.7, 0.55),
-			CFrame.new(cx - 0.8 + (i - 1) * 0.8, 3.95, cz + 1.2),
-			tipC, Enum.Material.SmoothPlastic, { name = "BenchTrayTip", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- seal kit: o-ring stack + thread-tape roll + small oil bottle
-	for i = 0, 2 do
-		P(m, Vector3.new(0.22, 0.85, 0.85),
-			CFrame.new(cx + 2.9, 3.6 + i * 0.24, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
-			C.black, Enum.Material.Rubber, { name = "BenchOring", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(0.7, 1.0, 1.0),
-		CFrame.new(cx + 4.1, 3.9, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
-		{ name = "BenchTapeRoll", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.75, 1.5, 0.75), CFrame.new(cx + 4.9, 4.15, cz + 0.6),
-		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
-		{ name = "BenchOilBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-	-- stool + bucket beside the bench (human scale)
-	P(m, Vector3.new(0.35, 2.3, 2.3),
-		CFrame.new(cx - 1.8, 2.35, cz + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
-		orange, Enum.Material.Plastic, { name = "BenchStoolSeat", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(0.35, 2.2, 0.35), CFrame.new(cx - 1.8, 1.1, cz + 3.6),
-		C.metal, Enum.Material.Metal, { name = "BenchStoolPost", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(1.7, 2.0, 2.0),
-		CFrame.new(cx + 5.6, 1.0, cz + 3.4) * CFrame.Angles(0, 0, math.rad(90)),
-		teal, Enum.Material.Plastic, { name = "BenchBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-end
-CONFIG.buildWandServiceBench()
-
--- PW round 7 modeled detail: nozzle test rig on the open west lawn
--- (-72,28), mirroring the wand bench east (72,28) -- where the four
--- nozzle types get pattern-tested against target discs over a catch
--- trough. Corridor-clear by math: pad x[-79,-65] z[23,33]; street
--- curb z=14.6 (8.4 clear), trophy hall/hose cart x~-44 (21 clear),
--- rinse cistern pad z>=48 (15 clear), spawn->shop path x=0. No
--- sign/board (SHOP tab owns nozzle info); collide on pad/frame/
--- trough only, decor query=false. Hero hook: a textured
--- Hero_NozzleTestRig replaces the part-built rig; absent -> part-built.
-function CONFIG.buildNozzleTestRig() -- on CONFIG: 200-local cap
-	local m = model(worldRoot, "NozzleTestRig")
-	local cx, cz = 104, -100
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "RigPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz - 4.4, 14, 0.1, 0.7, orange,
-		Enum.Material.SmoothPlastic, 0, { name = "RigPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_NozzleTestRig")
-	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
-	-- test frame: posts, top rail, back panel the patterns hit
-	for _, sx in ipairs({ -5.2, 5.2 }) do
-		box(m, cx + sx, 4.2, cz - 3.2, 0.55, 8.4, 0.55, navy,
-			Enum.Material.Metal, 0, { name = "RigPost", collide = true, shadow = true })
-		box(m, cx + sx, 0.55, cz - 3.2, 1.6, 0.5, 1.6, navy,
-			Enum.Material.Metal, 0, { name = "RigPostFoot", query = false })
-	end
-	box(m, cx, 8.55, cz - 3.2, 11.4, 0.55, 0.55, navy,
-		Enum.Material.Metal, 0, { name = "RigTopRail", query = false, shadow = true })
-	box(m, cx, 5.4, cz - 3.55, 10.6, 5.6, 0.35, Color3.fromRGB(226, 232, 238),
-		Enum.Material.Metal, 0, { name = "RigTestPanel", collide = true, shadow = true, tex = "metal" })
-	-- four target discs in the nozzle-tip colours (fan/jet/turbo/surface)
-	local tipCols = { Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
-		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }
-	for i, col in ipairs(tipCols) do
-		local tx = cx - 3.9 + (i - 1) * 2.6
-		P(m, Vector3.new(1.9, 1.9, 0.22), CFrame.new(tx, 5.9, cz - 3.3),
-			col, Enum.Material.SmoothPlastic,
-			{ name = "RigTarget", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(0.8, 0.8, 0.26), CFrame.new(tx, 5.9, cz - 3.28),
-			Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
-			{ name = "RigTargetCore", shape = Enum.PartType.Cylinder, query = false })
-		-- docked nozzle head on a manifold stub, aimed at its disc
-		P(m, Vector3.new(0.42, 1.5, 0.42),
-			CFrame.new(tx, 3.1, cz - 0.6) * CFrame.Angles(math.rad(90), 0, 0),
-			col, Enum.Material.Metal,
-			{ name = "RigNozzleHead", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(0.2, 2.4, 0.2),
-			CFrame.new(tx, 2.2, cz + 0.4) * CFrame.Angles(math.rad(38), 0, 0),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
-			{ name = "RigHose", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- manifold pipe feeding the four heads + valve wheels
-	P(m, Vector3.new(0.5, 9.6, 0.5),
-		CFrame.new(cx, 3.1, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
-		teal, Enum.Material.Metal, { name = "RigManifold", shape = Enum.PartType.Cylinder, query = false })
-	for _, sx in ipairs({ -4.6, 4.6 }) do
-		P(m, Vector3.new(1.15, 0.24, 1.15),
-			CFrame.new(cx + sx, 3.95, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(60, 190, 90), Enum.Material.Metal,
-			{ name = "RigValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- catch trough under the panel: walls, water, drain grate slats
-	box(m, cx, 0.85, cz - 2.2, 10.8, 1.1, 2.6, teal,
-		Enum.Material.Metal, 0, { name = "RigTrough", collide = true, shadow = true })
-	box(m, cx, 1.32, cz - 2.2, 10.2, 0.16, 2.0, Color3.fromRGB(90, 190, 240),
-		Enum.Material.Glass, 0, { name = "RigTroughWater", query = false, transp = 0.3 })
-	for i = 0, 6 do
-		box(m, cx - 4.5 + i * 1.5, 1.44, cz - 2.2, 0.5, 0.08, 1.9,
-			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
-			{ name = "RigDrainSlat", query = false })
-	end
-	-- pump skid beside the trough: body, motor, gauge + needle, pull cord
-	box(m, cx - 4.4, 1.35, cz + 2.6, 3.6, 1.7, 2.4, orange,
-		Enum.Material.Metal, 0, { name = "RigPump", collide = true, shadow = true })
-	P(m, Vector3.new(1.5, 2.2, 1.5),
-		CFrame.new(cx - 4.4, 2.9, cz + 2.6) * CFrame.Angles(0, 0, math.rad(90)),
-		navy, Enum.Material.Metal, { name = "RigMotor", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.85, 0.24, 0.85),
-		CFrame.new(cx - 3.1, 2.5, cz + 1.55) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic,
-		{ name = "RigGauge", shape = Enum.PartType.Cylinder, query = false })
-	box(m, cx - 3.1, 2.62, cz + 1.42, 0.09, 0.5, 0.06, C.red,
-		Enum.Material.SmoothPlastic, 0, { name = "RigGaugeNeedle", query = false })
-	-- detergent drums + rinse bucket (human scale, vibrant)
-	for i, col in ipairs({ teal, Color3.fromRGB(250, 190, 60) }) do
-		local dx = cx + 3.6 + (i - 1) * 2.1
-		P(m, Vector3.new(1.7, 2.6, 1.7), CFrame.new(dx, 1.65, cz + 2.8),
-			col, Enum.Material.Metal,
-			{ name = "RigDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(1.78, 0.3, 1.78), CFrame.new(dx, 2.6, cz + 2.8),
-			navy, Enum.Material.Metal,
-			{ name = "RigDrumBand", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(1.6, 1.9, 1.6), CFrame.new(cx + 0.6, 1.3, cz + 3.2),
-		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
-		{ name = "RigBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-end
-CONFIG.buildNozzleTestRig()
-
--- PW round 8 modeled detail: hot-water boiler skid ("hot box") on
--- the open NW lawn (-46,-42), between the reclaim separator
--- (-72,-58) and the foam skid (-27,-24) so the north side reads
--- as one water plant. Corridor-clear by dump math: pad
--- x[-54,-38] z[-48,-36]; nearest existing ground prop ~10 studs
--- (foam tote cage), street z>=-18 (18 clear), shop x>=-20,
--- spawn->shop path x=0. No sign/board (SHOP tab owns gear info);
--- collide on pad/vessel/burner/tank only, decor query=false.
--- Hero hook: Hero_HotBoxBoiler replaces the part-built skid.
-function CONFIG.buildHotBoxBoiler() -- on CONFIG: 200-local cap
-	local m = model(worldRoot, "HotBoxBoiler")
-	local cx, cz = 72, -100
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	local red = Color3.fromRGB(214, 48, 40)
-	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "HotBoxPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 5.4, 16, 0.1, 0.7, red,
-		Enum.Material.SmoothPlastic, 0, { name = "HotBoxPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_HotBoxBoiler")
-	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(180)) then return end
-	-- skid rails + feet
-	for _, sz in ipairs({ -2.6, 2.6 }) do
-		box(m, cx - 0.5, 0.75, cz + sz, 12.5, 0.7, 0.8, navy,
-			Enum.Material.Metal, 0, { name = "HotBoxSkidRail", collide = true, shadow = true, tex = "metal" })
-	end
-	for _, sx in ipairs({ -5.8, 4.8 }) do
-		for _, sz in ipairs({ -2.6, 2.6 }) do
-			box(m, cx + sx, 0.45, cz + sz, 1.5, 0.35, 1.5, C.black,
-				Enum.Material.Rubber, 0, { name = "HotBoxFoot", query = false })
-		end
-	end
-	-- boiler vessel: horizontal drum, end caps, insulation bands
-	P(m, Vector3.new(9.5, 5.6, 5.6), CFrame.new(cx - 1.2, 4.6, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
-		red, Enum.Material.Metal, { name = "HotBoxVessel", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
-	for _, sx in ipairs({ -5.9, 3.5 }) do
-		P(m, Vector3.new(1.4, 5.2, 5.2), CFrame.new(cx + sx, 4.6, cz - 0.6),
-			Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
-			{ name = "HotBoxEndCap", shape = Enum.PartType.Ball, query = false })
-	end
-	for i = 0, 3 do
-		P(m, Vector3.new(0.55, 5.85, 5.85),
-			CFrame.new(cx - 4.6 + i * 2.3, 4.6, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
-			navy, Enum.Material.Metal, { name = "HotBoxBand", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- saddle supports under the drum
-	for _, sx in ipairs({ -4.2, 1.8 }) do
-		box(m, cx + sx, 1.9, cz - 0.6, 1.1, 2.4, 4.6, teal,
-			Enum.Material.Metal, 0, { name = "HotBoxSaddle", collide = true, shadow = true })
-	end
-	-- burner box on the east end: fan intake, fuel line, sight flame
-	box(m, cx + 5.3, 3.6, cz - 0.6, 2.6, 4.6, 4.4, navy,
-		Enum.Material.Metal, 0, { name = "HotBoxBurner", collide = true, shadow = true, tex = "metal" })
-	P(m, Vector3.new(0.35, 2.6, 2.6), CFrame.new(cx + 6.7, 3.9, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "HotBoxFanIntake", shape = Enum.PartType.Cylinder, query = false })
-	for _, off in ipairs({ -0.75, 0, 0.75 }) do
-		box(m, cx + 6.9, 3.9, cz - 0.6 + off, 0.12, 2.3, 0.22, C.metal,
-			Enum.Material.Metal, 0, { name = "HotBoxFanGrille", query = false })
-		box(m, cx + 6.9, 3.9 + off, cz - 0.6, 0.12, 0.22, 2.3, C.metal,
-			Enum.Material.Metal, 0, { name = "HotBoxFanGrille", query = false })
-	end
-	P(m, Vector3.new(0.9, 0.9, 0.9), CFrame.new(cx + 5.3, 5.6, cz + 1.75),
-		Color3.fromRGB(255, 170, 40), Enum.Material.Neon,
-		{ name = "HotBoxFlameSight", shape = Enum.PartType.Ball, query = false })
-	-- exhaust stack with heat bands + rain cap
-	P(m, Vector3.new(1.5, 4.6, 1.5), CFrame.new(cx - 4.4, 9.2, cz - 0.6),
-		C.metal, Enum.Material.Metal, { name = "HotBoxStack", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	for i = 0, 2 do
-		P(m, Vector3.new(1.75, 0.4, 1.75), CFrame.new(cx - 4.4, 7.9 + i * 1.3, cz - 0.6),
-			orange, Enum.Material.Metal, { name = "HotBoxStackBand", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(2.5, 1.1, 2.5), CFrame.new(cx - 4.4, 11.9, cz - 0.6),
-		navy, Enum.Material.Metal, { name = "HotBoxRainCap", mesh = "cone", query = false })
-	-- pressure gauge on the path-facing side: bezel, face, needle, ticks
-	P(m, Vector3.new(1.9, 1.9, 0.35), CFrame.new(cx - 1.2, 5.6, cz + 2.35) * CFrame.Angles(math.rad(90), 0, 0),
-		navy, Enum.Material.Metal, { name = "HotBoxGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(1.55, 1.55, 0.4), CFrame.new(cx - 1.2, 5.6, cz + 2.38) * CFrame.Angles(math.rad(90), 0, 0),
-		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
-		{ name = "HotBoxGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-	P(m, Vector3.new(0.14, 0.8, 0.08),
-		CFrame.new(cx - 0.95, 5.85, cz + 2.62) * CFrame.Angles(0, 0, math.rad(-35)),
-		red, Enum.Material.SmoothPlastic, { name = "HotBoxGaugeNeedle", query = false })
-	for i = 0, 4 do
-		local a = math.rad(-60 + i * 30)
-		box(m, cx - 1.2 + math.sin(a) * 0.62, 5.6 + math.cos(a) * 0.62, cz + 2.6,
-			0.12, 0.22, 0.08, navy, Enum.Material.SmoothPlastic, 0,
-			{ name = "HotBoxGaugeTick", query = false })
-	end
-	-- sight tube with hot-water level + guard rods
-	P(m, Vector3.new(0.42, 3.4, 0.42), CFrame.new(cx + 2.9, 4.4, cz + 2.2),
-		Color3.fromRGB(190, 230, 245), Enum.Material.Glass,
-		{ name = "HotBoxSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.3 })
-	P(m, Vector3.new(0.3, 2.2, 0.3), CFrame.new(cx + 2.9, 3.8, cz + 2.2),
-		Color3.fromRGB(255, 150, 60), Enum.Material.SmoothPlastic,
-		{ name = "HotBoxSightLevel", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-	for _, sx in ipairs({ -0.45, 0.45 }) do
-		P(m, Vector3.new(0.14, 3.7, 0.14), CFrame.new(cx + 2.9 + sx, 4.4, cz + 2.35),
-			C.metal, Enum.Material.Metal, { name = "HotBoxSightGuard", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- inlet (cold, teal) + outlet (hot, red) pipes with valve wheels
-	for _, spec in ipairs({ { -5.2, teal }, { 2.2, red } }) do
-		P(m, Vector3.new(0.55, 3.4, 0.55), CFrame.new(cx + spec[1], 2.4, cz + 3.4),
-			spec[2], Enum.Material.Metal, { name = "HotBoxPipe", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(0.55, 0.55, 2.6), CFrame.new(cx + spec[1], 4.0, cz + 2.2) * CFrame.Angles(math.rad(90), 0, 0),
-			spec[2], Enum.Material.Metal, { name = "HotBoxPipeElbow", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(1.25, 0.24, 1.25), CFrame.new(cx + spec[1], 3.35, cz + 3.95) * CFrame.Angles(math.rad(90), 0, 0),
-			Color3.fromRGB(60, 190, 90), Enum.Material.Metal,
-			{ name = "HotBoxValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- diesel tank west end: shell, cap, fuel gauge, feed line to burner
-	P(m, Vector3.new(3.0, 3.6, 3.0), CFrame.new(cx - 6.3, 2.9, cz + 3.1),
-		Color3.fromRGB(250, 190, 60), Enum.Material.Metal,
-		{ name = "HotBoxFuelTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(3.15, 0.4, 3.15), CFrame.new(cx - 6.3, 4.15, cz + 3.1),
-		navy, Enum.Material.Metal, { name = "HotBoxFuelBand", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.9, 0.6, 0.9), CFrame.new(cx - 6.3, 5.0, cz + 3.1),
-		red, Enum.Material.SmoothPlastic, { name = "HotBoxFuelCap", shape = Enum.PartType.Cylinder, query = false })
-	for i = 0, 3 do
-		local t = i / 3
-		P(m, Vector3.new(0.3, 0.3, 3.4),
-			CFrame.new(cx - 4.6 + t * 8.6, 1.35 - math.sin(t * math.pi) * 0.35, cz + 2.9 - t * 1.6)
-				* CFrame.Angles(0, math.rad(78), 0),
-			C.black, Enum.Material.Rubber, { name = "HotBoxFuelLine", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- control box: lamps, screen, cable down to the burner
-	box(m, cx + 5.3, 6.9, cz + 1.9, 2.2, 2.4, 0.7, teal,
-		Enum.Material.Metal, 0, { name = "HotBoxControlBox", query = false, shadow = true })
-	box(m, cx + 5.3, 7.35, cz + 2.3, 1.5, 0.95, 0.1, Color3.fromRGB(40, 220, 200),
-		Enum.Material.Neon, 0, { name = "HotBoxScreen", query = false })
-	for i, col in ipairs({ Color3.fromRGB(60, 220, 90), Color3.fromRGB(255, 190, 50), red }) do
-		P(m, Vector3.new(0.42, 0.42, 0.42), CFrame.new(cx + 4.65 + (i - 1) * 0.65, 6.35, cz + 2.3),
-			col, Enum.Material.Neon, { name = "HotBoxLamp", shape = Enum.PartType.Ball, query = false })
-	end
-	P(m, Vector3.new(0.22, 2.6, 0.22), CFrame.new(cx + 5.9, 5.2, cz + 1.9) * CFrame.Angles(math.rad(12), 0, 0),
-		C.black, Enum.Material.Rubber, { name = "HotBoxCable", shape = Enum.PartType.Cylinder, query = false })
-	-- coiled hot hose on a side hook + docked wand
-	for i = 0, 2 do
-		P(m, Vector3.new(0.4, 3.1 - i * 0.45, 3.1 - i * 0.45),
-			CFrame.new(cx - 3.4, 3.6, cz + 3.15 + i * 0.42) * CFrame.Angles(math.rad(90), 0, 0),
-			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
-			Enum.Material.Rubber, { name = "HotBoxHoseCoil", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(0.28, 4.2, 0.28), CFrame.new(cx + 6.9, 3.4, cz + 3.3) * CFrame.Angles(math.rad(10), 0, math.rad(-8)),
-		orange, Enum.Material.Metal, { name = "HotBoxWand", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(cx + 7.25, 5.6, cz + 3.0),
-		C.black, Enum.Material.SmoothPlastic, { name = "HotBoxWandTip", shape = Enum.PartType.Cylinder, query = false })
-	-- drip tray + drain grate under the valves
-	box(m, cx - 1.5, 0.5, cz + 4.3, 9.5, 0.35, 1.9, navy,
-		Enum.Material.Metal, 0, { name = "HotBoxDripTray", collide = true })
-	for i = 0, 6 do
-		box(m, cx - 5.4 + i * 1.3, 0.72, cz + 4.3, 0.5, 0.08, 1.6,
-			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
-			{ name = "HotBoxDrainSlat", query = false })
-	end
-	-- lifting eyes on the drum top
-	for _, sx in ipairs({ -3.6, 1.2 }) do
-		P(m, Vector3.new(0.3, 1.15, 1.15), CFrame.new(cx + sx, 7.9, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
-			navy, Enum.Material.Metal, { name = "HotBoxLiftEye", shape = Enum.PartType.Cylinder, query = false })
-	end
-end
-CONFIG.buildHotBoxBoiler()
-
--- PW round 9 modeled detail: generator skid on the open east lawn
--- (94,0) -- the power plant for the pump skids, between the two
--- sidewalks (z=+-18). Corridor-clear by dump math: pad x[86,102]
--- z[-6,6]; nearest ground props are the sidewalk slabs (edges
--- z=+-14.75, ~9 clear) and the (105,17) streetlight (~12 clear);
--- spawn->shop path x=0 and every shop/truck lane are far west.
--- Deliberately lean (~42 parts; hub count is creeping, perf watch)
--- -- silhouette + colour blocks over micro-detail. No sign/board;
--- collide on pad/canopy/fuel tank only, decor query=false.
--- Hero hook: Hero_GeneratorSkid replaces the part-built skid.
-function CONFIG.buildGeneratorSkid() -- on CONFIG: 200-local cap
-	local m = model(worldRoot, "GeneratorSkid")
-	local cx, cz = 72, -68
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	local yellow = Color3.fromRGB(250, 190, 60)
-	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "GenPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx - 7.6, 0.36, cz, 0.7, 0.1, 12, orange,
-		Enum.Material.SmoothPlastic, 0, { name = "GenPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_GeneratorSkid")
-	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(-90)) then return end
-	-- skid rails + feet
-	for _, sz in ipairs({ -2.4, 2.4 }) do
-		box(m, cx - 0.5, 0.7, cz + sz, 12, 0.7, 0.8, navy,
-			Enum.Material.Metal, 0, { name = "GenSkidRail", collide = true, shadow = true, tex = "metal" })
-	end
-	for _, sx in ipairs({ -5.6, 4.6 }) do
-		for _, sz in ipairs({ -2.4, 2.4 }) do
-			box(m, cx + sx, 0.42, cz + sz, 1.5, 0.35, 1.5, C.black,
-				Enum.Material.Rubber, 0, { name = "GenFoot", query = false })
-		end
-	end
-	-- sound canopy: teal shell, roof lip, louvered west intake
-	box(m, cx - 1.5, 4.3, cz, 8.6, 6.4, 6.2, teal,
-		Enum.Material.Metal, 0, { name = "GenCanopy", collide = true, shadow = true, tex = "metal" })
-	box(m, cx - 1.5, 7.75, cz, 9.4, 0.5, 7.0, navy,
-		Enum.Material.Metal, 0, { name = "GenRoofLip", query = false, shadow = true })
-	for i = 0, 4 do
-		box(m, cx - 5.95, 2.6 + i * 0.85, cz, 0.18, 0.5, 4.6, navy,
-			Enum.Material.Metal, 0, { name =
+-- wa
