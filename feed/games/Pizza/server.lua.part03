@@ -1,4 +1,24 @@
-player)
+layer) end
+end
+
+local function buyUpgrade(player, id)
+	local pd = playerData[player]; if not pd then return end
+	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
+	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
+	pd.lastBuyAt = tick()
+	if pd.station then
+		toast(player, "Upgrades are at the hub - finish or leave this shift first (oven changes mid-bake would break timings).")
+		return
+	end
+	local def = UPGRADES[id]; if not def then toast(player, "That upgrade does not exist."); return end
+	local tier = pd.data.upgrades[id] or 0
+	if tier >= #def.prices then toast(player, def.label .. " is maxed."); return end
+	local price = def.prices[tier + 1]
+	if pd.data.coins < price then
+		toast(player, string.format("%s tier %d costs %d - you have %d.", def.label, tier + 1, price, pd.data.coins)); return
+	end
+	pd.data.coins -= price; pd.data.upgrades[id] = tier + 1
+	saveData(player)
 	toast(player, string.format("%s tier %d bought! %s", def.label, tier + 1, def.desc[tier + 1]))
 	sendState(player)
 end
@@ -1717,31 +1737,4 @@ end)()
 		end
 	end
 	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name]
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= 

@@ -987,10 +987,10 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
 	end
 	state._nextGoal = label(topLeft, "NEXT: Longer Hose 250 -- READY in SHOP",
-		UDim2.fromOffset(196, 24), UDim2.fromOffset(48, 84), 13, COL.gold)
+		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
 	state._nextGoal.Name = "NextGoal"
 	state._nextGoal.TextWrapped = true
-	local _, ngFill = bar(topLeft, UDim2.fromOffset(228, 10), UDim2.fromOffset(12, 112), COL.gold)
+	local _, ngFill = bar(topLeft, UDim2.fromOffset(228, 10), UDim2.fromOffset(12, 116), COL.gold)
 	state._nextGoalFill = ngFill
 end
 
