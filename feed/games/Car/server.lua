@@ -525,6 +525,95 @@ local LOD_DECOR_NAMES = { TexSpeckle = true, MowStripe = true, MarbleVein = true
 	WalkJoint = true, SidewalkJoint = true, MatRib = true, ContainerRib = true,
 	RollupSlat = true, DrainSlat = true, HedgeBlob = true, BushClump = true,
 	BoothTuft = true, FoamBubble = true, Suds = true }
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone", "MowStripe" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local TEXTURED_MATS = {}
 for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks", "Grass",
 	"Slate", "Ground", "Sand", "Marble", "Fabric", "Metal", "Rubber", "DiamondPlate" }) do
@@ -548,14 +637,14 @@ local function P(parent, size, cf, color, material, opts)
 		local f = (1 - amp / 2) + (h - math.floor(h)) * amp
 		color = Color3.new(math.clamp(color.R * f, 0, 1), math.clamp(color.G * f, 0, 1), math.clamp(color.B * f, 0, 1))
 	end
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
+	p.Color, p.Material = NATURALIZE(p.Name, color, material or Enum.Material.SmoothPlastic)
 	if opts.refl then p.Reflectance = opts.refl end
 	p.Anchored = true
 	p.CanCollide = opts.collide == true
 	p.CanQuery = opts.query ~= false
 	p.CanTouch = false
-	p.Transparency = opts.transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, opts.transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	-- WAVE 4 shadow audit: only structural/large parts cast. Small trim,
 	-- thin strips and decor no longer pay shadow-map cost (explicit
 	-- opts.shadow still wins either way).
@@ -652,12 +741,19 @@ local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, s
 	end
 end
 local function mowStripes(parent, cx, cz, w, d, y, bandW)
+	-- visual pass: no perfect striped lawn - irregular band widths,
+	-- offsets, lengths and skipped bands, faint tint over textured grass
 	local n = math.floor(w / bandW)
 	for i = 0, n - 1 do
-		if i % 2 == 0 then
-			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz, bandW, 0.04, d,
-				Color3.fromRGB(112, 178, 88), Enum.Material.Grass, 0,
-				{ name = "MowStripe", query = false, transp = 0.35 })
+		if i % 2 == 0 and i % 6 ~= 4 then
+			local h1 = math.sin(i * 12.9898 + cx * 0.37 + cz * 0.91) * 43758.5453
+			local h2 = math.sin(i * 78.233 + cz * 0.53) * 12543.123
+			local f1, f2 = h1 - math.floor(h1), h2 - math.floor(h2)
+			box(parent, cx - w / 2 + bandW * (i + 0.5) + (f1 - 0.5) * bandW * 0.5,
+				y, cz + (f2 - 0.5) * d * 0.12,
+				bandW * (0.62 + f1 * 0.55), 0.04, d * (0.78 + f2 * 0.2),
+				Color3.fromRGB(96, 148, 76), Enum.Material.Grass, (f1 - 0.5) * 3,
+				{ name = "MowStripe", query = false, transp = 0.55 })
 		end
 	end
 end
@@ -1727,8 +1823,8 @@ end
 local function setupLighting()
 	Lighting.ClockTime = 15.0 -- warm afternoon (interior/entry readability pass)
 	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(130, 134, 142) -- warm floor: interiors never read dark
-	Lighting.OutdoorAmbient = Color3.fromRGB(138, 144, 154)
+	Lighting.Ambient = Color3.fromRGB(138, 130, 118) -- warm floor: interiors never read dark
+	Lighting.OutdoorAmbient = Color3.fromRGB(146, 140, 130)
 	Lighting.FogColor = Color3.fromRGB(188, 216, 236)
 	Lighting.FogStart = 320
 	Lighting.FogEnd = 850
@@ -1750,10 +1846,10 @@ local function setupLighting()
 	})
 	ensure("Sky", "DetailSky", { CelestialBodiesShown = true })
 	ensure("ColorCorrectionEffect", "DetailGrade", {
-		Brightness = 0.06, Contrast = 0.06, Saturation = 0.42, -- Crew B vibrant parity with Snow (was 0.36, still washed vs siblings)
+		Brightness = 0.06, Contrast = 0.06, Saturation = 0.14, -- visual pass: +0.42 over saturated palette read neon/kid; palette carries vibrancy now
 		TintColor = Color3.fromRGB(255, 248, 238),
 	})
-	ensure("BloomEffect", "DetailBloom", { Intensity = 0.32, Size = 28, Threshold = 0.92 })
+	ensure("BloomEffect", "DetailBloom", { Intensity = 0.18, Size = 24, Threshold = 0.95 })
 	ensure("SunRaysEffect", "DetailSunRays", { Intensity = 0.05, Spread = 0.7 })
 end
 
@@ -5448,8 +5544,7 @@ local function buildToolModel(player)
 		local p = Instance.new("Part")
 		p.Name = name
 		p.Size = size
-		p.Color = color
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 		p.CanCollide = false
 		p.Massless = true
 		if shape then p.Shape = shape end
@@ -6109,7 +6204,8 @@ takeJob = function(player, jobId, fromQueue)
 	if fromQueue then d.lastTransitionAt = tick() end
 	d.transitioning = true
 	local slot = allocSlot()
-	if not slot then toast(player, "All detail bays are busy - try again in a moment."); return end
+	if not slot then d.transitioning = false -- Crew D: was stuck true, blocking every later take/leave/finish
+		toast(player, "All detail bays are busy - try again in a moment."); return end
 	local offX, offZ = slotCenter(slot)
 	local folder = Instance.new("Folder")
 	folder.Name = "Site_" .. slot .. "_" .. jobId
@@ -6222,7 +6318,7 @@ local function finishJob(player)
 	local pct = jobPctOf(inst)
 	local def = inst.tpl.def
 	if pct < def.finishPct then
-		toast(player, string.format("Not yet - %.1f%% done, need %d%% to finish.", pct, def.finishPct))
+		toast(player, string.format("Not yet - %.1f%% done, need %.1f%% to finish.", pct, def.finishPct))
 		return
 	end
 	local spots = spotCount(inst)
@@ -6521,8 +6617,7 @@ end
 		local parts, toolSets = {}, {}
 		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape, ry, set)
 			local p = Instance.new("Part")
-			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
-			p.Material = mat or Enum.Material.Fabric
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, c, mat or Enum.Material.SmoothPlastic)
 			if shape then p.Shape = shape end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 			p.CanTouch = false; p.CastShadow = false
@@ -7072,9 +7167,9 @@ do
 					local evening = phase == "evening"
 					Lighting.Brightness = evening and 2.05 or 2.2
 					Lighting.Ambient = evening and Color3.fromRGB(120, 116, 126)
-						or Color3.fromRGB(130, 134, 142)
+						or Color3.fromRGB(138, 130, 118)
 					Lighting.OutdoorAmbient = evening and Color3.fromRGB(126, 124, 138)
-						or Color3.fromRGB(138, 144, 154)
+						or Color3.fromRGB(146, 140, 130)
 					Lighting.FogColor = evening and Color3.fromRGB(226, 196, 176)
 						or Color3.fromRGB(188, 216, 236)
 				end
@@ -7316,7 +7411,7 @@ end)
 		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
 		local function part(name, size, cf, color, mat, shape)
 			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
 			elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
@@ -7443,12 +7538,12 @@ end)()
  if WS:FindFirstChild("DeepHDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
  local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
@@ -7513,7 +7608,7 @@ end)()
    P("HConvMirror",Vector3.new(0.5,0.8,1.3),Vector3.new(3.4,4.6,s*3.6),DARK,Enum.Material.Metal)
    P("HConvLight",Vector3.new(0.4,0.9,1.7),Vector3.new(10.65,2.0,s*2),Color3.fromRGB(255,240,170),Enum.Material.Neon) end
   local shield=P("HConvShield",Vector3.new(0.25,2.5,5.9),Vector3.new(3.2,4.9,0),Color3.fromRGB(150,225,250),Enum.Material.Glass)
-  shield.Transparency=0.35
+  shield.Transparency=0.18 -- solid glossy vehicle glass
   P("HConvWheel2",Vector3.new(1.5,1.5,1.5),Vector3.new(2.2,4.5,-1.55),DARK,Enum.Material.Rubber,"Ball")
   for _,w in ipairs({{5.6,-3.45},{5.6,3.45},{-5.6,-3.45},{-5.6,3.45}}) do
    local wh=P("HConvWheel",Vector3.new(1.15,3.2,3.2),Vector3.new(w[1],1.6,w[2]),DARK,Enum.Material.Rubber,"Cyl")
@@ -7534,12 +7629,12 @@ end)()
  if WS:FindFirstChild("DeepIDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
  local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
@@ -7615,8 +7710,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		if p.Material == Enum.Material.Glass then
 			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
 		end
@@ -7730,8 +7824,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -7803,8 +7896,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false

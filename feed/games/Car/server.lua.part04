@@ -1,4 +1,127 @@
-ector3.new(px - n.x,
+new("IntValue")
+	level.Name = "Level"; level.Value = d.level; level.Parent = leaderstats
+	local firstSpawn = true
+	local function onCharacter()
+		task.wait(0.2)
+		if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
+		if d.active then teleport(player, d.active.entryWorld)
+		else teleport(player, CONFIG.HubSpawn) end
+		buildToolModel(player)
+		if d.active then
+			sendPanelInit(player, d.active)
+			if not firstSpawn then
+				toast(player, "Back at your car - stage progress and tank kept. Foam, mitt, rinse, dry.")
+			end
+		end
+		firstSpawn = false
+		sendState(player)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then task.spawn(onCharacter) end -- already spawned (catch-up join)
+	task.spawn(function()
+		task.wait(0.6)
+		sendState(player)
+		local savedName, savedPct, savedCount = nil, nil, 0
+		for jobId, sv in pairs(d.saved or {}) do
+			savedCount += 1
+			if not savedName and templates[jobId] then
+				savedName = templates[jobId].def.name; savedPct = sv.pct
+			end
+		end
+		if savedName then
+			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. TAKE A JOB (top-right) to resume it.",
+				savedName, savedPct or 0, savedCount > 1 and (" (+" .. (savedCount - 1) .. " more saved)") or ""))
+		elseif d.jobsDone == 0 then
+			hintOnce(player, "welcome", "Welcome to Apex! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then TAKE A JOB (top-right) for your first wash.")
+		else
+			toast(player, "Welcome back to Apex. TAKE A JOB (top-right) for your next job.")
+		end
+	end)
+end
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
+Players.PlayerRemoving:Connect(function(player)
+	if joiningPlayers[player] then joiningPlayers[player] = "left" end -- left mid-load: init aborts
+	removeFromQueue(player)
+	coopInvites[player] = nil
+	for target, inv in pairs(coopInvites) do
+		if inv.from == player then
+			coopInvites[target] = nil
+			if toast and playerData[target] then
+				toast(target, player.Name .. " left - crew invite cancelled.")
+				if sendState then sendState(target) end
+			end
+		end
+	end
+	if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
+	local d = playerData[player]
+	if d and d.active and (crewCount(d.active) > 1 or d.active.owner ~= player) then
+		coopLeave(player, false, true) -- detach/promote; saves inside
+	else
+		savePlayer(player, true)
+		if d and d.active then teardownSite(player) end
+	end
+	playerData[player] = nil
+end)
+-- NPC life: idle bob/sway, waypoint walk (leg/arm swing, facing),
+-- celebrate (arms up + hop). Perf cap: first MaxAnimatedNpcs animate;
+-- extra private-site customers stay posed rather than costing frames.
+task.spawn(function()
+	while true do
+		task.wait(0.14)
+		local now = tick()
+		local animated = 0
+		for i = #npcs, 1, -1 do
+			local n = npcs[i]
+			if not n.model or not n.model.Parent then
+				table.remove(npcs, i)
+			elseif animated < CONFIG.MaxAnimatedNpcs then
+				animated += 1
+				if not n.parts then
+					n.parts = {}
+					for _, ch in ipairs(n.model:GetChildren()) do
+						if ch:IsA("BasePart") then
+							n.parts[#n.parts + 1] = { part = ch, base = ch.CFrame, name = ch.Name }
+						end
+					end
+				end
+				local celebrating = now < (n.celebrateUntil or 0)
+				if n.bubble then
+					local want = celebrating and (n.celebrateLine or n.line) or n.line
+					if want and n.bubble.Text ~= want then n.bubble.Text = want end
+				end
+				local offset = Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.055, 0)
+				local yawDelta, swing = 0, 0
+				if not celebrating and n.role == "queue" then
+					-- impatience readable: shuffle + fast foot tap
+					offset = Vector3.new(math.sin(now * 0.9 + n.phase) * 0.35,
+						math.abs(math.sin(now * 9 + n.phase)) * 0.05, 0)
+					swing = math.sin(now * 9 + n.phase) * 0.22
+				elseif not celebrating and n.role == "wipe" then
+					swing = math.sin(now * 5.2 + n.phase) * 0.6 -- counter wiping
+				elseif not celebrating and n.role == "lounge" then
+					yawDelta = math.sin(now * 0.6 + n.phase) * 0.35 -- watching bay cam
+				end
+				if celebrating then
+					offset = Vector3.new(0, math.abs(math.sin(now * 7 + n.phase)) * 0.55, 0)
+					swing = 2.6
+				elseif n.walk and #n.walk >= 2 then
+					-- ping-pong along waypoint loop (closed), face travel dir
+					local pts = n.walk
+					local total = 0
+					local segs = {}
+					for k = 1, #pts do
+						local a, b = pts[k], pts[k % #pts + 1]
+						local len = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+						segs[k] = len; total += len
+					end
+					local dist = (now * n.speed + n.phase * 10) % math.max(total, 0.01)
+					for k = 1, #pts do
+						if dist <= segs[k] or k == #pts then
+							local a, b = pts[k], pts[k % #pts + 1]
+							local t = segs[k] > 0 and dist / segs[k] or 0
+							local px, pz = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
+							offset = Vector3.new(px - n.x,
 								math.abs(math.sin(now * 6.5 + n.phase)) * 0.09, pz - n.z)
 							local targetYaw = math.deg(math.atan2(b.x - a.x, b.z - a.z))
 							yawDelta = math.rad(targetYaw - n.yaw)
@@ -84,7 +207,7 @@ end)
 		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
 		local function part(name, size, cf, color, mat, shape)
 			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
 			elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
@@ -211,12 +334,12 @@ end)()
  if WS:FindFirstChild("DeepHDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
  local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
@@ -281,7 +404,7 @@ end)()
    P("HConvMirror",Vector3.new(0.5,0.8,1.3),Vector3.new(3.4,4.6,s*3.6),DARK,Enum.Material.Metal)
    P("HConvLight",Vector3.new(0.4,0.9,1.7),Vector3.new(10.65,2.0,s*2),Color3.fromRGB(255,240,170),Enum.Material.Neon) end
   local shield=P("HConvShield",Vector3.new(0.25,2.5,5.9),Vector3.new(3.2,4.9,0),Color3.fromRGB(150,225,250),Enum.Material.Glass)
-  shield.Transparency=0.35
+  shield.Transparency=0.18 -- solid glossy vehicle glass
   P("HConvWheel2",Vector3.new(1.5,1.5,1.5),Vector3.new(2.2,4.5,-1.55),DARK,Enum.Material.Rubber,"Ball")
   for _,w in ipairs({{5.6,-3.45},{5.6,3.45},{-5.6,-3.45},{-5.6,3.45}}) do
    local wh=P("HConvWheel",Vector3.new(1.15,3.2,3.2),Vector3.new(w[1],1.6,w[2]),DARK,Enum.Material.Rubber,"Cyl")
@@ -302,12 +425,12 @@ end)()
  if WS:FindFirstChild("DeepIDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
  local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
@@ -383,8 +506,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		if p.Material == Enum.Material.Glass then
 			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
 		end
@@ -498,8 +620,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -571,8 +692,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false

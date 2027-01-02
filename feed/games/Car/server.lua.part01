@@ -1,7 +1,107 @@
- = 0.06, Contrast = 0.06, Saturation = 0.42, -- Crew B vibrant parity with Snow (was 0.36, still washed vs siblings)
+0, 40, 46), Enum.Material.Rubber, 0, -18, 0,
+			{ name = "VacHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	return m
+end
+local function makeCone(parent, x, z)
+	local m = model(parent, "Cone")
+	box(m, x, 0.09, z, 1.15, 0.18, 1.15, Color3.fromRGB(216, 104, 44), Enum.Material.Rubber, 0,
+		{ name = "ConeBase", collide = true })
+	P(m, Vector3.new(0.95, 1.9, 0.95), CFrame.new(x, 1.05, z), Color3.fromRGB(226, 112, 48),
+		Enum.Material.SmoothPlastic, { name = "ConeBody", mesh = "cone", shadow = true })
+	P(m, Vector3.new(0.62, 0.5, 0.62), CFrame.new(x, 1.12, z), C.white,
+		Enum.Material.SmoothPlastic, { name = "ConeStripe", mesh = "cone", query = false })
+	return m
+end
+local function makeSpigot(parent, x, z, owner)
+	local m = model(parent, "Spigot")
+	box(m, x, 1.5, z, 0.55, 3.0, 0.55, C.metal, Enum.Material.Metal, 0,
+		{ name = "SpigotPost", collide = true, shadow = true })
+	box(m, x, 3.15, z + 0.55, 0.34, 0.34, 1.35, Color3.fromRGB(90, 96, 104), Enum.Material.Metal, 0,
+		{ name = "SpigotArm", query = false })
+	P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(x, 2.95, z + 1.15), C.foamBlue,
+		Enum.Material.Metal, { name = "SpigotTap", shape = Enum.PartType.Ball, query = false })
+	P(m, Vector3.new(0.16, 1.7, 1.7), CFrame.new(x, 0.08, z + 1.15) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(96, 150, 190), Enum.Material.Glass,
+		{ name = "Puddle", shape = Enum.PartType.Cylinder, transp = 0.35, query = false, refl = 0.5 })
+	sign(m, x, 4.35, z, 5.2, 1.5, 180, "WATER", "stand here to refill", C.navy)
+	table.insert(refillPoints, { pos = Vector3.new(x + OFF.x, 2, z + OFF.z), owner = owner })
+	return m
+end
+local function drainGrate(parent, cx, cz, w)
+	box(parent, cx, 0.07, cz, w, 0.08, 1.15, Color3.fromRGB(52, 54, 58), Enum.Material.Metal, 0,
+		{ name = "DrainChannel", query = false })
+	for x = cx - w / 2 + 0.7, cx + w / 2 - 0.5, 1.4 do
+		box(parent, x, 0.13, cz, 0.5, 0.06, 0.95, Color3.fromRGB(84, 88, 94), Enum.Material.Metal, 0,
+			{ name = "DrainSlat", query = false })
+	end
+end
+local function fenceRun(parent, x1, z1, x2, z2, color)
+	local m = model(parent, "Fence")
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
+	local n = math.floor(len / 2.0)
+	for i = 0, n do
+		local lz = -len / 2 + i * 2.0
+		LP(m, base, 0, 2.1, lz, 0.2, 4.2, 0.82, color or C.white, Enum.Material.Wood, 0, 0, 0,
+			{ name = "Picket", collide = true, shadow = true })
+		LP(m, base, 0, 4.42, lz, 0.24, 0.5, 0.84, color or C.white, Enum.Material.Wood, 0, 0, 0,
+			{ name = "PicketTip", mesh = "cone", query = false })
+	end
+	for _, ry in ipairs({ 1.2, 3.2 }) do
+		LP(m, base, -0.16, ry, 0, 0.16, 0.4, len, color or C.white, Enum.Material.Wood, 0, 0, 0,
+			{ name = "FenceRail", query = false })
+	end
+	return m
+end
+local function chainLink(parent, x1, z1, x2, z2)
+	local m = model(parent, "ChainLink")
+	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
+	LP(m, base, 0, 3.4, 0, 0.12, 6.4, len, Color3.fromRGB(170, 176, 184), Enum.Material.Metal, 0, 0, 0,
+		{ name = "Mesh", transp = 0.72, collide = true })
+	LP(m, base, 0, 6.7, 0, 0.22, 0.22, len, C.metal, Enum.Material.Metal, 0, 0, 0,
+		{ name = "TopRail", query = false })
+	local n = math.floor(len / 14)
+	for i = 0, n do
+		LP(m, base, 0, 3.4, -len / 2 + i * 14, 0.4, 6.9, 0.4, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "FencePost", collide = true, shadow = true })
+	end
+	return m
+end
+
+local function setupLighting()
+	Lighting.ClockTime = 15.0 -- warm afternoon (interior/entry readability pass)
+	Lighting.Brightness = 2.2
+	Lighting.Ambient = Color3.fromRGB(138, 130, 118) -- warm floor: interiors never read dark
+	Lighting.OutdoorAmbient = Color3.fromRGB(146, 140, 130)
+	Lighting.FogColor = Color3.fromRGB(188, 216, 236)
+	Lighting.FogStart = 320
+	Lighting.FogEnd = 850
+	Lighting.GlobalShadows = true
+	-- Lighting.Technology=Future is serialized in the .rbxlx (non-scriptable at runtime)
+	local function ensure(class, name, props)
+		local inst = Lighting:FindFirstChild(name)
+		if not inst then
+			inst = Instance.new(class)
+			inst.Name = name
+			inst.Parent = Lighting
+		end
+		for k, v in pairs(props) do pcall(function() inst[k] = v end) end
+		return inst
+	end
+	ensure("Atmosphere", "DetailAtmosphere", {
+		Density = 0.32, Offset = 0.25, Color = Color3.fromRGB(205, 224, 238),
+		Decay = Color3.fromRGB(120, 150, 180), Glare = 0.25, Haze = 1.6,
+	})
+	ensure("Sky", "DetailSky", { CelestialBodiesShown = true })
+	ensure("ColorCorrectionEffect", "DetailGrade", {
+		Brightness = 0.06, Contrast = 0.06, Saturation = 0.14, -- visual pass: +0.42 over saturated palette read neon/kid; palette carries vibrancy now
 		TintColor = Color3.fromRGB(255, 248, 238),
 	})
-	ensure("BloomEffect", "DetailBloom", { Intensity = 0.32, Size = 28, Threshold = 0.92 })
+	ensure("BloomEffect", "DetailBloom", { Intensity = 0.18, Size = 24, Threshold = 0.95 })
 	ensure("SunRaysEffect", "DetailSunRays", { Intensity = 0.05, Spread = 0.7 })
 end
 
@@ -1639,95 +1739,4 @@ local function buildHub()
 				Color3.fromRGB(52, 64, 80), Enum.Material.Metal, 0,
 				{ name = "R8TrophyPlaque", query = false })
 			local gui = Instance.new("SurfaceGui")
-			gui.Face = Enum.NormalId.Right; gui.CanvasSize = Vector2.new(250, 170)
-			gui.Parent = plaque
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1); lbl.BackgroundTransparency = 1
-			lbl.TextColor3 = Color3.fromRGB(255, 240, 210)
-			lbl.Font = Enum.Font.GothamBold; lbl.TextScaled = true
-			lbl.TextWrapped = true
-			lbl.Text = ACH_SHAPES[(i - 1) % #ACH_SHAPES + 1] .. " " .. g.label
-			lbl.Parent = gui
-			trophyPlaques[i] = lbl
-		end
-		-- lectern + prompt + click opens personal panel
-		box(hub, -47.5, 1.5, 58, 1.6, 3.0, 2.4, C.woodDark,
-			Enum.Material.Wood, 0, { name = "R8TrophyLectern", collide = true, shadow = true })
-		box(hub, -47.5, 3.15, 58, 2.0, 0.3, 2.8, gold,
-			Enum.Material.Metal, 0, { name = "R8TrophyLecternTop", query = false })
-		local lecternSign = sign(hub, -47.5, 5.6, 58, 9, 1.9, 90,
-			"YOUR TROPHIES", "hold E to light your cups", Color3.fromRGB(128, 96, 44))
-		addPrompt(promptAnchor(hub, -46.2, 3.2, 58, "TrophyPromptAnchor"),
-			"View Trophies", "Trophy Hall - hold E", function(player)
-				if vehicle.byPlayer[player] then
-					toast(player, "The runabout is a parked display.")
-				elseif updateTrophyHall then updateTrophyHall(player) end
-			end)
-		addClick(lecternSign, function(player)
-			R.OpenPanel:FireClient(player, "trophies")
-			if toast then toast(player, "Your achievements + collections. Hold E at the lectern to light the hall cups.") end
-		end)
-		-- bench + rope posts at the open east edge
-		box(hub, -45.5, 1.35, 49, 2.0, 0.4, 7, C.wood,
-			Enum.Material.WoodPlanks, 0, { name = "R8TrophyBench", collide = true, shadow = true })
-		for _, rz in ipairs({ 44, 72 }) do
-			box(hub, -44.5, 1.5, rz, 0.4, 3.0, 0.4, C.woodDark,
-				Enum.Material.Wood, 0, { name = "R8TrophyRopePost", collide = true })
-			P(hub, Vector3.new(0.6, 0.6, 0.6), CFrame.new(-44.5, 3.2, rz),
-				gold, Enum.Material.Metal, { name = "R8TrophyRopeFinial", shape = Enum.PartType.Ball, query = false })
-		end
-	end
-	-- ROUND 8 detail wave 1 (spawn eye: medallion read as flat rings,
-	-- planter foreground slab): compass-rose spokes on the medallion +
-	-- stone edging + mulch discs at spawn planters. Non-collidable.
-	for i = 0, 7 do
-		local a = i * math.pi / 4
-		box(hub, -22 + math.cos(a) * 4.6, 0.3, 58 + math.sin(a) * 4.6,
-			5.2, 0.07, 0.85, i % 2 == 0 and Color3.fromRGB(176, 140, 78) or C.navy,
-			Enum.Material.Metal, -math.deg(a), { name = "R8CompassSpoke", query = false })
-	end
-	P(hub, Vector3.new(0.16, 2.2, 2.2), CFrame.new(-22, 0.32, 58) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(176, 140, 78), Enum.Material.Metal,
-		{ name = "R8CompassHub", shape = Enum.PartType.Cylinder, query = false })
-	for _, pl in ipairs({ { -13, 40 }, { 13, 40 } }) do
-		for i = -3, 3 do
-			P(hub, Vector3.new(0.85, 0.7, 0.85),
-				CFrame.new(pl[1] + i * 1.15, 0.35, pl[2] + 1.85),
-				Color3.fromRGB(150, 146, 138), Enum.Material.Concrete,
-				{ name = "R8PlanterStone", shape = Enum.PartType.Ball, query = false })
-		end
-	end
-	-- ROUND 8 detail wave 2 (fountain read as grey drum + flat water):
-	-- rim stones, inner step ring, ripple discs. Non-collidable.
-	for i = 0, 11 do
-		local a = i / 12 * math.pi * 2
-		P(hub, Vector3.new(1.5, 1.1, 1.5),
-			CFrame.new(96 + math.cos(a) * 8.1, 1.55, 62 + math.sin(a) * 8.1),
-			Color3.fromRGB(158, 154, 146), Enum.Material.Concrete,
-			{ name = "R8FountainStone", shape = Enum.PartType.Ball, query = false })
-	end
-	for i, rr in ipairs({ 6.4, 4.6, 2.9 }) do
-		P(hub, Vector3.new(0.1, rr * 2, rr * 2),
-			CFrame.new(96, 1.68 + i * 0.03, 62) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(140, 196, 228), Enum.Material.Glass,
-			{ name = "R8FountainRipple", shape = Enum.PartType.Cylinder, query = false, transp = 0.35, refl = 0.5 })
-	end
-	-- seasonal decor is NOT built here: syncSeasonalDecor() owns a
-	-- DEEP-F (work-mode): foam-arch gateway + pennants + bay dressing +
-	-- roofline bubbles/flags. Render critique: spawn sightline was a
-	-- plain path to a distant shop, board slab dominating right.
-	-- All decor: query=false, shadow=false, LodDecor via opts.decor.
-	if false then -- hub-compact: DeepF arch/pennants/flags OFF
-		local m = model(hub, "DeepF")
-		local D = { name = "DeepF", query = false, shadow = false, decor = true }
-		local function dbox(x, y, z, sx, sy, sz, col, mat, yaw)
-			local o = { name = "DeepF", query = false, shadow = false, decor = true }
-			return box(m, x, y, z, sx, sy, sz, col, mat or Enum.Material.SmoothPlastic, yaw or 0, o)
-		end
-		local function dball(x, y, z, s, col, mat, transp, refl)
-			return P(m, Vector3.new(s, s, s), CFrame.new(x, y, z), col,
-				mat or Enum.Material.SmoothPlastic,
-				{ name = "DeepF", shape = Enum.PartType.Ball, query = false,
-					shadow = false, decor = true, transp = transp or 0, refl = refl or 0 })
-		end
-		local cols = { 
+			gui.Face = Enum.NormalId

@@ -1,4 +1,13 @@
-vice, "InputEnded", function(input)
+ool(TOOL_ORDER[idx])
+	end
+end)
+connect(UserInputService, "WindowFocusReleased", function()
+	driveKeys = {}
+	driveTouch.throttle, driveTouch.steer, driveTouch.brake = 0, 0, false
+	working = false; touchWorking = false; sprinting = false
+	if isDriving() then fire("DriveInput", 0, 0, nil, false) end
+end)
+connect(UserInputService, "InputEnded", function(input)
 	local kn = input.KeyCode and input.KeyCode.Name
 	if kn then driveKeys[kn] = nil end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -392,8 +401,8 @@ refreshHUD()
 	local INK = Color3.fromRGB(32, 28, 64)
 	local WHITE = Color3.fromRGB(255, 255, 255)
 	local CREAM = Color3.fromRGB(255, 244, 214)
-	local GREEN = Color3.fromRGB(46, 205, 110)
-	local GOLD = Color3.fromRGB(255, 201, 40)
+	local GREEN = Color3.fromRGB(73, 205, 126)
+	local GOLD = Color3.fromRGB(235, 196, 80)
 	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
 	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
 	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
@@ -535,7 +544,7 @@ refreshHUD()
 	-- top-centre objective is the ONE objective; this card used to
 	-- duplicate step/title/sub/bar under TAKE A JOB/SHOP) =====
 	local objCard = chunky(root, UDim2.fromOffset(292, 38), UDim2.new(1, -306, 0, CFG.objY),
-		Color3.fromRGB(14, 70, 96), Color3.fromRGB(20, 190, 200), 18, 40) -- foam-teal chip
+		Color3.fromRGB(14, 70, 96), Color3.fromRGB(65, 193, 200), 18, 40) -- foam-teal chip
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
 	local objDist = txt(objCard, "", UDim2.fromOffset(78, 26), UDim2.fromOffset(202, 6), 13,
@@ -571,9 +580,9 @@ refreshHUD()
 	end
 	railBtn(1, "", CFG.tab1, GREEN, Color3.fromRGB(120, 255, 170))
 	railBtn(2, "", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
-	railBtn(3, "", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
+	railBtn(3, "", "MAP", Color3.fromRGB(85, 188, 235), Color3.fromRGB(150, 230, 255))
 	railBtn(4, "", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
-	railBtn(5, "", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+	railBtn(5, "", "TRAIL", Color3.fromRGB(235, 180, 70), Color3.fromRGB(255, 215, 90))
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -600,7 +609,7 @@ refreshHUD()
 		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
 		return d
 	end
-	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
+	local mapPlayer = mapDot(Color3.fromRGB(85, 188, 235), 18, "▲")
 	local mapTarget = mapDot(GREEN, 16, "★")
 	local mapMarks = {}
 	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
@@ -1032,7 +1041,7 @@ refreshHUD()
 	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		trailOn = not trailOn
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(235, 180, 70) or Color3.fromRGB(120, 125, 145)
 	end)
 
 	-- dialogue typewriter
@@ -1167,7 +1176,7 @@ refreshHUD()
 				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.1f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- Crew D first-step: fresh + starter coins unspent = SHOP
 		-- first (welcome/how-to agree); objective used to say TAKE A
@@ -1373,7 +1382,7 @@ backdrop.ZIndex = 1; backdrop.Parent = gui
 local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
-card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
 head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
@@ -1675,7 +1684,7 @@ end)()
 			return f
 		end
 		disc(0, 2, px, Color3.fromRGB(176, 118, 20))            -- rim shade
-		disc(0, 0, px, Color3.fromRGB(255, 201, 40))            -- face
+		disc(0, 0, px, Color3.fromRGB(235, 196, 80))            -- face
 		disc(px * 0.18, px * 0.18, px * 0.64, Color3.fromRGB(255, 226, 130))
 		disc(px * 0.24, px * 0.12, px * 0.26, Color3.fromRGB(255, 250, 220), 0.25) -- gloss in the coin
 	end
@@ -1881,10 +1890,4 @@ end)()
 			return grain, false
 		elseif kind == "concrete" then
 			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
-			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
-			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
-			if joint then return 0.62 * agg, false end
-			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then return 0.60 * agg, false end
-			return agg * stain, false
-		elseif kind == "asphalt" then
-			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v *
+			local agg = 0.90 + hash2(math.floor(u * 6),

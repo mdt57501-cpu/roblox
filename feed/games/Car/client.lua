@@ -36,9 +36,9 @@ local TOOL_LABEL = { foam = "1 o FOAM", mitt = "2 # MITT", rinse = "3 ~ RINSE", 
 	vacuum = "9 v VACUUM", wipe = "0 - WIPE" }
 local TOOL_COLOR = { foam = Color3.fromRGB(240, 248, 255), mitt = Color3.fromRGB(120, 190, 220),
 	rinse = Color3.fromRGB(80, 170, 240), dry = Color3.fromRGB(240, 200, 70),
-	clay = Color3.fromRGB(90, 150, 220), polish = Color3.fromRGB(220, 120, 60),
+	clay = Color3.fromRGB(90, 150, 220), polish = Color3.fromRGB(220, 133, 81),
 	wax = Color3.fromRGB(250, 238, 200), wheel = Color3.fromRGB(160, 110, 220),
-	vacuum = Color3.fromRGB(214, 120, 44), wipe = Color3.fromRGB(150, 210, 235) }
+	vacuum = Color3.fromRGB(214, 137, 75), wipe = Color3.fromRGB(150, 210, 235) }
 
 ---------------------------------------------------------------- SOUND HOOKS
 -- Fill IDs from the sound spec (Matthew's Muse) as "rbxassetid://...".
@@ -244,9 +244,9 @@ local objective = label(root, "Click TAKE A JOB (top-right) to start work", UDim
 	UDim2.new(0.5, -320, 0, 70), 19, Color3.fromRGB(245, 248, 252), Enum.TextXAlignment.Center) -- R9 below topbar, wraps 2 lines
 objective.TextWrapped = true
 objective.TextStrokeTransparency = 0.45
-objective.BackgroundColor3 = Color3.fromRGB(36, 104, 216) -- chunky tutorial card
+objective.BackgroundColor3 = Color3.fromRGB(74, 128, 216) -- chunky tutorial card
 objective.BackgroundTransparency = 0.05
-corner(objective, 14); stroke(objective, Color3.fromRGB(255, 196, 48), 3)
+corner(objective, 14); stroke(objective, Color3.fromRGB(235, 191, 81), 3)
 -- top-right buttons
 local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(140, 44), UDim2.new(1, -268, 0, 70), GREEN, 17) -- ONE obvious take-a-job entry -- R9 topbar-clear
 local shopBtn = button(root, "SHOP", UDim2.fromOffset(104, 44), UDim2.new(1, -118, 0, 70),
@@ -697,8 +697,8 @@ local function makePanel(title, width, height)
 	-- their stripes: suds band + bubble circles, accent seeded by
 	-- title so each panel differs. Behind title/close/list.
 	do
-		local accents = { Color3.fromRGB(32, 178, 205), Color3.fromRGB(52, 140, 235),
-			Color3.fromRGB(245, 180, 60), Color3.fromRGB(240, 110, 90) }
+		local accents = { Color3.fromRGB(70, 184, 205), Color3.fromRGB(83, 156, 235),
+			Color3.fromRGB(235, 182, 85), Color3.fromRGB(240, 110, 90) }
 		local seed = 0
 		for i = 1, #title do seed += string.byte(title, i) * (i + 2) end
 		local band = make("Frame", { Name = "FoamHeader",
@@ -997,7 +997,7 @@ local function rebuildJobs()
 				corner(row, 10)
 				y += 1
 				label(row, j.name, UDim2.fromOffset(420, 30), UDim2.fromOffset(12, 4), 17)
-				local sub = string.format("%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s",
+				local sub = string.format("%s - %d car%s - ~%g min - %d coins - finish %.1f%%%s%s",
 					j.site, j.cars, j.cars == 1 and "" or "s", j.estMinutes, j.pay, j.finishPct,
 					j.savedPct and string.format(" - SAVED %.1f%%", j.savedPct) or "",
 					locked and (" - LEVEL " .. j.level) or "")
@@ -1012,7 +1012,7 @@ local function rebuildJobs()
 					or (j.savedPct and "RESUME" or "TAKE"),
 					UDim2.fromOffset(128, 48), UDim2.fromOffset(440, 13),
 					locked and Color3.fromRGB(90, 90, 96)
-					or queuedHere and Color3.fromRGB(200, 130, 40) or GREEN, 17)
+					or queuedHere and Color3.fromRGB(200, 143, 70) or GREEN, 17)
 				local jobId = j.id
 				local lvl = j.level
 				connect(take, "MouseButton1Click", function()
@@ -1055,11 +1055,18 @@ local function rebuildShop()
 			UDim2.fromOffset(400, 28), UDim2.fromOffset(12, 4), 17)
 		label(row, u.desc, UDim2.fromOffset(400, 26), UDim2.fromOffset(12, 36), 13,
 			Color3.fromRGB(190, 208, 226))
+		local afford = u.price and (state.coins or 0) >= u.price
 		local buy = button(row, u.price and ("BUY " .. fmt(u.price)) or "MAXED",
 			UDim2.fromOffset(132, 46), UDim2.fromOffset(418, 13),
-			u.price and Color3.fromRGB(190, 130, 40) or Color3.fromRGB(90, 90, 96), 16)
-		local uid = u.id
-		connect(buy, "MouseButton1Click", function() fire("BuyUpgrade", uid) end)
+			afford and Color3.fromRGB(190, 130, 40) or Color3.fromRGB(90, 90, 96), 16)
+		local uid, price, uname = u.id, u.price, u.name
+		connect(buy, "MouseButton1Click", function()
+			if not price then showToast(uname .. " is maxed.")
+			elseif (state.coins or 0) < price then
+				showToast("Need " .. fmt(price) .. " coins for " .. uname
+					.. " (you have " .. fmt(state.coins or 0) .. ").")
+			else fire("BuyUpgrade", uid) end
+		end)
 	end
 	shopList.CanvasSize = UDim2.fromOffset(0, y * 82 + 40)
 end
@@ -1139,8 +1146,8 @@ local function refreshHUD()
 	setBar(tankFill, (state.tank or 0) / math.max(1, state.tankMax or 100))
 	do -- Crew C: bubble pips + bar colour read empty/low at a glance
 		local frac = (state.tank or 0) / math.max(1, state.tankMax or 100)
-		tankFill.BackgroundColor3 = frac <= 0 and Color3.fromRGB(235, 70, 60)
-			or frac < 0.2 and Color3.fromRGB(255, 170, 60)
+		tankFill.BackgroundColor3 = frac <= 0 and Color3.fromRGB(235, 94, 85)
+			or frac < 0.2 and Color3.fromRGB(235, 169, 84)
 			or Color3.fromRGB(80, 170, 240)
 		for _, pip in ipairs(tankFrame:GetChildren()) do
 			local idx = tonumber(string.match(pip.Name, "^CrewCBubblePip(%d)$") or "")
@@ -1222,7 +1229,7 @@ local function refreshHUD()
 			end
 		end
 		finishBtn.Text = job.pct >= job.finishPct and "FINISH JOB - GET PAID"
-			or string.format("FINISH AT %d%% (now %.1f%%)", job.finishPct, job.pct)
+			or string.format("FINISH AT %.1f%% (now %.1f%%)", job.finishPct, job.pct)
 		finishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)
 		if coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then
 			finishBtn.Text = "CREW LEAD FINISHES"
@@ -1284,7 +1291,7 @@ connect(finishBtn, "MouseButton1Click", function()
 		showToast("Crew lead finishes the job - keep detailing!"); return
 	end
 	if job.pct < job.finishPct then -- greyed button must not fire into a server refusal
-		showToast(string.format("Finish at %d%% - you are at %.1f%%. Keep detailing!", job.finishPct, job.pct)); return
+		showToast(string.format("Finish at %.1f%% - you are at %.1f%%. Keep detailing!", job.finishPct, job.pct)); return
 	end
 	fire("FinishJob")
 end)
@@ -2431,8 +2438,8 @@ refreshHUD()
 	local INK = Color3.fromRGB(32, 28, 64)
 	local WHITE = Color3.fromRGB(255, 255, 255)
 	local CREAM = Color3.fromRGB(255, 244, 214)
-	local GREEN = Color3.fromRGB(46, 205, 110)
-	local GOLD = Color3.fromRGB(255, 201, 40)
+	local GREEN = Color3.fromRGB(73, 205, 126)
+	local GOLD = Color3.fromRGB(235, 196, 80)
 	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
 	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
 	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
@@ -2574,7 +2581,7 @@ refreshHUD()
 	-- top-centre objective is the ONE objective; this card used to
 	-- duplicate step/title/sub/bar under TAKE A JOB/SHOP) =====
 	local objCard = chunky(root, UDim2.fromOffset(292, 38), UDim2.new(1, -306, 0, CFG.objY),
-		Color3.fromRGB(14, 70, 96), Color3.fromRGB(20, 190, 200), 18, 40) -- foam-teal chip
+		Color3.fromRGB(14, 70, 96), Color3.fromRGB(65, 193, 200), 18, 40) -- foam-teal chip
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
 	local objDist = txt(objCard, "", UDim2.fromOffset(78, 26), UDim2.fromOffset(202, 6), 13,
@@ -2610,9 +2617,9 @@ refreshHUD()
 	end
 	railBtn(1, "", CFG.tab1, GREEN, Color3.fromRGB(120, 255, 170))
 	railBtn(2, "", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
-	railBtn(3, "", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
+	railBtn(3, "", "MAP", Color3.fromRGB(85, 188, 235), Color3.fromRGB(150, 230, 255))
 	railBtn(4, "", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
-	railBtn(5, "", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+	railBtn(5, "", "TRAIL", Color3.fromRGB(235, 180, 70), Color3.fromRGB(255, 215, 90))
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -2639,7 +2646,7 @@ refreshHUD()
 		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
 		return d
 	end
-	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
+	local mapPlayer = mapDot(Color3.fromRGB(85, 188, 235), 18, "▲")
 	local mapTarget = mapDot(GREEN, 16, "★")
 	local mapMarks = {}
 	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
@@ -3071,7 +3078,7 @@ refreshHUD()
 	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		trailOn = not trailOn
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(235, 180, 70) or Color3.fromRGB(120, 125, 145)
 	end)
 
 	-- dialogue typewriter
@@ -3206,7 +3213,7 @@ refreshHUD()
 				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.1f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- Crew D first-step: fresh + starter coins unspent = SHOP
 		-- first (welcome/how-to agree); objective used to say TAKE A
@@ -3412,7 +3419,7 @@ backdrop.ZIndex = 1; backdrop.Parent = gui
 local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
-card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
 head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
@@ -3714,7 +3721,7 @@ end)()
 			return f
 		end
 		disc(0, 2, px, Color3.fromRGB(176, 118, 20))            -- rim shade
-		disc(0, 0, px, Color3.fromRGB(255, 201, 40))            -- face
+		disc(0, 0, px, Color3.fromRGB(235, 196, 80))            -- face
 		disc(px * 0.18, px * 0.18, px * 0.64, Color3.fromRGB(255, 226, 130))
 		disc(px * 0.24, px * 0.12, px * 0.26, Color3.fromRGB(255, 250, 220), 0.25) -- gloss in the coin
 	end
@@ -4148,7 +4155,7 @@ end)()
 	chip.Active = false; chip.Parent = gui
 	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = chip
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(20, 220, 235); stroke.Thickness = 3; stroke.Parent = chip
+	stroke.Color = Color3.fromRGB(75, 223, 235); stroke.Thickness = 3; stroke.Parent = chip
 	local function F(x, y, w, h, rot, r, g, b)
 		local f = Instance.new("Frame")
 		f.AnchorPoint = Vector2.new(0.5, 0.5)

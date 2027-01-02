@@ -8940,7 +8940,7 @@ local function finishJob(player, auto)
 	R.LeafClear:FireClient(player)
 	teardownInstance(job)
 	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
-	local tipNote = tipMult > 1 and string.format(" (includes %d%% tip!)", math.floor((tipMult - 1) * 100)) or ""
+	local tipNote = tipMult > 1 and string.format(" (includes %.1f%% tip!)", (tipMult - 1) * 100) or ""
 	if bonusDone then
 		tipNote ..= " Bonus earned: +15% pay!"
 	end
@@ -9343,6 +9343,14 @@ R.BlowAim.OnServerEvent:Connect(function(player, hitPos, blowing)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return end
+	-- CrewA: hub clicks drained tank + fired FX before the job
+	-- check below. The verb only exists on your site.
+	if not (d.job and R5.isMember(d.job, player)) then
+		if not d.job then
+			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
+		end
+		return
+	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then return end -- hose reach
 
 	local rakeMode = d.rakeOn and d.owned.rake

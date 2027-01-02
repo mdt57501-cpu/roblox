@@ -1523,6 +1523,11 @@ connect(RunService, "RenderStepped", function(dt)
 	dot.BackgroundColor3 = ringColor
 	crosshair.Visible = not (openPanel and openPanel.Visible)
 
+	-- modal opened mid-blow (shop prompt): stop, never blow behind it
+	if blowing and openPanel and openPanel.Visible then
+		mouseHeld, touchHeld = false, false
+		stopSpraying()
+	end
 	if blowing then
 		if sprayTime == 0 then
 			SOUND.play(state.rakeOn and "rake"
@@ -2461,8 +2466,4 @@ end)()
 -- Display/settings only; LMB/E defaults preserved.
 ;(function()
 	local trophiesPanel, trophiesList, trophiesClose =
-		makePanel("TROPHY HALL - ACHIEVEMENTS", 560, 540)
-	local accessPanel, accessList, accessClose =
-		makePanel("ACCESSIBILITY", 520, 520)
-	trophiesPanel.Name = "R8_TrophiesPanel" -- one-modal scan target
-	accessPanel.Name = "R8_
+		makePanel("TROPHY HALL - ACHIEVEMENTS", 560,

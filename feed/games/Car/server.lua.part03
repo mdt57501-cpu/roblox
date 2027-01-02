@@ -1,4 +1,113 @@
- = raw.calm == true
+ibility
+	-- with a short reason; client renders, never decides. Capped.
+	local candidates = {}
+	if inst and inst.owner == player and crewCount(inst) < CONFIG.Coop.MaxCrew then
+		local names = {}
+		for _, pl in ipairs(Players:GetPlayers()) do
+			if pl ~= player then names[#names + 1] = pl end
+		end
+		table.sort(names, function(a, b) return a.Name < b.Name end)
+		for _, pl in ipairs(names) do
+			if #candidates >= CONFIG.Coop.MaxCandidates then break end
+			local pd = playerData[pl]
+			local reason, eligible = "ready", true
+			if not pd then reason, eligible = "joining...", false
+			elseif pd.active then reason, eligible = "on a job", false
+			elseif vehicle.byPlayer[pl] then reason, eligible = "at the parked runabout", false
+			elseif pd.level < inst.tpl.def.level then
+				reason, eligible = "needs Lv " .. inst.tpl.def.level, false
+			elseif coopInvites[pl] then reason, eligible = "invite pending", false
+			end
+			candidates[#candidates + 1] = { name = pl.Name,
+				level = pd and pd.level or 0, eligible = eligible, reason = reason }
+		end
+	end
+	return { enabled = true, paySplit = CONFIG.Coop.PaySplit,
+		isOwner = inst ~= nil and inst.owner == player,
+		members = members, crew = inst and crewCount(inst) or 0,
+		maxCrew = CONFIG.Coop.MaxCrew, pendingInvite = pending,
+		outgoingInvite = outgoing, candidates = candidates,
+		canInvite = inst ~= nil and inst.owner == player
+			and crewCount(inst) < CONFIG.Coop.MaxCrew and not inst.finishing,
+		canLeaveCrew = inst ~= nil and crewCount(inst) > 1,
+		seq = inst and inst.coopSeq or 0,
+		snapshotSeq = inst and inst.coopSnapshotSeq or 0,
+		logSize = inst and inst.coopLog and #inst.coopLog or 0,
+		compactions = inst and inst.coopCompactions or 0,
+		contrib = inst and inst.contrib and inst.contrib[player] or 0 }
+end
+local function stateToMembers(inst)
+	if sendState then
+		for member in pairs(inst.members or {}) do sendState(member) end
+	end
+end
+local function checkSpots(player, inst)
+	local now = tick()
+	local formed = 0
+	local formedPos = {}
+	for _, node in ipairs(inst.nodes) do
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds - 30
+			and now - node.wetAt <= CONFIG.SpotAfterSeconds and player
+			and (not inst.spotWarnAt or now - inst.spotWarnAt > 45) then
+			inst.spotWarnAt = now
+			if toast then toast(player, "Wet panels are about to spot - dry them in the next ~30 seconds!") end
+		end
+		if node.wetAt and not node.spot and now - node.wetAt > CONFIG.SpotAfterSeconds then
+			local seq = inst.tpl.panels[node.p].seq
+			local nxt = seq[node.stage + 1]
+			if nxt == "dry" or nxt == "clay" then
+				node.spot = true
+				formed += 1
+				if #formedPos < 120 then
+					local wp = node.pos + Vector3.new(inst.offX, 0, inst.offZ)
+					formedPos[#formedPos + 1] = { x = wp.X, y = wp.Y, z = wp.Z }
+				end
+			end
+		end
+	end
+	if formed > 0 and player then
+		if coopEnabled() and inst.members and crewCount(inst) >= 1 and inst.coopLog then
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		elseif coopEnabled() then
+			coopInit(inst)
+			coopRelay(inst, { tool = "__spots", spots = formedPos, actor = player.Name })
+		else
+			R.PanelStroke:FireClient(player, { tool = "__spots", spots = formedPos })
+		end
+	end
+	if formed > 0 and player and (not inst.spotToastAt or now - inst.spotToastAt > 30) then
+		inst.spotToastAt = now
+		if toast then toast(player, "Water spots formed on wet panels - dry towel works slower there. Dry sooner!") end
+	end
+	return formed
+end
+
+---------------------------------------------------------------- PLAYER DATA
+local store = nil
+pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
+
+-- WAVE 3 save fuzz guard: every loaded field is type/finite/range checked.
+-- Corrupt, old, huge, NaN or missing data can never crash load or mint
+-- infinite money; unknown keys are dropped, tiers clamp to real maxima.
+local HINT_KEYS = { welcome = true, firstJob = true, firstWork = true, firstFinish = true }
+local function finiteNum(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+local function clampInt(v, lo, hi, fallback)
+	if not finiteNum(v) then return fallback end
+	return math.clamp(math.floor(v), lo, hi)
+end
+local function sanitizeSettings(raw)
+	-- round8 accessibility: shape icons (default ON), reduced motion,
+	-- text scale, remappable prompt key display (E/F/Q). Fuzz-safe:
+	-- anything unrecognised degrades to the safe default.
+	local out = { uiScale = 1, calm = false, contrast = false, detail = "balanced",
+		icons = true, motion = false, textScale = 1, promptKey = "E" }
+	if type(raw) == "table" then
+		if finiteNum(raw.uiScale) then
+			out.uiScale = raw.uiScale >= 1.22 and 1.3 or raw.uiScale >= 1.07 and 1.15 or 1
+		end
+		out.calm = raw.calm == true
 		out.contrast = raw.contrast == true
 		if raw.detail == "high" or raw.detail == "low" then out.detail = raw.detail end
 		out.icons = raw.icons ~= false
@@ -241,8 +350,7 @@ local function buildToolModel(player)
 		local p = Instance.new("Part")
 		p.Name = name
 		p.Size = size
-		p.Color = color
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 		p.CanCollide = false
 		p.Massless = true
 		if shape then p.Shape = shape end
@@ -902,7 +1010,8 @@ takeJob = function(player, jobId, fromQueue)
 	if fromQueue then d.lastTransitionAt = tick() end
 	d.transitioning = true
 	local slot = allocSlot()
-	if not slot then toast(player, "All detail bays are busy - try again in a moment."); return end
+	if not slot then d.transitioning = false -- Crew D: was stuck true, blocking every later take/leave/finish
+		toast(player, "All detail bays are busy - try again in a moment."); return end
 	local offX, offZ = slotCenter(slot)
 	local folder = Instance.new("Folder")
 	folder.Name = "Site_" .. slot .. "_" .. jobId
@@ -1015,7 +1124,7 @@ local function finishJob(player)
 	local pct = jobPctOf(inst)
 	local def = inst.tpl.def
 	if pct < def.finishPct then
-		toast(player, string.format("Not yet - %.1f%% done, need %d%% to finish.", pct, def.finishPct))
+		toast(player, string.format("Not yet - %.1f%% done, need %.1f%% to finish.", pct, def.finishPct))
 		return
 	end
 	local spots = spotCount(inst)
@@ -1314,8 +1423,7 @@ end
 		local parts, toolSets = {}, {}
 		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape, ry, set)
 			local p = Instance.new("Part")
-			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
-			p.Material = mat or Enum.Material.Fabric
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, c, mat or Enum.Material.SmoothPlastic)
 			if shape then p.Shape = shape end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 			p.CanTouch = false; p.CastShadow = false
@@ -1865,9 +1973,9 @@ do
 					local evening = phase == "evening"
 					Lighting.Brightness = evening and 2.05 or 2.2
 					Lighting.Ambient = evening and Color3.fromRGB(120, 116, 126)
-						or Color3.fromRGB(130, 134, 142)
+						or Color3.fromRGB(138, 130, 118)
 					Lighting.OutdoorAmbient = evening and Color3.fromRGB(126, 124, 138)
-						or Color3.fromRGB(138, 144, 154)
+						or Color3.fromRGB(146, 140, 130)
 					Lighting.FogColor = evening and Color3.fromRGB(226, 196, 176)
 						or Color3.fromRGB(188, 216, 236)
 				end
@@ -1900,127 +2008,4 @@ onPlayerAdded = function(player)
 	leaderstats.Parent = player
 	local coins = Instance.new("IntValue")
 	coins.Name = "Coins"; coins.Value = d.coins; coins.Parent = leaderstats
-	local level = Instance.new("IntValue")
-	level.Name = "Level"; level.Value = d.level; level.Parent = leaderstats
-	local firstSpawn = true
-	local function onCharacter()
-		task.wait(0.2)
-		if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
-		if d.active then teleport(player, d.active.entryWorld)
-		else teleport(player, CONFIG.HubSpawn) end
-		buildToolModel(player)
-		if d.active then
-			sendPanelInit(player, d.active)
-			if not firstSpawn then
-				toast(player, "Back at your car - stage progress and tank kept. Foam, mitt, rinse, dry.")
-			end
-		end
-		firstSpawn = false
-		sendState(player)
-	end
-	player.CharacterAdded:Connect(onCharacter)
-	if player.Character then task.spawn(onCharacter) end -- already spawned (catch-up join)
-	task.spawn(function()
-		task.wait(0.6)
-		sendState(player)
-		local savedName, savedPct, savedCount = nil, nil, 0
-		for jobId, sv in pairs(d.saved or {}) do
-			savedCount += 1
-			if not savedName and templates[jobId] then
-				savedName = templates[jobId].def.name; savedPct = sv.pct
-			end
-		end
-		if savedName then
-			toast(player, string.format("Welcome back - %s saved at %.1f%%%s. TAKE A JOB (top-right) to resume it.",
-				savedName, savedPct or 0, savedCount > 1 and (" (+" .. (savedCount - 1) .. " more saved)") or ""))
-		elseif d.jobsDone == 0 then
-			hintOnce(player, "welcome", "Welcome to Apex! You have 350 starter coins - SHOP (top-right) buys your first upgrade now, then TAKE A JOB (top-right) for your first wash.")
-		else
-			toast(player, "Welcome back to Apex. TAKE A JOB (top-right) for your next job.")
-		end
-	end)
-end
-Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
-Players.PlayerRemoving:Connect(function(player)
-	if joiningPlayers[player] then joiningPlayers[player] = "left" end -- left mid-load: init aborts
-	removeFromQueue(player)
-	coopInvites[player] = nil
-	for target, inv in pairs(coopInvites) do
-		if inv.from == player then
-			coopInvites[target] = nil
-			if toast and playerData[target] then
-				toast(target, player.Name .. " left - crew invite cancelled.")
-				if sendState then sendState(target) end
-			end
-		end
-	end
-	if vehicle.byPlayer[player] then vehicle.exit(player, false, true) end
-	local d = playerData[player]
-	if d and d.active and (crewCount(d.active) > 1 or d.active.owner ~= player) then
-		coopLeave(player, false, true) -- detach/promote; saves inside
-	else
-		savePlayer(player, true)
-		if d and d.active then teardownSite(player) end
-	end
-	playerData[player] = nil
-end)
--- NPC life: idle bob/sway, waypoint walk (leg/arm swing, facing),
--- celebrate (arms up + hop). Perf cap: first MaxAnimatedNpcs animate;
--- extra private-site customers stay posed rather than costing frames.
-task.spawn(function()
-	while true do
-		task.wait(0.14)
-		local now = tick()
-		local animated = 0
-		for i = #npcs, 1, -1 do
-			local n = npcs[i]
-			if not n.model or not n.model.Parent then
-				table.remove(npcs, i)
-			elseif animated < CONFIG.MaxAnimatedNpcs then
-				animated += 1
-				if not n.parts then
-					n.parts = {}
-					for _, ch in ipairs(n.model:GetChildren()) do
-						if ch:IsA("BasePart") then
-							n.parts[#n.parts + 1] = { part = ch, base = ch.CFrame, name = ch.Name }
-						end
-					end
-				end
-				local celebrating = now < (n.celebrateUntil or 0)
-				if n.bubble then
-					local want = celebrating and (n.celebrateLine or n.line) or n.line
-					if want and n.bubble.Text ~= want then n.bubble.Text = want end
-				end
-				local offset = Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.055, 0)
-				local yawDelta, swing = 0, 0
-				if not celebrating and n.role == "queue" then
-					-- impatience readable: shuffle + fast foot tap
-					offset = Vector3.new(math.sin(now * 0.9 + n.phase) * 0.35,
-						math.abs(math.sin(now * 9 + n.phase)) * 0.05, 0)
-					swing = math.sin(now * 9 + n.phase) * 0.22
-				elseif not celebrating and n.role == "wipe" then
-					swing = math.sin(now * 5.2 + n.phase) * 0.6 -- counter wiping
-				elseif not celebrating and n.role == "lounge" then
-					yawDelta = math.sin(now * 0.6 + n.phase) * 0.35 -- watching bay cam
-				end
-				if celebrating then
-					offset = Vector3.new(0, math.abs(math.sin(now * 7 + n.phase)) * 0.55, 0)
-					swing = 2.6
-				elseif n.walk and #n.walk >= 2 then
-					-- ping-pong along waypoint loop (closed), face travel dir
-					local pts = n.walk
-					local total = 0
-					local segs = {}
-					for k = 1, #pts do
-						local a, b = pts[k], pts[k % #pts + 1]
-						local len = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
-						segs[k] = len; total += len
-					end
-					local dist = (now * n.speed + n.phase * 10) % math.max(total, 0.01)
-					for k = 1, #pts do
-						if dist <= segs[k] or k == #pts then
-							local a, b = pts[k], pts[k % #pts + 1]
-							local t = segs[k] > 0 and dist / segs[k] or 0
-							local px, pz = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
-							offset = V
+	local level = Instance.

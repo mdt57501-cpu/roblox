@@ -3680,6 +3680,11 @@ connect(RunService, "RenderStepped", function(dt)
 	dot.BackgroundColor3 = ringColor
 	crosshair.Visible = not (openPanel and openPanel.Visible)
 
+	-- modal opened mid-blow (shop prompt): stop, never blow behind it
+	if blowing and openPanel and openPanel.Visible then
+		mouseHeld, touchHeld = false, false
+		stopSpraying()
+	end
 	if blowing then
 		if sprayTime == 0 then
 			SOUND.play(state.rakeOn and "rake"
@@ -5333,7 +5338,7 @@ end)()
 	end
 	local function armFire(row)
 		fireArm.id, fireArm.at = (row.workerId or row.id), os.clock()
-		objSub.Text = "Fire " .. row.name .. "? Hire cost is not refunded. Tap SURE? to confirm."; objFeedbackUntil = os.clock() + 3
+		objSub.Text = "Fire " .. row.name .. "? Wages for leaves they already cleared are still due at finish. Tap SURE? to confirm."; objFeedbackUntil = os.clock() + 3
 		if card.Visible and curRow
 			and (curRow.workerId or curRow.id) == fireArm.id then
 			offerBtn.Text = "SURE?"
