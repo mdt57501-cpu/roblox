@@ -1,4 +1,19 @@
-Col, thick, font, rot)
+rn end
+	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+	if not guiParent then return end
+	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
+	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
+		local f = Instance.new("Frame")
+		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
+		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
+		f.Rotation = rot or 0; f.BackgroundColor3 = col
+		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
+		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
 		b.BorderSizePixel = 0; b.ClipsDescendants = true
 		local corner = b:FindFirstChildOfClass("UICorner")
 		if corner then corner.CornerRadius = UDim.new(0, radius) end

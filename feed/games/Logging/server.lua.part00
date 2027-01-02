@@ -317,6 +317,95 @@ local WOOD_LIGHT = Color3.fromRGB(178, 138, 92)
 local CREAM = Color3.fromRGB(250, 244, 228)
 
 -- Procedural texture: deterministic shade jitter + contact shadows.
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local function jitterColor(name, pos, color, material)
 	if material == Enum.Material.Neon or not color then return color end
 	local h = math.sin(pos.X * 12.9898 + pos.Y * 78.233 + pos.Z * 37.719 + #name * 3.7) * 43758.5453
@@ -333,7 +422,7 @@ local function part(parent, name, size, pos, color, mat, shape, collide, transp,
 		p.CFrame = CFrame.new(pos)
 	end
 	p.Material = mat or Enum.Material.SmoothPlastic
-	p.Color = jitterColor(name, pos, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, pos, color, p.Material), p.Material)
 	if shape == Enum.PartType.Ball then
 		local mesh = Instance.new("SpecialMesh") -- Ball shape collapses ellipsoids to smallest side
 		mesh.MeshType = Enum.MeshType.Sphere
@@ -347,7 +436,8 @@ local function part(parent, name, size, pos, color, mat, shape, collide, transp,
 	p.CastShadow = (transp or 0) <= 0.4 and size.X <= 34 and size.Z <= 34
 		and size.Y > 0.7 and size.X * size.Y * size.Z >= 0.9 -- W4 tiny-decor trim
 		and math.max(size.X, size.Z) >= 0.55
-	p.Transparency = transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	-- DEEP-H texture auto-tag (see client DEEP-H block): large flat
@@ -395,12 +485,13 @@ local function wedge(parent, name, size, pos, color, mat, collide, rotDeg, trans
 		p.CFrame = CFrame.new(pos)
 	end
 	p.Material = mat or Enum.Material.SmoothPlastic
-	p.Color = jitterColor(name, pos, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, pos, color, p.Material), p.Material)
 	p.Anchored = true
 	p.CanCollide = collide == true
 	p.CanQuery = collide == true
 	p.CastShadow = (transp or 0) <= 0.4 and size.Y > 0.7 and size.X * size.Y * size.Z >= 0.9 -- W4
-	p.Transparency = transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
@@ -414,7 +505,7 @@ local function beam(parent, name, a, b, thick, color, mat, collide)
 	p.Size = Vector3.new(thick, thick, len)
 	p.CFrame = CFrame.lookAt(mid, b)
 	p.Material = mat or Enum.Material.Wood
-	p.Color = jitterColor(name, mid, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, mid, color, p.Material), p.Material)
 	p.Anchored = true
 	p.CanCollide = collide == true
 	p.CanQuery = collide == true
@@ -666,12 +757,12 @@ end
 ---------------------------------------------------------------- lighting
 pcall(function() Lighting.Technology = Enum.Technology.Future end) -- no Compatibility popup; per-pixel shadows
 Lighting.ClockTime = 15.5 -- ref-bar: brighter warm afternoon
-Lighting.Ambient = Color3.fromRGB(178, 156, 120)
-Lighting.OutdoorAmbient = Color3.fromRGB(198, 176, 138)
-Lighting.FogColor = Color3.fromRGB(238, 204, 160)
+Lighting.Ambient = Color3.fromRGB(150, 138, 118) -- warm, not orange-washed
+Lighting.OutdoorAmbient = Color3.fromRGB(164, 152, 132)
+Lighting.FogColor = Color3.fromRGB(214, 200, 172)
 Lighting.FogStart = 150
 Lighting.FogEnd = 520
-Lighting.Brightness = 2.6
+Lighting.Brightness = 2.25
 Lighting.GlobalShadows = true
 Lighting.ShadowSoftness = 0.35
 Lighting.EnvironmentDiffuseScale = 0.65
@@ -690,17 +781,17 @@ do
 	atmo.Offset = 0.25
 	atmo.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.45
+	bloom.Intensity = 0.24
 	bloom.Size = 22
-	bloom.Threshold = 0.9
+	bloom.Threshold = 0.94
 	bloom.Parent = Lighting
 	local rays = Instance.new("SunRaysEffect")
-	rays.Intensity = 0.2
+	rays.Intensity = 0.1
 	rays.Spread = 0.65
 	rays.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.45 -- ref-bar vibrant
-	cc.Contrast = 0.12
+	cc.Saturation = 0.14 -- visual pass: was +0.45, neon over saturated palette
+	cc.Contrast = 0.07
 	cc.TintColor = Color3.fromRGB(255, 238, 218)
 	cc.Parent = Lighting
 end
@@ -1416,61 +1507,4 @@ do
 		local hx = mx + 6.4 + i * 2.1
 		ball(world, "CoatHook", Vector3.new(0.42, 0.42, 0.42), Vector3.new(hx, 6.1, mz + 8.05), WOOD_DARK, Enum.Material.Wood)
 		cyl(world, "HookHatBrim", 0.18, 1.85, Vector3.new(hx, 5.75, mz + 7.95),
-			({ Color3.fromRGB(196, 62, 54), Color3.fromRGB(70, 140, 90), Color3.fromRGB(240, 190, 70) })[i + 1], Enum.Material.SmoothPlastic)
-		ball(world, "HookHatTop", Vector3.new(1.15, 0.75, 1.15), Vector3.new(hx, 6.05, mz + 7.95),
-			({ Color3.fromRGB(196, 62, 54), Color3.fromRGB(70, 140, 90), Color3.fromRGB(240, 190, 70) })[i + 1], Enum.Material.SmoothPlastic)
-	end
-	-- back-wall wood chart: 9 species swatches (collection tie-in)
-	part(world, "WoodChart", Vector3.new(7.6, 4.4, 0.3), Vector3.new(mx, 6.7, mz - 8.25), Color3.fromRGB(232, 220, 190), Enum.Material.SmoothPlastic)
-	part(world, "WoodChartFrame", Vector3.new(8.1, 0.45, 0.4), Vector3.new(mx, 9.05, mz - 8.25), WOOD_DARK, Enum.Material.Wood)
-	for i = 0, 8 do
-		local col = ({ Color3.fromRGB(196, 160, 104), Color3.fromRGB(170, 140, 92), Color3.fromRGB(150, 116, 78),
-			Color3.fromRGB(128, 96, 62), Color3.fromRGB(112, 82, 54), Color3.fromRGB(96, 70, 48),
-			Color3.fromRGB(140, 88, 58), Color3.fromRGB(120, 72, 50), Color3.fromRGB(168, 92, 60) })[i + 1]
-		part(world, "WoodSwatch", Vector3.new(1.15, 1.5, 0.22),
-			Vector3.new(mx - 3 + (i % 3) * 3, 7.9 - math.floor(i / 3) * 1.55, mz - 8.05), col, Enum.Material.Wood)
-	end
-	-- millwright by the carriage (push-pull "saw" role; reacts to fells/slices)
-	local mo = makeNPC("Millwright Mo", Vector3.new(mx + 5.9, 0.6, mz - 1.5), -90,
-		Color3.fromRGB(90, 120, 180), Color3.fromRGB(70, 62, 54), Color3.fromRGB(150, 102, 72),
-		Color3.fromRGB(196, 62, 54), "beanie")
-	mo.role = "saw"
-	mo.phrase = "Mo: Mind the carriage - slice before you sell!"
-	table.insert(anim.npcs, mo)
-end
-
--- Wave 2 interior layer 2: office depth + lumber-yard dressing east of
--- the sell pad (drying racks, sorting tags, wheelbarrow, firewood wall).
--- Map kept; office doorway lane + yard lane path-audited in audit_ground.
-do
-	local mx, mz = -118, -25
-	-- OFFICE depth: filing cabinet, certificates, coat stand, desk clutter,
-	-- floor lamp (no extra PointLight: perf cap), plant, rug border.
-	part(world, "FilingCabinet", Vector3.new(1.8, 4.6, 2.6), Vector3.new(mx - 6.8, 2.9, mz + 5.5), Color3.fromRGB(96, 110, 96), Enum.Material.Metal, nil, true)
-	for i = 0, 2 do
-		part(world, "FilingDrawer", Vector3.new(0.16, 1.15, 2.2), Vector3.new(mx - 7.78, 1.7 + i * 1.45, mz + 5.5), Color3.fromRGB(120, 134, 120), Enum.Material.Metal)
-		beam(world, "FilingHandle", Vector3.new(mx - 7.95, 1.7 + i * 1.45, mz + 5.0), Vector3.new(mx - 7.95, 1.7 + i * 1.45, mz + 6.0), 0.14, Color3.fromRGB(60, 66, 60), Enum.Material.Metal)
-	end
-	for i, cz in ipairs({ mz + 3.6, mz + 6.2 }) do -- framed certificates on partition
-		part(world, "Certificate", Vector3.new(0.16, 1.7, 2.1), Vector3.new(mx - 5.95, 6.9, cz), CREAM, Enum.Material.SmoothPlastic)
-		part(world, "CertificateFrame", Vector3.new(0.12, 1.95, 2.35), Vector3.new(mx - 5.9, 6.9, cz), WOOD_DARK, Enum.Material.Wood)
-		ball(world, "CertificateSeal", Vector3.new(0.14, 0.5, 0.5), Vector3.new(mx - 6.08, 6.45, cz + 0.6), Color3.fromRGB(196, 62, 54), Enum.Material.SmoothPlastic)
-	end
-	cyl(world, "CoatStand", 6.2, 0.42, Vector3.new(mx - 11.8, 3.7, mz + 6.6), WOOD_DARK, Enum.Material.Wood, true)
-	for i = 0, 3 do
-		local ang = i / 4 * math.pi * 2 + 0.4
-		beam(world, "CoatHookArm", Vector3.new(mx - 11.8, 6.5, mz + 6.6),
-			Vector3.new(mx - 11.8 + math.cos(ang) * 1.1, 6.95, mz + 6.6 + math.sin(ang) * 1.1), 0.16, WOOD_DARK, Enum.Material.Wood)
-	end
-	cyl(world, "CoatHatBrim", 0.18, 1.9, Vector3.new(mx - 10.9, 6.55, mz + 6.9), Color3.fromRGB(70, 140, 90), Enum.Material.SmoothPlastic)
-	ball(world, "CoatHatTop", Vector3.new(1.15, 0.75, 1.15), Vector3.new(mx - 10.9, 6.85, mz + 6.9), Color3.fromRGB(70, 140, 90), Enum.Material.SmoothPlastic)
-	-- desk clutter: paper stack, mug, pencil, stacked ledgers
-	part(world, "DeskPapers", Vector3.new(1.7, 0.32, 1.25), Vector3.new(mx - 7.6, 3.55, mz - 3.9), CREAM, Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, -12, 0))
-	cyl(world, "DeskMug", 0.75, 0.72, Vector3.new(mx - 11.2, 3.75, mz - 5.4), Color3.fromRGB(196, 62, 54), Enum.Material.SmoothPlastic)
-	beam(world, "DeskPencil", Vector3.new(mx - 8.6, 3.5, mz - 4.9), Vector3.new(mx - 7.9, 3.5, mz - 4.4), 0.11, Color3.fromRGB(250, 190, 70), Enum.Material.Wood)
-	for i = 0, 1 do
-		part(world, "LedgerStack", Vector3.new(1.8, 0.42, 1.35), Vector3.new(mx - 11.4, 3.6 + i * 0.45, mz - 3.8),
-			i == 0 and Color3.fromRGB(70, 120, 90) or Color3.fromRGB(120, 52, 44), Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, i * 14 - 6, 0))
-	end
-	cyl(world, "FloorLampPost", 5.6, 0.36, Vector3.new(mx - 12.1, 3.4, mz - 7.3), Color3.fromRGB(58, 68, 80), Enum.Material.Metal, true)
-	ball(world, "FloorLampShade", Vector3.new(1.5, 1.15, 1.5), Vector3.new(mx - 12.1, 6.5, mz - 7.3), Color3.fromRGB(255, 
+			({ Color3.fromRGB(196, 62, 54), Color3.fromRGB(70, 140, 90), Color3.fromRGB(240, 190, 70) })[i + 1], Enum.Material

@@ -317,6 +317,95 @@ local WOOD_LIGHT = Color3.fromRGB(178, 138, 92)
 local CREAM = Color3.fromRGB(250, 244, 228)
 
 -- Procedural texture: deterministic shade jitter + contact shadows.
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local function jitterColor(name, pos, color, material)
 	if material == Enum.Material.Neon or not color then return color end
 	local h = math.sin(pos.X * 12.9898 + pos.Y * 78.233 + pos.Z * 37.719 + #name * 3.7) * 43758.5453
@@ -333,7 +422,7 @@ local function part(parent, name, size, pos, color, mat, shape, collide, transp,
 		p.CFrame = CFrame.new(pos)
 	end
 	p.Material = mat or Enum.Material.SmoothPlastic
-	p.Color = jitterColor(name, pos, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, pos, color, p.Material), p.Material)
 	if shape == Enum.PartType.Ball then
 		local mesh = Instance.new("SpecialMesh") -- Ball shape collapses ellipsoids to smallest side
 		mesh.MeshType = Enum.MeshType.Sphere
@@ -347,7 +436,8 @@ local function part(parent, name, size, pos, color, mat, shape, collide, transp,
 	p.CastShadow = (transp or 0) <= 0.4 and size.X <= 34 and size.Z <= 34
 		and size.Y > 0.7 and size.X * size.Y * size.Z >= 0.9 -- W4 tiny-decor trim
 		and math.max(size.X, size.Z) >= 0.55
-	p.Transparency = transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	-- DEEP-H texture auto-tag (see client DEEP-H block): large flat
@@ -395,12 +485,13 @@ local function wedge(parent, name, size, pos, color, mat, collide, rotDeg, trans
 		p.CFrame = CFrame.new(pos)
 	end
 	p.Material = mat or Enum.Material.SmoothPlastic
-	p.Color = jitterColor(name, pos, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, pos, color, p.Material), p.Material)
 	p.Anchored = true
 	p.CanCollide = collide == true
 	p.CanQuery = collide == true
 	p.CastShadow = (transp or 0) <= 0.4 and size.Y > 0.7 and size.X * size.Y * size.Z >= 0.9 -- W4
-	p.Transparency = transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Parent = parent
@@ -414,7 +505,7 @@ local function beam(parent, name, a, b, thick, color, mat, collide)
 	p.Size = Vector3.new(thick, thick, len)
 	p.CFrame = CFrame.lookAt(mid, b)
 	p.Material = mat or Enum.Material.Wood
-	p.Color = jitterColor(name, mid, color, p.Material)
+	p.Color, p.Material = NATURALIZE(name, jitterColor(name, mid, color, p.Material), p.Material)
 	p.Anchored = true
 	p.CanCollide = collide == true
 	p.CanQuery = collide == true
@@ -666,12 +757,12 @@ end
 ---------------------------------------------------------------- lighting
 pcall(function() Lighting.Technology = Enum.Technology.Future end) -- no Compatibility popup; per-pixel shadows
 Lighting.ClockTime = 15.5 -- ref-bar: brighter warm afternoon
-Lighting.Ambient = Color3.fromRGB(178, 156, 120)
-Lighting.OutdoorAmbient = Color3.fromRGB(198, 176, 138)
-Lighting.FogColor = Color3.fromRGB(238, 204, 160)
+Lighting.Ambient = Color3.fromRGB(150, 138, 118) -- warm, not orange-washed
+Lighting.OutdoorAmbient = Color3.fromRGB(164, 152, 132)
+Lighting.FogColor = Color3.fromRGB(214, 200, 172)
 Lighting.FogStart = 150
 Lighting.FogEnd = 520
-Lighting.Brightness = 2.6
+Lighting.Brightness = 2.25
 Lighting.GlobalShadows = true
 Lighting.ShadowSoftness = 0.35
 Lighting.EnvironmentDiffuseScale = 0.65
@@ -690,17 +781,17 @@ do
 	atmo.Offset = 0.25
 	atmo.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.45
+	bloom.Intensity = 0.24
 	bloom.Size = 22
-	bloom.Threshold = 0.9
+	bloom.Threshold = 0.94
 	bloom.Parent = Lighting
 	local rays = Instance.new("SunRaysEffect")
-	rays.Intensity = 0.2
+	rays.Intensity = 0.1
 	rays.Spread = 0.65
 	rays.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.45 -- ref-bar vibrant
-	cc.Contrast = 0.12
+	cc.Saturation = 0.14 -- visual pass: was +0.45, neon over saturated palette
+	cc.Contrast = 0.07
 	cc.TintColor = Color3.fromRGB(255, 238, 218)
 	cc.Parent = Lighting
 end
@@ -2912,6 +3003,9 @@ local function sanitize(raw)
 	if type(raw.upgrades) == "table" then
 		for id, u in pairs(UPGRADES) do d.upgrades[id] = num(raw.upgrades[id], 0, u.max) end
 	end
+	-- Crew D: carried logs persist (was silently lost on leave/rejoin)
+	d.carry = num(raw.carry, 0, capOf(d))
+	d.carryValue = d.carry > 0 and num(raw.carryValue, 0, 100000000) or 0
 	if type(raw.unlocked) == "table" then
 		for _, a in ipairs(AREAS) do
 			if raw.unlocked[a.id] then d.unlocked[a.id] = true end
@@ -3073,6 +3167,7 @@ local function save(player, force, releaseLock)
 		local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
 		local snapshot = {
 			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
+			carry = d.carry, carryValue = d.carryValue,
 			upgrades = copy(d.upgrades), unlocked = copy(d.unlocked), lifetime = d.lifetime,
 			prestige = d.prestige, prestigeBase = d.prestigeBase, helper = d.helper, helperRole = d.helperRole, questIdx = d.questIdx,
 			achievements = copy(d.achievements), collection = copy(d.collection), counters = copy(d.counters),
@@ -4399,9 +4494,9 @@ do
 	-- shipped look. Readability floor: ambient/brightness never drop
 	-- to true night; existing lamps brighten instead (no new
 	-- PointLights). Golden Grove Hour owns lighting while live.
-	local BASE = { clock = 15.5, amb = Color3.fromRGB(178, 156, 120),
-		out = Color3.fromRGB(198, 176, 138), fog = Color3.fromRGB(250, 214, 168),
-		bright = 2.6, lamp = 1.0 }
+	local BASE = { clock = 15.5, amb = Color3.fromRGB(150, 138, 118),
+		out = Color3.fromRGB(164, 152, 132), fog = Color3.fromRGB(214, 200, 172),
+		bright = 2.25, lamp = 1.0 }
 	local DUSK = { amb = Color3.fromRGB(158, 128, 118),
 		out = Color3.fromRGB(176, 146, 132), fog = Color3.fromRGB(248, 190, 152),
 		bright = 2.3, lamp = 1.8 }
@@ -4545,8 +4640,7 @@ local function buildAxe(player)
 		p.Name = name
 		p.Size = size
 		p.CFrame = cf
-		p.Color = color
-		p.Material = material or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 		if shape and not isWedge then p.Shape = shape end
 		p.CanCollide = false
 		p.CanQuery = false
@@ -5568,9 +5662,9 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		npcReact(root.Position, quality > 0.8 and "cheer" or "clap", quality > 0.92)
 		checkProgress(player)
 		if not d.hints.slice then d.hints.slice = true
-			toast(player, "Slicing adds up to +" .. math.floor(millCapOf(d) * 100 + 0.5) .. "% - now step on the sell pad") end -- W3 once-only
-		toast(player, quality > 0.8 and ("Perfect slice! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell")
-			or ("Sliced! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell"))
+			toast(player, string.format("Slicing adds up to +%.1f%% - now step on the sell pad", millCapOf(d) * 100)) end -- W3 once-only
+		toast(player, string.format(quality > 0.8 and "Perfect slice! +%.1f%% on this sell"
+			or "Sliced! +%.1f%% on this sell", d.sliceBonus * 100))
 		sendState(player)
 	elseif action == "takeJob" then -- Crew D: real TAKE A JOB entry (no physical board)
 		if arg ~= "daily" and arg ~= "weekly" and arg ~= "open" then
@@ -5765,8 +5859,8 @@ task.spawn(function()
 			grove.active = false
 			grove.nextAt = now + GROVE_EVERY
 			Lighting.ClockTime = 15.5
-			Lighting.Ambient = Color3.fromRGB(178, 156, 120)
-			Lighting.FogColor = Color3.fromRGB(238, 204, 160)
+			Lighting.Ambient = Color3.fromRGB(150, 138, 118) -- warm, not orange-washed
+			Lighting.FogColor = Color3.fromRGB(214, 200, 172)
 			for _, tree in ipairs(trees) do
 				if tree.leaves then
 					tree.leaves.Color = ColorSequence.new(tree.variant.canopy)
@@ -5848,7 +5942,7 @@ task.spawn(function()
 					d.carry = 0
 					d.carryValue = 0
 					toast(player, "Sold " .. count .. " logs for +" .. coins .. " coins!"
-						.. (sliceMult > 1 and (" (slice bonus +" .. math.floor((sliceMult - 1) * 100 + 0.5) .. "%)") or ""))
+						.. (sliceMult > 1 and string.format(" (slice bonus +%.1f%%)", (sliceMult - 1) * 100) or ""))
 					if not d.hints.sold then d.hints.sold = true -- W3 once-only
 						toast(player, "Coins spend in the SHOP (right) - Capacity and Speed pay back fastest") end
 					R6.sellShare(player, coins) -- round 6 crew share (no-op solo/off)
@@ -6332,8 +6426,7 @@ print("[LumberMill] v2 world built: " .. #trees .. " trees, " .. #AREAS .. " zon
 		local MULTI = { CORAL, YELLOW, TEAL, PINK, GREEN, BLUE, PURPLE }
 		local function part(parent, name, size, cf, color, mat, shape)
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
-			p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
-			p.Material = mat or Enum.Material.SmoothPlastic
+			p.Name = name; p.Size = size; p.CFrame = cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
@@ -6590,7 +6683,7 @@ do
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
 			p.Name = name; p.Size = size
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
@@ -6712,7 +6805,7 @@ do
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
 			p.Name = name; p.Size = size
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
@@ -6819,12 +6912,13 @@ if not WS:FindFirstChild("DeepDetail") then
 local root = Instance.new("Model"); root.Name = "DeepDetail"; root.Parent = WS
 local function P(name, size, cf, col, mat, shape, transp)
   local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
   if shape == "Ball" then p.Shape = Enum.PartType.Ball
   elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-  p.CastShadow = false; p.Transparency = transp or 0
+  p.CastShadow = false; p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
   p.Parent = root; return p
 end
@@ -6937,12 +7031,13 @@ if WS:FindFirstChild("DeepDetailF") then return end
 local root = Instance.new("Model"); root.Name = "DeepDetailF"; root.Parent = WS
 local function P(name, size, cf, col, mat, shape, transp)
   local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
   if shape == "Ball" then p.Shape = Enum.PartType.Ball
   elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-  p.CastShadow = false; p.Transparency = transp or 0
+  p.CastShadow = false; p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
   p.Parent = root; return p
 end
@@ -7429,8 +7524,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
@@ -7516,8 +7610,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -7584,8 +7677,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -7647,8 +7739,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false

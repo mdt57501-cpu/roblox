@@ -711,8 +711,8 @@ print("[SoapTycoon] client ready")
 	local INK = Color3.fromRGB(32, 28, 64)
 	local WHITE = Color3.fromRGB(255, 255, 255)
 	local CREAM = Color3.fromRGB(255, 244, 214)
-	local GREEN = Color3.fromRGB(46, 205, 110)
-	local GOLD = Color3.fromRGB(255, 201, 40)
+	local GREEN = Color3.fromRGB(73, 205, 126)
+	local GOLD = Color3.fromRGB(235, 196, 80)
 	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
 	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
 	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
@@ -861,9 +861,9 @@ print("[SoapTycoon] client ready")
 	-- Crew-C declutter: no MY FACTORY rail button (duplicated BUILD
 	-- / EXPAND station list). Rail = unique actions only.
 	railBtn(1, "☺", CFG.tab2, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255))
-	railBtn(2, "◎", "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255))
+	railBtn(2, "◎", "MAP", Color3.fromRGB(85, 188, 235), Color3.fromRGB(150, 230, 255))
 	railBtn(3, "…", "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225))
-	railBtn(4, "➤", "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90))
+	railBtn(4, "➤", "TRAIL", Color3.fromRGB(235, 180, 70), Color3.fromRGB(255, 215, 90))
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
 	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(72, CFG.railY)
@@ -890,7 +890,7 @@ print("[SoapTycoon] client ready")
 		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
 		return d
 	end
-	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
+	local mapPlayer = mapDot(Color3.fromRGB(85, 188, 235), 18, "▲")
 	local mapTarget = mapDot(GREEN, 16, "★")
 	local mapMarks = {}
 	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
@@ -1028,7 +1028,7 @@ print("[SoapTycoon] client ready")
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -1204,8 +1204,14 @@ print("[SoapTycoon] client ready")
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = fireArmed(row) and "SURE?" or (row.action or "TRACK")
-		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+		local hireLocked = CFG.kind == "soap" and not row.hired and state
+			and (not (state.owned and state.owned.conveyor)
+				or row.soapSlot ~= (tonumber(state.workers) or 0) + 1)
+		offerBtn.Text = fireArmed(row) and "SURE?"
+			or hireLocked and (state.owned and state.owned.conveyor and "HIRE IN ORDER" or "NEEDS CONVEYOR")
+			or (row.action or "TRACK")
+		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+			or hireLocked and Color3.fromRGB(120, 125, 145) or GREEN
 		assignBtn.Visible = row.worker == true
 		showOnly("card")
 	end
@@ -1326,8 +1332,16 @@ print("[SoapTycoon] client ready")
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = fireArmed(row) and "SURE?" or row.action
-				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+				local hireLocked = CFG.kind == "soap" and not row.hired and state
+					and (not (state.owned and state.owned.conveyor)
+						or row.soapSlot ~= (tonumber(state.workers) or 0) + 1)
+				slot.act.Text = fireArmed(row) and "SURE?"
+					or hireLocked and (state.owned and state.owned.conveyor and "HIRE IN ORDER" or "NEEDS CONVEYOR")
+					or row.action
+				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+					or hireLocked and Color3.fromRGB(120, 125, 145) or GREEN
+				slot.act2.BackgroundColor3 = row.hired and Color3.fromRGB(139, 92, 246)
+					or Color3.fromRGB(120, 125, 145) -- ASSIGN grey until hired
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
 				slot.act2.Visible = row.action2 ~= nil
@@ -1379,7 +1393,7 @@ print("[SoapTycoon] client ready")
 	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		trailOn = not trailOn
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(235, 180, 70) or Color3.fromRGB(120, 125, 145)
 	end)
 
 	-- dialogue typewriter
@@ -1545,7 +1559,7 @@ print("[SoapTycoon] client ready")
 				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.1f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
@@ -1742,19 +1756,4 @@ end)()
 ;(function()
 	local Players = game:GetService("Players")
 	local player = Players.LocalPlayer
-	if not player then return end
-	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
-	if not guiParent then return end
-	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-	-- shape(b, w, h, x, y, colour, transparency, rotation, cornerScale)
-	local function shape(b, sx, sy, px, py, col, transp, rot, rad)
-		local f = Instance.new("Frame")
-		f.Name = "BespokeArt"; f.Active = false; f.Selectable = false
-		f.Size = UDim2.new(sx, 0, sy, 0); f.Position = UDim2.new(px, 0, py, 0)
-		f.Rotation = rot or 0; f.BackgroundColor3 = col
-		f.BackgroundTransparency = transp or 0; f.BorderSizePixel = 0
-		f.ZIndex = (b.ZIndex or 1) + 2; f.Parent = b
-		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(rad or 0.5, 0); c.Parent = f
-		return f
-	end
-	local function restyle(b, radius, stroke
+	if not player then retu

@@ -1,4 +1,127 @@
-			if VEH.driver then sendState(VEH.driver) end
+ = true end)
+		end
+		applySpeed(player)
+		if spot and root then
+			root.CFrame = CFrame.lookAt(spot, spot + Vector3.new(math.sin(VEH.yaw), 0, math.cos(VEH.yaw)))
+			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		end
+		applyTransform(); sendState(player)
+		return true
+	end
+	function VEH.toggle(player)
+		do return end -- Jan 1: log truck never driveable
+		if VEH.driver == player then VEH.exit(player, true, false)
+		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
+		else VEH.enter(player) end
+	end
+	for _, gp in ipairs(VEH.prompts) do
+		if gp.Triggered then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
+	end
+	local function step(dt)
+		-- round 6: passenger validity + auto-return (flag OFF default;
+		-- never with anyone aboard)
+		if VEH.passenger then
+			local phum = VEH.passenger.Character
+				and VEH.passenger.Character:FindFirstChildOfClass("Humanoid")
+			if not phum or phum.Health <= 0 then
+				VEH.exitPassenger(VEH.passenger, false, true)
+			end
+		end
+		if not VEH.driver and not VEH.passenger and VEH.emptySince
+			and (CONFIG.autoReturnEnabled
+				or Workspace:GetAttribute("AutoReturnEnabled") == true) then
+			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
+				or CONFIG.autoReturnSeconds
+			secs = math.clamp(secs, 1, 3600)
+			if os.clock() - VEH.emptySince >= secs
+				and (VEH.pos - VEH.home).Magnitude > 2 then
+				VEH.pos, VEH.yaw, VEH.speed = VEH.home, VEH.homeYaw, 0
+				VEH.emptySince = nil
+				promptText(); applyTransform()
+			end
+		end
+		if VEH.driver then
+			local root = hrpOf(VEH.driver)
+			local hum = VEH.driver.Character
+				and VEH.driver.Character:FindFirstChildOfClass("Humanoid")
+			if not root or not hum or hum.Health <= 0 then
+				VEH.exit(VEH.driver, false, true)
+				return
+			end
+			if os.clock() - VEH.lastInputAt > 0.7 then
+				VEH.throttle, VEH.steer, VEH.brake = 0, 0, false -- input died: coast
+			end
+		else
+			VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
+		end
+		if VEH.brake then
+			local dec = BRAKE * dt
+			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
+				or math.min(0, VEH.speed + dec)
+		elseif VEH.throttle > 0 then
+			local rate = VEH.speed < 0 and BRAKE or ACCEL
+			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
+		elseif VEH.throttle < 0 then
+			if VEH.speed > 0.5 then
+				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
+			else
+				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
+			end
+		else
+			local dec = DRAG * dt
+			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
+				or math.min(0, VEH.speed + dec)
+			if math.abs(VEH.speed) < 0.15 then VEH.speed = 0 end
+		end
+		local steerTarget = VEH.steer * 0.55
+		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 7, 0, 1)
+		if VEH.speed ~= 0 then
+			local limit = VEH.driver and gateLimitOf(dataByPlayer[VEH.driver]) or 212
+			if VEH.passenger then -- passenger unlock clamps too (no gate bypass)
+				limit = math.min(limit, gateLimitOf(dataByPlayer[VEH.passenger]))
+			end
+			local effSteer = VEH.steerVis / 0.55
+			local turnFactor = math.clamp(math.abs(VEH.speed) / 14, 0, 1)
+				* (1 - 0.3 * math.clamp(math.abs(VEH.speed) / MAX_F, 0, 1))
+			local yawDelta = -effSteer * TURN * turnFactor
+				* (VEH.speed >= 0 and 1 or -1) * dt
+			local candYaw = VEH.yaw + yawDelta
+			local fwd = Vector3.new(math.sin(candYaw), 0, math.cos(candYaw))
+			local candPos = VEH.pos + fwd * (VEH.speed * dt)
+			local hx = math.abs(math.sin(candYaw)) * 8.8 + math.abs(math.cos(candYaw)) * 3.8
+			local hz = math.abs(math.cos(candYaw)) * 8.8 + math.abs(math.sin(candYaw)) * 3.8
+			candPos = Vector3.new(
+				math.clamp(candPos.X, -148 + hx, limit - hx), 0,
+				math.clamp(candPos.Z, -68 + hz, 68 - hz))
+			if not blockedAt(VEH.pos, VEH.yaw) and blockedAt(candPos, candYaw) then
+				local fwdOld = Vector3.new(math.sin(VEH.yaw), 0, math.cos(VEH.yaw))
+				local slidePos = VEH.pos + fwdOld * (VEH.speed * dt)
+				slidePos = Vector3.new(
+					math.clamp(slidePos.X, -144, limit - 4), 0,
+					math.clamp(slidePos.Z, -64, 64))
+				if not blockedAt(slidePos, VEH.yaw) then
+					candPos, candYaw = slidePos, VEH.yaw
+				elseif not blockedAt(VEH.pos, candYaw) then
+					candPos = VEH.pos
+					VEH.speed = VEH.speed * 0.55
+				else
+					candPos, candYaw = VEH.pos, VEH.yaw
+					VEH.speed = 0
+					if VEH.driver and os.clock() - VEH.blockedToastAt > 4 then
+						VEH.blockedToastAt = os.clock()
+						toast(VEH.driver, "Blocked! Reverse (S) and steer clear.")
+					end
+				end
+			end
+			VEH.pos, VEH.yaw = candPos, candYaw
+		end
+		VEH.spin = VEH.spin + VEH.speed * dt / 1.62
+		if VEH.driver or VEH.speed ~= 0 then applyTransform() end
+		if VEH.driver or VEH.passenger then
+			VEH.stateAcc = VEH.stateAcc + dt
+			if VEH.stateAcc >= 0.5 then
+				VEH.stateAcc = 0
+				if VEH.driver then sendState(VEH.driver) end
 				if VEH.passenger then sendState(VEH.passenger) end
 			end
 		end
@@ -166,9 +289,9 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		npcReact(root.Position, quality > 0.8 and "cheer" or "clap", quality > 0.92)
 		checkProgress(player)
 		if not d.hints.slice then d.hints.slice = true
-			toast(player, "Slicing adds up to +" .. math.floor(millCapOf(d) * 100 + 0.5) .. "% - now step on the sell pad") end -- W3 once-only
-		toast(player, quality > 0.8 and ("Perfect slice! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell")
-			or ("Sliced! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell"))
+			toast(player, string.format("Slicing adds up to +%.1f%% - now step on the sell pad", millCapOf(d) * 100)) end -- W3 once-only
+		toast(player, string.format(quality > 0.8 and "Perfect slice! +%.1f%% on this sell"
+			or "Sliced! +%.1f%% on this sell", d.sliceBonus * 100))
 		sendState(player)
 	elseif action == "takeJob" then -- Crew D: real TAKE A JOB entry (no physical board)
 		if arg ~= "daily" and arg ~= "weekly" and arg ~= "open" then
@@ -363,8 +486,8 @@ task.spawn(function()
 			grove.active = false
 			grove.nextAt = now + GROVE_EVERY
 			Lighting.ClockTime = 15.5
-			Lighting.Ambient = Color3.fromRGB(178, 156, 120)
-			Lighting.FogColor = Color3.fromRGB(238, 204, 160)
+			Lighting.Ambient = Color3.fromRGB(150, 138, 118) -- warm, not orange-washed
+			Lighting.FogColor = Color3.fromRGB(214, 200, 172)
 			for _, tree in ipairs(trees) do
 				if tree.leaves then
 					tree.leaves.Color = ColorSequence.new(tree.variant.canopy)
@@ -446,7 +569,7 @@ task.spawn(function()
 					d.carry = 0
 					d.carryValue = 0
 					toast(player, "Sold " .. count .. " logs for +" .. coins .. " coins!"
-						.. (sliceMult > 1 and (" (slice bonus +" .. math.floor((sliceMult - 1) * 100 + 0.5) .. "%)") or ""))
+						.. (sliceMult > 1 and string.format(" (slice bonus +%.1f%%)", (sliceMult - 1) * 100) or ""))
 					if not d.hints.sold then d.hints.sold = true -- W3 once-only
 						toast(player, "Coins spend in the SHOP (right) - Capacity and Speed pay back fastest") end
 					R6.sellShare(player, coins) -- round 6 crew share (no-op solo/off)
@@ -930,8 +1053,7 @@ print("[LumberMill] v2 world built: " .. #trees .. " trees, " .. #AREAS .. " zon
 		local MULTI = { CORAL, YELLOW, TEAL, PINK, GREEN, BLUE, PURPLE }
 		local function part(parent, name, size, cf, color, mat, shape)
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
-			p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
-			p.Material = mat or Enum.Material.SmoothPlastic
+			p.Name = name; p.Size = size; p.CFrame = cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
@@ -1188,7 +1310,7 @@ do
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
 			p.Name = name; p.Size = size
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
@@ -1310,7 +1432,7 @@ do
 			local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
 			p.Name = name; p.Size = size
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
@@ -1417,12 +1539,13 @@ if not WS:FindFirstChild("DeepDetail") then
 local root = Instance.new("Model"); root.Name = "DeepDetail"; root.Parent = WS
 local function P(name, size, cf, col, mat, shape, transp)
   local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
   if shape == "Ball" then p.Shape = Enum.PartType.Ball
   elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-  p.CastShadow = false; p.Transparency = transp or 0
+  p.CastShadow = false; p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
   p.Parent = root; return p
 end
@@ -1535,12 +1658,13 @@ if WS:FindFirstChild("DeepDetailF") then return end
 local root = Instance.new("Model"); root.Name = "DeepDetailF"; root.Parent = WS
 local function P(name, size, cf, col, mat, shape, transp)
   local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-  p.Color = col; p.Material = mat or Enum.Material.SmoothPlastic
+  p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
   if shape == "Ball" then p.Shape = Enum.PartType.Ball
   elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-  p.CastShadow = false; p.Transparency = transp or 0
+  p.CastShadow = false; p.Transparency = NAT_TRANSP(p.Name, p.Material, transp or 0)
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
   p.Parent = root; return p
 end
@@ -1632,90 +1756,4 @@ do
   local tx, ty, tz = at(0, 1.8, -1.9)
   P("FFoxTail", Vector3.new(0.95,1.05,2.0), CFrame.new(tx,ty,tz)*CFrame.Angles(-0.45,yaw,0), coat, Enum.Material.SmoothPlastic, "Ball")
   local wx, wy, wz = at(0, 2.35, -2.75)
-  P("FFoxTailTip", Vector3.new(0.8,0.85,0.9), CFrame.new(wx,wy,wz)*CFrame.Angles(-0.45,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Ball")
-end
-
--- F1 owl on a branch post + rabbits by the oak edge
-do
-  local x, z = -96, 58
-  P("FOwlPost", Vector3.new(0.85,7.5,0.85), CFrame.new(x,3.75,z)*CFrame.Angles(0,0,math.pi/2), WOOD2, Enum.Material.Wood, "Cyl")
-  beam("FOwlBranch", x-2.6,7.3,z, x+2.6,7.7,z+0.4, 0.5, WOOD, Enum.Material.Wood)
-  P("FOwlBody", Vector3.new(1.7,2.3,1.5), CFrame.new(x,8.9,z+0.2), C(150,104,72), Enum.Material.SmoothPlastic, "Ball")
-  P("FOwlBelly", Vector3.new(1.25,1.7,0.7), CFrame.new(x,8.65,z+0.85), CREAM, Enum.Material.SmoothPlastic, "Ball")
-  for _, sd in ipairs({-1, 1}) do
-    P("FOwlWing", Vector3.new(0.35,1.9,1.25), CFrame.new(x+sd*0.9,8.85,z+0.1)*CFrame.Angles(0,0,sd*0.18), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
-    P("FOwlEyeDisc", Vector3.new(0.72,0.72,0.24), CFrame.new(x+sd*0.42,9.85,z+0.78), CREAM, Enum.Material.SmoothPlastic, "Ball")
-    P("FOwlEye", Vector3.new(0.3,0.3,0.2), CFrame.new(x+sd*0.42,9.85,z+0.95), INK, Enum.Material.SmoothPlastic, "Ball")
-    P("FOwlTuft", Vector3.new(0.34,0.85,0.2), CFrame.new(x+sd*0.62,10.55,z+0.25)*CFrame.Angles(0,0,sd*-0.35), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
-    beam("FOwlFoot", x+sd*0.42,7.95,z+0.35, x+sd*0.42,7.45,z+0.45, 0.22, GOLD, Enum.Material.SmoothPlastic)
-  end
-  P("FOwlBeak", Vector3.new(0.42,0.5,0.55), CFrame.new(x,9.42,z+0.95)*CFrame.Angles(math.pi,0,0), GOLD, Enum.Material.SmoothPlastic, "Wedge")
-end
-local function rabbit(x, z, yaw)
-  local c, sn = math.cos(yaw), math.sin(yaw)
-  local function at(dx, dy, dz) return x + dx*c + dz*sn, dy, z - dx*sn + dz*c end
-  local bx, by, bz = at(0, 0.85, 0)
-  P("FRabbitBody", Vector3.new(1.15,1.15,1.7), CFrame.new(bx,by,bz)*CFrame.Angles(0,yaw,0), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
-  local hx, hy, hz = at(0, 1.55, 0.95)
-  P("FRabbitHead", Vector3.new(0.95,0.9,0.95), CFrame.new(hx,hy,hz), C(226,218,210), Enum.Material.SmoothPlastic, "Ball")
-  for _, sd in ipairs({-1, 1}) do
-    local ex, ey, ez = at(sd*0.3, 2.75, 0.8)
-    P("FRabbitEar", Vector3.new(0.34,1.7,0.16), CFrame.new(ex,ey,ez)*CFrame.Angles(-0.18,yaw,sd*0.16), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
-    local ix, iy, iz = at(sd*0.3, 2.7, 0.92)
-    P("FRabbitEarPink", Vector3.new(0.18,1.25,0.1), CFrame.new(ix,iy,iz)*CFrame.Angles(-0.18,yaw,sd*0.16), C(255,170,190), Enum.Material.SmoothPlastic, "Ball")
-    local yx, yy, yz = at(sd*0.34, 1.7, 1.35)
-    P("FRabbitEye", Vector3.new(0.16,0.18,0.16), CFrame.new(yx,yy,yz), INK, Enum.Material.SmoothPlastic, "Ball")
-  end
-  local tx, ty, tz = at(0, 1.0, -0.95)
-  P("FRabbitTail", Vector3.new(0.62,0.62,0.62), CFrame.new(tx,ty,tz), CREAM, Enum.Material.SmoothPlastic, "Ball")
-end
-rabbit(25, 35, -0.6); rabbit(28.5, 31.5, 0.4); rabbit(-60, -44, 1.1)
-
--- F2 waterwheel beside the open mill shed (rim/spokes/paddles/hub)
-do
-  local x, y, z, r = -135.5, 6.2, -52, 5.6
-  for i = 0, 15 do
-    local a = i / 16 * math.pi * 2
-    box("FWheelRim", x, y + math.sin(a)*r, z + math.cos(a)*r, 0.85, 1.15, 2.35, WOOD2, Enum.Material.Wood, 0)
-    box("FWheelPaddle", x, y + math.sin(a)*(r+0.55), z + math.cos(a)*(r+0.55), 1.7, 0.32, 1.9, WOOD, Enum.Material.WoodPlanks, 0)
-    if i % 2 == 0 then
-      beam("FWheelSpoke", x, y, z, x, y + math.sin(a)*(r-0.4), z + math.cos(a)*(r-0.4), 0.42, WOOD, Enum.Material.Wood)
-    end
-  end
-  P("FWheelHub", Vector3.new(2.4,1.7,1.7), CFrame.new(x,y,z), C(120,84,50), Enum.Material.Wood, "Cyl")
-  beam("FWheelAxle", x+0.8,y,z, x+4.2,y,z, 0.55, C(90,96,110), Enum.Material.Metal)
-  for _, sd in ipairs({-1, 1}) do
-    beam("FWheelLeg", x-0.9,0.2,z+sd*3.4, x-0.9,y-0.4,z, 0.6, WOOD2, Enum.Material.Wood)
-  end
-  for i = 0, 5 do
-    P("FWheelFoam", Vector3.new(2.2,0.4,1.3), CFrame.new(x-0.4+(i%3)*0.9, 0.42, z-3.6+i*1.45), CREAM, Enum.Material.SmoothPlastic, "Ball", 0.15)
-  end
-end
-
--- F2 lumber drying racks (sticker strips between plank layers)
-for _, rack in ipairs({{-86,-18,0.12},{-74,-20,-0.08},{60,14,0.3}}) do
-  local x, z, ry = rack[1], rack[2], rack[3]
-  for layer = 0, 3 do
-    for i = 0, 3 do
-      box("FRackPlank", x, 0.85 + layer*0.95, z - 2.4 + i*1.6, 13, 0.55, 1.35,
-        layer % 2 == 0 and C(232,190,130) or C(218,172,112), Enum.Material.WoodPlanks, ry)
-    end
-    for _, sx in ipairs({-5, 0, 5}) do
-      box("FRackSticker", x + sx, 1.32 + layer*0.95, z, 0.5, 0.42, 6.4, WOOD2, Enum.Material.Wood, ry)
-    end
-  end
-  box("FRackTarp", x, 4.85, z, 13.6, 0.3, 7.0, TEAL, Enum.Material.Fabric, ry)
-end
-
--- F2 axe-throwing target: stump slab + painted rings + stuck axes
-do
-  local x, z = -100, -30
-  P("FTargetSlab", Vector3.new(1.1,6.4,6.4), CFrame.new(x,3.4,z), C(226,192,142), Enum.Material.Wood, "Cyl")
-  for i, ring in ipairs({{5.3,CORAL},{3.9,CREAM},{2.5,TEAL},{1.25,GOLD}}) do
-    P("FTargetRing", Vector3.new(0.28,ring[1],ring[1]), CFrame.new(x+0.62,3.4,z), ring[2], Enum.Material.SmoothPlastic, "Cyl")
-  end
-  for _, leg in ipairs({-2.2, 2.2}) do
-    beam("FTargetLeg", x-0.4,3.2,z+leg, x-2.4,0.15,z+leg*1.25, 0.5, WOOD2, Enum.Material.Wood)
-  end
-  for i, off in ipairs({{0.7,0.9},{-1.3,-0.6}}) do
-    beam("FTargetAxeHandle", x+0.75,3.4+off[2],z+off[1], x+3.6,4.5+off[2],z+off[1]+0.5, 0.3, WOOD, Enu
+  P("FFoxTailTip", Vector3.new(0.8,0.85,0.9), CFrame.new(wx,wy,

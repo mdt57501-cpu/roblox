@@ -159,7 +159,7 @@ pcall(function() RunService.Heartbeat:Connect(LOD.tick) end)
 function LOD.paintRow()
 	if LOD.row then
 		LOD.row.button.Text = string.upper(settings.detail or "High")
-		LOD.row.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+		LOD.row.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 	end
 end
 
@@ -448,11 +448,11 @@ bonusStroke.Parent = bonusLabel
 
 -- bottom centre stack: combo, capacity, XP
 local comboPanel = panel(gui, "ComboPanel", UDim2.new(0.8, 0, 0, 40), UDim2.new(0.1, 0, 1, -132 - TOUCH_RAISE), NAVY, 0.15)
-stroke(comboPanel, Color3.fromRGB(255, 170, 70))
+stroke(comboPanel, Color3.fromRGB(235, 167, 86))
 local comboLabel = makeLabel(comboPanel, "Combo", UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0, 2),
 	"", 16, Color3.fromRGB(255, 205, 110), Enum.TextXAlignment.Center)
 local _, comboFill = bar(comboPanel, "ComboBar", UDim2.new(1, -20, 0, 9), UDim2.new(0, 10, 0, 26),
-	Color3.fromRGB(255, 170, 60))
+	Color3.fromRGB(235, 169, 84))
 comboPanel.Visible = false
 
 local carryBack, carryFill = bar(gui, "CarryBar", UDim2.new(0.84, 0, 0, 26), UDim2.new(0.08, 0, 1, -86 - TOUCH_RAISE),
@@ -518,7 +518,7 @@ local settingsButton = sideButton("SettingsButton", "OPTIONS", 430, Color3.fromR
 local rewardsButton = sideButton("RewardsButton", "REWARDS", 494, Color3.fromRGB(196, 118, 28))
 rewardsButton.TextSize = 15
 local rewardsBadge = panel(rewardsButton, "DailyBadge", UDim2.new(0, 22, 0, 22),
-	UDim2.new(1, -20, 0, -8), Color3.fromRGB(230, 60, 60), 0)
+	UDim2.new(1, -20, 0, -8), Color3.fromRGB(230, 84, 84), 0)
 rewardsBadge.Visible = false
 makeLabel(rewardsBadge, "BadgeText", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"!", 15, Color3.new(1, 1, 1), Enum.TextXAlignment.Center)
@@ -541,7 +541,7 @@ local function makePanel(name, title, w, h)
 	for i = 0, 11 do
 		local strip = panel(p, "AwningStrip", UDim2.new(1/12, 0, 0, 20),
 			UDim2.new(i/12, 0, 0, 0),
-			i % 2 == 0 and Color3.fromRGB(255, 140, 32) or Color3.fromRGB(255, 240, 214), 0)
+			i % 2 == 0 and Color3.fromRGB(235, 154, 78) or Color3.fromRGB(255, 240, 214), 0)
 		strip.ZIndex = 11
 	end
 	makeLabel(p, "Title", UDim2.new(1, -70, 0, 38), UDim2.new(0, 16, 0, 26), title, 22, GOLD).ZIndex = 11
@@ -1089,7 +1089,7 @@ function SND.paintRows()
 	SND.muteRow.button.BackgroundColor3 = settings.soundMuted
 		and Color3.fromRGB(110, 110, 120) or Color3.fromRGB(32, 132, 72)
 	SND.volRow.button.Text = tostring(settings.soundVolume) .. "%"
-	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 SND.muteRow.button.MouseButton1Click:Connect(function()
 	settings.soundMuted = not settings.soundMuted
@@ -1131,7 +1131,7 @@ settings._textScaleRow = makeCard(settingsScroll, 11, "set_textScale", "Text Sca
 	"HUD text size: Normal / Large / XLarge (saved)")
 function settings._paintTextScale()
 	settings._textScaleRow.button.Text = string.upper(settings.textScale or "Normal")
-	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._textScaleRow.button.MouseButton1Click:Connect(function()
 	local order = { Normal = "Large", Large = "XLarge", XLarge = "Normal" }
@@ -1145,7 +1145,7 @@ settings._promptKeyRow = makeCard(settingsScroll, 12, "set_promptKey", "Prompt K
 	"Hold-key for gates: E / F / G (saved; touch unchanged)")
 function settings._paintPromptKey()
 	settings._promptKeyRow.button.Text = "HOLD " .. (settings.promptKey or "E")
-	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._promptKeyRow.button.MouseButton1Click:Connect(function()
 	local order = { E = "F", F = "G", G = "E" }
@@ -1478,7 +1478,7 @@ local function handleFx(msg)
 	elseif msg.fx == "golden" then
 		SND.play("success", "golden")
 		burst(pos, GOLD, 42, 15, true)
-		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(255, 205, 70), true) end
+		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(235, 195, 86), true) end
 	elseif msg.fx == "complete" then
 		burst(pos, Color3.fromRGB(130, 255, 170), 26, 12, true)
 		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(160, 255, 190), false) end
@@ -1812,8 +1812,9 @@ if UserInputService.InputChanged then
 		end
 		sliceWasInBlade = inBlade
 		local estQ = math.clamp(sliceMaxFrac * 1.05 - sliceWobble / 900, 0, 1)
-		sliceTitle.Text = "Slicing... " .. math.floor(sliceMaxFrac * 100)
-			.. "% through - bonus about +" .. math.floor(estQ * 20 + 0.5) .. "%"
+		local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+		sliceTitle.Text = string.format("Slicing... %.1f%% through - bonus about +%.1f%%",
+			sliceMaxFrac * 100, estQ * millCapPct)
 		sliceWobble = sliceWobble + math.abs(pos.Y - sliceLastY)
 		sliceLastY = pos.Y
 		sliceHandle.Position = UDim2.new(frac, -37, 0, 2)
@@ -1833,9 +1834,9 @@ UserInputService.InputEnded:Connect(function(input)
 		if quality > 0.8 then
 			task.delay(0.3, function() burst(playerPos(), GOLD, 24, 12, true) end)
 		end
-		sliceTitle.Text = (quality > 0.8 and "PERFECT SLICE! +" or "Sliced! +")
-			.. math.floor(quality * 20 + 0.5)
-			.. "% bonus - walk onto the pad to sell"
+		local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+		sliceTitle.Text = string.format(quality > 0.8 and "PERFECT SLICE! +%.1f%% bonus - walk onto the pad to sell"
+			or "Sliced! +%.1f%% bonus - walk onto the pad to sell", quality * millCapPct)
 	else
 		sliceTitle.Text = "Drag further through the blade to slice"
 	end
@@ -1879,12 +1880,13 @@ task.spawn(function()
 			local dx, dz = root.Position.X + 118, root.Position.Z
 			show = (dx * dx + dz * dz) < 34 * 34
 		end
-		if slicing and (shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible) then
-			cancelSlice()
-		end
-		sliceFrame.Visible = show and not (shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible)
+		local modalOpen = shop.Visible or questsPanel.Visible or settingsPanel.Visible
+			or rewardsPanel.Visible or jobsPanel.Visible -- TAKE A JOB too (was stacking)
+		if slicing and modalOpen then cancelSlice() end
+		sliceFrame.Visible = show and not modalOpen
 		if show and not slicing then
-			sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +20%!"
+			local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+			sliceTitle.Text = string.format("SAWMILL SLICE - drag the log through the blade for up to +%.1f%%!", millCapPct)
 		end
 	end
 end)
@@ -1939,7 +1941,7 @@ local function applyGates(unlocked)
 				gate.CanCollide = true
 				gate.CanQuery = true
 				gate.Transparency = 0.38
-				gate.Color = Color3.fromRGB(255, 110, 70)
+				gate.Color = Color3.fromRGB(235, 119, 86)
 			end
 			for _, child in ipairs(gate:GetChildren()) do
 				if child:IsA("SurfaceGui") or child:IsA("BillboardGui") then
@@ -1955,7 +1957,7 @@ refresh = function(data)
 	lastState = data
 	-- Jan 1 (Bobby): truck decorative only -- drive HUD permanently off
 	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
-	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +" .. (20 + 3 * (data.upgrades.mill or 0)) .. "%!" end
+	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = string.format("SAWMILL SLICE - drag the log through the blade for up to +%.1f%%!", 20 + 3 * (data.upgrades.mill or 0)) end
 	coinsLabel.Text = fmt(data.coins)
 	levelLabel.Text = tostring(data.level or 1)
 	toolLabel.Text = (data.toolName or "Axe")
@@ -1965,7 +1967,7 @@ refresh = function(data)
 	carryLabel.Text = "Logs " .. carry .. "/" .. capacity .. "  (worth " .. fmt(data.carryValue) .. ")"
 	local carryFrac = capacity > 0 and math.clamp(carry / capacity, 0, 1) or 0
 	carryFill.Size = UDim2.new(carryFrac, 0, 1, 0)
-	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or carryFrac >= 0.8 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(190, 150, 90) -- amber warns before full
+	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or carryFrac >= 0.8 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(190, 150, 90) -- amber warns before full
 	local xpNext = data.xpNext or data.xpNeed or 50
 	local xpFrac = xpNext > 0 and math.clamp((data.xp or 0) / xpNext, 0, 1) or 0
 	xpFill.Size = UDim2.new(xpFrac, 0, 1, 0)
@@ -1979,8 +1981,8 @@ refresh = function(data)
 	if combo > 0 then
 		comboLabel.Text = combo .. " TREE STREAK  x" .. string.format("%.2f", data.comboMult or 1)
 		comboFill.Size = UDim2.new(math.clamp(data.comboFrac or 0, 0, 1), 0, 1, 0)
-		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(255, 110, 70)
-			or (combo >= 10 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(255, 205, 110))
+		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(235, 119, 86)
+			or (combo >= 10 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(255, 205, 110))
 	end
 
 	-- quest tracker + detail
@@ -2021,11 +2023,4 @@ refresh = function(data)
 		if settings._crewRow then
 			settings._crewRow.button.Text = r.partner and "LEAVE CREW"
 				or r.outgoingTo and "INVITE SENT" or "PICK BELOW"
-			settings._crewRow.button.BackgroundColor3 = r.partner
-				and Color3.fromRGB(150, 70, 62) or Color3.fromRGB(95, 95, 105)
-			settings._crewRow.descLbl.Text = r.partner
-				and ("Crewed with " .. r.partner .. ": shared bonuses, equal split.")
-				or "Pick a player below: shared rare bonuses, equal split."
-		end
-		-- roster picker rows (server-sorted, capped; junk-safe)
-		if sett
+			settings._c

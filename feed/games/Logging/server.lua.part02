@@ -1,4 +1,122 @@
-city 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
+ts = copy(d.hints),
+			contracts = copy(d.contracts), trackedJob = d.trackedJob,
+			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
+				claimed = copy(d.seasonal.claimed) },
+		}
+		local sessionId = d._sessionId
+		local now = os.time()
+		local outcome = "error"
+		local ok, err = pcall(function()
+			store:UpdateAsync("u_" .. player.UserId, function(old)
+				if old ~= nil and type(old) ~= "table" then
+					outcome = "corrupt" -- never overwrite a corrupt payload
+					return nil
+				end
+				local lock = old and old._lock
+				if sessionId and type(lock) == "table" and type(lock.id) == "string"
+					and lock.id ~= sessionId and type(lock.ts) == "number"
+					and now - lock.ts <= 300 then
+					outcome = "superseded" -- another server owns this save now
+					return nil
+				end
+				snapshot._v = ((old and type(old._v) == "number") and old._v or 0) + 1
+				snapshot._ts = now
+				if sessionId then
+					if release then snapshot._lock = nil else snapshot._lock = { id = sessionId, ts = now } end -- not `release and nil or ...` (and-or trap: never released)
+				else -- Studio (locking skipped): preserve any existing lock
+					snapshot._lock = old and old._lock or nil
+				end
+				outcome = "saved"
+				return snapshot
+			end)
+		end)
+		if not ok then
+			warn("[LumberMill] Save failed for", player.Name, err)
+		elseif outcome == "superseded" or outcome == "corrupt" then
+			d.noSave = true -- stop saving this session
+			warn("[LumberMill] Save aborted (" .. outcome .. ") for", player.Name)
+			if not d.supersededToasted then
+				d.supersededToasted = true
+				toast(player, "Your save is active in another server - progress won't save this session. Rejoin in a few minutes.")
+			end
+		elseif release then
+			d._lockClaimed = false
+		end
+	until not d.saveAgain or d.noSave
+	d.saving = false
+end
+toast = function(player, text) State:FireClient(player, { kind = "toast", text = text }) end
+local function banner(player, text, sub) State:FireClient(player, { kind = "banner", text = text, sub = sub }) end
+local function fx(player, kind, amount, pos)
+	State:FireClient(player, { kind = "fx", fx = kind, amount = amount,
+		x = pos and pos.X or 0, y = pos and pos.Y or 0, z = pos and pos.Z or 0 })
+end
+-- Round 3 NPC reactions: nearest rig within 36 studs cheers/claps briefly.
+local function npcReact(pos, kind, big)
+	if not pos then return end
+	-- W2 timing: nearest reacts after a beat; big moments pull a second
+	-- rig in a half-second later (staggered, not robotic unison).
+	local sorted = {}
+	for _, rig in ipairs(anim.npcs) do
+		local dist = (rig.pos - pos).Magnitude
+		if dist < 36 then table.insert(sorted, { rig = rig, dist = dist }) end
+	end
+	table.sort(sorted, function(a, b) return a.dist < b.dist end)
+	local now = os.clock()
+	if sorted[1] then
+		sorted[1].rig.reactAt = now + 0.22
+		sorted[1].rig.reactUntil = now + 1.95
+		sorted[1].rig.reactKind = kind
+	end
+	if big and sorted[2] then
+		sorted[2].rig.reactAt = now + 0.55
+		sorted[2].rig.reactUntil = now + 2.1
+		sorted[2].rig.reactKind = kind
+	end
+end
+local function speciesCount(d)
+	local n = 0
+	for _ in pairs(d.collection) do n = n + 1 end
+	return n
+end
+local function counterOf(d, kind)
+	if kind == "helper" then return d.helper
+	elseif kind == "prestige" then return d.prestige
+	elseif kind == "lifetime" then return d.lifetime
+	elseif kind == "species" then return speciesCount(d)
+	elseif kind == "level" then return d.level
+	else return d.counters[kind] or 0 end
+end
+local function comboMultOf(d) return 1 + math.min(d.combo or 0, 50) * 0.02 end
+local function hrpOf(player)
+	local ch = player.Character
+	if not ch then return nil end
+	return ch:FindFirstChild("HumanoidRootPart")
+end
+local function nearestTreePos(player, d, areaId)
+	-- marker on a real standing tree (nearest unlocked), not the area centre
+	local root = hrpOf(player)
+	local from = root and root.Position or Vector3.new(-118, 3, 24)
+	local bestPos, bestDist = nil, math.huge
+	for _, tree in ipairs(trees) do
+		if tree.alive and not tree.falling and d.unlocked[tree.area.id]
+			and (areaId == nil or tree.area.id == areaId) then
+			local dx, dz = tree.pos.X - from.X, tree.pos.Z - from.Z
+			local dist = dx * dx + dz * dz
+			if dist < bestDist then bestDist, bestPos = dist, tree.pos + Vector3.new(0, 2, 0) end
+		end
+	end
+	return bestPos, math.sqrt(bestDist)
+end
+local function objectiveOf(player, d)
+	if d.carry >= capOf(d) then
+		return "Full of logs! Drag the LOG slice at the Sawmill, then sell", SELL_POS
+	end
+	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
+	if d.counters.felled == 0 and d.coins >= 35
+		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
+		local root = hrpOf(player) -- shop is a panel: no trail to sawmill
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
 	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
@@ -1198,9 +1316,9 @@ do
 	-- shipped look. Readability floor: ambient/brightness never drop
 	-- to true night; existing lamps brighten instead (no new
 	-- PointLights). Golden Grove Hour owns lighting while live.
-	local BASE = { clock = 15.5, amb = Color3.fromRGB(178, 156, 120),
-		out = Color3.fromRGB(198, 176, 138), fog = Color3.fromRGB(250, 214, 168),
-		bright = 2.6, lamp = 1.0 }
+	local BASE = { clock = 15.5, amb = Color3.fromRGB(150, 138, 118),
+		out = Color3.fromRGB(164, 152, 132), fog = Color3.fromRGB(214, 200, 172),
+		bright = 2.25, lamp = 1.0 }
 	local DUSK = { amb = Color3.fromRGB(158, 128, 118),
 		out = Color3.fromRGB(176, 146, 132), fog = Color3.fromRGB(248, 190, 152),
 		bright = 2.3, lamp = 1.8 }
@@ -1344,8 +1462,7 @@ local function buildAxe(player)
 		p.Name = name
 		p.Size = size
 		p.CFrame = cf
-		p.Color = color
-		p.Material = material or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 		if shape and not isWedge then p.Shape = shape end
 		p.CanCollide = false
 		p.CanQuery = false
@@ -2076,127 +2193,4 @@ do
 		if root then root.Anchored = false end
 		if hum then
 			pcall(function() hum.Sit = false end)
-			pcall(function() hum.AutoRotate = true end)
-		end
-		applySpeed(player)
-		if spot and root then
-			root.CFrame = CFrame.lookAt(spot, spot + Vector3.new(math.sin(VEH.yaw), 0, math.cos(VEH.yaw)))
-			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-		end
-		applyTransform(); sendState(player)
-		return true
-	end
-	function VEH.toggle(player)
-		do return end -- Jan 1: log truck never driveable
-		if VEH.driver == player then VEH.exit(player, true, false)
-		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
-		else VEH.enter(player) end
-	end
-	for _, gp in ipairs(VEH.prompts) do
-		if gp.Triggered then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
-	end
-	local function step(dt)
-		-- round 6: passenger validity + auto-return (flag OFF default;
-		-- never with anyone aboard)
-		if VEH.passenger then
-			local phum = VEH.passenger.Character
-				and VEH.passenger.Character:FindFirstChildOfClass("Humanoid")
-			if not phum or phum.Health <= 0 then
-				VEH.exitPassenger(VEH.passenger, false, true)
-			end
-		end
-		if not VEH.driver and not VEH.passenger and VEH.emptySince
-			and (CONFIG.autoReturnEnabled
-				or Workspace:GetAttribute("AutoReturnEnabled") == true) then
-			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
-				or CONFIG.autoReturnSeconds
-			secs = math.clamp(secs, 1, 3600)
-			if os.clock() - VEH.emptySince >= secs
-				and (VEH.pos - VEH.home).Magnitude > 2 then
-				VEH.pos, VEH.yaw, VEH.speed = VEH.home, VEH.homeYaw, 0
-				VEH.emptySince = nil
-				promptText(); applyTransform()
-			end
-		end
-		if VEH.driver then
-			local root = hrpOf(VEH.driver)
-			local hum = VEH.driver.Character
-				and VEH.driver.Character:FindFirstChildOfClass("Humanoid")
-			if not root or not hum or hum.Health <= 0 then
-				VEH.exit(VEH.driver, false, true)
-				return
-			end
-			if os.clock() - VEH.lastInputAt > 0.7 then
-				VEH.throttle, VEH.steer, VEH.brake = 0, 0, false -- input died: coast
-			end
-		else
-			VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
-		end
-		if VEH.brake then
-			local dec = BRAKE * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-		elseif VEH.throttle > 0 then
-			local rate = VEH.speed < 0 and BRAKE or ACCEL
-			VEH.speed = math.min(MAX_F, VEH.speed + rate * VEH.throttle * dt)
-		elseif VEH.throttle < 0 then
-			if VEH.speed > 0.5 then
-				VEH.speed = math.max(0, VEH.speed - BRAKE * -VEH.throttle * dt)
-			else
-				VEH.speed = math.max(-MAX_R, VEH.speed + REV_ACCEL * VEH.throttle * dt)
-			end
-		else
-			local dec = DRAG * dt
-			VEH.speed = VEH.speed > 0 and math.max(0, VEH.speed - dec)
-				or math.min(0, VEH.speed + dec)
-			if math.abs(VEH.speed) < 0.15 then VEH.speed = 0 end
-		end
-		local steerTarget = VEH.steer * 0.55
-		VEH.steerVis = VEH.steerVis + (steerTarget - VEH.steerVis) * math.clamp(dt * 7, 0, 1)
-		if VEH.speed ~= 0 then
-			local limit = VEH.driver and gateLimitOf(dataByPlayer[VEH.driver]) or 212
-			if VEH.passenger then -- passenger unlock clamps too (no gate bypass)
-				limit = math.min(limit, gateLimitOf(dataByPlayer[VEH.passenger]))
-			end
-			local effSteer = VEH.steerVis / 0.55
-			local turnFactor = math.clamp(math.abs(VEH.speed) / 14, 0, 1)
-				* (1 - 0.3 * math.clamp(math.abs(VEH.speed) / MAX_F, 0, 1))
-			local yawDelta = -effSteer * TURN * turnFactor
-				* (VEH.speed >= 0 and 1 or -1) * dt
-			local candYaw = VEH.yaw + yawDelta
-			local fwd = Vector3.new(math.sin(candYaw), 0, math.cos(candYaw))
-			local candPos = VEH.pos + fwd * (VEH.speed * dt)
-			local hx = math.abs(math.sin(candYaw)) * 8.8 + math.abs(math.cos(candYaw)) * 3.8
-			local hz = math.abs(math.cos(candYaw)) * 8.8 + math.abs(math.sin(candYaw)) * 3.8
-			candPos = Vector3.new(
-				math.clamp(candPos.X, -148 + hx, limit - hx), 0,
-				math.clamp(candPos.Z, -68 + hz, 68 - hz))
-			if not blockedAt(VEH.pos, VEH.yaw) and blockedAt(candPos, candYaw) then
-				local fwdOld = Vector3.new(math.sin(VEH.yaw), 0, math.cos(VEH.yaw))
-				local slidePos = VEH.pos + fwdOld * (VEH.speed * dt)
-				slidePos = Vector3.new(
-					math.clamp(slidePos.X, -144, limit - 4), 0,
-					math.clamp(slidePos.Z, -64, 64))
-				if not blockedAt(slidePos, VEH.yaw) then
-					candPos, candYaw = slidePos, VEH.yaw
-				elseif not blockedAt(VEH.pos, candYaw) then
-					candPos = VEH.pos
-					VEH.speed = VEH.speed * 0.55
-				else
-					candPos, candYaw = VEH.pos, VEH.yaw
-					VEH.speed = 0
-					if VEH.driver and os.clock() - VEH.blockedToastAt > 4 then
-						VEH.blockedToastAt = os.clock()
-						toast(VEH.driver, "Blocked! Reverse (S) and steer clear.")
-					end
-				end
-			end
-			VEH.pos, VEH.yaw = candPos, candYaw
-		end
-		VEH.spin = VEH.spin + VEH.speed * dt / 1.62
-		if VEH.driver or VEH.speed ~= 0 then applyTransform() end
-		if VEH.driver or VEH.passenger then
-			VEH.stateAcc = VEH.stateAcc + dt
-			if VEH.stateAcc >= 0.5 then
-				VEH.stateAcc = 0
-	
+			pcall(function() hum.AutoRotate

@@ -1,4 +1,61 @@
-214, 130), Enum.Material.Neon)
+.SmoothPlastic)
+		ball(world, "HookHatTop", Vector3.new(1.15, 0.75, 1.15), Vector3.new(hx, 6.05, mz + 7.95),
+			({ Color3.fromRGB(196, 62, 54), Color3.fromRGB(70, 140, 90), Color3.fromRGB(240, 190, 70) })[i + 1], Enum.Material.SmoothPlastic)
+	end
+	-- back-wall wood chart: 9 species swatches (collection tie-in)
+	part(world, "WoodChart", Vector3.new(7.6, 4.4, 0.3), Vector3.new(mx, 6.7, mz - 8.25), Color3.fromRGB(232, 220, 190), Enum.Material.SmoothPlastic)
+	part(world, "WoodChartFrame", Vector3.new(8.1, 0.45, 0.4), Vector3.new(mx, 9.05, mz - 8.25), WOOD_DARK, Enum.Material.Wood)
+	for i = 0, 8 do
+		local col = ({ Color3.fromRGB(196, 160, 104), Color3.fromRGB(170, 140, 92), Color3.fromRGB(150, 116, 78),
+			Color3.fromRGB(128, 96, 62), Color3.fromRGB(112, 82, 54), Color3.fromRGB(96, 70, 48),
+			Color3.fromRGB(140, 88, 58), Color3.fromRGB(120, 72, 50), Color3.fromRGB(168, 92, 60) })[i + 1]
+		part(world, "WoodSwatch", Vector3.new(1.15, 1.5, 0.22),
+			Vector3.new(mx - 3 + (i % 3) * 3, 7.9 - math.floor(i / 3) * 1.55, mz - 8.05), col, Enum.Material.Wood)
+	end
+	-- millwright by the carriage (push-pull "saw" role; reacts to fells/slices)
+	local mo = makeNPC("Millwright Mo", Vector3.new(mx + 5.9, 0.6, mz - 1.5), -90,
+		Color3.fromRGB(90, 120, 180), Color3.fromRGB(70, 62, 54), Color3.fromRGB(150, 102, 72),
+		Color3.fromRGB(196, 62, 54), "beanie")
+	mo.role = "saw"
+	mo.phrase = "Mo: Mind the carriage - slice before you sell!"
+	table.insert(anim.npcs, mo)
+end
+
+-- Wave 2 interior layer 2: office depth + lumber-yard dressing east of
+-- the sell pad (drying racks, sorting tags, wheelbarrow, firewood wall).
+-- Map kept; office doorway lane + yard lane path-audited in audit_ground.
+do
+	local mx, mz = -118, -25
+	-- OFFICE depth: filing cabinet, certificates, coat stand, desk clutter,
+	-- floor lamp (no extra PointLight: perf cap), plant, rug border.
+	part(world, "FilingCabinet", Vector3.new(1.8, 4.6, 2.6), Vector3.new(mx - 6.8, 2.9, mz + 5.5), Color3.fromRGB(96, 110, 96), Enum.Material.Metal, nil, true)
+	for i = 0, 2 do
+		part(world, "FilingDrawer", Vector3.new(0.16, 1.15, 2.2), Vector3.new(mx - 7.78, 1.7 + i * 1.45, mz + 5.5), Color3.fromRGB(120, 134, 120), Enum.Material.Metal)
+		beam(world, "FilingHandle", Vector3.new(mx - 7.95, 1.7 + i * 1.45, mz + 5.0), Vector3.new(mx - 7.95, 1.7 + i * 1.45, mz + 6.0), 0.14, Color3.fromRGB(60, 66, 60), Enum.Material.Metal)
+	end
+	for i, cz in ipairs({ mz + 3.6, mz + 6.2 }) do -- framed certificates on partition
+		part(world, "Certificate", Vector3.new(0.16, 1.7, 2.1), Vector3.new(mx - 5.95, 6.9, cz), CREAM, Enum.Material.SmoothPlastic)
+		part(world, "CertificateFrame", Vector3.new(0.12, 1.95, 2.35), Vector3.new(mx - 5.9, 6.9, cz), WOOD_DARK, Enum.Material.Wood)
+		ball(world, "CertificateSeal", Vector3.new(0.14, 0.5, 0.5), Vector3.new(mx - 6.08, 6.45, cz + 0.6), Color3.fromRGB(196, 62, 54), Enum.Material.SmoothPlastic)
+	end
+	cyl(world, "CoatStand", 6.2, 0.42, Vector3.new(mx - 11.8, 3.7, mz + 6.6), WOOD_DARK, Enum.Material.Wood, true)
+	for i = 0, 3 do
+		local ang = i / 4 * math.pi * 2 + 0.4
+		beam(world, "CoatHookArm", Vector3.new(mx - 11.8, 6.5, mz + 6.6),
+			Vector3.new(mx - 11.8 + math.cos(ang) * 1.1, 6.95, mz + 6.6 + math.sin(ang) * 1.1), 0.16, WOOD_DARK, Enum.Material.Wood)
+	end
+	cyl(world, "CoatHatBrim", 0.18, 1.9, Vector3.new(mx - 10.9, 6.55, mz + 6.9), Color3.fromRGB(70, 140, 90), Enum.Material.SmoothPlastic)
+	ball(world, "CoatHatTop", Vector3.new(1.15, 0.75, 1.15), Vector3.new(mx - 10.9, 6.85, mz + 6.9), Color3.fromRGB(70, 140, 90), Enum.Material.SmoothPlastic)
+	-- desk clutter: paper stack, mug, pencil, stacked ledgers
+	part(world, "DeskPapers", Vector3.new(1.7, 0.32, 1.25), Vector3.new(mx - 7.6, 3.55, mz - 3.9), CREAM, Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, -12, 0))
+	cyl(world, "DeskMug", 0.75, 0.72, Vector3.new(mx - 11.2, 3.75, mz - 5.4), Color3.fromRGB(196, 62, 54), Enum.Material.SmoothPlastic)
+	beam(world, "DeskPencil", Vector3.new(mx - 8.6, 3.5, mz - 4.9), Vector3.new(mx - 7.9, 3.5, mz - 4.4), 0.11, Color3.fromRGB(250, 190, 70), Enum.Material.Wood)
+	for i = 0, 1 do
+		part(world, "LedgerStack", Vector3.new(1.8, 0.42, 1.35), Vector3.new(mx - 11.4, 3.6 + i * 0.45, mz - 3.8),
+			i == 0 and Color3.fromRGB(70, 120, 90) or Color3.fromRGB(120, 52, 44), Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, i * 14 - 6, 0))
+	end
+	cyl(world, "FloorLampPost", 5.6, 0.36, Vector3.new(mx - 12.1, 3.4, mz - 7.3), Color3.fromRGB(58, 68, 80), Enum.Material.Metal, true)
+	ball(world, "FloorLampShade", Vector3.new(1.5, 1.15, 1.5), Vector3.new(mx - 12.1, 6.5, mz - 7.3), Color3.fromRGB(255, 214, 130), Enum.Material.Neon)
 	cyl(world, "OfficePlantPot", 1.5, 1.55, Vector3.new(mx - 6.7, 1.35, mz - 6.8), Color3.fromRGB(196, 96, 66), Enum.Material.SmoothPlastic, true)
 	for i = 0, 4 do
 		local ang = i / 5 * math.pi * 2
@@ -1437,6 +1494,9 @@ local function sanitize(raw)
 	if type(raw.upgrades) == "table" then
 		for id, u in pairs(UPGRADES) do d.upgrades[id] = num(raw.upgrades[id], 0, u.max) end
 	end
+	-- Crew D: carried logs persist (was silently lost on leave/rejoin)
+	d.carry = num(raw.carry, 0, capOf(d))
+	d.carryValue = d.carry > 0 and num(raw.carryValue, 0, 100000000) or 0
 	if type(raw.unlocked) == "table" then
 		for _, a in ipairs(AREAS) do
 			if raw.unlocked[a.id] then d.unlocked[a.id] = true end
@@ -1598,6 +1658,7 @@ local function save(player, force, releaseLock)
 		local function copy(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
 		local snapshot = {
 			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
+			carry = d.carry, carryValue = d.carryValue,
 			upgrades = copy(d.upgrades), unlocked = copy(d.unlocked), lifetime = d.lifetime,
 			prestige = d.prestige, prestigeBase = d.prestigeBase, helper = d.helper, helperRole = d.helperRole, questIdx = d.questIdx,
 			achievements = copy(d.achievements), collection = copy(d.collection), counters = copy(d.counters),
@@ -1606,122 +1667,4 @@ local function save(player, force, releaseLock)
 			playMilestones = copy(d.playMilestones or {}),
 			redeemedCodes = copy(d.redeemedCodes or {}),
 			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
-			settings = copy(d.settings), hints = copy(d.hints),
-			contracts = copy(d.contracts), trackedJob = d.trackedJob,
-			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
-				claimed = copy(d.seasonal.claimed) },
-		}
-		local sessionId = d._sessionId
-		local now = os.time()
-		local outcome = "error"
-		local ok, err = pcall(function()
-			store:UpdateAsync("u_" .. player.UserId, function(old)
-				if old ~= nil and type(old) ~= "table" then
-					outcome = "corrupt" -- never overwrite a corrupt payload
-					return nil
-				end
-				local lock = old and old._lock
-				if sessionId and type(lock) == "table" and type(lock.id) == "string"
-					and lock.id ~= sessionId and type(lock.ts) == "number"
-					and now - lock.ts <= 300 then
-					outcome = "superseded" -- another server owns this save now
-					return nil
-				end
-				snapshot._v = ((old and type(old._v) == "number") and old._v or 0) + 1
-				snapshot._ts = now
-				if sessionId then
-					if release then snapshot._lock = nil else snapshot._lock = { id = sessionId, ts = now } end -- not `release and nil or ...` (and-or trap: never released)
-				else -- Studio (locking skipped): preserve any existing lock
-					snapshot._lock = old and old._lock or nil
-				end
-				outcome = "saved"
-				return snapshot
-			end)
-		end)
-		if not ok then
-			warn("[LumberMill] Save failed for", player.Name, err)
-		elseif outcome == "superseded" or outcome == "corrupt" then
-			d.noSave = true -- stop saving this session
-			warn("[LumberMill] Save aborted (" .. outcome .. ") for", player.Name)
-			if not d.supersededToasted then
-				d.supersededToasted = true
-				toast(player, "Your save is active in another server - progress won't save this session. Rejoin in a few minutes.")
-			end
-		elseif release then
-			d._lockClaimed = false
-		end
-	until not d.saveAgain or d.noSave
-	d.saving = false
-end
-toast = function(player, text) State:FireClient(player, { kind = "toast", text = text }) end
-local function banner(player, text, sub) State:FireClient(player, { kind = "banner", text = text, sub = sub }) end
-local function fx(player, kind, amount, pos)
-	State:FireClient(player, { kind = "fx", fx = kind, amount = amount,
-		x = pos and pos.X or 0, y = pos and pos.Y or 0, z = pos and pos.Z or 0 })
-end
--- Round 3 NPC reactions: nearest rig within 36 studs cheers/claps briefly.
-local function npcReact(pos, kind, big)
-	if not pos then return end
-	-- W2 timing: nearest reacts after a beat; big moments pull a second
-	-- rig in a half-second later (staggered, not robotic unison).
-	local sorted = {}
-	for _, rig in ipairs(anim.npcs) do
-		local dist = (rig.pos - pos).Magnitude
-		if dist < 36 then table.insert(sorted, { rig = rig, dist = dist }) end
-	end
-	table.sort(sorted, function(a, b) return a.dist < b.dist end)
-	local now = os.clock()
-	if sorted[1] then
-		sorted[1].rig.reactAt = now + 0.22
-		sorted[1].rig.reactUntil = now + 1.95
-		sorted[1].rig.reactKind = kind
-	end
-	if big and sorted[2] then
-		sorted[2].rig.reactAt = now + 0.55
-		sorted[2].rig.reactUntil = now + 2.1
-		sorted[2].rig.reactKind = kind
-	end
-end
-local function speciesCount(d)
-	local n = 0
-	for _ in pairs(d.collection) do n = n + 1 end
-	return n
-end
-local function counterOf(d, kind)
-	if kind == "helper" then return d.helper
-	elseif kind == "prestige" then return d.prestige
-	elseif kind == "lifetime" then return d.lifetime
-	elseif kind == "species" then return speciesCount(d)
-	elseif kind == "level" then return d.level
-	else return d.counters[kind] or 0 end
-end
-local function comboMultOf(d) return 1 + math.min(d.combo or 0, 50) * 0.02 end
-local function hrpOf(player)
-	local ch = player.Character
-	if not ch then return nil end
-	return ch:FindFirstChild("HumanoidRootPart")
-end
-local function nearestTreePos(player, d, areaId)
-	-- marker on a real standing tree (nearest unlocked), not the area centre
-	local root = hrpOf(player)
-	local from = root and root.Position or Vector3.new(-118, 3, 24)
-	local bestPos, bestDist = nil, math.huge
-	for _, tree in ipairs(trees) do
-		if tree.alive and not tree.falling and d.unlocked[tree.area.id]
-			and (areaId == nil or tree.area.id == areaId) then
-			local dx, dz = tree.pos.X - from.X, tree.pos.Z - from.Z
-			local dist = dx * dx + dz * dz
-			if dist < bestDist then bestDist, bestPos = dist, tree.pos + Vector3.new(0, 2, 0) end
-		end
-	end
-	return bestPos, math.sqrt(bestDist)
-end
-local function objectiveOf(player, d)
-	if d.carry >= capOf(d) then
-		return "Full of logs! Drag the LOG slice at the Sawmill, then sell", SELL_POS
-	end
-	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
-	if d.counters.felled == 0 and d.coins >= 35
-		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
-		local root = hrpOf(player) -- shop is a panel: no trail to sawmill
-		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capa
+			settings = copy(d.settings), hin

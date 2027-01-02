@@ -159,7 +159,7 @@ pcall(function() RunService.Heartbeat:Connect(LOD.tick) end)
 function LOD.paintRow()
 	if LOD.row then
 		LOD.row.button.Text = string.upper(settings.detail or "High")
-		LOD.row.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+		LOD.row.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 	end
 end
 
@@ -448,11 +448,11 @@ bonusStroke.Parent = bonusLabel
 
 -- bottom centre stack: combo, capacity, XP
 local comboPanel = panel(gui, "ComboPanel", UDim2.new(0.8, 0, 0, 40), UDim2.new(0.1, 0, 1, -132 - TOUCH_RAISE), NAVY, 0.15)
-stroke(comboPanel, Color3.fromRGB(255, 170, 70))
+stroke(comboPanel, Color3.fromRGB(235, 167, 86))
 local comboLabel = makeLabel(comboPanel, "Combo", UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0, 2),
 	"", 16, Color3.fromRGB(255, 205, 110), Enum.TextXAlignment.Center)
 local _, comboFill = bar(comboPanel, "ComboBar", UDim2.new(1, -20, 0, 9), UDim2.new(0, 10, 0, 26),
-	Color3.fromRGB(255, 170, 60))
+	Color3.fromRGB(235, 169, 84))
 comboPanel.Visible = false
 
 local carryBack, carryFill = bar(gui, "CarryBar", UDim2.new(0.84, 0, 0, 26), UDim2.new(0.08, 0, 1, -86 - TOUCH_RAISE),
@@ -518,7 +518,7 @@ local settingsButton = sideButton("SettingsButton", "OPTIONS", 430, Color3.fromR
 local rewardsButton = sideButton("RewardsButton", "REWARDS", 494, Color3.fromRGB(196, 118, 28))
 rewardsButton.TextSize = 15
 local rewardsBadge = panel(rewardsButton, "DailyBadge", UDim2.new(0, 22, 0, 22),
-	UDim2.new(1, -20, 0, -8), Color3.fromRGB(230, 60, 60), 0)
+	UDim2.new(1, -20, 0, -8), Color3.fromRGB(230, 84, 84), 0)
 rewardsBadge.Visible = false
 makeLabel(rewardsBadge, "BadgeText", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"!", 15, Color3.new(1, 1, 1), Enum.TextXAlignment.Center)
@@ -541,7 +541,7 @@ local function makePanel(name, title, w, h)
 	for i = 0, 11 do
 		local strip = panel(p, "AwningStrip", UDim2.new(1/12, 0, 0, 20),
 			UDim2.new(i/12, 0, 0, 0),
-			i % 2 == 0 and Color3.fromRGB(255, 140, 32) or Color3.fromRGB(255, 240, 214), 0)
+			i % 2 == 0 and Color3.fromRGB(235, 154, 78) or Color3.fromRGB(255, 240, 214), 0)
 		strip.ZIndex = 11
 	end
 	makeLabel(p, "Title", UDim2.new(1, -70, 0, 38), UDim2.new(0, 16, 0, 26), title, 22, GOLD).ZIndex = 11
@@ -1089,7 +1089,7 @@ function SND.paintRows()
 	SND.muteRow.button.BackgroundColor3 = settings.soundMuted
 		and Color3.fromRGB(110, 110, 120) or Color3.fromRGB(32, 132, 72)
 	SND.volRow.button.Text = tostring(settings.soundVolume) .. "%"
-	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 SND.muteRow.button.MouseButton1Click:Connect(function()
 	settings.soundMuted = not settings.soundMuted
@@ -1131,7 +1131,7 @@ settings._textScaleRow = makeCard(settingsScroll, 11, "set_textScale", "Text Sca
 	"HUD text size: Normal / Large / XLarge (saved)")
 function settings._paintTextScale()
 	settings._textScaleRow.button.Text = string.upper(settings.textScale or "Normal")
-	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._textScaleRow.button.MouseButton1Click:Connect(function()
 	local order = { Normal = "Large", Large = "XLarge", XLarge = "Normal" }
@@ -1145,7 +1145,7 @@ settings._promptKeyRow = makeCard(settingsScroll, 12, "set_promptKey", "Prompt K
 	"Hold-key for gates: E / F / G (saved; touch unchanged)")
 function settings._paintPromptKey()
 	settings._promptKeyRow.button.Text = "HOLD " .. (settings.promptKey or "E")
-	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._promptKeyRow.button.MouseButton1Click:Connect(function()
 	local order = { E = "F", F = "G", G = "E" }
@@ -1478,7 +1478,7 @@ local function handleFx(msg)
 	elseif msg.fx == "golden" then
 		SND.play("success", "golden")
 		burst(pos, GOLD, 42, 15, true)
-		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(255, 205, 70), true) end
+		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(235, 195, 86), true) end
 	elseif msg.fx == "complete" then
 		burst(pos, Color3.fromRGB(130, 255, 170), 26, 12, true)
 		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(160, 255, 190), false) end
@@ -1812,8 +1812,9 @@ if UserInputService.InputChanged then
 		end
 		sliceWasInBlade = inBlade
 		local estQ = math.clamp(sliceMaxFrac * 1.05 - sliceWobble / 900, 0, 1)
-		sliceTitle.Text = "Slicing... " .. math.floor(sliceMaxFrac * 100)
-			.. "% through - bonus about +" .. math.floor(estQ * 20 + 0.5) .. "%"
+		local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+		sliceTitle.Text = string.format("Slicing... %.1f%% through - bonus about +%.1f%%",
+			sliceMaxFrac * 100, estQ * millCapPct)
 		sliceWobble = sliceWobble + math.abs(pos.Y - sliceLastY)
 		sliceLastY = pos.Y
 		sliceHandle.Position = UDim2.new(frac, -37, 0, 2)
@@ -1833,9 +1834,9 @@ UserInputService.InputEnded:Connect(function(input)
 		if quality > 0.8 then
 			task.delay(0.3, function() burst(playerPos(), GOLD, 24, 12, true) end)
 		end
-		sliceTitle.Text = (quality > 0.8 and "PERFECT SLICE! +" or "Sliced! +")
-			.. math.floor(quality * 20 + 0.5)
-			.. "% bonus - walk onto the pad to sell"
+		local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+		sliceTitle.Text = string.format(quality > 0.8 and "PERFECT SLICE! +%.1f%% bonus - walk onto the pad to sell"
+			or "Sliced! +%.1f%% bonus - walk onto the pad to sell", quality * millCapPct)
 	else
 		sliceTitle.Text = "Drag further through the blade to slice"
 	end
@@ -1879,12 +1880,13 @@ task.spawn(function()
 			local dx, dz = root.Position.X + 118, root.Position.Z
 			show = (dx * dx + dz * dz) < 34 * 34
 		end
-		if slicing and (shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible) then
-			cancelSlice()
-		end
-		sliceFrame.Visible = show and not (shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible)
+		local modalOpen = shop.Visible or questsPanel.Visible or settingsPanel.Visible
+			or rewardsPanel.Visible or jobsPanel.Visible -- TAKE A JOB too (was stacking)
+		if slicing and modalOpen then cancelSlice() end
+		sliceFrame.Visible = show and not modalOpen
 		if show and not slicing then
-			sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +20%!"
+			local millCapPct = 20 + 3 * ((lastState and lastState.upgrades and lastState.upgrades.mill) or 0)
+			sliceTitle.Text = string.format("SAWMILL SLICE - drag the log through the blade for up to +%.1f%%!", millCapPct)
 		end
 	end
 end)
@@ -1939,7 +1941,7 @@ local function applyGates(unlocked)
 				gate.CanCollide = true
 				gate.CanQuery = true
 				gate.Transparency = 0.38
-				gate.Color = Color3.fromRGB(255, 110, 70)
+				gate.Color = Color3.fromRGB(235, 119, 86)
 			end
 			for _, child in ipairs(gate:GetChildren()) do
 				if child:IsA("SurfaceGui") or child:IsA("BillboardGui") then
@@ -1955,7 +1957,7 @@ refresh = function(data)
 	lastState = data
 	-- Jan 1 (Bobby): truck decorative only -- drive HUD permanently off
 	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
-	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +" .. (20 + 3 * (data.upgrades.mill or 0)) .. "%!" end
+	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = string.format("SAWMILL SLICE - drag the log through the blade for up to +%.1f%%!", 20 + 3 * (data.upgrades.mill or 0)) end
 	coinsLabel.Text = fmt(data.coins)
 	levelLabel.Text = tostring(data.level or 1)
 	toolLabel.Text = (data.toolName or "Axe")
@@ -1965,7 +1967,7 @@ refresh = function(data)
 	carryLabel.Text = "Logs " .. carry .. "/" .. capacity .. "  (worth " .. fmt(data.carryValue) .. ")"
 	local carryFrac = capacity > 0 and math.clamp(carry / capacity, 0, 1) or 0
 	carryFill.Size = UDim2.new(carryFrac, 0, 1, 0)
-	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or carryFrac >= 0.8 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(190, 150, 90) -- amber warns before full
+	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or carryFrac >= 0.8 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(190, 150, 90) -- amber warns before full
 	local xpNext = data.xpNext or data.xpNeed or 50
 	local xpFrac = xpNext > 0 and math.clamp((data.xp or 0) / xpNext, 0, 1) or 0
 	xpFill.Size = UDim2.new(xpFrac, 0, 1, 0)
@@ -1979,8 +1981,8 @@ refresh = function(data)
 	if combo > 0 then
 		comboLabel.Text = combo .. " TREE STREAK  x" .. string.format("%.2f", data.comboMult or 1)
 		comboFill.Size = UDim2.new(math.clamp(data.comboFrac or 0, 0, 1), 0, 1, 0)
-		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(255, 110, 70)
-			or (combo >= 10 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(255, 205, 110))
+		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(235, 119, 86)
+			or (combo >= 10 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(255, 205, 110))
 	end
 
 	-- quest tracker + detail
@@ -2181,7 +2183,7 @@ refresh = function(data)
 		for _, child in ipairs(folder:GetChildren()) do child:Destroy() end
 		local thresholds = { 2, 4, 6, 9 }
 		local discCols = { Color3.fromRGB(196, 160, 104), Color3.fromRGB(150, 116, 78),
-			Color3.fromRGB(112, 82, 54), Color3.fromRGB(255, 190, 40) }
+			Color3.fromRGB(112, 82, 54), Color3.fromRGB(235, 188, 80) }
 		for i, need in ipairs(thresholds) do
 			if ct >= need then
 				local tx = -112.5 + i * 2.6
@@ -2240,7 +2242,7 @@ refresh = function(data)
 		for i = 1, math.min(data.achievementCount or 0, 15) do
 			local mx = -112.2 + (i - 1) * 0.82
 			mount("R8MountCup", Vector3.new(0.55, 0.6, 0.55),
-				Vector3.new(mx, 7.55, -15.85), Color3.fromRGB(245, 190, 60), Enum.PartType.Ball)
+				Vector3.new(mx, 7.55, -15.85), Color3.fromRGB(235, 190, 85), Enum.PartType.Ball)
 			mount("R8MountCupStem", Vector3.new(0.2, 0.42, 0.2),
 				Vector3.new(mx, 7.12, -15.85), Color3.fromRGB(196, 156, 84))
 		end
@@ -2512,7 +2514,7 @@ end)
 	end)
 	gui = refRoot
 	local WHITE = Color3.fromRGB(255, 255, 255)
-	local GOLD = Color3.fromRGB(255, 205, 64)
+	local GOLD = Color3.fromRGB(235, 195, 85)
 	local function corner(parent, r)
 		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = parent
 	end
@@ -2553,7 +2555,7 @@ end)
 	end)
 	local stepPill = Instance.new("Frame")
 	stepPill.Position = UDim2.new(0, 64, 0, -11); stepPill.Size = UDim2.new(0, 210, 0, 24)
-	stepPill.BackgroundColor3 = Color3.fromRGB(255, 170, 32)
+	stepPill.BackgroundColor3 = Color3.fromRGB(235, 175, 78)
 	stepPill.BorderSizePixel = 0; stepPill.Parent = card
 	corner(stepPill, 12); stroke(stepPill, WHITE, 2.5)
 	local stepLabel = label(stepPill, "OBJECTIVE - STEP 1 OF " .. CFG.steps, UDim2.new(1, 0, 1, 0),
@@ -2573,7 +2575,7 @@ end)
 	local progPill = Instance.new("Frame")
 	progPill.AnchorPoint = Vector2.new(0, 0)
 	progPill.Position = UDim2.new(0, 10, 1, -30); progPill.Size = UDim2.new(0, 110, 0, 22)
-	progPill.BackgroundColor3 = Color3.fromRGB(46, 204, 96)
+	progPill.BackgroundColor3 = Color3.fromRGB(73, 204, 114)
 	progPill.BorderSizePixel = 0; progPill.Parent = card
 	corner(progPill, 14); stroke(progPill, WHITE, 2.5)
 	local progLabel = label(progPill, "START", UDim2.new(1, -6, 1, 0),
@@ -2665,7 +2667,7 @@ end)
 	for i = 1, 14 do
 		local p = Instance.new("WedgePart")
 		p.Name = "RefBarTrail"; p.Size = Vector3.new(2.3, 0.4, 3.0)
-			p.Color = Color3.fromRGB(64, 255, 110); p.Material = Enum.Material.Neon -- green arrow trail
+			p.Color = Color3.fromRGB(85, 235, 121); p.Material = Enum.Material.Neon -- green arrow trail
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		trailParts[i] = p
@@ -2678,7 +2680,7 @@ end)
 	beam.CanTouch = false; beam.CastShadow = false
 	local diamond = Instance.new("Part")
 	diamond.Name = "RefBarMarker"; diamond.Size = Vector3.new(2.2, 2.2, 2.2)
-	diamond.Color = Color3.fromRGB(255, 170, 32); diamond.Material = Enum.Material.Neon
+	diamond.Color = Color3.fromRGB(235, 175, 78); diamond.Material = Enum.Material.Neon
 	diamond.Anchored = true; diamond.CanCollide = false; diamond.CanQuery = false
 	diamond.CanTouch = false; diamond.CastShadow = false
 	-- close-up viewmodel: gloved hand + themed tool + carry prop
@@ -2696,11 +2698,11 @@ end)
 			* CFrame.Angles(rx or 0, ry or 0, rz or 0) }
 		return p
 	end
-	local GLOVE = Color3.fromRGB(255, 176, 64)
-	local SLEEVE = Color3.fromRGB(64, 130, 255)
+	local GLOVE = Color3.fromRGB(235, 173, 85)
+	local SLEEVE = Color3.fromRGB(85, 137, 235)
 	-- right gloved hand + cuff + sleeve (bottom right, big like the ref)
 	vmPart("VmSleeve", Vector3.new(0.62, 0.62, 1.5), SLEEVE, Enum.Material.Fabric, "Cyl", 1.55, -1.28, -1.15, 0, 1.15, 0)
-	vmPart("VmCuff", Vector3.new(0.78, 0.78, 0.5), Color3.fromRGB(214, 110, 44), Enum.Material.Fabric, "Cyl", 1.28, -1.12, -1.72, 0, 1.15, 0)
+	vmPart("VmCuff", Vector3.new(0.78, 0.78, 0.5), Color3.fromRGB(214, 129, 75), Enum.Material.Fabric, "Cyl", 1.28, -1.12, -1.72, 0, 1.15, 0)
 	vmPart("VmPalm", Vector3.new(0.78, 0.42, 1.05), GLOVE, Enum.Material.Fabric, "Ball", 1.08, -0.98, -2.25, -0.35, 0.15, 0)
 	for i = 0, 3 do
 		vmPart("VmFinger", Vector3.new(0.17, 0.17, 0.62), GLOVE, Enum.Material.Fabric, "Cyl",
@@ -2713,12 +2715,12 @@ end)
 		vmPart("VmCanPaint", Vector3.new(0.16, 0.8, 0.8), Color3.fromRGB(255, 92, 72), Enum.Material.SmoothPlastic, "Cyl", -1.35, -0.82, -2.1, 0, 0, math.pi / 2)
 		vmPart("VmCanBand", Vector3.new(0.4, 1.0, 1.0), Color3.fromRGB(255, 240, 214), Enum.Material.SmoothPlastic, "Cyl", -1.35, -1.3, -2.1, 0, 0, math.pi / 2)
 	elseif CFG.kind == "pizza" then
-		vmPart("VmBowl", Vector3.new(0.55, 1.25, 1.25), Color3.fromRGB(226, 56, 44), Enum.Material.Metal, "Cyl", -1.35, -1.3, -2.1, 0, 0, math.pi / 2)
+		vmPart("VmBowl", Vector3.new(0.55, 1.25, 1.25), Color3.fromRGB(226, 89, 79), Enum.Material.Metal, "Cyl", -1.35, -1.3, -2.1, 0, 0, math.pi / 2)
 		vmPart("VmSauce", Vector3.new(0.16, 1.05, 1.05), Color3.fromRGB(196, 52, 44), Enum.Material.SmoothPlastic, "Cyl", -1.35, -1.02, -2.1, 0, 0, math.pi / 2)
 		vmPart("VmBasilLeaf", Vector3.new(0.4, 0.14, 0.55), Color3.fromRGB(64, 200, 92), Enum.Material.Grass, "Ball", -1.2, -0.9, -2.0, 0.4, 0.6, 0)
 	elseif CFG.kind == "trash" then
 		vmPart("VmBag", Vector3.new(1.15, 1.25, 1.15), Color3.fromRGB(38, 170, 100), Enum.Material.Fabric, "Ball", -1.35, -1.3, -2.1)
-		vmPart("VmBagTie", Vector3.new(0.4, 0.45, 0.4), Color3.fromRGB(255, 214, 64), Enum.Material.Fabric, "Ball", -1.35, -0.62, -2.1)
+		vmPart("VmBagTie", Vector3.new(0.4, 0.45, 0.4), Color3.fromRGB(235, 203, 85), Enum.Material.Fabric, "Ball", -1.35, -0.62, -2.1)
 		vmPart("VmBagCan", Vector3.new(0.5, 0.34, 0.34), Color3.fromRGB(210, 220, 228), Enum.Material.Metal, "Cyl", -1.05, -0.85, -1.95, 0, 0, 0.8)
 	elseif CFG.kind == "logging" then
 		for i = 0, 2 do
@@ -2728,7 +2730,7 @@ end)
 				-0.62, -1.45 + (i == 2 and 0.4 or 0), -2.28 + (i % 2) * 0.45, 0, 0.25, 0)
 		end
 	elseif CFG.kind == "snow" then
-		vmPart("VmBucket", Vector3.new(0.95, 0.95, 0.95), Color3.fromRGB(0, 176, 200), Enum.Material.Metal, "Cyl", -1.35, -1.25, -2.1, 0, 0, math.pi / 2)
+		vmPart("VmBucket", Vector3.new(0.95, 0.95, 0.95), Color3.fromRGB(60, 183, 200), Enum.Material.Metal, "Cyl", -1.35, -1.25, -2.1, 0, 0, math.pi / 2)
 		vmPart("VmSalt", Vector3.new(0.2, 0.8, 0.8), WHITE, Enum.Material.Snow, "Cyl", -1.35, -0.8, -2.1, 0, 0, math.pi / 2)
 		vmPart("VmBucketBand", Vector3.new(0.36, 1.0, 1.0), Color3.fromRGB(255, 92, 72), Enum.Material.SmoothPlastic, "Cyl", -1.35, -1.32, -2.1, 0, 0, math.pi / 2)
 	end
@@ -2745,9 +2747,9 @@ end)
 		vmPart("VmMiniPep", Vector3.new(0.18, 0.3, 0.3), Color3.fromRGB(196, 52, 44), Enum.Material.SmoothPlastic, "Cyl", 0.65, -0.38, -3.9, 0, 0, math.pi / 2)
 		vmPart("VmMiniPep", Vector3.new(0.18, 0.3, 0.3), Color3.fromRGB(196, 52, 44), Enum.Material.SmoothPlastic, "Cyl", 1.05, -0.38, -4.25, 0, 0, math.pi / 2)
 	elseif CFG.kind == "trash" then
-		vmPart("VmGrabShaft", Vector3.new(0.14, 0.14, 1.9), Color3.fromRGB(52, 140, 255), Enum.Material.Metal, "Cyl", 1.0, -0.82, -3.35, 0, math.pi / 2, 0)
-		vmPart("VmClawL", Vector3.new(0.13, 0.13, 0.85), Color3.fromRGB(255, 170, 32), Enum.Material.Metal, "Cyl", 0.82, -0.72, -4.55, 0, math.pi / 2 - 0.42, 0)
-		vmPart("VmClawR", Vector3.new(0.13, 0.13, 0.85), Color3.fromRGB(255, 170, 32), Enum.Material.Metal, "Cyl", 1.18, -0.72, -4.55, 0, math.pi / 2 + 0.42, 0)
+		vmPart("VmGrabShaft", Vector3.new(0.14, 0.14, 1.9), Color3.fromRGB(82, 148, 235), Enum.Material.Metal, "Cyl", 1.0, -0.82, -3.35, 0, math.pi / 2, 0)
+		vmPart("VmClawL", Vector3.new(0.13, 0.13, 0.85), Color3.fromRGB(235, 175, 78), Enum.Material.Metal, "Cyl", 0.82, -0.72, -4.55, 0, math.pi / 2 - 0.42, 0)
+		vmPart("VmClawR", Vector3.new(0.13, 0.13, 0.85), Color3.fromRGB(235, 175, 78), Enum.Material.Metal, "Cyl", 1.18, -0.72, -4.55, 0, math.pi / 2 + 0.42, 0)
 		vmPart("VmClawCupL", Vector3.new(0.34, 0.34, 0.34), Color3.fromRGB(255, 92, 72), Enum.Material.Rubber, "Ball", 0.66, -0.72, -4.9)
 		vmPart("VmClawCupR", Vector3.new(0.34, 0.34, 0.34), Color3.fromRGB(255, 92, 72), Enum.Material.Rubber, "Ball", 1.34, -0.72, -4.9)
 	elseif CFG.kind == "logging" then
@@ -2756,8 +2758,8 @@ end)
 		vmPart("VmAxeEdge", Vector3.new(0.5, 0.66, 0.1), WHITE, Enum.Material.Metal, nil, 0.52, -0.02, -4.18, 0, 0.4, -0.5)
 	elseif CFG.kind == "snow" then
 		vmPart("VmShovelShaft", Vector3.new(0.15, 0.15, 1.7), Color3.fromRGB(186, 108, 54), Enum.Material.Wood, "Cyl", 1.0, -0.8, -3.2, 0, math.pi / 2, 0)
-		vmPart("VmShovelBlade", Vector3.new(1.05, 0.16, 1.15), Color3.fromRGB(255, 196, 32), Enum.Material.Metal, nil, 0.92, -0.72, -4.35, 0.35, 0, 0)
-		vmPart("VmShovelLip", Vector3.new(1.05, 0.42, 0.14), Color3.fromRGB(255, 150, 32), Enum.Material.Metal, nil, 0.92, -0.55, -4.88, 0.35, 0, 0)
+		vmPart("VmShovelBlade", Vector3.new(1.05, 0.16, 1.15), Color3.fromRGB(235, 193, 78), Enum.Material.Metal, nil, 0.92, -0.72, -4.35, 0.35, 0, 0)
+		vmPart("VmShovelLip", Vector3.new(1.05, 0.42, 0.14), Color3.fromRGB(235, 161, 78), Enum.Material.Metal, nil, 0.92, -0.55, -4.88, 0.35, 0, 0)
 		vmPart("VmSnowMound", Vector3.new(0.85, 0.42, 0.85), WHITE, Enum.Material.Snow, "Ball", 0.92, -0.5, -4.3)
 	end
 	-- vibrant chunky restyle of existing UI (buttons + big panels)
@@ -3106,7 +3108,7 @@ end)
 	end
 	label(wpanel, "WORKERS - hire & manage crew", UDim2.new(0, 360, 0, 40), UDim2.new(0, 20, 0, 28), 24, WHITE)
 	local wClose = chunkyBtn(wpanel, "X", UDim2.new(0, 44, 0, 42), UDim2.new(1, -60, 0, 28),
-		Color3.fromRGB(226, 56, 44), 19)
+		Color3.fromRGB(226, 89, 79), 19)
 	wClose.Name = "WorkBWorkerClose"
 	wClose.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 	local tabWorkers = chunkyBtn(wpanel, "WORKERS", UDim2.new(0, 150, 0, 40),
@@ -3228,8 +3230,8 @@ end)
 				label(cardF, def.name, UDim2.new(0, 330, 0, 34), UDim2.new(0, 16, 0, 8), 21, WHITE)
 				label(cardF, starsText(stars) .. "  " .. (hired and ("ON CREW - " .. role) or "candidate"),
 					UDim2.new(0, 330, 0, 24), UDim2.new(0, 16, 0, 42), 15, GOLD)
-				statBar(cardF, "Speed", spd, 72, Color3.fromRGB(64, 200, 255))
-				statBar(cardF, "Skill", skl, 96, Color3.fromRGB(255, 170, 64))
+				statBar(cardF, "Speed", spd, 72, Color3.fromRGB(85, 192, 235))
+				statBar(cardF, "Skill", skl, 96, Color3.fromRGB(235, 168, 85))
 				statBar(cardF, "Stamina", stm, 120, Color3.fromRGB(96, 230, 140))
 				label(cardF, string.format("No wage   Earns ~$%d/min%s",
 					net, hired and "" or " once hired (Lv1)"),
@@ -3252,7 +3254,7 @@ end)
 				local fireArmed = hired and fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)
 				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or (hired and "FIRE" or "NOT HIRED"), UDim2.new(0, 104, 0, 44),
 					UDim2.new(1, -178, 0, 46),
-					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)
+					hired and Color3.fromRGB(226, 97, 81) or Color3.fromRGB(110, 118, 130), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end -- Crew D: no fire-before-hire toast
@@ -3338,7 +3340,7 @@ end)
 			end end
 			dlgIdx = 1; dlgDone = false; dlgShow()
 		end },
-		{ "MAP", Color3.fromRGB(255, 170, 32), function()
+		{ "MAP", Color3.fromRGB(235, 175, 78), function()
 			minimap.Visible = not minimap.Visible
 		end },
 		{ "GOAL", CFG.accent, function()
@@ -3414,7 +3416,7 @@ local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = 
 card.Size = UDim2.new(0.94, 0, 0.86, 0); card.AnchorPoint = Vector2.new(0.5, 0.5) -- DEEP-F phone-fit (was fixed 460x330, overflowed 390px phones)
 local cardCap = Instance.new("UISizeConstraint"); cardCap.MaxSize = Vector2.new(460, 330); cardCap.Parent = card
 card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
-card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
 head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
@@ -3483,7 +3485,7 @@ for i = 1, 8 do
   for w = 1, 2 do
     local p = Instance.new("Part"); p.Name = "ChevronTrail"
     p.Size = Vector3.new(0.55, 0.35, 2.1)
-    p.Color = Color3.fromRGB(64, 255, 130); p.Material = Enum.Material.Neon
+    p.Color = Color3.fromRGB(85, 235, 137); p.Material = Enum.Material.Neon
     p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
     p.CastShadow = false; p.Transparency = 1; p.Parent = workspace; wings[w] = p
   end
@@ -3550,7 +3552,7 @@ local function darken(c, f) return Color3.new(c.R * f, c.G * f, c.B * f) end
 local function styleButton(b)
   if b:GetAttribute("Glossy") then return end
   b:SetAttribute("Glossy", true)
-  local base = b.BackgroundColor3 or Color3.fromRGB(52, 140, 255)
+  local base = b.BackgroundColor3 or Color3.fromRGB(82, 148, 235)
   -- skip near-transparent / backdrop buttons
   if (b.BackgroundTransparency or 0) > 0.6 then return end
   if not b:FindFirstChildOfClass("UIGradient") then
@@ -4276,7 +4278,7 @@ do
 	barBg.Position = UDim2.fromOffset(58, 40); barBg.BackgroundColor3 = Color3.fromRGB(58, 38, 20)
 	barBg.BorderSizePixel = 0; barBg.ZIndex = 41; barBg.Parent = tag
 	local bar = Instance.new("Frame"); bar.Size = UDim2.fromScale(0, 1)
-	bar.BackgroundColor3 = Color3.fromRGB(255, 196, 64); bar.BorderSizePixel = 0
+	bar.BackgroundColor3 = Color3.fromRGB(235, 188, 85); bar.BorderSizePixel = 0
 	bar.ZIndex = 42; bar.Parent = barBg
 	task.spawn(function()
 		while true do
@@ -4307,7 +4309,7 @@ do
 				lbl.Text = (ready and "READY - buy " or "NEXT: ") .. bestName .. " - " .. bestPrice
 					.. " coins (" .. coins .. "/" .. bestPrice .. ")"
 				bar.Size = UDim2.fromScale(math.clamp(coins / math.max(bestPrice, 1), 0, 1), 1)
-				bar.BackgroundColor3 = ready and Color3.fromRGB(110, 235, 140) or Color3.fromRGB(255, 196, 64)
+				bar.BackgroundColor3 = ready and Color3.fromRGB(110, 235, 140) or Color3.fromRGB(235, 188, 85)
 			else
 				lbl.Text = "All upgrades maxed - chase prestige"
 				bar.Size = UDim2.fromScale(1, 1)
@@ -4335,7 +4337,7 @@ end
 	chip.Active = false; chip.Parent = gui
 	local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = chip
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 199, 44); stroke.Thickness = 3; stroke.Parent = chip
+	stroke.Color = Color3.fromRGB(235, 194, 80); stroke.Thickness = 3; stroke.Parent = chip
 	local function F(x, y, w, h, rot, r, g, b)
 		local f = Instance.new("Frame")
 		f.AnchorPoint = Vector2.new(0.5, 0.5)

@@ -86,16 +86,16 @@ local QUESTS = {
 -- washed lighting; only the .rbxlx carried it). Idempotent.
 do
 	local Lighting = game:GetService("Lighting")
-	Lighting.ClockTime = 14.2; Lighting.Brightness = 2.6
-	Lighting.Ambient = Color3.fromRGB(150,160,180); Lighting.OutdoorAmbient = Color3.fromRGB(170,185,205)
-	Lighting.FogColor = Color3.fromRGB(190,235,255); Lighting.FogStart = 500; Lighting.FogEnd = 1400
+	Lighting.ClockTime = 15.0; Lighting.Brightness = 2.25 -- warm afternoon
+	Lighting.Ambient = Color3.fromRGB(146,138,124); Lighting.OutdoorAmbient = Color3.fromRGB(158,150,136) -- warm, was cool blue
+	Lighting.FogColor = Color3.fromRGB(206,214,208); Lighting.FogStart = 500; Lighting.FogEnd = 1400
 	pcall(function() Lighting.Technology = Enum.Technology.Future end)
 	for _,d in ipairs(Lighting:GetChildren()) do
 		local cn = d.ClassName
 		if cn == "ColorCorrectionEffect" or cn == "BloomEffect" or cn == "Atmosphere" then d:Destroy() end
 	end
-	local cc = Instance.new("ColorCorrectionEffect"); cc.Saturation = 0.42; cc.Contrast = 0.06; cc.Parent = Lighting
-	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.25; bl.Size = 24; bl.Threshold = 0.85; bl.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect"); cc.Saturation = 0.13; cc.Contrast = 0.06 -- visual pass: was +0.42 neon; cc.Parent = Lighting
+	local bl = Instance.new("BloomEffect"); bl.Intensity = 0.16; bl.Size = 24; bl.Threshold = 0.94; bl.Parent = Lighting
 	local at = Instance.new("Atmosphere"); at.Density = 0.18; at.Color = Color3.fromRGB(200,235,255); at.Decay = Color3.fromRGB(120,190,230); at.Parent = Lighting
 end
 local remotes
@@ -135,25 +135,114 @@ local StateR, ActionR, ToastR = remote("State"), remote("Action"), remote("Toast
 
 -- ---------- part helpers ----------
 local function C(r,g,b) return Color3.fromRGB(r,g,b) end
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local PAL = {
-	cream=C(255,244,214), teal=C(0,191,178), coral=C(255,92,92), sunny=C(255,201,40),
-	pink=C(255,110,199), purple=C(139,92,246), sky=C(64,196,255), mint=C(72,230,160),
-	orange=C(255,140,0), navy=C(24,42,84), white=C(255,255,255), wood=C(176,110,58),
-	darkwood=C(120,72,36), metal=C(170,190,205), dark=C(38,44,64), grass=C(74,205,92),
-	soapA=C(255,150,205), soapB=C(120,225,255), soapC=C(255,225,110), soapD=C(160,255,190),
+	cream=C(250,240,216), teal=C(38,148,140), coral=C(216,92,78), sunny=C(232,178,64),
+	pink=C(214,118,164), purple=C(128,102,190), sky=C(92,156,204), mint=C(96,186,138),
+	orange=C(222,132,62), navy=C(38,54,88), white=C(252,250,244), wood=C(164,108,64),
+	darkwood=C(116,76,46), metal=C(158,168,176), dark=C(46,50,62), grass=C(92,156,78),
+	soapA=C(238,170,198), soapB=C(150,204,224), soapC=C(242,214,140), soapD=C(172,222,188),
 }
 local function part(parent, name, shape, size, pos, color, mat, opts)
 	opts = opts or {}
 	local p = Instance.new("Part")
 	p.Name = name; p.Shape = shape or Enum.PartType.Block
-	p.Size = size; p.Position = pos; p.Color = color
-	p.Material = mat or Enum.Material.SmoothPlastic
+	p.Size = size; p.Position = pos; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 	p.Anchored = true
 	p.CanCollide = opts.collide == true
 	p.CanQuery = opts.action ~= nil or opts.query == true -- DEEP-G: decor never eats LMB clicks
 	p.CanTouch = false
 	p.CastShadow = (opts.transparency or 0) <= 0.4 and size.X <= 34 and size.Z <= 34 and size.Y > 0.7 and size.X*size.Y*size.Z >= 0.9
-	p.Transparency = opts.transparency or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, opts.transparency or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	if opts.reflectance then p.Reflectance = opts.reflectance end
 	if opts.yaw then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw), 0) end
 	if opts.pitch then p.CFrame = CFrame.new(pos) * CFrame.Angles(math.rad(opts.pitch), math.rad(opts.yaw or 0), 0) end
@@ -182,10 +271,10 @@ local function beam(parent,name,x1,y1,z1,x2,y2,z2,thick,color,mat,opts)
 	local a,b = Vector3.new(x1,y1,z1), Vector3.new(x2,y2,z2)
 	local len = (b-a).Magnitude
 	local p = Instance.new("Part")
-	p.Name=name; p.Size=Vector3.new(thick,thick,len); p.Color=color
-	p.Material=mat or Enum.Material.Wood; p.Anchored=true
+	p.Name=name; p.Size=Vector3.new(thick,thick,len); p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.Wood); p.Anchored=true
 	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = thick >= 0.45
-	p.Transparency = opts.transparency or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, opts.transparency or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.CFrame = CFrame.lookAt((a+b)/2, b)
 	if opts.action then p:SetAttribute("SoapAction", opts.action) end
 	p.Parent = parent
@@ -194,10 +283,10 @@ end
 local function wedge(parent,name,sx,sy,sz,x,y,z,color,mat,opts)
 	opts = opts or {}
 	local p = Instance.new("WedgePart")
-	p.Name=name; p.Size=Vector3.new(sx,sy,sz); p.Color=color
-	p.Material=mat or Enum.Material.SmoothPlastic; p.Anchored=true
+	p.Name=name; p.Size=Vector3.new(sx,sy,sz); p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic); p.Anchored=true
 	p.CanCollide = opts.collide == true; p.CanQuery = opts.action ~= nil or opts.query == true; p.CanTouch = false; p.CastShadow = (opts.transparency or 0) <= 0.4 and sy > 0.7
-	p.Transparency = opts.transparency or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, opts.transparency or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.CFrame = CFrame.new(x,y,z) * CFrame.Angles(math.rad(opts.pitch or 0), math.rad(opts.yaw or 0), math.rad(opts.roll or 0))
 	p.Parent = parent
 	return p
@@ -1287,6 +1376,7 @@ local function workerRate(st, i)
 	return (station and st.owned[station]) and 0.55 or 0.4
 end
 local function autoRate(st)
+	if not st.owned.conveyor then return 0 end -- automation/workers need the belt
 	local r = 0
 	for i=1,st.workers do r = r + workerRate(st, i) end
 	for _,s in ipairs(STATIONS) do if st.owned[s.id] then r = r + s.auto end end
@@ -1434,11 +1524,12 @@ local function doHand(player, action)
 			task.delay(0.16,function() plot.knife.Position = Vector3.new(plot.ox+8.6,4.6,-2) end)
 		end
 		if st.mix >= needMix + 3 then
-			local gained = st.owned.table and 6 or 4
-			st.bars = math.min(storageCap(st), st.bars+gained); st.pressed = st.pressed+gained
+			local want = st.owned.table and 6 or 4
+			local gained = math.min(want, storageCap(st) - st.bars) -- only bars that fit exist
+			st.bars = st.bars + gained; st.pressed = st.pressed + gained
 			st.stage="carry"; st.mix=0; plot.moldFill.Transparency=1; plot.cutLoaf.Transparency=1; plot.mixSoap.Transparency=0.55; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=1 end; if plot.loafStamp then plot.loafStamp.Transparency=1 end
 			st.tutorial=math.max(st.tutorial,3)
-			toast(player,"Cut "..gained.." bars! Carry the crate to SELL SOAP.")
+			toast(player,"Cut "..gained.." bars!"..(gained < want and " Storage full - the rest did not fit. SELL first next batch!" or " Carry the crate to SELL SOAP."))
 			gainXP(player,st,4)
 		end
 	end
@@ -1454,9 +1545,11 @@ local function doPress(player)
 	if hrp and (hrp.Position - plot.pressPos).Magnitude > 24 then toast(player,"Walk to your SOAP PRESS to press bars!") return end
 	if st.bars >= storageCap(st) then toast(player,"Storage full! SELL your soap at the counter.") return end
 	pressAnim[player] = now
-	local gained = 2 + (st.owned.mold and 1 or 0) + (st.owned.pack and 1 or 0)
-	st.bars = math.min(storageCap(st), st.bars + gained)
+	local want = 2 + (st.owned.mold and 1 or 0) + (st.owned.pack and 1 or 0)
+	local gained = math.min(want, storageCap(st) - st.bars)
+	st.bars = st.bars + gained
 	st.pressed = st.pressed + gained
+	if gained < want then toast(player,"Pressed "..gained.." bars - storage full, SELL your soap!") end
 	
 	gainXP(player, st, 2)
 	-- ram animation + bar color cycle
@@ -1657,8 +1750,9 @@ task.spawn(function()
 			if rate > 0 and st.bars < storageCap(st) then
 				acc[player] = (acc[player] or 0) + rate*0.25
 				if acc[player] >= 1 then
-					local add = math.floor(acc[player]); acc[player] = acc[player]-add
-					st.bars = math.min(storageCap(st), st.bars+add)
+					local add = math.min(math.floor(acc[player]), storageCap(st) - st.bars)
+					acc[player] = math.min(acc[player] - add, 0.99) -- no banked burst past full
+					st.bars = st.bars + add
 					sendState(player)
 				end
 			end
@@ -1927,8 +2021,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)

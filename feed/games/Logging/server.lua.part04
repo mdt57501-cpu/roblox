@@ -1,4 +1,90 @@
-m.Material.Wood)
+wz)*CFrame.Angles(-0.45,yaw,0), CREAM, Enum.Material.SmoothPlastic, "Ball")
+end
+
+-- F1 owl on a branch post + rabbits by the oak edge
+do
+  local x, z = -96, 58
+  P("FOwlPost", Vector3.new(0.85,7.5,0.85), CFrame.new(x,3.75,z)*CFrame.Angles(0,0,math.pi/2), WOOD2, Enum.Material.Wood, "Cyl")
+  beam("FOwlBranch", x-2.6,7.3,z, x+2.6,7.7,z+0.4, 0.5, WOOD, Enum.Material.Wood)
+  P("FOwlBody", Vector3.new(1.7,2.3,1.5), CFrame.new(x,8.9,z+0.2), C(150,104,72), Enum.Material.SmoothPlastic, "Ball")
+  P("FOwlBelly", Vector3.new(1.25,1.7,0.7), CFrame.new(x,8.65,z+0.85), CREAM, Enum.Material.SmoothPlastic, "Ball")
+  for _, sd in ipairs({-1, 1}) do
+    P("FOwlWing", Vector3.new(0.35,1.9,1.25), CFrame.new(x+sd*0.9,8.85,z+0.1)*CFrame.Angles(0,0,sd*0.18), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
+    P("FOwlEyeDisc", Vector3.new(0.72,0.72,0.24), CFrame.new(x+sd*0.42,9.85,z+0.78), CREAM, Enum.Material.SmoothPlastic, "Ball")
+    P("FOwlEye", Vector3.new(0.3,0.3,0.2), CFrame.new(x+sd*0.42,9.85,z+0.95), INK, Enum.Material.SmoothPlastic, "Ball")
+    P("FOwlTuft", Vector3.new(0.34,0.85,0.2), CFrame.new(x+sd*0.62,10.55,z+0.25)*CFrame.Angles(0,0,sd*-0.35), C(118,80,54), Enum.Material.SmoothPlastic, "Wedge")
+    beam("FOwlFoot", x+sd*0.42,7.95,z+0.35, x+sd*0.42,7.45,z+0.45, 0.22, GOLD, Enum.Material.SmoothPlastic)
+  end
+  P("FOwlBeak", Vector3.new(0.42,0.5,0.55), CFrame.new(x,9.42,z+0.95)*CFrame.Angles(math.pi,0,0), GOLD, Enum.Material.SmoothPlastic, "Wedge")
+end
+local function rabbit(x, z, yaw)
+  local c, sn = math.cos(yaw), math.sin(yaw)
+  local function at(dx, dy, dz) return x + dx*c + dz*sn, dy, z - dx*sn + dz*c end
+  local bx, by, bz = at(0, 0.85, 0)
+  P("FRabbitBody", Vector3.new(1.15,1.15,1.7), CFrame.new(bx,by,bz)*CFrame.Angles(0,yaw,0), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
+  local hx, hy, hz = at(0, 1.55, 0.95)
+  P("FRabbitHead", Vector3.new(0.95,0.9,0.95), CFrame.new(hx,hy,hz), C(226,218,210), Enum.Material.SmoothPlastic, "Ball")
+  for _, sd in ipairs({-1, 1}) do
+    local ex, ey, ez = at(sd*0.3, 2.75, 0.8)
+    P("FRabbitEar", Vector3.new(0.34,1.7,0.16), CFrame.new(ex,ey,ez)*CFrame.Angles(-0.18,yaw,sd*0.16), C(214,206,198), Enum.Material.SmoothPlastic, "Ball")
+    local ix, iy, iz = at(sd*0.3, 2.7, 0.92)
+    P("FRabbitEarPink", Vector3.new(0.18,1.25,0.1), CFrame.new(ix,iy,iz)*CFrame.Angles(-0.18,yaw,sd*0.16), C(255,170,190), Enum.Material.SmoothPlastic, "Ball")
+    local yx, yy, yz = at(sd*0.34, 1.7, 1.35)
+    P("FRabbitEye", Vector3.new(0.16,0.18,0.16), CFrame.new(yx,yy,yz), INK, Enum.Material.SmoothPlastic, "Ball")
+  end
+  local tx, ty, tz = at(0, 1.0, -0.95)
+  P("FRabbitTail", Vector3.new(0.62,0.62,0.62), CFrame.new(tx,ty,tz), CREAM, Enum.Material.SmoothPlastic, "Ball")
+end
+rabbit(25, 35, -0.6); rabbit(28.5, 31.5, 0.4); rabbit(-60, -44, 1.1)
+
+-- F2 waterwheel beside the open mill shed (rim/spokes/paddles/hub)
+do
+  local x, y, z, r = -135.5, 6.2, -52, 5.6
+  for i = 0, 15 do
+    local a = i / 16 * math.pi * 2
+    box("FWheelRim", x, y + math.sin(a)*r, z + math.cos(a)*r, 0.85, 1.15, 2.35, WOOD2, Enum.Material.Wood, 0)
+    box("FWheelPaddle", x, y + math.sin(a)*(r+0.55), z + math.cos(a)*(r+0.55), 1.7, 0.32, 1.9, WOOD, Enum.Material.WoodPlanks, 0)
+    if i % 2 == 0 then
+      beam("FWheelSpoke", x, y, z, x, y + math.sin(a)*(r-0.4), z + math.cos(a)*(r-0.4), 0.42, WOOD, Enum.Material.Wood)
+    end
+  end
+  P("FWheelHub", Vector3.new(2.4,1.7,1.7), CFrame.new(x,y,z), C(120,84,50), Enum.Material.Wood, "Cyl")
+  beam("FWheelAxle", x+0.8,y,z, x+4.2,y,z, 0.55, C(90,96,110), Enum.Material.Metal)
+  for _, sd in ipairs({-1, 1}) do
+    beam("FWheelLeg", x-0.9,0.2,z+sd*3.4, x-0.9,y-0.4,z, 0.6, WOOD2, Enum.Material.Wood)
+  end
+  for i = 0, 5 do
+    P("FWheelFoam", Vector3.new(2.2,0.4,1.3), CFrame.new(x-0.4+(i%3)*0.9, 0.42, z-3.6+i*1.45), CREAM, Enum.Material.SmoothPlastic, "Ball", 0.15)
+  end
+end
+
+-- F2 lumber drying racks (sticker strips between plank layers)
+for _, rack in ipairs({{-86,-18,0.12},{-74,-20,-0.08},{60,14,0.3}}) do
+  local x, z, ry = rack[1], rack[2], rack[3]
+  for layer = 0, 3 do
+    for i = 0, 3 do
+      box("FRackPlank", x, 0.85 + layer*0.95, z - 2.4 + i*1.6, 13, 0.55, 1.35,
+        layer % 2 == 0 and C(232,190,130) or C(218,172,112), Enum.Material.WoodPlanks, ry)
+    end
+    for _, sx in ipairs({-5, 0, 5}) do
+      box("FRackSticker", x + sx, 1.32 + layer*0.95, z, 0.5, 0.42, 6.4, WOOD2, Enum.Material.Wood, ry)
+    end
+  end
+  box("FRackTarp", x, 4.85, z, 13.6, 0.3, 7.0, TEAL, Enum.Material.Fabric, ry)
+end
+
+-- F2 axe-throwing target: stump slab + painted rings + stuck axes
+do
+  local x, z = -100, -30
+  P("FTargetSlab", Vector3.new(1.1,6.4,6.4), CFrame.new(x,3.4,z), C(226,192,142), Enum.Material.Wood, "Cyl")
+  for i, ring in ipairs({{5.3,CORAL},{3.9,CREAM},{2.5,TEAL},{1.25,GOLD}}) do
+    P("FTargetRing", Vector3.new(0.28,ring[1],ring[1]), CFrame.new(x+0.62,3.4,z), ring[2], Enum.Material.SmoothPlastic, "Cyl")
+  end
+  for _, leg in ipairs({-2.2, 2.2}) do
+    beam("FTargetLeg", x-0.4,3.2,z+leg, x-2.4,0.15,z+leg*1.25, 0.5, WOOD2, Enum.Material.Wood)
+  end
+  for i, off in ipairs({{0.7,0.9},{-1.3,-0.6}}) do
+    beam("FTargetAxeHandle", x+0.75,3.4+off[2],z+off[1], x+3.6,4.5+off[2],z+off[1]+0.5, 0.3, WOOD, Enum.Material.Wood)
     box("FTargetAxeHead", x+0.95,3.4+off[2],z+off[1], 0.75,1.05,0.4, C(190,205,218), Enum.Material.Metal, 0, "Wedge")
   end
 end
@@ -307,8 +393,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)
@@ -394,8 +479,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -462,8 +546,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
@@ -525,8 +608,7 @@ end)()
 		local p = Instance.new("Part")
 		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
 		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		p.Color = Color3.fromRGB(r, g, b)
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
