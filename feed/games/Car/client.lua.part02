@@ -1,4 +1,14 @@
- math.floor(v * 6)) * 0.20
+8 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
+				+ hash2(col, 4) * 0.14
+			if fu < 0.07 then return 0.55, false end
+			if hash2(col, math.floor(v / 3.1)) > 0.86
+				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
+				return 0.62 * grain, false
+			end
+			return grain, false
+		elseif kind == "concrete" then
+			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
+			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
 			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
 			if joint then return 0.62 * agg, false end
 			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then return 0.60 * agg, false end

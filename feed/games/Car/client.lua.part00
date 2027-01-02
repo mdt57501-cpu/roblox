@@ -1278,6 +1278,7 @@ local function refreshHUD()
 		completeUntil = tick() + 5
 		playSound("success")
 	end
+	jobsBtn.Text = (not job and (state.jobsDone or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA finish->next pull
 	rebuildJobs()
 	rebuildShop()
 	if trophyPanel.Visible then rebuildTrophies() end
@@ -1487,6 +1488,7 @@ local function writePixel(rec, px, py)
 	local stage = packed % 16
 	local spot = packed >= 16
 	local r, g, b, a = stageColor(rec, stage, spot, du, dv)
+	if rec.def.kind == "wheel" and math.sqrt(du * du + dv * dv) > rec.def.w * 0.47 then a = 0 end -- sweepA: no dirt sheet corners over arch/air (disc fallback already skipped these)
 	local o = (py * rec.W + px) * 4
 	buffer.writeu8(rec.buf, o, clamp(math.floor(r), 0, 255))
 	buffer.writeu8(rec.buf, o + 1, clamp(math.floor(g), 0, 255))
@@ -1607,9 +1609,9 @@ local function strokePanel(rec, du, dv, radius, toolId, power)
 			local dist = math.sqrt((disc.du - du) ^ 2 + (disc.dv - dv) ^ 2)
 			if dist < radius + disc.rad * 0.5 then
 				local nxt = seq[disc.stage + 1]
-				local regress = toolId == "rinse" and disc.stage == 1 and seq[2] == "mitt"
+				local regress = toolId == "rinse" and disc.stage == 1 and (seq[2] == "mitt" or seq[2] == "wheel") -- sweepA = server
 				if nxt == toolId or regress then
-					disc.prog += power * (1 - 0.4 * dist / radius)
+					disc.prog += power * (1 - 0.5 * dist / radius) -- sweepA = server falloff
 					if disc.prog >= 1 then
 						disc.prog = 0
 						disc.stage = regress and 0 or math.min(#seq, disc.stage + 1)
@@ -1648,16 +1650,13 @@ local function strokePanel(rec, du, dv, radius, toolId, power)
 				local stage = packed % 16
 				local spot = packed >= 16
 				local nxt = seq[stage + 1]
-				local regress = toolId == "rinse" and stage == 1 and seq[2] == "mitt"
+				local regress = toolId == "rinse" and stage == 1 and (seq[2] == "mitt" or seq[2] == "wheel") -- sweepA = server
 				if nxt == toolId or regress then
 					local t = dist / radius
-					local falloff
-					if contact then
-						-- hard-ish edge: mitt/towel strokes leave a crisp line
-						falloff = t < 0.78 and 1 or (1 - (t - 0.78) / 0.22) * 0.85
-					else
-						falloff = 1 - 0.55 * t
-					end
+					-- sweepA: server node falloff is 1-0.5t for every tool;
+					-- old contact edge (1.0 to .78r) flipped pixels ~1.6x
+					-- before nodes counted. Crisp line comes from mask edge.
+					local falloff = 1 - 0.5 * t
 					local p = power * falloff
 					if spot and toolId == "dry" then p *= 0.45 end
 					rec.prog[idx] = (rec.prog[idx] or 0) + p
@@ -2026,13 +2025,4 @@ connect(UserInputService, "InputBegan", function(input, processed)
 		if toolId then selectTool(toolId) end
 	end
 end)
-connect(UserInputService, "InputChanged", function(input)
-	if PANELSAFE and PANELSAFE.open() then return end
-	if isDriving() or isRiding() then return end
-	if input.UserInputType == Enum.UserInputType.MouseWheel then
-		local idx = 1
-		for i, id in ipairs(TOOL_ORDER) do if id == currentTool then idx = i end end
-		idx = idx + (input.Position.Z > 0 and -1 or 1)
-		if idx > #TOOL_ORDER then idx = 1 end
-		if idx < 1 then idx = #TOOL_ORDER end
-		selectT
+connect(UserInputService, "Input
