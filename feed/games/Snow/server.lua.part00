@@ -95,13 +95,13 @@ local SHOVEL = {
 local BOOTS = { -- load slow-down relief + snow speed
 	[0] = { relief = 0, name = "Sneakers" },
 	{ relief = 0.35, name = "Insulated Boots", price = 350 },
-	{ relief = 0.6,  name = "Arctic Boots", price = 1100 },
+	{ relief = 0.6,  name = "Arctic Boots", price = 1050 },
 	{ relief = 0.82, name = "Expedition Boots", price = 2800 },
 }
 local GLOVES = { -- scoop dps + chip crit window
 	[0] = { dps = 1.0, crit = 0.16, name = "Thin Gloves" },
 	{ dps = 1.15, crit = 0.22, name = "Work Gloves", price = 300 },
-	{ dps = 1.32, crit = 0.3,  name = "Heated Gloves", price = 1000 },
+	{ dps = 1.32, crit = 0.3,  name = "Heated Gloves", price = 900 },
 }
 local ONE_TIME = {
 	salt = { price = 900, name = "Salt Spreader" },
@@ -109,6 +109,51 @@ local ONE_TIME = {
 	blower = { price = 6500, name = "Snowblower" },
 	blower2 = { price = 9000, name = "Two-Stage Blower" },
 }
+-- CREW (real, persisted): stats/wages match the WORKERS cards.
+-- Wage is charged ONLY on a finished job, only for crew who actually
+-- cleared nodes on it: QUICK = asking wage, BIG = wage x6 (long job),
+-- total capped at 35% of the owner's share so wages can never
+-- softlock/negative a payday. Hiring/firing/assigning is free.
+CONFIG.WorkerCap = 3
+CONFIG.WorkerRoles = { "Shoveler", "Salter", "Blower", "Plow Hand" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Alex R.", speed = 2, skill = 2, stamina = 4, wage = 40, role = "Shoveler" },
+	{ id = 2, name = "Jordan M.", speed = 2, skill = 3, stamina = 4, wage = 45, role = "Salter" },
+	{ id = 3, name = "Sam K.", speed = 3, skill = 4, stamina = 2, wage = 45, role = "Blower" },
+	{ id = 4, name = "Riley T.", speed = 3, skill = 5, stamina = 2, wage = 50, role = "Plow Hand" },
+	{ id = 5, name = "Casey L.", speed = 4, skill = 2, stamina = 5, wage = 55, role = "Shoveler" },
+	{ id = 6, name = "Jamie P.", speed = 5, skill = 3, stamina = 3, wage = 55, role = "Salter" },
+	{ id = 7, name = "Taylor W.", speed = 5, skill = 4, stamina = 3, wage = 60, role = "Blower" },
+	{ id = 8, name = "Morgan D.", speed = 2, skill = 2, stamina = 2, wage = 30, role = "Plow Hand" },
+}
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local role = def.role
+			for _, r in ipairs(CONFIG.WorkerRoles) do if e.role == r then role = r end end
+			out[#out + 1] = { id = id, role = role }
+		end
+	end
+	return out
+end
+function CONFIG.crewWageDue(d, job, ownerShare)
+	local cleared = (job and job.workerCleared) or {}
+	local mult = (job and job.def and job.def.tier == "big") and 6 or 1
+	local due, names = 0, {}
+	for _, e in ipairs(d.crew or {}) do
+		local def = CONFIG.WorkerDefs[e.id]
+		if def and (cleared[e.id] or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
 local function xpForNext(level) return 45 + (level - 1) * 28 end
 -- Wave3 save-fuzz guard: NaN/inf/huge/wrong-type -> default, else clamped.
 -- (math.max(0, NaN) is NaN in Luau; NaN coins made every price check pass.)
@@ -161,7 +206,7 @@ for _, name in ipairs({ "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim",
 	"SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob",
 	"StateUpdate", "Toast", "SnowInit", "SnowStroke", "SnowClear", "WorkFX",
 	"OpenPanel", "SetSoundPrefs", "DriveInput", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
-	"SnowStrokeBatch" }) do
+	"SnowStrokeBatch", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -2068,48 +2113,4 @@ local function makeHouse(parent, cx, cz, opts)
 			local line = box(m, cx, roofY + roofH * (1 - lt * 0.92) + 0.28,
 				cz + sgn * (1.5 + lt * (d / 2 + 1.6)), w + 4.2, 0.16, 0.5,
 				Color3.new(roofC.R * 0.55, roofC.G * 0.55, roofC.B * 0.55),
-				Enum.Material.Slate, 0, { name = "Wave5ShingleLine", query = false })
-			line.CFrame = line.CFrame * CFrame.Angles(sgn * slope * 0.92, 0, 0)
-		end
-		box(m, cx, roofY - 0.35, cz + sgn * (d / 2 + 2.45), w + 4.7, 0.7, 0.35,
-			Color3.fromRGB(238, 236, 228), Enum.Material.Wood, 0,
-			{ name = "Wave5Fascia", query = false })
-		box(m, cx, roofY + 0.15, cz + sgn * (d / 2 + 2.3), w + 4.6, 0.55, 0.8,
-			Color3.fromRGB(210, 212, 214), Enum.Material.Metal, 0, { name = "Gutter" })
-		blob(m, cx, roofY + 0.55, cz + sgn * (d / 2 + 2.3), w + 4.2, 0.6, 1.1,
-			SNOW_C, SNOW_MAT, { query = false, name = "GutterSnow" })
-		icicles(m, cx - w / 2 - 1.6, roofY - 0.1, cz + sgn * (d / 2 + 2.6),
-			cx + w / 2 + 1.6, cz + sgn * (d / 2 + 2.6), (opts.seed or 7) + 47 + sgn)
-		for _, sx in ipairs({ -1, 1 }) do
-			box(m, cx + sx * (w / 2 + 1.7), roofY / 2, cz + sgn * (d / 2 + 2.3),
-				0.45, roofY, 0.45, Color3.fromRGB(200, 202, 205),
-				Enum.Material.Metal, 0, { name = "Downspout" })
-		end
-	end
-	blob(m, cx, roofY + roofH + 0.5, cz, w + 3.6, 1.3, 3.4, SNOW_C, SNOW_MAT,
-		{ query = false, name = "RidgeSnow" })
-	-- gable triangles (wedges rotated) + round attic window
-	for _, sx in ipairs({ -1, 1 }) do
-		P(m, Vector3.new(d - 1, roofH, 1.1),
-			CFrame.new(cx + sx * (w / 2 - 0.55), roofY + roofH / 2, cz)
-				* CFrame.Angles(0, sx > 0 and math.pi / 2 or -math.pi / 2, 0),
-			wall, Enum.Material.WoodPlanks, { wedge = true, name = "Gable" })
-	end
-	-- chimney + smoke puffs (static soft blobs; client animates breath/fog)
-	local chX, chZ = cx + w * 0.3, cz - d * 0.18
-	box(m, chX, roofY + roofH - 1, chZ, 3.4, 10, 3.4,
-		Color3.fromRGB(138, 82, 70), Enum.Material.Brick, 0,
-		{ collide = true, name = "Chimney" })
-	blob(m, chX, roofY + roofH + 4.2, chZ, 3.9, 0.8, 3.9, SNOW_C, SNOW_MAT,
-		{ query = false, name = "ChimneySnow" })
-	for i = 1, 4 do
-		blob(m, chX + i * 1.5, roofY + roofH + 5.6 + i * 1.9, chZ - i * 0.7,
-			1.6 + i * 0.9, 1.2 + i * 0.6, 1.6 + i * 0.9,
-			Color3.fromRGB(228, 233, 240), Enum.Material.SmoothPlastic,
-			{ transp = 0.45 + i * 0.11, query = false, shadow = false, name = "SmokePuff" })
-	end
-	-- garage wing
-	if opts.garage and opts.garage ~= 0 then
-		local gx = cx + opts.garage * (w / 2 + 13)
-		local gw, gd, gh = 26, 30, 11
-		box(m, gx, 0.8, cz + 2, gw + 1.4, 1.6, gd + 1.4
+				Enum.Material.Slate, 0, { name = "Wave5ShingleLine", query = fal

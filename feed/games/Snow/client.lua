@@ -62,7 +62,7 @@ for _, name in ipairs({ "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim",
 	"SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob",
 	"StateUpdate", "Toast", "SnowInit", "SnowStroke", "SnowClear", "WorkFX",
 	"OpenPanel", "SetSoundPrefs", "DriveInput", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
-	"SnowStrokeBatch" }) do
+	"SnowStrokeBatch", "WorkerAction" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 
@@ -3597,13 +3597,13 @@ end)()
 		return rows
 	end
 	-- hiring board: named candidates, stars/speed/skill/stamina/wage,
-	-- HIRE / FIRE / ASSIGN in every game. Soap hires/fires go through the
-	-- real server remote (cost + auto rate); jobs games spawn a client
-	-- helper who follows you in their assigned role (session crew board,
-	-- no server economy change -- wage is their per-job asking rate).
+	-- HIRE / FIRE / ASSIGN. REAL server crew: hires persist in the
+	-- DataStore, server models shovel at your job site, wage is paid
+	-- at job finish only for crew who cleared snow (QUICK = wage,
+	-- BIG = wage x6, total capped 35% of your share).
 	local CANDIDATES = { "Alex R.", "Jordan M.", "Sam K.", "Riley T.",
 		"Casey L.", "Jamie P.", "Taylor W.", "Morgan D." }
-	local hired = {} -- name -> { role=, model= }
+	local hired = {} -- legacy name map, rebuilt from server state in crewRows()
 	local function candStats(i)
 		local h = (i * 37 + CFG.npcSeed * 11) % 97
 		local speed = 2 + (h % 4)
@@ -3618,8 +3618,15 @@ end)()
 		local wage = soapSlot and (WORKER_COST[soapSlot] or 0) or (speed + skill + stamina) * 5
 		local role = (hired[name] and hired[name].role) or roleOf[name]
 			or CFG.roles[(i - 1) % #CFG.roles + 1]
+		local srv = (not soapSlot) and state and state.workerDefs and state.workerDefs[i]
+		if srv then -- server is truth: stats, wage, hired, assigned role
+			name, speed, skill, stamina = srv.name or name, srv.speed or speed,
+				srv.skill or skill, srv.stamina or stamina
+			wage, role, isHired = srv.wage or wage, srv.role or role, srv.hired == true
+			starsN = clamp(math.floor((speed + skill + stamina) / 3 + 0.5), 1, 5)
+		end
 		local lvl = state and tonumber(state.level) or 1
-		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
+		return { name = name, id = i, seed = i * 7 + 3, worker = true, hired = isHired,
 			soapSlot = soapSlot, wage = wage,
 			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
 				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
@@ -3631,7 +3638,7 @@ end)()
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Session helper: follows you and shovels alongside (visual crew, no wage charged yet). Wage shown is their asking rate.",
+				or string.format("Real crew: saved to your account, shovels at your job site as %s. Wage $%d/QUICK, $%d/BIG, paid at finish only if they cleared snow (crew total capped at 35%% of your pay). ASSIGN cycles role: Shoveler/Salter (ice)/Blower (wide)/Plow Hand (ridge+deep). They rest on stamina and stop at 92%% so you land the finish.", role, wage, wage * 6),
 			role = role }
 	end
 	local function crewRows()
@@ -3642,45 +3649,19 @@ end)()
 			for i = 1, 5 do rows[#rows + 1] = workerRow(i, i <= n, i) end
 			return rows
 		end
+		hired = {}
 		local hiredCount = 0
-		for _ in pairs(hired) do hiredCount += 1 end
+		if state and state.workerDefs then
+			for _, def in ipairs(state.workerDefs) do
+				if def.hired then hired[def.name] = { role = def.role }; hiredCount += 1 end
+			end
+		end
 		for i = 1, #CANDIDATES do
-			local isH = hired[CANDIDATES[i]] ~= nil
+			local srv = state and state.workerDefs and state.workerDefs[i]
+			local isH = srv and srv.hired == true
 			if isH or hiredCount < 3 then rows[#rows + 1] = workerRow(i, isH, nil) end
 		end
 		return rows
-	end
-	local function spawnHelper(row)
-		local model = mk("Model", { Name = "CrewHelper_" .. row.name }, workspace)
-		local shirt = ACCENT
-		local function limb(sx, sy, sz, ox, oy, oz, c)
-			return mk("Part", { Size = Vector3.new(sx, sy, sz), Color = c,
-				Material = Enum.Material.SmoothPlastic, Anchored = true,
-				CanCollide = false, CanQuery = false, CanTouch = false,
-				CFrame = CFrame.new(ox, oy, oz) }, model)
-		end
-		local parts = {
-			legL = limb(0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			legR = limb(0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			torso = limb(1.5, 1.5, 0.8, 0, 2.15, 0, shirt),
-			armL = limb(0.45, 1.35, 0.45, -1.0, 2.1, 0, shirt),
-			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
-			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
-			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
-			-- crewB verb tool: modelled shovel (handle, grip, blade, snow)
-			toolHandle = limb(0.16, 0.16, 2.6, 1.0, 1.7, -1.1, Color3.fromRGB(150, 104, 58)),
-			toolGrip = limb(0.55, 0.16, 0.16, 1.0, 2.15, 0.15, Color3.fromRGB(40, 44, 52)),
-			toolBlade = limb(1.05, 0.14, 0.95, 1.0, 1.05, -2.55, Color3.fromRGB(232, 96, 40)),
-			toolSnow = limb(0.8, 0.4, 0.7, 1.0, 1.3, -2.55, Color3.fromRGB(250, 252, 255)),
-		}
-		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
-			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
-		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
-			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(38, 48, 92),
-			BackgroundTransparency = 0.15, Font = Enum.Font.GothamBlack, TextSize = 15,
-			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
-		corner(tag, 10); stroke(tag, INK, 2)
-		return { model = model, parts = parts, tag = tag, phase = math.random() * 6 }
 	end
 	local function statRows()
 		local rows = {}
@@ -3759,19 +3740,9 @@ end)()
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			local cur = (hired[row.name] and hired[row.name].role) or roleOf[row.name] or row.role
-			local idx = 1
-			for i, r in ipairs(CFG.roles) do if r == cur then idx = i end end
-			local newRole = CFG.roles[idx % #CFG.roles + 1]
-			roleOf[row.name] = newRole
-			row.role = newRole
-			if hired[row.name] then
-				hired[row.name].role = newRole
-				if hired[row.name].helper then
-					hired[row.name].helper.tag.Text = row.name .. "\n" .. newRole
-				end
-			end
-			objSub.Text = row.name .. " → " .. newRole
+			if R.WorkerAction then R.WorkerAction:FireServer("assign", row.id) end
+			objSub.Text = row.hired and (row.name .. " role cycling - server confirms")
+				or ("Hire " .. row.name .. " first, then ASSIGN")
 			return
 		end
 		if row.worker then
@@ -3780,21 +3751,12 @@ end)()
 				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…")
 				return
 			end
-			if row.hired then
-				local h = hired[row.name]
-				if h and h.helper then h.helper.model:Destroy() end
-				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew board"
-			else
-				local count = 0
-				for _ in pairs(hired) do count += 1 end
-				if count >= 3 then
-					objSub.Text = "Crew full (3) — fire someone first"
-					return
-				end
-				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
-				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"
+			if R.WorkerAction then
+				R.WorkerAction:FireServer(row.hired and "fire" or "hire", row.id)
 			end
+			objSub.Text = row.hired and ("Firing " .. row.name .. " - server confirms")
+				or ("Hiring " .. row.name .. " (" .. row.role .. ", $" .. row.wage
+					.. "/QUICK, $" .. (row.wage * 6) .. "/BIG at finish)")
 			return
 		end
 		trackedName = row.name
@@ -4141,40 +4103,7 @@ end)()
 				end
 			end
 		end
-		-- hired helpers follow in formation (role = slot), bobbing walk
-		if hrp then
-			local slot = 0
-			for _, h in pairs(hired) do
-				slot += 1
-				if h.helper then
-					local side = (slot - 2) * 3.4
-					local back = 4.5 + (slot % 2) * 1.6
-					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
-					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					-- crewB verb cycle: scoop down-forward, lift, toss-side
-					local cyc = (os.clock() * 0.6 + h.helper.phase) % 1
-					local scoop = cyc < 0.5 and math.sin(cyc / 0.5 * math.pi) or 0
-					local toss = cyc >= 0.5 and math.sin((cyc - 0.5) / 0.5 * math.pi) or 0
-					for pname, part in pairs(h.helper.parts) do
-						local off = part:GetAttribute("off")
-						if not off then
-							off = part.Position
-							part:SetAttribute("off", off)
-						end
-						local o = off
-						if pname == "armR" or pname == "armL" or string.sub(pname, 1, 4) == "tool" then
-							o = off + Vector3.new(-toss * 0.7, -scoop * 0.55 + toss * 0.65, -scoop * 0.8)
-						elseif pname == "torso" or pname == "head" or pname == "cap" then
-							o = off + Vector3.new(0, -scoop * 0.18, -scoop * 0.22)
-						end
-						part.CFrame = face * CFrame.new(o)
-						if pname == "toolSnow" then part.Transparency = toss > 0.55 and 1 or 0 end
-					end
-				end
-			end
-		end
+		-- crew models are server-owned (visible scoop-lift-toss at site)
 		-- proximity talk (hold E)
 		nearNpc = nil
 		if hrp then

@@ -1,4 +1,48 @@
-,
+se })
+			line.CFrame = line.CFrame * CFrame.Angles(sgn * slope * 0.92, 0, 0)
+		end
+		box(m, cx, roofY - 0.35, cz + sgn * (d / 2 + 2.45), w + 4.7, 0.7, 0.35,
+			Color3.fromRGB(238, 236, 228), Enum.Material.Wood, 0,
+			{ name = "Wave5Fascia", query = false })
+		box(m, cx, roofY + 0.15, cz + sgn * (d / 2 + 2.3), w + 4.6, 0.55, 0.8,
+			Color3.fromRGB(210, 212, 214), Enum.Material.Metal, 0, { name = "Gutter" })
+		blob(m, cx, roofY + 0.55, cz + sgn * (d / 2 + 2.3), w + 4.2, 0.6, 1.1,
+			SNOW_C, SNOW_MAT, { query = false, name = "GutterSnow" })
+		icicles(m, cx - w / 2 - 1.6, roofY - 0.1, cz + sgn * (d / 2 + 2.6),
+			cx + w / 2 + 1.6, cz + sgn * (d / 2 + 2.6), (opts.seed or 7) + 47 + sgn)
+		for _, sx in ipairs({ -1, 1 }) do
+			box(m, cx + sx * (w / 2 + 1.7), roofY / 2, cz + sgn * (d / 2 + 2.3),
+				0.45, roofY, 0.45, Color3.fromRGB(200, 202, 205),
+				Enum.Material.Metal, 0, { name = "Downspout" })
+		end
+	end
+	blob(m, cx, roofY + roofH + 0.5, cz, w + 3.6, 1.3, 3.4, SNOW_C, SNOW_MAT,
+		{ query = false, name = "RidgeSnow" })
+	-- gable triangles (wedges rotated) + round attic window
+	for _, sx in ipairs({ -1, 1 }) do
+		P(m, Vector3.new(d - 1, roofH, 1.1),
+			CFrame.new(cx + sx * (w / 2 - 0.55), roofY + roofH / 2, cz)
+				* CFrame.Angles(0, sx > 0 and math.pi / 2 or -math.pi / 2, 0),
+			wall, Enum.Material.WoodPlanks, { wedge = true, name = "Gable" })
+	end
+	-- chimney + smoke puffs (static soft blobs; client animates breath/fog)
+	local chX, chZ = cx + w * 0.3, cz - d * 0.18
+	box(m, chX, roofY + roofH - 1, chZ, 3.4, 10, 3.4,
+		Color3.fromRGB(138, 82, 70), Enum.Material.Brick, 0,
+		{ collide = true, name = "Chimney" })
+	blob(m, chX, roofY + roofH + 4.2, chZ, 3.9, 0.8, 3.9, SNOW_C, SNOW_MAT,
+		{ query = false, name = "ChimneySnow" })
+	for i = 1, 4 do
+		blob(m, chX + i * 1.5, roofY + roofH + 5.6 + i * 1.9, chZ - i * 0.7,
+			1.6 + i * 0.9, 1.2 + i * 0.6, 1.6 + i * 0.9,
+			Color3.fromRGB(228, 233, 240), Enum.Material.SmoothPlastic,
+			{ transp = 0.45 + i * 0.11, query = false, shadow = false, name = "SmokePuff" })
+	end
+	-- garage wing
+	if opts.garage and opts.garage ~= 0 then
+		local gx = cx + opts.garage * (w / 2 + 13)
+		local gw, gd, gh = 26, 30, 11
+		box(m, gx, 0.8, cz + 2, gw + 1.4, 1.6, gd + 1.4,
 			Color3.fromRGB(118, 116, 112), Enum.Material.Concrete, 0,
 			{ collide = true, name = "GarageFoundation" })
 		box(m, gx, 1.6 + gh / 2, cz + 2 - gd / 2 + 0.6, gw, gh, 1.2, wall,
@@ -1729,41 +1773,4 @@ local function buildHub()
 	for _, wx in ipairs({ -4.4, 4.4 }) do
 		for _, wz in ipairs({ -10, 6.5 }) do
 			local p = (tbase * CFrame.new(wx, 1.9, wz)).Position
-			local wheel = box(truck, p.X, p.Y, p.Z, 1.4, 3.8, 3.8,
-				Color3.fromRGB(24, 24, 26), Enum.Material.Rubber, tyaw,
-				{ shape = Enum.PartType.Cylinder, name = "TruckWheel" })
-		end
-	end
-	-- round 5 detail iter 1: plow read as a plain orange block.
-	-- Blade cutting edge + wear strip, hydraulic arms, salt spinner,
-	-- mirrors/exhaust/mudflaps, cab seats+wheel, side chevrons.
-	TP(0, 0.55, -16.9, 15.2, 0.7, 0.9, Color3.fromRGB(52, 56, 62),
-		Enum.Material.Metal, { collide = true, name = "BladeEdge" })
-	for _, sx in ipairs({ -3.4, 3.4 }) do
-		TP(sx, 2.6, -14.6, 0.55, 0.55, 4.6, Color3.fromRGB(70, 76, 84),
-			Enum.Material.Metal, { name = "HydraulicArm", query = false })
-		TP(sx * 1.42, 6.6, -13.4, 0.35, 1.7, 1.1, Color3.fromRGB(30, 32, 36),
-			Enum.Material.SmoothPlastic, { name = "TruckMirror", query = false })
-		TP(sx * 1.32, 1.3, 8.6, 1.6, 2.4, 0.25, Color3.fromRGB(24, 24, 26),
-			Enum.Material.Rubber, { name = "Mudflap", query = false })
-		TP(sx * 1.02, 4.1, 9.6, 2.2, 0.8, 0.3, Color3.fromRGB(240, 170, 40),
-			Enum.Material.Metal, { name = "RearChevron", query = false })
-	end
-	TP(0, 1.6, 10.2, 2.4, 1.2, 1.2, Color3.fromRGB(90, 96, 104),
-		Enum.Material.Metal, { name = "SaltSpinner", shape = Enum.PartType.Cylinder, query = false })
-	TP(4.9, 6.4, -6.2, 0.5, 5.4, 0.5, Color3.fromRGB(60, 64, 70),
-		Enum.Material.Metal, { name = "ExhaustStack", shape = Enum.PartType.Cylinder, query = false })
-	for _, sx in ipairs({ -2.1, 2.1 }) do
-		TP(sx, 4.4, -9.6, 2.6, 1.0, 2.4, Color3.fromRGB(44, 48, 58),
-			Enum.Material.Fabric, { name = "CabSeat", query = false })
-		TP(sx, 6.0, -8.6, 2.6, 2.6, 0.7, Color3.fromRGB(44, 48, 58),
-			Enum.Material.Fabric, { name = "CabSeatBack", query = false })
-	end
-	TP(-2.1, 5.9, -11.6, 1.9, 1.9, 0.35, Color3.fromRGB(28, 30, 34),
-		Enum.Material.SmoothPlastic, { name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
-	-- ROUND 6 detail wave 1: cab interior + livery (render critique:
-	-- plow read as orange block with seats; driver/passenger eye now
-	-- gets dash/gauges/radio/mats/belts, sides get stripe+ribs).
-	TP(0, 5.55, -12.1, 7.6, 1.1, 1.5, Color3.fromRGB(38, 42, 50),
-		Enum.Material.SmoothPlastic, { name = "DashBoard", query = false })
-	for i, gx in ipairs({ -2.9, -2.1, -1.3 }
+			local wheel = box(truck, p.X, p.

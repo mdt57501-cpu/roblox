@@ -1,4 +1,41 @@
-) do
+Y, p.Z, 1.4, 3.8, 3.8,
+				Color3.fromRGB(24, 24, 26), Enum.Material.Rubber, tyaw,
+				{ shape = Enum.PartType.Cylinder, name = "TruckWheel" })
+		end
+	end
+	-- round 5 detail iter 1: plow read as a plain orange block.
+	-- Blade cutting edge + wear strip, hydraulic arms, salt spinner,
+	-- mirrors/exhaust/mudflaps, cab seats+wheel, side chevrons.
+	TP(0, 0.55, -16.9, 15.2, 0.7, 0.9, Color3.fromRGB(52, 56, 62),
+		Enum.Material.Metal, { collide = true, name = "BladeEdge" })
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		TP(sx, 2.6, -14.6, 0.55, 0.55, 4.6, Color3.fromRGB(70, 76, 84),
+			Enum.Material.Metal, { name = "HydraulicArm", query = false })
+		TP(sx * 1.42, 6.6, -13.4, 0.35, 1.7, 1.1, Color3.fromRGB(30, 32, 36),
+			Enum.Material.SmoothPlastic, { name = "TruckMirror", query = false })
+		TP(sx * 1.32, 1.3, 8.6, 1.6, 2.4, 0.25, Color3.fromRGB(24, 24, 26),
+			Enum.Material.Rubber, { name = "Mudflap", query = false })
+		TP(sx * 1.02, 4.1, 9.6, 2.2, 0.8, 0.3, Color3.fromRGB(240, 170, 40),
+			Enum.Material.Metal, { name = "RearChevron", query = false })
+	end
+	TP(0, 1.6, 10.2, 2.4, 1.2, 1.2, Color3.fromRGB(90, 96, 104),
+		Enum.Material.Metal, { name = "SaltSpinner", shape = Enum.PartType.Cylinder, query = false })
+	TP(4.9, 6.4, -6.2, 0.5, 5.4, 0.5, Color3.fromRGB(60, 64, 70),
+		Enum.Material.Metal, { name = "ExhaustStack", shape = Enum.PartType.Cylinder, query = false })
+	for _, sx in ipairs({ -2.1, 2.1 }) do
+		TP(sx, 4.4, -9.6, 2.6, 1.0, 2.4, Color3.fromRGB(44, 48, 58),
+			Enum.Material.Fabric, { name = "CabSeat", query = false })
+		TP(sx, 6.0, -8.6, 2.6, 2.6, 0.7, Color3.fromRGB(44, 48, 58),
+			Enum.Material.Fabric, { name = "CabSeatBack", query = false })
+	end
+	TP(-2.1, 5.9, -11.6, 1.9, 1.9, 0.35, Color3.fromRGB(28, 30, 34),
+		Enum.Material.SmoothPlastic, { name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
+	-- ROUND 6 detail wave 1: cab interior + livery (render critique:
+	-- plow read as orange block with seats; driver/passenger eye now
+	-- gets dash/gauges/radio/mats/belts, sides get stripe+ribs).
+	TP(0, 5.55, -12.1, 7.6, 1.1, 1.5, Color3.fromRGB(38, 42, 50),
+		Enum.Material.SmoothPlastic, { name = "DashBoard", query = false })
+	for i, gx in ipairs({ -2.9, -2.1, -1.3 }) do
 		TP(gx, 5.95, -11.32, 0.62, 0.62, 0.14,
 			i == 2 and Color3.fromRGB(255, 190, 90) or Color3.fromRGB(170, 220, 255),
 			Enum.Material.Neon, { name = "DashGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
@@ -1413,6 +1450,7 @@ local function defaultData()
 		prestige = 0, prestigeBase = 0,
 		contractDay = 0, contractDaily = 0, contractDailyClaimed = false,
 		contractWeek = 0, contractWeekly = 0, contractWeeklyClaimed = false,
+		crew = {}, -- persisted hires {id, role}, cap CONFIG.WorkerCap
 		lastScoop = 0, lastChip = 0, lastSave = 0, lastToast = {},
 		loaded = false, sessionLock = nil,
 	}
@@ -1507,6 +1545,19 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		a11y = R8.cleanA11y(nil, d.a11y),
 		-- dump zones in world coords: client landing-ring colour
+		crew = d.crew or {},
+		workerDefs = (function()
+			local hiredRole = {}
+			for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
+			local out = {}
+			for _, def in ipairs(CONFIG.WorkerDefs) do
+				out[#out + 1] = { id = def.id, name = def.name, speed = def.speed,
+					skill = def.skill, stamina = def.stamina, wage = def.wage,
+					role = hiredRole[def.id] or def.role, hired = hiredRole[def.id] ~= nil,
+					clearedThisJob = (d.job and d.job.workerCleared and d.job.workerCleared[def.id]) or 0 }
+			end
+			return out
+		end)(),
 		dumps = (function()
 			if not d.job then return nil end
 			local out = {}
@@ -1594,6 +1645,7 @@ local function serialize(d, releasing)
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		a11y = R8.cleanA11y(nil, d.a11y),
 		savedJob = saved,
+		crew = CONFIG.cleanCrew(d.crew),
 		prestige = d.prestige or 0, prestigeBase = d.prestigeBase or 0,
 		contractDay = d.contractDay or 0, contractDaily = d.contractDaily or 0,
 		contractDailyClaimed = d.contractDailyClaimed == true,
@@ -1685,6 +1737,7 @@ local function loadData(player)
 		d.contractWeek = math.floor(finiteNum(data.contractWeek, 0, 0, 20000))
 		d.contractWeekly = math.floor(finiteNum(data.contractWeekly, 0, 0, 1000))
 		d.contractWeeklyClaimed = data.contractWeeklyClaimed == true
+		d.crew = CONFIG.cleanCrew(data.crew)
 	end
 	d.sessionLock = tostring(os.time()) .. "_" .. player.UserId
 	d.loaded = true
@@ -1952,77 +2005,4 @@ local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 		LP(0, 3.85, -0.95, 1.55, 2.15, 0.75, accent,
 			Enum.Material.Fabric, nil, "Backpack")
 		LP(0, 4.55, -1.36, 1.2, 0.7, 0.14,
-			Color3.fromRGB(240, 238, 232), Enum.Material.Fabric, nil, "PackFlap")
-	end
-	local held = nil
-	if name == "CocoaFan" or name == "Shopkeeper" then
-		held = LP(1.35, 2.05, 0.55, 0.62, 0.72, 0.62,
-			Color3.fromRGB(196, 60, 52), Enum.Material.SmoothPlastic,
-			Enum.PartType.Cylinder, "HeldMug")
-	elseif name == "DogWalker" then
-		held = LP(-1.35, 2.1, 0.5, 0.55, 1.0, 0.14,
-			Color3.fromRGB(28, 30, 36), Enum.Material.Glass, nil, "HeldPhone")
-	end
-	local legs = {}
-	for _, child in ipairs(m:GetChildren()) do
-		if child.Name == "Leg" or child.Name == "Boot" then
-			legs[#legs + 1] = { part = child, base = child.CFrame }
-		end
-	end
-	-- speech bubble (homeowner reactions / hub flavour), text set by loop
-	local bubble = Instance.new("BillboardGui")
-	bubble.Name = "NpcBubble"
-	bubble.Size = UDim2.new(0, 190, 0, 44)
-	bubble.StudsOffset = Vector3.new(0, 3.4, 0)
-	bubble.AlwaysOnTop = false
-	bubble.MaxDistance = 45
-	bubble.Adornee = head
-	bubble.Parent = head
-	local bubbleLabel = Instance.new("TextLabel")
-	bubbleLabel.Size = UDim2.new(1, 0, 1, 0)
-	bubbleLabel.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
-	bubbleLabel.BackgroundTransparency = 0.12
-	bubbleLabel.TextColor3 = Color3.fromRGB(30, 44, 62)
-	bubbleLabel.Font = Enum.Font.GothamBold
-	bubbleLabel.TextSize = 15
-	bubbleLabel.TextWrapped = true
-	bubbleLabel.Text = ""
-	bubbleLabel.Parent = bubble
-	local npc = { model = m, base = base, head = head, headBase = head.CFrame,
-		headGroup = headGroup, arms = arms, legs = legs, siteJob = siteJob,
-		phase = r:NextNumber() * 10, x = x + OFF.x, z = z + OFF.z,
-		name = name, bubble = bubble, bubbleLabel = bubbleLabel,
-		root = CFrame.new(OFF.x, 0, OFF.z) * base, scale = sc }
-	npc.allParts = {}
-	for _, child in ipairs(m:GetChildren()) do
-		if child:IsA("BasePart") then
-			npc.allParts[#npc.allParts + 1] =
-				{ part = child, localCF = npc.root:Inverse() * child.CFrame }
-		end
-	end
-	npcs[#npcs + 1] = npc
-	return npc
-end
--- hub cast
-makePerson("Shopkeeper", 14, -112, 0, COATS[2], 11001) -- inside, behind counter
-makePerson("PlowDriver", 68, -44, 130, COATS[4], 11002)
-makePerson("SkaterKid", -170, -104, 40, COATS[1], 11003)
-local dogWalkerNpc = makePerson("DogWalker", -86, 30, -70, COATS[3], 11004)
-makePerson("CocoaFan", -40, 36, -140, COATS[5], 11005) -- by sleds/fort: pair-chatters with SledKid
-local kidNpc = makePerson("SledKid", -52, 22, 40, COATS[1], 11006)
--- walkers ping-pong a sidewalk stretch (hub life, perf-capped cast)
-if dogWalkerNpc then
-	dogWalkerNpc.walk = { ax = -96, az = 30, bx = -96, bz = -88,
-		speed = 4.6, t = 0.25, dir = 1 }
-end
-if kidNpc then
-	kidNpc.walk = { ax = -62, az = 24, bx = -30, bz = 44,
-		speed = 6.4, t = 0.1, dir = 1 }
-end
-spawnSiteHomeowner = function(job)
-	-- homeowner watches from the porch/entry, bundled up
-	local prevWorld = world
-	world = job.folder
-	setOff(job.center.X, job.center.Z)
-	local entryLocal = job.entry - job.center
-	makePerson("Hom
+			Color

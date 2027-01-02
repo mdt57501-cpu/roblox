@@ -95,13 +95,13 @@ local SHOVEL = {
 local BOOTS = { -- load slow-down relief + snow speed
 	[0] = { relief = 0, name = "Sneakers" },
 	{ relief = 0.35, name = "Insulated Boots", price = 350 },
-	{ relief = 0.6,  name = "Arctic Boots", price = 1100 },
+	{ relief = 0.6,  name = "Arctic Boots", price = 1050 },
 	{ relief = 0.82, name = "Expedition Boots", price = 2800 },
 }
 local GLOVES = { -- scoop dps + chip crit window
 	[0] = { dps = 1.0, crit = 0.16, name = "Thin Gloves" },
 	{ dps = 1.15, crit = 0.22, name = "Work Gloves", price = 300 },
-	{ dps = 1.32, crit = 0.3,  name = "Heated Gloves", price = 1000 },
+	{ dps = 1.32, crit = 0.3,  name = "Heated Gloves", price = 900 },
 }
 local ONE_TIME = {
 	salt = { price = 900, name = "Salt Spreader" },
@@ -109,6 +109,51 @@ local ONE_TIME = {
 	blower = { price = 6500, name = "Snowblower" },
 	blower2 = { price = 9000, name = "Two-Stage Blower" },
 }
+-- CREW (real, persisted): stats/wages match the WORKERS cards.
+-- Wage is charged ONLY on a finished job, only for crew who actually
+-- cleared nodes on it: QUICK = asking wage, BIG = wage x6 (long job),
+-- total capped at 35% of the owner's share so wages can never
+-- softlock/negative a payday. Hiring/firing/assigning is free.
+CONFIG.WorkerCap = 3
+CONFIG.WorkerRoles = { "Shoveler", "Salter", "Blower", "Plow Hand" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Alex R.", speed = 2, skill = 2, stamina = 4, wage = 40, role = "Shoveler" },
+	{ id = 2, name = "Jordan M.", speed = 2, skill = 3, stamina = 4, wage = 45, role = "Salter" },
+	{ id = 3, name = "Sam K.", speed = 3, skill = 4, stamina = 2, wage = 45, role = "Blower" },
+	{ id = 4, name = "Riley T.", speed = 3, skill = 5, stamina = 2, wage = 50, role = "Plow Hand" },
+	{ id = 5, name = "Casey L.", speed = 4, skill = 2, stamina = 5, wage = 55, role = "Shoveler" },
+	{ id = 6, name = "Jamie P.", speed = 5, skill = 3, stamina = 3, wage = 55, role = "Salter" },
+	{ id = 7, name = "Taylor W.", speed = 5, skill = 4, stamina = 3, wage = 60, role = "Blower" },
+	{ id = 8, name = "Morgan D.", speed = 2, skill = 2, stamina = 2, wage = 30, role = "Plow Hand" },
+}
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local role = def.role
+			for _, r in ipairs(CONFIG.WorkerRoles) do if e.role == r then role = r end end
+			out[#out + 1] = { id = id, role = role }
+		end
+	end
+	return out
+end
+function CONFIG.crewWageDue(d, job, ownerShare)
+	local cleared = (job and job.workerCleared) or {}
+	local mult = (job and job.def and job.def.tier == "big") and 6 or 1
+	local due, names = 0, {}
+	for _, e in ipairs(d.crew or {}) do
+		local def = CONFIG.WorkerDefs[e.id]
+		if def and (cleared[e.id] or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
 local function xpForNext(level) return 45 + (level - 1) * 28 end
 -- Wave3 save-fuzz guard: NaN/inf/huge/wrong-type -> default, else clamped.
 -- (math.max(0, NaN) is NaN in Luau; NaN coins made every price check pass.)
@@ -161,7 +206,7 @@ for _, name in ipairs({ "ScoopAim", "ThrowSnow", "ChipStrike", "ModeAim",
 	"SetMode", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob",
 	"StateUpdate", "Toast", "SnowInit", "SnowStroke", "SnowClear", "WorkFX",
 	"OpenPanel", "SetSoundPrefs", "DriveInput", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
-	"SnowStrokeBatch" }) do
+	"SnowStrokeBatch", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -5295,6 +5340,7 @@ local function defaultData()
 		prestige = 0, prestigeBase = 0,
 		contractDay = 0, contractDaily = 0, contractDailyClaimed = false,
 		contractWeek = 0, contractWeekly = 0, contractWeeklyClaimed = false,
+		crew = {}, -- persisted hires {id, role}, cap CONFIG.WorkerCap
 		lastScoop = 0, lastChip = 0, lastSave = 0, lastToast = {},
 		loaded = false, sessionLock = nil,
 	}
@@ -5389,6 +5435,19 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		a11y = R8.cleanA11y(nil, d.a11y),
 		-- dump zones in world coords: client landing-ring colour
+		crew = d.crew or {},
+		workerDefs = (function()
+			local hiredRole = {}
+			for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
+			local out = {}
+			for _, def in ipairs(CONFIG.WorkerDefs) do
+				out[#out + 1] = { id = def.id, name = def.name, speed = def.speed,
+					skill = def.skill, stamina = def.stamina, wage = def.wage,
+					role = hiredRole[def.id] or def.role, hired = hiredRole[def.id] ~= nil,
+					clearedThisJob = (d.job and d.job.workerCleared and d.job.workerCleared[def.id]) or 0 }
+			end
+			return out
+		end)(),
 		dumps = (function()
 			if not d.job then return nil end
 			local out = {}
@@ -5476,6 +5535,7 @@ local function serialize(d, releasing)
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		a11y = R8.cleanA11y(nil, d.a11y),
 		savedJob = saved,
+		crew = CONFIG.cleanCrew(d.crew),
 		prestige = d.prestige or 0, prestigeBase = d.prestigeBase or 0,
 		contractDay = d.contractDay or 0, contractDaily = d.contractDaily or 0,
 		contractDailyClaimed = d.contractDailyClaimed == true,
@@ -5567,6 +5627,7 @@ local function loadData(player)
 		d.contractWeek = math.floor(finiteNum(data.contractWeek, 0, 0, 20000))
 		d.contractWeekly = math.floor(finiteNum(data.contractWeekly, 0, 0, 1000))
 		d.contractWeeklyClaimed = data.contractWeeklyClaimed == true
+		d.crew = CONFIG.cleanCrew(data.crew)
 	end
 	d.sessionLock = tostring(os.time()) .. "_" .. player.UserId
 	d.loaded = true
@@ -6155,6 +6216,8 @@ local function finishJob(player)
 	R5.flush(job)
 	d.jobsDone = (d.jobsDone or 0) + 1
 	R6.contractTick(player)
+	local wageDue, wageNames = CONFIG.crewWageDue(d, job, ownerShare)
+	ownerShare -= wageDue
 	d.coins += ownerShare
 	addXP(player, 26 + pct * 0.55)
 	d.job = nil
@@ -6165,12 +6228,14 @@ local function finishJob(player)
 	teleportPlayer(player, HUB_SPAWN, HUB_SPAWN + Vector3.new(0, 0, -10))
 	applyWalkSpeed(player)
 	giveTool(player)
-	toast(player, string.format("Job done: %.0f%% clear. Paid %d coins%s%s%s.",
+	toast(player, string.format("Job done: %.0f%% clear. Paid %d coins%s%s%s%s%s.",
 		pct, ownerShare,
 		tip > 0 and (" (tip " .. tip .. ")") or "",
 		neatBonus > 0 and (" (neat piles +" .. neatBonus .. ")") or "",
 		streakBonus > 0 and (" (neat streaks +" .. streakBonus .. ")") or "",
-		bonus > 0 and (" (extras bonus +" .. bonus .. ")") or ""))
+		bonus > 0 and (" (extras bonus +" .. bonus .. ")") or "",
+		wageDue > 0 and string.format(" Crew wages -%d (%s).", wageDue,
+			table.concat(wageNames, ", ")) or ""))
 	for _, member in ipairs(members) do
 		if member ~= player and playerData[member] then
 			local md = playerData[member]
@@ -6418,6 +6483,255 @@ local function damageNodes(player, job, lx, lz, radius, dps, effByKind, loadGain
 	end
 	return gained
 end
+-- CREW RUNTIME (scoped: chunk local-register budget). Server-owned
+-- models for every hired worker: at the hub they wait by you in
+-- formation; on a job site each walks to its own uncleared snow and
+-- visibly scoop-lift-tosses, really clearing nodes (mask stroke +
+-- percent + saved progress). Roles change what they are good at.
+-- They stop at 92% so the player lands the finish/tip, rest when
+-- stamina runs out, and only work while the owner is on site.
+;(function()
+	local EFF = {
+		Shoveler = { radius = 1.7, eff = { snow = 1, deep = 0.75, ridge = 0.55, ice = 0.25 } },
+		Salter = { radius = 2.0, eff = { snow = 0.55, deep = 0.35, ridge = 0.15, ice = 1.6 } },
+		Blower = { radius = 2.6, eff = { snow = 0.9, deep = 0.7, ridge = 0.3, ice = 0.12 } },
+		["Plow Hand"] = { radius = 1.6, eff = { snow = 0.85, deep = 1.1, ridge = 1.4, ice = 0.5 } },
+	}
+	local COAT = { Color3.fromRGB(232, 96, 40), Color3.fromRGB(40, 170, 200),
+		Color3.fromRGB(120, 200, 70), Color3.fromRGB(240, 190, 50),
+		Color3.fromRGB(190, 90, 220), Color3.fromRGB(240, 90, 120),
+		Color3.fromRGB(70, 110, 240), Color3.fromRGB(90, 200, 170) }
+	local live = {} -- player -> { [id] = worker }
+	local function buildModel(player, entry)
+		local def = CONFIG.WorkerDefs[entry.id]
+		local model = Instance.new("Model")
+		model.Name = "Crew_" .. tostring(player.UserId) .. "_" .. def.id
+		model.Parent = worldRoot
+		local coat = COAT[def.id]
+		local parts = {}
+		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape)
+			local p = Instance.new("Part")
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
+			p.Material = mat or Enum.Material.Fabric
+			if shape then p.Shape = shape end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
+			p.Parent = model; parts[name] = p; return p
+		end
+		limb("legL", 0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("legR", 0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("bootL", 0.62, 0.35, 0.95, -0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("bootR", 0.62, 0.35, 0.95, 0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("torso", 1.55, 1.55, 0.85, 0, 2.15, 0, coat)
+		limb("stripe", 1.6, 0.28, 0.9, 0, 1.75, 0, Color3.fromRGB(250, 248, 240), Enum.Material.SmoothPlastic)
+		limb("armL", 0.45, 1.35, 0.45, -1.02, 2.1, 0, coat)
+		limb("armR", 0.45, 1.35, 0.45, 1.02, 2.1, 0, coat)
+		limb("head", 0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160), Enum.Material.SmoothPlastic)
+		limb("cap", 1.08, 0.34, 1.08, 0, 4.05, 0, coat, Enum.Material.Fabric)
+		limb("scarf", 1.05, 0.34, 1.0, 0, 2.92, 0, Color3.fromRGB(250, 240, 210))
+		-- modelled shovel: shaft, D-grip, blade, snow load (toss hides it)
+		limb("toolHandle", 0.16, 0.16, 2.6, 1.0, 1.7, -1.1, Color3.fromRGB(150, 104, 58), Enum.Material.Wood)
+		limb("toolGrip", 0.55, 0.16, 0.16, 1.0, 2.15, 0.15, Color3.fromRGB(40, 44, 52), Enum.Material.SmoothPlastic)
+		limb("toolBlade", 1.1, 0.14, 0.95, 1.0, 1.02, -2.55, coat, Enum.Material.Metal)
+		limb("toolSnow", 0.85, 0.42, 0.72, 1.0, 1.28, -2.55, SNOW_C, SNOW_MAT, Enum.PartType.Ball)
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 140; bb.Parent = parts.head
+		local tag = Instance.new("TextLabel")
+		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(24, 70, 110)
+		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
+		tag.TextSize = 15; tag.TextColor3 = Color3.fromRGB(255, 255, 255)
+		tag.TextStrokeTransparency = 0.4; tag.Parent = bb
+		local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = tag
+		return { def = def, entry = entry, model = model, parts = parts, tag = tag,
+			pos = nil, targetIdx = nil, nextCycle = 0, workUntil = 0, restUntil = 0,
+			phase = def.id * 1.37, cycles = 0 }
+	end
+	local function syncCrew(player)
+		local d = playerData[player]
+		live[player] = live[player] or {}
+		local want = {}
+		if d then for _, e in ipairs(d.crew or {}) do want[e.id] = e end end
+		for id, w in pairs(live[player]) do
+			if not want[id] then w.model:Destroy(); live[player][id] = nil end
+		end
+		for id, e in pairs(want) do
+			local w = live[player][id]
+			if not w then w = buildModel(player, e); live[player][id] = w end
+			w.entry = e
+		end
+	end
+	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
+		local d = playerData[player]
+		if not d or type(action) ~= "string" then return end
+		if os.clock() - (d.lastWorkerAction or 0) < 0.3 then return end
+		d.lastWorkerAction = os.clock()
+		id = math.floor(tonumber(id) or 0)
+		local def = CONFIG.WorkerDefs[id]
+		if not def or def.id ~= id then return end
+		d.crew = CONFIG.cleanCrew(d.crew)
+		local at = nil
+		for i, e in ipairs(d.crew) do if e.id == id then at = i end end
+		if action == "hire" then
+			if at then toast(player, def.name .. " is already on your crew.") return end
+			if #d.crew >= CONFIG.WorkerCap then
+				toast(player, "Crew full (" .. CONFIG.WorkerCap .. ") - fire someone first.") return
+			end
+			d.crew[#d.crew + 1] = { id = id, role = def.role }
+			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear snow, paid at finish.",
+				def.name, def.role, def.wage, def.wage * 6))
+		elseif action == "fire" then
+			if not at then return end
+			table.remove(d.crew, at)
+			toast(player, "Fired " .. def.name .. " - slot open on the crew board.")
+		elseif action == "assign" then
+			if not at then
+				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their role.") return
+			end
+			local idx = 1
+			for i, r in ipairs(CONFIG.WorkerRoles) do
+				if r == d.crew[at].role then idx = i end
+			end
+			d.crew[at].role = CONFIG.WorkerRoles[idx % #CONFIG.WorkerRoles + 1]
+			toast(player, def.name .. " is now your " .. d.crew[at].role .. ".")
+		else return end
+		syncCrew(player); d.lastSave = 0; saveData(player, false); sendState(player)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		if live[player] then
+			for _, w in pairs(live[player]) do w.model:Destroy() end
+			live[player] = nil
+		end
+	end)
+	local function pose(w, base, yaw, scoop, toss, walkBob)
+		local face = CFrame.new(base) * CFrame.Angles(0, yaw, 0)
+		for name, part in pairs(w.parts) do
+			local o = Vector3.new(part:GetAttribute("ox"), part:GetAttribute("oy"),
+				part:GetAttribute("oz"))
+			if name == "armR" or name == "armL" or string.sub(name, 1, 4) == "tool" then
+				o = o + Vector3.new(-toss * 0.7, -scoop * 0.55 + toss * 0.7, -scoop * 0.85)
+			elseif name == "torso" or name == "head" or name == "cap" or name == "scarf" or name == "stripe" then
+				o = o + Vector3.new(0, -scoop * 0.2, -scoop * 0.24)
+			elseif name == "legL" or name == "bootL" then
+				o = o + Vector3.new(0, walkBob, walkBob * 1.6)
+			elseif name == "legR" or name == "bootR" then
+				o = o + Vector3.new(0, -walkBob, -walkBob * 1.6)
+			end
+			part.CFrame = face * CFrame.new(o)
+			if name == "toolSnow" then part.Transparency = toss > 0.55 and 1 or 0 end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			local now = os.clock()
+			for player, d in pairs(playerData) do
+				syncCrew(player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local slot = 0
+				for _, w in pairs(live[player] or {}) do
+					slot += 1
+					local job = d.job
+					local onSite = job ~= nil and hrp ~= nil and hum ~= nil and hum.Health > 0
+						and (hrp.Position - job.center).Magnitude < 400
+					local role = w.entry.role
+					local resting = now < w.restUntil
+					local dest, yaw, scoop, toss = nil, 0, 0, 0
+					if onSite and not resting and jobPct(job) < 92 then
+						-- pick/keep own uncleared node (spread by slot)
+						local node = w.targetIdx and job.nodes[w.targetIdx]
+						if not node or node.cleared then
+							local from = w.pos or hrp.Position
+							local best, bestScore = nil, nil
+							for idx, n in ipairs(job.nodes) do
+								if not n.cleared and idx % 3 == (slot - 1) % 3 then
+									local dx = job.center.X + n.x - from.X
+									local dz = job.center.Z + n.z - from.Z
+									local score = dx * dx + dz * dz
+									if not bestScore or score < bestScore then
+										best, bestScore = idx, score
+									end
+								end
+							end
+							w.targetIdx = best
+							node = best and job.nodes[best]
+						end
+						if node then
+							dest = Vector3.new(job.center.X + node.x, 0.2,
+								job.center.Z + node.z + 2.2)
+							yaw = math.atan2(-(node.x - (dest.X - job.center.X)),
+								-(node.z - (dest.Z - job.center.Z)))
+							local cyc = ((now * (0.42 + w.def.speed * 0.045)) + w.phase) % 1
+							scoop = cyc < 0.5 and math.sin(cyc / 0.5 * math.pi) or 0
+							toss = cyc >= 0.5 and math.sin((cyc - 0.5) / 0.5 * math.pi) or 0
+							if w.pos and (dest - w.pos).Magnitude < 3.2
+								and now >= w.nextCycle then
+								w.nextCycle = now + 3.4 - w.def.speed * 0.28
+								if w.workUntil == 0 then
+									w.workUntil = now + 40 + w.def.stamina * 16
+								elseif now > w.workUntil then
+									w.workUntil = 0; w.restUntil = now + 12
+								end
+								local spec = EFF[role] or EFF.Shoveler
+								local before = job.clearedCount
+								damageNodes(player, job, node.x, node.z, spec.radius,
+									9 + w.def.skill * 2.2, spec.eff, 0)
+								local gained = job.clearedCount - before
+								if gained > 0 then
+									job.workerCleared = job.workerCleared or {}
+									job.workerCleared[w.def.id] =
+										(job.workerCleared[w.def.id] or 0) + gained
+									refreshSavedJob(player)
+								end
+								strokeToClient(player, job, node.x, node.z,
+									spec.radius, 0.55, role == "Salter" and "salt" or "erase")
+								w.cycles += 1
+								if w.cycles % 4 == 0 then -- toss lands in a pile
+									growPile(job, node.x + 4.5, node.z + 1.5, 2.2, false)
+								end
+								R.WorkFX:FireAllClients(player, "throw",
+									Vector3.new(dest.X, 3.4, dest.Z),
+									Vector3.new(dest.X + 4.5, 0.7, dest.Z + 1.5))
+								sendState(player)
+							end
+						end
+					end
+					if not dest then -- hub / resting / done: formation by owner
+						w.targetIdx = nil
+						local anchor = hrp and hrp.Position or HUB_SPAWN
+						local side = (slot - 2) * 3.6
+						if hrp then
+							dest = (hrp.CFrame * CFrame.new(side, -2.8, 5 + (slot % 2) * 1.8)).Position
+							yaw = math.atan2(-hrp.CFrame.LookVector.X, -hrp.CFrame.LookVector.Z)
+						else
+							dest = Vector3.new(anchor.X + side, 0.2, anchor.Z + 6)
+						end
+						if resting then scoop = 0.15 end -- leaning on the shovel
+					end
+					if not w.pos or (dest - w.pos).Magnitude > 90 then
+						w.pos = dest -- job teleport / respawn: arrive with owner
+					else
+						local step = math.min(1, 0.15 * (5 + w.def.speed * 1.6)
+							/ math.max((dest - w.pos).Magnitude, 0.01))
+						w.pos = w.pos:Lerp(dest, step)
+					end
+					local moving = (dest - w.pos).Magnitude > 1.2
+					local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
+					pose(w, w.pos + Vector3.new(0, bob, 0), yaw, scoop, toss,
+						moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
+					local label = w.def.name .. "\n" .. role
+						.. (resting and " (resting)" or (onSite and " - working" or ""))
+					if w.tag.Text ~= label then w.tag.Text = label end
+				end
+			end
+		end
+	end)
+end)()
+
 -- Round 4 robustness: a NaN/inf aim Vector3 passes typeof and every
 -- distance comparison, then poisons piles + the saved job (DataStore
 -- cannot encode NaN). Reject non-finite aim at every verb remote.
