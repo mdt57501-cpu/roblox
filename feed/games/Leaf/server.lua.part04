@@ -1,4 +1,13 @@
-arm", tier = "big", name = "Sunny Acres Farmyard", level = 11, pay = 6400, gearFactor = 1.15,
+22, 5.2, "up", W.walk, 2.25),
+			S("Front", { 138, 0.8, -12.6 }, 34, 1.1, "up", W.walk, 1.3),
+			S("Front", { 172, 0.8, -12.6 }, 22, 1.1, "up", W.walk, 1.3),
+			S("Roofline", { 152, 16.55, -58 }, 44, 28, "up", W.roof, 2.25),
+			S("Roofline", { 152, 17.1, -43.3 }, 44, 1.5, "north", W.upper, 1.6),
+			S("Roofline", { 152, 17.1, -72.7 }, 44, 1.5, "south", W.upper, 1.6),
+			S("Roofline", { 129.3, 17.1, -58 }, 28, 1.5, "east", W.upper, 1.6),
+			S("Roofline", { 174.7, 17.1, -58 }, 28, 1.5, "west", W.upper, 1.6),
+		} },
+	{ id = "farm", tier = "big", name = "Sunny Acres Farmyard", level = 11, pay = 6400, gearFactor = 1.15,
 		sizeLabel = "Farm", signPos = { 292, 52 }, signYaw = 0,
 		bonusText = "Farmer bonus: get the Extras (tractor, hay pad, trough, coop, mailbox) 80% cleared for +15% pay!",
 		surfaces = {
@@ -1806,15 +1815,4 @@ bagPileFn = function(player, instance, tarp)
 		and os.clock() - (tarp.lastBagAt or 0) < 0.4 then return end
 	tarp.lastBagBy, tarp.lastBagAt = player, os.clock()
 	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then
-		toastThrottled(player, "deadb", "Pile kept - respawn and bag it when you're back.", 4)
-		return
-	end
-	if d.job ~= instance or not R5.isMember(instance, player) then
-		toastThrottled(player, "nottarp", "That tarp belongs to another site - bag piles on your own job.", 4)
-		return
-	end
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if not root or (root.Position - tarp.pos).Magnitude > 20 then
-		toastThrottled(player, "farb", "Stand by the tarp 
+	local hum = char and ch

@@ -877,12 +877,9 @@ end)()
 			if best then return Vector3.new(best.x, best.y or 4, best.z) end
 			return nil
 		end
-		if state and state.job then
-			local p = state.job.pos
-			if type(p) == "table" and p.x then return Vector3.new(p.x, p.y or 4, p.z) end
-			if typeof(p) == "Vector3" then return p end
-			return nil
-		end
+		-- CrewA: no job.pos fallback -- that is the entry sign;
+		-- off-site there is no trail target (Painting parity).
+		-- Trail only ever aims forward at nearest unfinished work.
 		return hubTrailTarget()
 	end
 	local function objective()

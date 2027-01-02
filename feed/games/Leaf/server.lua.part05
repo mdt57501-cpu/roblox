@@ -1,4 +1,15 @@
-to bag the pile.", 4)
+ar:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		toastThrottled(player, "deadb", "Pile kept - respawn and bag it when you're back.", 4)
+		return
+	end
+	if d.job ~= instance or not R5.isMember(instance, player) then
+		toastThrottled(player, "nottarp", "That tarp belongs to another site - bag piles on your own job.", 4)
+		return
+	end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root or (root.Position - tarp.pos).Magnitude > 20 then
+		toastThrottled(player, "farb", "Stand by the tarp to bag the pile.", 4)
 		return
 	end
 	if (tarp.piled or 0) < 15 then
@@ -1982,13 +1993,4 @@ for _, template in ipairs(jobOrder) do
 	print(string.format("SITESTATS %s dims=%dx%d leaf=%d (not built at boot)",
 		template.id, b[3] - b[1], b[4] - b[2], template.leafTotal))
 end
-print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
-	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
-	#npcs, hubNpcCount, #activeInstances))
-
--- ===== WorkerC detail pass (2026-12-31): spawn framing, horizon.
--- Visual only: non-collide/query/touch, no lights/prompts/economy. Guarded.
--- Waves: (1) leaf-bag/rake/birdhouse framing at spawn, (2) garland +
--- (3) autumn tree line + houses on horizon. (Board garland removed Jan 1.)
-;(function()
-	local
+print(string.format("[LeafBlower] hub bui

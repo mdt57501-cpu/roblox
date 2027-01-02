@@ -1,4 +1,16 @@
-, cz, 47, 1.2, 31, Color3.fromRGB(84, 78, 72), Enum.Material.Slate, 0, { name = "StoreRoof", collide = true, shadow = true })
+"CoolerGlass", transp = 0.35, query = false })
+		for lvl = 0, 3 do
+			for g = 0, 4 do
+				box(s, kx - 2.5 + g * 1.25, 2.2 + lvl * 2.3, cz - 11.5,
+					0.72, 1.5, 0.5, goodsC[(g + lvl + i) % #goodsC + 1],
+					Enum.Material.SmoothPlastic, 0, { query = false, name = "CoolerDrink" })
+			end
+		end
+	end
+	for y = 11.4, 14, 1.3 do -- brick courses on header only (not across glass/door)
+		box(s, cx, y, cz + 14.06, 44, 0.14, 0.1, Color3.fromRGB(214, 196, 172), Enum.Material.SmoothPlastic, 0, { query = false })
+	end
+	box(s, cx, 15.8, cz, 47, 1.2, 31, Color3.fromRGB(84, 78, 72), Enum.Material.Slate, 0, { name = "StoreRoof", collide = true, shadow = true })
 	box(s, cx, 13.4, cz + 14.4, 44, 2.6, 1.0, Color3.fromRGB(120, 44, 44), Enum.Material.SmoothPlastic, 0, { name = "StoreFascia", shadow = true })
 	sign(s, cx, 17.8, cz + 13.5, 36, 4.6, 180, "MAPLE MART", "groceries - coffee - open late", Color3.fromRGB(120, 44, 44), C.white)
 	-- glass front with mullions + double doors (leaf surface)
@@ -1547,14 +1559,4 @@ setupLighting()
 -- scarecrow, corn bundles), capped at CONFIG.Seasonal.DecorCap (300)
 -- colliding masses off the spawn path.
 -- destroys the whole folder (cleanup proof in harness_r7). Other
--- known events (spring_cleanup) are pay-only this round.
-local R7 = { folder = nil, parts = 0, builtFor = nil }
-R7.known = { autumn_festival = true, spring_cleanup = true }
-R7.decorEvent = "autumn_festival"
-R7.decorEvents = { autumn_festival = true, spring_cleanup = true } -- r8 second season
-R7.payEvents = { autumn_festival = true } -- spring_cleanup decor-only now, no pay
-function R7.seasonalName()
-	local attr = nil
-	pcall(function() attr = Workspace:GetAttribute("SeasonalEvent") end)
-	if type(attr) == "string" and attr ~= "" then
-		
+-- known event

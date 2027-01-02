@@ -2310,7 +2310,7 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Ja
 	for _, sx in ipairs({ -1, 1 }) do
 		tp(Vector3.new(0.25, 1.7, 2.6), sx * 3.05, 1.15, -6.6, Color3.fromRGB(22, 22, 25),
 			Enum.Material.Rubber, { name = "Mudflap", query = false })
-		tp(Vector3.new(0.5, 0.35, 1.6), sx * 3.35, 4.9, -0.5, C.metal, Enum.Material.Metal,
+		tp(Vector3.new(0.3, 0.35, 1.6), sx * 3.95, 1.9, -0.5, C.metal, Enum.Material.Metal, -- CrewA: on ExtToolbox outer face (was floating at y4.9; sign board spans y2.2-4.6)
 			{ name = "ToolboxHandle", query = false })
 	end
 	tp(Vector3.new(3.2, 1.1, 3.2), 2.2, 4.4, -7.6, C.red, Enum.Material.Metal,
@@ -2360,7 +2360,8 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Ja
 		-- read as a plain water tank. Parts only; register stays gated.
 		-- round 5: leaf-collection / vacuum truck identity.
 		-- Hopper mesh screen + leaf load, overhead vacuum boom + hose,
-		-- rear suction nozzle, cab seats/wheel. Detail iter 1: the
+		-- rear suction nozzle. (Cab interior removed by CrewA.)
+		-- Detail iter 1: the
 		-- plain white tank read as a water truck, not leaf crew.
 		tp(Vector3.new(6.0, 0.5, 9.5), 0, 8.35, -3.2, C.metal,
 			Enum.Material.Metal, { name = "HopperMesh", query = false })
@@ -2382,40 +2383,47 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Ja
 			CFrame.Angles(math.rad(18), 0, 0))
 		tp(Vector3.new(5.0, 0.55, 0.8), 0, 0.65, -10.3, Color3.fromRGB(52, 56, 62),
 			Enum.Material.Metal, { name = "SuctionLip", query = false })
-		for _, sx in ipairs({ -1.6, 1.6 }) do
-			tp(Vector3.new(2.4, 1.0, 2.3), sx, 3.9, 4.4,
-				Color3.fromRGB(44, 48, 58), Enum.Material.Fabric,
-				{ name = "CabSeat", query = false })
-			tp(Vector3.new(2.4, 2.5, 0.65), sx, 5.4, 3.5,
-				Color3.fromRGB(44, 48, 58), Enum.Material.Fabric,
-				{ name = "CabSeatBack", query = false })
-		end
-		tp(Vector3.new(1.8, 1.8, 0.35), -1.6, 5.3, 6.6,
-			Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic,
-			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
 	end
 	do -- parked visual detail (see above); no seat/prompt/drive.
-		-- ROUND 6 detail wave 1: cab interior + livery (tank read as
-		-- water truck; driver/passenger eye gets dash/gauges/radio/
-		-- mats/belts, sides get stripe/straps/hose coil/mud).
-		tp(Vector3.new(6.2, 1.0, 1.4), 0, 5.05, 6.9, Color3.fromRGB(38, 42, 50),
-			Enum.Material.SmoothPlastic, { name = "DashBoard", query = false })
-		for i, gx in ipairs({ -2.3, -1.6, -0.9 }) do
-			tp(Vector3.new(0.55, 0.55, 0.14), gx, 5.4, 6.15,
-				i == 2 and Color3.fromRGB(255, 190, 90) or Color3.fromRGB(170, 220, 255),
-				Enum.Material.Neon, { name = "DashGauge", shape = Enum.PartType.Cylinder, query = false })
-		end
-		tp(Vector3.new(1.8, 0.8, 0.14), 0.5, 5.0, 6.15, Color3.fromRGB(24, 28, 34),
-			Enum.Material.SmoothPlastic, { name = "DashRadio", query = false })
-		tp(Vector3.new(1.3, 0.38, 0.08), 0.5, 5.12, 6.05, Color3.fromRGB(90, 200, 170),
-			Enum.Material.Neon, { name = "DashRadioGlow", query = false })
+		-- CrewA: fabric cab seats/steering disc/dash/gauges/radio/
+		-- mats/belts behind solid glass removed (invisible inside
+		-- the solid cab block, parked decor). Parts reinvested in
+		-- exterior functional detail below; livery stripe/straps/
+		-- hose coil/mud kept. No sign/board added.
 		for _, sx in ipairs({ -1, 1 }) do
-			tp(Vector3.new(0.2, 2.4, 4.2), sx * 3.15, 4.7, 4.8, Color3.fromRGB(58, 62, 72),
-				Enum.Material.Fabric, { name = "DoorCard", query = false })
-			tp(Vector3.new(2.1, 0.12, 3.0), sx * 1.6, 2.85, 5.0, Color3.fromRGB(30, 32, 38),
-				Enum.Material.Rubber, { name = "FloorMat", query = false })
-			tp(Vector3.new(0.26, 3.1, 0.12), sx * 1.6, 5.1, 3.62, Color3.fromRGB(196, 60, 52),
-				Enum.Material.Fabric, { name = "SeatBelt", query = false })
+			tp(Vector3.new(0.18, 1.9, 0.12), sx * 1.5, 5.35, 8.32,
+				C.black, Enum.Material.Rubber, { name = "ExtWiper", query = false },
+				CFrame.Angles(math.rad(-14), 0, math.rad(sx * 16)))
+			tp(Vector3.new(0.14, 4.2, 0.2), sx * 3.28, 4.3, 3.0,
+				Color3.fromRGB(28, 76, 140), Enum.Material.Metal,
+				{ name = "ExtDoorSeam", query = false })
+			tp(Vector3.new(0.16, 0.28, 1.1), sx * 3.36, 4.6, 3.75,
+				C.black, Enum.Material.Metal, { name = "ExtDoorHandle", query = false })
+			for _, hy in ipairs({ 3.4, 5.9 }) do
+				tp(Vector3.new(0.16, 0.55, 0.3), sx * 3.3, hy, 7.85,
+					C.metal, Enum.Material.Metal, { name = "ExtDoorHinge", query = false })
+			end
+			tp(Vector3.new(0.14, 0.42, 0.8), sx * 3.36, 2.2, 7.9,
+				Color3.fromRGB(232, 150, 40), Enum.Material.Glass,
+				{ name = "ExtMarkerF", query = false })
+			tp(Vector3.new(0.14, 0.42, 0.8), sx * 3.48, 2.2, -8.4,
+				Color3.fromRGB(190, 50, 44), Enum.Material.Glass,
+				{ name = "ExtMarkerR", query = false })
+			-- toolbox body under the existing floating handle + latch
+			tp(Vector3.new(0.9, 1.5, 2.6), sx * 3.35, 1.5, -0.5,
+				Color3.fromRGB(52, 62, 74), Enum.Material.Metal,
+				{ name = "ExtToolbox", query = false })
+			tp(Vector3.new(0.16, 0.4, 0.5), sx * 3.84, 1.85, -0.5,
+				C.metal, Enum.Material.Metal, { name = "ExtToolboxLatch", query = false })
+			-- suction-nozzle caster wheel + fork (functional rear)
+			tp(Vector3.new(0.5, 1.1, 1.1), sx * 1.9, 0.55, -10.15,
+				C.black, Enum.Material.Rubber,
+				{ name = "ExtNozzleCaster", shape = Enum.PartType.Cylinder, query = false })
+			tp(Vector3.new(0.22, 1.1, 0.7), sx * 1.9, 1.35, -10.15,
+				C.metal, Enum.Material.Metal, { name = "ExtCasterFork", query = false })
+			-- beacon guard uprights
+			tp(Vector3.new(0.14, 1.35, 0.14), sx * 0.82, 7.5, 5.2,
+				C.black, Enum.Material.Metal, { name = "ExtBeaconGuard", query = false })
 			tp(Vector3.new(0.16, 0.8, 15), sx * 3.62, 4.55, -1.5, Color3.fromRGB(214, 130, 36),
 				Enum.Material.Metal, { name = "LiveryStripe", query = false })
 			for i = 0, 2 do -- hose coil rings on the tank side
@@ -2430,10 +2438,15 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Ja
 					{ name = "MudSplatter", shape = Enum.PartType.Ball, query = false })
 			end
 		end
-		tp(Vector3.new(2.0, 0.8, 0.16), 0, 7.0, 6.9, Color3.fromRGB(30, 38, 48),
-			Enum.Material.Glass, { name = "RearViewMirror", query = false })
-		tp(Vector3.new(6.6, 0.26, 6.2), 0, 7.45, 4.6, Color3.fromRGB(210, 204, 192),
-			Enum.Material.Fabric, { name = "Headliner", query = false })
+		for _, bz in ipairs({ -4.2, 0.5, 5.0 }) do -- vacuum-boom clamp rings
+			tp(Vector3.new(1.45, 1.45, 0.38), 0, 10.1, bz,
+				C.metal, Enum.Material.Metal,
+				{ name = "ExtBoomClamp", shape = Enum.PartType.Cylinder, query = false },
+				CFrame.Angles(math.rad(90), 0, 0))
+		end
+		tp(Vector3.new(0.16, 0.9, 0.9), -3.3, 3.2, 2.7, C.black,
+			Enum.Material.Metal,
+			{ name = "ExtFuelCap", shape = Enum.PartType.Cylinder, query = false })
 		for _, strapZ in ipairs({ -6.2, -3.2, -0.2 }) do
 			tp(Vector3.new(6.4, 0.22, 0.55), 0, 8.75, strapZ, Color3.fromRGB(52, 56, 64),
 				Enum.Material.Fabric, { name = "HopperStrap", query = false })
