@@ -1750,7 +1750,7 @@ function refreshHUD()
 		setBar(jobFill, 0)
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-			or "Quick jobs ~5 min, big projects ~35 min.\nOpen TAKE JOB -- we send you to your site."
+			or "Quick jobs ~5 min, big projects ~35 min.\nOpen TAKE A JOB -- we send you to your site."
 		finishBtn.BackgroundColor3 = COL.grey
 		finishBtn.Text = "FINISH JOB"
 	end
@@ -1783,15 +1783,15 @@ function refreshHUD()
 		objective.Text = "Job done -- Return to hub (button, right)"
 	elseif not job and (function() for _, j in ipairs(state.jobs or {}) do
 			if (savedPctOf(j) or 0) > 0 then return j end end return nil end)() then
-		objective.Text = "RESUME: a job is saved part-done -- TAKE JOB shows its % and jumps you back in"
+		objective.Text = "RESUME: a job is saved part-done -- TAKE A JOB shows its % and jumps you back in"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
-		objective.Text = "START: open TAKE JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
+		objective.Text = "START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
 	elseif not job and (state.coins or 0) >= 300 then
 		objective.Text = "At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site"
 	elseif not job then
-		objective.Text = "At the hub -- TAKE JOB for a site, SHOP for gear, truck is just for fun"
+		objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear, truck is just for fun"
 	elseif atHub() then
-		objective.Text = "Progress saved -- TAKE JOB to return to your site"
+		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
 	elseif tank <= 0 and tankMax > 0 then
 		objective.Text = "Out of fuel -- fuel can / truck (rake still works, 6)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
@@ -2166,4 +2166,4 @@ settingsRow(2, "Camera shake", "shake")
 		if not force and os.clock() - SOUND.lastSend < 0.3 then return end
 		SOUND.lastSend = os.clock()
 		fire("SetSoundPrefs", SOUND.vol, SOUND.mute,
-			state.settin
+			st

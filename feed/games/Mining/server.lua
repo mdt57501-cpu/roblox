@@ -286,11 +286,14 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 	p.Material = mat or Enum.Material.SmoothPlastic
 	p.Anchored = true
 	p.CanCollide = o.collide or false
-	p.CanQuery = o.query ~= false
+	-- Crew D perf: tiny non-collide decor never needs shadow/query
+	-- (raycast aim skips DecorLOD anyway); detail stays, cost drops.
+	local tinyDecor = not p.CanCollide and math.max(sx, sy, sz) <= 1.6
+	p.CanQuery = o.query ~= false and not tinyDecor
 	p.CanTouch = false
 	p.Transparency = o.transp or 0
 	p.Reflectance = o.refl or 0
-	p.CastShadow = o.shadow ~= false and not o.decor
+	p.CastShadow = o.shadow ~= false and not o.decor and not tinyDecor
 	-- wave 4 client LOD tag: small/thin non-collide detail hides at
 	-- distance per client Detail setting; glow/collide cores excluded.
 	local mx = math.max(sx, sy, sz); local mn = math.min(sx, sy, sz)
@@ -299,6 +302,29 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 		p:SetAttribute("DecorLOD", true)
 	end
 	if o.top then p.TopSurface = o.top end
+	-- Crew D textures: tag large flat surfaces for client procedural
+	-- decals (Mining was the last sibling with none). Ore/crack/sign/
+	-- NPC/cart verb surfaces excluded so gameplay reads stay clean.
+	do
+		local kindByMat = { Rock = "strata", Granite = "strata",
+			WoodPlanks = "wood", Wood = "wood", Brick = "brick",
+			Cobblestone = "brick", Concrete = "concrete",
+			Grass = "grass", Slate = "shingle", Metal = "metal",
+			DiamondPlate = "metal", Ground = "dirt", Sand = "stucco",
+			Marble = "tile", Asphalt = "asphalt" }
+		local kind = kindByMat[mat and mat.Name or ""]
+		local dims = { sx, sy, sz }; table.sort(dims)
+		local nm = name or ""
+		if kind and shape == "box" and (o.transp or 0) < 0.05
+			and dims[3] >= 8 and dims[2] >= 2.5
+			and not nm:find("Sign", 1, true) and not nm:find("Ore", 1, true)
+			and not nm:find("Crack", 1, true) and not nm:find("Chunk", 1, true)
+			and not nm:find("NPC", 1, true) and not nm:find("Npc", 1, true)
+			and not nm:find("Cart", 1, true) and not nm:find("Anchor", 1, true)
+			and not nm:find("Poster", 1, true) and not nm:find("Label", 1, true) then
+			pcall(function() p:SetAttribute("TexKind", kind) end)
+		end
+	end
 	p.Parent = parent or world
 	partCount += 1
 	return p
@@ -359,7 +385,7 @@ local function prompt(part, action, object, dist, fn, hold)
 	pr.ActionText = action
 	pr.ObjectText = object
 	pr.MaxActivationDistance = dist or 12
-	pr.HoldDuration = hold or 0
+	pr.HoldDuration = hold or 0.5 -- Crew D: hold-E parity (was tap=0, broke harness holdE>=0.5 audit; Car 0.6)
 	pr.KeyboardKeyCode = Enum.KeyCode.E
 	pr.RequiresLineOfSight = false
 	pr.Parent = part
@@ -3386,7 +3412,7 @@ spawnLooseChunk = function(inst, nearPos)
 	if core and core:IsA("BasePart") then
 		prompt(core, "Pick up", oreTag(inst.def.ore) .. " chunk", 11, function(player)
 			if CONFIG.coopIsMember(inst, player) then pickupOre(player, id) end
-		end)
+		end, 0.25) -- frequent verb: shorter hold, still hold-E
 	end
 	return chunk
 end
@@ -5386,7 +5412,7 @@ bloom.Size = 24
 bloom.Threshold = 0.92
 bloom.Parent = Lighting
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Saturation = 0.38 -- DEEP-I vibrant parity -- vibrant palette pass
+cc.Saturation = 0.43 -- Crew D vibrant parity (was 0.38, muted vs Leaf 0.44/Car 0.42)
 cc.Contrast = 0.06
 cc.Brightness = 0.05
 cc.TintColor = rgb(255, 244, 228)

@@ -2876,10 +2876,13 @@ local function buildHub()
 			end
 		end
 	end
-	vehicle.register(runabout, Vector3.new(128, 0, -34), math.rad(90), {
+	vehicle.register(runabout, Vector3.new(62, 0, -18), math.rad(90), {
 		driveable = false, -- Jan 1: parked display, no drive/ride prompts
+		-- Crew D: register pos was stale pre-compact (128,-34) while the
+		-- van is built at (62,-18); state/auto-return pointed at empty
+		-- east edge. Bounds now the compact hub (260x220).
 		hub = true, label = "Apex shop runabout", shortLabel = "runabout",
-		bounds = { -252, -202, 252, 202 }, halfW = 3.4, halfL = 7.7, halfH = 4.1,
+		bounds = { -124, -104, 124, 104 }, halfW = 3.4, halfL = 7.7, halfH = 4.1,
 		seat = Vector3.new(-1.45, 4.85, 3.75), promptAt = Vector3.new(-4.7, 3.6, 4.2),
 		passengerSeat = Vector3.new(1.45, 4.85, 3.75),
 		passengerPromptAt = Vector3.new(4.7, 3.6, 4.2),
@@ -2893,13 +2896,13 @@ local function buildHub()
 	})
 	-- runabout bay paint + post sign (old floating sign would hang in
 	-- the air once the van drives away)
-	for _, e in ipairs({ { 128, -41.5, 21, 0.55 }, { 128, -26.5, 21, 0.55 },
-		{ 117.5, -34, 0.55, 15 }, { 138.5, -34, 0.55, 15 } }) do
+	for _, e in ipairs({ { 62, -25.5, 21, 0.55 }, { 62, -10.5, 21, 0.55 },
+		{ 51.5, -18, 0.55, 15 }, { 72.5, -18, 0.55, 15 } }) do -- Crew D: was orphaned at pre-compact (128,-34)
 		box(hub, e[1], 0.16, e[2], e[3], 0.06, e[4], C.yellow, Enum.Material.SmoothPlastic, 0,
 			{ name = "RunaboutBayLine", query = false, noJitter = true })
 	end
-	for _, px in ipairs({ 119, 137 }) do
-		box(hub, px, 2.6, -23, 0.55, 5.2, 0.55, C.woodDark, Enum.Material.Wood, 0,
+	for _, px in ipairs({ 53, 71 }) do -- Crew D: under the (62,-7) sign, was (119/137,-23)
+		box(hub, px, 2.6, -7, 0.55, 5.2, 0.55, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "RunaboutSignPost", collide = true, shadow = true })
 	end
 	sign(hub, 62, 6.1, -7, 20, 2.6, 180, "APEX MOBILE DETAILING", "shop runabout - parked display", C.navy)
@@ -2922,10 +2925,10 @@ local function buildHub()
 			{ name = "ArrivalSignPost", collide = true, shadow = true })
 	end
 	sign(hub, 78, 6.1, -20, 15, 2.6, 180, "CUSTOMER ARRIVAL", "drop-off + pick-up", Color3.fromRGB(28, 84, 60))
-	local arrivalCar = makeCar(hub, { type = "sedan", x = -240, z = 22, yaw = 90,
+	local arrivalCar = makeCar(hub, { type = "sedan", x = -118, z = 18, yaw = 90, -- Crew D compact hub
 		color = Color3.fromRGB(196, 52, 48), name = "ArrivalCustomerCar", interior = true })
 	do
-		local base = CFrame.new(-240, 0, 22) * CFrame.Angles(0, math.rad(90), 0)
+		local base = CFrame.new(-118, 0, 18) * CFrame.Angles(0, math.rad(90), 0)
 		local shirt, skin, hair = Color3.fromRGB(90, 130, 190), Color3.fromRGB(232, 190, 160), Color3.fromRGB(44, 34, 28)
 		LP(arrivalCar, base, -1.45, 3.55, 0.55, 1.55, 1.9, 0.85, shirt, Enum.Material.Fabric, 0, 0, 0, { name = "ArrivalDriverTorso", query = false })
 		LP(arrivalCar, base, -1.45, 4.85, 0.55, 1.0, 1.1, 0.95, skin, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "ArrivalDriverHead", query = false })
@@ -2939,16 +2942,19 @@ local function buildHub()
 		Color3.fromRGB(64, 150, 120), Color3.fromRGB(240, 200, 70), Color3.fromRGB(150, 90, 180),
 		Color3.fromRGB(240, 240, 238) }
 	local arrivalIdx = 1
-	vehicle.arrival = vehicle.register(arrivalCar, Vector3.new(-240, 0, 22), math.rad(90), {
+	vehicle.arrival = vehicle.register(arrivalCar, Vector3.new(-118, 0, 18), math.rad(90), {
 		label = "Customer arrival car", shortLabel = "customer car", driveable = false,
-		bounds = { -252, -202, 252, 202 }, halfW = 3.1, halfL = 7.0, halfH = 2.6,
+		-- Crew D: route was pre-compact (home -240, exit 245) -- the car
+		-- drove off the 260-wide hub slab over void. Now: west road edge
+		-- -> customer bay pause -> east road edge -> loop teleport home.
+		bounds = { -124, -104, 124, 104 }, halfW = 3.1, halfL = 7.0, halfH = 2.6,
 		maxF = 16, maxR = 8, accel = 13, wheelR = 1.28,
-		autopilot = { idx = 1, cruise = 13, home = { -240, 22 }, homeYaw = math.rad(90),
+		autopilot = { idx = 1, cruise = 13, home = { -118, 18 }, homeYaw = math.rad(90),
 			waypoints = {
-				{ 20, 22 }, { 48, 20 }, { 60, 10 }, { 64, -8 },
+				{ -40, 18 }, { 20, 18 }, { 48, 16 }, { 60, 6 }, { 64, -8 },
 				{ 64, -34, 14, 3 },
-				{ 64, -52 }, { 70, -68 }, { 92, -72 }, { 108, -58 },
-				{ 110, -20 }, { 112, 8 }, { 128, 20 }, { 180, 22 }, { 245, 22 },
+				{ 64, -52 }, { 78, -60 }, { 96, -44 }, { 104, -16 },
+				{ 108, 8 }, { 118, 18 },
 			},
 			onLoop = function(entry)
 				arrivalIdx = arrivalIdx % #arrivalPalette + 1

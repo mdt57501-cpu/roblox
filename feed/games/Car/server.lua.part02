@@ -1,4 +1,16 @@
-centre);
+			if d:IsA("BasePart") and d.CastShadow and not d.CanCollide then
+				local mx = math.max(d.Size.X, d.Size.Y, d.Size.Z)
+				local mn = math.min(d.Size.X, d.Size.Y, d.Size.Z)
+				if mx <= 3.2 or mn <= 0.4 then d.CastShadow = false; trimmed += 1 end
+			end
+		end
+		print("DEEPF shadow-trimmed " .. trimmed .. " hub casters")
+	end
+	-- separate capped folder so the flag can toggle without a rebuild.
+	return hub
+end
+
+-- Site environments. All build in site-local coords (OFF = slot centre);
 -- cars are placed by the job def inside the cleared work area.
 -- ROUND 7 FIRST SEASON: Summer Car Show Season decor (flag OFF default).
 -- Detailed but capped: <= SeasonalDecorCap (300) hub parts in its own
@@ -1731,20 +1743,4 @@ local function hintOnce(player, key, msg)
 end
 local function nextGoal(d)
 	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id] then
-			return { id = g.id, label = g.label, reward = g.reward,
-				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
-		end
-	end
-	return nil
-end
-local function checkGoals(player)
-	local d = playerData[player]
-	if not d then return nil end
-	local earned = nil
-	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
-			d.goalsDone[g.id] = true
-			d.coins += g.reward
-			earned = g
-			toast(player, string.format("GOAL DONE: %s (+%d 
+		if not d.goalsDone[g.id]

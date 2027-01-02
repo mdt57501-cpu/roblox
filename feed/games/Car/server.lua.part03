@@ -1,4 +1,20 @@
-coins)", g.label, g.reward))
+ then
+			return { id = g.id, label = g.label, reward = g.reward,
+				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
+		end
+	end
+	return nil
+end
+local function checkGoals(player)
+	local d = playerData[player]
+	if not d then return nil end
+	local earned = nil
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
+			d.goalsDone[g.id] = true
+			d.coins += g.reward
+			earned = g
+			toast(player, string.format("GOAL DONE: %s (+%d coins)", g.label, g.reward))
 		end
 	end
 	return earned
@@ -1875,12 +1891,4 @@ end)()
 -- ============================================================
 ;(function() -- own registers: main chunk is at the local limit
 	local WS = game:GetService("Workspace")
-	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
-	local GLASS = Color3.fromRGB(150, 205, 235)
-	local CREAM = Color3.fromRGB(246, 240, 226)
-	local DARK = Color3.fromRGB(52, 56, 68)
-	local folder = Instance.new("Folder"); folder.Name = "FacadeDetail"; folder.Parent = WS
-	local dressed, added = 0, 0
-	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
-		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Colo
+	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80

@@ -1,4 +1,36 @@
-60), rgb(255, 110, 90), rgb(110, 220, 170), rgb(120, 190, 255) })[i % 4 + 1],
+, 232), Enum.Material.Fabric,
+				{ rz = math.deg(a) - 90, shadow = false, decor = true, query = false })
+		end
+		ball(g, "D2MillHub", 2.4, 2.4, 2.4, wx, 30, wz + 7.6, rgb(196, 64, 52), Enum.Material.Metal, D)
+	end
+	-- street-edge flower scatter + reflective puddles
+	local cols = { rgb(255, 90, 120), rgb(255, 190, 40), rgb(150, 100, 255), rgb(255, 255, 255) }
+	for i = 1, 36 do
+		local side = i % 2 == 0 and -1 or 1
+		local fx = side * (13 + (i * 37 % 9))
+		local fz = 16 + (i * 53 % 46)
+		ball(g, "D2StreetBloom", 0.8, 0.65, 0.8, fx, 0.75, fz, cols[i % 4 + 1], Enum.Material.SmoothPlastic, D)
+		ball(g, "D2StreetTuft", 1.5, 0.8, 1.5, fx + side * 0.8, 0.4, fz + 0.6, rgb(80, 160, 84), Enum.Material.Grass, D)
+	end
+	for _, pp in ipairs({ { -9, 40 }, { 18, 30 }, { -18, 24 }, { 14, 62 } }) do
+		cyl(g, "D2Puddle", 0.12, 4.2, pp[1], 0.14, pp[2], rgb(140, 200, 235), Enum.Material.Glass,
+			{ transp = 0.3, refl = 0.5, shadow = false, decor = true, query = false })
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE D3 (worker D)
+-- Plaza dressing (lantern string; board awning/queue removed Jan 1),
+-- street benches/planters, pickaxe rack, wheelbarrow, string lights.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD3"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	-- lantern string over plaza
+	for i = 0, 8 do
+		local t = i / 8
+		local x = 6 + t * 20
+		local y = 13.4 - math.sin(t * math.pi) * 1.4
+		ball(g, "D3PlazaLantern", 1.15, 1.0, 1.15, x, y, 50,
+			({ rgb(255, 170, 60), rgb(255, 110, 90), rgb(110, 220, 170), rgb(120, 190, 255) })[i % 4 + 1],
 			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true })
 	end
 	-- street benches + planters (flanks, off lane)

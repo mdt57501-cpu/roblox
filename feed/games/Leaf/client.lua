@@ -1750,7 +1750,7 @@ function refreshHUD()
 		setBar(jobFill, 0)
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-			or "Quick jobs ~5 min, big projects ~35 min.\nOpen TAKE JOB -- we send you to your site."
+			or "Quick jobs ~5 min, big projects ~35 min.\nOpen TAKE A JOB -- we send you to your site."
 		finishBtn.BackgroundColor3 = COL.grey
 		finishBtn.Text = "FINISH JOB"
 	end
@@ -1783,15 +1783,15 @@ function refreshHUD()
 		objective.Text = "Job done -- Return to hub (button, right)"
 	elseif not job and (function() for _, j in ipairs(state.jobs or {}) do
 			if (savedPctOf(j) or 0) > 0 then return j end end return nil end)() then
-		objective.Text = "RESUME: a job is saved part-done -- TAKE JOB shows its % and jumps you back in"
+		objective.Text = "RESUME: a job is saved part-done -- TAKE A JOB shows its % and jumps you back in"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
-		objective.Text = "START: open TAKE JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
+		objective.Text = "START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
 	elseif not job and (state.coins or 0) >= 300 then
 		objective.Text = "At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site"
 	elseif not job then
-		objective.Text = "At the hub -- TAKE JOB for a site, SHOP for gear, truck is just for fun"
+		objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear, truck is just for fun"
 	elseif atHub() then
-		objective.Text = "Progress saved -- TAKE JOB to return to your site"
+		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
 	elseif tank <= 0 and tankMax > 0 then
 		objective.Text = "Out of fuel -- fuel can / truck (rake still works, 6)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
@@ -4794,7 +4794,7 @@ end)()
 		crewHint = "Invite crew from the hub co-op panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job in TAKE A JOB.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "Objective card up top-right shows your step and clearance %. Green arrows point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE JOB starts work."}
+		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job in TAKE A JOB.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "The objective up top shows your step. Green arrows and the distance chip point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -4905,15 +4905,17 @@ end)()
 	end
 	fitScale()
 
-	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
-	local objCard = chunky(root, UDim2.fromOffset(292, 92), UDim2.new(1, -306, 0, CFG.objY),
-		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
+	-- ===== slim distance/feedback chip (Crew D declutter: the
+	-- top-centre objective is the ONE objective; this card used to
+	-- duplicate step/title/sub/bar under TAKE A JOB/SHOP) =====
+	local objCard = chunky(root, UDim2.fromOffset(292, 38), UDim2.new(1, -306, 0, CFG.objY),
+		Color3.fromRGB(30, 92, 46), Color3.fromRGB(255, 150, 32), 18, 40) -- leaf-green/autumn chip
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
-	local objDist = txt(objCard, "", UDim2.fromOffset(150, 24), UDim2.fromOffset(130, 6), 13,
+	local objDist = txt(objCard, "", UDim2.fromOffset(78, 26), UDim2.fromOffset(202, 6), 13,
 		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
 	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(268, 30), UDim2.fromOffset(12, 28), 17, WHITE)
-	local objSub = txt(objCard, "", UDim2.fromOffset(268, 22), UDim2.fromOffset(12, 56), 13,
+	local objSub = txt(objCard, "", UDim2.fromOffset(186, 26), UDim2.fromOffset(12, 6), 13,
 		Color3.fromRGB(205, 220, 245))
 	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(268, 10), Position = UDim2.fromOffset(12, 78),
 		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
@@ -4923,6 +4925,8 @@ end)()
 	corner(objBar, 5)
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1, ZIndex = 47 }, objCard)
+	objStep.Visible = false; objTitle.Visible = false; objBarBack.Visible = false
+	local objFeedbackUntil = 0 -- hire/fire/tracking feedback hold (tick used to overwrite it in ~0.1s)
 
 	-- ===== left icon rail =====
 	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
@@ -5296,34 +5300,34 @@ end)()
 					hired[row.name].helper.tag.Text = row.name .. "\n" .. newRole
 				end
 			end
-			objSub.Text = row.name .. " → " .. newRole
+			objSub.Text = row.name .. " → " .. newRole; objFeedbackUntil = os.clock() + 3
 			return
 		end
 		if row.worker then
 			if CFG.kind == "soap" then
 				ActionR:FireServer(row.hired and "fire" or "hire")
-				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…")
+				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…"); objFeedbackUntil = os.clock() + 3
 				return
 			end
 			if row.hired then
 				local h = hired[row.name]
 				if h and h.helper then h.helper.model:Destroy() end
 				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"
+				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"; objFeedbackUntil = os.clock() + 3
 			else
 				local count = 0
 				for _ in pairs(hired) do count += 1 end
 				if count >= 3 then
-					objSub.Text = "Crew full (3) — fire someone first"
+					objSub.Text = "Crew full (3) — fire someone first"; objFeedbackUntil = os.clock() + 3
 					return
 				end
 				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
-				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"
+				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"; objFeedbackUntil = os.clock() + 3
 			end
 			return
 		end
 		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"; objFeedbackUntil = os.clock() + 3
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -5595,16 +5599,12 @@ end)()
 		fitScale()
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local step, total, title, sub, frac = objective()
-		objStep.Text = "STEP " .. step .. "/" .. total
-		objTitle.Text = title
-		if not trackedName or (state and state.job) then objSub.Text = sub end
-		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
-		-- compact objective while a job card is already on screen
-		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
-		objSub.Visible = not compact
-		objBarBack.Visible = not compact
+		local _step, _total, _title, sub, _frac = objective()
+		-- Crew D: chip shows sub/feedback + distance only (one objective)
+		if os.clock() >= objFeedbackUntil
+			and (not trackedName or (state and state.job)) then objSub.Text = sub end
+		objCard.Size = UDim2.fromOffset(292, 38)
+		objSub.Visible = true
 		local tgt = targetPos()
 		scanLandmarks()
 		-- trail + distance
@@ -6387,7 +6387,7 @@ end)()
 	local GAME2 = { "UI_LeafIcon", "UI_LeafBlowerIcon" }
 	-- ordered: first match wins. side = where that button's drawn art lives.
 	local RULES = {
-		{ "TAKE A JOB", GAME, "left" }, { "TAKE JOB", GAME, "left" },
+		{ "TAKE A JOB", GAME, "left" }, { "TAKE A JOB", GAME, "left" },
 		{ "SHOP", AWNING, "right" }, { "BLOW", GAME, "right" },
 		{ "RAKE", GAME2, "left" }, { "FINISH", GAME2, "right" },
 		{ "SET", GEAR, "right" },
