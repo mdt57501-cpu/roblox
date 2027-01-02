@@ -1209,6 +1209,7 @@ local SESSION = tostring(math.random(100000,999999)).."-"..tostring(os.time())
 local data = {} -- [player] = state
 local function fresh()
 	return { cash=CONFIG.StartCash, bars=0, level=1, xp=0, prestige=0, workers=0,
+		workerRoles={"Mixer","Presser","Seller","Packer","Mixer"}, -- Crew D ASSIGN truth
 		owned={}, pressed=0, sold=0, earned=0, prestigeBase=0, questsDone={}, lastDaily=0, tutorial=1, stage="mix", mix=0 }
 end
 local function sanitize(s)
@@ -1218,6 +1219,10 @@ local function sanitize(s)
 	if type(s.questsDone)=="table" then f.questsDone=s.questsDone end
 	f.cash=math.max(0,math.floor(f.cash)); f.bars=math.max(0,math.floor(f.bars))
 	f.workers=math.clamp(math.floor(f.workers),0,5); f.prestige=math.max(0,math.floor(f.prestige))
+	do local roles={Mixer=true,Presser=true,Seller=true,Packer=true}
+		local def={"Mixer","Presser","Seller","Packer","Mixer"}; f.workerRoles={}
+		for i=1,5 do local r=type(s.workerRoles)=="table" and s.workerRoles[i] or nil
+			f.workerRoles[i]=roles[r] and r or def[i] end end
 	if not ({mix=true,pour=true,cut=true,carry=true})[f.stage] then f.stage="mix" end
 	f.mix=math.clamp(math.floor(f.mix),0,4)
 	f.prestigeBase=math.max(0,math.floor(f.prestigeBase or 0))
@@ -1258,8 +1263,17 @@ local function valueMult(st)
 	for _,s in ipairs(STATIONS) do if st.owned[s.id] then m = m + s.value end end
 	return m * (1 + st.prestige*CONFIG.PrestigeBonusPer)
 end
+-- Crew D: ASSIGN is real -- a worker at their role station (owned)
+-- adds 0.55 bars/sec, otherwise 0.4. No wage; hire cost is upfront.
+local ROLE_STATION = { Mixer="mixer", Presser="press", Seller="store", Packer="pack" }
+local function workerRate(st, i)
+	local role = st.workerRoles and st.workerRoles[i]
+	local station = role and ROLE_STATION[role]
+	return (station and st.owned[station]) and 0.55 or 0.4
+end
 local function autoRate(st)
-	local r = st.workers * 0.4
+	local r = 0
+	for i=1,st.workers do r = r + workerRate(st, i) end
 	for _,s in ipairs(STATIONS) do if st.owned[s.id] then r = r + s.auto end end
 	return r
 end
@@ -1326,7 +1340,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	for _,s in ipairs(STATIONS) do ownedList[s.id] = st.owned[s.id] == true end
 	StateR:FireClient(player, {
 		cash=st.cash, bars=st.bars, cap=storageCap(st), level=st.level, xp=st.xp,
-		xpNext=st.level*100, prestige=st.prestige, workers=st.workers,
+		xpNext=st.level*100, prestige=st.prestige, workers=st.workers, workerRoles=st.workerRoles,
 		barValue=barValue(st), auto=autoRate(st), owned=ownedList,
 		pressed=st.pressed, sold=st.sold, earned=st.earned, prestigeBase=st.prestigeBase or 0, tutorial=st.tutorial,
 		plotX = plot and plot.ox or 0, stage=st.stage, mix=st.mix, dailyReady = (os.time()-st.lastDaily) > 86400,
@@ -1473,7 +1487,7 @@ local function doHire(player)
 	local cost = WORKER_COST[st.workers+1]
 	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
 	st.cash = st.cash - cost; st.workers = st.workers + 1
-	toast(player,"Worker hired! +0.4 bars/sec auto.")
+	toast(player,"Worker hired as "..st.workerRoles[st.workers].."! +"..workerRate(st,st.workers).." bars/sec (ASSIGN in WORKERS to move stations).")
 	refreshPlot(plot); sendState(player)
 end
 local function doFire(player)
@@ -1481,8 +1495,21 @@ local function doFire(player)
 	if not st or not plot then return end
 	if st.workers <= 0 then toast(player,"No workers to fire.") return end
 	st.workers = st.workers - 1
-	toast(player,"Worker fired. Auto rate dropped.")
+	toast(player,"Worker fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
 	refreshPlot(plot); sendState(player)
+end
+local function doAssign(player, slot)
+	local st = data[player]; if not st then return end
+	slot = math.floor(tonumber(slot) or 0)
+	if slot < 1 or slot > st.workers then toast(player,"Hire that worker first, then ASSIGN their station.") return end
+	local order = {"Mixer","Presser","Seller","Packer"}
+	local idx = 1
+	for i,r in ipairs(order) do if r == st.workerRoles[slot] then idx = i end end
+	st.workerRoles[slot] = order[idx % #order + 1]
+	local station = ROLE_STATION[st.workerRoles[slot]]
+	toast(player,"Worker "..slot.." assigned "..st.workerRoles[slot].." - +"..workerRate(st,slot)
+		.." bars/sec"..(st.owned[station] and " (station bonus!)" or " (build that station for +0.55)"))
+	sendState(player)
 end
 local function doPrestige(player)
 	local st = data[player]; local plot = plotOf(player)
@@ -1528,6 +1555,7 @@ ActionR.OnServerEvent:Connect(function(player, action, arg)
 	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
 	elseif action=="hire" then doHire(player)
 	elseif action=="fire" then doFire(player)
+	elseif action=="assign" then doAssign(player, arg)
 	elseif action=="prestige" then doPrestige(player)
 	elseif action=="daily" then doDaily(player)
 	elseif action=="quest" and type(arg)=="string" then doQuest(player, arg)
@@ -1641,6 +1669,9 @@ task.spawn(function()
 			for wi,m in ipairs(plot.workerModels) do
 				local ph = m:GetAttribute("Phase") or 0
 				local a = anchors[((wi-1) % math.max(#anchors,1)) + 1]
+				-- Crew D: rig stands at its ASSIGNed role station when owned
+				local roleStation = wst and wst.workerRoles and ROLE_STATION[wst.workerRoles[wi]]
+				if roleStation then for _,c in ipairs(anchors) do if c[1]==roleStation then a=c break end end end
 				if a and wst and wst.workers >= wi then
 					local ax, az = plot.ox + a[2] + math.floor((wi-1)/math.max(#anchors,1))*3, a[3]
 					local chop = math.sin(os.clock()*4.2+ph) -- arm verb cycle

@@ -1,4 +1,18 @@
-"; plot.moldFill.Transparency=0; plot.cutLoaf.Transparency=0; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=0 end; if plot.loafStamp then plot.loafStamp.Transparency=0 end
+edMix = st.owned.table and 2 or 4
+	if action=="mix" then
+		if st.stage~="mix" then toast(player,"Next: "..string.upper(st.stage).." your batch!") return end
+		st.mix = st.mix + 1
+		-- verb feel: spoon stirs (tilt flips), soap surface rises/swirls
+		if plot.spoon then
+			plot.spoon.CFrame = CFrame.new(plot.ox-11.2,6.6,-2) * CFrame.Angles(0,0,math.rad(st.mix%2==0 and 42 or 14))
+		end
+		plot.mixSoap.Size = Vector3.new(4.5,0.55+st.mix*0.14,4.5)
+		plot.mixSoap.Transparency = math.max(0, 0.55 - st.mix*0.16)
+		plot.mixSoap.Color = ({PAL.soapB,PAL.soapA,PAL.soapC,PAL.soapD})[(st.mix%4)+1]
+		if st.mix >= needMix then st.stage="pour"; st.tutorial=math.max(st.tutorial,2); toast(player,"Mixed! Click the MOLD to pour.") end
+	elseif action=="pour" then
+		if st.stage~="pour" then toast(player,"Mix the bowl first!") return end
+		st.stage="cut"; plot.moldFill.Transparency=0; plot.cutLoaf.Transparency=0; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=0 end; if plot.loafStamp then plot.loafStamp.Transparency=0 end
 		plot.moldFill.Size = Vector3.new(6.2,0.9,4.2) -- poured high, settles
 		task.delay(0.35,function() plot.moldFill.Size = Vector3.new(6.2,0.45,4.2) end)
 		toast(player,"Poured! Click the CUTTING BOARD to cut bars.")
@@ -79,7 +93,7 @@ local function doHire(player)
 	local cost = WORKER_COST[st.workers+1]
 	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
 	st.cash = st.cash - cost; st.workers = st.workers + 1
-	toast(player,"Worker hired! +0.4 bars/sec auto.")
+	toast(player,"Worker hired as "..st.workerRoles[st.workers].."! +"..workerRate(st,st.workers).." bars/sec (ASSIGN in WORKERS to move stations).")
 	refreshPlot(plot); sendState(player)
 end
 local function doFire(player)
@@ -87,8 +101,21 @@ local function doFire(player)
 	if not st or not plot then return end
 	if st.workers <= 0 then toast(player,"No workers to fire.") return end
 	st.workers = st.workers - 1
-	toast(player,"Worker fired. Auto rate dropped.")
+	toast(player,"Worker fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
 	refreshPlot(plot); sendState(player)
+end
+local function doAssign(player, slot)
+	local st = data[player]; if not st then return end
+	slot = math.floor(tonumber(slot) or 0)
+	if slot < 1 or slot > st.workers then toast(player,"Hire that worker first, then ASSIGN their station.") return end
+	local order = {"Mixer","Presser","Seller","Packer"}
+	local idx = 1
+	for i,r in ipairs(order) do if r == st.workerRoles[slot] then idx = i end end
+	st.workerRoles[slot] = order[idx % #order + 1]
+	local station = ROLE_STATION[st.workerRoles[slot]]
+	toast(player,"Worker "..slot.." assigned "..st.workerRoles[slot].." - +"..workerRate(st,slot)
+		.." bars/sec"..(st.owned[station] and " (station bonus!)" or " (build that station for +0.55)"))
+	sendState(player)
 end
 local function doPrestige(player)
 	local st = data[player]; local plot = plotOf(player)
@@ -134,6 +161,7 @@ ActionR.OnServerEvent:Connect(function(player, action, arg)
 	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
 	elseif action=="hire" then doHire(player)
 	elseif action=="fire" then doFire(player)
+	elseif action=="assign" then doAssign(player, arg)
 	elseif action=="prestige" then doPrestige(player)
 	elseif action=="daily" then doDaily(player)
 	elseif action=="quest" and type(arg)=="string" then doQuest(player, arg)
@@ -247,6 +275,9 @@ task.spawn(function()
 			for wi,m in ipairs(plot.workerModels) do
 				local ph = m:GetAttribute("Phase") or 0
 				local a = anchors[((wi-1) % math.max(#anchors,1)) + 1]
+				-- Crew D: rig stands at its ASSIGNed role station when owned
+				local roleStation = wst and wst.workerRoles and ROLE_STATION[wst.workerRoles[wi]]
+				if roleStation then for _,c in ipairs(anchors) do if c[1]==roleStation then a=c break end end end
 				if a and wst and wst.workers >= wi then
 					local ax, az = plot.ox + a[2] + math.floor((wi-1)/math.max(#anchors,1))*3, a[3]
 					local chop = math.sin(os.clock()*4.2+ph) -- arm verb cycle

@@ -2828,13 +2828,10 @@ end)
 				"Forty years, never snapped a line. Twice. Watch the shadows, lad." } },
 	}
 	-- worker hire/manage panel
+	-- Crew D: ONE real deckhand (server rig + timer payout). The old
+	-- 5 CREW PREVIEW cards were fake stats with a toast-only button.
 	REF.candidates = {
 		{ name = "Finn Doyle", role = "Caster", stars = 3, speed = 72, skill = 68, stamina = 76 },
-		{ name = "Ana Ruiz", role = "Seller", stars = 4, speed = 64, skill = 88, stamina = 66 },
-		{ name = "Big Sal", role = "Hauler", stars = 3, speed = 52, skill = 60, stamina = 95 },
-		{ name = "Kit Wong", role = "Caster", stars = 5, speed = 80, skill = 94, stamina = 70 },
-		{ name = "Jo Mercer", role = "Seller", stars = 2, speed = 78, skill = 54, stamina = 82 },
-		{ name = "Ruth Ade", role = "Hauler", stars = 4, speed = 70, skill = 76, stamina = 88 },
 	}
 	local panel2 = panel(gui, "WorkersPanel", UDim2.new(0.94, 0, 0.9, 0),
 		UDim2.new(0.5, 0, 0.5, 0), NAVY, 0.04)
@@ -2855,7 +2852,7 @@ end)
 	closeB.MouseButton1Click:Connect(function() panel2.Visible = false end)
 	REF.workerTab = "ALL"; REF.workerSearch = ""
 	local tabBtns = {}
-	for i, tab in ipairs({ "ALL", "Caster", "Seller", "Hauler", "HIRED" }) do
+	for i, tab in ipairs({ "ALL", "HIRED" }) do
 		local b = Instance.new("TextButton")
 		b.Size = UDim2.new(0, 76, 0, 34); b.Position = UDim2.new(0, 12 + (i - 1) * 82, 0, 52)
 		b.BackgroundColor3 = tab == "ALL" and Color3.fromRGB(34, 158, 92) or Color3.fromRGB(72, 96, 120)
@@ -2900,16 +2897,18 @@ end)
 				or string.find(string.lower(w.name .. " " .. w.role), REF.workerSearch, 1, true)
 			if tabOk and searchOk then
 				shownWorkers += 1
-				local row = panel(list, "WorkerCard", UDim2.new(1, -8, 0, 108),
+				local row = panel(list, "WorkerCard", UDim2.new(1, -8, 0, 134),
 					UDim2.new(0, 0, 0, y), NAVY2, 0.08)
 				row.ZIndex = 11
 				local stars = string.rep("\u{2605}", w.stars) .. string.rep("\u{2606}", 5 - w.stars)
 				makeLabel(row, "WName", UDim2.new(0.58, 0, 0, 24), UDim2.new(0, 12, 0, 5),
 					w.name .. "  " .. stars, 17, Color3.fromRGB(255, 255, 255)).ZIndex = 12
-				makeLabel(row, "WRole", UDim2.new(0.58, 0, 0, 20), UDim2.new(0, 12, 0, 29),
-					hired and ("ON THE PIER - Deckhand Lv" .. tostring(lastState.helper) .. ", rod out, fishing for you") or (w.role .. " crew - one deckhand fishes your pier (SHOP > Crew)"), 13, GOLD).ZIndex = 12
+				local wRoleLbl = makeLabel(row, "WRole", UDim2.new(0.58, 0, 0, 44), UDim2.new(0, 12, 0, 29),
+					hired and ("ON THE PIER - Deckhand Lv" .. tostring(lastState.helper) .. ", rod out, fishing for you. No wage: sells his catch ~every 20s while you fish (more at Sunset/Deep, x1.9/level).")
+					or "One deckhand fishes your pier: hire cost upfront, NO wage. Sells his catch ~every 20s while you fish (~14c Lv1 here, more at Sunset/Deep, x1.9/level).", 13, GOLD)
+				wRoleLbl.ZIndex = 12
 				for bi, spec in ipairs({ { "SPEED", w.speed }, { "SKILL", w.skill }, { "STAMINA", w.stamina } }) do
-					local by = 52 + (bi - 1) * 18
+					local by = 78 + (bi - 1) * 18
 					makeLabel(row, "BarLbl", UDim2.new(0, 62, 0, 16), UDim2.new(0, 12, 0, by),
 						spec[1], 11, SKY).ZIndex = 12
 					local back = panel(row, "BarBack", UDim2.new(0.3, 0, 0, 11),
@@ -2934,24 +2933,21 @@ end)
 					b.MouseButton1Click:Connect(fn)
 					return b
 				end
-								if hired then
-					cardBtn("UPGRADE " .. tostring(lastState.helperCost or "MAX") .. "c", 14,
+								wRoleLbl.TextWrapped = true
+				if hired and not lastState.helperCost then
+					cardBtn("MAX LEVEL", 14, Color3.fromRGB(95, 95, 105), function() end, 40)
+					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
+				elseif hired then
+					cardBtn("UPGRADE " .. tostring(lastState.helperCost) .. "c", 14,
 						Color3.fromRGB(64, 130, 220), function() actionRemote:FireServer("hire") end, 40)
 					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
-				elseif w == REF.candidates[1] then
-					cardBtn("HIRE DECKHAND " .. tostring((lastState and lastState.helperCost) or 4500) .. "c", 14,
-						Color3.fromRGB(34, 158, 92), function()
-							actionRemote:FireServer("hire") -- server charges + spawns rod rig
-							if showToast then showToast("Deckhand hiring - he fishes the pier for you.") end
-						end, 40)
-					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
 				else
-					cardBtn("CREW PREVIEW", 14, Color3.fromRGB(96, 110, 140), function()
-						if showToast then showToast("One deckhand at a time - level him up in SHOP > Crew.") end
-					end, 40)
+					-- server toast is truth (afford/gate); no premature client toast
+					cardBtn("HIRE DECKHAND " .. tostring((lastState and lastState.helperCost) or 4500) .. "c", 14,
+						Color3.fromRGB(34, 158, 92), function() actionRemote:FireServer("hire") end, 40)
 					cardBtn("LEAVE", 62, Color3.fromRGB(96, 110, 140), function() panel2.Visible = false end, 36)
 				end
-				y += 116
+				y += 142
 			end
 		end
 		if shownWorkers == 0 then -- empty-panel guard

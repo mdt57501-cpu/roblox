@@ -662,7 +662,7 @@ print("[SoapTycoon] client ready")
 		tab2 = "WORKERS",
 		tab3 = "GOALS", -- retired Crew-C (QUESTS panel claims)
 		panelTitle = "WORKERS - hire, assign, fire", -- Crew-C: one list per job
-		panelFoot = "Click a card for stats • ASSIGN cycles a role label (workers add +0.4 bars/sec either way) • M opens/closes",
+		panelFoot = "Click a card for stats • ASSIGN moves a hired worker to the next station (+0.55 bars/sec at their owned station, else +0.4; no wage) • M opens/closes",
 		npcName = "Mina — Soap Maker",
 		npcShort = "Mina",
 		npcSeed = 7,
@@ -674,7 +674,7 @@ print("[SoapTycoon] client ready")
 		crewHint = "WORKERS hires/manages crew. BUILD / EXPAND builds stations.",
 		landmarks = {"NPC", "Worker", "StageMarker"},
 		npcParts = {["NPC"] = true},
-		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can - each adds +0.4 bars/sec auto (ASSIGN just relabels their role). Only the next 3 builds show — hand work becomes automation. Now go make bubbles!"}
+		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can - each adds +0.4 bars/sec auto, +0.55 at their ASSIGNed station once built. Only the next 3 builds show — hand work becomes automation. Now go make bubbles!"}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1033,13 +1033,16 @@ print("[SoapTycoon] client ready")
 		local name = CANDIDATES[i]
 		local speed, skill, stamina, starsN = candStats(i)
 		local wage = soapSlot and (WORKER_COST[soapSlot] or 0) or (speed + skill + stamina) * 5
-		local role = (hired[name] and hired[name].role) or roleOf[name]
+		local role = (soapSlot and state and state.workerRoles and state.workerRoles[soapSlot])
+			or (hired[name] and hired[name].role) or roleOf[name]
 			or CFG.roles[(i - 1) % #CFG.roles + 1]
 		local lvl = state and tonumber(state.level) or 1
 		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
 			soapSlot = soapSlot, wage = wage,
 			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
-				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
+				(soapSlot and ("  •  hire $" .. fmtN(wage) .. "  •  +" ..
+					((state and state.owned and state.owned[({Mixer="mixer",Presser="press",Seller="store",Packer="pack"})[role]]) and "0.55" or "0.4") .. " bars/sec, no wage")
+					or ("  •  wage $" .. wage .. "/job")),
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
@@ -1047,7 +1050,7 @@ print("[SoapTycoon] client ready")
 			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN only relabels the role - rate is +0.4 bars/sec either way."
+			note = soapSlot and "HIRE/FIRE runs through the factory (upfront cost, no wage). ASSIGN moves this worker to the next station: +0.55 bars/sec at their owned station, +0.4 otherwise. Rig stands there."
 				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
 			role = role }
 	end
@@ -1178,6 +1181,12 @@ print("[SoapTycoon] client ready")
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
+			if CFG.kind == "soap" then -- Crew D: server owns role/rate/rig
+				if not row.hired then objSub.Text = "Hire " .. row.name .. " first, then ASSIGN a station."; return end
+				ActionR:FireServer("assign", row.soapSlot)
+				objSub.Text = row.name .. " moving station..."
+				return
+			end
 			local cur = (hired[row.name] and hired[row.name].role) or roleOf[row.name] or row.role
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == cur then idx = i end end
@@ -1555,6 +1564,9 @@ print("[SoapTycoon] client ready")
 				end
 			else
 				sig ..= "|" .. tostring(state.workers or 0)
+				if type(state.workerRoles) == "table" then
+					sig ..= "|" .. table.concat(state.workerRoles, ",")
+				end
 			end
 			if sig ~= lastPanelSig then lastPanelSig = sig; rebuildList() end
 		end
