@@ -1,18 +1,4 @@
-turn
-	end
-	if d and not d.site then toast(player, "You are already at the depot.") return end
-	if d and d.site then
-		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
-		leaveSite(player, false)
-	end
-end)
-R.FinishJob.OnServerEvent:Connect(function(player)
-	if not remoteGate(player, "finish", 0.8) then return end
-	local d = playerData[player]
-	if not d then return end
-	if not d.site then toast(player, "Take a job from JOBS first.") return end
-	local site = d.site
-	if site.finishing then return end -- round 6: double-finish cannot double-pay
+te.finishing then return end -- round 6: double-finish cannot double-pay
 	if site.player ~= player then
 		toast(player, "Crew lead " .. site.player.Name .. " calls FINISH - keep sorting, pay splits equally.")
 		return
@@ -176,7 +162,6 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	if not d then return end
 	local u = type(id) == "string" and UPGRADES[id] or nil -- UPGRADES[NaN] throws
 	if not u then toast(player, "That gear does not exist.") return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then shop.") return end
 	if d.site then toast(player, "Gear shop is back at the depot hub.") return end
 	local hrp = hrpOf(player)
 	if hrp then
@@ -210,7 +195,6 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 		return
 	end
 	if d.site then toast(player, "RETURN to the depot first, then prestige.") return end
-	if vehicle.byPlayer[player] then toast(player, "Hop out of the crew truck first, then prestige.") return end
 	if (d.prestige or 0) >= CONFIG.Progression.PrestigeMax then
 		toast(player, "Prestige maxed (" .. CONFIG.Progression.PrestigeMax .. ") - depot legend status locked in.")
 		return
@@ -419,7 +403,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if fallClock > 1 then fallClock = 0
 		for player, d in pairs(playerData) do
 			local hrp = hrpOf(player)
-			if hrp and hrp.Position.Y < -25 and not vehicle.byPlayer[player] then
+			if hrp and hrp.Position.Y < -25 then
 				teleport(player, d.site and V(d.site.ox + d.site.def.spawn[1], 4, d.site.oz + d.site.def.spawn[2]) or V(HUB_SPAWN.X, 4, HUB_SPAWN.Z))
 				toast(player, "Back on solid ground - progress is saved.")
 			end
@@ -1682,4 +1666,26 @@ end)()
 	end
 	local function killRoot(name) kill(WS:FindFirstChild(name)) end
 	local function killPath(path) kill(findPath(path)) end
-	local function ki
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
+	local function moveNamed(root, name, dx, dz)
+		if not root then return end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == name and d:IsA("BasePart") then moveInst(d,

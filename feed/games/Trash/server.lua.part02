@@ -1,4 +1,8 @@
-C.depotGreen, C.white)
+17, 1.1, sx, 8.8, sz, C.steelDark, Enum.Material.Metal, { collide = true })
+	end end
+	wedge(sh, 48, 3.4, 52, -178, 18.6, -38, Color3.fromRGB(100, 108, 112), Enum.Material.Metal, { ry = math.pi })
+	for i = 0, 7 do box(sh, 48.4, 0.5, 1.2, -178, 17.4 + i * 0.32, -60 + i * 6.3, C.steelDark, Enum.Material.Metal, { shadow = false }) end
+	sign(sh, 40, 6, -178, 14.6, -11.4, 0, "SORTING HALL", C.depotGreen, C.white)
 	for i, cat in ipairs(CATEGORIES) do
 		sortingBin(sh, -192 + (i - 1) * 9.5, -30, 0, cat, 0.32)
 		sortingBin(sh, -192 + (i - 1) * 9.5, -46, math.pi, cat, 0.32)
@@ -169,7 +173,6 @@ C.depotGreen, C.white)
 	local shopAnchor = box(g, 2, 2, 2, HUB_SHOP.x, 4, HUB_SHOP.z + 12, C.white,
 		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "GearShopAnchor" })
 	prompt(shopAnchor, "Open gear shop", "Gear shop", 16, function(p)
-		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
 	-- CrewA declutter: HOW IT WORKS board + posts removed (verb
@@ -1365,10 +1368,4 @@ SITE_BUILDERS.alley = function(g, W, D)
 					C.steelDark, Enum.Material.Metal, { rx = a })
 			end
 			beam(wall, V(faceX - side * 1.9, ay - 2.6, az - 3), V(faceX + side * 0.4, ay - 6.5, az - 3), 0.3, C.steelDark, Enum.Material.Metal)
-			beam(wall, V(faceX - side * 1.9, ay - 2.6, az + 3), V(faceX + side * 0.4, ay - 6.5, az + 3), 0.3, C.steelDark, Enum.Material.Metal)
-		end
-		-- fire escape: platforms, rails, diagonal stairs, ladder
-		local fe = model(wall, "FireEscape")
-		for lvl = 0, 1 do
-			local fy = 17.5 + lvl * 12.5; local fz = side < 0 and -34 or 30
-			box(fe, 6.5, 0.5, 30, faceX - side * 3.6, fy, fz, C.iron, Enum.Material.Metal, { collide = 
+			beam(wall, V(faceX - side * 1.9, ay - 2.6, az + 3), V(faceX + side * 0.4, ay - 6.5, az + 3), 0.3, C.steelDark,

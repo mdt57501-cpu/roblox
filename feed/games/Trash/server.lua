@@ -949,10 +949,10 @@ local function car(parent, x, z, ry, color, y)
 	box(g, 6.4, 1.7, 13.5, px, py, pz, color, Enum.Material.Metal, { ry = ry, collide = true, refl = 0.12 })
 	px, py, pz = L(0, 1.15, 6.9); wedge(g, 6.2, 1.15, 2.6, px, py, pz, color, Enum.Material.Metal, { ry = ry })
 	px, py, pz = L(0, 1.35, -6.9); wedge(g, 6.2, 1.5, 2.2, px, py, pz, color, Enum.Material.Metal, { ry = ry + math.pi })
-	px, py, pz = L(0, 3.15, -0.5); box(g, 5.7, 1.75, 6.8, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
+	px, py, pz = L(0, 3.15, -0.5); box(g, 5.7, 1.75, 6.8, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, refl = 0.55 })
 	px, py, pz = L(0, 4.18, -0.5); box(g, 5.9, 0.34, 7.0, px, py, pz, color, Enum.Material.Metal, { ry = ry })
-	px, py, pz = L(0, 3.5, 3.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
-	px, py, pz = L(0, 3.5, -4.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry + math.pi, transp = 0.18, refl = 0.45 })
+	px, py, pz = L(0, 3.5, 3.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, refl = 0.55 })
+	px, py, pz = L(0, 3.5, -4.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry + math.pi, refl = 0.55 })
 	for _, sx in ipairs({ -2.95, 2.95 }) do
 		px, py, pz = L(sx, 3.15, -0.5); box(g, 0.28, 1.8, 0.5, px, py, pz, color, Enum.Material.Metal, { ry = ry })
 		px, py, pz = L(sx, 2.05, 0); box(g, 0.22, 0.5, 12.6, px, py, pz, jitterColor(color, 0.25), Enum.Material.Metal, { ry = ry })
@@ -981,7 +981,7 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	local function L(lx, ly, lz) return x + lx * c + lz * s, y + ly, z - lx * s + lz * c end
 	local body = C.depotGreen
 	local px, py, pz = L(0, 2.1, 10.5); box(g, 7.6, 3.4, 6.4, px, py, pz, C.white, Enum.Material.Metal, { ry = ry, collide = true })
-	px, py, pz = L(0, 5.1, 10.2); box(g, 7.4, 2.9, 5.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
+	px, py, pz = L(0, 5.1, 10.2); box(g, 7.4, 2.9, 5.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, refl = 0.55 })
 	px, py, pz = L(0, 6.75, 10.2); box(g, 7.7, 0.4, 6.0, px, py, pz, C.white, Enum.Material.Metal, { ry = ry })
 	px, py, pz = L(0, 3.1, 13.95); box(g, 6.4, 1.7, 0.4, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry })
 	for _, sx in ipairs({ -2.7, 2.7 }) do
@@ -1907,20 +1907,15 @@ do
 	vehicle.blockedAt = blockedAt
 
 	local function promptText(entry)
+		-- Parked decoration: prompts (never created now) would only
+		-- ever read as parked, never drive/ride.
 		if entry.prompt then
-			entry.prompt.ActionText = entry.driver and ("Exit " .. entry.shortLabel)
-				or ("Drive " .. entry.shortLabel)
-			entry.prompt.ObjectText = entry.driver
-				and (entry.label .. " - " .. entry.driver.Name .. " driving")
-				or (entry.label .. " - hold E at the door")
+			entry.prompt.ActionText = "Parked " .. entry.shortLabel
+			entry.prompt.ObjectText = entry.label .. " - parked decoration"
 		end
 		if entry.passengerPrompt then
-			entry.passengerPrompt.ActionText = entry.passenger
-				and ("Exit " .. entry.shortLabel .. " passenger seat")
-				or ("Ride in " .. entry.shortLabel)
-			entry.passengerPrompt.ObjectText = entry.passenger
-				and (entry.label .. " - " .. entry.passenger.Name .. " riding shotgun")
-				or (entry.label .. " passenger seat - hold E")
+			entry.passengerPrompt.ActionText = "Parked " .. entry.shortLabel
+			entry.passengerPrompt.ObjectText = entry.label .. " - parked decoration"
 		end
 	end
 
@@ -1991,8 +1986,8 @@ do
 				localCF = CFrame.new(opts.promptAt) })
 			entry.anchor = anchor
 			entry.prompt = prompt(anchor,
-				"Drive " .. entry.shortLabel,
-				entry.label .. " - hold E at the door", 14,
+				"Parked " .. entry.shortLabel,
+				entry.label .. " - parked decoration", 14,
 				function(player) vehicle.toggle(player, entry) end, 0.6)
 			pcall(function() model:SetAttribute("DriveableVehicle", true) end)
 			-- Round 6 passenger prompt on the opposite door.
@@ -2010,8 +2005,8 @@ do
 					localCF = CFrame.new(opts.passengerPromptAt) })
 				entry.passengerAnchor = panchor
 				entry.passengerPrompt = prompt(panchor,
-					"Ride in " .. entry.shortLabel,
-					entry.label .. " passenger seat - hold E", 14,
+					"Parked " .. entry.shortLabel,
+					entry.label .. " - parked decoration", 14,
 					function(player) vehicle.togglePassenger(player, entry) end, 0.6)
 			end
 		end
@@ -2022,6 +2017,7 @@ do
 
 	-- Round 6 shared occupant seat/unseat (driver + passenger).
 	local function seatOccupant(player, entry, isPassenger)
+		do return false end -- parked decoration only: seating hard-disabled
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -2100,7 +2096,7 @@ do
 			return false
 		end
 		if vehicle.byPlayer[player] then
-			if toast then toast(player, "You are already in the " .. entry.shortLabel .. " - exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if entry.canEnter then
@@ -2112,19 +2108,20 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > entry.halfL + 9 then
-			if toast then toast(player, "Get closer to the door first.") end
+			if toast then toast(player, "The truck is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(entry.speed) > 2 then
-			if toast then toast(player, "Let it roll to a stop first.") end
+			if toast then toast(player, "The truck is parked decoration.") end
 			return false
 		end
 		return true
 	end
 
 	function vehicle.enter(player, entry)
+		do return false end -- parked decoration only: entry hard-disabled, no seat/prompt/HUD
 		if entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, entry.driver.Name .. " is beside that parked " .. entry.shortLabel .. ".") end
 			return false
 		end
 		if not occupantGuards(player, entry) then return false end
@@ -2132,27 +2129,25 @@ do
 		entry.lastInputAt = os.clock()
 		seatOccupant(player, entry, false)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out.")
+			toast(player, "Parked decoration -- the crew truck stays in the depot. Walk your route.")
 		end
 		return true
 	end
 
 	function vehicle.enterPassenger(player, entry)
+		do return false end -- parked decoration only: passenger entry hard-disabled
 		if not CONFIG.Vehicle.PassengerEnabled or not entry.passengerSeat then
-			if toast then toast(player, "No passenger seat on that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, "Parked decoration -- no passenger seat on that " .. entry.shortLabel .. ".") end
 			return false
 		end
 		if entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is already riding shotgun.") end
+			if toast then toast(player, entry.passenger.Name .. " is already beside that parked truck.") end
 			return false
 		end
 		if not occupantGuards(player, entry) then return false end
 		seatOccupant(player, entry, true)
 		if toast then
-			toast(player, entry.driver
-				and ("Riding shotgun with " .. entry.driver.Name .. " - hold E / EXIT to hop out.")
-				or "Riding shotgun - a driver can hop in the other door. Hold E / EXIT to hop out.")
+			toast(player, "Parked decoration -- walk your route.")
 		end
 		return true
 	end
@@ -2166,7 +2161,7 @@ do
 			return false
 		end
 		if not force and math.abs(entry.speed) > 6 then
-			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		if not isPassenger then
@@ -2177,22 +2172,26 @@ do
 	end
 
 	function vehicle.toggle(player, entry)
+		if entry and (entry.driver == player or entry.passenger == player) then vehicle.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if entry.driver == player then
 			vehicle.exit(player, true, false)
 		elseif entry.passenger == player then
-			if toast then toast(player, "You are riding shotgun - exit the passenger seat first, then take the wheel.") end
+			if toast then toast(player, "Parked decoration -- walk your route.") end
 		elseif entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, entry.driver.Name .. " is beside that parked " .. entry.shortLabel .. ".") end
 		else
 			vehicle.enter(player, entry)
 		end
 	end
 
 	function vehicle.togglePassenger(player, entry)
+		if entry and entry.passenger == player then vehicle.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if entry.passenger == player then
 			vehicle.exit(player, true, false)
 		elseif entry.driver == player then
-			if toast then toast(player, "You are driving - exit first, then ride shotgun.") end
+			if toast then toast(player, "Parked decoration -- walk your route.") end
 		else
 			vehicle.enterPassenger(player, entry)
 		end
@@ -2210,6 +2209,7 @@ do
 	end
 
 	function vehicle.stateFor(player)
+		do return nil end -- parked decoration: no vehicle state, client drive HUD stays off
 		local entry = vehicle.byPlayer[player] or vehicle.hub
 		if entry then
 			return { x = entry.pos.X, z = entry.pos.Z,
@@ -2356,7 +2356,7 @@ do
 					if entry.driver and toast
 						and os.clock() - entry.blockedToastAt > 4 then
 						entry.blockedToastAt = os.clock()
-						toast(entry.driver, "Blocked - reverse (S) and steer clear.")
+						toast(entry.driver, "Parked decoration -- walk around it.")
 					end
 				end
 			end
@@ -2433,6 +2433,10 @@ do
 	end)
 
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		-- Parked decoration: drive input ignored; only exit-cleanup
+		-- for a legacy seated state can never trap a player.
+		if action == "exit" then vehicle.exit(player, true, true) end
+		do return end
 		local entry = vehicle.byPlayer[player]
 		if not entry then return end
 		-- Round 6 spam gate: client streams at ~7Hz; faster is dropped
@@ -3419,7 +3423,6 @@ local function buildHub()
 	local shopAnchor = box(g, 2, 2, 2, HUB_SHOP.x, 4, HUB_SHOP.z + 12, C.white,
 		Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false, name = "GearShopAnchor" })
 	prompt(shopAnchor, "Open gear shop", "Gear shop", 16, function(p)
-		if vehicle.byPlayer[p] then toast(p, "Exit the crew truck first.") return end
 		R.OpenPanel:FireClient(p, "shop")
 	end, 0.6)
 	-- CrewA declutter: HOW IT WORKS board + posts removed (verb
@@ -5317,7 +5320,6 @@ local function applySpeed(player)
 	local ch = player.Character
 	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
-	if vehicle.byPlayer[player] then hum.WalkSpeed = 0; return end
 	local speed = upVal(d, "boots")
 	if d.carried and d.carried.heavy then
 		speed *= upVal(d, "strength")
@@ -5611,7 +5613,6 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 					local status, eligible = "at the depot", true
 					if not pd then status, eligible = "joining...", false
 					elseif pd.site then status, eligible = "on a route", false
-					elseif vehicle.byPlayer[p] then status, eligible = "in the crew truck", false
 					elseif pd.level < d.site.def.level then
 						status, eligible = "needs Lv " .. d.site.def.level, false
 					elseif coopInvites[p] and os.clock() < coopInvites[p].expires then
@@ -5815,7 +5816,6 @@ end
 R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
 	if not d.site then toast(player, "Take a job from TAKE A JOB first, then click trash to grab it.") return end
 	if d.carried then toast(player, "Your claw is full - click a bin to sort it, or DROP it first.") return end
 	-- Round 4: a table hitPos with string/nil/NaN X,Z errored the handler
@@ -5989,7 +5989,6 @@ R.DepositAttempt.OnServerEvent:Connect(function(player, hitPos, binCat)
 	if not remoteGate(player, "deposit", 0.12) then return end
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
 	if not d.site then toast(player, "You are at the depot - take a job first.") return end
 	if not d.carried then toast(player, "Claw is empty - click a piece of trash to grab it first.") return end
 	if (type(hitPos) ~= "userdata" and type(hitPos) ~= "table")
@@ -6116,10 +6115,6 @@ end
 startJob = function(player, def)
 	local d = playerData[player]
 	if not d or d.site then return false end
-	if vehicle.byPlayer[player] then
-		toast(player, "Exit the crew truck first, then take a route.")
-		return false
-	end
 	local site = buildSite(player, def, d.saved[def.id])
 	if not site then toast(player, "All crew slots are busy - try again in a moment.") return false end
 	d.site = site
@@ -6157,7 +6152,6 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local def = JOBS[jobId]
 	if not d then return end
 	if not def then toast(player, "That route does not exist - pick one from JOBS.") return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then take a route.") return end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") return end
 	if d.level < def.level then
 		toast(player, def.title .. " needs level " .. def.level .. ". Finish easier routes first!")
@@ -6340,7 +6334,6 @@ R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	local td = playerData[target]
 	if not td then toast(player, target.Name .. " is still joining - try again in a moment.") return end
 	if td.site then toast(player, target.Name .. " is already on a route.") return end
-	if vehicle.byPlayer[target] then toast(player, target.Name .. " is in the crew truck - ask again once they hop out.") return end
 	if td.level < site.def.level then
 		toast(player, target.Name .. " needs level " .. site.def.level .. " for this route.")
 		return
@@ -6448,7 +6441,6 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 		return
 	end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") sendState(player) return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then join.") sendState(player) return end
 	if d.level < site.def.level then
 		toast(player, "This route needs level " .. site.def.level .. ".")
 		sendState(player)
@@ -6662,7 +6654,6 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	if not d then return end
 	local u = type(id) == "string" and UPGRADES[id] or nil -- UPGRADES[NaN] throws
 	if not u then toast(player, "That gear does not exist.") return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then shop.") return end
 	if d.site then toast(player, "Gear shop is back at the depot hub.") return end
 	local hrp = hrpOf(player)
 	if hrp then
@@ -6696,7 +6687,6 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 		return
 	end
 	if d.site then toast(player, "RETURN to the depot first, then prestige.") return end
-	if vehicle.byPlayer[player] then toast(player, "Hop out of the crew truck first, then prestige.") return end
 	if (d.prestige or 0) >= CONFIG.Progression.PrestigeMax then
 		toast(player, "Prestige maxed (" .. CONFIG.Progression.PrestigeMax .. ") - depot legend status locked in.")
 		return
@@ -6905,7 +6895,7 @@ RunService.Heartbeat:Connect(function(dt)
 	if fallClock > 1 then fallClock = 0
 		for player, d in pairs(playerData) do
 			local hrp = hrpOf(player)
-			if hrp and hrp.Position.Y < -25 and not vehicle.byPlayer[player] then
+			if hrp and hrp.Position.Y < -25 then
 				teleport(player, d.site and V(d.site.ox + d.site.def.spawn[1], 4, d.site.oz + d.site.def.spawn[2]) or V(HUB_SPAWN.X, 4, HUB_SPAWN.Z))
 				toast(player, "Back on solid ground - progress is saved.")
 			end

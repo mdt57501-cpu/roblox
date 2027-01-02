@@ -1,4 +1,4 @@
-y, z = L(0, 1.22, 0); disc(g, 0.62, 0.1, x, y, z, C.steel, Enum.Material.Metal, { refl = 0.35 })
+num.Material.Metal, { refl = 0.35 })
 	x, y, z = L(0, 0.68, 0); disc(g, 0.84, 0.34, x, y, z, C.white, Enum.Material.SmoothPlastic, { noJitter = true })
 end)
 defType("bottle", "Glass bottle", "recycle", {}, function(g, L, ry)
@@ -314,20 +314,15 @@ do
 	vehicle.blockedAt = blockedAt
 
 	local function promptText(entry)
+		-- Parked decoration: prompts (never created now) would only
+		-- ever read as parked, never drive/ride.
 		if entry.prompt then
-			entry.prompt.ActionText = entry.driver and ("Exit " .. entry.shortLabel)
-				or ("Drive " .. entry.shortLabel)
-			entry.prompt.ObjectText = entry.driver
-				and (entry.label .. " - " .. entry.driver.Name .. " driving")
-				or (entry.label .. " - hold E at the door")
+			entry.prompt.ActionText = "Parked " .. entry.shortLabel
+			entry.prompt.ObjectText = entry.label .. " - parked decoration"
 		end
 		if entry.passengerPrompt then
-			entry.passengerPrompt.ActionText = entry.passenger
-				and ("Exit " .. entry.shortLabel .. " passenger seat")
-				or ("Ride in " .. entry.shortLabel)
-			entry.passengerPrompt.ObjectText = entry.passenger
-				and (entry.label .. " - " .. entry.passenger.Name .. " riding shotgun")
-				or (entry.label .. " passenger seat - hold E")
+			entry.passengerPrompt.ActionText = "Parked " .. entry.shortLabel
+			entry.passengerPrompt.ObjectText = entry.label .. " - parked decoration"
 		end
 	end
 
@@ -398,8 +393,8 @@ do
 				localCF = CFrame.new(opts.promptAt) })
 			entry.anchor = anchor
 			entry.prompt = prompt(anchor,
-				"Drive " .. entry.shortLabel,
-				entry.label .. " - hold E at the door", 14,
+				"Parked " .. entry.shortLabel,
+				entry.label .. " - parked decoration", 14,
 				function(player) vehicle.toggle(player, entry) end, 0.6)
 			pcall(function() model:SetAttribute("DriveableVehicle", true) end)
 			-- Round 6 passenger prompt on the opposite door.
@@ -417,8 +412,8 @@ do
 					localCF = CFrame.new(opts.passengerPromptAt) })
 				entry.passengerAnchor = panchor
 				entry.passengerPrompt = prompt(panchor,
-					"Ride in " .. entry.shortLabel,
-					entry.label .. " passenger seat - hold E", 14,
+					"Parked " .. entry.shortLabel,
+					entry.label .. " - parked decoration", 14,
 					function(player) vehicle.togglePassenger(player, entry) end, 0.6)
 			end
 		end
@@ -429,6 +424,7 @@ do
 
 	-- Round 6 shared occupant seat/unseat (driver + passenger).
 	local function seatOccupant(player, entry, isPassenger)
+		do return false end -- parked decoration only: seating hard-disabled
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -507,7 +503,7 @@ do
 			return false
 		end
 		if vehicle.byPlayer[player] then
-			if toast then toast(player, "You are already in the " .. entry.shortLabel .. " - exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if entry.canEnter then
@@ -519,19 +515,20 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > entry.halfL + 9 then
-			if toast then toast(player, "Get closer to the door first.") end
+			if toast then toast(player, "The truck is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(entry.speed) > 2 then
-			if toast then toast(player, "Let it roll to a stop first.") end
+			if toast then toast(player, "The truck is parked decoration.") end
 			return false
 		end
 		return true
 	end
 
 	function vehicle.enter(player, entry)
+		do return false end -- parked decoration only: entry hard-disabled, no seat/prompt/HUD
 		if entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, entry.driver.Name .. " is beside that parked " .. entry.shortLabel .. ".") end
 			return false
 		end
 		if not occupantGuards(player, entry) then return false end
@@ -539,27 +536,25 @@ do
 		entry.lastInputAt = os.clock()
 		seatOccupant(player, entry, false)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out.")
+			toast(player, "Parked decoration -- the crew truck stays in the depot. Walk your route.")
 		end
 		return true
 	end
 
 	function vehicle.enterPassenger(player, entry)
+		do return false end -- parked decoration only: passenger entry hard-disabled
 		if not CONFIG.Vehicle.PassengerEnabled or not entry.passengerSeat then
-			if toast then toast(player, "No passenger seat on that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, "Parked decoration -- no passenger seat on that " .. entry.shortLabel .. ".") end
 			return false
 		end
 		if entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is already riding shotgun.") end
+			if toast then toast(player, entry.passenger.Name .. " is already beside that parked truck.") end
 			return false
 		end
 		if not occupantGuards(player, entry) then return false end
 		seatOccupant(player, entry, true)
 		if toast then
-			toast(player, entry.driver
-				and ("Riding shotgun with " .. entry.driver.Name .. " - hold E / EXIT to hop out.")
-				or "Riding shotgun - a driver can hop in the other door. Hold E / EXIT to hop out.")
+			toast(player, "Parked decoration -- walk your route.")
 		end
 		return true
 	end
@@ -573,7 +568,7 @@ do
 			return false
 		end
 		if not force and math.abs(entry.speed) > 6 then
-			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		if not isPassenger then
@@ -584,22 +579,26 @@ do
 	end
 
 	function vehicle.toggle(player, entry)
+		if entry and (entry.driver == player or entry.passenger == player) then vehicle.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if entry.driver == player then
 			vehicle.exit(player, true, false)
 		elseif entry.passenger == player then
-			if toast then toast(player, "You are riding shotgun - exit the passenger seat first, then take the wheel.") end
+			if toast then toast(player, "Parked decoration -- walk your route.") end
 		elseif entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that " .. entry.shortLabel .. ".") end
+			if toast then toast(player, entry.driver.Name .. " is beside that parked " .. entry.shortLabel .. ".") end
 		else
 			vehicle.enter(player, entry)
 		end
 	end
 
 	function vehicle.togglePassenger(player, entry)
+		if entry and entry.passenger == player then vehicle.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if entry.passenger == player then
 			vehicle.exit(player, true, false)
 		elseif entry.driver == player then
-			if toast then toast(player, "You are driving - exit first, then ride shotgun.") end
+			if toast then toast(player, "Parked decoration -- walk your route.") end
 		else
 			vehicle.enterPassenger(player, entry)
 		end
@@ -617,6 +616,7 @@ do
 	end
 
 	function vehicle.stateFor(player)
+		do return nil end -- parked decoration: no vehicle state, client drive HUD stays off
 		local entry = vehicle.byPlayer[player] or vehicle.hub
 		if entry then
 			return { x = entry.pos.X, z = entry.pos.Z,
@@ -763,7 +763,7 @@ do
 					if entry.driver and toast
 						and os.clock() - entry.blockedToastAt > 4 then
 						entry.blockedToastAt = os.clock()
-						toast(entry.driver, "Blocked - reverse (S) and steer clear.")
+						toast(entry.driver, "Parked decoration -- walk around it.")
 					end
 				end
 			end
@@ -840,6 +840,10 @@ do
 	end)
 
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		-- Parked decoration: drive input ignored; only exit-cleanup
+		-- for a legacy seated state can never trap a player.
+		if action == "exit" then vehicle.exit(player, true, true) end
+		do return end
 		local entry = vehicle.byPlayer[player]
 		if not entry then return end
 		-- Round 6 spam gate: client streams at ~7Hz; faster is dropped
@@ -1651,8 +1655,4 @@ local function buildHub()
 	-- sorting hall annex west: open canopy over bin row
 	local sh = model(g, "SortingHall")
 	for _, sx in ipairs({ -196, -160 }) do for _, sz in ipairs({ -58, -18 }) do
-		post(sh, 17, 1.1, sx, 8.8, sz, C.steelDark, Enum.Material.Metal, { collide = true })
-	end end
-	wedge(sh, 48, 3.4, 52, -178, 18.6, -38, Color3.fromRGB(100, 108, 112), Enum.Material.Metal, { ry = math.pi })
-	for i = 0, 7 do box(sh, 48.4, 0.5, 1.2, -178, 17.4 + i * 0.32, -60 + i * 6.3, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-	sign(sh, 40, 6, -178, 14.6, -11.4, 0, "SORTING HALL", 
+		post(sh, 

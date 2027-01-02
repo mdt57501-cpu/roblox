@@ -1596,10 +1596,10 @@ do
 		if b.MouseLeave then b.MouseLeave:Connect(function() DRIVE.touch[flag] = false end) end
 		return b
 	end
-	pedal("DriveLeftBtn", "<", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
-	pedal("DriveRightBtn", ">", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
+	pedal("DriveLeftBtn", "PARKED", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
+	pedal("DriveRightBtn", "PARKED", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
 	pedal("DriveGasBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
-	pedal("DriveBrakeBtn", "BRAKE\n/ REV", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
+	pedal("DriveBrakeBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
 end
 UserInputService.InputBegan:Connect(function(input)
 	if input.KeyCode then DRIVE.keys[input.KeyCode] = true end
@@ -1615,8 +1615,12 @@ pcall(function()
 	end
 end)
 function DRIVE.update(dt)
-	if DRIVE.root then DRIVE.root.Visible = DRIVE.driving or DRIVE.riding end
-	chopButton.Visible = not DRIVE.driving and not DRIVE.riding -- pedals take its corner
+	-- Jan 1 (Bobby): truck is parked decoration -- drive HUD hard off,
+	-- never stream DriveInput; chop button always stays available.
+	DRIVE.driving, DRIVE.riding, DRIVE.speed = false, false, 0
+	if DRIVE.root then DRIVE.root.Visible = false end
+	chopButton.Visible = true
+	do return end
 	if DRIVE.riding and not DRIVE.driving then -- passenger: EXIT only
 		if DRIVE.exitRequested then
 			DRIVE.exitRequested = false
@@ -2057,7 +2061,4 @@ refresh = function(data)
 
 	-- achievements + collection
 	local earned = {}
-	if type(data.achievements) == "table" then
-		for _, id in ipairs(data.achievements) do earned[id] = true end
-	end
-	local achIds = { "f
+	if ty

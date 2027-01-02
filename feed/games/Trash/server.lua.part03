@@ -1,4 +1,10 @@
-true })
+ Enum.Material.Metal)
+		end
+		-- fire escape: platforms, rails, diagonal stairs, ladder
+		local fe = model(wall, "FireEscape")
+		for lvl = 0, 1 do
+			local fy = 17.5 + lvl * 12.5; local fz = side < 0 and -34 or 30
+			box(fe, 6.5, 0.5, 30, faceX - side * 3.6, fy, fz, C.iron, Enum.Material.Metal, { collide = true })
 			for i = 0, 9 do box(fe, 6.6, 0.56, 0.5, faceX - side * 3.6, fy, fz - 14 + i * 3.1, C.steelDark, Enum.Material.Metal, { shadow = false }) end
 			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side * 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
 			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
@@ -694,7 +700,6 @@ local function applySpeed(player)
 	local ch = player.Character
 	local hum = ch and ch:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
-	if vehicle.byPlayer[player] then hum.WalkSpeed = 0; return end
 	local speed = upVal(d, "boots")
 	if d.carried and d.carried.heavy then
 		speed *= upVal(d, "strength")
@@ -988,7 +993,6 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 					local status, eligible = "at the depot", true
 					if not pd then status, eligible = "joining...", false
 					elseif pd.site then status, eligible = "on a route", false
-					elseif vehicle.byPlayer[p] then status, eligible = "in the crew truck", false
 					elseif pd.level < d.site.def.level then
 						status, eligible = "needs Lv " .. d.site.def.level, false
 					elseif coopInvites[p] and os.clock() < coopInvites[p].expires then
@@ -1192,7 +1196,6 @@ end
 R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
 	if not d.site then toast(player, "Take a job from TAKE A JOB first, then click trash to grab it.") return end
 	if d.carried then toast(player, "Your claw is full - click a bin to sort it, or DROP it first.") return end
 	-- Round 4: a table hitPos with string/nil/NaN X,Z errored the handler
@@ -1366,7 +1369,6 @@ R.DepositAttempt.OnServerEvent:Connect(function(player, hitPos, binCat)
 	if not remoteGate(player, "deposit", 0.12) then return end
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first (hold E / EXIT).") return end
 	if not d.site then toast(player, "You are at the depot - take a job first.") return end
 	if not d.carried then toast(player, "Claw is empty - click a piece of trash to grab it first.") return end
 	if (type(hitPos) ~= "userdata" and type(hitPos) ~= "table")
@@ -1493,10 +1495,6 @@ end
 startJob = function(player, def)
 	local d = playerData[player]
 	if not d or d.site then return false end
-	if vehicle.byPlayer[player] then
-		toast(player, "Exit the crew truck first, then take a route.")
-		return false
-	end
 	local site = buildSite(player, def, d.saved[def.id])
 	if not site then toast(player, "All crew slots are busy - try again in a moment.") return false end
 	d.site = site
@@ -1534,7 +1532,6 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local def = JOBS[jobId]
 	if not d then return end
 	if not def then toast(player, "That route does not exist - pick one from JOBS.") return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then take a route.") return end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") return end
 	if d.level < def.level then
 		toast(player, def.title .. " needs level " .. def.level .. ". Finish easier routes first!")
@@ -1717,7 +1714,6 @@ R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	local td = playerData[target]
 	if not td then toast(player, target.Name .. " is still joining - try again in a moment.") return end
 	if td.site then toast(player, target.Name .. " is already on a route.") return end
-	if vehicle.byPlayer[target] then toast(player, target.Name .. " is in the crew truck - ask again once they hop out.") return end
 	if td.level < site.def.level then
 		toast(player, target.Name .. " needs level " .. site.def.level .. " for this route.")
 		return
@@ -1825,7 +1821,6 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 		return
 	end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") sendState(player) return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the crew truck first, then join.") sendState(player) return end
 	if d.level < site.def.level then
 		toast(player, "This route needs level " .. site.def.level .. ".")
 		sendState(player)
@@ -1861,4 +1856,18 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 	if d and not d.site and removeFromBigQueue(player) then
 		toast(player, "Left the BIG queue. Pick any route from JOBS.")
 		sendState(player)
-		re
+		return
+	end
+	if d and not d.site then toast(player, "You are already at the depot.") return end
+	if d and d.site then
+		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
+		leaveSite(player, false)
+	end
+end)
+R.FinishJob.OnServerEvent:Connect(function(player)
+	if not remoteGate(player, "finish", 0.8) then return end
+	local d = playerData[player]
+	if not d then return end
+	if not d.site then toast(player, "Take a job from JOBS first.") return end
+	local site = d.site
+	if si

@@ -1869,23 +1869,14 @@ do
 	VEH.blockedAt = blockedAt
 	local function promptText()
 		for _, gp in ipairs(VEH.prompts) do
-			gp.ActionText = (VEH.driver and VEH.passenger) and "Truck full"
-				or VEH.driver and "Ride truck (passenger)"
-				or "Drive truck"
-			gp.ObjectText = VEH.driver
-				and ("Log truck - " .. VEH.driver.Name .. " driving"
-					.. (VEH.passenger and (" + " .. VEH.passenger.Name) or ""))
-				or VEH.passenger and ("Log truck - " .. VEH.passenger.Name .. " aboard")
-				or "Log truck"
+			gp.ActionText = "Sell on foot"
+			gp.ObjectText = "Log truck - parked decoration, not driveable"
 		end
 	end
 	function VEH.stateFor(player)
 		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "truck",
-			driving = VEH.driver == player,
-			riding = VEH.passenger == player,
-			driverName = VEH.driver and VEH.driver.Name or nil,
-			passengerName = VEH.passenger and VEH.passenger.Name or nil,
-			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
+			driving = false, riding = false, -- Jan 1: parked decoration
+			driverName = nil, passengerName = nil, speed = 0 }
 	end
 	function VEH.enter(player)
 		do return false end -- Jan 1: log truck is parked decoration, never driveable
@@ -2082,6 +2073,7 @@ do
 		return true
 	end
 	function VEH.toggle(player)
+		do return end -- Jan 1: log truck never driveable
 		if VEH.driver == player then VEH.exit(player, true, false)
 		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
 		else VEH.enter(player) end
@@ -2205,4 +2197,12 @@ do
 		if dt > 0.25 then dt = 0.25 end
 		local steps = math.max(1, math.ceil(dt / 0.034)) -- no tunnelling on lag spikes
 		local sub = dt / steps
-		for _ = 1, steps do step(
+		for _ = 1, steps do step(sub) end
+	end)
+	DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: no driving input, ever (remote kept for client load)
+		if VEH.passenger == player then -- passenger: EXIT only, no hijack
+			if action == "exit" then VEH.exitPassenger(player, true, false) end
+			return
+		end
+		if VEH.driver ~= player then r

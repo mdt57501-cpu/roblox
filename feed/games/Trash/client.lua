@@ -654,18 +654,19 @@ prestigeBtn.MouseButton1Click:Connect(function()
 		R.PrestigeRequest:FireServer("ask")
 	end
 end)
----------------------------------------------------------------- DRIVE HUD
--- Crew-truck driving: speedometer + EXIT + mobile pedals/steer.
--- Keyboard WASD/arrows + Space brake stream DriveInput; the server
--- is authoritative (caps, bounds, collision, stale-input coast).
+---------------------------------------------------------------- DRIVE HUD (permanently OFF)
+-- Bobby Jan 1 2027: the crew truck is parked decoration only. The
+-- drive HUD/pedals below are hard-gated off and DriveInput is never
+-- fired, whatever state arrives.
+local VEHICLES_DRIVEABLE = false
 local driveHud = frame(gui, 300, 92, 0, -196, PANEL, 0.08, Vector2.new(0.5, 1))
 driveHud.Position = UDim2.new(0.5, 0, 1, -196)
 driveHud.Visible = false
-local driveTitle = label(driveHud, "CREW TRUCK", 272, 28, 14, 4, 17, Color3.fromRGB(240, 220, 170), Enum.TextXAlignment.Center)
-local driveSpeed = label(driveHud, "0 mph", 272, 34, 14, 30, 26, nil, Enum.TextXAlignment.Center)
-label(driveHud, "W/S drive - A/D steer - Space brake", 272, 24, 14, 64, 13,
+local driveTitle = label(driveHud, "CREW TRUCK - PARKED", 272, 28, 14, 4, 17, Color3.fromRGB(240, 220, 170), Enum.TextXAlignment.Center)
+local driveSpeed = label(driveHud, "PARKED", 272, 34, 14, 30, 26, nil, Enum.TextXAlignment.Center)
+label(driveHud, "Parked decoration - walk your route", 272, 24, 14, 64, 13,
 	Color3.fromRGB(205, 218, 205), Enum.TextXAlignment.Center)
-local exitBtn = button(gui, "EXIT TRUCK", 150, 56, 0, -104, Color3.fromRGB(150, 74, 66), Vector2.new(0.5, 1))
+local exitBtn = button(gui, "PARKED", 150, 56, 0, -104, Color3.fromRGB(150, 74, 66), Vector2.new(0.5, 1))
 exitBtn.Position = UDim2.new(0.5, 0, 1, -104)
 exitBtn.Visible = false
 exitBtn.MouseButton1Click:Connect(function() R.DriveInput:FireServer(0, 0, "exit", false) end)
@@ -673,6 +674,7 @@ local driveTouch = { gas = false, brakeRev = false, left = false, right = false 
 local pedalBtns = {}
 local function pedal(text, x, y, key, anchor)
 	local b = button(gui, text, 92, 92, x, y, Color3.fromRGB(52, 66, 60), anchor)
+	b.Visible = false -- parked decoration: pedals permanently off
 	b.Position = UDim2.new(anchor.X, x, 1, y)
 	b.Visible = false
 	b.MouseButton1Down:Connect(function() driveTouch[key] = true end)
@@ -682,13 +684,15 @@ local function pedal(text, x, y, key, anchor)
 end
 pedal("<", 18, -118, "left", Vector2.new(0, 1))
 pedal(">", 124, -118, "right", Vector2.new(0, 1))
-pedal("GAS", -18, -222, "gas", Vector2.new(1, 1))
-pedal("BRAKE\nREV", -124, -118, "brakeRev", Vector2.new(1, 1))
+pedal("PARKED", -18, -222, "gas", Vector2.new(1, 1))
+pedal("PARKED", -124, -118, "brakeRev", Vector2.new(1, 1))
 local function isDriving()
-	return state and state.vehicle and state.vehicle.driving == true
+	return VEHICLES_DRIVEABLE and state and state.vehicle
+		and state.vehicle.driving == true or false
 end
 local function isRiding()
-	return state and state.vehicle and state.vehicle.passenger == true
+	return VEHICLES_DRIVEABLE and state and state.vehicle
+		and state.vehicle.passenger == true or false
 end
 local driveAcc, lastDriveKey = 0, ""
 RunService.RenderStepped:Connect(function(dt)
@@ -696,11 +700,10 @@ RunService.RenderStepped:Connect(function(dt)
 	local riding = isRiding()
 	driveHud.Visible = (driving or riding) and true or false
 	exitBtn.Visible = (driving or riding) and true or false
-	exitBtn.Text = riding and "EXIT SEAT" or "EXIT TRUCK"
+	exitBtn.Text = "PARKED"
 	for _, b in ipairs(pedalBtns) do b.Visible = driving and true or false end
 	if riding and not driving then
-		driveTitle.Text = "RIDING SHOTGUN"
-			.. (state.vehicle.driverName and (" - " .. state.vehicle.driverName .. " driving") or "")
+		driveTitle.Text = "CREW TRUCK - PARKED"
 		driveSpeed.Text = string.format("%d mph",
 			math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
 		return
@@ -1772,12 +1775,6 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			carriedLbl.Text = "In the claw: " .. c.label .. hint .. " - click the right bin"
 		end
 		carriedCard.BackgroundColor3 = CAT_COLORS[c.cat] or PANEL
-	elseif s.vehicle and s.vehicle.driving then
-		carriedLbl.Text = "Driving the crew truck - W/S drive, A/D steer, Space brake, EXIT to hop out"
-		carriedCard.BackgroundColor3 = AMBER
-	elseif s.vehicle and s.vehicle.passenger then
-		carriedLbl.Text = "Riding shotgun in the crew truck - EXIT SEAT to hop out"
-		carriedCard.BackgroundColor3 = AMBER
 	else
 		carriedLbl.Text = atSite and ((not (s.seen and s.seen.firstSort) and (s.totalSorted or 0) < 5)
 			and "Step 1: CLICK a piece of trash with your mouse. Step 2: CLICK its matching bin."

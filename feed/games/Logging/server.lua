@@ -5072,23 +5072,14 @@ do
 	VEH.blockedAt = blockedAt
 	local function promptText()
 		for _, gp in ipairs(VEH.prompts) do
-			gp.ActionText = (VEH.driver and VEH.passenger) and "Truck full"
-				or VEH.driver and "Ride truck (passenger)"
-				or "Drive truck"
-			gp.ObjectText = VEH.driver
-				and ("Log truck - " .. VEH.driver.Name .. " driving"
-					.. (VEH.passenger and (" + " .. VEH.passenger.Name) or ""))
-				or VEH.passenger and ("Log truck - " .. VEH.passenger.Name .. " aboard")
-				or "Log truck"
+			gp.ActionText = "Sell on foot"
+			gp.ObjectText = "Log truck - parked decoration, not driveable"
 		end
 	end
 	function VEH.stateFor(player)
 		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "truck",
-			driving = VEH.driver == player,
-			riding = VEH.passenger == player,
-			driverName = VEH.driver and VEH.driver.Name or nil,
-			passengerName = VEH.passenger and VEH.passenger.Name or nil,
-			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
+			driving = false, riding = false, -- Jan 1: parked decoration
+			driverName = nil, passengerName = nil, speed = 0 }
 	end
 	function VEH.enter(player)
 		do return false end -- Jan 1: log truck is parked decoration, never driveable
@@ -5285,6 +5276,7 @@ do
 		return true
 	end
 	function VEH.toggle(player)
+		do return end -- Jan 1: log truck never driveable
 		if VEH.driver == player then VEH.exit(player, true, false)
 		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
 		else VEH.enter(player) end
@@ -5411,6 +5403,7 @@ do
 		for _ = 1, steps do step(sub) end
 	end)
 	DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: no driving input, ever (remote kept for client load)
 		if VEH.passenger == player then -- passenger: EXIT only, no hijack
 			if action == "exit" then VEH.exitPassenger(player, true, false) end
 			return
@@ -5533,7 +5526,7 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		if fallDir.Magnitude < 0.1 then fallDir = nil else fallDir = fallDir.Unit end
 		chopHit(player, d, best, pos, nowS, mult, fallDir, label)
 	elseif action == "slice" then
-		if VEH.driver == player or VEH.passenger == player then toast(player, "Slice on foot at the blade, then drive in to sell") return end
+		if VEH.driver == player or VEH.passenger == player then VEH.driver, VEH.passenger = nil, nil end -- Jan 1: truck parked, slice/sell on foot
 		-- sawmill slicing drag: quality 0..1 -> up to mill cap on the next sell.: quality 0..1 -> up to +20% on the next sell.
 		local nowS = os.clock()
 		if nowS - (d.lastSliceAt or 0) < 3 then
