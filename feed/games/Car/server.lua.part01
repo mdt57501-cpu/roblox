@@ -1,4 +1,48 @@
-ransp = 0.28, refl = 0.45 })
+ behind bays, with a REAL office doorway at cx+1
+	-- (fix: was one solid 96-wide block; glass in front of a wall)
+	box(m, cx - 25, 8, cz - 16, 46, 16, 26, wall, Enum.Material.Brick, 0,
+		{ name = "ShopBlockL", collide = true, shadow = true })
+	box(m, cx + 26, 8, cz - 16, 44, 16, 26, wall, Enum.Material.Brick, 0,
+		{ name = "ShopBlockR", collide = true, shadow = true })
+	box(m, cx + 1, 13, cz - 16, 6, 6, 26, wall, Enum.Material.Brick, 0,
+		{ name = "ShopDoorHeader", collide = true, shadow = true })
+	-- office interior (hollow behind the doorway)
+	box(m, cx + 1, 0.12, cz - 16, 6, 0.24, 26, Color3.fromRGB(150, 132, 110), Enum.Material.WoodPlanks, 0,
+		{ name = "OfficeFloor", collide = true })
+	box(m, cx - 2.2, 5, cz - 16, 0.4, 10, 26, Color3.fromRGB(226, 220, 206), Enum.Material.Concrete, 0,
+		{ name = "OfficeWallL", collide = true })
+	box(m, cx + 4.2, 5, cz - 16, 0.4, 10, 26, Color3.fromRGB(226, 220, 206), Enum.Material.Concrete, 0,
+		{ name = "OfficeWallR", collide = true })
+	box(m, cx + 1, 10.1, cz - 16, 6.4, 0.4, 26, C.trim, Enum.Material.Concrete, 0,
+		{ name = "OfficeCeiling", query = false })
+	box(m, cx + 1, 5, cz - 28.8, 6.4, 10, 0.4, Color3.fromRGB(226, 220, 206), Enum.Material.Concrete, 0,
+		{ name = "OfficeBackWall", collide = true })
+	-- open glass office door, flat against interior wall (no collision)
+	box(m, cx - 1.6, 4.6, cz - 5.2, 0.3, 9.2, 4.6, C.glass, Enum.Material.Glass, 0,
+		{ name = "OfficeDoorOpen", transp = 0.28, refl = 0.45 })
+	box(m, cx - 1.6, 4.6, cz - 7.3, 0.35, 2.4, 0.25, C.metal, Enum.Material.Metal, 0,
+		{ name = "OfficeDoorPull", query = false })
+	sign(m, cx + 1, 11.3, cz - 2.4, 9, 1.9, 180, "OFFICE - ENTER", nil, C.teal)
+	box(m, cx + 1, 0.2, cz - 1.2, 6, 0.12, 3.4, Color3.fromRGB(40, 60, 80), Enum.Material.Fabric, 0,
+		{ name = "OfficeMat", query = false })
+	box(m, cx, 16.6, cz - 16, 99, 1.3, 29, Color3.fromRGB(66, 70, 78), Enum.Material.Concrete, 0,
+		{ name = "ShopRoof", shadow = true })
+	box(m, cx, 17.6, cz - 16, 60, 1.1, 16, Color3.fromRGB(56, 60, 68), Enum.Material.Slate, 0,
+		{ name = "ShopRoofTop", shadow = true })
+	-- parapet + fascia sign band
+	box(m, cx, 14.6, cz - 2.6, 97, 3.4, 1.1, accent, Enum.Material.Metal, 0,
+		{ name = "Fascia", shadow = true })
+	sign(m, cx, 14.6, cz - 1.9, 62, 3.0, 180, "APEX AUTO DETAILING", "foam - clay - polish - wax", accent)
+	-- brick courses on the block front
+	for i = 0, 5 do
+		box(m, cx, 2.2 + i * 2.4, cz - 2.92, 96, 0.22, 0.14, Color3.fromRGB(188, 182, 172),
+			Enum.Material.Brick, 0, { name = "BrickCourse", query = false })
+	end
+	-- glass storefront left, office door, windows with mullions
+	for i = 0, 3 do
+		local wx = cx - 38 + i * 11
+		box(m, wx, 5.2, cz - 2.85, 9.4, 8.6, 0.35, C.glass, Enum.Material.Glass, 0,
+			{ name = "ShopGlass", collide = true, transp = 0.28, refl = 0.45 })
 		box(m, wx, 9.75, cz - 2.8, 9.9, 0.5, 0.5, accent, Enum.Material.Metal, 0, { name = "GlassHeader", query = false })
 		box(m, wx, 5.2, cz - 2.72, 0.32, 8.6, 0.2, accent, Enum.Material.Metal, 0, { name = "Mullion", query = false })
 		box(m, wx, 7.4, cz - 2.72, 9.4, 0.3, 0.2, accent, Enum.Material.Metal, 0, { name = "Transom", query = false })
@@ -1681,62 +1725,4 @@ local function buildHub()
 			dbox(sx * 1.28, 3.1, 37.5, 2.8, 0.5, 2.8, cream, Enum.Material.Metal)
 			local lance = dbox(sx * 1.28 - sx * 0.09, 4.6, 37.5, 0.4, 4.6, 0.4,
 				Color3.fromRGB(40,44,52), Enum.Material.Metal)
-			lance.CFrame = CFrame.new(sx * 1.19, 4.6, 37.5) * CFrame.Angles(0, 0, math.rad(sx < 0 and -32 or 32))
-			for i = 0, 4 do
-				dball(sx * 1.19 - sx * (0.16 + i * 0.05), 6.6 + i * 0.55, 37.5,
-					1.15 - i * 0.13, cream, Enum.Material.Snow)
-			end
-			-- bucket stack beside totem
-			for i = 0, 2 do
-				P(m, Vector3.new(1.7 - i * 0.22, 2.3 - i * 0.25, 2.3 - i * 0.25),
-					CFrame.new(sx * 1.45, 0.85 + i * 1.55, 34.5) * CFrame.Angles(0, 0, math.rad(90)),
-					cols[(i + (sx < 0 and 2 or 4)) % 6 + 1], Enum.Material.SmoothPlastic,
-					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
-			end
-		end
-		for i = 0, 11 do -- rainbow beam segments
-			dbox(-11 + i * 2, 13.4, 34, 2.05, 2.0, 2.2, cols[i % 6 + 1], Enum.Material.Metal)
-		end
-		for i = 0, 10 do -- bubble row under beam
-			dball(-10 + i * 2, 11.9 - math.sin(i / 10 * math.pi) * 0.5, 34,
-				1.25, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.3, 0.6)
-		end
-		sign(m, 0, 16.6, 34, 21, 3.0, 180, "SHINE CO", "foam - mitt - rinse - dry",
-			Color3.fromRGB(0,140,165), cream)
-		dbox(0, 18.35, 34.3, 21.6, 0.45, 0.3, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-		dbox(0, 14.85, 34.3, 21.6, 0.45, 0.3, Color3.fromRGB(255,92,72), Enum.Material.Metal)
-		for _, sx in ipairs({ -10.8, 10.8 }) do
-			dball(sx, 18.4, 34.3, 1.5, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.3, 0.6)
-			dball(sx, 14.8, 34.3, 1.2, cream, Enum.Material.Snow)
-		end
-		-- F2: pennant strings across the walk to the shop (sagging, high)
-		for _, zz in ipairs({ 24, 2 }) do
-			for _, sx in ipairs({ -15, 15 }) do
-				dbox(sx, 6.5, zz, 0.55, 13, 0.55, Color3.fromRGB(52,58,68), Enum.Material.Metal)
-				dball(sx, 13.3, zz, 1.0, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-			end
-			for i = 0, 13 do
-				local t = i / 13
-				local x = -14 + t * 28
-				local y = 12.6 - math.sin(t * math.pi) * 1.7
-				P(m, Vector3.new(1.7, 2.1, 0.16), CFrame.new(x, y - 1.05, zz)
-					* CFrame.Angles(0, 0, math.rad(180)), cols[i % 6 + 1],
-					Enum.Material.Fabric, { name = "DeepF", wedge = true, query = false, shadow = false, decor = true })
-			end
-		end
-		-- F2b: glossy wet-look bay mats + hose coils + bottle crates (apron)
-		for b = 0, 2 do
-			local bx = 14 + b * 17
-			local mat1 = dbox(bx, 0.22, -42, 13, 0.1, 12, cols[b * 2 + 1], Enum.Material.SmoothPlastic)
-			mat1.Reflectance = 0.45
-			for i = 0, 3 do
-				dbox(bx - 4.8 + i * 3.2, 0.3, -42, 1.5, 0.08, 11, cream, Enum.Material.SmoothPlastic)
-			end
-			for ring = 0, 2 do
-				P(m, Vector3.new(0.5, 3.4 - ring * 0.7, 3.4 - ring * 0.7),
-					CFrame.new(bx + 8.6, 0.35 + ring * 0.5, -44) * CFrame.Angles(0, 0, math.rad(90)),
-					Color3.fromRGB(36,60,90), Enum.Material.Rubber,
-					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
-			end
-		end
-		for i = 0, 5 do -- bottle
+			lance.CFrame = CFrame.new(sx * 1.19, 4.6, 37.5) * CFrame.Angles(0, 0, ma

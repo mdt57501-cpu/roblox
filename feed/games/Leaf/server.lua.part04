@@ -1,4 +1,44 @@
-sh 80%, bonus request at 40%, estZoneMinutes 0.35
+t", { 300, 0.36, 66 }, 56, 20, "up", W.flat, 2.25),
+			S("Front", { 262, 6.5, 106.7 }, 24, 10, "north", W.frontWall, 2.25),
+			S("Front", { 265.25, 1.44, 103.8 }, 15, 5.6, "up", W.patio, 2.25),
+			S("Front", { 262, 0.5, 96 }, 9, 24, "up", W.drive, 2.25),
+			S("Sides", { 321.3, 9, 122 }, 26, 13, "east", W.sideWall, 2.25),
+			S("Sides", { 282.7, 9, 122 }, 26, 13, "west", W.sideWall, 2.25),
+			S("Sides", { 332, 14, 118.2 }, 9, 24, "north", W.shed, 2.25),
+			S("Sides", { 275.3, 6.5, 118 }, 20, 10, "east", W.sideWall, 2.25),
+			S("Sides", { 248.7, 6.5, 118 }, 20, 10, "west", W.sideWall, 2.25),
+			S("Backyard", { 302, 9, 137.3 }, 34, 13, "south", W.backWall, 2.25),
+			S("Backyard", { 262, 6.5, 129.3 }, 24, 10, "south", W.backWall, 2.25),
+			S("Backyard", { 264, 0.58, 89 }, 19, 17, "up", W.patio, 2.25),
+			S("Backyard", { 339, 0.36, 84 }, 20, 18, "up", W.flat, 2.25),
+			S("Backyard", { 344, 0.85, 52 }, 24, 24, "up", W.patio, 2.25),
+			S("Extras", { 287.5, 5.2, 89.5 }, 4.4, 7, "up", W.shed, 1.5),
+			S("Extras", { 284.5, 9.8, 94.5 }, 5.4, 5.8, "up", W.shed, 1.5),
+			S("Extras", { 314, 0.46, 86 }, 11, 7, "up", W.patio, 1.6),
+			S("Extras", { 320, 2.5, 98 }, 7.6, 2.8, "up", W.backWall, 1.4),
+			S("Extras", { 292, 3.5, 56 }, 2.4, 1.8, "south", W.shed, 0.9),
+			S("Extras", { 344, 3.2, 83.7 }, 8.6, 5.8, "north", W.shed, 1.6),
+			S("Roofline", { 302, 19.5, 106.4 }, 34, 4.6, "north", W.upper, 2.25),
+			S("Roofline", { 321.3, 19, 122 }, 26, 4, "east", W.upper, 2.25),
+			-- retune: barn gambrel slopes, farmhouse roof, silo sides,
+			-- chicken run + coop walls/roof (barn ridge prompt for slopes)
+			S("Roofline", { 302, 22.0, 108.2 }, 34, 7, "up", W.roof, 2.25, { deg = -52, upZ = 1 }),
+			S("Roofline", { 302, 27.0, 115.5 }, 34, 9.5, "up", W.roof, 2.25, { deg = -24, upZ = 1 }),
+			S("Roofline", { 302, 22.0, 135.8 }, 34, 7, "up", W.roof, 2.25, { deg = 52, upZ = -1 }),
+			S("Roofline", { 302, 27.0, 128.5 }, 34, 9.5, "up", W.roof, 2.25, { deg = 24, upZ = -1 }),
+			S("Roofline", { 262, 16.8, 112.1 }, 22, 8, "up", W.roof, 2.25, { deg = -25.6, upZ = 1 }),
+			S("Roofline", { 262, 16.8, 123.9 }, 22, 8, "up", W.roof, 2.25, { deg = 25.6, upZ = -1 }),
+			S("Sides", { 337.8, 14, 124 }, 6, 22, "east", W.shed, 2.25),
+			S("Sides", { 326.2, 14, 124 }, 6, 22, "west", W.shed, 2.25),
+			S("Backyard", { 339, 0.42, 84 }, 22, 20, "up", W.flat, 2.25),
+			S("Extras", { 348.8, 3.2, 88 }, 8, 5.8, "east", W.shed, 1.8),
+			S("Extras", { 344, 3.2, 92.3 }, 8.6, 5.8, "south", W.shed, 1.8),
+			S("Extras", { 344, 7.6, 88 }, 9.5, 8.5, "up", W.roof, 1.8),
+		} },
+	-- ===== QUICK TIER (v4.1) =====
+	-- Appended AFTER the big defs on purpose: leaf specs seed by job order,
+	-- so big-job leaf (and saved cleaned indices) are bit-identical to v4.
+	-- Quick jobs: finish 80%, bonus request at 40%, estZoneMinutes 0.35
 	-- (compact sites, less zone-to-zone walking than a whole property).
 	-- Leaf spacing 2.1 to hold the part budget. Gear assumed = starter.
 	{ id = "quick_car_detail", name = "Driveway + Coupe Leaf Clear", level = 1, pay = 240, gearFactor = 1.0,
@@ -1197,6 +1237,7 @@ local function defaultData()
 		prestige = 0, prestigeBase = 0,
 		contractDay = 0, contractDaily = 0, contractDailyClaimed = false,
 		contractWeek = 0, contractWeekly = 0, contractWeeklyClaimed = false,
+		crew = {}, -- persisted hires {id, role}, cap CONFIG.WorkerCap
 	}
 end
 
@@ -1304,6 +1345,8 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		seenIntro = d.seenIntro == true,
 		a11y = R8.cleanA11y(nil, d.a11y),
+		crew = d.crew or {},
+		workerDefs = CONFIG.workerDefsState(d, d.job),
 	})
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
@@ -1372,6 +1415,7 @@ local function serialize(d, releasing)
 		a11y = R8.cleanA11y(nil, d.a11y),
 		owned = d.owned, tiers = d.tiers,
 		savedJob = d.savedJob,
+		crew = CONFIG.cleanCrew(d.crew),
 		prestige = d.prestige or 0, prestigeBase = d.prestigeBase or 0,
 		contractDay = d.contractDay or 0, contractDaily = d.contractDaily or 0,
 		contractDailyClaimed = d.contractDailyClaimed == true,
@@ -1519,6 +1563,7 @@ local function loadData(player)
 	d.contractWeek = math.floor(finiteNum(saved.contractWeek, 0, 0, 20000))
 	d.contractWeekly = math.floor(finiteNum(saved.contractWeekly, 0, 0, 1000))
 	d.contractWeeklyClaimed = saved.contractWeeklyClaimed == true
+	d.crew = CONFIG.cleanCrew(saved.crew)
 	d.tank = tankMax(d)
 	return d
 end
@@ -1778,69 +1823,4 @@ bagPileFn = function(player, instance, tarp)
 	tarp.bagged = (tarp.bagged or 0) + amount
 	instance.piledTotal = math.max(0, (instance.piledTotal or 0) - amount)
 	instance.baggedTotal = (instance.baggedTotal or 0) + amount
-	instance.bagCount = (instance.bagCount or 0) + 1
-	updatePileVisual(tarp)
-	addXP(player, amount * 0.01)
-	if instance.bagCount % 3 == 0 then
-		instance.bagBonus = (instance.bagBonus or 0) + 25
-		toast(player, string.format("Bagged pile #%d! Neat-yard streak: +25 coins banked for payday.", instance.bagCount))
-	else
-		toast(player, string.format("Bagged a pile! %d leaf-mass in paper bags. Bagged leaves earn a pay tip.", amount))
-	end
-	saveData(player, false)
-	sendState(player)
-end
-
-R5.onJoin = function(player, job)
-	local d = playerData[player]
-	d.job = job
-	d.jobId = job.id
-	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
-	sendLeafInit(player, job)
-	giveTool(player)
-	toast(player, "Joined " .. job.owner.Name .. "'s co-op job -- shared leaves, equal pay split, owner finishes.")
-	toast(job.owner, player.Name .. " joined your co-op job.")
-	sendState(player)
-end
----------------------------------------------------------------- ROUND 6 PROGRESSION
--- Prestige (soft rebirth: keep coins/gear, +2% pay per level, cap 5,
--- needs 100 jobs since last prestige), daily/weekly contracts
--- (auto-pay once, persisted claim flags), seasonal event framework
--- (OFF default; Workspace attribute SeasonalEvent="<name>" or CONFIG).
--- Economy: daily 2 jobs and weekly 12 jobs rewards are <1 quick job /
--- ~2-3 quick jobs -- retention, not a pay lane. See economy_sim.py.
-R6.dayNum = function() return math.floor(os.time() / 86400) end
-R6.weekNum = function() return math.floor(R6.dayNum() / 7) end
-R6.seasonalActive = function()
-	-- round 7: R7 owns the whitelist + decor toggle (defined after
-	-- the hub build, before this assignment runs at chunk load).
-	return R7.seasonalName()
-end
-R6.payMult = function(d)
-	local m = 1 + (d.prestige or 0) * (CONFIG.Prestige.PayBonusPer or 0)
-	local sev = R6.seasonalActive()
-	if sev and R7.payEvents[sev] then m *= (CONFIG.Seasonal.PayMult or 1) end
-	return m
-end
-R6.prestigeReady = function(d)
-	return CONFIG.Prestige.Enabled and (d.prestige or 0) < CONFIG.Prestige.Max
-		and (d.jobsDone or 0) - (d.prestigeBase or 0) >= CONFIG.Prestige.RequiredJobs
-end
-R6.stateFor = function(d)
-	local today, week = R6.dayNum(), R6.weekNum()
-	local daily = (d.contractDay == today) and (d.contractDaily or 0) or 0
-	local weekly = (d.contractWeek == week) and (d.contractWeekly or 0) or 0
-	return {
-		prestige = d.prestige or 0, prestigeMax = CONFIG.Prestige.Max,
-		prestigeReady = R6.prestigeReady(d),
-		jobsToPrestige = math.max(0, CONFIG.Prestige.RequiredJobs
-			- ((d.jobsDone or 0) - (d.prestigeBase or 0))),
-		payMult = math.floor(R6.payMult(d) * 1000 + 0.5) / 1000,
-		seasonal = R6.seasonalActive() or false,
-		seasonalDecor = R7.parts or 0,
-		seasonalDecorCap = CONFIG.Seasonal.DecorCap or 300,
-		r8 = R8.stateFor(d),
-		contract = CONFIG.Contracts.Enabled and {
-			dailyDone = daily, dailyGoal = CONFIG.Contracts.DailyGoal,
-			dailyReward = CONFIG.Contracts.DailyReward,
-			dailyClaimed = d.contractDay == today and d.contractDailyCla
+	instance.bagCount = 

@@ -71,6 +71,65 @@ local CONFIG = {
 	Weather = { Enabled = false },
 }
 
+-- CREW (real, persisted): stats/wages match the WORKERS cards.
+-- Wage is charged ONLY on a finished job, only for crew who actually
+-- cleared or bagged leaves on it: QUICK = asking wage, BIG = wage x6 (long job),
+-- total capped at 35% of the owner's share so wages can never
+-- softlock/negative a payday. Hiring/firing/assigning is free.
+CONFIG.WorkerCap = 3
+CONFIG.WorkerRoles = { "Blower", "Raker", "Bagger", "Mulcher" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Alex R.", speed = 5, skill = 3, stamina = 3, wage = 55, role = "Blower" },
+	{ id = 2, name = "Jordan M.", speed = 5, skill = 4, stamina = 3, wage = 60, role = "Raker" },
+	{ id = 3, name = "Sam K.", speed = 2, skill = 2, stamina = 2, wage = 30, role = "Bagger" },
+	{ id = 4, name = "Riley T.", speed = 2, skill = 3, stamina = 2, wage = 35, role = "Mulcher" },
+	{ id = 5, name = "Casey L.", speed = 3, skill = 4, stamina = 4, wage = 55, role = "Blower" },
+	{ id = 6, name = "Jamie P.", speed = 4, skill = 5, stamina = 2, wage = 55, role = "Raker" },
+	{ id = 7, name = "Taylor W.", speed = 4, skill = 2, stamina = 3, wage = 45, role = "Bagger" },
+	{ id = 8, name = "Morgan D.", speed = 5, skill = 3, stamina = 5, wage = 65, role = "Mulcher" },
+}
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local role = def.role
+			for _, r in ipairs(CONFIG.WorkerRoles) do if e.role == r then role = r end end
+			out[#out + 1] = { id = id, role = role }
+		end
+	end
+	return out
+end
+function CONFIG.crewWageDue(d, job, ownerShare)
+	local cleared = (job and job.workerCleared) or {}
+	local tier = job and (job.tier or (job.tpl and job.tpl.def.tier))
+	local mult = tier == "big" and 6 or 1
+	local due, names = 0, {}
+	for _, e in ipairs(d.crew or {}) do
+		local def = CONFIG.WorkerDefs[e.id]
+		if def and (cleared[e.id] or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
+function CONFIG.workerDefsState(d, job)
+	local hiredRole = {}
+	for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
+	local out = {}
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		out[#out + 1] = { id = def.id, name = def.name, speed = def.speed,
+			skill = def.skill, stamina = def.stamina, wage = def.wage,
+			role = hiredRole[def.id] or def.role, hired = hiredRole[def.id] ~= nil,
+			clearedThisJob = (job and job.workerCleared and job.workerCleared[def.id]) or 0 }
+	end
+	return out
+end
+
 -- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
 -- print info ONCE per model name per session. Any hero/generated
 -- model rejection that falls back to the part-built version must
@@ -226,7 +285,7 @@ do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
 end
 local R = {}
 for _, name in ipairs({ "BlowAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleRake", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "BlowFX", "LeafInit", "LeafStroke", "LeafClear", "LeafGust", "OpenPanel", "SetSoundPrefs", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
-	"LeafStrokeBatch" }) do
+	"LeafStrokeBatch", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -8041,6 +8100,7 @@ local function defaultData()
 		prestige = 0, prestigeBase = 0,
 		contractDay = 0, contractDaily = 0, contractDailyClaimed = false,
 		contractWeek = 0, contractWeekly = 0, contractWeeklyClaimed = false,
+		crew = {}, -- persisted hires {id, role}, cap CONFIG.WorkerCap
 	}
 end
 
@@ -8148,6 +8208,8 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		detailLevel = d.detailLevel == "balanced" and "balanced" or "high",
 		seenIntro = d.seenIntro == true,
 		a11y = R8.cleanA11y(nil, d.a11y),
+		crew = d.crew or {},
+		workerDefs = CONFIG.workerDefsState(d, d.job),
 	})
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
@@ -8216,6 +8278,7 @@ local function serialize(d, releasing)
 		a11y = R8.cleanA11y(nil, d.a11y),
 		owned = d.owned, tiers = d.tiers,
 		savedJob = d.savedJob,
+		crew = CONFIG.cleanCrew(d.crew),
 		prestige = d.prestige or 0, prestigeBase = d.prestigeBase or 0,
 		contractDay = d.contractDay or 0, contractDaily = d.contractDaily or 0,
 		contractDailyClaimed = d.contractDailyClaimed == true,
@@ -8363,6 +8426,7 @@ local function loadData(player)
 	d.contractWeek = math.floor(finiteNum(saved.contractWeek, 0, 0, 20000))
 	d.contractWeekly = math.floor(finiteNum(saved.contractWeekly, 0, 0, 1000))
 	d.contractWeeklyClaimed = saved.contractWeeklyClaimed == true
+	d.crew = CONFIG.cleanCrew(saved.crew)
 	d.tank = tankMax(d)
 	return d
 end
@@ -8817,6 +8881,8 @@ local function finishJob(player, auto)
 	local share = math.floor(pay / #members)
 	local ownerShare = pay - share * (#members - 1)
 	R5.flush(job)
+	local wageDue, wageNames = CONFIG.crewWageDue(d, job, ownerShare)
+	ownerShare -= wageDue
 	d.coins += ownerShare + (d.rankBonusPending or 0)
 	d.rankBonusPending = nil
 	pay = ownerShare -- toast below reports owner's share
@@ -8837,6 +8903,10 @@ local function finishJob(player, auto)
 	end
 	if (job.bagBonus or 0) > 0 then
 		tipNote ..= string.format(" Bag streaks +%d.", job.bagBonus)
+	end
+	if wageDue > 0 then
+		tipNote ..= string.format(" Crew wages -%d (%s).", wageDue,
+			table.concat(wageNames, ", "))
 	end
 	if auto then
 		toast(player, string.format("100%% cleared and bagged! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
@@ -9377,6 +9447,374 @@ R.BlowAim.OnServerEvent:Connect(function(player, hitPos, blowing)
 		if d.blowCount % 2 == 0 then sendState(player) end
 	end
 end)
+
+
+-- CREW RUNTIME (scoped: chunk local-register budget). Server-owned
+-- models for every hired worker: at the hub they wait by you in
+-- formation; on your job site each walks to its own uncleared leaf
+-- and visibly blows/rakes/mulches it onto a tarp (real node damage,
+-- percent, saved progress, mask stroke), or bags tarp piles as a
+-- Bagger. They stop clearing at 92% so the player lands the
+-- finish/tip (Bagger may still bag past 92% - that only unblocks
+-- finishing), rest when stamina runs out, and only work while the
+-- job owner is on site. No XP for crew clears.
+;(function()
+	local EFF = {
+		Blower = { radius = 1.6, nozzle = "fan", eff = { dry = 1.15, drift = 0.85, wet = 0.35, twig = 0.55 } },
+		Raker = { radius = 1.45, nozzle = "rake", eff = { dry = 1.1, drift = 1.0, wet = 1.25, twig = 1.4 } },
+		Bagger = { radius = 1.3, nozzle = "rake", eff = { dry = 0.8, drift = 0.75, wet = 0.9, twig = 1.0 } },
+		Mulcher = { radius = 1.85, nozzle = "vacuum", eff = { dry = 1.1, drift = 0.95, wet = 0.7, twig = 0.8 } },
+	}
+	local COAT = { Color3.fromRGB(232, 96, 40), Color3.fromRGB(40, 170, 200),
+		Color3.fromRGB(120, 200, 70), Color3.fromRGB(240, 190, 50),
+		Color3.fromRGB(190, 90, 220), Color3.fromRGB(240, 90, 120),
+		Color3.fromRGB(70, 110, 240), Color3.fromRGB(90, 200, 170) }
+	local live = {} -- player -> { [id] = worker }
+	local function buildModel(player, entry)
+		local def = CONFIG.WorkerDefs[entry.id]
+		local model = Instance.new("Model")
+		model.Name = "Crew_" .. tostring(player.UserId) .. "_" .. def.id
+		model.Parent = worldRoot
+		local coat = COAT[def.id]
+		local parts, toolSets = {}, {}
+		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape, ry, set)
+			local p = Instance.new("Part")
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
+			p.Material = mat or Enum.Material.Fabric
+			if shape then p.Shape = shape end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
+			p:SetAttribute("ry", ry or 0)
+			if set then
+				p:SetAttribute("tool", true)
+				toolSets[set] = toolSets[set] or {}
+				toolSets[set][#toolSets[set] + 1] = name
+			end
+			p.Parent = model; parts[name] = p; return p
+		end
+		limb("legL", 0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("legR", 0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("bootL", 0.62, 0.35, 0.95, -0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("bootR", 0.62, 0.35, 0.95, 0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("torso", 1.55, 1.55, 0.85, 0, 2.15, 0, coat)
+		limb("stripe", 1.6, 0.28, 0.9, 0, 1.75, 0, Color3.fromRGB(250, 248, 240), Enum.Material.SmoothPlastic)
+		limb("armL", 0.45, 1.35, 0.45, -1.02, 2.1, 0, coat)
+		limb("armR", 0.45, 1.35, 0.45, 1.02, 2.1, 0, coat)
+		limb("head", 0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160), Enum.Material.SmoothPlastic)
+		limb("cap", 1.08, 0.34, 1.08, 0, 4.05, 0, coat, Enum.Material.Fabric)
+		-- Blower: backpack motor + tube + flared nozzle
+		limb("blowPack", 1.15, 1.5, 0.6, 0, 2.3, 0.72, Color3.fromRGB(52, 56, 68), Enum.Material.SmoothPlastic, nil, 0, "Blower")
+		limb("blowPackStripe", 1.2, 0.3, 0.64, 0, 2.75, 0.72, Color3.fromRGB(255, 140, 40), Enum.Material.SmoothPlastic, nil, 0, "Blower")
+		limb("blowTube", 2.7, 0.34, 0.34, 0.78, 1.55, -1.55, Color3.fromRGB(70, 76, 90), Enum.Material.Metal, Enum.PartType.Cylinder, 90, "Blower")
+		limb("blowNozzle", 0.9, 0.55, 0.8, 0.78, 1.25, -3.05, Color3.fromRGB(255, 140, 40), Enum.Material.SmoothPlastic, nil, 0, "Blower")
+		limb("blowPuff", 1.15, 0.7, 1.15, 0.78, 0.75, -3.9, Color3.fromRGB(240, 150, 60), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0, "Blower")
+		-- Raker: long handle + head + tines + leaf load
+		limb("rakeHandle", 3.4, 0.2, 0.2, 0.55, 1.35, -1.8, Color3.fromRGB(150, 104, 58), Enum.Material.Wood, Enum.PartType.Cylinder, 90, "Raker")
+		limb("rakeHead", 1.9, 0.28, 0.35, 0.55, 0.5, -3.45, Color3.fromRGB(96, 140, 70), Enum.Material.Metal, nil, 0, "Raker")
+		for i = -2, 2 do
+			limb("rakeTine" .. i, 0.13, 0.65, 0.13, 0.55 + i * 0.42, 0.28, -3.45, Color3.fromRGB(96, 140, 70), Enum.Material.Metal, nil, 0, "Raker")
+		end
+		limb("rakeLoad", 1.35, 0.6, 0.95, 0.55, 0.55, -3.1, Color3.fromRGB(220, 120, 45), Enum.Material.Ground, Enum.PartType.Ball, 0, "Raker")
+		-- Bagger: paper leaf bag + tie + scoop load
+		limb("bagBody", 1.3, 1.55, 1.3, 0.85, 1.05, -1.45, Color3.fromRGB(214, 178, 124), Enum.Material.Fabric, Enum.PartType.Ball, 0, "Bagger")
+		limb("bagTie", 0.55, 0.65, 0.55, 0.85, 2.05, -1.45, Color3.fromRGB(196, 160, 110), Enum.Material.Fabric, nil, 0, "Bagger")
+		limb("bagLoad", 1.0, 0.65, 0.9, 0.2, 0.7, -2.6, Color3.fromRGB(245, 170, 60), Enum.Material.Ground, Enum.PartType.Ball, 0, "Bagger")
+		-- Mulcher: vac body + hose + wide nozzle
+		limb("mulchBody", 1.4, 1.55, 1.2, 0, 2.2, 0.78, Color3.fromRGB(52, 140, 80), Enum.Material.SmoothPlastic, nil, 0, "Mulcher")
+		limb("mulchStripe", 1.45, 0.3, 1.25, 0, 1.7, 0.78, Color3.fromRGB(255, 214, 80), Enum.Material.SmoothPlastic, nil, 0, "Mulcher")
+		limb("mulchHose", 2.5, 0.5, 0.5, 0.72, 1.5, -1.45, Color3.fromRGB(38, 104, 62), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "Mulcher")
+		limb("mulchNozzle", 1.55, 0.5, 0.95, 0.72, 0.85, -2.95, Color3.fromRGB(255, 92, 60), Enum.Material.SmoothPlastic, nil, 0, "Mulcher")
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 140; bb.Parent = parts.head
+		local tag = Instance.new("TextLabel")
+		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(122, 62, 26)
+		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
+		tag.TextSize = 15; tag.TextColor3 = Color3.fromRGB(255, 255, 255)
+		tag.TextStrokeTransparency = 0.4; tag.Parent = bb
+		local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = tag
+		return { def = def, entry = entry, model = model, parts = parts,
+			toolSets = toolSets, tag = tag, pos = nil, targetIdx = nil,
+			nextCycle = 0, workUntil = 0, restUntil = 0,
+			phase = def.id * 1.37, cycles = 0, shownRole = nil }
+	end
+	local function showRole(w, role)
+		if w.shownRole == role then return end
+		w.shownRole = role
+		for setName, names in pairs(w.toolSets) do
+			for _, name in ipairs(names) do
+				w.parts[name].Transparency = setName == role and 0 or 1
+			end
+		end
+	end
+	local function syncCrew(player)
+		local d = playerData[player]
+		live[player] = live[player] or {}
+		local want = {}
+		if d then for _, e in ipairs(d.crew or {}) do want[e.id] = e end end
+		for id, w in pairs(live[player]) do
+			if not want[id] then w.model:Destroy(); live[player][id] = nil end
+		end
+		for id, e in pairs(want) do
+			local w = live[player][id]
+			if not w then w = buildModel(player, e); live[player][id] = w end
+			w.entry = e; showRole(w, e.role)
+		end
+	end
+	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
+		local d = playerData[player]
+		if not d or type(action) ~= "string" then return end
+		if os.clock() - (d.lastWorkerAction or 0) < 0.3 then return end
+		d.lastWorkerAction = os.clock()
+		id = math.floor(tonumber(id) or 0)
+		local def = CONFIG.WorkerDefs[id]
+		if not def or def.id ~= id then return end
+		d.crew = CONFIG.cleanCrew(d.crew)
+		local at = nil
+		for i, e in ipairs(d.crew) do if e.id == id then at = i end end
+		if action == "hire" then
+			if at then toast(player, def.name .. " is already on your crew.") return end
+			if #d.crew >= CONFIG.WorkerCap then
+				toast(player, "Crew full (" .. CONFIG.WorkerCap .. ") - fire someone first.") return
+			end
+			d.crew[#d.crew + 1] = { id = id, role = def.role }
+			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear or bag leaves, paid at finish (crew total capped at 35%% of your pay).",
+				def.name, def.role, def.wage, def.wage * 6))
+		elseif action == "fire" then
+			if not at then return end
+			table.remove(d.crew, at)
+			toast(player, "Fired " .. def.name .. " - slot open on the crew board.")
+		elseif action == "assign" then
+			if not at then
+				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their role.") return
+			end
+			local idx = 1
+			for i, r in ipairs(CONFIG.WorkerRoles) do
+				if r == d.crew[at].role then idx = i end
+			end
+			d.crew[at].role = CONFIG.WorkerRoles[idx % #CONFIG.WorkerRoles + 1]
+			toast(player, def.name .. " is now your " .. d.crew[at].role .. ".")
+		else return end
+		syncCrew(player); saveData(player, false); sendState(player)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		if live[player] then
+			for _, w in pairs(live[player]) do w.model:Destroy() end
+			live[player] = nil
+		end
+	end)
+	local function pose(w, base, yaw, work, walkBob)
+		local face = CFrame.new(base) * CFrame.Angles(0, yaw, 0)
+		for name, part in pairs(w.parts) do
+			local o = Vector3.new(part:GetAttribute("ox"), part:GetAttribute("oy"),
+				part:GetAttribute("oz"))
+			if part:GetAttribute("tool") then
+				o = o + Vector3.new(0, -work * 0.35, -work * 0.7)
+			elseif name == "armR" or name == "armL" then
+				o = o + Vector3.new(0, -work * 0.3, -work * 0.6)
+			elseif name == "torso" or name == "head" or name == "cap" or name == "stripe" then
+				o = o + Vector3.new(0, -work * 0.18, -work * 0.28)
+			elseif name == "legL" or name == "bootL" then
+				o = o + Vector3.new(0, walkBob, walkBob * 1.6)
+			elseif name == "legR" or name == "bootR" then
+				o = o + Vector3.new(0, -walkBob, -walkBob * 1.6)
+			end
+			part.CFrame = face * CFrame.new(o)
+				* CFrame.Angles(0, math.rad(part:GetAttribute("ry") or 0), 0)
+			if name == "blowPuff" or name == "rakeLoad" or name == "bagLoad" then
+				if w.shownRole == "Blower" or w.shownRole == "Raker" or w.shownRole == "Bagger" then
+					part.Transparency = work > 0.55 and 1 or 0
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			local now = os.clock()
+			for player, d in pairs(playerData) do
+				syncCrew(player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				for slot, entry in ipairs(d.crew or {}) do
+					local w = live[player] and live[player][entry.id]
+					if w then
+						local job = d.job
+						local onSite = job ~= nil and job.owner == player
+							and hrp ~= nil and hum ~= nil and hum.Health > 0
+							and (hrp.Position - job.entryPos).Magnitude < 600
+						local role = entry.role
+						local resting = now < w.restUntil
+						local dest, yaw, work = nil, 0, 0
+						local pct = job and jobPct(job) or 0
+						local bagging = role == "Bagger" and job ~= nil
+							and (job.piledTotal or 0) >= 15
+						if onSite and not resting and (pct < 92 or bagging) then
+							if bagging then
+								local tarp = nil
+								for _, t in ipairs(job.tarps or {}) do
+									if not tarp or (t.piled or 0) > (tarp.piled or 0) then tarp = t end
+								end
+								if tarp and (tarp.piled or 0) >= 1 then
+									dest = Vector3.new(tarp.pos.X + (slot - 2) * 4, 0.2, tarp.pos.Z + 7.5)
+									yaw = math.atan2(-(tarp.pos.X - dest.X), -(tarp.pos.Z - dest.Z))
+									local cyc = ((now * (0.42 + w.def.speed * 0.045)) + w.phase) % 1
+									work = math.sin(cyc * math.pi)
+									if w.pos and (dest - w.pos).Magnitude < 3.8
+										and now >= w.nextCycle then
+										w.nextCycle = now + 4.2 - w.def.speed * 0.3
+										if w.workUntil == 0 then
+											w.workUntil = now + 35 + w.def.stamina * 14
+										elseif now > w.workUntil then
+											w.workUntil = 0; w.restUntil = now + 12
+										end
+										local amount = math.min(math.floor(tarp.piled),
+											10 + w.def.skill * 5)
+										if amount > 0 then
+											tarp.piled -= amount
+											tarp.bagged = (tarp.bagged or 0) + amount
+											job.piledTotal = math.max(0, (job.piledTotal or 0) - amount)
+											job.baggedTotal = (job.baggedTotal or 0) + amount
+											job.workerCleared = job.workerCleared or {}
+											job.workerCleared[w.def.id] =
+												(job.workerCleared[w.def.id] or 0) + amount
+											updatePileVisual(tarp)
+											refreshSavedJob(player)
+											sendState(player)
+										end
+									end
+								end
+							else
+								local patch = w.targetIdx and job.leaf[w.targetIdx]
+								if not patch or patch.hp <= 0 then
+									local from = w.pos
+								if not from or (from - hrp.Position).Magnitude > 90 then from = hrp.Position end
+									local best, bestScore = nil, nil
+									for pass = 1, 2 do
+										for idx, p in ipairs(job.leaf) do
+											if p.hp > 0 and (pass == 2 or p.pos.Y <= 6.5) then
+												local dx, dz = p.pos.X - from.X, p.pos.Z - from.Z
+												local score = dx * dx + dz * dz
+													+ (idx % 3 ~= (slot - 1) % 3 and 625 or 0)
+												if not bestScore or score < bestScore then
+													best, bestScore = idx, score
+												end
+											end
+										end
+										if best then break end
+									end
+									w.targetIdx = best
+									patch = best and job.leaf[best]
+								end
+								if patch then
+									local tarp = nearestTarp(job, patch.pos)
+									local dx, dz = patch.pos.X, patch.pos.Z
+									if tarp then
+										dx, dz = patch.pos.X - tarp.pos.X, patch.pos.Z - tarp.pos.Z
+									end
+									local len = math.max(0.001, math.sqrt(dx * dx + dz * dz))
+									dest = Vector3.new(patch.pos.X + dx / len * 3.4, 0.2,
+										patch.pos.Z + dz / len * 3.4)
+									yaw = math.atan2(-(patch.pos.X - dest.X),
+										-(patch.pos.Z - dest.Z))
+									local cyc = ((now * (0.42 + w.def.speed * 0.045)) + w.phase) % 1
+									work = math.sin(cyc * math.pi)
+									if w.pos and (dest - w.pos).Magnitude < 3.8
+										and now >= w.nextCycle then
+										w.nextCycle = now + 4.2 - w.def.speed * 0.3
+										if w.workUntil == 0 then
+											w.workUntil = now + 35 + w.def.stamina * 14
+										elseif now > w.workUntil then
+											w.workUntil = 0; w.restUntil = now + 12
+										end
+										local spec = EFF[role] or EFF.Blower
+										local gained, pileTouched = 0, {}
+										for _, p in ipairs(job.leaf) do
+											if p.hp > 0 then
+												local delta = p.pos - patch.pos
+												local dist2 = delta.X * delta.X + delta.Y * delta.Y
+													+ delta.Z * delta.Z
+												if dist2 <= spec.radius * spec.radius then
+													local falloff = math.clamp(1.18
+														- (math.sqrt(dist2) / spec.radius) ^ 1.5, 0.12, 1)
+													p.hp -= (5 + w.def.skill * 1.3)
+														* (spec.eff[p.dtype] or 1) * falloff
+													if p.hp <= 0 then
+														p.hp = 0; gained += 1
+														job.leafLeft -= 1
+														job.zoneLeft[p.zone] =
+															(job.zoneLeft[p.zone] or 1) - 1
+														if role == "Mulcher" then
+															job.baggedTotal = (job.baggedTotal or 0) + 1
+														else
+															local t2 = nearestTarp(job, p.pos)
+															if t2 then
+																t2.piled = (t2.piled or 0) + 1
+																job.piledTotal = (job.piledTotal or 0) + 1
+																pileTouched[t2] = true
+															end
+														end
+													end
+												end
+											end
+										end
+										for t2 in pairs(pileTouched) do updatePileVisual(t2) end
+										if gained > 0 then
+											job.workerCleared = job.workerCleared or {}
+											job.workerCleared[w.def.id] =
+												(job.workerCleared[w.def.id] or 0) + gained
+											if not job.bonusAnnounced
+												and jobPct(job) >= job.bonusAtPct then
+												job.bonusAnnounced = true
+												toast(player, job.bonusText)
+											end
+											refreshSavedJob(player)
+										end
+										if not R5.emitStroke(job, { 0, patch.pos.X, patch.pos.Y,
+											patch.pos.Z, spec.nozzle, spec.radius, 2.2 }) then
+											R.LeafStroke:FireClient(player, patch.pos,
+												spec.nozzle, spec.radius, 2.2)
+										end
+										sendState(player)
+									end
+								end
+							end
+						end
+						if not dest then -- hub / resting / done: formation by owner
+							w.targetIdx = nil
+							local anchor = hrp and hrp.Position or HUB_SPAWN
+							local side = (slot - 2) * 3.6
+							if hrp then
+								dest = (hrp.CFrame * CFrame.new(side, -2.8, 5 + (slot % 2) * 1.8)).Position
+								yaw = math.atan2(-hrp.CFrame.LookVector.X, -hrp.CFrame.LookVector.Z)
+							else
+								dest = Vector3.new(anchor.X + side, 0.2, anchor.Z + 6)
+							end
+							if resting then work = 0.15 end
+						end
+						if not w.pos or (dest - w.pos).Magnitude > 90 then
+							w.pos = dest -- job teleport / respawn: arrive with owner
+						else
+							local step = math.min(1, 0.15 * (5 + w.def.speed * 1.6)
+								/ math.max((dest - w.pos).Magnitude, 0.01))
+							w.pos = w.pos:Lerp(dest, step)
+						end
+						local moving = (dest - w.pos).Magnitude > 1.2
+						local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
+						pose(w, w.pos + Vector3.new(0, bob, 0), yaw, work,
+							moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
+						local label = w.def.name .. "\n" .. role
+							.. (resting and " (resting)" or (onSite and pct < 92 and " - working" or ""))
+						if w.tag.Text ~= label then w.tag.Text = label end
+					end
+				end
+			end
+		end
+	end)
+end)()
 
 ---------------------------------------------------------------- LOOPS: refill, rake expiry, autosave, heartbeat
 task.spawn(function()

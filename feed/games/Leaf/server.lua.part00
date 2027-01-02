@@ -71,6 +71,65 @@ local CONFIG = {
 	Weather = { Enabled = false },
 }
 
+-- CREW (real, persisted): stats/wages match the WORKERS cards.
+-- Wage is charged ONLY on a finished job, only for crew who actually
+-- cleared or bagged leaves on it: QUICK = asking wage, BIG = wage x6 (long job),
+-- total capped at 35% of the owner's share so wages can never
+-- softlock/negative a payday. Hiring/firing/assigning is free.
+CONFIG.WorkerCap = 3
+CONFIG.WorkerRoles = { "Blower", "Raker", "Bagger", "Mulcher" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Alex R.", speed = 5, skill = 3, stamina = 3, wage = 55, role = "Blower" },
+	{ id = 2, name = "Jordan M.", speed = 5, skill = 4, stamina = 3, wage = 60, role = "Raker" },
+	{ id = 3, name = "Sam K.", speed = 2, skill = 2, stamina = 2, wage = 30, role = "Bagger" },
+	{ id = 4, name = "Riley T.", speed = 2, skill = 3, stamina = 2, wage = 35, role = "Mulcher" },
+	{ id = 5, name = "Casey L.", speed = 3, skill = 4, stamina = 4, wage = 55, role = "Blower" },
+	{ id = 6, name = "Jamie P.", speed = 4, skill = 5, stamina = 2, wage = 55, role = "Raker" },
+	{ id = 7, name = "Taylor W.", speed = 4, skill = 2, stamina = 3, wage = 45, role = "Bagger" },
+	{ id = 8, name = "Morgan D.", speed = 5, skill = 3, stamina = 5, wage = 65, role = "Mulcher" },
+}
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local role = def.role
+			for _, r in ipairs(CONFIG.WorkerRoles) do if e.role == r then role = r end end
+			out[#out + 1] = { id = id, role = role }
+		end
+	end
+	return out
+end
+function CONFIG.crewWageDue(d, job, ownerShare)
+	local cleared = (job and job.workerCleared) or {}
+	local tier = job and (job.tier or (job.tpl and job.tpl.def.tier))
+	local mult = tier == "big" and 6 or 1
+	local due, names = 0, {}
+	for _, e in ipairs(d.crew or {}) do
+		local def = CONFIG.WorkerDefs[e.id]
+		if def and (cleared[e.id] or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
+function CONFIG.workerDefsState(d, job)
+	local hiredRole = {}
+	for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
+	local out = {}
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		out[#out + 1] = { id = def.id, name = def.name, speed = def.speed,
+			skill = def.skill, stamina = def.stamina, wage = def.wage,
+			role = hiredRole[def.id] or def.role, hired = hiredRole[def.id] ~= nil,
+			clearedThisJob = (job and job.workerCleared and job.workerCleared[def.id]) or 0 }
+	end
+	return out
+end
+
 -- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
 -- print info ONCE per model name per session. Any hero/generated
 -- model rejection that falls back to the part-built version must
@@ -226,7 +285,7 @@ do -- STATE-SAFETY v1: singleton Remotes folder. A script re-run / stale place
 end
 local R = {}
 for _, name in ipairs({ "BlowAim", "BuyUpgrade", "TakeJob", "FinishJob", "SetNozzle", "ToggleRake", "DriveInput", "LeaveJob", "StateUpdate", "Toast", "BlowFX", "LeafInit", "LeafStroke", "LeafClear", "LeafGust", "OpenPanel", "SetSoundPrefs", "CoopInvite", "CoopRespond", "CoopCancel", "PrestigeRequest",
-	"LeafStrokeBatch" }) do
+	"LeafStrokeBatch", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -1721,81 +1780,4 @@ do
 			local moved = (candPos - e.pos).Magnitude
 				* (e.speed >= 0 and 1 or -1)
 			e.pos, e.yaw = candPos, candYaw
-			e.spin += moved / 1.7
-		end
-		local accel = (e.speed - prevSpeed) / math.max(dt, 0.001)
-		local pitchT = math.clamp(-accel * 0.0009, -0.035, 0.035)
-		local rollT = math.clamp((e.steerVis / 0.52)
-			* math.clamp(math.abs(e.speed) / MAX_F, 0, 1) * 0.045,
-			-0.05, 0.05)
-		local blend = math.clamp(dt * 6, 0, 1)
-		e.pitch += (pitchT - e.pitch) * blend
-		e.roll += (rollT - e.roll) * blend
-		applyTransform(e)
-		if e.driver then
-			e.stateAcc += dt
-			if e.stateAcc >= 0.5 then
-				e.stateAcc = 0
-				if broadcastState then broadcastState() end
-			end
-		end
-	end
-	RunService.Heartbeat:Connect(function(dt)
-		dt = tonumber(dt) or 0.016
-		if not finite(dt) or dt <= 0 then dt = 0.016 end
-		if dt > 0.25 then dt = 0.25 end
-		local steps = math.max(1, math.ceil(dt / 0.034)) -- no tunneling
-		local sub = dt / steps
-		local snapshot = {}
-		for _, e in ipairs(R5.list) do table.insert(snapshot, e) end
-		for _, e in ipairs(snapshot) do
-			-- round 6 auto-return: empty + stopped + away from home
-			if not e.driver and not e.passenger and e.speed == 0 then
-				local homeDist = (e.pos - e.homePos).Magnitude
-				if homeDist > 3 then
-					e.emptySince = e.emptySince or os.clock()
-					local secs = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturnSeconds or 90
-					if CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn
-						and os.clock() - e.emptySince >= secs then
-						local last = e.lastDriver
-						R5.resetHome(e)
-						if last and playerData[last] and toast then
-							toast(last, "The truck auto-returned to its yard spot.")
-						end
-						if broadcastState then broadcastState() end
-					end
-				else
-					e.emptySince = nil
-				end
-			end
-			if e.driver or e.speed ~= 0 then
-				for _ = 1, steps do step(e, sub) end
-			end
-		end
-	end)
-	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
-		local e = R5.byPlayer[player]
-		if not e then return end
-		if action == "exit" then R5.exit(player, true, false) return end
-		if e.driver ~= player then return end -- passenger inputs never drive
-		throttle, steer = tonumber(throttle), tonumber(steer)
-		if not finite(throttle or 0 / 0) then throttle = 0 end
-		if not finite(steer or 0 / 0) then steer = 0 end
-		e.throttle = math.clamp(throttle, -1, 1)
-		e.steer = math.clamp(steer, -1, 1)
-		e.brake = brake == true
-		e.lastInputAt = os.clock()
-	end)
-
-	---------------- co-op (flag OFF default; solo unchanged) --------
-	function R5.coopEnabled()
-		local attr = nil
-		pcall(function() attr = Workspace:GetAttribute("CoopEnabled") end)
-		if type(attr) == "boolean" then return attr end
-		return CONFIG.Coop and CONFIG.Coop.Enabled == true
-	end
-	function R5.membersOf(job)
-		local out = {}
-		if job and job.members then
-			for p in pairs(job.members) do
-				if playerData[p] then table.insert(out, p) en
+			e.spin += mov

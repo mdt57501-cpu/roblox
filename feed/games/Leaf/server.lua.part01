@@ -1,4 +1,81 @@
-d
+ed / 1.7
+		end
+		local accel = (e.speed - prevSpeed) / math.max(dt, 0.001)
+		local pitchT = math.clamp(-accel * 0.0009, -0.035, 0.035)
+		local rollT = math.clamp((e.steerVis / 0.52)
+			* math.clamp(math.abs(e.speed) / MAX_F, 0, 1) * 0.045,
+			-0.05, 0.05)
+		local blend = math.clamp(dt * 6, 0, 1)
+		e.pitch += (pitchT - e.pitch) * blend
+		e.roll += (rollT - e.roll) * blend
+		applyTransform(e)
+		if e.driver then
+			e.stateAcc += dt
+			if e.stateAcc >= 0.5 then
+				e.stateAcc = 0
+				if broadcastState then broadcastState() end
+			end
+		end
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		dt = tonumber(dt) or 0.016
+		if not finite(dt) or dt <= 0 then dt = 0.016 end
+		if dt > 0.25 then dt = 0.25 end
+		local steps = math.max(1, math.ceil(dt / 0.034)) -- no tunneling
+		local sub = dt / steps
+		local snapshot = {}
+		for _, e in ipairs(R5.list) do table.insert(snapshot, e) end
+		for _, e in ipairs(snapshot) do
+			-- round 6 auto-return: empty + stopped + away from home
+			if not e.driver and not e.passenger and e.speed == 0 then
+				local homeDist = (e.pos - e.homePos).Magnitude
+				if homeDist > 3 then
+					e.emptySince = e.emptySince or os.clock()
+					local secs = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturnSeconds or 90
+					if CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn
+						and os.clock() - e.emptySince >= secs then
+						local last = e.lastDriver
+						R5.resetHome(e)
+						if last and playerData[last] and toast then
+							toast(last, "The truck auto-returned to its yard spot.")
+						end
+						if broadcastState then broadcastState() end
+					end
+				else
+					e.emptySince = nil
+				end
+			end
+			if e.driver or e.speed ~= 0 then
+				for _ = 1, steps do step(e, sub) end
+			end
+		end
+	end)
+	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		local e = R5.byPlayer[player]
+		if not e then return end
+		if action == "exit" then R5.exit(player, true, false) return end
+		if e.driver ~= player then return end -- passenger inputs never drive
+		throttle, steer = tonumber(throttle), tonumber(steer)
+		if not finite(throttle or 0 / 0) then throttle = 0 end
+		if not finite(steer or 0 / 0) then steer = 0 end
+		e.throttle = math.clamp(throttle, -1, 1)
+		e.steer = math.clamp(steer, -1, 1)
+		e.brake = brake == true
+		e.lastInputAt = os.clock()
+	end)
+
+	---------------- co-op (flag OFF default; solo unchanged) --------
+	function R5.coopEnabled()
+		local attr = nil
+		pcall(function() attr = Workspace:GetAttribute("CoopEnabled") end)
+		if type(attr) == "boolean" then return attr end
+		return CONFIG.Coop and CONFIG.Coop.Enabled == true
+	end
+	function R5.membersOf(job)
+		local out = {}
+		if job and job.members then
+			for p in pairs(job.members) do
+				if playerData[p] then table.insert(out, p) end
 			end
 		end
 		if #out == 0 and job and job.owner then out = { job.owner } end
@@ -1656,43 +1733,4 @@ local function buildStorefront()
 	end
 	box(s, cx, 15.8, cz, 47, 1.2, 31, Color3.fromRGB(84, 78, 72), Enum.Material.Slate, 0, { name = "StoreRoof", collide = true, shadow = true })
 	box(s, cx, 13.4, cz + 14.4, 44, 2.6, 1.0, Color3.fromRGB(120, 44, 44), Enum.Material.SmoothPlastic, 0, { name = "StoreFascia", shadow = true })
-	sign(s, cx, 17.8, cz + 13.5, 36, 4.6, 180, "MAPLE MART", "groceries - coffee - open late", Color3.fromRGB(120, 44, 44), C.white)
-	-- glass front with mullions + double doors (leaf surface)
-	for i = -2, 2 do
-		if i ~= 0 then
-			box(s, cx + i * 8.4, 5.6, cz + 14.25, 7.4, 9.6, 0.4, C.glass, Enum.Material.Glass, 0,
-				{ name = "StoreWindow", transp = 0.35, collide = true })
-			box(s, cx + i * 8.4, 5.6, cz + 14.5, 0.35, 9.6, 0.2, C.trim, Enum.Material.Metal, 0, { query = false })
-			box(s, cx + i * 8.4, 5.6, cz + 14.5, 7.4, 0.35, 0.2, C.trim, Enum.Material.Metal, 0, { query = false })
-		end
-	end
-	-- doors stand OPEN (enterable interior, round 3)
-	box(s, cx - 5.4, 5.2, cz + 12.2, 3.8, 10.4, 0.4, C.glass, Enum.Material.Glass, 52, { name = "StoreDoorL", transp = 0.3, collide = true })
-	box(s, cx + 5.4, 5.2, cz + 12.2, 3.8, 10.4, 0.4, C.glass, Enum.Material.Glass, -52, { name = "StoreDoorR", transp = 0.3, collide = true })
-	box(s, cx, 0.68, cz + 12.4, 9, 0.12, 3.4, Color3.fromRGB(120, 44, 44),
-		Enum.Material.Fabric, 0, { query = false, name = "MartDoorMat" })
-	box(s, cx - 0.5, 5.2, cz + 14.7, 0.25, 3.4, 0.25, C.metal, Enum.Material.Metal)
-	box(s, cx + 0.5, 5.2, cz + 14.7, 0.25, 3.4, 0.25, C.metal, Enum.Material.Metal)
-	-- striped awning, planters, crates, dumpster
-	for i = 0, 10 do
-		box(s, cx - 20 + i * 4, 11.4, cz + 16.8, 4, 0.3, 5.2,
-			i % 2 == 0 and Color3.fromRGB(120, 44, 44) or C.white, Enum.Material.Fabric, 0, { name = "StoreAwning", shadow = true })
-	end
-	for _, px in ipairs({ -18, -9, 9, 18 }) do
-		box(s, cx + px, 1.0, cz + 16.5, 3.4, 2.0, 2.2, Color3.fromRGB(150, 84, 56), Enum.Material.Brick, 0, { name = "Planter", collide = true })
-		makeBush(s, cx + px, cz + 16.5, 0.8)
-	end
-	-- movable crate stack (leaf hides underneath)
-	local crateParts = { promptAnchor(s, cx + 24.5, 7.6, cz + 8, "CratesPrompt") }
-	for i = 0, 2 do
-		table.insert(crateParts, box(s, cx + 24.5, 1.1 + i * 2.1, cz + 8, 3.6, 2.0, 3.6, C.wood, Enum.Material.WoodPlanks, i * 14, { name = "Crate", collide = true, shadow = true }))
-	end
-	makeMovable(s, crateParts, Vector3.new(0, 0, 8), "Slide crates aside", "Delivery crates",
-		"Crates slid aside - greasy concrete underneath.")
-	-- dumpster enclosure west side with its own pad
-	box(s, cx - 27, 0.16, cz + 2, 15, 0.32, 20, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "DumpsterPad", collide = true })
-	box(s, cx - 27, 2.6, cz + 6, 7, 5.2, 4.4, Color3.fromRGB(52, 110, 74), Enum.Material.Metal, 0, { name = "Dumpster", collide = true, shadow = true })
-	box(s, cx - 27, 5.5, cz + 6, 7.3, 0.5, 4.7, Color3.fromRGB(40, 88, 58), Enum.Material.Metal, 0, { name = "DumpsterLid" })
-	box(s, cx - 27, 2.6, cz - 2, 7, 5.2, 4.4, Color3.fromRGB(70, 90, 120), Enum.Material.Metal, 0, { name = "RecycleDumpster", collide = true, shadow = true })
-	box(s, cx - 27, 5.5, cz - 2, 7.3, 0.5, 4.7, Color3.fromRGB(54, 70, 9
+	sign(s, cx, 17.8, cz + 13.5, 36, 4.6, 180, "MAPLE MART", "groceries - coffee - open late", Color3.fro

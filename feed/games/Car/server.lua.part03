@@ -1,4 +1,70 @@
-,
+ints = {},
+		jobsDone = 0, tipFinishes = 0, goalsDone = {},
+		prestige = 0, contracts = defaultContracts(),
+		seasonal = { id = "", jobs = 0, claimed = false },
+		crew = {} } -- persisted hires {id, role}, cap CONFIG.WorkerCap
+end
+local function savePlayer(player, force)
+	local d = playerData[player]
+	if not d or not store then return end
+	local now = tick()
+	if not force and now - d.lastSaveAt < CONFIG.ProgressSaveMinInterval then return end
+	d.lastSaveAt = now
+	if d.active and (not d.active.owner or d.active.owner == player) then
+		local pct = jobPctOf(d.active)
+		if pct > 0.5 and pct < 99.9 then
+			d.saved[d.active.tpl.def.id] = { v = CONFIG.SaveSurfaceVersion,
+				stages = encodeStages(d.active.nodes), pct = pct }
+		end
+	end
+	local payload = { coins = d.coins, level = d.level, xp = d.xp,
+		upgrades = d.upgrades, saved = d.saved,
+		soundVolume = d.soundVolume, soundMuted = d.soundMuted,
+		jobsDone = d.jobsDone, tipFinishes = d.tipFinishes, goalsDone = d.goalsDone,
+		settings = d.settings, seenHints = d.seenHints,
+		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal,
+		crew = CONFIG.cleanCrew(d.crew),
+		starterGrant = d.starterGrant == true }
+	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
+end
+local function loadPlayer(player)
+	local d = defaultData()
+	if store then
+		local ok, payload = pcall(function() return store:GetAsync("player_" .. player.UserId) end)
+		if ok and type(payload) == "table" then
+			d.coins = clampInt(payload.coins, 0, 10000000, 0)
+			d.level = clampInt(payload.level, 1, 50, 1)
+			d.xp = clampInt(payload.xp, 0, 100000, 0)
+			d.upgrades = {}
+			if type(payload.upgrades) == "table" then
+				for _, u in ipairs(UPGRADES) do
+					local t = payload.upgrades[u.id]
+					-- out-of-range tier = corrupt, not free max gear
+					d.upgrades[u.id] = (finiteNum(t) and t >= 0 and t <= #u.prices)
+						and math.floor(t) or 0
+				end
+			end
+			d.soundVolume = math.clamp(finiteNum(payload.soundVolume) and payload.soundVolume or 0.8, 0, 1)
+			d.soundMuted = payload.soundMuted == true
+			d.settings = sanitizeSettings(payload.settings)
+			d.seenHints = sanitizeHints(payload.seenHints)
+			d.jobsDone = clampInt(payload.jobsDone, 0, 1000000, 0)
+			d.starterGrant = payload.starterGrant == true
+			d.crew = CONFIG.cleanCrew(payload.crew)
+			d.tipFinishes = clampInt(payload.tipFinishes, 0, 1000000, 0)
+			d.goalsDone = {}
+			if type(payload.goalsDone) == "table" then
+				for _, g in ipairs(GOALS) do
+					if payload.goalsDone[g.id] == true then d.goalsDone[g.id] = true end
+				end
+			end
+			-- round 6 progression fuzz: corrupt values degrade safely
+			d.prestige = clampInt(payload.prestige, 0, CONFIG.Progression.PrestigeMax, 0)
+			if type(payload.contracts) == "table" then
+				local c = payload.contracts
+				d.contracts = {
+					dailyDay = clampInt(c.dailyDay, -1, 1000000, -1),
+					dailyJobs = clampInt(c.dailyJobs, 0, 1000, 0),
 					dailyClaimed = c.dailyClaimed == true,
 					weeklyWeek = clampInt(c.weeklyWeek, -1, 1000000, -1),
 					weeklyJobs = clampInt(c.weeklyJobs, 0, 1000, 0),
@@ -309,6 +375,8 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		progression = progressionState(d),
 		achievements = achievementsState(d), ambience = ambienceState(),
 		fresh = d.jobsDone == 0 and next(d.saved) == nil,
+		crew = d.crew or {},
+		workerDefs = CONFIG.workerDefsState(d, d.active),
 	})
 end
 	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
@@ -932,6 +1000,8 @@ local function finishJob(player)
 	if #members == 0 then members = { player } end
 	local share = math.floor(pay / #members)
 	local remainder = pay - share * #members
+	local ownerPayPre = math.floor((share + remainder) * prestigeMult(d))
+	local wageDue, wageNames = CONFIG.crewWageDue(d, inst, ownerPayPre)
 	local firstFinishers = {}
 	local paidByMember = {}
 	for _, member in ipairs(members) do
@@ -939,6 +1009,7 @@ local function finishJob(player)
 		if md then
 			local myPay = math.floor((share + (member == player and remainder or 0))
 				* prestigeMult(md))
+			if member == player then myPay -= wageDue end -- crew wages: owner only
 			paidByMember[member] = myPay
 			md.coins += myPay
 			md.saved[def.id] = nil
@@ -960,12 +1031,17 @@ local function finishJob(player)
 	end
 	if #members > 1 then
 		for _, member in ipairs(members) do
-			toast(member, string.format("%s done at %.1f%% - crew split paid you %d coins (total %d%s).",
-				def.name, pct, paidByMember[member] or 0, pay, pct >= 95 and ", tip included" or ""))
+			toast(member, string.format("%s done at %.1f%% - crew split paid you %d coins (total %d%s).%s",
+				def.name, pct, paidByMember[member] or 0, pay, pct >= 95 and ", tip included" or "",
+				(member == player and wageDue > 0) and string.format(" Crew wages -%d (%s).",
+					wageDue, table.concat(wageNames, ", ")) or ""))
 		end
 	else
-		toast(player, string.format("%s done at %.1f%% - paid %d coins%s.", def.name, pct, pay,
-			pct >= 95 and " (tip included)" or ""))
+		toast(player, string.format("%s done at %.1f%% - paid %d coins%s%s.", def.name, pct,
+			paidByMember[player] or pay,
+			pct >= 95 and " (tip included)" or "",
+			wageDue > 0 and string.format(" Crew wages -%d (%s).", wageDue,
+				table.concat(wageNames, ", ")) or ""))
 	end
 	for _, member in ipairs(firstFinishers) do
 		local m = member
@@ -1167,6 +1243,353 @@ local function applyTool(player, hitPos, toolId)
 	end
 	if advanced > 0 and (not inst.owner or inst.owner == player) then savePlayer(player, false) end
 end
+
+
+-- CREW RUNTIME (scoped: chunk local-register budget). Server-owned
+-- models for every hired worker: at the hub they wait by you in
+-- formation; on your job site each walks to its own panel node and
+-- visibly foams/mitts/rinses/dries/finishes it in stage order
+-- (real node stage progress, percent, saved stages, mask stroke).
+-- Roles prefer their tools and help with the next needed tool at
+-- reduced power when their stage is not up yet. They stop at 92%
+-- so the player lands the finish/tip, rest when stamina runs out,
+-- and only work while the job owner is on site. No XP for crew work.
+;(function()
+	local PREF = {
+		Washer = { foam = true, mitt = true, rinse = true },
+		Polisher = { clay = true, polish = true, wax = true },
+		["Interior Pro"] = { vacuum = true, wipe = true, wheel = true },
+		Finisher = { dry = true, wax = true, polish = true, wipe = true },
+	}
+	local ROLE_TOOL = { Washer = "foam", Polisher = "polish",
+		["Interior Pro"] = "vacuum", Finisher = "dry" }
+	local TOOL_SET = { foam = "spray", rinse = "spray", mitt = "mitt",
+		dry = "towel", wipe = "towel", clay = "pad", polish = "pad",
+		wax = "pad", wheel = "brush", vacuum = "vacuum" }
+	local COAT = { Color3.fromRGB(232, 96, 40), Color3.fromRGB(40, 170, 200),
+		Color3.fromRGB(120, 200, 70), Color3.fromRGB(240, 190, 50),
+		Color3.fromRGB(190, 90, 220), Color3.fromRGB(240, 90, 120),
+		Color3.fromRGB(70, 110, 240), Color3.fromRGB(90, 200, 170) }
+	local live = {} -- player -> { [id] = worker }
+	local function buildModel(player, entry)
+		local def = CONFIG.WorkerDefs[entry.id]
+		local model = Instance.new("Model")
+		model.Name = "Crew_" .. tostring(player.UserId) .. "_" .. def.id
+		model.Parent = worldRoot
+		local coat = COAT[def.id]
+		local parts, toolSets = {}, {}
+		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape, ry, set)
+			local p = Instance.new("Part")
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
+			p.Material = mat or Enum.Material.Fabric
+			if shape then p.Shape = shape end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
+			p:SetAttribute("ry", ry or 0)
+			if set then
+				p:SetAttribute("tool", true)
+				toolSets[set] = toolSets[set] or {}
+				toolSets[set][#toolSets[set] + 1] = name
+			end
+			p.Parent = model; parts[name] = p; return p
+		end
+		limb("legL", 0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("legR", 0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("bootL", 0.62, 0.35, 0.95, -0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("bootR", 0.62, 0.35, 0.95, 0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("torso", 1.55, 1.55, 0.85, 0, 2.15, 0, coat)
+		limb("stripe", 1.6, 0.28, 0.9, 0, 1.75, 0, Color3.fromRGB(250, 248, 240), Enum.Material.SmoothPlastic)
+		limb("armL", 0.45, 1.35, 0.45, -1.02, 2.1, 0, coat)
+		limb("armR", 0.45, 1.35, 0.45, 1.02, 2.1, 0, coat)
+		limb("head", 0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160), Enum.Material.SmoothPlastic)
+		limb("cap", 1.08, 0.34, 1.08, 0, 4.05, 0, coat, Enum.Material.Fabric)
+		-- spray: lance + nozzle + foam bottle + foam puff
+		limb("sprayLance", 2.6, 0.2, 0.2, 0.72, 1.95, -1.7, Color3.fromRGB(70, 76, 90), Enum.Material.Metal, Enum.PartType.Cylinder, 90, "spray")
+		limb("sprayNozzle", 0.55, 0.55, 0.7, 0.72, 1.95, -3.1, Color3.fromRGB(255, 140, 40), Enum.Material.Metal, Enum.PartType.Cylinder, 90, "spray")
+		limb("sprayBottle", 0.95, 1.35, 0.95, 0.72, 1.05, -1.15, Color3.fromRGB(242, 247, 251), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "spray")
+		limb("sprayBand", 1.0, 0.4, 1.0, 0.72, 1.05, -1.15, Color3.fromRGB(64, 190, 220), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "spray")
+		limb("sprayPuff", 1.25, 0.95, 1.25, 0.72, 1.95, -4.0, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0, "spray")
+		-- mitt: pile balls + cuff
+		limb("mittMain", 1.05, 1.05, 1.05, 0.72, 1.8, -1.9, Color3.fromRGB(120, 190, 220), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittPileL", 0.7, 0.7, 0.7, 0.3, 2.15, -2.15, Color3.fromRGB(150, 210, 235), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittPileR", 0.7, 0.7, 0.7, 1.15, 1.45, -2.15, Color3.fromRGB(90, 200, 140), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittCuff", 0.95, 0.95, 0.7, 0.72, 1.8, -1.15, Color3.fromRGB(52, 56, 68), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "mitt")
+		-- towel: folded dry towel
+		limb("towelMain", 1.7, 0.42, 1.9, 0.72, 1.8, -1.95, Color3.fromRGB(240, 200, 70), Enum.Material.Fabric, nil, 0, "towel")
+		limb("towelFold", 1.7, 0.3, 0.7, 0.72, 2.12, -2.35, Color3.fromRGB(214, 170, 52), Enum.Material.Fabric, nil, 0, "towel")
+		-- pad: polisher body + disc
+		limb("padBody", 0.95, 0.95, 2.1, 0.72, 2.05, -1.35, Color3.fromRGB(220, 120, 60), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 90, "pad")
+		limb("padDisc", 0.34, 1.65, 1.65, 0.72, 1.55, -2.55, Color3.fromRGB(246, 246, 242), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "pad")
+		limb("padFace", 0.22, 1.5, 1.5, 0.72, 1.55, -2.78, Color3.fromRGB(255, 220, 150), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "pad")
+		-- brush: wheel brush head + handle
+		limb("brushHandle", 1.8, 0.3, 0.3, 0.72, 1.9, -1.2, Color3.fromRGB(52, 56, 68), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "brush")
+		limb("brushHead", 0.75, 0.75, 1.7, 0.72, 1.55, -2.5, Color3.fromRGB(240, 190, 50), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 90, "brush")
+		-- vacuum: nozzle + tube + canister
+		limb("vacNozzle", 1.7, 0.55, 1.1, 0.72, 1.35, -2.6, Color3.fromRGB(150, 90, 200), Enum.Material.SmoothPlastic, nil, 0, "vacuum")
+		limb("vacTube", 1.9, 0.5, 0.5, 0.72, 1.8, -1.35, Color3.fromRGB(40, 40, 46), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "vacuum")
+		limb("vacCan", 1.15, 1.5, 1.15, 0, 2.2, 0.75, Color3.fromRGB(90, 60, 160), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "vacuum")
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 140; bb.Parent = parts.head
+		local tag = Instance.new("TextLabel")
+		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(62, 44, 130)
+		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
+		tag.TextSize = 15; tag.TextColor3 = Color3.fromRGB(255, 255, 255)
+		tag.TextStrokeTransparency = 0.4; tag.Parent = bb
+		local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = tag
+		return { def = def, entry = entry, model = model, parts = parts,
+			toolSets = toolSets, tag = tag, pos = nil, targetIdx = nil,
+			nextCycle = 0, workUntil = 0, restUntil = 0,
+			phase = def.id * 1.37, cycles = 0, shownSet = nil, tool = nil }
+	end
+	local function showTool(w, toolId)
+		w.tool = toolId
+		local set = TOOL_SET[toolId] or "spray"
+		if w.shownSet == set then return end
+		w.shownSet = set
+		for setName, names in pairs(w.toolSets) do
+			for _, name in ipairs(names) do
+				w.parts[name].Transparency = setName == set and 0 or 1
+			end
+		end
+	end
+	local function syncCrew(player)
+		local d = playerData[player]
+		live[player] = live[player] or {}
+		local want = {}
+		if d then for _, e in ipairs(d.crew or {}) do want[e.id] = e end end
+		for id, w in pairs(live[player]) do
+			if not want[id] then w.model:Destroy(); live[player][id] = nil end
+		end
+		for id, e in pairs(want) do
+			local w = live[player][id]
+			if not w then w = buildModel(player, e); live[player][id] = w end
+			w.entry = e
+			if not w.tool then showTool(w, ROLE_TOOL[e.role] or "foam") end
+		end
+	end
+	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
+		local d = playerData[player]
+		if not d or type(action) ~= "string" then return end
+		if tick() - (d.lastWorkerAction or 0) < 0.3 then return end
+		d.lastWorkerAction = tick()
+		id = math.floor(tonumber(id) or 0)
+		local def = CONFIG.WorkerDefs[id]
+		if not def or def.id ~= id then return end
+		d.crew = CONFIG.cleanCrew(d.crew)
+		local at = nil
+		for i, e in ipairs(d.crew) do if e.id == id then at = i end end
+		if action == "hire" then
+			if at then toast(player, def.name .. " is already on your crew.") return end
+			if #d.crew >= CONFIG.WorkerCap then
+				toast(player, "Crew full (" .. CONFIG.WorkerCap .. ") - fire someone first.") return
+			end
+			d.crew[#d.crew + 1] = { id = id, role = def.role }
+			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they detail panels, paid at finish (crew total capped at 35%% of your pay).",
+				def.name, def.role, def.wage, def.wage * 6))
+		elseif action == "fire" then
+			if not at then return end
+			table.remove(d.crew, at)
+			toast(player, "Fired " .. def.name .. " - slot open on the crew board.")
+		elseif action == "assign" then
+			if not at then
+				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their role.") return
+			end
+			local idx = 1
+			for i, r in ipairs(CONFIG.WorkerRoles) do
+				if r == d.crew[at].role then idx = i end
+			end
+			d.crew[at].role = CONFIG.WorkerRoles[idx % #CONFIG.WorkerRoles + 1]
+			toast(player, def.name .. " is now your " .. d.crew[at].role .. ".")
+		else return end
+		syncCrew(player); d.lastSaveAt = 0; savePlayer(player, true); sendState(player)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		if live[player] then
+			for _, w in pairs(live[player]) do w.model:Destroy() end
+			live[player] = nil
+		end
+	end)
+	local function pose(w, base, yaw, work, walkBob)
+		local face = CFrame.new(base) * CFrame.Angles(0, yaw, 0)
+		for name, part in pairs(w.parts) do
+			local o = Vector3.new(part:GetAttribute("ox"), part:GetAttribute("oy"),
+				part:GetAttribute("oz"))
+			if part:GetAttribute("tool") then
+				o = o + Vector3.new(math.sin(work * 6.28) * 0.18, -work * 0.2, -work * 0.55)
+			elseif name == "armR" or name == "armL" then
+				o = o + Vector3.new(0, -work * 0.25, -work * 0.55)
+			elseif name == "torso" or name == "head" or name == "cap" or name == "stripe" then
+				o = o + Vector3.new(0, -work * 0.14, -work * 0.24)
+			elseif name == "legL" or name == "bootL" then
+				o = o + Vector3.new(0, walkBob, walkBob * 1.6)
+			elseif name == "legR" or name == "bootR" then
+				o = o + Vector3.new(0, -walkBob, -walkBob * 1.6)
+			end
+			part.CFrame = face * CFrame.new(o)
+				* CFrame.Angles(0, math.rad(part:GetAttribute("ry") or 0), 0)
+			if name == "sprayPuff" and w.shownSet == "spray" then
+				part.Transparency = work > 0.55 and 1 or 0
+			end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			local now = tick()
+			for player, d in pairs(playerData) do
+				syncCrew(player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				for slot, entry in ipairs(d.crew or {}) do
+					local w = live[player] and live[player][entry.id]
+					if w then
+						local inst = d.active
+						local onSite = inst ~= nil and inst.owner == player
+							and hrp ~= nil and hum ~= nil and hum.Health > 0
+							and (hrp.Position - inst.entryWorld).Magnitude < 400
+						local role = entry.role
+						local resting = now < w.restUntil
+						local dest, yaw, work = nil, 0, 0
+						local pct = inst and jobPctOf(inst) or 0
+						if onSite and not resting and pct < 92 and not inst.finishing then
+							local pref = PREF[role] or PREF.Washer
+							local node = w.targetIdx and inst.nodes[w.targetIdx]
+							local function nextTool(n)
+								return n and inst.tpl.panels[n.p].seq[n.stage + 1]
+							end
+							if not node or not nextTool(node) then
+								local from = w.pos
+								if not from or (from - hrp.Position).Magnitude > 90 then from = hrp.Position end
+								local best, bestScore = nil, nil
+								for pass = 1, 2 do
+									for idx, n in ipairs(inst.nodes) do
+										local nxt = nextTool(n)
+										if nxt and (pass == 2 or pref[nxt]) then
+											local wp = n.pos + Vector3.new(inst.offX, 0, inst.offZ)
+											local dx, dz = wp.X - from.X, wp.Z - from.Z
+											local score = dx * dx + dz * dz
+												+ (idx % 3 ~= (slot - 1) % 3 and 625 or 0)
+											if not bestScore or score < bestScore then
+												best, bestScore = idx, score
+											end
+										end
+									end
+									if best then break end
+								end
+								w.targetIdx = best
+								node = best and inst.nodes[best]
+							end
+							local toolId = node and nextTool(node)
+							if node and toolId then
+								showTool(w, toolId)
+								local wp = node.pos + Vector3.new(inst.offX, 0, inst.offZ)
+								local panel = inst.tpl.panels[node.p]
+								local normal = panel.right:Cross(panel.up)
+								local ox, oz = normal.X, normal.Z
+								if math.abs(ox) + math.abs(oz) < 0.3 then
+									ox, oz = wp.X - inst.entryWorld.X, wp.Z - inst.entryWorld.Z
+								end
+								local len = math.max(0.001, math.sqrt(ox * ox + oz * oz))
+								dest = Vector3.new(wp.X + ox / len * 3.1, 0.2, wp.Z + oz / len * 3.1)
+								yaw = math.atan2(-(wp.X - dest.X), -(wp.Z - dest.Z))
+								local cyc = ((now * (0.42 + w.def.speed * 0.045)) + w.phase) % 1
+								work = math.sin(cyc * math.pi)
+								if w.pos and (dest - w.pos).Magnitude < 3.8
+									and now >= w.nextCycle then
+									w.nextCycle = now + 3.1 - w.def.speed * 0.22
+									if w.workUntil == 0 then
+										w.workUntil = now + 35 + w.def.stamina * 14
+									elseif now > w.workUntil then
+										w.workUntil = 0; w.restUntil = now + 12
+									end
+									checkSpots(player, inst)
+									local base = TOOLS[toolId]
+									local radius = base.radius * 0.95
+									local power = base.power * (0.9 + w.def.skill * 0.16)
+										* (pref[toolId] and 1.15 or 0.6)
+									local localHit = node.pos
+									local advanced = 0
+									for _, n in ipairs(inst.nodes) do
+										local seq = inst.tpl.panels[n.p].seq
+										if seq[n.stage + 1] == toolId then
+											local dx = n.pos.X - localHit.X
+											local dy = n.pos.Y - localHit.Y
+											local dz = n.pos.Z - localHit.Z
+											local dist2 = dx * dx + dy * dy + dz * dz
+											if dist2 <= radius * radius then
+												local falloff = 1 - 0.5 * (math.sqrt(dist2) / radius)
+												local p = power * falloff
+												if n.spot and toolId == "dry" then p *= 0.45 end
+												n.prog += p
+												if n.prog >= 1 then
+													n.prog = 0; n.stage += 1; advanced += 1
+													if toolId == "rinse" then n.wetAt = tick() end
+													if toolId == "dry" or toolId == "clay" then
+														n.spot = false; n.wetAt = nil
+													end
+													if n.stage >= #seq then
+														n.wetAt = nil; n.spot = false
+													end
+												end
+											end
+										end
+									end
+									if advanced > 0 then
+										inst.workerCleared = inst.workerCleared or {}
+										inst.workerCleared[w.def.id] =
+											(inst.workerCleared[w.def.id] or 0) + advanced
+										savePlayer(player, false)
+									end
+									if coopEnabled() then
+										coopRelay(inst, { x = wp.X, y = wp.Y, z = wp.Z,
+											tool = toolId, radius = radius, power = power,
+											actor = w.def.name })
+									else
+										R.PanelStroke:FireClient(player, { x = wp.X, y = wp.Y,
+											z = wp.Z, tool = toolId, radius = radius, power = power })
+									end
+									sendState(player)
+								end
+							end
+						end
+						if not dest then -- hub / resting / done: formation by owner
+							w.targetIdx = nil
+							showTool(w, ROLE_TOOL[role] or "foam")
+							local anchor = hrp and hrp.Position or CONFIG.HubSpawn
+							local side = (slot - 2) * 3.6
+							if hrp then
+								dest = (hrp.CFrame * CFrame.new(side, -2.8, 5 + (slot % 2) * 1.8)).Position
+								yaw = math.atan2(-hrp.CFrame.LookVector.X, -hrp.CFrame.LookVector.Z)
+							else
+								dest = Vector3.new(anchor.X + side, 0.2, anchor.Z + 6)
+							end
+							if resting then work = 0.15 end
+						end
+						if not w.pos or (dest - w.pos).Magnitude > 90 then
+							w.pos = dest -- job teleport / respawn: arrive with owner
+						else
+							local step = math.min(1, 0.15 * (5 + w.def.speed * 1.6)
+								/ math.max((dest - w.pos).Magnitude, 0.01))
+							w.pos = w.pos:Lerp(dest, step)
+						end
+						local moving = (dest - w.pos).Magnitude > 1.2
+						local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
+						pose(w, w.pos + Vector3.new(0, bob, 0), yaw, work,
+							moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
+						local label = w.def.name .. "\n" .. role
+							.. (resting and " (resting)"
+								or (onSite and pct < 92 and (" - " .. (w.tool or "working")) or ""))
+						if w.tag.Text ~= label then w.tag.Text = label end
+					end
+				end
+			end
+		end
+	end)
+end)()
 
 ---------------------------------------------------------------- REMOTES / BOOT
 R.ToolAim.OnServerEvent:Connect(function(player, hitPos, active, toolId)
@@ -1595,321 +2018,4 @@ task.spawn(function()
 							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and swing or -swing, 0, 0)
 						elseif string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
 							or string.sub(nm, 1, 10) == "SleeveCuff" then
-							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and -swing * 0.7 or swing * 0.7, 0, 0)
-						end
-					elseif nm == "Head" then
-						cf = cf + Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.04, 0)
-					end
-					rec.part.CFrame = cf
-				end
-			end
-		end
-	end
-end)
--- refill + autosave loops (never depend on the player being awake)
-task.spawn(function()
-	while true do
-		task.wait(0.4)
-		for _, player in ipairs(Players:GetPlayers()) do
-			local d = playerData[player]
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if d and hrp then
-				local maxTank = TANK_MAX[d.upgrades.tank or 0]
-				if d.tank < maxTank then
-					for _, rp in ipairs(refillPoints) do
-						if (rp.owner == nil or rp.owner == player
-								or (rp.inst and d.active == rp.inst))
-							and (hrp.Position - rp.pos).Magnitude <= 9 then
-							local before = d.tank
-							d.tank = math.min(maxTank, d.tank + 14)
-							if before < maxTank and d.tank >= maxTank then
-								toast(player, "Tank full.")
-							end
-							if tick() - d.lastStateAt > 0.45 then sendState(player) end
-							break
-						end
-					end
-				end
-			end
-		end
-	end
-end)
-task.spawn(function()
-	while true do
-		task.wait(CONFIG.AutosaveInterval)
-		for _, player in ipairs(Players:GetPlayers()) do savePlayer(player, true) end
-	end
-end)
-
--- ===== WorkerC detail pass (2026-12-31): spawn forecourt, board awning, horizon.
--- Visual only: non-collide/query/touch, no lights/prompts/economy. Guarded.
--- Waves: (1) paver apron + planters + display coupe at spawn, (2) striped
--- tire stack + foam cannon at plaza, (3) horizon buildings/trees.
-;(function()
-	local WS = game:GetService("Workspace")
-	if not WS:FindFirstChild("WorkerCDetail") then
-		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
-		local function part(name, size, cf, color, mat, shape)
-			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
-			if shape == "Ball" then p.Shape = Enum.PartType.Ball
-			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
-			elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
-			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-			p.CastShadow = false -- DEEP-F perf: decor never casts (w4 shadow budget)
-			p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
-			p.Parent = root; return p
-		end
-		local TEAL = Color3.fromRGB(16, 190, 200)
-		local CORAL = Color3.fromRGB(255, 92, 72)
-		local GOLD = Color3.fromRGB(255, 196, 64)
-		local GREEN = Color3.fromRGB(52, 190, 96)
-		local CREAM = Color3.fromRGB(255, 244, 220)
-		local DARK = Color3.fromRGB(34, 38, 46)
-		local GLASS = Color3.fromRGB(120, 210, 245)
-		-- wave 1: patterned paver apron around spawn (0,62)
-		local tileCols = { Color3.fromRGB(238, 226, 200), TEAL, Color3.fromRGB(248, 210, 150), CORAL }
-		for ix = -3, 3 do
-			for iz = 0, 2 do
-				if not (ix >= 1 and iz == 0) then -- keep board diagonal clear
-					part("WC_Paver", Vector3.new(4.7, 0.22, 4.7),
-						CFrame.new(ix * 5, 0.14, 66 + iz * 5),
-						tileCols[1 + (ix + iz * 2) % 4], Enum.Material.Concrete)
-				end
-			end
-		end
-		local function planter(x, z, col)
-			part("WC_PlanterBox", Vector3.new(6.4, 1.7, 2.6), CFrame.new(x, 0.85, z), col, Enum.Material.WoodPlanks)
-			part("WC_PlanterTrim", Vector3.new(6.7, 0.4, 2.9), CFrame.new(x, 1.85, z), CREAM, Enum.Material.Wood)
-			for i = 0, 4 do
-				part("WC_PlanterShrub", Vector3.new(1.7, 1.5, 1.7),
-					CFrame.new(x - 2.4 + i * 1.2, 2.7, z), GREEN, Enum.Material.Grass, "Ball")
-				part("WC_PlanterFlower", Vector3.new(0.55, 0.55, 0.55),
-					CFrame.new(x - 2.4 + i * 1.2, 3.55, z + 0.4),
-					({ CORAL, GOLD, Color3.fromRGB(255, 110, 180) })[1 + i % 3], nil, "Ball")
-			end
-		end
-		planter(-11, 60, TEAL); planter(12, 74, CORAL); planter(-13, 74, GOLD)
-		-- display coupe east of spawn, angled (modeled: body/cabin/wheels/trim)
-		local carCF = CFrame.new(30, 0, 72) * CFrame.Angles(0, math.rad(-24), 0)
-		local function carPart(name, size, off, color, mat, shape)
-			return part(name, size, carCF * CFrame.new(off), color, mat, shape)
-		end
-		carPart("WC_CarBody", Vector3.new(15.5, 2.5, 6.6), Vector3.new(0, 2.2, 0), TEAL, Enum.Material.Metal)
-		carPart("WC_CarNose", Vector3.new(3.6, 1.7, 6.2), Vector3.new(8.6, 1.85, 0), TEAL, Enum.Material.Metal)
-		carPart("WC_CarCabin", Vector3.new(7.6, 2.5, 5.9), Vector3.new(-0.8, 4.55, 0), GLASS, Enum.Material.Glass)
-		carPart("WC_CarRoof", Vector3.new(6.8, 0.5, 5.5), Vector3.new(-0.8, 5.95, 0), DARK, Enum.Material.Metal)
-		carPart("WC_CarStripe", Vector3.new(15.6, 0.7, 6.7), Vector3.new(0, 1.55, 0), CREAM, Enum.Material.SmoothPlastic)
-		carPart("WC_CarSpoiler", Vector3.new(1.6, 0.35, 6.4), Vector3.new(-8.2, 4.5, 0), CORAL, Enum.Material.Metal)
-		carPart("WC_CarSpoilerPost", Vector3.new(0.4, 1.2, 0.4), Vector3.new(-7.9, 3.8, -2.4), DARK, Enum.Material.Metal)
-		carPart("WC_CarSpoilerPost", Vector3.new(0.4, 1.2, 0.4), Vector3.new(-7.9, 3.8, 2.4), DARK, Enum.Material.Metal)
-		for _, w in ipairs({ { 5.4, -3.35 }, { 5.4, 3.35 }, { -5.4, -3.35 }, { -5.4, 3.35 } }) do
-			local wheel = carPart("WC_CarWheel", Vector3.new(1.1, 3.1, 3.1),
-				Vector3.new(w[1], 1.55, w[2]), DARK, Enum.Material.Rubber, "Cyl")
-			wheel.CFrame = carCF * CFrame.new(w[1], 1.55, w[2]) * CFrame.Angles(math.pi / 2, 0, 0)
-			local hub = carPart("WC_CarHub", Vector3.new(1.25, 1.7, 1.7),
-				Vector3.new(w[1], 1.55, w[2]), GOLD, Enum.Material.Metal, "Cyl")
-			hub.CFrame = carCF * CFrame.new(w[1], 1.55, w[2]) * CFrame.Angles(math.pi / 2, 0, 0)
-		end
-		carPart("WC_CarHeadlight", Vector3.new(0.4, 0.9, 1.6), Vector3.new(10.45, 2.1, -2), Color3.fromRGB(255, 240, 170), Enum.Material.Neon)
-		carPart("WC_CarHeadlight", Vector3.new(0.4, 0.9, 1.6), Vector3.new(10.45, 2.1, 2), Color3.fromRGB(255, 240, 170), Enum.Material.Neon)
-		carPart("WC_CarTaillight", Vector3.new(0.4, 0.8, 5.6), Vector3.new(-7.85, 2.6, 0), CORAL, Enum.Material.Neon)
-		-- cones + bucket + cart west of spawn
-		for i, cp in ipairs({ { -7, 68 }, { -9.5, 71 }, { 6, 76 } }) do
-			part("WC_Cone", Vector3.new(1.5, 2.4, 1.5),
-				CFrame.new(cp[1], 1.2, cp[2]) * CFrame.Angles(0, 0, 0), CORAL, Enum.Material.SmoothPlastic, "Wedge")
-			part("WC_ConeBand", Vector3.new(1.15, 0.5, 1.15), CFrame.new(cp[1], 1.25, cp[2]), CREAM, nil, "Ball")
-			part("WC_ConeBase", Vector3.new(2.0, 0.25, 2.0), CFrame.new(cp[1], 0.13, cp[2]), DARK, Enum.Material.Rubber)
-		end
-		for i = 0, 2 do
-			local tire = part("WC_TireStack", Vector3.new(1.6, 4.4, 4.4),
-				CFrame.new(36, 0.85 + i * 1.65, 56), DARK, Enum.Material.Rubber, "Cyl")
-			tire.CFrame = CFrame.new(36, 0.85 + i * 1.65, 56) * CFrame.Angles(0, 0, math.pi / 2)
-			local rim = part("WC_TireRim", Vector3.new(1.7, 2.2, 2.2),
-				CFrame.new(36, 0.85 + i * 1.65, 56), GOLD, Enum.Material.Metal, "Cyl")
-			rim.CFrame = CFrame.new(36, 0.85 + i * 1.65, 56) * CFrame.Angles(0, 0, math.pi / 2)
-		end
-		part("WC_FoamTank", Vector3.new(2.0, 3.6, 2.0), CFrame.new(-7, 1.8, 44), CORAL, Enum.Material.Metal, "Cyl")
-		part("WC_FoamTankBand", Vector3.new(2.15, 0.6, 2.15), CFrame.new(-7, 2.7, 44), CREAM, Enum.Material.Metal, "Cyl")
-		part("WC_FoamLance", Vector3.new(0.35, 4.4, 0.35),
-			CFrame.new(-5.6, 2.8, 44.8) * CFrame.Angles(0, 0, -0.7), DARK, Enum.Material.Metal)
-		part("WC_FoamNozzle", Vector3.new(0.9, 1.3, 0.9),
-			CFrame.new(-4.3, 4.1, 44.8) * CFrame.Angles(0, 0, -0.7), GOLD, Enum.Material.Metal, "Wedge")
-		for i = 0, 4 do
-			part("WC_FoamBlob", Vector3.new(1.15 - i * 0.14, 1.15 - i * 0.14, 1.15 - i * 0.14),
-				CFrame.new(-3.6 + i * 0.75, 4.6 + i * 0.45, 44.8), CREAM, Enum.Material.Snow, "Ball")
-		end
-		-- wave 3: horizon buildings + trees north/sides
-		local function building(x, z, w, h, wall, roof)
-			part("WC_HorizonWall", Vector3.new(w, h, 14), CFrame.new(x, h / 2, z), wall, Enum.Material.Brick)
-			part("WC_HorizonRoof", Vector3.new(w + 2, 4.5, 16),
-				CFrame.new(x, h + 2, z) * CFrame.Angles(0, math.pi / 2, 0), roof, Enum.Material.Slate, "Wedge")
-			for i = 0, 3 do
-				part("WC_HorizonWindow", Vector3.new(3.2, 4.2, 0.3),
-					CFrame.new(x - w / 2 + 4 + i * (w - 8) / 3, h * 0.58, z + 7.1),
-					Color3.fromRGB(255, 230, 160), Enum.Material.Neon)
-			end
-			part("WC_HorizonAwning", Vector3.new(w * 0.7, 0.35, 4.5),
-				CFrame.new(x, h * 0.34, z + 8.6) * CFrame.Angles(0.35, 0, 0), CORAL, Enum.Material.Fabric)
-		end
-		building(-118, -152, 34, 22, Color3.fromRGB(252, 214, 160), Color3.fromRGB(64, 150, 170))
-		building(104, -158, 38, 26, Color3.fromRGB(176, 224, 252), Color3.fromRGB(220, 92, 72))
-		building(172, -104, 30, 19, Color3.fromRGB(255, 202, 176), Color3.fromRGB(52, 170, 110))
-		building(-176, -96, 30, 20, Color3.fromRGB(214, 252, 206), Color3.fromRGB(120, 92, 200))
-		for i = 0, 9 do
-			local x = -168 + i * 37 + (i % 3) * 6
-			local z = -176 - (i % 2) * 16
-			part("WC_HorizonTrunk", Vector3.new(1.2, 6, 1.2), CFrame.new(x, 3, z),
-				Color3.fromRGB(140, 96, 60), Enum.Material.Wood)
-			part("WC_HorizonCanopy", Vector3.new(10, 8, 10), CFrame.new(x, 10, z),
-				({ GREEN, TEAL, Color3.fromRGB(96, 210, 110) })[1 + i % 3], Enum.Material.Grass, "Ball")
-			part("WC_HorizonCanopy2", Vector3.new(6.5, 5.5, 6.5), CFrame.new(x + 3, 13, z + 1),
-				GOLD, Enum.Material.Grass, "Ball")
-		end
-		local n = 0
-		for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
-		print(string.format("WORKERC car detail parts=%d", n))
-	end
-end)()
-
--- ===== DEEP-H detail loops x3 (hub forecourt; non-collide/query/shadow) =====
-;(function()
- local WS=game:GetService("Workspace")
- if WS:FindFirstChild("DeepHDetail") then return end
- local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
- local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
-  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
-  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
-  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
-  p.Parent=root; return p end
- local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
- local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
- local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
- local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
- -- H1 modeled pressure-washer carts flanking spawn path (tank/gauge/hose/wand/wheels)
- local function washer(x,z,col,yaw)
-  local cf=CFrame.new(x,0,z)*CFrame.Angles(0,math.rad(yaw),0)
-  local function P(n,s,o,c,m,sh) return part(n,s,cf*CFrame.new(o),c,m,sh) end
-  P("HWasherBody",Vector3.new(3.4,3.2,2.6),Vector3.new(0,2.4,0),col,Enum.Material.Metal)
-  P("HWasherTank",Vector3.new(2.2,2.6,2.2),Vector3.new(0,5.2,0),CREAM,Enum.Material.SmoothPlastic,"Cyl")
-  P("HWasherCap",Vector3.new(0.9,0.7,0.9),Vector3.new(0,6.8,0),DARK,Enum.Material.Rubber,"Cyl")
-  P("HWasherPanel",Vector3.new(2.6,1.5,0.25),Vector3.new(0,2.9,1.42),DARK,Enum.Material.Metal)
-  P("HWasherGauge",Vector3.new(0.9,0.9,0.3),Vector3.new(-0.7,3.1,1.6),CREAM,Enum.Material.Glass,"Ball")
-  P("HWasherDial",Vector3.new(0.55,0.55,0.35),Vector3.new(0.7,3.1,1.6),GOLD,Enum.Material.Metal,"Ball")
-  for i=0,2 do P("HWasherBtn",Vector3.new(0.42,0.42,0.3),Vector3.new(-0.8+i*0.8,2.25,1.6),({GREEN,CORAL,TEAL})[i+1],Enum.Material.Neon,"Ball") end
-  for _,s in ipairs({-1,1}) do
-   local w=P("HWasherWheel",Vector3.new(0.7,2.2,2.2),Vector3.new(s*1.95,1.1,-0.7),DARK,Enum.Material.Rubber,"Cyl")
-   w.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
-   local h=P("HWasherHub",Vector3.new(0.8,1.0,1.0),Vector3.new(s*1.95,1.1,-0.7),GOLD,Enum.Material.Metal,"Cyl")
-   h.CFrame=cf*CFrame.new(s*1.95,1.1,-0.7)*CFrame.Angles(0,0,math.pi/2)
-   P("HWasherLeg",Vector3.new(0.4,1.6,0.4),Vector3.new(s*1.3,0.8,1.1),DARK,Enum.Material.Metal)
-   P("HWasherHandle",Vector3.new(0.35,3.4,0.35),Vector3.new(s*1.5,4.4,-1.9),DARK,Enum.Material.Metal)
-  end
-  P("HWasherGrip",Vector3.new(3.3,0.45,0.45),Vector3.new(0,6.1,-1.9),CORAL,Enum.Material.Rubber)
-  for i=0,3 do -- hose coil rings on side
-   local r=P("HWasherHose",Vector3.new(0.45,2.5-i*0.28,2.5-i*0.28),Vector3.new(1.95,3.4,0.5),TEAL,Enum.Material.Rubber,"Cyl")
-   r.CFrame=cf*CFrame.new(1.95+i*0.18,3.4,0.5)*CFrame.Angles(0,0,math.pi/2) end
-  local wand=P("HWasherWand",Vector3.new(0.32,5.2,0.32),Vector3.new(-2.4,3.6,1.2),DARK,Enum.Material.Metal)
-  wand.CFrame=cf*CFrame.new(-2.4,3.6,1.2)*CFrame.Angles(0,0,0.5)
-  P("HWasherNozzle",Vector3.new(0.8,1.2,0.8),Vector3.new(-3.6,5.9,1.2),GOLD,Enum.Material.Metal,"Wedge")
-  for i=0,4 do P("HWasherFoam",Vector3.new(1.0-i*0.13,1.0-i*0.13,1.0-i*0.13),Vector3.new(-4.2-i*0.7,6.4+i*0.4,1.2),CREAM,Enum.Material.Snow,"Ball") end
- end
- washer(-16,42,TEAL,24); washer(17,42,CORAL,-24)
- -- H2 pennant catenaries + bubble columns over forecourt (high, off path)
- local cols={CORAL,GOLD,TEAL,PINK,GREEN,PURP}
- for _,zz in ipairs({44,56}) do
-  for i=0,17 do local t=i/17; local x=-26+t*52; local y=17.5-math.sin(t*math.pi)*2.2
-   part("HPennant",Vector3.new(1.15,1.7,0.16),CFrame.new(x,y-0.75,zz)*CFrame.Angles(0,0,math.rad((i%2)*14-7)),cols[1+i%6],Enum.Material.Fabric,"Wedge")
-   part("HPennantRope",Vector3.new(3.1,0.16,0.16),CFrame.new(x+1.45,y+0.1,zz)*CFrame.Angles(0,0,math.rad(math.cos(t*math.pi)*-9)),DARK,Enum.Material.Fabric) end
- end
- for _,x in ipairs({-24,24}) do
-  part("HBubbleBase",Vector3.new(3.2,1.2,3.2),CFrame.new(x,0.6,50),PURP,Enum.Material.Marble,"Cyl")
-  for i=0,7 do part("HBubble",Vector3.new(1.5-(i%3)*0.3,1.5-(i%3)*0.3,1.5-(i%3)*0.3),
-   CFrame.new(x+math.sin(i*2.2)*1.1,2.2+i*1.55,50+math.cos(i*1.7)*0.9),
-   Color3.fromRGB(205,242,255),Enum.Material.Glass,"Ball",0.35) end
- end
- -- H3 showroom turntable west: disc, light ring, convertible, spot cones
- do local x,z=-34,64
-  part("HTurnDisc",Vector3.new(24,0.7,24),CFrame.new(x,0.35,z)*CFrame.Angles(0,0,math.pi/2),DARK,Enum.Material.Marble,"Cyl")
-  part("HTurnRing",Vector3.new(25,0.5,25),CFrame.new(x,0.18,z)*CFrame.Angles(0,0,math.pi/2),GOLD,Enum.Material.Neon,"Cyl")
-  for i=0,11 do local a=i/12*math.pi*2
-   part("HTurnLamp",Vector3.new(1.1,1.1,1.1),CFrame.new(x+math.cos(a)*11,0.9,z+math.sin(a)*11),CREAM,Enum.Material.Neon,"Ball") end
-  local cf=CFrame.new(x,0.7,z)*CFrame.Angles(0,math.rad(32),0)
-  local function P(n,s,o,c,m,sh) return part(n,s,cf*CFrame.new(o),c,m,sh) end
-  P("HConvBody",Vector3.new(16,2.4,6.8),Vector3.new(0,2.1,0),PINK,Enum.Material.Metal)
-  P("HConvNose",Vector3.new(3.8,1.6,6.3),Vector3.new(8.8,1.75,0),PINK,Enum.Material.Metal)
-  P("HConvTub",Vector3.new(7.8,1.1,5.9),Vector3.new(-1.2,3.6,0),CREAM,Enum.Material.Fabric)
-  for _,s in ipairs({-1,1}) do
-   P("HConvSeat",Vector3.new(2.2,1.9,2.1),Vector3.new(-0.4,4.3,s*1.55),CORAL,Enum.Material.Fabric)
-   P("HConvSeatBack",Vector3.new(0.7,2.4,2.1),Vector3.new(-1.7,4.8,s*1.55),CORAL,Enum.Material.Fabric)
-   P("HConvMirror",Vector3.new(0.5,0.8,1.3),Vector3.new(3.4,4.6,s*3.6),DARK,Enum.Material.Metal)
-   P("HConvLight",Vector3.new(0.4,0.9,1.7),Vector3.new(10.65,2.0,s*2),Color3.fromRGB(255,240,170),Enum.Material.Neon) end
-  local shield=P("HConvShield",Vector3.new(0.25,2.5,5.9),Vector3.new(3.2,4.9,0),Color3.fromRGB(150,225,250),Enum.Material.Glass)
-  shield.Transparency=0.35
-  P("HConvWheel2",Vector3.new(1.5,1.5,1.5),Vector3.new(2.2,4.5,-1.55),DARK,Enum.Material.Rubber,"Ball")
-  for _,w in ipairs({{5.6,-3.45},{5.6,3.45},{-5.6,-3.45},{-5.6,3.45}}) do
-   local wh=P("HConvWheel",Vector3.new(1.15,3.2,3.2),Vector3.new(w[1],1.6,w[2]),DARK,Enum.Material.Rubber,"Cyl")
-   wh.CFrame=cf*CFrame.new(w[1],1.6,w[2])*CFrame.Angles(math.pi/2,0,0)
-   local hb=P("HConvHub",Vector3.new(1.3,1.8,1.8),Vector3.new(w[1],1.6,w[2]),CREAM,Enum.Material.Metal,"Cyl")
-   hb.CFrame=cf*CFrame.new(w[1],1.6,w[2])*CFrame.Angles(math.pi/2,0,0) end
-  for _,s in ipairs({-1,1}) do
-   part("HSpotPole",Vector3.new(0.5,13,0.5),CFrame.new(x+s*13,6.5,z-9),DARK,Enum.Material.Metal)
-   part("HSpotHead",Vector3.new(1.8,1.4,1.8),CFrame.new(x+s*13,13.4,z-9),GOLD,Enum.Material.Neon)
-   local cone=part("HSpotCone",Vector3.new(7,13,7),CFrame.new(x+s*7,7,z-4.5)*CFrame.Angles(0,0,s*0.45),Color3.fromRGB(255,240,180),Enum.Material.Glass,"Wedge",0.82) end
- end
- local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
- print(string.format("DEEP-H car detail parts=%d",n))
-end)()
--- ===== DEEP-I detail loops x3 (secondary sightlines; spawn already dense) =====
-;(function()
- local WS=game:GetService("Workspace")
- if WS:FindFirstChild("DeepIDetail") then return end
- local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
- local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
-  if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
-  elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
-  p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
-  p.Parent=root; return p end
- local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
- local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
- local DARK=Color3.fromRGB(34,38,46); local PINK=Color3.fromRGB(255,110,180)
- local GREEN=Color3.fromRGB(52,190,96); local PURP=Color3.fromRGB(139,92,246)
- local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
-
- -- BLOCKER: no fall rescue (mining/fishing have one) -- off-map = stuck
- task.spawn(function() while true do task.wait(1)
-  for _,pl in ipairs(game:GetService("Players"):GetPlayers()) do
-   local hrp=pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
-   if hrp and hrp.Position.Y<-25 then hrp.CFrame=CFrame.new(0,6,62) end end end end)
- -- I1 tire + rim display rack west forecourt (stacked tires, chrome rims, sign posts)
- do local x,z=-27,24 -- loop2: was edge-hidden behind truck
-  for _,s in ipairs({-1,1}) do part("IRackPost",Vector3.new(0.7,11,0.7),CFrame.new(x+s*5.5,5.5,z),DARK,Enum.Material.Metal) end
-  for lvl=0,2 do part("IRackShelf",Vector3.new(12,0.5,3.4),CFrame.new(x,1.2+lvl*3.6,z),TEAL,Enum.Material.Metal)
-   for i=0,3 do local tx=x-4.2+i*2.8
-    local t=part("ITire",Vector3.new(1.5,2.7,2.7),CFrame.new(tx,2.9+lvl*3.6,z),DARK,Enum.Material.Rubber,"Cyl")
-    t.CFrame=CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(0,0,math.pi/2)
-    local r=part("IRim",Vector3.new(1.65,1.5,1.5),CFrame.new(tx,2.9+lvl*3.6,z),({GOLD,CREAM,CORAL,PURP})[1+(i+lvl)%4],Enum.Material.Metal,"Cyl")
-    r.CFrame=CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(0,0,math.pi/2)
-    for sp=0,2 do part("IRimSpoke",Vector3.new(1.75,0.32,1.35),CFrame.new(tx,2.9+lvl*3.6,z)*CFrame.Angles(sp*1.05,0,0),CREAM,Enum.Material.Metal) end
-   end end
-  part("IRackSign",Vector3.new(11,2.0,0.4),CFrame.new(x,12.2,z),CORAL,Enum.Material.SmoothPlastic)
-  for i=0,5 do part("IRackDot",Vector3.new(1.0,1.0,0.5),CFrame.new(x-4.5+i*1.8,12.2,z+0.3),CREAM,Enum.Material.Neon,"Ball") end
- end
- -- I2 vacuum + air station east: twin canisters, hose loops, gauge tower, cones
- do local x,z=29,24 -- loop2: was hidden behind board
-  part("IVacBase",Vector3.new(11,0.6,6),CFrame.new(x,0.3,z),CREAM,Enum.Material.Concrete)
-  for i=0,1 do local vx=x-3+i*6; local col=i==0 and PURP or TEAL
-   part("IVacBody",Vector3.new(3.6,6.4,3.6),CFrame.new(vx,3.8,z),col,Enum.Material.Metal,"Cyl")
-   part("IVacDome",Vector3.new(3.2,2.0,3.2),CFrame.new(vx,7.8,z),CREAM,Enum.Material.SmoothPlastic,"Ball")
-   part("IVacSlot",Vector3.new(1.6,0.5,0.4),CFrame.new(vx,5.6,z+1.85),GOLD,Enum.Material.Neon)
-   part("IVacGauge",Vector3.new(1.3,1.3,0.4),CFrame.new(vx,4.4,z+1.85),CREAM,Enum.Material.Glass,"Ball")
-   for h=0,3 do local ring=part("IVacHose",Vector3.new(0.5,3.4-h*0.4,3.4-h*0.4),CFrame.new(vx+2.1+h*0.22,4.2,z),DARK,Enum.Material.Rubber,"Cyl")
-    ring.CFrame=CFrame.new(vx+2.1+h*0.22,4.2,z)*CFrame.Angles(0,0,math.pi/2) end
-   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.
+							cf = cf * CFrame.Angles(string

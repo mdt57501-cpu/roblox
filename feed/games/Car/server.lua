@@ -92,6 +92,65 @@ local CONFIG = {
 	HubSpawn = Vector3.new(0, 3.2, 62),
 }
 
+-- CREW (real, persisted): stats/wages match the WORKERS cards.
+-- Wage is charged ONLY on a finished job, only for crew who actually
+-- detailed panels on it: QUICK = asking wage, BIG = wage x6 (long job),
+-- total capped at 35% of the owner's share so wages can never
+-- softlock/negative a payday. Hiring/firing/assigning is free.
+CONFIG.WorkerCap = 3
+CONFIG.WorkerRoles = { "Washer", "Polisher", "Interior Pro", "Finisher" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Alex R.", speed = 5, skill = 2, stamina = 2, wage = 45, role = "Washer" },
+	{ id = 2, name = "Jordan M.", speed = 2, skill = 4, stamina = 4, wage = 50, role = "Polisher" },
+	{ id = 3, name = "Sam K.", speed = 3, skill = 5, stamina = 2, wage = 50, role = "Interior Pro" },
+	{ id = 4, name = "Riley T.", speed = 3, skill = 2, stamina = 3, wage = 40, role = "Finisher" },
+	{ id = 5, name = "Casey L.", speed = 4, skill = 3, stamina = 5, wage = 60, role = "Washer" },
+	{ id = 6, name = "Jamie P.", speed = 5, skill = 4, stamina = 3, wage = 60, role = "Polisher" },
+	{ id = 7, name = "Taylor W.", speed = 5, skill = 5, stamina = 3, wage = 65, role = "Interior Pro" },
+	{ id = 8, name = "Morgan D.", speed = 2, skill = 3, stamina = 2, wage = 35, role = "Finisher" },
+}
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local role = def.role
+			for _, r in ipairs(CONFIG.WorkerRoles) do if e.role == r then role = r end end
+			out[#out + 1] = { id = id, role = role }
+		end
+	end
+	return out
+end
+function CONFIG.crewWageDue(d, job, ownerShare)
+	local cleared = (job and job.workerCleared) or {}
+	local tier = job and (job.tier or (job.tpl and job.tpl.def.tier))
+	local mult = tier == "big" and 6 or 1
+	local due, names = 0, {}
+	for _, e in ipairs(d.crew or {}) do
+		local def = CONFIG.WorkerDefs[e.id]
+		if def and (cleared[e.id] or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
+function CONFIG.workerDefsState(d, job)
+	local hiredRole = {}
+	for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
+	local out = {}
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		out[#out + 1] = { id = def.id, name = def.name, speed = def.speed,
+			skill = def.skill, stamina = def.stamina, wage = def.wage,
+			role = hiredRole[def.id] or def.role, hired = hiredRole[def.id] ~= nil,
+			clearedThisJob = (job and job.workerCleared and job.workerCleared[def.id]) or 0 }
+	end
+	return out
+end
+
 -- Hero/model fallback logging (Bobby Jan 1: no orange warn spam):
 -- print info ONCE per model name per session. Any hero/generated
 -- model rejection that falls back to the part-built version must
@@ -251,7 +310,7 @@ end
 local R = {}
 for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
 	"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
-	"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest" }) do
+	"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -5148,7 +5207,8 @@ local function defaultData()
 		settings = sanitizeSettings(nil), seenHints = {},
 		jobsDone = 0, tipFinishes = 0, goalsDone = {},
 		prestige = 0, contracts = defaultContracts(),
-		seasonal = { id = "", jobs = 0, claimed = false } }
+		seasonal = { id = "", jobs = 0, claimed = false },
+		crew = {} } -- persisted hires {id, role}, cap CONFIG.WorkerCap
 end
 local function savePlayer(player, force)
 	local d = playerData[player]
@@ -5169,6 +5229,7 @@ local function savePlayer(player, force)
 		jobsDone = d.jobsDone, tipFinishes = d.tipFinishes, goalsDone = d.goalsDone,
 		settings = d.settings, seenHints = d.seenHints,
 		prestige = d.prestige or 0, contracts = d.contracts, seasonal = d.seasonal,
+		crew = CONFIG.cleanCrew(d.crew),
 		starterGrant = d.starterGrant == true }
 	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
 end
@@ -5195,6 +5256,7 @@ local function loadPlayer(player)
 			d.seenHints = sanitizeHints(payload.seenHints)
 			d.jobsDone = clampInt(payload.jobsDone, 0, 1000000, 0)
 			d.starterGrant = payload.starterGrant == true
+			d.crew = CONFIG.cleanCrew(payload.crew)
 			d.tipFinishes = clampInt(payload.tipFinishes, 0, 1000000, 0)
 			d.goalsDone = {}
 			if type(payload.goalsDone) == "table" then
@@ -5519,6 +5581,8 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		progression = progressionState(d),
 		achievements = achievementsState(d), ambience = ambienceState(),
 		fresh = d.jobsDone == 0 and next(d.saved) == nil,
+		crew = d.crew or {},
+		workerDefs = CONFIG.workerDefsState(d, d.active),
 	})
 end
 	-- STATE-SAFETY v1: pcall the whole state build/send. One bad optional field
@@ -6142,6 +6206,8 @@ local function finishJob(player)
 	if #members == 0 then members = { player } end
 	local share = math.floor(pay / #members)
 	local remainder = pay - share * #members
+	local ownerPayPre = math.floor((share + remainder) * prestigeMult(d))
+	local wageDue, wageNames = CONFIG.crewWageDue(d, inst, ownerPayPre)
 	local firstFinishers = {}
 	local paidByMember = {}
 	for _, member in ipairs(members) do
@@ -6149,6 +6215,7 @@ local function finishJob(player)
 		if md then
 			local myPay = math.floor((share + (member == player and remainder or 0))
 				* prestigeMult(md))
+			if member == player then myPay -= wageDue end -- crew wages: owner only
 			paidByMember[member] = myPay
 			md.coins += myPay
 			md.saved[def.id] = nil
@@ -6170,12 +6237,17 @@ local function finishJob(player)
 	end
 	if #members > 1 then
 		for _, member in ipairs(members) do
-			toast(member, string.format("%s done at %.1f%% - crew split paid you %d coins (total %d%s).",
-				def.name, pct, paidByMember[member] or 0, pay, pct >= 95 and ", tip included" or ""))
+			toast(member, string.format("%s done at %.1f%% - crew split paid you %d coins (total %d%s).%s",
+				def.name, pct, paidByMember[member] or 0, pay, pct >= 95 and ", tip included" or "",
+				(member == player and wageDue > 0) and string.format(" Crew wages -%d (%s).",
+					wageDue, table.concat(wageNames, ", ")) or ""))
 		end
 	else
-		toast(player, string.format("%s done at %.1f%% - paid %d coins%s.", def.name, pct, pay,
-			pct >= 95 and " (tip included)" or ""))
+		toast(player, string.format("%s done at %.1f%% - paid %d coins%s%s.", def.name, pct,
+			paidByMember[player] or pay,
+			pct >= 95 and " (tip included)" or "",
+			wageDue > 0 and string.format(" Crew wages -%d (%s).", wageDue,
+				table.concat(wageNames, ", ")) or ""))
 	end
 	for _, member in ipairs(firstFinishers) do
 		local m = member
@@ -6377,6 +6449,353 @@ local function applyTool(player, hitPos, toolId)
 	end
 	if advanced > 0 and (not inst.owner or inst.owner == player) then savePlayer(player, false) end
 end
+
+
+-- CREW RUNTIME (scoped: chunk local-register budget). Server-owned
+-- models for every hired worker: at the hub they wait by you in
+-- formation; on your job site each walks to its own panel node and
+-- visibly foams/mitts/rinses/dries/finishes it in stage order
+-- (real node stage progress, percent, saved stages, mask stroke).
+-- Roles prefer their tools and help with the next needed tool at
+-- reduced power when their stage is not up yet. They stop at 92%
+-- so the player lands the finish/tip, rest when stamina runs out,
+-- and only work while the job owner is on site. No XP for crew work.
+;(function()
+	local PREF = {
+		Washer = { foam = true, mitt = true, rinse = true },
+		Polisher = { clay = true, polish = true, wax = true },
+		["Interior Pro"] = { vacuum = true, wipe = true, wheel = true },
+		Finisher = { dry = true, wax = true, polish = true, wipe = true },
+	}
+	local ROLE_TOOL = { Washer = "foam", Polisher = "polish",
+		["Interior Pro"] = "vacuum", Finisher = "dry" }
+	local TOOL_SET = { foam = "spray", rinse = "spray", mitt = "mitt",
+		dry = "towel", wipe = "towel", clay = "pad", polish = "pad",
+		wax = "pad", wheel = "brush", vacuum = "vacuum" }
+	local COAT = { Color3.fromRGB(232, 96, 40), Color3.fromRGB(40, 170, 200),
+		Color3.fromRGB(120, 200, 70), Color3.fromRGB(240, 190, 50),
+		Color3.fromRGB(190, 90, 220), Color3.fromRGB(240, 90, 120),
+		Color3.fromRGB(70, 110, 240), Color3.fromRGB(90, 200, 170) }
+	local live = {} -- player -> { [id] = worker }
+	local function buildModel(player, entry)
+		local def = CONFIG.WorkerDefs[entry.id]
+		local model = Instance.new("Model")
+		model.Name = "Crew_" .. tostring(player.UserId) .. "_" .. def.id
+		model.Parent = worldRoot
+		local coat = COAT[def.id]
+		local parts, toolSets = {}, {}
+		local function limb(name, sx, sy, sz, ox, oy, oz, c, mat, shape, ry, set)
+			local p = Instance.new("Part")
+			p.Name = name; p.Size = Vector3.new(sx, sy, sz); p.Color = c
+			p.Material = mat or Enum.Material.Fabric
+			if shape then p.Shape = shape end
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = false
+			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
+			p:SetAttribute("ry", ry or 0)
+			if set then
+				p:SetAttribute("tool", true)
+				toolSets[set] = toolSets[set] or {}
+				toolSets[set][#toolSets[set] + 1] = name
+			end
+			p.Parent = model; parts[name] = p; return p
+		end
+		limb("legL", 0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("legR", 0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(44, 52, 88))
+		limb("bootL", 0.62, 0.35, 0.95, -0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("bootR", 0.62, 0.35, 0.95, 0.35, 0.18, -0.12, Color3.fromRGB(38, 34, 40), Enum.Material.Rubber)
+		limb("torso", 1.55, 1.55, 0.85, 0, 2.15, 0, coat)
+		limb("stripe", 1.6, 0.28, 0.9, 0, 1.75, 0, Color3.fromRGB(250, 248, 240), Enum.Material.SmoothPlastic)
+		limb("armL", 0.45, 1.35, 0.45, -1.02, 2.1, 0, coat)
+		limb("armR", 0.45, 1.35, 0.45, 1.02, 2.1, 0, coat)
+		limb("head", 0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160), Enum.Material.SmoothPlastic)
+		limb("cap", 1.08, 0.34, 1.08, 0, 4.05, 0, coat, Enum.Material.Fabric)
+		-- spray: lance + nozzle + foam bottle + foam puff
+		limb("sprayLance", 2.6, 0.2, 0.2, 0.72, 1.95, -1.7, Color3.fromRGB(70, 76, 90), Enum.Material.Metal, Enum.PartType.Cylinder, 90, "spray")
+		limb("sprayNozzle", 0.55, 0.55, 0.7, 0.72, 1.95, -3.1, Color3.fromRGB(255, 140, 40), Enum.Material.Metal, Enum.PartType.Cylinder, 90, "spray")
+		limb("sprayBottle", 0.95, 1.35, 0.95, 0.72, 1.05, -1.15, Color3.fromRGB(242, 247, 251), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "spray")
+		limb("sprayBand", 1.0, 0.4, 1.0, 0.72, 1.05, -1.15, Color3.fromRGB(64, 190, 220), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "spray")
+		limb("sprayPuff", 1.25, 0.95, 1.25, 0.72, 1.95, -4.0, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0, "spray")
+		-- mitt: pile balls + cuff
+		limb("mittMain", 1.05, 1.05, 1.05, 0.72, 1.8, -1.9, Color3.fromRGB(120, 190, 220), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittPileL", 0.7, 0.7, 0.7, 0.3, 2.15, -2.15, Color3.fromRGB(150, 210, 235), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittPileR", 0.7, 0.7, 0.7, 1.15, 1.45, -2.15, Color3.fromRGB(90, 200, 140), Enum.Material.Fabric, Enum.PartType.Ball, 0, "mitt")
+		limb("mittCuff", 0.95, 0.95, 0.7, 0.72, 1.8, -1.15, Color3.fromRGB(52, 56, 68), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "mitt")
+		-- towel: folded dry towel
+		limb("towelMain", 1.7, 0.42, 1.9, 0.72, 1.8, -1.95, Color3.fromRGB(240, 200, 70), Enum.Material.Fabric, nil, 0, "towel")
+		limb("towelFold", 1.7, 0.3, 0.7, 0.72, 2.12, -2.35, Color3.fromRGB(214, 170, 52), Enum.Material.Fabric, nil, 0, "towel")
+		-- pad: polisher body + disc
+		limb("padBody", 0.95, 0.95, 2.1, 0.72, 2.05, -1.35, Color3.fromRGB(220, 120, 60), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 90, "pad")
+		limb("padDisc", 0.34, 1.65, 1.65, 0.72, 1.55, -2.55, Color3.fromRGB(246, 246, 242), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "pad")
+		limb("padFace", 0.22, 1.5, 1.5, 0.72, 1.55, -2.78, Color3.fromRGB(255, 220, 150), Enum.Material.Fabric, Enum.PartType.Cylinder, 90, "pad")
+		-- brush: wheel brush head + handle
+		limb("brushHandle", 1.8, 0.3, 0.3, 0.72, 1.9, -1.2, Color3.fromRGB(52, 56, 68), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "brush")
+		limb("brushHead", 0.75, 0.75, 1.7, 0.72, 1.55, -2.5, Color3.fromRGB(240, 190, 50), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 90, "brush")
+		-- vacuum: nozzle + tube + canister
+		limb("vacNozzle", 1.7, 0.55, 1.1, 0.72, 1.35, -2.6, Color3.fromRGB(150, 90, 200), Enum.Material.SmoothPlastic, nil, 0, "vacuum")
+		limb("vacTube", 1.9, 0.5, 0.5, 0.72, 1.8, -1.35, Color3.fromRGB(40, 40, 46), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "vacuum")
+		limb("vacCan", 1.15, 1.5, 1.15, 0, 2.2, 0.75, Color3.fromRGB(90, 60, 160), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "vacuum")
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 140; bb.Parent = parts.head
+		local tag = Instance.new("TextLabel")
+		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(62, 44, 130)
+		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
+		tag.TextSize = 15; tag.TextColor3 = Color3.fromRGB(255, 255, 255)
+		tag.TextStrokeTransparency = 0.4; tag.Parent = bb
+		local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = tag
+		return { def = def, entry = entry, model = model, parts = parts,
+			toolSets = toolSets, tag = tag, pos = nil, targetIdx = nil,
+			nextCycle = 0, workUntil = 0, restUntil = 0,
+			phase = def.id * 1.37, cycles = 0, shownSet = nil, tool = nil }
+	end
+	local function showTool(w, toolId)
+		w.tool = toolId
+		local set = TOOL_SET[toolId] or "spray"
+		if w.shownSet == set then return end
+		w.shownSet = set
+		for setName, names in pairs(w.toolSets) do
+			for _, name in ipairs(names) do
+				w.parts[name].Transparency = setName == set and 0 or 1
+			end
+		end
+	end
+	local function syncCrew(player)
+		local d = playerData[player]
+		live[player] = live[player] or {}
+		local want = {}
+		if d then for _, e in ipairs(d.crew or {}) do want[e.id] = e end end
+		for id, w in pairs(live[player]) do
+			if not want[id] then w.model:Destroy(); live[player][id] = nil end
+		end
+		for id, e in pairs(want) do
+			local w = live[player][id]
+			if not w then w = buildModel(player, e); live[player][id] = w end
+			w.entry = e
+			if not w.tool then showTool(w, ROLE_TOOL[e.role] or "foam") end
+		end
+	end
+	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
+		local d = playerData[player]
+		if not d or type(action) ~= "string" then return end
+		if tick() - (d.lastWorkerAction or 0) < 0.3 then return end
+		d.lastWorkerAction = tick()
+		id = math.floor(tonumber(id) or 0)
+		local def = CONFIG.WorkerDefs[id]
+		if not def or def.id ~= id then return end
+		d.crew = CONFIG.cleanCrew(d.crew)
+		local at = nil
+		for i, e in ipairs(d.crew) do if e.id == id then at = i end end
+		if action == "hire" then
+			if at then toast(player, def.name .. " is already on your crew.") return end
+			if #d.crew >= CONFIG.WorkerCap then
+				toast(player, "Crew full (" .. CONFIG.WorkerCap .. ") - fire someone first.") return
+			end
+			d.crew[#d.crew + 1] = { id = id, role = def.role }
+			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they detail panels, paid at finish (crew total capped at 35%% of your pay).",
+				def.name, def.role, def.wage, def.wage * 6))
+		elseif action == "fire" then
+			if not at then return end
+			table.remove(d.crew, at)
+			toast(player, "Fired " .. def.name .. " - slot open on the crew board.")
+		elseif action == "assign" then
+			if not at then
+				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their role.") return
+			end
+			local idx = 1
+			for i, r in ipairs(CONFIG.WorkerRoles) do
+				if r == d.crew[at].role then idx = i end
+			end
+			d.crew[at].role = CONFIG.WorkerRoles[idx % #CONFIG.WorkerRoles + 1]
+			toast(player, def.name .. " is now your " .. d.crew[at].role .. ".")
+		else return end
+		syncCrew(player); d.lastSaveAt = 0; savePlayer(player, true); sendState(player)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		if live[player] then
+			for _, w in pairs(live[player]) do w.model:Destroy() end
+			live[player] = nil
+		end
+	end)
+	local function pose(w, base, yaw, work, walkBob)
+		local face = CFrame.new(base) * CFrame.Angles(0, yaw, 0)
+		for name, part in pairs(w.parts) do
+			local o = Vector3.new(part:GetAttribute("ox"), part:GetAttribute("oy"),
+				part:GetAttribute("oz"))
+			if part:GetAttribute("tool") then
+				o = o + Vector3.new(math.sin(work * 6.28) * 0.18, -work * 0.2, -work * 0.55)
+			elseif name == "armR" or name == "armL" then
+				o = o + Vector3.new(0, -work * 0.25, -work * 0.55)
+			elseif name == "torso" or name == "head" or name == "cap" or name == "stripe" then
+				o = o + Vector3.new(0, -work * 0.14, -work * 0.24)
+			elseif name == "legL" or name == "bootL" then
+				o = o + Vector3.new(0, walkBob, walkBob * 1.6)
+			elseif name == "legR" or name == "bootR" then
+				o = o + Vector3.new(0, -walkBob, -walkBob * 1.6)
+			end
+			part.CFrame = face * CFrame.new(o)
+				* CFrame.Angles(0, math.rad(part:GetAttribute("ry") or 0), 0)
+			if name == "sprayPuff" and w.shownSet == "spray" then
+				part.Transparency = work > 0.55 and 1 or 0
+			end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			local now = tick()
+			for player, d in pairs(playerData) do
+				syncCrew(player)
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				for slot, entry in ipairs(d.crew or {}) do
+					local w = live[player] and live[player][entry.id]
+					if w then
+						local inst = d.active
+						local onSite = inst ~= nil and inst.owner == player
+							and hrp ~= nil and hum ~= nil and hum.Health > 0
+							and (hrp.Position - inst.entryWorld).Magnitude < 400
+						local role = entry.role
+						local resting = now < w.restUntil
+						local dest, yaw, work = nil, 0, 0
+						local pct = inst and jobPctOf(inst) or 0
+						if onSite and not resting and pct < 92 and not inst.finishing then
+							local pref = PREF[role] or PREF.Washer
+							local node = w.targetIdx and inst.nodes[w.targetIdx]
+							local function nextTool(n)
+								return n and inst.tpl.panels[n.p].seq[n.stage + 1]
+							end
+							if not node or not nextTool(node) then
+								local from = w.pos
+								if not from or (from - hrp.Position).Magnitude > 90 then from = hrp.Position end
+								local best, bestScore = nil, nil
+								for pass = 1, 2 do
+									for idx, n in ipairs(inst.nodes) do
+										local nxt = nextTool(n)
+										if nxt and (pass == 2 or pref[nxt]) then
+											local wp = n.pos + Vector3.new(inst.offX, 0, inst.offZ)
+											local dx, dz = wp.X - from.X, wp.Z - from.Z
+											local score = dx * dx + dz * dz
+												+ (idx % 3 ~= (slot - 1) % 3 and 625 or 0)
+											if not bestScore or score < bestScore then
+												best, bestScore = idx, score
+											end
+										end
+									end
+									if best then break end
+								end
+								w.targetIdx = best
+								node = best and inst.nodes[best]
+							end
+							local toolId = node and nextTool(node)
+							if node and toolId then
+								showTool(w, toolId)
+								local wp = node.pos + Vector3.new(inst.offX, 0, inst.offZ)
+								local panel = inst.tpl.panels[node.p]
+								local normal = panel.right:Cross(panel.up)
+								local ox, oz = normal.X, normal.Z
+								if math.abs(ox) + math.abs(oz) < 0.3 then
+									ox, oz = wp.X - inst.entryWorld.X, wp.Z - inst.entryWorld.Z
+								end
+								local len = math.max(0.001, math.sqrt(ox * ox + oz * oz))
+								dest = Vector3.new(wp.X + ox / len * 3.1, 0.2, wp.Z + oz / len * 3.1)
+								yaw = math.atan2(-(wp.X - dest.X), -(wp.Z - dest.Z))
+								local cyc = ((now * (0.42 + w.def.speed * 0.045)) + w.phase) % 1
+								work = math.sin(cyc * math.pi)
+								if w.pos and (dest - w.pos).Magnitude < 3.8
+									and now >= w.nextCycle then
+									w.nextCycle = now + 3.1 - w.def.speed * 0.22
+									if w.workUntil == 0 then
+										w.workUntil = now + 35 + w.def.stamina * 14
+									elseif now > w.workUntil then
+										w.workUntil = 0; w.restUntil = now + 12
+									end
+									checkSpots(player, inst)
+									local base = TOOLS[toolId]
+									local radius = base.radius * 0.95
+									local power = base.power * (0.9 + w.def.skill * 0.16)
+										* (pref[toolId] and 1.15 or 0.6)
+									local localHit = node.pos
+									local advanced = 0
+									for _, n in ipairs(inst.nodes) do
+										local seq = inst.tpl.panels[n.p].seq
+										if seq[n.stage + 1] == toolId then
+											local dx = n.pos.X - localHit.X
+											local dy = n.pos.Y - localHit.Y
+											local dz = n.pos.Z - localHit.Z
+											local dist2 = dx * dx + dy * dy + dz * dz
+											if dist2 <= radius * radius then
+												local falloff = 1 - 0.5 * (math.sqrt(dist2) / radius)
+												local p = power * falloff
+												if n.spot and toolId == "dry" then p *= 0.45 end
+												n.prog += p
+												if n.prog >= 1 then
+													n.prog = 0; n.stage += 1; advanced += 1
+													if toolId == "rinse" then n.wetAt = tick() end
+													if toolId == "dry" or toolId == "clay" then
+														n.spot = false; n.wetAt = nil
+													end
+													if n.stage >= #seq then
+														n.wetAt = nil; n.spot = false
+													end
+												end
+											end
+										end
+									end
+									if advanced > 0 then
+										inst.workerCleared = inst.workerCleared or {}
+										inst.workerCleared[w.def.id] =
+											(inst.workerCleared[w.def.id] or 0) + advanced
+										savePlayer(player, false)
+									end
+									if coopEnabled() then
+										coopRelay(inst, { x = wp.X, y = wp.Y, z = wp.Z,
+											tool = toolId, radius = radius, power = power,
+											actor = w.def.name })
+									else
+										R.PanelStroke:FireClient(player, { x = wp.X, y = wp.Y,
+											z = wp.Z, tool = toolId, radius = radius, power = power })
+									end
+									sendState(player)
+								end
+							end
+						end
+						if not dest then -- hub / resting / done: formation by owner
+							w.targetIdx = nil
+							showTool(w, ROLE_TOOL[role] or "foam")
+							local anchor = hrp and hrp.Position or CONFIG.HubSpawn
+							local side = (slot - 2) * 3.6
+							if hrp then
+								dest = (hrp.CFrame * CFrame.new(side, -2.8, 5 + (slot % 2) * 1.8)).Position
+								yaw = math.atan2(-hrp.CFrame.LookVector.X, -hrp.CFrame.LookVector.Z)
+							else
+								dest = Vector3.new(anchor.X + side, 0.2, anchor.Z + 6)
+							end
+							if resting then work = 0.15 end
+						end
+						if not w.pos or (dest - w.pos).Magnitude > 90 then
+							w.pos = dest -- job teleport / respawn: arrive with owner
+						else
+							local step = math.min(1, 0.15 * (5 + w.def.speed * 1.6)
+								/ math.max((dest - w.pos).Magnitude, 0.01))
+							w.pos = w.pos:Lerp(dest, step)
+						end
+						local moving = (dest - w.pos).Magnitude > 1.2
+						local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
+						pose(w, w.pos + Vector3.new(0, bob, 0), yaw, work,
+							moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
+						local label = w.def.name .. "\n" .. role
+							.. (resting and " (resting)"
+								or (onSite and pct < 92 and (" - " .. (w.tool or "working")) or ""))
+						if w.tag.Text ~= label then w.tag.Text = label end
+					end
+				end
+			end
+		end
+	end)
+end)()
 
 ---------------------------------------------------------------- REMOTES / BOOT
 R.ToolAim.OnServerEvent:Connect(function(player, hitPos, active, toolId)

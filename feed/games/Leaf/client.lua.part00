@@ -1080,6 +1080,12 @@ local function bindRemotes(folder)
 		end)
 	end
 	remotes.SetSoundPrefs = folder:FindFirstChild("SetSoundPrefs")
+	remotes.WorkerAction = folder:FindFirstChild("WorkerAction")
+	if not remotes.WorkerAction then
+		task.spawn(function()
+			remotes.WorkerAction = folder:WaitForChild("WorkerAction", 10)
+		end)
+	end
 	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
 	if not remotes.LeaveJob then
 		task.spawn(function()
@@ -1147,7 +1153,7 @@ local function bindRemotes(folder)
 		-- job below -- a table sets them, a full update (coins/jobs)
 		-- without them clears them, a bare partial leaves them alone.
 		for _, k in ipairs({ "site", "hubPos", "shopPos", "truck", "coop",
-			"savedJob", "saved", "progression" }) do
+			"savedJob", "saved", "progression", "crew", "workerDefs" }) do
 			if type(incoming[k]) == "table" then
 				state[k] = incoming[k]
 			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
@@ -2159,10 +2165,4 @@ local function settingsRow(order, title, key)
 		state.settings[key] = not state.settings[key]
 		b.Text = state.settings[key] and "ON" or "OFF"
 		b.BackgroundColor3 = state.settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
-		if SOUND.sendPrefs then SOUND.sendPrefs(true) end -- persisted server-side
-	end)
-	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
-end
-settingsRow(1, "Leaf particles", "particles")
-settingsRow(2, "Camera shake", "shake")
--- sound volume slider + mute (p
+		if SOUND.sendPrefs then SOUND.sen

@@ -1,4 +1,8 @@
-NE" or "...", col.name, col.cur or 0,
+card = panelFrame(trophiesList, UDim2.fromOffset(524, 54), nil)
+			card.LayoutOrder = order
+			local done = (col.cur or 0) >= (col.goal or 1)
+			local l = label(card, string.format("[%s] %s - %d / %d%s",
+				done and "DONE" or "...", col.name, col.cur or 0,
 				col.goal or 0, done and "  COMPLETE" or ""),
 				UDim2.fromOffset(496, 24), UDim2.fromOffset(14, 4), 16, COL.text)
 			l.ZIndex = 12
@@ -508,13 +512,13 @@ end)()
 		return rows
 	end
 	-- hiring board: named candidates, stars/speed/skill/stamina/wage,
-	-- HIRE / FIRE / ASSIGN in every game. Soap hires/fires go through the
-	-- real server remote (cost + auto rate); jobs games spawn a client
-	-- helper who follows you in their assigned role (session crew board,
-	-- no server economy change -- wage is their per-job asking rate).
+	-- HIRE / FIRE / ASSIGN. REAL server crew: hires persist in the
+	-- DataStore, server models work at your job site, wage is paid
+	-- at job finish only for crew who actually worked (QUICK = wage,
+	-- BIG = wage x6, total capped 35% of your share).
 	local CANDIDATES = { "Alex R.", "Jordan M.", "Sam K.", "Riley T.",
 		"Casey L.", "Jamie P.", "Taylor W.", "Morgan D." }
-	local hired = {} -- name -> { role=, model= }
+	local hired = {} -- legacy name map, rebuilt from server state in crewRows()
 	local function candStats(i)
 		local h = (i * 37 + CFG.npcSeed * 11) % 97
 		local speed = 2 + (h % 4)
@@ -529,21 +533,27 @@ end)()
 		local wage = soapSlot and (WORKER_COST[soapSlot] or 0) or (speed + skill + stamina) * 5
 		local role = (hired[name] and hired[name].role) or roleOf[name]
 			or CFG.roles[(i - 1) % #CFG.roles + 1]
+		local srv = (not soapSlot) and state and state.workerDefs and state.workerDefs[i]
+		if srv then -- server is truth: stats, wage, hired, assigned role
+			name, speed, skill, stamina = srv.name or name, srv.speed or speed,
+				srv.skill or skill, srv.stamina or stamina
+			wage, role, isHired = srv.wage or wage, srv.role or role, srv.hired == true
+			starsN = clamp(math.floor((speed + skill + stamina) / 3 + 0.5), 1, 5)
+		end
 		local lvl = state and tonumber(state.level) or 1
-		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
+		return { name = name, id = i, seed = i * 7 + 3, worker = true, hired = isHired,
 			soapSlot = soapSlot, wage = wage,
 			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
-				(soapSlot and ("  •  hire $" .. fmtN(wage)) or "  •  free session buddy"),
+				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
-				{ "Stamina", stamina / 5 }, soapSlot and { "Wage", clamp(wage / 140000, 0.06, 1) }
-				or { "Teamwork", clamp((speed + skill) / 10, 0.06, 1) } }, -- session buddies are free: no fake wage bar
+				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
 			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
-			action = soapSlot and (isHired and "FIRE" or "HIRE") or (isHired and "REMOVE" or "ADD BUDDY"), action2 = "ASSIGN",
+			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Session buddy: follows you and mimes the role this session. Free, cosmetic only - earns nothing, no wage charged.",
+				or string.format("Real crew: saved to your account, works at your job site as %s (Blower herds to tarp, Raker pulls wet/twig, Bagger bags piles, Mulcher bags directly). Wage $%d/QUICK, $%d/BIG, paid at finish only if they cleared or bagged leaves (crew total capped at 35%% of your pay). ASSIGN cycles role. They rest on stamina and stop clearing at 92%% so you land the finish.", role, wage, wage * 6),
 			role = role }
 	end
 	local function crewRows()
@@ -554,47 +564,19 @@ end)()
 			for i = 1, 5 do rows[#rows + 1] = workerRow(i, i <= n, i) end
 			return rows
 		end
+		hired = {}
 		local hiredCount = 0
-		for _ in pairs(hired) do hiredCount += 1 end
+		if state and state.workerDefs then
+			for _, def in ipairs(state.workerDefs) do
+				if def.hired then hired[def.name] = { role = def.role }; hiredCount += 1 end
+			end
+		end
 		for i = 1, #CANDIDATES do
-			local isH = hired[CANDIDATES[i]] ~= nil
+			local srv = state and state.workerDefs and state.workerDefs[i]
+			local isH = srv and srv.hired == true
 			if isH or hiredCount < 3 then rows[#rows + 1] = workerRow(i, isH, nil) end
 		end
 		return rows
-	end
-	local function spawnHelper(row)
-		local model = mk("Model", { Name = "CrewHelper_" .. row.name }, workspace)
-		local shirt = ACCENT
-		local function limb(sx, sy, sz, ox, oy, oz, c)
-			return mk("Part", { Size = Vector3.new(sx, sy, sz), Color = c,
-				Material = Enum.Material.SmoothPlastic, Anchored = true,
-				CanCollide = false, CanQuery = false, CanTouch = false,
-				CFrame = CFrame.new(ox, oy, oz) }, model)
-		end
-		local parts = {
-			legL = limb(0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			legR = limb(0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			torso = limb(1.5, 1.5, 0.8, 0, 2.15, 0, shirt),
-			armL = limb(0.45, 1.35, 0.45, -1.0, 2.1, 0, shirt),
-			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
-			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
-			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
-			-- verb tool (re-skinned per role every tick, so ASSIGN
-			-- swaps the tool too): shaft / head / load-or-puff
-			toolA = limb(0.3, 2.4, 0.3, 0.7, 1.8, -1.2, ACCENT2),
-			toolB = limb(0.8, 0.5, 0.8, 0.7, 0.8, -2.0, INK),
-			toolC = limb(0.9, 0.9, 0.9, 0.7, 0.6, -2.6, GREEN),
-		}
-		parts.toolA.Shape = Enum.PartType.Cylinder
-		parts.toolC.Shape = Enum.PartType.Ball
-		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
-			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
-		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
-			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(38, 48, 92),
-			BackgroundTransparency = 0.15, Font = Enum.Font.GothamBlack, TextSize = 15,
-			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
-		corner(tag, 10); stroke(tag, INK, 2)
-		return { model = model, parts = parts, tag = tag, phase = math.random() * 6 }
 	end
 	local function statRows()
 		local rows = {}
@@ -673,19 +655,10 @@ end)()
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			local cur = (hired[row.name] and hired[row.name].role) or roleOf[row.name] or row.role
-			local idx = 1
-			for i, r in ipairs(CFG.roles) do if r == cur then idx = i end end
-			local newRole = CFG.roles[idx % #CFG.roles + 1]
-			roleOf[row.name] = newRole
-			row.role = newRole
-			if hired[row.name] then
-				hired[row.name].role = newRole
-				if hired[row.name].helper then
-					hired[row.name].helper.tag.Text = row.name .. "\n" .. newRole
-				end
-			end
-			objSub.Text = row.name .. " → " .. newRole; objFeedbackUntil = os.clock() + 3
+			if remotes.WorkerAction then remotes.WorkerAction:FireServer("assign", row.id) end
+			objSub.Text = row.hired and (row.name .. " role cycling - server confirms")
+				or ("Hire " .. row.name .. " first, then ASSIGN")
+			objFeedbackUntil = os.clock() + 3
 			return
 		end
 		if row.worker then
@@ -694,21 +667,13 @@ end)()
 				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…"); objFeedbackUntil = os.clock() + 3
 				return
 			end
-			if row.hired then
-				local h = hired[row.name]
-				if h and h.helper then h.helper.model:Destroy() end
-				hired[row.name] = nil
-				objSub.Text = "Fired " .. row.name .. " — slot open on the crew"; objFeedbackUntil = os.clock() + 3
-			else
-				local count = 0
-				for _ in pairs(hired) do count += 1 end
-				if count >= 3 then
-					objSub.Text = "Crew full (3) — fire someone first"; objFeedbackUntil = os.clock() + 3
-					return
-				end
-				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
-				objSub.Text = row.name .. " joined as your " .. row.role .. " buddy (free, cosmetic)"; objFeedbackUntil = os.clock() + 3
+			if remotes.WorkerAction then
+				remotes.WorkerAction:FireServer(row.hired and "fire" or "hire", row.id)
 			end
+			objSub.Text = row.hired and ("Firing " .. row.name .. " - server confirms")
+				or ("Hiring " .. row.name .. " (" .. row.role .. ", $" .. row.wage
+					.. "/QUICK, $" .. (row.wage * 6) .. "/BIG at finish)")
+			objFeedbackUntil = os.clock() + 3
 			return
 		end
 		trackedName = row.name
@@ -1053,103 +1018,6 @@ end)()
 					d.Position = plot(lm.pos)
 				else
 					d.Visible = false
-				end
-			end
-		end
-		-- hired helpers: formation follow + VISIBLE VERB. On site they
-		-- face the nearest unfinished target (tgt, same as the trail)
-		-- and work their role tool in a cycle; at the hub they walk
-		-- with leg/arm swing, tool shouldered. No economy change.
-		if hrp then
-			local slot = 0
-			local working = state ~= nil and state.job ~= nil
-			for _, h in pairs(hired) do
-				slot += 1
-				if h.helper then
-					local side = (slot - 2) * 3.4
-					local back = 4.5 + (slot % 2) * 1.6
-					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local ph = h.helper.phase
-					local bob = working and math.abs(math.sin(os.clock() * 3.2 + ph)) * 0.12
-						or math.abs(math.sin(os.clock() * 7 + ph)) * 0.35
-					local look = (working and tgt) or hrp.Position
-					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(look.X, base.Y + bob, look.Z))
-					local cyc = math.sin(os.clock() * 3.4 + ph)
-					local walk = math.sin(os.clock() * 7 + ph)
-					local role = h.role or ""
-					-- role tool skin: {sizeA,colA,shapeA, sizeB,colB,shapeB, sizeC,colC}
-					local skins = {
-					Blower = { Vector3.new(0.34, 2.7, 0.34), Color3.fromRGB(255, 140, 40), Enum.PartType.Cylinder,
-						Vector3.new(0.62, 0.9, 0.62), Color3.fromRGB(52, 56, 68), Enum.PartType.Cylinder,
-						Vector3.new(1.15, 0.8, 1.15), Color3.fromRGB(240, 150, 60) },
-					Raker = { Vector3.new(0.2, 3.4, 0.2), Color3.fromRGB(150, 105, 64), Enum.PartType.Cylinder,
-						Vector3.new(1.9, 0.28, 0.4), Color3.fromRGB(96, 140, 70), Enum.PartType.Block,
-						Vector3.new(1.3, 0.65, 1.0), Color3.fromRGB(230, 120, 45) },
-					Bagger = { Vector3.new(0.5, 1.1, 0.5), Color3.fromRGB(196, 160, 110), Enum.PartType.Cylinder,
-						Vector3.new(1.25, 1.5, 1.05), Color3.fromRGB(214, 178, 124), Enum.PartType.Ball,
-						Vector3.new(1.0, 0.7, 0.9), Color3.fromRGB(245, 170, 60) },
-					Mulcher = { Vector3.new(1.35, 1.5, 1.15), Color3.fromRGB(52, 140, 80), Enum.PartType.Block,
-						Vector3.new(1.5, 0.3, 1.3), Color3.fromRGB(38, 104, 62), Enum.PartType.Block,
-						Vector3.new(1.05, 0.6, 0.95), Color3.fromRGB(235, 140, 50) },
-					default = { Vector3.new(0.3, 2.4, 0.3), ACCENT2, Enum.PartType.Cylinder,
-						Vector3.new(0.8, 0.5, 0.8), INK, Enum.PartType.Block,
-						Vector3.new(0.9, 0.9, 0.9), GREEN },
-				}
-					local skin = skins[role] or skins.default
-					local P = h.helper.parts
-					P.toolA.Size, P.toolA.Color, P.toolA.Shape = skin[1], skin[2], skin[3]
-					P.toolB.Size, P.toolB.Color, P.toolB.Shape = skin[4], skin[5], skin[6]
-					P.toolC.Size, P.toolC.Color = skin[7], skin[8]
-					P.toolC.Shape = Enum.PartType.Ball
-					-- verb motion class per role
-					local sweep = role == "Blower" or role == "Washer"
-					local pull = role == "Raker" or role == "Interior Pro"
-					local lift = role == "Bagger" or role == "Finisher"
-					local shake = role == "Mulcher" or role == "Polisher"
-					for key, part in pairs(P) do
-						local off = part:GetAttribute("off")
-						if not off then
-							off = part.Position
-							part:SetAttribute("off", off)
-						end
-						local pos, rot = off, CFrame.new()
-						if key == "legL" or key == "legR" then
-							local s = key == "legL" and 1 or -1
-							rot = CFrame.Angles(working and s * 0.16 or walk * 0.55 * s, 0, 0)
-						elseif key == "armL" or key == "armR" then
-							local s = key == "armL" and 1 or -1
-							if working then
-								-- both arms forward on the tool, cycling
-								rot = CFrame.Angles(-0.95 + cyc * (pull and 0.45 or 0.22), 0, s * 0.18)
-								pos = off + Vector3.new(0, 0.25, -0.55)
-							else
-								rot = CFrame.Angles(walk * 0.5 * -s, 0, s * 0.08)
-							end
-						elseif key == "torso" or key == "head" or key == "cap" then
-							if working then -- lean into the work
-								local lean = 0.16 + (lift and math.max(0, cyc) * 0.22 or cyc * 0.05)
-								rot = CFrame.Angles(lean, sweep and cyc * 0.3 or 0, 0)
-								pos = off + Vector3.new(0, -lean * 0.35, -lean * 0.8)
-							end
-						elseif key == "toolA" or key == "toolB" or key == "toolC" then
-							local k = key == "toolA" and 0 or (key == "toolB" and 1 or 2)
-							if working then
-								local yaw = sweep and cyc * 0.55 or (shake and math.sin(os.clock() * 11 + ph) * 0.14 or 0)
-								local pitch = pull and (0.85 + cyc * 0.4)
-									or (lift and 0.35 + math.max(0, cyc) * 0.5 or 0.8)
-								local reach = 1.15 + k * 0.85 + (pull and cyc * 0.45 or 0)
-								local liftY = lift and math.max(0, cyc) * (0.5 + k * 0.35) or 0
-								pos = Vector3.new(math.sin(yaw) * reach * 0.8,
-									2.15 - k * 0.55 + liftY, -math.cos(yaw) * reach)
-								rot = CFrame.Angles(pitch, yaw, shake and os.clock() * 2.4 + ph or 0)
-							else -- shouldered carry at the hub
-								pos = Vector3.new(0.95, 2.9 - k * 0.3, 0.35 + k * 0.25)
-								rot = CFrame.Angles(0.5, 0, 0.35)
-							end
-						end
-						part.CFrame = face * CFrame.new(pos) * rot
-					end
 				end
 			end
 		end
