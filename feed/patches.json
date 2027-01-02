@@ -2,78 +2,346 @@
  "games": {
   "PressureWash": {
    "server": {
-    "baseHash": "7bf2bfad4b0969e96e486ea7346da742ef804f7a82efa093a5aef5e099021c65",
-    "targetHash": "5acfbc00239d831f4e69dfe2c8f182a1f84237e3a809946fac26007d0e9596cd",
-    "baseBytes": 665773,
-    "targetBytes": 666117,
+    "baseHash": "5acfbc00239d831f4e69dfe2c8f182a1f84237e3a809946fac26007d0e9596cd",
+    "targetHash": "dbabc52a03874235618d8983f2f90692488d5abba4368f3a53e3b80abad06b1a",
+    "baseBytes": 666117,
+    "targetBytes": 674518,
     "ops": [
      {
-      "find": "\tend\n\tCONFIG._requestStateAt[player] = nil\nend)\n\n",
-      "replace": "\tend\n\tCONFIG._requestStateAt[player] = nil\n\tif CONFIG._stateLogged then CONFIG._stateLogged[player] = nil end\nend)\n\n",
+      "find": "\tSprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0\n\tFoamDuration = 20, FoamDamageMult = 2,\n\tShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 34, -- hub-compact: shop pulled to z=-22, short walk from spawn\n\tJobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh\n\t-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is\n",
+      "replace": "\tSprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0\n\tFoamDuration = 20, FoamDamageMult = 2,\n\tShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 90, -- spawn (0,58) is 82 from shop (0,-24): starter Longer Hose buyable at spawn (<60s first buy); job sites are far beyond 90, mid-job buys still blocked\n\tJobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh\n\t-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is\n",
       "count": 1
      },
      {
-      "find": "\tlocal ok, jobCount = pcall(CONFIG._sendStateFull, player)\n\tif ok then\n\t\tprint(\"[Muse PW] state sent jobs=\" .. tostring(jobCount)\n\t\t\t.. \" player=\" .. tostring(player.Name))\n\t\treturn\n\tend\n",
-      "replace": "\tlocal ok, jobCount = pcall(CONFIG._sendStateFull, player)\n\tif ok then\n\t\t-- info-once per player+jobCount: sendState fires on spray\n\t\t-- ticks + the 5s broadcast, printing every time flooded Play\n\t\t-- output and buried real errors.\n\t\tCONFIG._stateLogged = CONFIG._stateLogged or {}\n\t\tif CONFIG._stateLogged[player] ~= jobCount then\n\t\t\tCONFIG._stateLogged[player] = jobCount\n\t\t\tprint(\"[Muse PW] state sent jobs=\" .. tostring(jobCount)\n\t\t\t\t.. \" player=\" .. tostring(player.Name))\n\t\tend\n\t\treturn\n\tend\n",
+      "find": "\tLP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Body\", collide = true, shadow = true })\n\tLP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Shoulder\", shadow = true })\n\tLP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = \"CabinGlass\", transp = 0.22, collide = true, shadow = true, refl = 0.4 })\n\t-- sloped hood + trunk wedges and raked windshield/rear glass\n\tLP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Hood\", wedge = true, shadow = true })\n\tLP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = \"TrunkDeck\", wedge = true, shadow = true })\n\tLP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = \"Windshield\", transp = 0.22, refl = 0.4 })\n\tLP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = \"RearGlass\", transp = 0.22, refl = 0.4 })\n\tfor _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt\n\t\tfor _, wz in ipairs({ 4.2, -4.2 }) do\n",
+      "replace": "\tLP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Body\", collide = true, shadow = true })\n\tLP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Shoulder\", shadow = true })\n\tLP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = \"CabinGlass\", collide = true, shadow = true, refl = 0.55 }) -- solid glossy glass (Bobby)\n\t-- sloped hood + trunk wedges and raked windshield/rear glass\n\tLP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = \"Hood\", wedge = true, shadow = true })\n\tLP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = \"TrunkDeck\", wedge = true, shadow = true })\n\tLP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = \"Windshield\", refl = 0.55 })\n\tLP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = \"RearGlass\", refl = 0.55 })\n\tfor _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt\n\t\tfor _, wz in ipairs({ 4.2, -4.2 }) do\n",
       "count": 1
      },
      {
-      "find": "--     yields on the DataStore, so a second path can arrive mid-init).\nCONFIG._initPlayer = function(player)\n\tprint(\"[Muse PW] init player=\" .. tostring(player.Name)\n\t\t.. \" already=\" .. tostring(playerData[player] ~= nil))\n\tif playerData[player] then\n\t\tsendState(player) -- already in: just refresh, never re-init\n\t\treturn\n\tend\n\tif CONFIG._initing[player] then return end -- init in flight; it sends state when done\n\tCONFIG._initing[player] = true\n\tlocal ok, err = pcall(function()\n",
-      "replace": "--     yields on the DataStore, so a second path can arrive mid-init).\nCONFIG._initPlayer = function(player)\n\tif playerData[player] then\n\t\tsendState(player) -- already in: just refresh, never re-init\n\t\treturn\n\tend\n\tif CONFIG._initing[player] then return end -- init in flight; it sends state when done\n\tprint(\"[Muse PW] init player=\" .. tostring(player.Name)) -- once per real init\n\tCONFIG._initing[player] = true\n\tlocal ok, err = pcall(function()\n",
+      "find": "\t\t\tif p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end\n\t\tend\n\t\tif toast then toast(player, toastText) end\n\tend)\nend\n",
+      "replace": "\t\t\tif p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end\n\t\tend\n\t\tif toast then\n\t\t\ttoast(player, moved and toastText\n\t\t\t\tor \"Moved back into place - hold E again to slide it aside.\")\n\t\tend\n\tend)\nend\n",
+      "count": 1
+     },
+     {
+      "find": "\ttp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = \"Cab\", collide = true, shadow = true })\n\ttp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,\n\t\t{ name = \"Windshield\", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))\n\ttp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,\n\t\t{ name = \"Hood\", wedge = true, shadow = true })\n\ttp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = \"SideGlassL\", transp = 0.35 })\n\ttp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = \"SideGlassR\", transp = 0.35 })\n\ttp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = \"CabRoof\", shadow = true })\n\ttp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = \"Grille\" })\n",
+      "replace": "\ttp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = \"Cab\", collide = true, shadow = true })\n\ttp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,\n\t\t{ name = \"Windshield\", refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))\n\ttp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,\n\t\t{ name = \"Hood\", wedge = true, shadow = true })\n\ttp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = \"SideGlassL\", refl = 0.55 })\n\ttp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = \"SideGlassR\", refl = 0.55 })\n\ttp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = \"CabRoof\", shadow = true })\n\ttp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = \"Grille\" })\n",
+      "count": 1
+     },
+     {
+      "find": "\tLP(tr, tb, 1.5, 4.4, -7.0, 1.1, 1.1, 0.4, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = \"TractorLight\" })\n\tLP(tr, tb, 0, 6.2, 2.8, 5.2, 5.6, 5.6, C.glass, Enum.Material.Glass, 0, 0, 0,\n\t\t{ name = \"TractorCab\", transp = 0.35, collide = true, shadow = true })\n\tLP(tr, tb, 0, 9.3, 2.8, 5.8, 0.6, 6.2, tractorGreen, Enum.Material.Metal, 0, 0, 0,\n\t\t{ name = \"TractorCabRoof\", shadow = true })\n",
+      "replace": "\tLP(tr, tb, 1.5, 4.4, -7.0, 1.1, 1.1, 0.4, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = \"TractorLight\" })\n\tLP(tr, tb, 0, 6.2, 2.8, 5.2, 5.6, 5.6, C.glass, Enum.Material.Glass, 0, 0, 0,\n\t\t{ name = \"TractorCab\", collide = true, shadow = true, refl = 0.55 })\n\tLP(tr, tb, 0, 9.3, 2.8, 5.8, 0.6, 6.2, tractorGreen, Enum.Material.Metal, 0, 0, 0,\n\t\t{ name = \"TractorCabRoof\", shadow = true })\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\t\tend\n\t\t\tend)\n\t\t\tif toast then toast(player, toastText) end\n\t\tend)\nend\n",
+      "replace": "\t\t\t\tend\n\t\t\tend)\n\t\t\tif toast then toast(player, open and toastText or \"Gate closed.\") end\n\t\tend)\nend\n",
+      "count": 1
+     },
+     {
+      "find": "end\n\nlocal function jobZones(job)\n\tlocal zones = {}\n\tfor _, zone in ipairs(ZONE_ORDER) do\n\t\tif job.zoneTotal[zone] then\n\t\t\ttable.insert(zones, {\n\t\t\t\tname = zone, pct = zonePct(job, zone),\n\t\t\t\tleft = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],\n\t\t\t})\n\t\tend\n",
+      "replace": "end\n\n-- fromPos (optional, world Vector3): each unfinished zone also\n-- carries pos = its NEAREST remaining dirt cell to that point.\n-- The client trail/objective already prefers zones[].pos over its\n-- mask-centroid guess, so arrows aim at real nearest unfinished\n-- dirt (not a surface centre that may already be clean / behind a\n-- fence). One pass over dirt cells; done zones (>=95%, the client\n-- checklist rule) carry no pos so the trail moves on.\nlocal function jobZones(job, fromPos)\n\tlocal nearest = nil\n\tif fromPos and job.dirt then\n\t\tnearest = {}\n\t\tfor _, cell in ipairs(job.dirt) do\n\t\t\tif cell.hp > 0 then\n\t\t\t\tlocal dx, dz = cell.pos.X - fromPos.X, cell.pos.Z - fromPos.Z\n\t\t\t\tlocal d2 = dx * dx + dz * dz\n\t\t\t\tlocal cur = nearest[cell.zone]\n\t\t\t\tif not cur or d2 < cur.d2 then\n\t\t\t\t\tnearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }\n\t\t\t\tend\n\t\t\tend\n\t\tend\n\tend\n\tlocal zones = {}\n\tfor _, zone in ipairs(ZONE_ORDER) do\n\t\tif job.zoneTotal[zone] then\n\t\t\tlocal pct = zonePct(job, zone)\n\t\t\tlocal near = nearest and nearest[zone] or nil\n\t\t\ttable.insert(zones, {\n\t\t\t\tname = zone, pct = pct,\n\t\t\t\tleft = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],\n\t\t\t\tpos = (near and pct < 95) and { x = near.x, z = near.z } or nil,\n\t\t\t})\n\t\tend\n",
+      "count": 1
+     },
+     {
+      "find": "end\n\n-- Daily crew contract (round 2 engaging): one rotating goal per UTC\n-- day, claimed automatically on finish. Types cycle quick / 95%+ /\n",
+      "replace": "end\n\n-- Next-goal line for finish/hire toasts: cheapest thing the player\n-- cannot yet / can now afford, so pay always points at a goal.\nfunction CONFIG.nextGoalNote(d)\n\tlocal labels = { hose = \"Longer Hose\", pressure = \"Pressure pump\",\n\t\ttank = \"Bigger Tank\", nozzle_jet = \"Jet Nozzle\",\n\t\tnozzle_turbo = \"Turbo Nozzle\", nozzle_surface = \"Surface Cleaner\",\n\t\tfoam = \"Foam Cannon\", fund = \"Crew Fund\" }\n\tlocal bestId, bestPrice = nil, nil\n\tfor id, price in pairs(nextPrices(d)) do\n\t\tif labels[id] and (not bestPrice or price < bestPrice) then\n\t\t\tbestId, bestPrice = id, price\n\t\tend\n\tend\n\tif not bestId then return \"\" end\n\tif d.coins >= bestPrice then\n\t\treturn string.format(\" Next goal READY: %s (%d) in SHOP at the hub.\",\n\t\t\tlabels[bestId], bestPrice)\n\tend\n\treturn string.format(\" Next goal: %s (%d coins, %d to go).\",\n\t\tlabels[bestId], bestPrice, bestPrice - d.coins)\nend\n\n-- Daily crew contract (round 2 engaging): one rotating goal per UTC\n-- day, claimed automatically on finish. Types cycle quick / 95%+ /\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tlocal tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)\n\t\tlocal bonusDone = zonePct(job, \"Extras\") >= CONFIG.BonusExtrasPct\n\t\tjobState = {\n\t\t\tid = job.id, name = job.name, pct = pct, pay = job.pay,\n\t\t\testPay = math.floor(job.pay * pct / 100 * tip\n\t\t\t\t* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),\n\t\t\tdirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,\n\t\t\tzones = jobZones(job),\n\t\t\tbonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },\n\t\t\testMinutes = job.estMinutes,\n",
+      "replace": "\t\tlocal tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)\n\t\tlocal bonusDone = zonePct(job, \"Extras\") >= CONFIG.BonusExtrasPct\n\t\tlocal rootPart = player.Character\n\t\t\tand player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\tjobState = {\n\t\t\tid = job.id, name = job.name, pct = pct, pay = job.pay,\n\t\t\testPay = math.floor(job.pay * pct / 100 * tip\n\t\t\t\t* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),\n\t\t\tdirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,\n\t\t\tzones = jobZones(job, rootPart and rootPart.Position or nil),\n\t\t\tbonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },\n\t\t\testMinutes = job.estMinutes,\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\t\ttipNote ..= \" Weekly contract done: +\" .. weeklyPay .. \"!\"\n\t\t\tend\n\t\t\tif auto then\n\t\t\t\ttoast(m, string.format(\"100%% clean! %s complete: +%d coins%s Back at the hub.\", job.name, pay, tipNote))\n",
+      "replace": "\t\t\t\ttipNote ..= \" Weekly contract done: +\" .. weeklyPay .. \"!\"\n\t\t\tend\n\t\t\ttipNote ..= CONFIG.nextGoalNote(md)\n\t\t\tif auto then\n\t\t\t\ttoast(m, string.format(\"100%% clean! %s complete: +%d coins%s Back at the hub.\", job.name, pay, tipNote))\n",
+      "count": 1
+     },
+     {
+      "find": "\t\td.coins -= def.cost\n\t\td.workers[def.id] = { hired = true, role = def.best }\n\t\ttoast(player, string.format(\"%s hired! Net +%d/min on %s (after wage).\", def.name, CONFIG.workerNet(def, def.best), def.best))\n\telseif action == \"fire\" then\n\t\tif not (cur and cur.hired) then toast(player, def.name .. \" does not work for you.\"); return end\n",
+      "replace": "\t\td.coins -= def.cost\n\t\td.workers[def.id] = { hired = true, role = def.best }\n\t\ttoast(player, string.format(\"%s hired! Net +%d/min on %s (after wage). They follow you on site - watch them work!\", def.name, CONFIG.workerNet(def, def.best), def.best))\n\telseif action == \"fire\" then\n\t\tif not (cur and cur.hired) then toast(player, def.name .. \" does not work for you.\"); return end\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tfor _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end\n\t\ttoast(player, string.format(\"Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!\",\n\t\t\tjob.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, \", \"), job.finishPct))\n\tend\n\tbroadcastState()\n",
+      "replace": "\t\tfor _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end\n\t\ttoast(player, string.format(\"Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!\",\n\t\t\tjob.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, \", \"), job.finishPct)\n\t\t\t.. \" Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt.\")\n\tend\n\tbroadcastState()\n",
+      "count": 1
+     },
+     {
+      "find": "\tlocal foamMode = d.foamOn and d.owned.foam\n\tif d.job and d.tank <= 0 then\n\t\ttoastThrottled(player, \"tank\", \"Tank empty! Refill at a hydrant, the truck, or the shop tank.\", 4)\n\t\tsendState(player)\n\t\treturn\n",
+      "replace": "\tlocal foamMode = d.foamOn and d.owned.foam\n\tif d.job and d.tank <= 0 then\n\t\ttoastThrottled(player, \"tank\", \"Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.\", 4)\n\t\tsendState(player)\n\t\treturn\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tif player.Parent and playerData[player] == d then\n\t\t\t\tif not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then\n\t\t\t\t\ttoast(player, \"Welcome to Pressure Pro HQ! Tap TAKE A JOB (top right), pick a QUICK job, and we send you to your own site. Hold LEFT MOUSE and aim to spray!\")\n\t\t\t\telseif not d.job and not d.savedJob then\n\t\t\t\t\tlocal c = careerFor(d)\n",
+      "replace": "\t\t\tif player.Parent and playerData[player] == d then\n\t\t\t\tif not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then\n\t\t\t\t\ttoast(player, \"Welcome to Pressure Pro HQ! You have 250 starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!\")\n\t\t\t\telseif not d.job and not d.savedJob then\n\t\t\t\t\tlocal c = careerFor(d)\n",
+      "count": 1
+     },
+     {
+      "find": "end\n\n---------------------------------------------------------------- STARTUP STATS\n-- SITESTATS: build each template once in a scratch slot, report its\n",
+      "replace": "end\n\n-- CREW-A modeled improvement: detergent IBC tote + foam-cannon skid\n-- west of the shop (-27,-24), mirroring the refill tank east of it.\n-- The shop approach read empty on the west side; this is one readable\n-- work prop (caged tote with liquid level, valve, hose run, cannon on\n-- a tripod), no sign/board, clear of the x=0 shop path and the shop\n-- wall (x=-20). Collide on pad/tote only; decor query=false.\n-- Hero hook: a textured Hero_FoamCannon in ServerStorage/MuseModels\n-- replaces the part-built cannon; absent/blank -> part-built stays.\ndo\n\tlocal m = model(worldRoot, \"FoamCannonSkid\")\n\tlocal cx, cz = -27, -24\n\tlocal teal = Color3.fromRGB(0, 150, 160)\n\tlocal navy = Color3.fromRGB(20, 60, 110)\n\tlocal orange = Color3.fromRGB(255, 122, 26)\n\tbox(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),\n\t\tEnum.Material.Concrete, 0, { name = \"FoamSkidPad\", collide = true, tex = \"concrete\", texFaces = \"Top\" })\n\tbox(m, cx, 0.36, cz + 4.2, 11.5, 0.1, 0.7, teal,\n\t\tEnum.Material.SmoothPlastic, 0, { name = \"FoamSkidPadStripe\", query = false })\n\t-- pallet slats under the tote\n\tfor i = -2, 2 do\n\t\tbox(m, cx - 1.6 + i * 1.35, 0.55, cz - 1.2, 1.05, 0.45, 6.4, C.wood,\n\t\t\tEnum.Material.WoodPlanks, 0, { name = \"FoamSkidPallet\", query = false })\n\tend\n\t-- IBC tote: translucent shell, detergent liquid level, cage frame\n\tbox(m, cx - 1.6, 3.35, cz - 1.2, 5.6, 5.2, 5.6, Color3.fromRGB(205, 232, 242),\n\t\tEnum.Material.Glass, 0, { name = \"FoamToteShell\", collide = true, shadow = true, transp = 0.42 })\n\tbox(m, cx - 1.6, 2.45, cz - 1.2, 5.15, 3.4, 5.15, Color3.fromRGB(64, 190, 220),\n\t\tEnum.Material.SmoothPlastic, 0, { name = \"FoamToteLiquid\", query = false, transp = 0.15 })\n\tfor i = 0, 5 do -- foam head on the liquid\n\t\tP(m, Vector3.new(0.95, 0.95, 0.95),\n\t\t\tCFrame.new(cx - 3.6 + (i % 3) * 1.9, 4.35, cz - 2.9 + math.floor(i / 3) * 3.2),\n\t\t\tColor3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,\n\t\t\t{ name = \"FoamToteBubbles\", shape = Enum.PartType.Ball, query = false, transp = 0.2 })\n\tend\n\tfor _, sx in ipairs({ -4.55, -1.6, 1.35 }) do\n\t\tfor _, sz in ipairs({ -4.15, 1.75 }) do\n\t\t\tbox(m, cx + sx, 3.35, cz + sz, 0.32, 5.5, 0.32, C.metal,\n\t\t\t\tEnum.Material.Metal, 0, { name = \"FoamToteCagePost\", query = false })\n\t\tend\n\tend\n\tfor _, ry in ipairs({ 1.15, 3.35, 5.55 }) do\n\t\tfor _, sz in ipairs({ -4.15, 1.75 }) do\n\t\t\tbox(m, cx - 1.6, ry, cz + sz, 6.1, 0.3, 0.3, C.metal,\n\t\t\t\tEnum.Material.Metal, 0, { name = \"FoamToteCageRail\", query = false })\n\t\tend\n\t\tfor _, sx in ipairs({ -4.55, 1.35 }) do\n\t\t\tbox(m, cx + sx, ry, cz - 1.2, 0.3, 0.3, 6.1, C.metal,\n\t\t\t\tEnum.Material.Metal, 0, { name = \"FoamToteCageRail\", query = false })\n\t\tend\n\tend\n\tP(m, Vector3.new(1.5, 0.7, 1.5), CFrame.new(cx - 1.6, 6.25, cz - 1.2),\n\t\torange, Enum.Material.SmoothPlastic,\n\t\t{ name = \"FoamToteCap\", shape = Enum.PartType.Cylinder, query = false })\n\t-- outlet valve + wheel on the path-facing side\n\tP(m, Vector3.new(0.55, 1.5, 0.55), CFrame.new(cx + 1.55, 1.35, cz - 1.2)\n\t\t* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,\n\t\t{ name = \"FoamToteValve\", shape = Enum.PartType.Cylinder, query = false })\n\tP(m, Vector3.new(0.35, 1.35, 1.35), CFrame.new(cx + 1.55, 2.25, cz - 1.2)\n\t\t* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),\n\t\tEnum.Material.Metal, { name = \"FoamToteValveWheel\", shape = Enum.PartType.Cylinder, query = false })\n\t-- hose run tote -> cannon (segmented sag, query-off)\n\tfor i = 0, 4 do\n\t\tlocal t = i / 4\n\t\tP(m, Vector3.new(0.38, 0.38, 1.85),\n\t\t\tCFrame.new(cx + 2.1 + t * 2.3, 1.25 - math.sin(t * math.pi) * 0.55 + t * 1.5,\n\t\t\t\tcz - 1.0 + t * 3.1) * CFrame.Angles(math.rad(-32), math.rad(-36), 0),\n\t\t\tColor3.fromRGB(30, 34, 40), Enum.Material.Rubber,\n\t\t\t{ name = \"FoamSkidHose\", shape = Enum.PartType.Cylinder, query = false })\n\tend\n\t-- foam cannon on tripod (hero clone if present, else part-built)\n\tlocal gunX, gunZ = cx + 4.6, cz + 2.6\n\tlocal hero = CONFIG.cloneHeroModel(\"Hero_FoamCannon\")\n\tif not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then\n\t\tlocal base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)\n\t\tfor i = 0, 2 do\n\t\t\tlocal a = i / 3 * math.pi * 2\n\t\t\tLP(m, base, math.cos(a) * 1.05, 1.15, math.sin(a) * 1.05, 0.3, 2.6, 0.3,\n\t\t\t\tnavy, Enum.Material.Metal, math.sin(a) * 26, 0, -math.cos(a) * 26,\n\t\t\t\t{ name = \"FoamCannonLeg\", query = false })\n\t\tend\n\t\tLP(m, base, 0, 2.75, 0, 1.15, 1.15, 3.4, orange, Enum.Material.Metal, 90, 0, 0,\n\t\t\t{ name = \"FoamCannonBarrel\", shape = Enum.PartType.Cylinder, shadow = true })\n\t\tLP(m, base, 0, 2.85, -2.15, 1.45, 1.5, 1.45, navy, Enum.Material.SmoothPlastic, -90, 0, 0,\n\t\t\t{ name = \"FoamCannonNozzle\", mesh = \"cone\", query = false })\n\t\tLP(m, base, 0, 1.75, 0.55, 1.5, 1.9, 1.5, Color3.fromRGB(190, 230, 245),\n\t\t\tEnum.Material.Glass, 0, 0, 0,\n\t\t\t{ name = \"FoamCannonBottle\", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })\n\t\tLP(m, base, 0, 0.95, 0.55, 1.25, 0.85, 1.25, Color3.fromRGB(64, 190, 220),\n\t\t\tEnum.Material.SmoothPlastic, 0, 0, 0,\n\t\t\t{ name = \"FoamCannonLiquid\", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })\n\t\tLP(m, base, 0, 3.55, 1.15, 0.35, 0.35, 1.9, C.black, Enum.Material.Rubber, 0, 0, 0,\n\t\t\t{ name = \"FoamCannonHandle\", query = false })\n\t\tfor i = 0, 2 do -- foam blobs at the muzzle: it just fired\n\t\t\tLP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,\n\t\t\t\t0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,\n\t\t\t\t0, 0, 0, { name = \"FoamCannonFoam\", shape = Enum.PartType.Ball, query = false, transp = 0.15 })\n\t\tend\n\tend\n\t-- small detergent drum beside the tote\n\tP(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 4.9, 1.9, cz + 2.9),\n\t\tteal, Enum.Material.Plastic,\n\t\t{ name = \"FoamSkidDrum\", shape = Enum.PartType.Cylinder, collide = true, shadow = true })\n\tP(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 4.9, 2.9, cz + 2.9),\n\t\tnavy, Enum.Material.Plastic,\n\t\t{ name = \"FoamSkidDrumBand\", shape = Enum.PartType.Cylinder, query = false })\nend\n\n---------------------------------------------------------------- STARTUP STATS\n-- SITESTATS: build each template once in a scratch slot, report its\n",
       "count": 1
      }
     ]
    },
    "client": {
-    "baseHash": "e5cea5af1f3114855161ce1c8e759700de50491dd9547b4905f652264d4cf7aa",
-    "targetHash": "24b76164f51a7786953ae1977860113eff0928a47b739f5dd7f4bae6ea098ff9",
-    "baseBytes": 315606,
-    "targetBytes": 316595,
+    "baseHash": "24b76164f51a7786953ae1977860113eff0928a47b739f5dd7f4bae6ea098ff9",
+    "targetHash": "2742a1664f537da64f5b593eb381e67d2b2c7b4e36741fc2fd75ae7d5217217a",
+    "baseBytes": 316595,
+    "targetBytes": 324658,
     "ops": [
      {
-      "find": "\nfunction rebuildShop()\n\tlocal parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel) }\n\tfor _, item in ipairs(SHOP_ITEMS) do\n\t\ttable.insert(parts, item.id .. \"=\" .. tostring(priceOf(item.id))\n",
-      "replace": "\nfunction rebuildShop()\n\t-- Server buys only within ShopBuyRadius (34) of ShopPos; mirror\n\t-- that here so a BUY button at spawn never looks live then gets\n\t-- rejected. nearShop is in the signature: the 5s state broadcast\n\t-- (or reopening SHOP) refreshes the buttons once you walk in.\n\tlocal nearShop = false\n\tdo\n\t\tlocal char = player.Character\n\t\tlocal root = char and char:FindFirstChild(\"HumanoidRootPart\")\n\t\tif root and type(state.shopPos) == \"table\"\n\t\t\tand tonumber(state.shopPos.x) and tonumber(state.shopPos.z) then\n\t\t\tlocal dx = root.Position.X - state.shopPos.x\n\t\t\tlocal dz = root.Position.Z - state.shopPos.z\n\t\t\tlocal dy = root.Position.Y - 4 -- server ShopPos.Y\n\t\t\tnearShop = (dx * dx + dy * dy + dz * dz) <= 34 * 34\n\t\telseif not state.shopPos then\n\t\t\tnearShop = not atSite() -- old state: never lock the till\n\t\tend\n\tend\n\tlocal parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),\n\t\ttostring(nearShop) }\n\tfor _, item in ipairs(SHOP_ITEMS) do\n\t\ttable.insert(parts, item.id .. \"=\" .. tostring(priceOf(item.id))\n",
+      "find": "\nlocal SHOP_ITEMS = {\n\t{ id = \"hose\",           name = \"Longer Hose\",      kind = \"tier\",   tierKey = \"hose\",     effect = \"FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops.\" },\n\t{ id = \"nozzle_jet\",     name = \"Jet Nozzle\",       kind = \"nozzle\", ownedKey = \"jet\",     effect = \"Unlocks nozzle 2: narrow jet that strips stubborn dirt fast.\" },\n\t{ id = \"nozzle_turbo\",   name = \"Turbo Nozzle\",     kind = \"nozzle\", ownedKey = \"turbo\",   effect = \"Unlocks nozzle 3: spinning stream, big area, big power.\" },\n\t{ id = \"nozzle_surface\", name = \"Surface Cleaner\",  kind = \"nozzle\", ownedKey = \"surface\", effect = \"Unlocks nozzle 4: huge flat fan for driveways and patios.\" },\n\t{ id = \"foam\",           name = \"Foam Cannon\",      kind = \"nozzle\", ownedKey = \"foam\",    effect = \"FOAM button: soapy coat, then rinse for 2x dirt damage.\" },\n\t{ id = \"pressure\",       name = \"Pressure Pump\",    kind = \"tier\",   tierKey = \"pressure\", effect = \"More PSI: every nozzle cleans faster.\" },\n\t{ id = \"tank\",           name = \"Bigger Tank\",      kind = \"tier\",   tierKey = \"tank\",     effect = \"Carry more water between hydrant refills.\" },\n\t{ id = \"fund\",           name = \"Crew Fund\",        kind = \"fund\",   effect = \"Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only.\" },\n}\n",
+      "replace": "\nlocal SHOP_ITEMS = {\n\t{ id = \"hose\",           name = \"Longer Hose\",      kind = \"tier\",   tierKey = \"hose\",     maxTier = 3,     effect = \"FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops.\" },\n\t{ id = \"nozzle_jet\",     name = \"Jet Nozzle\",       kind = \"nozzle\", ownedKey = \"jet\",     effect = \"Unlocks nozzle 2: narrow jet that strips stubborn dirt fast.\" },\n\t{ id = \"nozzle_turbo\",   name = \"Turbo Nozzle\",     kind = \"nozzle\", ownedKey = \"turbo\",   effect = \"Unlocks nozzle 3: spinning stream, big area, big power.\" },\n\t{ id = \"nozzle_surface\", name = \"Surface Cleaner\",  kind = \"nozzle\", ownedKey = \"surface\", effect = \"Unlocks nozzle 4: huge flat fan for driveways and patios.\" },\n\t{ id = \"foam\",           name = \"Foam Cannon\",      kind = \"nozzle\", ownedKey = \"foam\",    effect = \"FOAM button: soapy coat, then rinse for 2x dirt damage.\" },\n\t{ id = \"pressure\",       name = \"Pressure Pump\",    kind = \"tier\",   tierKey = \"pressure\", maxTier = 4, effect = \"More PSI: every nozzle cleans faster.\" },\n\t{ id = \"tank\",           name = \"Bigger Tank\",      kind = \"tier\",   tierKey = \"tank\",     maxTier = 4,     effect = \"Carry more water between hydrant refills.\" },\n\t{ id = \"fund\",           name = \"Crew Fund\",        kind = \"fund\",   effect = \"Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only.\" },\n}\n",
       "count": 1
      },
      {
-      "find": "\tshopHint.Text = atSite()\n\t\tand \"Shop is back at the hub -- return there to buy. Browsing is fine.\"\n\t\tor \"The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back.\"\n\tshopHint.TextColor3 = atSite() and COL.red or COL.amber\n\n",
-      "replace": "\tshopHint.Text = atSite()\n\t\tand \"Shop is back at the hub -- return there to buy. Browsing is fine.\"\n\t\tor (nearShop\n\t\t\tand \"You're at the shop -- BUY works here. Longer Hose is the first buy (250).\"\n\t\t\tor \"Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.\")\n\tshopHint.TextColor3 = atSite() and COL.red or COL.amber\n\n",
+      "find": "}, crosshair)\ncorner(dot, 999)\n\n-- Toasts + popups ------------------------------------------------------\n",
+      "replace": "}, crosshair)\ncorner(dot, 999)\n-- CREW-B unique detail: tank tick-ring around the crosshair. Twelve\n-- little pressure ticks orbit the aim ring and light up by tank\n-- fraction (cyan -> amber -> red), so \"how much water is left\" is\n-- readable at the exact point your eyes already are while spraying,\n-- not only in the bottom-left tank panel. Scale-positioned, so the\n-- ring breathing open while spraying carries the ticks with it.\ndo\n\tstate._tankTicks = {}\n\tfor i = 1, 12 do\n\t\tlocal a = (i - 1) / 12 * math.pi * 2 - math.pi / 2\n\t\tlocal tick = make(\"Frame\", {\n\t\t\tName = \"TankTick\" .. i,\n\t\t\tBackgroundColor3 = COL.cyan,\n\t\t\tBackgroundTransparency = 0.15,\n\t\t\tSize = UDim2.fromOffset(3, 7),\n\t\t\tAnchorPoint = Vector2.new(0.5, 0.5),\n\t\t\tPosition = UDim2.fromScale(0.5 + math.cos(a) * 0.72,\n\t\t\t\t0.5 + math.sin(a) * 0.72),\n\t\t\tRotation = math.deg(a) + 90,\n\t\t\tBorderSizePixel = 0,\n\t\t}, crosshair)\n\t\tcorner(tick, 2)\n\t\tstate._tankTicks[i] = tick\n\tend\nend\n\n-- Toasts + popups ------------------------------------------------------\n",
       "count": 1
      },
      {
-      "find": "\t\tlocal maxed = (item.kind == \"tier\" and price == nil and tier ~= nil and tier >= MAX_TIER)\n\t\tlocal afford = price == nil or (state.coins or 0) >= price\n\t\tlocal shopHere = not atSite()\n\n\t\tlocal row = panelFrame(shopList, UDim2.fromOffset(564, 84), nil)\n",
-      "replace": "\t\tlocal maxed = (item.kind == \"tier\" and price == nil and tier ~= nil and tier >= MAX_TIER)\n\t\tlocal afford = price == nil or (state.coins or 0) >= price\n\t\tlocal shopHere = nearShop and not atSite()\n\n\t\tlocal row = panelFrame(shopList, UDim2.fromOffset(564, 84), nil)\n",
+      "find": "\t\tif type(incoming.career) == \"table\" then state.career = incoming.career end\n\t\tif type(incoming.coop) == \"table\" then state.coop = incoming.coop end\n\t\tif type(incoming.settings) == \"table\" and not settings.R3.settingsDirty then\n\t\t\tlocal sv = incoming.settings\n",
+      "replace": "\t\tif type(incoming.career) == \"table\" then state.career = incoming.career end\n\t\tif type(incoming.coop) == \"table\" then state.coop = incoming.coop end\n\t\t-- CREW-B: these rode every full StateUpdate but were never merged,\n\t\t-- so WORKERS sat on \"Waiting for server...\" forever (crewRows saw\n\t\t-- workerDefs=nil), Crew Fund level read 0, and the trophy hall /\n\t\t-- env pill / drizzle never saw their data. Merge them all.\n\t\tif type(incoming.workers) == \"table\" then state.workers = incoming.workers end\n\t\tif type(incoming.workerDefs) == \"table\" then state.workerDefs = incoming.workerDefs end\n\t\tif tonumber(incoming.fundLevel) ~= nil then state.fundLevel = incoming.fundLevel end\n\t\tif type(incoming.trophies) == \"table\" then state.trophies = incoming.trophies end\n\t\tif type(incoming.env) == \"table\" then state.env = incoming.env end\n\t\tif type(incoming.bigSites) == \"table\" then state.bigSites = incoming.bigSites end\n\t\tif type(incoming.settings) == \"table\" and not settings.R3.settingsDirty then\n\t\t\tlocal sv = incoming.settings\n",
       "count": 1
      },
      {
-      "find": "\t\t\tbuyText, buyColor = \"MAXED\", COL.grey\n\t\telseif not shopHere and price ~= nil then\n\t\t\tbuyText = fmt(price) .. \" coins\\nat the hub\"\n\t\t\tbuyColor = COL.grey\n\t\telseif price ~= nil then\n",
-      "replace": "\t\t\tbuyText, buyColor = \"MAXED\", COL.grey\n\t\telseif not shopHere and price ~= nil then\n\t\t\tbuyText = fmt(price) .. \" coins\\n\" .. (atSite() and \"at the hub\" or \"walk to shop\")\n\t\t\tbuyColor = COL.grey\n\t\telseif price ~= nil then\n",
+      "find": "\t\"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)\",\n\t\"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.\",\n\t\"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.\",\n\t\"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.\",\n\t\"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.\",\n",
+      "replace": "\t\"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)\",\n\t\"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.\",\n\t\"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.\",\n\t\"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.\",\n\t\"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.\",\n",
       "count": 1
      },
      {
-      "find": "\t\t\tif atSite() and not owned and not maxed then\n\t\t\t\tshowToast(\"Shop is back at the hub -- Return to hub to buy.\")\n\t\t\telseif owned then\n\t\t\t\tshowToast(\"Already owned.\")\n",
-      "replace": "\t\t\tif atSite() and not owned and not maxed then\n\t\t\t\tshowToast(\"Shop is back at the hub -- Return to hub to buy.\")\n\t\t\telseif not nearShop and not owned and not maxed then\n\t\t\t\tshowToast(\"Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.\")\n\t\t\telseif owned then\n\t\t\t\tshowToast(\"Already owned.\")\n",
+      "find": "\tlocal finishY = cursor + 6\n\tfinishBtn.Position = UDim2.fromOffset(12, finishY)\n\t-- Return-to-hub under FINISH, only while on a site (or location\n\t-- unknown with a job -- never strand the player without it).\n",
+      "replace": "\tlocal finishY = cursor + 6\n\tfinishBtn.Position = UDim2.fromOffset(12, finishY)\n\t-- CREW-B: no grey FINISH button when there is no job -- it only\n\t-- made the hub card taller (into the phone SPRAY button).\n\tfinishBtn.Visible = job ~= nil\n\t-- Return-to-hub under FINISH, only while on a site (or location\n\t-- unknown with a job -- never strand the player without it).\n",
       "count": 1
      },
      {
-      "find": "\t\"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). \"\n\t\t.. \"Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN \"\n\t\t.. \"are buttons, Shift sprint. Trucks are parked decoration; refill beside one. \"\n\t\t.. \"(W/S + A/D, Space brake; GAS/BRAKE/steer pedals on touch), \"\n\t\t.. \"hold E / EXIT to get out -- refill rides with you.\\n\\n\"\n\t\t.. \"Hub + private sites: you start at the hub. TAKE A JOB (top \"\n\t\t.. \"right) is the only job list; picking one sends you to your own site -- nobody \"\n",
-      "replace": "\t\"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). \"\n\t\t.. \"Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN \"\n\t\t.. \"are buttons, Shift sprint. Trucks are parked decoration; refill free beside one.\\n\\n\"\n\t\t.. \"Hub + private sites: you start at the hub. TAKE A JOB (top \"\n\t\t.. \"right) is the only job list; picking one sends you to your own site -- nobody \"\n",
+      "find": "\tleaveBtn.Text = job and \"Return to hub (progress saved)\"\n\t\tor \"Return to hub\"\n\tif showLeave then\n\t\tleaveBtn.Position = UDim2.fromOffset(12, finishY + 50)\n\t\tjobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 100)\n\telse\n\t\tjobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 54)\n\tend\n\treturn zones\n",
+      "replace": "\tleaveBtn.Text = job and \"Return to hub (progress saved)\"\n\t\tor \"Return to hub\"\n\tlocal leaveY = job and (finishY + 50) or finishY\n\tif showLeave then\n\t\tleaveBtn.Position = UDim2.fromOffset(12, leaveY)\n\t\tjobCard.Size = UDim2.fromOffset(JOB_CARD_W, leaveY + 50)\n\telseif job then\n\t\tjobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 54)\n\telse\n\t\tjobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 12)\n\tend\n\treturn zones\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tend\n\t\tif not best then best, bestName = priceOf(\"fund\"), \"Crew Fund\" end\n\t\tif best then\n\t\t\tstate._nextGoal.Text = coins >= best\n\t\t\t\tand (\"NEXT: \" .. bestName .. \" \" .. fmt(best) .. \" -- READY in SHOP!\")\n",
+      "replace": "\t\tend\n\t\tif not best then best, bestName = priceOf(\"fund\"), \"Crew Fund\" end\n\t\tif not gotFirstState then\n\t\t\t-- prices have not landed yet: \"all maxed\" here was a lie\n\t\t\t-- shown on every join until the first StateUpdate.\n\t\t\tstate._nextGoal.Text = \"NEXT: connecting...\"\n\t\t\tsetBar(state._nextGoalFill, 0)\n\t\telseif best then\n\t\t\tstate._nextGoal.Text = coins >= best\n\t\t\t\tand (\"NEXT: \" .. bestName .. \" \" .. fmt(best) .. \" -- READY in SHOP!\")\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tend\n\t\tlocal designH = state._designH or 720\n\t\tlocal minTop = state._portrait and (job and 368 or 420)\n\t\t\tor (job and 232 or 284)\n\t\tlocal top = math.max(minTop, designH / 2 - 240)\n\t\ttop = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))\n",
+      "replace": "\t\tend\n\t\tlocal designH = state._designH or 720\n\t\t-- CREW-B: minTop rides topY (phone landscape topY~114 pushed\n\t\t-- the objective card under TAKE A JOB; portrait stack grew).\n\t\t-- Objective card: landscape topY+76 (compact 76 / full 128),\n\t\t-- portrait topY+218; job card sits 12-16 below it.\n\t\tlocal ty = state._topY or 64\n\t\tlocal minTop = state._portrait and (ty + (job and 306 or 358))\n\t\t\tor (ty + (job and 168 or 220))\n\t\tlocal top = math.max(minTop, designH / 2 - 240)\n\t\ttop = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))\n",
+      "count": 1
+     },
+     {
+      "find": "\n\tlocal order = 0\n\tfor _, section in ipairs(sections) do\n\t\tif #section.jobs > 0 then\n",
+      "replace": "\n\tlocal order = 0\n\tlocal startHereShown = false\n\tfor _, section in ipairs(sections) do\n\t\tif #section.jobs > 0 then\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\t\trow.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)\n\t\t\t\t\tor ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)\n\t\t\t\tlocal startHere = quick and not locked\n\t\t\t\t\tand (tonumber(state.jobsDone) or 0) == 0\n\t\t\t\t\tand order == 2 -- first row under the QUICK header\n\t\t\t\tlocal title = label(row, (startHere and \"START HERE: \" or \"\")\n\t\t\t\t\t.. tostring(job.name or (\"Job \" .. tostring(job.id))),\n",
+      "replace": "\t\t\t\trow.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)\n\t\t\t\t\tor ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)\n\t\t\t\tlocal startHere = quick and not locked and not startHereShown\n\t\t\t\t\tand (tonumber(state.jobsDone) or 0) == 0\n\t\t\t\tif startHere then startHereShown = true end\n\t\t\t\tlocal title = label(row, (startHere and \"START HERE: \" or \"\")\n\t\t\t\t\t.. tostring(job.name or (\"Job \" .. tostring(job.id))),\n",
+      "count": 1
+     },
+     {
+      "find": "\nfunction rebuildShop()\n\t-- Server buys only within ShopBuyRadius (34) of ShopPos; mirror\n\t-- that here so a BUY button at spawn never looks live then gets\n\t-- rejected. nearShop is in the signature: the 5s state broadcast\n\t-- (or reopening SHOP) refreshes the buttons once you walk in.\n",
+      "replace": "\nfunction rebuildShop()\n\t-- Server buys only within ShopBuyRadius (90) of ShopPos; mirror\n\t-- that here so a BUY button on a job site never looks live then gets\n\t-- rejected. nearShop is in the signature: the 5s state broadcast\n\t-- (or reopening SHOP) refreshes the buttons once you walk in.\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tlocal dz = root.Position.Z - state.shopPos.z\n\t\t\tlocal dy = root.Position.Y - 4 -- server ShopPos.Y\n\t\t\tnearShop = (dx * dx + dy * dy + dz * dz) <= 34 * 34\n\t\telseif not state.shopPos then\n\t\t\tnearShop = not atSite() -- old state: never lock the till\n",
+      "replace": "\t\t\tlocal dz = root.Position.Z - state.shopPos.z\n\t\t\tlocal dy = root.Position.Y - 4 -- server ShopPos.Y\n\t\t\tnearShop = (dx * dx + dy * dy + dz * dz) <= 90 * 90\n\t\telseif not state.shopPos then\n\t\t\tnearShop = not atSite() -- old state: never lock the till\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\t.. \":\" .. tostring(item.tierKey and state.tiers[item.tierKey]))\n\tend\n\tlocal sig = table.concat(parts, \"|\")\n\tif sig == shopSignature then return end\n\tshopSignature = sig\n\tclearList(shopList)\n\t-- Hub-only shop: on site the panel is a catalogue, not a till.\n\tshopHint.Text = atSite()\n",
+      "replace": "\t\t\t.. \":\" .. tostring(item.tierKey and state.tiers[item.tierKey]))\n\tend\n\tlocal sig = table.concat(parts, \"|\") .. tostring(gotFirstState)\n\tif sig == shopSignature then return end\n\tshopSignature = sig\n\tclearList(shopList)\n\tif not gotFirstState then\n\t\tlocal l = label(shopList, \"Waiting for server... (asking again automatically)\",\n\t\t\tUDim2.fromOffset(540, 44), nil, 16, COL.muted)\n\t\tl.LayoutOrder = 1\n\t\treturn\n\tend\n\t-- Hub-only shop: on site the panel is a catalogue, not a till.\n\tshopHint.Text = atSite()\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tlocal owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true\n\t\tlocal tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil\n\t\tlocal maxed = (item.kind == \"tier\" and price == nil and tier ~= nil and tier >= MAX_TIER)\n\t\tlocal afford = price == nil or (state.coins or 0) >= price\n\t\tlocal shopHere = nearShop and not atSite()\n",
+      "replace": "\t\tlocal owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true\n\t\tlocal tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil\n\t\tlocal maxed = (item.kind == \"tier\" and price == nil) -- server sends no next-tier price at cap\n\t\tlocal afford = price == nil or (state.coins or 0) >= price\n\t\tlocal shopHere = nearShop and not atSite()\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tif item.kind == \"tier\" then\n\t\t\tlocal pips = \"\"\n\t\t\tfor t = 1, MAX_TIER do\n\t\t\t\tpips = pips .. (t <= tier and \"\u25cf\" or \"\u25cb\")\n\t\t\tend\n",
+      "replace": "\t\tif item.kind == \"tier\" then\n\t\t\tlocal pips = \"\"\n\t\t\tfor t = 1, (item.maxTier or MAX_TIER) do\n\t\t\t\tpips = pips .. (t <= tier and \"\u25cf\" or \"\u25cb\")\n\t\t\tend\n",
+      "count": 1
+     },
+     {
+      "find": "\tstate._topY = topY\n\ttopLeft.Position = UDim2.fromOffset(14, topY)\n\tlocal stackY = portrait and 96 or 0 -- objective below coins/JOBS row\n\tobjective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)\n\t-- Declutter: whole centre stack rides topY so small viewports\n\t-- (topY grows as scale shrinks) never overlap objective/env/\n\t-- location/coop pills into one unreadable pile.\n\tif settings.R8 and settings.R8.pill then\n\t\tsettings.R8.pill.Position = UDim2.new(0.5, -180, 0, topY + 68 + stackY)\n\tend\n\tif V6.locationBanner then\n\t\tV6.locationBanner.Position = UDim2.new(0.5, -220, 0, topY + 108 + stackY)\n\tend\n\tif state._coopUI and state._coopUI.pill then\n\t\tstate._coopUI.pill.Position = UDim2.new(0.5, -160, 0, topY + 174 + stackY)\n\t\tstate._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218 + stackY)\n\tend\n\tjobsBtn.Position = UDim2.new(1, -424, 0, topY)\n",
+      "replace": "\tstate._topY = topY\n\ttopLeft.Position = UDim2.fromOffset(14, topY)\n\t-- CREW-B portrait stack: coins panel is 134 tall, so stackY=96\n\t-- laid the objective pill over its NEXT-goal row. 146 clears it;\n\t-- env/location/coop centre pieces move to the portrait bottom\n\t-- stack / below the minimap instead of piling onto the\n\t-- objective card + minimap (geometry-audited 390x844/360x800).\n\tlocal stackY = portrait and 146 or 0 -- objective below coins/JOBS row\n\tobjective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)\n\t-- Declutter: whole centre stack rides topY so small viewports\n\t-- (topY grows as scale shrinks) never overlap objective/env/\n\t-- location/coop pills into one unreadable pile.\n\tif settings.R8 and settings.R8.pill then\n\t\t-- landscape env pill sits left of centre: centred, it ran\n\t\t-- under the CO-OP button at 1280 design width (now that the\n\t\t-- env merge fix makes it actually appear)\n\t\tsettings.R8.pill.Position = portrait\n\t\t\tand UDim2.new(0.5, -180, 1, -436) -- above tutorial card\n\t\t\tor UDim2.new(0.5, -360, 0, topY + 68)\n\tend\n\tif settings.R8 and settings.R8.btn then\n\t\t-- TROPHIES was at right-214/top132: the WorkerE objective\n\t\t-- card (right-328..-20, top140) covered ~90% of it and ate\n\t\t-- its clicks. It joins the CO-OP/PRESTIGE column landscape,\n\t\t-- and sits under the minimap portrait.\n\t\tsettings.R8.btn.Position = portrait\n\t\t\tand UDim2.fromOffset(80, topY + 398)\n\t\t\tor UDim2.new(1, -596, 0, topY + 172)\n\tend\n\tif V6.locationBanner then\n\t\tV6.locationBanner.Position = portrait\n\t\t\tand UDim2.new(0.5, -220, 1, -510) -- above env pill/tutorial\n\t\t\t-- landscape: below env/coop pills, clear of the\n\t\t\t-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top\n\t\t\t-- of prestige for its whole 2.6s at 1280 design)\n\t\t\tor UDim2.new(0.5, -220, 0, topY + 220)\n\tend\n\tif state._coopUI and state._coopUI.pill then\n\t\tif portrait then\n\t\t\t-- crew pill/popup in the free right column below the\n\t\t\t-- job card (centred, both ran under it)\n\t\t\tstate._coopUI.pill.Position = UDim2.fromOffset(350, topY + 649)\n\t\t\tstate._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 699)\n\t\t\t-- picker panel: left column under minimap (its close X\n\t\t\t-- was under the objective card at right-362)\n\t\t\tstate._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)\n\t\telse\n\t\t\t-- left of centre, clear of TROPHIES at 1280 design\n\t\t\tstate._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)\n\t\t\tstate._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)\n\t\t\tstate._coopUI.panel.Position = UDim2.new(1, -702, 0, topY + 220)\n\t\tend\n\tend\n\tjobsBtn.Position = UDim2.new(1, -424, 0, topY)\n",
+      "count": 1
+     },
+     {
+      "find": "\t-- owns the right column below the button row.\n\tif portrait then\n\t\tstate._coopBtn.Position = UDim2.fromOffset(14, 540) -- below rail (ends 526)\n\t\tstate._prestigeBtn.Position = UDim2.fromOffset(14, 592)\n\telse\n\t\tstate._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)\n\t\tstate._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)\n\tend\n\tbanner.Position = UDim2.new(0.5, -260, 0, topY + 104 + stackY)\n\t-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle\n\t-- bar instead of overlapping it on a 700-unit-wide design space.\n",
+      "replace": "\t-- owns the right column below the button row.\n\tif portrait then\n\t\t-- below the rail, which now rides topY (ends topY+470)\n\t\tstate._coopBtn.Position = UDim2.fromOffset(14, topY + 482)\n\t\tstate._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)\n\telse\n\t\tstate._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)\n\t\tstate._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)\n\tend\n\tbanner.Position = portrait\n\t\tand UDim2.new(0.5, -260, 1, -510)\n\t\tor UDim2.new(0.5, -260, 0, topY + 220)\n\t-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle\n\t-- bar instead of overlapping it on a 700-unit-wide design space.\n",
+      "count": 1
+     },
+     {
+      "find": "\tringStroke.Color = ringColor\n\tdot.BackgroundColor3 = ringColor\n\tcrosshair.Visible = openPanel == nil\n\t\tand not (state.truck and state.truck.driving)\n",
+      "replace": "\tringStroke.Color = ringColor\n\tdot.BackgroundColor3 = ringColor\n\t-- tank tick-ring: lit ticks = tank fraction, colour by urgency\n\tif state._tankTicks then\n\t\tlocal frac = (state.tankMax or 0) > 0\n\t\t\tand clamp((state.tank or 0) / state.tankMax, 0, 1) or 0\n\t\tlocal lit = math.floor(frac * 12 + 0.5)\n\t\tlocal tickColor = frac <= 0.2 and COL.red\n\t\t\tor (frac < 0.4 and COL.amber or COL.cyan)\n\t\tfor i, tick in ipairs(state._tankTicks) do\n\t\t\ttick.BackgroundColor3 = tickColor\n\t\t\ttick.BackgroundTransparency = i <= lit and 0.1 or 0.85\n\t\tend\n\tend\n\tcrosshair.Visible = openPanel == nil\n\t\tand not (state.truck and state.truck.driving)\n",
+      "count": 1
+     },
+     {
+      "find": "do\n\tsettings.R8 = { baseText = {}, sig = \"\", drops = {}, envText = \"\" }\n\tsettings.R8.btn = button(root, \"TROPHIES\", UDim2.fromOffset(110, 44), UDim2.new(1, -214, 0, 132),\n\t\tColor3.fromRGB(96, 76, 36), 15)\n\tsettings.R8.btn.Name = \"TrophiesBtn\"\n",
+      "replace": "do\n\tsettings.R8 = { baseText = {}, sig = \"\", drops = {}, envText = \"\" }\n\t-- CREW-B: not right-214/top132 (objective card covered it);\n\t-- updateScale owns this position after resizes, seed it here\n\t-- because updateScale early-outs on an unchanged viewport.\n\tsettings.R8.btn = button(root, \"TROPHIES\", UDim2.fromOffset(110, 44),\n\t\tstate._portrait and UDim2.fromOffset(80, (state._topY or 111) + 398)\n\t\t\tor UDim2.new(1, -596, 0, (state._topY or 64) + 172),\n\t\tColor3.fromRGB(96, 76, 36), 15)\n\tsettings.R8.btn.Name = \"TrophiesBtn\"\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tlocal ev = workerRemote()\n\t\t\tif ev then ev:FireServer(\"assign\", row.workerId, newRole) end\n\t\t\tobjSub.Text = row.name .. \" \\u{2192} \" .. newRole .. \" (best role earns +25%)\"\n\t\t\treturn\n",
+      "replace": "\t\t\tlocal ev = workerRemote()\n\t\t\tif ev then ev:FireServer(\"assign\", row.workerId, newRole) end\n\t\t\t-- CREW-B: advance the row itself, or every ASSIGN click\n\t\t\t-- recomputed the same \"next\" role from the stale row and\n\t\t\t-- the card kept showing the old role.\n\t\t\trow.role = newRole\n\t\t\tobjSub.Text = row.name .. \" \\u{2192} \" .. newRole .. \" (best role earns +25%)\"\n\t\t\treturn\n",
+      "count": 1
+     },
+     {
+      "find": "\tlocal rowPool, emptyRow, emptyLabel = {}, nil, nil\n\tlocal rebuildList\n\tlocal function makeSlot(i)\n\t\tlocal r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,\n",
+      "replace": "\tlocal rowPool, emptyRow, emptyLabel = {}, nil, nil\n\tlocal rebuildList\n\t-- CREW-B: panel used to rebuild only on a ~6s tick, so after\n\t-- HIRE/FIRE/ASSIGN (or first state landing) it kept showing the\n\t-- stale row -- HIRE again on a hired worker, \"Waiting for\n\t-- server\u2026\" over a loaded roster. Signature-guard instead:\n\t-- rebuild the moment the inputs the rows read actually change.\n\tlocal lastPanelSig = nil\n\tlocal function panelSig()\n\t\tlocal parts = { curTab, search.Text or \"\",\n\t\t\ttostring(state.coins), tostring(state.level),\n\t\t\ttostring(state.xp), tostring(state.jobsDone) }\n\t\tif type(state.workerDefs) == \"table\" then\n\t\t\tfor _, def in ipairs(state.workerDefs) do\n\t\t\t\tlocal w = state.workers and state.workers[def.id]\n\t\t\t\tparts[#parts + 1] = def.id .. \":\"\n\t\t\t\t\t.. tostring(type(w) == \"table\" and w.hired)\n\t\t\t\t\t.. \":\" .. tostring(type(w) == \"table\" and w.role)\n\t\t\tend\n\t\telse\n\t\t\tparts[#parts + 1] = \"nodefs\"\n\t\tend\n\t\tif type(state.contract) == \"table\" then\n\t\t\tparts[#parts + 1] = \"c:\" .. tostring(state.contract.done)\n\t\tend\n\t\tif type(state.weekly) == \"table\" then\n\t\t\tparts[#parts + 1] = \"w:\" .. tostring(state.weekly.prog)\n\t\t\t\t.. \":\" .. tostring(state.weekly.done)\n\t\tend\n\t\treturn table.concat(parts, \"|\")\n\tend\n\tlocal function makeSlot(i)\n\t\tlocal r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,\n",
+      "count": 1
+     },
+     {
+      "find": "\tend\n\trebuildList = function()\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
+      "replace": "\tend\n\trebuildList = function()\n\t\tlastPanelSig = panelSig()\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tend\n\t\t\temptyRow.Visible = true\n\t\t\temptyLabel.Text = #rows == 0 and \"Waiting for server\u2026\" or \"No matches \u2014 clear the search.\"\n\t\telseif emptyRow then\n\t\t\temptyRow.Visible = false\n",
+      "replace": "\t\t\tend\n\t\t\temptyRow.Visible = true\n\t\t\t-- CREW-B: distinguish \"defs not landed yet\" from a\n\t\t\t-- genuinely empty roster / a search with no hits.\n\t\t\temptyLabel.Text = #rows > 0 and \"No matches \u2014 clear the search.\"\n\t\t\t\tor (curTab == CFG.tab1 and type(state.workerDefs) == \"table\"\n\t\t\t\t\tand \"No crew for hire yet \u2014 check back after your first jobs.\"\n\t\t\t\t\tor \"Waiting for server\u2026\")\n\t\telseif emptyRow then\n\t\t\temptyRow.Visible = false\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tif state.job then\n\t\t\tlocal pct = tonumber(state.job.pct) or 0\n\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.0f%% clean \u2014 collect your pay\", pct), 1\n",
+      "replace": "\t\tif state.job then\n\t\t\tlocal pct = tonumber(state.job.pct) or 0\n\t\t\t-- same fallback as the FINISH button (was 90 here, so the\n\t\t\t-- card could say \"finish at 90%\" after FINISH unlocked)\n\t\t\tlocal finish = finishPctOf(state.job)\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.0f%% clean \u2014 collect your pay\", pct), 1\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tif tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh\n\t\tfitScale()\n\t\t-- DEEP4 portrait: objective card drops below the restacked\n\t\t-- coins/JOBS/objective-pill rows instead of overlapping them.\n\t\tdo\n\t\t\tlocal cam = workspace.CurrentCamera\n\t\t\tlocal vp = cam and cam.ViewportSize\n\t\t\tlocal portrait = vp and vp.X < 760 and vp.Y > vp.X\n\t\t\tobjCard.Position = UDim2.new(1, -328, 0, portrait and 276 or CFG.objY) -- right inset 20\n\t\tend\n\t\tlocal char = plr.Character\n",
+      "replace": "\t\tif tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh\n\t\tfitScale()\n\t\t-- CREW-B geometry (audited 3440x1440/1280x720/844x390/\n\t\t-- 390x844): rail+minimap were pinned at y=196 and the\n\t\t-- objective card at y=140/276, but the main HUD top row\n\t\t-- rides topY=max(64,62/scale) -- on phones topY~111-119,\n\t\t-- so the coins panel (134 tall) covered the rail/minimap\n\t\t-- top by ~50 design units and TAKE A JOB covered the\n\t\t-- objective card top. Everything now derives from topY:\n\t\t-- rail/minimap below coins (topY+140), objective card\n\t\t-- below the button row landscape (topY+76; desktop 140,\n\t\t-- unchanged) and below the portrait objective pill\n\t\t-- (topY+218). Portrait minimap drops below the pill too.\n\t\tdo\n\t\t\tlocal cam = workspace.CurrentCamera\n\t\t\tlocal vp = cam and cam.ViewportSize\n\t\t\tlocal portrait = vp and vp.X < 760 and vp.Y > vp.X\n\t\t\tlocal ty = state._topY or 64\n\t\t\tobjCard.Position = UDim2.new(1, -328, 0,\n\t\t\t\tportrait and (ty + 218) or (ty + 76)) -- right inset 20\n\t\t\trail.Position = UDim2.fromOffset(10, ty + 140)\n\t\t\tmapCard.Position = UDim2.fromOffset(82,\n\t\t\t\tportrait and (ty + 218) or (ty + 140))\n\t\tend\n\t\tlocal char = plr.Character\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t-- hub keeps the old 14-stud arrival radius\n\t\tif hrp and tgt then\n\t\t\tlocal dist = (tgt - hrp.Position).Magnitude\n\t\t\tobjDist.Text = dist > (atSite() and 4 or 14)\n\t\t\t\tand (math.floor(dist) .. \"m \u25b8\") or \"HERE \u2713\"\n",
+      "replace": "\t\t-- hub keeps the old 14-stud arrival radius\n\t\tif hrp and tgt then\n\t\t\t-- XZ only, like the trail/minimap: tgt.y is fixed at 4,\n\t\t\t-- so on a scaffold deck/roof the vertical gap alone read\n\t\t\t-- \"11m\" and HERE never fired standing on the dirt.\n\t\t\tlocal dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2\n\t\t\t\t+ (tgt.Z - hrp.Position.Z) ^ 2)\n\t\t\tobjDist.Text = dist > (atSite() and 4 or 14)\n\t\t\t\tand (math.floor(dist) .. \"m \u25b8\") or \"HERE \u2713\"\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tend\n\t\tif tickN % 60 == 0 then syncHelpers() end\n\t\tif panel.Visible and tickN % 60 == 0 then rebuildList() end\n\tend\n\tif RunService.Heartbeat then\n",
+      "replace": "\t\tend\n\t\tif tickN % 60 == 0 then syncHelpers() end\n\t\tif panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end\n\tend\n\tif RunService.Heartbeat then\n",
       "count": 1
      }
     ]
    }
   },
-  "Pizza": {},
-  "Trash": {},
+  "Pizza": {
+   "client": {
+    "baseHash": "c79e16358244c9ac603e7e026b705661ee59906964123ecb819b10333241280e",
+    "targetHash": "d4130d68abd3934c82452062cb078af0cc103cf60775d339d8b6386cbd28c122",
+    "baseBytes": 163366,
+    "targetBytes": 163819,
+    "ops": [
+     {
+      "find": "\telseif st.pass and #st.pass > 0 then\n\t\tbanner.Text = \"Next: BOX IT, then SERVE at the pass (right panel).\"\n\telseif st.prep and st.prep.stage == \"ovenReady\" then\n\t\tbanner.Text = \"Next: SLIDE INTO OVEN, then start the next pizza.\"\n",
+      "replace": "\telseif st.pass and #st.pass > 0 then\n\t\tbanner.Text = \"Next: BOX IT, then SERVE at the pass (right panel).\"\n\telseif (function() for slot = 1, 2 do local o = st.oven and st.oven[slot]\n\t\tif o and (o.bakeFrac or 0) >= (o.goldenLo or 0.94) then return true end end return false end)() then\n\t\t-- Crew D: golden/burning oven outranks prep, matching the chevron\n\t\t-- trail priority (pass > golden oven > prep); banner used to say\n\t\t-- TOSS while arrows pointed at the oven and the pizza burned.\n\t\tbanner.Text = \"Next: pull the oven pizza at GOLDEN, box it, serve it.\"\n\telseif st.prep and st.prep.stage == \"ovenReady\" then\n\t\tbanner.Text = \"Next: SLIDE INTO OVEN, then start the next pizza.\"\n",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "Trash": {
+   "client": {
+    "baseHash": "c8399157f2e4b4ae777fadd9d18146e72668cb4f5426abdc6f2294ad9874b05b",
+    "targetHash": "cf61220a48a0511994cfab5dc3864c7f15567bfb844e97f43b9d042fc5f4eadd",
+    "baseBytes": 154585,
+    "targetBytes": 154649,
+    "ops": [
+     {
+      "find": "glossify(jobHud, 0.92)\nlocal jobTitle = label(jobHud, \"At the depot\", 272, 30, 14, 6, 19, Color3.fromRGB(240, 220, 170))\nlocal jobPct = label(jobHud, \"Pick a route from JOBS\", 272, 42, 14, 34, 15)\njobPct.Name = \"Objective\" -- workb: tutorial card mirrors this\njobPct.TextWrapped = true; jobPct.TextYAlignment = Enum.TextYAlignment.Top\n",
+      "replace": "glossify(jobHud, 0.92)\nlocal jobTitle = label(jobHud, \"At the depot\", 272, 30, 14, 6, 19, Color3.fromRGB(240, 220, 170))\nlocal jobPct = label(jobHud, \"Pick a route in TAKE A JOB\", 272, 42, 14, 34, 15) -- Crew D: button is TAKE A JOB, no JOBS tab exists\njobPct.Name = \"Objective\" -- workb: tutorial card mirrors this\njobPct.TextWrapped = true; jobPct.TextYAlignment = Enum.TextYAlignment.Top\n",
+      "count": 1
+     },
+     {
+      "find": "\telse\n\t\tjobTitle.Text = \"City Cleanup Depot\"\n\t\tjobPct.Text = \"Pick a route from JOBS\"\n\t\tpctFill.Size = UDim2.fromOffset(0, 16)\n\t\tjobCounts.Text = \"CLICK trash to grab it, CLICK its\\nbin to sort: R-triangle RECYCLE,\\nT-square TRASH, C-leaf COMPOST,\\n!-diamond HAZARD (shape + letter).\"\n\t\tjobAcc.Text = \"Wrong bin = clang + accuracy loss.\"\n\t\tif s.jobs then for _, j in ipairs(s.jobs) do\n\t\t\tif j.savedPct and j.savedPct > 0 then\n\t\t\t\tjobAcc.Text = string.format(\"Saved route waiting: %s at %.1f%% - RESUME from JOBS.\", j.title, j.savedPct)\n\t\t\t\tbreak\n\t\t\tend\n",
+      "replace": "\telse\n\t\tjobTitle.Text = \"City Cleanup Depot\"\n\t\tjobPct.Text = \"Pick a route in TAKE A JOB\"\n\t\tpctFill.Size = UDim2.fromOffset(0, 16)\n\t\tjobCounts.Text = \"CLICK trash to grab it, CLICK its\\nbin to sort: R-triangle RECYCLE,\\nT-square TRASH, C-leaf COMPOST,\\n!-diamond HAZARD (shape + letter).\"\n\t\tjobAcc.Text = \"Wrong bin = clang + accuracy loss.\"\n\t\tif s.jobs then for _, j in ipairs(s.jobs) do\n\t\t\tif j.savedPct and j.savedPct > 0 then\n\t\t\t\tjobAcc.Text = string.format(\"Saved route waiting: %s at %.1f%% - RESUME in TAKE A JOB.\", j.title, j.savedPct)\n\t\t\t\tbreak\n\t\t\tend\n",
+      "count": 1
+     }
+    ]
+   }
+  },
   "SoapTycoon": {},
-  "Painting": {},
-  "Snow": {},
+  "Painting": {
+   "server": {
+    "baseHash": "b6bbaded8319970b4827695ed66088da26b65900dd1ea8735a1074d20157b9a1",
+    "targetHash": "a8a7578e725d591da0c62642372714ad38ddf53c671c98b6df2094da94868ef2",
+    "baseBytes": 451806,
+    "targetBytes": 451945,
+    "ops": [
+     {
+      "find": "\tSaveSurfaceVersion = 2, -- round 2: window-trim surfaces added; old saves discarded safely\n\tProgressSaveMinInterval = 8,\n\tShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 34, -- hub compact: shop moved in close\n\tTapeBonusMult = 1.08,       -- taped before half painted: +8% pay\n\tSloppyTipLossEach = 0.004,  -- each sloppy/drip mark: -0.4% tip, capped\n",
+      "replace": "\tSaveSurfaceVersion = 2, -- round 2: window-trim surfaces added; old saves discarded safely\n\tProgressSaveMinInterval = 8,\n\tShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 70, -- Crew D: spawn (0,64) is 65 studs out; 34 made the 300 starter-grant SHOP buy fail at spawn despite READY/next-buy HUD (sites teleport far, so 70 still blocks mid-job buys)\n\tTapeBonusMult = 1.08,       -- taped before half painted: +8% pay\n\tSloppyTipLossEach = 0.004,  -- each sloppy/drip mark: -0.4% tip, capped\n",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "Snow": {
+   "client": {
+    "baseHash": "d5740e02d73ab4864c290490811e114fca8874963b64375867ef9de05679e648",
+    "targetHash": "b7138303c3093650e8a45856654f07ed8f182f5e30347625a96e2e566f789e74",
+    "baseBytes": 216308,
+    "targetBytes": 216722,
+    "ops": [
+     {
+      "find": "\t\t\t\tstring.format(\"%.0f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n",
+      "replace": "\t\t\t\tstring.format(\"%.0f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\t-- Crew D: starter-buy step first, matching the top-centre card\n\t\t-- (SHOP Steel-Edge 60) -- this card used to say \"Take a job\"\n\t\t-- while the other objective said SHOP first.\n\t\tif (state.jobsDone or 0) == 0 and state.tiers\n\t\t\tand (state.tiers.shovel or 0) == 0 and (state.coins or 0) >= 60 then\n\t\t\treturn 1, 3, \"SHOP: Steel-Edge Shovel (60)\",\n\t\t\t\t\"Starter coins \u2014 then TAKE A JOB, QUICK driveway\", 0.08\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n",
+      "count": 1
+     }
+    ]
+   }
+  },
   "Leaf": {},
-  "Car": {},
-  "Mining": {},
-  "Fishing": {},
+  "Car": {
+   "client": {
+    "baseHash": "bb123ca730844b01049c908d76c1bcec55a3f4bd3e4085bf6851b65487dd9464",
+    "targetHash": "961bd92648444ab03fc628ac382dcc2816e924b25174bdcd5de8deed3d091f0a",
+    "baseBytes": 192953,
+    "targetBytes": 193036,
+    "ops": [
+     {
+      "find": "\t\troles = {\"Washer\", \"Polisher\", \"Interior Pro\", \"Finisher\"},\n\t\tobjStart = \"Pick a job in TAKE A JOB\",\n\t\tobjSub = \"QUICK one-car jobs first \u2014 follow the arrows\",\n\t\tobjWork = \"Detail\",\n\t\tcareerName = \"Detailing career\",\n",
+      "replace": "\t\troles = {\"Washer\", \"Polisher\", \"Interior Pro\", \"Finisher\"},\n\t\tobjStart = \"Pick a job in TAKE A JOB\",\n\t\tobjSub = \"QUICK one-car jobs first \u2014 TAKE A JOB (top-right)\", -- Crew D: hub has no trail target, so \"follow the arrows\" pointed at nothing\n\t\tobjWork = \"Detail\",\n\t\tcareerName = \"Detailing career\",\n",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "Mining": {
+   "client": {
+    "baseHash": "d8fcecd857a6b0d1e33d7bb6e4904ac864d7ee1535f3532ed19626fc167b4611",
+    "targetHash": "c5546c27e277d5b281f48095ea4821647015288ff49840a558629cd195096cc0",
+    "baseBytes": 143866,
+    "targetBytes": 144098,
+    "ops": [
+     {
+      "find": "\t\tmarkerLabel.Visible = markerLabel.Text ~= \"\"\n\t\tobjectiveRing.CFrame = CFrame.new(target.X, 0.35, target.Z) * CFrame.Angles(0, 0, math.rad(90))\n\t\tobjectiveRing.Transparency = dist > 6 and 0.25 or 0.65\n\telse\n\t\tmarkerLabel.Text = \"\"; markerLabel.Visible = false\n\tend\n\t-- warning banner pulse\n",
+      "replace": "\t\tmarkerLabel.Visible = markerLabel.Text ~= \"\"\n\t\tobjectiveRing.CFrame = CFrame.new(target.X, 0.35, target.Z) * CFrame.Angles(0, 0, math.rad(90))\n\t\t-- Crew D: no job = target collapses to the player, so the ring\n\t\t-- glowed underfoot at spawn/hub pointing at nothing. Hide it\n\t\t-- until a contract gives it a real target.\n\t\tobjectiveRing.Transparency = (state.job and (dist > 6 and 0.25 or 0.65)) or 1\n\telse\n\t\tmarkerLabel.Text = \"\"; markerLabel.Visible = false\n\t\tobjectiveRing.Transparency = 1\n\tend\n\t-- warning banner pulse\n",
+      "count": 1
+     }
+    ]
+   }
+  },
+  "Fishing": {
+   "server": {
+    "baseHash": "63bc2e4750578b1d76b9eb0d1b2de72e43ddbe58ac0247425dcc966e09e08f0f",
+    "targetHash": "4474d2e49500a77512f4ea1912263d25c0f813760c8fd4378c873d8edf4f3914",
+    "baseBytes": 385873,
+    "targetBytes": 386113,
+    "ops": [
+     {
+      "find": "\tlocal upgradeSum = d.upgrades.rod + d.upgrades.basket + d.upgrades.luck + d.upgrades.speed + d.upgrades.value\n\tif d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then\n\t\treturn \"Open SHOP (right) - buy Fishing Rod Lv1 for 35 coins\", Vector3.new(24, 2, -18)\n\tend\n\tif d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short\n",
+      "replace": "\tlocal upgradeSum = d.upgrades.rod + d.upgrades.basket + d.upgrades.luck + d.upgrades.speed + d.upgrades.value\n\tif d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then\n\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\") -- Crew D: shop is a panel (buy has no distance gate); trail to the bait-shop building sent players walking for a UI click (logging parity)\n\t\treturn \"Open SHOP (right) - buy Fishing Rod Lv1 for 35 coins\", root and root.Position or SPAWN_POS\n\tend\n\tif d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short\n",
+      "count": 1
+     }
+    ]
+   }
+  },
   "Logging": {}
  },
- "version": "v2027-01-02.0035 UTC",
- "generated": "v2027-01-02.0035 UTC"
+ "version": "v2027-01-02.0043 UTC",
+ "generated": "v2027-01-02.0043 UTC"
 }

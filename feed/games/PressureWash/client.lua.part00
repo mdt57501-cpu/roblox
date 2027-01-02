@@ -68,13 +68,13 @@ local NOZZLES = {
 }
 
 local SHOP_ITEMS = {
-	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
+	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     maxTier = 3,     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
 	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
-	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", effect = "More PSI: every nozzle cleans faster." },
-	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     effect = "Carry more water between hydrant refills." },
+	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", maxTier = 4, effect = "More PSI: every nozzle cleans faster." },
+	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     maxTier = 4,     effect = "Carry more water between hydrant refills." },
 	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
 }
 
@@ -1385,6 +1385,31 @@ local dot = make("Frame", {
 	BorderSizePixel = 0,
 }, crosshair)
 corner(dot, 999)
+-- CREW-B unique detail: tank tick-ring around the crosshair. Twelve
+-- little pressure ticks orbit the aim ring and light up by tank
+-- fraction (cyan -> amber -> red), so "how much water is left" is
+-- readable at the exact point your eyes already are while spraying,
+-- not only in the bottom-left tank panel. Scale-positioned, so the
+-- ring breathing open while spraying carries the ticks with it.
+do
+	state._tankTicks = {}
+	for i = 1, 12 do
+		local a = (i - 1) / 12 * math.pi * 2 - math.pi / 2
+		local tick = make("Frame", {
+			Name = "TankTick" .. i,
+			BackgroundColor3 = COL.cyan,
+			BackgroundTransparency = 0.15,
+			Size = UDim2.fromOffset(3, 7),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5 + math.cos(a) * 0.72,
+				0.5 + math.sin(a) * 0.72),
+			Rotation = math.deg(a) + 90,
+			BorderSizePixel = 0,
+		}, crosshair)
+		corner(tick, 2)
+		state._tankTicks[i] = tick
+	end
+end
 
 -- Toasts + popups ------------------------------------------------------
 local toastHolder = make("Frame", {
@@ -1868,6 +1893,16 @@ local function bindRemotes(folder)
 	if type(incoming.season) == "table" then state.season = incoming.season end -- round 7 seasonal table
 		if type(incoming.career) == "table" then state.career = incoming.career end
 		if type(incoming.coop) == "table" then state.coop = incoming.coop end
+		-- CREW-B: these rode every full StateUpdate but were never merged,
+		-- so WORKERS sat on "Waiting for server..." forever (crewRows saw
+		-- workerDefs=nil), Crew Fund level read 0, and the trophy hall /
+		-- env pill / drizzle never saw their data. Merge them all.
+		if type(incoming.workers) == "table" then state.workers = incoming.workers end
+		if type(incoming.workerDefs) == "table" then state.workerDefs = incoming.workerDefs end
+		if tonumber(incoming.fundLevel) ~= nil then state.fundLevel = incoming.fundLevel end
+		if type(incoming.trophies) == "table" then state.trophies = incoming.trophies end
+		if type(incoming.env) == "table" then state.env = incoming.env end
+		if type(incoming.bigSites) == "table" then state.bigSites = incoming.bigSites end
 		if type(incoming.settings) == "table" and not settings.R3.settingsDirty then
 			local sv = incoming.settings
 			if tonumber(sv.volume) ~= nil then settings.volume = clamp(sv.volume, 0, 1) end
@@ -1917,54 +1952,4 @@ local function bindRemotes(folder)
 			end, { COL.cyan, COL.gold, COL.green, COL.teal })
 		end
 		if hadJob and state.job == nil and not atHub() then
-			-- Job cleared while still on site = finished there.
-			-- Cleared by returning to the hub is a pause, not a finish.
-			tutorialJobFinished = true
-		end
-		-- Arrival banner only on a real flip between two known
-		-- places -- first state (spawn/resume) stays quiet.
-		if prevLocation ~= nil and state.location ~= nil
-			and prevLocation ~= state.location then
-			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
-			if atSite() then
-				local name = state.job and state.job.name
-				if not name and type(state.site) == "table" then
-					for _, j in ipairs(state.jobs or {}) do
-						if tostring(j.id) == tostring(state.site.jobId) then
-							name = j.name break
-						end
-					end
-				end
-				name = tostring(name or "your job"):gsub(" %- .*$", "")
-				V6.showLocationBanner("Arriving at " .. name .. " -- your site",
-					"Your private job site. Progress saves if you head back.",
-					COL.gold)
-				closePanels()
-			else
-				V6.showLocationBanner("Back at the hub",
-					"Tap TAKE A JOB for work; SHOP for gear. Your progress is saved.",
-					COL.cyan)
-				closePanels()
-			end
-		end
-		refreshHUD()
-		rebuildJobs()
-		rebuildShop()
-	end))
-
-	track(connect(remotes.Toast, "OnClientEvent", function(msg)
-		if settings._boundFolder ~= folder then return end
-		if msg ~= nil then showToast(tostring(msg)) end
-	end))
-
-	track(connect(remotes.SprayFX, "OnClientEvent", function(otherPlayer, hitPos, nozzleId)
-		if settings._boundFolder ~= folder then return end
-		onOtherSpray(otherPlayer, hitPos, nozzleId)
-	end))
-	print("[Muse PW] client bound Remotes score=" .. settings._boundScore
-		.. " requestState=" .. tostring(remotes.RequestState ~= nil))
-	return true
-end
-
--- Rebind if a strictly better Remotes folder exists (canonical
--- folde
+			-- Job cleared while st

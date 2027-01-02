@@ -68,13 +68,13 @@ local NOZZLES = {
 }
 
 local SHOP_ITEMS = {
-	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
+	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     maxTier = 3,     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
 	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
-	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", effect = "More PSI: every nozzle cleans faster." },
-	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     effect = "Carry more water between hydrant refills." },
+	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", maxTier = 4, effect = "More PSI: every nozzle cleans faster." },
+	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     maxTier = 4,     effect = "Carry more water between hydrant refills." },
 	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
 }
 
@@ -1385,6 +1385,31 @@ local dot = make("Frame", {
 	BorderSizePixel = 0,
 }, crosshair)
 corner(dot, 999)
+-- CREW-B unique detail: tank tick-ring around the crosshair. Twelve
+-- little pressure ticks orbit the aim ring and light up by tank
+-- fraction (cyan -> amber -> red), so "how much water is left" is
+-- readable at the exact point your eyes already are while spraying,
+-- not only in the bottom-left tank panel. Scale-positioned, so the
+-- ring breathing open while spraying carries the ticks with it.
+do
+	state._tankTicks = {}
+	for i = 1, 12 do
+		local a = (i - 1) / 12 * math.pi * 2 - math.pi / 2
+		local tick = make("Frame", {
+			Name = "TankTick" .. i,
+			BackgroundColor3 = COL.cyan,
+			BackgroundTransparency = 0.15,
+			Size = UDim2.fromOffset(3, 7),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5 + math.cos(a) * 0.72,
+				0.5 + math.sin(a) * 0.72),
+			Rotation = math.deg(a) + 90,
+			BorderSizePixel = 0,
+		}, crosshair)
+		corner(tick, 2)
+		state._tankTicks[i] = tick
+	end
+end
 
 -- Toasts + popups ------------------------------------------------------
 local toastHolder = make("Frame", {
@@ -1868,6 +1893,16 @@ local function bindRemotes(folder)
 	if type(incoming.season) == "table" then state.season = incoming.season end -- round 7 seasonal table
 		if type(incoming.career) == "table" then state.career = incoming.career end
 		if type(incoming.coop) == "table" then state.coop = incoming.coop end
+		-- CREW-B: these rode every full StateUpdate but were never merged,
+		-- so WORKERS sat on "Waiting for server..." forever (crewRows saw
+		-- workerDefs=nil), Crew Fund level read 0, and the trophy hall /
+		-- env pill / drizzle never saw their data. Merge them all.
+		if type(incoming.workers) == "table" then state.workers = incoming.workers end
+		if type(incoming.workerDefs) == "table" then state.workerDefs = incoming.workerDefs end
+		if tonumber(incoming.fundLevel) ~= nil then state.fundLevel = incoming.fundLevel end
+		if type(incoming.trophies) == "table" then state.trophies = incoming.trophies end
+		if type(incoming.env) == "table" then state.env = incoming.env end
+		if type(incoming.bigSites) == "table" then state.bigSites = incoming.bigSites end
 		if type(incoming.settings) == "table" and not settings.R3.settingsDirty then
 			local sv = incoming.settings
 			if tonumber(sv.volume) ~= nil then settings.volume = clamp(sv.volume, 0, 1) end
@@ -2146,7 +2181,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
@@ -2403,6 +2438,9 @@ local function refreshJobCardExtras(job)
 
 	local finishY = cursor + 6
 	finishBtn.Position = UDim2.fromOffset(12, finishY)
+	-- CREW-B: no grey FINISH button when there is no job -- it only
+	-- made the hub card taller (into the phone SPRAY button).
+	finishBtn.Visible = job ~= nil
 	-- Return-to-hub under FINISH, only while on a site (or location
 	-- unknown with a job -- never strand the player without it).
 	-- No job but still on site (just finished) keeps it too.
@@ -2410,11 +2448,14 @@ local function refreshJobCardExtras(job)
 	leaveBtn.Visible = showLeave
 	leaveBtn.Text = job and "Return to hub (progress saved)"
 		or "Return to hub"
+	local leaveY = job and (finishY + 50) or finishY
 	if showLeave then
-		leaveBtn.Position = UDim2.fromOffset(12, finishY + 50)
-		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 100)
-	else
+		leaveBtn.Position = UDim2.fromOffset(12, leaveY)
+		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, leaveY + 50)
+	elseif job then
 		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 54)
+	else
+		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 12)
 	end
 	return zones
 end
@@ -2438,7 +2479,12 @@ function refreshHUD()
 			end
 		end
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
-		if best then
+		if not gotFirstState then
+			-- prices have not landed yet: "all maxed" here was a lie
+			-- shown on every join until the first StateUpdate.
+			state._nextGoal.Text = "NEXT: connecting..."
+			setBar(state._nextGoalFill, 0)
+		elseif best then
 			state._nextGoal.Text = coins >= best
 				and ("NEXT: " .. bestName .. " " .. fmt(best) .. " -- READY in SHOP!")
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
@@ -2607,8 +2653,13 @@ function refreshHUD()
 			refreshJobCardExtras(job)
 		end
 		local designH = state._designH or 720
-		local minTop = state._portrait and (job and 368 or 420)
-			or (job and 232 or 284)
+		-- CREW-B: minTop rides topY (phone landscape topY~114 pushed
+		-- the objective card under TAKE A JOB; portrait stack grew).
+		-- Objective card: landscape topY+76 (compact 76 / full 128),
+		-- portrait topY+218; job card sits 12-16 below it.
+		local ty = state._topY or 64
+		local minTop = state._portrait and (ty + (job and 306 or 358))
+			or (ty + (job and 168 or 220))
 		local top = math.max(minTop, designH / 2 - 240)
 		top = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
@@ -2794,6 +2845,7 @@ function rebuildJobs()
 	end
 
 	local order = 0
+	local startHereShown = false
 	for _, section in ipairs(sections) do
 		if #section.jobs > 0 then
 			order = order + 1
@@ -2831,9 +2883,9 @@ function rebuildJobs()
 				row.LayoutOrder = order
 				row.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)
 					or ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)
-				local startHere = quick and not locked
+				local startHere = quick and not locked and not startHereShown
 					and (tonumber(state.jobsDone) or 0) == 0
-					and order == 2 -- first row under the QUICK header
+				if startHere then startHereShown = true end
 				local title = label(row, (startHere and "START HERE: " or "")
 					.. tostring(job.name or ("Job " .. tostring(job.id))),
 					UDim2.fromOffset(350, 30), UDim2.fromOffset(14, 4), 19,
@@ -2927,8 +2979,8 @@ function rebuildJobs()
 end
 
 function rebuildShop()
-	-- Server buys only within ShopBuyRadius (34) of ShopPos; mirror
-	-- that here so a BUY button at spawn never looks live then gets
+	-- Server buys only within ShopBuyRadius (90) of ShopPos; mirror
+	-- that here so a BUY button on a job site never looks live then gets
 	-- rejected. nearShop is in the signature: the 5s state broadcast
 	-- (or reopening SHOP) refreshes the buttons once you walk in.
 	local nearShop = false
@@ -2940,7 +2992,7 @@ function rebuildShop()
 			local dx = root.Position.X - state.shopPos.x
 			local dz = root.Position.Z - state.shopPos.z
 			local dy = root.Position.Y - 4 -- server ShopPos.Y
-			nearShop = (dx * dx + dy * dy + dz * dz) <= 34 * 34
+			nearShop = (dx * dx + dy * dy + dz * dz) <= 90 * 90
 		elseif not state.shopPos then
 			nearShop = not atSite() -- old state: never lock the till
 		end
@@ -2952,10 +3004,16 @@ function rebuildShop()
 			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
 			.. ":" .. tostring(item.tierKey and state.tiers[item.tierKey]))
 	end
-	local sig = table.concat(parts, "|")
+	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
 	if sig == shopSignature then return end
 	shopSignature = sig
 	clearList(shopList)
+	if not gotFirstState then
+		local l = label(shopList, "Waiting for server... (asking again automatically)",
+			UDim2.fromOffset(540, 44), nil, 16, COL.muted)
+		l.LayoutOrder = 1
+		return
+	end
 	-- Hub-only shop: on site the panel is a catalogue, not a till.
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
@@ -2968,7 +3026,7 @@ function rebuildShop()
 		local price = priceOf(item.id)
 		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
 		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
-		local maxed = (item.kind == "tier" and price == nil and tier ~= nil and tier >= MAX_TIER)
+		local maxed = (item.kind == "tier" and price == nil) -- server sends no next-tier price at cap
 		local afford = price == nil or (state.coins or 0) >= price
 		local shopHere = nearShop and not atSite()
 
@@ -2982,7 +3040,7 @@ function rebuildShop()
 		end
 		if item.kind == "tier" then
 			local pips = ""
-			for t = 1, MAX_TIER do
+			for t = 1, (item.maxTier or MAX_TIER) do
 				pips = pips .. (t <= tier and "●" or "○")
 			end
 			titleText = titleText .. "   " .. pips .. "  (tier " .. tier
@@ -5490,20 +5548,56 @@ local function updateScale()
 	local topY = math.max(64, 62 / s)
 	state._topY = topY
 	topLeft.Position = UDim2.fromOffset(14, topY)
-	local stackY = portrait and 96 or 0 -- objective below coins/JOBS row
+	-- CREW-B portrait stack: coins panel is 134 tall, so stackY=96
+	-- laid the objective pill over its NEXT-goal row. 146 clears it;
+	-- env/location/coop centre pieces move to the portrait bottom
+	-- stack / below the minimap instead of piling onto the
+	-- objective card + minimap (geometry-audited 390x844/360x800).
+	local stackY = portrait and 146 or 0 -- objective below coins/JOBS row
 	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
 	-- Declutter: whole centre stack rides topY so small viewports
 	-- (topY grows as scale shrinks) never overlap objective/env/
 	-- location/coop pills into one unreadable pile.
 	if settings.R8 and settings.R8.pill then
-		settings.R8.pill.Position = UDim2.new(0.5, -180, 0, topY + 68 + stackY)
+		-- landscape env pill sits left of centre: centred, it ran
+		-- under the CO-OP button at 1280 design width (now that the
+		-- env merge fix makes it actually appear)
+		settings.R8.pill.Position = portrait
+			and UDim2.new(0.5, -180, 1, -436) -- above tutorial card
+			or UDim2.new(0.5, -360, 0, topY + 68)
+	end
+	if settings.R8 and settings.R8.btn then
+		-- TROPHIES was at right-214/top132: the WorkerE objective
+		-- card (right-328..-20, top140) covered ~90% of it and ate
+		-- its clicks. It joins the CO-OP/PRESTIGE column landscape,
+		-- and sits under the minimap portrait.
+		settings.R8.btn.Position = portrait
+			and UDim2.fromOffset(80, topY + 398)
+			or UDim2.new(1, -596, 0, topY + 172)
 	end
 	if V6.locationBanner then
-		V6.locationBanner.Position = UDim2.new(0.5, -220, 0, topY + 108 + stackY)
+		V6.locationBanner.Position = portrait
+			and UDim2.new(0.5, -220, 1, -510) -- above env pill/tutorial
+			-- landscape: below env/coop pills, clear of the
+			-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top
+			-- of prestige for its whole 2.6s at 1280 design)
+			or UDim2.new(0.5, -220, 0, topY + 220)
 	end
 	if state._coopUI and state._coopUI.pill then
-		state._coopUI.pill.Position = UDim2.new(0.5, -160, 0, topY + 174 + stackY)
-		state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218 + stackY)
+		if portrait then
+			-- crew pill/popup in the free right column below the
+			-- job card (centred, both ran under it)
+			state._coopUI.pill.Position = UDim2.fromOffset(350, topY + 649)
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 699)
+			-- picker panel: left column under minimap (its close X
+			-- was under the objective card at right-362)
+			state._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)
+		else
+			-- left of centre, clear of TROPHIES at 1280 design
+			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
+			state._coopUI.panel.Position = UDim2.new(1, -702, 0, topY + 220)
+		end
 	end
 	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
 	shopBtn.Position = UDim2.new(1, -230, 0, topY)
@@ -5512,13 +5606,16 @@ local function updateScale()
 	-- minimap (portrait) -- never under the objective card, which
 	-- owns the right column below the button row.
 	if portrait then
-		state._coopBtn.Position = UDim2.fromOffset(14, 540) -- below rail (ends 526)
-		state._prestigeBtn.Position = UDim2.fromOffset(14, 592)
+		-- below the rail, which now rides topY (ends topY+470)
+		state._coopBtn.Position = UDim2.fromOffset(14, topY + 482)
+		state._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)
 	else
 		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
 		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
 	end
-	banner.Position = UDim2.new(0.5, -260, 0, topY + 104 + stackY)
+	banner.Position = portrait
+		and UDim2.new(0.5, -260, 1, -510)
+		or UDim2.new(0.5, -260, 0, topY + 220)
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
 	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
@@ -5580,6 +5677,18 @@ connect(RunService, "RenderStepped", function(dt)
 	local ringColor = tankEmpty and COL.red or (streakOn and COL.gold or (spraying and COL.water or COL.cyan))
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
+	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
+	if state._tankTicks then
+		local frac = (state.tankMax or 0) > 0
+			and clamp((state.tank or 0) / state.tankMax, 0, 1) or 0
+		local lit = math.floor(frac * 12 + 0.5)
+		local tickColor = frac <= 0.2 and COL.red
+			or (frac < 0.4 and COL.amber or COL.cyan)
+		for i, tick in ipairs(state._tankTicks) do
+			tick.BackgroundColor3 = tickColor
+			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
+		end
+	end
 	crosshair.Visible = openPanel == nil
 		and not (state.truck and state.truck.driving)
 
@@ -5829,7 +5938,12 @@ refreshTutorial()
 -- env pill naming season/clock/weather in text (never color-only).
 do
 	settings.R8 = { baseText = {}, sig = "", drops = {}, envText = "" }
-	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44), UDim2.new(1, -214, 0, 132),
+	-- CREW-B: not right-214/top132 (objective card covered it);
+	-- updateScale owns this position after resizes, seed it here
+	-- because updateScale early-outs on an unchanged viewport.
+	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44),
+		state._portrait and UDim2.fromOffset(80, (state._topY or 111) + 398)
+			or UDim2.new(1, -596, 0, (state._topY or 64) + 172),
 		Color3.fromRGB(96, 76, 36), 15)
 	settings.R8.btn.Name = "TrophiesBtn"
 	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
@@ -7195,6 +7309,10 @@ settings.TRAIL.start()
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
 			local ev = workerRemote()
 			if ev then ev:FireServer("assign", row.workerId, newRole) end
+			-- CREW-B: advance the row itself, or every ASSIGN click
+			-- recomputed the same "next" role from the stale row and
+			-- the card kept showing the old role.
+			row.role = newRole
 			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
 			return
 		end
@@ -7213,6 +7331,35 @@ settings.TRAIL.start()
 	-- spawn new buttons -- perf + click-sweep safety)
 	local rowPool, emptyRow, emptyLabel = {}, nil, nil
 	local rebuildList
+	-- CREW-B: panel used to rebuild only on a ~6s tick, so after
+	-- HIRE/FIRE/ASSIGN (or first state landing) it kept showing the
+	-- stale row -- HIRE again on a hired worker, "Waiting for
+	-- server…" over a loaded roster. Signature-guard instead:
+	-- rebuild the moment the inputs the rows read actually change.
+	local lastPanelSig = nil
+	local function panelSig()
+		local parts = { curTab, search.Text or "",
+			tostring(state.coins), tostring(state.level),
+			tostring(state.xp), tostring(state.jobsDone) }
+		if type(state.workerDefs) == "table" then
+			for _, def in ipairs(state.workerDefs) do
+				local w = state.workers and state.workers[def.id]
+				parts[#parts + 1] = def.id .. ":"
+					.. tostring(type(w) == "table" and w.hired)
+					.. ":" .. tostring(type(w) == "table" and w.role)
+			end
+		else
+			parts[#parts + 1] = "nodefs"
+		end
+		if type(state.contract) == "table" then
+			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
+		end
+		if type(state.weekly) == "table" then
+			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
+				.. ":" .. tostring(state.weekly.done)
+		end
+		return table.concat(parts, "|")
+	end
 	local function makeSlot(i)
 		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
 			Color3.fromRGB(255, 250, 238), 16, 62)
@@ -7241,6 +7388,7 @@ settings.TRAIL.start()
 		return slot
 	end
 	rebuildList = function()
+		lastPanelSig = panelSig()
 		local q = string.lower(search.Text or "")
 		local rows = rowsFor(curTab)
 		local shown = {}
@@ -7277,7 +7425,12 @@ settings.TRAIL.start()
 				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
 			end
 			emptyRow.Visible = true
-			emptyLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
+			-- CREW-B: distinguish "defs not landed yet" from a
+			-- genuinely empty roster / a search with no hits.
+			emptyLabel.Text = #rows > 0 and "No matches — clear the search."
+				or (curTab == CFG.tab1 and type(state.workerDefs) == "table"
+					and "No crew for hire yet — check back after your first jobs."
+					or "Waiting for server…")
 		elseif emptyRow then
 			emptyRow.Visible = false
 		end
@@ -7420,7 +7573,9 @@ settings.TRAIL.start()
 		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
-			local finish = tonumber(state.job.finishPct) or 90
+			-- same fallback as the FINISH button (was 90 here, so the
+			-- card could say "finish at 90%" after FINISH unlocked)
+			local finish = finishPctOf(state.job)
 			if pct >= finish then
 				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
 			end
@@ -7452,13 +7607,27 @@ settings.TRAIL.start()
 		tickN += 1
 		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
 		fitScale()
-		-- DEEP4 portrait: objective card drops below the restacked
-		-- coins/JOBS/objective-pill rows instead of overlapping them.
+		-- CREW-B geometry (audited 3440x1440/1280x720/844x390/
+		-- 390x844): rail+minimap were pinned at y=196 and the
+		-- objective card at y=140/276, but the main HUD top row
+		-- rides topY=max(64,62/scale) -- on phones topY~111-119,
+		-- so the coins panel (134 tall) covered the rail/minimap
+		-- top by ~50 design units and TAKE A JOB covered the
+		-- objective card top. Everything now derives from topY:
+		-- rail/minimap below coins (topY+140), objective card
+		-- below the button row landscape (topY+76; desktop 140,
+		-- unchanged) and below the portrait objective pill
+		-- (topY+218). Portrait minimap drops below the pill too.
 		do
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize
 			local portrait = vp and vp.X < 760 and vp.Y > vp.X
-			objCard.Position = UDim2.new(1, -328, 0, portrait and 276 or CFG.objY) -- right inset 20
+			local ty = state._topY or 64
+			objCard.Position = UDim2.new(1, -328, 0,
+				portrait and (ty + 218) or (ty + 76)) -- right inset 20
+			rail.Position = UDim2.fromOffset(10, ty + 140)
+			mapCard.Position = UDim2.fromOffset(82,
+				portrait and (ty + 218) or (ty + 140))
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -7478,7 +7647,11 @@ settings.TRAIL.start()
 		-- on site "HERE" only within 4 studs of remaining dirt,
 		-- hub keeps the old 14-stud arrival radius
 		if hrp and tgt then
-			local dist = (tgt - hrp.Position).Magnitude
+			-- XZ only, like the trail/minimap: tgt.y is fixed at 4,
+			-- so on a scaffold deck/roof the vertical gap alone read
+			-- "11m" and HERE never fired standing on the dirt.
+			local dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2
+				+ (tgt.Z - hrp.Position.Z) ^ 2)
 			objDist.Text = dist > (atSite() and 4 or 14)
 				and (math.floor(dist) .. "m ▸") or "HERE ✓"
 		else
@@ -7556,7 +7729,7 @@ settings.TRAIL.start()
 			end
 		end
 		if tickN % 60 == 0 then syncHelpers() end
-		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
 	end
 	if RunService.Heartbeat then
 		RunService.Heartbeat:Connect(onTick)

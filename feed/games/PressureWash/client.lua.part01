@@ -1,4 +1,54 @@
-r from the current server appearing after a stale one), or
+ill on site = finished there.
+			-- Cleared by returning to the hub is a pause, not a finish.
+			tutorialJobFinished = true
+		end
+		-- Arrival banner only on a real flip between two known
+		-- places -- first state (spawn/resume) stays quiet.
+		if prevLocation ~= nil and state.location ~= nil
+			and prevLocation ~= state.location then
+			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
+			if atSite() then
+				local name = state.job and state.job.name
+				if not name and type(state.site) == "table" then
+					for _, j in ipairs(state.jobs or {}) do
+						if tostring(j.id) == tostring(state.site.jobId) then
+							name = j.name break
+						end
+					end
+				end
+				name = tostring(name or "your job"):gsub(" %- .*$", "")
+				V6.showLocationBanner("Arriving at " .. name .. " -- your site",
+					"Your private job site. Progress saves if you head back.",
+					COL.gold)
+				closePanels()
+			else
+				V6.showLocationBanner("Back at the hub",
+					"Tap TAKE A JOB for work; SHOP for gear. Your progress is saved.",
+					COL.cyan)
+				closePanels()
+			end
+		end
+		refreshHUD()
+		rebuildJobs()
+		rebuildShop()
+	end))
+
+	track(connect(remotes.Toast, "OnClientEvent", function(msg)
+		if settings._boundFolder ~= folder then return end
+		if msg ~= nil then showToast(tostring(msg)) end
+	end))
+
+	track(connect(remotes.SprayFX, "OnClientEvent", function(otherPlayer, hitPos, nozzleId)
+		if settings._boundFolder ~= folder then return end
+		onOtherSpray(otherPlayer, hitPos, nozzleId)
+	end))
+	print("[Muse PW] client bound Remotes score=" .. settings._boundScore
+		.. " requestState=" .. tostring(remotes.RequestState ~= nil))
+	return true
+end
+
+-- Rebind if a strictly better Remotes folder exists (canonical
+-- folder from the current server appearing after a stale one), or
 -- the bound folder was destroyed by the server's dedupe.
 settings._maybeRebindRemotes = function()
 	local best, bestScore = settings._bestRemotes()
@@ -177,7 +227,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; FOAM is a button too.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
@@ -434,6 +484,9 @@ local function refreshJobCardExtras(job)
 
 	local finishY = cursor + 6
 	finishBtn.Position = UDim2.fromOffset(12, finishY)
+	-- CREW-B: no grey FINISH button when there is no job -- it only
+	-- made the hub card taller (into the phone SPRAY button).
+	finishBtn.Visible = job ~= nil
 	-- Return-to-hub under FINISH, only while on a site (or location
 	-- unknown with a job -- never strand the player without it).
 	-- No job but still on site (just finished) keeps it too.
@@ -441,11 +494,14 @@ local function refreshJobCardExtras(job)
 	leaveBtn.Visible = showLeave
 	leaveBtn.Text = job and "Return to hub (progress saved)"
 		or "Return to hub"
+	local leaveY = job and (finishY + 50) or finishY
 	if showLeave then
-		leaveBtn.Position = UDim2.fromOffset(12, finishY + 50)
-		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 100)
-	else
+		leaveBtn.Position = UDim2.fromOffset(12, leaveY)
+		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, leaveY + 50)
+	elseif job then
 		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 54)
+	else
+		jobCard.Size = UDim2.fromOffset(JOB_CARD_W, finishY + 12)
 	end
 	return zones
 end
@@ -469,7 +525,12 @@ function refreshHUD()
 			end
 		end
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
-		if best then
+		if not gotFirstState then
+			-- prices have not landed yet: "all maxed" here was a lie
+			-- shown on every join until the first StateUpdate.
+			state._nextGoal.Text = "NEXT: connecting..."
+			setBar(state._nextGoalFill, 0)
+		elseif best then
 			state._nextGoal.Text = coins >= best
 				and ("NEXT: " .. bestName .. " " .. fmt(best) .. " -- READY in SHOP!")
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
@@ -638,8 +699,13 @@ function refreshHUD()
 			refreshJobCardExtras(job)
 		end
 		local designH = state._designH or 720
-		local minTop = state._portrait and (job and 368 or 420)
-			or (job and 232 or 284)
+		-- CREW-B: minTop rides topY (phone landscape topY~114 pushed
+		-- the objective card under TAKE A JOB; portrait stack grew).
+		-- Objective card: landscape topY+76 (compact 76 / full 128),
+		-- portrait topY+218; job card sits 12-16 below it.
+		local ty = state._topY or 64
+		local minTop = state._portrait and (ty + (job and 306 or 358))
+			or (ty + (job and 168 or 220))
 		local top = math.max(minTop, designH / 2 - 240)
 		top = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
@@ -825,6 +891,7 @@ function rebuildJobs()
 	end
 
 	local order = 0
+	local startHereShown = false
 	for _, section in ipairs(sections) do
 		if #section.jobs > 0 then
 			order = order + 1
@@ -862,9 +929,9 @@ function rebuildJobs()
 				row.LayoutOrder = order
 				row.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)
 					or ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)
-				local startHere = quick and not locked
+				local startHere = quick and not locked and not startHereShown
 					and (tonumber(state.jobsDone) or 0) == 0
-					and order == 2 -- first row under the QUICK header
+				if startHere then startHereShown = true end
 				local title = label(row, (startHere and "START HERE: " or "")
 					.. tostring(job.name or ("Job " .. tostring(job.id))),
 					UDim2.fromOffset(350, 30), UDim2.fromOffset(14, 4), 19,
@@ -958,8 +1025,8 @@ function rebuildJobs()
 end
 
 function rebuildShop()
-	-- Server buys only within ShopBuyRadius (34) of ShopPos; mirror
-	-- that here so a BUY button at spawn never looks live then gets
+	-- Server buys only within ShopBuyRadius (90) of ShopPos; mirror
+	-- that here so a BUY button on a job site never looks live then gets
 	-- rejected. nearShop is in the signature: the 5s state broadcast
 	-- (or reopening SHOP) refreshes the buttons once you walk in.
 	local nearShop = false
@@ -971,7 +1038,7 @@ function rebuildShop()
 			local dx = root.Position.X - state.shopPos.x
 			local dz = root.Position.Z - state.shopPos.z
 			local dy = root.Position.Y - 4 -- server ShopPos.Y
-			nearShop = (dx * dx + dy * dy + dz * dz) <= 34 * 34
+			nearShop = (dx * dx + dy * dy + dz * dz) <= 90 * 90
 		elseif not state.shopPos then
 			nearShop = not atSite() -- old state: never lock the till
 		end
@@ -983,10 +1050,16 @@ function rebuildShop()
 			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
 			.. ":" .. tostring(item.tierKey and state.tiers[item.tierKey]))
 	end
-	local sig = table.concat(parts, "|")
+	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
 	if sig == shopSignature then return end
 	shopSignature = sig
 	clearList(shopList)
+	if not gotFirstState then
+		local l = label(shopList, "Waiting for server... (asking again automatically)",
+			UDim2.fromOffset(540, 44), nil, 16, COL.muted)
+		l.LayoutOrder = 1
+		return
+	end
 	-- Hub-only shop: on site the panel is a catalogue, not a till.
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
@@ -999,7 +1072,7 @@ function rebuildShop()
 		local price = priceOf(item.id)
 		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
 		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
-		local maxed = (item.kind == "tier" and price == nil and tier ~= nil and tier >= MAX_TIER)
+		local maxed = (item.kind == "tier" and price == nil) -- server sends no next-tier price at cap
 		local afford = price == nil or (state.coins or 0) >= price
 		local shopHere = nearShop and not atSite()
 
@@ -1013,7 +1086,7 @@ function rebuildShop()
 		end
 		if item.kind == "tier" then
 			local pips = ""
-			for t = 1, MAX_TIER do
+			for t = 1, (item.maxTier or MAX_TIER) do
 				pips = pips .. (t <= tier and "●" or "○")
 			end
 			titleText = titleText .. "   " .. pips .. "  (tier " .. tier
@@ -2231,71 +2304,4 @@ function onDirtInit(data)
 						dv = -c[3]
 					elseif rec.def.facing == "north" then
 						du = -c[2]
-					elseif rec.def.facing == "east" then
-						du = -c[2]
-					elseif rec.def.facing == "up" then
-						du = -rec.def.upZ * c[2]
-					end
-					local f = math.clamp((tonumber(c[4]) or 0) / 100, 0, 1) * 1.2
-					strokeSurface(rec, du, dv, 0.85, { f, f, f, f }, false)
-				end
-			end
-		end
-		-- co-op late-join: replay bounded stroke log since checkpoint,
-		-- then any live strokes queued during the build (seq deduped)
-		if type(data.coop) == "table" then
-			state._lastCoopSeq = tonumber(data.coop.snapshotSeq) or 0
-			if type(data.coop.log) == "table" then
-				-- replay in batch-sized slices (log can hold 600)
-				for start = 1, #data.coop.log, 64 do
-					local slice = {}
-					for i = start, math.min(#data.coop.log, start + 63) do
-						table.insert(slice, data.coop.log[i])
-					end
-					state._applyStrokeBatch({ strokes = slice })
-				end
-			end
-			if (tonumber(data.coop.seq) or 0) > state._lastCoopSeq then
-				state._lastCoopSeq = tonumber(data.coop.seq)
-			end
-		end
-		local queued = pendingStrokes
-		pendingStrokes = {}
-		for _, s in ipairs(queued) do
-			applyStroke(s.hitPos, s.nozzleId, s.radius, s.pressureMult)
-		end
-	end)
-end
-
-----------------------------------------------------------------------
--- Nearest unfinished wash target (on site only). The server sends
--- checklist zones as {name,pct,left,total} with NO position, and
--- DirtInit surfaces with NO zone name, so the trail/objective cannot
--- aim at a named zone from state alone. What the client does know:
--- every dirt surface's geometry and its remaining dirt (mask alpha
--- vs the untouched baseline captured at build). So: prefer an
--- explicit zone position if the server ever sends one (z.pos/z.x,z.z,
--- pct < 95 = not checked off); otherwise aim at the remaining-dirt
--- centroid of the nearest surface that is still >5% dirty (the
--- checklist's 95% rule, mirrored visually). The checklist still
--- gates: all zones >= 95 (or job 100%) = no target. NEVER job.pos:
--- on site that is the entry sign, and pointing back at it while
--- working was the bug. Scan is cached 1s (updateMarkers runs every
--- frame; ~400 alpha samples/surface/sec is trivial). Returns
--- {x, z, name?} or nil (hub, no job, done, or dirt not built yet).
-----------------------------------------------------------------------
-settings._washScan = { at = -99, jobId = nil, list = {} }
-settings._nearestWashTarget = function()
-	if not atSite() or not state.job then return nil end
-	local job = state.job
-	if (tonumber(job.pct) or 0) >= 100 then return nil end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return nil end
-	local px, pz = root.Position.X, root.Position.Z
-	local zones = type(job.zones) == "table" and job.zones or nil
-	local anyUnfinished = zones == nil
-	local best, bestD2 = nil, nil
-	if zones then
-		for _, z in ipairs(zones) do
-			if ty
+					elseif rec.def.facing == "ea

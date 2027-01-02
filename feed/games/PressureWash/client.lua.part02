@@ -1,4 +1,71 @@
-pe(z) == "table" and (tonumber(z.pct) or 0) < 95 then
+st" then
+						du = -c[2]
+					elseif rec.def.facing == "up" then
+						du = -rec.def.upZ * c[2]
+					end
+					local f = math.clamp((tonumber(c[4]) or 0) / 100, 0, 1) * 1.2
+					strokeSurface(rec, du, dv, 0.85, { f, f, f, f }, false)
+				end
+			end
+		end
+		-- co-op late-join: replay bounded stroke log since checkpoint,
+		-- then any live strokes queued during the build (seq deduped)
+		if type(data.coop) == "table" then
+			state._lastCoopSeq = tonumber(data.coop.snapshotSeq) or 0
+			if type(data.coop.log) == "table" then
+				-- replay in batch-sized slices (log can hold 600)
+				for start = 1, #data.coop.log, 64 do
+					local slice = {}
+					for i = start, math.min(#data.coop.log, start + 63) do
+						table.insert(slice, data.coop.log[i])
+					end
+					state._applyStrokeBatch({ strokes = slice })
+				end
+			end
+			if (tonumber(data.coop.seq) or 0) > state._lastCoopSeq then
+				state._lastCoopSeq = tonumber(data.coop.seq)
+			end
+		end
+		local queued = pendingStrokes
+		pendingStrokes = {}
+		for _, s in ipairs(queued) do
+			applyStroke(s.hitPos, s.nozzleId, s.radius, s.pressureMult)
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- Nearest unfinished wash target (on site only). The server sends
+-- checklist zones as {name,pct,left,total} with NO position, and
+-- DirtInit surfaces with NO zone name, so the trail/objective cannot
+-- aim at a named zone from state alone. What the client does know:
+-- every dirt surface's geometry and its remaining dirt (mask alpha
+-- vs the untouched baseline captured at build). So: prefer an
+-- explicit zone position if the server ever sends one (z.pos/z.x,z.z,
+-- pct < 95 = not checked off); otherwise aim at the remaining-dirt
+-- centroid of the nearest surface that is still >5% dirty (the
+-- checklist's 95% rule, mirrored visually). The checklist still
+-- gates: all zones >= 95 (or job 100%) = no target. NEVER job.pos:
+-- on site that is the entry sign, and pointing back at it while
+-- working was the bug. Scan is cached 1s (updateMarkers runs every
+-- frame; ~400 alpha samples/surface/sec is trivial). Returns
+-- {x, z, name?} or nil (hub, no job, done, or dirt not built yet).
+----------------------------------------------------------------------
+settings._washScan = { at = -99, jobId = nil, list = {} }
+settings._nearestWashTarget = function()
+	if not atSite() or not state.job then return nil end
+	local job = state.job
+	if (tonumber(job.pct) or 0) >= 100 then return nil end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local px, pz = root.Position.X, root.Position.Z
+	local zones = type(job.zones) == "table" and job.zones or nil
+	local anyUnfinished = zones == nil
+	local best, bestD2 = nil, nil
+	if zones then
+		for _, z in ipairs(zones) do
+			if type(z) == "table" and (tonumber(z.pct) or 0) < 95 then
 				anyUnfinished = true
 				local zp = type(z.pos) == "table" and z.pos or z
 				local zx, zz = tonumber(zp.x), tonumber(zp.z)
@@ -1221,20 +1288,56 @@ local function updateScale()
 	local topY = math.max(64, 62 / s)
 	state._topY = topY
 	topLeft.Position = UDim2.fromOffset(14, topY)
-	local stackY = portrait and 96 or 0 -- objective below coins/JOBS row
+	-- CREW-B portrait stack: coins panel is 134 tall, so stackY=96
+	-- laid the objective pill over its NEXT-goal row. 146 clears it;
+	-- env/location/coop centre pieces move to the portrait bottom
+	-- stack / below the minimap instead of piling onto the
+	-- objective card + minimap (geometry-audited 390x844/360x800).
+	local stackY = portrait and 146 or 0 -- objective below coins/JOBS row
 	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
 	-- Declutter: whole centre stack rides topY so small viewports
 	-- (topY grows as scale shrinks) never overlap objective/env/
 	-- location/coop pills into one unreadable pile.
 	if settings.R8 and settings.R8.pill then
-		settings.R8.pill.Position = UDim2.new(0.5, -180, 0, topY + 68 + stackY)
+		-- landscape env pill sits left of centre: centred, it ran
+		-- under the CO-OP button at 1280 design width (now that the
+		-- env merge fix makes it actually appear)
+		settings.R8.pill.Position = portrait
+			and UDim2.new(0.5, -180, 1, -436) -- above tutorial card
+			or UDim2.new(0.5, -360, 0, topY + 68)
+	end
+	if settings.R8 and settings.R8.btn then
+		-- TROPHIES was at right-214/top132: the WorkerE objective
+		-- card (right-328..-20, top140) covered ~90% of it and ate
+		-- its clicks. It joins the CO-OP/PRESTIGE column landscape,
+		-- and sits under the minimap portrait.
+		settings.R8.btn.Position = portrait
+			and UDim2.fromOffset(80, topY + 398)
+			or UDim2.new(1, -596, 0, topY + 172)
 	end
 	if V6.locationBanner then
-		V6.locationBanner.Position = UDim2.new(0.5, -220, 0, topY + 108 + stackY)
+		V6.locationBanner.Position = portrait
+			and UDim2.new(0.5, -220, 1, -510) -- above env pill/tutorial
+			-- landscape: below env/coop pills, clear of the
+			-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top
+			-- of prestige for its whole 2.6s at 1280 design)
+			or UDim2.new(0.5, -220, 0, topY + 220)
 	end
 	if state._coopUI and state._coopUI.pill then
-		state._coopUI.pill.Position = UDim2.new(0.5, -160, 0, topY + 174 + stackY)
-		state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218 + stackY)
+		if portrait then
+			-- crew pill/popup in the free right column below the
+			-- job card (centred, both ran under it)
+			state._coopUI.pill.Position = UDim2.fromOffset(350, topY + 649)
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 699)
+			-- picker panel: left column under minimap (its close X
+			-- was under the objective card at right-362)
+			state._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)
+		else
+			-- left of centre, clear of TROPHIES at 1280 design
+			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
+			state._coopUI.panel.Position = UDim2.new(1, -702, 0, topY + 220)
+		end
 	end
 	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
 	shopBtn.Position = UDim2.new(1, -230, 0, topY)
@@ -1243,13 +1346,16 @@ local function updateScale()
 	-- minimap (portrait) -- never under the objective card, which
 	-- owns the right column below the button row.
 	if portrait then
-		state._coopBtn.Position = UDim2.fromOffset(14, 540) -- below rail (ends 526)
-		state._prestigeBtn.Position = UDim2.fromOffset(14, 592)
+		-- below the rail, which now rides topY (ends topY+470)
+		state._coopBtn.Position = UDim2.fromOffset(14, topY + 482)
+		state._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)
 	else
 		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
 		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
 	end
-	banner.Position = UDim2.new(0.5, -260, 0, topY + 104 + stackY)
+	banner.Position = portrait
+		and UDim2.new(0.5, -260, 1, -510)
+		or UDim2.new(0.5, -260, 0, topY + 220)
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
 	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
@@ -1311,6 +1417,18 @@ connect(RunService, "RenderStepped", function(dt)
 	local ringColor = tankEmpty and COL.red or (streakOn and COL.gold or (spraying and COL.water or COL.cyan))
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
+	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
+	if state._tankTicks then
+		local frac = (state.tankMax or 0) > 0
+			and clamp((state.tank or 0) / state.tankMax, 0, 1) or 0
+		local lit = math.floor(frac * 12 + 0.5)
+		local tickColor = frac <= 0.2 and COL.red
+			or (frac < 0.4 and COL.amber or COL.cyan)
+		for i, tick in ipairs(state._tankTicks) do
+			tick.BackgroundColor3 = tickColor
+			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
+		end
+	end
 	crosshair.Visible = openPanel == nil
 		and not (state.truck and state.truck.driving)
 
@@ -1560,7 +1678,12 @@ refreshTutorial()
 -- env pill naming season/clock/weather in text (never color-only).
 do
 	settings.R8 = { baseText = {}, sig = "", drops = {}, envText = "" }
-	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44), UDim2.new(1, -214, 0, 132),
+	-- CREW-B: not right-214/top132 (objective card covered it);
+	-- updateScale owns this position after resizes, seed it here
+	-- because updateScale early-outs on an unchanged viewport.
+	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44),
+		state._portrait and UDim2.fromOffset(80, (state._topY or 111) + 398)
+			or UDim2.new(1, -596, 0, (state._topY or 64) + 172),
 		Color3.fromRGB(96, 76, 36), 15)
 	settings.R8.btn.Name = "TrophiesBtn"
 	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
@@ -2265,91 +2388,4 @@ settings.TRAIL.start()
 		corner(f, radius or 16); stroke(f, INK, 3)
 		local w = size.X.Offset > 0 and size.X.Offset or 200
 		local h = size.Y.Offset > 0 and size.Y.Offset or 100
-		local seed = w * 3 + h * 7 + math.floor(color.R * 255) + math.floor(color.G * 255) * 2
-			+ math.floor(color.B * 255) * 3
-		if color2 then grad(f, color2, color, 40 + (seed % 9) * 12, 0.35 + (seed % 4) * 0.08) end
-		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
-			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
-			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
-		corner(sh, 8)
-		f.ClipsDescendants = true
-		local tint = color2 or WHITE
-		local shape = seed % 5
-		if shape == 0 then
-			art(f, "chunky_blob", w - 34, 5, 26, 16, tint, 0.72, 0, 0.5, z or 40)
-			art(f, "chunky_blobDot", w - 44, 8, 7, 7, tint, 0.6, 0, 0.5, z or 40)
-		elseif shape == 1 then
-			artRing(f, "chunky_arc", 5, 5, 30, tint, 3, z or 40)
-		elseif shape == 2 then
-			art(f, "chunky_side", 5, 14, 7, math.max(h - 28, 10), tint, 0.72, 0, 0.5, z or 40)
-		elseif shape == 3 then
-			for i = 0, 2 do
-				art(f, "chunky_dot" .. i, w - 52 + i * 16, 6, 8, 8, tint, 0.65, 0, 0.5, z or 40)
-			end
-		else
-			art(f, "chunky_ribbon", 14, 5, math.min(w - 28, 120), 6, tint, 0.72, 0, 0.5, z or 40)
-		end
-		return f
-	end
-	local function txt(parent, s, size, pos, px, color, align, z)
-		return mk("TextLabel", { Text = s, Size = size, Position = pos,
-			BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = px or 15,
-			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextScaled = false,
-			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
-	end
-	-- btn: design chosen by styleKey (rail) or its own label. Silhouette
-	-- (corner radius), gradient direction, typeface and artwork all
-	-- differ per button; rail art sits above the rail label, panel
-	-- buttons compose art + words side by side or stacked.
-	local function btn(parent, s, size, pos, color, color2, px, z, styleKey)
-		local key = styleKey or s or ""
-		local w = size.X.Offset > 0 and size.X.Offset or 100
-		local h = size.Y.Offset > 0 and size.Y.Offset or 44
-		local D = { radius = 0.5, rot = 90, font = Enum.Font.GothamBlack, art = "hash" }
-		if key == "WORKERS" then D = { radius = 0.32, rot = 115, font = Enum.Font.Nunito, art = "workers" }
-		elseif key == "CAREER" then D = { radius = 0.5, rot = 55, font = Enum.Font.LuckiestGuy, art = "career" }
-		elseif key == "MAP" then D = { radius = 0.18, rot = 80, font = Enum.Font.Nunito, art = "map" }
-		elseif key == "TALK" then D = { radius = 0.42, rot = 100, font = Enum.Font.FredokaOne, art = "talk" }
-		elseif key == "TRAIL" then D = { radius = 0.28, rot = 65, font = Enum.Font.Bangers, art = "trail" }
-		elseif key == "TRACK" then D = { radius = 0.34, rot = 75, font = Enum.Font.FredokaOne, art = "track" }
-		elseif key == "ASSIGN" then D = { radius = 0.22, rot = 120, font = Enum.Font.Nunito, art = "assign" }
-		elseif key == "LEAVE" then D = { radius = 0.3, rot = 95, font = Enum.Font.Oswald, art = "leave" }
-		elseif string.find(key, "SKIP", 1, true) then D = { radius = 0.5, rot = 90, font = Enum.Font.Nunito, art = "skip" }
-		elseif string.find(key, "NEXT", 1, true) or string.find(key, "DONE", 1, true) then D = { radius = 0.5, rot = 70, font = Enum.Font.FredokaOne, art = "next" }
-		elseif key == "CLR" then D = { radius = 0.26, rot = 130, font = Enum.Font.Oswald, art = "eraser" }
-		elseif key == "✕" then D = { radius = 0.36, rot = 45, font = Enum.Font.GothamBlack, art = "cross" }
-		elseif key == "ACT" then D = { radius = 0.3, rot = 85, font = Enum.Font.FredokaOne, art = "offer" }
-		end
-		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
-			BackgroundColor3 = color, BorderSizePixel = 0, Font = D.font,
-			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
-			TextStrokeTransparency = 0, AutoButtonColor = true, TextWrapped = true,
-			TextScaled = false, ZIndex = z or 46 }, parent)
-		mk("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b); stroke(b, INK, 3)
-		if color2 then grad(b, color2, color, D.rot, 0.42) end
-		b.ClipsDescendants = true
-		local zz = (z or 46) + 1
-		local rail = h >= 50 and w <= 60 -- rail buttons: art over label
-		if D.art == "workers" then
-			local fx = rail and 8 or 10
-			for i = 0, 1 do
-				local x = fx + i * 20
-				art(b, "workers_head" .. i, x + 3, 5, 12, 12,
-					i == 0 and Color3.fromRGB(255, 205, 160) or Color3.fromRGB(150, 100, 65), 0, 0, 0.5, zz)
-				art(b, "workers_cap" .. i, x + 2, 4, 14, 6, i == 0 and ACCENT or GOLD, 0, 0, 0.5, zz)
-				art(b, "workers_body" .. i, x, 19, 18, 13, i == 0 and ACCENT or Color3.fromRGB(255, 170, 0), 0.08, 0, 0.45, zz)
-			end
-			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
-				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
-		elseif D.art == "career" then
-			local cx = rail and (w / 2) or 26
-			art(b, "career_ribbonL", cx - 13, 20, 10, 16, Color3.fromRGB(220, 60, 80), 0.05, 18, 0.3, zz)
-			art(b, "career_ribbonR", cx + 3, 20, 10, 16, Color3.fromRGB(64, 140, 255), 0.05, -18, 0.3, zz)
-			art(b, "career_medal", cx - 12, 4, 24, 24, GOLD, 0, 0, 0.5, zz)
-			art(b, "career_starA", cx - 7, 9, 14, 14, Color3.fromRGB(255, 240, 180), 0, 0, 0.3, zz)
-			art(b, "career_starB", cx - 7, 9, 14, 14, CREAM, 0.15, 45, 0.3, zz)
-			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
-				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
-		elseif D.art == "map" then
-			-- folded 
+		local seed = w * 3 + h * 7 + 

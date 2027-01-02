@@ -1,4 +1,91 @@
-map: three panels, route dots, pin
+math.floor(color.R * 255) + math.floor(color.G * 255) * 2
+			+ math.floor(color.B * 255) * 3
+		if color2 then grad(f, color2, color, 40 + (seed % 9) * 12, 0.35 + (seed % 4) * 0.08) end
+		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
+			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
+			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
+		corner(sh, 8)
+		f.ClipsDescendants = true
+		local tint = color2 or WHITE
+		local shape = seed % 5
+		if shape == 0 then
+			art(f, "chunky_blob", w - 34, 5, 26, 16, tint, 0.72, 0, 0.5, z or 40)
+			art(f, "chunky_blobDot", w - 44, 8, 7, 7, tint, 0.6, 0, 0.5, z or 40)
+		elseif shape == 1 then
+			artRing(f, "chunky_arc", 5, 5, 30, tint, 3, z or 40)
+		elseif shape == 2 then
+			art(f, "chunky_side", 5, 14, 7, math.max(h - 28, 10), tint, 0.72, 0, 0.5, z or 40)
+		elseif shape == 3 then
+			for i = 0, 2 do
+				art(f, "chunky_dot" .. i, w - 52 + i * 16, 6, 8, 8, tint, 0.65, 0, 0.5, z or 40)
+			end
+		else
+			art(f, "chunky_ribbon", 14, 5, math.min(w - 28, 120), 6, tint, 0.72, 0, 0.5, z or 40)
+		end
+		return f
+	end
+	local function txt(parent, s, size, pos, px, color, align, z)
+		return mk("TextLabel", { Text = s, Size = size, Position = pos,
+			BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = px or 15,
+			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextScaled = false,
+			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
+	end
+	-- btn: design chosen by styleKey (rail) or its own label. Silhouette
+	-- (corner radius), gradient direction, typeface and artwork all
+	-- differ per button; rail art sits above the rail label, panel
+	-- buttons compose art + words side by side or stacked.
+	local function btn(parent, s, size, pos, color, color2, px, z, styleKey)
+		local key = styleKey or s or ""
+		local w = size.X.Offset > 0 and size.X.Offset or 100
+		local h = size.Y.Offset > 0 and size.Y.Offset or 44
+		local D = { radius = 0.5, rot = 90, font = Enum.Font.GothamBlack, art = "hash" }
+		if key == "WORKERS" then D = { radius = 0.32, rot = 115, font = Enum.Font.Nunito, art = "workers" }
+		elseif key == "CAREER" then D = { radius = 0.5, rot = 55, font = Enum.Font.LuckiestGuy, art = "career" }
+		elseif key == "MAP" then D = { radius = 0.18, rot = 80, font = Enum.Font.Nunito, art = "map" }
+		elseif key == "TALK" then D = { radius = 0.42, rot = 100, font = Enum.Font.FredokaOne, art = "talk" }
+		elseif key == "TRAIL" then D = { radius = 0.28, rot = 65, font = Enum.Font.Bangers, art = "trail" }
+		elseif key == "TRACK" then D = { radius = 0.34, rot = 75, font = Enum.Font.FredokaOne, art = "track" }
+		elseif key == "ASSIGN" then D = { radius = 0.22, rot = 120, font = Enum.Font.Nunito, art = "assign" }
+		elseif key == "LEAVE" then D = { radius = 0.3, rot = 95, font = Enum.Font.Oswald, art = "leave" }
+		elseif string.find(key, "SKIP", 1, true) then D = { radius = 0.5, rot = 90, font = Enum.Font.Nunito, art = "skip" }
+		elseif string.find(key, "NEXT", 1, true) or string.find(key, "DONE", 1, true) then D = { radius = 0.5, rot = 70, font = Enum.Font.FredokaOne, art = "next" }
+		elseif key == "CLR" then D = { radius = 0.26, rot = 130, font = Enum.Font.Oswald, art = "eraser" }
+		elseif key == "✕" then D = { radius = 0.36, rot = 45, font = Enum.Font.GothamBlack, art = "cross" }
+		elseif key == "ACT" then D = { radius = 0.3, rot = 85, font = Enum.Font.FredokaOne, art = "offer" }
+		end
+		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
+			BackgroundColor3 = color, BorderSizePixel = 0, Font = D.font,
+			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
+			TextStrokeTransparency = 0, AutoButtonColor = true, TextWrapped = true,
+			TextScaled = false, ZIndex = z or 46 }, parent)
+		mk("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b); stroke(b, INK, 3)
+		if color2 then grad(b, color2, color, D.rot, 0.42) end
+		b.ClipsDescendants = true
+		local zz = (z or 46) + 1
+		local rail = h >= 50 and w <= 60 -- rail buttons: art over label
+		if D.art == "workers" then
+			local fx = rail and 8 or 10
+			for i = 0, 1 do
+				local x = fx + i * 20
+				art(b, "workers_head" .. i, x + 3, 5, 12, 12,
+					i == 0 and Color3.fromRGB(255, 205, 160) or Color3.fromRGB(150, 100, 65), 0, 0, 0.5, zz)
+				art(b, "workers_cap" .. i, x + 2, 4, 14, 6, i == 0 and ACCENT or GOLD, 0, 0, 0.5, zz)
+				art(b, "workers_body" .. i, x, 19, 18, 13, i == 0 and ACCENT or Color3.fromRGB(255, 170, 0), 0.08, 0, 0.45, zz)
+			end
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "career" then
+			local cx = rail and (w / 2) or 26
+			art(b, "career_ribbonL", cx - 13, 20, 10, 16, Color3.fromRGB(220, 60, 80), 0.05, 18, 0.3, zz)
+			art(b, "career_ribbonR", cx + 3, 20, 10, 16, Color3.fromRGB(64, 140, 255), 0.05, -18, 0.3, zz)
+			art(b, "career_medal", cx - 12, 4, 24, 24, GOLD, 0, 0, 0.5, zz)
+			art(b, "career_starA", cx - 7, 9, 14, 14, Color3.fromRGB(255, 240, 180), 0, 0, 0.3, zz)
+			art(b, "career_starB", cx - 7, 9, 14, 14, CREAM, 0.15, 45, 0.3, zz)
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "map" then
+			-- folded map: three panels, route dots, pin
 			local shades = { Color3.fromRGB(220, 245, 220), Color3.fromRGB(180, 230, 200), Color3.fromRGB(220, 245, 220) }
 			for i = 0, 2 do
 				art(b, "map_fold" .. i, 6 + i * 15, 5, 14, 26, shades[i + 1], 0.12, 0, 0.18, zz)
@@ -572,6 +659,10 @@ map: three panels, route dots, pin
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
 			local ev = workerRemote()
 			if ev then ev:FireServer("assign", row.workerId, newRole) end
+			-- CREW-B: advance the row itself, or every ASSIGN click
+			-- recomputed the same "next" role from the stale row and
+			-- the card kept showing the old role.
+			row.role = newRole
 			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
 			return
 		end
@@ -590,6 +681,35 @@ map: three panels, route dots, pin
 	-- spawn new buttons -- perf + click-sweep safety)
 	local rowPool, emptyRow, emptyLabel = {}, nil, nil
 	local rebuildList
+	-- CREW-B: panel used to rebuild only on a ~6s tick, so after
+	-- HIRE/FIRE/ASSIGN (or first state landing) it kept showing the
+	-- stale row -- HIRE again on a hired worker, "Waiting for
+	-- server…" over a loaded roster. Signature-guard instead:
+	-- rebuild the moment the inputs the rows read actually change.
+	local lastPanelSig = nil
+	local function panelSig()
+		local parts = { curTab, search.Text or "",
+			tostring(state.coins), tostring(state.level),
+			tostring(state.xp), tostring(state.jobsDone) }
+		if type(state.workerDefs) == "table" then
+			for _, def in ipairs(state.workerDefs) do
+				local w = state.workers and state.workers[def.id]
+				parts[#parts + 1] = def.id .. ":"
+					.. tostring(type(w) == "table" and w.hired)
+					.. ":" .. tostring(type(w) == "table" and w.role)
+			end
+		else
+			parts[#parts + 1] = "nodefs"
+		end
+		if type(state.contract) == "table" then
+			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
+		end
+		if type(state.weekly) == "table" then
+			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
+				.. ":" .. tostring(state.weekly.done)
+		end
+		return table.concat(parts, "|")
+	end
 	local function makeSlot(i)
 		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
 			Color3.fromRGB(255, 250, 238), 16, 62)
@@ -618,6 +738,7 @@ map: three panels, route dots, pin
 		return slot
 	end
 	rebuildList = function()
+		lastPanelSig = panelSig()
 		local q = string.lower(search.Text or "")
 		local rows = rowsFor(curTab)
 		local shown = {}
@@ -654,7 +775,12 @@ map: three panels, route dots, pin
 				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
 			end
 			emptyRow.Visible = true
-			emptyLabel.Text = #rows == 0 and "Waiting for server…" or "No matches — clear the search."
+			-- CREW-B: distinguish "defs not landed yet" from a
+			-- genuinely empty roster / a search with no hits.
+			emptyLabel.Text = #rows > 0 and "No matches — clear the search."
+				or (curTab == CFG.tab1 and type(state.workerDefs) == "table"
+					and "No crew for hire yet — check back after your first jobs."
+					or "Waiting for server…")
 		elseif emptyRow then
 			emptyRow.Visible = false
 		end
@@ -797,7 +923,9 @@ map: three panels, route dots, pin
 		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
-			local finish = tonumber(state.job.finishPct) or 90
+			-- same fallback as the FINISH button (was 90 here, so the
+			-- card could say "finish at 90%" after FINISH unlocked)
+			local finish = finishPctOf(state.job)
 			if pct >= finish then
 				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
 			end
@@ -829,13 +957,27 @@ map: three panels, route dots, pin
 		tickN += 1
 		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
 		fitScale()
-		-- DEEP4 portrait: objective card drops below the restacked
-		-- coins/JOBS/objective-pill rows instead of overlapping them.
+		-- CREW-B geometry (audited 3440x1440/1280x720/844x390/
+		-- 390x844): rail+minimap were pinned at y=196 and the
+		-- objective card at y=140/276, but the main HUD top row
+		-- rides topY=max(64,62/scale) -- on phones topY~111-119,
+		-- so the coins panel (134 tall) covered the rail/minimap
+		-- top by ~50 design units and TAKE A JOB covered the
+		-- objective card top. Everything now derives from topY:
+		-- rail/minimap below coins (topY+140), objective card
+		-- below the button row landscape (topY+76; desktop 140,
+		-- unchanged) and below the portrait objective pill
+		-- (topY+218). Portrait minimap drops below the pill too.
 		do
 			local cam = workspace.CurrentCamera
 			local vp = cam and cam.ViewportSize
 			local portrait = vp and vp.X < 760 and vp.Y > vp.X
-			objCard.Position = UDim2.new(1, -328, 0, portrait and 276 or CFG.objY) -- right inset 20
+			local ty = state._topY or 64
+			objCard.Position = UDim2.new(1, -328, 0,
+				portrait and (ty + 218) or (ty + 76)) -- right inset 20
+			rail.Position = UDim2.fromOffset(10, ty + 140)
+			mapCard.Position = UDim2.fromOffset(82,
+				portrait and (ty + 218) or (ty + 140))
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -855,7 +997,11 @@ map: three panels, route dots, pin
 		-- on site "HERE" only within 4 studs of remaining dirt,
 		-- hub keeps the old 14-stud arrival radius
 		if hrp and tgt then
-			local dist = (tgt - hrp.Position).Magnitude
+			-- XZ only, like the trail/minimap: tgt.y is fixed at 4,
+			-- so on a scaffold deck/roof the vertical gap alone read
+			-- "11m" and HERE never fired standing on the dirt.
+			local dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2
+				+ (tgt.Z - hrp.Position.Z) ^ 2)
 			objDist.Text = dist > (atSite() and 4 or 14)
 				and (math.floor(dist) .. "m ▸") or "HERE ✓"
 		else
@@ -933,7 +1079,7 @@ map: three panels, route dots, pin
 			end
 		end
 		if tickN % 60 == 0 then syncHelpers() end
-		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
 	end
 	if RunService.Heartbeat then
 		RunService.Heartbeat:Connect(onTick)
