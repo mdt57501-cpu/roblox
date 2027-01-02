@@ -37,6 +37,7 @@
 	  CartInput(throttle, brake, action?)  ride the cart (round 5)
 	  InstallBeam(zoneIdx)                     client -> server
 	  BuyUpgrade(id) / TakeJob(jobId) / FinishJob() / LeaveJob()
+  WorkerAction("hire"|"fire"|"assign", workerId)  real server crew
 	  StateUpdate(table)  server -> client (location hub|site, job,
 	    jobs[], shop[], prices, backpack/cart, combo, cave warning)
 	  Toast(string)       server -> client
@@ -141,6 +142,62 @@ function CONFIG.tryHeroClone(name, parent, cf)
 	if ok and clone then return clone end
 		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
 	return nil
+end
+
+-- CREW (real, persisted; Snow/PW pattern): stats/wages match the
+-- WORKERS cards. Server-owned rigs chop real faces (FACE) or haul
+-- loose chunks into the cart (CART); PLAZA/SHOP rest at the hub.
+-- Wage is charged ONLY at finish, only for crew who actually worked
+-- this contract (faces cleared or chunks carted, tracked on the
+-- instance + saved progress, so firing/leaving cannot dodge it):
+-- QUICK = asking wage, BIG = wage x6 (long job), total capped at
+-- 35% of the owner's share so wages can never softlock/negative a
+-- payday. Hiring/firing/assigning is free. FACE crew stop at 92%
+-- mined so the player lands the finish/tip (never 100% for them).
+CONFIG.WorkerCap = 3
+CONFIG.WorkerStations = { "FACE", "CART", "PLAZA", "SHOP" }
+CONFIG.WorkerDefs = {
+	{ id = 1, name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 110 },
+	{ id = 2, name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 130 },
+	{ id = 3, name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 180 },
+	{ id = 4, name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 120 },
+	{ id = 5, name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 90 },
+	{ id = 6, name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 150 },
+}
+function CONFIG.workerDefaultStation(def)
+	return def.role == "Hauler" and "CART" or "FACE"
+end
+function CONFIG.cleanCrew(raw)
+	local out, seen = {}, {}
+	if type(raw) ~= "table" then return out end
+	for _, e in ipairs(raw) do
+		if #out >= CONFIG.WorkerCap then break end
+		local id = type(e) == "table" and math.floor(tonumber(e.id) or 0) or 0
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and not seen[id] then
+			seen[id] = true
+			local station = CONFIG.workerDefaultStation(def)
+			for _, s in ipairs(CONFIG.WorkerStations) do
+				if e.station == s then station = s end
+			end
+			out[#out + 1] = { id = id, station = station }
+		end
+	end
+	return out
+end
+-- inst.workerWorked[id] = faces cleared + chunks carted this contract
+function CONFIG.crewWageDue(inst, ownerShare)
+	local worked = (inst and inst.workerWorked) or {}
+	local mult = (inst and inst.def and inst.def.tier == "big") and 6 or 1
+	local due, names = 0, {}
+	for id, n in pairs(worked) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
+			due += def.wage * mult; names[#names + 1] = def.name
+		end
+	end
+	table.sort(names)
+	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
 end
 
 -- Round 8 accessibility: every ore carries a shape name + marker
@@ -253,7 +310,7 @@ end
 local R = {}
 for _, name in ipairs({ "Swing", "DrillTick", "PickupOre", "DepositOre",
 	"SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob",
-	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }) do
+	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState", "WorkerAction" }) do
 	local ev = remotes:FindFirstChild(name)
 	if ev and not ev:IsA("RemoteEvent") then ev:Destroy(); ev = nil end
 	if not ev then
@@ -1674,51 +1731,4 @@ local function buildHub()
 		local a = i / 18 * math.pi * 2
 		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
 			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
-			{ ry = rng:NextNumber(0, 360) })
-	end
-	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
-	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
-	for _, s in ipairs({ -1, 1 }) do
-		box(plaza, "LampPost", 0.55, 8.4, 0.55, 16 + s * 9.5, 4.2, 47, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
-	end
-	-- assayer price board beside office
-	local prices = orePrices()
-	sign(hub, string.format("TODAY Coal %d - Copper %d - Gold %d - Gem %d",
-		prices.coal, prices.copper, prices.gold, prices.gem),
-		19, 2.6, 34, 7.4, 14.6, 0, rgb(48, 52, 58), rgb(255, 224, 150))
-	-- hold-E shop prompt + click tutorial at spawn (jobs: TAKE A JOB tab)
-	local shopAnchor = box(hub, "ShopAnchor", 2, 2, 2, -34, 4, 16,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
-		R.OpenPanel:FireClient(p, "shop")
-	end, 0.6)
-	-- Crew-C declutter: no physical HOW IT WORKS board (HOW TO PLAY
-	-- UI + objective bar + foreman dialogue already teach the verb).
-	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
-	-- ore-cart planters flanking spawn
-	for _, sx in ipairs({ -10, 10 }) do
-		box(hub, "PlanterCart", 6.5, 1.8, 3, sx, 1.1, 68, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true })
-		for i = -2, 2 do
-			ball(hub, "PlanterBush", 1.3, 1.0, 1.3, sx + i * 1.3, 2.4, 68,
-				rgb(86, 124, 70), Enum.Material.Grass)
-			ball(hub, "PlanterFlower", 0.45, 0.45, 0.45, sx + i * 1.3 + 0.3, 3.0, 67.6,
-				rgb(232, 196, 110), Enum.Material.SmoothPlastic)
-		end
-		for _, wx in ipairs({ -2.4, 2.4 }) do
-			ball(hub, "PlanterWheel", 1.1, 1.1, 0.5, sx + wx, 0.55, 69.6, rgb(52, 44, 38), Enum.Material.Wood)
-		end
-	end
-	-- darker worn-dirt patches + crate/barrel clusters so the street
-	-- foreground is not a pale flat sheet
-	for i = 1, 24 do
-		local gx = rng:NextNumber(-170, 170)
-		local gz = rng:NextNumber(38, 92)
-		ball(hub, "WornDirt", rng:NextNumber(6, 13), 0.42, rng:NextNumber(4, 9),
-			gx, 0.16, gz, ({ rgb(104, 88, 64), rgb(94, 96, 70), rgb(116, 98, 72) })[rng:NextInteger(1, 3)],
-			Enum.Material.Ground, { ry = rng:NextNumber(0, 360), jitter = 0.1, shadow = false, decor = true })
-	end
-	for _, cx in ipairs({ -52, -14, 44, 88 }) do
-		box(hub, "Crate", 3.2, 3.2, 3.2, cx, 1.9, 47.5, rgb(134, 100, 66), Enum.Material.WoodPlanks, { collide = true, ry = rng:NextNumber(-14, 14) })
-		box(hub, "CrateTop", 2.5, 2.5, 2.5, cx + 0.4, 4.7, 47.5, rgb(146, 110, 74), Enum.Material.WoodPlanks, { ry = rng:NextNumber(-20, 20) })
-		cyl(hub, "Barrel", 3.6, 2.3, cx + 4.2, 2.1, 47.8, rgb(96, 70, 44), Enum.Material.Wood, {})
-		cyl(hub, "BarrelBand", 0.5, 2.45, cx + 4.2, 3.
+			{ ry = rng:Nex

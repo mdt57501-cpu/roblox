@@ -22,7 +22,7 @@ local remotes = (function() -- STATE-SAFETY v1: prefer the complete Remotes fold
 	-- WaitForChild bind the wrong one and state never arrived.
 	-- Poll briefly for the folder holding every required remote;
 	-- fall back to the most complete one seen.
-	local required = { "Swing", "DrillTick", "PickupOre", "DepositOre", "SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }
+	local required = { "Swing", "DrillTick", "PickupOre", "DepositOre", "SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState", "WorkerAction" }
 	local deadline = os.clock() + 15
 	local best, bestScore, polls = nil, -1, 0
 	while true do
@@ -59,7 +59,7 @@ end)()
 local R = {}
 for _, name in ipairs({ "Swing", "DrillTick", "PickupOre", "DepositOre",
 	"SendCart", "CallCart", "InstallBeam", "BuyUpgrade", "TakeJob",
-	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState" }) do
+	"FinishJob", "LeaveJob", "StateUpdate", "Toast", "SwingFX", "OpenPanel", "SetSoundPrefs", "CartInput", "CoopInvite", "CoopRespond", "CoopCancel", "CoopLeave", "Prestige", "RequestState", "WorkerAction" }) do
 	R[name] = remotes:WaitForChild(name)
 end
 
@@ -1285,6 +1285,17 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
 	end
 	if R8C.trophyPanel.Visible then R8C.refreshTrophies() end
+	-- workers cards follow server crew truth, rebuilt only on change
+	if R8C.ref and R8C.ref.workerPanel and R8C.ref.workerPanel.Visible then
+		local wsig = ""
+		for _, w in ipairs(s.workerDefs or {}) do
+			wsig ..= w.id .. ":" .. tostring(w.hired) .. ":" .. tostring(w.station)
+				.. ":" .. tostring(w.worked) .. "|"
+		end
+		if wsig ~= R8C.workerSig then
+			R8C.workerSig = wsig; R8C.ref.refreshWorkers()
+		end
+	end
 end)
 
 ---------------------------------------------------------------- PICKAXE VIEWMODEL
@@ -1930,7 +1941,7 @@ end)
 -- assign), jobs tabs+search. All panels hidden at spawn.
 -- (function scope: client chunk is at the 200-local register cap)
 ;(function()
-	local REF = { workers = {}, hired = {}, dialogue = nil, lineIdx = 1,
+	local REF = { workers = {}, dialogue = nil, lineIdx = 1,
 		typeToken = 0, npcCooldown = {}, arrows = {}, arrowAt = 0 }
 	R8C.ref = REF
 	-- left icon rail backdrop behind the side-button column
@@ -1962,13 +1973,4 @@ end)
 	dlg.AnchorPoint = Vector2.new(0.5, 0)
 	dlg.Name = "DialogueCard"; dlg.Visible = false; dlg.ZIndex = 14
 	REF.dlgName = label(dlg, "", 0.04, 0.06, 0.6, 0.24, 16, GOLD)
-	REF.dlgText = label(dlg, "", 0.04, 0.32, 0.92, 0.44, 16, CREAM)
-	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
-	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
-	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
-	local function typeLine(text)
-		REF.typeToken += 1
-		local token = REF.typeToken
-		REF.dlgText.Text = text
-		REF.dlgText.
+	REF.dl

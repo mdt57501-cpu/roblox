@@ -1,4 +1,51 @@
-1, 47.8, rgb(70, 66, 72), Enum.Material.Metal, {})
+tNumber(0, 360) })
+	end
+	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
+	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
+	for _, s in ipairs({ -1, 1 }) do
+		box(plaza, "LampPost", 0.55, 8.4, 0.55, 16 + s * 9.5, 4.2, 47, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
+	end
+	-- assayer price board beside office
+	local prices = orePrices()
+	sign(hub, string.format("TODAY Coal %d - Copper %d - Gold %d - Gem %d",
+		prices.coal, prices.copper, prices.gold, prices.gem),
+		19, 2.6, 34, 7.4, 14.6, 0, rgb(48, 52, 58), rgb(255, 224, 150))
+	-- hold-E shop prompt + click tutorial at spawn (jobs: TAKE A JOB tab)
+	local shopAnchor = box(hub, "ShopAnchor", 2, 2, 2, -34, 4, 16,
+		rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+	prompt(shopAnchor, "Open outfitters", "Pick & Pack", 16, function(p)
+		R.OpenPanel:FireClient(p, "shop")
+	end, 0.6)
+	-- Crew-C declutter: no physical HOW IT WORKS board (HOW TO PLAY
+	-- UI + objective bar + foreman dialogue already teach the verb).
+	for i = 0, 7 do box(hub, "SpawnPlank", 4.6, 0.35, 1.9, 3 + i * 1.6, 0.4, 63 - i * 2.9, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true, ry = -18 + (i % 2) * 3 }) end
+	-- ore-cart planters flanking spawn
+	for _, sx in ipairs({ -10, 10 }) do
+		box(hub, "PlanterCart", 6.5, 1.8, 3, sx, 1.1, 68, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true })
+		for i = -2, 2 do
+			ball(hub, "PlanterBush", 1.3, 1.0, 1.3, sx + i * 1.3, 2.4, 68,
+				rgb(86, 124, 70), Enum.Material.Grass)
+			ball(hub, "PlanterFlower", 0.45, 0.45, 0.45, sx + i * 1.3 + 0.3, 3.0, 67.6,
+				rgb(232, 196, 110), Enum.Material.SmoothPlastic)
+		end
+		for _, wx in ipairs({ -2.4, 2.4 }) do
+			ball(hub, "PlanterWheel", 1.1, 1.1, 0.5, sx + wx, 0.55, 69.6, rgb(52, 44, 38), Enum.Material.Wood)
+		end
+	end
+	-- darker worn-dirt patches + crate/barrel clusters so the street
+	-- foreground is not a pale flat sheet
+	for i = 1, 24 do
+		local gx = rng:NextNumber(-170, 170)
+		local gz = rng:NextNumber(38, 92)
+		ball(hub, "WornDirt", rng:NextNumber(6, 13), 0.42, rng:NextNumber(4, 9),
+			gx, 0.16, gz, ({ rgb(104, 88, 64), rgb(94, 96, 70), rgb(116, 98, 72) })[rng:NextInteger(1, 3)],
+			Enum.Material.Ground, { ry = rng:NextNumber(0, 360), jitter = 0.1, shadow = false, decor = true })
+	end
+	for _, cx in ipairs({ -52, -14, 44, 88 }) do
+		box(hub, "Crate", 3.2, 3.2, 3.2, cx, 1.9, 47.5, rgb(134, 100, 66), Enum.Material.WoodPlanks, { collide = true, ry = rng:NextNumber(-14, 14) })
+		box(hub, "CrateTop", 2.5, 2.5, 2.5, cx + 0.4, 4.7, 47.5, rgb(146, 110, 74), Enum.Material.WoodPlanks, { ry = rng:NextNumber(-20, 20) })
+		cyl(hub, "Barrel", 3.6, 2.3, cx + 4.2, 2.1, 47.8, rgb(96, 70, 44), Enum.Material.Wood, {})
+		cyl(hub, "BarrelBand", 0.5, 2.45, cx + 4.2, 3.1, 47.8, rgb(70, 66, 72), Enum.Material.Metal, {})
 		cyl(hub, "BarrelBand", 0.5, 2.45, cx + 4.2, 1.2, 47.8, rgb(70, 66, 72), Enum.Material.Metal, {})
 	end
 	for i = 0, 3 do local px2 = -46 + i * 3.2 -- pick rack on outfitters porch
@@ -1079,6 +1126,7 @@ local function defaultData()
 		lastSwing = 0, lastDrill = 0, drillHeat = 0, drillLockUntil = 0,
 		lastSave = 0, perfects = 0, oreSold = 0, prestige = 0, contracts = {},
 		contractsDone = 0, oreByKind = { coal = 0, copper = 0, gold = 0, gem = 0 },
+		crew = {}, -- persisted hires {id, station}, cap CONFIG.WorkerCap
 		reducedMotion = false, promptDisplay = "both" }
 end
 -- Wave 3 save fuzz hardening: corrupt/old/huge/NaN saves degrade to sane
@@ -1118,6 +1166,7 @@ local function sanitizeSave(saved)
 	d.promptDisplay = (saved.promptDisplay == "key" or saved.promptDisplay == "tap")
 		and saved.promptDisplay or "both"
 	d.contractsDone = cleanInt(saved.contractsDone, 0, 0, 1000000)
+	d.crew = CONFIG.cleanCrew(saved.crew)
 	if type(saved.oreByKind) == "table" then
 		for _, kind in ipairs(ORE_KINDS) do
 			d.oreByKind[kind] = cleanInt(saved.oreByKind[kind], 0, 0, 10000000)
@@ -1166,7 +1215,15 @@ local function sanitizeSave(saved)
 				if type(sv.shored) == "table" then
 					for _, zi in ipairs(def.unstable) do if sv.shored[zi] == true then shored[zi] = true end end
 				end
+				local workerWorked = {}
+				if type(sv.workerWorked) == "table" then
+					for _, wdef in ipairs(CONFIG.WorkerDefs) do
+						local n = cleanRange(sv.workerWorked[wdef.id], 0, 0, 10000)
+						if n > 0 then workerWorked[wdef.id] = math.floor(n) end
+					end
+				end
 				d.savedJobs[def.id] = { v = CONFIG.SaveVersion, nodeHp = nodeHp, weakHp = weakHp,
+					workerWorked = workerWorked,
 					cartLoad = math.floor(cleanRange(sv.cartLoad, 0, 0, CART_CAP[d.up.cart])),
 					backpack = math.floor(cleanRange(sv.backpack, 0, 0, PACK_CAP[d.up.pack])),
 					loose = math.floor(cleanRange(sv.loose, 0, 0, 200)), shored = shored,
@@ -1189,6 +1246,7 @@ local function savePlayer(player, force)
 		textScale = d.textScale, reducedFx = d.reducedFx, highContrast = d.highContrast,
 		reducedMotion = d.reducedMotion, promptDisplay = d.promptDisplay,
 		contractsDone = d.contractsDone or 0, oreByKind = d.oreByKind,
+		crew = CONFIG.cleanCrew(d.crew),
 		detailLevel = d.detailLevel, seen = d.seen }
 	pcall(function() store:SetAsync("player_" .. player.UserId, payload) end)
 end
@@ -1294,6 +1352,7 @@ local function snapshotProgress(player)
 		-- leave/disconnect mid-roll restores it exactly once (wave 3).
 		cartLoad = inst.cart.load + (inst.cartInFlight or 0),
 		backpack = inst.backpack, loose = inst.looseCount,
+		workerWorked = inst.workerWorked or {},
 		shored = inst.shored, bonusZone = inst.bonusZone, richNode = inst.richNode }
 end
 
@@ -1615,6 +1674,20 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 				pendingInvite = pending, outgoingInvite = outgoing, roster = roster }
 		end)(),
 		contracts = CONFIG.contractState(d),
+		crew = CONFIG.cleanCrew(d.crew), workerCap = CONFIG.WorkerCap,
+		workerDefs = (function()
+			local hired = {}
+			for _, e in ipairs(CONFIG.cleanCrew(d.crew)) do hired[e.id] = e.station end
+			local out = {}
+			for _, def in ipairs(CONFIG.WorkerDefs) do
+				out[#out + 1] = { id = def.id, name = def.name, role = def.role,
+					stars = def.stars, speed = def.speed, skill = def.skill,
+					stamina = def.stamina, wage = def.wage,
+					hired = hired[def.id] ~= nil, station = hired[def.id],
+					worked = (inst and inst.workerWorked and inst.workerWorked[def.id]) or 0 }
+			end
+			return out
+		end)(),
 		prestige = { enabled = CONFIG.Prestige.Enabled, count = d.prestige or 0,
 			minLevel = CONFIG.Prestige.MinLevel },
 		season = CONFIG.Seasons.Enabled and CONFIG.Seasons.Variant or nil,
@@ -1639,7 +1712,7 @@ end
 				R.StateUpdate:FireClient(player, { _minimal = true, coins = 0, level = 1, xp = 0, xpNext = 100, xpNeed = 100,
 				jobs = (function() local ok, rows = pcall(function() local rows = {} for _, def in ipairs(enabledJobs()) do rows[#rows+1] = { id = def.id, name = def.name, tier = def.tier, kind = def.kind, ore = def.ore, oreName = def.ore, nodes = def.nodes, pay = def.pay, level = def.level, desc = def.desc, locked = false } end return rows end) if ok and type(rows) == "table" then return rows end return {} end)(), shifts = {}, job = nil, location = "hub", jobsDone = 0,
 				tiers = {}, prices = {}, owned = {}, upgrades = {}, upgradeDefs = {},
-				tools = {}, workers = {}, workerDefs = {}, palette = {},
+				tools = {}, workers = {}, workerDefs = {}, crew = {}, workerCap = 3, palette = {},
 				settings = {}, sound = {}, soundVol = 0.8, soundMute = false,
 				seasonal = { enabled = false, name = "" }, seasonal2 = { enabled = false, name = "" },
 				coop = { enabled = false, members = {}, candidates = {}, roster = {}, crew = 0, maxCrew = 0 },
@@ -1747,6 +1820,10 @@ local function buildInstance(player, def)
 	local saved = d.savedJobs[def.id]
 	if saved and saved.v ~= CONFIG.SaveVersion then saved = nil end
 	inst.bonusZone = (saved and saved.bonusZone) or rng:NextInteger(1, def.zones)
+	inst.workerWorked = {}
+	if saved and type(saved.workerWorked) == "table" then
+		for id, n in pairs(saved.workerWorked) do inst.workerWorked[id] = n end
+	end
 	local prevWorld = world
 	world = folder
 	setOff(originX, 0)
@@ -1792,67 +1869,4 @@ local function buildInstance(player, def)
 				i % 2 == 0 and rgb(196, 70, 54) or rgb(238, 230, 214),
 				Enum.Material.Wood, { collide = true })
 		end
-		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 226, 200))
-	end
-	-- call-cart posts at every stop
-	for stopIdx, s in ipairs(inst.stops) do
-		-- station platform: plank deck east of the rails, worn edge
-		-- stripe, support posts, bench, ore sacks, crate/barrel
-		for i = -3, 3 do
-			box(folder, "StationPlank", 6.4, 0.42, 1.86, s.x + 6.6, 0.62, s.z + i * 1.95,
-				rgb(124, 94, 62), Enum.Material.WoodPlanks, { collide = true })
-		end
-		box(folder, "StationEdge", 0.55, 0.5, 13.6, s.x + 3.65, 0.68, s.z,
-			rgb(214, 172, 70), Enum.Material.Wood, { shadow = false, decor = true })
-		for _, pz in ipairs({ -6, 0, 6 }) do
-			box(folder, "StationPost", 0.6, 1.3, 0.6, s.x + 9.4, 0.3, s.z + pz, rgb(84, 60, 40), Enum.Material.Wood)
-		end
-		box(folder, "StationBench", 1.7, 0.4, 5.6, s.x + 8.6, 1.75, s.z - 3.4, rgb(116, 86, 56),
-			Enum.Material.WoodPlanks, { collide = true })
-		for _, pz in ipairs({ -5.6, -1.2 }) do
-			box(folder, "StationBenchLeg", 1.4, 1.0, 0.5, s.x + 8.6, 1.1, s.z + pz, rgb(84, 60, 40), Enum.Material.Wood)
-		end
-		for i = 1, 3 do
-			ball(folder, "OreSack", 1.7, 1.5, 1.7, s.x + 8.4 + (i % 2) * 1.5, 1.35, s.z + 3.6 + i * 1.35,
-				rgb(150, 128, 96), Enum.Material.Fabric, { ry = i * 37 })
-			cyl(folder, "SackTie", 0.5, 0.62, s.x + 8.4 + (i % 2) * 1.5, 2.25, s.z + 3.6 + i * 1.35,
-				rgb(96, 74, 52), Enum.Material.Leather)
-		end
-		if stopIdx % 2 == 0 then barrel(folder, s.x + 8.8, s.z + 6.2)
-		else crate(folder, s.x + 8.8, s.z + 6.2, 0, 2.6, 15) end
-		box(folder, "CallPost", 0.6, 5.2, 0.6, s.x + 6.5, 2.6, s.z, rgb(84, 60, 40),
-			Enum.Material.Wood, { collide = true })
-		lantern(folder, s.x + 6.5, 6.1, s.z, false)
-		sign(folder, "CART STOP " .. stopIdx, 6.2, 1.6, s.x + 9.9, 5.6, s.z + 5.5, 0,
-			rgb(64, 44, 28), rgb(250, 232, 190))
-		local post = folder:GetDescendants()[#folder:GetDescendants()]
-		local anchor = box(folder, "CallAnchor", 1, 1, 1, s.x + 6.5, 3, s.z,
-			rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-		prompt(anchor, "Call cart here", "Cart stop " .. stopIdx, 13, function(p)
-			if CONFIG.coopIsMember(inst, p) then callCart(p, stopIdx) end
-		end)
-	end
-	-- beam-install prompts on ghost caps
-	for zoneIdx, u in pairs(inst.unstable) do
-		prompt(u.ghost[#u.ghost], "Install supports (1 timber)", "Unstable zone " .. zoneIdx, 26,
-			function(p) if CONFIG.coopIsMember(inst, p) then installBeam(p, zoneIdx) end end)
-	end
-	-- crew exit: hold E to travel back to town (progress saved)
-	local exitLocalX, exitLocalZ = inst.spawnLocal.X, inst.spawnLocal.Z + 6
-	sign(folder, "CREW EXIT - hold E", 13, 3.2, exitLocalX, 7.4, exitLocalZ, 180,
-		rgb(118, 74, 60), rgb(250, 232, 190))
-	box(folder, "ExitPostL", 0.7, 8.4, 0.7, exitLocalX - 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	box(folder, "ExitPostR", 0.7, 8.4, 0.7, exitLocalX + 5.5, 4.2, exitLocalZ, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
-	-- Crew-C declutter: no physical tutorial/crew boards at arrival
-	-- (objective bar + HOW TO PLAY + CO-OP CREW panel own that text;
-	-- same rule as the removed contract board). Arrival frame now
-	-- reads: exit sign, pick rack, assay table, cracks ahead.
-	for i = -2, 2 do box(folder, "ArrivalPlank", 3.4, 0.42, 13, i * 3.55, 0.42, inst.spawnLocal.Z + 1, rgb(128, 94, 62), Enum.Material.WoodPlanks, { collide = true }) end
-	for _, sx in ipairs({ -1, 1 }) do box(folder, "RackPost", 0.55, 5.6, 0.55, sx * 5 + 14, 2.8, inst.spawnLocal.Z - 12, rgb(84, 60, 40), Enum.Material.Wood, { collide = true }) end
-	box(folder, "RackBar", 11, 0.5, 0.5, 14, 5.3, inst.spawnLocal.Z - 12, rgb(96, 70, 46), Enum.Material.Wood)
-	for i = 0, 3 do local px2 = 10.5 + i * 2.4
-		box(folder, "RackPickHandle", 0.24, 4.6, 0.24, px2, 2.5, inst.spawnLocal.Z - 11.2, rgb(122, 88, 56), Enum.Material.Wood, { rx = -14 })
-		box(folder, "RackPickHead", 2.0, 0.32, 0.32, px2, 4.75, inst.spawnLocal.Z - 11.75, rgb(110, 112, 120), Enum.Material.Metal)
-	end
-	barrel(folder, -14, inst.spawnLocal.Z - 10, 0)
-	cyl(folder, "WaterTop", 0.2, 1.65, -14, 2.78, inst.spawnLocal.Z - 
+		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 22

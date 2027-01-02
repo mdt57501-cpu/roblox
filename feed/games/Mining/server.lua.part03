@@ -1,4 +1,468 @@
- false, decor = true, query = false, noJitter = true, transp = 0.12 })
+lookYaw = 0
+			if nearPos and nearDist < 20 then
+				local want = math.atan2(nearPos.X - cx, nearPos.Z - cz) - math.rad(entry.ry)
+				while want > math.pi do want -= math.pi * 2 end
+				while want < -math.pi do want += math.pi * 2 end
+				lookYaw = math.clamp(want, -0.85, 0.85)
+			end
+			local HEAD = { Head = true, Beard = true, BeardLong = true, EyeL = true, EyeR = true,
+				BrowL = true, BrowR = true, Nose = true, EarL = true, EarR = true,
+				CheekL = true, CheekR = true, SideburnL = true, SideburnR = true,
+				GlassL = true, GlassR = true, GlassBridge = true, HatBrim = true, HatDome = true }
+			for name, part in pairs(entry.parts) do
+				local base = entry.base[name]
+				if base then
+					local rot = 0
+					if name == "LegL" or name == "ArmR" then rot = swing
+					elseif name == "LegR" or name == "ArmL" then rot = -swing end
+					local off = Vector3.new(dx, bob, dz)
+					if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
+						or name == "ArmR" or name == "HandR" or name == "CuffR") then
+						off += Vector3.new(0, 2.2, 0)
+					elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then
+						off += Vector3.new(math.sin(t * 11) * 0.35, 2.1, 0)
+					elseif kind == "wince" and HEAD[name] then
+						off += Vector3.new(math.sin(t * 26) * 0.14, -0.18, 0)
+					end
+					local cf = (base + off) * CFrame.Angles(rot, 0, 0)
+					if HEAD[name] and lookYaw ~= 0 then
+						local center = Vector3.new(cx, cf.Position.Y, cz)
+						cf = (CFrame.new(center) * CFrame.Angles(0, lookYaw, 0)
+							* CFrame.new(-center)) * cf
+					end
+					part.CFrame = cf
+				end
+			end
+		end
+		-- pair chatter: the two street walkers swap lines when they cross
+		do
+			local walkers = {}
+			for _, e2 in ipairs(npcs) do if e2.walk and not e2.owner then table.insert(walkers, e2) end end
+			if #walkers >= 2 then
+				local a, b = walkers[1], walkers[2]
+				local function wpos(e2)
+					local w = e2.walk
+					local cycle = (t * w.speed + e2.phase * 0.1) % 2
+					local frac = cycle < 1 and cycle or 2 - cycle
+					return w.x1 + (w.x2 - w.x1) * frac, w.z1 + (w.z2 - w.z1) * frac
+				end
+				local ax, az = wpos(a); local bx, bz = wpos(b)
+				if (ax - bx) ^ 2 + (az - bz) ^ 2 < 18 * 18 and tick() - (a.chatterAt or 0) > 30 then
+					a.chatterAt = tick(); b.chatterAt = tick()
+					local pairs2 = {
+						{ "Goldmother pay still the best?", "If the roof lets you keep it." },
+						{ "Bunkhouse stove's lit again.", "About time. Cards tonight?" },
+						{ "Assayer raised copper today.", "Then my cart's rolling twice." },
+						{ "Heard dust in chamber three.", "Shore it or run. No third option." },
+					}
+					local pair = pairs2[1 + math.floor(tick() / 30) % #pairs2]
+					npcSay(a, pair[1], 3.6)
+					b.sayText = pair[2]; b.sayAt = tick() + 3.8; b.sayUntil = tick() + 7.4
+				end
+			end
+		end
+		for _, drip in ipairs(drips) do
+			drip.y -= drip.speed * 0.12
+			if drip.y < 0.4 then drip.y = drip.top end
+			local p = drip.part.Position
+			drip.part.CFrame = CFrame.new(p.X, drip.y, p.Z)
+		end
+		for _, inst in ipairs(activeInstances) do
+			for zoneIdx, u in pairs(inst.unstable) do
+				if not inst.shored[zoneIdx] then
+					local warning = inst.warning and inst.warning.zone == zoneIdx
+					local pulse = warning and (0.05 + 0.3 * math.abs(math.sin(t * 9)))
+						or (0.4 + 0.25 * math.sin(t * 2.4))
+					for _, seg in ipairs(u.ring) do seg.Transparency = pulse end
+					for _, gpart in ipairs(u.ghost) do
+						gpart.Transparency = 0.62 + 0.18 * math.sin(t * 3)
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for player, d in pairs(playerData) do
+			if d.drillHeat > 0 and tick() - d.lastDrill > 1.2 then
+				d.drillHeat = math.max(0, d.drillHeat - 22)
+			end
+			local stats = player:FindFirstChild("leaderstats")
+			if stats then
+				local c = stats:FindFirstChild("Coins")
+				local l = stats:FindFirstChild("Level")
+				if c then c.Value = d.coins end
+				if l then l.Value = d.level end
+			end
+		end
+		for player, d in pairs(playerData) do
+			local root = hrp(player)
+			if root and root.Position.Y < -25 then
+				if d.ridingCart then CONFIG.cartRideExit(player, false, true) end
+				teleport(player, d.instance and d.instance.spawnWorld or CONFIG.HubSpawn)
+				toast(player, "Back on solid ground - progress is saved.")
+			end
+		end
+		-- round 6 cart auto-return (OFF default: AutoReturnSeconds=0)
+		if CONFIG.Vehicle.AutoReturnSeconds > 0 then
+			for _, inst in ipairs(activeInstances) do
+				local cart = inst.cart
+				if cart and cart.state == "idle" and not cart.rider and not cart.passenger
+					and cart.idleSince and tick() - cart.idleSince >= CONFIG.Vehicle.AutoReturnSeconds
+					and math.abs(cart.z - inst.stops[1].z) > 2 then
+					cart.state = "called"
+					cart.stopIdx = 1
+					CONFIG.coopToast(inst, "Cart auto-returning to stop 1.")
+					animateCart(inst, inst.originX, inst.stops[1].z, function()
+						cart.state = "idle"
+						cart.idleSince = tick()
+						CONFIG.coopBroadcast(inst)
+					end)
+				end
+			end
+		end
+		-- cave-in scheduler
+		for _, inst in ipairs(activeInstances) do
+			local player = inst.owner
+			local root = hrp(player)
+			local function anyMemberNear(cx, cz, r)
+				for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+					local mr = hrp(m)
+					if mr and math.abs(mr.Position.X - cx) < r and math.abs(mr.Position.Z - cz) < r then
+						return true
+					end
+				end
+				return false
+			end
+			if inst.warning then
+				if not inst.warning.midWarned and tick() >= inst.warning.at - 3.5 then
+					inst.warning.midWarned = true
+					local mc = inst.unstable[inst.warning.zone].center
+					R.SwingFX:FireAllClients(player, Vector3.new(mc.x, 10, mc.z), "warning", inst.def.ore)
+					CONFIG.coopToast(inst, "ROCK IS FALLING -- GET OUT OF THE RED RING NOW!")
+				end
+				if tick() >= inst.warning.at then
+					local zone = inst.warning.zone
+					inst.warning = nil
+					inst.nextCaveIn = tick() + rng:NextNumber(80, 125)
+					inst.perfectsInZone[zone] = 0
+					local c = inst.unstable[zone].center
+					-- falling rock debris
+					setOff(inst.originX, inst.originZ)
+					local prevWorld = world
+					world = inst.folder
+					for i = 1, 9 do
+						rockCluster(inst.folder, c.x - inst.originX + rng:NextNumber(-13, 13),
+							rng:NextNumber(0.6, 2.2), c.z + rng:NextNumber(-13, 13),
+							rng:NextNumber(1.6, 3.2), PALETTE_BY_ORE[inst.def.ore],
+							rng:NextInteger(1, 99999), { count = 6, collide = true })
+					end
+					setOff(0, 0)
+					world = prevWorld
+					R.SwingFX:FireAllClients(player, Vector3.new(c.x, 8, c.z), "cavein", inst.def.ore)
+					local caught = {}
+					for _, m in ipairs(CONFIG.coopMemberList(inst)) do
+						local mr = hrp(m)
+						if mr and math.abs(mr.Position.X - c.x) < 19 and math.abs(mr.Position.Z - c.z) < 19 then
+							table.insert(caught, m)
+						end
+					end
+					if #caught > 0 then
+						-- shared backpack: half lost ONCE total, not per member
+						local lost = math.ceil(inst.backpack / 2)
+						inst.backpack -= lost
+						for _, m in ipairs(caught) do
+							if playerData[m] and playerData[m].ridingCart then
+								CONFIG.cartRideExit(m, false, true)
+							end
+							teleport(m, Vector3.new(c.x, 3.2, c.z + 26))
+							toast(m, string.format(
+								"CAVE-IN! You scrambled out and dropped %d chunks by your feet - pick them back up. Shore that zone up!", lost))
+						end
+						for _ = 1, lost do spawnLooseChunk(inst, Vector3.new(c.x, 1, c.z + 26)) end
+					else
+						CONFIG.coopToast(inst, "The unstable roof came down -- good thing you were clear of it.")
+					end
+						-- buried faces regain a little rock
+					for _, node in ipairs(inst.nodes) do
+						if node.zone == zone and not node.cleared then
+							for _, weak in ipairs(node.weak) do
+								weak.hp = math.min(weak.maxHp, weak.hp + weak.maxHp * 0.15)
+								weak.announced = weak.hp <= 0
+							end
+							node.hp = 0
+							for _, w in ipairs(node.weak) do node.hp += math.max(0, w.hp) end
+							applyNodeVisual(node)
+						end
+					end
+					snapshotProgress(player)
+					CONFIG.coopBroadcast(inst)
+				end
+			elseif tick() >= inst.nextCaveIn then
+				-- pick an unshored unstable zone the player is working
+				local candidates = {}
+				for zoneIdx in pairs(inst.unstable) do
+					if not inst.shored[zoneIdx] then table.insert(candidates, zoneIdx) end
+				end
+				if #candidates == 0 then
+					inst.nextCaveIn = tick() + 60
+				else
+					local zone = candidates[rng:NextInteger(1, #candidates)]
+					local c = inst.unstable[zone].center
+					local near = anyMemberNear(c.x, c.z, 30)
+					local hammered = (inst.perfectsInZone[zone] or 0) >= 6
+					if hammered and not near and not anyMemberNear(c.x, c.z, 48) then
+						-- worked hard but player already left: warn, don't punish empty rock
+					inst.nextCaveIn = tick() + 25
+					toastThrottled(player, "roofHint", "The roof groans over " ..
+						(inst.def.kind == "cave" and "chamber " or "zone ") .. zone ..
+						" - shore it up with timbers before you work it again.")
+				elseif near or hammered then
+						inst.warning = { zone = zone, at = tick() + 7, midWarned = false }
+						npcReact(inst, "wince", 3, "warning")
+					CONFIG.coopToast(inst, "DUST FROM THE ROOF in " ..
+						(inst.def.kind == "cave" and "chamber " or "zone ") .. zone ..
+						" -- CAVE-IN IN 7s! Run toward the entrance, out of the red ring!")
+						R.SwingFX:FireAllClients(player, Vector3.new(c.x, 10, c.z), "warning", inst.def.ore)
+						CONFIG.coopBroadcast(inst)
+					else
+						inst.nextCaveIn = tick() + 18
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.AutosaveInterval)
+		for player, d in pairs(playerData) do
+			if d.instance then snapshotProgress(player) end
+			savePlayer(player, true)
+		end
+	end
+end)
+
+---------------------------------------------------------------- WORLD INIT
+Lighting.ClockTime = 15.2 -- warm afternoon (interior/entry readability pass)
+Lighting.Brightness = 2.2
+Lighting.Ambient = rgb(132, 124, 112) -- warm floor: interiors never read dark
+Lighting.OutdoorAmbient = rgb(140, 134, 126)
+Lighting.FogColor = rgb(196, 178, 158)
+Lighting.FogStart = 260
+Lighting.FogEnd = 780
+Lighting.GlobalShadows = true
+local atmosphere = Instance.new("Atmosphere")
+atmosphere.Density = 0.32
+atmosphere.Offset = 0.25
+atmosphere.Color = rgb(214, 196, 172)
+atmosphere.Decay = rgb(120, 104, 92)
+atmosphere.Glare = 0.35
+atmosphere.Haze = 1.6
+atmosphere.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0.55
+bloom.Size = 24
+bloom.Threshold = 0.92
+bloom.Parent = Lighting
+local cc = Instance.new("ColorCorrectionEffect")
+cc.Saturation = 0.43 -- Crew D vibrant parity (was 0.38, muted vs Leaf 0.44/Car 0.42)
+cc.Contrast = 0.06
+cc.Brightness = 0.05
+cc.TintColor = rgb(255, 244, 228)
+cc.Parent = Lighting
+local sun = Instance.new("SunRaysEffect")
+sun.Intensity = 0.08
+sun.Spread = 0.7
+sun.Parent = Lighting
+
+---------------------------------------------------------------- R9 SPAWN DENSITY
+-- Spawn-eye already dense centre; flanks/foreground edges were thin.
+-- Pines, lantern posts (emissive, no PointLight), ore cart, fence,
+-- crates/barrels, horizon cabins. Centre lane kept clear. ~220 cap.
+if false then -- hub-compact: spawn-density OFF
+	local g = Instance.new("Model"); g.Name = "SpawnDensityR9"; g.Parent = world
+	for _, t in ipairs({ { -24, 76, 1.15 }, { 26, 78, 1.1 }, { -40, 64, 1.3 }, { 44, 62, 1.25 },
+		{ -34, 92, 1.4 }, { 38, 94, 1.35 } }) do pine(g, t[1], t[2], t[3], 9100 + t[1]) end
+	for _, l in ipairs({ { -13, 70 }, { 15, 70 }, { -20, 52 }, { 30, 52 } }) do
+		box(g, "R9LampPost", 0.55, 8.6, 0.55, l[1], 4.3, l[2], rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
+		box(g, "R9LampArm", 2.4, 0.4, 0.4, l[1] + (l[1] < 0 and 1.1 or -1.1), 8.5, l[2], rgb(70, 52, 36), Enum.Material.Wood)
+		lantern(g, l[1] + (l[1] < 0 and 2.1 or -2.1), 7.3, l[2], false, 8.5)
+	end
+	-- ore cart foreground-left: tub, wheels, rails stub, ore load
+	do
+		local cx, cz = -19, 60
+		box(g, "R9CartTub", 6.4, 2.2, 3.6, cx, 2.2, cz, rgb(96, 70, 44), Enum.Material.WoodPlanks, { collide = true, ry = 18 })
+		box(g, "R9CartRim", 6.8, 0.45, 4.0, cx, 3.45, cz, rgb(70, 52, 36), Enum.Material.Wood, { ry = 18 })
+		for i = 1, 6 do ball(g, "R9CartOre", 1.5, 1.1, 1.4, cx - 2.2 + (i % 3) * 2.2, 3.8, cz - 0.8 + math.floor(i / 3) * 1.6,
+			i % 2 == 0 and rgb(196, 150, 60) or rgb(96, 98, 108), Enum.Material.Rock, { ry = i * 37 }) end
+		for _, wx in ipairs({ -2.3, 2.3 }) do for _, wz in ipairs({ -1.9, 1.9 }) do
+			cyl(g, "R9CartWheel", 0.5, 1.7, cx + wx, 0.85, cz + wz, rgb(52, 44, 38), Enum.Material.Metal, { rx = 90 })
+		end end
+		rails(g, cx - 9, cz + 4.5, cx + 9, cz - 1.5, 0)
+	end
+	for _, c in ipairs({ { 24, 62 }, { 27.4, 62.4 }, { -30, 52 } }) do crate(g, c[1], c[2], 0, 2.8, 14) end
+	barrel(g, 31, 60, 0); barrel(g, -33, 56, 0); barrel(g, 21, 86, 0)
+	for x = -52, 52, 6.5 do -- split-rail fence south, centre gap
+		if math.abs(x) > 9 then box(g, "R9FencePost", 0.6, 3.6, 0.6, x, 1.8, 102, rgb(96, 70, 46), Enum.Material.Wood, { collide = true, rz = (x % 13 == 0) and 4 or -3 }) end
+	end
+	for _, ry in ipairs({ 1.2, 2.6 }) do
+		box(g, "R9FenceRail", 42, 0.4, 0.3, -31, ry, 102, rgb(122, 88, 56), Enum.Material.Wood, { rz = 1.5 })
+		box(g, "R9FenceRail", 42, 0.4, 0.3, 31, ry, 102, rgb(122, 88, 56), Enum.Material.Wood, { rz = -1.5 })
+	end
+	for _, cab in ipairs({ { -96, -128 }, { -30, -136 }, { 110, -124 } }) do
+		box(g, "R9Cabin", 24, 11, 17, cab[1], 5.5, cab[2], rgb(140, 104, 76), Enum.Material.WoodPlanks, { collide = true })
+		wedge(g, "R9CabinRoof", 27, 6, 20, cab[1], 14, cab[2], rgb(96, 64, 48), Enum.Material.WoodPlanks, {})
+		for _, wx in ipairs({ -7, 0, 7 }) do box(g, "R9CabinWindow", 3.2, 3.8, 0.3, cab[1] + wx, 6, cab[2] + 8.65,
+			rgb(255, 220, 150), Enum.Material.Glass, { shadow = false, decor = true }) end
+	end
+end
+
+
+if false then -- hub-compact: R9b barrels/sign OFF
+	local g = Instance.new("Model"); g.Name = "SpawnDensityR9b"; g.Parent = world
+	barrel(g, 19, 72, 0); barrel(g, 21.6, 73.5, 0); crate(g, 17, 75, 0, 2.8, -12)
+	box(g, "R9SignPost", 0.55, 8.4, 0.55, -8, 4.2, 56, rgb(84, 60, 40), Enum.Material.Wood, { collide = true })
+	sign(g, "JOBS ->", 9, 2.2, -8, 7.8, 56, 0, rgb(96, 70, 44), rgb(250, 232, 190))
+end
+
+
+---------------------------------------------------------------- DETAIL WAVE D1 (2026-12-31 worker D)
+-- Vibrant spawn/street dressing: striped shop awnings, flower beds,
+-- sample stall, pennant strings, gem planters. All non-collidable,
+-- query=false so dressing never eats a click or blocks a walk lane.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD1"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	local function awningRow(cx, cz, width, colA, colB)
+		local n = math.floor(width / 2.2)
+		for i = 0, n - 1 do
+			box(g, "D1Awning", 2.25, 0.3, 6.8, cx - width / 2 + 1.1 + i * 2.2, 9.2, cz,
+				i % 2 == 0 and colA or colB, Enum.Material.Fabric,
+				{ rx = 16, shadow = false, decor = true, query = false })
+			ball(g, "D1AwningScallop", 2.1, 1.0, 0.5, cx - width / 2 + 1.1 + i * 2.2, 8.25, cz + 3.25,
+				i % 2 == 0 and colA or colB, Enum.Material.Fabric, D)
+		end
+		for _, s in ipairs({ -1, 1 }) do
+			cyl(g, "D1AwningPole", 8.4, 0.42, cx + s * (width / 2 - 0.4), 4.2, cz + 3.1,
+				rgb(96, 66, 40), Enum.Material.Wood, D)
+		end
+	end
+	awningRow(-34, 15.5, 24, rgb(230, 90, 60), rgb(255, 248, 232)) -- outfitters
+	awningRow(34, 12.5, 22, rgb(26, 150, 150), rgb(255, 248, 232)) -- assayer
+	-- flower beds flanking the spawn lane (soil mound, stems, blooms)
+	local bloomCols = { rgb(255, 90, 120), rgb(255, 190, 40), rgb(150, 100, 255),
+		rgb(255, 120, 60), rgb(90, 200, 255) }
+	for bi, bed in ipairs({ { -12.5, 53 }, { -14, 43 }, { 23, 53 }, { 25, 43 }, { -13, 70 }, { 24, 70 } }) do
+		cyl(g, "D1BedSoil", 0.7, 6.4, bed[1], 0.35, bed[2], rgb(92, 64, 42), Enum.Material.Ground, D)
+		cyl(g, "D1BedRim", 0.9, 6.9, bed[1], 0.3, bed[2], rgb(150, 116, 78), Enum.Material.WoodPlanks, D)
+		for i = 1, 9 do
+			local a = i / 9 * math.pi * 2 + bi
+			local fx, fz = bed[1] + math.cos(a) * 2.1, bed[2] + math.sin(a) * 2.1
+			cyl(g, "D1Stem", 1.5, 0.16, fx, 1.15, fz, rgb(52, 140, 70), Enum.Material.Grass, D)
+			ball(g, "D1Bloom", 0.95, 0.8, 0.95, fx, 2.0, fz, bloomCols[(i + bi) % 5 + 1],
+				Enum.Material.SmoothPlastic, D)
+			ball(g, "D1Leaf", 1.1, 0.5, 0.7, fx + 0.5, 1.0, fz, rgb(70, 170, 90), Enum.Material.Grass, D)
+		end
+		ball(g, "D1BloomCore", 1.3, 1.0, 1.3, bed[1], 2.2, bed[2], bloomCols[bi % 5 + 1],
+			Enum.Material.SmoothPlastic, D)
+	end
+	-- ore-sample stall, left flank of the lane
+	do
+		local sx, sz = -21.5, 39
+		for _, px in ipairs({ sx - 5, sx + 5 }) do
+			cyl(g, "D1StallPole", 8.6, 0.5, px, 4.3, sz + 2.4, rgb(96, 66, 40), Enum.Material.Wood, D)
+			cyl(g, "D1StallPole", 8.6, 0.5, px, 4.3, sz - 2.4, rgb(96, 66, 40), Enum.Material.Wood, D)
+		end
+		for i = 0, 5 do
+			box(g, "D1StallCanopy", 2.0, 0.3, 7.2, sx - 5 + i * 2.0, 9.0, sz,
+				i % 2 == 0 and rgb(255, 170, 40) or rgb(255, 248, 232), Enum.Material.Fabric,
+				{ rx = 12, shadow = false, decor = true, query = false })
+		end
+		box(g, "D1StallCounter", 11, 0.5, 4.4, sx, 2.2, sz, rgb(196, 132, 72), Enum.Material.WoodPlanks, D)
+		box(g, "D1StallFront", 11, 2.0, 0.4, sx, 1.1, sz + 2.1, rgb(150, 104, 62), Enum.Material.WoodPlanks, D)
+		for i, kind in ipairs({ "coal", "copper", "gold", "gem" }) do
+			oreChunkModel(g, kind, sx - 3.9 + i * 2.6, 2.9, sz, 1.15, 9700 + i)
+		end
+		sign(g, "ORE SAMPLES", 8, 1.8, sx, 6.6, sz + 2.7, 0, rgb(64, 44, 28), rgb(250, 232, 190))
+	end
+	-- pennant strings across the street + spawn lane
+	for _, row in ipairs({ { -22, 22, 34, 13 }, { -14, 20, 52, 12.6 } }) do
+		for i = 0, 12 do
+			local t = i / 12
+			local x = row[1] + (row[2] - row[1]) * t
+			local y = row[4] - math.sin(t * math.pi) * 1.6
+			wedge(g, "D1Pennant", 1.15, 1.55, 0.14, x, y - 1.0, row[3],
+				bloomCols[i % 5 + 1], Enum.Material.Fabric,
+				{ rx = 180, ry = 90, shadow = false, decor = true, query = false })
+			if i < 12 then
+				local t2 = (i + 0.5) / 12
+				box(g, "D1PennantRope", (row[2] - row[1]) / 12, 0.09, 0.09,
+					row[1] + (row[2] - row[1]) * t2, row[4] - math.sin(t2 * math.pi) * 1.6, row[3],
+					rgb(70, 54, 38), Enum.Material.Fabric, D)
+			end
+		end
+	end
+	-- gem crystal planters flanking the spawn arch
+	for _, px in ipairs({ -14.5, 14.5 }) do
+		cyl(g, "D1Planter", 1.6, 4.6, px, 0.8, 68, rgb(120, 92, 64), Enum.Material.WoodPlanks, D)
+		for i = 1, 5 do
+			local a = i / 5 * math.pi * 2
+			wedge(g, "D1Crystal", 0.9, 2.6 + (i % 3) * 0.7, 0.9,
+				px + math.cos(a) * 1.1, 2.4, 68 + math.sin(a) * 1.1,
+				i % 2 == 0 and rgb(90, 230, 255) or rgb(190, 120, 255), Enum.Material.Neon,
+				{ ry = i * 40, rz = (i % 2 == 0 and 14 or -14), shadow = false, decor = true, query = false, noJitter = true })
+		end
+	end
+end
+
+---------------------------------------------------------------- DETAIL WAVE D2 (worker D)
+-- D1 render critique fixes are in D1 block edits; D2 = bright assayer
+-- interior (posters/shelf/lanterns/rug/plant) + horizon water tower,
+-- windmill, street flower scatter + puddles. Non-collidable decor.
+do
+	local g = Instance.new("Model"); g.Name = "DetailD2"; g.Parent = world
+	local D = { shadow = false, decor = true, query = false }
+	-- assayer interior: back wall z=-10.6, room x 19..49, z -11..11
+	for i, px in ipairs({ 24, 34, 44 }) do
+		box(g, "D2PosterFrame", 5.2, 6.4, 0.25, px, 6.6, -10.35, rgb(96, 66, 40), Enum.Material.Wood, D)
+		box(g, "D2Poster", 4.5, 5.7, 0.3, px, 6.6, -10.3,
+			({ rgb(255, 240, 210), rgb(210, 240, 235), rgb(255, 226, 200) })[i], Enum.Material.SmoothPlastic, D)
+		wedge(g, "D2PosterGem", 2.0, 2.6, 0.35, px, 7.2, -10.1,
+			({ rgb(90, 230, 255), rgb(255, 190, 40), rgb(190, 120, 255) })[i], Enum.Material.Neon,
+			{ rz = 45, shadow = false, decor = true, query = false, noJitter = true })
+		box(g, "D2PosterBar", 3.4, 0.5, 0.35, px, 4.6, -10.1, rgb(70, 54, 38), Enum.Material.Wood, D)
+	end
+	for i, pz in ipairs({ -6, 1, 8 }) do -- left wall posters
+		box(g, "D2SideFrame", 0.25, 5.6, 4.6, 19.7, 6.4, pz, rgb(96, 66, 40), Enum.Material.Wood, D)
+		box(g, "D2SidePoster", 0.3, 4.9, 3.9, 19.75, 6.4, pz,
+			({ rgb(255, 226, 200), rgb(220, 245, 215), rgb(255, 240, 210) })[i], Enum.Material.SmoothPlastic, D)
+		ball(g, "D2SideOre", 0.4, 1.7, 1.7, 19.95, 6.9, pz,
+			({ rgb(255, 170, 40), rgb(90, 200, 120), rgb(90, 180, 255) })[i], Enum.Material.Neon, D)
+	end
+	-- shelf with sample jars, right back corner
+	for lvl = 0, 2 do
+		box(g, "D2Shelf", 9, 0.35, 1.8, 43.5, 3.2 + lvl * 2.4, -9.6, rgb(150, 104, 62), Enum.Material.WoodPlanks, D)
+		for j = 0, 4 do
+			cyl(g, "D2Jar", 1.5, 1.0, 40.2 + j * 1.7, 4.15 + lvl * 2.4, -9.6,
+				rgb(210, 235, 240), Enum.Material.Glass, { transp = 0.35, shadow = false, decor = true, query = false })
+			ball(g, "D2JarOre", 0.7, 0.6, 0.7, 40.2 + j * 1.7, 3.85 + lvl * 2.4, -9.6,
+				({ rgb(60, 60, 66), rgb(200, 120, 60), rgb(255, 190, 40), rgb(90, 230, 255), rgb(190, 120, 255) })[(j + lvl) % 5 + 1],
+				Enum.Material.Neon, D)
+			cyl(g, "D2JarLid", 0.25, 1.1, 40.2 + j * 1.7, 5.0 + lvl * 2.4, -9.6,
+				rgb(196, 64, 52), Enum.Material.Metal, D)
+		end
+	end
+	-- colourful paper lanterns (emissive, no PointLight) + cords
+	for i, lx in ipairs({ 25, 31, 37, 43 }) do
+		cyl(g, "D2LanternCord", 2.2, 0.09, lx, 11.2, -3, rgb(50, 40, 32), Enum.Material.Fabric, D)
+		ball(g, "D2PaperLantern", 1.5, 1.3, 1.5, lx, 9.6, -3,
+			({ rgb(255, 120, 90), rgb(255, 200, 80), rgb(110, 220, 170), rgb(120, 190, 255) })[i],
+			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true, transp = 0.12 })
 	end
 	for _, px in ipairs({ 21.5, 46.5 }) do
 		cyl(g, "D2PlantPot", 1.8, 2.2, px, 0.9, 8.5, rgb(200, 100, 60), Enum.Material.Concrete, D)

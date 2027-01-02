@@ -1,4 +1,13 @@
-MaxVisibleGraphemes = 0
+gText = label(dlg, "", 0.04, 0.32, 0.92, 0.44, 16, CREAM)
+	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
+	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
+	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
+	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
+	local function typeLine(text)
+		REF.typeToken += 1
+		local token = REF.typeToken
+		REF.dlgText.Text = text
+		REF.dlgText.MaxVisibleGraphemes = 0
 		local total = utf8.len(text) or #text
 		task.spawn(function()
 			for i = 1, total do
@@ -33,7 +42,7 @@ MaxVisibleGraphemes = 0
 		{ name = "Foreman Gus", role = "Foreman", pos = Vector3.new(16, 3, 49),
 			lines = { "Morning! TAKE A JOB has fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
 				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
-				"Need hands? Open WORKERS and hire a crew. They'll follow your assign orders." } },
+				"Need hands? Open WORKERS and hire a crew - FACE chops, CART hauls. Wages come out of the finish pay." } },
 		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
 			lines = { "Ore prices swing daily - square Coal, disc Copper, star Gold, diamond Gem.",
 				"Haul a full cart to the tipple and I'll pay on the spot. No credit, no tears." } },
@@ -42,19 +51,20 @@ MaxVisibleGraphemes = 0
 				"Gilded trim if you're feeling fancy. It does nothing but shine. Shine matters." } },
 	}
 	-- worker hire/manage panel: tabs + search + cards
+	-- fallback only until first state push; server workerDefs are truth
 	REF.candidates = {
-		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80 },
-		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72 },
-		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58 },
-		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64 },
-		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90 },
-		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70 },
+		{ id = 1, name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 110 },
+		{ id = 2, name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 130 },
+		{ id = 3, name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 180 },
+		{ id = 4, name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 120 },
+		{ id = 5, name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 90 },
+		{ id = 6, name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 150 },
 	}
 	local panel = frame(gui, 0.5, 0.5, 0.68, 0.78, PANEL, 0.03)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Name = "WorkersPanel"; panel.Visible = false; panel.ZIndex = 10
 	R8C.awning(panel, rgb(34, 158, 92), rgb(255, 248, 232))
-	label(panel, "WORKERS - free buddies, assign", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
+	label(panel, "WORKERS - real crew, wage at finish (max 3)", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
 	button(panel, "CLOSE", 0.86, 0.015, 0.12, 0.06, rgb(196, 64, 52),
 		function() panel.Visible = false; R8C.syncBackdrop() end)
 	REF.workerTab = "ALL"; REF.workerSearch = ""
@@ -87,14 +97,18 @@ MaxVisibleGraphemes = 0
 	list.ScrollBarThickness = 6; list.CanvasSize = UDim2.new(0, 0, 0, 0)
 	list.ZIndex = 11; list.Parent = panel
 	REF.workerPanel = panel
-	local stations = { "FOLLOW", "PLAZA", "SHOP", "CART" }
+	-- stations cycle server-side: FACE chop / CART haul / PLAZA+SHOP rest
 	function REF.refreshWorkers()
+		-- server truth: state.workerDefs (hired/station/worked/wage);
+		-- local candidates only before the first state push
+		local defs = (state and type(state.workerDefs) == "table"
+			and #state.workerDefs > 0) and state.workerDefs or REF.candidates
 		for _, c in ipairs(list:GetChildren()) do
 			if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
 		end
 		local y = 0
-		for _, w in ipairs(REF.candidates) do
-			local hired = REF.hired[w.name] ~= nil
+		for _, w in ipairs(defs) do
+			local hired = w.hired == true
 			local tabOk = REF.workerTab == "ALL"
 				or (REF.workerTab == "HIRED" and hired) or w.role == REF.workerTab
 			local searchOk = REF.workerSearch == ""
@@ -105,8 +119,10 @@ MaxVisibleGraphemes = 0
 				row.ZIndex = 11
 				local stars = string.rep("\u{2605}", w.stars) .. string.rep("\u{2606}", 5 - w.stars)
 				label(row, w.name .. "  " .. stars, 0.02, 0.04, 0.5, 0.24, 18, CREAM)
-				label(row, w.role .. "  -  free session buddy (cosmetic, earns nothing)"
-					.. (hired and ("  -  assigned: " .. REF.hired[w.name].station) or ""),
+				label(row, w.role .. "  -  wage " .. (w.wage or 0) .. "/QUICK, "
+					.. ((w.wage or 0) * 6) .. "/BIG, only if they work"
+					.. (hired and ("  -  " .. (w.station or "FACE")
+						.. ((w.worked or 0) > 0 and (", worked " .. w.worked) or "")) or ""),
 					0.02, 0.28, 0.56, 0.2, 13, GOLD)
 				for bi, barSpec in ipairs({ { "SPEED", w.speed }, { "SKILL", w.skill }, { "STAMINA", w.stamina } }) do
 					local by = 0.52 + (bi - 1) * 0.16
@@ -118,28 +134,17 @@ MaxVisibleGraphemes = 0
 					label(row, tostring(barSpec[2]), 0.51, by, 0.07, 0.14, 11, CREAM)
 				end
 				if hired then
-					button(row, "ASSIGN: " .. REF.hired[w.name].station, 0.62, 0.14, 0.35, 0.34,
+					button(row, "ASSIGN: " .. (w.station or "FACE"), 0.62, 0.14, 0.35, 0.34,
 						rgb(64, 130, 220), function()
-							if not REF.hired[w.name] then return end
-							local cur = REF.hired[w.name].station
-							local idx = table.find(stations, cur) or 1
-							REF.hired[w.name].station = stations[idx % #stations + 1]
-							REF.refreshWorkers()
+							R.WorkerAction:FireServer("assign", w.id)
 						end)
 					button(row, "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
-						if not REF.hired[w.name] then return end
-						if REF.hired[w.name].model then REF.hired[w.name].model:Destroy() end
-						REF.hired[w.name] = nil
-						pushToast(w.name .. " let go. No hard feelings.")
-						REF.refreshWorkers()
+						R.WorkerAction:FireServer("fire", w.id)
 					end)
 				else
-					button(row, "ADD BUDDY (free)", 0.62, 0.3, 0.35, 0.42,
+					button(row, "HIRE (wage " .. (w.wage or 0) .. ")", 0.62, 0.3, 0.35, 0.42,
 						rgb(34, 158, 92), function()
-							-- PW lesson: client-only buddy, no wage was ever charged
-							REF.hired[w.name] = { station = "FOLLOW", data = w }
-							pushToast(w.name .. " joined as a buddy! Assign them a station (cosmetic).")
-							REF.refreshWorkers()
+							R.WorkerAction:FireServer("hire", w.id)
 						end)
 				end
 				y += 112
@@ -147,7 +152,8 @@ MaxVisibleGraphemes = 0
 		end
 		if y == 0 then
 			local row = frame(list, 0, 0, 1, 0, PANEL2, 0.05)
-			row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72); row.ZIndex = 11
+			row.Position = UDim2.new(0, 0, 0, 0); row.Size = UDim2.new(1, -8, 0, 72)
+			row.ZIndex = 11
 			label(row, REF.workerTab == "HIRED" and "No crew hired yet -- HIRE someone from ALL."
 				or "No workers match -- clear the search.", 0.03, 0.1, 0.94, 0.8, 16, GOLD,
 				Enum.TextXAlignment.Center)
@@ -166,46 +172,8 @@ MaxVisibleGraphemes = 0
 		R8C.syncBackdrop()
 	end)
 	REF.refreshWorkers()
-	-- follower models (client-local visual crew at assigned station):
-	-- detailed miner, not blocks -- split legs/boots, belt, vest,
-	-- beard, hat brim+dome+lamp, pickaxe + ore chunk for the verb
-	local function workerModel(w)
-		local g = Instance.new("Model"); g.Name = "Worker_" .. w.name; g.Parent = Workspace
-		local cols = { rgb(64, 150, 220), rgb(240, 170, 60), rgb(120, 200, 120) }
-		local col = cols[(#w.name % 3) + 1]
-		local skin, pants = rgb(240, 200, 160), rgb(70, 62, 54)
-		local function wp(name, sx, sy, sz, ox, oy, oz, c, shape, mat)
-			local p = Instance.new("Part"); p.Name = name
-			p.Size = Vector3.new(sx, sy, sz); p.Color = c
-			if shape then p.Shape = shape end
-			p.Material = mat or Enum.Material.Fabric
-			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-			p.CastShadow = false; p.Parent = g
-			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
-			return p
-		end
-		wp("LegL", 0.62, 1.7, 0.7, -0.42, 0.95, 0, pants)
-		wp("LegR", 0.62, 1.7, 0.7, 0.42, 0.95, 0, pants)
-		wp("BootL", 0.72, 0.42, 1.15, -0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
-		wp("BootR", 0.72, 0.42, 1.15, 0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
-		wp("Torso", 1.7, 1.9, 0.95, 0, 2.75, 0, col)
-		wp("Belt", 1.78, 0.4, 1.02, 0, 1.95, 0, rgb(70, 50, 32), nil, Enum.Material.Leather)
-		wp("VestL", 0.55, 1.7, 0.16, -0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
-		wp("VestR", 0.55, 1.7, 0.16, 0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
-		wp("ArmL", 0.55, 1.7, 0.55, -1.15, 2.7, 0, col)
-		wp("ArmR", 0.55, 1.7, 0.55, 1.15, 2.7, 0, col)
-		wp("HandL", 0.52, 0.52, 0.52, -1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
-		wp("HandR", 0.52, 0.52, 0.52, 1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
-		wp("Head", 1.05, 1.05, 1.0, 0, 4.25, 0, skin, nil, Enum.Material.SmoothPlastic)
-		wp("Beard", 0.9, 0.65, 0.3, 0, 3.92, -0.5, rgb(96, 70, 48))
-		wp("HatBrim", 1.85, 0.2, 1.85, 0, 4.82, 0, rgb(245, 196, 84), Enum.PartType.Cylinder)
-		wp("HatDome", 1.25, 0.75, 1.25, 0, 5.12, 0, rgb(245, 196, 84), Enum.PartType.Ball)
-		wp("HatLamp", 0.42, 0.42, 0.3, 0, 4.95, -0.68, rgb(255, 220, 150), nil, Enum.Material.Neon)
-		wp("PickHandle", 0.2, 3.1, 0.2, 1.3, 2.6, -1.0, rgb(140, 100, 62), Enum.PartType.Cylinder, Enum.Material.Wood)
-		wp("PickHead", 2.0, 0.32, 0.32, 1.3, 4.05, -1.0, rgb(150, 155, 165), nil, Enum.Material.Metal)
-		wp("OreChunk", 0.85, 0.7, 0.85, -0.8, 1.6, -1.1, rgb(242, 196, 64), Enum.PartType.Ball, Enum.Material.Metal)
-		return g
-	end
+	-- crew rigs are SERVER-owned now (real chop/haul + wages);
+	-- the client only renders cards and fires WorkerAction.
 	-- Flowing chevron trail (Bobby: arrows, not blocks): two angled
 	-- bars per chevron, streaming toward the objective.
 	for i = 1, 10 do
@@ -294,83 +262,6 @@ MaxVisibleGraphemes = 0
 				wings[1].Transparency = 1; wings[2].Transparency = 1
 			end
 		end
-		-- followers to assigned stations + VISIBLE VERB: on a contract
-		-- FOLLOW crew swing the pick at the nearest crack (trail target),
-		-- CART crew bend-and-lift ore chunks toward the cart; at hub
-		-- stations they face the plaza/shop, pick shouldered, swaying.
-		local slot = 0
-		for name, h in pairs(REF.hired) do
-			slot += 1
-			if not h.model then h.model = workerModel(h.data) end
-			local dest, look
-			if h.station == "PLAZA" then
-				dest = Vector3.new(12 + slot * 2.2, 0, 52); look = Vector3.new(0, 0, 64) -- face spawn plaza
-			elseif h.station == "SHOP" then
-				dest = Vector3.new(-30 + slot * 2.2, 0, 20); look = Vector3.new(-34, 0, 6)
-			elseif h.station == "CART" and state and state.job and state.job.cartPos then
-				dest = Vector3.new(state.job.cartPos.x + 4.5, 0, state.job.cartPos.z + slot * 2)
-				look = Vector3.new(state.job.cartPos.x, 0, state.job.cartPos.z)
-			else
-				dest = root.Position + Vector3.new(-3 - slot * 1.6, -2.8, 3.5)
-				look = (state and state.job) and target or root.Position
-			end
-			local mining = state ~= nil and state.job ~= nil
-			local loading = mining and h.station == "CART"
-			local swinging = mining and not loading and h.station == "FOLLOW"
-			local cyc = math.sin(tick() * 3.6 + slot * 1.7)
-			local bob = math.abs(math.sin(tick() * 6 + slot)) * (mining and 0.06 or 0.12)
-			local baseY = math.max(dest.Y, 0)
-			local face = CFrame.lookAt(Vector3.new(dest.X, baseY + bob, dest.Z),
-				Vector3.new(look.X, baseY + bob, look.Z))
-			for _, p in ipairs(h.model:GetChildren()) do
-				if p:IsA("BasePart") then
-					local off = Vector3.new(p:GetAttribute("ox") or 0,
-						p:GetAttribute("oy") or 0, p:GetAttribute("oz") or 0)
-					local pos, rot = off, CFrame.new()
-					local nm = p.Name
-					if nm == "ArmL" or nm == "ArmR" or nm == "HandL" or nm == "HandR" then
-						if swinging or loading then
-							rot = CFrame.Angles(-0.85 + cyc * 0.55, 0, nm:find("L") and 0.15 or -0.15)
-							pos = off + Vector3.new(0, 0.3, -0.5)
-						else
-							rot = CFrame.Angles(math.sin(tick() * 2.2 + slot) * 0.14, 0, 0)
-						end
-					elseif nm == "PickHandle" or nm == "PickHead" then
-						if swinging then -- overhead chop cycle at the crack
-							local chop = 0.55 + cyc * 0.85
-							pos = Vector3.new(0.55, 3.1 + math.max(0, cyc) * 0.7, -1.35)
-							rot = CFrame.Angles(chop, 0, nm == "PickHead" and 0 or 0.12)
-							if nm == "PickHead" then pos += Vector3.new(0, 1.45 * math.cos(chop), -1.45 * math.sin(chop)) end
-						else -- shouldered carry
-							pos = Vector3.new(1.35, nm == "PickHead" and 5.15 or 3.8, 0.3)
-							rot = CFrame.Angles(0.35, 0, 0.3)
-						end
-					elseif nm == "OreChunk" then
-						if loading then -- lift chunk up and over toward cart
-							local lift = (cyc + 1) / 2
-							pos = Vector3.new(-0.4, 1.3 + lift * 2.1, -1.0 - lift * 1.6)
-							rot = CFrame.Angles(tick() * 1.8 + slot, 0, 0)
-						elseif swinging then
-							pos = Vector3.new(-1.5, 0.4, -1.7) -- mined pile at feet
-						else
-							pos = Vector3.new(-0.95, 1.75, -0.55) -- carried sample
-						end
-					elseif nm == "Torso" or nm == "Head" or nm == "Beard"
-						or nm:sub(1, 3) == "Hat" or nm:sub(1, 4) == "Vest" then
-						if swinging or loading then
-							local lean = 0.18 + (loading and math.max(0, cyc) * 0.25 or cyc * 0.07)
-							rot = CFrame.Angles(lean, 0, 0)
-							pos = off + Vector3.new(0, -lean * 0.3, -lean * 0.75)
-						end
-					elseif nm == "LegL" or nm == "LegR" then
-						rot = CFrame.Angles((nm == "LegL" and 1 or -1)
-							* (mining and 0.14 or math.sin(tick() * 6 + slot) * 0.3), 0, 0)
-					end
-					local want = (face * CFrame.new(pos) * rot)
-					p.CFrame = CFrame.new(p.Position:Lerp(want.Position, 0.4)) * (want - want.Position)
-				end
-			end
-		end
 	end)
 end)()
 
@@ -447,8 +338,8 @@ body.Text = table.concat({
     "    release in the GOLD zone for a PERFECT hit.",
     "3. Click ore chunks to pick up, click cart to load.",
     "4. Send the cart to the tipple to get paid.",
-    "5. WORKERS = free session buddies (cosmetic, earn nothing):",
-    "    check stars + stats, then ADD BUDDY / ASSIGN."
+    "5. WORKERS = real crew (max 3): FACE chops faces,",
+    "    CART hauls chunks. Wage paid at finish if they worked."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
