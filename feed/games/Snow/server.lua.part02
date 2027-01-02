@@ -1,11 +1,20 @@
-	TP(0, 3.4, 2, 9.5, 4.6, 15, Color3.fromRGB(214, 130, 36),
-		Enum.Material.Metal, { collide = true, name = "TruckBed", refl = 0.2 })
+refl = 0.2 })
 	blob(truck, tx, 6.1, tz + 1, 8.6, 1.8, 13, Color3.fromRGB(238, 232, 218),
 		Enum.Material.Sand, { query = false, yaw = tyaw, name = "SaltLoad" })
 	TP(0, 4.6, -10.5, 9, 6.4, 7.5, Color3.fromRGB(226, 142, 40),
 		Enum.Material.Metal, { collide = true, name = "TruckCab", refl = 0.25 })
 	TP(0, 6.4, -13.2, 8.2, 3.2, 0.5, Color3.fromRGB(40, 54, 70),
 		Enum.Material.Glass, { name = "TruckWindshield", refl = 0.45 })
+	-- solid glossy side glass + door handles (parked plow; cab sides
+	-- were plain orange slab with no windows)
+	for _, sx in ipairs({ -1, 1 }) do
+		TP(sx * 4.56, 6.4, -10.8, 0.18, 2.6, 5.2, Color3.fromRGB(40, 54, 70),
+			Enum.Material.Glass, { name = "TruckSideGlass", query = false, refl = 0.5 })
+		TP(sx * 4.58, 6.4, -10.8, 0.14, 2.7, 0.3, Color3.fromRGB(30, 32, 36),
+			Enum.Material.Metal, { name = "TruckGlassPillar", query = false })
+		TP(sx * 4.58, 4.7, -8.6, 0.16, 0.3, 1.2, Color3.fromRGB(30, 32, 36),
+			Enum.Material.Metal, { name = "TruckDoorHandle", query = false })
+	end
 	TP(0, 8.2, -10.5, 8.6, 0.8, 7.6, SNOW_C, SNOW_MAT, { query = false, name = "TruckRoofSnow" })
 	local beacon = TP(0, 9.1, -10.5, 1.3, 0.9, 1.3, Color3.fromRGB(255, 160, 40),
 		Enum.Material.Neon, { name = "TruckBeacon", noJitter = true })
@@ -1987,14 +1996,4 @@ local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 			Enum.Material.SmoothPlastic, Enum.PartType.Ball, "Cheek")
 	end
 	HG(0, 6.28, 0.76, 0.24, 0.34, 0.18, skin, Enum.Material.SmoothPlastic, nil, "Nose")
-	HG(0, 5.98, 0.7, 0.44, 0.12, 0.1, Color3.fromRGB(150, 80, 80),
-		Enum.Material.SmoothPlastic, nil, "Mouth")
-	HG(0, 7.15, 0, 1.8, 0.95, 1.8, coat, Enum.Material.Fabric,
-		Enum.PartType.Ball, "Hat")
-	HG(0, 6.88, 0, 1.86, 0.34, 1.86, accent, Enum.Material.Fabric,
-		Enum.PartType.Ball, "HatBand")
-	HG(0, 7.85, 0, 0.75, 0.75, 0.75, Color3.fromRGB(248, 248, 250),
-		Enum.Material.Fabric, Enum.PartType.Ball, "HatPom")
-	local arms = {}
-	for _, sx in ipairs({ -1.35, 1.35 }) do
-		local arm = LP(sx, 3
+	HG(0, 5.98, 0.7, 0.44, 0.12

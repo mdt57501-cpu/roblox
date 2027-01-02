@@ -1560,7 +1560,7 @@ do
 		"0 mph", 20, GOLD, Enum.TextXAlignment.Center)
 	DRIVE.speedLabel.ZIndex = 8
 	local driveHint = makeLabel(drivePanel, "DriveHint", UDim2.new(0, 238, 1, 0), UDim2.new(0, 112, 0, 0),
-		"W/S gas + reverse - A/D steer - Space brake\nDrive onto the sell pad to sell", 13,
+		"Log truck is parked decoration\nSell logs on foot at the mill pad", 13,
 		Color3.fromRGB(235, 244, 230), Enum.TextXAlignment.Center)
 	driveHint.ZIndex = 8
 	local exitBtn = Instance.new("TextButton")
@@ -1598,7 +1598,7 @@ do
 	end
 	pedal("DriveLeftBtn", "<", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
 	pedal("DriveRightBtn", ">", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
-	pedal("DriveGasBtn", "GAS", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
+	pedal("DriveGasBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
 	pedal("DriveBrakeBtn", "BRAKE\n/ REV", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
 end
 UserInputService.InputBegan:Connect(function(input)
@@ -1867,7 +1867,8 @@ end
 ---------------------------------------------------------------- refresh
 refresh = function(data)
 	lastState = data
-	if settings._drive and type(data.vehicle) == "table" then settings._drive.driving = data.vehicle.driving == true; settings._drive.riding = data.vehicle.riding == true; settings._drive.speed = tonumber(data.vehicle.speed) or 0 end
+	-- Jan 1 (Bobby): truck decorative only -- drive HUD permanently off
+	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
 	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +" .. (20 + 3 * (data.upgrades.mill or 0)) .. "%!" end
 	coinsLabel.Text = fmt(data.coins)
 	levelLabel.Text = tostring(data.level or 1)
@@ -2057,4 +2058,6 @@ refresh = function(data)
 	-- achievements + collection
 	local earned = {}
 	if type(data.achievements) == "table" then
-		for _, id in ipairs(data.achievements) d
+		for _, id in ipairs(data.achievements) do earned[id] = true end
+	end
+	local achIds = { "f

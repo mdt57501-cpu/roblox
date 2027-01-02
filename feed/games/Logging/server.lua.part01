@@ -931,6 +931,7 @@ do
 			shape, false, transp or 0)
 		q.CFrame = cf
 		q.CanQuery = false
+		if mat == Enum.Material.Glass then q.Reflectance = 0.55 end -- solid glossy glass (Bobby)
 		table.insert(VEH.parts, { p = q, localCF = CFrame.new(off) * (rot or CFrame.new()),
 			kind = kind, center = center })
 		return q
@@ -1009,11 +1010,11 @@ do
 		tp("TruckMudflap", Vector3.new(1.25, 1.7, 0.22), Vector3.new(sx * 2.95, 1.15, -7.35), DARK, Enum.Material.Fabric)
 	end
 	-- glass + interior (driver seat local -X = north side at home yaw)
-	tp("TruckWindshield", Vector3.new(5.3, 2.15, 0.28), Vector3.new(0, 6.15, 6.05), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32,
+	tp("TruckWindshield", Vector3.new(5.3, 2.15, 0.28), Vector3.new(0, 6.15, 6.05), GLASS, Enum.Material.Glass, nil, nil, nil, 0.16,
 		CFrame.Angles(math.rad(-10), 0, 0))
-	tp("TruckRearGlass", Vector3.new(4.6, 1.7, 0.25), Vector3.new(0, 6.25, 1.95), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32)
+	tp("TruckRearGlass", Vector3.new(4.6, 1.7, 0.25), Vector3.new(0, 6.25, 1.95), GLASS, Enum.Material.Glass, nil, nil, nil, 0.16)
 	for _, sx in ipairs({ -1, 1 }) do
-		tp("TruckSideGlass", Vector3.new(0.25, 1.9, 3.3), Vector3.new(sx * 2.97, 6.2, 4.1), GLASS, Enum.Material.Glass, nil, nil, nil, 0.32)
+		tp("TruckSideGlass", Vector3.new(0.25, 1.9, 3.3), Vector3.new(sx * 2.97, 6.2, 4.1), GLASS, Enum.Material.Glass, nil, nil, nil, 0.16)
 		tp("TruckSeat", Vector3.new(2.1, 0.7, 2.1), Vector3.new(sx * 1.45, 4.35, 3.2),
 			Color3.fromRGB(84, 96, 70), Enum.Material.Fabric)
 		tp("TruckSeatBack", Vector3.new(2.1, 2.5, 0.6), Vector3.new(sx * 1.45, 5.7, 2.25),
@@ -1725,5 +1726,4 @@ local function objectiveOf(player, d)
 	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
-		local pos = nearestTreePos(player, d, "pine")
-		return "Stand by a pine - Left Mouse swing, gold centre = CRIT", pos or Vector3.n
+		local pos = nearestTreePos(player, d,

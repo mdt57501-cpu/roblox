@@ -635,6 +635,9 @@ do
 	end
 	R5.blockedAt = blockedAt
 	function R5.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
 			yaw = yaw, homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
@@ -1619,9 +1622,9 @@ local function makeCar(parent, x, z, yawDeg, bodyColor)
 		end
 	end
 	LP(0, 1.7, 6.85, 5.2, 0.7, 0.25, Color3.fromRGB(255, 240, 200),
-		Enum.Material.Neon, { name = "Headlights", noJitter = true })
+		Enum.Material.Glass, { name = "Headlights", noJitter = true, refl = 0.5 })
 	LP(0, 1.7, -6.85, 5.2, 0.6, 0.25, Color3.fromRGB(190, 40, 40),
-		Enum.Material.Neon, { name = "Taillights", noJitter = true })
+		Enum.Material.Glass, { name = "Taillights", noJitter = true, refl = 0.4 })
 	-- Detail round: cabin was one dark glass box and lights were
 	-- single bars. Body-colour pillars split the glass, dark grille/
 	-- plate split the light bars, mirrors + skirts + hubs finish it.
@@ -1646,13 +1649,7 @@ local function makeCar(parent, x, z, yawDeg, bodyColor)
 		Enum.Material.Metal, { query = false, shadow = false, name = "CarGrille" })
 	LP(0, 1.68, -6.92, 2.1, 0.85, 0.3, Color3.fromRGB(240, 246, 250),
 		Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarPlate" })
-	-- exhaust breath puff anchor look: faint vapour blobs
-	for i = 1, 3 do
-		local p = (base * CFrame.new(-2 + i * 0.4, 0.8 + i * 0.35, -7.4 - i * 0.8)).Position
-		blob(m, p.X - OFF.x, p.Y, p.Z - OFF.z, 0.9 + i * 0.5, 0.7 + i * 0.35,
-			0.9 + i * 0.5, Color3.fromRGB(225, 232, 240), Enum.Material.SmoothPlastic,
-			{ transp = 0.55 + i * 0.1, query = false, shadow = false, name = "ExhaustPuff" })
-	end
+	-- parked car: no exhaust puffs (engine off, decoration only)
 	return m
 end
 local function makeMailbox(parent, x, z, yawDeg)
@@ -3895,6 +3892,16 @@ local function buildHub()
 		Enum.Material.Metal, { collide = true, name = "TruckCab", refl = 0.25 })
 	TP(0, 6.4, -13.2, 8.2, 3.2, 0.5, Color3.fromRGB(40, 54, 70),
 		Enum.Material.Glass, { name = "TruckWindshield", refl = 0.45 })
+	-- solid glossy side glass + door handles (parked plow; cab sides
+	-- were plain orange slab with no windows)
+	for _, sx in ipairs({ -1, 1 }) do
+		TP(sx * 4.56, 6.4, -10.8, 0.18, 2.6, 5.2, Color3.fromRGB(40, 54, 70),
+			Enum.Material.Glass, { name = "TruckSideGlass", query = false, refl = 0.5 })
+		TP(sx * 4.58, 6.4, -10.8, 0.14, 2.7, 0.3, Color3.fromRGB(30, 32, 36),
+			Enum.Material.Metal, { name = "TruckGlassPillar", query = false })
+		TP(sx * 4.58, 4.7, -8.6, 0.16, 0.3, 1.2, Color3.fromRGB(30, 32, 36),
+			Enum.Material.Metal, { name = "TruckDoorHandle", query = false })
+	end
 	TP(0, 8.2, -10.5, 8.6, 0.8, 7.6, SNOW_C, SNOW_MAT, { query = false, name = "TruckRoofSnow" })
 	local beacon = TP(0, 9.1, -10.5, 1.3, 0.9, 1.3, Color3.fromRGB(255, 160, 40),
 		Enum.Material.Neon, { name = "TruckBeacon", noJitter = true })

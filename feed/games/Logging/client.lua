@@ -1560,7 +1560,7 @@ do
 		"0 mph", 20, GOLD, Enum.TextXAlignment.Center)
 	DRIVE.speedLabel.ZIndex = 8
 	local driveHint = makeLabel(drivePanel, "DriveHint", UDim2.new(0, 238, 1, 0), UDim2.new(0, 112, 0, 0),
-		"W/S gas + reverse - A/D steer - Space brake\nDrive onto the sell pad to sell", 13,
+		"Log truck is parked decoration\nSell logs on foot at the mill pad", 13,
 		Color3.fromRGB(235, 244, 230), Enum.TextXAlignment.Center)
 	driveHint.ZIndex = 8
 	local exitBtn = Instance.new("TextButton")
@@ -1598,7 +1598,7 @@ do
 	end
 	pedal("DriveLeftBtn", "<", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
 	pedal("DriveRightBtn", ">", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
-	pedal("DriveGasBtn", "GAS", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
+	pedal("DriveGasBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
 	pedal("DriveBrakeBtn", "BRAKE\n/ REV", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
 end
 UserInputService.InputBegan:Connect(function(input)
@@ -1867,7 +1867,8 @@ end
 ---------------------------------------------------------------- refresh
 refresh = function(data)
 	lastState = data
-	if settings._drive and type(data.vehicle) == "table" then settings._drive.driving = data.vehicle.driving == true; settings._drive.riding = data.vehicle.riding == true; settings._drive.speed = tonumber(data.vehicle.speed) or 0 end
+	-- Jan 1 (Bobby): truck decorative only -- drive HUD permanently off
+	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
 	if settings._sliceTitle and type(data.upgrades) == "table" then settings._sliceTitle.Text = "SAWMILL SLICE - drag the log through the blade for up to +" .. (20 + 3 * (data.upgrades.mill or 0)) .. "%!" end
 	coinsLabel.Text = fmt(data.coins)
 	levelLabel.Text = tostring(data.level or 1)
@@ -3121,14 +3122,14 @@ end)
 					spd = math.min(40 + lv * 6, 98); skl = math.min(45 + lv * 6, 98)
 					stm = math.min(50 + lv * 5, 98)
 					local pay20 = ({ pine = 9, oak = 20, redwood = 34 })[role] or 9
-					earn = math.floor(pay20 * 3 * (1.9 ^ math.max(lv - 1, 0)))
+					earn = math.floor(pay20 * 3 * (1.9 ^ math.max(math.max(lv, 1) - 1, 0)) + 0.5) -- server: pay/20s x3, no wage, no best-role bonus
 					wage = 0
 				else
 					local w = st.workers and st.workers[def.id]
 					hired = w ~= nil and w.hired == true
 					if hired then role = w.role or def.best end
 				end
-				local net = math.floor(earn * (role == def.best and 1.25 or 1) + 0.5) - wage
+				local net = earn - wage
 				local cardF = Instance.new("Frame")
 				cardF.Name = "WorkBWorkerCard_" .. def.id
 				cardF.Size = UDim2.new(1, -12, 0, 148); cardF.Position = UDim2.new(0, 0, 0, y)
@@ -3142,8 +3143,8 @@ end)
 				statBar(cardF, "Speed", spd, 72, Color3.fromRGB(64, 200, 255))
 				statBar(cardF, "Skill", skl, 96, Color3.fromRGB(255, 170, 64))
 				statBar(cardF, "Stamina", stm, 120, Color3.fromRGB(96, 230, 140))
-				label(cardF, string.format("Wage $%d/min   Earns ~$%d/min   Net +%d/min%s",
-					wage, earn, net, role == def.best and " (best role)" or ""),
+				label(cardF, string.format("No wage   Earns ~$%d/min%s",
+					net, hired and "" or " once hired (Lv1)"),
 					UDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,
 					Color3.fromRGB(210, 240, 220))
 				local hireBtn = chunkyBtn(cardF,
