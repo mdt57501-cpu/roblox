@@ -1,4 +1,5 @@
-9, 3.9), CFrame.new(151, 4.05, 92) * CFrame.Angles(0, 0, math.rad(90)),
+Enum.Material.Marble, { name = "Wave2BirdbathBowl", shape = Enum.PartType.Cylinder, shadow = true })
+	P(m, Vector3.new(0.25, 3.9, 3.9), CFrame.new(151, 4.05, 92) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(110, 170, 210), Enum.Material.Glass,
 		{ name = "Wave2BirdbathWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.3, refl = 0.5 })
 	for i = 0, 5 do -- WAVE2 D3 stone path motor court -> garden
@@ -844,14 +845,14 @@ local function buildLot(spec)
 	addPrompt(promptAnchor(lot, ladX, 2.4, ladZ, "LadderPrompt"), "Climb ladder", "Scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end
+			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up on the scaffold - upper wall and roofline dirt is in reach.") end
 		end)
 	addPrompt(promptAnchor(lot, topX, 12.4, topZ, "LadderDownPrompt"), "Climb down", "Scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			local gx, gz = lotXZ(spec, -gs * 18.5, 12)
-			if root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) end
+			if root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- roof access (retune: roof slopes + garage roof are dirt now). From the
 	-- scaffold deck, climb onto the free-side roof edge; the ridge prompt
@@ -861,13 +862,13 @@ local function buildLot(spec)
 	addPrompt(promptAnchor(lot, topX, 12.4, topZ - fz * 9, "RoofPrompt"), "Climb onto roof", "Roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) end
+			if root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "On the roof - shingle algae on both slopes, garage roof too. Mind the edge!") end
 		end)
 	addPrompt(promptAnchor(lot, roofX, 22.6, roofZ, "RoofDownPrompt"), "Climb down to scaffold", "Roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end
+			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 
 	-- wall spigot on the back wall: toggles a local refill point
@@ -1448,20 +1449,14 @@ local function buildStorefront()
 	addPrompt(promptAnchor(s, ladX, 2.4, ladZ + 1, "StoreLadderPrompt"), "Climb ladder", "Fascia scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up by the fascia - roofline grime is in reach.") end
 		end)
 	addPrompt(promptAnchor(s, ladX, 14.6, ladZ + 1.8, "StoreLadderDownPrompt"), "Climb down", "Fascia scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	addPrompt(promptAnchor(s, ladX - 2.2, 14.6, ladZ + 1.8, "StoreRoofPrompt"), "Climb onto roof", "Store roof",
 		function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(cx + 16 + ox, 19.6, cz + 10 + oz) end
-			if toast then toast(player, "On the store roof - flat roof and parapet grime. Ladder deck is back at the front-east corner.") end
-		end)
-	addPrompt(promptAnchor(s, cx + 16, 18.8, cz + 10, "StoreRoofDownPrompt"), "Climb down to ladder deck", "Store roof",
-		function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootP
+			local ro

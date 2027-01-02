@@ -1,4 +1,14 @@
-) below. Leaving saves progress.",
+ction = Enum.ScrollingDirection.Y,
+	}, p)
+	list.ZIndex = 11
+	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	return p, list, close
+end
+
+-- 520 tall (was 470): 13 rows + 2 section headers scroll in the
+-- list either way, this just shows ~4.5 rows before scrolling.
+local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -530,6 +540,9 @@ settings._toast.pump = function()
 	-- below) -- buy feedback in SHOP stays immediate.
 	table.remove(settings._toast.queue, entryIdx)
 	settings._toast.showing = type(entry) == "table" and entry.msg or entry
+	settings._toast.showingUrgent = type(entry) == "table" and entry.urgent == true
+	settings._toast.token = (settings._toast.token or 0) + 1
+	local myToken = settings._toast.token
 	settings._toast.busy = true
 	local holdFor
 	local t
@@ -581,6 +594,14 @@ settings._toast.pump = function()
 		title.ZIndex = 3
 		local names = label(t, entry.names .. "  -- see TROPHIES",
 			UDim2.fromOffset(toastW - 92, aH - 36), UDim2.fromOffset(82, 32), 15, COL.text)
+		-- UI14: banner height grew with text scale (ui12) but the
+		-- glyphs stayed 18/15 until an applyA11y walk happened by.
+		if settings.R8 and settings.R8.baseText then
+			settings.R8.baseText[title] = 18
+			settings.R8.baseText[names] = 15
+		end
+		title.TextSize = math.floor(18 * aScale + 0.5)
+		names.TextSize = math.floor(15 * aScale + 0.5)
 		names.ZIndex = 3
 		names.TextYAlignment = Enum.TextYAlignment.Top
 		holdFor = 4.6
@@ -618,6 +639,9 @@ settings._toast.pump = function()
 		lines = math.max(1, math.min(8, lines))
 		t = label(toastHolder, msg, UDim2.fromOffset(toastW,
 			math.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		-- UI14: box height scaled (ui11), glyphs did not.
+		if settings.R8 and settings.R8.baseText then settings.R8.baseText[t] = 15 end
+		t.TextSize = math.floor(15 * tScale + 0.5)
 		t.BackgroundColor3 = COL.panel
 		t.BackgroundTransparency = 0.12
 		t.TextStrokeTransparency = 0.5
@@ -628,9 +652,11 @@ settings._toast.pump = function()
 	end
 	t.ZIndex = 90 -- over main panels, under the version stamp
 	t.Active = false -- never eats a SPRAY/button click it overlaps
+	settings._toast.showingInst = t
 	state._toastH = t.Size.Y.Offset
 	if state._stackLayout then state._stackLayout() end
 	task.delay(holdFor, function()
+		if settings._toast.token ~= myToken then return end -- UI14: preempted
 		state._toastH = 0
 		if state._stackLayout then state._stackLayout() end
 		if t and t.Parent then
@@ -644,6 +670,8 @@ settings._toast.pump = function()
 		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingUrgent = nil
+		settings._toast.showingInst = nil
 		settings._toast.pump()
 	end)
 end
@@ -700,6 +728,22 @@ function showToast(msg, urgent)
 	table.insert(settings._toast.queue,
 		achNames and { kind = "achievement", names = achNames, msg = msg }
 			or (urgent and { msg = msg, urgent = true } or msg))
+	-- UI14: urgent jumps the QUEUE (ui13) but a toast already SHOWING
+	-- held the slot up to ~6.3s (8-line generic) / 4.6s (achievement)
+	-- -- longer than the FIRE 6s / PRESTIGE 5s confirm windows, so
+	-- the confirm could still drain unseen. Urgent preempts a
+	-- showing non-urgent toast outright (its delay is token-dead).
+	if urgent and settings._toast.busy and not settings._toast.showingUrgent then
+		settings._toast.token = (settings._toast.token or 0) + 1
+		if settings._toast.showingInst and settings._toast.showingInst.Parent then
+			settings._toast.showingInst:Destroy()
+		end
+		settings._toast.busy = false
+		settings._toast.showing = nil
+		settings._toast.showingInst = nil
+		state._toastH = 0
+		if state._stackLayout then state._stackLayout() end
+	end
 	settings._toast.pump()
 end
 
@@ -719,19 +763,27 @@ function coinPopup(amount)
 end
 
 local bannerJobKey = nil
+settings._bannerToken = 0 -- UI14 (on settings: 200-local cap)
 local function maybeCompletionBanner()
 	local job = state.job
 	if not job then
+		-- UI14: banner floated over the hub / next site until its
+		-- delay ran out; job gone = banner gone.
 		bannerJobKey = nil
+		settings._bannerToken = settings._bannerToken + 1
+		completeBanner.Visible = false
 		return
 	end
 	local pct = tonumber(job.pct) or 0
 	local key = tostring(job.id) .. ":" .. tostring(job.dirtTotal)
 	if pct >= 100 and bannerJobKey ~= key then
 		bannerJobKey = key
+		settings._bannerToken = settings._bannerToken + 1
+		local token = settings._bannerToken
 		completeBanner.Visible = true
 		completeBanner.TextTransparency = 0
 		task.delay(2.6, function()
+			if token ~= settings._bannerToken then return end -- UI14: newer banner owns it
 			local ok = pcall(function()
 				TweenService:Create(completeBanner, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
 			end)
@@ -774,6 +826,7 @@ end
 
 tutorialJobFinished = false
 local tutorialStep = 1
+settings._tutStepAt = 0 -- UI14: dwell clock (on settings: 200-local cap)
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
@@ -797,18 +850,25 @@ local function refreshTutorial()
 		return
 	end
 	-- Auto-advance on progress so it never nags about done things.
+	-- UI14: resuming a saved 80% job cascaded 2->3->4->5->6 in ONE
+	-- refresh (every threshold already passed), so steps 3-5
+	-- (prompts/tank/return) were never readable. One advance per
+	-- refresh, and each step dwells ~4s before auto-advancing
+	-- (manual Next is never gated; step 1->2 stays instant).
+	local tutDwell = os.clock() - settings._tutStepAt >= 4
+	local tutFrom = tutorialStep
 	if tutorialStep == 1 and state.job then tutorialStep = 2 end
-	if tutorialStep == 2 and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then
+	if tutorialStep == 2 and tutFrom == 2 and tutDwell and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then
 		tutorialStep = 3
 	end
 	local jobPctNow = state.job and (tonumber(state.job.pct) or 0) or 0
-	if tutorialStep == 3 and state.job and jobPctNow >= 5 then
+	if tutorialStep == 3 and tutFrom == 3 and tutDwell and state.job and jobPctNow >= 5 then
 		tutorialStep = 4
 	end
-	if tutorialStep == 4 and state.job and jobPctNow >= 25 then
+	if tutorialStep == 4 and tutFrom == 4 and tutDwell and state.job and jobPctNow >= 25 then
 		tutorialStep = 5
 	end
-	if tutorialStep == 5 and state.job and jobPctNow >= finishPctOf(state.job) then
+	if tutorialStep == 5 and tutFrom == 5 and tutDwell and state.job and jobPctNow >= finishPctOf(state.job) then
 		tutorialStep = 6
 	end
 	if tutorialStep == 6 and tutorialJobFinished then
@@ -818,6 +878,7 @@ local function refreshTutorial()
 		showToast("Nice work -- back at the hub, tap TAKE A JOB for another.")
 		return
 	end
+	if tutorialStep ~= tutFrom then settings._tutStepAt = os.clock() end
 	tutPanel.Visible = true
 	tutTitle.Text = "TUTORIAL  STEP " .. tutorialStep .. "/" .. #TUTORIAL .. "  " .. string.rep("●", tutorialStep) .. string.rep("○", #TUTORIAL - tutorialStep)
 	local tutBody = TUTORIAL[tutorialStep] or ""
@@ -866,6 +927,7 @@ end
 
 connect(tutNext, "MouseButton1Click", function()
 	tutorialStep = tutorialStep + 1
+	settings._tutStepAt = os.clock()
 	if tutorialStep > #TUTORIAL then tutorialDone = true end
 	refreshTutorial()
 end)
@@ -999,8 +1061,9 @@ local function refreshJobCardExtras(job)
 			row.frame.Size = UDim2.fromOffset(276, zonePitch)
 			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)
 			row.zoneName = zname
-			row.name.Text = zname .. (left ~= nil and zpct < 95
+			row.baseName = zname .. (left ~= nil and zpct < 95
 				and ("  (" .. fmt(left) .. " left)") or "")
+			row.name.Text = row.baseName
 			row.name.TextColor3 = zpct >= 95 and COL.green or COL.text
 			setBar(row.fill, zpct / 100)
 			row.fill.BackgroundColor3 = zpct >= 95 and COL.green
@@ -1019,6 +1082,7 @@ local function refreshJobCardExtras(job)
 		else
 			row.frame.Visible = false
 			row.zoneName = nil
+			row.baseName = nil
 			row.flashUntil = 0
 			row.frame.BackgroundTransparency = 1
 			-- Keep prev-pct fresh while collapsed so expanding later
@@ -1143,8 +1207,12 @@ function refreshHUD()
 			-- the objective's TAKE A JOB step).
 			state._nextGoal.TextSize = 12
 			state._nextGoal.Text = fsGoal.line
-			ngFrac = fsGoal.phase == "buy"
-				and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1
+			-- UI14: earn-it (phase job, hose unbought) showed a full
+			-- gold bar + lit chevrons = READY while still saving up.
+			ngFrac = fsGoal.price
+				and clamp(coins / math.max(fsGoal.price, 1), 0, 1)
+				or (fsGoal.phase == "buy"
+					and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
 		elseif best then
 			state._nextGoal.TextSize = 13
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
@@ -1421,7 +1489,11 @@ function refreshHUD()
 		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
 		-- wand; equip guidance returns once the first step is done.
 		objective.Text = state._firstStep().line
-	elseif not equipped and wandInBackpack() then
+	elseif not equipped and wandInBackpack()
+		-- UI14: equip guidance outranked FINISH-ready / 100% / the
+		-- return-to-hub step -- none of those need the wand in hand.
+		and not (job and (tonumber(job.pct) or 0) >= finishPctOf(job))
+		and not (not job and atSite()) then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
 		objective.Text = "Job done -- Return to hub (button, right)"
@@ -1953,79 +2025,3 @@ local settingsButtons = {}
 function settings._syncSwitch(b, on)
 	local knob = b and b:FindFirstChild("BtnHighlight_switch_knob")
 	if not knob then return end
-	local w = b.Size.X.Offset
-	knob.Position = UDim2.fromOffset(on and (w - 26) or (w - 39), b.Size.Y.Offset / 2 - 8)
-	knob.BackgroundColor3 = on and COL.green or Color3.fromRGB(255, 244, 214)
-end
-local function settingsRow(order, title, key)
-	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-	row.LayoutOrder = order
-	row.BackgroundColor3 = COL.panelLight
-	local t = label(row, title, UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-	t.ZIndex = 12
-	local b = button(row, "ON", UDim2.fromOffset(96, 44), UDim2.fromOffset(272, 10), COL.panel, 16)
-	b.ZIndex = 12
-	settingsButtons[key] = b
-	connect(b, "MouseButton1Click", function()
-		settings[key] = not settings[key]
-		if settings.R8 then settings.R8.applyA11y() end
-		b.Text = settings[key] and "ON" or "OFF"
-		b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
-		settings._syncSwitch(b, settings[key])
-		settings.R3.pushSettings()
-	end)
-	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
-end
-settingsRow(1, "Spray particles", "particles")
-settingsRow(2, "Camera shake", "shake")
-settingsRow(5, "Hint cards", "hints") -- WAVE3 accessibility parity
-settingsRow(7, "Hose reach ring", "hoseRing") -- persisted server-side (coordinator cross-fix)
-settingsRow(8, "Reduced motion/flash", "reducedMotion") -- round 8
-settingsRow(9, "Colorblind labels", "colorblind") -- round 8
-do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
-	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-	row.LayoutOrder = 6
-	row.BackgroundColor3 = COL.panelLight
-	local t = label(row, "Detail (distant decor)", UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-	t.ZIndex = 12
-	local b = button(row, "HIGH", UDim2.fromOffset(110, 44), UDim2.fromOffset(258, 10), COL.panel, 16)
-	b.ZIndex = 12
-	settings.R3.detailBtn = b
-	connect(b, "MouseButton1Click", function()
-		settings.detail = settings.detail == "balanced" and "high" or "balanced"
-		b.Text = string.upper(settings.detail)
-		settings._syncSwitch(b, settings.detail == "high")
-		settings.R3.pushSettings()
-	end)
-end
--- round 3: sound volume slider + mute (persisted via SetSettings)
-function settings.R3.pushSettings()
-	settings.R3.settingsDirty = true
-	fire("SetSettings", { volume = settings.volume, muted = settings.muted,
-		particles = settings.particles, shake = settings.shake, hints = settings.hints,
-		detail = settings.detail, textScale = settings.textScale,
-		reducedMotion = settings.reducedMotion, colorblind = settings.colorblind,
-		promptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note
-	task.delay(1.2, function() settings.R3.settingsDirty = false end)
-end
-do
-	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-	row.LayoutOrder = 3
-	row.BackgroundColor3 = COL.panelLight
-	local t = label(row, "Sound volume", UDim2.fromOffset(150, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-	t.ZIndex = 12
-	local track = button(row, "", UDim2.fromOffset(150, 22), UDim2.fromOffset(164, 21), COL.dark, 12)
-	track.ZIndex = 12
-	local fill = make("Frame", { BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
-		Size = UDim2.fromScale(settings.volume, 1), ZIndex = 13 }, track)
-	corner(fill, 6)
-	-- CREW-PW-UI10 unique detail: a water droplet thumb rides the
-	-- volume fill's leading edge (this slider's own motif -- the
-	-- tank tick-ring / foam line family, not a shared gloss).
-	local volDrop = make("Frame", { Name = "VolumeDroplet",
-		BackgroundColor3 = COL.water, BorderSizePixel = 0, Rotation = 45,
-		Size = UDim2.fromOffset(13, 13), ZIndex = 14,
-		Position = UDim2.new(settings.volume, -7, 0.5, -7) }, track)
-	corner(volDrop, 5)
-	settings.R3._volDrop = volDrop
-	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), U

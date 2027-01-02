@@ -1,4 +1,116 @@
-~= 0 and G.tipLocal then
+	if G.active ~= wasActive then
+			-- Driving with the tool somehow still equipped: hide
+			-- the hero too (part-built already hidden) for a clean
+			-- cab view; restore on exit.
+			for _, rec in ipairs(G.parts) do
+				rec.part.Transparency = G.active and rec.transp or 1
+			end
+			if G.cap then G.cap.Transparency = G.active and 0 or 1 end
+		end
+		if not G.active then return end
+
+		-- First vs third person (camera at the head = first).
+		local cam = camera()
+		local char = player.Character
+		local head = char and char:FindFirstChild("Head")
+		G.firstPerson = cam ~= nil and head ~= nil
+			and (cam.CFrame.Position - head.Position).Magnitude < 1.6
+
+		-- Aim: gun tracks the mouse ray (touch / centre-screen ray
+		-- while spraying on touch), clamped and smoothed. Full
+		-- strength spraying, relaxed at the hub / idle on site,
+		-- neutral while a panel is open.
+		local targetYaw, targetPitch = 0, 0
+		if cam and not openPanel then
+			local vp = cam.ViewportSize
+			local sx, sy = vp.X / 2, vp.Y / 2
+			local touchDevice = false
+			pcall(function() touchDevice = UserInputService.TouchEnabled == true end)
+			if not touchHeld and not touchDevice then
+				local m = mousePos()
+				sx, sy = m.X, m.Y
+			end
+			local dir = cam.CFrame.LookVector
+			local okRay, ray = pcall(function()
+				return cam:ViewportPointToRay(sx, sy)
+			end)
+			if okRay and ray and ray.Origin and ray.Direction then
+				local target = ray.Origin + ray.Direction * 35
+				local delta = target - handle.CFrame.Position
+				if delta.Magnitude > 0.1 then dir = delta.Unit end
+			end
+			local localDir = handle.CFrame:VectorToObjectSpace(dir)
+			if localDir.Magnitude > 0.01 then
+				localDir = localDir.Unit
+				targetYaw = clamp(math.atan2(-localDir.X, -localDir.Z),
+					-0.55, 0.55)
+				targetPitch = clamp(math.asin(clamp(localDir.Y, -1, 1)),
+					-0.5, 0.65)
+			end
+			local strength = spraying and 1
+				or (state.location == "hub" and 0.35 or 0.55)
+			targetYaw, targetPitch = targetYaw * strength,
+				targetPitch * strength
+		end
+		local aimLerp = clamp(dt * (spraying and 11 or 6), 0, 1)
+		G.yaw = lerp(G.yaw, targetYaw, aimLerp)
+		G.pitch = lerp(G.pitch, targetPitch, aimLerp)
+
+		-- Walk bob + strafe roll + idle breathing; recoil kick
+		-- while spraying (shoulder recoil below still runs too).
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local vel = hrp and hrp.AssemblyLinearVelocity
+		if typeof(vel) ~= "Vector3" then vel = Vector3.zero end
+		local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+		local moveFrac = clamp(speed / 16, 0, 1.4)
+		G.bobPhase = G.bobPhase + dt * (4 + speed * 0.85)
+		local bobAmp = (G.firstPerson and 0.6 or 1)
+			* (settings.reducedMotion and 0.25 or 1)
+		local bobY = math.sin(G.bobPhase * 2) * 0.04 * moveFrac * bobAmp
+			+ math.sin(os.clock() * 1.6) * 0.012 * bobAmp
+		local bobX = math.cos(G.bobPhase) * 0.03 * moveFrac * bobAmp
+		local localVel = hrp and hrp.CFrame:VectorToObjectSpace(vel)
+			or Vector3.zero
+		G.roll = lerp(G.roll,
+			clamp(-localVel.X * 0.006, -0.07, 0.07), clamp(dt * 6, 0, 1))
+		G.recoilAmt = lerp(G.recoilAmt, spraying and 1 or 0,
+			clamp(dt * 14, 0, 1))
+		local jitter = spraying and math.sin(os.clock() * 47) * 0.008
+			* G.recoilAmt or 0
+		G.aimCF = CFrame.new(bobX, G.liftY + bobY, 0.1 + G.recoilAmt * 0.09)
+			* CFrame.Angles(G.pitch + G.recoilAmt * 0.045 + jitter,
+				G.yaw, G.roll)
+
+		if G.tipAtt and G.tipLocal then
+			G.tipAtt.Position = G.aimCF * G.tipLocal
+		end
+		if G.inletAtt and G.inletLocal then
+			G.inletAtt.Position = G.aimCF * G.inletLocal
+		end
+
+		-- Trigger squeeze + turbo nozzle twist (segmented models).
+		G.triggerAmt = lerp(G.triggerAmt, spraying and 1 or 0,
+			clamp(dt * 18, 0, 1))
+		if spraying and state.nozzle == "turbo" then
+			G.spin = G.spin + dt * 22
+		end
+		for _, rec in ipairs(G.parts) do
+			local extra = nil
+			if rec.seg == "trigger" and rec.pivot
+				and G.triggerAmt > 0.003 then
+				extra = CFrame.new(rec.pivot)
+					* CFrame.Angles(-0.32 * G.triggerAmt, 0, 0)
+					* CFrame.new(-rec.pivot)
+			elseif rec.seg == "nozzle" and rec.pivot and G.spin ~= 0 then
+				extra = CFrame.new(rec.pivot)
+					* CFrame.Angles(0, 0, G.spin)
+					* CFrame.new(-rec.pivot)
+			end
+			rec.weld.C0 = extra and (G.aimCF * extra * rec.localCF)
+				or (G.aimCF * rec.localCF)
+		end
+		if G.cap and G.capWeld and G.capLocal then
+			if state.nozzle == "turbo" and G.spin ~= 0 and G.tipLocal then
 				local spinCF = CFrame.new(G.tipLocal)
 					* CFrame.Angles(0, 0, G.spin)
 					* CFrame.new(-G.tipLocal)
@@ -263,6 +375,17 @@ connect(RunService, "RenderStepped", function(dt)
 	updateScale()
 	V6.updateSprint()
 	V6.updateMarkers()
+	-- UI14 unique detail: the checklist row the chevron trail is
+	-- actually heading to wears a ▸, so card and trail agree at a
+	-- glance (nearest remaining dirt's zone, not just weakest).
+	for _, row in ipairs(zoneRows) do
+		if row.baseName then
+			local want = (state._washTargetName ~= nil
+				and row.zoneName == state._washTargetName)
+				and ("\u{25b8} " .. row.baseName) or row.baseName
+			if row.name.Text ~= want then row.name.Text = want end
+		end
+	end
 	if V6.updateDrive then V6.updateDrive(dt) end
 	-- Hero gun pose before spray FX reads the nozzle tip this frame.
 	if state._updateHeroGun then pcall(state._updateHeroGun, dt) end
@@ -287,7 +410,8 @@ connect(RunService, "RenderStepped", function(dt)
 			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
 		end
 	end
-	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
+	ringSize = settings.reducedMotion and targetRing
+		or lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
 	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
 	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
 	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
@@ -317,7 +441,8 @@ connect(RunService, "RenderStepped", function(dt)
 			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
 			local cxDesign = crosshair.Position.X.Offset
 			state._hoseTag.AnchorPoint = Vector2.new(
-				cxDesign > designW - 120 and 1 or 0.5, 0)
+				cxDesign > designW - 120 and 1
+				or (cxDesign < 120 and 0 or 0.5), 0) -- UI14: left edge too
 			state._hoseText.Text = outOfHose
 				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
 					.. "m > " .. hoseRange .. "m")
@@ -417,16 +542,19 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Coins counter counts toward the real value.
 	local targetCoins = state.coins or 0
 	if math.abs(displayedCoins - targetCoins) > 0.5 then
-		displayedCoins = lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))
+		displayedCoins = settings.reducedMotion and targetCoins
+			or lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))
 		if math.abs(displayedCoins - targetCoins) <= 1 then
 			displayedCoins = targetCoins
 		end
 		coinsLabel.Text = "Coins  " .. fmt(displayedCoins)
 	end
 
-	-- Empty-tank flash.
+	-- Empty-tank flash (UI14: steady red under reduced motion --
+	-- a 9 rad/s flash is exactly what that setting exists to stop).
 	if tankEmpty then
-		local pulse = 0.5 + 0.5 * math.sin(now * 9)
+		local pulse = settings.reducedMotion and 1
+			or (0.5 + 0.5 * math.sin(now * 9))
 		tankBack.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(10, 140, pulse)), 18, 30)
 		tankHint.TextColor3 = pulse > 0.5 and COL.red or COL.amber
@@ -436,7 +564,8 @@ connect(RunService, "RenderStepped", function(dt)
 
 	-- Finish button pulse at 100%.
 	if state.job and (tonumber(state.job.pct) or 0) >= 100 then
-		local pulse = 0.5 + 0.5 * math.sin(now * 7)
+		local pulse = settings.reducedMotion and 0.5
+			or (0.5 + 0.5 * math.sin(now * 7))
 		finishBtn.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(25, 60, pulse)),
 			math.floor(lerp(150, 230, pulse)), 80)
@@ -453,7 +582,8 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Gentle bonus-banner pulse while a request is active (not done).
 	if bonusBanner.Visible and state.job and type(state.job.bonus) == "table"
 		and state.job.bonus.active and not state.job.bonus.done then
-		local pulse = 0.5 + 0.5 * math.sin(now * 3.5)
+		local pulse = settings.reducedMotion and 0.5
+			or (0.5 + 0.5 * math.sin(now * 3.5))
 		bonusBanner.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(70, 105, pulse)),
 			math.floor(lerp(50, 78, pulse)), 14)
@@ -465,7 +595,8 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Bases restored exactly (SHOP greys on site, see refreshHUD).
 	do
 		local fsPulse = state._fsCache
-		local pulse = 0.5 + 0.5 * math.sin(now * 5)
+		local pulse = settings.reducedMotion and 0.65
+			or (0.5 + 0.5 * math.sin(now * 5))
 		local shopBase = atSite() and Color3.fromRGB(70, 62, 48)
 			or Color3.fromRGB(140, 90, 20)
 		if fsPulse and fsPulse.phase == "buy" and not openPanel then
@@ -721,6 +852,7 @@ do
 			prog.ZIndex = 12
 		end
 		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
+		if settings.textScale ~= 1 then settings.R8.applyA11y() end -- UI14: jobs/shop did, trophies didn't
 	end
 	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),
 		state._portrait and UDim2.new(0.5, -180, 1, -290)
@@ -786,6 +918,18 @@ do
 			settings.R8.textBtn.Text = string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5))
 		end
 		if settings.R8.keyBtn then settings.R8.keyBtn.Text = "HOLD " .. (settings.promptKey or "E") end
+		-- UI14: the settings help note is fixed-height in a scroll
+		-- list; at 145% text it needs ~scale^2 the height (fewer
+		-- chars/line AND taller lines) or the last rows clip.
+		if settings.R3._settingsNote then
+			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
+				math.floor(470 * scale * scale + 0.5))
+		end
+		-- UI14: baseText held destroyed row labels forever (jobs/
+		-- shop/trophy/card rebuilds) -- prune dead entries.
+		for d in pairs(settings.R8.baseText) do
+			if not d.Parent then settings.R8.baseText[d] = nil end
+		end
 	end
 	settings.R8.cycleRow = function(order, title, getText, onClick)
 		local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
@@ -1835,112 +1979,4 @@ settings.TRAIL.start()
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
 	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
 	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
-	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
-		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 136), GREEN,
-		Color3.fromRGB(120, 255, 170), 15, 73)
-	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
-		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
-
-	-- proximity talk chip (HUD, hidden until near an NPC)
-	local chip = chunky(root, UDim2.fromOffset(300, 46), UDim2.new(0.5, -150, 1, -238),
-		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 16, 40)
-	chip.Name = "WorkerE_TalkChip"; chip.Visible = false
-	local chipText = txt(chip, "Hold E — Talk", UDim2.fromOffset(284, 46), UDim2.fromOffset(8, 0), 16,
-		WHITE, Enum.TextXAlignment.Center, 45)
-
-	-- ===== data adapters (real state; CFG.kind = "jobs" | "soap") =====
-	local trackedName, roleOf, trailOn = nil, {}, true
-	local function fmtN(n)
-		n = math.floor(tonumber(n) or 0)
-		local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-		return (n < 0 and "-" or "") .. s
-	end
-	local function jobRows()
-		local rows = {}
-		if CFG.kind == "soap" then
-			if not state then return rows end
-			local prev = true
-			for i, st in ipairs(STATIONS) do
-				local owned = state.owned and state.owned[st.id]
-				rows[#rows + 1] = { name = st.name, seed = i * 3,
-					sub = owned and "BUILT — running" or (prev and ("Next build  $" .. fmtN(st.cost)) or "Locked — build in order"),
-					stars = clamp(1 + math.floor(i / 3), 1, 5),
-					bars = { { "Power", clamp(i / #STATIONS, 0.1, 1) },
-						{ "Value", clamp(math.log10(st.cost) / 6, 0.1, 1) },
-						{ "Ready", owned and 1 or (prev and clamp((state.cash or 0) / st.cost, 0.05, 1) or 0.05) } },
-					match = owned and 100 or clamp(math.floor(100 * (state.cash or 0) / st.cost), 3, 99),
-					matchLabel = owned and "Built" or "Affordability",
-					action = owned and "TRACK" or "TRACK BUILD",
-					note = st.desc .. "  •  Tracking points the green arrows at your plot.",
-					role = owned and "Running" or "Planned" }
-				prev = prev and owned
-			end
-			return rows
-		end
-		if not state or not state.jobs then return rows end
-		for i, j in ipairs(state.jobs) do
-			local lvl = tonumber(j.level or j.levelReq) or 1
-			local est = tonumber(j.estMinutes) or 6
-			local pay = tonumber(j.pay) or 0
-			local locked = (tonumber(state.level) or 1) < lvl
-			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
-				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
-					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
-				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
-				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
-					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
-					{ "Finish", clamp((tonumber(j.finishPct) or 90) / 100, 0.1, 1) } },
-				match = locked and clamp(70 - (lvl - (state.level or 1)) * 12, 8, 65)
-					or clamp(78 + math.floor(pay / 500) - math.floor(est / 6), 60, 98),
-				matchLabel = "Customer match", action = "TRACK JOB",
-				note = "Tracking just marks it in TAKE A JOB. Tap TAKE A JOB (top right) to start.",
-				role = j.tier == "big" and "Big project" or "Quick job" }
-		end
-		return rows
-	end
-	-- DEEP5 hiring panel: REAL server workers (hire cost charged,
-	-- wage/net per minute, persisted). Defs + hired state come from
-	-- the server payload; server crew models work on your job site.
-	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
-	local function workerRemote()
-		-- CREW-B: was FindFirstChild("Remotes") -- with duplicate
-		-- server copies that can be the stale folder, so HIRE/FIRE/
-		-- ASSIGN fired into a dead folder and silently did nothing.
-		-- Use the folder the rest of the client bound (best score).
-		local ok, ev = pcall(function()
-			local folder = settings._boundFolder
-			if not folder or not folder.Parent then
-				local rs = game:GetService("ReplicatedStorage")
-				folder = rs and rs:FindFirstChild("Remotes")
-			end
-			return folder and folder:FindFirstChild("WorkerAction")
-		end)
-		return ok and ev or nil
-	end
-	local function workerRow(def, i)
-		local w = state and state.workers and state.workers[def.id]
-		local isHired = type(w) == "table" and w.hired == true
-		local role = (isHired and w.role) or def.best
-		local coins = state and tonumber(state.coins) or 0
-		-- CREW-B: net for the CURRENT role (server math mirrored:
-		-- floor(earn*1.25+0.5)-wage on best, floor(earn+0.5)-wage
-		-- otherwise). The row used to quote best-role net even
-		-- after ASSIGN moved them off it.
-		local netNow = math.floor((def.earn or 0) * (role == def.best and 1.25 or 1) + 0.5) - def.wage
-		return { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,
-			workerId = def.id, wage = def.wage, cost = def.cost, role = role,
-			afford = coins >= def.cost,
-			-- one line at 13px in the 310px row slot (hire cost
-			-- lives on the HIRE button label now)
-			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +$" .. netNow .. "/min"
-					.. (role == def.best and " (best role)" or " (best " .. def.best .. ")"))
-				or ("Candidate  \u{2022}  best " .. def.best
-					.. "  \u{2022}  +$" .. (def.netBest or 0) .. "/min net")),
-			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
-			stars = def.stars,
-			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
-				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.
+	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 

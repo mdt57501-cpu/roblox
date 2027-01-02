@@ -1,4 +1,88 @@
-Dim2.fromOffset(322, 0), 15, COL.muted)
+	local w = b.Size.X.Offset
+	knob.Position = UDim2.fromOffset(on and (w - 26) or (w - 39), b.Size.Y.Offset / 2 - 8)
+	knob.BackgroundColor3 = on and COL.green or Color3.fromRGB(255, 244, 214)
+end
+local function settingsRow(order, title, key)
+	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
+	row.LayoutOrder = order
+	row.BackgroundColor3 = COL.panelLight
+	local t = label(row, title, UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
+	t.ZIndex = 12
+	local b = button(row, "ON", UDim2.fromOffset(96, 44), UDim2.fromOffset(272, 10), COL.panel, 16)
+	b.ZIndex = 12
+	settingsButtons[key] = b
+	connect(b, "MouseButton1Click", function()
+		settings[key] = not settings[key]
+		if settings.R8 then settings.R8.applyA11y() end
+		b.Text = settings[key] and "ON" or "OFF"
+		b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+		settings._syncSwitch(b, settings[key])
+		settings.R3.pushSettings()
+	end)
+	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
+end
+settingsRow(1, "Spray particles", "particles")
+settingsRow(2, "Camera shake", "shake")
+settingsRow(5, "Hint cards", "hints") -- WAVE3 accessibility parity
+settingsRow(7, "Hose reach ring", "hoseRing") -- persisted server-side (coordinator cross-fix)
+settingsRow(8, "Reduced motion/flash", "reducedMotion") -- round 8
+settingsRow(9, "Colorblind labels", "colorblind") -- round 8
+do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
+	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
+	row.LayoutOrder = 6
+	row.BackgroundColor3 = COL.panelLight
+	local t = label(row, "Detail (distant decor)", UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
+	t.ZIndex = 12
+	local b = button(row, "HIGH", UDim2.fromOffset(110, 44), UDim2.fromOffset(258, 10), COL.panel, 16)
+	b.ZIndex = 12
+	settings.R3.detailBtn = b
+	connect(b, "MouseButton1Click", function()
+		settings.detail = settings.detail == "balanced" and "high" or "balanced"
+		b.Text = string.upper(settings.detail)
+		settings._syncSwitch(b, settings.detail == "high")
+		settings.R3.pushSettings()
+	end)
+end
+-- round 3: sound volume slider + mute (persisted via SetSettings)
+function settings.R3.pushSettings()
+	settings.R3.settingsDirty = true
+	-- UI14: rapid toggles each spawned a 1.2s clear; the FIRST
+	-- clear un-dirtied while the second push was still in flight,
+	-- so the echo of toggle 1 overwrote toggle 2 in the UI.
+	settings.R3._pushToken = (settings.R3._pushToken or 0) + 1
+	local pushToken = settings.R3._pushToken
+	fire("SetSettings", { volume = settings.volume, muted = settings.muted,
+		particles = settings.particles, shake = settings.shake, hints = settings.hints,
+		detail = settings.detail, textScale = settings.textScale,
+		reducedMotion = settings.reducedMotion, colorblind = settings.colorblind,
+		promptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note
+	task.delay(1.2, function()
+		if settings.R3._pushToken == pushToken then
+			settings.R3.settingsDirty = false
+		end
+	end)
+end
+do
+	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
+	row.LayoutOrder = 3
+	row.BackgroundColor3 = COL.panelLight
+	local t = label(row, "Sound volume", UDim2.fromOffset(150, 64), UDim2.fromOffset(14, 0), 17, COL.text)
+	t.ZIndex = 12
+	local track = button(row, "", UDim2.fromOffset(150, 22), UDim2.fromOffset(164, 21), COL.dark, 12)
+	track.ZIndex = 12
+	local fill = make("Frame", { BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
+		Size = UDim2.fromScale(settings.volume, 1), ZIndex = 13 }, track)
+	corner(fill, 6)
+	-- CREW-PW-UI10 unique detail: a water droplet thumb rides the
+	-- volume fill's leading edge (this slider's own motif -- the
+	-- tank tick-ring / foam line family, not a shared gloss).
+	local volDrop = make("Frame", { Name = "VolumeDroplet",
+		BackgroundColor3 = COL.water, BorderSizePixel = 0, Rotation = 45,
+		Size = UDim2.fromOffset(13, 13), ZIndex = 14,
+		Position = UDim2.new(settings.volume, -7, 0.5, -7) }, track)
+	corner(volDrop, 5)
+	settings.R3._volDrop = volDrop
+	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), UDim2.fromOffset(322, 0), 15, COL.muted)
 	pctLbl.ZIndex = 12
 	local muteBtn = button(settingsList, "MUTE: OFF", UDim2.fromOffset(384, 48), nil, COL.panelLight, 16)
 	muteBtn.LayoutOrder = 4
@@ -77,6 +161,7 @@ local settingsNote = label(settingsList,
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
+	settings.R3._settingsNote = settingsNote -- UI14: applyA11y resizes it
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -105,7 +190,7 @@ connect(state._prestigeBtn, "MouseButton1Click", function()
 	if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 		settings._prestigeArmAt = os.clock()
 		state._prestigeBtn.Text = "SURE?"
-		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
+		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.", true) -- UI14: urgent like FIRE
 		task.delay(5.1, function()
 			if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 				state._prestigeBtn.Text = "PRESTIGE"
@@ -1466,6 +1551,7 @@ do
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
 		pill.Visible = openPanel == nil and not state._workerEOpen
+			and not (state._coopUI and state._coopUI.open) -- UI14
 	end
 
 	function V6.updateMarkers()
@@ -1479,9 +1565,11 @@ do
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
 				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
+				state._washTargetName = t and t.name or nil -- UI14 zone-row marker
 				settings.TRAIL.minDist = 7
 			else
 				settings.TRAIL.target = nil
+				state._washTargetName = nil
 				settings.TRAIL.minDist = 16
 			end
 		end
@@ -2355,116 +2443,4 @@ do
 		local driving = state.truck and state.truck.driving
 		local wasActive = G.active
 		G.active = equipped and not driving
-		if G.active ~= wasActive then
-			-- Driving with the tool somehow still equipped: hide
-			-- the hero too (part-built already hidden) for a clean
-			-- cab view; restore on exit.
-			for _, rec in ipairs(G.parts) do
-				rec.part.Transparency = G.active and rec.transp or 1
-			end
-			if G.cap then G.cap.Transparency = G.active and 0 or 1 end
-		end
-		if not G.active then return end
-
-		-- First vs third person (camera at the head = first).
-		local cam = camera()
-		local char = player.Character
-		local head = char and char:FindFirstChild("Head")
-		G.firstPerson = cam ~= nil and head ~= nil
-			and (cam.CFrame.Position - head.Position).Magnitude < 1.6
-
-		-- Aim: gun tracks the mouse ray (touch / centre-screen ray
-		-- while spraying on touch), clamped and smoothed. Full
-		-- strength spraying, relaxed at the hub / idle on site,
-		-- neutral while a panel is open.
-		local targetYaw, targetPitch = 0, 0
-		if cam and not openPanel then
-			local vp = cam.ViewportSize
-			local sx, sy = vp.X / 2, vp.Y / 2
-			local touchDevice = false
-			pcall(function() touchDevice = UserInputService.TouchEnabled == true end)
-			if not touchHeld and not touchDevice then
-				local m = mousePos()
-				sx, sy = m.X, m.Y
-			end
-			local dir = cam.CFrame.LookVector
-			local okRay, ray = pcall(function()
-				return cam:ViewportPointToRay(sx, sy)
-			end)
-			if okRay and ray and ray.Origin and ray.Direction then
-				local target = ray.Origin + ray.Direction * 35
-				local delta = target - handle.CFrame.Position
-				if delta.Magnitude > 0.1 then dir = delta.Unit end
-			end
-			local localDir = handle.CFrame:VectorToObjectSpace(dir)
-			if localDir.Magnitude > 0.01 then
-				localDir = localDir.Unit
-				targetYaw = clamp(math.atan2(-localDir.X, -localDir.Z),
-					-0.55, 0.55)
-				targetPitch = clamp(math.asin(clamp(localDir.Y, -1, 1)),
-					-0.5, 0.65)
-			end
-			local strength = spraying and 1
-				or (state.location == "hub" and 0.35 or 0.55)
-			targetYaw, targetPitch = targetYaw * strength,
-				targetPitch * strength
-		end
-		local aimLerp = clamp(dt * (spraying and 11 or 6), 0, 1)
-		G.yaw = lerp(G.yaw, targetYaw, aimLerp)
-		G.pitch = lerp(G.pitch, targetPitch, aimLerp)
-
-		-- Walk bob + strafe roll + idle breathing; recoil kick
-		-- while spraying (shoulder recoil below still runs too).
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local vel = hrp and hrp.AssemblyLinearVelocity
-		if typeof(vel) ~= "Vector3" then vel = Vector3.zero end
-		local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
-		local moveFrac = clamp(speed / 16, 0, 1.4)
-		G.bobPhase = G.bobPhase + dt * (4 + speed * 0.85)
-		local bobAmp = (G.firstPerson and 0.6 or 1)
-			* (settings.reducedMotion and 0.25 or 1)
-		local bobY = math.sin(G.bobPhase * 2) * 0.04 * moveFrac * bobAmp
-			+ math.sin(os.clock() * 1.6) * 0.012 * bobAmp
-		local bobX = math.cos(G.bobPhase) * 0.03 * moveFrac * bobAmp
-		local localVel = hrp and hrp.CFrame:VectorToObjectSpace(vel)
-			or Vector3.zero
-		G.roll = lerp(G.roll,
-			clamp(-localVel.X * 0.006, -0.07, 0.07), clamp(dt * 6, 0, 1))
-		G.recoilAmt = lerp(G.recoilAmt, spraying and 1 or 0,
-			clamp(dt * 14, 0, 1))
-		local jitter = spraying and math.sin(os.clock() * 47) * 0.008
-			* G.recoilAmt or 0
-		G.aimCF = CFrame.new(bobX, G.liftY + bobY, 0.1 + G.recoilAmt * 0.09)
-			* CFrame.Angles(G.pitch + G.recoilAmt * 0.045 + jitter,
-				G.yaw, G.roll)
-
-		if G.tipAtt and G.tipLocal then
-			G.tipAtt.Position = G.aimCF * G.tipLocal
-		end
-		if G.inletAtt and G.inletLocal then
-			G.inletAtt.Position = G.aimCF * G.inletLocal
-		end
-
-		-- Trigger squeeze + turbo nozzle twist (segmented models).
-		G.triggerAmt = lerp(G.triggerAmt, spraying and 1 or 0,
-			clamp(dt * 18, 0, 1))
-		if spraying and state.nozzle == "turbo" then
-			G.spin = G.spin + dt * 22
-		end
-		for _, rec in ipairs(G.parts) do
-			local extra = nil
-			if rec.seg == "trigger" and rec.pivot
-				and G.triggerAmt > 0.003 then
-				extra = CFrame.new(rec.pivot)
-					* CFrame.Angles(-0.32 * G.triggerAmt, 0, 0)
-					* CFrame.new(-rec.pivot)
-			elseif rec.seg == "nozzle" and rec.pivot and G.spin ~= 0 then
-				extra = CFrame.new(rec.pivot)
-					* CFrame.Angles(0, 0, G.spin)
-					* CFrame.new(-rec.pivot)
-			end
-			rec.weld.C0 = extra and (G.aimCF * extra * rec.localCF)
-				or (G.aimCF * rec.localCF)
-		end
-		if G.cap and G.capWeld and G.capLocal then
-			if state.nozzle == "turbo" and G.spin 
+	

@@ -1,4 +1,41 @@
- nil
+ata, so a fast/scripted client could buy,
+-- take a job, or hire against the 250-coin defaults and then watch
+-- the finishing load overwrite coins/tiers/workers/savedJob (buy
+-- toast said success, state reverted). Mutating remotes wait for
+-- the load to settle; no-store/locked loads settle immediately.
+function CONFIG.loadGate(player, d)
+	if d._loadSettled then return false end
+	toastThrottled(player, "loading",
+		"Loading your save -- give it a second, then tap again.", 4)
+	return true
+end
+
+local function tankMax(d) return TANK_MAX[d.tiers.tank] end
+local function hoseRange(d) return HOSE_RANGE[d.tiers.hose] end
+
+local function nextPrices(d)
+	local p = {}
+	if not d.owned.jet then p.nozzle_jet = ONE_TIME_PRICE.nozzle_jet end
+	if not d.owned.turbo then p.nozzle_turbo = ONE_TIME_PRICE.nozzle_turbo end
+	if not d.owned.surface then p.nozzle_surface = ONE_TIME_PRICE.nozzle_surface end
+	if not d.owned.foam then p.foam = ONE_TIME_PRICE.foam end
+	if PRESSURE_PRICE[d.tiers.pressure + 1] then p.pressure = PRESSURE_PRICE[d.tiers.pressure + 1] end
+	if TANK_PRICE[d.tiers.tank + 1] then p.tank = TANK_PRICE[d.tiers.tank + 1] end
+	if HOSE_PRICE[d.tiers.hose + 1] then p.hose = HOSE_PRICE[d.tiers.hose + 1] end
+	p.fund = fundPrice(d.fundLevel or 0) -- WAVE3 repeatable sink, always buyable
+	-- aliases so either naming convention on the client resolves
+	p.jet, p.turbo, p.surface = p.nozzle_jet, p.nozzle_turbo, p.nozzle_surface
+	return p
+end
+
+-- Next-goal line for finish/hire toasts: cheapest thing the player
+-- cannot yet / can now afford, so pay always points at a goal.
+function CONFIG.nextGoalNote(d)
+	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
+		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
+		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
+		foam = "Foam Cannon", fund = "Crew Fund" }
+	local bestId, bestPrice = nil, nil
 	for id, price in pairs(nextPrices(d)) do
 		if labels[id] and (not bestPrice or price < bestPrice) then
 			bestId, bestPrice = id, price
@@ -314,6 +351,7 @@ local function loadData(player)
 	local d = defaultData()
 	playerData[player] = d
 	if not store then
+		d._loadSettled = true -- no-store (Studio API off): play on defaults at once
 		task.delay(2, function()
 			if player.Parent and playerData[player] == d then
 				toast(player, "Could not reach your save -- progress in this session will not save. Rejoin to try again.")
@@ -338,6 +376,7 @@ local function loadData(player)
 		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
 		d.canSave = false
 		d.loaded = false
+		d._loadSettled = true -- failed/locked load: defaults, never save, but playable
 		task.delay(2, function()
 			if player.Parent and playerData[player] == d then
 				toast(player, (ok and saved == nil)
@@ -449,7 +488,90 @@ local function loadData(player)
 		d.coins = math.max(d.coins, HOSE_PRICE[1])
 	end
 	d.tank = tankMax(d)
+	d._loadSettled = true
 	return d
+end
+
+-- Save coalescing (PW server round): alternating real changes
+-- (nozzle fan<->jet, foam on/off, crew role A<->B, settings flips)
+-- each called saveData, i.e. an UpdateAsync every 0.3-0.35s per
+-- player -- DataStore throttling territory, and concurrent writes
+-- could land out of order and roll coins/gear back. Now: leading
+-- edge writes at once, further requests inside SaveMinInterval
+-- coalesce into ONE trailing write that serializes the LATEST
+-- state at write time; a write in flight marks dirty instead of
+-- racing a second write. Releasing saves (PlayerRemoving /
+-- BindToClose) flush synchronously, waiting out any in-flight
+-- write first, so leaving never loses the coalesced tail.
+-- Non-releasing writes run spawned: callers (finish/buy/spray)
+-- no longer yield on the DataStore mid-handler.
+function CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap
+	if d._saveWriting then
+		d._saveDirty = true
+		if releasing then d._saveReleasing = true end
+		return false
+	end
+	d._saveWriting = true
+	d._saveDirty = false
+	d._lastSaveWriteAt = os.clock()
+	if playerData[player] == d then refreshSavedJob(player) end
+	local payload = serialize(d, releasing or d._saveReleasing)
+	local key = "Player_" .. player.UserId
+	local ok, result = pcall(function()
+		return store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- another session took the lock; do not overwrite
+			end
+			return payload
+		end)
+	end)
+	d._saveWriting = false
+	-- Round 9 save-safety: an aborted save (transform returned nil
+	-- = another live session now holds the lock, e.g. this server
+	-- missed an autosave cycle and the 180s lock lapsed) used to
+	-- fail silently and RETRY every autosave -- and once the other
+	-- session's lock aged past 180s, this stale session would
+	-- overwrite its newer progress. Stop saving here for good and
+	-- say so; the other session's save is the surviving one.
+	if ok and result == nil and game.JobId ~= "" then
+		d.canSave = false
+		d._saveDirty = false
+		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+		return true
+	end
+	if not ok then
+		-- Transient DataStore error: stay dirty; the trailing
+		-- timer (or leave/BindToClose flush) retries with the
+		-- latest state instead of dropping this save silently.
+		d._saveDirty = true
+		if playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end
+		return false
+	end
+	if releasing then d._saveReleasing = false end
+	return true
+end
+
+function CONFIG._scheduleSaveFlush(player, d)
+	if d._saveFlushQueued then return end
+	d._saveFlushQueued = true
+	local wait = math.max(0.1, CONFIG.SaveMinInterval
+		- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)
+	task.delay(wait, function()
+		d._saveFlushQueued = false
+		-- Dropped if the player left (their releasing flush
+		-- already wrote, or failed and must not let a stale
+		-- table overwrite a rejoined session's newer save).
+		if not d._saveDirty or not d.canSave or not store then return end
+		if playerData[player] ~= d then return end
+		if d._saveWriting
+			or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+			CONFIG._scheduleSaveFlush(player, d) -- still busy/early: re-arm
+			return
+		end
+		task.spawn(CONFIG._writeSave, player, d, false)
+	end)
 end
 
 local function saveData(player, releasing)
@@ -466,29 +588,27 @@ local function saveData(player, releasing)
 	d.lastProgressSave = os.clock()
 	d.progressSavePending = false
 	if not d.canSave or not store then return end
-	local key = "Player_" .. player.UserId
-	local payload = serialize(d, releasing)
-	local ok, result = pcall(function()
-		return store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.lock) == "table"
-				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
-				and os.time() - (old.lock.time or 0) < 180 then
-				return nil -- another session took the lock; do not overwrite
-			end
-			return payload
-		end)
-	end)
-	-- Round 9 save-safety: an aborted save (transform returned nil
-	-- = another live session now holds the lock, e.g. this server
-	-- missed an autosave cycle and the 180s lock lapsed) used to
-	-- fail silently and RETRY every autosave -- and once the other
-	-- session's lock aged past 180s, this stale session would
-	-- overwrite its newer progress. Stop saving here for good and
-	-- say so; the other session's save is the surviving one.
-	if ok and result == nil and game.JobId ~= "" then
-		d.canSave = false
-		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+	d._saveDirty = true
+	if releasing then
+		-- Flush NOW, in this thread (PlayerRemoving teardown and
+		-- BindToClose accounting both rely on completion), but
+		-- never race an in-flight coalesced write: wait it out
+		-- (capped well inside the BindToClose window) so the
+		-- releasing payload is the last one to land.
+		local waited = 0
+		while d._saveWriting and waited < 20 do
+			task.wait(0.1)
+			waited += 0.1
+		end
+		CONFIG._writeSave(player, d, true)
+		return
 	end
+	if d._saveWriting
+		or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+		CONFIG._scheduleSaveFlush(player, d) -- coalesce into the trailing write
+		return
+	end
+	task.spawn(CONFIG._writeSave, player, d, false) -- leading edge, no caller yield
 end
 
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
@@ -1160,6 +1280,7 @@ end)
 -- DEEP5 worker hire/fire/assign (server-authoritative, persisted)
 function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 	local d = playerData[player]; if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end
 	d.lastWorkerAt = os.clock()
 	local def
@@ -1258,6 +1379,7 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 						pay < total and string.format(
 							" Crew net capped at this job's %d-coin pay -- finish it for the job pay.", job.pay) or ""))
 					if CONFIG.achCheck then CONFIG.achCheck(player, d) end
+					saveData(player, false) -- coalesced; bounds crash loss to this minute
 					sendState(player)
 				elseif not job.crewCapToasted then
 					job.crewCapToasted = true
@@ -1275,7 +1397,8 @@ end)
 R.Prestige.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
-	if not CONFIG.prestigeEnabled() then toast(player, "Prestige is off on this server.") return end
+	if CONFIG.loadGate(player, d) then return end
+	if not CONFIG.prestigeEnabled() then toastThrottled(player, "prestigeoff", "Prestige is off on this server.", 6) return end
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
@@ -1306,6 +1429,7 @@ end)
 R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if not CONFIG.coopEnabled() then
 		toastThrottled(player, "coopoff", "Co-op is not enabled on this server yet -- sites are private solo.", 6)
 		return
@@ -1393,6 +1517,7 @@ end)
 R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if type(accept) ~= "boolean" then return end -- garbage must not read as a decline + cooldown
 	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
 	d.lastCoopRespondAt = os.clock()
@@ -1527,6 +1652,7 @@ end
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if truck.byPlayer[player] then
 		toast(player, "Trucks are parked decoration -- TAKE A JOB when ready.")
 		return
@@ -1536,23 +1662,31 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- level gate) must never block the next legitimate click.
 	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
 	if d.job then
+		-- Send-back flood guard: DirtInit carries the cleaned-cell
+		-- list and broadcastState rebuilds every player's payload,
+		-- so scripted TakeJob taps every 1.5s were a bandwidth/CPU
+		-- lever. Full refresh at most every 10s; repeat taps still
+		-- teleport (masks from the take are already on the client).
+		local fullRefresh = os.clock() - d.lastTakeAt >= 10
 		d.lastTakeAt = os.clock()
 		-- never a silent/stranding no-op: send them back to their site
 		toast(player, "You're already on " .. d.job.name
 			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
-		sendDirtInit(player, d.job)
+		if fullRefresh then sendDirtInit(player, d.job) end
 		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
-		broadcastState()
+		if fullRefresh then broadcastState() else sendState(player) end
 		return
 	end
 	local template = type(jobId) == "string" and jobs[jobId] or nil
 	if not template then
-		toast(player, "That job isn't listed anymore -- pick another in TAKE A JOB.")
+		toastThrottled(player, "badjob",
+			"That job isn't listed anymore -- pick another in TAKE A JOB.", 4)
 		return
 	end
 	if d.level < template.level then
-		toast(player, string.format("%s needs level %d (you are %d). Finish quick jobs to level up.",
-			template.name, template.level, d.level))
+		toastThrottled(player, "joblevel", string.format(
+			"%s needs level %d (you are %d). Finish quick jobs to level up.",
+			template.name, template.level, d.level), 4)
 		return
 	end
 	-- WAVE4 concurrency guard: BIG sites are the part-count driver
@@ -1586,6 +1720,10 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 			local pos = myPos
 			if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
 			else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
+			-- Repeat queue taps update the entry above but must not
+			-- toast + broadcastState (all payloads) per click.
+			if os.clock() - (d.lastQueueToastAt or -99) < 2 then return end
+			d.lastQueueToastAt = os.clock()
 			toast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
 				and string.format(
 					"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
@@ -1736,6 +1874,7 @@ end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if truck.byPlayer[player] then
 		toast(player, "Trucks are parked decoration -- the shop is at the hub.")
 		return
@@ -1813,6 +1952,7 @@ end)
 R.SetNozzle.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
 	d.lastNozzleAt = os.clock()
 	if type(id) ~= "string" or not NOZZLES[id] then
@@ -1833,6 +1973,7 @@ end)
 R.ToggleFoam.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
 	d.lastFoamAt = os.clock()
 	if not d.owned.foam then
@@ -1850,6 +1991,7 @@ end)
 R.SetSettings.OnServerEvent:Connect(function(player, incoming)
 	local d = playerData[player]
 	if not d or type(incoming) ~= "table" then return end
+	if CONFIG.loadGate(player, d) then return end
 	-- WAVE2 adversarial: settings spam (slider drag / scripted flood)
 	-- applies at most 4x/sec; values still validated/clamped below.
 	if os.clock() - (d.lastSettingsAt or -99) < 0.25 then return end
@@ -1868,149 +2010,4 @@ R.SetSettings.OnServerEvent:Connect(function(player, incoming)
 	-- WAVE4 detail LOD mode: only the two known values ever stick
 	if (incoming.detail == "high" or incoming.detail == "balanced")
 		and d.settings.detail ~= incoming.detail then
-		d.settings.detail = incoming.detail changed = true
-	end
-	-- round 8 a11y: clamped text scale + whitelisted prompt key
-	local ts = tonumber(incoming.textScale)
-	if ts and ts == ts then
-		ts = math.clamp(ts, 0.85, 1.45)
-		if math.abs(ts - (d.settings.textScale or 1)) > 0.001 then
-			d.settings.textScale = ts changed = true
-		end
-	end
-	if ({ E = true, F = true, Q = true, R = true })[incoming.promptKey]
-		and d.settings.promptKey ~= incoming.promptKey then
-		d.settings.promptKey = incoming.promptKey changed = true
-	end
-	if type(incoming.hoseRing) == "boolean" and d.settings.hoseRing ~= incoming.hoseRing then
-		d.settings.hoseRing = incoming.hoseRing changed = true
-	end
-	if changed then
-		saveData(player, false)
-		sendState(player)
-	end
-end)
-
----------------------------------------------------------------- SPRAY (core verb)
-function updatePatchVisual(patch)
-	-- v8: dirt has no server parts; visual state lives in the owner
-	-- client's EditableImage masks, driven by DirtInit/DirtStroke.
-end
-
-R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
-	local d = playerData[player]
-	if not d then return end
-	if typeof(hitPos) ~= "Vector3" or type(spraying) ~= "boolean" then return end
-	if not spraying then return end
-	if hitPos.X ~= hitPos.X or hitPos.Y ~= hitPos.Y or hitPos.Z ~= hitPos.Z then return end -- NaN guard
-	if hitPos.X < -400 or hitPos.X > 8000 or hitPos.Z < -400 or hitPos.Z > 8000 or hitPos.Y < -5 or hitPos.Y > 90 then return end
-	local now = os.clock()
-	if now - d.lastSpray < CONFIG.SprayMinInterval then return end -- rate limit
-	-- Arm the limiter BEFORE the blocked-tick branches below: an
-	-- empty-tank / out-of-reach / no-LOS tick used to return without
-	-- arming it, so a held trigger (or scripted flood) re-ran the
-	-- LOS raycast + full sendState on every packet, unthrottled.
-	d.lastSpray = now
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum or hum.Health <= 0 then return end
-	if truck.byPlayer[player] then
-		toastThrottled(player, "drivespray", "Trucks are parked decoration -- spray the dirt!", 4)
-		return
-	end
-	-- PW proof round 6: empty tank is THE blocker -- it must win
-	-- over hose-reach/LOS, or an empty player aiming at far dirt
-	-- is told to move closer and still cannot spray.
-	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
-		sendState(player)
-		return
-	end
-	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
-		toastThrottled(player, "hose", "Out of hose reach -- move closer (hose upgrades reach farther).", 4)
-		return
-	end
-
-	-- CREW-A line-of-sight: hitPos is client-supplied and was only
-	-- range-checked, so dirt cleaned through house walls / under
-	-- movable furniture without sliding it. Block only when a solid
-	-- queryable part sits well before the claimed hit (>3 studs of
-	-- slack for fences/gutters/camera-vs-head offset); no hit at
-	-- all (query=false surface, headless stub) always passes.
-	if d.job then
-		local origin = root.Position + Vector3.new(0, 1.6, 0)
-		local delta = hitPos - origin
-		local dist = delta.Magnitude
-		if dist > 4 then
-			local okRay, result = pcall(function()
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				-- exclude EVERY character: a co-op partner (or anyone
-				-- standing on the site) between you and the dirt used
-				-- to read as a wall and block the spray. NPC/worker
-				-- parts are already CanQuery=false.
-				local exclude = { char }
-				for _, other in ipairs(Players:GetPlayers()) do
-					if other.Character and other.Character ~= char then
-						table.insert(exclude, other.Character)
-					end
-				end
-				params.FilterDescendantsInstances = exclude
-				return Workspace:Raycast(origin, delta, params)
-			end)
-			if okRay and result and result.Distance < dist - 3 then
-				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold E).", 4)
-				return
-			end
-		end
-	end
-	local foamMode = d.foamOn and d.owned.foam
-	-- Practice spraying at the hub is free: draining the tank before
-	-- the first job just teaches that spraying is punished.
-	if d.job then
-		d.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))
-	end
-	R.SprayFX:FireAllClients(player, hitPos, foamMode and "foam" or d.nozzle)
-
-	-- Dirt only cleans on the player's own site instance (co-op:
-	-- any member of that site; solo: the owner, as before).
-	local job = d.job
-	if job and (job.owner == player or CONFIG.coopIsMember(job, player)) then
-		local nozzle = NOZZLES[d.nozzle]
-		local radius2 = nozzle.radius * nozzle.radius
-		local baseDmg = CONFIG.SprayTickDamage * PRESSURE_MULT[d.tiers.pressure] * nozzle.dmg
-		local killedAny, zoneCompleted = false, false
-		local touchedZones = {} -- zone -> pct before this tick (zone toast)
-		-- candidates from spatial buckets overlapped by the stream radius
-		local candidates = job.dirt
-		if job.dirtGrid then
-			candidates = {}
-			local r = nozzle.radius
-			for bx = math.floor((hitPos.X - r) / 6), math.floor((hitPos.X + r) / 6) do
-				for by = math.floor((hitPos.Y - r) / 6), math.floor((hitPos.Y + r) / 6) do
-					for bz = math.floor((hitPos.Z - r) / 6), math.floor((hitPos.Z + r) / 6) do
-						local bucket = job.dirtGrid[bx .. ":" .. by .. ":" .. bz]
-						if bucket then for _, c in ipairs(bucket) do table.insert(candidates, c) end end
-					end
-				end
-			end
-		end
-		for _, patch in ipairs(candidates) do
-			if patch.hp > 0 then
-				local delta = patch.pos - hitPos
-				local dist2 = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z
-				if dist2 <= radius2 then
-					if foamMode then
-						patch.foamUntil = now + CONFIG.FoamDuration
-					else
-						local eff = nozzle.eff[patch.dtype] or 1
-						if d.nozzle == "surface" and patch.facing ~= "up" then eff *= 0.3 end
-						-- v7 stream falloff: center cleans fast, edges fade --
-						-- sweeping leaves a line, a held point only a small circle
-						local falloff = math.clamp(1.18 - (math.sqrt(dist2) / nozzle.radius) ^ 1.5, 0.12, 1)
-						local dmg = baseDmg * eff * falloff
-						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
-						patch.hp -= dmg
-						if patch.hp <= 0 then
-							patch.hp 
+		d.settings

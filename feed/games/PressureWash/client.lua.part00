@@ -362,6 +362,12 @@ function state._firstStep()
 	-- CONNECTING and could not sell it. Same words everywhere:
 	-- connecting until the real price lands.
 	local hosePrice = tonumber(state.prices and state.prices.hose)
+	if not hosePrice and type(state.prices and state.prices.hose) == "table" then
+		-- UI14: priceOf() tolerates {price=n}; this read did not,
+		-- so a table-form price read as "connecting" forever.
+		local hp = state.prices.hose
+		hosePrice = tonumber(hp.price or hp.cost or hp.amount)
+	end
 	if not hosePrice then
 		return { phase = "connecting",
 			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
@@ -373,7 +379,7 @@ function state._firstStep()
 		return { phase = "job",
 			line = "STEP 2: TAKE A JOB -> QUICK\nfirst finish pays +250 bonus" }
 	else -- hose unbought and starter coins spent elsewhere: earn it
-		return { phase = "job",
+		return { phase = "job", price = hosePrice,
 			line = "STEP 1: TAKE A JOB -> QUICK\nto earn Longer Hose (" .. fmt(hosePrice) .. ")" }
 	end
 end
@@ -946,8 +952,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui13")
-state._versionLabel = label(root, "PW client 2027-01-02-ui13", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui14")
+state._versionLabel = label(root, "PW client 2027-01-02-ui14", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1209,8 +1215,11 @@ do
 				.. " -- expires in " .. math.max(0, math.ceil(ui.deadline - os.clock())) .. "s"
 			-- never stack over a main/WorkerE modal (closePanels refreshes us);
 			-- UI11: nor over our own picker panel
+			-- UI14: past the deadline the ticker hid it, then the
+			-- next refresh re-showed it (same inviteSig, deadline
+			-- never reset) -- flicker until the server cleared it.
 			ui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen
-				and not ui.open
+				and not ui.open and os.clock() < ui.deadline
 		else
 			ui.inviteSig, ui.popup.Visible = "", false
 		end
@@ -1921,14 +1930,4 @@ local function makePanel(title, width, height)
 		CanvasSize = UDim2.fromOffset(0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 6,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-	}, p)
-	list.ZIndex = 11
-	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-	return p, list, close
-end
-
--- 520 tall (was 470): 13 rows + 2 section headers scroll in the
--- list either way, this just shows ~4.5 rows before scrolling.
-local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min
+		ScrollingDire

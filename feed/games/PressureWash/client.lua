@@ -362,6 +362,12 @@ function state._firstStep()
 	-- CONNECTING and could not sell it. Same words everywhere:
 	-- connecting until the real price lands.
 	local hosePrice = tonumber(state.prices and state.prices.hose)
+	if not hosePrice and type(state.prices and state.prices.hose) == "table" then
+		-- UI14: priceOf() tolerates {price=n}; this read did not,
+		-- so a table-form price read as "connecting" forever.
+		local hp = state.prices.hose
+		hosePrice = tonumber(hp.price or hp.cost or hp.amount)
+	end
 	if not hosePrice then
 		return { phase = "connecting",
 			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
@@ -373,7 +379,7 @@ function state._firstStep()
 		return { phase = "job",
 			line = "STEP 2: TAKE A JOB -> QUICK\nfirst finish pays +250 bonus" }
 	else -- hose unbought and starter coins spent elsewhere: earn it
-		return { phase = "job",
+		return { phase = "job", price = hosePrice,
 			line = "STEP 1: TAKE A JOB -> QUICK\nto earn Longer Hose (" .. fmt(hosePrice) .. ")" }
 	end
 end
@@ -946,8 +952,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui13")
-state._versionLabel = label(root, "PW client 2027-01-02-ui13", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui14")
+state._versionLabel = label(root, "PW client 2027-01-02-ui14", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1209,8 +1215,11 @@ do
 				.. " -- expires in " .. math.max(0, math.ceil(ui.deadline - os.clock())) .. "s"
 			-- never stack over a main/WorkerE modal (closePanels refreshes us);
 			-- UI11: nor over our own picker panel
+			-- UI14: past the deadline the ticker hid it, then the
+			-- next refresh re-showed it (same inviteSig, deadline
+			-- never reset) -- flicker until the server cleared it.
 			ui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen
-				and not ui.open
+				and not ui.open and os.clock() < ui.deadline
 		else
 			ui.inviteSig, ui.popup.Visible = "", false
 		end
@@ -2463,6 +2472,9 @@ settings._toast.pump = function()
 	-- below) -- buy feedback in SHOP stays immediate.
 	table.remove(settings._toast.queue, entryIdx)
 	settings._toast.showing = type(entry) == "table" and entry.msg or entry
+	settings._toast.showingUrgent = type(entry) == "table" and entry.urgent == true
+	settings._toast.token = (settings._toast.token or 0) + 1
+	local myToken = settings._toast.token
 	settings._toast.busy = true
 	local holdFor
 	local t
@@ -2514,6 +2526,14 @@ settings._toast.pump = function()
 		title.ZIndex = 3
 		local names = label(t, entry.names .. "  -- see TROPHIES",
 			UDim2.fromOffset(toastW - 92, aH - 36), UDim2.fromOffset(82, 32), 15, COL.text)
+		-- UI14: banner height grew with text scale (ui12) but the
+		-- glyphs stayed 18/15 until an applyA11y walk happened by.
+		if settings.R8 and settings.R8.baseText then
+			settings.R8.baseText[title] = 18
+			settings.R8.baseText[names] = 15
+		end
+		title.TextSize = math.floor(18 * aScale + 0.5)
+		names.TextSize = math.floor(15 * aScale + 0.5)
 		names.ZIndex = 3
 		names.TextYAlignment = Enum.TextYAlignment.Top
 		holdFor = 4.6
@@ -2551,6 +2571,9 @@ settings._toast.pump = function()
 		lines = math.max(1, math.min(8, lines))
 		t = label(toastHolder, msg, UDim2.fromOffset(toastW,
 			math.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		-- UI14: box height scaled (ui11), glyphs did not.
+		if settings.R8 and settings.R8.baseText then settings.R8.baseText[t] = 15 end
+		t.TextSize = math.floor(15 * tScale + 0.5)
 		t.BackgroundColor3 = COL.panel
 		t.BackgroundTransparency = 0.12
 		t.TextStrokeTransparency = 0.5
@@ -2561,9 +2584,11 @@ settings._toast.pump = function()
 	end
 	t.ZIndex = 90 -- over main panels, under the version stamp
 	t.Active = false -- never eats a SPRAY/button click it overlaps
+	settings._toast.showingInst = t
 	state._toastH = t.Size.Y.Offset
 	if state._stackLayout then state._stackLayout() end
 	task.delay(holdFor, function()
+		if settings._toast.token ~= myToken then return end -- UI14: preempted
 		state._toastH = 0
 		if state._stackLayout then state._stackLayout() end
 		if t and t.Parent then
@@ -2577,6 +2602,8 @@ settings._toast.pump = function()
 		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingUrgent = nil
+		settings._toast.showingInst = nil
 		settings._toast.pump()
 	end)
 end
@@ -2633,6 +2660,22 @@ function showToast(msg, urgent)
 	table.insert(settings._toast.queue,
 		achNames and { kind = "achievement", names = achNames, msg = msg }
 			or (urgent and { msg = msg, urgent = true } or msg))
+	-- UI14: urgent jumps the QUEUE (ui13) but a toast already SHOWING
+	-- held the slot up to ~6.3s (8-line generic) / 4.6s (achievement)
+	-- -- longer than the FIRE 6s / PRESTIGE 5s confirm windows, so
+	-- the confirm could still drain unseen. Urgent preempts a
+	-- showing non-urgent toast outright (its delay is token-dead).
+	if urgent and settings._toast.busy and not settings._toast.showingUrgent then
+		settings._toast.token = (settings._toast.token or 0) + 1
+		if settings._toast.showingInst and settings._toast.showingInst.Parent then
+			settings._toast.showingInst:Destroy()
+		end
+		settings._toast.busy = false
+		settings._toast.showing = nil
+		settings._toast.showingInst = nil
+		state._toastH = 0
+		if state._stackLayout then state._stackLayout() end
+	end
 	settings._toast.pump()
 end
 
@@ -2652,19 +2695,27 @@ function coinPopup(amount)
 end
 
 local bannerJobKey = nil
+settings._bannerToken = 0 -- UI14 (on settings: 200-local cap)
 local function maybeCompletionBanner()
 	local job = state.job
 	if not job then
+		-- UI14: banner floated over the hub / next site until its
+		-- delay ran out; job gone = banner gone.
 		bannerJobKey = nil
+		settings._bannerToken = settings._bannerToken + 1
+		completeBanner.Visible = false
 		return
 	end
 	local pct = tonumber(job.pct) or 0
 	local key = tostring(job.id) .. ":" .. tostring(job.dirtTotal)
 	if pct >= 100 and bannerJobKey ~= key then
 		bannerJobKey = key
+		settings._bannerToken = settings._bannerToken + 1
+		local token = settings._bannerToken
 		completeBanner.Visible = true
 		completeBanner.TextTransparency = 0
 		task.delay(2.6, function()
+			if token ~= settings._bannerToken then return end -- UI14: newer banner owns it
 			local ok = pcall(function()
 				TweenService:Create(completeBanner, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
 			end)
@@ -2707,6 +2758,7 @@ end
 
 tutorialJobFinished = false
 local tutorialStep = 1
+settings._tutStepAt = 0 -- UI14: dwell clock (on settings: 200-local cap)
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
@@ -2730,18 +2782,25 @@ local function refreshTutorial()
 		return
 	end
 	-- Auto-advance on progress so it never nags about done things.
+	-- UI14: resuming a saved 80% job cascaded 2->3->4->5->6 in ONE
+	-- refresh (every threshold already passed), so steps 3-5
+	-- (prompts/tank/return) were never readable. One advance per
+	-- refresh, and each step dwells ~4s before auto-advancing
+	-- (manual Next is never gated; step 1->2 stays instant).
+	local tutDwell = os.clock() - settings._tutStepAt >= 4
+	local tutFrom = tutorialStep
 	if tutorialStep == 1 and state.job then tutorialStep = 2 end
-	if tutorialStep == 2 and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then
+	if tutorialStep == 2 and tutFrom == 2 and tutDwell and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then
 		tutorialStep = 3
 	end
 	local jobPctNow = state.job and (tonumber(state.job.pct) or 0) or 0
-	if tutorialStep == 3 and state.job and jobPctNow >= 5 then
+	if tutorialStep == 3 and tutFrom == 3 and tutDwell and state.job and jobPctNow >= 5 then
 		tutorialStep = 4
 	end
-	if tutorialStep == 4 and state.job and jobPctNow >= 25 then
+	if tutorialStep == 4 and tutFrom == 4 and tutDwell and state.job and jobPctNow >= 25 then
 		tutorialStep = 5
 	end
-	if tutorialStep == 5 and state.job and jobPctNow >= finishPctOf(state.job) then
+	if tutorialStep == 5 and tutFrom == 5 and tutDwell and state.job and jobPctNow >= finishPctOf(state.job) then
 		tutorialStep = 6
 	end
 	if tutorialStep == 6 and tutorialJobFinished then
@@ -2751,6 +2810,7 @@ local function refreshTutorial()
 		showToast("Nice work -- back at the hub, tap TAKE A JOB for another.")
 		return
 	end
+	if tutorialStep ~= tutFrom then settings._tutStepAt = os.clock() end
 	tutPanel.Visible = true
 	tutTitle.Text = "TUTORIAL  STEP " .. tutorialStep .. "/" .. #TUTORIAL .. "  " .. string.rep("●", tutorialStep) .. string.rep("○", #TUTORIAL - tutorialStep)
 	local tutBody = TUTORIAL[tutorialStep] or ""
@@ -2799,6 +2859,7 @@ end
 
 connect(tutNext, "MouseButton1Click", function()
 	tutorialStep = tutorialStep + 1
+	settings._tutStepAt = os.clock()
 	if tutorialStep > #TUTORIAL then tutorialDone = true end
 	refreshTutorial()
 end)
@@ -2932,8 +2993,9 @@ local function refreshJobCardExtras(job)
 			row.frame.Size = UDim2.fromOffset(276, zonePitch)
 			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)
 			row.zoneName = zname
-			row.name.Text = zname .. (left ~= nil and zpct < 95
+			row.baseName = zname .. (left ~= nil and zpct < 95
 				and ("  (" .. fmt(left) .. " left)") or "")
+			row.name.Text = row.baseName
 			row.name.TextColor3 = zpct >= 95 and COL.green or COL.text
 			setBar(row.fill, zpct / 100)
 			row.fill.BackgroundColor3 = zpct >= 95 and COL.green
@@ -2952,6 +3014,7 @@ local function refreshJobCardExtras(job)
 		else
 			row.frame.Visible = false
 			row.zoneName = nil
+			row.baseName = nil
 			row.flashUntil = 0
 			row.frame.BackgroundTransparency = 1
 			-- Keep prev-pct fresh while collapsed so expanding later
@@ -3076,8 +3139,12 @@ function refreshHUD()
 			-- the objective's TAKE A JOB step).
 			state._nextGoal.TextSize = 12
 			state._nextGoal.Text = fsGoal.line
-			ngFrac = fsGoal.phase == "buy"
-				and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1
+			-- UI14: earn-it (phase job, hose unbought) showed a full
+			-- gold bar + lit chevrons = READY while still saving up.
+			ngFrac = fsGoal.price
+				and clamp(coins / math.max(fsGoal.price, 1), 0, 1)
+				or (fsGoal.phase == "buy"
+					and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
 		elseif best then
 			state._nextGoal.TextSize = 13
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
@@ -3354,7 +3421,11 @@ function refreshHUD()
 		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
 		-- wand; equip guidance returns once the first step is done.
 		objective.Text = state._firstStep().line
-	elseif not equipped and wandInBackpack() then
+	elseif not equipped and wandInBackpack()
+		-- UI14: equip guidance outranked FINISH-ready / 100% / the
+		-- return-to-hub step -- none of those need the wand in hand.
+		and not (job and (tonumber(job.pct) or 0) >= finishPctOf(job))
+		and not (not job and atSite()) then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
 		objective.Text = "Job done -- Return to hub (button, right)"
@@ -3934,12 +4005,21 @@ end
 -- round 3: sound volume slider + mute (persisted via SetSettings)
 function settings.R3.pushSettings()
 	settings.R3.settingsDirty = true
+	-- UI14: rapid toggles each spawned a 1.2s clear; the FIRST
+	-- clear un-dirtied while the second push was still in flight,
+	-- so the echo of toggle 1 overwrote toggle 2 in the UI.
+	settings.R3._pushToken = (settings.R3._pushToken or 0) + 1
+	local pushToken = settings.R3._pushToken
 	fire("SetSettings", { volume = settings.volume, muted = settings.muted,
 		particles = settings.particles, shake = settings.shake, hints = settings.hints,
 		detail = settings.detail, textScale = settings.textScale,
 		reducedMotion = settings.reducedMotion, colorblind = settings.colorblind,
 		promptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note
-	task.delay(1.2, function() settings.R3.settingsDirty = false end)
+	task.delay(1.2, function()
+		if settings.R3._pushToken == pushToken then
+			settings.R3.settingsDirty = false
+		end
+	end)
 end
 do
 	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
@@ -4040,6 +4120,7 @@ local settingsNote = label(settingsList,
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
+	settings.R3._settingsNote = settingsNote -- UI14: applyA11y resizes it
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -4068,7 +4149,7 @@ connect(state._prestigeBtn, "MouseButton1Click", function()
 	if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 		settings._prestigeArmAt = os.clock()
 		state._prestigeBtn.Text = "SURE?"
-		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
+		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.", true) -- UI14: urgent like FIRE
 		task.delay(5.1, function()
 			if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 				state._prestigeBtn.Text = "PRESTIGE"
@@ -5429,6 +5510,7 @@ do
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
 		pill.Visible = openPanel == nil and not state._workerEOpen
+			and not (state._coopUI and state._coopUI.open) -- UI14
 	end
 
 	function V6.updateMarkers()
@@ -5442,9 +5524,11 @@ do
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
 				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
+				state._washTargetName = t and t.name or nil -- UI14 zone-row marker
 				settings.TRAIL.minDist = 7
 			else
 				settings.TRAIL.target = nil
+				state._washTargetName = nil
 				settings.TRAIL.minDist = 16
 			end
 		end
@@ -6695,6 +6779,17 @@ connect(RunService, "RenderStepped", function(dt)
 	updateScale()
 	V6.updateSprint()
 	V6.updateMarkers()
+	-- UI14 unique detail: the checklist row the chevron trail is
+	-- actually heading to wears a ▸, so card and trail agree at a
+	-- glance (nearest remaining dirt's zone, not just weakest).
+	for _, row in ipairs(zoneRows) do
+		if row.baseName then
+			local want = (state._washTargetName ~= nil
+				and row.zoneName == state._washTargetName)
+				and ("\u{25b8} " .. row.baseName) or row.baseName
+			if row.name.Text ~= want then row.name.Text = want end
+		end
+	end
 	if V6.updateDrive then V6.updateDrive(dt) end
 	-- Hero gun pose before spray FX reads the nozzle tip this frame.
 	if state._updateHeroGun then pcall(state._updateHeroGun, dt) end
@@ -6719,7 +6814,8 @@ connect(RunService, "RenderStepped", function(dt)
 			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
 		end
 	end
-	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
+	ringSize = settings.reducedMotion and targetRing
+		or lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
 	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
 	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
 	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
@@ -6749,7 +6845,8 @@ connect(RunService, "RenderStepped", function(dt)
 			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
 			local cxDesign = crosshair.Position.X.Offset
 			state._hoseTag.AnchorPoint = Vector2.new(
-				cxDesign > designW - 120 and 1 or 0.5, 0)
+				cxDesign > designW - 120 and 1
+				or (cxDesign < 120 and 0 or 0.5), 0) -- UI14: left edge too
 			state._hoseText.Text = outOfHose
 				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
 					.. "m > " .. hoseRange .. "m")
@@ -6849,16 +6946,19 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Coins counter counts toward the real value.
 	local targetCoins = state.coins or 0
 	if math.abs(displayedCoins - targetCoins) > 0.5 then
-		displayedCoins = lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))
+		displayedCoins = settings.reducedMotion and targetCoins
+			or lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))
 		if math.abs(displayedCoins - targetCoins) <= 1 then
 			displayedCoins = targetCoins
 		end
 		coinsLabel.Text = "Coins  " .. fmt(displayedCoins)
 	end
 
-	-- Empty-tank flash.
+	-- Empty-tank flash (UI14: steady red under reduced motion --
+	-- a 9 rad/s flash is exactly what that setting exists to stop).
 	if tankEmpty then
-		local pulse = 0.5 + 0.5 * math.sin(now * 9)
+		local pulse = settings.reducedMotion and 1
+			or (0.5 + 0.5 * math.sin(now * 9))
 		tankBack.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(10, 140, pulse)), 18, 30)
 		tankHint.TextColor3 = pulse > 0.5 and COL.red or COL.amber
@@ -6868,7 +6968,8 @@ connect(RunService, "RenderStepped", function(dt)
 
 	-- Finish button pulse at 100%.
 	if state.job and (tonumber(state.job.pct) or 0) >= 100 then
-		local pulse = 0.5 + 0.5 * math.sin(now * 7)
+		local pulse = settings.reducedMotion and 0.5
+			or (0.5 + 0.5 * math.sin(now * 7))
 		finishBtn.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(25, 60, pulse)),
 			math.floor(lerp(150, 230, pulse)), 80)
@@ -6885,7 +6986,8 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Gentle bonus-banner pulse while a request is active (not done).
 	if bonusBanner.Visible and state.job and type(state.job.bonus) == "table"
 		and state.job.bonus.active and not state.job.bonus.done then
-		local pulse = 0.5 + 0.5 * math.sin(now * 3.5)
+		local pulse = settings.reducedMotion and 0.5
+			or (0.5 + 0.5 * math.sin(now * 3.5))
 		bonusBanner.BackgroundColor3 = Color3.fromRGB(
 			math.floor(lerp(70, 105, pulse)),
 			math.floor(lerp(50, 78, pulse)), 14)
@@ -6897,7 +6999,8 @@ connect(RunService, "RenderStepped", function(dt)
 	-- Bases restored exactly (SHOP greys on site, see refreshHUD).
 	do
 		local fsPulse = state._fsCache
-		local pulse = 0.5 + 0.5 * math.sin(now * 5)
+		local pulse = settings.reducedMotion and 0.65
+			or (0.5 + 0.5 * math.sin(now * 5))
 		local shopBase = atSite() and Color3.fromRGB(70, 62, 48)
 			or Color3.fromRGB(140, 90, 20)
 		if fsPulse and fsPulse.phase == "buy" and not openPanel then
@@ -7153,6 +7256,7 @@ do
 			prog.ZIndex = 12
 		end
 		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
+		if settings.textScale ~= 1 then settings.R8.applyA11y() end -- UI14: jobs/shop did, trophies didn't
 	end
 	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),
 		state._portrait and UDim2.new(0.5, -180, 1, -290)
@@ -7218,6 +7322,18 @@ do
 			settings.R8.textBtn.Text = string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5))
 		end
 		if settings.R8.keyBtn then settings.R8.keyBtn.Text = "HOLD " .. (settings.promptKey or "E") end
+		-- UI14: the settings help note is fixed-height in a scroll
+		-- list; at 145% text it needs ~scale^2 the height (fewer
+		-- chars/line AND taller lines) or the last rows clip.
+		if settings.R3._settingsNote then
+			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
+				math.floor(470 * scale * scale + 0.5))
+		end
+		-- UI14: baseText held destroyed row labels forever (jobs/
+		-- shop/trophy/card rebuilds) -- prune dead entries.
+		for d in pairs(settings.R8.baseText) do
+			if not d.Parent then settings.R8.baseText[d] = nil end
+		end
 	end
 	settings.R8.cycleRow = function(order, title, getText, onClick)
 		local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
@@ -8493,6 +8609,17 @@ settings.TRAIL.start()
 		end
 	end
 	state._closeWorkerE = function() showOnly(nil) end
+	-- UI14: closing WorkerE (X/backdrop/LEAVE/SKIP/Escape) left a
+	-- live co-op invite popup hidden until the next StateUpdate
+	-- (up to 5s) while the objective said ACCEPT in the popup.
+	-- Main-panel toggle-close got this refresh in ui9; WE did not.
+	local _showOnly = showOnly
+	showOnly = function(which)
+		_showOnly(which)
+		if which == nil and state._coopUI and state._coopUI.refresh then
+			state._coopUI.refresh()
+		end
+	end
 	local cardRefreshHoldUntil = 0
 	-- UI13: FIRE arm state lives in a table declared before
 	-- openCard/rebuildList (both read it; the old fireArmId local
@@ -8709,7 +8836,9 @@ settings.TRAIL.start()
 				shown[#shown + 1] = row
 			end
 		end
+		local madeSlot = false
 		for i = 1, math.max(#shown, #rowPool) do
+			if not rowPool[i] then madeSlot = true end
 			local slot = rowPool[i] or makeSlot(i)
 			local row = shown[i]
 			slot.row = row
@@ -8753,6 +8882,11 @@ settings.TRAIL.start()
 		end
 		for t, b in pairs(tabBtns) do
 			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
+		end
+		-- UI14: a slot created after the text-scale change sat at
+		-- 100% beside scaled neighbours until the next broadcast.
+		if madeSlot and settings.textScale ~= 1 and settings.R8 then
+			settings.R8.applyA11y()
 		end
 	end
 	state._weRebuild = rebuildList -- UI13: FIRE arm expiry refresh

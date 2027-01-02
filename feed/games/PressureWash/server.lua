@@ -106,6 +106,7 @@ local CONFIG = {
 	-- layout. Bump when job surfaces change; stale saves are discarded.
 	SaveSurfaceVersion = 5, -- pw-fix4: fence dirt segmented to rails/pickets + quick-site spread; v4 saved indices invalid, discarded safely
 	ProgressSaveMinInterval = 8, -- throttle DataStore writes from spray triggers
+	SaveMinInterval = 6, -- min seconds between DataStore writes per player (saveData coalesces; leave/BindToClose flush at once)
 	-- ROUND 4 CO-OP (optional, OFF by default: solo behaviour is
 	-- byte-for-byte the old path -- immediate DirtStroke to the owner,
 	-- no log, no batching, no members). Flip Enabled (or set Workspace
@@ -4221,14 +4222,14 @@ local function buildLot(spec)
 	addPrompt(promptAnchor(lot, ladX, 2.4, ladZ, "LadderPrompt"), "Climb ladder", "Scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end
+			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up on the scaffold - upper wall and roofline dirt is in reach.") end
 		end)
 	addPrompt(promptAnchor(lot, topX, 12.4, topZ, "LadderDownPrompt"), "Climb down", "Scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			local gx, gz = lotXZ(spec, -gs * 18.5, 12)
-			if root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) end
+			if root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- roof access (retune: roof slopes + garage roof are dirt now). From the
 	-- scaffold deck, climb onto the free-side roof edge; the ridge prompt
@@ -4238,13 +4239,13 @@ local function buildLot(spec)
 	addPrompt(promptAnchor(lot, topX, 12.4, topZ - fz * 9, "RoofPrompt"), "Climb onto roof", "Roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) end
+			if root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "On the roof - shingle algae on both slopes, garage roof too. Mind the edge!") end
 		end)
 	addPrompt(promptAnchor(lot, roofX, 22.6, roofZ, "RoofDownPrompt"), "Climb down to scaffold", "Roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end
+			if root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 
 	-- wall spigot on the back wall: toggles a local refill point
@@ -4825,24 +4826,24 @@ local function buildStorefront()
 	addPrompt(promptAnchor(s, ladX, 2.4, ladZ + 1, "StoreLadderPrompt"), "Climb ladder", "Fascia scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up by the fascia - roofline grime is in reach.") end
 		end)
 	addPrompt(promptAnchor(s, ladX, 14.6, ladZ + 1.8, "StoreLadderDownPrompt"), "Climb down", "Fascia scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	addPrompt(promptAnchor(s, ladX - 2.2, 14.6, ladZ + 1.8, "StoreRoofPrompt"), "Climb onto roof", "Store roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(cx + 16 + ox, 19.6, cz + 10 + oz) end
+			if root then root.CFrame = CFrame.new(cx + 16 + ox, 19.6, cz + 10 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "On the store roof - flat roof and parapet grime. Ladder deck is back at the front-east corner.") end
 		end)
 	addPrompt(promptAnchor(s, cx + 16, 18.8, cz + 10, "StoreRoofDownPrompt"), "Climb down to ladder deck", "Store roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 end
 
@@ -4997,25 +4998,25 @@ local function buildMansionGrounds()
 	addPrompt(promptAnchor(m, scX, 2.4, ladZ + 1, "EstateLadderPrompt"), "Climb ladder", "Estate scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
+			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up on the estate scaffold - roofline dirt is in reach.") end
 		end)
 	addPrompt(promptAnchor(m, scX, 16.4, 56, "EstateLadderDownPrompt"), "Climb down", "Estate scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(scX + ox, 3.2, ladZ + 3.4 + oz) end
+			if root then root.CFrame = CFrame.new(scX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- roof access (retune: mansion roof slopes + garage roof are dirt)
 	addPrompt(promptAnchor(m, scX, 16.4, 49, "EstateRoofPrompt"), "Climb onto roof", "Mansion roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(164 + ox, 32.6, 60 + oz) end
+			if root then root.CFrame = CFrame.new(164 + ox, 32.6, 60 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "On the mansion roof - both slopes, and the garage roof below the west edge.") end
 		end)
 	addPrompt(promptAnchor(m, 164, 31.8, 60, "EstateRoofDownPrompt"), "Climb down to scaffold", "Mansion roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
+			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- spigot on the back wall
 	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
@@ -5295,26 +5296,26 @@ local function buildFarm()
 	addPrompt(promptAnchor(f, ladX, 2.4, ladZ - 1, "BarnLadderPrompt"), "Climb ladder", "Barn loft scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "Up by the loft - roofline dirt is in reach.") end
 		end)
 	addPrompt(promptAnchor(f, ladX, 19.6, ladZ - 1.6, "BarnLadderDownPrompt"), "Climb down", "Barn loft scaffold",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ - 3.6 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ - 3.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- barn roof access (retune: gambrel slopes are dirt; ridge is walkable,
 	-- slopes are sprayed from the ridge / ladder deck / ground with hose2+)
 	addPrompt(promptAnchor(f, ladX - 2.2, 19.6, ladZ - 1.6, "BarnRoofPrompt"), "Climb onto barn roof", "Barn roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(314 + ox, 32.6, 122 + oz) end
+			if root then root.CFrame = CFrame.new(314 + ox, 32.6, 122 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 			if toast then toast(player, "On the barn ridge - spray both gambrel slopes from up here.") end
 		end)
 	addPrompt(promptAnchor(f, 314, 31.8, 122, "BarnRoofDownPrompt"), "Climb down to loft scaffold", "Barn roof",
 		function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end
+			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	-- spigot on the barn front + hydrant refill in the yard
 	local spEntry = { pos = Vector3.new(286 + ox, 2, 103 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
@@ -5660,7 +5661,7 @@ function CONFIG.achievementsFor(d)
 		{ id = "gear_collector", icon = "+", name = "Gear Collector", desc = "Own all 4 nozzle/foam unlocks", cur = owned, need = 4 },
 		{ id = "fund_5", icon = "%", name = "Crew Patron", desc = "Crew Fund level 5", cur = d.fundLevel or 0, need = 5 },
 		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
-		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (CONFIG.weeklyFor and CONFIG.weeklyFor(d).prog or (d.weekProg or 0)), need = CONFIG.WeeklyContract.Goal },
 	}
 	local out, earned = {}, 0
 	for _, a in ipairs(defs) do
@@ -9458,7 +9459,7 @@ local function defaultData()
 		saveBucket = 0,            -- last saved 5%-progress bucket
 		lastProgressSave = 0, progressSavePending = false,
 		lastSpray = 0, lastToast = {}, refillToastAt = 0,
-		canSave = false, loaded = false,
+		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
 		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
@@ -9806,6 +9807,19 @@ local function toastThrottled(player, key, msg, seconds)
 	end
 end
 
+-- Load-race gate: loadData yields on the DataStore with default
+-- data already in playerData, so a fast/scripted client could buy,
+-- take a job, or hire against the 250-coin defaults and then watch
+-- the finishing load overwrite coins/tiers/workers/savedJob (buy
+-- toast said success, state reverted). Mutating remotes wait for
+-- the load to settle; no-store/locked loads settle immediately.
+function CONFIG.loadGate(player, d)
+	if d._loadSettled then return false end
+	toastThrottled(player, "loading",
+		"Loading your save -- give it a second, then tap again.", 4)
+	return true
+end
+
 local function tankMax(d) return TANK_MAX[d.tiers.tank] end
 local function hoseRange(d) return HOSE_RANGE[d.tiers.hose] end
 
@@ -10147,6 +10161,7 @@ local function loadData(player)
 	local d = defaultData()
 	playerData[player] = d
 	if not store then
+		d._loadSettled = true -- no-store (Studio API off): play on defaults at once
 		task.delay(2, function()
 			if player.Parent and playerData[player] == d then
 				toast(player, "Could not reach your save -- progress in this session will not save. Rejoin to try again.")
@@ -10171,6 +10186,7 @@ local function loadData(player)
 		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
 		d.canSave = false
 		d.loaded = false
+		d._loadSettled = true -- failed/locked load: defaults, never save, but playable
 		task.delay(2, function()
 			if player.Parent and playerData[player] == d then
 				toast(player, (ok and saved == nil)
@@ -10282,7 +10298,90 @@ local function loadData(player)
 		d.coins = math.max(d.coins, HOSE_PRICE[1])
 	end
 	d.tank = tankMax(d)
+	d._loadSettled = true
 	return d
+end
+
+-- Save coalescing (PW server round): alternating real changes
+-- (nozzle fan<->jet, foam on/off, crew role A<->B, settings flips)
+-- each called saveData, i.e. an UpdateAsync every 0.3-0.35s per
+-- player -- DataStore throttling territory, and concurrent writes
+-- could land out of order and roll coins/gear back. Now: leading
+-- edge writes at once, further requests inside SaveMinInterval
+-- coalesce into ONE trailing write that serializes the LATEST
+-- state at write time; a write in flight marks dirty instead of
+-- racing a second write. Releasing saves (PlayerRemoving /
+-- BindToClose) flush synchronously, waiting out any in-flight
+-- write first, so leaving never loses the coalesced tail.
+-- Non-releasing writes run spawned: callers (finish/buy/spray)
+-- no longer yield on the DataStore mid-handler.
+function CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap
+	if d._saveWriting then
+		d._saveDirty = true
+		if releasing then d._saveReleasing = true end
+		return false
+	end
+	d._saveWriting = true
+	d._saveDirty = false
+	d._lastSaveWriteAt = os.clock()
+	if playerData[player] == d then refreshSavedJob(player) end
+	local payload = serialize(d, releasing or d._saveReleasing)
+	local key = "Player_" .. player.UserId
+	local ok, result = pcall(function()
+		return store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- another session took the lock; do not overwrite
+			end
+			return payload
+		end)
+	end)
+	d._saveWriting = false
+	-- Round 9 save-safety: an aborted save (transform returned nil
+	-- = another live session now holds the lock, e.g. this server
+	-- missed an autosave cycle and the 180s lock lapsed) used to
+	-- fail silently and RETRY every autosave -- and once the other
+	-- session's lock aged past 180s, this stale session would
+	-- overwrite its newer progress. Stop saving here for good and
+	-- say so; the other session's save is the surviving one.
+	if ok and result == nil and game.JobId ~= "" then
+		d.canSave = false
+		d._saveDirty = false
+		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+		return true
+	end
+	if not ok then
+		-- Transient DataStore error: stay dirty; the trailing
+		-- timer (or leave/BindToClose flush) retries with the
+		-- latest state instead of dropping this save silently.
+		d._saveDirty = true
+		if playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end
+		return false
+	end
+	if releasing then d._saveReleasing = false end
+	return true
+end
+
+function CONFIG._scheduleSaveFlush(player, d)
+	if d._saveFlushQueued then return end
+	d._saveFlushQueued = true
+	local wait = math.max(0.1, CONFIG.SaveMinInterval
+		- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)
+	task.delay(wait, function()
+		d._saveFlushQueued = false
+		-- Dropped if the player left (their releasing flush
+		-- already wrote, or failed and must not let a stale
+		-- table overwrite a rejoined session's newer save).
+		if not d._saveDirty or not d.canSave or not store then return end
+		if playerData[player] ~= d then return end
+		if d._saveWriting
+			or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+			CONFIG._scheduleSaveFlush(player, d) -- still busy/early: re-arm
+			return
+		end
+		task.spawn(CONFIG._writeSave, player, d, false)
+	end)
 end
 
 local function saveData(player, releasing)
@@ -10299,29 +10398,27 @@ local function saveData(player, releasing)
 	d.lastProgressSave = os.clock()
 	d.progressSavePending = false
 	if not d.canSave or not store then return end
-	local key = "Player_" .. player.UserId
-	local payload = serialize(d, releasing)
-	local ok, result = pcall(function()
-		return store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.lock) == "table"
-				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
-				and os.time() - (old.lock.time or 0) < 180 then
-				return nil -- another session took the lock; do not overwrite
-			end
-			return payload
-		end)
-	end)
-	-- Round 9 save-safety: an aborted save (transform returned nil
-	-- = another live session now holds the lock, e.g. this server
-	-- missed an autosave cycle and the 180s lock lapsed) used to
-	-- fail silently and RETRY every autosave -- and once the other
-	-- session's lock aged past 180s, this stale session would
-	-- overwrite its newer progress. Stop saving here for good and
-	-- say so; the other session's save is the surviving one.
-	if ok and result == nil and game.JobId ~= "" then
-		d.canSave = false
-		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+	d._saveDirty = true
+	if releasing then
+		-- Flush NOW, in this thread (PlayerRemoving teardown and
+		-- BindToClose accounting both rely on completion), but
+		-- never race an in-flight coalesced write: wait it out
+		-- (capped well inside the BindToClose window) so the
+		-- releasing payload is the last one to land.
+		local waited = 0
+		while d._saveWriting and waited < 20 do
+			task.wait(0.1)
+			waited += 0.1
+		end
+		CONFIG._writeSave(player, d, true)
+		return
 	end
+	if d._saveWriting
+		or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+		CONFIG._scheduleSaveFlush(player, d) -- coalesce into the trailing write
+		return
+	end
+	task.spawn(CONFIG._writeSave, player, d, false) -- leading edge, no caller yield
 end
 
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
@@ -10993,6 +11090,7 @@ end)
 -- DEEP5 worker hire/fire/assign (server-authoritative, persisted)
 function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 	local d = playerData[player]; if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end
 	d.lastWorkerAt = os.clock()
 	local def
@@ -11091,6 +11189,7 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 						pay < total and string.format(
 							" Crew net capped at this job's %d-coin pay -- finish it for the job pay.", job.pay) or ""))
 					if CONFIG.achCheck then CONFIG.achCheck(player, d) end
+					saveData(player, false) -- coalesced; bounds crash loss to this minute
 					sendState(player)
 				elseif not job.crewCapToasted then
 					job.crewCapToasted = true
@@ -11108,7 +11207,8 @@ end)
 R.Prestige.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
-	if not CONFIG.prestigeEnabled() then toast(player, "Prestige is off on this server.") return end
+	if CONFIG.loadGate(player, d) then return end
+	if not CONFIG.prestigeEnabled() then toastThrottled(player, "prestigeoff", "Prestige is off on this server.", 6) return end
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
@@ -11139,6 +11239,7 @@ end)
 R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if not CONFIG.coopEnabled() then
 		toastThrottled(player, "coopoff", "Co-op is not enabled on this server yet -- sites are private solo.", 6)
 		return
@@ -11226,6 +11327,7 @@ end)
 R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if type(accept) ~= "boolean" then return end -- garbage must not read as a decline + cooldown
 	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
 	d.lastCoopRespondAt = os.clock()
@@ -11360,6 +11462,7 @@ end
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if truck.byPlayer[player] then
 		toast(player, "Trucks are parked decoration -- TAKE A JOB when ready.")
 		return
@@ -11369,23 +11472,31 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- level gate) must never block the next legitimate click.
 	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
 	if d.job then
+		-- Send-back flood guard: DirtInit carries the cleaned-cell
+		-- list and broadcastState rebuilds every player's payload,
+		-- so scripted TakeJob taps every 1.5s were a bandwidth/CPU
+		-- lever. Full refresh at most every 10s; repeat taps still
+		-- teleport (masks from the take are already on the client).
+		local fullRefresh = os.clock() - d.lastTakeAt >= 10
 		d.lastTakeAt = os.clock()
 		-- never a silent/stranding no-op: send them back to their site
 		toast(player, "You're already on " .. d.job.name
 			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
-		sendDirtInit(player, d.job)
+		if fullRefresh then sendDirtInit(player, d.job) end
 		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
-		broadcastState()
+		if fullRefresh then broadcastState() else sendState(player) end
 		return
 	end
 	local template = type(jobId) == "string" and jobs[jobId] or nil
 	if not template then
-		toast(player, "That job isn't listed anymore -- pick another in TAKE A JOB.")
+		toastThrottled(player, "badjob",
+			"That job isn't listed anymore -- pick another in TAKE A JOB.", 4)
 		return
 	end
 	if d.level < template.level then
-		toast(player, string.format("%s needs level %d (you are %d). Finish quick jobs to level up.",
-			template.name, template.level, d.level))
+		toastThrottled(player, "joblevel", string.format(
+			"%s needs level %d (you are %d). Finish quick jobs to level up.",
+			template.name, template.level, d.level), 4)
 		return
 	end
 	-- WAVE4 concurrency guard: BIG sites are the part-count driver
@@ -11419,6 +11530,10 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 			local pos = myPos
 			if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
 			else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
+			-- Repeat queue taps update the entry above but must not
+			-- toast + broadcastState (all payloads) per click.
+			if os.clock() - (d.lastQueueToastAt or -99) < 2 then return end
+			d.lastQueueToastAt = os.clock()
 			toast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
 				and string.format(
 					"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
@@ -11569,6 +11684,7 @@ end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if truck.byPlayer[player] then
 		toast(player, "Trucks are parked decoration -- the shop is at the hub.")
 		return
@@ -11646,6 +11762,7 @@ end)
 R.SetNozzle.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
 	d.lastNozzleAt = os.clock()
 	if type(id) ~= "string" or not NOZZLES[id] then
@@ -11666,6 +11783,7 @@ end)
 R.ToggleFoam.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
 	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
 	d.lastFoamAt = os.clock()
 	if not d.owned.foam then
@@ -11683,6 +11801,7 @@ end)
 R.SetSettings.OnServerEvent:Connect(function(player, incoming)
 	local d = playerData[player]
 	if not d or type(incoming) ~= "table" then return end
+	if CONFIG.loadGate(player, d) then return end
 	-- WAVE2 adversarial: settings spam (slider drag / scripted flood)
 	-- applies at most 4x/sec; values still validated/clamped below.
 	if os.clock() - (d.lastSettingsAt or -99) < 0.25 then return end
@@ -12055,6 +12174,9 @@ CONFIG._initPlayer = function(player)
 	end)
 	CONFIG._initing[player] = nil
 	if not ok then
+		-- A load that threw mid-way must not gate every mutating
+		-- remote forever: play on whatever fields landed.
+		if playerData[player] then playerData[player]._loadSettled = true end
 		-- Never leave a half-init wedged: clear the guard (above) so
 		-- RequestState/broadcast can retry, and say so in Output.
 		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
@@ -13483,7 +13605,12 @@ do
 						entry.blocked = entry.blocked or {}
 						entry.blocked[cell] = now + 20
 						entry.target = nil
-						entry.retargetAt = now
+						-- Backoff, not next heartbeat: each retry is a
+						-- full dirt scan + stand raycasts, and a site
+						-- whose remaining dirt is all unreachable
+						-- (roof-only tail) otherwise re-scans at
+						-- 20Hz per worker blocking one cell a tick.
+						entry.retargetAt = now + 0.4
 						entry.stand = entry.pos
 						entry.waypoint = nil
 						entry.parts.stream.Transparency = 1

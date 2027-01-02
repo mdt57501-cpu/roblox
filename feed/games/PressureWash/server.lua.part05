@@ -1,4 +1,22 @@
-ath.rad(90)),
+ dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "ShedDoor", collide = true, shadow = true })
+		local brace = box(q, cx + dx, 4.0, cz - 5.4, 6.4, 0.7, 0.16, C.trim, Enum.Material.Wood, 0, { query = false })
+		brace.CFrame = CFrame.new(cx + dx + ox, 4.0, cz - 5.4 + oz) * CFrame.Angles(0, 0, math.rad(dx < 0 and 48 or -48))
+	end
+	box(q, cx - 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
+		{ name = "ShedWindow", transp = 0.3 })
+	box(q, cx + 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
+		{ name = "ShedWindow", transp = 0.3 })
+	sign(q, cx, 8.6, cz - 5.45, 10, 1.9, 0, "EQUIPMENT", nil, Color3.fromRGB(90, 110, 82), C.white)
+	-- workbench + tool rack on the pad front
+	box(q, cx - 11, 2.2, 31.5, 6, 0.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
+		{ name = "Workbench", collide = true, shadow = true })
+	for _, off in ipairs({ { -2.6, -1 }, { 2.6, -1 }, { -2.6, 1 }, { 2.6, 1 } }) do
+		box(q, cx - 11 + off[1], 1.1, 31.5 + off[2], 0.4, 2.2, 0.4, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "WorkbenchLeg" })
+	end
+	for i = 0, 2 do
+		P(q, Vector3.new(4.6, 0.16, 0.16), CFrame.new(cx - 13.1 + i * 1.1, 2.3, 29.6) * CFrame.Angles(0, 0, math.rad(90)),
 			C.woodDark, Enum.Material.Wood, { name = "ToolHandle", shape = Enum.PartType.Cylinder })
 	end
 	-- Extras: movable barrels (east pad edge), trough, crate stack
@@ -1330,7 +1348,7 @@ local function defaultData()
 		saveBucket = 0,            -- last saved 5%-progress bucket
 		lastProgressSave = 0, progressSavePending = false,
 		lastSpray = 0, lastToast = {}, refillToastAt = 0,
-		canSave = false, loaded = false,
+		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
 		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
@@ -1678,29 +1696,5 @@ local function toastThrottled(player, key, msg, seconds)
 	end
 end
 
-local function tankMax(d) return TANK_MAX[d.tiers.tank] end
-local function hoseRange(d) return HOSE_RANGE[d.tiers.hose] end
-
-local function nextPrices(d)
-	local p = {}
-	if not d.owned.jet then p.nozzle_jet = ONE_TIME_PRICE.nozzle_jet end
-	if not d.owned.turbo then p.nozzle_turbo = ONE_TIME_PRICE.nozzle_turbo end
-	if not d.owned.surface then p.nozzle_surface = ONE_TIME_PRICE.nozzle_surface end
-	if not d.owned.foam then p.foam = ONE_TIME_PRICE.foam end
-	if PRESSURE_PRICE[d.tiers.pressure + 1] then p.pressure = PRESSURE_PRICE[d.tiers.pressure + 1] end
-	if TANK_PRICE[d.tiers.tank + 1] then p.tank = TANK_PRICE[d.tiers.tank + 1] end
-	if HOSE_PRICE[d.tiers.hose + 1] then p.hose = HOSE_PRICE[d.tiers.hose + 1] end
-	p.fund = fundPrice(d.fundLevel or 0) -- WAVE3 repeatable sink, always buyable
-	-- aliases so either naming convention on the client resolves
-	p.jet, p.turbo, p.surface = p.nozzle_jet, p.nozzle_turbo, p.nozzle_surface
-	return p
-end
-
--- Next-goal line for finish/hire toasts: cheapest thing the player
--- cannot yet / can now afford, so pay always points at a goal.
-function CONFIG.nextGoalNote(d)
-	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
-		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
-		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
-		foam = "Foam Cannon", fund = "Crew Fund" }
-	local bestId, bestPrice = nil,
+-- Load-race gate: loadData yields on the DataStore with default
+-- data already in playerD

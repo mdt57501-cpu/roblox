@@ -106,6 +106,7 @@ local CONFIG = {
 	-- layout. Bump when job surfaces change; stale saves are discarded.
 	SaveSurfaceVersion = 5, -- pw-fix4: fence dirt segmented to rails/pickets + quick-site spread; v4 saved indices invalid, discarded safely
 	ProgressSaveMinInterval = 8, -- throttle DataStore writes from spray triggers
+	SaveMinInterval = 6, -- min seconds between DataStore writes per player (saveData coalesces; leave/BindToClose flush at once)
 	-- ROUND 4 CO-OP (optional, OFF by default: solo behaviour is
 	-- byte-for-byte the old path -- immediate DirtStroke to the owner,
 	-- no log, no batching, no members). Flip Enabled (or set Workspace
@@ -1672,7 +1673,4 @@ end
 -- free stationary refill point, PARKED DECORATION ONLY. driveOpts is
 -- accepted for call-site compat and IGNORED -- it can never register
 -- a driveable/rideable truck (hard-disabled, Jan 1 2027).
-local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OFF must be 0; pos is world
-	local m = model(parent, "WorkTruck")
-	local yaw = math.rad(yawDeg or 90)
-	local blue = Color3.fromRGB(40, 110, 200
+local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OFF must be 0; p

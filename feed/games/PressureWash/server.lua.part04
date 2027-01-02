@@ -1,4 +1,28 @@
-, base, 0, 2.0, 0, 1.7, 3.0, 3.0, Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, 0, 0, 90,
+e = "FlowerBed", collide = true })
+		for i = -2, 2 do
+			for _, sz in ipairs({ -1.95, 1.95 }) do
+				LP(dw, base, i * 2.3, 0.36, sz, 1.7, 0.6, 0.6, C.concreteDark, Enum.Material.Concrete,
+					0, (i % 3) * 7 - 7, 0, { name = "BedStone", query = false })
+			end
+		end
+		local cols = { Color3.fromRGB(214, 96, 110), Color3.fromRGB(240, 196, 80),
+			Color3.fromRGB(232, 226, 200), Color3.fromRGB(160, 110, 200) }
+		local r = Random.new(math.floor(x * 7 + z * 13 + 500))
+		for i = 1, 10 do
+			local fx, fz = r:NextNumber(-4.5, 4.5), r:NextNumber(-1.3, 1.3)
+			LP(dw, base, fx, 0.95, fz, 0.16, 0.7, 0.16, C.leafDark, Enum.Material.Grass, 0, 0, 0,
+				{ name = "FlowerStem", query = false })
+			LP(dw, base, fx, 1.42, fz, 0.46, 0.46, 0.46, cols[(i % 4) + 1], Enum.Material.SmoothPlastic, 0, 0, 0,
+				{ name = "FlowerHead", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	local function hoseReel(x, z, yaw)
+		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+		for _, sx in ipairs({ -0.95, 0.95 }) do
+			LP(dw, base, sx, 2.0, 0, 0.35, 3.8, 3.8, C.woodDark, Enum.Material.Wood, 0, 0, 90,
+				{ name = "ReelDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		end
+		LP(dw, base, 0, 2.0, 0, 1.7, 3.0, 3.0, Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, 0, 0, 90,
 			{ name = "ReelHose", shape = Enum.PartType.Cylinder, shadow = true })
 		for _, sx in ipairs({ -1.1, 1.1 }) do
 			LP(dw, base, sx, 0.8, 0.9, 0.35, 2.2, 0.35, C.metal, Enum.Material.Metal, 24, 0, 0,
@@ -1586,22 +1610,4 @@ local function buildQuickShed()
 	end
 	-- double doors (south face) + X braces + window + sign
 	for _, dx in ipairs({ -2.6, 2.6 }) do
-		box(q, cx + dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "ShedDoor", collide = true, shadow = true })
-		local brace = box(q, cx + dx, 4.0, cz - 5.4, 6.4, 0.7, 0.16, C.trim, Enum.Material.Wood, 0, { query = false })
-		brace.CFrame = CFrame.new(cx + dx + ox, 4.0, cz - 5.4 + oz) * CFrame.Angles(0, 0, math.rad(dx < 0 and 48 or -48))
-	end
-	box(q, cx - 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	box(q, cx + 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	sign(q, cx, 8.6, cz - 5.45, 10, 1.9, 0, "EQUIPMENT", nil, Color3.fromRGB(90, 110, 82), C.white)
-	-- workbench + tool rack on the pad front
-	box(q, cx - 11, 2.2, 31.5, 6, 0.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "Workbench", collide = true, shadow = true })
-	for _, off in ipairs({ { -2.6, -1 }, { 2.6, -1 }, { -2.6, 1 }, { 2.6, 1 } }) do
-		box(q, cx - 11 + off[1], 1.1, 31.5 + off[2], 0.4, 2.2, 0.4, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "WorkbenchLeg" })
-	end
-	for i = 0, 2 do
-		P(q, Vector3.new(4.6, 0.16, 0.16), CFrame.new(cx - 13.1 + i * 1.1, 2.3, 29.6) * CFrame.Angles(0, 0, m
+		box(q, cx +
