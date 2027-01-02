@@ -1,4 +1,31 @@
-1] = { part = p, base = p.CFrame }
+me)
+	-- height variety: kids shorter, adults vary (scale whole figure)
+	local sc = name == "SkaterKid" and 0.74 or (0.92 + r:NextNumber() * 0.16)
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local skin = SKINS[r:NextInteger(1, #SKINS)]
+	local function LP(lx, ly, lz, sx, sy, sz, color, material, shape, pname)
+		local p = P(m, Vector3.new(sx * sc, sy * sc, sz * sc),
+			base * CFrame.new(lx * sc, ly * sc, lz * sc),
+			color, material, { shape = shape, name = pname or "NpcPart" })
+		return p
+	end
+	-- puffy coat torso, scarf, hat with pom, mittens, boots, face
+	local accent = COATS[r:NextInteger(1, #COATS)]
+	LP(0, 3.6, 0, 2.15, 2.9, 1.35, coat, Enum.Material.Fabric, nil, "Coat")
+	LP(0, 2.35, 0, 2.3, 0.7, 1.5, coat, Enum.Material.Fabric, nil, "CoatHem")
+	LP(0, 3.7, 0.7, 0.22, 2.5, 0.1, Color3.fromRGB(40, 42, 48),
+		Enum.Material.Metal, nil, "CoatZipper")
+	for _, by in ipairs({ 4.5, 3.8, 3.1 }) do
+		LP(0.42, by, 0.72, 0.24, 0.24, 0.1, Color3.fromRGB(240, 238, 232),
+			Enum.Material.SmoothPlastic, Enum.PartType.Ball, "CoatButton")
+	end
+	for _, px in ipairs({ -0.68, 0.68 }) do
+		LP(px, 2.75, 0.7, 0.72, 0.62, 0.12, accent, Enum.Material.Fabric, nil, "CoatPocket")
+	end
+	local headGroup = {}
+	local function HG(...)
+		local p = LP(...)
+		headGroup[#headGroup + 1] = { part = p, base = p.CFrame }
 		return p
 	end
 	HG(0, 5.35, 0, 1.65, 0.7, 1.65, accent,
@@ -581,6 +608,8 @@ local function takeJob(player, jobId, fromQueue)
 			end
 		end
 		resumed = job.clearedCount > 0
+		-- wage debt rides the saved progress (fire/leave-proof)
+		job.workerCleared = CONFIG.cleanWorkerCleared(d.savedJob.workerCleared)
 	end
 	local arrived = teleportPlayer(player, job.entry, job.lookPos or job.signPos)
 	sendSnowInit(player, job)
@@ -1990,26 +2019,4 @@ local function P(name, size, cf, col, mat, shape, transp)
   elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
   p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
   p.CastShadow = false; p.Transparency = transp or 0
-  p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
-  p.Parent = root; return p
-end
-local function C(r,g,b) return Color3.fromRGB(r,g,b) end
-local function box(name,x,y,z,sx,sy,sz,col,mat,ry,shape,tr)
-  return P(name, Vector3.new(sx,sy,sz), CFrame.new(x,y,z)*CFrame.Angles(0,ry or 0,0), col, mat, shape, tr)
-end
-local function grain(x,y,z,len,ry,col) -- wood-grain texture strips
-  for i=-2,2 do box("DeepGrain",x+math.sin(ry or 0)*i*0.55,y,z+math.cos(ry or 0)*i*0.55,len,0.09,0.16,col,Enum.Material.Wood,ry) end
-end
-local function shingles(x,y,z,w,ry,col)
-  for r=0,3 do box("DeepShingle",x,y+r*0.85,z-r*0.7,w,0.22,1.5,col,Enum.Material.Slate,ry) end
-end
-
-local SNOW,ICE,CORAL,TEAL,GOLD,BLUE,WOOD,DARK,CREAM = C(248,250,255),C(150,220,255),C(255,92,72),C(20,184,166),C(255,196,64),C(52,140,255),C(150,98,58),C(38,34,40),C(255,244,214)
--- 1) Ice rink west: modeled boards, skate-mark texture, goals, benches
-box("DeepIce",-54,0.22,26,34,0.35,22,ICE,Enum.Material.Ice)
-for i=1,26 do local a=i*2.399; box("DeepSkateMark",-54+math.cos(a)*(4+i%11),0.45,26+math.sin(a)*(3+i%7),3.2,0.06,0.22,C(235,250,255),Enum.Material.Ice,a) end
-for _,s in ipairs({-1,1}) do
-  box("DeepRinkBoard",-54,1.5,26+s*11,34,2.6,0.5,CREAM,Enum.Material.WoodPlanks)
-  box("DeepRinkStripe",-54,2.45,26+s*11,34,0.55,0.56,s>0 and CORAL or BLUE,Enum.Material.SmoothPlastic)
-  box("DeepRinkBoard",-54+s*17,1.5,26,0.5,2.6,22,CREAM,Enum.Material.WoodPlanks)
-  -- goal frame + net li
+  p.TopSurface = Enum.SurfaceType.Smooth; p.Bo

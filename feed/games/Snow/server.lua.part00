@@ -142,17 +142,45 @@ function CONFIG.cleanCrew(raw)
 	end
 	return out
 end
+-- Wage iterates the WORKED set, not the current crew list: firing a
+-- worker after they cleared nodes does not dodge the wage (Leaf/
+-- Mining pattern). workerCleared persists with saved job progress,
+-- so leaving/rejoining cannot dodge it either. (Crew C fix: this
+-- used to iterate d.crew and was never saved -- both dodges worked.)
 function CONFIG.crewWageDue(d, job, ownerShare)
 	local cleared = (job and job.workerCleared) or {}
 	local mult = (job and job.def and job.def.tier == "big") and 6 or 1
 	local due, names = 0, {}
-	for _, e in ipairs(d.crew or {}) do
-		local def = CONFIG.WorkerDefs[e.id]
-		if def and (cleared[e.id] or 0) > 0 then
+	for id, n in pairs(cleared) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
 			due += def.wage * mult; names[#names + 1] = def.name
 		end
 	end
+	table.sort(names)
 	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
+-- workerCleared persistence: {[workerId]=nodes} in memory; saved with
+-- STRING keys (DataStore-safe), read back accepting string or numeric
+-- keys, only known worker ids, capped.
+function CONFIG.cleanWorkerCleared(raw)
+	local out = {}
+	if type(raw) ~= "table" then return out end
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		local n = tonumber(raw[def.id]) or tonumber(raw[tostring(def.id)]) or 0
+		if n > 0 then out[def.id] = math.min(math.floor(n), 1000000) end
+	end
+	return out
+end
+function CONFIG.workerClearedSave(cleared)
+	local out, any = {}, false
+	for id, n in pairs(cleared or {}) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
+			out[tostring(id)] = math.min(math.floor(n), 1000000); any = true
+		end
+	end
+	return any and out or nil
 end
 local function xpForNext(level) return 45 + (level - 1) * 28 end
 -- Wave3 save-fuzz guard: NaN/inf/huge/wrong-type -> default, else clamped.
@@ -2081,28 +2109,4 @@ local function makeHouse(parent, cx, cz, opts)
 			{ query = false, name = "InteriorPlant" })
 		box(m, cx + w / 2 - 4.6, 2.4, cz - d / 2 + 4.6, 2.2, 1.6, 2.2,
 			Color3.fromRGB(160, 96, 66), Enum.Material.Brick, 0,
-			{ collide = true, name = "InteriorPlantPot" })
-		-- loft over the back-left corner: stairs + platform + bed
-		for i = 0, 6 do
-			box(m, cx - w / 2 + 4.6, 2.3 + i * 1.18, cz - d / 2 + 15.5 - i * 1.9,
-				4.4, 0.55, 2.1, Color3.fromRGB(122, 92, 64),
-				Enum.Material.WoodPlanks, 0,
-				{ collide = true, name = "InteriorStair" })
-		end
-		box(m, cx - w / 2 + 10.5, 10.1, cz - d / 2 + 6.5, 17, 0.6, 11,
-			Color3.fromRGB(140, 106, 76), Enum.Material.WoodPlanks, 0,
-			{ collide = true, name = "InteriorLoft" })
-		box(m, cx - w / 2 + 8.5, 11.2, cz - d / 2 + 5.5, 9, 1.6, 5.4, inC,
-			Enum.Material.Fabric, 0, { collide = true, name = "InteriorBed" })
-		blob(m, cx - w / 2 + 8.5, 12.2, cz - d / 2 + 5.5, 8.6, 1.1, 5,
-			Color3.fromRGB(150, 70, 64), Enum.Material.Fabric,
-			{ query = false, name = "InteriorBlanket" })
-		box(m, cx - w / 2 + 10.5, 11.6, cz - d / 2 + 11.8, 17, 0.4, 0.4,
-			Color3.fromRGB(96, 68, 46), Enum.Material.Wood, 0,
-			{ collide = true, name = "InteriorLoftRail" })
-	end
-	-- main roof: two wedges + snow blanket blobs + ridge + gutters + icicles
-	local roofY = 1.6 + wallH
-	local roofH = math.min(13, d * 0.36)
-	for _, sgn in ipairs({ 1, -1 }) do
-		local cf =
+			{ collide 

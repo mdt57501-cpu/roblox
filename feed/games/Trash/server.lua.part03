@@ -1508,9 +1508,11 @@ end
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	if not remoteGate(player, "take", 0.8) then return end
 	local d = playerData[player]
-	local def = JOBS[jobId]
+	-- type guard (Painting/Snow/Leaf parity): a non-string id must
+	-- toast, never index-error or silently no-op the TAKE A JOB card
+	local def = type(jobId) == "string" and JOBS[jobId] or nil
 	if not d then return end
-	if not def then toast(player, "That route does not exist - pick one from JOBS.") return end
+	if not def then toast(player, "That route does not exist - pick one from TAKE A JOB.") return end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") return end
 	if d.level < def.level then
 		toast(player, def.title .. " needs level " .. def.level .. ". Finish easier routes first!")
@@ -1878,9 +1880,4 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	local members = siteMembers(site)
 	local totalPay = pay + tip
 	local share = math.floor(totalPay / #members)
-	local remainder = totalPay - share * #members
-	for _, m in ipairs(members) do
-		local md = playerData[m]
-		if md then
-			-- prestige bonus applies per member on their equal share
-			local myPay = math.floor((share
+	local remainder = totalPay - share * #me

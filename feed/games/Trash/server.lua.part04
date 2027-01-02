@@ -1,4 +1,9 @@
- + (m == player and remainder or 0))
+mbers
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			-- prestige bonus applies per member on their equal share
+			local myPay = math.floor((share + (m == player and remainder or 0))
 				* prestigeMult(md))
 			md.coins += myPay
 			md.jobsDone += 1
@@ -1591,6 +1596,37 @@ end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
 
+-- Crew C detail: bottle-return crate stack by spawn (modeled
+-- slats + bottles with necks/caps; decor only, no prompt/sign).
+do
+	local g = model(worldRoot, "CrewCBottleCrates")
+	local crateC = Color3.fromRGB(38, 110, 180)
+	local glassC = { Color3.fromRGB(70, 160, 90), Color3.fromRGB(150, 100, 50),
+		Color3.fromRGB(120, 190, 220) }
+	for lvl = 0, 1 do
+		local cx, cz, cy = -13 + lvl * 0.4, 57, 0.9 + lvl * 1.75
+		for _, sgn in ipairs({ -1, 1 }) do
+			box(g, 4.4, 0.35, 0.3, cx, cy - 0.7, cz + sgn * 1.55, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false, shadow = true })
+			box(g, 4.4, 0.35, 0.3, cx, cy + 0.55, cz + sgn * 1.55, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false })
+			box(g, 0.3, 0.35, 3.4, cx + sgn * 2.05, cy - 0.7, cz, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false })
+		end
+		box(g, 4.4, 0.25, 3.4, cx, cy - 0.85, cz, crateC,
+			Enum.Material.SmoothPlastic, { name = "CrateBase", query = false })
+		for i = 0, 5 do
+			local bx, bz = cx - 1.5 + (i % 3) * 1.5, cz - 0.8 + math.floor(i / 3) * 1.6
+			cyl(g, 1.5, 0.72, bx, cy + 0.1, bz, glassC[(i + lvl) % 3 + 1],
+				Enum.Material.Glass, { name = "ReturnBottle", query = false, transp = 0.25 })
+			cyl(g, 0.55, 0.3, bx, cy + 1.05, bz, glassC[(i + lvl) % 3 + 1],
+				Enum.Material.Glass, { name = "BottleNeck", query = false, transp = 0.25 })
+			disc(g, 0.36, 0.16, bx, cy + 1.4, bz, Color3.fromRGB(220, 60, 50),
+				Enum.Material.Metal, { name = "BottleCap", query = false })
+		end
+	end
+end
+
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
 -- spawn, market stalls + duplicate signs crowding spawn, deco
@@ -1650,55 +1686,4 @@ end)()
 		end
 	end
 	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, rect) then kill(p) end
-			end
-		end
-	end
-	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, names, mod)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and names[p.Name] then
-				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
-				if h ~= 0 then kill(p) end
-			end
-		end
-	end
-	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
-	local function thinModels(root, mods)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				local mod = mods[c.Name]
-				if mod and not c:IsA("BasePart") then
-		
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >=

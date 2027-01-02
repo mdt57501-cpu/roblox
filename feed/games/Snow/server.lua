@@ -142,17 +142,45 @@ function CONFIG.cleanCrew(raw)
 	end
 	return out
 end
+-- Wage iterates the WORKED set, not the current crew list: firing a
+-- worker after they cleared nodes does not dodge the wage (Leaf/
+-- Mining pattern). workerCleared persists with saved job progress,
+-- so leaving/rejoining cannot dodge it either. (Crew C fix: this
+-- used to iterate d.crew and was never saved -- both dodges worked.)
 function CONFIG.crewWageDue(d, job, ownerShare)
 	local cleared = (job and job.workerCleared) or {}
 	local mult = (job and job.def and job.def.tier == "big") and 6 or 1
 	local due, names = 0, {}
-	for _, e in ipairs(d.crew or {}) do
-		local def = CONFIG.WorkerDefs[e.id]
-		if def and (cleared[e.id] or 0) > 0 then
+	for id, n in pairs(cleared) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
 			due += def.wage * mult; names[#names + 1] = def.name
 		end
 	end
+	table.sort(names)
 	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
+end
+-- workerCleared persistence: {[workerId]=nodes} in memory; saved with
+-- STRING keys (DataStore-safe), read back accepting string or numeric
+-- keys, only known worker ids, capped.
+function CONFIG.cleanWorkerCleared(raw)
+	local out = {}
+	if type(raw) ~= "table" then return out end
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		local n = tonumber(raw[def.id]) or tonumber(raw[tostring(def.id)]) or 0
+		if n > 0 then out[def.id] = math.min(math.floor(n), 1000000) end
+	end
+	return out
+end
+function CONFIG.workerClearedSave(cleared)
+	local out, any = {}, false
+	for id, n in pairs(cleared or {}) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
+			out[tostring(id)] = math.min(math.floor(n), 1000000); any = true
+		end
+	end
+	return any and out or nil
 end
 local function xpForNext(level) return 45 + (level - 1) * 28 end
 -- Wave3 save-fuzz guard: NaN/inf/huge/wrong-type -> default, else clamped.
@@ -5574,6 +5602,7 @@ local function serialize(d, releasing)
 			piles[#piles + 1] = { key = key, x = pile.x, z = pile.z, vol = pile.vol }
 		end
 		saved = { id = d.job.def.id, cleared = cleared, piles = piles,
+			workerCleared = CONFIG.workerClearedSave(d.job.workerCleared),
 			pct = math.floor(jobPct(d.job) * 10) / 10,
 			total = d.job.total, version = CONFIG.SaveSurfaceVersion }
 	elseif d.savedJob then
@@ -5624,6 +5653,7 @@ local function validateSavedJob(raw)
 	end
 	-- pct recomputed, never trusted from save
 	return { id = raw.id, cleared = cleared, piles = piles, total = total,
+		workerCleared = CONFIG.cleanWorkerCleared(raw.workerCleared),
 		pct = math.floor(#cleared / total * 1000) / 10,
 		version = CONFIG.SaveSurfaceVersion }
 end
@@ -6469,6 +6499,8 @@ local function takeJob(player, jobId, fromQueue)
 			end
 		end
 		resumed = job.clearedCount > 0
+		-- wage debt rides the saved progress (fire/leave-proof)
+		job.workerCleared = CONFIG.cleanWorkerCleared(d.savedJob.workerCleared)
 	end
 	local arrived = teleportPlayer(player, job.entry, job.lookPos or job.signPos)
 	sendSnowInit(player, job)
@@ -8065,6 +8097,31 @@ end)()
 	box("HangingSignSnow", -30, 17.55, -70.6, 10.4, 0.55, 1.0, SNOWC, Enum.Material.Snow)
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- Crew C detail: salt-bag pallet by spawn (pallet slats + stacked
+-- bags with stripe + scoop; decor only, no prompt/sign).
+do
+	local g = model(worldRoot, "CrewCSaltPallet")
+	local woodC, bagC = Color3.fromRGB(150, 108, 66), Color3.fromRGB(240, 150, 40)
+	for i = 0, 4 do
+		box(g, -14, 0.55, 58.4 + i * 0.85, 5.2, 0.28, 0.62, woodC,
+			Enum.Material.WoodPlanks, 0, { name = "PalletSlat", query = false, shadow = true })
+	end
+	for lvl = 0, 2 do
+		for i = 0, 2 do
+			local bx, bz = -15.6 + i * 1.65, 60.1 + (lvl % 2) * 0.25
+			local by = 1.25 + lvl * 1.05
+			box(g, bx, by, bz, 1.55, 0.95, 2.6, bagC,
+				Enum.Material.Fabric, (i - 1) * 4, { name = "SaltBag", query = false, shadow = true })
+			box(g, bx, by + 0.5, bz, 1.57, 0.1, 0.7, Color3.fromRGB(250, 246, 238),
+				Enum.Material.Fabric, (i - 1) * 4, { name = "SaltBagStripe", query = false })
+		end
+	end
+	box(g, -11.6, 0.95, 61.6, 0.22, 1.9, 0.22, woodC,
+		Enum.Material.Wood, 0, { name = "ScoopHandle", query = false })
+	box(g, -11.6, 0.3, 62.15, 0.95, 0.18, 1.15, Color3.fromRGB(200, 205, 212),
+		Enum.Material.Metal, 0, { name = "ScoopBlade", query = false, shadow = true })
+end
 
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from

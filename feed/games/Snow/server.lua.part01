@@ -1,4 +1,28 @@
- CFrame.new(cx, roofY + roofH / 2, cz + sgn * (d / 4 + 0.8))
+= true, name = "InteriorPlantPot" })
+		-- loft over the back-left corner: stairs + platform + bed
+		for i = 0, 6 do
+			box(m, cx - w / 2 + 4.6, 2.3 + i * 1.18, cz - d / 2 + 15.5 - i * 1.9,
+				4.4, 0.55, 2.1, Color3.fromRGB(122, 92, 64),
+				Enum.Material.WoodPlanks, 0,
+				{ collide = true, name = "InteriorStair" })
+		end
+		box(m, cx - w / 2 + 10.5, 10.1, cz - d / 2 + 6.5, 17, 0.6, 11,
+			Color3.fromRGB(140, 106, 76), Enum.Material.WoodPlanks, 0,
+			{ collide = true, name = "InteriorLoft" })
+		box(m, cx - w / 2 + 8.5, 11.2, cz - d / 2 + 5.5, 9, 1.6, 5.4, inC,
+			Enum.Material.Fabric, 0, { collide = true, name = "InteriorBed" })
+		blob(m, cx - w / 2 + 8.5, 12.2, cz - d / 2 + 5.5, 8.6, 1.1, 5,
+			Color3.fromRGB(150, 70, 64), Enum.Material.Fabric,
+			{ query = false, name = "InteriorBlanket" })
+		box(m, cx - w / 2 + 10.5, 11.6, cz - d / 2 + 11.8, 17, 0.4, 0.4,
+			Color3.fromRGB(96, 68, 46), Enum.Material.Wood, 0,
+			{ collide = true, name = "InteriorLoftRail" })
+	end
+	-- main roof: two wedges + snow blanket blobs + ridge + gutters + icicles
+	local roofY = 1.6 + wallH
+	local roofH = math.min(13, d * 0.36)
+	for _, sgn in ipairs({ 1, -1 }) do
+		local cf = CFrame.new(cx, roofY + roofH / 2, cz + sgn * (d / 4 + 0.8))
 			* CFrame.Angles(0, sgn > 0 and math.pi or 0, 0)
 		P(m, Vector3.new(w + 4.5, roofH, d / 2 + 3.4), cf, roofC,
 			Enum.Material.Slate, { wedge = true, collide = true, name = "RoofSlope" })
@@ -1752,28 +1776,4 @@ local function buildHub()
 	for _, sgn in ipairs({ -1, 1 }) do
 		local door = box(shop, sx + sgn * 5.6, 6, sz + 19.6, 4.4, 12, 0.4,
 			Color3.fromRGB(120, 170, 200), Enum.Material.Glass, sgn * -38,
-			{ collide = true, name = "ShopDoorOpen", transp = 0.3, refl = 0.4 })
-		box(shop, sx + sgn * 4.1, 6, sz + 21.2, 0.32, 3.6, 0.32,
-			Color3.fromRGB(180, 150, 80), Enum.Material.Metal, 0,
-			{ query = false, name = "DoorHandle" })
-	end
-	box(shop, sx, 0.72, sz + 22.6, 11, 0.14, 2.6,
-		Color3.fromRGB(70, 64, 58), Enum.Material.Fabric, 0,
-		{ query = false, name = "DoorMat" })
-	driftLine(shop, sx - 48, sz + 25, sx + 48, sz + 25.4, 0, 1, 9511)
-	-- display row: shovels, salt spreader, blower props on the walk
-	for i = 0, 4 do
-		local dx = sx - 34 + i * 7
-		box(shop, dx, 3.6, sz + 30, 0.4, 7.2, 0.4, Color3.fromRGB(140, 100, 60),
-			Enum.Material.Wood, 0, { name = "DisplayHandle" })
-		box(shop, dx, 0.9, sz + 30.5, 3, 1.9, 0.45,
-			({ Color3.fromRGB(200, 70, 50), Color3.fromRGB(60, 110, 190),
-				Color3.fromRGB(240, 170, 40), Color3.fromRGB(70, 160, 90),
-				Color3.fromRGB(150, 90, 190) })[i + 1],
-			Enum.Material.SmoothPlastic, 0, { name = "DisplayBlade" })
-		blob(shop, dx, 1.95, sz + 30.5, 3.1, 0.5, 0.8, SNOW_C, SNOW_MAT,
-			{ query = false })
-	end
-	saltBin(shop, sx + 40, sz + 31, nil)
-	-- plow truck yard (parked prop): cab, bed, blade, salt load, beacon
-	local truck = model
+			{ collide = true

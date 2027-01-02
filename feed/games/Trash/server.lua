@@ -6150,9 +6150,11 @@ end
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	if not remoteGate(player, "take", 0.8) then return end
 	local d = playerData[player]
-	local def = JOBS[jobId]
+	-- type guard (Painting/Snow/Leaf parity): a non-string id must
+	-- toast, never index-error or silently no-op the TAKE A JOB card
+	local def = type(jobId) == "string" and JOBS[jobId] or nil
 	if not d then return end
-	if not def then toast(player, "That route does not exist - pick one from JOBS.") return end
+	if not def then toast(player, "That route does not exist - pick one from TAKE A JOB.") return end
 	if d.site then toast(player, "Finish or RETURN from your current route first.") return end
 	if d.level < def.level then
 		toast(player, def.title .. " needs level " .. def.level .. ". Finish easier routes first!")
@@ -8117,6 +8119,37 @@ end
 	end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+-- Crew C detail: bottle-return crate stack by spawn (modeled
+-- slats + bottles with necks/caps; decor only, no prompt/sign).
+do
+	local g = model(worldRoot, "CrewCBottleCrates")
+	local crateC = Color3.fromRGB(38, 110, 180)
+	local glassC = { Color3.fromRGB(70, 160, 90), Color3.fromRGB(150, 100, 50),
+		Color3.fromRGB(120, 190, 220) }
+	for lvl = 0, 1 do
+		local cx, cz, cy = -13 + lvl * 0.4, 57, 0.9 + lvl * 1.75
+		for _, sgn in ipairs({ -1, 1 }) do
+			box(g, 4.4, 0.35, 0.3, cx, cy - 0.7, cz + sgn * 1.55, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false, shadow = true })
+			box(g, 4.4, 0.35, 0.3, cx, cy + 0.55, cz + sgn * 1.55, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false })
+			box(g, 0.3, 0.35, 3.4, cx + sgn * 2.05, cy - 0.7, cz, crateC,
+				Enum.Material.SmoothPlastic, { name = "CrateSlat", query = false })
+		end
+		box(g, 4.4, 0.25, 3.4, cx, cy - 0.85, cz, crateC,
+			Enum.Material.SmoothPlastic, { name = "CrateBase", query = false })
+		for i = 0, 5 do
+			local bx, bz = cx - 1.5 + (i % 3) * 1.5, cz - 0.8 + math.floor(i / 3) * 1.6
+			cyl(g, 1.5, 0.72, bx, cy + 0.1, bz, glassC[(i + lvl) % 3 + 1],
+				Enum.Material.Glass, { name = "ReturnBottle", query = false, transp = 0.25 })
+			cyl(g, 0.55, 0.3, bx, cy + 1.05, bz, glassC[(i + lvl) % 3 + 1],
+				Enum.Material.Glass, { name = "BottleNeck", query = false, transp = 0.25 })
+			disc(g, 0.36, 0.16, bx, cy + 1.4, bz, Color3.fromRGB(220, 60, 50),
+				Enum.Material.Metal, { name = "BottleCap", query = false })
+		end
+	end
+end
 
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from

@@ -1,4 +1,28 @@
-(hub, "PlowTruck")
+, name = "ShopDoorOpen", transp = 0.3, refl = 0.4 })
+		box(shop, sx + sgn * 4.1, 6, sz + 21.2, 0.32, 3.6, 0.32,
+			Color3.fromRGB(180, 150, 80), Enum.Material.Metal, 0,
+			{ query = false, name = "DoorHandle" })
+	end
+	box(shop, sx, 0.72, sz + 22.6, 11, 0.14, 2.6,
+		Color3.fromRGB(70, 64, 58), Enum.Material.Fabric, 0,
+		{ query = false, name = "DoorMat" })
+	driftLine(shop, sx - 48, sz + 25, sx + 48, sz + 25.4, 0, 1, 9511)
+	-- display row: shovels, salt spreader, blower props on the walk
+	for i = 0, 4 do
+		local dx = sx - 34 + i * 7
+		box(shop, dx, 3.6, sz + 30, 0.4, 7.2, 0.4, Color3.fromRGB(140, 100, 60),
+			Enum.Material.Wood, 0, { name = "DisplayHandle" })
+		box(shop, dx, 0.9, sz + 30.5, 3, 1.9, 0.45,
+			({ Color3.fromRGB(200, 70, 50), Color3.fromRGB(60, 110, 190),
+				Color3.fromRGB(240, 170, 40), Color3.fromRGB(70, 160, 90),
+				Color3.fromRGB(150, 90, 190) })[i + 1],
+			Enum.Material.SmoothPlastic, 0, { name = "DisplayBlade" })
+		blob(shop, dx, 1.95, sz + 30.5, 3.1, 0.5, 0.8, SNOW_C, SNOW_MAT,
+			{ query = false })
+	end
+	saltBin(shop, sx + 40, sz + 31, nil)
+	-- plow truck yard (parked prop): cab, bed, blade, salt load, beacon
+	local truck = model(hub, "PlowTruck")
 	local tx, tz, tyaw = 84, -58, -18
 	local tbase = CFrame.new(tx, 0, tz) * CFrame.Angles(0, math.rad(tyaw), 0)
 	local function TP(lx, ly, lz, sx2, sy2, sz2, color, material, opts)
@@ -1689,6 +1713,7 @@ local function serialize(d, releasing)
 			piles[#piles + 1] = { key = key, x = pile.x, z = pile.z, vol = pile.vol }
 		end
 		saved = { id = d.job.def.id, cleared = cleared, piles = piles,
+			workerCleared = CONFIG.workerClearedSave(d.job.workerCleared),
 			pct = math.floor(jobPct(d.job) * 10) / 10,
 			total = d.job.total, version = CONFIG.SaveSurfaceVersion }
 	elseif d.savedJob then
@@ -1739,6 +1764,7 @@ local function validateSavedJob(raw)
 	end
 	-- pct recomputed, never trusted from save
 	return { id = raw.id, cleared = cleared, piles = piles, total = total,
+		workerCleared = CONFIG.cleanWorkerCleared(raw.workerCleared),
 		pct = math.floor(#cleared / total * 1000) / 10,
 		version = CONFIG.SaveSurfaceVersion }
 end
@@ -1974,31 +2000,4 @@ local HAIRS = { Color3.fromRGB(38, 30, 24), Color3.fromRGB(96, 64, 38),
 local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 	if #npcs >= CONFIG.MaxNpcs then return nil end -- perf cap
 	local r = Random.new(seed)
-	local m = model(world, name)
-	-- height variety: kids shorter, adults vary (scale whole figure)
-	local sc = name == "SkaterKid" and 0.74 or (0.92 + r:NextNumber() * 0.16)
-	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
-	local skin = SKINS[r:NextInteger(1, #SKINS)]
-	local function LP(lx, ly, lz, sx, sy, sz, color, material, shape, pname)
-		local p = P(m, Vector3.new(sx * sc, sy * sc, sz * sc),
-			base * CFrame.new(lx * sc, ly * sc, lz * sc),
-			color, material, { shape = shape, name = pname or "NpcPart" })
-		return p
-	end
-	-- puffy coat torso, scarf, hat with pom, mittens, boots, face
-	local accent = COATS[r:NextInteger(1, #COATS)]
-	LP(0, 3.6, 0, 2.15, 2.9, 1.35, coat, Enum.Material.Fabric, nil, "Coat")
-	LP(0, 2.35, 0, 2.3, 0.7, 1.5, coat, Enum.Material.Fabric, nil, "CoatHem")
-	LP(0, 3.7, 0.7, 0.22, 2.5, 0.1, Color3.fromRGB(40, 42, 48),
-		Enum.Material.Metal, nil, "CoatZipper")
-	for _, by in ipairs({ 4.5, 3.8, 3.1 }) do
-		LP(0.42, by, 0.72, 0.24, 0.24, 0.1, Color3.fromRGB(240, 238, 232),
-			Enum.Material.SmoothPlastic, Enum.PartType.Ball, "CoatButton")
-	end
-	for _, px in ipairs({ -0.68, 0.68 }) do
-		LP(px, 2.75, 0.7, 0.72, 0.62, 0.12, accent, Enum.Material.Fabric, nil, "CoatPocket")
-	end
-	local headGroup = {}
-	local function HG(...)
-		local p = LP(...)
-		headGroup[#headGroup + 
+	local m = model(world, na
