@@ -1986,19 +1986,27 @@ RunService.RenderStepped:Connect(function()
 end)
 
 -- sprint
+local function sprintKey(k)
+	return k == Enum.KeyCode.LeftShift or k == Enum.KeyCode.RightShift
+end
+local function restoreWalkSpeed()
+	local hum = player.Character and player.Character:FindFirstChild("Humanoid")
+	if hum then hum.WalkSpeed = 16 end -- exact base; no other speed system
+end
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
-	if input.KeyCode == Enum.KeyCode.LeftShift then
+	if sprintKey(input.KeyCode) then
 		local hum = player.Character and player.Character:FindFirstChild("Humanoid")
 		if hum then hum.WalkSpeed = 24 end
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode == Enum.KeyCode.LeftShift then
-		local hum = player.Character and player.Character:FindFirstChild("Humanoid")
-		if hum then hum.WalkSpeed = 16 end
-	end
+	if sprintKey(input.KeyCode) then restoreWalkSpeed() end
 end)
+-- focus loss / death mid-sprint: InputEnded may never fire, and the
+-- boosted 24 would stick forever (Snow/Leaf parity)
+pcall(function() UserInputService.WindowFocusReleased:Connect(restoreWalkSpeed) end)
+player.CharacterAdded:Connect(restoreWalkSpeed)
 
 ---------------------------------------------------------------- DRIVE HUD (permanently OFF)
 -- Bobby Jan 1 2027: vehicles are parked decoration only. The drive

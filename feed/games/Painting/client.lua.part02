@@ -1,4 +1,16 @@
-t.name.Text = row.name
+ "" or string.find(string.lower(row.name .. " " .. row.sub), q, 1, true) then
+				shown[#shown + 1] = row
+			end
+		end
+		for i = 1, math.max(#shown, #rowPool) do
+			local slot = rowPool[i] or makeSlot(i)
+			local row = shown[i]
+			slot.row = row
+			slot.frame.Visible = row ~= nil
+			if row then
+				slot.portrait:Destroy()
+				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
+				slot.name.Text = row.name
 				slot.sub.Text = row.sub
 				local st = ""
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end

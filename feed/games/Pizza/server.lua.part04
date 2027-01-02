@@ -1,4 +1,23 @@
-     elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
+3.fromRGB(222, 206, 172), Enum.Material.Fabric, "Ball")
+    end
+    local n = 0
+    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+    print(string.format("DEEP6 pizza dressing parts=%d", n))
+  end
+end
+-- DEEP7 detail: right foreground oven hero (brick dome, fire glow,
+-- chimney smoke rings, pizza-box stack, peel leaning). Off-lane.
+do
+  local WS = workspace
+  if not WS:FindFirstChild("Deep7Dressing") then
+    local root = Instance.new("Model"); root.Name = "Deep7Dressing"; root.Parent = WS
+    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, collide, transp)
+      local p = Instance.new("Part")
+      p.Name = name; p.Size = size
+      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+      if shape == "Ball" then p.Shape = Enum.PartType.Ball
+      elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
       p.Anchored = true; p.CanCollide = collide == true
       p.CanQuery = collide == true; p.CanTouch = false
       p.Transparency = transp or 0; p.CastShadow = false; p.Parent = root
@@ -561,6 +580,13 @@ end
 	end
 	-- trophy display moves to a stand by the dining corner (plaques + sign
 	-- + prompt); backing panel added below
+	-- CrewA: delivery counter/prompt/sign sat at x65-70, outside
+	-- RECT, so the cull deleted the on-foot delivery start entirely.
+	-- Shift the existing parts in (no new props): counter x55.5.
+	moveNamed(hub, "DeliveryCounter", -14, 0)
+	moveNamed(hub, "DeliveryTop", -14, 0)
+	moveNamed(hub, "DeliveryPromptAnchor", -14, 0)
+	moveSignTexts(hub, { ["DELIVERY PICKUP"] = true }, -14, 0)
 	moveNamed(hub, "R8TrophyPlaque", -28, 14)
 	moveSignTexts(hub, { ["TROPHY HALL"] = true }, -28, 14)
 	movePath("PizzaShopWorld/HubRestaurant/R8TrophyPromptAnchor", -28, 14)
@@ -574,7 +600,7 @@ end
 		["MENU"] = true, ["OPEN"] = true, ["PIZZA"] = true,
 		["NOW HIRING"] = true,
 		["GELATO"] = true, ["NAPKINS - PARMESAN"] = true,
-		["DELIVERY PICKUP"] = true, ["YOUR TROPHIES"] = true,
+		["YOUR TROPHIES"] = true,
 		["STAFF ROOM"] = true, ["DELIVERY SCOOTER"] = true,
 	})
 	-- mini tableware + side-wing dining clutter

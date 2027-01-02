@@ -5968,7 +5968,8 @@ local function paintTick(player, hitPos, holding)
 							n.cover = n.color and 0.25 or 0 -- repaint over old: faster bite
 						end
 						local before = n.color
-						n.cover += (dt / (d.tool == "brush" and 0.24 or COVER_NEED)) -- round 2: trim phase was the slog * fall * loadFactor / (steps * 0.55 + 0.45)
+						-- round 2: trim phase was the slog (brush 0.24s)
+						n.cover += (dt / (d.tool == "brush" and 0.24 or COVER_NEED)) * fall * loadFactor / (steps * 0.55 + 0.45)
 						if n.cover >= 1 then
 							n.cover = 1
 							n.color = d.loadedColor
@@ -6141,7 +6142,7 @@ local function finishJob(player)
 			R.PaintClear:FireClient(m)
 			teleportPlayer(m, HUB_SPAWN, Vector3.new(0, 5, 30))
 			giveTool(m)
-			toast(m, string.format("%s done at %.1f%% -- paid $%d (tip %.0f%%, mess -%.0f%%%s%s%s%s).",
+			toast(m, string.format("%s done at %.1f%% -- paid $%d (tip %.1f%%, mess -%.1f%%%s%s%s%s).",
 				name, pct, pay, tipMult * 100, messLoss * 100,
 				inst.tapeBonus and ", tape bonus +8%" or "",
 				#members > 1 and string.format(", co-op split of $%d (%s)", jobPay, CONFIG.Coop.PaySplit) or "",
@@ -6428,8 +6429,8 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	teleportPlayer(player, inst.spawnPos + Vector3.new(4, 0, 0), inst.spawnLook)
 	giveTool(player)
 	toast(player, "Joined " .. inv.from.Name .. "'s site: " .. inst.job.name
-		.. " at " .. string.format("%.0f", jobPct(inst))
-		.. "% correct. Paint together -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
+		.. " at " .. string.format("%.1f%%", jobPct(inst))
+		.. " correct. Paint together -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
 	toast(inv.from, player.Name .. " joined your site -- co-op " .. inst.job.name .. "!")
 	for _, m in ipairs(CONFIG.coopMemberList(inst)) do sendState(m) end
 end)

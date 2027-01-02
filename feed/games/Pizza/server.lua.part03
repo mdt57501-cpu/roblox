@@ -1,4 +1,21 @@
-cal q = clamp(tonumber(data.quality) or 0, 0, 1)
+ so legit fast play passes)
+	pd.lastActionAt = pd.lastActionAt or {}
+	local sig = action .. ":" .. tostring(data.slot or data.index or data.quality or "")
+		.. ":" .. st.served .. ":" .. (st.prep and st.prep.order.index or 0)
+		.. ":" .. (data.slot and st.oven[data.slot] and st.oven[data.slot].order.index or 0)
+	if action ~= "topping" and pd.lastActionAt[sig]
+		and tick() - pd.lastActionAt[sig] < 0.15 then
+		if not pd.spamToastAt or tick() - pd.spamToastAt > 6 then
+			pd.spamToastAt = tick()
+			toast(player, "Easy - one step at a time, the line is keeping up.")
+		end
+		return
+	end
+	pd.lastActionAt[sig] = tick()
+	local ownerPd = playerData[st.owner] or pd
+	local prepTier = ownerPd.data.upgrades.prep
+	if action == "toss" and st.prep and st.prep.stage == "dough" then
+		local q = clamp(tonumber(data.quality) or 0, 0, 1)
 		if data.torn then
 			st.prep.grades.dough = math.max(25, q * 60)
 			toast(player, "Dough tore! Re-balled it - toss again, gentler on the stretch.")
@@ -75,8 +92,8 @@ cal q = clamp(tonumber(data.quality) or 0, 0, 1)
 			toast(player, "That oven slot is empty - slide a topped pizza in first.")
 		elseif (tick() - p.bakeStart) / st.bakeTime < 0.5 and not p.pullWarned then
 			p.pullWarned = true
-			toast(player, string.format("That pizza is RAW (%d%% baked) - PULL again to take it out anyway.",
-				math.floor((tick() - p.bakeStart) / st.bakeTime * 100)))
+			toast(player, string.format("That pizza is RAW (%.1f%% baked) - PULL again to take it out anyway.",
+				(tick() - p.bakeStart) / st.bakeTime * 100))
 			return
 		else
 			local frac = (tick() - p.bakeStart) / st.bakeTime
@@ -544,6 +561,10 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 	removeFromQueue(player)
+	if playerData[player] and playerData[player].deliverySpot then
+		playerData[player].deliverySpot = nil
+		CONFIG.refreshDeliveryRing()
+	end
 	if playerData[player] then
 		if playerData[player].station then leaveShiftFn(player, true) end
 		if playerData[player] then saveData(player); playerData[player] = nil end
@@ -1701,23 +1722,4 @@ do
       B("Deep6SackBand", Vector3.new(2.75, 0.85, 2.75), sp[1], 1.9, sp[2],
         RED, Enum.Material.Fabric, "Ball")
       B("Deep6SackTie", Vector3.new(1.1, 0.9, 1.1), sp[1], 3.35, sp[2],
-        Color3.fromRGB(222, 206, 172), Enum.Material.Fabric, "Ball")
-    end
-    local n = 0
-    for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
-    print(string.format("DEEP6 pizza dressing parts=%d", n))
-  end
-end
--- DEEP7 detail: right foreground oven hero (brick dome, fire glow,
--- chimney smoke rings, pizza-box stack, peel leaning). Off-lane.
-do
-  local WS = workspace
-  if not WS:FindFirstChild("Deep7Dressing") then
-    local root = Instance.new("Model"); root.Name = "Deep7Dressing"; root.Parent = WS
-    local function B(name, size, x, y, z, color, mat, shape, rx, ry, rz, collide, transp)
-      local p = Instance.new("Part")
-      p.Name = name; p.Size = size
-      p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(rx or 0, ry or 0, rz or 0)
-      p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
-      if shape == "Ball" then p.Shape = Enum.PartType.Ball
- 
+        Color

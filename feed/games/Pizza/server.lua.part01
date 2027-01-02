@@ -1,4 +1,22 @@
-eturn nil end -- parked decoration: no vehicle state, client drive HUD stays off
+ == player then
+			if toast then toast(player, "Parked decoration -- walk to your job.") end
+		else
+			VEH.enterPassenger(player, e)
+		end
+	end
+	function VEH.toggle(player, e)
+		if e and (e.driver == player or e.passenger == player) then VEH.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
+		if e.driver == player then
+			VEH.exit(player, true, false)
+		elseif e.driver then
+			if toast then toast(player, e.driver.Name .. " is beside that parked " .. e.kind .. ".") end
+		else
+			VEH.enter(player, e)
+		end
+	end
+	function VEH.stateFor(player)
+		do return nil end -- parked decoration: no vehicle state, client drive HUD stays off
 		local e = VEH.byPlayer[player] or VEH.list[1]
 		if not e then return nil end
 		local out = { x = e.pos.X, z = e.pos.Z, kind = e.kind,
@@ -1520,20 +1538,4 @@ local function buildHub()
 			{ name = "R8SignFrame", query = false })
 	end
 	for _, fx in ipairs({ -16.4, 16.4 }) do
-		box(hub, fx, 12.6, 36.15, 0.4, 4.9, 0.3, C.brass, Enum.Material.Metal, 0,
-			{ name = "R8SignFrame", query = false })
-		for _, fy in ipairs({ 10.35, 14.85 }) do
-			ball(hub, fx, fy, 36.3, 0.85, 0.85, 0.5, C.brass, Enum.Material.Metal,
-				{ name = "R8SignRosette", query = false })
-		end
-	end
-	for _, sx in ipairs({ -11.2, 11.2 }) do
-		for i = 0, 7 do
-			box(hub, sx, 0.35, 40 + i * 3.4, 0.8, 0.7, 2.2,
-				Color3.fromRGB(150, 142, 130), Enum.Material.Concrete, (i % 2) * 6 - 3,
-				{ name = "R8PlanterStone", query = false })
-		end
-	end
-	for _, sx in ipairs({ -4.6, 4.6 }) do
-		box(hub, sx, 0.32, 48, 0.35, 0.08, 26, C.brass, Enum.Material.Metal, 0,
-			{ name = "R8CarpetE
+		box(hub, fx, 12.6, 36.15, 0.4, 4.9, 0.3, C.brass, Enum.Material.Met

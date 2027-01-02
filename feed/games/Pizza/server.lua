@@ -1256,15 +1256,18 @@ local checkGoalsRef, saveDataRef, celebrateNpcsRef
 -- scales with the scooter upgrade. Never touches shift state: you
 -- cannot enter while on a shift, and taking a shift while driving is
 -- refused, so the loop cannot break a shift.
+-- CrewA: spots MUST sit inside the compact hub rect
+-- [-62,-62..62,78]: the old scooter-era spots were outside the
+-- hedge on culled ground, unreachable on foot.
 local DELIVERY_SPOTS = {
-	{ x = -86, z = 66, label = "the Nonna's sign" },
-	{ x = 96, z = 62, label = "the east parking row" },
-	{ x = -112, z = 30, label = "the west patio" },
-	{ x = 112, z = -6, label = "the east scooters" },
-	{ x = -96, z = -66, label = "the back alley" },
-	{ x = 88, z = -72, label = "the rear delivery door" },
-	{ x = 0, z = 84, label = "the street curb" },
-	{ x = -58, z = 48, label = "the patio umbrellas" },
+	{ x = -48, z = 68, label = "the west patio" },
+	{ x = 36, z = 70, label = "the east patio" },
+	{ x = -36, z = 44, label = "the patio umbrellas" },
+	{ x = 30, z = 46, label = "the trophy-side path" },
+	{ x = 0, z = 72, label = "the street curb" },
+	{ x = -54, z = 52, label = "the west hedge" },
+	{ x = -20, z = 70, label = "the south walk" },
+	{ x = 54, z = 56, label = "the east hedge" },
 }
 local deliveryRing = nil
 local function deliveryDay() return math.floor(os.time() / 86400) end
@@ -1298,9 +1301,19 @@ local function showDeliveryRing(spot)
 		deliveryRing.Parent = spot and worldRoot or nil
 	end
 end
+-- One shared ring model: when its owner clears/leaves, re-point it
+-- at another active delivery instead of vanishing/misleading.
+function CONFIG.refreshDeliveryRing(preferred)
+	local pd = preferred and playerData[preferred]
+	if pd and pd.deliverySpot then showDeliveryRing(pd.deliverySpot) return end
+	for _, other in pairs(playerData) do
+		if other.deliverySpot then showDeliveryRing(other.deliverySpot) return end
+	end
+	showDeliveryRing(nil)
+end
 -- Jan 1 2027: scooters are parked decoration, so the delivery
 -- mini-loop runs ON FOOT from the DELIVERY PICKUP counter prompt.
--- Same spots/ring/daily cap/pay (hot-box tier scales pay) as the
+-- Same ring/daily cap/pay (hot-box tier scales pay) as the
 -- old scooter loop; pd.deliverySpot is runtime-only, state carries
 -- it for the client banner + chevron trail.
 local function assignDelivery(player)
@@ -1308,7 +1321,7 @@ local function assignDelivery(player)
 	if not pd then return end
 	if deliveryLeft(pd) <= 0 then
 		pd.deliverySpot = nil
-		showDeliveryRing(nil)
+		CONFIG.refreshDeliveryRing()
 		toast(player, "Delivery list is done for today ("
 			.. CONFIG.DeliveryDailyCap .. " runs) -- shifts pay the real money.")
 		if sendState then sendState(player) end
@@ -1337,7 +1350,7 @@ local function completeDelivery(player, pd)
 		pd.data.deliveriesToday = 0
 	end
 	if (pd.data.deliveriesToday or 0) >= CONFIG.DeliveryDailyCap then
-		pd.deliverySpot = nil; showDeliveryRing(nil)
+		pd.deliverySpot = nil; CONFIG.refreshDeliveryRing()
 		if sendState then sendState(player) end
 		return
 	end
@@ -4830,7 +4843,9 @@ end
 takeShift = function(player, shiftId, fromQueue)
 	local pd = playerData[player]
 	if not pd then return end
-	if pd.deliverySpot then pd.deliverySpot = nil; showDeliveryRing(nil) end
+	-- CrewA: delivery clears only once the station build succeeds
+	-- (below); a locked/queued/failed shift tap used to silently
+	-- cancel an active on-foot delivery.
 	if pd.station then toast(player, "You are already on a shift - LEAVE first to pick another."); return end
 	local shift = SHIFT_BY_ID[shiftId]
 	if not shift or not CONFIG.EnabledTiers[shift.tier] then toast(player, "That shift is not available."); return end
@@ -4901,6 +4916,7 @@ takeShift = function(player, shiftId, fromQueue)
 		startedAt = tick(), owner = player, members = { [player] = true },
 		coopSeq = 0, coopLog = {}, coopPending = {}, contrib = {} }
 	st.nextPrepIndex = st.orderIndex
+	if pd.deliverySpot then pd.deliverySpot = nil; CONFIG.refreshDeliveryRing() end
 	pd.station = st; slots[slot] = st
 	local okP, errP = pcall(function() ensurePrep(st); refreshPizzaDisplay(disp, st.prep) end)
 	if not okP then -- DEEP6: never wedge transitioning / leak station
@@ -5274,8 +5290,8 @@ local function pizzaAction(player, action, data)
 			toast(player, "That oven slot is empty - slide a topped pizza in first.")
 		elseif (tick() - p.bakeStart) / st.bakeTime < 0.5 and not p.pullWarned then
 			p.pullWarned = true
-			toast(player, string.format("That pizza is RAW (%d%% baked) - PULL again to take it out anyway.",
-				math.floor((tick() - p.bakeStart) / st.bakeTime * 100)))
+			toast(player, string.format("That pizza is RAW (%.1f%% baked) - PULL again to take it out anyway.",
+				(tick() - p.bakeStart) / st.bakeTime * 100))
 			return
 		else
 			local frac = (tick() - p.bakeStart) / st.bakeTime
@@ -5743,6 +5759,10 @@ Players.PlayerRemoving:Connect(function(player)
 	end
 	if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 	removeFromQueue(player)
+	if playerData[player] and playerData[player].deliverySpot then
+		playerData[player].deliverySpot = nil
+		CONFIG.refreshDeliveryRing()
+	end
 	if playerData[player] then
 		if playerData[player].station then leaveShiftFn(player, true) end
 		if playerData[player] then saveData(player); playerData[player] = nil end
@@ -7482,6 +7502,13 @@ end
 	end
 	-- trophy display moves to a stand by the dining corner (plaques + sign
 	-- + prompt); backing panel added below
+	-- CrewA: delivery counter/prompt/sign sat at x65-70, outside
+	-- RECT, so the cull deleted the on-foot delivery start entirely.
+	-- Shift the existing parts in (no new props): counter x55.5.
+	moveNamed(hub, "DeliveryCounter", -14, 0)
+	moveNamed(hub, "DeliveryTop", -14, 0)
+	moveNamed(hub, "DeliveryPromptAnchor", -14, 0)
+	moveSignTexts(hub, { ["DELIVERY PICKUP"] = true }, -14, 0)
 	moveNamed(hub, "R8TrophyPlaque", -28, 14)
 	moveSignTexts(hub, { ["TROPHY HALL"] = true }, -28, 14)
 	movePath("PizzaShopWorld/HubRestaurant/R8TrophyPromptAnchor", -28, 14)
@@ -7495,7 +7522,7 @@ end
 		["MENU"] = true, ["OPEN"] = true, ["PIZZA"] = true,
 		["NOW HIRING"] = true,
 		["GELATO"] = true, ["NAPKINS - PARMESAN"] = true,
-		["DELIVERY PICKUP"] = true, ["YOUR TROPHIES"] = true,
+		["YOUR TROPHIES"] = true,
 		["STAFF ROOM"] = true, ["DELIVERY SCOOTER"] = true,
 	})
 	-- mini tableware + side-wing dining clutter

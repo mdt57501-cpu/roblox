@@ -1,4 +1,20 @@
-dge", query = false })
+al, 0,
+			{ name = "R8SignFrame", query = false })
+		for _, fy in ipairs({ 10.35, 14.85 }) do
+			ball(hub, fx, fy, 36.3, 0.85, 0.85, 0.5, C.brass, Enum.Material.Metal,
+				{ name = "R8SignRosette", query = false })
+		end
+	end
+	for _, sx in ipairs({ -11.2, 11.2 }) do
+		for i = 0, 7 do
+			box(hub, sx, 0.35, 40 + i * 3.4, 0.8, 0.7, 2.2,
+				Color3.fromRGB(150, 142, 130), Enum.Material.Concrete, (i % 2) * 6 - 3,
+				{ name = "R8PlanterStone", query = false })
+		end
+	end
+	for _, sx in ipairs({ -4.6, 4.6 }) do
+		box(hub, sx, 0.32, 48, 0.35, 0.08, 26, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8CarpetEdge", query = false })
 	end
 	-- ROUND 8 detail wave 2 (interior critique: dining walls flat
 	-- between sconces): wainscot rail + framed menu boards on east/
@@ -1541,7 +1557,9 @@ end
 takeShift = function(player, shiftId, fromQueue)
 	local pd = playerData[player]
 	if not pd then return end
-	if pd.deliverySpot then pd.deliverySpot = nil; showDeliveryRing(nil) end
+	-- CrewA: delivery clears only once the station build succeeds
+	-- (below); a locked/queued/failed shift tap used to silently
+	-- cancel an active on-foot delivery.
 	if pd.station then toast(player, "You are already on a shift - LEAVE first to pick another."); return end
 	local shift = SHIFT_BY_ID[shiftId]
 	if not shift or not CONFIG.EnabledTiers[shift.tier] then toast(player, "That shift is not available."); return end
@@ -1612,6 +1630,7 @@ takeShift = function(player, shiftId, fromQueue)
 		startedAt = tick(), owner = player, members = { [player] = true },
 		coopSeq = 0, coopLog = {}, coopPending = {}, contrib = {} }
 	st.nextPrepIndex = st.orderIndex
+	if pd.deliverySpot then pd.deliverySpot = nil; CONFIG.refreshDeliveryRing() end
 	pd.station = st; slots[slot] = st
 	local okP, errP = pcall(function() ensurePrep(st); refreshPizzaDisplay(disp, st.prep) end)
 	if not okP then -- DEEP6: never wedge transitioning / leak station
@@ -1891,21 +1910,4 @@ local function pizzaAction(player, action, data)
 	end
 	data = type(data) == "table" and data or {}
 	-- spam guard: identical duplicate actions inside 0.15s are dropped
-	-- (signature includes slot/index/quality so legit fast play passes)
-	pd.lastActionAt = pd.lastActionAt or {}
-	local sig = action .. ":" .. tostring(data.slot or data.index or data.quality or "")
-		.. ":" .. st.served .. ":" .. (st.prep and st.prep.order.index or 0)
-		.. ":" .. (data.slot and st.oven[data.slot] and st.oven[data.slot].order.index or 0)
-	if action ~= "topping" and pd.lastActionAt[sig]
-		and tick() - pd.lastActionAt[sig] < 0.15 then
-		if not pd.spamToastAt or tick() - pd.spamToastAt > 6 then
-			pd.spamToastAt = tick()
-			toast(player, "Easy - one step at a time, the line is keeping up.")
-		end
-		return
-	end
-	pd.lastActionAt[sig] = tick()
-	local ownerPd = playerData[st.owner] or pd
-	local prepTier = ownerPd.data.upgrades.prep
-	if action == "toss" and st.prep and st.prep.stage == "dough" then
-		lo
+	-- (signature includes slot/index/quality

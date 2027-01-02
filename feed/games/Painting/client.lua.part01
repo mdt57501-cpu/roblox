@@ -1,4 +1,12 @@
- 0), 24, Color3.fromRGB(255, 220, 150))
+groundTransparency = 1,
+	Visible = false, ZIndex = 25 }, gui)
+local drivePanel = make("Frame", { Name = "DrivePanel",
+	Size = UDim2.new(0, 560, 0, 58), Position = UDim2.new(0.5, -280, 1, -176),
+	BackgroundColor3 = Color3.fromRGB(46, 34, 28), BackgroundTransparency = 0.12,
+	ZIndex = 26 }, driveRoot)
+corner(drivePanel, 14)
+local driveSpeed = label(drivePanel, "PARKED", UDim2.new(0, 120, 0, 58),
+	UDim2.new(0, 14, 0, 0), 24, Color3.fromRGB(255, 220, 150))
 driveSpeed.ZIndex = 27
 local driveHint = label(drivePanel, "Van is parked decoration - walk to your job",
 	UDim2.new(0, 300, 0, 58), UDim2.new(0, 140, 0, 0), 16,
@@ -1849,16 +1857,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		local rows = rowsFor(curTab)
 		local shown = {}
 		for _, row in ipairs(rows) do
-			if q == "" or string.find(string.lower(row.name .. " " .. row.sub), q, 1, true) then
-				shown[#shown + 1] = row
-			end
-		end
-		for i = 1, math.max(#shown, #rowPool) do
-			local slot = rowPool[i] or makeSlot(i)
-			local row = shown[i]
-			slot.row = row
-			slot.frame.Visible = row ~= nil
-			if row then
-				slot.portrait:Destroy()
-				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
-				slo
+			if q ==
