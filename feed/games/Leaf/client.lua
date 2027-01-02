@@ -970,22 +970,27 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
+jobsPanel.Name = "JobsPanel" -- one-modal scan target (overlay)
 local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
+shopPanel.Name = "ShopPanel"
 local shopHint = label(shopPanel, "The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
+settingsPanel.Name = "SettingsPanel"
 local settingsHint = label(settingsPanel, "Sound volume/mute save to your profile.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 
 local openPanel = nil
 local function showPanel(p)
-	if openPanel == p then
+	-- Visible check: overlay one-modal may have hidden p while
+	-- openPanel still points at it; next click must reopen, not toggle off
+	if openPanel == p and p.Visible then
 		p.Visible = false
 		openPanel = nil
 		return
@@ -994,6 +999,12 @@ local function showPanel(p)
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	for _, rp in ipairs(SOUND.r8Panels or {}) do rp.Visible = false end
+	-- one-modal: WORKERS/dialogue overlay + how-to never stack under main
+	local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "WorkerE_Hidden" or d.Name == "DeepHowToCard"
+			or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	p.Visible = true
 	openPanel = p
 end
@@ -1822,6 +1833,11 @@ function refreshHUD()
 	elseif not job and (function() for _, j in ipairs(state.jobs or {}) do
 			if (savedPctOf(j) or 0) > 0 then return j end end return nil end)() then
 		objective.Text = "RESUME: a job is saved part-done -- TAKE A JOB shows its % and jumps you back in"
+	elseif not job and (state.jobsDone or 0) == 0 and state.tiers
+		and (state.tiers.tank or 0) == 0 and (state.coins or 0) >= 300 then
+		-- starter grant first buy (Tank 300) -- was hidden behind the
+		-- seenIntro job-first branch, contradicting READY next-buy HUD
+		objective.Text = "START: SHOP Tank (300 starter coins), then TAKE A JOB - QUICK job (~5 min)"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objective.Text = "START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
 	elseif not job and (state.coins or 0) >= 300 then
@@ -4830,7 +4846,7 @@ end)()
 		crewHint = "Invite crew from the hub co-op panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job in TAKE A JOB.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "The objective up top shows your step. Green arrows and the distance chip point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Lena! SHOP Tank (300 starter coins) first, then grab a QUICK job in TAKE A JOB — autumn dropped a whole forest.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "The objective up top shows your step. Green arrows and the distance chip point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -5275,6 +5291,15 @@ end)()
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel"
+					or d.Name == "SettingsPanel" or d.Name == "DeepHowToCard"
+					or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
@@ -5555,6 +5580,12 @@ end)()
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
+		-- starter-buy step first, matching the top objective line
+		if (state.jobsDone or 0) == 0 and state.tiers
+			and (state.tiers.tank or 0) == 0 and (state.coins or 0) >= 300 then
+			return 1, 3, "SHOP: Tank (300)",
+				"Starter coins — then TAKE A JOB, QUICK yard", 0.08
+		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
@@ -5741,8 +5772,8 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Click TAKE A JOB (top-right) and pick a QUICK job.",
-    "2. Pick a QUICK yard first, then a BIG yard.",
+    "1. SHOP Tank (300 starter coins) first.",
+    "2. Then TAKE A JOB (top-right): QUICK yard, BIG later.",
     "3. Hold LEFT CLICK: herd leaves onto a TARP, then bag it.",
     "4. Hold E to talk / use prompts. T = dialogue.",
     "5. WORKERS button: hire helpers, check stars + stats,",
@@ -5763,7 +5794,7 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() setCard(not card.Visible) end)
+btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" then d.Visible = false end end end end; setCard(open) end) -- one modal
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

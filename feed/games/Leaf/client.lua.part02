@@ -1,4 +1,34 @@
-col.cur or 0) >= (col.goal or 1)
+SOUND.sendPrefs(true) end
+	end
+	local function clearList(list)
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("Frame") then child:Destroy() end
+		end
+	end
+	local function rebuildTrophies()
+		clearList(trophiesList)
+		local prog = state and state.progression
+		local ach = prog and prog.r8 and prog.r8.achievements
+		local order = 0
+		local function head(text)
+			order += 1
+			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 38), nil)
+			card.LayoutOrder = order
+			local l = label(card, text, UDim2.fromOffset(496, 38),
+				UDim2.fromOffset(14, 0), 17, COL.gold)
+			l.ZIndex = 12
+		end
+		if not ach then
+			head("Achievements load with your profile...")
+			return
+		end
+		head(string.format("Earned %d / %d - display only, no rewards",
+			ach.earned or 0, ach.total or 0))
+		for _, col in ipairs(ach.collections or {}) do
+			order += 1
+			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 54), nil)
+			card.LayoutOrder = order
+			local done = (col.cur or 0) >= (col.goal or 1)
 			local l = label(card, string.format("[%s] %s - %d / %d%s",
 				done and "DONE" or "...", col.name, col.cur or 0,
 				col.goal or 0, done and "  COMPLETE" or ""),
@@ -179,7 +209,7 @@ end)()
 		crewHint = "Invite crew from the hub co-op panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Lena! Autumn dropped a whole forest on these yards. Grab a QUICK job in TAKE A JOB.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "The objective up top shows your step. Green arrows and the distance chip point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Lena! SHOP Tank (300 starter coins) first, then grab a QUICK job in TAKE A JOB — autumn dropped a whole forest.", "Hold LMB to blow leaves into piles and tarps. The rake gathers what the blower scatters.", "The objective up top shows your step. Green arrows and the distance chip point the way.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -624,6 +654,15 @@ end)()
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel"
+					or d.Name == "SettingsPanel" or d.Name == "DeepHowToCard"
+					or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
@@ -904,6 +943,12 @@ end)()
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
+		-- starter-buy step first, matching the top objective line
+		if (state.jobsDone or 0) == 0 and state.tiers
+			and (state.tiers.tank or 0) == 0 and (state.coins or 0) >= 300 then
+			return 1, 3, "SHOP: Tank (300)",
+				"Starter coins — then TAKE A JOB, QUICK yard", 0.08
+		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
@@ -1090,8 +1135,8 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Click TAKE A JOB (top-right) and pick a QUICK job.",
-    "2. Pick a QUICK yard first, then a BIG yard.",
+    "1. SHOP Tank (300 starter coins) first.",
+    "2. Then TAKE A JOB (top-right): QUICK yard, BIG later.",
     "3. Hold LEFT CLICK: herd leaves onto a TARP, then bag it.",
     "4. Hold E to talk / use prompts. T = dialogue.",
     "5. WORKERS button: hire helpers, check stars + stats,",
@@ -1112,7 +1157,7 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() setCard(not card.Visible) end)
+btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" then d.Visible = false end end end end; setCard(open) end) -- one modal
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

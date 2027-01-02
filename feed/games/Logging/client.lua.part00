@@ -509,7 +509,7 @@ local function sideButton(name, text, y, color)
 	end)
 	return b
 end
-local startButton = sideButton("StartButton", "TAKE A JOB", 238, Color3.fromRGB(46, 150, 70)) -- spawn-fix: always-visible start control (was none)
+local startButton = sideButton("StartButton", "START CHOPPING", 238, Color3.fromRGB(46, 150, 70)) -- honest: no job picker here, chopping is open-world (contracts in GOALS); always-visible start control
 startButton.Visible = true
 startButton.TextWrapped = true; startButton.TextSize = 14 -- one obvious start-work entry
 local shopButton = sideButton("ShopButton", "SHOP", 302, Color3.fromRGB(32, 132, 72))
@@ -755,7 +755,7 @@ local function togglePanel(p)
 	end
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("First: SHOP (right) Axe Power 40 or Log Capacity 35, then follow the gold marker to a pine and swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast((lastState and lastState.objective) or "First: SHOP (right) Axe Power 40 or Log Capacity 35, then follow the gold marker to a pine and swing. Sell logs at the SAWMILL.") end end) -- start work: toast mirrors the live objective, NOT another goals panel
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -2057,6 +2057,4 @@ refresh = function(data)
 		.. " earned since last prestige (you: " .. fmtFull(data.prestigeProgress or 0) .. ")"
 	if prestigeArmedAt == 0 then
 		local prestige = data.prestigeLevel or data.prestige or 0
-		prestigeRow.pipLbl.Text = "Legend x" .. prestige .. " · log value x"
-			.. string.format("%.2f", data.prestigeMult or 1)
-		local eligible = (data.level or 1) >= PRESTIGE_LEVE
+		prestigeRow.pipLbl.Text = "Legend x" .. prestig

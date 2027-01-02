@@ -970,22 +970,27 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
+jobsPanel.Name = "JobsPanel" -- one-modal scan target (overlay)
 local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
+shopPanel.Name = "ShopPanel"
 local shopHint = label(shopPanel, "The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
+settingsPanel.Name = "SettingsPanel"
 local settingsHint = label(settingsPanel, "Sound volume/mute save to your profile.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 
 local openPanel = nil
 local function showPanel(p)
-	if openPanel == p then
+	-- Visible check: overlay one-modal may have hidden p while
+	-- openPanel still points at it; next click must reopen, not toggle off
+	if openPanel == p and p.Visible then
 		p.Visible = false
 		openPanel = nil
 		return
@@ -994,6 +999,12 @@ local function showPanel(p)
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	for _, rp in ipairs(SOUND.r8Panels or {}) do rp.Visible = false end
+	-- one-modal: WORKERS/dialogue overlay + how-to never stack under main
+	local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "WorkerE_Hidden" or d.Name == "DeepHowToCard"
+			or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	p.Visible = true
 	openPanel = p
 end
@@ -1822,6 +1833,11 @@ function refreshHUD()
 	elseif not job and (function() for _, j in ipairs(state.jobs or {}) do
 			if (savedPctOf(j) or 0) > 0 then return j end end return nil end)() then
 		objective.Text = "RESUME: a job is saved part-done -- TAKE A JOB shows its % and jumps you back in"
+	elseif not job and (state.jobsDone or 0) == 0 and state.tiers
+		and (state.tiers.tank or 0) == 0 and (state.coins or 0) >= 300 then
+		-- starter grant first buy (Tank 300) -- was hidden behind the
+		-- seenIntro job-first branch, contradicting READY next-buy HUD
+		objective.Text = "START: SHOP Tank (300 starter coins), then TAKE A JOB - QUICK job (~5 min)"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objective.Text = "START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
 	elseif not job and (state.coins or 0) >= 300 then
@@ -2140,29 +2156,4 @@ function rebuildShop()
 			elseif maxed then
 				showToast("Already at max tier.")
 			elseif price ~= nil and (state.coins or 0) < price then
-				showToast("Not enough coins -- finish more jobs.")
-			else
-				-- Server checks shop proximity; its Toast explains a refusal.
-				fire("BuyUpgrade", itemId)
-			end
-		end)
-	end
-end
-
--- Settings rows --------------------------------------------------------
-local settingsButtons = {}
-SOUND.settingsButtons = settingsButtons
-local function settingsRow(order, title, key)
-	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-	row.LayoutOrder = order
-	row.BackgroundColor3 = COL.panelLight
-	local t = label(row, title, UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-	t.ZIndex = 12
-	local b = button(row, "ON", UDim2.fromOffset(96, 44), UDim2.fromOffset(272, 10), COL.panel, 16)
-	b.ZIndex = 12
-	settingsButtons[key] = b
-	connect(b, "MouseButton1Click", function()
-		state.settings[key] = not state.settings[key]
-		b.Text = state.settings[key] and "ON" or "OFF"
-		b.BackgroundColor3 = state.settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
-		if SOUND.sendPrefs then SOUND
+				showToast("Not enough coi

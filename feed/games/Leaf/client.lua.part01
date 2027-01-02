@@ -1,4 +1,29 @@
-.sendPrefs(true) end -- persisted server-side
+ns -- finish more jobs.")
+			else
+				-- Server checks shop proximity; its Toast explains a refusal.
+				fire("BuyUpgrade", itemId)
+			end
+		end)
+	end
+end
+
+-- Settings rows --------------------------------------------------------
+local settingsButtons = {}
+SOUND.settingsButtons = settingsButtons
+local function settingsRow(order, title, key)
+	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
+	row.LayoutOrder = order
+	row.BackgroundColor3 = COL.panelLight
+	local t = label(row, title, UDim2.fromOffset(240, 64), UDim2.fromOffset(14, 0), 17, COL.text)
+	t.ZIndex = 12
+	local b = button(row, "ON", UDim2.fromOffset(96, 44), UDim2.fromOffset(272, 10), COL.panel, 16)
+	b.ZIndex = 12
+	settingsButtons[key] = b
+	connect(b, "MouseButton1Click", function()
+		state.settings[key] = not state.settings[key]
+		b.Text = state.settings[key] and "ON" or "OFF"
+		b.BackgroundColor3 = state.settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+		if SOUND.sendPrefs then SOUND.sendPrefs(true) end -- persisted server-side
 	end)
 	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
 end
@@ -2452,34 +2477,4 @@ end)()
 	end)
 	function SOUND.applyA11y(send)
 		applyPromptKey()
-		if send and SOUND.sendPrefs then SOUND.sendPrefs(true) end
-	end
-	local function clearList(list)
-		for _, child in ipairs(list:GetChildren()) do
-			if child:IsA("Frame") then child:Destroy() end
-		end
-	end
-	local function rebuildTrophies()
-		clearList(trophiesList)
-		local prog = state and state.progression
-		local ach = prog and prog.r8 and prog.r8.achievements
-		local order = 0
-		local function head(text)
-			order += 1
-			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 38), nil)
-			card.LayoutOrder = order
-			local l = label(card, text, UDim2.fromOffset(496, 38),
-				UDim2.fromOffset(14, 0), 17, COL.gold)
-			l.ZIndex = 12
-		end
-		if not ach then
-			head("Achievements load with your profile...")
-			return
-		end
-		head(string.format("Earned %d / %d - display only, no rewards",
-			ach.earned or 0, ach.total or 0))
-		for _, col in ipairs(ach.collections or {}) do
-			order += 1
-			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 54), nil)
-			card.LayoutOrder = order
-			local done = (
+		if send and SOUND.sendPrefs then 
