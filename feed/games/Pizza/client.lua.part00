@@ -1743,6 +1743,12 @@ local function refresh()
 		banner.Text = "All served - FINISH SHIFT to collect pay!"
 	elseif st.pass and #st.pass > 0 then
 		banner.Text = "Next: BOX IT, then SERVE at the pass (right panel)."
+	elseif (function() for slot = 1, 2 do local o = st.oven and st.oven[slot]
+		if o and (o.bakeFrac or 0) >= (o.goldenLo or 0.94) then return true end end return false end)() then
+		-- Crew D: golden/burning oven outranks prep, matching the chevron
+		-- trail priority (pass > golden oven > prep); banner used to say
+		-- TOSS while arrows pointed at the oven and the pizza burned.
+		banner.Text = "Next: pull the oven pizza at GOLDEN, box it, serve it."
 	elseif st.prep and st.prep.stage == "ovenReady" then
 		banner.Text = "Next: SLIDE INTO OVEN, then start the next pizza."
 	elseif st.prep then
@@ -1822,15 +1828,4 @@ local function refresh()
 		elseif o then
 			ui.name.Text = string.format("Slot %d: #%d %s", slot, o.orderIndex, o.recipeName)
 			ui.pull.Visible = true
-			-- golden-zone marker matches the server window for your tier
-			local lo, hi = o.goldenLo or 0.94, o.goldenHi or 1.10
-			ui.golden.Position = UDim2.new(lo / 1.5, 0, 0, 0)
-			ui.golden.Size = UDim2.new((hi - lo) / 1.5, 0, 1, 0)
-		else
-			ui.name.Text = "Slot " .. slot .. ": empty - slide a pizza in"
-			ui.stage.Text = ""
-			ui.pull.Visible = false; ui.fill.Size = UDim2.new(0, 0, 1, 0)
-		end
-	end
-	if shiftsPanel.Visible then rebuildShifts() end
-	if shop
+			-- 

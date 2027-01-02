@@ -488,7 +488,7 @@ local xpFill = frame(xpBack, 0, 12, 0, 0, AMBER, 0)
 local jobHud = frame(gui, 300, 196, 14, 130, PANEL, 0.1)
 glossify(jobHud, 0.92)
 local jobTitle = label(jobHud, "At the depot", 272, 30, 14, 6, 19, Color3.fromRGB(240, 220, 170))
-local jobPct = label(jobHud, "Pick a route from JOBS", 272, 42, 14, 34, 15)
+local jobPct = label(jobHud, "Pick a route in TAKE A JOB", 272, 42, 14, 34, 15) -- Crew D: button is TAKE A JOB, no JOBS tab exists
 jobPct.Name = "Objective" -- workb: tutorial card mirrors this
 jobPct.TextWrapped = true; jobPct.TextYAlignment = Enum.TextYAlignment.Top
 local pctBack = frame(jobHud, 272, 16, 14, 82, INK, 0.2)
@@ -1746,13 +1746,13 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		jobHud.Size = UDim2.fromOffset(300, 252)
 	else
 		jobTitle.Text = "City Cleanup Depot"
-		jobPct.Text = "Pick a route from JOBS"
+		jobPct.Text = "Pick a route in TAKE A JOB"
 		pctFill.Size = UDim2.fromOffset(0, 16)
 		jobCounts.Text = "CLICK trash to grab it, CLICK its\nbin to sort: R-triangle RECYCLE,\nT-square TRASH, C-leaf COMPOST,\n!-diamond HAZARD (shape + letter)."
 		jobAcc.Text = "Wrong bin = clang + accuracy loss."
 		if s.jobs then for _, j in ipairs(s.jobs) do
 			if j.savedPct and j.savedPct > 0 then
-				jobAcc.Text = string.format("Saved route waiting: %s at %.1f%% - RESUME from JOBS.", j.title, j.savedPct)
+				jobAcc.Text = string.format("Saved route waiting: %s at %.1f%% - RESUME in TAKE A JOB.", j.title, j.savedPct)
 				break
 			end
 		end end

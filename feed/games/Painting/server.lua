@@ -55,7 +55,7 @@ local CONFIG = {
 	DataStoreName = "HousePainting_v1",
 	SaveSurfaceVersion = 2, -- round 2: window-trim surfaces added; old saves discarded safely
 	ProgressSaveMinInterval = 8,
-	ShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 34, -- hub compact: shop moved in close
+	ShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 70, -- Crew D: spawn (0,64) is 65 studs out; 34 made the 300 starter-grant SHOP buy fail at spawn despite READY/next-buy HUD (sites teleport far, so 70 still blocks mid-job buys)
 	TapeBonusMult = 1.08,       -- taped before half painted: +8% pay
 	SloppyTipLossEach = 0.004,  -- each sloppy/drip mark: -0.4% tip, capped
 	SloppyTipLossCap = 0.25,

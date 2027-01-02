@@ -55,7 +55,7 @@ local CONFIG = {
 	DataStoreName = "HousePainting_v1",
 	SaveSurfaceVersion = 2, -- round 2: window-trim surfaces added; old saves discarded safely
 	ProgressSaveMinInterval = 8,
-	ShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 34, -- hub compact: shop moved in close
+	ShopPos = Vector3.new(-30, 4, 6), ShopBuyRadius = 70, -- Crew D: spawn (0,64) is 65 studs out; 34 made the 300 starter-grant SHOP buy fail at spawn despite READY/next-buy HUD (sites teleport far, so 70 still blocks mid-job buys)
 	TapeBonusMult = 1.08,       -- taped before half painted: +8% pay
 	SloppyTipLossEach = 0.004,  -- each sloppy/drip mark: -0.4% tip, capped
 	SloppyTipLossCap = 0.25,
@@ -1647,6 +1647,4 @@ local function buildBigHouse(ctx, job, opts, onDip)
 		-- entry door swung open into the sitting room + frame + step
 		box(st, sx + 12.1, 4.1, sz - 4.3, 0.4, 8.2, 4.2, color3(job.body), Enum.Material.Wood, 0,
 			{ name = "StudioDoorOpen", collide = true, shadow = true })
-		box(st, sx + 12.1, 6.2, sz - 4.3, 0.46, 2.4, 2.6, C.glass, Enum.Material.Glass, 0,
-			{ name = "R4DoorGlass", transp = 0.3, query = false })
-		P(st, Vector3.new(0
+		box(st, sx + 12.1, 6.2,
