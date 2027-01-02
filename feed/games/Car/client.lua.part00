@@ -776,6 +776,13 @@ local function showPanel(p)
 	settingsPanel.Visible = (p == settingsPanel) and not settingsPanel.Visible or false
 	trophyPanel.Visible = (p == trophyPanel) and not trophyPanel.Visible or false
 	crewPanel.Visible = false; crewPanelOpen = false
+	-- one-modal: main panels never stack over WORKERS/card/dialogue
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+			d.Visible = false
+		end
+	end
 	PANELSAFE.sync()
 end
 -- round8 achievements/collections UI: shape + DONE/OPEN + bar + counts
@@ -2032,12 +2039,4 @@ local function bindRemotes(folder)
 			msg = tostring(msg)
 			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
 				playSound("success")
-			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
-				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
-				playSound("error", 0.8)
-			end
-			showToast(msg)
-		end)
-	end
-	if remotes.PanelInit then
-		connect(remotes.PanelInit, "OnClientEvent", function(data) o
+			elseif string.find(msg, "won't work", 1, true) or string.fi

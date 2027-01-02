@@ -12,6 +12,18 @@ end
 ---------------------------------------------------------------- refresh
 refresh = function(data)
 	lastState = data
+	-- panel signature (PW lesson): an open WORKERS panel must not go
+	-- stale after HIRE/UPGRADE -- rebuild only when its inputs change
+	do
+		local ref = settings._ref
+		if ref and ref.workerPanel and ref.workerPanel.Visible and ref.refreshWorkers then
+			local sig = tostring(data.helper or 0) .. "|" .. tostring(data.helperCost or "")
+				.. "|" .. tostring(data.coins or 0)
+			if sig ~= ref._workerSig then ref._workerSig = sig; ref.refreshWorkers() end
+		elseif ref then
+			ref._workerSig = nil -- next open rebuilds fresh, then sig-gates
+		end
+	end
 	-- Jan 1 (Bobby): boat decorative only -- drive HUD permanently off
 	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
 	coinsLabel.Text = fmt(data.coins)

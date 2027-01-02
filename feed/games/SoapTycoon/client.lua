@@ -469,11 +469,19 @@ end
 toggleRow(0.18,"MUSIC","music"); toggleRow(0.36,"SOUND","sound"); toggleRow(0.54,"OBJECTIVE TRAIL","trail")
 label(setP,"Hand-make soap: MIX → POUR → CUT → SELL. Buy stations in order to automate!",0.08,0.74,0.84,0.14,15,C(90,90,120))
 
-button(gui,"BUILD / EXPAND","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
-button(gui,"QUESTS","star",0.17,0.86,0.145,0.095,C(139,92,246),C(190,140,255),function() questP.Visible=not questP.Visible; shopP.Visible=false; setP.Visible=false end)
-button(gui,"","gear",0.925,0.075,0.06,0.075,C(64,196,255),C(150,230,255),function() setP.Visible=not setP.Visible; shopP.Visible=false; questP.Visible=false end)
-cashPlus.MouseButton1Click:Connect(function() shopP.Visible=true end)
-barsPlus.MouseButton1Click:Connect(function() questP.Visible=true end)
+-- one-modal: main panels never stack over the WORKERS overlay
+local function closeWorkersOverlay()
+	local pg=player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _,d in ipairs(pg:GetDescendants()) do
+		if d.Name=="WorkerE_Manage" or d.Name=="WorkerE_Card"
+			or d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Hidden" then d.Visible=false end
+	end end
+end
+button(gui,"BUILD / EXPAND","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() closeWorkersOverlay(); shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
+button(gui,"QUESTS","star",0.17,0.86,0.145,0.095,C(139,92,246),C(190,140,255),function() closeWorkersOverlay(); questP.Visible=not questP.Visible; shopP.Visible=false; setP.Visible=false end)
+button(gui,"","gear",0.925,0.075,0.06,0.075,C(64,196,255),C(150,230,255),function() closeWorkersOverlay(); setP.Visible=not setP.Visible; shopP.Visible=false; questP.Visible=false end)
+cashPlus.MouseButton1Click:Connect(function() closeWorkersOverlay(); questP.Visible=false; setP.Visible=false; shopP.Visible=true end)
+barsPlus.MouseButton1Click:Connect(function() closeWorkersOverlay(); shopP.Visible=false; setP.Visible=false; questP.Visible=true end)
 local statsPill=frame(gui,0.015,0.775,0.30,0.055,C(0,191,178),99,C(110,245,230))
 local statsL=label(statsPill,"Bar $8  Auto 0.0/s  Workers 0/5",0.04,0.08,0.92,0.84,14,WHITE,Enum.TextXAlignment.Left)
 
@@ -630,7 +638,7 @@ label(howP,"HOW TO PLAY",0.05,0.03,0.9,0.11,26,C(180,60,40))
 label(howP,"1  MIX the bowl, POUR the mold, CUT the bars (click / tap the bench, or the big button).\n\n2  Carry the crate to SELL SOAP. Hold E at buy pads + sell.\n\n3  Spend cash in BUILD / EXPAND: Work Table, then Soap Press, conveyor and more - hand work becomes automation.\n\n4  WORKERS hires/manages crew, claim QUESTS, prestige for +25% value. Follow the objective card + arrows.",0.07,0.16,0.86,0.68,17,C(70,60,110))
 button(howP,"GOT IT!",nil,0.30,0.86,0.40,0.10,C(46,205,110),C(140,255,180),function() howP.Visible=false; playSnd("pop") end)
 button(gui,"HOW TO PLAY","star",0.40,0.015,0.20,0.055,C(64,196,255),C(150,230,255),function()
- howP.Visible=not howP.Visible; shopP.Visible=false; questP.Visible=false; setP.Visible=false; playSnd("pop") end)
+ closeWorkersOverlay(); howP.Visible=not howP.Visible; shopP.Visible=false; questP.Visible=false; setP.Visible=false; playSnd("pop") end)
 ActionR:FireServer("state")
 print("[SoapTycoon] client ready")
 
@@ -1134,6 +1142,13 @@ print("[SoapTycoon] client ready")
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over BUILD/
+		-- QUESTS/SETTINGS/HOW-TO (upvalues from the main chunk)
+		if which ~= nil then
+			shopP.Visible = false; questP.Visible = false; setP.Visible = false
+			local hc = gui:FindFirstChild("HowToCard", true)
+			if hc then hc.Visible = false end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"

@@ -1,4 +1,12 @@
-nPanelInit(data) end)
+nd(msg, "Tank empty", 1, true)
+				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
+				playSound("error", 0.8)
+			end
+			showToast(msg)
+		end)
+	end
+	if remotes.PanelInit then
+		connect(remotes.PanelInit, "OnClientEvent", function(data) onPanelInit(data) end)
 	end
 	if remotes.PanelStroke then
 		connect(remotes.PanelStroke, "OnClientEvent", function(data) applyStroke(data) end)
@@ -960,6 +968,8 @@ refreshHUD()
 	end
 	local function openPanel(tab)
 		curTab = tab or curTab
+		-- one-modal: WORKERS never stacks over TAKE A JOB/SHOP/etc
+		if PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end
 		rebuildList()
 		showOnly("panel")
 	end
@@ -1876,14 +1886,4 @@ end)()
 			return 1.12 * wear, false
 		elseif kind == "snow" then
 			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
-			local spark = hash2(math.floor(u * 11), math.floor(v * 11))
-			if spark > 0.965 then return 1.12, true end
-			if spark < 0.05 then return 0.82 * drift, false end
-			return drift, false
-		end
-		return 1, false
-	end
-	local function imageFor(kind, tint, fw, fh)
-		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
-			math.floor(tint.R * 255), math.floor(tint.G * 255),
-			math.floor(tint.B * 255), math.floor(fw + 0.5), math.flo
+			local spark = hash2

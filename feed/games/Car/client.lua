@@ -776,6 +776,13 @@ local function showPanel(p)
 	settingsPanel.Visible = (p == settingsPanel) and not settingsPanel.Visible or false
 	trophyPanel.Visible = (p == trophyPanel) and not trophyPanel.Visible or false
 	crewPanel.Visible = false; crewPanelOpen = false
+	-- one-modal: main panels never stack over WORKERS/card/dialogue
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+			d.Visible = false
+		end
+	end
 	PANELSAFE.sync()
 end
 -- round8 achievements/collections UI: shape + DONE/OPEN + bar + counts
@@ -3002,6 +3009,8 @@ refreshHUD()
 	end
 	local function openPanel(tab)
 		curTab = tab or curTab
+		-- one-modal: WORKERS never stacks over TAKE A JOB/SHOP/etc
+		if PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end
 		rebuildList()
 		showOnly("panel")
 	end
