@@ -2284,8 +2284,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 				{ name = "TruckHub", shape = Enum.PartType.Cylinder, query = false })
 		end
 	end
-	if driveable then
-		-- round 5: leaf-collection / vacuum truck identity (hub only).
+	do -- Detail round: vacuum identity is VISUAL, not drive-only.
+		-- It was gated on `driveable`, so when Bobby made vehicles
+		-- parked-only every truck lost its hopper/boom/suction and
+		-- read as a plain water tank. Parts only; register stays gated.
+		-- round 5: leaf-collection / vacuum truck identity.
 		-- Hopper mesh screen + leaf load, overhead vacuum boom + hose,
 		-- rear suction nozzle, cab seats/wheel. Detail iter 1: the
 		-- plain white tank read as a water truck, not leaf crew.
@@ -2321,7 +2324,7 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 			Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic,
 			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
 	end
-	if driveable then
+	do -- parked visual detail (see above); no seat/prompt/drive.
 		-- ROUND 6 detail wave 1: cab interior + livery (tank read as
 		-- water truck; driver/passenger eye gets dash/gauges/radio/
 		-- mats/belts, sides get stripe/straps/hose coil/mud).
@@ -10860,36 +10863,47 @@ end)()
 		local g = Instance.new("Model")
 		g.Name = "HubCompact"
 		g.Parent = WS
-		local function slab(name, x, y, z, sx, sy, sz, color, yaw)
+		-- Detail round: hub ground/hedges/paths were flat SmoothPlastic
+		-- long boxes (the most-seen surfaces in the compact hub). Now
+		-- themed material + procedural TexKind, rounded hedge caps.
+		-- Same part count; caps are visual-only, hedge bases collide.
+		local function slab(name, x, y, z, sx, sy, sz, color, yaw, mat, tex, shape)
 			local p = Instance.new("Part")
 			p.Name = name
 			p.Size = Vector3.new(sx, sy, sz)
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, yaw or 0, 0)
 			p.Color = color
-			p.Material = Enum.Material.SmoothPlastic
+			p.Material = mat or Enum.Material.SmoothPlastic
+			if shape then p.Shape = shape end
+			if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
 			p.Anchored = true
 			p.CanCollide = true
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
 			p.Parent = g
 			return p
 		end
 		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
 		local w, d = rect[3] - rect[1], rect[4] - rect[2]
-		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor)
-		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor)
-		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor)
-		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeTopN", cx, 2.35, rect[2], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopS", cx, 2.35, rect[4], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopW", rect[1], 2.35, cz, 2.4, 0.3, d, hedgeColor)
-		slab("HedgeTopE", rect[3], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor, 0, Enum.Material.Grass, "grass")
+		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn")
+		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn")
+		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn")
+		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn")
+		for _, cap in ipairs({
+			slab("HedgeTopN", cx, 2.05, rect[2], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn", Enum.PartType.Cylinder),
+			slab("HedgeTopS", cx, 2.05, rect[4], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.LeafyGrass, "autumn", Enum.PartType.Cylinder),
+			slab("HedgeTopW", rect[1], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.LeafyGrass, "autumn", Enum.PartType.Cylinder),
+			slab("HedgeTopE", rect[3], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.LeafyGrass, "autumn", Enum.PartType.Cylinder),
+		}) do cap.CanCollide = false; cap.CanQuery = false; cap.CastShadow = false end
 		for _, seg in ipairs(paths) do
 			local ax, az, bx, bz = seg[1], seg[2], seg[3], seg[4]
 			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
 			if len > 4 then
 				local p = slab("CompactPath", (ax + bx) / 2, 0.07, (az + bz) / 2,
-					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az))
-				p.CanCollide = false
+					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az),
+					Enum.Material.Ground, "dirt")
+				p.CanCollide = false; p.CanQuery = false
 			end
 		end
 		return g
@@ -10965,7 +10979,7 @@ end)()
 	clampNpcs(npcs, RECT)
 	compactVehicles(R5.list, RECT)
 	clampSlabs(world, RECT)
-	finishHub(RECT, Color3.fromRGB(104, 172, 82), Color3.fromRGB(196, 110, 44),
+	finishHub(RECT, Color3.fromRGB(96, 184, 84), Color3.fromRGB(218, 118, 40),
 		Color3.fromRGB(240, 228, 200),
 		{ { 0, 58, 0, 10 } }) -- spawn -> shop path only
 	report("leaf", RECT)

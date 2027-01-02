@@ -1,4 +1,20 @@
-omOffset(496, 26),
+NE" or "...", col.name, col.cur or 0,
+				col.goal or 0, done and "  COMPLETE" or ""),
+				UDim2.fromOffset(496, 24), UDim2.fromOffset(14, 4), 16, COL.text)
+			l.ZIndex = 12
+			local back, fill = bar(card, UDim2.fromOffset(496, 10),
+				UDim2.fromOffset(14, 34), COL.gold)
+			back.ZIndex = 12
+			setBar(fill, (col.cur or 0) / math.max(col.goal or 1, 1))
+		end
+		head("Achievements (shape + text, never colour alone)")
+		for _, a in ipairs(ach.list or {}) do
+			order += 1
+			local card = panelFrame(trophiesList, UDim2.fromOffset(524, 58), nil)
+			card.LayoutOrder = order
+			local l = label(card, string.format("%s [%s] %s - %s",
+				a.earned and "EARNED" or "LOCKED", a.icon or "*",
+				a.name, a.desc), UDim2.fromOffset(496, 26),
 				UDim2.fromOffset(14, 4), 16,
 				a.earned and COL.green or COL.muted)
 			l.ZIndex = 12

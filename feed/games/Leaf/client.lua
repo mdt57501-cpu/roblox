@@ -933,6 +933,21 @@ local function makePanel(title, width, height)
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
 	p.Visible = false
 	p.ZIndex = 10
+	-- Detail round: autumn leaf-drift row under the panel header --
+	-- Leaf's own motif (Trash has awning/tabs, Snow icicles).
+	-- Sits above the list (y=92), never eats clicks.
+	for i = 0, 11 do
+		local leaf = make("Frame", { Name = "PanelLeafDrift",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, 26 + i * (width - 52) / 11, 0, 83),
+			Size = UDim2.new(0, 23, 0, 13),
+			Rotation = -34 + (i % 5) * 17,
+			BackgroundColor3 = ({ Color3.fromRGB(255, 140, 40),
+				Color3.fromRGB(226, 72, 44), Color3.fromRGB(255, 196, 64),
+				Color3.fromRGB(150, 200, 70) })[i % 4 + 1],
+			BorderSizePixel = 0, Active = false, ZIndex = 10 }, p)
+		make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, leaf)
+	end
 	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 24, COL.text)
 	t.ZIndex = 11
 	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)

@@ -1,4 +1,39 @@
- + d) * fx * fy
+2, 0, 212) or UDim2.new(1, -306, 0, 212)
+			end
+		end
+	end)
+	print("[MuseIcons] Car icon slots wired (drawn fallback until MuseTextures IDs land)")
+end)()
+
+----------------------------------------------------------------------
+-- Crew B procedural surface textures (Bobby: "better textures";
+-- Car was the last sibling with NO surface-texture system, ported
+-- from Logging DEEP-H + unique "carbon" weave pattern),
+-- overdo > underdo): server auto-tags large flat surfaces TexKind
+-- by material; client generates stud-space patterns (brick mortar,
+-- wood planks+grain, bark ridges, concrete joints, asphalt, grass,
+-- dirt, leaf litter, snow sparkle, shingle, metal seams, tile)
+-- tinted by part color, Decal per big face, distance-culled
+-- (apply <380, remove >520, cap 380). No asset IDs; if
+-- EditableImage APIs are off this disables itself and material +
+-- geometry lines remain the fallback.
+----------------------------------------------------------------------
+;(function()
+	local Players = game:GetService("Players")
+	local player = Players.LocalPlayer
+	local TEX = { cache = {}, applied = {}, count = 0, dead = false }
+	local function hash2(x, y)
+		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
+		return h - math.floor(h)
+	end
+	local function vnoise(x, y, scale)
+		local gx, gy = x / scale, y / scale
+		local ix, iy = math.floor(gx), math.floor(gy)
+		local fx, fy = gx - ix, gy - iy
+		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
+		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
+		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
 	end
 	local function pattern(kind, u, v)
 		if kind == "brick" then
@@ -161,7 +196,7 @@
 		local out = {}
 		for _, c in ipairs(cand) do
 			if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
-				and c[2] <= 110 and c[3] <= 110 then
+				and c[2] <= 400 and c[3] <= 400 then -- ground slabs (280x220) included: the surface under the player was the flattest in the game
 				out[#out + 1] = c
 			end
 		end

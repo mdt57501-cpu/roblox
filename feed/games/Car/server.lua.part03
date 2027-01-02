@@ -1,4 +1,7 @@
-payload.saved) == "table" then
+only structurally valid saved jobs (known id, layout
+			-- version, exact stage-string length + charset, sane pct)
+			d.saved = {}
+			if type(payload.saved) == "table" then
 				for jobId, sv in pairs(payload.saved) do
 					local tpl = type(jobId) == "string" and templates[jobId] or nil
 					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
@@ -1904,6 +1907,4 @@ end)()
    part("IConeBase",Vector3.new(2.2,0.35,2.2),CFrame.new(cx,0.2,z+5.2),DARK,Enum.Material.Rubber) end
  end
  -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
- do local z=-2
-  for _,s in ipairs({-1,1}) do part("IBridgePost",Vector3.new(1.1,19,1.1),CFrame.new(s*19,9.5,z),TEAL,Enum.Material.Metal)
-   par
+ d

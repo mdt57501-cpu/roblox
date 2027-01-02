@@ -692,8 +692,40 @@ local function makePanel(title, width, height)
 		BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.05,
 		BorderSizePixel = 0, Visible = false, ZIndex = 10 }, root)
 	corner(frame, 14); stroke(frame, Color3.fromRGB(100, 150, 190), 2)
+	frame.ClipsDescendants = true
+	-- Foam header band (Car was the only sibling with flat panel
+	-- tops; Mining/Fishing have awning headers). Own motif, not
+	-- their stripes: suds band + bubble circles, accent seeded by
+	-- title so each panel differs. Behind title/close/list.
+	do
+		local accents = { Color3.fromRGB(32, 178, 205), Color3.fromRGB(52, 140, 235),
+			Color3.fromRGB(245, 180, 60), Color3.fromRGB(240, 110, 90) }
+		local seed = 0
+		for i = 1, #title do seed += string.byte(title, i) * (i + 2) end
+		local band = make("Frame", { Name = "FoamHeader",
+			Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = accents[(seed % #accents) + 1],
+			BorderSizePixel = 0, Active = false, ZIndex = 10 }, frame)
+		local grad = Instance.new("UIGradient")
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1.35, 1.35, 1.35)),
+			ColorSequenceKeypoint.new(0.55, Color3.new(1.0, 1.0, 1.0)),
+			ColorSequenceKeypoint.new(1, Color3.new(0.72, 0.72, 0.72)) })
+		grad.Rotation = 90; grad.Parent = band
+		for k = 0, 7 do -- suds bubbles along the band, seeded sizes
+			local bs = 10 + ((seed + k * 37) % 16)
+			local bub = make("Frame", { Name = "FoamBubble",
+				Size = UDim2.fromOffset(bs, bs),
+				Position = UDim2.new(0.04 + k * 0.125, 0, 0, 6 + ((seed + k * 13) % 26)),
+				BackgroundColor3 = Color3.fromRGB(235, 250, 255),
+				BackgroundTransparency = 0.45, BorderSizePixel = 0,
+				Active = false, ZIndex = 10 }, band)
+			corner(bub, 999)
+		end
+	end
 	local titleL = label(frame, title, UDim2.fromOffset(width - 80, 42), UDim2.fromOffset(18, 8), 24)
 	titleL.ZIndex = 11
+	titleL.TextStrokeColor3 = Color3.fromRGB(18, 34, 54); titleL.TextStrokeTransparency = 0.15 -- readable on foam band
 	local close = button(frame, "X", UDim2.fromOffset(42, 42),
 		UDim2.fromOffset(width - 56, 10), Color3.fromRGB(150, 60, 55), 18)
 	close.ZIndex = 11
@@ -2005,48 +2037,4 @@ local function bindRemotes(folder)
 			msg = tostring(msg)
 			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
 				playSound("success")
-			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
-				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
-				playSound("error", 0.8)
-			end
-			showToast(msg)
-		end)
-	end
-	if remotes.PanelInit then
-		connect(remotes.PanelInit, "OnClientEvent", function(data) onPanelInit(data) end)
-	end
-	if remotes.PanelStroke then
-		connect(remotes.PanelStroke, "OnClientEvent", function(data) applyStroke(data) end)
-	end
-	if remotes.PanelStrokeBatch then
-		connect(remotes.PanelStrokeBatch, "OnClientEvent", function(batch) applyCoopBatch(batch) end)
-	end
-	if remotes.PanelClear then
-		connect(remotes.PanelClear, "OnClientEvent", function()
-			clearMasks()
-			coopSeq = 0
-			coopQueue = {}
-			updateRemainingMarkers(nil)
-		end)
-	end
-	if remotes.ToolFX then
-		connect(remotes.ToolFX, "OnClientEvent", onOtherTool)
-	end
-	if remotes.OpenPanel then
-		connect(remotes.OpenPanel, "OnClientEvent", function(which)
-			jobsPanel.Visible = which == "jobs"; shopPanel.Visible = which == "shop"
-			settingsPanel.Visible = false; trophyPanel.Visible = which == "trophies"
-			crewPanel.Visible = false; crewPanelOpen = false
-			if which == "jobs" then rebuildJobs()
-			elseif which == "shop" then rebuildShop()
-			elseif which == "trophies" then rebuildTrophies() end
-			if PANELSAFE then PANELSAFE.sync() end
-		end)
-	end
-	remotesReady = remotes.ToolAim ~= nil
-	banner.Visible = not remotesReady
-	if remotesReady then fire("SetTool", currentTool) end -- forces a StateUpdate
-end
-task.spawn(function()
-	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
-		-- Duplicate folders (
+			elseif string.find(msg, "won't w

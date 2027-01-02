@@ -481,8 +481,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 				{ name = "TruckHub", shape = Enum.PartType.Cylinder, query = false })
 		end
 	end
-	if driveable then
-		-- round 5: leaf-collection / vacuum truck identity (hub only).
+	do -- Detail round: vacuum identity is VISUAL, not drive-only.
+		-- It was gated on `driveable`, so when Bobby made vehicles
+		-- parked-only every truck lost its hopper/boom/suction and
+		-- read as a plain water tank. Parts only; register stays gated.
+		-- round 5: leaf-collection / vacuum truck identity.
 		-- Hopper mesh screen + leaf load, overhead vacuum boom + hose,
 		-- rear suction nozzle, cab seats/wheel. Detail iter 1: the
 		-- plain white tank read as a water truck, not leaf crew.
@@ -518,7 +521,7 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 			Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic,
 			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
 	end
-	if driveable then
+	do -- parked visual detail (see above); no seat/prompt/drive.
 		-- ROUND 6 detail wave 1: cab interior + livery (tank read as
 		-- water truck; driver/passenger eye gets dash/gauges/radio/
 		-- mats/belts, sides get stripe/straps/hose coil/mud).
@@ -1688,8 +1691,4 @@ local function buildStorefront()
 	box(s, cx - 27, 2.6, cz - 2, 7, 5.2, 4.4, Color3.fromRGB(70, 90, 120), Enum.Material.Metal, 0, { name = "RecycleDumpster", collide = true, shadow = true })
 	box(s, cx - 27, 5.5, cz - 2, 7.3, 0.5, 4.7, Color3.fromRGB(54, 70, 96), Enum.Material.Metal, 0, { name = "DumpsterLid2" })
 	for _, wallSeg in ipairs({ { cx - 34.5, cz + 2, 0.4, 20 }, { cx - 27, cz - 8, 15, 0.4 }, { cx - 31, cz + 12, 7, 0.4 } }) do
-		box(s, wallSeg[1], 2.4, wallSeg[2], wallSeg[3], 4.8, wallSeg[4], Color3.fromRGB(150, 130, 110),
-			Enum.Material.WoodPlanks, 0, { name = "DumpsterEnclosure", collide = true, shadow = true })
-	end
-	-- bigger parking lot (leaf surface) + stripes + cart corral
-	box(s, cx, 0.12, cz + 30, 58, 0.24, 28, C.asph
+		box(s, wallSeg[1], 2.4, wallSeg[2], 

@@ -1,4 +1,48 @@
-stale place / script re-run) made
+ork", 1, true) or string.find(msg, "Tank empty", 1, true)
+				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
+				playSound("error", 0.8)
+			end
+			showToast(msg)
+		end)
+	end
+	if remotes.PanelInit then
+		connect(remotes.PanelInit, "OnClientEvent", function(data) onPanelInit(data) end)
+	end
+	if remotes.PanelStroke then
+		connect(remotes.PanelStroke, "OnClientEvent", function(data) applyStroke(data) end)
+	end
+	if remotes.PanelStrokeBatch then
+		connect(remotes.PanelStrokeBatch, "OnClientEvent", function(batch) applyCoopBatch(batch) end)
+	end
+	if remotes.PanelClear then
+		connect(remotes.PanelClear, "OnClientEvent", function()
+			clearMasks()
+			coopSeq = 0
+			coopQueue = {}
+			updateRemainingMarkers(nil)
+		end)
+	end
+	if remotes.ToolFX then
+		connect(remotes.ToolFX, "OnClientEvent", onOtherTool)
+	end
+	if remotes.OpenPanel then
+		connect(remotes.OpenPanel, "OnClientEvent", function(which)
+			jobsPanel.Visible = which == "jobs"; shopPanel.Visible = which == "shop"
+			settingsPanel.Visible = false; trophyPanel.Visible = which == "trophies"
+			crewPanel.Visible = false; crewPanelOpen = false
+			if which == "jobs" then rebuildJobs()
+			elseif which == "shop" then rebuildShop()
+			elseif which == "trophies" then rebuildTrophies() end
+			if PANELSAFE then PANELSAFE.sync() end
+		end)
+	end
+	remotesReady = remotes.ToolAim ~= nil
+	banner.Visible = not remotesReady
+	if remotesReady then fire("SetTool", currentTool) end -- forces a StateUpdate
+end
+task.spawn(function()
+	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
+		-- Duplicate folders (stale place / script re-run) made
 		-- WaitForChild bind the wrong one and state never arrived.
 		-- Poll briefly for the folder holding every required remote;
 		-- fall back to the most complete one seen.
@@ -1844,39 +1888,4 @@ end)()
 			end
 			if obj then
 				obj.Position = (job and job.Visible)
-					and UDim2.new(1, -612, 0, 212) or UDim2.new(1, -306, 0, 212)
-			end
-		end
-	end)
-	print("[MuseIcons] Car icon slots wired (drawn fallback until MuseTextures IDs land)")
-end)()
-
-----------------------------------------------------------------------
--- Crew B procedural surface textures (Bobby: "better textures";
--- Car was the last sibling with NO surface-texture system, ported
--- from Logging DEEP-H + unique "carbon" weave pattern),
--- overdo > underdo): server auto-tags large flat surfaces TexKind
--- by material; client generates stud-space patterns (brick mortar,
--- wood planks+grain, bark ridges, concrete joints, asphalt, grass,
--- dirt, leaf litter, snow sparkle, shingle, metal seams, tile)
--- tinted by part color, Decal per big face, distance-culled
--- (apply <380, remove >520, cap 380). No asset IDs; if
--- EditableImage APIs are off this disables itself and material +
--- geometry lines remain the fallback.
-----------------------------------------------------------------------
-;(function()
-	local Players = game:GetService("Players")
-	local player = Players.LocalPlayer
-	local TEX = { cache = {}, applied = {}, count = 0, dead = false }
-	local function hash2(x, y)
-		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
-		return h - math.floor(h)
-	end
-	local function vnoise(x, y, scale)
-		local gx, gy = x / scale, y / scale
-		local ix, iy = math.floor(gx), math.floor(gy)
-		local fx, fy = gx - ix, gy - iy
-		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
-		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
-		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc
+					and UDim2.new(1, -61

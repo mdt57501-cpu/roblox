@@ -1365,8 +1365,11 @@ local function makeCar(parent, spec)
 		lp(0, roof + 0.28, cabRear + 0.7, 0.26, 0.55, 1.1, darkBody,
 			Enum.Material.Metal, 0, 0, 0, { name = "SharkFin", wedge = true, query = false })
 	end
-	-- interior dressing (visible through glass / open top / doors of detail jobs)
-	if spec.interior or t.open then
+	-- interior dressing: ALWAYS built. Exterior-only jobs used to
+	-- show a hollow solid-glass cabin with no seats/dash/wheel --
+	-- the car the player stares at for the whole job read fake
+	-- through its own glasshouse. ~25 parts/car, few cars live.
+	do
 		local seatC = Color3.fromRGB(74, 62, 58)
 		local seatC2 = Color3.fromRGB(92, 78, 70)
 		lp(0, 1.58, cabMid, W - 1.7, 0.24, cabLen - 0.8, Color3.fromRGB(44, 42, 46), Enum.Material.Fabric, 0, 0, 0,
@@ -7149,6 +7152,9 @@ end)()
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
 		p.Size = Vector3.new(sx, sy, sz); p.Color = col
 		p.Material = mat or Enum.Material.SmoothPlastic
+		if p.Material == Enum.Material.Glass then
+			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
+		end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false
 		local cf = wall.CFrame * CFrame.new(ox, oy, oz)

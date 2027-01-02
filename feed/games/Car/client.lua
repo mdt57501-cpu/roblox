@@ -692,8 +692,40 @@ local function makePanel(title, width, height)
 		BackgroundColor3 = PANEL_BG, BackgroundTransparency = 0.05,
 		BorderSizePixel = 0, Visible = false, ZIndex = 10 }, root)
 	corner(frame, 14); stroke(frame, Color3.fromRGB(100, 150, 190), 2)
+	frame.ClipsDescendants = true
+	-- Foam header band (Car was the only sibling with flat panel
+	-- tops; Mining/Fishing have awning headers). Own motif, not
+	-- their stripes: suds band + bubble circles, accent seeded by
+	-- title so each panel differs. Behind title/close/list.
+	do
+		local accents = { Color3.fromRGB(32, 178, 205), Color3.fromRGB(52, 140, 235),
+			Color3.fromRGB(245, 180, 60), Color3.fromRGB(240, 110, 90) }
+		local seed = 0
+		for i = 1, #title do seed += string.byte(title, i) * (i + 2) end
+		local band = make("Frame", { Name = "FoamHeader",
+			Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = accents[(seed % #accents) + 1],
+			BorderSizePixel = 0, Active = false, ZIndex = 10 }, frame)
+		local grad = Instance.new("UIGradient")
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1.35, 1.35, 1.35)),
+			ColorSequenceKeypoint.new(0.55, Color3.new(1.0, 1.0, 1.0)),
+			ColorSequenceKeypoint.new(1, Color3.new(0.72, 0.72, 0.72)) })
+		grad.Rotation = 90; grad.Parent = band
+		for k = 0, 7 do -- suds bubbles along the band, seeded sizes
+			local bs = 10 + ((seed + k * 37) % 16)
+			local bub = make("Frame", { Name = "FoamBubble",
+				Size = UDim2.fromOffset(bs, bs),
+				Position = UDim2.new(0.04 + k * 0.125, 0, 0, 6 + ((seed + k * 13) % 26)),
+				BackgroundColor3 = Color3.fromRGB(235, 250, 255),
+				BackgroundTransparency = 0.45, BorderSizePixel = 0,
+				Active = false, ZIndex = 10 }, band)
+			corner(bub, 999)
+		end
+	end
 	local titleL = label(frame, title, UDim2.fromOffset(width - 80, 42), UDim2.fromOffset(18, 8), 24)
 	titleL.ZIndex = 11
+	titleL.TextStrokeColor3 = Color3.fromRGB(18, 34, 54); titleL.TextStrokeTransparency = 0.15 -- readable on foam band
 	local close = button(frame, "X", UDim2.fromOffset(42, 42),
 		UDim2.fromOffset(width - 56, 10), Color3.fromRGB(150, 60, 55), 18)
 	close.ZIndex = 11
@@ -4093,7 +4125,7 @@ end)()
 		local out = {}
 		for _, c in ipairs(cand) do
 			if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
-				and c[2] <= 110 and c[3] <= 110 then
+				and c[2] <= 400 and c[3] <= 400 then -- ground slabs (280x220) included: the surface under the player was the flattest in the game
 				out[#out + 1] = c
 			end
 		end

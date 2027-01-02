@@ -1,4 +1,12 @@
- today, 0, false
+,
+	}
+end
+R6.contractTick = function(player)
+	local d = playerData[player]
+	if not d or not CONFIG.Contracts.Enabled then return end
+	local today, week = R6.dayNum(), R6.weekNum()
+	if d.contractDay ~= today then
+		d.contractDay, d.contractDaily, d.contractDailyClaimed = today, 0, false
 	end
 	if d.contractWeek ~= week then
 		d.contractWeek, d.contractWeekly, d.contractWeeklyClaimed = week, 0, false
@@ -1857,16 +1865,4 @@ end)()
 	local removed, movedParts = 0, 0
 	local function partsOf(inst)
 		local t = {}
-		if inst:IsA("BasePart") then t[#t + 1] = inst end
-		for _, d in ipairs(inst:GetDescendants()) do
-			if d:IsA("BasePart") then t[#t + 1] = d end
-		end
-		return t
-	end
-	local function kill(inst)
-		if inst and inst.Parent then
-			removed += #partsOf(inst)
-			inst:Destroy()
-		end
-	end
-	local 
+		if inst:IsA("BasePar
