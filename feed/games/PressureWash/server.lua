@@ -439,6 +439,38 @@ local function P(parent, size, cf, color, material, opts)
 	if opts.tex then
 		p:SetAttribute("TexKind", opts.tex)
 		p:SetAttribute("TexFaces", opts.texFaces or "Back")
+	else
+		-- DETAIL R10 auto-tag (pizza parity): every large flat surface
+		-- gets the client procedural texture by material, not just the
+		-- ~50 hand-tagged call sites (garage volumes, foundations,
+		-- chimneys, barn/shop side walls, patios were flat colour).
+		-- Zero parts; client picks the big faces ("Auto"), nearest
+		-- first under its existing cap. Signs/labels/NPCs excluded;
+		-- dirt/paint masks sit proud of the face, so the texture is
+		-- the clean surface revealed underneath.
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "siding",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "marble",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Ground] = "stucco",
+			[Enum.Material.Granite] = "concrete", [Enum.Material.Sand] = "stucco",
+		}
+		local kind = kindByMat[material or Enum.Material.SmoothPlastic]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.noTex and not opts.wedge and not opts.corner
+			and not opts.shape and (opts.transp or 0) < 0.05
+			and dims[3] >= 7 and dims[2] >= 2.2
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Board")
+			and not string.find(nm, "Screen") then
+			p:SetAttribute("TexKind", kind)
+			p:SetAttribute("TexFaces", "Auto")
+		end
 	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -1079,6 +1111,23 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	end
 	LP(car, base, 0, 5.62, -3.2, 0.16, 0.62, 1.15, bodyColor, Enum.Material.Metal, 0, 0, 0,
 		{ name = "SharkFin", wedge = true, query = false })
+	-- DETAIL R10 cabin interior: glass is see-through, so the hollow
+	-- cabin read as an empty shell. Seats/headrests/dash/wheel/console
+	-- in a dark fabric tone (query=false, ~10 parts/car).
+	do
+		local seatC = Color3.fromRGB(56, 58, 66)
+		for _, sx in ipairs({ -1.35, 1.35 }) do
+			LP(car, base, sx, 3.35, 0.9, 1.9, 0.45, 1.9, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "SeatBase", query = false })
+			LP(car, base, sx, 4.15, -0.15, 1.9, 1.7, 0.45, seatC, Enum.Material.Fabric, -10, 0, 0, { name = "SeatBack", query = false })
+			LP(car, base, sx, 4.95, -0.35, 1.1, 0.55, 0.35, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "Headrest", query = false })
+		end
+		LP(car, base, 0, 3.6, -2.6, 4.6, 0.5, 1.6, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "RearBench", query = false })
+		LP(car, base, 0, 4.3, -3.3, 4.6, 1.5, 0.45, seatC, Enum.Material.Fabric, -12, 0, 0, { name = "RearBack", query = false })
+		LP(car, base, 0, 3.95, 2.35, 4.8, 0.75, 0.9, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Dash", query = false })
+		LP(car, base, -1.35, 4.15, 1.95, 1.15, 1.15, 0.18, Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic, 65, 0, 0,
+			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
+		LP(car, base, 0, 3.5, 0.7, 0.9, 0.7, 2.4, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Console", query = false })
+	end
 	return car
 end
 

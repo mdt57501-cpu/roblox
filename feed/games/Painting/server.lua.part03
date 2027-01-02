@@ -1,4 +1,124 @@
-not raw count: 40 quick farms
+rophy Hall: %d achievements earned -- gold lamps are yours. Full list in the TROPHIES panel.", earned))
+			end
+			R.OpenPanel:FireClient(player, "trophies")
+		end, 0.4)
+	return hall
+end
+
+local function loadMax(d) return LOAD_MAX[d.tiers.load] end
+local function reachOf(d) return POLE_REACH[d.tiers.pole] + (d.tiers.scaffold > 0 and 3 or 0) end
+local function toolWidth(d)
+	if d.tool == "brush" then return BRUSH_WIDTH[d.tiers.brush] end
+	return ROLLER_WIDTH[d.tiers.roller]
+end
+
+local function jobPct(inst)
+	if not inst or inst.totalNodes == 0 then return 0 end
+	return inst.correctNodes / inst.totalNodes * 100
+end
+local function zonePct(inst, zone)
+	local z = inst and inst.zones[zone]
+	if not z or z.total == 0 then return 100 end
+	return z.correct / z.total * 100
+end
+
+local function nextPrices(d)
+	local t = d.tiers
+	return {
+		roller = ROLLER_PRICE[t.roller + 1], load = LOAD_PRICE[t.load + 1],
+		brush = BRUSH_PRICE[t.brush + 1], pole = POLE_PRICE[t.pole + 1],
+		scaffold = t.scaffold == 0 and ONE_TIME_PRICE.scaffold or nil,
+		fund = fundPrice(d.fundLevel or 0), -- WAVE3 repeatable sink
+	}
+end
+
+-- Daily crew contract (round 2): rotating goal teaching a different
+-- system each day -- quick finish / tape bonus / 95%+ finish.
+local function contractFor(d)
+	local day = math.floor(os.time() / 86400)
+	local kind = day % 3
+	local defs = {
+		[0] = { text = "Crew contract: finish any QUICK job", reward = 400 },
+		[1] = { text = "Crew contract: earn the tape bonus on a job", reward = 400 },
+		[2] = { text = "Crew contract: finish a job at 95%+", reward = 600 },
+	}
+	local c = defs[kind]
+	local reward = c.reward
+	if seasonalEnabled() then
+		reward = math.min(750, math.floor(reward * CONFIG.Seasonal.ContractRewardMult))
+	end
+	return { text = c.text, reward = reward, kind = kind,
+		done = d.contractDay == day and d.contractDone }
+end
+
+-- ROUND 6 weekly contract (personal, once/week, economy-capped):
+-- rewards 1500-2000 = under a third of a typical navy job; daily
+-- stays 400-600 (750 seasonal cap). Progress only on FINISH, so
+-- leave/resume/spam can never farm it; co-op members each progress
+-- their own contract on the shared finish (same as daily).
+local function weeklyFor(d)
+	local week = math.floor(os.time() / 604800)
+	local kind = week % 3
+	local defs = {
+		[0] = { text = "Weekly contract: finish 3 jobs", need = 3, reward = 1500 },
+		[1] = { text = "Weekly contract: earn the tape bonus twice", need = 2, reward = 1800 },
+		[2] = { text = "Weekly contract: finish 2 jobs at 95%+", need = 2, reward = 2000 },
+	}
+	local c = defs[kind]
+	local fresh = d.weeklyWeek == week
+	return { text = c.text, need = c.need, reward = c.reward, kind = kind,
+		week = week, progress = fresh and math.min(d.weeklyProgress or 0, c.need) or 0,
+		done = fresh and d.weeklyDone == true }
+end
+-- Returns weekly pay (0 unless this finish completes it).
+local function weeklyOnFinish(d, inst, pct)
+	local w = weeklyFor(d)
+	if d.weeklyWeek ~= w.week then
+		d.weeklyWeek, d.weeklyProgress, d.weeklyDone = w.week, 0, false
+	end
+	if d.weeklyDone then return 0 end
+	local inc = 0
+	if w.kind == 0 then inc = 1
+	elseif w.kind == 1 and inst.tapeBonus then inc = 1
+	elseif w.kind == 2 and pct >= 95 then inc = 1 end
+	d.weeklyProgress = math.min(w.need, (d.weeklyProgress or 0) + inc)
+	if d.weeklyProgress >= w.need then
+		d.weeklyDone = true
+		return w.reward
+	end
+	return 0
+end
+
+-- ROUND 6 prestige (NON-destructive): Crew Chief is not the end.
+-- Prestige tiers derive from lifetime rank points; no reset, no pay
+-- multiplier (economy untouched) -- title + next target in HUD.
+-- A true rebirth/reset is queued for Bobby, never defaulted on.
+local PRESTIGE = {
+	{ pts = 40, name = "Prestige I - Crew Chief" },
+	{ pts = 80, name = "Prestige II - Master Crew" },
+	{ pts = 140, name = "Prestige III - TrueCoat Legend" },
+	{ pts = 220, name = "Prestige IV - Paint Royalty" },
+	{ pts = 340, name = "Prestige V - Living Legend" },
+}
+local function prestigeFor(d)
+	local pts = d.rankPoints or d.jobsDone or 0
+	local level, title, nxt = 0, nil, PRESTIGE[1]
+	for i, r in ipairs(PRESTIGE) do
+		if pts >= r.pts then level, title, nxt = i, r.name, PRESTIGE[i + 1] end
+	end
+	return { level = level, title = title, rankPoints = pts,
+		nextAt = nxt and nxt.pts or nil,
+		nextTitle = nxt and nxt.name or nil }
+end
+
+-- Round 3 career ranks (mid/late-game goal ladder)
+local RANKS = {
+	{ jobs = 0, name = "Rookie" }, { jobs = 3, name = "Painter" },
+	{ jobs = 8, name = "Pro Painter" }, { jobs = 15, name = "Crew Lead" },
+	{ jobs = 25, name = "Master Painter" }, { jobs = 40, name = "Crew Chief" },
+}
+local function careerFor(d)
+	-- WAVE3 rank points (quick=1, big=3), not raw count: 40 quick farms
 	-- (~4h) must not outrank 40 whole houses.
 	local pts = d.rankPoints or d.jobsDone or 0
 	local cur, nxt = RANKS[1], nil
@@ -1958,84 +2078,4 @@ local function buildPaintVan(parent, x, z, yawDeg)
 	local m = model(parent, "PaintVan")
 	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
 	local bodyC = Color3.fromRGB(242, 242, 238)
-	local accent = color3("teal")
-	local function lb(lx, ly, lz, sx, sy, sz, col, mat, rx, ry, rz, o)
-		return LP(m, base, lx, ly, lz, sx, sy, sz, col, mat, rx or 0, ry or 0, rz or 0, o)
-	end
-	-- cargo box + roof + rear doors with windows/handles/hinges
-	lb(0, 4.6, -2.6, 6.6, 6.4, 11.5, bodyC, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanBox", collide = true, shadow = true })
-	lb(0, 7.95, -2.6, 6.9, 0.35, 11.9, accent, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanRoof", shadow = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		lb(sx * 1.62, 4.6, -8.42, 3.1, 6.0, 0.22, Color3.fromRGB(232, 232, 228),
-			Enum.Material.Metal, 0, 0, 0, { name = "VanRearDoor", query = false })
-		lb(sx * 1.62, 6.2, -8.56, 2.2, 1.7, 0.14, C.glass, Enum.Material.Glass,
-			0, 0, 0, { name = "VanRearGlass", transp = 0.2, refl = 0.4, query = false })
-		lb(sx * 0.35, 4.4, -8.6, 0.28, 1.1, 0.18, C.black, Enum.Material.Metal,
-			0, 0, 0, { query = false })
-		lb(sx * 3.32, 3.1, -2.6, 0.14, 1.5, 11.0, accent, Enum.Material.Metal,
-			0, 0, 0, { name = "VanStripe", query = false, refl = 0.15 })
-		lb(sx * 3.32, 4.15, -2.6, 0.14, 0.35, 11.0, color3("butter"),
-			Enum.Material.Metal, 0, 0, 0, { query = false })
-		-- sliding door outline + rail (passenger side reads as a door)
-		lb(sx * 3.34, 4.3, 1.6, 0.12, 5.4, 3.4, Color3.fromRGB(226, 226, 222),
-			Enum.Material.Metal, 0, 0, 0, { name = "VanSlideDoor", query = false })
-		lb(sx * 3.36, 5.6, -0.6, 0.1, 0.22, 7.6, C.black, Enum.Material.Metal,
-			0, 0, 0, { query = false })
-		lb(sx * 3.38, 4.6, 2.9, 0.12, 0.3, 1.1, C.black, Enum.Material.Metal,
-			0, 0, 0, { query = false })
-	end
-	-- side livery sign (moves with the van)
-	for _, sx in ipairs({ -1, 1 }) do
-		local board = lb(sx * 3.42, 6.1, -3.4, 0.16, 2.0, 6.4, accent,
-			Enum.Material.SmoothPlastic, 0, 0, 0, { name = "VanSign", query = false })
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = sx > 0 and Enum.NormalId.Right or Enum.NormalId.Left
-		gui.CanvasSize = Vector2.new(320, 100); gui.Parent = board
-		local t = Instance.new("TextLabel")
-		t.Size = UDim2.fromScale(1, 0.62); t.BackgroundTransparency = 1
-		t.Text = "TRUECOAT"; t.TextColor3 = C.white
-		t.Font = Enum.Font.GothamBold; t.TextScaled = true; t.Parent = gui
-		local s2 = t:Clone(); s2.Position = UDim2.fromScale(0, 0.62)
-		s2.Size = UDim2.fromScale(1, 0.38); s2.Text = "PAINTING CO."
-		s2.Font = Enum.Font.Gotham; s2.Parent = gui
-	end
-	-- cab: floor, seats, dash, wheel, raked glass, hood wedge, grille
-	lb(0, 1.5, 5.6, 6.4, 0.5, 5.6, C.black, Enum.Material.Rubber, 0, 0, 0,
-		{ name = "VanCabFloor", collide = true })
-	for _, sx in ipairs({ -1.6, 1.6 }) do
-		lb(sx, 2.6, 4.6, 2.2, 0.7, 2.2, Color3.fromRGB(70, 78, 88),
-			Enum.Material.Fabric, 0, 0, 0, { name = "VanSeat", collide = true })
-		lb(sx, 4.3, 3.7, 2.2, 2.9, 0.6, Color3.fromRGB(70, 78, 88),
-			Enum.Material.Fabric, -8, 0, 0, { name = "VanSeatBack", query = false })
-		lb(sx, 6.1, 3.45, 1.3, 0.9, 0.45, Color3.fromRGB(58, 66, 76),
-			Enum.Material.Fabric, 0, 0, 0, { query = false })
-	end
-	lb(0, 4.15, 7.5, 6.0, 1.15, 1.1, Color3.fromRGB(52, 56, 62),
-		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "VanDash", query = false })
-	lb(-1.6, 4.85, 7.35, 1.7, 0.7, 0.25, Color3.fromRGB(140, 230, 170),
-		Enum.Material.Neon, -18, 0, 0, { query = false })
-	P(m, Vector3.new(0.22, 1.9, 1.9),
-		base * CFrame.new(-1.6, 4.5, 6.7) * CFrame.Angles(math.rad(65), 0, math.rad(90)),
-		C.black, Enum.Material.Rubber,
-		{ name = "VanSteerWheel", shape = Enum.PartType.Cylinder, query = false })
-	lb(0, 5.6, 3.15, 6.5, 5.2, 0.5, bodyC, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanCabBack", collide = true, shadow = true })
-	lb(0, 7.6, 5.4, 6.5, 0.4, 5.2, bodyC, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanCabRoof", shadow = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		lb(sx * 3.15, 5.4, 5.5, 0.4, 4.2, 4.6, bodyC, Enum.Material.Metal,
-			0, 0, 0, { name = "VanDoor", collide = true, shadow = true })
-		lb(sx * 3.38, 6.2, 5.9, 0.14, 2.0, 3.2, C.glass, Enum.Material.Glass,
-			0, 0, 0, { name = "VanDoorGlass", transp = 0.18, refl = 0.45, query = false })
-		lb(sx * 3.4, 4.7, 7.2, 0.14, 0.3, 1.1, C.black, Enum.Material.Metal,
-			0, 0, 0, { query = false })
-		lb(sx * 3.75, 6.3, 7.6, 0.28, 1.5, 0.95, C.black, Enum.Material.Metal,
-			0, 0, 0, { name = "VanMirror", query = false })
-		lb(sx * 2.45, 3.35, 9.55, 1.35, 0.95, 0.3, Color3.fromRGB(246, 238, 205),
-			Enum.Material.Glass, 0, 0, 0, { name = "VanHeadlamp", query = false })
-		lb(sx * 2.45, 2.35, 9.55, 1.35, 0.5, 0.3, Color3.fromRGB(232, 150, 40),
-			Enum.Material.Glass, 0, 0, 0, { query = false })
-		lb(sx * 2.9, 2.2, -8.55, 0.9, 1.3, 0.22, Color3.fromRGB(190, 50, 44),
-			Enum.Mater
+	l

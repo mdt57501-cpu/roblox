@@ -1,4 +1,84 @@
-ial.Glass, 0, 0, 0, { name = "VanTailLamp", query = false })
+ocal accent = color3("teal")
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, rx, ry, rz, o)
+		return LP(m, base, lx, ly, lz, sx, sy, sz, col, mat, rx or 0, ry or 0, rz or 0, o)
+	end
+	-- cargo box + roof + rear doors with windows/handles/hinges
+	lb(0, 4.6, -2.6, 6.6, 6.4, 11.5, bodyC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanBox", collide = true, shadow = true })
+	lb(0, 7.95, -2.6, 6.9, 0.35, 11.9, accent, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanRoof", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		lb(sx * 1.62, 4.6, -8.42, 3.1, 6.0, 0.22, Color3.fromRGB(232, 232, 228),
+			Enum.Material.Metal, 0, 0, 0, { name = "VanRearDoor", query = false })
+		lb(sx * 1.62, 6.2, -8.56, 2.2, 1.7, 0.14, C.glass, Enum.Material.Glass,
+			0, 0, 0, { name = "VanRearGlass", transp = 0.2, refl = 0.4, query = false })
+		lb(sx * 0.35, 4.4, -8.6, 0.28, 1.1, 0.18, C.black, Enum.Material.Metal,
+			0, 0, 0, { query = false })
+		lb(sx * 3.32, 3.1, -2.6, 0.14, 1.5, 11.0, accent, Enum.Material.Metal,
+			0, 0, 0, { name = "VanStripe", query = false, refl = 0.15 })
+		lb(sx * 3.32, 4.15, -2.6, 0.14, 0.35, 11.0, color3("butter"),
+			Enum.Material.Metal, 0, 0, 0, { query = false })
+		-- sliding door outline + rail (passenger side reads as a door)
+		lb(sx * 3.34, 4.3, 1.6, 0.12, 5.4, 3.4, Color3.fromRGB(226, 226, 222),
+			Enum.Material.Metal, 0, 0, 0, { name = "VanSlideDoor", query = false })
+		lb(sx * 3.36, 5.6, -0.6, 0.1, 0.22, 7.6, C.black, Enum.Material.Metal,
+			0, 0, 0, { query = false })
+		lb(sx * 3.38, 4.6, 2.9, 0.12, 0.3, 1.1, C.black, Enum.Material.Metal,
+			0, 0, 0, { query = false })
+	end
+	-- side livery sign (moves with the van)
+	for _, sx in ipairs({ -1, 1 }) do
+		local board = lb(sx * 3.42, 6.1, -3.4, 0.16, 2.0, 6.4, accent,
+			Enum.Material.SmoothPlastic, 0, 0, 0, { name = "VanSign", query = false })
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = sx > 0 and Enum.NormalId.Right or Enum.NormalId.Left
+		gui.CanvasSize = Vector2.new(320, 100); gui.Parent = board
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 0.62); t.BackgroundTransparency = 1
+		t.Text = "TRUECOAT"; t.TextColor3 = C.white
+		t.Font = Enum.Font.GothamBold; t.TextScaled = true; t.Parent = gui
+		local s2 = t:Clone(); s2.Position = UDim2.fromScale(0, 0.62)
+		s2.Size = UDim2.fromScale(1, 0.38); s2.Text = "PAINTING CO."
+		s2.Font = Enum.Font.Gotham; s2.Parent = gui
+	end
+	-- cab: floor, seats, dash, wheel, raked glass, hood wedge, grille
+	lb(0, 1.5, 5.6, 6.4, 0.5, 5.6, C.black, Enum.Material.Rubber, 0, 0, 0,
+		{ name = "VanCabFloor", collide = true })
+	for _, sx in ipairs({ -1.6, 1.6 }) do
+		lb(sx, 2.6, 4.6, 2.2, 0.7, 2.2, Color3.fromRGB(70, 78, 88),
+			Enum.Material.Fabric, 0, 0, 0, { name = "VanSeat", collide = true })
+		lb(sx, 4.3, 3.7, 2.2, 2.9, 0.6, Color3.fromRGB(70, 78, 88),
+			Enum.Material.Fabric, -8, 0, 0, { name = "VanSeatBack", query = false })
+		lb(sx, 6.1, 3.45, 1.3, 0.9, 0.45, Color3.fromRGB(58, 66, 76),
+			Enum.Material.Fabric, 0, 0, 0, { query = false })
+	end
+	lb(0, 4.15, 7.5, 6.0, 1.15, 1.1, Color3.fromRGB(52, 56, 62),
+		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "VanDash", query = false })
+	lb(-1.6, 4.85, 7.35, 1.7, 0.7, 0.25, Color3.fromRGB(140, 230, 170),
+		Enum.Material.Neon, -18, 0, 0, { query = false })
+	P(m, Vector3.new(0.22, 1.9, 1.9),
+		base * CFrame.new(-1.6, 4.5, 6.7) * CFrame.Angles(math.rad(65), 0, math.rad(90)),
+		C.black, Enum.Material.Rubber,
+		{ name = "VanSteerWheel", shape = Enum.PartType.Cylinder, query = false })
+	lb(0, 5.6, 3.15, 6.5, 5.2, 0.5, bodyC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanCabBack", collide = true, shadow = true })
+	lb(0, 7.6, 5.4, 6.5, 0.4, 5.2, bodyC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanCabRoof", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		lb(sx * 3.15, 5.4, 5.5, 0.4, 4.2, 4.6, bodyC, Enum.Material.Metal,
+			0, 0, 0, { name = "VanDoor", collide = true, shadow = true })
+		lb(sx * 3.38, 6.2, 5.9, 0.14, 2.0, 3.2, C.glass, Enum.Material.Glass,
+			0, 0, 0, { name = "VanDoorGlass", transp = 0.18, refl = 0.45, query = false })
+		lb(sx * 3.4, 4.7, 7.2, 0.14, 0.3, 1.1, C.black, Enum.Material.Metal,
+			0, 0, 0, { query = false })
+		lb(sx * 3.75, 6.3, 7.6, 0.28, 1.5, 0.95, C.black, Enum.Material.Metal,
+			0, 0, 0, { name = "VanMirror", query = false })
+		lb(sx * 2.45, 3.35, 9.55, 1.35, 0.95, 0.3, Color3.fromRGB(246, 238, 205),
+			Enum.Material.Glass, 0, 0, 0, { name = "VanHeadlamp", query = false })
+		lb(sx * 2.45, 2.35, 9.55, 1.35, 0.5, 0.3, Color3.fromRGB(232, 150, 40),
+			Enum.Material.Glass, 0, 0, 0, { query = false })
+		lb(sx * 2.9, 2.2, -8.55, 0.9, 1.3, 0.22, Color3.fromRGB(190, 50, 44),
+			Enum.Material.Glass, 0, 0, 0, { name = "VanTailLamp", query = false })
 	end
 	lb(0, 6.15, 7.95, 5.9, 2.5, 0.25, C.glass, Enum.Material.Glass, -16, 0, 0,
 		{ name = "VanWindshield", transp = 0.15, refl = 0.45, query = false })
@@ -1813,29 +1893,4 @@ do
 	box(m, cx + 1.15, 8.82, cz + 2.35, 1.15, 0.3, 0.9, Color3.fromRGB(232, 120, 90),
 		Enum.Material.Fabric, -18, { name = "ScaffoldBrushTip", query = false })
 	for i, cc in ipairs({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(232, 120, 90), Color3.fromRGB(90, 140, 210) }) do
-		P(m, Vector3.new(1.5, 1.7, 1.5), CFrame.new(cx + 3.1, 9.4, cz - 1.7 + (i - 1) * 1.75),
-			Color3.fromRGB(210, 214, 220), Enum.Material.Metal, { name = "ScaffoldCan", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(1.54, 0.85, 1.54), CFrame.new(cx + 3.1, 9.15, cz - 1.7 + (i - 1) * 1.75),
-			cc, Enum.Material.SmoothPlastic, { name = "ScaffoldCanLabel", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(1.3, 0.18, 1.3), CFrame.new(cx + 3.1, 10.3, cz - 1.7 + (i - 1) * 1.75),
-			cc, Enum.Material.SmoothPlastic, { name = "ScaffoldCanPaint", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
-	end
-	for i = 0, 4 do -- taped swatch cards fanned on the toe board
-		box(m, cx - 3.6 + i * 1.05, 9.65, cz + 2.78, 0.9, 1.25, 0.08,
-			({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(240, 206, 110), Color3.fromRGB(232, 120, 90),
-				Color3.fromRGB(90, 140, 210), Color3.fromRGB(196, 140, 180) })[i + 1],
-			Enum.Material.SmoothPlastic, (i - 2) * 7, { name = "ScaffoldSwatch", query = false })
-		box(m, cx - 3.6 + i * 1.05, 10.32, cz + 2.8, 0.5, 0.28, 0.1, Color3.fromRGB(90, 160, 220),
-			Enum.Material.Fabric, (i - 2) * 7, { name = "ScaffoldTape", query = false, transp = 0.25 })
-	end
-	-- drop cloth with splatters under the scaffold
-	box(m, cx, 0.38, cz, 10.5, 0.1, 7.5, Color3.fromRGB(240, 236, 226),
-		Enum.Material.Fabric, 3, { name = "ScaffoldDropCloth", query = false })
-	for i = 0, 7 do
-		local a = i * 2.4
-		P(m, Vector3.new(0.08, 0.9 + (i % 3) * 0.4, 0.9 + (i % 3) * 0.4),
-			CFrame.new(cx + math.cos(a) * 3.6, 0.46, cz + math.sin(a) * 2.4) * CFrame.Angles(0, 0, math.rad(90)),
-			({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(232, 120, 90), Color3.fromRGB(90, 140, 210) })[i % 3 + 1],
-			Enum.Material.SmoothPlastic, { name = "ScaffoldSplatter", shape = Enum.PartType.Cylinder, query = false, transp = 0.2 })
-	end
-end
+		P(m, Vector3.new(1.5, 1.7, 1.5), CFrame.new(cx + 3.1, 9.4, cz - 

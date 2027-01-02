@@ -1,4 +1,55 @@
- model(parent, "FarmDressingV9")
+rial.Metal, 0, { name = "NewsBox", collide = true, shadow = true })
+		box(m, cx + 14.5 + i * 2.3, 2.9, cz + 17.35, 1.5, 1.2, 0.14, C.glass, Enum.Material.Glass, 0,
+			{ name = "NewsBoxGlass", transp = 0.3, query = false })
+	end
+	P(m, Vector3.new(26, 0.4, 0.4), CFrame.new(cx - 26, 13, cz + 24) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "FlagPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	box(m, cx - 22.6, 23.6, cz + 24, 6.4, 3.6, 0.14, Color3.fromRGB(120, 44, 44), Enum.Material.Fabric, 0,
+		{ name = "StoreFlag", query = false })
+	box(m, cx - 22.6, 23.6, cz + 24.1, 6.4, 1.1, 0.1, C.white, Enum.Material.Fabric, 0,
+		{ name = "StoreFlagStripe", query = false })
+	-- WAVE2 D2: plaza second layer -- interior queue rope + floor
+	-- arrows, stockroom hand truck + shrink-wrap rolls, front planter
+	-- pair + A-frame sign. Visual only; no new wash surfaces.
+	for i = 0, 3 do
+		P(m, Vector3.new(0.35, 3.2, 0.35), CFrame.new(cx - 12 + i * 8, 1.6, cz + 13) * CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "Wave2QueuePost", shape = Enum.PartType.Cylinder, collide = true })
+		if i < 3 then
+			box(m, cx - 8 + i * 8, 2.9, cz + 13, 8, 0.28, 0.28, V9.terra, Enum.Material.Fabric, 0,
+				{ name = "Wave2QueueRope", query = false })
+		end
+	end
+	for i = 0, 2 do
+		box(m, cx - 10 + i * 10, 0.52, cz + 9, 3.4, 0.07, 1.1, V9.teal, Enum.Material.SmoothPlastic, 0,
+			{ name = "Wave2FloorArrow", query = false })
+	end
+	box(m, cx + 20.5, 3.4, cz - 24.5, 0.5, 6.8, 2.6, V9.mustard, Enum.Material.Metal, 0,
+		{ name = "Wave2HandTruck", collide = true, shadow = true })
+	for _, dz in ipairs({ -0.9, 0.9 }) do
+		P(m, Vector3.new(0.4, 1.6, 1.6), CFrame.new(cx + 20.5, 0.85, cz - 24.5 + dz),
+			C.black, Enum.Material.Rubber, { name = "Wave2HandTruckWheel", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 2 do
+		P(m, Vector3.new(0.9, 4.2, 0.9), CFrame.new(cx + 6.5 + i * 1.4, 2.1, cz - 29.8) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(235, 240, 244), Enum.Material.SmoothPlastic,
+			{ name = "Wave2WrapRoll", shape = Enum.PartType.Cylinder, collide = true })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		P(m, Vector3.new(1.5, 4.0, 4.0), CFrame.new(cx + sx * 21, 0.75, cz + 19) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(150, 96, 72), Enum.Material.Brick,
+			{ name = "Wave2FrontPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		makeBush(m, cx + sx * 21, cz + 19, 1.05, false)
+	end
+	local aframe = box(m, cx + 8, 2.2, cz + 21, 4.6, 4.4, 0.3, V9.charcoal, Enum.Material.Wood, 0,
+		{ name = "Wave2AFrame", collide = true, shadow = true })
+	aframe.CFrame = CFrame.new(cx + 8 + OFF.x, 2.2, cz + 21 + OFF.z) * CFrame.Angles(math.rad(-14), 0, 0)
+	sign(m, cx + 8, 2.5, cz + 21.6, 4.2, 3.4, 180, "SALE", "clean glass, happy shoppers", V9.terra, C.white)
+end
+
+-- Farm: barn interior visible through open bay + yard dressing.
+-- Washable Extras: equipment-bay floor declared in JOB_DEFS.
+local function buildFarmDressingV9(parent)
+	local m = model(parent, "FarmDressingV9")
 	-- equipment lean-to bay east of the barn pad (x 330..346, z 104..118)
 	box(m, 338, 0.32, 111, 16.5, 0.64, 14.5, Color3.fromRGB(164, 158, 148), Enum.Material.Concrete, 0,
 		{ name = "EquipBayFloor", collide = true })
@@ -1426,54 +1477,4 @@ local function buildMansionGrounds()
 	end
 	P(m, Vector3.new(17, 6, 17), CFrame.new(gzX, 13.2, gzZ), Color3.fromRGB(52, 56, 72), Enum.Material.Slate,
 		{ name = "GazeboRoof", mesh = "cone", shadow = true })
-	P(m, Vector3.new(1.4, 1.4, 1.4), CFrame.new(gzX, 16.8, gzZ), C.yellow, Enum.Material.Metal,
-		{ name = "GazeboFinial", shape = Enum.PartType.Ball })
-	box(m, gzX, 1.6, gzZ, 6, 0.4, 2, C.wood, Enum.Material.WoodPlanks, 0, { name = "GazeboBench", collide = true })
-	-- formal hedges + topiary + garden path
-	for _, hx in ipairs({ 118, 132, 146, 160, 174 }) do
-		makeBush(m, hx, 108.5, 1.25, true)
-	end
-	for _, tp in ipairs({ { 116, 88 }, { 178, 88 }, { 116, 70 }, { 178, 70 } }) do
-		P(m, Vector3.new(3.4, 6.5, 3.4), CFrame.new(tp[1], 4.6, tp[2]), C.leafDark, Enum.Material.Grass,
-			{ name = "Topiary", mesh = "cone", shadow = true })
-		P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(tp[1], 1.1, tp[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(170, 90, 60), Enum.Material.Brick, { name = "TopiaryPot", shape = Enum.PartType.Cylinder, collide = true })
-	end
-	box(m, 122, 0.2, 90, 5, 0.4, 22, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "GardenPath", collide = true })
-	box(m, 145, 0.2, 90, 42, 0.4, 5, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "GardenPath2", collide = true })
-	-- side paths along both walls
-	box(m, 175.5, 0.18, 60, 6, 0.36, 62, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "EastSidePath", collide = true })
-	box(m, 110.5, 0.18, 60, 5, 0.36, 62, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "WestSidePath", collide = true })
-	-- scaffold on the east wall for the roofline strip
-	local scX, scZ = 174.5, 52
-	for _, off in ipairs({ { -2.2, -6 }, { 2.2, -6 }, { -2.2, 6 }, { 2.2, 6 } }) do
-		P(m, Vector3.new(0.45, 14.4, 0.45), CFrame.new(scX + off[1], 7.2, scZ + off[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(240, 190, 60), Enum.Material.Metal,
-			{ name = "EstateScaffoldPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	end
-	box(m, scX, 14.35, scZ, 5.6, 0.45, 14, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "EstateScaffoldDeck", collide = true, shadow = true })
-	box(m, scX + 2.7, 16.2, scZ, 0.25, 0.3, 14, Color3.fromRGB(240, 190, 60), Enum.Material.Metal, 0,
-		{ name = "EstateScaffoldRail", collide = true })
-	local ladZ = 61.5
-	for _, lx in ipairs({ -1.1, 1.1 }) do
-		box(m, scX + lx, 7.2, ladZ, 0.35, 14.8, 0.35, C.metal, Enum.Material.Metal, 0,
-			{ name = "EstateLadderRail", collide = true })
-	end
-	for i = 0, 11 do
-		box(m, scX, 1 + i * 1.18, ladZ, 2.5, 0.28, 0.28, C.metal, Enum.Material.Metal, 0, { name = "EstateLadderRung" })
-	end
-	addPrompt(promptAnchor(m, scX, 2.4, ladZ + 1, "EstateLadderPrompt"), "Climb ladder", "Estate scaffold",
-		function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
-			if toast then toast(player, "Up on the estate scaffold - roofline dirt is in reach.") end
-		end)
-	addPrompt(promptAnchor(m, scX, 16.4, 56, "EstateLadderDownPrompt"), "Climb down", "Estate scaffold",
-		function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(scX +
+	P(m, Vector3

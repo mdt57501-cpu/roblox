@@ -1,4 +1,89 @@
- = "Deep6BrushFerrule", query = false, refl = 0.35 })
+ grip
+  P(m, Vector3.new(3.4, 1.15, 1.15), CFrame.new(wx + 0.55, 8.8, wz + 1.55)
+      * CFrame.Angles(0, 0, math.rad(90)),
+    Color3.fromRGB(0,196,208), Enum.Material.Fabric,
+    { name = "Deep6RollerNap", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+  for _, sx in ipairs({ -1, 1 }) do
+    P(m, Vector3.new(0.8, 1.35, 1.35), CFrame.new(wx + 0.55 + sx * 1.85, 8.8, wz + 1.55)
+        * CFrame.Angles(0, 0, math.rad(90)),
+      Color3.fromRGB(255,226,140), Enum.Material.SmoothPlastic,
+      { name = "Deep6RollerEdge", shape = Enum.PartType.Cylinder, query = false })
+  end
+  local grip = Vector3.new(wx + 4.6, 4.6, wz + 6.5)
+  local rmid = Vector3.new(wx + 0.55, 8.8, wz + 1.9)
+  P(m, Vector3.new(0.3, 0.3, (grip - rmid).Magnitude),
+    CFrame.lookAt((grip + rmid) / 2, grip), C.metal, Enum.Material.Metal,
+    { name = "Deep6RollerArm", query = false, refl = 0.3 })
+  P(m, Vector3.new(0.8, 0.8, 2.4), CFrame.lookAt(grip, rmid),
+    Color3.fromRGB(52,54,58), Enum.Material.Rubber,
+    { name = "Deep6RollerGrip", shape = Enum.PartType.Cylinder, query = false })
+  box(m, grip.X, 2.1, grip.Z, 0.65, 4.2, 0.65, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6RollerStand", collide = true })
+  for _, sx in ipairs({ -1, 1 }) do
+    box(m, wx + sx * 11.4, 7, wz, 0.9, 14, 0.9, Color3.fromRGB(0,140,150),
+      Enum.Material.Metal, 0, { name = "Deep6DemoPost", collide = true, shadow = true, refl = 0.2 })
+  end
+  for i = 0, 9 do
+    box(m, wx - 10 + i * 2.2, 13.1, wz + 1.1, 2.2, 0.35, 3.6,
+      cols[i % 6 + 1], Enum.Material.Fabric, 0, { name = "Deep6Awning", query = false })
+    P(m, Vector3.new(1.05, 1.05, 1.05), CFrame.new(wx - 10 + i * 2.2, 12.75, wz + 2.75),
+      cols[i % 6 + 1], Enum.Material.Fabric,
+      { name = "Deep6AwningScallop", shape = Enum.PartType.Ball, query = false })
+  end
+  sign(m, wx, 15.2, wz + 0.8, 19, 2.8, 180, "COLOR LAB",
+    "dip - hold LMB - roll the stripe", Color3.fromRGB(0,140,150), C.white)
+  -- ladder leaning on the painted half: rails + rungs + feet
+  for _, dx in ipairs({ -1.15, 1.15 }) do
+    box(m, wx + 8.6 + dx, 6.4, wz + 3.1, 0.42, 13.4, 0.42,
+      Color3.fromRGB(240,170,40), Enum.Material.Metal, 0,
+      { name = "Deep6LadderRail", collide = true, shadow = true, refl = 0.25 })
+  end
+  for i = 0, 8 do
+    box(m, wx + 8.6, 1.6 + i * 1.42, wz + 3.1, 2.7, 0.3, 0.55,
+      C.metal, Enum.Material.Metal, 0, { name = "Deep6LadderRung", query = false })
+  end
+  -- mini scaffold right of the wall: frame, planks, casters, can
+  local sx2, sz2 = wx + 17, wz + 6
+  for _, ox in ipairs({ -3.4, 3.4 }) do for _, oz in ipairs({ -1.8, 1.8 }) do
+    box(m, sx2 + ox, 4.4, sz2 + oz, 0.45, 8.8, 0.45, C.metal, Enum.Material.Metal, 0,
+      { name = "Deep6ScaffoldLeg", collide = true })
+    P(m, Vector3.new(0.9, 0.9, 0.9), CFrame.new(sx2 + ox, 0.45, sz2 + oz),
+      Color3.fromRGB(52,54,58), Enum.Material.Rubber,
+      { name = "Deep6ScaffoldCaster", shape = Enum.PartType.Ball, query = false })
+  end end
+  for lvl = 0, 1 do
+    box(m, sx2, 4.6 + lvl * 4.4, sz2, 8.2, 0.45, 4.6, C.wood, Enum.Material.WoodPlanks, 0,
+      { name = "Deep6ScaffoldPlank", collide = true, shadow = true, tex = "wood" })
+  end
+  paintCan(m, sx2 - 2.2, 9.25, sz2, "teal", 1.15)
+  paintCan(m, sx2 + 1.8, 9.25, sz2 + 0.8, "terracotta", 0.95)
+  -- swatch fan: fanned color cards on a stand, left of wall
+  local fx, fz = wx - 16.5, wz + 8
+  box(m, fx, 2.6, fz, 0.7, 5.2, 0.7, C.woodDark, Enum.Material.Wood, 0,
+    { name = "Deep6FanPost", collide = true })
+  for i = 0, 8 do
+    local ang = math.rad(-52 + i * 13)
+    box(m, fx + math.sin(ang) * 3.4, 5.4 + math.cos(ang) * 3.4, fz + i * 0.07,
+      2.5, 6.4, 0.16, cols[i % 6 + 1], Enum.Material.SmoothPlastic, 0,
+      { name = "Deep6SwatchCard", query = false, refl = 0.2 })
+  end
+  sign(m, fx, 1.6, fz + 0.8, 8.5, 1.7, 180, "SWATCHES", "pick colors at the tray",
+    Color3.fromRGB(120,70,180), C.white)
+  -- brush rack: shelf + 4 modeled brushes (handle/ferrule/bristles)
+  local rx, rz = -12, 55 -- LOOP2: was behind camera
+  box(m, rx, 2.2, rz, 11, 0.6, 2.2, C.woodDark, Enum.Material.Wood, -16,
+    { name = "Deep6RackShelf", collide = true, shadow = true })
+  for _, dx in ipairs({ -4.8, 4.8 }) do
+    box(m, rx + dx, 1.1, rz, 0.6, 2.2, 1.8, C.woodDark, Enum.Material.Wood, -16,
+      { name = "Deep6RackLeg", collide = true })
+  end
+  for i, c in ipairs(cols) do
+    if i <= 4 then
+      local bx = rx - 4.05 + (i - 1) * 2.7
+      box(m, bx, 4.3, rz, 0.55, 3.1, 0.55, C.wood, Enum.Material.Wood, 0,
+        { name = "Deep6BrushHandle", query = false })
+      box(m, bx, 6.05, rz, 1.15, 0.55, 0.7, C.metal, Enum.Material.Metal, 0,
+        { name = "Deep6BrushFerrule", query = false, refl = 0.35 })
       box(m, bx, 6.95, rz, 1.3, 1.3, 0.8, c, Enum.Material.Fabric, 0,
         { name = "Deep6BrushBristle", query = false, refl = 0.25 })
       box(m, bx, 1.55, rz + 1.25, 2.1, 0.75, 0.14, c, Enum.Material.SmoothPlastic, -16,
@@ -1697,124 +1782,4 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			local earned = CONFIG.trophyDisplay(player)
 			if toast then
 				toast(player, string.format(
-					"Trophy Hall: %d achievements earned -- gold lamps are yours. Full list in the TROPHIES panel.", earned))
-			end
-			R.OpenPanel:FireClient(player, "trophies")
-		end, 0.4)
-	return hall
-end
-
-local function loadMax(d) return LOAD_MAX[d.tiers.load] end
-local function reachOf(d) return POLE_REACH[d.tiers.pole] + (d.tiers.scaffold > 0 and 3 or 0) end
-local function toolWidth(d)
-	if d.tool == "brush" then return BRUSH_WIDTH[d.tiers.brush] end
-	return ROLLER_WIDTH[d.tiers.roller]
-end
-
-local function jobPct(inst)
-	if not inst or inst.totalNodes == 0 then return 0 end
-	return inst.correctNodes / inst.totalNodes * 100
-end
-local function zonePct(inst, zone)
-	local z = inst and inst.zones[zone]
-	if not z or z.total == 0 then return 100 end
-	return z.correct / z.total * 100
-end
-
-local function nextPrices(d)
-	local t = d.tiers
-	return {
-		roller = ROLLER_PRICE[t.roller + 1], load = LOAD_PRICE[t.load + 1],
-		brush = BRUSH_PRICE[t.brush + 1], pole = POLE_PRICE[t.pole + 1],
-		scaffold = t.scaffold == 0 and ONE_TIME_PRICE.scaffold or nil,
-		fund = fundPrice(d.fundLevel or 0), -- WAVE3 repeatable sink
-	}
-end
-
--- Daily crew contract (round 2): rotating goal teaching a different
--- system each day -- quick finish / tape bonus / 95%+ finish.
-local function contractFor(d)
-	local day = math.floor(os.time() / 86400)
-	local kind = day % 3
-	local defs = {
-		[0] = { text = "Crew contract: finish any QUICK job", reward = 400 },
-		[1] = { text = "Crew contract: earn the tape bonus on a job", reward = 400 },
-		[2] = { text = "Crew contract: finish a job at 95%+", reward = 600 },
-	}
-	local c = defs[kind]
-	local reward = c.reward
-	if seasonalEnabled() then
-		reward = math.min(750, math.floor(reward * CONFIG.Seasonal.ContractRewardMult))
-	end
-	return { text = c.text, reward = reward, kind = kind,
-		done = d.contractDay == day and d.contractDone }
-end
-
--- ROUND 6 weekly contract (personal, once/week, economy-capped):
--- rewards 1500-2000 = under a third of a typical navy job; daily
--- stays 400-600 (750 seasonal cap). Progress only on FINISH, so
--- leave/resume/spam can never farm it; co-op members each progress
--- their own contract on the shared finish (same as daily).
-local function weeklyFor(d)
-	local week = math.floor(os.time() / 604800)
-	local kind = week % 3
-	local defs = {
-		[0] = { text = "Weekly contract: finish 3 jobs", need = 3, reward = 1500 },
-		[1] = { text = "Weekly contract: earn the tape bonus twice", need = 2, reward = 1800 },
-		[2] = { text = "Weekly contract: finish 2 jobs at 95%+", need = 2, reward = 2000 },
-	}
-	local c = defs[kind]
-	local fresh = d.weeklyWeek == week
-	return { text = c.text, need = c.need, reward = c.reward, kind = kind,
-		week = week, progress = fresh and math.min(d.weeklyProgress or 0, c.need) or 0,
-		done = fresh and d.weeklyDone == true }
-end
--- Returns weekly pay (0 unless this finish completes it).
-local function weeklyOnFinish(d, inst, pct)
-	local w = weeklyFor(d)
-	if d.weeklyWeek ~= w.week then
-		d.weeklyWeek, d.weeklyProgress, d.weeklyDone = w.week, 0, false
-	end
-	if d.weeklyDone then return 0 end
-	local inc = 0
-	if w.kind == 0 then inc = 1
-	elseif w.kind == 1 and inst.tapeBonus then inc = 1
-	elseif w.kind == 2 and pct >= 95 then inc = 1 end
-	d.weeklyProgress = math.min(w.need, (d.weeklyProgress or 0) + inc)
-	if d.weeklyProgress >= w.need then
-		d.weeklyDone = true
-		return w.reward
-	end
-	return 0
-end
-
--- ROUND 6 prestige (NON-destructive): Crew Chief is not the end.
--- Prestige tiers derive from lifetime rank points; no reset, no pay
--- multiplier (economy untouched) -- title + next target in HUD.
--- A true rebirth/reset is queued for Bobby, never defaulted on.
-local PRESTIGE = {
-	{ pts = 40, name = "Prestige I - Crew Chief" },
-	{ pts = 80, name = "Prestige II - Master Crew" },
-	{ pts = 140, name = "Prestige III - TrueCoat Legend" },
-	{ pts = 220, name = "Prestige IV - Paint Royalty" },
-	{ pts = 340, name = "Prestige V - Living Legend" },
-}
-local function prestigeFor(d)
-	local pts = d.rankPoints or d.jobsDone or 0
-	local level, title, nxt = 0, nil, PRESTIGE[1]
-	for i, r in ipairs(PRESTIGE) do
-		if pts >= r.pts then level, title, nxt = i, r.name, PRESTIGE[i + 1] end
-	end
-	return { level = level, title = title, rankPoints = pts,
-		nextAt = nxt and nxt.pts or nil,
-		nextTitle = nxt and nxt.name or nil }
-end
-
--- Round 3 career ranks (mid/late-game goal ladder)
-local RANKS = {
-	{ jobs = 0, name = "Rookie" }, { jobs = 3, name = "Painter" },
-	{ jobs = 8, name = "Pro Painter" }, { jobs = 15, name = "Crew Lead" },
-	{ jobs = 25, name = "Master Painter" }, { jobs = 40, name = "Crew Chief" },
-}
-local function careerFor(d)
-	-- WAVE3 rank points (quick=1, big=3), 
+					"T

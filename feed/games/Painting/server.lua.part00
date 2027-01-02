@@ -286,6 +286,38 @@ local function P(parent, size, cf, color, material, opts)
 	if opts.tex then
 		p:SetAttribute("TexKind", opts.tex)
 		p:SetAttribute("TexFaces", opts.texFaces or "Back")
+	else
+		-- DETAIL R10 auto-tag (pizza parity): every large flat surface
+		-- gets the client procedural texture by material, not just the
+		-- ~50 hand-tagged call sites (garage volumes, foundations,
+		-- chimneys, barn/shop side walls, patios were flat colour).
+		-- Zero parts; client picks the big faces ("Auto"), nearest
+		-- first under its existing cap. Signs/labels/NPCs excluded;
+		-- dirt/paint masks sit proud of the face, so the texture is
+		-- the clean surface revealed underneath.
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "siding",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "marble",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Ground] = "stucco",
+			[Enum.Material.Granite] = "concrete", [Enum.Material.Sand] = "stucco",
+		}
+		local kind = kindByMat[material or Enum.Material.SmoothPlastic]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.noTex and not opts.wedge and not opts.corner
+			and not opts.shape and (opts.transp or 0) < 0.05
+			and dims[3] >= 7 and dims[2] >= 2.2
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Board")
+			and not string.find(nm, "Screen") then
+			p:SetAttribute("TexKind", kind)
+			p:SetAttribute("TexFaces", "Auto")
+		end
 	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -1617,34 +1649,4 @@ local function buildBigHouse(ctx, job, opts, onDip)
 			{ name = "StudioDoorOpen", collide = true, shadow = true })
 		box(st, sx + 12.1, 6.2, sz - 4.3, 0.46, 2.4, 2.6, C.glass, Enum.Material.Glass, 0,
 			{ name = "R4DoorGlass", transp = 0.3, query = false })
-		P(st, Vector3.new(0.42, 0.42, 0.42), CFrame.new(sx + 11.8, 4.2, sz - 2.6),
-			C.yellow, Enum.Material.Metal, { name = "R4DoorKnob", shape = Enum.PartType.Ball, query = false })
-		for _, dz in ipairs({ -2.35, 2.35 }) do
-			box(st, sx + 12.7, 4.1, sz + dz, 0.9, 8.2, 0.5, C.trim, Enum.Material.Wood, 0,
-				{ name = "R4EntryFrame", query = false })
-		end
-		box(st, sx + 14.2, 0.35, sz, 2.6, 0.7, 6.4, C.concrete, Enum.Material.Concrete, 0,
-			{ name = "R4EntryStep", collide = true })
-		for _, sd in ipairs({ 1, -1 }) do
-			LP(st, CFrame.new(sx, 0, sz), 0, 13.4, sd * 4.9, 28, 0.5, 12.2,
-				Color3.fromRGB(96, 84, 72), Enum.Material.Slate, sd * 28, 0, 0,
-				{ name = "StudioRoof", collide = true, shadow = true })
-			LP(st, CFrame.new(sx + sd * 12.7, 0, sz), 0, 12.6, 0, 0.6, 3.4, 17,
-				wallC2, Enum.Material.WoodPlanks, 0, 0, 0,
-				{ name = "StudioGable", collide = true })
-		end
-		P(st, Vector3.new(28, 0.7, 0.7), CFrame.new(sx, 15.9, sz),
-			Color3.fromRGB(80, 70, 60), Enum.Material.Slate, { name = "StudioRidge", shape = Enum.PartType.Cylinder })
-		-- corner boards + ceiling beams + crown/baseboard runs
-		for _, cx2 in ipairs({ sx - 12.7, sx + 12.7 }) do
-			for _, cz2 in ipairs({ sz - 8.7, sz + 8.7 }) do
-				box(st, cx2, 5.5, cz2, 0.85, 11, 0.85, C.trim, Enum.Material.Wood, 0,
-					{ name = "R4CornerBoard", query = false })
-			end
-		end
-		for i = 0, 3 do
-			box(st, sx - 9.5 + i * 6.4, 10.55, sz, 0.7, 0.9, 17.4, C.woodDark, Enum.Material.Wood, 0,
-				{ name = "R4CeilingBeam", query = false })
-		end
-		box(st, sx, 10.35, sz - 8.25, 25.4, 0.55, 0.35, C.trim, Enum.Material.Wood, 0, { query = false })
-		box(st, sx, 10.35, sz + 8.25, 25.4, 0.55, 0.35, C.trim, Enu
+		P(st, Vector3.new(0

@@ -1,4 +1,35 @@
- "WorkerE_Trail" }, workspace)
+il
+	end
+	local function objective()
+		if CFG.kind == "soap" then
+			if not state then return 1, 4, CFG.objStart, "Waiting for your plot…", 0.05 end
+			local stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }
+			local step = stageStep[state.stage] or 4
+			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
+			if state.owned and state.owned.press and state.stage == "carry" then
+				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in SHOP", 1
+			end
+			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or CFG.objSub,
+				clamp(step / 4, 0.05, 1)
+		end
+		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
+		if state.job then
+			local pct = tonumber(state.job.pct) or 0
+			local finish = tonumber(state.job.finishPct) or 90
+			if pct >= finish then
+				return 3, 3, "FINISH the job!", string.format("%.0f%% painted — collect your pay", pct), 1
+			end
+			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
+				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+		end
+		return 1, 3, CFG.objStart,
+			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+	end
+
+	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing
+	-- toward the tracked target (client-only, non-collide/query/touch)
+	local arrows = {}
+	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
 	for i = 1, 9 do
 		local chev = {}
 		for _, side in ipairs({ "l", "r" }) do

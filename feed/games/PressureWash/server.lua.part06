@@ -1,4 +1,87 @@
-l, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
+(90, 200, 120),
+}
+
+local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
+	local p = Instance.new("Part")
+	if name then p.Name = name end
+	p.Size = size
+	p.CFrame = offset
+	p.Color = color
+	p.Material = material
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Massless = true
+	if shape then p.Shape = shape end
+	if mesh then
+		-- never assign an invalid MeshType (there is no Cone member);
+		-- anything unrecognised falls back to Cylinder
+		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
+			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
+			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
+			or mesh == Enum.MeshType.FileMesh
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
+		m.Parent = p
+	end
+	p.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+local function giveTool(player)
+	local d = playerData[player]
+	if not d then return end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	-- Preserve equipped state: buying / switching nozzle used to dump
+	-- the wand back in the backpack, forcing a re-equip every time.
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("PressureWand") ~= nil
+	for _, loc in ipairs({ backpack, player.Character }) do
+		if loc then
+			local old = loc:FindFirstChild("PressureWand")
+			if old then old:Destroy() end
+		end
+	end
+	local tier = d.tiers.pressure
+	local color = TIER_COLORS[tier]
+	local tool = Instance.new("Tool")
+	tool.Name = "PressureWand"
+	tool.ToolTip = "Pressure Wand - hold click and aim"
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.45, 1.7, 0.45)
+	handle.Color = C.black
+	handle.Material = Enum.Material.Rubber
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+	-- PRESSURE GUN (Bobby 2026-12-31: "add a pressure washing gun...
+	-- make the water come from the pressure washer nozzle"). Modeled
+	-- gun: ribbed grip, trigger + guard, pump body w/ vents + gauge,
+	-- fore-grip, shrouded lance, nozzle head per type, hose inlet at
+	-- the grip base. The NozzleTip attachment sits EXACTLY at the
+	-- nozzle face; the client stream/particles originate there (the
+	-- old fallback origin was handle + LookVector*1.4, i.e. inside
+	-- the barrel near the hand). Water rate/mask math untouched.
+	local barrelLen = 2.6 + tier * 0.55
+	local tipColor = NOZZLE_TIP_COLORS[d.nozzle] or NOZZLE_TIP_COLORS.fan
+	local darkMetal = Color3.fromRGB(52, 56, 64)
+	-- grip ribs + pommel + hose inlet coupler at grip base
+	for i = 0, 2 do
+		toolPart(tool, handle, Vector3.new(0.56, 0.16, 0.56),
+			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
+	end
+	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
 		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
 	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
 		* CFrame.Angles(0, 0, math.rad(90)),
@@ -1940,38 +2023,4 @@ local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", ski
 local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
 	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
 local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
-	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
-	hairStyle = "mohawk", scale = 0.72 })
-local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
-	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
-	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
-local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
-	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
-	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
-local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
-	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
-	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
-local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
-	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local plazaCrew = makePerson("PlazaCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
-	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
-	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
-CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
-	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
-	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
-local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
-	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
--- CREW-A visible workers: Dex + Mara (the hireable crew) actually
--- washing the hub wash-bay demo wall, animated in the NPC loop below
--- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
-CONFIG.crewWash = makePerson("CrewDex", { character = "Char_Worker", skin = SKIN[3],
-	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
-	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
-	vest = Color3.fromRGB(212, 172, 84) })
-CONFIG.crewFoam = makePerson("CrewMara", { character = "Char_Worker", skin = SKIN[5],
-	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
-	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) })
-do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
-	-- hose coil; no new sign -- WASH BAY already names it)
-	local m = model(world, "CrewWashProps")
-	lo
+	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 

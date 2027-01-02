@@ -2967,6 +2967,19 @@ settings.TEX.start = function() -- function scope: 200-local cap
 				return 0.55 * agg, false -- tar crack
 			end
 			return agg * patch, false
+		elseif kind == "marble" then
+			-- DETAIL R10: server tagged tex="marble" (plinths/counters)
+			-- but no client pattern existed, so it fell through to a
+			-- flat opaque decal. Veined stone: soft cloud + two vein
+			-- ridges + faint tile seams, tinted by the part colour.
+			local cloud = 0.94 + vnoise(u, v, 3.4) * 0.12
+			local vein1 = math.abs(vnoise(u * 0.7 + 9, v * 0.7, 2.6) - 0.5)
+			local vein2 = math.abs(vnoise(u * 1.6, v * 1.6 + 4, 1.7) - 0.5)
+			local fu, fv = (u / 4) % 1, (v / 4) % 1
+			if fu < 0.03 or fv < 0.03 then return 0.72 * cloud, false end
+			if vein1 < 0.012 then return 0.58 * cloud, false end
+			if vein2 < 0.02 then return 0.78 * cloud, false end
+			return cloud, false
 		end
 		return 1, false
 	end
@@ -3061,6 +3074,24 @@ settings.TEX.start = function() -- function scope: 200-local cap
 					if TEX.dead or done >= 24 or TEX.count >= 320 then break end -- DEEP4 cap up: grass/road tiles
 					local part, kind = e[1], e[2]
 					local faces = tostring(part:GetAttribute("TexFaces") or "Back")
+					if faces == "Auto" then
+						-- DETAIL R10: server auto-tagged large flat surface;
+						-- decal its three biggest faces (never Bottom).
+						local s = part.Size
+						local candF = { { "Front", s.X, s.Y }, { "Back", s.X, s.Y },
+							{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y }, { "Top", s.X, s.Z } }
+						local picked = {}
+						for _, c in ipairs(candF) do
+							if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
+								and c[2] <= 110 and c[3] <= 110 then
+								picked[#picked + 1] = c
+							end
+						end
+						table.sort(picked, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
+						local names = {}
+						for i = 1, math.min(3, #picked) do names[i] = picked[i][1] end
+						faces = table.concat(names, ",")
+					end
 					local made = false
 					for face in string.gmatch(faces, "[^,]+") do
 						if not part:FindFirstChild("TexDecal_" .. face) then

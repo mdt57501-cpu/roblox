@@ -1,4 +1,38 @@
-cal P_ = {}
+20),
+	hairStyle = "mohawk", scale = 0.72 })
+local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
+	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
+local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
+	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
+local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
+	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
+local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
+	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
+local plazaCrew = makePerson("PlazaCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
+	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
+CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
+	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
+local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
+	pants = Color3.fromRGB(240, 200, 220), hairColor = Color3.fromRGB(160, 100, 50), hairStyle = "bun", scale = 0.66 })
+-- CREW-A visible workers: Dex + Mara (the hireable crew) actually
+-- washing the hub wash-bay demo wall, animated in the NPC loop below
+-- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
+CONFIG.crewWash = makePerson("CrewDex", { character = "Char_Worker", skin = SKIN[3],
+	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
+	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
+	vest = Color3.fromRGB(212, 172, 84) })
+CONFIG.crewFoam = makePerson("CrewMara", { character = "Char_Worker", skin = SKIN[5],
+	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
+	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) })
+do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
+	-- hose coil; no new sign -- WASH BAY already names it)
+	local m = model(world, "CrewWashProps")
+	local P_ = {}
 	CONFIG.crewProps = P_
 	P_.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22), Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
 	P_.wandTip = npcPart(m, Vector3.new(0.42, 0.5, 0.42), C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)

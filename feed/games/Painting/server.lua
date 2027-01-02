@@ -286,6 +286,38 @@ local function P(parent, size, cf, color, material, opts)
 	if opts.tex then
 		p:SetAttribute("TexKind", opts.tex)
 		p:SetAttribute("TexFaces", opts.texFaces or "Back")
+	else
+		-- DETAIL R10 auto-tag (pizza parity): every large flat surface
+		-- gets the client procedural texture by material, not just the
+		-- ~50 hand-tagged call sites (garage volumes, foundations,
+		-- chimneys, barn/shop side walls, patios were flat colour).
+		-- Zero parts; client picks the big faces ("Auto"), nearest
+		-- first under its existing cap. Signs/labels/NPCs excluded;
+		-- dirt/paint masks sit proud of the face, so the texture is
+		-- the clean surface revealed underneath.
+		local kindByMat = {
+			[Enum.Material.Brick] = "brick", [Enum.Material.WoodPlanks] = "siding",
+			[Enum.Material.Wood] = "wood", [Enum.Material.Concrete] = "concrete",
+			[Enum.Material.Asphalt] = "asphalt", [Enum.Material.Grass] = "grass",
+			[Enum.Material.Slate] = "shingle", [Enum.Material.Marble] = "marble",
+			[Enum.Material.Metal] = "metal", [Enum.Material.Ground] = "stucco",
+			[Enum.Material.Granite] = "concrete", [Enum.Material.Sand] = "stucco",
+		}
+		local kind = kindByMat[material or Enum.Material.SmoothPlastic]
+		local dims = { size.X, size.Y, size.Z }
+		table.sort(dims)
+		local nm = p.Name
+		if kind and not opts.noTex and not opts.wedge and not opts.corner
+			and not opts.shape and (opts.transp or 0) < 0.05
+			and dims[3] >= 7 and dims[2] >= 2.2
+			and not string.find(nm, "Sign") and not string.find(nm, "Poster")
+			and not string.find(nm, "Label") and not string.find(nm, "Card")
+			and not string.find(nm, "Menu") and not string.find(nm, "Npc")
+			and not string.find(nm, "NPC") and not string.find(nm, "Board")
+			and not string.find(nm, "Screen") then
+			p:SetAttribute("TexKind", kind)
+			p:SetAttribute("TexFaces", "Auto")
+		end
 	end
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -2598,6 +2630,45 @@ local function buildPaintTruck(parent, x, z, yawDeg)
 				C.metal, Enum.Material.Metal, { name = "Hubcap", shape = Enum.PartType.Cylinder, query = false })
 		end
 	end
+	-- DETAIL R10 truck finish: cab sides were blank white slab (no
+	-- side glass at all) and the box was a plain white volume.
+	-- Solid glossy side glass + door seams/handles/steps, swatch
+	-- mural stripes down the box, panel seams, rear-door frame/
+	-- hinges/handle, taillights and the mudflaps the comment above
+	-- always claimed. Decorative parked only.
+	for _, sx in ipairs({ -1, 1 }) do
+		LP(m, base, sx * 3.16, 5.25, 7.7, 0.18, 1.9, 3.6, C.glass, Enum.Material.Glass, 0, 0, 0,
+			{ name = "SideGlass", transp = 0.15, refl = 0.5, query = false })
+		LP(m, base, sx * 3.22, 5.25, 7.7, 0.1, 2.05, 0.22, C.black, Enum.Material.Metal, 0, 0, 0, { name = "GlassPillar", query = false })
+		LP(m, base, sx * 3.24, 3.6, 6.1, 0.1, 3.2, 0.16, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { name = "DoorSeam", query = false })
+		LP(m, base, sx * 3.28, 4.15, 6.7, 0.14, 0.28, 1.1, C.black, Enum.Material.Metal, 0, 0, 0, { name = "DoorHandle", query = false })
+		LP(m, base, sx * 3.45, 1.15, 7.6, 0.9, 0.28, 3.2, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "CabStep", collide = true })
+		-- swatch mural: five paint stripes with drip ends on the box
+		for i, cid in ipairs({ "brick_red", "butter", "sage", "teal", "slate_blue" }) do
+			local sy = 8.3 - i * 0.95
+			LP(m, base, sx * 3.34, sy, -3.4, 0.12, 0.8, 13.5, color3(cid), Enum.Material.SmoothPlastic, 0, 0, 0,
+				{ name = "SwatchStripe", query = false, refl = 0.15 })
+			LP(m, base, sx * 3.34, sy - 0.75, -9.6 + i * 1.7, 0.12, 0.75, 0.55, color3(cid), Enum.Material.SmoothPlastic, 0, 0, 0,
+				{ name = "SwatchDrip", query = false, refl = 0.15 })
+		end
+		for _, pz in ipairs({ -8.5, -3.4, 1.7 }) do -- box panel seams over mural
+			LP(m, base, sx * 3.38, 5.4, pz, 0.08, 7.2, 0.18, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { name = "BoxSeam", query = false })
+		end
+		LP(m, base, sx * 2.9, 2.2, -11.3, 1.0, 1.5, 0.25, Color3.fromRGB(170, 36, 32), Enum.Material.Glass, 0, 0, 0, { name = "Taillight", query = false })
+		for _, wz in ipairs({ -4.6, -7.4, -10.9 }) do
+			LP(m, base, sx * 3.1, 0.85, wz, 1.15, 1.7, 0.22, Color3.fromRGB(24, 24, 28), Enum.Material.Rubber, 0, 0, 0, { name = "Mudflap", query = false })
+		end
+	end
+	-- rear roll-up door frame, hinges, pull handle, plate
+	LP(m, base, 0, 8.95, -11.28, 6.0, 0.5, 0.3, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { name = "RearDoorHeader", query = false })
+	for _, sx in ipairs({ -1, 1 }) do
+		LP(m, base, sx * 2.95, 5.4, -11.28, 0.45, 7.4, 0.3, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { name = "RearDoorPost", query = false })
+		for _, hy in ipairs({ 3.2, 5.6, 8.0 }) do
+			LP(m, base, sx * 2.6, hy, -11.42, 0.55, 0.4, 0.18, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "RearHinge", query = false })
+		end
+	end
+	LP(m, base, 0, 2.0, -11.45, 2.4, 0.35, 0.25, C.black, Enum.Material.Metal, 0, 0, 0, { name = "RearPull", query = false })
+	LP(m, base, -1.9, 1.35, -11.4, 1.9, 0.95, 0.14, C.white, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Plate", query = false })
 	-- paint cans + buckets by the rear doors
 	paintCan(m, x + 5.2, 0, z - 12.5, "sage", 1.2)
 	paintCan(m, x + 6.8, 0, z - 11.2, "white", 1.0)
