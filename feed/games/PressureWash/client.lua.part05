@@ -1,0 +1,181 @@
+ char and char:FindFirstChild("HumanoidRootPart")
+		if state and state.job then trackedName = nil end -- CREW-B: stale tracking sub after finish
+		local step, total, title, sub, frac = objective()
+		objStep.Text = "STEP " .. step .. "/" .. total
+		objTitle.Text = title
+		if not trackedName or (state and state.job) then objSub.Text = sub end
+		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
+		-- compact objective while a job card is already on screen
+		local compact = CFG.kind == "jobs" and state and state.job ~= nil
+		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
+		objSub.Visible = not compact
+		objBarBack.Visible = not compact
+		mapCard.Visible = mapUserOn -- UI16 toggle only (tutorial card gone)
+		local tgt = targetPos()
+		scanLandmarks()
+		-- distance readout (chevron trail itself is settings.TRAIL);
+		-- on site "HERE" only within 4 studs of remaining dirt,
+		-- hub keeps the old 14-stud arrival radius
+		if hrp and tgt then
+			-- XZ distance like the trail/minimap, but UI13: tgt.Y is
+			-- the dirt's real height now, so standing UNDER roof
+			-- dirt no longer reads HERE -- it names the climb.
+			local dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2
+				+ (tgt.Z - hrp.Position.Z) ^ 2)
+			local dy = tgt.Y - hrp.Position.Y
+			if dist <= (atSite() and 4 or 14) and math.abs(dy) > 8 then
+				objDist.Text = (dy > 0 and "▲ " or "▼ ")
+					.. math.ceil(math.abs(dy)) .. "m "
+					.. (dy > 0 and "up" or "down")
+			elseif dist > (atSite() and 4 or 14) then
+				objDist.Text = math.floor(dist) .. "m ▸"
+					.. (dy > 8 and " ▲" or (dy < -8 and " ▼" or ""))
+			else
+				objDist.Text = "HERE ✓"
+			end
+		else
+			objDist.Text = ""
+		end
+		-- UI16 distance lives in the one objective card subline
+		if state._objDistText ~= objDist.Text then
+			state._objDistText = objDist.Text
+			if state._syncObjectiveSub then state._syncObjectiveSub() end
+		end
+		-- minimap (player-centred, north-up, 220 stud range)
+		if hrp and mapCard.Visible then
+			local range = 220
+			local function plot(pos)
+				local rawX = (pos.X - hrp.Position.X) / range
+				local rawZ = (pos.Z - hrp.Position.Z) / range
+				local dx = clamp(rawX, -0.5, 0.5)
+				local dz = clamp(rawZ, -0.5, 0.5)
+				-- CREW2: second return = pinned to the map edge
+				-- (farther than the ±110-stud plot). Edge dots shrink
+				-- so a clamped landmark/dirt target doesn't read as
+				-- "right here at the fence".
+				return UDim2.fromOffset(54 + dx * 104, 52 + dz * 100), -- UI16 plot
+					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
+			end
+			mapPlayer.Position = UDim2.fromOffset(54, 52) -- UI16
+			local cam = workspace.CurrentCamera
+			if cam then
+				local lv = cam.CFrame.LookVector
+				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
+			end
+			if tgt then
+				mapTarget.Visible = true
+				local pos, pinned = plot(tgt)
+				-- UI15: colourblind toggle did nothing at all. It now
+				-- names the pinned-star state in words here and turns
+				-- the chevron trail cyan (gold/green reads alike).
+				local rangeText = (pinned and settings.colorblind)
+					and "★ FAR" or "±110m"
+				if mapRange.Text ~= rangeText then mapRange.Text = rangeText end
+				mapTarget.Position = pos
+				local sz = pinned and 10 or 16
+				mapTarget.Size = UDim2.fromOffset(sz, sz)
+				-- UI11 ripple: phase from the tick clock (onTick ~10Hz)
+				local phase = settings.reducedMotion and 0.45
+					or ((os.clock() * (pinned and 0.7 or 1.4)) % 1)
+				local ringScale = 1.25 + phase * 1.15
+				mapRipple.Size = UDim2.fromScale(ringScale, ringScale)
+				mapRippleStroke.Color = pinned and GOLD or GREEN
+				mapRippleStroke.Transparency = 0.25 + phase * 0.65
+				local mDy = tgt.Y - hrp.Position.Y
+				mapHeight.Text = mDy > 8 and "▲" or (mDy < -8 and "▼" or "")
+			else
+				mapTarget.Visible = false
+				mapHeight.Text = ""
+				if mapRange.Text ~= "±110m" then mapRange.Text = "±110m" end
+			end
+			for i, d in ipairs(mapMarks) do
+				local lm = landmarks[i]
+				if lm then
+					d.Visible = true
+					mapMarkLabels[i].Text = lm.name == "Shopkeeper" and "W"
+						or lm.name == "Homeowner" and "H" or "$" -- UI15
+					local pos, pinned = plot(lm.pos)
+					d.Position = pos
+					local sz = pinned and 7 or 11
+					d.Size = UDim2.fromOffset(sz, sz)
+				else
+					d.Visible = false
+				end
+			end
+		end
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				-- SWEEP-B: Homeowner counted as "near Wanda": on a job
+			-- site the chip said Talk to Wanda and hold-E opened her
+			-- dialogue over the homeowner prompt. Wanda is hub-only;
+			-- the homeowner keeps their own server Talk prompt.
+			if lm.name == "Shopkeeper" and not atSite()
+				and (lm.pos - hrp.Position).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
+		-- openPanel() FUNCTION (never nil), so the talk chip floated
+		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
+		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
+		-- the live toast/tutorial), never under the co-op invite
+		-- UI15: tall-toast landscape chip rides the left column
+		-- (stackLayout sets _chipLeft); x from the live design width.
+		local camNow = workspace.CurrentCamera
+		local dwNow = camNow and camNow.ViewportSize.X / uiScale.Scale or 1280
+		local chipX = state._portrait and -272
+			or (state._chipLeft and (84 - dwNow / 2) or -150)
+		chip.Position = UDim2.new(0.5, chipX, -- UI10: -266 kissed the job card by 4
+			1, state._chipTopOffset or -238)
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+			and not state._mainPanelOpen
+			and not (state._coopUI and state._coopUI.open)
+			and not (state._coopUI and state._coopUI.popup
+				and state._coopUI.popup.Visible)
+			and not (state.truck and state.truck.driving)
+		if chip.Visible ~= state._chipVisible then
+			state._chipVisible = chip.Visible
+			if state._stackLayout then state._stackLayout() end
+		end
+		if nearNpc then
+			chipText.Text = "Hold " .. (settings.promptKey or "E") .. " — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4
+				and not state._mainPanelOpen and not hidden.Visible
+				and not (state._coopUI and state._coopUI.open) then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if tickN % 60 == 0 then syncHelpers() end
+		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
+		-- CREW-PW-UI9: worker card live refresh. It only re-read
+		-- once 0.7s after HIRE/FIRE (refreshCardSoon); a slower
+		-- StateUpdate left HIRE $ on a hired worker (re-click
+		-- re-fired hire) and stale need-$ notes. Re-read the row
+		-- whenever hired/role/afford/coins actually changed.
+		if card.Visible and curRow and curRow.worker
+			and os.clock() > cardRefreshHoldUntil then
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == curRow.workerId then
+					if row.hired ~= curRow.hired or row.role ~= curRow.role
+						or row.afford ~= curRow.afford
+						or (state and tonumber(state.coins) or 0) ~= curRow._coinsAtOpen then
+						openCard(row)
+					end
+					break
+				end
+			end
+		end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	if settings.R8 and settings.R8.applyA11y then settings.R8.applyA11y() end -- UI12
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()

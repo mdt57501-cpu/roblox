@@ -1,4 +1,17 @@
-is ran a full dirt scan (up to ~4.6k
+0) / 10
+end
+
+-- fromPos (optional, world Vector3): each unfinished zone also
+-- carries pos = its NEAREST remaining dirt cell to that point.
+-- The client trail/objective already prefers zones[].pos over its
+-- mask-centroid guess, so arrows aim at real nearest unfinished
+-- dirt (not a surface centre that may already be clean / behind a
+-- fence). One pass over dirt cells; done zones (>=95%, the client
+-- checklist rule) carry no pos so the trail moves on.
+local function jobZones(job, fromPos)
+	local nearest = nil
+	if fromPos and job.dirt then
+		-- PW round 12 perf: this ran a full dirt scan (up to ~4.6k
 		-- cells on a BIG site) inside EVERY sendState -- and spray
 		-- sendStates fire up to 10x/sec while killing, per member.
 		-- Cache the per-zone nearest CELL: dirt only ever dies, so
@@ -316,7 +329,7 @@ local function buildSiteInstance(owner, template, slot)
 	end
 	sign(folder, sx, 3.9, sz, 6.4, 1.8, template.signYaw,
 		(template.tier == "quick" and "QUICK JOB: " or "BIG PROJECT: ") .. template.name,
-		string.format("~%g min - %d coins - level %d+ - finish %d%%",
+		string.format("~%g min - %d base coins - level %d+ - finish %d%%",
 			template.estMinutes, template.pay, template.level, template.finishPct),
 		template.tier == "quick" and Color3.fromRGB(176, 104, 44) or Color3.fromRGB(44, 102, 62), C.white)
 	addPrompt(promptAnchor(folder, sx, 2.4, sz, "LeaveSitePrompt"),
@@ -983,13 +996,23 @@ end
 -- Next-goal line for finish/hire toasts: cheapest thing the player
 -- cannot yet / can now afford, so pay always points at a goal.
 function CONFIG.nextGoalNote(d)
-	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
+	local labels = { hose = "Longer Hose", pressure = "Pressure Pump",
 		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
 		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
 		foam = "Foam Cannon", fund = "Crew Fund" }
 	local bestId, bestPrice = nil, nil
-	for id, price in pairs(nextPrices(d)) do
-		if labels[id] and (not bestPrice or price < bestPrice) then
+	-- SWEEP-B: Crew Fund (4,000) undercut late gear (Pressure 4 =
+	-- 5,500), so the finish toast pointed at the cosmetic sink
+	-- before max gear. Fund is the goal only when no gear remains
+	-- (client NEXT already worked this way; server now mirrors).
+	local prices = nextPrices(d)
+	local gearLeft = false
+	for id in pairs(prices) do
+		if labels[id] and id ~= "fund" then gearLeft = true end
+	end
+	for id, price in pairs(prices) do
+		if labels[id] and (id ~= "fund" or not gearLeft)
+			and (not bestPrice or price < bestPrice) then
 			bestId, bestPrice = id, price
 		end
 	end
@@ -1069,19 +1092,38 @@ CONFIG._sendStateFull = function(player)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 		local rootPart = player.Character
 			and player.Character:FindFirstChild("HumanoidRootPart")
+		-- SWEEP-B: estPay omitted the personal bonuses finishJob
+		-- actually adds (first-job +250, daily contract, weekly),
+		-- so "Pay now" on job 1 understated the real finish by
+		-- 250-450. Mirror finishJob's met-checks exactly.
+		local contractNow = contractFor(d)
+		local contractMet = not contractNow.done and (
+			(contractNow.kind == 0 and job.tier == "quick")
+			or (contractNow.kind == 1 and pct >= CONFIG.ContractSpotlessPct)
+			or (contractNow.kind == 2 and bonusDone))
+		local weekNow = CONFIG.weekIndex()
+		local weeklyMet = not d.weekDone
+			and ((d.weekIdx == weekNow or d.weekIdx == weekNow + 1)
+				and (d.weekProg or 0) + 1 >= CONFIG.WeeklyContract.Goal
+				or (d.weekIdx ~= weekNow and d.weekIdx ~= weekNow + 1
+					and 1 >= CONFIG.WeeklyContract.Goal))
+		local bonusCoins = (d.jobsDone == 0 and 250 or 0)
+			+ (contractMet and contractNow.reward or 0)
+			+ (weeklyMet and CONFIG.WeeklyContract.Reward or 0)
 		jobState = {
 			id = job.id, name = job.name, pct = pct, pay = job.pay,
 			-- prestigeMult included so the estimate matches finish pay
 		-- if prestige is ever enabled (it is 1 while OFF: no change)
 		estPay = math.floor(job.pay * pct / 100 * tip
 				* (bonusDone and CONFIG.BonusPayMult or 1)
-				* CONFIG.prestigeMult(d) + 0.5),
+				* CONFIG.prestigeMult(d) + 0.5) + bonusCoins,
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
 			zones = jobZones(job, rootPart and rootPart.Position or nil),
 			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			estPayBreakdown = { tipMult = tip,
 				bonusMult = bonusDone and CONFIG.BonusPayMult or 1,
-				prestigeMult = CONFIG.prestigeMult(d) },
+				prestigeMult = CONFIG.prestigeMult(d),
+				bonusCoins = bonusCoins },
 			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
 				done = bonusDone, askPct = job.bonusAtPct,
 				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
@@ -1120,6 +1162,7 @@ CONFIG._sendStateFull = function(player)
 		truck = truck.stateFor(player, d),
 		job = jobState, jobs = jobList, prices = nextPrices(d),
 		jobsDone = d.jobsDone, contract = contractFor(d),
+		lastFinish = d.lastFinish, -- SWEEP-B explicit finish stamp (client banner/NEXT JOB)
 		settings = { volume = d.settings.volume, muted = d.settings.muted,
 			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
 			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
@@ -1890,53 +1933,4 @@ local function giveTool(player)
 		tankPart.Size = Vector3.new(1.7 * tankScale, 2.5 * tankScale, 1.7 * tankScale)
 		tankPart.Color = Color3.fromRGB(70, 150, 220)
 		tankPart.Material = Enum.Material.Metal
-		tankPart.Shape = Enum.PartType.Cylinder
-		tankPart.Anchored = false
-		tankPart.CanCollide = false
-		tankPart.CanQuery = false
-		tankPart.Massless = true
-		tankPart.CFrame = torso.CFrame * CFrame.new(0, 0.1, 1.05) * CFrame.Angles(0, 0, math.rad(90))
-		tankPart.Parent = tankModel
-		-- tank cap + level stripe + hose port (client hose ends here)
-		local function tankExtra(name, size, off, color, shape)
-			local q = Instance.new("Part")
-			q.Name = name; q.Size = size; q.Color = color
-			q.Material = Enum.Material.Metal; q.Anchored = false
-			q.CanCollide = false; q.CanQuery = false; q.Massless = true
-			if shape then q.Shape = shape end
-			q.CFrame = torso.CFrame * off
-			q.Parent = tankModel
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = torso; w.Part1 = q; w.Parent = q
-			return q
-		end
-		tankExtra("TankCap", Vector3.new(0.7, 0.45, 0.7),
-			CFrame.new(0, 1.45 * tankScale, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
-		tankExtra("TankStripe", Vector3.new(1.78 * tankScale, 0.35, 1.78 * tankScale),
-			CFrame.new(0, -0.5, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(245, 245, 250), Enum.PartType.Cylinder)
-		tankExtra("TankValve", Vector3.new(0.4, 0.65, 0.4),
-			CFrame.new(0.75 * tankScale, -0.9, 1.25) * CFrame.Angles(math.rad(50), 0, math.rad(-30)),
-			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
-		local oldPort = torso:FindFirstChild("TankPort")
-		if oldPort then oldPort:Destroy() end
-		local port = Instance.new("Attachment")
-		port.Name = "TankPort"
-		port.Position = Vector3.new(0.95 * tankScale, -1.15, 1.45)
-		port.Parent = torso
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = torso
-		weld.Part1 = tankPart
-		weld.Parent = tankPart
-		tankModel.Parent = char
-	end
-end
-
----------------------------------------------------------------- JOB FLOW
-function broadcastState()
-	for _, p in ipairs(Players:GetPlayers()) do
-		if playerData[p] then
-			sendState(p)
-		elseif CONFIG._initPlayer and not CONFIG._initing[p] then
-			-- Self-heal: a player in Players w
+		tankPart

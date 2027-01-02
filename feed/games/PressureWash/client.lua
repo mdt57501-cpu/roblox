@@ -70,12 +70,12 @@ local NOZZLES = {
 local SHOP_ITEMS = {
 	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     maxTier = 3,     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
-	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
+	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, stronger than fan, narrower swath." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
 	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", maxTier = 4, effect = "More PSI: every nozzle cleans faster." },
 	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     maxTier = 4,     effect = "Carry more water between hydrant refills." },
-	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
+	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game coin sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only, no gameplay effect." },
 }
 
 -- Palette: deep navy glass, water cyan, money green, warning amber/red.
@@ -2398,6 +2398,7 @@ local function showPanel(p)
 		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
 		return
 	end
+	if settings._hideNextJob then settings._hideNextJob() end -- never float over a modal
 	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
 	-- hold-E while LMB held) kept spraying behind the modal --
 	-- tank drained and dirt cleaned unseen. WorkerE already
@@ -2706,12 +2707,19 @@ local function bindRemotes(folder)
 		elseif (state.coins or 0) > (prevCoins or 0) then
 			coinPopup((state.coins or 0) - (prevCoins or 0))
 		end
-		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
+		-- SWEEP-B: finish payoff keys off the server's explicit
+		-- lastFinish stamp, not "job cleared + coins rose" -- a
+		-- crew-wage minute landing with a LEAVE used to fire the
+		-- JOB DONE banner, and a finish whose net coin delta was
+		-- masked never showed NEXT JOB at all.
+		local lf = type(incoming.lastFinish) == "table" and incoming.lastFinish or nil
+		local lfKey = lf and (tostring(lf.jobId) .. ":" .. tostring(lf.at)) or nil
+		if lf and lfKey ~= settings._lastFinishKey then
+			settings._lastFinishKey = lfKey
 			settings.R3.play("success", "complete")
-			-- crew4 finish payoff: pay banner + one-tap NEXT JOB
-			-- (was confetti + a toast, then hunt TAKE A JOB again).
-			local gained = (state.coins or 0) - (prevCoins or 0)
-			completeBanner.Text = "JOB DONE!  +" .. fmt(gained) .. " coins"
+			local gained = tonumber(lf.pay) or 0
+			completeBanner.Text = gained > 0
+				and ("JOB DONE!  +" .. fmt(gained) .. " coins") or "JOB DONE!"
 			completeBanner.TextTransparency = 0
 			completeBanner.Visible = true
 			settings._finishBannerUntil = os.clock() + 3.2
@@ -2722,7 +2730,7 @@ local function bindRemotes(folder)
 				completeBanner.Visible = false
 				completeBanner.Text = "JOB 100% CLEAN!"
 			end)
-			if settings._showNextJob then settings._showNextJob(prevJobId) end
+			if settings._showNextJob then settings._showNextJob(lf.jobId or prevJobId) end
 			settings.R3.confetti(popupHolder, function(holder, col, i)
 				local piece = make("Frame", {
 					BackgroundColor3 = col, BorderSizePixel = 0,
@@ -2748,6 +2756,11 @@ local function bindRemotes(folder)
 		if atSite() then settings._takeSawSite = true end
 		if prevLocation ~= nil and state.location ~= nil
 			and prevLocation ~= state.location then
+			-- SWEEP-B: teleporting (finish/leave/take) while LMB was
+			-- held kept spraying at the destination -- hub toast spam
+			-- or a stream already running on arrival. Fresh press.
+			if state._stopSpraying then state._stopSpraying() end
+			if atSite() and settings._hideNextJob then settings._hideNextJob() end
 			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
 			if atSite() then
 				local name = state.job and state.job.name
@@ -2765,7 +2778,7 @@ local function bindRemotes(folder)
 				closePanels()
 			else
 				V6.showLocationBanner("Back at the hub",
-					"Tap TAKE A JOB for work; SHOP for gear. Your progress is saved.",
+					"Tap TAKE A JOB for work; SHOP for gear.",
 					COL.cyan)
 				closePanels()
 			end
@@ -3259,7 +3272,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the reticle at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; the FOAM slot beside them unlocks with the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. Wall spigots are always ON (green wheel) -- just stand beside one. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
@@ -3337,6 +3350,7 @@ local function refreshTutorial()
 			.. (state._bonusLine(state.job) and (", " .. state._bonusLine(state.job) .. " (Extras 80% clean = +15% pay)") or "")
 			.. "; 100% = full pay."
 	end
+	tutBody = tutBody:gsub("Hold E", "Hold " .. (settings.promptKey or "E")):gsub("hold E", "hold " .. (settings.promptKey or "E"))
 	tutText.Text = tutBody
 	-- Size the card to the text: 14px font wraps at ~7.3px/char
 	-- (conservative), 18px/line, + title + Next row. Landscape
@@ -3360,13 +3374,13 @@ local function refreshTutorial()
 	-- stays in tutText for anyone re-enabling the card).
 	local SHORT = {
 		"Tutorial 1/6 · buys where you stand",
-		"Tutorial 2/6 · hold SPRAY on dirt",
+		"Tutorial 2/6 · hold LMB / SPRAY on dirt",
 		"Tutorial 3/6 · hold E · refill at truck",
 		"Tutorial 4/6 · tank refills by truck",
 		"Tutorial 5/6 · hub return saves progress",
 		"Tutorial 6/6 · BONUS = extra pay",
 	}
-	state._tutLine = SHORT[tutorialStep]
+	state._tutLine = (SHORT[tutorialStep] or ""):gsub("hold E", "hold " .. (settings.promptKey or "E"))
 	state._tutActive = true
 	tutNext.Visible, tutClose.Visible = true, true
 	if state._syncObjectiveSub then state._syncObjectiveSub() end
@@ -3429,7 +3443,10 @@ end
 -- Hotbar wand slot tap: equip from backpack / unequip to backpack.
 function state._toggleWand()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape).")
+		return
+	end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
@@ -3438,7 +3455,8 @@ function state._toggleWand()
 		pcall(function() hum:UnequipTools() end)
 	else
 		local tool = wandInBackpack()
-		if tool then pcall(function() hum:EquipTool(tool) end) end
+		if tool then pcall(function() hum:EquipTool(tool) end)
+		else showToast("No wand in your backpack -- spraying still works; it returns on respawn.") end
 	end
 	if refreshHUD then refreshHUD() end
 end
@@ -3746,7 +3764,9 @@ function refreshHUD()
 			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
 				if milestonePrevPct < mark and pct >= mark then
 					settings.R3.play("success", "milestone")
-					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "") .. "  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
+					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "")
+						.. ((tonumber(job.pct) or 0) >= finishPctOf(job)
+							and ("  pay now ~" .. fmt(job.estPay or 0) .. " coins") or ""), COL.gold)
 					if mark >= 90 then -- WAVE2 milestone celebration tuning
 						settings.R3.confetti(popupHolder, function(holder, col, i)
 							local piece = make("Frame", {
@@ -3818,10 +3838,28 @@ function refreshHUD()
 		-- pay = the 100% figure. Show both so quitting early on a
 		-- long property is an informed call, not a guess.
 		local payStr
-		if tonumber(job.estPay) ~= nil and pct < 100 then
-			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100%: " .. fmt(job.pay or 0) .. " coins"
+		-- SWEEP-B pay/% honesty: headline pay is BASE pay. At 100%
+		-- the tip (x1.25) and any earned Extras bonus (x1.15) pay
+		-- on top, so "100%: <base>" understated full pay by ~25%.
+		-- Below the finish gate there is no "pay now" -- name the
+		-- gate figure instead. estPay (server) includes first-job /
+		-- contract / weekly bonuses; say so when they are in it.
+		local bonusDoneCard = type(job.bonus) == "table" and job.bonus.done == true
+		local fullPay = math.floor((tonumber(job.pay) or 0) * 1.25
+			* (bonusDoneCard and 1.15 or 1) + 0.5)
+		local bonusCoins = type(job.estPayBreakdown) == "table"
+			and tonumber(job.estPayBreakdown.bonusCoins) or 0
+		if pct >= 100 then
+			payStr = "Pay at 100% ~" .. fmt(tonumber(job.estPay) or fullPay)
+				.. " coins (tip included)"
+		elseif pct >= finishPct and tonumber(job.estPay) ~= nil then
+			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100% ~" .. fmt(fullPay)
+				.. " coins" .. (bonusCoins > 0
+					and (" (pay-now incl. +" .. fmt(bonusCoins) .. " bonuses)") or "")
 		else
-			payStr = "Pay at 100%: " .. fmt(job.pay or 0) .. " coins"
+			payStr = "Pay at " .. finishPct .. "% ~"
+				.. fmt(math.floor((tonumber(job.pay) or 0) * finishPct / 100 + 0.5))
+				.. "  ·  100% ~" .. fmt(fullPay) .. " coins (tip incl.)"
 		end
 		jobDetail.Text = payStr .. (dirtStr ~= "" and ("\n" .. dirtStr) or "")
 		if state._finishTick then
@@ -3954,7 +3992,7 @@ function refreshHUD()
 			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
 			state._wandBtn.Text = "Pressure\nWand"
 			if wandSlot then
-				wandSlot.sub.Text = "NOT IN HAND"
+				wandSlot.sub.Text = "MISSING"
 				wandSlot.sub.TextColor3 = Color3.fromRGB(205, 224, 240)
 				wandSlot.check.Visible = false
 				if wandSlot.stroke then
@@ -4004,6 +4042,22 @@ function refreshHUD()
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
 		objective.Text = "Job done -- Return to hub (button, right)"
+	elseif not job and (function()
+		for _, j in ipairs(state.jobs or {}) do
+			if (savedPctOf(j) or 0) > 0 then return j end
+		end
+		return nil
+	end)() then
+		-- SWEEP-B: a saved site outranks the cheapest upgrade --
+		-- rejoining/returning players were pointed at SHOP while
+		-- their 60% house waited in TAKE A JOB (toast only, 2s).
+		local savedRow = nil
+		for _, j in ipairs(state.jobs or {}) do
+			if (savedPctOf(j) or 0) > 0 then savedRow = j break end
+		end
+		objective.Text = string.format("Resume %s at %.1f%% -- TAKE A JOB, then RESUME SITE",
+			tostring(savedRow.name or "your saved job"):gsub(" %- .*$", ""),
+			savedPctOf(savedRow) or 0)
 	elseif not job then
 		-- Goal-directed hub objective (round 2 first-5 audit): a new
 		-- player needs ONE next step, not a menu description.
@@ -4025,7 +4079,7 @@ function refreshHUD()
 			end
 		end
 		if not cheapest and priceOf("fund") then
-			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
+			cheapest, cheapestName = priceOf("fund"), "Crew Fund"
 		end
 		local fsObj = state._firstStep and state._firstStep() or nil
 		if fsObj then
@@ -4046,12 +4100,16 @@ function refreshHUD()
 		-- CREW2: tank-empty used to outrank finish-ready/100% here
 		-- (WorkerE card already guarded this; the pill did not), and
 		-- hydrant/truck refill is proximity, not a prompt.
-		objective.Text = "Tank empty -- stand by a hydrant, truck, or wall spigot"
+		objective.Text = "Tank empty -- follow the trail to the parked truck (or stand by a hydrant / wall spigot)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
 		objective.Text = "100% clean! Hit FINISH JOB for full pay"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
+		-- SWEEP-B: at 85%+ the finish option vanished from the
+		-- objective (only "hunt"), so FINISH read as not-ready.
 		objective.Text = "Hunt the last dirt -- weakest zone: "
 			.. string.format("%s %.1f%%", worstZone, worstPct)
+			.. ((tonumber(job.pct) or 0) >= finishPctOf(job)
+				and "; or FINISH now, spray to 100% for full pay" or "")
 	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
 		objective.Text = state._finishLine(job) .. string.format(" -- you are at %.1f%%; FINISH, or spray to 100%% for full pay", tonumber(job.pct) or 0)
 	else
@@ -4253,10 +4311,13 @@ function rebuildJobs()
 	-- used to contradict every other surface).
 	do
 		local fsJobs = state._firstStep and state._firstStep() or nil
-		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
+		jobsHint.Text = (state.job and atSite())
+			and ("You're on " .. tostring(state.job.name or "a job"):gsub(" %- .*$", "")
+				.. " -- FINISH it or RETURN TO HUB before taking another job.")
+			or (fsJobs and (fsJobs.line:gsub("\n", " -- ")
 			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below."
 				or fsJobs.phase == "job" and ". Pick a QUICK job below." or "."))
-			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
+			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress.")
 	end
 	-- signature rebuilds (cooldown bucket, saved %) destroyed the
 	-- rows and snapped a scrolled-to-BIG list back to the top
@@ -4299,6 +4360,13 @@ function rebuildJobs()
 		end)
 	end
 
+	-- SWEEP-B: which row (if any) holds the one saved slot, so
+	-- every OTHER row can warn before replacing it (the server
+	-- warning only fired after teleporting to the new site).
+	local savedSlotRow = nil
+	for _, j in ipairs(state.jobs or {}) do
+		if (savedPctOf(j) or 0) > 0 then savedSlotRow = j break end
+	end
 	local order = 0
 	local startHereShown = false
 	for _, section in ipairs(sections) do
@@ -4372,7 +4440,8 @@ function rebuildJobs()
 				row.LayoutOrder = order
 				row.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)
 					or ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)
-				local startHere = quick and not locked and not startHereShown
+				local startHere = quick and not locked and not taken and not cooling
+					and not active and not startHereShown
 					and (tonumber(state.jobsDone) or 0) == 0
 				if startHere then startHereShown = true end
 				local title = label(row, (startHere and "START HERE: " or "")
@@ -4388,7 +4457,7 @@ function rebuildJobs()
 				end
 				local estStr = fmtMinutes(job.estMinutes)
 				if estStr then table.insert(scaleBits, estStr) end
-				table.insert(scaleBits, fmt(job.pay or 0) .. " coins")
+				table.insert(scaleBits, fmt(job.pay or 0) .. " base coins")
 				local sub = label(row, table.concat(scaleBits, "   ·   "),
 					UDim2.fromOffset(356, 26), UDim2.fromOffset(14, 34), 14,
 					locked and COL.grey or section.accent)
@@ -4401,7 +4470,9 @@ function rebuildJobs()
 				end
 				local mins, pay = tonumber(job.estMinutes), tonumber(job.pay)
 				if mins and mins > 0 and pay and pay > 0 then
-					table.insert(gateBits, "~" .. fmt(pay / mins) .. " coins/min")
+					-- coins/min at the FINISH gate, not headline/est:
+					-- finishing at 80% pays 80% of base.
+					table.insert(gateBits, "~" .. fmt(pay * finishPctOf(job) / 100 / mins) .. " coins/min at finish")
 				end
 				table.insert(gateBits, "finish " .. finishPctOf(job) .. "%")
 				if tonumber(job.bonusAtPct) then
@@ -4413,6 +4484,12 @@ function rebuildJobs()
 					table.insert(gateBits, atSite() and "on site" or "active")
 				elseif taken then
 					table.insert(gateBits, "taken")
+				elseif savedSlotRow and tostring(savedSlotRow.id) ~= tostring(job.id)
+					and not active then
+					table.insert(gateBits, string.format(
+						"cleaning this replaces saved %.1f%% on %s",
+						savedPctOf(savedSlotRow) or 0,
+						tostring(savedSlotRow.name or "saved job"):gsub(" %- .*$", "")))
 				elseif cooling then
 					table.insert(gateBits, cooldown >= 60
 						and ("ready ~" .. math.ceil(cooldown / 60) .. " min")
@@ -4448,6 +4525,14 @@ function rebuildJobs()
 					-- all had guards, this row did not.
 					if not locked and not taken and not cooling
 						and os.clock() - (settings._takeAt or -9) < 2 then
+						showToast("One sec -- your last tap is already loading.")
+						return
+					end
+					if state.job and atSite() and not active then
+						-- SWEEP-B: this row read GO TO JOB SITE but the
+						-- server sent you back to your CURRENT site entry
+						-- (roof/backyard position lost). Refuse here.
+						showToast("Finish this job or RETURN TO HUB first -- one site at a time. Progress saves.")
 						return
 					end
 					if locked then
@@ -4586,7 +4671,22 @@ function rebuildShop()
 		-- (was "FIRST BUY ... from the hydrant" forever, even at
 		-- tier 2; reach is measured from you, ring shows it)
 		local effectText = item.effect
-		if item.id == "hose" then
+		if item.id == "pressure" then
+			-- SWEEP-B: hose row named its numbers; pressure/tank
+			-- rows were vibes ("cleans faster"). Same principle.
+			local mults = { [0] = 100, 112, 124, 136, 152 }
+			local curM = mults[tier or 0] or 100
+			local nxtM = mults[(tier or 0) + 1]
+			effectText = nxtM and ("Spray power " .. curM .. "% -> " .. nxtM
+				.. "% on every nozzle.") or ("Max spray power: " .. curM .. "%.")
+		elseif item.id == "tank" then
+			local caps = { [0] = 100, 160, 240, 360, 520 }
+			local curC = caps[tier or 0] or 100
+			local nxtC = caps[(tier or 0) + 1]
+			effectText = nxtC and ("Tank " .. curC .. " -> " .. nxtC
+				.. " water (refills free at truck/hydrant/spigot).")
+				or ("Max tank: " .. curC .. " water.")
+		elseif item.id == "hose" then
 			local ranges = { [0] = 28, 38, 50, 65 }
 			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
 			local nxt = ranges[(tier or 0) + 1]
@@ -4636,8 +4736,8 @@ function rebuildShop()
 				showToast("Already at max tier.")
 			elseif price == nil then
 				showToast("Shop prices still connecting -- try again in a sec.")
-			elseif atSite() then
-				showToast("Shop is back at the hub -- Return to hub to buy.")
+			elseif atSite() or state.job then
+				showToast("Shop is back at the hub -- finish or Return to hub to buy. Progress saves.")
 			elseif not nearShop then
 				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
 			elseif (state.coins or 0) < price then
@@ -4647,7 +4747,10 @@ function rebuildShop()
 				-- fired BuyUpgrade twice before the StateUpdate
 				-- rebuilt the row -- two tiers bought, one meant.
 				settings._buyAt = settings._buyAt or {}
-				if os.clock() - (settings._buyAt[itemId] or -9) < 1.2 then return end
+				if os.clock() - (settings._buyAt[itemId] or -9) < 1.2 then
+					showToast("One sec -- that buy is still going through.")
+					return
+				end
 				settings._buyAt[itemId] = os.clock()
 				-- Server checks shop proximity; its Toast explains a refusal.
 				fire("BuyUpgrade", itemId)
@@ -4830,6 +4933,7 @@ local settingsNote = label(settingsList,
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
 	settings.R3._settingsNote = settingsNote -- UI14: applyA11y resizes it
+settings.R3._settingsNoteBase = settingsNote.Text
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -4861,6 +4965,14 @@ do
 	nextBtn.Visible = false
 	local pickId, showToken = nil, 0
 	local function pickNext(prevJobId)
+		-- SWEEP-B: a saved site is the next job. Picking a fresh
+		-- QUICK here would replace the saved slot once cleaning
+		-- starts -- the one-tap button must never do that silently.
+		for _, j in ipairs(state.jobs or {}) do
+			local locked = j.locked == true
+				or ((tonumber(j.level) or 1) > (tonumber(state.level) or 1))
+			if not locked and (savedPctOf(j) or 0) > 0 then return j, true end
+		end
 		local best, bestScore = nil, -1
 		for _, j in ipairs(state.jobs or {}) do
 			local locked = j.locked == true
@@ -4869,31 +4981,53 @@ do
 			if tierOf(j) == "quick" and not locked and not cooling
 				and j.taken ~= true then
 				local mins = math.max(tonumber(j.estMinutes) or 6, 1)
-				local score = (tonumber(j.pay) or 0) / mins
+				-- rank by pay at the finish gate, like the rows
+				local score = (tonumber(j.pay) or 0) * finishPctOf(j) / 100 / mins
 				if tostring(j.id) == tostring(prevJobId) then
 					score *= 0.55 -- variety: prefer a fresh site
 				end
 				if score > bestScore then best, bestScore = j, score end
 			end
 		end
-		return best
+		return best, false
+	end
+	function settings._hideNextJob()
+		showToken += 1
+		nextBtn.Visible = false
 	end
 	function settings._showNextJob(prevJobId)
-		local j = pickNext(prevJobId)
+		if state.job or atSite() then nextBtn.Visible = false return end
+		local j, isResume = pickNext(prevJobId)
 		if not j then nextBtn.Visible = false return end
 		pickId = j.id
 		showToken += 1
 		local token = showToken
-		nextBtn.Text = "NEXT JOB: " .. tostring(j.name or "Quick job"):gsub(" %- .*$", "")
-			.. "  ·  " .. fmt(j.pay or 0) .. " coins"
+		if isResume then
+			nextBtn.Text = string.format("RESUME: %s  ·  %.1f%% saved",
+				tostring(j.name or "Saved job"):gsub(" %- .*$", ""),
+				savedPctOf(j) or 0)
+		else
+			nextBtn.Text = "NEXT JOB: " .. tostring(j.name or "Quick job"):gsub(" %- .*$", "")
+				.. "  ·  ~" .. fmt(math.floor((tonumber(j.pay) or 0)
+					* finishPctOf(j) / 100 + 0.5)) .. " coins at finish"
+		end
 		nextBtn.Visible = true
-		task.delay(15, function()
+		task.delay(20, function()
 			if token == showToken then nextBtn.Visible = false end
 		end)
 	end
 	connect(nextBtn, "MouseButton1Click", function()
-		if not pickId or state.job then nextBtn.Visible = false return end
-		if os.clock() - (settings._takeAt or -9) < 2 then return end
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then
+			nextBtn.Visible = false
+			showToast("Close the open panel first (X or Escape).")
+			return
+		end
+		if not pickId or state.job or atSite() then nextBtn.Visible = false return end
+		if os.clock() - (settings._takeAt or -9) < 2 then
+			showToast("One sec -- your last tap is already loading.")
+			return
+		end
 		settings._takeAt = os.clock()
 		nextBtn.Visible = false
 		showToast("Building your site...")
@@ -4906,7 +5040,10 @@ connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPan
 connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
 connect(state._prestigeBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape).")
+		return
+	end
 	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
 	-- UI13: 5s window (3s lapsed while reading the toast on phone).
 	if os.clock() - (settings._prestigeArmAt or -9) > 5 then
@@ -4979,7 +5116,10 @@ connect(settingsClose, "MouseButton1Click", closePanels)
 local finishCooldownUntil = 0
 connect(finishBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape), then FINISH.")
+		return
+	end
 	local job = state.job
 	if not job then
 		showToast("No active job -- tap TAKE A JOB (top right).")
@@ -4992,7 +5132,10 @@ connect(finishBtn, "MouseButton1Click", function()
 			.. string.format(" (now %.1f%%).", pct))
 		return
 	end
-	if os.clock() < finishCooldownUntil then return end
+	if os.clock() < finishCooldownUntil then
+		showToast("Finishing -- one sec.")
+		return
+	end
 	finishCooldownUntil = os.clock() + 2
 	fire("FinishJob")
 end)
@@ -5002,12 +5145,18 @@ end)
 local leaveCooldownUntil = 0
 local function requestLeave()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape), then Return to hub.")
+		return
+	end
 	if atHub() then
 		showToast("You are already at the hub.")
 		return
 	end
-	if os.clock() < leaveCooldownUntil then return end
+	if os.clock() < leaveCooldownUntil then
+		showToast("Heading back -- one sec.")
+		return
+	end
 	leaveCooldownUntil = os.clock() + 2
 	if fire("LeaveJob") then
 		closePanels()
@@ -5020,7 +5169,10 @@ connect(leaveBtn, "MouseButton1Click", requestLeave)
 for _, def in ipairs(NOZZLES) do
 	connect(nozzleButtons[def.id], "MouseButton1Click", function()
 		if openPanel or state._workerEOpen
-			or (state._coopUI and state._coopUI.open) then return end
+			or (state._coopUI and state._coopUI.open) then
+			showToast("Close the open panel first (X or Escape).")
+			return
+		end
 		if nozzleOwned(def) then
 			fire("SetNozzle", def.id)
 			state.nozzle = def.id -- optimistic; StateUpdate confirms
@@ -5032,7 +5184,10 @@ for _, def in ipairs(NOZZLES) do
 end
 connect(foamBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape).")
+		return
+	end
 	if state.owned and state.owned.foam then
 		fire("ToggleFoam")
 	else
@@ -6297,7 +6452,17 @@ do
 		-- is no physical board to walk to. minDist 7 on site (the
 		-- next dirty surface is often <16 studs away).
 		if settings.TRAIL then
-			if atSite() then
+			if atSite() and state.job and (tonumber(state.tank) or 0) <= 0
+				and (tonumber(state.tankMax) or 0) > 0
+				and (tonumber(state.job.pct) or 0) < finishPctOf(state.job)
+				and type(state.truck) == "table" and tonumber(state.truck.x) then
+				-- SWEEP-B: empty tank, the trail still pointed at dirt
+				-- while the objective said refill. Trail = next action:
+				-- the parked truck (free refill) until water moves.
+				settings.TRAIL.target = { state.truck.x, state.truck.z, 2 }
+				state._washTargetName = nil
+				settings.TRAIL.minDist = 10
+			elseif atSite() then
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
 				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
@@ -6675,6 +6840,7 @@ do
 end
 
 connect(player, "CharacterAdded", function(char)
+	if state._stopSpraying then state._stopSpraying() end -- SWEEP-B: no held spray across respawn
 	pcall(function()
 		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	end)
@@ -7963,7 +8129,7 @@ settings.R8.btn.LayoutOrder = 7
 settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
 		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
-		.. "The hall east of the rank plaza lights your earned lamps (hold E inside).",
+		.. "The hall east of the rank plaza lights your earned lamps (hold " .. (settings.promptKey or "E") .. " inside).",
 		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 	settings.R8.hint.TextYAlignment = Enum.TextYAlignment.Top
 	function settings.R8.openTrophies()
@@ -8122,6 +8288,13 @@ settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 		-- UI14: the settings help note is fixed-height in a scroll
 		-- list; at 145% text it needs ~scale^2 the height (fewer
 		-- chars/line AND taller lines) or the last rows clip.
+		if settings.R3._settingsNote and settings.R3._settingsNoteBase then
+			-- SWEEP-B: help copy said Hold E even after remapping
+			-- the prompt key to F/Q/R. Rewrite from the base text.
+			local pk = settings.promptKey or "E"
+			settings.R3._settingsNote.Text = settings.R3._settingsNoteBase
+				:gsub("Hold E", "Hold " .. pk):gsub("E / tap", pk .. " / tap")
+		end
 		if settings.R3._settingsNote then
 			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
 				math.floor(470 * scale * scale + 0.5))
@@ -9340,21 +9513,21 @@ settings.TRAIL.start()
 			afford = coins >= def.cost,
 			-- one line at 13px in the 310px row slot (hire cost
 			-- lives on the HIRE button label now)
-			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +$" .. netNow .. "/min"
+			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +" .. netNow .. " coins/min"
 					.. (role == def.best and " (best role)" or " (best " .. def.best .. ")"))
 				or ("Candidate  \u{2022}  best " .. def.best
-					.. "  \u{2022}  +$" .. (def.netBest or 0) .. "/min net")),
-			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
+					.. "  \u{2022}  +" .. (def.netBest or 0) .. " coins/min net")),
+			mini = string.format("SPD%d SKL%d STA%d %d coins/m", def.speed, def.skill, def.stamina, def.wage),
 			stars = def.stars,
 			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
 				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
 			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
-					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
+			actionLabel = isHired and "FIRE" or ("HIRE\n" .. fmtN(def.cost) .. " coins"),
+			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site, capped at the job pay per job. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire " .. fmtN(def.cost) .. " coins, then they spray dirt beside you on site, net +" .. (def.netBest or 0) .. " coins/min on " .. def.best .. " after wages."
+					.. (coins < def.cost and (" Need " .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
 	local function crewRows()
 		local rows = {}
@@ -9405,34 +9578,34 @@ settings.TRAIL.start()
 		local xp = state and tonumber(state.xp) or 0
 		local xpNext = state and tonumber(state.xpNext) or 100
 		rows[1] = { name = CFG.careerName, seed = 6,
-			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  $" ..
-				fmtN(state and state.coins or 0),
+			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  " ..
+				fmtN(state and state.coins or 0) .. " coins",
 			stars = clamp(1 + math.floor(lvl / 3), 1, 5),
 			bars = { { "XP", clamp(xp / math.max(xpNext, 1), 0.03, 1) },
 				{ "Level", clamp(lvl / 20, 0.08, 1) },
 				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
 			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
-			action = "TRACK", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
+			action = "JOBS \u{25B8}", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
 		-- contracts live in CAREER (daily + weekly), not a jobs tab
 		if state and type(state.contract) == "table" and state.contract.text then
 			local c = state.contract
 			rows[#rows + 1] = { name = "Daily contract", seed = 21,
-				sub = tostring(c.text) .. "  •  reward $" .. fmtN(c.reward or 0)
+				sub = tostring(c.text) .. "  •  reward " .. fmtN(c.reward or 0) .. " coins"
 					.. (c.done and "  •  DONE today" or ""),
 				stars = 3, bars = { { "Today", c.done and 1 or 0.15 } },
 				match = c.done and 100 or 0, matchLabel = c.done and "Complete" or "In progress",
-				action = "TRACK", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
+				action = "JOBS \u{25B8}", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
 		end
 		if state and type(state.weekly) == "table" and state.weekly.text then
 			local wk = state.weekly
 			local goal = math.max(tonumber(wk.goal) or 1, 1)
 			rows[#rows + 1] = { name = "Weekly contract", seed = 33,
 				sub = tostring(wk.text) .. "  •  " .. tostring(wk.prog or 0) .. "/" .. tostring(goal)
-					.. "  •  reward $" .. fmtN(wk.reward or 0) .. (wk.done and "  •  DONE" or ""),
+					.. "  •  reward " .. fmtN(wk.reward or 0) .. " coins" .. (wk.done and "  •  DONE" or ""),
 				stars = 4, bars = { { "Week", clamp((tonumber(wk.prog) or 0) / goal, 0.03, 1) } },
 				match = clamp(math.floor(100 * (tonumber(wk.prog) or 0) / goal), 0, 100),
 				matchLabel = "Weekly progress",
-				action = "TRACK", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
+				action = "JOBS \u{25B8}", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
 		end
 		return rows
 	end
@@ -9451,6 +9624,7 @@ settings.TRAIL.start()
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
 		state._workerEOpen = which ~= nil
+		if which ~= nil and settings._hideNextJob then settings._hideNextJob() end
 		if which ~= nil then
 			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
 			-- SET/TROPHIES under us) and never keep spraying
@@ -9549,7 +9723,10 @@ settings.TRAIL.start()
 			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role.", true); return end
 			-- UI16: a double-tap cycled two roles and fired twice,
 			-- skipping the role the player meant to land on.
-			if os.clock() - (workerActionAt["assign:" .. tostring(row.workerId)] or -9) < 0.4 then return end
+			if os.clock() - (workerActionAt["assign:" .. tostring(row.workerId)] or -9) < 0.4 then
+				showToast("One sec -- that role change is still going through.", true)
+				return
+			end
 			workerActionAt["assign:" .. tostring(row.workerId)] = os.clock()
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
@@ -9604,27 +9781,33 @@ settings.TRAIL.start()
 			-- server and waited for its refusal; the client already
 			-- knows the shortfall -- say it here, fire nothing.
 			if not row.hired and row.afford == false then
-				showToast("Hiring " .. row.name .. " costs $" .. fmtN(row.cost or 0)
-					.. " -- need $" .. fmtN(math.max(0, (row.cost or 0)
+				showToast("Hiring " .. row.name .. " costs " .. fmtN(row.cost or 0) .. " coins"
+					.. " -- need " .. fmtN(math.max(0, (row.cost or 0)
 						- (state and tonumber(state.coins) or 0))) .. " more.", true)
 				return
 			end
 			fireArm.id = nil
 			fireFuse.Visible = false
-			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
+			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then
+				showToast("One sec -- that crew change is still going through.", true)
+				return
+			end
 			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
 			if not ev then showToast("Crew panel is still connecting - try again in a sec.", true); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
-				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
+				or ("Hiring " .. row.name .. " for " .. fmtN(row.cost or 0) .. " coins" .. "\u{2026}")
 			return
 		end
-		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
-		-- UI15: from the list row the panel stays open, so a plain
-		-- toast deferred unseen behind it (card path closes first).
-		showToast("Tracking: " .. row.name .. " (objective card, top right)", true)
+		-- SWEEP-B: TRACK wrote to the retired (hidden) WorkerE
+		-- objective card and promised green arrows that never
+		-- came -- a dead button. It now opens the one job list.
+		trackedName = nil
+		showOnly(nil)
+		if rebuildJobs then rebuildJobs() end
+		if showPanel and jobsPanel then showPanel(jobsPanel) end
+		showToast("Pick a job -- QUICK up top, BIG below. Leaving saves progress.", true)
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -9818,6 +10001,7 @@ settings.TRAIL.start()
 	railBtns["MAP"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
 		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
+		showToast(mapUserOn and "Minimap ON (left rail)." or "Minimap OFF -- tap MAP to show it again.", true)
 		mapCard.Visible = mapUserOn -- UI16
 		railBtns["MAP"].BackgroundColor3 = mapUserOn
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
@@ -9826,6 +10010,8 @@ settings.TRAIL.start()
 		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
+		showToast(trailOn and "Trail arrows ON -- they point to the nearest dirt on a job site (to the truck when your tank is empty)."
+			or "Trail arrows OFF -- tap TRAIL to bring them back.", true)
 		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
 	end)
 
@@ -10028,7 +10214,7 @@ settings.TRAIL.start()
 		-- (processed flag alone is not guaranteed for TextBoxes)
 		local okFocus, focused = pcall(function() return search:IsFocused() end)
 		if okFocus and focused then return end
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = os.clock() end
 		if state.truck and state.truck.driving then return end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
@@ -10038,7 +10224,7 @@ settings.TRAIL.start()
 		end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
+		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = nil end
 	end) end
 
 	local tickN = 0
@@ -10177,7 +10363,12 @@ settings.TRAIL.start()
 		nearNpc = nil
 		if hrp then
 			for _, lm in ipairs(landmarks) do
-				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
+				-- SWEEP-B: Homeowner counted as "near Wanda": on a job
+			-- site the chip said Talk to Wanda and hold-E opened her
+			-- dialogue over the homeowner prompt. Wanda is hub-only;
+			-- the homeowner keeps their own server Talk prompt.
+			if lm.name == "Shopkeeper" and not atSite()
+				and (lm.pos - hrp.Position).Magnitude < 16 then
 					nearNpc = lm.name
 					break
 				end
@@ -10207,7 +10398,7 @@ settings.TRAIL.start()
 			if state._stackLayout then state._stackLayout() end
 		end
 		if nearNpc then
-			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			chipText.Text = "Hold " .. (settings.promptKey or "E") .. " — Talk to " .. CFG.npcShort
 			if eHeldAt and os.clock() - eHeldAt > 0.4
 				and not state._mainPanelOpen and not hidden.Visible
 				and not (state._coopUI and state._coopUI.open) then

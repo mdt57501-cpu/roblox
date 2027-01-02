@@ -1,4 +1,5 @@
-
+hue.rim
+		keyBadge(b, def.key)
 		local SIL = Color3.fromRGB(168, 192, 214)
 		if def.id == "fan" then
 			art(slot, fr(b, 31, 12, 9, 9, COL.foam), COL.gold, Color3.fromRGB(190, 175, 140))
@@ -535,6 +536,7 @@ local function showPanel(p)
 		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
 		return
 	end
+	if settings._hideNextJob then settings._hideNextJob() end -- never float over a modal
 	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
 	-- hold-E while LMB held) kept spraying behind the modal --
 	-- tank drained and dirt cleaned unseen. WorkerE already
@@ -843,12 +845,19 @@ local function bindRemotes(folder)
 		elseif (state.coins or 0) > (prevCoins or 0) then
 			coinPopup((state.coins or 0) - (prevCoins or 0))
 		end
-		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
+		-- SWEEP-B: finish payoff keys off the server's explicit
+		-- lastFinish stamp, not "job cleared + coins rose" -- a
+		-- crew-wage minute landing with a LEAVE used to fire the
+		-- JOB DONE banner, and a finish whose net coin delta was
+		-- masked never showed NEXT JOB at all.
+		local lf = type(incoming.lastFinish) == "table" and incoming.lastFinish or nil
+		local lfKey = lf and (tostring(lf.jobId) .. ":" .. tostring(lf.at)) or nil
+		if lf and lfKey ~= settings._lastFinishKey then
+			settings._lastFinishKey = lfKey
 			settings.R3.play("success", "complete")
-			-- crew4 finish payoff: pay banner + one-tap NEXT JOB
-			-- (was confetti + a toast, then hunt TAKE A JOB again).
-			local gained = (state.coins or 0) - (prevCoins or 0)
-			completeBanner.Text = "JOB DONE!  +" .. fmt(gained) .. " coins"
+			local gained = tonumber(lf.pay) or 0
+			completeBanner.Text = gained > 0
+				and ("JOB DONE!  +" .. fmt(gained) .. " coins") or "JOB DONE!"
 			completeBanner.TextTransparency = 0
 			completeBanner.Visible = true
 			settings._finishBannerUntil = os.clock() + 3.2
@@ -859,7 +868,7 @@ local function bindRemotes(folder)
 				completeBanner.Visible = false
 				completeBanner.Text = "JOB 100% CLEAN!"
 			end)
-			if settings._showNextJob then settings._showNextJob(prevJobId) end
+			if settings._showNextJob then settings._showNextJob(lf.jobId or prevJobId) end
 			settings.R3.confetti(popupHolder, function(holder, col, i)
 				local piece = make("Frame", {
 					BackgroundColor3 = col, BorderSizePixel = 0,
@@ -885,6 +894,11 @@ local function bindRemotes(folder)
 		if atSite() then settings._takeSawSite = true end
 		if prevLocation ~= nil and state.location ~= nil
 			and prevLocation ~= state.location then
+			-- SWEEP-B: teleporting (finish/leave/take) while LMB was
+			-- held kept spraying at the destination -- hub toast spam
+			-- or a stream already running on arrival. Fresh press.
+			if state._stopSpraying then state._stopSpraying() end
+			if atSite() and settings._hideNextJob then settings._hideNextJob() end
 			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
 			if atSite() then
 				local name = state.job and state.job.name
@@ -902,7 +916,7 @@ local function bindRemotes(folder)
 				closePanels()
 			else
 				V6.showLocationBanner("Back at the hub",
-					"Tap TAKE A JOB for work; SHOP for gear. Your progress is saved.",
+					"Tap TAKE A JOB for work; SHOP for gear.",
 					COL.cyan)
 				closePanels()
 			end
@@ -1396,7 +1410,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the reticle at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; the FOAM slot beside them unlocks with the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. Wall spigots are always ON (green wheel) -- just stand beside one. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
@@ -1474,6 +1488,7 @@ local function refreshTutorial()
 			.. (state._bonusLine(state.job) and (", " .. state._bonusLine(state.job) .. " (Extras 80% clean = +15% pay)") or "")
 			.. "; 100% = full pay."
 	end
+	tutBody = tutBody:gsub("Hold E", "Hold " .. (settings.promptKey or "E")):gsub("hold E", "hold " .. (settings.promptKey or "E"))
 	tutText.Text = tutBody
 	-- Size the card to the text: 14px font wraps at ~7.3px/char
 	-- (conservative), 18px/line, + title + Next row. Landscape
@@ -1497,13 +1512,13 @@ local function refreshTutorial()
 	-- stays in tutText for anyone re-enabling the card).
 	local SHORT = {
 		"Tutorial 1/6 · buys where you stand",
-		"Tutorial 2/6 · hold SPRAY on dirt",
+		"Tutorial 2/6 · hold LMB / SPRAY on dirt",
 		"Tutorial 3/6 · hold E · refill at truck",
 		"Tutorial 4/6 · tank refills by truck",
 		"Tutorial 5/6 · hub return saves progress",
 		"Tutorial 6/6 · BONUS = extra pay",
 	}
-	state._tutLine = SHORT[tutorialStep]
+	state._tutLine = (SHORT[tutorialStep] or ""):gsub("hold E", "hold " .. (settings.promptKey or "E"))
 	state._tutActive = true
 	tutNext.Visible, tutClose.Visible = true, true
 	if state._syncObjectiveSub then state._syncObjectiveSub() end
@@ -1566,7 +1581,10 @@ end
 -- Hotbar wand slot tap: equip from backpack / unequip to backpack.
 function state._toggleWand()
 	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
+		or (state._coopUI and state._coopUI.open) then
+		showToast("Close the open panel first (X or Escape).")
+		return
+	end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
@@ -1575,7 +1593,8 @@ function state._toggleWand()
 		pcall(function() hum:UnequipTools() end)
 	else
 		local tool = wandInBackpack()
-		if tool then pcall(function() hum:EquipTool(tool) end) end
+		if tool then pcall(function() hum:EquipTool(tool) end)
+		else showToast("No wand in your backpack -- spraying still works; it returns on respawn.") end
 	end
 	if refreshHUD then refreshHUD() end
 end
@@ -1883,7 +1902,9 @@ function refreshHUD()
 			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
 				if milestonePrevPct < mark and pct >= mark then
 					settings.R3.play("success", "milestone")
-					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "") .. "  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
+					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "")
+						.. ((tonumber(job.pct) or 0) >= finishPctOf(job)
+							and ("  pay now ~" .. fmt(job.estPay or 0) .. " coins") or ""), COL.gold)
 					if mark >= 90 then -- WAVE2 milestone celebration tuning
 						settings.R3.confetti(popupHolder, function(holder, col, i)
 							local piece = make("Frame", {
@@ -1955,10 +1976,28 @@ function refreshHUD()
 		-- pay = the 100% figure. Show both so quitting early on a
 		-- long property is an informed call, not a guess.
 		local payStr
-		if tonumber(job.estPay) ~= nil and pct < 100 then
-			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100%: " .. fmt(job.pay or 0) .. " coins"
+		-- SWEEP-B pay/% honesty: headline pay is BASE pay. At 100%
+		-- the tip (x1.25) and any earned Extras bonus (x1.15) pay
+		-- on top, so "100%: <base>" understated full pay by ~25%.
+		-- Below the finish gate there is no "pay now" -- name the
+		-- gate figure instead. estPay (server) includes first-job /
+		-- contract / weekly bonuses; say so when they are in it.
+		local bonusDoneCard = type(job.bonus) == "table" and job.bonus.done == true
+		local fullPay = math.floor((tonumber(job.pay) or 0) * 1.25
+			* (bonusDoneCard and 1.15 or 1) + 0.5)
+		local bonusCoins = type(job.estPayBreakdown) == "table"
+			and tonumber(job.estPayBreakdown.bonusCoins) or 0
+		if pct >= 100 then
+			payStr = "Pay at 100% ~" .. fmt(tonumber(job.estPay) or fullPay)
+				.. " coins (tip included)"
+		elseif pct >= finishPct and tonumber(job.estPay) ~= nil then
+			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100% ~" .. fmt(fullPay)
+				.. " coins" .. (bonusCoins > 0
+					and (" (pay-now incl. +" .. fmt(bonusCoins) .. " bonuses)") or "")
 		else
-			payStr = "Pay at 100%: " .. fmt(job.pay or 0) .. " coins"
+			payStr = "Pay at " .. finishPct .. "% ~"
+				.. fmt(math.floor((tonumber(job.pay) or 0) * finishPct / 100 + 0.5))
+				.. "  ·  100% ~" .. fmt(fullPay) .. " coins (tip incl.)"
 		end
 		jobDetail.Text = payStr .. (dirtStr ~= "" and ("\n" .. dirtStr) or "")
 		if state._finishTick then
@@ -1986,46 +2025,4 @@ function refreshHUD()
 			or "AT THE HUB  ·  QUICK 5-8 min  ·  BIG 35-40 min"
 		jobTier.TextColor3 = COL.muted
 		jobPct.Text = "--%"
-		jobPct.TextColor3 = COL.muted
-		setBar(jobFill, 0)
-		if state._dirtSpecks then
-			for _, sp in ipairs(state._dirtSpecks) do sp.frame.Visible = true end
-		end
-		if state._foamEdge then state._foamEdge.Visible = false end
-		if state._finishTick then state._finishTick.Visible = false end
-		if state._finishFoam then state._finishFoam.Visible = false end
-		local contractLine = ""
-		if type(state.contract) == "table" and state.contract.text then
-			contractLine = "\n" .. tostring(state.contract.text)
-				.. (state.contract.done and " -- DONE today"
-					or (" (+" .. fmt(state.contract.reward or 0) .. ")"))
-		end
-		if type(state.weekly) == "table" and state.weekly.text and (tonumber(state.jobsDone) or 0) > 0 then -- round 7: weekly waits until after job 1
-			contractLine ..= "\n" .. tostring(state.weekly.text) .. " "
-				.. tostring(state.weekly.prog or 0) .. "/" .. tostring(state.weekly.goal or 0)
-				.. (state.weekly.done and " -- DONE this week"
-					or (" (+" .. fmt(state.weekly.reward or 0) .. ")"))
-		end
-		local fsCard = state._firstStep and state._firstStep() or nil
-		jobDetail.Text = atSite()
-			and "Head back to the hub for the\nshop and the next job."
-			or (fsCard and fsCard.line
-				or ("Quick jobs 5-8 min, big projects 35-40 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
-						.. (type(state.career) == "table" and state.career.nextRank
-							and ("\nRank: " .. tostring(state.career.rank) .. " -- "
-								.. tostring(state.career.jobsToNext) .. " rank point(s) to "
-								.. tostring(state.career.nextRank)) or "")))
-		finishBtn.BackgroundColor3 = COL.grey
-		finishBtn.Text = "FINISH JOB"
-	end
-	-- Size jobDetail to its lines (276px at 13px wraps ~40
-	-- chars/line, 16px/line) and re-lay the card extras under it;
-	-- then place the card top below the WorkerE objective card
-	-- (landscape: full 140+128=268 -> top 284; compact with a job
-	-- 140+76=216 -> top 232. Portrait objective at 276: 420/368),
-	-- centred-ish on tall screens, clamped inside the bottom edge.
-	do
-		-- UI11: chars/line + line height follow the a11y text scale
-		local dScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
-		local lines = 0
-		for seg in string.gmatch(
+		jobPct.TextColor3

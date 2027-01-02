@@ -82,7 +82,9 @@ end
 
 ---------------------------------------------------------------- INTERACTABLES
 -- ProximityPrompt helper. Server validates HRP distance <= 16 on trigger
--- (prompt itself shows at 11). Headless stub note: the mock runtime's
+-- (prompt itself shows at 9, line-of-sight OFF so gate/fence prompts
+-- stay reachable from both sides; engine shows one prompt per key).
+-- Headless stub note: the mock runtime's
 -- Instance proxy has no "Triggered" event, so the connect is guarded --
 -- prompts still build headless, handlers just never fire there.
 -- Controls standard (Bobby): core verb = Left Mouse hold; every
@@ -93,7 +95,12 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	local pr = Instance.new("ProximityPrompt")
 	pr.ActionText = actionText
 	pr.ObjectText = objectText
-	pr.HoldDuration = holdSeconds or 0.3
+	-- SWEEP-B: teleport prompts (climb/return) hold longer so a
+	-- stray tap while spraying/moving never moves you; the comment
+	-- above always claimed this, the default never did it.
+	local actLower = string.lower(actionText or "")
+	pr.HoldDuration = holdSeconds or ((string.find(actLower, "climb", 1, true)
+		or string.find(actLower, "return to hub", 1, true)) and 0.5 or 0.3)
 	pr.MaxActivationDistance = 9 -- declutter: prompts stop stacking through walls at range
 	pr.RequiresLineOfSight = false
 	pr.KeyboardKeyCode = Enum.KeyCode.E
@@ -190,8 +197,10 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
 		end
 		if toast then
+			local pd = playerData[player]
+			local pk = pd and pd.settings and pd.settings.promptKey or "E"
 			toast(player, moved and toastText
-				or "Moved back into place - hold E again to slide it aside.")
+				or ("Moved back into place - hold " .. pk .. " again to slide it aside."))
 		end
 	end)
 end
@@ -1741,13 +1750,4 @@ local function buildHouseInteriorV9(parent, spec)
 	box(m, bayX, 0.3, bayZ, 16.5, 0.6, 10.5, Color3.fromRGB(168, 168, 170), Enum.Material.Concrete, 0,
 		{ name = "GarageBayFloor", collide = true, shadow = true })
 	for i = 1, 3 do
-		box(m, bayX - 8.25 + i * 4.1, 0.63, bayZ, 0.22, 0.06, 10.5, C.concreteDark, Enum.Material.Concrete, 0,
-			{ query = false })
-	end
-	speckle(m, bayX, bayZ, 15, 9, 0.64, 30,
-		{ Color3.fromRGB(120, 118, 116), Color3.fromRGB(196, 196, 198) }, Enum.Material.Concrete, 5150, 0.3, 0.9)
-	-- oil stains on the bay floor (visual; dirt mask is the washable part)
-	for _, off in ipairs({ { -3.5, 1.5 }, { 2.8, -2.2 }, { 5.6, 2.6 } }) do
-		P(m, Vector3.new(0.08, 3.4, 2.6), CFrame.new(bayX + off[1], 0.65, bayZ + fz * off[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(38, 36, 40), Enum.Material.SmoothPlastic,
-			{ name = "OilStain", shap
+		box(m, bayX - 8.25 + i * 4.1, 0.63, bayZ, 0.22, 0.06, 10.5, C.concreteDark,

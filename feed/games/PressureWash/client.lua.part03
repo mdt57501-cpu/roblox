@@ -1,4 +1,192 @@
-aining-dirt
+askSurfaces) do
+		local delta = hitPos - rec.center
+		local planeDist = delta:Dot(rec.normal)
+		if math.abs(planeDist) < 2.2 then
+			local du = delta:Dot(rec.right)
+			local dv = delta:Dot(rec.upv)
+			if math.abs(du) < rec.def.w / 2 + radius
+				and math.abs(dv) < rec.def.h / 2 + radius then
+				if not rec.built then
+					table.insert(pendingStrokes,
+						{ hitPos = hitPos, nozzleId = nozzleId,
+							radius = radius, pressureMult = pressureMult })
+					return
+				end
+				local rates = ERASE_RATE[nozzleId] or ERASE_RATE.fan
+				local strength = {}
+				for i = 1, 4 do
+					local r = rates[i] * (pressureMult or 1)
+					if nozzleId == "surface" and rec.def.facing ~= "up" then
+						r *= 0.3
+					end
+					strength[i] = r
+				end
+				strokeSurface(rec, du, dv, radius, strength, foam)
+				WET.spawn(rec, du, dv, radius, foam)
+			end
+		end
+	end
+end
+
+-- Co-op stroke batch: identical quantized entries on every member.
+-- Validate hard (types/ranges/nozzle whitelist/seq monotonic) and cap
+-- the batch so a malformed payload can never hitch the client.
+function state._applyStrokeBatch(data)
+	local COOP_NOZZLES = { fan = true, jet = true, turbo = true, surface = true, foam = true }
+	if type(data) ~= "table" or type(data.strokes) ~= "table" then return end
+	local n = 0
+	for _, e in ipairs(data.strokes) do
+		n += 1
+		if n > 64 then break end
+		if type(e) == "table" and type(e[1]) == "number" and e[1] > state._lastCoopSeq
+			and type(e[2]) == "number" and type(e[3]) == "number" and type(e[4]) == "number"
+			and e[2] == e[2] and e[3] == e[3] and e[4] == e[4]
+			and math.abs(e[2]) < 9000 and math.abs(e[3]) < 200 and math.abs(e[4]) < 9000
+			and COOP_NOZZLES[e[5]]
+			and type(e[6]) == "number" and e[6] >= 0.2 and e[6] <= 4
+			and type(e[7]) == "number" and e[7] >= 0.5 and e[7] <= 2 then
+			state._lastCoopSeq = e[1]
+			applyStroke(Vector3.new(e[2], e[3], e[4]), e[5], e[6], e[7])
+		end
+	end
+end
+
+function onDirtInit(data)
+	if type(data) ~= "table" or type(data.surfaces) ~= "table" then return end
+	clearMasks()
+	local gen = maskGeneration
+	maskJobId = data.jobId
+	local seed = data.seed or 7000
+	-- pixel budget: ~1.6M px total (~6.4MB raw), px/stud from area
+	local totalArea = 0
+	for _, def in ipairs(data.surfaces) do totalArea += def.w * def.h end
+	local pxPerStud = math.clamp(math.sqrt(1600000 / math.max(totalArea, 1)), 7, 22)
+	local recs = {}
+	for i, def in ipairs(data.surfaces) do
+		local n, upv, right = surfaceBasis(def)
+		local rec = {
+			def = def, index = i,
+			center = Vector3.new(def.cx, def.cy, def.cz),
+			normal = n, upv = upv, right = right,
+			W = math.clamp(math.floor(def.w * pxPerStud + 0.5), 24, 768),
+			H = math.clamp(math.floor(def.h * pxPerStud + 0.5), 24, 768),
+			built = false,
+		}
+		recs[i] = rec
+		maskSurfaces[i] = rec
+	end
+	-- build nearest-to-entry first so dirt is there when you arrive;
+	-- yield between surfaces (generation is the expensive part)
+	local order = {}
+	for i in ipairs(recs) do order[i] = i end
+	local ex, ez = data.entryX or 0, data.entryZ or 0
+	table.sort(order, function(a, b)
+		local ca, cb = recs[a].center, recs[b].center
+		return (ca.X - ex) ^ 2 + (ca.Z - ez) ^ 2
+			< (cb.X - ex) ^ 2 + (cb.Z - ez) ^ 2
+	end)
+	task.spawn(function()
+		for _, i in ipairs(order) do
+			if gen ~= maskGeneration then return end
+			local rec = recs[i]
+			if maskMode == nil then
+				-- first surface decides: EditableImage or disc fallback
+				if buildImageSurface(rec, seed + i * 7) then
+					maskMode = "image"
+				else
+					maskMode = "discs"
+					buildDiscSurface(rec, seed + i * 7)
+					showToast("Dirt detail fallback on (image APIs off) - enable Mesh/Image APIs for crisp lines.")
+				end
+			elseif maskMode == "image" then
+				if not buildImageSurface(rec, seed + i * 7) then
+					-- budget exhausted mid-site: discs for the rest
+					buildDiscSurface(rec, seed + i * 7)
+				end
+			else
+				buildDiscSurface(rec, seed + i * 7)
+			end
+			task.wait()
+		end
+		if gen ~= maskGeneration then return end
+		-- resume: pre-erase discs at already-cleaned node positions.
+		-- Node u/v are spec coords; convert to du/dv per facing.
+		if type(data.cleaned) == "table" and #data.cleaned > 0 then
+			local full = { 1.2, 1.2, 1.2, 1.2 }
+			for _, c in ipairs(data.cleaned) do
+				local rec = recs[c[1]]
+				if rec and rec.built then
+					local du, dv = c[2], c[3]
+					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
+						dv = -c[3] -- upv is -Z, spec v is +Z
+					elseif rec.def.facing == "north" then
+						du = -c[2]
+					elseif rec.def.facing == "east" then
+						du = -c[2]
+					elseif rec.def.facing == "up" then
+						du = -rec.def.upZ * c[2] -- tilted roof right = -upZ*X
+					end
+					strokeSurface(rec, du, dv, 0.85, full, false)
+					strokeSurface(rec, du, dv, 0.85, full, false)
+				end
+			end
+		end
+		-- co-op checkpoint: partially-damaged nodes pre-erase scaled
+		-- by damage fraction (visual approximation; % is server-exact)
+		if type(data.damaged) == "table" then
+			for _, c in ipairs(data.damaged) do
+				local rec = recs[c[1]]
+				if rec and rec.built then
+					local du, dv = c[2], c[3]
+					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
+						dv = -c[3]
+					elseif rec.def.facing == "north" then
+						du = -c[2]
+					elseif rec.def.facing == "east" then
+						du = -c[2]
+					elseif rec.def.facing == "up" then
+						du = -rec.def.upZ * c[2]
+					end
+					local f = math.clamp((tonumber(c[4]) or 0) / 100, 0, 1) * 1.2
+					strokeSurface(rec, du, dv, 0.85, { f, f, f, f }, false)
+				end
+			end
+		end
+		-- co-op late-join: replay bounded stroke log since checkpoint,
+		-- then any live strokes queued during the build (seq deduped)
+		if type(data.coop) == "table" then
+			state._lastCoopSeq = tonumber(data.coop.snapshotSeq) or 0
+			if type(data.coop.log) == "table" then
+				-- replay in batch-sized slices (log can hold 600)
+				for start = 1, #data.coop.log, 64 do
+					local slice = {}
+					for i = start, math.min(#data.coop.log, start + 63) do
+						table.insert(slice, data.coop.log[i])
+					end
+					state._applyStrokeBatch({ strokes = slice })
+				end
+			end
+			if (tonumber(data.coop.seq) or 0) > state._lastCoopSeq then
+				state._lastCoopSeq = tonumber(data.coop.seq)
+			end
+		end
+		local queued = pendingStrokes
+		pendingStrokes = {}
+		for _, s in ipairs(queued) do
+			applyStroke(s.hitPos, s.nozzleId, s.radius, s.pressureMult)
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- Nearest unfinished wash target (on site only). The server sends
+-- checklist zones as {name,pct,left,total} with NO position, and
+-- DirtInit surfaces with NO zone name, so the trail/objective cannot
+-- aim at a named zone from state alone. What the client does know:
+-- every dirt surface's geometry and its remaining dirt (mask alpha
+-- vs the untouched baseline captured at build). So: prefer an
+-- explicit zone position if the server ever sends one (z.pos/z.x,z.z,
+-- pct < 95 = not checked off); otherwise aim at the remaining-dirt
 -- centroid of the nearest surface that is still >5% dirty (the
 -- checklist's 95% rule, mirrored visually). The checklist still
 -- gates: all zones >= 95 (or job 100%) = no target. NEVER job.pos:
@@ -203,7 +391,17 @@ do
 		-- is no physical board to walk to. minDist 7 on site (the
 		-- next dirty surface is often <16 studs away).
 		if settings.TRAIL then
-			if atSite() then
+			if atSite() and state.job and (tonumber(state.tank) or 0) <= 0
+				and (tonumber(state.tankMax) or 0) > 0
+				and (tonumber(state.job.pct) or 0) < finishPctOf(state.job)
+				and type(state.truck) == "table" and tonumber(state.truck.x) then
+				-- SWEEP-B: empty tank, the trail still pointed at dirt
+				-- while the objective said refill. Trail = next action:
+				-- the parked truck (free refill) until water moves.
+				settings.TRAIL.target = { state.truck.x, state.truck.z, 2 }
+				state._washTargetName = nil
+				settings.TRAIL.minDist = 10
+			elseif atSite() then
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
 				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
@@ -581,6 +779,7 @@ do
 end
 
 connect(player, "CharacterAdded", function(char)
+	if state._stopSpraying then state._stopSpraying() end -- SWEEP-B: no held spray across respawn
 	pcall(function()
 		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	end)
@@ -1869,7 +2068,7 @@ settings.R8.btn.LayoutOrder = 7
 settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
 		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
-		.. "The hall east of the rank plaza lights your earned lamps (hold E inside).",
+		.. "The hall east of the rank plaza lights your earned lamps (hold " .. (settings.promptKey or "E") .. " inside).",
 		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 	settings.R8.hint.TextYAlignment = Enum.TextYAlignment.Top
 	function settings.R8.openTrophies()
@@ -2028,6 +2227,13 @@ settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 		-- UI14: the settings help note is fixed-height in a scroll
 		-- list; at 145% text it needs ~scale^2 the height (fewer
 		-- chars/line AND taller lines) or the last rows clip.
+		if settings.R3._settingsNote and settings.R3._settingsNoteBase then
+			-- SWEEP-B: help copy said Hold E even after remapping
+			-- the prompt key to F/Q/R. Rewrite from the base text.
+			local pk = settings.promptKey or "E"
+			settings.R3._settingsNote.Text = settings.R3._settingsNoteBase
+				:gsub("Hold E", "Hold " .. pk):gsub("E / tap", pk .. " / tap")
+		end
 		if settings.R3._settingsNote then
 			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
 				math.floor(470 * scale * scale + 0.5))
@@ -2156,204 +2362,4 @@ end
 -- so washing reveals the textured clean surface.
 ----------------------------------------------------------------------
 settings.TEX = { cache = {}, applied = {}, count = 0, dead = false }
-settings.TEX.start = function() -- function scope: 200-local cap
-	local TEX = settings.TEX
-	local function hash2(x, y)
-		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
-		return h - math.floor(h)
-	end
-	local function vnoise(x, y, scale)
-		local gx, gy = x / scale, y / scale
-		local ix, iy = math.floor(gx), math.floor(gy)
-		local fx, fy = gx - ix, gy - iy
-		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
-		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
-		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
-	end
-	-- pattern in stud coords (u right, v up from face bottom-left);
-	-- returns shade multiplier + optional mortar override flag
-	local function pattern(kind, u, v)
-		if kind == "brick" then
-			local rowH, bw = 0.85, 2.6
-			local row = math.floor(v / rowH)
-			local uu = u + (row % 2) * bw / 2
-			local col = math.floor(uu / bw)
-			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
-			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
-			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
-			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
-		elseif kind == "siding" then
-			local row = math.floor(v / 1.05)
-			local fv = (v / 1.05) % 1
-			local seam = ((u + (row % 3) * 2.3) % 7) < 0.09
-			local grain = 0.94 + hash2(math.floor(u * 2.5), math.floor(v * 9)) * 0.12
-			if fv < 0.10 then return 0.58 * grain, false end
-			if fv > 0.90 then return 1.10 * grain, false end
-			if seam then return 0.72 * grain, false end
-			return grain, false
-		elseif kind == "wood" then
-			local col = math.floor(u / 1.35)
-			local fu = (u / 1.35) % 1
-			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
-				+ hash2(col, 4) * 0.14
-			if fu < 0.07 then return 0.55, false end
-			if hash2(col, math.floor(v / 3.1)) > 0.86
-				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
-				return 0.62 * grain, false -- knot
-			end
-			return grain, false
-		elseif kind == "concrete" then
-			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
-			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
-			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
-			if joint then return 0.62 * agg, false end
-			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then
-				return 0.60 * agg, false -- crack ridge
-			end
-			return agg * stain, false
-		elseif kind == "shingle" then
-			local row = math.floor(v / 1.0)
-			local uu = u + (row % 2) * 1.1
-			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
-			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
-			if fv < 0.15 then return 0.50 * gran, false end
-			if fu < 0.05 then return 0.66 * gran, false end
-			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
-		elseif kind == "metal" then
-			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
-			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
-			local rivet = ((u % 3) < 0.34 or (u % 3) > 2.66)
-				and ((v % 1.7) < 0.20)
-			if rivet then return 0.68 * brush, false end
-			if seam then return 0.70 * brush, false end
-			return brush, false
-		elseif kind == "grass" then
-			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
-			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
-			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
-		elseif kind == "stucco" then
-			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
-			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
-			return grain * blotch, false
-		elseif kind == "asphalt" then
-			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
-			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
-			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then
-				return 0.55 * agg, false -- tar crack
-			end
-			return agg * patch, false
-		elseif kind == "marble" then
-			-- DETAIL R10: server tagged tex="marble" (plinths/counters)
-			-- but no client pattern existed, so it fell through to a
-			-- flat opaque decal. Veined stone: soft cloud + two vein
-			-- ridges + faint tile seams, tinted by the part colour.
-			local cloud = 0.94 + vnoise(u, v, 3.4) * 0.12
-			local vein1 = math.abs(vnoise(u * 0.7 + 9, v * 0.7, 2.6) - 0.5)
-			local vein2 = math.abs(vnoise(u * 1.6, v * 1.6 + 4, 1.7) - 0.5)
-			local fu, fv = (u / 4) % 1, (v / 4) % 1
-			if fu < 0.03 or fv < 0.03 then return 0.72 * cloud, false end
-			if vein1 < 0.012 then return 0.58 * cloud, false end
-			if vein2 < 0.02 then return 0.78 * cloud, false end
-			return cloud, false
-		end
-		return 1, false
-	end
-	local function faceDims(part, face)
-		local s = part.Size
-		if face == "Front" or face == "Back" then return s.X, s.Y end
-		if face == "Left" or face == "Right" then return s.Z, s.Y end
-		return s.X, s.Z
-	end
-	local function imageFor(kind, tint, fw, fh)
-		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
-			math.floor(tint.R * 255), math.floor(tint.G * 255),
-			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
-		if TEX.cache[key] then return TEX.cache[key] end
-		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
-		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
-		local img = nil
-		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
-		if okSvc and svc then
-			local ok, res = pcall(function()
-				return svc:CreateEditableImage({ Size = Vector2.new(W, H) })
-			end)
-			if ok then img = res end
-		end
-		if not img then TEX.dead = true return nil end
-		local buf = buffer.create(W * H * 4)
-		local tr, tg, tb = tint.R * 255, tint.G * 255, tint.B * 255
-		for py = 0, H - 1 do
-			local v = (1 - (py + 0.5) / H) * fh
-			for px = 0, W - 1 do
-				local u = (px + 0.5) / W * fw
-				local shade, mortar = pattern(kind, u, v)
-				local r, g, b
-				if mortar then
-					r, g, b = 208 * shade, 200 * shade, 188 * shade
-				else
-					r, g, b = tr * shade, tg * shade, tb * shade
-				end
-				local o = (py * W + px) * 4
-				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
-				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
-				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
-				buffer.writeu8(buf, o + 3, 255)
-			end
-		end
-		local okWrite = pcall(function()
-			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
-		end)
-		if not okWrite then TEX.dead = true return nil end
-		TEX.cache[key] = img
-		return img
-	end
-	local function stripDecals(part)
-		for _, ch in ipairs(part:GetChildren()) do
-			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
-				ch:Destroy()
-			end
-		end
-	end
-	task.spawn(function()
-		local ws = game:GetService("Workspace")
-		while not TEX.dead do
-			task.wait(2)
-			local root = player.Character
-				and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then
-				-- remove far / dead
-				for part in pairs(TEX.applied) do
-					if not part.Parent
-						or (part.Position - root.Position).Magnitude > 520 then
-						if part.Parent then stripDecals(part) end
-						TEX.applied[part] = nil
-						TEX.count -= 1
-					end
-				end
-				-- nearest untextured candidates first, bounded work/cycle
-				local cand = {}
-				for _, d in ipairs(ws:GetDescendants()) do
-					if d:IsA("BasePart") and not TEX.applied[d] then
-						local kind = d:GetAttribute("TexKind")
-						if kind then
-							local dist = (d.Position - root.Position).Magnitude
-							if dist < 380 then
-								table.insert(cand, { d, kind, dist })
-							end
-						end
-					end
-				end
-				table.sort(cand, function(a, b) return a[3] < b[3] end)
-				local done = 0
-				for _, e in ipairs(cand) do
-					if TEX.dead or done >= 24 or TEX.count >= 320 then break end -- DEEP4 cap up: grass/road tiles
-					local part, kind = e[1], e[2]
-					local faces = tostring(part:GetAttribute("TexFaces") or "Back")
-					if faces == "Auto" then
-						-- DETAIL R10: server auto-tagged large flat surface;
-						-- decal its three biggest faces (never Bottom).
-						local s = part.Size
-						local candF = { { "Fr
+settings.TEX.start = function() -- functio

@@ -1724,7 +1724,9 @@ end
 
 ---------------------------------------------------------------- INTERACTABLES
 -- ProximityPrompt helper. Server validates HRP distance <= 16 on trigger
--- (prompt itself shows at 11). Headless stub note: the mock runtime's
+-- (prompt itself shows at 9, line-of-sight OFF so gate/fence prompts
+-- stay reachable from both sides; engine shows one prompt per key).
+-- Headless stub note: the mock runtime's
 -- Instance proxy has no "Triggered" event, so the connect is guarded --
 -- prompts still build headless, handlers just never fire there.
 -- Controls standard (Bobby): core verb = Left Mouse hold; every
@@ -1735,7 +1737,12 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	local pr = Instance.new("ProximityPrompt")
 	pr.ActionText = actionText
 	pr.ObjectText = objectText
-	pr.HoldDuration = holdSeconds or 0.3
+	-- SWEEP-B: teleport prompts (climb/return) hold longer so a
+	-- stray tap while spraying/moving never moves you; the comment
+	-- above always claimed this, the default never did it.
+	local actLower = string.lower(actionText or "")
+	pr.HoldDuration = holdSeconds or ((string.find(actLower, "climb", 1, true)
+		or string.find(actLower, "return to hub", 1, true)) and 0.5 or 0.3)
 	pr.MaxActivationDistance = 9 -- declutter: prompts stop stacking through walls at range
 	pr.RequiresLineOfSight = false
 	pr.KeyboardKeyCode = Enum.KeyCode.E
@@ -1832,8 +1839,10 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
 		end
 		if toast then
+			local pd = playerData[player]
+			local pk = pd and pd.settings and pd.settings.promptKey or "E"
 			toast(player, moved and toastText
-				or "Moved back into place - hold E again to slide it aside.")
+				or ("Moved back into place - hold " .. pk .. " again to slide it aside."))
 		end
 	end)
 end
@@ -6521,7 +6530,7 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			Enum.Material.Marble, 0, { name = "TrophyPedimentFoot", shadow = true })
 	end
 	sign(hall, cx, 13.6, cz + 14.9, 30, 2.2, 180, "TROPHY HALL",
-		"hold E inside - your earned lamps light up", Color3.fromRGB(52, 44, 38), C.white)
+		"hold the prompt key inside - your earned lamps light up", Color3.fromRGB(52, 44, 38), C.white)
 	-- wedge roof + ridge + finials + ceiling beams
 	for _, sx in ipairs({ -1, 1 }) do
 		P(hall, Vector3.new(27.5, 1.05, 34.5),
@@ -9934,7 +9943,7 @@ local function buildSiteInstance(owner, template, slot)
 	end
 	sign(folder, sx, 3.9, sz, 6.4, 1.8, template.signYaw,
 		(template.tier == "quick" and "QUICK JOB: " or "BIG PROJECT: ") .. template.name,
-		string.format("~%g min - %d coins - level %d+ - finish %d%%",
+		string.format("~%g min - %d base coins - level %d+ - finish %d%%",
 			template.estMinutes, template.pay, template.level, template.finishPct),
 		template.tier == "quick" and Color3.fromRGB(176, 104, 44) or Color3.fromRGB(44, 102, 62), C.white)
 	addPrompt(promptAnchor(folder, sx, 2.4, sz, "LeaveSitePrompt"),
@@ -10601,13 +10610,23 @@ end
 -- Next-goal line for finish/hire toasts: cheapest thing the player
 -- cannot yet / can now afford, so pay always points at a goal.
 function CONFIG.nextGoalNote(d)
-	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
+	local labels = { hose = "Longer Hose", pressure = "Pressure Pump",
 		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
 		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
 		foam = "Foam Cannon", fund = "Crew Fund" }
 	local bestId, bestPrice = nil, nil
-	for id, price in pairs(nextPrices(d)) do
-		if labels[id] and (not bestPrice or price < bestPrice) then
+	-- SWEEP-B: Crew Fund (4,000) undercut late gear (Pressure 4 =
+	-- 5,500), so the finish toast pointed at the cosmetic sink
+	-- before max gear. Fund is the goal only when no gear remains
+	-- (client NEXT already worked this way; server now mirrors).
+	local prices = nextPrices(d)
+	local gearLeft = false
+	for id in pairs(prices) do
+		if labels[id] and id ~= "fund" then gearLeft = true end
+	end
+	for id, price in pairs(prices) do
+		if labels[id] and (id ~= "fund" or not gearLeft)
+			and (not bestPrice or price < bestPrice) then
 			bestId, bestPrice = id, price
 		end
 	end
@@ -10687,19 +10706,38 @@ CONFIG._sendStateFull = function(player)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 		local rootPart = player.Character
 			and player.Character:FindFirstChild("HumanoidRootPart")
+		-- SWEEP-B: estPay omitted the personal bonuses finishJob
+		-- actually adds (first-job +250, daily contract, weekly),
+		-- so "Pay now" on job 1 understated the real finish by
+		-- 250-450. Mirror finishJob's met-checks exactly.
+		local contractNow = contractFor(d)
+		local contractMet = not contractNow.done and (
+			(contractNow.kind == 0 and job.tier == "quick")
+			or (contractNow.kind == 1 and pct >= CONFIG.ContractSpotlessPct)
+			or (contractNow.kind == 2 and bonusDone))
+		local weekNow = CONFIG.weekIndex()
+		local weeklyMet = not d.weekDone
+			and ((d.weekIdx == weekNow or d.weekIdx == weekNow + 1)
+				and (d.weekProg or 0) + 1 >= CONFIG.WeeklyContract.Goal
+				or (d.weekIdx ~= weekNow and d.weekIdx ~= weekNow + 1
+					and 1 >= CONFIG.WeeklyContract.Goal))
+		local bonusCoins = (d.jobsDone == 0 and 250 or 0)
+			+ (contractMet and contractNow.reward or 0)
+			+ (weeklyMet and CONFIG.WeeklyContract.Reward or 0)
 		jobState = {
 			id = job.id, name = job.name, pct = pct, pay = job.pay,
 			-- prestigeMult included so the estimate matches finish pay
 		-- if prestige is ever enabled (it is 1 while OFF: no change)
 		estPay = math.floor(job.pay * pct / 100 * tip
 				* (bonusDone and CONFIG.BonusPayMult or 1)
-				* CONFIG.prestigeMult(d) + 0.5),
+				* CONFIG.prestigeMult(d) + 0.5) + bonusCoins,
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
 			zones = jobZones(job, rootPart and rootPart.Position or nil),
 			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			estPayBreakdown = { tipMult = tip,
 				bonusMult = bonusDone and CONFIG.BonusPayMult or 1,
-				prestigeMult = CONFIG.prestigeMult(d) },
+				prestigeMult = CONFIG.prestigeMult(d),
+				bonusCoins = bonusCoins },
 			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
 				done = bonusDone, askPct = job.bonusAtPct,
 				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
@@ -10738,6 +10776,7 @@ CONFIG._sendStateFull = function(player)
 		truck = truck.stateFor(player, d),
 		job = jobState, jobs = jobList, prices = nextPrices(d),
 		jobsDone = d.jobsDone, contract = contractFor(d),
+		lastFinish = d.lastFinish, -- SWEEP-B explicit finish stamp (client banner/NEXT JOB)
 		settings = { volume = d.settings.volume, muted = d.settings.muted,
 			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
 			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
@@ -11787,6 +11826,7 @@ local function finishJob(player, auto)
 			addXP(m, job.pay / 36)
 			md.job = nil
 			md.jobId = nil
+			md.lastFinish = { jobId = job.id, pay = pay, at = os.time() }
 			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
 			saveData(m, false) -- bank pay + clear saved progress immediately
 			R.DirtClear:FireClient(m)
@@ -11803,7 +11843,9 @@ local function finishJob(player, auto)
 					jobPay, CONFIG.Coop.PaySplit)
 			end
 			if firstBonus > 0 then
-				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus -- SHOP at the hub for your first upgrade!"
+				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus"
+					.. ((md.tiers.hose or 0) == 0
+						and " -- SHOP at the hub for your first upgrade!" or "!")
 			end
 			if contractPay > 0 then
 				tipNote ..= " Crew contract done: +" .. contractPay .. "!"
@@ -11811,7 +11853,20 @@ local function finishJob(player, auto)
 			if weeklyPay > 0 then
 				tipNote ..= " Weekly contract done: +" .. weeklyPay .. "!"
 			end
-			tipNote ..= CONFIG.nextGoalNote(md) .. " Tap NEXT JOB to keep the streak going!"
+			-- SWEEP-B: NEXT JOB only exists when an unlocked QUICK
+			-- (or saved) job does; promising the button otherwise
+			-- sent players hunting for UI that never appeared.
+			local nextExists = md.savedJob ~= nil
+			if not nextExists then
+				for _, t in ipairs(jobOrder) do
+					if t.tier == "quick" and md.level >= t.level then
+						nextExists = true break
+					end
+				end
+			end
+			tipNote ..= CONFIG.nextGoalNote(md)
+				.. (nextExists and " Tap NEXT JOB to keep the streak going!"
+					or " Tap TAKE A JOB for the next job!")
 			if auto then
 				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 			else
@@ -11896,7 +11951,11 @@ local function leaveJob(player)
 	teardownInstance(job)
 	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.1f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
+		-- SWEEP-B: with no DataStore / locked save the slot only
+		-- lives this session; "progress saved" overclaimed.
+		local saveNote = (d.canSave and store) and "progress saved"
+			or "progress kept for this session only (save unavailable)"
+		toast(player, string.format("Left %s at %.1f%% - %s. Retake it in TAKE A JOB to resume your site.", job.name, pct, saveNote))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -11931,7 +11990,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		-- PW proof round 3: crew now visibly spray dirt on site
 		-- (server models, role behaviour, real cleaning) -- say so,
 		-- and say where they are headed based on current state.
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. %s %s -- %s.",
+		toast(player, string.format("%s hired! Net +%d coins/min on %s (after wage) while you are on a job site, capped at the job pay per job. %s %s -- %s.",
 			def.name, CONFIG.workerNet(def, def.best), def.best,
 			string.match(def.name, "^%S+") or def.name,
 			CONFIG.WORKER_ROLE_DESC[def.best] or "sprays dirt beside you",
@@ -12295,6 +12354,14 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- send-back starts the cooldown. A failed attempt (unknown job,
 	-- level gate) must never block the next legitimate click.
 	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
+	if d.job and type(jobId) == "string" and jobId ~= d.job.id then
+		-- SWEEP-B: tapping a DIFFERENT row on site teleported you
+		-- back to your current site entry (position lost) under a
+		-- GO TO JOB SITE label. One site at a time, said plainly.
+		toastThrottled(player, "alreadyjob", "You're already on " .. d.job.name
+			.. " -- FINISH it or RETURN TO HUB before taking another job. Progress saves.", 4)
+		return
+	end
 	if d.job then
 		-- Send-back flood guard: DirtInit carries the cleaned-cell
 		-- list and broadcastState rebuilds every player's payload,
@@ -12305,7 +12372,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		d.lastTakeAt = os.clock()
 		-- never a silent/stranding no-op: send them back to their site
 		toast(player, "You're already on " .. d.job.name
-			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
+			.. " -- sending you back to your site. RETURN TO HUB or hold "
+			.. (d.settings and d.settings.promptKey or "E")
+			.. " at the job sign to leave.")
 		if fullRefresh then sendDirtInit(player, d.job) end
 		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
 		if fullRefresh then broadcastState() else sendState(player) end
@@ -12479,8 +12548,10 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		local longNote = (job.tier == "big" and d.jobsDone == 0)
 			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
 			or ""
-		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
-			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
+		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d base coins (~%d at 100%% with tip). Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
+			job.name, job.sizeLabel, job.estMinutes, job.pay,
+			math.floor(job.pay * CONFIG.TipMult2 + 0.5),
+			table.concat(zoneNames, ", "), job.finishPct,
 			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
 			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
 			.. " Tank full; refill free at the parked truck / hydrant. Follow the trail arrows to the nearest dirt."
@@ -12584,7 +12655,13 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	-- PW proof round 6: a first-ever buy (the 250 starter hose)
 	-- used to end at "Bought..." with no next step on screen from
 	-- the server. Name it while they have finished nothing.
-	toast(player, string.format("Bought %s for %d coins!%s", label, price,
+	local equipNote = ""
+	if id == "nozzle_jet" then equipNote = " Jet equipped (key 2)."
+	elseif id == "nozzle_turbo" then equipNote = " Turbo equipped (key 3)."
+	elseif id == "nozzle_surface" then equipNote = " Surface equipped (key 4)."
+	elseif id == "foam" then equipNote = " Foam mode ON -- coat dirt, then toggle FOAM off and rinse for 2x."
+	end
+	toast(player, string.format("Bought %s for %d coins!%s%s", label, price, equipNote,
 		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
 	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
@@ -12758,7 +12835,8 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 				return Workspace:Raycast(origin, delta, params)
 			end)
 			if okRay and result and result.Distance < dist - 3 then
-				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold E).", 4)
+				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold "
+				.. (d.settings and d.settings.promptKey or "E") .. ").", 4)
 				return
 			end
 		end
@@ -12887,7 +12965,10 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
+			-- SWEEP-B: welcome/objective invite a first spray at the
+			-- hub; "Take a job first!" read as spray-is-broken.
+			-- Practice here is free by design -- say that.
+			toastThrottled(player, "nojob", "Practice spray is free at the hub -- TAKE A JOB for real dirt and pay!", 12)
 		end
 		-- No sendState here: hub practice spray changes nothing
 		-- (tank free, no job), so the old every-2nd-tick full

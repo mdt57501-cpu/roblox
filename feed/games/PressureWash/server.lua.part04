@@ -1,4 +1,12 @@
-me = "TrophyBackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
+x(hall, cx, 0.68, cz + 2, 6.5, 0.08, 26, Color3.fromRGB(120, 44, 52),
+		Enum.Material.Fabric, 0, { name = "TrophyRug", query = false })
+	box(hall, cx, 0.7, cz + 2, 5.4, 0.06, 24.6, Color3.fromRGB(146, 62, 66),
+		Enum.Material.Fabric, 0, { name = "TrophyRugInner", query = false })
+	-- back + side walls (brick, wainscot, cornice)
+	-- CrewB facade: warmer textured brick + stone base course; the
+	-- exterior side walls (spawn-facing east side) were blank brick
+	box(hall, cx, 7.5, cz - 15, 48, 15, 1.2, Color3.fromRGB(172, 106, 80),
+		Enum.Material.Brick, 0, { name = "TrophyBackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
 	box(hall, cx, 2.2, cz - 14.3, 48, 4.4, 0.35, C.woodDark, Enum.Material.WoodPlanks, 0,
 		{ name = "TrophyWainscot", query = false })
 	box(hall, cx, 14.6, cz - 14.3, 48, 0.9, 0.5, C.trim, Enum.Material.Marble, 0,
@@ -74,7 +82,7 @@ me = "TrophyBackWall", collide = true, shadow = true, tex = "brick", texFaces = 
 			Enum.Material.Marble, 0, { name = "TrophyPedimentFoot", shadow = true })
 	end
 	sign(hall, cx, 13.6, cz + 14.9, 30, 2.2, 180, "TROPHY HALL",
-		"hold E inside - your earned lamps light up", Color3.fromRGB(52, 44, 38), C.white)
+		"hold the prompt key inside - your earned lamps light up", Color3.fromRGB(52, 44, 38), C.white)
 	-- wedge roof + ridge + finials + ceiling beams
 	for _, sx in ipairs({ -1, 1 }) do
 		P(hall, Vector3.new(27.5, 1.05, 34.5),
@@ -1661,13 +1669,4 @@ local function buildHub()
 	box(hub, 0, 0.14, 24, 10, 0.28, 58, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
 	for i = 0, 9 do -- expansion joints across the promenade
-		box(hub, 0, 0.31, -3 + i * 6.2, 10, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
-	end
-	for _, sx in ipairs({ -5.4, 5.4 }) do -- stone edging, flush and walk-over
-		box(hub, sx, 0.2, 24, 0.7, 0.4, 58, Color3.fromRGB(150, 144, 134), Enum.Material.Slate, 0,
-			{ name = "PathEdging", query = false })
-	end
-	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "parked truck - free refill here",
-		{ driveable = false, hub = true, bounds = { -250, -200, 250, 200 } }) -- Jan 1: parked decoration only, no driving
-	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
-	-- stre
+		box(hub, 0, 0.31, -

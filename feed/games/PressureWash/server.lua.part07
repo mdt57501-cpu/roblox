@@ -1,4 +1,53 @@
-ith no data missed every
+.Shape = Enum.PartType.Cylinder
+		tankPart.Anchored = false
+		tankPart.CanCollide = false
+		tankPart.CanQuery = false
+		tankPart.Massless = true
+		tankPart.CFrame = torso.CFrame * CFrame.new(0, 0.1, 1.05) * CFrame.Angles(0, 0, math.rad(90))
+		tankPart.Parent = tankModel
+		-- tank cap + level stripe + hose port (client hose ends here)
+		local function tankExtra(name, size, off, color, shape)
+			local q = Instance.new("Part")
+			q.Name = name; q.Size = size; q.Color = color
+			q.Material = Enum.Material.Metal; q.Anchored = false
+			q.CanCollide = false; q.CanQuery = false; q.Massless = true
+			if shape then q.Shape = shape end
+			q.CFrame = torso.CFrame * off
+			q.Parent = tankModel
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = torso; w.Part1 = q; w.Parent = q
+			return q
+		end
+		tankExtra("TankCap", Vector3.new(0.7, 0.45, 0.7),
+			CFrame.new(0, 1.45 * tankScale, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
+		tankExtra("TankStripe", Vector3.new(1.78 * tankScale, 0.35, 1.78 * tankScale),
+			CFrame.new(0, -0.5, 1.05) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(245, 245, 250), Enum.PartType.Cylinder)
+		tankExtra("TankValve", Vector3.new(0.4, 0.65, 0.4),
+			CFrame.new(0.75 * tankScale, -0.9, 1.25) * CFrame.Angles(math.rad(50), 0, math.rad(-30)),
+			Color3.fromRGB(52, 56, 64), Enum.PartType.Cylinder)
+		local oldPort = torso:FindFirstChild("TankPort")
+		if oldPort then oldPort:Destroy() end
+		local port = Instance.new("Attachment")
+		port.Name = "TankPort"
+		port.Position = Vector3.new(0.95 * tankScale, -1.15, 1.45)
+		port.Parent = torso
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = torso
+		weld.Part1 = tankPart
+		weld.Parent = tankPart
+		tankModel.Parent = char
+	end
+end
+
+---------------------------------------------------------------- JOB FLOW
+function broadcastState()
+	for _, p in ipairs(Players:GetPlayers()) do
+		if playerData[p] then
+			sendState(p)
+		elseif CONFIG._initPlayer and not CONFIG._initing[p] then
+			-- Self-heal: a player in Players with no data missed every
 			-- join path (early queue + catch-up). The 5s broadcast
 			-- initialises them instead of sendState() no-oping forever.
 			-- Spawned: init may yield on the DataStore load.
@@ -228,6 +277,7 @@ local function finishJob(player, auto)
 			addXP(m, job.pay / 36)
 			md.job = nil
 			md.jobId = nil
+			md.lastFinish = { jobId = job.id, pay = pay, at = os.time() }
 			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
 			saveData(m, false) -- bank pay + clear saved progress immediately
 			R.DirtClear:FireClient(m)
@@ -244,7 +294,9 @@ local function finishJob(player, auto)
 					jobPay, CONFIG.Coop.PaySplit)
 			end
 			if firstBonus > 0 then
-				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus -- SHOP at the hub for your first upgrade!"
+				tipNote ..= " Includes +" .. firstBonus .. " new-hire bonus"
+					.. ((md.tiers.hose or 0) == 0
+						and " -- SHOP at the hub for your first upgrade!" or "!")
 			end
 			if contractPay > 0 then
 				tipNote ..= " Crew contract done: +" .. contractPay .. "!"
@@ -252,7 +304,20 @@ local function finishJob(player, auto)
 			if weeklyPay > 0 then
 				tipNote ..= " Weekly contract done: +" .. weeklyPay .. "!"
 			end
-			tipNote ..= CONFIG.nextGoalNote(md) .. " Tap NEXT JOB to keep the streak going!"
+			-- SWEEP-B: NEXT JOB only exists when an unlocked QUICK
+			-- (or saved) job does; promising the button otherwise
+			-- sent players hunting for UI that never appeared.
+			local nextExists = md.savedJob ~= nil
+			if not nextExists then
+				for _, t in ipairs(jobOrder) do
+					if t.tier == "quick" and md.level >= t.level then
+						nextExists = true break
+					end
+				end
+			end
+			tipNote ..= CONFIG.nextGoalNote(md)
+				.. (nextExists and " Tap NEXT JOB to keep the streak going!"
+					or " Tap TAKE A JOB for the next job!")
 			if auto then
 				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 			else
@@ -337,7 +402,11 @@ local function leaveJob(player)
 	teardownInstance(job)
 	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.1f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
+		-- SWEEP-B: with no DataStore / locked save the slot only
+		-- lives this session; "progress saved" overclaimed.
+		local saveNote = (d.canSave and store) and "progress saved"
+			or "progress kept for this session only (save unavailable)"
+		toast(player, string.format("Left %s at %.1f%% - %s. Retake it in TAKE A JOB to resume your site.", job.name, pct, saveNote))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -372,7 +441,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		-- PW proof round 3: crew now visibly spray dirt on site
 		-- (server models, role behaviour, real cleaning) -- say so,
 		-- and say where they are headed based on current state.
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. %s %s -- %s.",
+		toast(player, string.format("%s hired! Net +%d coins/min on %s (after wage) while you are on a job site, capped at the job pay per job. %s %s -- %s.",
 			def.name, CONFIG.workerNet(def, def.best), def.best,
 			string.match(def.name, "^%S+") or def.name,
 			CONFIG.WORKER_ROLE_DESC[def.best] or "sprays dirt beside you",
@@ -736,6 +805,14 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- send-back starts the cooldown. A failed attempt (unknown job,
 	-- level gate) must never block the next legitimate click.
 	if d.job and os.clock() - d.lastTakeAt < 1.5 then return end
+	if d.job and type(jobId) == "string" and jobId ~= d.job.id then
+		-- SWEEP-B: tapping a DIFFERENT row on site teleported you
+		-- back to your current site entry (position lost) under a
+		-- GO TO JOB SITE label. One site at a time, said plainly.
+		toastThrottled(player, "alreadyjob", "You're already on " .. d.job.name
+			.. " -- FINISH it or RETURN TO HUB before taking another job. Progress saves.", 4)
+		return
+	end
 	if d.job then
 		-- Send-back flood guard: DirtInit carries the cleaned-cell
 		-- list and broadcastState rebuilds every player's payload,
@@ -746,7 +823,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		d.lastTakeAt = os.clock()
 		-- never a silent/stranding no-op: send them back to their site
 		toast(player, "You're already on " .. d.job.name
-			.. " -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.")
+			.. " -- sending you back to your site. RETURN TO HUB or hold "
+			.. (d.settings and d.settings.promptKey or "E")
+			.. " at the job sign to leave.")
 		if fullRefresh then sendDirtInit(player, d.job) end
 		teleportPlayer(player, d.job.entryPos, d.job.lookPos)
 		if fullRefresh then broadcastState() else sendState(player) end
@@ -920,8 +999,10 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		local longNote = (job.tier == "big" and d.jobsDone == 0)
 			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
 			or ""
-		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
-			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
+		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d base coins (~%d at 100%% with tip). Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
+			job.name, job.sizeLabel, job.estMinutes, job.pay,
+			math.floor(job.pay * CONFIG.TipMult2 + 0.5),
+			table.concat(zoneNames, ", "), job.finishPct,
 			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
 			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
 			.. " Tank full; refill free at the parked truck / hydrant. Follow the trail arrows to the nearest dirt."
@@ -1025,7 +1106,13 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	-- PW proof round 6: a first-ever buy (the 250 starter hose)
 	-- used to end at "Bought..." with no next step on screen from
 	-- the server. Name it while they have finished nothing.
-	toast(player, string.format("Bought %s for %d coins!%s", label, price,
+	local equipNote = ""
+	if id == "nozzle_jet" then equipNote = " Jet equipped (key 2)."
+	elseif id == "nozzle_turbo" then equipNote = " Turbo equipped (key 3)."
+	elseif id == "nozzle_surface" then equipNote = " Surface equipped (key 4)."
+	elseif id == "foam" then equipNote = " Foam mode ON -- coat dirt, then toggle FOAM off and rinse for 2x."
+	end
+	toast(player, string.format("Bought %s for %d coins!%s%s", label, price, equipNote,
 		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
 	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
@@ -1199,7 +1286,8 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 				return Workspace:Raycast(origin, delta, params)
 			end)
 			if okRay and result and result.Distance < dist - 3 then
-				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold E).", 4)
+				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold "
+				.. (d.settings and d.settings.promptKey or "E") .. ").", 4)
 				return
 			end
 		end
@@ -1328,7 +1416,10 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
+			-- SWEEP-B: welcome/objective invite a first spray at the
+			-- hub; "Take a job first!" read as spray-is-broken.
+			-- Practice here is free by design -- say that.
+			toastThrottled(player, "nojob", "Practice spray is free at the hub -- TAKE A JOB for real dirt and pay!", 12)
 		end
 		-- No sendState here: hub practice spray changes nothing
 		-- (tank free, no job), so the old every-2nd-tick full
@@ -1907,52 +1998,4 @@ local function makePerson(name, opts)
 	P_.jaw = npcPart(m, Vector3.new(0.66 * s, 0.50 * s, 0.68 * s), shade(opts.skin, 0.98), Enum.Material.SmoothPlastic, BALL)
 	P_.nose = npcPart(m, Vector3.new(0.18 * s, 0.26 * s, 0.22 * s), shade(opts.skin, 0.94), Enum.Material.SmoothPlastic, BALL)
 	for _, side in ipairs({ "L", "R" }) do
-		P_["eye" .. side] = npcPart(m, Vector3.new(0.23 * s, 0.29 * s, 0.13 * s), C.white, Enum.Material.SmoothPlastic, BALL)
-		P_["iris" .. side] = npcPart(m, Vector3.new(0.15 * s, 0.20 * s, 0.08 * s), eyeC, Enum.Material.SmoothPlastic, BALL)
-		P_["pupil" .. side] = npcPart(m, Vector3.new(0.07 * s, 0.12 * s, 0.07 * s), C.black, Enum.Material.SmoothPlastic, BALL)
-		P_["glint" .. side] = npcPart(m, Vector3.new(0.045 * s, 0.045 * s, 0.04 * s), C.white, Enum.Material.Neon, BALL)
-		P_["brow" .. side] = npcPart(m, Vector3.new(0.29 * s, 0.08 * s, 0.08 * s), opts.hairColor, Enum.Material.SmoothPlastic, BALL)
-		P_["ear" .. side] = npcPart(m, Vector3.new(0.16 * s, 0.38 * s, 0.30 * s), shade(opts.skin, 0.94), Enum.Material.SmoothPlastic, BALL)
-	end
-	local cheekC = Color3.new(math.clamp(opts.skin.R * 0.94 + 0.06, 0, 1),
-		math.clamp(opts.skin.G * 0.80, 0, 1), math.clamp(opts.skin.B * 0.80, 0, 1))
-	P_.cheekL = npcPart(m, Vector3.new(0.26 * s, 0.14 * s, 0.10 * s), cheekC, Enum.Material.SmoothPlastic, BALL)
-	P_.cheekR = npcPart(m, Vector3.new(0.26 * s, 0.14 * s, 0.10 * s), cheekC, Enum.Material.SmoothPlastic, BALL)
-	P_.mouth = npcPart(m, Vector3.new(0.26 * s, 0.08 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
-	P_.mouthL = npcPart(m, Vector3.new(0.16 * s, 0.07 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
-	P_.mouthR = npcPart(m, Vector3.new(0.16 * s, 0.07 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
-	if opts.glasses then
-		-- two light lenses + bridge (the old single dark slab hid
-		-- the eyes it was meant to frame)
-		for _, side in ipairs({ "L", "R" }) do
-			P_["glasses" .. side] = npcPart(m, Vector3.new(0.34 * s, 0.30 * s, 0.06 * s),
-				Color3.fromRGB(40, 60, 90), Enum.Material.Glass, BALL)
-			P_["glasses" .. side].Transparency = 0.72
-		end
-		P_.glassesBridge = npcPart(m, Vector3.new(0.18 * s, 0.06 * s, 0.06 * s), C.black, Enum.Material.SmoothPlastic, BALL)
-	end
-	-- hair volume: crown + fringe above the brows + back mass +
-	-- sides behind the ears + two strand locks; cap/hat get a
-	-- strap/seam or band/knot instead of a plain shell
-	local hc = opts.hairColor
-	if opts.hairStyle == "short" then
-		P_.hair = npcPart(m, Vector3.new(1.06 * s, 0.72 * s, 1.02 * s), hc, Enum.Material.SmoothPlastic, BALL)
-		P_.hairExtra = npcPart(m, Vector3.new(0.96 * s, 0.30 * s, 0.40 * s), shade(hc, 1.12), Enum.Material.SmoothPlastic, BALL) -- fringe
-		P_.hairBack = npcPart(m, Vector3.new(0.98 * s, 0.86 * s, 0.38 * s), shade(hc, 0.88), Enum.Material.SmoothPlastic, BALL)
-	elseif opts.hairStyle == "bun" then
-		P_.hair = npcPart(m, Vector3.new(1.06 * s, 0.74 * s, 1.02 * s), hc, Enum.Material.SmoothPlastic, BALL)
-		P_.hairExtra = npcPart(m, Vector3.new(0.54 * s, 0.54 * s, 0.54 * s), shade(hc, 1.08), Enum.Material.SmoothPlastic, BALL)
-		P_.hairBack = npcPart(m, Vector3.new(0.96 * s, 0.82 * s, 0.38 * s), shade(hc, 0.88), Enum.Material.SmoothPlastic, BALL)
-	elseif opts.hairStyle == "long" then
-		P_.hair = npcPart(m, Vector3.new(1.08 * s, 0.74 * s, 1.04 * s), hc, Enum.Material.SmoothPlastic, BALL)
-		P_.hairExtra = npcPart(m, Vector3.new(1.02 * s, 1.95 * s, 0.36 * s), shade(hc, 0.92), Enum.Material.SmoothPlastic, BALL)
-	elseif opts.hairStyle == "cap" then
-		P_.hair = npcPart(m, Vector3.new(1.08 * s, 0.62 * s, 1.04 * s), opts.hatColor or C.red, Enum.Material.Fabric, BALL)
-		P_.hairExtra = npcPart(m, Vector3.new(0.94 * s, 0.11 * s, 0.78 * s), shade(opts.hatColor or C.red, 0.82), Enum.Material.Fabric, BALL)
-		P_.hairBack = npcPart(m, Vector3.new(0.22 * s, 0.22 * s, 0.22 * s), shade(opts.hatColor or C.red, 0.82), Enum.Material.Fabric, BALL) -- cap button
-		P_.hairSideL = npcPart(m, Vector3.new(0.84 * s, 0.52 * s, 0.32 * s), hc, Enum.Material.SmoothPlastic, BALL)
-	elseif opts.hairStyle == "hat" then
-		P_.hair = npcPart(m, Vector3.new(0.15 * s, 1.78 * s, 1.78 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, CYL)
-		P_.hairExtra = npcPart(m, Vector3.new(0.66 * s, 1.04 * s, 1.04 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, CYL)
-	elseif opts.hairStyle == "mohawk" then
-		P_
+		P_["eye" .. side] = npcPart(m, Vector3.new(0.23 * s, 0.29 * s, 0.13 * s), C.whi

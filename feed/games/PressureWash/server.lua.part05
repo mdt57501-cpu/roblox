@@ -1,4 +1,13 @@
-etlights, hydrants (refill), parked cars, mailboxes, signs
+3 + i * 6.2, 10, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	for _, sx in ipairs({ -5.4, 5.4 }) do -- stone edging, flush and walk-over
+		box(hub, sx, 0.2, 24, 0.7, 0.4, 58, Color3.fromRGB(150, 144, 134), Enum.Material.Slate, 0,
+			{ name = "PathEdging", query = false })
+	end
+	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "parked truck - free refill here",
+		{ driveable = false, hub = true, bounds = { -250, -200, 250, 200 } }) -- Jan 1: parked decoration only, no driving
+	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
+	-- streetlights, hydrants (refill), parked cars, mailboxes, signs
 	for _, x in ipairs({ -140, -70, 35, 105 }) do -- spaced along the wide main street
 		makeStreetlight(hub, x, -21, 1)
 		makeStreetlight(hub, x + 35, 21, -1)
@@ -1484,17 +1493,4 @@ end
 local function zonePct(job, zone)
 	local total = job.zoneTotal[zone] or 0
 	if total == 0 then return 100 end
-	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 1000) / 10
-end
-
--- fromPos (optional, world Vector3): each unfinished zone also
--- carries pos = its NEAREST remaining dirt cell to that point.
--- The client trail/objective already prefers zones[].pos over its
--- mask-centroid guess, so arrows aim at real nearest unfinished
--- dirt (not a surface centre that may already be clean / behind a
--- fence). One pass over dirt cells; done zones (>=95%, the client
--- checklist rule) carry no pos so the trail moves on.
-local function jobZones(job, fromPos)
-	local nearest = nil
-	if fromPos and job.dirt then
-		-- PW round 12 perf: th
+	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 100

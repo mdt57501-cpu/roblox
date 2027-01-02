@@ -70,12 +70,12 @@ local NOZZLES = {
 local SHOP_ITEMS = {
 	{ id = "hose",           name = "Longer Hose",      kind = "tier",   tierKey = "hose",     maxTier = 3,     effect = "FIRST BUY (starter coins): reach farther from the hydrant / van before pressure drops." },
 	{ id = "nozzle_jet",     name = "Jet Nozzle",       kind = "nozzle", ownedKey = "jet",     effect = "Unlocks nozzle 2: narrow jet that strips stubborn dirt fast." },
-	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, big area, big power." },
+	{ id = "nozzle_turbo",   name = "Turbo Nozzle",     kind = "nozzle", ownedKey = "turbo",   effect = "Unlocks nozzle 3: spinning stream, stronger than fan, narrower swath." },
 	{ id = "nozzle_surface", name = "Surface Cleaner",  kind = "nozzle", ownedKey = "surface", effect = "Unlocks nozzle 4: huge flat fan for driveways and patios." },
 	{ id = "foam",           name = "Foam Cannon",      kind = "nozzle", ownedKey = "foam",    effect = "FOAM button: soapy coat, then rinse for 2x dirt damage." },
 	{ id = "pressure",       name = "Pressure Pump",    kind = "tier",   tierKey = "pressure", maxTier = 4, effect = "More PSI: every nozzle cleans faster." },
 	{ id = "tank",           name = "Bigger Tank",      kind = "tier",   tierKey = "tank",     maxTier = 4,     effect = "Carry more water between hydrant refills." },
-	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game prestige sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only." },
+	{ id = "fund",           name = "Crew Fund",        kind = "fund",   effect = "Late-game coin sink: fund the crew, level it forever (x1.6 price each level). Cosmetic only, no gameplay effect." },
 }
 
 -- Palette: deep navy glass, water cyan, money green, warning amber/red.
@@ -1860,5 +1860,4 @@ do
 		local hue = HUES[def.id]
 		local slot = newSlot(b, def.name, 4, 104)
 		slot.sub.Text = def.blurb -- pre-refresh default; refresh repaints
-		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, hue.rim
-		keyBadge(b, def.key)
+		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, 

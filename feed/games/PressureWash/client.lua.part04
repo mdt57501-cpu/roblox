@@ -1,4 +1,204 @@
-ont", s.X, s.Y }, { "Back", s.X, s.Y },
+n scope: 200-local cap
+	local TEX = settings.TEX
+	local function hash2(x, y)
+		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
+		return h - math.floor(h)
+	end
+	local function vnoise(x, y, scale)
+		local gx, gy = x / scale, y / scale
+		local ix, iy = math.floor(gx), math.floor(gy)
+		local fx, fy = gx - ix, gy - iy
+		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
+		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
+		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
+	end
+	-- pattern in stud coords (u right, v up from face bottom-left);
+	-- returns shade multiplier + optional mortar override flag
+	local function pattern(kind, u, v)
+		if kind == "brick" then
+			local rowH, bw = 0.85, 2.6
+			local row = math.floor(v / rowH)
+			local uu = u + (row % 2) * bw / 2
+			local col = math.floor(uu / bw)
+			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
+			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
+			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
+			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
+		elseif kind == "siding" then
+			local row = math.floor(v / 1.05)
+			local fv = (v / 1.05) % 1
+			local seam = ((u + (row % 3) * 2.3) % 7) < 0.09
+			local grain = 0.94 + hash2(math.floor(u * 2.5), math.floor(v * 9)) * 0.12
+			if fv < 0.10 then return 0.58 * grain, false end
+			if fv > 0.90 then return 1.10 * grain, false end
+			if seam then return 0.72 * grain, false end
+			return grain, false
+		elseif kind == "wood" then
+			local col = math.floor(u / 1.35)
+			local fu = (u / 1.35) % 1
+			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
+				+ hash2(col, 4) * 0.14
+			if fu < 0.07 then return 0.55, false end
+			if hash2(col, math.floor(v / 3.1)) > 0.86
+				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
+				return 0.62 * grain, false -- knot
+			end
+			return grain, false
+		elseif kind == "concrete" then
+			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
+			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
+			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
+			if joint then return 0.62 * agg, false end
+			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then
+				return 0.60 * agg, false -- crack ridge
+			end
+			return agg * stain, false
+		elseif kind == "shingle" then
+			local row = math.floor(v / 1.0)
+			local uu = u + (row % 2) * 1.1
+			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
+			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
+			if fv < 0.15 then return 0.50 * gran, false end
+			if fu < 0.05 then return 0.66 * gran, false end
+			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
+		elseif kind == "metal" then
+			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
+			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
+			local rivet = ((u % 3) < 0.34 or (u % 3) > 2.66)
+				and ((v % 1.7) < 0.20)
+			if rivet then return 0.68 * brush, false end
+			if seam then return 0.70 * brush, false end
+			return brush, false
+		elseif kind == "grass" then
+			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
+			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
+			if blade > 0.82 then return 1.28 * patch, false end
+			if blade < 0.14 then return 0.70 * patch, false end
+			return patch, false
+		elseif kind == "stucco" then
+			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
+			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
+			return grain * blotch, false
+		elseif kind == "asphalt" then
+			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
+			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
+			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then
+				return 0.55 * agg, false -- tar crack
+			end
+			return agg * patch, false
+		elseif kind == "marble" then
+			-- DETAIL R10: server tagged tex="marble" (plinths/counters)
+			-- but no client pattern existed, so it fell through to a
+			-- flat opaque decal. Veined stone: soft cloud + two vein
+			-- ridges + faint tile seams, tinted by the part colour.
+			local cloud = 0.94 + vnoise(u, v, 3.4) * 0.12
+			local vein1 = math.abs(vnoise(u * 0.7 + 9, v * 0.7, 2.6) - 0.5)
+			local vein2 = math.abs(vnoise(u * 1.6, v * 1.6 + 4, 1.7) - 0.5)
+			local fu, fv = (u / 4) % 1, (v / 4) % 1
+			if fu < 0.03 or fv < 0.03 then return 0.72 * cloud, false end
+			if vein1 < 0.012 then return 0.58 * cloud, false end
+			if vein2 < 0.02 then return 0.78 * cloud, false end
+			return cloud, false
+		end
+		return 1, false
+	end
+	local function faceDims(part, face)
+		local s = part.Size
+		if face == "Front" or face == "Back" then return s.X, s.Y end
+		if face == "Left" or face == "Right" then return s.Z, s.Y end
+		return s.X, s.Z
+	end
+	local function imageFor(kind, tint, fw, fh)
+		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
+			math.floor(tint.R * 255), math.floor(tint.G * 255),
+			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
+		if TEX.cache[key] then return TEX.cache[key] end
+		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
+		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
+		local img = nil
+		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
+		if okSvc and svc then
+			local ok, res = pcall(function()
+				return svc:CreateEditableImage({ Size = Vector2.new(W, H) })
+			end)
+			if ok then img = res end
+		end
+		if not img then TEX.dead = true return nil end
+		local buf = buffer.create(W * H * 4)
+		local tr, tg, tb = tint.R * 255, tint.G * 255, tint.B * 255
+		for py = 0, H - 1 do
+			local v = (1 - (py + 0.5) / H) * fh
+			for px = 0, W - 1 do
+				local u = (px + 0.5) / W * fw
+				local shade, mortar = pattern(kind, u, v)
+				local r, g, b
+				if mortar then
+					r, g, b = 208 * shade, 200 * shade, 188 * shade
+				else
+					r, g, b = tr * shade, tg * shade, tb * shade
+				end
+				local o = (py * W + px) * 4
+				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
+				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, 255)
+			end
+		end
+		local okWrite = pcall(function()
+			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
+		end)
+		if not okWrite then TEX.dead = true return nil end
+		TEX.cache[key] = img
+		return img
+	end
+	local function stripDecals(part)
+		for _, ch in ipairs(part:GetChildren()) do
+			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
+				ch:Destroy()
+			end
+		end
+	end
+	task.spawn(function()
+		local ws = game:GetService("Workspace")
+		while not TEX.dead do
+			task.wait(2)
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				-- remove far / dead
+				for part in pairs(TEX.applied) do
+					if not part.Parent
+						or (part.Position - root.Position).Magnitude > 520 then
+						if part.Parent then stripDecals(part) end
+						TEX.applied[part] = nil
+						TEX.count -= 1
+					end
+				end
+				-- nearest untextured candidates first, bounded work/cycle
+				local cand = {}
+				for _, d in ipairs(ws:GetDescendants()) do
+					if d:IsA("BasePart") and not TEX.applied[d] then
+						local kind = d:GetAttribute("TexKind")
+						if kind then
+							local dist = (d.Position - root.Position).Magnitude
+							if dist < 380 then
+								table.insert(cand, { d, kind, dist })
+							end
+						end
+					end
+				end
+				table.sort(cand, function(a, b) return a[3] < b[3] end)
+				local done = 0
+				for _, e in ipairs(cand) do
+					if TEX.dead or done >= 24 or TEX.count >= 320 then break end -- DEEP4 cap up: grass/road tiles
+					local part, kind = e[1], e[2]
+					local faces = tostring(part:GetAttribute("TexFaces") or "Back")
+					if faces == "Auto" then
+						-- DETAIL R10: server auto-tagged large flat surface;
+						-- decal its three biggest faces (never Bottom).
+						local s = part.Size
+						local candF = { { "Front", s.X, s.Y }, { "Back", s.X, s.Y },
 							{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y }, { "Top", s.X, s.Z } }
 						local picked = {}
 						for _, c in ipairs(candF) do
@@ -888,21 +1088,21 @@ settings.TRAIL.start()
 			afford = coins >= def.cost,
 			-- one line at 13px in the 310px row slot (hire cost
 			-- lives on the HIRE button label now)
-			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +$" .. netNow .. "/min"
+			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +" .. netNow .. " coins/min"
 					.. (role == def.best and " (best role)" or " (best " .. def.best .. ")"))
 				or ("Candidate  \u{2022}  best " .. def.best
-					.. "  \u{2022}  +$" .. (def.netBest or 0) .. "/min net")),
-			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
+					.. "  \u{2022}  +" .. (def.netBest or 0) .. " coins/min net")),
+			mini = string.format("SPD%d SKL%d STA%d %d coins/m", def.speed, def.skill, def.stamina, def.wage),
 			stars = def.stars,
 			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
 				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
 			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
-					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
+			actionLabel = isHired and "FIRE" or ("HIRE\n" .. fmtN(def.cost) .. " coins"),
+			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site, capped at the job pay per job. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire " .. fmtN(def.cost) .. " coins, then they spray dirt beside you on site, net +" .. (def.netBest or 0) .. " coins/min on " .. def.best .. " after wages."
+					.. (coins < def.cost and (" Need " .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
 	local function crewRows()
 		local rows = {}
@@ -953,34 +1153,34 @@ settings.TRAIL.start()
 		local xp = state and tonumber(state.xp) or 0
 		local xpNext = state and tonumber(state.xpNext) or 100
 		rows[1] = { name = CFG.careerName, seed = 6,
-			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  $" ..
-				fmtN(state and state.coins or 0),
+			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  " ..
+				fmtN(state and state.coins or 0) .. " coins",
 			stars = clamp(1 + math.floor(lvl / 3), 1, 5),
 			bars = { { "XP", clamp(xp / math.max(xpNext, 1), 0.03, 1) },
 				{ "Level", clamp(lvl / 20, 0.08, 1) },
 				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
 			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
-			action = "TRACK", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
+			action = "JOBS \u{25B8}", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
 		-- contracts live in CAREER (daily + weekly), not a jobs tab
 		if state and type(state.contract) == "table" and state.contract.text then
 			local c = state.contract
 			rows[#rows + 1] = { name = "Daily contract", seed = 21,
-				sub = tostring(c.text) .. "  •  reward $" .. fmtN(c.reward or 0)
+				sub = tostring(c.text) .. "  •  reward " .. fmtN(c.reward or 0) .. " coins"
 					.. (c.done and "  •  DONE today" or ""),
 				stars = 3, bars = { { "Today", c.done and 1 or 0.15 } },
 				match = c.done and 100 or 0, matchLabel = c.done and "Complete" or "In progress",
-				action = "TRACK", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
+				action = "JOBS \u{25B8}", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
 		end
 		if state and type(state.weekly) == "table" and state.weekly.text then
 			local wk = state.weekly
 			local goal = math.max(tonumber(wk.goal) or 1, 1)
 			rows[#rows + 1] = { name = "Weekly contract", seed = 33,
 				sub = tostring(wk.text) .. "  •  " .. tostring(wk.prog or 0) .. "/" .. tostring(goal)
-					.. "  •  reward $" .. fmtN(wk.reward or 0) .. (wk.done and "  •  DONE" or ""),
+					.. "  •  reward " .. fmtN(wk.reward or 0) .. " coins" .. (wk.done and "  •  DONE" or ""),
 				stars = 4, bars = { { "Week", clamp((tonumber(wk.prog) or 0) / goal, 0.03, 1) } },
 				match = clamp(math.floor(100 * (tonumber(wk.prog) or 0) / goal), 0, 100),
 				matchLabel = "Weekly progress",
-				action = "TRACK", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
+				action = "JOBS \u{25B8}", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
 		end
 		return rows
 	end
@@ -999,6 +1199,7 @@ settings.TRAIL.start()
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
 		state._workerEOpen = which ~= nil
+		if which ~= nil and settings._hideNextJob then settings._hideNextJob() end
 		if which ~= nil then
 			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
 			-- SET/TROPHIES under us) and never keep spraying
@@ -1097,7 +1298,10 @@ settings.TRAIL.start()
 			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role.", true); return end
 			-- UI16: a double-tap cycled two roles and fired twice,
 			-- skipping the role the player meant to land on.
-			if os.clock() - (workerActionAt["assign:" .. tostring(row.workerId)] or -9) < 0.4 then return end
+			if os.clock() - (workerActionAt["assign:" .. tostring(row.workerId)] or -9) < 0.4 then
+				showToast("One sec -- that role change is still going through.", true)
+				return
+			end
 			workerActionAt["assign:" .. tostring(row.workerId)] = os.clock()
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
@@ -1152,27 +1356,33 @@ settings.TRAIL.start()
 			-- server and waited for its refusal; the client already
 			-- knows the shortfall -- say it here, fire nothing.
 			if not row.hired and row.afford == false then
-				showToast("Hiring " .. row.name .. " costs $" .. fmtN(row.cost or 0)
-					.. " -- need $" .. fmtN(math.max(0, (row.cost or 0)
+				showToast("Hiring " .. row.name .. " costs " .. fmtN(row.cost or 0) .. " coins"
+					.. " -- need " .. fmtN(math.max(0, (row.cost or 0)
 						- (state and tonumber(state.coins) or 0))) .. " more.", true)
 				return
 			end
 			fireArm.id = nil
 			fireFuse.Visible = false
-			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
+			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then
+				showToast("One sec -- that crew change is still going through.", true)
+				return
+			end
 			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
 			if not ev then showToast("Crew panel is still connecting - try again in a sec.", true); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
-				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
+				or ("Hiring " .. row.name .. " for " .. fmtN(row.cost or 0) .. " coins" .. "\u{2026}")
 			return
 		end
-		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
-		-- UI15: from the list row the panel stays open, so a plain
-		-- toast deferred unseen behind it (card path closes first).
-		showToast("Tracking: " .. row.name .. " (objective card, top right)", true)
+		-- SWEEP-B: TRACK wrote to the retired (hidden) WorkerE
+		-- objective card and promised green arrows that never
+		-- came -- a dead button. It now opens the one job list.
+		trackedName = nil
+		showOnly(nil)
+		if rebuildJobs then rebuildJobs() end
+		if showPanel and jobsPanel then showPanel(jobsPanel) end
+		showToast("Pick a job -- QUICK up top, BIG below. Leaving saves progress.", true)
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -1366,6 +1576,7 @@ settings.TRAIL.start()
 	railBtns["MAP"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
 		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
+		showToast(mapUserOn and "Minimap ON (left rail)." or "Minimap OFF -- tap MAP to show it again.", true)
 		mapCard.Visible = mapUserOn -- UI16
 		railBtns["MAP"].BackgroundColor3 = mapUserOn
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
@@ -1374,6 +1585,8 @@ settings.TRAIL.start()
 		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
+		showToast(trailOn and "Trail arrows ON -- they point to the nearest dirt on a job site (to the truck when your tank is empty)."
+			or "Trail arrows OFF -- tap TRAIL to bring them back.", true)
 		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
 	end)
 
@@ -1576,7 +1789,7 @@ settings.TRAIL.start()
 		-- (processed flag alone is not guaranteed for TextBoxes)
 		local okFocus, focused = pcall(function() return search:IsFocused() end)
 		if okFocus and focused then return end
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = os.clock() end
 		if state.truck and state.truck.driving then return end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
@@ -1586,7 +1799,7 @@ settings.TRAIL.start()
 		end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
+		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = nil end
 	end) end
 
 	local tickN = 0
@@ -1616,179 +1829,4 @@ settings.TRAIL.start()
 				portrait and (ty + 218) or (ty + 96)) -- UI16
 		end
 		local char = plr.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if state and state.job then trackedName = nil end -- CREW-B: stale tracking sub after finish
-		local step, total, title, sub, frac = objective()
-		objStep.Text = "STEP " .. step .. "/" .. total
-		objTitle.Text = title
-		if not trackedName or (state and state.job) then objSub.Text = sub end
-		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
-		-- compact objective while a job card is already on screen
-		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
-		objSub.Visible = not compact
-		objBarBack.Visible = not compact
-		mapCard.Visible = mapUserOn -- UI16 toggle only (tutorial card gone)
-		local tgt = targetPos()
-		scanLandmarks()
-		-- distance readout (chevron trail itself is settings.TRAIL);
-		-- on site "HERE" only within 4 studs of remaining dirt,
-		-- hub keeps the old 14-stud arrival radius
-		if hrp and tgt then
-			-- XZ distance like the trail/minimap, but UI13: tgt.Y is
-			-- the dirt's real height now, so standing UNDER roof
-			-- dirt no longer reads HERE -- it names the climb.
-			local dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2
-				+ (tgt.Z - hrp.Position.Z) ^ 2)
-			local dy = tgt.Y - hrp.Position.Y
-			if dist <= (atSite() and 4 or 14) and math.abs(dy) > 8 then
-				objDist.Text = (dy > 0 and "▲ " or "▼ ")
-					.. math.ceil(math.abs(dy)) .. "m "
-					.. (dy > 0 and "up" or "down")
-			elseif dist > (atSite() and 4 or 14) then
-				objDist.Text = math.floor(dist) .. "m ▸"
-					.. (dy > 8 and " ▲" or (dy < -8 and " ▼" or ""))
-			else
-				objDist.Text = "HERE ✓"
-			end
-		else
-			objDist.Text = ""
-		end
-		-- UI16 distance lives in the one objective card subline
-		if state._objDistText ~= objDist.Text then
-			state._objDistText = objDist.Text
-			if state._syncObjectiveSub then state._syncObjectiveSub() end
-		end
-		-- minimap (player-centred, north-up, 220 stud range)
-		if hrp and mapCard.Visible then
-			local range = 220
-			local function plot(pos)
-				local rawX = (pos.X - hrp.Position.X) / range
-				local rawZ = (pos.Z - hrp.Position.Z) / range
-				local dx = clamp(rawX, -0.5, 0.5)
-				local dz = clamp(rawZ, -0.5, 0.5)
-				-- CREW2: second return = pinned to the map edge
-				-- (farther than the ±110-stud plot). Edge dots shrink
-				-- so a clamped landmark/dirt target doesn't read as
-				-- "right here at the fence".
-				return UDim2.fromOffset(54 + dx * 104, 52 + dz * 100), -- UI16 plot
-					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
-			end
-			mapPlayer.Position = UDim2.fromOffset(54, 52) -- UI16
-			local cam = workspace.CurrentCamera
-			if cam then
-				local lv = cam.CFrame.LookVector
-				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
-			end
-			if tgt then
-				mapTarget.Visible = true
-				local pos, pinned = plot(tgt)
-				-- UI15: colourblind toggle did nothing at all. It now
-				-- names the pinned-star state in words here and turns
-				-- the chevron trail cyan (gold/green reads alike).
-				local rangeText = (pinned and settings.colorblind)
-					and "★ FAR" or "±110m"
-				if mapRange.Text ~= rangeText then mapRange.Text = rangeText end
-				mapTarget.Position = pos
-				local sz = pinned and 10 or 16
-				mapTarget.Size = UDim2.fromOffset(sz, sz)
-				-- UI11 ripple: phase from the tick clock (onTick ~10Hz)
-				local phase = settings.reducedMotion and 0.45
-					or ((os.clock() * (pinned and 0.7 or 1.4)) % 1)
-				local ringScale = 1.25 + phase * 1.15
-				mapRipple.Size = UDim2.fromScale(ringScale, ringScale)
-				mapRippleStroke.Color = pinned and GOLD or GREEN
-				mapRippleStroke.Transparency = 0.25 + phase * 0.65
-				local mDy = tgt.Y - hrp.Position.Y
-				mapHeight.Text = mDy > 8 and "▲" or (mDy < -8 and "▼" or "")
-			else
-				mapTarget.Visible = false
-				mapHeight.Text = ""
-				if mapRange.Text ~= "±110m" then mapRange.Text = "±110m" end
-			end
-			for i, d in ipairs(mapMarks) do
-				local lm = landmarks[i]
-				if lm then
-					d.Visible = true
-					mapMarkLabels[i].Text = lm.name == "Shopkeeper" and "W"
-						or lm.name == "Homeowner" and "H" or "$" -- UI15
-					local pos, pinned = plot(lm.pos)
-					d.Position = pos
-					local sz = pinned and 7 or 11
-					d.Size = UDim2.fromOffset(sz, sz)
-				else
-					d.Visible = false
-				end
-			end
-		end
-		-- proximity talk (hold E)
-		nearNpc = nil
-		if hrp then
-			for _, lm in ipairs(landmarks) do
-				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
-					nearNpc = lm.name
-					break
-				end
-			end
-		end
-		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
-		-- openPanel() FUNCTION (never nil), so the talk chip floated
-		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
-		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
-		-- the live toast/tutorial), never under the co-op invite
-		-- UI15: tall-toast landscape chip rides the left column
-		-- (stackLayout sets _chipLeft); x from the live design width.
-		local camNow = workspace.CurrentCamera
-		local dwNow = camNow and camNow.ViewportSize.X / uiScale.Scale or 1280
-		local chipX = state._portrait and -272
-			or (state._chipLeft and (84 - dwNow / 2) or -150)
-		chip.Position = UDim2.new(0.5, chipX, -- UI10: -266 kissed the job card by 4
-			1, state._chipTopOffset or -238)
-		chip.Visible = nearNpc ~= nil and not hidden.Visible
-			and not state._mainPanelOpen
-			and not (state._coopUI and state._coopUI.open)
-			and not (state._coopUI and state._coopUI.popup
-				and state._coopUI.popup.Visible)
-			and not (state.truck and state.truck.driving)
-		if chip.Visible ~= state._chipVisible then
-			state._chipVisible = chip.Visible
-			if state._stackLayout then state._stackLayout() end
-		end
-		if nearNpc then
-			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
-			if eHeldAt and os.clock() - eHeldAt > 0.4
-				and not state._mainPanelOpen and not hidden.Visible
-				and not (state._coopUI and state._coopUI.open) then
-				eHeldAt = nil
-				openDlg()
-			end
-		end
-		if tickN % 60 == 0 then syncHelpers() end
-		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
-		-- CREW-PW-UI9: worker card live refresh. It only re-read
-		-- once 0.7s after HIRE/FIRE (refreshCardSoon); a slower
-		-- StateUpdate left HIRE $ on a hired worker (re-click
-		-- re-fired hire) and stale need-$ notes. Re-read the row
-		-- whenever hired/role/afford/coins actually changed.
-		if card.Visible and curRow and curRow.worker
-			and os.clock() > cardRefreshHoldUntil then
-			for _, row in ipairs(rowsFor(curTab)) do
-				if row.workerId == curRow.workerId then
-					if row.hired ~= curRow.hired or row.role ~= curRow.role
-						or row.afford ~= curRow.afford
-						or (state and tonumber(state.coins) or 0) ~= curRow._coinsAtOpen then
-						openCard(row)
-					end
-					break
-				end
-			end
-		end
-	end
-	if RunService.Heartbeat then
-		RunService.Heartbeat:Connect(onTick)
-	else
-		task.spawn(function() while true do task.wait(0.1); onTick() end end)
-	end
-	if settings.R8 and settings.R8.applyA11y then settings.R8.applyA11y() end -- UI12
-	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
-end)()
+		local hrp =
