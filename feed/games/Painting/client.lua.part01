@@ -1,4 +1,12 @@
-n
+
+		return -- parked decoration: no drive HUD, no DriveInput, ever
+	end
+	local veh = state and state.vehicle
+	local driving = type(veh) == "table" and veh.driving == true
+	local riding = type(veh) == "table" and veh.passenger == true
+	driveRoot.Visible = driving or riding
+	for _, b in pairs(drivePedals) do b.Visible = driving end
+	if (driving or riding) and not driveWas then
 		driveAcc = 1; driveLastKey = nil
 	end
 	if not (driving or riding) and driveWas then
@@ -11,8 +19,7 @@ n
 	local txt = mph .. " mph"
 	if driveSpeed.Text ~= txt then driveSpeed.Text = txt end
 	if riding then
-		local hint = veh.driverName and ("Riding with " .. tostring(veh.driverName) .. " - EXIT to hop out")
-			or "Shotgun - waiting on a driver. EXIT to hop out"
+		local hint = "Van is parked decoration - walk to your job"
 		if driveHint.Text ~= hint then driveHint.Text = hint end
 	elseif type(veh.delivery) == "table" and veh.delivery.label then
 		local hint = "DELIVER: " .. tostring(veh.delivery.label)
@@ -1888,10 +1895,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	end
 	local function targetPos()
 		if CFG.kind == "soap" then
-			if not state then return nil end
-			local ox = state.plotX or 0
-			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
-			return Vector3.new(ox - 6, 5, -2)
-		end
-		if state and state.job and state.location == "site" then
-			-- On site: nearest unfinished task (server-sample
+			if not st

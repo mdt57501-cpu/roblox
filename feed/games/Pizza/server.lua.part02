@@ -1,4 +1,41 @@
-nt)
+dge", query = false })
+	end
+	-- ROUND 8 detail wave 2 (interior critique: dining walls flat
+	-- between sconces): wainscot rail + framed menu boards on east/
+	-- west dining walls, brass picture lights. Off lanes, no lights.
+	for _, sx in ipairs({ -74.3, 74.3 }) do
+		box(hub, sx, 4.6, 14, 0.35, 0.4, 44, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R8WainscotRail", query = false })
+		box(hub, sx, 2.2, 14, 0.3, 4.4, 44, Color3.fromRGB(96, 116, 104),
+			Enum.Material.Wood, 0, { name = "R8Wainscot", query = false })
+	end
+	for _, mp in ipairs({ { 74.2, -4 }, { 74.2, 4 }, { -74.2, 28 } }) do
+		local mx, mz = mp[1], mp[2]
+		local inward = mx > 0 and -1 or 1
+		box(hub, mx, 8.2, mz, 0.3, 3.6, 5.2, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R8MenuFrame", query = false })
+		box(hub, mx + inward * 0.2, 8.2, mz, 0.16, 3.1, 4.7, C.cream,
+			Enum.Material.SmoothPlastic, 0, { name = "R8MenuBoard", query = false })
+		box(hub, mx + inward * 0.3, 10.25, mz, 0.5, 0.22, 3.4, C.brass, Enum.Material.Metal, 0,
+			{ name = "R8MenuLight", query = false })
+	end
+	-- seasonal decor is NOT built here: syncSeasonalDecor() owns a
+	-- separate capped folder so the flag can toggle without a rebuild.
+	print(string.format("HUBSTATS parts=%d", partCount - hubPartStart))
+	if partCount - hubPartStart > CONFIG.PartBudgetHub then
+		print("PARTBUDGET WARNING hub " .. (partCount - hubPartStart))
+	end
+	return hub
+end
+
+-- ROUND 7 FIRST SEASON: Autumn Festival Week decor (flag OFF).
+-- Harvest-festival dressing in muted rust/gold/cream: arch + sign,
+-- garland swags, pumpkin stacks (ribbed balls + stems), hay bales,
+-- market crates, lantern string. Capped <= Seasonal.DecorCap (300)
+-- hub parts in its own folder, zero PointLights, mostly LodDecor.
+-- Toggle via Workspace attribute SeasonalEnabled (signal + throttled
+-- sync from sendState); cleanup destroys folder + restores partCount.
+local function buildSeasonalDecor(parent)
 	local gold = Color3.fromRGB(176, 140, 78)
 	local cream = Color3.fromRGB(238, 228, 208)
 	local rust = Color3.fromRGB(150, 74, 48)
@@ -1262,6 +1299,8 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		settings = pd.data.settings,
 		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
 		deliveries = pd.data.deliveries,
+		delivery = pd.deliverySpot and { x = pd.deliverySpot.x, z = pd.deliverySpot.z,
+			label = pd.deliverySpot.label, left = deliveryLeft(pd) } or nil,
 		queue = queueInfo(player), capacity = capacityInfo(),
 		coop = (function()
 			if coopEnabled() then purgeCoopInvites() end
@@ -1294,8 +1333,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 					local od = playerData[other]
 					local reason, eligible = "ready", true
 					if od.station then reason, eligible = "on a shift", false
-					elseif VEH.byPlayer[other] then reason, eligible = "on the scooter", false
-					elseif od.data.level < st.shift.level then
+						elseif od.data.level < st.shift.level then
 						reason, eligible = "needs Lv " .. st.shift.level, false
 					elseif od.coopInvite then reason, eligible = "invite pending", false
 					end
@@ -1503,10 +1541,7 @@ end
 takeShift = function(player, shiftId, fromQueue)
 	local pd = playerData[player]
 	if not pd then return end
-	if VEH.byPlayer[player] and not fromQueue then
-		toast(player, "Exit the scooter first (hold E / EXIT), then start a shift.")
-		return
-	end
+	if pd.deliverySpot then pd.deliverySpot = nil; showDeliveryRing(nil) end
 	if pd.station then toast(player, "You are already on a shift - LEAVE first to pick another."); return end
 	local shift = SHIFT_BY_ID[shiftId]
 	if not shift or not CONFIG.EnabledTiers[shift.tier] then toast(player, "That shift is not available."); return end
@@ -1873,36 +1908,4 @@ local function pizzaAction(player, action, data)
 	local ownerPd = playerData[st.owner] or pd
 	local prepTier = ownerPd.data.upgrades.prep
 	if action == "toss" and st.prep and st.prep.stage == "dough" then
-		local q = clamp(tonumber(data.quality) or 0, 0, 1)
-		if data.torn then
-			st.prep.grades.dough = math.max(25, q * 60)
-			toast(player, "Dough tore! Re-balled it - toss again, gentler on the stretch.")
-			st.prep.tornOnce = true
-		else
-			local g = 35 + q * 65
-			if st.prep.tornOnce then g = math.min(g, 72) end
-			st.prep.grades.dough = g; st.prep.stage = "sauce"
-			toast(player, string.format("Dough stretched (grade %d). Ladle the sauce in a spiral.", math.floor(g)))
-		end
-	elseif action == "sauce" and st.prep and st.prep.stage == "sauce" then
-		if type(data.points) ~= "table" or #data.points < 10 then
-			toast(player, "Drag the ladle in a spiral first - cover ~78% of the base."); return
-		end
-		local radius = 0.17 + prepTier * 0.02
-		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.78)
-		st.prep.saucePoints = quantizePoints(data.points)
-		st.prep.sauceCov = cov; st.prep.grades.sauce = grade; st.prep.stage = "cheese"
-		toast(player, string.format("Sauce %d%% coverage (grade %d). Scatter the cheese.", math.floor(cov * 100), math.floor(grade)))
-	elseif action == "cheese" and st.prep and st.prep.stage == "cheese" then
-		if type(data.points) ~= "table" or #data.points < 10 then
-			toast(player, "Drag to scatter the cheese first - cover ~72%, even."); return
-		end
-		local radius = 0.14 + prepTier * 0.018
-		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.72)
-		st.prep.cheesePoints = quantizePoints(data.points)
-		st.prep.cheeseCov = cov; st.prep.grades.cheese = grade; st.prep.stage = "toppings"
-		toast(player, string.format("Cheese %d%% coverage (grade %d). Place toppings per ticket.", math.floor(cov * 100), math.floor(grade)))
-	elseif action == "topping" and st.prep and st.prep.stage == "toppings" then
-		local t = tostring(data.type or "")
-		local u, v = clamp(tonumber(data.u) or 0, -1, 1), clamp(tonumber(data.v) or 0, -1, 1)
-		if not TOPPINGS[t]
+		lo

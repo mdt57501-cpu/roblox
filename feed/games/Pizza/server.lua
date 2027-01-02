@@ -707,12 +707,7 @@ local function addPrompt(anchor, actionText, objectText, handler)
 	pr.Triggered:Connect(function(player)
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		-- round 5: while driving only the scooter prompt works
-		if VEH.byPlayer[player]
-			and not string.find(string.lower(actionText or ""), "scooter", 1, true) then
-			if toast then toast(player, "Exit the scooter first (hold E / EXIT).") end
-			return
-		end
+		-- Scooters are parked decoration: no seated-rider prompt guard.
 		if hrp and (hrp.Position - anchor.Position).Magnitude <= 20 then handler(player)
 		elseif toast then toast(player, "Walk up to the prompt first, then hold E.") end
 	end)
@@ -1206,7 +1201,7 @@ local function scooter(parent, x, z, yawDeg, bodyColor)
 	-- solid glossy windscreen (parked prop; no riding)
 	local wsx = x + 2.35 * math.cos(rad); local wsz = z - 2.35 * math.sin(rad)
 	P(m, Vector3.new(0.16, 1.7, 1.9), CFrame.new(wsx, 5.15, wsz) * CFrame.Angles(0, rad, math.rad(-16)),
-		C.glass, Enum.Material.Glass, { name = "ScooterWindscreen", query = false, transp = 0.18, refl = 0.5 })
+		C.glass, Enum.Material.Glass, { name = "ScooterWindscreen", query = false, refl = 0.55 })
 	lb(2.0, 4.35, 0, 0.28, 0.28, 2.5, C.steel, Enum.Material.Metal, { name = "Handlebar", query = false })
 	for _, s in ipairs({ -1, 1 }) do
 		local mx2 = x + 1.9 * math.cos(rad) + s * 1.45 * math.sin(rad)
@@ -1303,55 +1298,78 @@ local function showDeliveryRing(spot)
 		deliveryRing.Parent = spot and worldRoot or nil
 	end
 end
-local function assignDelivery(player, e)
+-- Jan 1 2027: scooters are parked decoration, so the delivery
+-- mini-loop runs ON FOOT from the DELIVERY PICKUP counter prompt.
+-- Same spots/ring/daily cap/pay (hot-box tier scales pay) as the
+-- old scooter loop; pd.deliverySpot is runtime-only, state carries
+-- it for the client banner + chevron trail.
+local function assignDelivery(player)
 	local pd = playerData[player]
 	if not pd then return end
 	if deliveryLeft(pd) <= 0 then
-		e.delivery = nil
+		pd.deliverySpot = nil
 		showDeliveryRing(nil)
 		toast(player, "Delivery list is done for today ("
 			.. CONFIG.DeliveryDailyCap .. " runs) -- shifts pay the real money.")
+		if sendState then sendState(player) end
 		return
 	end
+	local root = player.Character
+		and player.Character:FindFirstChild("HumanoidRootPart")
+	local ox = root and root.Position.X or 66
+	local oz = root and root.Position.Z or 16
 	local spot
 	for _ = 1, 8 do
 		spot = DELIVERY_SPOTS[math.random(#DELIVERY_SPOTS)]
-		local dx, dz = spot.x - e.pos.X, spot.z - e.pos.Z
+		local dx, dz = spot.x - ox, spot.z - oz
 		if dx * dx + dz * dz > 900 then break end -- at least 30 studs away
 	end
-	e.delivery = spot
+	pd.deliverySpot = spot
 	showDeliveryRing(spot)
-	toast(player, "Delivery up! Ride to " .. spot.label
-		.. " and stop in the gold ring. (" .. deliveryLeft(pd) .. " runs left today)")
+	toast(player, "Delivery up! Walk to " .. spot.label
+		.. " and stand in the gold ring. Scooters stay parked. ("
+		.. deliveryLeft(pd) .. " runs left today)")
 	if sendState then sendState(player) end
 end
-local function deliveryStep(e, dt)
-	local player = e.driver
-	if not player or not e.delivery then return end
-	local pd = playerData[player]
-	if not pd then return end
-	local dx, dz = e.delivery.x - e.pos.X, e.delivery.z - e.pos.Z
-	if dx * dx + dz * dz <= 81 and math.abs(e.speed) < 3 then
-		if pd.data.deliveryDay ~= deliveryDay() then
-			pd.data.deliveryDay = deliveryDay()
-			pd.data.deliveriesToday = 0
-		end
-		if (pd.data.deliveriesToday or 0) >= CONFIG.DeliveryDailyCap then
-			e.delivery = nil; showDeliveryRing(nil); return
-		end
-		pd.data.deliveriesToday += 1
-		pd.data.deliveries = (pd.data.deliveries or 0) + 1
-		local pay = CONFIG.DeliveryBasePay + (pd.data.upgrades.scooter or 0) * 6
-		pd.data.coins += pay
-		if checkGoalsRef then checkGoalsRef(player) end
-		saveDataRef(player)
-		toast(player, string.format("Delivered hot! +%d coins (%d runs left today)",
-			pay, deliveryLeft(pd)))
-		celebrateNpcsRef(nil, 2, { customer = true })
-		e.delivery = nil
-		assignDelivery(player, e)
+local function completeDelivery(player, pd)
+	if pd.data.deliveryDay ~= deliveryDay() then
+		pd.data.deliveryDay = deliveryDay()
+		pd.data.deliveriesToday = 0
 	end
+	if (pd.data.deliveriesToday or 0) >= CONFIG.DeliveryDailyCap then
+		pd.deliverySpot = nil; showDeliveryRing(nil)
+		if sendState then sendState(player) end
+		return
+	end
+	pd.data.deliveriesToday += 1
+	pd.data.deliveries = (pd.data.deliveries or 0) + 1
+	local pay = CONFIG.DeliveryBasePay + (pd.data.upgrades.scooter or 0) * 6
+	pd.data.coins += pay
+	if checkGoalsRef then checkGoalsRef(player) end
+	if saveDataRef then saveDataRef(player) end
+	toast(player, string.format("Delivered hot! +%d coins (%d runs left today)",
+		pay, deliveryLeft(pd)))
+	if celebrateNpcsRef then celebrateNpcsRef(nil, 2, { customer = true }) end
+	pd.deliverySpot = nil
+	assignDelivery(player) -- next drop, or done-for-today toast at cap
 end
+local deliveryAcc = 0
+RunService.Heartbeat:Connect(function(dt)
+	deliveryAcc += dt or 0.016
+	if deliveryAcc < 0.25 then return end
+	deliveryAcc = 0
+	for player, pd in pairs(playerData) do
+		local spot = pd.deliverySpot
+		if spot and not pd.station then
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local dx, dz = spot.x - root.Position.X, spot.z - root.Position.Z
+				if dx * dx + dz * dz <= 81 then completeDelivery(player, pd) end
+			end
+		end
+	end
+end)
 -- ROUND 5 driveable vehicle (PW v9 truck pattern): server-authoritative
 -- KINEMATIC arcade driving, deliberately not a physics VehicleSeat --
 -- every world part is anchored and the hub is flat, so Heartbeat moves
@@ -1449,20 +1467,15 @@ do
 		return vehFlag("VehicleAutoReturn", e.autoReturnEnabled)
 	end
 	local function promptText(e)
+		-- Parked decoration: prompts (never created now) would only
+		-- ever read as parked, never drive/ride.
 		if e.prompt then
-			e.prompt.ActionText = e.driver and ("Exit " .. e.kind) or ("Drive " .. e.kind)
-			e.prompt.ObjectText = e.driver
-				and (e.label .. " - " .. e.driver.Name .. " driving")
-				or (e.label .. " - hold E to drive")
+			e.prompt.ActionText = "Parked " .. e.kind
+			e.prompt.ObjectText = e.label .. " - parked decoration"
 		end
 		if e.passengerPrompt then
-			e.passengerPrompt.ActionText = e.passenger
-				and ("Exit " .. e.kind) or "Ride shotgun"
-			e.passengerPrompt.ObjectText = e.passenger
-				and (e.label .. " - " .. e.passenger.Name .. " riding")
-				or (passengerEnabled(e)
-					and (e.label .. " - hold E to ride")
-					or (e.label .. " - passenger seat off"))
+			e.passengerPrompt.ActionText = "Parked " .. e.kind
+			e.passengerPrompt.ObjectText = e.label .. " - parked decoration"
 		end
 	end
 	function VEH.register(model, pos, yaw, opts)
@@ -1518,8 +1531,8 @@ do
 		table.insert(e.parts, { part = anchor, localCF = CFrame.new(
 			anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
 		e.anchor = anchor
-		e.prompt = addPrompt(anchor, "Drive " .. e.kind,
-			e.label .. " - hold E to drive",
+		e.prompt = addPrompt(anchor, "Parked " .. e.kind,
+			e.label .. " - parked decoration",
 			function(player) VEH.toggle(player, e) end, 0.45)
 		if e.passengerSeat then
 			local pLocal = opts.passengerAnchor or Vector3.new(e.halfX + 1, 3, 0)
@@ -1531,8 +1544,8 @@ do
 			table.insert(e.parts, { part = pAnchor, localCF = CFrame.new(
 				pLocal.X, pLocal.Y, pLocal.Z) })
 			e.passengerAnchorPart = pAnchor
-			e.passengerPrompt = addPrompt(pAnchor, "Ride shotgun",
-				e.label .. " - hold E to ride",
+			e.passengerPrompt = addPrompt(pAnchor, "Parked " .. e.kind,
+				e.label .. " - parked decoration",
 				function(player) VEH.togglePassenger(player, e) end, 0.45)
 		end
 		promptText(e)
@@ -1541,13 +1554,14 @@ do
 		return e
 	end
 	function VEH.enter(player, e)
+		do return false end -- parked decoration only: entry hard-disabled, no seat/prompt/HUD
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if VEH.byPlayer[player] then
-			if toast then toast(player, "You are already driving -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if e.driver then
-			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+			if toast then toast(player, e.driver.Name .. " is beside that parked " .. e.kind .. ".") end
 			return false
 		end
 		if e.canEnter and not e.canEnter(player, e) then return false end
@@ -1556,11 +1570,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the " .. e.kind .. " to drive.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
-			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop first.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration.") end
 			return false
 		end
 		e.driver = player
@@ -1583,8 +1597,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out.")
+			toast(player, "Parked decoration -- the " .. e.kind .. " stays in its bay. Walk to your job.")
 		end
 		if e.onEnter then e.onEnter(player, e) end
 		if sendState then sendState(player) end
@@ -1594,7 +1607,7 @@ do
 		local e = VEH.byPlayer[player]
 		if not e then return false end
 		if not force and math.abs(e.speed) > 6 then
-			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		VEH.byPlayer[player] = nil
@@ -1645,18 +1658,19 @@ do
 		return true
 	end
 	function VEH.enterPassenger(player, e)
+		do return false end -- parked decoration only: passenger entry hard-disabled
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if not passengerEnabled(e) then
-			if toast then toast(player, "Passenger seat is off on this "
+			if toast then toast(player, "Parked decoration -- no passenger seat on this "
 				.. e.kind .. " for now (CONFIG.Vehicle.PassengerEnabled).") end
 			return false
 		end
 		if VEH.byPlayer[player] then
-			if toast then toast(player, "You are already in a vehicle -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if e.passenger then
-			if toast then toast(player, e.passenger.Name .. " is already riding shotgun.") end
+			if toast then toast(player, e.passenger.Name .. " is already beside that parked vehicle.") end
 			return false
 		end
 		if e.canEnter and not e.canEnter(player, e) then return false end
@@ -1665,11 +1679,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the " .. e.kind .. " to ride.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
-			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop before hopping in.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration.") end
 			return false
 		end
 		e.passenger = player
@@ -1690,9 +1704,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, e.driver and ("Riding shotgun with " .. e.driver.Name
-				.. " -- hold E or EXIT to hop out.")
-				or "Shotgun claimed -- waiting on a driver. Hold E or EXIT to hop out.")
+			toast(player, "Parked decoration -- walk to your job.")
 		end
 		if sendState then sendState(player) end
 		if e.driver and sendState then sendState(e.driver) end
@@ -1702,7 +1714,7 @@ do
 		local e = VEH.byPlayer[player]
 		if not e or e.passenger ~= player then return false end
 		if not force and math.abs(e.speed) > 6 then
-			if toast then toast(player, "Wait for a stop first, then hop out.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		if e.passengerDiedConn then
@@ -1715,24 +1727,29 @@ do
 		return ok
 	end
 	function VEH.togglePassenger(player, e)
+		if e and e.passenger == player then VEH.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if e.passenger == player then
 			VEH.exitPassenger(player, true, false)
 		elseif e.driver == player then
-			if toast then toast(player, "You are driving -- passenger prompt is for your rider.") end
+			if toast then toast(player, "Parked decoration -- walk to your job.") end
 		else
 			VEH.enterPassenger(player, e)
 		end
 	end
 	function VEH.toggle(player, e)
+		if e and (e.driver == player or e.passenger == player) then VEH.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if e.driver == player then
 			VEH.exit(player, true, false)
 		elseif e.driver then
-			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+			if toast then toast(player, e.driver.Name .. " is beside that parked " .. e.kind .. ".") end
 		else
 			VEH.enter(player, e)
 		end
 	end
 	function VEH.stateFor(player)
+		do return nil end -- parked decoration: no vehicle state, client drive HUD stays off
 		local e = VEH.byPlayer[player] or VEH.list[1]
 		if not e then return nil end
 		local out = { x = e.pos.X, z = e.pos.Z, kind = e.kind,
@@ -1834,7 +1851,7 @@ do
 					if e.driver and toast
 						and os.clock() - e.blockedToastAt > 4 then
 						e.blockedToastAt = os.clock()
-						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+						toast(e.driver, "Parked decoration -- walk around it.")
 					end
 				end
 			end
@@ -1899,6 +1916,10 @@ do
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		-- Parked decoration: drive input ignored; only exit-cleanup
+		-- for a legacy seated state can never trap a player.
+		if action == "exit" then VEH.exit(player, true, true) end
+		do return end
 		local e = VEH.byPlayer[player]
 		if not e then return end
 		if e.passenger == player then
@@ -1926,7 +1947,7 @@ end
 -- register helper used by buildHub for the driveable hub scooter
 local function registerScooter(m, x, z, yawDeg)
 	return VEH.register(m, Vector3.new(x, 0, z), math.rad(yawDeg or 0), {
-		kind = "scooter", label = "Delivery scooter",
+		kind = "scooter", label = "Parked delivery scooter",
 		bounds = { -136, -101, 136, 101 },
 		seat = Vector3.new(-0.7, 4.35, 0), seatYaw = -math.pi / 2,
 		passengerSeat = Vector3.new(-2.05, 4.7, 0),
@@ -1941,27 +1962,24 @@ local function registerScooter(m, x, z, yawDeg)
 		canEnter = function(player)
 			local pd = playerData[player]
 			if pd and pd.station then
-				toast(player, "Finish or leave the shift first -- scooter stays at the hub.")
+				toast(player, "Finish or leave the shift first -- scooters stay parked at the hub.")
 				return false
 			end
 			if queueIndex(player) then
-				toast(player, "You are in line for a station -- riding off would lose your spot.")
+				toast(player, "You are in line for a station -- leaving would lose your spot.")
 				return false
 			end
 			return true
 		end,
-		onEnter = function(player, e) assignDelivery(player, e) end,
-		onExit = function(player, e)
-			e.delivery = nil
-			showDeliveryRing(nil)
-		end,
-		onStep = deliveryStep,
+		onEnter = function(player, e) assignDelivery(player) end,
+		onExit = function(player, e) end, -- parked: delivery is on foot, not tied to a vehicle
+		onStep = nil, -- on-foot delivery polls in Heartbeat above
 		extra = function(player, e)
-			if e.driver == player and e.delivery then
-				local pd = playerData[player]
-				return { delivery = { x = e.delivery.x, z = e.delivery.z,
-					label = e.delivery.label,
-					left = pd and deliveryLeft(pd) or 0 } }
+			local pd = playerData[player]
+			local spot = pd and pd.deliverySpot
+			if spot then
+				return { delivery = { x = spot.x, z = spot.z,
+					label = spot.label, left = deliveryLeft(pd) } }
 			end
 			return nil
 		end,
@@ -2498,7 +2516,7 @@ local function buildHub()
 	end
 	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
 	-- Scooter built anchored as dressing; registerScooter skipped, so
-	-- no drive prompt/seat (delivery mini-loop unreachable).
+	-- no drive prompt/seat; delivery mini-loop is on foot (counter prompt).
 	scooter(hub, -44, 48, 25, C.red)
 	scooter(hub, -52, 48, 25, C.green)
 	-- CrewA declutter: DELIVERY SCOOTER board removed (parked
@@ -2884,7 +2902,22 @@ local function buildHub()
 		{ name = "DeliveryCounter", collide = true, shadow = true })
 	box(hub, 69.5, 4.35, 16, 5.2, 0.3, 17.6, C.marble, Enum.Material.Marble, 0,
 		{ name = "DeliveryTop", query = false })
-	sign(hub, 66.9, 7.6, 16, 13, 2.2, -90, "DELIVERY PICKUP", "hot shelf - check ticket", C.red, C.cream)
+	sign(hub, 66.9, 7.6, 16, 13, 2.2, -90, "DELIVERY PICKUP", "hold E - walk it over, scooters stay parked", C.red, C.cream)
+	local deliveryAnchor = box(hub, 65.8, 3.2, 16, 0.6, 0.6, 0.6, C.cream,
+		Enum.Material.SmoothPlastic, 0, { name = "DeliveryPromptAnchor", query = false, transp = 1 })
+	addPrompt(deliveryAnchor, "Take Delivery", "Delivery pickup - walk it to the gold ring", function(player)
+		local pd = playerData[player]
+		if not pd then return end
+		if pd.station then
+			if toast then toast(player, "Finish or leave the shift first -- deliveries are on foot from the hub.") end
+			return
+		end
+		if queueIndex(player) then
+			if toast then toast(player, "You are in line for a station -- leaving would lose your spot.") end
+			return
+		end
+		assignDelivery(player)
+	end)
 	for lvl = 0, 1 do -- hot shelf tiers with boxed pizzas + heat glow
 		box(hub, 71.6, 5.6 + lvl * 2.3, 16, 2.2, 0.24, 15, C.steel, Enum.Material.Metal, 0,
 			{ name = "HotShelf", query = false })
@@ -4555,6 +4588,8 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		settings = pd.data.settings,
 		vehicle = VEH.stateFor and VEH.stateFor(player) or nil,
 		deliveries = pd.data.deliveries,
+		delivery = pd.deliverySpot and { x = pd.deliverySpot.x, z = pd.deliverySpot.z,
+			label = pd.deliverySpot.label, left = deliveryLeft(pd) } or nil,
 		queue = queueInfo(player), capacity = capacityInfo(),
 		coop = (function()
 			if coopEnabled() then purgeCoopInvites() end
@@ -4587,8 +4622,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 					local od = playerData[other]
 					local reason, eligible = "ready", true
 					if od.station then reason, eligible = "on a shift", false
-					elseif VEH.byPlayer[other] then reason, eligible = "on the scooter", false
-					elseif od.data.level < st.shift.level then
+						elseif od.data.level < st.shift.level then
 						reason, eligible = "needs Lv " .. st.shift.level, false
 					elseif od.coopInvite then reason, eligible = "invite pending", false
 					end
@@ -4796,10 +4830,7 @@ end
 takeShift = function(player, shiftId, fromQueue)
 	local pd = playerData[player]
 	if not pd then return end
-	if VEH.byPlayer[player] and not fromQueue then
-		toast(player, "Exit the scooter first (hold E / EXIT), then start a shift.")
-		return
-	end
+	if pd.deliverySpot then pd.deliverySpot = nil; showDeliveryRing(nil) end
 	if pd.station then toast(player, "You are already on a shift - LEAVE first to pick another."); return end
 	local shift = SHIFT_BY_ID[shiftId]
 	if not shift or not CONFIG.EnabledTiers[shift.tier] then toast(player, "That shift is not available."); return end
@@ -5310,7 +5341,6 @@ end
 
 local function buyUpgrade(player, id)
 	local pd = playerData[player]; if not pd then return end
-	if VEH.byPlayer[player] then toast(player, "Exit the scooter first (hold E / EXIT) to shop.") return end
 	if tick() - (pd.lastBuyAt or 0) < 0.35 then return end -- double-click buys one tier
 	pd.lastBuyAt = tick()
 	if pd.station then
@@ -5440,8 +5470,7 @@ local function coopInviteFn(player, targetName)
 		if not target then toast(player, "No player named " .. targetName .. " here."); return end
 	else
 		for other, od in pairs(playerData) do
-			if other ~= player and not od.station and not VEH.byPlayer[other]
-				and od.data.level >= st.shift.level and not od.coopInvite then
+			if other ~= player and not od.station 				and od.data.level >= st.shift.level and not od.coopInvite then
 				target = other; break
 			end
 		end
@@ -5453,9 +5482,6 @@ local function coopInviteFn(player, targetName)
 	local td = playerData[target]
 	if not td then toast(player, target.Name .. " is still joining - try again in a moment."); return end
 	if td.station then toast(player, target.Name .. " is already on a shift."); return end
-	if VEH.byPlayer[target] then
-		toast(player, target.Name .. " is on the scooter - they must hop off first."); return
-	end
 	if td.data.level < st.shift.level then
 		toast(player, target.Name .. " needs level " .. st.shift.level .. " for " .. st.shift.name .. ".")
 		return
@@ -5516,11 +5542,6 @@ local function coopRespondFn(player, accept)
 	end
 	if pd.station then
 		toast(player, "Finish or leave your current shift before joining a crew.")
-		sendState(player); return
-	end
-	if VEH.byPlayer[player] then
-		-- round7 fix: never yank a rider off the scooter to accept
-		toast(player, "Hop off the scooter first, then accept the co-op invite.")
 		sendState(player); return
 	end
 	if pd.data.level < st.shift.level then

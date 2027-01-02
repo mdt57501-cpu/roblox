@@ -1952,9 +1952,11 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
----------------------------------------------------------------- DRIVE HUD (round 5)
--- Speedometer + EXIT + mobile pedals/steer. Server owns movement;
--- client streams DriveInput ~7/sec while driving (plus on change).
+---------------------------------------------------------------- DRIVE HUD (permanently OFF)
+-- Bobby Jan 1 2027: vehicles are parked decoration only. The drive
+-- HUD/pedals below are hard-gated off and DriveInput is never fired,
+-- whatever state arrives; kept only so old layouts cannot revive it.
+local VEHICLES_DRIVEABLE = false
 local driveRoot = make("Frame", { Name = "DriveRoot",
 	Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
 	Visible = false, ZIndex = 25 }, gui)
@@ -1963,14 +1965,14 @@ local drivePanel = make("Frame", { Name = "DrivePanel",
 	BackgroundColor3 = Color3.fromRGB(46, 34, 28), BackgroundTransparency = 0.12,
 	ZIndex = 26 }, driveRoot)
 corner(drivePanel, 14)
-local driveSpeed = label(drivePanel, "0 mph", UDim2.new(0, 120, 0, 58),
+local driveSpeed = label(drivePanel, "PARKED", UDim2.new(0, 120, 0, 58),
 	UDim2.new(0, 14, 0, 0), 24, Color3.fromRGB(255, 220, 150))
 driveSpeed.ZIndex = 27
-local driveHint = label(drivePanel, "W/S drive - A/D steer - Space brake",
+local driveHint = label(drivePanel, "Van is parked decoration - walk to your job",
 	UDim2.new(0, 300, 0, 58), UDim2.new(0, 140, 0, 0), 16,
 	Color3.fromRGB(250, 243, 228))
 driveHint.ZIndex = 27
-local driveExitBtn = button(drivePanel, "EXIT", UDim2.new(0, 104, 0, 44),
+local driveExitBtn = button(drivePanel, "PARKED", UDim2.new(0, 104, 0, 44),
 	UDim2.new(1, -116, 0, 7), Color3.fromRGB(164, 52, 42), 19)
 driveExitBtn.Name = "DriveExitBtn"; driveExitBtn.ZIndex = 27
 local driveExitRequested = false
@@ -1980,6 +1982,7 @@ local drivePedals = {} -- ROUND 6: hidden for passengers
 local function pedal(name, text, size, pos, bg, flag)
 	local b = button(driveRoot, text, size, pos, bg, 20)
 	b.Name = name; b.ZIndex = 26; b.BackgroundTransparency = 0.18
+	b.Visible = false -- parked decoration: pedals permanently off
 	drivePedals[flag] = b
 	b.MouseButton1Down:Connect(function() driveTouch[flag] = true end)
 	if b.MouseButton1Up then b.MouseButton1Up:Connect(function() driveTouch[flag] = false end) end
@@ -1990,9 +1993,9 @@ pedal("DriveLeftBtn", "<", UDim2.new(0, 88, 0, 88),
 	UDim2.new(0, 22, 1, -300), Color3.fromRGB(90, 70, 54), "left")
 pedal("DriveRightBtn", ">", UDim2.new(0, 88, 0, 88),
 	UDim2.new(0, 124, 1, -300), Color3.fromRGB(90, 70, 54), "right")
-pedal("DriveGasBtn", "GAS", UDim2.new(0, 132, 0, 132),
+pedal("DriveGasBtn", "PARKED", UDim2.new(0, 132, 0, 132),
 	UDim2.new(1, -162, 1, -330), Color3.fromRGB(74, 116, 66), "gas")
-pedal("DriveBrakeBtn", "BRAKE / REV", UDim2.new(0, 132, 0, 96),
+pedal("DriveBrakeBtn", "PARKED", UDim2.new(0, 132, 0, 96),
 	UDim2.new(1, -162, 1, -460), Color3.fromRGB(164, 52, 42), "brakeRev")
 local driveKeys = {}
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -2009,6 +2012,11 @@ pcall(function()
 end)
 local driveAcc, driveWas, driveLastKey = 0, false, nil
 RunService.RenderStepped:Connect(function(dt)
+	if not VEHICLES_DRIVEABLE then
+		driveRoot.Visible = false
+		for _, b in pairs(drivePedals) do b.Visible = false end
+		return -- parked decoration: no drive HUD, no DriveInput, ever
+	end
 	local veh = state and state.vehicle
 	local driving = type(veh) == "table" and veh.driving == true
 	local riding = type(veh) == "table" and veh.passenger == true
@@ -2027,8 +2035,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local txt = mph .. " mph"
 	if driveSpeed.Text ~= txt then driveSpeed.Text = txt end
 	if riding then
-		local hint = veh.driverName and ("Riding with " .. tostring(veh.driverName) .. " - EXIT to hop out")
-			or "Shotgun - waiting on a driver. EXIT to hop out"
+		local hint = "Van is parked decoration - walk to your job"
 		if driveHint.Text ~= hint then driveHint.Text = hint end
 	elseif type(veh.delivery) == "table" and veh.delivery.label then
 		local hint = "DELIVER: " .. tostring(veh.delivery.label)

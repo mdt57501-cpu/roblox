@@ -1,15 +1,4 @@
-", "Trophy Hall", function(player)
-			local earned = CONFIG.trophyDisplay(player)
-			if toast then
-				toast(player, string.format(
-					"Trophy Hall: %d achievements earned -- gold lamps are yours. Full list in the TROPHIES panel.", earned))
-			end
-			R.OpenPanel:FireClient(player, "trophies")
-		end, 0.4)
-	return hall
-end
-
-local function loadMax(d) return LOAD_MAX[d.tiers.load] end
+on loadMax(d) return LOAD_MAX[d.tiers.load] end
 local function reachOf(d) return POLE_REACH[d.tiers.pole] + (d.tiers.scaffold > 0 and 3 or 0) end
 local function toolWidth(d)
 	if d.tool == "brush" then return BRUSH_WIDTH[d.tiers.brush] end
@@ -1570,7 +1559,6 @@ R.SetColor.OnServerEvent:Connect(function(player, colorId)
 end)
 R.Dip.OnServerEvent:Connect(function(player) dipHandler(player) end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT) to shop.") return end
 	if type(id) == "string" then buyUpgrade(player, id)
 	else toastThrottled(player, "badbuy", "That item isn't in the shop catalogue.", 4) end
 end)
@@ -1613,7 +1601,6 @@ end)
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT), then take a job.") return end
 	if d.instance and os.clock() - d.lastTakeAt < 1.5 then return end -- double-click spam
 	if d.instance then
 		d.lastTakeAt = os.clock()
@@ -1654,11 +1641,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 end)
 leaveJobFn = leaveJob
 R.FinishJob.OnServerEvent:Connect(function(player)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
 	finishJob(player) -- DEEP7: internal guards already; remote pre-arm broke them
 end)
 R.LeaveJob.OnServerEvent:Connect(function(player)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
 	leaveJob(player)
 end)
 
@@ -2077,4 +2062,18 @@ end)
 ---------------------------------------------------------------- DRIVEABLE VAN (round 5)
 -- Detailed panel van in the truck yard (the two box trucks stay parked
 -- dressing). Cab interior, sliding-door rail, roof ladder rack, paint
--- livery stripes + sign, wheel ar
+-- livery stripes + sign, wheel arches, lights, mirrors, mudflaps.
+local function buildPaintVan(parent, x, z, yawDeg)
+	local m = model(parent, "PaintVan")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	local bodyC = Color3.fromRGB(242, 242, 238)
+	local accent = color3("teal")
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, rx, ry, rz, o)
+		return LP(m, base, lx, ly, lz, sx, sy, sz, col, mat, rx or 0, ry or 0, rz or 0, o)
+	end
+	-- cargo box + roof + rear doors with windows/handles/hinges
+	lb(0, 4.6, -2.6, 6.6, 6.4, 11.5, bodyC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanBox", collide = true, shadow = true })
+	lb(0, 7.95, -2.6, 6.9, 0.35, 11.9, accent, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanRoof", shadow = true })
+	for 

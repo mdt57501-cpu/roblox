@@ -610,12 +610,12 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	LP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Body", collide = true, shadow = true })
 	LP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Shoulder", shadow = true })
-	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.22, collide = true, shadow = true, refl = 0.4 })
+	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", collide = true, shadow = true, refl = 0.55 })
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1083,13 +1083,7 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 		pr.Triggered:Connect(function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and (root.Position - anchor.Position).Magnitude <= 17 then
-				-- round 5: while driving only the van's own prompt works;
-				-- no shop/ladder teleport under a seated driver
-				if VEH.byPlayer[player]
-					and not string.find(string.lower(actionText or ""), "van", 1, true) then
-					if toast then toast(player, "Exit the van first (hold E at the cab, or EXIT).") end
-					return
-				end
+				-- Van is parked decoration: no seated-driver prompt guard.
 				if owner and player ~= owner then
 					local pd = playerData[player]
 					local shared = pd and pd.instance and pd.instance.members
@@ -1647,4 +1641,8 @@ local function buildBigHouse(ctx, job, opts, onDip)
 		-- entry door swung open into the sitting room + frame + step
 		box(st, sx + 12.1, 4.1, sz - 4.3, 0.4, 8.2, 4.2, color3(job.body), Enum.Material.Wood, 0,
 			{ name = "StudioDoorOpen", collide = true, shadow = true })
-		box(st, sx + 12.1, 6.2,
+		box(st, sx + 12.1, 6.2, sz - 4.3, 0.46, 2.4, 2.6, C.glass, Enum.Material.Glass, 0,
+			{ name = "R4DoorGlass", transp = 0.3, query = false })
+		P(st, Vector3.new(0.42, 0.42, 0.42), CFrame.new(sx + 11.8, 4.2, sz - 2.6),
+			C.yellow, Enum.Material.Metal, { name = "R4DoorKnob", shape = Enum.PartType.Ball, query = false })
+		for _, dz 

@@ -1,4 +1,31 @@
-ld("HumanoidRootPart")
+eturn nil end -- parked decoration: no vehicle state, client drive HUD stays off
+		local e = VEH.byPlayer[player] or VEH.list[1]
+		if not e then return nil end
+		local out = { x = e.pos.X, z = e.pos.Z, kind = e.kind,
+			driving = e.driver == player,
+			passenger = e.passenger == player,
+			passengerName = e.passenger and e.passenger.Name or nil,
+			driverName = e.driver and e.driver.Name or nil,
+			passengerEnabled = passengerEnabled(e),
+			autoReturnEnabled = autoReturnEnabled(e),
+			autoReturnSeconds = e.autoReturnSeconds,
+			homeX = e.homePos.X, homeZ = e.homePos.Z,
+			speed = math.floor(math.abs(e.speed) * 10 + 0.5) / 10,
+			yaw = e.yaw + e.fwdOff }
+		if e.extra then
+			local x = e.extra(player, e)
+			if type(x) == "table" then
+				for k, v in pairs(x) do out[k] = v end
+			end
+		end
+		return out
+	end
+	local BRAKE, REV_ACCEL, DRAG = 52, 16, 9
+	local function step(e, dt)
+		if e.dead then return end
+		if e.driver then
+			local char = e.driver.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			if not root or not hum or hum.Health <= 0 then
 				VEH.exit(e.driver, false, true)
@@ -73,7 +100,7 @@ ld("HumanoidRootPart")
 					if e.driver and toast
 						and os.clock() - e.blockedToastAt > 4 then
 						e.blockedToastAt = os.clock()
-						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+						toast(e.driver, "Parked decoration -- walk around it.")
 					end
 				end
 			end
@@ -138,6 +165,10 @@ ld("HumanoidRootPart")
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		-- Parked decoration: drive input ignored; only exit-cleanup
+		-- for a legacy seated state can never trap a player.
+		if action == "exit" then VEH.exit(player, true, true) end
+		do return end
 		local e = VEH.byPlayer[player]
 		if not e then return end
 		if e.passenger == player then
@@ -165,7 +196,7 @@ end
 -- register helper used by buildHub for the driveable hub scooter
 local function registerScooter(m, x, z, yawDeg)
 	return VEH.register(m, Vector3.new(x, 0, z), math.rad(yawDeg or 0), {
-		kind = "scooter", label = "Delivery scooter",
+		kind = "scooter", label = "Parked delivery scooter",
 		bounds = { -136, -101, 136, 101 },
 		seat = Vector3.new(-0.7, 4.35, 0), seatYaw = -math.pi / 2,
 		passengerSeat = Vector3.new(-2.05, 4.7, 0),
@@ -180,27 +211,24 @@ local function registerScooter(m, x, z, yawDeg)
 		canEnter = function(player)
 			local pd = playerData[player]
 			if pd and pd.station then
-				toast(player, "Finish or leave the shift first -- scooter stays at the hub.")
+				toast(player, "Finish or leave the shift first -- scooters stay parked at the hub.")
 				return false
 			end
 			if queueIndex(player) then
-				toast(player, "You are in line for a station -- riding off would lose your spot.")
+				toast(player, "You are in line for a station -- leaving would lose your spot.")
 				return false
 			end
 			return true
 		end,
-		onEnter = function(player, e) assignDelivery(player, e) end,
-		onExit = function(player, e)
-			e.delivery = nil
-			showDeliveryRing(nil)
-		end,
-		onStep = deliveryStep,
+		onEnter = function(player, e) assignDelivery(player) end,
+		onExit = function(player, e) end, -- parked: delivery is on foot, not tied to a vehicle
+		onStep = nil, -- on-foot delivery polls in Heartbeat above
 		extra = function(player, e)
-			if e.driver == player and e.delivery then
-				local pd = playerData[player]
-				return { delivery = { x = e.delivery.x, z = e.delivery.z,
-					label = e.delivery.label,
-					left = pd and deliveryLeft(pd) or 0 } }
+			local pd = playerData[player]
+			local spot = pd and pd.deliverySpot
+			if spot then
+				return { delivery = { x = spot.x, z = spot.z,
+					label = spot.label, left = deliveryLeft(pd) } }
 			end
 			return nil
 		end,
@@ -737,7 +765,7 @@ local function buildHub()
 	end
 	-- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
 	-- Scooter built anchored as dressing; registerScooter skipped, so
-	-- no drive prompt/seat (delivery mini-loop unreachable).
+	-- no drive prompt/seat; delivery mini-loop is on foot (counter prompt).
 	scooter(hub, -44, 48, 25, C.red)
 	scooter(hub, -52, 48, 25, C.green)
 	-- CrewA declutter: DELIVERY SCOOTER board removed (parked
@@ -1123,7 +1151,22 @@ local function buildHub()
 		{ name = "DeliveryCounter", collide = true, shadow = true })
 	box(hub, 69.5, 4.35, 16, 5.2, 0.3, 17.6, C.marble, Enum.Material.Marble, 0,
 		{ name = "DeliveryTop", query = false })
-	sign(hub, 66.9, 7.6, 16, 13, 2.2, -90, "DELIVERY PICKUP", "hot shelf - check ticket", C.red, C.cream)
+	sign(hub, 66.9, 7.6, 16, 13, 2.2, -90, "DELIVERY PICKUP", "hold E - walk it over, scooters stay parked", C.red, C.cream)
+	local deliveryAnchor = box(hub, 65.8, 3.2, 16, 0.6, 0.6, 0.6, C.cream,
+		Enum.Material.SmoothPlastic, 0, { name = "DeliveryPromptAnchor", query = false, transp = 1 })
+	addPrompt(deliveryAnchor, "Take Delivery", "Delivery pickup - walk it to the gold ring", function(player)
+		local pd = playerData[player]
+		if not pd then return end
+		if pd.station then
+			if toast then toast(player, "Finish or leave the shift first -- deliveries are on foot from the hub.") end
+			return
+		end
+		if queueIndex(player) then
+			if toast then toast(player, "You are in line for a station -- leaving would lose your spot.") end
+			return
+		end
+		assignDelivery(player)
+	end)
 	for lvl = 0, 1 do -- hot shelf tiers with boxed pizzas + heat glow
 		box(hub, 71.6, 5.6 + lvl * 2.3, 16, 2.2, 0.24, 15, C.steel, Enum.Material.Metal, 0,
 			{ name = "HotShelf", query = false })
@@ -1493,41 +1536,4 @@ local function buildHub()
 	end
 	for _, sx in ipairs({ -4.6, 4.6 }) do
 		box(hub, sx, 0.32, 48, 0.35, 0.08, 26, C.brass, Enum.Material.Metal, 0,
-			{ name = "R8CarpetEdge", query = false })
-	end
-	-- ROUND 8 detail wave 2 (interior critique: dining walls flat
-	-- between sconces): wainscot rail + framed menu boards on east/
-	-- west dining walls, brass picture lights. Off lanes, no lights.
-	for _, sx in ipairs({ -74.3, 74.3 }) do
-		box(hub, sx, 4.6, 14, 0.35, 0.4, 44, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "R8WainscotRail", query = false })
-		box(hub, sx, 2.2, 14, 0.3, 4.4, 44, Color3.fromRGB(96, 116, 104),
-			Enum.Material.Wood, 0, { name = "R8Wainscot", query = false })
-	end
-	for _, mp in ipairs({ { 74.2, -4 }, { 74.2, 4 }, { -74.2, 28 } }) do
-		local mx, mz = mp[1], mp[2]
-		local inward = mx > 0 and -1 or 1
-		box(hub, mx, 8.2, mz, 0.3, 3.6, 5.2, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "R8MenuFrame", query = false })
-		box(hub, mx + inward * 0.2, 8.2, mz, 0.16, 3.1, 4.7, C.cream,
-			Enum.Material.SmoothPlastic, 0, { name = "R8MenuBoard", query = false })
-		box(hub, mx + inward * 0.3, 10.25, mz, 0.5, 0.22, 3.4, C.brass, Enum.Material.Metal, 0,
-			{ name = "R8MenuLight", query = false })
-	end
-	-- seasonal decor is NOT built here: syncSeasonalDecor() owns a
-	-- separate capped folder so the flag can toggle without a rebuild.
-	print(string.format("HUBSTATS parts=%d", partCount - hubPartStart))
-	if partCount - hubPartStart > CONFIG.PartBudgetHub then
-		print("PARTBUDGET WARNING hub " .. (partCount - hubPartStart))
-	end
-	return hub
-end
-
--- ROUND 7 FIRST SEASON: Autumn Festival Week decor (flag OFF).
--- Harvest-festival dressing in muted rust/gold/cream: arch + sign,
--- garland swags, pumpkin stacks (ribbed balls + stems), hay bales,
--- market crates, lantern string. Capped <= Seasonal.DecorCap (300)
--- hub parts in its own folder, zero PointLights, mostly LodDecor.
--- Toggle via Workspace attribute SeasonalEnabled (signal + throttled
--- sync from sendState); cleanup destroys folder + restores partCount.
-local function buildSeasonalDecor(pare
+			{ name = "R8CarpetE

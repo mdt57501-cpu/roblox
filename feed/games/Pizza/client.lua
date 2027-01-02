@@ -1517,7 +1517,7 @@ local function rebuildHelp()
 		"4. TOPPINGS: pick a bin, click-place each piece per ticket counts. Spread evenly, don't cluster, no wrong toppings. UNDO removes the last piece.",
 		"5. OVEN: slide it in, then prep the NEXT pizza while it bakes. Pull at * GOLDEN NOW (star zone on the bar) - o RAW / ^ RISING is early, ! DARK / X BURNT is late. Oven tier 2 = second slot.",
 		"6. BOX + SERVE: fold the >> flap next (numbered 1-4), fast and clean, then serve from the pass.",
-		"QUEUE: tickets drain patience (faster in a RUSH, but tips boost). Delivery orders tip more with the hot-box upgrade. Scooters outside are parked decoration.",
+		"QUEUE: tickets drain patience (faster in a RUSH, but tips boost). Delivery orders tip more with the hot-box upgrade. Scooters outside are parked decoration - hold E at DELIVERY PICKUP to walk a delivery to the gold ring.",
 		"SHIFTS: QUICK shifts run ~4-8 min; BIG catering ~34-42 min. LEAVE saves progress - retake the same shift to resume at the exact pizza.",
 		"CONTROLS: Left Mouse does everything on the pizza (toss, drag sauce/cheese, click toppings, oven buttons). Tap TAKE A JOB to choose and start a shift; hold E at prompts. Mobile: tap the same buttons and prompt.",
 		"SETTINGS: sound, UI/text size, calm + reduced motion, high contrast, shape icons, prompt key (E/F/Q), detail distance - saved to your account. TROPHIES shows goals/collections; hold your prompt key at the east-wall lectern to put your cups on the Trophy Wall.",
@@ -1722,7 +1722,10 @@ local function refresh()
 	passPanel.Visible = st ~= nil
 	queueFrame.Visible = st ~= nil
 	if not st then
-		banner.Text = state.queue and string.format(
+		banner.Text = (type(state.delivery) == "table" and state.delivery.label)
+			and string.format("DELIVER on foot: walk to %s and stand in the gold ring (%d runs left today) - scooters stay parked.",
+				state.delivery.label, state.delivery.left or 0)
+			or state.queue and string.format(
 			"In line #%d for %s - QUICK shifts start instantly, or wait and we teleport you when a station opens (click it again to leave the line).",
 			state.queue.position, state.queue.name)
 			or "Tap TAKE A JOB to choose a shift and start. Quick ~4-8 min, Big ~34-42."
@@ -1783,7 +1786,7 @@ local function refresh()
 		if q then
 			card.name.Text = "#" .. q.index .. " " .. q.recipeName
 			local frac = clamp(q.patienceLeft / math.max(1, q.patience), 0, 1)
-			card.sub.Text = (q.delivery and "DELIVERY - scooter tip" or "counter pickup")
+			card.sub.Text = (q.delivery and "DELIVERY - hot-box tip" or "counter pickup")
 				.. (frac < 0.25 and "  - ! IMPATIENT!" or frac < 0.5 and "  - ^ getting hungry" or "  - o calm")
 			card.fill.Size = UDim2.new(frac, 0, 1, 0)
 			card.fill.BackgroundColor3 = frac > 0.45 and GREEN or frac > 0.2 and Color3.fromRGB(220, 160, 60) or RED
@@ -2036,9 +2039,11 @@ function updateRain(now)
 end
 RunService.RenderStepped:Connect(function() updateRain(tick()) end)
 
----------------------------------------------------------------- DRIVE HUD (round 5)
--- Speedometer + EXIT + mobile pedals/steer. Server owns movement;
--- client streams DriveInput ~7/sec while driving (plus on change).
+---------------------------------------------------------------- DRIVE HUD (permanently OFF)
+-- Bobby Jan 1 2027: vehicles are parked decoration only. The drive
+-- HUD/pedals below are hard-gated off and DriveInput is never fired,
+-- whatever state arrives; kept only so old layouts cannot revive it.
+local VEHICLES_DRIVEABLE = false
 local driveRoot = make("Frame", { Name = "DriveRoot",
 	Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
 	Visible = false, ZIndex = 25 }, gui)
@@ -2047,14 +2052,14 @@ local drivePanel = make("Frame", { Name = "DrivePanel",
 	BackgroundColor3 = Color3.fromRGB(46, 34, 28), BackgroundTransparency = 0.12,
 	ZIndex = 26 }, driveRoot)
 corner(drivePanel, 14)
-local driveSpeed = label(drivePanel, "0 mph", UDim2.new(0, 120, 0, 58),
+local driveSpeed = label(drivePanel, "PARKED", UDim2.new(0, 120, 0, 58),
 	UDim2.new(0, 14, 0, 0), 24, Color3.fromRGB(255, 220, 150))
 driveSpeed.ZIndex = 27
-local driveHint = label(drivePanel, "W/S drive - A/D steer - Space brake",
+local driveHint = label(drivePanel, "Scooters are parked decoration - walk your delivery",
 	UDim2.new(0, 300, 0, 58), UDim2.new(0, 140, 0, 0), 16,
 	Color3.fromRGB(250, 243, 228))
 driveHint.ZIndex = 27
-local driveExitBtn = button(drivePanel, "EXIT", UDim2.new(0, 104, 0, 44),
+local driveExitBtn = button(drivePanel, "PARKED", UDim2.new(0, 104, 0, 44),
 	UDim2.new(1, -116, 0, 7), Color3.fromRGB(164, 52, 42), 19)
 driveExitBtn.Name = "DriveExitBtn"; driveExitBtn.ZIndex = 27
 local driveExitRequested = false
@@ -2064,6 +2069,7 @@ local drivePedals = {} -- ROUND 6: hidden for passengers
 local function pedal(name, text, size, pos, bg, flag)
 	local b = button(driveRoot, text, size, pos, bg, 20)
 	b.Name = name; b.ZIndex = 26; b.BackgroundTransparency = 0.18
+	b.Visible = false -- parked decoration: pedals permanently off
 	drivePedals[flag] = b
 	b.MouseButton1Down:Connect(function() driveTouch[flag] = true end)
 	if b.MouseButton1Up then b.MouseButton1Up:Connect(function() driveTouch[flag] = false end) end
@@ -2074,9 +2080,9 @@ pedal("DriveLeftBtn", "<", UDim2.new(0, 88, 0, 88),
 	UDim2.new(0, 22, 1, -300), Color3.fromRGB(90, 70, 54), "left")
 pedal("DriveRightBtn", ">", UDim2.new(0, 88, 0, 88),
 	UDim2.new(0, 124, 1, -300), Color3.fromRGB(90, 70, 54), "right")
-pedal("DriveGasBtn", "GAS", UDim2.new(0, 132, 0, 132),
+pedal("DriveGasBtn", "PARKED", UDim2.new(0, 132, 0, 132),
 	UDim2.new(1, -162, 1, -330), Color3.fromRGB(74, 116, 66), "gas")
-pedal("DriveBrakeBtn", "BRAKE / REV", UDim2.new(0, 132, 0, 96),
+pedal("DriveBrakeBtn", "PARKED", UDim2.new(0, 132, 0, 96),
 	UDim2.new(1, -162, 1, -460), Color3.fromRGB(164, 52, 42), "brakeRev")
 local driveKeys = {}
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -2093,6 +2099,11 @@ pcall(function()
 end)
 local driveAcc, driveWas, driveLastKey = 0, false, nil
 RunService.RenderStepped:Connect(function(dt)
+	if not VEHICLES_DRIVEABLE then
+		driveRoot.Visible = false
+		for _, b in pairs(drivePedals) do b.Visible = false end
+		return -- parked decoration: no drive HUD, no DriveInput, ever
+	end
 	local veh = state and state.vehicle
 	local driving = type(veh) == "table" and veh.driving == true
 	local riding = type(veh) == "table" and veh.passenger == true
@@ -2111,8 +2122,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local txt = mph .. " mph"
 	if driveSpeed.Text ~= txt then driveSpeed.Text = txt end
 	if riding then
-		local hint = veh.driverName and ("Riding with " .. tostring(veh.driverName) .. " - EXIT to hop out")
-			or "Shotgun - waiting on a driver. EXIT to hop out"
+		local hint = "Scooters are parked decoration - walk your delivery"
 		if driveHint.Text ~= hint then driveHint.Text = hint end
 	elseif type(veh.delivery) == "table" and veh.delivery.label then
 		local hint = "DELIVER: " .. tostring(veh.delivery.label)
@@ -2742,6 +2752,10 @@ end)
 		-- oven -16,-28.6 / pass 42,12 around state.station.pos).
 		local trailTarget = nil
 		local stn = state and state.station
+		if not stn and state and type(state.delivery) == "table"
+			and state.delivery.x and hrp then
+			trailTarget = Vector3.new(state.delivery.x, 3.6, state.delivery.z)
+		end
 		if stn and stn.pos and hrp then
 			local ox, oz = stn.pos.x or 0, stn.pos.z or 0
 			if stn.pass and #stn.pass > 0 then

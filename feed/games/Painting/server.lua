@@ -610,12 +610,12 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	LP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Body", collide = true, shadow = true })
 	LP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Shoulder", shadow = true })
-	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.22, collide = true, shadow = true, refl = 0.4 })
+	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", collide = true, shadow = true, refl = 0.55 })
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1083,13 +1083,7 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 		pr.Triggered:Connect(function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root and (root.Position - anchor.Position).Magnitude <= 17 then
-				-- round 5: while driving only the van's own prompt works;
-				-- no shop/ladder teleport under a seated driver
-				if VEH.byPlayer[player]
-					and not string.find(string.lower(actionText or ""), "van", 1, true) then
-					if toast then toast(player, "Exit the van first (hold E at the cab, or EXIT).") end
-					return
-				end
+				-- Van is parked decoration: no seated-driver prompt guard.
 				if owner and player ~= owner then
 					local pd = playerData[player]
 					local shared = pd and pd.instance and pd.instance.members
@@ -2592,7 +2586,7 @@ local function buildPaintTruck(parent, x, z, yawDeg)
 	LP(m, base, 0, 4.4, 11.2, 6.0, 1.7, 1.6, bodyC, Enum.Material.Metal, -18, 0, 0,
 		{ name = "TruckHood", wedge = true, shadow = true })
 	LP(m, base, 0, 5.1, 9.95, 5.6, 2.0, 0.25, C.glass, Enum.Material.Glass, -16, 0, 0,
-		{ name = "Windshield", transp = 0.15, refl = 0.45 })
+		{ name = "Windshield", refl = 0.55 })
 	LP(m, base, 0, 1.7, 11.9, 6.6, 1.1, 0.7, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "Bumper" })
 	LP(m, base, 0, 3.0, 11.35, 4.6, 1.3, 0.3, C.black, Enum.Material.Metal, 0, 0, 0, { query = false })
 	for _, sx in ipairs({ -1, 1 }) do
@@ -2638,7 +2632,7 @@ local function buildPaintTruck(parent, x, z, yawDeg)
 	-- always claimed. Decorative parked only.
 	for _, sx in ipairs({ -1, 1 }) do
 		LP(m, base, sx * 3.16, 5.25, 7.7, 0.18, 1.9, 3.6, C.glass, Enum.Material.Glass, 0, 0, 0,
-			{ name = "SideGlass", transp = 0.15, refl = 0.5, query = false })
+			{ name = "SideGlass", refl = 0.55, query = false })
 		LP(m, base, sx * 3.22, 5.25, 7.7, 0.1, 2.05, 0.22, C.black, Enum.Material.Metal, 0, 0, 0, { name = "GlassPillar", query = false })
 		LP(m, base, sx * 3.24, 3.6, 6.1, 0.1, 3.2, 0.16, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { name = "DoorSeam", query = false })
 		LP(m, base, sx * 3.28, 4.15, 6.7, 0.14, 0.28, 1.1, C.black, Enum.Material.Metal, 0, 0, 0, { name = "DoorHandle", query = false })
@@ -6525,7 +6519,6 @@ R.SetColor.OnServerEvent:Connect(function(player, colorId)
 end)
 R.Dip.OnServerEvent:Connect(function(player) dipHandler(player) end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT) to shop.") return end
 	if type(id) == "string" then buyUpgrade(player, id)
 	else toastThrottled(player, "badbuy", "That item isn't in the shop catalogue.", 4) end
 end)
@@ -6568,7 +6561,6 @@ end)
 R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT), then take a job.") return end
 	if d.instance and os.clock() - d.lastTakeAt < 1.5 then return end -- double-click spam
 	if d.instance then
 		d.lastTakeAt = os.clock()
@@ -6609,11 +6601,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 end)
 leaveJobFn = leaveJob
 R.FinishJob.OnServerEvent:Connect(function(player)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
 	finishJob(player) -- DEEP7: internal guards already; remote pre-arm broke them
 end)
 R.LeaveJob.OnServerEvent:Connect(function(player)
-	if VEH.byPlayer[player] then toast(player, "Exit the van first (hold E / EXIT).") return end
 	leaveJob(player)
 end)
 
@@ -7050,7 +7040,7 @@ local function buildPaintVan(parent, x, z, yawDeg)
 		lb(sx * 1.62, 4.6, -8.42, 3.1, 6.0, 0.22, Color3.fromRGB(232, 232, 228),
 			Enum.Material.Metal, 0, 0, 0, { name = "VanRearDoor", query = false })
 		lb(sx * 1.62, 6.2, -8.56, 2.2, 1.7, 0.14, C.glass, Enum.Material.Glass,
-			0, 0, 0, { name = "VanRearGlass", transp = 0.2, refl = 0.4, query = false })
+			0, 0, 0, { name = "VanRearGlass", refl = 0.55, query = false })
 		lb(sx * 0.35, 4.4, -8.6, 0.28, 1.1, 0.18, C.black, Enum.Material.Metal,
 			0, 0, 0, { query = false })
 		lb(sx * 3.32, 3.1, -2.6, 0.14, 1.5, 11.0, accent, Enum.Material.Metal,
@@ -7107,7 +7097,7 @@ local function buildPaintVan(parent, x, z, yawDeg)
 		lb(sx * 3.15, 5.4, 5.5, 0.4, 4.2, 4.6, bodyC, Enum.Material.Metal,
 			0, 0, 0, { name = "VanDoor", collide = true, shadow = true })
 		lb(sx * 3.38, 6.2, 5.9, 0.14, 2.0, 3.2, C.glass, Enum.Material.Glass,
-			0, 0, 0, { name = "VanDoorGlass", transp = 0.18, refl = 0.45, query = false })
+			0, 0, 0, { name = "VanDoorGlass", refl = 0.55, query = false })
 		lb(sx * 3.4, 4.7, 7.2, 0.14, 0.3, 1.1, C.black, Enum.Material.Metal,
 			0, 0, 0, { query = false })
 		lb(sx * 3.75, 6.3, 7.6, 0.28, 1.5, 0.95, C.black, Enum.Material.Metal,
@@ -7120,7 +7110,7 @@ local function buildPaintVan(parent, x, z, yawDeg)
 			Enum.Material.Glass, 0, 0, 0, { name = "VanTailLamp", query = false })
 	end
 	lb(0, 6.15, 7.95, 5.9, 2.5, 0.25, C.glass, Enum.Material.Glass, -16, 0, 0,
-		{ name = "VanWindshield", transp = 0.15, refl = 0.45, query = false })
+		{ name = "VanWindshield", refl = 0.55, query = false })
 	lb(0, 3.6, 8.9, 6.2, 2.2, 2.0, bodyC, Enum.Material.Metal, -14, 0, 0,
 		{ name = "VanHood", wedge = true, shadow = true })
 	lb(0, 2.7, 9.6, 4.8, 1.2, 0.3, C.black, Enum.Material.Metal, 0, 0, 0,
@@ -7299,20 +7289,15 @@ do
 		return vehFlag("VehicleAutoReturn", e.autoReturnEnabled)
 	end
 	local function promptText(e)
+		-- Parked decoration: prompts (never created now) would only
+		-- ever read as parked, never drive/ride.
 		if e.prompt then
-			e.prompt.ActionText = e.driver and ("Exit " .. e.kind) or ("Drive " .. e.kind)
-			e.prompt.ObjectText = e.driver
-				and (e.label .. " - " .. e.driver.Name .. " driving")
-				or (e.label .. " - hold E to drive")
+			e.prompt.ActionText = "Parked " .. e.kind
+			e.prompt.ObjectText = e.label .. " - parked decoration"
 		end
 		if e.passengerPrompt then
-			e.passengerPrompt.ActionText = e.passenger
-				and ("Exit " .. e.kind) or "Ride shotgun"
-			e.passengerPrompt.ObjectText = e.passenger
-				and (e.label .. " - " .. e.passenger.Name .. " riding")
-				or (passengerEnabled(e)
-					and (e.label .. " - hold E to ride")
-					or (e.label .. " - passenger seat off"))
+			e.passengerPrompt.ActionText = "Parked " .. e.kind
+			e.passengerPrompt.ObjectText = e.label .. " - parked decoration"
 		end
 	end
 	function VEH.register(model, pos, yaw, opts)
@@ -7368,8 +7353,8 @@ do
 		table.insert(e.parts, { part = anchor, localCF = CFrame.new(
 			anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
 		e.anchor = anchor
-		e.prompt = addPrompt(anchor, "Drive " .. e.kind,
-			e.label .. " - hold E to drive",
+		e.prompt = addPrompt(anchor, "Parked " .. e.kind,
+			e.label .. " - parked decoration",
 			function(player) VEH.toggle(player, e) end, 0.45)
 		if e.passengerSeat then
 			local pLocal = opts.passengerAnchor or Vector3.new(e.halfX + 1, 3, 0)
@@ -7381,8 +7366,8 @@ do
 			table.insert(e.parts, { part = pAnchor, localCF = CFrame.new(
 				pLocal.X, pLocal.Y, pLocal.Z) })
 			e.passengerAnchorPart = pAnchor
-			e.passengerPrompt = addPrompt(pAnchor, "Ride shotgun",
-				e.label .. " - hold E to ride",
+			e.passengerPrompt = addPrompt(pAnchor, "Parked " .. e.kind,
+				e.label .. " - parked decoration",
 				function(player) VEH.togglePassenger(player, e) end, 0.45)
 		end
 		promptText(e)
@@ -7391,13 +7376,14 @@ do
 		return e
 	end
 	function VEH.enter(player, e)
+		do return false end -- parked decoration only: entry hard-disabled, no seat/prompt/HUD
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if VEH.byPlayer[player] then
-			if toast then toast(player, "You are already driving -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if e.driver then
-			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+			if toast then toast(player, e.driver.Name .. " is beside that parked " .. e.kind .. ".") end
 			return false
 		end
 		if e.canEnter and not e.canEnter(player, e) then return false end
@@ -7406,11 +7392,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the " .. e.kind .. " to drive.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
-			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop first.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration.") end
 			return false
 		end
 		e.driver = player
@@ -7433,8 +7419,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out.")
+			toast(player, "Parked decoration -- the " .. e.kind .. " stays in its bay. Walk to your job.")
 		end
 		if e.onEnter then e.onEnter(player, e) end
 		if sendState then sendState(player) end
@@ -7444,7 +7429,7 @@ do
 		local e = VEH.byPlayer[player]
 		if not e then return false end
 		if not force and math.abs(e.speed) > 6 then
-			if toast then toast(player, "Brake to a stop first (S / Space), then exit.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		VEH.byPlayer[player] = nil
@@ -7495,18 +7480,19 @@ do
 		return true
 	end
 	function VEH.enterPassenger(player, e)
+		do return false end -- parked decoration only: passenger entry hard-disabled
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if not passengerEnabled(e) then
-			if toast then toast(player, "Passenger seat is off on this "
+			if toast then toast(player, "Parked decoration -- no passenger seat on this "
 				.. e.kind .. " for now (CONFIG.Vehicle.PassengerEnabled).") end
 			return false
 		end
 		if VEH.byPlayer[player] then
-			if toast then toast(player, "You are already in a vehicle -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Vehicles are parked decoration -- head there on foot.") end
 			return false
 		end
 		if e.passenger then
-			if toast then toast(player, e.passenger.Name .. " is already riding shotgun.") end
+			if toast then toast(player, e.passenger.Name .. " is already beside that parked vehicle.") end
 			return false
 		end
 		if e.canEnter and not e.canEnter(player, e) then return false end
@@ -7515,11 +7501,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the " .. e.kind .. " to ride.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration -- walk on past it.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
-			if toast then toast(player, "Let the " .. e.kind .. " roll to a stop before hopping in.") end
+			if toast then toast(player, "The " .. e.kind .. " is parked decoration.") end
 			return false
 		end
 		e.passenger = player
@@ -7540,9 +7526,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, e.driver and ("Riding shotgun with " .. e.driver.Name
-				.. " -- hold E or EXIT to hop out.")
-				or "Shotgun claimed -- waiting on a driver. Hold E or EXIT to hop out.")
+			toast(player, "Parked decoration -- walk to your job.")
 		end
 		if sendState then sendState(player) end
 		if e.driver and sendState then sendState(e.driver) end
@@ -7552,7 +7536,7 @@ do
 		local e = VEH.byPlayer[player]
 		if not e or e.passenger ~= player then return false end
 		if not force and math.abs(e.speed) > 6 then
-			if toast then toast(player, "Wait for a stop first, then hop out.") end
+			if toast then toast(player, "Parked decoration -- stepping out.") end
 			return false
 		end
 		if e.passengerDiedConn then
@@ -7565,24 +7549,29 @@ do
 		return ok
 	end
 	function VEH.togglePassenger(player, e)
+		if e and e.passenger == player then VEH.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if e.passenger == player then
 			VEH.exitPassenger(player, true, false)
 		elseif e.driver == player then
-			if toast then toast(player, "You are driving -- passenger prompt is for your rider.") end
+			if toast then toast(player, "Parked decoration -- walk to your job.") end
 		else
 			VEH.enterPassenger(player, e)
 		end
 	end
 	function VEH.toggle(player, e)
+		if e and (e.driver == player or e.passenger == player) then VEH.exit(player, true, true) end
+		do return false end -- parked decoration: never enter; exit-cleanup only
 		if e.driver == player then
 			VEH.exit(player, true, false)
 		elseif e.driver then
-			if toast then toast(player, e.driver.Name .. " is driving that " .. e.kind .. ".") end
+			if toast then toast(player, e.driver.Name .. " is beside that parked " .. e.kind .. ".") end
 		else
 			VEH.enter(player, e)
 		end
 	end
 	function VEH.stateFor(player)
+		do return nil end -- parked decoration: no vehicle state, client drive HUD stays off
 		local e = VEH.byPlayer[player] or VEH.list[1]
 		if not e then return nil end
 		local out = { x = e.pos.X, z = e.pos.Z, kind = e.kind,
@@ -7684,7 +7673,7 @@ do
 					if e.driver and toast
 						and os.clock() - e.blockedToastAt > 4 then
 						e.blockedToastAt = os.clock()
-						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+						toast(e.driver, "Parked decoration -- walk around it.")
 					end
 				end
 			end
@@ -7749,6 +7738,10 @@ do
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		-- Parked decoration: drive input ignored; only exit-cleanup
+		-- for a legacy seated state can never trap a player.
+		if action == "exit" then VEH.exit(player, true, true) end
+		do return end
 		local e = VEH.byPlayer[player]
 		if not e then return end
 		if e.passenger == player then

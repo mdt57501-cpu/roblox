@@ -1,10 +1,4 @@
- "Deep6WetDrip", shape = Enum.PartType.Ball, query = false, refl = 0.4 })
-  end
-  -- modeled roller on the stripe: nap cylinder, frame arm, grip
-  P(m, Vector3.new(3.4, 1.15, 1.15), CFrame.new(wx + 0.55, 8.8, wz + 1.55)
-      * CFrame.Angles(0, 0, math.rad(90)),
-    Color3.fromRGB(0,196,208), Enum.Material.Fabric,
-    { name = "Deep6RollerNap", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+lerNap", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
   for _, sx in ipairs({ -1, 1 }) do
     P(m, Vector3.new(0.8, 1.35, 1.35), CFrame.new(wx + 0.55 + sx * 1.85, 8.8, wz + 1.55)
         * CFrame.Angles(0, 0, math.rad(90)),
@@ -1780,4 +1774,15 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			Enum.Material.Fabric, { name = "TrophyPennant", wedge = true, query = false })
 	end
 	addPrompt(promptAnchor(hall, cx, 3.2, cz + 2, "TrophyHallPrompt"),
-		"View my trophies
+		"View my trophies", "Trophy Hall", function(player)
+			local earned = CONFIG.trophyDisplay(player)
+			if toast then
+				toast(player, string.format(
+					"Trophy Hall: %d achievements earned -- gold lamps are yours. Full list in the TROPHIES panel.", earned))
+			end
+			R.OpenPanel:FireClient(player, "trophies")
+		end, 0.4)
+	return hall
+end
+
+local functi

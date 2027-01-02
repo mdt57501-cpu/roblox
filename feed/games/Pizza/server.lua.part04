@@ -1,4 +1,33 @@
-Cyl" then p.Shape = Enum.PartType.Cylinder end
+ial.SmoothPlastic, nil,0,(i%3-1)*0.12,0)
+    end
+    -- peel leaning right: flat head + long handle
+    B("Deep7PeelHead", Vector3.new(0.35,4.4,4.4), cx+7.6,3.2,cz+3.8, Color3.fromRGB(200,205,212),
+      Enum.Material.Metal, "Cyl", 0,0,math.pi/2, true)
+    B("Deep7PeelHandle", Vector3.new(0.45,7.5,0.45), cx+8.6,6.4,cz+3.2, Color3.fromRGB(140,96,58),
+      Enum.Material.Wood, "Cyl", 0,0,math.rad(18))
+    local n=0
+    for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+    print(string.format("DEEP7 pizza dressing parts=%d", n))
+  end
+end
+
+-- ===== FACADE DETAIL PASS (2026-12-31, Bobby: buildings read 2000s
+-- Roblox vs the UI) ===== Spawn-facing main building gets layered
+-- trim: cornice dentils, pilaster caps, window frames/mullions/sills,
+-- awning scallops, sign dressing, roof crest/shingles, material
+-- bands. Perf-aware: ~150 parts, anchored, no collide/query/touch,
+-- no shadows on trim, no new lights.
+;(function()
+	local WS = game:GetService("Workspace")
+	if WS:FindFirstChild("FacadePass") then return end
+	local root = Instance.new("Model"); root.Name = "FacadePass"; root.Parent = WS
+	local n = 0
+	local function part(name, size, cf, color, mat, shape)
+		local p = Instance.new(shape == "Wedge" and "WedgePart" or "Part")
+		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape == "Ball" then p.Shape = Enum.PartType.Ball
+		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
 		p.CanTouch = false; p.CastShadow = false; p.Parent = root
 		n += 1
