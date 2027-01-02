@@ -1,4 +1,27 @@
-e station (owned)
+e }
+			end)
+		end)
+		if ok and saved and saved.data then st = sanitize(saved.data) end
+	end
+	data[player] = st
+	return st
+end
+local function save(player, release)
+	local st = data[player]; if not st or not store then return end
+	pcall(function()
+		store:UpdateAsync("p_"..player.UserId, function(old)
+			if old and old._lock and old._lock ~= SESSION and not release then return nil end
+			return { _lock = release and nil or SESSION, _lockTime=os.time(), data=st }
+		end)
+	end)
+end
+
+local function valueMult(st)
+	local m = 1
+	for _,s in ipairs(STATIONS) do if st.owned[s.id] then m = m + s.value end end
+	return m * (1 + st.prestige*CONFIG.PrestigeBonusPer)
+end
+-- Crew D: ASSIGN is real -- a worker at their role station (owned)
 -- adds 0.55 bars/sec, otherwise 0.4. No wage; hire cost is upfront.
 local ROLE_STATION = { Mixer="mixer", Presser="press", Seller="store", Packer="pack" }
 local function workerRate(st, i)

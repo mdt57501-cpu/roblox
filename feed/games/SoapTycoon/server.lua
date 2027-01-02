@@ -416,15 +416,24 @@ local function soapStack(parent,x,y,z,n)
 end
 local function npc(parent,x,z,shirt,pants,skin,hair,hatColor,face) -- face=+1 looks +Z (toward arrivals)
 	local m = Instance.new("Model"); m.Name = "NPC"; m.Parent = parent
-	box(m,"LegL",0.75,2.2,0.85,x-0.45,1.1,z,pants,Enum.Material.Fabric)
-	box(m,"LegR",0.75,2.2,0.85,x+0.45,1.1,z,pants,Enum.Material.Fabric)
+	-- sweepA segmented limbs (was single box leg/arm = block NPC)
+	box(m,"LegL",0.78,1.15,0.88,x-0.45,1.68,z,pants,Enum.Material.Fabric) -- thigh
+	box(m,"LegR",0.78,1.15,0.88,x+0.45,1.68,z,pants,Enum.Material.Fabric)
+	ball(m,"KneeL",0.62,x-0.45,1.08,z+ (face or -1)*0.18,pants,Enum.Material.Fabric)
+	ball(m,"KneeR",0.62,x+0.45,1.08,z+ (face or -1)*0.18,pants,Enum.Material.Fabric)
+	box(m,"ShinL",0.62,1.05,0.7,x-0.45,0.55,z,pants,Enum.Material.Fabric)
+	box(m,"ShinR",0.62,1.05,0.7,x+0.45,0.55,z,pants,Enum.Material.Fabric)
 	local f=face or -1
 	box(m,"ShoeL",0.85,0.4,1.25,x-0.45,0.2,z+f*0.15,PAL.white,Enum.Material.SmoothPlastic)
 	box(m,"ShoeR",0.85,0.4,1.25,x+0.45,0.2,z+f*0.15,PAL.white,Enum.Material.SmoothPlastic)
 	box(m,"Torso",2,2.4,1.05,x,3.4,z,shirt,Enum.Material.Fabric)
 	box(m,"Apron",1.6,1.7,0.18,x,3.15,z+f*0.62,PAL.white,Enum.Material.Fabric)
-	box(m,"ArmL",0.65,2.2,0.75,x-1.4,3.4,z,shirt,Enum.Material.Fabric)
-	box(m,"ArmR",0.65,2.2,0.75,x+1.4,3.4,z,shirt,Enum.Material.Fabric)
+	box(m,"ArmL",0.68,1.15,0.78,x-1.4,3.95,z,shirt,Enum.Material.Fabric) -- upper arm
+	box(m,"ArmR",0.68,1.15,0.78,x+1.4,3.95,z,shirt,Enum.Material.Fabric)
+	ball(m,"ElbowL",0.55,x-1.4,3.35,z-f*0.12,shirt,Enum.Material.Fabric)
+	ball(m,"ElbowR",0.55,x+1.4,3.35,z-f*0.12,shirt,Enum.Material.Fabric)
+	box(m,"ForearmL",0.55,1.05,0.62,x-1.4,2.8,z+f*0.18,skin,Enum.Material.SmoothPlastic)
+	box(m,"ForearmR",0.55,1.05,0.62,x+1.4,2.8,z+f*0.18,skin,Enum.Material.SmoothPlastic)
 	ball(m,"HandL",0.7,x-1.4,2.15,z,skin,Enum.Material.SmoothPlastic)
 	ball(m,"HandR",0.7,x+1.4,2.15,z,skin,Enum.Material.SmoothPlastic)
 	ball(m,"Head",1.65,x,5.35,z,skin,Enum.Material.SmoothPlastic)
