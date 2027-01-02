@@ -881,8 +881,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-01-ui4")
-state._versionLabel = label(root, "PW client 2027-01-01-ui4", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui5")
+state._versionLabel = label(root, "PW client 2027-01-02-ui5", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1306,6 +1306,31 @@ do
 	end
 	state._foamEdge = edge
 end
+-- CREW2 unique detail: gold finish-line tick on the job % bar. The
+-- foam bubbles ride your clean %; this little chequered-flag post
+-- stands at the finish % so "how far to FINISH" is a distance you
+-- can SEE closing, not two numbers to subtract. Position set in
+-- refreshHUD from the job's own finishPct (70 BIG / 80 QUICK).
+do
+	local tick = make("Frame", { Name = "FinishLineTick",
+		Size = UDim2.fromOffset(4, 22), Position = UDim2.fromOffset(12, 86),
+		BackgroundColor3 = COL.gold, BorderSizePixel = 0, ZIndex = 6,
+		Visible = false }, jobCard)
+	corner(tick, 2)
+	local flag = make("Frame", { Name = "FinishLineFlag",
+		Size = UDim2.fromOffset(11, 8), Position = UDim2.fromOffset(3, 0),
+		BackgroundColor3 = Color3.fromRGB(20, 24, 36), BorderSizePixel = 0,
+		ZIndex = 7 }, tick)
+	corner(flag, 2)
+	for i = 0, 2 do
+		local sq = make("Frame", { Name = "FinishFlagSq" .. i,
+			Size = UDim2.fromOffset(3, 3),
+			Position = UDim2.fromOffset(1 + i * 3, i % 2 == 0 and 1 or 4),
+			BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 8 }, flag)
+		corner(sq, 1)
+	end
+	state._finishTick = tick
+end
 -- Detail height is sized to its text in refreshHUD (contract/rank
 -- lines made it 4-5 lines in the old fixed 40px box = clipped).
 local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(276, 36), UDim2.fromOffset(12, 106), 13, COL.muted, Enum.TextXAlignment.Center)
@@ -1344,6 +1369,26 @@ local bonusText = label(bonusBanner, "", UDim2.fromOffset(252, 44), UDim2.fromOf
 local finishBtn = button(jobCard, "FINISH JOB", UDim2.fromOffset(276, 42), UDim2.fromOffset(12, 146), COL.grey, 17)
 -- v7: prominent way home from a private site. Progress is saved
 -- server-side; leaving is never punished. Hidden at the hub.
+-- CREW2 unique detail: foam bloom on FINISH. Soap bubbles
+-- sit on the button's top edge and only appear once the job is
+-- clean enough to finish -- the button itself foams up when it's
+-- ready, readable without reading the % (shape, not colour only).
+do
+	local bloom = make("Frame", { Name = "FinishFoamBloom",
+		Size = UDim2.fromOffset(64, 18), Position = UDim2.fromOffset(212, -9),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 6,
+		Visible = false }, jobCard) -- not finishBtn: it clips descendants
+	for i, spec in ipairs({ { 0, 6, 13 }, { 16, 0, 17 }, { 38, 5, 12 }, { 52, 8, 9 } }) do
+		local bub = make("Frame", { Name = "FinishFoamBubble" .. i,
+			Size = UDim2.fromOffset(spec[3], spec[3]),
+			Position = UDim2.fromOffset(spec[1], spec[2]),
+			BackgroundColor3 = COL.foam, BackgroundTransparency = 0.15,
+			BorderSizePixel = 0, ZIndex = 7 }, bloom)
+		corner(bub, 99)
+		stroke(bub, COL.cyan, 1)
+	end
+	state._finishFoam = bloom
+end
 local leaveBtn = button(jobCard, "Return to hub (progress saved)",
 	UDim2.fromOffset(276, 38), UDim2.fromOffset(12, 194),
 	Color3.fromRGB(28, 78, 120), 15)
@@ -1919,31 +1964,4 @@ local function bindRemotes(folder)
 		if type(incoming.contract) == "table" then state.contract = incoming.contract end
 	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
 	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
-	if type(incoming.season) == "table" then state.season = incoming.season end -- round 7 seasonal table
-		if type(incoming.career) == "table" then state.career = incoming.career end
-		if type(incoming.coop) == "table" then state.coop = incoming.coop end
-		-- CREW-B: these rode every full StateUpdate but were never merged,
-		-- so WORKERS sat on "Waiting for server..." forever (crewRows saw
-		-- workerDefs=nil), Crew Fund level read 0, and the trophy hall /
-		-- env pill / drizzle never saw their data. Merge them all.
-		if type(incoming.workers) == "table" then state.workers = incoming.workers end
-		if type(incoming.workerDefs) == "table" then state.workerDefs = incoming.workerDefs end
-		if tonumber(incoming.fundLevel) ~= nil then state.fundLevel = incoming.fundLevel end
-		if type(incoming.trophies) == "table" then state.trophies = incoming.trophies end
-		if type(incoming.env) == "table" then state.env = incoming.env end
-		if type(incoming.bigSites) == "table" then state.bigSites = incoming.bigSites end
-		if type(incoming.settings) == "table" and not settings.R3.settingsDirty then
-			local sv = incoming.settings
-			if tonumber(sv.volume) ~= nil then settings.volume = clamp(sv.volume, 0, 1) end
-			if type(sv.muted) == "boolean" then settings.muted = sv.muted end
-			if type(sv.particles) == "boolean" then settings.particles = sv.particles end
-			if type(sv.shake) == "boolean" then settings.shake = sv.shake end
-			if type(sv.hints) == "boolean" then settings.hints = sv.hints end
-			if sv.detail == "high" or sv.detail == "balanced" then settings.detail = sv.detail end
-			if tonumber(sv.textScale) then settings.textScale = clamp(sv.textScale, 0.85, 1.45) end
-			if type(sv.reducedMotion) == "boolean" then settings.reducedMotion = sv.reducedMotion end
-			if type(sv.colorblind) == "boolean" then settings.colorblind = sv.colorblind end
-			if ({ E = true, F = true, Q = true, R = true })[sv.promptKey] then settings.promptKey = sv.promptKey end
-			if settings.R8 then settings.R8.applyA11y() end
-			settings.R3.applyVolume()
-			if settings.R3.refreshSettingsUI t
+	if type(incoming.season

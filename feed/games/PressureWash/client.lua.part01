@@ -1,4 +1,31 @@
-hen settings.R3.refreshSettingsUI() end
+) == "table" then state.season = incoming.season end -- round 7 seasonal table
+		if type(incoming.career) == "table" then state.career = incoming.career end
+		if type(incoming.coop) == "table" then state.coop = incoming.coop end
+		-- CREW-B: these rode every full StateUpdate but were never merged,
+		-- so WORKERS sat on "Waiting for server..." forever (crewRows saw
+		-- workerDefs=nil), Crew Fund level read 0, and the trophy hall /
+		-- env pill / drizzle never saw their data. Merge them all.
+		if type(incoming.workers) == "table" then state.workers = incoming.workers end
+		if type(incoming.workerDefs) == "table" then state.workerDefs = incoming.workerDefs end
+		if tonumber(incoming.fundLevel) ~= nil then state.fundLevel = incoming.fundLevel end
+		if type(incoming.trophies) == "table" then state.trophies = incoming.trophies end
+		if type(incoming.env) == "table" then state.env = incoming.env end
+		if type(incoming.bigSites) == "table" then state.bigSites = incoming.bigSites end
+		if type(incoming.settings) == "table" and not settings.R3.settingsDirty then
+			local sv = incoming.settings
+			if tonumber(sv.volume) ~= nil then settings.volume = clamp(sv.volume, 0, 1) end
+			if type(sv.muted) == "boolean" then settings.muted = sv.muted end
+			if type(sv.particles) == "boolean" then settings.particles = sv.particles end
+			if type(sv.shake) == "boolean" then settings.shake = sv.shake end
+			if type(sv.hints) == "boolean" then settings.hints = sv.hints end
+			if sv.detail == "high" or sv.detail == "balanced" then settings.detail = sv.detail end
+			if tonumber(sv.textScale) then settings.textScale = clamp(sv.textScale, 0.85, 1.45) end
+			if type(sv.reducedMotion) == "boolean" then settings.reducedMotion = sv.reducedMotion end
+			if type(sv.colorblind) == "boolean" then settings.colorblind = sv.colorblind end
+			if ({ E = true, F = true, Q = true, R = true })[sv.promptKey] then settings.promptKey = sv.promptKey end
+			if settings.R8 then settings.R8.applyA11y() end
+			settings.R3.applyVolume()
+			if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
 		end
 		-- job=nil cannot ride in a table, so a full update (one carrying
 		-- coins or the job list) with no job field means "no active job".
@@ -156,7 +183,7 @@ settings._toast.pump = function()
 	if not msg then return end
 	settings._toast.busy = true
 	settings.R3.toastSound(msg)
-	local lines = math.max(1, math.min(4, math.ceil(#msg / 48))) -- CREW-B: 180-char welcome toast clipped at 3
+	local lines = math.max(1, math.min(5, math.ceil(#msg / 44))) -- CREW2: finish-pay toast (pay+tip+bonus+contract+next) clipped at 4
 	local t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
 	t.BackgroundColor3 = COL.panel
 	t.BackgroundTransparency = 0.12
@@ -181,7 +208,13 @@ function showToast(msg)
 	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
-	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue, 1) end
+	for _, queued in ipairs(settings._toast.queue) do
+		if queued == msg then return end -- already waiting; don't show twice
+	end
+	-- CREW2: a full queue used to drop the OLDEST pending toast --
+	-- exactly the finish-pay / first-buy message a burst follows.
+	-- Drop the newest pending instead; first news wins.
+	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue) end
 	table.insert(settings._toast.queue, msg)
 	settings._toast.pump()
 end
@@ -260,10 +293,10 @@ local tutorialStep = 1
 local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
-	"1. You start at the hub. Tap TAKE A JOB (top right, the clipboard): QUICK JOBS (~5 min) and BIG PROJECTS (~35 min) -- check size, time and pay. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
-	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%.",
+	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
+	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
-	"4. Watch your tank (bottom left). Empty? Refill at a hydrant / spigot prompt on site. Big houses take a few refills -- plan the walk.",
+	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. A wall spigot needs hold-E to switch ON (green wheel); hold E again switches it off. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
 }
@@ -519,6 +552,9 @@ local function refreshJobCardExtras(job)
 
 	local finishY = cursor + 6
 	finishBtn.Position = UDim2.fromOffset(12, finishY)
+	if state._finishFoam then -- bloom rides the button's top edge
+		state._finishFoam.Position = UDim2.fromOffset(224, finishY - 9)
+	end
 	-- CREW-B: no grey FINISH button when there is no job -- it only
 	-- made the hub card taller (into the phone SPRAY button).
 	finishBtn.Visible = job ~= nil
@@ -566,8 +602,11 @@ function refreshHUD()
 			state._nextGoal.Text = "NEXT: connecting..."
 			setBar(state._nextGoalFill, 0)
 		elseif best then
+			-- CREW2: SHOP only sells at the hub, so READY mid-job
+			-- must not read as "buy it now" on site.
 			state._nextGoal.Text = coins >= best
-				and ("NEXT: " .. bestName .. " " .. fmt(best) .. " -- READY in SHOP!")
+				and ("NEXT: " .. bestName .. " " .. fmt(best)
+					.. (atSite() and " -- READY back at hub" or " -- READY in SHOP!"))
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
 			setBar(state._nextGoalFill, clamp(coins / best, 0, 1))
 		else
@@ -584,7 +623,7 @@ function refreshHUD()
 		.. (tankMax > 0 and ("  " .. math.floor(tankFrac * 100 + 0.5) .. "%") or "")
 	setBar(tankFill, tankFrac)
 	if tank <= 0 and tankMax > 0 then
-		tankHint.Text = "EMPTY -- hydrant / spigot (E)!"
+		tankHint.Text = "EMPTY -- stand by hydrant/truck, spigot E=ON"
 		tankHint.TextColor3 = COL.red
 		tankFill.BackgroundColor3 = COL.red
 	elseif tankFrac < 0.2 then
@@ -684,22 +723,36 @@ function refreshHUD()
 			payStr = "Pay at 100%: " .. fmt(job.pay or 0) .. " coins"
 		end
 		jobDetail.Text = payStr .. (dirtStr ~= "" and ("\n" .. dirtStr) or "")
+		if state._finishTick then
+			state._finishTick.Visible = true
+			state._finishTick.Position = UDim2.fromOffset(
+				12 + 276 * finishPct / 100 - 2, 86)
+		end
+		if state._finishFoam then
+			state._finishFoam.Visible = pct >= finishPct
+		end
 		if pct >= finishPct then
 			finishBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
-			finishBtn.Text = pct >= 100 and "FINISH JOB -- FULL PAY!" or "FINISH JOB"
+			finishBtn.Text = pct >= 100 and "FINISH JOB -- FULL PAY!"
+				or "FINISH JOB \u{2713} -- or spray to 100%"
 		else
 			finishBtn.BackgroundColor3 = COL.grey
-			finishBtn.Text = "FINISH JOB (" .. finishPct .. "%+)"
+			-- CREW2: name the gap, not just the gate -- "80%+" alone
+			-- made players guess how much spraying was left.
+			finishBtn.Text = "FINISH at " .. finishPct .. "% \u{00b7} "
+				.. math.max(1, math.ceil(finishPct - pct)) .. "% to go"
 		end
 	else
 		jobName.Text = atSite() and "Job done" or "No active job"
 		jobTier.Text = atSite() and "ON YOUR SITE"
-			or "AT THE HUB  ·  QUICK ~5 min  ·  BIG ~35 min"
+			or "AT THE HUB  ·  QUICK 5-8 min  ·  BIG 35-40 min"
 		jobTier.TextColor3 = COL.muted
 		jobPct.Text = "--%"
 		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
 		if state._foamEdge then state._foamEdge.Visible = false end
+		if state._finishTick then state._finishTick.Visible = false end
+		if state._finishFoam then state._finishFoam.Visible = false end
 		local contractLine = ""
 		if type(state.contract) == "table" and state.contract.text then
 			contractLine = "\n" .. tostring(state.contract.text)
@@ -714,7 +767,7 @@ function refreshHUD()
 		end
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-								or ("Quick jobs ~5 min, big projects ~35 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
+								or ("Quick jobs 5-8 min, big projects 35-40 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
 						.. (type(state.career) == "table" and state.career.nextRank
 							and ("\nRank: " .. tostring(state.career.rank) .. " -- "
 								.. tostring(state.career.jobsToNext) .. " rank point(s) to "
@@ -808,8 +861,14 @@ function refreshHUD()
 		if not cheapest and priceOf("fund") then
 			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
 		end
-		if (tonumber(state.jobsDone) or 0) == 0 then
-			objective.Text = "Start here: TAKE A JOB -> a QUICK job (~5 min). First finish pays a +250 new-hire bonus!"
+		if (tonumber(state.jobsDone) or 0) == 0
+			and (tonumber(state.tiers and state.tiers.hose) or 0) == 0
+			and (tonumber(state.coins) or 0) >= 250 then
+			-- CREW2: ONE first action everywhere (NEXT goal, tutorial,
+			-- Wanda, this pill): buy the hose, then take a QUICK job.
+			objective.Text = "Start here: SHOP -> Longer Hose (250 starter coins), then TAKE A JOB -> QUICK."
+		elseif (tonumber(state.jobsDone) or 0) == 0 then
+			objective.Text = "Start here: TAKE A JOB -> a QUICK job (5-8 min). First finish pays a +250 new-hire bonus!"
 		elseif cheapest and (tonumber(state.coins) or 0) >= cheapest then
 			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or TAKE A JOB for more work"
 		elseif cheapest then
@@ -819,8 +878,12 @@ function refreshHUD()
 		end
 	elseif atHub() then
 		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
-	elseif tank <= 0 and tankMax > 0 then
-		objective.Text = "Tank empty -- hydrant / spigot prompt (E / tap)"
+	elseif tank <= 0 and tankMax > 0
+		and (tonumber(job.pct) or 0) < finishPctOf(job) then
+		-- CREW2: tank-empty used to outrank finish-ready/100% here
+		-- (WorkerE card already guarded this; the pill did not), and
+		-- hydrant/truck refill is proximity, not a prompt.
+		objective.Text = "Tank empty -- stand by a hydrant/truck, or spigot ON (hold E)"
 	elseif (tonumber(job.pct) or 0) >= 100 then
 		objective.Text = "100% clean! Hit FINISH JOB for full pay"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
@@ -874,6 +937,7 @@ end
 
 function rebuildJobs()
 	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
+		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
 		state.job and tostring(state.job.id) or "-",
 		state.job and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
 	for _, j in ipairs(state.jobs or {}) do
@@ -910,10 +974,10 @@ function rebuildJobs()
 	-- The list is a ScrollingFrame (AutomaticCanvasSize.Y), so
 	-- 13 rows + 2 headers just scrolls inside the 470px panel.
 	local sections = {
-		{ tier = "quick", title = "QUICK JOBS  (~5 min)",
+		{ tier = "quick", title = "QUICK JOBS  (5-8 min)",
 			sub = "short jobs, your own site",
 			bg = Color3.fromRGB(10, 62, 72), accent = COL.teal, jobs = {} },
-		{ tier = "big", title = "BIG PROJECTS  (~35 min)",
+		{ tier = "big", title = "BIG PROJECTS  (35-40 min)",
 			sub = "whole properties, big payouts",
 			bg = Color3.fromRGB(52, 62, 16), accent = COL.gold, jobs = {} },
 	}
@@ -1106,11 +1170,16 @@ function rebuildShop()
 		return
 	end
 	-- Hub-only shop: on site the panel is a catalogue, not a till.
+	-- CREW2: the first-buy line used to show forever, even after the
+	-- hose was bought/maxed. Only say it while it's actually true.
+	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or (nearShop
+		or (nearShop and hoseTier == 0 and (state.coins or 0) >= 250
 			and "You're at the shop -- BUY works here. Longer Hose is the first buy (250)."
-			or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.")
+			or (nearShop
+				and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
+				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -1151,9 +1220,15 @@ function rebuildShop()
 		elseif not shopHere and price ~= nil then
 			buyText = fmt(price) .. " coins\n" .. (atSite() and "at the hub" or "walk to shop")
 			buyColor = COL.grey
-		elseif price ~= nil then
+		elseif price ~= nil and afford then
 			buyText = "BUY\n" .. fmt(price) .. " coins"
-			buyColor = afford and Color3.fromRGB(235, 150, 24) or Color3.fromRGB(150, 64, 64)
+			buyColor = Color3.fromRGB(235, 150, 24)
+		elseif price ~= nil then
+			-- CREW2: unaffordable BUY names the shortfall on the button
+			-- itself, not only in a toast after clicking it.
+			buyText = "BUY " .. fmt(price) .. "\nneed "
+				.. fmt(price - (state.coins or 0)) .. " more"
+			buyColor = Color3.fromRGB(150, 64, 64)
 		else
 			buyText = shopHere and "BUY" or "AT THE HUB"
 			buyColor = shopHere and Color3.fromRGB(160, 110, 20) or COL.grey
@@ -1171,7 +1246,7 @@ function rebuildShop()
 			elseif maxed then
 				showToast("Already at max tier.")
 			elseif price ~= nil and (state.coins or 0) < price then
-				showToast("Not enough coins -- finish more jobs.")
+				showToast("Not enough coins -- need " .. fmt((price or 0) - (state.coins or 0)) .. " more. Finish more jobs.")
 			else
 				-- Server checks shop proximity; its Toast explains a refusal.
 				fire("BuyUpgrade", itemId)
@@ -1308,8 +1383,8 @@ local settingsNote = label(settingsList,
 		.. "right) is the only job list; picking one sends you to your own site -- nobody "
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "
 		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
-		.. "TAKE A JOB mixes QUICK JOBS (~5 min) and BIG PROJECTS "
-		.. "(~35 min); each job's finish % is on its row and card, 100% "
+		.. "TAKE A JOB mixes QUICK JOBS (5-8 min) and BIG PROJECTS "
+		.. "(35-40 min); each job's finish % is on its row and card, 100% "
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
@@ -2164,132 +2239,4 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 	local rx = radius / def.w * W
 	local ry = radius / def.h * H
 	local x0 = math.max(0, math.floor(cx - rx - 1))
-	local x1 = math.min(W - 1, math.ceil(cx + rx + 1))
-	local y0 = math.max(0, math.floor(cy - ry - 1))
-	local y1 = math.min(H - 1, math.ceil(cy + ry + 1))
-	if x1 < x0 or y1 < y0 then return end
-	for py = y0, y1 do
-		for px = x0, x1 do
-			local ddx = (px - cx) / math.max(rx, 0.001)
-			local ddy = (py - cy) / math.max(ry, 0.001)
-			local dist = math.sqrt(ddx * ddx + ddy * ddy)
-			if dist < 1.12 then
-				local fall = math.clamp(1.18 - dist ^ 1.5, 0.12, 1)
-				local o = (py * W + px) * 4
-				local a = buffer.readu8(rec.buf, o + 3)
-				if foam then
-					if a > 4 then
-						buffer.writeu8(rec.buf, o, math.floor(buffer.readu8(rec.buf, o) + (245 - buffer.readu8(rec.buf, o)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 1, math.floor(buffer.readu8(rec.buf, o + 1) + (248 - buffer.readu8(rec.buf, o + 1)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 2, math.floor(buffer.readu8(rec.buf, o + 2) + (255 - buffer.readu8(rec.buf, o + 2)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 3, math.min(242, math.floor(a + (242 - a) * 0.5 * fall)))
-					end
-				elseif a > 0 then
-					local ti = buffer.readu8(rec.typeBuf, py * W + px)
-					local feather = smoothstep(0, 1, (1.12 - dist) * math.min(rx, ry) / 2.5)
-					local remove = strength[ti] * (fall ^ 1.35) * feather * 255
-					local na = math.floor(a - remove)
-					if na < 6 then na = 0 end
-					buffer.writeu8(rec.buf, o + 3, na)
-				end
-			end
-		end
-	end
-	-- write back just the touched region
-	local rw, rh = x1 - x0 + 1, y1 - y0 + 1
-	local region = buffer.create(rw * rh * 4)
-	for row = 0, rh - 1 do
-		buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
-	end
-	pcall(function()
-		rec.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(rw, rh), region)
-	end)
-end
-
-function applyStroke(hitPos, nozzleId, radius, pressureMult)
-	if #maskSurfaces == 0 then
-		-- co-op batch can race DirtInit: queue (bounded) instead of dropping
-		if #pendingStrokes < 512 then
-			table.insert(pendingStrokes, { hitPos = hitPos, nozzleId = nozzleId,
-				radius = radius, pressureMult = pressureMult })
-		end
-		return
-	end
-	local foam = nozzleId == "foam"
-	local spray = SPRAY[nozzleId] or SPRAY.fan
-	for _, rec in ipairs(maskSurfaces) do
-		local delta = hitPos - rec.center
-		local planeDist = delta:Dot(rec.normal)
-		if math.abs(planeDist) < 2.2 then
-			local du = delta:Dot(rec.right)
-			local dv = delta:Dot(rec.upv)
-			if math.abs(du) < rec.def.w / 2 + radius
-				and math.abs(dv) < rec.def.h / 2 + radius then
-				if not rec.built then
-					table.insert(pendingStrokes,
-						{ hitPos = hitPos, nozzleId = nozzleId,
-							radius = radius, pressureMult = pressureMult })
-					return
-				end
-				local rates = ERASE_RATE[nozzleId] or ERASE_RATE.fan
-				local strength = {}
-				for i = 1, 4 do
-					local r = rates[i] * (pressureMult or 1)
-					if nozzleId == "surface" and rec.def.facing ~= "up" then
-						r *= 0.3
-					end
-					strength[i] = r
-				end
-				strokeSurface(rec, du, dv, radius, strength, foam)
-				WET.spawn(rec, du, dv, radius, foam)
-			end
-		end
-	end
-end
-
--- Co-op stroke batch: identical quantized entries on every member.
--- Validate hard (types/ranges/nozzle whitelist/seq monotonic) and cap
--- the batch so a malformed payload can never hitch the client.
-function state._applyStrokeBatch(data)
-	local COOP_NOZZLES = { fan = true, jet = true, turbo = true, surface = true, foam = true }
-	if type(data) ~= "table" or type(data.strokes) ~= "table" then return end
-	local n = 0
-	for _, e in ipairs(data.strokes) do
-		n += 1
-		if n > 64 then break end
-		if type(e) == "table" and type(e[1]) == "number" and e[1] > state._lastCoopSeq
-			and type(e[2]) == "number" and type(e[3]) == "number" and type(e[4]) == "number"
-			and e[2] == e[2] and e[3] == e[3] and e[4] == e[4]
-			and math.abs(e[2]) < 9000 and math.abs(e[3]) < 200 and math.abs(e[4]) < 9000
-			and COOP_NOZZLES[e[5]]
-			and type(e[6]) == "number" and e[6] >= 0.2 and e[6] <= 4
-			and type(e[7]) == "number" and e[7] >= 0.5 and e[7] <= 2 then
-			state._lastCoopSeq = e[1]
-			applyStroke(Vector3.new(e[2], e[3], e[4]), e[5], e[6], e[7])
-		end
-	end
-end
-
-function onDirtInit(data)
-	if type(data) ~= "table" or type(data.surfaces) ~= "table" then return end
-	clearMasks()
-	local gen = maskGeneration
-	maskJobId = data.jobId
-	local seed = data.seed or 7000
-	-- pixel budget: ~1.6M px total (~6.4MB raw), px/stud from area
-	local totalArea = 0
-	for _, def in ipairs(data.surfaces) do totalArea += def.w * def.h end
-	local pxPerStud = math.clamp(math.sqrt(1600000 / math.max(totalArea, 1)), 7, 22)
-	local recs = {}
-	for i, def in ipairs(data.surfaces) do
-		local n, upv, right = surfaceBasis(def)
-		local rec = {
-			def = def, index = i,
-			center = Vector3.new(def.cx, def.cy, def.cz),
-			normal = n, upv = upv, right = right,
-			W = math.clamp(math.floor(def.w * pxPerStud + 0.5), 24, 768),
-			H = math.clamp(math.floor(def.h * pxPerStud + 0.5), 24, 768),
-			built = false,
-		}
-		recs[i] = rec
-		maskSu
+	local x1 = math.m

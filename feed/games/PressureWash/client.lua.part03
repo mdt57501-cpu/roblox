@@ -1,4 +1,110 @@
-opens crew, T talks)."}
+rons[1][-1]
+	task.spawn(function()
+		while true do
+			task.wait(0.05)
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local tgt = settings.TRAIL.target
+			if root and tgt and settings.TRAIL.enabled then
+				local from = root.Position
+				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
+				local dist = math.sqrt(dx * dx + dz * dz)
+				local now = os.clock()
+				local flow = settings.reducedMotion and 0 or ((now * 0.85) % 1)
+				for i, bars in ipairs(settings.TRAIL.chevrons) do
+					-- stream: each chevron advances toward the target
+					-- and wraps back near the player (flow, not blocks)
+					local step = 4 + ((i - 1 + flow) % 10) * 3.4
+					if dist > (settings.TRAIL.minDist or 16) and step < dist - 3 then
+						local t = step / dist
+						local bob = settings.reducedMotion and 0
+							or math.sin(now * 6 - i * 0.9) * 0.08
+						-- CrewA blocker fix: chevrons were pinned to world
+					-- Y=0.45, so on a scaffold deck (12.4) or roof (22.6)
+					-- the trail ran UNDER the deck/roof and vanished
+					-- exactly when hunting upper-wall dirt. Ride at
+					-- foot height like Painting's trail instead.
+					local pos = Vector3.new(from.X + dx * t,
+						math.max(0.45, from.Y - 2.2) + bob, from.Z + dz * t)
+						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
+						-- pulse wave travelling toward the target +
+						-- fade with distance from the player
+						local pulse = settings.reducedMotion and 0.5
+							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
+						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
+						for side = -1, 1, 2 do
+							local b = bars[side]
+							-- ORIENTATION (verified by endpoints):
+							-- base = lookAt(pos, target), so local
+							-- -Z points AT the target, +Z back at
+							-- the player. Bar is 1.5 long in Z,
+							-- centre (side*0.52, 0, 0.32). Yaw
+							-- +side*42 swings the bar's +Z (rear)
+							-- end outward: right bar ends land at
+							-- ~(0.02,-0.24) tip, centre-front, and
+							-- ~(1.02,0.88) rear-right -- apex
+							-- toward the target, wings trailing.
+							-- The old -side*42 put the meeting
+							-- point at ~(0,0.88), i.e. the chevron
+							-- pointed BACK at the player (that
+							-- sign is only right when the base
+							-- orients +Z at the target, atan2-style).
+							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
+								* CFrame.Angles(0, math.rad(side * 42), 0)
+							b.Transparency = transp
+						end
+					else
+						bars[-1].Transparency = 1
+						bars[1].Transparency = 1
+					end
+				end
+			else
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Transparency = 1
+					bars[1].Transparency = 1
+				end
+			end
+		end
+	end)
+end
+settings.TRAIL.start()
+
+-- ===== WORKER-E UI OVERLAY v1 =====
+-- Reference-pattern pass (idea only): objective card top-right with step
+-- count, dialogue box (drawn portrait + name + typewriter + skip), NPC /
+-- worker stat card (stars, stat bars, match %, offer/leave), management
+-- panel (tabs + search + role list + assign/track), left icon rail,
+-- green arrow trail, minimap. Vibrant chunky, LMB + hold-E, no external
+-- assets. BLACK-BOX RULE: every panel/card/dialogue/backdrop lives inside
+-- ONE container that starts Visible=false, so nothing can strand on
+-- screen at spawn. HUD (objective/rail/minimap) is intentional at spawn.
+;(function()
+	local CFG = {
+		kind = "jobs",
+		accent = {0, 191, 178},
+		accent2 = {90, 240, 220},
+		objY = 140, -- 20 below TAKE A JOB row (64+56=120)
+		railY = 196,
+		-- NAVIGATION: no JOBS tab here any more (that was the second,
+		-- different "JOBS" Bobby hit). Taking a job lives ONLY on the
+		-- TAKE A JOB clipboard pill (top right). This panel is crew +
+		-- career: WORKERS = hire/manage, CAREER = rank/contracts/stats.
+		tab1 = "WORKERS",
+		tab2 = "CAREER",
+		panelTitle = "CREW & CAREER",
+		panelFoot = "WORKERS = hire/manage crew • CAREER = rank, contracts, stats • Jobs: TAKE A JOB (top right)",
+		npcName = "Wanda — Wash Shop Owner",
+		npcShort = "Wanda",
+		npcSeed = 12,
+		roles = {"Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"},
+		objStart = "Tap TAKE A JOB (top right)",
+		objSub = "QUICK jobs first — WORKERS/CAREER on the left rail",
+		objWork = "Wash",
+		careerName = "Pressure wash career",
+		crewHint = "Invite crew from the CO-OP panel at the hub.",
+		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
+		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
+		lines = {"Well hey! Wanda here. Spend those 250 starter coins in the SHOP on a Longer Hose first, then tap TAKE A JOB (top right) and grab a QUICK job — five to eight minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -356,7 +462,8 @@ opens crew, T talks)."}
 		Color3.fromRGB(24, 60, 44), Color3.fromRGB(36, 92, 64), 18, 40)
 	mapCard.Name = "WorkerE_Minimap"
 	txt(mapCard, "MAP", UDim2.fromOffset(60, 20), UDim2.fromOffset(10, 4), 13, GOLD)
-	local mapRange = txt(mapCard, "220m", UDim2.fromOffset(70, 20), UDim2.fromOffset(72, 4), 11,
+	-- CREW2: plot clamps at 110 studs; label said 220
+	local mapRange = txt(mapCard, "±110m", UDim2.fromOffset(70, 20), UDim2.fromOffset(72, 4), 11,
 		Color3.fromRGB(190, 240, 210), Enum.TextXAlignment.Right)
 	local mapPlot = mk("Frame", { Size = UDim2.fromOffset(136, 132), Position = UDim2.fromOffset(8, 28),
 		BackgroundColor3 = Color3.fromRGB(52, 130, 84), BorderSizePixel = 0, ZIndex = 42,
@@ -528,7 +635,7 @@ opens crew, T talks)."}
 	end
 	-- DEEP5 hiring panel: REAL server workers (hire cost charged,
 	-- wage/net per minute, persisted). Defs + hired state come from
-	-- the server payload; the helper model follows you while hired.
+	-- the server payload; server crew models work on your job site.
 	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
 	local function workerRemote()
 		-- CREW-B: was FindFirstChild("Remotes") -- with duplicate
@@ -581,56 +688,18 @@ opens crew, T talks)."}
 		for i, def in ipairs(state.workerDefs) do rows[#rows + 1] = workerRow(def, i) end
 		return rows
 	end
-	local function spawnHelper(row)
-		local model = mk("Model", { Name = "CrewHelper_" .. row.name }, workspace)
-		local shirt = ACCENT
-		local function limb(sx, sy, sz, ox, oy, oz, c)
-			return mk("Part", { Size = Vector3.new(sx, sy, sz), Color = c,
-				Material = Enum.Material.SmoothPlastic, Anchored = true,
-				CanCollide = false, CanQuery = false, CanTouch = false,
-				CFrame = CFrame.new(ox, oy, oz) }, model)
-		end
-		local parts = {
-			legL = limb(0.55, 1.4, 0.55, -0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			legR = limb(0.55, 1.4, 0.55, 0.35, 0.7, 0, Color3.fromRGB(50, 55, 90)),
-			torso = limb(1.5, 1.5, 0.8, 0, 2.15, 0, shirt),
-			armL = limb(0.45, 1.35, 0.45, -1.0, 2.1, 0, shirt),
-			armR = limb(0.45, 1.35, 0.45, 1.0, 2.1, 0, shirt),
-			head = limb(0.95, 0.95, 0.95, 0, 3.45, 0, Color3.fromRGB(255, 205, 160)),
-			cap = limb(1.05, 0.32, 1.05, 0, 4.02, 0, ACCENT2),
-		}
-		local bb = mk("BillboardGui", { Size = UDim2.fromOffset(170, 44),
-			StudsOffset = Vector3.new(0, 2.6, 0), AlwaysOnTop = false }, parts.head)
-		local tag = mk("TextLabel", { Text = row.name .. "\n" .. row.role,
-			Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(38, 48, 92),
-			BackgroundTransparency = 0.15, Font = Enum.Font.GothamBlack, TextSize = 15,
-			TextColor3 = WHITE, TextStrokeColor3 = INK, TextStrokeTransparency = 0.4 }, bb)
-		corner(tag, 10); stroke(tag, INK, 2)
-		return { model = model, parts = parts, tag = tag, phase = math.random() * 6 }
-	end
-	-- DEEP5: keep helper models in sync with the SAVED crew (spawn on
-	-- join/hire, despawn on fire, retag on assign) -- panel or not.
+	-- PW proof round 3: hired crew are SERVER-built models that
+	-- spawn on the owner's job site and visibly spray dirt there.
+	-- The old client-side CrewHelper follower is retired -- spawning
+	-- it too showed every worker twice. syncHelpers now only
+	-- destroys any leftover client helper from an older session.
 	local function syncHelpers()
-		if not state or not state.workerDefs then return end
-		local want = {}
-		for _, def in ipairs(state.workerDefs) do
-			local w = state.workers and state.workers[def.id]
-			if type(w) == "table" and w.hired == true then want[def.name] = { def = def, role = w.role or def.best } end
-		end
 		for name, h in pairs(hired) do
-			if not want[name] then
-				if h.helper then h.helper.model:Destroy() end
-				hired[name] = nil
-			end
+			if h.helper then h.helper.model:Destroy() end
+			hired[name] = nil
 		end
-		for name, e in pairs(want) do
-			if not hired[name] then
-				hired[name] = { role = e.role, id = e.def.id,
-					helper = spawnHelper({ name = name, role = e.role }) }
-			elseif hired[name].role ~= e.role then
-				hired[name].role = e.role
-				if hired[name].helper then hired[name].helper.tag.Text = name .. "\n" .. e.role end
-			end
+		for _, inst in ipairs(workspace:GetChildren()) do
+			if inst.Name:sub(1, 11) == "CrewHelper_" then inst:Destroy() end
 		end
 	end
 	local function statRows()
@@ -1027,7 +1096,9 @@ opens crew, T talks)."}
 			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or CFG.objSub,
 				clamp(step / 4, 0.05, 1)
 		end
-		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
+		if not state or not gotFirstState then
+			return 1, 3, "Connecting…", "Waiting for server…", 0.05
+		end
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
 			if atHub() then
@@ -1038,7 +1109,7 @@ opens crew, T talks)."}
 			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
 				and pct < finishPctOf(state.job) then
 				return 2, 3, "Tank empty — refill!",
-					"Hydrant / spigot prompt (hold E), then keep washing",
+					"Stand by a hydrant/truck, or spigot ON (hold E)",
 					clamp(pct / 100, 0.03, 1)
 			end
 			-- same fallback as the FINISH button (was 90 here, so the
@@ -1049,6 +1120,19 @@ opens crew, T talks)."}
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+		end
+		if atSite() then
+			-- CREW2: job cleared while still on site read as
+			-- "Tap TAKE A JOB" -- the way home is the next step.
+			return 3, 3, "Job done — return to hub",
+				"Return to hub button (right), then TAKE A JOB again", 1
+		end
+		if (tonumber(state.jobsDone) or 0) == 0
+			and (tonumber(state.tiers and state.tiers.hose) or 0) == 0
+			and (tonumber(state.coins) or 0) >= 250 then
+			-- CREW2: same ONE first action as pill/tutorial/NEXT.
+			return 1, 3, "SHOP: Longer Hose (250)",
+				"Starter coins -- buys at spawn, then TAKE A JOB", 0.08
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
@@ -1133,9 +1217,16 @@ opens crew, T talks)."}
 		if hrp and mapCard.Visible then
 			local range = 220
 			local function plot(pos)
-				local dx = clamp((pos.X - hrp.Position.X) / range, -0.5, 0.5)
-				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
-				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
+				local rawX = (pos.X - hrp.Position.X) / range
+				local rawZ = (pos.Z - hrp.Position.Z) / range
+				local dx = clamp(rawX, -0.5, 0.5)
+				local dz = clamp(rawZ, -0.5, 0.5)
+				-- CREW2: second return = pinned to the map edge
+				-- (farther than the ±110-stud plot). Edge dots shrink
+				-- so a clamped landmark/dirt target doesn't read as
+				-- "right here at the fence".
+				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128),
+					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
 			end
 			mapPlayer.Position = UDim2.fromOffset(68, 66)
 			local cam = workspace.CurrentCamera
@@ -1145,7 +1236,10 @@ opens crew, T talks)."}
 			end
 			if tgt then
 				mapTarget.Visible = true
-				mapTarget.Position = plot(tgt)
+				local pos, pinned = plot(tgt)
+				mapTarget.Position = pos
+				local sz = pinned and 10 or 16
+				mapTarget.Size = UDim2.fromOffset(sz, sz)
 			else
 				mapTarget.Visible = false
 			end
@@ -1153,32 +1247,12 @@ opens crew, T talks)."}
 				local lm = landmarks[i]
 				if lm then
 					d.Visible = true
-					d.Position = plot(lm.pos)
+					local pos, pinned = plot(lm.pos)
+					d.Position = pos
+					local sz = pinned and 7 or 11
+					d.Size = UDim2.fromOffset(sz, sz)
 				else
 					d.Visible = false
-				end
-			end
-		end
-		-- hired helpers follow in formation (role = slot), bobbing walk
-		if hrp then
-			local slot = 0
-			for _, h in pairs(hired) do
-				slot += 1
-				if h.helper then
-					local side = (slot - 2) * 3.4
-					local back = 4.5 + (slot % 2) * 1.6
-					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
-					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					for _, part in pairs(h.helper.parts) do
-						local off = part:GetAttribute("off")
-						if not off then
-							off = part.Position
-							part:SetAttribute("off", off)
-						end
-						part.CFrame = face * CFrame.new(off)
-					end
 				end
 			end
 		end

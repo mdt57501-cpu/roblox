@@ -728,6 +728,36 @@ function CONFIG.achievementsFor(d)
 		} }
 end
 
+-- PW proof round 3 (checklist gap 10): achievements used to earn
+-- silently -- TROPHIES changed with no moment. Baseline-seeded at
+-- load (returning players are not spammed for old earns); call
+-- after finish/buy/crew-net, the three places the inputs move.
+-- One combined delayed toast so it never buries the pay toast.
+function CONFIG.achCheck(player, d)
+	if not player or not d then return end
+	local list = CONFIG.achievementsFor(d).list
+	if not d._achSeen then
+		d._achSeen = {}
+		for _, a in ipairs(list) do if a.earned then d._achSeen[a.id] = true end end
+		return
+	end
+	local fresh = {}
+	for _, a in ipairs(list) do
+		if a.earned and not d._achSeen[a.id] then
+			d._achSeen[a.id] = true
+			table.insert(fresh, a.name)
+		end
+	end
+	if #fresh > 0 then
+		local msg = "Achievement earned: " .. table.concat(fresh, ", ", 1, math.min(#fresh, 3))
+			.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
+			.. " -- see TROPHIES."
+		task.delay(3.5, function()
+			if playerData[player] == d then toast(player, msg) end
+		end)
+	end
+end
+
 function CONFIG.pruneWorkLights(folder)
 	-- explicit registry cleanup on site teardown (Destroy alone
 	-- would orphan entries until the next lighting pass)
@@ -1671,16 +1701,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 		LP(b, base, 0, 0.4, d / 2 + 7, w + 14, 0.8, 14, C.grassDark, Enum.Material.Grass, 0, 0, 0,
 			{ name = "NeighborApron", query = false })
 	end
-	skyline(-190, -305, 74, 46, 40, Color3.fromRGB(196, 176, 152), Color3.fromRGB(84, 78, 72), 0)
-	skyline(-60, -320, 60, 62, 42, Color3.fromRGB(172, 186, 202), Color3.fromRGB(70, 74, 84), 0)
-	skyline(80, -308, 82, 38, 40, Color3.fromRGB(206, 190, 170), Color3.fromRGB(96, 70, 58), 0)
-	skyline(205, -318, 64, 54, 42, Color3.fromRGB(188, 202, 190), Color3.fromRGB(74, 84, 78), 0)
-	skyline(-150, 312, 78, 42, 40, Color3.fromRGB(202, 184, 164), Color3.fromRGB(88, 76, 66), 180)
-	skyline(30, 322, 66, 58, 42, Color3.fromRGB(178, 190, 208), Color3.fromRGB(72, 78, 88), 180)
-	skyline(185, 310, 72, 36, 40, Color3.fromRGB(210, 196, 176), Color3.fromRGB(100, 80, 62), 180)
-	skyline(-322, -90, 70, 48, 40, Color3.fromRGB(192, 180, 162), Color3.fromRGB(80, 74, 68), 90)
-	skyline(-318, 110, 62, 34, 40, Color3.fromRGB(184, 198, 206), Color3.fromRGB(76, 82, 90), 90)
-	skyline(322, -110, 72, 52, 40, Color3.fromRGB(200, 188, 168), Color3.fromRGB(86, 72, 60), -90)
-	for _, t in ipairs({ { -238, -178 }, { 238, -178 }, { -238, 178 }, { 238, 178 },
-		{ -120, -196 }, { 120, -196 }, { -120, 196 }, { 120, 196 } }) do
-		makeTree(dw, t[1], t[2],
+	skyline(-190, -305, 74, 46, 40, Color3.fromRGB(196, 176, 152), Color3.f

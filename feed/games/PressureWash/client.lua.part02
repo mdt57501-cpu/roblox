@@ -1,4 +1,132 @@
-rfaces[i] = rec
+in(W - 1, math.ceil(cx + rx + 1))
+	local y0 = math.max(0, math.floor(cy - ry - 1))
+	local y1 = math.min(H - 1, math.ceil(cy + ry + 1))
+	if x1 < x0 or y1 < y0 then return end
+	for py = y0, y1 do
+		for px = x0, x1 do
+			local ddx = (px - cx) / math.max(rx, 0.001)
+			local ddy = (py - cy) / math.max(ry, 0.001)
+			local dist = math.sqrt(ddx * ddx + ddy * ddy)
+			if dist < 1.12 then
+				local fall = math.clamp(1.18 - dist ^ 1.5, 0.12, 1)
+				local o = (py * W + px) * 4
+				local a = buffer.readu8(rec.buf, o + 3)
+				if foam then
+					if a > 4 then
+						buffer.writeu8(rec.buf, o, math.floor(buffer.readu8(rec.buf, o) + (245 - buffer.readu8(rec.buf, o)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 1, math.floor(buffer.readu8(rec.buf, o + 1) + (248 - buffer.readu8(rec.buf, o + 1)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 2, math.floor(buffer.readu8(rec.buf, o + 2) + (255 - buffer.readu8(rec.buf, o + 2)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 3, math.min(242, math.floor(a + (242 - a) * 0.5 * fall)))
+					end
+				elseif a > 0 then
+					local ti = buffer.readu8(rec.typeBuf, py * W + px)
+					local feather = smoothstep(0, 1, (1.12 - dist) * math.min(rx, ry) / 2.5)
+					local remove = strength[ti] * (fall ^ 1.35) * feather * 255
+					local na = math.floor(a - remove)
+					if na < 6 then na = 0 end
+					buffer.writeu8(rec.buf, o + 3, na)
+				end
+			end
+		end
+	end
+	-- write back just the touched region
+	local rw, rh = x1 - x0 + 1, y1 - y0 + 1
+	local region = buffer.create(rw * rh * 4)
+	for row = 0, rh - 1 do
+		buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
+	end
+	pcall(function()
+		rec.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(rw, rh), region)
+	end)
+end
+
+function applyStroke(hitPos, nozzleId, radius, pressureMult)
+	if #maskSurfaces == 0 then
+		-- co-op batch can race DirtInit: queue (bounded) instead of dropping
+		if #pendingStrokes < 512 then
+			table.insert(pendingStrokes, { hitPos = hitPos, nozzleId = nozzleId,
+				radius = radius, pressureMult = pressureMult })
+		end
+		return
+	end
+	local foam = nozzleId == "foam"
+	local spray = SPRAY[nozzleId] or SPRAY.fan
+	for _, rec in ipairs(maskSurfaces) do
+		local delta = hitPos - rec.center
+		local planeDist = delta:Dot(rec.normal)
+		if math.abs(planeDist) < 2.2 then
+			local du = delta:Dot(rec.right)
+			local dv = delta:Dot(rec.upv)
+			if math.abs(du) < rec.def.w / 2 + radius
+				and math.abs(dv) < rec.def.h / 2 + radius then
+				if not rec.built then
+					table.insert(pendingStrokes,
+						{ hitPos = hitPos, nozzleId = nozzleId,
+							radius = radius, pressureMult = pressureMult })
+					return
+				end
+				local rates = ERASE_RATE[nozzleId] or ERASE_RATE.fan
+				local strength = {}
+				for i = 1, 4 do
+					local r = rates[i] * (pressureMult or 1)
+					if nozzleId == "surface" and rec.def.facing ~= "up" then
+						r *= 0.3
+					end
+					strength[i] = r
+				end
+				strokeSurface(rec, du, dv, radius, strength, foam)
+				WET.spawn(rec, du, dv, radius, foam)
+			end
+		end
+	end
+end
+
+-- Co-op stroke batch: identical quantized entries on every member.
+-- Validate hard (types/ranges/nozzle whitelist/seq monotonic) and cap
+-- the batch so a malformed payload can never hitch the client.
+function state._applyStrokeBatch(data)
+	local COOP_NOZZLES = { fan = true, jet = true, turbo = true, surface = true, foam = true }
+	if type(data) ~= "table" or type(data.strokes) ~= "table" then return end
+	local n = 0
+	for _, e in ipairs(data.strokes) do
+		n += 1
+		if n > 64 then break end
+		if type(e) == "table" and type(e[1]) == "number" and e[1] > state._lastCoopSeq
+			and type(e[2]) == "number" and type(e[3]) == "number" and type(e[4]) == "number"
+			and e[2] == e[2] and e[3] == e[3] and e[4] == e[4]
+			and math.abs(e[2]) < 9000 and math.abs(e[3]) < 200 and math.abs(e[4]) < 9000
+			and COOP_NOZZLES[e[5]]
+			and type(e[6]) == "number" and e[6] >= 0.2 and e[6] <= 4
+			and type(e[7]) == "number" and e[7] >= 0.5 and e[7] <= 2 then
+			state._lastCoopSeq = e[1]
+			applyStroke(Vector3.new(e[2], e[3], e[4]), e[5], e[6], e[7])
+		end
+	end
+end
+
+function onDirtInit(data)
+	if type(data) ~= "table" or type(data.surfaces) ~= "table" then return end
+	clearMasks()
+	local gen = maskGeneration
+	maskJobId = data.jobId
+	local seed = data.seed or 7000
+	-- pixel budget: ~1.6M px total (~6.4MB raw), px/stud from area
+	local totalArea = 0
+	for _, def in ipairs(data.surfaces) do totalArea += def.w * def.h end
+	local pxPerStud = math.clamp(math.sqrt(1600000 / math.max(totalArea, 1)), 7, 22)
+	local recs = {}
+	for i, def in ipairs(data.surfaces) do
+		local n, upv, right = surfaceBasis(def)
+		local rec = {
+			def = def, index = i,
+			center = Vector3.new(def.cx, def.cy, def.cz),
+			normal = n, upv = upv, right = right,
+			W = math.clamp(math.floor(def.w * pxPerStud + 0.5), 24, 768),
+			H = math.clamp(math.floor(def.h * pxPerStud + 0.5), 24, 768),
+			built = false,
+		}
+		recs[i] = rec
+		maskSurfaces[i] = rec
 	end
 	-- build nearest-to-entry first so dirt is there when you arrive;
 	-- yield between surfaces (generation is the expensive part)
@@ -2305,110 +2433,4 @@ settings.TRAIL.start = function()
 	glow.Color = Color3.fromRGB(255, 210, 90)
 	glow.Brightness = 0.55
 	glow.Range = 8
-	glow.Parent = settings.TRAIL.chevrons[1][-1]
-	task.spawn(function()
-		while true do
-			task.wait(0.05)
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local tgt = settings.TRAIL.target
-			if root and tgt and settings.TRAIL.enabled then
-				local from = root.Position
-				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
-				local dist = math.sqrt(dx * dx + dz * dz)
-				local now = os.clock()
-				local flow = settings.reducedMotion and 0 or ((now * 0.85) % 1)
-				for i, bars in ipairs(settings.TRAIL.chevrons) do
-					-- stream: each chevron advances toward the target
-					-- and wraps back near the player (flow, not blocks)
-					local step = 4 + ((i - 1 + flow) % 10) * 3.4
-					if dist > (settings.TRAIL.minDist or 16) and step < dist - 3 then
-						local t = step / dist
-						local bob = settings.reducedMotion and 0
-							or math.sin(now * 6 - i * 0.9) * 0.08
-						-- CrewA blocker fix: chevrons were pinned to world
-					-- Y=0.45, so on a scaffold deck (12.4) or roof (22.6)
-					-- the trail ran UNDER the deck/roof and vanished
-					-- exactly when hunting upper-wall dirt. Ride at
-					-- foot height like Painting's trail instead.
-					local pos = Vector3.new(from.X + dx * t,
-						math.max(0.45, from.Y - 2.2) + bob, from.Z + dz * t)
-						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
-						-- pulse wave travelling toward the target +
-						-- fade with distance from the player
-						local pulse = settings.reducedMotion and 0.5
-							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
-						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
-						for side = -1, 1, 2 do
-							local b = bars[side]
-							-- ORIENTATION (verified by endpoints):
-							-- base = lookAt(pos, target), so local
-							-- -Z points AT the target, +Z back at
-							-- the player. Bar is 1.5 long in Z,
-							-- centre (side*0.52, 0, 0.32). Yaw
-							-- +side*42 swings the bar's +Z (rear)
-							-- end outward: right bar ends land at
-							-- ~(0.02,-0.24) tip, centre-front, and
-							-- ~(1.02,0.88) rear-right -- apex
-							-- toward the target, wings trailing.
-							-- The old -side*42 put the meeting
-							-- point at ~(0,0.88), i.e. the chevron
-							-- pointed BACK at the player (that
-							-- sign is only right when the base
-							-- orients +Z at the target, atan2-style).
-							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
-								* CFrame.Angles(0, math.rad(side * 42), 0)
-							b.Transparency = transp
-						end
-					else
-						bars[-1].Transparency = 1
-						bars[1].Transparency = 1
-					end
-				end
-			else
-				for _, bars in ipairs(settings.TRAIL.chevrons) do
-					bars[-1].Transparency = 1
-					bars[1].Transparency = 1
-				end
-			end
-		end
-	end)
-end
-settings.TRAIL.start()
-
--- ===== WORKER-E UI OVERLAY v1 =====
--- Reference-pattern pass (idea only): objective card top-right with step
--- count, dialogue box (drawn portrait + name + typewriter + skip), NPC /
--- worker stat card (stars, stat bars, match %, offer/leave), management
--- panel (tabs + search + role list + assign/track), left icon rail,
--- green arrow trail, minimap. Vibrant chunky, LMB + hold-E, no external
--- assets. BLACK-BOX RULE: every panel/card/dialogue/backdrop lives inside
--- ONE container that starts Visible=false, so nothing can strand on
--- screen at spawn. HUD (objective/rail/minimap) is intentional at spawn.
-;(function()
-	local CFG = {
-		kind = "jobs",
-		accent = {0, 191, 178},
-		accent2 = {90, 240, 220},
-		objY = 140, -- 20 below TAKE A JOB row (64+56=120)
-		railY = 196,
-		-- NAVIGATION: no JOBS tab here any more (that was the second,
-		-- different "JOBS" Bobby hit). Taking a job lives ONLY on the
-		-- TAKE A JOB clipboard pill (top right). This panel is crew +
-		-- career: WORKERS = hire/manage, CAREER = rank/contracts/stats.
-		tab1 = "WORKERS",
-		tab2 = "CAREER",
-		panelTitle = "CREW & CAREER",
-		panelFoot = "WORKERS = hire/manage crew • CAREER = rank, contracts, stats • Jobs: TAKE A JOB (top right)",
-		npcName = "Wanda — Wash Shop Owner",
-		npcShort = "Wanda",
-		npcSeed = 12,
-		roles = {"Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"},
-		objStart = "Tap TAKE A JOB (top right)",
-		objSub = "QUICK jobs first — WORKERS/CAREER on the left rail",
-		objWork = "Wash",
-		careerName = "Pressure wash career",
-		crewHint = "Invite crew from the CO-OP panel at the hub.",
-		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
-		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M 
+	glow.Parent = settings.TRAIL.chev

@@ -1,4 +1,43 @@
-tiers.pressure, 0, #PRESSURE_PRICE, 0))
+key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- locked by another live session: abort, do not touch
+			end
+			local base = type(old) == "table" and old or {}
+			if game.JobId ~= "" then base.lock = { jobId = game.JobId, time = os.time() } end
+			return base
+		end)
+	end)
+	if not ok or saved == nil then
+		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
+		d.canSave = false
+		d.loaded = false
+		if ok and saved == nil then
+			task.delay(2, function()
+				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
+			end)
+		end
+		return d
+	end
+	d.canSave = true
+	d.loaded = true
+	-- WAVE3 save fuzz: finite-only, hard caps. NaN/inf/1e308 in a corrupt
+	-- or old save must never grant infinite money or hang addXP.
+	local function sane(v, lo, hi, fallback)
+		if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then
+			return fallback
+		end
+		return math.clamp(v, lo, hi)
+	end
+	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
+	d.level = math.floor(sane(saved.level, 1, 99, 1))
+	d.xp = sane(saved.xp, 0, 5000, 0)
+	if type(saved.owned) == "table" then
+		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
+	end
+	if type(saved.tiers) == "table" then
+		d.tiers.pressure = math.floor(sane(saved.tiers.pressure, 0, #PRESSURE_PRICE, 0))
 		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
 		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
 	end
@@ -35,7 +74,23 @@ tiers.pressure, 0, #PRESSURE_PRICE, 0))
 	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
 	d.savedJob = validateSavedJob(saved.savedJob)
+	-- PW proof round 3 (checklist gap 8): a saved job that no
+	-- longer validates (surface-version bump / dirt layout change
+	-- after an update) used to vanish silently -- the player just
+	-- found their 60% house gone. Say so once, by name.
+	if not d.savedJob and type(saved.savedJob) == "table"
+		and type(saved.savedJob.cleaned) == "table" and #saved.savedJob.cleaned > 0 then
+		local gone = jobs[saved.savedJob.jobId]
+		task.delay(4, function()
+			if playerData[player] == d then
+				toast(player, string.format(
+					"Your saved progress on %s expired after a game update and could not be restored -- sorry! Coins, gear and crew are untouched; retake it fresh in TAKE A JOB.",
+					gone and gone.name or "a job"))
+			end
+		end)
+	end
 	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	CONFIG.achCheck(player, d) -- seed achievement baseline (no toast)
 	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
 	-- top up to the cheapest upgrade so minute 1 always has a buy.
 	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
@@ -604,6 +659,7 @@ local function finishJob(player, auto)
 			else
 				toast(m, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
 			end
+			CONFIG.achCheck(m, md) -- earn toast, delayed past the pay toast
 		end
 	end
 	teardownInstance(job)
@@ -711,18 +767,29 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. They follow you there - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
+		-- PW proof round 3: crew now visibly spray dirt on site
+		-- (server models, role behaviour, real cleaning) -- say so,
+		-- and say where they are headed based on current state.
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. %s %s -- %s.",
+			def.name, CONFIG.workerNet(def, def.best), def.best,
+			string.match(def.name, "^%S+") or def.name,
+			CONFIG.WORKER_ROLE_DESC[def.best] or "sprays dirt beside you",
+			d.job and "heading onto your site now" or "they will meet you on your next job site"))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
-		toast(player, def.name .. " let go. No refund on the hire fee.")
+		toast(player, def.name .. " let go" .. (d.job and " and leaves the site" or "")
+			.. ". No refund on the hire fee.")
 	elseif action == "assign" then
 		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
 		local ok = false
 		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick a crew role from the card."); return end
 		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, CONFIG.workerNet(def, role)))
+		toast(player, string.format("%s assigned to %s (net +%d/min) -- %s%s.",
+			def.name, role, CONFIG.workerNet(def, role),
+			CONFIG.WORKER_ROLE_DESC[role] or "sprays dirt beside you",
+			role == def.best and " (best role: +25% pay and spray power)" or ""))
 	else return end
 	saveData(player); sendState(player)
 end
@@ -732,7 +799,10 @@ end)
 task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 	-- CREW-A: crew used to earn at the hub forever (AFK farm: all
 	-- three = +139/min idle, inflating totalEarned milestones too).
-	-- They follow you on site, so site time is when they earn.
+	-- PW proof round 3: crew visibly spray dirt on site and clean
+	-- real cells (counted in d._crewCells by the crew system), so
+	-- the minute toast reports coins AND cells -- the net is tied
+	-- to work the player can watch, not a passive drip.
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
@@ -743,10 +813,15 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 					if w and w.hired then total += CONFIG.workerNet(def, w.role) end
 				end
 			end
+			local cells = d._crewCells or 0
+			d._crewCells = 0
 			if total > 0 then
 				d.coins += total
 				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, string.format("Crew earned +%d on site (after wages).", total))
+				toast(player, cells > 0
+					and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", total, cells)
+					or string.format("Crew earned +%d on site (after wages).", total))
+				if CONFIG.achCheck then CONFIG.achCheck(player, d) end
 				sendState(player)
 			end
 		end
@@ -1110,9 +1185,19 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 		local zoneNames = {}
 		for _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end
+		-- PW proof round 3: Maple House is Lv1, so a brand-new
+		-- player can take a ~36-min whole property as job 1 with
+		-- nothing saying it is the long one. Warn in the same
+		-- toast (state-aware: only before their first finish),
+		-- and name the save/leave escape so it never feels like
+		-- a trap.
+		local longNote = (job.tier == "big" and d.jobsDone == 0)
+			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
+			or ""
 		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!",
 			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct)
-			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt.")
+			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt."
+			.. longNote)
 	end
 	broadcastState()
 end)
@@ -1200,6 +1285,7 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	d.coins -= price
 	apply()
 	toast(player, string.format("Bought %s for %d coins!", label, price))
+	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
 	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
 	sendState(player)
@@ -1929,94 +2015,4 @@ local function makePerson(name, opts)
 		lbl.TextWrapped = true
 		lbl.Text = ""
 		lbl.Parent = gui
-		gui.Parent = P_.head
-		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
-		gui.Enabled = false
-	end
-	table.insert(npcs, npc)
-	return npc
-end
-
-local function npcSay(npc, text)
-	if not npc or npc.bubbleText == text then return end
-	npc.bubbleText = text
-	if npc.bubbleLabel then npc.bubbleLabel.Text = text end
-	if npc.bubble then npc.bubble.Enabled = text ~= "" end
-end
-
--- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing amount,
--- wave (0..1), armsCrossed, seated, lean (radians), armRaiseL/R overrides.
-local function posePerson(npc, rootCF, t, pose)
-	pose = pose or {}
-	if npc.hero then
-		-- articulated generated character: same pose vocabulary as the
-		-- block figure, applied as rotations of the named segmentParts
-		-- around their joint pivots (shoulder/hip/neck/wrist/ankle)
-		local s = npc.scale
-		local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
-			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
-			or math.sin(t * 1.6 + npc.phase) * 0.045 * s
-		local base = rootCF * CFrame.new(0, bob, 0)
-			* CFrame.Angles(pose.lean or 0, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
-		local swing = pose.swing or 0.55
-		local function joint(seg, angX, angY, angZ)
-			local piv = npc.hero.pivots[seg]
-			if not piv then return CFrame.new() end
-			return CFrame.new(piv) * CFrame.Angles(angX or 0, angY or 0, angZ or 0)
-				* CFrame.new(-piv)
-		end
-		local legAng, armAng, armZ = {}, {}, {}
-		for _, side in ipairs({ "L", "R" }) do
-			local sign = side == "L" and 1 or -1
-			if pose.seated then
-				legAng[side] = -1.35 + (pose.pedal and pose.walkPhase
-					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
-			elseif pose.walkPhase then legAng[side] = math.sin(pose.walkPhase) * swing * sign
-			else legAng[side] = 0.03 * sign end
-			local aX, aZ = 0.06 * sign, 0.1 * -sign
-			if pose.celebrate then
-				aX, aZ = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
-			elseif pose.handsOnHips then aX, aZ = -0.35, 0.95 * -sign
-			elseif pose.thumbsUp and side == "R" then aX, aZ = -1.5, 0.15
-			elseif pose.armsCrossed then aX, aZ = -0.55, 0.85 * sign
-			elseif pose.holdBars then aX = -0.95
-			elseif pose.walkPhase then
-				aX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
-			end
-			if side == "R" and pose.wave and pose.wave > 0 then
-				aX = -2.85 * pose.wave
-				aZ = math.sin(t * 9) * 0.45 * pose.wave
-			end
-			if side == "L" and pose.armRaiseL then aX = pose.armRaiseL end
-			if side == "R" and pose.armRaiseR then aX = pose.armRaiseR end
-			armAng[side], armZ[side] = aX, aZ
-		end
-		local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
-		local segCF = {
-			head = joint("head", pose.headTilt or 0, headYaw, 0),
-			arm_l = joint("arm_l", armAng.L, 0, armZ.L),
-			arm_r = joint("arm_r", armAng.R, 0, armZ.R),
-			leg_l = joint("leg_l", legAng.L, 0, 0),
-			leg_r = joint("leg_r", legAng.R, 0, 0),
-		}
-		-- hands/feet ride their limb, then flop/flatten at wrist/ankle
-		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.18, 0, 0)
-		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.18, 0, 0)
-		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.22, 0, 0)
-		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.22, 0, 0)
-		for _, e in ipairs(npc.hero.parts) do
-			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
-			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
-			if e.seg == "hand_l" then npc.handLCF = e.part.CFrame end
-		end
-		return
-	end
-	local s = npc.scale
-	local P_ = npc.parts
-	local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
-		or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
-		or math.sin(t * 1.6 + npc.phase) * 0.045 * s -- breathing
-	local lean = pose.lean or 0
-	local base = rootCF * CFrame.new(0, bob, 0) * CFrame.Angles(lean, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
-	local swing = pose.swing or 0.55
-	
+		gui.Parent

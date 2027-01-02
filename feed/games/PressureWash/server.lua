@@ -5554,6 +5554,36 @@ function CONFIG.achievementsFor(d)
 		} }
 end
 
+-- PW proof round 3 (checklist gap 10): achievements used to earn
+-- silently -- TROPHIES changed with no moment. Baseline-seeded at
+-- load (returning players are not spammed for old earns); call
+-- after finish/buy/crew-net, the three places the inputs move.
+-- One combined delayed toast so it never buries the pay toast.
+function CONFIG.achCheck(player, d)
+	if not player or not d then return end
+	local list = CONFIG.achievementsFor(d).list
+	if not d._achSeen then
+		d._achSeen = {}
+		for _, a in ipairs(list) do if a.earned then d._achSeen[a.id] = true end end
+		return
+	end
+	local fresh = {}
+	for _, a in ipairs(list) do
+		if a.earned and not d._achSeen[a.id] then
+			d._achSeen[a.id] = true
+			table.insert(fresh, a.name)
+		end
+	end
+	if #fresh > 0 then
+		local msg = "Achievement earned: " .. table.concat(fresh, ", ", 1, math.min(#fresh, 3))
+			.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
+			.. " -- see TROPHIES."
+		task.delay(3.5, function()
+			if playerData[player] == d then toast(player, msg) end
+		end)
+	end
+end
+
 function CONFIG.pruneWorkLights(folder)
 	-- explicit registry cleanup on site teardown (Destroy alone
 	-- would orphan entries until the next lighting pass)
@@ -9220,6 +9250,15 @@ function CONFIG.workerNet(def, role)
 	local earn = def.earn * (role == def.best and 1.25 or 1)
 	return math.floor(earn + 0.5) - def.wage
 end
+-- PW proof round 3: what each role visibly DOES on site (the crew
+-- system near the NPC section sprays real dirt by role). Toasts and
+-- the name tag quote this so ASSIGN is a real choice, not a label.
+CONFIG.WORKER_ROLE_DESC = {
+	["Lead Washer"] = "fans the dirtiest zone first",
+	["Nozzle Pro"] = "jets oil and rust spots",
+	["Finisher"] = "closes out zones nearest done",
+	["Foam Hand"] = "foam-coats, then rinses",
+}
 function CONFIG.sanitizeWorkers(raw)
 	local out = {}
 	if type(raw) == "table" then
@@ -9905,7 +9944,23 @@ local function loadData(player)
 	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
 	d.savedJob = validateSavedJob(saved.savedJob)
+	-- PW proof round 3 (checklist gap 8): a saved job that no
+	-- longer validates (surface-version bump / dirt layout change
+	-- after an update) used to vanish silently -- the player just
+	-- found their 60% house gone. Say so once, by name.
+	if not d.savedJob and type(saved.savedJob) == "table"
+		and type(saved.savedJob.cleaned) == "table" and #saved.savedJob.cleaned > 0 then
+		local gone = jobs[saved.savedJob.jobId]
+		task.delay(4, function()
+			if playerData[player] == d then
+				toast(player, string.format(
+					"Your saved progress on %s expired after a game update and could not be restored -- sorry! Coins, gear and crew are untouched; retake it fresh in TAKE A JOB.",
+					gone and gone.name or "a job"))
+			end
+		end)
+	end
 	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	CONFIG.achCheck(player, d) -- seed achievement baseline (no toast)
 	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
 	-- top up to the cheapest upgrade so minute 1 always has a buy.
 	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
@@ -10474,6 +10529,7 @@ local function finishJob(player, auto)
 			else
 				toast(m, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
 			end
+			CONFIG.achCheck(m, md) -- earn toast, delayed past the pay toast
 		end
 	end
 	teardownInstance(job)
@@ -10581,18 +10637,29 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. They follow you there - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
+		-- PW proof round 3: crew now visibly spray dirt on site
+		-- (server models, role behaviour, real cleaning) -- say so,
+		-- and say where they are headed based on current state.
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. %s %s -- %s.",
+			def.name, CONFIG.workerNet(def, def.best), def.best,
+			string.match(def.name, "^%S+") or def.name,
+			CONFIG.WORKER_ROLE_DESC[def.best] or "sprays dirt beside you",
+			d.job and "heading onto your site now" or "they will meet you on your next job site"))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
-		toast(player, def.name .. " let go. No refund on the hire fee.")
+		toast(player, def.name .. " let go" .. (d.job and " and leaves the site" or "")
+			.. ". No refund on the hire fee.")
 	elseif action == "assign" then
 		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
 		local ok = false
 		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick a crew role from the card."); return end
 		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, CONFIG.workerNet(def, role)))
+		toast(player, string.format("%s assigned to %s (net +%d/min) -- %s%s.",
+			def.name, role, CONFIG.workerNet(def, role),
+			CONFIG.WORKER_ROLE_DESC[role] or "sprays dirt beside you",
+			role == def.best and " (best role: +25% pay and spray power)" or ""))
 	else return end
 	saveData(player); sendState(player)
 end
@@ -10602,7 +10669,10 @@ end)
 task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 	-- CREW-A: crew used to earn at the hub forever (AFK farm: all
 	-- three = +139/min idle, inflating totalEarned milestones too).
-	-- They follow you on site, so site time is when they earn.
+	-- PW proof round 3: crew visibly spray dirt on site and clean
+	-- real cells (counted in d._crewCells by the crew system), so
+	-- the minute toast reports coins AND cells -- the net is tied
+	-- to work the player can watch, not a passive drip.
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
@@ -10613,10 +10683,15 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 					if w and w.hired then total += CONFIG.workerNet(def, w.role) end
 				end
 			end
+			local cells = d._crewCells or 0
+			d._crewCells = 0
 			if total > 0 then
 				d.coins += total
 				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, string.format("Crew earned +%d on site (after wages).", total))
+				toast(player, cells > 0
+					and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", total, cells)
+					or string.format("Crew earned +%d on site (after wages).", total))
+				if CONFIG.achCheck then CONFIG.achCheck(player, d) end
 				sendState(player)
 			end
 		end
@@ -10980,9 +11055,19 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 		local zoneNames = {}
 		for _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end
+		-- PW proof round 3: Maple House is Lv1, so a brand-new
+		-- player can take a ~36-min whole property as job 1 with
+		-- nothing saying it is the long one. Warn in the same
+		-- toast (state-aware: only before their first finish),
+		-- and name the save/leave escape so it never feels like
+		-- a trap.
+		local longNote = (job.tier == "big" and d.jobsDone == 0)
+			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
+			or ""
 		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!",
 			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct)
-			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt.")
+			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt."
+			.. longNote)
 	end
 	broadcastState()
 end)
@@ -11070,6 +11155,7 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	d.coins -= price
 	apply()
 	toast(player, string.format("Bought %s for %d coins!", label, price))
+	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
 	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
 	sendState(player)
@@ -12466,6 +12552,539 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 
+---------------------------------------------------------------- CREW VISIBLE WORK (PW proof round 3)
+-- Top ranked gap (PW-PROOF-CHECKLIST #2): hired workers were a
+-- client-only model that followed + bobbed while the hire toast
+-- said "watch them work" -- there was no work to watch. Now the
+-- crew is server-built (everyone on the site sees them), stands
+-- at real remaining dirt, faces it, sweeps a wand with a visible
+-- stream + splash, walks between zones as dirt clears, and the
+-- spray does REAL cleaning: same falloff/effectiveness math as
+-- the player's SprayAim, scaled by skill + role (+25% best role,
+-- mirroring the net-pay bonus), erased on the owner's mask via
+-- DirtStroke with pressureMult = that same power factor so the
+-- mask and the authoritative cells agree. Net coins/min are
+-- unchanged; the minute toast now also reports cells cleaned.
+-- Roles differ: Lead fans the dirtiest zone, Nozzle Pro jets
+-- oil/rust, Finisher closes zones nearest done, Foam Hand
+-- alternates foam-coat / rinse strokes. Ground crew: high dirt
+-- (roof/scaffold) is strongly deprioritised, not forbidden.
+-- Perf: max 3 per player (the defs), pose at 20Hz, target search
+-- only on retarget (cluster dead / 5s / role change), stand
+-- point kept while the cluster stays local, all parts
+-- query=false + non-colliding (npcPart), props reused.
+-- NOTE for the client crew: the old client-side CrewHelper
+-- follower should be retired now that the server crew exists,
+-- or hired workers will appear twice (server worker at the dirt
+-- + client follower at the player).
+do
+	local CW = {} -- single local: main chunk is at the 200-register cap
+	CW.crew = {} -- [player] = { [workerId] = entry }
+	CW.LOOKS = {
+		w1 = { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(0, 168, 168),
+			stripe = C.white, pants = Color3.fromRGB(38, 52, 72), hairColor = Color3.fromRGB(40, 28, 20),
+			hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26), vest = Color3.fromRGB(212, 172, 84) },
+		w2 = { character = "Char_Worker", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+			stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = C.black,
+			hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) },
+		w3 = { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(20, 60, 110),
+			stripe = Color3.fromRGB(255, 122, 26), pants = Color3.fromRGB(34, 36, 44),
+			hairColor = Color3.fromRGB(70, 48, 30), hairStyle = "cap",
+			hatColor = Color3.fromRGB(220, 60, 50), vest = Color3.fromRGB(255, 122, 26) },
+	}
+	CW.ROLE_SPEC = {
+		["Lead Washer"] = { nozzle = "fan", radius = 1.7, power = 1.15,
+			stream = Color3.fromRGB(140, 225, 255) },
+		["Nozzle Pro"] = { nozzle = "jet", radius = 0.9, power = 1.1,
+			stream = Color3.fromRGB(170, 235, 255) },
+		["Finisher"] = { nozzle = "turbo", radius = 1.15, power = 1.05,
+			stream = Color3.fromRGB(120, 215, 255) },
+		["Foam Hand"] = { nozzle = "fan", radius = 1.9, power = 0.9,
+			stream = Color3.fromRGB(245, 250, 255) },
+	}
+	CW.NORMALS = {
+		south = Vector3.new(0, 0, 1), north = Vector3.new(0, 0, -1),
+		east = Vector3.new(1, 0, 0), west = Vector3.new(-1, 0, 0),
+	}
+	CW.rayParams = RaycastParams.new()
+	CW.rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	CW.rayParams.FilterDescendantsInstances = {}
+
+	function CW.shortName(def) return string.match(def.name, "^%S+") or def.name end
+	function CW.specOf(entry) return CW.ROLE_SPEC[entry.role] or CW.ROLE_SPEC["Lead Washer"] end
+	function CW.powerOf(entry)
+		-- 0.38 tuned headless: at 0.55 a full 3-crew cleaned
+		-- ~44 cells/min on a QUICK (full player pace) and would
+		-- halve BIG jobs; 0.38 lands the full crew near ~70% of
+		-- a player's rate -- real help, the job is still yours.
+		return (entry.def.skill / 100) * 0.38 * CW.specOf(entry).power
+			* (entry.role == entry.def.best and 1.25 or 1)
+	end
+
+	function CW.destroyEntry(player, id)
+		local entry = CW.crew[player] and CW.crew[player][id]
+		if not entry then return end
+		CW.crew[player][id] = nil
+		for i = #npcs, 1, -1 do
+			if npcs[i] == entry.person then table.remove(npcs, i) end
+		end
+		for _, m in ipairs({ entry.person.model, entry.props }) do
+			if m then
+				local n = 0
+				for _, dsc in ipairs(m:GetDescendants()) do
+					if dsc:IsA("BasePart") then n += 1 end
+				end
+				partCount = math.max(0, partCount - n)
+				m:Destroy()
+			end
+		end
+	end
+
+	function CW.setTag(entry)
+		if entry.tag then
+			entry.tag.Text = CW.shortName(entry.def) .. "\n" .. entry.role
+		end
+	end
+
+	function CW.makeEntry(player, def, role, job, slotIdx)
+		local prevWorld = world
+		world = worldRoot -- never parent crew into a site folder mid-build
+		local person = makePerson("Crew_" .. tostring(player.UserId) .. "_" .. def.id,
+			CW.LOOKS[def.id] or CW.LOOKS.w1)
+		world = prevWorld
+		local m = model(worldRoot, "CrewProps_" .. tostring(player.UserId) .. "_" .. def.id)
+		local parts = {}
+		parts.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22),
+			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
+		parts.wandTip = npcPart(m, Vector3.new(0.44, 0.55, 0.44),
+			C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		parts.stream = npcPart(m, Vector3.new(0.32, 0.32, 1),
+			Color3.fromRGB(140, 225, 255), Enum.Material.Neon)
+		parts.stream.Transparency = 1
+		parts.splash = npcPart(m, Vector3.new(2.3, 2.3, 0.55),
+			Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Ball)
+		parts.splash.Transparency = 1
+		parts.tank = npcPart(m, Vector3.new(1.35, 2.1, 0.8),
+			Color3.fromRGB(0, 150, 160), Enum.Material.Metal)
+		parts.tankCap = npcPart(m, Vector3.new(0.6, 0.45, 0.6),
+			Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		parts.hose = npcPart(m, Vector3.new(0.16, 0.16, 1),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber)
+		local entry = {
+			def = def, role = role, person = person, props = m, parts = parts,
+			job = job, target = nil, stand = nil, waypoint = nil,
+			pos = Vector3.new(job.entryPos.X + (slotIdx - 2) * 4.5, 0.05, job.entryPos.Z + 3),
+			facePos = job.lookPos, walkPhase = 0, sprayT = 0, tickCount = 0,
+			retargetAt = 0, lastStateAt = 0, announced = false, phase = slotIdx * 2.1,
+		}
+		-- name/role tag (visible identity, not a sign/board)
+		local head = person.parts and person.parts.head
+		if head then
+			local gui = Instance.new("BillboardGui")
+			gui.Name = "CrewTag"
+			gui.Size = UDim2.fromOffset(190, 50)
+			gui.StudsOffset = Vector3.new(0, 2.5, 0)
+			gui.AlwaysOnTop = false
+			gui.MaxDistance = 95
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundColor3 = Color3.fromRGB(20, 60, 110)
+			lbl.BackgroundTransparency = 0.15
+			lbl.BorderSizePixel = 0
+			lbl.TextColor3 = C.white
+			lbl.Font = Enum.Font.GothamBlack
+			lbl.TextSize = 16
+			lbl.TextStrokeTransparency = 0.4
+			lbl.Parent = gui
+			gui.Parent = head
+			entry.tag = lbl
+			CW.setTag(entry)
+		end
+		return entry
+	end
+
+	-- Ground height at a stand candidate. Returns y, ok. A hit
+	-- well above ground (fence/hedge/prop top) rejects the
+	-- candidate; no hit at all (headless stub) accepts y=0.
+	function CW.groundY(x, z)
+		local ok, result = pcall(function()
+			return Workspace:Raycast(Vector3.new(x, 36, z), Vector3.new(0, -72, 0), CW.rayParams)
+		end)
+		if ok and result then
+			local y = result.Position.Y
+			if y >= -2 and y <= 4 then return y + 0.05, true end
+			return 0, false
+		end
+		return 0.05, true
+	end
+
+	function CW.losClear(stand, cellPos)
+		local eye = stand + Vector3.new(0, 4.2, 0)
+		local delta = cellPos - eye
+		if delta.Magnitude < 3 then return true end
+		local ok, result = pcall(function()
+			return Workspace:Raycast(eye, delta, CW.rayParams)
+		end)
+		if ok and result and result.Distance < delta.Magnitude - 2.5 then
+			return false -- solid part well before the dirt (wall/fence)
+		end
+		return true
+	end
+
+	function CW.standFor(job, cell)
+		local n = CW.NORMALS[cell.facing]
+		if not n then -- "up" surface: stand entry-side of the cell
+			local dir = Vector3.new(job.entryPos.X - cell.pos.X, 0,
+				job.entryPos.Z - cell.pos.Z)
+			n = dir.Magnitude > 1 and dir.Unit or Vector3.new(0, 0, 1)
+		end
+		local side = Vector3.new(-n.Z, 0, n.X)
+		local fallback = nil
+		for _, cand in ipairs({ { 6.5, 0 }, { 5, 2.5 }, { 5, -2.5 },
+			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 } }) do
+			local x = cell.pos.X + n.X * cand[1] + side.X * cand[2]
+			local z = cell.pos.Z + n.Z * cand[1] + side.Z * cand[2]
+			local y, okGround = CW.groundY(x, z)
+			local p = Vector3.new(x, y, z)
+			if okGround and CW.losClear(p, cell.pos) then return p end
+			if not fallback then fallback = p end
+		end
+		return fallback
+	end
+
+	function CW.pickTarget(player, d, entry)
+		local job = d.job
+		if not job or not job.dirt then return nil end
+		local zonePcts = {}
+		for zone in pairs(job.zoneTotal) do zonePcts[zone] = zonePct(job, zone) end
+		local others = {}
+		for _, e in pairs(CW.crew[player] or {}) do
+			if e ~= entry and e.target then table.insert(others, e.target.pos) end
+		end
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		local rootPos = root and root.Position or nil
+		local best, bestScore = nil, math.huge
+		for _, cell in ipairs(job.dirt) do
+			if cell.hp > 0 then
+				local zp = zonePcts[cell.zone] or 0
+				local score
+				if entry.role == "Finisher" then
+					score = zp >= 95 and 400 or (95 - zp) * 2.2
+				elseif entry.role == "Nozzle Pro" then
+					score = ((cell.dtype == "oil" or cell.dtype == "rust") and 0 or 60)
+						+ zp * 0.35
+				else -- Lead / Foam: dirtiest zone first
+					score = zp * 0.9
+				end
+				local dx, dz = cell.pos.X - entry.pos.X, cell.pos.Z - entry.pos.Z
+				score += math.sqrt(dx * dx + dz * dz) * 0.55 -- prefer local work
+				if cell.pos.Y > 10 then score += (cell.pos.Y - 10) * 6 end
+				if cell.pos.Y > 16 then score += 120 end -- roof dirt is the player's
+				for _, op in ipairs(others) do
+					local ox, oz = cell.pos.X - op.X, cell.pos.Z - op.Z
+					if ox * ox + oz * oz < 144 then score += 45 end -- spread out
+				end
+				if rootPos then
+					local px, pz = cell.pos.X - rootPos.X, cell.pos.Z - rootPos.Z
+					if px * px + pz * pz < 49 then score += 18 end -- not under the player
+				end
+				if score < bestScore then best, bestScore = cell, score end
+			end
+		end
+		return best
+	end
+
+	-- One real cleaning tick at the aim point. Mirrors SprayAim:
+	-- falloff, per-type effectiveness, foam 2x, zone/dirt counts,
+	-- bonus announce, progress-save buckets, auto-finish. The
+	-- mask stroke carries pressureMult = power so client erase
+	-- matches server damage. No XP (crew work; net coins already
+	-- pay) and no tank drain (their own backpack tank).
+	function CW.sprayTick(player, d, entry, aim, now)
+		local job = d.job
+		if not job or job.finished or job.tornDown then return end
+		local spec = CW.specOf(entry)
+		local power = CW.powerOf(entry)
+		entry.tickCount += 1
+		local foamTick = entry.role == "Foam Hand" and entry.tickCount % 2 == 0
+		local nozzle = NOZZLES[spec.nozzle]
+		local radius = spec.radius
+		local candidates = job.dirt
+		if job.dirtGrid then
+			candidates = {}
+			for bx = math.floor((aim.X - radius) / 6), math.floor((aim.X + radius) / 6) do
+				for by = math.floor((aim.Y - radius) / 6), math.floor((aim.Y + radius) / 6) do
+					for bz = math.floor((aim.Z - radius) / 6), math.floor((aim.Z + radius) / 6) do
+						local bucket = job.dirtGrid[bx .. ":" .. by .. ":" .. bz]
+						if bucket then
+							for _, c in ipairs(bucket) do table.insert(candidates, c) end
+						end
+					end
+				end
+			end
+		end
+		local killed, zoneDone = 0, nil
+		for _, patch in ipairs(candidates) do
+			if patch.hp > 0 then
+				local delta = patch.pos - aim
+				local dist2 = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z
+				if dist2 <= radius * radius then
+					if foamTick then
+						patch.foamUntil = now + CONFIG.FoamDuration
+					else
+						local eff = nozzle.eff[patch.dtype] or 1
+						local falloff = math.clamp(
+							1.18 - (math.sqrt(dist2) / radius) ^ 1.5, 0.12, 1)
+						local dmg = CONFIG.SprayTickDamage * nozzle.dmg * eff
+							* falloff * power
+						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
+						patch.hp -= dmg
+						if patch.hp <= 0 then
+							patch.hp = 0
+							job.dirtLeft -= 1
+							job.zoneLeft[patch.zone] =
+								(job.zoneLeft[patch.zone] or 1) - 1
+							if job.zoneLeft[patch.zone] <= 0 then
+								zoneDone = patch.zone
+							end
+							killed += 1
+							job.coopContrib[player] =
+								(job.coopContrib[player] or 0) + 1
+						end
+					end
+				end
+			end
+		end
+		local strokeNozzle = foamTick and "foam" or spec.nozzle
+		if not CONFIG.coopRecordStroke(job, aim, strokeNozzle, radius, power) then
+			for _, m in ipairs(CONFIG.coopMemberList(job)) do
+				R.DirtStroke:FireClient(m, aim, strokeNozzle, radius, power)
+			end
+		end
+		if killed > 0 then
+			d._crewCells = (d._crewCells or 0) + killed
+			if zoneDone then
+				toast(player, string.format("%s finished the %s zone!",
+					CW.shortName(entry.def), zoneDone))
+			end
+			if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
+				job.bonusAnnounced = true
+				for _, m in ipairs(CONFIG.coopMemberList(job)) do
+					toast(m, job.bonusText)
+					sendState(m)
+				end
+			end
+			local bucket = math.floor(jobPct(job) / 5)
+			if bucket > (d.saveBucket or 0) or zoneDone then
+				d.saveBucket = math.max(d.saveBucket or 0, bucket)
+				local ownerData = playerData[job.owner]
+				if ownerData
+					and os.clock() - ownerData.lastProgressSave
+						>= CONFIG.ProgressSaveMinInterval then
+					saveData(job.owner, false)
+				elseif ownerData then
+					ownerData.progressSavePending = true
+				end
+			end
+			if job.dirtLeft <= 0 then
+				finishJob(player, true) -- crew can land the 100% finish
+				return
+			end
+			if now - entry.lastStateAt >= 1 then
+				entry.lastStateAt = now
+				for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
+			end
+		end
+	end
+
+	function CW.aimPoint(entry, now)
+		local cell = entry.target
+		local sweep = math.sin(now * 1.7 + entry.phase)
+		local lift = math.cos(now * 1.7 + entry.phase)
+		if cell.facing == "up" then
+			return cell.pos + Vector3.new(sweep * 1.15, 0, lift * 1.15)
+		end
+		local n = CW.NORMALS[cell.facing] or Vector3.new(0, 0, 1)
+		local side = Vector3.new(-n.Z, 0, n.X)
+		return cell.pos + side * (sweep * 1.15) + Vector3.new(0, lift * 0.75, 0)
+	end
+
+	function CW.updateEntry(player, d, entry, step, now)
+		local job = d.job
+		-- retarget: no target, cluster cleaned, timer, role change
+		if not entry.target or entry.target.hp <= 0 or now >= entry.retargetAt then
+			local old = entry.target
+			local cell = CW.pickTarget(player, d, entry)
+			entry.target = cell
+			entry.retargetAt = now + 5
+			if cell then
+				-- keep the stand point while work stays local:
+				-- planted sweeping reads as work, shuffling doesn't
+				local keepStand = entry.stand and old
+					and (cell.pos - old.pos).Magnitude < 7
+					and cell.facing == old.facing
+				if not keepStand then
+					entry.stand = CW.standFor(job, cell)
+					-- long relocations route via the arrival pad
+					-- instead of straight-lining through the house
+					local dist = entry.stand
+						and (entry.stand - entry.pos).Magnitude or 0
+					entry.waypoint = dist > 38
+						and Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z) or nil
+				end
+				if not entry.announced then
+					entry.announced = true
+					toast(player, string.format("%s (%s) is on the %s zone -- %s.",
+						CW.shortName(entry.def), entry.role, cell.zone,
+						CONFIG.WORKER_ROLE_DESC[entry.role] or "spraying dirt"))
+				end
+			else
+				entry.stand = Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z + 4)
+				entry.waypoint = nil
+			end
+		end
+
+		local goal = entry.waypoint or entry.stand or entry.pos
+		local toGoal = Vector3.new(goal.X - entry.pos.X, 0, goal.Z - entry.pos.Z)
+		local dist = toGoal.Magnitude
+		local moving = dist > 0.9
+		if moving then
+			local speed = math.min(9, entry.def.speed / 9)
+			local move = math.min(dist, speed * step)
+			entry.pos = entry.pos + toGoal.Unit * move
+			entry.pos = Vector3.new(entry.pos.X,
+				entry.pos.Y + (goal.Y - entry.pos.Y) * math.min(1, step * 4),
+				entry.pos.Z)
+			entry.facePos = entry.pos + toGoal.Unit * 6
+			entry.walkPhase += step * speed * 1.35
+			if entry.waypoint and dist < 2.5 then entry.waypoint = nil end
+		elseif entry.target then
+			entry.facePos = entry.target.pos
+		end
+
+		local spraying = not moving and entry.target ~= nil
+			and entry.target.hp > 0
+		local aim = spraying and CW.aimPoint(entry, now) or nil
+		if spraying then
+			entry.sprayT += step
+			if entry.sprayT >= 0.2 then
+				entry.sprayT = 0
+				CW.sprayTick(player, d, entry, aim, now)
+				if not playerData[player] or playerData[player].job ~= job then
+					return -- crew landed the finish; entry is being torn down
+				end
+			end
+		else
+			entry.sprayT = 0
+		end
+
+		-- pose + props (skipped when the owner is far across a BIG
+		-- site: cleaning continues, nobody can see the pose)
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and (root.Position - entry.pos).Magnitude > 185 then return end
+		local rootCF = CFrame.lookAt(entry.pos,
+			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
+		if spraying then
+			posePerson(entry.person, rootCF, now, {
+				armRaiseR = -1.25 + math.sin(now * 1.7 + entry.phase) * 0.28,
+				armRaiseL = -0.8, lean = 0.09,
+			})
+		elseif moving then
+			posePerson(entry.person, rootCF, now, {
+				walkPhase = entry.walkPhase, swing = 0.55, armSwing = 0.5,
+				lean = 0.04,
+			})
+		elseif entry.target then
+			posePerson(entry.person, rootCF, now, { armRaiseR = -0.7, armRaiseL = -0.4 })
+		else
+			posePerson(entry.person, rootCF, now, { celebrate = true })
+		end
+		local parts = entry.parts
+		local hand = entry.person.handRCF and entry.person.handRCF.Position
+			or (entry.pos + Vector3.new(1.3, 3.4, 0))
+		local tipGoal = aim or (hand + rootCF.LookVector * 2.2
+			+ Vector3.new(0, -0.9, 0))
+		local tip = hand + (tipGoal - hand).Unit * 2.3
+		parts.wand.CFrame = CFrame.lookAt((hand + tip) / 2, tip)
+			* CFrame.Angles(math.pi / 2, 0, 0)
+		parts.wandTip.CFrame = CFrame.lookAt(tip, tipGoal)
+			* CFrame.Angles(math.pi / 2, 0, 0)
+		parts.tank.CFrame = rootCF * CFrame.new(0, 3.55, 0.88)
+		parts.tankCap.CFrame = rootCF * CFrame.new(0, 4.8, 0.88)
+		local tankTop = (rootCF * CFrame.new(0.4, 4.4, 0.8)).Position
+		parts.hose.Size = Vector3.new(0.16, 0.16, (hand - tankTop).Magnitude)
+		parts.hose.CFrame = CFrame.lookAt((hand + tankTop) / 2, hand)
+		if spraying and aim then
+			parts.stream.Color = CW.specOf(entry).stream
+			parts.stream.Transparency = 0.42
+			parts.stream.Size = Vector3.new(0.32, 0.32, (aim - tip).Magnitude)
+			parts.stream.CFrame = CFrame.lookAt((tip + aim) / 2, aim)
+			parts.splash.Transparency = 0.5
+			local pulse = 2.1 + math.sin(now * 11 + entry.phase) * 0.35
+			parts.splash.Size = Vector3.new(pulse, pulse, 0.55)
+			parts.splash.CFrame = CFrame.lookAt(aim, tip)
+		else
+			parts.stream.Transparency = 1
+			parts.splash.Transparency = 1
+		end
+	end
+
+	CW.acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		dt = math.min(dt or 0.016, 0.1)
+		CW.acc += dt
+		if CW.acc < 0.05 then return end -- 20Hz crew update
+		local step = CW.acc
+		CW.acc = 0
+		local now = os.clock()
+		for player, d in pairs(playerData) do
+			local want = {}
+			if d.job and not d.job.finished and not d.job.tornDown then
+				for _, def in ipairs(CONFIG.WORKERS) do
+					local w = d.workers and d.workers[def.id]
+					if w and w.hired then
+						want[def.id] = { def = def, role = w.role or def.best }
+					end
+				end
+			end
+			CW.crew[player] = CW.crew[player] or {}
+			for id, entry in pairs(CW.crew[player]) do
+				if not want[id] or entry.job ~= d.job then
+					CW.destroyEntry(player, id)
+				end
+			end
+			local slotIdx = 0
+			for _, def in ipairs(CONFIG.WORKERS) do
+				local w = want[def.id]
+				if w then
+					slotIdx += 1
+					local entry = CW.crew[player][def.id]
+					if not entry then
+						CW.crew[player][def.id] =
+							CW.makeEntry(player, def, w.role, d.job, slotIdx)
+					elseif entry.role ~= w.role then
+						entry.role = w.role
+						entry.target = nil
+						entry.retargetAt = 0
+						CW.setTag(entry)
+					end
+				end
+			end
+			for _, entry in pairs(CW.crew[player]) do
+				CW.updateEntry(player, d, entry, step, now)
+			end
+		end
+		for player in pairs(CW.crew) do
+			if not playerData[player] then
+				for id in pairs(CW.crew[player]) do CW.destroyEntry(player, id) end
+				CW.crew[player] = nil
+			end
+		end
+	end)
+end
+
 ---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
 -- Modeled hose-reel + surface-cleaner cart on the open west apron
 -- (-42,38), mirroring the wash bay east: wound hose drum with crank
@@ -12793,6 +13412,132 @@ function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
 	end
 end
 CONFIG.buildWashTrailer()
+
+-- PW proof round 3 modeled detail: rinse-water cistern on the
+-- open west lawn (-72,56), clear of the spawn->shop path (x=0),
+-- trophy hall (-44,30), hose-reel cart (-42,38), plaza kids and
+-- porch. Timber stand + banded tank with liquid level + sight
+-- tube, valve wheel, hose run down to a rinse trough, ladder,
+-- detergent barrels. No sign/board (SHOP/WORKERS tabs own the
+-- info); collide on pad/legs/tank/trough only, decor query=false.
+do
+	local m = model(worldRoot, "RinseCistern")
+	local cx, cz = -72, 56
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 15, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "CisternPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.2, 15, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "CisternPadStripe", query = false })
+	-- timber stand: legs, cross braces, deck planks
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		for _, sz in ipairs({ -3.4, 3.4 }) do
+			box(m, cx + sx, 3.4, cz + sz, 0.85, 6.8, 0.85, C.woodDark,
+				Enum.Material.Wood, 0, { name = "CisternLeg", collide = true, shadow = true, tex = "wood" })
+		end
+		box(m, cx + sx, 3.2, cz, 0.4, 7.6, 0.4, C.wood,
+			Enum.Material.Wood, 0, { name = "CisternBrace", query = false })
+		-- rotate braces in the YZ plane via P directly
+		P(m, Vector3.new(0.4, 8.6, 0.4),
+			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(42), 0, 0),
+			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
+		P(m, Vector3.new(0.4, 8.6, 0.4),
+			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(-42), 0, 0),
+			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
+	end
+	for i = -3, 3 do
+		box(m, cx + i * 1.35, 6.95, cz, 1.2, 0.35, 8.6, C.wood,
+			Enum.Material.WoodPlanks, 0, { name = "CisternDeckPlank", collide = true, tex = "wood", texFaces = "Top" })
+	end
+	-- tank: shell, liquid level, steel bands, rivet ring, roof, cap
+	P(m, Vector3.new(6.4, 7.6, 7.6), CFrame.new(cx, 10.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(205, 232, 242), Enum.Material.Glass,
+		{ name = "CisternTankShell", shape = Enum.PartType.Cylinder, collide = true, shadow = true, transp = 0.38 })
+	P(m, Vector3.new(5.0, 7.15, 7.15), CFrame.new(cx, 9.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
+		{ name = "CisternLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+	for _, by in ipairs({ 7.6, 10.3, 13.0 }) do
+		P(m, Vector3.new(0.55, 7.85, 7.85), CFrame.new(cx, by, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "CisternBand", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+	end
+	for i = 0, 11 do -- rivets around the middle band
+		local a = i / 12 * math.pi * 2
+		P(m, Vector3.new(0.34, 0.34, 0.34),
+			CFrame.new(cx + math.cos(a) * 3.95, 10.3, cz + math.sin(a) * 3.95),
+			C.metal, Enum.Material.Metal, { name = "CisternRivet", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(2.6, 8.6, 8.6), CFrame.new(cx, 14.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "CisternRoof", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	P(m, Vector3.new(1.1, 1.5, 1.5), CFrame.new(cx, 16.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CisternVent", shape = Enum.PartType.Cylinder, query = false })
+	-- sight tube with float ball + tick marks on the path side
+	P(m, Vector3.new(0.34, 5.6, 0.34), CFrame.new(cx + 4.15, 10.1, cz + 1.8),
+		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
+		{ name = "CisternSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+	P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(cx + 4.15, 11.4, cz + 1.8),
+		Color3.fromRGB(220, 60, 50), Enum.Material.SmoothPlastic,
+		{ name = "CisternSightFloat", shape = Enum.PartType.Ball, query = false })
+	for i = 0, 4 do
+		box(m, cx + 4.15, 7.9 + i * 1.1, cz + 2.25, 0.12, 0.16, 0.55, navy,
+			Enum.Material.SmoothPlastic, 0, { name = "CisternSightTick", query = false })
+	end
+	-- outlet pipe + valve wheel (disc + spokes) feeding the trough
+	P(m, Vector3.new(0.55, 0.55, 3.4), CFrame.new(cx + 2.2, 6.4, cz + 4.6),
+		C.metal, Enum.Material.Metal, { name = "CisternOutlet", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.35, 2.0, 2.0), CFrame.new(cx + 2.2, 7.6, cz + 5.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
+		{ name = "CisternValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 2 do
+		box(m, cx + 2.2, 7.6, cz + 5.4, 0.18, 1.9, 0.3, Color3.fromRGB(160, 40, 36),
+			Enum.Material.Metal, i * 60, { name = "CisternValveSpoke", query = false })
+	end
+	-- hose run tank -> trough (segmented sag)
+	for i = 0, 4 do
+		local t = i / 4
+		P(m, Vector3.new(0.38, 0.38, 1.9),
+			CFrame.new(cx + 2.2 + t * 2.6, 6.2 - t * 4.4, cz + 5.6 + t * 1.2)
+				* CFrame.Angles(math.rad(58), math.rad(-18), 0),
+			Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+			{ name = "CisternHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- rinse trough: walls, water, foam blobs, drain grate
+	box(m, cx + 5.6, 0.85, cz + 6.4, 6.4, 1.7, 3.2, navy,
+		Enum.Material.Metal, 0, { name = "CisternTrough", collide = true, shadow = true, tex = "metal" })
+	box(m, cx + 5.6, 1.62, cz + 6.4, 5.9, 0.22, 2.7, Color3.fromRGB(120, 205, 240),
+		Enum.Material.Glass, 0, { name = "CisternTroughWater", query = false, transp = 0.3 })
+	for i = 0, 4 do
+		P(m, Vector3.new(0.85, 0.6, 0.85),
+			CFrame.new(cx + 3.6 + i * 1.05, 1.85, cz + 6.1 + (i % 2) * 0.7),
+			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
+			{ name = "CisternTroughFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+	end
+	for i = 0, 3 do
+		box(m, cx + 5.6, 0.4, cz + 8.35, 2.2, 0.12, 0.28, C.black,
+			Enum.Material.Metal, 0, { name = "CisternDrain", query = false })
+		box(m, cx + 4.9 + i * 0.45, 0.46, cz + 8.35, 0.2, 0.1, 0.5, C.metal,
+			Enum.Material.Metal, 0, { name = "CisternDrainBar", query = false })
+	end
+	-- ladder up the south face: rails + rungs
+	for _, sx in ipairs({ -0.85, 0.85 }) do
+		box(m, cx - 2.6 + sx, 3.9, cz + 4.35, 0.32, 7.8, 0.32, teal,
+			Enum.Material.Metal, 0, { name = "CisternLadderRail", query = false })
+	end
+	for i = 0, 6 do
+		P(m, Vector3.new(1.7, 0.26, 0.26), CFrame.new(cx - 2.6, 0.9 + i * 1.05, cz + 4.35)
+			* CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "CisternLadderRung", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- detergent barrels + bucket at the stand foot
+	for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
+		P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 5.6, 1.9, cz - 2.4 + (i - 1) * 2.7),
+			dc, Enum.Material.Plastic, { name = "CisternDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 5.6, 2.9, cz - 2.4 + (i - 1) * 2.7),
+			navy, Enum.Material.Plastic, { name = "CisternDrumBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
+		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
+end
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its
