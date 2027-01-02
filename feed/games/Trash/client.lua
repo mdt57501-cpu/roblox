@@ -1670,6 +1670,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	xpFill.Size = UDim2.fromOffset(math.clamp(s.xp / math.max(s.xpNext, 1), 0, 1) * 92, 12)
 	local atSite = s.location == "site" and s.job
 	finishBtn.Visible = atSite and true or false
+	jobsBtn.Text = (not atSite and (s.jobsDone or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA
 	if atSite and s.job then -- greyed until the finish gate is met (Leaf parity)
 		local ready = (s.job.pct or 0) >= (s.job.finishMin or 75)
 		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 116, 152)
