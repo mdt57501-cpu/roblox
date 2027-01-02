@@ -1466,6 +1466,9 @@ print("[SoapTycoon] client ready")
 			if not state then return nil end
 			local ox = state.plotX or 0
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
+			-- Crew D: storage full (auto/press filled it mid-batch) -
+			-- CUT/PRESS refuse until sold, so trail aims at SELL, not bench
+			if (state.cap or 0) > 0 and (state.bars or 0) >= state.cap then return Vector3.new(ox, 4, 30) end
 			local nxt = soapNext() -- trail to nearest unfinished: affordable buy pad
 			-- only between batches: mid-batch the trail stays on the bench
 			-- step (MIX bowl / POUR mold / CUT board), never drags you off
@@ -1487,6 +1490,9 @@ print("[SoapTycoon] client ready")
 	local function objective()
 		if CFG.kind == "soap" then
 			if not state then return 1, 4, CFG.objStart, "Waiting for your plot…", 0.05 end
+			if (state.cap or 0) > 0 and (state.bars or 0) >= state.cap and state.stage ~= "carry" then
+				return 4, 4, "Storage full - SELL your soap", "Follow the green arrows to SELL SOAP, then keep making bars", 1
+			end
 			local stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }
 			local step = stageStep[state.stage] or 4
 			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }

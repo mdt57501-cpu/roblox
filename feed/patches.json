@@ -2,332 +2,192 @@
  "games": {
   "PressureWash": {
    "server": {
-    "baseHash": "2004916a7365a6aed7b24cc8880a06185827a69da28092d1af4c055707f27215",
-    "targetHash": "e86e51497045f74434be3821966e31b8a78eea78da971c97201af732b096872e",
-    "baseBytes": 798764,
-    "targetBytes": 805635,
+    "baseHash": "e86e51497045f74434be3821966e31b8a78eea78da971c97201af732b096872e",
+    "targetHash": "194b65cef86f2cff89f9d7f43693015655b20831597087f4fff9d863ae9d5ed0",
+    "baseBytes": 805635,
+    "targetBytes": 810132,
     "ops": [
      {
-      "find": "\tSaveSurfaceVersion = 5, -- pw-fix4: fence dirt segmented to rails/pickets + quick-site spread; v4 saved indices invalid, discarded safely\n\tProgressSaveMinInterval = 8, -- throttle DataStore writes from spray triggers\n\t-- ROUND 4 CO-OP (optional, OFF by default: solo behaviour is\n\t-- byte-for-byte the old path -- immediate DirtStroke to the owner,\n",
-      "replace": "\tSaveSurfaceVersion = 5, -- pw-fix4: fence dirt segmented to rails/pickets + quick-site spread; v4 saved indices invalid, discarded safely\n\tProgressSaveMinInterval = 8, -- throttle DataStore writes from spray triggers\n\tSaveMinInterval = 6, -- min seconds between DataStore writes per player (saveData coalesces; leave/BindToClose flush at once)\n\t-- ROUND 4 CO-OP (optional, OFF by default: solo behaviour is\n\t-- byte-for-byte the old path -- immediate DirtStroke to the owner,\n",
+      "find": "\t\t\t\t\t-- already pins the prompt to this site (slots are\n\t\t\t\t-- 1000 studs apart).\n\t\t\t\t\tlocal shared = pd and pd.job and pd.job.members\n\t\t\t\t\t\tand pd.job.members[player]\n\t\t\t\t\tif not shared then\n\t\t\t\t\t\tif toast then toast(player, \"This is someone else's private job site.\") end\n",
+      "replace": "\t\t\t\t\t-- already pins the prompt to this site (slots are\n\t\t\t\t-- 1000 studs apart).\n\t\t\t\t\t-- Tie membership to THIS prompt's site, not just\n\t\t\t\t\t-- any site: a player who is a member of their OWN\n\t\t\t\t\t-- job elsewhere (fly/teleport exploit onto this\n\t\t\t\t\t-- site) passed the old check and could toggle\n\t\t\t\t\t-- this site's gates/spigots/movables.\n\t\t\t\t\tlocal shared = pd and pd.job and pd.job.members\n\t\t\t\t\t\tand pd.job.members[player]\n\t\t\t\t\t\tand pd.job.folder ~= nil\n\t\t\t\t\t\tand anchor:IsDescendantOf(pd.job.folder)\n\t\t\t\t\tif not shared then\n\t\t\t\t\t\tif toast then toast(player, \"This is someone else's private job site.\") end\n",
       "count": 1
      },
      {
-      "find": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end\n\t\t\tif toast then toast(player, \"Up on the scaffold - upper wall and roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(lot, topX, 12.4, topZ, \"LadderDownPrompt\"), \"Climb down\", \"Scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tlocal gx, gz = lotXZ(spec, -gs * 18.5, 12)\n\t\t\tif root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) end\n\t\tend)\n\t-- roof access (retune: roof slopes + garage roof are dirt now). From the\n",
-      "replace": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"Up on the scaffold - upper wall and roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(lot, topX, 12.4, topZ, \"LadderDownPrompt\"), \"Climb down\", \"Scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tlocal gx, gz = lotXZ(spec, -gs * 18.5, 12)\n\t\t\tif root then root.CFrame = CFrame.new(gx + ox, 3.2, gz + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\t-- roof access (retune: roof slopes + garage roof are dirt now). From the\n",
+      "find": "\tlocal nearest = nil\n\tif fromPos and job.dirt then\n\t\tnearest = {}\n\t\tfor _, cell in ipairs(job.dirt) do\n\t\t\tif cell.hp > 0 then\n\t\t\t\t-- 3D distance: XZ-only aimed the trail at roof dirt\n\t\t\t\t-- directly overhead instead of reachable ground dirt\n\t\t\t\t-- a few studs away (scaffold/roof players still win:\n\t\t\t\t-- their Y is already up there).\n\t\t\t\tlocal dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z\n\t\t\t\tlocal d2 = dx * dx + dy * dy + dz * dz\n\t\t\t\tlocal cur = nearest[cell.zone]\n\t\t\t\tif not cur or d2 < cur.d2 then\n\t\t\t\t\tnearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }\n\t\t\t\tend\n\t\t\tend\n\t\tend\n\tend\n",
+      "replace": "\tlocal nearest = nil\n\tif fromPos and job.dirt then\n\t\t-- PW round 12 perf: this ran a full dirt scan (up to ~4.6k\n\t\t-- cells on a BIG site) inside EVERY sendState -- and spray\n\t\t-- sendStates fire up to 10x/sec while killing, per member.\n\t\t-- Cache the per-zone nearest CELL: dirt only ever dies, so\n\t\t-- while the cached cell is alive it stays the nearest alive\n\t\t-- cell for that origin (killing other cells cannot make a\n\t\t-- farther cell nearer). Rescan only when a cached cell died\n\t\t-- (or a zone gained its first cache entry) or the player\n\t\t-- moved >6 studs from the cache origin (trail re-aims).\n\t\t-- pos is therefore always a real remaining dirt cell, at\n\t\t-- most a few studs off strict-nearest mid-sweep.\n\t\tlocal cache = job._zonesNearest\n\t\tlocal cacheOk = cache ~= nil\n\t\t\tand (fromPos - cache.origin).Magnitude <= 6\n\t\tif cacheOk then\n\t\t\tfor zone in pairs(job.zoneTotal) do\n\t\t\t\tlocal cell = cache.cells[zone]\n\t\t\t\tif (job.zoneLeft[zone] or 0) > 0 and (not cell or cell.hp <= 0) then\n\t\t\t\t\tcacheOk = false\n\t\t\t\t\tbreak\n\t\t\t\tend\n\t\t\tend\n\t\tend\n\t\tif cacheOk then\n\t\t\tnearest = {}\n\t\t\tfor zone, cell in pairs(cache.cells) do\n\t\t\t\tif cell.hp > 0 then\n\t\t\t\t\tnearest[zone] = { x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }\n\t\t\t\tend\n\t\t\tend\n\t\telse\n\t\t\tnearest = {}\n\t\t\tlocal cells = {}\n\t\t\tfor _, cell in ipairs(job.dirt) do\n\t\t\t\tif cell.hp > 0 then\n\t\t\t\t\t-- 3D distance: XZ-only aimed the trail at roof dirt\n\t\t\t\t\t-- directly overhead instead of reachable ground dirt\n\t\t\t\t\t-- a few studs away (scaffold/roof players still win:\n\t\t\t\t\t-- their Y is already up there).\n\t\t\t\t\tlocal dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z\n\t\t\t\t\tlocal d2 = dx * dx + dy * dy + dz * dz\n\t\t\t\t\tlocal cur = nearest[cell.zone]\n\t\t\t\t\tif not cur or d2 < cur.d2 then\n\t\t\t\t\t\tnearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }\n\t\t\t\t\t\tcells[cell.zone] = cell\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\tend\n\t\t\tjob._zonesNearest = { origin = fromPos, cells = cells }\n\t\tend\n\tend\n",
       "count": 1
      },
      {
-      "find": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) end\n\t\t\tif toast then toast(player, \"On the roof - shingle algae on both slopes, garage roof too. Mind the edge!\") end\n\t\tend)\n\taddPrompt(promptAnchor(lot, roofX, 22.6, roofZ, \"RoofDownPrompt\"), \"Climb down to scaffold\", \"Roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) end\n\t\tend)\n\n",
-      "replace": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(roofX + ox, 23.4, roofZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"On the roof - shingle algae on both slopes, garage roof too. Mind the edge!\") end\n\t\tend)\n\taddPrompt(promptAnchor(lot, roofX, 22.6, roofZ, \"RoofDownPrompt\"), \"Climb down to scaffold\", \"Roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(topX + ox, 12.6, topZ + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\n",
+      "find": "end\nfunction CONFIG.workerDefsPayload()\n\tlocal out = {}\n\tfor _, def in ipairs(CONFIG.WORKERS) do\n",
+      "replace": "end\nfunction CONFIG.workerDefsPayload()\n\t-- Constant table, rebuilt inside every sendState (up to\n\t-- 10x/sec while spraying). Cache it: FireClient serializes a\n\t-- copy, so sharing the server-side table is safe.\n\tif CONFIG._workerDefsCache then return CONFIG._workerDefsCache end\n\tlocal out = {}\n\tfor _, def in ipairs(CONFIG.WORKERS) do\n",
       "count": 1
      },
      {
-      "find": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end\n\t\t\tif toast then toast(player, \"Up by the fascia - roofline grime is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(s, ladX, 14.6, ladZ + 1.8, \"StoreLadderDownPrompt\"), \"Climb down\", \"Fascia scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) end\n\t\tend)\n\taddPrompt(promptAnchor(s, ladX - 2.2, 14.6, ladZ + 1.8, \"StoreRoofPrompt\"), \"Climb onto roof\", \"Store roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(cx + 16 + ox, 19.6, cz + 10 + oz) end\n\t\t\tif toast then toast(player, \"On the store roof - flat roof and parapet grime. Ladder deck is back at the front-east corner.\") end\n\t\tend)\n\taddPrompt(promptAnchor(s, cx + 16, 18.8, cz + 10, \"StoreRoofDownPrompt\"), \"Climb down to ladder deck\", \"Store roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end\n\t\tend)\nend\n",
-      "replace": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"Up by the fascia - roofline grime is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(s, ladX, 14.6, ladZ + 1.8, \"StoreLadderDownPrompt\"), \"Climb down\", \"Fascia scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\taddPrompt(promptAnchor(s, ladX - 2.2, 14.6, ladZ + 1.8, \"StoreRoofPrompt\"), \"Climb onto roof\", \"Store roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(cx + 16 + ox, 19.6, cz + 10 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"On the store roof - flat roof and parapet grime. Ladder deck is back at the front-east corner.\") end\n\t\tend)\n\taddPrompt(promptAnchor(s, cx + 16, 18.8, cz + 10, \"StoreRoofDownPrompt\"), \"Climb down to ladder deck\", \"Store roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\nend\n",
+      "find": "\t\t\tnetBest = CONFIG.workerNet(def, def.best) }\n\tend\n\treturn out\nend\n",
+      "replace": "\t\t\tnetBest = CONFIG.workerNet(def, def.best) }\n\tend\n\tCONFIG._workerDefsCache = out\n\treturn out\nend\n",
       "count": 1
      },
      {
-      "find": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end\n\t\t\tif toast then toast(player, \"Up on the estate scaffold - roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(m, scX, 16.4, 56, \"EstateLadderDownPrompt\"), \"Climb down\", \"Estate scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 3.2, ladZ + 3.4 + oz) end\n\t\tend)\n\t-- roof access (retune: mansion roof slopes + garage roof are dirt)\n\taddPrompt(promptAnchor(m, scX, 16.4, 49, \"EstateRoofPrompt\"), \"Climb onto roof\", \"Mansion roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(164 + ox, 32.6, 60 + oz) end\n\t\t\tif toast then toast(player, \"On the mansion roof - both slopes, and the garage roof below the west edge.\") end\n\t\tend)\n\taddPrompt(promptAnchor(m, 164, 31.8, 60, \"EstateRoofDownPrompt\"), \"Climb down to scaffold\", \"Mansion roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end\n\t\tend)\n\t-- spigot on the back wall\n",
-      "replace": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"Up on the estate scaffold - roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(m, scX, 16.4, 56, \"EstateLadderDownPrompt\"), \"Climb down\", \"Estate scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\t-- roof access (retune: mansion roof slopes + garage roof are dirt)\n\taddPrompt(promptAnchor(m, scX, 16.4, 49, \"EstateRoofPrompt\"), \"Climb onto roof\", \"Mansion roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(164 + ox, 32.6, 60 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"On the mansion roof - both slopes, and the garage roof below the west edge.\") end\n\t\tend)\n\taddPrompt(promptAnchor(m, 164, 31.8, 60, \"EstateRoofDownPrompt\"), \"Climb down to scaffold\", \"Mansion roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\t-- spigot on the back wall\n",
+      "find": "\tlocal job = d.job\n\tif job.owner ~= player then return end\n\tlocal cleaned = {}\n\tfor i, patch in ipairs(job.dirt) do\n",
+      "replace": "\tlocal job = d.job\n\tif job.owner ~= player then return end\n\t-- PW round 12 perf: every saveData call (nozzle switch, foam,\n\t-- settings, crew minute, autosave...) rescanned all dirt to\n\t-- rebuild the cleaned list. Cells only die, so an unchanged\n\t-- dirtLeft means the snapshot list is identical; only the\n\t-- cheap scalar fields can have moved -- refresh those.\n\tif d.savedJob and d.savedJob.jobId == job.id\n\t\tand job._snapLeft == job.dirtLeft\n\t\tand job._snapFor == d.savedJob then\n\t\td.savedJob.bonusActive = job.bonusAnnounced\n\t\td.savedJob.bonusDone = zonePct(job, \"Extras\") >= CONFIG.BonusExtrasPct\n\t\td.savedJob.crewNetPaid = job.crewNetPaid or 0\n\t\treturn\n\tend\n\tlocal cleaned = {}\n\tfor i, patch in ipairs(job.dirt) do\n",
       "count": 1
      },
      {
-      "find": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end\n\t\t\tif toast then toast(player, \"Up by the loft - roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(f, ladX, 19.6, ladZ - 1.6, \"BarnLadderDownPrompt\"), \"Climb down\", \"Barn loft scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ - 3.6 + oz) end\n\t\tend)\n\t-- barn roof access (retune: gambrel slopes are dirt; ridge is walkable,\n\t-- slopes are sprayed from the ridge / ladder deck / ground with hose2+)\n\taddPrompt(promptAnchor(f, ladX - 2.2, 19.6, ladZ - 1.6, \"BarnRoofPrompt\"), \"Climb onto barn roof\", \"Barn roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(314 + ox, 32.6, 122 + oz) end\n\t\t\tif toast then toast(player, \"On the barn ridge - spray both gambrel slopes from up here.\") end\n\t\tend)\n\taddPrompt(promptAnchor(f, 314, 31.8, 122, \"BarnRoofDownPrompt\"), \"Climb down to loft scaffold\", \"Barn roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end\n\t\tend)\n\t-- spigot on the barn front + hydrant refill in the yard\n",
-      "replace": "\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"Up by the loft - roofline dirt is in reach.\") end\n\t\tend)\n\taddPrompt(promptAnchor(f, ladX, 19.6, ladZ - 1.6, \"BarnLadderDownPrompt\"), \"Climb down\", \"Barn loft scaffold\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ - 3.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\t-- barn roof access (retune: gambrel slopes are dirt; ridge is walkable,\n\t-- slopes are sprayed from the ridge / ladder deck / ground with hose2+)\n\taddPrompt(promptAnchor(f, ladX - 2.2, 19.6, ladZ - 1.6, \"BarnRoofPrompt\"), \"Climb onto barn roof\", \"Barn roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(314 + ox, 32.6, 122 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\t\tif toast then toast(player, \"On the barn ridge - spray both gambrel slopes from up here.\") end\n\t\tend)\n\taddPrompt(promptAnchor(f, 314, 31.8, 122, \"BarnRoofDownPrompt\"), \"Climb down to loft scaffold\", \"Barn roof\",\n\t\tfunction(player)\n\t\t\tlocal root = player.Character and player.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end\n\t\tend)\n\t-- spigot on the barn front + hydrant refill in the yard\n",
+      "find": "\t\tcrewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)\n\t}\nend\n\n",
+      "replace": "\t\tcrewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)\n\t}\n\tjob._snapLeft, job._snapFor = job.dirtLeft, d.savedJob\nend\n\n",
       "count": 1
      },
      {
-      "find": "\t\t{ id = \"fund_5\", icon = \"%\", name = \"Crew Patron\", desc = \"Crew Fund level 5\", cur = d.fundLevel or 0, need = 5 },\n\t\t{ id = \"level_10\", icon = \"!\", name = \"Seasoned\", desc = \"Reach level 10\", cur = d.level or 1, need = 10 },\n\t\t{ id = \"weekly_done\", icon = \"~\", name = \"Weekly Contract\", desc = \"Complete a weekly contract\", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },\n\t}\n\tlocal out, earned = {}, 0\n",
-      "replace": "\t\t{ id = \"fund_5\", icon = \"%\", name = \"Crew Patron\", desc = \"Crew Fund level 5\", cur = d.fundLevel or 0, need = 5 },\n\t\t{ id = \"level_10\", icon = \"!\", name = \"Seasoned\", desc = \"Reach level 10\", cur = d.level or 1, need = 10 },\n\t\t{ id = \"weekly_done\", icon = \"~\", name = \"Weekly Contract\", desc = \"Complete a weekly contract\", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (CONFIG.weeklyFor and CONFIG.weeklyFor(d).prog or (d.weekProg or 0)), need = CONFIG.WeeklyContract.Goal },\n\t}\n\tlocal out, earned = {}, 0\n",
+      "find": "leaveJobFn = leaveJob\nR.LeaveJob.OnServerEvent:Connect(function(player)\n\tleaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it\nend)\n",
+      "replace": "leaveJobFn = leaveJob\nR.LeaveJob.OnServerEvent:Connect(function(player)\n\tlocal d = playerData[player]\n\tif d and CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to leave\n\tleaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it\nend)\n",
       "count": 1
      },
      {
-      "find": "\t\tlastProgressSave = 0, progressSavePending = false,\n\t\tlastSpray = 0, lastToast = {}, refillToastAt = 0,\n\t\tcanSave = false, loaded = false,\n\t\tjobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,\n\t\t-- round 3: persisted client settings + career totals\n",
-      "replace": "\t\tlastProgressSave = 0, progressSavePending = false,\n\t\tlastSpray = 0, lastToast = {}, refillToastAt = 0,\n\t\tcanSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)\n\t\tjobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,\n\t\t-- round 3: persisted client settings + career totals\n",
+      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\t-- WAVE2 adversarial: finish/leave spam can't double-pay or\n\t-- double-teardown (job nils on first success; this also stops\n",
+      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to finish\n\t-- WAVE2 adversarial: finish/leave spam can't double-pay or\n\t-- double-teardown (job nils on first success; this also stops\n",
       "count": 1
      },
      {
-      "find": "end\n\nlocal function tankMax(d) return TANK_MAX[d.tiers.tank] end\nlocal function hoseRange(d) return HOSE_RANGE[d.tiers.hose] end\n",
-      "replace": "end\n\n-- Load-race gate: loadData yields on the DataStore with default\n-- data already in playerData, so a fast/scripted client could buy,\n-- take a job, or hire against the 250-coin defaults and then watch\n-- the finishing load overwrite coins/tiers/workers/savedJob (buy\n-- toast said success, state reverted). Mutating remotes wait for\n-- the load to settle; no-store/locked loads settle immediately.\nfunction CONFIG.loadGate(player, d)\n\tif d._loadSettled then return false end\n\ttoastThrottled(player, \"loading\",\n\t\t\"Loading your save -- give it a second, then tap again.\", 4)\n\treturn true\nend\n\nlocal function tankMax(d) return TANK_MAX[d.tiers.tank] end\nlocal function hoseRange(d) return HOSE_RANGE[d.tiers.hose] end\n",
+      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif typeof(hitPos) ~= \"Vector3\" or type(spraying) ~= \"boolean\" then return end\n\tif not spraying then return end\n",
+      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\t-- Load race: defaults are in playerData while the DataStore\n\t-- load yields. Spraying then toasted \"Take a job first\" and\n\t-- sendState'd the fresh-player defaults over the real state\n\t-- about to land. Silent (held trigger; the load toast paths\n\t-- already explain), stream FX is client-local anyway.\n\tif not d._loadSettled then return end\n\tif typeof(hitPos) ~= \"Vector3\" or type(spraying) ~= \"boolean\" then return end\n\tif not spraying then return end\n",
       "count": 1
      },
      {
-      "find": "\tplayerData[player] = d\n\tif not store then\n\t\ttask.delay(2, function()\n\t\t\tif player.Parent and playerData[player] == d then\n",
-      "replace": "\tplayerData[player] = d\n\tif not store then\n\t\td._loadSettled = true -- no-store (Studio API off): play on defaults at once\n\t\ttask.delay(2, function()\n\t\t\tif player.Parent and playerData[player] == d then\n",
+      "find": "\tif d.job and d.tank <= 0 then\n\t\ttoastThrottled(player, \"tank\", \"Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.\", 4)\n\t\tsendState(player)\n\t\treturn\n\tend\n",
+      "replace": "\tif d.job and d.tank <= 0 then\n\t\ttoastThrottled(player, \"tank\", \"Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.\", 4)\n\t\t-- Held trigger on empty used to full-sendState every tick\n\t\t-- (10x/sec, dirt rescan included) to re-send tank=0. The\n\t\t-- HUD already shows 0 from the first one; 1x/sec is plenty\n\t\t-- (refill loop sendStates the moment water actually moves).\n\t\tif now - (d._tankEmptyStateAt or -99) >= 1 then\n\t\t\td._tankEmptyStateAt = now\n\t\t\tsendState(player)\n\t\tend\n\t\treturn\n\tend\n",
       "count": 1
      },
      {
-      "find": "\t\td.canSave = false\n\t\td.loaded = false\n\t\ttask.delay(2, function()\n\t\t\tif player.Parent and playerData[player] == d then\n",
-      "replace": "\t\td.canSave = false\n\t\td.loaded = false\n\t\td._loadSettled = true -- failed/locked load: defaults, never save, but playable\n\t\ttask.delay(2, function()\n\t\t\tif player.Parent and playerData[player] == d then\n",
+      "find": "\t\td.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))\n\tend\n\tR.SprayFX:FireAllClients(player, hitPos, foamMode and \"foam\" or d.nozzle)\n\n\t-- Dirt only cleans on the player's own site instance (co-op:\n",
+      "replace": "\t\td.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))\n\tend\n\t-- PW round 12 perf: SprayFX went to ALL clients every tick\n\t-- (10x/sec per sprayer), including the sender (client ignores\n\t-- self) and players on private sites 1,000+ studs away who\n\t-- cannot see the stream through fog. Relay only to nearby\n\t-- others: 320 studs covers the whole hub (230x200) and any\n\t-- co-op partner anywhere on the same site (180x206 diag ~273).\n\tfor _, other in ipairs(Players:GetPlayers()) do\n\t\tif other ~= player then\n\t\t\tlocal oroot = other.Character\n\t\t\t\tand other.Character:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tif oroot and (oroot.Position - hitPos).Magnitude <= 320 then\n\t\t\t\tR.SprayFX:FireClient(other, player, hitPos,\n\t\t\t\t\tfoamMode and \"foam\" or d.nozzle)\n\t\t\tend\n\t\tend\n\tend\n\n\t-- Dirt only cleans on the player's own site instance (co-op:\n",
       "count": 1
      },
      {
-      "find": "\tend\n\td.tank = tankMax(d)\n\treturn d\nend\n\n",
-      "replace": "\tend\n\td.tank = tankMax(d)\n\td._loadSettled = true\n\treturn d\nend\n\n-- Save coalescing (PW server round): alternating real changes\n-- (nozzle fan<->jet, foam on/off, crew role A<->B, settings flips)\n-- each called saveData, i.e. an UpdateAsync every 0.3-0.35s per\n-- player -- DataStore throttling territory, and concurrent writes\n-- could land out of order and roll coins/gear back. Now: leading\n-- edge writes at once, further requests inside SaveMinInterval\n-- coalesce into ONE trailing write that serializes the LATEST\n-- state at write time; a write in flight marks dirty instead of\n-- racing a second write. Releasing saves (PlayerRemoving /\n-- BindToClose) flush synchronously, waiting out any in-flight\n-- write first, so leaving never loses the coalesced tail.\n-- Non-releasing writes run spawned: callers (finish/buy/spray)\n-- no longer yield on the DataStore mid-handler.\nfunction CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap\n\tif d._saveWriting then\n\t\td._saveDirty = true\n\t\tif releasing then d._saveReleasing = true end\n\t\treturn false\n\tend\n\td._saveWriting = true\n\td._saveDirty = false\n\td._lastSaveWriteAt = os.clock()\n\tif playerData[player] == d then refreshSavedJob(player) end\n\tlocal payload = serialize(d, releasing or d._saveReleasing)\n\tlocal key = \"Player_\" .. player.UserId\n\tlocal ok, result = pcall(function()\n\t\treturn store:UpdateAsync(key, function(old)\n\t\t\tif type(old) == \"table\" and type(old.lock) == \"table\"\n\t\t\t\tand game.JobId ~= \"\" and old.lock.jobId ~= game.JobId\n\t\t\t\tand os.time() - (old.lock.time or 0) < 180 then\n\t\t\t\treturn nil -- another session took the lock; do not overwrite\n\t\t\tend\n\t\t\treturn payload\n\t\tend)\n\tend)\n\td._saveWriting = false\n\t-- Round 9 save-safety: an aborted save (transform returned nil\n\t-- = another live session now holds the lock, e.g. this server\n\t-- missed an autosave cycle and the 180s lock lapsed) used to\n\t-- fail silently and RETRY every autosave -- and once the other\n\t-- session's lock aged past 180s, this stale session would\n\t-- overwrite its newer progress. Stop saving here for good and\n\t-- say so; the other session's save is the surviving one.\n\tif ok and result == nil and game.JobId ~= \"\" then\n\t\td.canSave = false\n\t\td._saveDirty = false\n\t\ttoast(player, \"Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.\")\n\t\treturn true\n\tend\n\tif not ok then\n\t\t-- Transient DataStore error: stay dirty; the trailing\n\t\t-- timer (or leave/BindToClose flush) retries with the\n\t\t-- latest state instead of dropping this save silently.\n\t\td._saveDirty = true\n\t\tif playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end\n\t\treturn false\n\tend\n\tif releasing then d._saveReleasing = false end\n\treturn true\nend\n\nfunction CONFIG._scheduleSaveFlush(player, d)\n\tif d._saveFlushQueued then return end\n\td._saveFlushQueued = true\n\tlocal wait = math.max(0.1, CONFIG.SaveMinInterval\n\t\t- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)\n\ttask.delay(wait, function()\n\t\td._saveFlushQueued = false\n\t\t-- Dropped if the player left (their releasing flush\n\t\t-- already wrote, or failed and must not let a stale\n\t\t-- table overwrite a rejoined session's newer save).\n\t\tif not d._saveDirty or not d.canSave or not store then return end\n\t\tif playerData[player] ~= d then return end\n\t\tif d._saveWriting\n\t\t\tor os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then\n\t\t\tCONFIG._scheduleSaveFlush(player, d) -- still busy/early: re-arm\n\t\t\treturn\n\t\tend\n\t\ttask.spawn(CONFIG._writeSave, player, d, false)\n\tend)\nend\n\n",
+      "find": "\t\t\ttoastThrottled(player, \"nojob\", \"Take a job first - we will send you to your own site!\", 6)\n\t\tend\n\t\td.sprayCount = (d.sprayCount or 0) + 1\n\t\tif d.sprayCount % 2 == 0 then sendState(player) end\n\tend\nend)\n",
+      "replace": "\t\t\ttoastThrottled(player, \"nojob\", \"Take a job first - we will send you to your own site!\", 6)\n\t\tend\n\t\t-- No sendState here: hub practice spray changes nothing\n\t\t-- (tank free, no job), so the old every-2nd-tick full\n\t\t-- payload re-sent identical state 5x/sec for as long as\n\t\t-- the trigger was held. The 5s broadcast still heals.\n\t\td.sprayCount = (d.sprayCount or 0) + 1\n\tend\nend)\n",
       "count": 1
      },
      {
-      "find": "\td.progressSavePending = false\n\tif not d.canSave or not store then return end\n\tlocal key = \"Player_\" .. player.UserId\n\tlocal payload = serialize(d, releasing)\n\tlocal ok, result = pcall(function()\n\t\treturn store:UpdateAsync(key, function(old)\n\t\t\tif type(old) == \"table\" and type(old.lock) == \"table\"\n\t\t\t\tand game.JobId ~= \"\" and old.lock.jobId ~= game.JobId\n\t\t\t\tand os.time() - (old.lock.time or 0) < 180 then\n\t\t\t\treturn nil -- another session took the lock; do not overwrite\n\t\t\tend\n\t\t\treturn payload\n\t\tend)\n\tend)\n\t-- Round 9 save-safety: an aborted save (transform returned nil\n\t-- = another live session now holds the lock, e.g. this server\n\t-- missed an autosave cycle and the 180s lock lapsed) used to\n\t-- fail silently and RETRY every autosave -- and once the other\n\t-- session's lock aged past 180s, this stale session would\n\t-- overwrite its newer progress. Stop saving here for good and\n\t-- say so; the other session's save is the surviving one.\n\tif ok and result == nil and game.JobId ~= \"\" then\n\t\td.canSave = false\n\t\ttoast(player, \"Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.\")\n\tend\nend\n\n",
-      "replace": "\td.progressSavePending = false\n\tif not d.canSave or not store then return end\n\td._saveDirty = true\n\tif releasing then\n\t\t-- Flush NOW, in this thread (PlayerRemoving teardown and\n\t\t-- BindToClose accounting both rely on completion), but\n\t\t-- never race an in-flight coalesced write: wait it out\n\t\t-- (capped well inside the BindToClose window) so the\n\t\t-- releasing payload is the last one to land.\n\t\tlocal waited = 0\n\t\twhile d._saveWriting and waited < 20 do\n\t\t\ttask.wait(0.1)\n\t\t\twaited += 0.1\n\t\tend\n\t\tCONFIG._writeSave(player, d, true)\n\t\treturn\n\tend\n\tif d._saveWriting\n\t\tor os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then\n\t\tCONFIG._scheduleSaveFlush(player, d) -- coalesce into the trailing write\n\t\treturn\n\tend\n\ttask.spawn(CONFIG._writeSave, player, d, false) -- leading edge, no caller yield\nend\n\n",
-      "count": 1
-     },
-     {
-      "find": "function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap\n\tlocal d = playerData[player]; if not d then return end\n\tif os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end\n\td.lastWorkerAt = os.clock()\n",
-      "replace": "function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap\n\tlocal d = playerData[player]; if not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif os.clock() - (d.lastWorkerAt or 0) < 0.35 then return end\n\td.lastWorkerAt = os.clock()\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\t\t\t\t\" Crew net capped at this job's %d-coin pay -- finish it for the job pay.\", job.pay) or \"\"))\n\t\t\t\t\tif CONFIG.achCheck then CONFIG.achCheck(player, d) end\n\t\t\t\t\tsendState(player)\n\t\t\t\telseif not job.crewCapToasted then\n",
-      "replace": "\t\t\t\t\t\t\t\" Crew net capped at this job's %d-coin pay -- finish it for the job pay.\", job.pay) or \"\"))\n\t\t\t\t\tif CONFIG.achCheck then CONFIG.achCheck(player, d) end\n\t\t\t\t\tsaveData(player, false) -- coalesced; bounds crash loss to this minute\n\t\t\t\t\tsendState(player)\n\t\t\t\telseif not job.crewCapToasted then\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif not CONFIG.prestigeEnabled() then toast(player, \"Prestige is off on this server.\") return end\n\tif os.clock() - (d.lastPrestigeAt or -99) < 1 then return end\n\td.lastPrestigeAt = os.clock()\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif not CONFIG.prestigeEnabled() then toastThrottled(player, \"prestigeoff\", \"Prestige is off on this server.\", 6) return end\n\tif os.clock() - (d.lastPrestigeAt or -99) < 1 then return end\n\td.lastPrestigeAt = os.clock()\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif not CONFIG.coopEnabled() then\n\t\ttoastThrottled(player, \"coopoff\", \"Co-op is not enabled on this server yet -- sites are private solo.\", 6)\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif not CONFIG.coopEnabled() then\n\t\ttoastThrottled(player, \"coopoff\", \"Co-op is not enabled on this server yet -- sites are private solo.\", 6)\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif type(accept) ~= \"boolean\" then return end -- garbage must not read as a decline + cooldown\n\tif os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif type(accept) ~= \"boolean\" then return end -- garbage must not read as a decline + cooldown\n\tif os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif truck.byPlayer[player] then\n\t\ttoast(player, \"Trucks are parked decoration -- TAKE A JOB when ready.\")\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif truck.byPlayer[player] then\n\t\ttoast(player, \"Trucks are parked decoration -- TAKE A JOB when ready.\")\n",
-      "count": 1
-     },
-     {
-      "find": "\tif d.job and os.clock() - d.lastTakeAt < 1.5 then return end\n\tif d.job then\n\t\td.lastTakeAt = os.clock()\n\t\t-- never a silent/stranding no-op: send them back to their site\n\t\ttoast(player, \"You're already on \" .. d.job.name\n\t\t\t.. \" -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.\")\n\t\tsendDirtInit(player, d.job)\n\t\tteleportPlayer(player, d.job.entryPos, d.job.lookPos)\n\t\tbroadcastState()\n\t\treturn\n\tend\n\tlocal template = type(jobId) == \"string\" and jobs[jobId] or nil\n\tif not template then\n\t\ttoast(player, \"That job isn't listed anymore -- pick another in TAKE A JOB.\")\n\t\treturn\n\tend\n\tif d.level < template.level then\n\t\ttoast(player, string.format(\"%s needs level %d (you are %d). Finish quick jobs to level up.\",\n\t\t\ttemplate.name, template.level, d.level))\n\t\treturn\n\tend\n",
-      "replace": "\tif d.job and os.clock() - d.lastTakeAt < 1.5 then return end\n\tif d.job then\n\t\t-- Send-back flood guard: DirtInit carries the cleaned-cell\n\t\t-- list and broadcastState rebuilds every player's payload,\n\t\t-- so scripted TakeJob taps every 1.5s were a bandwidth/CPU\n\t\t-- lever. Full refresh at most every 10s; repeat taps still\n\t\t-- teleport (masks from the take are already on the client).\n\t\tlocal fullRefresh = os.clock() - d.lastTakeAt >= 10\n\t\td.lastTakeAt = os.clock()\n\t\t-- never a silent/stranding no-op: send them back to their site\n\t\ttoast(player, \"You're already on \" .. d.job.name\n\t\t\t.. \" -- sending you back to your site. RETURN TO HUB or hold E at the job sign to leave.\")\n\t\tif fullRefresh then sendDirtInit(player, d.job) end\n\t\tteleportPlayer(player, d.job.entryPos, d.job.lookPos)\n\t\tif fullRefresh then broadcastState() else sendState(player) end\n\t\treturn\n\tend\n\tlocal template = type(jobId) == \"string\" and jobs[jobId] or nil\n\tif not template then\n\t\ttoastThrottled(player, \"badjob\",\n\t\t\t\"That job isn't listed anymore -- pick another in TAKE A JOB.\", 4)\n\t\treturn\n\tend\n\tif d.level < template.level then\n\t\ttoastThrottled(player, \"joblevel\", string.format(\n\t\t\t\"%s needs level %d (you are %d). Finish quick jobs to level up.\",\n\t\t\ttemplate.name, template.level, d.level), 4)\n\t\treturn\n\tend\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tif pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name\n\t\t\telse table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end\n\t\t\ttoast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()\n\t\t\t\tand string.format(\n",
-      "replace": "\t\t\tif pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name\n\t\t\telse table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end\n\t\t\t-- Repeat queue taps update the entry above but must not\n\t\t\t-- toast + broadcastState (all payloads) per click.\n\t\t\tif os.clock() - (d.lastQueueToastAt or -99) < 2 then return end\n\t\t\td.lastQueueToastAt = os.clock()\n\t\t\ttoast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()\n\t\t\t\tand string.format(\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif truck.byPlayer[player] then\n\t\ttoast(player, \"Trucks are parked decoration -- the shop is at the hub.\")\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif truck.byPlayer[player] then\n\t\ttoast(player, \"Trucks are parked decoration -- the shop is at the hub.\")\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam\n\td.lastNozzleAt = os.clock()\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam\n\td.lastNozzleAt = os.clock()\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam\n\td.lastFoamAt = os.clock()\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d then return end\n\tif CONFIG.loadGate(player, d) then return end\n\tif os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam\n\td.lastFoamAt = os.clock()\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal d = playerData[player]\n\tif not d or type(incoming) ~= \"table\" then return end\n\t-- WAVE2 adversarial: settings spam (slider drag / scripted flood)\n\t-- applies at most 4x/sec; values still validated/clamped below.\n",
-      "replace": "\tlocal d = playerData[player]\n\tif not d or type(incoming) ~= \"table\" then return end\n\tif CONFIG.loadGate(player, d) then return end\n\t-- WAVE2 adversarial: settings spam (slider drag / scripted flood)\n\t-- applies at most 4x/sec; values still validated/clamped below.\n",
-      "count": 1
-     },
-     {
-      "find": "\tCONFIG._initing[player] = nil\n\tif not ok then\n\t\t-- Never leave a half-init wedged: clear the guard (above) so\n\t\t-- RequestState/broadcast can retry, and say so in Output.\n",
-      "replace": "\tCONFIG._initing[player] = nil\n\tif not ok then\n\t\t-- A load that threw mid-way must not gate every mutating\n\t\t-- remote forever: play on whatever fields landed.\n\t\tif playerData[player] then playerData[player]._loadSettled = true end\n\t\t-- Never leave a half-init wedged: clear the guard (above) so\n\t\t-- RequestState/broadcast can retry, and say so in Output.\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\t\t\tentry.blocked[cell] = now + 20\n\t\t\t\t\t\tentry.target = nil\n\t\t\t\t\t\tentry.retargetAt = now\n\t\t\t\t\t\tentry.stand = entry.pos\n\t\t\t\t\t\tentry.waypoint = nil\n",
-      "replace": "\t\t\t\t\t\tentry.blocked[cell] = now + 20\n\t\t\t\t\t\tentry.target = nil\n\t\t\t\t\t\t-- Backoff, not next heartbeat: each retry is a\n\t\t\t\t\t\t-- full dirt scan + stand raycasts, and a site\n\t\t\t\t\t\t-- whose remaining dirt is all unreachable\n\t\t\t\t\t\t-- (roof-only tail) otherwise re-scans at\n\t\t\t\t\t\t-- 20Hz per worker blocking one cell a tick.\n\t\t\t\t\t\tentry.retargetAt = now + 0.4\n\t\t\t\t\t\tentry.stand = entry.pos\n\t\t\t\t\t\tentry.waypoint = nil\n",
+      "find": "\t\t\t\treturn\n\t\t\tend\n\t\t\tif now - entry.lastStateAt >= 1 then\n\t\t\t\tentry.lastStateAt = now\n\t\t\t\tfor _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end\n",
+      "replace": "\t\t\t\treturn\n\t\t\tend\n\t\t\t-- Per-owner 1s throttle, not per worker: three crew\n\t\t\t-- killing in the same second used to sendState the\n\t\t\t-- owner (and partner) three identical full payloads.\n\t\t\tif now - (d._crewStateAt or -99) >= 1 then\n\t\t\t\td._crewStateAt = now\n\t\t\t\tentry.lastStateAt = now\n\t\t\t\tfor _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end\n",
       "count": 1
      }
     ]
    },
    "client": {
-    "baseHash": "804adb9a45297b830543da51b8872edb16c8e358f3ba274ea76c121572923b3f",
-    "targetHash": "142e7337a0fc93fd5da1a7d7fb820747bc78cf54aab50e7388e06a50066c100f",
-    "baseBytes": 395699,
-    "targetBytes": 402295,
+    "baseHash": "142e7337a0fc93fd5da1a7d7fb820747bc78cf54aab50e7388e06a50066c100f",
+    "targetHash": "02e45c250d124e29f6e733575d7a93476c7785b613cce794848b4d257493e648",
+    "baseBytes": 402295,
+    "targetBytes": 407287,
     "ops": [
      {
-      "find": "\t-- connecting until the real price lands.\n\tlocal hosePrice = tonumber(state.prices and state.prices.hose)\n\tif not hosePrice then\n\t\treturn { phase = \"connecting\",\n",
-      "replace": "\t-- connecting until the real price lands.\n\tlocal hosePrice = tonumber(state.prices and state.prices.hose)\n\tif not hosePrice and type(state.prices and state.prices.hose) == \"table\" then\n\t\t-- UI14: priceOf() tolerates {price=n}; this read did not,\n\t\t-- so a table-form price read as \"connecting\" forever.\n\t\tlocal hp = state.prices.hose\n\t\thosePrice = tonumber(hp.price or hp.cost or hp.amount)\n\tend\n\tif not hosePrice then\n\t\treturn { phase = \"connecting\",\n",
+      "find": "-- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom\n-- H-14 too, so H-13..H-1 never overlaps either at any width).\nprint(\"[Muse PW client] version 2027-01-02-ui14\")\nstate._versionLabel = label(root, \"PW client 2027-01-02-ui14\", UDim2.fromOffset(200, 12),\n\tUDim2.new(0, 14, 1, -13), 11, COL.muted)\nstate._versionLabel.Name = \"VersionLabel\"\n",
+      "replace": "-- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom\n-- H-14 too, so H-13..H-1 never overlaps either at any width).\nprint(\"[Muse PW client] version 2027-01-02-ui15\")\nstate._versionLabel = label(root, \"PW client 2027-01-02-ui15\", UDim2.fromOffset(200, 12),\n\tUDim2.new(0, 14, 1, -13), 11, COL.muted)\nstate._versionLabel.Name = \"VersionLabel\"\n",
       "count": 1
      },
      {
-      "find": "\t\t\tline = \"STEP 2: TAKE A JOB -> QUICK\\nfirst finish pays +250 bonus\" }\n\telse -- hose unbought and starter coins spent elsewhere: earn it\n\t\treturn { phase = \"job\",\n\t\t\tline = \"STEP 1: TAKE A JOB -> QUICK\\nto earn Longer Hose (\" .. fmt(hosePrice) .. \")\" }\n\tend\n",
-      "replace": "\t\t\tline = \"STEP 2: TAKE A JOB -> QUICK\\nfirst finish pays +250 bonus\" }\n\telse -- hose unbought and starter coins spent elsewhere: earn it\n\t\treturn { phase = \"job\", price = hosePrice,\n\t\t\tline = \"STEP 1: TAKE A JOB -> QUICK\\nto earn Longer Hose (\" .. fmt(hosePrice) .. \")\" }\n\tend\n",
+      "find": "\tlocal tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0\n\tif state._portrait then\n\t\t-- left column: the job card owns the right (x380..680),\n\t\t-- so tutorial/toast/chip/env all stack left of it\n",
+      "replace": "\tlocal tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0\n\tif state._portrait then\n\t\tstate._tutCoverMap = false\n\t\tstate._chipLeft = false\n\t\t-- left column: the job card owns the right (x380..680),\n\t\t-- so tutorial/toast/chip/env all stack left of it\n",
       "count": 1
      },
      {
-      "find": "-- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom\n-- H-14 too, so H-13..H-1 never overlaps either at any width).\nprint(\"[Muse PW client] version 2027-01-02-ui13\")\nstate._versionLabel = label(root, \"PW client 2027-01-02-ui13\", UDim2.fromOffset(200, 12),\n\tUDim2.new(0, 14, 1, -13), 11, COL.muted)\nstate._versionLabel.Name = \"VersionLabel\"\n",
-      "replace": "-- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom\n-- H-14 too, so H-13..H-1 never overlaps either at any width).\nprint(\"[Muse PW client] version 2027-01-02-ui14\")\nstate._versionLabel = label(root, \"PW client 2027-01-02-ui14\", UDim2.fromOffset(200, 12),\n\tUDim2.new(0, 14, 1, -13), 11, COL.muted)\nstate._versionLabel.Name = \"VersionLabel\"\n",
+      "find": "\t\tbannerText.Size = UDim2.fromOffset(496, 54)\n\t\ttutPanel.Position = UDim2.new(0, 84, 1, -100)\n\t\ttoastHolder.Position = UDim2.new(0.5, 34, 1, -104)\n\t\tstate._chipTopOffset = -(104 + (state._toastH or 0) + 54)\n\tend\nend\n",
+      "replace": "\t\tbannerText.Size = UDim2.fromOffset(496, 54)\n\t\ttutPanel.Position = UDim2.new(0, 84, 1, -100)\n\t\t-- UI15: at 130-145% text on a short landscape screen the\n\t\t-- tutorial card grows up under the minimap (WE root outranks\n\t\t-- main, so the map ate the card's top lines). The map hides\n\t\t-- while the card would cover it; it returns after.\n\t\tstate._tutCoverMap = tutH > 0\n\t\t\tand (state._designH or 720) - 100 - tutH < (state._topY or 64) + 308\n\t\t-- UI15: an urgent toast over WorkerE (FIRE confirm) sat\n\t\t-- centre-bottom exactly over the card's SURE?/ASSIGN/LEAVE\n\t\t-- row at 720p -- visible feedback, invisible button. It\n\t\t-- rides the left column instead (clear of card + panel).\n\t\tlocal urgentWE = settings._toast and settings._toast.showingUrgent\n\t\t\tand state._workerEOpen\n\t\ttoastHolder.Position = urgentWE and UDim2.new(0, 204, 1, -104)\n\t\t\tor UDim2.new(0.5, 34, 1, -104)\n\t\t-- UI15: a tall (145% text) toast pushed the talk chip up\n\t\t-- into the objective pill on phone landscape. Chip rides\n\t\t-- above the tutorial in the left column instead.\n\t\tif (state._toastH or 0) > 190 then\n\t\t\tstate._chipLeft = true\n\t\t\tstate._chipTopOffset = -(100 + tutH + 54)\n\t\telse\n\t\t\tstate._chipLeft = false\n\t\t\tstate._chipTopOffset = -(104 + (state._toastH or 0) + 54)\n\t\tend\n\tend\nend\n",
       "count": 1
      },
      {
-      "find": "\t\t\t-- never stack over a main/WorkerE modal (closePanels refreshes us);\n\t\t\t-- UI11: nor over our own picker panel\n\t\t\tui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen\n\t\t\t\tand not ui.open\n\t\telse\n\t\t\tui.inviteSig, ui.popup.Visible = \"\", false\n",
-      "replace": "\t\t\t-- never stack over a main/WorkerE modal (closePanels refreshes us);\n\t\t\t-- UI11: nor over our own picker panel\n\t\t\t-- UI14: past the deadline the ticker hid it, then the\n\t\t\t-- next refresh re-showed it (same inviteSig, deadline\n\t\t\t-- never reset) -- flicker until the server cleared it.\n\t\t\tui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen\n\t\t\t\tand not ui.open and os.clock() < ui.deadline\n\t\telse\n\t\t\tui.inviteSig, ui.popup.Visible = \"\", false\n",
+      "find": "\ttable.remove(settings._toast.queue, entryIdx)\n\tsettings._toast.showing = type(entry) == \"table\" and entry.msg or entry\n\tsettings._toast.showingUrgent = type(entry) == \"table\" and entry.urgent == true\n\tsettings._toast.token = (settings._toast.token or 0) + 1\n",
+      "replace": "\ttable.remove(settings._toast.queue, entryIdx)\n\tsettings._toast.showing = type(entry) == \"table\" and entry.msg or entry\n\tsettings._toast.showingEntry = entry -- UI15: preempt requeue\n\tsettings._toast.showingAt = os.clock()\n\tsettings._toast.showingUrgent = type(entry) == \"table\" and entry.urgent == true\n\tsettings._toast.token = (settings._toast.token or 0) + 1\n",
       "count": 1
      },
      {
-      "find": "\ttable.remove(settings._toast.queue, entryIdx)\n\tsettings._toast.showing = type(entry) == \"table\" and entry.msg or entry\n\tsettings._toast.busy = true\n\tlocal holdFor\n",
-      "replace": "\ttable.remove(settings._toast.queue, entryIdx)\n\tsettings._toast.showing = type(entry) == \"table\" and entry.msg or entry\n\tsettings._toast.showingUrgent = type(entry) == \"table\" and entry.urgent == true\n\tsettings._toast.token = (settings._toast.token or 0) + 1\n\tlocal myToken = settings._toast.token\n\tsettings._toast.busy = true\n\tlocal holdFor\n",
+      "find": "\t\tholdFor = 2.3 + lines * 0.5\n\tend\n\tt.ZIndex = 90 -- over main panels, under the version stamp\n\tt.Active = false -- never eats a SPRAY/button click it overlaps\n",
+      "replace": "\t\tholdFor = 2.3 + lines * 0.5\n\tend\n\tsettings._toast.showingHold = holdFor\n\tt.ZIndex = 90 -- over main panels, under the version stamp\n\tt.Active = false -- never eats a SPRAY/button click it overlaps\n",
       "count": 1
      },
      {
-      "find": "\t\tlocal names = label(t, entry.names .. \"  -- see TROPHIES\",\n\t\t\tUDim2.fromOffset(toastW - 92, aH - 36), UDim2.fromOffset(82, 32), 15, COL.text)\n\t\tnames.ZIndex = 3\n\t\tnames.TextYAlignment = Enum.TextYAlignment.Top\n",
-      "replace": "\t\tlocal names = label(t, entry.names .. \"  -- see TROPHIES\",\n\t\t\tUDim2.fromOffset(toastW - 92, aH - 36), UDim2.fromOffset(82, 32), 15, COL.text)\n\t\t-- UI14: banner height grew with text scale (ui12) but the\n\t\t-- glyphs stayed 18/15 until an applyA11y walk happened by.\n\t\tif settings.R8 and settings.R8.baseText then\n\t\t\tsettings.R8.baseText[title] = 18\n\t\t\tsettings.R8.baseText[names] = 15\n\t\tend\n\t\ttitle.TextSize = math.floor(18 * aScale + 0.5)\n\t\tnames.TextSize = math.floor(15 * aScale + 0.5)\n\t\tnames.ZIndex = 3\n\t\tnames.TextYAlignment = Enum.TextYAlignment.Top\n",
+      "find": "\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingUrgent = nil\n\t\tsettings._toast.showingInst = nil\n",
+      "replace": "\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingEntry = nil\n\t\tsettings._toast.showingUrgent = nil\n\t\tsettings._toast.showingInst = nil\n",
       "count": 1
      },
      {
-      "find": "\t\tt = label(toastHolder, msg, UDim2.fromOffset(toastW,\n\t\t\tmath.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)\n\t\tt.BackgroundColor3 = COL.panel\n\t\tt.BackgroundTransparency = 0.12\n",
-      "replace": "\t\tt = label(toastHolder, msg, UDim2.fromOffset(toastW,\n\t\t\tmath.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)\n\t\t-- UI14: box height scaled (ui11), glyphs did not.\n\t\tif settings.R8 and settings.R8.baseText then settings.R8.baseText[t] = 15 end\n\t\tt.TextSize = math.floor(15 * tScale + 0.5)\n\t\tt.BackgroundColor3 = COL.panel\n\t\tt.BackgroundTransparency = 0.12\n",
+      "find": "\t\t\tmsg = \"Welcome to Pressure Pro HQ!\\n\" .. fs.line\n\t\t\t\t.. \"\\nHold LEFT MOUSE (or SPRAY) and aim to spray!\"\n\t\tend\n\tend\n",
+      "replace": "\t\t\tmsg = \"Welcome to Pressure Pro HQ!\\n\" .. fs.line\n\t\t\t\t.. \"\\nHold LEFT MOUSE (or SPRAY) and aim to spray!\"\n\t\tend\n\tend\n\t-- UI15: server crew-action feedback (hired/let go/assigned/\n\t-- refusals) is a plain Toast, so it deferred behind the very\n\t-- WORKERS panel that raised it and drained stale on close --\n\t-- UI12 fixed the client-raised confirms, not these. While\n\t-- WorkerE is open they are urgent, like FIRE.\n\tif not urgent and state._workerEOpen then\n\t\tfor _, pat in ipairs({ \" hired! Net \", \" let go\", \" assigned to \",\n\t\t\t\" is already on \", \" already works for you%.\",\n\t\t\t\" does not work for you%.\", \"^Hire .* first%.$\",\n\t\t\t\"^Hiring .* costs \", \"^Pick a crew role\",\n\t\t\t\"^That worker does not exist%.\" }) do\n\t\t\tif string.find(msg, pat) then urgent = true break end\n\t\tend\n\tend\n",
       "count": 1
      },
      {
-      "find": "\tt.ZIndex = 90 -- over main panels, under the version stamp\n\tt.Active = false -- never eats a SPRAY/button click it overlaps\n\tstate._toastH = t.Size.Y.Offset\n\tif state._stackLayout then state._stackLayout() end\n\ttask.delay(holdFor, function()\n\t\tstate._toastH = 0\n\t\tif state._stackLayout then state._stackLayout() end\n",
-      "replace": "\tt.ZIndex = 90 -- over main panels, under the version stamp\n\tt.Active = false -- never eats a SPRAY/button click it overlaps\n\tsettings._toast.showingInst = t\n\tstate._toastH = t.Size.Y.Offset\n\tif state._stackLayout then state._stackLayout() end\n\ttask.delay(holdFor, function()\n\t\tif settings._toast.token ~= myToken then return end -- UI14: preempted\n\t\tstate._toastH = 0\n\t\tif state._stackLayout then state._stackLayout() end\n",
+      "find": "\t\t\tsettings._toast.showingInst:Destroy()\n\t\tend\n\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingInst = nil\n\t\tstate._toastH = 0\n",
+      "replace": "\t\t\tsettings._toast.showingInst:Destroy()\n\t\tend\n\t\t-- UI15: preempting destroyed the showing toast for good --\n\t\t-- a finish-pay / achievement toast raised just before a\n\t\t-- FIRE tap was simply lost. If it had barely shown, it\n\t\t-- requeues at the front and replays after the urgent one.\n\t\tlocal pre = settings._toast.showingEntry\n\t\tif pre and os.clock() - (settings._toast.showingAt or 0)\n\t\t\t< (settings._toast.showingHold or 3) * 0.6 then\n\t\t\ttable.insert(settings._toast.queue, 1, pre)\n\t\tend\n\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingEntry = nil\n\t\tsettings._toast.showingInst = nil\n\t\tstate._toastH = 0\n",
       "count": 1
      },
      {
-      "find": "\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.pump()\n\tend)\n",
-      "replace": "\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingUrgent = nil\n\t\tsettings._toast.showingInst = nil\n\t\tsettings._toast.pump()\n\tend)\n",
+      "find": "\t\tstate._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc\n\t\tlocal ngFrac = 0\n\t\tif not gotFirstState or type(state.prices) ~= \"table\" then\n\t\t\t-- prices have not landed yet: \"all maxed\" here was a lie\n\t\t\t-- shown on every join until the first StateUpdate (and on\n\t\t\t-- the minimal fallback state, which carries no prices).\n\t\t\t-- UI11: same STEP 1 connecting words as every other surface.\n\t\t\tstate._nextGoal.TextSize = 12\n\t\t\tstate._nextGoal.Text = (fsGoal and fsGoal.phase == \"connecting\")\n\t\t\t\tand fsGoal.line or \"NEXT: connecting...\"\n",
+      "replace": "\t\tstate._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc\n\t\tlocal ngFrac = 0\n\t\t-- UI15: refreshHUD set NEXT TextSize raw (12/13) after\n\t\t-- applyA11y had scaled it, so the first-buy/next-goal line\n\t\t-- stayed 100% at the 145% setting forever.\n\t\tlocal ngScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)\n\t\tlocal function ngSize(base)\n\t\t\tif settings.R8 and settings.R8.baseText then\n\t\t\t\tsettings.R8.baseText[state._nextGoal] = base\n\t\t\tend\n\t\t\tstate._nextGoal.TextSize = math.floor(base * ngScale + 0.5)\n\t\tend\n\t\tif not gotFirstState or type(state.prices) ~= \"table\" then\n\t\t\t-- prices have not landed yet: \"all maxed\" here was a lie\n\t\t\t-- shown on every join until the first StateUpdate (and on\n\t\t\t-- the minimal fallback state, which carries no prices).\n\t\t\t-- UI11: same STEP 1 connecting words as every other surface.\n\t\t\tngSize(12)\n\t\t\tstate._nextGoal.Text = (fsGoal and fsGoal.phase == \"connecting\")\n\t\t\t\tand fsGoal.line or \"NEXT: connecting...\"\n",
       "count": 1
      },
      {
-      "find": "\t\tachNames and { kind = \"achievement\", names = achNames, msg = msg }\n\t\t\tor (urgent and { msg = msg, urgent = true } or msg))\n\tsettings._toast.pump()\nend\n",
-      "replace": "\t\tachNames and { kind = \"achievement\", names = achNames, msg = msg }\n\t\t\tor (urgent and { msg = msg, urgent = true } or msg))\n\t-- UI14: urgent jumps the QUEUE (ui13) but a toast already SHOWING\n\t-- held the slot up to ~6.3s (8-line generic) / 4.6s (achievement)\n\t-- -- longer than the FIRE 6s / PRESTIGE 5s confirm windows, so\n\t-- the confirm could still drain unseen. Urgent preempts a\n\t-- showing non-urgent toast outright (its delay is token-dead).\n\tif urgent and settings._toast.busy and not settings._toast.showingUrgent then\n\t\tsettings._toast.token = (settings._toast.token or 0) + 1\n\t\tif settings._toast.showingInst and settings._toast.showingInst.Parent then\n\t\t\tsettings._toast.showingInst:Destroy()\n\t\tend\n\t\tsettings._toast.busy = false\n\t\tsettings._toast.showing = nil\n\t\tsettings._toast.showingInst = nil\n\t\tstate._toastH = 0\n\t\tif state._stackLayout then state._stackLayout() end\n\tend\n\tsettings._toast.pump()\nend\n",
+      "find": "\t\t\t-- at Bigger Tank right after the hose buy, contradicting\n\t\t\t-- the objective's TAKE A JOB step).\n\t\t\tstate._nextGoal.TextSize = 12\n\t\t\tstate._nextGoal.Text = fsGoal.line\n\t\t\t-- UI14: earn-it (phase job, hose unbought) showed a full\n",
+      "replace": "\t\t\t-- at Bigger Tank right after the hose buy, contradicting\n\t\t\t-- the objective's TAKE A JOB step).\n\t\t\tngSize(12)\n\t\t\tstate._nextGoal.Text = fsGoal.line\n\t\t\t-- UI14: earn-it (phase job, hose unbought) showed a full\n",
       "count": 1
      },
      {
-      "find": "\nlocal bannerJobKey = nil\nlocal function maybeCompletionBanner()\n\tlocal job = state.job\n\tif not job then\n\t\tbannerJobKey = nil\n\t\treturn\n\tend\n\tlocal pct = tonumber(job.pct) or 0\n\tlocal key = tostring(job.id) .. \":\" .. tostring(job.dirtTotal)\n\tif pct >= 100 and bannerJobKey ~= key then\n\t\tbannerJobKey = key\n\t\tcompleteBanner.Visible = true\n\t\tcompleteBanner.TextTransparency = 0\n\t\ttask.delay(2.6, function()\n\t\t\tlocal ok = pcall(function()\n\t\t\t\tTweenService:Create(completeBanner, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()\n",
-      "replace": "\nlocal bannerJobKey = nil\nsettings._bannerToken = 0 -- UI14 (on settings: 200-local cap)\nlocal function maybeCompletionBanner()\n\tlocal job = state.job\n\tif not job then\n\t\t-- UI14: banner floated over the hub / next site until its\n\t\t-- delay ran out; job gone = banner gone.\n\t\tbannerJobKey = nil\n\t\tsettings._bannerToken = settings._bannerToken + 1\n\t\tcompleteBanner.Visible = false\n\t\treturn\n\tend\n\tlocal pct = tonumber(job.pct) or 0\n\tlocal key = tostring(job.id) .. \":\" .. tostring(job.dirtTotal)\n\tif pct >= 100 and bannerJobKey ~= key then\n\t\tbannerJobKey = key\n\t\tsettings._bannerToken = settings._bannerToken + 1\n\t\tlocal token = settings._bannerToken\n\t\tcompleteBanner.Visible = true\n\t\tcompleteBanner.TextTransparency = 0\n\t\ttask.delay(2.6, function()\n\t\t\tif token ~= settings._bannerToken then return end -- UI14: newer banner owns it\n\t\t\tlocal ok = pcall(function()\n\t\t\t\tTweenService:Create(completeBanner, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()\n",
+      "find": "\t\t\t\t\tand clamp(coins / math.max(priceOf(\"hose\") or 250, 1), 0, 1) or 1)\n\t\telseif best then\n\t\t\tstate._nextGoal.TextSize = 13\n\t\t\t-- CREW2: SHOP only sells at the hub, so READY mid-job\n\t\t\t-- must not read as \"buy it now\" on site.\n",
+      "replace": "\t\t\t\t\tand clamp(coins / math.max(priceOf(\"hose\") or 250, 1), 0, 1) or 1)\n\t\telseif best then\n\t\t\tngSize(13)\n\t\t\t-- CREW2: SHOP only sells at the hub, so READY mid-job\n\t\t\t-- must not read as \"buy it now\" on site.\n",
       "count": 1
      },
      {
-      "find": "tutorialJobFinished = false\nlocal tutorialStep = 1\nlocal tutorialDone = false\nlocal tutorialSprayed = false\n",
-      "replace": "tutorialJobFinished = false\nlocal tutorialStep = 1\nsettings._tutStepAt = 0 -- UI14: dwell clock (on settings: 200-local cap)\nlocal tutorialDone = false\nlocal tutorialSprayed = false\n",
+      "find": "\t\t\tngFrac = clamp(coins / best, 0, 1)\n\t\telse\n\t\t\tstate._nextGoal.TextSize = 13\n\t\t\tstate._nextGoal.Text = \"NEXT: all gear maxed -- Crew Chief!\"\n\t\t\tngFrac = 1\n",
+      "replace": "\t\t\tngFrac = clamp(coins / best, 0, 1)\n\t\telse\n\t\t\tngSize(13)\n\t\t\tstate._nextGoal.Text = \"NEXT: all gear maxed -- Crew Chief!\"\n\t\t\tngFrac = 1\n",
       "count": 1
      },
      {
-      "find": "\tend\n\t-- Auto-advance on progress so it never nags about done things.\n\tif tutorialStep == 1 and state.job then tutorialStep = 2 end\n\tif tutorialStep == 2 and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then\n\t\ttutorialStep = 3\n\tend\n\tlocal jobPctNow = state.job and (tonumber(state.job.pct) or 0) or 0\n\tif tutorialStep == 3 and state.job and jobPctNow >= 5 then\n\t\ttutorialStep = 4\n\tend\n\tif tutorialStep == 4 and state.job and jobPctNow >= 25 then\n\t\ttutorialStep = 5\n\tend\n\tif tutorialStep == 5 and state.job and jobPctNow >= finishPctOf(state.job) then\n\t\ttutorialStep = 6\n\tend\n",
-      "replace": "\tend\n\t-- Auto-advance on progress so it never nags about done things.\n\t-- UI14: resuming a saved 80% job cascaded 2->3->4->5->6 in ONE\n\t-- refresh (every threshold already passed), so steps 3-5\n\t-- (prompts/tank/return) were never readable. One advance per\n\t-- refresh, and each step dwells ~4s before auto-advancing\n\t-- (manual Next is never gated; step 1->2 stays instant).\n\tlocal tutDwell = os.clock() - settings._tutStepAt >= 4\n\tlocal tutFrom = tutorialStep\n\tif tutorialStep == 1 and state.job then tutorialStep = 2 end\n\tif tutorialStep == 2 and tutFrom == 2 and tutDwell and tutorialSprayed and state.job and (tonumber(state.job.pct) or 0) > 0 then\n\t\ttutorialStep = 3\n\tend\n\tlocal jobPctNow = state.job and (tonumber(state.job.pct) or 0) or 0\n\tif tutorialStep == 3 and tutFrom == 3 and tutDwell and state.job and jobPctNow >= 5 then\n\t\ttutorialStep = 4\n\tend\n\tif tutorialStep == 4 and tutFrom == 4 and tutDwell and state.job and jobPctNow >= 25 then\n\t\ttutorialStep = 5\n\tend\n\tif tutorialStep == 5 and tutFrom == 5 and tutDwell and state.job and jobPctNow >= finishPctOf(state.job) then\n\t\ttutorialStep = 6\n\tend\n",
+      "find": "\t\t\tlocal root = char and char:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tlocal tgt = settings.TRAIL.target\n\t\t\tif root and tgt and settings.TRAIL.enabled then\n\t\t\t\tlocal from = root.Position\n",
+      "replace": "\t\t\tlocal root = char and char:FindFirstChild(\"HumanoidRootPart\")\n\t\t\tlocal tgt = settings.TRAIL.target\n\t\t\t-- UI15: colourblind labels toggle was a no-op; the gold\n\t\t\t-- chevrons turn cyan under it (see minimap note).\n\t\t\tlocal cbTrail = settings.colorblind == true\n\t\t\tif settings.TRAIL._cb ~= cbTrail then\n\t\t\t\tsettings.TRAIL._cb = cbTrail\n\t\t\t\tlocal c = cbTrail and Color3.fromRGB(64, 220, 255)\n\t\t\t\t\tor Color3.fromRGB(255, 205, 60)\n\t\t\t\tfor _, bars in ipairs(settings.TRAIL.chevrons) do\n\t\t\t\t\tbars[-1].Color = c bars[1].Color = c\n\t\t\t\tend\n\t\t\t\tglow.Color = cbTrail and Color3.fromRGB(90, 225, 255)\n\t\t\t\t\tor Color3.fromRGB(255, 210, 90)\n\t\t\tend\n\t\t\tif root and tgt and settings.TRAIL.enabled then\n\t\t\t\tlocal from = root.Position\n",
       "count": 1
      },
      {
-      "find": "\t\treturn\n\tend\n\ttutPanel.Visible = true\n\ttutTitle.Text = \"TUTORIAL  STEP \" .. tutorialStep .. \"/\" .. #TUTORIAL .. \"  \" .. string.rep(\"\u25cf\", tutorialStep) .. string.rep(\"\u25cb\", #TUTORIAL - tutorialStep)\n",
-      "replace": "\t\treturn\n\tend\n\tif tutorialStep ~= tutFrom then settings._tutStepAt = os.clock() end\n\ttutPanel.Visible = true\n\ttutTitle.Text = \"TUTORIAL  STEP \" .. tutorialStep .. \"/\" .. #TUTORIAL .. \"  \" .. string.rep(\"\u25cf\", tutorialStep) .. string.rep(\"\u25cb\", #TUTORIAL - tutorialStep)\n",
+      "find": "\tlocal mapRippleStroke = mk(\"UIStroke\", { Color = GREEN, Thickness = 2,\n\t\tTransparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)\n\tlocal mapMarks = {}\n\tfor i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end\n\n\t-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====\n",
+      "replace": "\tlocal mapRippleStroke = mk(\"UIStroke\", { Color = GREEN, Thickness = 2,\n\t\tTransparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)\n\tlocal mapMarks, mapMarkLabels = {}, {}\n\tfor i = 1, 8 do\n\t\tmapMarks[i] = mapDot(GOLD, 11, nil)\n\t\t-- UI15 unique detail: landmark dots wore no label (three\n\t\t-- identical gold dots; colour was the only read). W = Wanda\n\t\t-- (shopkeeper), H = homeowner, $ = shop.\n\t\tmapMarkLabels[i] = txt(mapMarks[i], \"\", UDim2.fromScale(1, 1),\n\t\t\tUDim2.fromOffset(0, -1), 8, INK, Enum.TextXAlignment.Center, 47)\n\tend\n\tlocal mapUserOn = true -- UI15: MAP toggle vs tutorial-cover hide\n\n\t-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====\n",
       "count": 1
      },
      {
-      "find": "connect(tutNext, \"MouseButton1Click\", function()\n\ttutorialStep = tutorialStep + 1\n\tif tutorialStep > #TUTORIAL then tutorialDone = true end\n\trefreshTutorial()\n",
-      "replace": "connect(tutNext, \"MouseButton1Click\", function()\n\ttutorialStep = tutorialStep + 1\n\tsettings._tutStepAt = os.clock()\n\tif tutorialStep > #TUTORIAL then tutorialDone = true end\n\trefreshTutorial()\n",
+      "find": "\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 follow the green arrows\"\n\t\tshowToast(\"Tracking: \" .. row.name .. \" (objective card, top right)\")\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
+      "replace": "\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 follow the green arrows\"\n\t\t-- UI15: from the list row the panel stays open, so a plain\n\t\t-- toast deferred unseen behind it (card path closes first).\n\t\tshowToast(\"Tracking: \" .. row.name .. \" (objective card, top right)\", true)\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
       "count": 1
      },
      {
-      "find": "\t\t\trow.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)\n\t\t\trow.zoneName = zname\n\t\t\trow.name.Text = zname .. (left ~= nil and zpct < 95\n\t\t\t\tand (\"  (\" .. fmt(left) .. \" left)\") or \"\")\n\t\t\trow.name.TextColor3 = zpct >= 95 and COL.green or COL.text\n\t\t\tsetBar(row.fill, zpct / 100)\n",
-      "replace": "\t\t\trow.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)\n\t\t\trow.zoneName = zname\n\t\t\trow.baseName = zname .. (left ~= nil and zpct < 95\n\t\t\t\tand (\"  (\" .. fmt(left) .. \" left)\") or \"\")\n\t\t\trow.name.Text = row.baseName\n\t\t\trow.name.TextColor3 = zpct >= 95 and COL.green or COL.text\n\t\t\tsetBar(row.fill, zpct / 100)\n",
+      "find": "\trailBtns[\"MAP\"].MouseButton1Click:Connect(function()\n\t\tif state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS\n\t\tmapCard.Visible = not mapCard.Visible\n\t\trailBtns[\"MAP\"].BackgroundColor3 = mapCard.Visible\n\t\t\tand Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL\n\tend)\n",
+      "replace": "\trailBtns[\"MAP\"].MouseButton1Click:Connect(function()\n\t\tif state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS\n\t\tmapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)\n\t\tmapCard.Visible = mapUserOn and not state._tutCoverMap\n\t\trailBtns[\"MAP\"].BackgroundColor3 = mapUserOn\n\t\t\tand Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL\n\tend)\n",
       "count": 1
      },
      {
-      "find": "\t\t\trow.frame.Visible = false\n\t\t\trow.zoneName = nil\n\t\t\trow.flashUntil = 0\n\t\t\trow.frame.BackgroundTransparency = 1\n",
-      "replace": "\t\t\trow.frame.Visible = false\n\t\t\trow.zoneName = nil\n\t\t\trow.baseName = nil\n\t\t\trow.flashUntil = 0\n\t\t\trow.frame.BackgroundTransparency = 1\n",
+      "find": "\t\t\tend\n\t\tend\n\t\tdlgShown = 0\n\t\tdlgText.Text = \"\"\n\t\tnextBtn.Text = (i >= #CFG.lines) and \"DONE \u2713\" or \"NEXT \u25b8\"\n\tend\n",
+      "replace": "\t\t\tend\n\t\tend\n\t\t-- UI15: typewriter ignored reduced-motion; show it whole.\n\t\tdlgShown = settings.reducedMotion and #dlgFull or 0\n\t\tdlgText.Text = settings.reducedMotion and dlgFull or \"\"\n\t\tnextBtn.Text = (i >= #CFG.lines) and \"DONE \u2713\" or \"NEXT \u25b8\"\n\tend\n",
       "count": 1
      },
      {
-      "find": "\t\t\tstate._nextGoal.TextSize = 12\n\t\t\tstate._nextGoal.Text = fsGoal.line\n\t\t\tngFrac = fsGoal.phase == \"buy\"\n\t\t\t\tand clamp(coins / math.max(priceOf(\"hose\") or 250, 1), 0, 1) or 1\n\t\telseif best then\n\t\t\tstate._nextGoal.TextSize = 13\n",
-      "replace": "\t\t\tstate._nextGoal.TextSize = 12\n\t\t\tstate._nextGoal.Text = fsGoal.line\n\t\t\t-- UI14: earn-it (phase job, hose unbought) showed a full\n\t\t\t-- gold bar + lit chevrons = READY while still saving up.\n\t\t\tngFrac = fsGoal.price\n\t\t\t\tand clamp(coins / math.max(fsGoal.price, 1), 0, 1)\n\t\t\t\tor (fsGoal.phase == \"buy\"\n\t\t\t\t\tand clamp(coins / math.max(priceOf(\"hose\") or 250, 1), 0, 1) or 1)\n\t\telseif best then\n\t\t\tstate._nextGoal.TextSize = 13\n",
+      "find": "\t\t\ttask.wait(0.03)\n\t\t\tif dlg.Visible and dlgShown < #dlgFull then\n\t\t\t\tdlgShown = math.min(#dlgFull, dlgShown + 2)\n\t\t\t\t-- utf8-safe cut: extend past continuation bytes, never split a char\n\t\t\t\tlocal cut = dlgShown\n",
+      "replace": "\t\t\ttask.wait(0.03)\n\t\t\tif dlg.Visible and dlgShown < #dlgFull then\n\t\t\t\tdlgShown = settings.reducedMotion and #dlgFull\n\t\t\t\t\tor math.min(#dlgFull, dlgShown + 2)\n\t\t\t\t-- utf8-safe cut: extend past continuation bytes, never split a char\n\t\t\t\tlocal cut = dlgShown\n",
       "count": 1
      },
      {
-      "find": "\t\t-- wand; equip guidance returns once the first step is done.\n\t\tobjective.Text = state._firstStep().line\n\telseif not equipped and wandInBackpack() then\n\t\tobjective.Text = \"Equip your pressure wand (tap it in the hotbar if it is not in hand)\"\n\telseif not job and atSite() then\n",
-      "replace": "\t\t-- wand; equip guidance returns once the first step is done.\n\t\tobjective.Text = state._firstStep().line\n\telseif not equipped and wandInBackpack()\n\t\t-- UI14: equip guidance outranked FINISH-ready / 100% / the\n\t\t-- return-to-hub step -- none of those need the wand in hand.\n\t\tand not (job and (tonumber(job.pct) or 0) >= finishPctOf(job))\n\t\tand not (not job and atSite()) then\n\t\tobjective.Text = \"Equip your pressure wand (tap it in the hotbar if it is not in hand)\"\n\telseif not job and atSite() then\n",
+      "find": "\t\tobjSub.Visible = not compact\n\t\tobjBarBack.Visible = not compact\n\t\tlocal tgt = targetPos()\n\t\tscanLandmarks()\n",
+      "replace": "\t\tobjSub.Visible = not compact\n\t\tobjBarBack.Visible = not compact\n\t\tmapCard.Visible = mapUserOn and not state._tutCoverMap -- UI15\n\t\tlocal tgt = targetPos()\n\t\tscanLandmarks()\n",
       "count": 1
      },
      {
-      "find": "function settings.R3.pushSettings()\n\tsettings.R3.settingsDirty = true\n\tfire(\"SetSettings\", { volume = settings.volume, muted = settings.muted,\n\t\tparticles = settings.particles, shake = settings.shake, hints = settings.hints,\n\t\tdetail = settings.detail, textScale = settings.textScale,\n\t\treducedMotion = settings.reducedMotion, colorblind = settings.colorblind,\n\t\tpromptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note\n\ttask.delay(1.2, function() settings.R3.settingsDirty = false end)\nend\ndo\n",
-      "replace": "function settings.R3.pushSettings()\n\tsettings.R3.settingsDirty = true\n\t-- UI14: rapid toggles each spawned a 1.2s clear; the FIRST\n\t-- clear un-dirtied while the second push was still in flight,\n\t-- so the echo of toggle 1 overwrote toggle 2 in the UI.\n\tsettings.R3._pushToken = (settings.R3._pushToken or 0) + 1\n\tlocal pushToken = settings.R3._pushToken\n\tfire(\"SetSettings\", { volume = settings.volume, muted = settings.muted,\n\t\tparticles = settings.particles, shake = settings.shake, hints = settings.hints,\n\t\tdetail = settings.detail, textScale = settings.textScale,\n\t\treducedMotion = settings.reducedMotion, colorblind = settings.colorblind,\n\t\tpromptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note\n\ttask.delay(1.2, function()\n\t\tif settings.R3._pushToken == pushToken then\n\t\t\tsettings.R3.settingsDirty = false\n\t\tend\n\tend)\nend\ndo\n",
+      "find": "\t\t\t\tmapTarget.Visible = true\n\t\t\t\tlocal pos, pinned = plot(tgt)\n\t\t\t\tmapTarget.Position = pos\n\t\t\t\tlocal sz = pinned and 10 or 16\n",
+      "replace": "\t\t\t\tmapTarget.Visible = true\n\t\t\t\tlocal pos, pinned = plot(tgt)\n\t\t\t\t-- UI15: colourblind toggle did nothing at all. It now\n\t\t\t\t-- names the pinned-star state in words here and turns\n\t\t\t\t-- the chevron trail cyan (gold/green reads alike).\n\t\t\t\tlocal rangeText = (pinned and settings.colorblind)\n\t\t\t\t\tand \"\u2605 FAR\" or \"\u00b1110m\"\n\t\t\t\tif mapRange.Text ~= rangeText then mapRange.Text = rangeText end\n\t\t\t\tmapTarget.Position = pos\n\t\t\t\tlocal sz = pinned and 10 or 16\n",
       "count": 1
      },
      {
-      "find": "\t\t.. \"gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.\",\n\tUDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows\n\tsettingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11\nsettingsNote.TextYAlignment = Enum.TextYAlignment.Top\n",
-      "replace": "\t\t.. \"gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.\",\n\tUDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows\n\tsettings.R3._settingsNote = settingsNote -- UI14: applyA11y resizes it\n\tsettingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11\nsettingsNote.TextYAlignment = Enum.TextYAlignment.Top\n",
+      "find": "\t\t\telse\n\t\t\t\tmapTarget.Visible = false\n\t\t\tend\n\t\t\tfor i, d in ipairs(mapMarks) do\n\t\t\t\tlocal lm = landmarks[i]\n\t\t\t\tif lm then\n\t\t\t\t\td.Visible = true\n\t\t\t\t\tlocal pos, pinned = plot(lm.pos)\n\t\t\t\t\td.Position = pos\n",
+      "replace": "\t\t\telse\n\t\t\t\tmapTarget.Visible = false\n\t\t\t\tif mapRange.Text ~= \"\u00b1110m\" then mapRange.Text = \"\u00b1110m\" end\n\t\t\tend\n\t\t\tfor i, d in ipairs(mapMarks) do\n\t\t\t\tlocal lm = landmarks[i]\n\t\t\t\tif lm then\n\t\t\t\t\td.Visible = true\n\t\t\t\t\tmapMarkLabels[i].Text = lm.name == \"Shopkeeper\" and \"W\"\n\t\t\t\t\t\tor lm.name == \"Homeowner\" and \"H\" or \"$\" -- UI15\n\t\t\t\t\tlocal pos, pinned = plot(lm.pos)\n\t\t\t\t\td.Position = pos\n",
       "count": 1
      },
      {
-      "find": "\t\tsettings._prestigeArmAt = os.clock()\n\t\tstate._prestigeBtn.Text = \"SURE?\"\n\t\tshowToast(\"Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.\")\n\t\ttask.delay(5.1, function()\n\t\t\tif os.clock() - (settings._prestigeArmAt or -9) > 5 then\n",
-      "replace": "\t\tsettings._prestigeArmAt = os.clock()\n\t\tstate._prestigeBtn.Text = \"SURE?\"\n\t\tshowToast(\"Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.\", true) -- UI14: urgent like FIRE\n\t\ttask.delay(5.1, function()\n\t\t\tif os.clock() - (settings._prestigeArmAt or -9) > 5 then\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tif text.Text ~= shown then text.Text = shown end\n\t\tpill.Visible = openPanel == nil and not state._workerEOpen\n\tend\n\n",
-      "replace": "\t\tif text.Text ~= shown then text.Text = shown end\n\t\tpill.Visible = openPanel == nil and not state._workerEOpen\n\t\t\tand not (state._coopUI and state._coopUI.open) -- UI14\n\tend\n\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\t\tand settings._nearestWashTarget() or nil\n\t\t\t\tsettings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons\n\t\t\t\tsettings.TRAIL.minDist = 7\n\t\t\telse\n\t\t\t\tsettings.TRAIL.target = nil\n\t\t\t\tsettings.TRAIL.minDist = 16\n\t\t\tend\n",
-      "replace": "\t\t\t\t\tand settings._nearestWashTarget() or nil\n\t\t\t\tsettings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons\n\t\t\t\tstate._washTargetName = t and t.name or nil -- UI14 zone-row marker\n\t\t\t\tsettings.TRAIL.minDist = 7\n\t\t\telse\n\t\t\t\tsettings.TRAIL.target = nil\n\t\t\t\tstate._washTargetName = nil\n\t\t\t\tsettings.TRAIL.minDist = 16\n\t\t\tend\n",
-      "count": 1
-     },
-     {
-      "find": "\tV6.updateSprint()\n\tV6.updateMarkers()\n\tif V6.updateDrive then V6.updateDrive(dt) end\n\t-- Hero gun pose before spray FX reads the nozzle tip this frame.\n",
-      "replace": "\tV6.updateSprint()\n\tV6.updateMarkers()\n\t-- UI14 unique detail: the checklist row the chevron trail is\n\t-- actually heading to wears a \u25b8, so card and trail agree at a\n\t-- glance (nearest remaining dirt's zone, not just weakest).\n\tfor _, row in ipairs(zoneRows) do\n\t\tif row.baseName then\n\t\t\tlocal want = (state._washTargetName ~= nil\n\t\t\t\tand row.zoneName == state._washTargetName)\n\t\t\t\tand (\"\\u{25b8} \" .. row.baseName) or row.baseName\n\t\t\tif row.name.Text ~= want then row.name.Text = want end\n\t\tend\n\tend\n\tif V6.updateDrive then V6.updateDrive(dt) end\n\t-- Hero gun pose before spray FX reads the nozzle tip this frame.\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tend\n\tend\n\tringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))\n\tcrosshair.Size = UDim2.fromOffset(ringSize, ringSize)\n\tlocal tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0\n",
-      "replace": "\t\tend\n\tend\n\tringSize = settings.reducedMotion and targetRing\n\t\tor lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))\n\tcrosshair.Size = UDim2.fromOffset(ringSize, ringSize)\n\tlocal tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tlocal cxDesign = crosshair.Position.X.Offset\n\t\t\tstate._hoseTag.AnchorPoint = Vector2.new(\n\t\t\t\tcxDesign > designW - 120 and 1 or 0.5, 0)\n\t\t\tstate._hoseText.Text = outOfHose\n\t\t\t\tand (\"OUT OF HOSE \" .. math.floor(state._aimDist + 0.5)\n",
-      "replace": "\t\t\tlocal cxDesign = crosshair.Position.X.Offset\n\t\t\tstate._hoseTag.AnchorPoint = Vector2.new(\n\t\t\t\tcxDesign > designW - 120 and 1\n\t\t\t\tor (cxDesign < 120 and 0 or 0.5), 0) -- UI14: left edge too\n\t\t\tstate._hoseText.Text = outOfHose\n\t\t\t\tand (\"OUT OF HOSE \" .. math.floor(state._aimDist + 0.5)\n",
-      "count": 1
-     },
-     {
-      "find": "\tlocal targetCoins = state.coins or 0\n\tif math.abs(displayedCoins - targetCoins) > 0.5 then\n\t\tdisplayedCoins = lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))\n\t\tif math.abs(displayedCoins - targetCoins) <= 1 then\n\t\t\tdisplayedCoins = targetCoins\n\t\tend\n\t\tcoinsLabel.Text = \"Coins  \" .. fmt(displayedCoins)\n\tend\n\n\t-- Empty-tank flash.\n\tif tankEmpty then\n\t\tlocal pulse = 0.5 + 0.5 * math.sin(now * 9)\n\t\ttankBack.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(10, 140, pulse)), 18, 30)\n",
-      "replace": "\tlocal targetCoins = state.coins or 0\n\tif math.abs(displayedCoins - targetCoins) > 0.5 then\n\t\tdisplayedCoins = settings.reducedMotion and targetCoins\n\t\t\tor lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))\n\t\tif math.abs(displayedCoins - targetCoins) <= 1 then\n\t\t\tdisplayedCoins = targetCoins\n\t\tend\n\t\tcoinsLabel.Text = \"Coins  \" .. fmt(displayedCoins)\n\tend\n\n\t-- Empty-tank flash (UI14: steady red under reduced motion --\n\t-- a 9 rad/s flash is exactly what that setting exists to stop).\n\tif tankEmpty then\n\t\tlocal pulse = settings.reducedMotion and 1\n\t\t\tor (0.5 + 0.5 * math.sin(now * 9))\n\t\ttankBack.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(10, 140, pulse)), 18, 30)\n",
-      "count": 1
-     },
-     {
-      "find": "\t-- Finish button pulse at 100%.\n\tif state.job and (tonumber(state.job.pct) or 0) >= 100 then\n\t\tlocal pulse = 0.5 + 0.5 * math.sin(now * 7)\n\t\tfinishBtn.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(25, 60, pulse)),\n",
-      "replace": "\t-- Finish button pulse at 100%.\n\tif state.job and (tonumber(state.job.pct) or 0) >= 100 then\n\t\tlocal pulse = settings.reducedMotion and 0.5\n\t\t\tor (0.5 + 0.5 * math.sin(now * 7))\n\t\tfinishBtn.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(25, 60, pulse)),\n",
-      "count": 1
-     },
-     {
-      "find": "\tif bonusBanner.Visible and state.job and type(state.job.bonus) == \"table\"\n\t\tand state.job.bonus.active and not state.job.bonus.done then\n\t\tlocal pulse = 0.5 + 0.5 * math.sin(now * 3.5)\n\t\tbonusBanner.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(70, 105, pulse)),\n",
-      "replace": "\tif bonusBanner.Visible and state.job and type(state.job.bonus) == \"table\"\n\t\tand state.job.bonus.active and not state.job.bonus.done then\n\t\tlocal pulse = settings.reducedMotion and 0.5\n\t\t\tor (0.5 + 0.5 * math.sin(now * 3.5))\n\t\tbonusBanner.BackgroundColor3 = Color3.fromRGB(\n\t\t\tmath.floor(lerp(70, 105, pulse)),\n",
-      "count": 1
-     },
-     {
-      "find": "\tdo\n\t\tlocal fsPulse = state._fsCache\n\t\tlocal pulse = 0.5 + 0.5 * math.sin(now * 5)\n\t\tlocal shopBase = atSite() and Color3.fromRGB(70, 62, 48)\n\t\t\tor Color3.fromRGB(140, 90, 20)\n",
-      "replace": "\tdo\n\t\tlocal fsPulse = state._fsCache\n\t\tlocal pulse = settings.reducedMotion and 0.65\n\t\t\tor (0.5 + 0.5 * math.sin(now * 5))\n\t\tlocal shopBase = atSite() and Color3.fromRGB(70, 62, 48)\n\t\t\tor Color3.fromRGB(140, 90, 20)\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tend\n\t\tpcall(function() settings.R8.list.CanvasPosition = keepScroll end)\n\tend\n\tsettings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),\n",
-      "replace": "\t\tend\n\t\tpcall(function() settings.R8.list.CanvasPosition = keepScroll end)\n\t\tif settings.textScale ~= 1 then settings.R8.applyA11y() end -- UI14: jobs/shop did, trophies didn't\n\tend\n\tsettings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tend\n\t\tif settings.R8.keyBtn then settings.R8.keyBtn.Text = \"HOLD \" .. (settings.promptKey or \"E\") end\n\tend\n\tsettings.R8.cycleRow = function(order, title, getText, onClick)\n",
-      "replace": "\t\tend\n\t\tif settings.R8.keyBtn then settings.R8.keyBtn.Text = \"HOLD \" .. (settings.promptKey or \"E\") end\n\t\t-- UI14: the settings help note is fixed-height in a scroll\n\t\t-- list; at 145% text it needs ~scale^2 the height (fewer\n\t\t-- chars/line AND taller lines) or the last rows clip.\n\t\tif settings.R3._settingsNote then\n\t\t\tsettings.R3._settingsNote.Size = UDim2.fromOffset(384,\n\t\t\t\tmath.floor(470 * scale * scale + 0.5))\n\t\tend\n\t\t-- UI14: baseText held destroyed row labels forever (jobs/\n\t\t-- shop/trophy/card rebuilds) -- prune dead entries.\n\t\tfor d in pairs(settings.R8.baseText) do\n\t\t\tif not d.Parent then settings.R8.baseText[d] = nil end\n\t\tend\n\tend\n\tsettings.R8.cycleRow = function(order, title, getText, onClick)\n",
-      "count": 1
-     },
-     {
-      "find": "\tend\n\tstate._closeWorkerE = function() showOnly(nil) end\n\tlocal cardRefreshHoldUntil = 0\n\t-- UI13: FIRE arm state lives in a table declared before\n",
-      "replace": "\tend\n\tstate._closeWorkerE = function() showOnly(nil) end\n\t-- UI14: closing WorkerE (X/backdrop/LEAVE/SKIP/Escape) left a\n\t-- live co-op invite popup hidden until the next StateUpdate\n\t-- (up to 5s) while the objective said ACCEPT in the popup.\n\t-- Main-panel toggle-close got this refresh in ui9; WE did not.\n\tlocal _showOnly = showOnly\n\tshowOnly = function(which)\n\t\t_showOnly(which)\n\t\tif which == nil and state._coopUI and state._coopUI.refresh then\n\t\t\tstate._coopUI.refresh()\n\t\tend\n\tend\n\tlocal cardRefreshHoldUntil = 0\n\t-- UI13: FIRE arm state lives in a table declared before\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tend\n\t\tend\n\t\tfor i = 1, math.max(#shown, #rowPool) do\n\t\t\tlocal slot = rowPool[i] or makeSlot(i)\n\t\t\tlocal row = shown[i]\n",
-      "replace": "\t\t\tend\n\t\tend\n\t\tlocal madeSlot = false\n\t\tfor i = 1, math.max(#shown, #rowPool) do\n\t\t\tif not rowPool[i] then madeSlot = true end\n\t\t\tlocal slot = rowPool[i] or makeSlot(i)\n\t\t\tlocal row = shown[i]\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tfor t, b in pairs(tabBtns) do\n\t\t\tb.BackgroundColor3 = (t == curTab) and GREEN or ACCENT\n\t\tend\n\tend\n",
-      "replace": "\t\tfor t, b in pairs(tabBtns) do\n\t\t\tb.BackgroundColor3 = (t == curTab) and GREEN or ACCENT\n\t\tend\n\t\t-- UI14: a slot created after the text-scale change sat at\n\t\t-- 100% beside scaled neighbours until the next broadcast.\n\t\tif madeSlot and settings.textScale ~= 1 and settings.R8 then\n\t\t\tsettings.R8.applyA11y()\n\t\tend\n\tend\n",
+      "find": "\t\t-- CREW-PW-UI9: chip rides the centre-bottom stack (above\n\t\t-- the live toast/tutorial), never under the co-op invite\n\t\tchip.Position = UDim2.new(0.5, state._portrait and -272 or -150, -- UI10: -266 kissed the job card by 4\n\t\t\t1, state._chipTopOffset or -238)\n\t\tchip.Visible = nearNpc ~= nil and not hidden.Visible\n",
+      "replace": "\t\t-- CREW-PW-UI9: chip rides the centre-bottom stack (above\n\t\t-- the live toast/tutorial), never under the co-op invite\n\t\t-- UI15: tall-toast landscape chip rides the left column\n\t\t-- (stackLayout sets _chipLeft); x from the live design width.\n\t\tlocal camNow = workspace.CurrentCamera\n\t\tlocal dwNow = camNow and camNow.ViewportSize.X / uiScale.Scale or 1280\n\t\tlocal chipX = state._portrait and -272\n\t\t\tor (state._chipLeft and (84 - dwNow / 2) or -150)\n\t\tchip.Position = UDim2.new(0.5, chipX, -- UI10: -266 kissed the job card by 4\n\t\t\t1, state._chipTopOffset or -238)\n\t\tchip.Visible = nearNpc ~= nil and not hidden.Visible\n",
       "count": 1
      }
     ]
@@ -335,29 +195,47 @@
   },
   "Pizza": {
    "client": {
-    "baseHash": "ae82dc4a216dcecfa2ff715c1e9512aaa6b1cd436f2c6e534918b589474262d1",
-    "targetHash": "1c867b23dfae82b5bac2f041bab988f00275ec1c792015ed69e9d668798b210c",
-    "baseBytes": 168419,
-    "targetBytes": 169376,
+    "baseHash": "1c867b23dfae82b5bac2f041bab988f00275ec1c792015ed69e9d668798b210c",
+    "targetHash": "61f9a3f7f174214993265c93b79d6b92c7c4dd7b7a96adb5573a0c2712d7cec6",
+    "baseBytes": 169376,
+    "targetBytes": 169661,
     "ops": [
      {
-      "find": "\t\tlocal est = clamp(covered / 46, 0, 1)\n\t\tlocal target = p.stage == \"sauce\" and 0.78 or 0.72\n\t\tcoverageLbl.Text = string.format(\"Coverage ~%d%% (aim %d%%)%s\",\n\t\t\tmath.floor(est * 100), math.floor(target * 100),\n\t\t\tmath.abs(est - target) <= 0.1 and \" - in the zone!\" or est < target and \" - keep going\" or \" - plenty!\")\n\t\tcoverageLbl.TextColor3 = math.abs(est - target) <= 0.1 and GREEN or RED\n",
-      "replace": "\t\tlocal est = clamp(covered / 46, 0, 1)\n\t\tlocal target = p.stage == \"sauce\" and 0.78 or 0.72\n\t\tcoverageLbl.Text = string.format(\"Coverage ~%.1f%% (aim %d%%)%s\",\n\t\t\test * 100, math.floor(target * 100),\n\t\t\tmath.abs(est - target) <= 0.1 and \" - in the zone!\" or est < target and \" - keep going\" or \" - plenty!\")\n\t\tcoverageLbl.TextColor3 = math.abs(est - target) <= 0.1 and GREEN or RED\n",
+      "find": "\t\t\t\tstatBar(cardF, \"Skill\", skl, 96, Color3.fromRGB(255, 170, 64))\n\t\t\t\tstatBar(cardF, \"Stamina\", stm, 120, Color3.fromRGB(96, 230, 140))\n\t\t\t\tlabel(cardF, string.format(\"Wage $%d/min   Earns ~$%d/min   Net +%d/min%s\",\n\t\t\t\t\twage, earn, net, role == def.best and \" (best role)\" or \"\"),\n\t\t\t\t\tUDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,\n\t\t\t\t\tColor3.fromRGB(210, 240, 220))\n",
+      "replace": "\t\t\t\tstatBar(cardF, \"Skill\", skl, 96, Color3.fromRGB(255, 170, 64))\n\t\t\t\tstatBar(cardF, \"Stamina\", stm, 120, Color3.fromRGB(96, 230, 140))\n\t\t\t\tlabel(cardF, string.format(\"Wage $%d  Earns ~$%d  Net +%d/min on shift%s\",\n\t\t\t\t\twage, math.floor(earn * (role == def.best and 1.25 or 1) + 0.5), net, role == def.best and \" (best)\" or \"\"),\n\t\t\t\t\tUDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,\n\t\t\t\t\tColor3.fromRGB(210, 240, 220))\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\t-- WAVE 2 timing telegraph: stage word + seconds to golden\n\t\t\t\tif frac < 0.5 then\n\t\t\t\t\tui.stage.Text = string.format(\"o RAW %d%% - golden in %ds\",\n\t\t\t\t\t\tmath.floor(frac * 100), math.ceil((lo - frac) * st.bakeTime))\n\t\t\t\t\tui.stage.TextColor3 = Color3.fromRGB(240, 200, 120)\n\t\t\t\telseif frac < lo then\n\t\t\t\t\tui.stage.Text = string.format(\"^ RISING %d%% - golden in %ds\",\n\t\t\t\t\t\tmath.floor(frac * 100), math.ceil((lo - frac) * st.bakeTime))\n\t\t\t\t\tui.stage.TextColor3 = Color3.fromRGB(255, 214, 160)\n\t\t\t\telseif frac <= hi then\n",
-      "replace": "\t\t\t\t-- WAVE 2 timing telegraph: stage word + seconds to golden\n\t\t\t\tif frac < 0.5 then\n\t\t\t\t\tui.stage.Text = string.format(\"o RAW %.1f%% - golden in %ds\",\n\t\t\t\t\t\tfrac * 100, math.ceil((lo - frac) * st.bakeTime))\n\t\t\t\t\tui.stage.TextColor3 = Color3.fromRGB(240, 200, 120)\n\t\t\t\telseif frac < lo then\n\t\t\t\t\tui.stage.Text = string.format(\"^ RISING %.1f%% - golden in %ds\",\n\t\t\t\t\t\tfrac * 100, math.ceil((lo - frac) * st.bakeTime))\n\t\t\t\t\tui.stage.TextColor3 = Color3.fromRGB(255, 214, 160)\n\t\t\t\telseif frac <= hi then\n",
+      "find": "\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
+      "replace": "\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then showToast(def.name .. \" is already on your crew - FIRE lets them go, ASSIGN changes role.\") return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
       "count": 1
      },
      {
-      "find": "\t\treturn state\n\tend\n\tlocal function fireWorker(action, id, role)\n\t\tpcall(function()\n",
-      "replace": "\t\treturn state\n\tend\n\tlocal fireArm = { id = nil, at = -9, window = 6 } -- UI13 parity: two-tap FIRE confirm\n\tlocal function fireWorker(action, id, role)\n\t\tpcall(function()\n",
+      "find": "\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n",
+      "replace": "\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then showToast(\"Hire \" .. def.name .. \" first - FIRE only works on crew.\") return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\t\tUDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),\n\t\t\t\t\thired and CFG.kind ~= \"logging\" and Color3.fromRGB(110, 118, 130)\n\t\t\t\t\t\tor Color3.fromRGB(46, 190, 96), 16)\n\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, \"FIRE\", UDim2.new(0, 104, 0, 44),\n\t\t\t\t\tUDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF, \"ASSIGN: \" .. role, UDim2.new(0, 232, 0, 44),\n\t\t\t\t\tUDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)\n\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n",
-      "replace": "\t\t\t\t\tUDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),\n\t\t\t\t\thired and CFG.kind ~= \"logging\" and Color3.fromRGB(110, 118, 130)\n\t\t\t\t\t\tor (not hired and (st.coins or 0) < cost and Color3.fromRGB(200, 130, 60))\n\t\t\t\t\t\tor Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet\n\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireArmed = hired and fireArm.id == def.id\n\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, fireArmed and \"SURE?\" or \"FIRE\",\n\t\t\t\t\tUDim2.new(0, 104, 0, 44), UDim2.new(1, -178, 0, 46),\n\t\t\t\t\thired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n\t\t\t\t\t\tfireArm.id, fireArm.at = def.id, os.clock()\n\t\t\t\t\t\tfireBtn.Text = \"SURE?\" -- hire cost not refunded; tap again\n\t\t\t\t\t\tlocal armedId = def.id\n\t\t\t\t\t\ttask.delay(fireArm.window + 0.05, function()\n\t\t\t\t\t\t\tif fireArm.id == armedId\n\t\t\t\t\t\t\t\tand os.clock() - fireArm.at > fireArm.window then\n\t\t\t\t\t\t\t\tfireArm.id = nil\n\t\t\t\t\t\t\t\tif wpanel.Visible then refreshWorkers() end\n\t\t\t\t\t\t\tend\n\t\t\t\t\t\tend)\n\t\t\t\t\t\treturn\n\t\t\t\t\tend\n\t\t\t\t\tfireArm.id = nil\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF, \"ASSIGN: \" .. role, UDim2.new(0, 232, 0, 44),\n\t\t\t\t\tUDim2.new(1, -356, 0, 98),\n\t\t\t\t\thired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired\n\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n",
+      "find": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tlocal idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n",
+      "replace": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then showToast(\"Hire \" .. def.name .. \" first, then ASSIGN changes their role.\") return end\n\t\t\t\t\tlocal idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n",
+      "count": 1
+     }
+    ]
+   },
+   "server": {
+    "baseHash": "f1d17ccaf1a47d8086af919e53a94bf76bce7b6644eb7499b19f693d3e0f9cc8",
+    "targetHash": "4ebbb777184f1a0169dc8e10456d7033f40cace2edfed4bd97c126579ed75b85",
+    "baseBytes": 393115,
+    "targetBytes": 393095,
+    "ops": [
+     {
+      "find": "\t\tst.prep.saucePoints = quantizePoints(data.points)\n\t\tst.prep.sauceCov = cov; st.prep.grades.sauce = grade; st.prep.stage = \"cheese\"\n\t\ttoast(player, string.format(\"Sauce %d%% coverage (grade %d). Scatter the cheese.\", math.floor(cov * 100), math.floor(grade)))\n\telseif action == \"cheese\" and st.prep and st.prep.stage == \"cheese\" then\n\t\tif type(data.points) ~= \"table\" or #data.points < 10 then\n",
+      "replace": "\t\tst.prep.saucePoints = quantizePoints(data.points)\n\t\tst.prep.sauceCov = cov; st.prep.grades.sauce = grade; st.prep.stage = \"cheese\"\n\t\ttoast(player, string.format(\"Sauce %.1f%% coverage (grade %d). Scatter the cheese.\", cov * 100, math.floor(grade)))\n\telseif action == \"cheese\" and st.prep and st.prep.stage == \"cheese\" then\n\t\tif type(data.points) ~= \"table\" or #data.points < 10 then\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tst.prep.cheesePoints = quantizePoints(data.points)\n\t\tst.prep.cheeseCov = cov; st.prep.grades.cheese = grade; st.prep.stage = \"toppings\"\n\t\ttoast(player, string.format(\"Cheese %d%% coverage (grade %d). Place toppings per ticket.\", math.floor(cov * 100), math.floor(grade)))\n\telseif action == \"topping\" and st.prep and st.prep.stage == \"toppings\" then\n\t\tlocal t = tostring(data.type or \"\")\n",
+      "replace": "\t\tst.prep.cheesePoints = quantizePoints(data.points)\n\t\tst.prep.cheeseCov = cov; st.prep.grades.cheese = grade; st.prep.stage = \"toppings\"\n\t\ttoast(player, string.format(\"Cheese %.1f%% coverage (grade %d). Place toppings per ticket.\", cov * 100, math.floor(grade)))\n\telseif action == \"topping\" and st.prep and st.prep.stage == \"toppings\" then\n\t\tlocal t = tostring(data.type or \"\")\n",
       "count": 1
      }
     ]
@@ -365,29 +243,29 @@
   },
   "Trash": {
    "client": {
-    "baseHash": "f30d3b9dbda5efb6b0b4922ef723e4f48ea6944ad3fe2b3eab2df31faf51ec66",
-    "targetHash": "5733b71164de3a60bfcf2abd1f911bfed20f352ecc313e7861cee65f1be2353c",
-    "baseBytes": 157488,
-    "targetBytes": 158832,
+    "baseHash": "5733b71164de3a60bfcf2abd1f911bfed20f352ecc313e7861cee65f1be2353c",
+    "targetHash": "0da3b007a015d5fbbe8e3c4b7dac55889fb7140582b717f1456281358ff3dae6",
+    "baseBytes": 158832,
+    "targetBytes": 159120,
     "ops": [
      {
-      "find": "\tlocal atSite = s.location == \"site\" and s.job\n\tfinishBtn.Visible = atSite and true or false\n\tlocal coop = s.coop\n\tinviteBtn.Visible = (coop and coop.enabled and atSite) and true or false\n",
-      "replace": "\tlocal atSite = s.location == \"site\" and s.job\n\tfinishBtn.Visible = atSite and true or false\n\tif atSite and s.job then -- greyed until the finish gate is met (Leaf parity)\n\t\tlocal ready = (s.job.pct or 0) >= (s.job.finishMin or 75)\n\t\tfinishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 116, 152)\n\t\t\tor Color3.fromRGB(110, 118, 130)\n\t\tfinishBtn.Text = ready and \"FINISH JOB\"\n\t\t\tor string.format(\"FINISH JOB (%d%%+)\", s.job.finishMin or 75)\n\tend\n\tlocal coop = s.coop\n\tinviteBtn.Visible = (coop and coop.enabled and atSite) and true or false\n",
+      "find": "\t\t\t\tstatBar(cardF, \"Skill\", skl, 96, Color3.fromRGB(255, 170, 64))\n\t\t\t\tstatBar(cardF, \"Stamina\", stm, 120, Color3.fromRGB(96, 230, 140))\n\t\t\t\tlabel(cardF, string.format(\"Wage $%d/min   Earns ~$%d/min   Net +%d/min%s\",\n\t\t\t\t\twage, earn, net, role == def.best and \" (best role)\" or \"\"),\n\t\t\t\t\tUDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,\n\t\t\t\t\tColor3.fromRGB(210, 240, 220))\n",
+      "replace": "\t\t\t\tstatBar(cardF, \"Skill\", skl, 96, Color3.fromRGB(255, 170, 64))\n\t\t\t\tstatBar(cardF, \"Stamina\", stm, 120, Color3.fromRGB(96, 230, 140))\n\t\t\t\tlabel(cardF, string.format(\"Wage $%d  Earns ~$%d  Net +%d/min on route%s\",\n\t\t\t\t\twage, math.floor(earn * (role == def.best and 1.25 or 1) + 0.5), net, role == def.best and \" (best)\" or \"\"),\n\t\t\t\t\tUDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,\n\t\t\t\t\tColor3.fromRGB(210, 240, 220))\n",
       "count": 1
      },
      {
-      "find": "\t\tend\n\t\tjobCounts.Text = table.concat(lines, \"\\n\")\n\t\tlocal acc = string.format(\"Sorting accuracy: %.0f%% (%d/%d)%s\", j.accuracy, j.correct, j.attempts,\n\t\t\t(s.streak and s.streak >= 3) and (\"  |  streak \" .. s.streak) or \"\")\n\t\tif j.tier == \"big\" then\n",
-      "replace": "\t\tend\n\t\tjobCounts.Text = table.concat(lines, \"\\n\")\n\t\tlocal acc = string.format(\"Sorting accuracy: %.1f%% (%d/%d)%s\", j.accuracy, j.correct, j.attempts,\n\t\t\t(s.streak and s.streak >= 3) and (\"  |  streak \" .. s.streak) or \"\")\n\t\tif j.tier == \"big\" then\n",
+      "find": "\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
+      "replace": "\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then localToast(def.name .. \" is already on your crew - FIRE lets them go, ASSIGN changes role.\") return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
       "count": 1
      },
      {
-      "find": "\t\treturn state\n\tend\n\tlocal function fireWorker(action, id, role)\n\t\tpcall(function()\n",
-      "replace": "\t\treturn state\n\tend\n\tlocal fireArm = { id = nil, at = -9, window = 6 } -- UI13 parity: two-tap FIRE confirm\n\tlocal function fireWorker(action, id, role)\n\t\tpcall(function()\n",
+      "find": "\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n",
+      "replace": "\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then localToast(\"Hire \" .. def.name .. \" first - FIRE only works on crew.\") return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\t\tUDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),\n\t\t\t\t\thired and CFG.kind ~= \"logging\" and Color3.fromRGB(110, 118, 130)\n\t\t\t\t\t\tor Color3.fromRGB(46, 190, 96), 16)\n\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, \"FIRE\", UDim2.new(0, 104, 0, 44),\n\t\t\t\t\tUDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF, \"ASSIGN: \" .. role, UDim2.new(0, 232, 0, 44),\n\t\t\t\t\tUDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)\n\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n",
-      "replace": "\t\t\t\t\tUDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),\n\t\t\t\t\thired and CFG.kind ~= \"logging\" and Color3.fromRGB(110, 118, 130)\n\t\t\t\t\t\tor (not hired and (st.coins or 0) < cost and Color3.fromRGB(200, 130, 60))\n\t\t\t\t\t\tor Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet\n\t\t\t\thireBtn.Name = \"WorkBHire_\" .. def.id\n\t\t\t\thireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif hired and CFG.kind ~= \"logging\" then return end\n\t\t\t\t\tfireWorker(\"hire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireArmed = hired and fireArm.id == def.id\n\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, fireArmed and \"SURE?\" or \"FIRE\",\n\t\t\t\t\tUDim2.new(0, 104, 0, 44), UDim2.new(1, -178, 0, 46),\n\t\t\t\t\thired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tif not (fireArm.id == def.id\n\t\t\t\t\t\tand os.clock() - fireArm.at <= fireArm.window) then\n\t\t\t\t\t\tfireArm.id, fireArm.at = def.id, os.clock()\n\t\t\t\t\t\tfireBtn.Text = \"SURE?\" -- hire cost not refunded; tap again\n\t\t\t\t\t\tlocal armedId = def.id\n\t\t\t\t\t\ttask.delay(fireArm.window + 0.05, function()\n\t\t\t\t\t\t\tif fireArm.id == armedId\n\t\t\t\t\t\t\t\tand os.clock() - fireArm.at > fireArm.window then\n\t\t\t\t\t\t\t\tfireArm.id = nil\n\t\t\t\t\t\t\t\tif wpanel.Visible then refreshWorkers() end\n\t\t\t\t\t\t\tend\n\t\t\t\t\t\tend)\n\t\t\t\t\t\treturn\n\t\t\t\t\tend\n\t\t\t\t\tfireArm.id = nil\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF, \"ASSIGN: \" .. role, UDim2.new(0, 232, 0, 44),\n\t\t\t\t\tUDim2.new(1, -356, 0, 98),\n\t\t\t\t\thired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired\n\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n",
+      "find": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end\n\t\t\t\t\tlocal idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n",
+      "replace": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then localToast(\"Hire \" .. def.name .. \" first, then ASSIGN changes their role.\") return end\n\t\t\t\t\tlocal idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n",
       "count": 1
      }
     ]
@@ -395,49 +273,19 @@
   },
   "SoapTycoon": {
    "client": {
-    "baseHash": "4ef1e43c1b5e940cbce457152139e4295b06f5430da7d89fa7fd9593454050e4",
-    "targetHash": "37c651bd50c8a74d4b8356e3ce4b4b90147281620bd67f6cb587a40a2bd04962",
-    "baseBytes": 101021,
-    "targetBytes": 101821,
+    "baseHash": "37c651bd50c8a74d4b8356e3ce4b4b90147281620bd67f6cb587a40a2bd04962",
+    "targetHash": "00f2f30c426dff29792028e2d1d19a8729733e1120bb26922ac8c174a44589c5",
+    "baseBytes": 101821,
+    "targetBytes": 102268,
     "ops": [
      {
-      "find": "\t-- ===== panel / card / dialogue behaviour =====\n\tlocal curRow = nil\n\tlocal function showOnly(which) -- which: \"panel\" | \"card\" | \"dlg\" | nil\n\t\t-- one-modal: WORKERS/card/dialogue never stack over BUILD/\n",
-      "replace": "\t-- ===== panel / card / dialogue behaviour =====\n\tlocal curRow = nil\n\tlocal fireArmedKey, fireArmedUntil = nil, 0 -- FIRE two-tap SURE? (PW lesson)\n\tlocal function fireKey(row) return tostring(row.id or row.soapSlot or row.name) end\n\tlocal function fireArmed(row) return row.hired and fireArmedKey == fireKey(row) and os.clock() < fireArmedUntil end\n\tlocal function showOnly(which) -- which: \"panel\" | \"card\" | \"dlg\" | nil\n\t\t-- one-modal: WORKERS/card/dialogue never stack over BUILD/\n",
+      "find": "\t\t\tlocal ox = state.plotX or 0\n\t\t\tif state.stage == \"carry\" then return Vector3.new(ox, 4, 30) end\n\t\t\tlocal nxt = soapNext() -- trail to nearest unfinished: affordable buy pad\n\t\t\t-- only between batches: mid-batch the trail stays on the bench\n",
+      "replace": "\t\t\tlocal ox = state.plotX or 0\n\t\t\tif state.stage == \"carry\" then return Vector3.new(ox, 4, 30) end\n\t\t\t-- Crew D: storage full (auto/press filled it mid-batch) -\n\t\t\t-- CUT/PRESS refuse until sold, so trail aims at SELL, not bench\n\t\t\tif (state.cap or 0) > 0 and (state.bars or 0) >= state.cap then return Vector3.new(ox, 4, 30) end\n\t\t\tlocal nxt = soapNext() -- trail to nearest unfinished: affordable buy pad\n\t\t\t-- only between batches: mid-batch the trail stays on the bench\n",
       "count": 1
      },
      {
-      "find": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = row.action or \"TRACK\"\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n",
-      "replace": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = fireArmed(row) and \"SURE?\" or (row.action or \"TRACK\")\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\t-- Crew D slot truth: hires are sequential; FIRE is slot-specific\n",
-      "replace": "\t\t\treturn\n\t\tend\n\t\tif row.worker and row.hired and which ~= \"assign\" and not fireArmed(row) then\n\t\t\tfireArmedKey, fireArmedUntil = fireKey(row), os.clock() + 4\n\t\t\tofferBtn.Text = \"SURE?\"\n\t\t\tobjSub.Text = \"Fire \" .. row.name .. \"? Tap SURE? again to confirm.\"\n\t\t\treturn \"armed\"\n\t\tend\n\t\tif row.worker then\n\t\t\tfireArmedKey = nil\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\t-- Crew D slot truth: hires are sequential; FIRE is slot-specific\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n",
-      "replace": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = fireArmed(row) and \"SURE?\" or row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n",
-      "count": 1
-     },
-     {
-      "find": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "replace": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() if doAction(curRow) ~= \"armed\" then showOnly(nil) end end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t-- only between batches: mid-batch the trail stays on the bench\n\t\t\t-- step (MIX bowl / POUR mold / CUT board), never drags you off\n\t\t\tif state.stage == \"mix\" and nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then\n\t\t\t\tlocal pp = SOAP_PADS[nxt.id]\n\t\t\t\treturn Vector3.new(ox + pp[1], 4, pp[2])\n",
-      "replace": "\t\t\t-- only between batches: mid-batch the trail stays on the bench\n\t\t\t-- step (MIX bowl / POUR mold / CUT board), never drags you off\n\t\t\tif state.stage == \"mix\" and (state.mix or 0) == 0 and nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then -- between batches only: auto cash landing mid-mix must not yank trail/objective off the bench\n\t\t\t\tlocal pp = SOAP_PADS[nxt.id]\n\t\t\t\treturn Vector3.new(ox + pp[1], 4, pp[2])\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tlocal need = (state.owned and state.owned.table) and 2 or 4\n\t\t\tlocal nxt = soapNext()\n\t\t\tif nxt and state.stage == \"mix\" and (state.cash or 0) >= nxt.cost then\n\t\t\t\tlocal ahead = {}\n\t\t\t\tfor _, st in ipairs(STATIONS) do\n",
-      "replace": "\t\t\tlocal need = (state.owned and state.owned.table) and 2 or 4\n\t\t\tlocal nxt = soapNext()\n\t\t\tif nxt and state.stage == \"mix\" and (state.mix or 0) == 0 and (state.cash or 0) >= nxt.cost then\n\t\t\t\tlocal ahead = {}\n\t\t\t\tfor _, st in ipairs(STATIONS) do\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.0f%% clean \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.0f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n",
-      "replace": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.1f%% clean \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.1f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n",
+      "find": "\t\tif CFG.kind == \"soap\" then\n\t\t\tif not state then return 1, 4, CFG.objStart, \"Waiting for your plot\u2026\", 0.05 end\n\t\t\tlocal stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }\n\t\t\tlocal step = stageStep[state.stage] or 4\n",
+      "replace": "\t\tif CFG.kind == \"soap\" then\n\t\t\tif not state then return 1, 4, CFG.objStart, \"Waiting for your plot\u2026\", 0.05 end\n\t\t\tif (state.cap or 0) > 0 and (state.bars or 0) >= state.cap and state.stage ~= \"carry\" then\n\t\t\t\treturn 4, 4, \"Storage full - SELL your soap\", \"Follow the green arrows to SELL SOAP, then keep making bars\", 1\n\t\t\tend\n\t\t\tlocal stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }\n\t\t\tlocal step = stageStep[state.stage] or 4\n",
       "count": 1
      }
     ]
@@ -445,59 +293,34 @@
   },
   "Painting": {
    "client": {
-    "baseHash": "6763890682d485046242967818a0c0be78a8343960e1fbbb8e72a5b2da8a859e",
-    "targetHash": "0aee3204b7d678185a51575a287c224cc00708ff83840628a366d8e40dbb3bcc",
-    "baseBytes": 191746,
-    "targetBytes": 193841,
+    "baseHash": "0aee3204b7d678185a51575a287c224cc00708ff83840628a366d8e40dbb3bcc",
+    "targetHash": "d2d761d8bbabdaa737436b6f1a8c75b80403cbb54792599cf264a3c26e8016ea",
+    "baseBytes": 193841,
+    "targetBytes": 194048,
     "ops": [
      {
-      "find": "\t\tjobLabel.Text = state.job.name .. string.format(\"  %.1f%% / %d%%\", state.job.pct, state.job.finishPct)\n\t\tsetBar(pctFill, state.job.pct / 100)\n\t\tzoneLabel.Text = string.format(\"body %.0f%% (%s)   trim %.0f%% (%s)   mess %d%s\",\n\t\t\tstate.job.bodyPct, bn, state.job.trimPct, tn, state.job.mess,\n\t\t\tstate.job.taped and \"   TAPED\" or \"   not taped\")\n",
-      "replace": "\t\tjobLabel.Text = state.job.name .. string.format(\"  %.1f%% / %d%%\", state.job.pct, state.job.finishPct)\n\t\tsetBar(pctFill, state.job.pct / 100)\n\t\tzoneLabel.Text = string.format(\"body %.1f%% (%s)   trim %.1f%% (%s)   mess %d%s\",\n\t\t\tstate.job.bodyPct, bn, state.job.trimPct, tn, state.job.mess,\n\t\t\tstate.job.taped and \"   TAPED\" or \"   not taped\")\n",
+      "find": "\t\tlocal coins = state and tonumber(state.coins) or 0\n\t\treturn { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,\n\t\t\tworkerId = def.id, wage = def.wage, cost = def.cost, role = role,\n\t\t\tsub = (isHired and (\"HIRED  \\u{2022}  \" .. role .. \"  \\u{2022}  net +$\" .. (def.netBest or 0) .. \"/min best role\")\n\t\t\t\tor (\"Candidate  \\u{2022}  best: \" .. def.best .. \"  \\u{2022}  hire $\" .. fmtN(def.cost))),\n",
+      "replace": "\t\tlocal coins = state and tonumber(state.coins) or 0\n\t\treturn { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,\n\t\t\tworkerId = def.id, wage = def.wage, cost = def.cost, role = role, best = def.best,\n\t\t\tsub = (isHired and (\"HIRED  \\u{2022}  \" .. role .. \"  \\u{2022}  net +$\" .. (def.netBest or 0) .. \"/min best role\")\n\t\t\t\tor (\"Candidate  \\u{2022}  best: \" .. def.best .. \"  \\u{2022}  hire $\" .. fmtN(def.cost))),\n",
       "count": 1
      },
      {
-      "find": "\tend\n\tfinishBtn.Visible = state.job ~= nil\n\thubBtn.Visible = state.job ~= nil\n\tcoopUI.refresh() -- round 7 pill/panel/popup/button\n",
-      "replace": "\tend\n\tfinishBtn.Visible = state.job ~= nil\n\tif state.job then -- greyed until the finish gate is actually met\n\t\tlocal ready = (state.job.pct or 0) >= (state.job.finishPct or 90)\n\t\tfinishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 140, 72)\n\t\t\tor Color3.fromRGB(110, 118, 130)\n\t\tfinishBtn.Text = ready and \"FINISH\"\n\t\t\tor string.format(\"FINISH %d%%+\", state.job.finishPct or 90)\n\tend\n\thubBtn.Visible = state.job ~= nil\n\tcoopUI.refresh() -- round 7 pill/panel/popup/button\n",
+      "find": "\t\t\tmatchLabel = isHired and \"On your crew\" or \"Affordability\",\n\t\t\taction = isHired and \"FIRE\" or \"HIRE\", action2 = \"ASSIGN\",\n\t\t\tnote = isHired and (\"Earns net after wages every minute online. Best role: \" .. def.best .. \" (+25%). ASSIGN cycles roles.\")\n\t\t\t\tor (\"One-time hire $\" .. fmtN(def.cost) .. \", then net +$\" .. (def.netBest or 0) .. \"/min on \" .. def.best .. \" after wages. Saved to your crew.\") }\n\tend\n\tlocal function crewRows()\n",
+      "replace": "\t\t\tmatchLabel = isHired and \"On your crew\" or \"Affordability\",\n\t\t\taction = isHired and \"FIRE\" or \"HIRE\", action2 = \"ASSIGN\",\n\t\t\tnote = isHired and (\"Earns net after wages per minute while you are on a job (hub = idle). Best role: \" .. def.best .. \" (+25%). ASSIGN cycles roles.\")\n\t\t\t\tor (\"One-time hire $\" .. fmtN(def.cost) .. \", then net +$\" .. (def.netBest or 0) .. \"/min on \" .. def.best .. \" after wages, only while you are on a job. Saved to your crew.\") }\n\tend\n\tlocal function crewRows()\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\tsub = (j.tier == \"big\" and \"BIG\" or \"QUICK\") .. \"  \u2022  $\" .. fmtN(pay) ..\n\t\t\t\t\t\"  \u2022  ~\" .. est .. \" min  \u2022  Lv \" .. lvl .. (locked and \"  (locked)\" or \"\") ..\n\t\t\t\t\t(j.savedPct and string.format(\"  \u2022  SAVED %.0f%%\", j.savedPct) or \"\"),\n\t\t\t\tstars = clamp(1 + math.floor(lvl / 2) + (j.tier == \"big\" and 1 or 0), 1, 5),\n\t\t\t\tbars = { { \"Pay\", clamp(pay / 4000, 0.08, 1) },\n",
-      "replace": "\t\t\t\tsub = (j.tier == \"big\" and \"BIG\" or \"QUICK\") .. \"  \u2022  $\" .. fmtN(pay) ..\n\t\t\t\t\t\"  \u2022  ~\" .. est .. \" min  \u2022  Lv \" .. lvl .. (locked and \"  (locked)\" or \"\") ..\n\t\t\t\t\t(j.savedPct and string.format(\"  \u2022  SAVED %.1f%%\", j.savedPct) or \"\"),\n\t\t\t\tstars = clamp(1 + math.floor(lvl / 2) + (j.tier == \"big\" and 1 or 0), 1, 5),\n\t\t\t\tbars = { { \"Pay\", clamp(pay / 4000, 0.08, 1) },\n",
+      "find": "\t\t\tlocal ev = workerRemote()\n\t\t\tif ev then ev:FireServer(\"assign\", row.workerId, newRole) end\n\t\t\tobjSub.Text = row.name .. \" \\u{2192} \" .. newRole .. \" (best role earns +25%)\"\n\t\t\treturn\n\t\tend\n",
+      "replace": "\t\t\tlocal ev = workerRemote()\n\t\t\tif ev then ev:FireServer(\"assign\", row.workerId, newRole) end\n\t\t\tobjSub.Text = row.name .. \" \\u{2192} \" .. newRole .. (newRole == row.best and \" (best role, +25%)\" or (\" (best is \" .. tostring(row.best) .. \", +25%)\"))\n\t\t\treturn\n\t\tend\n",
       "count": 1
      },
      {
-      "find": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
-      "replace": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\t-- UI13 parity (PW proof game): FIRE is one tap next to ASSIGN and\n\t-- forfeits the hire cost -- two-tap SURE? confirm, 6s window,\n\t-- armed label on card + list row, visibly expires (rebuild).\n\tlocal fireArm = { id = nil, at = -9, window = 6 }\n\tlocal function fireArmedFor(row)\n\t\treturn row and row.worker and row.hired\n\t\t\tand fireArm.id == (row.workerId or row.id)\n\t\t\tand os.clock() - fireArm.at <= fireArm.window\n\tend\n\tlocal function armFire(row)\n\t\tfireArm.id, fireArm.at = (row.workerId or row.id), os.clock()\n\t\tobjSub.Text = \"Fire \" .. row.name .. \"? Hire cost is not refunded. Tap SURE? to confirm.\"\n\t\tif card.Visible and curRow\n\t\t\tand (curRow.workerId or curRow.id) == fireArm.id then\n\t\t\tofferBtn.Text = \"SURE?\"\n\t\tend\n\t\tlocal armedId = fireArm.id\n\t\ttask.delay(fireArm.window + 0.05, function()\n\t\t\tif fireArm.id ~= armedId\n\t\t\t\tor os.clock() - fireArm.at <= fireArm.window then return end\n\t\t\tfireArm.id = nil\n\t\t\tif card.Visible and curRow\n\t\t\t\tand (curRow.workerId or curRow.id) == armedId then\n\t\t\t\tofferBtn.Text = curRow.action or \"FIRE\"\n\t\t\tend\n\t\t\tif panel.Visible and fireArm.rebuild then fireArm.rebuild() end\n\t\tend)\n\t\treturn true -- armed only: caller keeps the card open\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
+      "find": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 follow the green arrows\"\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
+      "replace": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 tap TAKE A JOB to start it (arrows guide you on site)\"\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
       "count": 1
      },
      {
-      "find": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = row.action or \"TRACK\"\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tshowOnly(\"card\")\n\tend\n",
-      "replace": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = fireArmedFor(row) and \"SURE?\" or (row.action or \"TRACK\")\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tassignBtn.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246) -- greyed until hired (PW parity)\n\t\tshowOnly(\"card\")\n\tend\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tend\n\t\tif row.worker then\n\t\t\tlocal ev = workerRemote()\n\t\t\tif not ev then objSub.Text = \"Crew panel is still connecting - try again in a sec.\"; return end\n",
-      "replace": "\t\tend\n\t\tif row.worker then\n\t\t\tif row.hired and not fireArmedFor(row) then return armFire(row) end\n\t\t\tfireArm.id = nil\n\t\t\tlocal ev = workerRemote()\n\t\t\tif not ev then objSub.Text = \"Crew panel is still connecting - try again in a sec.\"; return end\n",
-      "count": 1
-     },
-     {
-      "find": "\tend\n\trebuildList = function()\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
-      "replace": "\tend\n\trebuildList = function()\n\t\tfireArm.rebuild = rebuildList -- FIRE arm expiry refresh\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\tend\n\t\tend\n",
-      "replace": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = fireArmedFor(row) and \"SURE?\" or row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\t\tslot.act2.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)\n\t\t\tend\n\t\tend\n",
-      "count": 1
-     },
-     {
-      "find": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "replace": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() if not doAction(curRow) then showOnly(nil) end end) -- armed FIRE keeps card open\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.0f%% painted \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.0f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\t-- starter-buy step first, matching the HUD objective line\n",
-      "replace": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.1f%% painted \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.1f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\t-- starter-buy step first, matching the HUD objective line\n",
+      "find": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n\tend\n\n",
+      "replace": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName .. \" \u2014 TAKE A JOB to start\") or CFG.objSub, 0.08\n\tend\n\n",
       "count": 1
      }
     ]
@@ -505,39 +328,57 @@
   },
   "Snow": {
    "client": {
-    "baseHash": "2fded3600f215f0cd86a5f8c362e93590518e0194959237b151e17e3475e4ac9",
-    "targetHash": "4f9114b877b6403440109baf8b9268f2de8453e0d766ee2bf83c264490b0aa0c",
-    "baseBytes": 219996,
-    "targetBytes": 222167,
+    "baseHash": "4f9114b877b6403440109baf8b9268f2de8453e0d766ee2bf83c264490b0aa0c",
+    "targetHash": "16ee178ed8c52cb6ec968aeb2ec098f6a5c567e0f6156cfc8398bdb878345128",
+    "baseBytes": 222167,
+    "targetBytes": 222482,
     "ops": [
      {
-      "find": "\tloadCard.Visible = onSite -- WorkerC: meter only where scooping happens\n\tfinishBtn.Visible = onSite\n\tleaveBtn.Visible = onSite\n\tif onSite then\n",
-      "replace": "\tloadCard.Visible = onSite -- WorkerC: meter only where scooping happens\n\tfinishBtn.Visible = onSite\n\tif onSite and state.job then -- greyed until the finish gate is met (Leaf parity)\n\t\tlocal ready = (state.job.pct or 0) >= (state.job.finishPct or 75)\n\t\tfinishBtn.BackgroundColor3 = ready and Color3.fromRGB(34, 110, 70)\n\t\t\tor Color3.fromRGB(110, 118, 130)\n\t\tfinishBtn.Text = ready and \"FINISH JOB\"\n\t\t\tor string.format(\"FINISH JOB (%d%%+)\", state.job.finishPct or 75)\n\tend\n\tleaveBtn.Visible = onSite\n\tif onSite then\n",
+      "find": "\telseif (state.jobsDone or 0) == 0 and not state.seenIntro then\n\t\tobjectiveLabel.Text = \"START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade\"\n\telseif (state.coins or 0) >= 60 then -- crewB starter shovel price\n\t\tobjectiveLabel.Text = \"You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one\"\n\telse\n",
+      "replace": "\telseif (state.jobsDone or 0) == 0 and not state.seenIntro then\n\t\tobjectiveLabel.Text = \"START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade\"\n\telseif (function() -- honest afford check: cheapest next price, not a fixed 60\n\t\t\tlocal best = nil\n\t\t\tfor _, price in pairs(state.prices or {}) do\n\t\t\t\tlocal n = tonumber(price)\n\t\t\t\tif n and (not best or n < best) then best = n end\n\t\t\tend\n\t\t\treturn best ~= nil and (state.coins or 0) >= best\n\t\tend)() then\n\t\tobjectiveLabel.Text = \"You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one\"\n\telse\n",
       "count": 1
      },
      {
-      "find": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
-      "replace": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\t-- UI13 parity (PW proof game): FIRE is one tap next to ASSIGN and\n\t-- forfeits the hire cost -- two-tap SURE? confirm, 6s window,\n\t-- armed label on card + list row, visibly expires (rebuild).\n\tlocal fireArm = { id = nil, at = -9, window = 6 }\n\tlocal function fireArmedFor(row)\n\t\treturn row and row.worker and row.hired\n\t\t\tand fireArm.id == (row.workerId or row.id)\n\t\t\tand os.clock() - fireArm.at <= fireArm.window\n\tend\n\tlocal function armFire(row)\n\t\tfireArm.id, fireArm.at = (row.workerId or row.id), os.clock()\n\t\tobjSub.Text = \"Fire \" .. row.name .. \"? Hire cost is not refunded. Tap SURE? to confirm.\"\n\t\tif card.Visible and curRow\n\t\t\tand (curRow.workerId or curRow.id) == fireArm.id then\n\t\t\tofferBtn.Text = \"SURE?\"\n\t\tend\n\t\tlocal armedId = fireArm.id\n\t\ttask.delay(fireArm.window + 0.05, function()\n\t\t\tif fireArm.id ~= armedId\n\t\t\t\tor os.clock() - fireArm.at <= fireArm.window then return end\n\t\t\tfireArm.id = nil\n\t\t\tif card.Visible and curRow\n\t\t\t\tand (curRow.workerId or curRow.id) == armedId then\n\t\t\t\tofferBtn.Text = curRow.action or \"FIRE\"\n\t\t\tend\n\t\t\tif panel.Visible and fireArm.rebuild then fireArm.rebuild() end\n\t\tend)\n\t\treturn true -- armed only: caller keeps the card open\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
+      "find": "\t\tlocal parts = {}\n\t\tfor _, z in ipairs(state.job.zones or {}) do\n\t\t\tparts[#parts + 1] = string.format(\"%s %.0f%%\", z.name, z.pct)\n\t\tend\n\t\tzonesLabel.Text = table.concat(parts, \"   \")\n",
+      "replace": "\t\tlocal parts = {}\n\t\tfor _, z in ipairs(state.job.zones or {}) do\n\t\t\tparts[#parts + 1] = string.format(\"%s %.1f%%\", z.name, z.pct)\n\t\tend\n\t\tzonesLabel.Text = table.concat(parts, \"   \")\n",
       "count": 1
      },
      {
-      "find": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = row.action or \"TRACK\"\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tshowOnly(\"card\")\n\tend\n\tlocal function doAction(row, which)\n\t\tif not row then return end\n\t\tif row.worker and which == \"assign\" then\n\t\t\tif R.WorkerAction then R.WorkerAction:FireServer(\"assign\", row.id) end\n\t\t\tobjSub.Text = row.hired and (row.name .. \" role cycling - server confirms\")\n\t\t\t\tor (\"Hire \" .. row.name .. \" first, then ASSIGN\")\n\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
-      "replace": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = fireArmedFor(row) and \"SURE?\" or (row.action or \"TRACK\")\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tassignBtn.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246) -- greyed until hired (PW parity)\n\t\tshowOnly(\"card\")\n\tend\n\tlocal function doAction(row, which)\n\t\tif not row then return end\n\t\tif row.worker and which == \"assign\" then\n\t\t\tif row.hired and R.WorkerAction then R.WorkerAction:FireServer(\"assign\", row.id) end -- was firing assign for candidates\n\t\t\tobjSub.Text = row.hired and (row.name .. \" role cycling - server confirms\")\n\t\t\t\tor (\"Hire \" .. row.name .. \" first, then ASSIGN\")\n\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif row.hired and not fireArmedFor(row) then return armFire(row) end\n\t\t\tfireArm.id = nil\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
+      "find": "\t\tnpcSeed = 23,\n\t\troles = {\"Shoveler\", \"Salter\", \"Blower\", \"Plow Hand\"},\n\t\tobjStart = \"Take a job to start\",\n\t\tobjSub = \"QUICK driveways first \u2014 follow the green arrows\",\n\t\tobjWork = \"Clear\",\n\t\tcareerName = \"Snow career\",\n",
+      "replace": "\t\tnpcSeed = 23,\n\t\troles = {\"Shoveler\", \"Salter\", \"Blower\", \"Plow Hand\"},\n\t\tobjStart = \"Tap TAKE A JOB to start\",\n\t\tobjSub = \"QUICK driveways first \u2014 TAKE A JOB, arrows guide you on site\",\n\t\tobjWork = \"Clear\",\n\t\tcareerName = \"Snow career\",\n",
       "count": 1
      },
      {
-      "find": "\tend\n\trebuildList = function()\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
-      "replace": "\tend\n\trebuildList = function()\n\t\tfireArm.rebuild = rebuildList -- FIRE arm expiry refresh\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
+      "find": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 follow the green arrows\"\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
+      "replace": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 tap TAKE A JOB to start it (arrows guide you on site)\"\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\tend\n\t\tend\n",
-      "replace": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = fireArmedFor(row) and \"SURE?\" or row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\t\tslot.act2.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)\n\t\t\tend\n\t\tend\n",
+      "find": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n\tend\n\n",
+      "replace": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName .. \" \u2014 TAKE A JOB to start\") or CFG.objSub, 0.08\n\tend\n\n",
+      "count": 1
+     }
+    ]
+   },
+   "server": {
+    "baseHash": "f282a834d73e631b8d41cb9f57d4a7db42bb8dcc1c5c0e6ffbc0b589366b2ca9",
+    "targetHash": "ed8c38cb4f75bf9402f99f254f7629608dbaa883e2a01c4f03e453e4f146b925",
+    "baseBytes": 402206,
+    "targetBytes": 402246,
+    "ops": [
+     {
+      "find": "\tapplyWalkSpeed(player)\n\tgiveTool(player)\n\ttoast(player, string.format(\"Job done: %.0f%% clear. Paid %d coins%s%s%s%s%s.\",\n\t\tpct, ownerShare,\n\t\ttip > 0 and (\" (tip \" .. tip .. \")\") or \"\",\n",
+      "replace": "\tapplyWalkSpeed(player)\n\tgiveTool(player)\n\ttoast(player, string.format(\"Job done: %.1f%% clear. Paid %d coins%s%s%s%s%s.\",\n\t\tpct, ownerShare,\n\t\ttip > 0 and (\" (tip \" .. tip .. \")\") or \"\",\n",
       "count": 1
      },
      {
-      "find": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "replace": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() if not doAction(curRow) then showOnly(nil) end end) -- armed FIRE keeps card open\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
+      "find": "\t\t\tapplyWalkSpeed(member)\n\t\t\tgiveTool(member)\n\t\t\ttoast(member, string.format(\"Co-op job done: %.0f%% clear. Your equal share: %d coins.\", pct, share))\n\t\t\tsaveData(member, false)\n\t\t\tsendState(member)\n",
+      "replace": "\t\t\tapplyWalkSpeed(member)\n\t\t\tgiveTool(member)\n\t\t\ttoast(member, string.format(\"Co-op job done: %.1f%% clear. Your equal share: %d coins.\", pct, share))\n\t\t\tsaveData(member, false)\n\t\t\tsendState(member)\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tend\n\t\t\td.crew[#d.crew + 1] = { id = id, role = def.role }\n\t\t\ttoast(player, string.format(\"Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear snow, paid at finish.\",\n\t\t\t\tdef.name, def.role, def.wage, def.wage * 6))\n\t\telseif action == \"fire\" then\n",
+      "replace": "\t\t\tend\n\t\t\td.crew[#d.crew + 1] = { id = id, role = def.role }\n\t\t\ttoast(player, string.format(\"Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear snow, paid at finish (crew total capped at 35%% of your pay).\",\n\t\t\t\tdef.name, def.role, def.wage, def.wage * 6))\n\t\telseif action == \"fire\" then\n",
       "count": 1
      }
     ]
@@ -545,34 +386,62 @@
   },
   "Leaf": {
    "client": {
-    "baseHash": "6e89205f358aab31e5cc609a647b20d98d076fa95abdb0a3e45b52e6e0f18c29",
-    "targetHash": "916cf16009f0f7b89024248d95d53e4ec683891882eabbf7f072e91ff9bb68ee",
-    "baseBytes": 266255,
-    "targetBytes": 268089,
+    "baseHash": "916cf16009f0f7b89024248d95d53e4ec683891882eabbf7f072e91ff9bb68ee",
+    "targetHash": "f60735ff0af16e6e98415343e36b9970a0f35c16eaff8a06f89085881c23fabd",
+    "baseBytes": 268089,
+    "targetBytes": 268419,
     "ops": [
      {
-      "find": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
-      "replace": "\t\tdlg.Visible = which == \"dlg\"\n\tend\n\t-- UI13 parity (PW proof game): FIRE is one tap next to ASSIGN and\n\t-- forfeits the hire cost -- two-tap SURE? confirm, 6s window,\n\t-- armed label on card + list row, visibly expires (rebuild).\n\tlocal fireArm = { id = nil, at = -9, window = 6 }\n\tlocal function fireArmedFor(row)\n\t\treturn row and row.worker and row.hired\n\t\t\tand fireArm.id == (row.workerId or row.id)\n\t\t\tand os.clock() - fireArm.at <= fireArm.window\n\tend\n\tlocal function armFire(row)\n\t\tfireArm.id, fireArm.at = (row.workerId or row.id), os.clock()\n\t\tobjSub.Text = \"Fire \" .. row.name .. \"? Hire cost is not refunded. Tap SURE? to confirm.\"; objFeedbackUntil = os.clock() + 3\n\t\tif card.Visible and curRow\n\t\t\tand (curRow.workerId or curRow.id) == fireArm.id then\n\t\t\tofferBtn.Text = \"SURE?\"\n\t\tend\n\t\tlocal armedId = fireArm.id\n\t\ttask.delay(fireArm.window + 0.05, function()\n\t\t\tif fireArm.id ~= armedId\n\t\t\t\tor os.clock() - fireArm.at <= fireArm.window then return end\n\t\t\tfireArm.id = nil\n\t\t\tif card.Visible and curRow\n\t\t\t\tand (curRow.workerId or curRow.id) == armedId then\n\t\t\t\tofferBtn.Text = curRow.action or \"FIRE\"\n\t\t\tend\n\t\t\tif panel.Visible and fireArm.rebuild then fireArm.rebuild() end\n\t\tend)\n\t\treturn true -- armed only: caller keeps the card open\n\tend\n\tlocal function openCard(row)\n\t\tcurRow = row\n",
+      "find": "\t\t\trow.fill.BackgroundColor3 = zpct >= 95 and COL.green\n\t\t\t\tor (zpct >= 50 and COL.cyan or COL.amber)\n\t\t\trow.pct.Text = zpct >= 95 and \"\u2713 DONE\" or (math.floor(zpct + 0.5) .. \"%\")\n\t\t\trow.pct.TextColor3 = zpct >= 95 and COL.green or COL.muted\n\t\t\t-- Brief flash the moment a zone crosses 95% (server Toast\n",
+      "replace": "\t\t\trow.fill.BackgroundColor3 = zpct >= 95 and COL.green\n\t\t\t\tor (zpct >= 50 and COL.cyan or COL.amber)\n\t\t\trow.pct.Text = zpct >= 95 and \"\u2713 DONE\" or string.format(\"%.1f%%\", zpct)\n\t\t\trow.pct.TextColor3 = zpct >= 95 and COL.green or COL.muted\n\t\t\t-- Brief flash the moment a zone crosses 95% (server Toast\n",
       "count": 1
      },
      {
-      "find": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = row.action or \"TRACK\"\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tshowOnly(\"card\")\n\tend\n\tlocal function doAction(row, which)\n\t\tif not row then return end\n\t\tif row.worker and which == \"assign\" then\n\t\t\tif remotes.WorkerAction then remotes.WorkerAction:FireServer(\"assign\", row.id) end\n\t\t\tobjSub.Text = row.hired and (row.name .. \" role cycling - server confirms\")\n\t\t\t\tor (\"Hire \" .. row.name .. \" first, then ASSIGN\")\n\t\t\tobjFeedbackUntil = os.clock() + 3\n\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
-      "replace": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = fireArmedFor(row) and \"SURE?\" or (row.action or \"TRACK\")\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n\t\tassignBtn.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246) -- greyed until hired (PW parity)\n\t\tshowOnly(\"card\")\n\tend\n\tlocal function doAction(row, which)\n\t\tif not row then return end\n\t\tif row.worker and which == \"assign\" then\n\t\t\tif row.hired and remotes.WorkerAction then remotes.WorkerAction:FireServer(\"assign\", row.id) end -- was firing assign for candidates\n\t\t\tobjSub.Text = row.hired and (row.name .. \" role cycling - server confirms\")\n\t\t\t\tor (\"Hire \" .. row.name .. \" first, then ASSIGN\")\n\t\t\tobjFeedbackUntil = os.clock() + 3\n\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif row.hired and not fireArmedFor(row) then return armFire(row) end\n\t\t\tfireArm.id = nil\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
+      "find": "\telseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then\n\t\tobjective.Text = \"START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus\"\n\telseif not job and (state.coins or 0) >= 300 then\n\t\tobjective.Text = \"At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site\"\n\telseif not job then\n",
+      "replace": "\telseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then\n\t\tobjective.Text = \"START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus\"\n\telseif not job and (function() -- honest afford check: cheapest next price, not a fixed 300\n\t\t\tlocal best = nil\n\t\t\tfor _, price in pairs(state.prices or {}) do\n\t\t\t\tlocal n = tonumber(price)\n\t\t\t\tif n and (not best or n < best) then best = n end\n\t\t\tend\n\t\t\treturn best ~= nil and (state.coins or 0) >= best\n\t\tend)() then\n\t\tobjective.Text = \"At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site\"\n\telseif not job then\n",
       "count": 1
      },
      {
-      "find": "\tend\n\trebuildList = function()\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
-      "replace": "\tend\n\trebuildList = function()\n\t\tfireArm.rebuild = rebuildList -- FIRE arm expiry refresh\n\t\tlocal q = string.lower(search.Text or \"\")\n\t\tlocal rows = rowsFor(curTab)\n",
+      "find": "\telseif (tonumber(job.pct) or 0) >= 85 and worstZone then\n\t\tobjective.Text = \"Last spots glow -- weakest: \"\n\t\t\t.. worstZone .. \" \" .. math.floor(worstPct + 0.5) .. \"%\"\n\telseif (tonumber(job.pct) or 0) >= finishPctOf(job) then\n\t\tobjective.Text = \"Cleared enough to finish -- bag piles first, or keep herding\"\n",
+      "replace": "\telseif (tonumber(job.pct) or 0) >= 85 and worstZone then\n\t\tobjective.Text = \"Last spots glow -- weakest: \"\n\t\t\t.. worstZone .. \" \" .. string.format(\"%.1f%%\", worstPct)\n\telseif (tonumber(job.pct) or 0) >= finishPctOf(job) then\n\t\tobjective.Text = \"Cleared enough to finish -- bag piles first, or keep herding\"\n",
       "count": 1
      },
      {
-      "find": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\tend\n\t\tend\n",
-      "replace": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = fireArmedFor(row) and \"SURE?\" or row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n\t\t\t\tslot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)\n\t\t\t\tslot.act2.Visible = row.action2 ~= nil\n\t\t\t\tslot.act2.BackgroundColor3 = (row.worker and not row.hired)\n\t\t\t\t\tand Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)\n\t\t\tend\n\t\tend\n",
+      "find": "\t\tnpcSeed = 31,\n\t\troles = {\"Blower\", \"Raker\", \"Bagger\", \"Mulcher\"},\n\t\tobjStart = \"Take a job to start\",\n\t\tobjSub = \"QUICK yards first \u2014 TAKE A JOB (top-right)\",\n\t\tobjWork = \"Clear\",\n",
+      "replace": "\t\tnpcSeed = 31,\n\t\troles = {\"Blower\", \"Raker\", \"Bagger\", \"Mulcher\"},\n\t\tobjStart = \"Tap TAKE A JOB to start\",\n\t\tobjSub = \"QUICK yards first \u2014 TAKE A JOB (top-right)\",\n\t\tobjWork = \"Clear\",\n",
       "count": 1
      },
      {
-      "find": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "replace": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() if not doAction(curRow) then showOnly(nil) end end) -- armed FIRE keeps card open\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
+      "find": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 follow the green arrows\"; objFeedbackUntil = os.clock() + 3\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
+      "replace": "\t\tend\n\t\ttrackedName = row.name\n\t\tobjSub.Text = \"Tracking: \" .. row.name .. \" \u2014 tap TAKE A JOB to start it (arrows guide you on site)\"; objFeedbackUntil = os.clock() + 3\n\tend\n\t-- row pool: buttons are created ONCE and reused (rebuilds never\n",
+      "count": 1
+     },
+     {
+      "find": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n\tend\n\n",
+      "replace": "\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName .. \" \u2014 TAKE A JOB to start\") or CFG.objSub, 0.08\n\tend\n\n",
+      "count": 1
+     }
+    ]
+   },
+   "server": {
+    "baseHash": "790392c86a253f09b3e161269f9f44b84c606245f46b130f9cfa3d81fe93f8af",
+    "targetHash": "5b4be8992c30b1ffc5d005d1d2f00696ef9ddff43bd5e6b29fd2c80bc66ca0f2",
+    "baseBytes": 591699,
+    "targetBytes": 591689,
+    "ops": [
+     {
+      "find": "\tend\n\tif firstBonus > 0 then\n\t\ttipNote ..= \" First-job bonus +150 - enough for a tank upgrade at the SHOP!\"\n\tend\n\tif (job.bagBonus or 0) > 0 then\n",
+      "replace": "\tend\n\tif firstBonus > 0 then\n\t\ttipNote ..= \" First-job bonus +150 toward your next SHOP upgrade!\"\n\tend\n\tif (job.bagBonus or 0) > 0 then\n",
+      "count": 1
+     },
+     {
+      "find": "\t\ttoast(player, string.format(\"100%% cleared and bagged! %s complete: +%d coins%s Back at the hub.\", job.name, pay, tipNote))\n\telse\n\t\ttoast(player, string.format(\"%s finished at %.0f%%: +%d coins%s Back at the hub.\", job.name, pct, pay, tipNote))\n\tend\n\tfor _, member in ipairs(members) do\n",
+      "replace": "\t\ttoast(player, string.format(\"100%% cleared and bagged! %s complete: +%d coins%s Back at the hub.\", job.name, pay, tipNote))\n\telse\n\t\ttoast(player, string.format(\"%s finished at %.1f%%: +%d coins%s Back at the hub.\", job.name, pct, pay, tipNote))\n\tend\n\tfor _, member in ipairs(members) do\n",
+      "count": 1
+     },
+     {
+      "find": "\t\t\tR.LeafClear:FireClient(member)\n\t\t\tteleportPlayer(member, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop\n\t\t\ttoast(member, string.format(\"Co-op job done at %.0f%%. Your equal share: %d coins.\", pct, share))\n\t\t\tsaveData(member, false)\n\t\tend\n",
+      "replace": "\t\t\tR.LeafClear:FireClient(member)\n\t\t\tteleportPlayer(member, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop\n\t\t\ttoast(member, string.format(\"Co-op job done at %.1f%%. Your equal share: %d coins.\", pct, share))\n\t\t\tsaveData(member, false)\n\t\tend\n",
       "count": 1
      }
     ]
@@ -580,74 +449,14 @@
   },
   "Car": {
    "client": {
-    "baseHash": "7f3a01e17114cf25cf33200d6fdaa42e84d6a3aaf10e5bfa0125831b0462e9e2",
-    "targetHash": "ee7f5c38a0d8f75a1786c23d6e12245411fba1ede2e4bdcb9e2e90b1c3fc268b",
-    "baseBytes": 188476,
-    "targetBytes": 189560,
+    "baseHash": "ee7f5c38a0d8f75a1786c23d6e12245411fba1ede2e4bdcb9e2e90b1c3fc268b",
+    "targetHash": "e7700ecdfa4886ccc36f2f7b6bb6be5c938fc5359862d96d02281f351ef44c24",
+    "baseBytes": 189560,
+    "targetBytes": 189976,
     "ops": [
      {
-      "find": "\t\t\t\tlocal sub = string.format(\"%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s\",\n\t\t\t\t\tj.site, j.cars, j.cars == 1 and \"\" or \"s\", j.estMinutes, j.pay, j.finishPct,\n\t\t\t\t\tj.savedPct and string.format(\" - SAVED %.0f%%\", j.savedPct) or \"\",\n\t\t\t\t\tlocked and (\" - LEVEL \" .. j.level) or \"\")\n\t\t\t\tlabel(row, sub, UDim2.fromOffset(420, 26), UDim2.fromOffset(12, 38), 13,\n",
-      "replace": "\t\t\t\tlocal sub = string.format(\"%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s\",\n\t\t\t\t\tj.site, j.cars, j.cars == 1 and \"\" or \"s\", j.estMinutes, j.pay, j.finishPct,\n\t\t\t\t\tj.savedPct and string.format(\" - SAVED %.1f%%\", j.savedPct) or \"\",\n\t\t\t\t\tlocked and (\" - LEVEL \" .. j.level) or \"\")\n\t\t\t\tlabel(row, sub, UDim2.fromOffset(420, 26), UDim2.fromOffset(12, 38), 13,\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tif z then\n\t\t\t\trow.name.Text = z.name\n\t\t\t\trow.pct.Text = z.pct >= 95 and \"DONE\" or string.format(\"%.0f%%\", z.pct)\n\t\t\t\tsetBar(row.fill, z.pct / 100)\n\t\t\t\trow.name.Visible = true; row.pct.Visible = true\n",
-      "replace": "\t\t\tif z then\n\t\t\t\trow.name.Text = z.name\n\t\t\t\trow.pct.Text = z.pct >= 95 and \"DONE\" or string.format(\"%.1f%%\", z.pct)\n\t\t\t\tsetBar(row.fill, z.pct / 100)\n\t\t\t\trow.name.Visible = true; row.pct.Visible = true\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tend\n\t\tfinishBtn.Text = job.pct >= job.finishPct and \"FINISH JOB - GET PAID\"\n\t\t\tor string.format(\"FINISH AT %d%% (now %.0f%%)\", job.finishPct, job.pct)\n\t\tfinishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)\n\t\tif coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then\n",
-      "replace": "\t\tend\n\t\tfinishBtn.Text = job.pct >= job.finishPct and \"FINISH JOB - GET PAID\"\n\t\t\tor string.format(\"FINISH AT %d%% (now %.1f%%)\", job.finishPct, job.pct)\n\t\tfinishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)\n\t\tif coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then\n",
-      "count": 1
-     },
-     {
-      "find": "\t\trefreshToolBar()\n\t\tif lastPctSeen and math.floor(job.pct) > math.floor(lastPctSeen) and job.pct < 100 then\n\t\t\tshowPopup(string.format(\"%d%%\", math.floor(job.pct)))\n\t\tend\n\t\tlastPctSeen = job.pct\n",
-      "replace": "\t\trefreshToolBar()\n\t\tif lastPctSeen and math.floor(job.pct) > math.floor(lastPctSeen) and job.pct < 100 then\n\t\t\tshowPopup(string.format(\"%.1f%%\", job.pct))\n\t\tend\n\t\tlastPctSeen = job.pct\n",
-      "count": 1
-     },
-     {
-      "find": "\tif state.lastFinish and state.lastFinish ~= lastFinishSeen then\n\t\tlastFinishSeen = state.lastFinish\n\t\tcompleteLabel.Text = string.format(\"%s\\n%.0f%% - +%s coins%s\",\n\t\t\tstate.lastFinish.name, state.lastFinish.pct, fmt(state.lastFinish.pay),\n\t\t\tstate.lastFinish.goal and (\"\\nGOAL: \" .. state.lastFinish.goal) or \"\")\n",
-      "replace": "\tif state.lastFinish and state.lastFinish ~= lastFinishSeen then\n\t\tlastFinishSeen = state.lastFinish\n\t\tcompleteLabel.Text = string.format(\"%s\\n%.1f%% - +%s coins%s\",\n\t\t\tstate.lastFinish.name, state.lastFinish.pct, fmt(state.lastFinish.pay),\n\t\t\tstate.lastFinish.goal and (\"\\nGOAL: \" .. state.lastFinish.goal) or \"\")\n",
-      "count": 1
-     },
-     {
-      "find": "\tupdateRemainingMarkers(job)\nend\nconnect(finishBtn, \"MouseButton1Click\", function() playSound(\"ui_click\"); fire(\"FinishJob\") end)\nlocal leaveCooldown = 0\nlocal function requestLeave()\n",
-      "replace": "\tupdateRemainingMarkers(job)\nend\nconnect(finishBtn, \"MouseButton1Click\", function()\n\tplaySound(\"ui_click\")\n\tlocal job = state and state.job\n\tif not job then return end\n\tif state.coop and state.coop.enabled and not state.coop.isOwner and (state.coop.crew or 0) > 1 then\n\t\tshowToast(\"Crew lead finishes the job - keep detailing!\"); return\n\tend\n\tif job.pct < job.finishPct then -- greyed button must not fire into a server refusal\n\t\tshowToast(string.format(\"Finish at %d%% - you are at %.1f%%. Keep detailing!\", job.finishPct, job.pct)); return\n\tend\n\tfire(\"FinishJob\")\nend)\nlocal leaveCooldown = 0\nlocal function requestLeave()\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\tsub = (j.tier == \"big\" and \"BIG\" or \"QUICK\") .. \"  \u2022  $\" .. fmtN(pay) ..\n\t\t\t\t\t\"  \u2022  ~\" .. est .. \" min  \u2022  Lv \" .. lvl .. (locked and \"  (locked)\" or \"\") ..\n\t\t\t\t\t(j.savedPct and string.format(\"  \u2022  SAVED %.0f%%\", j.savedPct) or \"\"),\n\t\t\t\tstars = clamp(1 + math.floor(lvl / 2) + (j.tier == \"big\" and 1 or 0), 1, 5),\n\t\t\t\tbars = { { \"Pay\", clamp(pay / 4000, 0.08, 1) },\n",
-      "replace": "\t\t\t\tsub = (j.tier == \"big\" and \"BIG\" or \"QUICK\") .. \"  \u2022  $\" .. fmtN(pay) ..\n\t\t\t\t\t\"  \u2022  ~\" .. est .. \" min  \u2022  Lv \" .. lvl .. (locked and \"  (locked)\" or \"\") ..\n\t\t\t\t\t(j.savedPct and string.format(\"  \u2022  SAVED %.1f%%\", j.savedPct) or \"\"),\n\t\t\t\tstars = clamp(1 + math.floor(lvl / 2) + (j.tier == \"big\" and 1 or 0), 1, 5),\n\t\t\t\tbars = { { \"Pay\", clamp(pay / 4000, 0.08, 1) },\n",
-      "count": 1
-     },
-     {
-      "find": "\t-- ===== panel / card / dialogue behaviour =====\n\tlocal curRow = nil\n\tlocal function showOnly(which) -- which: \"panel\" | \"card\" | \"dlg\" | nil\n\t\thidden.Visible = which ~= nil\n",
-      "replace": "\t-- ===== panel / card / dialogue behaviour =====\n\tlocal curRow = nil\n\tlocal fireArmedKey, fireArmedUntil = nil, 0 -- FIRE two-tap SURE? (PW lesson)\n\tlocal function fireKey(row) return tostring(row.id or row.soapSlot or row.name) end\n\tlocal function fireArmed(row) return row.hired and fireArmedKey == fireKey(row) and os.clock() < fireArmedUntil end\n\tlocal function showOnly(which) -- which: \"panel\" | \"card\" | \"dlg\" | nil\n\t\thidden.Visible = which ~= nil\n",
-      "count": 1
-     },
-     {
-      "find": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = row.action or \"TRACK\"\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n",
-      "replace": "\t\tmatchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)\n\t\tcardNote.Text = row.note or \"\"\n\t\tofferBtn.Text = fireArmed(row) and \"SURE?\" or (row.action or \"TRACK\")\n\t\tofferBtn.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\tassignBtn.Visible = row.worker == true\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\treturn\n\t\tend\n\t\tif row.worker then\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
-      "replace": "\t\t\treturn\n\t\tend\n\t\tif row.worker and row.hired and which ~= \"assign\" and not fireArmed(row) then\n\t\t\tfireArmedKey, fireArmedUntil = fireKey(row), os.clock() + 4\n\t\t\tofferBtn.Text = \"SURE?\"\n\t\t\tobjSub.Text = \"Fire \" .. row.name .. \"? Tap SURE? again to confirm.\"\n\t\t\treturn \"armed\"\n\t\tend\n\t\tif row.worker then\n\t\t\tfireArmedKey = nil\n\t\t\tif CFG.kind == \"soap\" then\n\t\t\t\tActionR:FireServer(row.hired and \"fire\" or \"hire\")\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n",
-      "replace": "\t\t\t\tslot.stars.Text = st\n\t\t\t\tslot.mini.Text = row.mini or (row.role or \"\")\n\t\t\t\tslot.act.Text = fireArmed(row) and \"SURE?\" or row.action\n\t\t\t\tslot.act.BackgroundColor3 = row.action == \"FIRE\" and Color3.fromRGB(255, 92, 92) or GREEN\n\t\t\t\tslot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)\n",
-      "count": 1
-     },
-     {
-      "find": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "replace": "\tpanelClose.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tbackdrop.MouseButton1Click:Connect(function() showOnly(nil) end)\n\tofferBtn.MouseButton1Click:Connect(function() if doAction(curRow) ~= \"armed\" then showOnly(nil) end end)\n\tassignBtn.MouseButton1Click:Connect(function()\n\t\tdoAction(curRow, \"assign\")\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.0f%% clean \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.0f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n",
-      "replace": "\t\t\tlocal finish = tonumber(state.job.finishPct) or 90\n\t\t\tif pct >= finish then\n\t\t\t\treturn 3, 3, \"FINISH the job!\", string.format(\"%.1f%% clean \u2014 collect your pay\", pct), 1\n\t\t\tend\n\t\t\treturn 2, 3, CFG.objWork .. \" \" .. tostring(state.job.name or \"the job\"),\n\t\t\t\tstring.format(\"%.1f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n",
+      "find": "\t\t\t\tstring.format(\"%.1f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n",
+      "replace": "\t\t\t\tstring.format(\"%.1f%% done \u2014 finish at %.0f%%\", pct, finish), clamp(pct / 100, 0.03, 1)\n\t\tend\n\t\t-- Crew D first-step: fresh + starter coins unspent = SHOP\n\t\t-- first (welcome/how-to agree); objective used to say TAKE A\n\t\t-- JOB while the welcome toast said SHOP. Once bought/short,\n\t\t-- TAKE A JOB is the step again.\n\t\tif state.fresh and (state.coins or 0) >= 300 then\n\t\t\treturn 1, 3, \"SHOP first - spend starter coins\",\n\t\t\t\t\"350 starter coins: tank/mitt/hose in SHOP (top-right), then TAKE A JOB\", 0.08\n\t\tend\n\t\treturn 1, 3, CFG.objStart,\n\t\t\ttrackedName and (\"Tracking: \" .. trackedName) or CFG.objSub, 0.08\n",
       "count": 1
      }
     ]
@@ -655,95 +464,69 @@
   },
   "Mining": {
    "client": {
-    "baseHash": "9f867715264dc6b2d8d8e8d361e6f9052b29da4f2df7442c326f028436c05d96",
-    "targetHash": "c755b3da64bb3ae1e47812a291737f6c87a19e7af7129306f1aea8ab00904444",
-    "baseBytes": 140856,
-    "targetBytes": 142567,
+    "baseHash": "c755b3da64bb3ae1e47812a291737f6c87a19e7af7129306f1aea8ab00904444",
+    "targetHash": "f3fc7daaaeda3fb9f4ebd8dbfaee9d1cd59ec289ecd6007766c935e06eb2c462",
+    "baseBytes": 142567,
+    "targetBytes": 143049,
     "ops": [
      {
-      "find": "local prestigeBtn = button(gui, \"\\u{2605} PRESTIGE\", 0.873, 0.355, 0.115, 0.055, rgb(140, 84, 200))\nprestigeBtn.Name = \"PrestigeBtn\"; prestigeBtn.Visible = false\nprestigeBtn.MouseButton1Click:Connect(function() R.Prestige:FireServer() end)\nlocal settingsPanel = frame(gui, 0.5, 0.5, 0.42, 0.92, PANEL, 0.03)\nsettingsPanel.AnchorPoint = Vector2.new(0.5, 0.5)\n",
-      "replace": "local prestigeBtn = button(gui, \"\\u{2605} PRESTIGE\", 0.873, 0.355, 0.115, 0.055, rgb(140, 84, 200))\nprestigeBtn.Name = \"PrestigeBtn\"; prestigeBtn.Visible = false\nlocal prestigeArmedUntil = 0\nprestigeBtn.MouseButton1Click:Connect(function() -- two-tap: prestige resets progress, never one-tap\n\tif os.clock() < prestigeArmedUntil then\n\t\tprestigeArmedUntil = 0; prestigeBtn.Text = \"\\u{2605} PRESTIGE\"\n\t\tR.Prestige:FireServer()\n\telse\n\t\tprestigeArmedUntil = os.clock() + 4\n\t\tprestigeBtn.Text = \"SURE? RESET\"\n\t\tif pushToastRef then pushToastRef(\"Prestige resets level/upgrades for a permanent pay boost - tap SURE? RESET to confirm.\") end\n\tend\nend)\nlocal settingsPanel = frame(gui, 0.5, 0.5, 0.42, 0.92, PANEL, 0.03)\nsettingsPanel.AnchorPoint = Vector2.new(0.5, 0.5)\n",
+      "find": "\trefreshPanels(); R8C.syncBackdrop()\nend)\nfinishBtn.MouseButton1Click:Connect(function()\n\tif state and state.job and state.job.pct < (state.job.finishPct or 90) then\n\t\tlocalToast(string.format(\"Finish at %d%% mined - you are at %.1f%%. Keep mining!\", state.job.finishPct or 90, state.job.pct)); return\n\tend\n\tR.FinishJob:FireServer()\nend)\n",
+      "replace": "\trefreshPanels(); R8C.syncBackdrop()\nend)\nlocal finishLooseArmedUntil = 0\nfinishBtn.MouseButton1Click:Connect(function()\n\tif state and state.job and state.job.pct < (state.job.finishPct or 90) then\n\t\tlocalToast(string.format(\"Finish at %d%% mined - you are at %.1f%%. Keep mining!\", state.job.finishPct or 90, state.job.pct)); return\n\tend\n\t-- Crew D finish honesty: loose chunks do NOT pay at finish\n\t-- (backpack + cart do) - warn once, second tap settles anyway.\n\tif state and state.job and (state.job.loose or 0) > 0 and os.clock() >= finishLooseArmedUntil then\n\t\tfinishLooseArmedUntil = os.clock() + 4\n\t\tlocalToast(state.job.loose .. \" loose chunks on the ground won't pay - click them to pick up, or tap FINISH again to settle without them.\")\n\t\treturn\n\tend\n\tfinishLooseArmedUntil = 0\n\tR.FinishJob:FireServer()\nend)\n",
+      "count": 1
+     }
+    ]
+   },
+   "server": {
+    "baseHash": "9b2a1597a8e349af8fe991ce7e600c5c1b8f5eefaf0b1a6b0dedd894abcfb4c0",
+    "targetHash": "249bcaea8ded928f4ca99b374ada357f4f02a06d6ecbd10fe5d17f6d64f4344e",
+    "baseBytes": 332958,
+    "targetBytes": 332956,
+    "ops": [
+     {
+      "find": "\tlocal def = jobDef(jobId)\n\tif not d then return end\n\tif not def then toast(player, \"That contract does not exist - pick one from CONTRACTS.\") return end\n\tif d.instance then toast(player, \"Finish or leave your current contract first.\") return end\n\tif not CONFIG.EnabledTiers[def.tier] then toast(player, \"That contract tier is closed.\") return end\n",
+      "replace": "\tlocal def = jobDef(jobId)\n\tif not d then return end\n\tif not def then toast(player, \"That contract does not exist - pick one in TAKE A JOB.\") return end\n\tif d.instance then toast(player, \"Finish or leave your current contract first.\") return end\n\tif not CONFIG.EnabledTiers[def.tier] then toast(player, \"That contract tier is closed.\") return end\n",
       "count": 1
      },
      {
-      "find": "\trefreshPanels(); R8C.syncBackdrop()\nend)\nfinishBtn.MouseButton1Click:Connect(function() R.FinishJob:FireServer() end)\nleaveBtn.MouseButton1Click:Connect(function() R.LeaveJob:FireServer() end)\nsendBtn.MouseButton1Click:Connect(function() R.SendCart:FireServer() end)\nbeamBtn.MouseButton1Click:Connect(function()\n\t-- shore the nearest unstable zone (server validates distance)\n",
-      "replace": "\trefreshPanels(); R8C.syncBackdrop()\nend)\nfinishBtn.MouseButton1Click:Connect(function()\n\tif state and state.job and state.job.pct < (state.job.finishPct or 90) then\n\t\tlocalToast(string.format(\"Finish at %d%% mined - you are at %.1f%%. Keep mining!\", state.job.finishPct or 90, state.job.pct)); return\n\tend\n\tR.FinishJob:FireServer()\nend)\nleaveBtn.MouseButton1Click:Connect(function() R.LeaveJob:FireServer() end)\nsendBtn.MouseButton1Click:Connect(function()\n\tif state and state.job and (state.job.cartLoad or 0) <= 0 then\n\t\tlocalToast(\"Cart is empty - load ore first (click chunks, then click the cart).\"); return\n\tend\n\tR.SendCart:FireServer()\nend)\nbeamBtn.MouseButton1Click:Connect(function()\n\t-- shore the nearest unstable zone (server validates distance)\n",
+      "find": "\tif not d.instance then\n\t\tif removeFromBigQueue(player) then\n\t\t\tif not silent then toast(player, \"Left the cave queue. Pick any contract from CONTRACTS.\") end\n\t\t\tbroadcastState(player)\n\t\telseif not silent then toast(player, \"You are already in town.\") end\n",
+      "replace": "\tif not d.instance then\n\t\tif removeFromBigQueue(player) then\n\t\t\tif not silent then toast(player, \"Left the cave queue. Pick any contract in TAKE A JOB.\") end\n\t\t\tbroadcastState(player)\n\t\telseif not silent then toast(player, \"You are already in town.\") end\n",
       "count": 1
      },
      {
-      "find": "\t\tlocal teach = \"\"\n\t\tif not (s.seen and s.seen.firstPerfect) and s.job.pct < 1 and s.job.backpack == 0 and s.job.loose == 0 then teach = \"  |  HOLD Left Mouse on a glowing crack, RELEASE in the gold\"\n\t\telseif s.job.loose > 0 and s.job.backpack == 0 then teach = \"  |  Click loose chunks to pick them up\"\n\t\telseif s.job.cartLoad >= s.job.cartCap then teach = \"  |  Cart full - click it to send to the tipple\"\n\t\telseif s.job.backpack >= s.job.packCap then teach = \"  |  Backpack full - click the cart to load it\" end\n\t\tobjLabel.Text = string.format(\"%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s\",\n",
-      "replace": "\t\tlocal teach = \"\"\n\t\tif not (s.seen and s.seen.firstPerfect) and s.job.pct < 1 and s.job.backpack == 0 and s.job.loose == 0 then teach = \"  |  HOLD Left Mouse on a glowing crack, RELEASE in the gold\"\n\t\telseif s.job.cartLoad >= s.job.cartCap then teach = \"  |  Cart full - click it to send to the tipple\"\n\t\telseif s.job.loose > 0 and s.job.backpack == 0 then teach = \"  |  Click loose chunks to pick them up\"\n\t\telseif s.job.backpack >= s.job.packCap then teach = \"  |  Backpack full - click the cart to load it\" end\n\t\tobjLabel.Text = string.format(\"%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s\",\n",
+      "find": "\tlocal d = playerData[player]\n\tlocal inst = d and d.instance\n\tif not inst then toast(player, \"Take a contract from CONTRACTS first.\") return end\n\tif inst.finished then toast(player, \"That contract is already settled.\") return end\n\tif inst.owner ~= player then\n",
+      "replace": "\tlocal d = playerData[player]\n\tlocal inst = d and d.instance\n\tif not inst then toast(player, \"Take a contract in TAKE A JOB first.\") return end\n\tif inst.finished then toast(player, \"That contract is already settled.\") return end\n\tif inst.owner ~= player then\n",
       "count": 1
      },
      {
-      "find": "\t\tend\n\t\tfinishBtn.Visible = true\n\t\tleaveBtn.Visible = true\n\t\tleaveBtn.Text = \"LEAVE\"\n\t\tsendBtn.Visible = true\n\t\tlocal anyUnstable = false\n\t\tfor _, zone in ipairs(s.job.zones) do\n",
-      "replace": "\t\tend\n\t\tfinishBtn.Visible = true\n\t\tlocal canFinish = s.job.pct >= (s.job.finishPct or 90)\n\t\tfinishBtn.Text = canFinish and \"\\u{2605} FINISH\" or string.format(\"FINISH %d%% (%.1f%%)\", s.job.finishPct or 90, s.job.pct)\n\t\tfinishBtn.BackgroundColor3 = canFinish and rgb(34, 158, 92) or rgb(95, 95, 105)\n\t\tleaveBtn.Visible = true\n\t\tleaveBtn.Text = \"LEAVE\"\n\t\tsendBtn.Visible = true\n\t\tsendBtn.BackgroundColor3 = (s.job.cartLoad or 0) > 0 and rgb(206, 140, 26) or rgb(95, 95, 105)\n\t\tlocal anyUnstable = false\n\t\tfor _, zone in ipairs(s.job.zones) do\n",
-      "count": 1
-     },
-     {
-      "find": "\tend\n\tprestigeBtn.Visible = s.prestige ~= nil and s.prestige.enabled and not s.job\n\tlocal isRiding = riding()\n\tlocal isPassenger = isRiding and s.job.cartRide.role == \"passenger\"\n",
-      "replace": "\tend\n\tprestigeBtn.Visible = s.prestige ~= nil and s.prestige.enabled and not s.job\n\tif os.clock() >= prestigeArmedUntil and prestigeBtn.Text ~= \"\\u{2605} PRESTIGE\" then prestigeBtn.Text = \"\\u{2605} PRESTIGE\" end\n\tlocal isRiding = riding()\n\tlocal isPassenger = isRiding and s.job.cartRide.role == \"passenger\"\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\t\t\t\tR.WorkerAction:FireServer(\"assign\", w.id)\n\t\t\t\t\t\tend)\n\t\t\t\t\tbutton(row, \"FIRE\", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()\n\t\t\t\t\t\tR.WorkerAction:FireServer(\"fire\", w.id)\n\t\t\t\t\tend)\n\t\t\t\telseif hiredCount >= 3 then\n",
-      "replace": "\t\t\t\t\t\t\tR.WorkerAction:FireServer(\"assign\", w.id)\n\t\t\t\t\t\tend)\n\t\t\t\t\tlocal armed = REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0)\n\t\t\t\t\tbutton(row, armed and \"SURE?\" or \"FIRE\", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()\n\t\t\t\t\t\tif REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0) then\n\t\t\t\t\t\t\tREF.fireArmedId = nil\n\t\t\t\t\t\t\tR.WorkerAction:FireServer(\"fire\", w.id)\n\t\t\t\t\t\telse\n\t\t\t\t\t\t\tREF.fireArmedId, REF.fireArmedUntil = w.id, os.clock() + 4\n\t\t\t\t\t\t\tlocalToast(\"Fire \" .. w.name .. \"? Tap SURE? again to confirm.\")\n\t\t\t\t\t\t\tif REF.refreshWorkers then REF.refreshWorkers() end\n\t\t\t\t\t\tend\n\t\t\t\t\tend)\n\t\t\t\telseif hiredCount >= 3 then\n",
+      "find": "\t\t\t\t\tfor i = 1, def.nodes do total += def.hp; mined += def.hp - (sv.nodeHp[i] or def.hp) end\n\t\t\t\t\tif mined > 0 then\n\t\t\t\t\t\twaiting = string.format(\"%s saved at %.1f%% mined - RESUME it from CONTRACTS.\", def.name, mined / total * 100)\n\t\t\t\t\t\tbreak\n\t\t\t\t\tend\n",
+      "replace": "\t\t\t\t\tfor i = 1, def.nodes do total += def.hp; mined += def.hp - (sv.nodeHp[i] or def.hp) end\n\t\t\t\t\tif mined > 0 then\n\t\t\t\t\t\twaiting = string.format(\"%s saved at %.1f%% mined - RESUME it from TAKE A JOB.\", def.name, mined / total * 100)\n\t\t\t\t\t\tbreak\n\t\t\t\t\tend\n",
       "count": 1
      }
     ]
    }
   },
-  "Fishing": {
-   "client": {
-    "baseHash": "41824c84401499b7b5dbafc0d21adff8eb8423b0fb44e904b5fc16b407a4ac99",
-    "targetHash": "ef58f54c7b15592992d8a6116fd16de68d86245a83568cba9f58bbe51b4cad77",
-    "baseBytes": 165632,
-    "targetBytes": 165876,
-    "ops": [
-     {
-      "find": "\tlocal pg = player:FindFirstChildOfClass(\"PlayerGui\")\n\tif pg then for _, d in ipairs(pg:GetDescendants()) do\n\t\tif d.Visible and (d.Name == \"DialogueCard\" or d.Name == \"DeepHowToCard\"\n\t\t\tor d.Name == \"WorkerCard\") then return true end\n\tend end\n\treturn false\n",
-      "replace": "\tlocal pg = player:FindFirstChildOfClass(\"PlayerGui\")\n\tif pg then for _, d in ipairs(pg:GetDescendants()) do\n\t\t-- NOT \"WorkerCard\": that is a row inside the workers list,\n\t\t-- Visible=true even while its panel is hidden, so counting it\n\t\t-- made anyPanelOpen() true forever after WORKERS was opened\n\t\t-- once (backdrop stuck, cast blocked). workerPanel above is\n\t\t-- the real gate.\n\t\tif d.Visible and (d.Name == \"DialogueCard\" or d.Name == \"DeepHowToCard\") then return true end\n\tend end\n\treturn false\n",
-      "count": 1
-     }
-    ]
-   }
-  },
+  "Fishing": {},
   "Logging": {
    "client": {
-    "baseHash": "37d376f9da6056bc9f8a98a5f498dbd1cf32ab2b8afc67fd181d9f16688f9023",
-    "targetHash": "d7a861b902ed7738481d62bcada545eb0c20276e7fe2e2bd203dff7cb605ebef",
-    "baseBytes": 195522,
-    "targetBytes": 196231,
+    "baseHash": "d7a861b902ed7738481d62bcada545eb0c20276e7fe2e2bd203dff7cb605ebef",
+    "targetHash": "2c07c82eb034c732ccc6aff2f2382cf5113638baf77c05bf90b6eb571643a339",
+    "baseBytes": 196231,
+    "targetBytes": 196863,
     "ops": [
      {
-      "find": "\trounded(btn, 10)\n\tbtn.MouseButton1Click:Connect(function()\n\t\tSND.play(\"ui\", \"click\"); actionRemote:FireServer(\"takeJob\", kind)\n\t\tjobsPanel.Visible = false -- trail/objective now carry the tracked job\n\tend)\n",
-      "replace": "\trounded(btn, 10)\n\tbtn.MouseButton1Click:Connect(function()\n\t\tlocal c = JOBS.cards[kind]\n\t\tif c and c.done then return end -- DONE is greyed: honest, no server fire\n\t\tSND.play(\"ui\", \"click\")\n\t\tif not (c and c.tracking) then actionRemote:FireServer(\"takeJob\", kind) end\n\t\tjobsPanel.Visible = false -- trail/objective now carry the tracked job\n\tend)\n",
+      "find": "\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF,\n\t\t\t\t\thired and (\"ASSIGN: \" .. role) or \"ASSIGN: hire first\",\n\t\t\t\t\tUDim2.new(0, 232, 0, 44), UDim2.new(1, -356, 0, 98),\n\t\t\t\t\thired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15)\n",
+      "replace": "\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\t-- Crew D: ASSIGN cycles only UNLOCKED forests (was: always\n\t\t\t\t-- tried locked Oak early-game, every click a refusal toast)\n\t\t\t\tlocal unlockedNow = {}\n\t\t\t\tif type(st.unlocked) == \"table\" then\n\t\t\t\t\tfor k, v in pairs(st.unlocked) do\n\t\t\t\t\t\tif v == true then unlockedNow[k] = true elseif type(v) == \"string\" then unlockedNow[v] = true end\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\t\tlocal nextRole = nil\n\t\t\t\tdo local idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n\t\t\t\t\tfor step = 1, #CFG.roles - 1 do\n\t\t\t\t\t\tlocal cand = CFG.roles[(idx + step - 1) % #CFG.roles + 1]\n\t\t\t\t\t\tif unlockedNow[cand] then nextRole = cand break end\n\t\t\t\t\tend\n\t\t\t\tend\n\t\t\t\tlocal assignBtn = chunkyBtn(cardF,\n\t\t\t\t\thired and (nextRole and (\"ASSIGN: \" .. role .. \" > \" .. nextRole)\n\t\t\t\t\t\tor (\"ASSIGN: \" .. role .. \" (unlock Oak)\")) or \"ASSIGN: hire first\",\n\t\t\t\t\tUDim2.new(0, 232, 0, 44), UDim2.new(1, -356, 0, 98),\n\t\t\t\t\thired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15)\n",
       "count": 1
      },
      {
-      "find": "\tlocal function paint(kind, prog, goal, done, reward)\n\t\tlocal c = JOBS.cards[kind]; if not c then return end\n\t\tif done then\n\t\t\tc.desc.Text = \"DONE - +\" .. reward .. \" bonus paid. Resets next period.\"\n",
-      "replace": "\tlocal function paint(kind, prog, goal, done, reward)\n\t\tlocal c = JOBS.cards[kind]; if not c then return end\n\t\tc.done, c.tracking = done == true, tracked == kind and not done\n\t\tif done then\n\t\t\tc.desc.Text = \"DONE - +\" .. reward .. \" bonus paid. Resets next period.\"\n",
-      "count": 1
-     },
-     {
-      "find": "\tpaint(\"weekly\", r.weeklyProg or 0, r.weeklyGoal or 90, r.weeklyDone == true, r.weeklyReward or 270)\n\tlocal oc = JOBS.cards.open\n\toc.btn.Text = tracked == \"open\" and \"TRACKING\" or \"TAKE\"\n\toc.btn.BackgroundColor3 = tracked == \"open\" and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(32, 132, 72)\n",
-      "replace": "\tpaint(\"weekly\", r.weeklyProg or 0, r.weeklyGoal or 90, r.weeklyDone == true, r.weeklyReward or 270)\n\tlocal oc = JOBS.cards.open\n\toc.done, oc.tracking = false, tracked == \"open\"\n\toc.btn.Text = tracked == \"open\" and \"TRACKING\" or \"TAKE\"\n\toc.btn.BackgroundColor3 = tracked == \"open\" and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(32, 132, 72)\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\tUDim2.new(0, 272, 0, y), 12, WHITE)\n\tend\n\tlocal refreshWorkers\n\trefreshWorkers = function()\n",
-      "replace": "\t\t\tUDim2.new(0, 272, 0, y), 12, WHITE)\n\tend\n\tlocal fireArm = {} -- FIRE two-tap SURE? state (survives card rebuilds)\n\tlocal refreshWorkers\n\trefreshWorkers = function()\n",
-      "count": 1
-     },
-     {
-      "find": "\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, hired and \"FIRE\" or \"NOT HIRED\", UDim2.new(0, 104, 0, 44),\n\t\t\t\t\tUDim2.new(1, -178, 0, 46),\n\t\t\t\t\thired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end -- Crew D: no fire-before-hire toast\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
-      "replace": "\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n\t\t\t\tend)\n\t\t\t\tlocal fireArmed = hired and fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)\n\t\t\t\tlocal fireBtn = chunkyBtn(cardF, fireArmed and \"SURE?\" or (hired and \"FIRE\" or \"NOT HIRED\"), UDim2.new(0, 104, 0, 44),\n\t\t\t\t\tUDim2.new(1, -178, 0, 46),\n\t\t\t\t\thired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)\n\t\t\t\tfireBtn.Name = \"WorkBFire_\" .. def.id\n\t\t\t\tfireBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end -- Crew D: no fire-before-hire toast\n\t\t\t\t\tif not (fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)) then\n\t\t\t\t\t\tfireArm.id, fireArm.until_ = def.id, os.clock() + 4\n\t\t\t\t\t\tfireBtn.Text = \"SURE?\" -- two-tap confirm (PW lesson), no server fire yet\n\t\t\t\t\t\treturn\n\t\t\t\t\tend\n\t\t\t\t\tfireArm.id = nil\n\t\t\t\t\tfireWorker(\"fire\", def.id, role)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
+      "find": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired then return end -- Crew D: assign is hired-only\n\t\t\t\t\tlocal idx = 1\n\t\t\t\t\tfor i, r in ipairs(CFG.roles) do if r == role then idx = i end end\n\t\t\t\t\tlocal nextRole = CFG.roles[idx % #CFG.roles + 1]\n\t\t\t\t\tfireWorker(\"assign\", def.id, nextRole)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
+      "replace": "\t\t\t\tassignBtn.Name = \"WorkBAssign_\" .. def.id\n\t\t\t\tassignBtn.MouseButton1Click:Connect(function()\n\t\t\t\t\tif not hired or not nextRole then return end -- hired-only; locked forests never fired into a refusal\n\t\t\t\t\tfireWorker(\"assign\", def.id, nextRole)\n\t\t\t\t\ttask.wait(0.45); if wpanel.Visible then refreshWorkers() end\n",
       "count": 1
      }
     ]
    }
   }
  },
- "version": "v2027-01-02.0359 UTC",
- "generated": "v2027-01-02.0359 UTC"
+ "version": "v2027-01-02.0413 UTC",
+ "generated": "v2027-01-02.0413 UTC"
 }
