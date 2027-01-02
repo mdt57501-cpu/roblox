@@ -943,6 +943,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 			attempts = s.attempts, correct = s.correct,
 			finaleAt = CONFIG.FinaleAtPct, finaleSpawned = s.finaleSpawned,
 			finaleDone = s.finaleDone, finaleTotal = CONFIG.FinaleLoads,
+			finaleCrushed = s.crushed == true,
 			finishMin = CONFIG.FinishMinPct,
 			pos = { x = s.ox + s.def.spawn[1], z = s.oz + s.def.spawn[2] } }
 	end
@@ -1484,7 +1485,7 @@ startJob = function(player, def)
 	local pct = sitePct(site)
 	if pct > 0 then
 		local acc = site.attempts > 0 and (site.correct / site.attempts * 100) or 100
-		toast(player, string.format("Resuming %s at %.1f%% clean - %d items left, %.0f%% accuracy. RETURN saves, FINISH unlocks at %d%%.",
+		toast(player, string.format("Resuming %s at %.1f%% clean - %d items left, %.1f%% accuracy. RETURN saves, FINISH unlocks at %d%%.",
 			def.title, pct, site.total - site.collectedCount, acc, CONFIG.FinishMinPct))
 		if def.tier == "big" and site.crushed then
 			toast(player, "Compactor bale is already crushed - finish for full pay.")
@@ -1879,5 +1880,4 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	site.finishing = true -- locked before any coins move
 	local members = siteMembers(site)
 	local totalPay = pay + tip
-	local share = math.floor(totalPay / #members)
-	local remainder = totalPay -
+	local share = math.floor(totalPay / #

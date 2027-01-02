@@ -1507,11 +1507,23 @@ RunService.RenderStepped:Connect(function(dt)
 					if d < bestD then bestD = d end
 				end
 			end
-			markerLbl.Text = bestD > 16 and string.format("Sorting bins - %d studs", math.floor(bestD)) or ""
+			markerLbl.Text = bestD > 16 and string.format(
+				state.carried.finale and "Compactor hopper - %d studs" or "Sorting bins - %d studs",
+				math.floor(bestD)) or ""
+		elseif state.job.finaleSpawned and not state.job.finaleCrushed
+				and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+				and state.job.bins then
+			local bestD = 1e9
+			for _, b in ipairs(state.job.bins) do
+				if b.cat == "compactor" then
+					bestD = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
+				end
+			end
+			markerLbl.Text = bestD > 16 and string.format("Red lever - %d studs", math.floor(bestD)) or ""
 		elseif not state.carried then
 			local bestD = 1e9
 			for _, t in ipairs(hoverTargets) do
-				if string.sub(t.model.Name, 1, 6) == "Trash_" and t.model.Parent then
+				if (string.sub(t.model.Name, 1, 6) == "Trash_" or string.sub(t.model.Name, 1, 11) == "FinaleLoad_") and t.model.Parent then
 					local d = (t.pos - hrpNow.Position).Magnitude
 					if d < bestD then bestD = d end
 				end
@@ -2370,9 +2382,14 @@ end)
 			if state and state.location == "site" and state.job then
 				target = nil
 				local bestD2 = nil
-				if state.carried and state.job.bins then
+				-- hopper full + not crushed: trail to the lever (mouth),
+				-- not to leftover trash
+				local leverReady = state.job.finaleSpawned and not state.job.finaleCrushed
+					and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+				if (state.carried or leverReady) and state.job.bins then
+					local wantCat = state.carried and state.carried.cat or "compactor"
 					for _, b in ipairs(state.job.bins) do
-						if b.cat == state.carried.cat or not state.carried.cat then
+						if b.cat == wantCat or not wantCat then
 							local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
 							if not bestD2 or d2 < bestD2 then
 								bestD2, target = d2, Vector3.new(b.x, 4, b.z)
@@ -2381,7 +2398,7 @@ end)
 					end
 				elseif not state.carried then
 					for _, t2 in ipairs(hoverTargets) do
-						if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+						if (string.sub(t2.model.Name, 1, 6) == "Trash_" or string.sub(t2.model.Name, 1, 11) == "FinaleLoad_") and t2.model.Parent then
 							local d2 = (t2.pos.X - hrp.Position.X) ^ 2
 								+ (t2.pos.Z - hrp.Position.Z) ^ 2
 							if not bestD2 or d2 < bestD2 then bestD2, target = d2, t2.pos end
@@ -2896,16 +2913,19 @@ end)
 				local gx, gz = hrp.Position.X, hrp.Position.Z
 				if state and state.location == "site" and state.job then
 					local bestD2 = nil
-					if state.carried and state.job.bins then
+					local leverReady = state.job.finaleSpawned and not state.job.finaleCrushed
+						and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+					if (state.carried or leverReady) and state.job.bins then
+						local wantCat = state.carried and state.carried.cat or "compactor"
 						for _, b in ipairs(state.job.bins) do
-							if b.cat == state.carried.cat or not state.carried.cat then
+							if b.cat == wantCat or not wantCat then
 								local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
 								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, b.x, b.z end
 							end
 						end
 					elseif not state.carried then
 						for _, t2 in ipairs(hoverTargets) do
-							if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+							if (string.sub(t2.model.Name, 1, 6) == "Trash_" or string.sub(t2.model.Name, 1, 11) == "FinaleLoad_") and t2.model.Parent then
 								local d2 = (t2.pos.X - hrp.Position.X) ^ 2 + (t2.pos.Z - hrp.Position.Z) ^ 2
 								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, t2.pos.X, t2.pos.Z end
 							end

@@ -1507,11 +1507,23 @@ RunService.RenderStepped:Connect(function(dt)
 					if d < bestD then bestD = d end
 				end
 			end
-			markerLbl.Text = bestD > 16 and string.format("Sorting bins - %d studs", math.floor(bestD)) or ""
+			markerLbl.Text = bestD > 16 and string.format(
+				state.carried.finale and "Compactor hopper - %d studs" or "Sorting bins - %d studs",
+				math.floor(bestD)) or ""
+		elseif state.job.finaleSpawned and not state.job.finaleCrushed
+				and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+				and state.job.bins then
+			local bestD = 1e9
+			for _, b in ipairs(state.job.bins) do
+				if b.cat == "compactor" then
+					bestD = math.sqrt((b.x - hrpNow.Position.X) ^ 2 + (b.z - hrpNow.Position.Z) ^ 2)
+				end
+			end
+			markerLbl.Text = bestD > 16 and string.format("Red lever - %d studs", math.floor(bestD)) or ""
 		elseif not state.carried then
 			local bestD = 1e9
 			for _, t in ipairs(hoverTargets) do
-				if string.sub(t.model.Name, 1, 6) == "Trash_" and t.model.Parent then
+				if (string.sub(t.model.Name, 1, 6) == "Trash_" or string.sub(t.model.Name, 1, 11) == "FinaleLoad_") and t.model.Parent then
 					local d = (t.pos - hrpNow.Position).Magnitude
 					if d < bestD then bestD = d end
 				end
@@ -1871,19 +1883,4 @@ local function rainStep(dt)
 				drop.CFrame = CFrame.new(centre + Vector3.new(
 					math.random(-42, 42), math.random(18, 32), math.random(-42, 42)))
 			else
-				drop.CFrame = CFrame.new(p.X + dt * 3, ny, p.Z)
-			end
-		end
-	end
-end
-RunService.RenderStepped:Connect(function(dt) rainStep(math.min(dt or 0.016, 0.05)) end)
-R.Ping:FireServer()
-
--- SPAWN-FIX: if a published place has streaming ON despite the file,
--- keep requesting the area around the player (hub + teleported site).
-task.spawn(function()
-	while true do
-		pcall(function()
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp and game:GetService("Workspace").StreamingEnabled then game:GetService("Workspace"):Reque
+	

@@ -1,4 +1,19 @@
-stStreamAroundAsync(hrp.Position, 8) end
+			drop.CFrame = CFrame.new(p.X + dt * 3, ny, p.Z)
+			end
+		end
+	end
+end
+RunService.RenderStepped:Connect(function(dt) rainStep(math.min(dt or 0.016, 0.05)) end)
+R.Ping:FireServer()
+
+-- SPAWN-FIX: if a published place has streaming ON despite the file,
+-- keep requesting the area around the player (hub + teleported site).
+task.spawn(function()
+	while true do
+		pcall(function()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and game:GetService("Workspace").StreamingEnabled then game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8) end
 		end)
 		task.wait(4)
 	end
@@ -482,9 +497,14 @@ end)
 			if state and state.location == "site" and state.job then
 				target = nil
 				local bestD2 = nil
-				if state.carried and state.job.bins then
+				-- hopper full + not crushed: trail to the lever (mouth),
+				-- not to leftover trash
+				local leverReady = state.job.finaleSpawned and not state.job.finaleCrushed
+					and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+				if (state.carried or leverReady) and state.job.bins then
+					local wantCat = state.carried and state.carried.cat or "compactor"
 					for _, b in ipairs(state.job.bins) do
-						if b.cat == state.carried.cat or not state.carried.cat then
+						if b.cat == wantCat or not wantCat then
 							local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
 							if not bestD2 or d2 < bestD2 then
 								bestD2, target = d2, Vector3.new(b.x, 4, b.z)
@@ -493,7 +513,7 @@ end)
 					end
 				elseif not state.carried then
 					for _, t2 in ipairs(hoverTargets) do
-						if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+						if (string.sub(t2.model.Name, 1, 6) == "Trash_" or string.sub(t2.model.Name, 1, 11) == "FinaleLoad_") and t2.model.Parent then
 							local d2 = (t2.pos.X - hrp.Position.X) ^ 2
 								+ (t2.pos.Z - hrp.Position.Z) ^ 2
 							if not bestD2 or d2 < bestD2 then bestD2, target = d2, t2.pos end
@@ -1008,16 +1028,19 @@ end)
 				local gx, gz = hrp.Position.X, hrp.Position.Z
 				if state and state.location == "site" and state.job then
 					local bestD2 = nil
-					if state.carried and state.job.bins then
+					local leverReady = state.job.finaleSpawned and not state.job.finaleCrushed
+						and (state.job.finaleDone or 0) >= (state.job.finaleTotal or 8)
+					if (state.carried or leverReady) and state.job.bins then
+						local wantCat = state.carried and state.carried.cat or "compactor"
 						for _, b in ipairs(state.job.bins) do
-							if b.cat == state.carried.cat or not state.carried.cat then
+							if b.cat == wantCat or not wantCat then
 								local d2 = (b.x - hrp.Position.X) ^ 2 + (b.z - hrp.Position.Z) ^ 2
 								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, b.x, b.z end
 							end
 						end
 					elseif not state.carried then
 						for _, t2 in ipairs(hoverTargets) do
-							if string.sub(t2.model.Name, 1, 6) == "Trash_" and t2.model.Parent then
+							if (string.sub(t2.model.Name, 1, 6) == "Trash_" or string.sub(t2.model.Name, 1, 11) == "FinaleLoad_") and t2.model.Parent then
 								local d2 = (t2.pos.X - hrp.Position.X) ^ 2 + (t2.pos.Z - hrp.Position.Z) ^ 2
 								if not bestD2 or d2 < bestD2 then bestD2, gx, gz = d2, t2.pos.X, t2.pos.Z end
 							end

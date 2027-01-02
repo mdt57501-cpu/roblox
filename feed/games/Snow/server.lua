@@ -6275,7 +6275,7 @@ local function finishJob(player)
 	local pct = jobPct(job)
 	local need = job.def.finishPct or CONFIG.FinishMinPct
 	if pct < need then
-		toast(player, string.format("Not yet - %.1f%% clear, need %.0f%% to finish.",
+		toast(player, string.format("Not yet - %.1f%% clear, need %d%% to finish.",
 			pct, need))
 		return
 	end

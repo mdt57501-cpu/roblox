@@ -2028,7 +2028,10 @@ connect(RunService, "RenderStepped", function(dt)
 		local now = os.clock()
 		if now - lastSend >= 0.1 then
 			lastSend = now
-			local aim = aimPoint()
+			-- modal opened mid-hold (prompt/J): stop the verb stream,
+			-- not just the release throw (Painting parity)
+			if deepgPanelOpen() then holding = false end
+			local aim = holding and aimPoint() or nil
 			if aim then
 				if state.mode == "shovel" and not soundPrefs.reduceFx then
 					-- drag streak: snow spray at the blade point so the
@@ -2140,9 +2143,4 @@ do
 		UDim2.new(1, -190, 0, 104), Color3.fromRGB(36, 78, 96))
 	coopBtn.Visible = false
 	if coopBtn.MouseButton1Click then
-		coopBtn.MouseButton1Click:Connect(function()
-			R5C.panelOpen = not R5C.panelOpen
-		end)
-	end
-	local leaveCrewBtn = mkBtn("LEAVE CREW", UDim2.new(0, 170, 0, 48),
-		UDim2.new(1, -372, 0, 104), C
+		coopBtn.Mouse

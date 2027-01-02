@@ -5585,6 +5585,7 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 			attempts = s.attempts, correct = s.correct,
 			finaleAt = CONFIG.FinaleAtPct, finaleSpawned = s.finaleSpawned,
 			finaleDone = s.finaleDone, finaleTotal = CONFIG.FinaleLoads,
+			finaleCrushed = s.crushed == true,
 			finishMin = CONFIG.FinishMinPct,
 			pos = { x = s.ox + s.def.spawn[1], z = s.oz + s.def.spawn[2] } }
 	end
@@ -6126,7 +6127,7 @@ startJob = function(player, def)
 	local pct = sitePct(site)
 	if pct > 0 then
 		local acc = site.attempts > 0 and (site.correct / site.attempts * 100) or 100
-		toast(player, string.format("Resuming %s at %.1f%% clean - %d items left, %.0f%% accuracy. RETURN saves, FINISH unlocks at %d%%.",
+		toast(player, string.format("Resuming %s at %.1f%% clean - %d items left, %.1f%% accuracy. RETURN saves, FINISH unlocks at %d%%.",
 			def.title, pct, site.total - site.collectedCount, acc, CONFIG.FinishMinPct))
 		if def.tier == "big" and site.crushed then
 			toast(player, "Compactor bale is already crushed - finish for full pay.")
@@ -6549,7 +6550,7 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 			end
 			gainXP(m, site.def.tier == "big" and 120 or 35)
 			if m == player then
-				toast(m, string.format("%s signed off! %.1f%% clean, %.0f%% sorting accuracy. Pay %d coins%s.",
+				toast(m, string.format("%s signed off! %.1f%% clean, %.1f%% sorting accuracy. Pay %d coins%s.",
 					site.def.title, pct, accuracy * 100, pay,
 					tip > 0 and (" + " .. tip .. " tip") or ""))
 				if #members > 1 then

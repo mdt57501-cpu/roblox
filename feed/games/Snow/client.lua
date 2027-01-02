@@ -2028,7 +2028,10 @@ connect(RunService, "RenderStepped", function(dt)
 		local now = os.clock()
 		if now - lastSend >= 0.1 then
 			lastSend = now
-			local aim = aimPoint()
+			-- modal opened mid-hold (prompt/J): stop the verb stream,
+			-- not just the release throw (Painting parity)
+			if deepgPanelOpen() then holding = false end
+			local aim = holding and aimPoint() or nil
 			if aim then
 				if state.mode == "shovel" and not soundPrefs.reduceFx then
 					-- drag streak: snow spray at the blade point so the
@@ -3797,7 +3800,7 @@ end)()
 	end
 	local function armFire(row)
 		fireArm.id, fireArm.at = (row.workerId or row.id), os.clock()
-		objSub.Text = "Fire " .. row.name .. "? Hire cost is not refunded. Tap SURE? to confirm."
+		objSub.Text = "Fire " .. row.name .. "? Wages for snow they already cleared are still due at finish. Tap SURE? to confirm."
 		if card.Visible and curRow
 			and (curRow.workerId or curRow.id) == fireArm.id then
 			offerBtn.Text = "SURE?"

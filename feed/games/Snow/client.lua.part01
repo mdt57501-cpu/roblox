@@ -1,4 +1,9 @@
-olor3.fromRGB(120, 72, 52))
+Button1Click:Connect(function()
+			R5C.panelOpen = not R5C.panelOpen
+		end)
+	end
+	local leaveCrewBtn = mkBtn("LEAVE CREW", UDim2.new(0, 170, 0, 48),
+		UDim2.new(1, -372, 0, 104), Color3.fromRGB(120, 72, 52))
 	leaveCrewBtn.Visible = false
 	if leaveCrewBtn.MouseButton1Click then
 		leaveCrewBtn.MouseButton1Click:Connect(function()
@@ -1650,7 +1655,7 @@ end)()
 	end
 	local function armFire(row)
 		fireArm.id, fireArm.at = (row.workerId or row.id), os.clock()
-		objSub.Text = "Fire " .. row.name .. "? Hire cost is not refunded. Tap SURE? to confirm."
+		objSub.Text = "Fire " .. row.name .. "? Wages for snow they already cleared are still due at finish. Tap SURE? to confirm."
 		if card.Visible and curRow
 			and (curRow.workerId or curRow.id) == fireArm.id then
 			offerBtn.Text = "SURE?"
@@ -1950,9 +1955,4 @@ end)()
 		-- Crew D: starter-buy step first, matching the top-centre card
 		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
 		-- while the other objective said SHOP first.
-		if (state.jobsDone or 0) == 0 and state.tiers
-			and (state.tiers.shovel or 0) == 0 and (state.coins or 0) >= 60 then
-			return 1, 3, "SHOP: Steel-Edge Shovel (60)",
-				"Starter coins — then TAKE A JOB, QUICK driveway", 0.08
-		end
-		return
+		if (state.jobsDone or 0) == 
