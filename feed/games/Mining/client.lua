@@ -1174,6 +1174,11 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		warnLabel.Text = s.job.warningZone and "!! CAVE-IN -- GET OUT OF THE RED RING !!" or ""
 	else
 		objLabel.Text = "Copper Creek: take a contract, mine the glowing cracks, haul ore to the tipple."
+		-- Crew D first-step: fresh + starter coins unspent = SHOP
+		-- first (welcome/how-to/Gus agree); saved/queue override below
+		if (s.jobsDone or 0) == 0 and (s.coins or 0) >= 500 then
+			objLabel.Text = "SHOP first: 600 starter coins buy a Steel Pick (or Ore Backpack 500) - then TAKE A JOB, Coal Creek Quarry."
+		end
 		if s.jobs then for _, j in ipairs(s.jobs) do
 			if j.savedPct and j.savedPct > 0 then
 				objLabel.Text = string.format("Saved contract waiting: %s at %.1f%% mined - RESUME from TAKE A JOB.", j.name, j.savedPct)
@@ -2046,7 +2051,7 @@ end)
 	skipBtn.MouseButton1Click:Connect(closeDialogue)
 	REF.npcs = {
 		{ name = "Foreman Gus", role = "Foreman", pos = Vector3.new(16, 3, 49),
-			lines = { "Morning! TAKE A JOB has fresh contracts - QUICK quarry pays fast, BIG cave pays best.",
+			lines = { "Morning! SHOP first: 600 starter coins buy a Steel Pick. Then TAKE A JOB - QUICK quarry pays fast, BIG cave pays best.",
 				"HOLD Left Mouse on a glowing crack, RELEASE in the gold. That's the whole trick.",
 				"Need hands? Open WORKERS and hire a crew - FACE chops, CART hauls. Wages come out of the finish pay." } },
 		{ name = "Assayer Ruth", role = "Assayer's office", pos = Vector3.new(28, 3, 17.5),
@@ -2113,6 +2118,8 @@ end)
 			if not c:IsA("UICorner") and not c:IsA("UIStroke") then c:Destroy() end
 		end
 		local y = 0
+		local hiredCount = 0
+		for _, w in ipairs(defs) do if w.hired then hiredCount += 1 end end
 		for _, w in ipairs(defs) do
 			local hired = w.hired == true
 			local tabOk = REF.workerTab == "ALL"
@@ -2147,6 +2154,13 @@ end)
 					button(row, "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
 						R.WorkerAction:FireServer("fire", w.id)
 					end)
+				elseif hiredCount >= 3 then
+					-- Crew D: cap was invisible here - HIRE fired into a
+					-- server "crew full" toast. Say it on the button.
+					button(row, "CREW FULL (3)", 0.62, 0.3, 0.35, 0.42,
+						rgb(95, 95, 105), function()
+							localToast("Crew full (3) - fire someone first.")
+						end)
 				else
 					button(row, "HIRE (wage " .. (w.wage or 0) .. ")", 0.62, 0.3, 0.35, 0.42,
 						rgb(34, 158, 92), function()
@@ -2340,12 +2354,13 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. TAKE A JOB: pick a QUICK quarry contract first.",
-    "2. Hold LEFT CLICK on a GLOWING CRACK to charge,",
+    "1. SHOP: 600 starter coins buy a Steel Pick (or pack 500).",
+    "2. TAKE A JOB: pick a QUICK quarry contract first.",
+    "3. Hold LEFT CLICK on a GLOWING CRACK to charge,",
     "    release in the GOLD zone for a PERFECT hit.",
-    "3. Click ore chunks to pick up, click cart to load.",
-    "4. Send the cart to the tipple to get paid.",
-    "5. WORKERS = real crew (max 3): FACE chops faces,",
+    "4. Click ore chunks to pick up, click cart to load.",
+    "5. Send the cart to the tipple to get paid.",
+    "6. WORKERS = real crew (max 3): FACE chops faces,",
     "    CART hauls chunks. Wage paid at finish if they worked."
   }, "\n")
 body.Parent = card

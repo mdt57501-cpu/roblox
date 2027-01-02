@@ -766,7 +766,9 @@ local order = 0
 for _, def in ipairs(UPGRADES) do
 	order = order + 1
 	local row = makeCard(shopScroll, order, def.id, def.name, def.desc)
-	row.button.MouseButton1Click:Connect(function() SND.play("ui", "buy"); actionRemote:FireServer("buy", def.id) end)
+	row.button.MouseButton1Click:Connect(function()
+		if row.button.Text == "MAX" then return end -- Crew D: label, not a server refusal + buy sound
+		SND.play("ui", "buy"); actionRemote:FireServer("buy", def.id) end)
 end
 order = order + 1
 local sep1 = makeLabel(shopScroll, "SepAreas", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0),
@@ -776,7 +778,9 @@ sep1.ZIndex = 11
 for _, def in ipairs(AREAS) do
 	order = order + 1
 	local row = makeCard(shopScroll, order, def.id, def.name, def.desc, Color3.fromRGB(255, 205, 150))
-	row.button.MouseButton1Click:Connect(function() SND.play("success", "unlock"); actionRemote:FireServer("unlock", def.id) end)
+	row.button.MouseButton1Click:Connect(function()
+		if row.button.Text == "Unlocked" then return end
+		SND.play("success", "unlock"); actionRemote:FireServer("unlock", def.id) end)
 end
 order = order + 1
 local sep2 = makeLabel(shopScroll, "SepCrew", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0),
@@ -786,7 +790,9 @@ sep2.ZIndex = 11
 order = order + 1
 local helperRow = makeCard(shopScroll, order, "helper", "Deckhand (Helper)",
 	"Fishes the pier for you, sells his own catch", Color3.fromRGB(130, 240, 205))
-helperRow.button.MouseButton1Click:Connect(function() actionRemote:FireServer("hire") end)
+helperRow.button.MouseButton1Click:Connect(function()
+	if helperRow.button.Text == "MAX" then return end
+	actionRemote:FireServer("hire") end)
 order = order + 1
 local prestigeRow = makeCard(shopScroll, order, "prestige", "Prestige: Fishing Legend",
 	"Reset for +25% fish value forever", Color3.fromRGB(255, 215, 90))
@@ -795,6 +801,15 @@ prestigeRow.descLbl.Size = UDim2.new(1, -150, 0, 44)
 prestigeRow.pipLbl.Position = UDim2.new(0, 12, 0, 76)
 local prestigeArmedAt = 0
 prestigeRow.button.MouseButton1Click:Connect(function()
+	local pEligible = lastState and (lastState.prestigeNeed or 0) > 0
+		and ((lastState.level or 1) >= (lastState.prestigeLevel or 10)
+		or (lastState.prestigeProgress or 0) >= lastState.prestigeNeed)
+	if not pEligible then -- exact need locally, no server fire / fake confirm arm
+		if showToast then showToast("Prestige needs Lv " .. ((lastState and lastState.prestigeLevel) or 10)
+			.. " or " .. ((lastState and lastState.prestigeNeed) or 200000)
+			.. " earned since last prestige (you: Lv" .. ((lastState and lastState.level) or 1)
+			.. ", " .. ((lastState and lastState.prestigeProgress) or 0) .. ")") end
+		return end
 	if prestigeArmedAt > 0 and os.clock() - prestigeArmedAt < 4 then
 		prestigeArmedAt = 0
 		prestigeRow.button.Text = "Prestiging..."

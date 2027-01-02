@@ -1174,6 +1174,11 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		warnLabel.Text = s.job.warningZone and "!! CAVE-IN -- GET OUT OF THE RED RING !!" or ""
 	else
 		objLabel.Text = "Copper Creek: take a contract, mine the glowing cracks, haul ore to the tipple."
+		-- Crew D first-step: fresh + starter coins unspent = SHOP
+		-- first (welcome/how-to/Gus agree); saved/queue override below
+		if (s.jobsDone or 0) == 0 and (s.coins or 0) >= 500 then
+			objLabel.Text = "SHOP first: 600 starter coins buy a Steel Pick (or Ore Backpack 500) - then TAKE A JOB, Coal Creek Quarry."
+		end
 		if s.jobs then for _, j in ipairs(s.jobs) do
 			if j.savedPct and j.savedPct > 0 then
 				objLabel.Text = string.format("Saved contract waiting: %s at %.1f%% mined - RESUME from TAKE A JOB.", j.name, j.savedPct)
@@ -1968,11 +1973,4 @@ end)
 ---------------------------------------------------------------- REFERENCE UI (worker D, frat-tycoon bar, no copy/theme)
 -- Top-right objective card + minimap, left icon rail, green arrow
 -- trail, NPC dialogue (name+text+next/skip, NO portrait), worker
--- hire/manage cards (stars/speed/skill/stamina/wage/hire/fire/
--- assign), jobs tabs+search. All panels hidden at spawn.
--- (function scope: client chunk is at the 200-local register cap)
-;(function()
-	local REF = { workers = {}, dialogue = nil, lineIdx = 1,
-		typeToken = 0, npcCooldown = {}, arrows = {}, arrowAt = 0 }
-	R8C.ref = REF
-	-- left 
+-- hire/manage cards (star
