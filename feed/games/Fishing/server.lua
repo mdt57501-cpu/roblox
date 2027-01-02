@@ -297,6 +297,53 @@ local CONFIG = {
 	contractDailyGoal = 12, contractDailyReward = 90,
 	contractWeeklyGoal = 75, contractWeeklyReward = 550,
 }
+-- Hero/model fallback logging: print info ONCE per model name per
+-- session, never warn() spam (parity with sibling games).
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
+
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 local R6 = { crews = {}, invites = {}, lastInvite = {}, outgoing = {},
 	declineUntil = {}, decorCount = 0, decorFolder = nil } -- R7 invite/decor state
 local R8 = { decor2Count = 0, weatherCount = 0, dayPhase = "golden" } -- R8, filled after R6 block
@@ -685,7 +732,7 @@ do
 	rays.Spread = 0.7
 	rays.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.36
+	cc.Saturation = 0.43 -- Crew D vibrant parity (was 0.36, muted vs siblings 0.42-0.45)
 	cc.Contrast = 0.07
 	cc.TintColor = Color3.fromRGB(248, 252, 255)
 	cc.Parent = Lighting
@@ -7178,4 +7225,83 @@ end)()
 		end
 	end
 	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
+end)()
+
+----------------------------------------------------------------------
+-- Crew D hero-wired model: rod rack + tackle bench west of the
+-- fish-market stall (sell lane and pier corridor kept clear).
+-- Hero clone (ServerStorage/MuseModels/RodRack) replaces it;
+-- part-built below is the fallback. Decorative only: no seat,
+-- prompt, collide, query or shadow. Boat stays moored decor.
+----------------------------------------------------------------------
+;(function()
+	local ws0 = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("RodRack", ws0, CFrame.new(-31.5, 0, -25)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewDRodRack"; m.Parent = ws0
+
+		local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local q = Instance.new("Part")
+		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
+		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		q.Color = Color3.fromRGB(r, g, b)
+		q.Material = mat or Enum.Material.SmoothPlastic
+		if shape then q.Shape = shape end
+		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
+		q.CanTouch = false; q.CastShadow = false
+		q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() q:SetAttribute("LodDecor", true) end)
+		pcall(function() q:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() q:SetAttribute("TexKind", tex) end) end
+		q.Parent = m
+		return q
+	end
+
+	local cx, cz = -31.5, -25
+	-- rack frame: posts, crossbars, feet
+	for _, dx in ipairs({ -3.4, 3.4 }) do
+		B("CrewDRackPost", 0.55, 6.4, 0.55, cx + dx, 3.2, cz, 102, 72, 44, Enum.Material.Wood)
+		B("CrewDRackFoot", 1.6, 0.45, 2.6, cx + dx, 0.25, cz, 84, 58, 36, Enum.Material.WoodPlanks)
+	end
+	B("CrewDRackBarTop", 7.6, 0.45, 0.45, cx, 5.9, cz, 140, 100, 62, Enum.Material.Wood)
+	B("CrewDRackBarLow", 7.6, 0.45, 0.45, cx, 1.5, cz, 140, 100, 62, Enum.Material.Wood)
+	-- four leaning rods: blank, handle, reel, guides, line, bobber
+	local rodCols = { { 232, 82, 70 }, { 40, 170, 220 }, { 255, 196, 64 }, { 90, 210, 130 } }
+	for i = 1, 4 do
+		local rx = cx - 2.7 + (i - 1) * 1.8
+		local c = rodCols[i]
+		B("CrewDRodBlank", 0.22, 7.6, 0.22, rx, 4.1, cz + 0.55, c[1], c[2], c[3], Enum.Material.SmoothPlastic, 0, 9)
+		B("CrewDRodHandle", 0.42, 1.7, 0.42, rx - 0.55, 1.15, cz + 0.55, 70, 48, 32, Enum.Material.Wood, 0, 9, Enum.PartType.Cylinder)
+		B("CrewDRodReel", 0.85, 0.85, 0.5, rx - 0.28, 2.15, cz + 0.95, 220, 224, 232, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		B("CrewDRodReelCore", 0.45, 0.45, 0.62, rx - 0.28, 2.15, cz + 0.95, 52, 60, 72, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		for g = 1, 3 do
+			B("CrewDRodGuide", 0.4, 0.4, 0.14, rx + 0.35 + g * 0.42, 3.6 + g * 1.35, cz + 0.55,
+				240, 244, 248, Enum.Material.Metal, 0, 0, Enum.PartType.Ball)
+		end
+		B("CrewDRodLine", 0.07, 3.4, 0.07, rx + 1.62, 6.0, cz + 0.55, 235, 245, 250, Enum.Material.SmoothPlastic)
+		B("CrewDRodBobber", 0.55, 0.55, 0.55, rx + 1.62, 4.25, cz + 0.55, 255, 90, 80, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+		B("CrewDRodBobberCap", 0.57, 0.24, 0.57, rx + 1.62, 4.48, cz + 0.55, 255, 252, 244, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	end
+	-- tackle bench: top, legs, open tackle box with lure rows
+	B("CrewDTackleTop", 6.4, 0.45, 2.6, cx, 2.35, cz + 3.4, 178, 138, 92, Enum.Material.WoodPlanks)
+	for _, dx in ipairs({ -2.8, 2.8 }) do for _, dz in ipairs({ -0.9, 0.9 }) do
+		B("CrewDTackleLeg", 0.5, 2.2, 0.5, cx + dx, 1.1, cz + 3.4 + dz, 102, 72, 44, Enum.Material.Wood)
+	end end
+	B("CrewDTackleBox", 3.4, 1.0, 2.0, cx - 1.2, 3.1, cz + 3.4, 40, 170, 220, Enum.Material.SmoothPlastic)
+	B("CrewDTackleLid", 3.4, 0.35, 2.0, cx - 1.2, 4.35, cz + 2.55, 28, 130, 180, Enum.Material.SmoothPlastic, 0, 0)
+	B("CrewDTackleTray", 3.1, 0.25, 1.7, cx - 1.2, 3.72, cz + 3.4, 235, 245, 250, Enum.Material.SmoothPlastic)
+	for i = 1, 6 do
+		local c = rodCols[(i % 4) + 1]
+		B("CrewDLure", 0.34, 0.3, 0.85, cx - 2.45 + i * 0.46, 3.98, cz + 3.15 + (i % 2) * 0.55,
+			c[1], c[2], c[3], Enum.Material.Neon, i * 30, 0, Enum.PartType.Ball)
+	end
+	-- bait bucket with water + shrimp, landing net leaning on post
+	B("CrewDBaitBucket", 1.7, 2.0, 1.7, cx + 2.3, 3.6, cz + 3.4, 255, 170, 40, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+	B("CrewDBaitWater", 1.45, 0.25, 1.45, cx + 2.3, 4.55, cz + 3.4, 90, 200, 235, Enum.Material.Glass, 0, 0, Enum.PartType.Cylinder)
+	for i = 1, 4 do
+		B("CrewDBaitShrimp", 0.5, 0.32, 0.34, cx + 2.3 + math.sin(i * 1.9) * 0.45, 4.75, cz + 3.4 + math.cos(i * 1.9) * 0.45,
+			255, 150, 140, Enum.Material.SmoothPlastic, i * 47, 0, Enum.PartType.Ball)
+	end
+	B("CrewDNetHandle", 0.3, 6.2, 0.3, cx + 4.35, 3.1, cz + 1.6, 140, 100, 62, Enum.Material.Wood, 0, -13, Enum.PartType.Cylinder)
+	B("CrewDNetHoop", 2.5, 2.5, 0.22, cx + 5.15, 6.15, cz + 1.6, 220, 224, 232, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewDNetMesh", 2.2, 2.2, 0.1, cx + 5.15, 6.15, cz + 1.6, 200, 235, 245, Enum.Material.Glass, 0, 0, Enum.PartType.Cylinder)
 end)()

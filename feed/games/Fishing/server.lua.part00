@@ -297,6 +297,53 @@ local CONFIG = {
 	contractDailyGoal = 12, contractDailyReward = 90,
 	contractWeeklyGoal = 75, contractWeeklyReward = 550,
 }
+-- Hero/model fallback logging: print info ONCE per model name per
+-- session, never warn() spam (parity with sibling games).
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
+
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 local R6 = { crews = {}, invites = {}, lastInvite = {}, outgoing = {},
 	declineUntil = {}, decorCount = 0, decorFolder = nil } -- R7 invite/decor state
 local R8 = { decor2Count = 0, weatherCount = 0, dayPhase = "golden" } -- R8, filled after R6 block
@@ -685,7 +732,7 @@ do
 	rays.Spread = 0.7
 	rays.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.36
+	cc.Saturation = 0.43 -- Crew D vibrant parity (was 0.36, muted vs siblings 0.42-0.45)
 	cc.Contrast = 0.07
 	cc.TintColor = Color3.fromRGB(248, 252, 255)
 	cc.Parent = Lighting
@@ -1423,37 +1470,4 @@ for i, st in ipairs({ { 30, -12 }, { -28, -6 }, { 44, -28 }, { -46, -18 }, { 18,
 	for arm = 0, 4 do
 		local ang = arm / 5 * math.pi * 2
 		beam(world, "Starfish", Vector3.new(st[1], 0.2, st[2]),
-			Vector3.new(st[1] + math.cos(ang) * 1.15, 0.2, st[2] + math.sin(ang) * 1.15),
-			0.42, Color3.fromRGB(246, 150, 84), Enum.Material.SmoothPlastic, false)
-	end
-end
-
----------------------------------------------------------------- piers + spots
-local spots = {} -- { pos, area, disc }
-local function makeSpot(x, deckTopY, z, area, color)
-	local disc = cyl(world, "FishingSpot", 0.35, 4.8, Vector3.new(x, deckTopY + 0.18, z),
-		color, Enum.Material.Neon, false)
-	disc.Transparency = 0.22
-	disc.CanQuery = false
-	for i = 0, 4 do -- beaded ring (W2 trim 6->5 beads/spot, 26 spots)
-		local ang = i / 5 * math.pi * 2
-		local bead = ball(world, "SpotBead", Vector3.new(0.42, 0.3, 0.42),
-			Vector3.new(x + math.cos(ang) * 2.45, deckTopY + 0.3, z + math.sin(ang) * 2.45),
-			color, Enum.Material.Neon, false, 0.15)
-		bead.CanQuery = false
-	end
-	local inner = cyl(world, "SpotCore", 0.42, 2.5, Vector3.new(x, deckTopY + 0.2, z),
-		Color3.fromRGB(255, 255, 255), Enum.Material.Neon, false)
-	inner.Transparency = 0.35
-	inner.CanQuery = false
-	-- little bucket + tackle box beside some spots
-	if (math.floor(x + z) % 2 == 0) then
-		cyl(world, "Bucket", 1.25, 1.35, Vector3.new(x + ((x < 0) and -2.6 or 2.6), deckTopY + 0.62, z + 1.8),
-			Color3.fromRGB(90, 150, 200), Enum.Material.Metal)
-		part(world, "TackleBox", Vector3.new(1.7, 0.85, 1.05), Vector3.new(x + ((x < 0) and -2.6 or 2.6), deckTopY + 0.42, z - 1.9),
-			Color3.fromRGB(70, 160, 100), Enum.Material.SmoothPlastic, true, 0, Vector3.new(0, 18, 0))
-	end
-	-- slim light shaft + floating ring (was a solid-looking slab in renders)
-	local pillar = cyl(world, "SpotPillar", 4.4, 0.42, Vector3.new(x, deckTopY + 3.2, z), color, Enum.Material.Neon, false)
-	pillar.Transparency = 0.9; pillar.CanQuery = false; pillar.CastShadow = false
-	local spotRing = ball(world, "SpotOrb", Vector3.new(0.62, 0.62, 
+			Vector3.new(s

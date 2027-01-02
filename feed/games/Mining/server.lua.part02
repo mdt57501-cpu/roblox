@@ -1,4 +1,28 @@
- rgb(96, 220, 200) }
+t teaches ore value at a glance): table, balance
+	-- scale with pans, four shaped ore samples, ledger, lantern.
+	do
+		local tx, tz = -18, inst.spawnLocal.Z - 22 -- in arrival frame, past tutorial sign
+		box(folder, "DeepGAssayTop", 9, 0.45, 3.6, tx, 2.9, tz, rgb(128, 94, 62),
+			Enum.Material.WoodPlanks, { shadow = false, decor = true })
+		for _, lx in ipairs({ -3.9, 3.9 }) do
+			for _, lz in ipairs({ -1.4, 1.4 }) do
+				box(folder, "DeepGAssayLeg", 0.5, 2.9, 0.5, tx + lx, 1.45, tz + lz,
+					rgb(96, 70, 46), Enum.Material.Wood, { shadow = false, decor = true })
+			end
+		end
+		box(folder, "DeepGScalePost", 0.35, 3.4, 0.35, tx - 2.6, 4.8, tz,
+			rgb(70, 66, 72), Enum.Material.Metal, { shadow = false, decor = true })
+		box(folder, "DeepGScaleBeam", 4.6, 0.28, 0.28, tx - 2.6, 6.55, tz,
+			rgb(150, 118, 62), Enum.Material.Metal, { rz = 4, shadow = false, decor = true })
+		for _, side in ipairs({ -1, 1 }) do
+			cyl(folder, "DeepGScalePan", 0.22, 1.9, tx - 2.6 + side * 2.15,
+				5.55 - side * 0.16, tz, rgb(196, 158, 84), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+			box(folder, "DeepGScaleChain", 0.12, 1.0, 0.12, tx - 2.6 + side * 2.15,
+				6.05 - side * 0.16, tz, rgb(90, 86, 92), Enum.Material.Metal,
+				{ shadow = false, decor = true })
+		end
+		local oreCols = { rgb(38, 36, 42), rgb(196, 110, 62), rgb(255, 196, 64), rgb(96, 220, 200) }
 		for i, oc in ipairs(oreCols) do
 			ball(folder, "DeepGOreSample", 1.25, 1.0, 1.25, tx + 0.4 + (i - 1) * 1.55,
 				3.65, tz + 0.7, oc, i >= 3 and Enum.Material.Neon or Enum.Material.Slate,
@@ -2040,26 +2064,4 @@ do
 		cyl(g, "D2PlantPot", 1.8, 2.2, px, 0.9, 8.5, rgb(200, 100, 60), Enum.Material.Concrete, D)
 		for i = 1, 6 do
 			local a = i / 6 * math.pi * 2
-			wedge(g, "D2PlantLeaf", 0.7, 2.6, 0.25, px + math.cos(a) * 0.8, 2.8, 8.5 + math.sin(a) * 0.8,
-				rgb(60, 180, 100), Enum.Material.Grass,
-				{ ry = math.deg(a), rz = 24, shadow = false, decor = true, query = false })
-		end
-	end
-	box(g, "D2WainscotStripe", 29, 0.5, 0.2, 34, 3.4, -10.45, rgb(26, 150, 150), Enum.Material.Wood, D)
-	-- horizon: water tower (left) + windmill (right), pennant caps
-	do
-		local tx, tz = -118, -92
-		for _, s in ipairs({ -1, 1 }) do for _, t in ipairs({ -1, 1 }) do
-			cyl(g, "D2TowerLeg", 30, 1.1, tx + s * 6, 15, tz + t * 6, rgb(110, 80, 54), Enum.Material.Wood, D)
-		end end
-		cyl(g, "D2TowerTank", 13, 17, tx, 36, tz, rgb(196, 120, 70), Enum.Material.WoodPlanks, D)
-		for i = 0, 3 do cyl(g, "D2TowerBand", 0.8, 17.5, tx, 31 + i * 3.4, tz, rgb(80, 62, 48), Enum.Material.Metal, D) end
-		wedge(g, "D2TowerRoof", 19, 6, 19, tx, 45.5, tz, rgb(180, 70, 50), Enum.Material.WoodPlanks, D)
-		sign(g, "COPPER CREEK", 15, 3, tx, 36, tz + 8.8, 0, rgb(120, 70, 40), rgb(255, 240, 210))
-		local wx, wz = 128, -86
-		wedge(g, "D2MillBody", 13, 30, 13, wx, 15, wz, rgb(240, 228, 200), Enum.Material.Concrete, D)
-		wedge(g, "D2MillRoof", 15, 7, 15, wx, 33.5, wz, rgb(90, 160, 200), Enum.Material.Slate, D)
-		for i = 0, 3 do
-			local a = math.rad(i * 90 + 24)
-			box(g, "D2MillBlade", 2.6, 17, 0.35, wx + math.cos(a) * 8.5, 30 + math.sin(a) * 8.5, wz + 7.4,
-				rgb(255, 248
+			wedge(g, "D2PlantLeaf", 0.7, 2.6, 0.25,

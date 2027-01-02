@@ -107,6 +107,42 @@ function CONFIG.logFallbackOnce(name, msg)
 		.. " -- using detailed part-built fallback")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Round 8 accessibility: every ore carries a shape name + marker
 -- geometry, so ore type never depends on color alone.
 -- coal = square, copper = disc, gold = star, gem = diamond.
@@ -1688,24 +1724,4 @@ local function buildHub()
 		cyl(hub, "BarrelBand", 0.5, 2.45, cx + 4.2, 3.1, 47.8, rgb(70, 66, 72), Enum.Material.Metal, {})
 		cyl(hub, "BarrelBand", 0.5, 2.45, cx + 4.2, 1.2, 47.8, rgb(70, 66, 72), Enum.Material.Metal, {})
 	end
-	for i = 0, 3 do local px2 = -46 + i * 3.2 -- pick rack on outfitters porch
-		box(hub, "PorchPickHandle", 0.26, 5.0, 0.26, px2, 3.4, 17.8, rgb(122, 88, 56), Enum.Material.Wood, { rx = -16 })
-		box(hub, "PorchPickHead", 2.3, 0.36, 0.36, px2, 5.85, 17.1, rgb(110, 112, 120), Enum.Material.Metal)
-	end
-	box(hub, "ScaleBase", 3.4, 0.7, 2.2, 26, 1.35, 17.5, rgb(84, 86, 94), Enum.Material.Metal, { collide = true })
-	cyl(hub, "ScalePost", 4.6, 0.34, 26, 3.9, 17.5, rgb(150, 130, 80), Enum.Material.Metal, { refl = 0.4 })
-	box(hub, "ScaleBeam", 5.6, 0.3, 0.3, 26, 6.1, 17.5, rgb(150, 130, 80), Enum.Material.Metal)
-	for _, s in ipairs({ -1, 1 }) do cyl(hub, "ScalePan", 0.28, 2.0, 26 + s * 2.6, 5.2, 17.5, rgb(170, 150, 96), Enum.Material.Metal, { refl = 0.45 }) end
-	oreChunkModel(hub, "gold", 23.4, 5.7, 17.5, 1.1, 31337)
-	-- headframe + decorative shaft (north-east), rails into it
-	local hf = Instance.new("Model"); hf.Name = "Headframe"; hf.Parent = hub
-	local hx, hz = 58, -64
-	for _, sx in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-		box(hf, "HeadLeg", 1.4, 34, 1.4, hx + sx * 7, 17, hz + sz * 7, rgb(96, 70, 46),
-			Enum.Material.Wood, { rz = sx * 9, rx = -sz * 9, collide = true })
-	end end
-	for lvl = 1, 4 do
-		local y = lvl * 7.5
-		local inset = 7 - lvl * 0.9
-		for _, s in ipairs({ -1, 1 }) do
-			box(hf, "HeadBraceH", inset * 2 + 1.5, 0.
+	for i =

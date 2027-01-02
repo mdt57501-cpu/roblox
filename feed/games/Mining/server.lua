@@ -107,6 +107,42 @@ function CONFIG.logFallbackOnce(name, msg)
 		.. " -- using detailed part-built fallback")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Round 8 accessibility: every ore carries a shape name + marker
 -- geometry, so ore type never depends on color alone.
 -- coal = square, copper = disc, gold = star, gem = diamond.
@@ -6106,4 +6142,84 @@ end)()
 		end
 	end
 	print(string.format("[FacadeDetail] dressed %d facades, +%d trim parts", dressed, added))
+end)()
+
+----------------------------------------------------------------------
+-- Crew D hero-wired model: assayer balance table (right flank of
+-- the hub lane, mirroring the ore-sample stall; lane kept clear).
+-- Hero clone (ServerStorage/MuseModels/AssayBalance) replaces it;
+-- part-built below is the fallback. Decorative only: no seat,
+-- prompt, collide, query or shadow. Cart stays load/send only.
+----------------------------------------------------------------------
+;(function()
+	local ws0 = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("AssayBalance", ws0, CFrame.new(21.5, 0, 39)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewDAssayBalance"; m.Parent = ws0
+
+		local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local q = Instance.new("Part")
+		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
+		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		q.Color = Color3.fromRGB(r, g, b)
+		q.Material = mat or Enum.Material.SmoothPlastic
+		if shape then q.Shape = shape end
+		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
+		q.CanTouch = false; q.CastShadow = false
+		q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() q:SetAttribute("LodDecor", true) end)
+		pcall(function() q:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() q:SetAttribute("TexKind", tex) end) end
+		q.Parent = m
+		return q
+	end
+
+	local cx, cz = 21.5, 39
+	-- table: strata-textured stone top, legs, lower shelf, drawer
+	B("CrewDAssayTop", 11, 0.6, 4.6, cx, 3.0, cz, 150, 128, 104, Enum.Material.Slate, 0, 0, nil, "strata")
+	for _, dx in ipairs({ -4.8, 4.8 }) do for _, dz in ipairs({ -1.8, 1.8 }) do
+		B("CrewDAssayLeg", 0.6, 2.8, 0.6, cx + dx, 1.4, cz + dz, 96, 66, 40, Enum.Material.Wood)
+	end end
+	B("CrewDAssayShelf", 10, 0.4, 3.8, cx, 0.9, cz, 122, 88, 56, Enum.Material.WoodPlanks)
+	B("CrewDAssayDrawer", 3.4, 1.1, 0.35, cx - 2.6, 2.15, cz + 2.25, 150, 104, 62, Enum.Material.WoodPlanks)
+	B("CrewDAssayKnob", 0.45, 0.45, 0.45, cx - 2.6, 2.15, cz + 2.55, 255, 196, 64, Enum.Material.Metal, 0, 0, Enum.PartType.Ball)
+	-- balance: column, beam, pointer, twin pans on chains, finial
+	B("CrewDAssayBase", 2.6, 0.5, 2.2, cx, 3.55, cz, 70, 58, 46, Enum.Material.Metal)
+	B("CrewDAssayColumn", 0.45, 4.6, 0.45, cx, 5.9, cz, 196, 150, 64, Enum.Material.Metal)
+	B("CrewDAssayBeam", 8.6, 0.35, 0.35, cx, 8.25, cz, 220, 172, 76, Enum.Material.Metal, 0, 3)
+	B("CrewDAssayPointer", 0.22, 1.7, 0.22, cx, 7.3, cz + 0.35, 255, 90, 90, Enum.Material.Neon, 0, 3)
+	B("CrewDAssayFinial", 0.8, 0.8, 0.8, cx, 8.85, cz, 255, 210, 90, Enum.Material.Neon, 0, 0, Enum.PartType.Ball)
+	for i, dx in ipairs({ -4.1, 4.1 }) do
+		local py = (i == 1) and 5.35 or 5.95 -- beam tilt: gold side heavier
+		for _, dz in ipairs({ -1.1, 1.1 }) do
+			B("CrewDAssayChain", 0.12, 8.25 - py, 0.12, cx + dx, (8.25 + py) / 2, cz + dz, 120, 110, 96, Enum.Material.Metal, 0, dx < 0 and -6 or 6)
+		end
+		B("CrewDAssayPan", 2.9, 0.35, 2.9, cx + dx, py, cz, 210, 168, 84, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		B("CrewDAssayPanRim", 3.1, 0.22, 3.1, cx + dx, py + 0.22, cz, 240, 196, 104, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	end
+	-- pan loads: gold nuggets (heavy) vs iron weights (light)
+	for i = 1, 7 do
+		B("CrewDAssayNugget", 0.75, 0.6, 0.7, cx - 4.1 + math.sin(i * 2.4) * 0.85, 5.85 + (i % 2) * 0.35,
+			cz + math.cos(i * 2.4) * 0.85, 255, 196, 64, Enum.Material.Metal, i * 37, 0, Enum.PartType.Ball)
+	end
+	for i = 1, 3 do
+		B("CrewDAssayWeight", 0.9 - i * 0.16, 0.85, 0.9 - i * 0.16, cx + 4.1, 6.55 + i * 0.8, cz,
+			64, 66, 78, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		B("CrewDAssayWeightLoop", 0.4, 0.4, 0.16, cx + 4.1, 7.05 + i * 0.8, cz, 150, 152, 164, Enum.Material.Metal, 0, 0, Enum.PartType.Ball)
+	end
+	-- tabletop dressing: gem tray, magnifier, ledger, lantern
+	B("CrewDAssayTray", 3.6, 0.3, 2.4, cx + 3.6, 3.45, cz + 0.9, 96, 66, 40, Enum.Material.WoodPlanks)
+	for i, col in ipairs({ { 90, 230, 255 }, { 190, 120, 255 }, { 90, 255, 170 }, { 255, 120, 170 } }) do
+		B("CrewDAssayGem", 0.65, 1.05, 0.65, cx + 2.5 + i * 0.72, 4.05, cz + 0.9, col[1], col[2], col[3],
+			Enum.Material.Neon, i * 40, (i % 2 == 0) and 12 or -12, Enum.PartType.Ball)
+	end
+	B("CrewDAssayLedger", 2.2, 0.28, 1.7, cx - 3.8, 3.45, cz + 1.1, 250, 240, 214, Enum.Material.SmoothPlastic, -14)
+	B("CrewDAssayLedgerBand", 2.25, 0.32, 0.4, cx - 3.8, 3.46, cz + 1.1, 180, 60, 70, Enum.Material.SmoothPlastic, -14)
+	B("CrewDAssayLampPost", 0.35, 3.4, 0.35, cx - 5.0, 5.0, cz - 1.7, 70, 52, 36, Enum.Material.Wood)
+	B("CrewDAssayLamp", 0.95, 1.15, 0.95, cx - 5.0, 7.1, cz - 1.7, 255, 214, 130, Enum.Material.Neon)
+	B("CrewDAssayLampCap", 1.25, 0.3, 1.25, cx - 5.0, 7.85, cz - 1.7, 96, 66, 40, Enum.Material.Wood)
+	-- sacks + crate under the shelf
+	for i, dx in ipairs({ -3.4, -1.6, 3.2 }) do
+		B("CrewDAssaySack", 1.7, 1.9, 1.5, cx + dx, 1.0, cz - 0.4, 196, 168, 118, Enum.Material.Fabric, i * 23, 0, Enum.PartType.Ball)
+		B("CrewDAssaySackTie", 0.55, 0.5, 0.55, cx + dx, 2.05, cz - 0.4, 150, 104, 62, Enum.Material.Fabric, 0, 0, Enum.PartType.Ball)
+	end
 end)()

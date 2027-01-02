@@ -1,4 +1,54 @@
-then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
+ied:Connect(function()
+				VEH.exitPassenger(player, false, true)
+			end)
+		end
+		promptText(); applyTransform()
+		toast(player, "Riding the SS Sunny! Stop + HOLD Left Mouse to fish. Hold E / EXIT to leave.")
+		if VEH.driver then toast(VEH.driver, player.Name .. " hopped aboard.") end
+		sendState(player)
+		return true
+	end
+	function VEH.exitPassenger(player, place, force)
+		if VEH.passenger ~= player then return false end
+		if not force and math.abs(VEH.speed) > 4 then
+			toast(player, "Brake to a stop first, then leave.")
+			return false
+		end
+		local entry = playersData[player]
+		if entry and entry.phase ~= "idle" then endCast(player, entry, "idle") end
+		VEH.passenger = nil
+		if not VEH.driver then VEH.emptySince = os.clock() end
+		if VEH.passDiedConn then
+			pcall(function() VEH.passDiedConn:Disconnect() end)
+			VEH.passDiedConn = nil
+		end
+		promptText()
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if root then root.Anchored = false end
+		if hum then
+			pcall(function() hum.Sit = false end)
+			pcall(function() hum.AutoRotate = true end)
+			pcall(function()
+				hum.WalkSpeed = entry and statsOf(entry.data).walkSpeed or 16
+			end)
+		end
+		if place and root and hum and hum.Health > 0 then
+			root.CFrame = CFrame.lookAt(VEH.deckExit + Vector3.new(0, 0, 3),
+				VEH.deckExit + Vector3.new(10, 0, 3))
+			pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
+		end
+		applyTransform(); sendState(player)
+		return true
+	end
+	function VEH.toggle(player)
+		if VEH.driver == player then VEH.exit(player, true, false)
+		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
+		else VEH.enter(player) end
+	end
+	for _, gp in ipairs(VEH.prompts or {}) do
+		if gp.Triggered then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
 	end
 	local function step(dt)
 		VEH.bobT = VEH.bobT + dt
@@ -1808,23 +1858,4 @@ end)()
    part(world,"HStallPost",Vector3.new(0.55,8.6,0.55),Vector3.new(x+s[1]*4.6,4.3,z+s[2]*3.2),Color3.fromRGB(120,80,48),Enum.Material.Wood,false) end
   for i=0,7 do part(world,"HStallAwning",Vector3.new(1.55,0.3,8.6),Vector3.new(x-5.4+i*1.55,9.0,z),i%2==0 and TEAL or CREAM,Enum.Material.Fabric,false,0,Vector3.new(0,0,7)) end
   part(world,"HStallCounter",Vector3.new(10.4,2.6,4.6),Vector3.new(x,1.9,z+1.2),Color3.fromRGB(176,124,76),Enum.Material.WoodPlanks,false)
-  part(world,"HStallIce",Vector3.new(9.8,0.55,4.0),Vector3.new(x,3.45,z+1.2),Color3.fromRGB(225,246,255),Enum.Material.Glass,false)
-  local fishCols={Color3.fromRGB(140,200,230),Color3.fromRGB(255,150,120),Color3.fromRGB(255,205,90),Color3.fromRGB(170,230,180)}
-  for i=1,10 do local fx=x-4.2+(i-1)%5*2.1; local fz=z+0.2+math.floor((i-1)/5)*2.0
-   ball(world,"HStallFish",Vector3.new(0.85,0.55,2.5),Vector3.new(fx,3.95,fz),fishCols[1+i%4],Enum.Material.SmoothPlastic,false)
-   wedge(world,"HStallTail",Vector3.new(1.0,0.4,0.9),Vector3.new(fx,3.95,fz-1.6),fishCols[1+i%4],Enum.Material.SmoothPlastic,false)
-   ball(world,"HStallEye",Vector3.new(0.3,0.3,0.3),Vector3.new(fx+0.35,4.2,fz+0.95),NAVY,Enum.Material.SmoothPlastic,false) end
-  cyl(world,"HStallScalePole",4.2,0.35,Vector3.new(x+5.6,5.2,z+1),NAVY,Enum.Material.Metal,false)
-  part(world,"HStallScaleBeam",Vector3.new(4.6,0.3,0.3),Vector3.new(x+5.6,7.3,z+1),NAVY,Enum.Material.Metal,false)
-  for _,s in ipairs({-1,1}) do
-   beam(world,"HStallScaleChain",Vector3.new(x+5.6+s*2.1,7.3,z+1),Vector3.new(x+5.6+s*2.1,5.9,z+1),0.12,NAVY,Enum.Material.Metal,false)
-   cyl(world,"HStallScalePan",0.35,2.3,Vector3.new(x+5.6+s*2.1,5.75,z+1),GOLD,Enum.Material.Metal,false) end
-  for i=0,2 do part(world,"HStallCrate",Vector3.new(3.2,2.0,3.2),Vector3.new(x-7.2,1.0+i*2.05,z+2.5),Color3.fromRGB(170,120,72),Enum.Material.Wood,false,0,Vector3.new(0,i*12,0)) end
- end
- -- H3 buoy lighthouse + foam arcs east water
- do local x,z=34,38
-  cyl(world,"HBuoyBase",2.2,7.5,Vector3.new(x,-1.6,z),CORAL,Enum.Material.Metal,false)
-  cyl(world,"HBuoyStripe",1.6,6.2,Vector3.new(x,0.2,z),CREAM,Enum.Material.Metal,false)
-  cyl(world,"HBuoyTower",7.5,3.6,Vector3.new(x,4.6,z),CORAL,Enum.Material.Metal,false)
-  cyl(world,"HBuoyBand",1.4,3.9,Vector3.new(x,6.4,z),CREAM,Enum.Material.Metal,false)
-  ball(world,"HBuoyLamp",Vector3.new(2.6,2.6,2.6),Vector3.new(x,9.6,z),Color3.fromRGB(255,240,170),Enum.Mate
+  part(world,"HStallIce",Vector3.new(9.8,0.55,4.0),Vector3.new(x,3.45,z+1.2),Color3.fromRGB(225,246,255)

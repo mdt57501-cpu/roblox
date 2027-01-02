@@ -1,4 +1,37 @@
-0.62), Vector3.new(x, deckTopY + 5.5, z), color, Enum.Material.Neon, false, 0.25)
+t[1] + math.cos(ang) * 1.15, 0.2, st[2] + math.sin(ang) * 1.15),
+			0.42, Color3.fromRGB(246, 150, 84), Enum.Material.SmoothPlastic, false)
+	end
+end
+
+---------------------------------------------------------------- piers + spots
+local spots = {} -- { pos, area, disc }
+local function makeSpot(x, deckTopY, z, area, color)
+	local disc = cyl(world, "FishingSpot", 0.35, 4.8, Vector3.new(x, deckTopY + 0.18, z),
+		color, Enum.Material.Neon, false)
+	disc.Transparency = 0.22
+	disc.CanQuery = false
+	for i = 0, 4 do -- beaded ring (W2 trim 6->5 beads/spot, 26 spots)
+		local ang = i / 5 * math.pi * 2
+		local bead = ball(world, "SpotBead", Vector3.new(0.42, 0.3, 0.42),
+			Vector3.new(x + math.cos(ang) * 2.45, deckTopY + 0.3, z + math.sin(ang) * 2.45),
+			color, Enum.Material.Neon, false, 0.15)
+		bead.CanQuery = false
+	end
+	local inner = cyl(world, "SpotCore", 0.42, 2.5, Vector3.new(x, deckTopY + 0.2, z),
+		Color3.fromRGB(255, 255, 255), Enum.Material.Neon, false)
+	inner.Transparency = 0.35
+	inner.CanQuery = false
+	-- little bucket + tackle box beside some spots
+	if (math.floor(x + z) % 2 == 0) then
+		cyl(world, "Bucket", 1.25, 1.35, Vector3.new(x + ((x < 0) and -2.6 or 2.6), deckTopY + 0.62, z + 1.8),
+			Color3.fromRGB(90, 150, 200), Enum.Material.Metal)
+		part(world, "TackleBox", Vector3.new(1.7, 0.85, 1.05), Vector3.new(x + ((x < 0) and -2.6 or 2.6), deckTopY + 0.42, z - 1.9),
+			Color3.fromRGB(70, 160, 100), Enum.Material.SmoothPlastic, true, 0, Vector3.new(0, 18, 0))
+	end
+	-- slim light shaft + floating ring (was a solid-looking slab in renders)
+	local pillar = cyl(world, "SpotPillar", 4.4, 0.42, Vector3.new(x, deckTopY + 3.2, z), color, Enum.Material.Neon, false)
+	pillar.Transparency = 0.9; pillar.CanQuery = false; pillar.CastShadow = false
+	local spotRing = ball(world, "SpotOrb", Vector3.new(0.62, 0.62, 0.62), Vector3.new(x, deckTopY + 5.5, z), color, Enum.Material.Neon, false, 0.25)
 	spotRing.CanQuery = false; spotRing.CastShadow = false
 	table.insert(spots, { pos = Vector3.new(x, deckTopY + 1, z), area = area, disc = disc, ring = spotRing, ringY = deckTopY + 5.5 })
 end
@@ -1529,39 +1562,4 @@ local function sendPhase(player, phase, fight)
 	stateRemote:FireClient(player, { kind = "fish", phase = phase, fight = fight })
 end
 -- Round 5 rarity-scaled fight tiers (index = rarity 1..5). Rare = the old
--- one-size fight; Common is gentler, Mythic is a monster: faster surges,
--- tighter surge cycle, slower progress, shorter snap grace, longer limit.
-local FIGHT_TIERS = {
-	{ label = "Small fish", surge = 0.50, period = 1.15, progress = 1.15, snap = 0.55, limit = 10 },
-	{ label = "Strong fish", surge = 0.62, period = 1.0, progress = 1.0, snap = 0.45, limit = 11 },
-	{ label = "Fierce fish", surge = 0.72, period = 0.90, progress = 0.90, snap = 0.42, limit = 12 },
-	{ label = "HUGE fish", surge = 0.82, period = 0.82, progress = 0.80, snap = 0.38, limit = 13 },
-	{ label = "MONSTER fish", surge = 0.92, period = 0.75, progress = 0.72, snap = 0.32, limit = 14 },
-}
--- Server rarity roll (zone x rod x luck x golden x sweet x big-shadow).
--- Rolled at the BITE so fight strength matches the fish; reel quality can
--- still upgrade/downgrade one tier in reelIn (50/28/50%: EV-checked vs
--- the old quality-weight table, PERFECT/Great within ~7%, Sloppy less
--- punishing because snap risk is now its real cost; see ECONOMY.md).
-local function rollRarityIndex(entry, area)
-	local st = statsOf(entry.data)
-	local zone = ZONES[area] or ZONES.start
-	local golden = os.clock() < goldenUntil
-	local weights, totalWeight = {}, 0
-	for i = 1, 5 do
-		local w = zone.weights[i]
-		if i == 2 then w = w * (1 + 0.08 * st.rod) * (1 + 0.06 * st.luck) end
-		if i == 3 then w = w * (1 + 0.14 * st.rod) * (1 + 0.12 * st.luck) end
-		if i == 4 then w = w * (1 + 0.20 * st.rod) * (1 + 0.18 * st.luck) end
-		if i == 5 then w = w * (1 + 0.26 * st.rod) * (1 + 0.24 * st.luck) end
-		if golden and i >= 3 then w = w * 1.6 end
-		if entry.castSweet and i >= 3 then w = w * 1.3 end
-		if entry.bigShadow and i >= 3 then w = w * 1.8 end
-		weights[i] = w
-		totalWeight = totalWeight + w
-	end
-	local roll = rng:NextNumber(0, totalWeight)
-	local acc = 0
-	for i = 1, 5 do
-		acc = acc + weights[i]
-		if roll <= acc then r
+-- one-size fight; Common is gentler, Mythic is a mon
