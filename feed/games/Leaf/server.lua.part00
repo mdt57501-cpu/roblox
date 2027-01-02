@@ -84,6 +84,42 @@ function CONFIG.logFallbackOnce(name, msg)
 		.. " -- using detailed part-built fallback")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Nozzles: radius (studs), damage mult, per-leaf-type effectiveness.
 -- Gear/geometry balance (QA duration sim, calibrated to Bobby's v3 play):
 -- the old fan (radius 3.6) + old pressure/nozzle mults made a house ~22 min
@@ -1771,43 +1807,4 @@ do
 		end)
 		return out
 	end
-	function R5.isMember(job, player)
-		return job ~= nil and (job.owner == player
-			or (job.members ~= nil and job.members[player] == true))
-	end
-	-- round 7: invite-list / crew-HUD state. Additive fields only;
-	-- flag OFF -> enabled=false, candidates empty, client hides all
-	-- co-op UI, solo behaviour unchanged.
-	function R5.jobName(job)
-		return job and job.name or "job"
-	end
-	function R5.jobLevel(job)
-		return job and job.level or 1
-	end
-	function R5.toastThrottled(player, msg)
-		local d = playerData[player]
-		if not d or not toast then return end
-		if os.clock() - (d.lastCoopToastAt or -99) < 2 then return end
-		d.lastCoopToastAt = os.clock()
-		toast(player, msg)
-	end
-	function R5.pendingFor(owner)
-		for target, inv in pairs(R5.invites) do
-			if inv.owner == owner and os.clock() < inv.expires
-				and playerData[target] then
-				return target, inv
-			end
-		end
-		return nil
-	end
-	function R5.ineligibleReason(player, target, job)
-		local td = playerData[target]
-		if not td then return "not in this server" end
-		if td.job then return "on a job" end
-		if R5.byPlayer[target] then return "in the truck" end
-		if td.level < R5.jobLevel(job) then
-			return "needs Lv " .. R5.jobLevel(job)
-		end
-		local inv = R5.invites[target]
-		if inv and os.clock() < inv.expires then return "invite pending" end
-		local block = R5.declineBlock and R5.d
+	fu
