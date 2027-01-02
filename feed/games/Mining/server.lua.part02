@@ -1,4 +1,16 @@
- rng:NextNumber(-2.6, 2.6)
+_, part in ipairs(node.veinParts) do
+			part.Material = Enum.Material.Neon
+			part.Color = ORES[node.ore].glow
+		end
+	end
+end
+
+spawnLooseChunk = function(inst, nearPos)
+	inst.nextChunkId += 1
+	local id = inst.nextChunkId
+	setOff(inst.originX, inst.originZ)
+	local lx = nearPos.X - inst.originX + rng:NextNumber(-2.6, 2.6)
+	local lz = nearPos.Z - inst.originZ + rng:NextNumber(-2.6, 2.6)
 	local model = oreChunkModel(inst.folder, inst.def.ore, lx, 1.0, lz, 2.0, rng:NextInteger(1, 99999))
 	setOff(0, 0)
 	model.Name = "LooseOre_" .. id
@@ -602,6 +614,7 @@ local function damageNode(player, inst, node, weakIdx, damage, quality, workerId
 		for _, w in ipairs(node.weak) do
 			if w.hp > 0 then weak = w damage *= 0.35 break end
 		end
+		if not workerId then toastThrottled(player, "spill", "That crack is already broken - hits spill to the next crack at 35%. Aim at a glowing crack!") end -- sweepA: spill was silent
 	end
 	weak.hp -= damage
 	node.hp = 0
@@ -958,16 +971,20 @@ end
 			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
 			parts[name] = p; return p
 		end
-		wp("LegL", 0.62, 1.7, 0.7, -0.42, 0.95, 0, pants)
-		wp("LegR", 0.62, 1.7, 0.7, 0.42, 0.95, 0, pants)
+		wp("LegL", 0.64, 0.9, 0.72, -0.42, 1.35, 0, pants) -- sweepA thigh
+		wp("LegR", 0.64, 0.9, 0.72, 0.42, 1.35, 0, pants)
+		wp("ShinL", 0.52, 0.85, 0.6, -0.42, 0.52, 0, pants)
+		wp("ShinR", 0.52, 0.85, 0.6, 0.42, 0.52, 0, pants)
 		wp("BootL", 0.72, 0.42, 1.15, -0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
 		wp("BootR", 0.72, 0.42, 1.15, 0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
 		wp("Torso", 1.7, 1.9, 0.95, 0, 2.75, 0, col)
 		wp("Belt", 1.78, 0.4, 1.02, 0, 1.95, 0, rgb(70, 50, 32), nil, Enum.Material.Leather)
 		wp("VestL", 0.55, 1.7, 0.16, -0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
 		wp("VestR", 0.55, 1.7, 0.16, 0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
-		wp("ArmL", 0.55, 1.7, 0.55, -1.15, 2.7, 0, col)
-		wp("ArmR", 0.55, 1.7, 0.55, 1.15, 2.7, 0, col)
+		wp("ArmL", 0.57, 0.9, 0.57, -1.15, 3.1, 0, col) -- sweepA upper arm
+		wp("ArmR", 0.57, 0.9, 0.57, 1.15, 3.1, 0, col)
+		wp("ForearmL", 0.46, 0.85, 0.46, -1.15, 2.25, -0.1, skin, nil, Enum.Material.SmoothPlastic)
+		wp("ForearmR", 0.46, 0.85, 0.46, 1.15, 2.25, -0.1, skin, nil, Enum.Material.SmoothPlastic)
 		wp("HandL", 0.52, 0.52, 0.52, -1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
 		wp("HandR", 0.52, 0.52, 0.52, 1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
 		wp("Head", 1.05, 1.05, 1.0, 0, 4.25, 0, skin, nil, Enum.Material.SmoothPlastic)
@@ -1090,7 +1107,7 @@ end
 			local off = Vector3.new(part:GetAttribute("ox") or 0,
 				part:GetAttribute("oy") or 0, part:GetAttribute("oz") or 0)
 			local pos, rot = off, CFrame.new()
-			if name == "ArmL" or name == "ArmR" or name == "HandL" or name == "HandR" then
+			if name == "ArmL" or name == "ArmR" or name == "ForearmL" or name == "ForearmR" or name == "HandL" or name == "HandR" then -- sweepA
 				if mode == "chop" or mode == "haul" then
 					rot = CFrame.Angles(-0.85 + cyc * 0.55, 0, name:find("L") and 0.15 or -0.15)
 					pos = off + Vector3.new(0, 0.3, -0.5)
@@ -1129,7 +1146,7 @@ end
 					rot = CFrame.Angles(lean, 0, 0)
 					pos = off + Vector3.new(0, -lean * 0.3, -lean * 0.75)
 				end
-			elseif name == "LegL" or name == "LegR" or name == "BootL" or name == "BootR" then
+			elseif name == "LegL" or name == "LegR" or name == "ShinL" or name == "ShinR" or name == "BootL" or name == "BootR" then -- sweepA
 				if mode == "walk" then
 					rot = CFrame.Angles((name:find("L") and 1 or -1)
 						* math.sin(now * 6 + w.phase) * 0.4, 0, 0)
@@ -1993,32 +2010,4 @@ local function onPlayerAdded(player)
 			if d.diedOnce then
 				local hadCombo = (d.combo or 0) > 0
 				d.combo = 0
-				toast(player, "Back at the mine entrance. Backpack and cart kept" ..
-					(hadCombo and ", combo reset." or "."))
-			end
-		else teleport(player, CONFIG.HubSpawn) end
-		d.diedOnce = true
-		broadcastState(player)
-	end)
-	if player.Character then
-		applyCharacter(player)
-		teleport(player, CONFIG.HubSpawn)
-	end
-	task.delay(0.6, function()
-		if not d.seen.welcome then
-			markSeen(player, "welcome")
-			toast(player, "Welcome to Copper Creek! You have 600 starter coins - SHOP buys a Steel Pick (600) or backpack (500) now, then Coal Creek Quarry is the starter contract.")
-		else
-			local waiting = nil
-			for _, def in ipairs(JOB_DEFS) do
-				local sv = d.savedJobs[def.id]
-				if sv and sv.nodeHp then
-					local mined, total = 0, 0
-					for i = 1, def.nodes do total += def.hp; mined += def.hp - (sv.nodeHp[i] or def.hp) end
-					if mined > 0 then
-						waiting = string.format("%s saved at %.1f%% mined - RESUME it from TAKE A JOB.", def.name, mined / total * 100)
-						break
-					end
-				end
-			end
-			toast(player, waiting or "Welcome 
+				toast(player, "Back at the mine entrance. Backpack and cart kept

@@ -1,4 +1,32 @@
-back to Copper Creek! TAKE A JOB has your work.")
+" ..
+					(hadCombo and ", combo reset." or "."))
+			end
+		else teleport(player, CONFIG.HubSpawn) end
+		d.diedOnce = true
+		broadcastState(player)
+	end)
+	if player.Character then
+		applyCharacter(player)
+		teleport(player, CONFIG.HubSpawn)
+	end
+	task.delay(0.6, function()
+		if not d.seen.welcome then
+			markSeen(player, "welcome")
+			toast(player, "Welcome to Copper Creek! You have 600 starter coins - SHOP buys a Steel Pick (600) or backpack (500) now, then Coal Creek Quarry is the starter contract.")
+		else
+			local waiting = nil
+			for _, def in ipairs(JOB_DEFS) do
+				local sv = d.savedJobs[def.id]
+				if sv and sv.nodeHp then
+					local mined, total = 0, 0
+					for i = 1, def.nodes do total += def.hp; mined += def.hp - (sv.nodeHp[i] or def.hp) end
+					if mined > 0 then
+						waiting = string.format("%s saved at %.1f%% mined - RESUME it from TAKE A JOB.", def.name, mined / total * 100)
+						break
+					end
+				end
+			end
+			toast(player, waiting or "Welcome back to Copper Creek! TAKE A JOB has your work.")
 		end
 		broadcastState(player)
 	end)
@@ -170,13 +198,13 @@ task.spawn(function()
 				local base = entry.base[name]
 				if base then
 					local rot = 0
-					if name == "LegL" or name == "ArmR" then rot = swing
-					elseif name == "LegR" or name == "ArmL" then rot = -swing end
+					if name == "LegL" or name == "ShinL" or name == "ArmR" or name == "ForearmR" then rot = swing -- sweepA segmented follow
+					elseif name == "LegR" or name == "ShinR" or name == "ArmL" or name == "ForearmL" then rot = -swing end
 					local off = Vector3.new(dx, bob, dz)
-					if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
-						or name == "ArmR" or name == "HandR" or name == "CuffR") then
+					if kind == "cheer" and (name == "ArmL" or name == "ForearmL" or name == "HandL" or name == "CuffL"
+						or name == "ArmR" or name == "ForearmR" or name == "HandR" or name == "CuffR") then
 						off += Vector3.new(0, 2.2, 0)
-					elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then
+					elseif kind == "wave" and (name == "ArmR" or name == "ForearmR" or name == "HandR" or name == "CuffR") then
 						off += Vector3.new(math.sin(t * 11) * 0.35, 2.1, 0)
 					elseif kind == "wince" and HEAD[name] then
 						off += Vector3.new(math.sin(t * 26) * 0.14, -0.18, 0)

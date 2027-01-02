@@ -873,14 +873,19 @@ local function npc(parent, x, z, ry, shirt, pants, hatColor, opts)
 		parts[name] = p
 		return p
 	end
-	limb("LegL", 0.85, 2.6, 0.95, -0.55, 1.3, 0, pants)
-	limb("LegR", 0.85, 2.6, 0.95, 0.55, 1.3, 0, pants)
+	-- sweepA segmented limbs (was single box leg/arm)
+	limb("LegL", 0.88, 1.35, 0.98, -0.55, 1.95, 0, pants) -- thigh
+	limb("LegR", 0.88, 1.35, 0.98, 0.55, 1.95, 0, pants)
+	limb("ShinL", 0.7, 1.25, 0.8, -0.55, 0.68, 0, pants)
+	limb("ShinR", 0.7, 1.25, 0.8, 0.55, 0.68, 0, pants)
 	limb("BootL", 0.95, 0.5, 1.5, -0.55, 0.25, 0.25, rgb(62, 44, 30), Enum.Material.Leather)
 	limb("BootR", 0.95, 0.5, 1.5, 0.55, 0.25, 0.25, rgb(62, 44, 30), Enum.Material.Leather)
 	limb("Torso", 2.1, 2.7, 1.15, 0, 3.95, 0, shirt)
 	limb("Belt", 2.2, 0.45, 1.25, 0, 2.75, 0, rgb(70, 50, 32), Enum.Material.Leather)
-	limb("ArmL", 0.75, 2.5, 0.85, -1.45, 3.9, 0, shirt)
-	limb("ArmR", 0.75, 2.5, 0.85, 1.45, 3.9, 0, shirt)
+	limb("ArmL", 0.78, 1.3, 0.88, -1.45, 4.5, 0, shirt) -- upper arm
+	limb("ArmR", 0.78, 1.3, 0.88, 1.45, 4.5, 0, shirt)
+	limb("ForearmL", 0.62, 1.2, 0.7, -1.45, 3.25, 0.15, skin, Enum.Material.SmoothPlastic)
+	limb("ForearmR", 0.62, 1.2, 0.7, 1.45, 3.25, 0.15, skin, Enum.Material.SmoothPlastic)
 	limb("HandL", 0.7, 0.7, 0.75, -1.45, 2.5, 0, skin, Enum.Material.SmoothPlastic)
 	limb("HandR", 0.7, 0.7, 0.75, 1.45, 2.5, 0, skin, Enum.Material.SmoothPlastic)
 	local head = limb("Head", 1.35, 1.35, 1.25, 0, 6.05, 0, skin, Enum.Material.SmoothPlastic)
@@ -1731,11 +1736,4 @@ local function buildTrophyHall(hub)
 		local lx = cx - 14 + i * 7
 		box(th, "TrophyLanternCord", 0.18, 2.2, 0.18, lx, 13.6, cz - 8.6,
 			rgb(50, 44, 38), Enum.Material.Metal, { shadow = false })
-		box(th, "TrophyLantern", 1.1, 1.4, 1.1, lx, 11.8, cz - 8.6,
-			rgb(255, 214, 140), Enum.Material.Neon, { shadow = false })
-		box(th, "TrophyLanternCap", 1.5, 0.35, 1.5, lx, 12.7, cz - 8.6,
-			rgb(64, 48, 34), Enum.Material.Metal, { shadow = false })
-	end
-	local n = 0
-	for _, d in ipairs(th:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
-	print(string.format("TR
+		box(th, "TrophyLa

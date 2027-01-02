@@ -1199,6 +1199,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			tick.BackgroundTransparency = s.job.pct >= i * 25 and 0 or 0.6
 		end
 		finishBtn.Visible = true
+		jobsBtn.Text = "TAKE A JOB" -- sweepA in-contract
 		local canFinish = s.job.pct >= (s.job.finishPct or 90)
 		finishBtn.Text = canFinish and "\u{2605} FINISH" or string.format("FINISH %.1f%% (%.1f%%)", s.job.finishPct or 90, s.job.pct)
 		finishBtn.BackgroundColor3 = canFinish and rgb(34, 158, 92) or rgb(95, 95, 105)
@@ -1231,6 +1232,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		end
 		progBg.Visible = false
 		finishBtn.Visible = false
+		jobsBtn.Text = (s.jobsDone or 0) > 0 and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA
 		leaveBtn.Visible = (s.bigQueue and s.bigQueue.pos ~= nil) or false
 		leaveBtn.Text = (s.bigQueue and s.bigQueue.pos) and "LEAVE QUEUE" or "LEAVE"
 		sendBtn.Visible = false
@@ -1957,7 +1959,3 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 -- Round 8 weather: client-local visual only (server flag in state).
 -- Surface = rain streaks, cave = slow dust motes. Hard cap 110
--- (40 + near-static under reduced motion); never replicates.
-function R8C.weatherStep(dt)
-	local cam = Workspace.CurrentCamera
-	if not weat

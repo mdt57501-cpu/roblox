@@ -873,14 +873,19 @@ local function npc(parent, x, z, ry, shirt, pants, hatColor, opts)
 		parts[name] = p
 		return p
 	end
-	limb("LegL", 0.85, 2.6, 0.95, -0.55, 1.3, 0, pants)
-	limb("LegR", 0.85, 2.6, 0.95, 0.55, 1.3, 0, pants)
+	-- sweepA segmented limbs (was single box leg/arm)
+	limb("LegL", 0.88, 1.35, 0.98, -0.55, 1.95, 0, pants) -- thigh
+	limb("LegR", 0.88, 1.35, 0.98, 0.55, 1.95, 0, pants)
+	limb("ShinL", 0.7, 1.25, 0.8, -0.55, 0.68, 0, pants)
+	limb("ShinR", 0.7, 1.25, 0.8, 0.55, 0.68, 0, pants)
 	limb("BootL", 0.95, 0.5, 1.5, -0.55, 0.25, 0.25, rgb(62, 44, 30), Enum.Material.Leather)
 	limb("BootR", 0.95, 0.5, 1.5, 0.55, 0.25, 0.25, rgb(62, 44, 30), Enum.Material.Leather)
 	limb("Torso", 2.1, 2.7, 1.15, 0, 3.95, 0, shirt)
 	limb("Belt", 2.2, 0.45, 1.25, 0, 2.75, 0, rgb(70, 50, 32), Enum.Material.Leather)
-	limb("ArmL", 0.75, 2.5, 0.85, -1.45, 3.9, 0, shirt)
-	limb("ArmR", 0.75, 2.5, 0.85, 1.45, 3.9, 0, shirt)
+	limb("ArmL", 0.78, 1.3, 0.88, -1.45, 4.5, 0, shirt) -- upper arm
+	limb("ArmR", 0.78, 1.3, 0.88, 1.45, 4.5, 0, shirt)
+	limb("ForearmL", 0.62, 1.2, 0.7, -1.45, 3.25, 0.15, skin, Enum.Material.SmoothPlastic)
+	limb("ForearmR", 0.62, 1.2, 0.7, 1.45, 3.25, 0.15, skin, Enum.Material.SmoothPlastic)
 	limb("HandL", 0.7, 0.7, 0.75, -1.45, 2.5, 0, skin, Enum.Material.SmoothPlastic)
 	limb("HandR", 0.7, 0.7, 0.75, 1.45, 2.5, 0, skin, Enum.Material.SmoothPlastic)
 	local head = limb("Head", 1.35, 1.35, 1.25, 0, 6.05, 0, skin, Enum.Material.SmoothPlastic)
@@ -4201,6 +4206,7 @@ local function damageNode(player, inst, node, weakIdx, damage, quality, workerId
 		for _, w in ipairs(node.weak) do
 			if w.hp > 0 then weak = w damage *= 0.35 break end
 		end
+		if not workerId then toastThrottled(player, "spill", "That crack is already broken - hits spill to the next crack at 35%. Aim at a glowing crack!") end -- sweepA: spill was silent
 	end
 	weak.hp -= damage
 	node.hp = 0
@@ -4557,16 +4563,20 @@ end
 			p:SetAttribute("ox", ox); p:SetAttribute("oy", oy); p:SetAttribute("oz", oz)
 			parts[name] = p; return p
 		end
-		wp("LegL", 0.62, 1.7, 0.7, -0.42, 0.95, 0, pants)
-		wp("LegR", 0.62, 1.7, 0.7, 0.42, 0.95, 0, pants)
+		wp("LegL", 0.64, 0.9, 0.72, -0.42, 1.35, 0, pants) -- sweepA thigh
+		wp("LegR", 0.64, 0.9, 0.72, 0.42, 1.35, 0, pants)
+		wp("ShinL", 0.52, 0.85, 0.6, -0.42, 0.52, 0, pants)
+		wp("ShinR", 0.52, 0.85, 0.6, 0.42, 0.52, 0, pants)
 		wp("BootL", 0.72, 0.42, 1.15, -0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
 		wp("BootR", 0.72, 0.42, 1.15, 0.42, 0.21, -0.18, rgb(62, 44, 30), nil, Enum.Material.Leather)
 		wp("Torso", 1.7, 1.9, 0.95, 0, 2.75, 0, col)
 		wp("Belt", 1.78, 0.4, 1.02, 0, 1.95, 0, rgb(70, 50, 32), nil, Enum.Material.Leather)
 		wp("VestL", 0.55, 1.7, 0.16, -0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
 		wp("VestR", 0.55, 1.7, 0.16, 0.52, 2.85, -0.52, rgb(96, 74, 52), nil, Enum.Material.Leather)
-		wp("ArmL", 0.55, 1.7, 0.55, -1.15, 2.7, 0, col)
-		wp("ArmR", 0.55, 1.7, 0.55, 1.15, 2.7, 0, col)
+		wp("ArmL", 0.57, 0.9, 0.57, -1.15, 3.1, 0, col) -- sweepA upper arm
+		wp("ArmR", 0.57, 0.9, 0.57, 1.15, 3.1, 0, col)
+		wp("ForearmL", 0.46, 0.85, 0.46, -1.15, 2.25, -0.1, skin, nil, Enum.Material.SmoothPlastic)
+		wp("ForearmR", 0.46, 0.85, 0.46, 1.15, 2.25, -0.1, skin, nil, Enum.Material.SmoothPlastic)
 		wp("HandL", 0.52, 0.52, 0.52, -1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
 		wp("HandR", 0.52, 0.52, 0.52, 1.15, 1.72, 0, skin, Enum.PartType.Ball, Enum.Material.SmoothPlastic)
 		wp("Head", 1.05, 1.05, 1.0, 0, 4.25, 0, skin, nil, Enum.Material.SmoothPlastic)
@@ -4689,7 +4699,7 @@ end
 			local off = Vector3.new(part:GetAttribute("ox") or 0,
 				part:GetAttribute("oy") or 0, part:GetAttribute("oz") or 0)
 			local pos, rot = off, CFrame.new()
-			if name == "ArmL" or name == "ArmR" or name == "HandL" or name == "HandR" then
+			if name == "ArmL" or name == "ArmR" or name == "ForearmL" or name == "ForearmR" or name == "HandL" or name == "HandR" then -- sweepA
 				if mode == "chop" or mode == "haul" then
 					rot = CFrame.Angles(-0.85 + cyc * 0.55, 0, name:find("L") and 0.15 or -0.15)
 					pos = off + Vector3.new(0, 0.3, -0.5)
@@ -4728,7 +4738,7 @@ end
 					rot = CFrame.Angles(lean, 0, 0)
 					pos = off + Vector3.new(0, -lean * 0.3, -lean * 0.75)
 				end
-			elseif name == "LegL" or name == "LegR" or name == "BootL" or name == "BootR" then
+			elseif name == "LegL" or name == "LegR" or name == "ShinL" or name == "ShinR" or name == "BootL" or name == "BootR" then -- sweepA
 				if mode == "walk" then
 					rot = CFrame.Angles((name:find("L") and 1 or -1)
 						* math.sin(now * 6 + w.phase) * 0.4, 0, 0)
@@ -5792,13 +5802,13 @@ task.spawn(function()
 				local base = entry.base[name]
 				if base then
 					local rot = 0
-					if name == "LegL" or name == "ArmR" then rot = swing
-					elseif name == "LegR" or name == "ArmL" then rot = -swing end
+					if name == "LegL" or name == "ShinL" or name == "ArmR" or name == "ForearmR" then rot = swing -- sweepA segmented follow
+					elseif name == "LegR" or name == "ShinR" or name == "ArmL" or name == "ForearmL" then rot = -swing end
 					local off = Vector3.new(dx, bob, dz)
-					if kind == "cheer" and (name == "ArmL" or name == "HandL" or name == "CuffL"
-						or name == "ArmR" or name == "HandR" or name == "CuffR") then
+					if kind == "cheer" and (name == "ArmL" or name == "ForearmL" or name == "HandL" or name == "CuffL"
+						or name == "ArmR" or name == "ForearmR" or name == "HandR" or name == "CuffR") then
 						off += Vector3.new(0, 2.2, 0)
-					elseif kind == "wave" and (name == "ArmR" or name == "HandR" or name == "CuffR") then
+					elseif kind == "wave" and (name == "ArmR" or name == "ForearmR" or name == "HandR" or name == "CuffR") then
 						off += Vector3.new(math.sin(t * 11) * 0.35, 2.1, 0)
 					elseif kind == "wince" and HEAD[name] then
 						off += Vector3.new(math.sin(t * 26) * 0.14, -0.18, 0)
