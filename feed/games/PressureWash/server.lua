@@ -216,10 +216,13 @@ local NOZZLES = {
 -- cleans a small circle. HP is per-cell (dwell ~2-4 ticks center-stream
 -- for mud/algae at starter fan; oil/rust want jet/turbo/foam).
 local DIRT_TYPES = {
-	mud   = { hp = 15, xp = 0.02, color = Color3.fromRGB(92, 64, 36), mat = Enum.Material.Ground, transp = 0.08, refl = 0 },
-	algae = { hp = 19, xp = 0.02, color = Color3.fromRGB(44, 90, 42), mat = Enum.Material.Grass, transp = 0.38, refl = 0 },
-	oil   = { hp = 36, xp = 0.03, color = Color3.fromRGB(20, 18, 22), mat = Enum.Material.SmoothPlastic, transp = 0.05, refl = 0.45 },
-	rust  = { hp = 46, xp = 0.035, color = Color3.fromRGB(156, 72, 28), mat = Enum.Material.Slate, transp = 0.12, refl = 0.05 },
+	-- grime tones: grey-brown mud, grey-green algae film (darker +
+	-- less transparent so it reads as growth ON a surface, not a
+	-- translucent green sheet), muted rust. HP/XP unchanged.
+	mud   = { hp = 15, xp = 0.02, color = Color3.fromRGB(86, 66, 46), mat = Enum.Material.Ground, transp = 0.08, refl = 0 },
+	algae = { hp = 19, xp = 0.02, color = Color3.fromRGB(56, 78, 48), mat = Enum.Material.Grass, transp = 0.22, refl = 0 },
+	oil   = { hp = 36, xp = 0.03, color = Color3.fromRGB(24, 22, 24), mat = Enum.Material.SmoothPlastic, transp = 0.05, refl = 0.45 },
+	rust  = { hp = 46, xp = 0.035, color = Color3.fromRGB(140, 78, 48), mat = Enum.Material.Slate, transp = 0.12, refl = 0.05 },
 }
 -- Tiered upgrades: index = tier reached (1..n). Tier 0 = starter gear.
 -- Retune prices scale with the doubled house pay (1400..9000). Starting
@@ -337,7 +340,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
-print("[Muse PW] version 2027-01-01-pw-fix5-hub-compact")
+print("[Muse PW] version 2027-01-02-pw-fix6-big-hub")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -571,14 +574,20 @@ local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, s
 			material, r:NextNumber(0, 180), { name = "TexSpeckle", query = false })
 	end
 end
--- mow stripes: alternating translucent bands over a lawn rect
+-- mow bands: SUBTLE broken tone patches, not perfect neon stripes
+-- (Jan 1: full-length opaque bands read as a kid's drawing). Same
+-- part count: each band is shortened/offset deterministically and
+-- mostly transparent, so the lawn reads as mowed-with-variation.
 local function mowStripes(parent, cx, cz, w, d, y, bandW)
 	local n = math.floor(w / bandW)
 	for i = 0, n - 1 do
 		if i % 2 == 0 then
-			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz, bandW, 0.04, d,
-				Color3.fromRGB(120, 190, 92), Enum.Material.Grass,
-				0, { name = "MowStripe", query = false, transp = 0.35 })
+			local lenFrac = 0.52 + 0.14 * ((i * 7) % 3) -- 0.52..0.80 of depth
+			local zOff = (((i * 11) % 5) - 2) * d * 0.055
+			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz + zOff,
+				bandW, 0.04, d * lenFrac,
+				Color3.fromRGB(102, 152, 80), Enum.Material.Grass,
+				0, { name = "MowStripe", query = false, transp = 0.8 })
 		end
 	end
 end
@@ -963,15 +972,18 @@ end
 
 -- Palette
 local C = {
-	grass = Color3.fromRGB(74, 168, 62), grassDark = Color3.fromRGB(52, 138, 52),
-	asphalt = Color3.fromRGB(52, 54, 60), concrete = Color3.fromRGB(178, 180, 182),
-	concreteDark = Color3.fromRGB(140, 142, 146), curb = Color3.fromRGB(200, 200, 200),
-	white = Color3.fromRGB(245, 245, 242), trim = Color3.fromRGB(250, 250, 248),
-	glass = Color3.fromRGB(92, 126, 148), wood = Color3.fromRGB(146, 104, 64),
-	woodDark = Color3.fromRGB(104, 72, 42), trunk = Color3.fromRGB(96, 68, 44),
-	leaf = Color3.fromRGB(44, 150, 62), leafDark = Color3.fromRGB(30, 118, 52),
-	yellow = Color3.fromRGB(255, 196, 40), red = Color3.fromRGB(226, 52, 44),
-	black = Color3.fromRGB(28, 28, 32), metal = Color3.fromRGB(150, 156, 164),
+	-- Jan 1 visual pass: natural muted palette (was neon: grass
+	-- 74,168,62 / leaf 44,150,62 under +0.30 saturation). Warm-grey
+	-- concrete/asphalt, weathered wood, deep natural greens.
+	grass = Color3.fromRGB(94, 148, 74), grassDark = Color3.fromRGB(70, 118, 58),
+	asphalt = Color3.fromRGB(60, 61, 65), concrete = Color3.fromRGB(180, 175, 166),
+	concreteDark = Color3.fromRGB(138, 133, 124), curb = Color3.fromRGB(198, 194, 186),
+	white = Color3.fromRGB(242, 240, 234), trim = Color3.fromRGB(246, 244, 238),
+	glass = Color3.fromRGB(82, 116, 134), wood = Color3.fromRGB(152, 112, 74),
+	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(96, 72, 50),
+	leaf = Color3.fromRGB(64, 128, 64), leafDark = Color3.fromRGB(48, 102, 54),
+	yellow = Color3.fromRGB(238, 188, 64), red = Color3.fromRGB(210, 64, 52),
+	black = Color3.fromRGB(30, 30, 32), metal = Color3.fromRGB(146, 150, 154),
 }
 
 ---------------------------------------------------------------- SCENERY BUILDERS
@@ -1017,7 +1029,7 @@ local function makeTree(parent, x, z, scale, pine)
 					* CFrame.Angles(0, -a, math.rad(48)),
 				C.trunk, Enum.Material.Wood, { name = "Branch", shape = Enum.PartType.Cylinder, query = false })
 		end
-		local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+		local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
 		local blobs = { { 0, 0.6, 0, 7.6 }, { 2.7, 1.7, 1.1, 5.2 }, { -2.7, 1.5, -1, 4.9 },
 			{ 0.5, 3.1, -0.5, 4.7 }, { -1.6, 0.2, 2.4, 4.2 }, { 2.2, 0.1, -2.3, 4.0 },
 			{ -0.6, 2.2, 2.2, 3.8 }, { 1.4, 2.6, 1.8, 3.5 } }
@@ -1033,7 +1045,7 @@ local function makeTree(parent, x, z, scale, pine)
 		for i = 1, 2 do
 			P(t, Vector3.new(3.1 * scale, 2.4 * scale, 3.1 * scale),
 				CFrame.new(x + (i == 1 and -1.7 or 1.9) * scale, trunkH + 5.6 * scale, z + 1.4 * scale),
-				Color3.fromRGB(116, 196, 84), Enum.Material.Grass,
+				Color3.fromRGB(96, 148, 78), Enum.Material.Grass,
 				{ name = "CanopyHighlight", shape = Enum.PartType.Ball, query = false })
 		end
 		for i = 1, 3 do
@@ -1055,7 +1067,7 @@ local function makeBush(parent, x, z, s, noFlowers)
 		CFrame.new(x, 0.1, z) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
 		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
 	local clumps = { { 0, 1.15, 0, 3.0 }, { 1.1, 0.85, 0.5, 2.2 }, { -1.1, 0.9, -0.4, 2.3 },
 		{ 0.3, 1.7, -0.7, 2.0 }, { -0.4, 0.7, 1.0, 1.9 } }
 	for i, c in ipairs(clumps) do
@@ -1189,16 +1201,24 @@ local function makeFence(parent, x1, z1, x2, z2, color)
 	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
-	for _, ry in ipairs({ 1.5, 3.4 }) do
-		LP(f, base, 0, ry, 0, 0.22, 0.45, len, color or C.white, Enum.Material.Wood, 0, 0, 0, { name = "Rail", collide = true })
+	for _, ry in ipairs({ 1.5, 3.4 }) do -- 0.62-tall boards (dirt strip exact-matches)
+		LP(f, base, 0, ry, 0, 0.26, 0.62, len, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0, { name = "Rail", collide = true })
 	end
 	local n = math.floor(len / 2.1)
 	for i = 0, n do
 		local lz = -len / 2 + i * 2.1
-		LP(f, base, 0, 2.2, lz, 0.28, 4.4, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+		LP(f, base, 0, 2.2, lz, 0.28, 4.4, 0.85, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "Picket", collide = true, shadow = true })
-		LP(f, base, 0, 4.65, lz, 0.3, 0.55, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+		LP(f, base, 0, 4.65, lz, 0.3, 0.55, 0.85, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "PicketTip", mesh = "cone", query = false })
+	end
+	local posts = math.max(1, math.floor(len / 10.5))
+	for i = 0, posts do -- chunky posts + caps break the run at eye level
+		local lz = -len / 2 + len * i / posts
+		LP(f, base, 0, 2.45, lz, 0.62, 4.9, 0.62, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "FencePost", collide = true, shadow = true })
+		LP(f, base, 0, 5.1, lz, 0.95, 0.45, 0.95, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PostCap", mesh = "cone", query = false })
 	end
 	return f
 end
@@ -1522,7 +1542,7 @@ local function hedgeRun(parent, x1, z1, x2, z2, height)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	box(parent, (x1 + x2) / 2, height / 2, (z1 + z2) / 2, 1.6, height, len,
 		C.leafDark, Enum.Material.Grass, yaw, { name = "HedgeCore", collide = true })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62), Color3.fromRGB(48, 96, 52) }
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60), Color3.fromRGB(48, 96, 52) }
 	local dirX, dirZ = (x2 - x1) / len, (z2 - z1) / len
 	local perpX, perpZ = -dirZ, dirX
 	local n = math.max(1, math.floor(len / 11.5)) -- 2026-12-31: 8.6->11.5 spacing funds detail wave; blobs already oversized
@@ -1547,7 +1567,7 @@ end
 local function grassTufts(parent, x1, z1, x2, z2, count, seed)
 	count = math.max(4, math.floor(count * 0.6)) -- wave2 perf: 0.7->0.6, tufts taller below
 	local r = Random.new(seed or 4242)
-	local greens = { Color3.fromRGB(74, 128, 60), Color3.fromRGB(96, 146, 70), Color3.fromRGB(62, 112, 54) }
+	local greens = { Color3.fromRGB(72, 120, 60), Color3.fromRGB(88, 132, 66), Color3.fromRGB(60, 106, 54) }
 	for _ = 1, count do
 		local t = r:NextNumber()
 		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.7, 0.7)
@@ -2527,13 +2547,13 @@ local LOT_SPECS = {
 	maple = { cx = -88, cz = 58, fz = -1, gs = -1, w = 30, d = 26, h = 13, porch = true, kind = "dog_garden",
 		fence = Color3.fromRGB(168, 132, 96), shed = Color3.fromRGB(120, 140, 110) },
 	blue = { cx = -88, cz = -58, fz = 1, gs = 1, w = 30, d = 26, h = 13, porch = false, kind = "court",
-		fence = Color3.fromRGB(196, 196, 200), shed = Color3.fromRGB(110, 130, 170),
+		fence = Color3.fromRGB(190, 184, 172), shed = Color3.fromRGB(104, 122, 152),
 		patio = { a = 6, b = -19, w = 16, h = 10 } },
 	brick = { cx = -28, cz = 58, fz = -1, gs = -1, w = 30, d = 26, h = 13, porch = true, kind = "pool",
 		fence = Color3.fromRGB(150, 110, 80), shed = Color3.fromRGB(160, 120, 90),
 		patio = { a = 2, b = -19, w = 16, h = 10 } },
 	green = { cx = -28, cz = -58, fz = 1, gs = 1, w = 30, d = 26, h = 13, porch = false, kind = "greenhouse",
-		fence = Color3.fromRGB(140, 160, 130), shed = Color3.fromRGB(130, 150, 120) },
+		fence = Color3.fromRGB(138, 150, 124), shed = Color3.fromRGB(126, 144, 118) },
 }
 local function lotXZ(spec, a, b) return spec.cx + a, spec.cz + spec.fz * b end
 local function lotPatio(spec)
@@ -2582,9 +2602,9 @@ local function fenceRun(parent, spec, a1, b1, a2, b2, color)
 		local railC = Color3.new(color.R * 0.82, color.G * 0.82, color.B * 0.82)
 		for _, ry in ipairs({ 1.25, 3.55 }) do
 			if math.abs(a2 - a1) > math.abs(b2 - b1) then
-				box(parent, x, ry, z, segLen, 0.34, 0.52, railC, Enum.Material.Wood, 0, { name = "FenceRail", query = false })
+				box(parent, x, ry, z, segLen, 0.34, 0.52, railC, Enum.Material.WoodPlanks, 0, { name = "FenceRail", query = false })
 			else
-				box(parent, x, ry, z, 0.52, 0.34, segLen, railC, Enum.Material.Wood, 0, { name = "FenceRail", query = false })
+				box(parent, x, ry, z, 0.52, 0.34, segLen, railC, Enum.Material.WoodPlanks, 0, { name = "FenceRail", query = false })
 			end
 		end
 	end
@@ -2604,13 +2624,16 @@ local function railFence(parent, x1, z1, x2, z2, color)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
 	for _, ry in ipairs({ 1.6, 3.2 }) do
-		LP(parent, base, 0, ry, 0, 0.28, 0.5, len, color or C.wood, Enum.Material.Wood, 0, 0, 0,
+		LP(parent, base, 0, ry, 0, 0.28, 0.5, len, color or C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "Rail", collide = true })
 	end
 	local n = math.max(1, math.floor(len / 9))
 	for i = 0, n do
-		LP(parent, base, 0, 2.1, -len / 2 + len * i / n, 0.55, 4.2, 0.55, C.woodDark, Enum.Material.Wood,
+		local lz = -len / 2 + len * i / n
+		LP(parent, base, 0, 2.1, lz, 0.55, 4.2, 0.55, C.woodDark, Enum.Material.WoodPlanks,
 			0, 0, 0, { name = "RailPost", collide = true, shadow = true })
+		LP(parent, base, 0, 4.4, lz, 0.85, 0.4, 0.85, C.woodDark, Enum.Material.WoodPlanks,
+			0, 0, 0, { name = "PostCap", mesh = "cone", query = false })
 	end
 end
 
@@ -2626,10 +2649,10 @@ end
 
 local V9 = {
 	cream = Color3.fromRGB(238, 230, 214), sage = Color3.fromRGB(140, 164, 138),
-	terra = Color3.fromRGB(232, 112, 64), navy = Color3.fromRGB(36, 84, 160),
-	rust = Color3.fromRGB(204, 84, 44), olive = Color3.fromRGB(122, 164, 62),
-	sand = Color3.fromRGB(244, 208, 150), charcoal = Color3.fromRGB(52, 54, 60),
-	teal = Color3.fromRGB(20, 168, 168), mustard = Color3.fromRGB(255, 186, 36),
+	terra = Color3.fromRGB(214, 116, 78), navy = Color3.fromRGB(44, 84, 132),
+	rust = Color3.fromRGB(192, 92, 58), olive = Color3.fromRGB(116, 146, 76),
+	sand = Color3.fromRGB(238, 206, 156), charcoal = Color3.fromRGB(52, 54, 58),
+	teal = Color3.fromRGB(36, 140, 138), mustard = Color3.fromRGB(232, 176, 72),
 }
 
 -- Small furniture/props in a local frame (front = local -Z).
@@ -4302,9 +4325,9 @@ local function buildLot(spec)
 			CFrame.new(dhX, 4.5, dhZ) * CFrame.Angles(math.rad(14 * fz), 0, 0)
 		box(lot, dhX, 1.7, dhZ + fz * 2.55, 2.4, 3.0, 0.25, C.black, Enum.Material.SmoothPlastic, 0,
 			{ name = "DogDoor" })
-		railFence(lot, dhX - 7, dhZ + fz * 7, dhX + 7, dhZ + fz * 7, C.metal)
-		railFence(lot, dhX - 7, dhZ + fz * 7, dhX - 7, dhZ - fz * 4, C.metal)
-		railFence(lot, dhX + 7, dhZ + fz * 7, dhX + 7, dhZ - fz * 4, C.metal)
+		railFence(lot, dhX - 7, dhZ + fz * 7, dhX + 7, dhZ + fz * 7, C.wood)
+		railFence(lot, dhX - 7, dhZ + fz * 7, dhX - 7, dhZ - fz * 4, C.wood)
+		railFence(lot, dhX + 7, dhZ + fz * 7, dhX + 7, dhZ - fz * 4, C.wood)
 		for i = 0, 2 do -- raised garden beds
 			local gbX, gbZ = lotXZ(spec, gs * (8 + i * 7), -31)
 			box(lot, gbX, 0.8, gbZ, 5.6, 1.6, 3.6, C.woodDark, Enum.Material.Wood, 0,
@@ -4432,8 +4455,12 @@ local function roadEW(parent, x1, x2, z, w)
 		box(parent, x, 0.2, z, 6, 0.06, 0.7, C.yellow, Enum.Material.SmoothPlastic, 0, { query = false })
 	end
 	speckle(parent, (x1 + x2) / 2, z, len - 4, w - 3, 0.19, math.min(90, math.floor(len / 5)),
-		{ Color3.fromRGB(86, 88, 96), Color3.fromRGB(38, 40, 46), Color3.fromRGB(110, 112, 118) },
+		{ Color3.fromRGB(82, 84, 90), Color3.fromRGB(44, 45, 50), Color3.fromRGB(104, 106, 112) },
 		Enum.Material.Asphalt, math.floor(z * 3 + len), 0.3, 1.1)
+	for x = x1 + 26, x2 - 16, 52 do -- patched-asphalt rectangles, worn not flat
+		box(parent, x, 0.17, z + ((x * 7) % 3 - 1) * w * 0.18, 15, 0.04, w * 0.42,
+			Color3.fromRGB(70, 71, 76), Enum.Material.Asphalt, 0, { query = false, transp = 0.35 })
+	end
 end
 
 local function roadNS(parent, x, z1, z2, w)
@@ -4462,12 +4489,14 @@ local function sidewalkEW(parent, x1, x2, z)
 		box(parent, x1 + len * (i + 0.5) / nseg, 0.22, z, len / nseg, 0.44, 6.5, C.concrete, Enum.Material.Concrete, 0,
 			{ name = "Sidewalk", collide = true, tex = "concrete", texFaces = "Top" })
 	end
-	for x = x1 + 10, x2 - 5, 24 do
-		box(parent, x, 0.47, z, 0.3, 0.05, 6.5, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	for x = x1 + 6, x2 - 3, 12 do -- expansion joints every 12 studs
+		box(parent, x, 0.47, z, 0.32, 0.05, 6.5, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
 	end
+	box(parent, (x1 + x2) / 2, 0.46, z, len, 0.04, 0.28, C.concreteDark,
+		Enum.Material.Concrete, 0, { query = false }) -- longitudinal joint
 	speckle(parent, (x1 + x2) / 2, z, x2 - x1 - 4, 5.6, 0.47, math.min(60, math.floor((x2 - x1) / 7)),
-		{ Color3.fromRGB(150, 152, 154), Color3.fromRGB(208, 210, 212) }, Enum.Material.Concrete,
-		math.floor(z * 5 + x2), 0.25, 0.7)
+		{ Color3.fromRGB(152, 148, 140), Color3.fromRGB(202, 198, 190), Color3.fromRGB(168, 160, 148) },
+		Enum.Material.Concrete, math.floor(z * 5 + x2), 0.25, 0.7)
 end
 
 local function parkingPad(parent, x, z, w, d)
@@ -4511,9 +4540,9 @@ local function buildShop()
 	end
 	speckle(shop, cx, cz, 38, 28, 0.64, 40,
 		{ Color3.fromRGB(170, 176, 182), Color3.fromRGB(220, 224, 228) }, Enum.Material.Marble, 4242, 0.3, 0.9)
-	box(shop, cx, 8, cz - 15, 40, 16, 1.2, Color3.fromRGB(52, 92, 140), Enum.Material.Brick, 0, { name = "BackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
-	box(shop, cx - 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(52, 92, 140), Enum.Material.Brick, 0, { name = "SideWallW", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
-	box(shop, cx + 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(52, 92, 140), Enum.Material.Brick, 0, { name = "SideWallE", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
+	box(shop, cx, 8, cz - 15, 40, 16, 1.2, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "BackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
+	box(shop, cx - 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallW", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
+	box(shop, cx + 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallE", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
 	for _, sx in ipairs({ -14.5, 14.5 }) do -- glass storefront wings, 11-wide open entrance in middle
 		box(shop, cx + sx, 6, cz + 15, 11, 12, 0.5, C.glass, Enum.Material.Glass, 0, { name = "StoreGlass", transp = 0.35, collide = true })
 		box(shop, cx + sx, 12.6, cz + 15, 11, 1.2, 0.8, C.trim, Enum.Material.Metal)
@@ -4543,7 +4572,7 @@ local function buildShop()
 		end
 	end
 	-- pw-fix4: WASH-RINSE-SHINE side sign removed (one sign per building)
-	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(38, 70, 112), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(56, 80, 104), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
 	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	-- striped awning over entrance, sloped, with support rods + front
 	-- bar (was a flat floating slab in Bobby's screenshot)
@@ -4639,10 +4668,10 @@ local function buildSpawnPlaza()
 	local ox, oz = OFF.x, OFF.z
 	local plaza = model(world, "SpawnPlaza")
 	local cx, cz = -152, 58 -- built at OFF(+152,0) -> hub plaza (0,58)
-	P(plaza, Vector3.new(0.5, 34, 34), CFrame.new(cx, 0.25, cz) * CFrame.Angles(0, 0, math.rad(90)),
+	P(plaza, Vector3.new(0.5, 46, 46), CFrame.new(cx, 0.25, cz) * CFrame.Angles(0, 0, math.rad(90)),
 		C.concrete, Enum.Material.Concrete, { name = "PlazaSlab", shape = Enum.PartType.Cylinder, collide = true })
-	P(plaza, Vector3.new(0.56, 26, 26), CFrame.new(cx, 0.28, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(90, 170, 230), Enum.Material.Concrete, { name = "PlazaRing", shape = Enum.PartType.Cylinder, collide = true })
+	P(plaza, Vector3.new(0.56, 36, 36), CFrame.new(cx, 0.28, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(98, 140, 152), Enum.Material.Concrete, { name = "PlazaRing", shape = Enum.PartType.Cylinder, collide = true })
 	speckle(plaza, cx, cz, 30, 30, 0.56, 44,
 		{ Color3.fromRGB(150, 152, 154), Color3.fromRGB(70, 140, 200), Color3.fromRGB(208, 210, 212) },
 		Enum.Material.Concrete, 777, 0.3, 0.9)
@@ -4650,15 +4679,15 @@ local function buildSpawnPlaza()
 	spawn.Name = "Spawn"
 	spawn.Size = Vector3.new(8, 1, 8)
 	spawn.CFrame = CFrame.new(cx + ox, 0.8, cz + oz)
-	spawn.Color = Color3.fromRGB(70, 160, 240)
+	spawn.Color = Color3.fromRGB(64, 132, 150)
 	spawn.Material = Enum.Material.SmoothPlastic
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Parent = plaza
 	partCount += 1
-	sign(plaza, cx, 9, cz + 15, 26, 5, 0, "PRESSURE WASH SIMULATOR", "tap TAKE A JOB - hold click and aim to spray", Color3.fromRGB(0, 150, 200), C.white)
-	box(plaza, cx - 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
-	box(plaza, cx + 11, 4.5, cz + 15, 0.7, 9, 0.7, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	sign(plaza, cx, 10, cz + 26, 30, 5.5, 0, "PRESSURE WASH SIMULATOR", "tap TAKE A JOB - hold click and aim to spray", Color3.fromRGB(0, 150, 200), C.white)
+	box(plaza, cx - 14, 5, cz + 26, 0.8, 10, 0.8, C.woodDark, Enum.Material.Wood, 0, { collide = true })
+	box(plaza, cx + 14, 5, cz + 26, 0.8, 10, 0.8, C.woodDark, Enum.Material.Wood, 0, { collide = true })
 	-- pw-fix4: 3 tutorial billboards REMOVED from the spawn view.
 	-- 2027-01-01 (Bobby): physical JOB BOARD removed -- TAKE A JOB tab
 	-- is the only job picker. Its footprint is now an open plaza
@@ -4671,20 +4700,20 @@ local function buildSpawnPlaza()
 			{ name = "PlazaMedallion", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- benches, planters, fountain-ish water feature
-	for _, off in ipairs({ { -10, 8 }, { 10, 8 } }) do
+	for _, off in ipairs({ { -25, 10 }, { 25, 10 } }) do -- benches 27 studs from spawn
 		box(plaza, cx + off[1], 1.2, cz + off[2], 6, 0.4, 1.8, C.wood, Enum.Material.WoodPlanks, 0, { name = "Bench", collide = true, tex = "wood", texFaces = "Top,Back" })
 		box(plaza, cx + off[1], 2.4, cz + off[2] + 0.9, 6, 1.6, 0.3, C.wood, Enum.Material.WoodPlanks)
 		box(plaza, cx + off[1] - 2.4, 0.6, cz + off[2], 0.5, 1.2, 1.6, C.black, Enum.Material.Metal)
 		box(plaza, cx + off[1] + 2.4, 0.6, cz + off[2], 0.5, 1.2, 1.6, C.black, Enum.Material.Metal)
 	end
-	for _, off in ipairs({ { -14, -2 }, { 14, 2 }, { -6, 14 }, { 6, 14 } }) do
+	for _, off in ipairs({ { -27, -6 }, { 27, -2 }, { -25, 18 }, { 25, 18 } }) do -- planters at plaza edge
 		P(plaza, Vector3.new(1.6, 4.4, 4.4), CFrame.new(cx + off[1], 0.8, cz + off[2]) * CFrame.Angles(0, 0, math.rad(90)),
 			Color3.fromRGB(170, 90, 60), Enum.Material.Brick, { name = "Planter", shape = Enum.PartType.Cylinder, collide = true })
 		makeBush(plaza, cx + off[1], cz + off[2], 0.85)
 	end
 	-- pw-fix4: YOUR JOB SITE billboard REMOVED; bike rack stays.
 	for i = 0, 3 do
-		P(plaza, Vector3.new(2.6, 0.3, 0.3), CFrame.new(cx + 8, 1.3, cz - 28 + i * 1.8) * CFrame.Angles(0, 0, math.rad(90)),
+		P(plaza, Vector3.new(2.6, 0.3, 0.3), CFrame.new(cx + 22, 1.3, cz - 30 + i * 1.8) * CFrame.Angles(0, 0, math.rad(90)),
 			C.metal, Enum.Material.Metal, { name = "BikeRack", shape = Enum.PartType.Cylinder, collide = true })
 	end
 end
@@ -5194,10 +5223,10 @@ local function buildFarm()
 	box(f, 270, 4.8, 96, 8, 0.5, 7, roofC, Enum.Material.Slate, 0, { name = "PigShelterRoof", shadow = true })
 	box(f, 339, 0.14, 84, 24, 0.28, 22, Color3.fromRGB(186, 168, 140), Enum.Material.Ground, 0,
 		{ name = "ChickenRunPad", collide = true })
-	railFence(f, 326, 72, 352, 72, C.metal)
-	railFence(f, 352, 72, 352, 96, C.metal)
-	railFence(f, 326, 96, 352, 96, C.metal)
-	railFence(f, 326, 72, 326, 84, C.metal)
+	railFence(f, 326, 72, 352, 72, C.wood)
+	railFence(f, 352, 72, 352, 96, C.wood)
+	railFence(f, 326, 96, 352, 96, C.wood)
+	railFence(f, 326, 72, 326, 84, C.wood)
 	box(f, 344, 3.2, 88, 9, 6.4, 8, Color3.fromRGB(220, 200, 170), Enum.Material.WoodPlanks, 0,
 		{ name = "ChickenCoop", collide = true, shadow = true })
 	box(f, 344, 7.0, 88, 10.4, 0.6, 9.4, barnRed, Enum.Material.Slate, 0,
@@ -5212,7 +5241,7 @@ local function buildFarm()
 			{ name = "CropRowSoil", collide = true })
 		for j = 0, 3 do
 			P(f, Vector3.new(2.2, 2.6, 2.2), CFrame.new(rowX, 1.9, 40 + j * 8),
-				j % 2 == 0 and C.leaf or Color3.fromRGB(120, 190, 80), Enum.Material.Grass,
+				j % 2 == 0 and C.leaf or Color3.fromRGB(96, 142, 76), Enum.Material.Grass,
 				{ name = "CropPlant", mesh = "cone", query = false })
 		end
 	end
@@ -5435,24 +5464,24 @@ local function decoStorefront(parent, cx, cz, face, name, sub, wallC, signC)
 end
 
 local function setupLighting()
-	-- Bobby reference bar (2026-12-31): WARM, SATURATED, bright --
-	-- vibrant sunny afternoon, explicitly not muted/sad. Saturation
-	-- positive, warm ambient/fog/tint, bloom up for lantern glow.
+	-- Warm sunny afternoon, vibrant but NOT neon (Jan 1 verdict:
+	-- +0.30 saturation over neon greens = kid's-game look). Colour
+	-- now comes from natural materials; grade stays gentle.
 	-- Technology serialized in .rbxlx (Future=4), not scriptable;
 	-- these are its Unified Lighting successors.
 	pcall(function() Lighting.LightingStyle = Enum.LightingStyle.Realistic end)
 	pcall(function() Lighting.PrioritizeLightingQuality = true end)
-	Lighting.ClockTime = 15.2
+	Lighting.ClockTime = 14.7
 	pcall(function() Lighting.GeographicLatitude = 41.7 end)
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(122, 108, 92)
-	Lighting.OutdoorAmbient = Color3.fromRGB(136, 128, 112)
-	pcall(function() Lighting.ExposureCompensation = 0.06 end)
-	Lighting.FogColor = Color3.fromRGB(246, 220, 186)
-	Lighting.FogStart = 350 -- site/hub reads with depth; slots 1000+ away fogged out
-	Lighting.FogEnd = 900
+	Lighting.Brightness = 2.25
+	Lighting.Ambient = Color3.fromRGB(86, 82, 70)
+	Lighting.OutdoorAmbient = Color3.fromRGB(104, 100, 86)
+	pcall(function() Lighting.ExposureCompensation = 0.05 end)
+	Lighting.FogColor = Color3.fromRGB(226, 214, 196)
+	Lighting.FogStart = 460 -- bigger hub reads clear; slots 1000+ away fogged out
+	Lighting.FogEnd = 1150
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.18
+	Lighting.ShadowSoftness = 0.12
 	Lighting.EnvironmentDiffuseScale = 0.85
 	Lighting.EnvironmentSpecularScale = 0.65
 	local sky = Instance.new("Sky")
@@ -5463,21 +5492,21 @@ local function setupLighting()
 	end)
 	sky.Parent = Lighting
 	local atm = Instance.new("Atmosphere")
-	atm.Density = 0.32
-	atm.Offset = 0.15
-	atm.Color = Color3.fromRGB(255, 226, 188)
-	atm.Decay = Color3.fromRGB(214, 160, 110)
-	atm.Glare = 0.15
-	atm.Haze = 1.2
+	atm.Density = 0.17
+	atm.Offset = 0.1
+	atm.Color = Color3.fromRGB(255, 232, 204)
+	atm.Decay = Color3.fromRGB(206, 168, 124)
+	atm.Glare = 0.05
+	atm.Haze = 0.5
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.30
-	cc.Contrast = 0.05
-	cc.Brightness = 0.03
+	cc.Saturation = 0.16
+	cc.Contrast = 0.1
+	cc.Brightness = 0
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 236, 208) end)
 	cc.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.28
+	bloom.Intensity = 0.16
 	bloom.Size = 18
 	bloom.Threshold = 1.0
 	bloom.Parent = Lighting
@@ -5517,11 +5546,13 @@ function CONFIG.npcPhase()
 	return "day", 1
 end
 CONFIG.baseLighting = CONFIG.baseLighting or {
-	amb = Color3.fromRGB(92, 98, 110), out = Color3.fromRGB(110, 118, 132),
-	fog = Color3.fromRGB(196, 216, 236) }
+	-- warm daylight base, identical to setupLighting (was cool
+	-- grey-blue, which silently overwrote the warm setup values)
+	amb = Color3.fromRGB(86, 82, 70), out = Color3.fromRGB(104, 100, 86),
+	fog = Color3.fromRGB(226, 214, 196) }
 function CONFIG.applyLighting()
 	local amb, out, fog = CONFIG.baseLighting.amb, CONFIG.baseLighting.out, CONFIG.baseLighting.fog
-	local bright, fogStart, fogEnd = 2.2, 350, 900
+	local bright, fogStart, fogEnd = 2.25, 460, 1150
 	if CONFIG.seasonalEnabled() then -- Spring Wash tint (round 7)
 		amb, out = Color3.fromRGB(104, 118, 104), Color3.fromRGB(128, 144, 122)
 		fog, bright = Color3.fromRGB(208, 234, 216), 2.35
@@ -5546,7 +5577,7 @@ function CONFIG.applyLighting()
 		fog = Color3.new(fog.R * (1 - nf * 0.6), fog.G * (1 - nf * 0.58), fog.B * (1 - nf * 0.5))
 		bright = bright * (1 - nf * 0.45)
 	else
-		Lighting.ClockTime = 15.9
+		Lighting.ClockTime = 14.7
 	end
 	if CONFIG.weatherEnabled() then
 		bright = bright * 0.82
@@ -6409,7 +6440,7 @@ end
 -- plaza south-center, wide main street between them, truck yard west,
 -- leaderboard/fountain plaza east, reserved future lots NE/NW,
 -- park SW, deco storefronts lining both streets. NO job properties.
-local HUB_W, HUB_D = 230, 200 -- hub-compact Jan1: was 520x420 city yard
+local HUB_W, HUB_D = 360, 300 -- Jan 2: BIG hub (Bobby: map tiny/cluttered); was 230x200 compact
 
 local function reservedLot(parent, cx, cz, name, sub)
 	-- grassed-over future lot with stacked materials: intentional, not
@@ -6897,9 +6928,9 @@ function CONFIG.buildDeep6(hub)
   local wx, wz = -22, 34 -- LOOP3 -- LOOP2: in spawn FOV (was -34,42 off-frame)
   box(m, wx, 0.5, wz, 22, 1, 3, C.concrete, Enum.Material.Concrete, 0,
     { name = "Deep6DemoBase", collide = true, shadow = true, tex = "concrete" })
-  box(m, wx - 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(96,74,52),
+  box(m, wx - 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(112,98,76),
     Enum.Material.Concrete, 0, { name = "Deep6DirtyWall", collide = true, shadow = true, tex = "stucco" })
-  box(m, wx + 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(238,246,250),
+  box(m, wx + 5.5, 6.5, wz, 11, 11, 1.2, Color3.fromRGB(228,224,212),
     Enum.Material.Concrete, 0, { name = "Deep6CleanWall", collide = true, shadow = true, tex = "stucco" })
   for i = 0, 7 do -- dirt streaks + algae/rust blotches, dirty half only
     box(m, wx - 10 + i * 1.35, 8.6 - (i % 3) * 1.7, wz + 0.68, 0.85,
@@ -7286,7 +7317,7 @@ function CONFIG.buildSpawnDensity(hub)
 	end
 	box(m, bx, 4.2, bz - 6.4, 16, 8.4, 0.5, Color3.fromRGB(196, 188, 172),
 		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
-	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(104, 88, 62),
+	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(94, 78, 58),
 		Enum.Material.Ground, 0, { name = "WashBayDirtHalf", query = false })
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false })
@@ -7329,33 +7360,43 @@ local function buildHub()
 	world = hub -- shop/plaza builders parent into the hub model
 	-- ground slab (collide) + mow stripes + field patches
 	-- DEEP4: ground in <=65-stud tiles (crisp client grass texture)
-	for ix = 0, 7 do
-		for iz = 0, 6 do
-			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 8, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 7,
-				HUB_W / 8, 1, HUB_D / 7, C.grass, Enum.Material.Grass, 0,
+	for ix = 0, 9 do
+		for iz = 0, 7 do
+			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
+				HUB_W / 10, 1, HUB_D / 8, C.grass, Enum.Material.Grass, 0,
 				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" })
 		end
 	end
 	for i = 0, math.floor(HUB_W / 13) - 1 do
-		if i % 2 == 0 then
-			box(hub, -HUB_W / 2 + 13 * (i + 0.5), 0.02, 0, 13, 0.06, HUB_D,
-				Color3.fromRGB(96, 146, 74), Enum.Material.Grass, 0, { name = "MowStripe", query = false })
+		if i % 2 == 0 then -- broken subtle tone patches (was opaque full-depth stripes)
+			local lenFrac = 0.5 + 0.15 * ((i * 7) % 3)
+			box(hub, -HUB_W / 2 + 13 * (i + 0.5), 0.02, (((i * 11) % 5) - 2) * HUB_D * 0.05,
+				13, 0.06, HUB_D * lenFrac,
+				Color3.fromRGB(102, 152, 80), Enum.Material.Grass, 0,
+				{ name = "MowStripe", query = false, transp = 0.78 })
 		end
 	end
-	speckle(hub, 0, 0, HUB_W - 20, HUB_D - 20, 0.07, 150,
-		{ Color3.fromRGB(78, 148, 62), Color3.fromRGB(116, 186, 88), Color3.fromRGB(140, 180, 84) },
+	speckle(hub, 0, 0, HUB_W - 20, HUB_D - 20, 0.07, 260,
+		{ Color3.fromRGB(78, 126, 64), Color3.fromRGB(104, 150, 82), Color3.fromRGB(126, 156, 92), Color3.fromRGB(88, 138, 96) },
 		Enum.Material.Grass, 31337, 0.7, 1.7)
-	-- wide streets: main EW, north/south EW, two NS cross streets
-	roadEW(hub, -115, 115, 0, 28) -- hub-compact: one street, no city grid
-	sidewalkEW(hub, -115, 115, -18)
-	sidewalkEW(hub, -115, 115, 18)
-	for _, c in ipairs({ -14.6, 14.6 }) do
-		box(hub, 0, 0.35, c, 230, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
+	-- BIG street grid: 34-wide main EW, south EW, two NS avenues.
+	-- Buildings/props set back behind sidewalks + lawns; the centre
+	-- (spawn -> path -> street -> shop) stays completely clear.
+	roadEW(hub, -170, 170, 0, 34)
+	sidewalkEW(hub, -170, 170, -23)
+	sidewalkEW(hub, -170, 170, 23)
+	roadEW(hub, -170, 170, 112, 24)
+	sidewalkEW(hub, -170, 170, 96)
+	sidewalkEW(hub, -170, 170, 128)
+	roadNS(hub, -128, -140, 140, 22)
+	roadNS(hub, 128, -140, 140, 22)
+	for _, c in ipairs({ -17.6, 17.6 }) do
+		box(hub, 0, 0.35, c, 340, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
 			{ name = "Curb", collide = true })
 	end
 	for _, cx in ipairs({ 0 }) do -- crosswalk over main street
-		for i = -5, 5 do
-			box(hub, cx, 0.2, i * 2.6, 6, 0.06, 1.5, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
+		for i = -6, 6 do
+			box(hub, cx, 0.2, i * 2.7, 7, 0.06, 1.6, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
 		end
 	end
 	-- shop + spawn plaza (reused builders at hub offset)
@@ -7366,22 +7407,24 @@ local function buildHub()
 	setOff(0, 0)
 	-- paved paths spawn -> board -> shop (foreground
 	-- detail where the player actually stands)
-	box(hub, 8, 0.14, 46, 30, 0.28, 7, C.concrete, Enum.Material.Concrete, 0,
+	box(hub, 0, 0.14, 24, 10, 0.28, 58, C.concrete, Enum.Material.Concrete, 0,
 		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
-	box(hub, 0, 0.14, 24, 7, 0.28, 56, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
-	for i = 0, 9 do
-		box(hub, 0, 0.31, -24 + i * 7.2, 7, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	for i = 0, 9 do -- expansion joints across the promenade
+		box(hub, 0, 0.31, -3 + i * 6.2, 10, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	for _, sx in ipairs({ -5.4, 5.4 }) do -- stone edging, flush and walk-over
+		box(hub, sx, 0.2, 24, 0.7, 0.4, 58, Color3.fromRGB(150, 144, 134), Enum.Material.Slate, 0,
+			{ name = "PathEdging", query = false })
 	end
 	buildWorkTruckProp(hub, HUB_TRUCK_POS, 90, "parked truck - free refill here",
 		{ driveable = false, hub = true, bounds = { -250, -200, 250, 200 } }) -- Jan 1: parked decoration only, no driving
 	parkingPad(hub, HUB_TRUCK_POS.X, HUB_TRUCK_POS.Z, 30, 18)
 	-- streetlights, hydrants (refill), parked cars, mailboxes, signs
-	for _, x in ipairs({ -70, 70 }) do -- hub-compact
-		makeStreetlight(hub, x, -17, 1)
-		makeStreetlight(hub, x + 35, 17, -1)
+	for _, x in ipairs({ -140, -70, 35, 105 }) do -- spaced along the wide main street
+		makeStreetlight(hub, x, -21, 1)
+		makeStreetlight(hub, x + 35, 21, -1)
 	end
-	for _, hp in ipairs({ { -40, -20 }, { 58, 20 } }) do -- hub-compact: refill close
+	for _, hp in ipairs({ { -56, -24 }, { 64, 24 } }) do -- refill hydrants on the sidewalks
 		makeHydrant(hub, hp[1], hp[2])
 		table.insert(refillPoints, { pos = Vector3.new(hp[1], 2, hp[2]), on = true })
 	end
@@ -7397,25 +7440,25 @@ local function buildHub()
 	-- hub-compact: HubFacadeWave OFF (extra signs/planters)
 	CONFIG.buildSpawnDensity(hub) -- thinned pw-fix4: paved aprons + wash bay + skyline ground only
 	-- power poles along the north sidewalk + sagging wire spans
-	local poleXs = { -50, 50 } -- hub-compact
+	local poleXs = { -108, -54, 54, 108 } -- set back on the north lawn (z=-27), clear of avenues
 	for pi, x in ipairs(poleXs) do
-		P(hub, Vector3.new(24, 0.8, 0.8), CFrame.new(x, 12, -21) * CFrame.Angles(0, 0, math.rad(90)),
+		P(hub, Vector3.new(24, 0.8, 0.8), CFrame.new(x, 12, -27) * CFrame.Angles(0, 0, math.rad(90)),
 			C.woodDark, Enum.Material.Wood, { name = "PowerPole", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		box(hub, x, 22.4, -21, 0.55, 0.55, 7.5, C.woodDark, Enum.Material.Wood, 0, { name = "Crossarm", shadow = true })
-		for _, iz in ipairs({ -24.2, -21, -17.8 }) do
+		box(hub, x, 22.4, -27, 0.55, 0.55, 7.5, C.woodDark, Enum.Material.Wood, 0, { name = "Crossarm", shadow = true })
+		for _, iz in ipairs({ -30.2, -27, -23.8 }) do
 			P(hub, Vector3.new(0.55, 0.5, 0.5), CFrame.new(x, 22.95, iz) * CFrame.Angles(0, 0, math.rad(90)),
 				Color3.fromRGB(120, 150, 160), Enum.Material.Glass,
 				{ name = "Insulator", shape = Enum.PartType.Cylinder, query = false })
 		end
 		if pi % 3 == 1 then
-			P(hub, Vector3.new(3.6, 2.3, 2.3), CFrame.new(x + 1.9, 19.5, -21) * CFrame.Angles(0, 0, math.rad(90)),
+			P(hub, Vector3.new(3.6, 2.3, 2.3), CFrame.new(x + 1.9, 19.5, -27) * CFrame.Angles(0, 0, math.rad(90)),
 				Color3.fromRGB(96, 104, 110), Enum.Material.Metal,
 				{ name = "Transformer", shape = Enum.PartType.Cylinder, shadow = true })
 		end
 		if pi > 1 then
 			local x0 = poleXs[pi - 1]
 			if x - x0 <= 60 then
-				for _, wz in ipairs({ -24.2, -21, -17.8 }) do
+				for _, wz in ipairs({ -30.2, -27, -23.8 }) do
 					for seg = 0, 2 do
 						local t0, t1 = seg / 3, (seg + 1) / 3
 						local sag = function(t) return 23.2 - math.sin(t * math.pi) * 1.9 end
@@ -7432,35 +7475,12 @@ local function buildHub()
 			end
 		end
 	end
-	-- DETAIL R1 (2026-12-31): spawn foreground was flat lawn. Paved
-	-- entry walk spawn->hub path junction, flower beds, lamps,
-	-- nozzle pedestal row so the verb reads before the first job.
+	-- Spawn foreground DECLUTTERED (Jan 2): entry slabs, flower beds,
+	-- streetlights and lantern posts that crowded spawn are GONE.
+	-- Only flat walk-over medallion rings + brass guide discs remain,
+	-- in a straight line down the promenade toward the shop.
 	do
 		local entry = model(hub, "EntryWalk")
-		for i = 0, 6 do
-			local t = i / 6
-			local px, pz = 0 + 10 * t, 64 - 14 * t
-			box(entry, px, 0.22, pz, 8, 0.3, 3.6, Color3.fromRGB(196, 188, 172),
-				Enum.Material.Concrete, -36, { name = "EntrySlab", collide = true, tex = "concrete", texFaces = "Top" })
-			box(entry, px, 0.4, pz, 8, 0.08, 0.5, C.concreteDark,
-				Enum.Material.Concrete, -36, { query = false })
-		end
-		for _, side in ipairs({ -1, 1 }) do
-			for i = 0, 4 do
-				local t = i / 4
-				local px, pz = 10 * t + side * 7, 64 - 14 * t + side * 5
-				box(entry, px, 0.35, pz, 6, 0.7, 3.4, Color3.fromRGB(92, 66, 44),
-					Enum.Material.Ground, -36, { name = "EntryBed", collide = true })
-				if i % 2 == 0 then makeBush(entry, px, pz, 0.75) end
-			end
-		end
-		makeStreetlight(entry, -10, 60, 1)
-		makeStreetlight(entry, 28, 62, 1)
-		-- pw-fix4: PRESSURE PRO entry sign REMOVED (duplicated the plaza title sign behind spawn)
-	-- ROUND 7 detail wave 1 (spawn read: entry slabs floated on
-		-- lawn, no arrival focal point): flat spawn medallion rings +
-		-- brass guide discs along the walk edge toward the plaza.
-		-- Flat/query-off: walk-over, never blocks the START HERE path.
 		for _, ring in ipairs({ { 11, Color3.fromRGB(196, 188, 172) },
 			{ 8.4, Color3.fromRGB(120, 140, 128) }, { 5.6, Color3.fromRGB(212, 172, 84) } }) do
 			P(entry, Vector3.new(0.14, ring[1], ring[1]),
@@ -7469,30 +7489,14 @@ local function buildHub()
 				{ name = "SpawnMedallion", shape = Enum.PartType.Cylinder, query = false })
 		end
 		for i = 0, 6 do
-			local t = i / 6
-			P(entry, Vector3.new(0.14, 1.25, 1.25), -- wave 2: discs read too small in render
-				CFrame.new(10 * t + 2.6, 0.56, 64 - 14 * t + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+			P(entry, Vector3.new(0.14, 1.25, 1.25),
+				CFrame.new(3.4, 0.56, 50 - i * 7) * CFrame.Angles(0, 0, math.rad(90)),
 				Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
 				{ name = "GuideDisc", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
 		end
-		-- ROUND 7 detail wave 2 (render critique: guide discs lost,
-		-- plaza approach had no human focal point): lantern posts
-		-- flanking the walk (off-lane, query-off) + crew NPC on the
-		-- plaza (cast/pose below) explaining contracts/co-op/truck.
-		for _, lp in ipairs({ { -7, 60 }, { 23, 47 } }) do
-			P(entry, Vector3.new(0.42, 7.6, 0.42), CFrame.new(lp[1], 3.8, lp[2]),
-				C.woodDark, Enum.Material.Wood, { name = "EntryLanternPost", shape = Enum.PartType.Cylinder, query = false, shadow = true })
-			P(entry, Vector3.new(1.15, 1.35, 1.15), CFrame.new(lp[1], 8.15, lp[2]),
-				Color3.fromRGB(246, 226, 196), Enum.Material.SmoothPlastic,
-				{ name = "EntryLanternGlobe", shape = Enum.PartType.Ball, query = false, refl = 0.12 })
-			P(entry, Vector3.new(1.5, 0.32, 1.5), CFrame.new(lp[1], 8.95, lp[2]),
-				Color3.fromRGB(52, 64, 72), Enum.Material.Metal,
-				{ name = "EntryLanternCap", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- pw-fix4: wand/nozzle pedestal row REMOVED (mini props lining the spawn view)
 	end
-	-- DETAIL R3: benches + planters flanking the entry walk
-	for _, b in ipairs({ { -14, 52 }, { 34, 52 } }) do
+	-- Benches set well back from spawn (30+ studs), flanking the plaza
+	for _, b in ipairs({ { -30, 64 }, { 30, 64 } }) do
 		box(hub, b[1], 1.5, b[2], 8, 0.4, 2.2, C.wood, Enum.Material.WoodPlanks, 0,
 			{ name = "EntryBench", collide = true, shadow = true, tex = "wood", texFaces = "Top,Back" })
 		box(hub, b[1], 2.9, b[2] + 1.1, 8, 1.6, 0.35, C.wood, Enum.Material.WoodPlanks, 0,
@@ -7502,46 +7506,14 @@ local function buildHub()
 				Enum.Material.Metal, 0, { collide = true })
 		end
 	end
-	-- DETAIL D2 (round 2): spawn-eye midground was flat lawn between
-	-- the signs. Ground-level dressing in the actual first view:
-	-- reflective puddles, a hose reel + coiled hose, crates, a small
-	-- tree framing the plaza, drain grates on the path edge.
+	-- Spawn midground DECLUTTERED (Jan 2): puddles, hose reel, crates,
+	-- bucket and drain grates that littered the first view are GONE.
+	-- Two framing trees at 58+ studs and open lawn either side of the
+	-- promenade; wash bay (east) and shop (north) are the landmarks.
 	do
 		local fg = model(hub, "SpawnForeground")
-		for _, pud in ipairs({ { -11, 33, 4.2 }, { 22, 34, 5.5 }, { -24, 52, 6 } }) do
-			P(fg, Vector3.new(0.12, pud[3], pud[3] * 0.72),
-				CFrame.new(pud[1], 0.1, pud[2]) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(96, 140, 170), Enum.Material.Glass,
-				{ name = "Puddle", shape = Enum.PartType.Cylinder, transp = 0.35, refl = 0.6, query = false })
-		end
-		-- hose reel: two discs + wound hose + loose end snaking to path
-		for _, sx in ipairs({ -1, 1 }) do
-			P(fg, Vector3.new(0.35, 3.4, 3.4),
-				CFrame.new(27 + sx * 0.85, 1.9, 42) * CFrame.Angles(0, 0, math.rad(90)),
-				C.woodDark, Enum.Material.Wood, { name = "HoseReelDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		end
-		P(fg, Vector3.new(1.5, 2.7, 2.7),
-			CFrame.new(27, 1.9, 42) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, { name = "HoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
-		for i = 0, 4 do
-			P(fg, Vector3.new(2.6, 0.34, 0.34),
-				CFrame.new(24.6 - i * 2.2, 0.22, 43.5 + math.sin(i * 1.4) * 1.1)
-					* CFrame.Angles(0, math.rad(12 * math.cos(i * 1.4)), 0),
-				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, { name = "HoseTail", shape = Enum.PartType.Cylinder, query = false })
-		end
-		box(fg, -28, 1.4, 40, 3.6, 2.8, 3.6, C.wood, Enum.Material.WoodPlanks, 14, { name = "SpawnCrate", collide = true, shadow = true, tex = "wood", texFaces = "Back,Front,Left,Right" })
-		box(fg, -27.2, 3.9, 40.4, 2.8, 2.2, 2.8, C.wood, Enum.Material.WoodPlanks, -9, { name = "SpawnCrate", collide = true, shadow = true, tex = "wood", texFaces = "Back,Front,Left,Right" })
-		P(fg, Vector3.new(1.6, 2.3, 1.6), CFrame.new(-24.5, 1.15, 43),
-			Color3.fromRGB(220, 70, 60), Enum.Material.Plastic, { name = "SpawnBucket", mesh = "cone", collide = true, shadow = true })
-		makeTree(fg, 36, 30, 0.95, false)
-		makeTree(fg, -36, 28, 1.05, false)
-		-- pw-fix4: pennant string over the entry walk REMOVED
-		for i = 0, 3 do -- drain grates along the path edge
-			box(fg, 4.2, 0.16, 40 - i * 9, 1.6, 0.12, 2.6, C.black, Enum.Material.Metal, 0, { name = "DrainGrate", query = false })
-			for k = 0, 3 do
-				box(fg, 4.2, 0.24, 39.1 - i * 9 + k * 0.6, 1.3, 0.06, 0.28, C.metal, Enum.Material.Metal, 0, { query = false })
-			end
-		end
+		makeTree(fg, 62, 30, 1.1, false)
+		makeTree(fg, -62, 28, 1.2, false)
 	end
 	-- hub interactables (owner=nil prompts): shop / truck yard.
 	-- No physical job board (Bobby 2027-01-01): TAKE A JOB tab only.
@@ -7550,22 +7522,24 @@ local function buildHub()
 			R.OpenPanel:FireClient(player, "shop")
 		end, 0.45)
 	-- trees / bushes / fences / perimeter hedge (keeps players on the slab)
-	for _, t in ipairs({ { -100, -85 }, { 100, -85 }, { -100, 85 }, { 100, 85 }, { -60, -85 }, { 60, 85 } }) do -- hub-compact perimeter trees
-		makeTree(hub, t[1], t[2], rng:NextNumber(1.0, 1.45), rng:NextNumber() < 0.35)
+	for _, t in ipairs({ { -158, -128 }, { 158, -84 }, { -158, 128 }, { 158, 128 },
+		{ -84, -128 }, { 84, 137 }, { -158, 0 }, { 158, 44 }, { -84, 84 }, { 40, -128 },
+		{ -44, -128 }, { 44, 137 } }) do -- spaced perimeter trees, none in the centre
+		makeTree(hub, t[1], t[2], rng:NextNumber(1.1, 1.55), rng:NextNumber() < 0.35)
 	end
-	for _, b in ipairs({ { -90, 70 }, { 90, -60 } }) do -- hub-compact: planter/bush clutter out
-		makeBush(hub, b[1], b[2], 1.1, true)
+	for _, b in ipairs({ { -150, 64 }, { 150, -44 }, { -60, 137 }, { 52, -128 } }) do
+		makeBush(hub, b[1], b[2], 1.2, true)
 	end
-	hedgeRun(hub, -114, -99, 114, -99, 6.5)
-	hedgeRun(hub, -114, 99, 114, 99, 6.5)
-	hedgeRun(hub, -114, -99, -114, 99, 6.5)
-	hedgeRun(hub, 114, -99, 114, 99, 6.5)
+	hedgeRun(hub, -174, -144, 174, -144, 6.5)
+	hedgeRun(hub, -174, 144, 174, 144, 6.5)
+	hedgeRun(hub, -174, -144, -174, 144, 6.5)
+	hedgeRun(hub, 174, -144, 174, 144, 6.5)
 	-- distant hills + clouds (fog silhouettes around the hub)
 	for _, hill in ipairs({ { -520, -520, 420, 90 }, { 0, -580, 520, 110 }, { 520, -520, 420, 90 },
 		{ -520, 520, 460, 100 }, { 100, 580, 540, 115 }, { 560, 500, 420, 90 },
 		{ -720, 0, 420, 100 }, { 720, 0, 420, 100 } }) do
 		P(hub, Vector3.new(hill[3], hill[4], hill[3] * 0.8), CFrame.new(hill[1], -hill[4] * 0.32, hill[2]),
-			Color3.fromRGB(84, 152, 78), Enum.Material.Grass, { name = "Hill", shape = Enum.PartType.Ball, query = false })
+			Color3.fromRGB(92, 150, 84), Enum.Material.Grass, { name = "Hill", shape = Enum.PartType.Ball, query = false })
 	end
 	for _ = 1, 8 do -- WAVE5: puffier 5-ball clusters (was 3 flat discs)
 		local cx, cy, cz = rng:NextNumber(-420, 420), rng:NextNumber(110, 160), rng:NextNumber(-340, 340)
@@ -7611,9 +7585,9 @@ end
 for _, step in ipairs({
 	{ "buildHub", buildHub },
 	{ "setupLighting", setupLighting },
-	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, -44, 30) end }, -- hub-compact: trophies beside spawn, -- round 8
-	{ "buildWorkLight plaza", function() CONFIG.buildWorkLight(worldRoot, 17, 58, 180) end },
-	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 0, -12, 0) end },
+	{ "buildTrophyHall", function() CONFIG.buildTrophyHall(worldRoot, -84, -64) end }, -- Jan 2: set back NW, out of spawn view
+	{ "buildWorkLight plaza", function() CONFIG.buildWorkLight(worldRoot, 32, 86, 180) end },
+	{ "buildWorkLight shop", function() CONFIG.buildWorkLight(worldRoot, 16, -16, 0) end },
 	{ "applySeasonal", function() CONFIG.applySeasonal() end }, -- round 7: OFF default
 	{ "pollEnv", function() CONFIG.pollEnv(0) end }, -- round 8: OFF = base lighting
 }) do
@@ -7688,14 +7662,20 @@ local function quickRailFence(parent, x1, z1, x2, z2, color)
 	if len < 0.5 then return end
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
-	for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do
-		LP(parent, base, 0, ry, 0, 0.22, ry == 3.3 and 0.35 or 0.3, len, color, Enum.Material.Metal, 0, 0, 0,
+	-- Wood material (grain + per-part shade jitter): painted-wood /
+	-- vinyl-look rails, not flat blue metal (Jan 1 screenshot).
+	for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do -- 0.62-tall boards, open gaps between
+		LP(parent, base, 0, ry, 0, 0.28, 0.62, len, color, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "QuickFenceRail", collide = true })
 	end
 	local n = math.max(1, math.floor(len / 6))
 	for i = 0, n do
-		LP(parent, base, 0, 1.8, -len / 2 + len * i / n, 0.4, 3.6, 0.4, color, Enum.Material.Metal, 0, 0, 0,
+		local lz = -len / 2 + len * i / n
+		LP(parent, base, 0, 1.8, lz, 0.4, 3.6, 0.4,
+			Color3.new(color.R * 0.88, color.G * 0.88, color.B * 0.88), Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "QuickFencePost", collide = true, shadow = true })
+		LP(parent, base, 0, 3.8, lz, 0.7, 0.4, 0.7, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PostCap", mesh = "cone", query = false })
 	end
 end
 
@@ -7766,7 +7746,7 @@ local function buildQuickPlayground()
 	end
 	-- perimeter low fence + openable front gate (gap x51.5..56.5 at z=41)
 	-- pw-fix4: fence spread x42..66 (was 48.5..59.5)
-	local fenceC = Color3.fromRGB(52, 120, 170)
+	local fenceC = Color3.fromRGB(148, 114, 80) -- natural wood (was saturated blue metal)
 	quickRailFence(q, 42, 41, 42, 79, fenceC)
 	quickRailFence(q, 66, 41, 66, 79, fenceC)
 	quickRailFence(q, 42, 79, 66, 79, fenceC)
@@ -7879,7 +7859,7 @@ local function buildQuickFencePatio()
 		box(q, 83 + i * 6, 0.55, -35, 0.3, 0.06, 18, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
 	end
 	-- side privacy fence with a gate gap z-31..-36 (gate swings to driveway)
-	local fenceC = Color3.fromRGB(196, 196, 200)
+	local fenceC = Color3.fromRGB(188, 182, 170) -- weathered warm grey boards
 	for _, seg in ipairs({ { -27.5, 7 }, { -39, 6 } }) do
 		box(q, 112, 2.3, seg[1], 0.35, 4.6, seg[2], fenceC, Enum.Material.WoodPlanks, 0,
 			{ name = "QuickSideFence", collide = true, shadow = true })
@@ -8036,8 +8016,8 @@ local function buildQuickPoolDeck()
 	end
 	box(q, cx, 3.1, -44.6, 2.7, 0.3, 0.3, C.metal, Enum.Material.Metal, 0, { name = "PoolLadderTop" })
 	-- perimeter fence + front gate (gap x68..73 at z=-39)
-	local fenceC = Color3.fromRGB(240, 240, 242)
-	-- pw-fix4: fence spread x59..82 (was 65..76)
+	local fenceC = Color3.fromRGB(230, 226, 216)
+	-- pw-fix4: fence spread x59..82 (was 65..76); warm-white vinyl
 	quickRailFence(q, 59, -39, 59, -86, fenceC)
 	quickRailFence(q, 82, -39, 82, -86, fenceC)
 	quickRailFence(q, 59, -86, 82, -86, fenceC)
@@ -8391,7 +8371,7 @@ local JOB_DEFS = {
 			S("Backyard", { 150, 0.54, 90 }, 34, 4.4, "up", W.walk, 2.25),
 			S("Backyard", { 145, 3, 111.7 }, 68, 5, "north", W.fence, 2.25),
 			S("Backyard", { 181.7, 3, 82 }, 52, 5, "west", W.fence, 2.25),
-			S("Backyard", { 108.3, 3, 95 }, 30, 5, "east", W.fence, 2.25),
+			S("Backyard", { 108.3, 3, 98 }, 24, 5, "east", W.fence, 2.25), -- z86..110, gate gap 78..84 excluded
 			S("Extras", { 151, 1.85, 29 }, 10, 10, "up", W.backWall, 1.8),
 			S("Extras", { 122, 0.75, 98 }, 13, 13, "up", W.patio, 1.9),
 			S("Extras", { 166, 3.5, 20 }, 2.4, 1.8, "north", W.shed, 0.9),
@@ -8405,7 +8385,7 @@ local JOB_DEFS = {
 			-- fence outside faces + sidewalk/curb in front of the estate
 			S("Backyard", { 145, 2.8, 112.3 }, 68, 4.4, "south", W.fence, 2.25),
 			S("Sides", { 182.3, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
-			S("Sides", { 107.7, 2.8, 90 }, 44, 4.4, "west", W.fence, 2.25),
+			S("Sides", { 107.7, 2.8, 98 }, 24, 4.4, "west", W.fence, 2.25), -- z86..110 only; was 68..112 across the gate
 			S("Front", { 143, 0.52, 16.5 }, 29, 5.2, "up", W.walk, 2.25),
 			S("Front", { 172, 0.52, 16.5 }, 19.6, 5.2, "up", W.walk, 2.25),
 			S("Front", { 143, 0.8, 12.6 }, 29, 1.1, "up", W.walk, 1.3),
@@ -8665,19 +8645,28 @@ for _, def in ipairs(JOB_DEFS) do
 	local expanded = {}
 	for _, surf in ipairs(def.surfaces) do
 		if surf.fenceSeg == "rail" then
-			for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
-					surf.w, 0.6, surf.facing, surf.weights, 4.0)) -- strip 0.6 tall: rail 0.3 + grime halo, gaps stay clear
+			-- EXACT clip: strip height = board height. Rails are
+			-- real 0.62-tall boards now (quickRailFence y1.1/2.5/3.3);
+			-- the old 0.6 strip on a 0.3 rail left a translucent dirt
+			-- halo floating in every gap (Bobby Jan 1 screenshot) --
+			-- mask part is w x h, so any overhang IS a sheet across
+			-- the opening. Rows stay 1 so cell count/order unchanged.
+			for _, rail in ipairs({ { 1.1, 0.62 }, { 2.5, 0.62 }, { 3.3, 0.62 } }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
+					surf.w, rail[2], surf.facing, surf.weights, 4.0))
 			end
 		elseif surf.fenceSeg == "picket" then
-			for _, ry in ipairs({ 1.5, 3.4 }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
-					surf.w, 0.6, surf.facing, surf.weights, 3.2))
+			-- picket rails are 0.62-tall boards (makeFence y1.5/3.4).
+			for _, rail in ipairs({ { 1.5, 0.62 }, { 3.4, 0.62 } }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
+					surf.w, rail[2], surf.facing, surf.weights, 3.2))
 			end
 			local off = surf.picketFirst or (-surf.w / 2 + 1.1)
 			while off <= surf.w / 2 - 0.4 do
+				-- picket is 0.85 wide, y0..4.4: strip 0.85 x 3.6 sits
+				-- wholly on the board (was 0.95 wide = 0.05 halo/side).
 				table.insert(expanded, S(surf.zone, { surf.c[1] + off, 2.2, surf.c[3] },
-					0.95, 3.6, surf.facing, surf.weights, 4.4))
+					0.85, 3.6, surf.facing, surf.weights, 4.4))
 				off += 2.1 -- makeFence picket pitch
 			end
 		else
@@ -8924,19 +8913,29 @@ local function jobZones(job, fromPos)
 		-- moved >6 studs from the cache origin (trail re-aims).
 		-- pos is therefore always a real remaining dirt cell, at
 		-- most a few studs off strict-nearest mid-sweep.
-		local cache = job._zonesNearest
-		local cacheOk = cache ~= nil
-			and (fromPos - cache.origin).Magnitude <= 6
-		if cacheOk then
-			for zone in pairs(job.zoneTotal) do
-				local cell = cache.cells[zone]
-				if (job.zoneLeft[zone] or 0) > 0 and (not cell or cell.hp <= 0) then
-					cacheOk = false
-					break
+		-- Keep up to 4 origin caches, not one: co-op sendStates
+		-- alternate between two members standing far apart, and a
+		-- single-entry cache thrashed -- every payload rescanned
+		-- all ~4.6k cells because the other member's origin had
+		-- just evicted this one's. Solo still hits entry 1.
+		local caches = job._zonesNearestList
+		if not caches then caches = {} job._zonesNearestList = caches end
+		local cache = nil
+		for _, c in ipairs(caches) do
+			if (fromPos - c.origin).Magnitude <= 6 then
+				local alive = true
+				for zone in pairs(job.zoneTotal) do
+					local cell = c.cells[zone]
+					if (job.zoneLeft[zone] or 0) > 0
+						and (not cell or cell.hp <= 0) then
+						alive = false
+						break
+					end
 				end
+				if alive then cache = c break end
 			end
 		end
-		if cacheOk then
+		if cache then
 			nearest = {}
 			for zone, cell in pairs(cache.cells) do
 				if cell.hp > 0 then
@@ -8961,7 +8960,8 @@ local function jobZones(job, fromPos)
 					end
 				end
 			end
-			job._zonesNearest = { origin = fromPos, cells = cells }
+			table.insert(caches, 1, { origin = fromPos, cells = cells })
+			while #caches > 4 do table.remove(caches) end
 		end
 	end
 	local zones = {}
@@ -9010,29 +9010,29 @@ end
 local HOUSE_OPTS = {
 	maple_house = { cx = -88, cz = 58, yaw = 180, spec = LOT_SPECS.maple,
 		opts = { name = "House_S1_MapleHouse", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(232, 214, 178), roof = Color3.fromRGB(110, 74, 58), style = "siding",
+			wall = Color3.fromRGB(226, 206, 172), roof = Color3.fromRGB(104, 72, 56), style = "siding",
 			door = Color3.fromRGB(40, 90, 60), shutter = Color3.fromRGB(40, 90, 60) } },
 	blue_house = { cx = -88, cz = -58, yaw = 0, spec = LOT_SPECS.blue,
 		opts = { name = "House_N1_BlueHouse", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(168, 198, 226), roof = Color3.fromRGB(70, 76, 92), style = "siding",
+			wall = Color3.fromRGB(148, 170, 188), roof = Color3.fromRGB(66, 72, 86), style = "siding",
 			door = Color3.fromRGB(36, 54, 110), shutter = Color3.fromRGB(250, 250, 248) } },
 	brick_pool = { cx = -28, cz = 58, yaw = 180, spec = LOT_SPECS.brick,
 		opts = { name = "House_S2_BrickPool", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(176, 96, 74), roof = Color3.fromRGB(84, 62, 52), style = "brick",
+			wall = Color3.fromRGB(164, 92, 72), roof = Color3.fromRGB(80, 60, 50), style = "brick",
 			door = Color3.fromRGB(70, 44, 30), shutter = Color3.fromRGB(60, 60, 64) } },
 	green_cars = { cx = -28, cz = -58, yaw = 0, spec = LOT_SPECS.green,
 		opts = { name = "House_N2_GreenCars", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(206, 226, 196), roof = Color3.fromRGB(96, 70, 54), style = "siding",
+			wall = Color3.fromRGB(178, 196, 168), roof = Color3.fromRGB(92, 68, 52), style = "siding",
 			door = Color3.fromRGB(150, 44, 44), shutter = Color3.fromRGB(90, 120, 84) } },
 }
 
 local DECO_WALLS = {
 	{ Color3.fromRGB(240, 226, 200), Color3.fromRGB(60, 64, 78) },
 	{ Color3.fromRGB(222, 190, 170), Color3.fromRGB(120, 80, 60) },
-	{ Color3.fromRGB(196, 216, 236), Color3.fromRGB(74, 84, 104) },
+	{ Color3.fromRGB(176, 194, 210), Color3.fromRGB(70, 80, 98) },
 	{ Color3.fromRGB(236, 204, 196), Color3.fromRGB(100, 66, 56) },
 	{ Color3.fromRGB(232, 220, 196), Color3.fromRGB(96, 70, 54) },
-	{ Color3.fromRGB(206, 222, 236), Color3.fromRGB(70, 76, 92) },
+	{ Color3.fromRGB(188, 204, 218), Color3.fromRGB(66, 72, 86) },
 }
 
 -- Template geometry dispatch (all in template-local coords, OFF set).
@@ -9072,7 +9072,7 @@ local function buildTemplateGeometry(template, folder)
 		buildQuickPlayground()
 	elseif id == "quick_fence_patio" then
 		buildQuickFencePatio()
-		makeFence(folder, 72, -24, 112, -24, C.white) -- pw-fix4 lengthened with the patio spread
+		makeFence(folder, 72, -24, 112, -24, Color3.fromRGB(234, 228, 216)) -- pw-fix4 lengthened with the patio spread
 	elseif id == "quick_food_truck" then
 		buildQuickFoodTruck()
 	elseif id == "quick_pool_deck" then
@@ -9156,13 +9156,16 @@ local function buildSiteInstance(owner, template, slot)
 	end
 	local bandW = 9
 	for i = 0, math.floor(w / bandW) - 1 do
-		if i % 2 == 0 then
-			box(folder, minX + bandW * (i + 0.5), 0.02, cz, bandW, 0.06, d,
-				Color3.fromRGB(96, 146, 74), Enum.Material.Grass, 0, { name = "MowStripe", query = false })
+		if i % 2 == 0 then -- broken subtle tone patches (was opaque full-depth stripes)
+			local lenFrac = 0.5 + 0.15 * ((i * 7) % 3)
+			box(folder, minX + bandW * (i + 0.5), 0.02, cz + (((i * 11) % 5) - 2) * d * 0.05,
+				bandW, 0.06, d * lenFrac,
+				Color3.fromRGB(102, 152, 80), Enum.Material.Grass, 0,
+				{ name = "MowStripe", query = false, transp = 0.78 })
 		end
 	end
 	speckle(folder, cx, cz, w - 14, d - 14, 0.07, 130,
-		{ Color3.fromRGB(70, 116, 58), Color3.fromRGB(104, 152, 78), Color3.fromRGB(124, 164, 86) },
+		{ Color3.fromRGB(72, 112, 60), Color3.fromRGB(98, 136, 78), Color3.fromRGB(118, 146, 86) },
 		Enum.Material.Grass, slot * 101 + 7, 0.5, 1.3)
 	grassTufts(folder, minX + 6, site.streetZ - site.frontDir * 20.5,
 		maxX - 6, site.streetZ - site.frontDir * 20.5, 46, slot * 733 + 11)
@@ -9205,7 +9208,7 @@ local function buildSiteInstance(owner, template, slot)
 	makeStreetlight(folder, cx - w / 3, site.streetZ - site.frontDir * 14.5, site.frontDir)
 	makeStreetlight(folder, cx + w / 3, site.streetZ + site.frontDir * 14.5, -site.frontDir)
 	makeFence(folder, minX + 6, site.streetZ - site.frontDir * 21,
-		minX + 34, site.streetZ - site.frontDir * 21, C.white)
+		minX + 34, site.streetZ - site.frontDir * 21, Color3.fromRGB(234, 228, 216))
 	makeFence(folder, maxX - 34, site.streetZ - site.frontDir * 21,
 		maxX - 6, site.streetZ - site.frontDir * 21, Color3.fromRGB(214, 196, 170))
 
@@ -10111,6 +10114,10 @@ local function addXP(player, amount)
 		leveled = true
 		toast(player, "Level up! You are now level " .. d.level)
 	end
+	-- At the level cap xp used to accumulate without bound
+	-- (payload xpNext stayed finite, load clamp silently cut it
+	-- to 5000 on rejoin). Pin it at the cap threshold instead.
+	if d.level >= 99 then d.xp = math.min(d.xp, xpForNext(99)) end
 	-- Level is an achievement input (Seasoned = level 10) and spray
 	-- XP is the only path that moves it outside finish/buy/crew-net,
 	-- which already achCheck. Only on an actual level-up: addXP
@@ -10123,16 +10130,37 @@ local store = nil
 pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
 
 local function serialize(d, releasing)
+	-- Snapshot-copy every nested table: _writeSave yields inside
+	-- UpdateAsync, and a buy/hire/settings change landing during
+	-- that yield used to mutate the in-flight payload through the
+	-- shared reference (new tier/worker in the write, old coins
+	-- beside it -- a crash then banked the upgrade for free).
+	-- The payload must be exactly the state at write start; the
+	-- coalesced trailing write carries anything newer.
+	local function copyFlat(t)
+		local out = {}
+		if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+		return out
+	end
+	local workers = {}
+	for id, w in pairs(d.workers or {}) do workers[id] = copyFlat(w) end
+	local savedJob = nil
+	if d.savedJob then
+		savedJob = copyFlat(d.savedJob)
+		local cleaned = {}
+		for i, idx in ipairs(d.savedJob.cleaned or {}) do cleaned[i] = idx end
+		savedJob.cleaned = cleaned
+	end
 	return {
 		coins = d.coins, level = d.level, xp = d.xp,
 		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = d.owned, tiers = d.tiers, jobsDone = d.jobsDone,
-		settings = d.settings, totalEarned = d.totalEarned, bestPct = d.bestPct,
+		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone,
+		settings = copyFlat(d.settings), totalEarned = d.totalEarned, bestPct = d.bestPct,
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
 		prestige = d.prestige, weekIdx = d.weekIdx,
 		weekProg = d.weekProg, weekDone = d.weekDone, weeklyEver = d.weeklyEver == true,
-		savedJob = d.savedJob, workers = d.workers or {},
+		savedJob = savedJob, workers = workers,
 		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
 	}
 end
@@ -10270,6 +10298,11 @@ local function loadData(player)
 	d.coins = math.floor(sane(saved.coins, 0, 100000000, 0)) -- was 10M: a legit late save above it silently lost coins on reload
 	d.level = math.floor(sane(saved.level, 1, 99, 1))
 	d.xp = sane(saved.xp, 0, 5000, 0)
+	-- A legit save always has xp < xpForNext(level) (addXP
+	-- subtracts on level-up; cap pins at 99). Anything above is
+	-- corrupt/legacy and overflowed the client xp bar until the
+	-- next gain -- clamp to just under the threshold.
+	d.xp = math.min(d.xp, xpForNext(d.level) - (d.level >= 99 and 0 or 0.01))
 	if type(saved.owned) == "table" then
 		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
 	end
@@ -10416,10 +10449,15 @@ function CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap
 		-- Transient DataStore error: stay dirty; the trailing
 		-- timer (or leave/BindToClose flush) retries with the
 		-- latest state instead of dropping this save silently.
+		-- Backoff streak: a DataStore outage otherwise retried
+		-- every SaveMinInterval per player, feeding the throttle
+		-- that caused the failures.
 		d._saveDirty = true
+		d._saveFailStreak = (d._saveFailStreak or 0) + 1
 		if playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end
 		return false
 	end
+	d._saveFailStreak = 0
 	if releasing then d._saveReleasing = false end
 	return true
 end
@@ -10429,6 +10467,10 @@ function CONFIG._scheduleSaveFlush(player, d)
 	d._saveFlushQueued = true
 	local wait = math.max(0.1, CONFIG.SaveMinInterval
 		- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)
+	local streak = d._saveFailStreak or 0
+	if streak > 0 then -- error backoff, capped at a minute
+		wait = math.max(wait, math.min(60, CONFIG.SaveMinInterval * 2 ^ streak))
+	end
 	task.delay(wait, function()
 		d._saveFlushQueued = false
 		-- Dropped if the player left (their releasing flush
@@ -10471,7 +10513,15 @@ local function saveData(player, releasing)
 			task.wait(0.1)
 			waited += 0.1
 		end
-		CONFIG._writeSave(player, d, true)
+		-- One retry on a transient write error: the trailing
+		-- flush drops once playerData clears on leave, so a
+		-- single failed releasing write used to lose the tail
+		-- (last buy / finish pay / saved %) with no second try.
+		if not CONFIG._writeSave(player, d, true)
+			and not d._saveWriting and d.canSave and store then
+			task.wait(1)
+			CONFIG._writeSave(player, d, true)
+		end
 		return
 	end
 	if d._saveWriting
@@ -11458,6 +11508,7 @@ end)
 R.CoopLeave.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end -- load race: defaults are in no crew
 	if os.clock() - (d.lastCoopLeaveAt or -99) < 0.8 then return end
 	d.lastCoopLeaveAt = os.clock()
 	if not CONFIG.coopEnabled() or not d.job
@@ -11764,6 +11815,14 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root or (root.Position - CONFIG.ShopPos).Magnitude > CONFIG.ShopBuyRadius then
 		toast(player, d.job and "Shop is back at the hub -- finish or RETURN TO HUB to buy. Your site progress saves." or "Visit the Pressure Pro Shop at the hub (north side of Main St) to buy upgrades.")
+		return
+	end
+	-- Radius alone let a player who reached the hub mid-job
+	-- (teleport exploit; death respawn returns to the site)
+	-- buy gear without leaving, then TakeJob straight back to
+	-- the site. Shop is hub-between-jobs, as the toast says.
+	if d.job then
+		toast(player, "Finish or RETURN TO HUB to buy -- your site progress saves, then SHOP at the hub.")
 		return
 	end
 	local price, apply, label
@@ -12374,6 +12433,30 @@ local function npcPart(parent, size, color, material, shape)
 	return p
 end
 
+-- Near-only name/role plate (Bobby Jan 1: no label clutter across
+-- the hub). MaxDistance 22: invisible until you are close enough to
+-- talk; speech bubbles sit above it. Server-side BillboardGui only.
+function CONFIG.npcNameplate(headPart, text, s)
+	if not headPart or not text or text == "" then return nil end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Nameplate"
+	gui.Size = UDim2.fromOffset(154, 34)
+	gui.StudsOffset = Vector3.new(0, 1.52 * (s or 1), 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 22
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromRGB(16, 52, 74)
+	lbl.BackgroundTransparency = 0.22
+	lbl.BorderSizePixel = 0
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 14
+	lbl.Text = text
+	lbl.Parent = gui
+	gui.Parent = headPart
+	return gui
+end
 
 -- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
 -- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
@@ -12418,6 +12501,20 @@ function CONFIG.makeHeroPerson(name, opts)
 			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
 		end
 		if #parts == 0 then error("character model has no parts") end
+		-- BLOCK VERDICT (Bobby Jan 1 10:26 PM: "The other NPCs are
+		-- still blocks"): a vivid but Block-segment generation still
+		-- reads as stacked cubes at player height. Only shaped
+		-- (MeshPart / Ball / Cylinder) characters may replace the
+		-- rounded part-built rig below.
+		local shapedN = 0
+		for _, part in ipairs(parts) do
+			if part:IsA("MeshPart") or part.Shape ~= Enum.PartType.Block then
+				shapedN += 1
+			end
+		end
+		if shapedN / #parts < 0.4 then
+			error("character model is block segments (" .. shapedN .. "/" .. #parts .. " shaped)")
+		end
 		-- bbox of the clone as generated
 		local lo = Vector3.new(math.huge, math.huge, math.huge)
 		local hi = -lo
@@ -12479,9 +12576,9 @@ function CONFIG.makeHeroPerson(name, opts)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "SpeechBubble"
 		gui.Size = UDim2.fromOffset(150, 36)
-		gui.StudsOffset = Vector3.new(0, 1.9 * sc, 0)
+		gui.StudsOffset = Vector3.new(0, 2.3 * sc, 0)
 		gui.AlwaysOnTop = false
-		gui.MaxDistance = 34
+		gui.MaxDistance = 30
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
@@ -12495,6 +12592,7 @@ function CONFIG.makeHeroPerson(name, opts)
 		gui.Parent = headPart
 		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
 		gui.Enabled = false
+		CONFIG.npcNameplate(headPart, opts.label, sc)
 		table.insert(npcs, person)
 		return person
 	end)
@@ -12503,12 +12601,22 @@ function CONFIG.makeHeroPerson(name, opts)
 	return nil
 end
 
--- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor,
--- character (MuseModels Char_* name; cloned + limb-posed when present, block fallback)
+-- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron,
+-- glasses, hatColor, vest, scarf, shorts, longSleeves, label (near-only
+-- name/role plate), character (MuseModels Char_* name; cloned +
+-- limb-posed when present AND shaped, rounded rig below otherwise)
+-- ROUNDED RIG (Bobby Jan 1 10:26 PM: "The other NPCs are still
+-- blocks"): the old fallback was ~35 flat slabs (cube head, slab
+-- torso/limbs) so it read as Minecraft figures at player height no
+-- matter the colours. Now every mass is a Ball/Cylinder: round head
+-- with hair cap + fringe, elliptical cylinder torso with chest/
+-- pelvis, cylinder thigh/shin + knee ball, sleeve-cap shoulder +
+-- cylinder upper/forearm + elbow ball + ball hand, rounded shoes.
+-- Human proportions ~5.7 studs, narrower than the old slab figure.
 local function makePerson(name, opts)
-	-- hero clone only when textured/vivid (heroVerdict in
-	-- cloneHeroModel); blank/gray generations fall through to the
-	-- detailed part-built person below -- never a gray placeholder
+	-- hero clone only when textured/vivid AND shaped (verdicts in
+	-- cloneHeroModel/makeHeroPerson); blank/gray/block generations
+	-- fall through to the rounded part-built person below
 	local heroNpc = CONFIG.makeHeroPerson(name, opts)
 	if heroNpc then return heroNpc end
 	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
@@ -12518,109 +12626,122 @@ local function makePerson(name, opts)
 	opts.hairStyle = opts.hairStyle or "short"
 	opts.shoes = opts.shoes or Color3.fromRGB(255, 122, 26)
 	local s = opts.scale or 1
+	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
 	local m = model(world, "NPC_" .. name)
 	local npc = { model = m, scale = s, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
 	local P_ = npc.parts
-	-- legs: hip pivot at y=2.3s, shoe at bottom
+	-- legs: hip pivot y=2.40s; thigh + knee ball + shin (knee bends
+	-- in posePerson), rounded shoe + sole. Cylinder length is X.
 	for _, side in ipairs({ "L", "R" }) do
-		local sx = side == "L" and -0.42 or 0.42
-		P_["leg" .. side] = npcPart(m, Vector3.new(0.72 * s, 2.1 * s, 0.8 * s), opts.pants, Enum.Material.Fabric)
-		P_["shoe" .. side] = npcPart(m, Vector3.new(0.75 * s, 0.4 * s, 1.25 * s), opts.shoes or C.white, Enum.Material.SmoothPlastic)
-		npc["hip" .. side] = Vector3.new(sx * s, 2.3 * s, 0)
+		local sx = side == "L" and -0.38 or 0.38
+		P_["leg" .. side] = npcPart(m, Vector3.new(1.18 * s, 0.70 * s, 0.74 * s), opts.pants, Enum.Material.Fabric, CYL)
+		P_["knee" .. side] = npcPart(m, Vector3.new(0.60 * s, 0.60 * s, 0.62 * s),
+			opts.shorts and opts.skin or opts.pants, Enum.Material.Fabric, BALL)
+		P_["shin" .. side] = npcPart(m, Vector3.new(1.08 * s, 0.54 * s, 0.58 * s),
+			opts.shorts and opts.skin or opts.pants,
+			opts.shorts and Enum.Material.SmoothPlastic or Enum.Material.Fabric, CYL)
+		P_["shoe" .. side] = npcPart(m, Vector3.new(0.70 * s, 0.42 * s, 1.24 * s), opts.shoes, Enum.Material.SmoothPlastic, BALL)
+		P_["sole" .. side] = npcPart(m, Vector3.new(0.74 * s, 0.20 * s, 1.32 * s), Color3.fromRGB(40, 38, 42), Enum.Material.Rubber, BALL)
+		npc["hip" .. side] = Vector3.new(sx * s, 2.40 * s, 0)
 	end
-	-- torso with shirt stripe + collar (+ apron for the shopkeeper)
-	P_.torso = npcPart(m, Vector3.new(1.9 * s, 2.1 * s, 1.0 * s), opts.shirt, Enum.Material.Fabric)
-	P_.stripe = npcPart(m, Vector3.new(1.94 * s, 0.45 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
-	P_.collar = npcPart(m, Vector3.new(1.0 * s, 0.3 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
-	if opts.apron then
-		P_.apron = npcPart(m, Vector3.new(1.5 * s, 1.9 * s, 0.14 * s), Color3.fromRGB(240, 240, 235), Enum.Material.Fabric)
-		P_.apronStrap = npcPart(m, Vector3.new(1.5 * s, 0.28 * s, 0.16 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric)
-	end
-	-- v9 clothing layers: open jacket panels over the shirt, belt with
-	-- buckle, chest pocket, shoe soles + toe caps, ears, watch
-	local jacketC = opts.jacket or Color3.new(opts.shirt.R * 0.62, opts.shirt.G * 0.62, opts.shirt.B * 0.68)
-	for _, side in ipairs({ "L", "R" }) do
-		P_["jacket" .. side] = npcPart(m, Vector3.new(0.62 * s, 2.05 * s, 1.08 * s), jacketC, Enum.Material.Fabric)
-		P_["sole" .. side] = npcPart(m, Vector3.new(0.82 * s, 0.22 * s, 1.34 * s), Color3.fromRGB(40, 38, 42), Enum.Material.Rubber)
-		P_["ear" .. side] = npcPart(m, Vector3.new(0.18 * s, 0.42 * s, 0.34 * s), opts.skin, Enum.Material.SmoothPlastic)
-	end
-	P_.belt = npcPart(m, Vector3.new(1.96 * s, 0.34 * s, 1.06 * s), Color3.fromRGB(66, 48, 34), Enum.Material.Fabric)
-	P_.buckle = npcPart(m, Vector3.new(0.5 * s, 0.3 * s, 0.1 * s), Color3.fromRGB(212, 178, 92), Enum.Material.Metal)
-	P_.pocket = npcPart(m, Vector3.new(0.55 * s, 0.6 * s, 0.1 * s), opts.stripe or C.white, Enum.Material.Fabric)
-	P_.watch = npcPart(m, Vector3.new(0.62 * s, 0.34 * s, 0.68 * s), Color3.fromRGB(40, 42, 48), Enum.Material.Metal)
-	-- round 3 clothing variety: hi-vis vest, scarf, shorts (skin lower legs)
-	if opts.vest then
-		P_.vest = npcPart(m, Vector3.new(2.0 * s, 1.5 * s, 1.12 * s), opts.vest, Enum.Material.Fabric)
-		P_.vestStripe = npcPart(m, Vector3.new(2.04 * s, 0.3 * s, 1.16 * s),
-			Color3.fromRGB(225, 232, 238), Enum.Material.SmoothPlastic)
-	end
-	if opts.scarf then
-		P_.scarf = npcPart(m, Vector3.new(1.35 * s, 0.42 * s, 1.3 * s), opts.scarf, Enum.Material.Fabric)
-		P_.scarfTail = npcPart(m, Vector3.new(0.5 * s, 1.15 * s, 0.16 * s), opts.scarf, Enum.Material.Fabric)
-	end
-	if opts.shorts then
+	-- pelvis + elliptical torso + rounded chest/shoulders + neck
+	P_.pelvis = npcPart(m, Vector3.new(1.38 * s, 0.92 * s, 0.96 * s), opts.pants, Enum.Material.Fabric, BALL)
+	P_.torso = npcPart(m, Vector3.new(1.92 * s, 1.60 * s, 1.02 * s), opts.shirt, Enum.Material.Fabric, CYL)
+	P_.chest = npcPart(m, Vector3.new(1.66 * s, 0.80 * s, 1.04 * s), opts.shirt, Enum.Material.Fabric, BALL)
+	P_.stripe = npcPart(m, Vector3.new(0.40 * s, 1.66 * s, 1.08 * s), opts.stripe or C.white, Enum.Material.Fabric, CYL)
+	P_.collar = npcPart(m, Vector3.new(0.30 * s, 1.02 * s, 0.86 * s), opts.stripe or C.white, Enum.Material.Fabric, CYL)
+	P_.neck = npcPart(m, Vector3.new(0.44 * s, 0.52 * s, 0.52 * s), opts.skin, Enum.Material.SmoothPlastic, CYL)
+	P_.belt = npcPart(m, Vector3.new(0.30 * s, 1.52 * s, 1.04 * s), Color3.fromRGB(66, 48, 34), Enum.Material.Fabric, CYL)
+	-- open jacket panels (rounded, angled) unless a vest covers them
+	local jacketC = opts.jacket or Color3.new(opts.shirt.R * 0.60, opts.shirt.G * 0.60, opts.shirt.B * 0.68)
+	if not opts.vest then
 		for _, side in ipairs({ "L", "R" }) do
-			P_["shin" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.skin, Enum.Material.SmoothPlastic)
+			P_["jacket" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.86 * s, 0.36 * s), jacketC, Enum.Material.Fabric, BALL)
 		end
 	end
-	P_.cheekL = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
-	P_.cheekR = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
-	-- arms: shoulder pivot y=4.15s; sleeve (upper) + skin forearm + hand, one part each segment
-	for _, side in ipairs({ "L", "R" }) do
-		P_["arm" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.shirt, Enum.Material.Fabric)
-		P_["fore" .. side] = npcPart(m, Vector3.new(0.55 * s, 1.05 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic)
-		P_["hand" .. side] = npcPart(m, Vector3.new(0.55 * s, 0.55 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		npc["shoulder" .. side] = Vector3.new((side == "L" and -1.28 or 1.28) * s, 4.15 * s, 0)
+	if opts.apron then
+		P_.apron = npcPart(m, Vector3.new(1.28 * s, 1.84 * s, 0.28 * s), Color3.fromRGB(240, 240, 235), Enum.Material.Fabric, BALL)
+		P_.apronStrap = npcPart(m, Vector3.new(1.30 * s, 0.30 * s, 0.30 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric, BALL)
 	end
-	-- head + face
-	P_.head = npcPart(m, Vector3.new(1.15 * s, 1.25 * s, 1.1 * s), opts.skin, Enum.Material.SmoothPlastic)
-	P_.nose = npcPart(m, Vector3.new(0.22 * s, 0.3 * s, 0.22 * s), opts.skin, Enum.Material.SmoothPlastic)
-	for _, side in ipairs({ "L", "R" }) do
-		P_["eye" .. side] = npcPart(m, Vector3.new(0.16 * s, 0.22 * s, 0.08 * s), C.black, Enum.Material.SmoothPlastic)
-		P_["brow" .. side] = npcPart(m, Vector3.new(0.3 * s, 0.09 * s, 0.08 * s), opts.hairColor, Enum.Material.SmoothPlastic)
+	if opts.vest then
+		P_.vest = npcPart(m, Vector3.new(1.42 * s, 1.72 * s, 1.14 * s), opts.vest, Enum.Material.Fabric, CYL)
+		P_.vestStripe = npcPart(m, Vector3.new(0.28 * s, 1.76 * s, 1.18 * s),
+			Color3.fromRGB(225, 232, 238), Enum.Material.SmoothPlastic, CYL)
 	end
-	P_.mouth = npcPart(m, Vector3.new(0.42 * s, 0.1 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic)
+	if opts.scarf then
+		P_.scarf = npcPart(m, Vector3.new(1.18 * s, 0.46 * s, 1.14 * s), opts.scarf, Enum.Material.Fabric, BALL)
+		P_.scarfTail = npcPart(m, Vector3.new(0.48 * s, 1.10 * s, 0.22 * s), opts.scarf, Enum.Material.Fabric, BALL)
+	end
+	-- arms: sleeve-cap shoulder ball, cylinder upper arm, elbow ball,
+	-- forearm (skin, or shirt with longSleeves), cuff, ball hand
+	local foreC = opts.longSleeves and opts.shirt or opts.skin
+	local foreM = opts.longSleeves and Enum.Material.Fabric or Enum.Material.SmoothPlastic
+	for _, side in ipairs({ "L", "R" }) do
+		P_["shoulder" .. side] = npcPart(m, Vector3.new(0.74 * s, 0.74 * s, 0.74 * s), opts.shirt, Enum.Material.Fabric, BALL)
+		P_["arm" .. side] = npcPart(m, Vector3.new(1.08 * s, 0.58 * s, 0.62 * s), opts.shirt, Enum.Material.Fabric, CYL)
+		P_["elbow" .. side] = npcPart(m, Vector3.new(0.50 * s, 0.50 * s, 0.52 * s), foreC, foreM, BALL)
+		P_["fore" .. side] = npcPart(m, Vector3.new(0.98 * s, 0.48 * s, 0.52 * s), foreC, foreM, CYL)
+		P_["cuff" .. side] = npcPart(m, Vector3.new(0.24 * s, 0.56 * s, 0.60 * s), opts.stripe or C.white, Enum.Material.Fabric, CYL)
+		P_["hand" .. side] = npcPart(m, Vector3.new(0.54 * s, 0.64 * s, 0.58 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
+		npc["shoulder" .. side] = Vector3.new((side == "L" and -1.02 or 1.02) * s, 4.22 * s, 0)
+	end
+	-- round head + readable face: white/pupil eyes, brows, nose,
+	-- three-part smile, cheeks, ears
+	P_.head = npcPart(m, Vector3.new(1.10 * s, 1.24 * s, 1.06 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
+	P_.nose = npcPart(m, Vector3.new(0.24 * s, 0.30 * s, 0.28 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["eye" .. side] = npcPart(m, Vector3.new(0.27 * s, 0.33 * s, 0.15 * s), C.white, Enum.Material.SmoothPlastic, BALL)
+		P_["pupil" .. side] = npcPart(m, Vector3.new(0.13 * s, 0.19 * s, 0.10 * s), C.black, Enum.Material.SmoothPlastic, BALL)
+		P_["brow" .. side] = npcPart(m, Vector3.new(0.33 * s, 0.10 * s, 0.10 * s), opts.hairColor, Enum.Material.SmoothPlastic, BALL)
+		P_["ear" .. side] = npcPart(m, Vector3.new(0.20 * s, 0.44 * s, 0.36 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
+	end
+	P_.cheekL = npcPart(m, Vector3.new(0.34 * s, 0.20 * s, 0.12 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic, BALL)
+	P_.cheekR = npcPart(m, Vector3.new(0.34 * s, 0.20 * s, 0.12 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic, BALL)
+	P_.mouth = npcPart(m, Vector3.new(0.30 * s, 0.09 * s, 0.09 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
+	P_.mouthL = npcPart(m, Vector3.new(0.20 * s, 0.08 * s, 0.09 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
+	P_.mouthR = npcPart(m, Vector3.new(0.20 * s, 0.08 * s, 0.09 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic, BALL)
 	if opts.glasses then
-		P_.glasses = npcPart(m, Vector3.new(1.15 * s, 0.42 * s, 0.1 * s), C.black, Enum.Material.SmoothPlastic)
-		P_.glasses.Transparency = 0.55
+		P_.glasses = npcPart(m, Vector3.new(1.02 * s, 0.40 * s, 0.12 * s), C.black, Enum.Material.SmoothPlastic, BALL)
+		P_.glasses.Transparency = 0.45
 	end
-	-- hair styles
+	-- hair styles (rounded caps, never a slab on a cube)
 	local hc = opts.hairColor
 	if opts.hairStyle == "short" then
-		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.75 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hair = npcPart(m, Vector3.new(1.22 * s, 0.84 * s, 1.18 * s), hc, Enum.Material.SmoothPlastic, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(1.14 * s, 0.42 * s, 0.52 * s), hc, Enum.Material.SmoothPlastic, BALL) -- fringe
 	elseif opts.hairStyle == "bun" then
-		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.8 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hair = npcPart(m, Vector3.new(1.22 * s, 0.86 * s, 1.18 * s), hc, Enum.Material.SmoothPlastic, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 0.62 * s), hc, Enum.Material.SmoothPlastic, BALL)
 	elseif opts.hairStyle == "long" then
-		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.8 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(1.24 * s, 2.2 * s, 0.4 * s), hc, Enum.Material.SmoothPlastic)
+		P_.hair = npcPart(m, Vector3.new(1.24 * s, 0.86 * s, 1.20 * s), hc, Enum.Material.SmoothPlastic, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(1.18 * s, 2.10 * s, 0.44 * s), hc, Enum.Material.SmoothPlastic, BALL)
 	elseif opts.hairStyle == "cap" then
-		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.7 * s, 1.24 * s), opts.hatColor or C.red, Enum.Material.Fabric, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(1.1 * s, 0.14 * s, 0.95 * s), opts.hatColor or C.red, Enum.Material.Fabric)
+		P_.hair = npcPart(m, Vector3.new(1.24 * s, 0.74 * s, 1.20 * s), opts.hatColor or C.red, Enum.Material.Fabric, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(1.06 * s, 0.15 * s, 0.92 * s), opts.hatColor or C.red, Enum.Material.Fabric, BALL)
 	elseif opts.hairStyle == "hat" then
-		P_.hair = npcPart(m, Vector3.new(2.1 * s, 0.16 * s, 2.1 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
-		P_.hairExtra = npcPart(m, Vector3.new(1.25 * s, 0.75 * s, 1.25 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
+		P_.hair = npcPart(m, Vector3.new(0.16 * s, 2.05 * s, 2.05 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, CYL)
+		P_.hairExtra = npcPart(m, Vector3.new(0.78 * s, 1.22 * s, 1.22 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, CYL)
 	elseif opts.hairStyle == "mohawk" then
-		P_.hair = npcPart(m, Vector3.new(0.34 * s, 0.95 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic)
+		P_.hair = npcPart(m, Vector3.new(0.34 * s, 0.98 * s, 1.20 * s), hc, Enum.Material.SmoothPlastic, BALL)
 	elseif opts.hairStyle == "greybun" then
-		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.72 * s, 1.22 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(0.6 * s, 0.6 * s, 0.6 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hair = npcPart(m, Vector3.new(1.22 * s, 0.80 * s, 1.18 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, BALL)
+		P_.hairExtra = npcPart(m, Vector3.new(0.60 * s, 0.60 * s, 0.60 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, BALL)
 	end
 	if opts.hairStyle == "long" or opts.hairStyle == "bun" or opts.hairStyle == "short" then
 		for _, side in ipairs({ "L", "R" }) do
-			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.3 * s,
-				(opts.hairStyle == "long" and 1.9 or 1.0) * s, 1.05 * s), hc, Enum.Material.SmoothPlastic)
+			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.34 * s,
+				(opts.hairStyle == "long" and 1.85 or 0.95) * s, 1.00 * s), hc, Enum.Material.SmoothPlastic, BALL)
 		end
 	end
-	-- round 3 speech bubble (BillboardGui on the head; text set by
-	-- npcSay, cached so Heartbeat does not rewrite it every frame)
+	-- speech bubble above the nameplate; both distance-gated so the
+	-- hub never fills with floating labels
 	do
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "SpeechBubble"
 		gui.Size = UDim2.fromOffset(150, 36)
-		gui.StudsOffset = Vector3.new(0, 1.9 * s, 0)
+		gui.StudsOffset = Vector3.new(0, 2.3 * s, 0)
 		gui.AlwaysOnTop = false
-		gui.MaxDistance = 34 -- declutter: bubbles only when near enough to read
+		gui.MaxDistance = 30 -- bubbles only when near enough to read
 		local lbl = Instance.new("TextLabel")
 		lbl.Size = UDim2.fromScale(1, 1)
 		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
@@ -12635,6 +12756,7 @@ local function makePerson(name, opts)
 		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
 		gui.Enabled = false
 	end
+	CONFIG.npcNameplate(P_.head, opts.label, s)
 	table.insert(npcs, npc)
 	return npc
 end
@@ -12646,20 +12768,28 @@ local function npcSay(npc, text)
 	if npc.bubble then npc.bubble.Enabled = text ~= "" end
 end
 
--- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing amount,
--- wave (0..1), armsCrossed, seated, lean (radians), armRaiseL/R overrides.
+-- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing,
+-- armSwing, jogging, wave (0..1), gesture (talking hands), armsCrossed,
+-- handsOnHips, thumbsUp, holdBars, seated, pedal, celebrate, lean,
+-- twist (torso yaw), headTilt, armRaiseL/R (negative = raise forward,
+-- the callers' long-standing convention).
+-- SIGN FIX (Jan 1 audit): front is -Z, so a limb hanging -Y swings
+-- FORWARD (-Z) under a POSITIVE X rotation. The old code used
+-- negative angles for raises/seated/thumbs-up, so spraying arms,
+-- bike hands and seated legs all pointed BACKWARD through the body,
+-- and lean tilted people backward. All pose angles below are now
+-- positive-forward; armRaise* is negated at use to keep callers.
 local function posePerson(npc, rootCF, t, pose)
 	pose = pose or {}
 	if npc.hero then
-		-- articulated generated character: same pose vocabulary as the
-		-- block figure, applied as rotations of the named segmentParts
-		-- around their joint pivots (shoulder/hip/neck/wrist/ankle)
+		-- articulated generated character: same pose vocabulary,
+		-- rotations of the named segmentParts around joint pivots
 		local s = npc.scale
 		local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
-			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
+			or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.13 * s
 			or math.sin(t * 1.6 + npc.phase) * 0.045 * s
 		local base = rootCF * CFrame.new(0, bob, 0)
-			* CFrame.Angles(pose.lean or 0, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
+			* CFrame.Angles(-(pose.lean or 0), pose.twist or 0, math.sin(t * 0.9 + npc.phase) * 0.025)
 		local swing = pose.swing or 0.55
 		local function joint(seg, angX, angY, angZ)
 			local piv = npc.hero.pivots[seg]
@@ -12671,41 +12801,45 @@ local function posePerson(npc, rootCF, t, pose)
 		for _, side in ipairs({ "L", "R" }) do
 			local sign = side == "L" and 1 or -1
 			if pose.seated then
-				legAng[side] = -1.35 + (pose.pedal and pose.walkPhase
-					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
+				legAng[side] = 1.32 + (pose.pedal and pose.walkPhase
+					and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.5 or 0)
 			elseif pose.walkPhase then legAng[side] = math.sin(pose.walkPhase) * swing * sign
 			else legAng[side] = 0.03 * sign end
-			local aX, aZ = 0.06 * sign, 0.1 * -sign
+			local aX, aZ = 0.05 * sign + math.sin(t * 1.3 + npc.phase + sign) * 0.05, 0.12 * -sign
 			if pose.celebrate then
-				aX, aZ = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
-			elseif pose.handsOnHips then aX, aZ = -0.35, 0.95 * -sign
-			elseif pose.thumbsUp and side == "R" then aX, aZ = -1.5, 0.15
-			elseif pose.armsCrossed then aX, aZ = -0.55, 0.85 * sign
-			elseif pose.holdBars then aX = -0.95
+				aX, aZ = 2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22
+			elseif pose.handsOnHips then aX, aZ = 0.35, 0.9 * -sign
+			elseif pose.thumbsUp and side == "R" then aX, aZ = 1.35, 0.15
+			elseif pose.armsCrossed then aX, aZ = 0.62, 0.55 * sign
+			elseif pose.holdBars then aX = 1.02
+			elseif pose.gesture then
+				aX = side == "R" and 0.85 + math.sin(t * 2.6 + npc.phase) * 0.38
+					or 0.45 + math.sin(t * 2.6 + npc.phase + 2.1) * 0.25
 			elseif pose.walkPhase then
-				aX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
+				aX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
 			end
 			if side == "R" and pose.wave and pose.wave > 0 then
-				aX = -2.85 * pose.wave
-				aZ = math.sin(t * 9) * 0.45 * pose.wave
+				aX = 2.8 * pose.wave
+				aZ = math.sin(t * 9) * 0.4 * pose.wave - 0.15
 			end
-			if side == "L" and pose.armRaiseL then aX = pose.armRaiseL end
-			if side == "R" and pose.armRaiseR then aX = pose.armRaiseR end
+			if side == "L" and pose.armRaiseL then aX = -pose.armRaiseL end
+			if side == "R" and pose.armRaiseR then aX = -pose.armRaiseR end
 			armAng[side], armZ[side] = aX, aZ
 		end
-		local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
+		local headYaw = pose.walkPhase and math.sin(t * 0.8 + npc.phase) * 0.12
+			or math.sin(t * 0.45 + npc.phase) * 0.35
+		local nod = pose.gesture and math.sin(t * 2.6 + npc.phase) * 0.07 or 0
 		local segCF = {
-			head = joint("head", pose.headTilt or 0, headYaw, 0),
+			head = joint("head", -(pose.headTilt or 0) + nod, headYaw, math.sin(t * 0.7 + npc.phase) * 0.04),
 			arm_l = joint("arm_l", armAng.L, 0, armZ.L),
 			arm_r = joint("arm_r", armAng.R, 0, armZ.R),
 			leg_l = joint("leg_l", legAng.L, 0, 0),
 			leg_r = joint("leg_r", legAng.R, 0, 0),
 		}
-		-- hands/feet ride their limb, then flop/flatten at wrist/ankle
-		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.18, 0, 0)
-		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.18, 0, 0)
-		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.22, 0, 0)
-		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.22, 0, 0)
+		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.15, 0, 0)
+		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.15, 0, 0)
+		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.25, 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.25, 0, 0)
 		for _, e in ipairs(npc.hero.parts) do
 			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
 			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
@@ -12715,134 +12849,166 @@ local function posePerson(npc, rootCF, t, pose)
 	end
 	local s = npc.scale
 	local P_ = npc.parts
+	local breath = math.sin(t * 1.6 + npc.phase)
 	local bob = pose.celebrate and math.abs(math.sin(t * 7 + npc.phase)) * 0.34 * s
-		or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.14 * s
-		or math.sin(t * 1.6 + npc.phase) * 0.045 * s -- breathing
-	local lean = pose.lean or 0
-	local base = rootCF * CFrame.new(0, bob, 0) * CFrame.Angles(lean, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
+		or pose.walkPhase and math.abs(math.sin(pose.walkPhase)) * 0.12 * s
+		or breath * 0.045 * s -- breathing
+	-- idle weight shift side to side; walkers stay on their path
+	local shift = (not pose.walkPhase and not pose.seated)
+		and math.sin(t * 0.7 + npc.phase) * 0.07 * s or 0
+	local base = rootCF * CFrame.new(shift, bob, 0)
+		* CFrame.Angles(-(pose.lean or 0), pose.twist or 0, math.sin(t * 0.9 + npc.phase) * 0.028)
 	local swing = pose.swing or 0.55
-	local function limbCF(pivot, angX, angZ, drop)
-		return base * CFrame.new(pivot) * CFrame.Angles(angX, 0, angZ or 0) * CFrame.new(0, -drop, 0)
-	end
-	-- legs + shoes
+	local ROLL = CFrame.Angles(0, 0, math.pi / 2) -- cylinder X axis -> vertical
+	-- legs: thigh swings at the hip, shin bends at the knee (flexes
+	-- through swing-through, extends at heel strike), shoe stays flat
 	for _, side in ipairs({ "L", "R" }) do
 		local sign = side == "L" and 1 or -1
-		local ang
-		if pose.seated then ang = -1.35 + (pose.pedal and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
-		elseif pose.walkPhase then ang = math.sin(pose.walkPhase) * swing * sign
-		else ang = 0.03 * sign end
-		local hip = npc["hip" .. side]
-		P_["leg" .. side].CFrame = limbCF(hip, ang, 0, 1.05 * s)
-		-- shoe follows leg end, kept flatter
-		local shoeCF = base * CFrame.new(hip) * CFrame.Angles(ang * 0.82, 0, 0) * CFrame.new(0, -2.18 * s, -0.18 * s)
-		P_["shoe" .. side].CFrame = shoeCF
-		if P_["sole" .. side] then P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.28 * s, 0) end
-		if P_["shin" .. side] then
-			P_["shin" .. side].CFrame = base * CFrame.new(hip) * CFrame.Angles(ang * 0.92, 0, 0)
-				* CFrame.new(0, -1.72 * s, 0)
+		local thigh, knee
+		if pose.seated then
+			thigh = 1.32 + (pose.pedal and pose.walkPhase
+				and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.5 or 0)
+			knee = -1.28 + (pose.pedal and pose.walkPhase
+				and math.cos(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.45 or 0)
+		elseif pose.walkPhase then
+			thigh = math.sin(pose.walkPhase) * swing * sign
+			local flex = math.max(0, math.cos(pose.walkPhase + 0.6) * sign)
+			knee = -(0.10 + (pose.jogging and 1.0 or 0.62) * flex)
+		else
+			thigh, knee = 0.03 * sign, -0.05
 		end
+		local hip = npc["hip" .. side]
+		local hipCF = base * CFrame.new(hip) * CFrame.Angles(thigh, 0, 0.02 * -sign)
+		P_["leg" .. side].CFrame = hipCF * CFrame.new(0, -0.56 * s, 0) * ROLL
+		local kneeCF = hipCF * CFrame.new(0, -1.16 * s, 0)
+		P_["knee" .. side].CFrame = kneeCF
+		local shinCF = kneeCF * CFrame.Angles(knee, 0, 0)
+		P_["shin" .. side].CFrame = shinCF * CFrame.new(0, -0.52 * s, 0) * ROLL
+		local ankleCF = shinCF * CFrame.new(0, -1.06 * s, 0)
+		local shoeCF = ankleCF * CFrame.Angles(-(thigh + knee) * 0.88, 0, 0)
+			* CFrame.new(0, -0.30 * s, -0.22 * s) -- sole bottom ~root-0.44s, same grounding as old rig
+		P_["shoe" .. side].CFrame = shoeCF
+		P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.22 * s, 0)
 	end
-	-- torso stack
-	P_.torso.CFrame = base * CFrame.new(0, 3.35 * s, 0)
-	P_.stripe.CFrame = base * CFrame.new(0, 3.05 * s, 0)
-	P_.collar.CFrame = base * CFrame.new(0, 4.32 * s, 0)
+	-- torso stack (chest rises a touch with the breath)
+	P_.pelvis.CFrame = base * CFrame.new(0, 2.48 * s, 0)
+	P_.torso.CFrame = base * CFrame.new(0, 3.42 * s, 0) * ROLL
+	P_.chest.CFrame = base * CFrame.new(0, (4.24 + breath * 0.02) * s, 0)
+	P_.stripe.CFrame = base * CFrame.new(0, 3.08 * s, 0) * ROLL
+	P_.belt.CFrame = base * CFrame.new(0, 2.58 * s, 0) * ROLL
+	P_.collar.CFrame = base * CFrame.new(0, 4.50 * s, 0) * ROLL
+	P_.neck.CFrame = base * CFrame.new(0, 4.60 * s, 0) * ROLL
 	if P_.jacketL then
-		P_.jacketL.CFrame = base * CFrame.new(-0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, 0.05)
-		P_.jacketR.CFrame = base * CFrame.new(0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, -0.05)
-		P_.belt.CFrame = base * CFrame.new(0, 2.42 * s, 0)
-		P_.buckle.CFrame = base * CFrame.new(0, 2.42 * s, -0.56 * s)
-		P_.pocket.CFrame = base * CFrame.new(-0.48 * s, 3.85 * s, -0.56 * s)
+		P_.jacketL.CFrame = base * CFrame.new(-0.46 * s, 3.40 * s, -0.40 * s) * CFrame.Angles(0, 0.20, 0.04)
+		P_.jacketR.CFrame = base * CFrame.new(0.46 * s, 3.40 * s, -0.40 * s) * CFrame.Angles(0, -0.20, -0.04)
 	end
 	if P_.vest then
-		P_.vest.CFrame = base * CFrame.new(0, 3.55 * s, 0)
-		P_.vestStripe.CFrame = base * CFrame.new(0, 3.35 * s, 0)
+		P_.vest.CFrame = base * CFrame.new(0, 3.62 * s, 0) * ROLL
+		P_.vestStripe.CFrame = base * CFrame.new(0, 3.42 * s, 0) * ROLL
 	end
 	if P_.scarf then
-		P_.scarf.CFrame = base * CFrame.new(0, 4.52 * s, 0)
-		P_.scarfTail.CFrame = base * CFrame.new(0.34 * s, 3.85 * s, -0.62 * s) * CFrame.Angles(0.08, 0, 0.1)
+		P_.scarf.CFrame = base * CFrame.new(0, 4.56 * s, 0)
+		P_.scarfTail.CFrame = base * CFrame.new(0.34 * s, 3.92 * s, -0.58 * s) * CFrame.Angles(0.08, 0, 0.10)
 	end
 	if P_.apron then
-		P_.apron.CFrame = base * CFrame.new(0, 3.25 * s, -0.57 * s)
-		P_.apronStrap.CFrame = base * CFrame.new(0, 3.95 * s, -0.58 * s)
+		P_.apron.CFrame = base * CFrame.new(0, 3.32 * s, -0.46 * s)
+		P_.apronStrap.CFrame = base * CFrame.new(0, 4.06 * s, -0.48 * s)
 	end
-	-- arms
+	-- arms: shoulder cap rides the pivot, upper arm swings, forearm
+	-- bends at the elbow (pump when jogging, talk when gesturing)
 	for _, side in ipairs({ "L", "R" }) do
 		local sign = side == "L" and 1 or -1
 		local shoulder = npc["shoulder" .. side]
-		local angX, angZ, elbow = 0.06 * sign, 0.1 * -sign, -0.25
+		local angX = 0.05 * sign + math.sin(t * 1.3 + npc.phase + sign * 1.7) * 0.05
+		local angZ, elbow, elbowZ = 0.13 * -sign, 0.28 + math.sin(t * 1.1 + npc.phase) * 0.06, 0
 		if pose.celebrate then
-			angX, angZ, elbow = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, -0.25
+			angX, angZ, elbow = 2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, 0.25
 		elseif pose.handsOnHips then
-			angX, angZ, elbow = -0.35, 0.95 * -sign, -2.15
+			angX, angZ, elbow, elbowZ = 0.35, 0.90 * -sign, 1.65, 0.75 * sign
 		elseif pose.thumbsUp and side == "R" then
-			angX, angZ, elbow = -1.5, 0.15, -0.55
+			angX, angZ, elbow = 1.35, 0.15, 0.50
 		elseif pose.armsCrossed then
-			angX, angZ, elbow = -0.55, 0.85 * sign, -1.5
+			angX, angZ, elbow, elbowZ = 0.62, 0.55 * sign, 1.85, 0.90 * sign
 		elseif pose.holdBars then
-			angX, elbow = -0.95, -0.35
+			angX, elbow = 1.02, 0.32
+		elseif pose.gesture then
+			if side == "R" then
+				angX = 0.85 + math.sin(t * 2.6 + npc.phase) * 0.38
+				elbow = 0.75 + math.cos(t * 2.6 + npc.phase) * 0.30
+			else
+				angX = 0.45 + math.sin(t * 2.6 + npc.phase + 2.1) * 0.25
+				elbow = 0.90 + math.cos(t * 2.6 + npc.phase + 2.1) * 0.22
+			end
 		elseif pose.walkPhase then
-			angX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
-			elbow = pose.jogging and -1.25 or -0.4
+			angX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
+			elbow = pose.jogging and 1.20 + math.sin(pose.walkPhase * 2) * 0.18
+				or 0.38 + math.max(0, math.sin(pose.walkPhase) * sign) * 0.22
 		end
 		if side == "R" and pose.wave and pose.wave > 0 then
-			angX = -2.85 * pose.wave
-			angZ = math.sin(t * 9) * 0.45 * pose.wave
-			elbow = -0.35
+			angX = 2.8 * pose.wave
+			angZ = math.sin(t * 9) * 0.4 * pose.wave - 0.15
+			elbow = 0.30
 		end
-		if side == "L" and pose.armRaiseL then angX, elbow = pose.armRaiseL, -0.2 end
-		if side == "R" and pose.armRaiseR then angX, elbow = pose.armRaiseR, -0.2 end
-		local upperCF = limbCF(shoulder, angX, angZ, 0.55 * s)
-		P_["arm" .. side].CFrame = upperCF
-		local elbowPos = base * CFrame.new(shoulder) * CFrame.Angles(angX, 0, angZ) * CFrame.new(0, -1.15 * s, 0)
-		local foreCF = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.5 * s, 0)
-		P_["fore" .. side].CFrame = foreCF
-		P_["hand" .. side].CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -1.12 * s, 0)
-		if side == "L" and P_.watch then
-			P_.watch.CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.82 * s, 0)
-		end
+		if side == "L" and pose.armRaiseL then angX, elbow = -pose.armRaiseL, 0.35 end
+		if side == "R" and pose.armRaiseR then angX, elbow = -pose.armRaiseR, 0.35 end
+		local shCF = base * CFrame.new(shoulder) * CFrame.Angles(angX, 0, angZ)
+		P_["shoulder" .. side].CFrame = base * CFrame.new(shoulder)
+		P_["arm" .. side].CFrame = shCF * CFrame.new(0, -0.52 * s, 0) * ROLL
+		local elbowCF = shCF * CFrame.new(0, -1.06 * s, 0)
+		P_["elbow" .. side].CFrame = elbowCF
+		local foreCF = elbowCF * CFrame.Angles(elbow, 0, elbowZ)
+		P_["fore" .. side].CFrame = foreCF * CFrame.new(0, -0.48 * s, 0) * ROLL
+		P_["cuff" .. side].CFrame = foreCF * CFrame.new(0, -0.88 * s, 0) * ROLL
+		P_["hand" .. side].CFrame = foreCF * CFrame.new(0, -1.10 * s, 0)
 		if side == "R" then npc.handRCF = P_["hand" .. side].CFrame end
 		if side == "L" then npc.handLCF = P_["hand" .. side].CFrame end
 	end
-	-- head + face (slight look-around when idle)
-	local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
-	local headCF = base * CFrame.new(0, 5.05 * s, 0) * CFrame.Angles(pose.headTilt or 0, headYaw, 0)
+	-- head + face (look-around idle, glance while walking, nod talking)
+	local headYaw = pose.walkPhase and math.sin(t * 0.8 + npc.phase) * 0.12
+		or math.sin(t * 0.45 + npc.phase) * 0.35
+	local nod = pose.gesture and math.sin(t * 2.6 + npc.phase) * 0.07 or 0
+	local headCF = base * CFrame.new(0, 5.02 * s, 0)
+		* CFrame.Angles(-(pose.headTilt or 0) + nod, headYaw, math.sin(t * 0.7 + npc.phase) * 0.04)
 	P_.head.CFrame = headCF
-	P_.nose.CFrame = headCF * CFrame.new(0, -0.08 * s, -0.62 * s)
+	P_.nose.CFrame = headCF * CFrame.new(0, -0.06 * s, -0.56 * s)
 	for _, side in ipairs({ "L", "R" }) do
-		local ex = (side == "L" and -0.28 or 0.28) * s
-		P_["eye" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.56 * s)
-		P_["brow" .. side].CFrame = headCF * CFrame.new(ex, 0.36 * s, -0.56 * s)
+		local ex = (side == "L" and -0.27 or 0.27) * s
+		P_["eye" .. side].CFrame = headCF * CFrame.new(ex, 0.13 * s, -0.47 * s)
+		P_["pupil" .. side].CFrame = headCF * CFrame.new(ex, 0.13 * s, -0.55 * s)
+		P_["brow" .. side].CFrame = headCF * CFrame.new(ex, 0.36 * s, -0.50 * s)
+		P_["ear" .. side].CFrame = headCF * CFrame.new((side == "L" and -0.56 or 0.56) * s, -0.02 * s, 0)
 	end
-	P_.mouth.CFrame = headCF * CFrame.new(0, -0.38 * s, -0.56 * s)
-	if P_.earL then
-		P_.earL.CFrame = headCF * CFrame.new(-0.62 * s, -0.02 * s, 0)
-		P_.earR.CFrame = headCF * CFrame.new(0.62 * s, -0.02 * s, 0)
-		P_.cheekL.CFrame = headCF * CFrame.new(-0.4 * s, -0.24 * s, -0.56 * s)
-		P_.cheekR.CFrame = headCF * CFrame.new(0.4 * s, -0.24 * s, -0.56 * s)
-	end
+	P_.cheekL.CFrame = headCF * CFrame.new(-0.38 * s, -0.20 * s, -0.46 * s)
+	P_.cheekR.CFrame = headCF * CFrame.new(0.38 * s, -0.20 * s, -0.46 * s)
+	P_.mouth.CFrame = headCF * CFrame.new(0, -0.35 * s, -0.50 * s)
+	P_.mouthL.CFrame = headCF * CFrame.new(-0.20 * s, -0.30 * s, -0.48 * s) * CFrame.Angles(0, 0, -0.55)
+	P_.mouthR.CFrame = headCF * CFrame.new(0.20 * s, -0.30 * s, -0.48 * s) * CFrame.Angles(0, 0, 0.55)
+	if P_.glasses then P_.glasses.CFrame = headCF * CFrame.new(0, 0.13 * s, -0.56 * s) end
 	if P_.hairSideL then
-		local drop = npc.opts.hairStyle == "long" and -0.35 or 0.18
-		P_.hairSideL.CFrame = headCF * CFrame.new(-0.58 * s, drop * s, 0.08 * s)
-		P_.hairSideR.CFrame = headCF * CFrame.new(0.58 * s, drop * s, 0.08 * s)
+		local drop = npc.opts.hairStyle == "long" and -0.38 or 0.16
+		P_.hairSideL.CFrame = headCF * CFrame.new(-0.54 * s, drop * s, 0.08 * s)
+		P_.hairSideR.CFrame = headCF * CFrame.new(0.54 * s, drop * s, 0.08 * s)
 	end
-	if P_.glasses then P_.glasses.CFrame = headCF * CFrame.new(0, 0.14 * s, -0.6 * s) end
 	if P_.hair then
 		local style = npc.opts.hairStyle
 		if style == "hat" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.55 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
-			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.85 * s, 0) * CFrame.Angles(0, 0, math.rad(90))
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.52 * s, 0) * ROLL
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.82 * s, 0) * ROLL
 		elseif style == "cap" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.42 * s, 0.06 * s)
-			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.34 * s, -0.85 * s) * CFrame.Angles(math.rad(-8), 0, 0)
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.40 * s, 0.06 * s)
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.30 * s, -0.82 * s) * CFrame.Angles(-0.14, 0, 0)
 		elseif style == "mohawk" then
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.85 * s, 0)
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.82 * s, 0)
+		elseif style == "short" then
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.38 * s, 0.10 * s)
+			P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.44 * s, -0.42 * s) * CFrame.Angles(0.35, 0, 0)
 		else
-			P_.hair.CFrame = headCF * CFrame.new(0, 0.4 * s, 0.1 * s)
+			P_.hair.CFrame = headCF * CFrame.new(0, 0.38 * s, 0.10 * s)
 			if P_.hairExtra then
 				if style == "long" then
-					P_.hairExtra.CFrame = headCF * CFrame.new(0, -0.55 * s, 0.52 * s)
-				else -- bun
-					P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.78 * s, 0.42 * s)
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, -0.58 * s, 0.50 * s)
+				else -- bun / greybun
+					P_.hairExtra.CFrame = headCF * CFrame.new(0, 0.76 * s, 0.40 * s)
 				end
 			end
 		end
@@ -12853,29 +13019,29 @@ local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Col
 	Color3.fromRGB(150, 102, 70), Color3.fromRGB(110, 72, 48), Color3.fromRGB(84, 54, 38) }
 
 -- The cast
-local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
+local shopkeeper = makePerson("Shopkeeper", { label = "Wanda - Shop Owner", longSleeves = true, character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
 	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
 	hairStyle = "short", apron = true, glasses = true })
-local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
+local dogWalker = makePerson("DogWalker", { label = "Neighbor - Dog Walker", character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
 	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
 local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
 	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "mohawk", scale = 0.72 })
-local jogger = makePerson("Jogger", { character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
+local jogger = makePerson("Jogger", { label = "Jogger", character = "Char_Jogger", skin = SKIN[1], shirt = Color3.fromRGB(240, 110, 170),
 	stripe = C.white, pants = Color3.fromRGB(40, 40, 48), hairColor = Color3.fromRGB(220, 180, 90),
 	hairStyle = "long", shoes = Color3.fromRGB(250, 120, 60) })
-local mailCarrier = makePerson("MailCarrier", { character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
+local mailCarrier = makePerson("MailCarrier", { label = "Mail Carrier", longSleeves = true, character = "Char_MailCarrier", skin = SKIN[6], shirt = Color3.fromRGB(90, 130, 200),
 	stripe = Color3.fromRGB(40, 60, 120), pants = Color3.fromRGB(50, 66, 110), hairColor = C.black,
 	hairStyle = "cap", hatColor = Color3.fromRGB(40, 60, 120), vest = Color3.fromRGB(240, 150, 40) })
-local porchSitter = makePerson("PorchSitter", { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
+local porchSitter = makePerson("PorchSitter", { label = "Neighbor", longSleeves = true, character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(160, 130, 200),
 	stripe = C.white, pants = Color3.fromRGB(120, 110, 140), hairColor = Color3.fromRGB(215, 215, 218),
 	hairStyle = "greybun", glasses = true, scale = 0.94, scarf = Color3.fromRGB(190, 70, 90) })
 local kidA = makePerson("KidA", { character = "Char_Kid", skin = SKIN[4], shirt = Color3.fromRGB(240, 140, 50), stripe = C.white,
 	pants = Color3.fromRGB(60, 90, 160), hairColor = C.black, hairStyle = "short", scale = 0.68 })
-local plazaCrew = makePerson("PlazaCrew", { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
+local plazaCrew = makePerson("PlazaCrew", { label = "Crew Guide", longSleeves = true, character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(44, 92, 104),
 	stripe = Color3.fromRGB(212, 172, 84), pants = Color3.fromRGB(62, 66, 72), hairColor = Color3.fromRGB(40, 28, 20),
 	hairStyle = "cap", hatColor = Color3.fromRGB(52, 96, 78), vest = Color3.fromRGB(212, 172, 84) }) -- round 7
-CONFIG.stallVendor = makePerson("StallVendor", { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
+CONFIG.stallVendor = makePerson("StallVendor", { label = "Stall Vendor", character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(232, 112, 64),
 	stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = Color3.fromRGB(60, 40, 24),
 	hairStyle = "cap", hatColor = Color3.fromRGB(20, 168, 168), apron = true })
 local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt = Color3.fromRGB(110, 170, 240), stripe = C.white,
@@ -12883,11 +13049,11 @@ local kidB = makePerson("KidB", { character = "Char_Kid", skin = SKIN[1], shirt 
 -- CREW-A visible workers: Dex + Mara (the hireable crew) actually
 -- washing the hub wash-bay demo wall, animated in the NPC loop below
 -- (wand + spray stream + shrinking dirt / foam blobs), not cards only.
-CONFIG.crewWash = makePerson("CrewDex", { character = "Char_Worker", skin = SKIN[3],
+CONFIG.crewWash = makePerson("CrewDex", { label = "Dex - Demo Crew", character = "Char_Worker", skin = SKIN[3],
 	shirt = Color3.fromRGB(0, 168, 168), stripe = C.white, pants = Color3.fromRGB(38, 52, 72),
 	hairColor = Color3.fromRGB(40, 28, 20), hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26),
 	vest = Color3.fromRGB(212, 172, 84) })
-CONFIG.crewFoam = makePerson("CrewMara", { character = "Char_Worker", skin = SKIN[5],
+CONFIG.crewFoam = makePerson("CrewMara", { label = "Mara - Demo Crew", character = "Char_Worker", skin = SKIN[5],
 	shirt = Color3.fromRGB(250, 190, 60), stripe = C.white, pants = Color3.fromRGB(52, 84, 140),
 	hairColor = C.black, hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168) })
 do -- crew tools + wash-bay facade depth (framed demo wall, puddles,
@@ -12966,6 +13132,7 @@ local HOMEOWNER_LINES = {
 spawnSiteHomeowner = function(instance)
 	local site = instance.template.site
 	local look = HOMEOWNER_LOOKS[instance.id] or QUICK_OWNER_LOOK
+	look.label = look.label or "Homeowner"
 	local person = makePerson("Homeowner_" .. instance.id, look)
 	local pos = Vector3.new(site.ownerPos[1] + OFF.x, 0, site.ownerPos[2] + OFF.z)
 	local entry = { npc = person, pos = pos, jobId = instance.id, instance = instance }
@@ -12985,16 +13152,20 @@ do
 	local m = model(world, "NPC_Dog")
 	dog.model = m
 	local fur, furDark = Color3.fromRGB(196, 150, 96), Color3.fromRGB(150, 108, 64)
-	dog.parts.body = npcPart(m, Vector3.new(1.05, 1.05, 2.25), fur, Enum.Material.Fabric)
-	dog.parts.head = npcPart(m, Vector3.new(0.95, 0.9, 1.0), fur, Enum.Material.Fabric)
-	dog.parts.snout = npcPart(m, Vector3.new(0.55, 0.5, 0.7), furDark, Enum.Material.Fabric)
-	dog.parts.nose = npcPart(m, Vector3.new(0.3, 0.28, 0.2), C.black, Enum.Material.SmoothPlastic)
-	dog.parts.earL = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.earR = npcPart(m, Vector3.new(0.28, 0.85, 0.55), furDark, Enum.Material.Fabric)
-	dog.parts.collar = npcPart(m, Vector3.new(1.0, 0.35, 1.0), C.red, Enum.Material.Fabric)
-	dog.parts.tail = npcPart(m, Vector3.new(0.3, 1.3, 0.3), furDark, Enum.Material.Fabric)
+	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+	dog.parts.body = npcPart(m, Vector3.new(1.10, 1.10, 2.30), fur, Enum.Material.Fabric, BALL)
+	dog.parts.head = npcPart(m, Vector3.new(0.98, 0.92, 1.02), fur, Enum.Material.Fabric, BALL)
+	dog.parts.snout = npcPart(m, Vector3.new(0.58, 0.52, 0.80), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.nose = npcPart(m, Vector3.new(0.32, 0.28, 0.24), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.eyeL = npcPart(m, Vector3.new(0.15, 0.17, 0.12), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.eyeR = npcPart(m, Vector3.new(0.15, 0.17, 0.12), C.black, Enum.Material.SmoothPlastic, BALL)
+	dog.parts.tongue = npcPart(m, Vector3.new(0.30, 0.10, 0.52), Color3.fromRGB(240, 130, 150), Enum.Material.SmoothPlastic, BALL)
+	dog.parts.earL = npcPart(m, Vector3.new(0.30, 0.92, 0.58), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.earR = npcPart(m, Vector3.new(0.30, 0.92, 0.58), furDark, Enum.Material.Fabric, BALL)
+	dog.parts.collar = npcPart(m, Vector3.new(0.36, 1.06, 1.06), C.red, Enum.Material.Fabric, CYL)
+	dog.parts.tail = npcPart(m, Vector3.new(1.30, 0.30, 0.30), furDark, Enum.Material.Fabric, CYL)
 	for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
-		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(0.42, 1.25, 0.42), fur, Enum.Material.Fabric)
+		dog.parts["leg" .. leg] = npcPart(m, Vector3.new(1.25, 0.44, 0.44), fur, Enum.Material.Fabric, CYL)
 	end
 	dog.parts.leash = npcPart(m, Vector3.new(0.09, 0.09, 1), C.red, Enum.Material.Fabric)
 end
@@ -13054,22 +13225,45 @@ local walkers = {
 local npcTime = 0
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt or 0.016, 0.1)
+	-- Perf: hub NPCs posed at full Heartbeat rate (~60Hz),
+	-- ~15 people x ~30 anchored parts of CFrame writes that
+	-- replicate to every client -- including players on private
+	-- sites 3,000+ studs away who cannot see the hub through
+	-- fog. Pose at 30Hz, and skip hub posing entirely while
+	-- nobody is near the hub (sites start at x=3000; hub is
+	-- 230x200 around the origin). Site homeowners below still
+	-- run every step (milestones/bubbles), walkers freeze
+	-- while unseen and resume where they left off.
+	CONFIG._npcAcc = (CONFIG._npcAcc or 0) + dt -- on CONFIG: 200-local cap
+	if CONFIG._npcAcc < 1 / 30 then return end
+	dt = CONFIG._npcAcc
+	CONFIG._npcAcc = 0
 	npcTime += dt
 	local t = npcTime
+	local hubNear = false
+	for _, p in ipairs(Players:GetPlayers()) do
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if root and math.abs(root.Position.X) < 400
+			and math.abs(root.Position.Z) < 400 then
+			hubNear = true
+			break
+		end
+	end
 
+	if hubNear then
 	-- Shopkeeper behind the counter; waves when a player is near.
 	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
-	posePerson(shopkeeper, skCF, t, { wave = near and 1 or 0 })
+	posePerson(shopkeeper, skCF, t, { gesture = near ~= nil }) -- Wanda talks with her hands
 	npcSay(shopkeeper, near and "Gear's inside -- foam is 2x clean!" or "")
 	-- round 7 plaza crew: rotating first-5-minutes guidance
 	local bcPos = Vector3.new(27, 0.45, 45)
 	local bcNear = nearestPlayerPos(bcPos, 30)
 	local bcCF = bcNear and CFrame.lookAt(bcPos, Vector3.new(bcNear.X, bcPos.Y, bcNear.Z))
 		or CFrame.new(bcPos) * CFrame.Angles(0, math.pi * 0.8 + math.sin(t * 0.35) * 0.3, 0)
-	posePerson(plazaCrew, bcCF, t, { wave = bcNear and 1 or 0 })
+	posePerson(plazaCrew, bcCF, t, { gesture = bcNear ~= nil })
 	local bcLines = { "Tap TAKE A JOB -- START HERE quick job first, ~5 min!",
 		"Contracts on your job card pay extra.",
 		"Trucks are parked decoration -- refill free beside one.",
@@ -13080,7 +13274,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local svNear = nearestPlayerPos(svPos, 24)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
-	posePerson(CONFIG.stallVendor, svCF, t, { wave = svNear and 1 or 0 })
+	posePerson(CONFIG.stallVendor, svCF, t, { gesture = svNear ~= nil })
 	npcSay(CONFIG.stallVendor, svNear and "Foam first, rinse second!" or "")
 	-- CREW-A: Dex pressure-washes the demo dirt half (sweeping wand,
 	-- live stream + splash, clean stripe eats the dirt on a 24s loop);
@@ -13090,7 +13284,8 @@ RunService.Heartbeat:Connect(function(dt)
 		local sweep = math.sin(t * 0.85)
 		local hitX, hitY = 38 + sweep * 3.1, 4.3 + math.cos(t * 0.85) * 1.9
 		posePerson(CONFIG.crewWash, CFrame.new(38, 0.32, 39.2), t,
-			{ armRaiseR = -1.28 + math.cos(t * 0.85) * 0.34, armRaiseL = -0.85, lean = 0.1 })
+			{ armRaiseR = -1.28 + math.cos(t * 0.85) * 0.34, armRaiseL = -0.85, lean = 0.1,
+				twist = sweep * 0.16 }) -- torso follows the wand sweep
 		local hand = CONFIG.crewWash.handRCF and CONFIG.crewWash.handRCF.Position
 			or Vector3.new(39.3, 3.6, 38.4)
 		local tip = Vector3.new(hand.X + sweep * 0.7, hand.Y + 0.55, hand.Z - 2.3)
@@ -13107,7 +13302,8 @@ RunService.Heartbeat:Connect(function(dt)
 		local crewNear = nearestPlayerPos(Vector3.new(42, 0, 38), 34)
 		npcSay(CONFIG.crewWash, crewNear and "Dex on the wand -- watch the dirt stripe vanish!" or "")
 		posePerson(CONFIG.crewFoam, CFrame.new(46.5, 0.32, 39.6), t,
-			{ armRaiseR = -1.15 + math.sin(t * 1.1 + 2) * 0.3, armRaiseL = -0.7, lean = 0.08 })
+			{ armRaiseR = -1.15 + math.sin(t * 1.1 + 2) * 0.3, armRaiseL = -0.7, lean = 0.08,
+				twist = math.sin(t * 1.1 + 2) * 0.14 })
 		local fhand = CONFIG.crewFoam.handRCF and CONFIG.crewFoam.handRCF.Position
 			or Vector3.new(47.8, 3.6, 38.8)
 		P_.foamGun.CFrame = CFrame.lookAt(fhand + Vector3.new(0, 0.2, -0.8),
@@ -13119,6 +13315,7 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		npcSay(CONFIG.crewFoam, crewNear and "Mara foams first -- rinse does double work." or "")
 	end
+	end -- hubNear (shop/plaza/demo crew)
 	-- Site homeowners watch their property, arms crossed; wave near
 	-- the end. Entries are pruned by teardownInstance.
 	for _, ho in ipairs(siteHomeowners) do
@@ -13182,6 +13379,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	if hubNear then
 	props.mug.CFrame = CFrame.new(4, 4.6, -36) -- parked on the shop counter
 	-- WAVE2 hub pair conversations: kids trade lines on a slow cycle,
 	-- porch sitter comments when a player is near. Cached bubble text,
@@ -13211,7 +13409,7 @@ RunService.Heartbeat:Connect(function(dt)
 	props.chairBack.CFrame = chairCF * CFrame.new(0, 3.1, 1.05) * CFrame.Angles(math.rad(10), 0, 0)
 	props.chairLegL.CFrame = chairCF * CFrame.new(-1.0, 0.85, 0)
 	props.chairLegR.CFrame = chairCF * CFrame.new(1.0, 0.85, 0)
-	posePerson(porchSitter, chairCF * CFrame.new(0, 0.55, 0.15), t, { seated = true, headTilt = 0.12 })
+	posePerson(porchSitter, chairCF * CFrame.new(0, -0.35, 0.15), t, { seated = true, headTilt = 0.12 }) -- pelvis on the seat (was floating ~0.9 studs above it)
 	props.cane.CFrame = chairCF * CFrame.new(1.7, 1.8, -0.6) * CFrame.Angles(math.rad(14), 0, math.rad(-10))
 
 	-- Kids tossing a ball on the hub plaza grass.
@@ -13274,15 +13472,20 @@ RunService.Heartbeat:Connect(function(dt)
 			dp.nose.CFrame = dogCF * CFrame.new(0, 2.05 + trot, -2.48)
 			dp.earL.CFrame = dogCF * CFrame.new(-0.55, 2.2 + trot, -1.2) * CFrame.Angles(0.25, 0, 0.3)
 			dp.earR.CFrame = dogCF * CFrame.new(0.55, 2.2 + trot, -1.2) * CFrame.Angles(0.25, 0, -0.3)
-			dp.collar.CFrame = dogCF * CFrame.new(0, 2.0 + trot, -0.95)
+			dp.eyeL.CFrame = dogCF * CFrame.new(-0.30, 2.32 + trot, -1.78)
+			dp.eyeR.CFrame = dogCF * CFrame.new(0.30, 2.32 + trot, -1.78)
+			dp.tongue.CFrame = dogCF * CFrame.new(0, 1.72 + trot, -2.25) * CFrame.Angles(0.35, 0, 0)
+			dp.collar.CFrame = dogCF * CFrame.new(0, 2.0 + trot, -0.95) * CFrame.Angles(0, math.pi / 2, 0)
 			dp.tail.CFrame = dogCF * CFrame.new(0, 2.15 + trot, 1.25)
 				* CFrame.Angles(math.rad(48), math.sin(t * 11) * 0.55, 0) * CFrame.new(0, 0.55, 0)
+				* CFrame.Angles(0, 0, math.pi / 2)
 			for _, leg in ipairs({ "FL", "FR", "BL", "BR" }) do
 				local lx = (leg == "FL" or leg == "BL") and -0.36 or 0.36
 				local lz = (leg == "FL" or leg == "FR") and -0.78 or 0.78
 				local diag = (leg == "FL" or leg == "BR") and 1 or -1
 				dp["leg" .. leg].CFrame = dogCF * CFrame.new(lx, 1.15, lz)
 					* CFrame.Angles(math.sin(phase * 2) * 0.6 * diag, 0, 0) * CFrame.new(0, -0.55, 0)
+					* CFrame.Angles(0, 0, math.pi / 2)
 			end
 			-- leash stretched hand -> collar
 			if dogWalker.handRCF then
@@ -13295,6 +13498,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	end -- hubNear (kids/porch/ball/walkers)
 end)
 
 
@@ -13428,10 +13632,10 @@ do
 		if head then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = "CrewTag"
-			gui.Size = UDim2.fromOffset(190, 50)
-			gui.StudsOffset = Vector3.new(0, 2.5, 0)
+			gui.Size = UDim2.fromOffset(160, 44)
+			gui.StudsOffset = Vector3.new(0, 2.35, 0)
 			gui.AlwaysOnTop = false
-			gui.MaxDistance = 95
+			gui.MaxDistance = 26 -- near-only: no crew labels across the site
 			local lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.fromScale(1, 1)
 			lbl.BackgroundColor3 = Color3.fromRGB(20, 60, 110)
@@ -13779,7 +13983,7 @@ do
 		if spraying then
 			posePerson(entry.person, rootCF, now, {
 				armRaiseR = -1.25 + math.sin(now * 1.7 + entry.phase) * 0.28,
-				armRaiseL = -0.8, lean = 0.09,
+				armRaiseL = -0.8, lean = 0.09, twist = math.sin(now * 1.7 + entry.phase) * 0.12,
 			})
 		elseif moving then
 			posePerson(entry.person, rootCF, now, {
@@ -13884,7 +14088,7 @@ end
 -- collide on the cart base only, everything else query=false decor.
 do
 	local m = model(worldRoot, "HoseReelCart")
-	local cx, cz = -42, 38
+	local cx, cz = -104, 72
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -13993,7 +14197,7 @@ end
 -- replaces the part-built cannon; absent/blank -> part-built stays.
 do
 	local m = model(worldRoot, "FoamCannonSkid")
-	local cx, cz = -27, -24
+	local cx, cz = 72, -130
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14101,7 +14305,7 @@ end
 -- part-built trailer; absent/blank -> part-built stays.
 function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
 	local m = model(worldRoot, "WashTrailer")
-	local cx, cz = 76, 52
+	local cx, cz = 156, -130
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14212,7 +14416,7 @@ CONFIG.buildWashTrailer()
 -- info); collide on pad/legs/tank/trough only, decor query=false.
 do
 	local m = model(worldRoot, "RinseCistern")
-	local cx, cz = -72, 56
+	local cx, cz = -140, 72
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14343,7 +14547,7 @@ end
 -- the part-built unit; absent/blank -> part-built stays.
 function CONFIG.buildFilterSkid() -- on CONFIG: main chunk at 200-local cap
 	local m = model(worldRoot, "FilterSkid")
-	local cx, cz = 68, -58
+	local cx, cz = 104, -68
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14484,7 +14688,7 @@ CONFIG.buildFilterSkid()
 -- only, decor query=false.
 function CONFIG.buildReclaimSeparator() -- on CONFIG: main chunk at 200-local cap
 	local m = model(worldRoot, "ReclaimSeparator")
-	local cx, cz = -72, -58
+	local cx, cz = 156, -68
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14652,7 +14856,7 @@ CONFIG.buildReclaimSeparator()
 -- textured Hero_WandServiceBench replaces the part-built bench.
 function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
 	local m = model(worldRoot, "WandServiceBench")
-	local cx, cz = 72, 28
+	local cx, cz = 104, -130
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14754,7 +14958,7 @@ CONFIG.buildWandServiceBench()
 -- Hero_NozzleTestRig replaces the part-built rig; absent -> part-built.
 function CONFIG.buildNozzleTestRig() -- on CONFIG: 200-local cap
 	local m = model(worldRoot, "NozzleTestRig")
-	local cx, cz = -72, 28
+	local cx, cz = 104, -100
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -14855,7 +15059,7 @@ CONFIG.buildNozzleTestRig()
 -- Hero hook: Hero_HotBoxBoiler replaces the part-built skid.
 function CONFIG.buildHotBoxBoiler() -- on CONFIG: 200-local cap
 	local m = model(worldRoot, "HotBoxBoiler")
-	local cx, cz = -46, -42
+	local cx, cz = 72, -100
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -15019,7 +15223,7 @@ CONFIG.buildHotBoxBoiler()
 -- Hero hook: Hero_GeneratorSkid replaces the part-built skid.
 function CONFIG.buildGeneratorSkid() -- on CONFIG: 200-local cap
 	local m = model(worldRoot, "GeneratorSkid")
-	local cx, cz = 94, 0
+	local cx, cz = 72, -68
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
@@ -15127,7 +15331,7 @@ CONFIG.buildGeneratorSkid()
 -- Hero hook: Hero_AirCompressor replaces the part-built skid.
 function CONFIG.buildAirCompressorSkid() -- on CONFIG: 200-local cap
 	local m = model(worldRoot, "AirCompressorSkid")
-	local cx, cz = -96, 0
+	local cx, cz = 156, -100
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)

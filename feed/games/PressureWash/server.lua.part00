@@ -216,10 +216,13 @@ local NOZZLES = {
 -- cleans a small circle. HP is per-cell (dwell ~2-4 ticks center-stream
 -- for mud/algae at starter fan; oil/rust want jet/turbo/foam).
 local DIRT_TYPES = {
-	mud   = { hp = 15, xp = 0.02, color = Color3.fromRGB(92, 64, 36), mat = Enum.Material.Ground, transp = 0.08, refl = 0 },
-	algae = { hp = 19, xp = 0.02, color = Color3.fromRGB(44, 90, 42), mat = Enum.Material.Grass, transp = 0.38, refl = 0 },
-	oil   = { hp = 36, xp = 0.03, color = Color3.fromRGB(20, 18, 22), mat = Enum.Material.SmoothPlastic, transp = 0.05, refl = 0.45 },
-	rust  = { hp = 46, xp = 0.035, color = Color3.fromRGB(156, 72, 28), mat = Enum.Material.Slate, transp = 0.12, refl = 0.05 },
+	-- grime tones: grey-brown mud, grey-green algae film (darker +
+	-- less transparent so it reads as growth ON a surface, not a
+	-- translucent green sheet), muted rust. HP/XP unchanged.
+	mud   = { hp = 15, xp = 0.02, color = Color3.fromRGB(86, 66, 46), mat = Enum.Material.Ground, transp = 0.08, refl = 0 },
+	algae = { hp = 19, xp = 0.02, color = Color3.fromRGB(56, 78, 48), mat = Enum.Material.Grass, transp = 0.22, refl = 0 },
+	oil   = { hp = 36, xp = 0.03, color = Color3.fromRGB(24, 22, 24), mat = Enum.Material.SmoothPlastic, transp = 0.05, refl = 0.45 },
+	rust  = { hp = 46, xp = 0.035, color = Color3.fromRGB(140, 78, 48), mat = Enum.Material.Slate, transp = 0.12, refl = 0.05 },
 }
 -- Tiered upgrades: index = tier reached (1..n). Tier 0 = starter gear.
 -- Retune prices scale with the doubled house pay (1400..9000). Starting
@@ -337,7 +340,7 @@ end
 -- PW-looking folders (SprayAim) are destroyed by the watcher, so a
 -- different game's Remotes is never nuked by a stray PW copy.
 CONFIG._pwDupRemotesDestroyed = CONFIG._pwDestroyDupRemotes(remotes)
-print("[Muse PW] version 2027-01-01-pw-fix5-hub-compact")
+print("[Muse PW] version 2027-01-02-pw-fix6-big-hub")
 print("[Muse PW] remotes ready dupDestroyed=" .. CONFIG._pwDupRemotesDestroyed)
 ReplicatedStorage.ChildAdded:Connect(function(child)
 	if child ~= remotes and child.Name == "Remotes" then
@@ -571,14 +574,20 @@ local function speckle(parent, cx, cz, w, d, y, count, colors, material, seed, s
 			material, r:NextNumber(0, 180), { name = "TexSpeckle", query = false })
 	end
 end
--- mow stripes: alternating translucent bands over a lawn rect
+-- mow bands: SUBTLE broken tone patches, not perfect neon stripes
+-- (Jan 1: full-length opaque bands read as a kid's drawing). Same
+-- part count: each band is shortened/offset deterministically and
+-- mostly transparent, so the lawn reads as mowed-with-variation.
 local function mowStripes(parent, cx, cz, w, d, y, bandW)
 	local n = math.floor(w / bandW)
 	for i = 0, n - 1 do
 		if i % 2 == 0 then
-			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz, bandW, 0.04, d,
-				Color3.fromRGB(120, 190, 92), Enum.Material.Grass,
-				0, { name = "MowStripe", query = false, transp = 0.35 })
+			local lenFrac = 0.52 + 0.14 * ((i * 7) % 3) -- 0.52..0.80 of depth
+			local zOff = (((i * 11) % 5) - 2) * d * 0.055
+			box(parent, cx - w / 2 + bandW * (i + 0.5), y, cz + zOff,
+				bandW, 0.04, d * lenFrac,
+				Color3.fromRGB(102, 152, 80), Enum.Material.Grass,
+				0, { name = "MowStripe", query = false, transp = 0.8 })
 		end
 	end
 end
@@ -963,15 +972,18 @@ end
 
 -- Palette
 local C = {
-	grass = Color3.fromRGB(74, 168, 62), grassDark = Color3.fromRGB(52, 138, 52),
-	asphalt = Color3.fromRGB(52, 54, 60), concrete = Color3.fromRGB(178, 180, 182),
-	concreteDark = Color3.fromRGB(140, 142, 146), curb = Color3.fromRGB(200, 200, 200),
-	white = Color3.fromRGB(245, 245, 242), trim = Color3.fromRGB(250, 250, 248),
-	glass = Color3.fromRGB(92, 126, 148), wood = Color3.fromRGB(146, 104, 64),
-	woodDark = Color3.fromRGB(104, 72, 42), trunk = Color3.fromRGB(96, 68, 44),
-	leaf = Color3.fromRGB(44, 150, 62), leafDark = Color3.fromRGB(30, 118, 52),
-	yellow = Color3.fromRGB(255, 196, 40), red = Color3.fromRGB(226, 52, 44),
-	black = Color3.fromRGB(28, 28, 32), metal = Color3.fromRGB(150, 156, 164),
+	-- Jan 1 visual pass: natural muted palette (was neon: grass
+	-- 74,168,62 / leaf 44,150,62 under +0.30 saturation). Warm-grey
+	-- concrete/asphalt, weathered wood, deep natural greens.
+	grass = Color3.fromRGB(94, 148, 74), grassDark = Color3.fromRGB(70, 118, 58),
+	asphalt = Color3.fromRGB(60, 61, 65), concrete = Color3.fromRGB(180, 175, 166),
+	concreteDark = Color3.fromRGB(138, 133, 124), curb = Color3.fromRGB(198, 194, 186),
+	white = Color3.fromRGB(242, 240, 234), trim = Color3.fromRGB(246, 244, 238),
+	glass = Color3.fromRGB(82, 116, 134), wood = Color3.fromRGB(152, 112, 74),
+	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(96, 72, 50),
+	leaf = Color3.fromRGB(64, 128, 64), leafDark = Color3.fromRGB(48, 102, 54),
+	yellow = Color3.fromRGB(238, 188, 64), red = Color3.fromRGB(210, 64, 52),
+	black = Color3.fromRGB(30, 30, 32), metal = Color3.fromRGB(146, 150, 154),
 }
 
 ---------------------------------------------------------------- SCENERY BUILDERS
@@ -1017,7 +1029,7 @@ local function makeTree(parent, x, z, scale, pine)
 					* CFrame.Angles(0, -a, math.rad(48)),
 				C.trunk, Enum.Material.Wood, { name = "Branch", shape = Enum.PartType.Cylinder, query = false })
 		end
-		local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+		local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
 		local blobs = { { 0, 0.6, 0, 7.6 }, { 2.7, 1.7, 1.1, 5.2 }, { -2.7, 1.5, -1, 4.9 },
 			{ 0.5, 3.1, -0.5, 4.7 }, { -1.6, 0.2, 2.4, 4.2 }, { 2.2, 0.1, -2.3, 4.0 },
 			{ -0.6, 2.2, 2.2, 3.8 }, { 1.4, 2.6, 1.8, 3.5 } }
@@ -1033,7 +1045,7 @@ local function makeTree(parent, x, z, scale, pine)
 		for i = 1, 2 do
 			P(t, Vector3.new(3.1 * scale, 2.4 * scale, 3.1 * scale),
 				CFrame.new(x + (i == 1 and -1.7 or 1.9) * scale, trunkH + 5.6 * scale, z + 1.4 * scale),
-				Color3.fromRGB(116, 196, 84), Enum.Material.Grass,
+				Color3.fromRGB(96, 148, 78), Enum.Material.Grass,
 				{ name = "CanopyHighlight", shape = Enum.PartType.Ball, query = false })
 		end
 		for i = 1, 3 do
@@ -1055,7 +1067,7 @@ local function makeBush(parent, x, z, s, noFlowers)
 		CFrame.new(x, 0.1, z) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(74, 54, 36), Enum.Material.Ground,
 		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62) }
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60) }
 	local clumps = { { 0, 1.15, 0, 3.0 }, { 1.1, 0.85, 0.5, 2.2 }, { -1.1, 0.9, -0.4, 2.3 },
 		{ 0.3, 1.7, -0.7, 2.0 }, { -0.4, 0.7, 1.0, 1.9 } }
 	for i, c in ipairs(clumps) do
@@ -1189,16 +1201,24 @@ local function makeFence(parent, x1, z1, x2, z2, color)
 	local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
-	for _, ry in ipairs({ 1.5, 3.4 }) do
-		LP(f, base, 0, ry, 0, 0.22, 0.45, len, color or C.white, Enum.Material.Wood, 0, 0, 0, { name = "Rail", collide = true })
+	for _, ry in ipairs({ 1.5, 3.4 }) do -- 0.62-tall boards (dirt strip exact-matches)
+		LP(f, base, 0, ry, 0, 0.26, 0.62, len, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0, { name = "Rail", collide = true })
 	end
 	local n = math.floor(len / 2.1)
 	for i = 0, n do
 		local lz = -len / 2 + i * 2.1
-		LP(f, base, 0, 2.2, lz, 0.28, 4.4, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+		LP(f, base, 0, 2.2, lz, 0.28, 4.4, 0.85, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "Picket", collide = true, shadow = true })
-		LP(f, base, 0, 4.65, lz, 0.3, 0.55, 0.85, color or C.white, Enum.Material.Wood, 0, 0, 0,
+		LP(f, base, 0, 4.65, lz, 0.3, 0.55, 0.85, color or C.white, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "PicketTip", mesh = "cone", query = false })
+	end
+	local posts = math.max(1, math.floor(len / 10.5))
+	for i = 0, posts do -- chunky posts + caps break the run at eye level
+		local lz = -len / 2 + len * i / posts
+		LP(f, base, 0, 2.45, lz, 0.62, 4.9, 0.62, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "FencePost", collide = true, shadow = true })
+		LP(f, base, 0, 5.1, lz, 0.95, 0.45, 0.95, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PostCap", mesh = "cone", query = false })
 	end
 	return f
 end
@@ -1522,7 +1542,7 @@ local function hedgeRun(parent, x1, z1, x2, z2, height)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	box(parent, (x1 + x2) / 2, height / 2, (z1 + z2) / 2, 1.6, height, len,
 		C.leafDark, Enum.Material.Grass, yaw, { name = "HedgeCore", collide = true })
-	local greens = { C.leaf, C.leafDark, Color3.fromRGB(72, 124, 62), Color3.fromRGB(48, 96, 52) }
+	local greens = { C.leaf, C.leafDark, Color3.fromRGB(66, 112, 60), Color3.fromRGB(48, 96, 52) }
 	local dirX, dirZ = (x2 - x1) / len, (z2 - z1) / len
 	local perpX, perpZ = -dirZ, dirX
 	local n = math.max(1, math.floor(len / 11.5)) -- 2026-12-31: 8.6->11.5 spacing funds detail wave; blobs already oversized
@@ -1547,7 +1567,7 @@ end
 local function grassTufts(parent, x1, z1, x2, z2, count, seed)
 	count = math.max(4, math.floor(count * 0.6)) -- wave2 perf: 0.7->0.6, tufts taller below
 	local r = Random.new(seed or 4242)
-	local greens = { Color3.fromRGB(74, 128, 60), Color3.fromRGB(96, 146, 70), Color3.fromRGB(62, 112, 54) }
+	local greens = { Color3.fromRGB(72, 120, 60), Color3.fromRGB(88, 132, 66), Color3.fromRGB(60, 106, 54) }
 	for _ = 1, count do
 		local t = r:NextNumber()
 		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.7, 0.7)
@@ -1640,40 +1660,4 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 	for i, p in ipairs(parts) do orig[i] = p.CFrame end
 	local moved = false
 	addPrompt(parts[1], actionText, objectText, function(player)
-		-- PW round 8: sliding a set INTO the player (or back onto
-		-- the spot they are standing in to spray the revealed
-		-- dirt) wedged the character inside collide crates/bins.
-		-- Refuse while any solid part's destination overlaps the
-		-- character span; the toast says how to unblock it.
-		local root = player.Character
-			and player.Character:FindFirstChild("HumanoidRootPart")
-		if root then
-			for i, p in ipairs(parts) do
-				if p.Parent and p.CanCollide then
-					local dest = moved and orig[i].Position
-						or (orig[i].Position + slide)
-					local dx, dz = dest.X - root.Position.X, dest.Z - root.Position.Z
-					local reach = math.max(p.Size.X, p.Size.Z) / 2 + 1.1
-					if dx * dx + dz * dz < reach * reach
-						and dest.Y + p.Size.Y / 2 > root.Position.Y - 2.5
-						and dest.Y - p.Size.Y / 2 < root.Position.Y + 2.5 then
-						if toast then
-							toast(player, "Step clear first -- that would slide right into you.")
-						end
-						return
-					end
-				end
-			end
-		end
-		moved = not moved
-		for i, p in ipairs(parts) do
-			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
-		end
-		if toast then
-			toast(player, moved and toastText
-				or "Moved back into place - hold E again to slide it aside.")
-		end
-	end)
-end
-
--- Work truck (hub +
+		-- PW round 8: sliding a set INTO 

@@ -1,4 +1,97 @@
-romOffset(602, 82),
+, { Size = UDim2.fromOffset(108, 6), Position = UDim2.fromOffset(0, i * 26),
+			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
+		mk("Frame", { Size = UDim2.fromOffset(6, 104), Position = UDim2.fromOffset(i * 27, 0),
+			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
+	end
+	local function mapDot(color, size, glyph)
+		local d = mk("Frame", { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(54, 52), -- UI16 BackgroundColor3 = color,
+			BorderSizePixel = 0, ZIndex = 46, AnchorPoint = Vector2.new(0.5, 0.5) }, mapPlot)
+		corner(d, 99); stroke(d, INK, 2)
+		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
+		return d
+	end
+	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
+	local mapTarget = mapDot(GREEN, 16, "★")
+	-- UI16 unique detail: height chevron pinned to the dirt star --
+	-- roof dirt and ground dirt plotted identically, so the map
+	-- said "here" while the dirt was a scaffold above you. Shape
+	-- (▲ up / ▼ down), shown only past the same 8-stud gap the
+	-- objective readout names; this star's own badge, no template.
+	local mapHeight = txt(mapTarget, "", UDim2.fromOffset(14, 14),
+		UDim2.fromOffset(10, -8), 12, GOLD, Enum.TextXAlignment.Center, 48)
+	mapHeight.TextStrokeTransparency = 0.2
+	-- CREW-PW-UI11 unique detail: sonar ripple around the dirt star.
+	-- Rings expand off the target dot; gold + slow while the dot is
+	-- pinned to the map edge (dirt beyond +-110m, keep walking),
+	-- green + quick once it is really plotted (dirt in range).
+	-- Shape/motion, not colour-only; reduced motion holds one ring.
+	local mapRipple = mk("Frame", { Name = "MapTargetRipple",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.6, 1.6), ZIndex = 45 }, mapTarget)
+	corner(mapRipple, 99)
+	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
+	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
+		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
+	local mapMarks, mapMarkLabels = {}, {}
+	for i = 1, 8 do
+		mapMarks[i] = mapDot(GOLD, 11, nil)
+		-- UI15 unique detail: landmark dots wore no label (three
+		-- identical gold dots; colour was the only read). W = Wanda
+		-- (shopkeeper), H = homeowner, $ = shop.
+		mapMarkLabels[i] = txt(mapMarks[i], "", UDim2.fromScale(1, 1),
+			UDim2.fromOffset(0, -1), 8, INK, Enum.TextXAlignment.Center, 47)
+	end
+	local mapUserOn = false -- UI16: minimap hidden at spawn, MAP toggles it on
+
+	-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====
+	local hidden = mk("Frame", { Name = "WorkerE_Hidden", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 60, Visible = false }, root)
+	local backdrop = mk("TextButton", { Name = "WorkerE_Backdrop", Text = "",
+		Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(16, 14, 40),
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 60, AutoButtonColor = false }, hidden)
+
+	-- management panel
+	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
+		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
+	panel.Name = "WorkerE_Manage"
+	panel.Active = true -- UI10: panel-background clicks reached the backdrop and closed it
+	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
+	-- seed the clamp now: this panel is built after boot's updateScale,
+	-- which early-outs until the viewport changes.
+	if state._designH and state._topY then
+		panel.Position = UDim2.new(0.5, -330, 0,
+			math.max(state._designH / 2 - 250, state._topY))
+	end
+	for i = 0, 11 do -- awning header
+		local c = (i % 2 == 0) and ACCENT or WHITE
+		local st = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34), Position = UDim2.new(i / 12, 0, 0, 0),
+			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
+		corner(st, 8)
+		local sc = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 18), Position = UDim2.new(i / 12, 0, 0, 26),
+			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
+		corner(sc, 99)
+	end
+	txt(panel, CFG.panelTitle, UDim2.fromOffset(420, 34), UDim2.fromOffset(18, 40), 24, INK, Enum.TextXAlignment.Left, 63)
+	local panelClose = btn(panel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(600, 38),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 18, 64)
+	local tabBtns, curTab = {}, CFG.tab1
+	local tabs = { CFG.tab1, CFG.tab2 } -- WORKERS | CAREER only
+	for i, t in ipairs(tabs) do
+		-- UI16 tabs wear their rail colours: WORKERS purple, CAREER green
+		tabBtns[t] = btn(panel, t, UDim2.fromOffset(212, 44), UDim2.fromOffset(18 + (i - 1) * 222, 82),
+			t == CFG.tab1 and Color3.fromRGB(139, 92, 246) or Color3.fromRGB(20, 150, 110),
+			t == CFG.tab1 and Color3.fromRGB(190, 140, 255) or Color3.fromRGB(90, 230, 180), 16, 64, t)
+	end
+	local search = mk("TextBox", { Name = "WorkerE_Search", Text = "", PlaceholderText = "Search…",
+		Size = UDim2.fromOffset(128, 44), Position = UDim2.fromOffset(468, 82),
+		BackgroundColor3 = WHITE, BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 15,
+		TextColor3 = INK, PlaceholderColor3 = Color3.fromRGB(150, 145, 170), ZIndex = 64,
+		ClearTextOnFocus = false }, panel)
+	corner(search, 14); stroke(search, INK, 3)
+	state._weSearch = search -- UI13: key handlers check focus
+	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.fromOffset(602, 82),
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
 
 	local list = mk("ScrollingFrame", { Name = "WorkerE_List", Size = UDim2.fromOffset(624, 348),
@@ -69,6 +162,7 @@ romOffset(602, 82),
 
 	-- ===== data adapters (real state; CFG.kind = "jobs" | "soap") =====
 	local trackedName, roleOf, trailOn = nil, {}, true
+	local nearNpc = nil -- UI16 declared early: openDlg guards on it
 	local function fmtN(n)
 		n = math.floor(tonumber(n) or 0)
 		local s = tostring(math.abs(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
@@ -359,6 +453,10 @@ romOffset(602, 82),
 		if not row then return end
 		if row.worker and which == "assign" then
 			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role.", true); return end
+			-- UI16: a double-tap cycled two roles and fired twice,
+			-- skipping the role the player meant to land on.
+			if os.clock() - (workerActionAt["assign:" .. tostring(row.workerId)] or -9) < 0.4 then return end
+			workerActionAt["assign:" .. tostring(row.workerId)] = os.clock()
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
@@ -408,6 +506,15 @@ romOffset(602, 82),
 				end)
 				return
 			end
+			-- UI16: orange unaffordable HIRE still fired at the
+			-- server and waited for its refusal; the client already
+			-- knows the shortfall -- say it here, fire nothing.
+			if not row.hired and row.afford == false then
+				showToast("Hiring " .. row.name .. " costs $" .. fmtN(row.cost or 0)
+					.. " -- need $" .. fmtN(math.max(0, (row.cost or 0)
+						- (state and tonumber(state.coins) or 0))) .. " more.", true)
+				return
+			end
 			fireArm.id = nil
 			fireFuse.Visible = false
 			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
@@ -439,17 +546,25 @@ romOffset(602, 82),
 		local parts = { curTab, search.Text or "",
 			tostring(state.coins), tostring(state.level),
 			tostring(state.xp), tostring(state.jobsDone),
-			tostring(state.prestige) } -- UI13: CAREER row reads it
+			tostring(state.prestige), -- UI13: CAREER row reads it
+			-- UI16: SURE? arm lives on the row; sig must flip on
+			-- arm/expiry or the list kept a stale FIRE/SURE?
+			tostring(fireArm.id) }
 		if type(state.workerDefs) == "table" then
 			for _, def in ipairs(state.workerDefs) do
 				local w = state.workers and state.workers[def.id]
 				-- UI13: row reads def cost/wage/best/net too; a
 				-- balance change mid-panel left stale prices up
+				-- UI16: row also reads name/stats/stars/earn (net
+				-- math); a server rebalance left stale cards up.
 				parts[#parts + 1] = def.id .. ":"
 					.. tostring(type(w) == "table" and w.hired)
 					.. ":" .. tostring(type(w) == "table" and w.role)
 					.. ":" .. tostring(def.cost) .. ":" .. tostring(def.wage)
 					.. ":" .. tostring(def.best) .. ":" .. tostring(def.netBest)
+					.. ":" .. tostring(def.name) .. ":" .. tostring(def.speed)
+					.. ":" .. tostring(def.skill) .. ":" .. tostring(def.stamina)
+					.. ":" .. tostring(def.stars) .. ":" .. tostring(def.earn)
 			end
 		else
 			parts[#parts + 1] = "nodefs"
@@ -551,7 +666,10 @@ romOffset(602, 82),
 			emptyRow.Visible = false
 		end
 		for t, b in pairs(tabBtns) do
-			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
+			-- UI16 active tab saturated own colour, inactive muted own colour
+			b.BackgroundColor3 = t == CFG.tab1
+				and ((t == curTab) and Color3.fromRGB(139, 92, 246) or Color3.fromRGB(170, 150, 205))
+				or ((t == curTab) and Color3.fromRGB(20, 150, 110) or Color3.fromRGB(130, 185, 165))
 		end
 		-- UI14: a slot created after the text-scale change sat at
 		-- 100% beside scaled neighbours until the next broadcast.
@@ -606,7 +724,7 @@ romOffset(602, 82),
 	railBtns["MAP"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
 		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
-		mapCard.Visible = mapUserOn and not state._tutCoverMap
+		mapCard.Visible = mapUserOn -- UI16
 		railBtns["MAP"].BackgroundColor3 = mapUserOn
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
 	end)
@@ -630,7 +748,7 @@ romOffset(602, 82),
 					and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
-					.. " studs now -- the gold ring on site shows it."
+					.. " studs now."
 			elseif fsD then
 				-- UI11: buy phase used the hard-coded CFG line (250),
 				-- so a price change made Wanda contradict every other
@@ -639,7 +757,7 @@ romOffset(602, 82),
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 					.. (fsD.phase == "buy" and "\nIt buys right where you stand." or "")
 			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
-				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
+				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is in the objective card up top."
 			end
 		end
 		-- UI15: typewriter ignored reduced-motion; show it whole.
@@ -648,6 +766,12 @@ romOffset(602, 82),
 		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
 	end
 	local function openDlg()
+		-- UI16 dialogue only beside Wanda (hold-E chip / TALK / T
+		-- all route here), never stacked over the spawn objective.
+		if not nearNpc then
+			showToast("Walk up to Wanda at the shop to talk.")
+			return
+		end
 		showOnly("dlg")
 		dlgLine(1)
 	end
@@ -803,7 +927,7 @@ romOffset(602, 82),
 	-- Trail: ONE animated chevron system (settings.TRAIL, gold Neon
 	-- chevrons flowing to the target). The old green wedge arrows here
 	-- duplicated it -- removed; the rail TRAIL button toggles it.
-	local eHeldAt, nearNpc = nil, nil
+	local eHeldAt = nil -- nearNpc declared above (UI16)
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
 		if processed then return end
 		-- UI13: typing in crew search must not toggle M/T panels
@@ -844,11 +968,10 @@ romOffset(602, 82),
 			local vp = cam and cam.ViewportSize
 			local portrait = vp and vp.X < 760 and vp.Y > vp.X
 			local ty = state._topY or 64
-			objCard.Position = UDim2.new(1, -328, 0,
-				portrait and (ty + 218) or (ty + 76)) -- right inset 20
-			rail.Position = UDim2.fromOffset(10, ty + 140)
-			mapCard.Position = UDim2.fromOffset(82,
-				portrait and (ty + 218) or (ty + 140))
+			objCard.Visible = false -- UI16 merged into objective pill
+			rail.Position = UDim2.fromOffset(10, ty + (portrait and 140 or 96)) -- UI16 below compact coins
+			mapCard.Position = UDim2.fromOffset(74,
+				portrait and (ty + 218) or (ty + 96)) -- UI16
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -863,7 +986,7 @@ romOffset(602, 82),
 		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
 		objSub.Visible = not compact
 		objBarBack.Visible = not compact
-		mapCard.Visible = mapUserOn and not state._tutCoverMap -- UI15
+		mapCard.Visible = mapUserOn -- UI16 toggle only (tutorial card gone)
 		local tgt = targetPos()
 		scanLandmarks()
 		-- distance readout (chevron trail itself is settings.TRAIL);
@@ -889,6 +1012,11 @@ romOffset(602, 82),
 		else
 			objDist.Text = ""
 		end
+		-- UI16 distance lives in the one objective card subline
+		if state._objDistText ~= objDist.Text then
+			state._objDistText = objDist.Text
+			if state._syncObjectiveSub then state._syncObjectiveSub() end
+		end
 		-- minimap (player-centred, north-up, 220 stud range)
 		if hrp and mapCard.Visible then
 			local range = 220
@@ -901,10 +1029,10 @@ romOffset(602, 82),
 				-- (farther than the ±110-stud plot). Edge dots shrink
 				-- so a clamped landmark/dirt target doesn't read as
 				-- "right here at the fence".
-				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128),
+				return UDim2.fromOffset(54 + dx * 104, 52 + dz * 100), -- UI16 plot
 					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
 			end
-			mapPlayer.Position = UDim2.fromOffset(68, 66)
+			mapPlayer.Position = UDim2.fromOffset(54, 52) -- UI16
 			local cam = workspace.CurrentCamera
 			if cam then
 				local lv = cam.CFrame.LookVector
@@ -929,8 +1057,11 @@ romOffset(602, 82),
 				mapRipple.Size = UDim2.fromScale(ringScale, ringScale)
 				mapRippleStroke.Color = pinned and GOLD or GREEN
 				mapRippleStroke.Transparency = 0.25 + phase * 0.65
+				local mDy = tgt.Y - hrp.Position.Y
+				mapHeight.Text = mDy > 8 and "▲" or (mDy < -8 and "▼" or "")
 			else
 				mapTarget.Visible = false
+				mapHeight.Text = ""
 				if mapRange.Text ~= "±110m" then mapRange.Text = "±110m" end
 			end
 			for i, d in ipairs(mapMarks) do

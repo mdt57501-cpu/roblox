@@ -1,4 +1,40 @@
- every site curb): detailed cab/flatbed/tank,
+the player (or back onto
+		-- the spot they are standing in to spray the revealed
+		-- dirt) wedged the character inside collide crates/bins.
+		-- Refuse while any solid part's destination overlaps the
+		-- character span; the toast says how to unblock it.
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			for i, p in ipairs(parts) do
+				if p.Parent and p.CanCollide then
+					local dest = moved and orig[i].Position
+						or (orig[i].Position + slide)
+					local dx, dz = dest.X - root.Position.X, dest.Z - root.Position.Z
+					local reach = math.max(p.Size.X, p.Size.Z) / 2 + 1.1
+					if dx * dx + dz * dz < reach * reach
+						and dest.Y + p.Size.Y / 2 > root.Position.Y - 2.5
+						and dest.Y - p.Size.Y / 2 < root.Position.Y + 2.5 then
+						if toast then
+							toast(player, "Step clear first -- that would slide right into you.")
+						end
+						return
+					end
+				end
+			end
+		end
+		moved = not moved
+		for i, p in ipairs(parts) do
+			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
+		end
+		if toast then
+			toast(player, moved and toastText
+				or "Moved back into place - hold E again to slide it aside.")
+		end
+	end)
+end
+
+-- Work truck (hub + every site curb): detailed cab/flatbed/tank,
 -- free stationary refill point, PARKED DECORATION ONLY. driveOpts is
 -- accepted for call-site compat and IGNORED -- it can never register
 -- a driveable/rideable truck (hard-disabled, Jan 1 2027).
@@ -849,13 +885,13 @@ local LOT_SPECS = {
 	maple = { cx = -88, cz = 58, fz = -1, gs = -1, w = 30, d = 26, h = 13, porch = true, kind = "dog_garden",
 		fence = Color3.fromRGB(168, 132, 96), shed = Color3.fromRGB(120, 140, 110) },
 	blue = { cx = -88, cz = -58, fz = 1, gs = 1, w = 30, d = 26, h = 13, porch = false, kind = "court",
-		fence = Color3.fromRGB(196, 196, 200), shed = Color3.fromRGB(110, 130, 170),
+		fence = Color3.fromRGB(190, 184, 172), shed = Color3.fromRGB(104, 122, 152),
 		patio = { a = 6, b = -19, w = 16, h = 10 } },
 	brick = { cx = -28, cz = 58, fz = -1, gs = -1, w = 30, d = 26, h = 13, porch = true, kind = "pool",
 		fence = Color3.fromRGB(150, 110, 80), shed = Color3.fromRGB(160, 120, 90),
 		patio = { a = 2, b = -19, w = 16, h = 10 } },
 	green = { cx = -28, cz = -58, fz = 1, gs = 1, w = 30, d = 26, h = 13, porch = false, kind = "greenhouse",
-		fence = Color3.fromRGB(140, 160, 130), shed = Color3.fromRGB(130, 150, 120) },
+		fence = Color3.fromRGB(138, 150, 124), shed = Color3.fromRGB(126, 144, 118) },
 }
 local function lotXZ(spec, a, b) return spec.cx + a, spec.cz + spec.fz * b end
 local function lotPatio(spec)
@@ -904,9 +940,9 @@ local function fenceRun(parent, spec, a1, b1, a2, b2, color)
 		local railC = Color3.new(color.R * 0.82, color.G * 0.82, color.B * 0.82)
 		for _, ry in ipairs({ 1.25, 3.55 }) do
 			if math.abs(a2 - a1) > math.abs(b2 - b1) then
-				box(parent, x, ry, z, segLen, 0.34, 0.52, railC, Enum.Material.Wood, 0, { name = "FenceRail", query = false })
+				box(parent, x, ry, z, segLen, 0.34, 0.52, railC, Enum.Material.WoodPlanks, 0, { name = "FenceRail", query = false })
 			else
-				box(parent, x, ry, z, 0.52, 0.34, segLen, railC, Enum.Material.Wood, 0, { name = "FenceRail", query = false })
+				box(parent, x, ry, z, 0.52, 0.34, segLen, railC, Enum.Material.WoodPlanks, 0, { name = "FenceRail", query = false })
 			end
 		end
 	end
@@ -926,13 +962,16 @@ local function railFence(parent, x1, z1, x2, z2, color)
 	local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
 	local base = CFrame.new((x1 + x2) / 2, 0, (z1 + z2) / 2) * CFrame.Angles(0, math.rad(yaw), 0)
 	for _, ry in ipairs({ 1.6, 3.2 }) do
-		LP(parent, base, 0, ry, 0, 0.28, 0.5, len, color or C.wood, Enum.Material.Wood, 0, 0, 0,
+		LP(parent, base, 0, ry, 0, 0.28, 0.5, len, color or C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
 			{ name = "Rail", collide = true })
 	end
 	local n = math.max(1, math.floor(len / 9))
 	for i = 0, n do
-		LP(parent, base, 0, 2.1, -len / 2 + len * i / n, 0.55, 4.2, 0.55, C.woodDark, Enum.Material.Wood,
+		local lz = -len / 2 + len * i / n
+		LP(parent, base, 0, 2.1, lz, 0.55, 4.2, 0.55, C.woodDark, Enum.Material.WoodPlanks,
 			0, 0, 0, { name = "RailPost", collide = true, shadow = true })
+		LP(parent, base, 0, 4.4, lz, 0.85, 0.4, 0.85, C.woodDark, Enum.Material.WoodPlanks,
+			0, 0, 0, { name = "PostCap", mesh = "cone", query = false })
 	end
 end
 
@@ -948,10 +987,10 @@ end
 
 local V9 = {
 	cream = Color3.fromRGB(238, 230, 214), sage = Color3.fromRGB(140, 164, 138),
-	terra = Color3.fromRGB(232, 112, 64), navy = Color3.fromRGB(36, 84, 160),
-	rust = Color3.fromRGB(204, 84, 44), olive = Color3.fromRGB(122, 164, 62),
-	sand = Color3.fromRGB(244, 208, 150), charcoal = Color3.fromRGB(52, 54, 60),
-	teal = Color3.fromRGB(20, 168, 168), mustard = Color3.fromRGB(255, 186, 36),
+	terra = Color3.fromRGB(214, 116, 78), navy = Color3.fromRGB(44, 84, 132),
+	rust = Color3.fromRGB(192, 92, 58), olive = Color3.fromRGB(116, 146, 76),
+	sand = Color3.fromRGB(238, 206, 156), charcoal = Color3.fromRGB(52, 54, 58),
+	teal = Color3.fromRGB(36, 140, 138), mustard = Color3.fromRGB(232, 176, 72),
 }
 
 -- Small furniture/props in a local frame (front = local -Z).
@@ -1679,24 +1718,4 @@ local function buildMansionDressingV9(parent)
 		P(m, Vector3.new(1.7, 0.8, 1.7), CFrame.new(p[1], 7.95, p[2]),
 			C.black, Enum.Material.Metal, { name = "LanternCap", mesh = "cone", query = false })
 	end
-	for _, p in ipairs({ { 118, 30 }, { 184, 30 }, { 118, 66 }, { 184, 66 } }) do
-		makeBush(m, p[1], p[2], 1.25, false)
-	end
-	-- WAVE2 D2: mansion grounds second layer -- conservatory tea set +
-	-- books, carriage-bay spare wheel/ropes, garden benches + birdbath,
-	-- motor-court planters. Visual only; no new wash surfaces.
-	v9Table(m, CFrame.new(cx - 2.5, 0.85, cz - 3.6), 3.4, 2.0, C.woodDark)
-	for i, cc in ipairs({ V9.terra, V9.teal, V9.mustard }) do
-		box(m, cx - 3.6 + i * 0.85, 2.15, cz - 3.6, 0.7, 0.35, 1.3, cc, Enum.Material.SmoothPlastic, i * 9,
-			{ name = "Wave2Book", query = false })
-	end
-	P(m, Vector3.new(0.55, 0.7, 0.55), CFrame.new(cx - 1.4, 2.15, cz - 3.2),
-		C.white, Enum.Material.SmoothPlastic, { name = "Wave2Teacup", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.8, 3.6, 3.6), CFrame.new(115.6, 2.4, 45.2),
-		C.black, Enum.Material.Rubber, { name = "Wave2SpareWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(0.9, 2.2, 2.2), CFrame.new(114.6, 1.6, 54.6),
-		Color3.fromRGB(196, 170, 120), Enum.Material.Fabric, { name = "Wave2RopeCoil", shape = Enum.PartType.Cylinder, query = false })
-	for _, p in ipairs({ { 140, 92 }, { 162, 92 } }) do
-		box(m, p[1], 1.35, p[2], 7, 0.4, 2.1, C.trim, Enum.Material.Marble, 0,
-			{ name = "Wave2GardenBench", collide = true, shadow = true })
-		box(m, p[1], 2.6, p[2] + 0.95, 7, 1.5, 0.3, C.trim, Enum.Material.Marble, 0,
+	for _, p in i

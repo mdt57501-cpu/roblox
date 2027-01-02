@@ -1,21 +1,4 @@
-, 0.6, 2.2, 7.5, shedC, Enum.Material.WoodPlanks, 0,
-			{ name = "ShedGable", collide = true })
-		box(q, cx + sx * 6.7, 11.0, cz, 0.6, 1.2, 4.0, shedC, Enum.Material.WoodPlanks, 0,
-			{ name = "ShedGable2", collide = true })
-	end
-	-- double doors (south face) + X braces + window + sign
-	for _, dx in ipairs({ -2.6, 2.6 }) do
-		box(q, cx + dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "ShedDoor", collide = true, shadow = true })
-		local brace = box(q, cx + dx, 4.0, cz - 5.4, 6.4, 0.7, 0.16, C.trim, Enum.Material.Wood, 0, { query = false })
-		brace.CFrame = CFrame.new(cx + dx + ox, 4.0, cz - 5.4 + oz) * CFrame.Angles(0, 0, math.rad(dx < 0 and 48 or -48))
-	end
-	box(q, cx - 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	box(q, cx + 5.6, 6.2, cz - 5.15, 2.4, 2.4, 0.25, C.glass, Enum.Material.Glass, 0,
-		{ name = "ShedWindow", transp = 0.3 })
-	sign(q, cx, 8.6, cz - 5.45, 10, 1.9, 0, "EQUIPMENT", nil, Color3.fromRGB(90, 110, 82), C.white)
-	-- workbench + tool rack on the pad front
+ck on the pad front
 	box(q, cx - 11, 2.2, 31.5, 6, 0.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
 		{ name = "Workbench", collide = true, shadow = true })
 	for _, off in ipairs({ { -2.6, -1 }, { 2.6, -1 }, { -2.6, 1 }, { 2.6, 1 } }) do
@@ -280,7 +263,7 @@ local JOB_DEFS = {
 			S("Backyard", { 150, 0.54, 90 }, 34, 4.4, "up", W.walk, 2.25),
 			S("Backyard", { 145, 3, 111.7 }, 68, 5, "north", W.fence, 2.25),
 			S("Backyard", { 181.7, 3, 82 }, 52, 5, "west", W.fence, 2.25),
-			S("Backyard", { 108.3, 3, 95 }, 30, 5, "east", W.fence, 2.25),
+			S("Backyard", { 108.3, 3, 98 }, 24, 5, "east", W.fence, 2.25), -- z86..110, gate gap 78..84 excluded
 			S("Extras", { 151, 1.85, 29 }, 10, 10, "up", W.backWall, 1.8),
 			S("Extras", { 122, 0.75, 98 }, 13, 13, "up", W.patio, 1.9),
 			S("Extras", { 166, 3.5, 20 }, 2.4, 1.8, "north", W.shed, 0.9),
@@ -294,7 +277,7 @@ local JOB_DEFS = {
 			-- fence outside faces + sidewalk/curb in front of the estate
 			S("Backyard", { 145, 2.8, 112.3 }, 68, 4.4, "south", W.fence, 2.25),
 			S("Sides", { 182.3, 2.8, 73 }, 78, 4.4, "east", W.fence, 2.25),
-			S("Sides", { 107.7, 2.8, 90 }, 44, 4.4, "west", W.fence, 2.25),
+			S("Sides", { 107.7, 2.8, 98 }, 24, 4.4, "west", W.fence, 2.25), -- z86..110 only; was 68..112 across the gate
 			S("Front", { 143, 0.52, 16.5 }, 29, 5.2, "up", W.walk, 2.25),
 			S("Front", { 172, 0.52, 16.5 }, 19.6, 5.2, "up", W.walk, 2.25),
 			S("Front", { 143, 0.8, 12.6 }, 29, 1.1, "up", W.walk, 1.3),
@@ -554,19 +537,28 @@ for _, def in ipairs(JOB_DEFS) do
 	local expanded = {}
 	for _, surf in ipairs(def.surfaces) do
 		if surf.fenceSeg == "rail" then
-			for _, ry in ipairs({ 1.1, 2.5, 3.3 }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
-					surf.w, 0.6, surf.facing, surf.weights, 4.0)) -- strip 0.6 tall: rail 0.3 + grime halo, gaps stay clear
+			-- EXACT clip: strip height = board height. Rails are
+			-- real 0.62-tall boards now (quickRailFence y1.1/2.5/3.3);
+			-- the old 0.6 strip on a 0.3 rail left a translucent dirt
+			-- halo floating in every gap (Bobby Jan 1 screenshot) --
+			-- mask part is w x h, so any overhang IS a sheet across
+			-- the opening. Rows stay 1 so cell count/order unchanged.
+			for _, rail in ipairs({ { 1.1, 0.62 }, { 2.5, 0.62 }, { 3.3, 0.62 } }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
+					surf.w, rail[2], surf.facing, surf.weights, 4.0))
 			end
 		elseif surf.fenceSeg == "picket" then
-			for _, ry in ipairs({ 1.5, 3.4 }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], ry, surf.c[3] },
-					surf.w, 0.6, surf.facing, surf.weights, 3.2))
+			-- picket rails are 0.62-tall boards (makeFence y1.5/3.4).
+			for _, rail in ipairs({ { 1.5, 0.62 }, { 3.4, 0.62 } }) do
+				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
+					surf.w, rail[2], surf.facing, surf.weights, 3.2))
 			end
 			local off = surf.picketFirst or (-surf.w / 2 + 1.1)
 			while off <= surf.w / 2 - 0.4 do
+				-- picket is 0.85 wide, y0..4.4: strip 0.85 x 3.6 sits
+				-- wholly on the board (was 0.95 wide = 0.05 halo/side).
 				table.insert(expanded, S(surf.zone, { surf.c[1] + off, 2.2, surf.c[3] },
-					0.95, 3.6, surf.facing, surf.weights, 4.4))
+					0.85, 3.6, surf.facing, surf.weights, 4.4))
 				off += 2.1 -- makeFence picket pitch
 			end
 		else
@@ -813,19 +805,29 @@ local function jobZones(job, fromPos)
 		-- moved >6 studs from the cache origin (trail re-aims).
 		-- pos is therefore always a real remaining dirt cell, at
 		-- most a few studs off strict-nearest mid-sweep.
-		local cache = job._zonesNearest
-		local cacheOk = cache ~= nil
-			and (fromPos - cache.origin).Magnitude <= 6
-		if cacheOk then
-			for zone in pairs(job.zoneTotal) do
-				local cell = cache.cells[zone]
-				if (job.zoneLeft[zone] or 0) > 0 and (not cell or cell.hp <= 0) then
-					cacheOk = false
-					break
+		-- Keep up to 4 origin caches, not one: co-op sendStates
+		-- alternate between two members standing far apart, and a
+		-- single-entry cache thrashed -- every payload rescanned
+		-- all ~4.6k cells because the other member's origin had
+		-- just evicted this one's. Solo still hits entry 1.
+		local caches = job._zonesNearestList
+		if not caches then caches = {} job._zonesNearestList = caches end
+		local cache = nil
+		for _, c in ipairs(caches) do
+			if (fromPos - c.origin).Magnitude <= 6 then
+				local alive = true
+				for zone in pairs(job.zoneTotal) do
+					local cell = c.cells[zone]
+					if (job.zoneLeft[zone] or 0) > 0
+						and (not cell or cell.hp <= 0) then
+						alive = false
+						break
+					end
 				end
+				if alive then cache = c break end
 			end
 		end
-		if cacheOk then
+		if cache then
 			nearest = {}
 			for zone, cell in pairs(cache.cells) do
 				if cell.hp > 0 then
@@ -850,7 +852,8 @@ local function jobZones(job, fromPos)
 					end
 				end
 			end
-			job._zonesNearest = { origin = fromPos, cells = cells }
+			table.insert(caches, 1, { origin = fromPos, cells = cells })
+			while #caches > 4 do table.remove(caches) end
 		end
 	end
 	local zones = {}
@@ -899,29 +902,29 @@ end
 local HOUSE_OPTS = {
 	maple_house = { cx = -88, cz = 58, yaw = 180, spec = LOT_SPECS.maple,
 		opts = { name = "House_S1_MapleHouse", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(232, 214, 178), roof = Color3.fromRGB(110, 74, 58), style = "siding",
+			wall = Color3.fromRGB(226, 206, 172), roof = Color3.fromRGB(104, 72, 56), style = "siding",
 			door = Color3.fromRGB(40, 90, 60), shutter = Color3.fromRGB(40, 90, 60) } },
 	blue_house = { cx = -88, cz = -58, yaw = 0, spec = LOT_SPECS.blue,
 		opts = { name = "House_N1_BlueHouse", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(168, 198, 226), roof = Color3.fromRGB(70, 76, 92), style = "siding",
+			wall = Color3.fromRGB(148, 170, 188), roof = Color3.fromRGB(66, 72, 86), style = "siding",
 			door = Color3.fromRGB(36, 54, 110), shutter = Color3.fromRGB(250, 250, 248) } },
 	brick_pool = { cx = -28, cz = 58, yaw = 180, spec = LOT_SPECS.brick,
 		opts = { name = "House_S2_BrickPool", w = 30, d = 26, h = 13, garage = true, porch = true,
-			wall = Color3.fromRGB(176, 96, 74), roof = Color3.fromRGB(84, 62, 52), style = "brick",
+			wall = Color3.fromRGB(164, 92, 72), roof = Color3.fromRGB(80, 60, 50), style = "brick",
 			door = Color3.fromRGB(70, 44, 30), shutter = Color3.fromRGB(60, 60, 64) } },
 	green_cars = { cx = -28, cz = -58, yaw = 0, spec = LOT_SPECS.green,
 		opts = { name = "House_N2_GreenCars", w = 30, d = 26, h = 13, garage = true, porch = false,
-			wall = Color3.fromRGB(206, 226, 196), roof = Color3.fromRGB(96, 70, 54), style = "siding",
+			wall = Color3.fromRGB(178, 196, 168), roof = Color3.fromRGB(92, 68, 52), style = "siding",
 			door = Color3.fromRGB(150, 44, 44), shutter = Color3.fromRGB(90, 120, 84) } },
 }
 
 local DECO_WALLS = {
 	{ Color3.fromRGB(240, 226, 200), Color3.fromRGB(60, 64, 78) },
 	{ Color3.fromRGB(222, 190, 170), Color3.fromRGB(120, 80, 60) },
-	{ Color3.fromRGB(196, 216, 236), Color3.fromRGB(74, 84, 104) },
+	{ Color3.fromRGB(176, 194, 210), Color3.fromRGB(70, 80, 98) },
 	{ Color3.fromRGB(236, 204, 196), Color3.fromRGB(100, 66, 56) },
 	{ Color3.fromRGB(232, 220, 196), Color3.fromRGB(96, 70, 54) },
-	{ Color3.fromRGB(206, 222, 236), Color3.fromRGB(70, 76, 92) },
+	{ Color3.fromRGB(188, 204, 218), Color3.fromRGB(66, 72, 86) },
 }
 
 -- Template geometry dispatch (all in template-local coords, OFF set).
@@ -961,7 +964,7 @@ local function buildTemplateGeometry(template, folder)
 		buildQuickPlayground()
 	elseif id == "quick_fence_patio" then
 		buildQuickFencePatio()
-		makeFence(folder, 72, -24, 112, -24, C.white) -- pw-fix4 lengthened with the patio spread
+		makeFence(folder, 72, -24, 112, -24, Color3.fromRGB(234, 228, 216)) -- pw-fix4 lengthened with the patio spread
 	elseif id == "quick_food_truck" then
 		buildQuickFoodTruck()
 	elseif id == "quick_pool_deck" then
@@ -1045,13 +1048,16 @@ local function buildSiteInstance(owner, template, slot)
 	end
 	local bandW = 9
 	for i = 0, math.floor(w / bandW) - 1 do
-		if i % 2 == 0 then
-			box(folder, minX + bandW * (i + 0.5), 0.02, cz, bandW, 0.06, d,
-				Color3.fromRGB(96, 146, 74), Enum.Material.Grass, 0, { name = "MowStripe", query = false })
+		if i % 2 == 0 then -- broken subtle tone patches (was opaque full-depth stripes)
+			local lenFrac = 0.5 + 0.15 * ((i * 7) % 3)
+			box(folder, minX + bandW * (i + 0.5), 0.02, cz + (((i * 11) % 5) - 2) * d * 0.05,
+				bandW, 0.06, d * lenFrac,
+				Color3.fromRGB(102, 152, 80), Enum.Material.Grass, 0,
+				{ name = "MowStripe", query = false, transp = 0.78 })
 		end
 	end
 	speckle(folder, cx, cz, w - 14, d - 14, 0.07, 130,
-		{ Color3.fromRGB(70, 116, 58), Color3.fromRGB(104, 152, 78), Color3.fromRGB(124, 164, 86) },
+		{ Color3.fromRGB(72, 112, 60), Color3.fromRGB(98, 136, 78), Color3.fromRGB(118, 146, 86) },
 		Enum.Material.Grass, slot * 101 + 7, 0.5, 1.3)
 	grassTufts(folder, minX + 6, site.streetZ - site.frontDir * 20.5,
 		maxX - 6, site.streetZ - site.frontDir * 20.5, 46, slot * 733 + 11)
@@ -1094,7 +1100,7 @@ local function buildSiteInstance(owner, template, slot)
 	makeStreetlight(folder, cx - w / 3, site.streetZ - site.frontDir * 14.5, site.frontDir)
 	makeStreetlight(folder, cx + w / 3, site.streetZ + site.frontDir * 14.5, -site.frontDir)
 	makeFence(folder, minX + 6, site.streetZ - site.frontDir * 21,
-		minX + 34, site.streetZ - site.frontDir * 21, C.white)
+		minX + 34, site.streetZ - site.frontDir * 21, Color3.fromRGB(234, 228, 216))
 	makeFence(folder, maxX - 34, site.streetZ - site.frontDir * 21,
 		maxX - 6, site.streetZ - site.frontDir * 21, Color3.fromRGB(214, 196, 170))
 
@@ -1684,13 +1690,4 @@ function CONFIG.coopFlush(job)
 	-- split defensively: a batch remote never carries > StrokeBatchMax
 	for start = 1, #batch, CONFIG.Coop.StrokeBatchMax do
 		local slice = {}
-		for i = start, math.min(#batch, start + CONFIG.Coop.StrokeBatchMax - 1) do
-			table.insert(slice, batch[i])
-		end
-		for _, member in ipairs(CONFIG.coopMemberList(job)) do
-			R.DirtStrokeBatch:FireClient(member,
-				{ jobId = job.id, slot = job.slot, strokes = slice })
-		end
-	end
-end
--- Record one accepted spray tick. Returns true when co-op
+		for i = start, math.min(#batch, start + CONFIG.Coop

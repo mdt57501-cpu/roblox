@@ -1,4 +1,13 @@
- handled
+.StrokeBatchMax - 1) do
+			table.insert(slice, batch[i])
+		end
+		for _, member in ipairs(CONFIG.coopMemberList(job)) do
+			R.DirtStrokeBatch:FireClient(member,
+				{ jobId = job.id, slot = job.slot, strokes = slice })
+		end
+	end
+end
+-- Record one accepted spray tick. Returns true when co-op handled
 -- delivery (batched); false = caller uses the legacy immediate path.
 function CONFIG.coopRecordStroke(job, hitPos, nozzleId, radius, pressureMult)
 	if not CONFIG.coopEnabled() or not job then return false end
@@ -305,6 +314,10 @@ local function addXP(player, amount)
 		leveled = true
 		toast(player, "Level up! You are now level " .. d.level)
 	end
+	-- At the level cap xp used to accumulate without bound
+	-- (payload xpNext stayed finite, load clamp silently cut it
+	-- to 5000 on rejoin). Pin it at the cap threshold instead.
+	if d.level >= 99 then d.xp = math.min(d.xp, xpForNext(99)) end
 	-- Level is an achievement input (Seasoned = level 10) and spray
 	-- XP is the only path that moves it outside finish/buy/crew-net,
 	-- which already achCheck. Only on an actual level-up: addXP
@@ -317,16 +330,37 @@ local store = nil
 pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
 
 local function serialize(d, releasing)
+	-- Snapshot-copy every nested table: _writeSave yields inside
+	-- UpdateAsync, and a buy/hire/settings change landing during
+	-- that yield used to mutate the in-flight payload through the
+	-- shared reference (new tier/worker in the write, old coins
+	-- beside it -- a crash then banked the upgrade for free).
+	-- The payload must be exactly the state at write start; the
+	-- coalesced trailing write carries anything newer.
+	local function copyFlat(t)
+		local out = {}
+		if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+		return out
+	end
+	local workers = {}
+	for id, w in pairs(d.workers or {}) do workers[id] = copyFlat(w) end
+	local savedJob = nil
+	if d.savedJob then
+		savedJob = copyFlat(d.savedJob)
+		local cleaned = {}
+		for i, idx in ipairs(d.savedJob.cleaned or {}) do cleaned[i] = idx end
+		savedJob.cleaned = cleaned
+	end
 	return {
 		coins = d.coins, level = d.level, xp = d.xp,
 		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = d.owned, tiers = d.tiers, jobsDone = d.jobsDone,
-		settings = d.settings, totalEarned = d.totalEarned, bestPct = d.bestPct,
+		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone,
+		settings = copyFlat(d.settings), totalEarned = d.totalEarned, bestPct = d.bestPct,
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
 		prestige = d.prestige, weekIdx = d.weekIdx,
 		weekProg = d.weekProg, weekDone = d.weekDone, weeklyEver = d.weeklyEver == true,
-		savedJob = d.savedJob, workers = d.workers or {},
+		savedJob = savedJob, workers = workers,
 		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
 	}
 end
@@ -464,6 +498,11 @@ local function loadData(player)
 	d.coins = math.floor(sane(saved.coins, 0, 100000000, 0)) -- was 10M: a legit late save above it silently lost coins on reload
 	d.level = math.floor(sane(saved.level, 1, 99, 1))
 	d.xp = sane(saved.xp, 0, 5000, 0)
+	-- A legit save always has xp < xpForNext(level) (addXP
+	-- subtracts on level-up; cap pins at 99). Anything above is
+	-- corrupt/legacy and overflowed the client xp bar until the
+	-- next gain -- clamp to just under the threshold.
+	d.xp = math.min(d.xp, xpForNext(d.level) - (d.level >= 99 and 0 or 0.01))
 	if type(saved.owned) == "table" then
 		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
 	end
@@ -610,10 +649,15 @@ function CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap
 		-- Transient DataStore error: stay dirty; the trailing
 		-- timer (or leave/BindToClose flush) retries with the
 		-- latest state instead of dropping this save silently.
+		-- Backoff streak: a DataStore outage otherwise retried
+		-- every SaveMinInterval per player, feeding the throttle
+		-- that caused the failures.
 		d._saveDirty = true
+		d._saveFailStreak = (d._saveFailStreak or 0) + 1
 		if playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end
 		return false
 	end
+	d._saveFailStreak = 0
 	if releasing then d._saveReleasing = false end
 	return true
 end
@@ -623,6 +667,10 @@ function CONFIG._scheduleSaveFlush(player, d)
 	d._saveFlushQueued = true
 	local wait = math.max(0.1, CONFIG.SaveMinInterval
 		- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)
+	local streak = d._saveFailStreak or 0
+	if streak > 0 then -- error backoff, capped at a minute
+		wait = math.max(wait, math.min(60, CONFIG.SaveMinInterval * 2 ^ streak))
+	end
 	task.delay(wait, function()
 		d._saveFlushQueued = false
 		-- Dropped if the player left (their releasing flush
@@ -665,7 +713,15 @@ local function saveData(player, releasing)
 			task.wait(0.1)
 			waited += 0.1
 		end
-		CONFIG._writeSave(player, d, true)
+		-- One retry on a transient write error: the trailing
+		-- flush drops once playerData clears on leave, so a
+		-- single failed releasing write used to lose the tail
+		-- (last buy / finish pay / saved %) with no second try.
+		if not CONFIG._writeSave(player, d, true)
+			and not d._saveWriting and d.canSave and store then
+			task.wait(1)
+			CONFIG._writeSave(player, d, true)
+		end
 		return
 	end
 	if d._saveWriting
@@ -1652,6 +1708,7 @@ end)
 R.CoopLeave.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end -- load race: defaults are in no crew
 	if os.clock() - (d.lastCoopLeaveAt or -99) < 0.8 then return end
 	d.lastCoopLeaveAt = os.clock()
 	if not CONFIG.coopEnabled() or not d.job
@@ -1957,59 +2014,4 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root or (root.Position - CONFIG.ShopPos).Magnitude > CONFIG.ShopBuyRadius then
-		toast(player, d.job and "Shop is back at the hub -- finish or RETURN TO HUB to buy. Your site progress saves." or "Visit the Pressure Pro Shop at the hub (north side of Main St) to buy upgrades.")
-		return
-	end
-	local price, apply, label
-	if id == "fund" then
-		price = fundPrice(d.fundLevel or 0)
-		label = "Crew Fund level " .. ((d.fundLevel or 0) + 1)
-		apply = function() d.fundLevel = (d.fundLevel or 0) + 1 end
-	elseif id == "nozzle_jet" or id == "nozzle_turbo" or id == "nozzle_surface" then
-		local key = string.sub(id, 8) -- jet / turbo / surface
-		if d.owned[key] then toast(player, "You already own that nozzle.") return end
-		price = ONE_TIME_PRICE[id]
-		label = ({ jet = "Jet Nozzle (pinpoint oil/rust)", turbo = "Turbo Nozzle (all-round power)",
-			surface = "Surface Cleaner (wide flat swath)" })[key]
-		apply = function() d.owned[key] = true; d.nozzle = key; d.foamOn = false end
-	elseif id == "foam" then
-		if d.owned.foam then toast(player, "You already own the foam cannon.") return end
-		price = ONE_TIME_PRICE.foam
-		label = "Foam Cannon (coat, then rinse for 2x)"
-		apply = function() d.owned.foam = true; d.foamOn = true end
-	elseif id == "pressure" or id == "tank" or id == "hose" then
-		local prices = id == "pressure" and PRESSURE_PRICE or (id == "tank" and TANK_PRICE or HOSE_PRICE)
-		local nextTier = d.tiers[id] + 1
-		if not prices[nextTier] then toast(player, "That upgrade is already maxed out.") return end
-		price = prices[nextTier]
-		if id == "hose" then
-			label = string.format("Longer Hose tier %d (reach %d -> %d studs)",
-				nextTier, HOSE_RANGE[d.tiers.hose], HOSE_RANGE[nextTier])
-		elseif id == "tank" then
-			label = string.format("Bigger Tank tier %d (%d -> %d water, refilled now)",
-				nextTier, TANK_MAX[d.tiers.tank], TANK_MAX[nextTier])
-		else
-			label = string.format("Pressure Pump tier %d (spray power +%d%%)",
-				nextTier, math.floor((PRESSURE_MULT[nextTier] - 1) * 100 + 0.5))
-		end
-		apply = function()
-			d.tiers[id] = nextTier
-			if id == "tank" then d.tank = tankMax(d) end
-		end
-	else
-		toast(player, "That item isn't in the shop catalogue.")
-		return
-	end
-	if d.coins < price then
-		toast(player, string.format("Need %d coins for %s (you have %d).", price, label, d.coins))
-		return
-	end
-	d.coins -= price
-	apply()
-	-- PW proof round 6: a first-ever buy (the 250 starter hose)
-	-- used to end at "Bought..." with no next step on screen from
-	-- the server. Name it while they have finished nothing.
-	toast(player, string.format("Bought %s for %d coins!%s", label, price,
-		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
-	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
-	giveTool(playe
+		toast(player, d.job and "Shop is back at the hub -- finish or RETURN TO HUB to buy. Your site progress saves." or "Visit the Pressure Pro Shop at the hub (north side o

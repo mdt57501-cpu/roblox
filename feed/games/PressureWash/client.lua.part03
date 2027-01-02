@@ -1,4 +1,124 @@
-Error = tostring(err)
+al anchorF = fLo + len * 0.26
+			if triggerC then
+				anchorF = clamp(triggerC:Dot(forward) - len * 0.10,
+					fLo + len * 0.12, fLo + len * 0.45)
+			end
+			local anchor = right * ((rLo + rHi) / 2)
+				+ up * (uLo + height * 0.16) + forward * anchorF
+			if gripC then anchor = gripC end
+
+			local function toLocal(point)
+				local d = point - anchor
+				return Vector3.new(d:Dot(right), d:Dot(up),
+					-d:Dot(forward)) * scale
+			end
+			-- Nozzle tip: attachment, else nozzle segment front face,
+			-- else model front tip at bbox centre height.
+			local tipPoint = tipAttPos
+			if not tipPoint and nozzleC then
+				local nfHi = -math.huge
+				for _, p in ipairs(parts) do
+					if segmentOf(p, clone) == "nozzle" then
+						local s = p.Size / 2
+						for _, sx in ipairs({ -1, 1 }) do
+							for _, sy in ipairs({ -1, 1 }) do
+								for _, sz in ipairs({ -1, 1 }) do
+									local c = p.CFrame:PointToWorldSpace(
+										Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
+									nfHi = math.max(nfHi, c:Dot(forward))
+								end
+							end
+						end
+					end
+				end
+				tipPoint = nozzleC + forward * (nfHi - nozzleC:Dot(forward))
+			end
+			if not tipPoint then
+				tipPoint = right * ((rLo + rHi) / 2)
+					+ up * ((uLo + uHi) / 2) + forward * fHi
+			end
+			G.tipLocal = toLocal(tipPoint)
+			-- Hose inlet: hose/connector segment, else low rear face.
+			local inletPoint = hoseC or (right * ((rLo + rHi) / 2)
+				+ up * (uLo + height * 0.22) + forward * fLo)
+			G.inletLocal = toLocal(inletPoint)
+			-- Barrel axis ~1.15 above the hand like the part-built gun.
+			G.liftY = clamp(1.15 - G.tipLocal.Y, -0.35, 0.65)
+			G.segments = {}
+			for seg in pairs(segCount) do G.segments[seg] = segCount[seg] end
+			G.scale = scale
+
+			-- Weld every part to the Handle in gun-local space
+			-- (forward = -Z, up = +Y, anchor/grip at origin).
+			local basis = CFrame.fromMatrix(anchor, right, up, -forward)
+			local basisInv = basis:Inverse()
+			clone.Parent = tool
+			G.clone, G.parts = clone, {}
+			for _, p in ipairs(parts) do
+				local localCF = basisInv * p.CFrame
+				local scaledCF = CFrame.new(localCF.Position * scale)
+					* localCF.Rotation
+				p.Size = p.Size * scale
+				p.Anchored = false
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+				pcall(function() p.Massless = true end)
+				local weld = Instance.new("Weld")
+				weld.Name = "HeroGunWeld"
+				weld.Part0 = handle
+				weld.Part1 = p
+				weld.C0 = scaledCF
+				weld.C1 = CFrame.new()
+				weld.Parent = p
+				local rec = { part = p, weld = weld, localCF = scaledCF,
+					seg = segmentOf(p, clone), transp = p.Transparency }
+				-- Animation pivots in gun-local space.
+				if rec.seg == "trigger" and triggerC then
+					rec.pivot = toLocal(triggerC + up * (height * 0.18))
+				elseif rec.seg == "nozzle" and nozzleC then
+					rec.pivot = toLocal(nozzleC)
+				end
+				table.insert(G.parts, rec)
+			end
+			-- Nozzle-upgrade tip cap: shape + colour per nozzle
+			-- (fan wedge / jet cone / turbo ball / surface disc),
+			-- foam-white while the foam cannon is on. The generated
+			-- nozzle segment itself keeps its texture/colours.
+			local cap = Instance.new("Part")
+			cap.Name = "HeroNozzleCap"
+			cap.Anchored = false
+			cap.CanCollide = false
+			cap.CanQuery = false
+			cap.CanTouch = false
+			pcall(function() cap.Massless = true end)
+			cap.Material = Enum.Material.Metal
+			cap.Parent = clone
+			local capWeld = Instance.new("Weld")
+			capWeld.Name = "HeroGunWeld"
+			capWeld.Part0 = handle
+			capWeld.Part1 = cap
+			capWeld.C1 = CFrame.new()
+			capWeld.Parent = cap
+			G.cap, G.capWeld, G.capKey = cap, capWeld, nil
+			-- Mirror attachments for inspection/other systems.
+			for _, spec in ipairs({ { "HeroNozzleTip", G.tipLocal },
+				{ "HeroHoseInlet", G.inletLocal } }) do
+				local att = Instance.new("Attachment")
+				att.Name = spec[1]
+				att.Position = spec[2]
+				att.Parent = handle
+				G.attachments = G.attachments or {}
+				table.insert(G.attachments, att)
+				if spec[1] == "HeroNozzleTip" then G.tipAtt = att
+				else G.inletAtt = att end
+			end
+			hidePartBuilt()
+		end)
+		if not ok then
+			teardown()
+			G.failedSource = source
+			G.buildError = tostring(err)
 			return false
 		end
 		G.failedSource = nil
@@ -284,7 +404,7 @@ end)
 -- other players' streams, responsive scale.
 ----------------------------------------------------------------------
 
-local ringSize = 28
+local ringSize = 20
 local lastViewport = Vector2.new(0, 0)
 
 local function updateScale()
@@ -329,7 +449,7 @@ local function updateScale()
 	-- env/location/coop centre pieces move to the portrait bottom
 	-- stack / below the minimap instead of piling onto the
 	-- objective card + minimap (geometry-audited 390x844/360x800).
-	local stackY = portrait and 146 or 0 -- objective below coins/JOBS row
+	local stackY = portrait and 96 or 0 -- UI16 objective below compact coins/JOBS row
 	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
 	-- Declutter: whole centre stack rides topY so small viewports
 	-- (topY grows as scale shrinks) never overlap objective/env/
@@ -339,8 +459,8 @@ local function updateScale()
 		-- under the CO-OP button at 1280 design width (now that the
 		-- env merge fix makes it actually appear)
 		settings.R8.pill.Position = portrait
-			and UDim2.new(0.5, -180, 1, -436) -- above tutorial card
-			or UDim2.new(0.5, -360, 0, topY + 68)
+			and UDim2.new(0.5, -180, 1, -436)
+			or UDim2.new(0.5, -360, 0, topY + 100) -- UI16 below objective card
 	end
 	if settings.R8 and settings.R8.btn then
 		-- TROPHIES was at right-214/top132: the WorkerE objective
@@ -349,7 +469,7 @@ local function updateScale()
 		-- and sits under the minimap portrait.
 		settings.R8.btn.Position = portrait
 			and UDim2.fromOffset(80, topY + 398)
-			or UDim2.new(1, -596, 0, topY + 172)
+			or UDim2.new(1, -596, 0, topY + 204) -- UI16 below coop/prestige
 	end
 	if V6.locationBanner then
 		V6.locationBanner.Position = portrait
@@ -357,7 +477,7 @@ local function updateScale()
 			-- landscape: below env/coop pills, clear of the
 			-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top
 			-- of prestige for its whole 2.6s at 1280 design)
-			or UDim2.new(0.5, -220, 0, topY + 220)
+			or UDim2.new(0.5, -220, 0, topY + 252) -- UI16 clear of trophies column
 	end
 	if state._coopUI and state._coopUI.pill then
 		if portrait then
@@ -413,9 +533,9 @@ local function updateScale()
 		state._weCard.Position = UDim2.new(0.5, -cw / 2, 0,
 			math.max(state._designH / 2 - ch / 2, topY))
 	end
-	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
-	shopBtn.Position = UDim2.new(1, -230, 0, topY)
-	settingsBtn.Position = UDim2.new(1, -104, 0, topY)
+	jobsBtn.Position = UDim2.new(1, -420, 0, topY) -- UI16
+	shopBtn.Position = UDim2.new(1, -214, 0, topY)
+	settingsBtn.Position = UDim2.new(1, -76, 0, topY)
 	-- CO-OP/PRESTIGE sit LEFT of TAKE A JOB (landscape) or under the
 	-- minimap (portrait) -- never under the objective card, which
 	-- owns the right column below the button row.
@@ -424,15 +544,15 @@ local function updateScale()
 		state._coopBtn.Position = UDim2.fromOffset(14, topY + 482)
 		state._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)
 	else
-		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
-		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
+		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 100) -- UI16 below objective
+		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 152)
 	end
 	banner.Position = portrait
 		and UDim2.new(0.5, -260, 1, -510)
-		or UDim2.new(0.5, -260, 0, topY + 220)
+		or UDim2.new(0.5, -260, 0, topY + 252) -- UI16
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
-	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
+	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -196 or -98) -- UI16 bottom bar
 	-- CREW-PW-UI9: tutorial/toast/chip/env/location stack is owned
 	-- by state._stackLayout (portrait env/location/banner positions
 	-- set above are overwritten there; landscape ones stand).
@@ -500,7 +620,7 @@ connect(RunService, "RenderStepped", function(dt)
 		local s = uiScale.Scale
 		crosshair.Position = UDim2.fromOffset(cx / s, cy / s)
 	end
-	local targetRing = spraying and 44 or 28
+	local targetRing = spraying and 24 or 20 -- Jan 2: was 44/28 + tick sunburst
 	if cam and not settings.reducedMotion then
 		local wantFov = spraying and 73 or 70
 		if math.abs((cam.FieldOfView or 70) - wantFov) > 0.05 then
@@ -530,16 +650,19 @@ connect(RunService, "RenderStepped", function(dt)
 	local outOfHose = atSite() and state.job ~= nil and hoseRange ~= nil
 		and state._aimDist ~= nil and state._aimDist > hoseRange + 4
 	if state._hoseTag then
+		-- Jan 2: label ONLY near/past limit (>80% of range);
+		-- comfortable in-range aim shows no numbers at all.
 		local showTag = atSite() and state.job ~= nil and hoseRange ~= nil
-			and state._aimDist ~= nil and crosshair.Visible
+			and state._aimDist ~= nil and state._aimDist > hoseRange * 0.8
+			and crosshair.Visible
 		state._hoseTag.Visible = showTag == true
 		if showTag then
 			-- keep the tag on-screen when aiming at the right edge
 			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
 			local cxDesign = crosshair.Position.X.Offset
 			state._hoseTag.AnchorPoint = Vector2.new(
-				cxDesign > designW - 120 and 1
-				or (cxDesign < 120 and 0 or 0.5), 0) -- UI14: left edge too
+				cxDesign > designW - 90 and 1
+				or (cxDesign < 90 and 0 or 0.5), 0) -- UI14: left edge too
 			state._hoseText.Text = outOfHose
 				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
 					.. "m > " .. hoseRange .. "m")
@@ -549,25 +672,18 @@ connect(RunService, "RenderStepped", function(dt)
 			state._hoseDrop.BackgroundColor3 = outOfHose and COL.amber or COL.cyan
 		end
 	end
-	-- WAVE2 edge feedback: gold ring while a clean streak is running,
-	-- red empty, water-blue spraying, cyan idle -- readable at a glance.
+	-- Reticle state at a glance (Jan 2): pale white-teal in range
+	-- (firmer while spraying), amber out of hose, red empty tank,
+	-- gold on a clean streak. No ticks, no numbers in range.
 	local streakOn = settings.R3.streakStart ~= nil
 	local ringColor = tankEmpty and COL.red or (outOfHose and COL.amber
-		or (streakOn and COL.gold or (spraying and COL.water or COL.cyan)))
+		or (streakOn and COL.gold
+			or (spraying and Color3.fromRGB(190, 232, 238) or COL.foam)))
 	ringStroke.Color = ringColor
+	ringStroke.Transparency = (outOfHose or tankEmpty) and 0
+		or (spraying and 0.12 or 0.3)
 	dot.BackgroundColor3 = ringColor
-	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
-	if state._tankTicks then
-		local frac = (state.tankMax or 0) > 0
-			and clamp((state.tank or 0) / state.tankMax, 0, 1) or 0
-		local lit = math.floor(frac * 12 + 0.5)
-		local tickColor = frac <= 0.2 and COL.red
-			or (frac < 0.4 and COL.amber or COL.cyan)
-		for i, tick in ipairs(state._tankTicks) do
-			tick.BackgroundColor3 = tickColor
-			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
-		end
-	end
+	dot.BackgroundTransparency = (outOfHose or tankEmpty) and 0 or 0.15
 	crosshair.Visible = openPanel == nil and not state._workerEOpen
 		and not (state._coopUI and state._coopUI.open)
 		and not (state.truck and state.truck.driving)
@@ -857,6 +973,12 @@ do
 			or UDim2.new(1, -596, 0, (state._topY or 64) + 172),
 		Color3.fromRGB(96, 76, 36), 15)
 	settings.R8.btn.Name = "TrophiesBtn"
+-- UI16: no floating TROPHIES button at spawn; it is a row in
+-- SETTINGS (SET -> TROPHIES), same panel, same click handler.
+settings.R8.btn.Parent = settingsList
+settings.R8.btn.Size = UDim2.fromOffset(384, 52)
+settings.R8.btn.LayoutOrder = 7
+settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
 		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
 		.. "The hall east of the rank plaza lights your earned lamps (hold E inside).",
@@ -1429,7 +1551,8 @@ end
 -- animated glowing CHEVRONS flowing toward the target. This replaces
 -- both old trails (gold cylinder dots here + green wedges in the
 -- WorkerE overlay, which pointed at the same place simultaneously).
--- Each chevron is two angled Neon bars forming a > lying flat on the
+-- Each chevron is two angled bars forming a > lying flat on the
+-- (Jan 2: SmoothPlastic soft gold, was Neon -- vibrant, not gamey-neon)
 -- ground, tip toward the target; chevrons stream forward (phase
 -- advances, wrapping), pulse in a wave travelling toward the target,
 -- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
@@ -1446,8 +1569,8 @@ settings.TRAIL.start = function()
 			local b = Instance.new("Part")
 			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
 			b.Size = Vector3.new(0.38, 0.14, 1.5)
-			b.Color = Color3.fromRGB(255, 205, 60)
-			b.Material = Enum.Material.Neon
+			b.Color = Color3.fromRGB(240, 190, 72)
+			b.Material = Enum.Material.SmoothPlastic
 			b.Anchored = true
 			b.CanCollide = false
 			b.CanQuery = false
@@ -1462,8 +1585,8 @@ settings.TRAIL.start = function()
 	-- one soft light riding the lead chevron (glow without 10 lights)
 	local glow = Instance.new("PointLight")
 	glow.Color = Color3.fromRGB(255, 210, 90)
-	glow.Brightness = 0.55
-	glow.Range = 8
+	glow.Brightness = 0.3
+	glow.Range = 6
 	glow.Parent = settings.TRAIL.chevrons[1][-1]
 	task.spawn(function()
 		while true do
@@ -1476,12 +1599,12 @@ settings.TRAIL.start = function()
 			local cbTrail = settings.colorblind == true
 			if settings.TRAIL._cb ~= cbTrail then
 				settings.TRAIL._cb = cbTrail
-				local c = cbTrail and Color3.fromRGB(64, 220, 255)
-					or Color3.fromRGB(255, 205, 60)
+				local c = cbTrail and Color3.fromRGB(84, 196, 232)
+					or Color3.fromRGB(240, 190, 72)
 				for _, bars in ipairs(settings.TRAIL.chevrons) do
 					bars[-1].Color = c bars[1].Color = c
 				end
-				glow.Color = cbTrail and Color3.fromRGB(90, 225, 255)
+				glow.Color = cbTrail and Color3.fromRGB(110, 205, 238)
 					or Color3.fromRGB(255, 210, 90)
 			end
 			if root and tgt and settings.TRAIL.enabled then
@@ -1522,7 +1645,7 @@ settings.TRAIL.start = function()
 						-- fade with distance from the player
 						local pulse = settings.reducedMotion and 0.5
 							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
-						local transp = math.clamp(0.25 + (step / 38) * 0.5 - pulse * 0.18, 0.12, 0.85)
+						local transp = math.clamp(0.38 + (step / 38) * 0.45 - pulse * 0.12, 0.28, 0.85) -- Jan 2: softer
 						for side = -1, 1, 2 do
 							local b = bars[side]
 							-- ORIENTATION (verified by endpoints):
@@ -1572,8 +1695,8 @@ settings.TRAIL.start()
 ;(function()
 	local CFG = {
 		kind = "jobs",
-		accent = {0, 191, 178},
-		accent2 = {90, 240, 220},
+		accent = {18, 168, 150}, -- UI16 vibrant not neon
+		accent2 = {120, 220, 200},
 		objY = 140, -- 20 below TAKE A JOB row (64+56=120)
 		railY = 196,
 		-- NAVIGATION: no JOBS tab here any more (that was the second,
@@ -1595,7 +1718,7 @@ settings.TRAIL.start()
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
+		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand.", "Hold LMB to spray. The objective card up top tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP starts hidden -- tap it to show the map. TALK works beside me (M opens crew)."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1893,6 +2016,7 @@ settings.TRAIL.start()
 	local objCard = chunky(root, UDim2.fromOffset(308, 128), UDim2.new(1, -328, 0, CFG.objY),
 		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
 	objCard.Name = "WorkerE_Objective"
+	objCard.Visible = false -- UI16 merged into the one objective card (top-centre)
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
 	local objDist = txt(objCard, "", UDim2.fromOffset(92, 24), UDim2.fromOffset(118, 6), 13,
 		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
@@ -1918,130 +2042,48 @@ settings.TRAIL.start()
 	-- silhouette (see btn art): figures / medal / folded map /
 	-- speech bubble / dotted trail.
 	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
-	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(68, 5 * 66),
+	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 56), -- UI16 slim rail
 		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
 	local railBtns = {}
 	local function railBtn(i, labelText, color, color2, bw, bh)
-		local b = btn(rail, "", UDim2.fromOffset(bw or 62, bh or 62),
-			UDim2.fromOffset((68 - (bw or 62)) / 2, (i - 1) * 66 + (62 - (bh or 62)) / 2),
+		local b = btn(rail, "", UDim2.fromOffset(bw or 52, bh or 52),
+			UDim2.fromOffset((58 - (bw or 52)) / 2, (i - 1) * 56 + (52 - (bh or 52)) / 2), -- UI16
 			color, color2, 15, 41, labelText)
 		b.Name = "Rail_" .. labelText
-		txt(b, labelText, UDim2.fromOffset(bw or 62, 16), UDim2.fromOffset(0, (bh or 62) - 18),
+		txt(b, labelText, UDim2.fromOffset(bw or 52, 16), UDim2.fromOffset(0, (bh or 52) - 17),
 			11, WHITE, Enum.TextXAlignment.Center, 47)
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 62, 62) -- WORKERS figures
-	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 62, 62) -- CAREER medal
-	railBtn(3, "MAP", Color3.fromRGB(64, 196, 255), Color3.fromRGB(150, 230, 255), 64, 58) -- folded map
-	railBtn(4, "TALK", Color3.fromRGB(255, 110, 199), Color3.fromRGB(255, 170, 225), 62, 58) -- speech bubble
-	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 62, 62) -- dotted trail
+	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 52, 52) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 52, 52) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(120, 125, 145), Color3.fromRGB(170, 175, 190), 54, 50) -- UI16 grey = map hidden at spawn -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(240, 96, 168), Color3.fromRGB(255, 170, 215), 52, 50) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 52, 52) -- dotted trail
 	-- generated image icons over the drawn rail art (drawn = fallback)
 	if state._museIcon then
 		-- icons fill the button above the label (62 wide: 50x42 icon,
 		-- label strip 44..62); drawn art stays as fallback underneath
-		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 6, 1, 50, 42, 45)
-		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 6, 1, 50, 42, 45, "UI_CareerIcon")
-		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 7, 0, 50, 40, 45)
-		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 6, 0, 50, 40, 45)
-		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 6, 1, 50, 42, 45)
+		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 5, 1, 42, 34, 45)
+		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 5, 1, 42, 34, 45, "UI_CareerIcon")
+		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 6, 0, 42, 33, 45)
+		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 5, 0, 42, 33, 45)
+		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 5, 1, 42, 34, 45)
 	end
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
-	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(82, CFG.railY)
-	local mapCard = chunky(root, UDim2.fromOffset(152, 168), mapPos,
+	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(74, CFG.railY) -- UI16 beside slim rail
+	local mapCard = chunky(root, UDim2.fromOffset(124, 136), mapPos, -- UI16 smaller minimap
 		Color3.fromRGB(24, 60, 44), Color3.fromRGB(36, 92, 64), 18, 40)
 	mapCard.Name = "WorkerE_Minimap"
+	mapCard.Visible = false -- UI16 hidden at spawn, MAP toggles it
 	txt(mapCard, "MAP", UDim2.fromOffset(60, 20), UDim2.fromOffset(10, 4), 13, GOLD)
 	-- CREW2: plot clamps at 110 studs; label said 220
-	local mapRange = txt(mapCard, "±110m", UDim2.fromOffset(70, 20), UDim2.fromOffset(72, 4), 11,
+	local mapRange = txt(mapCard, "±110m", UDim2.fromOffset(56, 20), UDim2.fromOffset(58, 4), 11,
 		Color3.fromRGB(190, 240, 210), Enum.TextXAlignment.Right)
-	local mapPlot = mk("Frame", { Size = UDim2.fromOffset(136, 132), Position = UDim2.fromOffset(8, 28),
+	local mapPlot = mk("Frame", { Size = UDim2.fromOffset(108, 104), Position = UDim2.fromOffset(8, 26), -- UI16
 		BackgroundColor3 = Color3.fromRGB(52, 130, 84), BorderSizePixel = 0, ZIndex = 42,
 		ClipsDescendants = true }, mapCard)
 	corner(mapPlot, 12); stroke(mapPlot, INK, 2)
 	for i = 1, 3 do -- road grid
-		mk("Frame", { Size = UDim2.fromOffset(136, 7), Position = UDim2.fromOffset(0, i * 33),
-			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
-		mk("Frame", { Size = UDim2.fromOffset(7, 132), Position = UDim2.fromOffset(i * 34, 0),
-			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
-	end
-	local function mapDot(color, size, glyph)
-		local d = mk("Frame", { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(68, 66), BackgroundColor3 = color,
-			BorderSizePixel = 0, ZIndex = 46, AnchorPoint = Vector2.new(0.5, 0.5) }, mapPlot)
-		corner(d, 99); stroke(d, INK, 2)
-		if glyph then txt(d, glyph, UDim2.fromScale(1, 1), UDim2.fromOffset(0, -1), 11, WHITE, Enum.TextXAlignment.Center, 47) end
-		return d
-	end
-	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
-	local mapTarget = mapDot(GREEN, 16, "★")
-	-- CREW-PW-UI11 unique detail: sonar ripple around the dirt star.
-	-- Rings expand off the target dot; gold + slow while the dot is
-	-- pinned to the map edge (dirt beyond +-110m, keep walking),
-	-- green + quick once it is really plotted (dirt in range).
-	-- Shape/motion, not colour-only; reduced motion holds one ring.
-	local mapRipple = mk("Frame", { Name = "MapTargetRipple",
-		BackgroundTransparency = 1, BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1.6, 1.6), ZIndex = 45 }, mapTarget)
-	corner(mapRipple, 99)
-	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
-	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
-		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
-	local mapMarks, mapMarkLabels = {}, {}
-	for i = 1, 8 do
-		mapMarks[i] = mapDot(GOLD, 11, nil)
-		-- UI15 unique detail: landmark dots wore no label (three
-		-- identical gold dots; colour was the only read). W = Wanda
-		-- (shopkeeper), H = homeowner, $ = shop.
-		mapMarkLabels[i] = txt(mapMarks[i], "", UDim2.fromScale(1, 1),
-			UDim2.fromOffset(0, -1), 8, INK, Enum.TextXAlignment.Center, 47)
-	end
-	local mapUserOn = true -- UI15: MAP toggle vs tutorial-cover hide
-
-	-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====
-	local hidden = mk("Frame", { Name = "WorkerE_Hidden", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
-		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 60, Visible = false }, root)
-	local backdrop = mk("TextButton", { Name = "WorkerE_Backdrop", Text = "",
-		Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(16, 14, 40),
-		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 60, AutoButtonColor = false }, hidden)
-
-	-- management panel
-	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
-		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
-	panel.Name = "WorkerE_Manage"
-	panel.Active = true -- UI10: panel-background clicks reached the backdrop and closed it
-	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
-	-- seed the clamp now: this panel is built after boot's updateScale,
-	-- which early-outs until the viewport changes.
-	if state._designH and state._topY then
-		panel.Position = UDim2.new(0.5, -330, 0,
-			math.max(state._designH / 2 - 250, state._topY))
-	end
-	for i = 0, 11 do -- awning header
-		local c = (i % 2 == 0) and ACCENT or WHITE
-		local st = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34), Position = UDim2.new(i / 12, 0, 0, 0),
-			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
-		corner(st, 8)
-		local sc = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 18), Position = UDim2.new(i / 12, 0, 0, 26),
-			BackgroundColor3 = c, BorderSizePixel = 0, ZIndex = 62 }, panel)
-		corner(sc, 99)
-	end
-	txt(panel, CFG.panelTitle, UDim2.fromOffset(420, 34), UDim2.fromOffset(18, 40), 24, INK, Enum.TextXAlignment.Left, 63)
-	local panelClose = btn(panel, "✕", UDim2.fromOffset(44, 40), UDim2.fromOffset(600, 38),
-		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 18, 64)
-	local tabBtns, curTab = {}, CFG.tab1
-	local tabs = { CFG.tab1, CFG.tab2 } -- WORKERS | CAREER only
-	for i, t in ipairs(tabs) do
-		tabBtns[t] = btn(panel, t, UDim2.fromOffset(212, 44), UDim2.fromOffset(18 + (i - 1) * 222, 82),
-			ACCENT, ACCENT2, 16, 64, t)
-	end
-	local search = mk("TextBox", { Name = "WorkerE_Search", Text = "", PlaceholderText = "Search…",
-		Size = UDim2.fromOffset(128, 44), Position = UDim2.fromOffset(468, 82),
-		BackgroundColor3 = WHITE, BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 15,
-		TextColor3 = INK, PlaceholderColor3 = Color3.fromRGB(150, 145, 170), ZIndex = 64,
-		ClearTextOnFocus = false }, panel)
-	corner(search, 14); stroke(search, INK, 3)
-	state._weSearch = search -- UI13: key handlers check focus
-	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.f
+		mk("Frame"

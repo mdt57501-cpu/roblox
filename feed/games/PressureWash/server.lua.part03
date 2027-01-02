@@ -1,4 +1,34 @@
-yer.Character:FindFirstChild("HumanoidRootPart")
+ath.rad(90), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "StoreSpigot", shape = Enum.PartType.Cylinder, collide = true })
+	local spWheel = P(s, Vector3.new(1.5, 0.35, 1.5), CFrame.new(cx + 18, 3.7, cz - 14.7) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
+	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
+		function(player)
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
+		end)
+	-- ladder to the fascia / roofline strip (east end of the front)
+	local ladX, ladZ = cx + 19, cz + 16.4
+	for _, lx in ipairs({ -1.1, 1.1 }) do
+		box(s, ladX + lx, 6.4, ladZ, 0.35, 13.2, 0.35, C.metal, Enum.Material.Metal, 0,
+			{ name = "StoreLadderRail", collide = true })
+	end
+	for i = 0, 10 do
+		box(s, ladX, 1 + i * 1.18, ladZ, 2.5, 0.28, 0.28, C.metal, Enum.Material.Metal, 0, { name = "StoreLadderRung" })
+	end
+	box(s, ladX, 13.1, ladZ + 1.8, 5.4, 0.45, 4.6, C.wood, Enum.Material.WoodPlanks, 0,
+		{ name = "StoreLadderDeck", collide = true, shadow = true })
+	addPrompt(promptAnchor(s, ladX, 2.4, ladZ + 1, "StoreLadderPrompt"), "Climb ladder", "Fascia scaffold",
+		function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
+			if toast then toast(player, "Up by the fascia - roofline grime is in reach.") end
+		end)
+	addPrompt(promptAnchor(s, ladX, 14.6, ladZ + 1.8, "StoreLadderDownPrompt"), "Climb down", "Fascia scaffold",
+		function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			if root then root.CFrame = CFrame.new(ladX + ox, 3.2, ladZ + 3.4 + oz) pcall(function() root.AssemblyLinearVelocity = Vector3.zero end) end
 		end)
 	addPrompt(promptAnchor(s, ladX - 2.2, 14.6, ladZ + 1.8, "StoreRoofPrompt"), "Climb onto roof", "Store roof",
@@ -354,10 +384,10 @@ local function buildFarm()
 	box(f, 270, 4.8, 96, 8, 0.5, 7, roofC, Enum.Material.Slate, 0, { name = "PigShelterRoof", shadow = true })
 	box(f, 339, 0.14, 84, 24, 0.28, 22, Color3.fromRGB(186, 168, 140), Enum.Material.Ground, 0,
 		{ name = "ChickenRunPad", collide = true })
-	railFence(f, 326, 72, 352, 72, C.metal)
-	railFence(f, 352, 72, 352, 96, C.metal)
-	railFence(f, 326, 96, 352, 96, C.metal)
-	railFence(f, 326, 72, 326, 84, C.metal)
+	railFence(f, 326, 72, 352, 72, C.wood)
+	railFence(f, 352, 72, 352, 96, C.wood)
+	railFence(f, 326, 96, 352, 96, C.wood)
+	railFence(f, 326, 72, 326, 84, C.wood)
 	box(f, 344, 3.2, 88, 9, 6.4, 8, Color3.fromRGB(220, 200, 170), Enum.Material.WoodPlanks, 0,
 		{ name = "ChickenCoop", collide = true, shadow = true })
 	box(f, 344, 7.0, 88, 10.4, 0.6, 9.4, barnRed, Enum.Material.Slate, 0,
@@ -372,7 +402,7 @@ local function buildFarm()
 			{ name = "CropRowSoil", collide = true })
 		for j = 0, 3 do
 			P(f, Vector3.new(2.2, 2.6, 2.2), CFrame.new(rowX, 1.9, 40 + j * 8),
-				j % 2 == 0 and C.leaf or Color3.fromRGB(120, 190, 80), Enum.Material.Grass,
+				j % 2 == 0 and C.leaf or Color3.fromRGB(96, 142, 76), Enum.Material.Grass,
 				{ name = "CropPlant", mesh = "cone", query = false })
 		end
 	end
@@ -595,24 +625,24 @@ local function decoStorefront(parent, cx, cz, face, name, sub, wallC, signC)
 end
 
 local function setupLighting()
-	-- Bobby reference bar (2026-12-31): WARM, SATURATED, bright --
-	-- vibrant sunny afternoon, explicitly not muted/sad. Saturation
-	-- positive, warm ambient/fog/tint, bloom up for lantern glow.
+	-- Warm sunny afternoon, vibrant but NOT neon (Jan 1 verdict:
+	-- +0.30 saturation over neon greens = kid's-game look). Colour
+	-- now comes from natural materials; grade stays gentle.
 	-- Technology serialized in .rbxlx (Future=4), not scriptable;
 	-- these are its Unified Lighting successors.
 	pcall(function() Lighting.LightingStyle = Enum.LightingStyle.Realistic end)
 	pcall(function() Lighting.PrioritizeLightingQuality = true end)
-	Lighting.ClockTime = 15.2
+	Lighting.ClockTime = 14.7
 	pcall(function() Lighting.GeographicLatitude = 41.7 end)
-	Lighting.Brightness = 2.2
-	Lighting.Ambient = Color3.fromRGB(122, 108, 92)
-	Lighting.OutdoorAmbient = Color3.fromRGB(136, 128, 112)
-	pcall(function() Lighting.ExposureCompensation = 0.06 end)
-	Lighting.FogColor = Color3.fromRGB(246, 220, 186)
-	Lighting.FogStart = 350 -- site/hub reads with depth; slots 1000+ away fogged out
-	Lighting.FogEnd = 900
+	Lighting.Brightness = 2.25
+	Lighting.Ambient = Color3.fromRGB(86, 82, 70)
+	Lighting.OutdoorAmbient = Color3.fromRGB(104, 100, 86)
+	pcall(function() Lighting.ExposureCompensation = 0.05 end)
+	Lighting.FogColor = Color3.fromRGB(226, 214, 196)
+	Lighting.FogStart = 460 -- bigger hub reads clear; slots 1000+ away fogged out
+	Lighting.FogEnd = 1150
 	Lighting.GlobalShadows = true
-	Lighting.ShadowSoftness = 0.18
+	Lighting.ShadowSoftness = 0.12
 	Lighting.EnvironmentDiffuseScale = 0.85
 	Lighting.EnvironmentSpecularScale = 0.65
 	local sky = Instance.new("Sky")
@@ -623,21 +653,21 @@ local function setupLighting()
 	end)
 	sky.Parent = Lighting
 	local atm = Instance.new("Atmosphere")
-	atm.Density = 0.32
-	atm.Offset = 0.15
-	atm.Color = Color3.fromRGB(255, 226, 188)
-	atm.Decay = Color3.fromRGB(214, 160, 110)
-	atm.Glare = 0.15
-	atm.Haze = 1.2
+	atm.Density = 0.17
+	atm.Offset = 0.1
+	atm.Color = Color3.fromRGB(255, 232, 204)
+	atm.Decay = Color3.fromRGB(206, 168, 124)
+	atm.Glare = 0.05
+	atm.Haze = 0.5
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.30
-	cc.Contrast = 0.05
-	cc.Brightness = 0.03
+	cc.Saturation = 0.16
+	cc.Contrast = 0.1
+	cc.Brightness = 0
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 236, 208) end)
 	cc.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.28
+	bloom.Intensity = 0.16
 	bloom.Size = 18
 	bloom.Threshold = 1.0
 	bloom.Parent = Lighting
@@ -677,11 +707,13 @@ function CONFIG.npcPhase()
 	return "day", 1
 end
 CONFIG.baseLighting = CONFIG.baseLighting or {
-	amb = Color3.fromRGB(92, 98, 110), out = Color3.fromRGB(110, 118, 132),
-	fog = Color3.fromRGB(196, 216, 236) }
+	-- warm daylight base, identical to setupLighting (was cool
+	-- grey-blue, which silently overwrote the warm setup values)
+	amb = Color3.fromRGB(86, 82, 70), out = Color3.fromRGB(104, 100, 86),
+	fog = Color3.fromRGB(226, 214, 196) }
 function CONFIG.applyLighting()
 	local amb, out, fog = CONFIG.baseLighting.amb, CONFIG.baseLighting.out, CONFIG.baseLighting.fog
-	local bright, fogStart, fogEnd = 2.2, 350, 900
+	local bright, fogStart, fogEnd = 2.25, 460, 1150
 	if CONFIG.seasonalEnabled() then -- Spring Wash tint (round 7)
 		amb, out = Color3.fromRGB(104, 118, 104), Color3.fromRGB(128, 144, 122)
 		fog, bright = Color3.fromRGB(208, 234, 216), 2.35
@@ -706,7 +738,7 @@ function CONFIG.applyLighting()
 		fog = Color3.new(fog.R * (1 - nf * 0.6), fog.G * (1 - nf * 0.58), fog.B * (1 - nf * 0.5))
 		bright = bright * (1 - nf * 0.45)
 	else
-		Lighting.ClockTime = 15.9
+		Lighting.ClockTime = 14.7
 	end
 	if CONFIG.weatherEnabled() then
 		bright = bright * 0.82
@@ -1569,7 +1601,7 @@ end
 -- plaza south-center, wide main street between them, truck yard west,
 -- leaderboard/fountain plaza east, reserved future lots NE/NW,
 -- park SW, deco storefronts lining both streets. NO job properties.
-local HUB_W, HUB_D = 230, 200 -- hub-compact Jan1: was 520x420 city yard
+local HUB_W, HUB_D = 360, 300 -- Jan 2: BIG hub (Bobby: map tiny/cluttered); was 230x200 compact
 
 local function reservedLot(parent, cx, cz, name, sub)
 	-- grassed-over future lot with stacked materials: intentional, not
@@ -1621,40 +1653,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 		for i = -1, 1 do
 			LP(b, base, 0, 1.45, i * 0.62, 7.2, 0.28, 0.52, C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
 				{ name = "BenchSlat", collide = i == 0, shadow = true })
-			LP(b, base, 0, 2.5 + i * 0.55, 1.05 + i * 0.14, 7.2, 0.42, 0.22, C.wood, Enum.Material.WoodPlanks, -14, 0, 0,
-				{ name = "BenchBack", query = false })
-		end
-		for _, sx in ipairs({ -3.1, 3.1 }) do
-			LP(b, base, sx, 0.7, 0, 0.42, 1.4, 1.9, C.black, Enum.Material.Metal, 0, 0, 0,
-				{ name = "BenchLeg", collide = true })
-			LP(b, base, sx, 2.15, 0.55, 0.36, 0.24, 2.3, C.black, Enum.Material.Metal, 0, 0, 0,
-				{ name = "BenchArm", query = false })
-		end
-	end
-	local function lamp(x, z)
-		local l = model(dw, "ParkLamp")
-		P(l, Vector3.new(0.5, 9.5, 0.5), CFrame.new(x, 4.75, z) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(44, 58, 66), Enum.Material.Metal,
-			{ name = "LampPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(l, Vector3.new(1.5, 0.8, 1.5), CFrame.new(x, 0.4, z) * CFrame.Angles(0, 0, math.rad(90)),
-			C.concreteDark, Enum.Material.Concrete, { name = "LampBase", shape = Enum.PartType.Cylinder, collide = true })
-		P(l, Vector3.new(1.25, 1.5, 1.25), CFrame.new(x, 10.1, z),
-			Color3.fromRGB(246, 226, 196), Enum.Material.Glass,
-			{ name = "LampGlobe", shape = Enum.PartType.Ball, query = false, refl = 0.15 })
-		P(l, Vector3.new(1.9, 0.5, 1.9), CFrame.new(x, 11.05, z),
-			Color3.fromRGB(44, 58, 66), Enum.Material.Metal,
-			{ name = "LampCap", mesh = "cone", query = false })
-	end
-	local function planter(x, z, yaw)
-		local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yaw or 0), 0)
-		LP(dw, base, 0, 0.85, 0, 7.5, 1.7, 3.0, Color3.fromRGB(150, 96, 72), Enum.Material.Brick, 0, 0, 0,
-			{ name = "PlanterBox", collide = true, shadow = true })
-		LP(dw, base, 0, 1.78, 0, 7.9, 0.28, 3.4, C.concrete, Enum.Material.Concrete, 0, 0, 0,
-			{ name = "PlanterRim", query = false })
-		LP(dw, base, 0, 1.85, 0, 7.0, 0.2, 2.5, Color3.fromRGB(74, 54, 36), Enum.Material.Ground, 0, 0, 0,
-			{ name = "PlanterSoil", query = false })
-		makeBush(dw, x, z, 0.85)
-		for _, fx in ipairs({ -2.8, 2.8 }) do
-			LP(dw, base, fx, 2.15, 0, 0.85, 0.85, 0.85,
-				fx < 0 and Color3.fromRGB(214, 96, 110) or Color3.fromRGB(240, 196, 80),
-				Enum.Mate
+			LP(b, base, 0, 2.5 +

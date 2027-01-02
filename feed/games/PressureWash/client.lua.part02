@@ -1,4 +1,136 @@
-		buyText, buyColor = "OWNED", COL.grey
+			-- a failed take (state.job non-nil).
+							-- CREW-PW-CLIENT: arriving then leaving
+							-- inside 9s also read as "didn't load".
+							if not settings._takeSawSite and not (state and state.job
+								and tostring(state.job.id) == tostring(jobId)
+								and atSite()) then
+								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
+							end
+						end)
+					end
+				end)
+			end
+		end
+	end
+	pcall(function() jobsList.CanvasPosition = keepScroll end)
+	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
+end
+
+function rebuildShop()
+	-- Server buys only within ShopBuyRadius (90) of ShopPos; mirror
+	-- that here so a BUY button on a job site never looks live then gets
+	-- rejected. nearShop is in the signature: the 5s state broadcast
+	-- (or reopening SHOP) refreshes the buttons once you walk in.
+	local nearShop = false
+	do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root and type(state.shopPos) == "table"
+			and tonumber(state.shopPos.x) and tonumber(state.shopPos.z) then
+			local dx = root.Position.X - state.shopPos.x
+			local dz = root.Position.Z - state.shopPos.z
+			local dy = root.Position.Y - 4 -- server ShopPos.Y
+			nearShop = (dx * dx + dy * dy + dz * dz) <= 90 * 90
+		elseif not state.shopPos then
+			nearShop = not atSite() -- old state: never lock the till
+		end
+	end
+	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
+		tostring(state.jobsDone), state.job and tostring(state.job.id) or "-", -- UI12: STEP 1 hint phase
+		tostring(state.hoseRange), -- UI10: hose row reach text
+		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
+	for _, item in ipairs(SHOP_ITEMS) do
+		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
+			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
+			.. ":" .. tostring(item.tierKey and state.tiers[item.tierKey]))
+	end
+	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
+	if sig == shopSignature then return end
+	shopSignature = sig
+	local keepScroll = shopList.CanvasPosition -- coin ticks rebuilt + unscrolled
+	clearList(shopList)
+	if not gotFirstState then
+		local l = label(shopList, "Waiting for server... (asking again automatically)",
+			UDim2.fromOffset(540, 44), nil, 16, COL.muted)
+		l.LayoutOrder = 1
+		return
+	end
+	-- Hub-only shop: on site the panel is a catalogue, not a till.
+	-- CREW2: the first-buy line used to show forever, even after the
+	-- hose was bought/maxed. Only say it while it's actually true.
+	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
+	local fsShop = state._firstStep and state._firstStep() or nil
+	-- UI11: earn-it (phase job, hose unbought) and buy-but-far-from-shop
+	-- fell through to generic shop copy, so SHOP contradicted the
+	-- STEP 1 line on the pill/NEXT/tutorial. Canonical line first,
+	-- location detail after, in every phase.
+	shopHint.Text = atSite()
+		and "Shop is back at the hub -- return there to buy. Browsing is fine."
+		or (fsShop
+			and (fsShop.line:gsub("\n", " -- ") .. ". "
+				.. (fsShop.phase == "buy" and nearShop
+					and "BUY works right where you spawn."
+					or fsShop.phase == "buy"
+					and "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy."
+					or fsShop.phase == "job" and hoseTier >= 1
+					and ("Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
+					or fsShop.phase == "job"
+					and "Pick a QUICK job in TAKE A JOB to earn it."
+					or ""))
+			or (nearShop
+				and "You're at the shop -- BUY works here. Your NEXT goal is in the objective card up top."
+				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
+	shopHint.TextColor3 = atSite() and COL.red or COL.amber
+
+	for i, item in ipairs(SHOP_ITEMS) do
+		local price = priceOf(item.id)
+		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
+		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
+		local pricesIn = type(state.prices) == "table"
+		local maxed = item.kind == "tier" and pricesIn
+			and (tier or 0) >= (item.maxTier or MAX_TIER) -- CREW-PW-UI8: was price==nil (fallback state read MAXED)
+		local afford = price == nil or (state.coins or 0) >= price
+		local shopHere = nearShop and not atSite()
+
+		local row = panelFrame(shopList, UDim2.fromOffset(564, 84), nil)
+		row.LayoutOrder = i
+		row.BackgroundColor3 = owned and Color3.fromRGB(20, 60, 55) or COL.panelLight
+
+		local titleText = item.name
+		if item.kind == "fund" then
+			titleText = titleText .. "   (level " .. (tonumber(state.fundLevel) or 0) .. ")"
+		end
+		if item.kind == "tier" then
+			local pips = ""
+			for t = 1, (item.maxTier or MAX_TIER) do
+				pips = pips .. (t <= tier and "●" or "○")
+			end
+			titleText = titleText .. "   " .. pips .. "  (tier " .. tier
+				.. (maxed and ", MAX" or " -> " .. (tier + 1)) .. ")"
+		end
+		local title = label(row, titleText, UDim2.fromOffset(390, 28), UDim2.fromOffset(14, 4), 18, COL.text)
+		title.ZIndex = 12
+		-- CREW-PW-CLIENT: hose row names the actual reach change
+		-- (was "FIRST BUY ... from the hydrant" forever, even at
+		-- tier 2; reach is measured from you, ring shows it)
+		local effectText = item.effect
+		if item.id == "hose" then
+			local ranges = { [0] = 28, 38, 50, 65 }
+			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
+			local nxt = ranges[(tier or 0) + 1]
+			effectText = nxt and ((tier or 0) == 0
+				and ((fsShop and fsShop.phase == "buy" and "STEP 1 first buy: " or "First buy: ")
+					.. "spray reach " .. cur .. " -> " .. nxt .. " studs.")
+				or ("Spray reach " .. cur .. " -> " .. nxt .. " studs."))
+				or ("Max reach: " .. cur .. " studs.")
+		end
+		local sub = label(row, effectText, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
+		sub.TextYAlignment = Enum.TextYAlignment.Top
+		sub.ZIndex = 12
+
+		local buyText, buyColor
+		if owned then
+			buyText, buyColor = "OWNED", COL.grey
 		elseif maxed then
 			buyText, buyColor = "MAXED", COL.grey
 		elseif price == nil then
@@ -88,7 +220,7 @@ end
 settingsRow(1, "Spray particles", "particles")
 settingsRow(2, "Camera shake", "shake")
 settingsRow(5, "Hint cards", "hints") -- WAVE3 accessibility parity
-settingsRow(7, "Hose reach ring", "hoseRing") -- persisted server-side (coordinator cross-fix)
+-- Jan 2: "Hose reach ring" row removed with the ring (setting still persisted, inert)
 settingsRow(8, "Reduced motion/flash", "reducedMotion") -- round 8
 settingsRow(9, "Colorblind labels", "colorblind") -- round 8
 do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
@@ -221,8 +353,8 @@ local settingsNote = label(settingsList,
 		.. "(35-40 min); FINISH unlocks at 80% on QUICK / 70% on BIG, "
 		.. "100% = full pay. BONUS request at 40% QUICK / 45% BIG; get "
 		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
-		.. "dashed gold ring around you is your hose reach (toggle in "
-		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
+		.. "reticle turns amber with an OUT OF HOSE tag when you aim "
+		.. "past your hose reach. The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
 	settings.R3._settingsNote = settingsNote -- UI14: applyA11y resizes it
@@ -414,7 +546,7 @@ local function makeEmitter(parent, rate, spread)
 		Speed = NumberRange.new(30, 40),
 		SpreadAngle = Vector2.new(spread, spread),
 		EmissionDirection = Enum.NormalId.Front,
-		LightEmission = 0.35,
+		LightEmission = 0.12, -- Jan 2: was 0.35 (glowing neon stream)
 		Drag = 0.5,
 		Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.28),
@@ -426,7 +558,7 @@ local function makeEmitter(parent, rate, spread)
 		}),
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, COL.water),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 245, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(232, 244, 250)),
 		}),
 	}, parent)
 	return e
@@ -439,7 +571,7 @@ local function makeStreamRig()
 	beam.Shape = Enum.PartType.Cylinder
 	beam.Material = Enum.Material.SmoothPlastic
 	beam.Color = COL.water
-	beam.Transparency = 0.55
+	beam.Transparency = 0.68 -- soft water core, particles carry it (was 0.55 solid cyan)
 	local emitterPart = fxPart("StreamEmitter")
 	local emitter = makeEmitter(emitterPart, 190, 14)
 	local splashPart = fxPart("Splash")
@@ -458,7 +590,7 @@ local function makeStreamRig()
 	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
 	mist.Acceleration = Vector3.new(0, 1.6, 0)
 	mist.EmissionDirection = Enum.NormalId.Top
-	mist.LightEmission = 0.15
+	mist.LightEmission = 0.05
 	mist.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.7),
 		NumberSequenceKeypoint.new(1, 2.1),
@@ -472,7 +604,7 @@ local function makeStreamRig()
 	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
 	bubbles.Acceleration = Vector3.new(0, -6, 0)
 	bubbles.EmissionDirection = Enum.NormalId.Top
-	bubbles.LightEmission = 0.25
+	bubbles.LightEmission = 0.08
 	bubbles.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.3),
 		NumberSequenceKeypoint.new(0.6, 0.62),
@@ -540,74 +672,13 @@ function WET.clear()
 	for _, slot in ipairs(WET.pool) do slot.born = -99 slot.part.Transparency = 1 end
 end
 
--- CREW-PW-CLIENT visible first buy: dashed hose-reach ring.
--- The Longer Hose used to be invisible (a number in a toast).
--- 24 pooled client-local dashes circle the player at exactly the
--- server-sent hoseRange (28 starter -> 38/50/65), with a fatter
--- droplet bead every 6th dash so the ring reads as water, not a
--- boundary line. On site it is faint while you aim well inside
--- reach and firms up while spraying / near the limit (amber past
--- it, matching the crosshair hose tag). Buying a hose tier pulses
--- it gold at the hub and animates the radius old -> new once SHOP
--- closes, so the purchase is something you SEE grow. Toggle:
--- SETTINGS "Hose reach ring". Perf: 24 anchored parts, CFrames
--- only while visible, no raycasts, no replication.
-state._hoseRing = { segs = {}, radius = nil }
-for i = 1, 24 do
-	local seg = fxPart("HoseReachDash" .. i)
-	seg.Material = Enum.Material.SmoothPlastic
-	seg.Color = COL.cyan
-	seg.CastShadow = false
-	state._hoseRing.segs[i] = seg
-end
-function state._updateHoseRing(now, dt, modalOpen, sprayingNow)
-	local ring = state._hoseRing
-	local range = tonumber(state.hoseRange)
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local pulse = state._hosePulseUntil ~= nil and now < state._hosePulseUntil
-	if pulse and modalOpen then
-		state._hosePulseUntil = now + 4 -- growth show waits for SHOP to close
-	end
-	local show = settings.hoseRing ~= false and range ~= nil and hrp ~= nil
-		and not modalOpen and ((atSite() and state.job ~= nil) or pulse)
-	if not show then
-		if ring.shown then
-			ring.shown = false
-			for _, seg in ipairs(ring.segs) do seg.Transparency = 1 end
-		end
-		return
-	end
-	ring.shown = true
-	if state._hoseRingGrowFrom then
-		ring.radius = state._hoseRingGrowFrom
-		state._hoseRingGrowFrom = nil
-	end
-	if not ring.radius or settings.reducedMotion then
-		ring.radius = range
-	else
-		ring.radius = lerp(ring.radius, range, clamp((dt or 0.016) * 3.2, 0, 1))
-		if math.abs(ring.radius - range) < 0.05 then ring.radius = range end
-	end
-	local outOfHose = state._aimDist ~= nil and state._aimDist > range + 4
-	local nearLimit = state._aimDist ~= nil and state._aimDist > range - 6
-	local color = pulse and COL.gold or (outOfHose and COL.amber or COL.cyan)
-	local transp = pulse and 0.25
-		or ((sprayingNow or nearLimit) and 0.45 or 0.78)
-	local chord = 2 * ring.radius * math.sin(math.pi / 24) * 0.8
-	local cy = hrp.Position.Y - 2.9 -- feet level; server reach is root distance
-	for i, seg in ipairs(ring.segs) do
-		local a = (i - 1) / 24 * math.pi * 2
-		local bead = (i % 6 == 1)
-		seg.Size = Vector3.new(chord, bead and 0.34 or 0.14, bead and 0.6 or 0.34)
-		seg.CFrame = CFrame.new(hrp.Position.X + math.cos(a) * ring.radius,
-			cy, hrp.Position.Z + math.sin(a) * ring.radius)
-			* CFrame.Angles(0, -a, 0)
-		seg.Color = color
-		seg.Transparency = transp
-	end
-end
-
+-- Jan 2 (Bobby): the dashed hose-reach ring around the player is
+-- REMOVED -- a big segmented circle on the lawn read confusing/
+-- gamey ("what is it?"). Reach feedback is now only the reticle
+-- colour + the near-limit hose tag at the aim point. settings.
+-- hoseRing still round-trips in SetSettings (server compat, no
+-- contract change) but drives nothing; its SETTINGS row is gone.
+state._updateHoseRing = function() end
 
 local function hideRig(rig)
 	rig.active = false
@@ -630,7 +701,7 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	rig.beam.Size = Vector3.new(dist, thick, thick)
 	rig.beam.CFrame = CFrame.lookAt(mid, toPos) * CFrame.Angles(0, math.rad(90), 0)
 	rig.beam.Color = foam and COL.foam or COL.water
-	rig.beam.Transparency = sputter and 0.85 or 0.55
+	rig.beam.Transparency = sputter and 0.88 or 0.68
 
 	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
 	rig.emitter.Rate = sputter and 25 or def.rate
@@ -645,7 +716,7 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	rig.emitter.Lifetime = NumberRange.new(life * 0.8, life * 1.05)
 	rig.emitter.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, foam and COL.foam or COL.water),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 246, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(235, 246, 251)),
 	})
 	rig.emitter.Enabled = settings.particles
 
@@ -1438,7 +1509,7 @@ end
 -- frame; ~400 alpha samples/surface/sec is trivial). Returns
 -- {x, z, name?} or nil (hub, no job, done, or dirt not built yet).
 ----------------------------------------------------------------------
-settings._washScan = { at = -99, jobId = nil, list = {} }
+settings._washScan = { at = -99, jobId = nil, list = {}, tail = {} }
 settings._nearestWashTarget = function()
 	if not atSite() or not state.job then return nil end
 	local job = state.job
@@ -1484,7 +1555,7 @@ settings._nearestWashTarget = function()
 	local scan = settings._washScan
 	local now = os.clock()
 	if scan.jobId ~= maskJobId or now - scan.at >= 1 then
-		scan.at, scan.jobId, scan.list = now, maskJobId, {}
+		scan.at, scan.jobId, scan.list, scan.tail = now, maskJobId, {}, {}
 		for _, rec in ipairs(maskSurfaces) do
 			if rec.built and (rec._dirtBase or 0) > 0.01 then
 				local dirty, sumDu, sumDv, ratio = 0, 0, 0, 0
@@ -1517,20 +1588,29 @@ settings._nearestWashTarget = function()
 					end
 					ratio = (alphaSum / #rec.discs) / rec._dirtBase
 				end
-				if dirty > 0 and ratio > 0.05 then
+				if dirty > 0 then
 					local c = rec.center + rec.right * (sumDu / dirty)
 						+ rec.upv * (sumDv / dirty)
-					table.insert(scan.list, { x = c.X, y = c.Y, z = c.Z }) -- UI13: y kept
+					-- UI16: <=5%-dirty surfaces were dropped outright,
+					-- so with no server zone pos the trail vanished
+					-- for exactly the last-% hunt it exists for.
+					-- They are the tail tier, used only when nothing
+					-- dirtier remains (mirrors the zone-pos pick).
+					table.insert(ratio > 0.05 and scan.list or scan.tail,
+						{ x = c.X, y = c.Y, z = c.Z }) -- UI13: y kept
 				end
 			end
 		end
 	end
-	for _, t in ipairs(scan.list) do
-		-- UI13: 3D like the zone pick (XZ-only let a roof surface
-		-- overhead outrank reachable ground dirt in the fallback)
-		local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
-			+ (t.y and (t.y - py) ^ 2 or 0)
-		if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
+	for _, tier in ipairs({ scan.list, scan.tail or {} }) do
+		for _, t in ipairs(tier) do
+			-- UI13: 3D like the zone pick (XZ-only let a roof surface
+			-- overhead outrank reachable ground dirt in the fallback)
+			local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
+				+ (t.y and (t.y - py) ^ 2 or 0)
+			if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
+		end
+		if best then break end -- UI16: tail only when nothing dirtier
 	end
 	return best
 end
@@ -2290,124 +2370,4 @@ do
 
 			-- Grip anchor: grip segment, else just behind the
 			-- trigger low on the body, else rear-quarter bottom.
-			local anchorF = fLo + len * 0.26
-			if triggerC then
-				anchorF = clamp(triggerC:Dot(forward) - len * 0.10,
-					fLo + len * 0.12, fLo + len * 0.45)
-			end
-			local anchor = right * ((rLo + rHi) / 2)
-				+ up * (uLo + height * 0.16) + forward * anchorF
-			if gripC then anchor = gripC end
-
-			local function toLocal(point)
-				local d = point - anchor
-				return Vector3.new(d:Dot(right), d:Dot(up),
-					-d:Dot(forward)) * scale
-			end
-			-- Nozzle tip: attachment, else nozzle segment front face,
-			-- else model front tip at bbox centre height.
-			local tipPoint = tipAttPos
-			if not tipPoint and nozzleC then
-				local nfHi = -math.huge
-				for _, p in ipairs(parts) do
-					if segmentOf(p, clone) == "nozzle" then
-						local s = p.Size / 2
-						for _, sx in ipairs({ -1, 1 }) do
-							for _, sy in ipairs({ -1, 1 }) do
-								for _, sz in ipairs({ -1, 1 }) do
-									local c = p.CFrame:PointToWorldSpace(
-										Vector3.new(sx * s.X, sy * s.Y, sz * s.Z))
-									nfHi = math.max(nfHi, c:Dot(forward))
-								end
-							end
-						end
-					end
-				end
-				tipPoint = nozzleC + forward * (nfHi - nozzleC:Dot(forward))
-			end
-			if not tipPoint then
-				tipPoint = right * ((rLo + rHi) / 2)
-					+ up * ((uLo + uHi) / 2) + forward * fHi
-			end
-			G.tipLocal = toLocal(tipPoint)
-			-- Hose inlet: hose/connector segment, else low rear face.
-			local inletPoint = hoseC or (right * ((rLo + rHi) / 2)
-				+ up * (uLo + height * 0.22) + forward * fLo)
-			G.inletLocal = toLocal(inletPoint)
-			-- Barrel axis ~1.15 above the hand like the part-built gun.
-			G.liftY = clamp(1.15 - G.tipLocal.Y, -0.35, 0.65)
-			G.segments = {}
-			for seg in pairs(segCount) do G.segments[seg] = segCount[seg] end
-			G.scale = scale
-
-			-- Weld every part to the Handle in gun-local space
-			-- (forward = -Z, up = +Y, anchor/grip at origin).
-			local basis = CFrame.fromMatrix(anchor, right, up, -forward)
-			local basisInv = basis:Inverse()
-			clone.Parent = tool
-			G.clone, G.parts = clone, {}
-			for _, p in ipairs(parts) do
-				local localCF = basisInv * p.CFrame
-				local scaledCF = CFrame.new(localCF.Position * scale)
-					* localCF.Rotation
-				p.Size = p.Size * scale
-				p.Anchored = false
-				p.CanCollide = false
-				p.CanQuery = false
-				p.CanTouch = false
-				pcall(function() p.Massless = true end)
-				local weld = Instance.new("Weld")
-				weld.Name = "HeroGunWeld"
-				weld.Part0 = handle
-				weld.Part1 = p
-				weld.C0 = scaledCF
-				weld.C1 = CFrame.new()
-				weld.Parent = p
-				local rec = { part = p, weld = weld, localCF = scaledCF,
-					seg = segmentOf(p, clone), transp = p.Transparency }
-				-- Animation pivots in gun-local space.
-				if rec.seg == "trigger" and triggerC then
-					rec.pivot = toLocal(triggerC + up * (height * 0.18))
-				elseif rec.seg == "nozzle" and nozzleC then
-					rec.pivot = toLocal(nozzleC)
-				end
-				table.insert(G.parts, rec)
-			end
-			-- Nozzle-upgrade tip cap: shape + colour per nozzle
-			-- (fan wedge / jet cone / turbo ball / surface disc),
-			-- foam-white while the foam cannon is on. The generated
-			-- nozzle segment itself keeps its texture/colours.
-			local cap = Instance.new("Part")
-			cap.Name = "HeroNozzleCap"
-			cap.Anchored = false
-			cap.CanCollide = false
-			cap.CanQuery = false
-			cap.CanTouch = false
-			pcall(function() cap.Massless = true end)
-			cap.Material = Enum.Material.Metal
-			cap.Parent = clone
-			local capWeld = Instance.new("Weld")
-			capWeld.Name = "HeroGunWeld"
-			capWeld.Part0 = handle
-			capWeld.Part1 = cap
-			capWeld.C1 = CFrame.new()
-			capWeld.Parent = cap
-			G.cap, G.capWeld, G.capKey = cap, capWeld, nil
-			-- Mirror attachments for inspection/other systems.
-			for _, spec in ipairs({ { "HeroNozzleTip", G.tipLocal },
-				{ "HeroHoseInlet", G.inletLocal } }) do
-				local att = Instance.new("Attachment")
-				att.Name = spec[1]
-				att.Position = spec[2]
-				att.Parent = handle
-				G.attachments = G.attachments or {}
-				table.insert(G.attachments, att)
-				if spec[1] == "HeroNozzleTip" then G.tipAtt = att
-				else G.inletAtt = att end
-			end
-			hidePartBuilt()
-		end)
-		if not ok then
-			teardown()
-			G.failedSource = source
-			G.build
+			loc

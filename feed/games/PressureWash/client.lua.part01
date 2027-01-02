@@ -1,4 +1,57 @@
-r3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
+on(input)
+			local t = input.UserInputType
+			if t == Enum.UserInputType.Touch
+				or t == Enum.UserInputType.MouseButton1 then
+				V6.driveTouchCount[flag] = (V6.driveTouchCount[flag] or 0) + 1
+				V6.driveTouch[flag] = true
+				b.BackgroundTransparency = 0.35
+			end
+		end)
+		connect(b, "InputEnded", function(input)
+			local t = input.UserInputType
+			if t == Enum.UserInputType.Touch
+				or t == Enum.UserInputType.MouseButton1 then
+				V6.driveTouchCount[flag] = math.max(0, (V6.driveTouchCount[flag] or 0) - 1)
+				V6.driveTouch[flag] = V6.driveTouchCount[flag] > 0
+				if not V6.driveTouch[flag] then b.BackgroundTransparency = 0.08 end
+			end
+		end)
+		return b
+	end
+	-- steer: bottom-left thumb; gas/brake-rev: bottom-right thumb
+	-- (gas sits in the SPRAY button's spot, hidden while driving)
+	V6.driveLeftBtn = pedal("DriveLeftBtn", "<", UDim2.fromOffset(88, 88),
+		UDim2.new(0, 14, 1, -330), COL.panelLight, "left")
+	V6.driveRightBtn = pedal("DriveRightBtn", ">", UDim2.fromOffset(88, 88),
+		UDim2.new(0, 112, 1, -330), COL.panelLight, "right")
+	V6.driveGasBtn = pedal("DriveGasBtn", "GAS", UDim2.fromOffset(132, 132),
+		UDim2.new(1, -156, 1, -170), Color3.fromRGB(20, 130, 70), "gas")
+	V6.driveBrakeBtn = pedal("DriveBrakeBtn", "BRAKE\n/ REV",
+		UDim2.fromOffset(132, 104), UDim2.new(1, -156, 1, -288),
+		Color3.fromRGB(150, 60, 40), "brakeRev")
+	end -- if false: drive HUD never built
+end
+
+----------------------------------------------------------------------
+-- Panels: jobs, shop, settings (one open at a time)
+----------------------------------------------------------------------
+
+local function makePanel(title, width, height)
+	local p = panelFrame(root, UDim2.fromOffset(width, height),
+		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	p.Active = true -- CREW-PW-UI10: inactive frame let clicks fall through to HUD buttons behind the modal
+	-- CREW-PW-UI8: updateScale clamps modal tops below the topbar
+	-- (centred panels on short screens slid under it, close X buried).
+	state._modalPanels = state._modalPanels or {}
+	table.insert(state._modalPanels, p)
+	p.Visible = false
+	p.ZIndex = 10
+	-- CrewA UI detail: per-panel accent droplets derived from the
+	-- panel's own title (no shared template; neighbors differ).
+	do
+		local seed = 0
+		for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
+		local cols = { Color3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
 			Color3.fromRGB(226, 52, 44), Color3.fromRGB(64, 180, 90),
 			Color3.fromRGB(150, 90, 220), Color3.fromRGB(240, 140, 40) }
 		for i = 0, 4 do
@@ -11,7 +64,21 @@ r3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
 			corner(d, 99)
 		end
 	end
-	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 24, COL.text)
+	-- UI16 header band, colour by panel (SHOP orange / TAKE A JOB
+	-- green / SETTINGS indigo / TROPHY gold) so opening a panel
+	-- visibly matches its button.
+	do
+		local bandCol = title == "SHOP" and Color3.fromRGB(214, 110, 24)
+			or title == "TAKE A JOB" and Color3.fromRGB(14, 130, 84)
+			or title == "SETTINGS" and Color3.fromRGB(64, 74, 178)
+			or Color3.fromRGB(150, 110, 28)
+		local band = make("Frame", { Name = "PanelHeaderBand",
+			Size = UDim2.fromOffset(width - 8, 46), Position = UDim2.fromOffset(4, 4),
+			BackgroundColor3 = bandCol, BorderSizePixel = 0, ZIndex = 10 }, p)
+		corner(band, 16)
+	end
+	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 26, COL.text)
+	t.Font = Enum.Font.FredokaOne -- UI16
 	t.ZIndex = 11
 	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
 	close.ZIndex = 11
@@ -43,7 +110,7 @@ local shopHint = label(shopPanel, "STEP 1: Connecting... -- waiting for the shop
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
-local settingsHint = label(settingsPanel, "Saved to your account.",
+local settingsHint = label(settingsPanel, "Saved to your account. TROPHIES row below opens the Trophy Hall.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 
 local openPanel = nil
@@ -262,7 +329,6 @@ local function bindRemotes(folder)
 		if type(incoming) ~= "table" then return end
 		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
-		local prevHoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 		local hadJob = state.job ~= nil
 		local prevLocation = state.location
 
@@ -358,15 +424,8 @@ local function bindRemotes(folder)
 			state.job = nil
 		end
 
-		-- CREW-PW-CLIENT: hose bought -> gold reach ring grows from
-		-- the old radius to the new one (see _updateHoseRing). The
-		-- pulse clock defers while SHOP is open, so closing the
-		-- panel is when you actually see the ring expand.
-		local newHoseTier = tonumber(state.tiers and state.tiers.hose) or 0
-		if gotFirstState and newHoseTier > prevHoseTier then
-			state._hosePulseUntil = os.clock() + 5
-			state._hoseRingGrowFrom = ({ [0] = 28, 38, 50, 65 })[prevHoseTier] or 28
-		end
+		-- Jan 2: hose-buy ring-grow show removed with the ring;
+		-- the shop row + toast state the new reach in studs.
 		if not gotFirstState then
 			gotFirstState = true
 			displayedCoins = state.coins or 0
@@ -722,6 +781,16 @@ function showToast(msg, urgent)
 	-- WORKERS panel that raised it and drained stale on close --
 	-- UI12 fixed the client-raised confirms, not these. While
 	-- WorkerE is open they are urgent, like FIRE.
+	-- Jan 2 cross-fix: server's on-site buy refusal ("Finish or
+	-- RETURN TO HUB to buy -- ...") must surface NOW over the open
+	-- SHOP panel, not queue behind a showing toast. Generic toasts
+	-- already render above main panels (ToastLayer Z60) and only
+	-- achievements defer behind openPanel, so urgent (queue-jump +
+	-- preempt) is the missing piece. Both server wordings covered.
+	if not urgent and (string.find(msg, "RETURN TO HUB to buy", 1, true)
+		or string.find(msg, "Shop is back at the hub", 1, true)) then
+		urgent = true
+	end
 	if not urgent and state._workerEOpen then
 		for _, pat in ipairs({ " hired! Net ", " let go", " assigned to ",
 			" is already on ", " already works for you%.",
@@ -789,6 +858,17 @@ function showToast(msg, urgent)
 		if pre and os.clock() - (settings._toast.showingAt or 0)
 			< (settings._toast.showingHold or 3) * 0.6 then
 			table.insert(settings._toast.queue, 1, pre)
+			-- UI16: requeue could push pending to 4, past the cap
+			-- every other path enforces; trim newest non-urgent.
+			if #settings._toast.queue > 3 then
+				for i = #settings._toast.queue, 1, -1 do
+					local q = settings._toast.queue[i]
+					if not (type(q) == "table" and q.urgent) then
+						table.remove(settings._toast.queue, i)
+						break
+					end
+				end
+			end
 		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
@@ -884,7 +964,7 @@ local tutorialDone = false
 local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
-	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
+	"2. Hold mouse (or SPRAY) and aim the reticle at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. Wall spigots are always ON (green wheel) -- just stand beside one. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
@@ -899,6 +979,9 @@ local function refreshTutorial()
 	end
 	if tutorialDone or tutorialStep > #TUTORIAL then
 		tutPanel.Visible = false
+		state._tutLine, state._tutActive = nil, false
+		tutNext.Visible, tutClose.Visible = false, false
+		if state._syncObjectiveSub then state._syncObjectiveSub() end
 		if state._stackLayout then state._stackLayout() end
 		return
 	end
@@ -927,12 +1010,15 @@ local function refreshTutorial()
 	if tutorialStep == 6 and tutorialJobFinished then
 		tutorialDone = true
 		tutPanel.Visible = false
+		state._tutLine, state._tutActive = nil, false
+		tutNext.Visible, tutClose.Visible = false, false
+		if state._syncObjectiveSub then state._syncObjectiveSub() end
 		if state._stackLayout then state._stackLayout() end
 		showToast("Nice work -- back at the hub, tap TAKE A JOB for another.")
 		return
 	end
 	if tutorialStep ~= tutFrom then settings._tutStepAt = os.clock() end
-	tutPanel.Visible = true
+	tutPanel.Visible = false -- UI16 STEP line is in the objective card
 	tutTitle.Text = "TUTORIAL  STEP " .. tutorialStep .. "/" .. #TUTORIAL .. "  " .. string.rep("●", tutorialStep) .. string.rep("○", #TUTORIAL - tutorialStep)
 	local tutBody = TUTORIAL[tutorialStep] or ""
 	-- CREW-PW-CLIENT: step 1 is the canonical first step, advancing
@@ -942,10 +1028,10 @@ local function refreshTutorial()
 	if tutorialStep == 1 then
 		local fs = state._firstStep and state._firstStep() or nil
 		if fs and fs.phase == "buy" then
-			tutBody = "1. " .. fs.line .. "\nYou start at the hub with 250 coins; the hose buys right where you stand; close SHOP and watch your gold reach ring grow 28 -> 38 studs. QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site."
+			tutBody = "1. " .. fs.line .. "\nYou start at the hub with 250 coins; the hose buys right where you stand; your spray reach grows 28 -> 38 studs. QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site."
 		elseif fs and fs.phase == "job"
 				and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
-			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs. Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
 		elseif fs and fs.phase == "connecting" then
 			tutBody = "1. " .. fs.line .. "\nWaiting for the server to send your coins and the shop prices."
 		elseif fs then
@@ -972,10 +1058,24 @@ local function refreshTutorial()
 	tutText.Size = UDim2.fromOffset(tutW - 24, tutTextH)
 	tutPanel.Size = UDim2.fromOffset(tutW, tutH)
 	tutTitle.Size = UDim2.fromOffset(tutW - 96, 22)
-	tutNext.Position = UDim2.fromOffset(tutW - 96, tutH - 40)
-	tutClose.Position = UDim2.fromOffset(tutW - 52, 2)
+	tutNext.Position = UDim2.fromOffset(312, 68) -- UI16 objective card
+	tutClose.Position = UDim2.fromOffset(380, 68) -- UI16 objective card
 	if state._stackLayout then state._stackLayout() end
 	tutNext.Text = tutorialStep >= #TUTORIAL and "Got it" or "Next"
+	-- UI16 short STEP line for the objective subline (full text
+	-- stays in tutText for anyone re-enabling the card).
+	local SHORT = {
+		"Tutorial 1/6 · buys where you stand",
+		"Tutorial 2/6 · hold SPRAY on dirt",
+		"Tutorial 3/6 · hold E · refill at truck",
+		"Tutorial 4/6 · tank refills by truck",
+		"Tutorial 5/6 · hub return saves progress",
+		"Tutorial 6/6 · BONUS = extra pay",
+	}
+	state._tutLine = SHORT[tutorialStep]
+	state._tutActive = true
+	tutNext.Visible, tutClose.Visible = true, true
+	if state._syncObjectiveSub then state._syncObjectiveSub() end
 end
 
 connect(tutNext, "MouseButton1Click", function()
@@ -987,6 +1087,9 @@ end)
 connect(tutClose, "MouseButton1Click", function()
 	tutorialDone = true
 	tutPanel.Visible = false
+	state._tutLine, state._tutActive = nil, false
+	tutNext.Visible, tutClose.Visible = false, false
+	if state._syncObjectiveSub then state._syncObjectiveSub() end
 	if state._stackLayout then state._stackLayout() end
 	settings.hints = false -- WAVE3: dismiss persists (re-enable in SET)
 	if settings.R3.pushSettings then settings.R3.pushSettings() end
@@ -1235,7 +1338,14 @@ function refreshHUD()
 	do
 		local best, bestName = nil, nil
 		for _, item in ipairs(SHOP_ITEMS) do
-			if item.id ~= "fund" then
+			-- UI16: owned/maxed items can still carry a price in the
+			-- payload; NEXT pointed at gear already in hand forever.
+			local doneItem = (item.ownedKey and state.owned
+					and state.owned[item.ownedKey] == true)
+				or (item.tierKey and (tonumber(state.tiers
+					and state.tiers[item.tierKey]) or 0)
+					>= (item.maxTier or MAX_TIER))
+			if item.id ~= "fund" and not doneItem then
 				local p = priceOf(item.id)
 				if p and (not best or p < best) then best, bestName = p, item.name end
 			end
@@ -1330,6 +1440,7 @@ function refreshHUD()
 
 	-- Job card + objective
 	local job = state.job
+	jobCard.Visible = job ~= nil or atSite() -- UI16 no empty card at hub spawn
 	local equipped = wandEquipped()
 	local zones = refreshJobCardExtras(job)
 	if job then
@@ -1501,13 +1612,13 @@ function refreshHUD()
 		-- Objective card: landscape topY+76 (compact 76 / full 128),
 		-- portrait topY+218; job card sits 12-16 below it.
 		local ty = state._topY or 64
-		local minTop = state._portrait and (ty + (job and 306 or 358))
-			or (ty + (job and 168 or 220))
+		local minTop = state._portrait and (ty + 196) -- UI16 below objective card
+			or (ty + 100) -- UI16 below top row (no WE objective card)
 		local top = math.max(minTop, designH / 2 - 240)
 		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
 		-- minTop -- on short screens the card rises those last units
 		-- instead of pushing FINISH/Return off the bottom edge.
-		local riseFloor = state._portrait and minTop or (ty + 158)
+		local riseFloor = state._portrait and minTop or (ty + 92) -- UI16
 		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
 		-- Wand slot state (equipped green / backpack grey / absent dim)
@@ -1528,8 +1639,8 @@ function refreshHUD()
 	if state._coopUI then state._coopUI.refresh() end
 	state._prestigeBtn.Visible = type(state.prestige) == "table"
 		and state.prestige.enabled == true and not state.job
-	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(70, 62, 48)
-		or Color3.fromRGB(140, 90, 20)
+	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(96, 84, 70)
+		or Color3.fromRGB(232, 132, 24) -- UI16
 	shopBtn.TextColor3 = atSite() and COL.muted or COL.text
 
 	-- Lagging zone, for the late-job objective ("where's the rest?").
@@ -1566,6 +1677,14 @@ function refreshHUD()
 		local cheapest, cheapestName = nil, nil
 		for _, item in ipairs(SHOP_ITEMS) do
 			local p = priceOf(item.id)
+			-- UI16: same owned/maxed skip as NEXT (above)
+			if (item.ownedKey and state.owned
+					and state.owned[item.ownedKey] == true)
+				or (item.tierKey and (tonumber(state.tiers
+					and state.tiers[item.tierKey]) or 0)
+					>= (item.maxTier or MAX_TIER)) then
+				p = nil
+			end
 			-- WAVE3: Crew Fund is the endgame sink, not an upgrade --
 			-- only point at it once real gear is maxed (cheapest nil).
 			if p and item.id ~= "fund" and (not cheapest or p < cheapest) then
@@ -1616,7 +1735,12 @@ function refreshHUD()
 			b.TextColor3 = COL.text
 			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
 		elseif owned then
-			b.BackgroundColor3 = COL.panelLight
+			-- UI16 each nozzle its own colour (fan sky/jet blue/
+			-- turbo orange/surface teal), selected = bright blue
+			b.BackgroundColor3 = def.id == "fan" and Color3.fromRGB(38, 132, 190)
+				or def.id == "jet" and Color3.fromRGB(52, 84, 210)
+				or def.id == "turbo" and Color3.fromRGB(214, 110, 28)
+				or Color3.fromRGB(18, 150, 138)
 			b.TextColor3 = COL.text
 			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
 		else
@@ -1631,6 +1755,7 @@ function refreshHUD()
 	foamBtn.TextColor3 = state.foamOn and COL.dark or COL.text
 
 	maybeCompletionBanner()
+	if state._syncObjectiveSub then state._syncObjectiveSub() end -- UI16
 	refreshTutorial()
 end
 
@@ -1655,7 +1780,7 @@ function rebuildJobs()
 		-- pct only feeds the row at the hub (saved %); on site it
 		-- rebuilt every row each % the crew cleaned, eating clicks
 		state.job and atHub()
-			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10)) or "-", -- UI10 exact tenth
+			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10 + 0.5)) or "-", -- UI16: sig bucket rounds like the %.1f display (floor left 80.0 up at 80.09)
 		tostring(state.tiers and state.tiers.hose), -- hint follows first-step phase
 		-- UI12: BIG header capacity line/pips read bigSites
 		state.bigSites and (tostring(state.bigSites.active) .. "/"
@@ -1711,10 +1836,10 @@ function rebuildJobs()
 	local sections = {
 		{ tier = "quick", title = "QUICK JOBS  (5-8 min)",
 			sub = "short jobs, your own site",
-			bg = Color3.fromRGB(10, 62, 72), accent = COL.teal, jobs = {} },
+			bg = Color3.fromRGB(12, 96, 86), accent = COL.teal, jobs = {} },
 		{ tier = "big", title = "BIG PROJECTS  (35-40 min)",
 			sub = "whole properties, big payouts",
-			bg = Color3.fromRGB(52, 62, 16), accent = COL.gold, jobs = {} },
+			bg = Color3.fromRGB(104, 78, 18), accent = COL.gold, jobs = {} },
 	}
 	for _, j in ipairs(state.jobs) do
 		local bucket = tierOf(j) == "quick" and sections[1].jobs or sections[2].jobs
@@ -1874,9 +1999,17 @@ function rebuildJobs()
 				take.ZIndex = 12
 				local jobId = job.id
 				connect(take, "MouseButton1Click", function()
+					-- UI16: double-tap fired TakeJob twice (two site
+					-- builds / two 9s fail timers); BUY/FINISH/LEAVE
+					-- all had guards, this row did not.
+					if not locked and not taken and not cooling
+						and os.clock() - (settings._takeAt or -9) < 2 then
+						return
+					end
 					if locked then
 						showToast("Reach level " .. tostring(job.level or "?") .. " to take that job.")
 					elseif active and not pausedHere then
+						settings._takeAt = os.clock()
 						-- server sends us back to the site (never stranded)
 						showToast("Sending you back to your site...")
 						fire("TakeJob", jobId)
@@ -1886,142 +2019,11 @@ function rebuildJobs()
 					elseif cooling then
 						showToast("That property is resetting -- ready soon.")
 					else
+						settings._takeAt = os.clock()
 						showToast("Building your site...")
 						fire("TakeJob", jobId)
 						closePanels()
 						settings._takeSawSite = false
 						task.delay(9, function()
 							-- CREW-B: a paused OTHER job used to mask
-							-- a failed take (state.job non-nil).
-							-- CREW-PW-CLIENT: arriving then leaving
-							-- inside 9s also read as "didn't load".
-							if not settings._takeSawSite and not (state and state.job
-								and tostring(state.job.id) == tostring(jobId)
-								and atSite()) then
-								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
-							end
-						end)
-					end
-				end)
-			end
-		end
-	end
-	pcall(function() jobsList.CanvasPosition = keepScroll end)
-	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
-end
-
-function rebuildShop()
-	-- Server buys only within ShopBuyRadius (90) of ShopPos; mirror
-	-- that here so a BUY button on a job site never looks live then gets
-	-- rejected. nearShop is in the signature: the 5s state broadcast
-	-- (or reopening SHOP) refreshes the buttons once you walk in.
-	local nearShop = false
-	do
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		if root and type(state.shopPos) == "table"
-			and tonumber(state.shopPos.x) and tonumber(state.shopPos.z) then
-			local dx = root.Position.X - state.shopPos.x
-			local dz = root.Position.Z - state.shopPos.z
-			local dy = root.Position.Y - 4 -- server ShopPos.Y
-			nearShop = (dx * dx + dy * dy + dz * dz) <= 90 * 90
-		elseif not state.shopPos then
-			nearShop = not atSite() -- old state: never lock the till
-		end
-	end
-	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
-		tostring(state.jobsDone), state.job and tostring(state.job.id) or "-", -- UI12: STEP 1 hint phase
-		tostring(state.hoseRange), -- UI10: hose row reach text
-		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
-	for _, item in ipairs(SHOP_ITEMS) do
-		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
-			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
-			.. ":" .. tostring(item.tierKey and state.tiers[item.tierKey]))
-	end
-	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
-	if sig == shopSignature then return end
-	shopSignature = sig
-	local keepScroll = shopList.CanvasPosition -- coin ticks rebuilt + unscrolled
-	clearList(shopList)
-	if not gotFirstState then
-		local l = label(shopList, "Waiting for server... (asking again automatically)",
-			UDim2.fromOffset(540, 44), nil, 16, COL.muted)
-		l.LayoutOrder = 1
-		return
-	end
-	-- Hub-only shop: on site the panel is a catalogue, not a till.
-	-- CREW2: the first-buy line used to show forever, even after the
-	-- hose was bought/maxed. Only say it while it's actually true.
-	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
-	local fsShop = state._firstStep and state._firstStep() or nil
-	-- UI11: earn-it (phase job, hose unbought) and buy-but-far-from-shop
-	-- fell through to generic shop copy, so SHOP contradicted the
-	-- STEP 1 line on the pill/NEXT/tutorial. Canonical line first,
-	-- location detail after, in every phase.
-	shopHint.Text = atSite()
-		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or (fsShop
-			and (fsShop.line:gsub("\n", " -- ") .. ". "
-				.. (fsShop.phase == "buy" and nearShop
-					and "BUY works right where you spawn; watch the gold reach ring grow."
-					or fsShop.phase == "buy"
-					and "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy."
-					or fsShop.phase == "job" and hoseTier >= 1
-					and ("Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
-					or fsShop.phase == "job"
-					and "Pick a QUICK job in TAKE A JOB to earn it."
-					or ""))
-			or (nearShop
-				and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
-	shopHint.TextColor3 = atSite() and COL.red or COL.amber
-
-	for i, item in ipairs(SHOP_ITEMS) do
-		local price = priceOf(item.id)
-		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
-		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
-		local pricesIn = type(state.prices) == "table"
-		local maxed = item.kind == "tier" and pricesIn
-			and (tier or 0) >= (item.maxTier or MAX_TIER) -- CREW-PW-UI8: was price==nil (fallback state read MAXED)
-		local afford = price == nil or (state.coins or 0) >= price
-		local shopHere = nearShop and not atSite()
-
-		local row = panelFrame(shopList, UDim2.fromOffset(564, 84), nil)
-		row.LayoutOrder = i
-		row.BackgroundColor3 = owned and Color3.fromRGB(20, 60, 55) or COL.panelLight
-
-		local titleText = item.name
-		if item.kind == "fund" then
-			titleText = titleText .. "   (level " .. (tonumber(state.fundLevel) or 0) .. ")"
-		end
-		if item.kind == "tier" then
-			local pips = ""
-			for t = 1, (item.maxTier or MAX_TIER) do
-				pips = pips .. (t <= tier and "●" or "○")
-			end
-			titleText = titleText .. "   " .. pips .. "  (tier " .. tier
-				.. (maxed and ", MAX" or " -> " .. (tier + 1)) .. ")"
-		end
-		local title = label(row, titleText, UDim2.fromOffset(390, 28), UDim2.fromOffset(14, 4), 18, COL.text)
-		title.ZIndex = 12
-		-- CREW-PW-CLIENT: hose row names the actual reach change
-		-- (was "FIRST BUY ... from the hydrant" forever, even at
-		-- tier 2; reach is measured from you, ring shows it)
-		local effectText = item.effect
-		if item.id == "hose" then
-			local ranges = { [0] = 28, 38, 50, 65 }
-			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
-			local nxt = ranges[(tier or 0) + 1]
-			effectText = nxt and ((tier or 0) == 0
-				and ((fsShop and fsShop.phase == "buy" and "STEP 1 first buy: " or "First buy: ")
-					.. "spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
-				or ("Spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match."))
-				or ("Max reach: " .. cur .. " studs (gold ring).")
-		end
-		local sub = label(row, effectText, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
-		sub.TextYAlignment = Enum.TextYAlignment.Top
-		sub.ZIndex = 12
-
-		local buyText, buyColor
-		if owned then
-	
+				
