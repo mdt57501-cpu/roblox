@@ -5216,7 +5216,7 @@ local function pizzaAction(player, action, data)
 		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.78)
 		st.prep.saucePoints = quantizePoints(data.points)
 		st.prep.sauceCov = cov; st.prep.grades.sauce = grade; st.prep.stage = "cheese"
-		toast(player, string.format("Sauce %d%% coverage (grade %d). Scatter the cheese.", math.floor(cov * 100), math.floor(grade)))
+		toast(player, string.format("Sauce %.1f%% coverage (grade %d). Scatter the cheese.", cov * 100, math.floor(grade)))
 	elseif action == "cheese" and st.prep and st.prep.stage == "cheese" then
 		if type(data.points) ~= "table" or #data.points < 10 then
 			toast(player, "Drag to scatter the cheese first - cover ~72%, even."); return
@@ -5225,7 +5225,7 @@ local function pizzaAction(player, action, data)
 		local cov, spill, even, grade = coverageGrade(data.points or {}, radius, 0.72)
 		st.prep.cheesePoints = quantizePoints(data.points)
 		st.prep.cheeseCov = cov; st.prep.grades.cheese = grade; st.prep.stage = "toppings"
-		toast(player, string.format("Cheese %d%% coverage (grade %d). Place toppings per ticket.", math.floor(cov * 100), math.floor(grade)))
+		toast(player, string.format("Cheese %.1f%% coverage (grade %d). Place toppings per ticket.", cov * 100, math.floor(grade)))
 	elseif action == "topping" and st.prep and st.prep.stage == "toppings" then
 		local t = tostring(data.type or "")
 		local u, v = clamp(tonumber(data.u) or 0, -1, 1), clamp(tonumber(data.v) or 0, -1, 1)

@@ -1,4 +1,9 @@
-xt = row.mini or (row.role or "")
+t.name.Text = row.name
+				slot.sub.Text = row.sub
+				local st = ""
+				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
+				slot.stars.Text = st
+				slot.mini.Text = row.mini or (row.role or "")
 				slot.act.Text = fireArmedFor(row) and "SURE?" or row.action
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
@@ -177,7 +182,7 @@ xt = row.mini or (row.role or "")
 				"Starter coins -- then TAKE A JOB, START HERE quick job", 0.08
 		end
 		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+			trackedName and ("Tracking: " .. trackedName .. " — TAKE A JOB to start") or CFG.objSub, 0.08
 	end
 
 	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing

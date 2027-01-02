@@ -3618,7 +3618,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		local role = (isHired and w.role) or def.best
 		local coins = state and tonumber(state.coins) or 0
 		return { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,
-			workerId = def.id, wage = def.wage, cost = def.cost, role = role,
+			workerId = def.id, wage = def.wage, cost = def.cost, role = role, best = def.best,
 			sub = (isHired and ("HIRED  \u{2022}  " .. role .. "  \u{2022}  net +$" .. (def.netBest or 0) .. "/min best role")
 				or ("Candidate  \u{2022}  best: " .. def.best .. "  \u{2022}  hire $" .. fmtN(def.cost))),
 			mini = string.format("SPD %d  SKL %d  STA %d  wage $%d/min", def.speed, def.skill, def.stamina, def.wage),
@@ -3628,8 +3628,8 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = isHired and ("Earns net after wages every minute online. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
+			note = isHired and ("Earns net after wages per minute while you are on a job (hub = idle). Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages, only while you are on a job. Saved to your crew.") }
 	end
 	local function crewRows()
 		local rows = {}
@@ -3812,7 +3812,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
 			local ev = workerRemote()
 			if ev then ev:FireServer("assign", row.workerId, newRole) end
-			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
+			objSub.Text = row.name .. " \u{2192} " .. newRole .. (newRole == row.best and " (best role, +25%)" or (" (best is " .. tostring(row.best) .. ", +25%)"))
 			return
 		end
 		if row.worker then
@@ -3826,7 +3826,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			return
 		end
 		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		objSub.Text = "Tracking: " .. row.name .. " — tap TAKE A JOB to start it (arrows guide you on site)"
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -4061,7 +4061,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 				"Starter coins -- then TAKE A JOB, START HERE quick job", 0.08
 		end
 		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+			trackedName and ("Tracking: " .. trackedName .. " — TAKE A JOB to start") or CFG.objSub, 0.08
 	end
 
 	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing
