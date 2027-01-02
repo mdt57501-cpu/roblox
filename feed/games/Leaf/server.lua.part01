@@ -1,4 +1,15 @@
-ed / 1.7
+ = 0
+					if e.driver and toast
+						and os.clock() - e.blockedToastAt > 4 then
+						e.blockedToastAt = os.clock()
+						toast(e.driver, "Blocked -- reverse (S) and steer clear.")
+					end
+				end
+			end
+			local moved = (candPos - e.pos).Magnitude
+				* (e.speed >= 0 and 1 or -1)
+			e.pos, e.yaw = candPos, candYaw
+			e.spin += moved / 1.7
 		end
 		local accel = (e.speed - prevSpeed) / math.max(dt, 0.001)
 		local pitchT = math.clamp(-accel * 0.0009, -0.035, 0.035)
@@ -51,6 +62,7 @@ ed / 1.7
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: parked decoration only, drive input ignored
 		local e = R5.byPlayer[player]
 		if not e then return end
 		if action == "exit" then R5.exit(player, true, false) return end
@@ -120,7 +132,7 @@ ed / 1.7
 		local td = playerData[target]
 		if not td then return "not in this server" end
 		if td.job then return "on a job" end
-		if R5.byPlayer[target] then return "in the truck" end
+		if R5.byPlayer[target] then return "at the parked truck" end
 		if td.level < R5.jobLevel(job) then
 			return "needs Lv " .. R5.jobLevel(job)
 		end
@@ -453,7 +465,8 @@ end
 -- tank, free refill point. Driving is a flagged 50/50 in v6, so there
 -- is no seat/prompt/drive loop; DriveInput stays registered but unused.
 local truck = { pos = HUB_TRUCK_POS, driver = nil } -- hub truck, for StateUpdate
-local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OFF must be 0; pos is world
+local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Jan 1: parked decoration only; driveable arg ignored, visuals unconditional
+	driveable = false
 	local m = model(parent, "WorkTruck")
 	local yaw = math.rad(yawDeg or 90)
 	local blue = Color3.fromRGB(40, 110, 200)
@@ -468,11 +481,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
 	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
 	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))
+		{ name = "Windshield", transp = 0.08, refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0)) -- solid glossy, parked
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.18, refl = 0.45 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.18, refl = 0.45 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.08, refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.08, refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
@@ -651,13 +664,7 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
-	if driveable then
-		R5.register(m, pos, yaw, {
-			bounds = { -252, -202, 252, 202 },
-			seat = Vector3.new(-1.6, 4.95, 4.6),
-			anchor = Vector3.new(-4.6, 3.2, 5.2),
-			boxSize = Vector3.new(7.2, 6, 20), halfLen = 10.5, halfWid = 4 })
-	end
+	-- Jan 1: no R5.register call -- no seat/prompt/drive path; hopper/boom/suction visuals above always build.
 	return refill
 end
 
@@ -1731,6 +1738,4 @@ local function buildStorefront()
 	for y = 11.4, 14, 1.3 do -- brick courses on header only (not across glass/door)
 		box(s, cx, y, cz + 14.06, 44, 0.14, 0.1, Color3.fromRGB(214, 196, 172), Enum.Material.SmoothPlastic, 0, { query = false })
 	end
-	box(s, cx, 15.8, cz, 47, 1.2, 31, Color3.fromRGB(84, 78, 72), Enum.Material.Slate, 0, { name = "StoreRoof", collide = true, shadow = true })
-	box(s, cx, 13.4, cz + 14.4, 44, 2.6, 1.0, Color3.fromRGB(120, 44, 44), Enum.Material.SmoothPlastic, 0, { name = "StoreFascia", shadow = true })
-	sign(s, cx, 17.8, cz + 13.5, 36, 4.6, 180, "MAPLE MART", "groceries - coffee - open late", Color3.fro
+	box(s, cx, 15.8

@@ -1,4 +1,10 @@
-read as a perfect oval)
+ CFrame.new(cx, roofY + roofH / 2, cz + sgn * (d / 4 + 0.8))
+			* CFrame.Angles(0, sgn > 0 and math.pi or 0, 0)
+		P(m, Vector3.new(w + 4.5, roofH, d / 2 + 3.4), cf, roofC,
+			Enum.Material.Slate, { wedge = true, collide = true, name = "RoofSlope" })
+		-- snow blanket: base slab-blob + overlapping mounds on the slope
+		local slope = math.atan2(roofH, d / 2 + 3.4)
+		-- wave 4: segmented base (single slab read as a perfect oval)
 		for seg = -1, 1 do
 			local baseSlab = blob(m, cx + seg * (w / 3),
 				roofY + roofH * 0.52 + 0.35 + (seg == 0 and 0.18 or 0),
@@ -1318,7 +1324,7 @@ local function spawnDensity(hub)
 	-- parked plow truck west
 	local tr = model(g, "ParkedPlow")
 	box(tr, -44, 3.4, 70, 14, 4.4, 6.4, Color3.fromRGB(196, 84, 52), Enum.Material.Metal, 0, { name = "PlowBody", collide = true, shadow = true })
-	box(tr, -35.5, 4.8, 70, 5.4, 4.6, 6, Color3.fromRGB(170, 205, 225), Enum.Material.Glass, 0, { name = "PlowCab", shadow = true })
+	box(tr, -35.5, 4.8, 70, 5.4, 4.6, 6, Color3.fromRGB(40, 54, 70), Enum.Material.Glass, 0, { name = "PlowCab", shadow = true, refl = 0.55 }) -- solid glossy glass, parked
 	box(tr, -31.8, 1.9, 70, 1.2, 3.6, 11, Color3.fromRGB(240, 170, 44), Enum.Material.Metal, 0, { name = "PlowBlade", collide = true, shadow = true })
 	for _, wx in ipairs({ -48, -37 }) do for _, wz in ipairs({ 66.6, 73.4 }) do
 		P(tr, Vector3.new(1.1, 3, 3), CFrame.new(wx, 1.5, wz), Color3.fromRGB(36, 36, 40), Enum.Material.Rubber,
@@ -1770,13 +1776,4 @@ local function buildHub()
 	end
 	saltBin(shop, sx + 40, sz + 31, nil)
 	-- plow truck yard (parked prop): cab, bed, blade, salt load, beacon
-	local truck = model(hub, "PlowTruck")
-	local tx, tz, tyaw = 84, -58, -18
-	local tbase = CFrame.new(tx, 0, tz) * CFrame.Angles(0, math.rad(tyaw), 0)
-	local function TP(lx, ly, lz, sx2, sy2, sz2, color, material, opts)
-		opts = opts or {}
-		return P(truck, Vector3.new(sx2, sy2, sz2),
-			tbase * CFrame.new(lx, ly, lz), color, material, opts)
-	end
-	TP(0, 3.4, 2, 9.5, 4.6, 15, Color3.fromRGB(214, 130, 36),
-		Enum.Material.Metal, { collide = true, name = "TruckBed", 
+	local truck = model

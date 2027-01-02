@@ -68,7 +68,7 @@ local CONFIG = {
 	Coop = { Enabled = false, PaySplit = "equal", CrewCap = 2,
 		InviteExpiry = 60, InviteCooldown = 3, DeclineCooldown = 30 }, -- r5-r7, OFF default
 	-- Round 6 vehicle/progression defaults (queued in MORNING-DECISIONS):
-	Vehicle = { PassengerSeat = true, AutoReturn = true, AutoReturnSeconds = 90 },
+	Vehicle = { PassengerSeat = false, AutoReturn = false, AutoReturnSeconds = 90 }, -- Jan 1: parked decoration only
 	Prestige = { Enabled = true, RequiredJobs = 100, Max = 5, PayBonusPer = 0.02, CoinBonus = 2500 },
 	Seasonal = { Enabled = false, Event = "holiday_lights", PayMult = 1.10, DecorCap = 300 }, -- OFF default; decor <=300 hub parts
 	Contracts = { Enabled = true, DailyGoal = 2, DailyReward = 100, WeeklyGoal = 12, WeeklyReward = 600 },
@@ -504,7 +504,7 @@ local function addPrompt(anchor, actionText, objectText, handler, opts)
 				-- round 5: while driving only the vehicle prompt works
 				if R5 and R5.byPlayer[player]
 					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
-					if toast then toast(player, "Exit the plow truck first (hold E at the cab, or EXIT).") end
+					if toast then toast(player, "The plow is a parked display.") end
 					return
 				end
 				local ok = pcall(handler, player)
@@ -549,16 +549,16 @@ do
 	end
 	local function promptText(e)
 		if e.prompt then
-			e.prompt.ActionText = e.driver and "Exit truck" or "Drive truck"
+			e.prompt.ActionText = e.driver and "Parked display" or "Parked display"
 			e.prompt.ObjectText = e.driver
-				and ("Plow truck - " .. e.driver.Name .. " driving")
-				or "Plow truck - hold E"
+				and ("Plow truck - parked display")
+				or "Plow truck - parked display"
 		end
 		if e.passPrompt then
-			e.passPrompt.ActionText = e.passenger and "Exit truck" or "Ride in truck"
+			e.passPrompt.ActionText = e.passenger and "Parked display" or "Parked display"
 			e.passPrompt.ObjectText = e.passenger
-				and ("Passenger seat - " .. e.passenger.Name .. " riding")
-				or "Passenger seat - hold E"
+				and ("Parked display - decoration only")
+				or "Parked display - decoration only"
 		end
 	end
 	local function applyTransform(e)
@@ -637,6 +637,8 @@ do
 	function R5.register(model, pos, yaw, opts)
 		-- Bobby Jan 1: vehicles are decorative parked assets only.
 		-- Registration disabled: no seat/prompt/drive path can be created.
+		pcall(function() model:SetAttribute("DriveableVehicle", false) end)
+		pcall(function() model:SetAttribute("ParkedDecorVehicle", true) end)
 		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
@@ -675,8 +677,8 @@ do
 		table.insert(e.parts, { part = anchor,
 			localCF = CFrame.new(anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
 		e.anchor = anchor
-		e.prompt = addPrompt(anchor, "Drive truck",
-			"Plow truck - hold E",
+		e.prompt = addPrompt(anchor, "Parked display",
+			"Plow truck - parked display",
 			function(player) R5.toggle(player, e) end, { hold = 0.45 })
 		-- round 6 passenger seat: mirrored anchor/prompt (hold E)
 		if CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat then
@@ -689,16 +691,17 @@ do
 			table.insert(e.parts, { part = pAnchor,
 				localCF = CFrame.new(pLocal.X, pLocal.Y, pLocal.Z) })
 			e.passAnchor = pAnchor
-			e.passPrompt = addPrompt(pAnchor, "Ride in truck",
-				"Passenger seat - hold E",
+			e.passPrompt = addPrompt(pAnchor, "Parked display",
+				"Parked display - decoration only",
 				function(player) R5.togglePassenger(player, e) end, { hold = 0.45 })
 		end
-		pcall(function() model:SetAttribute("DriveableVehicle", true) end)
+		pcall(function() model:SetAttribute("DriveableVehicle", false) end)
 		table.insert(R5.list, e)
 		R5.hub = e
 		return e
 	end
 	function R5.enter(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if os.clock() - (e.enterAt or 0) < 0.35 then return false end -- spam
 		e.enterAt = os.clock()
@@ -723,7 +726,7 @@ do
 			return false
 		end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the cab to drive.") end
+			if toast then toast(player, "That truck is a parked display.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
@@ -751,7 +754,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, hold E or EXIT to get out.")
+			toast(player, "Parked display - decoration only.")
 		end
 		if broadcastState then broadcastState() end
 		return true
@@ -805,8 +808,9 @@ do
 		return true
 	end
 	function R5.enterPassenger(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if not (CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat) then
-			if toast then toast(player, "Passenger seat is disabled on this server.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 			return false
 		end
 		if e.dead or not e.model or not e.model.Parent then return false end
@@ -831,7 +835,7 @@ do
 		if not root or not hum or hum.Health <= 0 then return false end
 		if not (finite(root.Position.X) and finite(root.Position.Z)) then return false end
 		if (root.Position - e.pos).Magnitude > 22 then
-			if toast then toast(player, "Get closer to the cab to ride.") end
+			if toast then toast(player, "That truck is a parked display.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
@@ -855,7 +859,7 @@ do
 		end
 		promptText(e)
 		applyTransform(e)
-		if toast then toast(player, "Riding shotgun! EXIT (or hold E) to get out. The driver drives.") end
+		if toast then toast(player, "Parked display - decoration only.") end
 		if broadcastState then broadcastState() end
 		return true
 	end
@@ -908,16 +912,18 @@ do
 		return true
 	end
 	function R5.togglePassenger(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.passenger == player then R5.exitPassenger(player, true, false)
 		elseif e.driver == player then
-			if toast then toast(player, "You are driving -- EXIT from the driver seat.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 		elseif e.passenger then
 			if toast then toast(player, e.passenger.Name .. " is in the passenger seat.") end
 		else R5.enterPassenger(player, e) end
 	end
 	function R5.toggle(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.passenger == player then
-			if toast then toast(player, "You are the passenger -- EXIT, then take the driver seat.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 		elseif e.driver == player then R5.exit(player, true, false)
 		elseif e.driver then
 			if toast then toast(player, e.driver.Name .. " is driving that truck.") end
@@ -949,8 +955,8 @@ do
 	function R5.stateFor(player)
 		local e = R5.byPlayer[player] or R5.hub
 		if not e then return { x = 0, z = 0, driving = false, speed = 0 } end
-		return { x = e.pos.X, z = e.pos.Z, driving = e.driver == player,
-			riding = e.passenger == player,
+		return { x = e.pos.X, z = e.pos.Z, driving = false, -- Jan 1: parked decoration only
+			riding = false,
 			driverName = e.driver and e.driver.Name or nil,
 			passengerName = e.passenger and e.passenger.Name or nil,
 			autoReturn = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn == true,
@@ -1093,6 +1099,7 @@ do
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: parked decoration only, drive input ignored
 		local e = R5.byPlayer[player]
 		if not e then return end
 		if action == "exit" then R5.exit(player, true, false) return end
@@ -1162,7 +1169,7 @@ do
 		local td = playerData[target]
 		if not td then return "not in this server" end
 		if td.job then return "on a job" end
-		if R5.byPlayer[target] then return "in the truck" end
+		if R5.byPlayer[target] then return "at the parked truck" end
 		if td.level < R5.jobLevel(job) then
 			return "needs Lv " .. R5.jobLevel(job)
 		end
@@ -3424,7 +3431,7 @@ local function spawnDensity(hub)
 	-- parked plow truck west
 	local tr = model(g, "ParkedPlow")
 	box(tr, -44, 3.4, 70, 14, 4.4, 6.4, Color3.fromRGB(196, 84, 52), Enum.Material.Metal, 0, { name = "PlowBody", collide = true, shadow = true })
-	box(tr, -35.5, 4.8, 70, 5.4, 4.6, 6, Color3.fromRGB(170, 205, 225), Enum.Material.Glass, 0, { name = "PlowCab", shadow = true })
+	box(tr, -35.5, 4.8, 70, 5.4, 4.6, 6, Color3.fromRGB(40, 54, 70), Enum.Material.Glass, 0, { name = "PlowCab", shadow = true, refl = 0.55 }) -- solid glossy glass, parked
 	box(tr, -31.8, 1.9, 70, 1.2, 3.6, 11, Color3.fromRGB(240, 170, 44), Enum.Material.Metal, 0, { name = "PlowBlade", collide = true, shadow = true })
 	for _, wx in ipairs({ -48, -37 }) do for _, wz in ipairs({ 66.6, 73.4 }) do
 		P(tr, Vector3.new(1.1, 3, 3), CFrame.new(wx, 1.5, wz), Color3.fromRGB(36, 36, 40), Enum.Material.Rubber,
@@ -6355,7 +6362,7 @@ leaveJobFn = function(player)
 end
 local function takeJob(player, jobId, fromQueue)
 	if R5.byPlayer[player] then
-		toast(player, "Exit the plow truck first (hold E / EXIT), then take a job.")
+		toast(player, "The plow is a parked display.")
 		return
 	end
 	local d = playerData[player]
@@ -7903,8 +7910,8 @@ for i=1,5 do local mx=cx-3.4+i*1.5; P("DeepMug",Vector3.new(0.85,0.95,0.95),CFra
 local px,pz=50,84
 box("DeepPlowBody",px,3.4,pz,15,3.6,5.6,GOLD,Enum.Material.Metal)
 box("DeepPlowCab",px+5.2,6.6,pz,5.4,3.6,5.2,GOLD,Enum.Material.Metal)
-box("DeepPlowGlass",px+7.6,7.1,pz,0.35,2.2,4.4,C(140,220,255),Enum.Material.Glass)
-for _,s in ipairs({-1,1}) do box("DeepPlowSideGlass",px+5.2,7.1,pz+s*2.65,4.2,2,0.2,C(140,220,255),Enum.Material.Glass)
+box("DeepPlowGlass",px+7.6,7.1,pz,0.35,2.2,4.4,C(40,70,95),Enum.Material.Glass)
+for _,s in ipairs({-1,1}) do box("DeepPlowSideGlass",px+5.2,7.1,pz+s*2.65,4.2,2,0.2,C(40,70,95),Enum.Material.Glass)
   box("DeepPlowMirror",px+7.8,6.8,pz+s*3.4,0.25,1.2,0.7,DARK,Enum.Material.Metal) end
 P("DeepBeacon",Vector3.new(1.1,1.1,1.1),CFrame.new(px+5.2,9.1,pz),C(255,140,40),Enum.Material.Neon,"Ball")
 box("DeepHopper",px-3.6,6.3,pz,7.5,2.6,5,C(70,80,95),Enum.Material.Metal)

@@ -61,7 +61,7 @@ local CONFIG = {
 	Coop = { Enabled = false, PaySplit = "equal", CrewCap = 2,
 		InviteExpiry = 60, InviteCooldown = 3, DeclineCooldown = 30 }, -- r5-r7, OFF default
 	-- Round 6 vehicle/progression defaults (queued in MORNING-DECISIONS):
-	Vehicle = { PassengerSeat = true, AutoReturn = true, AutoReturnSeconds = 90 },
+	Vehicle = { PassengerSeat = false, AutoReturn = false, AutoReturnSeconds = 90 }, -- Jan 1: parked decoration only
 	Prestige = { Enabled = true, RequiredJobs = 100, Max = 5, PayBonusPer = 0.02, CoinBonus = 2500 },
 	Seasonal = { Enabled = false, Event = "autumn_festival", PayMult = 1.10, DecorCap = 300 }, -- OFF default; decor <=300 hub parts
 	Contracts = { Enabled = true, DailyGoal = 2, DailyReward = 50, WeeklyGoal = 12, WeeklyReward = 300 },
@@ -731,7 +731,7 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.1, refl = 0.55 })
 	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
@@ -1237,7 +1237,7 @@ local function addPrompt(anchor, actionText, objectText, handler, opts)
 			if root and (root.Position - anchor.Position).Magnitude <= 16 then
 				if R5 and R5.byPlayer[player]
 					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
-					if toast then toast(player, "Exit the vacuum truck first (hold E at the cab, or EXIT).") end
+					if toast then toast(player, "The vacuum truck is a parked display.") end
 					return
 				end
 				if owner and player ~= owner
@@ -1289,16 +1289,16 @@ do
 	end
 	local function promptText(e)
 		if e.prompt then
-			e.prompt.ActionText = e.driver and "Exit truck" or "Drive truck"
+			e.prompt.ActionText = e.driver and "Parked display" or "Parked display"
 			e.prompt.ObjectText = e.driver
-				and ("Leaf vacuum truck - " .. e.driver.Name .. " driving")
-				or "Leaf vacuum truck - hold E"
+				and ("Leaf vacuum truck - parked display")
+				or "Leaf vacuum truck - parked display"
 		end
 		if e.passPrompt then
-			e.passPrompt.ActionText = e.passenger and "Exit truck" or "Ride in truck"
+			e.passPrompt.ActionText = e.passenger and "Parked display" or "Parked display"
 			e.passPrompt.ObjectText = e.passenger
-				and ("Passenger seat - " .. e.passenger.Name .. " riding")
-				or "Passenger seat - hold E"
+				and ("Parked display - decoration only")
+				or "Parked display - decoration only"
 		end
 	end
 	local function applyTransform(e)
@@ -1377,6 +1377,8 @@ do
 	function R5.register(model, pos, yaw, opts)
 		-- Bobby Jan 1: vehicles are decorative parked assets only.
 		-- Registration disabled: no seat/prompt/drive path can be created.
+		pcall(function() model:SetAttribute("DriveableVehicle", false) end)
+		pcall(function() model:SetAttribute("ParkedDecorVehicle", true) end)
 		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
@@ -1415,8 +1417,8 @@ do
 		table.insert(e.parts, { part = anchor,
 			localCF = CFrame.new(anchorLocal.X, anchorLocal.Y, anchorLocal.Z) })
 		e.anchor = anchor
-		e.prompt = addPrompt(anchor, "Drive truck",
-			"Leaf vacuum truck - hold E",
+		e.prompt = addPrompt(anchor, "Parked display",
+			"Leaf vacuum truck - parked display",
 			function(player) R5.toggle(player, e) end, { hold = 0.45 })
 		-- round 6 passenger seat: mirrored anchor/prompt (hold E)
 		if CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat then
@@ -1429,16 +1431,17 @@ do
 			table.insert(e.parts, { part = pAnchor,
 				localCF = CFrame.new(pLocal.X, pLocal.Y, pLocal.Z) })
 			e.passAnchor = pAnchor
-			e.passPrompt = addPrompt(pAnchor, "Ride in truck",
-				"Passenger seat - hold E",
+			e.passPrompt = addPrompt(pAnchor, "Parked display",
+				"Parked display - decoration only",
 				function(player) R5.togglePassenger(player, e) end, { hold = 0.45 })
 		end
-		pcall(function() model:SetAttribute("DriveableVehicle", true) end)
+		pcall(function() model:SetAttribute("DriveableVehicle", false) end)
 		table.insert(R5.list, e)
 		R5.hub = e
 		return e
 	end
 	function R5.enter(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.dead or not e.model or not e.model.Parent then return false end
 		if os.clock() - (e.enterAt or 0) < 0.35 then return false end -- spam
 		e.enterAt = os.clock()
@@ -1463,7 +1466,7 @@ do
 			return false
 		end
 		if (root.Position - e.pos).Magnitude > 20 then
-			if toast then toast(player, "Get closer to the cab to drive.") end
+			if toast then toast(player, "That truck is a parked display.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
@@ -1491,7 +1494,7 @@ do
 		promptText(e)
 		applyTransform(e)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, hold E or EXIT to get out.")
+			toast(player, "Parked display - decoration only.")
 		end
 		if broadcastState then broadcastState() end
 		return true
@@ -1545,8 +1548,9 @@ do
 		return true
 	end
 	function R5.enterPassenger(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if not (CONFIG.Vehicle and CONFIG.Vehicle.PassengerSeat) then
-			if toast then toast(player, "Passenger seat is disabled on this server.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 			return false
 		end
 		if e.dead or not e.model or not e.model.Parent then return false end
@@ -1571,7 +1575,7 @@ do
 		if not root or not hum or hum.Health <= 0 then return false end
 		if not (finite(root.Position.X) and finite(root.Position.Z)) then return false end
 		if (root.Position - e.pos).Magnitude > 22 then
-			if toast then toast(player, "Get closer to the cab to ride.") end
+			if toast then toast(player, "That truck is a parked display.") end
 			return false
 		end
 		if math.abs(e.speed) > 2 then
@@ -1595,7 +1599,7 @@ do
 		end
 		promptText(e)
 		applyTransform(e)
-		if toast then toast(player, "Riding shotgun! EXIT (or hold E) to get out. The driver drives.") end
+		if toast then toast(player, "Parked display - decoration only.") end
 		if broadcastState then broadcastState() end
 		return true
 	end
@@ -1648,16 +1652,18 @@ do
 		return true
 	end
 	function R5.togglePassenger(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.passenger == player then R5.exitPassenger(player, true, false)
 		elseif e.driver == player then
-			if toast then toast(player, "You are driving -- EXIT from the driver seat.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 		elseif e.passenger then
 			if toast then toast(player, e.passenger.Name .. " is in the passenger seat.") end
 		else R5.enterPassenger(player, e) end
 	end
 	function R5.toggle(player, e)
+		do return false end -- Jan 1: parked decoration only, no entry/ride
 		if e.passenger == player then
-			if toast then toast(player, "You are the passenger -- EXIT, then take the driver seat.") end
+			if toast then toast(player, "Parked display - decoration only.") end
 		elseif e.driver == player then R5.exit(player, true, false)
 		elseif e.driver then
 			if toast then toast(player, e.driver.Name .. " is driving that truck.") end
@@ -1689,8 +1695,8 @@ do
 	function R5.stateFor(player)
 		local e = R5.byPlayer[player] or R5.hub
 		if not e then return { x = 0, z = 0, driving = false, speed = 0 } end
-		return { x = e.pos.X, z = e.pos.Z, driving = e.driver == player,
-			riding = e.passenger == player,
+		return { x = e.pos.X, z = e.pos.Z, driving = false, -- Jan 1: parked decoration only
+			riding = false,
 			driverName = e.driver and e.driver.Name or nil,
 			passengerName = e.passenger and e.passenger.Name or nil,
 			autoReturn = CONFIG.Vehicle and CONFIG.Vehicle.AutoReturn == true,
@@ -1833,6 +1839,7 @@ do
 		end
 	end)
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: parked decoration only, drive input ignored
 		local e = R5.byPlayer[player]
 		if not e then return end
 		if action == "exit" then R5.exit(player, true, false) return end
@@ -1902,7 +1909,7 @@ do
 		local td = playerData[target]
 		if not td then return "not in this server" end
 		if td.job then return "on a job" end
-		if R5.byPlayer[target] then return "in the truck" end
+		if R5.byPlayer[target] then return "at the parked truck" end
 		if td.level < R5.jobLevel(job) then
 			return "needs Lv " .. R5.jobLevel(job)
 		end
@@ -2235,7 +2242,8 @@ end
 -- tank, free refill point. Driving is a flagged 50/50 in v6, so there
 -- is no seat/prompt/drive loop; DriveInput stays registered but unused.
 local truck = { pos = HUB_TRUCK_POS, driver = nil } -- hub truck, for StateUpdate
-local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OFF must be 0; pos is world
+local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- Jan 1: parked decoration only; driveable arg ignored, visuals unconditional
+	driveable = false
 	local m = model(parent, "WorkTruck")
 	local yaw = math.rad(yawDeg or 90)
 	local blue = Color3.fromRGB(40, 110, 200)
@@ -2250,11 +2258,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
 	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
 	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))
+		{ name = "Windshield", transp = 0.08, refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0)) -- solid glossy, parked
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.18, refl = 0.45 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.18, refl = 0.45 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.08, refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.08, refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
@@ -2433,13 +2441,7 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
-	if driveable then
-		R5.register(m, pos, yaw, {
-			bounds = { -252, -202, 252, 202 },
-			seat = Vector3.new(-1.6, 4.95, 4.6),
-			anchor = Vector3.new(-4.6, 3.2, 5.2),
-			boxSize = Vector3.new(7.2, 6, 20), halfLen = 10.5, halfWid = 4 })
-	end
+	-- Jan 1: no R5.register call -- no seat/prompt/drive path; hopper/boom/suction visuals above always build.
 	return refill
 end
 
@@ -5467,7 +5469,7 @@ function R8.achievementsFor(d)
 	end
 	return { list = list, earned = earned, total = #defs,
 		collections = {
-			{ name = "Gear collection", cur = gearCur, goal = 17 },
+			{ name = "Gear collection", cur = gearCur, goal = 16 }, -- max obtainable: 11 tiers + 5 owned
 			{ name = "Nozzle rack", cur = nozzleCur, goal = 5 },
 			{ name = "Crew ranks", cur = rankCur, goal = 9 },
 			{ name = "Prestige stars", cur = d.prestige or 0, goal = 5 },
@@ -6369,7 +6371,7 @@ local function buildQuickFoodTruck()
 	box(q, cx + 7.3, 3.6, cz, 3.6, 4.6, 6.6, trimC, Enum.Material.Metal, 0,
 		{ name = "FoodTruckCab", collide = true, shadow = true })
 	box(q, cx + 8.6, 5.2, cz, 1.6, 2.2, 5.8, C.glass, Enum.Material.Glass, 0,
-		{ name = "FoodTruckWindshield", transp = 0.35 })
+		{ name = "FoodTruckWindshield", transp = 0.1, refl = 0.55 })
 	box(q, cx + 9.25, 1.6, cz, 0.5, 1.1, 6.4, C.metal, Enum.Material.Metal, 0, { name = "FoodTruckBumper" })
 	for _, lz in ipairs({ -2.2, 2.2 }) do
 		box(q, cx + 9.2, 2.9, cz + lz, 0.25, 0.8, 1.5, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0,
@@ -9030,7 +9032,7 @@ end
 
 local function takeJob(player, jobId, fromQueue)
 	if R5.byPlayer[player] then
-		toast(player, "Exit the vacuum truck first (hold E / EXIT), then take a job.")
+		toast(player, "The vacuum truck is a parked display.")
 		return
 	end
 	local d = playerData[player]

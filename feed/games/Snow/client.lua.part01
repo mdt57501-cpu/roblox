@@ -1,4 +1,4 @@
-b.Size = UDim2.new(1, -28, 0, 40)
+elSub.Size = UDim2.new(1, -28, 0, 40)
 	panelSub.Position = UDim2.new(0, 14, 0, 40)
 	panelSub.BackgroundTransparency = 1
 	panelSub.Text = "Partner joins your site. Pay splits equally, owner finishes. They must be at the hub."
@@ -200,13 +200,12 @@ b.Size = UDim2.new(1, -28, 0, 40)
 	R5CRef = R5C
 	RunService.RenderStepped:Connect(function(dt)
 		local st = r5state()
-		local driving = st ~= nil and st.truck ~= nil
-			and st.truck.driving == true
-		local riding = st ~= nil and st.truck ~= nil
-			and st.truck.riding == true
-		speedLabel.Visible = driving or riding
-		exitBtn.Visible = driving or riding
-		for _, b in ipairs(pedals) do b.Visible = driving end
+		-- Jan 1 (Bobby): vehicles are parked decoration only.
+		-- Drive HUD/pedals permanently off, even on stale state.
+		local driving, riding = false, false
+		speedLabel.Visible = false
+		exitBtn.Visible = false
+		for _, b in ipairs(pedals) do b.Visible = false end
 		local coop = st and st.coop
 		-- round 7 co-op UI state (all hidden when flag OFF / driving)
 		local coopOn = coop ~= nil and coop.enabled == true
@@ -313,8 +312,7 @@ b.Size = UDim2.new(1, -28, 0, 40)
 		R5C.wasDriving = driving
 		if not driving and not riding then return end
 		local mph = math.floor(((st.truck.speed or 0) / 36) * 25 + 0.5)
-		local txt = riding and (mph .. " mph  riding shotgun - EXIT to get out")
-			or (mph .. " mph  W/S drive - A/D steer - Space brake")
+		local txt = "Parked display - decoration only"
 		if speedLabel.Text ~= txt then speedLabel.Text = txt end
 		if R5C.exitReq then
 			R5C.exitReq = false
@@ -1964,4 +1962,6 @@ end)()
 					local pulse = 0.9 + 0.25 * math.sin(os.clock() * 5 + i)
 					for _, side in ipairs({ "l", "r" }) do
 						local a = chev[side]
-						a.Size = Vector3.new(0
+						a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
+						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
+	

@@ -1,3 +1,17 @@
+return R7.known[attr] and attr or nil -- garbage grants nothing
+	end
+	if CONFIG.Seasonal and CONFIG.Seasonal.Enabled then
+		local ev = CONFIG.Seasonal.Event
+		return R7.known[ev] and ev or nil
+	end
+	return nil
+end
+function R7.clear()
+	if R7.folder then R7.folder:Destroy() end
+	partCount -= R7.parts
+	R7.folder, R7.parts, R7.builtFor = nil, 0, nil
+end
+function R7.build(g)
 	local warm = Color3.fromRGB(255, 206, 140)
 	local rust = Color3.fromRGB(168, 72, 30)
 	local gold = Color3.fromRGB(212, 168, 84)
@@ -379,7 +393,7 @@ function R8.achievementsFor(d)
 	end
 	return { list = list, earned = earned, total = #defs,
 		collections = {
-			{ name = "Gear collection", cur = gearCur, goal = 17 },
+			{ name = "Gear collection", cur = gearCur, goal = 16 }, -- max obtainable: 11 tiers + 5 owned
 			{ name = "Nozzle rack", cur = nozzleCur, goal = 5 },
 			{ name = "Crew ranks", cur = rankCur, goal = 9 },
 			{ name = "Prestige stars", cur = d.prestige or 0, goal = 5 },
@@ -1281,7 +1295,7 @@ local function buildQuickFoodTruck()
 	box(q, cx + 7.3, 3.6, cz, 3.6, 4.6, 6.6, trimC, Enum.Material.Metal, 0,
 		{ name = "FoodTruckCab", collide = true, shadow = true })
 	box(q, cx + 8.6, 5.2, cz, 1.6, 2.2, 5.8, C.glass, Enum.Material.Glass, 0,
-		{ name = "FoodTruckWindshield", transp = 0.35 })
+		{ name = "FoodTruckWindshield", transp = 0.1, refl = 0.55 })
 	box(q, cx + 9.25, 1.6, cz, 0.5, 1.1, 6.4, C.metal, Enum.Material.Metal, 0, { name = "FoodTruckBumper" })
 	for _, lz in ipairs({ -2.2, 2.2 }) do
 		box(q, cx + 9.2, 2.9, cz + lz, 0.25, 0.8, 1.5, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0,
@@ -1767,10 +1781,4 @@ local JOB_DEFS = {
 			S("Roofline", { 129.3, 17.1, -58 }, 28, 1.5, "east", W.upper, 1.6),
 			S("Roofline", { 174.7, 17.1, -58 }, 28, 1.5, "west", W.upper, 1.6),
 		} },
-	{ id = "farm", tier = "big", name = "Sunny Acres Farmyard", level = 11, pay = 6400, gearFactor = 1.15,
-		sizeLabel = "Farm", signPos = { 292, 52 }, signYaw = 0,
-		bonusText = "Farmer bonus: get the Extras (tractor, hay pad, trough, coop, mailbox) 80% cleared for +15% pay!",
-		surfaces = {
-			S("Front", { 302, 8, 106.4 }, 36, 14, "north", W.frontWall, 2.25),
-			S("Front", { 302, 0.46, 92 }, 40, 22, "up", W.flat, 2.25),
-			S("Fron
+	{ id = "f

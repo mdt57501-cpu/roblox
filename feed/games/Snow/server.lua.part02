@@ -1,4 +1,13 @@
-refl = 0.2 })
+(hub, "PlowTruck")
+	local tx, tz, tyaw = 84, -58, -18
+	local tbase = CFrame.new(tx, 0, tz) * CFrame.Angles(0, math.rad(tyaw), 0)
+	local function TP(lx, ly, lz, sx2, sy2, sz2, color, material, opts)
+		opts = opts or {}
+		return P(truck, Vector3.new(sx2, sy2, sz2),
+			tbase * CFrame.new(lx, ly, lz), color, material, opts)
+	end
+	TP(0, 3.4, 2, 9.5, 4.6, 15, Color3.fromRGB(214, 130, 36),
+		Enum.Material.Metal, { collide = true, name = "TruckBed", refl = 0.2 })
 	blob(truck, tx, 6.1, tz + 1, 8.6, 1.8, 13, Color3.fromRGB(238, 232, 218),
 		Enum.Material.Sand, { query = false, yaw = tyaw, name = "SaltLoad" })
 	TP(0, 4.6, -10.5, 9, 6.4, 7.5, Color3.fromRGB(226, 142, 40),
@@ -1988,12 +1997,4 @@ local function makePerson(name, x, z, yawDeg, coat, seed, siteJob)
 	HG(0.55, 4.05, 0.74, 0.64, 0.22, 0.32, Color3.fromRGB(240, 238, 232),
 		Enum.Material.Fabric, nil, "ScarfStripe")
 	local head = HG(0, 6.35, 0, 1.45, 1.5, 1.45, skin,
-		Enum.Material.SmoothPlastic, Enum.PartType.Ball, "Head")
-	for _, ex in ipairs({ -0.34, 0.34 }) do
-		HG(ex, 6.48, 0.7, 0.17, 0.24, 0.1, Color3.fromRGB(30, 28, 30),
-			Enum.Material.SmoothPlastic, nil, "Eye")
-		HG(ex * 1.9, 6.18, 0.66, 0.34, 0.22, 0.1, Color3.fromRGB(238, 150, 140),
-			Enum.Material.SmoothPlastic, Enum.PartType.Ball, "Cheek")
-	end
-	HG(0, 6.28, 0.76, 0.24, 0.34, 0.18, skin, Enum.Material.SmoothPlastic, nil, "Nose")
-	HG(0, 5.98, 0.7, 0.44, 0.12
+		Enum.Material.S

@@ -1,4 +1,16 @@
-(instance.bagCount or 0) + 1
+to bag the pile.", 4)
+		return
+	end
+	if (tarp.piled or 0) < 15 then
+		toast(player, "This pile is too small to bag - herd more leaves onto the tarp first.")
+		return
+	end
+	local amount = math.floor(tarp.piled)
+	tarp.piled = 0
+	tarp.bagged = (tarp.bagged or 0) + amount
+	instance.piledTotal = math.max(0, (instance.piledTotal or 0) - amount)
+	instance.baggedTotal = (instance.baggedTotal or 0) + amount
+	instance.bagCount = (instance.bagCount or 0) + 1
 	updatePileVisual(tarp)
 	addXP(player, amount * 0.01)
 	if instance.bagCount % 3 == 0 then
@@ -342,7 +354,7 @@ end
 
 local function takeJob(player, jobId, fromQueue)
 	if R5.byPlayer[player] then
-		toast(player, "Exit the vacuum truck first (hold E / EXIT), then take a job.")
+		toast(player, "The vacuum truck is a parked display.")
 		return
 	end
 	local d = playerData[player]
@@ -1979,10 +1991,4 @@ print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d
 -- Waves: (1) leaf-bag/rake/birdhouse framing at spawn, (2) garland +
 -- (3) autumn tree line + houses on horizon. (Board garland removed Jan 1.)
 ;(function()
-	local WS = game:GetService("Workspace")
-	if not WS:FindFirstChild("WorkerCDetail") then
-		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
-		local function part(name, size, cf, color, mat, shape)
-			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
-			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
-			if shape == "Ball" then p
+	local

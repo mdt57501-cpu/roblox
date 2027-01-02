@@ -1827,7 +1827,7 @@ function refreshHUD()
 	elseif not job and (state.coins or 0) >= 300 then
 		objective.Text = "At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site"
 	elseif not job then
-		objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear, truck is just for fun"
+		objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear, truck is a parked display"
 	elseif atHub() then
 		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
 	elseif tank <= 0 and tankMax > 0 then
@@ -4435,13 +4435,12 @@ fire(name, ...)
 	state.__r5c = R5C
 	RunService.RenderStepped:Connect(function(dt)
 		local st = r5state()
-		local driving = st ~= nil and st.truck ~= nil
-			and st.truck.driving == true
-		local riding = st ~= nil and st.truck ~= nil
-			and st.truck.riding == true
-		speedLabel.Visible = driving or riding
-		exitBtn.Visible = driving or riding
-		for _, b in ipairs(pedals) do b.Visible = driving end
+		-- Jan 1 (Bobby): vehicles are parked decoration only.
+		-- Drive HUD/pedals permanently off, even on stale state.
+		local driving, riding = false, false
+		speedLabel.Visible = false
+		exitBtn.Visible = false
+		for _, b in ipairs(pedals) do b.Visible = false end
 		local coop = st and st.coop
 		-- round 7 co-op UI state (all hidden when flag OFF / driving)
 		local coopOn = coop ~= nil and coop.enabled == true
@@ -4548,8 +4547,7 @@ fire(name, ...)
 		R5C.wasDriving = driving
 		if not driving and not riding then return end
 		local mph = math.floor(((st.truck.speed or 0) / 36) * 25 + 0.5)
-		local txt = riding and (mph .. " mph  riding shotgun - EXIT to get out")
-			or (mph .. " mph  W/S drive - A/D steer - Space brake")
+		local txt = "Parked display - decoration only"
 		if speedLabel.Text ~= txt then speedLabel.Text = txt end
 		if R5C.exitReq then
 			R5C.exitReq = false

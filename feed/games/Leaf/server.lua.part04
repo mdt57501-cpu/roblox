@@ -1,4 +1,10 @@
-t", { 300, 0.36, 66 }, 56, 20, "up", W.flat, 2.25),
+arm", tier = "big", name = "Sunny Acres Farmyard", level = 11, pay = 6400, gearFactor = 1.15,
+		sizeLabel = "Farm", signPos = { 292, 52 }, signYaw = 0,
+		bonusText = "Farmer bonus: get the Extras (tractor, hay pad, trough, coop, mailbox) 80% cleared for +15% pay!",
+		surfaces = {
+			S("Front", { 302, 8, 106.4 }, 36, 14, "north", W.frontWall, 2.25),
+			S("Front", { 302, 0.46, 92 }, 40, 22, "up", W.flat, 2.25),
+			S("Front", { 300, 0.36, 66 }, 56, 20, "up", W.flat, 2.25),
 			S("Front", { 262, 6.5, 106.7 }, 24, 10, "north", W.frontWall, 2.25),
 			S("Front", { 265.25, 1.44, 103.8 }, 15, 5.6, "up", W.patio, 2.25),
 			S("Front", { 262, 0.5, 96 }, 9, 24, "up", W.drive, 2.25),
@@ -1811,16 +1817,4 @@ bagPileFn = function(player, instance, tarp)
 	end
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if not root or (root.Position - tarp.pos).Magnitude > 20 then
-		toastThrottled(player, "farb", "Stand by the tarp to bag the pile.", 4)
-		return
-	end
-	if (tarp.piled or 0) < 15 then
-		toast(player, "This pile is too small to bag - herd more leaves onto the tarp first.")
-		return
-	end
-	local amount = math.floor(tarp.piled)
-	tarp.piled = 0
-	tarp.bagged = (tarp.bagged or 0) + amount
-	instance.piledTotal = math.max(0, (instance.piledTotal or 0) - amount)
-	instance.baggedTotal = (instance.baggedTotal or 0) + amount
-	instance.bagCount = 
+		toastThrottled(player, "farb", "Stand by the tarp 

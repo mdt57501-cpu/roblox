@@ -1,4 +1,10 @@
-.Shape = Enum.PartType.Ball
+ WS = game:GetService("Workspace")
+	if not WS:FindFirstChild("WorkerCDetail") then
+		local root = Instance.new("Model"); root.Name = "WorkerCDetail"; root.Parent = WS
+		local function part(name, size, cf, color, mat, shape)
+			local p = Instance.new("Part"); p.Name = name; p.Size = size; p.CFrame = cf
+			p.Color = color; p.Material = mat or Enum.Material.SmoothPlastic
+			if shape == "Ball" then p.Shape = Enum.PartType.Ball
 			elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder
 			elseif shape == "Wedge" then p.Shape = Enum.PartType.Wedge end
 			p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
