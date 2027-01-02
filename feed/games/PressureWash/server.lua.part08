@@ -1,4 +1,42 @@
-, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
+nsp = 0.15 })
+		end
+	end
+	-- small detergent drum beside the tote
+	P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 4.9, 1.9, cz + 2.9),
+		teal, Enum.Material.Plastic,
+		{ name = "FoamSkidDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 4.9, 2.9, cz + 2.9),
+		navy, Enum.Material.Plastic,
+		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
+end
+
+-- CREW-A modeled improvement: parked wash trailer on the open SE
+-- lawn (76,52), clear of spawn->shop path (x=0), wash bay (42,38),
+-- hydrant (58,20) and the street. Decorative only (no drive/seats,
+-- Bobby Jan 1): twin water tanks with liquid levels, pump skid with
+-- gauge + pull cord, hose reels, wand rack, detergent drums, spare
+-- wheel, hitch + jack, tail lights. No sign/board. Collide on pad/
+-- deck/tanks only, decor query=false. Hero hook: a textured
+-- Hero_WashTrailer in ServerStorage/MuseModels replaces the
+-- part-built trailer; absent/blank -> part-built stays.
+function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "WashTrailer")
+	local cx, cz = 76, 52
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 19, 0.32, 11, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, -18, { name = "TrailerPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.6, 19, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, -18, { name = "TrailerPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_WashTrailer")
+	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 15, math.rad(-18))) then
+		local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(-18), 0)
+		-- deck + frame rails + fenders
+		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
+		for _, sz in ipairs({ -2.9, 2.9 }) do
+			LP(m, base, 0, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
 				{ name = "TrailerRail", query = false })
 			LP(m, base, -0.5, 2.05, sz * 1.08, 5.6, 0.35, 1.1, orange, Enum.Material.Metal, 0, 0, 0,
 				{ name = "TrailerFender", collide = true, shadow = true })
@@ -522,6 +560,108 @@ function CONFIG.buildReclaimSeparator() -- on CONFIG: main chunk at 200-local ca
 	end
 end
 CONFIG.buildReclaimSeparator()
+
+-- PW proof round 6 modeled detail: wand service bench on the open
+-- east lawn (72,28) -- where lances/nozzles get swapped and seals
+-- replaced. Corridor-clear by math: pad x[65,79] z[23,33]; wash
+-- bay x[34,50] z[31,45] (15 clear), trailer pad centred (76,52)
+-- 19x11 rotated -18deg reaches z~43 (10 clear), hydrant (58,20)
+-- is 7.6 from the pad corner, street curb z=14.6 (8.4 clear),
+-- spawn->shop path x=0. No sign/board (SHOP tab owns gear info);
+-- collide on pad/bench only, decor query=false. Hero hook: a
+-- textured Hero_WandServiceBench replaces the part-built bench.
+function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "WandServiceBench")
+	local cx, cz = 72, 28
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "BenchPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.4, 14, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "BenchPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_WandServiceBench")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
+	-- bench: wood top, steel legs, lower shelf, drawer bank
+	box(m, cx, 3.1, cz, 10.5, 0.55, 4.2, C.wood, Enum.Material.WoodPlanks, 0,
+		{ name = "BenchTop", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+	for _, sx in ipairs({ -4.7, 4.7 }) do
+		for _, sz in ipairs({ -1.7, 1.7 }) do
+			box(m, cx + sx, 1.55, cz + sz, 0.55, 2.8, 0.55, navy, Enum.Material.Metal, 0,
+				{ name = "BenchLeg", collide = true, shadow = true })
+		end
+	end
+	box(m, cx, 0.85, cz, 9.6, 0.3, 3.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+		{ name = "BenchShelf", query = false, tex = "wood", texFaces = "Top" })
+	box(m, cx + 3.4, 1.95, cz + 1.55, 3.4, 1.7, 0.9, teal, Enum.Material.Metal, 0,
+		{ name = "BenchDrawers", query = false, tex = "metal" })
+	for i = 0, 1 do
+		box(m, cx + 3.4, 1.6 + i * 0.75, cz + 2.05, 1.6, 0.18, 0.12, C.black,
+			Enum.Material.Metal, 0, { name = "BenchDrawerPull", query = false })
+	end
+	-- peg rail with hanging spare lances (modeled, no text/board)
+	box(m, cx, 6.6, cz - 1.95, 10.5, 0.4, 0.35, navy, Enum.Material.Metal, 0,
+		{ name = "BenchPegRail", query = false })
+	for _, sx in ipairs({ -4.7, 4.7 }) do
+		box(m, cx + sx, 4.9, cz - 1.95, 0.4, 3.4, 0.4, navy, Enum.Material.Metal, 0,
+			{ name = "BenchRailPost", query = false })
+	end
+	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
+		local lx = cx - 3.9 + (i - 1) * 2.6
+		P(m, Vector3.new(0.24, 3.1, 0.24), CFrame.new(lx, 4.9, cz - 1.7),
+			C.metal, Enum.Material.Metal, { name = "BenchLance", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(lx, 3.25, cz - 1.7),
+			tipC, Enum.Material.SmoothPlastic, { name = "BenchLanceTip", shape = Enum.PartType.Cylinder, query = false })
+		box(m, lx, 6.35, cz - 1.82, 0.18, 0.5, 0.5, C.black, Enum.Material.Metal, 0,
+			{ name = "BenchPegHook", query = false })
+	end
+	-- vise with a wand clamped in it (the verb: mid-repair)
+	box(m, cx - 3.6, 3.75, cz + 0.9, 1.7, 0.8, 1.3, navy, Enum.Material.Metal, 0,
+		{ name = "BenchViseBase", query = false, tex = "metal" })
+	box(m, cx - 3.6, 4.45, cz + 0.45, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
+		{ name = "BenchViseJaw", query = false })
+	box(m, cx - 3.6, 4.45, cz + 1.35, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
+		{ name = "BenchViseJaw", query = false })
+	P(m, Vector3.new(0.3, 4.4, 0.3),
+		CFrame.new(cx - 3.6, 4.6, cz + 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "BenchClampedWand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.5, 0.22, 0.22),
+		CFrame.new(cx - 2.55, 4.0, cz + 1.9) * CFrame.Angles(0, math.rad(30), math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "BenchViseHandle", shape = Enum.PartType.Cylinder, query = false })
+	-- nozzle-tip tray: the four tip colours in a parts tray
+	box(m, cx + 0.4, 3.55, cz + 1.2, 3.4, 0.35, 1.7, Color3.fromRGB(196, 52, 48),
+		Enum.Material.Plastic, 0, { name = "BenchTipTray", query = false })
+	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
+		P(m, Vector3.new(0.55, 0.7, 0.55),
+			CFrame.new(cx - 0.8 + (i - 1) * 0.8, 3.95, cz + 1.2),
+			tipC, Enum.Material.SmoothPlastic, { name = "BenchTrayTip", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- seal kit: o-ring stack + thread-tape roll + small oil bottle
+	for i = 0, 2 do
+		P(m, Vector3.new(0.22, 0.85, 0.85),
+			CFrame.new(cx + 2.9, 3.6 + i * 0.24, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Rubber, { name = "BenchOring", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(0.7, 1.0, 1.0),
+		CFrame.new(cx + 4.1, 3.9, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+		{ name = "BenchTapeRoll", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.75, 1.5, 0.75), CFrame.new(cx + 4.9, 4.15, cz + 0.6),
+		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
+		{ name = "BenchOilBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+	-- stool + bucket beside the bench (human scale)
+	P(m, Vector3.new(0.35, 2.3, 2.3),
+		CFrame.new(cx - 1.8, 2.35, cz + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Plastic, { name = "BenchStoolSeat", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(0.35, 2.2, 0.35), CFrame.new(cx - 1.8, 1.1, cz + 3.6),
+		C.metal, Enum.Material.Metal, { name = "BenchStoolPost", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.7, 2.0, 2.0),
+		CFrame.new(cx + 5.6, 1.0, cz + 3.4) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.Plastic, { name = "BenchBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+end
+CONFIG.buildWandServiceBench()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

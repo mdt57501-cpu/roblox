@@ -9629,12 +9629,24 @@ function CONFIG.prestigeMult(d)
 	if not CONFIG.prestigeEnabled() then return 1 end
 	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
 end
+-- PW proof round 6 (checklist gap 10): daily/weekly contracts used
+-- to flip at UTC midnight = 6-7pm Central, mid-evening play: the
+-- "daily" goal changed under the player and a finished contract
+-- re-armed the same evening. Boundary is now midnight Central
+-- (fixed UTC-6; DST ignored -- one boundary, said in the payload).
+-- Legacy saves stored the UTC index, which is at most +1 ahead of
+-- the Central index (only 6pm-midnight Central), so index+1 still
+-- counts as current: an update can never wipe weekly progress or
+-- re-arm a contract finished earlier that Central day.
+function CONFIG.dayIndex() return math.floor((os.time() - 21600) / 86400) end
+function CONFIG.weekIndex() return math.floor((os.time() - 21600) / 604800) end
 function CONFIG.weeklyFor(d)
-	local week = math.floor(os.time() / 604800)
+	local week = CONFIG.weekIndex()
+	local current = d.weekIdx == week or d.weekIdx == week + 1
 	return { text = "Weekly contract: finish " .. CONFIG.WeeklyContract.Goal .. " jobs",
 		reward = CONFIG.WeeklyContract.Reward, goal = CONFIG.WeeklyContract.Goal,
-		prog = d.weekIdx == week and (d.weekProg or 0) or 0,
-		done = d.weekIdx == week and d.weekDone == true }
+		prog = current and (d.weekProg or 0) or 0,
+		done = current and d.weekDone == true }
 end
 -- Capture authoritative node state as the late-join snapshot.
 function CONFIG.coopCheckpoint(job)
@@ -9760,7 +9772,7 @@ end
 -- day, claimed automatically on finish. Types cycle quick / 95%+ /
 -- bonus-request so the goal teaches a different system each day.
 local function contractFor(d)
-	local day = math.floor(os.time() / 86400)
+	local day = CONFIG.dayIndex() -- midnight Central, not UTC (see weeklyFor)
 	local kind = day % 3
 	local defs = {
 		[0] = { text = "Crew contract: finish any QUICK job", reward = 150 },
@@ -9769,7 +9781,9 @@ local function contractFor(d)
 	}
 	local c = defs[kind]
 	return { text = c.text, reward = c.reward, kind = kind,
-		done = d.contractDay == day and d.contractDone }
+		-- +1 = legacy UTC index from before the Central boundary
+		done = (d.contractDay == day or d.contractDay == day + 1)
+			and d.contractDone == true }
 end
 
 -- Round 3 career ranks: mid/late-game goal ladder beyond the next
@@ -9823,13 +9837,17 @@ CONFIG._sendStateFull = function(player)
 			and player.Character:FindFirstChild("HumanoidRootPart")
 		jobState = {
 			id = job.id, name = job.name, pct = pct, pay = job.pay,
-			estPay = math.floor(job.pay * pct / 100 * tip
-				* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),
+			-- prestigeMult included so the estimate matches finish pay
+		-- if prestige is ever enabled (it is 1 while OFF: no change)
+		estPay = math.floor(job.pay * pct / 100 * tip
+				* (bonusDone and CONFIG.BonusPayMult or 1)
+				* CONFIG.prestigeMult(d) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
 			zones = jobZones(job, rootPart and rootPart.Position or nil),
 			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			estPayBreakdown = { tipMult = tip,
-				bonusMult = bonusDone and CONFIG.BonusPayMult or 1 },
+				bonusMult = bonusDone and CONFIG.BonusPayMult or 1,
+				prestigeMult = CONFIG.prestigeMult(d) },
 			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
 				done = bonusDone, askPct = job.bonusAtPct,
 				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
@@ -10656,9 +10674,9 @@ local function finishJob(player, auto)
 			local zp = zonePct(job, zone)
 			if zp < worstPct then worstName, worstPct = zone, zp end
 		end
-		toast(player, string.format("Not clean enough yet: %.0f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
+		toast(player, string.format("Not clean enough yet: %.1f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
 			pct, job.finishPct,
-			worstName and string.format(" Dirtiest zone: %s at %.0f%%.", worstName, worstPct) or ""))
+			worstName and string.format(" Dirtiest zone: %s at %.1f%%.", worstName, worstPct) or ""))
 		return
 	end
 	local tipMult = CONFIG.tipMultFor(pct)
@@ -10697,13 +10715,15 @@ local function finishJob(player, auto)
 					or (contract.kind == 2 and bonusDone)
 				if met then
 					contractPay = contract.reward
-					md.contractDay = math.floor(os.time() / 86400)
+					md.contractDay = CONFIG.dayIndex()
 					md.contractDone = true
 				end
 			end
 			local rankBefore = careerFor(md).rank
 			md.jobsDone += 1
-			local week = math.floor(os.time() / 604800)
+			local week = CONFIG.weekIndex()
+			-- week+1 = legacy UTC index: keep prog, just normalize
+			if md.weekIdx == week + 1 then md.weekIdx = week end
 			if md.weekIdx ~= week then md.weekIdx, md.weekProg, md.weekDone = week, 0, false end
 			local weeklyPay = 0
 			if not md.weekDone then
@@ -10765,7 +10785,7 @@ local function finishJob(player, auto)
 			if auto then
 				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 			else
-				toast(m, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
+				toast(m, string.format("%s finished at %.1f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
 			end
 			CONFIG.achCheck(m, md) -- earn toast, delayed past the pay toast
 		end
@@ -10835,7 +10855,7 @@ local function leaveJob(player)
 		saveData(player, false)
 		R.DirtClear:FireClient(player)
 		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-		toast(player, string.format("Left the co-op site %s at %.0f%% -- your partner keeps the site and its progress.", job.name, pct))
+		toast(player, string.format("Left the co-op site %s at %.1f%% -- your partner keeps the site and its progress.", job.name, pct))
 		broadcastState()
 		return
 	end
@@ -11102,6 +11122,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	job.coopContrib[player] = job.coopContrib[player] or 0
 	d.job = job
 	d.jobId = job.id
+	d.tank = tankMax(d) -- arrive ready (see TakeJob)
 	d.saveBucket = math.floor(jobPct(job) / 5)
 	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
 	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
@@ -11306,6 +11327,12 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	d.job = job
 	d.jobId = job.id
+	-- PW proof round 6: arrive ready. Finishing/leaving on an empty
+	-- tank then retaking (or resuming) used to land the player on
+	-- site unable to spray until they found a refill -- the first
+	-- spray of the job read as broken. Refill at the hub is free
+	-- anyway; the crew rigs a full tank before sending you out.
+	d.tank = tankMax(d)
 	-- PW-SERVER queue lifecycle: taking a BIG job consumes the queue
 	-- entry (a stale entry used to re-toast "spot opened" after the
 	-- job they queued for was already done); taking a QUICK job
@@ -11336,7 +11363,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 	end)
 	if resumed then
-		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - your private site is ready.",
+		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - tank full, your private site is ready.",
 			job.name, jobPct(job), job.finishPct))
 	else
 		if d.savedJob then
@@ -11358,7 +11385,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
 			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
 			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
-			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt."
+			.. " Tank full; refill free at the parked truck / hydrant. Follow the trail arrows to the nearest dirt."
 			.. longNote)
 	end
 	broadcastState()
@@ -11446,7 +11473,11 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	end
 	d.coins -= price
 	apply()
-	toast(player, string.format("Bought %s for %d coins!", label, price))
+	-- PW proof round 6: a first-ever buy (the 250 starter hose)
+	-- used to end at "Bought..." with no next step on screen from
+	-- the server. Name it while they have finished nothing.
+	toast(player, string.format("Bought %s for %d coins!%s", label, price,
+		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
 	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
 	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
@@ -11554,6 +11585,14 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		toastThrottled(player, "drivespray", "Trucks are parked decoration -- spray the dirt!", 4)
 		return
 	end
+	-- PW proof round 6: empty tank is THE blocker -- it must win
+	-- over hose-reach/LOS, or an empty player aiming at far dirt
+	-- is told to move closer and still cannot spray.
+	if d.job and d.tank <= 0 then
+		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
+		sendState(player)
+		return
+	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
 		toastThrottled(player, "hose", "Out of hose reach -- move closer (hose upgrades reach farther).", 4)
 		return
@@ -11593,11 +11632,6 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	end
 	local foamMode = d.foamOn and d.owned.foam
-	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
-		sendState(player)
-		return
-	end
 	d.lastSpray = now
 	-- Practice spraying at the hub is free: draining the tank before
 	-- the first job just teaches that spraying is punished.
@@ -14186,6 +14220,108 @@ function CONFIG.buildReclaimSeparator() -- on CONFIG: main chunk at 200-local ca
 	end
 end
 CONFIG.buildReclaimSeparator()
+
+-- PW proof round 6 modeled detail: wand service bench on the open
+-- east lawn (72,28) -- where lances/nozzles get swapped and seals
+-- replaced. Corridor-clear by math: pad x[65,79] z[23,33]; wash
+-- bay x[34,50] z[31,45] (15 clear), trailer pad centred (76,52)
+-- 19x11 rotated -18deg reaches z~43 (10 clear), hydrant (58,20)
+-- is 7.6 from the pad corner, street curb z=14.6 (8.4 clear),
+-- spawn->shop path x=0. No sign/board (SHOP tab owns gear info);
+-- collide on pad/bench only, decor query=false. Hero hook: a
+-- textured Hero_WandServiceBench replaces the part-built bench.
+function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "WandServiceBench")
+	local cx, cz = 72, 28
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "BenchPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.4, 14, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "BenchPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_WandServiceBench")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
+	-- bench: wood top, steel legs, lower shelf, drawer bank
+	box(m, cx, 3.1, cz, 10.5, 0.55, 4.2, C.wood, Enum.Material.WoodPlanks, 0,
+		{ name = "BenchTop", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+	for _, sx in ipairs({ -4.7, 4.7 }) do
+		for _, sz in ipairs({ -1.7, 1.7 }) do
+			box(m, cx + sx, 1.55, cz + sz, 0.55, 2.8, 0.55, navy, Enum.Material.Metal, 0,
+				{ name = "BenchLeg", collide = true, shadow = true })
+		end
+	end
+	box(m, cx, 0.85, cz, 9.6, 0.3, 3.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+		{ name = "BenchShelf", query = false, tex = "wood", texFaces = "Top" })
+	box(m, cx + 3.4, 1.95, cz + 1.55, 3.4, 1.7, 0.9, teal, Enum.Material.Metal, 0,
+		{ name = "BenchDrawers", query = false, tex = "metal" })
+	for i = 0, 1 do
+		box(m, cx + 3.4, 1.6 + i * 0.75, cz + 2.05, 1.6, 0.18, 0.12, C.black,
+			Enum.Material.Metal, 0, { name = "BenchDrawerPull", query = false })
+	end
+	-- peg rail with hanging spare lances (modeled, no text/board)
+	box(m, cx, 6.6, cz - 1.95, 10.5, 0.4, 0.35, navy, Enum.Material.Metal, 0,
+		{ name = "BenchPegRail", query = false })
+	for _, sx in ipairs({ -4.7, 4.7 }) do
+		box(m, cx + sx, 4.9, cz - 1.95, 0.4, 3.4, 0.4, navy, Enum.Material.Metal, 0,
+			{ name = "BenchRailPost", query = false })
+	end
+	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
+		local lx = cx - 3.9 + (i - 1) * 2.6
+		P(m, Vector3.new(0.24, 3.1, 0.24), CFrame.new(lx, 4.9, cz - 1.7),
+			C.metal, Enum.Material.Metal, { name = "BenchLance", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(lx, 3.25, cz - 1.7),
+			tipC, Enum.Material.SmoothPlastic, { name = "BenchLanceTip", shape = Enum.PartType.Cylinder, query = false })
+		box(m, lx, 6.35, cz - 1.82, 0.18, 0.5, 0.5, C.black, Enum.Material.Metal, 0,
+			{ name = "BenchPegHook", query = false })
+	end
+	-- vise with a wand clamped in it (the verb: mid-repair)
+	box(m, cx - 3.6, 3.75, cz + 0.9, 1.7, 0.8, 1.3, navy, Enum.Material.Metal, 0,
+		{ name = "BenchViseBase", query = false, tex = "metal" })
+	box(m, cx - 3.6, 4.45, cz + 0.45, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
+		{ name = "BenchViseJaw", query = false })
+	box(m, cx - 3.6, 4.45, cz + 1.35, 1.7, 0.7, 0.35, C.metal, Enum.Material.Metal, 0,
+		{ name = "BenchViseJaw", query = false })
+	P(m, Vector3.new(0.3, 4.4, 0.3),
+		CFrame.new(cx - 3.6, 4.6, cz + 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "BenchClampedWand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.5, 0.22, 0.22),
+		CFrame.new(cx - 2.55, 4.0, cz + 1.9) * CFrame.Angles(0, math.rad(30), math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "BenchViseHandle", shape = Enum.PartType.Cylinder, query = false })
+	-- nozzle-tip tray: the four tip colours in a parts tray
+	box(m, cx + 0.4, 3.55, cz + 1.2, 3.4, 0.35, 1.7, Color3.fromRGB(196, 52, 48),
+		Enum.Material.Plastic, 0, { name = "BenchTipTray", query = false })
+	for i, tipC in ipairs({ Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }) do
+		P(m, Vector3.new(0.55, 0.7, 0.55),
+			CFrame.new(cx - 0.8 + (i - 1) * 0.8, 3.95, cz + 1.2),
+			tipC, Enum.Material.SmoothPlastic, { name = "BenchTrayTip", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- seal kit: o-ring stack + thread-tape roll + small oil bottle
+	for i = 0, 2 do
+		P(m, Vector3.new(0.22, 0.85, 0.85),
+			CFrame.new(cx + 2.9, 3.6 + i * 0.24, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Rubber, { name = "BenchOring", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(0.7, 1.0, 1.0),
+		CFrame.new(cx + 4.1, 3.9, cz - 0.9) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+		{ name = "BenchTapeRoll", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.75, 1.5, 0.75), CFrame.new(cx + 4.9, 4.15, cz + 0.6),
+		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
+		{ name = "BenchOilBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+	-- stool + bucket beside the bench (human scale)
+	P(m, Vector3.new(0.35, 2.3, 2.3),
+		CFrame.new(cx - 1.8, 2.35, cz + 3.6) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Plastic, { name = "BenchStoolSeat", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(0.35, 2.2, 0.35), CFrame.new(cx - 1.8, 1.1, cz + 3.6),
+		C.metal, Enum.Material.Metal, { name = "BenchStoolPost", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.7, 2.0, 2.0),
+		CFrame.new(cx + 5.6, 1.0, cz + 3.4) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.Plastic, { name = "BenchBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+end
+CONFIG.buildWandServiceBench()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

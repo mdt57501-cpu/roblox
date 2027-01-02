@@ -1,4 +1,27 @@
-ONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
+oor(job.pay * pct / 100 * tip
+				* (bonusDone and CONFIG.BonusPayMult or 1)
+				* CONFIG.prestigeMult(d) + 0.5),
+			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
+			zones = jobZones(job, rootPart and rootPart.Position or nil),
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
+			estPayBreakdown = { tipMult = tip,
+				bonusMult = bonusDone and CONFIG.BonusPayMult or 1,
+				prestigeMult = CONFIG.prestigeMult(d) },
+			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
+				done = bonusDone, askPct = job.bonusAtPct,
+				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
+			estMinutes = job.estMinutes,
+			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			pos = { x = job.signWorldPos.x, z = job.signWorldPos.z },
+		}
+	end
+	local jobList = {}
+	for _, job in ipairs(jobOrder) do
+		local row = {
+			id = job.id, name = job.name, level = job.level, pay = job.pay,
+			estMinutes = job.estMinutes, sizeLabel = job.sizeLabel,
+			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			locked = d.level < job.level,
 			taken = false, -- private sites: another player never blocks you
 			cooldown = 0,  -- sites rebuild fresh; no shared-property cooldown
@@ -810,9 +833,9 @@ local function finishJob(player, auto)
 			local zp = zonePct(job, zone)
 			if zp < worstPct then worstName, worstPct = zone, zp end
 		end
-		toast(player, string.format("Not clean enough yet: %.0f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
+		toast(player, string.format("Not clean enough yet: %.1f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
 			pct, job.finishPct,
-			worstName and string.format(" Dirtiest zone: %s at %.0f%%.", worstName, worstPct) or ""))
+			worstName and string.format(" Dirtiest zone: %s at %.1f%%.", worstName, worstPct) or ""))
 		return
 	end
 	local tipMult = CONFIG.tipMultFor(pct)
@@ -851,13 +874,15 @@ local function finishJob(player, auto)
 					or (contract.kind == 2 and bonusDone)
 				if met then
 					contractPay = contract.reward
-					md.contractDay = math.floor(os.time() / 86400)
+					md.contractDay = CONFIG.dayIndex()
 					md.contractDone = true
 				end
 			end
 			local rankBefore = careerFor(md).rank
 			md.jobsDone += 1
-			local week = math.floor(os.time() / 604800)
+			local week = CONFIG.weekIndex()
+			-- week+1 = legacy UTC index: keep prog, just normalize
+			if md.weekIdx == week + 1 then md.weekIdx = week end
 			if md.weekIdx ~= week then md.weekIdx, md.weekProg, md.weekDone = week, 0, false end
 			local weeklyPay = 0
 			if not md.weekDone then
@@ -919,7 +944,7 @@ local function finishJob(player, auto)
 			if auto then
 				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 			else
-				toast(m, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
+				toast(m, string.format("%s finished at %.1f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
 			end
 			CONFIG.achCheck(m, md) -- earn toast, delayed past the pay toast
 		end
@@ -989,7 +1014,7 @@ local function leaveJob(player)
 		saveData(player, false)
 		R.DirtClear:FireClient(player)
 		teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-		toast(player, string.format("Left the co-op site %s at %.0f%% -- your partner keeps the site and its progress.", job.name, pct))
+		toast(player, string.format("Left the co-op site %s at %.1f%% -- your partner keeps the site and its progress.", job.name, pct))
 		broadcastState()
 		return
 	end
@@ -1256,6 +1281,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	job.coopContrib[player] = job.coopContrib[player] or 0
 	d.job = job
 	d.jobId = job.id
+	d.tank = tankMax(d) -- arrive ready (see TakeJob)
 	d.saveBucket = math.floor(jobPct(job) / 5)
 	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
 	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
@@ -1460,6 +1486,12 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	d.job = job
 	d.jobId = job.id
+	-- PW proof round 6: arrive ready. Finishing/leaving on an empty
+	-- tank then retaking (or resuming) used to land the player on
+	-- site unable to spray until they found a refill -- the first
+	-- spray of the job read as broken. Refill at the hub is free
+	-- anyway; the crew rigs a full tank before sending you out.
+	d.tank = tankMax(d)
 	-- PW-SERVER queue lifecycle: taking a BIG job consumes the queue
 	-- entry (a stale entry used to re-toast "spot opened" after the
 	-- job they queued for was already done); taking a QUICK job
@@ -1490,7 +1522,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 	end)
 	if resumed then
-		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - your private site is ready.",
+		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - tank full, your private site is ready.",
 			job.name, jobPct(job), job.finishPct))
 	else
 		if d.savedJob then
@@ -1512,7 +1544,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
 			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
 			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
-			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt."
+			.. " Tank full; refill free at the parked truck / hydrant. Follow the trail arrows to the nearest dirt."
 			.. longNote)
 	end
 	broadcastState()
@@ -1600,7 +1632,11 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	end
 	d.coins -= price
 	apply()
-	toast(player, string.format("Bought %s for %d coins!", label, price))
+	-- PW proof round 6: a first-ever buy (the 250 starter hose)
+	-- used to end at "Bought..." with no next step on screen from
+	-- the server. Name it while they have finished nothing.
+	toast(player, string.format("Bought %s for %d coins!%s", label, price,
+		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
 	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
 	giveTool(player) -- refresh wand visuals / backpack tank
 	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
@@ -1708,6 +1744,14 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		toastThrottled(player, "drivespray", "Trucks are parked decoration -- spray the dirt!", 4)
 		return
 	end
+	-- PW proof round 6: empty tank is THE blocker -- it must win
+	-- over hose-reach/LOS, or an empty player aiming at far dirt
+	-- is told to move closer and still cannot spray.
+	if d.job and d.tank <= 0 then
+		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
+		sendState(player)
+		return
+	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
 		toastThrottled(player, "hose", "Out of hose reach -- move closer (hose upgrades reach farther).", 4)
 		return
@@ -1747,11 +1791,6 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	end
 	local foamMode = d.foamOn and d.owned.foam
-	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
-		sendState(player)
-		return
-	end
 	d.lastSpray = now
 	-- Practice spraying at the hub is free: draining the tank before
 	-- the first job just teaches that spraying is punished.
@@ -2015,57 +2054,4 @@ end
 
 -- Drain the early-join queue + catch up anyone already in Players
 -- (Studio Play puts the player in before this chunk finishes; their
--- PlayerAdded fired before any connection existed). Spawned per
--- player: init may yield on the DataStore and must not stall the
--- rest of startup (NPCs/SITESTATS below).
-for _, player in ipairs(CONFIG._earlyJoins) do
-	task.spawn(CONFIG._initPlayer, player)
-end
-CONFIG._earlyJoins = {}
-for _, player in ipairs(Players:GetPlayers()) do
-	if not playerData[player] and not CONFIG._initing[player] then
-		task.spawn(CONFIG._initPlayer, player)
-	end
-end
-
--- Client self-heal: fired on bind, on a no-state watchdog, and when
--- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
--- per player so a spamming client cannot farm StateUpdates.
-R.RequestState.OnServerEvent:Connect(function(player)
-	local now = os.clock()
-	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
-	CONFIG._requestStateAt[player] = now
-	if playerData[player] then
-		sendState(player)
-	else
-		CONFIG._initPlayer(player) -- sends state itself when done
-	end
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	if truck.byPlayer[player] then truck.exit(player, false, true) end
-	for i = #CONFIG.bigQueue, 1, -1 do if CONFIG.bigQueue[i].player == player then table.remove(CONFIG.bigQueue, i) end end
-	local d = playerData[player]
-	-- co-op disconnect: partner keeps the site (promoted if owner
-	-- left); rejoining later needs a fresh invite from the new owner.
-	local detached = d and CONFIG.coopDetach(player) or nil
-	saveData(player, true) -- snapshots in-progress job before teardown
-	if d and d.job and not detached then
-		teardownInstance(d.job)
-		d.job = nil
-		d.jobId = nil
-	end
-	playerData[player] = nil
-	CONFIG._initing[player] = nil
-	CONFIG._requestStateAt[player] = nil
-end)
-
-game:BindToClose(function()
-	for _, player in ipairs(Players:GetPlayers()) do saveData(player, true) end
-end)
-
-
----------------------------------------------------------------- NPC PEOPLE (vertical-slice detail pass)
--- Part-built people with varied skin/hair/clothing, animated server-side on
--- Heartbeat: idle sway, walk cycles, waves, a dog walk, a kid on a bike,
--- a jogger, a mail carrier, a porch sitter, kids t
+-- PlayerAdded fired before any c

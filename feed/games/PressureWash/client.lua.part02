@@ -1,4 +1,142 @@
-= CFrame.lookAt(fromPos, toPos)
+l otherRigs = {}
+for _ = 1, 8 do
+	table.insert(otherRigs, makeStreamRig())
+end
+
+-- v9 wet sheen: pooled translucent discs laid on the washed surface
+-- plane, fading over ~7s so clean stripes read wet, then dry.
+local WET = { pool = {}, next = 1 }
+for _ = 1, 56 do
+	local d = fxPart("WetSheen")
+	d.Shape = Enum.PartType.Cylinder
+	d.Material = Enum.Material.SmoothPlastic
+	d.Color = Color3.fromRGB(96, 128, 150)
+	d.Reflectance = 0.55
+	d.Transparency = 1
+	table.insert(WET.pool, { part = d, born = -99 })
+end
+function WET.spawn(rec, du, dv, radius, foam)
+	if not settings.particles then return end
+	local slot = WET.pool[WET.next]
+	WET.next = WET.next % #WET.pool + 1
+	local pos = rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.07
+	local dia = math.max(radius * 2.15, 1.2)
+	slot.part.Size = Vector3.new(0.07, dia, dia)
+	slot.part.CFrame = CFrame.lookAt(pos, pos + rec.normal) * CFrame.Angles(0, math.rad(90), 0)
+	slot.part.Color = foam and Color3.fromRGB(238, 246, 252) or Color3.fromRGB(96, 128, 150)
+	slot.part.Transparency = foam and 0.42 or 0.58
+	slot.born = os.clock()
+	slot.foam = foam
+end
+function WET.update(now)
+	for _, slot in ipairs(WET.pool) do
+		local age = now - slot.born
+		if age < 7 then
+			local base = slot.foam and 0.42 or 0.58
+			slot.part.Transparency = base + (1 - base) * (age / 7) ^ 1.6
+		elseif slot.part.Transparency < 1 then
+			slot.part.Transparency = 1
+		end
+	end
+end
+
+function WET.clear()
+	for _, slot in ipairs(WET.pool) do slot.born = -99 slot.part.Transparency = 1 end
+end
+
+-- CREW-PW-CLIENT visible first buy: dashed hose-reach ring.
+-- The Longer Hose used to be invisible (a number in a toast).
+-- 24 pooled client-local dashes circle the player at exactly the
+-- server-sent hoseRange (28 starter -> 38/50/65), with a fatter
+-- droplet bead every 6th dash so the ring reads as water, not a
+-- boundary line. On site it is faint while you aim well inside
+-- reach and firms up while spraying / near the limit (amber past
+-- it, matching the crosshair hose tag). Buying a hose tier pulses
+-- it gold at the hub and animates the radius old -> new once SHOP
+-- closes, so the purchase is something you SEE grow. Toggle:
+-- SETTINGS "Hose reach ring". Perf: 24 anchored parts, CFrames
+-- only while visible, no raycasts, no replication.
+state._hoseRing = { segs = {}, radius = nil }
+for i = 1, 24 do
+	local seg = fxPart("HoseReachDash" .. i)
+	seg.Material = Enum.Material.SmoothPlastic
+	seg.Color = COL.cyan
+	seg.CastShadow = false
+	state._hoseRing.segs[i] = seg
+end
+function state._updateHoseRing(now, dt, modalOpen, sprayingNow)
+	local ring = state._hoseRing
+	local range = tonumber(state.hoseRange)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local pulse = state._hosePulseUntil ~= nil and now < state._hosePulseUntil
+	if pulse and modalOpen then
+		state._hosePulseUntil = now + 4 -- growth show waits for SHOP to close
+	end
+	local show = settings.hoseRing ~= false and range ~= nil and hrp ~= nil
+		and not modalOpen and ((atSite() and state.job ~= nil) or pulse)
+	if not show then
+		if ring.shown then
+			ring.shown = false
+			for _, seg in ipairs(ring.segs) do seg.Transparency = 1 end
+		end
+		return
+	end
+	ring.shown = true
+	if state._hoseRingGrowFrom then
+		ring.radius = state._hoseRingGrowFrom
+		state._hoseRingGrowFrom = nil
+	end
+	if not ring.radius or settings.reducedMotion then
+		ring.radius = range
+	else
+		ring.radius = lerp(ring.radius, range, clamp((dt or 0.016) * 3.2, 0, 1))
+		if math.abs(ring.radius - range) < 0.05 then ring.radius = range end
+	end
+	local outOfHose = state._aimDist ~= nil and state._aimDist > range + 4
+	local nearLimit = state._aimDist ~= nil and state._aimDist > range - 6
+	local color = pulse and COL.gold or (outOfHose and COL.amber or COL.cyan)
+	local transp = pulse and 0.25
+		or ((sprayingNow or nearLimit) and 0.45 or 0.78)
+	local chord = 2 * ring.radius * math.sin(math.pi / 24) * 0.8
+	local cy = hrp.Position.Y - 2.9 -- feet level; server reach is root distance
+	for i, seg in ipairs(ring.segs) do
+		local a = (i - 1) / 24 * math.pi * 2
+		local bead = (i % 6 == 1)
+		seg.Size = Vector3.new(chord, bead and 0.34 or 0.14, bead and 0.6 or 0.34)
+		seg.CFrame = CFrame.new(hrp.Position.X + math.cos(a) * ring.radius,
+			cy, hrp.Position.Z + math.sin(a) * ring.radius)
+			* CFrame.Angles(0, -a, 0)
+		seg.Color = color
+		seg.Transparency = transp
+	end
+end
+
+
+local function hideRig(rig)
+	rig.active = false
+	rig.beam.Transparency = 1
+	rig.emitter.Enabled = false
+end
+
+local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
+	local def = nozzleDef(nozzleId)
+	local delta = toPos - fromPos
+	local dist = delta.Magnitude
+	if dist < 0.1 then
+		hideRig(rig)
+		return
+	end
+	rig.active = true
+	-- Beam: cylinder axis is X, so lookAt then roll 90 degrees.
+	local mid = fromPos + delta * 0.5
+	local thick = def.thickness * (foam and 1.35 or 1)
+	rig.beam.Size = Vector3.new(dist, thick, thick)
+	rig.beam.CFrame = CFrame.lookAt(mid, toPos) * CFrame.Angles(0, math.rad(90), 0)
+	rig.beam.Color = foam and COL.foam or COL.water
+	rig.beam.Transparency = sputter and 0.85 or 0.55
+
+	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
 	rig.emitter.Rate = sputter and 25 or def.rate
 	rig.emitter.SpreadAngle = Vector2.new(def.spread, def.spread)
 	-- x0.65 lifetime, speed /0.65 (2.6->4.0, caps 25/110->38/170):
@@ -1098,6 +1236,14 @@ local function updateSprayHeld()
 end
 
 connect(UserInputService, "InputBegan", function(input, gameProcessed)
+	-- CREW-PW-UI9: Escape is core-processed (Roblox menu), so the
+	-- gameProcessed gate below could swallow it and panels never
+	-- closed on Escape. Close first, then honour the gate.
+	if input.UserInputType == Enum.UserInputType.Keyboard
+		and input.KeyCode == Enum.KeyCode.Escape then
+		closePanels()
+		return
+	end
 	if gameProcessed then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
@@ -1111,7 +1257,8 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 		end
 		if k == Enum.KeyCode.Escape then
 			closePanels() -- CREW-B: also closes WORKERS/dialogue (was main panels only)
-		elseif openPanel or state._workerEOpen then
+		elseif openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then
 			-- CREW-B: 1-4 behind an open panel changed nozzles unseen
 		elseif k == Enum.KeyCode.One or k == Enum.KeyCode.Two
 			or k == Enum.KeyCode.Three or k == Enum.KeyCode.Four then
@@ -2147,9 +2294,18 @@ local function updateScale()
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
 	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
-	-- portrait tutorial shifts left 20 so the raised SPRAY button
-	-- (below) clears its right edge; bottom-anchored either way
-	tutPanel.Position = UDim2.new(0, portrait and 222 or 242, 1, portrait and -200 or -106)
+	-- CREW-PW-UI9: tutorial/toast/chip/env/location stack is owned
+	-- by state._stackLayout (portrait env/location/banner positions
+	-- set above are overwritten there; landscape ones stand).
+	if state._stackLayout then state._stackLayout() end
+	-- CREW-PW-UI9 job-card/hotbar kiss: centred 688 hotbar right
+	-- edge (DW/2+344) crossed the job card left edge (DW-320) by
+	-- 24 units at 1280 design width, covering the FOAM button's
+	-- right end under the card corner. Shift left just enough to
+	-- touch, never into the tank (right edge 266, so x >= 272).
+	nozzleBar.Position = portrait and UDim2.new(0.5, -344, 1, -98)
+		or UDim2.new(0, math.max(272,
+			math.min(vp.X / s / 2 - 344, vp.X / s - 1008)), 1, -98)
 	if refreshHUD then pcall(refreshHUD) end -- job-card top for this viewport
 	local touch = false
 	pcall(function() touch = UserInputService.TouchEnabled == true end)
@@ -2160,8 +2316,13 @@ local function updateScale()
 		sprayBtn.Size = UDim2.fromOffset(104, 104)
 		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
 	else
-		sprayBtn.Size = UDim2.fromOffset(132, 132)
-		sprayBtn.Position = UDim2.new(1, -156, 1, -170)
+		-- CREW-PW-UI9: 132 SPRAY at bottom-right sat ON the job
+		-- card on phone landscape (touch), covering the right
+		-- half of FINISH/Return. Mid-right 104, left of the card
+		-- (right edge touches card left DW-320), above the toast
+		-- stack top (DH-284 at 6 lines) and the hotbar.
+		sprayBtn.Size = UDim2.fromOffset(104, 104)
+		sprayBtn.Position = UDim2.new(1, -424, 1, -388)
 	end
 	sprayBtn.Visible = V6.sprayBtnBase
 		and not (state.truck and state.truck.driving)
@@ -2284,182 +2445,4 @@ connect(RunService, "RenderStepped", function(dt)
 					state._aimPitch = clamp(math.asin(clamp(dir.Unit.Y, -1, 1)), -0.6, 0.6)
 				end
 			end
-			sendAccumulator = sendAccumulator + dt
-			if sendAccumulator >= SEND_INTERVAL then
-				sendAccumulator = 0
-				fire("SprayAim", hitPos, true)
-			end
-		end
-		-- Slight camera shake while the wand kicks.
-		if settings.shake and not settings.reducedMotion and cam then
-			local a = 0.0016
-			pcall(function()
-				cam.CFrame = cam.CFrame * CFrame.Angles(
-					(math.random() - 0.5) * 2 * a,
-					(math.random() - 0.5) * 2 * a, 0)
-			end)
-		end
-	else
-		sprayTime = 0
-	end
-
-	-- Other players' streams follow their wand until SprayFX goes stale.
-	local now = os.clock()
-	for _, rig in ipairs(otherRigs) do
-		if rig.owner and rig.target and now <= rig.expires then
-			local char = rig.owner.Character
-			local tip = char and nozzleTip(char)
-			if tip then
-				drawRig(rig, tip, rig.target, rig.nozzleId, false, false)
-			end
-		elseif rig.active then
-			hideRig(rig)
-			rig.owner = nil
-			rig.target = nil
-		end
-	end
-
-	WET.update(now)
-	if state._updateHoses then pcall(state._updateHoses) end
-	if not spraying then state._aimPitch = 0 end
-
-	-- Coins counter counts toward the real value.
-	local targetCoins = state.coins or 0
-	if math.abs(displayedCoins - targetCoins) > 0.5 then
-		displayedCoins = lerp(displayedCoins, targetCoins, clamp(dt * 6, 0, 1))
-		if math.abs(displayedCoins - targetCoins) <= 1 then
-			displayedCoins = targetCoins
-		end
-		coinsLabel.Text = "Coins  " .. fmt(displayedCoins)
-	end
-
-	-- Empty-tank flash.
-	if tankEmpty then
-		local pulse = 0.5 + 0.5 * math.sin(now * 9)
-		tankBack.BackgroundColor3 = Color3.fromRGB(
-			math.floor(lerp(10, 140, pulse)), 18, 30)
-		tankHint.TextColor3 = pulse > 0.5 and COL.red or COL.amber
-	else
-		tankBack.BackgroundColor3 = COL.dark
-	end
-
-	-- Finish button pulse at 100%.
-	if state.job and (tonumber(state.job.pct) or 0) >= 100 then
-		local pulse = 0.5 + 0.5 * math.sin(now * 7)
-		finishBtn.BackgroundColor3 = Color3.fromRGB(
-			math.floor(lerp(25, 60, pulse)),
-			math.floor(lerp(150, 230, pulse)), 80)
-	end
-
-	-- Zone-complete flash expiry (set in refreshJobCardExtras).
-	for _, row in ipairs(zoneRows) do
-		if row.flashUntil > 0 and now > row.flashUntil then
-			row.flashUntil = 0
-			row.frame.BackgroundTransparency = 1
-		end
-	end
-
-	-- Gentle bonus-banner pulse while a request is active (not done).
-	if bonusBanner.Visible and state.job and type(state.job.bonus) == "table"
-		and state.job.bonus.active and not state.job.bonus.done then
-		local pulse = 0.5 + 0.5 * math.sin(now * 3.5)
-		bonusBanner.BackgroundColor3 = Color3.fromRGB(
-			math.floor(lerp(70, 105, pulse)),
-			math.floor(lerp(50, 78, pulse)), 14)
-	end
-
-	-- CREW-PW-CLIENT: the pulsing button IS the current first
-	-- step -- SHOP while the hose is unbought (JOBS used to pulse
-	-- first, contradicting buy-first), TAKE A JOB after the buy.
-	-- Bases restored exactly (SHOP greys on site, see refreshHUD).
-	do
-		local fsPulse = state._fsCache
-		local pulse = 0.5 + 0.5 * math.sin(now * 5)
-		local shopBase = atSite() and Color3.fromRGB(70, 62, 48)
-			or Color3.fromRGB(140, 90, 20)
-		if fsPulse and fsPulse.phase == "buy" and not openPanel then
-			shopBtn.BackgroundColor3 = Color3.fromRGB(
-				math.floor(lerp(140, 240, pulse)),
-				math.floor(lerp(90, 170, pulse)), 24)
-			jobsBtn.BackgroundColor3 = Color3.fromRGB(20, 110, 80)
-		elseif fsPulse and fsPulse.phase == "job" and not openPanel then
-			jobsBtn.BackgroundColor3 = Color3.fromRGB(
-				20, math.floor(lerp(110, 200, pulse)), 80)
-			shopBtn.BackgroundColor3 = shopBase
-		else
-			jobsBtn.BackgroundColor3 = Color3.fromRGB(20, 110, 80)
-			shopBtn.BackgroundColor3 = shopBase
-		end
-	end
-end)
-
-----------------------------------------------------------------------
--- "Last spots" assist (missed-dirt finder). Client-only visuals.
--- v3 rule kept: at >=85% whole-property, outline the nearest
--- remaining patches. v4 adds a zone rule: a zone at >=90% (but not
--- checked off) outlines ITS remaining patches even when the whole
--- property is far from 85% -- on a 600-patch estate you finish zones
--- one at a time, and the last 5% of a zone is the pixel hunt.
--- A patch's zone is read defensively, in order: a "Zone" attribute,
--- an ancestor folder named like the zone, a "Dirt_<id>_<Zone>" root.
--- Unknown-zone patches only join under the whole-property rule, so
--- an untouched backyard never glows just because the Front is at 92%.
--- Dirt roots are cached per job (big map: no recursive workspace
--- search every half second) and scanned with GetDescendants, so
--- zone subfolders work. ~600 parts twice a second is trivial.
-----------------------------------------------------------------------
-local ASSIST_BOXES = 16
-local assistBoxes = {}
-for i = 1, ASSIST_BOXES do
-	local sb = Instance.new("SelectionBox")
-	sb.Color3 = Color3.fromRGB(255, 220, 60)
-	sb.LineThickness = 0.08
-	sb.SurfaceTransparency = 0.75
-	sb.SurfaceColor3 = Color3.fromRGB(255, 220, 60)
-	sb.Parent = workspace
-	assistBoxes[i] = sb
-end
-
-local assistRoots, assistRootsJobId = nil, nil
-local function dirtRoots(jobId)
-	if assistRoots and tostring(assistRootsJobId) == tostring(jobId) then
-		-- Drop roots the server has since removed.
-		local alive = {}
-		for _, r in ipairs(assistRoots) do
-			if r.Parent then table.insert(alive, r) end
-		end
-		if #alive > 0 then
-			assistRoots = alive
-			return alive
-		end
-		assistRoots = nil
-	end
-	local roots = {}
-	local exact = workspace:FindFirstChild("Dirt_" .. tostring(jobId), true)
-	if exact then table.insert(roots, exact) end
-	-- Sibling roots like Dirt_<id>_Front, wherever they sit shallowly.
-	local prefix = "Dirt_" .. tostring(jobId) .. "_"
-	for _, child in ipairs(workspace:GetChildren()) do
-		if child ~= exact and string.sub(child.Name, 1, #prefix) == prefix then
-			table.insert(roots, child)
-		end
-	end
-	if #roots > 0 then
-		assistRoots, assistRootsJobId = roots, jobId
-	end
-	return roots
-end
-
-local function patchZone(part, root, hotZones)
-	local ok, attr = pcall(function() return part:GetAttribute("Zone") end)
-	if ok and attr ~= nil and hotZones[tostring(attr)] ~= nil then
-		return tostring(attr)
-	end
-	local node = part.Parent
-	while node and node ~= root.Parent do
-		if hotZones[node.Name] ~= nil then return node.Name end
-		node = node.Parent
-	end
-	-- Root named Dirt_<id>_<Zone>: suffix after the last underscore.
-	local suffix = string.match(root.Name, "_([^_]+)$")
-	if suffix and hotZones[suffix] ~= nil th
+			sendAccumulator = sendAccumulator +

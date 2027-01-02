@@ -377,29 +377,38 @@ end
 -- Checked in order: per-row fields, a top-level savedJob/saved
 -- table naming this job, and (job kept active while back at the
 -- hub) the active job's own pct. Nil = show nothing, never guess.
+-- CREW-PW-UI9: exact one-decimal saved % (server savedPct is
+-- floored to 0.1 and its leave/resume toasts print %.1f%%; the
+-- client used to round to a whole %, so the row disagreed with
+-- the toast the player just read -- 6.4% saved showed "6%").
 local function savedPctOf(row)
 	if type(row) ~= "table" then return nil end
+	local function exact(v)
+		v = tonumber(v)
+		if v then return clamp(math.floor(v * 10 + 0.5) / 10, 0, 100) end
+		return nil
+	end
 	for _, k in ipairs({ "savedPct", "savedProgress", "progressPct", "resumePct" }) do
-		local v = tonumber(row[k])
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(row[k])
+		if v then return v end
 	end
 	if type(row.saved) == "number" then
-		return clamp(math.floor(row.saved + 0.5), 0, 100)
+		return exact(row.saved)
 	end
 	if type(row.saved) == "table" then
-		local v = tonumber(row.saved.pct or row.saved.progressPct)
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(row.saved.pct or row.saved.progressPct)
+		if v then return v end
 	end
 	for _, holder in ipairs({ state.savedJob, state.saved }) do
 		if type(holder) == "table" and holder.jobId ~= nil
 			and tostring(holder.jobId) == tostring(row.id) then
-			local v = tonumber(holder.pct or holder.savedPct or holder.progressPct)
-			if v then return clamp(math.floor(v + 0.5), 0, 100) end
+			local v = exact(holder.pct or holder.savedPct or holder.progressPct)
+			if v then return v end
 		end
 	end
 	if atHub() and state.job and tostring(state.job.id) == tostring(row.id) then
-		local v = tonumber(state.job.pct)
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(state.job.pct)
+		if v then return v end
 	end
 	return nil
 end
@@ -919,8 +928,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui8")
-state._versionLabel = label(root, "PW client 2027-01-02-ui8", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui9")
+state._versionLabel = label(root, "PW client 2027-01-02-ui9", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1019,11 +1028,13 @@ local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 6
 -- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
 -- unowned upgrade + coin progress. Own look: angled water chevrons.
 do
+	state._nextGoalChevs = {}
 	for i = 0, 2 do
 		local ch = make("Frame", { Name = "NextGoalChevron" .. i,
 			Size = UDim2.fromOffset(7, 16), Position = UDim2.fromOffset(12 + i * 11, 88),
 			BackgroundColor3 = COL.cyan, BorderSizePixel = 0, Rotation = 32, ZIndex = 8 }, topLeft)
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
+		state._nextGoalChevs[i + 1] = ch
 	end
 	state._nextGoal = label(topLeft, "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
 		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
@@ -1287,12 +1298,15 @@ do
 end
 
 -- Tutorial hint card (above tank) ------------------------------------
--- Bottom-anchored (AnchorPoint y=1) and x=242: right of the left
--- rail (ends x=78) and minimap (ends x=234), above the nozzle bar.
+-- CREW-PW-UI9: landscape x=84 (right of the rail, under the
+-- minimap) at 400 wide -- at x=242 it sat in the centre-bottom
+-- stack and overlapped every toast + the talk chip at 1280 design
+-- width. Portrait keeps x=222/360; the toast stacks above it
+-- (state._stackLayout, left column). Bottom-anchored either way.
 -- Height is sized to the step text in refreshTutorial -- the old
 -- fixed 308x108 / 284x58 text box clipped step 1 (~280 chars,
 -- ~7 lines) to ~3 visible lines in Bobby's shot.
-local tutPanel = panelFrame(root, UDim2.fromOffset(360, 150), UDim2.new(0, 242, 1, -106))
+local tutPanel = panelFrame(root, UDim2.fromOffset(400, 150), UDim2.new(0, 84, 1, -100))
 tutPanel.AnchorPoint = Vector2.new(0, 1)
 tutPanel.BackgroundColor3 = Color3.fromRGB(30, 96, 200) -- chunky tutorial step card (ref bar)
 local tutTitle = label(tutPanel, "TUTORIAL", UDim2.fromOffset(264, 22), UDim2.fromOffset(12, 4), 15, COL.gold)
@@ -1578,6 +1592,45 @@ make("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, toastHolder)
 
+-- CREW-PW-UI9 centre-bottom stack layout (known ui8 leftovers:
+-- tutorial x toast/talk-chip, portrait toast x tank corner).
+-- One owner for toast/tutorial/chip/env/location vertical order:
+-- landscape tutorial lives in the left column, toast centre+24
+-- (clear of tutorial right edge 484 and the job card), chip rides
+-- above the live toast height; portrait toast stacks above the
+-- tutorial (or above the tank when no tutorial), chip above that,
+-- env pill + location/connecting banners above the chip. Chip is
+-- in the WorkerE closure: it reads state._chipTopOffset per tick.
+state._toastH = 0
+function state._stackLayout()
+	local tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0
+	if state._portrait then
+		-- left column: the job card owns the right (x380..680),
+		-- so tutorial/toast/chip/env all stack left of it
+		tutPanel.Position = UDim2.new(0, 14, 1, -200)
+		local toastBottom = tutH > 0 and (208 + tutH) or 198
+		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
+		local toastTop = (state._toastH or 0) > 0
+			and (toastBottom + state._toastH) or (200 + tutH)
+		local chipBottom = math.max(200 + tutH, toastTop) + 8
+		state._chipTopOffset = -(chipBottom + 46)
+		-- env/location only reserve chip space while it is up
+		local envBottom = chipBottom + (state._chipVisible and 54 or 8)
+		if settings.R8 and settings.R8.pill then
+			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
+		end
+		local locBottom = envBottom + 36
+		if state._locationBanner then
+			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
+		end
+		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
+	else
+		tutPanel.Position = UDim2.new(0, 84, 1, -100)
+		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
+		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+	end
+end
+
 local popupHolder = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
@@ -1641,6 +1694,7 @@ do
 	bannerFrame.ZIndex = 9
 	bannerFrame.Visible = false
 	V6.locationBanner = bannerFrame
+	state._locationBanner = bannerFrame -- stack layout (portrait)
 	for _, c in ipairs(bannerFrame:GetChildren()) do
 		if c:IsA("UIStroke") then V6.locationBannerStroke = c end
 	end
@@ -1829,6 +1883,10 @@ local function showPanel(p)
 		p.Visible = false
 		openPanel = nil
 		state._mainPanelOpen = false
+		-- CREW-PW-UI9: toggling a panel shut left the co-op invite
+		-- popup hidden until the next StateUpdate (closePanels
+		-- refreshed it, this path did not)
+		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
 		return
 	end
 	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
@@ -2283,19 +2341,26 @@ settings._toast.pump = function()
 	local entry = settings._toast.queue[1]
 	if not entry then return end
 	local isAch = type(entry) == "table" and entry.kind == "achievement"
-	if isAch and (openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open)) then
-		task.delay(1, settings._toast.pump) -- earn moment waits for the modal to close
+	-- CREW-PW-UI9: generic toasts used to drain unseen behind the
+	-- WorkerE backdrop/dialogue (its root outranks the main root,
+	-- so no ZIndex on the toast can surface it). Defer ALL toasts
+	-- while WorkerE is open; achievement also defers behind main/
+	-- co-op modals. Main-panel toasts show over the panel (Z90
+	-- below) -- buy feedback in SHOP stays immediate.
+	if state._workerEOpen
+		or (isAch and (openPanel or (state._coopUI and state._coopUI.open))) then
+		task.delay(1, settings._toast.pump) -- waits for the modal to close
 		return
 	end
 	table.remove(settings._toast.queue, 1)
 	settings._toast.busy = true
 	local holdFor
 	local t
+	local toastW = state._portrait and 360 or 380
 	if isAch then
 		settings.R3.play("success", "levelup")
 		t = make("Frame", { Name = "AchievementToast",
-			Size = UDim2.fromOffset(380, 78), BorderSizePixel = 0,
+			Size = UDim2.fromOffset(toastW, 78), BorderSizePixel = 0,
 			BackgroundColor3 = Color3.fromRGB(84, 58, 10),
 			BackgroundTransparency = 0.05, ClipsDescendants = true }, toastHolder)
 		corner(t, 14)
@@ -2328,10 +2393,10 @@ settings._toast.pump = function()
 			part("AchPlinth", 28, 50, 28, 8, Color3.fromRGB(160, 110, 30), 0, 3)
 		end
 		local title = label(t, "\u{2605} ACHIEVEMENT EARNED",
-			UDim2.fromOffset(288, 26), UDim2.fromOffset(82, 6), 18, COL.gold)
+			UDim2.fromOffset(toastW - 92, 26), UDim2.fromOffset(82, 6), 18, COL.gold)
 		title.ZIndex = 3
 		local names = label(t, entry.names .. "  -- see TROPHIES",
-			UDim2.fromOffset(288, 42), UDim2.fromOffset(82, 32), 15, COL.text)
+			UDim2.fromOffset(toastW - 92, 42), UDim2.fromOffset(82, 32), 15, COL.text)
 		names.ZIndex = 3
 		names.TextYAlignment = Enum.TextYAlignment.Top
 		holdFor = 4.6
@@ -2354,8 +2419,13 @@ settings._toast.pump = function()
 	else
 		local msg = entry
 		settings.R3.toastSound(msg)
-		local lines = math.max(1, math.min(5, math.ceil(#msg / 44))) -- CREW2: finish-pay toast (pay+tip+bonus+contract+next) clipped at 4
-		t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		-- CREW2: finish-pay toast clipped at 4 lines; CREW-PW-UI9:
+		-- portrait toast is 360 wide, so estimate chars/line from
+		-- the actual width and allow 6 lines (stack layout moves
+		-- the chip/env up by the real height either way)
+		local lines = math.max(1, math.min(6,
+			math.ceil(#msg / math.floor(toastW / 8.6))))
+		t = label(toastHolder, msg, UDim2.fromOffset(toastW, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
 		t.BackgroundColor3 = COL.panel
 		t.BackgroundTransparency = 0.12
 		t.TextStrokeTransparency = 0.5
@@ -2364,7 +2434,13 @@ settings._toast.pump = function()
 		stroke(t, COL.stroke, 1)
 		holdFor = 2.3 + lines * 0.5
 	end
+	t.ZIndex = 90 -- over main panels, under the version stamp
+	t.Active = false -- never eats a SPRAY/button click it overlaps
+	state._toastH = t.Size.Y.Offset
+	if state._stackLayout then state._stackLayout() end
 	task.delay(holdFor, function()
+		state._toastH = 0
+		if state._stackLayout then state._stackLayout() end
 		if t and t.Parent then
 			local ok = pcall(function()
 				local props = { BackgroundTransparency = 1 }
@@ -2488,7 +2564,7 @@ local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
-	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. A wall spigot needs hold-E to switch ON (green wheel); hold E again switches it off. Big houses take a few refills -- plan the walk.",
+	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. Wall spigots are always ON (green wheel) -- just stand beside one. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
 }
@@ -2501,6 +2577,7 @@ local function refreshTutorial()
 	end
 	if tutorialDone or tutorialStep > #TUTORIAL then
 		tutPanel.Visible = false
+		if state._stackLayout then state._stackLayout() end
 		return
 	end
 	-- Auto-advance on progress so it never nags about done things.
@@ -2521,6 +2598,7 @@ local function refreshTutorial()
 	if tutorialStep == 6 and tutorialJobFinished then
 		tutorialDone = true
 		tutPanel.Visible = false
+		if state._stackLayout then state._stackLayout() end
 		showToast("Nice work -- back at the hub, tap TAKE A JOB for another.")
 		return
 	end
@@ -2544,15 +2622,20 @@ local function refreshTutorial()
 			.. "; 100% = full pay."
 	end
 	tutText.Text = tutBody
-	-- Size the card to the text: 336px at 14px font wraps at ~46
-	-- chars/line (conservative), 18px/line, + title + Next row.
-	-- Bottom-anchored, so a taller card grows up, never off-screen.
-	local tutLines = math.max(2, math.ceil(#tutBody / 46))
+	-- Size the card to the text: 14px font wraps at ~7.3px/char
+	-- (conservative), 18px/line, + title + Next row. Landscape
+	-- card is 400 wide (left column), portrait 360. Bottom-
+	-- anchored, so a taller card grows up, never off-screen.
+	local tutW = state._portrait and 360 or 400
+	local tutLines = math.max(2, math.ceil(#tutBody / math.floor((tutW - 24) / 7.3)))
 	local tutTextH = tutLines * 18
 	local tutH = 26 + tutTextH + 44
-	tutText.Size = UDim2.fromOffset(336, tutTextH)
-	tutPanel.Size = UDim2.fromOffset(360, tutH)
-	tutNext.Position = UDim2.fromOffset(264, tutH - 40)
+	tutText.Size = UDim2.fromOffset(tutW - 24, tutTextH)
+	tutPanel.Size = UDim2.fromOffset(tutW, tutH)
+	tutTitle.Size = UDim2.fromOffset(tutW - 96, 22)
+	tutNext.Position = UDim2.fromOffset(tutW - 96, tutH - 40)
+	tutClose.Position = UDim2.fromOffset(tutW - 52, 2)
+	if state._stackLayout then state._stackLayout() end
 	tutNext.Text = tutorialStep >= #TUTORIAL and "Got it" or "Next"
 end
 
@@ -2564,6 +2647,7 @@ end)
 connect(tutClose, "MouseButton1Click", function()
 	tutorialDone = true
 	tutPanel.Visible = false
+	if state._stackLayout then state._stackLayout() end
 	settings.hints = false -- WAVE3: dismiss persists (re-enable in SET)
 	if settings.R3.pushSettings then settings.R3.pushSettings() end
 end)
@@ -2607,6 +2691,8 @@ end
 
 -- Hotbar wand slot tap: equip from backpack / unequip to backpack.
 function state._toggleWand()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum then return end
@@ -2814,12 +2900,13 @@ function refreshHUD()
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
 		local fsGoal = state._firstStep and state._firstStep() or nil
 		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
+		local ngFrac = 0
 		if not gotFirstState or type(state.prices) ~= "table" then
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate (and on
 			-- the minimal fallback state, which carries no prices).
 			state._nextGoal.Text = "NEXT: connecting..."
-			setBar(state._nextGoalFill, 0)
+			ngFrac = 0
 		elseif fsGoal then
 			-- CREW-PW-CLIENT: before the first job the NEXT goal IS
 			-- the canonical first step (cheapest-item logic pointed
@@ -2827,8 +2914,8 @@ function refreshHUD()
 			-- the objective's TAKE A JOB step).
 			state._nextGoal.TextSize = 12
 			state._nextGoal.Text = fsGoal.line
-			setBar(state._nextGoalFill, fsGoal.phase == "buy"
-				and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
+			ngFrac = fsGoal.phase == "buy"
+				and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1
 		elseif best then
 			state._nextGoal.TextSize = 13
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
@@ -2837,11 +2924,23 @@ function refreshHUD()
 				and ("NEXT: " .. bestName .. " " .. fmt(best)
 					.. (atSite() and " -- READY back at hub" or " -- READY in SHOP!"))
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
-			setBar(state._nextGoalFill, clamp(coins / best, 0, 1))
+			ngFrac = clamp(coins / best, 0, 1)
 		else
 			state._nextGoal.TextSize = 13
 			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
-			setBar(state._nextGoalFill, 1)
+			ngFrac = 1
+		end
+		setBar(state._nextGoalFill, ngFrac)
+		-- CREW-PW-UI9 unique detail: the three spray chevrons beside
+		-- NEXT light up one by one as your coins close on the goal
+		-- (dim -> cyan -> gold when READY), so progress reads as
+		-- spray pressure building, not only as a bar + numbers.
+		if state._nextGoalChevs then
+			for i, ch in ipairs(state._nextGoalChevs) do
+				local lit = ngFrac >= i / 3
+				ch.BackgroundColor3 = ngFrac >= 1 and COL.gold or COL.cyan
+				ch.BackgroundTransparency = lit and 0 or 0.78
+			end
 		end
 	end
 
@@ -2853,7 +2952,7 @@ function refreshHUD()
 		.. (tankMax > 0 and ("  " .. math.floor(tankFrac * 100 + 0.5) .. "%") or "")
 	setBar(tankFill, tankFrac)
 	if tank <= 0 and tankMax > 0 then
-		tankHint.Text = "EMPTY -- stand by hydrant/truck, spigot E=ON"
+		tankHint.Text = "EMPTY -- stand by hydrant/truck/spigot"
 		tankHint.TextColor3 = COL.red
 		tankFill.BackgroundColor3 = COL.red
 	elseif tankFrac < 0.2 then
@@ -3122,7 +3221,7 @@ function refreshHUD()
 		-- CREW2: tank-empty used to outrank finish-ready/100% here
 		-- (WorkerE card already guarded this; the pill did not), and
 		-- hydrant/truck refill is proximity, not a prompt.
-		objective.Text = "Tank empty -- stand by a hydrant/truck, or spigot ON (hold E)"
+		objective.Text = "Tank empty -- stand by a hydrant, truck, or wall spigot"
 	elseif (tonumber(job.pct) or 0) >= 100 then
 		objective.Text = "100% clean! Hit FINISH JOB for full pay"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
@@ -3325,7 +3424,7 @@ function rebuildJobs()
 					table.insert(gateBits, "bonus at " .. math.floor(job.bonusAtPct + 0.5) .. "%")
 				end
 				if savedPct ~= nil and savedPct > 0 and not (active and atSite()) then
-					table.insert(gateBits, "saved " .. savedPct .. "% -- resume")
+					table.insert(gateBits, string.format("saved %.1f%% -- resume", savedPct))
 				elseif active then
 					table.insert(gateBits, atSite() and "on site" or "active")
 				elseif taken then
@@ -3350,7 +3449,7 @@ function rebuildJobs()
 				elseif cooling then
 					takeText = "COOLDOWN"
 				elseif savedPct ~= nil and savedPct > 0 then
-					takeText = "RESUME SITE\n" .. savedPct .. "% saved"
+					takeText = string.format("RESUME SITE\n%.1f%% saved", savedPct)
 				else
 					takeText = "GO TO\nJOB SITE"
 				end
@@ -3494,12 +3593,16 @@ function rebuildShop()
 		sub.ZIndex = 12
 
 		local buyText, buyColor
-		if not pricesIn and not owned then
-			buyText, buyColor = "CONNECTING\n...", COL.grey
-		elseif owned then
+		if owned then
 			buyText, buyColor = "OWNED", COL.grey
 		elseif maxed then
 			buyText, buyColor = "MAXED", COL.grey
+		elseif price == nil then
+			-- CREW-PW-UI9: prices table present but this item's
+			-- price missing used to fall through to a bare live
+			-- "BUY" with no price (click only toasted). No price,
+			-- no BUY -- CONNECTING until the price lands.
+			buyText, buyColor = "CONNECTING\n...", COL.grey
 		elseif not shopHere and price ~= nil then
 			buyText = fmt(price) .. " coins\n" .. (atSite() and "at the hub" or "walk to shop")
 			buyColor = COL.grey
@@ -3513,26 +3616,31 @@ function rebuildShop()
 				.. fmt(price - (state.coins or 0)) .. " more"
 			buyColor = Color3.fromRGB(150, 64, 64)
 		else
-			buyText = shopHere and "BUY" or "AT THE HUB"
-			buyColor = shopHere and Color3.fromRGB(160, 110, 20) or COL.grey
+			buyText, buyColor = "CONNECTING\n...", COL.grey
 		end
 		local buy = button(row, buyText, UDim2.fromOffset(132, 58), UDim2.fromOffset(418, 13), buyColor, 15)
 		buy.ZIndex = 12
 		local itemId = item.id
 		connect(buy, "MouseButton1Click", function()
-			if price == nil and not owned and not maxed then
-				showToast("Shop prices still connecting -- try again in a sec.")
-			elseif atSite() and not owned and not maxed then
-				showToast("Shop is back at the hub -- Return to hub to buy.")
-			elseif not nearShop and not owned and not maxed then
-				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
-			elseif owned then
+			if owned then
 				showToast("Already owned.")
 			elseif maxed then
 				showToast("Already at max tier.")
-			elseif price ~= nil and (state.coins or 0) < price then
-				showToast("Not enough coins -- need " .. fmt((price or 0) - (state.coins or 0)) .. " more. Finish more jobs.")
+			elseif price == nil then
+				showToast("Shop prices still connecting -- try again in a sec.")
+			elseif atSite() then
+				showToast("Shop is back at the hub -- Return to hub to buy.")
+			elseif not nearShop then
+				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
+			elseif (state.coins or 0) < price then
+				showToast("Not enough coins -- need " .. fmt(price - (state.coins or 0)) .. " more. Finish more jobs.")
 			else
+				-- CREW-PW-UI9 double-buy guard: a fast double-tap
+				-- fired BuyUpgrade twice before the StateUpdate
+				-- rebuilt the row -- two tiers bought, one meant.
+				settings._buyAt = settings._buyAt or {}
+				if os.clock() - (settings._buyAt[itemId] or -9) < 1.2 then return end
+				settings._buyAt[itemId] = os.clock()
 				-- Server checks shop proximity; its Toast explains a refusal.
 				fire("BuyUpgrade", itemId)
 			end
@@ -3699,6 +3807,8 @@ end)
 connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
 connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
 connect(state._prestigeBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
 state._closeCoop = function()
@@ -3755,6 +3865,8 @@ connect(settingsClose, "MouseButton1Click", closePanels)
 
 local finishCooldownUntil = 0
 connect(finishBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	local job = state.job
 	if not job then
 		showToast("No active job -- tap TAKE A JOB (top right).")
@@ -3763,8 +3875,8 @@ connect(finishBtn, "MouseButton1Click", function()
 	local pct = tonumber(job.pct) or 0
 	local finishPct = finishPctOf(job)
 	if pct < finishPct then
-		showToast("Keep spraying -- " .. state._finishLine(job) .. " (now "
-			.. math.floor(pct) .. "%).")
+		showToast("Keep spraying -- " .. state._finishLine(job)
+			.. string.format(" (now %.1f%%).", pct))
 		return
 	end
 	if os.clock() < finishCooldownUntil then return end
@@ -3776,6 +3888,8 @@ end)
 -- fire LeaveJob twice while the server is moving us.
 local leaveCooldownUntil = 0
 local function requestLeave()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	if atHub() then
 		showToast("You are already at the hub.")
 		return
@@ -5163,6 +5277,14 @@ local function updateSprayHeld()
 end
 
 connect(UserInputService, "InputBegan", function(input, gameProcessed)
+	-- CREW-PW-UI9: Escape is core-processed (Roblox menu), so the
+	-- gameProcessed gate below could swallow it and panels never
+	-- closed on Escape. Close first, then honour the gate.
+	if input.UserInputType == Enum.UserInputType.Keyboard
+		and input.KeyCode == Enum.KeyCode.Escape then
+		closePanels()
+		return
+	end
 	if gameProcessed then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
@@ -5176,7 +5298,8 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 		end
 		if k == Enum.KeyCode.Escape then
 			closePanels() -- CREW-B: also closes WORKERS/dialogue (was main panels only)
-		elseif openPanel or state._workerEOpen then
+		elseif openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then
 			-- CREW-B: 1-4 behind an open panel changed nozzles unseen
 		elseif k == Enum.KeyCode.One or k == Enum.KeyCode.Two
 			or k == Enum.KeyCode.Three or k == Enum.KeyCode.Four then
@@ -6212,9 +6335,18 @@ local function updateScale()
 	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
 	-- bar instead of overlapping it on a 700-unit-wide design space.
 	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
-	-- portrait tutorial shifts left 20 so the raised SPRAY button
-	-- (below) clears its right edge; bottom-anchored either way
-	tutPanel.Position = UDim2.new(0, portrait and 222 or 242, 1, portrait and -200 or -106)
+	-- CREW-PW-UI9: tutorial/toast/chip/env/location stack is owned
+	-- by state._stackLayout (portrait env/location/banner positions
+	-- set above are overwritten there; landscape ones stand).
+	if state._stackLayout then state._stackLayout() end
+	-- CREW-PW-UI9 job-card/hotbar kiss: centred 688 hotbar right
+	-- edge (DW/2+344) crossed the job card left edge (DW-320) by
+	-- 24 units at 1280 design width, covering the FOAM button's
+	-- right end under the card corner. Shift left just enough to
+	-- touch, never into the tank (right edge 266, so x >= 272).
+	nozzleBar.Position = portrait and UDim2.new(0.5, -344, 1, -98)
+		or UDim2.new(0, math.max(272,
+			math.min(vp.X / s / 2 - 344, vp.X / s - 1008)), 1, -98)
 	if refreshHUD then pcall(refreshHUD) end -- job-card top for this viewport
 	local touch = false
 	pcall(function() touch = UserInputService.TouchEnabled == true end)
@@ -6225,8 +6357,13 @@ local function updateScale()
 		sprayBtn.Size = UDim2.fromOffset(104, 104)
 		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
 	else
-		sprayBtn.Size = UDim2.fromOffset(132, 132)
-		sprayBtn.Position = UDim2.new(1, -156, 1, -170)
+		-- CREW-PW-UI9: 132 SPRAY at bottom-right sat ON the job
+		-- card on phone landscape (touch), covering the right
+		-- half of FINISH/Return. Mid-right 104, left of the card
+		-- (right edge touches card left DW-320), above the toast
+		-- stack top (DH-284 at 6 lines) and the hotbar.
+		sprayBtn.Size = UDim2.fromOffset(104, 104)
+		sprayBtn.Position = UDim2.new(1, -424, 1, -388)
 	end
 	sprayBtn.Visible = V6.sprayBtnBase
 		and not (state.truck and state.truck.driving)
@@ -6676,8 +6813,11 @@ do
 		end
 		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
 	end
-	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28), UDim2.new(0.5, -180, 0, 124))
+	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),
+		state._portrait and UDim2.new(0.5, -180, 1, -290)
+			or UDim2.new(0.5, -360, 0, (state._topY or 64) + 68))
 	settings.R8.pill.Name = "EnvPill"
+	if state._stackLayout then state._stackLayout() end
 	settings.R8.pill.Visible = false
 	settings.R8.pillText = label(settings.R8.pill, "", UDim2.fromOffset(336, 28), UDim2.fromOffset(12, 0),
 		14, COL.text, Enum.TextXAlignment.Center)
@@ -7782,7 +7922,7 @@ settings.TRAIL.start()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -7954,8 +8094,10 @@ settings.TRAIL.start()
 		end
 	end
 	state._closeWorkerE = function() showOnly(nil) end
+	local cardRefreshHoldUntil = 0
 	local function openCard(row)
 		curRow = row
+		row._coinsAtOpen = state and tonumber(state.coins) or 0
 		cardPortrait:Destroy()
 		cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, row.seed, 71)
 		cardName.Text = row.name
@@ -8156,6 +8298,7 @@ settings.TRAIL.start()
 		if wasWorker then refreshCardSoon() else showOnly(nil) end
 	end)
 	assignBtn.MouseButton1Click:Connect(function()
+		cardRefreshHoldUntil = os.clock() + 2 -- optimistic role; let server land
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
 		refreshCardSoon()
@@ -8298,7 +8441,7 @@ settings.TRAIL.start()
 			local pct = tonumber(state.job.pct) or 0
 			if atHub() then
 				return 2, 3, "Return to " .. tostring(state.job.name or "your site"),
-					string.format("%.0f%% saved — TAKE A JOB, then RETURN TO SITE", pct),
+					string.format("%.1f%% saved — TAKE A JOB, then RETURN TO SITE", pct),
 					clamp(pct / 100, 0.03, 1)
 			end
 			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
@@ -8469,20 +8612,49 @@ settings.TRAIL.start()
 		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
 		-- openPanel() FUNCTION (never nil), so the talk chip floated
 		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
+		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
+		-- the live toast/tutorial), never under the co-op invite
+		chip.Position = UDim2.new(0.5, state._portrait and -266 or -150,
+			1, state._chipTopOffset or -238)
 		chip.Visible = nearNpc ~= nil and not hidden.Visible
 			and not state._mainPanelOpen
 			and not (state._coopUI and state._coopUI.open)
+			and not (state._coopUI and state._coopUI.popup
+				and state._coopUI.popup.Visible)
 			and not (state.truck and state.truck.driving)
+		if chip.Visible ~= state._chipVisible then
+			state._chipVisible = chip.Visible
+			if state._stackLayout then state._stackLayout() end
+		end
 		if nearNpc then
 			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
 			if eHeldAt and os.clock() - eHeldAt > 0.4
-				and not state._mainPanelOpen and not hidden.Visible then
+				and not state._mainPanelOpen and not hidden.Visible
+				and not (state._coopUI and state._coopUI.open) then
 				eHeldAt = nil
 				openDlg()
 			end
 		end
 		if tickN % 60 == 0 then syncHelpers() end
 		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
+		-- CREW-PW-UI9: worker card live refresh. It only re-read
+		-- once 0.7s after HIRE/FIRE (refreshCardSoon); a slower
+		-- StateUpdate left HIRE $ on a hired worker (re-click
+		-- re-fired hire) and stale need-$ notes. Re-read the row
+		-- whenever hired/role/afford/coins actually changed.
+		if card.Visible and curRow and curRow.worker
+			and os.clock() > cardRefreshHoldUntil then
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == curRow.workerId then
+					if row.hired ~= curRow.hired or row.role ~= curRow.role
+						or row.afford ~= curRow.afford
+						or (state and tonumber(state.coins) or 0) ~= curRow._coinsAtOpen then
+						openCard(row)
+					end
+					break
+				end
+			end
+		end
 	end
 	if RunService.Heartbeat then
 		RunService.Heartbeat:Connect(onTick)

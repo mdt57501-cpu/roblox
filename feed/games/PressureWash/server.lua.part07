@@ -1,4 +1,57 @@
-ossing a ball.
+onnection existed). Spawned per
+-- player: init may yield on the DataStore and must not stall the
+-- rest of startup (NPCs/SITESTATS below).
+for _, player in ipairs(CONFIG._earlyJoins) do
+	task.spawn(CONFIG._initPlayer, player)
+end
+CONFIG._earlyJoins = {}
+for _, player in ipairs(Players:GetPlayers()) do
+	if not playerData[player] and not CONFIG._initing[player] then
+		task.spawn(CONFIG._initPlayer, player)
+	end
+end
+
+-- Client self-heal: fired on bind, on a no-state watchdog, and when
+-- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
+-- per player so a spamming client cannot farm StateUpdates.
+R.RequestState.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
+	CONFIG._requestStateAt[player] = now
+	if playerData[player] then
+		sendState(player)
+	else
+		CONFIG._initPlayer(player) -- sends state itself when done
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	if truck.byPlayer[player] then truck.exit(player, false, true) end
+	for i = #CONFIG.bigQueue, 1, -1 do if CONFIG.bigQueue[i].player == player then table.remove(CONFIG.bigQueue, i) end end
+	local d = playerData[player]
+	-- co-op disconnect: partner keeps the site (promoted if owner
+	-- left); rejoining later needs a fresh invite from the new owner.
+	local detached = d and CONFIG.coopDetach(player) or nil
+	saveData(player, true) -- snapshots in-progress job before teardown
+	if d and d.job and not detached then
+		teardownInstance(d.job)
+		d.job = nil
+		d.jobId = nil
+	end
+	playerData[player] = nil
+	CONFIG._initing[player] = nil
+	CONFIG._requestStateAt[player] = nil
+end)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do saveData(player, true) end
+end)
+
+
+---------------------------------------------------------------- NPC PEOPLE (vertical-slice detail pass)
+-- Part-built people with varied skin/hair/clothing, animated server-side on
+-- Heartbeat: idle sway, walk cycles, waves, a dog walk, a kid on a bike,
+-- a jogger, a mail carrier, a porch sitter, kids tossing a ball.
 -- Local space: forward = -Z (matches CFrame.lookAt). Parts are anchored,
 -- non-colliding, non-queryable so spray passes through them.
 -- npcs registry forward-declared near the top (site teardown prunes it)
@@ -1708,42 +1761,4 @@ do
 		for i = 0, 2 do -- foam blobs at the muzzle: it just fired
 			LP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,
 				0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
-		end
-	end
-	-- small detergent drum beside the tote
-	P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 4.9, 1.9, cz + 2.9),
-		teal, Enum.Material.Plastic,
-		{ name = "FoamSkidDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 4.9, 2.9, cz + 2.9),
-		navy, Enum.Material.Plastic,
-		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
-end
-
--- CREW-A modeled improvement: parked wash trailer on the open SE
--- lawn (76,52), clear of spawn->shop path (x=0), wash bay (42,38),
--- hydrant (58,20) and the street. Decorative only (no drive/seats,
--- Bobby Jan 1): twin water tanks with liquid levels, pump skid with
--- gauge + pull cord, hose reels, wand rack, detergent drums, spare
--- wheel, hitch + jack, tail lights. No sign/board. Collide on pad/
--- deck/tanks only, decor query=false. Hero hook: a textured
--- Hero_WashTrailer in ServerStorage/MuseModels replaces the
--- part-built trailer; absent/blank -> part-built stays.
-function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
-	local m = model(worldRoot, "WashTrailer")
-	local cx, cz = 76, 52
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 19, 0.32, 11, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, -18, { name = "TrailerPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 4.6, 19, 0.1, 0.7, orange,
-		Enum.Material.SmoothPlastic, -18, { name = "TrailerPadStripe", query = false })
-	local hero = CONFIG.cloneHeroModel("Hero_WashTrailer")
-	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 15, math.rad(-18))) then
-		local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(-18), 0)
-		-- deck + frame rails + fenders
-		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
-		for _, sz in ipairs({ -2.9, 2.9 }) do
-			LP(m, base, 0
+				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, tra

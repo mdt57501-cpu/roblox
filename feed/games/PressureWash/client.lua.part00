@@ -377,29 +377,38 @@ end
 -- Checked in order: per-row fields, a top-level savedJob/saved
 -- table naming this job, and (job kept active while back at the
 -- hub) the active job's own pct. Nil = show nothing, never guess.
+-- CREW-PW-UI9: exact one-decimal saved % (server savedPct is
+-- floored to 0.1 and its leave/resume toasts print %.1f%%; the
+-- client used to round to a whole %, so the row disagreed with
+-- the toast the player just read -- 6.4% saved showed "6%").
 local function savedPctOf(row)
 	if type(row) ~= "table" then return nil end
+	local function exact(v)
+		v = tonumber(v)
+		if v then return clamp(math.floor(v * 10 + 0.5) / 10, 0, 100) end
+		return nil
+	end
 	for _, k in ipairs({ "savedPct", "savedProgress", "progressPct", "resumePct" }) do
-		local v = tonumber(row[k])
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(row[k])
+		if v then return v end
 	end
 	if type(row.saved) == "number" then
-		return clamp(math.floor(row.saved + 0.5), 0, 100)
+		return exact(row.saved)
 	end
 	if type(row.saved) == "table" then
-		local v = tonumber(row.saved.pct or row.saved.progressPct)
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(row.saved.pct or row.saved.progressPct)
+		if v then return v end
 	end
 	for _, holder in ipairs({ state.savedJob, state.saved }) do
 		if type(holder) == "table" and holder.jobId ~= nil
 			and tostring(holder.jobId) == tostring(row.id) then
-			local v = tonumber(holder.pct or holder.savedPct or holder.progressPct)
-			if v then return clamp(math.floor(v + 0.5), 0, 100) end
+			local v = exact(holder.pct or holder.savedPct or holder.progressPct)
+			if v then return v end
 		end
 	end
 	if atHub() and state.job and tostring(state.job.id) == tostring(row.id) then
-		local v = tonumber(state.job.pct)
-		if v then return clamp(math.floor(v + 0.5), 0, 100) end
+		local v = exact(state.job.pct)
+		if v then return v end
 	end
 	return nil
 end
@@ -919,8 +928,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui8")
-state._versionLabel = label(root, "PW client 2027-01-02-ui8", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui9")
+state._versionLabel = label(root, "PW client 2027-01-02-ui9", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1019,11 +1028,13 @@ local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 6
 -- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
 -- unowned upgrade + coin progress. Own look: angled water chevrons.
 do
+	state._nextGoalChevs = {}
 	for i = 0, 2 do
 		local ch = make("Frame", { Name = "NextGoalChevron" .. i,
 			Size = UDim2.fromOffset(7, 16), Position = UDim2.fromOffset(12 + i * 11, 88),
 			BackgroundColor3 = COL.cyan, BorderSizePixel = 0, Rotation = 32, ZIndex = 8 }, topLeft)
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
+		state._nextGoalChevs[i + 1] = ch
 	end
 	state._nextGoal = label(topLeft, "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
 		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
@@ -1287,12 +1298,15 @@ do
 end
 
 -- Tutorial hint card (above tank) ------------------------------------
--- Bottom-anchored (AnchorPoint y=1) and x=242: right of the left
--- rail (ends x=78) and minimap (ends x=234), above the nozzle bar.
+-- CREW-PW-UI9: landscape x=84 (right of the rail, under the
+-- minimap) at 400 wide -- at x=242 it sat in the centre-bottom
+-- stack and overlapped every toast + the talk chip at 1280 design
+-- width. Portrait keeps x=222/360; the toast stacks above it
+-- (state._stackLayout, left column). Bottom-anchored either way.
 -- Height is sized to the step text in refreshTutorial -- the old
 -- fixed 308x108 / 284x58 text box clipped step 1 (~280 chars,
 -- ~7 lines) to ~3 visible lines in Bobby's shot.
-local tutPanel = panelFrame(root, UDim2.fromOffset(360, 150), UDim2.new(0, 242, 1, -106))
+local tutPanel = panelFrame(root, UDim2.fromOffset(400, 150), UDim2.new(0, 84, 1, -100))
 tutPanel.AnchorPoint = Vector2.new(0, 1)
 tutPanel.BackgroundColor3 = Color3.fromRGB(30, 96, 200) -- chunky tutorial step card (ref bar)
 local tutTitle = label(tutPanel, "TUTORIAL", UDim2.fromOffset(264, 22), UDim2.fromOffset(12, 4), 15, COL.gold)
@@ -1578,6 +1592,45 @@ make("UIListLayout", {
 	SortOrder = Enum.SortOrder.LayoutOrder,
 }, toastHolder)
 
+-- CREW-PW-UI9 centre-bottom stack layout (known ui8 leftovers:
+-- tutorial x toast/talk-chip, portrait toast x tank corner).
+-- One owner for toast/tutorial/chip/env/location vertical order:
+-- landscape tutorial lives in the left column, toast centre+24
+-- (clear of tutorial right edge 484 and the job card), chip rides
+-- above the live toast height; portrait toast stacks above the
+-- tutorial (or above the tank when no tutorial), chip above that,
+-- env pill + location/connecting banners above the chip. Chip is
+-- in the WorkerE closure: it reads state._chipTopOffset per tick.
+state._toastH = 0
+function state._stackLayout()
+	local tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0
+	if state._portrait then
+		-- left column: the job card owns the right (x380..680),
+		-- so tutorial/toast/chip/env all stack left of it
+		tutPanel.Position = UDim2.new(0, 14, 1, -200)
+		local toastBottom = tutH > 0 and (208 + tutH) or 198
+		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
+		local toastTop = (state._toastH or 0) > 0
+			and (toastBottom + state._toastH) or (200 + tutH)
+		local chipBottom = math.max(200 + tutH, toastTop) + 8
+		state._chipTopOffset = -(chipBottom + 46)
+		-- env/location only reserve chip space while it is up
+		local envBottom = chipBottom + (state._chipVisible and 54 or 8)
+		if settings.R8 and settings.R8.pill then
+			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
+		end
+		local locBottom = envBottom + 36
+		if state._locationBanner then
+			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
+		end
+		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
+	else
+		tutPanel.Position = UDim2.new(0, 84, 1, -100)
+		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
+		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+	end
+end
+
 local popupHolder = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
@@ -1641,6 +1694,7 @@ do
 	bannerFrame.ZIndex = 9
 	bannerFrame.Visible = false
 	V6.locationBanner = bannerFrame
+	state._locationBanner = bannerFrame -- stack layout (portrait)
 	for _, c in ipairs(bannerFrame:GetChildren()) do
 		if c:IsA("UIStroke") then V6.locationBannerStroke = c end
 	end
@@ -1829,6 +1883,10 @@ local function showPanel(p)
 		p.Visible = false
 		openPanel = nil
 		state._mainPanelOpen = false
+		-- CREW-PW-UI9: toggling a panel shut left the co-op invite
+		-- popup hidden until the next StateUpdate (closePanels
+		-- refreshed it, this path did not)
+		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
 		return
 	end
 	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
@@ -1887,63 +1945,4 @@ end
 
 -- JOIN-RACE SELF-HEAL (Bobby Play 2026-12-31: JOBS stuck on "Waiting
 -- for server..." forever). The server may have sent its first
--- StateUpdate before this client connected OnClientEvent, or missed
--- our join entirely during its long hub build. Either way: ask.
--- Fired on bind, by a watchdog until state lands, and when TAKE A
--- JOB opens with no jobs. Client-rate-limited; server rate-limits too
--- and inits us if it never did.
-settings._lastStateAt = 0
-settings._lastRequestAt = -10
-settings._requestState = function()
-	if os.clock() - settings._lastRequestAt < 3 then return false end
-	settings._lastRequestAt = os.clock()
-	return fire("RequestState")
-end
-
--- Forward declarations (defined below, used by remote handlers).
-local refreshHUD, rebuildJobs, rebuildShop, showToast, coinPopup, onOtherSpray
-local onDirtInit, applyStroke, clearMasks -- v8 dirt masks, defined below (co-op batch on state: 200-local limit)
-
--- DUPLICATE-REMOTES FIX (Bobby Studio: jobs never load; headless
--- single-copy harness passes). Duplicate server scripts (untagged
--- .rbxlx copy + plugin tagged copy) each create a Remotes folder;
--- WaitForChild("Remotes") bound whichever came first, possibly the
--- stale copy's, and StateUpdate from the live copy went elsewhere.
--- Now: score every Remotes folder (canonical MusePWRemotes attribute
--- set by the current server wins, then RequestState+StateUpdate
--- completeness), bind the best, and REBIND if a better folder
--- appears later (ChildAdded + watchdog poll until jobs land).
--- Handlers guard on the bound folder, so a stale folder's events are
--- ignored even if its connections could not be disconnected.
-settings._boundFolder = nil
-settings._boundScore = -1
-settings._remoteConns = {}
-settings._remotesScore = function(folder)
-	if not folder or folder.Name ~= "Remotes" then return -1 end
-	local score = 0
-	local ok, canonical = pcall(function()
-		return folder:GetAttribute("MusePWRemotes") end)
-	if ok and canonical == true then score += 100 end
-	if folder:FindFirstChild("StateUpdate") then score += 10 end
-	if folder:FindFirstChild("SprayAim") then score += 10 end
-	if folder:FindFirstChild("RequestState")
-		and folder:FindFirstChild("StateUpdate") then score += 40 end
-	local ok2, kids = pcall(function() return folder:GetChildren() end)
-	if ok2 and type(kids) == "table" then
-		score += math.min(#kids, 30)
-	end
-	return score
-end
-settings._bestRemotes = function()
-	local best, bestScore = nil, -1
-	for _, child in ipairs(ReplicatedStorage:GetChildren()) do
-		if child.Name == "Remotes" then
-			local score = settings._remotesScore(child)
-			if score > bestScore then best, bestScore = child, score end
-		end
-	end
-	return best, bestScore
-end
-
-local function bindRemotes(folder)
-	-- Never stall on WaitForChild against a stale/i
+-- StateUpdate before this client connected OnClientEvent, or
