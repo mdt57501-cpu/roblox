@@ -1,4 +1,19 @@
- wired = {}
+Ver = nil, -1
+			for _, folder in ipairs(RS:GetChildren()) do
+				if folder.Name == "MuseTextures" then
+					for _, child in ipairs(folder:GetChildren()) do
+						local ver = versionOf(child.Name, base)
+						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
+							best, bestVer = child.Value, ver
+						end
+					end
+				end
+			end
+			if best then return best end
+		end
+		return nil
+	end
+	local wired = {}
 	local function wire(btn, names)
 		if wired[btn] then return end
 		wired[btn] = true

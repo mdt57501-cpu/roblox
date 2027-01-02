@@ -474,3 +474,74 @@ end)()
 			34, 38, 46, Enum.Material.Rubber, -32, 0)
 	end
 end)()
+
+----------------------------------------------------------------------
+-- Secondary-B detail: pedal grindstone + axe rack (south of the log
+-- splitter at -94,52, off the spawn->pine lane, clear of tent/pine/
+-- campfire). Hero hook replaces part-built fallback. Decorative
+-- only: no seat/prompt/collide/query/shadow, no sign/board.
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("Grindstone", ws, CFrame.new(-94, 0, 52)) then return end
+	local m = Instance.new("Model"); m.Name = "SecondaryBGrindstone"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+	local cx, cz = -94, 52
+	-- A-frame legs + cross braces + axle supports
+	for _, dx in ipairs({ -1.9, 1.9 }) do
+		B("GrindLeg", 0.5, 3.6, 0.5, cx + dx, 1.7, cz - 1.15, 96, 64, 38, Enum.Material.Wood, 0, 14)
+		B("GrindLeg", 0.5, 3.6, 0.5, cx + dx, 1.7, cz + 1.15, 96, 64, 38, Enum.Material.Wood, 0, -14)
+		B("GrindBrace", 0.35, 0.35, 2.9, cx + dx, 1.05, cz, 120, 82, 48, Enum.Material.Wood)
+		B("GrindAxlePost", 0.45, 1.5, 0.45, cx + dx, 3.55, cz, 72, 80, 92, Enum.Material.Metal)
+	end
+	B("GrindBaseRail", 4.6, 0.4, 0.5, cx, 0.35, cz - 1.55, 120, 82, 48, Enum.Material.WoodPlanks)
+	B("GrindBaseRail", 4.6, 0.4, 0.5, cx, 0.35, cz + 1.55, 120, 82, 48, Enum.Material.WoodPlanks)
+	-- stone wheel (separate named part) + hub + axle + wet trough
+	B("GrindWheel", 0.85, 4.3, 4.3, cx, 4.15, cz, 148, 156, 168, Enum.Material.Slate, 0, 0, Enum.PartType.Cylinder)
+	B("GrindWheelBand", 0.95, 4.45, 4.45, cx, 4.15, cz, 96, 104, 118, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("GrindHub", 1.3, 1.25, 1.25, cx, 4.15, cz, 255, 140, 40, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("GrindAxle", 5.2, 0.42, 0.42, cx, 4.15, cz, 64, 72, 84, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("GrindTrough", 2.2, 0.7, 4.9, cx, 1.55, cz, 52, 120, 168, Enum.Material.Metal)
+	B("GrindWater", 1.9, 0.22, 4.55, cx, 1.92, cz, 80, 200, 255, Enum.Material.Glass)
+	-- crank arm + handle + foot treadle + pitman rod
+	B("GrindCrank", 0.32, 1.9, 0.32, cx + 2.75, 3.35, cz + 0.55, 72, 80, 92, Enum.Material.Metal, 0, -28)
+	B("GrindCrankGrip", 0.95, 0.5, 0.5, cx + 3.15, 2.55, cz + 0.55, 196, 150, 96, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder)
+	B("GrindTreadle", 3.4, 0.28, 1.15, cx, 0.55, cz + 2.45, 150, 104, 62, Enum.Material.WoodPlanks, 0, 0, nil, "rings")
+	B("GrindPitman", 0.26, 2.5, 0.26, cx + 1.55, 1.75, cz + 1.95, 96, 64, 38, Enum.Material.Wood, 0, 18)
+	-- axe rack beside it: posts, rail, three leaning axes (haft+head+edge)
+	local rx = cx - 4.6
+	for _, dz in ipairs({ -1.9, 1.9 }) do
+		B("AxeRackPost", 0.45, 3.3, 0.45, rx, 1.65, cz + dz, 96, 64, 38, Enum.Material.Wood)
+		B("AxeRackFoot", 1.7, 0.35, 0.5, rx, 0.25, cz + dz, 120, 82, 48, Enum.Material.WoodPlanks)
+	end
+	B("AxeRackRail", 0.4, 0.4, 4.3, rx, 3.05, cz, 150, 104, 62, Enum.Material.Wood)
+	B("AxeRackRailLow", 0.35, 0.35, 4.3, rx, 1.15, cz, 150, 104, 62, Enum.Material.Wood)
+	local heads = { { 214, 48, 72 }, { 46, 190, 96 }, { 255, 170, 32 } }
+	for i, dz in ipairs({ -1.35, 0, 1.35 }) do
+		local h = heads[i]
+		B("RackAxeHaft", 0.34, 3.7, 0.34, rx + 0.85, 1.85, cz + dz, 196, 150, 96, Enum.Material.Wood, 0, 16)
+		B("RackAxeHead", 1.15, 0.95, 0.42, rx + 0.32, 3.35, cz + dz, h[1], h[2], h[3], Enum.Material.Metal, 0, 16)
+		B("RackAxeEdge", 0.32, 1.05, 0.46, rx - 0.28, 3.42, cz + dz, 235, 242, 250, Enum.Material.Metal, 0, 16)
+	end
+	-- whetstone + oil can on a stump side table
+	B("GrindStump", 1.9, 1.7, 1.9, cx + 3.6, 0.85, cz - 2.3, 128, 88, 54, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder)
+	B("GrindStumpTop", 1.95, 0.22, 1.95, cx + 3.6, 1.78, cz - 2.3, 232, 204, 158, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder, "rings")
+	B("Whetstone", 1.25, 0.32, 0.55, cx + 3.35, 2.05, cz - 2.45, 110, 118, 132, Enum.Material.Slate, 24, 0)
+	B("OilCan", 0.62, 0.85, 0.62, cx + 4.05, 2.3, cz - 1.95, 255, 92, 60, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("OilCanSpout", 0.2, 0.8, 0.2, cx + 4.28, 2.95, cz - 1.95, 205, 218, 232, Enum.Material.Metal, 0, -24)
+end)()

@@ -1379,12 +1379,12 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 R.OpenPanel.OnClientEvent:Connect(function(which)
+	deephClosePanels() -- CrewA: one modal -- server-opened jobs/shop
+	-- used to stack over trophy/crew/settings panels
 	if which == "jobs" then
-		shopPanel.Visible = false
 		jobsPanel.Visible = true
 		refreshJobs()
 	elseif which == "shop" then
-		jobsPanel.Visible = false
 		shopPanel.Visible = true
 		refreshShop()
 	end
@@ -1892,6 +1892,4 @@ end)
 			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
 			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
 		},
-		roles = { "Sorting", "Hauling", "Spotting" },
-		workers = {
-			{ id = "w1", name = "Dee the Sor
+		roles = { "Sorting", "Hauling", "

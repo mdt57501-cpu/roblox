@@ -1,31 +1,4 @@
- Enum.Material.Metal)
-		end
-		-- fire escape: platforms, rails, diagonal stairs, ladder
-		local fe = model(wall, "FireEscape")
-		for lvl = 0, 1 do
-			local fy = 17.5 + lvl * 12.5; local fz = side < 0 and -34 or 30
-			box(fe, 6.5, 0.5, 30, faceX - side * 3.6, fy, fz, C.iron, Enum.Material.Metal, { collide = true })
-			for i = 0, 9 do box(fe, 6.6, 0.56, 0.5, faceX - side * 3.6, fy, fz - 14 + i * 3.1, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side * 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
-			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
-			for i = 0, 8 do post(fe, 3.6, 0.18, faceX - side * 6.7, fy + 1.8, fz - 14.5 + i * 3.6, C.iron, Enum.Material.Metal, { shadow = false }) end
-			for i = 0, 8 do
-				box(fe, 4.6, 0.4, 2.4, faceX - side * 3.6, fy + 1.4 + i * 1.38, fz + 16.5 + i * 2.35, C.iron, Enum.Material.Metal)
-			end
-			beam(fe, V(faceX - side * 5.9, fy + 4.6, fz + 15.5), V(faceX - side * 5.9, fy + 15.4, fz + 35), 0.18, C.iron, Enum.Material.Metal)
-		end
-		-- graffiti: abstract color shapes (no text, no assets)
-		for i = 0, 5 do
-			local gz2 = -D / 2 + 52 + i * 30 + rng:NextNumber(-5, 5)
-			local col = pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted, Color3.fromRGB(150, 120, 170) })
-			ball(wall, 0.5, rng:NextNumber(4.5, 7.5), rng:NextNumber(7, 12), faceX - side * 0.55, rng:NextNumber(4, 7), gz2,
-				col, Enum.Material.SmoothPlastic, { transp = 0.12, shadow = false })
-			ball(wall, 0.5, rng:NextNumber(2.5, 4.5), rng:NextNumber(3.5, 6.5), faceX - side * 0.6, rng:NextNumber(3.5, 6), gz2 + rng:NextNumber(-4, 4),
-				jitterColor(col, 0.35), Enum.Material.SmoothPlastic, { transp = 0.15, shadow = false })
-		end
-		avoid(wallX, 0, 30)
-	end
-	-- dumpsters, crate/barrel clusters, pallets, string lights overhead
+dumpsters, crate/barrel clusters, pallets, string lights overhead
 	dumpster(g, -17, -62, math.pi / 2, C.depotGreen, 0.36); dumpster(g, 17, 44, -math.pi / 2, C.steelDark, 0.36)
 	dumpster(g, -17, 78, math.pi / 2, Color3.fromRGB(96, 110, 124), 0.36)
 	avoid(-17, -62, 10); avoid(17, 44, 10); avoid(-17, 78, 10)
@@ -1870,4 +1843,46 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 	if not d then return end
 	if not d.site then toast(player, "Take a job from JOBS first.") return end
 	local site = d.site
-	if si
+	if site.finishing then return end -- round 6: double-finish cannot double-pay
+	if site.player ~= player then
+		toast(player, "Crew lead " .. site.player.Name .. " calls FINISH - keep sorting, pay splits equally.")
+		return
+	end
+	local pct = sitePct(site)
+	if pct < CONFIG.FinishMinPct then
+		toast(player, string.format("Only %.1f%% clean - the crew chief wants at least %d%% before sign-off.",
+			pct, CONFIG.FinishMinPct))
+		return
+	end
+	local accuracy = site.attempts > 0 and site.correct / site.attempts or 1
+	local finaleBonus = 0
+	if site.def.tier == "big" then
+		if site.crushed then finaleBonus = 0.18
+		elseif site.finaleDone >= CONFIG.FinaleLoads then finaleBonus = 0.08 end
+	end
+	local cleanMult = 0.55 + 0.45 * (pct / 100)
+	local accMult = 0.7 + 0.3 * accuracy
+	local pay = math.floor(site.def.pay * cleanMult * accMult * (1 + finaleBonus))
+	local tip = 0
+	if pct >= 99 and accuracy >= 0.95 then tip = math.floor(site.def.pay * 0.15) end
+	-- Round 5 co-op: total pay is unchanged, split EQUALLY among crew
+	-- present (remainder to the crew lead so shares sum exactly).
+	-- Solo: one member, share == total, identical to before.
+	site.finishing = true -- locked before any coins move
+	local members = siteMembers(site)
+	local totalPay = pay + tip
+	local share = math.floor(totalPay / #members)
+	local remainder = totalPay - share * #members
+	for _, m in ipairs(members) do
+		local md = playerData[m]
+		if md then
+			-- prestige bonus applies per member on their equal share
+			local myPay = math.floor((share + (m == player and remainder or 0))
+				* prestigeMult(md))
+			md.coins += myPay
+			md.jobsDone += 1
+			recordContractJob(m)
+			-- Round 4 late game: crew ranks with one-time bonuses
+			local rankInfo = ({ [1] = { "Crew", 50 }, [3] = { "Regular", 100 },
+				[6] = { "Pro", 200 }, [10] = { "Veteran", 350 },
+				[16] = { "Foreman", 60

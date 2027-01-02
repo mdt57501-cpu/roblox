@@ -1379,12 +1379,12 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 R.OpenPanel.OnClientEvent:Connect(function(which)
+	deephClosePanels() -- CrewA: one modal -- server-opened jobs/shop
+	-- used to stack over trophy/crew/settings panels
 	if which == "jobs" then
-		shopPanel.Visible = false
 		jobsPanel.Visible = true
 		refreshJobs()
 	elseif which == "shop" then
-		jobsPanel.Visible = false
 		shopPanel.Visible = true
 		refreshShop()
 	end

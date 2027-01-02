@@ -1,4 +1,12 @@
-pe(data.achievements) == "table" then
+) >= (data.prestigeNeed or PRESTIGE_COINS)
+		prestigeRow.button.Text = "PRESTIGE"
+		prestigeRow.button.BackgroundColor3 = eligible
+			and Color3.fromRGB(165, 80, 190) or Color3.fromRGB(95, 95, 105)
+	end
+
+	-- achievements + collection
+	local earned = {}
+	if type(data.achievements) == "table" then
 		for _, id in ipairs(data.achievements) do earned[id] = true end
 	end
 	local achIds = { "first_fell", "fell_100", "fell_500", "fell_2000", "first_golden",
@@ -1142,6 +1150,9 @@ end)
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "CREW", Color3.fromRGB(46, 190, 96), function()
+			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
+			shop.Visible = false; questsPanel.Visible = false
+			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
@@ -1946,19 +1957,4 @@ end)()
 	end
 	local function textureFor(names)
 		for _, base in ipairs(names) do
-			local best, bestVer = nil, -1
-			for _, folder in ipairs(RS:GetChildren()) do
-				if folder.Name == "MuseTextures" then
-					for _, child in ipairs(folder:GetChildren()) do
-						local ver = versionOf(child.Name, base)
-						if ver and ver > bestVer and type(child.Value) == "string" and child.Value ~= "" then
-							best, bestVer = child.Value, ver
-						end
-					end
-				end
-			end
-			if best then return best end
-		end
-		return nil
-	end
-	local
+			local best, best

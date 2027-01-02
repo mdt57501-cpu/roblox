@@ -1,46 +1,4 @@
-te.finishing then return end -- round 6: double-finish cannot double-pay
-	if site.player ~= player then
-		toast(player, "Crew lead " .. site.player.Name .. " calls FINISH - keep sorting, pay splits equally.")
-		return
-	end
-	local pct = sitePct(site)
-	if pct < CONFIG.FinishMinPct then
-		toast(player, string.format("Only %.1f%% clean - the crew chief wants at least %d%% before sign-off.",
-			pct, CONFIG.FinishMinPct))
-		return
-	end
-	local accuracy = site.attempts > 0 and site.correct / site.attempts or 1
-	local finaleBonus = 0
-	if site.def.tier == "big" then
-		if site.crushed then finaleBonus = 0.18
-		elseif site.finaleDone >= CONFIG.FinaleLoads then finaleBonus = 0.08 end
-	end
-	local cleanMult = 0.55 + 0.45 * (pct / 100)
-	local accMult = 0.7 + 0.3 * accuracy
-	local pay = math.floor(site.def.pay * cleanMult * accMult * (1 + finaleBonus))
-	local tip = 0
-	if pct >= 99 and accuracy >= 0.95 then tip = math.floor(site.def.pay * 0.15) end
-	-- Round 5 co-op: total pay is unchanged, split EQUALLY among crew
-	-- present (remainder to the crew lead so shares sum exactly).
-	-- Solo: one member, share == total, identical to before.
-	site.finishing = true -- locked before any coins move
-	local members = siteMembers(site)
-	local totalPay = pay + tip
-	local share = math.floor(totalPay / #members)
-	local remainder = totalPay - share * #members
-	for _, m in ipairs(members) do
-		local md = playerData[m]
-		if md then
-			-- prestige bonus applies per member on their equal share
-			local myPay = math.floor((share + (m == player and remainder or 0))
-				* prestigeMult(md))
-			md.coins += myPay
-			md.jobsDone += 1
-			recordContractJob(m)
-			-- Round 4 late game: crew ranks with one-time bonuses
-			local rankInfo = ({ [1] = { "Crew", 50 }, [3] = { "Regular", 100 },
-				[6] = { "Pro", 200 }, [10] = { "Veteran", 350 },
-				[16] = { "Foreman", 600 }, [25] = { "Depot Legend", 1000 },
+0 }, [25] = { "Depot Legend", 1000 },
 				[40] = { "Clean Sweep", 1750 }, [60] = { "City Keeper", 3000 },
 				[100] = { "Spotless", 6000 } })[md.jobsDone]
 			if rankInfo then
@@ -1688,4 +1646,65 @@ end)()
 	local function moveNamed(root, name, dx, dz)
 		if not root then return end
 		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d,
+			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
+		end
+	end
+	local function movePartsInRect(root, rect, dx, dz)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
+		end
+	end
+	local function hasNpcAncestor(p)
+		local cur = p
+		while cur do
+			if cur.Name == "NPC" or cur.Name == "NpcPart"
+				or string.find(cur.Name, "NPC_", 1, true) then return true end
+			cur = cur.Parent
+		end
+		return false
+	end
+	-- delete parts outside rect; onlyNames/keepNames filter by part name
+	local function cullOutside(root, rect, onlyNames, keepNames)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and (not onlyNames or onlyNames[p.Name])
+				and not (keepNames and keepNames[p.Name])
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
+		if not root then return end
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and names[p.Name] then
+				local h = math.floor(p.Position.X * 3 + p.Position.Z * 7) % mod
+				if h ~= 0 then kill(p) end
+			end
+		end
+	end
+	-- thin whole scatter models (trees/cans/plants): name -> keep 1 in mod
+	local function thinModels(root, mods)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				local mod = mods[c.Name]
+				if mod and not c:IsA("BasePart") then
+					local ps = partsOf(c)
+					if #ps > 0 then
+						local h = math.floor(ps[1].Position.X * 3 + ps[1].Position.Z * 7) % mod
+						if h ~= 0 then kill(c) end
+					end
+				else
+					walk(c)
+				end
+			end
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		l

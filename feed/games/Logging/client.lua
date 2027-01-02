@@ -746,6 +746,13 @@ local function togglePanel(p)
 	questsPanel.Visible = false
 	settingsPanel.Visible = false
 	rewardsPanel.Visible = false
+	-- one-modal: WORKERS (RefBarGui, defined later) never stacks under these
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "WorkBWorkerPanel" then d.Visible = false end
+		end
+	end
 	p.Visible = not was
 end
 startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Job taken: follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
@@ -3205,6 +3212,9 @@ end)
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "CREW", Color3.fromRGB(46, 190, 96), function()
+			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
+			shop.Visible = false; questsPanel.Visible = false
+			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },

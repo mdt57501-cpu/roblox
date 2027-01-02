@@ -1017,22 +1017,11 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	end
 	px, py, pz = L(3.9, 4.4, 6.2); post(g, 7.5, 0.55, px, py, pz, C.steel, Enum.Material.Metal)
 	px, py, pz = L(0, 1.35, -0.6); box(g, 6.8, 0.9, 25, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry })
-	-- Round 5 detail iter 1 (yard eye: trucks read as green boxes, cab
-	-- glass a dark band): cab interior behind the glass, door seams /
-	-- handles / steps, side stripe + reflective rear chevrons, fuel
-	-- tank, exhaust heat shield, mudflaps, rotating beacon (spins on
-	-- the driveable truck via the vehicle transform).
-	for _, sx in ipairs({ -1.9, 1.9 }) do -- cab seats + headrests
-		px, py, pz = L(sx, 4.15, 9.3); box(g, 2.3, 0.55, 2.2, px, py, pz, Color3.fromRGB(74, 82, 92), Enum.Material.Fabric, { ry = ry, name = "CabSeat" })
-		px, py, pz = L(sx, 5.35, 8.35); box(g, 2.3, 2.3, 0.5, px, py, pz, Color3.fromRGB(66, 74, 84), Enum.Material.Fabric, { ry = ry })
-		px, py, pz = L(sx, 6.75, 8.3); box(g, 1.3, 0.85, 0.45, px, py, pz, Color3.fromRGB(58, 64, 74), Enum.Material.Fabric, { ry = ry })
-	end
-	px, py, pz = L(0, 4.7, 12.55); box(g, 6.9, 1.15, 1.1, px, py, pz, Color3.fromRGB(52, 56, 62), Enum.Material.SmoothPlastic, { ry = ry, name = "CabDash" })
-	px, py, pz = L(1.9, 5.15, 12.0); box(g, 2.2, 0.9, 0.22, px, py, pz, Color3.fromRGB(150, 205, 190), Enum.Material.Neon, { ry = ry, noJitter = true, shadow = false })
-	px, py, pz = L(-1.9, 5.35, 11.85)
-	local swheel = disc(g, 1.9, 0.22, px, py, pz, C.iron, Enum.Material.Rubber, { ry = ry, rx = math.rad(68), name = "SteeringWheel" })
-	px, py, pz = L(-1.9, 5.0, 12.3); cyl(g, 1.1, 0.3, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, rx = math.rad(55) })
-	px, py, pz = L(0, 4.1, 10.3); box(g, 1.3, 1.5, 3.4, px, py, pz, Color3.fromRGB(60, 64, 70), Enum.Material.SmoothPlastic, { ry = ry }) -- console
+	-- CrewA: fabric cab seats/headrests/dash/steering disc/console
+	-- behind solid glass removed (invisible, parked decor). Parts
+	-- reinvested in exterior functional detail at the end of this
+	-- builder (wipers/pillars/grab handles/markers/ladder/panels).
+	-- Door seams/handles/steps/stripe/mudflaps below are exterior.
 	for _, sx in ipairs({ -3.86, 3.86 }) do -- door seams, handles, steps, stripe
 		px, py, pz = L(sx, 4.6, 12.9); box(g, 0.14, 5.6, 0.3, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, shadow = false })
 		px, py, pz = L(sx, 4.6, 8.1); box(g, 0.14, 5.6, 0.3, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, shadow = false })
@@ -1073,75 +1062,11 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	for _, sx in ipairs({ -3.55, 3.55 }) do for _, sz in ipairs({ 8.6, -3.6, -7.4 }) do
 		local wx, wy, wz = L(sx, 1.7, sz); wheel(g, wx, wy, wz, 3.4, ry)
 	end end
-	-- Round 6 detail wave A (cab read as glass band + two seat slabs;
-	-- body sides flat green): full cab dressing + livery swoosh +
-	-- hopper hydraulics. Procedural only, non-collidable, off lanes.
-	for _, sx in ipairs({ -1.9, 1.9 }) do
-		-- seatbelts (diagonal strap + buckle), armrests, floor mats
-		px, py, pz = L(sx - 0.55, 5.55, 8.75)
-		local belt = box(g, 0.34, 2.9, 0.16, px, py, pz, Color3.fromRGB(40, 42, 48),
-			Enum.Material.Fabric, { ry = ry, shadow = false, name = "Seatbelt" })
-		belt.CFrame = belt.CFrame * CFrame.Angles(0, 0, sx < 0 and 0.5 or -0.5)
-		px, py, pz = L(sx + 0.72, 4.62, 9.45)
-		box(g, 0.42, 0.5, 0.3, px, py, pz, C.redMuted, Enum.Material.SmoothPlastic, { ry = ry, shadow = false })
-		px, py, pz = L(sx + (sx < 0 and -1.28 or 1.28), 4.85, 9.6)
-		box(g, 0.42, 0.42, 2.3, px, py, pz, Color3.fromRGB(62, 70, 80), Enum.Material.Fabric, { ry = ry, name = "Armrest" })
-		px, py, pz = L(sx, 3.92, 11.15)
-		box(g, 2.15, 0.16, 1.9, px, py, pz, Color3.fromRGB(46, 48, 52), Enum.Material.Rubber, { ry = ry, shadow = false, name = "FloorMat" })
-		for r = -1, 1 do
-			px, py, pz = L(sx + r * 0.62, 4.02, 11.15)
-			box(g, 0.3, 0.1, 1.7, px, py, pz, Color3.fromRGB(64, 66, 70), Enum.Material.Rubber, { ry = ry, shadow = false })
-		end
-		-- door cards: pocket, speaker disc, pull handle, window frame
-		local dx = sx < 0 and -3.62 or 3.62
-		px, py, pz = L(dx, 4.35, 10.4)
-		box(g, 0.18, 2.5, 4.6, px, py, pz, Color3.fromRGB(84, 92, 102), Enum.Material.Fabric, { ry = ry, name = "DoorCard" })
-		px, py, pz = L(dx * 0.985, 3.55, 10.9)
-		box(g, 0.24, 0.85, 2.7, px, py, pz, Color3.fromRGB(66, 74, 84), Enum.Material.Fabric, { ry = ry, shadow = false })
-		px, py, pz = L(dx * 0.985, 4.15, 8.85)
-		disc(g, 0.95, 0.2, px, py, pz, C.iron, Enum.Material.SmoothPlastic, { ry = ry + math.pi / 2, shadow = false, name = "DoorSpeaker" })
-		px, py, pz = L(dx * 0.98, 5.15, 10.2)
-		box(g, 0.22, 0.34, 1.9, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, shadow = false })
-		px, py, pz = L(dx, 6.32, 10.4)
-		box(g, 0.2, 0.34, 4.9, px, py, pz, C.white, Enum.Material.Metal, { ry = ry, shadow = false, name = "WindowFrame" })
-		-- sun visors + grab handles
-		px, py, pz = L(sx, 6.35, 12.55)
-		local visor = box(g, 2.3, 0.16, 1.15, px, py, pz, Color3.fromRGB(210, 204, 188),
-			Enum.Material.Fabric, { ry = ry, shadow = false, name = "SunVisor" })
-		visor.CFrame = visor.CFrame * CFrame.Angles(math.rad(-24), 0, 0)
-		px, py, pz = L(dx * 0.96, 6.15, 9.0)
-		box(g, 0.2, 0.28, 1.5, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, shadow = false })
-	end
-	-- dash dressing: vents, radio knobs, clipboard, cupholders, pedals
-	for i = -2, 2 do
-		px, py, pz = L(i * 1.35, 5.18, 12.42)
-		box(g, 0.95, 0.34, 0.18, px, py, pz, C.iron, Enum.Material.SmoothPlastic, { ry = ry, shadow = false, name = "DashVent" })
-	end
-	for i = 0, 2 do
-		px, py, pz = L(-0.55 + i * 0.55, 4.62, 12.05)
-		disc(g, 0.34, 0.22, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, rx = math.rad(90), shadow = false })
-	end
-	px, py, pz = L(1.9, 5.32, 12.18)
-	local clip = box(g, 1.7, 2.2, 0.14, px, py, pz, Color3.fromRGB(238, 234, 222),
-		Enum.Material.SmoothPlastic, { ry = ry, shadow = false, name = "RouteClipboard" })
-	clip.CFrame = clip.CFrame * CFrame.Angles(math.rad(-14), 0, 0.06)
-	px, py, pz = L(1.9, 6.32, 12.02)
-	box(g, 0.85, 0.34, 0.24, px, py, pz, C.steel, Enum.Material.Metal, { ry = ry, shadow = false })
-	for _, cx2 in ipairs({ -0.42, 0.42 }) do
-		px, py, pz = L(cx2, 4.92, 10.9)
-		disc(g, 0.78, 0.3, px, py, pz, C.iron, Enum.Material.SmoothPlastic, { shadow = false, name = "Cupholder" })
-	end
-	px, py, pz = L(0.3, 4.55, 10.15)
-	local lever2 = cyl(g, 1.5, 0.24, px, py, pz, C.steelDark, Enum.Material.Metal, { ry = ry, rx = math.rad(32) })
-	px, py, pz = L(0.3, 5.22, 9.78); ball(g, 0.52, 0.52, 0.52, px, py, pz, C.iron, Enum.Material.Rubber, { name = "GearKnob" })
-	for _, pd in ipairs({ { -2.45, 0.62 }, { -1.65, 0.95 } }) do
-		px, py, pz = L(pd[1], 4.05, 12.15)
-		local pedal = box(g, pd[2], 1.15, 0.22, px, py, pz, C.iron, Enum.Material.Rubber, { ry = ry, shadow = false, name = "CabPedal" })
-		pedal.CFrame = pedal.CFrame * CFrame.Angles(math.rad(-28), 0, 0)
-	end
-	px, py, pz = L(0, 6.28, 12.62)
-	box(g, 2.5, 0.85, 0.2, px, py, pz, Color3.fromRGB(120, 150, 165), Enum.Material.Glass,
-		{ ry = ry, refl = 0.55, shadow = false, name = "RearviewMirror" })
+	-- Round 6 livery wave (exterior kept below): grille slats,
+	-- indicators, livery swoosh, reflective strip, hopper
+	-- hydraulics + warning stripes. CrewA removed the matching
+	-- cab-interior dressing (belts/armrests/mats/door cards/
+	-- visors/dash vents/clipboard/cupholders/pedals/mirror).
 	-- grille slats + indicators + livery swoosh segments both sides
 	for i = 0, 3 do
 		px, py, pz = L(0, 2.62 + i * 0.42, 14.18)
@@ -1175,6 +1100,76 @@ local function compactorTruck(parent, x, z, ry, y, label)
 			ws.CFrame = ws.CFrame * CFrame.Angles(math.rad(38), 0, 0)
 		end
 	end
+	-- CrewA exterior reinvestment of the removed cab interior:
+	-- wipers + arms on the solid windshield, glass pillar trims,
+	-- rain gutters, door window frames, grab handles, fuel cap,
+	-- side markers, rear access ladder, hopper top rails, low
+	-- hydraulic access panels. All on the vehicle skin,
+	-- shadow=false, no sign/board added.
+	for _, sx in ipairs({ -1.9, 1.9 }) do
+		px, py, pz = L(sx, 5.6, 13.15)
+		local wiper = box(g, 0.18, 2.3, 0.14, px, py, pz, C.iron,
+			Enum.Material.Rubber, { ry = ry, shadow = false, name = "ExtWiper" })
+		wiper.CFrame = wiper.CFrame * CFrame.Angles(0, 0, sx < 0 and 0.28 or -0.28)
+		px, py, pz = L(sx, 4.35, 13.2)
+		box(g, 0.14, 0.8, 0.12, px, py, pz, C.steelDark,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtWiperArm" })
+	end
+	for _, sx in ipairs({ -3.78, 3.78 }) do
+		px, py, pz = L(sx, 5.1, 12.95)
+		box(g, 0.3, 3.1, 0.35, px, py, pz, C.white,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtGlassPillar" })
+		px, py, pz = L(sx, 6.85, 10.2)
+		box(g, 0.35, 0.28, 6.1, px, py, pz, C.steelDark,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtRainGutter" })
+		for _, fy in ipairs({ 6.62, 3.78 }) do -- door window frame rails
+			px, py, pz = L(sx * 1.02, fy, 10.4)
+			box(g, 0.16, 0.3, 5.0, px, py, pz, C.steelDark,
+				Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtWindowFrame" })
+		end
+		px, py, pz = L(sx * 1.04, 4.9, 7.55) -- vertical grab handle aft of door
+		box(g, 0.2, 2.6, 0.24, px, py, pz, C.steel,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtGrabHandle" })
+		for _, mz in ipairs({ 6.5, -2.5, -11.5 }) do -- side markers
+			px, py, pz = L(sx * 1.1, 2.15, mz)
+			box(g, 0.16, 0.42, 0.85, px, py, pz,
+				mz > 0 and C.amber or Color3.fromRGB(190, 50, 44),
+				Enum.Material.Glass, { ry = ry, shadow = false, name = "ExtSideMarker" })
+		end
+		-- low hydraulic access panel + hinges + latch (below stripe)
+		px, py, pz = L(sx * 1.1, 2.0, 4.6)
+		box(g, 0.16, 1.25, 3.6, px, py, pz, jitterColor(body, 0.3),
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtAccessPanel" })
+		for _, hz in ipairs({ 3.3, 5.9 }) do
+			px, py, pz = L(sx * 1.12, 2.68, hz)
+			box(g, 0.18, 0.3, 0.55, px, py, pz, C.steelDark,
+				Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtPanelHinge" })
+		end
+		px, py, pz = L(sx * 1.12, 1.55, 4.6)
+		box(g, 0.18, 0.35, 0.6, px, py, pz, C.iron,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtPanelLatch" })
+	end
+	px, py, pz = L(-4.22, 2.6, 2.2)
+	disc(g, 0.95, 0.18, px, py, pz, C.iron, Enum.Material.Metal,
+		{ ry = ry + math.pi / 2, shadow = false, name = "ExtFuelCap" })
+	for _, lx in ipairs({ -3.95, -2.85 }) do -- rear access ladder rails
+		px, py, pz = L(lx, 4.6, -15.75)
+		box(g, 0.22, 8.6, 0.22, px, py, pz, C.steel,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtLadderRail" })
+	end
+	for i = 0, 4 do
+		px, py, pz = L(-3.4, 1.3 + i * 1.65, -15.75)
+		box(g, 1.25, 0.2, 0.2, px, py, pz, C.steel,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtLadderRung" })
+	end
+	for i = -1, 1 do -- hopper top safety rails
+		px, py, pz = L(i * 2.6, 8.85, -13.4)
+		box(g, 0.22, 0.9, 0.22, px, py, pz, C.steelDark,
+			Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtHopperRailPost" })
+	end
+	px, py, pz = L(0, 9.32, -13.4)
+	box(g, 7.6, 0.22, 0.22, px, py, pz, C.steelDark,
+		Enum.Material.Metal, { ry = ry, shadow = false, name = "ExtHopperRail" })
 	return g, mouth, ram
 end
 

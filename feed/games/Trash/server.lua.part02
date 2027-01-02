@@ -1,28 +1,4 @@
-17, 1.1, sx, 8.8, sz, C.steelDark, Enum.Material.Metal, { collide = true })
-	end end
-	wedge(sh, 48, 3.4, 52, -178, 18.6, -38, Color3.fromRGB(100, 108, 112), Enum.Material.Metal, { ry = math.pi })
-	for i = 0, 7 do box(sh, 48.4, 0.5, 1.2, -178, 17.4 + i * 0.32, -60 + i * 6.3, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-	sign(sh, 40, 6, -178, 14.6, -11.4, 0, "SORTING HALL", C.depotGreen, C.white)
-	for i, cat in ipairs(CATEGORIES) do
-		sortingBin(sh, -192 + (i - 1) * 9.5, -30, 0, cat, 0.32)
-		sortingBin(sh, -192 + (i - 1) * 9.5, -46, math.pi, cat, 0.32)
-	end
-	dumpster(sh, -178, -70, 0, C.depotGreen, 0.32)
-	-- ROUND 3 INTERIOR: sorting hall is now a real enterable room.
-	-- Walls N/W/E + south segments leaving a 22-stud open entrance
-	-- (bins stay reachable); conveyor, lockers, break corner, office
-	-- nook, catwalk, hanging lights (capped). Collision-safe: every
-	-- wall/furniture piece that should block is collide=true, the
-	-- entrance and bin approach lanes stay clear.
-	local hall = model(sh, "DepotInterior")
-	local wallCol, ribCol = Color3.fromRGB(214, 206, 188), Color3.fromRGB(168, 160, 140)
-	box(hall, 46, 15, 1.0, -178, 7.8, -60, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallN" })
-	box(hall, 1.0, 15, 44, -200.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallW" })
-	box(hall, 1.0, 15, 44, -155.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallE" })
-	box(hall, 11, 15, 1.0, -195, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSL" })
-	box(hall, 11, 15, 1.0, -161, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSR" })
-	for i = 0, 11 do box(hall, 0.7, 14.6, 0.5, -198 + i * 3.7, 7.8, -59.3, ribCol, Enum.Material.Metal, { shadow = false }) end
-	-- two-tone wainscot + clerestory glass + ceiling fascia/beams (no sky gap, no flat slab)
+ clerestory glass + ceiling fascia/beams (no sky gap, no flat slab)
 	box(hall, 46, 4.2, 0.4, -178, 2.4, -59.4, C.depotGreen, Enum.Material.Metal, { shadow = false })
 	box(hall, 0.4, 4.2, 44, -199.9, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
 	box(hall, 0.4, 4.2, 44, -156.1, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
@@ -1368,4 +1344,31 @@ SITE_BUILDERS.alley = function(g, W, D)
 					C.steelDark, Enum.Material.Metal, { rx = a })
 			end
 			beam(wall, V(faceX - side * 1.9, ay - 2.6, az - 3), V(faceX + side * 0.4, ay - 6.5, az - 3), 0.3, C.steelDark, Enum.Material.Metal)
-			beam(wall, V(faceX - side * 1.9, ay - 2.6, az + 3), V(faceX + side * 0.4, ay - 6.5, az + 3), 0.3, C.steelDark,
+			beam(wall, V(faceX - side * 1.9, ay - 2.6, az + 3), V(faceX + side * 0.4, ay - 6.5, az + 3), 0.3, C.steelDark, Enum.Material.Metal)
+		end
+		-- fire escape: platforms, rails, diagonal stairs, ladder
+		local fe = model(wall, "FireEscape")
+		for lvl = 0, 1 do
+			local fy = 17.5 + lvl * 12.5; local fz = side < 0 and -34 or 30
+			box(fe, 6.5, 0.5, 30, faceX - side * 3.6, fy, fz, C.iron, Enum.Material.Metal, { collide = true })
+			for i = 0, 9 do box(fe, 6.6, 0.56, 0.5, faceX - side * 3.6, fy, fz - 14 + i * 3.1, C.steelDark, Enum.Material.Metal, { shadow = false }) end
+			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side * 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
+			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
+			for i = 0, 8 do post(fe, 3.6, 0.18, faceX - side * 6.7, fy + 1.8, fz - 14.5 + i * 3.6, C.iron, Enum.Material.Metal, { shadow = false }) end
+			for i = 0, 8 do
+				box(fe, 4.6, 0.4, 2.4, faceX - side * 3.6, fy + 1.4 + i * 1.38, fz + 16.5 + i * 2.35, C.iron, Enum.Material.Metal)
+			end
+			beam(fe, V(faceX - side * 5.9, fy + 4.6, fz + 15.5), V(faceX - side * 5.9, fy + 15.4, fz + 35), 0.18, C.iron, Enum.Material.Metal)
+		end
+		-- graffiti: abstract color shapes (no text, no assets)
+		for i = 0, 5 do
+			local gz2 = -D / 2 + 52 + i * 30 + rng:NextNumber(-5, 5)
+			local col = pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted, Color3.fromRGB(150, 120, 170) })
+			ball(wall, 0.5, rng:NextNumber(4.5, 7.5), rng:NextNumber(7, 12), faceX - side * 0.55, rng:NextNumber(4, 7), gz2,
+				col, Enum.Material.SmoothPlastic, { transp = 0.12, shadow = false })
+			ball(wall, 0.5, rng:NextNumber(2.5, 4.5), rng:NextNumber(3.5, 6.5), faceX - side * 0.6, rng:NextNumber(3.5, 6), gz2 + rng:NextNumber(-4, 4),
+				jitterColor(col, 0.35), Enum.Material.SmoothPlastic, { transp = 0.15, shadow = false })
+		end
+		avoid(wallX, 0, 30)
+	end
+	-- 
