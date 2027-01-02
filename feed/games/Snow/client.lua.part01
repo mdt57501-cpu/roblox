@@ -1,4 +1,13 @@
-Button1Click:Connect(function()
+Dim2.new(1, -156, 1, -160), "brakeRev")
+	-- ROUND 7 co-op UI: invite list panel + accept/decline banner +
+	-- crew HUD. Everything hides when the server flag is OFF, so the
+	-- solo HUD is unchanged. Palette: muted navy/teal + gold accent
+	-- (recorded in DETAIL-LOG); rows/buttons >=44px for touch.
+	local coopBtn = mkBtn("CO-OP CREW", UDim2.new(0, 170, 0, 48),
+		UDim2.new(1, -190, 0, 104), Color3.fromRGB(36, 78, 96))
+	coopBtn.Visible = false
+	if coopBtn.MouseButton1Click then
+		coopBtn.MouseButton1Click:Connect(function()
 			R5C.panelOpen = not R5C.panelOpen
 		end)
 	end
@@ -1946,13 +1955,4 @@ end)()
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
-			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
-			end
-			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
-		end
-		-- Crew D: starter-buy step first, matching the top-centre card
-		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
-		-- while the other objective said SHOP first.
-		if (state.jobsDone or 0) == 
+			if pct >= fin

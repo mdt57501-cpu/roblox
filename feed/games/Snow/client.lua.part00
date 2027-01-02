@@ -979,6 +979,7 @@ local function renderState()
 	jobCard.Visible = onSite
 	loadCard.Visible = onSite -- WorkerC: meter only where scooping happens
 	finishBtn.Visible = onSite
+	jobsBtn.Text = (not onSite and (state.jobsDone or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA
 	if onSite and state.job then -- greyed until the finish gate is met (Leaf parity)
 		local ready = (state.job.pct or 0) >= (state.job.finishPct or 75)
 		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(34, 110, 70)
@@ -1796,7 +1797,10 @@ local function buildDiscSurface(rec, seed)
 	return true
 end
 -- per-type erase resistance: ice/ridge hold on, snow scrapes clean
-local ERASE_RESIST = { 1, 0.62, 0.42, 0.16 }
+-- sweepA: resist recalibrated so alpha-clear ticks track server node HP/eff
+-- (snow 10/1, deep 22/.72, ridge 28/.55, ice 34/.12 at 7.5dps, strength .55):
+-- old ice cleared visually in ~11 ticks vs 38 counted (phantom cleared ice)
+local ERASE_RESIST = { 0.9, 0.36, 0.26, 0.05 }
 local function strokeSurface(rec, du, dv, radius, strength, kind)
 	if not rec.built then return end
 	if rec.discs then
@@ -1809,7 +1813,7 @@ local function strokeSurface(rec, du, dv, radius, strength, kind)
 						disc.alpha + strength * fall * (0.97 - disc.alpha))
 				elseif kind == "salt" then
 					disc.alpha *= (1 - strength * fall
-						* (disc.ti == 4 and 1.6 or 0.5))
+						* (disc.ti == 4 and 0.65 or disc.ti == 3 and 0.02 or disc.ti == 2 and 0.18 or 0.7)) -- sweepA
 				else
 					disc.alpha *= (1 - strength * fall * ERASE_RESIST[disc.ti])
 				end
@@ -1855,7 +1859,7 @@ local function strokeSurface(rec, du, dv, radius, strength, kind)
 					local ti = buffer.readu8(rec.typeBuf, py * W + px)
 					local resist = ERASE_RESIST[ti] or 1
 					if kind == "salt" then
-						resist = ti == 4 and 1.7 or ti == 3 and 0.05 or 0.45
+						resist = ti == 4 and 0.65 or ti == 3 and 0.02 or ti == 2 and 0.18 or 0.7 -- sweepA salt vs server eff (ice 1.15, snow .35, deep .18, ridge .02)
 					end
 					local remove = strength * resist * (fall ^ 1.3) * feather * 255
 					local na = math.floor(a - remove)
@@ -2134,13 +2138,4 @@ do
 	pedal("DriveGasBtn", "GAS", UDim2.new(0, 132, 0, 132),
 		UDim2.new(1, -156, 1, -300), "gas")
 	pedal("DriveBrakeBtn", "BRAKE/REV", UDim2.new(0, 132, 0, 88),
-		UDim2.new(1, -156, 1, -160), "brakeRev")
-	-- ROUND 7 co-op UI: invite list panel + accept/decline banner +
-	-- crew HUD. Everything hides when the server flag is OFF, so the
-	-- solo HUD is unchanged. Palette: muted navy/teal + gold accent
-	-- (recorded in DETAIL-LOG); rows/buttons >=44px for touch.
-	local coopBtn = mkBtn("CO-OP CREW", UDim2.new(0, 170, 0, 48),
-		UDim2.new(1, -190, 0, 104), Color3.fromRGB(36, 78, 96))
-	coopBtn.Visible = false
-	if coopBtn.MouseButton1Click then
-		coopBtn.Mouse
+		U
