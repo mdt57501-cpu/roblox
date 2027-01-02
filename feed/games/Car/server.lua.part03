@@ -1472,8 +1472,8 @@ end
 		limb("vacTube", 1.9, 0.5, 0.5, 0.72, 1.8, -1.35, Color3.fromRGB(40, 40, 46), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "vacuum")
 		limb("vacCan", 1.15, 1.5, 1.15, 0, 2.2, 0.75, Color3.fromRGB(90, 60, 160), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0, "vacuum")
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
-		bb.MaxDistance = 140; bb.Parent = parts.head
+		bb.Size = UDim2.fromOffset(190, 30); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 30 -- dialogue-overlap: near-only, single-line plate; bb.Parent = parts.head
 		local tag = Instance.new("TextLabel")
 		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(62, 44, 130)
 		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
@@ -1722,7 +1722,7 @@ end
 						local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
 						pose(w, w.pos + Vector3.new(0, bob, 0), yaw, work,
 							moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
-						local label = w.def.name .. "\n" .. role
+						local label = w.def.name .. " - " .. role
 							.. (resting and " (resting)"
 								or (onSite and pct < 92 and (" - " .. (w.tool or "working")) or ""))
 						if w.tag.Text ~= label then w.tag.Text = label end
@@ -2007,5 +2007,4 @@ onPlayerAdded = function(player)
 	leaderstats.Name = "leaderstats"
 	leaderstats.Parent = player
 	local coins = Instance.new("IntValue")
-	coins.Name = "Coins"; coins.Value = d.coins; coins.Parent = leaderstats
-	local level = Instance.
+	coins.Name = "Coins"; coins.Value = d.coins; c
