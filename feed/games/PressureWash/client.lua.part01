@@ -1,5 +1,64 @@
-.clock()
+ction(data) onDirtInit(data) end))
+			elseif name == "DirtStroke" then
+				track(connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
+					if typeof(hitPos) == "Vector3" then
+						applyStroke(hitPos, nozzleId, radius or 1.7, pressureMult or 1)
+					end
+				end))
+			else
+				track(connect(remotes[name], "OnClientEvent", function() clearMasks() end))
+			end
+		end
+	end
+	remotes.DirtStrokeBatch = folder:FindFirstChild("DirtStrokeBatch")
+	if remotes.DirtStrokeBatch then
+		track(connect(remotes.DirtStrokeBatch, "OnClientEvent", function(data)
+			if state._applyStrokeBatch then state._applyStrokeBatch(data) end
+		end))
+	end
+	remotes.CoopInvite = folder:FindFirstChild("CoopInvite")
+	remotes.Prestige = folder:FindFirstChild("Prestige")
+	remotes.CoopRespond = folder:FindFirstChild("CoopRespond")
+	remotes.CoopLeave = folder:FindFirstChild("CoopLeave") -- round 7 leave-crew
+	remotes.OpenPanel = folder:FindFirstChild("OpenPanel")
+	if remotes.OpenPanel then
+		track(connect(remotes.OpenPanel, "OnClientEvent", function(which)
+			if which == "shop" then rebuildShop() showPanel(shopPanel)
+			elseif which == "trophies" and settings.R8 then settings.R8.openTrophies()
+			else rebuildJobs() showPanel(jobsPanel) end
+		end))
+	end
+	remotes.RequestState = folder:FindFirstChild("RequestState") -- join-race self-heal
+	if not remotes.RequestState then
+		task.spawn(function()
+			local found = folder:WaitForChild("RequestState", 10)
+			if found and settings._boundFolder == folder then
+				remotes.RequestState = found
+				if not gotFirstState then settings._requestState() end
+			end
+		end)
+	end
+	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
+	remotes.DriveInput = folder:FindFirstChild("DriveInput") -- round 4 driveable truck
+	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
+	if not remotes.LeaveJob then
+		task.spawn(function()
+			local found = folder:WaitForChild("LeaveJob", 10)
+			if found and settings._boundFolder == folder then
+				remotes.LeaveJob = found
+			end
+		end)
+	end
+	remotesReady = remotes.SprayAim ~= nil
+	if not remotesReady then return false end
+	banner.Visible = false
+
+	track(connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
+		if settings._boundFolder ~= folder then return end -- stale duplicate
+		if type(incoming) ~= "table" then return end
+		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
+		local prevHoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 		local hadJob = state.job ~= nil
 		local prevLocation = state.location
 
@@ -76,6 +135,15 @@
 			state.job = nil
 		end
 
+		-- CREW-PW-CLIENT: hose bought -> gold reach ring grows from
+		-- the old radius to the new one (see _updateHoseRing). The
+		-- pulse clock defers while SHOP is open, so closing the
+		-- panel is when you actually see the ring expand.
+		local newHoseTier = tonumber(state.tiers and state.tiers.hose) or 0
+		if gotFirstState and newHoseTier > prevHoseTier then
+			state._hosePulseUntil = os.clock() + 5
+			state._hoseRingGrowFrom = ({ [0] = 28, 38, 50, 65 })[prevHoseTier] or 28
+		end
 		if not gotFirstState then
 			gotFirstState = true
 			displayedCoins = state.coins or 0
@@ -218,24 +286,106 @@ end)
 -- 500-wide bars stacked over the nozzle bar/job card). FIFO queue,
 -- consecutive duplicates dropped, queue capped at 3 pending.
 settings._toast = { queue = {}, busy = false, last = "" } -- table: 200-local cap
+-- CREW-PW-CLIENT achievement earn toast: the server already sends
+-- "Achievement earned: <names> -- see TROPHIES." as a plain Toast
+-- (delayed 3.5s so it never buries the pay toast). It used to
+-- render as one more blue bar; now it gets its own gold trophy
+-- banner in the SAME toast slot (no new screen rect to overlap
+-- the objective/tutorial/job card at any aspect), a longer hold,
+-- and it defers while a modal is open instead of draining unseen
+-- behind SHOP. Unknown formats fall through to the generic toast.
 settings._toast.pump = function()
 	if settings._toast.busy then return end
-	local msg = table.remove(settings._toast.queue, 1)
-	if not msg then return end
+	local entry = settings._toast.queue[1]
+	if not entry then return end
+	local isAch = type(entry) == "table" and entry.kind == "achievement"
+	if isAch and (openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open)) then
+		task.delay(1, settings._toast.pump) -- earn moment waits for the modal to close
+		return
+	end
+	table.remove(settings._toast.queue, 1)
 	settings._toast.busy = true
-	settings.R3.toastSound(msg)
-	local lines = math.max(1, math.min(5, math.ceil(#msg / 44))) -- CREW2: finish-pay toast (pay+tip+bonus+contract+next) clipped at 4
-	local t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
-	t.BackgroundColor3 = COL.panel
-	t.BackgroundTransparency = 0.12
-	t.TextStrokeTransparency = 0.5
-	t.TextStrokeColor3 = COL.dark
-	corner(t, 9)
-	stroke(t, COL.stroke, 1)
-	task.delay(2.3 + lines * 0.5, function()
+	local holdFor
+	local t
+	if isAch then
+		settings.R3.play("success", "levelup")
+		t = make("Frame", { Name = "AchievementToast",
+			Size = UDim2.fromOffset(380, 78), BorderSizePixel = 0,
+			BackgroundColor3 = Color3.fromRGB(84, 58, 10),
+			BackgroundTransparency = 0.05, ClipsDescendants = true }, toastHolder)
+		corner(t, 14)
+		stroke(t, COL.gold, 3)
+		local grad = make("UIGradient", { Rotation = 115 }, t)
+		grad.Color = ColorSequence.new(Color3.fromRGB(140, 96, 18),
+			Color3.fromRGB(64, 42, 8))
+		-- drawn trophy with ribbon tails (this banner's own art,
+		-- not the TROPHIES button's cup): cup, ring handles, stem,
+		-- plinth, two ribbon tails under the plinth
+		do
+			local function part(name, x, y, w, h, color, rot, rad)
+				local f = make("Frame", { Name = name, BorderSizePixel = 0,
+					Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+					BackgroundColor3 = color, Rotation = rot or 0, ZIndex = 3 }, t)
+				corner(f, rad or 4)
+				return f
+			end
+			part("AchRibbonL", 26, 56, 12, 20, Color3.fromRGB(200, 52, 60), 18, 3)
+			part("AchRibbonR", 46, 56, 12, 20, Color3.fromRGB(40, 110, 200), -18, 3)
+			local cup = part("AchCup", 24, 10, 36, 28, COL.gold, 0, 9)
+			stroke(cup, Color3.fromRGB(122, 74, 10), 2)
+			part("AchCupShine", 30, 14, 8, 16, Color3.fromRGB(255, 244, 190), -10, 4)
+			for _, hx in ipairs({ 12, 56 }) do
+				local handle = part("AchHandle", hx, 14, 16, 16, COL.gold, 0, 99)
+				handle.BackgroundTransparency = 1
+				stroke(handle, COL.gold, 4)
+			end
+			part("AchStem", 38, 38, 8, 12, Color3.fromRGB(220, 170, 40), 0, 3)
+			part("AchPlinth", 28, 50, 28, 8, Color3.fromRGB(160, 110, 30), 0, 3)
+		end
+		local title = label(t, "\u{2605} ACHIEVEMENT EARNED",
+			UDim2.fromOffset(288, 26), UDim2.fromOffset(82, 6), 18, COL.gold)
+		title.ZIndex = 3
+		local names = label(t, entry.names .. "  -- see TROPHIES",
+			UDim2.fromOffset(288, 42), UDim2.fromOffset(82, 32), 15, COL.text)
+		names.ZIndex = 3
+		names.TextYAlignment = Enum.TextYAlignment.Top
+		holdFor = 4.6
+		if not settings.reducedMotion then
+			settings.R3.confetti(t, function(holder, col, i)
+				local piece = make("Frame", { BackgroundColor3 = col,
+					BorderSizePixel = 0, Size = UDim2.fromOffset(7, 10),
+					Position = UDim2.fromOffset(90 + (i * 37) % 270, -8),
+					Rotation = (i * 53) % 180, ZIndex = 4 }, holder)
+				pcall(function()
+					TweenService:Create(piece, TweenInfo.new(1.2,
+						Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+						{ Position = piece.Position + UDim2.fromOffset(0, 84),
+							Rotation = piece.Rotation + 220,
+							BackgroundTransparency = 1 }):Play()
+				end)
+				return piece
+			end, { COL.gold, COL.cyan, COL.green })
+		end
+	else
+		local msg = entry
+		settings.R3.toastSound(msg)
+		local lines = math.max(1, math.min(5, math.ceil(#msg / 44))) -- CREW2: finish-pay toast (pay+tip+bonus+contract+next) clipped at 4
+		t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		t.BackgroundColor3 = COL.panel
+		t.BackgroundTransparency = 0.12
+		t.TextStrokeTransparency = 0.5
+		t.TextStrokeColor3 = COL.dark
+		corner(t, 9)
+		stroke(t, COL.stroke, 1)
+		holdFor = 2.3 + lines * 0.5
+	end
+	task.delay(holdFor, function()
 		if t and t.Parent then
 			local ok = pcall(function()
-				TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+				local props = { BackgroundTransparency = 1 }
+				if t:IsA("TextLabel") then props.TextTransparency = 1 end
+				TweenService:Create(t, TweenInfo.new(0.4), props):Play()
 			end)
 			task.wait(ok and 0.45 or 0)
 			if t.Parent then t:Destroy() end
@@ -246,17 +396,34 @@ settings._toast.pump = function()
 end
 function showToast(msg)
 	if type(msg) ~= "string" or msg == "" then return end -- no empty toast bars
+	-- CREW-PW-CLIENT: server welcome offered a choice ("SHOP ... or
+	-- TAKE A JOB") while every other surface said buy-first. Rewrite
+	-- it to the one canonical first step (state-aware; a returning
+	-- player with no first step keeps the server's words untouched).
+	if string.sub(msg, 1, 27) == "Welcome to Pressure Pro HQ!" then
+		local fs = state._firstStep and state._firstStep() or nil
+		if fs then
+			msg = "Welcome to Pressure Pro HQ!\n" .. fs.line
+				.. "\nHold LEFT MOUSE (or SPRAY) and aim to spray!"
+		end
+	end
+	local achNames = string.match(msg, "^Achievement earned: (.+)$")
+	if achNames then
+		achNames = string.gsub(achNames, " %-%- see TROPHIES%.$", "")
+	end
 	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
 	for _, queued in ipairs(settings._toast.queue) do
-		if queued == msg then return end -- already waiting; don't show twice
+		local qmsg = type(queued) == "table" and queued.msg or queued
+		if qmsg == msg then return end -- already waiting; don't show twice
 	end
 	-- CREW2: a full queue used to drop the OLDEST pending toast --
 	-- exactly the finish-pay / first-buy message a burst follows.
 	-- Drop the newest pending instead; first news wins.
 	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue) end
-	table.insert(settings._toast.queue, msg)
+	table.insert(settings._toast.queue,
+		achNames and { kind = "achievement", names = achNames, msg = msg } or msg)
 	settings._toast.pump()
 end
 
@@ -339,7 +506,7 @@ local TUTORIAL = {
 	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. A wall spigot needs hold-E to switch ON (green wheel); hold E again switches it off. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
-	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH JOB unlocks at the card's finish %; 100% pays full. If co-op is on, CO-OP CREW invites a partner.",
+	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
 }
 
 local function refreshTutorial()
@@ -376,6 +543,22 @@ local function refreshTutorial()
 	tutPanel.Visible = true
 	tutTitle.Text = "TUTORIAL  STEP " .. tutorialStep .. "/" .. #TUTORIAL .. "  " .. string.rep("●", tutorialStep) .. string.rep("○", #TUTORIAL - tutorialStep)
 	local tutBody = TUTORIAL[tutorialStep] or ""
+	-- CREW-PW-CLIENT: step 1 is the canonical first step, advancing
+	-- buy -> take-a-job in place (it used to keep saying "buy the
+	-- hose" after the buy until a job was taken). Step 6 names this
+	-- job's actual finish/bonus thresholds, same words as the card.
+	if tutorialStep == 1 then
+		local fs = state._firstStep and state._firstStep() or nil
+		if fs and fs.phase == "buy" then
+			tutBody = "1. " .. fs.line .. "\nYou start at the hub with 250 coins; the hose buys right where you stand; close SHOP and watch your gold reach ring grow 28 -> 38 studs. QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site."
+		elseif fs then
+			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+		end
+	elseif tutorialStep == 6 and state.job then
+		tutBody = tutBody .. "\nThis job: " .. state._finishLine(state.job)
+			.. (state._bonusLine(state.job) and (", " .. state._bonusLine(state.job) .. " (Extras 80% clean = +15% pay)") or "")
+			.. "; 100% = full pay."
+	end
 	tutText.Text = tutBody
 	-- Size the card to the text: 336px at 14px font wraps at ~46
 	-- chars/line (conservative), 18px/line, + title + Next row.
@@ -560,7 +743,7 @@ local function refreshJobCardExtras(job)
 				bonusVisible = true
 				bonusBanner.BackgroundColor3 = Color3.fromRGB(18, 74, 44)
 				bonusText.TextColor3 = COL.green
-				bonusText.Text = "✓ BONUS DONE: " .. tostring(bonus.text)
+				bonusText.Text = "✓ BONUS DONE (+15% pay): " .. tostring(bonus.text)
 				if bonusSeenKey ~= key then
 					bonusSeenKey = key
 					bonusHideToken = bonusHideToken + 1
@@ -582,7 +765,7 @@ local function refreshJobCardExtras(job)
 			bonusVisible = true
 			bonusBanner.BackgroundColor3 = Color3.fromRGB(84, 62, 14)
 			bonusText.TextColor3 = COL.gold
-			bonusText.Text = "★ BONUS: " .. tostring(bonus.text)
+			bonusText.Text = "★ BONUS REQUEST: " .. tostring(bonus.text)
 		end
 	end
 	bonusBanner.Visible = bonusVisible
@@ -637,12 +820,24 @@ function refreshHUD()
 			end
 		end
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
+		local fsGoal = state._firstStep and state._firstStep() or nil
+		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
 		if not gotFirstState then
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate.
 			state._nextGoal.Text = "NEXT: connecting..."
 			setBar(state._nextGoalFill, 0)
+		elseif fsGoal then
+			-- CREW-PW-CLIENT: before the first job the NEXT goal IS
+			-- the canonical first step (cheapest-item logic pointed
+			-- at Bigger Tank right after the hose buy, contradicting
+			-- the objective's TAKE A JOB step).
+			state._nextGoal.TextSize = 12
+			state._nextGoal.Text = fsGoal.line
+			setBar(state._nextGoalFill, fsGoal.phase == "buy"
+				and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
 		elseif best then
+			state._nextGoal.TextSize = 13
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
 			-- must not read as "buy it now" on site.
 			state._nextGoal.Text = coins >= best
@@ -651,6 +846,7 @@ function refreshHUD()
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
 			setBar(state._nextGoalFill, clamp(coins / best, 0, 1))
 		else
+			state._nextGoal.TextSize = 13
 			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
 			setBar(state._nextGoalFill, 1)
 		end
@@ -734,10 +930,12 @@ function refreshHUD()
 		local finishPct = finishPctOf(job)
 		local quick = tierOf(job) == "quick"
 		jobName.Text = tostring(job.name or "Job")
-		local tierBits = { quick and "QUICK JOB" or "BIG PROJECT" }
+		local tierBits = { quick and "QUICK" or "BIG" }
 		local tierEst = fmtMinutes(job.estMinutes)
 		if tierEst then table.insert(tierBits, tierEst) end
-		table.insert(tierBits, "finish " .. finishPct .. "%+")
+		table.insert(tierBits, "finish " .. finishPct .. "%")
+		local bonusAt = tonumber(job.bonusAtPct)
+		if bonusAt then table.insert(tierBits, "bonus at " .. math.floor(bonusAt + 0.5) .. "%") end
 		jobTier.Text = table.concat(tierBits, "  ·  ")
 		jobTier.TextColor3 = quick and COL.teal or COL.gold
 		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
@@ -775,12 +973,12 @@ function refreshHUD()
 		if pct >= finishPct then
 			finishBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
 			finishBtn.Text = pct >= 100 and "FINISH JOB -- FULL PAY!"
-				or "FINISH JOB \u{2713} -- or spray to 100%"
+				or "FINISH JOB \u{2713} -- or spray to 100% for full pay"
 		else
 			finishBtn.BackgroundColor3 = COL.grey
 			-- CREW2: name the gap, not just the gate -- "80%+" alone
 			-- made players guess how much spraying was left.
-			finishBtn.Text = "FINISH at " .. finishPct .. "% \u{00b7} "
+			finishBtn.Text = state._finishLine(job) .. " \u{00b7} "
 				.. math.max(1, math.ceil(finishPct - pct)) .. "% to go"
 		end
 	else
@@ -806,13 +1004,15 @@ function refreshHUD()
 				.. (state.weekly.done and " -- DONE this week"
 					or (" (+" .. fmt(state.weekly.reward or 0) .. ")"))
 		end
+		local fsCard = state._firstStep and state._firstStep() or nil
 		jobDetail.Text = atSite()
 			and "Head back to the hub for the\nshop and the next job."
-								or ("Quick jobs 5-8 min, big projects 35-40 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
+			or (fsCard and fsCard.line
+				or ("Quick jobs 5-8 min, big projects 35-40 min.\nTAKE A JOB (top right) -- we send you to your site." .. contractLine
 						.. (type(state.career) == "table" and state.career.nextRank
 							and ("\nRank: " .. tostring(state.career.rank) .. " -- "
 								.. tostring(state.career.jobsToNext) .. " rank point(s) to "
-								.. tostring(state.career.nextRank)) or ""))
+								.. tostring(state.career.nextRank)) or "")))
 		finishBtn.BackgroundColor3 = COL.grey
 		finishBtn.Text = "FINISH JOB"
 	end
@@ -902,14 +1102,11 @@ function refreshHUD()
 		if not cheapest and priceOf("fund") then
 			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
 		end
-		if (tonumber(state.jobsDone) or 0) == 0
-			and (tonumber(state.tiers and state.tiers.hose) or 0) == 0
-			and (tonumber(state.coins) or 0) >= 250 then
-			-- CREW2: ONE first action everywhere (NEXT goal, tutorial,
-			-- Wanda, this pill): buy the hose, then take a QUICK job.
-			objective.Text = "Start here: SHOP -> Longer Hose (250 starter coins), then TAKE A JOB -> QUICK."
-		elseif (tonumber(state.jobsDone) or 0) == 0 then
-			objective.Text = "Start here: TAKE A JOB -> a QUICK job (5-8 min). First finish pays a +250 new-hire bonus!"
+		local fsObj = state._firstStep and state._firstStep() or nil
+		if fsObj then
+			-- CREW-PW-CLIENT: the canonical first step, identical
+			-- words to tutorial/NEXT/Wanda/welcome; advances on buy.
+			objective.Text = fsObj.line
 		elseif cheapest and (tonumber(state.coins) or 0) >= cheapest then
 			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or TAKE A JOB for more work"
 		elseif cheapest then
@@ -931,9 +1128,9 @@ function refreshHUD()
 		objective.Text = "Hunt the last dirt -- weakest zone: "
 			.. worstZone .. " " .. math.floor(worstPct + 0.5) .. "%"
 	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
-		objective.Text = "Clean enough to finish -- or keep spraying for more pay"
+		objective.Text = state._finishLine(job) .. " -- you are at " .. math.floor((tonumber(job.pct) or 0) + 0.5) .. "%; FINISH, or spray to 100% for full pay"
 	else
-		objective.Text = "Spray the dirt -- work zone by zone (checklist, right)"
+		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
 	end
 
 	-- Nozzle bar
@@ -983,7 +1180,8 @@ function rebuildJobs()
 		-- pct only feeds the row at the hub (saved %); on site it
 		-- rebuilt every row each % the crew cleaned, eating clicks
 		state.job and atHub()
-			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
+			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-",
+		tostring(state.tiers and state.tiers.hose) } -- hint follows first-step phase
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
 		-- rebroadcasts it ticking down, and rebuilding every row
@@ -1001,6 +1199,15 @@ function rebuildJobs()
 	local sig = table.concat(parts, "|")
 	if sig == jobsSignature then return end
 	jobsSignature = sig
+	-- CREW-PW-CLIENT: panel hint repeats the canonical first step
+	-- while it applies (opening TAKE A JOB before buying the hose
+	-- used to contradict every other surface).
+	do
+		local fsJobs = state._firstStep and state._firstStep() or nil
+		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
+			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below." or ". Pick a QUICK job below."))
+			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
+	end
 	-- signature rebuilds (cooldown bucket, saved %) destroyed the
 	-- rows and snapped a scrolled-to-BIG list back to the top
 	local keepScroll = jobsList.CanvasPosition
@@ -1112,7 +1319,10 @@ function rebuildJobs()
 				if mins and mins > 0 and pay and pay > 0 then
 					table.insert(gateBits, "~" .. fmt(pay / mins) .. " coins/min")
 				end
-				table.insert(gateBits, "finish " .. finishPctOf(job) .. "%+")
+				table.insert(gateBits, "finish " .. finishPctOf(job) .. "%")
+				if tonumber(job.bonusAtPct) then
+					table.insert(gateBits, "bonus at " .. math.floor(job.bonusAtPct + 0.5) .. "%")
+				end
 				if savedPct ~= nil and savedPct > 0 and not (active and atSite()) then
 					table.insert(gateBits, "saved " .. savedPct .. "% -- resume")
 				elseif active then
@@ -1225,13 +1435,16 @@ function rebuildShop()
 	-- CREW2: the first-buy line used to show forever, even after the
 	-- hose was bought/maxed. Only say it while it's actually true.
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
+	local fsShop = state._firstStep and state._firstStep() or nil
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or (nearShop and hoseTier == 0 and (state.coins or 0) >= 250
-			and "You're at the shop -- BUY works here. Longer Hose is the first buy (250)."
-			or (nearShop
-				and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
+		or (fsShop and fsShop.phase == "buy" and nearShop
+			and (fsShop.line:gsub("\n", " -- ") .. ". BUY works right where you spawn; watch the gold reach ring grow.")
+			or (fsShop and fsShop.phase == "job" and hoseTier >= 1
+				and (fsShop.line:gsub("\n", " -- ") .. ". Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
+				or (nearShop
+					and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
+					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.")))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -1260,7 +1473,20 @@ function rebuildShop()
 		end
 		local title = label(row, titleText, UDim2.fromOffset(390, 28), UDim2.fromOffset(14, 4), 18, COL.text)
 		title.ZIndex = 12
-		local sub = label(row, item.effect, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
+		-- CREW-PW-CLIENT: hose row names the actual reach change
+		-- (was "FIRST BUY ... from the hydrant" forever, even at
+		-- tier 2; reach is measured from you, ring shows it)
+		local effectText = item.effect
+		if item.id == "hose" then
+			local ranges = { [0] = 28, 38, 50, 65 }
+			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
+			local nxt = ranges[(tier or 0) + 1]
+			effectText = nxt and ((tier or 0) == 0
+				and ("STEP 1 first buy: spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
+				or ("Spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match."))
+				or ("Max reach: " .. cur .. " studs (gold ring).")
+		end
+		local sub = label(row, effectText, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
 		sub.TextYAlignment = Enum.TextYAlignment.Top
 		sub.ZIndex = 12
 
@@ -1331,6 +1557,7 @@ end
 settingsRow(1, "Spray particles", "particles")
 settingsRow(2, "Camera shake", "shake")
 settingsRow(5, "Hint cards", "hints") -- WAVE3 accessibility parity
+settingsRow(7, "Hose reach ring", "hoseRing") -- CREW-PW-CLIENT toggle (session)
 settingsRow(8, "Reduced motion/flash", "reducedMotion") -- round 8
 settingsRow(9, "Colorblind labels", "colorblind") -- round 8
 do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
@@ -1437,9 +1664,11 @@ local settingsNote = label(settingsList,
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "
 		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
 		.. "TAKE A JOB mixes QUICK JOBS (5-8 min) and BIG PROJECTS "
-		.. "(35-40 min); each job's finish % is on its row and card, 100% "
-		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
-		.. "request. The SHOP only works at the hub. E / tap on site: "
+		.. "(35-40 min); FINISH unlocks at 80% on QUICK / 70% on BIG, "
+		.. "100% = full pay. BONUS request at 40% QUICK / 45% BIG; get "
+		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
+		.. "dashed gold ring around you is your hose reach (toggle in "
+		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
@@ -1527,7 +1756,7 @@ connect(finishBtn, "MouseButton1Click", function()
 	local pct = tonumber(job.pct) or 0
 	local finishPct = finishPctOf(job)
 	if pct < finishPct then
-		showToast("Keep spraying -- finish unlocks at " .. finishPct .. "% (now "
+		showToast("Keep spraying -- " .. state._finishLine(job) .. " (now "
 			.. math.floor(pct) .. "%).")
 		return
 	end
@@ -1735,6 +1964,74 @@ function WET.clear()
 	for _, slot in ipairs(WET.pool) do slot.born = -99 slot.part.Transparency = 1 end
 end
 
+-- CREW-PW-CLIENT visible first buy: dashed hose-reach ring.
+-- The Longer Hose used to be invisible (a number in a toast).
+-- 24 pooled client-local dashes circle the player at exactly the
+-- server-sent hoseRange (28 starter -> 38/50/65), with a fatter
+-- droplet bead every 6th dash so the ring reads as water, not a
+-- boundary line. On site it is faint while you aim well inside
+-- reach and firms up while spraying / near the limit (amber past
+-- it, matching the crosshair hose tag). Buying a hose tier pulses
+-- it gold at the hub and animates the radius old -> new once SHOP
+-- closes, so the purchase is something you SEE grow. Toggle:
+-- SETTINGS "Hose reach ring". Perf: 24 anchored parts, CFrames
+-- only while visible, no raycasts, no replication.
+state._hoseRing = { segs = {}, radius = nil }
+for i = 1, 24 do
+	local seg = fxPart("HoseReachDash" .. i)
+	seg.Material = Enum.Material.SmoothPlastic
+	seg.Color = COL.cyan
+	seg.CastShadow = false
+	state._hoseRing.segs[i] = seg
+end
+function state._updateHoseRing(now, dt, modalOpen, sprayingNow)
+	local ring = state._hoseRing
+	local range = tonumber(state.hoseRange)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local pulse = state._hosePulseUntil ~= nil and now < state._hosePulseUntil
+	if pulse and modalOpen then
+		state._hosePulseUntil = now + 4 -- growth show waits for SHOP to close
+	end
+	local show = settings.hoseRing ~= false and range ~= nil and hrp ~= nil
+		and not modalOpen and ((atSite() and state.job ~= nil) or pulse)
+	if not show then
+		if ring.shown then
+			ring.shown = false
+			for _, seg in ipairs(ring.segs) do seg.Transparency = 1 end
+		end
+		return
+	end
+	ring.shown = true
+	if state._hoseRingGrowFrom then
+		ring.radius = state._hoseRingGrowFrom
+		state._hoseRingGrowFrom = nil
+	end
+	if not ring.radius or settings.reducedMotion then
+		ring.radius = range
+	else
+		ring.radius = lerp(ring.radius, range, clamp((dt or 0.016) * 3.2, 0, 1))
+		if math.abs(ring.radius - range) < 0.05 then ring.radius = range end
+	end
+	local outOfHose = state._aimDist ~= nil and state._aimDist > range + 4
+	local nearLimit = state._aimDist ~= nil and state._aimDist > range - 6
+	local color = pulse and COL.gold or (outOfHose and COL.amber or COL.cyan)
+	local transp = pulse and 0.25
+		or ((sprayingNow or nearLimit) and 0.45 or 0.78)
+	local chord = 2 * ring.radius * math.sin(math.pi / 24) * 0.8
+	local cy = hrp.Position.Y - 2.9 -- feet level; server reach is root distance
+	for i, seg in ipairs(ring.segs) do
+		local a = (i - 1) / 24 * math.pi * 2
+		local bead = (i % 6 == 1)
+		seg.Size = Vector3.new(chord, bead and 0.34 or 0.14, bead and 0.6 or 0.34)
+		seg.CFrame = CFrame.new(hrp.Position.X + math.cos(a) * ring.radius,
+			cy, hrp.Position.Z + math.sin(a) * ring.radius)
+			* CFrame.Angles(0, -a, 0)
+		seg.Color = color
+		seg.Transparency = transp
+	end
+end
+
 
 local function hideRig(rig)
 	rig.active = false
@@ -1825,392 +2122,4 @@ local function nozzleTip(character)
 	return nil
 end
 
--- Live hose gun->backpack tank (client-local segments, sagging
--- catenary; local player + up to 4 others). Origin/visual only.
-do
-	local hoses = {}
-	local function hoseRig(char)
-		local rig = hoses[char]
-		if rig then return rig end
-		local n = 0
-		for _ in pairs(hoses) do n += 1 end
-		if n >= 5 then return nil end
-		rig = { segs = {}, seen = 0 }
-		for i = 1, 9 do
-			local seg = fxPart("HoseSeg")
-			seg.Shape = Enum.PartType.Cylinder
-			seg.Material = Enum.Material.Rubber
-			seg.Color = Color3.fromRGB(36, 92, 140)
-			seg.Transparency = 0
-			rig.segs[i] = seg
-		end
-		hoses[char] = rig
-		return rig
-	end
-	local function attPos(char, name)
-		-- Hero gun hose inlet (rear connector) beats the part-built
-		-- grip-base inlet for the local player when the hero is held.
-		if name == "HoseInlet" and char == player.Character
-			and state._heroGunInletPos then
-			local heroInlet = state._heroGunInletPos()
-			if heroInlet then return heroInlet end
-		end
-		for _, d in ipairs(char:GetDescendants()) do
-			if d.Name == name and d:IsA("Attachment") then return d.WorldPosition end
-		end
-		return nil
-	end
-	function state._updateHoses()
-		local now = os.clock()
-		for _, p in ipairs(Players:GetPlayers()) do
-			local char = p.Character
-			local inlet = char and attPos(char, "HoseInlet")
-			local port = char and attPos(char, "TankPort")
-			if char and inlet and port then
-				local rig = hoseRig(char)
-				if rig then
-					rig.seen = now
-					local dist = (port - inlet).Magnitude
-					local sag = clamp(dist * 0.32, 0.5, 2.2)
-					local prev = inlet
-					for i = 1, 9 do
-						local t = i / 9
-						local pt = inlet:Lerp(port, t)
-							- Vector3.new(0, sag * 4 * t * (1 - t), 0)
-						local seg = rig.segs[i]
-						local delta = pt - prev
-						seg.Size = Vector3.new(delta.Magnitude + 0.12, 0.3, 0.3)
-						seg.CFrame = CFrame.lookAt(prev + delta * 0.5, pt)
-							* CFrame.Angles(0, math.rad(90), 0)
-						seg.Transparency = 0
-						prev = pt
-					end
-				end
-			end
-		end
-		for char, rig in pairs(hoses) do
-			if now - rig.seen > 0.25 then
-				for _, seg in ipairs(rig.segs) do seg.Transparency = 1 end
-			end
-			if now - rig.seen > 10 then -- respawned/left: free the rig
-				for _, seg in ipairs(rig.segs) do seg:Destroy() end
-				hoses[char] = nil
-			end
-		end
-	end
-end
-
--- Other players' spray (server relays via SprayFX).
-function onOtherSpray(otherPlayer, hitPos, nozzleId)
-	if not otherPlayer or otherPlayer == player then return end
-	if typeof(hitPos) ~= "Vector3" then return end
-	local rig = nil
-	for _, r in ipairs(otherRigs) do
-		if r.owner == otherPlayer then rig = r break end
-	end
-	if not rig then
-		for _, r in ipairs(otherRigs) do
-			if not r.active or os.clock() > r.expires then rig = r break end
-		end
-	end
-	if not rig then rig = otherRigs[1] end
-	rig.owner = otherPlayer
-	rig.target = hitPos
-	rig.nozzleId = type(nozzleId) == "string" and nozzleId or "fan"
-	rig.expires = os.clock() + 0.45
-end
-
-----------------------------------------------------------------------
--- Aiming
-----------------------------------------------------------------------
-
-local function camera()
-	return workspace.CurrentCamera
-end
-
-local function mousePos()
-	local ok, pos = pcall(function() return UserInputService:GetMouseLocation() end)
-	if ok and pos and pos.X then return pos end
-	local cam = camera()
-	if cam then
-		return Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
-	end
-	return Vector2.new(0, 0)
-end
-
-local rayParams = nil
-pcall(function()
-	rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	rayParams.IgnoreWater = true
-end)
-
--- Returns hit position (clamped to MAX_RANGE) and whether a real
--- surface was hit. Touch spraying aims center-screen.
-local function aimPoint(centerScreen)
-	local cam = camera()
-	if not cam then return nil, false end
-	local origin, direction
-	local vp = cam.ViewportSize
-	local sx, sy = vp.X / 2, vp.Y / 2
-	if not centerScreen then
-		local m = mousePos()
-		sx, sy = m.X, m.Y
-	end
-	local ok, ray = pcall(function() return cam:ViewportPointToRay(sx, sy) end)
-	if ok and ray and ray.Origin and ray.Direction then
-		origin, direction = ray.Origin, ray.Direction
-	else
-		origin = cam.CFrame.Position
-		direction = cam.CFrame.LookVector
-	end
-	if direction.Magnitude < 0.001 then direction = cam.CFrame.LookVector end
-	direction = direction.Unit
-
-	-- CREW-PW-CLIENT: hose tiers reach 28/38/50/65 server-side,
-	-- but this ray clamped at 40 from the CAMERA, so tier 2/3
-	-- hose could never actually spray past ~40. Range now tracks
-	-- the server-sent hoseRange + camera headroom.
-	local aimRange = clamp((tonumber(state.hoseRange) or 28) + 12, MAX_RANGE, 80)
-	local hitPos, didHit = nil, false
-	if rayParams and workspace.Raycast then
-		local filter = { fxFolder }
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p.Character then table.insert(filter, p.Character) end
-		end
-		rayParams.FilterDescendantsInstances = filter
-		local ok2, result = pcall(function()
-			return workspace:Raycast(origin, direction * aimRange, rayParams)
-		end)
-		if ok2 and result and result.Position then
-			hitPos, didHit = result.Position, true
-		end
-	end
-	if not hitPos then
-		hitPos = origin + direction * aimRange
-	end
-	-- Hard clamp regardless of what the ray returned.
-	local fromCam = hitPos - origin
-	if fromCam.Magnitude > aimRange then
-		hitPos = origin + fromCam.Unit * aimRange
-	end
-	return hitPos, didHit
-end
-
-
-----------------------------------------------------------------------
--- v8 DIRT MASKS: pixel dirt, crisp lines, no blocks.
--- Server owns coverage/pay (invisible nodes). This client renders
--- each washable surface as a procedurally generated EditableImage
--- decal (noise blotches, streaks, tire tracks, per-type color) and
--- ERASES alpha along spray strokes with falloff, so a sweep leaves a
--- genuinely crisp clean line. EditableImages do not replicate, so
--- masks are built locally for the site owner from DirtInit data;
--- strokes arrive via DirtStroke. If EditableImage creation fails
--- (published place without Mesh/Image APIs enabled, or client
--- memory budget), fall back to overlapping soft discs (flattened
--- cylinders, heavy overlap, transparency-graded) -- still no squares.
-----------------------------------------------------------------------
-local AssetService = nil
-pcall(function() AssetService = game:GetService("AssetService") end)
-
-local DIRT = {
-	mud   = { hp = 15, r = 92,  g = 64,  b = 38,  alpha = 0.92 },
-	algae = { hp = 19, r = 58,  g = 96,  b = 48,  alpha = 0.75 },
-	oil   = { hp = 36, r = 26,  g = 23,  b = 20,  alpha = 0.93 },
-	rust  = { hp = 46, r = 150, g = 74,  b = 32,  alpha = 0.85 },
-}
--- alpha removed per tick at stream centre (proof-tuned, mask_proof.py)
-local ERASE_RATE = {
-	fan     = { 0.45, 0.48, 0.05, 0.045 },
-	jet     = { 0.60, 0.55, 0.48, 0.42 },
-	turbo   = { 0.52, 0.50, 0.14, 0.12 },
-	surface = { 0.34, 0.42, 0.03, 0.025 },
-}
-local DIRT_ORDER = { "mud", "algae", "oil", "rust" }
--- mirrors server NOZZLES dmg/eff so visual erase matches node death
-local SPRAY = {
-	fan     = { dmg = 1.0,  eff = { mud = 1.0, algae = 1.6, oil = 0.45, rust = 0.65 } },
-	jet     = { dmg = 1.75, eff = { mud = 1.2, algae = 0.7, oil = 1.7,  rust = 1.3 } },
-	turbo   = { dmg = 1.35, eff = { mud = 1.25, algae = 1.1, oil = 1.45, rust = 1.35 } },
-	surface = { dmg = 0.72, eff = { mud = 1.3, algae = 1.25, oil = 0.85, rust = 0.75 } },
-}
-local BASE_DMG = 9 -- server SprayTickDamage
-
-local maskFolder = nil
-local maskSurfaces = {} -- array of surface records
-local maskJobId = nil
-local maskGeneration = 0 -- increments per DirtInit/Clear; stale builds abort
-local maskMode = nil -- "image" | "discs"
-local pendingStrokes = {} -- strokes arriving before their surface built
-state._lastCoopSeq = 0 -- co-op stroke dedupe (snapshot/log/batch share seq; on state: 200-local limit)
-
-local function hash2(x, y, seed)
-	local h = math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453
-	return h - math.floor(h)
-end
--- smooth value noise, coords in studs, cell = feature size in studs
-local function vnoise(x, y, cell, seed)
-	local gx, gy = x / cell, y / cell
-	local ix, iy = math.floor(gx), math.floor(gy)
-	local fx, fy = gx - ix, gy - iy
-	local sx = fx * fx * (3 - 2 * fx)
-	local sy = fy * fy * (3 - 2 * fy)
-	local a = hash2(ix, iy, seed)
-	local b = hash2(ix + 1, iy, seed)
-	local c = hash2(ix, iy + 1, seed)
-	local d = hash2(ix + 1, iy + 1, seed)
-	return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
-end
-local function fbm(x, y, seed)
-	return vnoise(x, y, 4.5, seed) * 0.55
-		+ vnoise(x, y, 1.6, seed + 13) * 0.30
-		+ vnoise(x, y, 0.55, seed + 29) * 0.15
-end
-local function smoothstep(a, b, x)
-	local t = math.clamp((x - a) / (b - a), 0, 1)
-	return t * t * (3 - 2 * t)
-end
-
--- Surface basis: normal (outward), upv (+dv direction), right (+du).
--- cross(right, upv) = normal, so CFrame.fromMatrix(c, right, upv,
--- normal) is a proper rotation and the outward face is local +Z
--- (Decal Face = Back). Pixel x grows with du, pixel y shrinks with dv.
-local function surfaceBasis(def)
-	local n, upv
-	if def.facing == "up" and def.tiltDeg ~= 0 then
-		local pitch = math.rad(math.abs(def.tiltDeg))
-		n = Vector3.new(0, math.cos(pitch), -def.upZ * math.sin(pitch))
-		upv = Vector3.new(0, math.sin(pitch), def.upZ * math.cos(pitch))
-	elseif def.facing == "up" then
-		n, upv = Vector3.new(0, 1, 0), Vector3.new(0, 0, -1)
-	elseif def.facing == "south" then
-		n, upv = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
-	elseif def.facing == "north" then
-		n, upv = Vector3.new(0, 0, -1), Vector3.new(0, 1, 0)
-	elseif def.facing == "east" then
-		n, upv = Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)
-	else -- west
-		n, upv = Vector3.new(-1, 0, 0), Vector3.new(0, 1, 0)
-	end
-	local right = upv:Cross(n)
-	return n, upv, right
-end
-
--- Dirt appearance at surface-local (du, dv) in studs, du in
--- [-w/2,w/2], dv in [-h/2,h/2]. Returns r,g,b,alpha(0..1),typeIndex.
-local function dirtAt(def, seed, du, dv)
-	local w, h = def.w, def.h
-	local blotch = fbm(du + w / 2, dv + h / 2, seed)
-	local detail = vnoise(du, dv, 0.42, seed + 103) * 0.6
-		+ vnoise(du, dv, 0.16, seed + 109) * 0.4
-	local edge = math.max(math.abs(du) / (w / 2 + 0.01), math.abs(dv) / (h / 2 + 0.01))
-	local cover = 0.62 * blotch + 0.38 * detail + 0.10
-		+ math.max(0, edge - 0.8) * 0.35
-	local streak = 0
-	if def.facing ~= "up" then
-		-- drip columns: narrow in du, stronger toward the bottom
-		local col = vnoise(du, 0, 0.9, seed + 41)
-		streak = smoothstep(0.62, 0.9, col) * (0.35 + 0.65 * (0.5 - dv / h))
-		cover += streak * 0.28
-		-- grime gradient at wall base
-		cover += smoothstep(0.25, 0.5, -dv / h) * 0.22
-	end
-	-- regional type selection (types form patches, not confetti)
-	local region = fbm(du * 0.7 + 40, dv * 0.7, seed + 57)
-	local roll = math.clamp(region * 0.75 + blotch * 0.25, 0, 0.999)
-	local dtype, acc = "mud", 0
-	for _, t in ipairs(DIRT_ORDER) do
-		acc += def[t] or 0
-		if roll <= acc then dtype = t break end
-	end
-	-- tire-track oil bands on oil-bearing flat surfaces
-	if def.facing == "up" and (def.oil or 0) >= 0.25 and w >= 8 then
-		local band = math.abs(math.abs(du) - w * 0.24)
-		if band < 1.15 then
-			local broken = vnoise(du * 0.6, dv, 1.7, seed + 71)
-			local track = smoothstep(1.15, 0.4, band)
-				* smoothstep(0.32, 0.62, broken)
-			if track > 0.3 then
-				dtype = "oil"
-				cover = math.max(cover, 0.38 + track * 0.42)
-			end
-		end
-	end
-	if streak > 0.45 and (def.rust or 0) > 0.12 then dtype = "rust"
-	elseif streak > 0.45 and (def.algae or 0) > 0.3 then dtype = "algae" end
-	local spec = DIRT[dtype]
-	local alpha = smoothstep(0.32, 0.60, cover) * spec.alpha
-	if alpha <= 0.004 then return 0, 0, 0, 0, 1 end
-	-- speckle + wet/dry variation so it never reads as flat fill
-	local speck = 0.78 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.5
-	local wet = 0.85 + vnoise(du, dv, 2.2, seed + 97) * 0.35
-	local shade = speck * wet * (0.8 + blotch * 0.45)
-	local ti = 1
-	for i, t in ipairs(DIRT_ORDER) do if t == dtype then ti = i end end
-	return math.clamp(spec.r * shade, 0, 255),
-		math.clamp(spec.g * shade, 0, 255),
-		math.clamp(spec.b * shade, 0, 255), alpha, ti
-end
-
-function clearMasks()
-	WET.clear()
-	maskGeneration += 1
-	for _, s in ipairs(maskSurfaces) do
-		if s.img then pcall(function() s.img:Destroy() end) end
-		if s.part then pcall(function() s.part:Destroy() end) end
-		if s.discs then
-			for _, d in ipairs(s.discs) do pcall(function() d.part:Destroy() end) end
-		end
-	end
-	maskSurfaces = {}
-	maskJobId = nil
-	maskMode = nil
-	pendingStrokes = {}
-	state._lastCoopSeq = 0
-	if maskFolder then pcall(function() maskFolder:Destroy() end) maskFolder = nil end
-end
-
-local function ensureMaskFolder()
-	if maskFolder and maskFolder.Parent then return maskFolder end
-	maskFolder = Instance.new("Folder")
-	maskFolder.Name = "DirtMasks"
-	maskFolder.Parent = workspace
-	return maskFolder
-end
-
--- Build one surface's EditableImage + decal part.
-local function buildImageSurface(rec, seed)
-	local def = rec.def
-	local W, H = rec.W, rec.H
-	local img = nil
-	if AssetService then
-		local ok, res = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
-		end)
-		if ok then img = res end
-	end
-	if not img then return false end
-	rec.img = img
-	rec.buf = buffer.create(W * H * 4)
-	rec.typeBuf = buffer.create(W * H)
-	local dirtyPx = 0 -- baseline dirt coverage, for trail targeting
-	for py = 0, H - 1 do
-		local dv = (0.5 - (py + 0.5) / H) * def.h
-		for px = 0, W - 1 do
-			local du = ((px + 0.5) / W - 0.5) * def.w
-			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
-			if a > 0.1 then dirtyPx += 1 end
-			local o = (py * W + px) * 4
-			buffer.writeu8(rec.buf, o, math.floor(r))
-			buffer.writeu8(rec.buf, o + 1, math.floor(g))
-			buffer.writeu8(rec.buf, o + 2, math.floor(b))
-			buffer.writeu8(rec.buf, o + 3, math.floor(a * 255))
-			buffer.writeu8(rec.typeBuf, py * W + px, ti)
-		end
-	end
-	-- Pre-erase (resume/co-op) runs after build, so this baseline is
-	-- the untouched dirt; remaining/base = unfinished fraction.
-	rec._dirtBase = dirtyPx / math.max(W * H, 1)
-	local okWrite = pcall(function()
-		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new
+-- Live hose gun->backpack tank (client-local segments

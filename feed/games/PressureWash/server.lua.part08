@@ -1,6 +1,295 @@
-.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
+drums + bucket at the rear corner
+		for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
+			LP(m, base, -6.1, 2.95, -2.2 + (i - 1) * 2.3, 1.9, 2.4, 1.9, dc,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(m, base, -6.1, 3.75, -2.2 + (i - 1) * 2.3, 2.0, 0.32, 2.0, navy,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrumBand", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- hitch A-frame, coupler, jack stand + wheel, safety chains
+		for _, sz in ipairs({ -1.5, 1.5 }) do
+			LP(m, base, 8.3, 1.25, sz * 0.55, 3.6, 0.38, 0.38, navy, Enum.Material.Metal, 0, sz * 14, 0,
+				{ name = "TrailerHitchBar", query = false })
+		end
+		LP(m, base, 10.1, 1.35, 0, 1.1, 0.6, 0.8, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerCoupler", query = false })
+		LP(m, base, 8.9, 1.15, 0.9, 0.34, 2.3, 0.34, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerJack", shape = Enum.PartType.Cylinder, query = false })
+		LP(m, base, 8.9, 0.45, 0.9, 0.9, 0.9, 0.4, Color3.fromRGB(34, 36, 42),
+			Enum.Material.Rubber, 90, 0, 0, { name = "TrailerJackWheel", shape = Enum.PartType.Cylinder, query = false })
+		-- tail lights + reflectors (solid glossy, no see-through)
+		for _, sz in ipairs({ -2.7, 2.7 }) do
+			LP(m, base, -6.85, 1.7, sz, 0.3, 0.65, 1.0, Color3.fromRGB(220, 50, 45),
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTailLight", query = false, refl = 0.4 })
+		end
+	end
+end
+CONFIG.buildWashTrailer()
+
+-- PW proof round 3 modeled detail: rinse-water cistern on the
+-- open west lawn (-72,56), clear of the spawn->shop path (x=0),
+-- trophy hall (-44,30), hose-reel cart (-42,38), plaza kids and
+-- porch. Timber stand + banded tank with liquid level + sight
+-- tube, valve wheel, hose run down to a rinse trough, ladder,
+-- detergent barrels. No sign/board (SHOP/WORKERS tabs own the
+-- info); collide on pad/legs/tank/trough only, decor query=false.
+do
+	local m = model(worldRoot, "RinseCistern")
+	local cx, cz = -72, 56
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 15, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "CisternPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.2, 15, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "CisternPadStripe", query = false })
+	-- timber stand: legs, cross braces, deck planks
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		for _, sz in ipairs({ -3.4, 3.4 }) do
+			box(m, cx + sx, 3.4, cz + sz, 0.85, 6.8, 0.85, C.woodDark,
+				Enum.Material.Wood, 0, { name = "CisternLeg", collide = true, shadow = true, tex = "wood" })
+		end
+		box(m, cx + sx, 3.2, cz, 0.4, 7.6, 0.4, C.wood,
+			Enum.Material.Wood, 0, { name = "CisternBrace", query = false })
+		-- rotate braces in the YZ plane via P directly
+		P(m, Vector3.new(0.4, 8.6, 0.4),
+			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(42), 0, 0),
+			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
+		P(m, Vector3.new(0.4, 8.6, 0.4),
+			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(-42), 0, 0),
+			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
+	end
+	for i = -3, 3 do
+		box(m, cx + i * 1.35, 6.95, cz, 1.2, 0.35, 8.6, C.wood,
+			Enum.Material.WoodPlanks, 0, { name = "CisternDeckPlank", collide = true, tex = "wood", texFaces = "Top" })
+	end
+	-- tank: shell, liquid level, steel bands, rivet ring, roof, cap
+	P(m, Vector3.new(6.4, 7.6, 7.6), CFrame.new(cx, 10.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(205, 232, 242), Enum.Material.Glass,
+		{ name = "CisternTankShell", shape = Enum.PartType.Cylinder, collide = true, shadow = true, transp = 0.38 })
+	P(m, Vector3.new(5.0, 7.15, 7.15), CFrame.new(cx, 9.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
+		{ name = "CisternLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+	for _, by in ipairs({ 7.6, 10.3, 13.0 }) do
+		P(m, Vector3.new(0.55, 7.85, 7.85), CFrame.new(cx, by, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "CisternBand", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+	end
+	for i = 0, 11 do -- rivets around the middle band
+		local a = i / 12 * math.pi * 2
+		P(m, Vector3.new(0.34, 0.34, 0.34),
+			CFrame.new(cx + math.cos(a) * 3.95, 10.3, cz + math.sin(a) * 3.95),
+			C.metal, Enum.Material.Metal, { name = "CisternRivet", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(2.6, 8.6, 8.6), CFrame.new(cx, 14.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "CisternRoof", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	P(m, Vector3.new(1.1, 1.5, 1.5), CFrame.new(cx, 16.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CisternVent", shape = Enum.PartType.Cylinder, query = false })
+	-- sight tube with float ball + tick marks on the path side
+	P(m, Vector3.new(0.34, 5.6, 0.34), CFrame.new(cx + 4.15, 10.1, cz + 1.8),
+		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
+		{ name = "CisternSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+	P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(cx + 4.15, 11.4, cz + 1.8),
+		Color3.fromRGB(220, 60, 50), Enum.Material.SmoothPlastic,
+		{ name = "CisternSightFloat", shape = Enum.PartType.Ball, query = false })
+	for i = 0, 4 do
+		box(m, cx + 4.15, 7.9 + i * 1.1, cz + 2.25, 0.12, 0.16, 0.55, navy,
+			Enum.Material.SmoothPlastic, 0, { name = "CisternSightTick", query = false })
+	end
+	-- outlet pipe + valve wheel (disc + spokes) feeding the trough
+	P(m, Vector3.new(0.55, 0.55, 3.4), CFrame.new(cx + 2.2, 6.4, cz + 4.6),
+		C.metal, Enum.Material.Metal, { name = "CisternOutlet", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.35, 2.0, 2.0), CFrame.new(cx + 2.2, 7.6, cz + 5.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
+		{ name = "CisternValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 2 do
+		box(m, cx + 2.2, 7.6, cz + 5.4, 0.18, 1.9, 0.3, Color3.fromRGB(160, 40, 36),
+			Enum.Material.Metal, i * 60, { name = "CisternValveSpoke", query = false })
+	end
+	-- hose run tank -> trough (segmented sag)
+	for i = 0, 4 do
+		local t = i / 4
+		P(m, Vector3.new(0.38, 0.38, 1.9),
+			CFrame.new(cx + 2.2 + t * 2.6, 6.2 - t * 4.4, cz + 5.6 + t * 1.2)
+				* CFrame.Angles(math.rad(58), math.rad(-18), 0),
+			Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+			{ name = "CisternHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- rinse trough: walls, water, foam blobs, drain grate
+	box(m, cx + 5.6, 0.85, cz + 6.4, 6.4, 1.7, 3.2, navy,
+		Enum.Material.Metal, 0, { name = "CisternTrough", collide = true, shadow = true, tex = "metal" })
+	box(m, cx + 5.6, 1.62, cz + 6.4, 5.9, 0.22, 2.7, Color3.fromRGB(120, 205, 240),
+		Enum.Material.Glass, 0, { name = "CisternTroughWater", query = false, transp = 0.3 })
+	for i = 0, 4 do
+		P(m, Vector3.new(0.85, 0.6, 0.85),
+			CFrame.new(cx + 3.6 + i * 1.05, 1.85, cz + 6.1 + (i % 2) * 0.7),
+			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
+			{ name = "CisternTroughFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+	end
+	for i = 0, 3 do
+		box(m, cx + 5.6, 0.4, cz + 8.35, 2.2, 0.12, 0.28, C.black,
+			Enum.Material.Metal, 0, { name = "CisternDrain", query = false })
+		box(m, cx + 4.9 + i * 0.45, 0.46, cz + 8.35, 0.2, 0.1, 0.5, C.metal,
+			Enum.Material.Metal, 0, { name = "CisternDrainBar", query = false })
+	end
+	-- ladder up the south face: rails + rungs
+	for _, sx in ipairs({ -0.85, 0.85 }) do
+		box(m, cx - 2.6 + sx, 3.9, cz + 4.35, 0.32, 7.8, 0.32, teal,
+			Enum.Material.Metal, 0, { name = "CisternLadderRail", query = false })
+	end
+	for i = 0, 6 do
+		P(m, Vector3.new(1.7, 0.26, 0.26), CFrame.new(cx - 2.6, 0.9 + i * 1.05, cz + 4.35)
+			* CFrame.Angles(0, 0, math.rad(90)),
+			C.metal, Enum.Material.Metal, { name = "CisternLadderRung", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- detergent barrels + bucket at the stand foot
+	for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
+		P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 5.6, 1.9, cz - 2.4 + (i - 1) * 2.7),
+			dc, Enum.Material.Plastic, { name = "CisternDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 5.6, 2.9, cz - 2.4 + (i - 1) * 2.7),
+			navy, Enum.Material.Plastic, { name = "CisternDrumBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
 		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
 end
+
+-- PW proof round 4 modeled detail: filter / backwash skid on the
+-- open NE lawn (68,-58), mirroring the rinse cistern SW. Clear of
+-- the street (z -14..14), shop (0,-30), parked-truck pad
+-- (34,-22), foam skid (-27,-24), pole (50,-21) and bush (90,-60):
+-- pad spans x 60..76, z -64..-52, no corridor crosses it. Twin
+-- sand-filter tanks with domed tops, multiport valve heads +
+-- handle wheels, pressure gauges, pipe manifold with elbows,
+-- sight glass with liquid level, backwash hose to a drain grate,
+-- spare filter cartridges. No sign/board (tabs own the info);
+-- collide on pad/tanks only, decor query=false. Hero hook: a
+-- textured Hero_FilterSkid in ServerStorage/MuseModels replaces
+-- the part-built unit; absent/blank -> part-built stays.
+function CONFIG.buildFilterSkid() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "FilterSkid")
+	local cx, cz = 68, -58
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "FilterPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.2, 16, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "FilterPadStripe", query = false })
+	-- gravel bed strip behind the tanks
+	box(m, cx, 0.42, cz - 4.4, 14, 0.5, 2.6, Color3.fromRGB(150, 140, 126),
+		Enum.Material.Ground, 0, { name = "FilterGravel", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_FilterSkid")
+	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(12))) then
+		-- twin filter tanks: body, dome, base ring, bands, label band
+		for _, tx in ipairs({ -3.6, 1.2 }) do
+			P(m, Vector3.new(4.4, 6.8, 4.4), CFrame.new(cx + tx, 3.9, cz - 1.4),
+				teal, Enum.Material.Metal,
+				{ name = "FilterTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+			P(m, Vector3.new(4.4, 1.9, 4.4), CFrame.new(cx + tx, 7.5, cz - 1.4),
+				navy, Enum.Material.Metal,
+				{ name = "FilterTankDome", shape = Enum.PartType.Ball, query = false })
+			P(m, Vector3.new(4.9, 0.7, 4.9), CFrame.new(cx + tx, 0.85, cz - 1.4),
+				navy, Enum.Material.Metal,
+				{ name = "FilterTankBase", shape = Enum.PartType.Cylinder, collide = true })
+			for _, by in ipairs({ 2.2, 5.6 }) do
+				P(m, Vector3.new(4.62, 0.34, 4.62), CFrame.new(cx + tx, by, cz - 1.4),
+					orange, Enum.Material.Metal,
+					{ name = "FilterTankBand", shape = Enum.PartType.Cylinder, query = false })
+			end
+			box(m, cx + tx, 4.1, cz + 0.86, 2.2, 1.1, 0.1, Color3.fromRGB(248, 250, 252),
+				Enum.Material.SmoothPlastic, 0, { name = "FilterLabelBand", query = false })
+			-- multiport valve head + handle wheel on the dome
+			P(m, Vector3.new(1.7, 1.1, 1.7), CFrame.new(cx + tx, 8.55, cz - 1.4),
+				Color3.fromRGB(34, 36, 42), Enum.Material.SmoothPlastic,
+				{ name = "FilterValveHead", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.32, 2.3, 2.3), CFrame.new(cx + tx, 9.35, cz - 1.4)
+				* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
+				Enum.Material.Metal, { name = "FilterValveWheel", shape = Enum.PartType.Cylinder, query = false })
+			for i = 0, 2 do
+				box(m, cx + tx, 9.35, cz - 1.4, 0.16, 2.15, 0.28, Color3.fromRGB(160, 40, 36),
+					Enum.Material.Metal, i * 60, { name = "FilterValveSpoke", query = false })
+			end
+			-- pressure gauge on the front of each tank
+			P(m, Vector3.new(1.15, 1.15, 0.34), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
+				* CFrame.Angles(math.rad(90), 0, 0), navy, Enum.Material.Metal,
+				{ name = "FilterGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.92, 0.92, 0.38), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
+				* CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(248, 250, 252),
+				Enum.Material.SmoothPlastic,
+				{ name = "FilterGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+			box(m, cx + tx + 1.35, 6.48, cz + 0.78, 0.1, 0.55, 0.08, Color3.fromRGB(220, 60, 50),
+				Enum.Material.SmoothPlastic, -30, { name = "FilterGaugeNeedle", query = false })
+		end
+		-- pipe manifold linking the tanks, with elbow joints + drops
+		P(m, Vector3.new(0.55, 6.4, 0.55), CFrame.new(cx - 1.2, 7.9, cz - 3.6)
+			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+			{ name = "FilterManifold", shape = Enum.PartType.Cylinder, query = false })
+		for _, tx in ipairs({ -3.6, 1.2 }) do
+			P(m, Vector3.new(0.55, 0.55, 2.4), CFrame.new(cx + tx, 7.9, cz - 2.6)
+				* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
+				{ name = "FilterManifoldDrop", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.85, 0.85, 0.85), CFrame.new(cx + tx, 7.9, cz - 3.6),
+				navy, Enum.Material.Metal,
+				{ name = "FilterElbow", shape = Enum.PartType.Ball, query = false })
+		end
+		-- sight glass with liquid level + tick marks, front right
+		P(m, Vector3.new(0.4, 4.6, 0.4), CFrame.new(cx + 4.6, 3.4, cz + 0.6),
+			Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
+			{ name = "FilterSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		P(m, Vector3.new(0.3, 2.9, 0.3), CFrame.new(cx + 4.6, 2.6, cz + 0.6),
+			Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
+			{ name = "FilterSightLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+		for i = 0, 4 do
+			box(m, cx + 4.6, 1.6 + i * 0.95, cz + 1.02, 0.55, 0.14, 0.1, navy,
+				Enum.Material.SmoothPlastic, 0, { name = "FilterSightTick", query = false })
+		end
+		for _, fy in ipairs({ 1.05, 5.75 }) do
+			P(m, Vector3.new(0.75, 0.5, 0.75), CFrame.new(cx + 4.6, fy, cz + 0.6),
+				orange, Enum.Material.Metal,
+				{ name = "FilterSightFitting", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- backwash hose: segmented sag from the manifold to the drain
+		for i = 0, 4 do
+			local t = i / 4
+			P(m, Vector3.new(0.38, 0.38, 2.0),
+				CFrame.new(cx + 2.6 + t * 3.4, 6.4 - t * 5.2, cz - 3.4 + t * 5.6)
+					* CFrame.Angles(math.rad(52), math.rad(-30), 0),
+				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+				{ name = "FilterBackwashHose", shape = Enum.PartType.Cylinder, query = false })
+		end
+		box(m, cx + 6.2, 0.42, cz + 2.6, 2.6, 0.16, 2.6, C.black,
+			Enum.Material.Metal, 0, { name = "FilterDrain", query = false })
+		for i = 0, 3 do
+			box(m, cx + 5.45 + i * 0.5, 0.52, cz + 2.6, 0.18, 0.08, 2.3, C.metal,
+				Enum.Material.Metal, 0, { name = "FilterDrainBar", query = false })
+		end
+		-- spare filter cartridges leaning on the left tank: ribbed cores
+		for i = 0, 2 do
+			local px = cx - 6.3 + i * 1.15
+			P(m, Vector3.new(0.95, 4.6, 0.95),
+				CFrame.new(px, 2.55, cz + 1.6) * CFrame.Angles(math.rad(14), 0, 0),
+				Color3.fromRGB(240, 244, 248), Enum.Material.Fabric,
+				{ name = "FilterCartridge", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			for r = 0, 4 do
+				P(m, Vector3.new(1.05, 0.22, 1.05),
+					CFrame.new(px, 1.15 + r * 0.85, cz + 1.6 - (r - 2) * 0.21)
+						* CFrame.Angles(math.rad(14), 0, 0),
+					Color3.fromRGB(190, 205, 220), Enum.Material.Fabric,
+					{ name = "FilterCartridgeRib", shape = Enum.PartType.Cylinder, query = false })
+			end
+			P(m, Vector3.new(1.0, 0.4, 1.0),
+				CFrame.new(px, 4.85, cz + 1.05) * CFrame.Angles(math.rad(14), 0, 0),
+				teal, Enum.Material.Plastic,
+				{ name = "FilterCartridgeCap", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- sample tap + bucket at the front corner
+		P(m, Vector3.new(0.34, 1.3, 0.34), CFrame.new(cx + 4.6, 1.35, cz + 2.1)
+			* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
+			{ name = "FilterSampleTap", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.6, 1.25, cz + 3.3),
+			orange, Enum.Material.Plastic,
+			{ name = "FilterBucket", mesh = "cone", collide = true, shadow = true })
+	end
+end
+CONFIG.buildFilterSkid()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

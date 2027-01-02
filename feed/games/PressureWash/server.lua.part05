@@ -1,4 +1,55 @@
- 17.8, -7.05), 30, 10.5, "up", W.roof, nil, { deg = -fz * 25.6, upZ = fz }),
+ceSeg = kind
+	surf.picketFirst = picketFirst -- picket: first picket offset from centre (exact makeFence x)
+	return surf
+end
+
+-- Full-property surfaces for a job house, generated from its lot spec so
+-- dirt always matches the built geometry. RETUNE: roughly double the v4
+-- area (~2,900 -> ~5,600-6,000 sq studs) with real surfaces -- full-height
+-- walls, both roof slopes, garage roof, fence inside AND outside faces,
+-- driveway apron + sidewalk + curb, shed walls+roof, kind extras. Spacing
+-- stays 1.95; dirt HP unchanged. Roof access: scaffold -> roof prompt.
+local function houseSurfaces(spec)
+	local gs, fz = spec.gs, spec.fz
+	local frontFace = fz == 1 and "south" or "north"
+	local backFace = fz == 1 and "north" or "south"
+	local freeFace = gs == -1 and "east" or "west"
+	local garageFace = gs == -1 and "west" or "east"
+	local doorA, driveA = -gs * spec.w / 4, gs * (spec.w / 2 + 8.5)
+	local aFree, aGarage = -gs * 24, gs * 36
+	local aMin, aMax = math.min(aFree, aGarage), math.max(aFree, aGarage)
+	local pat = lotPatio(spec)
+	local function C(a, y, b)
+		local x, z = lotXZ(spec, a, b)
+		return { x, y, z }
+	end
+	local surfs = {
+		-- FRONT: driveway + apron, walkway, full front wall, garage door,
+		-- front roof slope (algae shingles; scaffold/roof prompt access)
+		S("Front", C(driveA, 0.42, 25), 13, 26, "up", W.drive),
+		S("Front", C(driveA, 0.52, 41.3), 13, 6.4, "up", W.drive),
+		S("Front", C(doorA, 0.46, 25), 4.4, 26, "up", W.walk),
+		S("Front", C(-gs * 2, 7.4, spec.d / 2 + 0.3), 29, 12.4, frontFace, W.frontWall),
+		S("Front", C(driveA, 4.6, 12.3), 12.5, 8, frontFace, W.garageDoor),
+		S("Front", C(driveA, 9.9, 12.3), 16.5, 1.8, frontFace, W.sideWall, 1.5),
+		S("Front", C(0, 17.8, 7.05), 30, 10.5, "up", W.roof, nil, { deg = fz * 25.6, upZ = -fz }),
+		-- SIDES: full free wall + gable, garage outer wall + gable, garage
+		-- roof, side walkway, garage side pad, side fences both faces
+		S("Sides", C(-gs * (spec.w / 2 + 0.3), 7.4, 0), 25, 12.4, freeFace, W.sideWall),
+		S("Sides", C(-gs * 15.3, 15.3, 0), 13, 2.8, freeFace, W.upper, 1.6),
+		S("Sides", C(gs * (spec.w / 2 + 17.3), 5.3, 1), 21, 9, garageFace, W.sideWall),
+		S("Sides", C(gs * 15.3, 15.3, 0), 13, 2.8, garageFace, W.upper, 1.6),
+		S("Sides", C(gs * 23.5, 12.05, 1), 13, 18, "up", W.roof),
+		S("Sides", C(-gs * 18, 0.5, 0), 4.6, 56, "up", W.walk),
+		S("Sides", C(gs * 34, 0.46, 0), 3.2, 40, "up", W.walk),
+		S("Sides", C(aFree + gs * 0.3, 2.2, 21), 20, 3.2, freeFace, W.fence),
+		S("Sides", C(aGarage - gs * 0.3, 2.2, 17), 28, 3.2, garageFace, W.fence),
+		S("Sides", C(aFree - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
+		S("Sides", C(aGarage + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
+		-- BACKYARD: full back wall, back roof slope, patio, garage back
+		-- wall, retaining wall, back + side fences inside AND outside
+		S("Backyard", C(0, 7.4, -spec.d / 2 - 0.3), 29, 12.4, backFace, W.backWall),
+		S("Backyard", C(0, 17.8, -7.05), 30, 10.5, "up", W.roof, nil, { deg = -fz * 25.6, upZ = fz }),
 		S("Backyard", C(pat.a, 0.7, pat.b), pat.w - 1, pat.h - 1, "up", W.patio),
 		S("Backyard", C(gs * 23.5, 5.2, -10.3), 16, 8.6, backFace, W.sideWall),
 		S("Backyard", C(gs * 6, 1.0, -34.0), 44, 1.7, frontFace, W.shed, 1.5),
@@ -687,6 +738,9 @@ local function jobZones(job, fromPos)
 			local near = nearest and nearest[zone] or nil
 			table.insert(zones, {
 				name = zone, pct = pct,
+				-- checklist rule, labelled: done = checked off at
+				-- ZoneDonePct, which is NOT the clean-enough finish
+				done = pct >= CONFIG.ZoneDonePct, donePct = CONFIG.ZoneDonePct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
 				-- always send the nearest remaining dirt, even in a
 				-- >=95% zone: hunting the last % for tip/100% still
@@ -822,6 +876,7 @@ local function buildSiteInstance(owner, template, slot)
 		estMinutes = template.estMinutes, template = template,
 		dirtTotal = template.dirtTotal, dirtLeft = template.dirtTotal,
 		zoneTotal = {}, zoneLeft = {}, dirt = {},
+		zoneDoneAnnounced = {}, -- zones already toasted as checked off
 		bonusAnnounced = false, owner = owner, slot = slot, folder = folder,
 		signWorldPos = { x = template.signPos[1] + offX, z = template.signPos[2] + offZ },
 		entryPos = Vector3.new(site.entry[1] + offX, 3.2, site.entry[2] + offZ),
@@ -1216,6 +1271,13 @@ local function defaultData()
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
 		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false,
 		workers = {}, -- DEEP5 real crew (persisted)
+		-- Achievement baseline: a FRESH player has earned nothing,
+		-- so start seeded-empty and the first earn toasts. loadData
+		-- resets this to nil for a real save so achCheck re-seeds
+		-- from the loaded fields instead of toasting old earns.
+		-- (No-store / session-locked loads keep the empty seed:
+		-- before this, their first earn was swallowed as baseline.)
+		_achSeen = {},
 	}
 end
 
@@ -1543,7 +1605,7 @@ local function contractFor(d)
 	local kind = day % 3
 	local defs = {
 		[0] = { text = "Crew contract: finish any QUICK job", reward = 150 },
-		[1] = { text = "Crew contract: finish a job at 95%+", reward = 200 },
+		[1] = { text = string.format("Crew contract: finish a job at %d%%+ clean (spotless)", CONFIG.ContractSpotlessPct), reward = 200 },
 		[2] = { text = "Crew contract: earn a customer BONUS", reward = 200 },
 	}
 	local c = defs[kind]
@@ -1561,15 +1623,25 @@ local RANKS = {
 	-- ~2-6h; Crew Fund sink + these ranks are the long goals)
 	{ jobs = 75, name = "Master Washer" }, { jobs = 120, name = "Pressure Legend" },
 }
+-- Rank thresholds come from CONFIG.RankPointsLadder (the same list
+-- the TROPHIES "Career ranks" collection reads): overwrite the
+-- literal jobs= values above so the two can never drift apart.
+do -- scoped: main chunk is at the 200-local cap
+	for i, r in ipairs(RANKS) do
+		if CONFIG.RankPointsLadder[i] then r.jobs = CONFIG.RankPointsLadder[i] end
+	end
+end
 local function careerFor(d)
 	-- WAVE3: rank points, not raw job count (quick=1, big=3) -- counting
 	-- jobs made Crew Chief a 40x5min quick-farm vs 40x35min of big work.
 	local pts = d.rankPoints or d.jobsDone or 0
-	local cur, nxt = RANKS[1], nil
+	local cur, nxt, curIdx = RANKS[1], nil, 1
 	for i, r in ipairs(RANKS) do
-		if pts >= r.jobs then cur, nxt = r, RANKS[i + 1] end
+		if pts >= r.jobs then cur, nxt, curIdx = r, RANKS[i + 1], i end
 	end
 	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
+		-- rankIndex/rankTotal == the collections "Career ranks" cur/need
+		rankIndex = curIdx, rankTotal = #RANKS,
 		jobsToNext = nxt and (nxt.jobs - pts) or 0,
 		totalEarned = d.totalEarned, bestPct = d.bestPct }
 end
@@ -1586,7 +1658,7 @@ CONFIG._sendStateFull = function(player)
 	if d.job then
 		local job = d.job
 		local pct = jobPct(job)
-		local tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
+		local tip = CONFIG.tipMultFor(pct)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 		local rootPart = player.Character
 			and player.Character:FindFirstChild("HumanoidRootPart")
@@ -1596,7 +1668,12 @@ CONFIG._sendStateFull = function(player)
 				* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
 			zones = jobZones(job, rootPart and rootPart.Position or nil),
-			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
+			estPayBreakdown = { tipMult = tip,
+				bonusMult = bonusDone and CONFIG.BonusPayMult or 1 },
+			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
+				done = bonusDone, askPct = job.bonusAtPct,
+				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
 			pos = { x = job.signWorldPos.x, z = job.signWorldPos.z },
@@ -1608,6 +1685,7 @@ CONFIG._sendStateFull = function(player)
 			id = job.id, name = job.name, level = job.level, pay = job.pay,
 			estMinutes = job.estMinutes, sizeLabel = job.sizeLabel,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			locked = d.level < job.level,
 			taken = false, -- private sites: another player never blocks you
 			cooldown = 0,  -- sites rebuild fresh; no shared-property cooldown
@@ -1644,115 +1722,4 @@ CONFIG._sendStateFull = function(player)
 		prestige = { enabled = CONFIG.prestigeEnabled(), count = d.prestige or 0,
 			minLevel = CONFIG.Prestige.MinLevel },
 		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
-		career = careerFor(d),
-		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
-	})
-	local ls = player:FindFirstChild("leaderstats")
-	if ls then
-		ls.Coins.Value = d.coins
-		ls.Level.Value = d.level
-	end
-	return #jobList
-end
-
-function sendState(player)
-	truck.sendState = sendState -- drive loop speedometer updates
-	local d = playerData[player]
-	if not d then return end
-	local ok, jobCount = pcall(CONFIG._sendStateFull, player)
-	if ok then
-		-- info-once per player+jobCount: sendState fires on spray
-		-- ticks + the 5s broadcast, printing every time flooded Play
-		-- output and buried real errors.
-		CONFIG._stateLogged = CONFIG._stateLogged or {}
-		if CONFIG._stateLogged[player] ~= jobCount then
-			CONFIG._stateLogged[player] = jobCount
-			print("[Muse PW] state sent jobs=" .. tostring(jobCount)
-				.. " player=" .. tostring(player.Name))
-		end
-		return
-	end
-	warn("[Muse PW] full sendState failed, sending minimal jobs fallback: "
-		.. tostring(jobCount))
-	-- Minimal fallback: built only from fields that cannot error
-	-- (plain data + jobOrder templates). jobs ALWAYS load.
-	local ok2, err2 = pcall(function()
-		local jobList = {}
-		for _, job in ipairs(jobOrder) do
-			table.insert(jobList, {
-				id = job.id, name = job.name, level = job.level,
-				pay = job.pay, estMinutes = job.estMinutes,
-				sizeLabel = job.sizeLabel, tier = job.tier,
-				finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
-					locked = (d.level or 1) < (job.level or 1),
-				taken = false, cooldown = 0,
-			})
-		end
-		R.StateUpdate:FireClient(player, {
-			coins = d.coins or 0, level = d.level or 1,
-			jobs = jobList, job = nil,
-			location = d.job and "site" or "hub",
-		})
-		print("[Muse PW] state fallback sent jobs=" .. #jobList
-			.. " player=" .. tostring(player.Name))
-	end)
-	if not ok2 then
-		warn("[Muse PW] minimal sendState fallback ALSO failed: " .. tostring(err2))
-	end
-end
-
-local function addXP(player, amount)
-	local d = playerData[player]
-	if not d or type(amount) ~= "number" or amount ~= amount
-		or amount == math.huge or amount < 0 then return end
-	d.xp += amount
-	local guard = 0 -- WAVE3: corrupt xp must never spin this loop forever
-	while d.xp >= xpForNext(d.level) and d.level < 99 and guard < 120 do
-		guard += 1
-		d.xp -= xpForNext(d.level)
-		d.level += 1
-		toast(player, "Level up! You are now level " .. d.level)
-	end
-end
-
----------------------------------------------------------------- DATASTORE (session-locked, no-wipe on load failure)
-local store = nil
-pcall(function() store = DataStoreService:GetDataStore(CONFIG.DataStoreName) end)
-
-local function serialize(d, releasing)
-	return {
-		coins = d.coins, level = d.level, xp = d.xp,
-		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = d.owned, tiers = d.tiers, jobsDone = d.jobsDone,
-		settings = d.settings, totalEarned = d.totalEarned, bestPct = d.bestPct,
-		contractDay = d.contractDay, contractDone = d.contractDone,
-		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
-		prestige = d.prestige, weekIdx = d.weekIdx,
-		weekProg = d.weekProg, weekDone = d.weekDone,
-		savedJob = d.savedJob, workers = d.workers or {},
-		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
-	}
-end
-
--- SAVE/RESUME in-progress job (35-min projects must survive leaving).
--- Persisted shape: { v, jobId, dirtTotal, cleaned = {patch indices},
--- bonusActive, bonusDone }. Patch index = position in job.dirt, which is
--- deterministic across servers (seeded build, static surfaces); v +
--- dirtTotal guard against surface-layout changes between versions.
--- One saved slot per player. Taking a different job warns, and the slot is
--- only overwritten once the new job actually saves cleaned progress, so
--- peeking at another job never destroys saved work. Finishing clears it.
--- Sites are private and rebuild fresh; the saved cleaned set
--- applies to the fresh dirt when the player retakes the job.
-local function validateSavedJob(raw)
-	if type(raw) ~= "table" or type(raw.jobId) ~= "string" then return nil end
-	local job = jobs[raw.jobId]
-	if not job then return nil end
-	if raw.v ~= CONFIG.SaveSurfaceVersion then return nil end
-	if raw.dirtTotal ~= job.dirtTotal then return nil end
-	if type(raw.cleaned) ~= "table" then return nil end
-	local seen, cleaned, scanned = {}, {}, 0
-	for _, idx in pairs(raw.cleaned) do
-		scanned += 1
-		if scanned > job.dirtTotal * 2 then return nil end -- corrupt/huge: discard
-		if type(id
+		career = careerF

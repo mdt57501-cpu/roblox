@@ -1,4 +1,40 @@
-m, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+rt(setParts, box(m, 138 + off[1], 1.0, 82 + off[2], 0.5, 2.0, 0.5, C.trim, Enum.Material.Marble))
+	end
+	table.insert(setParts, P(m, Vector3.new(10.5, 3.6, 10.5), CFrame.new(138, 7.6, 82),
+		Color3.fromRGB(52, 56, 72), Enum.Material.Fabric, { name = "TerraceUmbrella", mesh = "cone", shadow = true }))
+	table.insert(setParts, P(m, Vector3.new(0.3, 5.8, 0.3), CFrame.new(138, 4.6, 82) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "TerracePole", shape = Enum.PartType.Cylinder }))
+	makeMovable(m, setParts, Vector3.new(9, 0, 0), "Slide terrace set", "Terrace furniture",
+		"Terrace set slid aside - marble stains underneath!")
+	-- pool + deck east backyard
+	box(m, 162, 0.26, 98, 30, 0.52, 20, Color3.fromRGB(220, 212, 198), Enum.Material.Concrete, 0,
+		{ name = "MansionPoolDeck", collide = true, shadow = true })
+	box(m, 162, 0.62, 98, 23, 0.5, 13.4, Color3.fromRGB(70, 180, 235), Enum.Material.Glass, 0,
+		{ name = "MansionPoolWater", transp = 0.25, collide = true })
+	for _, edge in ipairs({ { 0, -7.4, 24.6, 1.1 }, { 0, 7.4, 24.6, 1.1 }, { -12.3, 0, 1.1, 15.9 }, { 12.3, 0, 1.1, 15.9 } }) do
+		box(m, 162 + edge[1], 0.8, 98 + edge[2], edge[3], 0.55, edge[4],
+			Color3.fromRGB(170, 205, 220), Enum.Material.Concrete, 0, { name = "MansionCoping", collide = true })
+	end
+	box(m, 162, 3.0, 89.2, 2.4, 0.4, 6, C.white, Enum.Material.SmoothPlastic, 0,
+		{ name = "MansionDivingBoard", collide = true, shadow = true })
+	box(m, 162, 1.5, 86.6, 3, 3, 1.8, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "MansionDivingBase", collide = true })
+	for i = 0, 3 do
+		local chX = 152 + i * 7
+		box(m, chX, 1.0, 107.6, 2.6, 0.35, 6, C.white, Enum.Material.Fabric, 0,
+			{ name = "MansionLounge", collide = true, shadow = true })
+		box(m, chX, 2.0, 110.2, 2.6, 2.4, 0.35, Color3.fromRGB(52, 56, 72), Enum.Material.Fabric, 0,
+			{ name = "MansionLoungeBack" })
+	end
+	-- gazebo west backyard
+	local gzX, gzZ = 122, 98
+	P(m, Vector3.new(0.6, 15, 15), CFrame.new(gzX, 0.3, gzZ) * CFrame.Angles(0, 0, math.rad(90)),
+		C.concrete, Enum.Material.Concrete, { name = "GazeboFloor", shape = Enum.PartType.Cylinder, collide = true })
+	for i = 0, 5 do
+		local ang = i / 6 * math.pi * 2
+		P(m, Vector3.new(0.55, 9.5, 0.55),
+			CFrame.new(gzX + math.cos(ang) * 6.4, 5.3, gzZ + math.sin(ang) * 6.4) * CFrame.Angles(0, 0, math.rad(90)),
+			C.trim, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 	end
 	P(m, Vector3.new(17, 6, 17), CFrame.new(gzX, 13.2, gzZ), Color3.fromRGB(52, 56, 72), Enum.Material.Slate,
 		{ name = "GazeboRoof", mesh = "cone", shadow = true })
@@ -707,7 +743,7 @@ function CONFIG.achievementsFor(d)
 		{ id = "gear_collector", icon = "+", name = "Gear Collector", desc = "Own all 4 nozzle/foam unlocks", cur = owned, need = 4 },
 		{ id = "fund_5", icon = "%", name = "Crew Patron", desc = "Crew Fund level 5", cur = d.fundLevel or 0, need = 5 },
 		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
-		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and 1 or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
 	}
 	local out, earned = {}, 0
 	for _, a in ipairs(defs) do
@@ -722,15 +758,15 @@ function CONFIG.achievementsFor(d)
 			{ name = "Pressure tiers", icon = ">", cur = tiers.pressure or 0, need = #PRESSURE_PRICE },
 			{ name = "Tank tiers", icon = "U", cur = tiers.tank or 0, need = #TANK_PRICE },
 			{ name = "Hose tiers", icon = "S", cur = tiers.hose or 0, need = #HOSE_PRICE },
-			-- real rank ladder (careerFor thresholds), not the old
-			-- rankPoints/18 approximation that disagreed with CAREER
+			-- SAME ladder careerFor uses (CONFIG.RankPointsLadder):
+			-- collection cur == CAREER rankIndex, by construction
 			{ name = "Career ranks", icon = "^", cur = (function()
 				local pts, idx = d.rankPoints or 0, 1
-				for i, need in ipairs({ 0, 3, 8, 15, 25, 40, 75, 120 }) do
+				for i, need in ipairs(CONFIG.RankPointsLadder) do
 					if pts >= need then idx = i end
 				end
 				return idx
-			end)(), need = 8 },
+			end)(), need = #CONFIG.RankPointsLadder },
 		} }
 end
 
@@ -751,13 +787,25 @@ function CONFIG.achCheck(player, d)
 	for _, a in ipairs(list) do
 		if a.earned and not d._achSeen[a.id] then
 			d._achSeen[a.id] = true
-			table.insert(fresh, a.name)
+			table.insert(fresh, a)
 		end
 	end
 	if #fresh > 0 then
-		local msg = "Achievement earned: " .. table.concat(fresh, ", ", 1, math.min(#fresh, 3))
-			.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
-			.. " -- see TROPHIES."
+		-- Name the achievement AND its reward: achievements pay no
+		-- coins (display only), the reward is the TROPHIES entry +
+		-- the gold Trophy Hall lamp. Say so, or players wait for
+		-- coins that never come. Single earn also names the deed.
+		local names = {}
+		for i = 1, math.min(#fresh, 3) do names[i] = fresh[i].name end
+		local msg
+		if #fresh == 1 then
+			msg = string.format("Achievement earned: %s (%s) -- see TROPHIES; your Trophy Hall lamp for it is gold now.",
+				fresh[1].name, fresh[1].desc)
+		else
+			msg = "Achievements earned: " .. table.concat(names, ", ")
+				.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
+				.. " -- see TROPHIES; your Trophy Hall lamps for them are gold now."
+		end
 		task.delay(3.5, function()
 			if playerData[player] == d then toast(player, msg) end
 		end)
@@ -1642,66 +1690,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 				Enum.Material.SmoothPlastic, { name = "MedianFlower", shape = Enum.PartType.Ball, query = false })
 		end
 	end
-	for _, tx in ipairs({ -84, -45, 45, 84 }) do makeTree(dw, tx, 0, 0.92, tx > 0) end
-	for _, lx in ipairs({ -63, 63 }) do lamp(lx, 0) end
-	makeCar(dw, -58, -10.6, 90, Color3.fromRGB(70, 120, 170), "CurbCarA")
-	makeCar(dw, 58, 10.6, -90, Color3.fromRGB(210, 180, 90), "CurbCarB")
-	for _, tx in ipairs({ -96, 96 }) do
-		makeTree(dw, tx, -23.5, 1.0, false)
-		makeTree(dw, tx + 14, 23.5, 1.0, true)
-	end
-	bench(-20, -23, 180)
-	-- path edging: grass tufts (stone blocks read cheap in iter2 render)
-	grassTufts(dw, -4.4, -30, -4.4, 40, 26, 1234)
-	grassTufts(dw, 4.4, -30, 4.4, 40, 26, 2345)
-	grassTufts(dw, -62, -40, -28, -25, 22, 3456)
-	grassTufts(dw, -62, 25, -28, 42, 22, 4567)
-	grassTufts(dw, 28, 25, 62, 42, 22, 5678)
-	flowerBed(-9.5, -12, 90)
-	flowerBed(9.5, 12, 90)
-
-	-- SHOP FRONT depth
-	box(dw, 0, 0.13, -22.6, 42, 0.26, 3.4, C.asphalt, Enum.Material.Asphalt, 0,
-		{ name = "ShopApron", collide = true })
-	for i = 0, 4 do
-		box(dw, -16 + i * 8, 0.55, -37.5, 4.6, 0.7, 0.7, C.concrete, Enum.Material.Concrete, 0,
-			{ name = "WheelStop", collide = true })
-	end
-	makeCar(dw, -12, -31, 0, Color3.fromRGB(96, 140, 190), "ShopLotCar")
-	planter(-9.5, -41.5, 0)
-	planter(9.5, -41.5, 0)
-	v9Crate(dw, -18.5, 1.4, -41, 3.2, 10)
-	v9Barrel(dw, 18.5, -41.5, Color3.fromRGB(52, 110, 170))
-	hoseReel(16.5, -38.5, -18)
-	for i = 0, 3 do
-		P(dw, Vector3.new(2.6, 0.3, 0.3), CFrame.new(-16, 1.3, -36 + i * 1.8)
-			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
-			{ name = "BikeRack", shape = Enum.PartType.Cylinder, collide = true })
-	end
-	box(dw, 6, 0.3, -24.8, 3.2, 0.12, 1.6, C.black, Enum.Material.Metal, 0,
-		{ name = "LotDrain", query = false })
-	for k = 0, 4 do
-		box(dw, 4.9 + k * 0.55, 0.38, -24.8, 0.28, 0.06, 1.3, C.metal, Enum.Material.Metal, 0,
-			{ name = "DrainBar", query = false })
-	end
-
-	-- HORIZON skyline outside hedge (baseplate top y=-5) + tree clusters
-	local function skyline(x, z, w, h, d, wallC, roofC, faceYaw)
-		local b = model(dw, "NeighborBuilding")
-		local base = CFrame.new(x, -5, z) * CFrame.Angles(0, math.rad(faceYaw), 0)
-		LP(b, base, 0, h / 2, 0, w, h, d, wallC, Enum.Material.Brick, 0, 0, 0,
-			{ name = "NeighborWalls", shadow = true })
-		LP(b, base, 0, h + 1.1, 0, w + 2.5, 2.2, d + 2.5, roofC, Enum.Material.Slate, 0, 0, 0,
-			{ name = "NeighborRoof", shadow = true })
-		LP(b, base, 0, h + 3.4, 0, w * 0.4, 2.6, d * 0.4, wallC, Enum.Material.Brick, 0, 0, 0,
-			{ name = "NeighborPenthouse", query = false })
-		local rows = math.max(2, math.floor(h / 11))
-		for ry = 1, rows do
-			for seg = -1, 1 do
-				local lit = (seg * 7 + ry * 13 + math.floor(math.abs(x))) % 4 == 0
-				LP(b, base, seg * w * 0.3, ry * (h / (rows + 1)), d / 2 + 0.18,
-					w * 0.24, 5.2, 0.3, lit and Color3.fromRGB(246, 220, 160) or C.glass,
-					Enum.Material.Glass, 0, 0, 0, { name = "NeighborWindow", query = false, refl = 0.3 })
-			end
-		end
-		LP(b, base, 0, 0.4, d / 2 + 7, w + 14, 0.8, 14, C.grassDark, Enum.Material.Grass, 0, 0,
+	for _, tx in ipairs({ -84

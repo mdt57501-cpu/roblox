@@ -1,4 +1,392 @@
-(W, H), rec.buf)
+, sagging
+-- catenary; local player + up to 4 others). Origin/visual only.
+do
+	local hoses = {}
+	local function hoseRig(char)
+		local rig = hoses[char]
+		if rig then return rig end
+		local n = 0
+		for _ in pairs(hoses) do n += 1 end
+		if n >= 5 then return nil end
+		rig = { segs = {}, seen = 0 }
+		for i = 1, 9 do
+			local seg = fxPart("HoseSeg")
+			seg.Shape = Enum.PartType.Cylinder
+			seg.Material = Enum.Material.Rubber
+			seg.Color = Color3.fromRGB(36, 92, 140)
+			seg.Transparency = 0
+			rig.segs[i] = seg
+		end
+		hoses[char] = rig
+		return rig
+	end
+	local function attPos(char, name)
+		-- Hero gun hose inlet (rear connector) beats the part-built
+		-- grip-base inlet for the local player when the hero is held.
+		if name == "HoseInlet" and char == player.Character
+			and state._heroGunInletPos then
+			local heroInlet = state._heroGunInletPos()
+			if heroInlet then return heroInlet end
+		end
+		for _, d in ipairs(char:GetDescendants()) do
+			if d.Name == name and d:IsA("Attachment") then return d.WorldPosition end
+		end
+		return nil
+	end
+	function state._updateHoses()
+		local now = os.clock()
+		for _, p in ipairs(Players:GetPlayers()) do
+			local char = p.Character
+			local inlet = char and attPos(char, "HoseInlet")
+			local port = char and attPos(char, "TankPort")
+			if char and inlet and port then
+				local rig = hoseRig(char)
+				if rig then
+					rig.seen = now
+					local dist = (port - inlet).Magnitude
+					local sag = clamp(dist * 0.32, 0.5, 2.2)
+					local prev = inlet
+					for i = 1, 9 do
+						local t = i / 9
+						local pt = inlet:Lerp(port, t)
+							- Vector3.new(0, sag * 4 * t * (1 - t), 0)
+						local seg = rig.segs[i]
+						local delta = pt - prev
+						seg.Size = Vector3.new(delta.Magnitude + 0.12, 0.3, 0.3)
+						seg.CFrame = CFrame.lookAt(prev + delta * 0.5, pt)
+							* CFrame.Angles(0, math.rad(90), 0)
+						seg.Transparency = 0
+						prev = pt
+					end
+				end
+			end
+		end
+		for char, rig in pairs(hoses) do
+			if now - rig.seen > 0.25 then
+				for _, seg in ipairs(rig.segs) do seg.Transparency = 1 end
+			end
+			if now - rig.seen > 10 then -- respawned/left: free the rig
+				for _, seg in ipairs(rig.segs) do seg:Destroy() end
+				hoses[char] = nil
+			end
+		end
+	end
+end
+
+-- Other players' spray (server relays via SprayFX).
+function onOtherSpray(otherPlayer, hitPos, nozzleId)
+	if not otherPlayer or otherPlayer == player then return end
+	if typeof(hitPos) ~= "Vector3" then return end
+	local rig = nil
+	for _, r in ipairs(otherRigs) do
+		if r.owner == otherPlayer then rig = r break end
+	end
+	if not rig then
+		for _, r in ipairs(otherRigs) do
+			if not r.active or os.clock() > r.expires then rig = r break end
+		end
+	end
+	if not rig then rig = otherRigs[1] end
+	rig.owner = otherPlayer
+	rig.target = hitPos
+	rig.nozzleId = type(nozzleId) == "string" and nozzleId or "fan"
+	rig.expires = os.clock() + 0.45
+end
+
+----------------------------------------------------------------------
+-- Aiming
+----------------------------------------------------------------------
+
+local function camera()
+	return workspace.CurrentCamera
+end
+
+local function mousePos()
+	local ok, pos = pcall(function() return UserInputService:GetMouseLocation() end)
+	if ok and pos and pos.X then return pos end
+	local cam = camera()
+	if cam then
+		return Vector2.new(cam.ViewportSize.X / 2, cam.ViewportSize.Y / 2)
+	end
+	return Vector2.new(0, 0)
+end
+
+local rayParams = nil
+pcall(function()
+	rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.IgnoreWater = true
+end)
+
+-- Returns hit position (clamped to MAX_RANGE) and whether a real
+-- surface was hit. Touch spraying aims center-screen.
+local function aimPoint(centerScreen)
+	local cam = camera()
+	if not cam then return nil, false end
+	local origin, direction
+	local vp = cam.ViewportSize
+	local sx, sy = vp.X / 2, vp.Y / 2
+	if not centerScreen then
+		local m = mousePos()
+		sx, sy = m.X, m.Y
+	end
+	local ok, ray = pcall(function() return cam:ViewportPointToRay(sx, sy) end)
+	if ok and ray and ray.Origin and ray.Direction then
+		origin, direction = ray.Origin, ray.Direction
+	else
+		origin = cam.CFrame.Position
+		direction = cam.CFrame.LookVector
+	end
+	if direction.Magnitude < 0.001 then direction = cam.CFrame.LookVector end
+	direction = direction.Unit
+
+	-- CREW-PW-CLIENT: hose tiers reach 28/38/50/65 server-side,
+	-- but this ray clamped at 40 from the CAMERA, so tier 2/3
+	-- hose could never actually spray past ~40. Range now tracks
+	-- the server-sent hoseRange + camera headroom.
+	local aimRange = clamp((tonumber(state.hoseRange) or 28) + 12, MAX_RANGE, 80)
+	local hitPos, didHit = nil, false
+	if rayParams and workspace.Raycast then
+		local filter = { fxFolder }
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p.Character then table.insert(filter, p.Character) end
+		end
+		rayParams.FilterDescendantsInstances = filter
+		local ok2, result = pcall(function()
+			return workspace:Raycast(origin, direction * aimRange, rayParams)
+		end)
+		if ok2 and result and result.Position then
+			hitPos, didHit = result.Position, true
+		end
+	end
+	if not hitPos then
+		hitPos = origin + direction * aimRange
+	end
+	-- Hard clamp regardless of what the ray returned.
+	local fromCam = hitPos - origin
+	if fromCam.Magnitude > aimRange then
+		hitPos = origin + fromCam.Unit * aimRange
+	end
+	return hitPos, didHit
+end
+
+
+----------------------------------------------------------------------
+-- v8 DIRT MASKS: pixel dirt, crisp lines, no blocks.
+-- Server owns coverage/pay (invisible nodes). This client renders
+-- each washable surface as a procedurally generated EditableImage
+-- decal (noise blotches, streaks, tire tracks, per-type color) and
+-- ERASES alpha along spray strokes with falloff, so a sweep leaves a
+-- genuinely crisp clean line. EditableImages do not replicate, so
+-- masks are built locally for the site owner from DirtInit data;
+-- strokes arrive via DirtStroke. If EditableImage creation fails
+-- (published place without Mesh/Image APIs enabled, or client
+-- memory budget), fall back to overlapping soft discs (flattened
+-- cylinders, heavy overlap, transparency-graded) -- still no squares.
+----------------------------------------------------------------------
+local AssetService = nil
+pcall(function() AssetService = game:GetService("AssetService") end)
+
+local DIRT = {
+	mud   = { hp = 15, r = 92,  g = 64,  b = 38,  alpha = 0.92 },
+	algae = { hp = 19, r = 58,  g = 96,  b = 48,  alpha = 0.75 },
+	oil   = { hp = 36, r = 26,  g = 23,  b = 20,  alpha = 0.93 },
+	rust  = { hp = 46, r = 150, g = 74,  b = 32,  alpha = 0.85 },
+}
+-- alpha removed per tick at stream centre (proof-tuned, mask_proof.py)
+local ERASE_RATE = {
+	fan     = { 0.45, 0.48, 0.05, 0.045 },
+	jet     = { 0.60, 0.55, 0.48, 0.42 },
+	turbo   = { 0.52, 0.50, 0.14, 0.12 },
+	surface = { 0.34, 0.42, 0.03, 0.025 },
+}
+local DIRT_ORDER = { "mud", "algae", "oil", "rust" }
+-- mirrors server NOZZLES dmg/eff so visual erase matches node death
+local SPRAY = {
+	fan     = { dmg = 1.0,  eff = { mud = 1.0, algae = 1.6, oil = 0.45, rust = 0.65 } },
+	jet     = { dmg = 1.75, eff = { mud = 1.2, algae = 0.7, oil = 1.7,  rust = 1.3 } },
+	turbo   = { dmg = 1.35, eff = { mud = 1.25, algae = 1.1, oil = 1.45, rust = 1.35 } },
+	surface = { dmg = 0.72, eff = { mud = 1.3, algae = 1.25, oil = 0.85, rust = 0.75 } },
+}
+local BASE_DMG = 9 -- server SprayTickDamage
+
+local maskFolder = nil
+local maskSurfaces = {} -- array of surface records
+local maskJobId = nil
+local maskGeneration = 0 -- increments per DirtInit/Clear; stale builds abort
+local maskMode = nil -- "image" | "discs"
+local pendingStrokes = {} -- strokes arriving before their surface built
+state._lastCoopSeq = 0 -- co-op stroke dedupe (snapshot/log/batch share seq; on state: 200-local limit)
+
+local function hash2(x, y, seed)
+	local h = math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453
+	return h - math.floor(h)
+end
+-- smooth value noise, coords in studs, cell = feature size in studs
+local function vnoise(x, y, cell, seed)
+	local gx, gy = x / cell, y / cell
+	local ix, iy = math.floor(gx), math.floor(gy)
+	local fx, fy = gx - ix, gy - iy
+	local sx = fx * fx * (3 - 2 * fx)
+	local sy = fy * fy * (3 - 2 * fy)
+	local a = hash2(ix, iy, seed)
+	local b = hash2(ix + 1, iy, seed)
+	local c = hash2(ix, iy + 1, seed)
+	local d = hash2(ix + 1, iy + 1, seed)
+	return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+end
+local function fbm(x, y, seed)
+	return vnoise(x, y, 4.5, seed) * 0.55
+		+ vnoise(x, y, 1.6, seed + 13) * 0.30
+		+ vnoise(x, y, 0.55, seed + 29) * 0.15
+end
+local function smoothstep(a, b, x)
+	local t = math.clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Surface basis: normal (outward), upv (+dv direction), right (+du).
+-- cross(right, upv) = normal, so CFrame.fromMatrix(c, right, upv,
+-- normal) is a proper rotation and the outward face is local +Z
+-- (Decal Face = Back). Pixel x grows with du, pixel y shrinks with dv.
+local function surfaceBasis(def)
+	local n, upv
+	if def.facing == "up" and def.tiltDeg ~= 0 then
+		local pitch = math.rad(math.abs(def.tiltDeg))
+		n = Vector3.new(0, math.cos(pitch), -def.upZ * math.sin(pitch))
+		upv = Vector3.new(0, math.sin(pitch), def.upZ * math.cos(pitch))
+	elseif def.facing == "up" then
+		n, upv = Vector3.new(0, 1, 0), Vector3.new(0, 0, -1)
+	elseif def.facing == "south" then
+		n, upv = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
+	elseif def.facing == "north" then
+		n, upv = Vector3.new(0, 0, -1), Vector3.new(0, 1, 0)
+	elseif def.facing == "east" then
+		n, upv = Vector3.new(1, 0, 0), Vector3.new(0, 1, 0)
+	else -- west
+		n, upv = Vector3.new(-1, 0, 0), Vector3.new(0, 1, 0)
+	end
+	local right = upv:Cross(n)
+	return n, upv, right
+end
+
+-- Dirt appearance at surface-local (du, dv) in studs, du in
+-- [-w/2,w/2], dv in [-h/2,h/2]. Returns r,g,b,alpha(0..1),typeIndex.
+local function dirtAt(def, seed, du, dv)
+	local w, h = def.w, def.h
+	local blotch = fbm(du + w / 2, dv + h / 2, seed)
+	local detail = vnoise(du, dv, 0.42, seed + 103) * 0.6
+		+ vnoise(du, dv, 0.16, seed + 109) * 0.4
+	local edge = math.max(math.abs(du) / (w / 2 + 0.01), math.abs(dv) / (h / 2 + 0.01))
+	local cover = 0.62 * blotch + 0.38 * detail + 0.10
+		+ math.max(0, edge - 0.8) * 0.35
+	local streak = 0
+	if def.facing ~= "up" then
+		-- drip columns: narrow in du, stronger toward the bottom
+		local col = vnoise(du, 0, 0.9, seed + 41)
+		streak = smoothstep(0.62, 0.9, col) * (0.35 + 0.65 * (0.5 - dv / h))
+		cover += streak * 0.28
+		-- grime gradient at wall base
+		cover += smoothstep(0.25, 0.5, -dv / h) * 0.22
+	end
+	-- regional type selection (types form patches, not confetti)
+	local region = fbm(du * 0.7 + 40, dv * 0.7, seed + 57)
+	local roll = math.clamp(region * 0.75 + blotch * 0.25, 0, 0.999)
+	local dtype, acc = "mud", 0
+	for _, t in ipairs(DIRT_ORDER) do
+		acc += def[t] or 0
+		if roll <= acc then dtype = t break end
+	end
+	-- tire-track oil bands on oil-bearing flat surfaces
+	if def.facing == "up" and (def.oil or 0) >= 0.25 and w >= 8 then
+		local band = math.abs(math.abs(du) - w * 0.24)
+		if band < 1.15 then
+			local broken = vnoise(du * 0.6, dv, 1.7, seed + 71)
+			local track = smoothstep(1.15, 0.4, band)
+				* smoothstep(0.32, 0.62, broken)
+			if track > 0.3 then
+				dtype = "oil"
+				cover = math.max(cover, 0.38 + track * 0.42)
+			end
+		end
+	end
+	if streak > 0.45 and (def.rust or 0) > 0.12 then dtype = "rust"
+	elseif streak > 0.45 and (def.algae or 0) > 0.3 then dtype = "algae" end
+	local spec = DIRT[dtype]
+	local alpha = smoothstep(0.32, 0.60, cover) * spec.alpha
+	if alpha <= 0.004 then return 0, 0, 0, 0, 1 end
+	-- speckle + wet/dry variation so it never reads as flat fill
+	local speck = 0.78 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.5
+	local wet = 0.85 + vnoise(du, dv, 2.2, seed + 97) * 0.35
+	local shade = speck * wet * (0.8 + blotch * 0.45)
+	local ti = 1
+	for i, t in ipairs(DIRT_ORDER) do if t == dtype then ti = i end end
+	return math.clamp(spec.r * shade, 0, 255),
+		math.clamp(spec.g * shade, 0, 255),
+		math.clamp(spec.b * shade, 0, 255), alpha, ti
+end
+
+function clearMasks()
+	WET.clear()
+	maskGeneration += 1
+	for _, s in ipairs(maskSurfaces) do
+		if s.img then pcall(function() s.img:Destroy() end) end
+		if s.part then pcall(function() s.part:Destroy() end) end
+		if s.discs then
+			for _, d in ipairs(s.discs) do pcall(function() d.part:Destroy() end) end
+		end
+	end
+	maskSurfaces = {}
+	maskJobId = nil
+	maskMode = nil
+	pendingStrokes = {}
+	state._lastCoopSeq = 0
+	if maskFolder then pcall(function() maskFolder:Destroy() end) maskFolder = nil end
+end
+
+local function ensureMaskFolder()
+	if maskFolder and maskFolder.Parent then return maskFolder end
+	maskFolder = Instance.new("Folder")
+	maskFolder.Name = "DirtMasks"
+	maskFolder.Parent = workspace
+	return maskFolder
+end
+
+-- Build one surface's EditableImage + decal part.
+local function buildImageSurface(rec, seed)
+	local def = rec.def
+	local W, H = rec.W, rec.H
+	local img = nil
+	if AssetService then
+		local ok, res = pcall(function()
+			return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
+		end)
+		if ok then img = res end
+	end
+	if not img then return false end
+	rec.img = img
+	rec.buf = buffer.create(W * H * 4)
+	rec.typeBuf = buffer.create(W * H)
+	local dirtyPx = 0 -- baseline dirt coverage, for trail targeting
+	for py = 0, H - 1 do
+		local dv = (0.5 - (py + 0.5) / H) * def.h
+		for px = 0, W - 1 do
+			local du = ((px + 0.5) / W - 0.5) * def.w
+			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
+			if a > 0.1 then dirtyPx += 1 end
+			local o = (py * W + px) * 4
+			buffer.writeu8(rec.buf, o, math.floor(r))
+			buffer.writeu8(rec.buf, o + 1, math.floor(g))
+			buffer.writeu8(rec.buf, o + 2, math.floor(b))
+			buffer.writeu8(rec.buf, o + 3, math.floor(a * 255))
+			buffer.writeu8(rec.typeBuf, py * W + px, ti)
+		end
+	end
+	-- Pre-erase (resume/co-op) runs after build, so this baseline is
+	-- the untouched dirt; remaining/base = unfinished fraction.
+	rec._dirtBase = dirtyPx / math.max(W * H, 1)
+	local okWrite = pcall(function()
+		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
 	end)
 	if not okWrite then return false end
 	local part = Instance.new("Part")
@@ -1786,6 +2174,13 @@ connect(RunService, "RenderStepped", function(dt)
 	crosshair.Visible = openPanel == nil and not state._workerEOpen
 		and not (state._coopUI and state._coopUI.open)
 		and not (state.truck and state.truck.driving)
+	if state._updateHoseRing then
+		state._updateHoseRing(os.clock(), dt,
+			openPanel ~= nil or state._workerEOpen == true
+				or (state._coopUI and state._coopUI.open) == true
+				or (state.truck and state.truck.driving) == true,
+			spraying)
+	end
 
 	if spraying then
 		sprayTime = sprayTime + dt
@@ -1889,13 +2284,28 @@ connect(RunService, "RenderStepped", function(dt)
 			math.floor(lerp(50, 78, pulse)), 14)
 	end
 
-	-- JOBS button pulse during tutorial step 1.
-	if not tutorialDone and tutorialStep == 1 and not state.job then
+	-- CREW-PW-CLIENT: the pulsing button IS the current first
+	-- step -- SHOP while the hose is unbought (JOBS used to pulse
+	-- first, contradicting buy-first), TAKE A JOB after the buy.
+	-- Bases restored exactly (SHOP greys on site, see refreshHUD).
+	do
+		local fsPulse = state._fsCache
 		local pulse = 0.5 + 0.5 * math.sin(now * 5)
-		jobsBtn.BackgroundColor3 = Color3.fromRGB(
-			20, math.floor(lerp(110, 190, pulse)), 80)
-	else
-		jobsBtn.BackgroundColor3 = Color3.fromRGB(20, 110, 80)
+		local shopBase = atSite() and Color3.fromRGB(70, 62, 48)
+			or Color3.fromRGB(140, 90, 20)
+		if fsPulse and fsPulse.phase == "buy" and not openPanel then
+			shopBtn.BackgroundColor3 = Color3.fromRGB(
+				math.floor(lerp(140, 240, pulse)),
+				math.floor(lerp(90, 170, pulse)), 24)
+			jobsBtn.BackgroundColor3 = Color3.fromRGB(20, 110, 80)
+		elseif fsPulse and fsPulse.phase == "job" and not openPanel then
+			jobsBtn.BackgroundColor3 = Color3.fromRGB(
+				20, math.floor(lerp(110, 200, pulse)), 80)
+			shopBtn.BackgroundColor3 = shopBase
+		else
+			jobsBtn.BackgroundColor3 = Color3.fromRGB(20, 110, 80)
+			shopBtn.BackgroundColor3 = shopBase
+		end
 	end
 end)
 
@@ -2063,359 +2473,4 @@ do
 			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
 		end
 		local sig = table.concat(sigParts, "|")
-		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
-		settings.R8.sig = sig
-		local keepScroll = settings.R8.list.CanvasPosition
-		for _, c in ipairs(settings.R8.list:GetChildren()) do
-			if not c:IsA("UIListLayout") then c:Destroy() end
-		end
-		local order = 0
-		local function header(text)
-			order += 1
-			local h = label(settings.R8.list, text, UDim2.fromOffset(488, 28), nil, 17, COL.gold)
-			h.LayoutOrder = order
-			h.ZIndex = 12
-		end
-		header(string.format("ACHIEVEMENTS  %d / %d earned", t.earned or 0, t.total or #t.list))
-		for _, a in ipairs(t.list) do
-			order += 1
-			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 58), nil)
-			row.LayoutOrder = order
-			row.BackgroundColor3 = a.earned and Color3.fromRGB(64, 54, 28) or COL.panelLight
-			local title = label(row, string.format("%s %s  %s", a.icon or "*",
-				a.name or a.id, a.earned and "[OK] EARNED" or "[ ] LOCKED"),
-				UDim2.fromOffset(330, 26), UDim2.fromOffset(12, 4), 16,
-				a.earned and COL.gold or COL.text)
-			title.ZIndex = 12
-			local desc = label(row, a.desc or "", UDim2.fromOffset(330, 22),
-				UDim2.fromOffset(12, 30), 13, COL.muted)
-			desc.ZIndex = 12
-			local _, fill = bar(row, UDim2.fromOffset(120, 12), UDim2.fromOffset(352, 14),
-				a.earned and COL.gold or COL.cyan)
-			setBar(fill, (tonumber(a.need) or 1) > 0 and (a.cur or 0) / a.need or 0)
-			local prog = label(row, string.format("%s / %s", fmt(a.cur or 0), fmt(a.need or 0)),
-				UDim2.fromOffset(120, 20), UDim2.fromOffset(352, 30), 13, COL.muted,
-				Enum.TextXAlignment.Right)
-			prog.ZIndex = 12
-		end
-		header("COLLECTIONS")
-		for _, c in ipairs(t.collections or {}) do
-			order += 1
-			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 44), nil)
-			row.LayoutOrder = order
-			row.BackgroundColor3 = COL.panelLight
-			local done = (c.cur or 0) >= (c.need or 1)
-			local title = label(row, string.format("%s %s  %s", c.icon or "+",
-				c.name or "", done and "[OK] COMPLETE" or "[ ] IN PROGRESS"),
-				UDim2.fromOffset(330, 44), UDim2.fromOffset(12, 0), 15,
-				done and COL.gold or COL.text)
-			title.ZIndex = 12
-			local prog = label(row, string.format("%s / %s", fmt(c.cur or 0), fmt(c.need or 0)),
-				UDim2.fromOffset(120, 44), UDim2.fromOffset(352, 0), 14, COL.muted,
-				Enum.TextXAlignment.Right)
-			prog.ZIndex = 12
-		end
-		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
-	end
-	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28), UDim2.new(0.5, -180, 0, 124))
-	settings.R8.pill.Name = "EnvPill"
-	settings.R8.pill.Visible = false
-	settings.R8.pillText = label(settings.R8.pill, "", UDim2.fromOffset(336, 28), UDim2.fromOffset(12, 0),
-		14, COL.text, Enum.TextXAlignment.Center)
-	function settings.R8.refreshEnv()
-		local env = state.env
-		if type(env) ~= "table" then settings.R8.pill.Visible = false return end
-		local bits = {}
-		if env.season2 and env.season2.enabled then table.insert(bits, env.season2.name) end
-		if state.season and state.season.enabled then table.insert(bits, state.season.name) end
-		if env.dayNight then
-			local clock = tonumber(env.clock) or 15.9
-			local hh = math.floor(clock) % 24
-			local mm = math.floor((clock - math.floor(clock)) * 60)
-			table.insert(bits, string.format("%s %02d:%02d", env.phase or "day", hh, mm))
-		end
-		if env.weather then table.insert(bits, env.weatherName or "drizzle") end
-		local text = table.concat(bits, "  |  ")
-		settings.R8.pill.Visible = text ~= ""
-		if text ~= settings.R8.envText then settings.R8.envText = text settings.R8.pillText.Text = text end
-	end
-	function settings.R8.applyA11y()
-		local scale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
-		for _, d in ipairs(root:GetDescendants()) do
-			if (d:IsA("TextLabel") or d:IsA("TextButton")) and not d.TextScaled then
-				if settings.R8.baseText[d] == nil then settings.R8.baseText[d] = tonumber(d.TextSize) or 16 end
-				local want = math.floor(settings.R8.baseText[d] * scale + 0.5)
-				if d.TextSize ~= want then d.TextSize = want end
-			end
-		end
-		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
-		-- CREW-B: this scanned every workspace descendant on EVERY
-		-- StateUpdate (5s broadcast, ~47k parts = frame hitch).
-		-- Remap only when the key actually changed; the 2.5s loop
-		-- below still catches prompts spawned later on a site.
-		if settings._appliedPromptKey ~= key then
-			settings._appliedPromptKey = key
-			local ws = game:GetService("Workspace")
-			for _, d in ipairs(ws:GetDescendants()) do
-				if d:IsA("ProximityPrompt") then
-					pcall(function() d.KeyboardKeyCode = key end)
-				end
-			end
-		end
-		if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
-		if settings.R8.textBtn then
-			settings.R8.textBtn.Text = string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5))
-		end
-		if settings.R8.keyBtn then settings.R8.keyBtn.Text = "HOLD " .. (settings.promptKey or "E") end
-	end
-	settings.R8.cycleRow = function(order, title, getText, onClick)
-		local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-		row.LayoutOrder = order
-		row.BackgroundColor3 = COL.panelLight
-		local t = label(row, title, UDim2.fromOffset(230, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-		t.ZIndex = 12
-		local b = button(row, getText(), UDim2.fromOffset(120, 44), UDim2.fromOffset(250, 10), COL.panel, 16)
-		b.ZIndex = 12
-		connect(b, "MouseButton1Click", function()
-			onClick()
-			b.Text = getText()
-			settings.R8.applyA11y()
-			settings.R3.pushSettings()
-		end)
-		return b
-	end
-	settings.R8.textBtn = settings.R8.cycleRow(10, "Text size",
-		function() return string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5)) end,
-		function()
-			local steps = { 0.85, 1, 1.15, 1.3, 1.45 }
-			local cur = settings.textScale or 1
-			for i, v in ipairs(steps) do
-				if math.abs(v - cur) < 0.01 then settings.textScale = steps[i % #steps + 1] return end
-			end
-			settings.textScale = 1
-		end)
-	settings.R8.keyBtn = settings.R8.cycleRow(11, "Prompt key (hold)",
-		function() return "HOLD " .. (settings.promptKey or "E") end,
-		function()
-			local keys = { "E", "F", "Q", "R" }
-			for i, k in ipairs(keys) do
-				if k == settings.promptKey then settings.promptKey = keys[i % #keys + 1] return end
-			end
-			settings.promptKey = "E"
-		end)
-	task.spawn(function()
-		local ws = game:GetService("Workspace")
-		local folder = Instance.new("Folder")
-		folder.Name = "DrizzleFX"
-		folder.Parent = ws
-		for i = 1, 60 do
-			local drop = Instance.new("Part")
-			drop.Name = "DrizzleDrop"
-			drop.Size = Vector3.new(0.07, 1.5, 0.07)
-			drop.Color = Color3.fromRGB(190, 220, 245)
-			drop.Material = Enum.Material.Glass
-			drop.Transparency = 0.45
-			drop.Anchored = true
-			drop.CanCollide = false
-			drop.CanQuery = false
-			drop.CanTouch = false
-			drop.CastShadow = false
-			drop.Parent = folder
-			settings.R8.drops[i] = { part = drop, ox = math.random(-26, 26),
-				oz = math.random(-26, 26), y = math.random(0, 30) }
-		end
-		while true do
-			task.wait(0.06)
-			local env = state.env
-			local on = type(env) == "table" and env.weather == true
-				and not settings.reducedMotion
-			local rootPart = player.Character
-				and player.Character:FindFirstChild("HumanoidRootPart")
-			for _, d in ipairs(settings.R8.drops) do
-				if on and rootPart then
-					d.y -= 2.6
-					if d.y < 0 then
-						d.y = 26 + math.random(0, 8)
-						d.ox, d.oz = math.random(-26, 26), math.random(-26, 26)
-					end
-					d.part.Transparency = 0.45
-					d.part.CFrame = CFrame.new(rootPart.Position.X + d.ox,
-						rootPart.Position.Y + d.y, rootPart.Position.Z + d.oz)
-						* CFrame.Angles(0.1, 0, 0.06)
-				else
-					d.part.Transparency = 1
-				end
-			end
-			settings.R8.refreshEnv()
-			if settings.R8.panel.Visible then settings.R8.rebuild() end
-		end
-	end)
-	task.spawn(function()
-		while true do
-			task.wait(2.5)
-			if (settings.promptKey or "E") ~= "E" then
-				settings._appliedPromptKey = nil -- force prompt rescan
-				settings.R8.applyA11y()
-			end
-		end
-	end)
-	settings.R8.applyA11y()
-end
-
-----------------------------------------------------------------------
--- Procedural surface textures (Bobby: "better textures"): server tags
--- large flat surfaces TexKind/TexFaces; client generates a readable
--- EditableImage pattern in stud space (brick mortar courses, siding
--- shadow lines, wood planks+grain, concrete joints/cracks/aggregate,
--- shingle tabs, metal panel seams/rivets, grass blades) tinted by the
--- part color, applied as a Decal per face. Distance-culled (apply
--- <380 studs, remove >520, cap 240) so far private sites cost
--- nothing. No asset IDs. If EditableImage APIs are off, this disables
--- itself and the server part-line texture remains the fallback.
--- Dirt masks sit 0.045 studs proud of the face, above these decals,
--- so washing reveals the textured clean surface.
-----------------------------------------------------------------------
-settings.TEX = { cache = {}, applied = {}, count = 0, dead = false }
-settings.TEX.start = function() -- function scope: 200-local cap
-	local TEX = settings.TEX
-	local function hash2(x, y)
-		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
-		return h - math.floor(h)
-	end
-	local function vnoise(x, y, scale)
-		local gx, gy = x / scale, y / scale
-		local ix, iy = math.floor(gx), math.floor(gy)
-		local fx, fy = gx - ix, gy - iy
-		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
-		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
-		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
-	end
-	-- pattern in stud coords (u right, v up from face bottom-left);
-	-- returns shade multiplier + optional mortar override flag
-	local function pattern(kind, u, v)
-		if kind == "brick" then
-			local rowH, bw = 0.85, 2.6
-			local row = math.floor(v / rowH)
-			local uu = u + (row % 2) * bw / 2
-			local col = math.floor(uu / bw)
-			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
-			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
-			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
-			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
-		elseif kind == "siding" then
-			local row = math.floor(v / 1.05)
-			local fv = (v / 1.05) % 1
-			local seam = ((u + (row % 3) * 2.3) % 7) < 0.09
-			local grain = 0.94 + hash2(math.floor(u * 2.5), math.floor(v * 9)) * 0.12
-			if fv < 0.10 then return 0.58 * grain, false end
-			if fv > 0.90 then return 1.10 * grain, false end
-			if seam then return 0.72 * grain, false end
-			return grain, false
-		elseif kind == "wood" then
-			local col = math.floor(u / 1.35)
-			local fu = (u / 1.35) % 1
-			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
-				+ hash2(col, 4) * 0.14
-			if fu < 0.07 then return 0.55, false end
-			if hash2(col, math.floor(v / 3.1)) > 0.86
-				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
-				return 0.62 * grain, false -- knot
-			end
-			return grain, false
-		elseif kind == "concrete" then
-			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
-			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
-			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
-			if joint then return 0.62 * agg, false end
-			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then
-				return 0.60 * agg, false -- crack ridge
-			end
-			return agg * stain, false
-		elseif kind == "shingle" then
-			local row = math.floor(v / 1.0)
-			local uu = u + (row % 2) * 1.1
-			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
-			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
-			if fv < 0.15 then return 0.50 * gran, false end
-			if fu < 0.05 then return 0.66 * gran, false end
-			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
-		elseif kind == "metal" then
-			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
-			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
-			local rivet = ((u % 3) < 0.34 or (u % 3) > 2.66)
-				and ((v % 1.7) < 0.20)
-			if rivet then return 0.68 * brush, false end
-			if seam then return 0.70 * brush, false end
-			return brush, false
-		elseif kind == "grass" then
-			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
-			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
-			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
-		elseif kind == "stucco" then
-			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
-			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
-			return grain * blotch, false
-		elseif kind == "asphalt" then
-			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
-			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
-			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then
-				return 0.55 * agg, false -- tar crack
-			end
-			return agg * patch, false
-		elseif kind == "marble" then
-			-- DETAIL R10: server tagged tex="marble" (plinths/counters)
-			-- but no client pattern existed, so it fell through to a
-			-- flat opaque decal. Veined stone: soft cloud + two vein
-			-- ridges + faint tile seams, tinted by the part colour.
-			local cloud = 0.94 + vnoise(u, v, 3.4) * 0.12
-			local vein1 = math.abs(vnoise(u * 0.7 + 9, v * 0.7, 2.6) - 0.5)
-			local vein2 = math.abs(vnoise(u * 1.6, v * 1.6 + 4, 1.7) - 0.5)
-			local fu, fv = (u / 4) % 1, (v / 4) % 1
-			if fu < 0.03 or fv < 0.03 then return 0.72 * cloud, false end
-			if vein1 < 0.012 then return 0.58 * cloud, false end
-			if vein2 < 0.02 then return 0.78 * cloud, false end
-			return cloud, false
-		end
-		return 1, false
-	end
-	local function faceDims(part, face)
-		local s = part.Size
-		if face == "Front" or face == "Back" then return s.X, s.Y end
-		if face == "Left" or face == "Right" then return s.Z, s.Y end
-		return s.X, s.Z
-	end
-	local function imageFor(kind, tint, fw, fh)
-		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
-			math.floor(tint.R * 255), math.floor(tint.G * 255),
-			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
-		if TEX.cache[key] then return TEX.cache[key] end
-		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
-		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
-		local img = nil
-		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
-		if okSvc and svc then
-			local ok, res = pcall(function()
-				return svc:CreateEditableImage({ Size = Vector2.new(W, H) })
-			end)
-			if ok then img = res end
-		end
-		if not img then TEX.dead = true return nil end
-		local buf = buffer.create(W * H * 4)
-		local tr, tg, tb = tint.R * 255, tint.G * 255, tint.B * 255
-		for py = 0, H - 1 do
-			local v = (1 - (py + 0.5) / H) * fh
-			for px = 0, W - 1 do
-				local u = (px + 0.5) / W * fw
-				local shade, mortar = pattern(kind, u, v)
-				local r, g, b
-				if mortar then
-					r, g, b = 208 * shade, 200 * shade, 188 * shade
-				else
-					r, g, b = tr * shade, tg * shade, tb * shade
-				end
-				local o = (py * W + px) * 4
-				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
-			
+		if sig == settings.R8.sig and #settings.R8.list:GetChildren()

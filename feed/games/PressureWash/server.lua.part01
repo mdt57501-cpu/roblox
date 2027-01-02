@@ -1,4 +1,37 @@
-um.PartType.Cylinder, shadow = true }, CFrame.Angles(0, 0, math.rad(90)))
+llight" })
+	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, 8.4, C.metal, Enum.Material.Metal, { name = "BumperF", collide = true })
+	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, -8.7, C.metal, Enum.Material.Metal, { name = "BumperR", collide = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.9, 1.1, 0.3), sx * 3.8, 5.6, 7.6, C.black, Enum.Material.SmoothPlastic, { name = "Mirror" })
+		tp(Vector3.new(0.3, 0.3, 1.4), sx * 3.5, 5.6, 6.9, C.black, Enum.Material.Metal, { name = "MirrorArm" })
+		tp(Vector3.new(0.35, 2.6, 0.35), sx * 3.3, 2.6, 2.2, C.metal, Enum.Material.Metal, { name = "StepRail" })
+	end
+	-- amber beacon + roof sign board
+	tp(Vector3.new(1.1, 0.8, 1.1), 0, 7.5, 5.2, Color3.fromRGB(255, 170, 40), Enum.Material.Neon, { name = "Beacon", shape = Enum.PartType.Ball })
+	-- flatbed + water tank + hose reel + crates + wand rack
+	tp(Vector3.new(6.6, 0.8, 11.5), 0, 2.6, -2.8, C.black, Enum.Material.Metal, { name = "Flatbed", collide = true, shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.35, 1.6, 11.5), sx * 3.2, 3.6, -2.8, blue, Enum.Material.Metal, { name = "BedRail" })
+	end
+	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), Enum.Material.Metal,
+		{ name = "TruckTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true },
+		CFrame.Angles(math.rad(90), 0, 0))
+	tp(Vector3.new(5.7, 0.9, 5.7), 0, 5.6, -6.2, blue, Enum.Material.Metal,
+		{ name = "TankBand", shape = Enum.PartType.Cylinder }, CFrame.Angles(math.rad(90), 0, 0))
+	for _, cz2 in ipairs({ -7.85, 1.45 }) do -- tank end caps (spheres)
+		tp(Vector3.new(5.3, 5.3, 2.2), 0, 5.6, cz2, Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
+			{ name = "TankCap", shape = Enum.PartType.Ball, shadow = true })
+	end
+	tp(Vector3.new(6.4, 0.35, 0.35), 3.45, 6.4, 1.6, C.metal, Enum.Material.Metal,
+		{ name = "ExhaustStack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.25, 1.7, 2.6), sx * 3.05, 1.15, -6.6, Color3.fromRGB(22, 22, 25),
+			Enum.Material.Rubber, { name = "Mudflap", query = false })
+		tp(Vector3.new(0.5, 0.35, 1.6), sx * 3.35, 4.9, -0.5, C.metal, Enum.Material.Metal,
+			{ name = "ToolboxHandle", query = false })
+	end
+	tp(Vector3.new(3.2, 1.1, 3.2), 2.2, 4.4, -7.6, C.red, Enum.Material.Metal,
+		{ name = "HoseReel", shape = Enum.PartType.Cylinder, shadow = true }, CFrame.Angles(0, 0, math.rad(90)))
 	tp(Vector3.new(2.6, 2.2, 2.6), -2.0, 4.1, -7.4, C.wood, Enum.Material.WoodPlanks, { name = "TruckCrate", collide = true, shadow = true })
 	tp(Vector3.new(0.3, 5.2, 0.3), -3.0, 5.4, 1.2, C.metal, Enum.Material.Metal,
 		{ name = "WandRack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
@@ -1672,42 +1705,4 @@ local function buildStorefrontDressingV9(parent)
 				Color3.fromRGB(176, 148, 120), Enum.Material.Brick, 0, { name = "Pilaster", shadow = true })
 		end
 		for i = 0, 2 do
-			box(m, cx + sx * 22.3, 6.2, cz - 7 + i * 7, 0.3, 5.6, 4.2, C.trim, Enum.Material.Metal, 0,
-				{ name = "PosterCase", query = false })
-			box(m, cx + sx * 22.5, 6.2, cz - 7 + i * 7, 0.14, 5.0, 3.6,
-				({ V9.terra, V9.teal, V9.mustard })[i + 1], Enum.Material.SmoothPlastic, 0,
-				{ name = "Poster", query = false })
-		end
-		P(m, Vector3.new(0.5, 2.6, 2.6), CFrame.new(cx + sx * 22.4, 12.4, cz + 8) * CFrame.Angles(0, 0, math.rad(90)),
-			C.metal, Enum.Material.Metal, { name = "WallVent", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- stockroom lean-to bay at the back (washable floor in JOB_DEFS)
-	box(m, cx + 14, 0.32, cz - 26.5, 17, 0.64, 10, Color3.fromRGB(160, 160, 162), Enum.Material.Concrete, 0,
-		{ name = "StockroomFloor", collide = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		box(m, cx + 14 + sx * 8.1, 4.4, cz - 30.8, 0.6, 8.8, 0.6, C.metal, Enum.Material.Metal, 0,
-			{ name = "StockPost", collide = true, shadow = true })
-	end
-	local sroof = box(m, cx + 14, 9.2, cz - 26.5, 17.8, 0.45, 11.4, Color3.fromRGB(110, 96, 88), Enum.Material.Slate, 0,
-		{ name = "StockRoof", collide = true, shadow = true })
-	sroof.CFrame = CFrame.new(cx + 14 + OFF.x, 9.2, cz - 26.5 + OFF.z) * CFrame.Angles(math.rad(8), 0, 0)
-	v9Shelf(m, CFrame.new(cx + 8.5, 0.6, cz - 29.6) * CFrame.Angles(0, math.pi, 0), 8, 3, C.metal, 8201)
-	v9Crate(m, cx + 19.5, 1.7, cz - 28.5, 3.6, 9)
-	v9Crate(m, cx + 19.2, 4.6, cz - 28.8, 3.1, -5)
-	v9Barrel(m, cx + 15.8, cz - 29.8, Color3.fromRGB(52, 110, 74))
-	v9Barrel(m, cx + 12.9, cz - 30.0, Color3.fromRGB(70, 90, 120))
-	-- pallet jack + stacked pallets by the dock
-	box(m, cx - 18, 0.75, cz - 20, 1.1, 0.35, 5.2, V9.mustard, Enum.Material.Metal, 24,
-		{ name = "PalletJackFork", collide = true })
-	box(m, cx - 19.6, 1.6, cz - 22.2, 1.3, 2.0, 1.6, V9.mustard, Enum.Material.Metal, 24,
-		{ name = "PalletJackBody", shadow = true })
-	for i = 0, 3 do
-		box(m, cx - 24, 0.85 + i * 0.62, cz - 26, 5.8, 0.5, 5.8, C.wood, Enum.Material.WoodPlanks, i * 4,
-			{ name = "PalletStack", collide = i == 0, shadow = true })
-	end
-	-- front: bench, bike rack with bikes, newspaper boxes, flag pole
-	v9Table(m, CFrame.new(cx - 17, 0.3, cz + 18.5), 6.5, 2.0, C.wood)
-	box(m, cx - 17, 2.9, cz + 19.6, 6.5, 1.6, 0.3, C.wood, Enum.Material.WoodPlanks, 0, { name = "BenchBack" })
-	for i = 0, 2 do
-		box(m, cx + 14.5 + i * 2.3, 1.9, cz + 18.2, 1.9, 3.4, 1.6,
-			({ Color3.fromRGB(52, 96, 190
+			box(m, cx + sx * 22.3, 6.2, cz - 7 + i * 7, 0.3, 5.6, 4.2

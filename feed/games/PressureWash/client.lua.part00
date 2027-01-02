@@ -99,7 +99,7 @@ local COL = {
 }
 
 local settings = { particles = true, shake = true, volume = 0.8, muted = false, hints = true, detail = "high",
-	textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" } -- round 8 a11y
+	textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true } -- round 8 a11y + reach ring
 
 ----------------------------------------------------------------------
 -- Round 3 sound hooks. Central config: asset IDs are EMPTY by
@@ -333,6 +333,44 @@ end
 
 local function atHub()
 	return state.location == "hub"
+end
+
+-- CREW-PW-CLIENT first-action: ONE canonical first step, worded
+-- IDENTICALLY in the objective pill, WorkerE objective card,
+-- tutorial step 1, NEXT-goal HUD, SHOP/TAKE A JOB hints, Wanda's
+-- first line and the (rewritten) welcome toast. State-aware: it
+-- advances buy -> take-a-job the moment the hose tier lands, and
+-- disappears once a job is active or the first job is done, so no
+-- surface ever tells a returning player to buy the hose again.
+-- Returns {phase="buy"|"job", line=two-line string} or nil.
+function state._firstStep()
+	if not gotFirstState or state.job then return nil end
+	if (tonumber(state.jobsDone) or 0) > 0 then return nil end
+	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
+	local hosePrice = tonumber(state.prices and state.prices.hose) or 250
+	if hoseTier == 0 and (tonumber(state.coins) or 0) >= hosePrice then
+		return { phase = "buy",
+			line = "STEP 1: Buy Longer Hose (" .. fmt(hosePrice) .. ")\nthen TAKE A JOB -> QUICK" }
+	elseif hoseTier >= 1 then
+		return { phase = "job",
+			line = "STEP 2: TAKE A JOB -> QUICK\nfirst finish pays +250 bonus" }
+	else -- hose unbought and starter coins spent elsewhere: earn it
+		return { phase = "job",
+			line = "STEP 1: TAKE A JOB -> QUICK\nto earn Longer Hose (" .. fmt(hosePrice) .. ")" }
+	end
+end
+
+-- CREW-PW-CLIENT threshold labels: one phrasing everywhere the
+-- finish/bonus gates are named (job card, FINISH button, objective
+-- pill + card, TAKE A JOB rows, tutorial, settings note), always
+-- from the job's own server-sent finishPct/bonusAtPct.
+function state._finishLine(job)
+	return "FINISH unlocks at " .. finishPctOf(job) .. "%"
+end
+function state._bonusLine(job)
+	local at = type(job) == "table" and tonumber(job.bonusAtPct) or nil
+	if not at then return nil end
+	return "BONUS request at " .. math.floor(at + 0.5) .. "%"
 end
 
 -- Saved progress % for a TAKE A JOB row, if the server provides it.
@@ -881,8 +919,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui6")
-state._versionLabel = label(root, "PW client 2027-01-02-ui6", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui7")
+state._versionLabel = label(root, "PW client 2027-01-02-ui7", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -987,7 +1025,7 @@ do
 			BackgroundColor3 = COL.cyan, BorderSizePixel = 0, Rotation = 32, ZIndex = 8 }, topLeft)
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
 	end
-	state._nextGoal = label(topLeft, "NEXT: Longer Hose 250 -- READY in SHOP",
+	state._nextGoal = label(topLeft, "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
 		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
 	state._nextGoal.Name = "NextGoal"
 	state._nextGoal.TextWrapped = true
@@ -997,7 +1035,7 @@ end
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
-local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "At the hub -- TAKE A JOB for a site, SHOP for gear",
+local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
 	UDim2.fromOffset(396, 60), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
@@ -1137,7 +1175,8 @@ do
 			ui.popupText.Text = tostring(inv.from) .. " invites you to co-op "
 				.. tostring(inv.job) .. "\nPay splits " .. tostring(inv.paySplit or "equal")
 				.. " -- expires in " .. math.max(0, math.ceil(ui.deadline - os.clock())) .. "s"
-			ui.popup.Visible = true
+			-- never stack over a main/WorkerE modal (closePanels refreshes us)
+			ui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen
 		else
 			ui.inviteSig, ui.popup.Visible = "", false
 		end
@@ -1748,7 +1787,7 @@ local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "First buy: Longer Hose (250 starter coins) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
+local shopHint = label(shopPanel, "STEP 1: Buy Longer Hose (250) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1770,6 +1809,10 @@ local function showPanel(p)
 	-- stopped it; main panels + co-op now do the same.
 	if state._stopSpraying then state._stopSpraying() end
 	if state._closeCoop then state._closeCoop() end
+	-- CREW-PW-CLIENT: invite popup (Z24) stacked over SHOP/TAKE A
+	-- JOB when it arrived mid-panel; hide it under any main modal
+	-- (closePanels re-runs coop refresh so it returns if still live)
+	if state._coopUI and state._coopUI.popup then state._coopUI.popup.Visible = false end
 	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
 	-- CAREER/card/dialogue) renders above these panels, so opening
 	-- SHOP under it left two stacked panels eating each other's
@@ -1791,6 +1834,7 @@ local function closePanels()
 	openPanel = nil
 	state._mainPanelOpen = false
 	if state._closeCoop then state._closeCoop() end
+	if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end -- invite popup back if still live
 	-- guard: showOnly() calls closePanels() to clear main panels;
 	-- without it that call would bounce back and close WorkerE itself
 	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
@@ -1903,62 +1947,4 @@ local function bindRemotes(folder)
 		remotes[name] = folder:FindFirstChild(name)
 		if remotes[name] then
 			if name == "DirtInit" then
-				track(connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end))
-			elseif name == "DirtStroke" then
-				track(connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
-					if typeof(hitPos) == "Vector3" then
-						applyStroke(hitPos, nozzleId, radius or 1.7, pressureMult or 1)
-					end
-				end))
-			else
-				track(connect(remotes[name], "OnClientEvent", function() clearMasks() end))
-			end
-		end
-	end
-	remotes.DirtStrokeBatch = folder:FindFirstChild("DirtStrokeBatch")
-	if remotes.DirtStrokeBatch then
-		track(connect(remotes.DirtStrokeBatch, "OnClientEvent", function(data)
-			if state._applyStrokeBatch then state._applyStrokeBatch(data) end
-		end))
-	end
-	remotes.CoopInvite = folder:FindFirstChild("CoopInvite")
-	remotes.Prestige = folder:FindFirstChild("Prestige")
-	remotes.CoopRespond = folder:FindFirstChild("CoopRespond")
-	remotes.CoopLeave = folder:FindFirstChild("CoopLeave") -- round 7 leave-crew
-	remotes.OpenPanel = folder:FindFirstChild("OpenPanel")
-	if remotes.OpenPanel then
-		track(connect(remotes.OpenPanel, "OnClientEvent", function(which)
-			if which == "shop" then rebuildShop() showPanel(shopPanel)
-			elseif which == "trophies" and settings.R8 then settings.R8.openTrophies()
-			else rebuildJobs() showPanel(jobsPanel) end
-		end))
-	end
-	remotes.RequestState = folder:FindFirstChild("RequestState") -- join-race self-heal
-	if not remotes.RequestState then
-		task.spawn(function()
-			local found = folder:WaitForChild("RequestState", 10)
-			if found and settings._boundFolder == folder then
-				remotes.RequestState = found
-				if not gotFirstState then settings._requestState() end
-			end
-		end)
-	end
-	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
-	remotes.DriveInput = folder:FindFirstChild("DriveInput") -- round 4 driveable truck
-	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
-	if not remotes.LeaveJob then
-		task.spawn(function()
-			local found = folder:WaitForChild("LeaveJob", 10)
-			if found and settings._boundFolder == folder then
-				remotes.LeaveJob = found
-			end
-		end)
-	end
-	remotesReady = remotes.SprayAim ~= nil
-	if not remotesReady then return false end
-	banner.Visible = false
-
-	track(connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
-		if settings._boundFolder ~= folder then return end -- stale duplicate
-		if type(incoming) ~= "table" then return end
-		settings._lastStateAt = os
+				track(connect(remotes[name], "OnClientEvent", fun

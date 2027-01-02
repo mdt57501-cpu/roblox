@@ -1,4 +1,66 @@
- 0,
+, -45, 45, 84 }) do makeTree(dw, tx, 0, 0.92, tx > 0) end
+	for _, lx in ipairs({ -63, 63 }) do lamp(lx, 0) end
+	makeCar(dw, -58, -10.6, 90, Color3.fromRGB(70, 120, 170), "CurbCarA")
+	makeCar(dw, 58, 10.6, -90, Color3.fromRGB(210, 180, 90), "CurbCarB")
+	for _, tx in ipairs({ -96, 96 }) do
+		makeTree(dw, tx, -23.5, 1.0, false)
+		makeTree(dw, tx + 14, 23.5, 1.0, true)
+	end
+	bench(-20, -23, 180)
+	-- path edging: grass tufts (stone blocks read cheap in iter2 render)
+	grassTufts(dw, -4.4, -30, -4.4, 40, 26, 1234)
+	grassTufts(dw, 4.4, -30, 4.4, 40, 26, 2345)
+	grassTufts(dw, -62, -40, -28, -25, 22, 3456)
+	grassTufts(dw, -62, 25, -28, 42, 22, 4567)
+	grassTufts(dw, 28, 25, 62, 42, 22, 5678)
+	flowerBed(-9.5, -12, 90)
+	flowerBed(9.5, 12, 90)
+
+	-- SHOP FRONT depth
+	box(dw, 0, 0.13, -22.6, 42, 0.26, 3.4, C.asphalt, Enum.Material.Asphalt, 0,
+		{ name = "ShopApron", collide = true })
+	for i = 0, 4 do
+		box(dw, -16 + i * 8, 0.55, -37.5, 4.6, 0.7, 0.7, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "WheelStop", collide = true })
+	end
+	makeCar(dw, -12, -31, 0, Color3.fromRGB(96, 140, 190), "ShopLotCar")
+	planter(-9.5, -41.5, 0)
+	planter(9.5, -41.5, 0)
+	v9Crate(dw, -18.5, 1.4, -41, 3.2, 10)
+	v9Barrel(dw, 18.5, -41.5, Color3.fromRGB(52, 110, 170))
+	hoseReel(16.5, -38.5, -18)
+	for i = 0, 3 do
+		P(dw, Vector3.new(2.6, 0.3, 0.3), CFrame.new(-16, 1.3, -36 + i * 1.8)
+			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+			{ name = "BikeRack", shape = Enum.PartType.Cylinder, collide = true })
+	end
+	box(dw, 6, 0.3, -24.8, 3.2, 0.12, 1.6, C.black, Enum.Material.Metal, 0,
+		{ name = "LotDrain", query = false })
+	for k = 0, 4 do
+		box(dw, 4.9 + k * 0.55, 0.38, -24.8, 0.28, 0.06, 1.3, C.metal, Enum.Material.Metal, 0,
+			{ name = "DrainBar", query = false })
+	end
+
+	-- HORIZON skyline outside hedge (baseplate top y=-5) + tree clusters
+	local function skyline(x, z, w, h, d, wallC, roofC, faceYaw)
+		local b = model(dw, "NeighborBuilding")
+		local base = CFrame.new(x, -5, z) * CFrame.Angles(0, math.rad(faceYaw), 0)
+		LP(b, base, 0, h / 2, 0, w, h, d, wallC, Enum.Material.Brick, 0, 0, 0,
+			{ name = "NeighborWalls", shadow = true })
+		LP(b, base, 0, h + 1.1, 0, w + 2.5, 2.2, d + 2.5, roofC, Enum.Material.Slate, 0, 0, 0,
+			{ name = "NeighborRoof", shadow = true })
+		LP(b, base, 0, h + 3.4, 0, w * 0.4, 2.6, d * 0.4, wallC, Enum.Material.Brick, 0, 0, 0,
+			{ name = "NeighborPenthouse", query = false })
+		local rows = math.max(2, math.floor(h / 11))
+		for ry = 1, rows do
+			for seg = -1, 1 do
+				local lit = (seg * 7 + ry * 13 + math.floor(math.abs(x))) % 4 == 0
+				LP(b, base, seg * w * 0.3, ry * (h / (rows + 1)), d / 2 + 0.18,
+					w * 0.24, 5.2, 0.3, lit and Color3.fromRGB(246, 220, 160) or C.glass,
+					Enum.Material.Glass, 0, 0, 0, { name = "NeighborWindow", query = false, refl = 0.3 })
+			end
+		end
+		LP(b, base, 0, 0.4, d / 2 + 7, w + 14, 0.8, 14, C.grassDark, Enum.Material.Grass, 0, 0, 0,
 			{ name = "NeighborApron", query = false })
 	end
 	skyline(-190, -305, 74, 46, 40, Color3.fromRGB(196, 176, 152), Color3.fromRGB(84, 78, 72), 0)
@@ -1517,55 +1579,4 @@ end
 -- keep plain S() rectangles (their panels are solid).
 function CONFIG.F(zone, c, len, facing, weights, kind, picketFirst) -- on CONFIG: 200-local cap
 	local surf = S(zone, c, len, kind == "picket" and 3.8 or 2.6, facing, weights, 2.1)
-	surf.fenceSeg = kind
-	surf.picketFirst = picketFirst -- picket: first picket offset from centre (exact makeFence x)
-	return surf
-end
-
--- Full-property surfaces for a job house, generated from its lot spec so
--- dirt always matches the built geometry. RETUNE: roughly double the v4
--- area (~2,900 -> ~5,600-6,000 sq studs) with real surfaces -- full-height
--- walls, both roof slopes, garage roof, fence inside AND outside faces,
--- driveway apron + sidewalk + curb, shed walls+roof, kind extras. Spacing
--- stays 1.95; dirt HP unchanged. Roof access: scaffold -> roof prompt.
-local function houseSurfaces(spec)
-	local gs, fz = spec.gs, spec.fz
-	local frontFace = fz == 1 and "south" or "north"
-	local backFace = fz == 1 and "north" or "south"
-	local freeFace = gs == -1 and "east" or "west"
-	local garageFace = gs == -1 and "west" or "east"
-	local doorA, driveA = -gs * spec.w / 4, gs * (spec.w / 2 + 8.5)
-	local aFree, aGarage = -gs * 24, gs * 36
-	local aMin, aMax = math.min(aFree, aGarage), math.max(aFree, aGarage)
-	local pat = lotPatio(spec)
-	local function C(a, y, b)
-		local x, z = lotXZ(spec, a, b)
-		return { x, y, z }
-	end
-	local surfs = {
-		-- FRONT: driveway + apron, walkway, full front wall, garage door,
-		-- front roof slope (algae shingles; scaffold/roof prompt access)
-		S("Front", C(driveA, 0.42, 25), 13, 26, "up", W.drive),
-		S("Front", C(driveA, 0.52, 41.3), 13, 6.4, "up", W.drive),
-		S("Front", C(doorA, 0.46, 25), 4.4, 26, "up", W.walk),
-		S("Front", C(-gs * 2, 7.4, spec.d / 2 + 0.3), 29, 12.4, frontFace, W.frontWall),
-		S("Front", C(driveA, 4.6, 12.3), 12.5, 8, frontFace, W.garageDoor),
-		S("Front", C(driveA, 9.9, 12.3), 16.5, 1.8, frontFace, W.sideWall, 1.5),
-		S("Front", C(0, 17.8, 7.05), 30, 10.5, "up", W.roof, nil, { deg = fz * 25.6, upZ = -fz }),
-		-- SIDES: full free wall + gable, garage outer wall + gable, garage
-		-- roof, side walkway, garage side pad, side fences both faces
-		S("Sides", C(-gs * (spec.w / 2 + 0.3), 7.4, 0), 25, 12.4, freeFace, W.sideWall),
-		S("Sides", C(-gs * 15.3, 15.3, 0), 13, 2.8, freeFace, W.upper, 1.6),
-		S("Sides", C(gs * (spec.w / 2 + 17.3), 5.3, 1), 21, 9, garageFace, W.sideWall),
-		S("Sides", C(gs * 15.3, 15.3, 0), 13, 2.8, garageFace, W.upper, 1.6),
-		S("Sides", C(gs * 23.5, 12.05, 1), 13, 18, "up", W.roof),
-		S("Sides", C(-gs * 18, 0.5, 0), 4.6, 56, "up", W.walk),
-		S("Sides", C(gs * 34, 0.46, 0), 3.2, 40, "up", W.walk),
-		S("Sides", C(aFree + gs * 0.3, 2.2, 21), 20, 3.2, freeFace, W.fence),
-		S("Sides", C(aGarage - gs * 0.3, 2.2, 17), 28, 3.2, garageFace, W.fence),
-		S("Sides", C(aFree - gs * 0.3, 2.2, -17), 34, 3.2, freeFace, W.fence),
-		S("Sides", C(aGarage + gs * 0.3, 2.2, -17), 34, 3.2, garageFace, W.fence),
-		-- BACKYARD: full back wall, back roof slope, patio, garage back
-		-- wall, retaining wall, back + side fences inside AND outside
-		S("Backyard", C(0, 7.4, -spec.d / 2 - 0.3), 29, 12.4, backFace, W.backWall),
-		S("Backyard", C(0,
+	surf.fen

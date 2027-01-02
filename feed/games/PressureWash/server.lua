@@ -84,6 +84,22 @@ local CONFIG = {
 	BonusAtPct = 45,                          -- DEFAULT bonus-request % (big jobs; per-job bonusAtPct overrides)
 	BonusExtrasPct = 80,                      -- Extras zone % needed for the bonus
 	BonusPayMult = 1.15,                      -- +15% pay when the bonus is met
+	-- THRESHOLD LABELS (proof round 4, checklist gap 9): ONE
+	-- "clean enough" number per job = its finishPct (QUICK 80,
+	-- BIG 70). Every other % is a different, named thing and is
+	-- labelled as such in payload + toasts, never bare: a zone
+	-- CHECKS OFF at ZoneDonePct, the tip tiers pay at TipPct1/2,
+	-- the bonus needs the EXTRAS zone at BonusExtrasPct, and the
+	-- spotless daily contract wants ContractSpotlessPct overall.
+	-- Values unchanged from the old magic numbers (no economy move).
+	ZoneDonePct = 95,
+	TipPct1 = 85, TipMult1 = 1.10,
+	TipPct2 = 95, TipMult2 = 1.25,
+	ContractSpotlessPct = 95,
+	-- Career rank ladder (rank points). achievementsFor's
+	-- "Career ranks" collection and careerFor's CAREER rank both
+	-- read THIS list, so they can never disagree again.
+	RankPointsLadder = { 0, 3, 8, 15, 25, 40, 75, 120 },
 	AutosaveInterval = 120,
 	DataStoreName = "PressureWashV4_v1",
 	-- Save/resume: cleaned patch indices are only valid for this surface
@@ -130,6 +146,42 @@ local CONFIG = {
 	Weather = { Enabled = false, Kind = "drizzle", Name = "Light drizzle / mist" },
 	WeeklyContract = { Goal = 5, Reward = 900 },
 }
+
+-- Tip multiplier for an overall clean % (single source: sendState
+-- estimate and finishJob pay both call this, so they cannot drift).
+function CONFIG.tipMultFor(pct)
+	pct = tonumber(pct) or 0
+	if pct >= CONFIG.TipPct2 then return CONFIG.TipMult2 end
+	if pct >= CONFIG.TipPct1 then return CONFIG.TipMult1 end
+	return 1.0
+end
+
+-- Labelled threshold bundle for StateUpdate (nested inside job /
+-- jobs[], which the client replaces wholesale, so no client merge
+-- change is needed for these to arrive).
+function CONFIG.thresholdsFor(finishPct, bonusAtPct)
+	return {
+		cleanEnoughPct = finishPct, -- THE finish number for this job
+		bonusAskPct = bonusAtPct, -- overall % where the bonus is asked
+		bonusExtrasPct = CONFIG.BonusExtrasPct,
+		bonusPayMult = CONFIG.BonusPayMult,
+		zoneDonePct = CONFIG.ZoneDonePct,
+		tip1Pct = CONFIG.TipPct1, tip1Mult = CONFIG.TipMult1,
+		tip2Pct = CONFIG.TipPct2, tip2Mult = CONFIG.TipMult2,
+		contractSpotlessPct = CONFIG.ContractSpotlessPct,
+	}
+end
+
+-- Bonus request text with its numbers labelled against the
+-- clean-enough finish, so "80%" can never be read as the finish
+-- line. Numbers come from CONFIG, not the per-job template text.
+function CONFIG.bonusTextFor(job)
+	local base = (job and job.bonusText) or "Customer bonus available!"
+	return string.format("%s [Bonus = Extras zone %d%%+ for +%d%% pay. Clean-enough finish: %d%%.]",
+		base, CONFIG.BonusExtrasPct,
+		math.floor((CONFIG.BonusPayMult - 1) * 100 + 0.5),
+		(job and job.finishPct) or CONFIG.FinishMinPct)
+end
 
 -- Nozzles: radius (studs), damage mult, per-dirt-type effectiveness.
 -- Gear/geometry balance (QA duration sim, calibrated to Bobby's v3 play):
@@ -5536,7 +5588,7 @@ function CONFIG.achievementsFor(d)
 		{ id = "gear_collector", icon = "+", name = "Gear Collector", desc = "Own all 4 nozzle/foam unlocks", cur = owned, need = 4 },
 		{ id = "fund_5", icon = "%", name = "Crew Patron", desc = "Crew Fund level 5", cur = d.fundLevel or 0, need = 5 },
 		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
-		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and 1 or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
 	}
 	local out, earned = {}, 0
 	for _, a in ipairs(defs) do
@@ -5551,15 +5603,15 @@ function CONFIG.achievementsFor(d)
 			{ name = "Pressure tiers", icon = ">", cur = tiers.pressure or 0, need = #PRESSURE_PRICE },
 			{ name = "Tank tiers", icon = "U", cur = tiers.tank or 0, need = #TANK_PRICE },
 			{ name = "Hose tiers", icon = "S", cur = tiers.hose or 0, need = #HOSE_PRICE },
-			-- real rank ladder (careerFor thresholds), not the old
-			-- rankPoints/18 approximation that disagreed with CAREER
+			-- SAME ladder careerFor uses (CONFIG.RankPointsLadder):
+			-- collection cur == CAREER rankIndex, by construction
 			{ name = "Career ranks", icon = "^", cur = (function()
 				local pts, idx = d.rankPoints or 0, 1
-				for i, need in ipairs({ 0, 3, 8, 15, 25, 40, 75, 120 }) do
+				for i, need in ipairs(CONFIG.RankPointsLadder) do
 					if pts >= need then idx = i end
 				end
 				return idx
-			end)(), need = 8 },
+			end)(), need = #CONFIG.RankPointsLadder },
 		} }
 end
 
@@ -5580,13 +5632,25 @@ function CONFIG.achCheck(player, d)
 	for _, a in ipairs(list) do
 		if a.earned and not d._achSeen[a.id] then
 			d._achSeen[a.id] = true
-			table.insert(fresh, a.name)
+			table.insert(fresh, a)
 		end
 	end
 	if #fresh > 0 then
-		local msg = "Achievement earned: " .. table.concat(fresh, ", ", 1, math.min(#fresh, 3))
-			.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
-			.. " -- see TROPHIES."
+		-- Name the achievement AND its reward: achievements pay no
+		-- coins (display only), the reward is the TROPHIES entry +
+		-- the gold Trophy Hall lamp. Say so, or players wait for
+		-- coins that never come. Single earn also names the deed.
+		local names = {}
+		for i = 1, math.min(#fresh, 3) do names[i] = fresh[i].name end
+		local msg
+		if #fresh == 1 then
+			msg = string.format("Achievement earned: %s (%s) -- see TROPHIES; your Trophy Hall lamp for it is gold now.",
+				fresh[1].name, fresh[1].desc)
+		else
+			msg = "Achievements earned: " .. table.concat(names, ", ")
+				.. (#fresh > 3 and string.format(" (+%d more)", #fresh - 3) or "")
+				.. " -- see TROPHIES; your Trophy Hall lamps for them are gold now."
+		end
 		task.delay(3.5, function()
 			if playerData[player] == d then toast(player, msg) end
 		end)
@@ -8792,6 +8856,9 @@ local function jobZones(job, fromPos)
 			local near = nearest and nearest[zone] or nil
 			table.insert(zones, {
 				name = zone, pct = pct,
+				-- checklist rule, labelled: done = checked off at
+				-- ZoneDonePct, which is NOT the clean-enough finish
+				done = pct >= CONFIG.ZoneDonePct, donePct = CONFIG.ZoneDonePct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
 				-- always send the nearest remaining dirt, even in a
 				-- >=95% zone: hunting the last % for tip/100% still
@@ -8927,6 +8994,7 @@ local function buildSiteInstance(owner, template, slot)
 		estMinutes = template.estMinutes, template = template,
 		dirtTotal = template.dirtTotal, dirtLeft = template.dirtTotal,
 		zoneTotal = {}, zoneLeft = {}, dirt = {},
+		zoneDoneAnnounced = {}, -- zones already toasted as checked off
 		bonusAnnounced = false, owner = owner, slot = slot, folder = folder,
 		signWorldPos = { x = template.signPos[1] + offX, z = template.signPos[2] + offZ },
 		entryPos = Vector3.new(site.entry[1] + offX, 3.2, site.entry[2] + offZ),
@@ -9321,6 +9389,13 @@ local function defaultData()
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
 		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false,
 		workers = {}, -- DEEP5 real crew (persisted)
+		-- Achievement baseline: a FRESH player has earned nothing,
+		-- so start seeded-empty and the first earn toasts. loadData
+		-- resets this to nil for a real save so achCheck re-seeds
+		-- from the loaded fields instead of toasting old earns.
+		-- (No-store / session-locked loads keep the empty seed:
+		-- before this, their first earn was swallowed as baseline.)
+		_achSeen = {},
 	}
 end
 
@@ -9648,7 +9723,7 @@ local function contractFor(d)
 	local kind = day % 3
 	local defs = {
 		[0] = { text = "Crew contract: finish any QUICK job", reward = 150 },
-		[1] = { text = "Crew contract: finish a job at 95%+", reward = 200 },
+		[1] = { text = string.format("Crew contract: finish a job at %d%%+ clean (spotless)", CONFIG.ContractSpotlessPct), reward = 200 },
 		[2] = { text = "Crew contract: earn a customer BONUS", reward = 200 },
 	}
 	local c = defs[kind]
@@ -9666,15 +9741,25 @@ local RANKS = {
 	-- ~2-6h; Crew Fund sink + these ranks are the long goals)
 	{ jobs = 75, name = "Master Washer" }, { jobs = 120, name = "Pressure Legend" },
 }
+-- Rank thresholds come from CONFIG.RankPointsLadder (the same list
+-- the TROPHIES "Career ranks" collection reads): overwrite the
+-- literal jobs= values above so the two can never drift apart.
+do -- scoped: main chunk is at the 200-local cap
+	for i, r in ipairs(RANKS) do
+		if CONFIG.RankPointsLadder[i] then r.jobs = CONFIG.RankPointsLadder[i] end
+	end
+end
 local function careerFor(d)
 	-- WAVE3: rank points, not raw job count (quick=1, big=3) -- counting
 	-- jobs made Crew Chief a 40x5min quick-farm vs 40x35min of big work.
 	local pts = d.rankPoints or d.jobsDone or 0
-	local cur, nxt = RANKS[1], nil
+	local cur, nxt, curIdx = RANKS[1], nil, 1
 	for i, r in ipairs(RANKS) do
-		if pts >= r.jobs then cur, nxt = r, RANKS[i + 1] end
+		if pts >= r.jobs then cur, nxt, curIdx = r, RANKS[i + 1], i end
 	end
 	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
+		-- rankIndex/rankTotal == the collections "Career ranks" cur/need
+		rankIndex = curIdx, rankTotal = #RANKS,
 		jobsToNext = nxt and (nxt.jobs - pts) or 0,
 		totalEarned = d.totalEarned, bestPct = d.bestPct }
 end
@@ -9691,7 +9776,7 @@ CONFIG._sendStateFull = function(player)
 	if d.job then
 		local job = d.job
 		local pct = jobPct(job)
-		local tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
+		local tip = CONFIG.tipMultFor(pct)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 		local rootPart = player.Character
 			and player.Character:FindFirstChild("HumanoidRootPart")
@@ -9701,7 +9786,12 @@ CONFIG._sendStateFull = function(player)
 				* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
 			zones = jobZones(job, rootPart and rootPart.Position or nil),
-			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
+			estPayBreakdown = { tipMult = tip,
+				bonusMult = bonusDone and CONFIG.BonusPayMult or 1 },
+			bonus = { text = CONFIG.bonusTextFor(job), active = job.bonusAnnounced,
+				done = bonusDone, askPct = job.bonusAtPct,
+				extrasPct = CONFIG.BonusExtrasPct, payMult = CONFIG.BonusPayMult },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
 			pos = { x = job.signWorldPos.x, z = job.signWorldPos.z },
@@ -9713,6 +9803,7 @@ CONFIG._sendStateFull = function(player)
 			id = job.id, name = job.name, level = job.level, pay = job.pay,
 			estMinutes = job.estMinutes, sizeLabel = job.sizeLabel,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 			locked = d.level < job.level,
 			taken = false, -- private sites: another player never blocks you
 			cooldown = 0,  -- sites rebuild fresh; no shared-property cooldown
@@ -9789,6 +9880,7 @@ function sendState(player)
 				pay = job.pay, estMinutes = job.estMinutes,
 				sizeLabel = job.sizeLabel, tier = job.tier,
 				finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
+				thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
 					locked = (d.level or 1) < (job.level or 1),
 				taken = false, cooldown = 0,
 			})
@@ -9812,12 +9904,19 @@ local function addXP(player, amount)
 		or amount == math.huge or amount < 0 then return end
 	d.xp += amount
 	local guard = 0 -- WAVE3: corrupt xp must never spin this loop forever
+	local leveled = false
 	while d.xp >= xpForNext(d.level) and d.level < 99 and guard < 120 do
 		guard += 1
 		d.xp -= xpForNext(d.level)
 		d.level += 1
+		leveled = true
 		toast(player, "Level up! You are now level " .. d.level)
 	end
+	-- Level is an achievement input (Seasoned = level 10) and spray
+	-- XP is the only path that moves it outside finish/buy/crew-net,
+	-- which already achCheck. Only on an actual level-up: addXP
+	-- itself fires per dirt cell killed.
+	if leveled and CONFIG.achCheck then CONFIG.achCheck(player, d) end
 end
 
 ---------------------------------------------------------------- DATASTORE (session-locked, no-wipe on load failure)
@@ -9988,18 +10087,33 @@ local function loadData(player)
 	-- longer validates (surface-version bump / dirt layout change
 	-- after an update) used to vanish silently -- the player just
 	-- found their 60% house gone. Say so once, by name.
-	if not d.savedJob and type(saved.savedJob) == "table"
-		and type(saved.savedJob.cleaned) == "table" and #saved.savedJob.cleaned > 0 then
-		local gone = jobs[saved.savedJob.jobId]
+	-- Any discarded slot that held real progress gets the toast:
+	-- version bump, dirt-layout change, removed/disabled job, or a
+	-- corrupt cleaned list. An empty slot (no cleaned cells) is
+	-- not progress and stays silent. Only the saved job is ever
+	-- discarded here -- coins/level/gear/crew load as normal.
+	local rawSaved = saved.savedJob
+	local hadProgress = type(rawSaved) == "table"
+		and type(rawSaved.jobId) == "string"
+		and ((type(rawSaved.cleaned) == "table" and #rawSaved.cleaned > 0)
+			or (rawSaved.cleaned ~= nil and type(rawSaved.cleaned) ~= "table"))
+	if not d.savedJob and hadProgress then
+		local gone = jobs[rawSaved.jobId]
+		local lostNote = ""
+		if gone and type(rawSaved.cleaned) == "table" and gone.dirtTotal > 0 then
+			lostNote = string.format(" (about %.0f%% clean)",
+				math.min(100, #rawSaved.cleaned / gone.dirtTotal * 100))
+		end
 		task.delay(4, function()
 			if playerData[player] == d then
 				toast(player, string.format(
-					"Your saved progress on %s expired after a game update and could not be restored -- sorry! Coins, gear and crew are untouched; retake it fresh in TAKE A JOB.",
-					gone and gone.name or "a job"))
+					"Your saved progress on %s%s expired after a game update and could not be restored -- sorry! Coins, level, gear and crew are untouched; retake it fresh in TAKE A JOB.",
+					gone and gone.name or "a saved job", lostNote))
 			end
 		end)
 	end
 	d.workers = CONFIG.sanitizeWorkers(saved.workers)
+	d._achSeen = nil -- real save: re-seed baseline from loaded fields
 	CONFIG.achCheck(player, d) -- seed achievement baseline (no toast)
 	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
 	-- top up to the cheapest upgrade so minute 1 always has a buy.
@@ -10432,6 +10546,38 @@ function sendDirtInit(player, job)
 		entryX = job.entryPos.X, entryZ = job.entryPos.Z })
 end
 
+-- Zone checked-off moment (proof round 4): the checklist flips a
+-- zone to DONE at ZoneDonePct, but the server only ever toasted a
+-- worker finishing a zone at 100% -- the player's own 95% crossing
+-- was silent, and "done" read as the finish line. Spray paths pass
+-- touched = { zone -> pct before this tick's kills }; each zone
+-- toasts once per site instance, labelled checked-off vs fully
+-- clean, and never confused with the clean-enough finish %.
+function CONFIG.announceZoneCrossings(job, touched, actorName)
+	if not job or not touched then return end
+	job.zoneDoneAnnounced = job.zoneDoneAnnounced or {}
+	for zone, before in pairs(touched) do
+		if not job.zoneDoneAnnounced[zone] then
+			local after = zonePct(job, zone)
+			if after >= CONFIG.ZoneDonePct then
+				job.zoneDoneAnnounced[zone] = true
+				if before < CONFIG.ZoneDonePct then
+					local msg
+					if after >= 100 then
+						msg = actorName
+							and string.format("%s fully cleaned the %s zone (100%%)!", actorName, zone)
+							or string.format("Zone fully clean: %s (100%%)!", zone)
+					else
+						msg = string.format("Zone checked off: %s at %d%%+ (checklist done -- clean enough to finish is %d%% overall).",
+							zone, CONFIG.ZoneDonePct, job.finishPct)
+					end
+					for _, m in ipairs(CONFIG.coopMemberList(job)) do toast(m, msg) end
+				end
+			end
+		end
+	end
+end
+
 local function finishJob(player, auto)
 	local d = playerData[player]
 	if not d or not d.job then return end
@@ -10461,12 +10607,12 @@ local function finishJob(player, auto)
 			local zp = zonePct(job, zone)
 			if zp < worstPct then worstName, worstPct = zone, zp end
 		end
-		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.%s Follow the trail arrows to the nearest dirt.",
+		toast(player, string.format("Not clean enough yet: %.0f%% clean - clean enough to finish at %d%%.%s Follow the trail arrows to the nearest dirt.",
 			pct, job.finishPct,
 			worstName and string.format(" Dirtiest zone: %s at %.0f%%.", worstName, worstPct) or ""))
 		return
 	end
-	local tipMult = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
+	local tipMult = CONFIG.tipMultFor(pct)
 	local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 	local jobPay = math.floor(job.pay * pct / 100 * tipMult
 		* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5)
@@ -10498,7 +10644,7 @@ local function finishJob(player, auto)
 			local contractPay = 0
 			if not contract.done then
 				local met = (contract.kind == 0 and job.tier == "quick")
-					or (contract.kind == 1 and pct >= 95)
+					or (contract.kind == 1 and pct >= CONFIG.ContractSpotlessPct)
 					or (contract.kind == 2 and bonusDone)
 				if met then
 					contractPay = contract.reward
@@ -10546,9 +10692,12 @@ local function finishJob(player, auto)
 			saveData(m, false) -- bank pay + clear saved progress immediately
 			R.DirtClear:FireClient(m)
 			teleportPlayer(m, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-			local tipNote = tipMult > 1 and string.format(" (includes %d%% tip!)", math.floor((tipMult - 1) * 100)) or ""
+			local tipNote = tipMult > 1 and string.format(" (includes %d%% tip for %d%%+ clean!)",
+				math.floor((tipMult - 1) * 100 + 0.5),
+				pct >= CONFIG.TipPct2 and CONFIG.TipPct2 or CONFIG.TipPct1) or ""
 			if bonusDone then
-				tipNote ..= " Bonus earned: +15% pay!"
+				tipNote ..= string.format(" Extras bonus earned: +%d%% pay (Extras zone %d%%+)!",
+					math.floor((CONFIG.BonusPayMult - 1) * 100 + 0.5), CONFIG.BonusExtrasPct)
 			end
 			if #members > 1 then
 				tipNote ..= string.format(" Co-op split: your share of %d (%s).",
@@ -10946,6 +11095,14 @@ local function applySavedProgress(player, job)
 		end
 	end
 	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
+	-- zones already checked off in the saved progress must not
+	-- re-toast as newly done on the first spray after resume
+	job.zoneDoneAnnounced = job.zoneDoneAnnounced or {}
+	for zone in pairs(job.zoneTotal) do
+		if zonePct(job, zone) >= CONFIG.ZoneDonePct then
+			job.zoneDoneAnnounced[zone] = true
+		end
+	end
 	if CONFIG.coopEnabled() then CONFIG.coopCheckpoint(job) end -- snapshot = resumed state
 	d.saveBucket = math.floor(jobPct(job) / 5)
 	if job.dirtLeft <= 0 then
@@ -11100,7 +11257,8 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 	end)
 	if resumed then
-		toast(player, string.format("Resumed %s at %.0f%% - your private site is ready.", job.name, jobPct(job)))
+		toast(player, string.format("Resumed %s at %.0f%% (clean enough to finish at %d%%+) - your private site is ready.",
+			job.name, jobPct(job), job.finishPct))
 	else
 		if d.savedJob then
 			toast(player, string.format("Heads up: your saved progress on %s will be replaced once you start cleaning %s.",
@@ -11117,8 +11275,10 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		local longNote = (job.tier == "big" and d.jobsDone == 0)
 			and string.format(" Heads up: this is the LONG whole-property job (~%g min; QUICK jobs are ~5 min). Progress saves -- RETURN TO HUB any time and resume later.", job.estMinutes)
 			or ""
-		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!",
-			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct)
+		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - clean enough to finish at %d%%+ (zones check off at %d%%; tip +%d%% at %d%%+, +%d%% at %d%%+)!",
+			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct,
+			CONFIG.ZoneDonePct, math.floor((CONFIG.TipMult1 - 1) * 100 + 0.5), CONFIG.TipPct1,
+			math.floor((CONFIG.TipMult2 - 1) * 100 + 0.5), CONFIG.TipPct2)
 			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt."
 			.. longNote)
 	end
@@ -11334,7 +11494,17 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 			local okRay, result = pcall(function()
 				local params = RaycastParams.new()
 				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { char }
+				-- exclude EVERY character: a co-op partner (or anyone
+				-- standing on the site) between you and the dirt used
+				-- to read as a wall and block the spray. NPC/worker
+				-- parts are already CanQuery=false.
+				local exclude = { char }
+				for _, other in ipairs(Players:GetPlayers()) do
+					if other.Character and other.Character ~= char then
+						table.insert(exclude, other.Character)
+					end
+				end
+				params.FilterDescendantsInstances = exclude
 				return Workspace:Raycast(origin, delta, params)
 			end)
 			if okRay and result and result.Distance < dist - 3 then
@@ -11365,6 +11535,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		local radius2 = nozzle.radius * nozzle.radius
 		local baseDmg = CONFIG.SprayTickDamage * PRESSURE_MULT[d.tiers.pressure] * nozzle.dmg
 		local killedAny, zoneCompleted = false, false
+		local touchedZones = {} -- zone -> pct before this tick (zone toast)
 		-- candidates from spatial buckets overlapped by the stream radius
 		local candidates = job.dirt
 		if job.dirtGrid then
@@ -11397,6 +11568,9 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 						patch.hp -= dmg
 						if patch.hp <= 0 then
 							patch.hp = 0
+							if touchedZones[patch.zone] == nil then
+								touchedZones[patch.zone] = zonePct(job, patch.zone)
+							end
 							job.dirtLeft -= 1
 							job.zoneLeft[patch.zone] = (job.zoneLeft[patch.zone] or 1) - 1
 							if job.zoneLeft[patch.zone] <= 0 then zoneCompleted = true end
@@ -11420,10 +11594,11 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 			R.DirtStroke:FireClient(player, hitPos, foamMode and "foam" or d.nozzle,
 				nozzle.radius, PRESSURE_MULT[d.tiers.pressure])
 		end
+		if killedAny then CONFIG.announceZoneCrossings(job, touchedZones, nil) end
 		if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
 			job.bonusAnnounced = true
 			for _, m in ipairs(CONFIG.coopMemberList(job)) do
-				toast(m, job.bonusText)
+				toast(m, CONFIG.bonusTextFor(job))
 				sendState(m)
 			end
 		end
@@ -12830,7 +13005,7 @@ do
 				local zp = zonePcts[cell.zone] or 0
 				local score
 				if entry.role == "Finisher" then
-					score = zp >= 95 and 400 or (95 - zp) * 2.2
+					score = zp >= CONFIG.ZoneDonePct and 400 or (CONFIG.ZoneDonePct - zp) * 2.2
 				elseif entry.role == "Nozzle Pro" then
 					score = ((cell.dtype == "oil" or cell.dtype == "rust") and 0 or 60)
 						+ zp * 0.35
@@ -12889,6 +13064,7 @@ do
 			end
 		end
 		local killed, zoneDone = 0, nil
+		local touchedZones = {} -- zone -> pct before this tick (zone toast)
 		for _, patch in ipairs(candidates) do
 			if patch.hp > 0 then
 				local delta = patch.pos - aim
@@ -12906,6 +13082,9 @@ do
 						patch.hp -= dmg
 						if patch.hp <= 0 then
 							patch.hp = 0
+							if touchedZones[patch.zone] == nil then
+								touchedZones[patch.zone] = zonePct(job, patch.zone)
+							end
 							job.dirtLeft -= 1
 							job.zoneLeft[patch.zone] =
 								(job.zoneLeft[patch.zone] or 1) - 1
@@ -12928,14 +13107,13 @@ do
 		end
 		if killed > 0 then
 			d._crewCells = (d._crewCells or 0) + killed
-			if zoneDone then
-				toast(player, string.format("%s finished the %s zone!",
-					CW.shortName(entry.def), zoneDone))
-			end
+			-- same labelled zone moment as the player's own spray
+			-- (checked off at ZoneDonePct, fully clean at 100%)
+			CONFIG.announceZoneCrossings(job, touchedZones, CW.shortName(entry.def))
 			if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
 				job.bonusAnnounced = true
 				for _, m in ipairs(CONFIG.coopMemberList(job)) do
-					toast(m, job.bonusText)
+					toast(m, CONFIG.bonusTextFor(job))
 					sendState(m)
 				end
 			end
@@ -13617,6 +13795,146 @@ do
 	P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
 		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
 end
+
+-- PW proof round 4 modeled detail: filter / backwash skid on the
+-- open NE lawn (68,-58), mirroring the rinse cistern SW. Clear of
+-- the street (z -14..14), shop (0,-30), parked-truck pad
+-- (34,-22), foam skid (-27,-24), pole (50,-21) and bush (90,-60):
+-- pad spans x 60..76, z -64..-52, no corridor crosses it. Twin
+-- sand-filter tanks with domed tops, multiport valve heads +
+-- handle wheels, pressure gauges, pipe manifold with elbows,
+-- sight glass with liquid level, backwash hose to a drain grate,
+-- spare filter cartridges. No sign/board (tabs own the info);
+-- collide on pad/tanks only, decor query=false. Hero hook: a
+-- textured Hero_FilterSkid in ServerStorage/MuseModels replaces
+-- the part-built unit; absent/blank -> part-built stays.
+function CONFIG.buildFilterSkid() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "FilterSkid")
+	local cx, cz = 68, -58
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "FilterPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.2, 16, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "FilterPadStripe", query = false })
+	-- gravel bed strip behind the tanks
+	box(m, cx, 0.42, cz - 4.4, 14, 0.5, 2.6, Color3.fromRGB(150, 140, 126),
+		Enum.Material.Ground, 0, { name = "FilterGravel", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_FilterSkid")
+	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(12))) then
+		-- twin filter tanks: body, dome, base ring, bands, label band
+		for _, tx in ipairs({ -3.6, 1.2 }) do
+			P(m, Vector3.new(4.4, 6.8, 4.4), CFrame.new(cx + tx, 3.9, cz - 1.4),
+				teal, Enum.Material.Metal,
+				{ name = "FilterTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+			P(m, Vector3.new(4.4, 1.9, 4.4), CFrame.new(cx + tx, 7.5, cz - 1.4),
+				navy, Enum.Material.Metal,
+				{ name = "FilterTankDome", shape = Enum.PartType.Ball, query = false })
+			P(m, Vector3.new(4.9, 0.7, 4.9), CFrame.new(cx + tx, 0.85, cz - 1.4),
+				navy, Enum.Material.Metal,
+				{ name = "FilterTankBase", shape = Enum.PartType.Cylinder, collide = true })
+			for _, by in ipairs({ 2.2, 5.6 }) do
+				P(m, Vector3.new(4.62, 0.34, 4.62), CFrame.new(cx + tx, by, cz - 1.4),
+					orange, Enum.Material.Metal,
+					{ name = "FilterTankBand", shape = Enum.PartType.Cylinder, query = false })
+			end
+			box(m, cx + tx, 4.1, cz + 0.86, 2.2, 1.1, 0.1, Color3.fromRGB(248, 250, 252),
+				Enum.Material.SmoothPlastic, 0, { name = "FilterLabelBand", query = false })
+			-- multiport valve head + handle wheel on the dome
+			P(m, Vector3.new(1.7, 1.1, 1.7), CFrame.new(cx + tx, 8.55, cz - 1.4),
+				Color3.fromRGB(34, 36, 42), Enum.Material.SmoothPlastic,
+				{ name = "FilterValveHead", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.32, 2.3, 2.3), CFrame.new(cx + tx, 9.35, cz - 1.4)
+				* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
+				Enum.Material.Metal, { name = "FilterValveWheel", shape = Enum.PartType.Cylinder, query = false })
+			for i = 0, 2 do
+				box(m, cx + tx, 9.35, cz - 1.4, 0.16, 2.15, 0.28, Color3.fromRGB(160, 40, 36),
+					Enum.Material.Metal, i * 60, { name = "FilterValveSpoke", query = false })
+			end
+			-- pressure gauge on the front of each tank
+			P(m, Vector3.new(1.15, 1.15, 0.34), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
+				* CFrame.Angles(math.rad(90), 0, 0), navy, Enum.Material.Metal,
+				{ name = "FilterGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.92, 0.92, 0.38), CFrame.new(cx + tx + 1.35, 6.3, cz + 0.55)
+				* CFrame.Angles(math.rad(90), 0, 0), Color3.fromRGB(248, 250, 252),
+				Enum.Material.SmoothPlastic,
+				{ name = "FilterGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+			box(m, cx + tx + 1.35, 6.48, cz + 0.78, 0.1, 0.55, 0.08, Color3.fromRGB(220, 60, 50),
+				Enum.Material.SmoothPlastic, -30, { name = "FilterGaugeNeedle", query = false })
+		end
+		-- pipe manifold linking the tanks, with elbow joints + drops
+		P(m, Vector3.new(0.55, 6.4, 0.55), CFrame.new(cx - 1.2, 7.9, cz - 3.6)
+			* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+			{ name = "FilterManifold", shape = Enum.PartType.Cylinder, query = false })
+		for _, tx in ipairs({ -3.6, 1.2 }) do
+			P(m, Vector3.new(0.55, 0.55, 2.4), CFrame.new(cx + tx, 7.9, cz - 2.6)
+				* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
+				{ name = "FilterManifoldDrop", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.85, 0.85, 0.85), CFrame.new(cx + tx, 7.9, cz - 3.6),
+				navy, Enum.Material.Metal,
+				{ name = "FilterElbow", shape = Enum.PartType.Ball, query = false })
+		end
+		-- sight glass with liquid level + tick marks, front right
+		P(m, Vector3.new(0.4, 4.6, 0.4), CFrame.new(cx + 4.6, 3.4, cz + 0.6),
+			Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
+			{ name = "FilterSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		P(m, Vector3.new(0.3, 2.9, 0.3), CFrame.new(cx + 4.6, 2.6, cz + 0.6),
+			Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
+			{ name = "FilterSightLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+		for i = 0, 4 do
+			box(m, cx + 4.6, 1.6 + i * 0.95, cz + 1.02, 0.55, 0.14, 0.1, navy,
+				Enum.Material.SmoothPlastic, 0, { name = "FilterSightTick", query = false })
+		end
+		for _, fy in ipairs({ 1.05, 5.75 }) do
+			P(m, Vector3.new(0.75, 0.5, 0.75), CFrame.new(cx + 4.6, fy, cz + 0.6),
+				orange, Enum.Material.Metal,
+				{ name = "FilterSightFitting", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- backwash hose: segmented sag from the manifold to the drain
+		for i = 0, 4 do
+			local t = i / 4
+			P(m, Vector3.new(0.38, 0.38, 2.0),
+				CFrame.new(cx + 2.6 + t * 3.4, 6.4 - t * 5.2, cz - 3.4 + t * 5.6)
+					* CFrame.Angles(math.rad(52), math.rad(-30), 0),
+				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+				{ name = "FilterBackwashHose", shape = Enum.PartType.Cylinder, query = false })
+		end
+		box(m, cx + 6.2, 0.42, cz + 2.6, 2.6, 0.16, 2.6, C.black,
+			Enum.Material.Metal, 0, { name = "FilterDrain", query = false })
+		for i = 0, 3 do
+			box(m, cx + 5.45 + i * 0.5, 0.52, cz + 2.6, 0.18, 0.08, 2.3, C.metal,
+				Enum.Material.Metal, 0, { name = "FilterDrainBar", query = false })
+		end
+		-- spare filter cartridges leaning on the left tank: ribbed cores
+		for i = 0, 2 do
+			local px = cx - 6.3 + i * 1.15
+			P(m, Vector3.new(0.95, 4.6, 0.95),
+				CFrame.new(px, 2.55, cz + 1.6) * CFrame.Angles(math.rad(14), 0, 0),
+				Color3.fromRGB(240, 244, 248), Enum.Material.Fabric,
+				{ name = "FilterCartridge", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			for r = 0, 4 do
+				P(m, Vector3.new(1.05, 0.22, 1.05),
+					CFrame.new(px, 1.15 + r * 0.85, cz + 1.6 - (r - 2) * 0.21)
+						* CFrame.Angles(math.rad(14), 0, 0),
+					Color3.fromRGB(190, 205, 220), Enum.Material.Fabric,
+					{ name = "FilterCartridgeRib", shape = Enum.PartType.Cylinder, query = false })
+			end
+			P(m, Vector3.new(1.0, 0.4, 1.0),
+				CFrame.new(px, 4.85, cz + 1.05) * CFrame.Angles(math.rad(14), 0, 0),
+				teal, Enum.Material.Plastic,
+				{ name = "FilterCartridgeCap", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- sample tap + bucket at the front corner
+		P(m, Vector3.new(0.34, 1.3, 0.34), CFrame.new(cx + 4.6, 1.35, cz + 2.1)
+			* CFrame.Angles(math.rad(90), 0, 0), C.metal, Enum.Material.Metal,
+			{ name = "FilterSampleTap", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.6, 1.25, cz + 3.3),
+			orange, Enum.Material.Plastic,
+			{ name = "FilterBucket", mesh = "cone", collide = true, shadow = true })
+	end
+end
+CONFIG.buildFilterSkid()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

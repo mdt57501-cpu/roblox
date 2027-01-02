@@ -1,4 +1,158 @@
-0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+height = 5.7 * sc }
+		local m = model(world, "NPC_" .. name)
+		clone.Name = "Character_" .. opts.character
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = true
+			local relPos = yaw:VectorToWorldSpace(Vector3.new(
+				(p.Position.X - center.X) * factor,
+				(p.Position.Y - lo.Y) * factor,
+				(p.Position.Z - center.Z) * factor))
+			p.Size = p.Size * factor
+			local relCF = CFrame.new(relPos) * yaw * (p.CFrame - p.Position)
+			p.CFrame = relCF
+			local seg = CONFIG.heroSegOf(p)
+			table.insert(hero.parts, { part = p, rel = relCF, seg = seg })
+			-- joint pivot: top-centre of the segment (shoulder/hip/
+			-- wrist/ankle); neck = bottom-centre of head
+			local topY = relPos.Y + p.Size.Y / 2
+			local botY = relPos.Y - p.Size.Y / 2
+			if seg == "head" then
+				hero.pivots.head = Vector3.new(relPos.X, botY, relPos.Z)
+			elseif seg ~= "torso" and seg ~= "extra" then
+				local cur = hero.pivots[seg]
+				if not cur or topY > cur.Y then
+					hero.pivots[seg] = Vector3.new(relPos.X, topY, relPos.Z)
+				end
+			end
+		end
+		clone.Parent = m
+		partCount += #parts -- PW-SERVER: hero clones were uncounted; crew destroyEntry subtracts them, drifting partCount down
+		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
+			parts = {}, opts = opts, hero = hero }
+		-- speech bubble on the head segment (or tallest part if the
+		-- generation came back as one rigid mesh)
+		local headPart, headY = nil, -1
+		for _, e in ipairs(hero.parts) do
+			if e.seg == "head" then headPart = e.part break end
+			if e.rel.Position.Y > headY then headY, headPart = e.rel.Position.Y, e.part end
+		end
+		person.parts.head = headPart
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 1.9 * sc, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 34
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = headPart
+		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+		table.insert(npcs, person)
+		return person
+	end)
+	if ok and npc then return npc end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
+-- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron, glasses, hatColor,
+-- character (MuseModels Char_* name; cloned + limb-posed when present, block fallback)
+local function makePerson(name, opts)
+	-- hero clone only when textured/vivid (heroVerdict in
+	-- cloneHeroModel); blank/gray generations fall through to the
+	-- detailed part-built person below -- never a gray placeholder
+	local heroNpc = CONFIG.makeHeroPerson(name, opts)
+	if heroNpc then return heroNpc end
+	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
+	opts.shirt = opts.shirt or Color3.fromRGB(0, 168, 168)
+	opts.pants = opts.pants or Color3.fromRGB(52, 84, 140)
+	opts.hairColor = opts.hairColor or Color3.fromRGB(60, 40, 24)
+	opts.hairStyle = opts.hairStyle or "short"
+	opts.shoes = opts.shoes or Color3.fromRGB(255, 122, 26)
+	local s = opts.scale or 1
+	local m = model(world, "NPC_" .. name)
+	local npc = { model = m, scale = s, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
+	local P_ = npc.parts
+	-- legs: hip pivot at y=2.3s, shoe at bottom
+	for _, side in ipairs({ "L", "R" }) do
+		local sx = side == "L" and -0.42 or 0.42
+		P_["leg" .. side] = npcPart(m, Vector3.new(0.72 * s, 2.1 * s, 0.8 * s), opts.pants, Enum.Material.Fabric)
+		P_["shoe" .. side] = npcPart(m, Vector3.new(0.75 * s, 0.4 * s, 1.25 * s), opts.shoes or C.white, Enum.Material.SmoothPlastic)
+		npc["hip" .. side] = Vector3.new(sx * s, 2.3 * s, 0)
+	end
+	-- torso with shirt stripe + collar (+ apron for the shopkeeper)
+	P_.torso = npcPart(m, Vector3.new(1.9 * s, 2.1 * s, 1.0 * s), opts.shirt, Enum.Material.Fabric)
+	P_.stripe = npcPart(m, Vector3.new(1.94 * s, 0.45 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	P_.collar = npcPart(m, Vector3.new(1.0 * s, 0.3 * s, 1.04 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	if opts.apron then
+		P_.apron = npcPart(m, Vector3.new(1.5 * s, 1.9 * s, 0.14 * s), Color3.fromRGB(240, 240, 235), Enum.Material.Fabric)
+		P_.apronStrap = npcPart(m, Vector3.new(1.5 * s, 0.28 * s, 0.16 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric)
+	end
+	-- v9 clothing layers: open jacket panels over the shirt, belt with
+	-- buckle, chest pocket, shoe soles + toe caps, ears, watch
+	local jacketC = opts.jacket or Color3.new(opts.shirt.R * 0.62, opts.shirt.G * 0.62, opts.shirt.B * 0.68)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["jacket" .. side] = npcPart(m, Vector3.new(0.62 * s, 2.05 * s, 1.08 * s), jacketC, Enum.Material.Fabric)
+		P_["sole" .. side] = npcPart(m, Vector3.new(0.82 * s, 0.22 * s, 1.34 * s), Color3.fromRGB(40, 38, 42), Enum.Material.Rubber)
+		P_["ear" .. side] = npcPart(m, Vector3.new(0.18 * s, 0.42 * s, 0.34 * s), opts.skin, Enum.Material.SmoothPlastic)
+	end
+	P_.belt = npcPart(m, Vector3.new(1.96 * s, 0.34 * s, 1.06 * s), Color3.fromRGB(66, 48, 34), Enum.Material.Fabric)
+	P_.buckle = npcPart(m, Vector3.new(0.5 * s, 0.3 * s, 0.1 * s), Color3.fromRGB(212, 178, 92), Enum.Material.Metal)
+	P_.pocket = npcPart(m, Vector3.new(0.55 * s, 0.6 * s, 0.1 * s), opts.stripe or C.white, Enum.Material.Fabric)
+	P_.watch = npcPart(m, Vector3.new(0.62 * s, 0.34 * s, 0.68 * s), Color3.fromRGB(40, 42, 48), Enum.Material.Metal)
+	-- round 3 clothing variety: hi-vis vest, scarf, shorts (skin lower legs)
+	if opts.vest then
+		P_.vest = npcPart(m, Vector3.new(2.0 * s, 1.5 * s, 1.12 * s), opts.vest, Enum.Material.Fabric)
+		P_.vestStripe = npcPart(m, Vector3.new(2.04 * s, 0.3 * s, 1.16 * s),
+			Color3.fromRGB(225, 232, 238), Enum.Material.SmoothPlastic)
+	end
+	if opts.scarf then
+		P_.scarf = npcPart(m, Vector3.new(1.35 * s, 0.42 * s, 1.3 * s), opts.scarf, Enum.Material.Fabric)
+		P_.scarfTail = npcPart(m, Vector3.new(0.5 * s, 1.15 * s, 0.16 * s), opts.scarf, Enum.Material.Fabric)
+	end
+	if opts.shorts then
+		for _, side in ipairs({ "L", "R" }) do
+			P_["shin" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.skin, Enum.Material.SmoothPlastic)
+		end
+	end
+	P_.cheekL = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
+	P_.cheekR = npcPart(m, Vector3.new(0.3 * s, 0.18 * s, 0.06 * s), Color3.fromRGB(232, 150, 140), Enum.Material.SmoothPlastic)
+	-- arms: shoulder pivot y=4.15s; sleeve (upper) + skin forearm + hand, one part each segment
+	for _, side in ipairs({ "L", "R" }) do
+		P_["arm" .. side] = npcPart(m, Vector3.new(0.62 * s, 1.15 * s, 0.68 * s), opts.shirt, Enum.Material.Fabric)
+		P_["fore" .. side] = npcPart(m, Vector3.new(0.55 * s, 1.05 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic)
+		P_["hand" .. side] = npcPart(m, Vector3.new(0.55 * s, 0.55 * s, 0.6 * s), opts.skin, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		npc["shoulder" .. side] = Vector3.new((side == "L" and -1.28 or 1.28) * s, 4.15 * s, 0)
+	end
+	-- head + face
+	P_.head = npcPart(m, Vector3.new(1.15 * s, 1.25 * s, 1.1 * s), opts.skin, Enum.Material.SmoothPlastic)
+	P_.nose = npcPart(m, Vector3.new(0.22 * s, 0.3 * s, 0.22 * s), opts.skin, Enum.Material.SmoothPlastic)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["eye" .. side] = npcPart(m, Vector3.new(0.16 * s, 0.22 * s, 0.08 * s), C.black, Enum.Material.SmoothPlastic)
+		P_["brow" .. side] = npcPart(m, Vector3.new(0.3 * s, 0.09 * s, 0.08 * s), opts.hairColor, Enum.Material.SmoothPlastic)
+	end
+	P_.mouth = npcPart(m, Vector3.new(0.42 * s, 0.1 * s, 0.08 * s), Color3.fromRGB(150, 80, 80), Enum.Material.SmoothPlastic)
+	if opts.glasses then
+		P_.glasses = npcPart(m, Vector3.new(1.15 * s, 0.42 * s, 0.1 * s), C.black, Enum.Material.SmoothPlastic)
+		P_.glasses.Transparency = 0.55
+	end
+	-- hair styles
+	local hc = opts.hairColor
+	if opts.hairStyle == "short" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.75 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	elseif opts.hairStyle == "bun" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.8 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 	elseif opts.hairStyle == "long" then
 		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.8 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 		P_.hairExtra = npcPart(m, Vector3.new(1.24 * s, 2.2 * s, 0.4 * s), hc, Enum.Material.SmoothPlastic)
@@ -929,7 +1083,7 @@ do
 				local zp = zonePcts[cell.zone] or 0
 				local score
 				if entry.role == "Finisher" then
-					score = zp >= 95 and 400 or (95 - zp) * 2.2
+					score = zp >= CONFIG.ZoneDonePct and 400 or (CONFIG.ZoneDonePct - zp) * 2.2
 				elseif entry.role == "Nozzle Pro" then
 					score = ((cell.dtype == "oil" or cell.dtype == "rust") and 0 or 60)
 						+ zp * 0.35
@@ -988,6 +1142,7 @@ do
 			end
 		end
 		local killed, zoneDone = 0, nil
+		local touchedZones = {} -- zone -> pct before this tick (zone toast)
 		for _, patch in ipairs(candidates) do
 			if patch.hp > 0 then
 				local delta = patch.pos - aim
@@ -1005,6 +1160,9 @@ do
 						patch.hp -= dmg
 						if patch.hp <= 0 then
 							patch.hp = 0
+							if touchedZones[patch.zone] == nil then
+								touchedZones[patch.zone] = zonePct(job, patch.zone)
+							end
 							job.dirtLeft -= 1
 							job.zoneLeft[patch.zone] =
 								(job.zoneLeft[patch.zone] or 1) - 1
@@ -1027,14 +1185,13 @@ do
 		end
 		if killed > 0 then
 			d._crewCells = (d._crewCells or 0) + killed
-			if zoneDone then
-				toast(player, string.format("%s finished the %s zone!",
-					CW.shortName(entry.def), zoneDone))
-			end
+			-- same labelled zone moment as the player's own spray
+			-- (checked off at ZoneDonePct, fully clean at 100%)
+			CONFIG.announceZoneCrossings(job, touchedZones, CW.shortName(entry.def))
 			if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
 				job.bonusAnnounced = true
 				for _, m in ipairs(CONFIG.coopMemberList(job)) do
-					toast(m, job.bonusText)
+					toast(m, CONFIG.bonusTextFor(job))
 					sendState(m)
 				end
 			end
@@ -1564,153 +1721,4 @@ function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
 			LP(m, base, 3.9, 5.35, wz - 0.68, 0.42, 0.7, 0.42, orange, Enum.Material.Metal, 18, 0, 0,
 				{ name = "TrailerWandTip", shape = Enum.PartType.Cylinder, query = false })
 		end
-		-- detergent drums + bucket at the rear corner
-		for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
-			LP(m, base, -6.1, 2.95, -2.2 + (i - 1) * 2.3, 1.9, 2.4, 1.9, dc,
-				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			LP(m, base, -6.1, 3.75, -2.2 + (i - 1) * 2.3, 2.0, 0.32, 2.0, navy,
-				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrumBand", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- hitch A-frame, coupler, jack stand + wheel, safety chains
-		for _, sz in ipairs({ -1.5, 1.5 }) do
-			LP(m, base, 8.3, 1.25, sz * 0.55, 3.6, 0.38, 0.38, navy, Enum.Material.Metal, 0, sz * 14, 0,
-				{ name = "TrailerHitchBar", query = false })
-		end
-		LP(m, base, 10.1, 1.35, 0, 1.1, 0.6, 0.8, C.metal, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerCoupler", query = false })
-		LP(m, base, 8.9, 1.15, 0.9, 0.34, 2.3, 0.34, C.metal, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerJack", shape = Enum.PartType.Cylinder, query = false })
-		LP(m, base, 8.9, 0.45, 0.9, 0.9, 0.9, 0.4, Color3.fromRGB(34, 36, 42),
-			Enum.Material.Rubber, 90, 0, 0, { name = "TrailerJackWheel", shape = Enum.PartType.Cylinder, query = false })
-		-- tail lights + reflectors (solid glossy, no see-through)
-		for _, sz in ipairs({ -2.7, 2.7 }) do
-			LP(m, base, -6.85, 1.7, sz, 0.3, 0.65, 1.0, Color3.fromRGB(220, 50, 45),
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTailLight", query = false, refl = 0.4 })
-		end
-	end
-end
-CONFIG.buildWashTrailer()
-
--- PW proof round 3 modeled detail: rinse-water cistern on the
--- open west lawn (-72,56), clear of the spawn->shop path (x=0),
--- trophy hall (-44,30), hose-reel cart (-42,38), plaza kids and
--- porch. Timber stand + banded tank with liquid level + sight
--- tube, valve wheel, hose run down to a rinse trough, ladder,
--- detergent barrels. No sign/board (SHOP/WORKERS tabs own the
--- info); collide on pad/legs/tank/trough only, decor query=false.
-do
-	local m = model(worldRoot, "RinseCistern")
-	local cx, cz = -72, 56
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 15, 0.32, 12, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "CisternPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 5.2, 15, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "CisternPadStripe", query = false })
-	-- timber stand: legs, cross braces, deck planks
-	for _, sx in ipairs({ -3.4, 3.4 }) do
-		for _, sz in ipairs({ -3.4, 3.4 }) do
-			box(m, cx + sx, 3.4, cz + sz, 0.85, 6.8, 0.85, C.woodDark,
-				Enum.Material.Wood, 0, { name = "CisternLeg", collide = true, shadow = true, tex = "wood" })
-		end
-		box(m, cx + sx, 3.2, cz, 0.4, 7.6, 0.4, C.wood,
-			Enum.Material.Wood, 0, { name = "CisternBrace", query = false })
-		-- rotate braces in the YZ plane via P directly
-		P(m, Vector3.new(0.4, 8.6, 0.4),
-			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(42), 0, 0),
-			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
-		P(m, Vector3.new(0.4, 8.6, 0.4),
-			CFrame.new(cx + sx, 3.2, cz) * CFrame.Angles(math.rad(-42), 0, 0),
-			C.wood, Enum.Material.Wood, { name = "CisternBraceDiag", query = false })
-	end
-	for i = -3, 3 do
-		box(m, cx + i * 1.35, 6.95, cz, 1.2, 0.35, 8.6, C.wood,
-			Enum.Material.WoodPlanks, 0, { name = "CisternDeckPlank", collide = true, tex = "wood", texFaces = "Top" })
-	end
-	-- tank: shell, liquid level, steel bands, rivet ring, roof, cap
-	P(m, Vector3.new(6.4, 7.6, 7.6), CFrame.new(cx, 10.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(205, 232, 242), Enum.Material.Glass,
-		{ name = "CisternTankShell", shape = Enum.PartType.Cylinder, collide = true, shadow = true, transp = 0.38 })
-	P(m, Vector3.new(5.0, 7.15, 7.15), CFrame.new(cx, 9.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
-		{ name = "CisternLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-	for _, by in ipairs({ 7.6, 10.3, 13.0 }) do
-		P(m, Vector3.new(0.55, 7.85, 7.85), CFrame.new(cx, by, cz) * CFrame.Angles(0, 0, math.rad(90)),
-			navy, Enum.Material.Metal, { name = "CisternBand", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
-	end
-	for i = 0, 11 do -- rivets around the middle band
-		local a = i / 12 * math.pi * 2
-		P(m, Vector3.new(0.34, 0.34, 0.34),
-			CFrame.new(cx + math.cos(a) * 3.95, 10.3, cz + math.sin(a) * 3.95),
-			C.metal, Enum.Material.Metal, { name = "CisternRivet", shape = Enum.PartType.Ball, query = false })
-	end
-	P(m, Vector3.new(2.6, 8.6, 8.6), CFrame.new(cx, 14.6, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		orange, Enum.Material.Metal, { name = "CisternRoof", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
-	P(m, Vector3.new(1.1, 1.5, 1.5), CFrame.new(cx, 16.2, cz) * CFrame.Angles(0, 0, math.rad(90)),
-		navy, Enum.Material.Metal, { name = "CisternVent", shape = Enum.PartType.Cylinder, query = false })
-	-- sight tube with float ball + tick marks on the path side
-	P(m, Vector3.new(0.34, 5.6, 0.34), CFrame.new(cx + 4.15, 10.1, cz + 1.8),
-		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
-		{ name = "CisternSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-	P(m, Vector3.new(0.55, 0.55, 0.55), CFrame.new(cx + 4.15, 11.4, cz + 1.8),
-		Color3.fromRGB(220, 60, 50), Enum.Material.SmoothPlastic,
-		{ name = "CisternSightFloat", shape = Enum.PartType.Ball, query = false })
-	for i = 0, 4 do
-		box(m, cx + 4.15, 7.9 + i * 1.1, cz + 2.25, 0.12, 0.16, 0.55, navy,
-			Enum.Material.SmoothPlastic, 0, { name = "CisternSightTick", query = false })
-	end
-	-- outlet pipe + valve wheel (disc + spokes) feeding the trough
-	P(m, Vector3.new(0.55, 0.55, 3.4), CFrame.new(cx + 2.2, 6.4, cz + 4.6),
-		C.metal, Enum.Material.Metal, { name = "CisternOutlet", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.35, 2.0, 2.0), CFrame.new(cx + 2.2, 7.6, cz + 5.4) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
-		{ name = "CisternValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	for i = 0, 2 do
-		box(m, cx + 2.2, 7.6, cz + 5.4, 0.18, 1.9, 0.3, Color3.fromRGB(160, 40, 36),
-			Enum.Material.Metal, i * 60, { name = "CisternValveSpoke", query = false })
-	end
-	-- hose run tank -> trough (segmented sag)
-	for i = 0, 4 do
-		local t = i / 4
-		P(m, Vector3.new(0.38, 0.38, 1.9),
-			CFrame.new(cx + 2.2 + t * 2.6, 6.2 - t * 4.4, cz + 5.6 + t * 1.2)
-				* CFrame.Angles(math.rad(58), math.rad(-18), 0),
-			Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
-			{ name = "CisternHose", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- rinse trough: walls, water, foam blobs, drain grate
-	box(m, cx + 5.6, 0.85, cz + 6.4, 6.4, 1.7, 3.2, navy,
-		Enum.Material.Metal, 0, { name = "CisternTrough", collide = true, shadow = true, tex = "metal" })
-	box(m, cx + 5.6, 1.62, cz + 6.4, 5.9, 0.22, 2.7, Color3.fromRGB(120, 205, 240),
-		Enum.Material.Glass, 0, { name = "CisternTroughWater", query = false, transp = 0.3 })
-	for i = 0, 4 do
-		P(m, Vector3.new(0.85, 0.6, 0.85),
-			CFrame.new(cx + 3.6 + i * 1.05, 1.85, cz + 6.1 + (i % 2) * 0.7),
-			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-			{ name = "CisternTroughFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
-	end
-	for i = 0, 3 do
-		box(m, cx + 5.6, 0.4, cz + 8.35, 2.2, 0.12, 0.28, C.black,
-			Enum.Material.Metal, 0, { name = "CisternDrain", query = false })
-		box(m, cx + 4.9 + i * 0.45, 0.46, cz + 8.35, 0.2, 0.1, 0.5, C.metal,
-			Enum.Material.Metal, 0, { name = "CisternDrainBar", query = false })
-	end
-	-- ladder up the south face: rails + rungs
-	for _, sx in ipairs({ -0.85, 0.85 }) do
-		box(m, cx - 2.6 + sx, 3.9, cz + 4.35, 0.32, 7.8, 0.32, teal,
-			Enum.Material.Metal, 0, { name = "CisternLadderRail", query = false })
-	end
-	for i = 0, 6 do
-		P(m, Vector3.new(1.7, 0.26, 0.26), CFrame.new(cx - 2.6, 0.9 + i * 1.05, cz + 4.35)
-			* CFrame.Angles(0, 0, math.rad(90)),
-			C.metal, Enum.Material.Metal, { name = "CisternLadderRung", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- detergent barrels + bucket at the stand foot
-	for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
-		P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 5.6, 1.9, cz - 2.4 + (i - 1) * 2.7),
-			dc, Enum.Material.Plastic, { name = "CisternDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 5.6, 2.9, cz - 2.4 + (i - 1) * 2.7),
-			navy, Enum.Material.Plastic, { name = "CisternDrumBand", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(1
+		-- detergent 

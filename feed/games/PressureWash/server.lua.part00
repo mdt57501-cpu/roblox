@@ -84,6 +84,22 @@ local CONFIG = {
 	BonusAtPct = 45,                          -- DEFAULT bonus-request % (big jobs; per-job bonusAtPct overrides)
 	BonusExtrasPct = 80,                      -- Extras zone % needed for the bonus
 	BonusPayMult = 1.15,                      -- +15% pay when the bonus is met
+	-- THRESHOLD LABELS (proof round 4, checklist gap 9): ONE
+	-- "clean enough" number per job = its finishPct (QUICK 80,
+	-- BIG 70). Every other % is a different, named thing and is
+	-- labelled as such in payload + toasts, never bare: a zone
+	-- CHECKS OFF at ZoneDonePct, the tip tiers pay at TipPct1/2,
+	-- the bonus needs the EXTRAS zone at BonusExtrasPct, and the
+	-- spotless daily contract wants ContractSpotlessPct overall.
+	-- Values unchanged from the old magic numbers (no economy move).
+	ZoneDonePct = 95,
+	TipPct1 = 85, TipMult1 = 1.10,
+	TipPct2 = 95, TipMult2 = 1.25,
+	ContractSpotlessPct = 95,
+	-- Career rank ladder (rank points). achievementsFor's
+	-- "Career ranks" collection and careerFor's CAREER rank both
+	-- read THIS list, so they can never disagree again.
+	RankPointsLadder = { 0, 3, 8, 15, 25, 40, 75, 120 },
 	AutosaveInterval = 120,
 	DataStoreName = "PressureWashV4_v1",
 	-- Save/resume: cleaned patch indices are only valid for this surface
@@ -130,6 +146,42 @@ local CONFIG = {
 	Weather = { Enabled = false, Kind = "drizzle", Name = "Light drizzle / mist" },
 	WeeklyContract = { Goal = 5, Reward = 900 },
 }
+
+-- Tip multiplier for an overall clean % (single source: sendState
+-- estimate and finishJob pay both call this, so they cannot drift).
+function CONFIG.tipMultFor(pct)
+	pct = tonumber(pct) or 0
+	if pct >= CONFIG.TipPct2 then return CONFIG.TipMult2 end
+	if pct >= CONFIG.TipPct1 then return CONFIG.TipMult1 end
+	return 1.0
+end
+
+-- Labelled threshold bundle for StateUpdate (nested inside job /
+-- jobs[], which the client replaces wholesale, so no client merge
+-- change is needed for these to arrive).
+function CONFIG.thresholdsFor(finishPct, bonusAtPct)
+	return {
+		cleanEnoughPct = finishPct, -- THE finish number for this job
+		bonusAskPct = bonusAtPct, -- overall % where the bonus is asked
+		bonusExtrasPct = CONFIG.BonusExtrasPct,
+		bonusPayMult = CONFIG.BonusPayMult,
+		zoneDonePct = CONFIG.ZoneDonePct,
+		tip1Pct = CONFIG.TipPct1, tip1Mult = CONFIG.TipMult1,
+		tip2Pct = CONFIG.TipPct2, tip2Mult = CONFIG.TipMult2,
+		contractSpotlessPct = CONFIG.ContractSpotlessPct,
+	}
+end
+
+-- Bonus request text with its numbers labelled against the
+-- clean-enough finish, so "80%" can never be read as the finish
+-- line. Numbers come from CONFIG, not the per-job template text.
+function CONFIG.bonusTextFor(job)
+	local base = (job and job.bonusText) or "Customer bonus available!"
+	return string.format("%s [Bonus = Extras zone %d%%+ for +%d%% pay. Clean-enough finish: %d%%.]",
+		base, CONFIG.BonusExtrasPct,
+		math.floor((CONFIG.BonusPayMult - 1) * 100 + 0.5),
+		(job and job.finishPct) or CONFIG.FinishMinPct)
+end
 
 -- Nozzles: radius (studs), damage mult, per-dirt-type effectiveness.
 -- Gear/geometry balance (QA duration sim, calibrated to Bobby's v3 play):
@@ -1606,37 +1658,4 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
 	tp(Vector3.new(1.7, 0.8, 0.3), 2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
 	tp(Vector3.new(1.7, 0.7, 0.3), -2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Taillight" })
-	tp(Vector3.new(1.7, 0.7, 0.3), 2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Taillight" })
-	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, 8.4, C.metal, Enum.Material.Metal, { name = "BumperF", collide = true })
-	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, -8.7, C.metal, Enum.Material.Metal, { name = "BumperR", collide = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(0.9, 1.1, 0.3), sx * 3.8, 5.6, 7.6, C.black, Enum.Material.SmoothPlastic, { name = "Mirror" })
-		tp(Vector3.new(0.3, 0.3, 1.4), sx * 3.5, 5.6, 6.9, C.black, Enum.Material.Metal, { name = "MirrorArm" })
-		tp(Vector3.new(0.35, 2.6, 0.35), sx * 3.3, 2.6, 2.2, C.metal, Enum.Material.Metal, { name = "StepRail" })
-	end
-	-- amber beacon + roof sign board
-	tp(Vector3.new(1.1, 0.8, 1.1), 0, 7.5, 5.2, Color3.fromRGB(255, 170, 40), Enum.Material.Neon, { name = "Beacon", shape = Enum.PartType.Ball })
-	-- flatbed + water tank + hose reel + crates + wand rack
-	tp(Vector3.new(6.6, 0.8, 11.5), 0, 2.6, -2.8, C.black, Enum.Material.Metal, { name = "Flatbed", collide = true, shadow = true })
-	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(0.35, 1.6, 11.5), sx * 3.2, 3.6, -2.8, blue, Enum.Material.Metal, { name = "BedRail" })
-	end
-	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), Enum.Material.Metal,
-		{ name = "TruckTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true },
-		CFrame.Angles(math.rad(90), 0, 0))
-	tp(Vector3.new(5.7, 0.9, 5.7), 0, 5.6, -6.2, blue, Enum.Material.Metal,
-		{ name = "TankBand", shape = Enum.PartType.Cylinder }, CFrame.Angles(math.rad(90), 0, 0))
-	for _, cz2 in ipairs({ -7.85, 1.45 }) do -- tank end caps (spheres)
-		tp(Vector3.new(5.3, 5.3, 2.2), 0, 5.6, cz2, Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
-			{ name = "TankCap", shape = Enum.PartType.Ball, shadow = true })
-	end
-	tp(Vector3.new(6.4, 0.35, 0.35), 3.45, 6.4, 1.6, C.metal, Enum.Material.Metal,
-		{ name = "ExhaustStack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
-	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(0.25, 1.7, 2.6), sx * 3.05, 1.15, -6.6, Color3.fromRGB(22, 22, 25),
-			Enum.Material.Rubber, { name = "Mudflap", query = false })
-		tp(Vector3.new(0.5, 0.35, 1.6), sx * 3.35, 4.9, -0.5, C.metal, Enum.Material.Metal,
-			{ name = "ToolboxHandle", query = false })
-	end
-	tp(Vector3.new(3.2, 1.1, 3.2), 2.2, 4.4, -7.6, C.red, Enum.Material.Metal,
-		{ name = "HoseReel", shape = En
+	tp(Vector3.new(1.7, 0.7, 0.3), 2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Tai
