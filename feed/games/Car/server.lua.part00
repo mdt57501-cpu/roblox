@@ -105,6 +105,42 @@ function CONFIG.logFallbackOnce(name, msg)
 		.. " -- using detailed part-built fallback")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Tools: radius = work disc (studs), power = node progress per tick at
 -- centre (node stage needs 1.0), reach = max HRP->hit distance,
 -- water = tank drain per tick. Contact tools are close work; foam /
@@ -1692,31 +1728,4 @@ local function buildShop(parent, cx, cz)
 		box(m, wx, 5.2, cz - 2.85, 9.4, 8.6, 0.35, C.glass, Enum.Material.Glass, 0,
 			{ name = "ShopGlass", collide = true, transp = 0.28, refl = 0.45 })
 		box(m, wx, 9.75, cz - 2.8, 9.9, 0.5, 0.5, accent, Enum.Material.Metal, 0, { name = "GlassHeader", query = false })
-		box(m, wx, 5.2, cz - 2.72, 0.32, 8.6, 0.2, accent, Enum.Material.Metal, 0, { name = "Mullion", query = false })
-		box(m, wx, 7.4, cz - 2.72, 9.4, 0.3, 0.2, accent, Enum.Material.Metal, 0, { name = "Transom", query = false })
-	end
-	-- chemical shelves visible behind glass
-	for shelf = 0, 2 do
-		box(m, cx - 27, 2.0 + shelf * 2.1, cz - 5.2, 34, 0.22, 1.4, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "Shelf", query = false })
-		for i = 0, 11 do
-			makeBottle(m, cx - 42 + i * 2.75, 2.12 + shelf * 2.1, cz - 5.2,
-				BOTTLE_COLORS[((i + shelf * 3) % 6) + 1], 1.25)
-		end
-	end
-	-- three open wash bays right of storefront: piers, lintels, foam arches
-	for b = 0, 2 do
-		local bx = cx + 14 + b * 17
-		for _, sx in ipairs({ -7.6, 7.6 }) do
-			box(m, bx + sx, 5.5, cz + 4, 1.7, 11, 1.7, accent, Enum.Material.Metal, 0,
-				{ name = "BayPier", collide = true, shadow = true })
-			box(m, bx + sx, 0.5, cz + 4, 2.3, 1.0, 2.3, C.concreteDark, Enum.Material.Concrete, 0,
-				{ name = "PierFoot", collide = true })
-		end
-		box(m, bx, 11.4, cz + 4, 17, 1.5, 1.9, accent, Enum.Material.Metal, 0,
-			{ name = "BayLintel", shadow = true })
-		sign(m, bx, 11.4, cz + 5.05, 11, 1.25, 180,
-			({ "BAY 1 - FOAM", "BAY 2 - CLAY + POLISH", "BAY 3 - WAX" })[b + 1], nil,
-			Color3.fromRGB(34, 66, 96))
-		-- foam arch inside bay: two legs + top bar + nozzle bumps
-		for _, sx in ipairs({ -5.6, 5.6 })
+		box(m, wx, 5.2, cz - 2.72, 0.

@@ -1,4 +1,38 @@
-* 100 + 0.5),
+ntractWeeklyClaimed then
+		d.contractWeeklyClaimed = true
+		d.coins += CONFIG.Contracts.WeeklyReward
+		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
+			CONFIG.Contracts.WeeklyGoal, CONFIG.Contracts.WeeklyReward))
+	end
+end
+R.PrestigeRequest.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if os.clock() - (d.lastPrestige or 0) < 0.8 then return end
+	d.lastPrestige = os.clock()
+	if not CONFIG.Prestige.Enabled then
+		toast(player, "Prestige is not enabled on this server yet.")
+		return
+	end
+	if (d.prestige or 0) >= CONFIG.Prestige.Max then
+		toast(player, "Max prestige reached -- legend status is permanent.")
+		return
+	end
+	if not R6.prestigeReady(d) then
+		toast(player, string.format(
+			"Prestige needs %d jobs since your last prestige (%d to go).",
+			CONFIG.Prestige.RequiredJobs,
+			math.max(0, CONFIG.Prestige.RequiredJobs
+				- ((d.jobsDone or 0) - (d.prestigeBase or 0)))))
+		return
+	end
+	-- two-step confirm: first click arms, second within 10s confirms
+	if os.clock() - (d.prestigeArmAt or -99) > 10 then
+		d.prestigeArmAt = os.clock()
+		toast(player, string.format(
+			"Prestige to level %d? You KEEP coins and gear, gain +%d%% pay forever and +%d coins. Click PRESTIGE again to confirm.",
+			(d.prestige or 0) + 1,
+			math.floor(CONFIG.Prestige.PayBonusPer * 100 + 0.5),
 			CONFIG.Prestige.CoinBonus * ((d.prestige or 0) + 1)))
 		return
 	end
@@ -1841,41 +1875,4 @@ end)()
 	end
 	local function moveInst(inst, dx, dz)
 		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
-	local function moveNamed(root, name, dx, dz)
-		if not root then return end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d.Name == name and d:IsA("BasePart") then moveInst(d, dx, dz) end
-		end
-	end
-	local function movePartsInRect(root, rect, dx, dz)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if inRect(p.Position.X, p.Position.Z, rect) then moveInst(p, dx, dz) end
-		end
-	end
-	local function hasNpcAncestor(p)
-		local cur = p
-		while cur do
-			if cur.Name == "NPC" or cur.Name == "NpcPart"
-				or string.find(cur.Name, "NPC_", 1, true) then return true end
-			cur = cur.Parent
-		end
-		return false
-	end
-	-- delete parts outside rect; onlyNames/keepNames filter by part name
-	local function cullOutside(root, rect, onlyNames, keepNames)
-		if not root then return end
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, r
+	

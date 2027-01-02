@@ -1,3 +1,35 @@
+ial.Glass, 0.28, 0.65)
+		end
+		for _, fp in ipairs({ { -44, 44 }, { 44, 44 }, { -44, 78 }, { 52, 78 } }) do
+			dbox(fp[1], 8, fp[2], 0.5, 16, 0.5, Color3.fromRGB(52,58,68), Enum.Material.Metal)
+			dball(fp[1], 16.4, fp[2], 1.1, Color3.fromRGB(255,196,64), Enum.Material.Metal)
+			for i = 0, 2 do
+				dbox(fp[1] + 1.7, 14.9 - i * 1.05, fp[2], 3.4 - i * 0.6, 0.95, 0.18,
+					cols[(i + (fp[1] > 0 and 3 or 0)) % 6 + 1], Enum.Material.Fabric)
+			end
+			dball(fp[1], 1.2, fp[2], 3.2, Color3.fromRGB(64,180,96), Enum.Material.Grass)
+			for i = 0, 4 do
+				local a = i / 5 * math.pi * 2
+				dball(fp[1] + math.cos(a) * 1.5, 2.6, fp[2] + math.sin(a) * 1.5, 0.8, cols[i % 6 + 1])
+			end
+		end
+		-- F3b: colored runner strips flanking spawn path (foreground was plain)
+		for i = 0, 7 do
+			for _, sx in ipairs({ -6.5, 6.5 }) do
+				dbox(sx, 0.26, 58 - i * 3.1, 2.6, 0.09, 2.7, cols[(i + (sx > 0 and 3 or 0)) % 6 + 1],
+					Enum.Material.SmoothPlastic)
+			end
+		end
+		print("DEEPF car detail wave done")
+	end
+	-- hub-compact: Deep3 horizon wave OFF
+	-- DEEP-F perf: shadow-trim pass. Density waves pushed hub casters
+	-- to 964 (w4 budget <900); small/thin non-collide decor casts no
+	-- readable shadow, so it stops paying shadow-map cost. Structural
+	-- and colliding parts keep theirs.
+	do
+		local trimmed = 0
+		for _, d in ipairs(hub:GetDescendants()) do
 			if d:IsA("BasePart") and d.CastShadow and not d.CanCollide then
 				local mx = math.max(d.Size.X, d.Size.Y, d.Size.Z)
 				local mn = math.min(d.Size.X, d.Size.Y, d.Size.Z)
@@ -1707,40 +1739,4 @@ local function loadPlayer(player)
 			-- keep only structurally valid saved jobs (known id, layout
 			-- version, exact stage-string length + charset, sane pct)
 			d.saved = {}
-			if type(payload.saved) == "table" then
-				for jobId, sv in pairs(payload.saved) do
-					local tpl = type(jobId) == "string" and templates[jobId] or nil
-					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
-						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
-						and not string.find(sv.stages, "[^0-9A-J]") then
-						d.saved[jobId] = { v = sv.v, stages = sv.stages,
-							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
-					end
-				end
-			end
-		end
-	end
-	-- one-time starter grant for pre-grant saves that never bought/worked
-	if d.starterGrant ~= true then
-		d.starterGrant = true
-		local bought = false
-		for _, u in ipairs(UPGRADES) do if (d.upgrades[u.id] or 0) > 0 then bought = true end end
-		if (d.jobsDone or 0) == 0 and not bought and d.coins < 350 then d.coins = 350 end
-	end
-	d.tank = TANK_MAX[d.upgrades.tank or 0]
-	playerData[player] = d
-	return d
-end
-toast = function(player, msg) R.Toast:FireClient(player, msg) end
--- Once-only onboarding hints (persisted; never re-teach a returning player)
-local function hintOnce(player, key, msg)
-	local d = playerData[player]
-	if not d or d.seenHints[key] then return false end
-	d.seenHints[key] = true
-	toast(player, msg)
-	savePlayer(player, true)
-	return true
-end
-local function nextGoal(d)
-	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id]
+			if type(

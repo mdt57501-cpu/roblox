@@ -1,4 +1,40 @@
- then
+payload.saved) == "table" then
+				for jobId, sv in pairs(payload.saved) do
+					local tpl = type(jobId) == "string" and templates[jobId] or nil
+					if tpl and type(sv) == "table" and sv.v == CONFIG.SaveSurfaceVersion
+						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
+						and not string.find(sv.stages, "[^0-9A-J]") then
+						d.saved[jobId] = { v = sv.v, stages = sv.stages,
+							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
+					end
+				end
+			end
+		end
+	end
+	-- one-time starter grant for pre-grant saves that never bought/worked
+	if d.starterGrant ~= true then
+		d.starterGrant = true
+		local bought = false
+		for _, u in ipairs(UPGRADES) do if (d.upgrades[u.id] or 0) > 0 then bought = true end end
+		if (d.jobsDone or 0) == 0 and not bought and d.coins < 350 then d.coins = 350 end
+	end
+	d.tank = TANK_MAX[d.upgrades.tank or 0]
+	playerData[player] = d
+	return d
+end
+toast = function(player, msg) R.Toast:FireClient(player, msg) end
+-- Once-only onboarding hints (persisted; never re-teach a returning player)
+local function hintOnce(player, key, msg)
+	local d = playerData[player]
+	if not d or d.seenHints[key] then return false end
+	d.seenHints[key] = true
+	toast(player, msg)
+	savePlayer(player, true)
+	return true
+end
+local function nextGoal(d)
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] then
 			return { id = g.id, label = g.label, reward = g.reward,
 				progress = math.min(d[g.stat] or 0, g.need), need = g.need }
 		end
@@ -1870,25 +1906,4 @@ end)()
  -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
  do local z=-2
   for _,s in ipairs({-1,1}) do part("IBridgePost",Vector3.new(1.1,19,1.1),CFrame.new(s*19,9.5,z),TEAL,Enum.Material.Metal)
-   part("IBridgeBall",Vector3.new(2.4,2.4,2.4),CFrame.new(s*19,20.2,z),GOLD,Enum.Material.Neon,"Ball") end
-  part("IBridgeBeam",Vector3.new(39,1.6,1.2),CFrame.new(0,18.6,z),CORAL,Enum.Material.Metal)
-  for i=0,12 do local bx=-18+i*3
-   part("IBridgeBubble",Vector3.new(1.7,1.7,1.7),CFrame.new(bx,16.4-math.sin(i/12*math.pi)*1.6,z),Color3.fromRGB(200,240,255),Enum.Material.Glass,"Ball",0.3)
-   part("IBridgeDrop",Vector3.new(0.22,1.8,0.22),CFrame.new(bx,17.6-math.sin(i/12*math.pi)*1.6,z),CREAM,Enum.Material.Fabric) end
- end
- local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
- print(string.format("DEEP-I detail parts=%d",n))
-end)()
-
-
--- ============================================================
--- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
--- blocks next to the UI). Dresses large wall slabs in place:
--- cornice + sign band, base skirting, framed windows with
--- mullions and reflective glass, striped awning, corner trim.
--- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
--- non-query/no-shadow parts, colours varied per building.
--- ============================================================
-;(function() -- own registers: main chunk is at the local limit
-	local WS = game:GetService("Workspace")
-	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80
+   par

@@ -1,4 +1,6 @@
-es" and c:IsA("Folder") then
+1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remotes" and c:IsA("Folder") then
 					local score = 0
 					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
 					if score > bestScore then best, bestScore = c, score end
@@ -450,6 +452,7 @@ refreshHUD()
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1, ZIndex = 47 }, objCard)
 	objStep.Visible = false; objTitle.Visible = false; objBarBack.Visible = false
+	objSub.TextTruncate = Enum.TextTruncate.AtEnd -- Crew D: feedback line truncates cleanly, never spills the chip
 	local objFeedbackUntil = 0 -- hire/fire/tracking feedback hold (tick used to overwrite it in ~0.1s)
 
 	-- ===== left icon rail =====
@@ -1885,7 +1888,4 @@ end)()
 		elseif kind == "shingle" then
 			local row = math.floor(v / 1.0)
 			local uu = u + (row % 2) * 1.1
-			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
-			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
-			if fv < 0.15 then return 0.50 * gran, false end
-			if fu < 0.05 then return 0.66 * gran, false en
+			local fu, fv = (uu / 2.

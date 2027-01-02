@@ -1,4 +1,25 @@
-), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
+t("IBridgeBall",Vector3.new(2.4,2.4,2.4),CFrame.new(s*19,20.2,z),GOLD,Enum.Material.Neon,"Ball") end
+  part("IBridgeBeam",Vector3.new(39,1.6,1.2),CFrame.new(0,18.6,z),CORAL,Enum.Material.Metal)
+  for i=0,12 do local bx=-18+i*3
+   part("IBridgeBubble",Vector3.new(1.7,1.7,1.7),CFrame.new(bx,16.4-math.sin(i/12*math.pi)*1.6,z),Color3.fromRGB(200,240,255),Enum.Material.Glass,"Ball",0.3)
+   part("IBridgeDrop",Vector3.new(0.22,1.8,0.22),CFrame.new(bx,17.6-math.sin(i/12*math.pi)*1.6,z),CREAM,Enum.Material.Fabric) end
+ end
+ local n=0; for _,d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n+=1 end end
+ print(string.format("DEEP-I detail parts=%d",n))
+end)()
+
+
+-- ============================================================
+-- FACADE DETAIL PASS (Bobby: buildings read 2000s-Roblox plain
+-- blocks next to the UI). Dresses large wall slabs in place:
+-- cornice + sign band, base skirting, framed windows with
+-- mullions and reflective glass, striped awning, corner trim.
+-- Detail-LOOKING, perf-aware: capped walls, thin non-collide/
+-- non-query/no-shadow parts, colours varied per building.
+-- ============================================================
+;(function() -- own registers: main chunk is at the local limit
+	local WS = game:GetService("Workspace")
+	local ACCENTS = { Color3.fromRGB(52,140,190), Color3.fromRGB(240,196,80), Color3.fromRGB(76,180,150), Color3.fromRGB(220,92,72) }
 	local GLASS = Color3.fromRGB(150, 205, 235)
 	local CREAM = Color3.fromRGB(246, 240, 226)
 	local DARK = Color3.fromRGB(52, 56, 68)
@@ -112,6 +133,7 @@ end)()
 ----------------------------------------------------------------------
 ;(function()
 	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("CoatingDisplay", ws, CFrame.new(28, 0, 72)) then return end -- hero replaces part-built display
 	local m = Instance.new("Model"); m.Name = "CrewBCoatingDisplay"; m.Parent = ws
 	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
 		local p = Instance.new("Part")

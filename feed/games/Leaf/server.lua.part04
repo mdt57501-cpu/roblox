@@ -1,4 +1,24 @@
-ignYaw = 0,
+rear,
+			-- driveway pad, sidewalk + curb strip in front of the lot
+			S("Vehicle", { 55.5, 5.46, -33.6 }, 5, 6, "up", W.vehicle, 2.1),
+			S("Vehicle", { 55.5, 3.25, -28.0 }, 5, 3.6, "up", W.vehicle, 2.1),
+			S("Vehicle", { 55.5, 3.25, -38.4 }, 5, 2.8, "up", W.vehicle, 2.1),
+			S("Vehicle", { 52.32, 2.2, -33 }, 11, 2.2, "west", W.vehicle, 2.1),
+			S("Vehicle", { 58.68, 2.2, -33 }, 11, 2.2, "east", W.vehicle, 2.1),
+			S("Vehicle", { 55.5, 2.0, -26.25 }, 5, 2.0, "south", W.vehicle, 2.1),
+			S("Vehicle", { 55.5, 2.0, -39.75 }, 5, 2.0, "north", W.vehicle, 2.1),
+			S("Vehicle", { 55.5, 0.42, -33 }, 12.5, 25, "up", W.drive, 2.1),
+			S("Vehicle", { 55.5, 0.52, -16.5 }, 23, 5.2, "up", W.walk, 2.1),
+			S("Vehicle", { 55.5, 0.8, -12.6 }, 23, 1.1, "up", W.walk, 2.1),
+			-- Extras: bin pad (slide the bins), mailbox, backboard, cart top
+			S("Extras", { 50.8, 0.46, -25.8 }, 4, 7.6, "up", W.drive, 2.1),
+			S("Extras", { 44, 3.5, -18.7 }, 2.4, 1.8, "south", W.shed, 1.2),
+			S("Extras", { 61, 12.6, -38.25 }, 5.4, 3.6, "south", W.upper, 2.1),
+			S("Extras", { 60.8, 3.35, -36.5 }, 2.7, 3.7, "up", W.shed, 1.4),
+		} },
+	{ id = "quick_playground", name = "Playground Leaf Cleanup", level = 1, pay = 260, gearFactor = 1.0,
+		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
+		sizeLabel = "Quick cleanup", signPos = { 53.5, 25 }, signYaw = 0,
 		bonusText = "Parent bonus: get the Extras (entry path, picnic table, benches) 80% cleared for +15% pay!",
 		surfaces = {
 			-- Playset: rubber mat, fence inside faces, slide chute/platform/
@@ -1833,38 +1853,4 @@ R6.contractTick = function(player)
 			CONFIG.Contracts.DailyGoal, CONFIG.Contracts.DailyReward))
 	end
 	if d.contractWeekly >= CONFIG.Contracts.WeeklyGoal
-		and not d.contractWeeklyClaimed then
-		d.contractWeeklyClaimed = true
-		d.coins += CONFIG.Contracts.WeeklyReward
-		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
-			CONFIG.Contracts.WeeklyGoal, CONFIG.Contracts.WeeklyReward))
-	end
-end
-R.PrestigeRequest.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if os.clock() - (d.lastPrestige or 0) < 0.8 then return end
-	d.lastPrestige = os.clock()
-	if not CONFIG.Prestige.Enabled then
-		toast(player, "Prestige is not enabled on this server yet.")
-		return
-	end
-	if (d.prestige or 0) >= CONFIG.Prestige.Max then
-		toast(player, "Max prestige reached -- legend status is permanent.")
-		return
-	end
-	if not R6.prestigeReady(d) then
-		toast(player, string.format(
-			"Prestige needs %d jobs since your last prestige (%d to go).",
-			CONFIG.Prestige.RequiredJobs,
-			math.max(0, CONFIG.Prestige.RequiredJobs
-				- ((d.jobsDone or 0) - (d.prestigeBase or 0)))))
-		return
-	end
-	-- two-step confirm: first click arms, second within 10s confirms
-	if os.clock() - (d.prestigeArmAt or -99) > 10 then
-		d.prestigeArmAt = os.clock()
-		toast(player, string.format(
-			"Prestige to level %d? You KEEP coins and gear, gain +%d%% pay forever and +%d coins. Click PRESTIGE again to confirm.",
-			(d.prestige or 0) + 1,
-			math.floor(CONFIG.Prestige.PayBonusPer 
+		and not d.co

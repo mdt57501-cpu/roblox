@@ -155,6 +155,7 @@ local function label(parent, text, size, pos, fontSize, color, align)
 		Font = Enum.Font.GothamBold, TextSize = fontSize or 16,
 		TextXAlignment = align or Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = true, -- Crew D: long objective/next-buy text wrapped, not clipped
 	}, parent)
 	return l
 end
@@ -2499,6 +2500,7 @@ refreshHUD()
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1, ZIndex = 47 }, objCard)
 	objStep.Visible = false; objTitle.Visible = false; objBarBack.Visible = false
+	objSub.TextTruncate = Enum.TextTruncate.AtEnd -- Crew D: feedback line truncates cleanly, never spills the chip
 	local objFeedbackUntil = 0 -- hire/fire/tracking feedback hold (tick used to overwrite it in ~0.1s)
 
 	-- ===== left icon rail =====

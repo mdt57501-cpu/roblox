@@ -105,6 +105,42 @@ function CONFIG.logFallbackOnce(name, msg)
 		.. " -- using detailed part-built fallback")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Tools: radius = work disc (studs), power = node progress per tick at
 -- centre (node stage needs 1.0), reach = max HRP->hit distance,
 -- water = tank drain per tick. Contact tools are close work; foam /
@@ -7217,6 +7253,7 @@ end)()
 ----------------------------------------------------------------------
 ;(function()
 	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("CoatingDisplay", ws, CFrame.new(28, 0, 72)) then return end -- hero replaces part-built display
 	local m = Instance.new("Model"); m.Name = "CrewBCoatingDisplay"; m.Parent = ws
 	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
 		local p = Instance.new("Part")

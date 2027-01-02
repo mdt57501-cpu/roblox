@@ -1,4 +1,31 @@
- do
+32, 8.6, 0.2, accent, Enum.Material.Metal, 0, { name = "Mullion", query = false })
+		box(m, wx, 7.4, cz - 2.72, 9.4, 0.3, 0.2, accent, Enum.Material.Metal, 0, { name = "Transom", query = false })
+	end
+	-- chemical shelves visible behind glass
+	for shelf = 0, 2 do
+		box(m, cx - 27, 2.0 + shelf * 2.1, cz - 5.2, 34, 0.22, 1.4, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "Shelf", query = false })
+		for i = 0, 11 do
+			makeBottle(m, cx - 42 + i * 2.75, 2.12 + shelf * 2.1, cz - 5.2,
+				BOTTLE_COLORS[((i + shelf * 3) % 6) + 1], 1.25)
+		end
+	end
+	-- three open wash bays right of storefront: piers, lintels, foam arches
+	for b = 0, 2 do
+		local bx = cx + 14 + b * 17
+		for _, sx in ipairs({ -7.6, 7.6 }) do
+			box(m, bx + sx, 5.5, cz + 4, 1.7, 11, 1.7, accent, Enum.Material.Metal, 0,
+				{ name = "BayPier", collide = true, shadow = true })
+			box(m, bx + sx, 0.5, cz + 4, 2.3, 1.0, 2.3, C.concreteDark, Enum.Material.Concrete, 0,
+				{ name = "PierFoot", collide = true })
+		end
+		box(m, bx, 11.4, cz + 4, 17, 1.5, 1.9, accent, Enum.Material.Metal, 0,
+			{ name = "BayLintel", shadow = true })
+		sign(m, bx, 11.4, cz + 5.05, 11, 1.25, 180,
+			({ "BAY 1 - FOAM", "BAY 2 - CLAY + POLISH", "BAY 3 - WAX" })[b + 1], nil,
+			Color3.fromRGB(34, 66, 96))
+		-- foam arch inside bay: two legs + top bar + nozzle bumps
+		for _, sx in ipairs({ -5.6, 5.6 }) do
 			box(m, bx + sx, 4.6, cz - 1, 0.85, 9.2, 0.85, C.teal, Enum.Material.Metal, 0,
 				{ name = "ArchLeg", collide = true, shadow = true })
 		end
@@ -1712,35 +1739,4 @@ local function buildHub()
 		-- F3: roofline bubble cluster + flag poles flanking plaza
 		for i = 0, 8 do
 			dball(-26 + i * 6.5, 19.6 + math.sin(i * 1.3) * 1.1, -66,
-				3.4 - (i % 3) * 0.6, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.28, 0.65)
-		end
-		for _, fp in ipairs({ { -44, 44 }, { 44, 44 }, { -44, 78 }, { 52, 78 } }) do
-			dbox(fp[1], 8, fp[2], 0.5, 16, 0.5, Color3.fromRGB(52,58,68), Enum.Material.Metal)
-			dball(fp[1], 16.4, fp[2], 1.1, Color3.fromRGB(255,196,64), Enum.Material.Metal)
-			for i = 0, 2 do
-				dbox(fp[1] + 1.7, 14.9 - i * 1.05, fp[2], 3.4 - i * 0.6, 0.95, 0.18,
-					cols[(i + (fp[1] > 0 and 3 or 0)) % 6 + 1], Enum.Material.Fabric)
-			end
-			dball(fp[1], 1.2, fp[2], 3.2, Color3.fromRGB(64,180,96), Enum.Material.Grass)
-			for i = 0, 4 do
-				local a = i / 5 * math.pi * 2
-				dball(fp[1] + math.cos(a) * 1.5, 2.6, fp[2] + math.sin(a) * 1.5, 0.8, cols[i % 6 + 1])
-			end
-		end
-		-- F3b: colored runner strips flanking spawn path (foreground was plain)
-		for i = 0, 7 do
-			for _, sx in ipairs({ -6.5, 6.5 }) do
-				dbox(sx, 0.26, 58 - i * 3.1, 2.6, 0.09, 2.7, cols[(i + (sx > 0 and 3 or 0)) % 6 + 1],
-					Enum.Material.SmoothPlastic)
-			end
-		end
-		print("DEEPF car detail wave done")
-	end
-	-- hub-compact: Deep3 horizon wave OFF
-	-- DEEP-F perf: shadow-trim pass. Density waves pushed hub casters
-	-- to 964 (w4 budget <900); small/thin non-collide decor casts no
-	-- readable shadow, so it stops paying shadow-map cost. Structural
-	-- and colliding parts keep theirs.
-	do
-		local trimmed = 0
-		for _, d in ipairs(hub:GetDescendants()) do
+				3.4 - (i % 3) * 0.6, Color3.fromRGB(185,232,252), Enum.Mater
