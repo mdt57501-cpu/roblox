@@ -154,6 +154,7 @@ local function part(parent, name, shape, size, pos, color, mat, opts)
 	p.CanTouch = false
 	p.CastShadow = (opts.transparency or 0) <= 0.4 and size.X <= 34 and size.Z <= 34 and size.Y > 0.7 and size.X*size.Y*size.Z >= 0.9
 	p.Transparency = opts.transparency or 0
+	if opts.reflectance then p.Reflectance = opts.reflectance end
 	if opts.yaw then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw), 0) end
 	if opts.pitch then p.CFrame = CFrame.new(pos) * CFrame.Angles(math.rad(opts.pitch), math.rad(opts.yaw or 0), 0) end
 	if opts.roll then p.CFrame = CFrame.new(pos) * CFrame.Angles(0, math.rad(opts.yaw or 0), math.rad(opts.roll)) end
@@ -669,7 +670,7 @@ local function stationVisual(plot, st, ox)
 		local tx,tz=ox+22,30
 		box(g,"TruckBox",15,8,8,tx,5.5,tz,PAL.purple,Enum.Material.Metal,{collide=true})
 		box(g,"TruckCab",6,5.5,7.5,tx+10.5,4.2,tz,PAL.sunny,Enum.Material.Metal,{collide=true})
-		box(g,"TruckGlass",0.5,3,6,tx+13.6,5.4,tz,PAL.sky,Enum.Material.Glass)
+		box(g,"TruckGlass",0.5,3,6,tx+13.6,5.4,tz,PAL.sky,Enum.Material.Glass,{transparency=0.16,reflectance=0.55}) -- solid glossy, parked decoration
 		sign(g,"SOAP DELIVERY",12,3,tx,6,tz-4.2,PAL.white,PAL.purple,180)
 		for _,w in ipairs({{tx-5,tz-4.2},{tx+5,tz-4.2},{tx+10.5,tz-4.2},{tx-5,tz+4.2},{tx+5,tz+4.2},{tx+10.5,tz+4.2}}) do
 			cyl(g,"Wheel",1.7,1,w[1],1.7,w[2],PAL.dark,Enum.Material.Rubber,{pitch=90,roll=0})

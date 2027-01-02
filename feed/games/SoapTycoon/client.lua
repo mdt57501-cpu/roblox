@@ -1035,7 +1035,7 @@ print("[SoapTycoon] client ready")
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
-				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
+				{ "Stamina", stamina / 5 }, { soapSlot and "Hire cost" or "Teamwork", soapSlot and clamp(wage / 140000, 0.06, 1) or starsN / 5 } },
 			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
