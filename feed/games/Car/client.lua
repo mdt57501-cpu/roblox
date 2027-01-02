@@ -1255,6 +1255,11 @@ local function refreshHUD()
 		objective.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
 			state.queue.position, state.queue.name)
+			-- Crew D first-step: fresh player + affordable next buy =
+			-- SHOP first (welcome/how-to agree), not straight to a job
+			or (state.fresh and nbPrice and (state.coins or 0) >= nbPrice)
+			and ("SHOP first (top-right): starter coins buy " .. nbName .. " "
+				.. fmt(nbPrice) .. " - then TAKE A JOB for a QUICK wash")
 			or state.location == "hub" and "Click TAKE A JOB (top-right) to start" or "Detailing..."
 		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
 	end
@@ -2406,7 +2411,7 @@ refreshHUD()
 		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",
 		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
 		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
-		lines = {"Hey, Maya here. Start with a QUICK one-car detail in TAKE A JOB.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
+		lines = {"Hey, Maya here. SHOP first: spend your 350 starter coins, then TAKE A JOB for a QUICK one-car detail.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -3389,8 +3394,8 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Click TAKE A JOB (top-right) and pick a QUICK wash.",
-    "2. Pick a QUICK one-car job first, then BIG.",
+    "1. SHOP (top-right): spend your 350 starter coins.",
+    "2. Then TAKE A JOB (top-right): QUICK wash first, BIG later.",
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",

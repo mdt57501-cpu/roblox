@@ -216,7 +216,7 @@ local function finishJob(player, auto)
 	end
 	local pct = jobPct(job)
 	if not auto and pct < job.finishPct then
-		toast(player, string.format("Only %.0f%% cleared - reach %d%% before finishing.", pct, job.finishPct))
+		toast(player, string.format("Only %.1f%% cleared - reach %d%% before finishing.", pct, job.finishPct))
 		return
 	end
 	if (job.piledTotal or 0) > math.max(60, job.leafTotal * 0.12) then
@@ -334,7 +334,7 @@ local function leaveJob(player)
 	teardownInstance(job)
 	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
+		toast(player, string.format("Left %s at %.1f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -396,7 +396,7 @@ local function notifySavedJob(player)
 		and math.floor(#d.savedJob.cleaned / template.leafTotal * 1000) / 10 or 0
 	task.delay(2, function()
 		if player.Parent and playerData[player] == d and not d.job then
-			toast(player, string.format("Saved job waiting: %s at %.0f%% - take it in TAKE A JOB to resume your site.", template.name, pct))
+			toast(player, string.format("Saved job waiting: %s at %.1f%% - take it in TAKE A JOB to resume your site.", template.name, pct))
 		end
 	end)
 end
@@ -496,7 +496,7 @@ local function takeJob(player, jobId, fromQueue)
 			.. "travel - respawn, then Return to hub and retake the job.")
 	end
 	if resumed then
-		toast(player, string.format("Resumed %s at %.0f%% - your private site is ready.", job.name, jobPct(job)))
+		toast(player, string.format("Resumed %s at %.1f%% - your private site is ready.", job.name, jobPct(job)))
 	else
 		if d.savedJob then
 			toast(player, string.format("Heads up: your saved progress on %s will be replaced once you start clearing %s.",

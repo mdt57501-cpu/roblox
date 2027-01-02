@@ -1,4 +1,13 @@
-t max tier.")
+uy = button(row, buyText, UDim2.fromOffset(132, 58), UDim2.fromOffset(418, 13), buyColor, 15)
+		buy.ZIndex = 12
+		local itemId = item.id
+		connect(buy, "MouseButton1Click", function()
+			if atSite() and not owned and not maxed then
+				showToast("Shop is back at the hub -- Return to hub to buy.")
+			elseif owned then
+				showToast("Already owned.")
+			elseif maxed then
+				showToast("Already at max tier.")
 			elseif price ~= nil and (state.coins or 0) < price then
 				showToast("Not enough coins -- finish more jobs.")
 			else
@@ -160,8 +169,7 @@ connect(finishBtn, "MouseButton1Click", function()
 	local pct = tonumber(job.pct) or 0
 	local finishPct = finishPctOf(job)
 	if pct < finishPct then
-		showToast("Keep blowing -- finish unlocks at " .. finishPct .. "% (now "
-			.. math.floor(pct) .. "%).")
+		showToast(string.format("Keep blowing -- finish unlocks at %d%% (now %.1f%%).", finishPct, pct))
 		return
 	end
 	if os.clock() < finishCooldownUntil then return end
@@ -1165,7 +1173,7 @@ do
 		pill.BackgroundColor3 = color
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
-		pill.Visible = openPanel == nil
+		pill.Visible = not (openPanel and openPanel.Visible)
 	end
 
 	function V6.updateMarkers()
@@ -1252,7 +1260,7 @@ local function updateSprayHeld()
 	if want and not blowing then
 		-- DEEP-G: no blowing behind HOW-TO card / WorkerE overlay
 		-- (inlined: main chunk is at the local-register cap)
-		if openPanel then return end
+		if openPanel and openPanel.Visible then return end -- overlay may have hidden it; stale pointer must not block the verb
 		for _, d in ipairs(playerGui:GetDescendants()) do
 			if (d.Name == "DeepHowToCard" or d.Name == "WorkerE_Hidden") and d.Visible then return end
 		end
@@ -1270,6 +1278,7 @@ local function updateSprayHeld()
 end
 
 connect(UserInputService, "InputBegan", function(input, gameProcessed)
+	if input.KeyCode == Enum.KeyCode.Escape then closePanels() return end -- PW lesson: Escape before processed (core menu eats it)
 	if gameProcessed then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
@@ -1303,8 +1312,6 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			rebuildShop() showPanel(shopPanel)
 		elseif k == Enum.KeyCode.H then
 			requestLeave()
-		elseif k == Enum.KeyCode.Escape then
-			closePanels()
 		end
 	end
 end)
@@ -1508,7 +1515,7 @@ connect(RunService, "RenderStepped", function(dt)
 	local ringColor = tankEmpty and COL.red or (blowing and COL.water or COL.cyan)
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
-	crosshair.Visible = openPanel == nil
+	crosshair.Visible = not (openPanel and openPanel.Visible)
 
 	if blowing then
 		if sprayTime == 0 then
@@ -2451,27 +2458,10 @@ end)()
 		makePanel("TROPHY HALL - ACHIEVEMENTS", 560, 540)
 	local accessPanel, accessList, accessClose =
 		makePanel("ACCESSIBILITY", 520, 520)
+	trophiesPanel.Name = "R8_TrophiesPanel" -- one-modal scan target
+	accessPanel.Name = "R8_AccessPanel"
 	local trophiesBtn = button(root, "TROPHY", UDim2.fromOffset(104, 46),
 		UDim2.new(1, -332, 0, 68), Color3.fromRGB(120, 84, 44), 16)
 	local accessBtn = button(root, "ACCESS", UDim2.fromOffset(104, 46),
 		UDim2.new(1, -218, 0, 68), COL.panelLight, 16)
-	SOUND.r8Panels = { trophiesPanel, accessPanel }
-	local clockLabel = label(root, "", UDim2.fromOffset(460, 24),
-		UDim2.new(0.5, -230, 0, 84), 14, COL.muted,
-		Enum.TextXAlignment.Center)
-	clockLabel.Name = "R8_ClockLabel"
-
-	local function applyPromptKey()
-		local key = SOUND.a11y.promptKey
-		local kc = Enum.KeyCode.E
-		if key == "F" then kc = Enum.KeyCode.F
-		elseif key == "R" then kc = Enum.KeyCode.R end
-		for _, d in ipairs(workspace:GetDescendants()) do
-			if d:IsA("ProximityPrompt") then
-				pcall(function() d.KeyboardKeyCode = kc end)
-			end
-		end
-	end
-	workspace.DescendantAdded:Connect(function(d)
-		if d:IsA("ProximityPrompt") and SOUND.a11y.promptKey ~= "E" then
-			task.defer(applyP
+	S

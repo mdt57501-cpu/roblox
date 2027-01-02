@@ -1,4 +1,8 @@
-, "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest", "WorkerAction" }) do
+------------------------------- REMOTES
+local function bindRemotes(folder)
+	for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
+		"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
+		"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest", "WorkerAction" }) do
 		remotes[name] = folder:FindFirstChild(name)
 	end
 	if remotes.StateUpdate then
@@ -368,7 +372,7 @@ refreshHUD()
 		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",
 		landmarks = {"DetailShop", "Customer", "NPC", "ShopTech"},
 		npcParts = {["Customer"] = true, ["NPC"] = true, ["ShopTech"] = true},
-		lines = {"Hey, Maya here. Start with a QUICK one-car detail in TAKE A JOB.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
+		lines = {"Hey, Maya here. SHOP first: spend your 350 starter coins, then TAKE A JOB for a QUICK one-car detail.", "Foam, mitt, rinse, dry — in that order. Hold LMB with each tool on the dirty panels.", "The objective card shows your step and how clean the car is. Hit the finish % to collect.", "TAKE A JOB (top-right) starts work. Left rail TRACK JOBS just tracks them; WORKERS hires and assigns your crew."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1351,8 +1355,8 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Click TAKE A JOB (top-right) and pick a QUICK wash.",
-    "2. Pick a QUICK one-car job first, then BIG.",
+    "1. SHOP (top-right): spend your 350 starter coins.",
+    "2. Then TAKE A JOB (top-right): QUICK wash first, BIG later.",
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
@@ -1885,10 +1889,4 @@ end)()
 			if fu < 0.045 or fv < 0.045 then return 0.68, true end
 			return (0.96 + hash2(math.floor(u / 2), math.floor(v / 2)) * 0.08) * vein, false
 		elseif kind == "stucco" then
-			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
-			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
-			return grain * blotch, false
-		elseif kind == "bark" then
-			local ridge = 0.72 + 0.34 * math.abs(math.sin(u * 5.2 + vnoise(u, v, 2.4) * 6))
-			local crack = math.abs(vnoise(u, v, 0.9) - 0.5) < 0.02 and 0.48 or 1
-			local knot = hash2(math.floor(u / 2.
+			local

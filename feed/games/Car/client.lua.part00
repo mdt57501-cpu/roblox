@@ -1255,6 +1255,11 @@ local function refreshHUD()
 		objective.Text = state.queue and string.format(
 			"In line #%d for %s - QUICK jobs start instantly, or wait and we teleport you when a spot opens (click it again to leave the line)",
 			state.queue.position, state.queue.name)
+			-- Crew D first-step: fresh player + affordable next buy =
+			-- SHOP first (welcome/how-to agree), not straight to a job
+			or (state.fresh and nbPrice and (state.coins or 0) >= nbPrice)
+			and ("SHOP first (top-right): starter coins buy " .. nbName .. " "
+				.. fmt(nbPrice) .. " - then TAKE A JOB for a QUICK wash")
 			or state.location == "hub" and "Click TAKE A JOB (top-right) to start" or "Detailing..."
 		hintLabel.Text = "HOLD LEFT MOUSE to work\no Foam -> # mitt -> ~ rinse -> = dry"
 	end
@@ -2032,8 +2037,4 @@ connect(UserInputService, "InputEnded", function(input)
 	end
 end)
 
----------------------------------------------------------------- REMOTES
-local function bindRemotes(folder)
-	for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
-		"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
-		"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite"
+---------------------------------

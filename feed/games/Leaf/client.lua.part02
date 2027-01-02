@@ -1,4 +1,23 @@
-romptKey)
+OUND.r8Panels = { trophiesPanel, accessPanel }
+	local clockLabel = label(root, "", UDim2.fromOffset(460, 24),
+		UDim2.new(0.5, -230, 0, 84), 14, COL.muted,
+		Enum.TextXAlignment.Center)
+	clockLabel.Name = "R8_ClockLabel"
+
+	local function applyPromptKey()
+		local key = SOUND.a11y.promptKey
+		local kc = Enum.KeyCode.E
+		if key == "F" then kc = Enum.KeyCode.F
+		elseif key == "R" then kc = Enum.KeyCode.R end
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA("ProximityPrompt") then
+				pcall(function() d.KeyboardKeyCode = kc end)
+			end
+		end
+	end
+	workspace.DescendantAdded:Connect(function(d)
+		if d:IsA("ProximityPrompt") and SOUND.a11y.promptKey ~= "E" then
+			task.defer(applyPromptKey)
 		end
 	end)
 	function SOUND.applyA11y(send)
@@ -531,7 +550,7 @@ end)()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -665,6 +684,7 @@ end)()
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
 				if d.Name == "JobsPanel" or d.Name == "ShopPanel"
 					or d.Name == "SettingsPanel" or d.Name == "DeepHowToCard"
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
 					or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 			end end
 		end
@@ -943,10 +963,10 @@ end)()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- starter-buy step first, matching the top objective line
 		if (state.jobsDone or 0) == 0 and state.tiers
@@ -975,13 +995,13 @@ end)()
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) return end -- Escape before processed
 		if processed then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
-		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -1162,7 +1182,7 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" then d.Visible = false end end end end; setCard(open) end) -- one modal
+btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end end end end; setCard(open) end) -- one modal
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

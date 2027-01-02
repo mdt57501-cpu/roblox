@@ -1015,6 +1015,13 @@ local function closePanels()
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	for _, rp in ipairs(SOUND.r8Panels or {}) do rp.Visible = false end
+	local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "WorkerE_Hidden" or d.Name == "WorkerE_Manage"
+			or d.Name == "WorkerE_Card" or d.Name == "WorkerE_Dialogue"
+			or d.Name == "DeepHowToCard"
+			or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	openPanel = nil
 end
 
@@ -1759,7 +1766,7 @@ function refreshHUD()
 		table.insert(tierBits, "finish " .. finishPct .. "%+")
 		jobTier.Text = table.concat(tierBits, "  ·  ")
 		jobTier.TextColor3 = quick and COL.teal or COL.gold
-		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
+		jobPct.Text = string.format("%.1f%%", pct) -- exact: %.0f showed 90% below a 90 gate
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
 		local dirtStr = ""
@@ -2318,8 +2325,7 @@ connect(finishBtn, "MouseButton1Click", function()
 	local pct = tonumber(job.pct) or 0
 	local finishPct = finishPctOf(job)
 	if pct < finishPct then
-		showToast("Keep blowing -- finish unlocks at " .. finishPct .. "% (now "
-			.. math.floor(pct) .. "%).")
+		showToast(string.format("Keep blowing -- finish unlocks at %d%% (now %.1f%%).", finishPct, pct))
 		return
 	end
 	if os.clock() < finishCooldownUntil then return end
@@ -3323,7 +3329,7 @@ do
 		pill.BackgroundColor3 = color
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
-		pill.Visible = openPanel == nil
+		pill.Visible = not (openPanel and openPanel.Visible)
 	end
 
 	function V6.updateMarkers()
@@ -3410,7 +3416,7 @@ local function updateSprayHeld()
 	if want and not blowing then
 		-- DEEP-G: no blowing behind HOW-TO card / WorkerE overlay
 		-- (inlined: main chunk is at the local-register cap)
-		if openPanel then return end
+		if openPanel and openPanel.Visible then return end -- overlay may have hidden it; stale pointer must not block the verb
 		for _, d in ipairs(playerGui:GetDescendants()) do
 			if (d.Name == "DeepHowToCard" or d.Name == "WorkerE_Hidden") and d.Visible then return end
 		end
@@ -3428,6 +3434,7 @@ local function updateSprayHeld()
 end
 
 connect(UserInputService, "InputBegan", function(input, gameProcessed)
+	if input.KeyCode == Enum.KeyCode.Escape then closePanels() return end -- PW lesson: Escape before processed (core menu eats it)
 	if gameProcessed then return end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
@@ -3461,8 +3468,6 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			rebuildShop() showPanel(shopPanel)
 		elseif k == Enum.KeyCode.H then
 			requestLeave()
-		elseif k == Enum.KeyCode.Escape then
-			closePanels()
 		end
 	end
 end)
@@ -3666,7 +3671,7 @@ connect(RunService, "RenderStepped", function(dt)
 	local ringColor = tankEmpty and COL.red or (blowing and COL.water or COL.cyan)
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
-	crosshair.Visible = openPanel == nil
+	crosshair.Visible = not (openPanel and openPanel.Visible)
 
 	if blowing then
 		if sprayTime == 0 then
@@ -4609,6 +4614,8 @@ end)()
 		makePanel("TROPHY HALL - ACHIEVEMENTS", 560, 540)
 	local accessPanel, accessList, accessClose =
 		makePanel("ACCESSIBILITY", 520, 520)
+	trophiesPanel.Name = "R8_TrophiesPanel" -- one-modal scan target
+	accessPanel.Name = "R8_AccessPanel"
 	local trophiesBtn = button(root, "TROPHY", UDim2.fromOffset(104, 46),
 		UDim2.new(1, -332, 0, 68), Color3.fromRGB(120, 84, 44), 16)
 	local accessBtn = button(root, "ACCESS", UDim2.fromOffset(104, 46),
@@ -5165,7 +5172,7 @@ end)()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -5299,6 +5306,7 @@ end)()
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
 				if d.Name == "JobsPanel" or d.Name == "ShopPanel"
 					or d.Name == "SettingsPanel" or d.Name == "DeepHowToCard"
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
 					or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 			end end
 		end
@@ -5577,10 +5585,10 @@ end)()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- starter-buy step first, matching the top objective line
 		if (state.jobsDone or 0) == 0 and state.tiers
@@ -5609,13 +5617,13 @@ end)()
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) return end -- Escape before processed
 		if processed then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
-		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -5796,7 +5804,7 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" then d.Visible = false end end end end; setCard(open) end) -- one modal
+btn.Activated:Connect(function() local open = not card.Visible; if open then local pg = player:FindFirstChildOfClass("PlayerGui"); if pg then for _, d in ipairs(pg:GetDescendants()) do if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SettingsPanel" or d.Name == "WorkerE_Hidden" or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end end end end; setCard(open) end) -- one modal
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

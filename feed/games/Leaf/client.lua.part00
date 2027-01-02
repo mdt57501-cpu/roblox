@@ -1015,6 +1015,13 @@ local function closePanels()
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	for _, rp in ipairs(SOUND.r8Panels or {}) do rp.Visible = false end
+	local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "WorkerE_Hidden" or d.Name == "WorkerE_Manage"
+			or d.Name == "WorkerE_Card" or d.Name == "WorkerE_Dialogue"
+			or d.Name == "DeepHowToCard"
+			or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	openPanel = nil
 end
 
@@ -1759,7 +1766,7 @@ function refreshHUD()
 		table.insert(tierBits, "finish " .. finishPct .. "%+")
 		jobTier.Text = table.concat(tierBits, "  ·  ")
 		jobTier.TextColor3 = quick and COL.teal or COL.gold
-		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
+		jobPct.Text = string.format("%.1f%%", pct) -- exact: %.0f showed 90% below a 90 gate
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
 		local dirtStr = ""
@@ -2147,13 +2154,4 @@ function rebuildShop()
 			buyText = shopHere and "BUY" or "AT THE HUB"
 			buyColor = shopHere and Color3.fromRGB(160, 110, 20) or COL.grey
 		end
-		local buy = button(row, buyText, UDim2.fromOffset(132, 58), UDim2.fromOffset(418, 13), buyColor, 15)
-		buy.ZIndex = 12
-		local itemId = item.id
-		connect(buy, "MouseButton1Click", function()
-			if atSite() and not owned and not maxed then
-				showToast("Shop is back at the hub -- Return to hub to buy.")
-			elseif owned then
-				showToast("Already owned.")
-			elseif maxed then
-				showToast("Already a
+		local b

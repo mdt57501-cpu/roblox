@@ -1,4 +1,10 @@
-4), math.floor(v / 3.4)) > 0.9
+ grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
+			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
+			return grain * blotch, false
+		elseif kind == "bark" then
+			local ridge = 0.72 + 0.34 * math.abs(math.sin(u * 5.2 + vnoise(u, v, 2.4) * 6))
+			local crack = math.abs(vnoise(u, v, 0.9) - 0.5) < 0.02 and 0.48 or 1
+			local knot = hash2(math.floor(u / 2.4), math.floor(v / 3.4)) > 0.9
 				and math.abs((u % 2.4) - 1.2) < 0.3 and math.abs((v % 3.4) - 1.7) < 0.4
 			return ridge * crack * (knot and 0.55 or 1), false
 		elseif kind == "dirt" then
