@@ -9,14 +9,14 @@
 	i think it might be better to just send people to their own job
 	sites"). No town, no minimap, no teleport stops. You spawn at the hub
 	(shop + plaza), pick a QUICK JOB (~5 min) or BIG PROJECT
-	(~35 min) in the TAKE A JOB tab (no physical job board), and
+	(35-40 min) in the TAKE A JOB tab (no physical job board), and
 	taking it travels you to your own private site. "Return to hub
 	(progress saved)" brings you back any time; TAKE A JOB shows
 	your saved % so you can resume. The shop only works at the hub.
 	Screen-edge marker points at the shop. Shift sprints.
-	Round 4: the hub truck + site-curb truck are DRIVEABLE (hold E at
-	the cab; WASD/arrows + Space brake, mobile GAS/BRAKE-REV/steer
-	pedals, EXIT button). Server owns movement; refill rides along.
+	Trucks are parked decoration only (Jan 1 decision): refill free
+	beside one, no driving. First buy: 250 starter coins = Longer
+	Hose, buyable at spawn; the crosshair hose tag proves the reach.
 
 	Remote contract (ReplicatedStorage/Remotes, RemoteEvents):
 	  Client -> Server : SprayAim(hitPos: Vector3, spraying: boolean) ~10/sec
@@ -55,7 +55,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Constants / tuning
 ----------------------------------------------------------------------
 
-local MAX_RANGE = 40          -- studs; aim point is clamped to this
+local MAX_RANGE = 40          -- floor; aim range grows with hose tier (below)
 local SEND_INTERVAL = 0.1     -- SprayAim throttle (~10/sec while holding)
 local DEFAULT_FINISH_PCT = 70 -- per-job finishPct fallback (old state)
 local MAX_TIER = 5            -- display pips only; server owns the real cap
@@ -881,8 +881,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui5")
-state._versionLabel = label(root, "PW client 2027-01-02-ui5", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui6")
+state._versionLabel = label(root, "PW client 2027-01-02-ui6", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1477,6 +1477,31 @@ do
 	end
 end
 
+-- CREW-PW-CLIENT unique detail: hose-reach droplet tag. A small
+-- droplet + readout rides under the crosshair on site showing aim
+-- distance vs your hose range ("24m / 38m hose"), flipping amber
+-- "OUT OF HOSE" past reach -- the Longer Hose first buy becomes
+-- visible the moment you aim, and out-of-reach spray sputters
+-- instead of a full stream that cleans nothing. Text+shape, not
+-- colour-only; hidden at the hub / behind panels with the ring.
+do
+	local tag = make("Frame", { Name = "HoseReachTag",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(168, 22), AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 10), Visible = false }, crosshair)
+	local drop = make("Frame", { Name = "HoseDrop",
+		BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(9, 12), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(10, 11), Rotation = 45 }, tag)
+	corner(drop, 4)
+	state._hoseTag = tag
+	state._hoseDrop = drop
+	state._hoseText = label(tag, "", UDim2.fromOffset(148, 22),
+		UDim2.fromOffset(20, 0), 13, COL.text, Enum.TextXAlignment.Left)
+	state._hoseText.TextStrokeTransparency = 0.35
+	state._hoseText.TextStrokeColor3 = COL.dark
+end
+
 -- Toasts + popups ------------------------------------------------------
 local toastHolder = make("Frame", {
 	BackgroundTransparency = 1,
@@ -1718,12 +1743,12 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (~5 min) up top, BIG (~35 min) below. Leaving saves progress.",
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back.",
+local shopHint = label(shopPanel, "First buy: Longer Hose (250 starter coins) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1736,8 +1761,15 @@ local function showPanel(p)
 	if openPanel == p then
 		p.Visible = false
 		openPanel = nil
+		state._mainPanelOpen = false
 		return
 	end
+	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
+	-- hold-E while LMB held) kept spraying behind the modal --
+	-- tank drained and dirt cleaned unseen. WorkerE already
+	-- stopped it; main panels + co-op now do the same.
+	if state._stopSpraying then state._stopSpraying() end
+	if state._closeCoop then state._closeCoop() end
 	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
 	-- CAREER/card/dialogue) renders above these panels, so opening
 	-- SHOP under it left two stacked panels eating each other's
@@ -1746,14 +1778,19 @@ local function showPanel(p)
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 	p.Visible = true
 	openPanel = p
+	state._mainPanelOpen = true
 end
 local function closePanels()
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 	openPanel = nil
+	state._mainPanelOpen = false
+	if state._closeCoop then state._closeCoop() end
 	-- guard: showOnly() calls closePanels() to clear main panels;
 	-- without it that call would bounce back and close WorkerE itself
 	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
@@ -1924,44 +1961,4 @@ local function bindRemotes(folder)
 	track(connect(remotes.StateUpdate, "OnClientEvent", function(incoming)
 		if settings._boundFolder ~= folder then return end -- stale duplicate
 		if type(incoming) ~= "table" then return end
-		settings._lastStateAt = os.clock()
-		local prevCoins = state.coins
-		local hadJob = state.job ~= nil
-		local prevLocation = state.location
-
-		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
-			if incoming[k] ~= nil then state[k] = incoming[k] end
-		end
-		if type(incoming.owned) == "table" then
-			for k, v in pairs(incoming.owned) do state.owned[k] = v end
-		end
-		if type(incoming.tiers) == "table" then
-			for k, v in pairs(incoming.tiers) do state.tiers[k] = v end
-		end
-		if type(incoming.jobs) == "table" then state.jobs = incoming.jobs end
-		-- v7 location: only ever "hub"/"site", never intentionally
-		-- nil, so a partial without it keeps the last known place
-		-- instead of flapping the UI. Junk values are ignored.
-		if incoming.location == "hub" or incoming.location == "site" then
-			state.location = incoming.location
-		end
-		-- site/hubPos/shopPos/truck/saved*: same full/partial rule as
-		-- job below -- a table sets them, a full update (coins/jobs)
-		-- without them clears them, a bare partial leaves them alone.
-		for _, k in ipairs({ "site", "hubPos", "shopPos", "truck",
-			"savedJob", "saved" }) do
-			if type(incoming[k]) == "table" then
-				state[k] = incoming[k]
-			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
-				state[k] = nil
-			end
-		end
-		if type(incoming.prices) == "table" then state.prices = incoming.prices end
-		-- round 3 fix: jobsDone/contract were sent but never merged,
-		-- so the hub objective was stuck on "Start here" forever and
-		-- the crew contract never displayed.
-		if tonumber(incoming.jobsDone) ~= nil then state.jobsDone = incoming.jobsDone end
-		if type(incoming.contract) == "table" then state.contract = incoming.contract end
-	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
-	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
-	if type(incoming.season
+		settings._lastStateAt = os

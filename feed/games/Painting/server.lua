@@ -7316,6 +7316,9 @@ do
 		end
 	end
 	function VEH.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,

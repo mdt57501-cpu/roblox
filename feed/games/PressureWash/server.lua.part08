@@ -1,0 +1,25 @@
+.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
+		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
+end
+
+---------------------------------------------------------------- STARTUP STATS
+-- SITESTATS: build each template once in a scratch slot, report its
+-- site dims + part count (geometry + dirt + dressing + homeowner),
+-- then tear it down. Teardown must return part/refill/NPC counts to
+-- the hub baseline -- printed below so QA can verify no leaks.
+local hubPartCount = partCount
+local hubRefillCount = #refillPoints
+local hubNpcCount = #npcs
+print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
+	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
+for _, template in ipairs(jobOrder) do
+	local slot = allocSlot()
+	local instance = buildSiteInstance(nil, template, slot)
+	print(string.format("SITESTATS %s dims=%dx%d parts=%d dirt=%d slot=%d",
+		template.id, instance.siteW, instance.siteD,
+		instance.partCountSite, template.dirtTotal, slot))
+	teardownInstance(instance)
+end
+print(string.format("[PressureWashV6] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
+	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
+	#npcs, hubNpcCount, #activeInstances))

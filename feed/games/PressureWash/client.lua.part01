@@ -1,4 +1,44 @@
-) == "table" then state.season = incoming.season end -- round 7 seasonal table
+.clock()
+		local prevCoins = state.coins
+		local hadJob = state.job ~= nil
+		local prevLocation = state.location
+
+		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
+			if incoming[k] ~= nil then state[k] = incoming[k] end
+		end
+		if type(incoming.owned) == "table" then
+			for k, v in pairs(incoming.owned) do state.owned[k] = v end
+		end
+		if type(incoming.tiers) == "table" then
+			for k, v in pairs(incoming.tiers) do state.tiers[k] = v end
+		end
+		if type(incoming.jobs) == "table" then state.jobs = incoming.jobs end
+		-- v7 location: only ever "hub"/"site", never intentionally
+		-- nil, so a partial without it keeps the last known place
+		-- instead of flapping the UI. Junk values are ignored.
+		if incoming.location == "hub" or incoming.location == "site" then
+			state.location = incoming.location
+		end
+		-- site/hubPos/shopPos/truck/saved*: same full/partial rule as
+		-- job below -- a table sets them, a full update (coins/jobs)
+		-- without them clears them, a bare partial leaves them alone.
+		for _, k in ipairs({ "site", "hubPos", "shopPos", "truck",
+			"savedJob", "saved" }) do
+			if type(incoming[k]) == "table" then
+				state[k] = incoming[k]
+			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
+				state[k] = nil
+			end
+		end
+		if type(incoming.prices) == "table" then state.prices = incoming.prices end
+		-- round 3 fix: jobsDone/contract were sent but never merged,
+		-- so the hub objective was stuck on "Start here" forever and
+		-- the crew contract never displayed.
+		if tonumber(incoming.jobsDone) ~= nil then state.jobsDone = incoming.jobsDone end
+		if type(incoming.contract) == "table" then state.contract = incoming.contract end
+	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
+	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
+	if type(incoming.season) == "table" then state.season = incoming.season end -- round 7 seasonal table
 		if type(incoming.career) == "table" then state.career = incoming.career end
 		if type(incoming.coop) == "table" then state.coop = incoming.coop end
 		-- CREW-B: these rode every full StateUpdate but were never merged,
@@ -66,6 +106,7 @@
 		end
 		-- Arrival banner only on a real flip between two known
 		-- places -- first state (spawn/resume) stays quiet.
+		if atSite() then settings._takeSawSite = true end
 		if prevLocation ~= nil and state.location ~= nil
 			and prevLocation ~= state.location then
 			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
@@ -939,7 +980,10 @@ function rebuildJobs()
 	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
 		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
 		state.job and tostring(state.job.id) or "-",
-		state.job and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
+		-- pct only feeds the row at the hub (saved %); on site it
+		-- rebuilt every row each % the crew cleaned, eating clicks
+		state.job and atHub()
+			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
 		-- rebroadcasts it ticking down, and rebuilding every row
@@ -957,6 +1001,9 @@ function rebuildJobs()
 	local sig = table.concat(parts, "|")
 	if sig == jobsSignature then return end
 	jobsSignature = sig
+	-- signature rebuilds (cooldown bucket, saved %) destroyed the
+	-- rows and snapped a scrolled-to-BIG list back to the top
+	local keepScroll = jobsList.CanvasPosition
 	clearList(jobsList)
 
 	if not state.jobs or #state.jobs == 0 then
@@ -1117,10 +1164,13 @@ function rebuildJobs()
 						showToast("Building your site...")
 						fire("TakeJob", jobId)
 						closePanels()
+						settings._takeSawSite = false
 						task.delay(9, function()
 							-- CREW-B: a paused OTHER job used to mask
 							-- a failed take (state.job non-nil).
-							if not (state and state.job
+							-- CREW-PW-CLIENT: arriving then leaving
+							-- inside 9s also read as "didn't load".
+							if not settings._takeSawSite and not (state and state.job
 								and tostring(state.job.id) == tostring(jobId)
 								and atSite()) then
 								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
@@ -1131,6 +1181,7 @@ function rebuildJobs()
 			end
 		end
 	end
+	pcall(function() jobsList.CanvasPosition = keepScroll end)
 end
 
 function rebuildShop()
@@ -1162,6 +1213,7 @@ function rebuildShop()
 	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
 	if sig == shopSignature then return end
 	shopSignature = sig
+	local keepScroll = shopList.CanvasPosition -- coin ticks rebuilt + unscrolled
 	clearList(shopList)
 	if not gotFirstState then
 		local l = label(shopList, "Waiting for server... (asking again automatically)",
@@ -1253,6 +1305,7 @@ function rebuildShop()
 			end
 		end)
 	end
+	pcall(function() shopList.CanvasPosition = keepScroll end)
 end
 
 -- Settings rows --------------------------------------------------------
@@ -1412,10 +1465,24 @@ connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) en
 connect(state._prestigeBtn, "MouseButton1Click", function()
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
+state._closeCoop = function()
+	local ui = state._coopUI
+	if ui and ui.open then ui.open = false ui.refresh() end
+end
 connect(state._coopBtn, "MouseButton1Click", function()
 	local ui = state._coopUI
 	if not ui then return end
 	ui.open = not ui.open
+	if ui.open then
+		-- one modal at a time, same rule as every other panel:
+		-- co-op used to stack over SHOP/WORKERS and spray ran on
+		-- behind it (no gate anywhere read ui.open).
+		if state._stopSpraying then state._stopSpraying() end
+		local keepCoop = state._closeCoop
+		state._closeCoop = nil -- closePanels would close us too
+		closePanels()
+		state._closeCoop = keepCoop
+	end
 	ui.refresh()
 end)
 do
@@ -1489,6 +1556,8 @@ connect(leaveBtn, "MouseButton1Click", requestLeave)
 
 for _, def in ipairs(NOZZLES) do
 	connect(nozzleButtons[def.id], "MouseButton1Click", function()
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then return end
 		if nozzleOwned(def) then
 			fire("SetNozzle", def.id)
 			state.nozzle = def.id -- optimistic; StateUpdate confirms
@@ -1499,6 +1568,8 @@ for _, def in ipairs(NOZZLES) do
 	end)
 end
 connect(foamBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	if state.owned and state.owned.foam then
 		fire("ToggleFoam")
 	end
@@ -1896,6 +1967,11 @@ local function aimPoint(centerScreen)
 	if direction.Magnitude < 0.001 then direction = cam.CFrame.LookVector end
 	direction = direction.Unit
 
+	-- CREW-PW-CLIENT: hose tiers reach 28/38/50/65 server-side,
+	-- but this ray clamped at 40 from the CAMERA, so tier 2/3
+	-- hose could never actually spray past ~40. Range now tracks
+	-- the server-sent hoseRange + camera headroom.
+	local aimRange = clamp((tonumber(state.hoseRange) or 28) + 12, MAX_RANGE, 80)
 	local hitPos, didHit = nil, false
 	if rayParams and workspace.Raycast then
 		local filter = { fxFolder }
@@ -1904,19 +1980,19 @@ local function aimPoint(centerScreen)
 		end
 		rayParams.FilterDescendantsInstances = filter
 		local ok2, result = pcall(function()
-			return workspace:Raycast(origin, direction * MAX_RANGE, rayParams)
+			return workspace:Raycast(origin, direction * aimRange, rayParams)
 		end)
 		if ok2 and result and result.Position then
 			hitPos, didHit = result.Position, true
 		end
 	end
 	if not hitPos then
-		hitPos = origin + direction * MAX_RANGE
+		hitPos = origin + direction * aimRange
 	end
 	-- Hard clamp regardless of what the ray returned.
 	local fromCam = hitPos - origin
-	if fromCam.Magnitude > MAX_RANGE then
-		hitPos = origin + fromCam.Unit * MAX_RANGE
+	if fromCam.Magnitude > aimRange then
+		hitPos = origin + fromCam.Unit * aimRange
 	end
 	return hitPos, didHit
 end
@@ -2137,106 +2213,4 @@ local function buildImageSurface(rec, seed)
 	-- the untouched dirt; remaining/base = unfinished fraction.
 	rec._dirtBase = dirtyPx / math.max(W * H, 1)
 	local okWrite = pcall(function()
-		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
-	end)
-	if not okWrite then return false end
-	local part = Instance.new("Part")
-	part.Name = "DirtMask"
-	part.Size = Vector3.new(def.w, def.h, 0.05)
-	part.Transparency = 1
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.CFrame = CFrame.fromMatrix(rec.center + rec.normal * 0.045,
-		rec.right, rec.upv, rec.normal)
-	part.Parent = ensureMaskFolder()
-	local decal = Instance.new("Decal")
-	decal.Face = Enum.NormalId.Back -- local +Z = outward normal
-	decal.Transparency = 0
-	pcall(function() decal.ColorMapContent = Content.fromObject(img) end)
-	decal.Parent = part
-	rec.part = part
-	rec.built = true
-	return true
-end
-
--- Fallback: overlapping soft discs (only if EditableImage unavailable).
-local function buildDiscSurface(rec, seed)
-	local def = rec.def
-	rec.buf = nil -- image build may have failed after allocating it;
-	-- trail scan must read discs (its _dirtBase units), not stale buf
-	rec.discs = {}
-	local pitch = 0.85
-	local cols = math.max(1, math.floor(def.w / pitch))
-	local rows = math.max(1, math.floor(def.h / pitch))
-	for i = 0, cols - 1 do
-		for j = 0, rows - 1 do
-			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
-			local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
-			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
-			if a > 0.05 then
-				local part = Instance.new("Part")
-				part.Name = "DirtDisc"
-				part.Shape = Enum.PartType.Cylinder
-				local rad = pitch * (0.72 + hash2(i, j, seed) * 0.3)
-				part.Size = Vector3.new(0.06, rad * 2, rad * 2)
-				part.Color = Color3.fromRGB(math.floor(r), math.floor(g), math.floor(b))
-				part.Material = Enum.Material.SmoothPlastic
-				part.Transparency = 1 - a
-				part.Anchored = true
-				part.CanCollide = false
-				part.CanQuery = false
-				part.CanTouch = false
-				part.CastShadow = false
-				-- cylinder axis is local X; rotate so axis = normal
-				local cf = CFrame.fromMatrix(
-					rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.04,
-					rec.normal, rec.upv, rec.right)
-				part.CFrame = cf
-				part.Parent = ensureMaskFolder()
-				table.insert(rec.discs, { part = part, du = du, dv = dv,
-					alpha = a, ti = ti, rad = rad })
-			end
-		end
-	end
-	-- Baseline mean disc alpha (same units the trail scan re-reads).
-	local alphaSum = 0
-	for _, d in ipairs(rec.discs) do alphaSum += d.alpha end
-	rec._dirtBase = alphaSum / math.max(#rec.discs, 1)
-	rec.built = true
-	return true
-end
-
--- Erase (or foam-coat) a disc on one built surface. du/dv = stroke
--- centre in surface studs, radius in studs, strength = per-type
--- erase fraction table (or "foam").
-local function strokeSurface(rec, du, dv, radius, strength, foam)
-	if not rec.built then return end
-	if maskMode == "discs" then
-		for _, d in ipairs(rec.discs or {}) do
-			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
-			if dist < radius + d.rad then
-				local fall = math.clamp(1.18 - (dist / radius) ^ 1.5, 0.12, 1)
-				if foam then
-					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
-					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
-				else
-					local frac = strength[d.ti] * fall
-					d.alpha *= (1 - frac)
-					local s = 0.35 + 0.65 * math.clamp(d.alpha / 0.9, 0, 1)
-					d.part.Size = Vector3.new(0.06, d.rad * 2 * s, d.rad * 2 * s)
-				end
-				d.part.Transparency = 1 - math.clamp(d.alpha, 0, 1)
-			end
-		end
-		return
-	end
-	local def, W, H = rec.def, rec.W, rec.H
-	local cx = (du / def.w + 0.5) * W
-	local cy = (0.5 - dv / def.h) * H
-	local rx = radius / def.w * W
-	local ry = radius / def.h * H
-	local x0 = math.max(0, math.floor(cx - rx - 1))
-	local x1 = math.m
+		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new

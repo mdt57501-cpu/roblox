@@ -1112,23 +1112,10 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	end
 	LP(car, base, 0, 5.62, -3.2, 0.16, 0.62, 1.15, bodyColor, Enum.Material.Metal, 0, 0, 0,
 		{ name = "SharkFin", wedge = true, query = false })
-	-- DETAIL R10 cabin interior: glass is see-through, so the hollow
-	-- cabin read as an empty shell. Seats/headrests/dash/wheel/console
-	-- in a dark fabric tone (query=false, ~10 parts/car).
-	do
-		local seatC = Color3.fromRGB(56, 58, 66)
-		for _, sx in ipairs({ -1.35, 1.35 }) do
-			LP(car, base, sx, 3.35, 0.9, 1.9, 0.45, 1.9, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "SeatBase", query = false })
-			LP(car, base, sx, 4.15, -0.15, 1.9, 1.7, 0.45, seatC, Enum.Material.Fabric, -10, 0, 0, { name = "SeatBack", query = false })
-			LP(car, base, sx, 4.95, -0.35, 1.1, 0.55, 0.35, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "Headrest", query = false })
-		end
-		LP(car, base, 0, 3.6, -2.6, 4.6, 0.5, 1.6, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "RearBench", query = false })
-		LP(car, base, 0, 4.3, -3.3, 4.6, 1.5, 0.45, seatC, Enum.Material.Fabric, -12, 0, 0, { name = "RearBack", query = false })
-		LP(car, base, 0, 3.95, 2.35, 4.8, 0.75, 0.9, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Dash", query = false })
-		LP(car, base, -1.35, 4.15, 1.95, 1.15, 1.15, 0.18, Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic, 65, 0, 0,
-			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
-		LP(car, base, 0, 3.5, 0.7, 0.9, 0.7, 2.4, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Console", query = false })
-	end
+	-- PW-SERVER: no cabin interior. CabinGlass is solid glossy
+	-- (Bobby: no see-through, vehicles decorative parked only, no
+	-- seats/steering), so the old seat/dash/wheel parts sat inside
+	-- a solid glass block -- invisible parts on every parked car.
 	return car
 end
 
@@ -1693,11 +1680,9 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 		end
 	end
 	-- v9 truck detail: cab interior, seams, steps, tanks, bed gear
+	-- PW-SERVER: cab interior removed (solid glossy glass, parked
+	-- decoration only -- no seats/steering); exterior door detail stays.
 	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(2.0, 2.6, 0.7), sx * 1.6, 4.6, 3.4, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
-			{ name = "CabSeatBack", query = false })
-		tp(Vector3.new(2.0, 0.6, 2.0), sx * 1.6, 3.4, 4.2, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
-			{ name = "CabSeat", query = false })
 		tp(Vector3.new(0.18, 3.4, 0.14), sx * 3.22, 4.6, 3.1, Color3.fromRGB(30, 80, 150), Enum.Material.Metal,
 			{ name = "DoorSeam", query = false })
 		tp(Vector3.new(0.2, 0.35, 1.5), sx * 3.28, 5.0, 4.1, C.black, Enum.Material.Metal,
@@ -1707,11 +1692,6 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 		tp(Vector3.new(0.16, 2.2, 0.16), sx * 1.5, 5.9, 8.18, C.black, Enum.Material.SmoothPlastic,
 			{ name = "Wiper", query = false }, CFrame.Angles(math.rad(-14), 0, math.rad(sx * 24)))
 	end
-	tp(Vector3.new(5.6, 1.1, 1.0), 0, 4.9, 7.3, Color3.fromRGB(52, 54, 60), Enum.Material.SmoothPlastic,
-		{ name = "Dash", query = false })
-	tp(Vector3.new(1.7, 1.7, 0.28), -1.6, 5.3, 6.7, C.black, Enum.Material.SmoothPlastic,
-		{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false },
-		CFrame.Angles(math.rad(65), 0, 0))
 	tp(Vector3.new(0.14, 3.2, 0.14), 2.9, 8.6, 2.6, C.black, Enum.Material.Metal,
 		{ name = "Antenna", shape = Enum.PartType.Cylinder, query = false })
 	tp(Vector3.new(1.5, 0.45, 1.5), 0, 7.05, 5.2, C.black, Enum.Material.Metal,
@@ -1751,33 +1731,54 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 				Color3.fromRGB(40, 110, 200), Enum.Material.Metal,
 				{ name = "LiveryChevron", query = false }, CFrame.Angles(math.rad(32), 0, 0))
 		end
-		-- door card + armrest + seatbelt diagonal + headrest
-		tp(Vector3.new(0.18, 1.7, 3.6), sx * 3.05, 3.9, 5.0, Color3.fromRGB(70, 72, 80),
-			Enum.Material.Fabric, { name = "DoorCard", query = false })
-		tp(Vector3.new(0.5, 0.35, 2.2), sx * 2.85, 4.35, 4.9, Color3.fromRGB(52, 54, 60),
-			Enum.Material.Fabric, { name = "Armrest", query = false })
-		tp(Vector3.new(0.14, 2.6, 0.5), sx * 1.6, 5.0, 3.15, Color3.fromRGB(30, 30, 34),
-			Enum.Material.Fabric, { name = "Seatbelt", query = false }, CFrame.Angles(0, 0, math.rad(sx * 28)))
-		tp(Vector3.new(1.5, 0.9, 0.55), sx * 1.6, 6.15, 3.35, Color3.fromRGB(52, 54, 60),
-			Enum.Material.Fabric, { name = "Headrest", query = false })
-		-- dash gauge cluster (driver side) + vent slats
-		for gi = 0, 2 do
-			tp(Vector3.new(0.55, 0.55, 0.14), -2.2 + gi * 0.75, 5.45, 6.78,
-				Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic,
-				{ name = "DashGauge", shape = Enum.PartType.Cylinder, query = false },
-				CFrame.Angles(math.rad(90), 0, 0))
-		end
-		for vi = 0, 2 do
-			tp(Vector3.new(1.3, 0.13, 0.14), sx * 2.0, 5.15 + vi * 0.3, 6.8,
-				C.black, Enum.Material.SmoothPlastic, { name = "DashVent", query = false })
-		end
 	end
-	tp(Vector3.new(5.7, 0.22, 5.5), 0, 6.42, 5.2, Color3.fromRGB(90, 92, 100),
-		Enum.Material.Fabric, { name = "Headliner", query = false })
-	tp(Vector3.new(2.4, 0.5, 0.3), 0, 6.15, 7.55, C.black,
-		Enum.Material.SmoothPlastic, { name = "RearViewMirror", query = false })
-	tp(Vector3.new(1.6, 0.9, 2.4), 0, 3.9, 4.4, Color3.fromRGB(52, 54, 60),
-		Enum.Material.SmoothPlastic, { name = "CenterConsole", query = false })
+	-- PW-SERVER modeled detail (funded by the removed cab interior,
+	-- net part count down): REFILL STATION on both bed sides, so the
+	-- stationary-refill verb reads at a glance -- outlet panel on the
+	-- bed rail, red valve wheel, coiled fill hose, sight gauge with
+	-- liquid level, drip tray. Decor query=false (never blocks spray
+	-- LOS or walking); vibrant teal/orange/navy, textured metal panel.
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.28, 2.3, 3.0), sx * 3.42, 3.55, -0.7, Color3.fromRGB(20, 60, 110),
+			Enum.Material.Metal, { name = "RefillPanel", query = false, tex = "metal" })
+		tp(Vector3.new(0.34, 2.5, 3.2), sx * 3.36, 3.55, -0.7, Color3.fromRGB(0, 150, 160),
+			Enum.Material.Metal, { name = "RefillPanelTrim", query = false })
+		-- valve wheel: rim disc + hub + spokes, axis out from the panel
+		tp(Vector3.new(0.32, 1.25, 1.25), sx * 3.78, 4.25, -1.55, Color3.fromRGB(220, 60, 50),
+			Enum.Material.Metal, { name = "RefillValveWheel", shape = Enum.PartType.Cylinder, query = false },
+			CFrame.Angles(0, 0, math.rad(90)))
+		tp(Vector3.new(0.5, 0.42, 0.42), sx * 3.72, 4.25, -1.55, C.metal,
+			Enum.Material.Metal, { name = "RefillValveHub", shape = Enum.PartType.Cylinder, query = false },
+			CFrame.Angles(0, 0, math.rad(90)))
+		for _, ang in ipairs({ 0, 60, 120 }) do
+			tp(Vector3.new(0.14, 1.15, 0.2), sx * 3.86, 4.25, -1.55, Color3.fromRGB(160, 40, 36),
+				Enum.Material.Metal, { name = "RefillValveSpoke", query = false },
+				CFrame.Angles(math.rad(ang), 0, 0))
+		end
+		-- coiled fill hose: layered rubber discs + brass outlet nozzle
+		for i = 0, 2 do
+			tp(Vector3.new(0.3, 1.7 - i * 0.28, 1.7 - i * 0.28), sx * (3.62 + i * 0.16), 3.15, 0.15,
+				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+				{ name = "RefillHoseCoil", shape = Enum.PartType.Cylinder, query = false },
+				CFrame.Angles(0, 0, math.rad(90)))
+		end
+		tp(Vector3.new(0.42, 0.85, 0.42), sx * 3.85, 2.35, 0.15, Color3.fromRGB(255, 170, 40),
+			Enum.Material.Metal, { name = "RefillOutlet", shape = Enum.PartType.Cylinder, query = false })
+		-- sight gauge: glass tube, liquid column, end caps
+		tp(Vector3.new(0.3, 2.6, 0.3), sx * 3.62, 4.1, -2.45, Color3.fromRGB(150, 220, 250),
+			Enum.Material.Glass, { name = "RefillSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		tp(Vector3.new(0.2, 1.7, 0.2), sx * 3.62, 3.7, -2.45, Color3.fromRGB(64, 170, 230),
+			Enum.Material.SmoothPlastic, { name = "RefillSightLiquid", shape = Enum.PartType.Cylinder, query = false })
+		for _, gy in ipairs({ 2.75, 5.45 }) do
+			tp(Vector3.new(0.48, 0.34, 0.48), sx * 3.62, gy, -2.45, C.metal,
+				Enum.Material.Metal, { name = "RefillSightCap", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- drip tray under the outlet, on the bed edge
+		tp(Vector3.new(1.15, 0.18, 2.2), sx * 3.15, 3.08, -0.2, Color3.fromRGB(52, 56, 64),
+			Enum.Material.Metal, { name = "RefillDripTray", query = false, tex = "metal" })
+		tp(Vector3.new(0.95, 0.1, 1.9), sx * 3.15, 3.2, -0.2, Color3.fromRGB(120, 205, 240),
+			Enum.Material.Glass, { name = "RefillDripWater", query = false, transp = 0.3 })
+	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
 	local entry = nil
@@ -5550,7 +5551,15 @@ function CONFIG.achievementsFor(d)
 			{ name = "Pressure tiers", icon = ">", cur = tiers.pressure or 0, need = #PRESSURE_PRICE },
 			{ name = "Tank tiers", icon = "U", cur = tiers.tank or 0, need = #TANK_PRICE },
 			{ name = "Hose tiers", icon = "S", cur = tiers.hose or 0, need = #HOSE_PRICE },
-			{ name = "Career ranks", icon = "^", cur = math.min(8, 1 + math.floor((d.rankPoints or 0) / 18)), need = 8 },
+			-- real rank ladder (careerFor thresholds), not the old
+			-- rankPoints/18 approximation that disagreed with CAREER
+			{ name = "Career ranks", icon = "^", cur = (function()
+				local pts, idx = d.rankPoints or 0, 1
+				for i, need in ipairs({ 0, 3, 8, 15, 25, 40, 75, 120 }) do
+					if pts >= need then idx = i end
+				end
+				return idx
+			end)(), need = 8 },
 		} }
 end
 
@@ -8763,8 +8772,12 @@ local function jobZones(job, fromPos)
 		nearest = {}
 		for _, cell in ipairs(job.dirt) do
 			if cell.hp > 0 then
-				local dx, dz = cell.pos.X - fromPos.X, cell.pos.Z - fromPos.Z
-				local d2 = dx * dx + dz * dz
+				-- 3D distance: XZ-only aimed the trail at roof dirt
+				-- directly overhead instead of reachable ground dirt
+				-- a few studs away (scaffold/roof players still win:
+				-- their Y is already up there).
+				local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
+				local d2 = dx * dx + dy * dy + dz * dz
 				local cur = nearest[cell.zone]
 				if not cur or d2 < cur.d2 then
 					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
@@ -8780,7 +8793,10 @@ local function jobZones(job, fromPos)
 			table.insert(zones, {
 				name = zone, pct = pct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
-				pos = (near and pct < 95) and { x = near.x, z = near.z } or nil,
+				-- always send the nearest remaining dirt, even in a
+				-- >=95% zone: hunting the last % for tip/100% still
+				-- needs a trail target (client gate is separate)
+				pos = near and { x = near.x, z = near.z } or nil,
 			})
 		end
 	end
@@ -9336,22 +9352,46 @@ function CONFIG.notifyBigQueue()
 	-- CREW-A: a queued player who took a QUICK job while waiting used
 	-- to be popped + silently dropped here when a BIG spot opened
 	-- mid-quick. Keep them queued (finish/leave re-notifies via
-	-- teardown); only prune players who left, toast the first
-	-- eligible waiter per open spot.
-	while CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
-		local idx = nil
-		for i = #CONFIG.bigQueue, 1, -1 do
-			if not playerData[CONFIG.bigQueue[i].player] then
-				table.remove(CONFIG.bigQueue, i) -- left the server
-			end
+	-- teardown); only prune players who left.
+	-- PW-SERVER: the old loop also toasted EVERY eligible waiter for
+	-- ONE open spot (active count does not change until someone
+	-- takes the job), so the whole queue raced and losers re-queued
+	-- at the back. Now a spot is RESERVED for the first eligible
+	-- waiter (notifiedAt mark, entry stays queued until they take a
+	-- BIG job or the 120s hold lapses and they move to the back);
+	-- reserved spots count against the cap, so one spot = one toast.
+	-- Called on teardown and from the 5s broadcast (hold expiry /
+	-- cap raised live), so a lapsed hold frees the next waiter even
+	-- when no site tears down.
+	local now = os.clock()
+	for i = #CONFIG.bigQueue, 1, -1 do
+		local q = CONFIG.bigQueue[i]
+		if not playerData[q.player] then
+			table.remove(CONFIG.bigQueue, i) -- left the server
+		elseif q.notifiedAt and now - q.notifiedAt > 120 then
+			q.notifiedAt = nil
+			table.remove(CONFIG.bigQueue, i)
+			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
+			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ".")
 		end
-		for i, q in ipairs(CONFIG.bigQueue) do
-			if not playerData[q.player].job then idx = i break end
+	end
+	local reserved = CONFIG.bigQueue.active()
+	for _, q in ipairs(CONFIG.bigQueue) do
+		if q.notifiedAt and playerData[q.player] and not playerData[q.player].job then
+			reserved += 1
 		end
-		if not idx then return end
-		local q = table.remove(CONFIG.bigQueue, idx)
-		toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
-			.. " in TAKE A JOB now and your site will build.")
+	end
+	while reserved < CONFIG.bigQueue.cap() do
+		local nxt = nil
+		for _, q in ipairs(CONFIG.bigQueue) do
+			if not q.notifiedAt and playerData[q.player]
+				and not playerData[q.player].job then nxt = q break end
+		end
+		if not nxt then return end
+		nxt.notifiedAt = now
+		reserved += 1
+		toast(nxt.player, "A BIG PROJECT spot opened -- take " .. nxt.name
+			.. " in TAKE A JOB now and your site will build. (Spot held 2 minutes.)")
 	end
 end
 
@@ -10966,7 +11006,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- (streaming off), so they cap + queue; QUICK always builds.
 	if template.tier == "big" and CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap() then
 		local pos = CONFIG.bigQueue.pos(player)
-		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
+		-- spot was held for them but sniped/full again: keep the
+		-- queue place, drop the stale hold so notify re-offers fairly
+		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name, CONFIG.bigQueue[pos].notifiedAt = template.id, template.name, nil
 		else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
 		toast(player, string.format(
 			"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
@@ -11028,6 +11070,17 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	d.job = job
 	d.jobId = job.id
+	-- PW-SERVER queue lifecycle: taking a BIG job consumes the queue
+	-- entry (a stale entry used to re-toast "spot opened" after the
+	-- job they queued for was already done); taking a QUICK job
+	-- keeps the place but releases any held-spot reservation.
+	do
+		local qpos = CONFIG.bigQueue.pos(player)
+		if qpos then
+			if job.tier == "big" then table.remove(CONFIG.bigQueue, qpos)
+			else CONFIG.bigQueue[qpos].notifiedAt = nil end
+		end
+	end
 	d.lastTakeAt = os.clock()
 	d.saveBucket = 0
 	job.bonusAnnounced = false
@@ -11292,7 +11345,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.", 4)
+		toastThrottled(player, "tank", "Tank empty! Refill free standing by the parked truck, a hydrant, or a wall spigot (spigots start on).", 4)
 		sendState(player)
 		return
 	end
@@ -11472,6 +11525,7 @@ task.spawn(function()
 	while true do
 		task.wait(5)
 		broadcastState() -- keeps job list/state fresh on clients
+		CONFIG.notifyBigQueue() -- expire held BIG spots / offer freed ones
 	end
 end)
 
@@ -11720,6 +11774,7 @@ function CONFIG.makeHeroPerson(name, opts)
 			end
 		end
 		clone.Parent = m
+		partCount += #parts -- PW-SERVER: hero clones were uncounted; crew destroyEntry subtracts them, drifting partCount down
 		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
 			parts = {}, opts = opts, hero = hero }
 		-- speech bubble on the head segment (or tallest part if the
@@ -12739,17 +12794,21 @@ do
 			n = dir.Magnitude > 1 and dir.Unit or Vector3.new(0, 0, 1)
 		end
 		local side = Vector3.new(-n.Z, 0, n.X)
-		local fallback = nil
+		-- PW-SERVER: no fallback stand. The old code returned the
+		-- first candidate even when every candidate failed ground/
+		-- LOS, planting the worker inside a wall/fence spraying
+		-- through it. nil = unreachable cell; caller blocks it and
+		-- retargets (wider candidate fan first, so nil is rare).
 		for _, cand in ipairs({ { 6.5, 0 }, { 5, 2.5 }, { 5, -2.5 },
-			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 } }) do
+			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 },
+			{ 9.5, 3 }, { 9.5, -3 }, { 5, 6 }, { 5, -6 }, { 11, 0 } }) do
 			local x = cell.pos.X + n.X * cand[1] + side.X * cand[2]
 			local z = cell.pos.Z + n.Z * cand[1] + side.Z * cand[2]
 			local y, okGround = CW.groundY(x, z)
 			local p = Vector3.new(x, y, z)
 			if okGround and CW.losClear(p, cell.pos) then return p end
-			if not fallback then fallback = p end
 		end
-		return fallback
+		return nil
 	end
 
 	function CW.pickTarget(player, d, entry)
@@ -12765,8 +12824,9 @@ do
 			and player.Character:FindFirstChild("HumanoidRootPart")
 		local rootPos = root and root.Position or nil
 		local best, bestScore = nil, math.huge
+		local nowC = os.clock()
 		for _, cell in ipairs(job.dirt) do
-			if cell.hp > 0 then
+			if cell.hp > 0 and not (entry.blocked and (entry.blocked[cell] or 0) > nowC) then
 				local zp = zonePcts[cell.zone] or 0
 				local score
 				if entry.role == "Finisher" then
@@ -12804,6 +12864,10 @@ do
 	function CW.sprayTick(player, d, entry, aim, now)
 		local job = d.job
 		if not job or job.finished or job.tornDown then return end
+		-- PW-SERVER: crew spray obeys the same physics as the
+		-- player's (range + line of sight from where they stand);
+		-- a stale stand must never clean through a wall.
+		if (aim - entry.pos).Magnitude > 30 or not CW.losClear(entry.pos, aim) then return end
 		local spec = CW.specOf(entry)
 		local power = CW.powerOf(entry)
 		entry.tickCount += 1
@@ -12924,8 +12988,23 @@ do
 				local keepStand = entry.stand and old
 					and (cell.pos - old.pos).Magnitude < 7
 					and cell.facing == old.facing
+					and CW.losClear(entry.stand, cell.pos)
 				if not keepStand then
 					entry.stand = CW.standFor(job, cell)
+					if not entry.stand then
+						-- unreachable dirt (no ground/LOS stand): block
+						-- this cell briefly and pick other work instead
+						-- of standing in a wall spraying through it
+						entry.blocked = entry.blocked or {}
+						entry.blocked[cell] = now + 20
+						entry.target = nil
+						entry.retargetAt = now
+						entry.stand = entry.pos
+						entry.waypoint = nil
+						entry.parts.stream.Transparency = 1
+						entry.parts.splash.Transparency = 1
+						return
+					end
 					-- long relocations route via the arrival pad
 					-- instead of straight-lining through the house
 					local dist = entry.stand

@@ -1112,23 +1112,10 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	end
 	LP(car, base, 0, 5.62, -3.2, 0.16, 0.62, 1.15, bodyColor, Enum.Material.Metal, 0, 0, 0,
 		{ name = "SharkFin", wedge = true, query = false })
-	-- DETAIL R10 cabin interior: glass is see-through, so the hollow
-	-- cabin read as an empty shell. Seats/headrests/dash/wheel/console
-	-- in a dark fabric tone (query=false, ~10 parts/car).
-	do
-		local seatC = Color3.fromRGB(56, 58, 66)
-		for _, sx in ipairs({ -1.35, 1.35 }) do
-			LP(car, base, sx, 3.35, 0.9, 1.9, 0.45, 1.9, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "SeatBase", query = false })
-			LP(car, base, sx, 4.15, -0.15, 1.9, 1.7, 0.45, seatC, Enum.Material.Fabric, -10, 0, 0, { name = "SeatBack", query = false })
-			LP(car, base, sx, 4.95, -0.35, 1.1, 0.55, 0.35, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "Headrest", query = false })
-		end
-		LP(car, base, 0, 3.6, -2.6, 4.6, 0.5, 1.6, seatC, Enum.Material.Fabric, 0, 0, 0, { name = "RearBench", query = false })
-		LP(car, base, 0, 4.3, -3.3, 4.6, 1.5, 0.45, seatC, Enum.Material.Fabric, -12, 0, 0, { name = "RearBack", query = false })
-		LP(car, base, 0, 3.95, 2.35, 4.8, 0.75, 0.9, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Dash", query = false })
-		LP(car, base, -1.35, 4.15, 1.95, 1.15, 1.15, 0.18, Color3.fromRGB(28, 30, 34), Enum.Material.SmoothPlastic, 65, 0, 0,
-			{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false })
-		LP(car, base, 0, 3.5, 0.7, 0.9, 0.7, 2.4, Color3.fromRGB(40, 42, 48), Enum.Material.SmoothPlastic, 0, 0, 0, { name = "Console", query = false })
-	end
+	-- PW-SERVER: no cabin interior. CabinGlass is solid glossy
+	-- (Bobby: no see-through, vehicles decorative parked only, no
+	-- seats/steering), so the old seat/dash/wheel parts sat inside
+	-- a solid glass block -- invisible parts on every parked car.
 	return car
 end
 
@@ -1634,4 +1621,22 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	for _, sx in ipairs({ -1, 1 }) do
 		tp(Vector3.new(0.35, 1.6, 11.5), sx * 3.2, 3.6, -2.8, blue, Enum.Material.Metal, { name = "BedRail" })
 	end
-	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), E
+	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), Enum.Material.Metal,
+		{ name = "TruckTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true },
+		CFrame.Angles(math.rad(90), 0, 0))
+	tp(Vector3.new(5.7, 0.9, 5.7), 0, 5.6, -6.2, blue, Enum.Material.Metal,
+		{ name = "TankBand", shape = Enum.PartType.Cylinder }, CFrame.Angles(math.rad(90), 0, 0))
+	for _, cz2 in ipairs({ -7.85, 1.45 }) do -- tank end caps (spheres)
+		tp(Vector3.new(5.3, 5.3, 2.2), 0, 5.6, cz2, Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
+			{ name = "TankCap", shape = Enum.PartType.Ball, shadow = true })
+	end
+	tp(Vector3.new(6.4, 0.35, 0.35), 3.45, 6.4, 1.6, C.metal, Enum.Material.Metal,
+		{ name = "ExhaustStack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.25, 1.7, 2.6), sx * 3.05, 1.15, -6.6, Color3.fromRGB(22, 22, 25),
+			Enum.Material.Rubber, { name = "Mudflap", query = false })
+		tp(Vector3.new(0.5, 0.35, 1.6), sx * 3.35, 4.9, -0.5, C.metal, Enum.Material.Metal,
+			{ name = "ToolboxHandle", query = false })
+	end
+	tp(Vector3.new(3.2, 1.1, 3.2), 2.2, 4.4, -7.6, C.red, Enum.Material.Metal,
+		{ name = "HoseReel", shape = En

@@ -1,4 +1,106 @@
-in(W - 1, math.ceil(cx + rx + 1))
+(W, H), rec.buf)
+	end)
+	if not okWrite then return false end
+	local part = Instance.new("Part")
+	part.Name = "DirtMask"
+	part.Size = Vector3.new(def.w, def.h, 0.05)
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.CFrame = CFrame.fromMatrix(rec.center + rec.normal * 0.045,
+		rec.right, rec.upv, rec.normal)
+	part.Parent = ensureMaskFolder()
+	local decal = Instance.new("Decal")
+	decal.Face = Enum.NormalId.Back -- local +Z = outward normal
+	decal.Transparency = 0
+	pcall(function() decal.ColorMapContent = Content.fromObject(img) end)
+	decal.Parent = part
+	rec.part = part
+	rec.built = true
+	return true
+end
+
+-- Fallback: overlapping soft discs (only if EditableImage unavailable).
+local function buildDiscSurface(rec, seed)
+	local def = rec.def
+	rec.buf = nil -- image build may have failed after allocating it;
+	-- trail scan must read discs (its _dirtBase units), not stale buf
+	rec.discs = {}
+	local pitch = 0.85
+	local cols = math.max(1, math.floor(def.w / pitch))
+	local rows = math.max(1, math.floor(def.h / pitch))
+	for i = 0, cols - 1 do
+		for j = 0, rows - 1 do
+			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
+			local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
+			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
+			if a > 0.05 then
+				local part = Instance.new("Part")
+				part.Name = "DirtDisc"
+				part.Shape = Enum.PartType.Cylinder
+				local rad = pitch * (0.72 + hash2(i, j, seed) * 0.3)
+				part.Size = Vector3.new(0.06, rad * 2, rad * 2)
+				part.Color = Color3.fromRGB(math.floor(r), math.floor(g), math.floor(b))
+				part.Material = Enum.Material.SmoothPlastic
+				part.Transparency = 1 - a
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				-- cylinder axis is local X; rotate so axis = normal
+				local cf = CFrame.fromMatrix(
+					rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.04,
+					rec.normal, rec.upv, rec.right)
+				part.CFrame = cf
+				part.Parent = ensureMaskFolder()
+				table.insert(rec.discs, { part = part, du = du, dv = dv,
+					alpha = a, ti = ti, rad = rad })
+			end
+		end
+	end
+	-- Baseline mean disc alpha (same units the trail scan re-reads).
+	local alphaSum = 0
+	for _, d in ipairs(rec.discs) do alphaSum += d.alpha end
+	rec._dirtBase = alphaSum / math.max(#rec.discs, 1)
+	rec.built = true
+	return true
+end
+
+-- Erase (or foam-coat) a disc on one built surface. du/dv = stroke
+-- centre in surface studs, radius in studs, strength = per-type
+-- erase fraction table (or "foam").
+local function strokeSurface(rec, du, dv, radius, strength, foam)
+	if not rec.built then return end
+	if maskMode == "discs" then
+		for _, d in ipairs(rec.discs or {}) do
+			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
+			if dist < radius + d.rad then
+				local fall = math.clamp(1.18 - (dist / radius) ^ 1.5, 0.12, 1)
+				if foam then
+					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
+					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
+				else
+					local frac = strength[d.ti] * fall
+					d.alpha *= (1 - frac)
+					local s = 0.35 + 0.65 * math.clamp(d.alpha / 0.9, 0, 1)
+					d.part.Size = Vector3.new(0.06, d.rad * 2 * s, d.rad * 2 * s)
+				end
+				d.part.Transparency = 1 - math.clamp(d.alpha, 0, 1)
+			end
+		end
+		return
+	end
+	local def, W, H = rec.def, rec.W, rec.H
+	local cx = (du / def.w + 0.5) * W
+	local cy = (0.5 - dv / def.h) * H
+	local rx = radius / def.w * W
+	local ry = radius / def.h * H
+	local x0 = math.max(0, math.floor(cx - rx - 1))
+	local x1 = math.min(W - 1, math.ceil(cx + rx + 1))
 	local y0 = math.max(0, math.floor(cy - ry - 1))
 	local y1 = math.min(H - 1, math.ceil(cy + ry + 1))
 	if x1 < x0 or y1 < y0 then return end
@@ -260,21 +362,29 @@ settings._nearestWashTarget = function()
 	local zones = type(job.zones) == "table" and job.zones or nil
 	local anyUnfinished = zones == nil
 	local best, bestD2 = nil, nil
+	local tailBest, tailD2 = nil, nil
 	if zones then
 		for _, z in ipairs(zones) do
-			if type(z) == "table" and (tonumber(z.pct) or 0) < 95 then
+			if type(z) == "table" and (tonumber(z.pct) or 0) < 100 then
 				anyUnfinished = true
 				local zp = type(z.pos) == "table" and z.pos or z
 				local zx, zz = tonumber(zp.x), tonumber(zp.z)
 				if zx and zz then
 					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2
-					if not bestD2 or d2 < bestD2 then
-						best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+					if (tonumber(z.pct) or 0) < 95 then
+						if not bestD2 or d2 < bestD2 then
+							best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+						end
+					elseif not tailD2 or d2 < tailD2 then
+						-- >=95% zone: server still sends remaining-dirt pos;
+						-- use it for the last-% hunt when nothing dirtier.
+						tailBest, tailD2 = { x = zx, z = zz, name = z.name }, d2
 					end
 				end
 			end
 		end
 	end
+	if not best then best = tailBest end
 	if best then return best end
 	if not anyUnfinished then return nil end
 	local scan = settings._washScan
@@ -490,6 +600,8 @@ local function tryEquipWand()
 end
 
 local function stopSpraying()
+	-- (hook assigned below; showPanel/co-op call it before this
+	-- local exists in source order)
 	if spraying then
 		spraying = false
 		settings.R3.spraying = false
@@ -500,6 +612,10 @@ local function stopSpraying()
 	end
 	hideRig(localRig)
 end
+state._stopSpraying = function()
+	mouseHeld, touchHeld = false, false
+	if spraying then stopSpraying() end
+end
 
 local function updateSprayHeld()
 	if state.truck and state.truck.driving then
@@ -509,7 +625,8 @@ local function updateSprayHeld()
 	end
 	local want = mouseHeld or touchHeld
 	if want and not spraying then
-		if openPanel or state._workerEOpen then return end -- CREW-B: WORKERS/dialogue too
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then return end
 		if not tryEquipWand() then
 			showToast("Equip your pressure wand first.")
 			mouseHeld, touchHeld = false, false
@@ -1610,10 +1727,48 @@ connect(RunService, "RenderStepped", function(dt)
 	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
 	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
 	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
+	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
+	-- Idle aim sampled at 10Hz; spraying reuses its hit below.
+	state._hoseAcc = (state._hoseAcc or 0) + dt
+	if not spraying and state._hoseAcc >= 0.1 then
+		state._hoseAcc = 0
+		if atSite() and state.job and crosshair.Visible then
+			local idleHit = aimPoint(touchHeld)
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			state._aimDist = (idleHit and hrp)
+				and (hrp.Position - idleHit).Magnitude or nil
+		else
+			state._aimDist = nil
+		end
+	end
+	local hoseRange = tonumber(state.hoseRange)
+	local outOfHose = atSite() and state.job ~= nil and hoseRange ~= nil
+		and state._aimDist ~= nil and state._aimDist > hoseRange + 4
+	if state._hoseTag then
+		local showTag = atSite() and state.job ~= nil and hoseRange ~= nil
+			and state._aimDist ~= nil and crosshair.Visible
+		state._hoseTag.Visible = showTag == true
+		if showTag then
+			-- keep the tag on-screen when aiming at the right edge
+			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
+			local cxDesign = crosshair.Position.X.Offset
+			state._hoseTag.AnchorPoint = Vector2.new(
+				cxDesign > designW - 120 and 1 or 0.5, 0)
+			state._hoseText.Text = outOfHose
+				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
+					.. "m > " .. hoseRange .. "m")
+				or (math.floor(state._aimDist + 0.5) .. "m / "
+					.. hoseRange .. "m hose")
+			state._hoseText.TextColor3 = outOfHose and COL.amber or COL.text
+			state._hoseDrop.BackgroundColor3 = outOfHose and COL.amber or COL.cyan
+		end
+	end
 	-- WAVE2 edge feedback: gold ring while a clean streak is running,
 	-- red empty, water-blue spraying, cyan idle -- readable at a glance.
 	local streakOn = settings.R3.streakStart ~= nil
-	local ringColor = tankEmpty and COL.red or (streakOn and COL.gold or (spraying and COL.water or COL.cyan))
+	local ringColor = tankEmpty and COL.red or (outOfHose and COL.amber
+		or (streakOn and COL.gold or (spraying and COL.water or COL.cyan)))
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
 	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
@@ -1629,6 +1784,7 @@ connect(RunService, "RenderStepped", function(dt)
 		end
 	end
 	crosshair.Visible = openPanel == nil and not state._workerEOpen
+		and not (state._coopUI and state._coopUI.open)
 		and not (state.truck and state.truck.driving)
 
 	if spraying then
@@ -1636,9 +1792,12 @@ connect(RunService, "RenderStepped", function(dt)
 		local hitPos = aimPoint(touchHeld)
 		if hitPos then
 			lastAim = hitPos
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then state._aimDist = (hrp.Position - hitPos).Magnitude end
 			local tip = nozzleTip(player.Character)
 			if tip then
-				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty)
+				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty or outOfHose)
 				-- gun pitches toward the mouse aim (recoil block reads
 				-- this; subtle, clamped, visual only)
 				local dir = hitPos - tip
@@ -1906,6 +2065,7 @@ do
 		local sig = table.concat(sigParts, "|")
 		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
 		settings.R8.sig = sig
+		local keepScroll = settings.R8.list.CanvasPosition
 		for _, c in ipairs(settings.R8.list:GetChildren()) do
 			if not c:IsA("UIListLayout") then c:Destroy() end
 		end
@@ -1955,6 +2115,7 @@ do
 				Enum.TextXAlignment.Right)
 			prog.ZIndex = 12
 		end
+		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
 	end
 	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28), UDim2.new(0.5, -180, 0, 124))
 	settings.R8.pill.Name = "EnvPill"
@@ -2257,180 +2418,4 @@ settings.TEX.start = function() -- function scope: 200-local cap
 				end
 				local o = (py * W + px) * 4
 				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
-				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
-				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
-				buffer.writeu8(buf, o + 3, 255)
-			end
-		end
-		local okWrite = pcall(function()
-			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
-		end)
-		if not okWrite then TEX.dead = true return nil end
-		TEX.cache[key] = img
-		return img
-	end
-	local function stripDecals(part)
-		for _, ch in ipairs(part:GetChildren()) do
-			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
-				ch:Destroy()
-			end
-		end
-	end
-	task.spawn(function()
-		local ws = game:GetService("Workspace")
-		while not TEX.dead do
-			task.wait(2)
-			local root = player.Character
-				and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then
-				-- remove far / dead
-				for part in pairs(TEX.applied) do
-					if not part.Parent
-						or (part.Position - root.Position).Magnitude > 520 then
-						if part.Parent then stripDecals(part) end
-						TEX.applied[part] = nil
-						TEX.count -= 1
-					end
-				end
-				-- nearest untextured candidates first, bounded work/cycle
-				local cand = {}
-				for _, d in ipairs(ws:GetDescendants()) do
-					if d:IsA("BasePart") and not TEX.applied[d] then
-						local kind = d:GetAttribute("TexKind")
-						if kind then
-							local dist = (d.Position - root.Position).Magnitude
-							if dist < 380 then
-								table.insert(cand, { d, kind, dist })
-							end
-						end
-					end
-				end
-				table.sort(cand, function(a, b) return a[3] < b[3] end)
-				local done = 0
-				for _, e in ipairs(cand) do
-					if TEX.dead or done >= 24 or TEX.count >= 320 then break end -- DEEP4 cap up: grass/road tiles
-					local part, kind = e[1], e[2]
-					local faces = tostring(part:GetAttribute("TexFaces") or "Back")
-					if faces == "Auto" then
-						-- DETAIL R10: server auto-tagged large flat surface;
-						-- decal its three biggest faces (never Bottom).
-						local s = part.Size
-						local candF = { { "Front", s.X, s.Y }, { "Back", s.X, s.Y },
-							{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y }, { "Top", s.X, s.Z } }
-						local picked = {}
-						for _, c in ipairs(candF) do
-							if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
-								and c[2] <= 110 and c[3] <= 110 then
-								picked[#picked + 1] = c
-							end
-						end
-						table.sort(picked, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
-						local names = {}
-						for i = 1, math.min(3, #picked) do names[i] = picked[i][1] end
-						faces = table.concat(names, ",")
-					end
-					local made = false
-					for face in string.gmatch(faces, "[^,]+") do
-						if not part:FindFirstChild("TexDecal_" .. face) then
-							local fw, fh = faceDims(part, face)
-							local img = nil
-							if fw <= 110 and fh <= 110 then
-								img = imageFor(kind, part.Color, fw, fh)
-							else
-								made = true -- too big to texture crisply; do not retry
-							end
-							if img then
-								local decal = Instance.new("Decal")
-								decal.Name = "TexDecal_" .. face
-								decal.Face = Enum.NormalId[face]
-								decal.Transparency = 0
-								pcall(function()
-									decal.ColorMapContent = Content.fromObject(img)
-								end)
-								decal.Parent = part
-								made = true
-							end
-						end
-					end
-					if made then
-						TEX.applied[part] = true
-						TEX.count += 1
-						done += 1
-					end
-				end
-			end
-		end
-	end)
-end
-settings.TEX.start()
-
--- DEEP5 SPAWN-FIX parity: if a published place has streaming ON
--- despite the file, keep requesting the area around the player
--- (hub + teleported private site) so it can never arrive empty.
-task.spawn(function()
-	while true do
-		pcall(function()
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp and game:GetService("Workspace").StreamingEnabled then
-				game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8)
-			end
-		end)
-		task.wait(4)
-	end
-end)
-
--- Bobby reference bar: floating +gain popups, glowing objective
--- trail, close viewmodel feel (FOV kick while spraying).
-settings.gainPopup = function(text, color)
-	local p = label(popupHolder, text, UDim2.fromOffset(340, 42),
-		UDim2.new(0.5, -170, 0.42, 0), 26, color or COL.gold, Enum.TextXAlignment.Center)
-	p.TextStrokeTransparency = 0.25
-	p.TextStrokeColor3 = COL.dark
-	p.ZIndex = 15
-	local ok = pcall(function()
-		TweenService:Create(p, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Position = UDim2.new(0.5, -170, 0.42, -92), TextTransparency = 1 }):Play()
-	end)
-	task.delay(ok and 1.55 or 1.2, function() if p.Parent then p:Destroy() end end)
-end
--- ONE trail system (Bobby: "trail arrows instead of block one"):
--- animated glowing CHEVRONS flowing toward the target. This replaces
--- both old trails (gold cylinder dots here + green wedges in the
--- WorkerE overlay, which pointed at the same place simultaneously).
--- Each chevron is two angled Neon bars forming a > lying flat on the
--- ground, tip toward the target; chevrons stream forward (phase
--- advances, wrapping), pulse in a wave travelling toward the target,
--- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
--- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
-settings.TRAIL = { chevrons = {}, target = nil, enabled = true, minDist = 16 }
-settings.TRAIL.start = function()
-	local ws = game:GetService("Workspace")
-	local folder = Instance.new("Folder")
-	folder.Name = "ObjectiveTrail"
-	folder.Parent = ws
-	for i = 1, 10 do
-		local bars = {}
-		for side = -1, 1, 2 do
-			local b = Instance.new("Part")
-			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
-			b.Size = Vector3.new(0.38, 0.14, 1.5)
-			b.Color = Color3.fromRGB(255, 205, 60)
-			b.Material = Enum.Material.Neon
-			b.Anchored = true
-			b.CanCollide = false
-			b.CanQuery = false
-			b.CanTouch = false
-			b.CastShadow = false
-			b.Transparency = 1
-			b.Parent = folder
-			bars[side] = b
-		end
-		settings.TRAIL.chevrons[i] = bars
-	end
-	-- one soft light riding the lead chevron (glow without 10 lights)
-	local glow = Instance.new("PointLight")
-	glow.Color = Color3.fromRGB(255, 210, 90)
-	glow.Brightness = 0.55
-	glow.Range = 8
-	glow.Parent = settings.TRAIL.chev
+			

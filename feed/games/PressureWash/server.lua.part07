@@ -1,4 +1,45 @@
- = P_.head
+0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	elseif opts.hairStyle == "long" then
+		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.8 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(1.24 * s, 2.2 * s, 0.4 * s), hc, Enum.Material.SmoothPlastic)
+	elseif opts.hairStyle == "cap" then
+		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.7 * s, 1.24 * s), opts.hatColor or C.red, Enum.Material.Fabric, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(1.1 * s, 0.14 * s, 0.95 * s), opts.hatColor or C.red, Enum.Material.Fabric)
+	elseif opts.hairStyle == "hat" then
+		P_.hair = npcPart(m, Vector3.new(2.1 * s, 0.16 * s, 2.1 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
+		P_.hairExtra = npcPart(m, Vector3.new(1.25 * s, 0.75 * s, 1.25 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
+	elseif opts.hairStyle == "mohawk" then
+		P_.hair = npcPart(m, Vector3.new(0.34 * s, 0.95 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic)
+	elseif opts.hairStyle == "greybun" then
+		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.72 * s, 1.22 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		P_.hairExtra = npcPart(m, Vector3.new(0.6 * s, 0.6 * s, 0.6 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	end
+	if opts.hairStyle == "long" or opts.hairStyle == "bun" or opts.hairStyle == "short" then
+		for _, side in ipairs({ "L", "R" }) do
+			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.3 * s,
+				(opts.hairStyle == "long" and 1.9 or 1.0) * s, 1.05 * s), hc, Enum.Material.SmoothPlastic)
+		end
+	end
+	-- round 3 speech bubble (BillboardGui on the head; text set by
+	-- npcSay, cached so Heartbeat does not rewrite it every frame)
+	do
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 1.9 * s, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 34 -- declutter: bubbles only when near enough to read
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = P_.head
 		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
 		gui.Enabled = false
 	end
@@ -852,17 +893,21 @@ do
 			n = dir.Magnitude > 1 and dir.Unit or Vector3.new(0, 0, 1)
 		end
 		local side = Vector3.new(-n.Z, 0, n.X)
-		local fallback = nil
+		-- PW-SERVER: no fallback stand. The old code returned the
+		-- first candidate even when every candidate failed ground/
+		-- LOS, planting the worker inside a wall/fence spraying
+		-- through it. nil = unreachable cell; caller blocks it and
+		-- retargets (wider candidate fan first, so nil is rare).
 		for _, cand in ipairs({ { 6.5, 0 }, { 5, 2.5 }, { 5, -2.5 },
-			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 } }) do
+			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 },
+			{ 9.5, 3 }, { 9.5, -3 }, { 5, 6 }, { 5, -6 }, { 11, 0 } }) do
 			local x = cell.pos.X + n.X * cand[1] + side.X * cand[2]
 			local z = cell.pos.Z + n.Z * cand[1] + side.Z * cand[2]
 			local y, okGround = CW.groundY(x, z)
 			local p = Vector3.new(x, y, z)
 			if okGround and CW.losClear(p, cell.pos) then return p end
-			if not fallback then fallback = p end
 		end
-		return fallback
+		return nil
 	end
 
 	function CW.pickTarget(player, d, entry)
@@ -878,8 +923,9 @@ do
 			and player.Character:FindFirstChild("HumanoidRootPart")
 		local rootPos = root and root.Position or nil
 		local best, bestScore = nil, math.huge
+		local nowC = os.clock()
 		for _, cell in ipairs(job.dirt) do
-			if cell.hp > 0 then
+			if cell.hp > 0 and not (entry.blocked and (entry.blocked[cell] or 0) > nowC) then
 				local zp = zonePcts[cell.zone] or 0
 				local score
 				if entry.role == "Finisher" then
@@ -917,6 +963,10 @@ do
 	function CW.sprayTick(player, d, entry, aim, now)
 		local job = d.job
 		if not job or job.finished or job.tornDown then return end
+		-- PW-SERVER: crew spray obeys the same physics as the
+		-- player's (range + line of sight from where they stand);
+		-- a stale stand must never clean through a wall.
+		if (aim - entry.pos).Magnitude > 30 or not CW.losClear(entry.pos, aim) then return end
 		local spec = CW.specOf(entry)
 		local power = CW.powerOf(entry)
 		entry.tickCount += 1
@@ -1037,8 +1087,23 @@ do
 				local keepStand = entry.stand and old
 					and (cell.pos - old.pos).Magnitude < 7
 					and cell.facing == old.facing
+					and CW.losClear(entry.stand, cell.pos)
 				if not keepStand then
 					entry.stand = CW.standFor(job, cell)
+					if not entry.stand then
+						-- unreachable dirt (no ground/LOS stand): block
+						-- this cell briefly and pick other work instead
+						-- of standing in a wall spraying through it
+						entry.blocked = entry.blocked or {}
+						entry.blocked[cell] = now + 20
+						entry.target = nil
+						entry.retargetAt = now
+						entry.stand = entry.pos
+						entry.waypoint = nil
+						entry.parts.stream.Transparency = 1
+						entry.parts.splash.Transparency = 1
+						return
+					end
 					-- long relocations route via the arrival pad
 					-- instead of straight-lining through the house
 					local dist = entry.stand
@@ -1648,28 +1713,4 @@ do
 		P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 5.6, 2.9, cz - 2.4 + (i - 1) * 2.7),
 			navy, Enum.Material.Plastic, { name = "CisternDrumBand", shape = Enum.PartType.Cylinder, query = false })
 	end
-	P(m, Vector3.new(1.6, 2.2, 1.6), CFrame.new(cx + 4.9, 1.25, cz - 4.2),
-		orange, Enum.Material.Plastic, { name = "CisternBucket", mesh = "cone", collide = true, shadow = true })
-end
-
----------------------------------------------------------------- STARTUP STATS
--- SITESTATS: build each template once in a scratch slot, report its
--- site dims + part count (geometry + dirt + dressing + homeowner),
--- then tear it down. Teardown must return part/refill/NPC counts to
--- the hub baseline -- printed below so QA can verify no leaks.
-local hubPartCount = partCount
-local hubRefillCount = #refillPoints
-local hubNpcCount = #npcs
-print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
-	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
-for _, template in ipairs(jobOrder) do
-	local slot = allocSlot()
-	local instance = buildSiteInstance(nil, template, slot)
-	print(string.format("SITESTATS %s dims=%dx%d parts=%d dirt=%d slot=%d",
-		template.id, instance.siteW, instance.siteD,
-		instance.partCountSite, template.dirtTotal, slot))
-	teardownInstance(instance)
-end
-print(string.format("[PressureWashV6] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
-	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
-	#npcs, hubNpcCount, #activeInstances))
+	P(m, Vector3.new(1

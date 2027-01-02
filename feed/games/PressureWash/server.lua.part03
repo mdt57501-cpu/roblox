@@ -1,6 +1,4 @@
- 0.55),
-			CFrame.new(gzX + math.cos(ang) * 6.4, 5.3, gzZ + math.sin(ang) * 6.4) * CFrame.Angles(0, 0, math.rad(90)),
-			C.trim, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+m, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 	end
 	P(m, Vector3.new(17, 6, 17), CFrame.new(gzX, 13.2, gzZ), Color3.fromRGB(52, 56, 72), Enum.Material.Slate,
 		{ name = "GazeboRoof", mesh = "cone", shadow = true })
@@ -724,7 +722,15 @@ function CONFIG.achievementsFor(d)
 			{ name = "Pressure tiers", icon = ">", cur = tiers.pressure or 0, need = #PRESSURE_PRICE },
 			{ name = "Tank tiers", icon = "U", cur = tiers.tank or 0, need = #TANK_PRICE },
 			{ name = "Hose tiers", icon = "S", cur = tiers.hose or 0, need = #HOSE_PRICE },
-			{ name = "Career ranks", icon = "^", cur = math.min(8, 1 + math.floor((d.rankPoints or 0) / 18)), need = 8 },
+			-- real rank ladder (careerFor thresholds), not the old
+			-- rankPoints/18 approximation that disagreed with CAREER
+			{ name = "Career ranks", icon = "^", cur = (function()
+				local pts, idx = d.rankPoints or 0, 1
+				for i, need in ipairs({ 0, 3, 8, 15, 25, 40, 75, 120 }) do
+					if pts >= need then idx = i end
+				end
+				return idx
+			end)(), need = 8 },
 		} }
 end
 
@@ -1698,7 +1704,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 					Enum.Material.Glass, 0, 0, 0, { name = "NeighborWindow", query = false, refl = 0.3 })
 			end
 		end
-		LP(b, base, 0, 0.4, d / 2 + 7, w + 14, 0.8, 14, C.grassDark, Enum.Material.Grass, 0, 0, 0,
-			{ name = "NeighborApron", query = false })
-	end
-	skyline(-190, -305, 74, 46, 40, Color3.fromRGB(196, 176, 152), Color3.f
+		LP(b, base, 0, 0.4, d / 2 + 7, w + 14, 0.8, 14, C.grassDark, Enum.Material.Grass, 0, 0,

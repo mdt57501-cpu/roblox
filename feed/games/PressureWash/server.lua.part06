@@ -1,4 +1,52 @@
-key, function(old)
+x) == "number" and idx == math.floor(idx)
+			and idx >= 1 and idx <= job.dirtTotal and not seen[idx] then
+			seen[idx] = true
+			table.insert(cleaned, idx)
+		end
+	end
+	if #cleaned == 0 then return nil end
+	table.sort(cleaned)
+	return {
+		v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
+	}
+end
+
+-- Snapshot the active job's cleaned patches into d.savedJob. Called by
+-- saveData so every save path (5% trigger, zone complete, autosave,
+-- PlayerRemoving, BindToClose, finish) persists current progress.
+local function refreshSavedJob(player)
+	local d = playerData[player]
+	if not d or not d.job then return end
+	local job = d.job
+	if job.owner ~= player then return end
+	local cleaned = {}
+	for i, patch in ipairs(job.dirt) do
+		if patch.hp <= 0 then table.insert(cleaned, i) end
+	end
+	-- Never overwrite a different job's saved progress with an untouched
+	-- job: the slot only changes hands once new progress exists.
+	if #cleaned == 0 and d.savedJob and d.savedJob.jobId ~= job.id then return end
+	if #cleaned == 0 then
+		if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
+		return
+	end
+	d.savedJob = {
+		v = CONFIG.SaveSurfaceVersion, jobId = job.id, dirtTotal = job.dirtTotal,
+		cleaned = cleaned,
+		bonusActive = job.bonusAnnounced,
+		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
+	}
+end
+
+local function loadData(player)
+	local d = defaultData()
+	playerData[player] = d
+	if not store then return d end
+	local key = "Player_" .. player.UserId
+	local ok, saved = pcall(function()
+		return store:UpdateAsync(key, function(old)
 			if type(old) == "table" and type(old.lock) == "table"
 				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
 				and os.time() - (old.lock.time or 0) < 180 then
@@ -1096,7 +1144,9 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	-- (streaming off), so they cap + queue; QUICK always builds.
 	if template.tier == "big" and CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap() then
 		local pos = CONFIG.bigQueue.pos(player)
-		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
+		-- spot was held for them but sniped/full again: keep the
+		-- queue place, drop the stale hold so notify re-offers fairly
+		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name, CONFIG.bigQueue[pos].notifiedAt = template.id, template.name, nil
 		else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
 		toast(player, string.format(
 			"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
@@ -1158,6 +1208,17 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	d.job = job
 	d.jobId = job.id
+	-- PW-SERVER queue lifecycle: taking a BIG job consumes the queue
+	-- entry (a stale entry used to re-toast "spot opened" after the
+	-- job they queued for was already done); taking a QUICK job
+	-- keeps the place but releases any held-spot reservation.
+	do
+		local qpos = CONFIG.bigQueue.pos(player)
+		if qpos then
+			if job.tier == "big" then table.remove(CONFIG.bigQueue, qpos)
+			else CONFIG.bigQueue[qpos].notifiedAt = nil end
+		end
+	end
 	d.lastTakeAt = os.clock()
 	d.saveBucket = 0
 	job.bonusAnnounced = false
@@ -1422,7 +1483,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.", 4)
+		toastThrottled(player, "tank", "Tank empty! Refill free standing by the parked truck, a hydrant, or a wall spigot (spigots start on).", 4)
 		sendState(player)
 		return
 	end
@@ -1602,6 +1663,7 @@ task.spawn(function()
 	while true do
 		task.wait(5)
 		broadcastState() -- keeps job list/state fresh on clients
+		CONFIG.notifyBigQueue() -- expire held BIG spots / offer freed ones
 	end
 end)
 
@@ -1850,6 +1912,7 @@ function CONFIG.makeHeroPerson(name, opts)
 			end
 		end
 		clone.Parent = m
+		partCount += #parts -- PW-SERVER: hero clones were uncounted; crew destroyEntry subtracts them, drifting partCount down
 		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
 			parts = {}, opts = opts, hero = hero }
 		-- speech bubble on the head segment (or tallest part if the
@@ -1974,45 +2037,4 @@ local function makePerson(name, opts)
 		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.75 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 	elseif opts.hairStyle == "bun" then
 		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.8 * s, 1.22 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 0.62 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-	elseif opts.hairStyle == "long" then
-		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.8 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(1.24 * s, 2.2 * s, 0.4 * s), hc, Enum.Material.SmoothPlastic)
-	elseif opts.hairStyle == "cap" then
-		P_.hair = npcPart(m, Vector3.new(1.3 * s, 0.7 * s, 1.24 * s), opts.hatColor or C.red, Enum.Material.Fabric, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(1.1 * s, 0.14 * s, 0.95 * s), opts.hatColor or C.red, Enum.Material.Fabric)
-	elseif opts.hairStyle == "hat" then
-		P_.hair = npcPart(m, Vector3.new(2.1 * s, 0.16 * s, 2.1 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
-		P_.hairExtra = npcPart(m, Vector3.new(1.25 * s, 0.75 * s, 1.25 * s), opts.hatColor or Color3.fromRGB(230, 210, 160), Enum.Material.Fabric, Enum.PartType.Cylinder)
-	elseif opts.hairStyle == "mohawk" then
-		P_.hair = npcPart(m, Vector3.new(0.34 * s, 0.95 * s, 1.24 * s), hc, Enum.Material.SmoothPlastic)
-	elseif opts.hairStyle == "greybun" then
-		P_.hair = npcPart(m, Vector3.new(1.28 * s, 0.72 * s, 1.22 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		P_.hairExtra = npcPart(m, Vector3.new(0.6 * s, 0.6 * s, 0.6 * s), Color3.fromRGB(215, 215, 218), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-	end
-	if opts.hairStyle == "long" or opts.hairStyle == "bun" or opts.hairStyle == "short" then
-		for _, side in ipairs({ "L", "R" }) do
-			P_["hairSide" .. side] = npcPart(m, Vector3.new(0.3 * s,
-				(opts.hairStyle == "long" and 1.9 or 1.0) * s, 1.05 * s), hc, Enum.Material.SmoothPlastic)
-		end
-	end
-	-- round 3 speech bubble (BillboardGui on the head; text set by
-	-- npcSay, cached so Heartbeat does not rewrite it every frame)
-	do
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "SpeechBubble"
-		gui.Size = UDim2.fromOffset(150, 36)
-		gui.StudsOffset = Vector3.new(0, 1.9 * s, 0)
-		gui.AlwaysOnTop = false
-		gui.MaxDistance = 34 -- declutter: bubbles only when near enough to read
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
-		lbl.BackgroundTransparency = 0.08
-		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 13
-		lbl.TextWrapped = true
-		lbl.Text = ""
-		lbl.Parent = gui
-		gui.Parent
+		P_.hairExtra = npcPart(m, Vector3.new(0.62 * s, 0.62 * s, 

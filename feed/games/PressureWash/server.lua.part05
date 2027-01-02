@@ -1,4 +1,5 @@
-at.h - 1, "up", W.patio),
+ 17.8, -7.05), 30, 10.5, "up", W.roof, nil, { deg = -fz * 25.6, upZ = fz }),
+		S("Backyard", C(pat.a, 0.7, pat.b), pat.w - 1, pat.h - 1, "up", W.patio),
 		S("Backyard", C(gs * 23.5, 5.2, -10.3), 16, 8.6, backFace, W.sideWall),
 		S("Backyard", C(gs * 6, 1.0, -34.0), 44, 1.7, frontFace, W.shed, 1.5),
 		S("Backyard", C(gs * 6, 2.2, -35.7), 54, 3.2, frontFace, W.fence),
@@ -666,8 +667,12 @@ local function jobZones(job, fromPos)
 		nearest = {}
 		for _, cell in ipairs(job.dirt) do
 			if cell.hp > 0 then
-				local dx, dz = cell.pos.X - fromPos.X, cell.pos.Z - fromPos.Z
-				local d2 = dx * dx + dz * dz
+				-- 3D distance: XZ-only aimed the trail at roof dirt
+				-- directly overhead instead of reachable ground dirt
+				-- a few studs away (scaffold/roof players still win:
+				-- their Y is already up there).
+				local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
+				local d2 = dx * dx + dy * dy + dz * dz
 				local cur = nearest[cell.zone]
 				if not cur or d2 < cur.d2 then
 					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
@@ -683,7 +688,10 @@ local function jobZones(job, fromPos)
 			table.insert(zones, {
 				name = zone, pct = pct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
-				pos = (near and pct < 95) and { x = near.x, z = near.z } or nil,
+				-- always send the nearest remaining dirt, even in a
+				-- >=95% zone: hunting the last % for tip/100% still
+				-- needs a trail target (client gate is separate)
+				pos = near and { x = near.x, z = near.z } or nil,
 			})
 		end
 	end
@@ -1239,22 +1247,46 @@ function CONFIG.notifyBigQueue()
 	-- CREW-A: a queued player who took a QUICK job while waiting used
 	-- to be popped + silently dropped here when a BIG spot opened
 	-- mid-quick. Keep them queued (finish/leave re-notifies via
-	-- teardown); only prune players who left, toast the first
-	-- eligible waiter per open spot.
-	while CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
-		local idx = nil
-		for i = #CONFIG.bigQueue, 1, -1 do
-			if not playerData[CONFIG.bigQueue[i].player] then
-				table.remove(CONFIG.bigQueue, i) -- left the server
-			end
+	-- teardown); only prune players who left.
+	-- PW-SERVER: the old loop also toasted EVERY eligible waiter for
+	-- ONE open spot (active count does not change until someone
+	-- takes the job), so the whole queue raced and losers re-queued
+	-- at the back. Now a spot is RESERVED for the first eligible
+	-- waiter (notifiedAt mark, entry stays queued until they take a
+	-- BIG job or the 120s hold lapses and they move to the back);
+	-- reserved spots count against the cap, so one spot = one toast.
+	-- Called on teardown and from the 5s broadcast (hold expiry /
+	-- cap raised live), so a lapsed hold frees the next waiter even
+	-- when no site tears down.
+	local now = os.clock()
+	for i = #CONFIG.bigQueue, 1, -1 do
+		local q = CONFIG.bigQueue[i]
+		if not playerData[q.player] then
+			table.remove(CONFIG.bigQueue, i) -- left the server
+		elseif q.notifiedAt and now - q.notifiedAt > 120 then
+			q.notifiedAt = nil
+			table.remove(CONFIG.bigQueue, i)
+			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
+			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ".")
 		end
-		for i, q in ipairs(CONFIG.bigQueue) do
-			if not playerData[q.player].job then idx = i break end
+	end
+	local reserved = CONFIG.bigQueue.active()
+	for _, q in ipairs(CONFIG.bigQueue) do
+		if q.notifiedAt and playerData[q.player] and not playerData[q.player].job then
+			reserved += 1
 		end
-		if not idx then return end
-		local q = table.remove(CONFIG.bigQueue, idx)
-		toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
-			.. " in TAKE A JOB now and your site will build.")
+	end
+	while reserved < CONFIG.bigQueue.cap() do
+		local nxt = nil
+		for _, q in ipairs(CONFIG.bigQueue) do
+			if not q.notifiedAt and playerData[q.player]
+				and not playerData[q.player].job then nxt = q break end
+		end
+		if not nxt then return end
+		nxt.notifiedAt = now
+		reserved += 1
+		toast(nxt.player, "A BIG PROJECT spot opened -- take " .. nxt.name
+			.. " in TAKE A JOB now and your site will build. (Spot held 2 minutes.)")
 	end
 end
 
@@ -1723,52 +1755,4 @@ local function validateSavedJob(raw)
 	for _, idx in pairs(raw.cleaned) do
 		scanned += 1
 		if scanned > job.dirtTotal * 2 then return nil end -- corrupt/huge: discard
-		if type(idx) == "number" and idx == math.floor(idx)
-			and idx >= 1 and idx <= job.dirtTotal and not seen[idx] then
-			seen[idx] = true
-			table.insert(cleaned, idx)
-		end
-	end
-	if #cleaned == 0 then return nil end
-	table.sort(cleaned)
-	return {
-		v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
-		cleaned = cleaned,
-		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
-	}
-end
-
--- Snapshot the active job's cleaned patches into d.savedJob. Called by
--- saveData so every save path (5% trigger, zone complete, autosave,
--- PlayerRemoving, BindToClose, finish) persists current progress.
-local function refreshSavedJob(player)
-	local d = playerData[player]
-	if not d or not d.job then return end
-	local job = d.job
-	if job.owner ~= player then return end
-	local cleaned = {}
-	for i, patch in ipairs(job.dirt) do
-		if patch.hp <= 0 then table.insert(cleaned, i) end
-	end
-	-- Never overwrite a different job's saved progress with an untouched
-	-- job: the slot only changes hands once new progress exists.
-	if #cleaned == 0 and d.savedJob and d.savedJob.jobId ~= job.id then return end
-	if #cleaned == 0 then
-		if d.savedJob and d.savedJob.jobId == job.id then d.savedJob = nil end
-		return
-	end
-	d.savedJob = {
-		v = CONFIG.SaveSurfaceVersion, jobId = job.id, dirtTotal = job.dirtTotal,
-		cleaned = cleaned,
-		bonusActive = job.bonusAnnounced,
-		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
-	}
-end
-
-local function loadData(player)
-	local d = defaultData()
-	playerData[player] = d
-	if not store then return d end
-	local key = "Player_" .. player.UserId
-	local ok, saved = pcall(function()
-		return store:UpdateAsync(
+		if type(id

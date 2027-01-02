@@ -9,14 +9,14 @@
 	i think it might be better to just send people to their own job
 	sites"). No town, no minimap, no teleport stops. You spawn at the hub
 	(shop + plaza), pick a QUICK JOB (~5 min) or BIG PROJECT
-	(~35 min) in the TAKE A JOB tab (no physical job board), and
+	(35-40 min) in the TAKE A JOB tab (no physical job board), and
 	taking it travels you to your own private site. "Return to hub
 	(progress saved)" brings you back any time; TAKE A JOB shows
 	your saved % so you can resume. The shop only works at the hub.
 	Screen-edge marker points at the shop. Shift sprints.
-	Round 4: the hub truck + site-curb truck are DRIVEABLE (hold E at
-	the cab; WASD/arrows + Space brake, mobile GAS/BRAKE-REV/steer
-	pedals, EXIT button). Server owns movement; refill rides along.
+	Trucks are parked decoration only (Jan 1 decision): refill free
+	beside one, no driving. First buy: 250 starter coins = Longer
+	Hose, buyable at spawn; the crosshair hose tag proves the reach.
 
 	Remote contract (ReplicatedStorage/Remotes, RemoteEvents):
 	  Client -> Server : SprayAim(hitPos: Vector3, spraying: boolean) ~10/sec
@@ -55,7 +55,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- Constants / tuning
 ----------------------------------------------------------------------
 
-local MAX_RANGE = 40          -- studs; aim point is clamped to this
+local MAX_RANGE = 40          -- floor; aim range grows with hose tier (below)
 local SEND_INTERVAL = 0.1     -- SprayAim throttle (~10/sec while holding)
 local DEFAULT_FINISH_PCT = 70 -- per-job finishPct fallback (old state)
 local MAX_TIER = 5            -- display pips only; server owns the real cap
@@ -881,8 +881,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui5")
-state._versionLabel = label(root, "PW client 2027-01-02-ui5", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui6")
+state._versionLabel = label(root, "PW client 2027-01-02-ui6", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1477,6 +1477,31 @@ do
 	end
 end
 
+-- CREW-PW-CLIENT unique detail: hose-reach droplet tag. A small
+-- droplet + readout rides under the crosshair on site showing aim
+-- distance vs your hose range ("24m / 38m hose"), flipping amber
+-- "OUT OF HOSE" past reach -- the Longer Hose first buy becomes
+-- visible the moment you aim, and out-of-reach spray sputters
+-- instead of a full stream that cleans nothing. Text+shape, not
+-- colour-only; hidden at the hub / behind panels with the ring.
+do
+	local tag = make("Frame", { Name = "HoseReachTag",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(168, 22), AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 10), Visible = false }, crosshair)
+	local drop = make("Frame", { Name = "HoseDrop",
+		BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(9, 12), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(10, 11), Rotation = 45 }, tag)
+	corner(drop, 4)
+	state._hoseTag = tag
+	state._hoseDrop = drop
+	state._hoseText = label(tag, "", UDim2.fromOffset(148, 22),
+		UDim2.fromOffset(20, 0), 13, COL.text, Enum.TextXAlignment.Left)
+	state._hoseText.TextStrokeTransparency = 0.35
+	state._hoseText.TextStrokeColor3 = COL.dark
+end
+
 -- Toasts + popups ------------------------------------------------------
 local toastHolder = make("Frame", {
 	BackgroundTransparency = 1,
@@ -1718,12 +1743,12 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (~5 min) up top, BIG (~35 min) below. Leaving saves progress.",
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back.",
+local shopHint = label(shopPanel, "First buy: Longer Hose (250 starter coins) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1736,8 +1761,15 @@ local function showPanel(p)
 	if openPanel == p then
 		p.Visible = false
 		openPanel = nil
+		state._mainPanelOpen = false
 		return
 	end
+	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
+	-- hold-E while LMB held) kept spraying behind the modal --
+	-- tank drained and dirt cleaned unseen. WorkerE already
+	-- stopped it; main panels + co-op now do the same.
+	if state._stopSpraying then state._stopSpraying() end
+	if state._closeCoop then state._closeCoop() end
 	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
 	-- CAREER/card/dialogue) renders above these panels, so opening
 	-- SHOP under it left two stacked panels eating each other's
@@ -1746,14 +1778,19 @@ local function showPanel(p)
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 	p.Visible = true
 	openPanel = p
+	state._mainPanelOpen = true
 end
 local function closePanels()
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 	openPanel = nil
+	state._mainPanelOpen = false
+	if state._closeCoop then state._closeCoop() end
 	-- guard: showOnly() calls closePanels() to clear main panels;
 	-- without it that call would bounce back and close WorkerE itself
 	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
@@ -2032,6 +2069,7 @@ local function bindRemotes(folder)
 		end
 		-- Arrival banner only on a real flip between two known
 		-- places -- first state (spawn/resume) stays quiet.
+		if atSite() then settings._takeSawSite = true end
 		if prevLocation ~= nil and state.location ~= nil
 			and prevLocation ~= state.location then
 			settings.R3.loopStart("ambient", atSite() and "site" or "hub")
@@ -2905,7 +2943,10 @@ function rebuildJobs()
 	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
 		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
 		state.job and tostring(state.job.id) or "-",
-		state.job and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
+		-- pct only feeds the row at the hub (saved %); on site it
+		-- rebuilt every row each % the crew cleaned, eating clicks
+		state.job and atHub()
+			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-" }
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
 		-- rebroadcasts it ticking down, and rebuilding every row
@@ -2923,6 +2964,9 @@ function rebuildJobs()
 	local sig = table.concat(parts, "|")
 	if sig == jobsSignature then return end
 	jobsSignature = sig
+	-- signature rebuilds (cooldown bucket, saved %) destroyed the
+	-- rows and snapped a scrolled-to-BIG list back to the top
+	local keepScroll = jobsList.CanvasPosition
 	clearList(jobsList)
 
 	if not state.jobs or #state.jobs == 0 then
@@ -3083,10 +3127,13 @@ function rebuildJobs()
 						showToast("Building your site...")
 						fire("TakeJob", jobId)
 						closePanels()
+						settings._takeSawSite = false
 						task.delay(9, function()
 							-- CREW-B: a paused OTHER job used to mask
 							-- a failed take (state.job non-nil).
-							if not (state and state.job
+							-- CREW-PW-CLIENT: arriving then leaving
+							-- inside 9s also read as "didn't load".
+							if not settings._takeSawSite and not (state and state.job
 								and tostring(state.job.id) == tostring(jobId)
 								and atSite()) then
 								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
@@ -3097,6 +3144,7 @@ function rebuildJobs()
 			end
 		end
 	end
+	pcall(function() jobsList.CanvasPosition = keepScroll end)
 end
 
 function rebuildShop()
@@ -3128,6 +3176,7 @@ function rebuildShop()
 	local sig = table.concat(parts, "|") .. tostring(gotFirstState)
 	if sig == shopSignature then return end
 	shopSignature = sig
+	local keepScroll = shopList.CanvasPosition -- coin ticks rebuilt + unscrolled
 	clearList(shopList)
 	if not gotFirstState then
 		local l = label(shopList, "Waiting for server... (asking again automatically)",
@@ -3219,6 +3268,7 @@ function rebuildShop()
 			end
 		end)
 	end
+	pcall(function() shopList.CanvasPosition = keepScroll end)
 end
 
 -- Settings rows --------------------------------------------------------
@@ -3378,10 +3428,24 @@ connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) en
 connect(state._prestigeBtn, "MouseButton1Click", function()
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
+state._closeCoop = function()
+	local ui = state._coopUI
+	if ui and ui.open then ui.open = false ui.refresh() end
+end
 connect(state._coopBtn, "MouseButton1Click", function()
 	local ui = state._coopUI
 	if not ui then return end
 	ui.open = not ui.open
+	if ui.open then
+		-- one modal at a time, same rule as every other panel:
+		-- co-op used to stack over SHOP/WORKERS and spray ran on
+		-- behind it (no gate anywhere read ui.open).
+		if state._stopSpraying then state._stopSpraying() end
+		local keepCoop = state._closeCoop
+		state._closeCoop = nil -- closePanels would close us too
+		closePanels()
+		state._closeCoop = keepCoop
+	end
 	ui.refresh()
 end)
 do
@@ -3455,6 +3519,8 @@ connect(leaveBtn, "MouseButton1Click", requestLeave)
 
 for _, def in ipairs(NOZZLES) do
 	connect(nozzleButtons[def.id], "MouseButton1Click", function()
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then return end
 		if nozzleOwned(def) then
 			fire("SetNozzle", def.id)
 			state.nozzle = def.id -- optimistic; StateUpdate confirms
@@ -3465,6 +3531,8 @@ for _, def in ipairs(NOZZLES) do
 	end)
 end
 connect(foamBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
 	if state.owned and state.owned.foam then
 		fire("ToggleFoam")
 	end
@@ -3862,6 +3930,11 @@ local function aimPoint(centerScreen)
 	if direction.Magnitude < 0.001 then direction = cam.CFrame.LookVector end
 	direction = direction.Unit
 
+	-- CREW-PW-CLIENT: hose tiers reach 28/38/50/65 server-side,
+	-- but this ray clamped at 40 from the CAMERA, so tier 2/3
+	-- hose could never actually spray past ~40. Range now tracks
+	-- the server-sent hoseRange + camera headroom.
+	local aimRange = clamp((tonumber(state.hoseRange) or 28) + 12, MAX_RANGE, 80)
 	local hitPos, didHit = nil, false
 	if rayParams and workspace.Raycast then
 		local filter = { fxFolder }
@@ -3870,19 +3943,19 @@ local function aimPoint(centerScreen)
 		end
 		rayParams.FilterDescendantsInstances = filter
 		local ok2, result = pcall(function()
-			return workspace:Raycast(origin, direction * MAX_RANGE, rayParams)
+			return workspace:Raycast(origin, direction * aimRange, rayParams)
 		end)
 		if ok2 and result and result.Position then
 			hitPos, didHit = result.Position, true
 		end
 	end
 	if not hitPos then
-		hitPos = origin + direction * MAX_RANGE
+		hitPos = origin + direction * aimRange
 	end
 	-- Hard clamp regardless of what the ray returned.
 	local fromCam = hitPos - origin
-	if fromCam.Magnitude > MAX_RANGE then
-		hitPos = origin + fromCam.Unit * MAX_RANGE
+	if fromCam.Magnitude > aimRange then
+		hitPos = origin + fromCam.Unit * aimRange
 	end
 	return hitPos, didHit
 end
@@ -4467,21 +4540,29 @@ settings._nearestWashTarget = function()
 	local zones = type(job.zones) == "table" and job.zones or nil
 	local anyUnfinished = zones == nil
 	local best, bestD2 = nil, nil
+	local tailBest, tailD2 = nil, nil
 	if zones then
 		for _, z in ipairs(zones) do
-			if type(z) == "table" and (tonumber(z.pct) or 0) < 95 then
+			if type(z) == "table" and (tonumber(z.pct) or 0) < 100 then
 				anyUnfinished = true
 				local zp = type(z.pos) == "table" and z.pos or z
 				local zx, zz = tonumber(zp.x), tonumber(zp.z)
 				if zx and zz then
 					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2
-					if not bestD2 or d2 < bestD2 then
-						best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+					if (tonumber(z.pct) or 0) < 95 then
+						if not bestD2 or d2 < bestD2 then
+							best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+						end
+					elseif not tailD2 or d2 < tailD2 then
+						-- >=95% zone: server still sends remaining-dirt pos;
+						-- use it for the last-% hunt when nothing dirtier.
+						tailBest, tailD2 = { x = zx, z = zz, name = z.name }, d2
 					end
 				end
 			end
 		end
 	end
+	if not best then best = tailBest end
 	if best then return best end
 	if not anyUnfinished then return nil end
 	local scan = settings._washScan
@@ -4697,6 +4778,8 @@ local function tryEquipWand()
 end
 
 local function stopSpraying()
+	-- (hook assigned below; showPanel/co-op call it before this
+	-- local exists in source order)
 	if spraying then
 		spraying = false
 		settings.R3.spraying = false
@@ -4707,6 +4790,10 @@ local function stopSpraying()
 	end
 	hideRig(localRig)
 end
+state._stopSpraying = function()
+	mouseHeld, touchHeld = false, false
+	if spraying then stopSpraying() end
+end
 
 local function updateSprayHeld()
 	if state.truck and state.truck.driving then
@@ -4716,7 +4803,8 @@ local function updateSprayHeld()
 	end
 	local want = mouseHeld or touchHeld
 	if want and not spraying then
-		if openPanel or state._workerEOpen then return end -- CREW-B: WORKERS/dialogue too
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then return end
 		if not tryEquipWand() then
 			showToast("Equip your pressure wand first.")
 			mouseHeld, touchHeld = false, false
@@ -5817,10 +5905,48 @@ connect(RunService, "RenderStepped", function(dt)
 	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
 	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
 	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
+	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
+	-- Idle aim sampled at 10Hz; spraying reuses its hit below.
+	state._hoseAcc = (state._hoseAcc or 0) + dt
+	if not spraying and state._hoseAcc >= 0.1 then
+		state._hoseAcc = 0
+		if atSite() and state.job and crosshair.Visible then
+			local idleHit = aimPoint(touchHeld)
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			state._aimDist = (idleHit and hrp)
+				and (hrp.Position - idleHit).Magnitude or nil
+		else
+			state._aimDist = nil
+		end
+	end
+	local hoseRange = tonumber(state.hoseRange)
+	local outOfHose = atSite() and state.job ~= nil and hoseRange ~= nil
+		and state._aimDist ~= nil and state._aimDist > hoseRange + 4
+	if state._hoseTag then
+		local showTag = atSite() and state.job ~= nil and hoseRange ~= nil
+			and state._aimDist ~= nil and crosshair.Visible
+		state._hoseTag.Visible = showTag == true
+		if showTag then
+			-- keep the tag on-screen when aiming at the right edge
+			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
+			local cxDesign = crosshair.Position.X.Offset
+			state._hoseTag.AnchorPoint = Vector2.new(
+				cxDesign > designW - 120 and 1 or 0.5, 0)
+			state._hoseText.Text = outOfHose
+				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
+					.. "m > " .. hoseRange .. "m")
+				or (math.floor(state._aimDist + 0.5) .. "m / "
+					.. hoseRange .. "m hose")
+			state._hoseText.TextColor3 = outOfHose and COL.amber or COL.text
+			state._hoseDrop.BackgroundColor3 = outOfHose and COL.amber or COL.cyan
+		end
+	end
 	-- WAVE2 edge feedback: gold ring while a clean streak is running,
 	-- red empty, water-blue spraying, cyan idle -- readable at a glance.
 	local streakOn = settings.R3.streakStart ~= nil
-	local ringColor = tankEmpty and COL.red or (streakOn and COL.gold or (spraying and COL.water or COL.cyan))
+	local ringColor = tankEmpty and COL.red or (outOfHose and COL.amber
+		or (streakOn and COL.gold or (spraying and COL.water or COL.cyan)))
 	ringStroke.Color = ringColor
 	dot.BackgroundColor3 = ringColor
 	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
@@ -5836,6 +5962,7 @@ connect(RunService, "RenderStepped", function(dt)
 		end
 	end
 	crosshair.Visible = openPanel == nil and not state._workerEOpen
+		and not (state._coopUI and state._coopUI.open)
 		and not (state.truck and state.truck.driving)
 
 	if spraying then
@@ -5843,9 +5970,12 @@ connect(RunService, "RenderStepped", function(dt)
 		local hitPos = aimPoint(touchHeld)
 		if hitPos then
 			lastAim = hitPos
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then state._aimDist = (hrp.Position - hitPos).Magnitude end
 			local tip = nozzleTip(player.Character)
 			if tip then
-				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty)
+				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty or outOfHose)
 				-- gun pitches toward the mouse aim (recoil block reads
 				-- this; subtle, clamped, visual only)
 				local dir = hitPos - tip
@@ -6113,6 +6243,7 @@ do
 		local sig = table.concat(sigParts, "|")
 		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
 		settings.R8.sig = sig
+		local keepScroll = settings.R8.list.CanvasPosition
 		for _, c in ipairs(settings.R8.list:GetChildren()) do
 			if not c:IsA("UIListLayout") then c:Destroy() end
 		end
@@ -6162,6 +6293,7 @@ do
 				Enum.TextXAlignment.Right)
 			prog.ZIndex = 12
 		end
+		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
 	end
 	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28), UDim2.new(0.5, -180, 0, 124))
 	settings.R8.pill.Name = "EnvPill"
@@ -7321,8 +7453,9 @@ settings.TRAIL.start()
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("Earns net after wages every minute while you're on a job site. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
+			note = isHired and ("On site they spray real dirt: Lead Washer fans the dirtiest zone, Nozzle Pro jets oil/rust, Finisher closes near-done zones, Foam Hand foams then rinses. Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
+					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
 	local function crewRows()
 		local rows = {}
@@ -7424,7 +7557,7 @@ settings.TRAIL.start()
 			-- SET/TROPHIES under us) and never keep spraying
 			-- behind the panel -- M/T could open this mid-spray.
 			state._inShowOnly = true
-			closePanels()
+			closePanels() -- also closes co-op via state._closeCoop
 			state._inShowOnly = false
 			if spraying then
 				mouseHeld, touchHeld = false, false
@@ -7614,10 +7747,30 @@ settings.TRAIL.start()
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
+	-- so you never saw the hired state (or the refusal) and ASSIGN
+	-- was unreachable without reopening. Worker actions keep the
+	-- card up and re-read the row once StateUpdate lands; only
+	-- TRACK (career) closes, as before.
+	local function refreshCardSoon()
+		local id = curRow and curRow.workerId
+		if not id then return end
+		task.delay(0.7, function()
+			if not card.Visible then return end -- player left; don't reopen
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == id then openCard(row) return end
+			end
+		end)
+	end
+	offerBtn.MouseButton1Click:Connect(function()
+		local wasWorker = curRow and curRow.worker
+		doAction(curRow)
+		if wasWorker then refreshCardSoon() else showOnly(nil) end
+	end)
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
+		refreshCardSoon()
 	end)
 	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
 	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
@@ -7908,11 +8061,17 @@ settings.TRAIL.start()
 				end
 			end
 		end
-		chip.Visible = nearNpc ~= nil and not hidden.Visible and openPanel == nil
+		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
+		-- openPanel() FUNCTION (never nil), so the talk chip floated
+		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+			and not state._mainPanelOpen
+			and not (state._coopUI and state._coopUI.open)
 			and not (state.truck and state.truck.driving)
 		if nearNpc then
 			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
-			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+			if eHeldAt and os.clock() - eHeldAt > 0.4
+				and not state._mainPanelOpen and not hidden.Visible then
 				eHeldAt = nil
 				openDlg()
 			end

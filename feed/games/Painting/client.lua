@@ -822,7 +822,7 @@ do
 		end
 	end)
 end
-local helpLabel = label(gui, "LEFT MOUSE hold + drag = paint. Hold E = tape / dip / climb / leave / drive. Buttons = jobs, shop, colors.",
+local helpLabel = label(gui, "LEFT MOUSE hold + drag = paint. Hold E = tape / dip / climb / leave. Van is parked decoration. Buttons = jobs, shop, colors.",
 	UDim2.new(0.6, 0, 0, 24), UDim2.new(0.2, 0, 1, -96), 13, Color3.fromRGB(230, 236, 240),
 	Enum.TextXAlignment.Center)
 

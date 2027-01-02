@@ -1,4 +1,180 @@
-rons[1][-1]
+	buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, 255)
+			end
+		end
+		local okWrite = pcall(function()
+			img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), buf)
+		end)
+		if not okWrite then TEX.dead = true return nil end
+		TEX.cache[key] = img
+		return img
+	end
+	local function stripDecals(part)
+		for _, ch in ipairs(part:GetChildren()) do
+			if ch:IsA("Decal") and string.sub(ch.Name, 1, 9) == "TexDecal_" then
+				ch:Destroy()
+			end
+		end
+	end
+	task.spawn(function()
+		local ws = game:GetService("Workspace")
+		while not TEX.dead do
+			task.wait(2)
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then
+				-- remove far / dead
+				for part in pairs(TEX.applied) do
+					if not part.Parent
+						or (part.Position - root.Position).Magnitude > 520 then
+						if part.Parent then stripDecals(part) end
+						TEX.applied[part] = nil
+						TEX.count -= 1
+					end
+				end
+				-- nearest untextured candidates first, bounded work/cycle
+				local cand = {}
+				for _, d in ipairs(ws:GetDescendants()) do
+					if d:IsA("BasePart") and not TEX.applied[d] then
+						local kind = d:GetAttribute("TexKind")
+						if kind then
+							local dist = (d.Position - root.Position).Magnitude
+							if dist < 380 then
+								table.insert(cand, { d, kind, dist })
+							end
+						end
+					end
+				end
+				table.sort(cand, function(a, b) return a[3] < b[3] end)
+				local done = 0
+				for _, e in ipairs(cand) do
+					if TEX.dead or done >= 24 or TEX.count >= 320 then break end -- DEEP4 cap up: grass/road tiles
+					local part, kind = e[1], e[2]
+					local faces = tostring(part:GetAttribute("TexFaces") or "Back")
+					if faces == "Auto" then
+						-- DETAIL R10: server auto-tagged large flat surface;
+						-- decal its three biggest faces (never Bottom).
+						local s = part.Size
+						local candF = { { "Front", s.X, s.Y }, { "Back", s.X, s.Y },
+							{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y }, { "Top", s.X, s.Z } }
+						local picked = {}
+						for _, c in ipairs(candF) do
+							if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
+								and c[2] <= 110 and c[3] <= 110 then
+								picked[#picked + 1] = c
+							end
+						end
+						table.sort(picked, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
+						local names = {}
+						for i = 1, math.min(3, #picked) do names[i] = picked[i][1] end
+						faces = table.concat(names, ",")
+					end
+					local made = false
+					for face in string.gmatch(faces, "[^,]+") do
+						if not part:FindFirstChild("TexDecal_" .. face) then
+							local fw, fh = faceDims(part, face)
+							local img = nil
+							if fw <= 110 and fh <= 110 then
+								img = imageFor(kind, part.Color, fw, fh)
+							else
+								made = true -- too big to texture crisply; do not retry
+							end
+							if img then
+								local decal = Instance.new("Decal")
+								decal.Name = "TexDecal_" .. face
+								decal.Face = Enum.NormalId[face]
+								decal.Transparency = 0
+								pcall(function()
+									decal.ColorMapContent = Content.fromObject(img)
+								end)
+								decal.Parent = part
+								made = true
+							end
+						end
+					end
+					if made then
+						TEX.applied[part] = true
+						TEX.count += 1
+						done += 1
+					end
+				end
+			end
+		end
+	end)
+end
+settings.TEX.start()
+
+-- DEEP5 SPAWN-FIX parity: if a published place has streaming ON
+-- despite the file, keep requesting the area around the player
+-- (hub + teleported private site) so it can never arrive empty.
+task.spawn(function()
+	while true do
+		pcall(function()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and game:GetService("Workspace").StreamingEnabled then
+				game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8)
+			end
+		end)
+		task.wait(4)
+	end
+end)
+
+-- Bobby reference bar: floating +gain popups, glowing objective
+-- trail, close viewmodel feel (FOV kick while spraying).
+settings.gainPopup = function(text, color)
+	local p = label(popupHolder, text, UDim2.fromOffset(340, 42),
+		UDim2.new(0.5, -170, 0.42, 0), 26, color or COL.gold, Enum.TextXAlignment.Center)
+	p.TextStrokeTransparency = 0.25
+	p.TextStrokeColor3 = COL.dark
+	p.ZIndex = 15
+	local ok = pcall(function()
+		TweenService:Create(p, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, -170, 0.42, -92), TextTransparency = 1 }):Play()
+	end)
+	task.delay(ok and 1.55 or 1.2, function() if p.Parent then p:Destroy() end end)
+end
+-- ONE trail system (Bobby: "trail arrows instead of block one"):
+-- animated glowing CHEVRONS flowing toward the target. This replaces
+-- both old trails (gold cylinder dots here + green wedges in the
+-- WorkerE overlay, which pointed at the same place simultaneously).
+-- Each chevron is two angled Neon bars forming a > lying flat on the
+-- ground, tip toward the target; chevrons stream forward (phase
+-- advances, wrapping), pulse in a wave travelling toward the target,
+-- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
+-- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
+settings.TRAIL = { chevrons = {}, target = nil, enabled = true, minDist = 16 }
+settings.TRAIL.start = function()
+	local ws = game:GetService("Workspace")
+	local folder = Instance.new("Folder")
+	folder.Name = "ObjectiveTrail"
+	folder.Parent = ws
+	for i = 1, 10 do
+		local bars = {}
+		for side = -1, 1, 2 do
+			local b = Instance.new("Part")
+			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
+			b.Size = Vector3.new(0.38, 0.14, 1.5)
+			b.Color = Color3.fromRGB(255, 205, 60)
+			b.Material = Enum.Material.Neon
+			b.Anchored = true
+			b.CanCollide = false
+			b.CanQuery = false
+			b.CanTouch = false
+			b.CastShadow = false
+			b.Transparency = 1
+			b.Parent = folder
+			bars[side] = b
+		end
+		settings.TRAIL.chevrons[i] = bars
+	end
+	-- one soft light riding the lead chevron (glow without 10 lights)
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 210, 90)
+	glow.Brightness = 0.55
+	glow.Range = 8
+	glow.Parent = settings.TRAIL.chevrons[1][-1]
 	task.spawn(function()
 		while true do
 			task.wait(0.05)
@@ -679,8 +855,9 @@ settings.TRAIL.start()
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("Earns net after wages every minute while you're on a job site. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
+			note = isHired and ("On site they spray real dirt: Lead Washer fans the dirtiest zone, Nozzle Pro jets oil/rust, Finisher closes near-done zones, Foam Hand foams then rinses. Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
+					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
 	local function crewRows()
 		local rows = {}
@@ -782,7 +959,7 @@ settings.TRAIL.start()
 			-- SET/TROPHIES under us) and never keep spraying
 			-- behind the panel -- M/T could open this mid-spray.
 			state._inShowOnly = true
-			closePanels()
+			closePanels() -- also closes co-op via state._closeCoop
 			state._inShowOnly = false
 			if spraying then
 				mouseHeld, touchHeld = false, false
@@ -972,10 +1149,30 @@ settings.TRAIL.start()
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
+	-- so you never saw the hired state (or the refusal) and ASSIGN
+	-- was unreachable without reopening. Worker actions keep the
+	-- card up and re-read the row once StateUpdate lands; only
+	-- TRACK (career) closes, as before.
+	local function refreshCardSoon()
+		local id = curRow and curRow.workerId
+		if not id then return end
+		task.delay(0.7, function()
+			if not card.Visible then return end -- player left; don't reopen
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == id then openCard(row) return end
+			end
+		end)
+	end
+	offerBtn.MouseButton1Click:Connect(function()
+		local wasWorker = curRow and curRow.worker
+		doAction(curRow)
+		if wasWorker then refreshCardSoon() else showOnly(nil) end
+	end)
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
+		refreshCardSoon()
 	end)
 	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
 	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
@@ -1266,11 +1463,17 @@ settings.TRAIL.start()
 				end
 			end
 		end
-		chip.Visible = nearNpc ~= nil and not hidden.Visible and openPanel == nil
+		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
+		-- openPanel() FUNCTION (never nil), so the talk chip floated
+		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+			and not state._mainPanelOpen
+			and not (state._coopUI and state._coopUI.open)
 			and not (state.truck and state.truck.driving)
 		if nearNpc then
 			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
-			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+			if eHeldAt and os.clock() - eHeldAt > 0.4
+				and not state._mainPanelOpen and not hidden.Visible then
 				eHeldAt = nil
 				openDlg()
 			end

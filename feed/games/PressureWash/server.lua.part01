@@ -1,22 +1,4 @@
-num.Material.Metal,
-		{ name = "TruckTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true },
-		CFrame.Angles(math.rad(90), 0, 0))
-	tp(Vector3.new(5.7, 0.9, 5.7), 0, 5.6, -6.2, blue, Enum.Material.Metal,
-		{ name = "TankBand", shape = Enum.PartType.Cylinder }, CFrame.Angles(math.rad(90), 0, 0))
-	for _, cz2 in ipairs({ -7.85, 1.45 }) do -- tank end caps (spheres)
-		tp(Vector3.new(5.3, 5.3, 2.2), 0, 5.6, cz2, Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
-			{ name = "TankCap", shape = Enum.PartType.Ball, shadow = true })
-	end
-	tp(Vector3.new(6.4, 0.35, 0.35), 3.45, 6.4, 1.6, C.metal, Enum.Material.Metal,
-		{ name = "ExhaustStack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
-	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(0.25, 1.7, 2.6), sx * 3.05, 1.15, -6.6, Color3.fromRGB(22, 22, 25),
-			Enum.Material.Rubber, { name = "Mudflap", query = false })
-		tp(Vector3.new(0.5, 0.35, 1.6), sx * 3.35, 4.9, -0.5, C.metal, Enum.Material.Metal,
-			{ name = "ToolboxHandle", query = false })
-	end
-	tp(Vector3.new(3.2, 1.1, 3.2), 2.2, 4.4, -7.6, C.red, Enum.Material.Metal,
-		{ name = "HoseReel", shape = Enum.PartType.Cylinder, shadow = true }, CFrame.Angles(0, 0, math.rad(90)))
+um.PartType.Cylinder, shadow = true }, CFrame.Angles(0, 0, math.rad(90)))
 	tp(Vector3.new(2.6, 2.2, 2.6), -2.0, 4.1, -7.4, C.wood, Enum.Material.WoodPlanks, { name = "TruckCrate", collide = true, shadow = true })
 	tp(Vector3.new(0.3, 5.2, 0.3), -3.0, 5.4, 1.2, C.metal, Enum.Material.Metal,
 		{ name = "WandRack", shape = Enum.PartType.Cylinder }, CFrame.Angles(0, 0, math.rad(90)))
@@ -57,11 +39,9 @@ num.Material.Metal,
 		end
 	end
 	-- v9 truck detail: cab interior, seams, steps, tanks, bed gear
+	-- PW-SERVER: cab interior removed (solid glossy glass, parked
+	-- decoration only -- no seats/steering); exterior door detail stays.
 	for _, sx in ipairs({ -1, 1 }) do
-		tp(Vector3.new(2.0, 2.6, 0.7), sx * 1.6, 4.6, 3.4, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
-			{ name = "CabSeatBack", query = false })
-		tp(Vector3.new(2.0, 0.6, 2.0), sx * 1.6, 3.4, 4.2, Color3.fromRGB(52, 54, 60), Enum.Material.Fabric,
-			{ name = "CabSeat", query = false })
 		tp(Vector3.new(0.18, 3.4, 0.14), sx * 3.22, 4.6, 3.1, Color3.fromRGB(30, 80, 150), Enum.Material.Metal,
 			{ name = "DoorSeam", query = false })
 		tp(Vector3.new(0.2, 0.35, 1.5), sx * 3.28, 5.0, 4.1, C.black, Enum.Material.Metal,
@@ -71,11 +51,6 @@ num.Material.Metal,
 		tp(Vector3.new(0.16, 2.2, 0.16), sx * 1.5, 5.9, 8.18, C.black, Enum.Material.SmoothPlastic,
 			{ name = "Wiper", query = false }, CFrame.Angles(math.rad(-14), 0, math.rad(sx * 24)))
 	end
-	tp(Vector3.new(5.6, 1.1, 1.0), 0, 4.9, 7.3, Color3.fromRGB(52, 54, 60), Enum.Material.SmoothPlastic,
-		{ name = "Dash", query = false })
-	tp(Vector3.new(1.7, 1.7, 0.28), -1.6, 5.3, 6.7, C.black, Enum.Material.SmoothPlastic,
-		{ name = "SteeringWheel", shape = Enum.PartType.Cylinder, query = false },
-		CFrame.Angles(math.rad(65), 0, 0))
 	tp(Vector3.new(0.14, 3.2, 0.14), 2.9, 8.6, 2.6, C.black, Enum.Material.Metal,
 		{ name = "Antenna", shape = Enum.PartType.Cylinder, query = false })
 	tp(Vector3.new(1.5, 0.45, 1.5), 0, 7.05, 5.2, C.black, Enum.Material.Metal,
@@ -115,33 +90,54 @@ num.Material.Metal,
 				Color3.fromRGB(40, 110, 200), Enum.Material.Metal,
 				{ name = "LiveryChevron", query = false }, CFrame.Angles(math.rad(32), 0, 0))
 		end
-		-- door card + armrest + seatbelt diagonal + headrest
-		tp(Vector3.new(0.18, 1.7, 3.6), sx * 3.05, 3.9, 5.0, Color3.fromRGB(70, 72, 80),
-			Enum.Material.Fabric, { name = "DoorCard", query = false })
-		tp(Vector3.new(0.5, 0.35, 2.2), sx * 2.85, 4.35, 4.9, Color3.fromRGB(52, 54, 60),
-			Enum.Material.Fabric, { name = "Armrest", query = false })
-		tp(Vector3.new(0.14, 2.6, 0.5), sx * 1.6, 5.0, 3.15, Color3.fromRGB(30, 30, 34),
-			Enum.Material.Fabric, { name = "Seatbelt", query = false }, CFrame.Angles(0, 0, math.rad(sx * 28)))
-		tp(Vector3.new(1.5, 0.9, 0.55), sx * 1.6, 6.15, 3.35, Color3.fromRGB(52, 54, 60),
-			Enum.Material.Fabric, { name = "Headrest", query = false })
-		-- dash gauge cluster (driver side) + vent slats
-		for gi = 0, 2 do
-			tp(Vector3.new(0.55, 0.55, 0.14), -2.2 + gi * 0.75, 5.45, 6.78,
-				Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic,
-				{ name = "DashGauge", shape = Enum.PartType.Cylinder, query = false },
-				CFrame.Angles(math.rad(90), 0, 0))
-		end
-		for vi = 0, 2 do
-			tp(Vector3.new(1.3, 0.13, 0.14), sx * 2.0, 5.15 + vi * 0.3, 6.8,
-				C.black, Enum.Material.SmoothPlastic, { name = "DashVent", query = false })
-		end
 	end
-	tp(Vector3.new(5.7, 0.22, 5.5), 0, 6.42, 5.2, Color3.fromRGB(90, 92, 100),
-		Enum.Material.Fabric, { name = "Headliner", query = false })
-	tp(Vector3.new(2.4, 0.5, 0.3), 0, 6.15, 7.55, C.black,
-		Enum.Material.SmoothPlastic, { name = "RearViewMirror", query = false })
-	tp(Vector3.new(1.6, 0.9, 2.4), 0, 3.9, 4.4, Color3.fromRGB(52, 54, 60),
-		Enum.Material.SmoothPlastic, { name = "CenterConsole", query = false })
+	-- PW-SERVER modeled detail (funded by the removed cab interior,
+	-- net part count down): REFILL STATION on both bed sides, so the
+	-- stationary-refill verb reads at a glance -- outlet panel on the
+	-- bed rail, red valve wheel, coiled fill hose, sight gauge with
+	-- liquid level, drip tray. Decor query=false (never blocks spray
+	-- LOS or walking); vibrant teal/orange/navy, textured metal panel.
+	for _, sx in ipairs({ -1, 1 }) do
+		tp(Vector3.new(0.28, 2.3, 3.0), sx * 3.42, 3.55, -0.7, Color3.fromRGB(20, 60, 110),
+			Enum.Material.Metal, { name = "RefillPanel", query = false, tex = "metal" })
+		tp(Vector3.new(0.34, 2.5, 3.2), sx * 3.36, 3.55, -0.7, Color3.fromRGB(0, 150, 160),
+			Enum.Material.Metal, { name = "RefillPanelTrim", query = false })
+		-- valve wheel: rim disc + hub + spokes, axis out from the panel
+		tp(Vector3.new(0.32, 1.25, 1.25), sx * 3.78, 4.25, -1.55, Color3.fromRGB(220, 60, 50),
+			Enum.Material.Metal, { name = "RefillValveWheel", shape = Enum.PartType.Cylinder, query = false },
+			CFrame.Angles(0, 0, math.rad(90)))
+		tp(Vector3.new(0.5, 0.42, 0.42), sx * 3.72, 4.25, -1.55, C.metal,
+			Enum.Material.Metal, { name = "RefillValveHub", shape = Enum.PartType.Cylinder, query = false },
+			CFrame.Angles(0, 0, math.rad(90)))
+		for _, ang in ipairs({ 0, 60, 120 }) do
+			tp(Vector3.new(0.14, 1.15, 0.2), sx * 3.86, 4.25, -1.55, Color3.fromRGB(160, 40, 36),
+				Enum.Material.Metal, { name = "RefillValveSpoke", query = false },
+				CFrame.Angles(math.rad(ang), 0, 0))
+		end
+		-- coiled fill hose: layered rubber discs + brass outlet nozzle
+		for i = 0, 2 do
+			tp(Vector3.new(0.3, 1.7 - i * 0.28, 1.7 - i * 0.28), sx * (3.62 + i * 0.16), 3.15, 0.15,
+				Color3.fromRGB(36, 92, 140), Enum.Material.Rubber,
+				{ name = "RefillHoseCoil", shape = Enum.PartType.Cylinder, query = false },
+				CFrame.Angles(0, 0, math.rad(90)))
+		end
+		tp(Vector3.new(0.42, 0.85, 0.42), sx * 3.85, 2.35, 0.15, Color3.fromRGB(255, 170, 40),
+			Enum.Material.Metal, { name = "RefillOutlet", shape = Enum.PartType.Cylinder, query = false })
+		-- sight gauge: glass tube, liquid column, end caps
+		tp(Vector3.new(0.3, 2.6, 0.3), sx * 3.62, 4.1, -2.45, Color3.fromRGB(150, 220, 250),
+			Enum.Material.Glass, { name = "RefillSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		tp(Vector3.new(0.2, 1.7, 0.2), sx * 3.62, 3.7, -2.45, Color3.fromRGB(64, 170, 230),
+			Enum.Material.SmoothPlastic, { name = "RefillSightLiquid", shape = Enum.PartType.Cylinder, query = false })
+		for _, gy in ipairs({ 2.75, 5.45 }) do
+			tp(Vector3.new(0.48, 0.34, 0.48), sx * 3.62, gy, -2.45, C.metal,
+				Enum.Material.Metal, { name = "RefillSightCap", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- drip tray under the outlet, on the bed edge
+		tp(Vector3.new(1.15, 0.18, 2.2), sx * 3.15, 3.08, -0.2, Color3.fromRGB(52, 56, 64),
+			Enum.Material.Metal, { name = "RefillDripTray", query = false, tex = "metal" })
+		tp(Vector3.new(0.95, 0.1, 1.9), sx * 3.15, 3.2, -0.2, Color3.fromRGB(120, 205, 240),
+			Enum.Material.Glass, { name = "RefillDripWater", query = false, transp = 0.3 })
+	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
 	local entry = nil
@@ -1711,4 +1707,7 @@ local function buildStorefrontDressingV9(parent)
 	end
 	-- front: bench, bike rack with bikes, newspaper boxes, flag pole
 	v9Table(m, CFrame.new(cx - 17, 0.3, cz + 18.5), 6.5, 2.0, C.wood)
-	box(m, cx - 17, 2.9, cz + 19.6, 6.5, 1.6, 0.3, C.wood, Enum.Material.WoodPlanks, 0, { name =
+	box(m, cx - 17, 2.9, cz + 19.6, 6.5, 1.6, 0.3, C.wood, Enum.Material.WoodPlanks, 0, { name = "BenchBack" })
+	for i = 0, 2 do
+		box(m, cx + 14.5 + i * 2.3, 1.9, cz + 18.2, 1.9, 3.4, 1.6,
+			({ Color3.fromRGB(52, 96, 190
