@@ -1,4 +1,76 @@
- can't
+opUI
+	if ui and ui.open then ui.open = false ui.refresh() end
+end
+connect(state._coopBtn, "MouseButton1Click", function()
+	local ui = state._coopUI
+	if not ui then return end
+	ui.open = not ui.open
+	if ui.open then
+		-- one modal at a time, same rule as every other panel:
+		-- co-op used to stack over SHOP/WORKERS and spray ran on
+		-- behind it (no gate anywhere read ui.open).
+		if state._stopSpraying then state._stopSpraying() end
+		local keepCoop = state._closeCoop
+		state._closeCoop = nil -- closePanels would close us too
+		closePanels()
+		state._closeCoop = keepCoop
+	end
+	ui.refresh()
+end)
+do
+	local ui = state._coopUI
+	connect(ui.close, "MouseButton1Click", function() ui.open = false ui.refresh() end)
+	connect(ui.accept, "MouseButton1Click", function()
+		if not fire("CoopRespond", true) then showToast("Co-op is still connecting...") end
+	end)
+	connect(ui.decline, "MouseButton1Click", function()
+		if not fire("CoopRespond", false) then showToast("Co-op is still connecting...") end
+	end)
+	connect(ui.leave, "MouseButton1Click", function()
+		if not fire("CoopLeave") then showToast("Co-op is still connecting...") end
+		ui.open = false
+	end)
+	for i, row in ipairs(ui.rows) do
+		connect(row, "MouseButton1Click", function()
+			local roster = state.coop and type(state.coop.roster) == "table" and state.coop.roster or {}
+			local r = roster[i]
+			if not r then return end
+			if r.status == "hub" then
+				if not fire("CoopInvite", r.name) then showToast("Co-op is still connecting...") end
+			elseif r.status == "site" then showToast(r.name .. " is already on a job.")
+			elseif r.status == "pending" then showToast(r.name .. " already has an invite pending.")
+			elseif r.status == "cooldown" then showToast(r.name .. " declined recently -- wait for the cooldown.")
+			elseif r.status == "level" then showToast(r.name .. " needs Lv " .. tostring(r.note or "?") .. " for this job.")
+			end
+		end)
+	end
+end
+connect(jobsClose, "MouseButton1Click", closePanels)
+connect(shopClose, "MouseButton1Click", closePanels)
+connect(settingsClose, "MouseButton1Click", closePanels)
+
+local finishCooldownUntil = 0
+connect(finishBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
+	local job = state.job
+	if not job then
+		showToast("No active job -- tap TAKE A JOB (top right).")
+		return
+	end
+	local pct = tonumber(job.pct) or 0
+	local finishPct = finishPctOf(job)
+	if pct < finishPct then
+		showToast("Keep spraying -- " .. state._finishLine(job)
+			.. string.format(" (now %.1f%%).", pct))
+		return
+	end
+	if os.clock() < finishCooldownUntil then return end
+	finishCooldownUntil = os.clock() + 2
+	fire("FinishJob")
+end)
+
+-- Return to hub (button + H key). Cooldown so a double-tap can't
 -- fire LeaveJob twice while the server is moving us.
 local leaveCooldownUntil = 0
 local function requestLeave()
@@ -2398,72 +2470,18 @@ local function updateScale()
 	end
 	if state._coopUI and state._coopUI.pill then
 		if portrait then
-			-- crew pill/popup in the free right column below the
-			-- job card (centred, both ran under it)
-			state._coopUI.pill.Position = UDim2.fromOffset(350, topY + 649)
-			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 699)
+			-- UI11: pill at (350, topY+649) sat ON the job card
+			-- (x380..680 portrait) for the whole job, and the centred
+			-- popup covered its FINISH half. Pill now rides under the
+			-- card (right column, above SPRAY); popup scales to the
+			-- 360-wide left column so it never crosses the card.
+			state._coopUI.pill.Size = UDim2.fromOffset(300, 32)
+			state._coopUI.pillText.Size = UDim2.fromOffset(276, 32)
+			state._coopUI.pill.Position = UDim2.new(1, -320, 1, -280)
+			state._coopUI.popup.Position = UDim2.fromOffset(14, topY + 626)
+			if state._coopUI.popupScale then
+				state._coopUI.popupScale.Scale = 360 / 420
+			end
 			-- picker panel: left column under minimap (its close X
 			-- was under the objective card at right-362)
-			state._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)
-		else
-			-- left of centre, clear of TROPHIES at 1280 design
-			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
-			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
-			-- CREW-PW-UI8: clamp inside the bottom edge (phone
-			-- landscape topY+220+424 ran 38 units off, LEAVE clipped)
-			state._coopUI.panel.Position = UDim2.new(1, -702, 0,
-				math.min(topY + 220, state._designH - 438))
-		end
-	end
-	-- CREW-PW-UI8: modal tops never under the topbar. Centred on tall
-	-- screens; on short ones (phone landscape DH=720, topY~114) the
-	-- 520/540-tall panels shift down so title + close X stay tappable
-	-- (bottom still clears: 114+540=654 < 720).
-	for _, p in ipairs(state._modalPanels or {}) do
-		local pw, ph = p.Size.X.Offset, p.Size.Y.Offset
-		p.Position = UDim2.new(0.5, -pw / 2, 0,
-			math.max(state._designH / 2 - ph / 2, topY))
-	end
-	if state._wePanel then -- WORKERS/CAREER manage panel, same clamp
-		local pw, ph = state._wePanel.Size.X.Offset, state._wePanel.Size.Y.Offset
-		state._wePanel.Position = UDim2.new(0.5, -pw / 2, 0,
-			math.max(state._designH / 2 - ph / 2, topY))
-	end
-	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
-	shopBtn.Position = UDim2.new(1, -230, 0, topY)
-	settingsBtn.Position = UDim2.new(1, -104, 0, topY)
-	-- CO-OP/PRESTIGE sit LEFT of TAKE A JOB (landscape) or under the
-	-- minimap (portrait) -- never under the objective card, which
-	-- owns the right column below the button row.
-	if portrait then
-		-- below the rail, which now rides topY (ends topY+470)
-		state._coopBtn.Position = UDim2.fromOffset(14, topY + 482)
-		state._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)
-	else
-		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
-		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
-	end
-	banner.Position = portrait
-		and UDim2.new(0.5, -260, 1, -510)
-		or UDim2.new(0.5, -260, 0, topY + 220)
-	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
-	-- bar instead of overlapping it on a 700-unit-wide design space.
-	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
-	-- CREW-PW-UI9: tutorial/toast/chip/env/location stack is owned
-	-- by state._stackLayout (portrait env/location/banner positions
-	-- set above are overwritten there; landscape ones stand).
-	if state._stackLayout then state._stackLayout() end
-	-- CREW-PW-UI9 job-card/hotbar kiss: centred 688 hotbar right
-	-- edge (DW/2+344) crossed the job card left edge (DW-320) by
-	-- 24 units at 1280 design width, covering the FOAM button's
-	-- right end under the card corner. Shift left just enough to
-	-- touch, never into the tank (right edge 266, so x >= 272).
-	nozzleBar.Position = portrait and UDim2.new(0.5, -344, 1, -98)
-		or UDim2.new(0, math.max(272,
-			math.min(vp.X / s / 2 - 344, vp.X / s - 1008)), 1, -98)
-	if refreshHUD then pcall(refreshHUD) end -- job-card top for this viewport
-	local touch = false
-	pcall(function() touch = UserInputService.TouchEnabled == true end)
-	V6.sprayBtnBase = touch or vp.X < 760
-	-- portrait: SPRAY shrinks and sits above the hotbar's right end
-	-- (the 688-wide hotbar leaves no room beside 
+			state._coopUI.panel.Position = UDim2.fro

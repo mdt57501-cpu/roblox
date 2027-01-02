@@ -1,4 +1,61 @@
-n return end -- init in flight; it sends state when done
+18)
+						if d.tank >= tankMax(d) then
+							toastThrottled(player, "refill", "Tank full!", 5)
+						end
+						sendState(player)
+						break
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		for _, job in ipairs(activeInstances) do
+			if job.owner then
+				for _, patch in ipairs(job.dirt) do
+					if patch.foamUntil > 0 and patch.foamUntil <= now then
+						patch.foamUntil = 0
+					end
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(CONFIG.AutosaveInterval)
+		for _, player in ipairs(Players:GetPlayers()) do saveData(player, false) end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(5)
+		broadcastState() -- keeps job list/state fresh on clients
+		CONFIG.notifyBigQueue() -- expire held BIG spots / offer freed ones
+	end
+end)
+
+---------------------------------------------------------------- JOIN / LEAVE
+-- initPlayer is THE join path, idempotent and reachable four ways:
+-- (1) the early PlayerAdded connection by the Remotes (queued while
+--     the hub builds, direct after), (2) the GetPlayers() catch-up
+--     below for anyone already in Players, (3) broadcastState's 5s
+--     self-heal, (4) the client's RequestState remote. Double-init is
+--     guarded twice: playerData presence (done) and _initing (loadData
+--     yields on the DataStore, so a second path can arrive mid-init).
+CONFIG._initPlayer = function(player)
+	if playerData[player] then
+		sendState(player) -- already in: just refresh, never re-init
+		return
+	end
+	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
 	print("[Muse PW] init player=" .. tostring(player.Name)) -- once per real init
 	CONFIG._initing[player] = true
 	local ok, err = pcall(function()
@@ -1746,32 +1803,4 @@ do
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
 	box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "FoamSkidPad", collide = true, tex = "concrete", texFaces = "Top" })
-	box(m, cx, 0.36, cz + 4.2, 11.5, 0.1, 0.7, teal,
-		Enum.Material.SmoothPlastic, 0, { name = "FoamSkidPadStripe", query = false })
-	-- pallet slats under the tote
-	for i = -2, 2 do
-		box(m, cx - 1.6 + i * 1.35, 0.55, cz - 1.2, 1.05, 0.45, 6.4, C.wood,
-			Enum.Material.WoodPlanks, 0, { name = "FoamSkidPallet", query = false })
-	end
-	-- IBC tote: translucent shell, detergent liquid level, cage frame
-	box(m, cx - 1.6, 3.35, cz - 1.2, 5.6, 5.2, 5.6, Color3.fromRGB(205, 232, 242),
-		Enum.Material.Glass, 0, { name = "FoamToteShell", collide = true, shadow = true, transp = 0.42 })
-	box(m, cx - 1.6, 2.45, cz - 1.2, 5.15, 3.4, 5.15, Color3.fromRGB(64, 190, 220),
-		Enum.Material.SmoothPlastic, 0, { name = "FoamToteLiquid", query = false, transp = 0.15 })
-	for i = 0, 5 do -- foam head on the liquid
-		P(m, Vector3.new(0.95, 0.95, 0.95),
-			CFrame.new(cx - 3.6 + (i % 3) * 1.9, 4.35, cz - 2.9 + math.floor(i / 3) * 3.2),
-			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-			{ name = "FoamToteBubbles", shape = Enum.PartType.Ball, query = false, transp = 0.2 })
-	end
-	for _, sx in ipairs({ -4.55, -1.6, 1.35 }) do
-		for _, sz in ipairs({ -4.15, 1.75 }) do
-			box(m, cx + sx, 3.35, cz + sz, 0.32, 5.5, 0.32, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCagePost", query = false })
-		end
-	end
-	for _, ry in ipairs({ 1.15, 3.35, 5.55 }) do
-		for _, sz in ipairs({ -4.15, 1.75 }) do
-			box(m, cx - 1.6, ry, cz + sz, 6.1, 0.3, 0.3, C.metal,
-				Enum.Material.Metal, 0, { name = "F
+		Enum.Material.

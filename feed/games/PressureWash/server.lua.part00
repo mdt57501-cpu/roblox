@@ -1111,8 +1111,8 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", collide = true, refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", collide = true, refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1581,7 +1581,13 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	if pr.Triggered then
 		pr.Triggered:Connect(function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root and (root.Position - anchor.Position).Magnitude <= 16 then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			-- PW round 8: a dead character's root still sits by the
+			-- prompt, so corpse triggers toggled gates/movables and
+			-- ladder prompts teleported the corpse. Prompts are for
+			-- living players; respawn lands at entry/hub as before.
+			if root and hum and hum.Health > 0
+				and (root.Position - anchor.Position).Magnitude <= 16 then
 				if owner and player ~= owner then
 					-- co-op partner on the same site may use its prompts
 					local pd = playerData[player]
@@ -1626,6 +1632,31 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 	for i, p in ipairs(parts) do orig[i] = p.CFrame end
 	local moved = false
 	addPrompt(parts[1], actionText, objectText, function(player)
+		-- PW round 8: sliding a set INTO the player (or back onto
+		-- the spot they are standing in to spray the revealed
+		-- dirt) wedged the character inside collide crates/bins.
+		-- Refuse while any solid part's destination overlaps the
+		-- character span; the toast says how to unblock it.
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			for i, p in ipairs(parts) do
+				if p.Parent and p.CanCollide then
+					local dest = moved and orig[i].Position
+						or (orig[i].Position + slide)
+					local dx, dz = dest.X - root.Position.X, dest.Z - root.Position.Z
+					local reach = math.max(p.Size.X, p.Size.Z) / 2 + 1.1
+					if dx * dx + dz * dz < reach * reach
+						and dest.Y + p.Size.Y / 2 > root.Position.Y - 2.5
+						and dest.Y - p.Size.Y / 2 < root.Position.Y + 2.5 then
+						if toast then
+							toast(player, "Step clear first -- that would slide right into you.")
+						end
+						return
+					end
+				end
+			end
+		end
 		moved = not moved
 		for i, p in ipairs(parts) do
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
@@ -1644,23 +1675,4 @@ end
 local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OFF must be 0; pos is world
 	local m = model(parent, "WorkTruck")
 	local yaw = math.rad(yawDeg or 90)
-	local blue = Color3.fromRGB(40, 110, 200)
-	local function tp(size, x, y, z, color, material, opts, rot)
-		local cf = CFrame.new(x, y, z)
-		if rot then cf = cf * rot end
-		local p = P(m, size, CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * cf,
-			color, material, opts)
-		return p
-	end
-	-- chassis + cab (front +Z) + glass + grille/lights/bumpers/mirrors
-	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
-	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
-	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
-	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
-		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", refl = 0.55 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", refl = 0.55 })
-	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
-	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
-	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name =
+	local blue = Color3.fromRGB(40, 110, 200

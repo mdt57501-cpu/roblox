@@ -1111,8 +1111,8 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", collide = true, refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", collide = true, refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1581,7 +1581,13 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 	if pr.Triggered then
 		pr.Triggered:Connect(function(player)
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root and (root.Position - anchor.Position).Magnitude <= 16 then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			-- PW round 8: a dead character's root still sits by the
+			-- prompt, so corpse triggers toggled gates/movables and
+			-- ladder prompts teleported the corpse. Prompts are for
+			-- living players; respawn lands at entry/hub as before.
+			if root and hum and hum.Health > 0
+				and (root.Position - anchor.Position).Magnitude <= 16 then
 				if owner and player ~= owner then
 					-- co-op partner on the same site may use its prompts
 					local pd = playerData[player]
@@ -1626,6 +1632,31 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 	for i, p in ipairs(parts) do orig[i] = p.CFrame end
 	local moved = false
 	addPrompt(parts[1], actionText, objectText, function(player)
+		-- PW round 8: sliding a set INTO the player (or back onto
+		-- the spot they are standing in to spray the revealed
+		-- dirt) wedged the character inside collide crates/bins.
+		-- Refuse while any solid part's destination overlaps the
+		-- character span; the toast says how to unblock it.
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			for i, p in ipairs(parts) do
+				if p.Parent and p.CanCollide then
+					local dest = moved and orig[i].Position
+						or (orig[i].Position + slide)
+					local dx, dz = dest.X - root.Position.X, dest.Z - root.Position.Z
+					local reach = math.max(p.Size.X, p.Size.Z) / 2 + 1.1
+					if dx * dx + dz * dz < reach * reach
+						and dest.Y + p.Size.Y / 2 > root.Position.Y - 2.5
+						and dest.Y - p.Size.Y / 2 < root.Position.Y + 2.5 then
+						if toast then
+							toast(player, "Step clear first -- that would slide right into you.")
+						end
+						return
+					end
+				end
+			end
+		end
 		moved = not moved
 		for i, p in ipairs(parts) do
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
@@ -1656,11 +1687,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
 	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
 	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
+		{ name = "Windshield", collide = true, refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", refl = 0.55 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", collide = true, refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", collide = true, refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
@@ -7923,7 +7954,7 @@ local function buildQuickFoodTruck()
 	box(q, cx + 7.3, 3.6, cz, 3.6, 4.6, 6.6, trimC, Enum.Material.Metal, 0,
 		{ name = "FoodTruckCab", collide = true, shadow = true })
 	box(q, cx + 8.6, 5.2, cz, 1.6, 2.2, 5.8, C.glass, Enum.Material.Glass, 0,
-		{ name = "FoodTruckWindshield", transp = 0.35 })
+		{ name = "FoodTruckWindshield", transp = 0.35, collide = true })
 	box(q, cx + 9.25, 1.6, cz, 0.5, 1.1, 6.4, C.metal, Enum.Material.Metal, 0, { name = "FoodTruckBumper" })
 	for _, lz in ipairs({ -2.2, 2.2 }) do
 		box(q, cx + 9.2, 2.9, cz + lz, 0.25, 0.8, 1.5, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0,
@@ -7946,7 +7977,7 @@ local function buildQuickFoodTruck()
 	for _, dz in ipairs({ -1.8, 1.8 }) do
 		box(q, cx - 8.56, 5.0, cz + dz, 0.22, 6.8, 3.4, Color3.fromRGB(226, 120, 44), Enum.Material.Metal, 0,
 			{ name = "FoodTruckRearDoor", collide = true })
-		box(q, cx - 8.7, 7.2, cz + dz, 0.14, 2.0, 2.2, C.glass, Enum.Material.Glass, 0, { transp = 0.35 })
+		box(q, cx - 8.7, 7.2, cz + dz, 0.14, 2.0, 2.2, C.glass, Enum.Material.Glass, 0, { transp = 0.35, collide = true })
 	end
 	-- Extras: menu board by the serving side + movable crate stack
 	box(q, cx + 8.5, 2.4, cz + 6.2, 0.5, 4.8, 0.5, C.woodDark, Enum.Material.Wood, 0, { collide = true })
@@ -10181,7 +10212,7 @@ local function loadData(player)
 		local gone = jobs[rawSaved.jobId]
 		local lostNote = ""
 		if gone and type(rawSaved.cleaned) == "table" and gone.dirtTotal > 0 then
-			lostNote = string.format(" (about %.0f%% clean)",
+			lostNote = string.format(" (%.1f%% clean)",
 				math.min(100, #rawSaved.cleaned / gone.dirtTotal * 100))
 		end
 		task.delay(4, function()
@@ -10656,8 +10687,8 @@ function CONFIG.announceZoneCrossings(job, touched, actorName)
 							and string.format("%s fully cleaned the %s zone (100%%)!", actorName, zone)
 							or string.format("Zone fully clean: %s (100%%)!", zone)
 					else
-						msg = string.format("Zone checked off: %s at %d%%+ (checklist done -- clean enough to finish is %d%% overall).",
-							zone, CONFIG.ZoneDonePct, job.finishPct)
+						msg = string.format("Zone checked off: %s at %.1f%% (checklist done at %d%%+ -- clean enough to finish is %d%% overall).",
+							zone, after, CONFIG.ZoneDonePct, job.finishPct)
 					end
 					for _, m in ipairs(CONFIG.coopMemberList(job)) do toast(m, msg) end
 				end
@@ -11826,7 +11857,9 @@ task.spawn(function()
 					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 				end
 			end
-			if d and root and d.tank < tankMax(d) then
+			local hum = player.Character
+				and player.Character:FindFirstChildOfClass("Humanoid")
+			if d and root and hum and hum.Health > 0 and d.tank < tankMax(d) then
 				for _, point in ipairs(refillPoints) do
 					if point.on and (point.owner == nil or point.owner == player
 						or (point.instance and CONFIG.coopIsMember(point.instance, player)))
@@ -14481,6 +14514,169 @@ function CONFIG.buildNozzleTestRig() -- on CONFIG: 200-local cap
 		{ name = "RigBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 end
 CONFIG.buildNozzleTestRig()
+
+-- PW round 8 modeled detail: hot-water boiler skid ("hot box") on
+-- the open NW lawn (-46,-42), between the reclaim separator
+-- (-72,-58) and the foam skid (-27,-24) so the north side reads
+-- as one water plant. Corridor-clear by dump math: pad
+-- x[-54,-38] z[-48,-36]; nearest existing ground prop ~10 studs
+-- (foam tote cage), street z>=-18 (18 clear), shop x>=-20,
+-- spawn->shop path x=0. No sign/board (SHOP tab owns gear info);
+-- collide on pad/vessel/burner/tank only, decor query=false.
+-- Hero hook: Hero_HotBoxBoiler replaces the part-built skid.
+function CONFIG.buildHotBoxBoiler() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "HotBoxBoiler")
+	local cx, cz = -46, -42
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	local red = Color3.fromRGB(214, 48, 40)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "HotBoxPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.4, 16, 0.1, 0.7, red,
+		Enum.Material.SmoothPlastic, 0, { name = "HotBoxPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_HotBoxBoiler")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(180)) then return end
+	-- skid rails + feet
+	for _, sz in ipairs({ -2.6, 2.6 }) do
+		box(m, cx - 0.5, 0.75, cz + sz, 12.5, 0.7, 0.8, navy,
+			Enum.Material.Metal, 0, { name = "HotBoxSkidRail", collide = true, shadow = true, tex = "metal" })
+	end
+	for _, sx in ipairs({ -5.8, 4.8 }) do
+		for _, sz in ipairs({ -2.6, 2.6 }) do
+			box(m, cx + sx, 0.45, cz + sz, 1.5, 0.35, 1.5, C.black,
+				Enum.Material.Rubber, 0, { name = "HotBoxFoot", query = false })
+		end
+	end
+	-- boiler vessel: horizontal drum, end caps, insulation bands
+	P(m, Vector3.new(9.5, 5.6, 5.6), CFrame.new(cx - 1.2, 4.6, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+		red, Enum.Material.Metal, { name = "HotBoxVessel", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	for _, sx in ipairs({ -5.9, 3.5 }) do
+		P(m, Vector3.new(1.4, 5.2, 5.2), CFrame.new(cx + sx, 4.6, cz - 0.6),
+			Color3.fromRGB(232, 238, 244), Enum.Material.Metal,
+			{ name = "HotBoxEndCap", shape = Enum.PartType.Ball, query = false })
+	end
+	for i = 0, 3 do
+		P(m, Vector3.new(0.55, 5.85, 5.85),
+			CFrame.new(cx - 4.6 + i * 2.3, 4.6, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "HotBoxBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- saddle supports under the drum
+	for _, sx in ipairs({ -4.2, 1.8 }) do
+		box(m, cx + sx, 1.9, cz - 0.6, 1.1, 2.4, 4.6, teal,
+			Enum.Material.Metal, 0, { name = "HotBoxSaddle", collide = true, shadow = true })
+	end
+	-- burner box on the east end: fan intake, fuel line, sight flame
+	box(m, cx + 5.3, 3.6, cz - 0.6, 2.6, 4.6, 4.4, navy,
+		Enum.Material.Metal, 0, { name = "HotBoxBurner", collide = true, shadow = true, tex = "metal" })
+	P(m, Vector3.new(0.35, 2.6, 2.6), CFrame.new(cx + 6.7, 3.9, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "HotBoxFanIntake", shape = Enum.PartType.Cylinder, query = false })
+	for _, off in ipairs({ -0.75, 0, 0.75 }) do
+		box(m, cx + 6.9, 3.9, cz - 0.6 + off, 0.12, 2.3, 0.22, C.metal,
+			Enum.Material.Metal, 0, { name = "HotBoxFanGrille", query = false })
+		box(m, cx + 6.9, 3.9 + off, cz - 0.6, 0.12, 0.22, 2.3, C.metal,
+			Enum.Material.Metal, 0, { name = "HotBoxFanGrille", query = false })
+	end
+	P(m, Vector3.new(0.9, 0.9, 0.9), CFrame.new(cx + 5.3, 5.6, cz + 1.75),
+		Color3.fromRGB(255, 170, 40), Enum.Material.Neon,
+		{ name = "HotBoxFlameSight", shape = Enum.PartType.Ball, query = false })
+	-- exhaust stack with heat bands + rain cap
+	P(m, Vector3.new(1.5, 4.6, 1.5), CFrame.new(cx - 4.4, 9.2, cz - 0.6),
+		C.metal, Enum.Material.Metal, { name = "HotBoxStack", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	for i = 0, 2 do
+		P(m, Vector3.new(1.75, 0.4, 1.75), CFrame.new(cx - 4.4, 7.9 + i * 1.3, cz - 0.6),
+			orange, Enum.Material.Metal, { name = "HotBoxStackBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(2.5, 1.1, 2.5), CFrame.new(cx - 4.4, 11.9, cz - 0.6),
+		navy, Enum.Material.Metal, { name = "HotBoxRainCap", mesh = "cone", query = false })
+	-- pressure gauge on the path-facing side: bezel, face, needle, ticks
+	P(m, Vector3.new(1.9, 1.9, 0.35), CFrame.new(cx - 1.2, 5.6, cz + 2.35) * CFrame.Angles(math.rad(90), 0, 0),
+		navy, Enum.Material.Metal, { name = "HotBoxGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.55, 1.55, 0.4), CFrame.new(cx - 1.2, 5.6, cz + 2.38) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+		{ name = "HotBoxGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	P(m, Vector3.new(0.14, 0.8, 0.08),
+		CFrame.new(cx - 0.95, 5.85, cz + 2.62) * CFrame.Angles(0, 0, math.rad(-35)),
+		red, Enum.Material.SmoothPlastic, { name = "HotBoxGaugeNeedle", query = false })
+	for i = 0, 4 do
+		local a = math.rad(-60 + i * 30)
+		box(m, cx - 1.2 + math.sin(a) * 0.62, 5.6 + math.cos(a) * 0.62, cz + 2.6,
+			0.12, 0.22, 0.08, navy, Enum.Material.SmoothPlastic, 0,
+			{ name = "HotBoxGaugeTick", query = false })
+	end
+	-- sight tube with hot-water level + guard rods
+	P(m, Vector3.new(0.42, 3.4, 0.42), CFrame.new(cx + 2.9, 4.4, cz + 2.2),
+		Color3.fromRGB(190, 230, 245), Enum.Material.Glass,
+		{ name = "HotBoxSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.3 })
+	P(m, Vector3.new(0.3, 2.2, 0.3), CFrame.new(cx + 2.9, 3.8, cz + 2.2),
+		Color3.fromRGB(255, 150, 60), Enum.Material.SmoothPlastic,
+		{ name = "HotBoxSightLevel", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+	for _, sx in ipairs({ -0.45, 0.45 }) do
+		P(m, Vector3.new(0.14, 3.7, 0.14), CFrame.new(cx + 2.9 + sx, 4.4, cz + 2.35),
+			C.metal, Enum.Material.Metal, { name = "HotBoxSightGuard", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- inlet (cold, teal) + outlet (hot, red) pipes with valve wheels
+	for _, spec in ipairs({ { -5.2, teal }, { 2.2, red } }) do
+		P(m, Vector3.new(0.55, 3.4, 0.55), CFrame.new(cx + spec[1], 2.4, cz + 3.4),
+			spec[2], Enum.Material.Metal, { name = "HotBoxPipe", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.55, 0.55, 2.6), CFrame.new(cx + spec[1], 4.0, cz + 2.2) * CFrame.Angles(math.rad(90), 0, 0),
+			spec[2], Enum.Material.Metal, { name = "HotBoxPipeElbow", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.25, 0.24, 1.25), CFrame.new(cx + spec[1], 3.35, cz + 3.95) * CFrame.Angles(math.rad(90), 0, 0),
+			Color3.fromRGB(60, 190, 90), Enum.Material.Metal,
+			{ name = "HotBoxValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- diesel tank west end: shell, cap, fuel gauge, feed line to burner
+	P(m, Vector3.new(3.0, 3.6, 3.0), CFrame.new(cx - 6.3, 2.9, cz + 3.1),
+		Color3.fromRGB(250, 190, 60), Enum.Material.Metal,
+		{ name = "HotBoxFuelTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(3.15, 0.4, 3.15), CFrame.new(cx - 6.3, 4.15, cz + 3.1),
+		navy, Enum.Material.Metal, { name = "HotBoxFuelBand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.9, 0.6, 0.9), CFrame.new(cx - 6.3, 5.0, cz + 3.1),
+		red, Enum.Material.SmoothPlastic, { name = "HotBoxFuelCap", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 3 do
+		local t = i / 3
+		P(m, Vector3.new(0.3, 0.3, 3.4),
+			CFrame.new(cx - 4.6 + t * 8.6, 1.35 - math.sin(t * math.pi) * 0.35, cz + 2.9 - t * 1.6)
+				* CFrame.Angles(0, math.rad(78), 0),
+			C.black, Enum.Material.Rubber, { name = "HotBoxFuelLine", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- control box: lamps, screen, cable down to the burner
+	box(m, cx + 5.3, 6.9, cz + 1.9, 2.2, 2.4, 0.7, teal,
+		Enum.Material.Metal, 0, { name = "HotBoxControlBox", query = false, shadow = true })
+	box(m, cx + 5.3, 7.35, cz + 2.3, 1.5, 0.95, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "HotBoxScreen", query = false })
+	for i, col in ipairs({ Color3.fromRGB(60, 220, 90), Color3.fromRGB(255, 190, 50), red }) do
+		P(m, Vector3.new(0.42, 0.42, 0.42), CFrame.new(cx + 4.65 + (i - 1) * 0.65, 6.35, cz + 2.3),
+			col, Enum.Material.Neon, { name = "HotBoxLamp", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(0.22, 2.6, 0.22), CFrame.new(cx + 5.9, 5.2, cz + 1.9) * CFrame.Angles(math.rad(12), 0, 0),
+		C.black, Enum.Material.Rubber, { name = "HotBoxCable", shape = Enum.PartType.Cylinder, query = false })
+	-- coiled hot hose on a side hook + docked wand
+	for i = 0, 2 do
+		P(m, Vector3.new(0.4, 3.1 - i * 0.45, 3.1 - i * 0.45),
+			CFrame.new(cx - 3.4, 3.6, cz + 3.15 + i * 0.42) * CFrame.Angles(math.rad(90), 0, 0),
+			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
+			Enum.Material.Rubber, { name = "HotBoxHoseCoil", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(0.28, 4.2, 0.28), CFrame.new(cx + 6.9, 3.4, cz + 3.3) * CFrame.Angles(math.rad(10), 0, math.rad(-8)),
+		orange, Enum.Material.Metal, { name = "HotBoxWand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(cx + 7.25, 5.6, cz + 3.0),
+		C.black, Enum.Material.SmoothPlastic, { name = "HotBoxWandTip", shape = Enum.PartType.Cylinder, query = false })
+	-- drip tray + drain grate under the valves
+	box(m, cx - 1.5, 0.5, cz + 4.3, 9.5, 0.35, 1.9, navy,
+		Enum.Material.Metal, 0, { name = "HotBoxDripTray", collide = true })
+	for i = 0, 6 do
+		box(m, cx - 5.4 + i * 1.3, 0.72, cz + 4.3, 0.5, 0.08, 1.6,
+			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
+			{ name = "HotBoxDrainSlat", query = false })
+	end
+	-- lifting eyes on the drum top
+	for _, sx in ipairs({ -3.6, 1.2 }) do
+		P(m, Vector3.new(0.3, 1.15, 1.15), CFrame.new(cx + sx, 7.9, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "HotBoxLiftEye", shape = Enum.PartType.Cylinder, query = false })
+	end
+end
+CONFIG.buildHotBoxBoiler()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

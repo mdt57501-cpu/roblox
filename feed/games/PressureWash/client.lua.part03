@@ -1,4 +1,79 @@
-it at 700 design)
+mOffset(8, topY + 398)
+		else
+			-- left of centre, clear of TROPHIES at 1280 design
+			state._coopUI.pill.Size = UDim2.fromOffset(320, 32)
+			state._coopUI.pillText.Size = UDim2.fromOffset(296, 32)
+			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
+			if state._coopUI.popupScale then
+				state._coopUI.popupScale.Scale = 1
+			end
+			-- CREW-PW-UI8: clamp inside the bottom edge (phone
+			-- landscape topY+220+424 ran 38 units off, LEAVE clipped)
+			state._coopUI.panel.Position = UDim2.new(1, -702, 0,
+				math.min(topY + 220, state._designH - 438))
+		end
+	end
+	-- CREW-PW-UI8: modal tops never under the topbar. Centred on tall
+	-- screens; on short ones (phone landscape DH=720, topY~114) the
+	-- 520/540-tall panels shift down so title + close X stay tappable
+	-- (bottom still clears: 114+540=654 < 720).
+	for _, p in ipairs(state._modalPanels or {}) do
+		local pw, ph = p.Size.X.Offset, p.Size.Y.Offset
+		p.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
+	end
+	if state._wePanel then -- WORKERS/CAREER manage panel, same clamp
+		local pw, ph = state._wePanel.Size.X.Offset, state._wePanel.Size.Y.Offset
+		state._wePanel.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
+	end
+	if state._weCard then
+		-- UI11: worker card stayed centred on short screens, sliding
+		-- under the Roblox topbar (ui_audit modelled the clamp the
+		-- client never applied -- audit passed, card clipped).
+		local cw, ch = state._weCard.Size.X.Offset, state._weCard.Size.Y.Offset
+		state._weCard.Position = UDim2.new(0.5, -cw / 2, 0,
+			math.max(state._designH / 2 - ch / 2, topY))
+	end
+	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
+	shopBtn.Position = UDim2.new(1, -230, 0, topY)
+	settingsBtn.Position = UDim2.new(1, -104, 0, topY)
+	-- CO-OP/PRESTIGE sit LEFT of TAKE A JOB (landscape) or under the
+	-- minimap (portrait) -- never under the objective card, which
+	-- owns the right column below the button row.
+	if portrait then
+		-- below the rail, which now rides topY (ends topY+470)
+		state._coopBtn.Position = UDim2.fromOffset(14, topY + 482)
+		state._prestigeBtn.Position = UDim2.fromOffset(14, topY + 534)
+	else
+		state._coopBtn.Position = UDim2.new(1, -596, 0, topY + 68)
+		state._prestigeBtn.Position = UDim2.new(1, -596, 0, topY + 120)
+	end
+	banner.Position = portrait
+		and UDim2.new(0.5, -260, 1, -510)
+		or UDim2.new(0.5, -260, 0, topY + 220)
+	-- DEEP4 portrait bottom stack: tank/tutorial lift above the nozzle
+	-- bar instead of overlapping it on a 700-unit-wide design space.
+	tankPanel.Position = UDim2.new(0, 14, 1, portrait and -190 or -88)
+	-- CREW-PW-UI9: tutorial/toast/chip/env/location stack is owned
+	-- by state._stackLayout (portrait env/location/banner positions
+	-- set above are overwritten there; landscape ones stand).
+	if state._stackLayout then state._stackLayout() end
+	-- CREW-PW-UI9 job-card/hotbar kiss: centred 688 hotbar right
+	-- edge (DW/2+344) crossed the job card left edge (DW-320) by
+	-- 24 units at 1280 design width, covering the FOAM button's
+	-- right end under the card corner. Shift left just enough to
+	-- touch, never into the tank (right edge 266, so x >= 272).
+	nozzleBar.Position = portrait and UDim2.new(0.5, -344, 1, -98)
+		or UDim2.new(0, math.max(272,
+			math.min(vp.X / s / 2 - 344, vp.X / s - 1008)), 1, -98)
+	if refreshHUD then pcall(refreshHUD) end -- job-card top for this viewport
+	local touch = false
+	pcall(function() touch = UserInputService.TouchEnabled == true end)
+	V6.sprayBtnBase = touch or vp.X < 760
+	-- portrait: SPRAY shrinks and sits above the hotbar's right end
+	-- (the 688-wide hotbar leaves no room beside it at 700 design)
 	if portrait then
 		sprayBtn.Size = UDim2.fromOffset(104, 104)
 		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
@@ -551,6 +626,10 @@ do
 			onClick()
 			b.Text = getText()
 			settings.R8.applyA11y()
+			-- UI11: toast/tutorial/job-card heights are text-sized;
+			-- refresh now instead of clipping until the next broadcast
+			refreshHUD()
+			refreshTutorial()
 			settings.R3.pushSettings()
 		end)
 		return b
@@ -1451,6 +1530,20 @@ settings.TRAIL.start()
 	end
 	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
 	local mapTarget = mapDot(GREEN, 16, "★")
+	-- CREW-PW-UI11 unique detail: sonar ripple around the dirt star.
+	-- Rings expand off the target dot; gold + slow while the dot is
+	-- pinned to the map edge (dirt beyond +-110m, keep walking),
+	-- green + quick once it is really plotted (dirt in range).
+	-- Shape/motion, not colour-only; reduced motion holds one ring.
+	local mapRipple = mk("Frame", { Name = "MapTargetRipple",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.6, 1.6), ZIndex = 45 }, mapTarget)
+	corner(mapRipple, 99)
+	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
+	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
+		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
 	local mapMarks = {}
 	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
 
@@ -1512,6 +1605,11 @@ settings.TRAIL.start()
 	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
 		CREAM, WHITE, 22, 70)
 	card.Name = "WorkerE_Card"; card.Visible = false
+	state._weCard = card -- UI11: topbar clamp in updateScale, like the manage panel
+	if state._designH and state._topY then
+		card.Position = UDim2.new(0.5, -174, 0,
+			math.max(state._designH / 2 - 226, state._topY))
+	end
 	card.Active = true -- UI10: same backdrop click-through as the panel
 	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
 	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
@@ -1814,114 +1912,4 @@ settings.TRAIL.start()
 			-- recomputed the same "next" role from the stale row and
 			-- the card kept showing the old role.
 			row.role = newRole
-			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
-			return
-		end
-		if row.worker then
-			-- UI10: FIRE is one tap next to ASSIGN and forfeits the
-			-- hire cost -- two-tap confirm. Hire/fire also get a
-			-- 1s guard so a double-tap cannot re-fire before the
-			-- StateUpdate rebuilds the row.
-			if row.hired and not (fireArmId == row.workerId
-				and os.clock() - fireArmAt <= 3) then
-				fireArmId, fireArmAt = row.workerId, os.clock()
-				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.")
-				return
-			end
-			fireArmId = nil
-			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
-			workerActionAt[row.workerId] = os.clock()
-			local ev = workerRemote()
-			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
-			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
-			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
-				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
-			return
-		end
-		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
-		showToast("Tracking: " .. row.name .. " (objective card, top right)")
-	end
-	-- row pool: buttons are created ONCE and reused (rebuilds never
-	-- spawn new buttons -- perf + click-sweep safety)
-	local rowPool, emptyRow, emptyLabel = {}, nil, nil
-	local rebuildList
-	-- CREW-B: panel used to rebuild only on a ~6s tick, so after
-	-- HIRE/FIRE/ASSIGN (or first state landing) it kept showing the
-	-- stale row -- HIRE again on a hired worker, "Waiting for
-	-- server…" over a loaded roster. Signature-guard instead:
-	-- rebuild the moment the inputs the rows read actually change.
-	local lastPanelSig = nil
-	local function panelSig()
-		local parts = { curTab, search.Text or "",
-			tostring(state.coins), tostring(state.level),
-			tostring(state.xp), tostring(state.jobsDone) }
-		if type(state.workerDefs) == "table" then
-			for _, def in ipairs(state.workerDefs) do
-				local w = state.workers and state.workers[def.id]
-				parts[#parts + 1] = def.id .. ":"
-					.. tostring(type(w) == "table" and w.hired)
-					.. ":" .. tostring(type(w) == "table" and w.role)
-			end
-		else
-			parts[#parts + 1] = "nodefs"
-		end
-		parts[#parts + 1] = tostring(state.xpNext) -- UI10: career match/bar
-		if type(state.contract) == "table" then
-			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
-				.. ":" .. tostring(state.contract.text)
-				.. ":" .. tostring(state.contract.reward)
-		end
-		if type(state.weekly) == "table" then
-			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
-				.. ":" .. tostring(state.weekly.done)
-				.. ":" .. tostring(state.weekly.text)
-				.. ":" .. tostring(state.weekly.goal)
-				.. ":" .. tostring(state.weekly.reward)
-		end
-		return table.concat(parts, "|")
-	end
-	local function makeSlot(i)
-		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
-			Color3.fromRGB(255, 250, 238), 16, 62)
-		r.LayoutOrder = i
-		local slot = { frame = r, row = nil }
-		slot.portrait = portrait(r, UDim2.fromOffset(10, 10), 66, i, 63)
-		slot.name = txt(r, "", UDim2.new(1, -300, 0, 28), UDim2.fromOffset(88, 8), 18, INK, Enum.TextXAlignment.Left, 64)
-		slot.sub = txt(r, "", UDim2.new(1, -300, 0, 24), UDim2.fromOffset(88, 36), 13,
-			Color3.fromRGB(100, 95, 130), Enum.TextXAlignment.Left, 64)
-		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
-		slot.mini = txt(r, "", UDim2.fromOffset(172, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64) -- CREW-B: 240 wide ran under HIRE
-		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
-			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 65 }, r)
-		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
-		slot.act = btn(r, "", UDim2.fromOffset(104, 52), UDim2.new(1, -226, 0, 17), GREEN,
-			Color3.fromRGB(120, 255, 170), 16, 66, "ACT")
-		slot.act.MouseButton1Click:Connect(function()
-			if slot.row then doAction(slot.row); rebuildList() end
-		end)
-		slot.act2 = btn(r, "ASSIGN", UDim2.fromOffset(104, 52), UDim2.new(1, -114, 0, 17),
-			Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 16, 66)
-		slot.act2.MouseButton1Click:Connect(function()
-			if slot.row then doAction(slot.row, "assign"); rebuildList() end
-		end)
-		rowPool[i] = slot
-		return slot
-	end
-	rebuildList = function()
-		lastPanelSig = panelSig()
-		local q = string.lower(search.Text or "")
-		local rows = rowsFor(curTab)
-		local shown = {}
-		for _, row in ipairs(rows) do
-			if q == "" or string.find(string.lower(row.name .. " " .. row.sub), q, 1, true) then
-				shown[#shown + 1] = row
-			end
-		end
-		for i = 1, math.max(#shown, #rowPool) do
-			local slot = rowPool[i] or makeSlot(i)
-			local row = shown[i]
-			slot.row = row
-			slot.frame.Visible = row ~= nil
-			if row then
-				slot.portr
+			objSub.Text = row.name .. " \u{2192} " .. newR

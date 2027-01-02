@@ -1,4 +1,38 @@
-ct = jobPct(job)
+ same list
+-- the TROPHIES "Career ranks" collection reads): overwrite the
+-- literal jobs= values above so the two can never drift apart.
+do -- scoped: main chunk is at the 200-local cap
+	for i, r in ipairs(RANKS) do
+		if CONFIG.RankPointsLadder[i] then r.jobs = CONFIG.RankPointsLadder[i] end
+	end
+end
+local function careerFor(d)
+	-- WAVE3: rank points, not raw job count (quick=1, big=3) -- counting
+	-- jobs made Crew Chief a 40x5min quick-farm vs 40x35min of big work.
+	local pts = d.rankPoints or d.jobsDone or 0
+	local cur, nxt, curIdx = RANKS[1], nil, 1
+	for i, r in ipairs(RANKS) do
+		if pts >= r.jobs then cur, nxt, curIdx = r, RANKS[i + 1], i end
+	end
+	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
+		-- rankIndex/rankTotal == the collections "Career ranks" cur/need
+		rankIndex = curIdx, rankTotal = #RANKS,
+		jobsToNext = nxt and (nxt.jobs - pts) or 0,
+		totalEarned = d.totalEarned, bestPct = d.bestPct }
+end
+
+-- Full payload builder. NEVER call directly: sendState below pcalls
+-- this and falls back to a minimal jobs payload on any error, so one
+-- broken optional field (truck/coop/workers/season/...) can no longer
+-- silently kill the whole StateUpdate and strand JOBS on "Waiting
+-- for server..." (the duplicate-copy suspect's sibling).
+CONFIG._sendStateFull = function(player)
+	local d = playerData[player]
+	if not d then return 0 end
+	local jobState = nil
+	if d.job then
+		local job = d.job
+		local pct = jobPct(job)
 		local tip = CONFIG.tipMultFor(pct)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
 		local rootPart = player.Character
@@ -342,7 +376,7 @@ local function loadData(player)
 		local gone = jobs[rawSaved.jobId]
 		local lostNote = ""
 		if gone and type(rawSaved.cleaned) == "table" and gone.dirtTotal > 0 then
-			lostNote = string.format(" (about %.0f%% clean)",
+			lostNote = string.format(" (%.1f%% clean)",
 				math.min(100, #rawSaved.cleaned / gone.dirtTotal * 100))
 		end
 		task.delay(4, function()
@@ -817,8 +851,8 @@ function CONFIG.announceZoneCrossings(job, touched, actorName)
 							and string.format("%s fully cleaned the %s zone (100%%)!", actorName, zone)
 							or string.format("Zone fully clean: %s (100%%)!", zone)
 					else
-						msg = string.format("Zone checked off: %s at %d%%+ (checklist done -- clean enough to finish is %d%% overall).",
-							zone, CONFIG.ZoneDonePct, job.finishPct)
+						msg = string.format("Zone checked off: %s at %.1f%% (checklist done at %d%%+ -- clean enough to finish is %d%% overall).",
+							zone, after, CONFIG.ZoneDonePct, job.finishPct)
 					end
 					for _, m in ipairs(CONFIG.coopMemberList(job)) do toast(m, msg) end
 				end
@@ -1987,66 +2021,11 @@ task.spawn(function()
 					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 				end
 			end
-			if d and root and d.tank < tankMax(d) then
+			local hum = player.Character
+				and player.Character:FindFirstChildOfClass("Humanoid")
+			if d and root and hum and hum.Health > 0 and d.tank < tankMax(d) then
 				for _, point in ipairs(refillPoints) do
 					if point.on and (point.owner == nil or point.owner == player
 						or (point.instance and CONFIG.coopIsMember(point.instance, player)))
 						and (root.Position - point.pos).Magnitude <= 13 then
-						d.tank = math.min(tankMax(d), d.tank + 18)
-						if d.tank >= tankMax(d) then
-							toastThrottled(player, "refill", "Tank full!", 5)
-						end
-						sendState(player)
-						break
-					end
-				end
-			end
-		end
-	end
-end)
-
-task.spawn(function()
-	while true do
-		task.wait(1)
-		local now = os.clock()
-		for _, job in ipairs(activeInstances) do
-			if job.owner then
-				for _, patch in ipairs(job.dirt) do
-					if patch.foamUntil > 0 and patch.foamUntil <= now then
-						patch.foamUntil = 0
-					end
-				end
-			end
-		end
-	end
-end)
-
-task.spawn(function()
-	while true do
-		task.wait(CONFIG.AutosaveInterval)
-		for _, player in ipairs(Players:GetPlayers()) do saveData(player, false) end
-	end
-end)
-
-task.spawn(function()
-	while true do
-		task.wait(5)
-		broadcastState() -- keeps job list/state fresh on clients
-		CONFIG.notifyBigQueue() -- expire held BIG spots / offer freed ones
-	end
-end)
-
----------------------------------------------------------------- JOIN / LEAVE
--- initPlayer is THE join path, idempotent and reachable four ways:
--- (1) the early PlayerAdded connection by the Remotes (queued while
---     the hub builds, direct after), (2) the GetPlayers() catch-up
---     below for anyone already in Players, (3) broadcastState's 5s
---     self-heal, (4) the client's RequestState remote. Double-init is
---     guarded twice: playerData presence (done) and _initing (loadData
---     yields on the DataStore, so a second path can arrive mid-init).
-CONFIG._initPlayer = function(player)
-	if playerData[player] then
-		sendState(player) -- already in: just refresh, never re-init
-		return
-	end
-	if CONFIG._initing[player] the
+						d.tank = math.min(tankMax(d), d.tank + 

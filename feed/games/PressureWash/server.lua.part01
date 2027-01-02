@@ -1,4 +1,23 @@
- "Headlight" })
+)
+	local function tp(size, x, y, z, color, material, opts, rot)
+		local cf = CFrame.new(x, y, z)
+		if rot then cf = cf * rot end
+		local p = P(m, size, CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * cf,
+			color, material, opts)
+		return p
+	end
+	-- chassis + cab (front +Z) + glass + grille/lights/bumpers/mirrors
+	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
+	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
+	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
+		{ name = "Windshield", collide = true, refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
+	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
+		{ name = "Hood", wedge = true, shadow = true })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", collide = true, refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", collide = true, refl = 0.55 })
+	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
+	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
+	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
 	tp(Vector3.new(1.7, 0.8, 0.3), 2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
 	tp(Vector3.new(1.7, 0.7, 0.3), -2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Taillight" })
 	tp(Vector3.new(1.7, 0.7, 0.3), 2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Taillight" })
@@ -1679,30 +1698,4 @@ local function buildMansionDressingV9(parent)
 		C.trim, Enum.Material.Marble, { name = "Wave2BirdbathStem", shape = Enum.PartType.Cylinder, collide = true })
 	P(m, Vector3.new(0.7, 4.6, 4.6), CFrame.new(151, 3.7, 92) * CFrame.Angles(0, 0, math.rad(90)),
 		C.trim, Enum.Material.Marble, { name = "Wave2BirdbathBowl", shape = Enum.PartType.Cylinder, shadow = true })
-	P(m, Vector3.new(0.25, 3.9, 3.9), CFrame.new(151, 4.05, 92) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(110, 170, 210), Enum.Material.Glass,
-		{ name = "Wave2BirdbathWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.3, refl = 0.5 })
-	for i = 0, 5 do -- WAVE2 D3 stone path motor court -> garden
-		box(m, 151, 0.16, 40 + i * 8.5, 5.2, 0.2, 6.8, Color3.fromRGB(206, 198, 182),
-			Enum.Material.Marble, (i % 2) * 4 - 2, { name = "Wave2StonePath", collide = true })
-	end
-	for _, p in ipairs({ { 136, 30 }, { 166, 30 } }) do
-		P(m, Vector3.new(1.5, 3.8, 3.8), CFrame.new(p[1], 0.75, p[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(150, 96, 72), Enum.Material.Brick,
-			{ name = "Wave2CourtPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		makeBush(m, p[1], p[2], 1.0, false)
-	end
-end
-
--- Storefront: interior visible through glass + side/back dressing.
--- Washable Extras: stockroom bay floor declared in JOB_DEFS.
-local function buildStorefrontDressingV9(parent)
-	local m = model(parent, "StorefrontDressingV9")
-	local cx, cz = 152, -58
-	-- interior behind the glass: gondola shelves, checkout, coolers,
-	-- hanging aisle signs (seen through the storefront windows)
-	for i = 0, 2 do
-		v9Shelf(m, CFrame.new(cx - 13 + i * 13, 0.4, cz + 6) * CFrame.Angles(0, math.pi, 0), 10.5, 3, C.white, 8100 + i)
-	end
-	for i = 0, 1 do
-		box(m, cx - 8 + i * 16, 2.0, cz + 11.5, 9, 3.4, 2.6, C.wood, Enum.M
+	P(m, Vector3.new(0.25, 3.

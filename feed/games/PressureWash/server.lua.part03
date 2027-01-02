@@ -1,4 +1,32 @@
-		end
+art")
+			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end
+		end)
+end
+
+-- Mansion estate grounds: backyard pool + terrace + gazebo + hedges,
+-- perimeter fence with gate, scaffold, spigot, movable terrace furniture.
+-- Mansion center (150,60) faces -Z; garage west. Backyard is z 75..112.
+local function buildMansionGrounds()
+	local ox, oz = OFF.x, OFF.z
+	local m = model(world, "MansionGrounds")
+	local fenceC = Color3.fromRGB(52, 56, 64)
+	-- perimeter: back z=112, east x=182, west x=108 (front open to street)
+	for _, run in ipairs({ { 108, 112, 182, 112 }, { 182, 30, 182, 112 }, { 108, 30, 108, 78 }, { 108, 84, 108, 112 } }) do
+		local len = math.sqrt((run[3] - run[1]) ^ 2 + (run[4] - run[2]) ^ 2)
+		local segs = math.max(1, math.ceil(len / 12))
+		for i = 0, segs - 1 do
+			local t = (i + 0.5) / segs
+			local mx, mz = run[1] + (run[3] - run[1]) * t, run[2] + (run[4] - run[2]) * t
+			local segLen = len / segs
+			if math.abs(run[3] - run[1]) > math.abs(run[4] - run[2]) then
+				box(m, mx, 3, mz, segLen, 6, 0.4, fenceC, Enum.Material.Metal, 0,
+					{ name = "EstateFence", collide = true, shadow = true })
+				box(m, mx, 6.3, mz, segLen, 0.4, 0.7, C.trim, Enum.Material.Marble)
+			else
+				box(m, mx, 3, mz, 0.4, 6, segLen, fenceC, Enum.Material.Metal, 0,
+					{ name = "EstateFence", collide = true, shadow = true })
+				box(m, mx, 6.3, mz, 0.7, 0.4, segLen, C.trim, Enum.Material.Marble)
+			end
 		end
 	end
 	-- estate side gate (west fence gap z 78..84), swings inward
@@ -1649,34 +1677,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 			LP(dw, base, sx, 2.0, 0, 0.35, 3.8, 3.8, C.woodDark, Enum.Material.Wood, 0, 0, 90,
 				{ name = "ReelDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 		end
-		LP(dw, base, 0, 2.0, 0, 1.7, 3.0, 3.0, Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, 0, 0, 90,
-			{ name = "ReelHose", shape = Enum.PartType.Cylinder, shadow = true })
-		for _, sx in ipairs({ -1.1, 1.1 }) do
-			LP(dw, base, sx, 0.8, 0.9, 0.35, 2.2, 0.35, C.metal, Enum.Material.Metal, 24, 0, 0,
-				{ name = "ReelLeg", collide = true })
-		end
-		LP(dw, base, 1.35, 2.9, 0, 0.5, 0.22, 0.22, C.red, Enum.Material.SmoothPlastic, 0, 0, 90,
-			{ name = "ReelCrank", shape = Enum.PartType.Cylinder, query = false })
-	end
-	local function paverPath(x1, z1, x2, z2, w)
-		local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
-		local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
-		box(dw, (x1 + x2) / 2, 0.16, (z1 + z2) / 2, w, 0.32, len,
-			Color3.fromRGB(188, 176, 158), Enum.Material.Concrete, yaw,
-			{ name = "PaverPath", collide = true })
-		local n = math.floor(len / 4.2)
-		for i = 1, n - 1 do
-			local t = i / n
-			box(dw, x1 + (x2 - x1) * t, 0.34, z1 + (z2 - z1) * t, w, 0.05, 0.32,
-				C.concreteDark, Enum.Material.Concrete, yaw, { name = "PaverJoint", query = false })
-		end
-		grassTufts(dw, x1, z1 - w / 2 - 0.6, x2, z2 - w / 2 - 0.6, 14, math.floor(x1 + z1 + 700))
-		grassTufts(dw, x1, z1 + w / 2 + 0.6, x2, z2 + w / 2 + 0.6, 14, math.floor(x1 - z1 + 900))
-	end
-
-	-- QUADRANT POCKETS (the lawn Bobby saw)
-	paverPath(-8, -32, -44, -32, 6)
-	paverPath(-8, 32, -44, 32, 6)
-	paverPath(8, 32, 44, 32, 6)
-	-- NW work-yard pocket
-	m
+		LP(dw

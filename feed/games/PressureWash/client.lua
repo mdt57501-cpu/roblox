@@ -344,7 +344,16 @@ end
 -- surface ever tells a returning player to buy the hose again.
 -- Returns {phase="buy"|"job", line=two-line string} or nil.
 function state._firstStep()
-	if not gotFirstState or state.job then return nil end
+	-- CREW-PW-UI11: pre-state used to return nil, so the pill said
+	-- "At the hub", NEXT said "connecting", the tutorial/SHOP hint
+	-- said buy-the-hose and WorkerE said "Connecting..." -- four
+	-- different first steps before the first StateUpdate landed.
+	-- Connecting is the one canonical line until real state arrives.
+	if not gotFirstState then
+		return { phase = "connecting",
+			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
+	end
+	if state.job then return nil end
 	if (tonumber(state.jobsDone) or 0) > 0 then return nil end
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 	-- CREW-PW-UI10: the minimal fallback state (coins+jobs, no
@@ -937,8 +946,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui10")
-state._versionLabel = label(root, "PW client 2027-01-02-ui10", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui11")
+state._versionLabel = label(root, "PW client 2027-01-02-ui11", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1045,7 +1054,7 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
 		state._nextGoalChevs[i + 1] = ch
 	end
-	state._nextGoal = label(topLeft, "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
+	state._nextGoal = label(topLeft, "STEP 1: Connecting...\nwaiting for the shop prices",
 		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
 	state._nextGoal.Name = "NextGoal"
 	state._nextGoal.TextWrapped = true
@@ -1055,7 +1064,7 @@ end
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
-local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
+local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Connecting...\nwaiting for the shop prices",
 	UDim2.fromOffset(396, 60), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
@@ -1152,6 +1161,7 @@ do
 	ui.popup = panelFrame(root, UDim2.fromOffset(420, 158), UDim2.new(0.5, -210, 0, 282))
 	ui.popup.Active = true -- UI10: missing ACCEPT used to start spraying through the popup
 	ui.popup.Name = "CoopInvitePopup"
+	ui.popupScale = make("UIScale", { Scale = 1 }, ui.popup) -- UI11 portrait fit
 	ui.popup.ZIndex = 24
 	ui.popup.Visible = false
 	ui.popupTitle = label(ui.popup, "CO-OP INVITE", UDim2.fromOffset(392, 28), UDim2.fromOffset(14, 8), 18, COL.gold, Enum.TextXAlignment.Center)
@@ -1197,8 +1207,10 @@ do
 			ui.popupText.Text = tostring(inv.from) .. " invites you to co-op "
 				.. tostring(inv.job) .. "\nPay splits " .. tostring(inv.paySplit or "equal")
 				.. " -- expires in " .. math.max(0, math.ceil(ui.deadline - os.clock())) .. "s"
-			-- never stack over a main/WorkerE modal (closePanels refreshes us)
+			-- never stack over a main/WorkerE modal (closePanels refreshes us);
+			-- UI11: nor over our own picker panel
 			ui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen
+				and not ui.open
 		else
 			ui.inviteSig, ui.popup.Visible = "", false
 		end
@@ -1243,6 +1255,13 @@ do
 			ui.leave.Visible = #members > 1
 		end
 		ui.panel.Visible = ui.open and (coop.isOwner == true or #members > 1)
+		-- UI11 invisible-modal trap: tapping CO-OP INVITE (invited, not
+		-- owner, solo) set ui.open=true while the picker could not show,
+		-- and every spray/nozzle/FINISH/leave gate reads ui.open -- the
+		-- player was modal-blocked by a panel that did not exist on
+		-- screen. Open only ever means a visible panel.
+		if ui.open and not ui.panel.Visible then ui.open = false end
+		if ui.open or ui.popup.Visible then ui.pill.Visible = false end
 		-- main button: invite > owner/partner crew toggle > hidden solo
 		if inv then
 			state._coopBtn.Text = "CO-OP INVITE"
@@ -1906,7 +1925,7 @@ local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "STEP 1: Buy Longer Hose (250) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
+local shopHint = label(shopPanel, "STEP 1: Connecting... -- waiting for the shop prices.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -2468,11 +2487,19 @@ settings._toast.pump = function()
 		settings.R3.toastSound(msg)
 		-- CREW2: finish-pay toast clipped at 4 lines; CREW-PW-UI9:
 		-- portrait toast is 360 wide, so estimate chars/line from
-		-- the actual width and allow 6 lines (stack layout moves
-		-- the chip/env up by the real height either way)
-		local lines = math.max(1, math.min(6,
-			math.ceil(#msg / math.floor(toastW / 8.6))))
-		t = label(toastHolder, msg, UDim2.fromOffset(toastW, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		-- the actual width (stack layout moves chip/env up by the
+		-- real height either way). UI11: estimate ignored the a11y
+		-- text scale (145% text in a 100% box clipped the pay toast)
+		-- and explicit newlines (short lines each wrap separately).
+		local tScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		local cpl = math.max(12, math.floor(toastW / (8.6 * tScale)))
+		local lines = 0
+		for seg in string.gmatch(msg .. "\n", "([^\n]*)\n") do
+			lines += math.max(1, math.ceil(#seg / cpl))
+		end
+		lines = math.max(1, math.min(8, lines))
+		t = label(toastHolder, msg, UDim2.fromOffset(toastW,
+			math.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)
 		t.BackgroundColor3 = COL.panel
 		t.BackgroundTransparency = 0.12
 		t.TextStrokeTransparency = 0.5
@@ -2665,9 +2692,10 @@ local function refreshTutorial()
 		elseif fs and fs.phase == "job"
 				and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+		elseif fs and fs.phase == "connecting" then
+			tutBody = "1. " .. fs.line .. "\nWaiting for the server to send your coins and the shop prices."
 		elseif fs then
-			-- earn-it / connecting: hose NOT bought yet, do not
-			-- claim the longer reach (was "reach is now 28")
+			-- earn-it: hose NOT bought yet, do not claim longer reach
 			tutBody = "1. " .. fs.line .. "\nPicking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
 		end
 	elseif tutorialStep == 6 and state.job then
@@ -2681,8 +2709,11 @@ local function refreshTutorial()
 	-- card is 400 wide (left column), portrait 360. Bottom-
 	-- anchored, so a taller card grows up, never off-screen.
 	local tutW = state._portrait and 360 or 400
-	local tutLines = math.max(2, math.ceil(#tutBody / math.floor((tutW - 24) / 7.3)))
-	local tutTextH = tutLines * 18
+	-- UI11: 145% a11y text in the 100%-sized card clipped step text
+	local tutScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+	local tutLines = math.max(2, math.ceil(#tutBody
+		/ math.floor((tutW - 24) / (7.3 * tutScale))))
+	local tutTextH = math.floor(tutLines * 18 * tutScale + 0.5)
 	local tutH = 26 + tutTextH + 44
 	tutText.Size = UDim2.fromOffset(tutW - 24, tutTextH)
 	tutPanel.Size = UDim2.fromOffset(tutW, tutH)
@@ -2960,7 +2991,10 @@ function refreshHUD()
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate (and on
 			-- the minimal fallback state, which carries no prices).
-			state._nextGoal.Text = "NEXT: connecting..."
+			-- UI11: same STEP 1 connecting words as every other surface.
+			state._nextGoal.TextSize = 12
+			state._nextGoal.Text = (fsGoal and fsGoal.phase == "connecting")
+				and fsGoal.line or "NEXT: connecting..."
 			ngFrac = 0
 		elseif fsGoal then
 			-- CREW-PW-CLIENT: before the first job the NEXT goal IS
@@ -3178,11 +3212,13 @@ function refreshHUD()
 	-- 140+76=216 -> top 232. Portrait objective at 276: 420/368),
 	-- centred-ish on tall screens, clamped inside the bottom edge.
 	do
+		-- UI11: chars/line + line height follow the a11y text scale
+		local dScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
 		local lines = 0
 		for seg in string.gmatch(jobDetail.Text .. "\n", "([^\n]*)\n") do
-			lines = lines + math.max(1, math.ceil(#seg / 40))
+			lines = lines + math.max(1, math.ceil(#seg / math.max(16, 40 / dScale)))
 		end
-		local detailH = math.clamp(lines, 2, 6) * 16
+		local detailH = math.floor(math.clamp(lines, 2, 6) * 16 * dScale + 0.5)
 		if detailH ~= state._detailH then
 			state._detailH = detailH
 			jobDetail.Size = UDim2.fromOffset(276, detailH)
@@ -3235,9 +3271,16 @@ function refreshHUD()
 	end
 
 	if not remotesReady then
-		objective.Text = "Connecting..."
+		-- UI11: canonical connecting line, not a second wording
+		local fsPill = state._firstStep and state._firstStep() or nil
+		objective.Text = fsPill and fsPill.line or "Connecting..."
 	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
 		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
+	elseif not job and state._firstStep and state._firstStep() then
+		-- UI11: wand-in-backpack used to outrank STEP 1 here while
+		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
+		-- wand; equip guidance returns once the first step is done.
+		objective.Text = state._firstStep().line
 	elseif not equipped and wandInBackpack() then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
@@ -3595,17 +3638,26 @@ function rebuildShop()
 	-- hose was bought/maxed. Only say it while it's actually true.
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 	local fsShop = state._firstStep and state._firstStep() or nil
+	-- UI11: earn-it (phase job, hose unbought) and buy-but-far-from-shop
+	-- fell through to generic shop copy, so SHOP contradicted the
+	-- STEP 1 line on the pill/NEXT/tutorial. Canonical line first,
+	-- location detail after, in every phase.
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or (fsShop and fsShop.phase == "connecting"
-			and (fsShop.line:gsub("\n", " -- ") .. ".")
-		or (fsShop and fsShop.phase == "buy" and nearShop
-			and (fsShop.line:gsub("\n", " -- ") .. ". BUY works right where you spawn; watch the gold reach ring grow.")
-			or (fsShop and fsShop.phase == "job" and hoseTier >= 1
-				and (fsShop.line:gsub("\n", " -- ") .. ". Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
-				or (nearShop
-					and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))))
+		or (fsShop
+			and (fsShop.line:gsub("\n", " -- ") .. ". "
+				.. (fsShop.phase == "buy" and nearShop
+					and "BUY works right where you spawn; watch the gold reach ring grow."
+					or fsShop.phase == "buy"
+					and "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy."
+					or fsShop.phase == "job" and hoseTier >= 1
+					and ("Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
+					or fsShop.phase == "job"
+					and "Pick a QUICK job in TAKE A JOB to earn it."
+					or ""))
+			or (nearShop
+				and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
+				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -3645,7 +3697,8 @@ function rebuildShop()
 			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
 			local nxt = ranges[(tier or 0) + 1]
 			effectText = nxt and ((tier or 0) == 0
-				and ("STEP 1 first buy: spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
+				and ((fsShop and fsShop.phase == "buy" and "STEP 1 first buy: " or "First buy: ")
+					.. "spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
 				or ("Spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match."))
 				or ("Max reach: " .. cur .. " studs (gold ring).")
 		end
@@ -6384,17 +6437,30 @@ local function updateScale()
 	end
 	if state._coopUI and state._coopUI.pill then
 		if portrait then
-			-- crew pill/popup in the free right column below the
-			-- job card (centred, both ran under it)
-			state._coopUI.pill.Position = UDim2.fromOffset(350, topY + 649)
-			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 699)
+			-- UI11: pill at (350, topY+649) sat ON the job card
+			-- (x380..680 portrait) for the whole job, and the centred
+			-- popup covered its FINISH half. Pill now rides under the
+			-- card (right column, above SPRAY); popup scales to the
+			-- 360-wide left column so it never crosses the card.
+			state._coopUI.pill.Size = UDim2.fromOffset(300, 32)
+			state._coopUI.pillText.Size = UDim2.fromOffset(276, 32)
+			state._coopUI.pill.Position = UDim2.new(1, -320, 1, -280)
+			state._coopUI.popup.Position = UDim2.fromOffset(14, topY + 626)
+			if state._coopUI.popupScale then
+				state._coopUI.popupScale.Scale = 360 / 420
+			end
 			-- picker panel: left column under minimap (its close X
 			-- was under the objective card at right-362)
 			state._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)
 		else
 			-- left of centre, clear of TROPHIES at 1280 design
+			state._coopUI.pill.Size = UDim2.fromOffset(320, 32)
+			state._coopUI.pillText.Size = UDim2.fromOffset(296, 32)
 			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
 			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
+			if state._coopUI.popupScale then
+				state._coopUI.popupScale.Scale = 1
+			end
 			-- CREW-PW-UI8: clamp inside the bottom edge (phone
 			-- landscape topY+220+424 ran 38 units off, LEAVE clipped)
 			state._coopUI.panel.Position = UDim2.new(1, -702, 0,
@@ -6414,6 +6480,14 @@ local function updateScale()
 		local pw, ph = state._wePanel.Size.X.Offset, state._wePanel.Size.Y.Offset
 		state._wePanel.Position = UDim2.new(0.5, -pw / 2, 0,
 			math.max(state._designH / 2 - ph / 2, topY))
+	end
+	if state._weCard then
+		-- UI11: worker card stayed centred on short screens, sliding
+		-- under the Roblox topbar (ui_audit modelled the clamp the
+		-- client never applied -- audit passed, card clipped).
+		local cw, ch = state._weCard.Size.X.Offset, state._weCard.Size.Y.Offset
+		state._weCard.Position = UDim2.new(0.5, -cw / 2, 0,
+			math.max(state._designH / 2 - ch / 2, topY))
 	end
 	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
 	shopBtn.Position = UDim2.new(1, -230, 0, topY)
@@ -7005,6 +7079,10 @@ do
 			onClick()
 			b.Text = getText()
 			settings.R8.applyA11y()
+			-- UI11: toast/tutorial/job-card heights are text-sized;
+			-- refresh now instead of clipping until the next broadcast
+			refreshHUD()
+			refreshTutorial()
 			settings.R3.pushSettings()
 		end)
 		return b
@@ -7905,6 +7983,20 @@ settings.TRAIL.start()
 	end
 	local mapPlayer = mapDot(Color3.fromRGB(64, 196, 255), 18, "▲")
 	local mapTarget = mapDot(GREEN, 16, "★")
+	-- CREW-PW-UI11 unique detail: sonar ripple around the dirt star.
+	-- Rings expand off the target dot; gold + slow while the dot is
+	-- pinned to the map edge (dirt beyond +-110m, keep walking),
+	-- green + quick once it is really plotted (dirt in range).
+	-- Shape/motion, not colour-only; reduced motion holds one ring.
+	local mapRipple = mk("Frame", { Name = "MapTargetRipple",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.6, 1.6), ZIndex = 45 }, mapTarget)
+	corner(mapRipple, 99)
+	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
+	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
+		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
 	local mapMarks = {}
 	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
 
@@ -7966,6 +8058,11 @@ settings.TRAIL.start()
 	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
 		CREAM, WHITE, 22, 70)
 	card.Name = "WorkerE_Card"; card.Visible = false
+	state._weCard = card -- UI11: topbar clamp in updateScale, like the manage panel
+	if state._designH and state._topY then
+		card.Position = UDim2.new(0.5, -174, 0,
+			math.max(state._designH / 2 - 226, state._topY))
+	end
 	card.Active = true -- UI10: same backdrop click-through as the panel
 	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
 	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
@@ -8461,11 +8558,13 @@ settings.TRAIL.start()
 	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
 	railBtns["MAP"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
 		mapCard.Visible = not mapCard.Visible
 		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
 		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
@@ -8485,10 +8584,13 @@ settings.TRAIL.start()
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
 					.. " studs now -- the gold ring on site shows it."
-			elseif fsD and fsD.phase ~= "buy" then
-				-- earn-it / connecting: same STEP 1 words, no
-				-- claim that the longer hose is already fitted
+			elseif fsD then
+				-- UI11: buy phase used the hard-coded CFG line (250),
+				-- so a price change made Wanda contradict every other
+				-- surface. All phases speak the canonical line; only
+				-- the post-buy branch above adds reach detail.
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+					.. (fsD.phase == "buy" and "\nIt buys right where you stand." or "")
 			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
 				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
 			end
@@ -8597,6 +8699,12 @@ settings.TRAIL.start()
 				clamp(step / 4, 0.05, 1)
 		end
 		if not state or not gotFirstState then
+			-- UI11: same STEP 1 connecting words as pill/NEXT/tutorial
+			local fsC = state and state._firstStep and state._firstStep() or nil
+			if fsC then
+				local tC, sC = string.match(fsC.line, "^([^\n]+)\n(.+)$")
+				return 1, 3, tC or fsC.line, sC or "", 0.05
+			end
 			return 1, 3, "Connecting…", "Waiting for server…", 0.05
 		end
 		if state.job then
@@ -8745,6 +8853,13 @@ settings.TRAIL.start()
 				mapTarget.Position = pos
 				local sz = pinned and 10 or 16
 				mapTarget.Size = UDim2.fromOffset(sz, sz)
+				-- UI11 ripple: phase from the tick clock (onTick ~10Hz)
+				local phase = settings.reducedMotion and 0.45
+					or ((os.clock() * (pinned and 0.7 or 1.4)) % 1)
+				local ringScale = 1.25 + phase * 1.15
+				mapRipple.Size = UDim2.fromScale(ringScale, ringScale)
+				mapRippleStroke.Color = pinned and GOLD or GREEN
+				mapRippleStroke.Transparency = 0.25 + phase * 0.65
 			else
 				mapTarget.Visible = false
 			end

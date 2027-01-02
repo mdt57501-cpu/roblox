@@ -1,4 +1,30 @@
-aterial.WoodPlanks, 0,
+9, 3.9), CFrame.new(151, 4.05, 92) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(110, 170, 210), Enum.Material.Glass,
+		{ name = "Wave2BirdbathWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.3, refl = 0.5 })
+	for i = 0, 5 do -- WAVE2 D3 stone path motor court -> garden
+		box(m, 151, 0.16, 40 + i * 8.5, 5.2, 0.2, 6.8, Color3.fromRGB(206, 198, 182),
+			Enum.Material.Marble, (i % 2) * 4 - 2, { name = "Wave2StonePath", collide = true })
+	end
+	for _, p in ipairs({ { 136, 30 }, { 166, 30 } }) do
+		P(m, Vector3.new(1.5, 3.8, 3.8), CFrame.new(p[1], 0.75, p[2]) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(150, 96, 72), Enum.Material.Brick,
+			{ name = "Wave2CourtPlanter", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		makeBush(m, p[1], p[2], 1.0, false)
+	end
+end
+
+-- Storefront: interior visible through glass + side/back dressing.
+-- Washable Extras: stockroom bay floor declared in JOB_DEFS.
+local function buildStorefrontDressingV9(parent)
+	local m = model(parent, "StorefrontDressingV9")
+	local cx, cz = 152, -58
+	-- interior behind the glass: gondola shelves, checkout, coolers,
+	-- hanging aisle signs (seen through the storefront windows)
+	for i = 0, 2 do
+		v9Shelf(m, CFrame.new(cx - 13 + i * 13, 0.4, cz + 6) * CFrame.Angles(0, math.pi, 0), 10.5, 3, C.white, 8100 + i)
+	end
+	for i = 0, 1 do
+		box(m, cx - 8 + i * 16, 2.0, cz + 11.5, 9, 3.4, 2.6, C.wood, Enum.Material.WoodPlanks, 0,
 			{ name = "Checkout", collide = true, shadow = true })
 		box(m, cx - 8 + i * 16, 3.9, cz + 11.5, 9.4, 0.35, 3.0, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "CheckoutTop" })
@@ -1438,32 +1464,4 @@ local function buildStorefront()
 		end)
 	addPrompt(promptAnchor(s, cx + 16, 18.8, cz + 10, "StoreRoofDownPrompt"), "Climb down to ladder deck", "Store roof",
 		function(player)
-			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-			if root then root.CFrame = CFrame.new(ladX + ox, 15.4, ladZ + 1.8 + oz) end
-		end)
-end
-
--- Mansion estate grounds: backyard pool + terrace + gazebo + hedges,
--- perimeter fence with gate, scaffold, spigot, movable terrace furniture.
--- Mansion center (150,60) faces -Z; garage west. Backyard is z 75..112.
-local function buildMansionGrounds()
-	local ox, oz = OFF.x, OFF.z
-	local m = model(world, "MansionGrounds")
-	local fenceC = Color3.fromRGB(52, 56, 64)
-	-- perimeter: back z=112, east x=182, west x=108 (front open to street)
-	for _, run in ipairs({ { 108, 112, 182, 112 }, { 182, 30, 182, 112 }, { 108, 30, 108, 78 }, { 108, 84, 108, 112 } }) do
-		local len = math.sqrt((run[3] - run[1]) ^ 2 + (run[4] - run[2]) ^ 2)
-		local segs = math.max(1, math.ceil(len / 12))
-		for i = 0, segs - 1 do
-			local t = (i + 0.5) / segs
-			local mx, mz = run[1] + (run[3] - run[1]) * t, run[2] + (run[4] - run[2]) * t
-			local segLen = len / segs
-			if math.abs(run[3] - run[1]) > math.abs(run[4] - run[2]) then
-				box(m, mx, 3, mz, segLen, 6, 0.4, fenceC, Enum.Material.Metal, 0,
-					{ name = "EstateFence", collide = true, shadow = true })
-				box(m, mx, 6.3, mz, segLen, 0.4, 0.7, C.trim, Enum.Material.Marble)
-			else
-				box(m, mx, 3, mz, 0.4, 6, segLen, fenceC, Enum.Material.Metal, 0,
-					{ name = "EstateFence", collide = true, shadow = true })
-				box(m, mx, 6.3, mz, 0.7, 0.4, segLen, C.trim, Enum.Material.Marble)
-	
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootP

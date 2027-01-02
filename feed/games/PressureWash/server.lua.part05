@@ -1,4 +1,29 @@
- w=z extent, h=y.
+ath.rad(90)),
+			C.woodDark, Enum.Material.Wood, { name = "ToolHandle", shape = Enum.PartType.Cylinder })
+	end
+	-- Extras: movable barrels (east pad edge), trough, crate stack
+	local barrelParts = { promptAnchor(q, 290.5, 4.6, 33, "QuickBarrelsPrompt") }
+	for i, bp in ipairs({ { 290.5, 30.5 }, { 290.5, 33.2 }, { 288.2, 31.8 } }) do
+		table.insert(barrelParts, P(q, Vector3.new(3.5, 2.3, 2.3),
+			CFrame.new(bp[1], 1.95, bp[2]) * CFrame.Angles(0, 0, math.rad(90)),
+			({ Color3.fromRGB(70, 90, 120), Color3.fromRGB(160, 60, 50), Color3.fromRGB(90, 130, 80) })[i],
+			Enum.Material.Metal, { name = "EquipBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true }))
+	end
+	makeMovable(q, barrelParts, Vector3.new(0, 0, 7), "Roll barrels aside", "Equipment barrels",
+		"Barrels rolled aside - rust rings on the pad.")
+	box(q, 262, 1.1, 31, 8, 2.2, 3.2, C.metal, Enum.Material.Metal, 0,
+		{ name = "ShedTrough", collide = true, shadow = true })
+	box(q, 262, 2.25, 31, 7.4, 0.25, 2.6, Color3.fromRGB(96, 150, 186), Enum.Material.Glass, 0,
+		{ name = "ShedTroughWater", transp = 0.3 })
+	for i = 0, 1 do
+		box(q, 290.8, 1.1 + i * 2.1, 43.5, 3.4, 2.0, 3.4, C.wood, Enum.Material.WoodPlanks, i * 12,
+			{ name = "ShedCrate", collide = true, shadow = true })
+	end
+end
+
+---------------------------------------------------------------- JOBS + DIRT
+-- Dirt surfaces per zone. facing "up": w=x extent, h=z extent.
+-- "south"/"north": w=x, h=y. "east"/"west": w=z extent, h=y.
 -- Zones: Front / Sides / Backyard / Extras (+ Roofline on mansion & farm).
 local W = {
 	drive = { mud = 0.5, oil = 0.3, algae = 0.2 },
@@ -1681,38 +1706,4 @@ local RANKS = {
 	-- ~2-6h; Crew Fund sink + these ranks are the long goals)
 	{ jobs = 75, name = "Master Washer" }, { jobs = 120, name = "Pressure Legend" },
 }
--- Rank thresholds come from CONFIG.RankPointsLadder (the same list
--- the TROPHIES "Career ranks" collection reads): overwrite the
--- literal jobs= values above so the two can never drift apart.
-do -- scoped: main chunk is at the 200-local cap
-	for i, r in ipairs(RANKS) do
-		if CONFIG.RankPointsLadder[i] then r.jobs = CONFIG.RankPointsLadder[i] end
-	end
-end
-local function careerFor(d)
-	-- WAVE3: rank points, not raw job count (quick=1, big=3) -- counting
-	-- jobs made Crew Chief a 40x5min quick-farm vs 40x35min of big work.
-	local pts = d.rankPoints or d.jobsDone or 0
-	local cur, nxt, curIdx = RANKS[1], nil, 1
-	for i, r in ipairs(RANKS) do
-		if pts >= r.jobs then cur, nxt, curIdx = r, RANKS[i + 1], i end
-	end
-	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
-		-- rankIndex/rankTotal == the collections "Career ranks" cur/need
-		rankIndex = curIdx, rankTotal = #RANKS,
-		jobsToNext = nxt and (nxt.jobs - pts) or 0,
-		totalEarned = d.totalEarned, bestPct = d.bestPct }
-end
-
--- Full payload builder. NEVER call directly: sendState below pcalls
--- this and falls back to a minimal jobs payload on any error, so one
--- broken optional field (truck/coop/workers/season/...) can no longer
--- silently kill the whole StateUpdate and strand JOBS on "Waiting
--- for server..." (the duplicate-copy suspect's sibling).
-CONFIG._sendStateFull = function(player)
-	local d = playerData[player]
-	if not d then return 0 end
-	local jobState = nil
-	if d.job then
-		local job = d.job
-		local p
+-- Rank thresholds come from CONFIG.RankPointsLadder (the

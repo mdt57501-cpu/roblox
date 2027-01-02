@@ -1,4 +1,26 @@
-if still live)
+muted)
+
+local openPanel = nil
+local function showPanel(p)
+	if openPanel == p then
+		p.Visible = false
+		openPanel = nil
+		state._mainPanelOpen = false
+		-- CREW-PW-UI9: toggling a panel shut left the co-op invite
+		-- popup hidden until the next StateUpdate (closePanels
+		-- refreshed it, this path did not)
+		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
+		return
+	end
+	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
+	-- hold-E while LMB held) kept spraying behind the modal --
+	-- tank drained and dirt cleaned unseen. WorkerE already
+	-- stopped it; main panels + co-op now do the same.
+	if state._stopSpraying then state._stopSpraying() end
+	if state._closeCoop then state._closeCoop() end
+	-- CREW-PW-CLIENT: invite popup (Z24) stacked over SHOP/TAKE A
+	-- JOB when it arrived mid-panel; hide it under any main modal
+	-- (closePanels re-runs coop refresh so it returns if still live)
 	if state._coopUI and state._coopUI.popup then state._coopUI.popup.Visible = false end
 	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
 	-- CAREER/card/dialogue) renders above these panels, so opening
@@ -532,11 +554,19 @@ settings._toast.pump = function()
 		settings.R3.toastSound(msg)
 		-- CREW2: finish-pay toast clipped at 4 lines; CREW-PW-UI9:
 		-- portrait toast is 360 wide, so estimate chars/line from
-		-- the actual width and allow 6 lines (stack layout moves
-		-- the chip/env up by the real height either way)
-		local lines = math.max(1, math.min(6,
-			math.ceil(#msg / math.floor(toastW / 8.6))))
-		t = label(toastHolder, msg, UDim2.fromOffset(toastW, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
+		-- the actual width (stack layout moves chip/env up by the
+		-- real height either way). UI11: estimate ignored the a11y
+		-- text scale (145% text in a 100% box clipped the pay toast)
+		-- and explicit newlines (short lines each wrap separately).
+		local tScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		local cpl = math.max(12, math.floor(toastW / (8.6 * tScale)))
+		local lines = 0
+		for seg in string.gmatch(msg .. "\n", "([^\n]*)\n") do
+			lines += math.max(1, math.ceil(#seg / cpl))
+		end
+		lines = math.max(1, math.min(8, lines))
+		t = label(toastHolder, msg, UDim2.fromOffset(toastW,
+			math.floor(30 * lines * tScale + 0.5)), nil, 15, COL.text, Enum.TextXAlignment.Center)
 		t.BackgroundColor3 = COL.panel
 		t.BackgroundTransparency = 0.12
 		t.TextStrokeTransparency = 0.5
@@ -729,9 +759,10 @@ local function refreshTutorial()
 		elseif fs and fs.phase == "job"
 				and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+		elseif fs and fs.phase == "connecting" then
+			tutBody = "1. " .. fs.line .. "\nWaiting for the server to send your coins and the shop prices."
 		elseif fs then
-			-- earn-it / connecting: hose NOT bought yet, do not
-			-- claim the longer reach (was "reach is now 28")
+			-- earn-it: hose NOT bought yet, do not claim longer reach
 			tutBody = "1. " .. fs.line .. "\nPicking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
 		end
 	elseif tutorialStep == 6 and state.job then
@@ -745,8 +776,11 @@ local function refreshTutorial()
 	-- card is 400 wide (left column), portrait 360. Bottom-
 	-- anchored, so a taller card grows up, never off-screen.
 	local tutW = state._portrait and 360 or 400
-	local tutLines = math.max(2, math.ceil(#tutBody / math.floor((tutW - 24) / 7.3)))
-	local tutTextH = tutLines * 18
+	-- UI11: 145% a11y text in the 100%-sized card clipped step text
+	local tutScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+	local tutLines = math.max(2, math.ceil(#tutBody
+		/ math.floor((tutW - 24) / (7.3 * tutScale))))
+	local tutTextH = math.floor(tutLines * 18 * tutScale + 0.5)
 	local tutH = 26 + tutTextH + 44
 	tutText.Size = UDim2.fromOffset(tutW - 24, tutTextH)
 	tutPanel.Size = UDim2.fromOffset(tutW, tutH)
@@ -1024,7 +1058,10 @@ function refreshHUD()
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate (and on
 			-- the minimal fallback state, which carries no prices).
-			state._nextGoal.Text = "NEXT: connecting..."
+			-- UI11: same STEP 1 connecting words as every other surface.
+			state._nextGoal.TextSize = 12
+			state._nextGoal.Text = (fsGoal and fsGoal.phase == "connecting")
+				and fsGoal.line or "NEXT: connecting..."
 			ngFrac = 0
 		elseif fsGoal then
 			-- CREW-PW-CLIENT: before the first job the NEXT goal IS
@@ -1242,11 +1279,13 @@ function refreshHUD()
 	-- 140+76=216 -> top 232. Portrait objective at 276: 420/368),
 	-- centred-ish on tall screens, clamped inside the bottom edge.
 	do
+		-- UI11: chars/line + line height follow the a11y text scale
+		local dScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
 		local lines = 0
 		for seg in string.gmatch(jobDetail.Text .. "\n", "([^\n]*)\n") do
-			lines = lines + math.max(1, math.ceil(#seg / 40))
+			lines = lines + math.max(1, math.ceil(#seg / math.max(16, 40 / dScale)))
 		end
-		local detailH = math.clamp(lines, 2, 6) * 16
+		local detailH = math.floor(math.clamp(lines, 2, 6) * 16 * dScale + 0.5)
 		if detailH ~= state._detailH then
 			state._detailH = detailH
 			jobDetail.Size = UDim2.fromOffset(276, detailH)
@@ -1299,9 +1338,16 @@ function refreshHUD()
 	end
 
 	if not remotesReady then
-		objective.Text = "Connecting..."
+		-- UI11: canonical connecting line, not a second wording
+		local fsPill = state._firstStep and state._firstStep() or nil
+		objective.Text = fsPill and fsPill.line or "Connecting..."
 	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
 		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
+	elseif not job and state._firstStep and state._firstStep() then
+		-- UI11: wand-in-backpack used to outrank STEP 1 here while
+		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
+		-- wand; equip guidance returns once the first step is done.
+		objective.Text = state._firstStep().line
 	elseif not equipped and wandInBackpack() then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
@@ -1659,17 +1705,26 @@ function rebuildShop()
 	-- hose was bought/maxed. Only say it while it's actually true.
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 	local fsShop = state._firstStep and state._firstStep() or nil
+	-- UI11: earn-it (phase job, hose unbought) and buy-but-far-from-shop
+	-- fell through to generic shop copy, so SHOP contradicted the
+	-- STEP 1 line on the pill/NEXT/tutorial. Canonical line first,
+	-- location detail after, in every phase.
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or (fsShop and fsShop.phase == "connecting"
-			and (fsShop.line:gsub("\n", " -- ") .. ".")
-		or (fsShop and fsShop.phase == "buy" and nearShop
-			and (fsShop.line:gsub("\n", " -- ") .. ". BUY works right where you spawn; watch the gold reach ring grow.")
-			or (fsShop and fsShop.phase == "job" and hoseTier >= 1
-				and (fsShop.line:gsub("\n", " -- ") .. ". Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
-				or (nearShop
-					and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))))
+		or (fsShop
+			and (fsShop.line:gsub("\n", " -- ") .. ". "
+				.. (fsShop.phase == "buy" and nearShop
+					and "BUY works right where you spawn; watch the gold reach ring grow."
+					or fsShop.phase == "buy"
+					and "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy."
+					or fsShop.phase == "job" and hoseTier >= 1
+					and ("Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
+					or fsShop.phase == "job"
+					and "Pick a QUICK job in TAKE A JOB to earn it."
+					or ""))
+			or (nearShop
+				and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
+				or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -1709,7 +1764,8 @@ function rebuildShop()
 			local cur = tonumber(state.hoseRange) or ranges[tier or 0] or 28
 			local nxt = ranges[(tier or 0) + 1]
 			effectText = nxt and ((tier or 0) == 0
-				and ("STEP 1 first buy: spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
+				and ((fsShop and fsShop.phase == "buy" and "STEP 1 first buy: " or "First buy: ")
+					.. "spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match.")
 				or ("Spray reach " .. cur .. " -> " .. nxt .. " studs. The gold ring around you grows to match."))
 				or ("Max reach: " .. cur .. " studs (gold ring).")
 		end
@@ -1976,76 +2032,4 @@ connect(state._prestigeBtn, "MouseButton1Click", function()
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
 state._closeCoop = function()
-	local ui = state._coopUI
-	if ui and ui.open then ui.open = false ui.refresh() end
-end
-connect(state._coopBtn, "MouseButton1Click", function()
-	local ui = state._coopUI
-	if not ui then return end
-	ui.open = not ui.open
-	if ui.open then
-		-- one modal at a time, same rule as every other panel:
-		-- co-op used to stack over SHOP/WORKERS and spray ran on
-		-- behind it (no gate anywhere read ui.open).
-		if state._stopSpraying then state._stopSpraying() end
-		local keepCoop = state._closeCoop
-		state._closeCoop = nil -- closePanels would close us too
-		closePanels()
-		state._closeCoop = keepCoop
-	end
-	ui.refresh()
-end)
-do
-	local ui = state._coopUI
-	connect(ui.close, "MouseButton1Click", function() ui.open = false ui.refresh() end)
-	connect(ui.accept, "MouseButton1Click", function()
-		if not fire("CoopRespond", true) then showToast("Co-op is still connecting...") end
-	end)
-	connect(ui.decline, "MouseButton1Click", function()
-		if not fire("CoopRespond", false) then showToast("Co-op is still connecting...") end
-	end)
-	connect(ui.leave, "MouseButton1Click", function()
-		if not fire("CoopLeave") then showToast("Co-op is still connecting...") end
-		ui.open = false
-	end)
-	for i, row in ipairs(ui.rows) do
-		connect(row, "MouseButton1Click", function()
-			local roster = state.coop and type(state.coop.roster) == "table" and state.coop.roster or {}
-			local r = roster[i]
-			if not r then return end
-			if r.status == "hub" then
-				if not fire("CoopInvite", r.name) then showToast("Co-op is still connecting...") end
-			elseif r.status == "site" then showToast(r.name .. " is already on a job.")
-			elseif r.status == "pending" then showToast(r.name .. " already has an invite pending.")
-			elseif r.status == "cooldown" then showToast(r.name .. " declined recently -- wait for the cooldown.")
-			elseif r.status == "level" then showToast(r.name .. " needs Lv " .. tostring(r.note or "?") .. " for this job.")
-			end
-		end)
-	end
-end
-connect(jobsClose, "MouseButton1Click", closePanels)
-connect(shopClose, "MouseButton1Click", closePanels)
-connect(settingsClose, "MouseButton1Click", closePanels)
-
-local finishCooldownUntil = 0
-connect(finishBtn, "MouseButton1Click", function()
-	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
-	local job = state.job
-	if not job then
-		showToast("No active job -- tap TAKE A JOB (top right).")
-		return
-	end
-	local pct = tonumber(job.pct) or 0
-	local finishPct = finishPctOf(job)
-	if pct < finishPct then
-		showToast("Keep spraying -- " .. state._finishLine(job)
-			.. string.format(" (now %.1f%%).", pct))
-		return
-	end
-	if os.clock() < finishCooldownUntil then return end
-	finishCooldownUntil = os.clock() + 2
-	fire("FinishJob")
-end)
-
--- Return to hub (button + H key). Cooldown so a double-tap
+	local ui = state._co

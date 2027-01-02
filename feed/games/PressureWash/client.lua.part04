@@ -1,4 +1,114 @@
-ait:Destroy()
+ole .. " (best role earns +25%)"
+			return
+		end
+		if row.worker then
+			-- UI10: FIRE is one tap next to ASSIGN and forfeits the
+			-- hire cost -- two-tap confirm. Hire/fire also get a
+			-- 1s guard so a double-tap cannot re-fire before the
+			-- StateUpdate rebuilds the row.
+			if row.hired and not (fireArmId == row.workerId
+				and os.clock() - fireArmAt <= 3) then
+				fireArmId, fireArmAt = row.workerId, os.clock()
+				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.")
+				return
+			end
+			fireArmId = nil
+			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
+			workerActionAt[row.workerId] = os.clock()
+			local ev = workerRemote()
+			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
+			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
+			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
+				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
+			return
+		end
+		trackedName = row.name
+		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		showToast("Tracking: " .. row.name .. " (objective card, top right)")
+	end
+	-- row pool: buttons are created ONCE and reused (rebuilds never
+	-- spawn new buttons -- perf + click-sweep safety)
+	local rowPool, emptyRow, emptyLabel = {}, nil, nil
+	local rebuildList
+	-- CREW-B: panel used to rebuild only on a ~6s tick, so after
+	-- HIRE/FIRE/ASSIGN (or first state landing) it kept showing the
+	-- stale row -- HIRE again on a hired worker, "Waiting for
+	-- server…" over a loaded roster. Signature-guard instead:
+	-- rebuild the moment the inputs the rows read actually change.
+	local lastPanelSig = nil
+	local function panelSig()
+		local parts = { curTab, search.Text or "",
+			tostring(state.coins), tostring(state.level),
+			tostring(state.xp), tostring(state.jobsDone) }
+		if type(state.workerDefs) == "table" then
+			for _, def in ipairs(state.workerDefs) do
+				local w = state.workers and state.workers[def.id]
+				parts[#parts + 1] = def.id .. ":"
+					.. tostring(type(w) == "table" and w.hired)
+					.. ":" .. tostring(type(w) == "table" and w.role)
+			end
+		else
+			parts[#parts + 1] = "nodefs"
+		end
+		parts[#parts + 1] = tostring(state.xpNext) -- UI10: career match/bar
+		if type(state.contract) == "table" then
+			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
+				.. ":" .. tostring(state.contract.text)
+				.. ":" .. tostring(state.contract.reward)
+		end
+		if type(state.weekly) == "table" then
+			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
+				.. ":" .. tostring(state.weekly.done)
+				.. ":" .. tostring(state.weekly.text)
+				.. ":" .. tostring(state.weekly.goal)
+				.. ":" .. tostring(state.weekly.reward)
+		end
+		return table.concat(parts, "|")
+	end
+	local function makeSlot(i)
+		local r = chunky(list, UDim2.new(1, -14, 0, 86), UDim2.fromOffset(0, 0), WHITE,
+			Color3.fromRGB(255, 250, 238), 16, 62)
+		r.LayoutOrder = i
+		local slot = { frame = r, row = nil }
+		slot.portrait = portrait(r, UDim2.fromOffset(10, 10), 66, i, 63)
+		slot.name = txt(r, "", UDim2.new(1, -300, 0, 28), UDim2.fromOffset(88, 8), 18, INK, Enum.TextXAlignment.Left, 64)
+		slot.sub = txt(r, "", UDim2.new(1, -300, 0, 24), UDim2.fromOffset(88, 36), 13,
+			Color3.fromRGB(100, 95, 130), Enum.TextXAlignment.Left, 64)
+		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
+		slot.mini = txt(r, "", UDim2.fromOffset(172, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64) -- CREW-B: 240 wide ran under HIRE
+		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 65 }, r)
+		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
+		slot.act = btn(r, "", UDim2.fromOffset(104, 52), UDim2.new(1, -226, 0, 17), GREEN,
+			Color3.fromRGB(120, 255, 170), 16, 66, "ACT")
+		slot.act.MouseButton1Click:Connect(function()
+			if slot.row then doAction(slot.row); rebuildList() end
+		end)
+		slot.act2 = btn(r, "ASSIGN", UDim2.fromOffset(104, 52), UDim2.new(1, -114, 0, 17),
+			Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 16, 66)
+		slot.act2.MouseButton1Click:Connect(function()
+			if slot.row then doAction(slot.row, "assign"); rebuildList() end
+		end)
+		rowPool[i] = slot
+		return slot
+	end
+	rebuildList = function()
+		lastPanelSig = panelSig()
+		local q = string.lower(search.Text or "")
+		local rows = rowsFor(curTab)
+		local shown = {}
+		for _, row in ipairs(rows) do
+			if q == "" or string.find(string.lower(row.name .. " " .. row.sub), q, 1, true) then
+				shown[#shown + 1] = row
+			end
+		end
+		for i = 1, math.max(#shown, #rowPool) do
+			local slot = rowPool[i] or makeSlot(i)
+			local row = shown[i]
+			slot.row = row
+			slot.frame.Visible = row ~= nil
+			if row then
+				slot.portrait:Destroy()
 				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
 				slot.name.Text = row.name
 				slot.sub.Text = row.sub
@@ -81,11 +191,13 @@ ait:Destroy()
 	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
 	railBtns["MAP"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
 		mapCard.Visible = not mapCard.Visible
 		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
 		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
@@ -105,10 +217,13 @@ ait:Destroy()
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
 					.. " studs now -- the gold ring on site shows it."
-			elseif fsD and fsD.phase ~= "buy" then
-				-- earn-it / connecting: same STEP 1 words, no
-				-- claim that the longer hose is already fitted
+			elseif fsD then
+				-- UI11: buy phase used the hard-coded CFG line (250),
+				-- so a price change made Wanda contradict every other
+				-- surface. All phases speak the canonical line; only
+				-- the post-buy branch above adds reach detail.
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+					.. (fsD.phase == "buy" and "\nIt buys right where you stand." or "")
 			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
 				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
 			end
@@ -217,6 +332,12 @@ ait:Destroy()
 				clamp(step / 4, 0.05, 1)
 		end
 		if not state or not gotFirstState then
+			-- UI11: same STEP 1 connecting words as pill/NEXT/tutorial
+			local fsC = state and state._firstStep and state._firstStep() or nil
+			if fsC then
+				local tC, sC = string.match(fsC.line, "^([^\n]+)\n(.+)$")
+				return 1, 3, tC or fsC.line, sC or "", 0.05
+			end
 			return 1, 3, "Connecting…", "Waiting for server…", 0.05
 		end
 		if state.job then
@@ -365,6 +486,13 @@ ait:Destroy()
 				mapTarget.Position = pos
 				local sz = pinned and 10 or 16
 				mapTarget.Size = UDim2.fromOffset(sz, sz)
+				-- UI11 ripple: phase from the tick clock (onTick ~10Hz)
+				local phase = settings.reducedMotion and 0.45
+					or ((os.clock() * (pinned and 0.7 or 1.4)) % 1)
+				local ringScale = 1.25 + phase * 1.15
+				mapRipple.Size = UDim2.fromScale(ringScale, ringScale)
+				mapRippleStroke.Color = pinned and GOLD or GREEN
+				mapRippleStroke.Transparency = 0.25 + phase * 0.65
 			else
 				mapTarget.Visible = false
 			end

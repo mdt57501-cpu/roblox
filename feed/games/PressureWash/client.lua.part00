@@ -344,7 +344,16 @@ end
 -- surface ever tells a returning player to buy the hose again.
 -- Returns {phase="buy"|"job", line=two-line string} or nil.
 function state._firstStep()
-	if not gotFirstState or state.job then return nil end
+	-- CREW-PW-UI11: pre-state used to return nil, so the pill said
+	-- "At the hub", NEXT said "connecting", the tutorial/SHOP hint
+	-- said buy-the-hose and WorkerE said "Connecting..." -- four
+	-- different first steps before the first StateUpdate landed.
+	-- Connecting is the one canonical line until real state arrives.
+	if not gotFirstState then
+		return { phase = "connecting",
+			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
+	end
+	if state.job then return nil end
 	if (tonumber(state.jobsDone) or 0) > 0 then return nil end
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
 	-- CREW-PW-UI10: the minimal fallback state (coins+jobs, no
@@ -937,8 +946,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui10")
-state._versionLabel = label(root, "PW client 2027-01-02-ui10", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui11")
+state._versionLabel = label(root, "PW client 2027-01-02-ui11", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1045,7 +1054,7 @@ do
 		make("UICorner", { CornerRadius = UDim.new(0.4, 0) }, ch)
 		state._nextGoalChevs[i + 1] = ch
 	end
-	state._nextGoal = label(topLeft, "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
+	state._nextGoal = label(topLeft, "STEP 1: Connecting...\nwaiting for the shop prices",
 		UDim2.fromOffset(196, 30), UDim2.fromOffset(48, 82), 13, COL.gold) -- TASK-C: 2-line wrap height (was clipping)
 	state._nextGoal.Name = "NextGoal"
 	state._nextGoal.TextWrapped = true
@@ -1055,7 +1064,7 @@ end
 
 -- Top-center: objective (pill bg + 2-line wrap box; the old 460x34
 -- single-line box clipped "First finish pays..." in Bobby's shot) ----
-local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK",
+local objective = label(panelFrame(root, UDim2.fromOffset(420, 60), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Connecting...\nwaiting for the shop prices",
 	UDim2.fromOffset(396, 60), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
@@ -1152,6 +1161,7 @@ do
 	ui.popup = panelFrame(root, UDim2.fromOffset(420, 158), UDim2.new(0.5, -210, 0, 282))
 	ui.popup.Active = true -- UI10: missing ACCEPT used to start spraying through the popup
 	ui.popup.Name = "CoopInvitePopup"
+	ui.popupScale = make("UIScale", { Scale = 1 }, ui.popup) -- UI11 portrait fit
 	ui.popup.ZIndex = 24
 	ui.popup.Visible = false
 	ui.popupTitle = label(ui.popup, "CO-OP INVITE", UDim2.fromOffset(392, 28), UDim2.fromOffset(14, 8), 18, COL.gold, Enum.TextXAlignment.Center)
@@ -1197,8 +1207,10 @@ do
 			ui.popupText.Text = tostring(inv.from) .. " invites you to co-op "
 				.. tostring(inv.job) .. "\nPay splits " .. tostring(inv.paySplit or "equal")
 				.. " -- expires in " .. math.max(0, math.ceil(ui.deadline - os.clock())) .. "s"
-			-- never stack over a main/WorkerE modal (closePanels refreshes us)
+			-- never stack over a main/WorkerE modal (closePanels refreshes us);
+			-- UI11: nor over our own picker panel
 			ui.popup.Visible = not state._mainPanelOpen and not state._workerEOpen
+				and not ui.open
 		else
 			ui.inviteSig, ui.popup.Visible = "", false
 		end
@@ -1243,6 +1255,13 @@ do
 			ui.leave.Visible = #members > 1
 		end
 		ui.panel.Visible = ui.open and (coop.isOwner == true or #members > 1)
+		-- UI11 invisible-modal trap: tapping CO-OP INVITE (invited, not
+		-- owner, solo) set ui.open=true while the picker could not show,
+		-- and every spray/nozzle/FINISH/leave gate reads ui.open -- the
+		-- player was modal-blocked by a panel that did not exist on
+		-- screen. Open only ever means a visible panel.
+		if ui.open and not ui.panel.Visible then ui.open = false end
+		if ui.open or ui.popup.Visible then ui.pill.Visible = false end
 		-- main button: invite > owner/partner crew toggle > hidden solo
 		if inv then
 			state._coopBtn.Text = "CO-OP INVITE"
@@ -1906,32 +1925,10 @@ local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "STEP 1: Buy Longer Hose (250) -- BUY works right where you spawn. On a job site you can look, but buying waits until you are back at the hub.",
+local shopHint = label(shopPanel, "STEP 1: Connecting... -- waiting for the shop prices.",
 	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
 shopHint.TextYAlignment = Enum.TextYAlignment.Top
 
 local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
 local settingsHint = label(settingsPanel, "Saved to your account.",
-	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
-
-local openPanel = nil
-local function showPanel(p)
-	if openPanel == p then
-		p.Visible = false
-		openPanel = nil
-		state._mainPanelOpen = false
-		-- CREW-PW-UI9: toggling a panel shut left the co-op invite
-		-- popup hidden until the next StateUpdate (closePanels
-		-- refreshed it, this path did not)
-		if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end
-		return
-	end
-	-- CREW-PW-CLIENT: opening a main panel mid-spray (shop prompt
-	-- hold-E while LMB held) kept spraying behind the modal --
-	-- tank drained and dirt cleaned unseen. WorkerE already
-	-- stopped it; main panels + co-op now do the same.
-	if state._stopSpraying then state._stopSpraying() end
-	if state._closeCoop then state._closeCoop() end
-	-- CREW-PW-CLIENT: invite popup (Z24) stacked over SHOP/TAKE A
-	-- JOB when it arrived mid-panel; hide it under any main modal
-	-- (closePanels re-runs coop refresh so it returns 
+	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.

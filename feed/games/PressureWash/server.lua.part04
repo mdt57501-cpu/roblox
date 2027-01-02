@@ -1,4 +1,34 @@
-akeTree(dw, -52, -38, 1.25, false)
+, base, 0, 2.0, 0, 1.7, 3.0, 3.0, Color3.fromRGB(36, 92, 140), Enum.Material.Rubber, 0, 0, 90,
+			{ name = "ReelHose", shape = Enum.PartType.Cylinder, shadow = true })
+		for _, sx in ipairs({ -1.1, 1.1 }) do
+			LP(dw, base, sx, 0.8, 0.9, 0.35, 2.2, 0.35, C.metal, Enum.Material.Metal, 24, 0, 0,
+				{ name = "ReelLeg", collide = true })
+		end
+		LP(dw, base, 1.35, 2.9, 0, 0.5, 0.22, 0.22, C.red, Enum.Material.SmoothPlastic, 0, 0, 90,
+			{ name = "ReelCrank", shape = Enum.PartType.Cylinder, query = false })
+	end
+	local function paverPath(x1, z1, x2, z2, w)
+		local len = math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2)
+		local yaw = math.deg(math.atan2(x2 - x1, z2 - z1))
+		box(dw, (x1 + x2) / 2, 0.16, (z1 + z2) / 2, w, 0.32, len,
+			Color3.fromRGB(188, 176, 158), Enum.Material.Concrete, yaw,
+			{ name = "PaverPath", collide = true })
+		local n = math.floor(len / 4.2)
+		for i = 1, n - 1 do
+			local t = i / n
+			box(dw, x1 + (x2 - x1) * t, 0.34, z1 + (z2 - z1) * t, w, 0.05, 0.32,
+				C.concreteDark, Enum.Material.Concrete, yaw, { name = "PaverJoint", query = false })
+		end
+		grassTufts(dw, x1, z1 - w / 2 - 0.6, x2, z2 - w / 2 - 0.6, 14, math.floor(x1 + z1 + 700))
+		grassTufts(dw, x1, z1 + w / 2 + 0.6, x2, z2 + w / 2 + 0.6, 14, math.floor(x1 - z1 + 900))
+	end
+
+	-- QUADRANT POCKETS (the lawn Bobby saw)
+	paverPath(-8, -32, -44, -32, 6)
+	paverPath(-8, 32, -44, 32, 6)
+	paverPath(8, 32, 44, 32, 6)
+	-- NW work-yard pocket
+	makeTree(dw, -52, -38, 1.25, false)
 	makeTree(dw, -34, -26, 1.0, true)
 	bench(-44, -28.5, 180)
 	planter(-44, -37, 0)
@@ -1402,7 +1432,7 @@ local function buildQuickFoodTruck()
 	box(q, cx + 7.3, 3.6, cz, 3.6, 4.6, 6.6, trimC, Enum.Material.Metal, 0,
 		{ name = "FoodTruckCab", collide = true, shadow = true })
 	box(q, cx + 8.6, 5.2, cz, 1.6, 2.2, 5.8, C.glass, Enum.Material.Glass, 0,
-		{ name = "FoodTruckWindshield", transp = 0.35 })
+		{ name = "FoodTruckWindshield", transp = 0.35, collide = true })
 	box(q, cx + 9.25, 1.6, cz, 0.5, 1.1, 6.4, C.metal, Enum.Material.Metal, 0, { name = "FoodTruckBumper" })
 	for _, lz in ipairs({ -2.2, 2.2 }) do
 		box(q, cx + 9.2, 2.9, cz + lz, 0.25, 0.8, 1.5, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0,
@@ -1425,7 +1455,7 @@ local function buildQuickFoodTruck()
 	for _, dz in ipairs({ -1.8, 1.8 }) do
 		box(q, cx - 8.56, 5.0, cz + dz, 0.22, 6.8, 3.4, Color3.fromRGB(226, 120, 44), Enum.Material.Metal, 0,
 			{ name = "FoodTruckRearDoor", collide = true })
-		box(q, cx - 8.7, 7.2, cz + dz, 0.14, 2.0, 2.2, C.glass, Enum.Material.Glass, 0, { transp = 0.35 })
+		box(q, cx - 8.7, 7.2, cz + dz, 0.14, 2.0, 2.2, C.glass, Enum.Material.Glass, 0, { transp = 0.35, collide = true })
 	end
 	-- Extras: menu board by the serving side + movable crate stack
 	box(q, cx + 8.5, 2.4, cz + 6.2, 0.5, 4.8, 0.5, C.woodDark, Enum.Material.Wood, 0, { collide = true })
@@ -1574,29 +1604,4 @@ local function buildQuickShed()
 			{ name = "WorkbenchLeg" })
 	end
 	for i = 0, 2 do
-		P(q, Vector3.new(4.6, 0.16, 0.16), CFrame.new(cx - 13.1 + i * 1.1, 2.3, 29.6) * CFrame.Angles(0, 0, math.rad(90)),
-			C.woodDark, Enum.Material.Wood, { name = "ToolHandle", shape = Enum.PartType.Cylinder })
-	end
-	-- Extras: movable barrels (east pad edge), trough, crate stack
-	local barrelParts = { promptAnchor(q, 290.5, 4.6, 33, "QuickBarrelsPrompt") }
-	for i, bp in ipairs({ { 290.5, 30.5 }, { 290.5, 33.2 }, { 288.2, 31.8 } }) do
-		table.insert(barrelParts, P(q, Vector3.new(3.5, 2.3, 2.3),
-			CFrame.new(bp[1], 1.95, bp[2]) * CFrame.Angles(0, 0, math.rad(90)),
-			({ Color3.fromRGB(70, 90, 120), Color3.fromRGB(160, 60, 50), Color3.fromRGB(90, 130, 80) })[i],
-			Enum.Material.Metal, { name = "EquipBarrel", shape = Enum.PartType.Cylinder, collide = true, shadow = true }))
-	end
-	makeMovable(q, barrelParts, Vector3.new(0, 0, 7), "Roll barrels aside", "Equipment barrels",
-		"Barrels rolled aside - rust rings on the pad.")
-	box(q, 262, 1.1, 31, 8, 2.2, 3.2, C.metal, Enum.Material.Metal, 0,
-		{ name = "ShedTrough", collide = true, shadow = true })
-	box(q, 262, 2.25, 31, 7.4, 0.25, 2.6, Color3.fromRGB(96, 150, 186), Enum.Material.Glass, 0,
-		{ name = "ShedTroughWater", transp = 0.3 })
-	for i = 0, 1 do
-		box(q, 290.8, 1.1 + i * 2.1, 43.5, 3.4, 2.0, 3.4, C.wood, Enum.Material.WoodPlanks, i * 12,
-			{ name = "ShedCrate", collide = true, shadow = true })
-	end
-end
-
----------------------------------------------------------------- JOBS + DIRT
--- Dirt surfaces per zone. facing "up": w=x extent, h=z extent.
--- "south"/"north": w=x, h=y. "east"/"west":
+		P(q, Vector3.new(4.6, 0.16, 0.16), CFrame.new(cx - 13.1 + i * 1.1, 2.3, 29.6) * CFrame.Angles(0, 0, m
