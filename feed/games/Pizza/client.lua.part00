@@ -1379,6 +1379,10 @@ trophyPanel.Name = "TrophyPanel"
 local function closeModals()
 	shiftsPanel.Visible = false shopPanel.Visible = false helpPanel.Visible = false
 	settingsPanel.Visible = false trophyPanel.Visible = false crewPanel.Visible = false
+	-- one-modal: WORKERS/dialogue overlay never stacks under main panels
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue" then d.Visible = false end
+	end
 end
 settings._closeModals = closeModals
 UserInputService.InputBegan:Connect(function(input)
@@ -1809,10 +1813,4 @@ local function refresh()
 			selectedTopping = nil
 			resetCanvasFor(p)
 		elseif localStage ~= p.stage then
-			strokePoints = {}; drawing = false; lastPoint = nil
-			if p.stage == "toppings" then selectedTopping = nil end
-		end
-		localStage, localOrder = p.stage, p.orderIndex
-	else
-		ticketLbl.Text = "No pizza on the bench"
-		stageLbl.Text
+			strokePoints 

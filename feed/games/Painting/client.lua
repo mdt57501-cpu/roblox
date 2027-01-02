@@ -846,7 +846,7 @@ tutClose.MouseButton1Click:Connect(function()
 	pushSettings()
 end)
 local TUTORIAL = {
-	"1. TAKE A JOB button (bottom right): pick the START HERE quick job. We send you to your own private site.",
+	"1. SHOP first: Bigger load ($300 starter coins). Then TAKE A JOB (bottom right), START HERE quick job -- we send you to your own private site.",
 	"2. Hold E at the job sign to tape the edges (+8% pay), then check your loaded color matches the order.",
 	"3. Hold LEFT MOUSE and drag the roller over the walls. Paint lays where the roller passes.",
 	"4. Load running low or wrong color? Dip at the tray (TRAY marker): COLORS pick, then DIP.",
@@ -2175,7 +2175,7 @@ local function bindRemotes()
 				comboStart, comboMark = nil, 0
 			end
 			if prevCoins == nil and (tonumber(s.jobsDone) or 0) == 0 and not s.job then
-				showToast("Welcome to TrueCoat! Tap TAKE A JOB (bottom right) and pick a QUICK job -- we send you to your site. Hold LEFT MOUSE + drag to paint.")
+				showToast("Welcome to TrueCoat! SHOP Bigger load ($300 starter coins) first, then TAKE A JOB (bottom right) START HERE quick job. Hold LEFT MOUSE + drag to paint.")
 			end
 			prevJob, prevCoins = s.job, s.coins
 			prevPct = s.job and s.job.pct or nil
@@ -3194,7 +3194,7 @@ settings.TEX.start()
 		crewHint = "Invite crew from the CO-OP CREW panel.",
 		landmarks = {"Shopkeeper", "Homeowner", "PaintShop", "Customer"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Hi, I'm Paula! Pick a QUICK house in TAKE A JOB — body color and trim color are listed on the card.", "Dip your roller, hold LMB to paint. Wrong color? Just paint over it with the right one.", "The objective card (top-right) shows your step and coverage. Finish past the target % to collect.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your painters, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Hi, I'm Paula! SHOP Bigger load with your $300 starter coins first, then pick a QUICK house in TAKE A JOB — body + trim colors are on the card.", "Dip your roller, hold LMB to paint. Wrong color? Just paint over it with the right one.", "The objective card (top-right) shows your step and coverage. Finish past the target % to collect.", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your painters, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")

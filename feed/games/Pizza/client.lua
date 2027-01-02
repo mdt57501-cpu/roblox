@@ -1379,6 +1379,10 @@ trophyPanel.Name = "TrophyPanel"
 local function closeModals()
 	shiftsPanel.Visible = false shopPanel.Visible = false helpPanel.Visible = false
 	settingsPanel.Visible = false trophyPanel.Visible = false crewPanel.Visible = false
+	-- one-modal: WORKERS/dialogue overlay never stacks under main panels
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue" then d.Visible = false end
+	end
 end
 settings._closeModals = closeModals
 UserInputService.InputBegan:Connect(function(input)
@@ -3133,10 +3137,13 @@ end)
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
-			wpanel.Visible = not wpanel.Visible
+			local open = not wpanel.Visible
+			if settings._closeModals then settings._closeModals() end -- one modal
+			wpanel.Visible = open
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
+			if settings._closeModals then settings._closeModals() end -- one modal
 			dlgIdx = 1; dlgDone = false; dlgShow()
 		end },
 		{ "MAP", Color3.fromRGB(255, 170, 32), function()

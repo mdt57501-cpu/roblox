@@ -1,4 +1,10 @@
- = st.served >= st.total and "All served - FINISH SHIFT to collect pay!"
+= {}; drawing = false; lastPoint = nil
+			if p.stage == "toppings" then selectedTopping = nil end
+		end
+		localStage, localOrder = p.stage, p.orderIndex
+	else
+		ticketLbl.Text = "No pizza on the bench"
+		stageLbl.Text = st.served >= st.total and "All served - FINISH SHIFT to collect pay!"
 			or "Oven/pass work only - pull, box, serve."
 		localStage = nil
 	end
@@ -1316,10 +1322,13 @@ end)
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
-			wpanel.Visible = not wpanel.Visible
+			local open = not wpanel.Visible
+			if settings._closeModals then settings._closeModals() end -- one modal
+			wpanel.Visible = open
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
+			if settings._closeModals then settings._closeModals() end -- one modal
 			dlgIdx = 1; dlgDone = false; dlgShow()
 		end },
 		{ "MAP", Color3.fromRGB(255, 170, 32), function()

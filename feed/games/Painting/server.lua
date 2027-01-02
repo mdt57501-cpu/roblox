@@ -7940,7 +7940,7 @@ makePerson(world, Vector3.new(37, 0, 35.4), 0, { -- CREW-A crew painter rolling 
 	name = "CrewPainter", skin = SKIN_TONES[3], hair = HAIR_TONES[2],
 	shirt = Color3.fromRGB(44, 92, 104), apron = Color3.fromRGB(238, 226, 196),
 	cap = Color3.fromRGB(212, 172, 84),
-	say = "Rolling sage -- tape, dip, roll. Tap TAKE A JOB, START HERE quick job first!", role = "crewPainter",
+	say = "Rolling sage -- SHOP Bigger load ($300 starter) first, then TAKE A JOB START HERE!", role = "crewPainter",
 })
 do -- demo wall detail: framed siding panel (painted half + wet stripe),
 	-- drop cloth, tray, labelled cans, ladder.
