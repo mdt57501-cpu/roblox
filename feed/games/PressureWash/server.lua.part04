@@ -1,4 +1,56 @@
-Material.Concrete, 0,
+nder, shadow = true, refl = 0.2 })
+	P(m, Vector3.new(13, 13, 13), CFrame.new(-195, 52, -185),
+		Color3.fromRGB(226,80,50), Enum.Material.Slate, { name = "Deep3TowerRoof", mesh = "cone", shadow = true })
+	sign(m, -195, 40, -174.5, 17, 3.4, 180, "PRESSURE PRO", nil, Color3.fromRGB(20,60,110), C.white)
+	-- north horizon house row (roofs/windows/doors, not slabs)
+	for i, hx in ipairs({ 70, 118, 166 }) do
+		local wall = ({ Color3.fromRGB(250,220,170), Color3.fromRGB(190,230,205), Color3.fromRGB(245,205,215) })[i]
+		box(m, hx, 7, -192, 34, 14, 26, wall, Enum.Material.WoodPlanks, 0,
+			{ name = "Deep3House", collide = true, shadow = true, tex = "siding", texFaces = "Back,Front" })
+		for _, s in ipairs({ -1, 1 }) do
+			local r = box(m, hx, 16.5, -192 + s * 6.5, 37, 0.7, 16, cols[i + 2],
+				Enum.Material.Slate, 0, { name = "Deep3HouseRoof", shadow = true, tex = "shingle", texFaces = "Top" })
+			r.CFrame = CFrame.new(hx, 16.5, -192 + s * 6.5) * CFrame.Angles(math.rad(s * 28), 0, 0)
+		end
+		for w = -1, 1 do
+			box(m, hx + w * 10, 8.5, -178.7, 5, 6, 0.3, Color3.fromRGB(170,220,245),
+				Enum.Material.Glass, 0, { name = "Deep3HouseWindow", query = false, refl = 0.4 })
+			box(m, hx + w * 10, 12, -178.6, 5.6, 0.7, 0.35, C.white,
+				Enum.Material.Wood, 0, { name = "Deep3WindowTrim", query = false })
+		end
+		box(m, hx, 4.5, -178.7, 5.5, 9, 0.4, cols[i], Enum.Material.Wood, 0,
+			{ name = "Deep3HouseDoor", query = false })
+		makeTree(m, hx - 22, -178, 1.15, false)
+	end
+end
+
+
+-- DEEP5 detail loop: spawn read. Render critique (deep4 spawn):
+-- foreground pedestals/planters dominate, board sits at frame edge,
+-- no focal gateway, horizon balloons absent. Adds spawn medallion,
+-- wash-arch gateway over the spawn->board path, foam bubbles,
+-- rainbow balloons on the horizon. Visual only, off-lane collide.
+function CONFIG.buildDeep5(hub)
+  local m = model(hub, "Deep5")
+  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
+    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
+    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
+  local teal = Color3.fromRGB(0,190,200)
+  -- spawn medallion: concentric rings + droplet centre (flat, walk-over)
+  for i, r in ipairs({ 6, 4.7, 3.4 }) do -- LOOP3 in-frame medallion
+    P(m, Vector3.new(0.14, r * 2, r * 2),
+      CFrame.new(6, 0.5 + i * 0.02, 54) * CFrame.Angles(0, 0, math.rad(90)),
+      ({ teal, C.white, Color3.fromRGB(255,196,40) })[i],
+      Enum.Material.SmoothPlastic,
+      { name = "Deep5Medallion", shape = Enum.PartType.Cylinder, query = false, refl = 0.25 })
+  end
+  P(m, Vector3.new(2.2, 3.4, 2.2), CFrame.new(6, 0.62, 54),
+    Color3.fromRGB(70,190,255), Enum.Material.SmoothPlastic,
+    { name = "Deep5Droplet", mesh = "cone", query = false, refl = 0.35, transp = 0.15 })
+  -- wash arch over spawn(0,58)->board(17,52) path, midpoint (8,55)
+  local pillars = { { 15.2, 59.6 }, { 10.8, 47.4 } } -- LOOP3 narrower arch
+  for pi, pp in ipairs(pillars) do
+    box(m, pp[1], 0.6, pp[2], 3.4, 1.2, 3.4, C.concrete, Enum.Material.Concrete, 0,
       { name = "Deep5ArchBase", collide = true, shadow = true })
     box(m, pp[1], 6.4, pp[2], 1.7, 10.6, 1.7,
       pi == 1 and Color3.fromRGB(20,110,200) or teal, Enum.Material.Metal, 0,
@@ -1514,45 +1566,4 @@ local function houseSurfaces(spec)
 		table.insert(surfs, S("Backyard", C(pa + 8.9, 1.05, pb), 11, 0.9, freeFace, W.backWall, 1.3))
 		table.insert(surfs, S("Extras", C(pa, 1.18, pb - 7.4), 24, 1.1, "up", W.backWall, 1.4))
 		table.insert(surfs, S("Extras", C(pa, 1.18, pb + 7.4), 24, 1.1, "up", W.backWall, 1.4))
-		table.insert(surfs, S("Extras", C(pa, 3.34, pb - 7.6), 2.2, 5.4, "up", W.patio, 1.4))
-	elseif spec.kind == "greenhouse" then
-		local ga = -gs * 15
-		table.insert(surfs, S("Backyard", C(ga, 4.4, -22.8), 13.6, 7.6, frontFace, W.backWall))
-		table.insert(surfs, S("Backyard", C(ga, 4.4, -33.2), 13.6, 7.6, backFace, W.backWall))
-		table.insert(surfs, S("Backyard", C(ga - 7.3, 4.4, -28), 9.6, 7.6, "west", W.backWall))
-		table.insert(surfs, S("Backyard", C(ga + 7.3, 4.4, -28), 9.6, 7.6, "east", W.backWall))
-		table.insert(surfs, S("Backyard", C(ga, 10.7, -25.3), 13.6, 4.8, "up", W.roof, nil,
-			{ deg = fz * 32, upZ = -fz }))
-		table.insert(surfs, S("Backyard", C(ga, 10.7, -30.7), 13.6, 4.8, "up", W.roof, nil,
-			{ deg = -fz * 32, upZ = fz }))
-		table.insert(surfs, S("Backyard", C(gs * 12, 0.4, -28), 16, 3, "up", W.walk))
-		table.insert(surfs, S("Extras", C(-gs * 14, 3.85, 26), 3.6, 3.6, "up", W.backWall, 1.2))
-		-- the two cars on the driveway (template-local coords)
-		table.insert(surfs, S("Extras", { -4.5, 5.46, -33.6 }, 5, 6, "up", W.shed, 1.55))
-		table.insert(surfs, S("Extras", { -4.5, 5.46, -20.1 }, 5, 6, "up", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -7.68, 2.2, -33 }, 11, 2.2, "west", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -1.32, 2.2, -33 }, 11, 2.2, "east", W.garageDoor, 1.55))
-		table.insert(surfs, S("Extras", { -7.68, 2.2, -19.5 }, 11, 2.2, "west", W.drive, 1.55))
-		table.insert(surfs, S("Extras", { -1.32, 2.2, -19.5 }, 11, 2.2, "east", W.garageDoor, 1.55))
-	end
-	return surfs
-end
-
-local JOB_DEFS = {
-	{ id = "maple_house", tier = "big", name = "Maple House - Whole Property", level = 1, pay = 1400, gearFactor = 1.0,
-		sizeLabel = "Full house", signPos = { -104, 20 }, signYaw = 0,
-		bonusText = "Homeowner bonus: get the Extras (dog house, garden beds, bird bath, shed, mailbox, garage bay + patio deck) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.maple) },
-	{ id = "blue_house", tier = "big", name = "Blue House - Whole Property", level = 2, pay = 1700, gearFactor = 1.0,
-		sizeLabel = "Full house", signPos = { -72, -20 }, signYaw = 180,
-		bonusText = "Homeowner bonus: get the Extras (trampoline, backboard, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.blue) },
-	{ id = "brick_pool", tier = "big", name = "Brick House & Pool", level = 4, pay = 2100, gearFactor = 1.0,
-		sizeLabel = "Full house + pool", signPos = { -44, 20 }, signYaw = 0,
-		bonusText = "Homeowner bonus: get the Extras (pool coping, diving board, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.brick) },
-	{ id = "green_cars", tier = "big", name = "Green House & Two Cars", level = 5, pay = 2400, gearFactor = 1.0,
-		sizeLabel = "Full house + cars", signPos = { 5, -20 }, signYaw = 180,
-		bonusText = "Homeowner bonus: get the Extras (both cars, bird bath, shed + shed roof, mailbox) 80% clean for +15% pay!",
-		surfaces = houseSurfaces(LOT_SPECS.green) },
-	{ id = "mansion_estate", tier = "big", name = "Mansion Estate", leve
+		table.insert(surfs, S("Extras", C(pa

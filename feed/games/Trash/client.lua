@@ -1112,6 +1112,11 @@ local function refreshShop()
 			for i = 1, u.maxTier do pips ..= (i <= u.tier and "[#] " or "[ ] ") end
 			label(card, u.label .. "  " .. pips, 380, 30, 18, 6, 18)
 			label(card, u.blurb, 400, 26, 18, 38, 13, Color3.fromRGB(205, 218, 205))
+			if id == "reach" and u.tier == 0 and u.price and state.coins >= u.price then
+				local ribbon = frame(card, 118, 22, 300, 6, GREEN, 0)
+				label(ribbon, "FIRST BUY", 118, 22, 0, 0, 13,
+					Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
+			end
 			if u.price then
 				local buy = button(card, (state.coins >= u.price and "BUY " or "") .. u.price .. " coins", 132, 52, 434, 16,
 					state.coins >= u.price and GREEN or Color3.fromRGB(96, 96, 100))
@@ -1765,7 +1770,10 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		carriedLbl.Text = atSite and ((not (s.seen and s.seen.firstSort) and (s.totalSorted or 0) < 5)
 			and "Step 1: CLICK a piece of trash with your mouse. Step 2: CLICK its matching bin."
 			or "Click directly on trash with your mouse to grab it")
-			or "Welcome to the depot - open JOBS to start a route"
+			or ((s.jobsDone or 0) == 0 and s.upgrades and s.upgrades.reach
+				and (s.upgrades.reach.tier or 0) == 0 and (s.coins or 0) >= 50
+				and "Starter coins ready: GEAR SHOP Longer Grabber (50), then TAKE A JOB")
+				or "Welcome to the depot - open TAKE A JOB to start a route"
 		carriedCard.BackgroundColor3 = PANEL
 	end
 	trophyBtn.Visible = not atSite

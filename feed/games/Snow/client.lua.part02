@@ -1,4 +1,12 @@
-, 0.52, 1)
+se
+gui.IgnoreGuiInset = false; gui.Parent = guiParent
+-- responsive: unscaled 460px card overflowed phone widths
+local uiScale = Instance.new("UIScale"); uiScale.Parent = gui
+local function fitDeepUI()
+  local cam = workspace.CurrentCamera
+  if cam then
+    local vp = cam.ViewportSize
+    uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.52, 1)
   end
 end
 fitDeepUI()

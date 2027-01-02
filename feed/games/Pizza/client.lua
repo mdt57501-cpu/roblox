@@ -691,6 +691,14 @@ do
 	settings._nextGoal = label(ticket, "Counter & Queue 350 -- READY in UPGRADES",
 		UDim2.new(0, 288, 0, 26), UDim2.new(0, 54, 0, 2), 16, INK)
 	settings._nextGoal.Name = "NextGoal"
+	-- CrewA UI: rotated READY stamp slapped on the ticket stub when
+	-- the next upgrade is affordable (Pizza-only look).
+	settings._nextGoalStamp = label(ticket, "READY!", UDim2.new(0, 92, 0, 30),
+		UDim2.new(1, -98, 0, 8), 19, RED, Enum.TextXAlignment.Center)
+	settings._nextGoalStamp.Name = "NextGoalStamp"
+	settings._nextGoalStamp.Rotation = -11
+	settings._nextGoalStamp.ZIndex = 14
+	settings._nextGoalStamp.Visible = true -- starter grant: Counter ready
 	local track = make("Frame", { Name = "NextGoalTrack", Size = UDim2.new(0, 288, 0, 8),
 		Position = UDim2.new(0, 54, 0, 32), BackgroundColor3 = Color3.fromRGB(232, 216, 188),
 		BorderSizePixel = 0, ZIndex = 12 }, ticket)
@@ -1677,6 +1685,9 @@ local function refresh()
 				if not best or p < best then best, bestName = p, def.label end
 			end
 		end
+		if settings._nextGoalStamp then
+			settings._nextGoalStamp.Visible = best ~= nil and state.coins >= best
+		end
 		if best then
 			settings._nextGoal.Text = state.coins >= best
 				and (bestName .. " " .. best .. " -- READY in UPGRADES!")
@@ -1723,7 +1734,26 @@ local function refresh()
 		localStage, localOrder = nil, nil
 		return
 	end
-	banner.Text = st.rush and "RUSH! Patience draining fast - tips boosted!" or ""
+	-- CrewA blocker fix: banner is the Objective the tutorial card
+	-- mirrors; blank in-shift left stale hub text up all shift.
+	-- Always name the next physical step instead.
+	if st.rush then
+		banner.Text = "RUSH! Patience draining fast - tips boosted!"
+	elseif st.served >= st.total then
+		banner.Text = "All served - FINISH SHIFT to collect pay!"
+	elseif st.pass and #st.pass > 0 then
+		banner.Text = "Next: BOX IT, then SERVE at the pass (right panel)."
+	elseif st.prep and st.prep.stage == "ovenReady" then
+		banner.Text = "Next: SLIDE INTO OVEN, then start the next pizza."
+	elseif st.prep then
+		local shortStage = { dough = "TOSS the dough (green zone x3)",
+			sauce = "SAUCE spiral, then DONE", cheese = "CHEESE scatter, then DONE",
+			toppings = "TOPPINGS per ticket counts" }
+		banner.Text = "Next: " .. (shortStage[st.prep.stage] or "finish this pizza")
+			.. string.format("  (%d/%d served)", st.served, st.total)
+	else
+		banner.Text = "Next: pull the oven pizza at GOLDEN, box it, serve it."
+	end
 	banner.TextColor3 = RED
 	progressLbl.Text = string.format("%s: %d/%d served - banked %d - avg grade %d%s",
 		st.shiftName, st.served, st.total, st.banked, math.floor(st.avgGrade or 0),

@@ -1665,7 +1665,8 @@ local function objectiveOf(player, d)
 	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
 	if d.counters.felled == 0 and d.coins >= 35
 		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
-		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", SELL_POS
+		local root = hrpOf(player) -- shop is a panel: no trail to sawmill
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
 	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
@@ -1685,7 +1686,8 @@ local function objectiveOf(player, d)
 	end
 	local upgradeSum = d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck
 	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
-		return "Open SHOP (right) - buy Axe Power or Log Capacity", SELL_POS
+		local root = hrpOf(player)
+		return "Open SHOP (right) - buy Axe Power or Log Capacity", root and root.Position or SELL_POS
 	end
 	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
 		return "Sell a few more logs - first upgrade is 35 coins",
@@ -1754,7 +1756,4 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	State:FireClient(player, { kind = "state", data = {
 		coins = d.coins, carry = d.carry, cap = capOf(d), capacity = capOf(d),
 		carryValue = d.carryValue, level = d.level, xp = d.xp, xpNeed = xpNeed(d.level),
-		xpNext = xpNeed(d.level), upgrades = d.upgrades, unlocked = unlockedList,
-		total = d.total, axe = axeOf(d),
-		working = os.clock() < d.workingUntil,
-		workPos = d.workPos and { x = d.workPos.X, y = d.workPos.Y, z = d.wor
+		xpNext = xpNeed(d.level), upgrades = d.upgrades, unlock

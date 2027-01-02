@@ -3214,6 +3214,13 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	local objective, objectivePos = objectiveOf(player, entry)
 	local achList = {}
 	for id in pairs(d.achievements) do table.insert(achList, id) end
+	-- Crew D: achievement progress (was LOCKED/DONE only, no x/goal --
+	-- a first-session player could not tell 3/50 from 0/50). Order
+	-- matches ACHIEVEMENTS / client ACHIEVEMENT_NAMES.
+	local achProg = {}
+	for i, def in ipairs(ACHIEVEMENTS) do
+		achProg[i] = { math.min(counterOf(entry, def.kind), def.goal), def.goal }
+	end
 	local comboFrac = 0
 	if entry.combo > 0 then
 		comboFrac = math.clamp(1 - (os.clock() - entry.comboAt) / COMBO_WINDOW, 0, 1)
@@ -3233,6 +3240,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			quest = quest and { text = quest.text, prog = math.min(counterOf(entry, quest.kind), quest.goal),
 				goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
 			achievements = achList, achievementCount = #achList,
+			achievementProgress = achProg,
 			helper = d.helper, helperCost = helperCost(d.helper),
 			prestige = d.prestige, prestigeMult = prestigeMultOf(d),
 			prestigeLevel = PRESTIGE_LEVEL, prestigeNeed = PRESTIGE_LIFETIME,
@@ -7304,4 +7312,91 @@ end)()
 	B("CrewDNetHandle", 0.3, 6.2, 0.3, cx + 4.35, 3.1, cz + 1.6, 140, 100, 62, Enum.Material.Wood, 0, -13, Enum.PartType.Cylinder)
 	B("CrewDNetHoop", 2.5, 2.5, 0.22, cx + 5.15, 6.15, cz + 1.6, 220, 224, 232, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
 	B("CrewDNetMesh", 2.2, 2.2, 0.1, cx + 5.15, 6.15, cz + 1.6, 200, 235, 245, Enum.Material.Glass, 0, 0, Enum.PartType.Cylinder)
+end)()
+
+----------------------------------------------------------------------
+-- Crew D model: catch-of-the-day hanging scale + ice crate east of
+-- the Fish Market counter (-8.5,-25; sell pad/boardwalk lanes
+-- clear). Hero clone (ServerStorage/MuseModels/MarketScale)
+-- replaces it; part-built below is the fallback. Decorative only.
+----------------------------------------------------------------------
+;(function()
+	local ws0 = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("MarketScale", ws0, CFrame.new(-8.5, 0, -25)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewDMarketScale"; m.Parent = ws0
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape)
+		local q = Instance.new("Part")
+		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
+		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		q.Color = Color3.fromRGB(r, g, b)
+		q.Material = mat or Enum.Material.SmoothPlastic
+		if shape then q.Shape = shape end
+		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
+		q.CanTouch = false; q.CastShadow = false
+		q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() q:SetAttribute("LodDecor", true) end)
+		pcall(function() q:SetAttribute("DetailDecor", true) end)
+		q.Parent = m
+		return q
+	end
+	local cx, cz = -8.5, -25
+	-- tripod: three splayed legs, cross braces, top hook ring
+	for i = 0, 2 do
+		local a = i / 3 * math.pi * 2 + 0.5
+		B("CrewDScaleLeg", 0.42, 8.6, 0.42, cx + math.cos(a) * 1.5, 4.1, cz + math.sin(a) * 1.5,
+			102, 72, 44, Enum.Material.Wood, 0, math.cos(a) * 16)
+		B("CrewDScaleFoot", 1.1, 0.35, 1.1, cx + math.cos(a) * 2.6, 0.2, cz + math.sin(a) * 2.6,
+			84, 58, 36, Enum.Material.WoodPlanks)
+	end
+	B("CrewDScaleBraceA", 4.6, 0.3, 0.3, cx, 2.4, cz + 1.2, 140, 100, 62, Enum.Material.Wood, 24)
+	B("CrewDScaleBraceB", 4.6, 0.3, 0.3, cx, 2.4, cz - 1.2, 140, 100, 62, Enum.Material.Wood, -24)
+	B("CrewDScaleHook", 0.7, 0.7, 0.7, cx, 8.35, cz, 220, 224, 232, Enum.Material.Metal, 0, 0, Enum.PartType.Ball)
+	-- dial: rim, face, tick marks, needle, glass
+	B("CrewDScaleDialRim", 0.45, 2.5, 2.5, cx, 7.0, cz, 232, 82, 70, Enum.Material.Metal, 90, 0, Enum.PartType.Cylinder)
+	B("CrewDScaleDialFace", 0.5, 2.15, 2.15, cx, 7.0, cz + 0.06, 255, 248, 225, Enum.Material.SmoothPlastic, 90, 0, Enum.PartType.Cylinder)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		B("CrewDScaleTick", 0.14, 0.42, 0.1, cx + math.sin(a) * 0.85, 7.0 + math.cos(a) * 0.85, cz + 0.34,
+			52, 60, 72, Enum.Material.SmoothPlastic, 0, -math.deg(a))
+	end
+	B("CrewDScaleNeedle", 0.16, 1.5, 0.1, cx + 0.3, 7.35, cz + 0.36, 232, 82, 70, Enum.Material.Neon, 0, -38)
+	B("CrewDScaleDialHub", 0.42, 0.42, 0.42, cx, 7.0, cz + 0.38, 255, 196, 64, Enum.Material.Metal, 0, 0, Enum.PartType.Ball)
+	-- chains down to the weighing pan + big catch fish on it
+	for i = 0, 2 do
+		local a = i / 3 * math.pi * 2
+		B("CrewDScaleChain", 0.12, 2.6, 0.12, cx + math.cos(a) * 0.85, 4.9, cz + math.sin(a) * 0.85,
+			160, 168, 180, Enum.Material.Metal, 0, math.cos(a) * 20)
+	end
+	B("CrewDScalePan", 0.35, 3.4, 3.4, cx, 3.55, cz, 190, 198, 210, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	B("CrewDScalePanLip", 0.3, 3.65, 3.65, cx, 3.78, cz, 140, 150, 165, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	B("CrewDCatchBody", 1.15, 1.0, 3.3, cx, 4.35, cz, 250, 140, 60, Enum.Material.SmoothPlastic, 18, 0, Enum.PartType.Ball)
+	B("CrewDCatchBelly", 0.95, 0.6, 2.7, cx + 0.28, 4.05, cz + 0.1, 255, 236, 205, Enum.Material.SmoothPlastic, 18, 0, Enum.PartType.Ball)
+	B("CrewDCatchTail", 0.28, 1.15, 1.0, cx - 0.55, 4.5, cz - 1.95, 232, 110, 50, Enum.Material.SmoothPlastic, 18)
+	B("CrewDCatchDorsal", 0.2, 0.75, 1.5, cx, 5.05, cz - 0.3, 232, 110, 50, Enum.Material.SmoothPlastic, 18)
+	for i = 1, 3 do -- scale stripes (procedural texture)
+		B("CrewDCatchStripe", 1.22, 1.05, 0.34, cx + (i - 2) * 0.18, 4.38, cz + (i - 2) * 0.85,
+			255, 252, 244, Enum.Material.SmoothPlastic, 18, 0, Enum.PartType.Ball)
+	end
+	B("CrewDCatchEye", 0.3, 0.3, 0.3, cx + 0.62, 4.62, cz + 1.35, 30, 36, 48, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	-- ice crate beside tripod: slatted walls, ice cubes, two fish, tags
+	local ix, iz = cx + 3.6, cz + 1.4
+	for s = 0, 3 do
+		B("CrewDIceCrateSlat", 3.6, 0.42, 0.28, ix, 0.55 + s * 0.62, iz + 1.45, 178, 138, 92, Enum.Material.WoodPlanks)
+		B("CrewDIceCrateSlat", 3.6, 0.42, 0.28, ix, 0.55 + s * 0.62, iz - 1.45, 160, 122, 80, Enum.Material.WoodPlanks)
+		B("CrewDIceCrateSide", 0.28, 0.42, 3.1, ix - 1.7, 0.55 + s * 0.62, iz, 168, 130, 86, Enum.Material.WoodPlanks)
+		B("CrewDIceCrateSide", 0.28, 0.42, 3.1, ix + 1.7, 0.55 + s * 0.62, iz, 186, 146, 98, Enum.Material.WoodPlanks)
+	end
+	B("CrewDIceBed", 3.3, 0.5, 2.7, ix, 2.35, iz, 220, 242, 252, Enum.Material.Ice)
+	for i = 1, 8 do
+		B("CrewDIceCube", 0.55, 0.45, 0.55, ix - 1.3 + (i % 4) * 0.85, 2.75, iz - 0.8 + math.floor(i / 4) * 1.5,
+			235, 250, 255, Enum.Material.Ice, i * 27)
+	end
+	for i, fc in ipairs({ { 90, 190, 235 }, { 235, 90, 90 } }) do
+		local fx = ix - 0.85 + (i - 1) * 1.7
+		B("CrewDIceFish", 0.62, 0.5, 2.2, fx, 2.95, iz, fc[1], fc[2], fc[3], Enum.Material.SmoothPlastic, i * 14 - 7, 0, Enum.PartType.Ball)
+		B("CrewDIceFishTail", 0.2, 0.65, 0.7, fx, 3.0, iz - 1.35, fc[1], fc[2], fc[3], Enum.Material.SmoothPlastic, i * 14 - 7)
+		B("CrewDIceFishEye", 0.2, 0.2, 0.2, fx + 0.3, 3.12, iz + 0.85, 30, 36, 48, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+		B("CrewDPriceTag", 0.85, 0.6, 0.08, fx, 3.55, iz + 1.15, 255, 248, 225, Enum.Material.SmoothPlastic, 0, -12)
+		B("CrewDPriceTagStick", 0.09, 0.8, 0.09, fx, 3.05, iz + 1.15, 120, 90, 60, Enum.Material.Wood)
+	end
 end)()

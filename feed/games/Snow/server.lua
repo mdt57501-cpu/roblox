@@ -56,7 +56,7 @@ local CONFIG = {
 	SnowfallInterval = 18,     -- BIG jobs: re-cover tick
 	SnowfallPerTick = 3,       -- nodes re-covered per tick (pressure, not undo)
 	ShopPos = Vector3.new(0, 4, 16), -- hub compact: shop moved in close
-	ShopBuyRadius = 34,
+	ShopBuyRadius = 52, -- spawn (0,66) is 50 from ShopPos: starter buy must work there
 	-- Perf caps (streaming OFF: every built site replicates to everyone,
 	-- so caps are the mitigation; build warns past them, never silently)
 	HubPartCap = 6700, SitePartCap = 3600, MaxSites = 32, MaxNpcs = 40,
@@ -7384,8 +7384,7 @@ local function onPlayerJoined(player)
 				"Saved job waiting: %s at %.0f%% - resume it from TAKE A JOB.",
 				JOB_BY_ID[d.savedJob.id].name, d.savedJob.pct or 0))
 		else
-			toast(player, "Welcome to Snow Shovel. Open TAKE A JOB for a QUICK job "
-				.. "- left mouse hold+drag scoops, release throws.")
+			toast(player, "Welcome! Starter coins: SHOP Steel-Edge Shovel (60), then TAKE A JOB for a QUICK job.")
 		end
 	end)
 end
@@ -8501,4 +8500,106 @@ end)()
 		B("CrewBShovelGrip", 1.0, 0.3, 0.3, x + 0.62, 4.72, cz + 2.2, col[1], col[2], col[3], Enum.Material.Rubber, 0, 14)
 	end
 
+end)()
+
+----------------------------------------------------------------------
+-- Crew B detail: snow cannon (SW plaza, off spawn/shop corridors)
+-- Hero hook (Snow lacked one): ServerStorage/MuseModels/<name>
+-- replaces the part-built fallback; clone is decorative only
+-- (scripts/prompts/seats stripped, anchored, non-collide/query).
+----------------------------------------------------------------------
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+	print("[hero] " .. tostring(name) .. " unavailable - part-built fallback in use (info only)")
+	return nil
+end
+;(function()
+	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("SnowCannon", ws, CFrame.new(-34, 0, 80)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewBSnowCannon"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+	local cx, cz = -34, 80
+	B("CrewBCannonPad", 12, 0.45, 9, cx, 0.35, cz, 168, 216, 248, Enum.Material.Ice, 0, 0, nil, "frost")
+	-- tripod + yoke
+	for i = 0, 2 do
+		local a = i / 3 * math.pi * 2 + 0.5
+		B("CrewBCannonLeg", 0.55, 5.6, 0.55, cx + math.cos(a) * 2.1, 2.6, cz + math.sin(a) * 2.1,
+			30, 96, 140, Enum.Material.Metal, 0, math.cos(a) * 22)
+		B("CrewBCannonFoot", 1.6, 0.35, 1.6, cx + math.cos(a) * 3.3, 0.65, cz + math.sin(a) * 3.3,
+			255, 140, 40, Enum.Material.Metal)
+	end
+	B("CrewBCannonYoke", 1.1, 2.4, 1.1, cx, 5.2, cz, 52, 58, 66, Enum.Material.Metal)
+	-- barrel (separate named part) aimed up-left, ring ribs + nozzle ring
+	B("CrewBCannonBarrel", 7.6, 4.3, 4.3, cx - 0.8, 7.6, cz, 64, 170, 235, Enum.Material.Metal, 0, 24, Enum.PartType.Cylinder)
+	for i = 0, 3 do
+		B("CrewBCannonRib", 0.5, 4.75, 4.75, cx - 3.6 + i * 1.9, 8.75 - i * 0.8, cz,
+			i % 2 == 0 and 255 or 30, i % 2 == 0 and 176 or 96, i % 2 == 0 and 48 or 140,
+			Enum.Material.Metal, 0, 24, Enum.PartType.Cylinder)
+	end
+	B("CrewBCannonNozzleRing", 0.7, 4.9, 4.9, cx - 4.35, 9.15, cz, 255, 92, 60, Enum.Material.Metal, 0, 24, Enum.PartType.Cylinder)
+	-- fan hub + blades inside the mouth (separate named moving parts)
+	B("CrewBCannonFanHub", 0.8, 1.4, 1.4, cx - 4.5, 9.25, cz, 52, 58, 66, Enum.Material.Metal, 0, 24, Enum.PartType.Cylinder)
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		B("CrewBCannonFanBlade", 0.28, 2.6, 0.85, cx - 4.55, 9.25 + math.sin(a) * 1.35, cz + math.cos(a) * 1.35,
+			220, 244, 255, Enum.Material.Metal, 0, math.deg(a))
+	end
+	for i = 0, 7 do -- nozzle studs around the ring
+		local a = i / 8 * math.pi * 2
+		B("CrewBCannonNozzle", 0.55, 0.55, 0.55, cx - 4.7, 9.25 + math.sin(a) * 2.25, cz + math.cos(a) * 2.25,
+			255, 214, 90, Enum.Material.Neon, 0, 0, Enum.PartType.Ball)
+	end
+	-- motor box, hose coil, snow spray puffs drifting from the mouth
+	B("CrewBCannonMotor", 3.0, 2.4, 2.6, cx + 3.4, 6.4, cz, 255, 140, 40, Enum.Material.Metal)
+	B("CrewBCannonMotorVent", 2.4, 0.35, 2.0, cx + 3.4, 7.75, cz, 52, 58, 66, Enum.Material.Metal)
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		B("CrewBCannonHose", 0.5, 0.5, 0.5, cx + 4.6 + math.cos(a) * 1.5, 1.5 + math.sin(a) * 1.5, cz + 3.2,
+			34, 38, 46, Enum.Material.Rubber, 0, 0, Enum.PartType.Ball)
+	end
+	for i = 1, 7 do
+		local t = i / 7
+		B("CrewBCannonSpray", 1.1 + t * 2.2, 0.9 + t * 1.6, 1.1 + t * 2.2,
+			cx - 5.2 - t * 6.5, 9.6 + t * 2.6 - t * t * 3.4, cz + math.sin(i * 2.1) * 1.3,
+			250, 252, 255, Enum.Material.Snow, 0, 0, Enum.PartType.Ball)
+	end
 end)()

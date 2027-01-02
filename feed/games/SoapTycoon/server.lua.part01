@@ -1,9 +1,59 @@
-)
+r, plot.smallSellPos, 20) then toast(player,"Carry your soap to the SELL SOAP table!") return end
+	if st.bars <= 0 then toast(player,"No soap to sell yet -- MIX, POUR, CUT by hand!") return end
+	local pay = st.bars * barValue(st)
+	st.cash = st.cash + pay; st.earned = st.earned + pay; st.sold = st.sold + st.bars
+	local n = st.bars; st.bars = 0
+	if st.stage=="carry" then st.stage="mix"; st.mix=0 end; if st.tutorial < 4 then st.tutorial = 4 end
+	gainXP(player, st, math.floor(n/2))
+	toast(player, "Sold "..n.." bars for $"..pay.."!")
+	sendState(player)
+end
+local function doBuy(player, id)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
-	if st.earned < CONFIG.PrestigeCost then
-		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." lifetime earnings (you: $"..st.earned..")") return end
+	for _,s in ipairs(STATIONS) do if s.id==id then
+		if st.owned[id] then toast(player, s.name.." already built!") return end
+		for _,prev in ipairs(STATIONS) do
+			if prev.id==id then break end
+			if not st.owned[prev.id] then toast(player,"Build "..prev.name.." first ($"..prev.cost..")!") return end
+		end
+		if st.cash < s.cost then toast(player, "Need $"..s.cost.." for "..s.name.." (you have $"..st.cash..")") return end
+		st.cash = st.cash - s.cost; st.owned[id] = true
+		st.tutorial = 5
+		gainXP(player, st, 25)
+		toast(player, "Built "..s.name.."! "..s.desc)
+		refreshPlot(plot); sendState(player); return
+	end end
+end
+local function doHire(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if not st.owned.conveyor then toast(player,"Workers need the Conveyor Belt first!") return end
+	if st.workers >= 5 then toast(player,"Worker team full (5)!") return end
+	local cost = WORKER_COST[st.workers+1]
+	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
+	st.cash = st.cash - cost; st.workers = st.workers + 1
+	toast(player,"Worker hired! +0.4 bars/sec auto.")
+	refreshPlot(plot); sendState(player)
+end
+local function doFire(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if st.workers <= 0 then toast(player,"No workers to fire.") return end
+	st.workers = st.workers - 1
+	toast(player,"Worker fired. Auto rate dropped.")
+	refreshPlot(plot); sendState(player)
+end
+local function doPrestige(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	-- Crew D prestige honesty: gate on earnings SINCE last prestige
+	-- (earned is kept for quests, so lifetime alone re-fired free).
+	local sincePrestige = st.earned - (st.prestigeBase or 0)
+	if sincePrestige < CONFIG.PrestigeCost then
+		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." earned since last prestige (you: $"..sincePrestige..")") return end
 	local keep = { prestige=st.prestige+1, pressed=st.pressed, sold=st.sold, earned=st.earned,
+		prestigeBase=st.earned,
 		questsDone=st.questsDone, lastDaily=st.lastDaily, level=st.level }
 	local f = fresh()
 	for k,v in pairs(keep) do f[k]=v end

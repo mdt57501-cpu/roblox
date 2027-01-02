@@ -1,4 +1,19 @@
-ntractWeeklyClaimed then
+ today, 0, false
+	end
+	if d.contractWeek ~= week then
+		d.contractWeek, d.contractWeekly, d.contractWeeklyClaimed = week, 0, false
+	end
+	d.contractDaily = (d.contractDaily or 0) + 1
+	d.contractWeekly = (d.contractWeekly or 0) + 1
+	if d.contractDaily >= CONFIG.Contracts.DailyGoal
+		and not d.contractDailyClaimed then
+		d.contractDailyClaimed = true
+		d.coins += CONFIG.Contracts.DailyReward
+		toast(player, string.format("Daily contract done (%d jobs): +%d coins.",
+			CONFIG.Contracts.DailyGoal, CONFIG.Contracts.DailyReward))
+	end
+	if d.contractWeekly >= CONFIG.Contracts.WeeklyGoal
+		and not d.contractWeeklyClaimed then
 		d.contractWeeklyClaimed = true
 		d.coins += CONFIG.Contracts.WeeklyReward
 		toast(player, string.format("Weekly contract done (%d jobs): +%d coins.",
@@ -1854,25 +1869,4 @@ end)()
 			inst:Destroy()
 		end
 	end
-	local function findPath(path)
-		local cur = WS
-		for seg in string.gmatch(path, "[^/]+") do
-			cur = cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-	
+	local 

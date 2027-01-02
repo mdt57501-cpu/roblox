@@ -1,4 +1,25 @@
-tEnded then UIS.InputEnded:Connect(function(input)
+ "WorkerE_Trail" }, workspace)
+	for i = 1, 9 do
+		local chev = {}
+		for _, side in ipairs({ "l", "r" }) do
+			chev[side] = mk("Part", { Name = "Chevron" .. i .. side,
+				Size = Vector3.new(0.58, 0.4, 2.0),
+				Color = GREEN, Material = Enum.Material.Neon, Anchored = true,
+				CanCollide = false, CanQuery = false, CanTouch = false,
+				CastShadow = false, Transparency = 1 }, arrowFolder)
+		end
+		arrows[i] = chev
+	end
+	local eHeldAt, nearNpc = nil, nil
+	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if input.KeyCode == Enum.KeyCode.M then
+			if panel.Visible then showOnly(nil) else openPanel(curTab) end
+		end
+		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+	end) end
+	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
 	end) end
 

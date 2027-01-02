@@ -197,3 +197,72 @@ end)()
 	end
 
 end)()
+
+----------------------------------------------------------------------
+-- Crew C model: foam-arch test rig (SW flank, mirroring the coating
+-- display; spawn lane at x=0 stays clear). Decorative only: no
+-- seat/prompt/collide/query/shadow, no drivable vehicle. Hero
+-- FoamArchRig replaces it when present.
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("FoamArchRig", ws, CFrame.new(-28, 0, 72)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewCFoamArchRig"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+	local cx, cz = -28, 72
+	-- carbon-textured wash pad with drain stripes
+	B("CrewCFoamPad", 13, 0.4, 9, cx, 0.22, cz, 84, 96, 116, Enum.Material.Metal, 0, 0, nil, "carbon")
+	for i = -2, 2 do
+		B("CrewCFoamDrain", 11.5, 0.14, 0.55, cx, 0.48, cz + i * 1.7, 20, 200, 220, Enum.Material.Neon)
+	end
+	-- arch: twin posts, top beam, side arms (separate named segments)
+	for _, dx in ipairs({ -4.6, 4.6 }) do
+		B("CrewCFoamPost", 0.85, 8.6, 0.85, cx + dx, 4.3, cz, 24, 140, 190, Enum.Material.Metal)
+		B("CrewCFoamPostFoot", 2.0, 0.5, 2.0, cx + dx, 0.65, cz, 36, 44, 56, Enum.Material.Metal)
+		B("CrewCFoamPostStripe", 0.95, 1.1, 0.95, cx + dx, 6.4, cz, 255, 199, 64, Enum.Material.SmoothPlastic)
+		B("CrewCFoamSideArm", 0.5, 0.5, 4.6, cx + dx, 7.6, cz, 24, 140, 190, Enum.Material.Metal)
+	end
+	B("CrewCFoamBeam", 10.4, 0.95, 0.95, cx, 8.75, cz, 24, 140, 190, Enum.Material.Metal)
+	B("CrewCFoamBeamStripe", 10.5, 0.34, 1.0, cx, 8.35, cz, 255, 122, 200, Enum.Material.Neon)
+	-- nozzle row under the beam + foam blobs mid-spray
+	for i = -3, 3 do
+		B("CrewCFoamNozzle", 0.55, 0.85, 0.55, cx + i * 1.35, 7.85, cz, 240, 190, 60, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+		B("CrewCFoamBlob", 0.95, 0.8, 0.95, cx + i * 1.35, 6.9 - (math.abs(i) % 2) * 0.55, cz,
+			248, 252, 255, Enum.Material.SmoothPlastic, i * 31, 0, Enum.PartType.Ball)
+		B("CrewCFoamBlobSmall", 0.55, 0.5, 0.55, cx + i * 1.35 + 0.45, 6.1 - (math.abs(i) % 2) * 0.4, cz + 0.4,
+			214, 240, 255, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	end
+	-- side spray wands angled in from the posts
+	for _, s in ipairs({ -1, 1 }) do
+		B("CrewCFoamWand", 0.34, 3.4, 0.34, cx + s * 4.1, 5.2, cz, 150, 162, 178, Enum.Material.Metal, 0, s * 32)
+		B("CrewCFoamWandTip", 0.6, 0.6, 0.6, cx + s * 3.2, 6.55, cz, 255, 90, 90, Enum.Material.Neon, 0, 0, Enum.PartType.Ball)
+	end
+	-- foam cannon tank + hose coil + bucket at the left post
+	B("CrewCFoamTank", 2.3, 3.6, 2.3, cx - 6.3, 2.2, cz + 2.6, 255, 150, 40, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCFoamTankBand", 2.45, 0.6, 2.45, cx - 6.3, 2.9, cz + 2.6, 30, 44, 72, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCFoamTankCap", 0.9, 0.6, 0.9, cx - 6.3, 4.3, cz + 2.6, 36, 44, 56, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCFoamGauge", 0.85, 0.85, 0.3, cx - 6.3, 3.55, cz + 1.35, 245, 248, 252, Enum.Material.Glass, 0, 0, Enum.PartType.Cylinder)
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		B("CrewCFoamHoseCoil", 0.62, 0.62, 0.62, cx + 6.2 + math.cos(a) * 1.05, 1.15 + math.sin(a) * 1.05, cz + 2.8,
+			36, 40, 48, Enum.Material.Rubber, 0, 0, Enum.PartType.Ball)
+	end
+	B("CrewCFoamBucket", 1.9, 2.0, 1.9, cx + 6.2, 1.4, cz - 2.4, 20, 200, 220, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCFoamBucketFoam", 1.7, 0.55, 1.7, cx + 6.2, 2.55, cz - 2.4, 248, 252, 255, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	B("CrewCFoamMitt", 1.25, 0.6, 1.5, cx + 5.2, 0.75, cz - 3.6, 120, 220, 140, Enum.Material.Fabric, 28, 0)
+end)()

@@ -26,7 +26,7 @@ local CONFIG = {
 	BlowMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	BlowTickDamage = 7.5,                      -- base HP per accepted tick, fan, pressure 0
 	RakeDuration = 20, RakeDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -6), ShopBuyRadius = 32, -- hub compact: shop moved in close
+	ShopPos = Vector3.new(0, 4, -6), ShopBuyRadius = 70, -- Crew C: spawn (0,58) is 64 studs out; 32 made the starter-grant SHOP buy fail at spawn despite READY/next-buy HUD (sites are thousands of studs away, so hub-only still holds)
 	JobResetCooldown = 45,                    -- legacy field; private sites re-leafy by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no leaf, no signs,
@@ -8422,6 +8422,11 @@ local function giveTool(player)
 	if not d then return end
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not backpack then return end
+	-- Crew C: a buy/nozzle/rake refresh must not silently unequip --
+	-- the objective then hid START/job text behind "equip" (and 1-5
+	-- select nozzles, they do not equip the tool).
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("LeafBlowerTool") ~= nil
 	for _, loc in ipairs({ backpack, player.Character }) do
 		if loc then
 			local old = loc:FindFirstChild("LeafBlowerTool")
@@ -8497,6 +8502,10 @@ local function giveTool(player)
 	tipAtt.Position = Vector3.new(0, (d.rakeOn and d.owned.rake) and 0.7 or 1.25, tipZ)
 	tipAtt.Parent = handle
 	tool.Parent = backpack
+	if wasEquipped and player.Character then
+		local hum0 = player.Character:FindFirstChildOfClass("Humanoid")
+		if hum0 then pcall(function() hum0:EquipTool(tool) end) end
+	end
 	-- backpack water tank welded to the torso
 	local char = player.Character
 	local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
@@ -11030,4 +11039,85 @@ end)()
 			255, 199, 44, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
 	end
 
+end)()
+
+----------------------------------------------------------------------
+-- Crew C model: mulch tumbler + rake rack (SE flank, mirroring the
+-- vacuum trailer; spawn->shop lane at x=0 stays clear). Decorative
+-- only: no seat/prompt/collide/query/shadow. Hero MulchTumbler
+-- replaces it when present.
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("MulchTumbler", ws, CFrame.new(28, 0, 68)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewCMulchTumbler"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+	local cx, cz = 28, 68
+	-- autumn-textured back board the tumbler reads against
+	B("CrewCMulchPanel", 12, 5.6, 0.5, cx, 3.9, cz + 4.6, 232, 150, 72, Enum.Material.WoodPlanks, 0, 0, nil, "autumn")
+	B("CrewCMulchPanelFrame", 12.6, 0.5, 0.7, cx, 6.9, cz + 4.6, 110, 58, 26, Enum.Material.Wood)
+	-- A-frame legs + axle
+	for _, dx in ipairs({ -3.4, 3.4 }) do
+		B("CrewCMulchLegF", 0.55, 5.4, 0.55, cx + dx, 2.5, cz - 1.5, 64, 120, 66, Enum.Material.Metal, 0, dx < 0 and 10 or -10)
+		B("CrewCMulchLegB", 0.55, 5.4, 0.55, cx + dx, 2.5, cz + 1.5, 64, 120, 66, Enum.Material.Metal, 0, dx < 0 and 10 or -10)
+		B("CrewCMulchFoot", 1.6, 0.35, 4.2, cx + dx, 0.2, cz, 52, 96, 54, Enum.Material.Metal)
+	end
+	B("CrewCMulchAxle", 8.6, 0.45, 0.45, cx, 4.6, cz, 90, 96, 104, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	-- drum: ribbed barrel, end caps, hatch, leaf portholes
+	B("CrewCMulchDrum", 6.4, 4.4, 4.4, cx, 4.6, cz, 46, 140, 76, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	for _, dx in ipairs({ -2.6, -0.9, 0.9, 2.6 }) do
+		B("CrewCMulchRib", 0.42, 4.65, 4.65, cx + dx, 4.6, cz, 255, 170, 52, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	end
+	for _, dx in ipairs({ -3.3, 3.3 }) do
+		B("CrewCMulchCap", 0.35, 3.4, 3.4, cx + dx, 4.6, cz, 36, 104, 58, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	end
+	B("CrewCMulchHatch", 2.6, 0.35, 2.2, cx - 0.6, 6.85, cz - 0.7, 255, 199, 64, Enum.Material.Metal, 0, -18)
+	B("CrewCMulchHatchHandle", 1.1, 0.28, 0.28, cx - 0.6, 7.25, cz - 1.15, 52, 58, 68, Enum.Material.Metal)
+	for i, off in ipairs({ { -1.8, 5.6 }, { 0.4, 3.7 }, { 1.9, 5.4 } }) do
+		B("CrewCMulchLeafWindow", 1.05, 0.75, 0.24, cx + off[1], off[2], cz - 2.22,
+			({ 255, 140, 40 })[1], 150 + i * 18, 44, Enum.Material.Neon, i * 30, 0)
+	end
+	-- crank wheel with spokes + handle (animation-ready separate parts)
+	B("CrewCMulchCrankRim", 0.32, 3.1, 3.1, cx + 4.35, 4.6, cz, 214, 72, 40, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	for i = 0, 2 do
+		B("CrewCMulchCrankSpoke", 0.24, 2.9, 0.24, cx + 4.35, 4.6, cz, 240, 226, 200, Enum.Material.Metal, 0, i * 60)
+	end
+	B("CrewCMulchCrankGrip", 1.15, 0.42, 0.42, cx + 4.9, 6.0, cz, 122, 72, 36, Enum.Material.Wood, 0, 90, Enum.PartType.Cylinder)
+	-- chute spilling finished mulch into a heap + filled bags
+	B("CrewCMulchChute", 2.4, 0.3, 3.6, cx - 4.6, 2.6, cz - 1.2, 150, 162, 178, Enum.Material.Metal, 24, 0)
+	for i, off in ipairs({ { -6.2, -2.6, 2.6 }, { -5.4, -3.4, 1.9 }, { -6.9, -3.2, 1.7 } }) do
+		B("CrewCMulchHeap", off[3], off[3] * 0.55, off[3], cx + off[1], 0.55, cz + off[2],
+			96 + i * 14, 64 + i * 8, 36, Enum.Material.Ground, i * 37, 0, Enum.PartType.Ball)
+	end
+	for i, off in ipairs({ { 5.4, 2.9 }, { 6.9, 2.7 }, { 6.1, 1.2 } }) do
+		B("CrewCMulchBag", 1.7, 2.3, 1.7, cx + off[1], i == 3 and 2.9 or 1.2, cz + off[2],
+			62, 132, 70, Enum.Material.Fabric, i * 28, 0, Enum.PartType.Ball)
+		B("CrewCMulchBagTie", 0.5, 0.65, 0.5, cx + off[1], (i == 3 and 2.9 or 1.2) + 1.35, cz + off[2],
+			255, 214, 80, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	end
+	-- rake rack: two rails, three leaning rakes with tine heads
+	B("CrewCRakeRail", 5.6, 0.35, 0.35, cx - 1.5, 3.1, cz + 3.6, 122, 72, 36, Enum.Material.Wood)
+	for i = 0, 2 do
+		local rx = cx - 3.4 + i * 1.9
+		B("CrewCRakeHandle", 0.24, 5.6, 0.24, rx, 2.7, cz + 3.15, 196, 140, 84, Enum.Material.Wood, 0, 8)
+		B("CrewCRakeHead", 1.7, 0.3, 0.3, rx - 0.38, 5.45, cz + 3.15, 240, 150, 52, Enum.Material.Metal)
+		for t = -2, 2 do
+			B("CrewCRakeTine", 0.13, 0.75, 0.13, rx - 0.38 + t * 0.36, 5.05, cz + 3.15, 240, 150, 52, Enum.Material.Metal)
+		end
+	end
 end)()

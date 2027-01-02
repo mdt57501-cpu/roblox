@@ -178,6 +178,13 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	local objective, objectivePos = objectiveOf(player, entry)
 	local achList = {}
 	for id in pairs(d.achievements) do table.insert(achList, id) end
+	-- Crew D: achievement progress (was LOCKED/DONE only, no x/goal --
+	-- a first-session player could not tell 3/50 from 0/50). Order
+	-- matches ACHIEVEMENTS / client ACHIEVEMENT_NAMES.
+	local achProg = {}
+	for i, def in ipairs(ACHIEVEMENTS) do
+		achProg[i] = { math.min(counterOf(entry, def.kind), def.goal), def.goal }
+	end
 	local comboFrac = 0
 	if entry.combo > 0 then
 		comboFrac = math.clamp(1 - (os.clock() - entry.comboAt) / COMBO_WINDOW, 0, 1)
@@ -197,6 +204,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			quest = quest and { text = quest.text, prog = math.min(counterOf(entry, quest.kind), quest.goal),
 				goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
 			achievements = achList, achievementCount = #achList,
+			achievementProgress = achProg,
 			helper = d.helper, helperCost = helperCost(d.helper),
 			prestige = d.prestige, prestigeMult = prestigeMultOf(d),
 			prestigeLevel = PRESTIGE_LEVEL, prestigeNeed = PRESTIGE_LIFETIME,
@@ -2145,15 +2153,4 @@ do
 		end
 		local entry = playersData[player]
 		if entry and entry.phase ~= "idle" then
-			toast(player, "Reel in first, then board.")
-			return false
-		end
-		VEH.passenger = player
-		VEH.emptySince = nil
-		pcall(function() hum.Sit = true end)
-		pcall(function() hum.AutoRotate = false end)
-		pcall(function() hum.WalkSpeed = 0 end)
-		root.Anchored = true
-		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-		if hum.Died then
-			VEH.passDiedConn = hum.D
+			toast(player, "Re

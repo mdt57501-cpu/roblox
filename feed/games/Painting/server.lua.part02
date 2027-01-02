@@ -1583,6 +1583,53 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			tipC, Enum.Material.Fabric,
 			{ name = "CollectionRoller", shape = Enum.PartType.Cylinder, query = false })
 	end
+	-- CrewA detail: color-mixing station mirroring the west-wall
+	-- collection plinth (east wall, lane clear). Open cans with wet
+	-- colored tops + drips, named stir sticks (MixerStick*, anim-
+	-- ready), tint bottles, swatch fan. Decor query=false.
+	do
+		local mx = cx + 23.2
+		box(hall, mx, 1.1, cz + 8, 2.6, 2.2, 13, C.trim,
+			Enum.Material.Marble, 0, { name = "MixPlinth", collide = true, shadow = true, tex = "marble" })
+		for i = 1, 3 do
+			local bz = cz + 3.6 + (i - 1) * 3.6
+			local wetC = color3(PALETTE[(i * 3 + 2) % #PALETTE + 1].id)
+			P(hall, Vector3.new(2.3, 2.5, 2.5),
+				CFrame.new(mx, 3.45, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(196, 200, 206), Enum.Material.Metal,
+				{ name = "MixCan" .. i, shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+			P(hall, Vector3.new(0.22, 2.15, 2.15),
+				CFrame.new(mx, 4.72, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				wetC, Enum.Material.SmoothPlastic,
+				{ name = "MixCanWetTop" .. i, shape = Enum.PartType.Cylinder, query = false, refl = 0.35 })
+			box(hall, mx - 1.18, 3.9, bz + 0.5, 0.14, 1.5, 0.5, wetC,
+				Enum.Material.SmoothPlastic, 0, { name = "MixCanDrip" .. i, query = false, refl = 0.3 })
+			P(hall, Vector3.new(3.4, 0.24, 0.5),
+				CFrame.new(mx - 0.5, 5.6, bz) * CFrame.Angles(0, 0, math.rad(52)),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "MixerStick" .. i, shape = Enum.PartType.Cylinder, query = false })
+			box(hall, mx - 1.45, 4.35, bz, 0.5, 0.9, 0.55, wetC,
+				Enum.Material.Fabric, 0, { name = "MixerStickTip" .. i, query = false })
+		end
+		for i = 1, 5 do -- tint bottles along the plinth back edge
+			local bz = cz + 2.6 + (i - 1) * 2.7
+			local tintC = color3(PALETTE[(i * 2) % #PALETTE + 1].id)
+			P(hall, Vector3.new(1.5, 0.85, 0.85),
+				CFrame.new(mx + 0.75, 2.95, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				tintC, Enum.Material.Glass,
+				{ name = "TintBottle" .. i, shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+			P(hall, Vector3.new(0.55, 0.45, 0.45),
+				CFrame.new(mx + 0.75, 3.95, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				C.black, Enum.Material.SmoothPlastic,
+				{ name = "TintCap" .. i, shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 1, 5 do -- swatch fan leaning at the plinth end
+			local fanC = color3(PALETTE[(i + 4) % #PALETTE + 1].id)
+			box(hall, mx - 0.4, 2.9, cz + 13.6, 0.16, 2.6, 1.1, fanC,
+				Enum.Material.SmoothPlastic, -24 + i * 12,
+				{ name = "MixSwatch" .. i, query = false })
+		end
+	end
 	CONFIG.buildWorkLight(hall, cx - 17, cz + 10, 180)
 	CONFIG.buildWorkLight(hall, cx + 17, cz + 10, 180)
 
@@ -1770,60 +1817,4 @@ local RANKS = {
 	{ jobs = 25, name = "Master Painter" }, { jobs = 40, name = "Crew Chief" },
 }
 local function careerFor(d)
-	-- WAVE3 rank points (quick=1, big=3), not raw count: 40 quick farms
-	-- (~4h) must not outrank 40 whole houses.
-	local pts = d.rankPoints or d.jobsDone or 0
-	local cur, nxt = RANKS[1], nil
-	for i, r in ipairs(RANKS) do
-		if pts >= r.jobs then cur, nxt = r, RANKS[i + 1] end
-	end
-	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
-		jobsToNext = nxt and (nxt.jobs - pts) or 0,
-		totalEarned = d.totalEarned, bestPct = d.bestPct }
-end
-
--- Round 5 late-game goals (persisted; small rewards, next goal in HUD).
--- Rank ladder + Crew Fund already existed; goals name the next target
--- past Crew Chief so money/progress never dead-ends.
-local GOALS = {
-	{ id = "job1", label = "Finish your first job", stat = "jobsDone", need = 1, reward = 250 },
-	{ id = "job10", label = "Finish 10 jobs", stat = "jobsDone", need = 10, reward = 1200 },
-	{ id = "earn25k", label = "Earn $25,000 total", stat = "totalEarned", need = 25000, reward = 2000 },
-	{ id = "best98", label = "Finish a job at 98%+", stat = "bestPct", need = 98, reward = 2500 },
-	{ id = "rank40", label = "Reach Crew Chief (40 rank pts)", stat = "rankPoints", need = 40, reward = 6000 },
-	{ id = "earn150k", label = "Earn $150,000 total", stat = "totalEarned", need = 150000, reward = 10000 },
-	{ id = "fund10", label = "Crew Fund level 10", stat = "fundLevel", need = 10, reward = 15000 },
-}
-local function nextGoal(d)
-	for _, g in ipairs(GOALS) do
-		if not (d.goalsDone and d.goalsDone[g.id]) then
-			return { id = g.id, label = g.label, reward = g.reward,
-				progress = math.min(math.floor(d[g.stat] or 0), g.need), need = g.need }
-		end
-	end
-	return nil
-end
-local function checkGoals(player)
-	local d = playerData[player]
-	if not d then return end
-	d.goalsDone = d.goalsDone or {}
-	for _, g in ipairs(GOALS) do
-		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
-			d.goalsDone[g.id] = true
-			d.coins += g.reward
-			toast(player, string.format("GOAL DONE: %s (+$%d)", g.label, g.reward))
-		end
-	end
-end
-
-local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
-	local d = playerData[player]
-	if not d then return end
-	local jobs = {}
-	for _, j in ipairs(JOB_DEFS) do
-		if JOB_BY_ID[j.id] then
-			local row = { id = j.id, tier = j.tier, name = j.name, pay = j.pay,
-				level = j.level, body = j.body, trim = j.trim, desc = j.desc,
-				estMinutes = j.estMinutes,
-				finishPct = j.finishPct or CONFIG.FinishMinPct }
-			if d.savedJob and d.savedJob.jobId == j.id then ro
+	-- WAVE3 rank points (quick=1, big=3), 

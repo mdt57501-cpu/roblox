@@ -388,6 +388,17 @@ local hintLabel = label(tankFrame, "Foam -> mitt -> rinse -> dry", UDim2.fromOff
 	UDim2.fromOffset(12, 50), 13, Color3.fromRGB(205, 220, 235))
 hintLabel.TextWrapped = true
 hintLabel.TextYAlignment = Enum.TextYAlignment.Top
+-- Crew C UI: foam-bubble pips riding the water bar (own motif,
+-- lit by tank fraction; non-interactive, never eats clicks).
+for i = 1, 5 do
+	local pip = Instance.new("Frame")
+	pip.Name = "CrewCBubblePip" .. i; pip.AnchorPoint = Vector2.new(0.5, 0.5)
+	pip.Position = UDim2.fromOffset(12 + (i - 0.5) * 214 / 5, 38)
+	pip.Size = UDim2.fromOffset(13, 13)
+	pip.BackgroundColor3 = Color3.fromRGB(214, 240, 255); pip.BorderSizePixel = 0
+	pip.Active = false; pip.Parent = tankFrame
+	local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0.5, 0); pc.Parent = pip
+end
 -- right: job card
 local jobCard = make("Frame", { Size = UDim2.fromOffset(272, 330),
 	Position = UDim2.new(1, -286, 0.5, -190), BackgroundColor3 = PANEL_BG,
@@ -1078,6 +1089,18 @@ local function refreshHUD()
 	setBar(xpFill, state.xpNext and state.xp / state.xpNext or 0)
 	tankLabel.Text = string.format("Water tank %d/%d", state.tank or 0, state.tankMax or 100)
 	setBar(tankFill, (state.tank or 0) / math.max(1, state.tankMax or 100))
+	do -- Crew C: bubble pips + bar colour read empty/low at a glance
+		local frac = (state.tank or 0) / math.max(1, state.tankMax or 100)
+		tankFill.BackgroundColor3 = frac <= 0 and Color3.fromRGB(235, 70, 60)
+			or frac < 0.2 and Color3.fromRGB(255, 170, 60)
+			or Color3.fromRGB(80, 170, 240)
+		for _, pip in ipairs(tankFrame:GetChildren()) do
+			local idx = tonumber(string.match(pip.Name, "^CrewCBubblePip(%d)$") or "")
+			if idx then
+				pip.BackgroundTransparency = frac >= idx / 5 and 0 or 0.65
+			end
+		end
+	end
 	if state.tool and state.tool ~= currentTool then
 		currentTool = state.tool
 		refreshToolBar()
@@ -1123,7 +1146,14 @@ local function refreshHUD()
 	if job then
 		jobCard.Visible = true
 		toolBar.Visible = true; tankFrame.Visible = true -- WorkerC
-		objective.Text = job.pct >= job.finishPct and "FINISH JOB to get paid - or push to 95% for the tip!" or ("o Foam -> # mitt -> ~ rinse -> = dry  -  finish at " .. job.finishPct .. "%")
+		-- Crew C blocker: tank empties ~70s into spraying (100 tank,
+		-- foam/rinse drain per 0.1s tick) but objective/trail kept
+		-- pointing at panels foam/rinse could no longer touch.
+		local sprayNeeded = (job.nextCounts and ((job.nextCounts.foam or 0)
+			+ (job.nextCounts.rinse or 0)) or 0) > 0
+		objective.Text = (state.tank or 0) <= 0 and sprayNeeded
+			and "Tank empty -- follow the trail to the WATER spigot, stand there to refill, then foam/rinse again"
+			or job.pct >= job.finishPct and "FINISH JOB to get paid - or push to 95% for the tip!" or ("o Foam -> # mitt -> ~ rinse -> = dry  -  finish at " .. job.finishPct .. "%")
 		jobName.Text = job.name .. " (" .. string.upper(job.tier) .. ")"
 		jobPct.Text = string.format("%.1f%%", job.pct)
 		jobPct.TextColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(245, 248, 252)
@@ -3088,6 +3118,14 @@ refreshHUD()
 			return Vector3.new(ox - 6, 5, -2)
 		end
 		if state and state.job and state.location == "site" then
+			-- Crew C: verb blocked (empty tank + foam/rinse still
+			-- needed) -> trail to the spigot, the only place work
+			-- can resume; otherwise nearest unfinished (below).
+			local nc = state.job.nextCounts or {}
+			if (state.tank or 0) <= 0 and state.spigotPos
+				and ((nc.foam or 0) + (nc.rinse or 0)) > 0 then
+				return Vector3.new(state.spigotPos.x, 4, state.spigotPos.z)
+			end
 			-- On site: nearest unfinished task (server-sampled
 			-- job.remaining), NEVER job.pos -- that is the entry sign
 			-- and pointing back at it while working was the bug (PW

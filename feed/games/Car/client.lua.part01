@@ -1,4 +1,31 @@
-1
+stale place / script re-run) made
+		-- WaitForChild bind the wrong one and state never arrived.
+		-- Poll briefly for the folder holding every required remote;
+		-- fall back to the most complete one seen.
+		local required = { "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel", "SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest" }
+		local deadline = os.clock() + 20
+		local best, bestScore, polls = nil, -1, 0
+		while true do
+			polls += 1
+			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
+				if c.Name == "Remotes" and c:IsA("Folder") then
+					local score = 0
+					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
+					if score > bestScore then best, bestScore = c, score end
+				end
+			end
+			-- Complete folder: bind now. Folder with the state remote
+			-- but missing optional remotes: brief grace for a more
+			-- complete duplicate to replicate, then bind (server reuses
+			-- and tops up this folder; never stall the HUD on optionals).
+			if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
+			if polls >= 4 and best and best:FindFirstChild("StateUpdate") then break end
+			-- no folder yet: keep polling (background bind)
+			task.wait(0.25)
+		end
+		if best and not best.Parent then
+			-- chosen folder was destroyed by server dedupe: rescan once
+			best, bestScore = nil, -1
 			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
 				if c.Name == "Remotes" and c:IsA("Folder") then
 					local score = 0
@@ -1040,6 +1067,14 @@ refreshHUD()
 			return Vector3.new(ox - 6, 5, -2)
 		end
 		if state and state.job and state.location == "site" then
+			-- Crew C: verb blocked (empty tank + foam/rinse still
+			-- needed) -> trail to the spigot, the only place work
+			-- can resume; otherwise nearest unfinished (below).
+			local nc = state.job.nextCounts or {}
+			if (state.tank or 0) <= 0 and state.spigotPos
+				and ((nc.foam or 0) + (nc.rinse or 0)) > 0 then
+				return Vector3.new(state.spigotPos.x, 4, state.spigotPos.z)
+			end
 			-- On site: nearest unfinished task (server-sampled
 			-- job.remaining), NEVER job.pos -- that is the entry sign
 			-- and pointing back at it while working was the bug (PW
@@ -1844,48 +1879,4 @@ end)()
 		fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
 		local a, b = hash2(ix, iy), hash2(ix + 1, iy)
 		local cc, d = hash2(ix, iy + 1), hash2(ix + 1, iy + 1)
-		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc + d) * fx * fy
-	end
-	local function pattern(kind, u, v)
-		if kind == "brick" then
-			local rowH, bw = 0.85, 2.6
-			local row = math.floor(v / rowH)
-			local uu = u + (row % 2) * bw / 2
-			local col = math.floor(uu / bw)
-			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
-			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
-			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
-			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
-		elseif kind == "wood" then
-			local col = math.floor(u / 1.35)
-			local fu = (u / 1.35) % 1
-			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
-				+ hash2(col, 4) * 0.14
-			if fu < 0.07 then return 0.55, false end
-			if hash2(col, math.floor(v / 3.1)) > 0.86
-				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
-				return 0.62 * grain, false
-			end
-			return grain, false
-		elseif kind == "concrete" then
-			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
-			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
-			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
-			if joint then return 0.62 * agg, false end
-			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then return 0.60 * agg, false end
-			return agg * stain, false
-		elseif kind == "asphalt" then
-			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
-			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
-			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then return 0.55 * agg, false end
-			return agg * patch, false
-		elseif kind == "grass" then
-			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
-			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
-			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
-		elseif kind == "shingle" then
-			local row = math.floor(v / 1.0)
-			local uu = u + (row % 2) * 1.1
-			local fu, fv = (uu / 2.
+		return a + (b - a) * fx + (cc - a) * fy + (a - b - cc
