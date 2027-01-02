@@ -601,9 +601,19 @@ leaveCrewBtn.TextSize = 15
 leaveCrewBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "click"); crewPanel.Visible = false; R.CoopLeave:FireServer()
 end)
+local function closeOtherModals(exceptName) -- one-modal (PW lesson)
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if not pg then return end
+	for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name ~= exceptName and (d.Name == "JobsPanel" or d.Name == "ShopPanel"
+			or d.Name == "TrophyPanel" or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
+			or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue"
+			or d.Name == "DeepHowToCard") then d.Visible = false end
+	end
+end
 inviteBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "click")
-	crewPanel.Visible = not crewPanel.Visible
+	local open = not crewPanel.Visible; closeOtherModals("CrewPanel"); crewPanel.Visible = open
 end)
 -- incoming invite banner
 local inviteBanner = frame(gui, 470, 118, 0, 150, PANEL, 0.03, Vector2.new(0.5, 0))
@@ -905,7 +915,7 @@ local function applyContrast()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	settingsPanel.Visible = not settingsPanel.Visible
+	local open = not settingsPanel.Visible; closeOtherModals("SettingsPanel"); settingsPanel.Visible = open
 	refreshSoundButtons()
 end)
 muteBtn.MouseButton1Click:Connect(function()
@@ -1789,6 +1799,12 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	-- PW lesson: rebuild open panels only when inputs changed
 	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
 		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+	if type(s.jobs) == "table" then
+		for _, j in ipairs(s.jobs) do
+			psig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct and math.floor(j.savedPct) or "-")
+				.. (j.bigFull and "Q" or "")
+		end
+	end
 	if type(s.upgrades) == "table" then
 		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -2729,7 +2745,13 @@ end)
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
-			wpanel.Visible = not wpanel.Visible
+			local open = not wpanel.Visible
+			local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "TrophyPanel"
+					or d.Name == "CrewPanel" or d.Name == "SettingsPanel" then d.Visible = false end
+			end end
+			wpanel.Visible = open
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
@@ -2808,7 +2830,7 @@ end)
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRefBar)
 	end)
 	-- dialogue typewriter + minimap dots
-	local mapT, fitT = 0, 0
+	local mapT, fitT, wSig = 0, 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		fitT += dt or 0.016
 		if fitT > 0.6 then fitT = 0; fitRefBar() end
@@ -2821,6 +2843,20 @@ end)
 					if b >= 128 and b < 192 then cut += 1 else break end end
 				dlgText.Text = string.sub(line[2], 1, cut)
 			end
+		end
+		-- PW lesson: worker rows rebuild when coins/workers change
+		-- (fixed 0.45s post-click delay alone went stale on slow state)
+		if wpanel.Visible and state then
+			local sig = tostring(state.coins)
+			if type(state.workers) == "table" then
+				local ids = {} for id in pairs(state.workers) do ids[#ids + 1] = id end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and w.role or "-") or w)
+				end
+			end
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then

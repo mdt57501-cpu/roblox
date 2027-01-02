@@ -1,4 +1,24 @@
-elSub.Size = UDim2.new(1, -28, 0, 40)
+, 52)
+	panel.BackgroundTransparency = 0.06
+	panel.Visible = false
+	panel.ZIndex = 10
+	panel.Parent = root
+	local panelCorner = Instance.new("UICorner")
+	panelCorner.CornerRadius = UDim.new(0, 12)
+	panelCorner.Parent = panel
+	local panelTitle = Instance.new("TextLabel")
+	panelTitle.Size = UDim2.new(1, -56, 0, 34)
+	panelTitle.Position = UDim2.new(0, 14, 0, 8)
+	panelTitle.BackgroundTransparency = 1
+	panelTitle.Text = "Invite to your job"
+	panelTitle.TextColor3 = Color3.fromRGB(232, 196, 120)
+	panelTitle.Font = Enum.Font.GothamBold
+	panelTitle.TextSize = 19
+	panelTitle.TextXAlignment = Enum.TextXAlignment.Left
+	panelTitle.ZIndex = 11
+	panelTitle.Parent = panel
+	local panelSub = Instance.new("TextLabel")
+	panelSub.Size = UDim2.new(1, -28, 0, 40)
 	panelSub.Position = UDim2.new(0, 14, 0, 40)
 	panelSub.BackgroundTransparency = 1
 	panelSub.Text = "Partner joins your site. Pay splits equally, owner finishes. They must be at the hub."
@@ -1584,6 +1604,14 @@ end)()
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
@@ -1937,28 +1965,4 @@ end)()
 		end
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
-		objSub.Visible = not compact
-		objBarBack.Visible = not compact
-		local tgt = targetPos()
-		scanLandmarks()
-		-- trail + distance
-		if hrp and tgt then
-			local dist = (tgt - hrp.Position).Magnitude
-			local minD = (state and state.location == "site") and 7 or 14
-			objDist.Text = dist > minD and (math.floor(dist) .. "m ▸") or "HERE ✓"
-			local flow = (os.clock() * 1.9) % 1
-			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
-			for i, chev in ipairs(arrows) do
-				if trailOn and dist > minD then
-					local t = ((i - 1 + flow) / #arrows) * 0.9 + 0.05
-					local p = hrp.Position:Lerp(tgt, t)
-					p = Vector3.new(p.X, hrp.Position.Y - 2.2
-						+ math.sin(os.clock() * 5 + i) * 0.2, p.Z)
-					local base = CFrame.new(p) * CFrame.Angles(0, yaw, 0)
-					local pulse = 0.9 + 0.25 * math.sin(os.clock() * 5 + i)
-					for _, side in ipairs({ "l", "r" }) do
-						local a = chev[side]
-						a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
-						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
-							* CFrame.Angles(0, m
+		objCard.Size = UDim2.fromOffse

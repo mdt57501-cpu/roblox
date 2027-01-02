@@ -1,4 +1,28 @@
-ath.rad(side == "l" and 38 or -38), 0)
+t(292, compact and 58 or 92)
+		objSub.Visible = not compact
+		objBarBack.Visible = not compact
+		local tgt = targetPos()
+		scanLandmarks()
+		-- trail + distance
+		if hrp and tgt then
+			local dist = (tgt - hrp.Position).Magnitude
+			local minD = (state and state.location == "site") and 7 or 14
+			objDist.Text = dist > minD and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			local flow = (os.clock() * 1.9) % 1
+			local yaw = math.atan2(tgt.X - hrp.Position.X, tgt.Z - hrp.Position.Z)
+			for i, chev in ipairs(arrows) do
+				if trailOn and dist > minD then
+					local t = ((i - 1 + flow) / #arrows) * 0.9 + 0.05
+					local p = hrp.Position:Lerp(tgt, t)
+					p = Vector3.new(p.X, hrp.Position.Y - 2.2
+						+ math.sin(os.clock() * 5 + i) * 0.2, p.Z)
+					local base = CFrame.new(p) * CFrame.Angles(0, yaw, 0)
+					local pulse = 0.9 + 0.25 * math.sin(os.clock() * 5 + i)
+					for _, side in ipairs({ "l", "r" }) do
+						local a = chev[side]
+						a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
+						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
+							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
 						a.Transparency = 0.08 + t * 0.5
 					end
 				else

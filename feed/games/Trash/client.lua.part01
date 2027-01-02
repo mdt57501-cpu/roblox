@@ -1,4 +1,19 @@
-Spotting" },
+GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	local Workspace = game:GetService("Workspace")
+	local player = Players.LocalPlayer
+	local CFG = {
+		kind = "trash", symbol = "♻",
+		accent = Color3.fromRGB(64, 200, 92),
+		title = "Pick a route in TAKE A JOB",
+		hint = "Follow the green arrows - scroll in close for your grabber",
+		steps = 7, npc = "Foreman Dee",
+		dialogue = {
+			{ "Foreman Dee", "New boots! Grab a route in TAKE A JOB, then follow the green arrows to the trash." },
+			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
+			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
+		},
+		roles = { "Sorting", "Hauling", "Spotting" },
 		workers = {
 			{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70, cost = 2000, wage = 18, earn = 26, best = "Sorting" },
 			{ id = "w2", name = "Ray the Hauler", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Hauling" },
@@ -835,7 +850,13 @@ Spotting" },
 	rail.BorderSizePixel = 0; rail.Parent = gui
 	local railDefs = {
 		{ "WORKERS", Color3.fromRGB(46, 190, 96), function()
-			wpanel.Visible = not wpanel.Visible
+			local open = not wpanel.Visible
+			local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "TrophyPanel"
+					or d.Name == "CrewPanel" or d.Name == "SettingsPanel" then d.Visible = false end
+			end end
+			wpanel.Visible = open
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
@@ -914,7 +935,7 @@ Spotting" },
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRefBar)
 	end)
 	-- dialogue typewriter + minimap dots
-	local mapT, fitT = 0, 0
+	local mapT, fitT, wSig = 0, 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		fitT += dt or 0.016
 		if fitT > 0.6 then fitT = 0; fitRefBar() end
@@ -927,6 +948,20 @@ Spotting" },
 					if b >= 128 and b < 192 then cut += 1 else break end end
 				dlgText.Text = string.sub(line[2], 1, cut)
 			end
+		end
+		-- PW lesson: worker rows rebuild when coins/workers change
+		-- (fixed 0.45s post-click delay alone went stale on slow state)
+		if wpanel.Visible and state then
+			local sig = tostring(state.coins)
+			if type(state.workers) == "table" then
+				local ids = {} for id in pairs(state.workers) do ids[#ids + 1] = id end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and w.role or "-") or w)
+				end
+			end
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then

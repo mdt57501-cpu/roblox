@@ -821,17 +821,24 @@ local function rebuildShop()
 	end
 	shopScroll.CanvasSize = UDim2.new(0, 0, 0, order * 90)
 end
+local function closeOtherModals(exceptName) -- one-modal (PW lesson)
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Name ~= exceptName and (d.Name == "JobsPanel" or d.Name == "ShopPanel"
+			or d.Name == "SoundPanel" or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
+			or d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden"
+			or d.Name == "DeepHowToCard") then d.Visible = false end
+	end
+end
 connect(jobsBtn, "MouseButton1Click", function()
 	playSound("uiOpen")
 	rebuildJobs()
-	jobsPanel.Visible = not jobsPanel.Visible
-	shopPanel.Visible = false
+	local open = not jobsPanel.Visible; closeOtherModals("JobsPanel"); jobsPanel.Visible = open
 end)
 connect(shopBtn, "MouseButton1Click", function()
 	playSound("uiOpen")
 	rebuildShop()
-	shopPanel.Visible = not shopPanel.Visible
-	jobsPanel.Visible = false
+	local open = not shopPanel.Visible; closeOtherModals("ShopPanel"); shopPanel.Visible = open
 end)
 connect(finishBtn, "MouseButton1Click", function() playSound("uiClick") R.FinishJob:FireServer() end)
 connect(leaveBtn, "MouseButton1Click", function() playSound("uiClick") R.LeaveJob:FireServer() end)
@@ -1017,6 +1024,11 @@ local function renderState()
 	-- PW lesson: rebuild open panels only when inputs changed
 	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
 		.. "|" .. tostring(state.jobsDone) .. "|" .. tostring(state.location)
+	if type(state.jobs) == "table" then
+		for _, j in ipairs(state.jobs) do
+			psig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct and math.floor(j.savedPct) or "-")
+		end
+	end
 	if type(state.upgrades) == "table" then
 		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -3745,6 +3757,14 @@ end)()
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		-- one-modal: WORKERS/card/dialogue never stack over main panels
+		if which ~= nil then
+			local pg = plr:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end
+			end end
+		end
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"

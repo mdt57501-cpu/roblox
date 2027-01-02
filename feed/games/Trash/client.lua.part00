@@ -601,9 +601,19 @@ leaveCrewBtn.TextSize = 15
 leaveCrewBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "click"); crewPanel.Visible = false; R.CoopLeave:FireServer()
 end)
+local function closeOtherModals(exceptName) -- one-modal (PW lesson)
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if not pg then return end
+	for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name ~= exceptName and (d.Name == "JobsPanel" or d.Name == "ShopPanel"
+			or d.Name == "TrophyPanel" or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
+			or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue"
+			or d.Name == "DeepHowToCard") then d.Visible = false end
+	end
+end
 inviteBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "click")
-	crewPanel.Visible = not crewPanel.Visible
+	local open = not crewPanel.Visible; closeOtherModals("CrewPanel"); crewPanel.Visible = open
 end)
 -- incoming invite banner
 local inviteBanner = frame(gui, 470, 118, 0, 150, PANEL, 0.03, Vector2.new(0.5, 0))
@@ -905,7 +915,7 @@ local function applyContrast()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	settingsPanel.Visible = not settingsPanel.Visible
+	local open = not settingsPanel.Visible; closeOtherModals("SettingsPanel"); settingsPanel.Visible = open
 	refreshSoundButtons()
 end)
 muteBtn.MouseButton1Click:Connect(function()
@@ -1789,6 +1799,12 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	-- PW lesson: rebuild open panels only when inputs changed
 	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
 		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+	if type(s.jobs) == "table" then
+		for _, j in ipairs(s.jobs) do
+			psig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct and math.floor(j.savedPct) or "-")
+				.. (j.bigFull and "Q" or "")
+		end
+	end
 	if type(s.upgrades) == "table" then
 		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -1877,19 +1893,4 @@ end)
 -- No new buttons, no economy, LMB/hold-E rules untouched.
 ;(function()
 	local Players = game:GetService("Players")
-	local RunService = game:GetService("RunService")
-	local UserInputService = game:GetService("UserInputService")
-	local Workspace = game:GetService("Workspace")
-	local player = Players.LocalPlayer
-	local CFG = {
-		kind = "trash", symbol = "♻",
-		accent = Color3.fromRGB(64, 200, 92),
-		title = "Pick a route in TAKE A JOB",
-		hint = "Follow the green arrows - scroll in close for your grabber",
-		steps = 7, npc = "Foreman Dee",
-		dialogue = {
-			{ "Foreman Dee", "New boots! Grab a route in TAKE A JOB, then follow the green arrows to the trash." },
-			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
-			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
-		},
-		roles = { "Sorting", "Hauling", "
+	local RunService = game:
