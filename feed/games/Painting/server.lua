@@ -6852,12 +6852,21 @@ do
 					say = def.name .. " -- " .. (w.role or def.best) .. " duty!",
 				})
 				workerRigs[def.id] = { entry = e, owner = player }
+			elseif hired and rig and rig.owner == player and rig.entry then
+				rig.entry.say = def.name .. " -- " .. (w.role or def.best) .. " duty!" -- ASSIGN updates bubble
 			elseif not hired and rig and rig.owner == player then
 				for i, n in ipairs(npcs) do
 					if n == rig.entry then table.remove(npcs, i) break end
 				end
 				if rig.entry.model then rig.entry.model:Destroy() end
 				workerRigs[def.id] = nil
+				-- rehome: another player still has this hire -- rig must not vanish for them
+				for other, od in pairs(playerData) do
+					if other ~= player and od.workers and od.workers[def.id]
+						and od.workers[def.id].hired then
+						CONFIG.refreshWorkerRigs(other) break
+					end
+				end
 			end
 		end
 	end

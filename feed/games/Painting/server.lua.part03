@@ -1892,12 +1892,21 @@ do
 					say = def.name .. " -- " .. (w.role or def.best) .. " duty!",
 				})
 				workerRigs[def.id] = { entry = e, owner = player }
+			elseif hired and rig and rig.owner == player and rig.entry then
+				rig.entry.say = def.name .. " -- " .. (w.role or def.best) .. " duty!" -- ASSIGN updates bubble
 			elseif not hired and rig and rig.owner == player then
 				for i, n in ipairs(npcs) do
 					if n == rig.entry then table.remove(npcs, i) break end
 				end
 				if rig.entry.model then rig.entry.model:Destroy() end
 				workerRigs[def.id] = nil
+				-- rehome: another player still has this hire -- rig must not vanish for them
+				for other, od in pairs(playerData) do
+					if other ~= player and od.workers and od.workers[def.id]
+						and od.workers[def.id].hired then
+						CONFIG.refreshWorkerRigs(other) break
+					end
+				end
 			end
 		end
 	end
@@ -2070,13 +2079,4 @@ task.spawn(function()
 					-- hub walker: ping-pong between two points
 					local a, b = npc.path[1], npc.path[2]
 					local len = (b - a).Magnitude
-				-- round 8 schedule: walkers slow at dusk/night
-				npc.pathDist = (npc.pathDist or npc.pathT)
-					+ 0.12 * 4.2 * select(2, CONFIG.npcPhase())
-				local cycle = npc.pathDist % (len * 2)
-					local k = cycle < len and cycle / len or 2 - cycle / len
-					local pos = a:Lerp(b, k)
-					local dir = cycle < len and (b - a) or (a - b)
-					local yaw = math.deg(math.atan2(-dir.X, -dir.Z))
-					npc.base = CFrame.new(pos) * CFrame.Angles(0, math.rad(yaw), 0)
-					n
+				-- rou

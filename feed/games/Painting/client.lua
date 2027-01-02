@@ -973,7 +973,7 @@ local function makePanel(title, w, h)
 	return p, scroll
 end
 -- Round 3 settings panel: volume slider + mute + particles, persisted
-local settingsPanel = make("Frame", { Size = UDim2.fromOffset(420, 512),
+local settingsPanel = make("Frame", { Name = "SettingsPanel", Size = UDim2.fromOffset(420, 512),
 	Position = UDim2.new(0.5, -210, 0.5, -256), BackgroundColor3 = Color3.fromRGB(24, 30, 38),
 	BackgroundTransparency = 0.05, Visible = false, ZIndex = 20 }, gui)
 corner(settingsPanel, 12)
@@ -2266,6 +2266,7 @@ do
 		Color3.fromRGB(96, 76, 36), 15)
 	settings.R8.btn.Name = "TrophiesBtn"
 	settings.R8.panel, settings.R8.list = makePanel("TROPHY HALL", 520, 540)
+	settings.R8.panel.Name = "R8_TrophiesPanel" -- one-modal scan target
 		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
 		.. "The hall east of the plaza lights your earned lamps (hold E inside).",
 		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, Color3.fromRGB(170, 184, 196))
@@ -3733,7 +3734,9 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		if which ~= nil then
 			local pg = plr:FindFirstChildOfClass("PlayerGui")
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
-				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "ColorPanel" then d.Visible = false end
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "ColorPanel"
+				or d.Name == "SettingsPanel" or d.Name == "R8_TrophiesPanel"
+				or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 			end end
 		end
 		hidden.Visible = which ~= nil
@@ -4035,13 +4038,13 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	end
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) return end -- PW lesson: Escape before processed (core menu eats it)
 		if processed then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
-	if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) end -- PW lesson
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end

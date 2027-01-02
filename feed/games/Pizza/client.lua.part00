@@ -611,7 +611,9 @@ local crewLeave = button(crewPanel, "LEAVE CREW", UDim2.new(0, 252, 0, 40),
 crewLeave.Name = "CrewLeave"; crewLeave.ZIndex = 20; crewLeave.Visible = false
 crewLeave.MouseButton1Click:Connect(function() fire("CoopLeave") end)
 coopBtn.MouseButton1Click:Connect(function()
-	crewPanel.Visible = not crewPanel.Visible
+	local open = not crewPanel.Visible
+	if settings._closeModals then settings._closeModals() end -- one modal
+	crewPanel.Visible = open
 end)
 local lastPendingFrom = nil
 local function updateCrewPanel(coop)
@@ -626,6 +628,7 @@ local function updateCrewPanel(coop)
 		coopBtn.Text = "CO-OP INVITE!"
 		if lastPendingFrom ~= coop.pendingInvite.from then
 			lastPendingFrom = coop.pendingInvite.from
+			if settings._closeModals then settings._closeModals() end -- one modal: invite never stacks
 			crewPanel.Visible = true
 		end
 	elseif (coop.crew or 0) > 1 then
@@ -1809,10 +1812,4 @@ local function refresh()
 			local frac = clamp(q.patienceLeft / math.max(1, q.patience), 0, 1)
 			card.sub.Text = (q.delivery and "DELIVERY - hot-box tip" or "counter pickup")
 				.. (frac < 0.25 and "  - ! IMPATIENT!" or frac < 0.5 and "  - ^ getting hungry" or "  - o calm")
-			card.fill.Size = UDim2.new(frac, 0, 1, 0)
-			card.fill.BackgroundColor3 = frac > 0.45 and GREEN or frac > 0.2 and Color3.fromRGB(220, 160, 60) or RED
-		end
-	end
-	-- prep pizza
-	local p = st.prep
-	
+			card.fill.

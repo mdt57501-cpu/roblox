@@ -1,4 +1,13 @@
-pc.pos = pos
+nd 8 schedule: walkers slow at dusk/night
+				npc.pathDist = (npc.pathDist or npc.pathT)
+					+ 0.12 * 4.2 * select(2, CONFIG.npcPhase())
+				local cycle = npc.pathDist % (len * 2)
+					local k = cycle < len and cycle / len or 2 - cycle / len
+					local pos = a:Lerp(b, k)
+					local dir = cycle < len and (b - a) or (a - b)
+					local yaw = math.deg(math.atan2(-dir.X, -dir.Z))
+					npc.base = CFrame.new(pos) * CFrame.Angles(0, math.rad(yaw), 0)
+					npc.pos = pos
 					pose = { walk = true }
 					npcSay(npc, nearDist < 14 and npc.say or nil)
 				else
@@ -1901,14 +1910,4 @@ end
 	-- thin the 88 paint-can shelf props to a readable row
 	thinModels(findPath("PaintingWorld/PaintShop"), { PaintCan = 3 })
 	killNamed(findPath("PaintingWorld/PaintShop"), { Ladder = true })
-	-- trophy hall east of the plaza, entrance facing spawn
-	movePath("PaintingWorld/TrophyHall", -64, -4)
-	-- paint truck parked north of plaza, clear of corridors
-	shiftNpcsInRect(npcs, { 25, -72, 85, -32 }, -6, 58)
-	movePath("PaintingWorld/PaintTruck", -6, 58)
-	-- one sign per building/station
-	killSignClutter(world)
-	killSignTexts(world, {
-		["PAINT"] = true, ["COLOR WALL"] = true, ["TINT BAR"] = true,
-		["OPEN"] = true, ["TRUECOAT PAINT CO"] = true,
-		["TRUECOAT PA
+	-- trophy hall e

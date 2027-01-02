@@ -5386,12 +5386,26 @@ local function refreshWorkerRigs(player)
 					work = s[3], role = "hiredCrew",
 					line = def.name .. " -- " .. (w.role or def.best) .. " duty!" })
 			workerRigs[def.id] = { model = m, owner = player }
+		elseif hired and rig and rig.owner == player then
+			for _, n in ipairs(npcs) do -- ASSIGN updates the duty bubble
+				if n.model == rig.model then
+					n.line = def.name .. " -- " .. (w.role or def.best) .. " duty!"
+					if n.bubble then n.bubble.Text = n.line end
+				end
+			end
 		elseif not hired and rig and rig.owner == player then
 			for i, n in ipairs(npcs) do
 				if n.model == rig.model then table.remove(npcs, i) break end
 			end
 			if rig.model then rig.model:Destroy() end
 			workerRigs[def.id] = nil
+			-- rehome: another player still has this hire -- rig must not vanish for them
+			for other, od in pairs(playerData) do
+				if other ~= player and od.data and od.data.workers
+					and od.data.workers[def.id] and od.data.workers[def.id].hired then
+					refreshWorkerRigs(other) break
+				end
+			end
 		end
 	end
 	setOff(ox, oz)
