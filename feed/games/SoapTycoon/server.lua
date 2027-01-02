@@ -12,6 +12,53 @@ local CONFIG = {
 	PrestigeCost = 1000000, PrestigeBonusPer = 0.25,
 	DailyReward = 250,
 }
+-- Hero/model fallback logging: print info ONCE per model name per
+-- session, never warn() spam (parity with sibling games).
+CONFIG._fallbackLogged = {}
+function CONFIG.logFallbackOnce(name, msg)
+	local key = tostring(name)
+	if CONFIG._fallbackLogged[key] then return end
+	CONFIG._fallbackLogged[key] = true
+	print("[fallback] " .. key .. ": " .. tostring(msg)
+		.. " -- using detailed part-built fallback")
+end
+
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.logFallbackOnce("hero:" .. name, "hero model unavailable")
+	return nil
+end
+
 -- Station order is the tycoon spine. value = multiplier added, auto = bars/sec.
 local STATIONS = { -- table $32 = one hand batch (first buy <60s)
 	{ id="table",    name="Work Table",      cost=32,    value=0.25, auto=0,   desc="Faster hands, +25% value", tag="START" },
@@ -920,6 +967,31 @@ local function buildPlot(idx)
 	sign(press,"SOAP PRESS",17,3,ox,17,-8,PAL.coral,PAL.white)
 	box(press,"ClickPad_press",13,12,11,ox,6,-8,PAL.white,Enum.Material.SmoothPlastic,{transparency=1,action="press"})
 	plot.pressPos = Vector3.new(ox,4,-8)
+	-- Crew D hero-wired display: giant stamped bar on a bubble
+	-- plinth west of the press (verb-adjacent, lanes clear).
+	-- Hero clone (ServerStorage/MuseModels/SoapPressDisplay)
+	-- replaces it; part-built below is the fallback. Decorative
+	-- only (no prompt/seat/collide via box defaults + strip).
+	if not CONFIG.tryHeroClone("SoapPressDisplay", folder, CFrame.new(ox-28,0,-16)) then
+		local disp = Instance.new("Model"); disp.Name="CrewDSoapDisplay"; disp.Parent=folder
+		cyl(disp,"DispPlinth",3.75,1.6,ox-28,0.8,-16,PAL.purple,Enum.Material.Slate,{roll=0})
+		cyl(disp,"DispPlinthTrim",4.05,0.5,ox-28,1.75,-16,PAL.sunny,Enum.Material.SmoothPlastic,{roll=0})
+		box(disp,"DispBar",8.6,3.4,5.6,ox-28,3.9,-16,PAL.soapA,Enum.Material.SmoothPlastic,{yaw=-12})
+		box(disp,"DispBarBand",8.8,1.1,5.8,ox-28,3.9,-16,PAL.coral,Enum.Material.SmoothPlastic,{yaw=-12})
+		box(disp,"DispBarStamp",4.2,0.4,2.6,ox-28,5.75,-16,PAL.white,Enum.Material.SmoothPlastic,{yaw=-12})
+		box(disp,"DispBarSwirl",2.6,0.45,1.5,ox-28,5.8,-16,PAL.pink,Enum.Material.SmoothPlastic,{yaw=18})
+		for i=1,9 do ball(disp,"DispBubble",0.7+(i%3)*0.35,ox-28+math.sin(i*2.1)*4.6,6.4+(i%4)*1.15,-16+math.cos(i*2.1)*3.4,C(225,250,255),Enum.Material.Glass,{transparency=0.3}) end
+		for i=1,5 do
+			local fx=ox-33.5+i*2.75
+			cyl(disp,"DispStem",0.22,2.2,fx,1.1,-10.6,C(52,170,90),Enum.Material.Grass,{roll=0})
+			ball(disp,"DispBloom",1.05,fx,2.55,-10.6,({PAL.pink,PAL.sunny,PAL.purple,PAL.coral,PAL.sky})[i],Enum.Material.SmoothPlastic)
+			ball(disp,"DispBloomCore",0.5,fx,2.95,-10.6,PAL.white,Enum.Material.SmoothPlastic)
+		end
+		box(disp,"DispJarL",1.7,2.6,1.7,ox-33.2,3.2,-19.5,PAL.teal,Enum.Material.Glass)
+		box(disp,"DispJarR",1.7,2.6,1.7,ox-22.8,3.2,-19.5,PAL.pink,Enum.Material.Glass)
+		cyl(disp,"DispJarLidL",1.15,0.5,ox-33.2,4.75,-19.5,PAL.sunny,Enum.Material.Metal,{roll=0})
+		cyl(disp,"DispJarLidR",1.15,0.5,ox-22.8,4.75,-19.5,PAL.sunny,Enum.Material.Metal,{roll=0})
+	end
 	-- conveyor to sell counter
 	box(plot.beltGroup,"BeltFrame",7,1,34,ox,2.2,12,PAL.dark,Enum.Material.Metal,{collide=true})
 	for i=1,12 do box(plot.beltGroup,"BeltSlat",6.4,0.35,2.2,ox,2.85,-3+i*2.8,(i%2==0) and PAL.navy or C(52,64,96),Enum.Material.Rubber) end

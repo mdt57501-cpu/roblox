@@ -7653,9 +7653,69 @@ do
 end
 
 -- Jan 1 (Bobby): vehicles are parked decoration only, no driving.
--- Build the yard van anchored as dressing; VEH.register is skipped,
--- so no drive/passenger prompts or seats are ever created.
-buildPaintVan(world, 52, -38, 0)
+-- TASK-C hero hook: a generated Hero_PaintingVan/_PaintVan in
+-- ServerStorage/MuseModels replaces the part-built van ONLY if it
+-- passes a vivid+textured/mesh verdict (blank/gray never shown);
+-- otherwise the detailed part-built van below is the fallback.
+-- Either way VEH.register is skipped: no prompts/seats/driving.
+do
+	local placed = false
+	pcall(function()
+		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
+		if not folder then return end
+		for _, base in ipairs({ "Hero_PaintingVan", "Hero_PaintVan" }) do
+			local best, bestVer = nil, -1
+			for _, child in ipairs(folder:GetChildren()) do
+				local ver = child.Name == base and 0
+					or tonumber(string.match(child.Name, "^" .. base .. "_v(%d+)$") or "")
+				if ver and ver > bestVer then best, bestVer = child, ver end
+			end
+			if best and (best:IsA("Model") or best:IsA("BasePart")) then
+				local parts, vivid, texMesh = 0, 0, 0
+				local function asset(v) return type(v) == "string" and v ~= "" and v ~= "rbxassetid://0" end
+				local function visit(d)
+					if d:IsA("BasePart") then
+						parts += 1
+						local c = d.Color
+						if math.max(c.R, c.G, c.B) - math.min(c.R, c.G, c.B) >= 0.15 then vivid += 1 end
+						if d:IsA("MeshPart") and (asset(d.MeshId) or asset(d.TextureID)) then texMesh += 1 end
+					elseif (d:IsA("Decal") or d:IsA("Texture")) and asset(d.Texture) then texMesh += 1
+					elseif d:IsA("SurfaceAppearance") and asset(d.ColorMap) then texMesh += 1 end
+				end
+				visit(best)
+				for _, d in ipairs(best:GetDescendants()) do visit(d) end
+				if parts >= 3 and vivid >= 2 and texMesh >= 1 then
+					best.Archivable = true
+					local clone = best:Clone()
+					clone.Name = "PaintVanHero"
+					for _, d in ipairs(clone:GetDescendants()) do
+						if d:IsA("BasePart") then d.Anchored = true end
+						if d:IsA("ProximityPrompt") or d:IsA("Seat") or d:IsA("VehicleSeat") then d:Destroy() end
+					end
+					if clone:IsA("BasePart") then clone.Anchored = true end
+					clone.Parent = world
+					-- normalize to part-van footprint (~18.5 long, ground at y=0)
+					local cf, size = clone:GetBoundingBox()
+					local longest = math.max(size.X, size.Z)
+					if longest > 0.1 and clone:IsA("Model") then
+						pcall(function() clone:ScaleTo(18.5 / longest) end)
+						cf, size = clone:GetBoundingBox()
+					end
+					local target = CFrame.new(52, size.Y / 2, -38)
+					if clone:IsA("Model") then clone:PivotTo(target * cf.Rotation)
+					else clone.CFrame = target * cf.Rotation end
+					placed = true
+					print("[Muse Painting] hero van placed: " .. best.Name)
+					return
+				else
+					print("[Muse Painting] hero van " .. best.Name
+						.. " rejected (blank/gray) -- part-built fallback")
+				end
+			end
+		end
+	end)
+	if not placed then buildPaintVan(world, 52, -38, 0) end
+end
 
 ---------------------------------------------------------------- WORLD BOOT
 setupLighting()

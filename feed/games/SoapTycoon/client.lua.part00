@@ -753,16 +753,16 @@ print("[SoapTycoon] client ready")
 	fitScale()
 
 	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
-	local objCard = chunky(root, UDim2.fromOffset(292, 92), UDim2.new(1, -306, 0, CFG.objY),
+	local objCard = chunky(root, UDim2.fromOffset(292, 108), -- Crew D: taller for 2-line Next-3 sub UDim2.new(1, -306, 0, CFG.objY),
 		ACCENT, ACCENT2, 18, 40)
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
 	local objDist = txt(objCard, "", UDim2.fromOffset(150, 24), UDim2.fromOffset(130, 6), 13,
 		WHITE, Enum.TextXAlignment.Right)
 	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(268, 30), UDim2.fromOffset(12, 28), 17, WHITE)
-	local objSub = txt(objCard, "", UDim2.fromOffset(268, 22), UDim2.fromOffset(12, 56), 13,
+	local objSub = txt(objCard, "", UDim2.fromOffset(268, 38), UDim2.fromOffset(12, 54), 13, -- Crew D: Next-3 line wraps 2 lines, was clipped at 22px
 		Color3.fromRGB(255, 240, 230))
-	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(268, 10), Position = UDim2.fromOffset(12, 78),
+	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(268, 10), Position = UDim2.fromOffset(12, 94),
 		BackgroundColor3 = Color3.fromRGB(120, 40, 40), BorderSizePixel = 0, ZIndex = 44 }, objCard)
 	corner(objBarBack, 5)
 	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
@@ -1484,7 +1484,7 @@ print("[SoapTycoon] client ready")
 		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil
-		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
+		objCard.Size = UDim2.fromOffset(292, compact and 58 or 108)
 		objSub.Visible = not compact
 		objBarBack.Visible = not compact
 		local tgt = targetPos()
@@ -1776,6 +1776,4 @@ end)()
 		{ "MIX", { "UI_MixingBowlIcon", "UI_SoapIcon" } },
 		{ "POUR", { "UI_SoapMoldIcon", "UI_SoapIcon" } },
 		{ "CUT", { "UI_SoapBarIcon", "UI_SoapIcon" } },
-		{ "SELL", { "UI_CoinStackIcon", "UI_CoinIcon" } },
-		{ "QUESTS", { "UI_JobsClipboardIcon", "UI_GoalsStarIcon" } },
-		{ "WORKERS", { "UI_
+		{ "SELL", { "UI_CoinStackIcon", "UI_

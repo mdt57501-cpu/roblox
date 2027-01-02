@@ -1,4 +1,81 @@
-k end end
+)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if st.earned < CONFIG.PrestigeCost then
+		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." lifetime earnings (you: $"..st.earned..")") return end
+	local keep = { prestige=st.prestige+1, pressed=st.pressed, sold=st.sold, earned=st.earned,
+		questsDone=st.questsDone, lastDaily=st.lastDaily, level=st.level }
+	local f = fresh()
+	for k,v in pairs(keep) do f[k]=v end
+	f.tutorial = 1; f.stage="mix"; f.mix=0
+	data[player] = f
+	toast(player,"PRESTIGE "..f.prestige.."! Permanent +25% bar value. Factory reset.")
+	refreshPlot(plot); sendState(player)
+end
+local function doDaily(player)
+	local st = data[player]; if not st then return end
+	if not st.owned.table then toast(player,"Daily unlocks after your Work Table!") return end
+	if os.time() - st.lastDaily <= 86400 then toast(player,"Daily reward already claimed. Come back tomorrow!") return end
+	st.lastDaily = os.time(); st.cash = st.cash + CONFIG.DailyReward
+	toast(player,"Daily reward: +$"..CONFIG.DailyReward.."!")
+	sendState(player)
+end
+local function doQuest(player, qid)
+	local st = data[player]; if not st then return end
+	for _,q in ipairs(QUESTS) do if q.id==qid then
+		if st.questsDone[qid] then toast(player,"Quest already claimed.") return end
+		if st[q.field] < q.goal then toast(player,q.name..": "..st[q.field].."/"..q.goal) return end
+		st.questsDone[qid] = true; st.cash = st.cash + q.reward
+		toast(player,"Quest complete: "..q.name.." +$"..q.reward)
+		sendState(player); return
+	end end
+end
+
+ActionR.OnServerEvent:Connect(function(player, action, arg)
+	if action=="mix" or action=="pour" or action=="cut" then doHand(player, action)
+	elseif action=="press" then doPress(player)
+	elseif action=="sell" then doSell(player)
+	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
+	elseif action=="hire" then doHire(player)
+	elseif action=="fire" then doFire(player)
+	elseif action=="prestige" then doPrestige(player)
+	elseif action=="daily" then doDaily(player)
+	elseif action=="quest" and type(arg)=="string" then doQuest(player, arg)
+	elseif action=="state" then
+		if data[player] then sendState(player)
+		elseif plots.onPlayerAdded then task.spawn(plots.onPlayerAdded, player) end -- self-heal missed join
+	end
+end)
+for _,plot in ipairs(plots) do
+	plot.sellPrompt.Triggered:Connect(function(player)
+		if plot.owner==player then doSell(player) else toast(player,"That is not your factory!") end
+	end)
+	for _,s in ipairs(STATIONS) do
+		local pr = plot["prompt_"..s.id]
+		pr.Triggered:Connect(function(player)
+			if plot.owner==player then doBuy(player, s.id) else toast(player,"That is not your factory!") end
+		end)
+	end
+end
+
+for _,p in ipairs(plots) do refreshPlot(p) end
+-- Idempotent join init + catch-up: PlayerAdded connects after the world
+-- build, so early joiners are picked up by the GetPlayers loop; guard
+-- (on the plots table; NOT data, whose pairs() loops are player states) collapses event/loop/"state" self-heal races to
+-- one load, one leaderstats, one plot claim.
+plots.joiningPlayers = {}
+plots.onPlayerAdded = function(player)
+	if data[player] or plots.joiningPlayers[player] then return end
+	plots.joiningPlayers[player] = "joining"
+	local ls = Instance.new("Folder"); ls.Name="leaderstats"; ls.Parent=player
+	for _,n in ipairs({"Cash","Level","Prestige"}) do
+		local v=Instance.new("IntValue"); v.Name=n; v.Parent=ls
+	end
+	load(player) -- yields on DataStore
+	if plots.joiningPlayers[player] == "left" then plots.joiningPlayers[player] = nil; data[player]=nil; return end
+	plots.joiningPlayers[player] = nil
+	local plot=plotOf(player)
+	for _,p in ipairs(plots) do if not p.owner then plot=p break end end
 	if plot then
 		plot.owner = player; refreshPlot(plot)
 		player:SetAttribute("PlotX", plot.ox)

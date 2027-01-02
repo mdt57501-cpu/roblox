@@ -170,7 +170,7 @@ local function corner(parent, r)
 end
 local function label(parent, text, size, pos, fontSize, color, align)
 	return make("TextLabel", { Text = text, Size = size, Position = pos,
-		BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+		BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBold,
 		TextSize = fontSize or 16, TextColor3 = color or Color3.fromRGB(255, 255, 255),
 		TextXAlignment = align or Enum.TextXAlignment.Left, TextWrapped = true }, parent)
 end
