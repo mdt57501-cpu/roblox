@@ -1,4 +1,17 @@
-ap do
+herOn or not cam then
+		if R8C.weatherFolder then
+			R8C.weatherFolder:Destroy(); R8C.weatherFolder = nil; R8C.weatherDrops = {}
+		end
+		return
+	end
+	if not R8C.weatherFolder then
+		R8C.weatherFolder = Instance.new("Folder"); R8C.weatherFolder.Name = "LocalWeather"
+		R8C.weatherFolder.Parent = Workspace
+	end
+	local inCave = state ~= nil and state.job ~= nil and state.job.kind == "cave"
+	local cap = reducedMotion and 40 or 110
+	local centre = cam.CFrame.Position
+	while #R8C.weatherDrops < cap do
 		local drop = Instance.new("Part")
 		drop.Name = inCave and "DustMote" or "RainStreak"
 		drop.Size = inCave and Vector3.new(0.28, 0.28, 0.28)
@@ -396,7 +409,7 @@ local function corner(o, r) local c = Instance.new("UICorner"); c.CornerRadius =
 local function stroke(o, col, th) local s = Instance.new("UIStroke"); s.Color = col; s.Thickness = th or 3; s.Parent = o end
 local btn = Instance.new("TextButton"); btn.Name = "DeepHowToBtn"
 btn.Size = UDim2.fromOffset(196, 56); btn.Position = UDim2.new(0, 18, 1, -142)
-btn.BackgroundColor3 = Color3.fromRGB(255, 128, 32); btn.TextColor3 = Color3.fromRGB(255,255,255)
+btn.BackgroundColor3 = Color3.fromRGB(235, 145, 78); btn.TextColor3 = Color3.fromRGB(255,255,255)
 btn.Font = Enum.Font.GothamBlack; btn.TextSize = 20; btn.Text = "HOW TO PLAY"
 btn.AutoButtonColor = true; btn.BorderSizePixel = 0; btn.Parent = gui; corner(btn, 16); stroke(btn, Color3.fromRGB(24,34,52), 3)
 do -- crystal-shard gloss, this button only
@@ -417,7 +430,7 @@ backdrop.ZIndex = 1; backdrop.Parent = gui
 local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = false
 card.Size = UDim2.fromOffset(460, 330); card.AnchorPoint = Vector2.new(0.5, 0.5)
 card.Position = UDim2.fromScale(0.5, 0.5); card.BackgroundColor3 = Color3.fromRGB(24,34,52)
-card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+card.ZIndex = 2; card.Parent = gui; corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 52)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1
 head.Font = Enum.Font.GothamBlack; head.TextSize = 26; head.TextColor3 = Color3.fromRGB(255,214,92)
@@ -725,7 +738,7 @@ end)()
 			return f
 		end
 		disc(0, 2, px, Color3.fromRGB(176, 118, 20))            -- rim shade
-		disc(0, 0, px, Color3.fromRGB(255, 201, 40))            -- face
+		disc(0, 0, px, Color3.fromRGB(235, 196, 80))            -- face
 		disc(px * 0.18, px * 0.18, px * 0.64, Color3.fromRGB(255, 226, 130))
 		disc(px * 0.24, px * 0.12, px * 0.26, Color3.fromRGB(255, 250, 220), 0.25) -- gloss in the coin
 	end

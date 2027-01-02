@@ -1,3 +1,131 @@
+aves: unlocks counter derived so the quest chain never stalls
+	if data.counters.unlocks == 0 then
+		data.counters.unlocks = (data.unlocked.sunset and 1 or 0) + (data.unlocked.deep and 1 or 0)
+	end
+	return data
+end
+
+-- Round 4 session locking: UpdateAsync claim + guarded save.
+-- Save table gains _v (version), _ts (last write), _lock = { id, ts }.
+-- Skipped entirely when game.JobId == "" (Studio / unpublished).
+local LOCK_STALE = 300
+local LOCK_TOAST = "Your save is active in another server - progress won't save this session. Rejoin in a few minutes."
+local function lockIdFor(player)
+	if game.JobId == "" then return nil end
+	return game.JobId .. "-" .. player.UserId .. "-" .. os.time() .. "-" .. math.random(1000000000)
+end
+local function freshOtherLock(old, myId, now)
+	if type(old) ~= "table" or type(old._lock) ~= "table" then return false end
+	local lock = old._lock
+	if type(lock.id) ~= "string" or lock.id == myId then return false end
+	if type(lock.ts) ~= "number" then return false end
+	return now - lock.ts <= LOCK_STALE
+end
+local function copyTable(t)
+	local o = {}
+	for k, v in pairs(t) do o[k] = v end
+	return o
+end
+
+-- Returns data, noSave, lockId, lockBlocked.
+-- Claim: nil save -> {_v=0,_ts,_lock} defaults; no/stale/my lock -> claim
+-- and load; fresh other lock -> abort, retry 5s x4, then session-only.
+-- Corrupt non-table -> abort, never overwrite. Transform never yields.
+local function loadData(player)
+	if not store then return defaultData(), false, nil, false end
+	local key = "u_" .. player.UserId
+	local myId = lockIdFor(player)
+	if not myId then -- locking skipped (JobId == "")
+		local ok, raw = pcall(function() return store:GetAsync(key) end)
+		if not ok then
+			warn("[FishingPier] Load failed for", player.Name, raw, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if raw ~= nil and type(raw) ~= "table" then
+			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		return sanitize(raw), false, nil, false
+	end
+	for attempt = 1, 5 do -- first try + 4 retries, 5s apart
+		local status, claimed = nil, nil
+		local now = os.time()
+		local ok, err = pcall(function()
+			return store:UpdateAsync(key, function(old)
+				if old ~= nil and type(old) ~= "table" then
+					status = "corrupt"
+					return nil -- abort: never overwrite corrupt data
+				end
+				if freshOtherLock(old, myId, now) then
+					status = "blocked"
+					return nil -- abort: another server owns this save
+				end
+				status = "claimed"
+				claimed = old
+				local out = old and copyTable(old) or { _v = 0 }
+				if type(out._v) ~= "number" then out._v = 0 end
+				out._ts = now
+				out._lock = { id = myId, ts = now }
+				return out
+			end)
+		end)
+		if not ok then
+			warn("[FishingPier] Load failed for", player.Name, err, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if status == "claimed" then
+			return sanitize(claimed), false, myId, false
+		elseif status == "corrupt" then
+			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
+			return defaultData(), true, nil, false
+		end
+		if attempt < 5 then task.wait(5) end
+	end
+	warn("[FishingPier] Save locked by another server for", player.Name, "- session-only")
+	return defaultData(), true, nil, true
+end
+
+-- Release a claim we took but never used (player left during load).
+local function releaseClaim(player, myId)
+	if not store or not myId then return end
+	local now = os.time()
+	local ok, err = pcall(function()
+		return store:UpdateAsync("u_" .. player.UserId, function(old)
+			if type(old) ~= "table" then return nil end
+			if type(old._lock) ~= "table" or old._lock.id ~= myId then return nil end
+			local out = copyTable(old)
+			out._v = (type(old._v) == "number" and old._v or 0) + 1
+			out._ts = now
+			out._lock = nil
+			return out
+		end)
+	end)
+	if not ok then warn("[FishingPier] Lock release failed for", player.Name, err) end
+end
+
+local function saveData(player, release)
+	local entry = playersData[player]
+	if not entry or not store or entry.noSave or entry.released then return end
+	if entry.saving then -- queue, never drop (leave save)
+		entry.saveAgain = true
+		entry.saveRelease = entry.saveRelease or release
+		return
+	end
+	entry.saving = true
+	entry.saveRelease = release
+	repeat
+		entry.saveAgain = false
+		local releaseThis = entry.saveRelease
+		entry.saveRelease = false
+		local d = entry.data
+		local snapshot = {
+			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
+			carry = entry.carry, carryValue = entry.carryValue,
+			upgrades = copyTable(d.upgrades), unlocked = copyTable(d.unlocked), lifetime = d.lifetime,
+			prestige = d.prestige, prestigeBase = d.prestigeBase or 0,
+			helper = d.helper, questIdx = d.questIdx,
+			achievements = copyTable(d.achievements), collection = copyTable(d.collection),
+			counters = copyTable(d.counters),
 			dailyStreak = d.dailyStreak, dailyLastDay = d.dailyLastDay,
 			playSeconds = d.playSeconds,
 			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
@@ -1411,7 +1539,7 @@ do
 	-- shipped golden-hour look. Readability floor: ambient/brightness
 	-- never drop to true night; existing pier lamps brighten instead
 	-- (no new PointLights). Golden Hour event owns lighting while live.
-	local BASE = { clock = 15.6, amb = Color3.fromRGB(138, 140, 132),
+	local BASE = { clock = 15.6, amb = Color3.fromRGB(142, 136, 122),
 		out = Color3.fromRGB(152, 160, 152), fog = Color3.fromRGB(190, 224, 242),
 		bright = 2.3, lamp = 1.7 }
 	local DUSK = { amb = Color3.fromRGB(122, 116, 140),
@@ -1559,8 +1687,7 @@ local function buildRod(player)
 		p.Name = name
 		p.Size = size
 		p.CFrame = cf
-		p.Color = color
-		p.Material = material or Enum.Material.SmoothPlastic
+		p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
 		if shape then p.Shape = shape end
 		p.CanCollide = false
 		p.CanQuery = false
@@ -2015,134 +2142,4 @@ do
 			if rec.p.Parent then
 				if rec.kind == "wheel" then
 					rec.p.CFrame = origin * CFrame.new(rec.center)
-						* CFrame.Angles(0, 0, -VEH.steerVis * 2.4)
-						* CFrame.new(-rec.center) * rec.localCF
-				elseif rec.kind == "prop" then
-					rec.p.CFrame = origin * CFrame.new(rec.center)
-						* CFrame.Angles(0, 0, VEH.propSpin or 0)
-						* CFrame.new(-rec.center) * rec.localCF
-				else
-					rec.p.CFrame = origin * rec.localCF
-				end
-				if rec.kind == "wake" then
-					rec.p.Transparency = speedFrac < 0.06 and 1
-						or math.clamp(0.88 - speedFrac * 0.55, 0.3, 0.88)
-				end
-			end
-		end
-		local driver = VEH.driver
-		local root = driver and driver.Character
-			and driver.Character:FindFirstChild("HumanoidRootPart")
-		if root then
-			-- helm seat behind console (local -0.9, front +Z); HRP -Z is
-			-- character forward, so yaw + pi faces the bow
-			root.CFrame = origin * CFrame.new(-0.9, 4.35, -0.55)
-				* CFrame.Angles(0, math.pi, 0)
-		end
-		-- round 6 passenger on the stern bench cushion, facing the bow
-		local proot = VEH.passenger and VEH.passenger.Character
-			and VEH.passenger.Character:FindFirstChild("HumanoidRootPart")
-		if proot then
-			proot.CFrame = origin * CFrame.new(1.25, 3.95, -3.9)
-				* CFrame.Angles(0, math.pi, 0)
-		end
-	end
-	VEH.applyTransform = applyTransform
-	local function blockedAt(pos, yaw, sizeOverride)
-		local ok, parts = pcall(function()
-			local params = OverlapParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			local excl = { VEH.model }
-			if VEH.driver and VEH.driver.Character then
-				table.insert(excl, VEH.driver.Character)
-			end
-			if VEH.passenger and VEH.passenger.Character then
-				table.insert(excl, VEH.passenger.Character)
-			end
-			params.FilterDescendantsInstances = excl
-			pcall(function() params.RespectCanCollide = true end)
-			local cf = CFrame.new(pos.X, 0, pos.Z) * CFrame.Angles(0, yaw, 0)
-			return Workspace:GetPartBoundsInBox(cf,
-				sizeOverride or Vector3.new(6.6, 4.5, 13.6), params)
-		end)
-		if not ok or type(parts) ~= "table" then return false end
-		for _, part in ipairs(parts) do
-			if part:IsA("BasePart") and (part.Transparency or 0) < 0.55 then
-				local top = part.Position.Y + part.Size.Y / 2
-				local bottom = part.Position.Y - part.Size.Y / 2
-				if top > -1.9 and bottom < 3.4 then
-					if part.CanCollide then return true end
-					-- channel buoys + people block even though non-collidable
-					if string.sub(part.Name, 1, 4) == "Buoy"
-						or string.sub(part.Name, 1, 11) == "ChannelBuoy" then
-						return true
-					end
-					local node, depth = part.Parent, 0
-					while node and depth < 4 do
-						if string.sub(node.Name or "", 1, 4) == "NPC_" then return true end
-						node, depth = node.Parent, depth + 1
-					end
-				end
-			end
-		end
-		return false
-	end
-	VEH.blockedAt = blockedAt
-	local function promptText()
-		for _, gp in ipairs(VEH.prompts or {}) do
-			gp.ActionText = "Fish from pier"
-			gp.ObjectText = "SS Sunny - moored decoration, not boardable"
-		end
-	end
-	function VEH.stateFor(player)
-		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "boat",
-			driving = false, riding = false, -- Jan 1: moored decoration
-			driverName = nil, passengerName = nil, speed = 0 }
-	end
-	function VEH.enter(player)
-		do return false end -- Jan 1: SS Sunny is moored decoration, never boardable
-		if VEH.driver == player or VEH.passenger == player then return false end
-		if VEH.driver then return VEH.enterPassenger(player) end
-		local char = player.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if not root or not hum or hum.Health <= 0 then return false end
-		local nearDeck = VEH.deckAnchor
-			and (root.Position - VEH.deckAnchor.Position).Magnitude <= 15
-		local nearBoat = (root.Position - VEH.pos).Magnitude <= 17
-		if not nearDeck and not nearBoat then
-			toast(player, "Board at the Sunny Pier rail sign (east side).")
-			return false
-		end
-		if math.abs(VEH.speed) > 2 then
-			toast(player, "Let the boat settle first.")
-			return false
-		end
-		local entry = playersData[player]
-		if entry and entry.phase ~= "idle" then
-			toast(player, "Reel in first, then board.")
-			return false
-		end
-		VEH.driver = player
-		VEH.emptySince = nil
-		VEH.throttle, VEH.steer, VEH.brake = 0, 0, false
-		VEH.lastInputAt = os.clock()
-		pcall(function() hum.Sit = true end)
-		pcall(function() hum.AutoRotate = false end)
-		pcall(function() hum.WalkSpeed = 0 end)
-		root.Anchored = true
-		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
-		if hum.Died then
-			VEH.diedConn = hum.Died:Connect(function() VEH.exit(player, false, true) end)
-		end
-		promptText()
-		applyTransform()
-		toast(player, "Sailing! W/S throttle + reverse, A/D steer, Space brake. "
-			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to leave.")
-		sendState(player)
-		return true
-	end
-	function VEH.exit(player, place, force)
-		if VEH.driver ~= player then return false end
-		if not force and math.abs(VEH.s
+						* CFrame.

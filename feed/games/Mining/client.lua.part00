@@ -358,7 +358,7 @@ for i, spec in ipairs({ { "coin", rgb(245, 196, 84) }, { "level", rgb(64, 150, 2
 	R8C.pillLabels[spec[1]].TextStrokeTransparency = 0.45
 end
 -- objective line
-local objBar = frame(gui, 0.5, 0.07, 0.62, 0.064, Color3.fromRGB(36, 104, 216), 0.05) -- chunky tutorial card -- R9 taller: long queue objective wraps 2 lines, not cut
+local objBar = frame(gui, 0.5, 0.07, 0.62, 0.064, Color3.fromRGB(74, 128, 216), 0.05) -- chunky tutorial card -- R9 taller: long queue objective wraps 2 lines, not cut
 objBar.AnchorPoint = Vector2.new(0.5, 0)
 R8C.stepChip = frame(objBar, 0.008, 0.16, 0.085, 0.68, rgb(255, 170, 40), 0)
 R8C.stepLabel = label(R8C.stepChip, "STEP 1", 0, 0, 1, 1, 13, rgb(70, 40, 6),
@@ -769,7 +769,7 @@ warnLabel.Visible = false
 local markerLabel = label(gui, "", 0.4, 0.17, 0.2, 0.04, 15, CREAM, Enum.TextXAlignment.Center) -- R9
 local objectiveRing = Instance.new("Part") -- glowing objective ring (reference bar)
 objectiveRing.Name = "ObjectiveRing"; objectiveRing.Shape = Enum.PartType.Cylinder
-objectiveRing.Size = Vector3.new(0.3, 7, 7); objectiveRing.Color = Color3.fromRGB(255, 196, 48)
+objectiveRing.Size = Vector3.new(0.3, 7, 7); objectiveRing.Color = Color3.fromRGB(235, 191, 81)
 objectiveRing.Material = Enum.Material.Neon; objectiveRing.Anchored = true
 objectiveRing.CanCollide = false; objectiveRing.CanQuery = false; objectiveRing.CanTouch = false
 objectiveRing.CastShadow = false; objectiveRing.Transparency = 0.25
@@ -869,6 +869,7 @@ local function closeAllPanels()
 	backdrop.Visible = false
 end
 R8C.closeHowTo = function()
+	if R8C.ref and R8C.ref.closeDialogue then R8C.ref.closeDialogue() end -- dialogue never stacks under a panel
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if pg then for _, d in ipairs(pg:GetDescendants()) do
 		if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
@@ -987,7 +988,9 @@ local function refreshPanels()
 		label(row, job.desc .. (job.bigFull and "  [cave crews full - TAKE queues you]" or ""), 0.02, 0.62, 0.72, 0.34, 13, MUTED)
 		local btn = button(row, job.locked and ("LV " .. job.level) or (job.bigFull and "QUEUE" or (job.savedPct and "RESUME" or "TAKE")),
 			0.78, 0.22, 0.19, 0.56, job.locked and rgb(90, 84, 80) or rgb(84, 118, 66), function()
-				if not job.locked then
+				if job.locked then
+					localToast(job.name .. " needs level " .. job.level .. " - finish contracts to level up.")
+				else
 					jobsPanel.Visible = false
 					if R8C.syncBackdrop then R8C.syncBackdrop() end
 					R.TakeJob:FireServer(job.id)
@@ -1016,7 +1019,10 @@ local function refreshPanels()
 		label(row, item.desc, 0.02, 0.44, 0.7, 0.5, 13, MUTED)
 		button(row, item.maxed and "MAX" or ((state.coins >= item.price and "BUY " or "") .. item.price .. " coins"), 0.76, 0.2, 0.21, 0.6,
 			item.maxed and rgb(90, 84, 80) or (state.coins >= item.price and rgb(84, 118, 66) or rgb(96, 70, 44)), function()
-				if not item.maxed then R.BuyUpgrade:FireServer(item.id) end
+				if item.maxed then localToast(item.name .. " is maxed.")
+				elseif state.coins < item.price then
+					localToast("Need " .. item.price .. " coins for " .. item.name .. " (you have " .. state.coins .. ").")
+				else R.BuyUpgrade:FireServer(item.id) end
 			end)
 		y += 84
 	end
@@ -1051,7 +1057,7 @@ end)
 local finishLooseArmedUntil = 0
 finishBtn.MouseButton1Click:Connect(function()
 	if state and state.job and state.job.pct < (state.job.finishPct or 90) then
-		localToast(string.format("Finish at %d%% mined - you are at %.1f%%. Keep mining!", state.job.finishPct or 90, state.job.pct)); return
+		localToast(string.format("Finish at %.1f%% mined - you are at %.1f%%. Keep mining!", state.job.finishPct or 90, state.job.pct)); return
 	end
 	-- Crew D finish honesty: loose chunks do NOT pay at finish
 	-- (backpack + cart do) - warn once, second tap settles anyway.
@@ -1171,10 +1177,11 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		elseif s.job.cartLoad >= s.job.cartCap then teach = "  |  Cart full - click it to send to the tipple"
 		elseif s.job.loose > 0 and s.job.backpack == 0 then teach = "  |  Click loose chunks to pick them up"
 		elseif s.job.backpack >= s.job.packCap then teach = "  |  Backpack full - click the cart to load it" end
-		objLabel.Text = string.format("%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s",
+		objLabel.Text = string.format("%s: %.1f%% mined (finish at %.1f%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s%s",
 			s.job.name, s.job.pct, s.job.finishPct, s.job.backpack, s.job.packCap,
 			s.job.cartLoad, s.job.cartCap, s.job.cartState ~= "idle" and "(rolling)" or "",
-			s.job.loose, (s.job.bonusMet and "   FOREMAN BONUS MET" or "") .. teach)
+			s.job.loose, (s.job.crewCarry or 0) > 0 and ("   Crew carrying " .. s.job.crewCarry) or "",
+			(s.job.bonusMet and "   FOREMAN BONUS MET" or "") .. teach)
 		local goal
 		if s.job.pct < 25 then goal = "Next goal: 25% mined"
 		elseif s.job.pct < 50 then goal = "Next goal: 50% mined"
@@ -1193,7 +1200,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		end
 		finishBtn.Visible = true
 		local canFinish = s.job.pct >= (s.job.finishPct or 90)
-		finishBtn.Text = canFinish and "\u{2605} FINISH" or string.format("FINISH %d%% (%.1f%%)", s.job.finishPct or 90, s.job.pct)
+		finishBtn.Text = canFinish and "\u{2605} FINISH" or string.format("FINISH %.1f%% (%.1f%%)", s.job.finishPct or 90, s.job.pct)
 		finishBtn.BackgroundColor3 = canFinish and rgb(34, 158, 92) or rgb(95, 95, 105)
 		leaveBtn.Visible = true
 		leaveBtn.Text = "LEAVE"
@@ -1953,17 +1960,4 @@ end)
 -- (40 + near-static under reduced motion); never replicates.
 function R8C.weatherStep(dt)
 	local cam = Workspace.CurrentCamera
-	if not weatherOn or not cam then
-		if R8C.weatherFolder then
-			R8C.weatherFolder:Destroy(); R8C.weatherFolder = nil; R8C.weatherDrops = {}
-		end
-		return
-	end
-	if not R8C.weatherFolder then
-		R8C.weatherFolder = Instance.new("Folder"); R8C.weatherFolder.Name = "LocalWeather"
-		R8C.weatherFolder.Parent = Workspace
-	end
-	local inCave = state ~= nil and state.job ~= nil and state.job.kind == "cave"
-	local cap = reducedMotion and 40 or 110
-	local centre = cam.CFrame.Position
-	while #R8C.weatherDrops < c
+	if not weat

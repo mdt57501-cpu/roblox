@@ -1,4 +1,104 @@
-Idx, s in ipairs(inst.stops) do
+ rng:NextNumber(-2.6, 2.6)
+	local model = oreChunkModel(inst.folder, inst.def.ore, lx, 1.0, lz, 2.0, rng:NextInteger(1, 99999))
+	setOff(0, 0)
+	model.Name = "LooseOre_" .. id
+	local core = model:GetDescendants()[1]
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d:SetAttribute("chunkId", id)
+			if not core or not core:IsA("BasePart") then core = d end
+		end
+	end
+	local hitBall = ball(model, "ChunkHitbox", 3.0, 3.0, 3.0, lx + inst.originX, 1.2, lz + inst.originZ,
+		rgb(255, 255, 255), Enum.Material.SmoothPlastic,
+		{ transp = 1, shadow = false, noJitter = true })
+	hitBall:SetAttribute("chunkId", id)
+	local chunk = { id = id, model = model, pos = Vector3.new(lx + inst.originX, 1, lz + inst.originZ) }
+	inst.chunks[id] = chunk
+	inst.looseCount += 1
+	if core and core:IsA("BasePart") then
+		prompt(core, "Pick up", oreTag(inst.def.ore) .. " chunk", 11, function(player)
+			if CONFIG.coopIsMember(inst, player) then pickupOre(player, id) end
+		end, 0.25) -- frequent verb: shorter hold, still hold-E
+	end
+	return chunk
+end
+
+local function buildInstance(player, def)
+	local slot = allocSlot()
+	if not slot then return nil end
+	local originX = 3000 + slot * 1600
+	local folder = Instance.new("Folder")
+	folder.Name = string.format("Site_%d_%s", slot, def.id)
+	folder.Parent = worldRoot
+	local inst = { def = def, owner = player, members = { [player] = true },
+		memberList = { player }, slot = slot, folder = folder,
+		originX = originX, originZ = 0, nodes = {}, chunks = {}, nextChunkId = 0,
+		looseCount = 0, backpack = 0, shored = {}, unstable = {},
+		bonusZone = 1, warning = nil, perfectsInZone = {},
+		nextCaveIn = tick() + rng:NextNumber(75, 115), partsBefore = partCount }
+	local d = playerData[player]
+	local saved = d.savedJobs[def.id]
+	if saved and saved.v ~= CONFIG.SaveVersion then saved = nil end
+	inst.bonusZone = (saved and saved.bonusZone) or rng:NextInteger(1, def.zones)
+	inst.workerWorked = {}
+	if saved and type(saved.workerWorked) == "table" then
+		for id, n in pairs(saved.workerWorked) do
+			local nid = math.floor(tonumber(id) or 0)
+			if CONFIG.WorkerDefs[nid] and (tonumber(n) or 0) > 0 then
+				inst.workerWorked[nid] = math.floor(n)
+			end
+		end
+	end
+	local prevWorld = world
+	world = folder
+	setOff(originX, 0)
+	if def.kind == "cave" then buildCave(folder, def, inst) else buildQuarry(folder, def, inst) end
+	for _, zoneIdx in ipairs(def.unstable) do
+		inst.unstable[zoneIdx] = buildUnstable(folder, inst, zoneIdx)
+	end
+	-- cart at first stop
+	local stop = inst.stops[1]
+	inst.cart = buildCart(folder, stop.x, stop.z, 0)
+	inst.spawnWorld = Vector3.new(inst.spawnLocal.X + originX, inst.spawnLocal.Y, inst.spawnLocal.Z)
+	-- cart prompts on invisible anchors that ride with the cart
+	local function cartAnchor(name, lx, lz)
+		local a = box(folder, name, 1, 1, 1, stop.x + lx, 4.6, stop.z + lz,
+			rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
+		table.insert(inst.cart.movers, { part = a, base = a.CFrame })
+		return a
+	end
+	prompt(cartAnchor("DepositAnchor", 4.6, 0), "Load cart", "Ore cart", 14, function(p)
+		if CONFIG.coopIsMember(inst, p) then depositOre(p) end
+	end)
+	local sendAnchor = cartAnchor("SendAnchor", -4.6, 0)
+	local sendPrompt = prompt(sendAnchor, "Send to tipple", "Ore cart", 14, function(p)
+		if CONFIG.coopIsMember(inst, p) then sendCart(p) end
+	end)
+	-- Jan 1 (Bobby): cart is decoration/automation only -- no ride or
+	-- passenger prompts. Load cart + Send to tipple (above) stay as
+	-- stationary automation; the cart rolls itself, nobody rides it.
+	-- round 5: rideable-cart rail bounds (derail-proof clamp) +
+	-- station platforms so stops read as stations, not just signs
+	inst.railMaxZ = inst.tipplePos.z
+	inst.railMinZ = inst.stops[#inst.stops].z - 28
+	do -- buffer stop at the deep end of the line
+		local bz = inst.railMinZ - 3
+		for _, sx in ipairs({ -1, 1 }) do
+			box(folder, "BufferPost", 0.8, 4.6, 0.8, sx * 1.6, 2.3, bz, rgb(84, 60, 40),
+				Enum.Material.Wood, { collide = true, rx = 18 })
+			box(folder, "BufferBrace", 0.55, 4.2, 0.55, sx * 1.6, 1.8, bz - 1.8, rgb(96, 70, 46),
+				Enum.Material.Wood, { rx = -32 })
+		end
+		for i = -2, 2 do
+			box(folder, "BufferBeam", 1.15, 1.15, 0.7, i * 1.18, 3.6, bz + 0.7,
+				i % 2 == 0 and rgb(196, 70, 54) or rgb(238, 230, 214),
+				Enum.Material.Wood, { collide = true })
+		end
+		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 226, 200))
+	end
+	-- call-cart posts at every stop
+	for stopIdx, s in ipairs(inst.stops) do
 		-- station platform: plank deck east of the rails, worn edge
 		-- stripe, support posts, bench, ore sacks, crate/barrel
 		for i = -3, 3 do
@@ -367,6 +467,7 @@ local function coopDetach(player, silent)
 	if inst.owner == player then
 		local partner = nil
 		for _, m in ipairs(members) do if m ~= player then partner = m break end end
+		if CONFIG.flushCrewCarry then CONFIG.flushCrewCarry(player, "loose") end -- carry stays on site for partner
 		snapshotProgress(player) -- writes owner's savedJobs[def]
 		local pd = playerData[partner]
 		pd.savedJobs[inst.def.id] = d.savedJobs[inst.def.id]
@@ -443,7 +544,8 @@ local function finishJob(player)
 	local contractPay = math.floor(inst.def.pay * pct / 100 * (bonus and CONFIG.BonusPayMult or 1)
 		* CONFIG.prestigeMult(d))
 	local tip = pct >= 95 and math.floor(inst.def.pay * 0.12) or 0
-	local oreUnits = inst.backpack + inst.cart.load + (inst.cartInFlight or 0)
+	local crewCarry = CONFIG.flushCrewCarry and CONFIG.flushCrewCarry(player, "pay") or 0 -- CART crew hands pay too
+	local oreUnits = inst.backpack + inst.cart.load + (inst.cartInFlight or 0) + crewCarry
 	inst.cartInFlight = 0 -- settled here; the rolling cart must not pay again
 	local orePay = oreUnits * orePrices()[inst.def.ore]
 	local total = contractPay + tip + orePay
@@ -904,6 +1006,34 @@ end
 			w.entry = e
 		end
 	end
+	-- Crew D carry truth: chunks in a CART worker's hands are real ore.
+	-- Counted in saves (snapshot loose), paid at finish, dropped loose
+	-- on fire / owner handover -- never silently deleted with the rig.
+	function CONFIG.crewCarryCount(player)
+		local n = 0
+		for _, w in pairs(live[player] or {}) do n += w.carry or 0 end
+		return n
+	end
+	function CONFIG.flushCrewCarry(player, mode, onlyId)
+		local d = playerData[player]
+		local inst = d and d.instance
+		local n = 0
+		for id, w in pairs(live[player] or {}) do
+			if (not onlyId or id == onlyId) and (w.carry or 0) > 0 then
+				n += w.carry
+				if mode == "pay" and inst then
+					inst.workerWorked = inst.workerWorked or {}
+					inst.workerWorked[id] = (inst.workerWorked[id] or 0) + w.carry
+				elseif mode == "loose" and inst and inst.folder.Parent then
+					for _ = 1, w.carry do
+						spawnLooseChunk(inst, w.pos or Vector3.new(inst.cart.x + 6, 1, inst.cart.z))
+					end
+				end
+				w.carry = 0
+			end
+		end
+		return n
+	end
 	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
 		local d = playerData[player]
 		if not d or type(action) ~= "string" then return end
@@ -927,9 +1057,11 @@ end
 				def.name, def.role, station, def.wage, def.wage * 6))
 		elseif action == "fire" then
 			if not at then return end
+			local dropped = CONFIG.flushCrewCarry(player, "loose", id)
 			table.remove(d.crew, at)
 			toast(player, "Fired " .. def.name
-				.. " - work already done this contract is still paid at finish.")
+				.. " - work already done this contract is still paid at finish."
+				.. (dropped > 0 and (" Dropped " .. dropped .. " carried chunks loose.") or ""))
 		elseif action == "assign" then
 			if not at then
 				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their station.") return
@@ -1889,155 +2021,4 @@ local function onPlayerAdded(player)
 					end
 				end
 			end
-			toast(player, waiting or "Welcome back to Copper Creek! TAKE A JOB has your work.")
-		end
-		broadcastState(player)
-	end)
-end
-R.RequestState.OnServerEvent:Connect(function(player) -- client self-heal
-	if playerData[player] then broadcastState(player)
-	else task.spawn(onPlayerAdded, player) end
-end)
-Players.PlayerAdded:Connect(onPlayerAdded)
-for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, player) end
-Players.PlayerRemoving:Connect(function(player)
-	if R7.joiningPlayers[player] then R7.joiningPlayers[player] = "left" end
-	local d = playerData[player]
-	R7.coopDeclines[player] = nil
-	for _, od in pairs(playerData) do
-		if od.coopInvite and od.coopInvite.from == player then od.coopInvite = nil end
-	end
-	for _, row in pairs(R7.coopDeclines) do row[player] = nil end
-	if d and d.ridingCart then CONFIG.cartRideExit(player, false, true) end
-	removeFromBigQueue(player)
-	local freedBig = false
-	if d and d.instance then
-		if not coopDetach(player, true) then
-			freedBig = d.instance.def.tier == "big"
-			snapshotProgress(player)
-			teardownInstance(d.instance)
-			d.instance = nil
-		end
-	end
-	savePlayer(player, true)
-	playerData[player] = nil
-	if freedBig then promoteBigQueue() end
-end)
-
----------------------------------------------------------------- LOOPS
--- NPC idle/walk, drips, ring pulse, cave-ins, drill cooling, autosave
-task.spawn(function()
-	local t = 0
-	local seasonalPollAt = 0
-	while true do
-		task.wait(0.12)
-		t += 0.12
-		if t - seasonalPollAt >= 1 then
-			seasonalPollAt = t
-			R7.syncSeasonal() -- live attribute toggle, whole-model cleanup
-			R7.syncSeason2()
-			-- round 8 environment poll: day/night + weather flags.
-			-- Clock itself advances smoothly below; clients apply
-			-- hub/quarry lighting from state.environment (caves keep
-			-- lantern lighting), server drives work-light heads.
-			local function attrBool(name, fallback)
-				local ok, v = pcall(function() return Workspace:GetAttribute(name) end)
-				if ok and type(v) == "boolean" then return v end
-				return fallback
-			end
-			local dn = attrBool("DayNightEnabled", CONFIG.DayNight.Enabled)
-			local wx = attrBool("WeatherEnabled", CONFIG.Weather.Enabled)
-			if dn ~= R8.dayNightOn then
-				R8.dayNightOn = dn
-				if not dn then
-					R8.phase = "day"; R8.phaseApplied = nil; R8.npcSpeed = 1
-					for _, head in ipairs(R8.workLights) do
-						head.Material = Enum.Material.Glass
-						head.Color = rgb(226, 230, 224)
-					end
-					R8.litApplied = false
-				end
-				broadcastAll()
-			end
-			if dn then
-				local ok, pin = pcall(function()
-					return Workspace:GetAttribute("DayNightClock") end)
-				if ok and type(pin) == "number" and pin == pin then
-					R8.clock = math.clamp(pin, CONFIG.DayNight.MinClock,
-						CONFIG.DayNight.MaxClock)
-				end
-			end
-			if wx ~= R8.weatherOn then
-				R8.weatherOn = wx
-				broadcastAll()
-			end
-		end
-		if R8.dayNightOn then
-			local span = CONFIG.DayNight.MaxClock - CONFIG.DayNight.MinClock
-			R8.clock += span / (CONFIG.DayNight.CycleMinutes * 60) * 0.12 * R8.clockDir
-			if R8.clock >= CONFIG.DayNight.MaxClock then
-				R8.clock = CONFIG.DayNight.MaxClock; R8.clockDir = -1
-			elseif R8.clock <= CONFIG.DayNight.MinClock then
-				R8.clock = CONFIG.DayNight.MinClock; R8.clockDir = 1
-			end
-			local clock = R8.clock
-			R8.phase = clock < 8 and "morning" or clock < 17 and "day"
-				or clock < 18.8 and "evening" or "night"
-			if R8.phaseApplied ~= R8.phase then
-				R8.phaseApplied = R8.phase
-				R8.npcSpeed = R8.phase == "night" and 0.45
-					or R8.phase == "evening" and 0.75 or 1
-				broadcastAll() -- clients relight hub/quarry per phase
-			end
-			local lit = clock >= 17.4 or clock <= 7.2
-			if R8.litApplied ~= lit then
-				R8.litApplied = lit
-				for _, head in ipairs(R8.workLights) do
-					head.Material = lit and Enum.Material.Neon or Enum.Material.Glass
-					head.Color = lit and rgb(255, 226, 170) or rgb(226, 230, 224)
-				end
-			end
-		end
-		local ppos = {}
-		for player in pairs(playerData) do
-			local root = hrp(player)
-			if root then table.insert(ppos, root.Position) end
-		end
-		for ni, entry in ipairs(npcs) do
-			local bob = math.sin(t * 2.2 + entry.phase) * 0.07
-			local dx, dz, swing = 0, 0, 0
-			if entry.walk then
-				local w = entry.walk
-				-- round 8 schedule: town walkers slow at dusk/night
-				local cycle = (t * w.speed * (entry.owner and 1 or R8.npcSpeed)
-					+ entry.phase * 0.1) % 2
-				local frac = cycle < 1 and cycle or 2 - cycle
-				dx = (w.x1 + (w.x2 - w.x1) * frac) - entry.home.X
-				dz = (w.z1 + (w.z2 - w.z1) * frac) - entry.home.Z
-				swing = math.sin(t * 5.2 + entry.phase) * 0.32
-				bob = math.abs(math.sin(t * 5.2 + entry.phase)) * 0.14
-			end
-			local cx, cz = entry.home.X + dx, entry.home.Z + dz
-			local nearDist, nearPos = 1e9, nil
-			for _, pp in ipairs(ppos) do
-				local dd = math.sqrt((pp.X - cx) ^ 2 + (pp.Z - cz) ^ 2)
-				if dd < nearDist then nearDist, nearPos = dd, pp end
-			end
-			local reacting = entry.reaction and tick() >= (entry.reactAt or 0) and tick() < (entry.reactionUntil or 0)
-			if not reacting and not entry.walk and nearDist > 200 and (math.floor(t / 0.12) + ni) % 4 ~= 0 then
-				continue -- perf: far idle NPCs at 1/4 rate
-			end
-			if not reacting and nearDist < 11 and tick() - (entry.waveAt or 0) > 14 then
-				entry.waveAt = tick(); entry.reaction = "wave"; entry.reactAt = tick()
-				entry.reactionUntil = tick() + 1.8; reacting = true
-				npcSay(entry, entry.owner and "Hey! Face is looking good."
-					or entry.role == "BunkMiner" and "Off shift? Table's free."
-					or "Hey! TAKE A JOB has fresh contracts.", 2.8)
-			end
-			if entry.bubble then -- speech bubble near players only, toggle on change
-				local show = entry.sayText and tick() >= (entry.sayAt or 0)
-					and tick() < (entry.sayUntil or 0) and nearDist < 95
-				local key = show and entry.sayText or nil
-				if key ~= entry.sayShown then
-					entry.sayShown = key
-					entry.bubble.Enabled = key ~
+			toast(player, waiting or "Welcome 

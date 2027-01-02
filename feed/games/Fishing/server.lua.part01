@@ -1,4 +1,63 @@
-), Vector3.new(fx, 1.2, -41), CREAM, Enum.Material.Wood)
+lastic, false, Vector3.new(0, 0, 0))
+	awning.CanQuery = false
+	beam(world, "DockAwningTrim", Vector3.new(sx - 7.2, 6.55, sz - 11.9), Vector3.new(sx + 7.2, 6.55, sz - 11.9), 0.3, CREAM, Enum.Material.SmoothPlastic, false)
+	local dockSign = part(world, "DockSign", Vector3.new(5.6, 1.5, 0.3), Vector3.new(sx - 4.2, 5.55, sz - 11.85), WOOD_DARK, Enum.Material.Wood, false)
+	sign(dockSign, "BAIT DELIVERIES", Color3.fromRGB(190, 240, 255), 0.1, 170, 1.4)
+	-- hand truck with a fish crate, coiled rope, bait barrels (simple builds)
+	beam(world, "HandTruckRail", Vector3.new(sx - 4.6, 0.8, sz - 10.6), Vector3.new(sx - 4.6, 4.4, sz - 9.9), 0.2, Color3.fromRGB(196, 80, 60), Enum.Material.Metal, false)
+	beam(world, "HandTruckRail", Vector3.new(sx - 3.4, 0.8, sz - 10.6), Vector3.new(sx - 3.4, 4.4, sz - 9.9), 0.2, Color3.fromRGB(196, 80, 60), Enum.Material.Metal, false)
+	beam(world, "HandTruckBar", Vector3.new(sx - 4.6, 4.4, sz - 9.9), Vector3.new(sx - 3.4, 4.4, sz - 9.9), 0.2, Color3.fromRGB(196, 80, 60), Enum.Material.Metal, false)
+	for _, wx in ipairs({ sx - 4.75, sx - 3.25 }) do
+		cyl(world, "HandTruckWheel", 0.3, 0.95, Vector3.new(wx, 1.15, sz - 10.65), Color3.fromRGB(44, 46, 54), Enum.Material.SmoothPlastic, false, Vector3.new(0, 0, 0))
+	end
+	part(world, "DockFishCrate", Vector3.new(2.2, 1.5, 1.9), Vector3.new(sx - 4.0, 1.9, sz - 10.2), Color3.fromRGB(90, 150, 200), Enum.Material.SmoothPlastic, true, 0, Vector3.new(-10, 0, 0))
+	ball(world, "DockFish", Vector3.new(0.5, 0.45, 1.6), Vector3.new(sx - 4.0, 2.85, sz - 10.2), SPECIES_COLOR["Snapper"], Enum.Material.SmoothPlastic, false)
+	for i = 0, 2 do
+		local coil = cyl(world, "RopeCoil", 0.32, 1.9 - i * 0.35, Vector3.new(sx + 5.6, 0.95 + i * 0.34, sz - 10.4), Color3.fromRGB(196, 170, 120), Enum.Material.SmoothPlastic, false)
+		coil.CanQuery = false
+	end
+	barrel(sx + 3.4, 2.2, sz - 10.3, Color3.fromRGB(86, 160, 120))
+	-- dockhand (pair-chatter partner for Bea; wave role, reacts to catches)
+	local doss = makeNPC("Dockhand Doss", Vector3.new(sx + 1.2, 0.7, sz - 10.1), 180,
+		Color3.fromRGB(220, 140, 70), Color3.fromRGB(70, 84, 96), Color3.fromRGB(150, 102, 72),
+		Color3.fromRGB(90, 200, 220), "cap")
+	doss.role = "wave"
+	doss.phrase = "Doss: Fresh bait in, every morning!"
+	table.insert(anim.npcs, doss)
+end
+
+-- beach dressing: umbrellas, towels, cooler, sandcastle, palms, fence
+local function umbrella(x, z, c1, c2)
+	cyl(world, "UmbrellaPole", 6.4, 0.32, Vector3.new(x, 3.2, z), CREAM, Enum.Material.Metal, false, Vector3.new(8, 0, 90))
+	for i = 0, 7 do
+		local ang = i / 8 * math.pi * 2
+		wedge(world, "UmbrellaPanel", Vector3.new(3.4, 1.5, 2.6),
+			Vector3.new(x + math.cos(ang) * 2.15, 6.55, z + math.sin(ang) * 2.15),
+			(i % 2 == 0) and c1 or c2, Enum.Material.SmoothPlastic, false,
+			Vector3.new(0, -math.deg(ang) + 270, 0)) -- tall edge at pole, slope down outward
+	end
+	ball(world, "UmbrellaTop", Vector3.new(0.6, 0.6, 0.6), Vector3.new(x, 7.45, z), c1, Enum.Material.SmoothPlastic, false)
+end
+umbrella(38, -6, Color3.fromRGB(232, 82, 70), CREAM)
+umbrella(-40, -4, Color3.fromRGB(70, 150, 220), CREAM)
+umbrella(46, -20, Color3.fromRGB(250, 190, 70), CREAM)
+for i, t in ipairs({ { 36, -2, 20 }, { 41, -9, -14 }, { -37, -1, 8 }, { -43, -8, 30 } }) do
+	part(world, "Towel", Vector3.new(3.2, 0.16, 6), Vector3.new(t[1], 0.12, t[2]),
+		({ Color3.fromRGB(250, 140, 90), Color3.fromRGB(90, 200, 220), Color3.fromRGB(250, 210, 90), Color3.fromRGB(170, 130, 250) })[i],
+		Enum.Material.SmoothPlastic, false, 0, Vector3.new(0, t[3], 0))
+end
+part(world, "Cooler", Vector3.new(2.4, 1.7, 1.6), Vector3.new(39.5, 0.85, -4.5), Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic)
+part(world, "CoolerLid", Vector3.new(2.55, 0.4, 1.75), Vector3.new(39.5, 1.85, -4.5), Color3.fromRGB(70, 150, 220), Enum.Material.SmoothPlastic, false)
+-- sandcastle
+cyl(world, "Sandcastle", 2.6, 3.4, Vector3.new(-34, 1.3, 2), Color3.fromRGB(238, 214, 168), Enum.Material.Sand)
+cyl(world, "Sandcastle", 3.6, 2.2, Vector3.new(-31.8, 1.8, 3.4), Color3.fromRGB(238, 214, 168), Enum.Material.Sand)
+wedge(world, "CastleFlag", Vector3.new(0.12, 0.9, 1.3), Vector3.new(-31.8, 4.3, 3.9), Color3.fromRGB(232, 82, 70), Enum.Material.SmoothPlastic, false)
+palm(30, -38, 0.9, 1.05); palm(42, -14, -0.7, 0.95); palm(-44, -34, 0.8, 1.1)
+palm(-36, -44, -0.6, 0.9); palm(14, -46, 0.7, 1.0); palm(-14, -47, -0.9, 0.92); palm(50, -34, 0.6, 0.85)
+-- low fence along the grass edge with a gap at the boardwalk
+for fx = -52, 52, 4 do
+	if math.abs(fx) > 5 then
+		part(world, "FencePost", Vector3.new(0.42, 2.4, 0.42), Vector3.new(fx, 1.2, -41), CREAM, Enum.Material.Wood)
 	end
 end
 part(world, "FenceRail", Vector3.new(46, 0.32, 0.3), Vector3.new(-29, 1.95, -41), CREAM, Enum.Material.Wood, false)
@@ -1290,7 +1349,7 @@ local nextGoldenAt = os.clock() + 210
 
 local function defaultData()
 	return {
-		coins = 0, level = 1, xp = 0, total = 0,
+		coins = 0, level = 1, xp = 0, total = 0, carry = 0, carryValue = 0, -- basket survives rejoin
 		upgrades = { rod = 0, basket = 0, luck = 0, speed = 0, value = 0 },
 		unlocked = { sunset = false, deep = false },
 		lifetime = 0, prestige = 0, prestigeBase = 0, helper = 0, questIdx = 1,
@@ -1343,6 +1402,10 @@ local function sanitize(raw)
 		end
 	end
 	if data.unlocked.deep then data.unlocked.sunset = true end
+	-- Crew D: basket carry persists (was silently lost on leave/rejoin);
+	-- capped at the basket the save actually owns, value zeroed if empty
+	data.carry = num(raw.carry, 0, 0, 8 + 6 * data.upgrades.basket)
+	data.carryValue = data.carry > 0 and num(raw.carryValue, 0, 0, 100000000) or 0
 	if type(raw.achievements) == "table" then
 		for _, def in ipairs(ACHIEVEMENTS) do
 			if raw.achievements[def.id] == true then data.achievements[def.id] = true end
@@ -1419,130 +1482,4 @@ local function sanitize(raw)
 			end
 		end
 	end
-	-- v1 saves: unlocks counter derived so the quest chain never stalls
-	if data.counters.unlocks == 0 then
-		data.counters.unlocks = (data.unlocked.sunset and 1 or 0) + (data.unlocked.deep and 1 or 0)
-	end
-	return data
-end
-
--- Round 4 session locking: UpdateAsync claim + guarded save.
--- Save table gains _v (version), _ts (last write), _lock = { id, ts }.
--- Skipped entirely when game.JobId == "" (Studio / unpublished).
-local LOCK_STALE = 300
-local LOCK_TOAST = "Your save is active in another server - progress won't save this session. Rejoin in a few minutes."
-local function lockIdFor(player)
-	if game.JobId == "" then return nil end
-	return game.JobId .. "-" .. player.UserId .. "-" .. os.time() .. "-" .. math.random(1000000000)
-end
-local function freshOtherLock(old, myId, now)
-	if type(old) ~= "table" or type(old._lock) ~= "table" then return false end
-	local lock = old._lock
-	if type(lock.id) ~= "string" or lock.id == myId then return false end
-	if type(lock.ts) ~= "number" then return false end
-	return now - lock.ts <= LOCK_STALE
-end
-local function copyTable(t)
-	local o = {}
-	for k, v in pairs(t) do o[k] = v end
-	return o
-end
-
--- Returns data, noSave, lockId, lockBlocked.
--- Claim: nil save -> {_v=0,_ts,_lock} defaults; no/stale/my lock -> claim
--- and load; fresh other lock -> abort, retry 5s x4, then session-only.
--- Corrupt non-table -> abort, never overwrite. Transform never yields.
-local function loadData(player)
-	if not store then return defaultData(), false, nil, false end
-	local key = "u_" .. player.UserId
-	local myId = lockIdFor(player)
-	if not myId then -- locking skipped (JobId == "")
-		local ok, raw = pcall(function() return store:GetAsync(key) end)
-		if not ok then
-			warn("[FishingPier] Load failed for", player.Name, raw, "- saving disabled this session")
-			return defaultData(), true, nil, false
-		end
-		if raw ~= nil and type(raw) ~= "table" then
-			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
-			return defaultData(), true, nil, false
-		end
-		return sanitize(raw), false, nil, false
-	end
-	for attempt = 1, 5 do -- first try + 4 retries, 5s apart
-		local status, claimed = nil, nil
-		local now = os.time()
-		local ok, err = pcall(function()
-			return store:UpdateAsync(key, function(old)
-				if old ~= nil and type(old) ~= "table" then
-					status = "corrupt"
-					return nil -- abort: never overwrite corrupt data
-				end
-				if freshOtherLock(old, myId, now) then
-					status = "blocked"
-					return nil -- abort: another server owns this save
-				end
-				status = "claimed"
-				claimed = old
-				local out = old and copyTable(old) or { _v = 0 }
-				if type(out._v) ~= "number" then out._v = 0 end
-				out._ts = now
-				out._lock = { id = myId, ts = now }
-				return out
-			end)
-		end)
-		if not ok then
-			warn("[FishingPier] Load failed for", player.Name, err, "- saving disabled this session")
-			return defaultData(), true, nil, false
-		end
-		if status == "claimed" then
-			return sanitize(claimed), false, myId, false
-		elseif status == "corrupt" then
-			warn("[FishingPier] Corrupt save shape for", player.Name, "- saving disabled this session")
-			return defaultData(), true, nil, false
-		end
-		if attempt < 5 then task.wait(5) end
-	end
-	warn("[FishingPier] Save locked by another server for", player.Name, "- session-only")
-	return defaultData(), true, nil, true
-end
-
--- Release a claim we took but never used (player left during load).
-local function releaseClaim(player, myId)
-	if not store or not myId then return end
-	local now = os.time()
-	local ok, err = pcall(function()
-		return store:UpdateAsync("u_" .. player.UserId, function(old)
-			if type(old) ~= "table" then return nil end
-			if type(old._lock) ~= "table" or old._lock.id ~= myId then return nil end
-			local out = copyTable(old)
-			out._v = (type(old._v) == "number" and old._v or 0) + 1
-			out._ts = now
-			out._lock = nil
-			return out
-		end)
-	end)
-	if not ok then warn("[FishingPier] Lock release failed for", player.Name, err) end
-end
-
-local function saveData(player, release)
-	local entry = playersData[player]
-	if not entry or not store or entry.noSave or entry.released then return end
-	if entry.saving then -- queue, never drop (leave save)
-		entry.saveAgain = true
-		entry.saveRelease = entry.saveRelease or release
-		return
-	end
-	entry.saving = true
-	entry.saveRelease = release
-	repeat
-		entry.saveAgain = false
-		local releaseThis = entry.saveRelease
-		entry.saveRelease = false
-		local d = entry.data
-		local snapshot = {
-			coins = d.coins, level = d.level, xp = d.xp, total = d.total,
-			upgrades = copyTable(d.upgrades), unlocked = copyTable(d.unlocked), lifetime = d.lifetime,
-			prestige = d.prestige, prestigeBase = d.prestigeBase or 0,
-			helper = d.helper, questIdx = d.questIdx,
-			achievements = copyTable(d.achievements), collection = copyTable(d.collection),
-			counters = copyTable(d.counters),
+	-- v1 s

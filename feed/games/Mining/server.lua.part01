@@ -1,4 +1,86 @@
-za, 6.5, 6.4, 47, true, 8.2)
+OPHYSTATS parts=%d cap=%d", n, CONFIG.TrophyHall.PartCap))
+	return th
+end
+
+-- Work-light poles (street/plaza/trophy): emissive heads only, no
+-- new PointLights; dusk turns them Neon bright.
+local function buildWorkLights(hub)
+	for _, sp in ipairs({ { -58, 52 }, { 58, 52 }, { -120, 44 }, { 120, 44 },
+		{ -16, 60 }, { 30, 60 } }) do
+		cyl(hub, "WorkLightBase", 0.7, 2.4, sp[1], 0.55, sp[2],
+			rgb(112, 102, 90), Enum.Material.Slate)
+		cyl(hub, "WorkLightPole", 14, 0.6, sp[1], 7.6, sp[2],
+			rgb(74, 74, 82), Enum.Material.Metal, { collide = true })
+		box(hub, "WorkLightArm", 3.2, 0.45, 0.45, sp[1], 14.8, sp[2],
+			rgb(74, 74, 82), Enum.Material.Metal)
+		for _, sx in ipairs({ -1.25, 1.25 }) do
+			local head = box(hub, "WorkLightHead", 1.4, 0.8, 1.05,
+				sp[1] + sx, 14.25, sp[2], rgb(226, 230, 224),
+				Enum.Material.Glass, { noJitter = true, shadow = false })
+			table.insert(R8.workLights, head)
+		end
+	end
+end
+
+local function buildHub()
+	local hub = Instance.new("Folder"); hub.Name = "Hub"; hub.Parent = world
+	-- ground: big collide slab under dirt/grass patch discs (no flat look)
+	box(hub, "HubGround", 280, 2, 220, 0, -1.05, 20, rgb(104, 122, 66), Enum.Material.Ground, { collide = true })
+	local groundCols = { rgb(92, 142, 70), rgb(118, 158, 76), rgb(142, 122, 78), rgb(76, 132, 78), rgb(156, 132, 84) }
+	for i = 1, 34 do
+		local gx = rng:NextNumber(-130, 130)
+		local gz = rng:NextNumber(-80, 120)
+		if math.abs(gz - 30) > 13 then -- keep main street clear
+			ball(hub, "GroundPatch", rng:NextNumber(8, 19), 0.5, rng:NextNumber(6, 14),
+				gx, 0.02, gz, groundCols[rng:NextInteger(1, #groundCols)],
+				rng:NextNumber() < 0.5 and Enum.Material.Grass or Enum.Material.Ground,
+				{ ry = rng:NextNumber(0, 360), jitter = 0.12, shadow = false, decor = true })
+		end
+	end
+	-- main street: packed dirt discs + wheel ruts + boardwalks
+	for x = -130, 130, 12 do
+		ball(hub, "Street", 13, 0.5, 19, x + rng:NextNumber(-1.5, 1.5), 0.06, 30,
+			rgb(168, 128, 80), Enum.Material.Ground, { jitter = 0.1, shadow = false, decor = true })
+	end
+	for _, rz in ipairs({ 24.5, 35.5 }) do
+		for x = -125, 125, 10 do
+			ball(hub, "Rut", 8, 0.34, 1.5, x, 0.14, rz + rng:NextNumber(-0.4, 0.4),
+				rgb(128, 92, 58), Enum.Material.Ground, { shadow = false, decor = true })
+		end
+	end
+	for _, bz in ipairs({ 16.5, 43.5 }) do
+		for x = -120, 120, 5.6 do
+			box(hub, "Boardwalk", 5.35, 0.42, 5.6, x, 0.42, bz, rgb(134, 100, 66),
+				Enum.Material.WoodPlanks, { collide = true, jitter = 0.09 })
+		end
+		for x = -120, 120, 15.5 do
+			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz - 2.6, rgb(96, 70, 46), Enum.Material.Wood)
+			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz + 2.6, rgb(96, 70, 46), Enum.Material.Wood)
+		end
+	end
+	-- buildings row (north side faces street, ry=0 front = +z)
+	building(hub, -34, 2, 0, 34, 24, 13, rgb(238, 150, 84), rgb(38, 142, 150), "PICK & PACK OUTFITTERS",
+		{ porch = true, lamp = true, windows = { -11, 11 }, shutter = rgb(120, 72, 52) })
+	building(hub, 34, 0, 0, 30, 22, 12, rgb(250, 224, 168), rgb(42, 132, 146), "ASSAYER'S OFFICE",
+		{ porch = true, lamp = true, windows = { -9.5, 9.5 }, shutter = rgb(66, 84, 96), enterable = true })
+	building(hub, -96, 2, 0, 28, 20, 11, rgb(150, 196, 124), rgb(196, 84, 58), "ORE EXCHANGE",
+		{ porch = true, windows = { -8.5, 8.5 } })
+	building(hub, 96, 2, 0, 28, 20, 11, rgb(232, 116, 84), rgb(74, 82, 96), "BLACKSMITH",
+		{ porch = true, chimney = true, windows = { -8.5, 8.5 }, shutter = rgb(90, 60, 48) })
+	-- south side (faces -z toward street: ry=180)
+	building(hub, -70, 74, 180, 30, 20, 11, rgb(196, 150, 224), rgb(84, 96, 168), "LANTERN & LAMP CO.",
+		{ porch = true, lamp = true, windows = { -9, 9 } })
+	building(hub, 78, 74, 180, 32, 20, 12, rgb(140, 200, 140), rgb(150, 96, 58), "TIMBER YARD OFFICE",
+		{ porch = true, windows = { -10, 10 } })
+	-- contract plaza (no physical board -- TAKE A JOB tab only, Bobby Jan 1)
+	local plaza = Instance.new("Model"); plaza.Name = "ContractPlaza"; plaza.Parent = hub
+	for i = 1, 18 do
+		local a = i / 18 * math.pi * 2
+		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
+			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
+			{ ry = rng:NextNumber(0, 360) })
+	end
+	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
 	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
 	for _, s in ipairs({ -1, 1 }) do
 		box(plaza, "LampPost", 0.55, 8.4, 0.55, 16 + s * 9.5, 4.2, 47, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
@@ -1349,7 +1431,8 @@ local function snapshotProgress(player)
 		-- in-flight cart ore is folded back into cartLoad on save, so a
 		-- leave/disconnect mid-roll restores it exactly once (wave 3).
 		cartLoad = inst.cart.load + (inst.cartInFlight or 0),
-		backpack = inst.backpack, loose = inst.looseCount,
+		backpack = inst.backpack, -- Crew D: CART crew carry rides the save as loose (was lost on leave/rejoin)
+		loose = inst.looseCount + (CONFIG.crewCarryCount and CONFIG.crewCarryCount(inst.owner) or 0),
 		workerWorked = inst.workerWorked or {},
 		shored = inst.shored, bonusZone = inst.bonusZone, richNode = inst.richNode }
 end
@@ -1603,7 +1686,8 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 				speed = 0,
 				load = inst.cart.load, stopIdx = inst.cart.stopIdx,
 				stops = #inst.stops },
-			loose = inst.looseCount, zones = zones, bonusZone = inst.bonusZone,
+			loose = inst.looseCount, crewCarry = CONFIG.crewCarryCount and CONFIG.crewCarryCount(inst.owner) or 0,
+			zones = zones, bonusZone = inst.bonusZone,
 			bonusMet = zonePct(inst, inst.bonusZone) >= CONFIG.BonusZonePct,
 			warningZone = inst.warning and inst.warning.zone or nil,
 			pos = { x = inst.spawnWorld.X, z = inst.spawnWorld.Z } }
@@ -1773,104 +1857,4 @@ spawnLooseChunk = function(inst, nearPos)
 	local id = inst.nextChunkId
 	setOff(inst.originX, inst.originZ)
 	local lx = nearPos.X - inst.originX + rng:NextNumber(-2.6, 2.6)
-	local lz = nearPos.Z - inst.originZ + rng:NextNumber(-2.6, 2.6)
-	local model = oreChunkModel(inst.folder, inst.def.ore, lx, 1.0, lz, 2.0, rng:NextInteger(1, 99999))
-	setOff(0, 0)
-	model.Name = "LooseOre_" .. id
-	local core = model:GetDescendants()[1]
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d:SetAttribute("chunkId", id)
-			if not core or not core:IsA("BasePart") then core = d end
-		end
-	end
-	local hitBall = ball(model, "ChunkHitbox", 3.0, 3.0, 3.0, lx + inst.originX, 1.2, lz + inst.originZ,
-		rgb(255, 255, 255), Enum.Material.SmoothPlastic,
-		{ transp = 1, shadow = false, noJitter = true })
-	hitBall:SetAttribute("chunkId", id)
-	local chunk = { id = id, model = model, pos = Vector3.new(lx + inst.originX, 1, lz + inst.originZ) }
-	inst.chunks[id] = chunk
-	inst.looseCount += 1
-	if core and core:IsA("BasePart") then
-		prompt(core, "Pick up", oreTag(inst.def.ore) .. " chunk", 11, function(player)
-			if CONFIG.coopIsMember(inst, player) then pickupOre(player, id) end
-		end, 0.25) -- frequent verb: shorter hold, still hold-E
-	end
-	return chunk
-end
-
-local function buildInstance(player, def)
-	local slot = allocSlot()
-	if not slot then return nil end
-	local originX = 3000 + slot * 1600
-	local folder = Instance.new("Folder")
-	folder.Name = string.format("Site_%d_%s", slot, def.id)
-	folder.Parent = worldRoot
-	local inst = { def = def, owner = player, members = { [player] = true },
-		memberList = { player }, slot = slot, folder = folder,
-		originX = originX, originZ = 0, nodes = {}, chunks = {}, nextChunkId = 0,
-		looseCount = 0, backpack = 0, shored = {}, unstable = {},
-		bonusZone = 1, warning = nil, perfectsInZone = {},
-		nextCaveIn = tick() + rng:NextNumber(75, 115), partsBefore = partCount }
-	local d = playerData[player]
-	local saved = d.savedJobs[def.id]
-	if saved and saved.v ~= CONFIG.SaveVersion then saved = nil end
-	inst.bonusZone = (saved and saved.bonusZone) or rng:NextInteger(1, def.zones)
-	inst.workerWorked = {}
-	if saved and type(saved.workerWorked) == "table" then
-		for id, n in pairs(saved.workerWorked) do
-			local nid = math.floor(tonumber(id) or 0)
-			if CONFIG.WorkerDefs[nid] and (tonumber(n) or 0) > 0 then
-				inst.workerWorked[nid] = math.floor(n)
-			end
-		end
-	end
-	local prevWorld = world
-	world = folder
-	setOff(originX, 0)
-	if def.kind == "cave" then buildCave(folder, def, inst) else buildQuarry(folder, def, inst) end
-	for _, zoneIdx in ipairs(def.unstable) do
-		inst.unstable[zoneIdx] = buildUnstable(folder, inst, zoneIdx)
-	end
-	-- cart at first stop
-	local stop = inst.stops[1]
-	inst.cart = buildCart(folder, stop.x, stop.z, 0)
-	inst.spawnWorld = Vector3.new(inst.spawnLocal.X + originX, inst.spawnLocal.Y, inst.spawnLocal.Z)
-	-- cart prompts on invisible anchors that ride with the cart
-	local function cartAnchor(name, lx, lz)
-		local a = box(folder, name, 1, 1, 1, stop.x + lx, 4.6, stop.z + lz,
-			rgb(255, 255, 255), Enum.Material.SmoothPlastic, { transp = 1, shadow = false, query = false })
-		table.insert(inst.cart.movers, { part = a, base = a.CFrame })
-		return a
-	end
-	prompt(cartAnchor("DepositAnchor", 4.6, 0), "Load cart", "Ore cart", 14, function(p)
-		if CONFIG.coopIsMember(inst, p) then depositOre(p) end
-	end)
-	local sendAnchor = cartAnchor("SendAnchor", -4.6, 0)
-	local sendPrompt = prompt(sendAnchor, "Send to tipple", "Ore cart", 14, function(p)
-		if CONFIG.coopIsMember(inst, p) then sendCart(p) end
-	end)
-	-- Jan 1 (Bobby): cart is decoration/automation only -- no ride or
-	-- passenger prompts. Load cart + Send to tipple (above) stay as
-	-- stationary automation; the cart rolls itself, nobody rides it.
-	-- round 5: rideable-cart rail bounds (derail-proof clamp) +
-	-- station platforms so stops read as stations, not just signs
-	inst.railMaxZ = inst.tipplePos.z
-	inst.railMinZ = inst.stops[#inst.stops].z - 28
-	do -- buffer stop at the deep end of the line
-		local bz = inst.railMinZ - 3
-		for _, sx in ipairs({ -1, 1 }) do
-			box(folder, "BufferPost", 0.8, 4.6, 0.8, sx * 1.6, 2.3, bz, rgb(84, 60, 40),
-				Enum.Material.Wood, { collide = true, rx = 18 })
-			box(folder, "BufferBrace", 0.55, 4.2, 0.55, sx * 1.6, 1.8, bz - 1.8, rgb(96, 70, 46),
-				Enum.Material.Wood, { rx = -32 })
-		end
-		for i = -2, 2 do
-			box(folder, "BufferBeam", 1.15, 1.15, 0.7, i * 1.18, 3.6, bz + 0.7,
-				i % 2 == 0 and rgb(196, 70, 54) or rgb(238, 230, 214),
-				Enum.Material.Wood, { collide = true })
-		end
-		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 226, 200))
-	end
-	-- call-cart posts at every stop
-	for stop
+	local lz = nearPos.Z - inst.originZ +

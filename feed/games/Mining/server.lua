@@ -348,6 +348,95 @@ local partCount = 0
 local OFF = { x = 0, z = 0 } -- site relocation offset, applied in P()
 local function setOff(x, z) OFF.x, OFF.z = x, z end
 
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local TEXTURED = {}
 for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks",
 	"Grass", "Slate", "Ground", "Sand", "Marble", "Fabric", "Metal",
@@ -376,8 +465,7 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 		cf = cf * CFrame.Angles(math.rad(o.rx or 0), math.rad(o.ry or 0), math.rad(o.rz or 0))
 	end
 	p.CFrame = cf
-	p.Color = o.noJitter and color or jitter(color, o.jitter)
-	p.Material = mat or Enum.Material.SmoothPlastic
+	p.Color, p.Material = NATURALIZE(p.Name, o.noJitter and color or jitter(color, o.jitter), mat or Enum.Material.SmoothPlastic)
 	p.Anchored = true
 	p.CanCollide = o.collide or false
 	-- Crew D perf: tiny non-collide decor never needs shadow/query
@@ -385,7 +473,8 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 	local tinyDecor = not p.CanCollide and math.max(sx, sy, sz) <= 1.6
 	p.CanQuery = o.query ~= false and not tinyDecor
 	p.CanTouch = false
-	p.Transparency = o.transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, o.transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.Reflectance = o.refl or 0
 	p.CastShadow = o.shadow ~= false and not o.decor and not tinyDecor
 	-- wave 4 client LOD tag: small/thin non-collide detail hides at
@@ -3082,7 +3171,8 @@ local function snapshotProgress(player)
 		-- in-flight cart ore is folded back into cartLoad on save, so a
 		-- leave/disconnect mid-roll restores it exactly once (wave 3).
 		cartLoad = inst.cart.load + (inst.cartInFlight or 0),
-		backpack = inst.backpack, loose = inst.looseCount,
+		backpack = inst.backpack, -- Crew D: CART crew carry rides the save as loose (was lost on leave/rejoin)
+		loose = inst.looseCount + (CONFIG.crewCarryCount and CONFIG.crewCarryCount(inst.owner) or 0),
 		workerWorked = inst.workerWorked or {},
 		shored = inst.shored, bonusZone = inst.bonusZone, richNode = inst.richNode }
 end
@@ -3336,7 +3426,8 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 				speed = 0,
 				load = inst.cart.load, stopIdx = inst.cart.stopIdx,
 				stops = #inst.stops },
-			loose = inst.looseCount, zones = zones, bonusZone = inst.bonusZone,
+			loose = inst.looseCount, crewCarry = CONFIG.crewCarryCount and CONFIG.crewCarryCount(inst.owner) or 0,
+			zones = zones, bonusZone = inst.bonusZone,
 			bonusMet = zonePct(inst, inst.bonusZone) >= CONFIG.BonusZonePct,
 			warningZone = inst.warning and inst.warning.zone or nil,
 			pos = { x = inst.spawnWorld.X, z = inst.spawnWorld.Z } }
@@ -3975,6 +4066,7 @@ local function coopDetach(player, silent)
 	if inst.owner == player then
 		local partner = nil
 		for _, m in ipairs(members) do if m ~= player then partner = m break end end
+		if CONFIG.flushCrewCarry then CONFIG.flushCrewCarry(player, "loose") end -- carry stays on site for partner
 		snapshotProgress(player) -- writes owner's savedJobs[def]
 		local pd = playerData[partner]
 		pd.savedJobs[inst.def.id] = d.savedJobs[inst.def.id]
@@ -4051,7 +4143,8 @@ local function finishJob(player)
 	local contractPay = math.floor(inst.def.pay * pct / 100 * (bonus and CONFIG.BonusPayMult or 1)
 		* CONFIG.prestigeMult(d))
 	local tip = pct >= 95 and math.floor(inst.def.pay * 0.12) or 0
-	local oreUnits = inst.backpack + inst.cart.load + (inst.cartInFlight or 0)
+	local crewCarry = CONFIG.flushCrewCarry and CONFIG.flushCrewCarry(player, "pay") or 0 -- CART crew hands pay too
+	local oreUnits = inst.backpack + inst.cart.load + (inst.cartInFlight or 0) + crewCarry
 	inst.cartInFlight = 0 -- settled here; the rolling cart must not pay again
 	local orePay = oreUnits * orePrices()[inst.def.ore]
 	local total = contractPay + tip + orePay
@@ -4512,6 +4605,34 @@ end
 			w.entry = e
 		end
 	end
+	-- Crew D carry truth: chunks in a CART worker's hands are real ore.
+	-- Counted in saves (snapshot loose), paid at finish, dropped loose
+	-- on fire / owner handover -- never silently deleted with the rig.
+	function CONFIG.crewCarryCount(player)
+		local n = 0
+		for _, w in pairs(live[player] or {}) do n += w.carry or 0 end
+		return n
+	end
+	function CONFIG.flushCrewCarry(player, mode, onlyId)
+		local d = playerData[player]
+		local inst = d and d.instance
+		local n = 0
+		for id, w in pairs(live[player] or {}) do
+			if (not onlyId or id == onlyId) and (w.carry or 0) > 0 then
+				n += w.carry
+				if mode == "pay" and inst then
+					inst.workerWorked = inst.workerWorked or {}
+					inst.workerWorked[id] = (inst.workerWorked[id] or 0) + w.carry
+				elseif mode == "loose" and inst and inst.folder.Parent then
+					for _ = 1, w.carry do
+						spawnLooseChunk(inst, w.pos or Vector3.new(inst.cart.x + 6, 1, inst.cart.z))
+					end
+				end
+				w.carry = 0
+			end
+		end
+		return n
+	end
 	R.WorkerAction.OnServerEvent:Connect(function(player, action, id)
 		local d = playerData[player]
 		if not d or type(action) ~= "string" then return end
@@ -4535,9 +4656,11 @@ end
 				def.name, def.role, station, def.wage, def.wage * 6))
 		elseif action == "fire" then
 			if not at then return end
+			local dropped = CONFIG.flushCrewCarry(player, "loose", id)
 			table.remove(d.crew, at)
 			toast(player, "Fired " .. def.name
-				.. " - work already done this contract is still paid at finish.")
+				.. " - work already done this contract is still paid at finish."
+				.. (dropped > 0 and (" Dropped " .. dropped .. " carried chunks loose.") or ""))
 		elseif action == "assign" then
 			if not at then
 				toast(player, "Hire " .. def.name .. " first, then ASSIGN changes their station.") return
@@ -5921,12 +6044,12 @@ atmosphere.Glare = 0.35
 atmosphere.Haze = 1.6
 atmosphere.Parent = Lighting
 local bloom = Instance.new("BloomEffect")
-bloom.Intensity = 0.55
+bloom.Intensity = 0.28
 bloom.Size = 24
-bloom.Threshold = 0.92
+bloom.Threshold = 0.95
 bloom.Parent = Lighting
 local cc = Instance.new("ColorCorrectionEffect")
-cc.Saturation = 0.43 -- Crew D vibrant parity (was 0.38, muted vs Leaf 0.44/Car 0.42)
+cc.Saturation = 0.14 -- visual pass: was +0.43, neon over saturated palette
 cc.Contrast = 0.06
 cc.Brightness = 0.05
 cc.TintColor = rgb(255, 244, 228)
@@ -6376,12 +6499,12 @@ print("Mining Simulator server ready. Hub parts=" .. partCount)
  if WS:FindFirstChild("DeepHDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepHDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local WOOD=Color3.fromRGB(150,104,62); local WOODD=Color3.fromRGB(102,68,40)
  local IRON=Color3.fromRGB(70,76,88); local GOLD=Color3.fromRGB(255,196,64)
@@ -6448,12 +6571,12 @@ end)()
  if WS:FindFirstChild("DeepIDetail") then return end
  local root=Instance.new("Model"); root.Name="DeepIDetail"; root.Parent=WS
  local function part(name,size,cf,color,mat,shape,transp)
-  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color=color
-  p.Material=mat or Enum.Material.SmoothPlastic
+  local p=Instance.new("Part"); p.Name=name; p.Size=size; p.CFrame=cf; p.Color, p.Material = NATURALIZE(p.Name, color, mat or Enum.Material.SmoothPlastic)
   if shape=="Ball" then p.Shape=Enum.PartType.Ball elseif shape=="Cyl" then p.Shape=Enum.PartType.Cylinder
   elseif shape=="Wedge" then p.Shape=Enum.PartType.Wedge end
   p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.CastShadow=false
-  p.Transparency=transp or 0; p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  p.Transparency=NAT_TRANSP(p.Name,p.Material,transp or 0); p.TopSurface=Enum.SurfaceType.Smooth; p.BottomSurface=Enum.SurfaceType.Smooth
+  if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
   p.Parent=root; return p end
  local TEAL=Color3.fromRGB(16,190,200); local CORAL=Color3.fromRGB(255,92,72)
  local GOLD=Color3.fromRGB(255,196,64); local CREAM=Color3.fromRGB(255,244,220)
@@ -6524,8 +6647,7 @@ end)()
 	local dressed, added = 0, 0
 	local function trim(wall, sx, sy, sz, ox, oy, oz, col, mat, pitch, roll)
 		local p = Instance.new("Part"); p.Name = "FacadeTrim"
-		p.Size = Vector3.new(sx, sy, sz); p.Color = col
-		p.Material = mat or Enum.Material.SmoothPlastic
+		p.Size = Vector3.new(sx, sy, sz); p.Color, p.Material = NATURALIZE(p.Name, col, mat or Enum.Material.SmoothPlastic)
 		if p.Material == Enum.Material.Glass then
 			p.Transparency = 0.16; p.Reflectance = 0.55 -- solid glossy, not flat card
 		end
@@ -6655,8 +6777,7 @@ end)()
 		local q = Instance.new("Part")
 		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
 		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		q.Color = Color3.fromRGB(r, g, b)
-		q.Material = mat or Enum.Material.SmoothPlastic
+		q.Color, q.Material = NATURALIZE(q.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then q.Shape = shape end
 		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
 		q.CanTouch = false; q.CastShadow = false
@@ -6734,8 +6855,7 @@ end)()
 		local q = Instance.new("Part")
 		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
 		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
-		q.Color = Color3.fromRGB(r, g, b)
-		q.Material = mat or Enum.Material.SmoothPlastic
+		q.Color, q.Material = NATURALIZE(q.Name, Color3.fromRGB(r, g, b), mat or Enum.Material.SmoothPlastic)
 		if shape then q.Shape = shape end
 		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
 		q.CanTouch = false; q.CastShadow = false

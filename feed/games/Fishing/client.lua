@@ -74,7 +74,7 @@ local RARITY_COLORS = {
 	Common = Color3.fromRGB(220, 225, 230),
 	Rare = Color3.fromRGB(110, 190, 255),
 	Epic = Color3.fromRGB(215, 145, 255),
-	Legendary = Color3.fromRGB(255, 205, 70),
+	Legendary = Color3.fromRGB(235, 195, 86),
 	Mythic = Color3.fromRGB(255, 150, 235),
 }
 local SPECIES = {
@@ -168,7 +168,7 @@ pcall(function() RunService.Heartbeat:Connect(LOD.tick) end)
 function LOD.paintRow()
 	if LOD.row then
 		LOD.row.button.Text = string.upper(settings.detail or "High")
-		LOD.row.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+		LOD.row.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 	end
 end
 
@@ -423,7 +423,7 @@ local toolLabel = makeLabel(coinsPanel, "Tool", UDim2.new(0, 128, 0, 20), UDim2.
 	"Bamboo Rod", 13, SKY)
 toolLabel.TextTruncate = Enum.TextTruncate.AtEnd
 local levelBadge = panel(coinsPanel, "LevelBadge", UDim2.new(0, 52, 0, 52), UDim2.new(1, -58, 0, 0),
-	Color3.fromRGB(46, 130, 200), 0)
+	Color3.fromRGB(72, 142, 200), 0)
 rounded(levelBadge, 12)
 local levelLabel = makeLabel(levelBadge, "Level", UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 0, 2),
 	"1", 22, Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
@@ -443,9 +443,9 @@ local questProg = makeLabel(questPanel, "QuestProg", UDim2.new(0, 90, 0, 18), UD
 
 -- objective line: left column under quest tracker (top-centre collided
 -- with the coins panel and side buttons at phone width)
-local objectivePanel = panel(gui, "ObjectivePanel", UDim2.new(0, 238, 0, 76), UDim2.new(0, 12, 0, 142), Color3.fromRGB(36, 104, 216), 0.05) -- chunky tutorial card
+local objectivePanel = panel(gui, "ObjectivePanel", UDim2.new(0, 238, 0, 76), UDim2.new(0, 12, 0, 142), Color3.fromRGB(74, 128, 216), 0.05) -- chunky tutorial card
 stroke(objectivePanel, Color3.fromRGB(120, 200, 240))
-settings._stepChip = panel(objectivePanel, "StepChip", UDim2.new(0, 124, 0, 18), UDim2.new(0, 8, 0, 4), Color3.fromRGB(255, 170, 40), 0) -- Crew D: verb chip, widened
+settings._stepChip = panel(objectivePanel, "StepChip", UDim2.new(0, 124, 0, 18), UDim2.new(0, 8, 0, 4), Color3.fromRGB(235, 173, 80), 0) -- Crew D: verb chip, widened
 settings._stepLabel = makeLabel(settings._stepChip, "Step", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"STEP 1", 12, Color3.fromRGB(70, 40, 6), Enum.TextXAlignment.Center)
 local objectiveLabel = makeLabel(objectivePanel, "Objective", UDim2.new(1, -16, 0, 46), UDim2.new(0, 8, 0, 24),
@@ -468,15 +468,15 @@ bonusStroke.Parent = bonusLabel
 
 -- bottom centre stack: combo, capacity, XP
 local comboPanel = panel(gui, "ComboPanel", UDim2.new(0.8, 0, 0, 40), UDim2.new(0.1, 0, 1, -132), NAVY, 0.15)
-stroke(comboPanel, Color3.fromRGB(255, 170, 70))
+stroke(comboPanel, Color3.fromRGB(235, 167, 86))
 local comboLabel = makeLabel(comboPanel, "Combo", UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0, 2),
 	"", 16, Color3.fromRGB(255, 205, 110), Enum.TextXAlignment.Center)
 local _, comboFill = bar(comboPanel, "ComboBar", UDim2.new(1, -20, 0, 9), UDim2.new(0, 10, 0, 26),
-	Color3.fromRGB(255, 170, 60))
+	Color3.fromRGB(235, 169, 84))
 comboPanel.Visible = false
 
 local carryBack, carryFill = bar(gui, "CarryBar", UDim2.new(0.84, 0, 0, 26), UDim2.new(0.08, 0, 1, -86),
-	Color3.fromRGB(70, 200, 255))
+	Color3.fromRGB(86, 191, 235))
 local carryLabel = makeLabel(carryBack, "Carry", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"Basket 0/8", 15, Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
 local xpBack, xpFill = bar(gui, "XpBar", UDim2.new(0.84, 0, 0, 13), UDim2.new(0.08, 0, 1, -54),
@@ -571,12 +571,12 @@ local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 156, Color3.fr
 local settingsButton = sideButton("SettingsButton", "OPTIONS", 220, Color3.fromRGB(80, 105, 140))
 -- Rewards sits top-right (above SHOP): clear of CAST/REEL and the left stack
 -- in portrait, landscape and desktop layouts.
-local rewardsButton = sideButton("RewardsButton", "\u{2605} REWARDS", 28, Color3.fromRGB(205, 150, 40))
+local rewardsButton = sideButton("RewardsButton", "\u{2605} REWARDS", 28, Color3.fromRGB(205, 161, 72))
 local rewardsBadge = Instance.new("Frame")
 rewardsBadge.Name = "RewardsBadge"
 rewardsBadge.Size = UDim2.new(0, 18, 0, 18)
 rewardsBadge.Position = UDim2.new(1, -10, 0, -7)
-rewardsBadge.BackgroundColor3 = Color3.fromRGB(230, 60, 60)
+rewardsBadge.BackgroundColor3 = Color3.fromRGB(230, 84, 84)
 rewardsBadge.BorderSizePixel = 0
 rewardsBadge.ZIndex = 3
 rewardsBadge.Visible = false
@@ -992,7 +992,7 @@ function SND.paintRows()
 	SND.muteRow.button.BackgroundColor3 = settings.soundMuted
 		and Color3.fromRGB(110, 110, 120) or Color3.fromRGB(32, 138, 76)
 	SND.volRow.button.Text = tostring(settings.soundVolume) .. "%"
-	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	SND.volRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 SND.muteRow.button.MouseButton1Click:Connect(function()
 	settings.soundMuted = not settings.soundMuted
@@ -1034,7 +1034,7 @@ settings._textScaleRow = makeCard(settingsScroll, 11, "set_textScale", "Text Sca
 	"HUD text size: Normal / Large / XLarge (saved)")
 function settings._paintTextScale()
 	settings._textScaleRow.button.Text = string.upper(settings.textScale or "Normal")
-	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._textScaleRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._textScaleRow.button.MouseButton1Click:Connect(function()
 	local order = { Normal = "Large", Large = "XLarge", XLarge = "Normal" }
@@ -1048,7 +1048,7 @@ settings._promptKeyRow = makeCard(settingsScroll, 12, "set_promptKey", "Prompt K
 	"Hold-key for gates: E / F / G (saved; touch unchanged)")
 function settings._paintPromptKey()
 	settings._promptKeyRow.button.Text = "HOLD " .. (settings.promptKey or "E")
-	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(46, 130, 200)
+	settings._promptKeyRow.button.BackgroundColor3 = Color3.fromRGB(72, 142, 200)
 end
 settings._promptKeyRow.button.MouseButton1Click:Connect(function()
 	local order = { E = "F", F = "G", G = "E" }
@@ -1531,7 +1531,7 @@ local function handleFx(msg)
 		if amount > 0 then popup(pos, "+" .. fmt(amount), GOLD, amount >= 400) end
 	elseif msg.fx == "golden" then
 		burst(pos, GOLD, 42, 15, true)
-		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(255, 205, 70), true) end
+		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(235, 195, 86), true) end
 	elseif msg.fx == "complete" then
 		burst(pos, Color3.fromRGB(130, 255, 170), 26, 12, true)
 		if amount > 0 then popup(pos, "+" .. fmt(amount), Color3.fromRGB(160, 255, 190), false) end
@@ -1591,8 +1591,8 @@ local function bigButton(name, text, color)
 	end
 	return b
 end
-local castButton = bigButton("CastButton", "HOLD CAST", Color3.fromRGB(40, 145, 225))
-local reelButton = bigButton("ReelButton", "HOLD REEL!", Color3.fromRGB(235, 95, 40))
+local castButton = bigButton("CastButton", "HOLD CAST", Color3.fromRGB(78, 161, 225))
+local reelButton = bigButton("ReelButton", "HOLD REEL!", Color3.fromRGB(235, 124, 80))
 reelButton.Visible = false
 -- Landscape phone: CAST/REEL (178x84 at bottom-right) overlapped the
 -- QUESTS/OPTIONS side buttons; shrink and shift left, clear of the side
@@ -1647,7 +1647,7 @@ local greatZone = panel(track, "GreatZone", UDim2.new(0.4, 0, 1, 0), UDim2.new(0
 	Color3.fromRGB(60, 205, 95), 0.12)
 greatZone.ZIndex = 9
 local dangerZone = panel(track, "DangerZone", UDim2.new(0.18, 0, 1, 0), UDim2.new(0.82, 0, 0, 0),
-	Color3.fromRGB(235, 70, 55), 0.1)
+	Color3.fromRGB(235, 97, 84), 0.1)
 dangerZone.ZIndex = 9
 local needle = panel(track, "Needle", UDim2.new(0, 7, 1, 8), UDim2.new(0, -3, 0, -4),
 	Color3.fromRGB(255, 255, 255), 0)
@@ -1655,7 +1655,7 @@ needle.ZIndex = 10
 stroke(needle, Color3.fromRGB(20, 30, 44), 1.2)
 -- fight progress: fill it to land the fish
 local progressBack, progressFill = bar(timingFrame, "FightProgress", UDim2.new(1, -24, 0, 14),
-	UDim2.new(0, 12, 0, 56), Color3.fromRGB(255, 190, 70))
+	UDim2.new(0, 12, 0, 56), Color3.fromRGB(235, 183, 86))
 progressBack.ZIndex = 9
 progressFill.ZIndex = 9
 settings._fightLabel = makeLabel(progressBack, "FightLabel", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
@@ -1686,7 +1686,7 @@ makeLabel(castFrame, "CastTitle", UDim2.new(1, 0, 0, 22), UDim2.new(0, 0, 0, 3),
 	"CASTING... release in the gold band for deep water!", 15, Color3.fromRGB(200, 240, 255),
 	Enum.TextXAlignment.Center).ZIndex = 9
 local powerBack, powerFill = bar(castFrame, "PowerBar", UDim2.new(1, -24, 0, 16),
-	UDim2.new(0, 12, 0, 28), Color3.fromRGB(70, 200, 255))
+	UDim2.new(0, 12, 0, 28), Color3.fromRGB(86, 191, 235))
 powerBack.ZIndex = 9
 powerFill.ZIndex = 9
 -- sweet distance 13-16.5 of 7..20 studs = power 0.46..0.73
@@ -1731,7 +1731,7 @@ local function setPhase(newPhase, fight)
 	if phase == "idle" then
 		castButton.Visible = true
 		castButton.Text = "HOLD CAST\n(Left Mouse)"
-		castButton.BackgroundColor3 = Color3.fromRGB(40, 145, 225)
+		castButton.BackgroundColor3 = Color3.fromRGB(78, 161, 225)
 		reelButton.Visible = false
 		timingFrame.Visible = false
 		castFrame.Visible = false
@@ -1748,7 +1748,7 @@ local function setPhase(newPhase, fight)
 		-- W2 bite telegraph: bobber is dipping - WAIT, don't reel yet
 		castButton.Visible = true
 		castButton.Text = "Nibble...\nWAIT for it!"
-		castButton.BackgroundColor3 = Color3.fromRGB(235, 165, 40)
+		castButton.BackgroundColor3 = Color3.fromRGB(235, 179, 80)
 		reelButton.Visible = false
 		timingFrame.Visible = false
 		castFrame.Visible = false
@@ -1811,9 +1811,9 @@ local function setPhase(newPhase, fight)
 				if tension >= 1 then snapTime = snapTime + dt else snapTime = 0 end
 				needle.Position = UDim2.new(math.clamp(tension, 0, 1), -3, 0, -4)
 				needle.Size = UDim2.new(0, surging and 12 or 7, 1, 8) -- surge = fat needle
-				progressFill.BackgroundColor3 = progress < 0.35 and Color3.fromRGB(255, 190, 70)
-					or progress < 0.7 and Color3.fromRGB(255, 145, 60) or Color3.fromRGB(120, 235, 140)
-				needle.BackgroundColor3 = tension > 0.82 and Color3.fromRGB(255, 70, 55)
+				progressFill.BackgroundColor3 = progress < 0.35 and Color3.fromRGB(235, 183, 86)
+					or progress < 0.7 and Color3.fromRGB(235, 150, 84) or Color3.fromRGB(120, 235, 140)
+				needle.BackgroundColor3 = tension > 0.82 and Color3.fromRGB(235, 94, 83)
 					or (tension >= 0.35 and tension <= 0.75) and Color3.fromRGB(140, 255, 160)
 					or Color3.fromRGB(255, 255, 255)
 				progressFill.Size = UDim2.new(progress, 0, 1, 0)
@@ -1822,7 +1822,7 @@ local function setPhase(newPhase, fight)
 				local pace = fightTime > 0.4 and (greenTime / fightTime) or 0
 				settings._qualityLabel.Text = "Quality pace: " .. (pace >= 0.62 and "PERFECT"
 					or pace >= 0.45 and "Great" or pace >= 0.3 and "Okay" or "Sloppy - hold the green!")
-				settings._fightLabel.Text = "LAND IT  " .. math.floor(progress * 100) .. "%  ·  "
+				settings._fightLabel.Text = string.format("LAND IT  %.1f%%  ·  ", progress * 100)
 					.. (tension > 0.82 and "DANGER - EASE OFF!"
 						or tension >= 0.35 and tension <= 0.75 and "SAFE ZONE" or "TOO LOOSE - PULL")
 				timingTitle.Text = surging and ("IT'S SURGING - EASE OFF!  ·  " .. stage)
@@ -1872,11 +1872,11 @@ local function beginCharge()
 			castPower, castAim = chargeValues(os.clock() - chargeStartedAt)
 			powerFill.Size = UDim2.new(castPower, 0, 1, 0)
 			powerFill.BackgroundColor3 = (castPower >= 0.46 and castPower <= 0.73)
-				and Color3.fromRGB(255, 215, 90) or Color3.fromRGB(70, 200, 255)
+				and Color3.fromRGB(255, 215, 90) or Color3.fromRGB(86, 191, 235)
 			aimMarker.Position = UDim2.new(0.5 + castAim * 0.46, -4, 0, -3)
 			local distStuds = 7 + castPower * 13
-			settings._castInfo.Text = "Power " .. math.floor(castPower * 100) .. "%  ·  "
-				.. string.format("%.0f", distStuds) .. " studs"
+			settings._castInfo.Text = string.format("Power %.1f%%  ·  ", castPower * 100)
+				.. string.format("%.1f", distStuds) .. " studs"
 				.. ((distStuds >= 13 and distStuds <= 16.5) and "  ·  DEEP WATER!" or "")
 			task.wait()
 		end
@@ -2057,7 +2057,7 @@ local function cancelVerbOnDeath()
 		phase = "idle"
 		castButton.Visible = true
 		castButton.Text = "HOLD CAST\n(Left Mouse)"
-		castButton.BackgroundColor3 = Color3.fromRGB(40, 145, 225)
+		castButton.BackgroundColor3 = Color3.fromRGB(78, 161, 225)
 		reelButton.Visible = false
 		timingFrame.Visible = false
 	end
@@ -2127,7 +2127,7 @@ local function applyGates(unlocked)
 			gate.CanCollide = not open
 			gate.CanQuery = not open -- invisible open gate must not block camera
 			gate.Transparency = open and 0.88 or 0.38
-			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(255, 110, 70)
+			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(235, 119, 86)
 			local gui2 = gate:FindFirstChildOfClass("BillboardGui")
 			if gui2 then gui2.Enabled = not open end -- no stale unlock-cost sign
 		end
@@ -2160,7 +2160,7 @@ refresh = function(data)
 	carryLabel.Text = "Basket " .. carry .. "/" .. capacity .. "  (worth " .. fmt(data.carryValue) .. ")"
 	local carryFrac = capacity > 0 and math.clamp(carry / capacity, 0, 1) or 0
 	carryFill.Size = UDim2.new(carryFrac, 0, 1, 0)
-	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(70, 200, 255)
+	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(86, 191, 235)
 	local xpNext = data.xpNext or data.xpNeed or 50
 	local xpFrac = xpNext > 0 and math.clamp((data.xp or 0) / xpNext, 0, 1) or 0
 	xpFill.Size = UDim2.new(xpFrac, 0, 1, 0)
@@ -2174,8 +2174,8 @@ refresh = function(data)
 	if combo > 0 then
 		comboLabel.Text = combo .. " CATCH STREAK  x" .. string.format("%.2f", data.comboMult or 1)
 		comboFill.Size = UDim2.new(math.clamp(data.comboFrac or 0, 0, 1), 0, 1, 0)
-		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(255, 110, 70)
-			or (combo >= 10 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(255, 205, 110))
+		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(235, 119, 86)
+			or (combo >= 10 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(255, 205, 110))
 	end
 
 	-- quest tracker + detail
@@ -2400,7 +2400,7 @@ refresh = function(data)
 		for _, child in ipairs(folder:GetChildren()) do child:Destroy() end
 		local thresholds = { 3, 6, 10, 15, 21 }
 		local trophyCols = { Color3.fromRGB(150, 200, 230), Color3.fromRGB(80, 170, 255),
-			Color3.fromRGB(190, 110, 255), Color3.fromRGB(255, 190, 40), Color3.fromRGB(255, 130, 230) }
+			Color3.fromRGB(190, 110, 255), Color3.fromRGB(235, 188, 80), Color3.fromRGB(255, 130, 230) }
 		for i, need in ipairs(thresholds) do
 			if collN >= need then
 				local tz = -31.5 + i * 1.9
@@ -2464,7 +2464,7 @@ refresh = function(data)
 		for i = 1, math.min(data.achievementCount or 0, 15) do
 			local mz = -32.2 + (i - 1) * 0.88
 			mount("R8MountCup", Vector3.new(0.55, 0.6, 0.55),
-				Vector3.new(15.9, 7.15, mz), Color3.fromRGB(245, 190, 60), Enum.PartType.Ball)
+				Vector3.new(15.9, 7.15, mz), Color3.fromRGB(235, 190, 85), Enum.PartType.Ball)
 			mount("R8MountCupStem", Vector3.new(0.2, 0.42, 0.2),
 				Vector3.new(15.9, 6.72, mz), Color3.fromRGB(196, 156, 84))
 		end
@@ -2952,7 +2952,7 @@ end)
 					local fill = panel(back, "Fill", UDim2.new(spec[2] / 100, 0, 1, 0),
 						UDim2.new(0, 0, 0, 0),
 						spec[2] >= 80 and Color3.fromRGB(64, 220, 120)
-						or spec[2] >= 60 and Color3.fromRGB(255, 200, 70)
+						or spec[2] >= 60 and Color3.fromRGB(235, 191, 86)
 						or Color3.fromRGB(255, 130, 80), 0)
 					fill.ZIndex = 12
 				end
@@ -3077,7 +3077,7 @@ end)
 		local wings = {}
 		for w = 1, 2 do
 			local a = Instance.new("Part"); a.Name = "ChevronTrail"
-			a.Size = Vector3.new(0.5, 0.3, 1.9); a.Color = Color3.fromRGB(60, 255, 110)
+			a.Size = Vector3.new(0.5, 0.3, 1.9); a.Color = Color3.fromRGB(84, 235, 123)
 			a.Material = Enum.Material.Neon; a.Anchored = true
 			a.CanCollide = false; a.CanQuery = false; a.CanTouch = false
 			a.CastShadow = false; a.Transparency = 1; a.Parent = Workspace
@@ -3196,7 +3196,7 @@ local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = 
 card.AnchorPoint = Vector2.new(0.5, 0.5); card.Position = UDim2.fromScale(0.5, 0.5)
 card.Size = UDim2.new(0.94, 0, 0.86, 0); card.BackgroundColor3 = Color3.fromRGB(18, 42, 72)
 card.BorderSizePixel = 0; card.ZIndex = 20; card.Parent = gui
-corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local cap = Instance.new("UISizeConstraint"); cap.MaxSize = Vector2.new(480, 380); cap.Parent = card
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 50)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1; head.ZIndex = 21

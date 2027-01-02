@@ -348,6 +348,95 @@ local partCount = 0
 local OFF = { x = 0, z = 0 } -- site relocation offset, applied in P()
 local function setOff(x, z) OFF.x, OFF.z = x, z end
 
+-- VISUAL PASS (Jan 1, Bobby: PW "looks like a game made by a kid" - flat
+-- neon / striped lawn / blue rails / blob dirt / translucent sheets).
+-- Palette+material only, applied in the part factory so every existing
+-- part benefits: cap neon saturation/value by hue family (greens and
+-- cyan/blues hardest - lawns, rails, water), Neon only for true light
+-- sources (else painted plastic / metal / concrete by name), flat
+-- SmoothPlastic named as a natural surface gets that textured material,
+-- dirt/mud/puddle read as grime (darker, desaturated), glass is solid
+-- glossy (transparency capped), foam/suds/puddles are near-opaque.
+-- Gameplay markers (ghost/crack/ring/pillar/spot), smoke/cloud/jelly
+-- and fence mesh keep their translucency. No new parts, no systems.
+local function NAT_HAS(name, words)
+	for _, w in ipairs(words) do if name:find(w, 1, true) then return true end end
+	return false
+end
+local function NATURALIZE(name, color, mat)
+	if not color or not color.R or not color.G or not color.B then return color, mat end
+	name = name or ""
+	local mx = math.max(color.R, color.G, color.B)
+	local mn = math.min(color.R, color.G, color.B)
+	local d = mx - mn
+	local h, s, v = 0, (mx > 0 and d / mx or 0), mx
+	if d > 0 then
+		if mx == color.R then h = ((color.G - color.B) / d) % 6
+		elseif mx == color.G then h = (color.B - color.R) / d + 2
+		else h = (color.R - color.G) / d + 4 end
+		h = h / 6
+	end
+	local light = NAT_HAS(name, { "Glow", "Lamp", "Lantern", "Bulb", "Flame",
+		"Headlight", "Taillight", "Beacon", "StringLight", "Finial", "Screen",
+		"Gem", "Crystal" })
+	if mat == Enum.Material.Neon and not light then
+		if NAT_HAS(name, { "Rail", "Frame", "Beam", "Post", "Pipe", "Bar", "Trim", "Gate" }) then
+			mat = Enum.Material.Metal
+		elseif NAT_HAS(name, { "Stripe", "Ring", "Drain", "Line", "Pad", "Zone" }) then
+			mat = Enum.Material.Concrete
+		else
+			mat = Enum.Material.SmoothPlastic
+		end
+	end
+	if mat == Enum.Material.SmoothPlastic then
+		if NAT_HAS(name, { "Grass", "Lawn", "Hedge", "Bush", "Leaf", "Foliage", "Moss" }) then
+			mat = Enum.Material.Grass
+		elseif NAT_HAS(name, { "Dirt", "Soil", "Mud", "Gravel" }) then
+			mat = Enum.Material.Ground
+		elseif NAT_HAS(name, { "Rock", "Stone", "Cliff", "Boulder" }) then
+			mat = Enum.Material.Rock
+		elseif NAT_HAS(name, { "Asphalt", "Road", "Parking" }) then
+			mat = Enum.Material.Asphalt
+		elseif NAT_HAS(name, { "Sidewalk", "Curb", "Pavement", "Plaza", "Concrete" }) then
+			mat = Enum.Material.Concrete
+		elseif NAT_HAS(name, { "Water", "Pond", "Pool" }) then
+			mat = Enum.Material.Glass
+		end
+	end
+	if light then
+		s = math.min(s, 0.58); v = math.min(v, 0.98)
+	elseif not NAT_HAS(name, { "Ore" }) then
+		if s > 0.62 then s = 0.62 + (s - 0.62) * 0.35 end
+		if s > 0.5 and v > 0.92 then v = 0.92 end
+		if h > 0.2 and h < 0.45 and s > 0.52 then s = 0.52; v = math.min(v, 0.72) end
+		if h >= 0.45 and h < 0.66 and s > 0.56 then s = 0.56; v = math.min(v, 0.84) end
+		if h >= 0.72 and s > 0.58 then s = 0.58 end
+	end
+	if NAT_HAS(name, { "Dirt", "Mud", "Puddle", "Grime", "Oil", "Stain", "Sheen" }) then
+		s = s * 0.55; v = v * 0.74
+	end
+	local c2 = v * s
+	local x2 = c2 * (1 - math.abs((h * 6) % 2 - 1))
+	local m2 = v - c2
+	local r2, g2, b2 = 0, 0, 0
+	local seg = math.floor(h * 6) % 6
+	if seg == 0 then r2, g2 = c2, x2 elseif seg == 1 then r2, g2 = x2, c2
+	elseif seg == 2 then g2, b2 = c2, x2 elseif seg == 3 then g2, b2 = x2, c2
+	elseif seg == 4 then r2, b2 = x2, c2 else r2, b2 = c2, x2 end
+	return Color3.new(r2 + m2, g2 + m2, b2 + m2), mat
+end
+local function NAT_TRANSP(name, mat, t)
+	t = t or 0
+	if t <= 0 then return 0 end
+	name = name or ""
+	if NAT_HAS(name, { "Ghost", "Crack", "Smoke", "Cloud", "Jelly", "Mist",
+		"Steam", "Spray", "Pillar", "Ring", "Orb", "Marker", "Spot", "Mesh",
+		"Fence", "Net", "Cage", "Zone" }) then return t end
+	if mat == Enum.Material.Glass then return math.min(t, 0.22) end
+	if NAT_HAS(name, { "Foam", "Suds", "Bubble", "Soap" }) then return math.min(t, 0.12) end
+	if NAT_HAS(name, { "Puddle", "Water", "Sheet", "Sheen" }) then return math.min(t, 0.28) end
+	return math.min(t, 0.38)
+end
 local TEXTURED = {}
 for _, m in ipairs({ "Concrete", "Asphalt", "Brick", "Wood", "WoodPlanks",
 	"Grass", "Slate", "Ground", "Sand", "Marble", "Fabric", "Metal",
@@ -376,8 +465,7 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 		cf = cf * CFrame.Angles(math.rad(o.rx or 0), math.rad(o.ry or 0), math.rad(o.rz or 0))
 	end
 	p.CFrame = cf
-	p.Color = o.noJitter and color or jitter(color, o.jitter)
-	p.Material = mat or Enum.Material.SmoothPlastic
+	p.Color, p.Material = NATURALIZE(p.Name, o.noJitter and color or jitter(color, o.jitter), mat or Enum.Material.SmoothPlastic)
 	p.Anchored = true
 	p.CanCollide = o.collide or false
 	-- Crew D perf: tiny non-collide decor never needs shadow/query
@@ -385,7 +473,8 @@ local function P(parent, name, shape, sx, sy, sz, x, y, z, color, mat, o)
 	local tinyDecor = not p.CanCollide and math.max(sx, sy, sz) <= 1.6
 	p.CanQuery = o.query ~= false and not tinyDecor
 	p.CanTouch = false
-	p.Transparency = o.transp or 0
+	p.Transparency = NAT_TRANSP(p.Name, p.Material, o.transp or 0)
+	if p.Material == Enum.Material.Glass then p.Reflectance = math.max(p.Reflectance or 0, 0.35) end -- solid glossy glass
 	p.Reflectance = o.refl or 0
 	p.CastShadow = o.shadow ~= false and not o.decor and not tinyDecor
 	-- wave 4 client LOD tag: small/thin non-collide detail hides at
@@ -1649,86 +1738,4 @@ local function buildTrophyHall(hub)
 	end
 	local n = 0
 	for _, d in ipairs(th:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
-	print(string.format("TROPHYSTATS parts=%d cap=%d", n, CONFIG.TrophyHall.PartCap))
-	return th
-end
-
--- Work-light poles (street/plaza/trophy): emissive heads only, no
--- new PointLights; dusk turns them Neon bright.
-local function buildWorkLights(hub)
-	for _, sp in ipairs({ { -58, 52 }, { 58, 52 }, { -120, 44 }, { 120, 44 },
-		{ -16, 60 }, { 30, 60 } }) do
-		cyl(hub, "WorkLightBase", 0.7, 2.4, sp[1], 0.55, sp[2],
-			rgb(112, 102, 90), Enum.Material.Slate)
-		cyl(hub, "WorkLightPole", 14, 0.6, sp[1], 7.6, sp[2],
-			rgb(74, 74, 82), Enum.Material.Metal, { collide = true })
-		box(hub, "WorkLightArm", 3.2, 0.45, 0.45, sp[1], 14.8, sp[2],
-			rgb(74, 74, 82), Enum.Material.Metal)
-		for _, sx in ipairs({ -1.25, 1.25 }) do
-			local head = box(hub, "WorkLightHead", 1.4, 0.8, 1.05,
-				sp[1] + sx, 14.25, sp[2], rgb(226, 230, 224),
-				Enum.Material.Glass, { noJitter = true, shadow = false })
-			table.insert(R8.workLights, head)
-		end
-	end
-end
-
-local function buildHub()
-	local hub = Instance.new("Folder"); hub.Name = "Hub"; hub.Parent = world
-	-- ground: big collide slab under dirt/grass patch discs (no flat look)
-	box(hub, "HubGround", 280, 2, 220, 0, -1.05, 20, rgb(104, 122, 66), Enum.Material.Ground, { collide = true })
-	local groundCols = { rgb(92, 142, 70), rgb(118, 158, 76), rgb(142, 122, 78), rgb(76, 132, 78), rgb(156, 132, 84) }
-	for i = 1, 34 do
-		local gx = rng:NextNumber(-130, 130)
-		local gz = rng:NextNumber(-80, 120)
-		if math.abs(gz - 30) > 13 then -- keep main street clear
-			ball(hub, "GroundPatch", rng:NextNumber(8, 19), 0.5, rng:NextNumber(6, 14),
-				gx, 0.02, gz, groundCols[rng:NextInteger(1, #groundCols)],
-				rng:NextNumber() < 0.5 and Enum.Material.Grass or Enum.Material.Ground,
-				{ ry = rng:NextNumber(0, 360), jitter = 0.12, shadow = false, decor = true })
-		end
-	end
-	-- main street: packed dirt discs + wheel ruts + boardwalks
-	for x = -130, 130, 12 do
-		ball(hub, "Street", 13, 0.5, 19, x + rng:NextNumber(-1.5, 1.5), 0.06, 30,
-			rgb(168, 128, 80), Enum.Material.Ground, { jitter = 0.1, shadow = false, decor = true })
-	end
-	for _, rz in ipairs({ 24.5, 35.5 }) do
-		for x = -125, 125, 10 do
-			ball(hub, "Rut", 8, 0.34, 1.5, x, 0.14, rz + rng:NextNumber(-0.4, 0.4),
-				rgb(128, 92, 58), Enum.Material.Ground, { shadow = false, decor = true })
-		end
-	end
-	for _, bz in ipairs({ 16.5, 43.5 }) do
-		for x = -120, 120, 5.6 do
-			box(hub, "Boardwalk", 5.35, 0.42, 5.6, x, 0.42, bz, rgb(134, 100, 66),
-				Enum.Material.WoodPlanks, { collide = true, jitter = 0.09 })
-		end
-		for x = -120, 120, 15.5 do
-			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz - 2.6, rgb(96, 70, 46), Enum.Material.Wood)
-			box(hub, "BoardwalkPost", 0.6, 0.9, 0.6, x, 0.1, bz + 2.6, rgb(96, 70, 46), Enum.Material.Wood)
-		end
-	end
-	-- buildings row (north side faces street, ry=0 front = +z)
-	building(hub, -34, 2, 0, 34, 24, 13, rgb(238, 150, 84), rgb(38, 142, 150), "PICK & PACK OUTFITTERS",
-		{ porch = true, lamp = true, windows = { -11, 11 }, shutter = rgb(120, 72, 52) })
-	building(hub, 34, 0, 0, 30, 22, 12, rgb(250, 224, 168), rgb(42, 132, 146), "ASSAYER'S OFFICE",
-		{ porch = true, lamp = true, windows = { -9.5, 9.5 }, shutter = rgb(66, 84, 96), enterable = true })
-	building(hub, -96, 2, 0, 28, 20, 11, rgb(150, 196, 124), rgb(196, 84, 58), "ORE EXCHANGE",
-		{ porch = true, windows = { -8.5, 8.5 } })
-	building(hub, 96, 2, 0, 28, 20, 11, rgb(232, 116, 84), rgb(74, 82, 96), "BLACKSMITH",
-		{ porch = true, chimney = true, windows = { -8.5, 8.5 }, shutter = rgb(90, 60, 48) })
-	-- south side (faces -z toward street: ry=180)
-	building(hub, -70, 74, 180, 30, 20, 11, rgb(196, 150, 224), rgb(84, 96, 168), "LANTERN & LAMP CO.",
-		{ porch = true, lamp = true, windows = { -9, 9 } })
-	building(hub, 78, 74, 180, 32, 20, 12, rgb(140, 200, 140), rgb(150, 96, 58), "TIMBER YARD OFFICE",
-		{ porch = true, windows = { -10, 10 } })
-	-- contract plaza (no physical board -- TAKE A JOB tab only, Bobby Jan 1)
-	local plaza = Instance.new("Model"); plaza.Name = "ContractPlaza"; plaza.Parent = hub
-	for i = 1, 18 do
-		local a = i / 18 * math.pi * 2
-		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
-			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
-			{ ry = rng:NextNumber(0, 360) })
-	end
-	lantern(pla
+	print(string.format("TR

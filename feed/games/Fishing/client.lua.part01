@@ -1,4 +1,4 @@
-r
+er
 local marker = Instance.new("WedgePart")
 marker.Name = "ObjectiveMarker"
 marker.Size = Vector3.new(1.6, 2.6, 1.6)
@@ -55,7 +55,7 @@ local function applyGates(unlocked)
 			gate.CanCollide = not open
 			gate.CanQuery = not open -- invisible open gate must not block camera
 			gate.Transparency = open and 0.88 or 0.38
-			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(255, 110, 70)
+			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(235, 119, 86)
 			local gui2 = gate:FindFirstChildOfClass("BillboardGui")
 			if gui2 then gui2.Enabled = not open end -- no stale unlock-cost sign
 		end
@@ -88,7 +88,7 @@ refresh = function(data)
 	carryLabel.Text = "Basket " .. carry .. "/" .. capacity .. "  (worth " .. fmt(data.carryValue) .. ")"
 	local carryFrac = capacity > 0 and math.clamp(carry / capacity, 0, 1) or 0
 	carryFill.Size = UDim2.new(carryFrac, 0, 1, 0)
-	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(70, 200, 255)
+	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(86, 191, 235)
 	local xpNext = data.xpNext or data.xpNeed or 50
 	local xpFrac = xpNext > 0 and math.clamp((data.xp or 0) / xpNext, 0, 1) or 0
 	xpFill.Size = UDim2.new(xpFrac, 0, 1, 0)
@@ -102,8 +102,8 @@ refresh = function(data)
 	if combo > 0 then
 		comboLabel.Text = combo .. " CATCH STREAK  x" .. string.format("%.2f", data.comboMult or 1)
 		comboFill.Size = UDim2.new(math.clamp(data.comboFrac or 0, 0, 1), 0, 1, 0)
-		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(255, 110, 70)
-			or (combo >= 10 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(255, 205, 110))
+		comboFill.BackgroundColor3 = combo >= 25 and Color3.fromRGB(235, 119, 86)
+			or (combo >= 10 and Color3.fromRGB(235, 169, 84) or Color3.fromRGB(255, 205, 110))
 	end
 
 	-- quest tracker + detail
@@ -328,7 +328,7 @@ refresh = function(data)
 		for _, child in ipairs(folder:GetChildren()) do child:Destroy() end
 		local thresholds = { 3, 6, 10, 15, 21 }
 		local trophyCols = { Color3.fromRGB(150, 200, 230), Color3.fromRGB(80, 170, 255),
-			Color3.fromRGB(190, 110, 255), Color3.fromRGB(255, 190, 40), Color3.fromRGB(255, 130, 230) }
+			Color3.fromRGB(190, 110, 255), Color3.fromRGB(235, 188, 80), Color3.fromRGB(255, 130, 230) }
 		for i, need in ipairs(thresholds) do
 			if collN >= need then
 				local tz = -31.5 + i * 1.9
@@ -392,7 +392,7 @@ refresh = function(data)
 		for i = 1, math.min(data.achievementCount or 0, 15) do
 			local mz = -32.2 + (i - 1) * 0.88
 			mount("R8MountCup", Vector3.new(0.55, 0.6, 0.55),
-				Vector3.new(15.9, 7.15, mz), Color3.fromRGB(245, 190, 60), Enum.PartType.Ball)
+				Vector3.new(15.9, 7.15, mz), Color3.fromRGB(235, 190, 85), Enum.PartType.Ball)
 			mount("R8MountCupStem", Vector3.new(0.2, 0.42, 0.2),
 				Vector3.new(15.9, 6.72, mz), Color3.fromRGB(196, 156, 84))
 		end
@@ -880,7 +880,7 @@ end)
 					local fill = panel(back, "Fill", UDim2.new(spec[2] / 100, 0, 1, 0),
 						UDim2.new(0, 0, 0, 0),
 						spec[2] >= 80 and Color3.fromRGB(64, 220, 120)
-						or spec[2] >= 60 and Color3.fromRGB(255, 200, 70)
+						or spec[2] >= 60 and Color3.fromRGB(235, 191, 86)
 						or Color3.fromRGB(255, 130, 80), 0)
 					fill.ZIndex = 12
 				end
@@ -1005,7 +1005,7 @@ end)
 		local wings = {}
 		for w = 1, 2 do
 			local a = Instance.new("Part"); a.Name = "ChevronTrail"
-			a.Size = Vector3.new(0.5, 0.3, 1.9); a.Color = Color3.fromRGB(60, 255, 110)
+			a.Size = Vector3.new(0.5, 0.3, 1.9); a.Color = Color3.fromRGB(84, 235, 123)
 			a.Material = Enum.Material.Neon; a.Anchored = true
 			a.CanCollide = false; a.CanQuery = false; a.CanTouch = false
 			a.CastShadow = false; a.Transparency = 1; a.Parent = Workspace
@@ -1124,7 +1124,7 @@ local card = Instance.new("Frame"); card.Name = "DeepHowToCard"; card.Visible = 
 card.AnchorPoint = Vector2.new(0.5, 0.5); card.Position = UDim2.fromScale(0.5, 0.5)
 card.Size = UDim2.new(0.94, 0, 0.86, 0); card.BackgroundColor3 = Color3.fromRGB(18, 42, 72)
 card.BorderSizePixel = 0; card.ZIndex = 20; card.Parent = gui
-corner(card, 20); stroke(card, Color3.fromRGB(255,196,64), 4)
+corner(card, 20); stroke(card, Color3.fromRGB(235, 188, 85), 4)
 local cap = Instance.new("UISizeConstraint"); cap.MaxSize = Vector2.new(480, 380); cap.Parent = card
 local head = Instance.new("TextLabel"); head.Size = UDim2.new(1, -24, 0, 50)
 head.Position = UDim2.fromOffset(12, 10); head.BackgroundTransparency = 1; head.ZIndex = 21
