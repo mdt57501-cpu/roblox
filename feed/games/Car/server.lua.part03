@@ -1,10 +1,4 @@
-ints = {},
-		jobsDone = 0, tipFinishes = 0, goalsDone = {},
-		prestige = 0, contracts = defaultContracts(),
-		seasonal = { id = "", jobs = 0, claimed = false },
-		crew = {} } -- persisted hires {id, role}, cap CONFIG.WorkerCap
-end
-local function savePlayer(player, force)
+yer, force)
 	local d = playerData[player]
 	if not d or not store then return end
 	local now = tick()
@@ -717,7 +711,7 @@ coopInviteFn = function(player, targetName)
 	if not td then toast(player, target.Name .. " is still joining - try again in a moment."); return end
 	if td.active then toast(player, target.Name .. " is already on a job."); return end
 	if vehicle.byPlayer[target] then
-		toast(player, target.Name .. " is in the runabout - they must hop out first."); return
+		toast(player, "The runabout is a parked display."); return
 	end
 	if td.level < inst.tpl.def.level then
 		toast(player, target.Name .. " needs level " .. inst.tpl.def.level .. " for this job."); return
@@ -780,7 +774,7 @@ coopRespondFn = function(player, accept)
 		sendState(player); return
 	end
 	if vehicle.byPlayer[player] then
-		toast(player, "Hop out of the runabout first, then accept the crew invite.")
+		toast(player, "The runabout is a parked display.")
 		sendState(player); return
 	end
 	if d.level < inst.tpl.def.level then
@@ -848,7 +842,7 @@ takeJob = function(player, jobId, fromQueue)
 	local d = playerData[player]
 	local tpl = templates[jobId]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then take a job."); return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display."); return end
 	if not tpl then toast(player, "That job is not available - pick another in TAKE A JOB."); return end
 	if d.active then toast(player, "Finish or leave your current job first (Return to shop button)."); return end
 	if d.level < tpl.def.level then
@@ -1631,7 +1625,7 @@ end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, upgradeId)
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then shop."); return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display."); return end
 	if tick() - (d.lastBuyAt or 0) < 0.35 then return end -- double-click must not buy two tiers
 	d.lastBuyAt = tick()
 	if d.active then
@@ -1683,7 +1677,7 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 		return
 	end
 	if d.active then toast(player, "Finish or leave your job first, then prestige.") return end
-	if vehicle.byPlayer[player] then toast(player, "Hop out of the runabout first, then prestige.") return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display.") return end
 	if (d.prestige or 0) >= CONFIG.Progression.PrestigeMax then
 		toast(player, "Prestige maxed (" .. CONFIG.Progression.PrestigeMax .. ") - show legend status locked in.")
 		return
@@ -2018,4 +2012,17 @@ task.spawn(function()
 							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and swing or -swing, 0, 0)
 						elseif string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
 							or string.sub(nm, 1, 10) == "SleeveCuff" then
-							cf = cf * CFrame.Angles(string
+							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and -swing * 0.7 or swing * 0.7, 0, 0)
+						end
+					elseif nm == "Head" then
+						cf = cf + Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.04, 0)
+					end
+					rec.part.CFrame = cf
+				end
+			end
+		end
+	end
+end)
+-- refill + autosave loops (never depend on the player being awake)
+task.spawn(function()
+	while tr

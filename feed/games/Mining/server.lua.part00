@@ -34,7 +34,8 @@
 	  Swing(nodeId, weakIdx, power01, aim01)   client -> server
 	  DrillTick(nodeId, weakIdx)               client -> server
 	  PickupOre(chunkId) / DepositOre() / SendCart() / CallCart(stopIdx)
-	  CartInput(throttle, brake, action?)  ride the cart (round 5)
+	  CartInput(...)  kept for client load only; Jan 1: cart is
+	  load/send automation, nobody rides it (no ride prompt/HUD)
 	  InstallBeam(zoneIdx)                     client -> server
 	  BuyUpgrade(id) / TakeJob(jobId) / FinishJob() / LeaveJob()
   WorkerAction("hire"|"fire"|"assign", workerId)  real server crew
@@ -65,7 +66,7 @@ local CONFIG = {
 	                         -- beyond this, BIG caves queue FIFO (QUICK quarries always allowed)
 	MaxBigQueue = 16,
 	CartRide = { MaxToTipple = 30, MaxDeep = 22, Accel = 18, RevAccel = 14,
-		Brake = 42, Drag = 7 }, -- round 5 rideable cart (studs/s, rail-locked)
+		Brake = 42, Drag = 7 }, -- legacy ride tuning, unreachable (Jan 1 no-ride)
 	-- ROUND 6 CO-OP (OFF default; Workspace attribute CoopEnabled=true
 	-- overrides). Solo path unchanged: members={owner}, no invites.
 	-- Shared backpack/cart/loose (owner gear caps), equal pay split
@@ -73,7 +74,7 @@ local CONFIG = {
 	-- promote on leave. See COOP-DESIGN.md.
 	Coop = { Enabled = false, MaxMembers = 2, PaySplit = "equal",
 		InviteCooldown = 5, InviteExpireSeconds = 45, DeclineCooldown = 20 },
-	Vehicle = { PassengerSeat = true, AutoReturnSeconds = 0 }, -- 0=off (queued decision)
+	Vehicle = { PassengerSeat = false, AutoReturnSeconds = 0 }, -- Jan 1: no seats, cart rolls itself
 	Prestige = { Enabled = false, MinLevel = 12, PayMultPer = 0.05, MaxMult = 1.5 },
 	Seasons = { Enabled = false, Variant = "winter-gem-festival",
 		PartCap = 300 }, -- round 7 first season, flag OFF, toggleable
@@ -483,13 +484,10 @@ local function prompt(part, action, object, dist, fn, hold)
 	pr.RequiresLineOfSight = false
 	pr.Parent = part
 	pr.Triggered:Connect(function(player)
-		-- round 5: a rider anchored on the perch must not trigger
-		-- shop/exit/deposit prompts the cart rolls past
+		-- Jan 1: nobody rides the cart; clear any stale ride flag so
+		-- shop/exit/load prompts can never be blocked by it.
 		local d = playerData[player]
-		if d and d.ridingCart and action ~= "Ride cart" then
-			if toast then toast(player, "Exit the cart first (hold E / EXIT button).") end
-			return
-		end
+		if d then d.ridingCart = nil end
 		fn(player)
 	end)
 	return pr
@@ -1731,4 +1729,6 @@ local function buildHub()
 		local a = i / 18 * math.pi * 2
 		ball(plaza, "PlazaStone", 7.5, 0.6, 6, 16 + math.cos(a) * rng:NextNumber(4, 15), 0.1,
 			52 + math.sin(a) * rng:NextNumber(3, 10), rgb(138, 128, 116), Enum.Material.Cobblestone,
-			{ ry = rng:Nex
+			{ ry = rng:NextNumber(0, 360) })
+	end
+	lantern(pla

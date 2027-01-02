@@ -34,7 +34,8 @@
 	  Swing(nodeId, weakIdx, power01, aim01)   client -> server
 	  DrillTick(nodeId, weakIdx)               client -> server
 	  PickupOre(chunkId) / DepositOre() / SendCart() / CallCart(stopIdx)
-	  CartInput(throttle, brake, action?)  ride the cart (round 5)
+	  CartInput(...)  kept for client load only; Jan 1: cart is
+	  load/send automation, nobody rides it (no ride prompt/HUD)
 	  InstallBeam(zoneIdx)                     client -> server
 	  BuyUpgrade(id) / TakeJob(jobId) / FinishJob() / LeaveJob()
   WorkerAction("hire"|"fire"|"assign", workerId)  real server crew
@@ -65,7 +66,7 @@ local CONFIG = {
 	                         -- beyond this, BIG caves queue FIFO (QUICK quarries always allowed)
 	MaxBigQueue = 16,
 	CartRide = { MaxToTipple = 30, MaxDeep = 22, Accel = 18, RevAccel = 14,
-		Brake = 42, Drag = 7 }, -- round 5 rideable cart (studs/s, rail-locked)
+		Brake = 42, Drag = 7 }, -- legacy ride tuning, unreachable (Jan 1 no-ride)
 	-- ROUND 6 CO-OP (OFF default; Workspace attribute CoopEnabled=true
 	-- overrides). Solo path unchanged: members={owner}, no invites.
 	-- Shared backpack/cart/loose (owner gear caps), equal pay split
@@ -73,7 +74,7 @@ local CONFIG = {
 	-- promote on leave. See COOP-DESIGN.md.
 	Coop = { Enabled = false, MaxMembers = 2, PaySplit = "equal",
 		InviteCooldown = 5, InviteExpireSeconds = 45, DeclineCooldown = 20 },
-	Vehicle = { PassengerSeat = true, AutoReturnSeconds = 0 }, -- 0=off (queued decision)
+	Vehicle = { PassengerSeat = false, AutoReturnSeconds = 0 }, -- Jan 1: no seats, cart rolls itself
 	Prestige = { Enabled = false, MinLevel = 12, PayMultPer = 0.05, MaxMult = 1.5 },
 	Seasons = { Enabled = false, Variant = "winter-gem-festival",
 		PartCap = 300 }, -- round 7 first season, flag OFF, toggleable
@@ -483,13 +484,10 @@ local function prompt(part, action, object, dist, fn, hold)
 	pr.RequiresLineOfSight = false
 	pr.Parent = part
 	pr.Triggered:Connect(function(player)
-		-- round 5: a rider anchored on the perch must not trigger
-		-- shop/exit/deposit prompts the cart rolls past
+		-- Jan 1: nobody rides the cart; clear any stale ride flag so
+		-- shop/exit/load prompts can never be blocked by it.
 		local d = playerData[player]
-		if d and d.ridingCart and action ~= "Ride cart" then
-			if toast then toast(player, "Exit the cart first (hold E / EXIT button).") end
-			return
-		end
+		if d then d.ridingCart = nil end
 		fn(player)
 	end)
 	return pr
@@ -3334,10 +3332,8 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 			cartLoad = inst.cart.load + (inst.cartInFlight or 0),
 			cartCap = CART_CAP[(playerData[inst.owner] or d).up.cart],
 			cartState = inst.cart.state, cartPos = { x = inst.cart.x, z = inst.cart.z },
-			cartRide = { riding = inst.cart.rider == player or inst.cart.passenger == player,
-				role = inst.cart.rider == player and "driver"
-					or (inst.cart.passenger == player and "passenger" or nil),
-				speed = math.floor(math.abs(inst.cart.speed or 0) * 10 + 0.5) / 10,
+			cartRide = { riding = false, role = nil, -- Jan 1: nobody rides
+				speed = 0,
 				load = inst.cart.load, stopIdx = inst.cart.stopIdx,
 				stops = #inst.stops },
 			loose = inst.looseCount, zones = zones, bonusZone = inst.bonusZone,
@@ -3386,7 +3382,7 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 					if other ~= player then
 						local status, eligible = "in town", true
 						if od.instance then status, eligible = "on a contract", false
-						elseif od.ridingCart then status, eligible = "riding a cart", false
+						elseif od.ridingCart then status, eligible = "at the cart", false
 						elseif od.level < inst.def.level then
 							status, eligible = "needs Lv " .. inst.def.level, false
 						elseif od.coopInvite and tick() < od.coopInvite.expires then
@@ -4353,13 +4349,13 @@ local function animateCart(inst, tx, tz, done)
 end
 
 function sendCart(player)
-	if playerData[player] and playerData[player].ridingCart then toast(player, "You are riding it -- drive to the tipple to dump, or exit and send it.") return end
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Cart is load/send only -- load it, then SEND CART to the tipple.") return end
 	if not remoteGate(player, "send", 0.6) then return end
 	local d = playerData[player]
 	local inst = d and d.instance
 	if not inst then toast(player, "Take a contract first.") return end
 	local cart = inst.cart
-	if cart.passenger then toast(player, "Passenger aboard -- they exit first, then send the cart.") return end
+	if cart.passenger then cart.passenger = nil end -- Jan 1: no passengers, never block send
 	if cart.state ~= "idle" then toastThrottled(player, "cartRolling", "Cart is already rolling.") return end
 	if cart.load <= 0 then toast(player, "Cart is empty -- load some ore first.") return end
 	local root = hrp(player)
@@ -4803,15 +4799,13 @@ end
 local function cartPromptText(inst)
 	local pr = inst.cart.ridePrompt
 	if pr then
-		pr.ActionText = inst.cart.rider and "Exit cart" or "Ride cart"
-		pr.ObjectText = inst.cart.rider and "Ore cart - brake to a stop first"
-			or "Ore cart - W/S + LMB, Space brake"
+		pr.ActionText = "Load cart"
+		pr.ObjectText = "Ore cart - load + send to tipple (no riding)"
 	end
 	local pp = inst.cart.passPrompt
 	if pp then
-		pp.ActionText = inst.cart.passenger and "Exit perch" or "Ride shotgun"
-		pp.ObjectText = inst.cart.passenger and "Passenger perch - brake to a stop first"
-			or "Ore cart passenger perch"
+		pp.ActionText = "Send to tipple"
+		pp.ObjectText = "Ore cart - rolls itself, nobody rides"
 	end
 end
 local function cartSeatPassenger(inst)
@@ -4909,6 +4903,7 @@ function CONFIG.cartRideEnter(player, inst)
 	return true
 end
 function CONFIG.cartRideToggle(player, inst)
+	do return end -- Jan 1: no ride toggle, cart is load/send only
 	local d = playerData[player]
 	if not d then return end
 	-- enter/exit spam guard (prompt hold + EXIT button share it)
@@ -5076,6 +5071,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 R.CartInput.OnServerEvent:Connect(function(player, throttle, brake, action)
+	do return end -- Jan 1: no cart driving input, ever
 	local d = playerData[player]
 	local inst = d and d.ridingCart
 	if not inst then return end
@@ -5288,7 +5284,7 @@ R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	end
 	if not target then toast(player, "No player named " .. targetName .. " here.") return end
 	if targetData.instance then toast(player, target.Name .. " is already on a contract.") return end
-	if targetData.ridingCart then toast(player, target.Name .. " is riding a cart - ask again once they hop off.") return end
+	if targetData.ridingCart then toast(player, target.Name .. " is busy at the cart - ask again in a moment.") return end
 	if targetData.level < inst.def.level then
 		toast(player, string.format("%s needs level %d for %s.", target.Name, inst.def.level, inst.def.name))
 		return

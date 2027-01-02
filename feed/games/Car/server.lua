@@ -1237,7 +1237,7 @@ local function makeCar(parent, spec)
 		lp(0, 7.58, -2.6, W + 0.15, 0.22, 12.0, Color3.fromRGB(210, 212, 216), Enum.Material.Metal, 0, 0, 0,
 			{ name = "CargoRoof", shadow = true })
 		lp(0, (belt + roof) / 2, cabMid, W - 0.5, roof - belt, cabLen, glassC, Enum.Material.Glass, 0, 0, 0,
-			{ name = "CabGlass", transp = 0.24, collide = true, refl = 0.4 })
+			{ name = "CabGlass", transp = 0.12, collide = true, refl = 0.55 })
 		lp(0, roof + 0.02, cabMid - 0.2, W - 0.3, 0.34, cabLen + 0.5, body, Enum.Material.Metal, 0, 0, 0,
 			{ name = "CabRoof", shadow = true })
 	elseif t.van then
@@ -1247,7 +1247,7 @@ local function makeCar(parent, spec)
 			{ name = "VanRoof", shadow = true })
 		for _, sx in ipairs({ 1, -1 }) do
 			lp(sx * (W / 2 - 0.2), belt + 1.15, cabMid, 0.3, 1.9, cabLen - 0.7, glassC, Enum.Material.Glass, 0, 0, 0,
-				{ name = "CabGlass", transp = 0.24, refl = 0.4 })
+				{ name = "CabGlass", transp = 0.12, refl = 0.55 })
 			lp(sx * (W / 2 + 0.04), 4.9, -2.2, 0.08, 0.2, 8.6, chrome, Enum.Material.Metal, 0, 0, 0,
 				{ name = "VanStripe", query = false })
 		end
@@ -1267,7 +1267,7 @@ local function makeCar(parent, spec)
 		end
 	else
 		lp(0, (belt + roof) / 2, cabMid - 0.15, W - 0.9, roof - belt, cabLen - 0.4, glassC,
-			Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.24, collide = true, refl = 0.42 })
+			Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.12, collide = true, refl = 0.55 })
 		lp(0, roof - 0.02, cabMid - 0.35, W - 0.75, 0.34, cabLen - 0.9, body, Enum.Material.Metal, 0, 0, 0,
 			{ name = "Roof", shadow = true, refl = 0.18 })
 		if spec.type == "suv" then
@@ -1289,10 +1289,10 @@ local function makeCar(parent, spec)
 		end
 		-- raked windshield / rear glass panes over the glasshouse
 		lp(0, (belt + roof) / 2 + 0.08, cabFront - 0.48, W - 1.2, roof - belt + 0.55, 0.14, glassC,
-			Enum.Material.Glass, -42, 0, 0, { name = "Windshield", transp = 0.2, refl = 0.48 })
+			Enum.Material.Glass, -42, 0, 0, { name = "Windshield", transp = 0.1, refl = 0.55 })
 		if not t.bed then
 			lp(0, (belt + roof) / 2 + 0.06, cabRear + 0.5, W - 1.3, roof - belt + 0.35, 0.14, glassC,
-				Enum.Material.Glass, 38, 0, 0, { name = "RearGlass", transp = 0.2, refl = 0.48 })
+				Enum.Material.Glass, 38, 0, 0, { name = "RearGlass", transp = 0.1, refl = 0.55 })
 		end
 	end
 	-- hood: closed wedge, or propped open over a dressed engine bay
@@ -2274,18 +2274,12 @@ do
 
 	local function promptText(entry)
 		if entry.prompt then
-			entry.prompt.ActionText = entry.driver and ("Exit " .. entry.shortLabel)
-				or ("Drive " .. entry.shortLabel)
-			entry.prompt.ObjectText = entry.driver
-				and (entry.label .. " - " .. entry.driver.Name .. " driving")
-				or (entry.label .. " - hold E at the door")
+			entry.prompt.ActionText = "Parked display"
+			entry.prompt.ObjectText = entry.label .. " - parked display"
 		end
 		if entry.passengerPrompt then
-			entry.passengerPrompt.ActionText = entry.passenger
-				and "Exit passenger seat" or ("Ride in " .. entry.shortLabel)
-			entry.passengerPrompt.ObjectText = entry.passenger
-				and (entry.label .. " - " .. entry.passenger.Name .. " riding")
-				or (entry.label .. " - hold E at the passenger door")
+			entry.passengerPrompt.ActionText = "Parked display"
+			entry.passengerPrompt.ObjectText = entry.label .. " - parked display"
 		end
 	end
 
@@ -2295,6 +2289,13 @@ do
 	-- driveable (default true), autopilot table, canEnter(player)->ok,msg
 	function vehicle.register(model, pos, yaw, opts)
 		opts = opts or {}
+		-- Jan 1 (Bobby): vehicles are decorative parked only; the
+		-- sole moving entry is the NPC customer-arrival autopilot,
+		-- which no player can enter. Force it here so no call site
+		-- can re-enable seats/prompts/player control.
+		opts.driveable = false
+		opts.promptAt, opts.passengerSeat, opts.passengerPromptAt = nil, nil, nil
+		opts.canEnter, opts.seat = nil, nil
 		local entry = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
 			homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
@@ -2308,7 +2309,7 @@ do
 			halfH = opts.halfH or 3, seat = opts.seat,
 			maxF = opts.maxF or 32, maxR = opts.maxR or 13,
 			accel = opts.accel or 22, wheelR = opts.wheelR or 1.4,
-			driveable = opts.driveable ~= false,
+			driveable = false, -- forced parked (see above)
 			autopilot = opts.autopilot, canEnter = opts.canEnter,
 			parts = {}, lastInputAt = 0, stateAcc = 0, blockedToastAt = 0,
 			beaconAngle = 0,
@@ -2337,7 +2338,7 @@ do
 			end
 			table.insert(entry.parts, rec)
 		end
-		if not entry.driveable then
+		do
 			-- solid glossy glass on parked display vehicles (Bobby)
 			for _, rec in ipairs(entry.parts) do
 				local nm = rec.part.Name
@@ -2373,15 +2374,15 @@ do
 					local char = player.Character
 					local hrp = char and char:FindFirstChild("HumanoidRootPart")
 					if hrp and (hrp.Position - anchor.Position).Magnitude <= 24 then handler(player)
-					elseif toast then toast(player, "Walk up to the runabout door first, then hold E.") end
+					elseif toast then toast(player, "The runabout is a parked display.") end
 				end)
 			end
 			return pr
 		end)(anchor,
-				"Drive " .. entry.shortLabel,
-				entry.label .. " - hold E at the door",
+				"Parked display",
+				entry.label .. " - parked display",
 				function(player) vehicle.toggle(player, entry) end)
-			pcall(function() model:SetAttribute("DriveableVehicle", true) end)
+			pcall(function() model:SetAttribute("DriveableVehicle", false) end)
 		end
 		if entry.driveable and CONFIG.Vehicle.PassengerEnabled
 				and opts.passengerSeat and opts.passengerPromptAt then
@@ -2393,8 +2394,8 @@ do
 			table.insert(entry.parts, { part = pAnchor,
 				localCF = CFrame.new(pa) })
 			local pp = Instance.new("ProximityPrompt")
-			pp.ActionText = "Ride in " .. entry.shortLabel
-			pp.ObjectText = entry.label .. " - hold E at the passenger door"
+			pp.ActionText = "Parked display"
+			pp.ObjectText = entry.label .. " - parked display"
 			pp.KeyboardKeyCode = Enum.KeyCode.E
 			pp.HoldDuration = 0.6
 			pp.MaxActivationDistance = 14
@@ -2409,7 +2410,7 @@ do
 					local hrp = char and char:FindFirstChild("HumanoidRootPart")
 					if hrp and (hrp.Position - pAnchor.Position).Magnitude <= 24 then
 						vehicle.togglePassenger(player, entry)
-					elseif toast then toast(player, "Walk up to the passenger door first, then hold E.") end
+					elseif toast then toast(player, "The runabout is a parked display.") end
 				end)
 			end
 		end
@@ -2419,7 +2420,7 @@ do
 	end
 
 	function vehicle.enter(player, entry, isPassenger)
-		if not entry.driveable then return false end -- Jan 1: decorative parked only, no seats/ride
+		do return false end -- Jan 1: decorative parked only, no seats/ride, NPC autopilot unenterable
 		if entry.dead or not entry.model or not entry.model.Parent then
 			return false
 		end
@@ -2429,7 +2430,7 @@ do
 		end
 		if isPassenger then
 			if not CONFIG.Vehicle.PassengerEnabled or not entry.passengerSeat then
-				if toast then toast(player, "Passenger seat is switched off right now.") end
+				if toast then toast(player, "Parked display - decoration only.") end
 				return false
 			end
 			if entry.passenger then
@@ -2450,7 +2451,7 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > entry.halfL + 9 then
-			if toast then toast(player, "Get closer to the door to drive.") end
+			if toast then toast(player, "That vehicle is a parked display.") end
 			return false
 		end
 		if math.abs(entry.speed) > 2 then
@@ -2482,11 +2483,10 @@ do
 		if toast then
 			if isPassenger then
 				toast(player, entry.driver
-					and ("Riding shotgun with " .. entry.driver.Name .. " - EXIT SEAT to hop out.")
-					or "Shotgun seat - waiting for a driver at the other door.")
+					and "Parked display - decoration only."
+					or "Parked display - decoration only.")
 			else
-				toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-					.. "hold E or EXIT to get out.")
+				toast(player, "Parked display - decoration only.")
 			end
 		end
 		if broadcastState then broadcastState() end
@@ -2557,6 +2557,7 @@ do
 	end
 
 	function vehicle.toggle(player, entry)
+		do return false end -- Jan 1: parked decoration only
 		if entry.driver == player then
 			vehicle.exit(player, true, false)
 		elseif entry.passenger == player then
@@ -2570,6 +2571,7 @@ do
 	end
 
 	function vehicle.togglePassenger(player, entry)
+		do return false end -- Jan 1: parked decoration only
 		if entry.passenger == player then
 			vehicle.exit(player, true, false)
 		elseif entry.driver == player then
@@ -2594,8 +2596,8 @@ do
 		local entry = vehicle.byPlayer[player] or vehicle.hub
 		if entry then
 			return { x = entry.pos.X, z = entry.pos.Z,
-				driving = entry.driver == player,
-				passenger = entry.passenger == player,
+				driving = false, -- Jan 1: parked decoration only
+				passenger = false,
 				driverName = entry.driver and entry.driver.Name or nil,
 				passengerName = entry.passenger and entry.passenger.Name or nil,
 				speed = math.floor(math.abs(entry.speed) * 10 + 0.5) / 10,
@@ -2789,8 +2791,7 @@ do
 		local snapshot = {}
 		for _, entry in ipairs(vehicle.list) do table.insert(snapshot, entry) end
 		for _, entry in ipairs(snapshot) do
-			if entry.driver or entry.passenger or entry.autopilot
-					or entry.speed ~= 0 then
+			if entry.autopilot then -- Jan 1: only the NPC arrival car moves; parked display never steps
 				for _ = 1, steps do step(entry, sub) end
 			end
 			-- Round 6 auto-return: empty hub runabout left far from its
@@ -2813,6 +2814,7 @@ do
 	end)
 
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: parked decoration only, drive input ignored (NPC autopilot unaffected)
 		local entry = vehicle.byPlayer[player]
 		if not entry then return end
 		if action == "exit" then -- exit always allowed, spam gate or not
@@ -2901,7 +2903,7 @@ local function buildHub()
 		-- rear doors: seams, windows, handles, ladder
 		LP(runabout, base, 0, 4.65, -7.72, 0.18, 5.4, 0.16, Color3.fromRGB(70, 74, 80), Enum.Material.Metal, 0, 0, 0, { name = "RearDoorSeam", query = false })
 		for _, sx in ipairs({ -1.55, 1.55 }) do
-			LP(runabout, base, sx, 6.05, -7.74, 2.35, 1.65, 0.14, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "RearWindow", transp = 0.25, query = false })
+			LP(runabout, base, sx, 6.05, -7.74, 2.35, 1.65, 0.14, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "RearWindow", transp = 0.1, refl = 0.55, query = false })
 			LP(runabout, base, sx * 0.32, 4.35, -7.78, 0.85, 0.2, 0.14, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "RearHandle", query = false })
 		end
 		for i = 0, 4 do LP(runabout, base, 2.65, 2.2 + i * 1.05, -7.86, 1.25, 0.18, 0.16, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "RearLadderRung", query = false }) end
@@ -2996,12 +2998,6 @@ local function buildHub()
 		passengerSeat = Vector3.new(1.45, 4.85, 3.75),
 		passengerPromptAt = Vector3.new(4.7, 3.6, 4.2),
 		maxF = 34, maxR = 13, accel = 24, wheelR = 1.42,
-		canEnter = function(player)
-			local d = playerData[player]
-			if d and d.active then return false, "Finish or leave your job before taking the runabout out." end
-			if queueIndex(player) then return false, "You are in line for a job - leave the line before driving." end
-			return true
-		end,
 	})
 	-- runabout bay paint + post sign (old floating sign would hang in
 	-- the air once the van drives away)
@@ -3383,7 +3379,7 @@ local function buildHub()
 		addPrompt(promptAnchor(hub, -46.2, 3.2, 58, "TrophyPromptAnchor"),
 			"View Trophies", "Trophy Hall - hold E", function(player)
 				if vehicle.byPlayer[player] then
-					toast(player, "Exit the runabout first, then hold E at the trophy lectern.")
+					toast(player, "The runabout is a parked display.")
 				elseif updateTrophyHall then updateTrophyHall(player) end
 			end)
 		addClick(lecternSign, function(player)
@@ -5082,7 +5078,7 @@ local function coopStateFor(player)
 			local reason, eligible = "ready", true
 			if not pd then reason, eligible = "joining...", false
 			elseif pd.active then reason, eligible = "on a job", false
-			elseif vehicle.byPlayer[pl] then reason, eligible = "in the runabout", false
+			elseif vehicle.byPlayer[pl] then reason, eligible = "at the parked runabout", false
 			elseif pd.level < inst.tpl.def.level then
 				reason, eligible = "needs Lv " .. inst.tpl.def.level, false
 			elseif coopInvites[pl] then reason, eligible = "invite pending", false
@@ -5923,7 +5919,7 @@ coopInviteFn = function(player, targetName)
 	if not td then toast(player, target.Name .. " is still joining - try again in a moment."); return end
 	if td.active then toast(player, target.Name .. " is already on a job."); return end
 	if vehicle.byPlayer[target] then
-		toast(player, target.Name .. " is in the runabout - they must hop out first."); return
+		toast(player, "The runabout is a parked display."); return
 	end
 	if td.level < inst.tpl.def.level then
 		toast(player, target.Name .. " needs level " .. inst.tpl.def.level .. " for this job."); return
@@ -5986,7 +5982,7 @@ coopRespondFn = function(player, accept)
 		sendState(player); return
 	end
 	if vehicle.byPlayer[player] then
-		toast(player, "Hop out of the runabout first, then accept the crew invite.")
+		toast(player, "The runabout is a parked display.")
 		sendState(player); return
 	end
 	if d.level < inst.tpl.def.level then
@@ -6054,7 +6050,7 @@ takeJob = function(player, jobId, fromQueue)
 	local d = playerData[player]
 	local tpl = templates[jobId]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then take a job."); return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display."); return end
 	if not tpl then toast(player, "That job is not available - pick another in TAKE A JOB."); return end
 	if d.active then toast(player, "Finish or leave your current job first (Return to shop button)."); return end
 	if d.level < tpl.def.level then
@@ -6837,7 +6833,7 @@ end)
 R.BuyUpgrade.OnServerEvent:Connect(function(player, upgradeId)
 	local d = playerData[player]
 	if not d then return end
-	if vehicle.byPlayer[player] then toast(player, "Exit the runabout first, then shop."); return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display."); return end
 	if tick() - (d.lastBuyAt or 0) < 0.35 then return end -- double-click must not buy two tiers
 	d.lastBuyAt = tick()
 	if d.active then
@@ -6889,7 +6885,7 @@ R.PrestigeRequest.OnServerEvent:Connect(function(player, confirm)
 		return
 	end
 	if d.active then toast(player, "Finish or leave your job first, then prestige.") return end
-	if vehicle.byPlayer[player] then toast(player, "Hop out of the runabout first, then prestige.") return end
+	if vehicle.byPlayer[player] then toast(player, "The runabout is a parked display.") return end
 	if (d.prestige or 0) >= CONFIG.Progression.PrestigeMax then
 		toast(player, "Prestige maxed (" .. CONFIG.Progression.PrestigeMax .. ") - show legend status locked in.")
 		return

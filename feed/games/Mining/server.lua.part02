@@ -1,10 +1,4 @@
-6, 200))
-	end
-	-- call-cart posts at every stop
-	for stopIdx, s in ipairs(inst.stops) do
-		-- station platform: plank deck east of the rails, worn edge
-		-- stripe, support posts, bench, ore sacks, crate/barrel
-		for i = -3, 3 do
+do
 			box(folder, "StationPlank", 6.4, 0.42, 1.86, s.x + 6.6, 0.62, s.z + i * 1.95,
 				rgb(124, 94, 62), Enum.Material.WoodPlanks, { collide = true })
 		end
@@ -749,13 +743,13 @@ local function animateCart(inst, tx, tz, done)
 end
 
 function sendCart(player)
-	if playerData[player] and playerData[player].ridingCart then toast(player, "You are riding it -- drive to the tipple to dump, or exit and send it.") return end
+	if playerData[player] and playerData[player].ridingCart then toast(player, "Cart is load/send only -- load it, then SEND CART to the tipple.") return end
 	if not remoteGate(player, "send", 0.6) then return end
 	local d = playerData[player]
 	local inst = d and d.instance
 	if not inst then toast(player, "Take a contract first.") return end
 	local cart = inst.cart
-	if cart.passenger then toast(player, "Passenger aboard -- they exit first, then send the cart.") return end
+	if cart.passenger then cart.passenger = nil end -- Jan 1: no passengers, never block send
 	if cart.state ~= "idle" then toastThrottled(player, "cartRolling", "Cart is already rolling.") return end
 	if cart.load <= 0 then toast(player, "Cart is empty -- load some ore first.") return end
 	local root = hrp(player)
@@ -1199,15 +1193,13 @@ end
 local function cartPromptText(inst)
 	local pr = inst.cart.ridePrompt
 	if pr then
-		pr.ActionText = inst.cart.rider and "Exit cart" or "Ride cart"
-		pr.ObjectText = inst.cart.rider and "Ore cart - brake to a stop first"
-			or "Ore cart - W/S + LMB, Space brake"
+		pr.ActionText = "Load cart"
+		pr.ObjectText = "Ore cart - load + send to tipple (no riding)"
 	end
 	local pp = inst.cart.passPrompt
 	if pp then
-		pp.ActionText = inst.cart.passenger and "Exit perch" or "Ride shotgun"
-		pp.ObjectText = inst.cart.passenger and "Passenger perch - brake to a stop first"
-			or "Ore cart passenger perch"
+		pp.ActionText = "Send to tipple"
+		pp.ObjectText = "Ore cart - rolls itself, nobody rides"
 	end
 end
 local function cartSeatPassenger(inst)
@@ -1305,6 +1297,7 @@ function CONFIG.cartRideEnter(player, inst)
 	return true
 end
 function CONFIG.cartRideToggle(player, inst)
+	do return end -- Jan 1: no ride toggle, cart is load/send only
 	local d = playerData[player]
 	if not d then return end
 	-- enter/exit spam guard (prompt hold + EXIT button share it)
@@ -1472,6 +1465,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 R.CartInput.OnServerEvent:Connect(function(player, throttle, brake, action)
+	do return end -- Jan 1: no cart driving input, ever
 	local d = playerData[player]
 	local inst = d and d.ridingCart
 	if not inst then return end
@@ -1684,7 +1678,7 @@ R.CoopInvite.OnServerEvent:Connect(function(player, targetName)
 	end
 	if not target then toast(player, "No player named " .. targetName .. " here.") return end
 	if targetData.instance then toast(player, target.Name .. " is already on a contract.") return end
-	if targetData.ridingCart then toast(player, target.Name .. " is riding a cart - ask again once they hop off.") return end
+	if targetData.ridingCart then toast(player, target.Name .. " is busy at the cart - ask again in a moment.") return end
 	if targetData.level < inst.def.level then
 		toast(player, string.format("%s needs level %d for %s.", target.Name, inst.def.level, inst.def.name))
 		return
@@ -2043,4 +2037,11 @@ task.spawn(function()
 			end
 			local kind = reacting and entry.reaction or nil
 			if kind == "cheer" then bob += math.abs(math.sin(t * 9 + entry.phase)) * 0.5 end
-			local 
+			local lookYaw = 0
+			if nearPos and nearDist < 20 then
+				local want = math.atan2(nearPos.X - cx, nearPos.Z - cz) - math.rad(entry.ry)
+				while want > math.pi do want -= math.pi * 2 end
+				while want < -math.pi do want += math.pi * 2 end
+				lookYaw = math.clamp(want, -0.85, 0.85)
+			end
+			local HEAD = { Head = true, Be

@@ -1,6 +1,4 @@
-tNumber(0, 360) })
-	end
-	lantern(plaza, 6.5, 6.4, 47, true, 8.2)
+za, 6.5, 6.4, 47, true, 8.2)
 	lantern(plaza, 25.5, 6.4, 47, true, 8.2)
 	for _, s in ipairs({ -1, 1 }) do
 		box(plaza, "LampPost", 0.55, 8.4, 0.55, 16 + s * 9.5, 4.2, 47, rgb(70, 52, 36), Enum.Material.Wood, { collide = true })
@@ -1601,10 +1599,8 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 			cartLoad = inst.cart.load + (inst.cartInFlight or 0),
 			cartCap = CART_CAP[(playerData[inst.owner] or d).up.cart],
 			cartState = inst.cart.state, cartPos = { x = inst.cart.x, z = inst.cart.z },
-			cartRide = { riding = inst.cart.rider == player or inst.cart.passenger == player,
-				role = inst.cart.rider == player and "driver"
-					or (inst.cart.passenger == player and "passenger" or nil),
-				speed = math.floor(math.abs(inst.cart.speed or 0) * 10 + 0.5) / 10,
+			cartRide = { riding = false, role = nil, -- Jan 1: nobody rides
+				speed = 0,
 				load = inst.cart.load, stopIdx = inst.cart.stopIdx,
 				stops = #inst.stops },
 			loose = inst.looseCount, zones = zones, bonusZone = inst.bonusZone,
@@ -1653,7 +1649,7 @@ broadcastState = (function() local impl = function(player) -- STATE-SAFETY v1: w
 					if other ~= player then
 						local status, eligible = "in town", true
 						if od.instance then status, eligible = "on a contract", false
-						elseif od.ridingCart then status, eligible = "riding a cart", false
+						elseif od.ridingCart then status, eligible = "at the cart", false
 						elseif od.level < inst.def.level then
 							status, eligible = "needs Lv " .. inst.def.level, false
 						elseif od.coopInvite and tick() < od.coopInvite.expires then
@@ -1869,4 +1865,10 @@ local function buildInstance(player, def)
 				i % 2 == 0 and rgb(196, 70, 54) or rgb(238, 230, 214),
 				Enum.Material.Wood, { collide = true })
 		end
-		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 22
+		sign(folder, "END OF THE LINE", 9, 2, 0, 6.4, bz, 0, rgb(96, 40, 32), rgb(255, 226, 200))
+	end
+	-- call-cart posts at every stop
+	for stopIdx, s in ipairs(inst.stops) do
+		-- station platform: plank deck east of the rails, worn edge
+		-- stripe, support posts, bench, ore sacks, crate/barrel
+		for i = -3, 3 

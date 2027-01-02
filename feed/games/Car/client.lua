@@ -1138,9 +1138,9 @@ local function refreshHUD()
 	-- Round 5 vehicle + co-op HUD
 	local driving = isDriving()
 	local riding = isRiding()
-	drivePanel.Visible = driving or riding
-	steerLBtn.Visible = driving; steerRBtn.Visible = driving
-	gasBtn.Visible = driving; brakeBtn.Visible = driving
+	drivePanel.Visible = false -- Jan 1: parked decoration only
+	steerLBtn.Visible = false; steerRBtn.Visible = false
+	gasBtn.Visible = false; brakeBtn.Visible = false
 	exitBtn.Text = "EXIT"
 	if driving or riding then
 		working = false; touchWorking = false; sprinting = false
@@ -1150,8 +1150,7 @@ local function refreshHUD()
 			driveHint.Text = "Parked display - not driveable"
 			objective.Text = "The shop runabout is a parked display"
 		else
-			driveLabel.Text = string.format("%s  %d mph", state.vehicle.label or "Runabout",
-				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
+			driveLabel.Text = "Shop runabout"
 			driveHint.Text = "Parked display - not driveable"
 			objective.Text = "The shop runabout is a parked display"
 		end
