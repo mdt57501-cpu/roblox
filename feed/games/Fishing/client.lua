@@ -665,6 +665,12 @@ local function togglePanel(p)
 	questsPanel.Visible = false
 	settingsPanel.Visible = false
 	rewardsPanel.Visible = false
+	-- Crew D one-modal: WORKERS/HOW-TO/dialogue never stack under these
+	if settings._ref and settings._ref.workerPanel then settings._ref.workerPanel.Visible = false end
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DialogueCard" then d.Visible = false end
+	end end
 	p.Visible = not was
 	if settings._backdrop then settings._backdrop.Visible = p.Visible end
 end
@@ -701,6 +707,11 @@ do
 		shop.Visible = false; questsPanel.Visible = false
 		settingsPanel.Visible = false; rewardsPanel.Visible = false
 		if settings._ref and settings._ref.workerPanel then settings._ref.workerPanel.Visible = false end
+		-- Crew D one-modal: Escape/backdrop also close HOW-TO/dialogue
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if pg then for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "DeepHowToCard" or d.Name == "DialogueCard" then d.Visible = false end
+		end end
 		backdrop.Visible = false
 	end
 	settings._closePanels = closeAll
@@ -2258,10 +2269,15 @@ refresh = function(data)
 	local upg = data.upgrades or {}
 	local upgSum = (upg.rod or 0) + (upg.basket or 0) + (upg.luck or 0)
 		+ (upg.speed or 0) + (upg.value or 0)
+	-- Crew D: chip verb follows the server objective, so after 1 fish
+	-- it reads CAST (objective: catch 1 more), not a premature SELL.
+	local obj = data.objective or ""
 	settings._stepLabel.Text = (carry >= capacity and "BASKET FULL · SELL!")
 		or ((data.total or 0) == 0 and "STEP 1 · CAST")
-		or (carry > 0 and "STEP 2 · SELL")
+		or (obj:sub(1, 5) == "Catch" and "STEP 1 · CAST")
+		or (obj:sub(1, 4) == "Sell" or obj:sub(1, 4) == "Nice") and "STEP 2 · SELL"
 		or (upgSum == 0 and (data.coins or 0) >= 35 and "STEP 3 · BUY ROD 35c")
+		or (carry > 0 and "STEP 2 · SELL")
 		or "CAST · SELL · UPGRADE"
 
 	-- shop cards
@@ -2819,7 +2835,7 @@ end)
 		{ name = "Bait Keeper Bea", role = "Bait & Tackle", pos = Vector3.new(16.7, 2, -27.6),
 			lines = { "Bait, rods, tall tales - all stocked, hon!",
 				"Gold band on the cast meter. That's the secret nobody believes.",
-				"Need a hand? WORKERS hires one deckhand - he fishes the pier for you, level him in SHOP." } },
+				"Need a hand? WORKERS hires ONE deckhand (hire cost upfront, no wage) - he fishes the pier while you fish. Level him in WORKERS or SHOP." } },
 		{ name = "Marta the Fishmonger", role = "Fish Market", pos = Vector3.new(-19, 2, -29.6),
 			lines = { "Fresh fish! Sell on the green pad, I pay fair and fast.",
 				"Epic fish? I pay Epic prices. Basket full is money waiting." } },
@@ -2968,6 +2984,10 @@ end)
 		local was = panel2.Visible
 		shop.Visible = false; questsPanel.Visible = false
 		settingsPanel.Visible = false; rewardsPanel.Visible = false
+		local pg = player:FindFirstChildOfClass("PlayerGui") -- Crew D one-modal
+		if pg then for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "DeepHowToCard" or d.Name == "DialogueCard" then d.Visible = false end
+		end end
 		panel2.Visible = not was
 		if panel2.Visible then REF.refreshWorkers() end
 	end)
@@ -3173,9 +3193,9 @@ body.Text = table.concat({
   "1. Follow the GREEN arrows / gold marker to a glowing spot.",
   "2. HOLD Left Mouse (or CAST) to charge, release to cast.",
   "3. On a bite, HOLD/RELEASE REEL - keep tension in the GREEN.",
-  "4. Sell at the Fish Market, buy rods in the SHOP.",
+  "4. Sell 2 fish at the Fish Market, buy Rod Lv1 (35c) in SHOP.",
   "5. Hold E at gates and to talk. Fish from the pier!",
-  "6. No job board: follow the objective + arrows. WORKERS = crew: stars + stats, HIRE / UPGRADE / LEAVE.",
+  "6. No job board: follow objective + arrows. WORKERS = ONE deckhand: HIRE / UPGRADE, no wage.",
 }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -3185,7 +3205,11 @@ close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBla
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.ZIndex = 21; close.Parent = card
 close.TextStrokeColor3 = INK; close.TextStrokeTransparency = 0.25; close.BorderSizePixel = 0
 corner(close, 999); stroke(close, INK, 3); gloss(close, close.BackgroundColor3)
-btn.Activated:Connect(function() card.Visible = not card.Visible end)
+btn.Activated:Connect(function()
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if not card.Visible and settings._closePanels then settings._closePanels() end
+  card.Visible = not card.Visible
+end)
 close.Activated:Connect(function() card.Visible = false end)
 if UIS.InputBegan then
   UIS.InputBegan:Connect(function(input, processed)

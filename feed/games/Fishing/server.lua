@@ -7445,4 +7445,15 @@ end)()
 		B("CrewDPriceTag", 0.85, 0.6, 0.08, fx, 3.55, iz + 1.15, 255, 248, 225, Enum.Material.SmoothPlastic, 0, -12)
 		B("CrewDPriceTagStick", 0.09, 0.8, 0.09, fx, 3.05, iz + 1.15, 120, 90, 60, Enum.Material.Wood)
 	end
+	-- Crew D detail: fillet board + knife leaning on the tripod leg
+	-- (inside the scale footprint, sell lane clear, no sign).
+	B("CrewDFilletBoard", 2.6, 0.28, 1.7, cx - 2.7, 1.15, cz + 2.3, 232, 204, 158, Enum.Material.WoodPlanks, 18, 0)
+	B("CrewDFilletBoardLeg", 0.35, 1.1, 0.35, cx - 3.7, 0.55, cz + 2.75, 120, 86, 54, Enum.Material.Wood)
+	B("CrewDFilletBoardLeg", 0.35, 1.1, 0.35, cx - 1.7, 0.55, cz + 1.85, 120, 86, 54, Enum.Material.Wood)
+	B("CrewDFillet", 1.7, 0.32, 0.85, cx - 2.95, 1.45, cz + 2.25, 255, 150, 140, Enum.Material.SmoothPlastic, 18, 0, Enum.PartType.Ball)
+	B("CrewDFilletStripe", 1.5, 0.36, 0.28, cx - 2.95, 1.48, cz + 2.25, 255, 236, 220, Enum.Material.SmoothPlastic, 18, 0, Enum.PartType.Ball)
+	B("CrewDKnifeBlade", 1.5, 0.1, 0.42, cx - 1.95, 1.42, cz + 2.75, 220, 228, 240, Enum.Material.Metal, 42, 0)
+	B("CrewDKnifeHandle", 0.95, 0.28, 0.34, cx - 1.35, 1.45, cz + 3.25, 52, 64, 96, Enum.Material.SmoothPlastic, 42, 0)
+	B("CrewDLemon", 0.62, 0.5, 0.62, cx - 3.75, 1.5, cz + 1.85, 255, 220, 70, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
+	B("CrewDLemonCore", 0.44, 0.54, 0.44, cx - 3.75, 1.52, cz + 1.85, 255, 248, 205, Enum.Material.SmoothPlastic, 0, 0, Enum.PartType.Ball)
 end)()

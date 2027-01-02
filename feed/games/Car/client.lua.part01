@@ -1,4 +1,16 @@
-true) then
+, "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest", "WorkerAction" }) do
+		remotes[name] = folder:FindFirstChild(name)
+	end
+	if remotes.StateUpdate then
+		connect(remotes.StateUpdate, "OnClientEvent", function(data)
+			state = data
+			refreshHUD()
+		end)
+	end
+	if remotes.Toast then
+		connect(remotes.Toast, "OnClientEvent", function(msg)
+			msg = tostring(msg)
+			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
 				playSound("success")
 			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
 				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
@@ -1361,7 +1373,11 @@ do -- rinse-arc gloss, distinct from the open button
   f.BorderSizePixel = 0; f.Active = false; f.Parent = close
   local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
 end
-local function setCard(v) card.Visible = v; backdrop.Visible = v end
+local function setCard(v)
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if v and PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end
+  card.Visible = v; backdrop.Visible = v
+end
 btn.Activated:Connect(function() setCard(not card.Visible) end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
@@ -1875,16 +1891,4 @@ end)()
 		elseif kind == "bark" then
 			local ridge = 0.72 + 0.34 * math.abs(math.sin(u * 5.2 + vnoise(u, v, 2.4) * 6))
 			local crack = math.abs(vnoise(u, v, 0.9) - 0.5) < 0.02 and 0.48 or 1
-			local knot = hash2(math.floor(u / 2.4), math.floor(v / 3.4)) > 0.9
-				and math.abs((u % 2.4) - 1.2) < 0.3 and math.abs((v % 3.4) - 1.7) < 0.4
-			return ridge * crack * (knot and 0.55 or 1), false
-		elseif kind == "dirt" then
-			local clump = 0.74 + vnoise(u, v, 1.7) * 0.52
-			local peb = hash2(math.floor(u * 5), math.floor(v * 5))
-			if peb > 0.93 then return 1.25 * clump, true end
-			if peb < 0.08 then return 0.58 * clump, false end
-			return clump, false
-		elseif kind == "leaf" then
-			local cell = hash2(math.floor(u / 1.5), math.floor(v / 1.5))
-			local fu, fv = (u / 1.5) % 1, (v / 1.5) % 1
-			local vein = math.abs(
+			local knot = hash2(math.floor(u / 2.

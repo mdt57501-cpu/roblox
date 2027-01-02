@@ -665,6 +665,12 @@ local function togglePanel(p)
 	questsPanel.Visible = false
 	settingsPanel.Visible = false
 	rewardsPanel.Visible = false
+	-- Crew D one-modal: WORKERS/HOW-TO/dialogue never stack under these
+	if settings._ref and settings._ref.workerPanel then settings._ref.workerPanel.Visible = false end
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DialogueCard" then d.Visible = false end
+	end end
 	p.Visible = not was
 	if settings._backdrop then settings._backdrop.Visible = p.Visible end
 end
@@ -701,6 +707,11 @@ do
 		shop.Visible = false; questsPanel.Visible = false
 		settingsPanel.Visible = false; rewardsPanel.Visible = false
 		if settings._ref and settings._ref.workerPanel then settings._ref.workerPanel.Visible = false end
+		-- Crew D one-modal: Escape/backdrop also close HOW-TO/dialogue
+		local pg = player:FindFirstChildOfClass("PlayerGui")
+		if pg then for _, d in ipairs(pg:GetDescendants()) do
+			if d.Name == "DeepHowToCard" or d.Name == "DialogueCard" then d.Visible = false end
+		end end
 		backdrop.Visible = false
 	end
 	settings._closePanels = closeAll
@@ -2071,26 +2082,4 @@ markerRing.Parent = Workspace
 local function makeLinePart(name)
 	local lp = Instance.new("Part")
 	lp.Name = name
-	lp.Size = Vector3.new(0.07, 0.07, 1)
-	lp.Color = Color3.fromRGB(245, 250, 255)
-	lp.Material = Enum.Material.SmoothPlastic
-	lp.Transparency = 1
-	lp.Anchored = true
-	lp.CanCollide = false
-	lp.CanQuery = false
-	lp.CanTouch = false
-	lp.CastShadow = false
-	lp.Parent = Workspace
-	return lp
-end
-local linePart = makeLinePart("RodLine")
-local linePart2 = makeLinePart("RodLine2")
-
----------------------------------------------------------------- gates
-local function applyGates(unlocked)
-	local gates = Workspace:FindFirstChild("Gates")
-	if not gates then return end
-	for _, def in ipairs(AREAS) do
-		local gate = gates:FindFirstChild("Gate_" .. def.id)
-		if gate then
-			l
+	lp.Size = Vector3.n

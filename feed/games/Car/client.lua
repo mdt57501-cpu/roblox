@@ -767,6 +767,15 @@ do
 		jobsPanel.Visible = false; shopPanel.Visible = false
 		settingsPanel.Visible = false; trophyPanel.Visible = false
 		crewPanel.Visible = false; crewPanelOpen = false
+		-- Crew D one-modal: HOW-TO + WORKERS overlay close too
+		-- (Escape/backdrop used to leave them stacked).
+		for _, d in ipairs(playerGui:GetDescendants()) do
+			if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop"
+				or d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+				or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+				d.Visible = false
+			end
+		end
 		bd.Visible = false
 	end
 	connect(bd, "MouseButton1Click", function() PANELSAFE.closeAll() end)
@@ -780,7 +789,8 @@ local function showPanel(p)
 	-- one-modal: main panels never stack over WORKERS/card/dialogue
 	for _, d in ipairs(playerGui:GetDescendants()) do
 		if d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
-			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden"
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then
 			d.Visible = false
 		end
 	end
@@ -3401,7 +3411,11 @@ do -- rinse-arc gloss, distinct from the open button
   f.BorderSizePixel = 0; f.Active = false; f.Parent = close
   local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
 end
-local function setCard(v) card.Visible = v; backdrop.Visible = v end
+local function setCard(v)
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if v and PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end
+  card.Visible = v; backdrop.Visible = v
+end
 btn.Activated:Connect(function() setCard(not card.Visible) end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)

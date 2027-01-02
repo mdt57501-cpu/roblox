@@ -1,4 +1,16 @@
-fu - fv) < 0.05 and 0.62 or 1
+4), math.floor(v / 3.4)) > 0.9
+				and math.abs((u % 2.4) - 1.2) < 0.3 and math.abs((v % 3.4) - 1.7) < 0.4
+			return ridge * crack * (knot and 0.55 or 1), false
+		elseif kind == "dirt" then
+			local clump = 0.74 + vnoise(u, v, 1.7) * 0.52
+			local peb = hash2(math.floor(u * 5), math.floor(v * 5))
+			if peb > 0.93 then return 1.25 * clump, true end
+			if peb < 0.08 then return 0.58 * clump, false end
+			return clump, false
+		elseif kind == "leaf" then
+			local cell = hash2(math.floor(u / 1.5), math.floor(v / 1.5))
+			local fu, fv = (u / 1.5) % 1, (v / 1.5) % 1
+			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
 			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
 			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
 		elseif kind == "carbon" then -- Crew B: carbon-fibre 2x2 weave

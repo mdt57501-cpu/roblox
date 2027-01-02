@@ -767,6 +767,15 @@ do
 		jobsPanel.Visible = false; shopPanel.Visible = false
 		settingsPanel.Visible = false; trophyPanel.Visible = false
 		crewPanel.Visible = false; crewPanelOpen = false
+		-- Crew D one-modal: HOW-TO + WORKERS overlay close too
+		-- (Escape/backdrop used to leave them stacked).
+		for _, d in ipairs(playerGui:GetDescendants()) do
+			if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop"
+				or d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+				or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+				d.Visible = false
+			end
+		end
 		bd.Visible = false
 	end
 	connect(bd, "MouseButton1Click", function() PANELSAFE.closeAll() end)
@@ -780,7 +789,8 @@ local function showPanel(p)
 	-- one-modal: main panels never stack over WORKERS/card/dialogue
 	for _, d in ipairs(playerGui:GetDescendants()) do
 		if d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
-			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden" then
+			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden"
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then
 			d.Visible = false
 		end
 	end
@@ -2026,16 +2036,4 @@ end)
 local function bindRemotes(folder)
 	for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
 		"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
-		"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest", "WorkerAction" }) do
-		remotes[name] = folder:FindFirstChild(name)
-	end
-	if remotes.StateUpdate then
-		connect(remotes.StateUpdate, "OnClientEvent", function(data)
-			state = data
-			refreshHUD()
-		end)
-	end
-	if remotes.Toast then
-		connect(remotes.Toast, "OnClientEvent", function(msg)
-			msg = tostring(msg)
-			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, 
+		"SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite"
