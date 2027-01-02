@@ -1069,6 +1069,16 @@ local function bindRemotes(folder)
 				end)
 			elseif name == "LeafGust" then
 					connect(remotes[name], "OnClientEvent", function(dx, dz, positions, kind)
+					if kind == "scatter" then -- sweepA: quiet repaint, no gust banner/FX
+						if type(positions) == "table" then
+							for _, pos in ipairs(positions) do
+								if type(pos) == "table" and pos[1] then
+									applyStroke(Vector3.new(pos[1], pos[2] or 0.4, pos[3]), "gust", 2.4, 1)
+								end
+							end
+						end
+						return
+					end
 					if kind == "warn" then
 						SOUND.gustWarnUntil = os.clock() + 10
 						if onLeafGust then onLeafGust(dx or 1, dz or 0, true) end
@@ -1814,6 +1824,7 @@ function refreshHUD()
 	end
 	-- Shop button reads greyed on site (still opens to browse;
 	-- buying is hub-only, enforced server-side too).
+	jobsBtn.Text = (not atSite() and state and (state.jobsDone or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA
 	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(70, 62, 48)
 		or Color3.fromRGB(140, 90, 20)
 	shopBtn.TextColor3 = atSite() and COL.muted or COL.text
@@ -3150,11 +3161,20 @@ function applyStroke(hitPos, nozzleId, radius, pressureMult)
 				end
 				local rates = ERASE_RATE[nozzleId] or ERASE_RATE.fan
 				local strength = {}
+				-- sweepA: server cuts wet dmg x0.12 beyond 13 studs (non-rake);
+				-- visual erase must slow too or wet looks cleared while counted
+				local wetFar = false
+				if nozzleId ~= "rake" and nozzleId ~= "gust" then
+					local ch = player.Character
+					local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+					wetFar = hrp ~= nil and (hrp.Position - hitPos).Magnitude > 13
+				end
 				for i = 1, 4 do
 					local r = rates[i] * (pressureMult or 1)
 					if nozzleId == "surface" and rec.def.facing ~= "up" then
 						r *= 0.3
 					end
+					if wetFar and i == 3 then r *= 0.12 end -- wet index
 					strength[i] = r
 				end
 				strokeSurface(rec, du, dv, radius, strength, rake)

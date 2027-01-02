@@ -9437,6 +9437,8 @@ R.BlowAim.OnServerEvent:Connect(function(player, hitPos, blowing)
 							if scattered then
 								-- leaves re-settle downwind at partial depth
 								patch.hp = patch.maxHp * 0.55
+								job._scatterPos = job._scatterPos or {}
+								if #job._scatterPos < 24 then table.insert(job._scatterPos, { patch.pos.X, patch.pos.Y, patch.pos.Z }) end -- sweepA repaint list
 								job.scatteredTotal = (job.scatteredTotal or 0) + 1
 								toastThrottled(player, "scatter",
 									"Leaves scattered! Herd toward a tarp - and ease off up close with big nozzles.", 7)
@@ -9465,6 +9467,10 @@ R.BlowAim.OnServerEvent:Connect(function(player, hitPos, blowing)
 		-- erase stroke for the owner client's leaf-coverage masks. Client
 		-- recomputes per-pixel erase from nozzle/type/pressure so wet
 		-- and twig resist exactly like the authoritative nodes do.
+		if job._scatterPos and #job._scatterPos > 0 then -- sweepA: scattered nodes stay counted at 55% HP, so repaint them (was phantom-cleared)
+			for _, m in ipairs(R5.membersOf(job)) do R.LeafGust:FireClient(m, 1, 0, job._scatterPos, "scatter") end
+			job._scatterPos = nil
+		end
 		if not R5.emitStroke(job, { 0, hitPos.X, hitPos.Y, hitPos.Z,
 			rakeMode and "rake" or d.nozzle, nozzle.radius,
 			PRESSURE_MULT[d.tiers.pressure] }) then

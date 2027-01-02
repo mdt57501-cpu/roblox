@@ -1069,6 +1069,16 @@ local function bindRemotes(folder)
 				end)
 			elseif name == "LeafGust" then
 					connect(remotes[name], "OnClientEvent", function(dx, dz, positions, kind)
+					if kind == "scatter" then -- sweepA: quiet repaint, no gust banner/FX
+						if type(positions) == "table" then
+							for _, pos in ipairs(positions) do
+								if type(pos) == "table" and pos[1] then
+									applyStroke(Vector3.new(pos[1], pos[2] or 0.4, pos[3]), "gust", 2.4, 1)
+								end
+							end
+						end
+						return
+					end
 					if kind == "warn" then
 						SOUND.gustWarnUntil = os.clock() + 10
 						if onLeafGust then onLeafGust(dx or 1, dz or 0, true) end
@@ -1814,6 +1824,7 @@ function refreshHUD()
 	end
 	-- Shop button reads greyed on site (still opens to browse;
 	-- buying is hub-only, enforced server-side too).
+	jobsBtn.Text = (not atSite() and state and (state.jobsDone or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA
 	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(70, 62, 48)
 		or Color3.fromRGB(140, 90, 20)
 	shopBtn.TextColor3 = atSite() and COL.muted or COL.text
@@ -2142,17 +2153,3 @@ function rebuildShop()
 			UDim2.fromOffset(390, 28), UDim2.fromOffset(14, 4), 18,
 			(price and afford and not owned and not maxed) and COL.green or COL.text)
 		title.ZIndex = 12
-		local sub = label(row, item.effect, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
-		sub.TextYAlignment = Enum.TextYAlignment.Top
-		sub.ZIndex = 12
-
-		local buyText, buyColor
-		if owned then
-			buyText, buyColor = "OWNED", COL.grey
-		elseif maxed then
-			buyText, buyColor = "MAXED", COL.grey
-		elseif not shopHere and price ~= nil then
-			buyText = fmt(price) .. " coins\nat the hub"
-			buyColor = COL.grey
-		elseif price ~= nil then
-			b

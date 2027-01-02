@@ -1,4 +1,30 @@
- 540)
+wn(Enum.KeyCode.D, Enum.KeyCode.Right)
+			or R5C.touch.right then
+			steer = 1
+		elseif keyDown(Enum.KeyCode.A, Enum.KeyCode.Left)
+			or R5C.touch.left then
+			steer = -1
+		end
+		if keyDown(Enum.KeyCode.Space) then brake = true end
+		R5C.acc += dt or 0.016
+		local key = throttle .. "/" .. steer .. "/" .. tostring(brake)
+		if key ~= R5C.lastKey or R5C.acc >= 0.15 then
+			R5C.lastKey, R5C.acc = key, 0
+			r5fire("DriveInput", throttle, steer, "", brake)
+		end
+	end)
+end
+
+end)()
+
+---------------------------------------------------------------- ROUND 8 CLIENT
+-- Achievements/collections panel + accessibility settings (text
+-- scale, reduced motion, shape labels, prompt-key remap) +
+-- day/night clock + headlamp + weather wind-leaf intensity.
+-- Display/settings only; LMB/E defaults preserved.
+;(function()
+	local trophiesPanel, trophiesList, trophiesClose =
+		makePanel("TROPHY HALL - ACHIEVEMENTS", 560, 540)
 	local accessPanel, accessList, accessClose =
 		makePanel("ACCESSIBILITY", 520, 520)
 	trophiesPanel.Name = "R8_TrophiesPanel" -- one-modal scan target

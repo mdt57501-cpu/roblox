@@ -1,4 +1,18 @@
-uyText = "BUY\n" .. fmt(price) .. " coins"
+
+		local sub = label(row, item.effect, UDim2.fromOffset(390, 44), UDim2.fromOffset(14, 32), 13, COL.muted)
+		sub.TextYAlignment = Enum.TextYAlignment.Top
+		sub.ZIndex = 12
+
+		local buyText, buyColor
+		if owned then
+			buyText, buyColor = "OWNED", COL.grey
+		elseif maxed then
+			buyText, buyColor = "MAXED", COL.grey
+		elseif not shopHere and price ~= nil then
+			buyText = fmt(price) .. " coins\nat the hub"
+			buyColor = COL.grey
+		elseif price ~= nil then
+			buyText = "BUY\n" .. fmt(price) .. " coins"
 			buyColor = afford and Color3.fromRGB(160, 110, 20) or Color3.fromRGB(110, 55, 55)
 		else
 			buyText = shopHere and "BUY" or "AT THE HUB"
@@ -993,11 +1007,20 @@ function applyStroke(hitPos, nozzleId, radius, pressureMult)
 				end
 				local rates = ERASE_RATE[nozzleId] or ERASE_RATE.fan
 				local strength = {}
+				-- sweepA: server cuts wet dmg x0.12 beyond 13 studs (non-rake);
+				-- visual erase must slow too or wet looks cleared while counted
+				local wetFar = false
+				if nozzleId ~= "rake" and nozzleId ~= "gust" then
+					local ch = player.Character
+					local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+					wetFar = hrp ~= nil and (hrp.Position - hitPos).Magnitude > 13
+				end
 				for i = 1, 4 do
 					local r = rates[i] * (pressureMult or 1)
 					if nozzleId == "surface" and rec.def.facing ~= "up" then
 						r *= 0.3
 					end
+					if wetFar and i == 3 then r *= 0.12 end -- wet index
 					strength[i] = r
 				end
 				strokeSurface(rec, du, dv, radius, strength, rake)
@@ -2440,30 +2463,4 @@ fire(name, ...)
 			or R5C.touch.brakeRev then
 			throttle = -1
 		end
-		if keyDown(Enum.KeyCode.D, Enum.KeyCode.Right)
-			or R5C.touch.right then
-			steer = 1
-		elseif keyDown(Enum.KeyCode.A, Enum.KeyCode.Left)
-			or R5C.touch.left then
-			steer = -1
-		end
-		if keyDown(Enum.KeyCode.Space) then brake = true end
-		R5C.acc += dt or 0.016
-		local key = throttle .. "/" .. steer .. "/" .. tostring(brake)
-		if key ~= R5C.lastKey or R5C.acc >= 0.15 then
-			R5C.lastKey, R5C.acc = key, 0
-			r5fire("DriveInput", throttle, steer, "", brake)
-		end
-	end)
-end
-
-end)()
-
----------------------------------------------------------------- ROUND 8 CLIENT
--- Achievements/collections panel + accessibility settings (text
--- scale, reduced motion, shape labels, prompt-key remap) +
--- day/night clock + headlamp + weather wind-leaf intensity.
--- Display/settings only; LMB/E defaults preserved.
-;(function()
-	local trophiesPanel, trophiesList, trophiesClose =
-		makePanel("TROPHY HALL - ACHIEVEMENTS", 560,
+		if keyDo
