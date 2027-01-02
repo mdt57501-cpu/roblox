@@ -1,4 +1,646 @@
-, { Size = UDim2.fromOffset(108, 6), Position = UDim2.fromOffset(0, i * 26),
+ont", s.X, s.Y }, { "Back", s.X, s.Y },
+							{ "Left", s.Z, s.Y }, { "Right", s.Z, s.Y }, { "Top", s.X, s.Z } }
+						local picked = {}
+						for _, c in ipairs(candF) do
+							if c[2] >= 3.5 and c[3] >= 3.5 and c[2] * c[3] >= 20
+								and c[2] <= 110 and c[3] <= 110 then
+								picked[#picked + 1] = c
+							end
+						end
+						table.sort(picked, function(a, b) return a[2] * a[3] > b[2] * b[3] end)
+						local names = {}
+						for i = 1, math.min(3, #picked) do names[i] = picked[i][1] end
+						faces = table.concat(names, ",")
+					end
+					local made = false
+					for face in string.gmatch(faces, "[^,]+") do
+						if not part:FindFirstChild("TexDecal_" .. face) then
+							local fw, fh = faceDims(part, face)
+							local img = nil
+							if fw <= 110 and fh <= 110 then
+								img = imageFor(kind, part.Color, fw, fh)
+							else
+								made = true -- too big to texture crisply; do not retry
+							end
+							if img then
+								local decal = Instance.new("Decal")
+								decal.Name = "TexDecal_" .. face
+								decal.Face = Enum.NormalId[face]
+								decal.Transparency = 0
+								pcall(function()
+									decal.ColorMapContent = Content.fromObject(img)
+								end)
+								decal.Parent = part
+								made = true
+							end
+						end
+					end
+					if made then
+						TEX.applied[part] = true
+						TEX.count += 1
+						done += 1
+					end
+				end
+			end
+		end
+	end)
+end
+settings.TEX.start()
+
+-- DEEP5 SPAWN-FIX parity: if a published place has streaming ON
+-- despite the file, keep requesting the area around the player
+-- (hub + teleported private site) so it can never arrive empty.
+task.spawn(function()
+	while true do
+		pcall(function()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and game:GetService("Workspace").StreamingEnabled then
+				game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8)
+			end
+		end)
+		task.wait(4)
+	end
+end)
+
+-- Bobby reference bar: floating +gain popups, glowing objective
+-- trail, close viewmodel feel (FOV kick while spraying).
+settings.gainPopup = function(text, color)
+	local p = label(popupHolder, text, UDim2.fromOffset(340, 42),
+		UDim2.new(0.5, -170, 0.42, 0), 26, color or COL.gold, Enum.TextXAlignment.Center)
+	p.TextStrokeTransparency = 0.25
+	p.TextStrokeColor3 = COL.dark
+	p.ZIndex = 15
+	local ok = pcall(function()
+		TweenService:Create(p, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, -170, 0.42, -92), TextTransparency = 1 }):Play()
+	end)
+	task.delay(ok and 1.55 or 1.2, function() if p.Parent then p:Destroy() end end)
+end
+-- ONE trail system (Bobby: "trail arrows instead of block one"):
+-- animated glowing CHEVRONS flowing toward the target. This replaces
+-- both old trails (gold cylinder dots here + green wedges in the
+-- WorkerE overlay, which pointed at the same place simultaneously).
+-- Each chevron is two angled bars forming a > lying flat on the
+-- (Jan 2: SmoothPlastic soft gold, was Neon -- vibrant, not gamey-neon)
+-- ground, tip toward the target; chevrons stream forward (phase
+-- advances, wrapping), pulse in a wave travelling toward the target,
+-- and bob gently. The rail TRAIL button toggles settings.TRAIL.enabled.
+-- Reduced motion: chevrons hold still (no flow/bob) but stay visible.
+settings.TRAIL = { chevrons = {}, target = nil, enabled = true, minDist = 16 }
+settings.TRAIL.start = function()
+	local ws = game:GetService("Workspace")
+	local folder = Instance.new("Folder")
+	folder.Name = "ObjectiveTrail"
+	folder.Parent = ws
+	for i = 1, 10 do
+		local bars = {}
+		for side = -1, 1, 2 do
+			local b = Instance.new("Part")
+			b.Name = "TrailChevron" .. i .. (side < 0 and "L" or "R")
+			b.Size = Vector3.new(0.38, 0.14, 1.5)
+			b.Color = Color3.fromRGB(240, 190, 72)
+			b.Material = Enum.Material.SmoothPlastic
+			b.Anchored = true
+			b.CanCollide = false
+			b.CanQuery = false
+			b.CanTouch = false
+			b.CastShadow = false
+			b.Transparency = 1
+			b.Parent = folder
+			bars[side] = b
+		end
+		settings.TRAIL.chevrons[i] = bars
+	end
+	-- one soft light riding the lead chevron (glow without 10 lights)
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 210, 90)
+	glow.Brightness = 0.3
+	glow.Range = 6
+	glow.Parent = settings.TRAIL.chevrons[1][-1]
+	task.spawn(function()
+		while true do
+			task.wait(0.05)
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local tgt = settings.TRAIL.target
+			-- UI15: colourblind labels toggle was a no-op; the gold
+			-- chevrons turn cyan under it (see minimap note).
+			local cbTrail = settings.colorblind == true
+			if settings.TRAIL._cb ~= cbTrail then
+				settings.TRAIL._cb = cbTrail
+				local c = cbTrail and Color3.fromRGB(84, 196, 232)
+					or Color3.fromRGB(240, 190, 72)
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Color = c bars[1].Color = c
+				end
+				glow.Color = cbTrail and Color3.fromRGB(110, 205, 238)
+					or Color3.fromRGB(255, 210, 90)
+			end
+			if root and tgt and settings.TRAIL.enabled then
+				local from = root.Position
+				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
+				local dist = math.sqrt(dx * dx + dz * dz)
+				local now = os.clock()
+				local flow = settings.reducedMotion and 0 or ((now * 0.85) % 1)
+				for i, bars in ipairs(settings.TRAIL.chevrons) do
+					-- stream: each chevron advances toward the target
+					-- and wraps back near the player (flow, not blocks)
+					local step = 4 + ((i - 1 + flow) % 10) * 3.4
+					if dist > (settings.TRAIL.minDist or 16) and step < dist - 3 then
+						local t = step / dist
+						local bob = settings.reducedMotion and 0
+							or math.sin(now * 6 - i * 0.9) * 0.08
+						-- CrewA blocker fix: chevrons were pinned to world
+					-- Y=0.45, so on a scaffold deck (12.4) or roof (22.6)
+					-- the trail ran UNDER the deck/roof and vanished
+					-- exactly when hunting upper-wall dirt. Ride at
+					-- foot height like Painting's trail instead.
+					-- UI13 unique detail: when the dirt itself is well
+					-- above/below (roof from the yard, yard from the
+					-- roof), chevrons CLIMB -- each step rises toward
+					-- the target height (t^2, so they hug the ground
+					-- near you and lift near the wall), reading as
+					-- "up there" instead of a flat trail ending at a
+					-- blank wall base. Near-level dirt: unchanged.
+					local footY = math.max(0.45, from.Y - 2.2)
+					local climb = 0
+					if tgt[3] and math.abs(tgt[3] - from.Y) > 8 then
+						climb = (tgt[3] - 1 - footY) * t * t
+					end
+					local pos = Vector3.new(from.X + dx * t,
+						footY + climb + bob, from.Z + dz * t)
+						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
+						-- pulse wave travelling toward the target +
+						-- fade with distance from the player
+						local pulse = settings.reducedMotion and 0.5
+							or (0.5 + 0.5 * math.sin(now * 7 - step * 0.55))
+						local transp = math.clamp(0.38 + (step / 38) * 0.45 - pulse * 0.12, 0.28, 0.85) -- Jan 2: softer
+						for side = -1, 1, 2 do
+							local b = bars[side]
+							-- ORIENTATION (verified by endpoints):
+							-- base = lookAt(pos, target), so local
+							-- -Z points AT the target, +Z back at
+							-- the player. Bar is 1.5 long in Z,
+							-- centre (side*0.52, 0, 0.32). Yaw
+							-- +side*42 swings the bar's +Z (rear)
+							-- end outward: right bar ends land at
+							-- ~(0.02,-0.24) tip, centre-front, and
+							-- ~(1.02,0.88) rear-right -- apex
+							-- toward the target, wings trailing.
+							-- The old -side*42 put the meeting
+							-- point at ~(0,0.88), i.e. the chevron
+							-- pointed BACK at the player (that
+							-- sign is only right when the base
+							-- orients +Z at the target, atan2-style).
+							b.CFrame = base * CFrame.new(side * 0.52, 0, 0.32)
+								* CFrame.Angles(0, math.rad(side * 42), 0)
+							b.Transparency = transp
+						end
+					else
+						bars[-1].Transparency = 1
+						bars[1].Transparency = 1
+					end
+				end
+			else
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Transparency = 1
+					bars[1].Transparency = 1
+				end
+			end
+		end
+	end)
+end
+settings.TRAIL.start()
+
+-- ===== WORKER-E UI OVERLAY v1 =====
+-- Reference-pattern pass (idea only): objective card top-right with step
+-- count, dialogue box (drawn portrait + name + typewriter + skip), NPC /
+-- worker stat card (stars, stat bars, match %, offer/leave), management
+-- panel (tabs + search + role list + assign/track), left icon rail,
+-- green arrow trail, minimap. Vibrant chunky, LMB + hold-E, no external
+-- assets. BLACK-BOX RULE: every panel/card/dialogue/backdrop lives inside
+-- ONE container that starts Visible=false, so nothing can strand on
+-- screen at spawn. HUD (objective/rail/minimap) is intentional at spawn.
+;(function()
+	local CFG = {
+		kind = "jobs",
+		accent = {18, 168, 150}, -- UI16 vibrant not neon
+		accent2 = {120, 220, 200},
+		objY = 140, -- 20 below TAKE A JOB row (64+56=120)
+		railY = 196,
+		-- NAVIGATION: no JOBS tab here any more (that was the second,
+		-- different "JOBS" Bobby hit). Taking a job lives ONLY on the
+		-- TAKE A JOB clipboard pill (top right). This panel is crew +
+		-- career: WORKERS = hire/manage, CAREER = rank/contracts/stats.
+		tab1 = "WORKERS",
+		tab2 = "CAREER",
+		panelTitle = "CREW & CAREER",
+		panelFoot = "WORKERS = hire/manage crew • CAREER = rank, contracts, stats • Jobs: TAKE A JOB (top right)",
+		npcName = "Wanda — Wash Shop Owner",
+		npcShort = "Wanda",
+		npcSeed = 12,
+		roles = {"Lead Washer", "Nozzle Pro", "Finisher", "Foam Hand"},
+		objStart = "STEP 2: TAKE A JOB -> QUICK",
+		objSub = "first finish pays +250 bonus",
+		objWork = "Wash",
+		careerName = "Pressure wash career",
+		crewHint = "Invite crew from the CO-OP panel at the hub.",
+		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
+		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
+		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand.", "Hold LMB to spray. The objective card up top tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP starts hidden -- tap it to show the map. TALK works beside me (M opens crew)."}
+	}
+	local Players = game:GetService("Players")
+	local UIS = game:GetService("UserInputService")
+	local RunService = game:GetService("RunService")
+	local plr = Players.LocalPlayer
+	local INK = Color3.fromRGB(32, 28, 64)
+	local WHITE = Color3.fromRGB(255, 255, 255)
+	local CREAM = Color3.fromRGB(255, 244, 214)
+	local GREEN = Color3.fromRGB(46, 205, 110)
+	local GOLD = Color3.fromRGB(255, 201, 40)
+	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
+	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
+	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+	local function mk(class, props, parent)
+		local o = Instance.new(class)
+		for k, v in pairs(props or {}) do o[k] = v end
+		o.Parent = parent
+		return o
+	end
+	local function corner(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 14) }, p) end
+	local function stroke(p, c, t) mk("UIStroke", { Color = c or INK, Thickness = t or 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
+	local function grad(p, a, b, rot, mid) -- per-design gradient direction/stops
+		mk("UIGradient", { Rotation = rot or 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(mid or 0.45, b),
+			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
+	end
+	-- BESPOKE ART (Bobby: "Make them all unique" -- no icon+text+gloss
+	-- template). Every rail button is its own silhouette/composition:
+	-- WORKERS = two crew figures, CAREER = medal with ribbons, MAP =
+	-- folded map panels with a route, TALK = speech bubble with tail,
+	-- TRAIL = dotted path to an arrowhead. Panel buttons each get
+	-- their own composition too. Artwork is inset >=3px and rounded
+	-- (ClipsDescendants clips the rectangle, not the corner radius,
+	-- so flush square corners would outline pills/circles in squares).
+	local function art(p, name, x, y, w, h, color, transp, rot, rad, z)
+		local f = mk("Frame", { Name = "BtnHighlight_" .. name,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = z or 46 }, p)
+		mk("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
+	end
+	local function artRing(p, name, x, y, d, color, thick, z)
+		local f = art(p, name, x, y, d, d, color, 1, 0, 0.5, z)
+		mk("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0.1 }, f)
+		return f
+	end
+	-- chunky frame: shadow is a CHILD, never a sibling (black-box class).
+	-- Each panel/card gets a one-off accent from its own size+colour
+	-- (corner blob / offset arc / side pill / dot row / ribbon), and
+	-- its gradient direction varies the same way -- no shared sheen.
+	local function chunky(parent, size, pos, color, color2, radius, z)
+		local f = mk("Frame", { Size = size, Position = pos, BackgroundColor3 = color,
+			BorderSizePixel = 0, ZIndex = z or 40 }, parent)
+		corner(f, radius or 16); stroke(f, INK, 3)
+		local w = size.X.Offset > 0 and size.X.Offset or 200
+		local h = size.Y.Offset > 0 and size.Y.Offset or 100
+		local seed = w * 3 + h * 7 + math.floor(color.R * 255) + math.floor(color.G * 255) * 2
+			+ math.floor(color.B * 255) * 3
+		if color2 then grad(f, color2, color, 40 + (seed % 9) * 12, 0.35 + (seed % 4) * 0.08) end
+		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
+			Position = UDim2.new(0, 4, 1, -12), BackgroundColor3 = INK,
+			BackgroundTransparency = 0.82, BorderSizePixel = 0, ZIndex = (z or 40) }, f)
+		corner(sh, 8)
+		f.ClipsDescendants = true
+		local tint = color2 or WHITE
+		local shape = seed % 5
+		if shape == 0 then
+			art(f, "chunky_blob", w - 34, 5, 26, 16, tint, 0.72, 0, 0.5, z or 40)
+			art(f, "chunky_blobDot", w - 44, 8, 7, 7, tint, 0.6, 0, 0.5, z or 40)
+		elseif shape == 1 then
+			artRing(f, "chunky_arc", 5, 5, 30, tint, 3, z or 40)
+		elseif shape == 2 then
+			art(f, "chunky_side", 5, 14, 7, math.max(h - 28, 10), tint, 0.72, 0, 0.5, z or 40)
+		elseif shape == 3 then
+			for i = 0, 2 do
+				art(f, "chunky_dot" .. i, w - 52 + i * 16, 6, 8, 8, tint, 0.65, 0, 0.5, z or 40)
+			end
+		else
+			art(f, "chunky_ribbon", 14, 5, math.min(w - 28, 120), 6, tint, 0.72, 0, 0.5, z or 40)
+		end
+		return f
+	end
+	local function txt(parent, s, size, pos, px, color, align, z)
+		return mk("TextLabel", { Text = s, Size = size, Position = pos,
+			BackgroundTransparency = 1, BorderSizePixel = 0, Font = Enum.Font.GothamBlack, TextSize = px or 15,
+			TextColor3 = color or WHITE, TextXAlignment = align or Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextScaled = false,
+			TextStrokeColor3 = INK, TextStrokeTransparency = 0.08, ZIndex = z or 45 }, parent)
+	end
+	-- btn: design chosen by styleKey (rail) or its own label. Silhouette
+	-- (corner radius), gradient direction, typeface and artwork all
+	-- differ per button; rail art sits above the rail label, panel
+	-- buttons compose art + words side by side or stacked.
+	local function btn(parent, s, size, pos, color, color2, px, z, styleKey)
+		local key = styleKey or s or ""
+		local w = size.X.Offset > 0 and size.X.Offset or 100
+		local h = size.Y.Offset > 0 and size.Y.Offset or 44
+		local D = { radius = 0.5, rot = 90, font = Enum.Font.GothamBlack, art = "hash" }
+		if key == "WORKERS" then D = { radius = 0.32, rot = 115, font = Enum.Font.Nunito, art = "workers" }
+		elseif key == "CAREER" then D = { radius = 0.5, rot = 55, font = Enum.Font.LuckiestGuy, art = "career" }
+		elseif key == "MAP" then D = { radius = 0.18, rot = 80, font = Enum.Font.Nunito, art = "map" }
+		elseif key == "TALK" then D = { radius = 0.42, rot = 100, font = Enum.Font.FredokaOne, art = "talk" }
+		elseif key == "TRAIL" then D = { radius = 0.28, rot = 65, font = Enum.Font.Bangers, art = "trail" }
+		elseif key == "TRACK" then D = { radius = 0.34, rot = 75, font = Enum.Font.FredokaOne, art = "track" }
+		elseif key == "ASSIGN" then D = { radius = 0.22, rot = 120, font = Enum.Font.Nunito, art = "assign" }
+		elseif key == "LEAVE" then D = { radius = 0.3, rot = 95, font = Enum.Font.Oswald, art = "leave" }
+		elseif string.find(key, "SKIP", 1, true) then D = { radius = 0.5, rot = 90, font = Enum.Font.Nunito, art = "skip" }
+		elseif string.find(key, "NEXT", 1, true) or string.find(key, "DONE", 1, true) then D = { radius = 0.5, rot = 70, font = Enum.Font.FredokaOne, art = "next" }
+		elseif key == "CLR" then D = { radius = 0.26, rot = 130, font = Enum.Font.Oswald, art = "eraser" }
+		elseif key == "✕" then D = { radius = 0.36, rot = 45, font = Enum.Font.GothamBlack, art = "cross" }
+		elseif key == "ACT" then D = { radius = 0.3, rot = 85, font = Enum.Font.FredokaOne, art = "offer" }
+		end
+		local b = mk("TextButton", { Text = s, Size = size, Position = pos,
+			BackgroundColor3 = color, BorderSizePixel = 0, Font = D.font,
+			TextSize = px or 15, TextColor3 = WHITE, TextStrokeColor3 = INK,
+			TextStrokeTransparency = 0, AutoButtonColor = true, TextWrapped = true,
+			TextScaled = false, ZIndex = z or 46 }, parent)
+		mk("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, b); stroke(b, INK, 3)
+		if color2 then grad(b, color2, color, D.rot, 0.42) end
+		b.ClipsDescendants = true
+		local zz = (z or 46) + 1
+		local rail = h >= 50 and w <= 60 -- rail buttons: art over label
+		if D.art == "workers" then
+			local fx = rail and 8 or 10
+			for i = 0, 1 do
+				local x = fx + i * 20
+				art(b, "workers_head" .. i, x + 3, 5, 12, 12,
+					i == 0 and Color3.fromRGB(255, 205, 160) or Color3.fromRGB(150, 100, 65), 0, 0, 0.5, zz)
+				art(b, "workers_cap" .. i, x + 2, 4, 14, 6, i == 0 and ACCENT or GOLD, 0, 0, 0.5, zz)
+				art(b, "workers_body" .. i, x, 19, 18, 13, i == 0 and ACCENT or Color3.fromRGB(255, 170, 0), 0.08, 0, 0.45, zz)
+			end
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "career" then
+			local cx = rail and (w / 2) or 26
+			art(b, "career_ribbonL", cx - 13, 20, 10, 16, Color3.fromRGB(220, 60, 80), 0.05, 18, 0.3, zz)
+			art(b, "career_ribbonR", cx + 3, 20, 10, 16, Color3.fromRGB(64, 140, 255), 0.05, -18, 0.3, zz)
+			art(b, "career_medal", cx - 12, 4, 24, 24, GOLD, 0, 0, 0.5, zz)
+			art(b, "career_starA", cx - 7, 9, 14, 14, Color3.fromRGB(255, 240, 180), 0, 0, 0.3, zz)
+			art(b, "career_starB", cx - 7, 9, 14, 14, CREAM, 0.15, 45, 0.3, zz)
+			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
+				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
+		elseif D.art == "map" then
+			-- folded map: three panels, route dots, pin
+			local shades = { Color3.fromRGB(220, 245, 220), Color3.fromRGB(180, 230, 200), Color3.fromRGB(220, 245, 220) }
+			for i = 0, 2 do
+				art(b, "map_fold" .. i, 6 + i * 15, 5, 14, 26, shades[i + 1], 0.12, 0, 0.18, zz)
+			end
+			for i = 0, 3 do
+				art(b, "map_route" .. i, 9 + i * 10, 24 - i * 5, 5, 5, Color3.fromRGB(220, 60, 80), 0.1, 0, 0.5, zz)
+			end
+			art(b, "map_pin", 40, 4, 9, 9, Color3.fromRGB(220, 60, 80), 0, 0, 0.5, zz)
+		elseif D.art == "talk" then
+			art(b, "talk_bubble", 8, 5, w - 16, 24, WHITE, 0.12, 0, 0.42, zz)
+			art(b, "talk_tail", 13, 26, 11, 11, WHITE, 0.12, 45, 0.25, zz)
+			for i = 0, 2 do
+				art(b, "talk_dot" .. i, w / 2 - 14 + i * 11, 14, 7, 7,
+					Color3.fromRGB(255, 110, 199), 0.05, 0, 0.5, zz)
+			end
+		elseif D.art == "trail" then
+			for i = 0, 4 do
+				art(b, "trail_step" .. i, 7 + i * 8, 28 - math.floor(math.sin(i * 1.4) * 7) - i * 3,
+					6, 6, CREAM, 0.2, 0, 0.5, zz)
+			end
+			art(b, "trail_head", w - 19, 4, 13, 13, Color3.fromRGB(46, 205, 110), 0, 45, 0.25, zz)
+			art(b, "trail_flag", 6, 6, 12, 8, Color3.fromRGB(220, 60, 80), 0.05, 0, 0.25, zz)
+		elseif D.art == "track" then
+			art(b, "track_pinHead", 10, 7, 18, 18, Color3.fromRGB(220, 60, 80), 0, 0, 0.5, zz)
+			art(b, "track_pinTip", 14, 21, 10, 10, Color3.fromRGB(220, 60, 80), 0, 45, 0.25, zz)
+			art(b, "track_pinDot", 15, 12, 8, 8, WHITE, 0, 0, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 36) }, b)
+		elseif D.art == "assign" then
+			art(b, "assign_tag", 8, h / 2 - 11, 24, 22, CREAM, 0.08, -12, 0.25, zz)
+			art(b, "assign_hole", 12, h / 2 - 7, 7, 7, INK, 0.25, 0, 0.5, zz)
+			art(b, "assign_line", 15, h / 2 + 2, 13, 4, ACCENT, 0.2, -12, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 38) }, b)
+		elseif D.art == "leave" then
+			art(b, "leave_door", 9, 8, 18, h - 16, CREAM, 0.3, 0, 0.2, zz)
+			art(b, "leave_arrow", 13, h / 2 - 3, 15, 6, GOLD, 0, 0, 0.5, zz)
+			art(b, "leave_head", 24, h / 2 - 7, 10, 10, GOLD, 0, 45, 0.25, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 36) }, b)
+		elseif D.art == "skip" then
+			for i = 0, 1 do
+				art(b, "skip_chevT" .. i, w - 34 + i * 12, h / 2 - 11, 14, 6, WHITE, 0.2, 40, 0.5, zz)
+				art(b, "skip_chevB" .. i, w - 34 + i * 12, h / 2 + 4, 14, 6, WHITE, 0.2, -40, 0.5, zz)
+			end
+			art(b, "skip_bar", w - 12, h / 2 - 11, 5, 22, WHITE, 0.2, 0, 0.5, zz)
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 36) }, b)
+		elseif D.art == "next" then
+			for i = 0, 1 do
+				art(b, "next_chevT" .. i, w - 32 + i * 12, h / 2 - 11, 14, 6, WHITE, 0.1, 40, 0.5, zz)
+				art(b, "next_chevB" .. i, w - 32 + i * 12, h / 2 + 4, 14, 6, WHITE, 0.1, -40, 0.5, zz)
+			end
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 34) }, b)
+		elseif D.art == "eraser" then
+			art(b, "eraser_body", 7, 8, w - 14, 16, Color3.fromRGB(255, 180, 210), 0.1, -14, 0.3, zz)
+			art(b, "eraser_sleeve", 7, 8, 14, 16, Color3.fromRGB(90, 140, 255), 0.1, -14, 0.3, zz)
+			mk("UIPadding", { PaddingTop = UDim.new(0, 20) }, b)
+		elseif D.art == "cross" then
+			art(b, "cross_barA", w / 2 - 11, h / 2 - 3, 22, 6, WHITE, 0.05, 45, 0.5, zz)
+			art(b, "cross_barB", w / 2 - 11, h / 2 - 3, 22, 6, WHITE, 0.05, -45, 0.5, zz)
+			b.TextTransparency = 1
+		elseif D.art == "offer" then
+			for i = 0, 1 do
+				art(b, "offer_coin" .. i, 7 + i * 3, h - 17 - i * 8, 20, 9, GOLD, 0.08, 0, 0.5, zz)
+			end
+			b.TextXAlignment = Enum.TextXAlignment.Left
+			mk("UIPadding", { PaddingLeft = UDim.new(0, 32) }, b)
+		end
+		-- CREW3 hover/press (same feedback language as main HUD)
+		do
+			local ringF = art(b, "hoverRing", 3, 3, w - 6, h - 6, WHITE, 1, 0, D.radius, zz + 2)
+			ringF.Active = false
+			local rs = mk("UIStroke", { Color = WHITE, Thickness = 3, Transparency = 1 }, ringF)
+			local shade = art(b, "pressShade", 4, 4, w - 8, h - 8, INK, 1, 0, D.radius, zz + 3)
+			shade.Active = false
+			if b.MouseEnter then b.MouseEnter:Connect(function() rs.Transparency = 0.15 end) end
+			if b.MouseLeave then b.MouseLeave:Connect(function() rs.Transparency = 1; shade.BackgroundTransparency = 1 end) end
+			if b.MouseButton1Down then b.MouseButton1Down:Connect(function() shade.BackgroundTransparency = 0.72 end) end
+			if b.MouseButton1Up then b.MouseButton1Up:Connect(function() shade.BackgroundTransparency = 1 end) end
+		end
+		if D.art == "hash" then
+			local seed = w * 3 + h * 7 + (pos and (math.abs(pos.X.Offset) + math.abs(pos.Y.Offset) * 5) or 0)
+			for i = 1, #key do seed += string.byte(key, i) * i end
+			art(b, "hash_dot", 6 + (seed % 3) * 5, 5, 8, 8, WHITE, 0.55, 0, 0.5, zz)
+			art(b, "hash_arc", w - 24, h - 18, 16, 10, WHITE, 0.65, 0, 0.5, zz)
+		end
+		return b
+	end
+	-- drawn portrait (frames only): bg disc, shoulders, head, hair, eyes, smile, cap
+	local SKINS = { {255,205,160},{240,180,130},{198,140,95},{150,100,65} }
+	local HAIRS = { {60,40,25},{25,25,30},{150,95,45},{220,180,90},{180,60,60} }
+	local function portrait(parent, pos, size, seed, z)
+		seed = math.abs(math.floor(seed or 1))
+		local box = chunky(parent, UDim2.fromOffset(size, size), pos, ACCENT, ACCENT2, math.floor(size * 0.22), z or 45)
+		box.ClipsDescendants = true
+		local skin = SKINS[seed % #SKINS + 1]
+		local hair = HAIRS[math.floor(seed / 3) % #HAIRS + 1]
+		local function part(sx, sy, px, py, c, r, zz)
+			local f = mk("Frame", { Size = UDim2.new(sx, 0, sy, 0), Position = UDim2.new(px, 0, py, 0),
+				BackgroundColor3 = Color3.fromRGB(c[1], c[2], c[3]), BorderSizePixel = 0,
+				ZIndex = zz or ((z or 45) + 1) }, box)
+			corner(f, r or 99)
+			return f
+		end
+		part(0.86, 0.5, 0.07, 0.68, CFG.accent, 18)              -- shoulders / shirt
+		part(0.86, 0.14, 0.07, 0.68, CFG.accent2, 8)             -- collar stripe
+		part(0.52, 0.56, 0.24, 0.16, skin, 99)                   -- head
+		part(0.56, 0.24, 0.22, 0.10, hair, 99)                   -- hair cap
+		part(0.60, 0.10, 0.20, 0.24, CFG.accent2, 99)            -- cap brim band
+		part(0.09, 0.11, 0.36, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye L
+		part(0.09, 0.11, 0.56, 0.42, {32,28,64}, 99, (z or 45) + 2) -- eye R
+		part(0.13, 0.07, 0.30, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek L
+		part(0.13, 0.07, 0.59, 0.55, {255,150,160}, 99, (z or 45) + 2) -- cheek R
+		local smile = part(0.24, 0.07, 0.39, 0.60, {120,60,50}, 99, (z or 45) + 2)
+		smile.Rotation = 0
+		return box
+	end
+	local function stars(parent, pos, n, px, z)
+		local s = ""
+		for i = 1, 5 do s ..= (i <= n and "★" or "☆") end
+		return txt(parent, s, UDim2.fromOffset(120, 24), pos, px or 18, GOLD, Enum.TextXAlignment.Left, z)
+	end
+	local function statBar(parent, labelText, frac, y, w, color, z)
+		txt(parent, labelText, UDim2.fromOffset(86, 18), UDim2.fromOffset(0, y), 12, INK, Enum.TextXAlignment.Left, z)
+		local back = mk("Frame", { Size = UDim2.fromOffset(w, 14), Position = UDim2.fromOffset(88, y + 2),
+			BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = z or 45 }, parent)
+		corner(back, 7); stroke(back, INK, 2)
+		local fill = mk("Frame", { Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0), Position = UDim2.fromOffset(0, 0),
+			BackgroundColor3 = color or GREEN, BorderSizePixel = 0, ZIndex = (z or 45) + 1 }, back)
+		corner(fill, 7)
+		return fill
+	end
+
+	-- root overlay (own UIScale: ultrawide capped, phone shrinks)
+	local root = mk("Frame", { Name = "WorkerE_Root", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, gui)
+	local uiScale = mk("UIScale", { Scale = 1 }, root)
+	local function fitScale()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		-- design space 1280x720; cap growth on ultrawide, shrink on phone
+		-- DEEP4 BLOCKER FIX: root was NOT counter-scaled, so at any
+		-- viewport wider than 1280 (s>1) right/bottom-anchored cards
+		-- (objective, minimap, manage panel) slid off-screen -- the
+		-- same trap as Bobby's missing JOBS. Root Size=1/s makes the
+		-- scaled root exactly viewport-sized. Narrow screens scale
+		-- to a 700-unit design width (manage panel is 660 wide).
+		local s
+		if vp.X < 760 and vp.Y > vp.X then
+			s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: match main root floors
+		else
+			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- same as main root: one design space
+		end
+		uiScale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+		return vp, s
+	end
+	fitScale()
+
+	-- ===== objective card (top-right, below existing JOBS/SHOP row) =====
+	local objCard = chunky(root, UDim2.fromOffset(308, 128), UDim2.new(1, -328, 0, CFG.objY),
+		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
+	objCard.Name = "WorkerE_Objective"
+	objCard.Visible = false -- UI16 merged into the one objective card (top-centre)
+	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
+	local objDist = txt(objCard, "", UDim2.fromOffset(92, 24), UDim2.fromOffset(118, 6), 13,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
+	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
+	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
+		Color3.fromRGB(205, 220, 245))
+	local objBarBack = mk("Frame", { Size = UDim2.fromOffset(284, 10), Position = UDim2.fromOffset(12, 108),
+		BackgroundColor3 = Color3.fromRGB(20, 26, 54), BorderSizePixel = 0, ZIndex = 44 }, objCard)
+	corner(objBarBack, 5)
+	local objBar = mk("Frame", { Size = UDim2.new(0.05, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = 45 }, objBarBack)
+	corner(objBar, 5)
+	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
+	-- CREW-B: the card was secretly a CAREER button. Say so.
+	txt(objCard, "CAREER ▸", UDim2.fromOffset(84, 20), UDim2.fromOffset(214, 4), 11,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right, 46)
+
+	-- ===== left icon rail =====
+	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
+	-- MAP/TALK/TRAIL. No JOBS button here: taking a job is only the
+	-- TAKE A JOB pill, top right. Each rail button is its own
+	-- silhouette (see btn art): figures / medal / folded map /
+	-- speech bubble / dotted trail.
+	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
+	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 56), -- UI16 slim rail
+		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
+	-- CREW3 rail tray: one chunky dock behind the five buttons so
+	-- the rail reads as a designed dock, not floating icons.
+	do
+		local tray = mk("Frame", { Name = "RailTray", Size = UDim2.fromOffset(58, 280),
+			Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(14, 62, 104),
+			BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 40 }, rail)
+		corner(tray, 18); stroke(tray, GOLD, 2.5)
+		local tg = mk("UIGradient", { Rotation = 90 }, tray)
+		tg.Color = ColorSequence.new(Color3.fromRGB(30, 130, 180), Color3.fromRGB(16, 52, 96))
+	end
+	local railBtns = {}
+	local function railBtn(i, labelText, color, color2, bw, bh)
+		local b = btn(rail, "", UDim2.fromOffset(bw or 52, bh or 52),
+			UDim2.fromOffset((58 - (bw or 52)) / 2, (i - 1) * 56 + (52 - (bh or 52)) / 2), -- UI16
+			color, color2, 15, 41, labelText)
+		b.Name = "Rail_" .. labelText
+		local lab = txt(b, labelText, UDim2.fromOffset(bw or 52, 16), UDim2.fromOffset(0, (bh or 52) - 17),
+			12, WHITE, Enum.TextXAlignment.Center, 47)
+		lab.Font = Enum.Font.FredokaOne -- CREW3 rail type
+		railBtns[labelText] = b
+		return b
+	end
+	railBtn(1, CFG.tab1, Color3.fromRGB(146, 84, 255), Color3.fromRGB(200, 150, 255), 56, 54) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(16, 172, 122), Color3.fromRGB(100, 240, 190), 56, 54) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(92, 140, 190), Color3.fromRGB(150, 200, 240), 56, 52) -- UI16 grey = map hidden at spawn -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(246, 92, 176), Color3.fromRGB(255, 176, 222), 56, 52) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 176, 0), Color3.fromRGB(255, 224, 100), 56, 54) -- dotted trail
+	-- generated image icons over the drawn rail art (drawn = fallback)
+	if state._museIcon then
+		-- icons fill the button above the label (62 wide: 50x42 icon,
+		-- label strip 44..62); drawn art stays as fallback underneath
+		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 7, 1, 42, 36, 45)
+		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 7, 1, 42, 36, 45, "UI_CareerIcon")
+		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 7, 0, 42, 34, 45)
+		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 7, 0, 42, 34, 45)
+		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 7, 1, 42, 36, 45)
+	end
+
+	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
+	local mapPos = CFG.railSide == "right" and UDim2.new(1, -236, 0, CFG.railY) or UDim2.fromOffset(74, CFG.railY) -- UI16 beside slim rail
+	local mapCard = chunky(root, UDim2.fromOffset(124, 136), mapPos, -- UI16 smaller minimap
+		Color3.fromRGB(24, 60, 44), Color3.fromRGB(36, 92, 64), 18, 40)
+	mapCard.Name = "WorkerE_Minimap"
+	mapCard.Visible = false -- UI16 hidden at spawn, MAP toggles it
+	txt(mapCard, "MAP", UDim2.fromOffset(60, 20), UDim2.fromOffset(10, 4), 13, GOLD)
+	-- CREW2: plot clamps at 110 studs; label said 220
+	local mapRange = txt(mapCard, "±110m", UDim2.fromOffset(56, 20), UDim2.fromOffset(58, 4), 11,
+		Color3.fromRGB(190, 240, 210), Enum.TextXAlignment.Right)
+	local mapPlot = mk("Frame", { Size = UDim2.fromOffset(108, 104), Position = UDim2.fromOffset(8, 26), -- UI16
+		BackgroundColor3 = Color3.fromRGB(52, 130, 84), BorderSizePixel = 0, ZIndex = 42,
+		ClipsDescendants = true }, mapCard)
+	corner(mapPlot, 12); stroke(mapPlot, INK, 2)
+	for i = 1, 3 do -- road grid
+		mk("Frame", { Size = UDim2.fromOffset(108, 6), Position = UDim2.fromOffset(0, i * 26),
 			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
 		mk("Frame", { Size = UDim2.fromOffset(6, 104), Position = UDim2.fromOffset(i * 27, 0),
 			BackgroundColor3 = Color3.fromRGB(90, 92, 105), BorderSizePixel = 0, ZIndex = 42 }, mapPlot)
@@ -726,13 +1368,13 @@
 		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
 		mapCard.Visible = mapUserOn -- UI16
 		railBtns["MAP"].BackgroundColor3 = mapUserOn
-			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
+			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
 	end)
 
 	-- dialogue typewriter

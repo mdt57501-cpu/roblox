@@ -1,4 +1,583 @@
-			-- a failed take (state.job non-nil).
+jobDetail.Text .. "\n", "([^\n]*)\n") do
+			lines = lines + math.max(1, math.ceil(#seg / math.max(16, 40 / dScale)))
+		end
+		local detailH = math.floor(math.clamp(lines, 2, 6) * 16 * dScale + 0.5)
+		if detailH ~= state._detailH then
+			state._detailH = detailH
+			jobDetail.Size = UDim2.fromOffset(276, detailH)
+			refreshJobCardExtras(job)
+		end
+		local designH = state._designH or 720
+		-- CREW-B: minTop rides topY (phone landscape topY~114 pushed
+		-- the objective card under TAKE A JOB; portrait stack grew).
+		-- Objective card: landscape topY+76 (compact 76 / full 128),
+		-- portrait topY+218; job card sits 12-16 below it.
+		local ty = state._topY or 64
+		local minTop = state._portrait and (ty + 196) -- UI16 below objective card
+			or (ty + 100) -- UI16 below top row (no WE objective card)
+		local top = math.max(minTop, designH / 2 - 240)
+		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
+		-- minTop -- on short screens the card rises those last units
+		-- instead of pushing FINISH/Return off the bottom edge.
+		local riseFloor = state._portrait and minTop or (ty + 92) -- UI16
+		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
+		jobCard.Position = UDim2.new(1, -20, 0, top)
+		-- Wand slot state (CREW-D: equipped = green + gold ring +
+		-- check; backpack = wash-blue "tap to equip"; absent =
+		-- readable slate silhouette, never a dark empty box)
+		local wandSlot = state._hotbarSlots and state._hotbarSlots.wand
+		if equipped then
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(24, 182, 96)
+			if wandSlot then state._wandBtn.Position = UDim2.new(wandSlot.basePos.X.Scale, wandSlot.basePos.X.Offset, wandSlot.basePos.Y.Scale, wandSlot.basePos.Y.Offset - 4) end -- CREW3 equipped lift
+			state._wandBtn.Text = "Pressure\nWand ✓"
+			if wandSlot then
+				wandSlot.sub.Text = "IN HAND ✓"
+				wandSlot.sub.TextColor3 = Color3.fromRGB(190, 255, 210)
+				wandSlot.check.Visible = true
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = COL.gold
+					wandSlot.stroke.Thickness = 5
+					wandSlot.stroke.Transparency = 0
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
+			end
+		elseif wandInBackpack() then
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(30, 132, 198)
+			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
+			state._wandBtn.Text = "Pressure\nWand (tap)"
+			if wandSlot then
+				wandSlot.sub.Text = "TAP: EQUIP"
+				wandSlot.sub.TextColor3 = COL.gold
+				wandSlot.check.Visible = false
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = COL.foam
+					wandSlot.stroke.Thickness = 3
+					wandSlot.stroke.Transparency = 0.15
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
+			end
+		else
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(96, 136, 168)
+			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
+			state._wandBtn.Text = "Pressure\nWand"
+			if wandSlot then
+				wandSlot.sub.Text = "NOT IN HAND"
+				wandSlot.sub.TextColor3 = Color3.fromRGB(205, 224, 240)
+				wandSlot.check.Visible = false
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					wandSlot.stroke.Thickness = 3
+					wandSlot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.locked end
+			end
+		end
+	end
+	-- Shop button reads greyed on site (still opens to browse;
+	-- buying is hub-only, enforced server-side too).
+	-- round 7 co-op UI: pill/panel/popup/button, all inert when off
+	if state._coopUI then state._coopUI.refresh() end
+	state._prestigeBtn.Visible = type(state.prestige) == "table"
+		and state.prestige.enabled == true and not state.job
+	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(96, 84, 70)
+		or Color3.fromRGB(232, 132, 24) -- UI16
+	shopBtn.TextColor3 = atSite() and COL.muted or COL.text
+
+	-- Lagging zone, for the late-job objective ("where's the rest?").
+	local worstZone, worstPct = nil, nil
+	for _, z in ipairs(zones) do
+		local zp = tonumber(z.pct) or 0
+		if zp < 95 and (worstPct == nil or zp < worstPct) then
+			worstZone, worstPct = tostring(z.name or "a zone"), zp
+		end
+	end
+
+	if not remotesReady then
+		-- UI11: canonical connecting line, not a second wording
+		local fsPill = state._firstStep and state._firstStep() or nil
+		objective.Text = fsPill and fsPill.line or "Connecting..."
+	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
+		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
+	elseif not job and state._firstStep and state._firstStep() then
+		-- UI11: wand-in-backpack used to outrank STEP 1 here while
+		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
+		-- wand; equip guidance returns once the first step is done.
+		objective.Text = state._firstStep().line
+	elseif not equipped and wandInBackpack()
+		-- UI14: equip guidance outranked FINISH-ready / 100% / the
+		-- return-to-hub step -- none of those need the wand in hand.
+		and not (job and (tonumber(job.pct) or 0) >= finishPctOf(job))
+		and not (not job and atSite()) then
+		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
+	elseif not job and atSite() then
+		objective.Text = "Job done -- Return to hub (button, right)"
+	elseif not job then
+		-- Goal-directed hub objective (round 2 first-5 audit): a new
+		-- player needs ONE next step, not a menu description.
+		local cheapest, cheapestName = nil, nil
+		for _, item in ipairs(SHOP_ITEMS) do
+			local p = priceOf(item.id)
+			-- UI16: same owned/maxed skip as NEXT (above)
+			if (item.ownedKey and state.owned
+					and state.owned[item.ownedKey] == true)
+				or (item.tierKey and (tonumber(state.tiers
+					and state.tiers[item.tierKey]) or 0)
+					>= (item.maxTier or MAX_TIER)) then
+				p = nil
+			end
+			-- WAVE3: Crew Fund is the endgame sink, not an upgrade --
+			-- only point at it once real gear is maxed (cheapest nil).
+			if p and item.id ~= "fund" and (not cheapest or p < cheapest) then
+				cheapest, cheapestName = p, item.name
+			end
+		end
+		if not cheapest and priceOf("fund") then
+			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
+		end
+		local fsObj = state._firstStep and state._firstStep() or nil
+		if fsObj then
+			-- CREW-PW-CLIENT: the canonical first step, identical
+			-- words to tutorial/NEXT/Wanda/welcome; advances on buy.
+			objective.Text = fsObj.line
+		elseif cheapest and (tonumber(state.coins) or 0) >= cheapest then
+			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or TAKE A JOB for more work"
+		elseif cheapest then
+			objective.Text = "Next upgrade: " .. cheapestName .. " needs " .. fmt(cheapest - (tonumber(state.coins) or 0)) .. " more coins -- TAKE A JOB to earn"
+		else
+			objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear"
+		end
+	elseif atHub() then
+		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
+	elseif tank <= 0 and tankMax > 0
+		and (tonumber(job.pct) or 0) < finishPctOf(job) then
+		-- CREW2: tank-empty used to outrank finish-ready/100% here
+		-- (WorkerE card already guarded this; the pill did not), and
+		-- hydrant/truck refill is proximity, not a prompt.
+		objective.Text = "Tank empty -- stand by a hydrant, truck, or wall spigot"
+	elseif (tonumber(job.pct) or 0) >= 100 then
+		objective.Text = "100% clean! Hit FINISH JOB for full pay"
+	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
+		objective.Text = "Hunt the last dirt -- weakest zone: "
+			.. string.format("%s %.1f%%", worstZone, worstPct)
+	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
+		objective.Text = state._finishLine(job) .. string.format(" -- you are at %.1f%%; FINISH, or spray to 100%% for full pay", tonumber(job.pct) or 0)
+	else
+		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
+	end
+
+	-- Nozzle bar (CREW-D: selected = bright hue + thick gold ring
+	-- + check disc; owned = own hue, blurb line; locked = slate
+	-- tint of its hue, pale silhouette icon, padlock badge, gold
+	-- coin price -- green when affordable. No dark empty slots.)
+	for _, def in ipairs(NOZZLES) do
+		local b = nozzleButtons[def.id]
+		local slot = state._hotbarSlots and state._hotbarSlots[def.id]
+		local owned = nozzleOwned(def)
+		local selected = owned and state.nozzle == def.id
+		b.TextColor3 = COL.text
+		if slot then b.Position = UDim2.new(slot.basePos.X.Scale, slot.basePos.X.Offset, slot.basePos.Y.Scale, slot.basePos.Y.Offset + (selected and -4 or 0)) end -- CREW3 selected lift
+		if not owned then
+			local price = priceOf("nozzle_" .. def.id)
+			b.BackgroundColor3 = slot and slot.lockBg or Color3.fromRGB(58, 82, 112)
+			b.Text = def.key .. "  " .. def.name .. "\nLOCKED"
+				.. (price and (" " .. fmt(price) .. " coins") or "")
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.sub.Text = price and (fmt(price) .. " coins") or "LOCKED"
+				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
+					and Color3.fromRGB(140, 255, 170) or COL.gold
+				slot.lock.Visible = true
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.locked
+					if a.stroke then a.stroke.Color = a.locked end
+				end
+			end
+		else
+			b.BackgroundColor3 = slot and (selected and slot.sel or slot.bg)
+				or Color3.fromRGB(28, 130, 196)
+			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
+			if slot then
+				slot.name.TextColor3 = selected and COL.gold or COL.foam
+				slot.sub.Text = def.blurb
+				slot.sub.TextColor3 = selected and Color3.fromRGB(255, 236, 170)
+					or Color3.fromRGB(220, 240, 255)
+				slot.lock.Visible = false
+				slot.check.Visible = selected
+				if slot.stroke then
+					slot.stroke.Color = selected and COL.gold or slot.rim
+					slot.stroke.Thickness = selected and 5 or 3
+					slot.stroke.Transparency = selected and 0 or 0.15
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.owned
+					if a.stroke then a.stroke.Color = a.owned end
+				end
+			end
+		end
+	end
+	-- Foam slot: always on the bar. Locked = silhouette + price;
+	-- owned OFF = wash-blue bubbles; ON = pale foam + gold ring.
+	do
+		local slot = state._hotbarSlots and state._hotbarSlots.foam
+		local foamOwned = state.owned and state.owned.foam == true
+		foamBtn.Visible = true
+		if not foamOwned then
+			local price = priceOf("foam")
+			foamBtn.Text = "FOAM\nLOCKED" .. (price and (" " .. fmt(price)) or "")
+			foamBtn.BackgroundColor3 = Color3.fromRGB(104, 118, 190)
+			if slot then foamBtn.Position = slot.basePos end
+			foamBtn.TextColor3 = COL.text
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.sub.Text = price and fmt(price) or "SHOP"
+				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
+					and Color3.fromRGB(140, 255, 170) or COL.gold
+				slot.lock.Visible = true
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.locked
+					if a.stroke then a.stroke.Color = a.locked end
+				end
+			end
+		elseif state.foamOn then
+			foamBtn.Text = "FOAM\nON"
+			foamBtn.BackgroundColor3 = Color3.fromRGB(224, 244, 255)
+			if slot then foamBtn.Position = UDim2.new(slot.basePos.X.Scale, slot.basePos.X.Offset, slot.basePos.Y.Scale, slot.basePos.Y.Offset - 4) end -- CREW3 foam-on lift
+			foamBtn.TextColor3 = COL.dark
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(16, 70, 110)
+				slot.sub.Text = "ON ✓"
+				slot.sub.TextColor3 = Color3.fromRGB(16, 110, 70)
+				slot.lock.Visible = false
+				slot.check.Visible = true
+				if slot.stroke then
+					slot.stroke.Color = COL.gold
+					slot.stroke.Thickness = 5
+					slot.stroke.Transparency = 0
+				end
+				for _, a in ipairs(slot.art) do
+					-- bubbles go deep-water blue on the pale foam bg
+					local c = Color3.fromRGB(28, 130, 196)
+					a.f.BackgroundColor3 = c
+					if a.stroke then a.stroke.Color = c end
+				end
+			end
+		else
+			foamBtn.Text = "FOAM\nOFF"
+			foamBtn.BackgroundColor3 = Color3.fromRGB(58, 138, 198)
+			if slot then foamBtn.Position = slot.basePos end
+			foamBtn.TextColor3 = COL.text
+			if slot then
+				slot.name.TextColor3 = COL.foam
+				slot.sub.Text = "OFF"
+				slot.sub.TextColor3 = Color3.fromRGB(205, 232, 250)
+				slot.lock.Visible = false
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = COL.foam
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.15
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.owned
+					if a.stroke then a.stroke.Color = a.owned end
+				end
+			end
+		end
+	end
+	-- Hotbar tank strip mirrors the tank panel (same colours/rules)
+	if state._hotbarSlots and state._hotbarSlots.tankFill then
+		local fill = state._hotbarSlots.tankFill
+		fill.Size = UDim2.fromScale(tankFrac, 1)
+		fill.BackgroundColor3 = (tank <= 0 and tankMax > 0) and COL.red
+			or tankFrac < 0.2 and COL.amber
+			or state.foamOn and COL.foam or COL.water
+	end
+
+	maybeCompletionBanner()
+	if state._syncObjectiveSub then state._syncObjectiveSub() end -- UI16
+	refreshTutorial()
+end
+
+----------------------------------------------------------------------
+-- TAKE A JOB + shop lists (rebuilt when their inputs change)
+----------------------------------------------------------------------
+
+local jobsSignature, shopSignature = nil, nil
+
+local function clearList(list)
+	for _, c in ipairs(list:GetChildren()) do
+		if not c:IsA("UIListLayout") then c:Destroy() end
+	end
+end
+
+function rebuildJobs()
+	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
+		tostring(state.coins), -- UI10: first-step hint flips buy/job at the hose price
+		tostring(state.prices and state.prices.hose), -- UI10: connecting -> STEP 1
+		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
+		state.job and tostring(state.job.id) or "-",
+		-- pct only feeds the row at the hub (saved %); on site it
+		-- rebuilt every row each % the crew cleaned, eating clicks
+		state.job and atHub()
+			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10 + 0.5)) or "-", -- UI16: sig bucket rounds like the %.1f display (floor left 80.0 up at 80.09)
+		tostring(state.tiers and state.tiers.hose), -- hint follows first-step phase
+		-- UI12: BIG header capacity line/pips read bigSites
+		state.bigSites and (tostring(state.bigSites.active) .. "/"
+			.. tostring(state.bigSites.cap) .. "/"
+			.. tostring(state.bigSites.queued)) or "-" }
+	for _, j in ipairs(state.jobs or {}) do
+		-- Cooldown bucketed to 10s in the signature: the server
+		-- rebroadcasts it ticking down, and rebuilding every row
+		-- each second would eat clicks. Display is "~" anyway.
+		local cd = tonumber(j.cooldown) or 0
+		table.insert(parts, table.concat({
+			tostring(j.id), tostring(j.name), tostring(j.level),
+			tostring(j.pay), tostring(j.locked), tostring(j.taken),
+			tostring(math.ceil(cd / 10)),
+			tostring(j.sizeLabel), tostring(j.estMinutes),
+			tostring(j.tier), tostring(j.finishPct),
+			tostring(j.bonusAtPct), -- UI13: gate line reads it, sig didn't
+			tostring(savedPctOf(j)),
+		}, ":"))
+	end
+	local sig = table.concat(parts, "|")
+	if sig == jobsSignature then return end
+	jobsSignature = sig
+	-- CREW-PW-CLIENT: panel hint repeats the canonical first step
+	-- while it applies (opening TAKE A JOB before buying the hose
+	-- used to contradict every other surface).
+	do
+		local fsJobs = state._firstStep and state._firstStep() or nil
+		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
+			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below."
+				or fsJobs.phase == "job" and ". Pick a QUICK job below." or "."))
+			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
+	end
+	-- signature rebuilds (cooldown bucket, saved %) destroyed the
+	-- rows and snapped a scrolled-to-BIG list back to the top
+	local keepScroll = jobsList.CanvasPosition
+	clearList(jobsList)
+
+	if not state.jobs or #state.jobs == 0 then
+		local l = label(jobsList, gotFirstState and "No jobs listed yet -- check back in a moment."
+			or "Waiting for server... (asking again automatically)", UDim2.fromOffset(520, 44), nil, 16, COL.muted)
+		l.LayoutOrder = 1
+		return
+	end
+
+	-- v7: two sections, QUICK first then BIG. Taking a row travels
+	-- you to your private site; a saved row resumes where you left. A tier with no jobs
+	-- (removed server-side, or old state where everything is big)
+	-- renders no header at all. Within a section: level gate, then
+	-- shortest first, then pay. Copies sorted; state.jobs untouched.
+	-- The list is a ScrollingFrame (AutomaticCanvasSize.Y), so
+	-- 13 rows + 2 headers just scrolls inside the 470px panel.
+	local sections = {
+		{ tier = "quick", title = "QUICK JOBS  (5-8 min)",
+			sub = "short jobs, your own site",
+			bg = Color3.fromRGB(12, 96, 86), accent = COL.teal, jobs = {} },
+		{ tier = "big", title = "BIG PROJECTS  (35-40 min)",
+			sub = "whole properties, big payouts",
+			bg = Color3.fromRGB(104, 78, 18), accent = COL.gold, jobs = {} },
+	}
+	for _, j in ipairs(state.jobs) do
+		local bucket = tierOf(j) == "quick" and sections[1].jobs or sections[2].jobs
+		table.insert(bucket, j)
+	end
+	for _, section in ipairs(sections) do
+		table.sort(section.jobs, function(a, b)
+			local la, lb = tonumber(a.level) or 1, tonumber(b.level) or 1
+			if la ~= lb then return la < lb end
+			local ma, mb = tonumber(a.estMinutes) or 999, tonumber(b.estMinutes) or 999
+			if ma ~= mb then return ma < mb end
+			return (tonumber(a.pay) or 0) < (tonumber(b.pay) or 0)
+		end)
+	end
+
+	local order = 0
+	local startHereShown = false
+	for _, section in ipairs(sections) do
+		if #section.jobs > 0 then
+			order = order + 1
+			local header = panelFrame(jobsList, UDim2.fromOffset(524, 38), nil)
+			header.Name = "Section_" .. section.tier
+			header.LayoutOrder = order
+			header.BackgroundColor3 = section.bg
+			header.BackgroundTransparency = 0.05
+			for _, c in ipairs(header:GetChildren()) do
+				if c:IsA("UIStroke") then c.Color = section.accent end
+			end
+			local hTitle = label(header, section.title,
+				UDim2.fromOffset(300, 38), UDim2.fromOffset(14, 0), 19, section.accent)
+			hTitle.ZIndex = 12
+			local hSub = label(header, section.sub,
+				UDim2.fromOffset(260, 38), UDim2.fromOffset(250, 0), 13, COL.muted,
+				Enum.TextXAlignment.Right)
+			hSub.ZIndex = 12
+			-- UI12 unique detail: BIG header wears the live site
+			-- capacity as a roofline -- one little roof diamond per
+			-- BIG site slot (gold = washing now, hollow = open),
+			-- queue named in words when full. bigSites rode every
+			-- StateUpdate and was displayed nowhere; a full server
+			-- only explained itself after tapping a BIG row.
+			if section.tier == "big" and type(state.bigSites) == "table" then
+				local cap = math.floor(tonumber(state.bigSites.cap) or 0)
+				local active = math.floor(tonumber(state.bigSites.active) or 0)
+				local queued = math.floor(tonumber(state.bigSites.queued) or 0)
+				if cap > 0 then
+					hSub.Text = active >= cap
+						and ("BIG sites FULL " .. active .. "/" .. cap
+							.. (queued > 0 and (" -- " .. queued .. " in line, tap to queue")
+								or " -- tap a BIG job to queue"))
+						or ("whole properties, big payouts -- sites "
+							.. active .. "/" .. cap .. " washing")
+					hSub.TextColor3 = active >= cap and COL.amber or COL.muted
+					local pips = math.min(cap, 8)
+					for i = 1, pips do
+						local roof = make("Frame", {
+							Name = "BigSiteRoof" .. i, BorderSizePixel = 0,
+							Size = UDim2.fromOffset(11, 11), Rotation = 45,
+							Position = UDim2.fromOffset(510 - i * 17, 24),
+							BackgroundColor3 = COL.gold,
+							BackgroundTransparency = i <= active and 0.05 or 0.88,
+							ZIndex = 12 }, header)
+						corner(roof, 3)
+						stroke(roof, COL.gold, 1.5)
+					end
+					hSub.Size = UDim2.fromOffset(260, 24)
+					hSub.Position = UDim2.fromOffset(250, 0)
+				end
+			end
+
+			for _, job in ipairs(section.jobs) do
+				order = order + 1
+				local quick = section.tier == "quick"
+				local locked = job.locked == true
+					or ((tonumber(job.level) or 1) > (tonumber(state.level) or 1))
+				local active = state.job and tostring(state.job.id) == tostring(job.id)
+				local savedPct = savedPctOf(job)
+				-- Active but back at the hub = paused: the row is the
+				-- way back to the site, not a dead "ACTIVE" label.
+				local pausedHere = active and atHub()
+				local taken = job.taken == true and not active
+				local cooldown = tonumber(job.cooldown) or 0
+				local cooling = cooldown > 0 and not active
+				local unavailable = locked or (active and not pausedHere) or taken or cooling
+				local row = panelFrame(jobsList, UDim2.fromOffset(524, 88), nil)
+				row.LayoutOrder = order
+				row.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)
+					or ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)
+				local startHere = quick and not locked and not startHereShown
+					and (tonumber(state.jobsDone) or 0) == 0
+				if startHere then startHereShown = true end
+				local title = label(row, (startHere and "START HERE: " or "")
+					.. tostring(job.name or ("Job " .. tostring(job.id))),
+					UDim2.fromOffset(350, 30), UDim2.fromOffset(14, 4), 19,
+					startHere and COL.green or (locked and COL.grey or COL.text))
+				title.ZIndex = 12
+				-- Scale line: tier tag + size + time + pay, legible
+				-- before committing. All newer fields guarded.
+				local scaleBits = { quick and "QUICK" or "BIG" }
+				if job.sizeLabel ~= nil and tostring(job.sizeLabel) ~= "" then
+					table.insert(scaleBits, tostring(job.sizeLabel))
+				end
+				local estStr = fmtMinutes(job.estMinutes)
+				if estStr then table.insert(scaleBits, estStr) end
+				table.insert(scaleBits, fmt(job.pay or 0) .. " coins")
+				local sub = label(row, table.concat(scaleBits, "   ·   "),
+					UDim2.fromOffset(356, 26), UDim2.fromOffset(14, 34), 14,
+					locked and COL.grey or section.accent)
+				sub.ZIndex = 12
+				local gateBits = {}
+				if locked then
+					table.insert(gateBits, "LOCKED Lv " .. tostring(job.level or 1))
+				else
+					table.insert(gateBits, "Lv " .. tostring(job.level or 1) .. "+")
+				end
+				local mins, pay = tonumber(job.estMinutes), tonumber(job.pay)
+				if mins and mins > 0 and pay and pay > 0 then
+					table.insert(gateBits, "~" .. fmt(pay / mins) .. " coins/min")
+				end
+				table.insert(gateBits, "finish " .. finishPctOf(job) .. "%")
+				if tonumber(job.bonusAtPct) then
+					table.insert(gateBits, "bonus at " .. math.floor(job.bonusAtPct + 0.5) .. "%")
+				end
+				if savedPct ~= nil and savedPct > 0 and not (active and atSite()) then
+					table.insert(gateBits, string.format("saved %.1f%% -- resume", savedPct))
+				elseif active then
+					table.insert(gateBits, atSite() and "on site" or "active")
+				elseif taken then
+					table.insert(gateBits, "taken")
+				elseif cooling then
+					table.insert(gateBits, cooldown >= 60
+						and ("ready ~" .. math.ceil(cooldown / 60) .. " min")
+						or ("ready ~" .. math.ceil(cooldown) .. "s"))
+				end
+				local gate = label(row, table.concat(gateBits, "   ·   "),
+					UDim2.fromOffset(356, 24), UDim2.fromOffset(14, 60), 12, locked and COL.amber or COL.muted)
+				gate.ZIndex = 12
+				local takeText
+				if pausedHere then
+					takeText = "RETURN\nTO SITE"
+				elseif active then
+					takeText = "ON SITE"
+				elseif locked then
+					takeText = "LOCKED"
+				elseif taken then
+					takeText = "TAKEN"
+				elseif cooling then
+					takeText = "COOLDOWN"
+				elseif savedPct ~= nil and savedPct > 0 then
+					takeText = string.format("RESUME SITE\n%.1f%% saved", savedPct)
+				else
+					takeText = "GO TO\nJOB SITE"
+				end
+				local take = button(row, takeText,
+					UDim2.fromOffset(132, 56), UDim2.fromOffset(378, 16),
+					unavailable and COL.grey or Color3.fromRGB(20, 130, 85), 15)
+				take.ZIndex = 12
+				local jobId = job.id
+				connect(take, "MouseButton1Click", function()
+					-- UI16: double-tap fired TakeJob twice (two site
+					-- builds / two 9s fail timers); BUY/FINISH/LEAVE
+					-- all had guards, this row did not.
+					if not locked and not taken and not cooling
+						and os.clock() - (settings._takeAt or -9) < 2 then
+						return
+					end
+					if locked then
+						showToast("Reach level " .. tostring(job.level or "?") .. " to take that job.")
+					elseif active and not pausedHere then
+						settings._takeAt = os.clock()
+						-- server sends us back to the site (never stranded)
+						showToast("Sending you back to your site...")
+						fire("TakeJob", jobId)
+						closePanels()
+					elseif taken then
+						showToast("Someone else is on that job -- pick another.")
+					elseif cooling then
+						showToast("That property is resetting -- ready soon.")
+					else
+						settings._takeAt = os.clock()
+						showToast("Building your site...")
+						fire("TakeJob", jobId)
+						closePanels()
+						settings._takeSawSite = false
+						task.delay(9, function()
+							-- CREW-B: a paused OTHER job used to mask
+							-- a failed take (state.job non-nil).
 							-- CREW-PW-CLIENT: arriving then leaving
 							-- inside 9s also read as "didn't load".
 							if not settings._takeSawSite and not (state and state.job
@@ -376,6 +955,60 @@ connect(jobsBtn, "MouseButton1Click", function()
 	if not state.jobs or #state.jobs == 0 then settings._requestState() end
 	rebuildJobs() showPanel(jobsPanel)
 end)
+-- crew4 NEXT JOB pull: after a finish, one tap straight into the
+-- best available QUICK job (unlocked, not cooling/taken, prefer a
+-- different site than the one just finished, best coins/min).
+-- Shows for 15s at the hub; the full TAKE A JOB list is unchanged.
+do
+	local nextBtn = button(root, "NEXT JOB",
+		UDim2.fromOffset(340, 64), UDim2.new(0.5, -170, 0.36, 0),
+		Color3.fromRGB(20, 150, 85), 19)
+	nextBtn.Name = "NextJobBtn"
+	nextBtn.ZIndex = 30
+	nextBtn.Visible = false
+	local pickId, showToken = nil, 0
+	local function pickNext(prevJobId)
+		local best, bestScore = nil, -1
+		for _, j in ipairs(state.jobs or {}) do
+			local locked = j.locked == true
+				or ((tonumber(j.level) or 1) > (tonumber(state.level) or 1))
+			local cooling = (tonumber(j.cooldown) or 0) > 0
+			if tierOf(j) == "quick" and not locked and not cooling
+				and j.taken ~= true then
+				local mins = math.max(tonumber(j.estMinutes) or 6, 1)
+				local score = (tonumber(j.pay) or 0) / mins
+				if tostring(j.id) == tostring(prevJobId) then
+					score *= 0.55 -- variety: prefer a fresh site
+				end
+				if score > bestScore then best, bestScore = j, score end
+			end
+		end
+		return best
+	end
+	function settings._showNextJob(prevJobId)
+		local j = pickNext(prevJobId)
+		if not j then nextBtn.Visible = false return end
+		pickId = j.id
+		showToken += 1
+		local token = showToken
+		nextBtn.Text = "NEXT JOB: " .. tostring(j.name or "Quick job"):gsub(" %- .*$", "")
+			.. "  ·  " .. fmt(j.pay or 0) .. " coins"
+		nextBtn.Visible = true
+		task.delay(15, function()
+			if token == showToken then nextBtn.Visible = false end
+		end)
+	end
+	connect(nextBtn, "MouseButton1Click", function()
+		if not pickId or state.job then nextBtn.Visible = false return end
+		if os.clock() - (settings._takeAt or -9) < 2 then return end
+		settings._takeAt = os.clock()
+		nextBtn.Visible = false
+		showToast("Building your site...")
+		fire("TakeJob", pickId)
+		closePanels()
+		settings._takeSawSite = false
+	end)
+end
 connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
 connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
 connect(state._prestigeBtn, "MouseButton1Click", function()
@@ -509,6 +1142,9 @@ connect(foamBtn, "MouseButton1Click", function()
 		or (state._coopUI and state._coopUI.open) then return end
 	if state.owned and state.owned.foam then
 		fire("ToggleFoam")
+	else
+		-- CREW-D: foam slot is always visible now; locked tap explains
+		showToast("Foam Cannon is locked -- buy it in the SHOP.")
 	end
 end)
 
@@ -572,6 +1208,19 @@ local function makeStreamRig()
 	beam.Material = Enum.Material.SmoothPlastic
 	beam.Color = COL.water
 	beam.Transparency = 0.68 -- soft water core, particles carry it (was 0.55 solid cyan)
+	-- crew4: two more segments so the stream TAPERS -- tight at
+	-- the nozzle, flaring as it travels (a uniform cylinder read
+	-- as a plastic rod). Segments fade as they widen.
+	local beam2 = fxPart("StreamBeamMid")
+	beam2.Shape = Enum.PartType.Cylinder
+	beam2.Material = Enum.Material.SmoothPlastic
+	beam2.Color = COL.water
+	beam2.Transparency = 1
+	local beam3 = fxPart("StreamBeamFlare")
+	beam3.Shape = Enum.PartType.Cylinder
+	beam3.Material = Enum.Material.SmoothPlastic
+	beam3.Color = COL.water
+	beam3.Transparency = 1
 	local emitterPart = fxPart("StreamEmitter")
 	local emitter = makeEmitter(emitterPart, 190, 14)
 	local splashPart = fxPart("Splash")
@@ -579,7 +1228,7 @@ local function makeStreamRig()
 	splash.Speed = NumberRange.new(4, 10)
 	splash.Lifetime = NumberRange.new(0.16, 0.36) -- was 0.25-0.55 (x0.65)
 	splash.Acceleration = Vector3.new(0, -28, 0)
-	splash.EmissionDirection = Enum.NormalId.Top
+	splash.EmissionDirection = Enum.NormalId.Front -- crew4: rebound off the surface (rig orients splashPart)
 	splash.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.22),
 		NumberSequenceKeypoint.new(1, 0.4),
@@ -589,7 +1238,7 @@ local function makeStreamRig()
 	mist.Speed = NumberRange.new(1.2, 3.2)
 	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
 	mist.Acceleration = Vector3.new(0, 1.6, 0)
-	mist.EmissionDirection = Enum.NormalId.Top
+	mist.EmissionDirection = Enum.NormalId.Front -- crew4: rebound
 	mist.LightEmission = 0.05
 	mist.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.7),
@@ -603,7 +1252,7 @@ local function makeStreamRig()
 	bubbles.Speed = NumberRange.new(1.5, 4.5)
 	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
 	bubbles.Acceleration = Vector3.new(0, -6, 0)
-	bubbles.EmissionDirection = Enum.NormalId.Top
+	bubbles.EmissionDirection = Enum.NormalId.Front -- crew4: rebound
 	bubbles.LightEmission = 0.08
 	bubbles.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.3),
@@ -619,7 +1268,8 @@ local function makeStreamRig()
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 236, 250)),
 	})
 	return {
-		beam = beam, emitterPart = emitterPart, emitter = emitter,
+		beam = beam, beam2 = beam2, beam3 = beam3,
+		emitterPart = emitterPart, emitter = emitter,
 		splashPart = splashPart, splash = splash, mist = mist, bubbles = bubbles,
 		active = false, expires = 0, target = nil, owner = nil, nozzleId = "fan",
 	}
@@ -632,7 +1282,8 @@ for _ = 1, 8 do
 end
 
 -- v9 wet sheen: pooled translucent discs laid on the washed surface
--- plane, fading over ~7s so clean stripes read wet, then dry.
+-- plane. crew4: ~3.2s linger (was ~7s of hard-edged discs reading
+-- as blobs), subtler and smaller -- a wet flash that dries.
 local WET = { pool = {}, next = 1 }
 for _ = 1, 56 do
 	local d = fxPart("WetSheen")
@@ -647,21 +1298,21 @@ function WET.spawn(rec, du, dv, radius, foam)
 	if not settings.particles then return end
 	local slot = WET.pool[WET.next]
 	WET.next = WET.next % #WET.pool + 1
-	local pos = rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.07
-	local dia = math.max(radius * 2.15, 1.2)
+	local pos = rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.02 -- crew4: tight to surface
+	local dia = math.max(radius * 1.7, 1.0)
 	slot.part.Size = Vector3.new(0.07, dia, dia)
 	slot.part.CFrame = CFrame.lookAt(pos, pos + rec.normal) * CFrame.Angles(0, math.rad(90), 0)
 	slot.part.Color = foam and Color3.fromRGB(238, 246, 252) or Color3.fromRGB(96, 128, 150)
-	slot.part.Transparency = foam and 0.42 or 0.58
+	slot.part.Transparency = foam and 0.55 or 0.72
 	slot.born = os.clock()
 	slot.foam = foam
 end
 function WET.update(now)
 	for _, slot in ipairs(WET.pool) do
 		local age = now - slot.born
-		if age < 7 then
-			local base = slot.foam and 0.42 or 0.58
-			slot.part.Transparency = base + (1 - base) * (age / 7) ^ 1.6
+		if age < 3.2 then
+			local base = slot.foam and 0.55 or 0.72
+			slot.part.Transparency = base + (1 - base) * (age / 3.2) ^ 1.6
 		elseif slot.part.Transparency < 1 then
 			slot.part.Transparency = 1
 		end
@@ -683,6 +1334,8 @@ state._updateHoseRing = function() end
 local function hideRig(rig)
 	rig.active = false
 	rig.beam.Transparency = 1
+	if rig.beam2 then rig.beam2.Transparency = 1 end
+	if rig.beam3 then rig.beam3.Transparency = 1 end
 	rig.emitter.Enabled = false
 end
 
@@ -696,12 +1349,31 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	end
 	rig.active = true
 	-- Beam: cylinder axis is X, so lookAt then roll 90 degrees.
-	local mid = fromPos + delta * 0.5
+	-- crew4 taper: three overlapping segments, thin+solid at the
+	-- nozzle to wide+faint at impact; fan/surface flare most,
+	-- jet stays a tight lance. Overlap hides the joints.
 	local thick = def.thickness * (foam and 1.35 or 1)
-	rig.beam.Size = Vector3.new(dist, thick, thick)
-	rig.beam.CFrame = CFrame.lookAt(mid, toPos) * CFrame.Angles(0, math.rad(90), 0)
-	rig.beam.Color = foam and COL.foam or COL.water
-	rig.beam.Transparency = sputter and 0.88 or 0.68
+	local flare = (nozzleId == "jet" and 1.5)
+		or (nozzleId == "surface" and 3.4)
+		or (nozzleId == "turbo" and 2.4) or 2.8
+	local beamCol = foam and COL.foam or COL.water
+	local segs = {
+		{ part = rig.beam, t0 = 0, t1 = 0.45, w = 0.72, tr = sputter and 0.88 or 0.62 },
+		{ part = rig.beam2, t0 = 0.38, t1 = 0.78, w = 0.72 + (flare - 0.72) * 0.45, tr = sputter and 0.92 or 0.74 },
+		{ part = rig.beam3, t0 = 0.70, t1 = 1.0, w = flare, tr = sputter and 0.95 or 0.84 },
+	}
+	for _, sg in ipairs(segs) do
+		if sg.part then
+			local a = fromPos + delta * sg.t0
+			local b = fromPos + delta * sg.t1
+			local segLen = math.max((b - a).Magnitude, 0.05)
+			sg.part.Size = Vector3.new(segLen, thick * sg.w, thick * sg.w)
+			sg.part.CFrame = CFrame.lookAt(a + (b - a) * 0.5, b)
+				* CFrame.Angles(0, math.rad(90), 0)
+			sg.part.Color = beamCol
+			sg.part.Transparency = sg.tr
+		end
+	end
 
 	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
 	rig.emitter.Rate = sputter and 25 or def.rate
@@ -720,11 +1392,20 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	})
 	rig.emitter.Enabled = settings.particles
 
-	rig.splashPart.Position = toPos
+	-- crew4: orient the splash rig so droplets/mist/foam rebound
+	-- back off the surface (toward the nozzle, lifted) instead of
+	-- spraying straight up off walls. On flat ground the rebound
+	-- is mostly up, as before.
+	rig.splashPart.CFrame = CFrame.lookAt(toPos,
+		fromPos + Vector3.new(0, dist * 0.45, 0))
 	if settings.particles and not sputter then
 		rig.splash.Color = rig.emitter.Color
-		pcall(function() rig.splash:Emit(foam and 6 or 7) end)
-		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or 2) end) end
+		-- impact feedback scales with nozzle character: jet kicks
+		-- droplets, fan/surface throw mist, foam clings.
+		local dropN = nozzleId == "jet" and 10 or 7
+		local mistN = (nozzleId == "fan" or nozzleId == "surface") and 3 or 2
+		pcall(function() rig.splash:Emit(foam and 6 or dropN) end)
+		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or mistN) end) end
 		if foam and rig.bubbles then pcall(function() rig.bubbles:Emit(9) end) end
 	end
 end
@@ -965,11 +1646,15 @@ local DIRT = {
 	rust  = { hp = 46, r = 150, g = 74,  b = 32,  alpha = 0.85 },
 }
 -- alpha removed per tick at stream centre (proof-tuned, mask_proof.py)
+-- crew4: derived from node kill time (0.9*9*dmg*eff/hp per type),
+-- so visual clean lands the same tick the server counts it clean.
+-- Old fan oil/rust rates erased ~2x slower than nodes died, so
+-- already-counted dirt stayed dark and spraying felt spongy.
 local ERASE_RATE = {
-	fan     = { 0.45, 0.48, 0.05, 0.045 },
-	jet     = { 0.60, 0.55, 0.48, 0.42 },
-	turbo   = { 0.52, 0.50, 0.14, 0.12 },
-	surface = { 0.34, 0.42, 0.03, 0.025 },
+	fan     = { 0.54, 0.68, 0.10, 0.11 },
+	jet     = { 0.85, 0.52, 0.67, 0.40 },
+	turbo   = { 0.73, 0.64, 0.44, 0.32 },
+	surface = { 0.51, 0.38, 0.14, 0.10 },
 }
 local DIRT_ORDER = { "mud", "algae", "oil", "rust" }
 -- mirrors server NOZZLES dmg/eff so visual erase matches node death
@@ -1048,17 +1733,24 @@ local function dirtAt(def, seed, du, dv)
 	local blotch = fbm(du + w / 2, dv + h / 2, seed)
 	local detail = vnoise(du, dv, 0.42, seed + 103) * 0.6
 		+ vnoise(du, dv, 0.16, seed + 109) * 0.4
+	local mid = vnoise(du, dv, 1.1, seed + 131)
 	local edge = math.max(math.abs(du) / (w / 2 + 0.01), math.abs(dv) / (h / 2 + 0.01))
-	local cover = 0.62 * blotch + 0.38 * detail + 0.10
-		+ math.max(0, edge - 0.8) * 0.35
+	-- crew4: patchier cover (surface texture shows through the
+	-- thin spots, dark patches carry the read) and the old solid
+	-- edge-darkening -- which drew a rectangle outline around
+	-- every dirt surface, the "sheet" look -- is now broken up
+	-- by detail noise so grime gathers irregularly at borders.
+	local cover = 0.50 * blotch + 0.30 * detail + 0.20 * mid + 0.02
+		+ math.max(0, edge - 0.8) * 0.30 * (0.25 + detail)
 	local streak = 0
 	if def.facing ~= "up" then
-		-- drip columns: narrow in du, stronger toward the bottom
-		local col = vnoise(du, 0, 0.9, seed + 41)
-		streak = smoothstep(0.62, 0.9, col) * (0.35 + 0.65 * (0.5 - dv / h))
-		cover += streak * 0.28
+		-- drip columns: broad + fine, stronger toward the bottom
+		local col = vnoise(du, 0, 0.9, seed + 41) * 0.65
+			+ vnoise(du, 0, 0.34, seed + 43) * 0.35
+		streak = smoothstep(0.58, 0.88, col) * (0.35 + 0.65 * (0.5 - dv / h))
+		cover += streak * 0.30
 		-- grime gradient at wall base
-		cover += smoothstep(0.25, 0.5, -dv / h) * 0.22
+		cover += smoothstep(0.25, 0.5, -dv / h) * 0.24
 	end
 	-- regional type selection (types form patches, not confetti)
 	local region = fbm(du * 0.7 + 40, dv * 0.7, seed + 57)
@@ -1084,12 +1776,19 @@ local function dirtAt(def, seed, du, dv)
 	if streak > 0.45 and (def.rust or 0) > 0.12 then dtype = "rust"
 	elseif streak > 0.45 and (def.algae or 0) > 0.3 then dtype = "algae" end
 	local spec = DIRT[dtype]
-	local alpha = smoothstep(0.32, 0.60, cover) * spec.alpha
+	local alpha = smoothstep(0.30, 0.66, cover) * spec.alpha
+	-- crew4: feather the last ~0.14 studs at the rectangle border
+	-- so dirt dies into the surface instead of ending in a hard
+	-- sheet edge (on fence strips this insets grime from board
+	-- edges; geometry was already board-exact).
+	local border = math.min(w / 2 - math.abs(du), h / 2 - math.abs(dv))
+	alpha *= smoothstep(0, 0.14, border)
 	if alpha <= 0.004 then return 0, 0, 0, 0, 1 end
-	-- speckle + wet/dry variation so it never reads as flat fill
-	local speck = 0.78 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.5
-	local wet = 0.85 + vnoise(du, dv, 2.2, seed + 97) * 0.35
-	local shade = speck * wet * (0.8 + blotch * 0.45)
+	-- speckle + wet/dry variation so it never reads as flat fill;
+	-- streaks shade darker (wet drip) for gradient depth
+	local speck = 0.64 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.62
+	local wet = 0.82 + vnoise(du, dv, 2.2, seed + 97) * 0.38
+	local shade = speck * wet * (0.78 + blotch * 0.48) * (1 - streak * 0.22)
 	local ti = 1
 	for i, t in ipairs(DIRT_ORDER) do if t == dtype then ti = i end end
 	return math.clamp(spec.r * shade, 0, 255),
@@ -1238,7 +1937,7 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 		for _, d in ipairs(rec.discs or {}) do
 			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
 			if dist < radius + d.rad then
-				local fall = math.clamp(1.18 - (dist / radius) ^ 1.5, 0.12, 1)
+				local fall = math.clamp(1.22 - (dist / radius) ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
 				if foam then
 					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
 					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
@@ -1269,7 +1968,7 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 			local ddy = (py - cy) / math.max(ry, 0.001)
 			local dist = math.sqrt(ddx * ddx + ddy * ddy)
 			if dist < 1.12 then
-				local fall = math.clamp(1.18 - dist ^ 1.5, 0.12, 1)
+				local fall = math.clamp(1.22 - dist ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
 				local o = (py * W + px) * 4
 				local a = buffer.readu8(rec.buf, o + 3)
 				if foam then
@@ -1500,874 +2199,4 @@ end
 -- every dirt surface's geometry and its remaining dirt (mask alpha
 -- vs the untouched baseline captured at build). So: prefer an
 -- explicit zone position if the server ever sends one (z.pos/z.x,z.z,
--- pct < 95 = not checked off); otherwise aim at the remaining-dirt
--- centroid of the nearest surface that is still >5% dirty (the
--- checklist's 95% rule, mirrored visually). The checklist still
--- gates: all zones >= 95 (or job 100%) = no target. NEVER job.pos:
--- on site that is the entry sign, and pointing back at it while
--- working was the bug. Scan is cached 1s (updateMarkers runs every
--- frame; ~400 alpha samples/surface/sec is trivial). Returns
--- {x, z, name?} or nil (hub, no job, done, or dirt not built yet).
-----------------------------------------------------------------------
-settings._washScan = { at = -99, jobId = nil, list = {}, tail = {} }
-settings._nearestWashTarget = function()
-	if not atSite() or not state.job then return nil end
-	local job = state.job
-	if (tonumber(job.pct) or 0) >= 100 then return nil end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then return nil end
-	local px, py, pz = root.Position.X, root.Position.Y, root.Position.Z
-	local zones = type(job.zones) == "table" and job.zones or nil
-	local anyUnfinished = zones == nil
-	local best, bestD2 = nil, nil
-	local tailBest, tailD2 = nil, nil
-	if zones then
-		for _, z in ipairs(zones) do
-			if type(z) == "table" and (tonumber(z.pct) or 0) < 100 then
-				anyUnfinished = true
-				local zp = type(z.pos) == "table" and z.pos or z
-				local zx, zz = tonumber(zp.x), tonumber(zp.z)
-				if zx and zz then
-					-- server round 9 sends pos.y: 3D pick so roof dirt
-					-- overhead no longer outranks reachable ground dirt
-					local zy = tonumber(zp.y)
-					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2 + (zy and (zy - py) ^ 2 or 0)
-					if (tonumber(z.pct) or 0) < 95 then
-						if not bestD2 or d2 < bestD2 then
-							-- UI13: carry y out (was dropped here, so
-							-- trail/objective read roof dirt as HERE
-							-- from the ground underneath it)
-							best, bestD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
-						end
-					elseif not tailD2 or d2 < tailD2 then
-						-- >=95% zone: server still sends remaining-dirt pos;
-						-- use it for the last-% hunt when nothing dirtier.
-						tailBest, tailD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
-					end
-				end
-			end
-		end
-	end
-	if not best then best = tailBest end
-	if best then return best end
-	if not anyUnfinished then return nil end
-	local scan = settings._washScan
-	local now = os.clock()
-	if scan.jobId ~= maskJobId or now - scan.at >= 1 then
-		scan.at, scan.jobId, scan.list, scan.tail = now, maskJobId, {}, {}
-		for _, rec in ipairs(maskSurfaces) do
-			if rec.built and (rec._dirtBase or 0) > 0.01 then
-				local dirty, sumDu, sumDv, ratio = 0, 0, 0, 0
-				if rec.buf and rec.W and rec.H then
-					local samples = 0
-					local step = math.max(1,
-						math.floor(math.sqrt(rec.W * rec.H / 400)))
-					for py = 0, rec.H - 1, step do
-						local dv = (0.5 - (py + 0.5) / rec.H) * rec.def.h
-						for pxx = 0, rec.W - 1, step do
-							samples += 1
-							if buffer.readu8(rec.buf,
-								(py * rec.W + pxx) * 4 + 3) > 26 then
-								dirty += 1
-								sumDu += ((pxx + 0.5) / rec.W - 0.5) * rec.def.w
-								sumDv += dv
-							end
-						end
-					end
-					ratio = (samples > 0 and dirty / samples or 0) / rec._dirtBase
-				elseif rec.discs and #rec.discs > 0 then
-					local alphaSum = 0
-					for _, d in ipairs(rec.discs) do
-						alphaSum += d.alpha
-						if d.alpha > 0.1 then
-							dirty += 1
-							sumDu += d.du
-							sumDv += d.dv
-						end
-					end
-					ratio = (alphaSum / #rec.discs) / rec._dirtBase
-				end
-				if dirty > 0 then
-					local c = rec.center + rec.right * (sumDu / dirty)
-						+ rec.upv * (sumDv / dirty)
-					-- UI16: <=5%-dirty surfaces were dropped outright,
-					-- so with no server zone pos the trail vanished
-					-- for exactly the last-% hunt it exists for.
-					-- They are the tail tier, used only when nothing
-					-- dirtier remains (mirrors the zone-pos pick).
-					table.insert(ratio > 0.05 and scan.list or scan.tail,
-						{ x = c.X, y = c.Y, z = c.Z }) -- UI13: y kept
-				end
-			end
-		end
-	end
-	for _, tier in ipairs({ scan.list, scan.tail or {} }) do
-		for _, t in ipairs(tier) do
-			-- UI13: 3D like the zone pick (XZ-only let a roof surface
-			-- overhead outrank reachable ground dirt in the fallback)
-			local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
-				+ (t.y and (t.y - py) ^ 2 or 0)
-			if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
-		end
-		if best then break end -- UI16: tail only when nothing dirtier
-	end
-	return best
-end
-
-----------------------------------------------------------------------
--- v7 markers + sprint.
--- Marker: project the target to screen; off-screen (or behind the
--- camera) it clamps to the screen edge so it always points the way.
--- At the hub: SHOP (cyan) only. On site: NO distance
--- marker at all (the old gold JOB pill pointed back at the entry
--- sign); the chevron trail + objective aim at the nearest
--- unfinished wash surface instead. Sprint: Shift, as v5.
-----------------------------------------------------------------------
-
-do
-	local function hrp()
-		local char = player.Character
-		return char and char:FindFirstChild("HumanoidRootPart") or nil
-	end
-
-	local function humanoid()
-		local char = player.Character
-		return char and char:FindFirstChildOfClass("Humanoid") or nil
-	end
-
-	-- Place one marker pill toward world (tx, tz). Hides inside
-	-- minDist. Distance is flat (XZ) studs from the HRP, "240m".
-	local function placeMarker(pill, text, tx, tz, labelText, color, minDist)
-		local rootPart = hrp()
-		local cam = camera()
-		if not rootPart or not cam or tonumber(tx) == nil or tonumber(tz) == nil then
-			pill.Visible = false
-			return
-		end
-		local dx, dz = tx - rootPart.Position.X, tz - rootPart.Position.Z
-		local dist = math.sqrt(dx * dx + dz * dz)
-		if dist < minDist then
-			pill.Visible = false
-			return
-		end
-		local vp = cam.ViewportSize
-		if not vp or vp.X <= 0 or vp.Y <= 0 then
-			pill.Visible = false
-			return
-		end
-		-- Project at head height so the pill sits over the sign/door,
-		-- not buried in the ground plane. pcall: headless stub / rigs.
-		local ok, vec, onScreen = pcall(function()
-			return cam:WorldToViewportPoint(
-				Vector3.new(tx, rootPart.Position.Y + 3, tz))
-		end)
-		if not ok or not vec or tonumber(vec.X) == nil or tonumber(vec.Y) == nil then
-			pill.Visible = false
-			return
-		end
-		local x, y = vec.X, vec.Y
-		if (tonumber(vec.Z) or 0) < 0 then
-			-- Behind the camera: projection flips, so mirror through
-			-- the screen centre before clamping or it points wrong.
-			x, y = vp.X - x, vp.Y - y
-			onScreen = false
-		end
-		if onScreen then
-			y = y - 46 -- float above the target, not covering it
-		end
-		-- Clamp inside the HUD-safe area: below objective+env stack
-		-- (declutter: markers never sit on the objective), above nozzle.
-		x = clamp(x, 64, math.max(64, vp.X - 64))
-		y = clamp(y, 168, math.max(168, vp.Y - 84))
-		-- De-overlap: the two hub pills never stack unreadably; the
-		-- second one placed steps down until clear of the first.
-		if V6._markerRect and pill ~= V6._markerPill
-			and math.abs(x - V6._markerRect[1]) < 112
-			and math.abs(y - V6._markerRect[2]) < 34 then
-			y = math.min(y + 36, math.max(168, vp.Y - 84))
-		end
-		V6._markerRect, V6._markerPill = { x, y }, pill
-		local scale = uiScale.Scale
-		if scale <= 0 then scale = 1 end
-		pill.Position = UDim2.fromOffset(x / scale, y / scale)
-		pill.BackgroundColor3 = color
-		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
-		if text.Text ~= shown then text.Text = shown end
-		pill.Visible = openPanel == nil and not state._workerEOpen
-			and not (state._coopUI and state._coopUI.open) -- UI14
-	end
-
-	function V6.updateMarkers()
-		-- Glowing trail target. On site: nearest unfinished wash
-		-- surface/zone, never job.pos (the entry sign). At the hub:
-		-- no trail -- jobs are picked in the TAKE A JOB tab, there
-		-- is no physical board to walk to. minDist 7 on site (the
-		-- next dirty surface is often <16 studs away).
-		if settings.TRAIL then
-			if atSite() then
-				local t = settings._nearestWashTarget
-					and settings._nearestWashTarget() or nil
-				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
-				state._washTargetName = t and t.name or nil -- UI14 zone-row marker
-				settings.TRAIL.minDist = 7
-			else
-				settings.TRAIL.target = nil
-				state._washTargetName = nil
-				settings.TRAIL.minDist = 16
-			end
-		end
-		if atSite() then
-			-- On site: no distance marker. Guidance is the trail /
-			-- objective to remaining dirt; nothing points back at
-			-- the entry.
-			V6.jobMarker.Visible = false
-			return
-		end
-		-- Hub (or location unknown): SHOP marker only (supports the
-		-- first-buy flow). No BOARD marker -- TAKE A JOB is UI.
-		if type(state.shopPos) == "table" then
-			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
-				state.shopPos.z, "SHOP", COL.cyan, 9)
-		else
-			V6.jobMarker.Visible = false
-		end
-	end
-
-	-- Sprint: only touch WalkSpeed while Shift is held (or to undo
-	-- our own change), so server speeds are never fought.
-	local sprintManaged = false
-	function V6.updateSprint()
-		local hum = humanoid()
-		if not hum then return end
-		if V6.sprintHeld then
-			if hum.WalkSpeed ~= 26 then
-				pcall(function() hum.WalkSpeed = 26 end)
-			end
-			sprintManaged = true
-		elseif sprintManaged then
-			if hum.WalkSpeed ~= 16 then
-				pcall(function() hum.WalkSpeed = 16 end)
-			end
-			sprintManaged = false
-		end
-	end
-end
-
-----------------------------------------------------------------------
--- Spray input state
-----------------------------------------------------------------------
-
-local mouseHeld, touchHeld = false, false
-local spraying = false
-local lastAim = nil
-local sendAccumulator = 0
-local sprayTime = 0
-
-local function tryEquipWand()
-	local equipped = wandEquipped()
-	if equipped then return true end
-	local tool = wandInBackpack()
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if tool and hum then
-		pcall(function() hum:EquipTool(tool) end)
-		return wandEquipped()
-	end
-	-- No wand anywhere: server may run wand-less; spraying still works
-	-- (FX falls back to the root part) rather than dead-ending the game.
-	return tool == nil
-end
-
-local function stopSpraying()
-	-- (hook assigned below; showPanel/co-op call it before this
-	-- local exists in source order)
-	if spraying then
-		spraying = false
-		settings.R3.spraying = false
-		settings.R3.loopStop("verb")
-		settings.R3.play("verb", "stop")
-		-- Exactly one release message with the last aim point.
-		if lastAim then fire("SprayAim", lastAim, false) end
-	end
-	hideRig(localRig)
-end
-state._stopSpraying = function()
-	mouseHeld, touchHeld = false, false
-	if spraying then stopSpraying() end
-end
-
-local function updateSprayHeld()
-	if state.truck and state.truck.driving then
-		mouseHeld, touchHeld = false, false
-		if spraying then stopSpraying() end
-		return
-	end
-	local want = mouseHeld or touchHeld
-	if want and not spraying then
-		if openPanel or state._workerEOpen
-			or (state._coopUI and state._coopUI.open) then return end
-		if not tryEquipWand() then
-			showToast("Equip your pressure wand first.")
-			mouseHeld, touchHeld = false, false
-			return
-		end
-		spraying = true
-		settings.R3.spraying = true
-		settings.R3.play("verb", "start")
-		settings.R3.loopStart("verb", "loop")
-		tutorialSprayed = true
-		sendAccumulator = SEND_INTERVAL -- send immediately on press
-	elseif not want and spraying then
-		stopSpraying()
-	end
-end
-
-connect(UserInputService, "InputBegan", function(input, gameProcessed)
-	-- CREW-PW-UI9: Escape is core-processed (Roblox menu), so the
-	-- gameProcessed gate below could swallow it and panels never
-	-- closed on Escape. Close first, then honour the gate.
-	if input.UserInputType == Enum.UserInputType.Keyboard
-		and input.KeyCode == Enum.KeyCode.Escape then
-		-- UI13: Escape while typing in crew search only leaves
-		-- the search box (panel stays, focus released cleanly);
-		-- a second Escape closes the modal as before.
-		local okF, focused = pcall(function()
-			return state._weSearch and state._weSearch:IsFocused()
-		end)
-		if okF and focused then
-			pcall(function() state._weSearch:ReleaseFocus() end)
-			return
-		end
-		closePanels()
-		return
-	end
-	if gameProcessed then return end
-	-- UI13: digits/letters typed into crew search are text, not
-	-- nozzle hotkeys (1-4 below) or drive keys.
-	do
-		local okF, focused = pcall(function()
-			return state._weSearch and state._weSearch:IsFocused()
-		end)
-		if okF and focused then return end
-	end
-	local t = input.UserInputType
-	if t == Enum.UserInputType.MouseButton1 then
-		mouseHeld = true
-		updateSprayHeld()
-	elseif t == Enum.UserInputType.Keyboard then
-		local k = input.KeyCode
-		V6.keys[k] = true -- round 4 drive keys (WASD/arrows/Space)
-		if k == Enum.KeyCode.LeftShift or k == Enum.KeyCode.RightShift then
-			V6.sprintHeld = true
-		end
-		if k == Enum.KeyCode.Escape then
-			closePanels() -- CREW-B: also closes WORKERS/dialogue (was main panels only)
-		elseif openPanel or state._workerEOpen
-			or (state._coopUI and state._coopUI.open) then
-			-- CREW-B: 1-4 behind an open panel changed nozzles unseen
-		elseif k == Enum.KeyCode.One or k == Enum.KeyCode.Two
-			or k == Enum.KeyCode.Three or k == Enum.KeyCode.Four then
-			local idx = ({ [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2,
-				[Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4 })[k]
-			local def = NOZZLES[idx]
-			if def and nozzleOwned(def) then
-				fire("SetNozzle", def.id)
-				state.nozzle = def.id
-				refreshHUD()
-			elseif def then
-				showToast(def.name .. " nozzle is locked -- buy it in the SHOP.")
-			end
-		end
-	end
-end)
-
-connect(UserInputService, "InputEnded", function(input)
-	local t = input.UserInputType
-	if t == Enum.UserInputType.MouseButton1 then
-		mouseHeld = false
-		updateSprayHeld()
-	elseif t == Enum.UserInputType.Touch then
-		if touchHeld then
-			touchHeld = false
-			updateSprayHeld()
-		end
-	elseif t == Enum.UserInputType.Keyboard then
-		local k = input.KeyCode
-		V6.keys[k] = false
-		if k == Enum.KeyCode.LeftShift or k == Enum.KeyCode.RightShift then
-			V6.sprintHeld = false
-		end
-	end
-end)
-
--- WAVE2 mobile hold-drag: dragging the aim finger while SPRAY is held
--- keeps the verb on (touch end of the AIM finger must not cancel spray;
--- only SPRAY-button release / focus loss / death stops it).
-connect(UserInputService, "TouchMoved", function(input)
-	if touchHeld and input.UserInputType == Enum.UserInputType.Touch then
-		settings.R3.touchAim = input.Position
-	end
-end)
-connect(UserInputService, "WindowFocusReleased", function()
-	mouseHeld, touchHeld = false, false
-	V6.sprintHeld = false
-	V6.keys, V6.driveTouch = {}, {} -- round 4: never drive on stuck keys
-	updateSprayHeld()
-end)
-
--- Touch SPRAY button: hold semantics via InputBegan/InputEnded on the
--- button itself, with MouseButton1Down as a fallback press signal.
-connect(sprayBtn, "InputBegan", function(input)
-	local t = input.UserInputType
-	if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
-		touchHeld = true
-		sprayBtn.BackgroundColor3 = Color3.fromRGB(40, 180, 255)
-		updateSprayHeld()
-	end
-end)
-connect(sprayBtn, "InputEnded", function(input)
-	local t = input.UserInputType
-	if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
-		touchHeld = false
-		sprayBtn.BackgroundColor3 = Color3.fromRGB(15, 120, 190)
-		updateSprayHeld()
-	end
-end)
-connect(sprayBtn, "MouseButton1Down", function()
-	if not touchHeld then
-		touchHeld = true
-		updateSprayHeld()
-	end
-end)
-
-
-----------------------------------------------------------------------
--- Round 4 drive input: WASD/arrows + Space brake (PC), pedals/steer
--- buttons (touch). Streams DriveInput ~7/sec while driving (plus on
--- change); the server validates, caps speed, and owns movement.
--- Entering the cab closes panels and kills any held spray.
-----------------------------------------------------------------------
-do
-	local function keyDown(...)
-		for _, k in ipairs({ ... }) do
-			if V6.keys[k] then return true end
-		end
-		return false
-	end
-	function V6.driving()
-		return false -- parked decoration only (Jan 1 2027)
-	end
-	function V6.inTruck()
-		return false -- no rideable seat exists
-	end
-	function V6.updateDrive(dt)
-		if V6.driveRoot then V6.driveRoot.Visible = false end
-		if true then return end -- HARD-DISABLED: no drive HUD, pedals, or DriveInput ever
-		local driving = V6.driving()
-		local inTruck = V6.inTruck()
-		if V6.driveRoot then V6.driveRoot.Visible = inTruck end
-		for _, b in ipairs({ V6.driveLeftBtn, V6.driveRightBtn, V6.driveGasBtn, V6.driveBrakeBtn }) do
-			if b then b.Visible = driving end
-		end
-		if driving and not V6.wasDriving then
-			closePanels()
-			mouseHeld, touchHeld = false, false
-			V6.driveTouch, V6.driveTouchCount = {}, {} -- no stuck pedals
-			V6.driveAcc = 1 -- send immediately
-			V6.lastDriveKey = nil
-			settings.R3.loopStart("vehicle", "engine") -- silent until ID set
-		end
-		if not driving and V6.wasDriving then
-			settings.R3.loopStop("vehicle")
-			V6.driveTouch, V6.driveTouchCount = {}, {}
-		end
-		V6.wasDriving = driving
-		if not inTruck then
-			V6.driveExitRequested = false
-			return
-		end
-		local eng = settings.R3.loops.vehicle
-		if eng then
-			pcall(function()
-				eng.PlaybackSpeed = 0.8
-					+ math.min(1, (state.truck.speed or 0) / 36) * 0.7
-			end)
-		end
-		-- round 5 verb detail: exhaust puffs while rolling (client
-		-- local, capped, rate follows speed; silent engine hook
-		-- still waits on Bobby's sound decision)
-		V6.exhaustAcc = (V6.exhaustAcc or 0) + dt
-		local spd = (state.truck and state.truck.speed) or 0
-		if spd > 4 and V6.exhaustAcc > 0.22 and (V6.exhaustLive or 0) < 14 then
-			V6.exhaustAcc = 0
-			V6.exhaustLive = (V6.exhaustLive or 0) + 1
-			local puff = Instance.new("Part")
-			puff.Name = "ExhaustPuff"
-			puff.Shape = Enum.PartType.Ball
-			local sz = 0.9 + math.random() * 0.7
-			puff.Size = Vector3.new(sz, sz * 0.8, sz)
-			puff.Color = Color3.fromRGB(168, 172, 178)
-			puff.Material = Enum.Material.SmoothPlastic
-			puff.Transparency = 0.55
-			puff.Anchored = true
-			puff.CanCollide = false
-			puff.CanQuery = false
-			puff.CanTouch = false
-			puff.CastShadow = false
-			puff.CFrame = CFrame.new(state.truck.x + (math.random() - 0.5) * 2,
-				1.1, state.truck.z + (math.random() - 0.5) * 2)
-			puff.Parent = game:GetService("Workspace")
-			task.delay(0.9, function()
-				V6.exhaustLive = math.max(0, (V6.exhaustLive or 1) - 1)
-				puff:Destroy()
-			end)
-		end
-		if V6.driveSpeed then
-			local mph = math.floor(((state.truck and state.truck.speed) or 0)
-				* 0.7 + 0.5)
-			local txt = mph .. " mph"
-			if V6.driveSpeed.Text ~= txt then V6.driveSpeed.Text = txt end
-		end
-		if V6.driveExitRequested then
-			V6.driveExitRequested = false
-			fire("DriveInput", 0, 0, "exit", false)
-			return
-		end
-		if not driving then return end -- passenger: speedometer + EXIT only
-		local throttle, steer, brake = 0, 0, false
-		if not openPanel then
-			if keyDown(Enum.KeyCode.W, Enum.KeyCode.Up) or V6.driveTouch.gas then
-				throttle += 1
-			end
-			if keyDown(Enum.KeyCode.S, Enum.KeyCode.Down)
-				or V6.driveTouch.brakeRev then
-				throttle -= 1
-			end
-			if keyDown(Enum.KeyCode.D, Enum.KeyCode.Right)
-				or V6.driveTouch.right then
-				steer += 1
-			end
-			if keyDown(Enum.KeyCode.A, Enum.KeyCode.Left)
-				or V6.driveTouch.left then
-				steer -= 1
-			end
-			brake = keyDown(Enum.KeyCode.Space)
-		end
-		V6.driveAcc = (V6.driveAcc or 0) + (dt or 0.016)
-		local key = throttle .. "," .. steer .. "," .. tostring(brake)
-		if key ~= V6.lastDriveKey or V6.driveAcc >= 0.15 then
-			V6.lastDriveKey = key
-			V6.driveAcc = 0
-			fire("DriveInput", throttle, steer, "", brake)
-		end
-	end
-end
-
--- round 3: UI click hook on every button (present + future)
-do
-	local function hookButton(obj)
-		if obj:IsA("GuiButton") then
-			connect(obj, "MouseButton1Click", function()
-				local now = os.clock()
-				if now - settings.R3.lastClick > 0.05 then
-					settings.R3.lastClick = now
-					settings.R3.play("ui", "click")
-				end
-			end)
-		end
-	end
-	for _, d in ipairs(gui:GetDescendants()) do hookButton(d) end
-	connect(gui, "DescendantAdded", hookButton)
-	settings.R3.loopStart("ambient", "hub")
-end
-
-connect(player, "CharacterAdded", function(char)
-	pcall(function()
-		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
-	end)
-	V6.keys, V6.driveTouch = {}, {}
-	-- WAVE2 adversarial: death mid-spray/celebrate must not leave the
-	-- verb stuck on or the streak running across respawn.
-	mouseHeld, touchHeld = false, false
-	if settings.R3 then settings.R3.spraying, settings.R3.streakStart, settings.R3.streakMark = false, nil, 0 end
-	pcall(updateSprayHeld)
-	mouseHeld, touchHeld = false, false
-	V6.sprintHeld = false
-	stopSpraying()
-	task.delay(0.6, function()
-		-- QoL: wand in hand on spawn, no hunting through the hotbar.
-		if player.Character == char and not wandEquipped() then
-			local tool = wandInBackpack()
-			local hum = char:FindFirstChildOfClass("Humanoid")
-			if tool and hum then
-				local n = string.lower(tool.Name)
-				if string.find(n, "wand") or string.find(n, "spray") or string.find(n, "wash") then
-					pcall(function() hum:EquipTool(tool) end)
-				end
-			end
-		end
-		refreshHUD()
-	end)
-end)
-
-----------------------------------------------------------------------
--- GENERATED HERO GUN as the actual held tool (Bobby: "use generated
--- stuff, start spray gun"). Client-local clone of
--- Hero_PressureWasherGun (any _vN, highest wins) from
--- ReplicatedStorage/MuseModels -- ServerStorage is invisible to the
--- client, so the model must also live in ReplicatedStorage; a
--- Workspace/MuseGenerated preview clone is accepted as a last
--- resort. The clone is welded part-by-part to the server tool's
--- Handle, so equip/unequip, hub/job travel, driving (server
--- unequips) and respawn all follow the real tool with no extra
--- state machine. The part-built gun is hidden locally while the
--- hero is attached; absent/failed hero = part-built gun completely
--- unchanged (fallback). Other players still see the part-built
--- server gun; only the local player's held/viewmodel gun, stream
--- origin (hero nozzle tip) and hose inlet (hero rear connector)
--- change. Spray feel preserved: same input, same stream rig, same
--- shoulder recoil below; hero adds aim-to-mouse/camera, trigger
--- squeeze + nozzle twist when segmented, recoil kick and walk bob.
-----------------------------------------------------------------------
-do
-	local G = {
-		source = nil, sourceName = nil, sourceVer = -1, failedSource = nil,
-		tool = nil, handle = nil, clone = nil, parts = {}, hidden = {},
-		active = false, aimCF = CFrame.new(), tipLocal = nil,
-		inletLocal = nil, cap = nil, capLocal = nil, capKey = nil,
-		yaw = 0, pitch = 0, roll = 0, recoilAmt = 0, triggerAmt = 0,
-		spin = 0, bobPhase = 0, scanAcc = 99, rescanAcc = 0,
-		firstPerson = false, liftY = 0,
-	}
-	state._heroGun = G -- QA/debug introspection (source, segments, tip)
-	local TIP_COLORS = { -- mirrors server NOZZLE_TIP_COLORS
-		fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
-		turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
-	}
-	local BASES = { "Hero_PressureWasherGun", "Hero_PWGun",
-		"MuseGenTest_PressureWasherGun" }
-
-	local function versionOf(childName, base)
-		if childName == base then return 0 end
-		if string.sub(childName, 1, #base + 2) == base .. "_v" then
-			local digits = string.sub(childName, #base + 3)
-			if string.match(digits, "^%d+$") then return tonumber(digits) end
-		end
-		return nil
-	end
-
-	-- Highest _vN across RS/MuseModels (every duplicate folder),
-	-- RS direct children, then Workspace/MuseGenerated preview.
-	local function findSource()
-		local best, bestVer, bestRank = nil, -1, -1
-		local function consider(child, rank)
-			if not (child:IsA("Model") or child:IsA("BasePart")) then return end
-			for bi, base in ipairs(BASES) do
-				local ver = versionOf(child.Name, base)
-				if ver then
-					local r = rank * 10 - bi
-					if ver > bestVer or (ver == bestVer and r > bestRank) then
-						best, bestVer, bestRank = child, ver, r
-					end
-					return
-				end
-			end
-		end
-		for _, folder in ipairs(ReplicatedStorage:GetChildren()) do
-			if folder.Name == "MuseModels" or folder.Name == "MuseIconModels" then
-				for _, child in ipairs(folder:GetChildren()) do consider(child, 3) end
-			else
-				consider(folder, 2)
-			end
-		end
-		local preview = workspace:FindFirstChild("MuseGenerated")
-		if preview then
-			for _, child in ipairs(preview:GetChildren()) do consider(child, 1) end
-		end
-		return best, bestVer
-	end
-
-	-- Segment of a part: MuseAnimPart attribute or name, walking up
-	-- through group Models (segmented generation returns a Model per
-	-- group holding a generically-named MeshPart; the plugin tags
-	-- both, but a hand-copied model may only carry group names).
-	local function segmentOf(part, root)
-		local node = part
-		while node do
-			local tag = nil
-			pcall(function() tag = node:GetAttribute("MuseAnimPart") end)
-			local name = string.lower(tostring(tag or node.Name))
-			for _, seg in ipairs({ "nozzle", "trigger", "lance", "body",
-				"grip", "hose", "connector" }) do
-				if string.find(name, seg, 1, true) then return seg end
-			end
-			if node == root then break end
-			node = node.Parent
-		end
-		return nil
-	end
-
-	local function teardown()
-		for _, h in ipairs(G.hidden) do
-			pcall(function()
-				if h.part.Parent then
-					h.part.Transparency = h.transp
-					h.part.CastShadow = h.shadow
-				end
-			end)
-		end
-		G.hidden = {}
-		if G.clone then pcall(function() G.clone:Destroy() end) end
-		for _, att in ipairs(G.attachments or {}) do
-			pcall(function() att:Destroy() end)
-		end
-		G.attachments = {}
-		G.clone, G.parts, G.cap, G.capLocal, G.capKey = nil, {}, nil, nil, nil
-		G.tipLocal, G.inletLocal, G.active = nil, nil, false
-	end
-
-	-- Hide every non-hero part of the tool (part-built gun + handle);
-	-- rescanned periodically in case the server adds parts in place.
-	local function hidePartBuilt()
-		if not G.tool or not G.clone then return end
-		local heroSet = {}
-		for _, rec in ipairs(G.parts) do heroSet[rec.part] = true end
-		if G.cap then heroSet[G.cap] = true end
-		local already = {}
-		for _, h in ipairs(G.hidden) do already[h.part] = true end
-		for _, d in ipairs(G.tool:GetDescendants()) do
-			if d:IsA("BasePart") and not heroSet[d] and not already[d] then
-				table.insert(G.hidden, { part = d,
-					transp = d.Transparency, shadow = d.CastShadow })
-				d.Transparency = 1
-				pcall(function() d.CastShadow = false end)
-			end
-		end
-	end
-
-	-- Build the hero clone onto the current tool. Returns true on
-	-- success; any failure leaves the part-built gun untouched.
-	local function build(source, tool, handle)
-		teardown()
-		local ok, err = pcall(function()
-			local clone = source:Clone()
-			clone.Name = "HeroGun"
-			pcall(function() clone:SetAttribute("MuseHeroGun", true) end)
-			local parts = {}
-			if clone:IsA("BasePart") then table.insert(parts, clone) end
-			for _, d in ipairs(clone:GetDescendants()) do
-				if d:IsA("BasePart") then
-					table.insert(parts, d)
-				elseif d:IsA("Script") or d:IsA("LocalScript") then
-					d:Destroy()
-				end
-			end
-			if #parts == 0 then error("hero gun has no parts") end
-
-			-- Segment centres + stored-space corners.
-			local segSum, segCount, corners = {}, {}, {}
-			local tipAttPos = nil
-			for _, p in ipairs(parts) do
-				local seg = segmentOf(p, clone)
-				if seg then
-					segSum[seg] = (segSum[seg] or Vector3.zero) + p.CFrame.Position
-					segCount[seg] = (segCount[seg] or 0) + 1
-				end
-				local s = p.Size / 2
-				for _, sx in ipairs({ -1, 1 }) do
-					for _, sy in ipairs({ -1, 1 }) do
-						for _, sz in ipairs({ -1, 1 }) do
-							table.insert(corners, p.CFrame:PointToWorldSpace(
-								Vector3.new(sx * s.X, sy * s.Y, sz * s.Z)))
-						end
-					end
-				end
-			end
-			for _, d in ipairs(clone:GetDescendants()) do
-				if d:IsA("Attachment") and (d.Name == "NozzleTip"
-					or d.Name == "Tip" or d.Name == "Muzzle") then
-					tipAttPos = d.WorldPosition
-					break
-				end
-			end
-			local function segCenter(seg)
-				if segSum[seg] then return segSum[seg] / segCount[seg] end
-				return nil
-			end
-			local bodyC, nozzleC = segCenter("body"), segCenter("nozzle")
-			local lanceC, triggerC = segCenter("lance"), segCenter("trigger")
-			local gripC = segCenter("grip")
-			local hoseC = segCenter("hose") or segCenter("connector")
-
-			-- Forward: nozzle/lance/tip relative to body, else the
-			-- longest stored bbox axis (single-mesh fallback).
-			local forward = nil
-			local function dirTo(a, b)
-				if a and b and (a - b).Magnitude > 0.05 then
-					return (a - b).Unit
-				end
-				return nil
-			end
-			forward = dirTo(tipAttPos, bodyC) or dirTo(nozzleC, bodyC)
-				or dirTo(lanceC, bodyC) or dirTo(nozzleC, triggerC)
-				or dirTo(tipAttPos, triggerC)
-			if not forward then
-				local lo = Vector3.new(math.huge, math.huge, math.huge)
-				local hi = -lo
-				for _, c in ipairs(corners) do
-					lo = Vector3.new(math.min(lo.X, c.X),
-						math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
-					hi = Vector3.new(math.max(hi.X, c.X),
-						math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
-				end
-				local size = hi - lo
-				if size.X >= size.Y and size.X >= size.Z then
-					forward = Vector3.new(1, 0, 0)
-				elseif size.Z >= size.Y then
-					forward = Vector3.new(0, 0, -1)
-				else
-					forward = Vector3.new(0, 0, -1)
-				end
-			end
-			-- Up: trigger hangs below the body; else world up.
-			local up = nil
-			if triggerC and bodyC then
-				local down = triggerC - bodyC
-				down = down - forward * down:Dot(forward)
-				if down.Magnitude > 0.05 then up = -down.Unit end
-			end
-			if not up then
-				local hint = Vector3.new(0, 1, 0)
-				hint = hint - forward * hint:Dot(forward)
-				if hint.Magnitude < 0.05 then hint = Vector3.new(0, 0, 1)
-					- forward * forward.Z end
-				up = hint.Unit
-			end
-			local right = up:Cross(-forward).Unit
-			up = (-forward):Cross(right).Unit
-
-			-- Extents along the gun axes.
-			local function projRange(axis)
-				local lo, hi = math.huge, -math.huge
-				for _, c in ipairs(corners) do
-					local v = c:Dot(axis)
-					lo, hi = math.min(lo, v), math.max(hi, v)
-				end
-				return lo, hi
-			end
-			local fLo, fHi = projRange(forward)
-			local uLo, uHi = projRange(up)
-			local rLo, rHi = projRange(right)
-			local len, height, width = fHi - fLo, uHi - uLo, rHi - rLo
-			if len < 0.05 then error("hero gun degenerate") end
-			-- Scale to held-gun size (part-built tip sits ~5.3 studs
-			-- ahead of the hand; hero chunkier/shorter reads better
-			-- in first person and pokes through walls less).
-			local scale = math.min(4.8 / len, 2.1 / math.max(height, 0.05),
-				2.4 / math.max(width, 0.05))
-			scale = clamp(scale, 0.05, 20)
-
-			-- Grip anchor: grip segment, else just behind the
-			-- trigger low on the body, else rear-quarter bottom.
-			loc
+-- pct < 95 = not checked off); otherwise aim at the rem

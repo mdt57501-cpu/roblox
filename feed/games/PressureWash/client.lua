@@ -836,7 +836,27 @@ local function button(parent, text, size, pos, bg, fontSize)
 			on and COL.green or CREAM, 0.05)
 		b.TextXAlignment = Enum.TextXAlignment.Left
 		pad(12, 48, 0, 0)
-	else
+	end
+	-- CREW3 hover/press: white inner ring on hover, ink shade on
+	-- press. Feedback only (transparent at rest), so each button's
+	-- own art/silhouette stays the design; no gloss template.
+	do
+		local ringF = make("Frame", { Name = "HoverRing", Active = false,
+			Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 8 }, b)
+		make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, ringF)
+		local rs = make("UIStroke", { Color = COL.foam, Thickness = 3, Transparency = 1 }, ringF)
+		local shade = make("Frame", { Name = "PressShade", Active = false,
+			Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8),
+			BackgroundColor3 = Color3.fromRGB(10, 16, 40), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ZIndex = 9 }, b)
+		make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, shade)
+		connect(b, "MouseEnter", function() rs.Transparency = 0.15 end)
+		connect(b, "MouseLeave", function() rs.Transparency = 1; shade.BackgroundTransparency = 1 end)
+		connect(b, "MouseButton1Down", function() shade.BackgroundTransparency = 0.72 end)
+		connect(b, "MouseButton1Up", function() shade.BackgroundTransparency = 1 end)
+	end
+	if D.art == "hash" then
 		-- deterministic one-off for repeatable rows: shape, tint,
 		-- gradient direction, radius and border all derive from this
 		-- button's own text/colour/position/size, so neighbours differ
@@ -895,7 +915,32 @@ local function panelFrame(parent, size, pos)
 	corner(f, 20) -- UI16 rounder chunky panels
 	stroke(f, COL.stroke, 4)
 	local grad = make("UIGradient", { Rotation = 90 }, f)
-	grad.Color = ColorSequence.new(Color3.fromRGB(30, 112, 152), COL.panel)
+	grad.Color = ColorSequence.new(Color3.fromRGB(28, 146, 196), Color3.fromRGB(14, 62, 112)) -- CREW3 vibrant wash
+	-- CREW3 layered plate: inset lighter deck + bottom shade +
+	-- corner bolts, tinted/placed from this panel's own size so
+	-- coins/objective/tank/hotbar/rows/panels each read built, not
+	-- flat. Created before any content, so content stays on top.
+	do
+		local pw = size.X.Offset > 0 and size.X.Offset or 200
+		local ph = size.Y.Offset > 0 and size.Y.Offset or 100
+		local plate = make("Frame", { Name = "PanelPlate", Active = false,
+			Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12),
+			BackgroundColor3 = Color3.fromRGB(120, 210, 250), BackgroundTransparency = 0.86,
+			BorderSizePixel = 0, ZIndex = 0 }, f)
+		corner(plate, 16)
+		local shade = make("Frame", { Name = "PanelShade", Active = false,
+			Position = UDim2.new(0, 10, 1, -16), Size = UDim2.new(1, -20, 0, 9),
+			BackgroundColor3 = Color3.fromRGB(6, 20, 44), BackgroundTransparency = 0.55,
+			BorderSizePixel = 0, ZIndex = 0 }, f)
+		corner(shade, 5)
+		for i, bx in ipairs({ 11, pw - 19 }) do
+			local bolt = make("Frame", { Name = "PanelBolt" .. i, Active = false,
+				Position = UDim2.fromOffset(bx, ph > 70 and 11 or 8),
+				Size = UDim2.fromOffset(8, 8), BackgroundColor3 = COL.gold,
+				BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 0 }, f)
+			corner(bolt, 4)
+		end
+	end
 	return f
 end
 
@@ -910,13 +955,25 @@ local function bar(parent, size, pos, fillColor)
 		ClipsDescendants = true,
 	}, parent)
 	corner(back, 8)
-	stroke(back, COL.stroke, 1)
+	stroke(back, COL.foam, 2) -- CREW3 crisp white rim on every bar
 	local fill = make("Frame", {
 		BackgroundColor3 = fillColor,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(0, 1),
 	}, back)
 	corner(fill, 8)
+	-- CREW3: gradient + top shine inside the fill itself (scales
+	-- with the fill, so XP/tank/job bars read glossy at any %)
+	local fg = make("UIGradient", { Rotation = 90 }, fill)
+	fg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(math.min(1, fillColor.R * 1.45 + 0.14), math.min(1, fillColor.G * 1.45 + 0.14), math.min(1, fillColor.B * 1.45 + 0.14))),
+		ColorSequenceKeypoint.new(0.55, fillColor),
+		ColorSequenceKeypoint.new(1, Color3.new(fillColor.R * 0.62, fillColor.G * 0.62, fillColor.B * 0.72)) })
+	local shine = make("Frame", { Name = "BarShine", Active = false,
+		Position = UDim2.new(0, 3, 0, 2), Size = UDim2.new(1, -6, 0.34, 0),
+		BackgroundColor3 = COL.foam, BackgroundTransparency = 0.55,
+		BorderSizePixel = 0, ZIndex = 2 }, fill)
+	corner(shine, 6)
 	return back, fill
 end
 
@@ -952,8 +1009,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui16-visible")
-state._versionLabel = label(root, "PW client 2027-01-02-ui16-visible", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui17-crew3-polish")
+state._versionLabel = label(root, "PW client 2027-01-02-ui17-crew3-polish", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1050,6 +1107,35 @@ coinsLabel.Font = Enum.Font.FredokaOne -- UI16
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(140, 22), UDim2.fromOffset(12, 38), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(88, 22), UDim2.fromOffset(152, 38), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 62), COL.cyan)
+-- CREW3 coins/level layering: dark coin pill + level pill behind
+-- the words (Z0, under labels), gold ring round the coin stack,
+-- star badge by the XP text; type hierarchy up a notch.
+do
+	local function pill(x, y, w, h, col, transp)
+		local f = make("Frame", { Name = "CoinsPill", Active = false,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = col, BackgroundTransparency = transp,
+			BorderSizePixel = 0, ZIndex = 0 }, topLeft)
+		corner(f, math.floor(h / 2)); return f
+	end
+	pill(44, 3, 200, 31, Color3.fromRGB(8, 30, 58), 0.35)
+	pill(8, 39, 128, 20, Color3.fromRGB(20, 90, 150), 0.3)
+	local ringF = make("Frame", { Name = "CoinRing", Active = false,
+		Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(40, 34),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 7 }, topLeft)
+	corner(ringF, 17)
+	make("UIStroke", { Color = COL.gold, Thickness = 2.5, Transparency = 0.2 }, ringF)
+	for i = 0, 1 do
+		local st = make("Frame", { Name = "XpStar" .. i, Active = false,
+			Position = UDim2.fromOffset(138 + i * 2, 42), Size = UDim2.fromOffset(11, 11),
+			BackgroundColor3 = i == 0 and COL.gold or Color3.fromRGB(255, 230, 150),
+			BorderSizePixel = 0, Rotation = i * 45, ZIndex = 3 }, topLeft)
+		corner(st, 3)
+	end
+	coinsLabel.TextSize = 28
+	levelLabel.Font = Enum.Font.FredokaOne; levelLabel.TextSize = 17
+	xpText.Font = Enum.Font.GothamBold; xpText.TextSize = 14
+end
 -- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
 -- unowned upgrade + coin progress. Own look: angled water chevrons.
 do
@@ -1083,7 +1169,7 @@ end
 -- and tutorial card never show, job card only on a job/site, and
 -- the minimap starts hidden behind its MAP toggle.
 local objective = label(panelFrame(root, UDim2.fromOffset(420, 96), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Connecting...\nwaiting for the shop prices",
-	UDim2.fromOffset(396, 64), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
+	UDim2.fromOffset(344, 60), UDim2.fromOffset(64, 2), 17, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
 objective.Parent.BackgroundColor3 = Color3.fromRGB(14, 74, 110)
@@ -1109,11 +1195,38 @@ do -- gold subline: tutorial STEP / next-goal / dirt distance
 		end
 		if sub.Text ~= line then sub.Text = line end
 		-- tutorial Next/X ride the card's bottom-right (see tutPanel)
-		sub.Size = UDim2.fromOffset(tut and 296 or 396, 24)
-		sub.Position = UDim2.fromOffset(12, 68)
+		sub.Size = UDim2.fromOffset(tut and 244 or 344, 24)
+		sub.Position = UDim2.fromOffset(64, 68)
 		sub.TextXAlignment = tut and Enum.TextXAlignment.Left
 			or Enum.TextXAlignment.Center
 	end
+end
+
+-- CREW3 objective dressing: target badge (rings + gold centre +
+-- flag) left of the words, gold divider over the subline. One
+-- card, layered -- no extra spawn cards.
+do
+	local card = objective.Parent
+	local badge = make("Frame", { Name = "ObjectiveBadge", Active = false,
+		Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(46, 46),
+		BackgroundColor3 = Color3.fromRGB(255, 170, 40), BorderSizePixel = 0, ZIndex = 7 }, card)
+	corner(badge, 23)
+	make("UIStroke", { Color = COL.foam, Thickness = 3, Transparency = 0.1 }, badge)
+	local inner = make("Frame", { Name = "ObjectiveBadgeInner", Active = false,
+		Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = Color3.fromRGB(230, 70, 60), BorderSizePixel = 0, ZIndex = 8 }, badge)
+	corner(inner, 14)
+	local dot = make("Frame", { Name = "ObjectiveBadgeDot", Active = false,
+		Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 9 }, inner)
+	corner(dot, 4)
+	local tag = label(card, "GOAL", UDim2.fromOffset(46, 16), UDim2.fromOffset(10, 62), 12, COL.gold, Enum.TextXAlignment.Center)
+	tag.Font = Enum.Font.FredokaOne; tag.ZIndex = 8
+	local div = make("Frame", { Name = "ObjectiveDivider", Active = false,
+		Position = UDim2.fromOffset(64, 65), Size = UDim2.fromOffset(344, 3),
+		BackgroundColor3 = COL.gold, BackgroundTransparency = 0.35,
+		BorderSizePixel = 0, ZIndex = 6 }, card)
+	corner(div, 2)
 end
 
 -- Top-right: TAKE A JOB / SHOP / settings ---------------------------
@@ -1124,11 +1237,11 @@ end
 -- + MAP/TALK/TRAIL. No label does two different things.
 -- TAKE A JOB is ALWAYS visible (never gated on job state): the
 -- objective tells a fresh spawn to open it, so it must be on screen.
-local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(196, 62), UDim2.new(1, -420, 0, 64), Color3.fromRGB(14, 150, 92), 18) -- UI16
+local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(196, 62), UDim2.new(1, -420, 0, 64), Color3.fromRGB(14, 168, 96), 20) -- CREW3
 jobsBtn.Name = "JobsBtn"
 jobsBtn.Visible = true
 jobsBtn.ZIndex = 10
-local shopBtn = button(root, "SHOP", UDim2.fromOffset(128, 62), UDim2.new(1, -214, 0, 64), Color3.fromRGB(232, 132, 24), 20) -- UI16 orange shop
+local shopBtn = button(root, "SHOP", UDim2.fromOffset(128, 62), UDim2.new(1, -214, 0, 64), Color3.fromRGB(244, 140, 26), 22) -- CREW3 orange shop
 shopBtn.Name = "ShopBtn"
 shopBtn.ZIndex = 10
 local settingsBtn = button(root, "SET", UDim2.fromOffset(62, 62), UDim2.new(1, -76, 0, 64), Color3.fromRGB(74, 84, 196), 15) -- UI16 indigo gear
@@ -1354,7 +1467,9 @@ local tankPanel = panelFrame(root, UDim2.fromOffset(252, 84), UDim2.new(0, 14, 1
 tankPanel.Name = "TankPanel"
 local tankTitle = label(tankPanel, "WATER TANK", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 6), 16, COL.cyan)
 tankTitle.Font = Enum.Font.FredokaOne -- UI16
-local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 6), 15, COL.muted, Enum.TextXAlignment.Right)
+local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 6), 17, COL.foam, Enum.TextXAlignment.Right)
+tankText.Font = Enum.Font.FredokaOne -- CREW3
+tankTitle.TextSize = 18
 local tankBack, tankFill = bar(tankPanel, UDim2.fromOffset(228, 22), UDim2.fromOffset(12, 34), COL.water)
 local tankHint = label(tankPanel, "", UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 60), 13, COL.red, Enum.TextXAlignment.Center)
 -- CrewA UI: PSI-gauge ticks on the tank bar (PW-only look): quarter
@@ -1576,10 +1691,22 @@ leaveBtn.Visible = false
 -- default backpack slot) + nozzle slots + foam. 688 wide centred:
 -- portrait design width is 700, so margins are 6/side there and
 -- grow with screen width. Labels wrap, TextScaled off, full words.
+-- CREW-D visible pass (Bobby Jan 1: "UI hasn't changed", dark empty
+-- bottom-bar slots): every slot is now a filled, readable tile --
+-- big per-slot icon art, name, and a state line. Locked nozzles
+-- show their icon as a pale silhouette on a slate tint of their
+-- own hue + padlock badge + gold coin price (never a black box);
+-- FOAM is always present (locked silhouette + price until owned,
+-- it used to hide and leave an empty gap); the selected nozzle /
+-- equipped wand wears a thick gold ring + check disc; a tank
+-- strip runs along the bar's bottom edge mirroring the tank panel.
+-- Slots strip button()'s baked gradient (it multiplied the locked
+-- near-black bg even darker) and its tiny corner art; each slot's
+-- icon/layout/colours are its own, no shared gloss template.
 local nozzleBar = panelFrame(root, UDim2.fromOffset(688, 84), UDim2.new(0.5, -344, 1, -98))
 nozzleBar.Name = "Hotbar"
 state._wandBtn = button(nozzleBar, "Pressure\nWand", UDim2.fromOffset(124, 64),
-	UDim2.fromOffset(10, 10), Color3.fromRGB(25, 150, 80), 15)
+	UDim2.fromOffset(10, 5), Color3.fromRGB(25, 168, 88), 15)
 state._wandBtn.Name = "WandSlot"
 connect(state._wandBtn, "MouseButton1Click", function()
 	if state._toggleWand then state._toggleWand() end
@@ -1587,12 +1714,226 @@ end)
 local nozzleButtons = {}
 for i, def in ipairs(NOZZLES) do
 	local b = button(nozzleBar, def.key .. "  " .. def.name .. "\n" .. def.blurb,
-		UDim2.fromOffset(112, 64), UDim2.fromOffset(142 + (i - 1) * 120, 10),
+		UDim2.fromOffset(112, 64), UDim2.fromOffset(142 + (i - 1) * 120, 5),
 		COL.panelLight, 13)
+	b.Name = "NozzleSlot_" .. def.id
 	nozzleButtons[def.id] = b
 end
-local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(56, 64), UDim2.fromOffset(622, 10), COL.panelLight, 12)
-foamBtn.Visible = false
+local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(56, 64), UDim2.fromOffset(622, 5), COL.panelLight, 12)
+foamBtn.Name = "FoamSlot"
+-- Slot dressing. Records live on state (200-local cap); refreshHUD
+-- repaints bg/stroke/icon colours/labels from these records.
+do
+	local INK = Color3.fromRGB(18, 30, 52)
+	local slots = {}
+	state._hotbarSlots = slots
+	local function clean(b)
+		-- exact flat colour from here on; button text stays set by
+		-- refresh for audits but invisible -- child labels show
+		for _, c in ipairs(b:GetChildren()) do
+			if c:IsA("UIGradient") or c:IsA("UIPadding")
+				or string.sub(c.Name, 1, 13) == "BtnHighlight_" then
+				c:Destroy()
+			end
+		end
+		b.TextTransparency = 1
+		b.TextStrokeTransparency = 1
+		return b:FindFirstChildWhichIsA("UIStroke")
+	end
+	local function fr(parent, x, y, w, h, color, rot, rad, transp)
+		local f = make("Frame", { Name = "SlotArt",
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = 5 }, parent)
+		make("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
+	end
+	local function ring(parent, x, y, d, color, thick)
+		local f = fr(parent, x, y, d, d, color, 0, 0.5, 1)
+		make("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0 }, f)
+		f.ZIndex = 5
+		return f
+	end
+	-- register an icon piece with its owned / locked-silhouette colour
+	local function art(slot, f, owned, locked)
+		f.BackgroundColor3 = owned
+		table.insert(slot.art, { f = f, owned = owned, locked = locked or owned })
+		return f
+	end
+	local function artRing(slot, f, owned, locked)
+		local st = f:FindFirstChildWhichIsA("UIStroke")
+		table.insert(slot.art, { f = f, stroke = st, owned = owned, locked = locked or owned })
+		return f
+	end
+	local function txt(parent, text, x, y, w, h, size, color, font, align)
+		local l = label(parent, text, UDim2.fromOffset(w, h),
+			UDim2.fromOffset(x, y), size, color, align or Enum.TextXAlignment.Center)
+		l.Font = font or Enum.Font.FredokaOne
+		l.ZIndex = 6
+		l.TextStrokeColor3 = INK
+		l.TextStrokeTransparency = 0.45
+		return l
+	end
+	local function keyBadge(parent, key)
+		local bd = fr(parent, 5, 5, 22, 22, INK, 0, 0.32, 0.05)
+		bd.ZIndex = 6
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, bd)
+		txt(parent, key, 5, 5, 22, 22, 14, COL.gold, Enum.Font.GothamBlack).ZIndex = 7
+	end
+	-- padlock disc (locked) / gold check disc (selected), top-right
+	local function lockBadge(parent, x)
+		local g = make("Frame", { Name = "LockBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, INK, 0, 0.5, 0.08)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, disc)
+		local sh = ring(g, 6, 3, 10, Color3.fromRGB(220, 228, 240), 2.5)
+		sh.ZIndex = 8
+		local body = fr(g, 5, 9, 12, 10, COL.gold, 0, 0.28)
+		body.ZIndex = 8
+		local hole = fr(g, 9.5, 12, 3, 5, INK, 0, 0.5)
+		hole.ZIndex = 9
+		return g
+	end
+	local function checkBadge(parent, x)
+		local g = make("Frame", { Name = "CheckBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, COL.gold, 0, 0.5)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = INK, Thickness = 2, Transparency = 0.15 }, disc)
+		local a = fr(g, 4, 11, 7, 3.5, INK, 42, 0.5)
+		a.ZIndex = 8
+		local b2 = fr(g, 9, 7, 11, 3.5, INK, -46, 0.5)
+		b2.ZIndex = 8
+		return g
+	end
+	local function newSlot(b, nameText, nameX, nameW)
+		local slot = { btn = b, art = {}, stroke = clean(b), basePos = b.Position }
+		-- CREW3 inner deck + bottom lip in the slot's own button:
+		-- filled tile depth, never a dark empty box. Z4 = under
+		-- icon art (5) and labels (6), over the slot colour.
+		local deck = fr(b, 4, 4, b.Size.X.Offset - 8, 52, COL.foam, 0, 0.22, 0.84)
+		deck.Name = "SlotDeck"; deck.ZIndex = 4
+		local lip = fr(b, 8, 57, b.Size.X.Offset - 16, 5, Color3.fromRGB(8, 22, 48), 0, 0.5, 0.45)
+		lip.Name = "SlotLip"; lip.ZIndex = 4
+		slot.name = txt(b, nameText, nameX, 33, nameW, 18, 17, COL.foam)
+		slot.sub = txt(b, "", nameX, 50, nameW, 13, 13, COL.muted, Enum.Font.GothamBold)
+		return slot
+	end
+
+	-- Wand: diagonal lance + spray dots, words right of the icon
+	do
+		local b = state._wandBtn
+		local slot = newSlot(b, "", 0, 124)
+		slot.name.Visible = false
+		slot.sub.Position = UDim2.fromOffset(50, 47)
+		slot.sub.Size = UDim2.fromOffset(70, 13)
+		txt(b, "Pressure", 50, 5, 70, 17, 15, COL.foam, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		txt(b, "Wand", 50, 21, 70, 17, 15, COL.foam, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		local SIL = Color3.fromRGB(165, 190, 210)
+		art(slot, fr(b, 6, 26, 40, 7, COL.foam, -48, 0.5), Color3.fromRGB(240, 248, 255), SIL)
+		art(slot, fr(b, 4, 38, 18, 9, COL.foam, -48, 0.45), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
+		art(slot, fr(b, 34, 7, 11, 11, COL.foam, 45, 0.3), COL.gold, Color3.fromRGB(190, 175, 140))
+		for i, p in ipairs({ { 44, 3 }, { 46, 11 }, { 44, 19 } }) do
+			art(slot, fr(b, p[1], p[2], 4, 4, COL.foam), COL.cyan, SIL)
+		end
+		slot.check = checkBadge(b, 98)
+		slots.wand = slot
+	end
+
+	-- Nozzles: one icon language each (fan wedge / jet beam /
+	-- turbo swirl / surface deck), key badge left, lock/check right
+	local HUES = {
+		fan = { bg = Color3.fromRGB(22, 146, 224), sel = Color3.fromRGB(30, 186, 255),
+			lockBg = Color3.fromRGB(74, 128, 178), rim = COL.cyan },
+		jet = { bg = Color3.fromRGB(66, 96, 240), sel = Color3.fromRGB(92, 128, 255),
+			lockBg = Color3.fromRGB(88, 102, 168), rim = Color3.fromRGB(150, 230, 255) },
+		turbo = { bg = Color3.fromRGB(238, 116, 22), sel = Color3.fromRGB(255, 146, 34),
+			lockBg = Color3.fromRGB(168, 116, 82), rim = Color3.fromRGB(255, 170, 0) },
+		surface = { bg = Color3.fromRGB(14, 172, 156), sel = Color3.fromRGB(22, 204, 184),
+			lockBg = Color3.fromRGB(76, 138, 138), rim = COL.teal },
+	}
+	for _, def in ipairs(NOZZLES) do
+		local b = nozzleButtons[def.id]
+		local hue = HUES[def.id]
+		local slot = newSlot(b, def.name, 4, 104)
+		slot.sub.Text = def.blurb -- pre-refresh default; refresh repaints
+		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, hue.rim
+		keyBadge(b, def.key)
+		local SIL = Color3.fromRGB(168, 192, 214)
+		if def.id == "fan" then
+			art(slot, fr(b, 31, 12, 9, 9, COL.foam), COL.gold, Color3.fromRGB(190, 175, 140))
+			for i = -2, 2 do
+				art(slot, fr(b, 40, 14 + i * 2, 38, 4, COL.foam, i * 15, 0.5),
+					i == 0 and COL.foam or COL.cyan, SIL)
+			end
+			for _, p in ipairs({ { 80, 2 }, { 84, 9 }, { 85, 16 }, { 84, 23 } }) do
+				art(slot, fr(b, p[1], p[2], 5, 5, COL.foam), COL.water, SIL)
+			end
+		elseif def.id == "jet" then
+			art(slot, fr(b, 28, 13, 34, 7, COL.foam, 0, 0.5), Color3.fromRGB(190, 238, 255), SIL)
+			art(slot, fr(b, 60, 10, 13, 13, COL.foam, 45, 0.3), COL.foam, SIL)
+			art(slot, fr(b, 76, 14, 16, 4, COL.foam, 38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
+			art(slot, fr(b, 76, 14, 16, 4, COL.foam, -38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
+			art(slot, fr(b, 81, 13, 6, 6, COL.foam), COL.foam, SIL)
+		elseif def.id == "turbo" then
+			artRing(slot, ring(b, 42, 2, 28, COL.foam, 4), Color3.fromRGB(255, 196, 90), SIL)
+			for i = 0, 2 do
+				art(slot, fr(b, 46, 13, 20, 6, COL.foam, i * 60, 0.5), COL.foam, SIL)
+			end
+			art(slot, fr(b, 52, 12, 8, 8, COL.foam), Color3.fromRGB(255, 150, 40), Color3.fromRGB(190, 165, 140))
+		else -- surface
+			art(slot, fr(b, 34, 4, 26, 5, COL.foam, -24, 0.5), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
+			art(slot, fr(b, 28, 12, 56, 9, COL.foam, 0, 0.45), Color3.fromRGB(255, 244, 214), SIL)
+			for i = 0, 5 do
+				art(slot, fr(b, 33 + i * 9, 21, 4, 6, COL.foam, 0, 0.5), COL.teal, SIL)
+			end
+			art(slot, fr(b, 26, 15, 9, 9, COL.foam), INK, Color3.fromRGB(70, 92, 112))
+			art(slot, fr(b, 77, 15, 9, 9, COL.foam), INK, Color3.fromRGB(70, 92, 112))
+		end
+		slot.lock = lockBadge(b, 86)
+		slot.check = checkBadge(b, 86)
+		slots[def.id] = slot
+	end
+
+	-- Foam: bubble cluster; always visible so the bar never has a
+	-- hole -- locked shows silhouette + price until the cannon is owned
+	do
+		local slot = newSlot(foamBtn, "FOAM", 2, 52)
+		slot.sub.Text = "OFF"
+		local SIL = Color3.fromRGB(168, 192, 214)
+		artRing(slot, ring(foamBtn, 5, 3, 19, COL.foam, 3), COL.foam, SIL)
+		artRing(slot, ring(foamBtn, 27, 9, 14, COL.foam, 3), Color3.fromRGB(200, 240, 255), SIL)
+		artRing(slot, ring(foamBtn, 14, 16, 11, COL.foam, 2.5), COL.foam, SIL)
+		art(slot, fr(foamBtn, 11, 8, 5, 5, COL.foam), COL.foam, SIL)
+		art(slot, fr(foamBtn, 40, 4, 5, 5, COL.foam), COL.water, SIL)
+		slot.lock = lockBadge(foamBtn, 32)
+		slot.check = checkBadge(foamBtn, 32)
+		slots.foam = slot
+	end
+
+	-- Tank strip along the bar's bottom edge: the tank, integrated
+	-- into the hotbar (mirrors the tank panel; refreshHUD fills it)
+	local stripBack = make("Frame", { Name = "HotbarTankStrip",
+		Position = UDim2.fromOffset(10, 72), Size = UDim2.fromOffset(668, 7),
+		BackgroundColor3 = INK, BackgroundTransparency = 0.25,
+		BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 3 }, nozzleBar)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, stripBack)
+	local stripFill = make("Frame", { Name = "HotbarTankFill",
+		Size = UDim2.fromScale(0, 1), BackgroundColor3 = COL.water,
+		BorderSizePixel = 0, ZIndex = 4 }, stripBack)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, stripFill)
+	for i = 1, 3 do
+		local tick = make("Frame", { Name = "HotbarTankTick" .. i,
+			Position = UDim2.new(i / 4, -1, 0, 0), Size = UDim2.fromOffset(2, 7),
+			BackgroundColor3 = INK, BackgroundTransparency = 0.45,
+			BorderSizePixel = 0, ZIndex = 5 }, stripBack)
+		tick.ZIndex = 5
+	end
+	slots.tankFill = stripFill
+end
 
 -- Touch SPRAY button (bottom-right, big thumb target) ----------------
 local sprayBtn = button(root, "SPRAY\n(hold)", UDim2.fromOffset(132, 132), UDim2.new(1, -156, 1, -170),
@@ -1988,8 +2329,27 @@ local function makePanel(title, width, height)
 			Size = UDim2.fromOffset(width - 8, 46), Position = UDim2.fromOffset(4, 4),
 			BackgroundColor3 = bandCol, BorderSizePixel = 0, ZIndex = 10 }, p)
 		corner(band, 16)
+		-- CREW3 header dressing: gradient band, icon disc with the
+		-- panel's own glyph, gold underline stripe.
+		local bg2 = make("UIGradient", { Rotation = 90 }, band)
+		bg2.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(math.min(1, bandCol.R * 1.4 + 0.12), math.min(1, bandCol.G * 1.4 + 0.12), math.min(1, bandCol.B * 1.4 + 0.12))),
+			ColorSequenceKeypoint.new(1, Color3.new(bandCol.R * 0.66, bandCol.G * 0.66, bandCol.B * 0.74)) })
+		local glyph = title == "SHOP" and "$" or title == "TAKE A JOB" and "✓"
+			or title == "SETTINGS" and "⚙" or "★"
+		local disc = make("Frame", { Name = "PanelHeaderDisc", Active = false,
+			Position = UDim2.fromOffset(10, 5), Size = UDim2.fromOffset(36, 36),
+			BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 11 }, band)
+		corner(disc, 18)
+		local gl = label(disc, glyph, UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0), 22, bandCol, Enum.TextXAlignment.Center)
+		gl.Font = Enum.Font.FredokaOne; gl.ZIndex = 12
+		local stripe = make("Frame", { Name = "PanelHeaderStripe", Active = false,
+			Position = UDim2.fromOffset(14, 41), Size = UDim2.fromOffset(width - 36, 4),
+			BackgroundColor3 = COL.gold, BackgroundTransparency = 0.15,
+			BorderSizePixel = 0, ZIndex = 11 }, band)
+		corner(stripe, 2)
 	end
-	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 26, COL.text)
+	local t = label(p, title, UDim2.fromOffset(width - 118, 40), UDim2.fromOffset(64, 6), 28, COL.text)
 	t.Font = Enum.Font.FredokaOne -- UI16
 	t.ZIndex = 11
 	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
@@ -2001,7 +2361,8 @@ local function makePanel(title, width, height)
 		Position = UDim2.fromOffset(12, 92),
 		CanvasSize = UDim2.fromOffset(0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 6,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = COL.gold,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, p)
 	list.ZIndex = 11
@@ -2242,6 +2603,7 @@ local function bindRemotes(folder)
 		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
 		local hadJob = state.job ~= nil
+		local prevJobId = state.job and state.job.id or nil -- crew4 next-job pick
 		local prevLocation = state.location
 
 		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
@@ -2346,6 +2708,21 @@ local function bindRemotes(folder)
 		end
 		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
 			settings.R3.play("success", "complete")
+			-- crew4 finish payoff: pay banner + one-tap NEXT JOB
+			-- (was confetti + a toast, then hunt TAKE A JOB again).
+			local gained = (state.coins or 0) - (prevCoins or 0)
+			completeBanner.Text = "JOB DONE!  +" .. fmt(gained) .. " coins"
+			completeBanner.TextTransparency = 0
+			completeBanner.Visible = true
+			settings._finishBannerUntil = os.clock() + 3.2
+			settings._bannerToken = (settings._bannerToken or 0) + 1
+			local bToken = settings._bannerToken
+			task.delay(3.2, function()
+				if bToken ~= settings._bannerToken then return end
+				completeBanner.Visible = false
+				completeBanner.Text = "JOB 100% CLEAN!"
+			end)
+			if settings._showNextJob then settings._showNextJob(prevJobId) end
 			settings.R3.confetti(popupHolder, function(holder, col, i)
 				local piece = make("Frame", {
 					BackgroundColor3 = col, BorderSizePixel = 0,
@@ -2811,6 +3188,10 @@ local bannerJobKey = nil
 settings._bannerToken = 0 -- UI14 (on settings: 200-local cap)
 local function maybeCompletionBanner()
 	local job = state.job
+	if not job and settings._finishBannerUntil
+		and os.clock() < settings._finishBannerUntil then
+		return -- crew4: finish-pay banner owns the slot briefly
+	end
 	if not job then
 		-- UI14: banner floated over the hub / next site until its
 		-- delay ran out; job gone = banner gone.
@@ -2822,6 +3203,7 @@ local function maybeCompletionBanner()
 	local pct = tonumber(job.pct) or 0
 	local key = tostring(job.id) .. ":" .. tostring(job.dirtTotal)
 	if pct >= 100 and bannerJobKey ~= key then
+		completeBanner.Text = "JOB 100% CLEAN!" -- crew4: finish banner reuses this label
 		bannerJobKey = key
 		settings._bannerToken = settings._bannerToken + 1
 		local token = settings._bannerToken
@@ -3361,10 +3743,10 @@ function refreshHUD()
 		if tostring(job.id) ~= tostring(milestoneJobId) then
 			milestoneJobId, milestonePrevPct = job.id, pct
 		elseif milestonePrevPct ~= nil then
-			for _, mark in ipairs({ 25, 50, 75, 90 }) do
+			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
 				if milestonePrevPct < mark and pct >= mark then
 					settings.R3.play("success", "milestone")
-					settings.gainPopup("+" .. mark .. "% CLEAN  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
+					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "") .. "  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
 					if mark >= 90 then -- WAVE2 milestone celebration tuning
 						settings.R3.confetti(popupHolder, function(holder, col, i)
 							local piece = make("Frame", {
@@ -3391,7 +3773,7 @@ function refreshHUD()
 		if R3.spraying and R3.lastPct ~= nil and pct > R3.lastPct then
 			if not R3.streakStart then R3.streakStart, R3.streakMark = os.clock(), 0 end
 			local held = os.clock() - R3.streakStart
-			for _, mark in ipairs({ 15, 30, 45, 60 }) do
+			for _, mark in ipairs({ 8, 15, 30, 45, 60 }) do -- crew4: streak feedback at 8s
 				if held >= mark and R3.streakMark < mark then
 					R3.streakMark = mark
 					settings.gainPopup("CLEAN STREAK +" .. mark .. "s", COL.green)
@@ -3533,16 +3915,55 @@ function refreshHUD()
 		local riseFloor = state._portrait and minTop or (ty + 92) -- UI16
 		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
-		-- Wand slot state (equipped green / backpack grey / absent dim)
+		-- Wand slot state (CREW-D: equipped = green + gold ring +
+		-- check; backpack = wash-blue "tap to equip"; absent =
+		-- readable slate silhouette, never a dark empty box)
+		local wandSlot = state._hotbarSlots and state._hotbarSlots.wand
 		if equipped then
-			state._wandBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(24, 182, 96)
+			if wandSlot then state._wandBtn.Position = UDim2.new(wandSlot.basePos.X.Scale, wandSlot.basePos.X.Offset, wandSlot.basePos.Y.Scale, wandSlot.basePos.Y.Offset - 4) end -- CREW3 equipped lift
 			state._wandBtn.Text = "Pressure\nWand ✓"
+			if wandSlot then
+				wandSlot.sub.Text = "IN HAND ✓"
+				wandSlot.sub.TextColor3 = Color3.fromRGB(190, 255, 210)
+				wandSlot.check.Visible = true
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = COL.gold
+					wandSlot.stroke.Thickness = 5
+					wandSlot.stroke.Transparency = 0
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
+			end
 		elseif wandInBackpack() then
-			state._wandBtn.BackgroundColor3 = COL.panelLight
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(30, 132, 198)
+			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
 			state._wandBtn.Text = "Pressure\nWand (tap)"
+			if wandSlot then
+				wandSlot.sub.Text = "TAP: EQUIP"
+				wandSlot.sub.TextColor3 = COL.gold
+				wandSlot.check.Visible = false
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = COL.foam
+					wandSlot.stroke.Thickness = 3
+					wandSlot.stroke.Transparency = 0.15
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
+			end
 		else
-			state._wandBtn.BackgroundColor3 = COL.grey
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(96, 136, 168)
+			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
 			state._wandBtn.Text = "Pressure\nWand"
+			if wandSlot then
+				wandSlot.sub.Text = "NOT IN HAND"
+				wandSlot.sub.TextColor3 = Color3.fromRGB(205, 224, 240)
+				wandSlot.check.Visible = false
+				if wandSlot.stroke then
+					wandSlot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					wandSlot.stroke.Thickness = 3
+					wandSlot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.locked end
+			end
 		end
 	end
 	-- Shop button reads greyed on site (still opens to browse;
@@ -3637,34 +4058,145 @@ function refreshHUD()
 		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
 	end
 
-	-- Nozzle bar
+	-- Nozzle bar (CREW-D: selected = bright hue + thick gold ring
+	-- + check disc; owned = own hue, blurb line; locked = slate
+	-- tint of its hue, pale silhouette icon, padlock badge, gold
+	-- coin price -- green when affordable. No dark empty slots.)
 	for _, def in ipairs(NOZZLES) do
 		local b = nozzleButtons[def.id]
+		local slot = state._hotbarSlots and state._hotbarSlots[def.id]
 		local owned = nozzleOwned(def)
-		local selected = state.nozzle == def.id
-		if selected then
-			b.BackgroundColor3 = Color3.fromRGB(15, 120, 190)
-			b.TextColor3 = COL.text
-			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
-		elseif owned then
-			-- UI16 each nozzle its own colour (fan sky/jet blue/
-			-- turbo orange/surface teal), selected = bright blue
-			b.BackgroundColor3 = def.id == "fan" and Color3.fromRGB(38, 132, 190)
-				or def.id == "jet" and Color3.fromRGB(52, 84, 210)
-				or def.id == "turbo" and Color3.fromRGB(214, 110, 28)
-				or Color3.fromRGB(18, 150, 138)
-			b.TextColor3 = COL.text
-			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
-		else
-			b.BackgroundColor3 = Color3.fromRGB(35, 45, 58)
-			b.TextColor3 = COL.grey
+		local selected = owned and state.nozzle == def.id
+		b.TextColor3 = COL.text
+		if slot then b.Position = UDim2.new(slot.basePos.X.Scale, slot.basePos.X.Offset, slot.basePos.Y.Scale, slot.basePos.Y.Offset + (selected and -4 or 0)) end -- CREW3 selected lift
+		if not owned then
+			local price = priceOf("nozzle_" .. def.id)
+			b.BackgroundColor3 = slot and slot.lockBg or Color3.fromRGB(58, 82, 112)
 			b.Text = def.key .. "  " .. def.name .. "\nLOCKED"
+				.. (price and (" " .. fmt(price) .. " coins") or "")
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.sub.Text = price and (fmt(price) .. " coins") or "LOCKED"
+				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
+					and Color3.fromRGB(140, 255, 170) or COL.gold
+				slot.lock.Visible = true
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.locked
+					if a.stroke then a.stroke.Color = a.locked end
+				end
+			end
+		else
+			b.BackgroundColor3 = slot and (selected and slot.sel or slot.bg)
+				or Color3.fromRGB(28, 130, 196)
+			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
+			if slot then
+				slot.name.TextColor3 = selected and COL.gold or COL.foam
+				slot.sub.Text = def.blurb
+				slot.sub.TextColor3 = selected and Color3.fromRGB(255, 236, 170)
+					or Color3.fromRGB(220, 240, 255)
+				slot.lock.Visible = false
+				slot.check.Visible = selected
+				if slot.stroke then
+					slot.stroke.Color = selected and COL.gold or slot.rim
+					slot.stroke.Thickness = selected and 5 or 3
+					slot.stroke.Transparency = selected and 0 or 0.15
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.owned
+					if a.stroke then a.stroke.Color = a.owned end
+				end
+			end
 		end
 	end
-	foamBtn.Visible = state.owned and state.owned.foam == true
-	foamBtn.Text = state.foamOn and "FOAM\nON" or "FOAM\nOFF"
-	foamBtn.BackgroundColor3 = state.foamOn and Color3.fromRGB(200, 220, 240) or COL.panelLight
-	foamBtn.TextColor3 = state.foamOn and COL.dark or COL.text
+	-- Foam slot: always on the bar. Locked = silhouette + price;
+	-- owned OFF = wash-blue bubbles; ON = pale foam + gold ring.
+	do
+		local slot = state._hotbarSlots and state._hotbarSlots.foam
+		local foamOwned = state.owned and state.owned.foam == true
+		foamBtn.Visible = true
+		if not foamOwned then
+			local price = priceOf("foam")
+			foamBtn.Text = "FOAM\nLOCKED" .. (price and (" " .. fmt(price)) or "")
+			foamBtn.BackgroundColor3 = Color3.fromRGB(104, 118, 190)
+			if slot then foamBtn.Position = slot.basePos end
+			foamBtn.TextColor3 = COL.text
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.sub.Text = price and fmt(price) or "SHOP"
+				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
+					and Color3.fromRGB(140, 255, 170) or COL.gold
+				slot.lock.Visible = true
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = Color3.fromRGB(150, 175, 200)
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.2
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.locked
+					if a.stroke then a.stroke.Color = a.locked end
+				end
+			end
+		elseif state.foamOn then
+			foamBtn.Text = "FOAM\nON"
+			foamBtn.BackgroundColor3 = Color3.fromRGB(224, 244, 255)
+			if slot then foamBtn.Position = UDim2.new(slot.basePos.X.Scale, slot.basePos.X.Offset, slot.basePos.Y.Scale, slot.basePos.Y.Offset - 4) end -- CREW3 foam-on lift
+			foamBtn.TextColor3 = COL.dark
+			if slot then
+				slot.name.TextColor3 = Color3.fromRGB(16, 70, 110)
+				slot.sub.Text = "ON ✓"
+				slot.sub.TextColor3 = Color3.fromRGB(16, 110, 70)
+				slot.lock.Visible = false
+				slot.check.Visible = true
+				if slot.stroke then
+					slot.stroke.Color = COL.gold
+					slot.stroke.Thickness = 5
+					slot.stroke.Transparency = 0
+				end
+				for _, a in ipairs(slot.art) do
+					-- bubbles go deep-water blue on the pale foam bg
+					local c = Color3.fromRGB(28, 130, 196)
+					a.f.BackgroundColor3 = c
+					if a.stroke then a.stroke.Color = c end
+				end
+			end
+		else
+			foamBtn.Text = "FOAM\nOFF"
+			foamBtn.BackgroundColor3 = Color3.fromRGB(58, 138, 198)
+			if slot then foamBtn.Position = slot.basePos end
+			foamBtn.TextColor3 = COL.text
+			if slot then
+				slot.name.TextColor3 = COL.foam
+				slot.sub.Text = "OFF"
+				slot.sub.TextColor3 = Color3.fromRGB(205, 232, 250)
+				slot.lock.Visible = false
+				slot.check.Visible = false
+				if slot.stroke then
+					slot.stroke.Color = COL.foam
+					slot.stroke.Thickness = 3
+					slot.stroke.Transparency = 0.15
+				end
+				for _, a in ipairs(slot.art) do
+					a.f.BackgroundColor3 = a.owned
+					if a.stroke then a.stroke.Color = a.owned end
+				end
+			end
+		end
+	end
+	-- Hotbar tank strip mirrors the tank panel (same colours/rules)
+	if state._hotbarSlots and state._hotbarSlots.tankFill then
+		local fill = state._hotbarSlots.tankFill
+		fill.Size = UDim2.fromScale(tankFrac, 1)
+		fill.BackgroundColor3 = (tank <= 0 and tankMax > 0) and COL.red
+			or tankFrac < 0.2 and COL.amber
+			or state.foamOn and COL.foam or COL.water
+	end
 
 	maybeCompletionBanner()
 	if state._syncObjectiveSub then state._syncObjectiveSub() end -- UI16
@@ -4316,6 +4848,60 @@ connect(jobsBtn, "MouseButton1Click", function()
 	if not state.jobs or #state.jobs == 0 then settings._requestState() end
 	rebuildJobs() showPanel(jobsPanel)
 end)
+-- crew4 NEXT JOB pull: after a finish, one tap straight into the
+-- best available QUICK job (unlocked, not cooling/taken, prefer a
+-- different site than the one just finished, best coins/min).
+-- Shows for 15s at the hub; the full TAKE A JOB list is unchanged.
+do
+	local nextBtn = button(root, "NEXT JOB",
+		UDim2.fromOffset(340, 64), UDim2.new(0.5, -170, 0.36, 0),
+		Color3.fromRGB(20, 150, 85), 19)
+	nextBtn.Name = "NextJobBtn"
+	nextBtn.ZIndex = 30
+	nextBtn.Visible = false
+	local pickId, showToken = nil, 0
+	local function pickNext(prevJobId)
+		local best, bestScore = nil, -1
+		for _, j in ipairs(state.jobs or {}) do
+			local locked = j.locked == true
+				or ((tonumber(j.level) or 1) > (tonumber(state.level) or 1))
+			local cooling = (tonumber(j.cooldown) or 0) > 0
+			if tierOf(j) == "quick" and not locked and not cooling
+				and j.taken ~= true then
+				local mins = math.max(tonumber(j.estMinutes) or 6, 1)
+				local score = (tonumber(j.pay) or 0) / mins
+				if tostring(j.id) == tostring(prevJobId) then
+					score *= 0.55 -- variety: prefer a fresh site
+				end
+				if score > bestScore then best, bestScore = j, score end
+			end
+		end
+		return best
+	end
+	function settings._showNextJob(prevJobId)
+		local j = pickNext(prevJobId)
+		if not j then nextBtn.Visible = false return end
+		pickId = j.id
+		showToken += 1
+		local token = showToken
+		nextBtn.Text = "NEXT JOB: " .. tostring(j.name or "Quick job"):gsub(" %- .*$", "")
+			.. "  ·  " .. fmt(j.pay or 0) .. " coins"
+		nextBtn.Visible = true
+		task.delay(15, function()
+			if token == showToken then nextBtn.Visible = false end
+		end)
+	end
+	connect(nextBtn, "MouseButton1Click", function()
+		if not pickId or state.job then nextBtn.Visible = false return end
+		if os.clock() - (settings._takeAt or -9) < 2 then return end
+		settings._takeAt = os.clock()
+		nextBtn.Visible = false
+		showToast("Building your site...")
+		fire("TakeJob", pickId)
+		closePanels()
+		settings._takeSawSite = false
+	end)
+end
 connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
 connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
 connect(state._prestigeBtn, "MouseButton1Click", function()
@@ -4449,6 +5035,9 @@ connect(foamBtn, "MouseButton1Click", function()
 		or (state._coopUI and state._coopUI.open) then return end
 	if state.owned and state.owned.foam then
 		fire("ToggleFoam")
+	else
+		-- CREW-D: foam slot is always visible now; locked tap explains
+		showToast("Foam Cannon is locked -- buy it in the SHOP.")
 	end
 end)
 
@@ -4512,6 +5101,19 @@ local function makeStreamRig()
 	beam.Material = Enum.Material.SmoothPlastic
 	beam.Color = COL.water
 	beam.Transparency = 0.68 -- soft water core, particles carry it (was 0.55 solid cyan)
+	-- crew4: two more segments so the stream TAPERS -- tight at
+	-- the nozzle, flaring as it travels (a uniform cylinder read
+	-- as a plastic rod). Segments fade as they widen.
+	local beam2 = fxPart("StreamBeamMid")
+	beam2.Shape = Enum.PartType.Cylinder
+	beam2.Material = Enum.Material.SmoothPlastic
+	beam2.Color = COL.water
+	beam2.Transparency = 1
+	local beam3 = fxPart("StreamBeamFlare")
+	beam3.Shape = Enum.PartType.Cylinder
+	beam3.Material = Enum.Material.SmoothPlastic
+	beam3.Color = COL.water
+	beam3.Transparency = 1
 	local emitterPart = fxPart("StreamEmitter")
 	local emitter = makeEmitter(emitterPart, 190, 14)
 	local splashPart = fxPart("Splash")
@@ -4519,7 +5121,7 @@ local function makeStreamRig()
 	splash.Speed = NumberRange.new(4, 10)
 	splash.Lifetime = NumberRange.new(0.16, 0.36) -- was 0.25-0.55 (x0.65)
 	splash.Acceleration = Vector3.new(0, -28, 0)
-	splash.EmissionDirection = Enum.NormalId.Top
+	splash.EmissionDirection = Enum.NormalId.Front -- crew4: rebound off the surface (rig orients splashPart)
 	splash.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.22),
 		NumberSequenceKeypoint.new(1, 0.4),
@@ -4529,7 +5131,7 @@ local function makeStreamRig()
 	mist.Speed = NumberRange.new(1.2, 3.2)
 	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
 	mist.Acceleration = Vector3.new(0, 1.6, 0)
-	mist.EmissionDirection = Enum.NormalId.Top
+	mist.EmissionDirection = Enum.NormalId.Front -- crew4: rebound
 	mist.LightEmission = 0.05
 	mist.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.7),
@@ -4543,7 +5145,7 @@ local function makeStreamRig()
 	bubbles.Speed = NumberRange.new(1.5, 4.5)
 	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
 	bubbles.Acceleration = Vector3.new(0, -6, 0)
-	bubbles.EmissionDirection = Enum.NormalId.Top
+	bubbles.EmissionDirection = Enum.NormalId.Front -- crew4: rebound
 	bubbles.LightEmission = 0.08
 	bubbles.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.3),
@@ -4559,7 +5161,8 @@ local function makeStreamRig()
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 236, 250)),
 	})
 	return {
-		beam = beam, emitterPart = emitterPart, emitter = emitter,
+		beam = beam, beam2 = beam2, beam3 = beam3,
+		emitterPart = emitterPart, emitter = emitter,
 		splashPart = splashPart, splash = splash, mist = mist, bubbles = bubbles,
 		active = false, expires = 0, target = nil, owner = nil, nozzleId = "fan",
 	}
@@ -4572,7 +5175,8 @@ for _ = 1, 8 do
 end
 
 -- v9 wet sheen: pooled translucent discs laid on the washed surface
--- plane, fading over ~7s so clean stripes read wet, then dry.
+-- plane. crew4: ~3.2s linger (was ~7s of hard-edged discs reading
+-- as blobs), subtler and smaller -- a wet flash that dries.
 local WET = { pool = {}, next = 1 }
 for _ = 1, 56 do
 	local d = fxPart("WetSheen")
@@ -4587,21 +5191,21 @@ function WET.spawn(rec, du, dv, radius, foam)
 	if not settings.particles then return end
 	local slot = WET.pool[WET.next]
 	WET.next = WET.next % #WET.pool + 1
-	local pos = rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.07
-	local dia = math.max(radius * 2.15, 1.2)
+	local pos = rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.02 -- crew4: tight to surface
+	local dia = math.max(radius * 1.7, 1.0)
 	slot.part.Size = Vector3.new(0.07, dia, dia)
 	slot.part.CFrame = CFrame.lookAt(pos, pos + rec.normal) * CFrame.Angles(0, math.rad(90), 0)
 	slot.part.Color = foam and Color3.fromRGB(238, 246, 252) or Color3.fromRGB(96, 128, 150)
-	slot.part.Transparency = foam and 0.42 or 0.58
+	slot.part.Transparency = foam and 0.55 or 0.72
 	slot.born = os.clock()
 	slot.foam = foam
 end
 function WET.update(now)
 	for _, slot in ipairs(WET.pool) do
 		local age = now - slot.born
-		if age < 7 then
-			local base = slot.foam and 0.42 or 0.58
-			slot.part.Transparency = base + (1 - base) * (age / 7) ^ 1.6
+		if age < 3.2 then
+			local base = slot.foam and 0.55 or 0.72
+			slot.part.Transparency = base + (1 - base) * (age / 3.2) ^ 1.6
 		elseif slot.part.Transparency < 1 then
 			slot.part.Transparency = 1
 		end
@@ -4623,6 +5227,8 @@ state._updateHoseRing = function() end
 local function hideRig(rig)
 	rig.active = false
 	rig.beam.Transparency = 1
+	if rig.beam2 then rig.beam2.Transparency = 1 end
+	if rig.beam3 then rig.beam3.Transparency = 1 end
 	rig.emitter.Enabled = false
 end
 
@@ -4636,12 +5242,31 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	end
 	rig.active = true
 	-- Beam: cylinder axis is X, so lookAt then roll 90 degrees.
-	local mid = fromPos + delta * 0.5
+	-- crew4 taper: three overlapping segments, thin+solid at the
+	-- nozzle to wide+faint at impact; fan/surface flare most,
+	-- jet stays a tight lance. Overlap hides the joints.
 	local thick = def.thickness * (foam and 1.35 or 1)
-	rig.beam.Size = Vector3.new(dist, thick, thick)
-	rig.beam.CFrame = CFrame.lookAt(mid, toPos) * CFrame.Angles(0, math.rad(90), 0)
-	rig.beam.Color = foam and COL.foam or COL.water
-	rig.beam.Transparency = sputter and 0.88 or 0.68
+	local flare = (nozzleId == "jet" and 1.5)
+		or (nozzleId == "surface" and 3.4)
+		or (nozzleId == "turbo" and 2.4) or 2.8
+	local beamCol = foam and COL.foam or COL.water
+	local segs = {
+		{ part = rig.beam, t0 = 0, t1 = 0.45, w = 0.72, tr = sputter and 0.88 or 0.62 },
+		{ part = rig.beam2, t0 = 0.38, t1 = 0.78, w = 0.72 + (flare - 0.72) * 0.45, tr = sputter and 0.92 or 0.74 },
+		{ part = rig.beam3, t0 = 0.70, t1 = 1.0, w = flare, tr = sputter and 0.95 or 0.84 },
+	}
+	for _, sg in ipairs(segs) do
+		if sg.part then
+			local a = fromPos + delta * sg.t0
+			local b = fromPos + delta * sg.t1
+			local segLen = math.max((b - a).Magnitude, 0.05)
+			sg.part.Size = Vector3.new(segLen, thick * sg.w, thick * sg.w)
+			sg.part.CFrame = CFrame.lookAt(a + (b - a) * 0.5, b)
+				* CFrame.Angles(0, math.rad(90), 0)
+			sg.part.Color = beamCol
+			sg.part.Transparency = sg.tr
+		end
+	end
 
 	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
 	rig.emitter.Rate = sputter and 25 or def.rate
@@ -4660,11 +5285,20 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	})
 	rig.emitter.Enabled = settings.particles
 
-	rig.splashPart.Position = toPos
+	-- crew4: orient the splash rig so droplets/mist/foam rebound
+	-- back off the surface (toward the nozzle, lifted) instead of
+	-- spraying straight up off walls. On flat ground the rebound
+	-- is mostly up, as before.
+	rig.splashPart.CFrame = CFrame.lookAt(toPos,
+		fromPos + Vector3.new(0, dist * 0.45, 0))
 	if settings.particles and not sputter then
 		rig.splash.Color = rig.emitter.Color
-		pcall(function() rig.splash:Emit(foam and 6 or 7) end)
-		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or 2) end) end
+		-- impact feedback scales with nozzle character: jet kicks
+		-- droplets, fan/surface throw mist, foam clings.
+		local dropN = nozzleId == "jet" and 10 or 7
+		local mistN = (nozzleId == "fan" or nozzleId == "surface") and 3 or 2
+		pcall(function() rig.splash:Emit(foam and 6 or dropN) end)
+		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or mistN) end) end
 		if foam and rig.bubbles then pcall(function() rig.bubbles:Emit(9) end) end
 	end
 end
@@ -4905,11 +5539,15 @@ local DIRT = {
 	rust  = { hp = 46, r = 150, g = 74,  b = 32,  alpha = 0.85 },
 }
 -- alpha removed per tick at stream centre (proof-tuned, mask_proof.py)
+-- crew4: derived from node kill time (0.9*9*dmg*eff/hp per type),
+-- so visual clean lands the same tick the server counts it clean.
+-- Old fan oil/rust rates erased ~2x slower than nodes died, so
+-- already-counted dirt stayed dark and spraying felt spongy.
 local ERASE_RATE = {
-	fan     = { 0.45, 0.48, 0.05, 0.045 },
-	jet     = { 0.60, 0.55, 0.48, 0.42 },
-	turbo   = { 0.52, 0.50, 0.14, 0.12 },
-	surface = { 0.34, 0.42, 0.03, 0.025 },
+	fan     = { 0.54, 0.68, 0.10, 0.11 },
+	jet     = { 0.85, 0.52, 0.67, 0.40 },
+	turbo   = { 0.73, 0.64, 0.44, 0.32 },
+	surface = { 0.51, 0.38, 0.14, 0.10 },
 }
 local DIRT_ORDER = { "mud", "algae", "oil", "rust" }
 -- mirrors server NOZZLES dmg/eff so visual erase matches node death
@@ -4988,17 +5626,24 @@ local function dirtAt(def, seed, du, dv)
 	local blotch = fbm(du + w / 2, dv + h / 2, seed)
 	local detail = vnoise(du, dv, 0.42, seed + 103) * 0.6
 		+ vnoise(du, dv, 0.16, seed + 109) * 0.4
+	local mid = vnoise(du, dv, 1.1, seed + 131)
 	local edge = math.max(math.abs(du) / (w / 2 + 0.01), math.abs(dv) / (h / 2 + 0.01))
-	local cover = 0.62 * blotch + 0.38 * detail + 0.10
-		+ math.max(0, edge - 0.8) * 0.35
+	-- crew4: patchier cover (surface texture shows through the
+	-- thin spots, dark patches carry the read) and the old solid
+	-- edge-darkening -- which drew a rectangle outline around
+	-- every dirt surface, the "sheet" look -- is now broken up
+	-- by detail noise so grime gathers irregularly at borders.
+	local cover = 0.50 * blotch + 0.30 * detail + 0.20 * mid + 0.02
+		+ math.max(0, edge - 0.8) * 0.30 * (0.25 + detail)
 	local streak = 0
 	if def.facing ~= "up" then
-		-- drip columns: narrow in du, stronger toward the bottom
-		local col = vnoise(du, 0, 0.9, seed + 41)
-		streak = smoothstep(0.62, 0.9, col) * (0.35 + 0.65 * (0.5 - dv / h))
-		cover += streak * 0.28
+		-- drip columns: broad + fine, stronger toward the bottom
+		local col = vnoise(du, 0, 0.9, seed + 41) * 0.65
+			+ vnoise(du, 0, 0.34, seed + 43) * 0.35
+		streak = smoothstep(0.58, 0.88, col) * (0.35 + 0.65 * (0.5 - dv / h))
+		cover += streak * 0.30
 		-- grime gradient at wall base
-		cover += smoothstep(0.25, 0.5, -dv / h) * 0.22
+		cover += smoothstep(0.25, 0.5, -dv / h) * 0.24
 	end
 	-- regional type selection (types form patches, not confetti)
 	local region = fbm(du * 0.7 + 40, dv * 0.7, seed + 57)
@@ -5024,12 +5669,19 @@ local function dirtAt(def, seed, du, dv)
 	if streak > 0.45 and (def.rust or 0) > 0.12 then dtype = "rust"
 	elseif streak > 0.45 and (def.algae or 0) > 0.3 then dtype = "algae" end
 	local spec = DIRT[dtype]
-	local alpha = smoothstep(0.32, 0.60, cover) * spec.alpha
+	local alpha = smoothstep(0.30, 0.66, cover) * spec.alpha
+	-- crew4: feather the last ~0.14 studs at the rectangle border
+	-- so dirt dies into the surface instead of ending in a hard
+	-- sheet edge (on fence strips this insets grime from board
+	-- edges; geometry was already board-exact).
+	local border = math.min(w / 2 - math.abs(du), h / 2 - math.abs(dv))
+	alpha *= smoothstep(0, 0.14, border)
 	if alpha <= 0.004 then return 0, 0, 0, 0, 1 end
-	-- speckle + wet/dry variation so it never reads as flat fill
-	local speck = 0.78 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.5
-	local wet = 0.85 + vnoise(du, dv, 2.2, seed + 97) * 0.35
-	local shade = speck * wet * (0.8 + blotch * 0.45)
+	-- speckle + wet/dry variation so it never reads as flat fill;
+	-- streaks shade darker (wet drip) for gradient depth
+	local speck = 0.64 + hash2(math.floor(du * 14), math.floor(dv * 14), seed + 83) * 0.62
+	local wet = 0.82 + vnoise(du, dv, 2.2, seed + 97) * 0.38
+	local shade = speck * wet * (0.78 + blotch * 0.48) * (1 - streak * 0.22)
 	local ti = 1
 	for i, t in ipairs(DIRT_ORDER) do if t == dtype then ti = i end end
 	return math.clamp(spec.r * shade, 0, 255),
@@ -5178,7 +5830,7 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 		for _, d in ipairs(rec.discs or {}) do
 			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
 			if dist < radius + d.rad then
-				local fall = math.clamp(1.18 - (dist / radius) ^ 1.5, 0.12, 1)
+				local fall = math.clamp(1.22 - (dist / radius) ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
 				if foam then
 					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
 					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
@@ -5209,7 +5861,7 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 			local ddy = (py - cy) / math.max(ry, 0.001)
 			local dist = math.sqrt(ddx * ddx + ddy * ddy)
 			if dist < 1.12 then
-				local fall = math.clamp(1.18 - dist ^ 1.5, 0.12, 1)
+				local fall = math.clamp(1.22 - dist ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
 				local o = (py * W + px) * 4
 				local a = buffer.readu8(rec.buf, o + 3)
 				if foam then
@@ -6668,17 +7320,17 @@ local function findRecoilMotors()
 	local shoulder = (upper and upper:FindFirstChild("RightShoulder"))
 		or (torso and torso:FindFirstChild("Right Shoulder"))
 	if shoulder and shoulder:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = shoulder, strength = 1 })
+		table.insert(recoilMotors, { motor = shoulder, strength = 1, role = "shoulder" })
 	end
 	local rUpper = char:FindFirstChild("RightUpperArm")
 	local elbow = rUpper and rUpper:FindFirstChild("RightElbow")
 	if elbow and elbow:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = elbow, strength = 0.5 })
+		table.insert(recoilMotors, { motor = elbow, strength = 0.5, role = "elbow" })
 	end
 	local rHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 	local grip = rHand and (rHand:FindFirstChild("RightGrip") or rHand:FindFirstChild("Right Grip"))
 	if grip and grip:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = grip, strength = 0.7 })
+		table.insert(recoilMotors, { motor = grip, strength = 0.7, role = "grip" })
 	end
 end
 
@@ -6688,7 +7340,22 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 	if dt > 1 then dt = 0.016 end
 	local target = spraying and 1 or 0
 	recoil = lerp(recoil, target, clamp(dt * 14, 0, 1))
-	if recoil < 0.003 and not spraying then
+	-- crew4 aim pose: the part-built gun now tracks the camera
+	-- pitch (relaxed idle, full while spraying) instead of hanging
+	-- at the default tool angle. The hero gun aims itself via its
+	-- aimCF, so it only gets recoil here.
+	local equipped = wandEquipped()
+	local heroActive = state._heroGun and state._heroGun.active
+	local aimAmt = (equipped and not heroActive and not openPanel)
+		and (spraying and 1 or 0.55) or 0
+	state._gunAimAmt = lerp(state._gunAimAmt or 0, aimAmt, clamp(dt * 8, 0, 1))
+	local camPitch = 0
+	local cam = camera()
+	if cam then
+		camPitch = clamp(math.asin(clamp(cam.CFrame.LookVector.Y, -1, 1)), -0.65, 0.65)
+	end
+	state._gunAimPitch = lerp(state._gunAimPitch or 0, camPitch, clamp(dt * 10, 0, 1))
+	if recoil < 0.003 and not spraying and state._gunAimAmt < 0.01 then
 		if #recoilMotors > 0 then
 			for _, entry in ipairs(recoilMotors) do
 				pcall(function() entry.motor.Transform = CFrame.new() end)
@@ -6699,14 +7366,17 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 	end
 	if #recoilMotors == 0 then findRecoilMotors() end
 	local t = os.clock()
+	local aimShare = { shoulder = 0.55, elbow = 0.25, grip = 0.35 }
 	for _, entry in ipairs(recoilMotors) do
 		local s = entry.strength * recoil
 		local kick = math.rad(4.5) * s
 			+ math.sin(t * 47) * math.rad(0.7) * s
 		local sway = math.sin(t * 31) * math.rad(0.9) * s
+		local aim = -(state._gunAimPitch or 0)
+			* (aimShare[entry.role] or 0.3) * state._gunAimAmt
 		pcall(function()
 			entry.motor.Transform = CFrame.Angles(
-				-kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
+				aim - kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
 		end)
 	end
 end)
@@ -8245,7 +8915,20 @@ settings.TRAIL.start()
 			end
 			b.TextXAlignment = Enum.TextXAlignment.Left
 			mk("UIPadding", { PaddingLeft = UDim.new(0, 32) }, b)
-		else
+		end
+		-- CREW3 hover/press (same feedback language as main HUD)
+		do
+			local ringF = art(b, "hoverRing", 3, 3, w - 6, h - 6, WHITE, 1, 0, D.radius, zz + 2)
+			ringF.Active = false
+			local rs = mk("UIStroke", { Color = WHITE, Thickness = 3, Transparency = 1 }, ringF)
+			local shade = art(b, "pressShade", 4, 4, w - 8, h - 8, INK, 1, 0, D.radius, zz + 3)
+			shade.Active = false
+			if b.MouseEnter then b.MouseEnter:Connect(function() rs.Transparency = 0.15 end) end
+			if b.MouseLeave then b.MouseLeave:Connect(function() rs.Transparency = 1; shade.BackgroundTransparency = 1 end) end
+			if b.MouseButton1Down then b.MouseButton1Down:Connect(function() shade.BackgroundTransparency = 0.72 end) end
+			if b.MouseButton1Up then b.MouseButton1Up:Connect(function() shade.BackgroundTransparency = 1 end) end
+		end
+		if D.art == "hash" then
 			local seed = w * 3 + h * 7 + (pos and (math.abs(pos.X.Offset) + math.abs(pos.Y.Offset) * 5) or 0)
 			for i = 1, #key do seed += string.byte(key, i) * i end
 			art(b, "hash_dot", 6 + (seed % 3) * 5, 5, 8, 8, WHITE, 0.55, 0, 0.5, zz)
@@ -8356,31 +9039,42 @@ settings.TRAIL.start()
 	local railPos = CFG.railSide == "right" and UDim2.new(1, -68, 0, CFG.railY) or UDim2.fromOffset(10, CFG.railY)
 	local rail = mk("Frame", { Name = "WorkerE_Rail", Size = UDim2.fromOffset(58, 5 * 56), -- UI16 slim rail
 		Position = railPos, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 40 }, root)
+	-- CREW3 rail tray: one chunky dock behind the five buttons so
+	-- the rail reads as a designed dock, not floating icons.
+	do
+		local tray = mk("Frame", { Name = "RailTray", Size = UDim2.fromOffset(58, 280),
+			Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(14, 62, 104),
+			BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 40 }, rail)
+		corner(tray, 18); stroke(tray, GOLD, 2.5)
+		local tg = mk("UIGradient", { Rotation = 90 }, tray)
+		tg.Color = ColorSequence.new(Color3.fromRGB(30, 130, 180), Color3.fromRGB(16, 52, 96))
+	end
 	local railBtns = {}
 	local function railBtn(i, labelText, color, color2, bw, bh)
 		local b = btn(rail, "", UDim2.fromOffset(bw or 52, bh or 52),
 			UDim2.fromOffset((58 - (bw or 52)) / 2, (i - 1) * 56 + (52 - (bh or 52)) / 2), -- UI16
 			color, color2, 15, 41, labelText)
 		b.Name = "Rail_" .. labelText
-		txt(b, labelText, UDim2.fromOffset(bw or 52, 16), UDim2.fromOffset(0, (bh or 52) - 17),
-			11, WHITE, Enum.TextXAlignment.Center, 47)
+		local lab = txt(b, labelText, UDim2.fromOffset(bw or 52, 16), UDim2.fromOffset(0, (bh or 52) - 17),
+			12, WHITE, Enum.TextXAlignment.Center, 47)
+		lab.Font = Enum.Font.FredokaOne -- CREW3 rail type
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, CFG.tab1, Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 52, 52) -- WORKERS figures
-	railBtn(2, CFG.tab2, Color3.fromRGB(20, 150, 110), Color3.fromRGB(90, 230, 180), 52, 52) -- CAREER medal
-	railBtn(3, "MAP", Color3.fromRGB(120, 125, 145), Color3.fromRGB(170, 175, 190), 54, 50) -- UI16 grey = map hidden at spawn -- folded map
-	railBtn(4, "TALK", Color3.fromRGB(240, 96, 168), Color3.fromRGB(255, 170, 215), 52, 50) -- speech bubble
-	railBtn(5, "TRAIL", Color3.fromRGB(255, 170, 0), Color3.fromRGB(255, 215, 90), 52, 52) -- dotted trail
+	railBtn(1, CFG.tab1, Color3.fromRGB(146, 84, 255), Color3.fromRGB(200, 150, 255), 56, 54) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(16, 172, 122), Color3.fromRGB(100, 240, 190), 56, 54) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(92, 140, 190), Color3.fromRGB(150, 200, 240), 56, 52) -- UI16 grey = map hidden at spawn -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(246, 92, 176), Color3.fromRGB(255, 176, 222), 56, 52) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 176, 0), Color3.fromRGB(255, 224, 100), 56, 54) -- dotted trail
 	-- generated image icons over the drawn rail art (drawn = fallback)
 	if state._museIcon then
 		-- icons fill the button above the label (62 wide: 50x42 icon,
 		-- label strip 44..62); drawn art stays as fallback underneath
-		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 5, 1, 42, 34, 45)
-		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 5, 1, 42, 34, 45, "UI_CareerIcon")
-		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 6, 0, 42, 33, 45)
-		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 5, 0, 42, 33, 45)
-		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 5, 1, 42, 34, 45)
+		state._museIcon(railBtns[CFG.tab1], "UI_WorkersIcon", 7, 1, 42, 36, 45)
+		state._museIcon(railBtns[CFG.tab2], "UI_CareerMedalIcon", 7, 1, 42, 36, 45, "UI_CareerIcon")
+		state._museIcon(railBtns["MAP"], "UI_MapPinIcon", 7, 0, 42, 34, 45)
+		state._museIcon(railBtns["TALK"], "UI_TalkBubbleIcon", 7, 0, 42, 34, 45)
+		state._museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", 7, 1, 42, 36, 45)
 	end
 
 	-- ===== minimap (next to rail; landmarks from real workspace parts) =====
@@ -9126,13 +9820,13 @@ settings.TRAIL.start()
 		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
 		mapCard.Visible = mapUserOn -- UI16
 		railBtns["MAP"].BackgroundColor3 = mapUserOn
-			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
+			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
 	end)
 
 	-- dialogue typewriter

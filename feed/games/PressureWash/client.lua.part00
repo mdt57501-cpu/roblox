@@ -836,7 +836,27 @@ local function button(parent, text, size, pos, bg, fontSize)
 			on and COL.green or CREAM, 0.05)
 		b.TextXAlignment = Enum.TextXAlignment.Left
 		pad(12, 48, 0, 0)
-	else
+	end
+	-- CREW3 hover/press: white inner ring on hover, ink shade on
+	-- press. Feedback only (transparent at rest), so each button's
+	-- own art/silhouette stays the design; no gloss template.
+	do
+		local ringF = make("Frame", { Name = "HoverRing", Active = false,
+			Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 8 }, b)
+		make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, ringF)
+		local rs = make("UIStroke", { Color = COL.foam, Thickness = 3, Transparency = 1 }, ringF)
+		local shade = make("Frame", { Name = "PressShade", Active = false,
+			Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8),
+			BackgroundColor3 = Color3.fromRGB(10, 16, 40), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ZIndex = 9 }, b)
+		make("UICorner", { CornerRadius = UDim.new(D.radius, 0) }, shade)
+		connect(b, "MouseEnter", function() rs.Transparency = 0.15 end)
+		connect(b, "MouseLeave", function() rs.Transparency = 1; shade.BackgroundTransparency = 1 end)
+		connect(b, "MouseButton1Down", function() shade.BackgroundTransparency = 0.72 end)
+		connect(b, "MouseButton1Up", function() shade.BackgroundTransparency = 1 end)
+	end
+	if D.art == "hash" then
 		-- deterministic one-off for repeatable rows: shape, tint,
 		-- gradient direction, radius and border all derive from this
 		-- button's own text/colour/position/size, so neighbours differ
@@ -895,7 +915,32 @@ local function panelFrame(parent, size, pos)
 	corner(f, 20) -- UI16 rounder chunky panels
 	stroke(f, COL.stroke, 4)
 	local grad = make("UIGradient", { Rotation = 90 }, f)
-	grad.Color = ColorSequence.new(Color3.fromRGB(30, 112, 152), COL.panel)
+	grad.Color = ColorSequence.new(Color3.fromRGB(28, 146, 196), Color3.fromRGB(14, 62, 112)) -- CREW3 vibrant wash
+	-- CREW3 layered plate: inset lighter deck + bottom shade +
+	-- corner bolts, tinted/placed from this panel's own size so
+	-- coins/objective/tank/hotbar/rows/panels each read built, not
+	-- flat. Created before any content, so content stays on top.
+	do
+		local pw = size.X.Offset > 0 and size.X.Offset or 200
+		local ph = size.Y.Offset > 0 and size.Y.Offset or 100
+		local plate = make("Frame", { Name = "PanelPlate", Active = false,
+			Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -12),
+			BackgroundColor3 = Color3.fromRGB(120, 210, 250), BackgroundTransparency = 0.86,
+			BorderSizePixel = 0, ZIndex = 0 }, f)
+		corner(plate, 16)
+		local shade = make("Frame", { Name = "PanelShade", Active = false,
+			Position = UDim2.new(0, 10, 1, -16), Size = UDim2.new(1, -20, 0, 9),
+			BackgroundColor3 = Color3.fromRGB(6, 20, 44), BackgroundTransparency = 0.55,
+			BorderSizePixel = 0, ZIndex = 0 }, f)
+		corner(shade, 5)
+		for i, bx in ipairs({ 11, pw - 19 }) do
+			local bolt = make("Frame", { Name = "PanelBolt" .. i, Active = false,
+				Position = UDim2.fromOffset(bx, ph > 70 and 11 or 8),
+				Size = UDim2.fromOffset(8, 8), BackgroundColor3 = COL.gold,
+				BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 0 }, f)
+			corner(bolt, 4)
+		end
+	end
 	return f
 end
 
@@ -910,13 +955,25 @@ local function bar(parent, size, pos, fillColor)
 		ClipsDescendants = true,
 	}, parent)
 	corner(back, 8)
-	stroke(back, COL.stroke, 1)
+	stroke(back, COL.foam, 2) -- CREW3 crisp white rim on every bar
 	local fill = make("Frame", {
 		BackgroundColor3 = fillColor,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(0, 1),
 	}, back)
 	corner(fill, 8)
+	-- CREW3: gradient + top shine inside the fill itself (scales
+	-- with the fill, so XP/tank/job bars read glossy at any %)
+	local fg = make("UIGradient", { Rotation = 90 }, fill)
+	fg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(math.min(1, fillColor.R * 1.45 + 0.14), math.min(1, fillColor.G * 1.45 + 0.14), math.min(1, fillColor.B * 1.45 + 0.14))),
+		ColorSequenceKeypoint.new(0.55, fillColor),
+		ColorSequenceKeypoint.new(1, Color3.new(fillColor.R * 0.62, fillColor.G * 0.62, fillColor.B * 0.72)) })
+	local shine = make("Frame", { Name = "BarShine", Active = false,
+		Position = UDim2.new(0, 3, 0, 2), Size = UDim2.new(1, -6, 0.34, 0),
+		BackgroundColor3 = COL.foam, BackgroundTransparency = 0.55,
+		BorderSizePixel = 0, ZIndex = 2 }, fill)
+	corner(shine, 6)
 	return back, fill
 end
 
@@ -952,8 +1009,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui16-visible")
-state._versionLabel = label(root, "PW client 2027-01-02-ui16-visible", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui17-crew3-polish")
+state._versionLabel = label(root, "PW client 2027-01-02-ui17-crew3-polish", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1050,6 +1107,35 @@ coinsLabel.Font = Enum.Font.FredokaOne -- UI16
 local levelLabel = label(topLeft, "Level 1", UDim2.fromOffset(140, 22), UDim2.fromOffset(12, 38), 16, COL.cyan)
 local xpText = label(topLeft, "0 / 100 XP", UDim2.fromOffset(88, 22), UDim2.fromOffset(152, 38), 13, COL.muted, Enum.TextXAlignment.Right)
 local _, xpFill = bar(topLeft, UDim2.fromOffset(228, 12), UDim2.fromOffset(12, 62), COL.cyan)
+-- CREW3 coins/level layering: dark coin pill + level pill behind
+-- the words (Z0, under labels), gold ring round the coin stack,
+-- star badge by the XP text; type hierarchy up a notch.
+do
+	local function pill(x, y, w, h, col, transp)
+		local f = make("Frame", { Name = "CoinsPill", Active = false,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = col, BackgroundTransparency = transp,
+			BorderSizePixel = 0, ZIndex = 0 }, topLeft)
+		corner(f, math.floor(h / 2)); return f
+	end
+	pill(44, 3, 200, 31, Color3.fromRGB(8, 30, 58), 0.35)
+	pill(8, 39, 128, 20, Color3.fromRGB(20, 90, 150), 0.3)
+	local ringF = make("Frame", { Name = "CoinRing", Active = false,
+		Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(40, 34),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 7 }, topLeft)
+	corner(ringF, 17)
+	make("UIStroke", { Color = COL.gold, Thickness = 2.5, Transparency = 0.2 }, ringF)
+	for i = 0, 1 do
+		local st = make("Frame", { Name = "XpStar" .. i, Active = false,
+			Position = UDim2.fromOffset(138 + i * 2, 42), Size = UDim2.fromOffset(11, 11),
+			BackgroundColor3 = i == 0 and COL.gold or Color3.fromRGB(255, 230, 150),
+			BorderSizePixel = 0, Rotation = i * 45, ZIndex = 3 }, topLeft)
+		corner(st, 3)
+	end
+	coinsLabel.TextSize = 28
+	levelLabel.Font = Enum.Font.FredokaOne; levelLabel.TextSize = 17
+	xpText.Font = Enum.Font.GothamBold; xpText.TextSize = 14
+end
 -- CREW-A next-goal HUD (always visible): spray-chevron tag + cheapest
 -- unowned upgrade + coin progress. Own look: angled water chevrons.
 do
@@ -1083,7 +1169,7 @@ end
 -- and tutorial card never show, job card only on a job/site, and
 -- the minimap starts hidden behind its MAP toggle.
 local objective = label(panelFrame(root, UDim2.fromOffset(420, 96), UDim2.new(0.5, -210, 0, 64)), "STEP 1: Connecting...\nwaiting for the shop prices",
-	UDim2.fromOffset(396, 64), UDim2.fromOffset(12, 0), 16, COL.text, Enum.TextXAlignment.Center)
+	UDim2.fromOffset(344, 60), UDim2.fromOffset(64, 2), 17, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
 objective.Parent.BackgroundColor3 = Color3.fromRGB(14, 74, 110)
@@ -1109,11 +1195,38 @@ do -- gold subline: tutorial STEP / next-goal / dirt distance
 		end
 		if sub.Text ~= line then sub.Text = line end
 		-- tutorial Next/X ride the card's bottom-right (see tutPanel)
-		sub.Size = UDim2.fromOffset(tut and 296 or 396, 24)
-		sub.Position = UDim2.fromOffset(12, 68)
+		sub.Size = UDim2.fromOffset(tut and 244 or 344, 24)
+		sub.Position = UDim2.fromOffset(64, 68)
 		sub.TextXAlignment = tut and Enum.TextXAlignment.Left
 			or Enum.TextXAlignment.Center
 	end
+end
+
+-- CREW3 objective dressing: target badge (rings + gold centre +
+-- flag) left of the words, gold divider over the subline. One
+-- card, layered -- no extra spawn cards.
+do
+	local card = objective.Parent
+	local badge = make("Frame", { Name = "ObjectiveBadge", Active = false,
+		Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(46, 46),
+		BackgroundColor3 = Color3.fromRGB(255, 170, 40), BorderSizePixel = 0, ZIndex = 7 }, card)
+	corner(badge, 23)
+	make("UIStroke", { Color = COL.foam, Thickness = 3, Transparency = 0.1 }, badge)
+	local inner = make("Frame", { Name = "ObjectiveBadgeInner", Active = false,
+		Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(28, 28),
+		BackgroundColor3 = Color3.fromRGB(230, 70, 60), BorderSizePixel = 0, ZIndex = 8 }, badge)
+	corner(inner, 14)
+	local dot = make("Frame", { Name = "ObjectiveBadgeDot", Active = false,
+		Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(8, 8),
+		BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 9 }, inner)
+	corner(dot, 4)
+	local tag = label(card, "GOAL", UDim2.fromOffset(46, 16), UDim2.fromOffset(10, 62), 12, COL.gold, Enum.TextXAlignment.Center)
+	tag.Font = Enum.Font.FredokaOne; tag.ZIndex = 8
+	local div = make("Frame", { Name = "ObjectiveDivider", Active = false,
+		Position = UDim2.fromOffset(64, 65), Size = UDim2.fromOffset(344, 3),
+		BackgroundColor3 = COL.gold, BackgroundTransparency = 0.35,
+		BorderSizePixel = 0, ZIndex = 6 }, card)
+	corner(div, 2)
 end
 
 -- Top-right: TAKE A JOB / SHOP / settings ---------------------------
@@ -1124,11 +1237,11 @@ end
 -- + MAP/TALK/TRAIL. No label does two different things.
 -- TAKE A JOB is ALWAYS visible (never gated on job state): the
 -- objective tells a fresh spawn to open it, so it must be on screen.
-local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(196, 62), UDim2.new(1, -420, 0, 64), Color3.fromRGB(14, 150, 92), 18) -- UI16
+local jobsBtn = button(root, "TAKE A JOB", UDim2.fromOffset(196, 62), UDim2.new(1, -420, 0, 64), Color3.fromRGB(14, 168, 96), 20) -- CREW3
 jobsBtn.Name = "JobsBtn"
 jobsBtn.Visible = true
 jobsBtn.ZIndex = 10
-local shopBtn = button(root, "SHOP", UDim2.fromOffset(128, 62), UDim2.new(1, -214, 0, 64), Color3.fromRGB(232, 132, 24), 20) -- UI16 orange shop
+local shopBtn = button(root, "SHOP", UDim2.fromOffset(128, 62), UDim2.new(1, -214, 0, 64), Color3.fromRGB(244, 140, 26), 22) -- CREW3 orange shop
 shopBtn.Name = "ShopBtn"
 shopBtn.ZIndex = 10
 local settingsBtn = button(root, "SET", UDim2.fromOffset(62, 62), UDim2.new(1, -76, 0, 64), Color3.fromRGB(74, 84, 196), 15) -- UI16 indigo gear
@@ -1354,7 +1467,9 @@ local tankPanel = panelFrame(root, UDim2.fromOffset(252, 84), UDim2.new(0, 14, 1
 tankPanel.Name = "TankPanel"
 local tankTitle = label(tankPanel, "WATER TANK", UDim2.fromOffset(110, 24), UDim2.fromOffset(12, 6), 16, COL.cyan)
 tankTitle.Font = Enum.Font.FredokaOne -- UI16
-local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 6), 15, COL.muted, Enum.TextXAlignment.Right)
+local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 6), 17, COL.foam, Enum.TextXAlignment.Right)
+tankText.Font = Enum.Font.FredokaOne -- CREW3
+tankTitle.TextSize = 18
 local tankBack, tankFill = bar(tankPanel, UDim2.fromOffset(228, 22), UDim2.fromOffset(12, 34), COL.water)
 local tankHint = label(tankPanel, "", UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 60), 13, COL.red, Enum.TextXAlignment.Center)
 -- CrewA UI: PSI-gauge ticks on the tank bar (PW-only look): quarter
@@ -1576,10 +1691,22 @@ leaveBtn.Visible = false
 -- default backpack slot) + nozzle slots + foam. 688 wide centred:
 -- portrait design width is 700, so margins are 6/side there and
 -- grow with screen width. Labels wrap, TextScaled off, full words.
+-- CREW-D visible pass (Bobby Jan 1: "UI hasn't changed", dark empty
+-- bottom-bar slots): every slot is now a filled, readable tile --
+-- big per-slot icon art, name, and a state line. Locked nozzles
+-- show their icon as a pale silhouette on a slate tint of their
+-- own hue + padlock badge + gold coin price (never a black box);
+-- FOAM is always present (locked silhouette + price until owned,
+-- it used to hide and leave an empty gap); the selected nozzle /
+-- equipped wand wears a thick gold ring + check disc; a tank
+-- strip runs along the bar's bottom edge mirroring the tank panel.
+-- Slots strip button()'s baked gradient (it multiplied the locked
+-- near-black bg even darker) and its tiny corner art; each slot's
+-- icon/layout/colours are its own, no shared gloss template.
 local nozzleBar = panelFrame(root, UDim2.fromOffset(688, 84), UDim2.new(0.5, -344, 1, -98))
 nozzleBar.Name = "Hotbar"
 state._wandBtn = button(nozzleBar, "Pressure\nWand", UDim2.fromOffset(124, 64),
-	UDim2.fromOffset(10, 10), Color3.fromRGB(25, 150, 80), 15)
+	UDim2.fromOffset(10, 5), Color3.fromRGB(25, 168, 88), 15)
 state._wandBtn.Name = "WandSlot"
 connect(state._wandBtn, "MouseButton1Click", function()
 	if state._toggleWand then state._toggleWand() end
@@ -1587,327 +1714,151 @@ end)
 local nozzleButtons = {}
 for i, def in ipairs(NOZZLES) do
 	local b = button(nozzleBar, def.key .. "  " .. def.name .. "\n" .. def.blurb,
-		UDim2.fromOffset(112, 64), UDim2.fromOffset(142 + (i - 1) * 120, 10),
+		UDim2.fromOffset(112, 64), UDim2.fromOffset(142 + (i - 1) * 120, 5),
 		COL.panelLight, 13)
+	b.Name = "NozzleSlot_" .. def.id
 	nozzleButtons[def.id] = b
 end
-local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(56, 64), UDim2.fromOffset(622, 10), COL.panelLight, 12)
-foamBtn.Visible = false
-
--- Touch SPRAY button (bottom-right, big thumb target) ----------------
-local sprayBtn = button(root, "SPRAY\n(hold)", UDim2.fromOffset(132, 132), UDim2.new(1, -156, 1, -170),
-	Color3.fromRGB(15, 120, 190), 22)
-for _, c in ipairs(sprayBtn:GetChildren()) do
-	if c:IsA("UICorner") then c.CornerRadius = UDim.new(0.5, 0) end
-end
-sprayBtn.Visible = false
-
--- Crosshair: SMALL clean reticle only (Jan 2, Bobby: the big
--- segmented sunburst read confusing/gamey -- the 12 tank ticks
--- around it and the 24-dash hose ring around the player are both
--- gone; tank lives in its panel, hose reach in the near-limit tag
--- below). Thin semi-transparent ring + centre dot at the aim
--- point. Tracks the mouse on PC (that is where the ray goes),
--- sits center-screen while the touch SPRAY button is held.
-local crosshair = make("Frame", {
-	Name = "Crosshair",
-	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(20, 20),
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	BorderSizePixel = 0,
-}, root)
-local ring = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	BorderSizePixel = 0,
-}, crosshair)
-corner(ring, 999)
-local ringStroke = stroke(ring, COL.foam, 1.5)
-ringStroke.Transparency = 0.3
-local dot = make("Frame", {
-	BackgroundColor3 = COL.foam,
-	BackgroundTransparency = 0.15,
-	Size = UDim2.fromOffset(3, 3),
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	BorderSizePixel = 0,
-}, crosshair)
-corner(dot, 999)
--- Hose-reach tag (Jan 2 redesign): NO always-on readout -- Bobby
--- asked what the "14m / 28m hose" label was. It now appears ONLY
--- near/past the limit (aim > 80% of hose range, see per-frame),
--- small under the reticle: "24m / 28m hose" in pale text, flipping
--- amber "OUT OF HOSE 34m > 28m" past reach+4 (server reject), when
--- spray sputters. In range at a glance = no label + pale reticle;
--- out = amber reticle + label. Text+shape, not colour-only.
+local foamBtn = button(nozzleBar, "FOAM\nOFF", UDim2.fromOffset(56, 64), UDim2.fromOffset(622, 5), COL.panelLight, 12)
+foamBtn.Name = "FoamSlot"
+-- Slot dressing. Records live on state (200-local cap); refreshHUD
+-- repaints bg/stroke/icon colours/labels from these records.
 do
-	local tag = make("Frame", { Name = "HoseReachTag",
-		BackgroundTransparency = 1, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(140, 18), AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, 6), Visible = false }, crosshair)
-	local drop = make("Frame", { Name = "HoseDrop",
-		BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(7, 9), AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(8, 9), Rotation = 45 }, tag)
-	corner(drop, 4)
-	state._hoseTag = tag
-	state._hoseDrop = drop
-	state._hoseText = label(tag, "", UDim2.fromOffset(124, 18),
-		UDim2.fromOffset(16, 0), 11, COL.text, Enum.TextXAlignment.Left)
-	state._hoseText.TextStrokeTransparency = 0.35
-	state._hoseText.TextStrokeColor3 = COL.dark
-end
-
--- Toasts + popups ------------------------------------------------------
--- UI12: toasts live in their own counter-scaled layer ABOVE the
--- WorkerE root (Z40, Sibling behaviour: the main root is Z1, so a
--- toast inside it could never surface over the WORKERS panel --
--- the FIRE two-tap confirm drained unseen behind it and the
--- second tap confirmed blind). Same design space as root:
--- updateScale mirrors Size=1/s + UIScale=s onto this wrapper.
-state._toastWrap = make("Frame", { -- on state: 200-local cap
-	Name = "ToastLayer", BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 60,
-}, gui)
-state._toastScale = make("UIScale", { Scale = 1 }, state._toastWrap)
-local toastHolder = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(392, 76),
-	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -104),
-	BorderSizePixel = 0,
-}, state._toastWrap)
-make("UIListLayout", {
-	Padding = UDim.new(0, 6),
-	HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	VerticalAlignment = Enum.VerticalAlignment.Bottom,
-	SortOrder = Enum.SortOrder.LayoutOrder,
-}, toastHolder)
-
--- CREW-PW-UI9 centre-bottom stack layout (known ui8 leftovers:
--- tutorial x toast/talk-chip, portrait toast x tank corner).
--- One owner for toast/tutorial/chip/env/location vertical order:
--- landscape tutorial lives in the left column, toast centre+24
--- (clear of tutorial right edge 484 and the job card), chip rides
--- above the live toast height; portrait toast stacks above the
--- tutorial (or above the tank when no tutorial), chip above that,
--- env pill + location/connecting banners above the chip. Chip is
--- in the WorkerE closure: it reads state._chipTopOffset per tick.
-state._toastH = 0
-function state._stackLayout()
-	local tutH = 0 -- UI16 tutorial card retired (STEP in objective)
-	if state._portrait then
-		state._tutCoverMap = false
-		state._chipLeft = false
-		-- left column: the job card owns the right (x380..680),
-		-- so tutorial/toast/chip/env all stack left of it
-		tutPanel.Position = UDim2.new(0, 14, 1, -200)
-		local toastBottom = tutH > 0 and (208 + tutH) or 198
-		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
-		local toastTop = (state._toastH or 0) > 0
-			and (toastBottom + state._toastH) or (200 + tutH)
-		local chipBottom = math.max(200 + tutH, toastTop) + 8
-		state._chipTopOffset = -(chipBottom + 46)
-		-- env/location only reserve chip space while it is up
-		local envBottom = chipBottom + (state._chipVisible and 54 or 8)
-		if settings.R8 and settings.R8.pill then
-			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
-		end
-		local locBottom = envBottom + 36
-		-- UI10: 440/520-wide banners at x=14 ran under the portrait
-		-- job card (x380..680). Left column is 360 wide; shrink to it.
-		if state._locationBanner then
-			state._locationBanner.Size = UDim2.fromOffset(360, 64)
-			for _, c in ipairs(state._locationBanner:GetChildren()) do
-				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(332, c.Size.Y.Offset) end
-			end
-			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
-		end
-		banner.Size = UDim2.fromOffset(360, 54)
-		bannerText.Size = UDim2.fromOffset(332, 54)
-		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
-	else
-		if state._locationBanner then
-			state._locationBanner.Size = UDim2.fromOffset(440, 64)
-			for _, c in ipairs(state._locationBanner:GetChildren()) do
-				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(412, c.Size.Y.Offset) end
+	local INK = Color3.fromRGB(18, 30, 52)
+	local slots = {}
+	state._hotbarSlots = slots
+	local function clean(b)
+		-- exact flat colour from here on; button text stays set by
+		-- refresh for audits but invisible -- child labels show
+		for _, c in ipairs(b:GetChildren()) do
+			if c:IsA("UIGradient") or c:IsA("UIPadding")
+				or string.sub(c.Name, 1, 13) == "BtnHighlight_" then
+				c:Destroy()
 			end
 		end
-		banner.Size = UDim2.fromOffset(520, 54)
-		bannerText.Size = UDim2.fromOffset(496, 54)
-		tutPanel.Position = UDim2.new(0, 84, 1, -100)
-		-- UI15: at 130-145% text on a short landscape screen the
-		-- tutorial card grows up under the minimap (WE root outranks
-		-- main, so the map ate the card's top lines). The map hides
-		-- while the card would cover it; it returns after.
-		state._tutCoverMap = tutH > 0
-			and (state._designH or 720) - 100 - tutH < (state._topY or 64) + 308
-		-- UI15: an urgent toast over WorkerE (FIRE confirm) sat
-		-- centre-bottom exactly over the card's SURE?/ASSIGN/LEAVE
-		-- row at 720p -- visible feedback, invisible button. It
-		-- rides the left column instead (clear of card + panel).
-		local urgentWE = settings._toast and settings._toast.showingUrgent
-			and state._workerEOpen
-		toastHolder.Position = urgentWE and UDim2.new(0, 276, 1, -104) -- UI16 clear of slim rail
-			or UDim2.new(0.5, 34, 1, -104)
-		-- UI15: a tall (145% text) toast pushed the talk chip up
-		-- into the objective pill on phone landscape. Chip rides
-		-- above the tutorial in the left column instead.
-		if (state._toastH or 0) > 190 then
-			state._chipLeft = true
-			state._chipTopOffset = -(100 + tutH + 54)
-		else
-			state._chipLeft = false
-			state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		b.TextTransparency = 1
+		b.TextStrokeTransparency = 1
+		return b:FindFirstChildWhichIsA("UIStroke")
+	end
+	local function fr(parent, x, y, w, h, color, rot, rad, transp)
+		local f = make("Frame", { Name = "SlotArt",
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = 5 }, parent)
+		make("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
+	end
+	local function ring(parent, x, y, d, color, thick)
+		local f = fr(parent, x, y, d, d, color, 0, 0.5, 1)
+		make("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0 }, f)
+		f.ZIndex = 5
+		return f
+	end
+	-- register an icon piece with its owned / locked-silhouette colour
+	local function art(slot, f, owned, locked)
+		f.BackgroundColor3 = owned
+		table.insert(slot.art, { f = f, owned = owned, locked = locked or owned })
+		return f
+	end
+	local function artRing(slot, f, owned, locked)
+		local st = f:FindFirstChildWhichIsA("UIStroke")
+		table.insert(slot.art, { f = f, stroke = st, owned = owned, locked = locked or owned })
+		return f
+	end
+	local function txt(parent, text, x, y, w, h, size, color, font, align)
+		local l = label(parent, text, UDim2.fromOffset(w, h),
+			UDim2.fromOffset(x, y), size, color, align or Enum.TextXAlignment.Center)
+		l.Font = font or Enum.Font.FredokaOne
+		l.ZIndex = 6
+		l.TextStrokeColor3 = INK
+		l.TextStrokeTransparency = 0.45
+		return l
+	end
+	local function keyBadge(parent, key)
+		local bd = fr(parent, 5, 5, 22, 22, INK, 0, 0.32, 0.05)
+		bd.ZIndex = 6
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, bd)
+		txt(parent, key, 5, 5, 22, 22, 14, COL.gold, Enum.Font.GothamBlack).ZIndex = 7
+	end
+	-- padlock disc (locked) / gold check disc (selected), top-right
+	local function lockBadge(parent, x)
+		local g = make("Frame", { Name = "LockBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, INK, 0, 0.5, 0.08)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, disc)
+		local sh = ring(g, 6, 3, 10, Color3.fromRGB(220, 228, 240), 2.5)
+		sh.ZIndex = 8
+		local body = fr(g, 5, 9, 12, 10, COL.gold, 0, 0.28)
+		body.ZIndex = 8
+		local hole = fr(g, 9.5, 12, 3, 5, INK, 0, 0.5)
+		hole.ZIndex = 9
+		return g
+	end
+	local function checkBadge(parent, x)
+		local g = make("Frame", { Name = "CheckBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, COL.gold, 0, 0.5)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = INK, Thickness = 2, Transparency = 0.15 }, disc)
+		local a = fr(g, 4, 11, 7, 3.5, INK, 42, 0.5)
+		a.ZIndex = 8
+		local b2 = fr(g, 9, 7, 11, 3.5, INK, -46, 0.5)
+		b2.ZIndex = 8
+		return g
+	end
+	local function newSlot(b, nameText, nameX, nameW)
+		local slot = { btn = b, art = {}, stroke = clean(b), basePos = b.Position }
+		-- CREW3 inner deck + bottom lip in the slot's own button:
+		-- filled tile depth, never a dark empty box. Z4 = under
+		-- icon art (5) and labels (6), over the slot colour.
+		local deck = fr(b, 4, 4, b.Size.X.Offset - 8, 52, COL.foam, 0, 0.22, 0.84)
+		deck.Name = "SlotDeck"; deck.ZIndex = 4
+		local lip = fr(b, 8, 57, b.Size.X.Offset - 16, 5, Color3.fromRGB(8, 22, 48), 0, 0.5, 0.45)
+		lip.Name = "SlotLip"; lip.ZIndex = 4
+		slot.name = txt(b, nameText, nameX, 33, nameW, 18, 17, COL.foam)
+		slot.sub = txt(b, "", nameX, 50, nameW, 13, 13, COL.muted, Enum.Font.GothamBold)
+		return slot
+	end
+
+	-- Wand: diagonal lance + spray dots, words right of the icon
+	do
+		local b = state._wandBtn
+		local slot = newSlot(b, "", 0, 124)
+		slot.name.Visible = false
+		slot.sub.Position = UDim2.fromOffset(50, 47)
+		slot.sub.Size = UDim2.fromOffset(70, 13)
+		txt(b, "Pressure", 50, 5, 70, 17, 15, COL.foam, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		txt(b, "Wand", 50, 21, 70, 17, 15, COL.foam, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		local SIL = Color3.fromRGB(165, 190, 210)
+		art(slot, fr(b, 6, 26, 40, 7, COL.foam, -48, 0.5), Color3.fromRGB(240, 248, 255), SIL)
+		art(slot, fr(b, 4, 38, 18, 9, COL.foam, -48, 0.45), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
+		art(slot, fr(b, 34, 7, 11, 11, COL.foam, 45, 0.3), COL.gold, Color3.fromRGB(190, 175, 140))
+		for i, p in ipairs({ { 44, 3 }, { 46, 11 }, { 44, 19 } }) do
+			art(slot, fr(b, p[1], p[2], 4, 4, COL.foam), COL.cyan, SIL)
 		end
-	end
-end
-
-local popupHolder = make("Frame", {
-	BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1),
-	BorderSizePixel = 0,
-}, root)
-
--- Completion banner ----------------------------------------------------
-local completeBanner = label(root, "JOB 100% CLEAN!",
-	UDim2.fromOffset(480, 56), UDim2.new(0.5, -240, 0.28, -28), 36, COL.green, Enum.TextXAlignment.Center)
-completeBanner.TextStrokeTransparency = 0.3
-completeBanner.TextStrokeColor3 = COL.dark
-completeBanner.Visible = false
-
-----------------------------------------------------------------------
--- v7 hub/site GUI: direction markers + arrival banner.
--- Everything v7 lives in one V6 table: the main chunk is at Luau's
--- 200-local limit, so new systems get fields, not locals.
--- Logic lives further down (needs state + character); this is layout.
--- (v5's minimap, district dots, drive pedals and truck marker are
--- gone -- there is no town to navigate any more.)
-----------------------------------------------------------------------
-
-local V6 = { sprayBtnBase = false, sprintHeld = false, bannerToken = 0,
-	keys = {}, driveTouch = {}, driveAcc = 0, wasDriving = false }
-
-do
-	-- Marker pill: SHOP at the hub (cyan), the one physical hub
-	-- destination (jobs are TAKE A JOB UI only, no board marker).
-	-- Dark text on a bright
-	-- pill reads at a glance; AnchorPoint centre so placement is
-	-- just "put the centre here".
-	local function markerPill(name, w, h, fontSize)
-		local pill = make("Frame", {
-			Name = name,
-			BackgroundColor3 = COL.gold,
-			BackgroundTransparency = 0.08,
-			Size = UDim2.fromOffset(w, h),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			BorderSizePixel = 0,
-			ZIndex = 8,
-		}, root)
-		corner(pill, math.floor(h / 2))
-		stroke(pill, COL.dark, 1.5)
-		local text = label(pill, "", UDim2.fromScale(1, 1), nil, fontSize, COL.dark,
-			Enum.TextXAlignment.Center)
-		text.ZIndex = 9
-		pill.Visible = false
-		return pill, text
-	end
-	V6.jobMarker, V6.jobMarkerText = markerPill("JobMarker", 106, 27, 14)
-
-	-- Arrival banner: brief, subtle overlay when location flips
-	-- hub <-> site ("Arriving at Maple House -- your site" / "Back
-	-- at the hub"). Frames + text only, no external assets. Fades
-	-- itself out; a newer flip replaces it immediately.
-	local bannerFrame = panelFrame(root, UDim2.fromOffset(440, 64),
-		UDim2.new(0.5, -220, 0, 164))
-	bannerFrame.Name = "LocationBanner"
-	bannerFrame.BackgroundTransparency = 0.08
-	bannerFrame.ZIndex = 9
-	bannerFrame.Visible = false
-	V6.locationBanner = bannerFrame
-	state._locationBanner = bannerFrame -- stack layout (portrait)
-	for _, c in ipairs(bannerFrame:GetChildren()) do
-		if c:IsA("UIStroke") then V6.locationBannerStroke = c end
-	end
-	V6.locationTitle = label(bannerFrame, "", UDim2.fromOffset(412, 34),
-		UDim2.fromOffset(14, 6), 25, COL.text, Enum.TextXAlignment.Center)
-	V6.locationTitle.ZIndex = 10
-	V6.locationSub = label(bannerFrame, "", UDim2.fromOffset(412, 22),
-		UDim2.fromOffset(14, 38), 13, COL.muted, Enum.TextXAlignment.Center)
-	V6.locationSub.ZIndex = 10
-
-	function V6.showLocationBanner(title, sub, accent)
-		V6.bannerToken = V6.bannerToken + 1
-		local token = V6.bannerToken
-		V6.locationTitle.Text = title
-		V6.locationTitle.TextColor3 = accent or COL.text
-		V6.locationTitle.TextTransparency = 0
-		V6.locationSub.Text = sub or ""
-		V6.locationSub.TextTransparency = 0
-		bannerFrame.BackgroundTransparency = 0.08
-		if V6.locationBannerStroke then
-			V6.locationBannerStroke.Color = accent or COL.stroke
-			V6.locationBannerStroke.Transparency = 0.25
-		end
-		bannerFrame.Visible = true
-		task.delay(2.6, function()
-			if token ~= V6.bannerToken then return end
-			local ok = pcall(function()
-				local info = TweenInfo.new(0.6)
-				TweenService:Create(bannerFrame, info,
-					{ BackgroundTransparency = 1 }):Play()
-				TweenService:Create(V6.locationTitle, info,
-					{ TextTransparency = 1 }):Play()
-				TweenService:Create(V6.locationSub, info,
-					{ TextTransparency = 1 }):Play()
-				if V6.locationBannerStroke then
-					TweenService:Create(V6.locationBannerStroke, info,
-						{ Transparency = 1 }):Play()
-				end
-			end)
-			task.wait(ok and 0.65 or 0)
-			if token == V6.bannerToken then bannerFrame.Visible = false end
-		end)
+		slot.check = checkBadge(b, 98)
+		slots.wand = slot
 	end
 
-	-- Round 4 drive HUD: HARD-DISABLED Jan 1 2027 (Bobby: all
-	-- vehicles decorative parked only). The `if false` gate means the
-	-- speedometer/EXIT/pedals are never even created; dead code kept
-	-- gated rather than excised from this 8k-line chunk.
-	if false then
-	local driveRoot = make("Frame", {
-		Name = "DriveRoot", BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 7,
-	}, root)
-	driveRoot.Visible = false
-	V6.driveRoot = driveRoot
-	local drivePanel = panelFrame(driveRoot, UDim2.fromOffset(520, 56),
-		UDim2.new(0.5, -260, 1, -166))
-	drivePanel.ZIndex = 7
-	V6.driveSpeed = label(drivePanel, "0 mph", UDim2.fromOffset(110, 56),
-		UDim2.fromOffset(12, 0), 26, COL.cyan)
-	V6.driveSpeed.ZIndex = 8
-	local driveHint = label(drivePanel,
-		"Parked truck - free refill",
-		UDim2.fromOffset(270, 56), UDim2.fromOffset(126, 0), 15,
-		COL.muted, Enum.TextXAlignment.Center)
-	driveHint.ZIndex = 8
-	V6.driveExitBtn = button(drivePanel, "EXIT", UDim2.fromOffset(104, 42),
-		UDim2.fromOffset(404, 7), Color3.fromRGB(140, 60, 40), 18)
-	V6.driveExitBtn.Name = "DriveExitBtn"
-	V6.driveExitBtn.ZIndex = 8
-	connect(V6.driveExitBtn, "MouseButton1Click", function()
-		V6.driveExitRequested = true
-	end)
-	local function pedal(name, text, size, pos, bg, flag)
-		local b = button(driveRoot, text, size, pos, bg, 20)
-		b.Name = name
-		b.ZIndex = 7
-		-- round 5: count held inputs per pedal (multi-touch: one
-		-- finger lifting must not clear another still holding, and
-		-- a finger lifted off-button must not stick the pedal --
-		-- counts are also cleared on every drive start/stop below)
-		V6.driveTouchCount = V6.driveTouchCount or {}
-		connect(b, "InputBegan", functi
+	-- Nozzles: one icon language each (fan wedge / jet beam /
+	-- turbo swirl / surface deck), key badge left, lock/check right
+	local HUES = {
+		fan = { bg = Color3.fromRGB(22, 146, 224), sel = Color3.fromRGB(30, 186, 255),
+			lockBg = Color3.fromRGB(74, 128, 178), rim = COL.cyan },
+		jet = { bg = Color3.fromRGB(66, 96, 240), sel = Color3.fromRGB(92, 128, 255),
+			lockBg = Color3.fromRGB(88, 102, 168), rim = Color3.fromRGB(150, 230, 255) },
+		turbo = { bg = Color3.fromRGB(238, 116, 22), sel = Color3.fromRGB(255, 146, 34),
+			lockBg = Color3.fromRGB(168, 116, 82), rim = Color3.fromRGB(255, 170, 0) },
+		surface = { bg = Color3.fromRGB(14, 172, 156), sel = Color3.fromRGB(22, 204, 184),
+			lockBg = Color3.fromRGB(76, 138, 138), rim = COL.teal },
+	}
+	for _, def in ipairs(NOZZLES) do
+		local b = nozzleButtons[def.id]
+		local hue = HUES[def.id]
+		local slot = newSlot(b, def.name, 4, 104)
+		slot.sub.Text = def.blurb -- pre-refresh default; refresh repaints
+		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, hue.rim
+		keyBadge(b, def.key)

@@ -1,4 +1,394 @@
-on(input)
+
+		local SIL = Color3.fromRGB(168, 192, 214)
+		if def.id == "fan" then
+			art(slot, fr(b, 31, 12, 9, 9, COL.foam), COL.gold, Color3.fromRGB(190, 175, 140))
+			for i = -2, 2 do
+				art(slot, fr(b, 40, 14 + i * 2, 38, 4, COL.foam, i * 15, 0.5),
+					i == 0 and COL.foam or COL.cyan, SIL)
+			end
+			for _, p in ipairs({ { 80, 2 }, { 84, 9 }, { 85, 16 }, { 84, 23 } }) do
+				art(slot, fr(b, p[1], p[2], 5, 5, COL.foam), COL.water, SIL)
+			end
+		elseif def.id == "jet" then
+			art(slot, fr(b, 28, 13, 34, 7, COL.foam, 0, 0.5), Color3.fromRGB(190, 238, 255), SIL)
+			art(slot, fr(b, 60, 10, 13, 13, COL.foam, 45, 0.3), COL.foam, SIL)
+			art(slot, fr(b, 76, 14, 16, 4, COL.foam, 38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
+			art(slot, fr(b, 76, 14, 16, 4, COL.foam, -38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
+			art(slot, fr(b, 81, 13, 6, 6, COL.foam), COL.foam, SIL)
+		elseif def.id == "turbo" then
+			artRing(slot, ring(b, 42, 2, 28, COL.foam, 4), Color3.fromRGB(255, 196, 90), SIL)
+			for i = 0, 2 do
+				art(slot, fr(b, 46, 13, 20, 6, COL.foam, i * 60, 0.5), COL.foam, SIL)
+			end
+			art(slot, fr(b, 52, 12, 8, 8, COL.foam), Color3.fromRGB(255, 150, 40), Color3.fromRGB(190, 165, 140))
+		else -- surface
+			art(slot, fr(b, 34, 4, 26, 5, COL.foam, -24, 0.5), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
+			art(slot, fr(b, 28, 12, 56, 9, COL.foam, 0, 0.45), Color3.fromRGB(255, 244, 214), SIL)
+			for i = 0, 5 do
+				art(slot, fr(b, 33 + i * 9, 21, 4, 6, COL.foam, 0, 0.5), COL.teal, SIL)
+			end
+			art(slot, fr(b, 26, 15, 9, 9, COL.foam), INK, Color3.fromRGB(70, 92, 112))
+			art(slot, fr(b, 77, 15, 9, 9, COL.foam), INK, Color3.fromRGB(70, 92, 112))
+		end
+		slot.lock = lockBadge(b, 86)
+		slot.check = checkBadge(b, 86)
+		slots[def.id] = slot
+	end
+
+	-- Foam: bubble cluster; always visible so the bar never has a
+	-- hole -- locked shows silhouette + price until the cannon is owned
+	do
+		local slot = newSlot(foamBtn, "FOAM", 2, 52)
+		slot.sub.Text = "OFF"
+		local SIL = Color3.fromRGB(168, 192, 214)
+		artRing(slot, ring(foamBtn, 5, 3, 19, COL.foam, 3), COL.foam, SIL)
+		artRing(slot, ring(foamBtn, 27, 9, 14, COL.foam, 3), Color3.fromRGB(200, 240, 255), SIL)
+		artRing(slot, ring(foamBtn, 14, 16, 11, COL.foam, 2.5), COL.foam, SIL)
+		art(slot, fr(foamBtn, 11, 8, 5, 5, COL.foam), COL.foam, SIL)
+		art(slot, fr(foamBtn, 40, 4, 5, 5, COL.foam), COL.water, SIL)
+		slot.lock = lockBadge(foamBtn, 32)
+		slot.check = checkBadge(foamBtn, 32)
+		slots.foam = slot
+	end
+
+	-- Tank strip along the bar's bottom edge: the tank, integrated
+	-- into the hotbar (mirrors the tank panel; refreshHUD fills it)
+	local stripBack = make("Frame", { Name = "HotbarTankStrip",
+		Position = UDim2.fromOffset(10, 72), Size = UDim2.fromOffset(668, 7),
+		BackgroundColor3 = INK, BackgroundTransparency = 0.25,
+		BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 3 }, nozzleBar)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, stripBack)
+	local stripFill = make("Frame", { Name = "HotbarTankFill",
+		Size = UDim2.fromScale(0, 1), BackgroundColor3 = COL.water,
+		BorderSizePixel = 0, ZIndex = 4 }, stripBack)
+	make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, stripFill)
+	for i = 1, 3 do
+		local tick = make("Frame", { Name = "HotbarTankTick" .. i,
+			Position = UDim2.new(i / 4, -1, 0, 0), Size = UDim2.fromOffset(2, 7),
+			BackgroundColor3 = INK, BackgroundTransparency = 0.45,
+			BorderSizePixel = 0, ZIndex = 5 }, stripBack)
+		tick.ZIndex = 5
+	end
+	slots.tankFill = stripFill
+end
+
+-- Touch SPRAY button (bottom-right, big thumb target) ----------------
+local sprayBtn = button(root, "SPRAY\n(hold)", UDim2.fromOffset(132, 132), UDim2.new(1, -156, 1, -170),
+	Color3.fromRGB(15, 120, 190), 22)
+for _, c in ipairs(sprayBtn:GetChildren()) do
+	if c:IsA("UICorner") then c.CornerRadius = UDim.new(0.5, 0) end
+end
+sprayBtn.Visible = false
+
+-- Crosshair: SMALL clean reticle only (Jan 2, Bobby: the big
+-- segmented sunburst read confusing/gamey -- the 12 tank ticks
+-- around it and the 24-dash hose ring around the player are both
+-- gone; tank lives in its panel, hose reach in the near-limit tag
+-- below). Thin semi-transparent ring + centre dot at the aim
+-- point. Tracks the mouse on PC (that is where the ray goes),
+-- sits center-screen while the touch SPRAY button is held.
+local crosshair = make("Frame", {
+	Name = "Crosshair",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(20, 20),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BorderSizePixel = 0,
+}, root)
+local ring = make("Frame", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	BorderSizePixel = 0,
+}, crosshair)
+corner(ring, 999)
+local ringStroke = stroke(ring, COL.foam, 1.5)
+ringStroke.Transparency = 0.3
+local dot = make("Frame", {
+	BackgroundColor3 = COL.foam,
+	BackgroundTransparency = 0.15,
+	Size = UDim2.fromOffset(3, 3),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BorderSizePixel = 0,
+}, crosshair)
+corner(dot, 999)
+-- Hose-reach tag (Jan 2 redesign): NO always-on readout -- Bobby
+-- asked what the "14m / 28m hose" label was. It now appears ONLY
+-- near/past the limit (aim > 80% of hose range, see per-frame),
+-- small under the reticle: "24m / 28m hose" in pale text, flipping
+-- amber "OUT OF HOSE 34m > 28m" past reach+4 (server reject), when
+-- spray sputters. In range at a glance = no label + pale reticle;
+-- out = amber reticle + label. Text+shape, not colour-only.
+do
+	local tag = make("Frame", { Name = "HoseReachTag",
+		BackgroundTransparency = 1, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(140, 18), AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 6), Visible = false }, crosshair)
+	local drop = make("Frame", { Name = "HoseDrop",
+		BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
+		Size = UDim2.fromOffset(7, 9), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(8, 9), Rotation = 45 }, tag)
+	corner(drop, 4)
+	state._hoseTag = tag
+	state._hoseDrop = drop
+	state._hoseText = label(tag, "", UDim2.fromOffset(124, 18),
+		UDim2.fromOffset(16, 0), 11, COL.text, Enum.TextXAlignment.Left)
+	state._hoseText.TextStrokeTransparency = 0.35
+	state._hoseText.TextStrokeColor3 = COL.dark
+end
+
+-- Toasts + popups ------------------------------------------------------
+-- UI12: toasts live in their own counter-scaled layer ABOVE the
+-- WorkerE root (Z40, Sibling behaviour: the main root is Z1, so a
+-- toast inside it could never surface over the WORKERS panel --
+-- the FIRE two-tap confirm drained unseen behind it and the
+-- second tap confirmed blind). Same design space as root:
+-- updateScale mirrors Size=1/s + UIScale=s onto this wrapper.
+state._toastWrap = make("Frame", { -- on state: 200-local cap
+	Name = "ToastLayer", BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 60,
+}, gui)
+state._toastScale = make("UIScale", { Scale = 1 }, state._toastWrap)
+local toastHolder = make("Frame", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(392, 76),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -104),
+	BorderSizePixel = 0,
+}, state._toastWrap)
+make("UIListLayout", {
+	Padding = UDim.new(0, 6),
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	VerticalAlignment = Enum.VerticalAlignment.Bottom,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, toastHolder)
+
+-- CREW-PW-UI9 centre-bottom stack layout (known ui8 leftovers:
+-- tutorial x toast/talk-chip, portrait toast x tank corner).
+-- One owner for toast/tutorial/chip/env/location vertical order:
+-- landscape tutorial lives in the left column, toast centre+24
+-- (clear of tutorial right edge 484 and the job card), chip rides
+-- above the live toast height; portrait toast stacks above the
+-- tutorial (or above the tank when no tutorial), chip above that,
+-- env pill + location/connecting banners above the chip. Chip is
+-- in the WorkerE closure: it reads state._chipTopOffset per tick.
+state._toastH = 0
+function state._stackLayout()
+	local tutH = 0 -- UI16 tutorial card retired (STEP in objective)
+	if state._portrait then
+		state._tutCoverMap = false
+		state._chipLeft = false
+		-- left column: the job card owns the right (x380..680),
+		-- so tutorial/toast/chip/env all stack left of it
+		tutPanel.Position = UDim2.new(0, 14, 1, -200)
+		local toastBottom = tutH > 0 and (208 + tutH) or 198
+		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
+		local toastTop = (state._toastH or 0) > 0
+			and (toastBottom + state._toastH) or (200 + tutH)
+		local chipBottom = math.max(200 + tutH, toastTop) + 8
+		state._chipTopOffset = -(chipBottom + 46)
+		-- env/location only reserve chip space while it is up
+		local envBottom = chipBottom + (state._chipVisible and 54 or 8)
+		if settings.R8 and settings.R8.pill then
+			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
+		end
+		local locBottom = envBottom + 36
+		-- UI10: 440/520-wide banners at x=14 ran under the portrait
+		-- job card (x380..680). Left column is 360 wide; shrink to it.
+		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(360, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(332, c.Size.Y.Offset) end
+			end
+			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
+		end
+		banner.Size = UDim2.fromOffset(360, 54)
+		bannerText.Size = UDim2.fromOffset(332, 54)
+		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
+	else
+		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(440, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(412, c.Size.Y.Offset) end
+			end
+		end
+		banner.Size = UDim2.fromOffset(520, 54)
+		bannerText.Size = UDim2.fromOffset(496, 54)
+		tutPanel.Position = UDim2.new(0, 84, 1, -100)
+		-- UI15: at 130-145% text on a short landscape screen the
+		-- tutorial card grows up under the minimap (WE root outranks
+		-- main, so the map ate the card's top lines). The map hides
+		-- while the card would cover it; it returns after.
+		state._tutCoverMap = tutH > 0
+			and (state._designH or 720) - 100 - tutH < (state._topY or 64) + 308
+		-- UI15: an urgent toast over WorkerE (FIRE confirm) sat
+		-- centre-bottom exactly over the card's SURE?/ASSIGN/LEAVE
+		-- row at 720p -- visible feedback, invisible button. It
+		-- rides the left column instead (clear of card + panel).
+		local urgentWE = settings._toast and settings._toast.showingUrgent
+			and state._workerEOpen
+		toastHolder.Position = urgentWE and UDim2.new(0, 276, 1, -104) -- UI16 clear of slim rail
+			or UDim2.new(0.5, 34, 1, -104)
+		-- UI15: a tall (145% text) toast pushed the talk chip up
+		-- into the objective pill on phone landscape. Chip rides
+		-- above the tutorial in the left column instead.
+		if (state._toastH or 0) > 190 then
+			state._chipLeft = true
+			state._chipTopOffset = -(100 + tutH + 54)
+		else
+			state._chipLeft = false
+			state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		end
+	end
+end
+
+local popupHolder = make("Frame", {
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	BorderSizePixel = 0,
+}, root)
+
+-- Completion banner ----------------------------------------------------
+local completeBanner = label(root, "JOB 100% CLEAN!",
+	UDim2.fromOffset(480, 56), UDim2.new(0.5, -240, 0.28, -28), 36, COL.green, Enum.TextXAlignment.Center)
+completeBanner.TextStrokeTransparency = 0.3
+completeBanner.TextStrokeColor3 = COL.dark
+completeBanner.Visible = false
+
+----------------------------------------------------------------------
+-- v7 hub/site GUI: direction markers + arrival banner.
+-- Everything v7 lives in one V6 table: the main chunk is at Luau's
+-- 200-local limit, so new systems get fields, not locals.
+-- Logic lives further down (needs state + character); this is layout.
+-- (v5's minimap, district dots, drive pedals and truck marker are
+-- gone -- there is no town to navigate any more.)
+----------------------------------------------------------------------
+
+local V6 = { sprayBtnBase = false, sprintHeld = false, bannerToken = 0,
+	keys = {}, driveTouch = {}, driveAcc = 0, wasDriving = false }
+
+do
+	-- Marker pill: SHOP at the hub (cyan), the one physical hub
+	-- destination (jobs are TAKE A JOB UI only, no board marker).
+	-- Dark text on a bright
+	-- pill reads at a glance; AnchorPoint centre so placement is
+	-- just "put the centre here".
+	local function markerPill(name, w, h, fontSize)
+		local pill = make("Frame", {
+			Name = name,
+			BackgroundColor3 = COL.gold,
+			BackgroundTransparency = 0.08,
+			Size = UDim2.fromOffset(w, h),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			BorderSizePixel = 0,
+			ZIndex = 8,
+		}, root)
+		corner(pill, math.floor(h / 2))
+		stroke(pill, COL.dark, 1.5)
+		local text = label(pill, "", UDim2.fromScale(1, 1), nil, fontSize, COL.dark,
+			Enum.TextXAlignment.Center)
+		text.ZIndex = 9
+		pill.Visible = false
+		return pill, text
+	end
+	V6.jobMarker, V6.jobMarkerText = markerPill("JobMarker", 106, 27, 14)
+
+	-- Arrival banner: brief, subtle overlay when location flips
+	-- hub <-> site ("Arriving at Maple House -- your site" / "Back
+	-- at the hub"). Frames + text only, no external assets. Fades
+	-- itself out; a newer flip replaces it immediately.
+	local bannerFrame = panelFrame(root, UDim2.fromOffset(440, 64),
+		UDim2.new(0.5, -220, 0, 164))
+	bannerFrame.Name = "LocationBanner"
+	bannerFrame.BackgroundTransparency = 0.08
+	bannerFrame.ZIndex = 9
+	bannerFrame.Visible = false
+	V6.locationBanner = bannerFrame
+	state._locationBanner = bannerFrame -- stack layout (portrait)
+	for _, c in ipairs(bannerFrame:GetChildren()) do
+		if c:IsA("UIStroke") then V6.locationBannerStroke = c end
+	end
+	V6.locationTitle = label(bannerFrame, "", UDim2.fromOffset(412, 34),
+		UDim2.fromOffset(14, 6), 25, COL.text, Enum.TextXAlignment.Center)
+	V6.locationTitle.ZIndex = 10
+	V6.locationSub = label(bannerFrame, "", UDim2.fromOffset(412, 22),
+		UDim2.fromOffset(14, 38), 13, COL.muted, Enum.TextXAlignment.Center)
+	V6.locationSub.ZIndex = 10
+
+	function V6.showLocationBanner(title, sub, accent)
+		V6.bannerToken = V6.bannerToken + 1
+		local token = V6.bannerToken
+		V6.locationTitle.Text = title
+		V6.locationTitle.TextColor3 = accent or COL.text
+		V6.locationTitle.TextTransparency = 0
+		V6.locationSub.Text = sub or ""
+		V6.locationSub.TextTransparency = 0
+		bannerFrame.BackgroundTransparency = 0.08
+		if V6.locationBannerStroke then
+			V6.locationBannerStroke.Color = accent or COL.stroke
+			V6.locationBannerStroke.Transparency = 0.25
+		end
+		bannerFrame.Visible = true
+		task.delay(2.6, function()
+			if token ~= V6.bannerToken then return end
+			local ok = pcall(function()
+				local info = TweenInfo.new(0.6)
+				TweenService:Create(bannerFrame, info,
+					{ BackgroundTransparency = 1 }):Play()
+				TweenService:Create(V6.locationTitle, info,
+					{ TextTransparency = 1 }):Play()
+				TweenService:Create(V6.locationSub, info,
+					{ TextTransparency = 1 }):Play()
+				if V6.locationBannerStroke then
+					TweenService:Create(V6.locationBannerStroke, info,
+						{ Transparency = 1 }):Play()
+				end
+			end)
+			task.wait(ok and 0.65 or 0)
+			if token == V6.bannerToken then bannerFrame.Visible = false end
+		end)
+	end
+
+	-- Round 4 drive HUD: HARD-DISABLED Jan 1 2027 (Bobby: all
+	-- vehicles decorative parked only). The `if false` gate means the
+	-- speedometer/EXIT/pedals are never even created; dead code kept
+	-- gated rather than excised from this 8k-line chunk.
+	if false then
+	local driveRoot = make("Frame", {
+		Name = "DriveRoot", BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 7,
+	}, root)
+	driveRoot.Visible = false
+	V6.driveRoot = driveRoot
+	local drivePanel = panelFrame(driveRoot, UDim2.fromOffset(520, 56),
+		UDim2.new(0.5, -260, 1, -166))
+	drivePanel.ZIndex = 7
+	V6.driveSpeed = label(drivePanel, "0 mph", UDim2.fromOffset(110, 56),
+		UDim2.fromOffset(12, 0), 26, COL.cyan)
+	V6.driveSpeed.ZIndex = 8
+	local driveHint = label(drivePanel,
+		"Parked truck - free refill",
+		UDim2.fromOffset(270, 56), UDim2.fromOffset(126, 0), 15,
+		COL.muted, Enum.TextXAlignment.Center)
+	driveHint.ZIndex = 8
+	V6.driveExitBtn = button(drivePanel, "EXIT", UDim2.fromOffset(104, 42),
+		UDim2.fromOffset(404, 7), Color3.fromRGB(140, 60, 40), 18)
+	V6.driveExitBtn.Name = "DriveExitBtn"
+	V6.driveExitBtn.ZIndex = 8
+	connect(V6.driveExitBtn, "MouseButton1Click", function()
+		V6.driveExitRequested = true
+	end)
+	local function pedal(name, text, size, pos, bg, flag)
+		local b = button(driveRoot, text, size, pos, bg, 20)
+		b.Name = name
+		b.ZIndex = 7
+		-- round 5: count held inputs per pedal (multi-touch: one
+		-- finger lifting must not clear another still holding, and
+		-- a finger lifted off-button must not stick the pedal --
+		-- counts are also cleared on every drive start/stop below)
+		V6.driveTouchCount = V6.driveTouchCount or {}
+		connect(b, "InputBegan", function(input)
 			local t = input.UserInputType
 			if t == Enum.UserInputType.Touch
 				or t == Enum.UserInputType.MouseButton1 then
@@ -76,8 +466,27 @@ local function makePanel(title, width, height)
 			Size = UDim2.fromOffset(width - 8, 46), Position = UDim2.fromOffset(4, 4),
 			BackgroundColor3 = bandCol, BorderSizePixel = 0, ZIndex = 10 }, p)
 		corner(band, 16)
+		-- CREW3 header dressing: gradient band, icon disc with the
+		-- panel's own glyph, gold underline stripe.
+		local bg2 = make("UIGradient", { Rotation = 90 }, band)
+		bg2.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(math.min(1, bandCol.R * 1.4 + 0.12), math.min(1, bandCol.G * 1.4 + 0.12), math.min(1, bandCol.B * 1.4 + 0.12))),
+			ColorSequenceKeypoint.new(1, Color3.new(bandCol.R * 0.66, bandCol.G * 0.66, bandCol.B * 0.74)) })
+		local glyph = title == "SHOP" and "$" or title == "TAKE A JOB" and "✓"
+			or title == "SETTINGS" and "⚙" or "★"
+		local disc = make("Frame", { Name = "PanelHeaderDisc", Active = false,
+			Position = UDim2.fromOffset(10, 5), Size = UDim2.fromOffset(36, 36),
+			BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 11 }, band)
+		corner(disc, 18)
+		local gl = label(disc, glyph, UDim2.fromOffset(36, 36), UDim2.fromOffset(0, 0), 22, bandCol, Enum.TextXAlignment.Center)
+		gl.Font = Enum.Font.FredokaOne; gl.ZIndex = 12
+		local stripe = make("Frame", { Name = "PanelHeaderStripe", Active = false,
+			Position = UDim2.fromOffset(14, 41), Size = UDim2.fromOffset(width - 36, 4),
+			BackgroundColor3 = COL.gold, BackgroundTransparency = 0.15,
+			BorderSizePixel = 0, ZIndex = 11 }, band)
+		corner(stripe, 2)
 	end
-	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 26, COL.text)
+	local t = label(p, title, UDim2.fromOffset(width - 118, 40), UDim2.fromOffset(64, 6), 28, COL.text)
 	t.Font = Enum.Font.FredokaOne -- UI16
 	t.ZIndex = 11
 	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
@@ -89,7 +498,8 @@ local function makePanel(title, width, height)
 		Position = UDim2.fromOffset(12, 92),
 		CanvasSize = UDim2.fromOffset(0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 6,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = COL.gold,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, p)
 	list.ZIndex = 11
@@ -330,6 +740,7 @@ local function bindRemotes(folder)
 		settings._lastStateAt = os.clock()
 		local prevCoins = state.coins
 		local hadJob = state.job ~= nil
+		local prevJobId = state.job and state.job.id or nil -- crew4 next-job pick
 		local prevLocation = state.location
 
 		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
@@ -434,6 +845,21 @@ local function bindRemotes(folder)
 		end
 		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
 			settings.R3.play("success", "complete")
+			-- crew4 finish payoff: pay banner + one-tap NEXT JOB
+			-- (was confetti + a toast, then hunt TAKE A JOB again).
+			local gained = (state.coins or 0) - (prevCoins or 0)
+			completeBanner.Text = "JOB DONE!  +" .. fmt(gained) .. " coins"
+			completeBanner.TextTransparency = 0
+			completeBanner.Visible = true
+			settings._finishBannerUntil = os.clock() + 3.2
+			settings._bannerToken = (settings._bannerToken or 0) + 1
+			local bToken = settings._bannerToken
+			task.delay(3.2, function()
+				if bToken ~= settings._bannerToken then return end
+				completeBanner.Visible = false
+				completeBanner.Text = "JOB 100% CLEAN!"
+			end)
+			if settings._showNextJob then settings._showNextJob(prevJobId) end
 			settings.R3.confetti(popupHolder, function(holder, col, i)
 				local piece = make("Frame", {
 					BackgroundColor3 = col, BorderSizePixel = 0,
@@ -899,6 +1325,10 @@ local bannerJobKey = nil
 settings._bannerToken = 0 -- UI14 (on settings: 200-local cap)
 local function maybeCompletionBanner()
 	local job = state.job
+	if not job and settings._finishBannerUntil
+		and os.clock() < settings._finishBannerUntil then
+		return -- crew4: finish-pay banner owns the slot briefly
+	end
 	if not job then
 		-- UI14: banner floated over the hub / next site until its
 		-- delay ran out; job gone = banner gone.
@@ -910,6 +1340,7 @@ local function maybeCompletionBanner()
 	local pct = tonumber(job.pct) or 0
 	local key = tostring(job.id) .. ":" .. tostring(job.dirtTotal)
 	if pct >= 100 and bannerJobKey ~= key then
+		completeBanner.Text = "JOB 100% CLEAN!" -- crew4: finish banner reuses this label
 		bannerJobKey = key
 		settings._bannerToken = settings._bannerToken + 1
 		local token = settings._bannerToken
@@ -1449,10 +1880,10 @@ function refreshHUD()
 		if tostring(job.id) ~= tostring(milestoneJobId) then
 			milestoneJobId, milestonePrevPct = job.id, pct
 		elseif milestonePrevPct ~= nil then
-			for _, mark in ipairs({ 25, 50, 75, 90 }) do
+			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
 				if milestonePrevPct < mark and pct >= mark then
 					settings.R3.play("success", "milestone")
-					settings.gainPopup("+" .. mark .. "% CLEAN  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
+					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "") .. "  ~" .. fmt(job.estPay or 0) .. " coins", COL.gold)
 					if mark >= 90 then -- WAVE2 milestone celebration tuning
 						settings.R3.confetti(popupHolder, function(holder, col, i)
 							local piece = make("Frame", {
@@ -1479,7 +1910,7 @@ function refreshHUD()
 		if R3.spraying and R3.lastPct ~= nil and pct > R3.lastPct then
 			if not R3.streakStart then R3.streakStart, R3.streakMark = os.clock(), 0 end
 			local held = os.clock() - R3.streakStart
-			for _, mark in ipairs({ 15, 30, 45, 60 }) do
+			for _, mark in ipairs({ 8, 15, 30, 45, 60 }) do -- crew4: streak feedback at 8s
 				if held >= mark and R3.streakMark < mark then
 					R3.streakMark = mark
 					settings.gainPopup("CLEAN STREAK +" .. mark .. "s", COL.green)
@@ -1597,433 +2028,4 @@ function refreshHUD()
 		-- UI11: chars/line + line height follow the a11y text scale
 		local dScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
 		local lines = 0
-		for seg in string.gmatch(jobDetail.Text .. "\n", "([^\n]*)\n") do
-			lines = lines + math.max(1, math.ceil(#seg / math.max(16, 40 / dScale)))
-		end
-		local detailH = math.floor(math.clamp(lines, 2, 6) * 16 * dScale + 0.5)
-		if detailH ~= state._detailH then
-			state._detailH = detailH
-			jobDetail.Size = UDim2.fromOffset(276, detailH)
-			refreshJobCardExtras(job)
-		end
-		local designH = state._designH or 720
-		-- CREW-B: minTop rides topY (phone landscape topY~114 pushed
-		-- the objective card under TAKE A JOB; portrait stack grew).
-		-- Objective card: landscape topY+76 (compact 76 / full 128),
-		-- portrait topY+218; job card sits 12-16 below it.
-		local ty = state._topY or 64
-		local minTop = state._portrait and (ty + 196) -- UI16 below objective card
-			or (ty + 100) -- UI16 below top row (no WE objective card)
-		local top = math.max(minTop, designH / 2 - 240)
-		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
-		-- minTop -- on short screens the card rises those last units
-		-- instead of pushing FINISH/Return off the bottom edge.
-		local riseFloor = state._portrait and minTop or (ty + 92) -- UI16
-		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
-		jobCard.Position = UDim2.new(1, -20, 0, top)
-		-- Wand slot state (equipped green / backpack grey / absent dim)
-		if equipped then
-			state._wandBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
-			state._wandBtn.Text = "Pressure\nWand ✓"
-		elseif wandInBackpack() then
-			state._wandBtn.BackgroundColor3 = COL.panelLight
-			state._wandBtn.Text = "Pressure\nWand (tap)"
-		else
-			state._wandBtn.BackgroundColor3 = COL.grey
-			state._wandBtn.Text = "Pressure\nWand"
-		end
-	end
-	-- Shop button reads greyed on site (still opens to browse;
-	-- buying is hub-only, enforced server-side too).
-	-- round 7 co-op UI: pill/panel/popup/button, all inert when off
-	if state._coopUI then state._coopUI.refresh() end
-	state._prestigeBtn.Visible = type(state.prestige) == "table"
-		and state.prestige.enabled == true and not state.job
-	shopBtn.BackgroundColor3 = atSite() and Color3.fromRGB(96, 84, 70)
-		or Color3.fromRGB(232, 132, 24) -- UI16
-	shopBtn.TextColor3 = atSite() and COL.muted or COL.text
-
-	-- Lagging zone, for the late-job objective ("where's the rest?").
-	local worstZone, worstPct = nil, nil
-	for _, z in ipairs(zones) do
-		local zp = tonumber(z.pct) or 0
-		if zp < 95 and (worstPct == nil or zp < worstPct) then
-			worstZone, worstPct = tostring(z.name or "a zone"), zp
-		end
-	end
-
-	if not remotesReady then
-		-- UI11: canonical connecting line, not a second wording
-		local fsPill = state._firstStep and state._firstStep() or nil
-		objective.Text = fsPill and fsPill.line or "Connecting..."
-	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
-		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
-	elseif not job and state._firstStep and state._firstStep() then
-		-- UI11: wand-in-backpack used to outrank STEP 1 here while
-		-- NEXT/tutorial/Wanda said buy/take-a-job. Buying needs no
-		-- wand; equip guidance returns once the first step is done.
-		objective.Text = state._firstStep().line
-	elseif not equipped and wandInBackpack()
-		-- UI14: equip guidance outranked FINISH-ready / 100% / the
-		-- return-to-hub step -- none of those need the wand in hand.
-		and not (job and (tonumber(job.pct) or 0) >= finishPctOf(job))
-		and not (not job and atSite()) then
-		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
-	elseif not job and atSite() then
-		objective.Text = "Job done -- Return to hub (button, right)"
-	elseif not job then
-		-- Goal-directed hub objective (round 2 first-5 audit): a new
-		-- player needs ONE next step, not a menu description.
-		local cheapest, cheapestName = nil, nil
-		for _, item in ipairs(SHOP_ITEMS) do
-			local p = priceOf(item.id)
-			-- UI16: same owned/maxed skip as NEXT (above)
-			if (item.ownedKey and state.owned
-					and state.owned[item.ownedKey] == true)
-				or (item.tierKey and (tonumber(state.tiers
-					and state.tiers[item.tierKey]) or 0)
-					>= (item.maxTier or MAX_TIER)) then
-				p = nil
-			end
-			-- WAVE3: Crew Fund is the endgame sink, not an upgrade --
-			-- only point at it once real gear is maxed (cheapest nil).
-			if p and item.id ~= "fund" and (not cheapest or p < cheapest) then
-				cheapest, cheapestName = p, item.name
-			end
-		end
-		if not cheapest and priceOf("fund") then
-			cheapest, cheapestName = priceOf("fund"), "Crew Fund (prestige)"
-		end
-		local fsObj = state._firstStep and state._firstStep() or nil
-		if fsObj then
-			-- CREW-PW-CLIENT: the canonical first step, identical
-			-- words to tutorial/NEXT/Wanda/welcome; advances on buy.
-			objective.Text = fsObj.line
-		elseif cheapest and (tonumber(state.coins) or 0) >= cheapest then
-			objective.Text = "You can afford " .. cheapestName .. " (" .. fmt(cheapest) .. ") -- SHOP at the hub, or TAKE A JOB for more work"
-		elseif cheapest then
-			objective.Text = "Next upgrade: " .. cheapestName .. " needs " .. fmt(cheapest - (tonumber(state.coins) or 0)) .. " more coins -- TAKE A JOB to earn"
-		else
-			objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear"
-		end
-	elseif atHub() then
-		objective.Text = "Progress saved -- TAKE A JOB to return to your site"
-	elseif tank <= 0 and tankMax > 0
-		and (tonumber(job.pct) or 0) < finishPctOf(job) then
-		-- CREW2: tank-empty used to outrank finish-ready/100% here
-		-- (WorkerE card already guarded this; the pill did not), and
-		-- hydrant/truck refill is proximity, not a prompt.
-		objective.Text = "Tank empty -- stand by a hydrant, truck, or wall spigot"
-	elseif (tonumber(job.pct) or 0) >= 100 then
-		objective.Text = "100% clean! Hit FINISH JOB for full pay"
-	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
-		objective.Text = "Hunt the last dirt -- weakest zone: "
-			.. string.format("%s %.1f%%", worstZone, worstPct)
-	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
-		objective.Text = state._finishLine(job) .. string.format(" -- you are at %.1f%%; FINISH, or spray to 100%% for full pay", tonumber(job.pct) or 0)
-	else
-		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
-	end
-
-	-- Nozzle bar
-	for _, def in ipairs(NOZZLES) do
-		local b = nozzleButtons[def.id]
-		local owned = nozzleOwned(def)
-		local selected = state.nozzle == def.id
-		if selected then
-			b.BackgroundColor3 = Color3.fromRGB(15, 120, 190)
-			b.TextColor3 = COL.text
-			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
-		elseif owned then
-			-- UI16 each nozzle its own colour (fan sky/jet blue/
-			-- turbo orange/surface teal), selected = bright blue
-			b.BackgroundColor3 = def.id == "fan" and Color3.fromRGB(38, 132, 190)
-				or def.id == "jet" and Color3.fromRGB(52, 84, 210)
-				or def.id == "turbo" and Color3.fromRGB(214, 110, 28)
-				or Color3.fromRGB(18, 150, 138)
-			b.TextColor3 = COL.text
-			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
-		else
-			b.BackgroundColor3 = Color3.fromRGB(35, 45, 58)
-			b.TextColor3 = COL.grey
-			b.Text = def.key .. "  " .. def.name .. "\nLOCKED"
-		end
-	end
-	foamBtn.Visible = state.owned and state.owned.foam == true
-	foamBtn.Text = state.foamOn and "FOAM\nON" or "FOAM\nOFF"
-	foamBtn.BackgroundColor3 = state.foamOn and Color3.fromRGB(200, 220, 240) or COL.panelLight
-	foamBtn.TextColor3 = state.foamOn and COL.dark or COL.text
-
-	maybeCompletionBanner()
-	if state._syncObjectiveSub then state._syncObjectiveSub() end -- UI16
-	refreshTutorial()
-end
-
-----------------------------------------------------------------------
--- TAKE A JOB + shop lists (rebuilt when their inputs change)
-----------------------------------------------------------------------
-
-local jobsSignature, shopSignature = nil, nil
-
-local function clearList(list)
-	for _, c in ipairs(list:GetChildren()) do
-		if not c:IsA("UIListLayout") then c:Destroy() end
-	end
-end
-
-function rebuildJobs()
-	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
-		tostring(state.coins), -- UI10: first-step hint flips buy/job at the hose price
-		tostring(state.prices and state.prices.hose), -- UI10: connecting -> STEP 1
-		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
-		state.job and tostring(state.job.id) or "-",
-		-- pct only feeds the row at the hub (saved %); on site it
-		-- rebuilt every row each % the crew cleaned, eating clicks
-		state.job and atHub()
-			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10 + 0.5)) or "-", -- UI16: sig bucket rounds like the %.1f display (floor left 80.0 up at 80.09)
-		tostring(state.tiers and state.tiers.hose), -- hint follows first-step phase
-		-- UI12: BIG header capacity line/pips read bigSites
-		state.bigSites and (tostring(state.bigSites.active) .. "/"
-			.. tostring(state.bigSites.cap) .. "/"
-			.. tostring(state.bigSites.queued)) or "-" }
-	for _, j in ipairs(state.jobs or {}) do
-		-- Cooldown bucketed to 10s in the signature: the server
-		-- rebroadcasts it ticking down, and rebuilding every row
-		-- each second would eat clicks. Display is "~" anyway.
-		local cd = tonumber(j.cooldown) or 0
-		table.insert(parts, table.concat({
-			tostring(j.id), tostring(j.name), tostring(j.level),
-			tostring(j.pay), tostring(j.locked), tostring(j.taken),
-			tostring(math.ceil(cd / 10)),
-			tostring(j.sizeLabel), tostring(j.estMinutes),
-			tostring(j.tier), tostring(j.finishPct),
-			tostring(j.bonusAtPct), -- UI13: gate line reads it, sig didn't
-			tostring(savedPctOf(j)),
-		}, ":"))
-	end
-	local sig = table.concat(parts, "|")
-	if sig == jobsSignature then return end
-	jobsSignature = sig
-	-- CREW-PW-CLIENT: panel hint repeats the canonical first step
-	-- while it applies (opening TAKE A JOB before buying the hose
-	-- used to contradict every other surface).
-	do
-		local fsJobs = state._firstStep and state._firstStep() or nil
-		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
-			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below."
-				or fsJobs.phase == "job" and ". Pick a QUICK job below." or "."))
-			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
-	end
-	-- signature rebuilds (cooldown bucket, saved %) destroyed the
-	-- rows and snapped a scrolled-to-BIG list back to the top
-	local keepScroll = jobsList.CanvasPosition
-	clearList(jobsList)
-
-	if not state.jobs or #state.jobs == 0 then
-		local l = label(jobsList, gotFirstState and "No jobs listed yet -- check back in a moment."
-			or "Waiting for server... (asking again automatically)", UDim2.fromOffset(520, 44), nil, 16, COL.muted)
-		l.LayoutOrder = 1
-		return
-	end
-
-	-- v7: two sections, QUICK first then BIG. Taking a row travels
-	-- you to your private site; a saved row resumes where you left. A tier with no jobs
-	-- (removed server-side, or old state where everything is big)
-	-- renders no header at all. Within a section: level gate, then
-	-- shortest first, then pay. Copies sorted; state.jobs untouched.
-	-- The list is a ScrollingFrame (AutomaticCanvasSize.Y), so
-	-- 13 rows + 2 headers just scrolls inside the 470px panel.
-	local sections = {
-		{ tier = "quick", title = "QUICK JOBS  (5-8 min)",
-			sub = "short jobs, your own site",
-			bg = Color3.fromRGB(12, 96, 86), accent = COL.teal, jobs = {} },
-		{ tier = "big", title = "BIG PROJECTS  (35-40 min)",
-			sub = "whole properties, big payouts",
-			bg = Color3.fromRGB(104, 78, 18), accent = COL.gold, jobs = {} },
-	}
-	for _, j in ipairs(state.jobs) do
-		local bucket = tierOf(j) == "quick" and sections[1].jobs or sections[2].jobs
-		table.insert(bucket, j)
-	end
-	for _, section in ipairs(sections) do
-		table.sort(section.jobs, function(a, b)
-			local la, lb = tonumber(a.level) or 1, tonumber(b.level) or 1
-			if la ~= lb then return la < lb end
-			local ma, mb = tonumber(a.estMinutes) or 999, tonumber(b.estMinutes) or 999
-			if ma ~= mb then return ma < mb end
-			return (tonumber(a.pay) or 0) < (tonumber(b.pay) or 0)
-		end)
-	end
-
-	local order = 0
-	local startHereShown = false
-	for _, section in ipairs(sections) do
-		if #section.jobs > 0 then
-			order = order + 1
-			local header = panelFrame(jobsList, UDim2.fromOffset(524, 38), nil)
-			header.Name = "Section_" .. section.tier
-			header.LayoutOrder = order
-			header.BackgroundColor3 = section.bg
-			header.BackgroundTransparency = 0.05
-			for _, c in ipairs(header:GetChildren()) do
-				if c:IsA("UIStroke") then c.Color = section.accent end
-			end
-			local hTitle = label(header, section.title,
-				UDim2.fromOffset(300, 38), UDim2.fromOffset(14, 0), 19, section.accent)
-			hTitle.ZIndex = 12
-			local hSub = label(header, section.sub,
-				UDim2.fromOffset(260, 38), UDim2.fromOffset(250, 0), 13, COL.muted,
-				Enum.TextXAlignment.Right)
-			hSub.ZIndex = 12
-			-- UI12 unique detail: BIG header wears the live site
-			-- capacity as a roofline -- one little roof diamond per
-			-- BIG site slot (gold = washing now, hollow = open),
-			-- queue named in words when full. bigSites rode every
-			-- StateUpdate and was displayed nowhere; a full server
-			-- only explained itself after tapping a BIG row.
-			if section.tier == "big" and type(state.bigSites) == "table" then
-				local cap = math.floor(tonumber(state.bigSites.cap) or 0)
-				local active = math.floor(tonumber(state.bigSites.active) or 0)
-				local queued = math.floor(tonumber(state.bigSites.queued) or 0)
-				if cap > 0 then
-					hSub.Text = active >= cap
-						and ("BIG sites FULL " .. active .. "/" .. cap
-							.. (queued > 0 and (" -- " .. queued .. " in line, tap to queue")
-								or " -- tap a BIG job to queue"))
-						or ("whole properties, big payouts -- sites "
-							.. active .. "/" .. cap .. " washing")
-					hSub.TextColor3 = active >= cap and COL.amber or COL.muted
-					local pips = math.min(cap, 8)
-					for i = 1, pips do
-						local roof = make("Frame", {
-							Name = "BigSiteRoof" .. i, BorderSizePixel = 0,
-							Size = UDim2.fromOffset(11, 11), Rotation = 45,
-							Position = UDim2.fromOffset(510 - i * 17, 24),
-							BackgroundColor3 = COL.gold,
-							BackgroundTransparency = i <= active and 0.05 or 0.88,
-							ZIndex = 12 }, header)
-						corner(roof, 3)
-						stroke(roof, COL.gold, 1.5)
-					end
-					hSub.Size = UDim2.fromOffset(260, 24)
-					hSub.Position = UDim2.fromOffset(250, 0)
-				end
-			end
-
-			for _, job in ipairs(section.jobs) do
-				order = order + 1
-				local quick = section.tier == "quick"
-				local locked = job.locked == true
-					or ((tonumber(job.level) or 1) > (tonumber(state.level) or 1))
-				local active = state.job and tostring(state.job.id) == tostring(job.id)
-				local savedPct = savedPctOf(job)
-				-- Active but back at the hub = paused: the row is the
-				-- way back to the site, not a dead "ACTIVE" label.
-				local pausedHere = active and atHub()
-				local taken = job.taken == true and not active
-				local cooldown = tonumber(job.cooldown) or 0
-				local cooling = cooldown > 0 and not active
-				local unavailable = locked or (active and not pausedHere) or taken or cooling
-				local row = panelFrame(jobsList, UDim2.fromOffset(524, 88), nil)
-				row.LayoutOrder = order
-				row.BackgroundColor3 = active and Color3.fromRGB(20, 70, 60)
-					or ((savedPct or 0) > 0 and Color3.fromRGB(24, 58, 66) or COL.panelLight)
-				local startHere = quick and not locked and not startHereShown
-					and (tonumber(state.jobsDone) or 0) == 0
-				if startHere then startHereShown = true end
-				local title = label(row, (startHere and "START HERE: " or "")
-					.. tostring(job.name or ("Job " .. tostring(job.id))),
-					UDim2.fromOffset(350, 30), UDim2.fromOffset(14, 4), 19,
-					startHere and COL.green or (locked and COL.grey or COL.text))
-				title.ZIndex = 12
-				-- Scale line: tier tag + size + time + pay, legible
-				-- before committing. All newer fields guarded.
-				local scaleBits = { quick and "QUICK" or "BIG" }
-				if job.sizeLabel ~= nil and tostring(job.sizeLabel) ~= "" then
-					table.insert(scaleBits, tostring(job.sizeLabel))
-				end
-				local estStr = fmtMinutes(job.estMinutes)
-				if estStr then table.insert(scaleBits, estStr) end
-				table.insert(scaleBits, fmt(job.pay or 0) .. " coins")
-				local sub = label(row, table.concat(scaleBits, "   ·   "),
-					UDim2.fromOffset(356, 26), UDim2.fromOffset(14, 34), 14,
-					locked and COL.grey or section.accent)
-				sub.ZIndex = 12
-				local gateBits = {}
-				if locked then
-					table.insert(gateBits, "LOCKED Lv " .. tostring(job.level or 1))
-				else
-					table.insert(gateBits, "Lv " .. tostring(job.level or 1) .. "+")
-				end
-				local mins, pay = tonumber(job.estMinutes), tonumber(job.pay)
-				if mins and mins > 0 and pay and pay > 0 then
-					table.insert(gateBits, "~" .. fmt(pay / mins) .. " coins/min")
-				end
-				table.insert(gateBits, "finish " .. finishPctOf(job) .. "%")
-				if tonumber(job.bonusAtPct) then
-					table.insert(gateBits, "bonus at " .. math.floor(job.bonusAtPct + 0.5) .. "%")
-				end
-				if savedPct ~= nil and savedPct > 0 and not (active and atSite()) then
-					table.insert(gateBits, string.format("saved %.1f%% -- resume", savedPct))
-				elseif active then
-					table.insert(gateBits, atSite() and "on site" or "active")
-				elseif taken then
-					table.insert(gateBits, "taken")
-				elseif cooling then
-					table.insert(gateBits, cooldown >= 60
-						and ("ready ~" .. math.ceil(cooldown / 60) .. " min")
-						or ("ready ~" .. math.ceil(cooldown) .. "s"))
-				end
-				local gate = label(row, table.concat(gateBits, "   ·   "),
-					UDim2.fromOffset(356, 24), UDim2.fromOffset(14, 60), 12, locked and COL.amber or COL.muted)
-				gate.ZIndex = 12
-				local takeText
-				if pausedHere then
-					takeText = "RETURN\nTO SITE"
-				elseif active then
-					takeText = "ON SITE"
-				elseif locked then
-					takeText = "LOCKED"
-				elseif taken then
-					takeText = "TAKEN"
-				elseif cooling then
-					takeText = "COOLDOWN"
-				elseif savedPct ~= nil and savedPct > 0 then
-					takeText = string.format("RESUME SITE\n%.1f%% saved", savedPct)
-				else
-					takeText = "GO TO\nJOB SITE"
-				end
-				local take = button(row, takeText,
-					UDim2.fromOffset(132, 56), UDim2.fromOffset(378, 16),
-					unavailable and COL.grey or Color3.fromRGB(20, 130, 85), 15)
-				take.ZIndex = 12
-				local jobId = job.id
-				connect(take, "MouseButton1Click", function()
-					-- UI16: double-tap fired TakeJob twice (two site
-					-- builds / two 9s fail timers); BUY/FINISH/LEAVE
-					-- all had guards, this row did not.
-					if not locked and not taken and not cooling
-						and os.clock() - (settings._takeAt or -9) < 2 then
-						return
-					end
-					if locked then
-						showToast("Reach level " .. tostring(job.level or "?") .. " to take that job.")
-					elseif active and not pausedHere then
-						settings._takeAt = os.clock()
-						-- server sends us back to the site (never stranded)
-						showToast("Sending you back to your site...")
-						fire("TakeJob", jobId)
-						closePanels()
-					elseif taken then
-						showToast("Someone else is on that job -- pick another.")
-					elseif cooling then
-						showToast("That property is resetting -- ready soon.")
-					else
-						settings._takeAt = os.clock()
-						showToast("Building your site...")
-						fire("TakeJob", jobId)
-						closePanels()
-						settings._takeSawSite = false
-						task.delay(9, function()
-							-- CREW-B: a paused OTHER job used to mask
-				
+		for seg in string.gmatch(
