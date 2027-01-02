@@ -1,3 +1,12 @@
+ driveway/walkway gaps so no
+	-- dirt floats across the openings.
+	local function frontSegments(zone, y, b, h, facing, weights, spacing, gaps)
+		local sorted = {}
+		for _, g in ipairs(gaps) do table.insert(sorted, g) end
+		table.sort(sorted, function(p, q) return p[1] < q[1] end)
+		local cursor = aMin
+		local function emit(a1, a2)
+			if a2 - a1 >= 3 then
 				table.insert(surfs, S(zone, C((a1 + a2) / 2, y, b), a2 - a1, h, facing, weights, spacing))
 			end
 		end
@@ -1202,13 +1211,25 @@ function CONFIG.bigQueue.pos(player)
 	return nil
 end
 function CONFIG.notifyBigQueue()
-	while #CONFIG.bigQueue > 0 and CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
-		local q = table.remove(CONFIG.bigQueue, 1)
-		local d = playerData[q.player]
-		if d and not d.job then -- playerData presence = still in server (pruned on removing)
-			toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
-				.. " in TAKE A JOB now and your site will build.")
+	-- CREW-A: a queued player who took a QUICK job while waiting used
+	-- to be popped + silently dropped here when a BIG spot opened
+	-- mid-quick. Keep them queued (finish/leave re-notifies via
+	-- teardown); only prune players who left, toast the first
+	-- eligible waiter per open spot.
+	while CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
+		local idx = nil
+		for i = #CONFIG.bigQueue, 1, -1 do
+			if not playerData[CONFIG.bigQueue[i].player] then
+				table.remove(CONFIG.bigQueue, i) -- left the server
+			end
 		end
+		for i, q in ipairs(CONFIG.bigQueue) do
+			if not playerData[q.player].job then idx = i break end
+		end
+		if not idx then return end
+		local q = table.remove(CONFIG.bigQueue, idx)
+		toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
+			.. " in TAKE A JOB now and your site will build.")
 	end
 end
 
@@ -1318,8 +1339,16 @@ function CONFIG.coopSweep()
 		end
 	end
 end
+function CONFIG.prestigeEnabled() -- Workspace attribute overrides live (coop/seasonal pattern); default stays OFF
+	local o = Workspace:GetAttribute("PrestigeEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Prestige.Enabled == true
+end
+function CONFIG.prestigeMaxCount()
+	return math.max(0, math.floor((CONFIG.Prestige.MaxMult - 1) / CONFIG.Prestige.PayMultPer + 0.5))
+end
 function CONFIG.prestigeMult(d)
-	if not CONFIG.Prestige.Enabled then return 1 end
+	if not CONFIG.prestigeEnabled() then return 1 end
 	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
 end
 function CONFIG.weeklyFor(d)
@@ -1555,7 +1584,7 @@ CONFIG._sendStateFull = function(player)
 		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
 		fundLevel = d.fundLevel or 0,
 		weekly = CONFIG.weeklyFor(d),
-		prestige = { enabled = CONFIG.Prestige.Enabled, count = d.prestige or 0,
+		prestige = { enabled = CONFIG.prestigeEnabled(), count = d.prestige or 0,
 			minLevel = CONFIG.Prestige.MinLevel },
 		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
 		career = careerFor(d),
@@ -1756,26 +1785,4 @@ local function loadData(player)
 		for k in pairs(d.owned) do d.owned[k] = saved.owned[k] == true end
 	end
 	if type(saved.tiers) == "table" then
-		d.tiers.pressure = math.floor(sane(saved.tiers.pressure, 0, #PRESSURE_PRICE, 0))
-		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
-		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
-	end
-	if type(saved.nozzle) == "string" and NOZZLES[saved.nozzle]
-		and (saved.nozzle == "fan" or d.owned[saved.nozzle]) then
-		d.nozzle = saved.nozzle
-	end
-	d.foamOn = saved.foamOn == true and d.owned.foam
-	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
-	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
-	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
-	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
-	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
-	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
-	d.weekDone = saved.weekDone == true
-	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
-	d.contractDone = saved.contractDone == true
-	if type(saved.settings) == "table" then
-		local v = tonumber(saved.settings.volume)
-		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
-		d.settings.muted = saved.settings.muted == true
-		d.settings.particles = saved.settings.particles ~= false
+		d.tiers.pressure = math.floor(sane(saved.

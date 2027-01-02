@@ -1,3 +1,26 @@
+tiers.pressure, 0, #PRESSURE_PRICE, 0))
+		d.tiers.tank = math.floor(sane(saved.tiers.tank, 0, #TANK_PRICE, 0))
+		d.tiers.hose = math.floor(sane(saved.tiers.hose, 0, #HOSE_PRICE, 0))
+	end
+	if type(saved.nozzle) == "string" and NOZZLES[saved.nozzle]
+		and (saved.nozzle == "fan" or d.owned[saved.nozzle]) then
+		d.nozzle = saved.nozzle
+	end
+	d.foamOn = saved.foamOn == true and d.owned.foam
+	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
+	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
+	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
+	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
+	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
+	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
+	d.weekDone = saved.weekDone == true
+	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
+	d.contractDone = saved.contractDone == true
+	if type(saved.settings) == "table" then
+		local v = tonumber(saved.settings.volume)
+		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
+		d.settings.muted = saved.settings.muted == true
+		d.settings.particles = saved.settings.particles ~= false
 		d.settings.shake = saved.settings.shake ~= false
 		d.settings.hints = saved.settings.hints ~= false
 		d.settings.detail = saved.settings.detail == "balanced" and "balanced" or "high"
@@ -468,7 +491,14 @@ local function finishJob(player, auto)
 	local pct = jobPct(job)
 	if auto or pct >= job.finishPct then job.finished = true end
 	if not auto and pct < job.finishPct then
-		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.", pct, job.finishPct))
+		local worstName, worstPct = nil, 101
+		for zone in pairs(job.zoneTotal) do
+			local zp = zonePct(job, zone)
+			if zp < worstPct then worstName, worstPct = zone, zp end
+		end
+		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.%s Follow the trail arrows to the nearest dirt.",
+			pct, job.finishPct,
+			worstName and string.format(" Dirtiest zone: %s at %.0f%%.", worstName, worstPct) or ""))
 		return
 	end
 	local tipMult = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
@@ -681,7 +711,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage). They follow you on site - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. They follow you there - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
@@ -699,19 +729,24 @@ end
 R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
 	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
 end)
-task.spawn(function() -- worker passive net, 1/min, online only
+task.spawn(function() -- worker net, 1/min, ONLY while on a job site
+	-- CREW-A: crew used to earn at the hub forever (AFK farm: all
+	-- three = +139/min idle, inflating totalEarned milestones too).
+	-- They follow you on site, so site time is when they earn.
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
 			local total = 0
-			for _, def in ipairs(CONFIG.WORKERS) do
-				local w = d.workers and d.workers[def.id]
-				if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+			if d.job then -- at hub: crew is off the clock, earns nothing
+				for _, def in ipairs(CONFIG.WORKERS) do
+					local w = d.workers and d.workers[def.id]
+					if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+				end
 			end
 			if total > 0 then
 				d.coins += total
 				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
+				toast(player, string.format("Crew earned +%d on site (after wages).", total))
 				sendState(player)
 			end
 		end
@@ -721,19 +756,25 @@ end)
 R.Prestige.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
-	if not CONFIG.Prestige.Enabled then toast(player, "Prestige is off on this server.") return end
+	if not CONFIG.prestigeEnabled() then toast(player, "Prestige is off on this server.") return end
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
 	if truck.byPlayer[player] then toast(player, "Exit the truck first, then prestige.") return end
+	if (d.prestige or 0) >= CONFIG.prestigeMaxCount() then
+		toast(player, string.format("Prestige maxed at %d (+%d%% job pay) -- no reset needed, keep washing!",
+			d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+		return
+	end
 	if d.level < CONFIG.Prestige.MinLevel then
 		toast(player, "Prestige needs level " .. CONFIG.Prestige.MinLevel .. " (you are " .. d.level .. ").")
 		return
 	end
 	d.prestige = (d.prestige or 0) + 1
 	d.level, d.xp = 1, 0
-	toast(player, string.format("PRESTIGE %d! Level reset, job pay +%d%% forever. Gear and coins kept.",
-		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+	toast(player, string.format("PRESTIGE %d! Level reset to 1 (level-gated jobs re-lock until you re-level), job pay +%d%% forever. Gear, coins and crew kept.%s",
+		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5),
+		d.savedJob and " Your saved job progress is kept, but retaking it needs its level again." or ""))
 	saveData(player, false)
 	sendState(player)
 end)
@@ -1121,19 +1162,29 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 		local key = string.sub(id, 8) -- jet / turbo / surface
 		if d.owned[key] then toast(player, "You already own that nozzle.") return end
 		price = ONE_TIME_PRICE[id]
-		label = key .. " nozzle"
+		label = ({ jet = "Jet Nozzle (pinpoint oil/rust)", turbo = "Turbo Nozzle (all-round power)",
+			surface = "Surface Cleaner (wide flat swath)" })[key]
 		apply = function() d.owned[key] = true; d.nozzle = key; d.foamOn = false end
 	elseif id == "foam" then
 		if d.owned.foam then toast(player, "You already own the foam cannon.") return end
 		price = ONE_TIME_PRICE.foam
-		label = "foam cannon"
+		label = "Foam Cannon (coat, then rinse for 2x)"
 		apply = function() d.owned.foam = true; d.foamOn = true end
 	elseif id == "pressure" or id == "tank" or id == "hose" then
 		local prices = id == "pressure" and PRESSURE_PRICE or (id == "tank" and TANK_PRICE or HOSE_PRICE)
 		local nextTier = d.tiers[id] + 1
 		if not prices[nextTier] then toast(player, "That upgrade is already maxed out.") return end
 		price = prices[nextTier]
-		label = id .. " tier " .. nextTier
+		if id == "hose" then
+			label = string.format("Longer Hose tier %d (reach %d -> %d studs)",
+				nextTier, HOSE_RANGE[d.tiers.hose], HOSE_RANGE[nextTier])
+		elseif id == "tank" then
+			label = string.format("Bigger Tank tier %d (%d -> %d water, refilled now)",
+				nextTier, TANK_MAX[d.tiers.tank], TANK_MAX[nextTier])
+		else
+			label = string.format("Pressure Pump tier %d (spray power +%d%%)",
+				nextTier, math.floor((PRESSURE_MULT[nextTier] - 1) * 100 + 0.5))
+		end
 		apply = function()
 			d.tiers[id] = nextTier
 			if id == "tank" then d.tank = tankMax(d) end
@@ -1260,6 +1311,29 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		return
 	end
 
+	-- CREW-A line-of-sight: hitPos is client-supplied and was only
+	-- range-checked, so dirt cleaned through house walls / under
+	-- movable furniture without sliding it. Block only when a solid
+	-- queryable part sits well before the claimed hit (>3 studs of
+	-- slack for fences/gutters/camera-vs-head offset); no hit at
+	-- all (query=false surface, headless stub) always passes.
+	if d.job then
+		local origin = root.Position + Vector3.new(0, 1.6, 0)
+		local delta = hitPos - origin
+		local dist = delta.Magnitude
+		if dist > 4 then
+			local okRay, result = pcall(function()
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { char }
+				return Workspace:Raycast(origin, delta, params)
+			end)
+			if okRay and result and result.Distance < dist - 3 then
+				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold E).", 4)
+				return
+			end
+		end
+	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
 		toastThrottled(player, "tank", "Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.", 4)
@@ -1499,7 +1573,11 @@ CONFIG._initPlayer = function(player)
 		task.delay(1.5, function()
 			if player.Parent and playerData[player] == d then
 				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
-					toast(player, "Welcome to Pressure Pro HQ! You have 250 starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!")
+					if d.tiers.hose == 0 and d.coins >= HOSE_PRICE[1] then
+						toast(player, string.format("Welcome to Pressure Pro HQ! You have %d starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!", d.coins))
+					else
+						toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB and pick a QUICK job to earn your first pay. Hold LEFT MOUSE and aim to spray; refill free at the parked truck or a hydrant!")
+					end
 				elseif not d.job and not d.savedJob then
 					local c = careerFor(d)
 					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
@@ -1941,90 +2019,4 @@ local function posePerson(npc, rootCF, t, pose)
 	local lean = pose.lean or 0
 	local base = rootCF * CFrame.new(0, bob, 0) * CFrame.Angles(lean, 0, math.sin(t * 0.9 + npc.phase) * 0.02)
 	local swing = pose.swing or 0.55
-	local function limbCF(pivot, angX, angZ, drop)
-		return base * CFrame.new(pivot) * CFrame.Angles(angX, 0, angZ or 0) * CFrame.new(0, -drop, 0)
-	end
-	-- legs + shoes
-	for _, side in ipairs({ "L", "R" }) do
-		local sign = side == "L" and 1 or -1
-		local ang
-		if pose.seated then ang = -1.35 + (pose.pedal and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
-		elseif pose.walkPhase then ang = math.sin(pose.walkPhase) * swing * sign
-		else ang = 0.03 * sign end
-		local hip = npc["hip" .. side]
-		P_["leg" .. side].CFrame = limbCF(hip, ang, 0, 1.05 * s)
-		-- shoe follows leg end, kept flatter
-		local shoeCF = base * CFrame.new(hip) * CFrame.Angles(ang * 0.82, 0, 0) * CFrame.new(0, -2.18 * s, -0.18 * s)
-		P_["shoe" .. side].CFrame = shoeCF
-		if P_["sole" .. side] then P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.28 * s, 0) end
-		if P_["shin" .. side] then
-			P_["shin" .. side].CFrame = base * CFrame.new(hip) * CFrame.Angles(ang * 0.92, 0, 0)
-				* CFrame.new(0, -1.72 * s, 0)
-		end
-	end
-	-- torso stack
-	P_.torso.CFrame = base * CFrame.new(0, 3.35 * s, 0)
-	P_.stripe.CFrame = base * CFrame.new(0, 3.05 * s, 0)
-	P_.collar.CFrame = base * CFrame.new(0, 4.32 * s, 0)
-	if P_.jacketL then
-		P_.jacketL.CFrame = base * CFrame.new(-0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, 0.05)
-		P_.jacketR.CFrame = base * CFrame.new(0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, -0.05)
-		P_.belt.CFrame = base * CFrame.new(0, 2.42 * s, 0)
-		P_.buckle.CFrame = base * CFrame.new(0, 2.42 * s, -0.56 * s)
-		P_.pocket.CFrame = base * CFrame.new(-0.48 * s, 3.85 * s, -0.56 * s)
-	end
-	if P_.vest then
-		P_.vest.CFrame = base * CFrame.new(0, 3.55 * s, 0)
-		P_.vestStripe.CFrame = base * CFrame.new(0, 3.35 * s, 0)
-	end
-	if P_.scarf then
-		P_.scarf.CFrame = base * CFrame.new(0, 4.52 * s, 0)
-		P_.scarfTail.CFrame = base * CFrame.new(0.34 * s, 3.85 * s, -0.62 * s) * CFrame.Angles(0.08, 0, 0.1)
-	end
-	if P_.apron then
-		P_.apron.CFrame = base * CFrame.new(0, 3.25 * s, -0.57 * s)
-		P_.apronStrap.CFrame = base * CFrame.new(0, 3.95 * s, -0.58 * s)
-	end
-	-- arms
-	for _, side in ipairs({ "L", "R" }) do
-		local sign = side == "L" and 1 or -1
-		local shoulder = npc["shoulder" .. side]
-		local angX, angZ, elbow = 0.06 * sign, 0.1 * -sign, -0.25
-		if pose.celebrate then
-			angX, angZ, elbow = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, -0.25
-		elseif pose.handsOnHips then
-			angX, angZ, elbow = -0.35, 0.95 * -sign, -2.15
-		elseif pose.thumbsUp and side == "R" then
-			angX, angZ, elbow = -1.5, 0.15, -0.55
-		elseif pose.armsCrossed then
-			angX, angZ, elbow = -0.55, 0.85 * sign, -1.5
-		elseif pose.holdBars then
-			angX, elbow = -0.95, -0.35
-		elseif pose.walkPhase then
-			angX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
-			elbow = pose.jogging and -1.25 or -0.4
-		end
-		if side == "R" and pose.wave and pose.wave > 0 then
-			angX = -2.85 * pose.wave
-			angZ = math.sin(t * 9) * 0.45 * pose.wave
-			elbow = -0.35
-		end
-		if side == "L" and pose.armRaiseL then angX, elbow = pose.armRaiseL, -0.2 end
-		if side == "R" and pose.armRaiseR then angX, elbow = pose.armRaiseR, -0.2 end
-		local upperCF = limbCF(shoulder, angX, angZ, 0.55 * s)
-		P_["arm" .. side].CFrame = upperCF
-		local elbowPos = base * CFrame.new(shoulder) * CFrame.Angles(angX, 0, angZ) * CFrame.new(0, -1.15 * s, 0)
-		local foreCF = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.5 * s, 0)
-		P_["fore" .. side].CFrame = foreCF
-		P_["hand" .. side].CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -1.12 * s, 0)
-		if side == "L" and P_.watch then
-			P_.watch.CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.82 * s, 0)
-		end
-		if side == "R" then npc.handRCF = P_["hand" .. side].CFrame end
-		if side == "L" then npc.handLCF = P_["hand" .. side].CFrame end
-	end
-	-- head + face (slight look-around when idle)
-	local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
-	local headCF = base * CFrame.new(0, 5.05 * s, 0) * CFrame.Angles(pose.headTilt or 0, headYaw, 0)
-	P_.head.CFrame = headCF
-	P_.nose.CFrame = headCF * CFrame.new(0
+	

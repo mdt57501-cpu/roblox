@@ -1,4 +1,39 @@
-ill on site = finished there.
+hen settings.R3.refreshSettingsUI() end
+		end
+		-- job=nil cannot ride in a table, so a full update (one carrying
+		-- coins or the job list) with no job field means "no active job".
+		-- A bare partial (e.g. tank only) leaves the job alone.
+		if incoming.job ~= nil then
+			state.job = incoming.job
+		elseif incoming.coins ~= nil or incoming.jobs ~= nil then
+			state.job = nil
+		end
+
+		if not gotFirstState then
+			gotFirstState = true
+			displayedCoins = state.coins or 0
+		elseif (state.coins or 0) > (prevCoins or 0) then
+			coinPopup((state.coins or 0) - (prevCoins or 0))
+		end
+		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
+			settings.R3.play("success", "complete")
+			settings.R3.confetti(popupHolder, function(holder, col, i)
+				local piece = make("Frame", {
+					BackgroundColor3 = col, BorderSizePixel = 0,
+					Size = UDim2.fromOffset(9, 14),
+					Position = UDim2.new(0.5, -260 + (i * 41) % 520, 0.22, -(i * 17) % 60),
+					Rotation = (i * 53) % 180,
+				}, holder)
+				pcall(function()
+					TweenService:Create(piece, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+						{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 30, 340),
+							Rotation = piece.Rotation + 260, BackgroundTransparency = 1 }):Play()
+				end)
+				return piece
+			end, { COL.cyan, COL.gold, COL.green, COL.teal })
+		end
+		if hadJob and state.job == nil and not atHub() then
+			-- Job cleared while still on site = finished there.
 			-- Cleared by returning to the hub is a pause, not a finish.
 			tutorialJobFinished = true
 		end
@@ -121,7 +156,7 @@ settings._toast.pump = function()
 	if not msg then return end
 	settings._toast.busy = true
 	settings.R3.toastSound(msg)
-	local lines = math.max(1, math.min(3, math.ceil(#msg / 42)))
+	local lines = math.max(1, math.min(4, math.ceil(#msg / 48))) -- CREW-B: 180-char welcome toast clipped at 3
 	local t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
 	t.BackgroundColor3 = COL.panel
 	t.BackgroundTransparency = 0.12
@@ -628,6 +663,11 @@ function refreshHUD()
 		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
+		if state._foamEdge then
+			state._foamEdge.Visible = pct > 0 and pct < 100
+			state._foamEdge.Position = UDim2.fromOffset(
+				12 + 276 * pct / 100 - 6, 87)
+		end
 		local dirtStr = ""
 		if job.dirtLeft ~= nil and job.dirtTotal ~= nil then
 			dirtStr = "Dirt left: " .. fmt(job.dirtLeft) .. " / " .. fmt(job.dirtTotal)
@@ -659,6 +699,7 @@ function refreshHUD()
 		jobPct.Text = "--%"
 		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
+		if state._foamEdge then state._foamEdge.Visible = false end
 		local contractLine = ""
 		if type(state.contract) == "table" and state.contract.text then
 			contractLine = "\n" .. tostring(state.contract.text)
@@ -1013,7 +1054,11 @@ function rebuildJobs()
 						fire("TakeJob", jobId)
 						closePanels()
 						task.delay(9, function()
-							if not (state and state.job) then
+							-- CREW-B: a paused OTHER job used to mask
+							-- a failed take (state.job non-nil).
+							if not (state and state.job
+								and tostring(state.job.id) == tostring(jobId)
+								and atSite()) then
 								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
 							end
 						end)
@@ -1245,6 +1290,7 @@ do
 		fill.Size = UDim2.fromScale(settings.volume, 1)
 		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
 		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
+		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
 		for key, b in pairs(settingsButtons) do
 			b.Text = settings[key] and "ON" or "OFF"
 			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
@@ -1257,7 +1303,7 @@ end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
 		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. Trucks are parked decoration; refill free beside one.\n\n"
+		.. "are buttons, Shift sprint. M = WORKERS/CAREER panel, T = talk to Wanda. Trucks are parked decoration; refill free beside one.\n\n"
 		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
 		.. "right) is the only job list; picking one sends you to your own site -- nobody "
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "
@@ -1267,10 +1313,21 @@ local settingsNote = label(settingsList,
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
-	UDim2.fromOffset(384, 220), nil, 14, COL.muted)
+	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
+-- CREW-B: an open SHOP/TAKE A JOB panel went stale -- walk into
+-- the shop with SHOP open and BUY stayed grey "walk to shop" until
+-- the next 5s broadcast; job cooldowns froze too. Signature guards
+-- inside both rebuilds make this 1s check cheap.
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if shopPanel.Visible then rebuildShop() end
+		if jobsPanel.Visible then rebuildJobs() end
+	end
+end)
 connect(jobsBtn, "MouseButton1Click", function()
 	if not state.jobs or #state.jobs == 0 then settings._requestState() end
 	rebuildJobs() showPanel(jobsPanel)
@@ -2235,73 +2292,4 @@ function onDirtInit(data)
 			built = false,
 		}
 		recs[i] = rec
-		maskSurfaces[i] = rec
-	end
-	-- build nearest-to-entry first so dirt is there when you arrive;
-	-- yield between surfaces (generation is the expensive part)
-	local order = {}
-	for i in ipairs(recs) do order[i] = i end
-	local ex, ez = data.entryX or 0, data.entryZ or 0
-	table.sort(order, function(a, b)
-		local ca, cb = recs[a].center, recs[b].center
-		return (ca.X - ex) ^ 2 + (ca.Z - ez) ^ 2
-			< (cb.X - ex) ^ 2 + (cb.Z - ez) ^ 2
-	end)
-	task.spawn(function()
-		for _, i in ipairs(order) do
-			if gen ~= maskGeneration then return end
-			local rec = recs[i]
-			if maskMode == nil then
-				-- first surface decides: EditableImage or disc fallback
-				if buildImageSurface(rec, seed + i * 7) then
-					maskMode = "image"
-				else
-					maskMode = "discs"
-					buildDiscSurface(rec, seed + i * 7)
-					showToast("Dirt detail fallback on (image APIs off) - enable Mesh/Image APIs for crisp lines.")
-				end
-			elseif maskMode == "image" then
-				if not buildImageSurface(rec, seed + i * 7) then
-					-- budget exhausted mid-site: discs for the rest
-					buildDiscSurface(rec, seed + i * 7)
-				end
-			else
-				buildDiscSurface(rec, seed + i * 7)
-			end
-			task.wait()
-		end
-		if gen ~= maskGeneration then return end
-		-- resume: pre-erase discs at already-cleaned node positions.
-		-- Node u/v are spec coords; convert to du/dv per facing.
-		if type(data.cleaned) == "table" and #data.cleaned > 0 then
-			local full = { 1.2, 1.2, 1.2, 1.2 }
-			for _, c in ipairs(data.cleaned) do
-				local rec = recs[c[1]]
-				if rec and rec.built then
-					local du, dv = c[2], c[3]
-					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
-						dv = -c[3] -- upv is -Z, spec v is +Z
-					elseif rec.def.facing == "north" then
-						du = -c[2]
-					elseif rec.def.facing == "east" then
-						du = -c[2]
-					elseif rec.def.facing == "up" then
-						du = -rec.def.upZ * c[2] -- tilted roof right = -upZ*X
-					end
-					strokeSurface(rec, du, dv, 0.85, full, false)
-					strokeSurface(rec, du, dv, 0.85, full, false)
-				end
-			end
-		end
-		-- co-op checkpoint: partially-damaged nodes pre-erase scaled
-		-- by damage fraction (visual approximation; % is server-exact)
-		if type(data.damaged) == "table" then
-			for _, c in ipairs(data.damaged) do
-				local rec = recs[c[1]]
-				if rec and rec.built then
-					local du, dv = c[2], c[3]
-					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
-						dv = -c[3]
-					elseif rec.def.facing == "north" then
-						du = -c[2]
-					elseif rec.def.facing == "ea
+		maskSu

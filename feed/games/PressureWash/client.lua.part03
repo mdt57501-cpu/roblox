@@ -1,4 +1,62 @@
-math.floor(color.R * 255) + math.floor(color.G * 255) * 2
+opens crew, T talks)."}
+	}
+	local Players = game:GetService("Players")
+	local UIS = game:GetService("UserInputService")
+	local RunService = game:GetService("RunService")
+	local plr = Players.LocalPlayer
+	local INK = Color3.fromRGB(32, 28, 64)
+	local WHITE = Color3.fromRGB(255, 255, 255)
+	local CREAM = Color3.fromRGB(255, 244, 214)
+	local GREEN = Color3.fromRGB(46, 205, 110)
+	local GOLD = Color3.fromRGB(255, 201, 40)
+	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
+	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
+	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
+	local function mk(class, props, parent)
+		local o = Instance.new(class)
+		for k, v in pairs(props or {}) do o[k] = v end
+		o.Parent = parent
+		return o
+	end
+	local function corner(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 14) }, p) end
+	local function stroke(p, c, t) mk("UIStroke", { Color = c or INK, Thickness = t or 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
+	local function grad(p, a, b, rot, mid) -- per-design gradient direction/stops
+		mk("UIGradient", { Rotation = rot or 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(mid or 0.45, b),
+			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
+	end
+	-- BESPOKE ART (Bobby: "Make them all unique" -- no icon+text+gloss
+	-- template). Every rail button is its own silhouette/composition:
+	-- WORKERS = two crew figures, CAREER = medal with ribbons, MAP =
+	-- folded map panels with a route, TALK = speech bubble with tail,
+	-- TRAIL = dotted path to an arrowhead. Panel buttons each get
+	-- their own composition too. Artwork is inset >=3px and rounded
+	-- (ClipsDescendants clips the rectangle, not the corner radius,
+	-- so flush square corners would outline pills/circles in squares).
+	local function art(p, name, x, y, w, h, color, transp, rot, rad, z)
+		local f = mk("Frame", { Name = "BtnHighlight_" .. name,
+			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
+			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = z or 46 }, p)
+		mk("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
+		return f
+	end
+	local function artRing(p, name, x, y, d, color, thick, z)
+		local f = art(p, name, x, y, d, d, color, 1, 0, 0.5, z)
+		mk("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0.1 }, f)
+		return f
+	end
+	-- chunky frame: shadow is a CHILD, never a sibling (black-box class).
+	-- Each panel/card gets a one-off accent from its own size+colour
+	-- (corner blob / offset arc / side pill / dot row / ribbon), and
+	-- its gradient direction varies the same way -- no shared sheen.
+	local function chunky(parent, size, pos, color, color2, radius, z)
+		local f = mk("Frame", { Size = size, Position = pos, BackgroundColor3 = color,
+			BorderSizePixel = 0, ZIndex = z or 40 }, parent)
+		corner(f, radius or 16); stroke(f, INK, 3)
+		local w = size.X.Offset > 0 and size.X.Offset or 200
+		local h = size.Y.Offset > 0 and size.Y.Offset or 100
+		local seed = w * 3 + h * 7 + math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 			+ math.floor(color.B * 255) * 3
 		if color2 then grad(f, color2, color, 40 + (seed % 9) * 12, 0.35 + (seed % 4) * 0.08) end
 		local sh = mk("Frame", { Name = "InnerShade", Size = UDim2.new(1, -8, 0, 10),
@@ -239,7 +297,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
-	local objDist = txt(objCard, "", UDim2.fromOffset(166, 24), UDim2.fromOffset(130, 6), 13,
+	local objDist = txt(objCard, "", UDim2.fromOffset(92, 24), UDim2.fromOffset(118, 6), 13,
 		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
 	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
 	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
@@ -252,6 +310,9 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 	corner(objBar, 5)
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
+	-- CREW-B: the card was secretly a CAREER button. Say so.
+	txt(objCard, "CAREER ▸", UDim2.fromOffset(84, 20), UDim2.fromOffset(214, 4), 11,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right, 46)
 
 	-- ===== left icon rail =====
 	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
@@ -375,15 +436,15 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
 	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, card)
-	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 244), 19,
+	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 252), 19, -- CREW-B: 4 worker bars end 248, was 244
 		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
-	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 278),
+	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 286),
 		BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = 71 }, card)
 	corner(matchBack, 8); stroke(matchBack, INK, 2)
 	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
 		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
 	corner(matchFill, 8)
-	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 304), 13,
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 312), 13,
 		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
 	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
 		Color3.fromRGB(120, 255, 170), 17, 73)
@@ -393,7 +454,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
 
 	-- dialogue box
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -178), -- DEEP4: fits 700-wide portrait design
+	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -262), -- CREW-B: bottom clears hotbar (was -178, covered nozzle bar); 680 fits 700 portrait
 		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
 	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
@@ -470,10 +531,17 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 	-- the server payload; the helper model follows you while hired.
 	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
 	local function workerRemote()
+		-- CREW-B: was FindFirstChild("Remotes") -- with duplicate
+		-- server copies that can be the stale folder, so HIRE/FIRE/
+		-- ASSIGN fired into a dead folder and silently did nothing.
+		-- Use the folder the rest of the client bound (best score).
 		local ok, ev = pcall(function()
-			local rs = game:GetService("ReplicatedStorage")
-			local remotes = rs and rs:FindFirstChild("Remotes")
-			return remotes and remotes:FindFirstChild("WorkerAction")
+			local folder = settings._boundFolder
+			if not folder or not folder.Parent then
+				local rs = game:GetService("ReplicatedStorage")
+				folder = rs and rs:FindFirstChild("Remotes")
+			end
+			return folder and folder:FindFirstChild("WorkerAction")
 		end)
 		return ok and ev or nil
 	end
@@ -482,18 +550,29 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		local isHired = type(w) == "table" and w.hired == true
 		local role = (isHired and w.role) or def.best
 		local coins = state and tonumber(state.coins) or 0
+		-- CREW-B: net for the CURRENT role (server math mirrored:
+		-- floor(earn*1.25+0.5)-wage on best, floor(earn+0.5)-wage
+		-- otherwise). The row used to quote best-role net even
+		-- after ASSIGN moved them off it.
+		local netNow = math.floor((def.earn or 0) * (role == def.best and 1.25 or 1) + 0.5) - def.wage
 		return { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,
 			workerId = def.id, wage = def.wage, cost = def.cost, role = role,
-			sub = (isHired and ("HIRED  \u{2022}  " .. role .. "  \u{2022}  net +$" .. (def.netBest or 0) .. "/min best role")
-				or ("Candidate  \u{2022}  best: " .. def.best .. "  \u{2022}  hire $" .. fmtN(def.cost))),
-			mini = string.format("SPD %d  SKL %d  STA %d  wage $%d/min", def.speed, def.skill, def.stamina, def.wage),
+			afford = coins >= def.cost,
+			-- one line at 13px in the 310px row slot (hire cost
+			-- lives on the HIRE button label now)
+			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +$" .. netNow .. "/min"
+					.. (role == def.best and " (best role)" or " (best " .. def.best .. ")"))
+				or ("Candidate  \u{2022}  best " .. def.best
+					.. "  \u{2022}  +$" .. (def.netBest or 0) .. "/min net")),
+			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
 			stars = def.stars,
 			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
 				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
 			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = isHired and ("Earns net after wages every minute online. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
+			note = isHired and ("Earns net after wages every minute while you're on a job site. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
 				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
 	end
 	local function crewRows()
@@ -628,7 +707,21 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
+		state._workerEOpen = which ~= nil
+		if which ~= nil then
+			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
+			-- SET/TROPHIES under us) and never keep spraying
+			-- behind the panel -- M/T could open this mid-spray.
+			state._inShowOnly = true
+			closePanels()
+			state._inShowOnly = false
+			if spraying then
+				mouseHeld, touchHeld = false, false
+				stopSpraying()
+			end
+		end
 	end
+	state._closeWorkerE = function() showOnly(nil) end
 	local function openCard(row)
 		curRow = row
 		cardPortrait:Destroy()
@@ -645,15 +738,19 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
-		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+		offerBtn.Text = row.actionLabel or row.action or "TRACK"
+		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+			or (row.worker and not row.hired and row.afford == false
+				and Color3.fromRGB(200, 130, 60) or GREEN)
 		assignBtn.Visible = row.worker == true
+		assignBtn.BackgroundColor3 = (row.worker and not row.hired)
+			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 		showOnly("card")
 	end
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			if not row.hired then objSub.Text = "Hire " .. row.name .. " first, then ASSIGN a role."; return end
+			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role."); return end
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
@@ -668,7 +765,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		end
 		if row.worker then
 			local ev = workerRemote()
-			if not ev then objSub.Text = "Crew panel is still connecting - try again in a sec."; return end
+			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
 				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
@@ -676,6 +773,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		end
 		trackedName = row.name
 		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		showToast("Tracking: " .. row.name .. " (objective card, top right)")
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -720,7 +818,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		slot.sub = txt(r, "", UDim2.new(1, -300, 0, 24), UDim2.fromOffset(88, 36), 13,
 			Color3.fromRGB(100, 95, 130), Enum.TextXAlignment.Left, 64)
 		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
-		slot.mini = txt(r, "", UDim2.fromOffset(240, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64)
+		slot.mini = txt(r, "", UDim2.fromOffset(172, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64) -- CREW-B: 240 wide ran under HIRE
 		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
 			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 65 }, r)
 		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
@@ -761,8 +859,12 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
-				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+				slot.act.Text = row.actionLabel or row.action
+				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+					or (row.worker and not row.hired and row.afford == false
+						and Color3.fromRGB(200, 130, 60) or GREEN)
+				slot.act2.BackgroundColor3 = (row.worker and not row.hired)
+					and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
 				slot.act2.Visible = row.action2 ~= nil
@@ -869,7 +971,12 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		return bp and bp.Position or nil
 	end
 	local function scanLandmarks()
-		if os.clock() - lmAt < 3 then return end
+		-- CREW-B: landmarks are static hub parts, but this rescanned
+		-- every workspace descendant (~47k) every 3s forever -- the
+		-- old break needed 8 hits, only 3 keys exist. Once all are
+		-- found, rescan rarely (streaming/rebuild safety only).
+		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
+		if os.clock() - lmAt < interval then return end
 		lmAt = os.clock()
 		landmarks = {}
 		local seen = {}
@@ -883,7 +990,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 					end
 				end
 			end
-			if #landmarks >= 8 then break end
+			if #landmarks >= #CFG.landmarks then break end
 		end
 	end
 	local function targetPos()
@@ -923,6 +1030,17 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
+			if atHub() then
+				return 2, 3, "Return to " .. tostring(state.job.name or "your site"),
+					string.format("%.0f%% saved — TAKE A JOB, then RETURN TO SITE", pct),
+					clamp(pct / 100, 0.03, 1)
+			end
+			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
+				and pct < finishPctOf(state.job) then
+				return 2, 3, "Tank empty — refill!",
+					"Hydrant / spigot prompt (hold E), then keep washing",
+					clamp(pct / 100, 0.03, 1)
+			end
 			-- same fallback as the FINISH button (was 90 here, so the
 			-- card could say "finish at 90%" after FINISH unlocked)
 			local finish = finishPctOf(state.job)
@@ -943,10 +1061,13 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
 		if processed then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if state.truck and state.truck.driving then return end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
-		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.T then
+			if dlg.Visible then showOnly(nil) else openDlg() end
+		end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -981,6 +1102,7 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if state and state.job then trackedName = nil end -- CREW-B: stale tracking sub after finish
 		local step, total, title, sub, frac = objective()
 		objStep.Text = "STEP " .. step .. "/" .. total
 		objTitle.Text = title
@@ -1070,7 +1192,8 @@ math.floor(color.R * 255) + math.floor(color.G * 255) * 2
 				end
 			end
 		end
-		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		chip.Visible = nearNpc ~= nil and not hidden.Visible and openPanel == nil
+			and not (state.truck and state.truck.driving)
 		if nearNpc then
 			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
 			if eHeldAt and os.clock() - eHeldAt > 0.4 then

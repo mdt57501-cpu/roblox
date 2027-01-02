@@ -783,10 +783,10 @@ local function buildLot(spec)
 	P(lot, Vector3.new(0.55, 1.8, 0.55), CFrame.new(spX, 2.6, spZ) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "SpigotPipe", shape = Enum.PartType.Cylinder, collide = true })
 	local wheel = P(lot, Vector3.new(1.5, 0.35, 1.5), CFrame.new(spX, 3.7, spZ) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "SpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "SpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	P(lot, Vector3.new(2.6, 0.8, 2.6), CFrame.new(spX + 2.4, 1.9, spZ),
 		Color3.fromRGB(52, 140, 80), Enum.Material.Plastic, { name = "HoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
-	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = false }
+	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = true } -- CREW-A: spigots start ON; empty-tank first-timers must not need a hidden toggle before refill works
 	table.insert(refillPoints, spigotEntry)
 	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
@@ -1327,12 +1327,12 @@ local function buildStorefront()
 		{ name = "RoofHVAC", collide = true, shadow = true })
 	box(s, cx + 10, 17.3, cz + 4, 5, 2.0, 4, C.metal, Enum.Material.Metal, 0,
 		{ name = "RoofVent", collide = true, shadow = true })
-	local spEntry = { pos = Vector3.new(cx + 18 + ox, 2, cz - 17 + oz), on = false }
+	local spEntry = { pos = Vector3.new(cx + 18 + ox, 2, cz - 17 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(s, Vector3.new(0.55, 1.8, 0.55), CFrame.new(cx + 18, 2.6, cz - 14.7) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "StoreSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(s, Vector3.new(1.5, 0.35, 1.5), CFrame.new(cx + 18, 3.7, cz - 14.7) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -1475,6 +1475,4 @@ local function buildMansionGrounds()
 		C.concrete, Enum.Material.Concrete, { name = "GazeboFloor", shape = Enum.PartType.Cylinder, collide = true })
 	for i = 0, 5 do
 		local ang = i / 6 * math.pi * 2
-		P(m, Vector3.new(0.55, 9.5, 0.55),
-			CFrame.new(gzX + math.cos(ang) * 6.4, 5.3, gzZ + math.sin(ang) * 6.4) * CFrame.Angles(0, 0, math.rad(90)),
-			C.trim, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, colli
+		P(m, Vector3.new(0.55, 9.5,

@@ -88,6 +88,7 @@ local COL = {
 	cyan = Color3.fromRGB(40, 210, 255),
 	teal = Color3.fromRGB(35, 215, 195),  -- quick-job accent
 	water = Color3.fromRGB(120, 220, 255),
+	sky = Color3.fromRGB(140, 205, 255), -- CREW-B: was referenced 8x, never defined (grey art)
 	foam = Color3.fromRGB(250, 252, 255),
 	green = Color3.fromRGB(64, 235, 110),
 	gold = Color3.fromRGB(255, 200, 36),
@@ -880,8 +881,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-01-ui3")
-state._versionLabel = label(root, "PW client 2027-01-01-ui3", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-01-ui4")
+state._versionLabel = label(root, "PW client 2027-01-01-ui4", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1285,6 +1286,26 @@ zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local _, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+-- CREW-B unique detail: foam clean-line. A little row of foam
+-- bubbles rides the exact edge between clean (green) and dirty on
+-- the job bar -- the squeegee line you make with the wand, in the
+-- HUD. No shared gloss/template; position is the job % itself.
+do
+	local edge = make("Frame", { Name = "FoamCleanLine",
+		Size = UDim2.fromOffset(12, 20), Position = UDim2.fromOffset(7, 87),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5,
+		Visible = false }, jobCard)
+	for i, spec in ipairs({ { 0, 6, 9 }, { 5, 1, 7 }, { 3, 12, 6 } }) do
+		local bub = make("Frame", { Name = "FoamBubble" .. i,
+			Size = UDim2.fromOffset(spec[3], spec[3]),
+			Position = UDim2.fromOffset(spec[1], spec[2]),
+			BackgroundColor3 = COL.foam, BackgroundTransparency = 0.12,
+			BorderSizePixel = 0, ZIndex = 6 }, edge)
+		corner(bub, 99)
+		stroke(bub, COL.cyan, 1)
+	end
+	state._foamEdge = edge
+end
 -- Detail height is sized to its text in refreshHUD (contract/rank
 -- lines made it 4-5 lines in the old fixed 40px box = clipped).
 local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(276, 36), UDim2.fromOffset(12, 106), 13, COL.muted, Enum.TextXAlignment.Center)
@@ -1652,7 +1673,7 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (~5 min) up top, BIG (~35 min) below. Leaving saves progress.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1672,6 +1693,11 @@ local function showPanel(p)
 		openPanel = nil
 		return
 	end
+	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
+	-- CAREER/card/dialogue) renders above these panels, so opening
+	-- SHOP under it left two stacked panels eating each other's
+	-- clicks. Opening either side now closes the other.
+	if state._closeWorkerE then state._closeWorkerE() end
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
@@ -1683,6 +1709,9 @@ local function closePanels()
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	openPanel = nil
+	-- guard: showOnly() calls closePanels() to clear main panels;
+	-- without it that call would bounce back and close WorkerE itself
+	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
 end
 
 ----------------------------------------------------------------------
@@ -1917,39 +1946,4 @@ local function bindRemotes(folder)
 			if ({ E = true, F = true, Q = true, R = true })[sv.promptKey] then settings.promptKey = sv.promptKey end
 			if settings.R8 then settings.R8.applyA11y() end
 			settings.R3.applyVolume()
-			if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
-		end
-		-- job=nil cannot ride in a table, so a full update (one carrying
-		-- coins or the job list) with no job field means "no active job".
-		-- A bare partial (e.g. tank only) leaves the job alone.
-		if incoming.job ~= nil then
-			state.job = incoming.job
-		elseif incoming.coins ~= nil or incoming.jobs ~= nil then
-			state.job = nil
-		end
-
-		if not gotFirstState then
-			gotFirstState = true
-			displayedCoins = state.coins or 0
-		elseif (state.coins or 0) > (prevCoins or 0) then
-			coinPopup((state.coins or 0) - (prevCoins or 0))
-		end
-		if hadJob and state.job == nil and (state.coins or 0) > (prevCoins or 0) then
-			settings.R3.play("success", "complete")
-			settings.R3.confetti(popupHolder, function(holder, col, i)
-				local piece = make("Frame", {
-					BackgroundColor3 = col, BorderSizePixel = 0,
-					Size = UDim2.fromOffset(9, 14),
-					Position = UDim2.new(0.5, -260 + (i * 41) % 520, 0.22, -(i * 17) % 60),
-					Rotation = (i * 53) % 180,
-				}, holder)
-				pcall(function()
-					TweenService:Create(piece, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-						{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 30, 340),
-							Rotation = piece.Rotation + 260, BackgroundTransparency = 1 }):Play()
-				end)
-				return piece
-			end, { COL.cyan, COL.gold, COL.green, COL.teal })
-		end
-		if hadJob and state.job == nil and not atHub() then
-			-- Job cleared while st
+			if settings.R3.refreshSettingsUI t

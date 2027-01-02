@@ -1,4 +1,73 @@
-st" then
+rfaces[i] = rec
+	end
+	-- build nearest-to-entry first so dirt is there when you arrive;
+	-- yield between surfaces (generation is the expensive part)
+	local order = {}
+	for i in ipairs(recs) do order[i] = i end
+	local ex, ez = data.entryX or 0, data.entryZ or 0
+	table.sort(order, function(a, b)
+		local ca, cb = recs[a].center, recs[b].center
+		return (ca.X - ex) ^ 2 + (ca.Z - ez) ^ 2
+			< (cb.X - ex) ^ 2 + (cb.Z - ez) ^ 2
+	end)
+	task.spawn(function()
+		for _, i in ipairs(order) do
+			if gen ~= maskGeneration then return end
+			local rec = recs[i]
+			if maskMode == nil then
+				-- first surface decides: EditableImage or disc fallback
+				if buildImageSurface(rec, seed + i * 7) then
+					maskMode = "image"
+				else
+					maskMode = "discs"
+					buildDiscSurface(rec, seed + i * 7)
+					showToast("Dirt detail fallback on (image APIs off) - enable Mesh/Image APIs for crisp lines.")
+				end
+			elseif maskMode == "image" then
+				if not buildImageSurface(rec, seed + i * 7) then
+					-- budget exhausted mid-site: discs for the rest
+					buildDiscSurface(rec, seed + i * 7)
+				end
+			else
+				buildDiscSurface(rec, seed + i * 7)
+			end
+			task.wait()
+		end
+		if gen ~= maskGeneration then return end
+		-- resume: pre-erase discs at already-cleaned node positions.
+		-- Node u/v are spec coords; convert to du/dv per facing.
+		if type(data.cleaned) == "table" and #data.cleaned > 0 then
+			local full = { 1.2, 1.2, 1.2, 1.2 }
+			for _, c in ipairs(data.cleaned) do
+				local rec = recs[c[1]]
+				if rec and rec.built then
+					local du, dv = c[2], c[3]
+					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
+						dv = -c[3] -- upv is -Z, spec v is +Z
+					elseif rec.def.facing == "north" then
+						du = -c[2]
+					elseif rec.def.facing == "east" then
+						du = -c[2]
+					elseif rec.def.facing == "up" then
+						du = -rec.def.upZ * c[2] -- tilted roof right = -upZ*X
+					end
+					strokeSurface(rec, du, dv, 0.85, full, false)
+					strokeSurface(rec, du, dv, 0.85, full, false)
+				end
+			end
+		end
+		-- co-op checkpoint: partially-damaged nodes pre-erase scaled
+		-- by damage fraction (visual approximation; % is server-exact)
+		if type(data.damaged) == "table" then
+			for _, c in ipairs(data.damaged) do
+				local rec = recs[c[1]]
+				if rec and rec.built then
+					local du, dv = c[2], c[3]
+					if rec.def.facing == "up" and rec.def.tiltDeg == 0 then
+						dv = -c[3]
+					elseif rec.def.facing == "north" then
+						du = -c[2]
+					elseif rec.def.facing == "east" then
 						du = -c[2]
 					elseif rec.def.facing == "up" then
 						du = -rec.def.upZ * c[2]
@@ -210,7 +279,7 @@ do
 		pill.BackgroundColor3 = color
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
-		pill.Visible = openPanel == nil
+		pill.Visible = openPanel == nil and not state._workerEOpen
 	end
 
 	function V6.updateMarkers()
@@ -312,7 +381,7 @@ local function updateSprayHeld()
 	end
 	local want = mouseHeld or touchHeld
 	if want and not spraying then
-		if openPanel then return end
+		if openPanel or state._workerEOpen then return end -- CREW-B: WORKERS/dialogue too
 		if not tryEquipWand() then
 			showToast("Equip your pressure wand first.")
 			mouseHeld, touchHeld = false, false
@@ -341,7 +410,11 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 		if k == Enum.KeyCode.LeftShift or k == Enum.KeyCode.RightShift then
 			V6.sprintHeld = true
 		end
-		if k == Enum.KeyCode.One or k == Enum.KeyCode.Two
+		if k == Enum.KeyCode.Escape then
+			closePanels() -- CREW-B: also closes WORKERS/dialogue (was main panels only)
+		elseif openPanel or state._workerEOpen then
+			-- CREW-B: 1-4 behind an open panel changed nozzles unseen
+		elseif k == Enum.KeyCode.One or k == Enum.KeyCode.Two
 			or k == Enum.KeyCode.Three or k == Enum.KeyCode.Four then
 			local idx = ({ [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2,
 				[Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4 })[k]
@@ -353,8 +426,6 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			elseif def then
 				showToast(def.name .. " nozzle is locked -- buy it in the SHOP.")
 			end
-		elseif k == Enum.KeyCode.Escape then
-			closePanels()
 		end
 	end
 end)
@@ -1429,7 +1500,7 @@ connect(RunService, "RenderStepped", function(dt)
 			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
 		end
 	end
-	crosshair.Visible = openPanel == nil
+	crosshair.Visible = openPanel == nil and not state._workerEOpen
 		and not (state.truck and state.truck.driving)
 
 	if spraying then
@@ -1789,10 +1860,17 @@ do
 			end
 		end
 		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
-		local ws = game:GetService("Workspace")
-		for _, d in ipairs(ws:GetDescendants()) do
-			if d:IsA("ProximityPrompt") then
-				pcall(function() d.KeyboardKeyCode = key end)
+		-- CREW-B: this scanned every workspace descendant on EVERY
+		-- StateUpdate (5s broadcast, ~47k parts = frame hitch).
+		-- Remap only when the key actually changed; the 2.5s loop
+		-- below still catches prompts spawned later on a site.
+		if settings._appliedPromptKey ~= key then
+			settings._appliedPromptKey = key
+			local ws = game:GetService("Workspace")
+			for _, d in ipairs(ws:GetDescendants()) do
+				if d:IsA("ProximityPrompt") then
+					pcall(function() d.KeyboardKeyCode = key end)
+				end
 			end
 		end
 		if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
@@ -1886,7 +1964,10 @@ do
 	task.spawn(function()
 		while true do
 			task.wait(2.5)
-			if (settings.promptKey or "E") ~= "E" then settings.R8.applyA11y() end
+			if (settings.promptKey or "E") ~= "E" then
+				settings._appliedPromptKey = nil -- force prompt rescan
+				settings.R8.applyA11y()
+			end
 		end
 	end)
 	settings.R8.applyA11y()
@@ -2330,62 +2411,4 @@ settings.TRAIL.start()
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too."}
-	}
-	local Players = game:GetService("Players")
-	local UIS = game:GetService("UserInputService")
-	local RunService = game:GetService("RunService")
-	local plr = Players.LocalPlayer
-	local INK = Color3.fromRGB(32, 28, 64)
-	local WHITE = Color3.fromRGB(255, 255, 255)
-	local CREAM = Color3.fromRGB(255, 244, 214)
-	local GREEN = Color3.fromRGB(46, 205, 110)
-	local GOLD = Color3.fromRGB(255, 201, 40)
-	local ACCENT = Color3.fromRGB(CFG.accent[1], CFG.accent[2], CFG.accent[3])
-	local ACCENT2 = Color3.fromRGB(CFG.accent2[1], CFG.accent2[2], CFG.accent2[3])
-	local function clamp(v, a, b) return math.max(a, math.min(b, v)) end
-	local function mk(class, props, parent)
-		local o = Instance.new(class)
-		for k, v in pairs(props or {}) do o[k] = v end
-		o.Parent = parent
-		return o
-	end
-	local function corner(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 14) }, p) end
-	local function stroke(p, c, t) mk("UIStroke", { Color = c or INK, Thickness = t or 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, p) end
-	local function grad(p, a, b, rot, mid) -- per-design gradient direction/stops
-		mk("UIGradient", { Rotation = rot or 90, Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(mid or 0.45, b),
-			ColorSequenceKeypoint.new(1, Color3.new(b.R * 0.62, b.G * 0.62, b.B * 0.72)) }) }, p)
-	end
-	-- BESPOKE ART (Bobby: "Make them all unique" -- no icon+text+gloss
-	-- template). Every rail button is its own silhouette/composition:
-	-- WORKERS = two crew figures, CAREER = medal with ribbons, MAP =
-	-- folded map panels with a route, TALK = speech bubble with tail,
-	-- TRAIL = dotted path to an arrowhead. Panel buttons each get
-	-- their own composition too. Artwork is inset >=3px and rounded
-	-- (ClipsDescendants clips the rectangle, not the corner radius,
-	-- so flush square corners would outline pills/circles in squares).
-	local function art(p, name, x, y, w, h, color, transp, rot, rad, z)
-		local f = mk("Frame", { Name = "BtnHighlight_" .. name,
-			Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
-			BackgroundColor3 = color, BackgroundTransparency = transp or 0,
-			BorderSizePixel = 0, Rotation = rot or 0, ZIndex = z or 46 }, p)
-		mk("UICorner", { CornerRadius = UDim.new(rad or 0.5, 0) }, f)
-		return f
-	end
-	local function artRing(p, name, x, y, d, color, thick, z)
-		local f = art(p, name, x, y, d, d, color, 1, 0, 0.5, z)
-		mk("UIStroke", { Color = color, Thickness = thick or 3, Transparency = 0.1 }, f)
-		return f
-	end
-	-- chunky frame: shadow is a CHILD, never a sibling (black-box class).
-	-- Each panel/card gets a one-off accent from its own size+colour
-	-- (corner blob / offset arc / side pill / dot row / ribbon), and
-	-- its gradient direction varies the same way -- no shared sheen.
-	local function chunky(parent, size, pos, color, color2, radius, z)
-		local f = mk("Frame", { Size = size, Position = pos, BackgroundColor3 = color,
-			BorderSizePixel = 0, ZIndex = z or 40 }, parent)
-		corner(f, radius or 16); stroke(f, INK, 3)
-		local w = size.X.Offset > 0 and size.X.Offset or 200
-		local h = size.Y.Offset > 0 and size.Y.Offset or 100
-		local seed = w * 3 + h * 7 + 
+		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M 

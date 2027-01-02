@@ -88,6 +88,7 @@ local COL = {
 	cyan = Color3.fromRGB(40, 210, 255),
 	teal = Color3.fromRGB(35, 215, 195),  -- quick-job accent
 	water = Color3.fromRGB(120, 220, 255),
+	sky = Color3.fromRGB(140, 205, 255), -- CREW-B: was referenced 8x, never defined (grey art)
 	foam = Color3.fromRGB(250, 252, 255),
 	green = Color3.fromRGB(64, 235, 110),
 	gold = Color3.fromRGB(255, 200, 36),
@@ -880,8 +881,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-01-ui3")
-state._versionLabel = label(root, "PW client 2027-01-01-ui3", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-01-ui4")
+state._versionLabel = label(root, "PW client 2027-01-01-ui4", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1285,6 +1286,26 @@ zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local _, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+-- CREW-B unique detail: foam clean-line. A little row of foam
+-- bubbles rides the exact edge between clean (green) and dirty on
+-- the job bar -- the squeegee line you make with the wand, in the
+-- HUD. No shared gloss/template; position is the job % itself.
+do
+	local edge = make("Frame", { Name = "FoamCleanLine",
+		Size = UDim2.fromOffset(12, 20), Position = UDim2.fromOffset(7, 87),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5,
+		Visible = false }, jobCard)
+	for i, spec in ipairs({ { 0, 6, 9 }, { 5, 1, 7 }, { 3, 12, 6 } }) do
+		local bub = make("Frame", { Name = "FoamBubble" .. i,
+			Size = UDim2.fromOffset(spec[3], spec[3]),
+			Position = UDim2.fromOffset(spec[1], spec[2]),
+			BackgroundColor3 = COL.foam, BackgroundTransparency = 0.12,
+			BorderSizePixel = 0, ZIndex = 6 }, edge)
+		corner(bub, 99)
+		stroke(bub, COL.cyan, 1)
+	end
+	state._foamEdge = edge
+end
 -- Detail height is sized to its text in refreshHUD (contract/rank
 -- lines made it 4-5 lines in the old fixed 40px box = clipped).
 local jobDetail = label(jobCard, "Tap TAKE A JOB (top right) and pick one -- we send you to your own site.", UDim2.fromOffset(276, 36), UDim2.fromOffset(12, 106), 13, COL.muted, Enum.TextXAlignment.Center)
@@ -1652,7 +1673,7 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job and we send you to your own private site. QUICK JOBS (~5 min) up top, BIG PROJECTS (~35 min) below. Leaving saves your progress -- resume any time.",
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (~5 min) up top, BIG (~35 min) below. Leaving saves progress.",
 	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
 jobsHint.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1672,6 +1693,11 @@ local function showPanel(p)
 		openPanel = nil
 		return
 	end
+	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
+	-- CAREER/card/dialogue) renders above these panels, so opening
+	-- SHOP under it left two stacked panels eating each other's
+	-- clicks. Opening either side now closes the other.
+	if state._closeWorkerE then state._closeWorkerE() end
 	jobsPanel.Visible = false
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
@@ -1683,6 +1709,9 @@ local function closePanels()
 	shopPanel.Visible = false
 	settingsPanel.Visible = false
 	openPanel = nil
+	-- guard: showOnly() calls closePanels() to clear main panels;
+	-- without it that call would bounce back and close WorkerE itself
+	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
 end
 
 ----------------------------------------------------------------------
@@ -2075,7 +2104,7 @@ settings._toast.pump = function()
 	if not msg then return end
 	settings._toast.busy = true
 	settings.R3.toastSound(msg)
-	local lines = math.max(1, math.min(3, math.ceil(#msg / 42)))
+	local lines = math.max(1, math.min(4, math.ceil(#msg / 48))) -- CREW-B: 180-char welcome toast clipped at 3
 	local t = label(toastHolder, msg, UDim2.fromOffset(380, 30 * lines), nil, 15, COL.text, Enum.TextXAlignment.Center)
 	t.BackgroundColor3 = COL.panel
 	t.BackgroundTransparency = 0.12
@@ -2582,6 +2611,11 @@ function refreshHUD()
 		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
+		if state._foamEdge then
+			state._foamEdge.Visible = pct > 0 and pct < 100
+			state._foamEdge.Position = UDim2.fromOffset(
+				12 + 276 * pct / 100 - 6, 87)
+		end
 		local dirtStr = ""
 		if job.dirtLeft ~= nil and job.dirtTotal ~= nil then
 			dirtStr = "Dirt left: " .. fmt(job.dirtLeft) .. " / " .. fmt(job.dirtTotal)
@@ -2613,6 +2647,7 @@ function refreshHUD()
 		jobPct.Text = "--%"
 		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
+		if state._foamEdge then state._foamEdge.Visible = false end
 		local contractLine = ""
 		if type(state.contract) == "table" and state.contract.text then
 			contractLine = "\n" .. tostring(state.contract.text)
@@ -2967,7 +3002,11 @@ function rebuildJobs()
 						fire("TakeJob", jobId)
 						closePanels()
 						task.delay(9, function()
-							if not (state and state.job) then
+							-- CREW-B: a paused OTHER job used to mask
+							-- a failed take (state.job non-nil).
+							if not (state and state.job
+								and tostring(state.job.id) == tostring(jobId)
+								and atSite()) then
 								showToast("Site didn't load -- tap TAKE A JOB and take it again. If it keeps failing, tell the crew chief.")
 							end
 						end)
@@ -3199,6 +3238,7 @@ do
 		fill.Size = UDim2.fromScale(settings.volume, 1)
 		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
 		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
+		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
 		for key, b in pairs(settingsButtons) do
 			b.Text = settings[key] and "ON" or "OFF"
 			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
@@ -3211,7 +3251,7 @@ end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
 		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. Trucks are parked decoration; refill free beside one.\n\n"
+		.. "are buttons, Shift sprint. M = WORKERS/CAREER panel, T = talk to Wanda. Trucks are parked decoration; refill free beside one.\n\n"
 		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
 		.. "right) is the only job list; picking one sends you to your own site -- nobody "
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "
@@ -3221,10 +3261,21 @@ local settingsNote = label(settingsList,
 		.. "pays full. Zones check off at 95%; a gold banner is a bonus "
 		.. "request. The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
-	UDim2.fromOffset(384, 220), nil, 14, COL.muted)
+	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
+-- CREW-B: an open SHOP/TAKE A JOB panel went stale -- walk into
+-- the shop with SHOP open and BUY stayed grey "walk to shop" until
+-- the next 5s broadcast; job cooldowns froze too. Signature guards
+-- inside both rebuilds make this 1s check cheap.
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if shopPanel.Visible then rebuildShop() end
+		if jobsPanel.Visible then rebuildJobs() end
+	end
+end)
 connect(jobsBtn, "MouseButton1Click", function()
 	if not state.jobs or #state.jobs == 0 then settings._requestState() end
 	rebuildJobs() showPanel(jobsPanel)
@@ -4470,7 +4521,7 @@ do
 		pill.BackgroundColor3 = color
 		local shown = labelText .. " " .. math.floor(dist + 0.5) .. "m"
 		if text.Text ~= shown then text.Text = shown end
-		pill.Visible = openPanel == nil
+		pill.Visible = openPanel == nil and not state._workerEOpen
 	end
 
 	function V6.updateMarkers()
@@ -4572,7 +4623,7 @@ local function updateSprayHeld()
 	end
 	local want = mouseHeld or touchHeld
 	if want and not spraying then
-		if openPanel then return end
+		if openPanel or state._workerEOpen then return end -- CREW-B: WORKERS/dialogue too
 		if not tryEquipWand() then
 			showToast("Equip your pressure wand first.")
 			mouseHeld, touchHeld = false, false
@@ -4601,7 +4652,11 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 		if k == Enum.KeyCode.LeftShift or k == Enum.KeyCode.RightShift then
 			V6.sprintHeld = true
 		end
-		if k == Enum.KeyCode.One or k == Enum.KeyCode.Two
+		if k == Enum.KeyCode.Escape then
+			closePanels() -- CREW-B: also closes WORKERS/dialogue (was main panels only)
+		elseif openPanel or state._workerEOpen then
+			-- CREW-B: 1-4 behind an open panel changed nozzles unseen
+		elseif k == Enum.KeyCode.One or k == Enum.KeyCode.Two
 			or k == Enum.KeyCode.Three or k == Enum.KeyCode.Four then
 			local idx = ({ [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2,
 				[Enum.KeyCode.Three] = 3, [Enum.KeyCode.Four] = 4 })[k]
@@ -4613,8 +4668,6 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			elseif def then
 				showToast(def.name .. " nozzle is locked -- buy it in the SHOP.")
 			end
-		elseif k == Enum.KeyCode.Escape then
-			closePanels()
 		end
 	end
 end)
@@ -5689,7 +5742,7 @@ connect(RunService, "RenderStepped", function(dt)
 			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
 		end
 	end
-	crosshair.Visible = openPanel == nil
+	crosshair.Visible = openPanel == nil and not state._workerEOpen
 		and not (state.truck and state.truck.driving)
 
 	if spraying then
@@ -6049,10 +6102,17 @@ do
 			end
 		end
 		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
-		local ws = game:GetService("Workspace")
-		for _, d in ipairs(ws:GetDescendants()) do
-			if d:IsA("ProximityPrompt") then
-				pcall(function() d.KeyboardKeyCode = key end)
+		-- CREW-B: this scanned every workspace descendant on EVERY
+		-- StateUpdate (5s broadcast, ~47k parts = frame hitch).
+		-- Remap only when the key actually changed; the 2.5s loop
+		-- below still catches prompts spawned later on a site.
+		if settings._appliedPromptKey ~= key then
+			settings._appliedPromptKey = key
+			local ws = game:GetService("Workspace")
+			for _, d in ipairs(ws:GetDescendants()) do
+				if d:IsA("ProximityPrompt") then
+					pcall(function() d.KeyboardKeyCode = key end)
+				end
 			end
 		end
 		if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
@@ -6146,7 +6206,10 @@ do
 	task.spawn(function()
 		while true do
 			task.wait(2.5)
-			if (settings.promptKey or "E") ~= "E" then settings.R8.applyA11y() end
+			if (settings.promptKey or "E") ~= "E" then
+				settings._appliedPromptKey = nil -- force prompt rescan
+				settings.R8.applyA11y()
+			end
 		end
 	end)
 	settings.R8.applyA11y()
@@ -6590,7 +6653,7 @@ settings.TRAIL.start()
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too."}
+		lines = {"Well hey! Wanda here. Tap TAKE A JOB (top right, the clipboard) and grab a QUICK job first — five minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -6889,7 +6952,7 @@ settings.TRAIL.start()
 		Color3.fromRGB(38, 48, 92), Color3.fromRGB(64, 84, 150), 18, 40)
 	objCard.Name = "WorkerE_Objective"
 	local objStep = txt(objCard, "STEP 1/3", UDim2.fromOffset(104, 24), UDim2.fromOffset(12, 6), 14, GOLD)
-	local objDist = txt(objCard, "", UDim2.fromOffset(166, 24), UDim2.fromOffset(130, 6), 13,
+	local objDist = txt(objCard, "", UDim2.fromOffset(92, 24), UDim2.fromOffset(118, 6), 13,
 		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right)
 	local objTitle = txt(objCard, CFG.objStart, UDim2.fromOffset(284, 40), UDim2.fromOffset(12, 28), 16, WHITE)
 	local objSub = txt(objCard, "", UDim2.fromOffset(284, 34), UDim2.fromOffset(12, 70), 13,
@@ -6902,6 +6965,9 @@ settings.TRAIL.start()
 	corner(objBar, 5)
 	local objHit = mk("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 47 }, objCard)
+	-- CREW-B: the card was secretly a CAREER button. Say so.
+	txt(objCard, "CAREER ▸", UDim2.fromOffset(84, 20), UDim2.fromOffset(214, 4), 11,
+		Color3.fromRGB(160, 255, 200), Enum.TextXAlignment.Right, 46)
 
 	-- ===== left icon rail =====
 	-- WORKERS (hire/manage crew) + CAREER (rank/contracts/stats) +
@@ -7025,15 +7091,15 @@ settings.TRAIL.start()
 	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
 	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, card)
-	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 244), 19,
+	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 252), 19, -- CREW-B: 4 worker bars end 248, was 244
 		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
-	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 278),
+	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 286),
 		BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = 71 }, card)
 	corner(matchBack, 8); stroke(matchBack, INK, 2)
 	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
 		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
 	corner(matchFill, 8)
-	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 304), 13,
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 312), 13,
 		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
 	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
 		Color3.fromRGB(120, 255, 170), 17, 73)
@@ -7043,7 +7109,7 @@ settings.TRAIL.start()
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
 
 	-- dialogue box
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -178), -- DEEP4: fits 700-wide portrait design
+	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -262), -- CREW-B: bottom clears hotbar (was -178, covered nozzle bar); 680 fits 700 portrait
 		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
 	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
@@ -7120,10 +7186,17 @@ settings.TRAIL.start()
 	-- the server payload; the helper model follows you while hired.
 	local hired = {} -- name -> { role=, helper=, id= } (synced from state)
 	local function workerRemote()
+		-- CREW-B: was FindFirstChild("Remotes") -- with duplicate
+		-- server copies that can be the stale folder, so HIRE/FIRE/
+		-- ASSIGN fired into a dead folder and silently did nothing.
+		-- Use the folder the rest of the client bound (best score).
 		local ok, ev = pcall(function()
-			local rs = game:GetService("ReplicatedStorage")
-			local remotes = rs and rs:FindFirstChild("Remotes")
-			return remotes and remotes:FindFirstChild("WorkerAction")
+			local folder = settings._boundFolder
+			if not folder or not folder.Parent then
+				local rs = game:GetService("ReplicatedStorage")
+				folder = rs and rs:FindFirstChild("Remotes")
+			end
+			return folder and folder:FindFirstChild("WorkerAction")
 		end)
 		return ok and ev or nil
 	end
@@ -7132,18 +7205,29 @@ settings.TRAIL.start()
 		local isHired = type(w) == "table" and w.hired == true
 		local role = (isHired and w.role) or def.best
 		local coins = state and tonumber(state.coins) or 0
+		-- CREW-B: net for the CURRENT role (server math mirrored:
+		-- floor(earn*1.25+0.5)-wage on best, floor(earn+0.5)-wage
+		-- otherwise). The row used to quote best-role net even
+		-- after ASSIGN moved them off it.
+		local netNow = math.floor((def.earn or 0) * (role == def.best and 1.25 or 1) + 0.5) - def.wage
 		return { name = def.name, seed = i * 7 + 3, worker = true, hired = isHired,
 			workerId = def.id, wage = def.wage, cost = def.cost, role = role,
-			sub = (isHired and ("HIRED  \u{2022}  " .. role .. "  \u{2022}  net +$" .. (def.netBest or 0) .. "/min best role")
-				or ("Candidate  \u{2022}  best: " .. def.best .. "  \u{2022}  hire $" .. fmtN(def.cost))),
-			mini = string.format("SPD %d  SKL %d  STA %d  wage $%d/min", def.speed, def.skill, def.stamina, def.wage),
+			afford = coins >= def.cost,
+			-- one line at 13px in the 310px row slot (hire cost
+			-- lives on the HIRE button label now)
+			sub = (isHired and ("HIRED " .. role .. "  \u{2022}  +$" .. netNow .. "/min"
+					.. (role == def.best and " (best role)" or " (best " .. def.best .. ")"))
+				or ("Candidate  \u{2022}  best " .. def.best
+					.. "  \u{2022}  +$" .. (def.netBest or 0) .. "/min net")),
+			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
 			stars = def.stars,
 			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
 				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
 			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = isHired and ("Earns net after wages every minute online. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
+			note = isHired and ("Earns net after wages every minute while you're on a job site. Best role: " .. def.best .. " (+25%). ASSIGN cycles roles.")
 				or ("One-time hire $" .. fmtN(def.cost) .. ", then net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages. Saved to your crew.") }
 	end
 	local function crewRows()
@@ -7278,7 +7362,21 @@ settings.TRAIL.start()
 		panel.Visible = which == "panel"
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
+		state._workerEOpen = which ~= nil
+		if which ~= nil then
+			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
+			-- SET/TROPHIES under us) and never keep spraying
+			-- behind the panel -- M/T could open this mid-spray.
+			state._inShowOnly = true
+			closePanels()
+			state._inShowOnly = false
+			if spraying then
+				mouseHeld, touchHeld = false, false
+				stopSpraying()
+			end
+		end
 	end
+	state._closeWorkerE = function() showOnly(nil) end
 	local function openCard(row)
 		curRow = row
 		cardPortrait:Destroy()
@@ -7295,15 +7393,19 @@ settings.TRAIL.start()
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
-		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+		offerBtn.Text = row.actionLabel or row.action or "TRACK"
+		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+			or (row.worker and not row.hired and row.afford == false
+				and Color3.fromRGB(200, 130, 60) or GREEN)
 		assignBtn.Visible = row.worker == true
+		assignBtn.BackgroundColor3 = (row.worker and not row.hired)
+			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 		showOnly("card")
 	end
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			if not row.hired then objSub.Text = "Hire " .. row.name .. " first, then ASSIGN a role."; return end
+			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role."); return end
 			local idx = 1
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
@@ -7318,7 +7420,7 @@ settings.TRAIL.start()
 		end
 		if row.worker then
 			local ev = workerRemote()
-			if not ev then objSub.Text = "Crew panel is still connecting - try again in a sec."; return end
+			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
 				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
@@ -7326,6 +7428,7 @@ settings.TRAIL.start()
 		end
 		trackedName = row.name
 		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		showToast("Tracking: " .. row.name .. " (objective card, top right)")
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -7370,7 +7473,7 @@ settings.TRAIL.start()
 		slot.sub = txt(r, "", UDim2.new(1, -300, 0, 24), UDim2.fromOffset(88, 36), 13,
 			Color3.fromRGB(100, 95, 130), Enum.TextXAlignment.Left, 64)
 		slot.stars = stars(r, UDim2.fromOffset(88, 58), 3, 15, 64)
-		slot.mini = txt(r, "", UDim2.fromOffset(240, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64)
+		slot.mini = txt(r, "", UDim2.fromOffset(172, 22), UDim2.fromOffset(208, 58), 13, ACCENT, Enum.TextXAlignment.Left, 64) -- CREW-B: 240 wide ran under HIRE
 		local hit = mk("TextButton", { Text = "", Size = UDim2.new(1, -250, 1, 0), Position = UDim2.fromOffset(0, 0),
 			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 65 }, r)
 		hit.MouseButton1Click:Connect(function() if slot.row then openCard(slot.row) end end)
@@ -7411,8 +7514,12 @@ settings.TRAIL.start()
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
-				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
+				slot.act.Text = row.actionLabel or row.action
+				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+					or (row.worker and not row.hired and row.afford == false
+						and Color3.fromRGB(200, 130, 60) or GREEN)
+				slot.act2.BackgroundColor3 = (row.worker and not row.hired)
+					and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
 				slot.act2.Visible = row.action2 ~= nil
@@ -7519,7 +7626,12 @@ settings.TRAIL.start()
 		return bp and bp.Position or nil
 	end
 	local function scanLandmarks()
-		if os.clock() - lmAt < 3 then return end
+		-- CREW-B: landmarks are static hub parts, but this rescanned
+		-- every workspace descendant (~47k) every 3s forever -- the
+		-- old break needed 8 hits, only 3 keys exist. Once all are
+		-- found, rescan rarely (streaming/rebuild safety only).
+		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
+		if os.clock() - lmAt < interval then return end
 		lmAt = os.clock()
 		landmarks = {}
 		local seen = {}
@@ -7533,7 +7645,7 @@ settings.TRAIL.start()
 					end
 				end
 			end
-			if #landmarks >= 8 then break end
+			if #landmarks >= #CFG.landmarks then break end
 		end
 	end
 	local function targetPos()
@@ -7573,6 +7685,17 @@ settings.TRAIL.start()
 		if not state then return 1, 3, CFG.objStart, "Waiting for server…", 0.05 end
 		if state.job then
 			local pct = tonumber(state.job.pct) or 0
+			if atHub() then
+				return 2, 3, "Return to " .. tostring(state.job.name or "your site"),
+					string.format("%.0f%% saved — TAKE A JOB, then RETURN TO SITE", pct),
+					clamp(pct / 100, 0.03, 1)
+			end
+			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
+				and pct < finishPctOf(state.job) then
+				return 2, 3, "Tank empty — refill!",
+					"Hydrant / spigot prompt (hold E), then keep washing",
+					clamp(pct / 100, 0.03, 1)
+			end
 			-- same fallback as the FINISH button (was 90 here, so the
 			-- card could say "finish at 90%" after FINISH unlocked)
 			local finish = finishPctOf(state.job)
@@ -7593,10 +7716,13 @@ settings.TRAIL.start()
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
 		if processed then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if state.truck and state.truck.driving then return end
 		if input.KeyCode == Enum.KeyCode.M then
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
-		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.T then
+			if dlg.Visible then showOnly(nil) else openDlg() end
+		end
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
@@ -7631,6 +7757,7 @@ settings.TRAIL.start()
 		end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if state and state.job then trackedName = nil end -- CREW-B: stale tracking sub after finish
 		local step, total, title, sub, frac = objective()
 		objStep.Text = "STEP " .. step .. "/" .. total
 		objTitle.Text = title
@@ -7720,7 +7847,8 @@ settings.TRAIL.start()
 				end
 			end
 		end
-		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		chip.Visible = nearNpc ~= nil and not hidden.Visible and openPanel == nil
+			and not (state.truck and state.truck.driving)
 		if nearNpc then
 			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
 			if eHeldAt and os.clock() - eHeldAt > 0.4 then

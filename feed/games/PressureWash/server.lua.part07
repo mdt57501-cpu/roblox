@@ -1,4 +1,90 @@
-, -0.08 * s, -0.62 * s)
+local function limbCF(pivot, angX, angZ, drop)
+		return base * CFrame.new(pivot) * CFrame.Angles(angX, 0, angZ or 0) * CFrame.new(0, -drop, 0)
+	end
+	-- legs + shoes
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local ang
+		if pose.seated then ang = -1.35 + (pose.pedal and math.sin(pose.walkPhase + (side == "L" and 0 or math.pi)) * 0.55 or 0)
+		elseif pose.walkPhase then ang = math.sin(pose.walkPhase) * swing * sign
+		else ang = 0.03 * sign end
+		local hip = npc["hip" .. side]
+		P_["leg" .. side].CFrame = limbCF(hip, ang, 0, 1.05 * s)
+		-- shoe follows leg end, kept flatter
+		local shoeCF = base * CFrame.new(hip) * CFrame.Angles(ang * 0.82, 0, 0) * CFrame.new(0, -2.18 * s, -0.18 * s)
+		P_["shoe" .. side].CFrame = shoeCF
+		if P_["sole" .. side] then P_["sole" .. side].CFrame = shoeCF * CFrame.new(0, -0.28 * s, 0) end
+		if P_["shin" .. side] then
+			P_["shin" .. side].CFrame = base * CFrame.new(hip) * CFrame.Angles(ang * 0.92, 0, 0)
+				* CFrame.new(0, -1.72 * s, 0)
+		end
+	end
+	-- torso stack
+	P_.torso.CFrame = base * CFrame.new(0, 3.35 * s, 0)
+	P_.stripe.CFrame = base * CFrame.new(0, 3.05 * s, 0)
+	P_.collar.CFrame = base * CFrame.new(0, 4.32 * s, 0)
+	if P_.jacketL then
+		P_.jacketL.CFrame = base * CFrame.new(-0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, 0.05)
+		P_.jacketR.CFrame = base * CFrame.new(0.66 * s, 3.32 * s, -0.02 * s) * CFrame.Angles(0, 0, -0.05)
+		P_.belt.CFrame = base * CFrame.new(0, 2.42 * s, 0)
+		P_.buckle.CFrame = base * CFrame.new(0, 2.42 * s, -0.56 * s)
+		P_.pocket.CFrame = base * CFrame.new(-0.48 * s, 3.85 * s, -0.56 * s)
+	end
+	if P_.vest then
+		P_.vest.CFrame = base * CFrame.new(0, 3.55 * s, 0)
+		P_.vestStripe.CFrame = base * CFrame.new(0, 3.35 * s, 0)
+	end
+	if P_.scarf then
+		P_.scarf.CFrame = base * CFrame.new(0, 4.52 * s, 0)
+		P_.scarfTail.CFrame = base * CFrame.new(0.34 * s, 3.85 * s, -0.62 * s) * CFrame.Angles(0.08, 0, 0.1)
+	end
+	if P_.apron then
+		P_.apron.CFrame = base * CFrame.new(0, 3.25 * s, -0.57 * s)
+		P_.apronStrap.CFrame = base * CFrame.new(0, 3.95 * s, -0.58 * s)
+	end
+	-- arms
+	for _, side in ipairs({ "L", "R" }) do
+		local sign = side == "L" and 1 or -1
+		local shoulder = npc["shoulder" .. side]
+		local angX, angZ, elbow = 0.06 * sign, 0.1 * -sign, -0.25
+		if pose.celebrate then
+			angX, angZ, elbow = -2.9, 0.5 * -sign + math.sin(t * 8 + npc.phase) * 0.22, -0.25
+		elseif pose.handsOnHips then
+			angX, angZ, elbow = -0.35, 0.95 * -sign, -2.15
+		elseif pose.thumbsUp and side == "R" then
+			angX, angZ, elbow = -1.5, 0.15, -0.55
+		elseif pose.armsCrossed then
+			angX, angZ, elbow = -0.55, 0.85 * sign, -1.5
+		elseif pose.holdBars then
+			angX, elbow = -0.95, -0.35
+		elseif pose.walkPhase then
+			angX = math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * -sign
+			elbow = pose.jogging and -1.25 or -0.4
+		end
+		if side == "R" and pose.wave and pose.wave > 0 then
+			angX = -2.85 * pose.wave
+			angZ = math.sin(t * 9) * 0.45 * pose.wave
+			elbow = -0.35
+		end
+		if side == "L" and pose.armRaiseL then angX, elbow = pose.armRaiseL, -0.2 end
+		if side == "R" and pose.armRaiseR then angX, elbow = pose.armRaiseR, -0.2 end
+		local upperCF = limbCF(shoulder, angX, angZ, 0.55 * s)
+		P_["arm" .. side].CFrame = upperCF
+		local elbowPos = base * CFrame.new(shoulder) * CFrame.Angles(angX, 0, angZ) * CFrame.new(0, -1.15 * s, 0)
+		local foreCF = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.5 * s, 0)
+		P_["fore" .. side].CFrame = foreCF
+		P_["hand" .. side].CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -1.12 * s, 0)
+		if side == "L" and P_.watch then
+			P_.watch.CFrame = elbowPos * CFrame.Angles(elbow, 0, 0) * CFrame.new(0, -0.82 * s, 0)
+		end
+		if side == "R" then npc.handRCF = P_["hand" .. side].CFrame end
+		if side == "L" then npc.handLCF = P_["hand" .. side].CFrame end
+	end
+	-- head + face (slight look-around when idle)
+	local headYaw = pose.walkPhase and 0 or math.sin(t * 0.45 + npc.phase) * 0.35
+	local headCF = base * CFrame.new(0, 5.05 * s, 0) * CFrame.Angles(pose.headTilt or 0, headYaw, 0)
+	P_.head.CFrame = headCF
+	P_.nose.CFrame = headCF * CFrame.new(0, -0.08 * s, -0.62 * s)
 	for _, side in ipairs({ "L", "R" }) do
 		local ex = (side == "L" and -0.28 or 0.28) * s
 		P_["eye" .. side].CFrame = headCF * CFrame.new(ex, 0.14 * s, -0.56 * s)
@@ -703,6 +789,119 @@ do
 		navy, Enum.Material.Plastic,
 		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
 end
+
+-- CREW-A modeled improvement: parked wash trailer on the open SE
+-- lawn (76,52), clear of spawn->shop path (x=0), wash bay (42,38),
+-- hydrant (58,20) and the street. Decorative only (no drive/seats,
+-- Bobby Jan 1): twin water tanks with liquid levels, pump skid with
+-- gauge + pull cord, hose reels, wand rack, detergent drums, spare
+-- wheel, hitch + jack, tail lights. No sign/board. Collide on pad/
+-- deck/tanks only, decor query=false. Hero hook: a textured
+-- Hero_WashTrailer in ServerStorage/MuseModels replaces the
+-- part-built trailer; absent/blank -> part-built stays.
+function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "WashTrailer")
+	local cx, cz = 76, 52
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 19, 0.32, 11, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, -18, { name = "TrailerPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.6, 19, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, -18, { name = "TrailerPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_WashTrailer")
+	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 15, math.rad(-18))) then
+		local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(-18), 0)
+		-- deck + frame rails + fenders
+		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
+		for _, sz in ipairs({ -2.9, 2.9 }) do
+			LP(m, base, 0, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
+				{ name = "TrailerRail", query = false })
+			LP(m, base, -0.5, 2.05, sz * 1.08, 5.6, 0.35, 1.1, orange, Enum.Material.Metal, 0, 0, 0,
+				{ name = "TrailerFender", collide = true, shadow = true })
+		end
+		-- wheels: tire, hub, lug dots; spare on the rear rack
+		for _, sz in ipairs({ -3.35, 3.35 }) do
+			LP(m, base, -0.5, 1.35, sz, 2.7, 2.7, 0.85, Color3.fromRGB(34, 36, 42),
+				Enum.Material.Rubber, 90, 0, 0, { name = "TrailerWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(m, base, -0.5, 1.35, sz * 1.04, 1.25, 1.25, 0.9, C.metal,
+				Enum.Material.Metal, 90, 0, 0, { name = "TrailerHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+		LP(m, base, -7.1, 2.6, 0, 2.4, 2.4, 0.7, Color3.fromRGB(34, 36, 42),
+			Enum.Material.Rubber, 0, 0, 90, { name = "TrailerSpare", shape = Enum.PartType.Cylinder, query = false })
+		-- twin water tanks: shell, liquid level, caps, straps, sight tube
+		for _, tx in ipairs({ -4.3, -0.9 }) do
+			LP(m, base, tx, 3.9, 0, 3.1, 4.3, 5.2, Color3.fromRGB(205, 232, 242),
+				Enum.Material.Glass, 0, 0, 0, { name = "TrailerTankShell", collide = true, shadow = true, transp = 0.4 })
+			LP(m, base, tx, 3.25, 0, 2.8, 3.0, 4.9, Color3.fromRGB(64, 170, 230),
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankLiquid", query = false, transp = 0.15 })
+			LP(m, base, tx, 6.3, 0, 1.1, 0.55, 1.1, orange,
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankCap", shape = Enum.PartType.Cylinder, query = false })
+			for _, sy in ipairs({ 2.4, 5.2 }) do
+				LP(m, base, tx, sy, 0, 3.3, 0.32, 5.4, navy, Enum.Material.Metal, 0, 0, 0,
+					{ name = "TrailerTankStrap", query = false })
+			end
+		end
+		LP(m, base, -2.6, 3.9, 2.85, 0.32, 3.6, 0.32, Color3.fromRGB(150, 220, 250),
+			Enum.Material.Glass, 0, 0, 0, { name = "TrailerSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		-- pump skid: block, head, vents, gauge, pull cord, exhaust
+		LP(m, base, 2.6, 2.9, -1.2, 3.6, 2.3, 3.2, orange, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerPump", collide = true, shadow = true, tex = "metal" })
+		LP(m, base, 2.6, 4.35, -1.2, 2.6, 0.6, 2.4, navy, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerPumpHead", query = false })
+		for i = 0, 3 do
+			LP(m, base, 1.5 + i * 0.75, 3.1, 0.45, 0.4, 1.3, 0.12, C.black,
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerPumpVent", query = false })
+		end
+		LP(m, base, 4.55, 4.15, -1.2, 0.35, 1.15, 1.15, Color3.fromRGB(248, 250, 252),
+			Enum.Material.SmoothPlastic, 0, 0, 90, { name = "TrailerGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+		LP(m, base, 4.75, 4.35, -1.2, 0.1, 0.55, 0.12, Color3.fromRGB(220, 60, 50),
+			Enum.Material.SmoothPlastic, 0, 0, -35, { name = "TrailerGaugeNeedle", query = false })
+		LP(m, base, 3.4, 5.15, -2.2, 0.42, 1.1, 0.42, C.metal,
+			Enum.Material.Metal, 0, 0, 0, { name = "TrailerExhaust", shape = Enum.PartType.Cylinder, query = false })
+		-- hose reels on the front rack: flanges + wound hose + crank
+		for _, rz in ipairs({ 1.7, -0.2 }) do
+			for _, rx in ipairs({ 5.15, 6.35 }) do
+				LP(m, base, rx, 3.6, rz, 0.32, 2.5, 2.5, teal, Enum.Material.Metal, 0, 0, 90,
+					{ name = "TrailerReelFlange", shape = Enum.PartType.Cylinder, query = false })
+			end
+			LP(m, base, 5.75, 3.6, rz, 1.0, 2.05, 2.05, Color3.fromRGB(36, 92, 140),
+				Enum.Material.Rubber, 0, 0, 90, { name = "TrailerReelHose", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- wand rack: two docked wands with tips + trigger grips
+		for _, wz in ipairs({ 2.55, 2.95 }) do
+			LP(m, base, 3.9, 3.3, wz, 0.24, 4.4, 0.24, C.metal, Enum.Material.Metal, 18, 0, 0,
+				{ name = "TrailerWand", shape = Enum.PartType.Cylinder, query = false })
+			LP(m, base, 3.9, 5.35, wz - 0.68, 0.42, 0.7, 0.42, orange, Enum.Material.Metal, 18, 0, 0,
+				{ name = "TrailerWandTip", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- detergent drums + bucket at the rear corner
+		for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
+			LP(m, base, -6.1, 2.95, -2.2 + (i - 1) * 2.3, 1.9, 2.4, 1.9, dc,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(m, base, -6.1, 3.75, -2.2 + (i - 1) * 2.3, 2.0, 0.32, 2.0, navy,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrumBand", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- hitch A-frame, coupler, jack stand + wheel, safety chains
+		for _, sz in ipairs({ -1.5, 1.5 }) do
+			LP(m, base, 8.3, 1.25, sz * 0.55, 3.6, 0.38, 0.38, navy, Enum.Material.Metal, 0, sz * 14, 0,
+				{ name = "TrailerHitchBar", query = false })
+		end
+		LP(m, base, 10.1, 1.35, 0, 1.1, 0.6, 0.8, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerCoupler", query = false })
+		LP(m, base, 8.9, 1.15, 0.9, 0.34, 2.3, 0.34, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerJack", shape = Enum.PartType.Cylinder, query = false })
+		LP(m, base, 8.9, 0.45, 0.9, 0.9, 0.9, 0.4, Color3.fromRGB(34, 36, 42),
+			Enum.Material.Rubber, 90, 0, 0, { name = "TrailerJackWheel", shape = Enum.PartType.Cylinder, query = false })
+		-- tail lights + reflectors (solid glossy, no see-through)
+		for _, sz in ipairs({ -2.7, 2.7 }) do
+			LP(m, base, -6.85, 1.7, sz, 0.3, 0.65, 1.0, Color3.fromRGB(220, 50, 45),
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTailLight", query = false, refl = 0.4 })
+		end
+	end
+end
+CONFIG.buildWashTrailer()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

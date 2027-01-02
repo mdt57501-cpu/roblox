@@ -1,4 +1,13 @@
-ont
+ rng:NextNumber(1.25, 1.6), rng:NextNumber() < 0.4)
+	end
+	return dw
+end
+
+
+-- DEEP3 (2026-12-31 work-mode): spawn read + horizon. Render critique:
+-- foreground practice bins dominated, centre shop read dark/flat, north
+-- horizon thin. Adds chevron guide diamonds spawn->board, nozzle-rainbow
+-- totem, two washer units flanking the path (off-lane), shop-front
 -- scalloped awning + poster stripes, water tower + north house row.
 -- Visual only: query=false decor, collide only on off-lane masses.
 function CONFIG.buildDeep3(hub)
@@ -1561,12 +1570,4 @@ local function houseSurfaces(spec)
 		S("Extras", C(gs * 34, 0.46, 6), 4, 6.4, "up", W.drive, 1.6),
 	}
 	-- front fence inside + outside faces, and sidewalk + curb strips in
-	-- front of the lot: segmented around the driveway/walkway gaps so no
-	-- dirt floats across the openings.
-	local function frontSegments(zone, y, b, h, facing, weights, spacing, gaps)
-		local sorted = {}
-		for _, g in ipairs(gaps) do table.insert(sorted, g) end
-		table.sort(sorted, function(p, q) return p[1] < q[1] end)
-		local cursor = aMin
-		local function emit(a1, a2)
-			if a2 - a1 >= 3 then
+	-- front of the lot: segmented around the

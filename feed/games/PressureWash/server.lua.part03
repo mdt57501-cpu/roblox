@@ -1,4 +1,6 @@
-de = true, shadow = true })
+ 0.55),
+			CFrame.new(gzX + math.cos(ang) * 6.4, 5.3, gzZ + math.sin(ang) * 6.4) * CFrame.Angles(0, 0, math.rad(90)),
+			C.trim, Enum.Material.Marble, { name = "GazeboPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 	end
 	P(m, Vector3.new(17, 6, 17), CFrame.new(gzX, 13.2, gzZ), Color3.fromRGB(52, 56, 72), Enum.Material.Slate,
 		{ name = "GazeboRoof", mesh = "cone", shadow = true })
@@ -67,12 +69,12 @@ de = true, shadow = true })
 			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
 		end)
 	-- spigot on the back wall
-	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = false }
+	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(m, Vector3.new(0.55, 1.8, 0.55), CFrame.new(162, 2.6, 75.7) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "EstateSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(m, Vector3.new(1.5, 0.35, 1.5), CFrame.new(162, 3.7, 75.7) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -365,12 +367,12 @@ local function buildFarm()
 			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end
 		end)
 	-- spigot on the barn front + hydrant refill in the yard
-	local spEntry = { pos = Vector3.new(286 + ox, 2, 103 + oz), on = false }
+	local spEntry = { pos = Vector3.new(286 + ox, 2, 103 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(f, Vector3.new(0.55, 1.8, 0.55), CFrame.new(286, 2.6, 106.3) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "BarnSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(f, Vector3.new(1.5, 0.35, 1.5), CFrame.new(286, 3.7, 106.3) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Turn spigot on / off", "Barn spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -1681,13 +1683,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 	skyline(322, -110, 72, 52, 40, Color3.fromRGB(200, 188, 168), Color3.fromRGB(86, 72, 60), -90)
 	for _, t in ipairs({ { -238, -178 }, { 238, -178 }, { -238, 178 }, { 238, 178 },
 		{ -120, -196 }, { 120, -196 }, { -120, 196 }, { 120, 196 } }) do
-		makeTree(dw, t[1], t[2], rng:NextNumber(1.25, 1.6), rng:NextNumber() < 0.4)
-	end
-	return dw
-end
-
-
--- DEEP3 (2026-12-31 work-mode): spawn read + horizon. Render critique:
--- foreground practice bins dominated, centre shop read dark/flat, north
--- horizon thin. Adds chevron guide diamonds spawn->board, nozzle-rainbow
--- totem, two washer units flanking the path (off-lane), shop-fr
+		makeTree(dw, t[1], t[2],

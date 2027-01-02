@@ -4132,10 +4132,10 @@ local function buildLot(spec)
 	P(lot, Vector3.new(0.55, 1.8, 0.55), CFrame.new(spX, 2.6, spZ) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "SpigotPipe", shape = Enum.PartType.Cylinder, collide = true })
 	local wheel = P(lot, Vector3.new(1.5, 0.35, 1.5), CFrame.new(spX, 3.7, spZ) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "SpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "SpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	P(lot, Vector3.new(2.6, 0.8, 2.6), CFrame.new(spX + 2.4, 1.9, spZ),
 		Color3.fromRGB(52, 140, 80), Enum.Material.Plastic, { name = "HoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
-	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = false }
+	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = true } -- CREW-A: spigots start ON; empty-tank first-timers must not need a hidden toggle before refill works
 	table.insert(refillPoints, spigotEntry)
 	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
@@ -4676,12 +4676,12 @@ local function buildStorefront()
 		{ name = "RoofHVAC", collide = true, shadow = true })
 	box(s, cx + 10, 17.3, cz + 4, 5, 2.0, 4, C.metal, Enum.Material.Metal, 0,
 		{ name = "RoofVent", collide = true, shadow = true })
-	local spEntry = { pos = Vector3.new(cx + 18 + ox, 2, cz - 17 + oz), on = false }
+	local spEntry = { pos = Vector3.new(cx + 18 + ox, 2, cz - 17 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(s, Vector3.new(0.55, 1.8, 0.55), CFrame.new(cx + 18, 2.6, cz - 14.7) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "StoreSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(s, Vector3.new(1.5, 0.35, 1.5), CFrame.new(cx + 18, 3.7, cz - 14.7) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -4895,12 +4895,12 @@ local function buildMansionGrounds()
 			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
 		end)
 	-- spigot on the back wall
-	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = false }
+	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(m, Vector3.new(0.55, 1.8, 0.55), CFrame.new(162, 2.6, 75.7) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "EstateSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(m, Vector3.new(1.5, 0.35, 1.5), CFrame.new(162, 3.7, 75.7) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -5193,12 +5193,12 @@ local function buildFarm()
 			if root then root.CFrame = CFrame.new(ladX + ox, 19.8, ladZ - 1.6 + oz) end
 		end)
 	-- spigot on the barn front + hydrant refill in the yard
-	local spEntry = { pos = Vector3.new(286 + ox, 2, 103 + oz), on = false }
+	local spEntry = { pos = Vector3.new(286 + ox, 2, 103 + oz), on = true } -- CREW-A: starts ON (see lot spigot)
 	table.insert(refillPoints, spEntry)
 	P(f, Vector3.new(0.55, 1.8, 0.55), CFrame.new(286, 2.6, 106.3) * CFrame.Angles(math.rad(90), 0, 0),
 		C.metal, Enum.Material.Metal, { name = "BarnSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(f, Vector3.new(1.5, 0.35, 1.5), CFrame.new(286, 3.7, 106.3) * CFrame.Angles(0, 0, math.rad(90)),
-		C.red, Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
 	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Turn spigot on / off", "Barn spigot",
 		function(player)
 			spEntry.on = not spEntry.on
@@ -9294,13 +9294,25 @@ function CONFIG.bigQueue.pos(player)
 	return nil
 end
 function CONFIG.notifyBigQueue()
-	while #CONFIG.bigQueue > 0 and CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
-		local q = table.remove(CONFIG.bigQueue, 1)
-		local d = playerData[q.player]
-		if d and not d.job then -- playerData presence = still in server (pruned on removing)
-			toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
-				.. " in TAKE A JOB now and your site will build.")
+	-- CREW-A: a queued player who took a QUICK job while waiting used
+	-- to be popped + silently dropped here when a BIG spot opened
+	-- mid-quick. Keep them queued (finish/leave re-notifies via
+	-- teardown); only prune players who left, toast the first
+	-- eligible waiter per open spot.
+	while CONFIG.bigQueue.active() < CONFIG.bigQueue.cap() do
+		local idx = nil
+		for i = #CONFIG.bigQueue, 1, -1 do
+			if not playerData[CONFIG.bigQueue[i].player] then
+				table.remove(CONFIG.bigQueue, i) -- left the server
+			end
 		end
+		for i, q in ipairs(CONFIG.bigQueue) do
+			if not playerData[q.player].job then idx = i break end
+		end
+		if not idx then return end
+		local q = table.remove(CONFIG.bigQueue, idx)
+		toast(q.player, "A BIG PROJECT spot opened -- take " .. q.name
+			.. " in TAKE A JOB now and your site will build.")
 	end
 end
 
@@ -9410,8 +9422,16 @@ function CONFIG.coopSweep()
 		end
 	end
 end
+function CONFIG.prestigeEnabled() -- Workspace attribute overrides live (coop/seasonal pattern); default stays OFF
+	local o = Workspace:GetAttribute("PrestigeEnabled")
+	if type(o) == "boolean" then return o end
+	return CONFIG.Prestige.Enabled == true
+end
+function CONFIG.prestigeMaxCount()
+	return math.max(0, math.floor((CONFIG.Prestige.MaxMult - 1) / CONFIG.Prestige.PayMultPer + 0.5))
+end
 function CONFIG.prestigeMult(d)
-	if not CONFIG.Prestige.Enabled then return 1 end
+	if not CONFIG.prestigeEnabled() then return 1 end
 	return math.min(CONFIG.Prestige.MaxMult, 1 + (d.prestige or 0) * CONFIG.Prestige.PayMultPer)
 end
 function CONFIG.weeklyFor(d)
@@ -9647,7 +9667,7 @@ CONFIG._sendStateFull = function(player)
 		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
 		fundLevel = d.fundLevel or 0,
 		weekly = CONFIG.weeklyFor(d),
-		prestige = { enabled = CONFIG.Prestige.Enabled, count = d.prestige or 0,
+		prestige = { enabled = CONFIG.prestigeEnabled(), count = d.prestige or 0,
 			minLevel = CONFIG.Prestige.MinLevel },
 		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
 		career = careerFor(d),
@@ -10341,7 +10361,14 @@ local function finishJob(player, auto)
 	local pct = jobPct(job)
 	if auto or pct >= job.finishPct then job.finished = true end
 	if not auto and pct < job.finishPct then
-		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.", pct, job.finishPct))
+		local worstName, worstPct = nil, 101
+		for zone in pairs(job.zoneTotal) do
+			local zp = zonePct(job, zone)
+			if zp < worstPct then worstName, worstPct = zone, zp end
+		end
+		toast(player, string.format("Only %.0f%% clean - reach %d%% before finishing.%s Follow the trail arrows to the nearest dirt.",
+			pct, job.finishPct,
+			worstName and string.format(" Dirtiest zone: %s at %.0f%%.", worstName, worstPct) or ""))
 		return
 	end
 	local tipMult = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
@@ -10554,7 +10581,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage). They follow you on site - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job site. They follow you there - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
@@ -10572,19 +10599,24 @@ end
 R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
 	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
 end)
-task.spawn(function() -- worker passive net, 1/min, online only
+task.spawn(function() -- worker net, 1/min, ONLY while on a job site
+	-- CREW-A: crew used to earn at the hub forever (AFK farm: all
+	-- three = +139/min idle, inflating totalEarned milestones too).
+	-- They follow you on site, so site time is when they earn.
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
 			local total = 0
-			for _, def in ipairs(CONFIG.WORKERS) do
-				local w = d.workers and d.workers[def.id]
-				if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+			if d.job then -- at hub: crew is off the clock, earns nothing
+				for _, def in ipairs(CONFIG.WORKERS) do
+					local w = d.workers and d.workers[def.id]
+					if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+				end
 			end
 			if total > 0 then
 				d.coins += total
 				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, string.format("Crew earned +%d (after wages).", total))
+				toast(player, string.format("Crew earned +%d on site (after wages).", total))
 				sendState(player)
 			end
 		end
@@ -10594,19 +10626,25 @@ end)
 R.Prestige.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
-	if not CONFIG.Prestige.Enabled then toast(player, "Prestige is off on this server.") return end
+	if not CONFIG.prestigeEnabled() then toast(player, "Prestige is off on this server.") return end
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
 	if truck.byPlayer[player] then toast(player, "Exit the truck first, then prestige.") return end
+	if (d.prestige or 0) >= CONFIG.prestigeMaxCount() then
+		toast(player, string.format("Prestige maxed at %d (+%d%% job pay) -- no reset needed, keep washing!",
+			d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+		return
+	end
 	if d.level < CONFIG.Prestige.MinLevel then
 		toast(player, "Prestige needs level " .. CONFIG.Prestige.MinLevel .. " (you are " .. d.level .. ").")
 		return
 	end
 	d.prestige = (d.prestige or 0) + 1
 	d.level, d.xp = 1, 0
-	toast(player, string.format("PRESTIGE %d! Level reset, job pay +%d%% forever. Gear and coins kept.",
-		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
+	toast(player, string.format("PRESTIGE %d! Level reset to 1 (level-gated jobs re-lock until you re-level), job pay +%d%% forever. Gear, coins and crew kept.%s",
+		d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5),
+		d.savedJob and " Your saved job progress is kept, but retaking it needs its level again." or ""))
 	saveData(player, false)
 	sendState(player)
 end)
@@ -10994,19 +11032,29 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 		local key = string.sub(id, 8) -- jet / turbo / surface
 		if d.owned[key] then toast(player, "You already own that nozzle.") return end
 		price = ONE_TIME_PRICE[id]
-		label = key .. " nozzle"
+		label = ({ jet = "Jet Nozzle (pinpoint oil/rust)", turbo = "Turbo Nozzle (all-round power)",
+			surface = "Surface Cleaner (wide flat swath)" })[key]
 		apply = function() d.owned[key] = true; d.nozzle = key; d.foamOn = false end
 	elseif id == "foam" then
 		if d.owned.foam then toast(player, "You already own the foam cannon.") return end
 		price = ONE_TIME_PRICE.foam
-		label = "foam cannon"
+		label = "Foam Cannon (coat, then rinse for 2x)"
 		apply = function() d.owned.foam = true; d.foamOn = true end
 	elseif id == "pressure" or id == "tank" or id == "hose" then
 		local prices = id == "pressure" and PRESSURE_PRICE or (id == "tank" and TANK_PRICE or HOSE_PRICE)
 		local nextTier = d.tiers[id] + 1
 		if not prices[nextTier] then toast(player, "That upgrade is already maxed out.") return end
 		price = prices[nextTier]
-		label = id .. " tier " .. nextTier
+		if id == "hose" then
+			label = string.format("Longer Hose tier %d (reach %d -> %d studs)",
+				nextTier, HOSE_RANGE[d.tiers.hose], HOSE_RANGE[nextTier])
+		elseif id == "tank" then
+			label = string.format("Bigger Tank tier %d (%d -> %d water, refilled now)",
+				nextTier, TANK_MAX[d.tiers.tank], TANK_MAX[nextTier])
+		else
+			label = string.format("Pressure Pump tier %d (spray power +%d%%)",
+				nextTier, math.floor((PRESSURE_MULT[nextTier] - 1) * 100 + 0.5))
+		end
 		apply = function()
 			d.tiers[id] = nextTier
 			if id == "tank" then d.tank = tankMax(d) end
@@ -11133,6 +11181,29 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		return
 	end
 
+	-- CREW-A line-of-sight: hitPos is client-supplied and was only
+	-- range-checked, so dirt cleaned through house walls / under
+	-- movable furniture without sliding it. Block only when a solid
+	-- queryable part sits well before the claimed hit (>3 studs of
+	-- slack for fences/gutters/camera-vs-head offset); no hit at
+	-- all (query=false surface, headless stub) always passes.
+	if d.job then
+		local origin = root.Position + Vector3.new(0, 1.6, 0)
+		local delta = hitPos - origin
+		local dist = delta.Magnitude
+		if dist > 4 then
+			local okRay, result = pcall(function()
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { char }
+				return Workspace:Raycast(origin, delta, params)
+			end)
+			if okRay and result and result.Distance < dist - 3 then
+				toastThrottled(player, "los", "No clear line to that dirt -- move around the obstacle (slide movable furniture aside with hold E).", 4)
+				return
+			end
+		end
+	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
 		toastThrottled(player, "tank", "Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.", 4)
@@ -11372,7 +11443,11 @@ CONFIG._initPlayer = function(player)
 		task.delay(1.5, function()
 			if player.Parent and playerData[player] == d then
 				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
-					toast(player, "Welcome to Pressure Pro HQ! You have 250 starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!")
+					if d.tiers.hose == 0 and d.coins >= HOSE_PRICE[1] then
+						toast(player, string.format("Welcome to Pressure Pro HQ! You have %d starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!", d.coins))
+					else
+						toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB and pick a QUICK job to earn your first pay. Hold LEFT MOUSE and aim to spray; refill free at the parked truck or a hydrant!")
+					end
 				elseif not d.job and not d.savedJob then
 					local c = careerFor(d)
 					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
@@ -12605,6 +12680,119 @@ do
 		navy, Enum.Material.Plastic,
 		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
 end
+
+-- CREW-A modeled improvement: parked wash trailer on the open SE
+-- lawn (76,52), clear of spawn->shop path (x=0), wash bay (42,38),
+-- hydrant (58,20) and the street. Decorative only (no drive/seats,
+-- Bobby Jan 1): twin water tanks with liquid levels, pump skid with
+-- gauge + pull cord, hose reels, wand rack, detergent drums, spare
+-- wheel, hitch + jack, tail lights. No sign/board. Collide on pad/
+-- deck/tanks only, decor query=false. Hero hook: a textured
+-- Hero_WashTrailer in ServerStorage/MuseModels replaces the
+-- part-built trailer; absent/blank -> part-built stays.
+function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "WashTrailer")
+	local cx, cz = 76, 52
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 19, 0.32, 11, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, -18, { name = "TrailerPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.6, 19, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, -18, { name = "TrailerPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_WashTrailer")
+	if not (hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 15, math.rad(-18))) then
+		local base = CFrame.new(cx, 0, cz) * CFrame.Angles(0, math.rad(-18), 0)
+		-- deck + frame rails + fenders
+		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
+		for _, sz in ipairs({ -2.9, 2.9 }) do
+			LP(m, base, 0, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
+				{ name = "TrailerRail", query = false })
+			LP(m, base, -0.5, 2.05, sz * 1.08, 5.6, 0.35, 1.1, orange, Enum.Material.Metal, 0, 0, 0,
+				{ name = "TrailerFender", collide = true, shadow = true })
+		end
+		-- wheels: tire, hub, lug dots; spare on the rear rack
+		for _, sz in ipairs({ -3.35, 3.35 }) do
+			LP(m, base, -0.5, 1.35, sz, 2.7, 2.7, 0.85, Color3.fromRGB(34, 36, 42),
+				Enum.Material.Rubber, 90, 0, 0, { name = "TrailerWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(m, base, -0.5, 1.35, sz * 1.04, 1.25, 1.25, 0.9, C.metal,
+				Enum.Material.Metal, 90, 0, 0, { name = "TrailerHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+		LP(m, base, -7.1, 2.6, 0, 2.4, 2.4, 0.7, Color3.fromRGB(34, 36, 42),
+			Enum.Material.Rubber, 0, 0, 90, { name = "TrailerSpare", shape = Enum.PartType.Cylinder, query = false })
+		-- twin water tanks: shell, liquid level, caps, straps, sight tube
+		for _, tx in ipairs({ -4.3, -0.9 }) do
+			LP(m, base, tx, 3.9, 0, 3.1, 4.3, 5.2, Color3.fromRGB(205, 232, 242),
+				Enum.Material.Glass, 0, 0, 0, { name = "TrailerTankShell", collide = true, shadow = true, transp = 0.4 })
+			LP(m, base, tx, 3.25, 0, 2.8, 3.0, 4.9, Color3.fromRGB(64, 170, 230),
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankLiquid", query = false, transp = 0.15 })
+			LP(m, base, tx, 6.3, 0, 1.1, 0.55, 1.1, orange,
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankCap", shape = Enum.PartType.Cylinder, query = false })
+			for _, sy in ipairs({ 2.4, 5.2 }) do
+				LP(m, base, tx, sy, 0, 3.3, 0.32, 5.4, navy, Enum.Material.Metal, 0, 0, 0,
+					{ name = "TrailerTankStrap", query = false })
+			end
+		end
+		LP(m, base, -2.6, 3.9, 2.85, 0.32, 3.6, 0.32, Color3.fromRGB(150, 220, 250),
+			Enum.Material.Glass, 0, 0, 0, { name = "TrailerSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		-- pump skid: block, head, vents, gauge, pull cord, exhaust
+		LP(m, base, 2.6, 2.9, -1.2, 3.6, 2.3, 3.2, orange, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerPump", collide = true, shadow = true, tex = "metal" })
+		LP(m, base, 2.6, 4.35, -1.2, 2.6, 0.6, 2.4, navy, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerPumpHead", query = false })
+		for i = 0, 3 do
+			LP(m, base, 1.5 + i * 0.75, 3.1, 0.45, 0.4, 1.3, 0.12, C.black,
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerPumpVent", query = false })
+		end
+		LP(m, base, 4.55, 4.15, -1.2, 0.35, 1.15, 1.15, Color3.fromRGB(248, 250, 252),
+			Enum.Material.SmoothPlastic, 0, 0, 90, { name = "TrailerGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+		LP(m, base, 4.75, 4.35, -1.2, 0.1, 0.55, 0.12, Color3.fromRGB(220, 60, 50),
+			Enum.Material.SmoothPlastic, 0, 0, -35, { name = "TrailerGaugeNeedle", query = false })
+		LP(m, base, 3.4, 5.15, -2.2, 0.42, 1.1, 0.42, C.metal,
+			Enum.Material.Metal, 0, 0, 0, { name = "TrailerExhaust", shape = Enum.PartType.Cylinder, query = false })
+		-- hose reels on the front rack: flanges + wound hose + crank
+		for _, rz in ipairs({ 1.7, -0.2 }) do
+			for _, rx in ipairs({ 5.15, 6.35 }) do
+				LP(m, base, rx, 3.6, rz, 0.32, 2.5, 2.5, teal, Enum.Material.Metal, 0, 0, 90,
+					{ name = "TrailerReelFlange", shape = Enum.PartType.Cylinder, query = false })
+			end
+			LP(m, base, 5.75, 3.6, rz, 1.0, 2.05, 2.05, Color3.fromRGB(36, 92, 140),
+				Enum.Material.Rubber, 0, 0, 90, { name = "TrailerReelHose", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- wand rack: two docked wands with tips + trigger grips
+		for _, wz in ipairs({ 2.55, 2.95 }) do
+			LP(m, base, 3.9, 3.3, wz, 0.24, 4.4, 0.24, C.metal, Enum.Material.Metal, 18, 0, 0,
+				{ name = "TrailerWand", shape = Enum.PartType.Cylinder, query = false })
+			LP(m, base, 3.9, 5.35, wz - 0.68, 0.42, 0.7, 0.42, orange, Enum.Material.Metal, 18, 0, 0,
+				{ name = "TrailerWandTip", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- detergent drums + bucket at the rear corner
+		for i, dc in ipairs({ teal, Color3.fromRGB(64, 190, 110) }) do
+			LP(m, base, -6.1, 2.95, -2.2 + (i - 1) * 2.3, 1.9, 2.4, 1.9, dc,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(m, base, -6.1, 3.75, -2.2 + (i - 1) * 2.3, 2.0, 0.32, 2.0, navy,
+				Enum.Material.Plastic, 0, 0, 0, { name = "TrailerDrumBand", shape = Enum.PartType.Cylinder, query = false })
+		end
+		-- hitch A-frame, coupler, jack stand + wheel, safety chains
+		for _, sz in ipairs({ -1.5, 1.5 }) do
+			LP(m, base, 8.3, 1.25, sz * 0.55, 3.6, 0.38, 0.38, navy, Enum.Material.Metal, 0, sz * 14, 0,
+				{ name = "TrailerHitchBar", query = false })
+		end
+		LP(m, base, 10.1, 1.35, 0, 1.1, 0.6, 0.8, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerCoupler", query = false })
+		LP(m, base, 8.9, 1.15, 0.9, 0.34, 2.3, 0.34, C.metal, Enum.Material.Metal, 0, 0, 0,
+			{ name = "TrailerJack", shape = Enum.PartType.Cylinder, query = false })
+		LP(m, base, 8.9, 0.45, 0.9, 0.9, 0.9, 0.4, Color3.fromRGB(34, 36, 42),
+			Enum.Material.Rubber, 90, 0, 0, { name = "TrailerJackWheel", shape = Enum.PartType.Cylinder, query = false })
+		-- tail lights + reflectors (solid glossy, no see-through)
+		for _, sz in ipairs({ -2.7, 2.7 }) do
+			LP(m, base, -6.85, 1.7, sz, 0.3, 0.65, 1.0, Color3.fromRGB(220, 50, 45),
+				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTailLight", query = false, refl = 0.4 })
+		end
+	end
+end
+CONFIG.buildWashTrailer()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its
