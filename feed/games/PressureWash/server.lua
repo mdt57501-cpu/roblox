@@ -53,7 +53,7 @@
 
 ---------------------------------------------------------------- CONFIG
 local CONFIG = {
-	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
+	SprayMinInterval = 0.09,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
 	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 90, -- spawn (0,58) is 82 from shop (0,-24): starter Longer Hose buyable at spawn (<60s first buy); job sites are far beyond 90, mid-job buys still blocked
@@ -1585,8 +1585,15 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 				if owner and player ~= owner then
 					-- co-op partner on the same site may use its prompts
 					local pd = playerData[player]
+					-- membership in the CURRENT site is the test: the
+					-- build-time owner may have left and promoted this
+					-- player (members[oldOwner] is then nil, which used
+					-- to lock the new owner out of gate/spigot/ladder/
+					-- leave prompts on their own site). Distance <=16
+					-- already pins the prompt to this site (slots are
+				-- 1000 studs apart).
 					local shared = pd and pd.job and pd.job.members
-						and pd.job.members[player] and pd.job.members[owner]
+						and pd.job.members[player]
 					if not shared then
 						if toast then toast(player, "This is someone else's private job site.") end
 						return
@@ -5622,7 +5629,7 @@ function CONFIG.achievementsFor(d)
 		{ id = "gear_collector", icon = "+", name = "Gear Collector", desc = "Own all 4 nozzle/foam unlocks", cur = owned, need = 4 },
 		{ id = "fund_5", icon = "%", name = "Crew Patron", desc = "Crew Fund level 5", cur = d.fundLevel or 0, need = 5 },
 		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
-		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
 	}
 	local out, earned = {}, 0
 	for _, a in ipairs(defs) do
@@ -9040,7 +9047,7 @@ local function buildSiteInstance(owner, template, slot)
 		memberList = owner and { owner } or {},
 		coopSeq = 0, coopLog = {}, coopPending = {},
 		coopSnapshot = { seq = 0, cleaned = {}, damaged = {} },
-		coopCompactions = 0, coopContrib = {},
+		coopCompactions = 0, coopContrib = {}, crewNetPaid = 0, -- crew-net cap ledger (see minute loop)
 	}
 	for zone, n in pairs(template.zoneTotal) do
 		instance.zoneTotal[zone] = n
@@ -9421,7 +9428,7 @@ local function defaultData()
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
 			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
-		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false,
+		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
 		workers = {}, -- DEEP5 real crew (persisted)
 		-- Achievement baseline: a FRESH player has earned nothing,
 		-- so start seeded-empty and the first earn toasts. loadData
@@ -9991,7 +9998,7 @@ local function serialize(d, releasing)
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
 		prestige = d.prestige, weekIdx = d.weekIdx,
-		weekProg = d.weekProg, weekDone = d.weekDone,
+		weekProg = d.weekProg, weekDone = d.weekDone, weeklyEver = d.weeklyEver == true,
 		savedJob = d.savedJob, workers = d.workers or {},
 		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
 	}
@@ -10026,10 +10033,13 @@ local function validateSavedJob(raw)
 	end
 	if #cleaned == 0 then return nil end
 	table.sort(cleaned)
+	local crewNetPaid = tonumber(raw.crewNetPaid) or 0
+	if crewNetPaid ~= crewNetPaid then crewNetPaid = 0 end
 	return {
 		v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
 		cleaned = cleaned,
 		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
+		crewNetPaid = math.clamp(math.floor(crewNetPaid), 0, job.pay),
 	}
 end
 
@@ -10057,13 +10067,21 @@ local function refreshSavedJob(player)
 		cleaned = cleaned,
 		bonusActive = job.bonusAnnounced,
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
+		crewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)
 	}
 end
 
 local function loadData(player)
 	local d = defaultData()
 	playerData[player] = d
-	if not store then return d end
+	if not store then
+		task.delay(2, function()
+			if player.Parent and playerData[player] == d then
+				toast(player, "Could not reach your save -- progress in this session will not save. Rejoin to try again.")
+			end
+		end)
+		return d
+	end
 	local key = "Player_" .. player.UserId
 	local ok, saved = pcall(function()
 		return store:UpdateAsync(key, function(old)
@@ -10081,11 +10099,13 @@ local function loadData(player)
 		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
 		d.canSave = false
 		d.loaded = false
-		if ok and saved == nil then
-			task.delay(2, function()
-				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
-			end)
-		end
+		task.delay(2, function()
+			if player.Parent and playerData[player] == d then
+				toast(player, (ok and saved == nil)
+					and "Your save is locked in another server - progress here will not save."
+					or "Could not load your save -- progress in this session will not save. Rejoin to try again.")
+			end
+		end)
 		return d
 	end
 	d.canSave = true
@@ -10098,7 +10118,7 @@ local function loadData(player)
 		end
 		return math.clamp(v, lo, hi)
 	end
-	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
+	d.coins = math.floor(sane(saved.coins, 0, 100000000, 0)) -- was 10M: a legit late save above it silently lost coins on reload
 	d.level = math.floor(sane(saved.level, 1, 99, 1))
 	d.xp = sane(saved.xp, 0, 5000, 0)
 	if type(saved.owned) == "table" then
@@ -10121,6 +10141,7 @@ local function loadData(player)
 	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
 	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
 	d.weekDone = saved.weekDone == true
+	d.weeklyEver = saved.weeklyEver == true or d.weekDone -- old saves: a done week stays earned
 	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
 	d.contractDone = saved.contractDone == true
 	if type(saved.settings) == "table" then
@@ -10730,6 +10751,7 @@ local function finishJob(player, auto)
 				md.weekProg = (md.weekProg or 0) + 1
 				if md.weekProg >= CONFIG.WeeklyContract.Goal then
 					md.weekDone = true
+					md.weeklyEver = true -- achievement survives week rollover
 					weeklyPay = CONFIG.WeeklyContract.Reward
 				end
 			end
@@ -10943,14 +10965,43 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 			end
 			local cells = d._crewCells or 0
 			d._crewCells = 0
-			if total > 0 then
-				d.coins += total
-				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, cells > 0
-					and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", total, cells)
-					or string.format("Crew earned +%d on site (after wages).", total))
-				if CONFIG.achCheck then CONFIG.achCheck(player, d) end
-				sendState(player)
+			-- PW round 7 anti-farm: net used to pay every minute
+			-- spent standing on a site, forever -- park at
+			-- finish-ready (or with only roof dirt left the crew
+			-- cannot reach) and +139/min dripped with zero work.
+			-- Now a minute pays only while the job is still below
+			-- its clean-enough finish % (crew visibly working it)
+			-- or the crew cleaned cells that minute, and total
+			-- crew net on one job is capped at the job's headline
+			-- pay (ledger on the instance, shared in co-op,
+			-- persisted in savedJob so leave/resume cannot reset
+			-- it). Parking at finish-ready stops the drip; the
+			-- cap bounds every other idle cycle.
+			if total > 0 and d.job
+				and (cells > 0 or jobPct(d.job) < d.job.finishPct) then
+				local job = d.job
+				local room = math.max(0, job.pay - (job.crewNetPaid or 0))
+				local pay = math.min(total, room)
+				if pay > 0 then
+					job.crewNetPaid = (job.crewNetPaid or 0) + pay
+					d.coins += pay
+					d.totalEarned = (d.totalEarned or 0) + pay
+					local crewMsg = cells > 0
+						and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", pay, cells)
+						or string.format("Crew earned +%d on site (after wages).", pay)
+					toast(player, crewMsg .. (
+						pay < total and string.format(
+							" Crew net capped at this job's %d-coin pay -- finish it for the job pay.", job.pay) or ""))
+					if CONFIG.achCheck then CONFIG.achCheck(player, d) end
+					sendState(player)
+				elseif not job.crewCapToasted then
+					job.crewCapToasted = true
+					toast(player, (cells > 0
+						and string.format("Crew cleaned %d dirt cells. ", cells) or "")
+						.. string.format(
+							"Crew net is capped at this job's %d-coin pay -- finish it for the job pay.",
+							job.pay))
+				end
 			end
 		end
 	end
@@ -11077,6 +11128,7 @@ end)
 R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	local d = playerData[player]
 	if not d then return end
+	if type(accept) ~= "boolean" then return end -- garbage must not read as a decline + cooldown
 	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
 	d.lastCoopRespondAt = os.clock()
 	local inv = d.coopInvite
@@ -11126,8 +11178,13 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	d.saveBucket = math.floor(jobPct(job) / 5)
 	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
 	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
-	toast(player, "Joined " .. inv.from.Name .. "'s site: " .. job.name
-		.. " at " .. string.format("%.0f", jobPct(job)) .. "% clean. Spray together -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
+	toast(player, string.format("Joined %s's site: %s at %.1f%% clean. Spray together -- pay splits %s!%s",
+		inv.from.Name, job.name, jobPct(job), CONFIG.Coop.PaySplit,
+		-- finishing/leaving this shared site clears a saved slot
+		-- for the same job (anti double-pay); say so up front
+		-- instead of silently eating their solo progress.
+		(d.savedJob and d.savedJob.jobId == job.id)
+			and " Note: your own saved progress on this job is replaced by this shared site." or ""))
 	toast(inv.from, player.Name .. " joined your site -- co-op " .. job.name .. "!")
 	broadcastState()
 end)
@@ -11164,6 +11221,7 @@ local function applySavedProgress(player, job)
 			updatePatchVisual(patch)
 		end
 	end
+	job.crewNetPaid = saved.crewNetPaid or 0
 	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
 	-- zones already checked off in the saved progress must not
 	-- re-toast as newly done on the first spray after resume
@@ -14322,6 +14380,107 @@ function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
 		teal, Enum.Material.Plastic, { name = "BenchBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 end
 CONFIG.buildWandServiceBench()
+
+-- PW round 7 modeled detail: nozzle test rig on the open west lawn
+-- (-72,28), mirroring the wand bench east (72,28) -- where the four
+-- nozzle types get pattern-tested against target discs over a catch
+-- trough. Corridor-clear by math: pad x[-79,-65] z[23,33]; street
+-- curb z=14.6 (8.4 clear), trophy hall/hose cart x~-44 (21 clear),
+-- rinse cistern pad z>=48 (15 clear), spawn->shop path x=0. No
+-- sign/board (SHOP tab owns nozzle info); collide on pad/frame/
+-- trough only, decor query=false. Hero hook: a textured
+-- Hero_NozzleTestRig replaces the part-built rig; absent -> part-built.
+function CONFIG.buildNozzleTestRig() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "NozzleTestRig")
+	local cx, cz = -72, 28
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "RigPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz - 4.4, 14, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "RigPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_NozzleTestRig")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
+	-- test frame: posts, top rail, back panel the patterns hit
+	for _, sx in ipairs({ -5.2, 5.2 }) do
+		box(m, cx + sx, 4.2, cz - 3.2, 0.55, 8.4, 0.55, navy,
+			Enum.Material.Metal, 0, { name = "RigPost", collide = true, shadow = true })
+		box(m, cx + sx, 0.55, cz - 3.2, 1.6, 0.5, 1.6, navy,
+			Enum.Material.Metal, 0, { name = "RigPostFoot", query = false })
+	end
+	box(m, cx, 8.55, cz - 3.2, 11.4, 0.55, 0.55, navy,
+		Enum.Material.Metal, 0, { name = "RigTopRail", query = false, shadow = true })
+	box(m, cx, 5.4, cz - 3.55, 10.6, 5.6, 0.35, Color3.fromRGB(226, 232, 238),
+		Enum.Material.Metal, 0, { name = "RigTestPanel", collide = true, shadow = true, tex = "metal" })
+	-- four target discs in the nozzle-tip colours (fan/jet/turbo/surface)
+	local tipCols = { Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }
+	for i, col in ipairs(tipCols) do
+		local tx = cx - 3.9 + (i - 1) * 2.6
+		P(m, Vector3.new(1.9, 1.9, 0.22), CFrame.new(tx, 5.9, cz - 3.3),
+			col, Enum.Material.SmoothPlastic,
+			{ name = "RigTarget", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.8, 0.8, 0.26), CFrame.new(tx, 5.9, cz - 3.28),
+			Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+			{ name = "RigTargetCore", shape = Enum.PartType.Cylinder, query = false })
+		-- docked nozzle head on a manifold stub, aimed at its disc
+		P(m, Vector3.new(0.42, 1.5, 0.42),
+			CFrame.new(tx, 3.1, cz - 0.6) * CFrame.Angles(math.rad(90), 0, 0),
+			col, Enum.Material.Metal,
+			{ name = "RigNozzleHead", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.2, 2.4, 0.2),
+			CFrame.new(tx, 2.2, cz + 0.4) * CFrame.Angles(math.rad(38), 0, 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "RigHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- manifold pipe feeding the four heads + valve wheels
+	P(m, Vector3.new(0.5, 9.6, 0.5),
+		CFrame.new(cx, 3.1, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.Metal, { name = "RigManifold", shape = Enum.PartType.Cylinder, query = false })
+	for _, sx in ipairs({ -4.6, 4.6 }) do
+		P(m, Vector3.new(1.15, 0.24, 1.15),
+			CFrame.new(cx + sx, 3.95, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(60, 190, 90), Enum.Material.Metal,
+			{ name = "RigValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- catch trough under the panel: walls, water, drain grate slats
+	box(m, cx, 0.85, cz - 2.2, 10.8, 1.1, 2.6, teal,
+		Enum.Material.Metal, 0, { name = "RigTrough", collide = true, shadow = true })
+	box(m, cx, 1.32, cz - 2.2, 10.2, 0.16, 2.0, Color3.fromRGB(90, 190, 240),
+		Enum.Material.Glass, 0, { name = "RigTroughWater", query = false, transp = 0.3 })
+	for i = 0, 6 do
+		box(m, cx - 4.5 + i * 1.5, 1.44, cz - 2.2, 0.5, 0.08, 1.9,
+			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
+			{ name = "RigDrainSlat", query = false })
+	end
+	-- pump skid beside the trough: body, motor, gauge + needle, pull cord
+	box(m, cx - 4.4, 1.35, cz + 2.6, 3.6, 1.7, 2.4, orange,
+		Enum.Material.Metal, 0, { name = "RigPump", collide = true, shadow = true })
+	P(m, Vector3.new(1.5, 2.2, 1.5),
+		CFrame.new(cx - 4.4, 2.9, cz + 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "RigMotor", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.85, 0.24, 0.85),
+		CFrame.new(cx - 3.1, 2.5, cz + 1.55) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic,
+		{ name = "RigGauge", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx - 3.1, 2.62, cz + 1.42, 0.09, 0.5, 0.06, C.red,
+		Enum.Material.SmoothPlastic, 0, { name = "RigGaugeNeedle", query = false })
+	-- detergent drums + rinse bucket (human scale, vibrant)
+	for i, col in ipairs({ teal, Color3.fromRGB(250, 190, 60) }) do
+		local dx = cx + 3.6 + (i - 1) * 2.1
+		P(m, Vector3.new(1.7, 2.6, 1.7), CFrame.new(dx, 1.65, cz + 2.8),
+			col, Enum.Material.Metal,
+			{ name = "RigDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(1.78, 0.3, 1.78), CFrame.new(dx, 2.6, cz + 2.8),
+			navy, Enum.Material.Metal,
+			{ name = "RigDrumBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(1.6, 1.9, 1.6), CFrame.new(cx + 0.6, 1.3, cz + 3.2),
+		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
+		{ name = "RigBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+end
+CONFIG.buildNozzleTestRig()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

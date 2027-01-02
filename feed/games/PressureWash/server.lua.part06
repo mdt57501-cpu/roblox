@@ -1,4 +1,13 @@
-oor(job.pay * pct / 100 * tip
+ct = jobPct(job)
+		local tip = CONFIG.tipMultFor(pct)
+		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+		local rootPart = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		jobState = {
+			id = job.id, name = job.name, pct = pct, pay = job.pay,
+			-- prestigeMult included so the estimate matches finish pay
+		-- if prestige is ever enabled (it is 1 while OFF: no change)
+		estPay = math.floor(job.pay * pct / 100 * tip
 				* (bonusDone and CONFIG.BonusPayMult or 1)
 				* CONFIG.prestigeMult(d) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
@@ -150,7 +159,7 @@ local function serialize(d, releasing)
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
 		prestige = d.prestige, weekIdx = d.weekIdx,
-		weekProg = d.weekProg, weekDone = d.weekDone,
+		weekProg = d.weekProg, weekDone = d.weekDone, weeklyEver = d.weeklyEver == true,
 		savedJob = d.savedJob, workers = d.workers or {},
 		lock = (not releasing and game.JobId ~= "") and { jobId = game.JobId, time = os.time() } or nil,
 	}
@@ -185,10 +194,13 @@ local function validateSavedJob(raw)
 	end
 	if #cleaned == 0 then return nil end
 	table.sort(cleaned)
+	local crewNetPaid = tonumber(raw.crewNetPaid) or 0
+	if crewNetPaid ~= crewNetPaid then crewNetPaid = 0 end
 	return {
 		v = CONFIG.SaveSurfaceVersion, jobId = raw.jobId, dirtTotal = job.dirtTotal,
 		cleaned = cleaned,
 		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
+		crewNetPaid = math.clamp(math.floor(crewNetPaid), 0, job.pay),
 	}
 end
 
@@ -216,13 +228,21 @@ local function refreshSavedJob(player)
 		cleaned = cleaned,
 		bonusActive = job.bonusAnnounced,
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
+		crewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)
 	}
 end
 
 local function loadData(player)
 	local d = defaultData()
 	playerData[player] = d
-	if not store then return d end
+	if not store then
+		task.delay(2, function()
+			if player.Parent and playerData[player] == d then
+				toast(player, "Could not reach your save -- progress in this session will not save. Rejoin to try again.")
+			end
+		end)
+		return d
+	end
 	local key = "Player_" .. player.UserId
 	local ok, saved = pcall(function()
 		return store:UpdateAsync(key, function(old)
@@ -240,11 +260,13 @@ local function loadData(player)
 		-- Load failed or session-locked elsewhere: play on defaults, NEVER save (no-wipe).
 		d.canSave = false
 		d.loaded = false
-		if ok and saved == nil then
-			task.delay(2, function()
-				if player.Parent then toast(player, "Your save is locked in another server - progress here will not save.") end
-			end)
-		end
+		task.delay(2, function()
+			if player.Parent and playerData[player] == d then
+				toast(player, (ok and saved == nil)
+					and "Your save is locked in another server - progress here will not save."
+					or "Could not load your save -- progress in this session will not save. Rejoin to try again.")
+			end
+		end)
 		return d
 	end
 	d.canSave = true
@@ -257,7 +279,7 @@ local function loadData(player)
 		end
 		return math.clamp(v, lo, hi)
 	end
-	d.coins = math.floor(sane(saved.coins, 0, 10000000, 0))
+	d.coins = math.floor(sane(saved.coins, 0, 100000000, 0)) -- was 10M: a legit late save above it silently lost coins on reload
 	d.level = math.floor(sane(saved.level, 1, 99, 1))
 	d.xp = sane(saved.xp, 0, 5000, 0)
 	if type(saved.owned) == "table" then
@@ -280,6 +302,7 @@ local function loadData(player)
 	d.weekIdx = math.floor(sane(saved.weekIdx, 0, 100000, 0))
 	d.weekProg = math.floor(sane(saved.weekProg, 0, 1000, 0))
 	d.weekDone = saved.weekDone == true
+	d.weeklyEver = saved.weeklyEver == true or d.weekDone -- old saves: a done week stays earned
 	d.contractDay = math.floor(sane(saved.contractDay, 0, 100000, 0))
 	d.contractDone = saved.contractDone == true
 	if type(saved.settings) == "table" then
@@ -889,6 +912,7 @@ local function finishJob(player, auto)
 				md.weekProg = (md.weekProg or 0) + 1
 				if md.weekProg >= CONFIG.WeeklyContract.Goal then
 					md.weekDone = true
+					md.weeklyEver = true -- achievement survives week rollover
 					weeklyPay = CONFIG.WeeklyContract.Reward
 				end
 			end
@@ -1102,14 +1126,43 @@ task.spawn(function() -- worker net, 1/min, ONLY while on a job site
 			end
 			local cells = d._crewCells or 0
 			d._crewCells = 0
-			if total > 0 then
-				d.coins += total
-				d.totalEarned = (d.totalEarned or 0) + total
-				toast(player, cells > 0
-					and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", total, cells)
-					or string.format("Crew earned +%d on site (after wages).", total))
-				if CONFIG.achCheck then CONFIG.achCheck(player, d) end
-				sendState(player)
+			-- PW round 7 anti-farm: net used to pay every minute
+			-- spent standing on a site, forever -- park at
+			-- finish-ready (or with only roof dirt left the crew
+			-- cannot reach) and +139/min dripped with zero work.
+			-- Now a minute pays only while the job is still below
+			-- its clean-enough finish % (crew visibly working it)
+			-- or the crew cleaned cells that minute, and total
+			-- crew net on one job is capped at the job's headline
+			-- pay (ledger on the instance, shared in co-op,
+			-- persisted in savedJob so leave/resume cannot reset
+			-- it). Parking at finish-ready stops the drip; the
+			-- cap bounds every other idle cycle.
+			if total > 0 and d.job
+				and (cells > 0 or jobPct(d.job) < d.job.finishPct) then
+				local job = d.job
+				local room = math.max(0, job.pay - (job.crewNetPaid or 0))
+				local pay = math.min(total, room)
+				if pay > 0 then
+					job.crewNetPaid = (job.crewNetPaid or 0) + pay
+					d.coins += pay
+					d.totalEarned = (d.totalEarned or 0) + pay
+					local crewMsg = cells > 0
+						and string.format("Crew earned +%d on site (after wages) and cleaned %d dirt cells.", pay, cells)
+						or string.format("Crew earned +%d on site (after wages).", pay)
+					toast(player, crewMsg .. (
+						pay < total and string.format(
+							" Crew net capped at this job's %d-coin pay -- finish it for the job pay.", job.pay) or ""))
+					if CONFIG.achCheck then CONFIG.achCheck(player, d) end
+					sendState(player)
+				elseif not job.crewCapToasted then
+					job.crewCapToasted = true
+					toast(player, (cells > 0
+						and string.format("Crew cleaned %d dirt cells. ", cells) or "")
+						.. string.format(
+							"Crew net is capped at this job's %d-coin pay -- finish it for the job pay.",
+							job.pay))
+				end
 			end
 		end
 	end
@@ -1236,6 +1289,7 @@ end)
 R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	local d = playerData[player]
 	if not d then return end
+	if type(accept) ~= "boolean" then return end -- garbage must not read as a decline + cooldown
 	if os.clock() - (d.lastCoopRespondAt or -99) < 0.8 then return end
 	d.lastCoopRespondAt = os.clock()
 	local inv = d.coopInvite
@@ -1285,8 +1339,13 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	d.saveBucket = math.floor(jobPct(job) / 5)
 	sendDirtInit(player, job) -- snapshot + stroke-log replay builds masks
 	teleportPlayer(player, job.entryPos + Vector3.new(4, 0, 0), job.lookPos)
-	toast(player, "Joined " .. inv.from.Name .. "'s site: " .. job.name
-		.. " at " .. string.format("%.0f", jobPct(job)) .. "% clean. Spray together -- pay splits " .. CONFIG.Coop.PaySplit .. "!")
+	toast(player, string.format("Joined %s's site: %s at %.1f%% clean. Spray together -- pay splits %s!%s",
+		inv.from.Name, job.name, jobPct(job), CONFIG.Coop.PaySplit,
+		-- finishing/leaving this shared site clears a saved slot
+		-- for the same job (anti double-pay); say so up front
+		-- instead of silently eating their solo progress.
+		(d.savedJob and d.savedJob.jobId == job.id)
+			and " Note: your own saved progress on this job is replaced by this shared site." or ""))
 	toast(inv.from, player.Name .. " joined your site -- co-op " .. job.name .. "!")
 	broadcastState()
 end)
@@ -1323,6 +1382,7 @@ local function applySavedProgress(player, job)
 			updatePatchVisual(patch)
 		end
 	end
+	job.crewNetPaid = saved.crewNetPaid or 0
 	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
 	-- zones already checked off in the saved progress must not
 	-- re-toast as newly done on the first spray after resume
@@ -1989,69 +2049,4 @@ CONFIG._initPlayer = function(player)
 		sendState(player) -- already in: just refresh, never re-init
 		return
 	end
-	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
-	print("[Muse PW] init player=" .. tostring(player.Name)) -- once per real init
-	CONFIG._initing[player] = true
-	local ok, err = pcall(function()
-		if not player:FindFirstChild("leaderstats") then
-			local ls = Instance.new("Folder")
-			ls.Name = "leaderstats"
-			local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
-			local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
-			ls.Parent = player
-		end
-		local d = loadData(player)
-		player.CharacterAdded:Connect(function()
-			if truck.byPlayer[player] then truck.exit(player, false, true) end
-			task.wait(0.2)
-			-- spawn/respawn: hub normally; if they died on their site,
-			-- back to the site entry with the job kept. Read the CURRENT
-			-- data, not the init-time table, so a rejoin-safe respawn
-			-- never acts on a stale job.
-			local cd = playerData[player] or d
-			if cd.job then
-				teleportPlayer(player, cd.job.entryPos, cd.job.lookPos)
-			else
-				teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-			end
-			giveTool(player)
-			sendState(player)
-		end)
-		if player.Character then
-			-- Character already exists = missed-join catch-up (they
-			-- spawned while the hub was still building). Put them at
-			-- the hub spawn properly instead of leaving them wherever
-			-- the raw SpawnLocation dropped them.
-			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-			giveTool(player)
-		end
-		notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
-		sendState(player)
-		task.delay(1.5, function()
-			if player.Parent and playerData[player] == d then
-				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
-					if d.tiers.hose == 0 and d.coins >= HOSE_PRICE[1] then
-						toast(player, string.format("Welcome to Pressure Pro HQ! You have %d starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!", d.coins))
-					else
-						toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB and pick a QUICK job to earn your first pay. Hold LEFT MOUSE and aim to spray; refill free at the parked truck or a hydrant!")
-					end
-				elseif not d.job and not d.savedJob then
-					local c = careerFor(d)
-					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
-						.. (c.nextRank and (" -- " .. c.jobsToNext .. " rank point(s) to " .. c.nextRank .. " (big job = 3).") or "."))
-				end
-				sendState(player)
-			end
-		end)
-	end)
-	CONFIG._initing[player] = nil
-	if not ok then
-		-- Never leave a half-init wedged: clear the guard (above) so
-		-- RequestState/broadcast can retry, and say so in Output.
-		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
-	end
-end
-
--- Drain the early-join queue + catch up anyone already in Players
--- (Studio Play puts the player in before this chunk finishes; their
--- PlayerAdded fired before any c
+	if CONFIG._initing[player] the

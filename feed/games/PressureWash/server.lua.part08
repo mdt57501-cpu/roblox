@@ -1,4 +1,56 @@
-nsp = 0.15 })
+oamToteCageRail", query = false })
+		end
+		for _, sx in ipairs({ -4.55, 1.35 }) do
+			box(m, cx + sx, ry, cz - 1.2, 0.3, 0.3, 6.1, C.metal,
+				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
+		end
+	end
+	P(m, Vector3.new(1.5, 0.7, 1.5), CFrame.new(cx - 1.6, 6.25, cz - 1.2),
+		orange, Enum.Material.SmoothPlastic,
+		{ name = "FoamToteCap", shape = Enum.PartType.Cylinder, query = false })
+	-- outlet valve + wheel on the path-facing side
+	P(m, Vector3.new(0.55, 1.5, 0.55), CFrame.new(cx + 1.55, 1.35, cz - 1.2)
+		* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+		{ name = "FoamToteValve", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.35, 1.35, 1.35), CFrame.new(cx + 1.55, 2.25, cz - 1.2)
+		* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
+		Enum.Material.Metal, { name = "FoamToteValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	-- hose run tote -> cannon (segmented sag, query-off)
+	for i = 0, 4 do
+		local t = i / 4
+		P(m, Vector3.new(0.38, 0.38, 1.85),
+			CFrame.new(cx + 2.1 + t * 2.3, 1.25 - math.sin(t * math.pi) * 0.55 + t * 1.5,
+				cz - 1.0 + t * 3.1) * CFrame.Angles(math.rad(-32), math.rad(-36), 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "FoamSkidHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- foam cannon on tripod (hero clone if present, else part-built)
+	local gunX, gunZ = cx + 4.6, cz + 2.6
+	local hero = CONFIG.cloneHeroModel("Hero_FoamCannon")
+	if not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then
+		local base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)
+		for i = 0, 2 do
+			local a = i / 3 * math.pi * 2
+			LP(m, base, math.cos(a) * 1.05, 1.15, math.sin(a) * 1.05, 0.3, 2.6, 0.3,
+				navy, Enum.Material.Metal, math.sin(a) * 26, 0, -math.cos(a) * 26,
+				{ name = "FoamCannonLeg", query = false })
+		end
+		LP(m, base, 0, 2.75, 0, 1.15, 1.15, 3.4, orange, Enum.Material.Metal, 90, 0, 0,
+			{ name = "FoamCannonBarrel", shape = Enum.PartType.Cylinder, shadow = true })
+		LP(m, base, 0, 2.85, -2.15, 1.45, 1.5, 1.45, navy, Enum.Material.SmoothPlastic, -90, 0, 0,
+			{ name = "FoamCannonNozzle", mesh = "cone", query = false })
+		LP(m, base, 0, 1.75, 0.55, 1.5, 1.9, 1.5, Color3.fromRGB(190, 230, 245),
+			Enum.Material.Glass, 0, 0, 0,
+			{ name = "FoamCannonBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+		LP(m, base, 0, 0.95, 0.55, 1.25, 0.85, 1.25, Color3.fromRGB(64, 190, 220),
+			Enum.Material.SmoothPlastic, 0, 0, 0,
+			{ name = "FoamCannonLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+		LP(m, base, 0, 3.55, 1.15, 0.35, 0.35, 1.9, C.black, Enum.Material.Rubber, 0, 0, 0,
+			{ name = "FoamCannonHandle", query = false })
+		for i = 0, 2 do -- foam blobs at the muzzle: it just fired
+			LP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,
+				0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
+				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
 		end
 	end
 	-- small detergent drum beside the tote
@@ -662,6 +714,107 @@ function CONFIG.buildWandServiceBench() -- on CONFIG: 200-local cap
 		teal, Enum.Material.Plastic, { name = "BenchBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
 end
 CONFIG.buildWandServiceBench()
+
+-- PW round 7 modeled detail: nozzle test rig on the open west lawn
+-- (-72,28), mirroring the wand bench east (72,28) -- where the four
+-- nozzle types get pattern-tested against target discs over a catch
+-- trough. Corridor-clear by math: pad x[-79,-65] z[23,33]; street
+-- curb z=14.6 (8.4 clear), trophy hall/hose cart x~-44 (21 clear),
+-- rinse cistern pad z>=48 (15 clear), spawn->shop path x=0. No
+-- sign/board (SHOP tab owns nozzle info); collide on pad/frame/
+-- trough only, decor query=false. Hero hook: a textured
+-- Hero_NozzleTestRig replaces the part-built rig; absent -> part-built.
+function CONFIG.buildNozzleTestRig() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "NozzleTestRig")
+	local cx, cz = -72, 28
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "RigPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz - 4.4, 14, 0.1, 0.7, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "RigPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_NozzleTestRig")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 12, math.rad(180)) then return end
+	-- test frame: posts, top rail, back panel the patterns hit
+	for _, sx in ipairs({ -5.2, 5.2 }) do
+		box(m, cx + sx, 4.2, cz - 3.2, 0.55, 8.4, 0.55, navy,
+			Enum.Material.Metal, 0, { name = "RigPost", collide = true, shadow = true })
+		box(m, cx + sx, 0.55, cz - 3.2, 1.6, 0.5, 1.6, navy,
+			Enum.Material.Metal, 0, { name = "RigPostFoot", query = false })
+	end
+	box(m, cx, 8.55, cz - 3.2, 11.4, 0.55, 0.55, navy,
+		Enum.Material.Metal, 0, { name = "RigTopRail", query = false, shadow = true })
+	box(m, cx, 5.4, cz - 3.55, 10.6, 5.6, 0.35, Color3.fromRGB(226, 232, 238),
+		Enum.Material.Metal, 0, { name = "RigTestPanel", collide = true, shadow = true, tex = "metal" })
+	-- four target discs in the nozzle-tip colours (fan/jet/turbo/surface)
+	local tipCols = { Color3.fromRGB(120, 200, 240), Color3.fromRGB(240, 160, 60),
+		Color3.fromRGB(220, 60, 60), Color3.fromRGB(90, 200, 120) }
+	for i, col in ipairs(tipCols) do
+		local tx = cx - 3.9 + (i - 1) * 2.6
+		P(m, Vector3.new(1.9, 1.9, 0.22), CFrame.new(tx, 5.9, cz - 3.3),
+			col, Enum.Material.SmoothPlastic,
+			{ name = "RigTarget", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.8, 0.8, 0.26), CFrame.new(tx, 5.9, cz - 3.28),
+			Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+			{ name = "RigTargetCore", shape = Enum.PartType.Cylinder, query = false })
+		-- docked nozzle head on a manifold stub, aimed at its disc
+		P(m, Vector3.new(0.42, 1.5, 0.42),
+			CFrame.new(tx, 3.1, cz - 0.6) * CFrame.Angles(math.rad(90), 0, 0),
+			col, Enum.Material.Metal,
+			{ name = "RigNozzleHead", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.2, 2.4, 0.2),
+			CFrame.new(tx, 2.2, cz + 0.4) * CFrame.Angles(math.rad(38), 0, 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "RigHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- manifold pipe feeding the four heads + valve wheels
+	P(m, Vector3.new(0.5, 9.6, 0.5),
+		CFrame.new(cx, 3.1, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.Metal, { name = "RigManifold", shape = Enum.PartType.Cylinder, query = false })
+	for _, sx in ipairs({ -4.6, 4.6 }) do
+		P(m, Vector3.new(1.15, 0.24, 1.15),
+			CFrame.new(cx + sx, 3.95, cz + 0.35) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(60, 190, 90), Enum.Material.Metal,
+			{ name = "RigValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- catch trough under the panel: walls, water, drain grate slats
+	box(m, cx, 0.85, cz - 2.2, 10.8, 1.1, 2.6, teal,
+		Enum.Material.Metal, 0, { name = "RigTrough", collide = true, shadow = true })
+	box(m, cx, 1.32, cz - 2.2, 10.2, 0.16, 2.0, Color3.fromRGB(90, 190, 240),
+		Enum.Material.Glass, 0, { name = "RigTroughWater", query = false, transp = 0.3 })
+	for i = 0, 6 do
+		box(m, cx - 4.5 + i * 1.5, 1.44, cz - 2.2, 0.5, 0.08, 1.9,
+			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
+			{ name = "RigDrainSlat", query = false })
+	end
+	-- pump skid beside the trough: body, motor, gauge + needle, pull cord
+	box(m, cx - 4.4, 1.35, cz + 2.6, 3.6, 1.7, 2.4, orange,
+		Enum.Material.Metal, 0, { name = "RigPump", collide = true, shadow = true })
+	P(m, Vector3.new(1.5, 2.2, 1.5),
+		CFrame.new(cx - 4.4, 2.9, cz + 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "RigMotor", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.85, 0.24, 0.85),
+		CFrame.new(cx - 3.1, 2.5, cz + 1.55) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic,
+		{ name = "RigGauge", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx - 3.1, 2.62, cz + 1.42, 0.09, 0.5, 0.06, C.red,
+		Enum.Material.SmoothPlastic, 0, { name = "RigGaugeNeedle", query = false })
+	-- detergent drums + rinse bucket (human scale, vibrant)
+	for i, col in ipairs({ teal, Color3.fromRGB(250, 190, 60) }) do
+		local dx = cx + 3.6 + (i - 1) * 2.1
+		P(m, Vector3.new(1.7, 2.6, 1.7), CFrame.new(dx, 1.65, cz + 2.8),
+			col, Enum.Material.Metal,
+			{ name = "RigDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(1.78, 0.3, 1.78), CFrame.new(dx, 2.6, cz + 2.8),
+			navy, Enum.Material.Metal,
+			{ name = "RigDrumBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(1.6, 1.9, 1.6), CFrame.new(cx + 0.6, 1.3, cz + 3.2),
+		Color3.fromRGB(64, 190, 220), Enum.Material.Plastic,
+		{ name = "RigBucket", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+end
+CONFIG.buildNozzleTestRig()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

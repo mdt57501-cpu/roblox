@@ -1,3 +1,204 @@
+ait:Destroy()
+				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
+				slot.name.Text = row.name
+				slot.sub.Text = row.sub
+				local st = ""
+				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
+				slot.stars.Text = st
+				slot.mini.Text = row.mini or (row.role or "")
+				slot.act.Text = row.actionLabel or row.action
+				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+					or (row.worker and not row.hired and row.afford == false
+						and Color3.fromRGB(200, 130, 60) or GREEN)
+				slot.act2.BackgroundColor3 = (row.worker and not row.hired)
+					and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
+				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
+				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
+				slot.act2.Visible = row.action2 ~= nil
+			end
+		end
+		if #shown == 0 then
+			if not emptyRow then
+				emptyRow = chunky(list, UDim2.new(1, -14, 0, 64), UDim2.fromOffset(0, 0), WHITE, nil, 16, 62)
+				emptyRow.LayoutOrder = 1
+				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
+			end
+			emptyRow.Visible = true
+			-- CREW-B: distinguish "defs not landed yet" from a
+			-- genuinely empty roster / a search with no hits.
+			emptyLabel.Text = #rows > 0 and "No matches — clear the search."
+				or (curTab == CFG.tab1 and type(state.workerDefs) == "table"
+					and "No crew for hire yet — check back after your first jobs."
+					or "Waiting for server…")
+		elseif emptyRow then
+			emptyRow.Visible = false
+		end
+		for t, b in pairs(tabBtns) do
+			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
+		end
+	end
+	local function openPanel(tab)
+		curTab = tab or curTab
+		rebuildList()
+		showOnly("panel")
+	end
+	for t, b in pairs(tabBtns) do
+		b.MouseButton1Click:Connect(function() curTab = t; rebuildList() end)
+	end
+	local okSig, sig = pcall(function() return search:GetPropertyChangedSignal("Text") end)
+	if okSig and sig then sig:Connect(rebuildList) end
+	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
+	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
+	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
+	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
+	-- so you never saw the hired state (or the refusal) and ASSIGN
+	-- was unreachable without reopening. Worker actions keep the
+	-- card up and re-read the row once StateUpdate lands; only
+	-- TRACK (career) closes, as before.
+	local function refreshCardSoon()
+		local id = curRow and curRow.workerId
+		if not id then return end
+		task.delay(0.7, function()
+			if not card.Visible then return end -- player left; don't reopen
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == id then openCard(row) return end
+			end
+		end)
+	end
+	offerBtn.MouseButton1Click:Connect(function()
+		local wasWorker = curRow and curRow.worker
+		doAction(curRow)
+		if wasWorker then refreshCardSoon() else showOnly(nil) end
+	end)
+	assignBtn.MouseButton1Click:Connect(function()
+		cardRefreshHoldUntil = os.clock() + 2 -- optimistic role; let server land
+		doAction(curRow, "assign")
+		if curRow then cardRole.Text = curRow.role end
+		refreshCardSoon()
+	end)
+	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
+	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
+	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
+	railBtns["MAP"].MouseButton1Click:Connect(function()
+		mapCard.Visible = not mapCard.Visible
+		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
+			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
+	end)
+	railBtns["TRAIL"].MouseButton1Click:Connect(function()
+		trailOn = not trailOn
+		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
+	end)
+
+	-- dialogue typewriter
+	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
+	local function dlgLine(i)
+		dlgIdx = i
+		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
+		-- CREW-PW-CLIENT: Wanda's first line follows the canonical
+		-- first step (post-buy she says STEP 2, veterans get neither)
+		if i == 1 and state and state._firstStep then
+			local fsD = state._firstStep()
+			if fsD and fsD.phase == "job"
+					and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
+				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
+					.. " studs now -- the gold ring on site shows it."
+			elseif fsD and fsD.phase ~= "buy" then
+				-- earn-it / connecting: same STEP 1 words, no
+				-- claim that the longer hose is already fitted
+				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
+				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
+			end
+		end
+		dlgShown = 0
+		dlgText.Text = ""
+		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
+	end
+	local function openDlg()
+		showOnly("dlg")
+		dlgLine(1)
+	end
+	local function dlgAdvance()
+		if dlgShown < #dlgFull then
+			dlgShown = #dlgFull
+			dlgText.Text = dlgFull
+		elseif dlgIdx >= #CFG.lines then
+			showOnly(nil)
+		else
+			dlgLine(dlgIdx + 1)
+		end
+	end
+	nextBtn.MouseButton1Click:Connect(dlgAdvance)
+	dlgHit.MouseButton1Click:Connect(dlgAdvance)
+	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
+	task.spawn(function()
+		while true do
+			task.wait(0.03)
+			if dlg.Visible and dlgShown < #dlgFull then
+				dlgShown = math.min(#dlgFull, dlgShown + 2)
+				-- utf8-safe cut: extend past continuation bytes, never split a char
+				local cut = dlgShown
+				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(dlgFull, 1, cut)
+			end
+		end
+	end)
+
+	-- ===== world targets: landmarks, trail arrows, objective =====
+	local landmarks, lmAt = {}, 0
+	local function partPos(inst)
+		if not inst then return nil end
+		if inst:IsA("BasePart") then return inst.Position end
+		local ok, piv = pcall(function() return inst:GetPivot() end)
+		if ok and piv then return piv.Position end
+		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
+		return bp and bp.Position or nil
+	end
+	local function scanLandmarks()
+		-- CREW-B: landmarks are static hub parts, but this rescanned
+		-- every workspace descendant (~47k) every 3s forever -- the
+		-- old break needed 8 hits, only 3 keys exist. Once all are
+		-- found, rescan rarely (streaming/rebuild safety only).
+		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
+		if os.clock() - lmAt < interval then return end
+		lmAt = os.clock()
+		landmarks = {}
+		local seen = {}
+		for _, d in ipairs(workspace:GetDescendants()) do
+			for _, key in ipairs(CFG.landmarks) do
+				if d.Name == key and not seen[key] then
+					local p = partPos(d)
+					if p then
+						seen[key] = true
+						landmarks[#landmarks + 1] = { name = key, pos = p }
+					end
+				end
+			end
+			if #landmarks >= #CFG.landmarks then break end
+		end
+	end
+	local function targetPos()
+		if CFG.kind == "soap" then
+			if not state then return nil end
+			local ox = state.plotX or 0
+			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
+			return Vector3.new(ox - 6, 5, -2)
+		end
+		if atSite() then
+			-- On site the objective (distance + minimap dot) aims
+			-- at the nearest unfinished wash surface/zone, same
+			-- as the chevron trail -- never state.job.pos (entry
+			-- sign). Nil when the
+			-- checklist is done: no distance readout, no dot.
+			local t = settings._nearestWashTarget
+				and settings._nearestWashTarget() or nil
+			if t then return Vector3.new(t.x, 4, t.z) end
+			return nil
 		end
 		-- Hub: no objective target -- jobs are picked in the
 		-- TAKE A JOB tab, nothing physical to point at.
@@ -36,10 +237,10 @@
 			local finish = finishPctOf(state.job)
 			if pct >= finish then
 				return 3, 3, "FINISH the job!",
-					string.format("%.0f%% clean — %s, 100%% = full pay", pct, state._finishLine(state.job)), 1
+					string.format("%.1f%% clean — %s, 100%% = full pay", pct, state._finishLine(state.job)), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — %s", pct, state._finishLine(state.job)), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — %s", pct, state._finishLine(state.job)), clamp(pct / 100, 0.03, 1)
 		end
 		if atSite() then
 			-- CREW2: job cleared while still on site read as
@@ -55,8 +256,8 @@
 		if fsW then
 			trackedName = nil
 			local title, sub = string.match(fsW.line, "^([^\n]+)\n(.+)$")
-			return fsW.phase == "buy" and 1 or 2, 3, title or fsW.line,
-				sub or "", fsW.phase == "buy" and 0.08 or 0.3
+			return fsW.phase == "job" and 2 or 1, 3, title or fsW.line,
+				sub or "", fsW.phase == "job" and 0.3 or 0.08
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
@@ -195,7 +396,7 @@
 		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
 		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
 		-- the live toast/tutorial), never under the co-op invite
-		chip.Position = UDim2.new(0.5, state._portrait and -266 or -150,
+		chip.Position = UDim2.new(0.5, state._portrait and -272 or -150, -- UI10: -266 kissed the job card by 4
 			1, state._chipTopOffset or -238)
 		chip.Visible = nearNpc ~= nil and not hidden.Visible
 			and not state._mainPanelOpen

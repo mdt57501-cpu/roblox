@@ -1,4 +1,138 @@
- dt
+it at 700 design)
+	if portrait then
+		sprayBtn.Size = UDim2.fromOffset(104, 104)
+		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
+	else
+		-- CREW-PW-UI9: 132 SPRAY at bottom-right sat ON the job
+		-- card on phone landscape (touch), covering the right
+		-- half of FINISH/Return. Mid-right 104, left of the card
+		-- (right edge touches card left DW-320), above the toast
+		-- stack top (DH-284 at 6 lines) and the hotbar.
+		sprayBtn.Size = UDim2.fromOffset(104, 104)
+		sprayBtn.Position = UDim2.new(1, -424, 1, -388)
+	end
+	sprayBtn.Visible = V6.sprayBtnBase
+		and not (state.truck and state.truck.driving)
+end
+
+connect(RunService, "RenderStepped", function(dt)
+	dt = dt or 0.016
+	updateScale()
+	V6.updateSprint()
+	V6.updateMarkers()
+	if V6.updateDrive then V6.updateDrive(dt) end
+	-- Hero gun pose before spray FX reads the nozzle tip this frame.
+	if state._updateHeroGun then pcall(state._updateHeroGun, dt) end
+
+	-- Crosshair follows the mouse on PC, centers for touch spray.
+	local cam = camera()
+	if cam then
+		local vp = cam.ViewportSize
+		local cx, cy = vp.X / 2, vp.Y / 2
+		if not touchHeld then
+			local m = mousePos()
+			cx, cy = m.X, m.Y
+		end
+		-- Root is UIScaled; convert screen px to root units.
+		local s = uiScale.Scale
+		crosshair.Position = UDim2.fromOffset(cx / s, cy / s)
+	end
+	local targetRing = spraying and 44 or 28
+	if cam and not settings.reducedMotion then
+		local wantFov = spraying and 73 or 70
+		if math.abs((cam.FieldOfView or 70) - wantFov) > 0.05 then
+			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
+		end
+	end
+	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
+	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
+	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
+	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
+	-- Idle aim sampled at 10Hz; spraying reuses its hit below.
+	state._hoseAcc = (state._hoseAcc or 0) + dt
+	if not spraying and state._hoseAcc >= 0.1 then
+		state._hoseAcc = 0
+		if atSite() and state.job and crosshair.Visible then
+			local idleHit = aimPoint(touchHeld)
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			state._aimDist = (idleHit and hrp)
+				and (hrp.Position - idleHit).Magnitude or nil
+		else
+			state._aimDist = nil
+		end
+	end
+	local hoseRange = tonumber(state.hoseRange)
+	local outOfHose = atSite() and state.job ~= nil and hoseRange ~= nil
+		and state._aimDist ~= nil and state._aimDist > hoseRange + 4
+	if state._hoseTag then
+		local showTag = atSite() and state.job ~= nil and hoseRange ~= nil
+			and state._aimDist ~= nil and crosshair.Visible
+		state._hoseTag.Visible = showTag == true
+		if showTag then
+			-- keep the tag on-screen when aiming at the right edge
+			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
+			local cxDesign = crosshair.Position.X.Offset
+			state._hoseTag.AnchorPoint = Vector2.new(
+				cxDesign > designW - 120 and 1 or 0.5, 0)
+			state._hoseText.Text = outOfHose
+				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
+					.. "m > " .. hoseRange .. "m")
+				or (math.floor(state._aimDist + 0.5) .. "m / "
+					.. hoseRange .. "m hose")
+			state._hoseText.TextColor3 = outOfHose and COL.amber or COL.text
+			state._hoseDrop.BackgroundColor3 = outOfHose and COL.amber or COL.cyan
+		end
+	end
+	-- WAVE2 edge feedback: gold ring while a clean streak is running,
+	-- red empty, water-blue spraying, cyan idle -- readable at a glance.
+	local streakOn = settings.R3.streakStart ~= nil
+	local ringColor = tankEmpty and COL.red or (outOfHose and COL.amber
+		or (streakOn and COL.gold or (spraying and COL.water or COL.cyan)))
+	ringStroke.Color = ringColor
+	dot.BackgroundColor3 = ringColor
+	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
+	if state._tankTicks then
+		local frac = (state.tankMax or 0) > 0
+			and clamp((state.tank or 0) / state.tankMax, 0, 1) or 0
+		local lit = math.floor(frac * 12 + 0.5)
+		local tickColor = frac <= 0.2 and COL.red
+			or (frac < 0.4 and COL.amber or COL.cyan)
+		for i, tick in ipairs(state._tankTicks) do
+			tick.BackgroundColor3 = tickColor
+			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
+		end
+	end
+	crosshair.Visible = openPanel == nil and not state._workerEOpen
+		and not (state._coopUI and state._coopUI.open)
+		and not (state.truck and state.truck.driving)
+	if state._updateHoseRing then
+		state._updateHoseRing(os.clock(), dt,
+			openPanel ~= nil or state._workerEOpen == true
+				or (state._coopUI and state._coopUI.open) == true
+				or (state.truck and state.truck.driving) == true,
+			spraying)
+	end
+
+	if spraying then
+		sprayTime = sprayTime + dt
+		local hitPos = aimPoint(touchHeld)
+		if hitPos then
+			lastAim = hitPos
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then state._aimDist = (hrp.Position - hitPos).Magnitude end
+			local tip = nozzleTip(player.Character)
+			if tip then
+				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty or outOfHose)
+				-- gun pitches toward the mouse aim (recoil block reads
+				-- this; subtle, clamped, visual only)
+				local dir = hitPos - tip
+				if dir.Magnitude > 0.1 then
+					state._aimPitch = clamp(math.asin(clamp(dir.Unit.Y, -1, 1)), -0.6, 0.6)
+				end
+			end
+			sendAccumulator = sendAccumulator + dt
 			if sendAccumulator >= SEND_INTERVAL then
 				sendAccumulator = 0
 				fire("SprayAim", hitPos, true)
@@ -265,10 +399,30 @@ do
 	connect(settings.R8.closeBtn, "MouseButton1Click", function() closePanels() end)
 	function settings.R8.rebuild()
 		local t = state.trophies
-		if type(t) ~= "table" or type(t.list) ~= "table" then return end
-		local sigParts = {}
+		if type(t) ~= "table" or type(t.list) ~= "table" then
+			-- UI10: opening TROPHIES before state landed showed a
+			-- blank hall with no explanation.
+			if settings.R8.sig ~= "waiting" then
+				settings.R8.sig = "waiting"
+				for _, c in ipairs(settings.R8.list:GetChildren()) do
+					if not c:IsA("UIListLayout") then c:Destroy() end
+				end
+				local wait = label(settings.R8.list,
+					"Waiting for server... (asking again automatically)",
+					UDim2.fromOffset(488, 44), nil, 16, COL.muted)
+				wait.LayoutOrder = 1
+				wait.ZIndex = 12
+			end
+			return
+		end
+		local sigParts = { tostring(t.earned), tostring(t.total) }
 		for _, a in ipairs(t.list) do
-			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
+			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":"
+				.. tostring(a.need) .. ":" .. tostring(a.earned))
+		end
+		for _, c in ipairs(t.collections or {}) do -- UI10: collections were not in the sig
+			table.insert(sigParts, "col:" .. tostring(c.name) .. ":"
+				.. tostring(c.cur) .. ":" .. tostring(c.need))
 		end
 		local sig = table.concat(sigParts, "|")
 		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
@@ -387,6 +541,12 @@ do
 		t.ZIndex = 12
 		local b = button(row, getText(), UDim2.fromOffset(120, 44), UDim2.fromOffset(250, 10), COL.panel, 16)
 		b.ZIndex = 12
+		-- UI10: "100%"/"HOLD E" matched the switch design, so cycle
+		-- buttons wore a fake toggle knob that never moved. Hide it.
+		for _, artName in ipairs({ "BtnHighlight_switch_track", "BtnHighlight_switch_knob" }) do
+			local artFrame = b:FindFirstChild(artName)
+			if artFrame then artFrame.Visible = false end
+		end
 		connect(b, "MouseButton1Click", function()
 			onClick()
 			b.Text = getText()
@@ -911,7 +1071,7 @@ settings.TRAIL.start()
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand; QUICK is five to eight minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
+		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1195,9 +1355,9 @@ settings.TRAIL.start()
 		-- to a 700-unit design width (manage panel is 660 wide).
 		local s
 		if vp.X < 760 and vp.Y > vp.X then
-			s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: match main root (320px design=700)
+			s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: match main root floors
 		else
-			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
+			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- same as main root: one design space
 		end
 		uiScale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
@@ -1305,6 +1465,7 @@ settings.TRAIL.start()
 	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
 		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
 	panel.Name = "WorkerE_Manage"
+	panel.Active = true -- UI10: panel-background clicks reached the backdrop and closed it
 	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
 	-- seed the clamp now: this panel is built after boot's updateScale,
 	-- which early-outs until the viewport changes.
@@ -1351,6 +1512,7 @@ settings.TRAIL.start()
 	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
 		CREAM, WHITE, 22, 70)
 	card.Name = "WorkerE_Card"; card.Visible = false
+	card.Active = true -- UI10: same backdrop click-through as the panel
 	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
 	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
 	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
@@ -1365,7 +1527,7 @@ settings.TRAIL.start()
 	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
 		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
 	corner(matchFill, 8)
-	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 312), 13,
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 64), UDim2.fromOffset(18, 310), 12, -- UI10: 237-char note clipped in 44px
 		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
 	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
 		Color3.fromRGB(120, 255, 170), 17, 73)
@@ -1375,16 +1537,19 @@ settings.TRAIL.start()
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
 
 	-- dialogue box
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -262), -- CREW-B: bottom clears hotbar (was -178, covered nozzle bar); 680 fits 700 portrait
+	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
+	-- still clears hotbar, 680 fits 700 portrait
+	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
 		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	dlg.Active = true -- UI10: backdrop click-through
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
 	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
 	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 64), UDim2.fromOffset(22, 60), 19, WHITE, Enum.TextXAlignment.Left, 72)
+	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 106),
+	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 106), GREEN,
+	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 136), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
 	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
 		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
@@ -1493,7 +1658,7 @@ settings.TRAIL.start()
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("On site they spray real dirt: Lead Washer fans the dirtiest zone, Nozzle Pro jets oil/rust, Finisher closes near-done zones, Foam Hand foams then rinses. Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
 				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
 					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
@@ -1633,6 +1798,7 @@ settings.TRAIL.start()
 			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 		showOnly("card")
 	end
+	local workerActionAt, fireArmAt, fireArmId = {}, -9, nil
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
@@ -1641,7 +1807,9 @@ settings.TRAIL.start()
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
 			local ev = workerRemote()
-			if ev then ev:FireServer("assign", row.workerId, newRole) end
+			-- UI10: no remote used to advance the role locally anyway
+			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
+			ev:FireServer("assign", row.workerId, newRole)
 			-- CREW-B: advance the row itself, or every ASSIGN click
 			-- recomputed the same "next" role from the stale row and
 			-- the card kept showing the old role.
@@ -1650,6 +1818,19 @@ settings.TRAIL.start()
 			return
 		end
 		if row.worker then
+			-- UI10: FIRE is one tap next to ASSIGN and forfeits the
+			-- hire cost -- two-tap confirm. Hire/fire also get a
+			-- 1s guard so a double-tap cannot re-fire before the
+			-- StateUpdate rebuilds the row.
+			if row.hired and not (fireArmId == row.workerId
+				and os.clock() - fireArmAt <= 3) then
+				fireArmId, fireArmAt = row.workerId, os.clock()
+				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.")
+				return
+			end
+			fireArmId = nil
+			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
+			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
 			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
@@ -1685,12 +1866,18 @@ settings.TRAIL.start()
 		else
 			parts[#parts + 1] = "nodefs"
 		end
+		parts[#parts + 1] = tostring(state.xpNext) -- UI10: career match/bar
 		if type(state.contract) == "table" then
 			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
+				.. ":" .. tostring(state.contract.text)
+				.. ":" .. tostring(state.contract.reward)
 		end
 		if type(state.weekly) == "table" then
 			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
 				.. ":" .. tostring(state.weekly.done)
+				.. ":" .. tostring(state.weekly.text)
+				.. ":" .. tostring(state.weekly.goal)
+				.. ":" .. tostring(state.weekly.reward)
 		end
 		return table.concat(parts, "|")
 	end
@@ -1737,195 +1924,4 @@ settings.TRAIL.start()
 			slot.row = row
 			slot.frame.Visible = row ~= nil
 			if row then
-				slot.portrait:Destroy()
-				slot.portrait = portrait(slot.frame, UDim2.fromOffset(10, 10), 66, row.seed, 63)
-				slot.name.Text = row.name
-				slot.sub.Text = row.sub
-				local st = ""
-				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
-				slot.stars.Text = st
-				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.actionLabel or row.action
-				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
-					or (row.worker and not row.hired and row.afford == false
-						and Color3.fromRGB(200, 130, 60) or GREEN)
-				slot.act2.BackgroundColor3 = (row.worker and not row.hired)
-					and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
-				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
-				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
-				slot.act2.Visible = row.action2 ~= nil
-			end
-		end
-		if #shown == 0 then
-			if not emptyRow then
-				emptyRow = chunky(list, UDim2.new(1, -14, 0, 64), UDim2.fromOffset(0, 0), WHITE, nil, 16, 62)
-				emptyRow.LayoutOrder = 1
-				emptyLabel = txt(emptyRow, "", UDim2.new(1, -32, 0, 64), UDim2.fromOffset(16, 0), 16, INK, Enum.TextXAlignment.Center, 64)
-			end
-			emptyRow.Visible = true
-			-- CREW-B: distinguish "defs not landed yet" from a
-			-- genuinely empty roster / a search with no hits.
-			emptyLabel.Text = #rows > 0 and "No matches — clear the search."
-				or (curTab == CFG.tab1 and type(state.workerDefs) == "table"
-					and "No crew for hire yet — check back after your first jobs."
-					or "Waiting for server…")
-		elseif emptyRow then
-			emptyRow.Visible = false
-		end
-		for t, b in pairs(tabBtns) do
-			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
-		end
-	end
-	local function openPanel(tab)
-		curTab = tab or curTab
-		rebuildList()
-		showOnly("panel")
-	end
-	for t, b in pairs(tabBtns) do
-		b.MouseButton1Click:Connect(function() curTab = t; rebuildList() end)
-	end
-	local okSig, sig = pcall(function() return search:GetPropertyChangedSignal("Text") end)
-	if okSig and sig then sig:Connect(rebuildList) end
-	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
-	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
-	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
-	-- so you never saw the hired state (or the refusal) and ASSIGN
-	-- was unreachable without reopening. Worker actions keep the
-	-- card up and re-read the row once StateUpdate lands; only
-	-- TRACK (career) closes, as before.
-	local function refreshCardSoon()
-		local id = curRow and curRow.workerId
-		if not id then return end
-		task.delay(0.7, function()
-			if not card.Visible then return end -- player left; don't reopen
-			for _, row in ipairs(rowsFor(curTab)) do
-				if row.workerId == id then openCard(row) return end
-			end
-		end)
-	end
-	offerBtn.MouseButton1Click:Connect(function()
-		local wasWorker = curRow and curRow.worker
-		doAction(curRow)
-		if wasWorker then refreshCardSoon() else showOnly(nil) end
-	end)
-	assignBtn.MouseButton1Click:Connect(function()
-		cardRefreshHoldUntil = os.clock() + 2 -- optimistic role; let server land
-		doAction(curRow, "assign")
-		if curRow then cardRole.Text = curRow.role end
-		refreshCardSoon()
-	end)
-	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
-	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
-	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
-	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
-	railBtns["TRAIL"].MouseButton1Click:Connect(function()
-		trailOn = not trailOn
-		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
-	end)
-
-	-- dialogue typewriter
-	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
-	local function dlgLine(i)
-		dlgIdx = i
-		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
-		-- CREW-PW-CLIENT: Wanda's first line follows the canonical
-		-- first step (post-buy she says STEP 2, veterans get neither)
-		if i == 1 and state and state._firstStep then
-			local fsD = state._firstStep()
-			if fsD and fsD.phase == "job" then
-				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
-					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
-					.. " studs now -- the gold ring on site shows it."
-			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
-				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
-			end
-		end
-		dlgShown = 0
-		dlgText.Text = ""
-		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
-	end
-	local function openDlg()
-		showOnly("dlg")
-		dlgLine(1)
-	end
-	local function dlgAdvance()
-		if dlgShown < #dlgFull then
-			dlgShown = #dlgFull
-			dlgText.Text = dlgFull
-		elseif dlgIdx >= #CFG.lines then
-			showOnly(nil)
-		else
-			dlgLine(dlgIdx + 1)
-		end
-	end
-	nextBtn.MouseButton1Click:Connect(dlgAdvance)
-	dlgHit.MouseButton1Click:Connect(dlgAdvance)
-	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
-	task.spawn(function()
-		while true do
-			task.wait(0.03)
-			if dlg.Visible and dlgShown < #dlgFull then
-				dlgShown = math.min(#dlgFull, dlgShown + 2)
-				-- utf8-safe cut: extend past continuation bytes, never split a char
-				local cut = dlgShown
-				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
-					if b >= 128 and b < 192 then cut += 1 else break end end
-				dlgText.Text = string.sub(dlgFull, 1, cut)
-			end
-		end
-	end)
-
-	-- ===== world targets: landmarks, trail arrows, objective =====
-	local landmarks, lmAt = {}, 0
-	local function partPos(inst)
-		if not inst then return nil end
-		if inst:IsA("BasePart") then return inst.Position end
-		local ok, piv = pcall(function() return inst:GetPivot() end)
-		if ok and piv then return piv.Position end
-		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
-		return bp and bp.Position or nil
-	end
-	local function scanLandmarks()
-		-- CREW-B: landmarks are static hub parts, but this rescanned
-		-- every workspace descendant (~47k) every 3s forever -- the
-		-- old break needed 8 hits, only 3 keys exist. Once all are
-		-- found, rescan rarely (streaming/rebuild safety only).
-		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
-		if os.clock() - lmAt < interval then return end
-		lmAt = os.clock()
-		landmarks = {}
-		local seen = {}
-		for _, d in ipairs(workspace:GetDescendants()) do
-			for _, key in ipairs(CFG.landmarks) do
-				if d.Name == key and not seen[key] then
-					local p = partPos(d)
-					if p then
-						seen[key] = true
-						landmarks[#landmarks + 1] = { name = key, pos = p }
-					end
-				end
-			end
-			if #landmarks >= #CFG.landmarks then break end
-		end
-	end
-	local function targetPos()
-		if CFG.kind == "soap" then
-			if not state then return nil end
-			local ox = state.plotX or 0
-			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
-			return Vector3.new(ox - 6, 5, -2)
-		end
-		if atSite() then
-			-- On site the objective (distance + minimap dot) aims
-			-- at the nearest unfinished wash surface/zone, same
-			-- as the chevron trail -- never state.job.pos (entry
-			-- sign). Nil when the
-			-- checklist is done: no distance readout, no dot.
-			local t = settings._nearestWashTarget
-				and settings._nearestWashTarget() or nil
-			if t then return Vector3.new(t.x, 4, t.z) end
-			return nil
+				slot.portr

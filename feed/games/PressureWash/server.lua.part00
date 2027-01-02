@@ -53,7 +53,7 @@
 
 ---------------------------------------------------------------- CONFIG
 local CONFIG = {
-	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
+	SprayMinInterval = 0.09,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
 	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 90, -- spawn (0,58) is 82 from shop (0,-24): starter Longer Hose buyable at spawn (<60s first buy); job sites are far beyond 90, mid-job buys still blocked
@@ -1585,8 +1585,15 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 				if owner and player ~= owner then
 					-- co-op partner on the same site may use its prompts
 					local pd = playerData[player]
+					-- membership in the CURRENT site is the test: the
+					-- build-time owner may have left and promoted this
+					-- player (members[oldOwner] is then nil, which used
+					-- to lock the new owner out of gate/spigot/ladder/
+					-- leave prompts on their own site). Distance <=16
+					-- already pins the prompt to this site (slots are
+				-- 1000 studs apart).
 					local shared = pd and pd.job and pd.job.members
-						and pd.job.members[player] and pd.job.members[owner]
+						and pd.job.members[player]
 					if not shared then
 						if toast then toast(player, "This is someone else's private job site.") end
 						return
@@ -1656,7 +1663,4 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
-	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
-	tp(Vector3.new(1.7, 0.8, 0.3), 2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
-	tp(Vector3.new(1.7, 0.7, 0.3), -2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), Enum.Material.Glass, { name = "Taillight" })
-	tp(Vector3.new(1.7, 0.7, 0.3), 2.1, 3.4, -8.6, Color3.fromRGB(150, 34, 32), E
+	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name =

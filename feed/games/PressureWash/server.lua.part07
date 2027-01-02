@@ -1,4 +1,69 @@
-onnection existed). Spawned per
+n return end -- init in flight; it sends state when done
+	print("[Muse PW] init player=" .. tostring(player.Name)) -- once per real init
+	CONFIG._initing[player] = true
+	local ok, err = pcall(function()
+		if not player:FindFirstChild("leaderstats") then
+			local ls = Instance.new("Folder")
+			ls.Name = "leaderstats"
+			local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
+			local level = Instance.new("IntValue"); level.Name = "Level"; level.Value = 1; level.Parent = ls
+			ls.Parent = player
+		end
+		local d = loadData(player)
+		player.CharacterAdded:Connect(function()
+			if truck.byPlayer[player] then truck.exit(player, false, true) end
+			task.wait(0.2)
+			-- spawn/respawn: hub normally; if they died on their site,
+			-- back to the site entry with the job kept. Read the CURRENT
+			-- data, not the init-time table, so a rejoin-safe respawn
+			-- never acts on a stale job.
+			local cd = playerData[player] or d
+			if cd.job then
+				teleportPlayer(player, cd.job.entryPos, cd.job.lookPos)
+			else
+				teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
+			end
+			giveTool(player)
+			sendState(player)
+		end)
+		if player.Character then
+			-- Character already exists = missed-join catch-up (they
+			-- spawned while the hub was still building). Put them at
+			-- the hub spawn properly instead of leaving them wherever
+			-- the raw SpawnLocation dropped them.
+			teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
+			giveTool(player)
+		end
+		notifySavedJob(player) -- stays at hub; saved site resumes on TakeJob
+		sendState(player)
+		task.delay(1.5, function()
+			if player.Parent and playerData[player] == d then
+				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
+					if d.tiers.hose == 0 and d.coins >= HOSE_PRICE[1] then
+						toast(player, string.format("Welcome to Pressure Pro HQ! You have %d starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!", d.coins))
+					else
+						toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB and pick a QUICK job to earn your first pay. Hold LEFT MOUSE and aim to spray; refill free at the parked truck or a hydrant!")
+					end
+				elseif not d.job and not d.savedJob then
+					local c = careerFor(d)
+					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
+						.. (c.nextRank and (" -- " .. c.jobsToNext .. " rank point(s) to " .. c.nextRank .. " (big job = 3).") or "."))
+				end
+				sendState(player)
+			end
+		end)
+	end)
+	CONFIG._initing[player] = nil
+	if not ok then
+		-- Never leave a half-init wedged: clear the guard (above) so
+		-- RequestState/broadcast can retry, and say so in Output.
+		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
+	end
+end
+
+-- Drain the early-join queue + catch up anyone already in Players
+-- (Studio Play puts the player in before this chunk finishes; their
+-- PlayerAdded fired before any connection existed). Spawned per
 -- player: init may yield on the DataStore and must not stall the
 -- rest of startup (NPCs/SITESTATS below).
 for _, player in ipairs(CONFIG._earlyJoins) do
@@ -1709,56 +1774,4 @@ do
 	for _, ry in ipairs({ 1.15, 3.35, 5.55 }) do
 		for _, sz in ipairs({ -4.15, 1.75 }) do
 			box(m, cx - 1.6, ry, cz + sz, 6.1, 0.3, 0.3, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
-		end
-		for _, sx in ipairs({ -4.55, 1.35 }) do
-			box(m, cx + sx, ry, cz - 1.2, 0.3, 0.3, 6.1, C.metal,
-				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
-		end
-	end
-	P(m, Vector3.new(1.5, 0.7, 1.5), CFrame.new(cx - 1.6, 6.25, cz - 1.2),
-		orange, Enum.Material.SmoothPlastic,
-		{ name = "FoamToteCap", shape = Enum.PartType.Cylinder, query = false })
-	-- outlet valve + wheel on the path-facing side
-	P(m, Vector3.new(0.55, 1.5, 0.55), CFrame.new(cx + 1.55, 1.35, cz - 1.2)
-		* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
-		{ name = "FoamToteValve", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.35, 1.35, 1.35), CFrame.new(cx + 1.55, 2.25, cz - 1.2)
-		* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
-		Enum.Material.Metal, { name = "FoamToteValveWheel", shape = Enum.PartType.Cylinder, query = false })
-	-- hose run tote -> cannon (segmented sag, query-off)
-	for i = 0, 4 do
-		local t = i / 4
-		P(m, Vector3.new(0.38, 0.38, 1.85),
-			CFrame.new(cx + 2.1 + t * 2.3, 1.25 - math.sin(t * math.pi) * 0.55 + t * 1.5,
-				cz - 1.0 + t * 3.1) * CFrame.Angles(math.rad(-32), math.rad(-36), 0),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
-			{ name = "FoamSkidHose", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- foam cannon on tripod (hero clone if present, else part-built)
-	local gunX, gunZ = cx + 4.6, cz + 2.6
-	local hero = CONFIG.cloneHeroModel("Hero_FoamCannon")
-	if not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then
-		local base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)
-		for i = 0, 2 do
-			local a = i / 3 * math.pi * 2
-			LP(m, base, math.cos(a) * 1.05, 1.15, math.sin(a) * 1.05, 0.3, 2.6, 0.3,
-				navy, Enum.Material.Metal, math.sin(a) * 26, 0, -math.cos(a) * 26,
-				{ name = "FoamCannonLeg", query = false })
-		end
-		LP(m, base, 0, 2.75, 0, 1.15, 1.15, 3.4, orange, Enum.Material.Metal, 90, 0, 0,
-			{ name = "FoamCannonBarrel", shape = Enum.PartType.Cylinder, shadow = true })
-		LP(m, base, 0, 2.85, -2.15, 1.45, 1.5, 1.45, navy, Enum.Material.SmoothPlastic, -90, 0, 0,
-			{ name = "FoamCannonNozzle", mesh = "cone", query = false })
-		LP(m, base, 0, 1.75, 0.55, 1.5, 1.9, 1.5, Color3.fromRGB(190, 230, 245),
-			Enum.Material.Glass, 0, 0, 0,
-			{ name = "FoamCannonBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
-		LP(m, base, 0, 0.95, 0.55, 1.25, 0.85, 1.25, Color3.fromRGB(64, 190, 220),
-			Enum.Material.SmoothPlastic, 0, 0, 0,
-			{ name = "FoamCannonLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
-		LP(m, base, 0, 3.55, 1.15, 0.35, 0.35, 1.9, C.black, Enum.Material.Rubber, 0, 0, 0,
-			{ name = "FoamCannonHandle", query = false })
-		for i = 0, 2 do -- foam blobs at the muzzle: it just fired
-			LP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,
-				0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
-				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, tra
+				Enum.Material.Metal, 0, { name = "F

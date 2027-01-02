@@ -347,7 +347,16 @@ function state._firstStep()
 	if not gotFirstState or state.job then return nil end
 	if (tonumber(state.jobsDone) or 0) > 0 then return nil end
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
-	local hosePrice = tonumber(state.prices and state.prices.hose) or 250
+	-- CREW-PW-UI10: the minimal fallback state (coins+jobs, no
+	-- prices) defaulted the hose price to 250, so every surface
+	-- said "STEP 1: Buy Longer Hose (250)" while SHOP rows read
+	-- CONNECTING and could not sell it. Same words everywhere:
+	-- connecting until the real price lands.
+	local hosePrice = tonumber(state.prices and state.prices.hose)
+	if not hosePrice then
+		return { phase = "connecting",
+			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
+	end
 	if hoseTier == 0 and (tonumber(state.coins) or 0) >= hosePrice then
 		return { phase = "buy",
 			line = "STEP 1: Buy Longer Hose (" .. fmt(hosePrice) .. ")\nthen TAKE A JOB -> QUICK" }
@@ -928,8 +937,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui9")
-state._versionLabel = label(root, "PW client 2027-01-02-ui9", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui10")
+state._versionLabel = label(root, "PW client 2027-01-02-ui10", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1108,6 +1117,7 @@ do
 	ui.pillText = label(ui.pill, "", UDim2.fromOffset(296, 32), UDim2.fromOffset(12, 0), 15, COL.gold, Enum.TextXAlignment.Center)
 	ui.pillText.ZIndex = 10
 	ui.panel = panelFrame(root, UDim2.fromOffset(342, 424), UDim2.new(1, -362, 0, 184))
+	ui.panel.Active = true -- UI10: no click-through to the job card/tutorial behind
 	ui.panel.Name = "CoopPanel"
 	ui.panel.ZIndex = 20
 	ui.panel.Visible = false
@@ -1140,6 +1150,7 @@ do
 	ui.leave.Visible = false
 	-- invite popup: accept/decline, never steals spray (buttons only)
 	ui.popup = panelFrame(root, UDim2.fromOffset(420, 158), UDim2.new(0.5, -210, 0, 282))
+	ui.popup.Active = true -- UI10: missing ACCEPT used to start spraying through the popup
 	ui.popup.Name = "CoopInvitePopup"
 	ui.popup.ZIndex = 24
 	ui.popup.Visible = false
@@ -1337,6 +1348,15 @@ jobTier.Name = "JobTier"
 local zonesToggle = button(jobCard, "-", UDim2.fromOffset(36, 28), UDim2.fromOffset(JOB_CARD_W - 48, 6), COL.panelLight, 18)
 zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
+do -- CREW-PW-UI10: "-" button art hides its text, so collapsed
+	-- still showed a minus. Vertical bar completes the plus.
+	local plusBar = make("Frame", { Name = "ZonesPlusBar",
+		Size = UDim2.fromOffset(6, 18), Position = UDim2.fromOffset(15, 5),
+		BackgroundColor3 = Color3.fromRGB(255, 220, 210),
+		BorderSizePixel = 0, ZIndex = 6, Visible = false }, zonesToggle)
+	corner(plusBar, 3)
+	state._zonesPlus = plusBar
+end
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local jobBarBack, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
 -- CREW-PW-UI8 unique detail: dirt grit in the job bar. Speckles of
@@ -1428,7 +1448,7 @@ for i = 1, 6 do
 	corner(row, 6)
 	local zName = label(row, "", UDim2.fromOffset(148, 24), UDim2.fromOffset(2, 0), 13, COL.text)
 	local _, zFill = bar(row, UDim2.fromOffset(56, 9), UDim2.fromOffset(154, 8), COL.green)
-	local zPct = label(row, "", UDim2.fromOffset(60, 24), UDim2.fromOffset(214, 0), 12, COL.muted, Enum.TextXAlignment.Right)
+	local zPct = label(row, "", UDim2.fromOffset(68, 24), UDim2.fromOffset(208, 0), 11, COL.muted, Enum.TextXAlignment.Right) -- UI10: "[ ] 79.6%" needs the width
 	row.Visible = false
 	zoneRows[i] = { frame = row, name = zName, fill = zFill, pct = zPct, zoneName = nil, flashUntil = 0 }
 end
@@ -1620,11 +1640,27 @@ function state._stackLayout()
 			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
 		end
 		local locBottom = envBottom + 36
+		-- UI10: 440/520-wide banners at x=14 ran under the portrait
+		-- job card (x380..680). Left column is 360 wide; shrink to it.
 		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(360, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(332, c.Size.Y.Offset) end
+			end
 			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
 		end
+		banner.Size = UDim2.fromOffset(360, 54)
+		bannerText.Size = UDim2.fromOffset(332, 54)
 		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
 	else
+		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(440, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(412, c.Size.Y.Offset) end
+			end
+		end
+		banner.Size = UDim2.fromOffset(520, 54)
+		bannerText.Size = UDim2.fromOffset(496, 54)
 		tutPanel.Position = UDim2.new(0, 84, 1, -100)
 		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
 		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
@@ -1818,6 +1854,7 @@ end
 local function makePanel(title, width, height)
 	local p = panelFrame(root, UDim2.fromOffset(width, height),
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	p.Active = true -- CREW-PW-UI10: inactive frame let clicks fall through to HUD buttons behind the modal
 	-- CREW-PW-UI8: updateScale clamps modal tops below the topbar
 	-- (centred panels on short screens slid under it, close X buried).
 	state._modalPanels = state._modalPanels or {}
@@ -2338,8 +2375,22 @@ settings._toast = { queue = {}, busy = false, last = "" } -- table: 200-local ca
 -- behind SHOP. Unknown formats fall through to the generic toast.
 settings._toast.pump = function()
 	if settings._toast.busy then return end
-	local entry = settings._toast.queue[1]
-	if not entry then return end
+	-- CREW-PW-UI10: a deferred achievement at the head blocked
+	-- every generic toast behind it for as long as SHOP stayed
+	-- open (buy/pay feedback queued unseen, then cap-dropped).
+	-- Pump the first entry that is not deferred; the achievement
+	-- keeps its place and shows when the modal closes.
+	local entry, entryIdx = nil, nil
+	for i, e in ipairs(settings._toast.queue) do
+		local eAch = type(e) == "table" and e.kind == "achievement"
+		local deferred = state._workerEOpen
+			or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
+		if not deferred then entry, entryIdx = e, i break end
+	end
+	if not entry then
+		if #settings._toast.queue > 0 then task.delay(1, settings._toast.pump) end
+		return
+	end
 	local isAch = type(entry) == "table" and entry.kind == "achievement"
 	-- CREW-PW-UI9: generic toasts used to drain unseen behind the
 	-- WorkerE backdrop/dialogue (its root outranks the main root,
@@ -2347,12 +2398,8 @@ settings._toast.pump = function()
 	-- while WorkerE is open; achievement also defers behind main/
 	-- co-op modals. Main-panel toasts show over the panel (Z90
 	-- below) -- buy feedback in SHOP stays immediate.
-	if state._workerEOpen
-		or (isAch and (openPanel or (state._coopUI and state._coopUI.open))) then
-		task.delay(1, settings._toast.pump) -- waits for the modal to close
-		return
-	end
-	table.remove(settings._toast.queue, 1)
+	table.remove(settings._toast.queue, entryIdx)
+	settings._toast.showing = type(entry) == "table" and entry.msg or entry
 	settings._toast.busy = true
 	local holdFor
 	local t
@@ -2451,6 +2498,7 @@ settings._toast.pump = function()
 			if t.Parent then t:Destroy() end
 		end
 		settings._toast.busy = false
+		settings._toast.showing = nil
 		settings._toast.pump()
 	end)
 end
@@ -2474,6 +2522,7 @@ function showToast(msg)
 	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
+	if settings._toast.showing == msg then return end -- UI10: on screen now (dedupe window is shorter than a 6-line hold)
 	for _, queued in ipairs(settings._toast.queue) do
 		local qmsg = type(queued) == "table" and queued.msg or queued
 		if qmsg == msg then return end -- already waiting; don't show twice
@@ -2613,8 +2662,13 @@ local function refreshTutorial()
 		local fs = state._firstStep and state._firstStep() or nil
 		if fs and fs.phase == "buy" then
 			tutBody = "1. " .. fs.line .. "\nYou start at the hub with 250 coins; the hose buys right where you stand; close SHOP and watch your gold reach ring grow 28 -> 38 studs. QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site."
-		elseif fs then
+		elseif fs and fs.phase == "job"
+				and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+		elseif fs then
+			-- earn-it / connecting: hose NOT bought yet, do not
+			-- claim the longer reach (was "reach is now 28")
+			tutBody = "1. " .. fs.line .. "\nPicking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
 		end
 	elseif tutorialStep == 6 and state.job then
 		tutBody = tutBody .. "\nThis job: " .. state._finishLine(state.job)
@@ -2748,6 +2802,7 @@ local function refreshJobCardExtras(job)
 	local zonePitch = (state._designH or 720) <= 760 and 19 or 24
 	zonesToggle.Visible = job ~= nil and #zones > 0
 	zonesToggle.Text = zonesCollapsed and "+" or "-"
+	if state._zonesPlus then state._zonesPlus.Visible = zonesCollapsed end
 	if #zones > 0 then
 		local doneCount = 0
 		for _, z in ipairs(zones) do
@@ -2779,7 +2834,7 @@ local function refreshJobCardExtras(job)
 			setBar(row.fill, zpct / 100)
 			row.fill.BackgroundColor3 = zpct >= 95 and COL.green
 				or (zpct >= 50 and COL.cyan or COL.amber)
-			row.pct.Text = zpct >= 95 and "[OK] DONE" or ((zpct >= 50 and "[~] " or "[ ] ") .. math.floor(zpct + 0.5) .. "%") -- round 8 shape+text, never color-only
+			row.pct.Text = zpct >= 95 and "[OK] DONE" or string.format("%s%.1f%%", zpct >= 50 and "[~] " or "[ ] ", zpct) -- CREW-PW-UI10 exact tenth (79.6 read "80%" beside a locked FINISH); shape+text, never color-only
 			row.pct.TextColor3 = zpct >= 95 and COL.green or COL.muted
 			-- Brief flash the moment a zone crosses 95% (server Toast
 			-- may also fire; this is the in-card confirmation).
@@ -3030,7 +3085,7 @@ function refreshHUD()
 		if bonusAt then table.insert(tierBits, "bonus at " .. math.floor(bonusAt + 0.5) .. "%") end
 		jobTier.Text = table.concat(tierBits, "  ·  ")
 		jobTier.TextColor3 = quick and COL.teal or COL.gold
-		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
+		jobPct.Text = string.format("%.1f%%", pct) -- UI10: 79.6% showed "80%" while FINISH said 1% to go
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
 		if state._dirtSpecks then
@@ -3226,9 +3281,9 @@ function refreshHUD()
 		objective.Text = "100% clean! Hit FINISH JOB for full pay"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
 		objective.Text = "Hunt the last dirt -- weakest zone: "
-			.. worstZone .. " " .. math.floor(worstPct + 0.5) .. "%"
+			.. string.format("%s %.1f%%", worstZone, worstPct)
 	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
-		objective.Text = state._finishLine(job) .. " -- you are at " .. math.floor((tonumber(job.pct) or 0) + 0.5) .. "%; FINISH, or spray to 100% for full pay"
+		objective.Text = state._finishLine(job) .. string.format(" -- you are at %.1f%%; FINISH, or spray to 100%% for full pay", tonumber(job.pct) or 0)
 	else
 		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
 	end
@@ -3275,12 +3330,14 @@ end
 
 function rebuildJobs()
 	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
+		tostring(state.coins), -- UI10: first-step hint flips buy/job at the hose price
+		tostring(state.prices and state.prices.hose), -- UI10: connecting -> STEP 1
 		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
 		state.job and tostring(state.job.id) or "-",
 		-- pct only feeds the row at the hub (saved %); on site it
 		-- rebuilt every row each % the crew cleaned, eating clicks
 		state.job and atHub()
-			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-",
+			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10)) or "-", -- UI10 exact tenth
 		tostring(state.tiers and state.tiers.hose) } -- hint follows first-step phase
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
@@ -3305,7 +3362,8 @@ function rebuildJobs()
 	do
 		local fsJobs = state._firstStep and state._firstStep() or nil
 		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
-			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below." or ". Pick a QUICK job below."))
+			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below."
+				or fsJobs.phase == "job" and ". Pick a QUICK job below." or "."))
 			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
 	end
 	-- signature rebuilds (cooldown bucket, saved %) destroyed the
@@ -3514,6 +3572,7 @@ function rebuildShop()
 		end
 	end
 	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
+		tostring(state.hoseRange), -- UI10: hose row reach text
 		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
 	for _, item in ipairs(SHOP_ITEMS) do
 		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
@@ -3538,13 +3597,15 @@ function rebuildShop()
 	local fsShop = state._firstStep and state._firstStep() or nil
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
+		or (fsShop and fsShop.phase == "connecting"
+			and (fsShop.line:gsub("\n", " -- ") .. ".")
 		or (fsShop and fsShop.phase == "buy" and nearShop
 			and (fsShop.line:gsub("\n", " -- ") .. ". BUY works right where you spawn; watch the gold reach ring grow.")
 			or (fsShop and fsShop.phase == "job" and hoseTier >= 1
 				and (fsShop.line:gsub("\n", " -- ") .. ". Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
 				or (nearShop
 					and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.")))
+					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -3651,6 +3712,16 @@ end
 
 -- Settings rows --------------------------------------------------------
 local settingsButtons = {}
+-- CREW-PW-UI10: switch art is built once from the initial ON
+-- text; toggling OFF changed the word but the knob stayed right
+-- and green. Move/recolour the knob with the state.
+function settings._syncSwitch(b, on)
+	local knob = b and b:FindFirstChild("BtnHighlight_switch_knob")
+	if not knob then return end
+	local w = b.Size.X.Offset
+	knob.Position = UDim2.fromOffset(on and (w - 26) or (w - 39), b.Size.Y.Offset / 2 - 8)
+	knob.BackgroundColor3 = on and COL.green or Color3.fromRGB(255, 244, 214)
+end
 local function settingsRow(order, title, key)
 	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
 	row.LayoutOrder = order
@@ -3665,6 +3736,7 @@ local function settingsRow(order, title, key)
 		if settings.R8 then settings.R8.applyA11y() end
 		b.Text = settings[key] and "ON" or "OFF"
 		b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+		settings._syncSwitch(b, settings[key])
 		settings.R3.pushSettings()
 	end)
 	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
@@ -3687,6 +3759,7 @@ do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
 	connect(b, "MouseButton1Click", function()
 		settings.detail = settings.detail == "balanced" and "high" or "balanced"
 		b.Text = string.upper(settings.detail)
+		settings._syncSwitch(b, settings.detail == "high")
 		settings.R3.pushSettings()
 	end)
 end
@@ -3711,6 +3784,15 @@ do
 	local fill = make("Frame", { BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
 		Size = UDim2.fromScale(settings.volume, 1), ZIndex = 13 }, track)
 	corner(fill, 6)
+	-- CREW-PW-UI10 unique detail: a water droplet thumb rides the
+	-- volume fill's leading edge (this slider's own motif -- the
+	-- tank tick-ring / foam line family, not a shared gloss).
+	local volDrop = make("Frame", { Name = "VolumeDroplet",
+		BackgroundColor3 = COL.water, BorderSizePixel = 0, Rotation = 45,
+		Size = UDim2.fromOffset(13, 13), ZIndex = 14,
+		Position = UDim2.new(settings.volume, -7, 0.5, -7) }, track)
+	corner(volDrop, 5)
+	settings.R3._volDrop = volDrop
 	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), UDim2.fromOffset(322, 0), 15, COL.muted)
 	pctLbl.ZIndex = 12
 	local muteBtn = button(settingsList, "MUTE: OFF", UDim2.fromOffset(384, 48), nil, COL.panelLight, 16)
@@ -3725,6 +3807,7 @@ do
 		settings.volume = frac
 		settings.muted = false
 		fill.Size = UDim2.fromScale(frac, 1)
+		volDrop.Position = UDim2.new(frac, -7, 0.5, -7)
 		pctLbl.Text = math.floor(frac * 100 + 0.5) .. "%"
 		muteBtn.Text = "MUTE: OFF"
 		settings.R3.applyVolume()
@@ -3758,15 +3841,18 @@ do
 	end)
 	function settings.R3.refreshSettingsUI()
 		fill.Size = UDim2.fromScale(settings.volume, 1)
+		volDrop.Position = UDim2.new(settings.volume, -7, 0.5, -7)
 		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
 		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
 		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
 		for key, b in pairs(settingsButtons) do
 			b.Text = settings[key] and "ON" or "OFF"
 			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+			settings._syncSwitch(b, settings[key])
 		end
 		if settings.R3.detailBtn then
 			settings.R3.detailBtn.Text = string.upper(settings.detail or "high")
+			settings._syncSwitch(settings.R3.detailBtn, (settings.detail or "high") == "high")
 		end
 	end
 end
@@ -3785,7 +3871,7 @@ local settingsNote = label(settingsList,
 		.. "dashed gold ring around you is your hose reach (toggle in "
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
-	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
+	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -3809,6 +3895,20 @@ connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) en
 connect(state._prestigeBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
 		or (state._coopUI and state._coopUI.open) then return end
+	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
+	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+		settings._prestigeArmAt = os.clock()
+		state._prestigeBtn.Text = "SURE?"
+		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
+		task.delay(3.1, function()
+			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+				state._prestigeBtn.Text = "PRESTIGE"
+			end
+		end)
+		return
+	end
+	settings._prestigeArmAt = -9
+	state._prestigeBtn.Text = "PRESTIGE"
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
 state._closeCoop = function()
@@ -6229,9 +6329,9 @@ local function updateScale()
 	local portrait = vp.X < 760 and vp.Y > vp.X
 	local s
 	if portrait then
-		s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: 0.5 floor clipped 320px phones (design 640<700)
+		s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: 0.42 floor clipped <294px portrait (design <700)
 	else
-		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15)
+		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- UI10: 0.30 floor clipped <384px-wide windows
 	end
 	state._portrait = portrait
 	state._designH = vp.Y / s
@@ -6753,10 +6853,30 @@ do
 	connect(settings.R8.closeBtn, "MouseButton1Click", function() closePanels() end)
 	function settings.R8.rebuild()
 		local t = state.trophies
-		if type(t) ~= "table" or type(t.list) ~= "table" then return end
-		local sigParts = {}
+		if type(t) ~= "table" or type(t.list) ~= "table" then
+			-- UI10: opening TROPHIES before state landed showed a
+			-- blank hall with no explanation.
+			if settings.R8.sig ~= "waiting" then
+				settings.R8.sig = "waiting"
+				for _, c in ipairs(settings.R8.list:GetChildren()) do
+					if not c:IsA("UIListLayout") then c:Destroy() end
+				end
+				local wait = label(settings.R8.list,
+					"Waiting for server... (asking again automatically)",
+					UDim2.fromOffset(488, 44), nil, 16, COL.muted)
+				wait.LayoutOrder = 1
+				wait.ZIndex = 12
+			end
+			return
+		end
+		local sigParts = { tostring(t.earned), tostring(t.total) }
 		for _, a in ipairs(t.list) do
-			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
+			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":"
+				.. tostring(a.need) .. ":" .. tostring(a.earned))
+		end
+		for _, c in ipairs(t.collections or {}) do -- UI10: collections were not in the sig
+			table.insert(sigParts, "col:" .. tostring(c.name) .. ":"
+				.. tostring(c.cur) .. ":" .. tostring(c.need))
 		end
 		local sig = table.concat(sigParts, "|")
 		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
@@ -6875,6 +6995,12 @@ do
 		t.ZIndex = 12
 		local b = button(row, getText(), UDim2.fromOffset(120, 44), UDim2.fromOffset(250, 10), COL.panel, 16)
 		b.ZIndex = 12
+		-- UI10: "100%"/"HOLD E" matched the switch design, so cycle
+		-- buttons wore a fake toggle knob that never moved. Hide it.
+		for _, artName in ipairs({ "BtnHighlight_switch_track", "BtnHighlight_switch_knob" }) do
+			local artFrame = b:FindFirstChild(artName)
+			if artFrame then artFrame.Visible = false end
+		end
 		connect(b, "MouseButton1Click", function()
 			onClick()
 			b.Text = getText()
@@ -7399,7 +7525,7 @@ settings.TRAIL.start()
 		crewHint = "Invite crew from the CO-OP panel at the hub.",
 		landmarks = {"Shopkeeper", "Homeowner", "Shop"},
 		npcParts = {["Shopkeeper"] = true, ["Homeowner"] = true},
-		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand; QUICK is five to eight minutes, easy coins.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
+		lines = {"Well hey! Wanda here.\nSTEP 1: Buy Longer Hose (250)\nthen TAKE A JOB -> QUICK\nIt buys right where you stand.", "Hold LMB to spray. The objective card tracks your step and how clean the job is.", "Foam loosens stubborn dirt, the surface cleaner eats flat ground. Upgrade in the SHOP.", "Left rail: WORKERS hires your crew, CAREER tracks rank and contracts. MAP, TALK and TRAIL are down there too (M opens crew, T talks)."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -7683,9 +7809,9 @@ settings.TRAIL.start()
 		-- to a 700-unit design width (manage panel is 660 wide).
 		local s
 		if vp.X < 760 and vp.Y > vp.X then
-			s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: match main root (320px design=700)
+			s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: match main root floors
 		else
-			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
+			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- same as main root: one design space
 		end
 		uiScale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
@@ -7793,6 +7919,7 @@ settings.TRAIL.start()
 	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
 		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
 	panel.Name = "WorkerE_Manage"
+	panel.Active = true -- UI10: panel-background clicks reached the backdrop and closed it
 	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
 	-- seed the clamp now: this panel is built after boot's updateScale,
 	-- which early-outs until the viewport changes.
@@ -7839,6 +7966,7 @@ settings.TRAIL.start()
 	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
 		CREAM, WHITE, 22, 70)
 	card.Name = "WorkerE_Card"; card.Visible = false
+	card.Active = true -- UI10: same backdrop click-through as the panel
 	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
 	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
 	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
@@ -7853,7 +7981,7 @@ settings.TRAIL.start()
 	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
 		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
 	corner(matchFill, 8)
-	local cardNote = txt(card, "", UDim2.fromOffset(312, 44), UDim2.fromOffset(18, 312), 13,
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 64), UDim2.fromOffset(18, 310), 12, -- UI10: 237-char note clipped in 44px
 		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
 	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
 		Color3.fromRGB(120, 255, 170), 17, 73)
@@ -7863,16 +7991,19 @@ settings.TRAIL.start()
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
 
 	-- dialogue box
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 158), UDim2.new(0.5, -340, 1, -262), -- CREW-B: bottom clears hotbar (was -178, covered nozzle bar); 680 fits 700 portrait
+	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
+	-- still clears hotbar, 680 fits 700 portrait
+	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
 		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	dlg.Active = true -- UI10: backdrop click-through
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
 	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
 	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 64), UDim2.fromOffset(22, 60), 19, WHITE, Enum.TextXAlignment.Left, 72)
+	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 106),
+	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 106), GREEN,
+	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 136), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
 	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
 		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
@@ -7981,7 +8112,7 @@ settings.TRAIL.start()
 			matchLabel = isHired and "On your crew" or "Affordability",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("On site they spray real dirt: Lead Washer fans the dirtiest zone, Nozzle Pro jets oil/rust, Finisher closes near-done zones, Foam Hand foams then rinses. Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
+			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
 				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
 					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
 	end
@@ -8121,6 +8252,7 @@ settings.TRAIL.start()
 			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 		showOnly("card")
 	end
+	local workerActionAt, fireArmAt, fireArmId = {}, -9, nil
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
@@ -8129,7 +8261,9 @@ settings.TRAIL.start()
 			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
 			local newRole = CFG.roles[idx % #CFG.roles + 1]
 			local ev = workerRemote()
-			if ev then ev:FireServer("assign", row.workerId, newRole) end
+			-- UI10: no remote used to advance the role locally anyway
+			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
+			ev:FireServer("assign", row.workerId, newRole)
 			-- CREW-B: advance the row itself, or every ASSIGN click
 			-- recomputed the same "next" role from the stale row and
 			-- the card kept showing the old role.
@@ -8138,6 +8272,19 @@ settings.TRAIL.start()
 			return
 		end
 		if row.worker then
+			-- UI10: FIRE is one tap next to ASSIGN and forfeits the
+			-- hire cost -- two-tap confirm. Hire/fire also get a
+			-- 1s guard so a double-tap cannot re-fire before the
+			-- StateUpdate rebuilds the row.
+			if row.hired and not (fireArmId == row.workerId
+				and os.clock() - fireArmAt <= 3) then
+				fireArmId, fireArmAt = row.workerId, os.clock()
+				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.")
+				return
+			end
+			fireArmId = nil
+			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
+			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
 			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
@@ -8173,12 +8320,18 @@ settings.TRAIL.start()
 		else
 			parts[#parts + 1] = "nodefs"
 		end
+		parts[#parts + 1] = tostring(state.xpNext) -- UI10: career match/bar
 		if type(state.contract) == "table" then
 			parts[#parts + 1] = "c:" .. tostring(state.contract.done)
+				.. ":" .. tostring(state.contract.text)
+				.. ":" .. tostring(state.contract.reward)
 		end
 		if type(state.weekly) == "table" then
 			parts[#parts + 1] = "w:" .. tostring(state.weekly.prog)
 				.. ":" .. tostring(state.weekly.done)
+				.. ":" .. tostring(state.weekly.text)
+				.. ":" .. tostring(state.weekly.goal)
+				.. ":" .. tostring(state.weekly.reward)
 		end
 		return table.concat(parts, "|")
 	end
@@ -8307,7 +8460,11 @@ settings.TRAIL.start()
 	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
 	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
-	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
+	railBtns["MAP"].MouseButton1Click:Connect(function()
+		mapCard.Visible = not mapCard.Visible
+		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
+			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
+	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
 		trailOn = not trailOn
 		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
@@ -8323,10 +8480,15 @@ settings.TRAIL.start()
 		-- first step (post-buy she says STEP 2, veterans get neither)
 		if i == 1 and state and state._firstStep then
 			local fsD = state._firstStep()
-			if fsD and fsD.phase == "job" then
+			if fsD and fsD.phase == "job"
+					and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
 					.. " studs now -- the gold ring on site shows it."
+			elseif fsD and fsD.phase ~= "buy" then
+				-- earn-it / connecting: same STEP 1 words, no
+				-- claim that the longer hose is already fitted
+				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
 			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
 				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
 			end
@@ -8455,10 +8617,10 @@ settings.TRAIL.start()
 			local finish = finishPctOf(state.job)
 			if pct >= finish then
 				return 3, 3, "FINISH the job!",
-					string.format("%.0f%% clean — %s, 100%% = full pay", pct, state._finishLine(state.job)), 1
+					string.format("%.1f%% clean — %s, 100%% = full pay", pct, state._finishLine(state.job)), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — %s", pct, state._finishLine(state.job)), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — %s", pct, state._finishLine(state.job)), clamp(pct / 100, 0.03, 1)
 		end
 		if atSite() then
 			-- CREW2: job cleared while still on site read as
@@ -8474,8 +8636,8 @@ settings.TRAIL.start()
 		if fsW then
 			trackedName = nil
 			local title, sub = string.match(fsW.line, "^([^\n]+)\n(.+)$")
-			return fsW.phase == "buy" and 1 or 2, 3, title or fsW.line,
-				sub or "", fsW.phase == "buy" and 0.08 or 0.3
+			return fsW.phase == "job" and 2 or 1, 3, title or fsW.line,
+				sub or "", fsW.phase == "job" and 0.3 or 0.08
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
@@ -8614,7 +8776,7 @@ settings.TRAIL.start()
 		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
 		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
 		-- the live toast/tutorial), never under the co-op invite
-		chip.Position = UDim2.new(0.5, state._portrait and -266 or -150,
+		chip.Position = UDim2.new(0.5, state._portrait and -272 or -150, -- UI10: -266 kissed the job card by 4
 			1, state._chipTopOffset or -238)
 		chip.Visible = nearNpc ~= nil and not hidden.Visible
 			and not state._mainPanelOpen

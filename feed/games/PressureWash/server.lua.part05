@@ -1,4 +1,12 @@
-ae = 0.65, mud = 0.35 },
+ w=z extent, h=y.
+-- Zones: Front / Sides / Backyard / Extras (+ Roofline on mansion & farm).
+local W = {
+	drive = { mud = 0.5, oil = 0.3, algae = 0.2 },
+	walk = { mud = 0.55, algae = 0.45 },
+	frontWall = { algae = 0.45, mud = 0.4, rust = 0.15 },
+	garageDoor = { oil = 0.35, rust = 0.3, mud = 0.35 },
+	sideWall = { algae = 0.6, mud = 0.4 },
+	backWall = { algae = 0.65, mud = 0.35 },
 	patio = { mud = 0.55, algae = 0.45 },
 	fence = { algae = 0.7, mud = 0.3 },
 	shed = { algae = 0.5, rust = 0.25, mud = 0.25 },
@@ -917,7 +925,7 @@ local function buildSiteInstance(owner, template, slot)
 		memberList = owner and { owner } or {},
 		coopSeq = 0, coopLog = {}, coopPending = {},
 		coopSnapshot = { seq = 0, cleaned = {}, damaged = {} },
-		coopCompactions = 0, coopContrib = {},
+		coopCompactions = 0, coopContrib = {}, crewNetPaid = 0, -- crew-net cap ledger (see minute loop)
 	}
 	for zone, n in pairs(template.zoneTotal) do
 		instance.zoneTotal[zone] = n
@@ -1298,7 +1306,7 @@ local function defaultData()
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
 			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
-		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false,
+		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
 		workers = {}, -- DEEP5 real crew (persisted)
 		-- Achievement baseline: a FRESH player has earned nothing,
 		-- so start seeded-empty and the first earn toasts. loadData
@@ -1707,13 +1715,4 @@ CONFIG._sendStateFull = function(player)
 	local jobState = nil
 	if d.job then
 		local job = d.job
-		local pct = jobPct(job)
-		local tip = CONFIG.tipMultFor(pct)
-		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
-		local rootPart = player.Character
-			and player.Character:FindFirstChild("HumanoidRootPart")
-		jobState = {
-			id = job.id, name = job.name, pct = pct, pay = job.pay,
-			-- prestigeMult included so the estimate matches finish pay
-		-- if prestige is ever enabled (it is 1 while OFF: no change)
-		estPay = math.fl
+		local p

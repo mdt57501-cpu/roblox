@@ -1,4 +1,52 @@
- missed
+if still live)
+	if state._coopUI and state._coopUI.popup then state._coopUI.popup.Visible = false end
+	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
+	-- CAREER/card/dialogue) renders above these panels, so opening
+	-- SHOP under it left two stacked panels eating each other's
+	-- clicks. Opening either side now closes the other.
+	if state._closeWorkerE then state._closeWorkerE() end
+	jobsPanel.Visible = false
+	shopPanel.Visible = false
+	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
+	p.Visible = true
+	openPanel = p
+	state._mainPanelOpen = true
+end
+local function closePanels()
+	jobsPanel.Visible = false
+	shopPanel.Visible = false
+	settingsPanel.Visible = false
+	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
+	openPanel = nil
+	state._mainPanelOpen = false
+	if state._closeCoop then state._closeCoop() end
+	if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end -- invite popup back if still live
+	-- guard: showOnly() calls closePanels() to clear main panels;
+	-- without it that call would bounce back and close WorkerE itself
+	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
+end
+
+----------------------------------------------------------------------
+-- Remotes (resolved in background so the HUD appears immediately;
+-- a banner explains itself if the server side is missing)
+----------------------------------------------------------------------
+
+local remotes = {}
+local remotesReady = false
+
+local function fire(name, ...)
+	local r = remotes[name]
+	if r and r.FireServer then
+		r:FireServer(...)
+		return true
+	end
+	return false
+end
+
+-- JOIN-RACE SELF-HEAL (Bobby Play 2026-12-31: JOBS stuck on "Waiting
+-- for server..." forever). The server may have sent its first
+-- StateUpdate before this client connected OnClientEvent, or missed
 -- our join entirely during its long hub build. Either way: ask.
 -- Fired on bind, by a watchdog until state lands, and when TAKE A
 -- JOB opens with no jobs. Client-rate-limited; server rate-limits too
@@ -391,8 +439,22 @@ settings._toast = { queue = {}, busy = false, last = "" } -- table: 200-local ca
 -- behind SHOP. Unknown formats fall through to the generic toast.
 settings._toast.pump = function()
 	if settings._toast.busy then return end
-	local entry = settings._toast.queue[1]
-	if not entry then return end
+	-- CREW-PW-UI10: a deferred achievement at the head blocked
+	-- every generic toast behind it for as long as SHOP stayed
+	-- open (buy/pay feedback queued unseen, then cap-dropped).
+	-- Pump the first entry that is not deferred; the achievement
+	-- keeps its place and shows when the modal closes.
+	local entry, entryIdx = nil, nil
+	for i, e in ipairs(settings._toast.queue) do
+		local eAch = type(e) == "table" and e.kind == "achievement"
+		local deferred = state._workerEOpen
+			or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
+		if not deferred then entry, entryIdx = e, i break end
+	end
+	if not entry then
+		if #settings._toast.queue > 0 then task.delay(1, settings._toast.pump) end
+		return
+	end
 	local isAch = type(entry) == "table" and entry.kind == "achievement"
 	-- CREW-PW-UI9: generic toasts used to drain unseen behind the
 	-- WorkerE backdrop/dialogue (its root outranks the main root,
@@ -400,12 +462,8 @@ settings._toast.pump = function()
 	-- while WorkerE is open; achievement also defers behind main/
 	-- co-op modals. Main-panel toasts show over the panel (Z90
 	-- below) -- buy feedback in SHOP stays immediate.
-	if state._workerEOpen
-		or (isAch and (openPanel or (state._coopUI and state._coopUI.open))) then
-		task.delay(1, settings._toast.pump) -- waits for the modal to close
-		return
-	end
-	table.remove(settings._toast.queue, 1)
+	table.remove(settings._toast.queue, entryIdx)
+	settings._toast.showing = type(entry) == "table" and entry.msg or entry
 	settings._toast.busy = true
 	local holdFor
 	local t
@@ -504,6 +562,7 @@ settings._toast.pump = function()
 			if t.Parent then t:Destroy() end
 		end
 		settings._toast.busy = false
+		settings._toast.showing = nil
 		settings._toast.pump()
 	end)
 end
@@ -527,6 +586,7 @@ function showToast(msg)
 	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
+	if settings._toast.showing == msg then return end -- UI10: on screen now (dedupe window is shorter than a 6-line hold)
 	for _, queued in ipairs(settings._toast.queue) do
 		local qmsg = type(queued) == "table" and queued.msg or queued
 		if qmsg == msg then return end -- already waiting; don't show twice
@@ -666,8 +726,13 @@ local function refreshTutorial()
 		local fs = state._firstStep and state._firstStep() or nil
 		if fs and fs.phase == "buy" then
 			tutBody = "1. " .. fs.line .. "\nYou start at the hub with 250 coins; the hose buys right where you stand; close SHOP and watch your gold reach ring grow 28 -> 38 studs. QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site."
-		elseif fs then
+		elseif fs and fs.phase == "job"
+				and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
 			tutBody = "1. " .. fs.line .. "\nHose reach is now " .. tostring(state.hoseRange or 38) .. " studs (the gold ring around you on site). Picking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
+		elseif fs then
+			-- earn-it / connecting: hose NOT bought yet, do not
+			-- claim the longer reach (was "reach is now 28")
+			tutBody = "1. " .. fs.line .. "\nPicking a QUICK job sends you to your own private job site; BIG PROJECTS (35-40 min) come later."
 		end
 	elseif tutorialStep == 6 and state.job then
 		tutBody = tutBody .. "\nThis job: " .. state._finishLine(state.job)
@@ -801,6 +866,7 @@ local function refreshJobCardExtras(job)
 	local zonePitch = (state._designH or 720) <= 760 and 19 or 24
 	zonesToggle.Visible = job ~= nil and #zones > 0
 	zonesToggle.Text = zonesCollapsed and "+" or "-"
+	if state._zonesPlus then state._zonesPlus.Visible = zonesCollapsed end
 	if #zones > 0 then
 		local doneCount = 0
 		for _, z in ipairs(zones) do
@@ -832,7 +898,7 @@ local function refreshJobCardExtras(job)
 			setBar(row.fill, zpct / 100)
 			row.fill.BackgroundColor3 = zpct >= 95 and COL.green
 				or (zpct >= 50 and COL.cyan or COL.amber)
-			row.pct.Text = zpct >= 95 and "[OK] DONE" or ((zpct >= 50 and "[~] " or "[ ] ") .. math.floor(zpct + 0.5) .. "%") -- round 8 shape+text, never color-only
+			row.pct.Text = zpct >= 95 and "[OK] DONE" or string.format("%s%.1f%%", zpct >= 50 and "[~] " or "[ ] ", zpct) -- CREW-PW-UI10 exact tenth (79.6 read "80%" beside a locked FINISH); shape+text, never color-only
 			row.pct.TextColor3 = zpct >= 95 and COL.green or COL.muted
 			-- Brief flash the moment a zone crosses 95% (server Toast
 			-- may also fire; this is the in-card confirmation).
@@ -1083,7 +1149,7 @@ function refreshHUD()
 		if bonusAt then table.insert(tierBits, "bonus at " .. math.floor(bonusAt + 0.5) .. "%") end
 		jobTier.Text = table.concat(tierBits, "  ·  ")
 		jobTier.TextColor3 = quick and COL.teal or COL.gold
-		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
+		jobPct.Text = string.format("%.1f%%", pct) -- UI10: 79.6% showed "80%" while FINISH said 1% to go
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
 		if state._dirtSpecks then
@@ -1279,9 +1345,9 @@ function refreshHUD()
 		objective.Text = "100% clean! Hit FINISH JOB for full pay"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
 		objective.Text = "Hunt the last dirt -- weakest zone: "
-			.. worstZone .. " " .. math.floor(worstPct + 0.5) .. "%"
+			.. string.format("%s %.1f%%", worstZone, worstPct)
 	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
-		objective.Text = state._finishLine(job) .. " -- you are at " .. math.floor((tonumber(job.pct) or 0) + 0.5) .. "%; FINISH, or spray to 100% for full pay"
+		objective.Text = state._finishLine(job) .. string.format(" -- you are at %.1f%%; FINISH, or spray to 100%% for full pay", tonumber(job.pct) or 0)
 	else
 		objective.Text = "Spray the dirt -- " .. state._finishLine(job) .. ", 100% = full pay (zones, right)"
 	end
@@ -1328,12 +1394,14 @@ end
 
 function rebuildJobs()
 	local parts = { tostring(state.level), tostring(state.location), tostring(gotFirstState),
+		tostring(state.coins), -- UI10: first-step hint flips buy/job at the hose price
+		tostring(state.prices and state.prices.hose), -- UI10: connecting -> STEP 1
 		tostring(state.jobsDone), -- CREW2: START HERE row clears on jobsDone
 		state.job and tostring(state.job.id) or "-",
 		-- pct only feeds the row at the hub (saved %); on site it
 		-- rebuilt every row each % the crew cleaned, eating clicks
 		state.job and atHub()
-			and tostring(math.floor(tonumber(state.job.pct) or 0)) or "-",
+			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10)) or "-", -- UI10 exact tenth
 		tostring(state.tiers and state.tiers.hose) } -- hint follows first-step phase
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
@@ -1358,7 +1426,8 @@ function rebuildJobs()
 	do
 		local fsJobs = state._firstStep and state._firstStep() or nil
 		jobsHint.Text = fsJobs and (fsJobs.line:gsub("\n", " -- ")
-			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below." or ". Pick a QUICK job below."))
+			.. (fsJobs.phase == "buy" and ". Buy it first, then pick QUICK below."
+				or fsJobs.phase == "job" and ". Pick a QUICK job below." or "."))
 			or "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress."
 	end
 	-- signature rebuilds (cooldown bucket, saved %) destroyed the
@@ -1567,6 +1636,7 @@ function rebuildShop()
 		end
 	end
 	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
+		tostring(state.hoseRange), -- UI10: hose row reach text
 		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
 	for _, item in ipairs(SHOP_ITEMS) do
 		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
@@ -1591,13 +1661,15 @@ function rebuildShop()
 	local fsShop = state._firstStep and state._firstStep() or nil
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
+		or (fsShop and fsShop.phase == "connecting"
+			and (fsShop.line:gsub("\n", " -- ") .. ".")
 		or (fsShop and fsShop.phase == "buy" and nearShop
 			and (fsShop.line:gsub("\n", " -- ") .. ". BUY works right where you spawn; watch the gold reach ring grow.")
 			or (fsShop and fsShop.phase == "job" and hoseTier >= 1
 				and (fsShop.line:gsub("\n", " -- ") .. ". Hose reach is now " .. tostring(state.hoseRange or 38) .. " studs.")
 				or (nearShop
 					and "You're at the shop -- BUY works here. Your NEXT goal is top-left."
-					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.")))
+					or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine."))))
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -1704,6 +1776,16 @@ end
 
 -- Settings rows --------------------------------------------------------
 local settingsButtons = {}
+-- CREW-PW-UI10: switch art is built once from the initial ON
+-- text; toggling OFF changed the word but the knob stayed right
+-- and green. Move/recolour the knob with the state.
+function settings._syncSwitch(b, on)
+	local knob = b and b:FindFirstChild("BtnHighlight_switch_knob")
+	if not knob then return end
+	local w = b.Size.X.Offset
+	knob.Position = UDim2.fromOffset(on and (w - 26) or (w - 39), b.Size.Y.Offset / 2 - 8)
+	knob.BackgroundColor3 = on and COL.green or Color3.fromRGB(255, 244, 214)
+end
 local function settingsRow(order, title, key)
 	local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
 	row.LayoutOrder = order
@@ -1718,6 +1800,7 @@ local function settingsRow(order, title, key)
 		if settings.R8 then settings.R8.applyA11y() end
 		b.Text = settings[key] and "ON" or "OFF"
 		b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+		settings._syncSwitch(b, settings[key])
 		settings.R3.pushSettings()
 	end)
 	b.BackgroundColor3 = Color3.fromRGB(20, 130, 85)
@@ -1740,6 +1823,7 @@ do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
 	connect(b, "MouseButton1Click", function()
 		settings.detail = settings.detail == "balanced" and "high" or "balanced"
 		b.Text = string.upper(settings.detail)
+		settings._syncSwitch(b, settings.detail == "high")
 		settings.R3.pushSettings()
 	end)
 end
@@ -1764,6 +1848,15 @@ do
 	local fill = make("Frame", { BackgroundColor3 = COL.cyan, BorderSizePixel = 0,
 		Size = UDim2.fromScale(settings.volume, 1), ZIndex = 13 }, track)
 	corner(fill, 6)
+	-- CREW-PW-UI10 unique detail: a water droplet thumb rides the
+	-- volume fill's leading edge (this slider's own motif -- the
+	-- tank tick-ring / foam line family, not a shared gloss).
+	local volDrop = make("Frame", { Name = "VolumeDroplet",
+		BackgroundColor3 = COL.water, BorderSizePixel = 0, Rotation = 45,
+		Size = UDim2.fromOffset(13, 13), ZIndex = 14,
+		Position = UDim2.new(settings.volume, -7, 0.5, -7) }, track)
+	corner(volDrop, 5)
+	settings.R3._volDrop = volDrop
 	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), UDim2.fromOffset(322, 0), 15, COL.muted)
 	pctLbl.ZIndex = 12
 	local muteBtn = button(settingsList, "MUTE: OFF", UDim2.fromOffset(384, 48), nil, COL.panelLight, 16)
@@ -1778,6 +1871,7 @@ do
 		settings.volume = frac
 		settings.muted = false
 		fill.Size = UDim2.fromScale(frac, 1)
+		volDrop.Position = UDim2.new(frac, -7, 0.5, -7)
 		pctLbl.Text = math.floor(frac * 100 + 0.5) .. "%"
 		muteBtn.Text = "MUTE: OFF"
 		settings.R3.applyVolume()
@@ -1811,15 +1905,18 @@ do
 	end)
 	function settings.R3.refreshSettingsUI()
 		fill.Size = UDim2.fromScale(settings.volume, 1)
+		volDrop.Position = UDim2.new(settings.volume, -7, 0.5, -7)
 		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
 		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
 		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
 		for key, b in pairs(settingsButtons) do
 			b.Text = settings[key] and "ON" or "OFF"
 			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+			settings._syncSwitch(b, settings[key])
 		end
 		if settings.R3.detailBtn then
 			settings.R3.detailBtn.Text = string.upper(settings.detail or "high")
+			settings._syncSwitch(settings.R3.detailBtn, (settings.detail or "high") == "high")
 		end
 	end
 end
@@ -1838,7 +1935,7 @@ local settingsNote = label(settingsList,
 		.. "dashed gold ring around you is your hose reach (toggle in "
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
 		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
-	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
+	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -1862,6 +1959,20 @@ connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) en
 connect(state._prestigeBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
 		or (state._coopUI and state._coopUI.open) then return end
+	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
+	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+		settings._prestigeArmAt = os.clock()
+		state._prestigeBtn.Text = "SURE?"
+		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
+		task.delay(3.1, function()
+			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+				state._prestigeBtn.Text = "PRESTIGE"
+			end
+		end)
+		return
+	end
+	settings._prestigeArmAt = -9
+	state._prestigeBtn.Text = "PRESTIGE"
 	if not fire("Prestige") then showToast("Prestige is still connecting...") end
 end)
 state._closeCoop = function()
@@ -1937,159 +2048,4 @@ connect(finishBtn, "MouseButton1Click", function()
 	fire("FinishJob")
 end)
 
--- Return to hub (button + H key). Cooldown so a double-tap can't
--- fire LeaveJob twice while the server is moving us.
-local leaveCooldownUntil = 0
-local function requestLeave()
-	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
-	if atHub() then
-		showToast("You are already at the hub.")
-		return
-	end
-	if os.clock() < leaveCooldownUntil then return end
-	leaveCooldownUntil = os.clock() + 2
-	if fire("LeaveJob") then
-		closePanels()
-	else
-		showToast("Return is not available yet -- server still connecting.")
-	end
-end
-connect(leaveBtn, "MouseButton1Click", requestLeave)
-
-for _, def in ipairs(NOZZLES) do
-	connect(nozzleButtons[def.id], "MouseButton1Click", function()
-		if openPanel or state._workerEOpen
-			or (state._coopUI and state._coopUI.open) then return end
-		if nozzleOwned(def) then
-			fire("SetNozzle", def.id)
-			state.nozzle = def.id -- optimistic; StateUpdate confirms
-			refreshHUD()
-		else
-			showToast(def.name .. " nozzle is locked -- buy it in the SHOP.")
-		end
-	end)
-end
-connect(foamBtn, "MouseButton1Click", function()
-	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
-	if state.owned and state.owned.foam then
-		fire("ToggleFoam")
-	end
-end)
-
-----------------------------------------------------------------------
--- Spray FX: a readable stream (translucent cylinder) + particle cone
--- from the nozzle tip to the hit point + splash at impact.
--- Everything here is client-local; it never replicates.
-----------------------------------------------------------------------
-
-local fxFolder = make("Folder", { Name = "PW_ClientFX" }, workspace)
-
-local function fxPart(name)
-	local p = make("Part", {
-		Name = name,
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Transparency = 1,
-		Size = Vector3.new(0.2, 0.2, 0.2),
-	}, fxFolder)
-	return p
-end
-
--- Water lifetimes cut 35% (x0.65) across stream/splash/mist/bubbles:
--- fewer particles alive at once, less lingering haze. Stream speed
--- scales up by 1/0.65 in drawRig so the jet still reaches the hit
--- point (same travel distance, shorter-lived particles); the solid
--- beam cylinder is unchanged, so the stream still reads continuous.
-local function makeEmitter(parent, rate, spread)
-	local e = make("ParticleEmitter", {
-		Rate = rate,
-		Enabled = false,
-		Lifetime = NumberRange.new(0.16, 0.26), -- was 0.25-0.4
-		Speed = NumberRange.new(30, 40),
-		SpreadAngle = Vector2.new(spread, spread),
-		EmissionDirection = Enum.NormalId.Front,
-		LightEmission = 0.35,
-		Drag = 0.5,
-		Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.28),
-			NumberSequenceKeypoint.new(1, 0.55),
-		}),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.25),
-			NumberSequenceKeypoint.new(1, 0.9),
-		}),
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, COL.water),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 245, 255)),
-		}),
-	}, parent)
-	return e
-end
-
--- One reusable stream rig (beam + emitter + splash). Local player gets
--- one; other players share a small pool driven by SprayFX.
-local function makeStreamRig()
-	local beam = fxPart("StreamBeam")
-	beam.Shape = Enum.PartType.Cylinder
-	beam.Material = Enum.Material.SmoothPlastic
-	beam.Color = COL.water
-	beam.Transparency = 0.55
-	local emitterPart = fxPart("StreamEmitter")
-	local emitter = makeEmitter(emitterPart, 190, 14)
-	local splashPart = fxPart("Splash")
-	local splash = makeEmitter(splashPart, 0, 55)
-	splash.Speed = NumberRange.new(4, 10)
-	splash.Lifetime = NumberRange.new(0.16, 0.36) -- was 0.25-0.55 (x0.65)
-	splash.Acceleration = Vector3.new(0, -28, 0)
-	splash.EmissionDirection = Enum.NormalId.Top
-	splash.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.22),
-		NumberSequenceKeypoint.new(1, 0.4),
-	})
-	-- v9: slow mist cloud at impact + foam bubbles that cling and pop
-	local mist = makeEmitter(splashPart, 0, 80)
-	mist.Speed = NumberRange.new(1.2, 3.2)
-	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
-	mist.Acceleration = Vector3.new(0, 1.6, 0)
-	mist.EmissionDirection = Enum.NormalId.Top
-	mist.LightEmission = 0.15
-	mist.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.7),
-		NumberSequenceKeypoint.new(1, 2.1),
-	})
-	mist.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.72),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	local bubbles = makeEmitter(splashPart, 0, 65)
-	bubbles.Speed = NumberRange.new(1.5, 4.5)
-	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
-	bubbles.Acceleration = Vector3.new(0, -6, 0)
-	bubbles.EmissionDirection = Enum.NormalId.Top
-	bubbles.LightEmission = 0.25
-	bubbles.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(0.6, 0.62),
-		NumberSequenceKeypoint.new(1, 0.18),
-	})
-	bubbles.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.18),
-		NumberSequenceKeypoint.new(1, 0.85),
-	})
-	bubbles.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 253, 255)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 236, 250)),
-	})
-	return {
-		beam = beam, emitterPart = emitterPart, emitter = emitter,
-		splashPart = splashPart, splash = splash, mist = mist, bubbles = bubbles,
-		active = false, expires = 0, target = nil, owner = nil, nozzleId = "fan",
-	}
-end
-
-local localRig = makeStreamRig()
-loca
+-- Return to hub (button + H key). Cooldown so a double-tap

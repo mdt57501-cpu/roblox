@@ -1,4 +1,12 @@
-ide = true, shadow = true })
+		end
+		end
+	end
+	-- estate side gate (west fence gap z 78..84), swings inward
+	local gateParts, gateOffsets = {}, {}
+	local hingeCF = CFrame.new(108 + ox, 0, 84 + oz)
+	for _, board in ipairs({ { 1.6 }, { 3.2 }, { 4.8 } }) do
+		local p = box(m, 108, board[1], 81, 0.35, 1.1, 6, fenceC, Enum.Material.Metal, 0,
+			{ name = "EstateGate", collide = true, shadow = true })
 		table.insert(gateParts, p)
 		table.insert(gateOffsets, CFrame.new(0, board[1], -3))
 	end
@@ -781,7 +789,7 @@ function CONFIG.achievementsFor(d)
 		{ id = "gear_collector", icon = "+", name = "Gear Collector", desc = "Own all 4 nozzle/foam unlocks", cur = owned, need = 4 },
 		{ id = "fund_5", icon = "%", name = "Crew Patron", desc = "Crew Fund level 5", cur = d.fundLevel or 0, need = 5 },
 		{ id = "level_10", icon = "!", name = "Seasoned", desc = "Reach level 10", cur = d.level or 1, need = 10 },
-		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = d.weekDone and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
+		{ id = "weekly_done", icon = "~", name = "Weekly Contract", desc = "Complete a weekly contract", cur = (d.weeklyEver or d.weekDone) and CONFIG.WeeklyContract.Goal or (d.weekProg or 0), need = CONFIG.WeeklyContract.Goal },
 	}
 	local out, earned = {}, 0
 	for _, a in ipairs(defs) do
@@ -1671,14 +1679,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 	paverPath(-8, 32, -44, 32, 6)
 	paverPath(8, 32, 44, 32, 6)
 	-- NW work-yard pocket
-	makeTree(dw, -52, -38, 1.25, false)
-	makeTree(dw, -34, -26, 1.0, true)
-	bench(-44, -28.5, 180)
-	planter(-44, -37, 0)
-	lamp(-30, -36)
-	lamp(-58, -33)
-	flowerBed(-38, -41.5, 0)
-	v9Crate(dw, -27, 1.5, -39, 3.4, 12)
-	v9Crate(dw, -27.4, 4.1, -38.6, 2.7, -8)
-	v9Barrel(dw, -31.5, -40.5, Color3.fromRGB(52, 110, 170))
-	v9Barrel(dw, -29.2, -42.5, Color3.fromRGB(200, 
+	m

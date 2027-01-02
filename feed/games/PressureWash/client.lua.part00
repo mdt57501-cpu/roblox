@@ -347,7 +347,16 @@ function state._firstStep()
 	if not gotFirstState or state.job then return nil end
 	if (tonumber(state.jobsDone) or 0) > 0 then return nil end
 	local hoseTier = tonumber(state.tiers and state.tiers.hose) or 0
-	local hosePrice = tonumber(state.prices and state.prices.hose) or 250
+	-- CREW-PW-UI10: the minimal fallback state (coins+jobs, no
+	-- prices) defaulted the hose price to 250, so every surface
+	-- said "STEP 1: Buy Longer Hose (250)" while SHOP rows read
+	-- CONNECTING and could not sell it. Same words everywhere:
+	-- connecting until the real price lands.
+	local hosePrice = tonumber(state.prices and state.prices.hose)
+	if not hosePrice then
+		return { phase = "connecting",
+			line = "STEP 1: Connecting...\nwaiting for the shop prices" }
+	end
 	if hoseTier == 0 and (tonumber(state.coins) or 0) >= hosePrice then
 		return { phase = "buy",
 			line = "STEP 1: Buy Longer Hose (" .. fmt(hosePrice) .. ")\nthen TAKE A JOB -> QUICK" }
@@ -928,8 +937,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui9")
-state._versionLabel = label(root, "PW client 2027-01-02-ui9", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui10")
+state._versionLabel = label(root, "PW client 2027-01-02-ui10", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1108,6 +1117,7 @@ do
 	ui.pillText = label(ui.pill, "", UDim2.fromOffset(296, 32), UDim2.fromOffset(12, 0), 15, COL.gold, Enum.TextXAlignment.Center)
 	ui.pillText.ZIndex = 10
 	ui.panel = panelFrame(root, UDim2.fromOffset(342, 424), UDim2.new(1, -362, 0, 184))
+	ui.panel.Active = true -- UI10: no click-through to the job card/tutorial behind
 	ui.panel.Name = "CoopPanel"
 	ui.panel.ZIndex = 20
 	ui.panel.Visible = false
@@ -1140,6 +1150,7 @@ do
 	ui.leave.Visible = false
 	-- invite popup: accept/decline, never steals spray (buttons only)
 	ui.popup = panelFrame(root, UDim2.fromOffset(420, 158), UDim2.new(0.5, -210, 0, 282))
+	ui.popup.Active = true -- UI10: missing ACCEPT used to start spraying through the popup
 	ui.popup.Name = "CoopInvitePopup"
 	ui.popup.ZIndex = 24
 	ui.popup.Visible = false
@@ -1337,6 +1348,15 @@ jobTier.Name = "JobTier"
 local zonesToggle = button(jobCard, "-", UDim2.fromOffset(36, 28), UDim2.fromOffset(JOB_CARD_W - 48, 6), COL.panelLight, 18)
 zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
+do -- CREW-PW-UI10: "-" button art hides its text, so collapsed
+	-- still showed a minus. Vertical bar completes the plus.
+	local plusBar = make("Frame", { Name = "ZonesPlusBar",
+		Size = UDim2.fromOffset(6, 18), Position = UDim2.fromOffset(15, 5),
+		BackgroundColor3 = Color3.fromRGB(255, 220, 210),
+		BorderSizePixel = 0, ZIndex = 6, Visible = false }, zonesToggle)
+	corner(plusBar, 3)
+	state._zonesPlus = plusBar
+end
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local jobBarBack, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
 -- CREW-PW-UI8 unique detail: dirt grit in the job bar. Speckles of
@@ -1428,7 +1448,7 @@ for i = 1, 6 do
 	corner(row, 6)
 	local zName = label(row, "", UDim2.fromOffset(148, 24), UDim2.fromOffset(2, 0), 13, COL.text)
 	local _, zFill = bar(row, UDim2.fromOffset(56, 9), UDim2.fromOffset(154, 8), COL.green)
-	local zPct = label(row, "", UDim2.fromOffset(60, 24), UDim2.fromOffset(214, 0), 12, COL.muted, Enum.TextXAlignment.Right)
+	local zPct = label(row, "", UDim2.fromOffset(68, 24), UDim2.fromOffset(208, 0), 11, COL.muted, Enum.TextXAlignment.Right) -- UI10: "[ ] 79.6%" needs the width
 	row.Visible = false
 	zoneRows[i] = { frame = row, name = zName, fill = zFill, pct = zPct, zoneName = nil, flashUntil = 0 }
 end
@@ -1620,11 +1640,27 @@ function state._stackLayout()
 			settings.R8.pill.Position = UDim2.new(0.5, -336, 1, -(envBottom + 28))
 		end
 		local locBottom = envBottom + 36
+		-- UI10: 440/520-wide banners at x=14 ran under the portrait
+		-- job card (x380..680). Left column is 360 wide; shrink to it.
 		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(360, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(332, c.Size.Y.Offset) end
+			end
 			state._locationBanner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 64))
 		end
+		banner.Size = UDim2.fromOffset(360, 54)
+		bannerText.Size = UDim2.fromOffset(332, 54)
 		banner.Position = UDim2.new(0.5, -336, 1, -(locBottom + 54))
 	else
+		if state._locationBanner then
+			state._locationBanner.Size = UDim2.fromOffset(440, 64)
+			for _, c in ipairs(state._locationBanner:GetChildren()) do
+				if c:IsA("TextLabel") then c.Size = UDim2.fromOffset(412, c.Size.Y.Offset) end
+			end
+		end
+		banner.Size = UDim2.fromOffset(520, 54)
+		bannerText.Size = UDim2.fromOffset(496, 54)
 		tutPanel.Position = UDim2.new(0, 84, 1, -100)
 		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
 		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
@@ -1818,6 +1854,7 @@ end
 local function makePanel(title, width, height)
 	local p = panelFrame(root, UDim2.fromOffset(width, height),
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	p.Active = true -- CREW-PW-UI10: inactive frame let clicks fall through to HUD buttons behind the modal
 	-- CREW-PW-UI8: updateScale clamps modal tops below the topbar
 	-- (centred panels on short screens slid under it, close X buried).
 	state._modalPanels = state._modalPanels or {}
@@ -1897,52 +1934,4 @@ local function showPanel(p)
 	if state._closeCoop then state._closeCoop() end
 	-- CREW-PW-CLIENT: invite popup (Z24) stacked over SHOP/TAKE A
 	-- JOB when it arrived mid-panel; hide it under any main modal
-	-- (closePanels re-runs coop refresh so it returns if still live)
-	if state._coopUI and state._coopUI.popup then state._coopUI.popup.Visible = false end
-	-- CREW-B: one modal at a time. The WorkerE overlay (WORKERS/
-	-- CAREER/card/dialogue) renders above these panels, so opening
-	-- SHOP under it left two stacked panels eating each other's
-	-- clicks. Opening either side now closes the other.
-	if state._closeWorkerE then state._closeWorkerE() end
-	jobsPanel.Visible = false
-	shopPanel.Visible = false
-	settingsPanel.Visible = false
-	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
-	p.Visible = true
-	openPanel = p
-	state._mainPanelOpen = true
-end
-local function closePanels()
-	jobsPanel.Visible = false
-	shopPanel.Visible = false
-	settingsPanel.Visible = false
-	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
-	openPanel = nil
-	state._mainPanelOpen = false
-	if state._closeCoop then state._closeCoop() end
-	if state._coopUI and state._coopUI.refresh then state._coopUI.refresh() end -- invite popup back if still live
-	-- guard: showOnly() calls closePanels() to clear main panels;
-	-- without it that call would bounce back and close WorkerE itself
-	if state._closeWorkerE and not state._inShowOnly then state._closeWorkerE() end
-end
-
-----------------------------------------------------------------------
--- Remotes (resolved in background so the HUD appears immediately;
--- a banner explains itself if the server side is missing)
-----------------------------------------------------------------------
-
-local remotes = {}
-local remotesReady = false
-
-local function fire(name, ...)
-	local r = remotes[name]
-	if r and r.FireServer then
-		r:FireServer(...)
-		return true
-	end
-	return false
-end
-
--- JOIN-RACE SELF-HEAL (Bobby Play 2026-12-31: JOBS stuck on "Waiting
--- for server..." forever). The server may have sent its first
--- StateUpdate before this client connected OnClientEvent, or
+	-- (closePanels re-runs coop refresh so it returns 

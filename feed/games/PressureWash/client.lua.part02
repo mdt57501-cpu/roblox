@@ -1,4 +1,159 @@
-l otherRigs = {}
+ can't
+-- fire LeaveJob twice while the server is moving us.
+local leaveCooldownUntil = 0
+local function requestLeave()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
+	if atHub() then
+		showToast("You are already at the hub.")
+		return
+	end
+	if os.clock() < leaveCooldownUntil then return end
+	leaveCooldownUntil = os.clock() + 2
+	if fire("LeaveJob") then
+		closePanels()
+	else
+		showToast("Return is not available yet -- server still connecting.")
+	end
+end
+connect(leaveBtn, "MouseButton1Click", requestLeave)
+
+for _, def in ipairs(NOZZLES) do
+	connect(nozzleButtons[def.id], "MouseButton1Click", function()
+		if openPanel or state._workerEOpen
+			or (state._coopUI and state._coopUI.open) then return end
+		if nozzleOwned(def) then
+			fire("SetNozzle", def.id)
+			state.nozzle = def.id -- optimistic; StateUpdate confirms
+			refreshHUD()
+		else
+			showToast(def.name .. " nozzle is locked -- buy it in the SHOP.")
+		end
+	end)
+end
+connect(foamBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
+	if state.owned and state.owned.foam then
+		fire("ToggleFoam")
+	end
+end)
+
+----------------------------------------------------------------------
+-- Spray FX: a readable stream (translucent cylinder) + particle cone
+-- from the nozzle tip to the hit point + splash at impact.
+-- Everything here is client-local; it never replicates.
+----------------------------------------------------------------------
+
+local fxFolder = make("Folder", { Name = "PW_ClientFX" }, workspace)
+
+local function fxPart(name)
+	local p = make("Part", {
+		Name = name,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.new(0.2, 0.2, 0.2),
+	}, fxFolder)
+	return p
+end
+
+-- Water lifetimes cut 35% (x0.65) across stream/splash/mist/bubbles:
+-- fewer particles alive at once, less lingering haze. Stream speed
+-- scales up by 1/0.65 in drawRig so the jet still reaches the hit
+-- point (same travel distance, shorter-lived particles); the solid
+-- beam cylinder is unchanged, so the stream still reads continuous.
+local function makeEmitter(parent, rate, spread)
+	local e = make("ParticleEmitter", {
+		Rate = rate,
+		Enabled = false,
+		Lifetime = NumberRange.new(0.16, 0.26), -- was 0.25-0.4
+		Speed = NumberRange.new(30, 40),
+		SpreadAngle = Vector2.new(spread, spread),
+		EmissionDirection = Enum.NormalId.Front,
+		LightEmission = 0.35,
+		Drag = 0.5,
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.28),
+			NumberSequenceKeypoint.new(1, 0.55),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.25),
+			NumberSequenceKeypoint.new(1, 0.9),
+		}),
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COL.water),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 245, 255)),
+		}),
+	}, parent)
+	return e
+end
+
+-- One reusable stream rig (beam + emitter + splash). Local player gets
+-- one; other players share a small pool driven by SprayFX.
+local function makeStreamRig()
+	local beam = fxPart("StreamBeam")
+	beam.Shape = Enum.PartType.Cylinder
+	beam.Material = Enum.Material.SmoothPlastic
+	beam.Color = COL.water
+	beam.Transparency = 0.55
+	local emitterPart = fxPart("StreamEmitter")
+	local emitter = makeEmitter(emitterPart, 190, 14)
+	local splashPart = fxPart("Splash")
+	local splash = makeEmitter(splashPart, 0, 55)
+	splash.Speed = NumberRange.new(4, 10)
+	splash.Lifetime = NumberRange.new(0.16, 0.36) -- was 0.25-0.55 (x0.65)
+	splash.Acceleration = Vector3.new(0, -28, 0)
+	splash.EmissionDirection = Enum.NormalId.Top
+	splash.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.22),
+		NumberSequenceKeypoint.new(1, 0.4),
+	})
+	-- v9: slow mist cloud at impact + foam bubbles that cling and pop
+	local mist = makeEmitter(splashPart, 0, 80)
+	mist.Speed = NumberRange.new(1.2, 3.2)
+	mist.Lifetime = NumberRange.new(0.36, 0.65) -- was 0.55-1.0 (x0.65)
+	mist.Acceleration = Vector3.new(0, 1.6, 0)
+	mist.EmissionDirection = Enum.NormalId.Top
+	mist.LightEmission = 0.15
+	mist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(1, 2.1),
+	})
+	mist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.72),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local bubbles = makeEmitter(splashPart, 0, 65)
+	bubbles.Speed = NumberRange.new(1.5, 4.5)
+	bubbles.Lifetime = NumberRange.new(0.46, 0.98) -- was 0.7-1.5 (x0.65)
+	bubbles.Acceleration = Vector3.new(0, -6, 0)
+	bubbles.EmissionDirection = Enum.NormalId.Top
+	bubbles.LightEmission = 0.25
+	bubbles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.3),
+		NumberSequenceKeypoint.new(0.6, 0.62),
+		NumberSequenceKeypoint.new(1, 0.18),
+	})
+	bubbles.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(1, 0.85),
+	})
+	bubbles.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 253, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 236, 250)),
+	})
+	return {
+		beam = beam, emitterPart = emitterPart, emitter = emitter,
+		splashPart = splashPart, splash = splash, mist = mist, bubbles = bubbles,
+		active = false, expires = 0, target = nil, owner = nil, nozzleId = "fan",
+	}
+end
+
+local localRig = makeStreamRig()
+local otherRigs = {}
 for _ = 1, 8 do
 	table.insert(otherRigs, makeStreamRig())
 end
@@ -2188,9 +2343,9 @@ local function updateScale()
 	local portrait = vp.X < 760 and vp.Y > vp.X
 	local s
 	if portrait then
-		s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: 0.5 floor clipped 320px phones (design 640<700)
+		s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: 0.42 floor clipped <294px portrait (design <700)
 	else
-		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15)
+		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- UI10: 0.30 floor clipped <384px-wide windows
 	end
 	state._portrait = portrait
 	state._designH = vp.Y / s
@@ -2311,138 +2466,4 @@ local function updateScale()
 	pcall(function() touch = UserInputService.TouchEnabled == true end)
 	V6.sprayBtnBase = touch or vp.X < 760
 	-- portrait: SPRAY shrinks and sits above the hotbar's right end
-	-- (the 688-wide hotbar leaves no room beside it at 700 design)
-	if portrait then
-		sprayBtn.Size = UDim2.fromOffset(104, 104)
-		sprayBtn.Position = UDim2.new(1, -118, 1, -214)
-	else
-		-- CREW-PW-UI9: 132 SPRAY at bottom-right sat ON the job
-		-- card on phone landscape (touch), covering the right
-		-- half of FINISH/Return. Mid-right 104, left of the card
-		-- (right edge touches card left DW-320), above the toast
-		-- stack top (DH-284 at 6 lines) and the hotbar.
-		sprayBtn.Size = UDim2.fromOffset(104, 104)
-		sprayBtn.Position = UDim2.new(1, -424, 1, -388)
-	end
-	sprayBtn.Visible = V6.sprayBtnBase
-		and not (state.truck and state.truck.driving)
-end
-
-connect(RunService, "RenderStepped", function(dt)
-	dt = dt or 0.016
-	updateScale()
-	V6.updateSprint()
-	V6.updateMarkers()
-	if V6.updateDrive then V6.updateDrive(dt) end
-	-- Hero gun pose before spray FX reads the nozzle tip this frame.
-	if state._updateHeroGun then pcall(state._updateHeroGun, dt) end
-
-	-- Crosshair follows the mouse on PC, centers for touch spray.
-	local cam = camera()
-	if cam then
-		local vp = cam.ViewportSize
-		local cx, cy = vp.X / 2, vp.Y / 2
-		if not touchHeld then
-			local m = mousePos()
-			cx, cy = m.X, m.Y
-		end
-		-- Root is UIScaled; convert screen px to root units.
-		local s = uiScale.Scale
-		crosshair.Position = UDim2.fromOffset(cx / s, cy / s)
-	end
-	local targetRing = spraying and 44 or 28
-	if cam and not settings.reducedMotion then
-		local wantFov = spraying and 73 or 70
-		if math.abs((cam.FieldOfView or 70) - wantFov) > 0.05 then
-			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
-		end
-	end
-	ringSize = lerp(ringSize, targetRing, clamp(dt * 12, 0, 1))
-	crosshair.Size = UDim2.fromOffset(ringSize, ringSize)
-	local tankEmpty = (state.tank or 0) <= 0 and (state.tankMax or 0) > 0
-	-- hose reach (mirrors server: root->hit > hoseRange+4 rejects).
-	-- Idle aim sampled at 10Hz; spraying reuses its hit below.
-	state._hoseAcc = (state._hoseAcc or 0) + dt
-	if not spraying and state._hoseAcc >= 0.1 then
-		state._hoseAcc = 0
-		if atSite() and state.job and crosshair.Visible then
-			local idleHit = aimPoint(touchHeld)
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			state._aimDist = (idleHit and hrp)
-				and (hrp.Position - idleHit).Magnitude or nil
-		else
-			state._aimDist = nil
-		end
-	end
-	local hoseRange = tonumber(state.hoseRange)
-	local outOfHose = atSite() and state.job ~= nil and hoseRange ~= nil
-		and state._aimDist ~= nil and state._aimDist > hoseRange + 4
-	if state._hoseTag then
-		local showTag = atSite() and state.job ~= nil and hoseRange ~= nil
-			and state._aimDist ~= nil and crosshair.Visible
-		state._hoseTag.Visible = showTag == true
-		if showTag then
-			-- keep the tag on-screen when aiming at the right edge
-			local designW = cam and (cam.ViewportSize.X / math.max(uiScale.Scale, 0.01)) or 1280
-			local cxDesign = crosshair.Position.X.Offset
-			state._hoseTag.AnchorPoint = Vector2.new(
-				cxDesign > designW - 120 and 1 or 0.5, 0)
-			state._hoseText.Text = outOfHose
-				and ("OUT OF HOSE " .. math.floor(state._aimDist + 0.5)
-					.. "m > " .. hoseRange .. "m")
-				or (math.floor(state._aimDist + 0.5) .. "m / "
-					.. hoseRange .. "m hose")
-			state._hoseText.TextColor3 = outOfHose and COL.amber or COL.text
-			state._hoseDrop.BackgroundColor3 = outOfHose and COL.amber or COL.cyan
-		end
-	end
-	-- WAVE2 edge feedback: gold ring while a clean streak is running,
-	-- red empty, water-blue spraying, cyan idle -- readable at a glance.
-	local streakOn = settings.R3.streakStart ~= nil
-	local ringColor = tankEmpty and COL.red or (outOfHose and COL.amber
-		or (streakOn and COL.gold or (spraying and COL.water or COL.cyan)))
-	ringStroke.Color = ringColor
-	dot.BackgroundColor3 = ringColor
-	-- tank tick-ring: lit ticks = tank fraction, colour by urgency
-	if state._tankTicks then
-		local frac = (state.tankMax or 0) > 0
-			and clamp((state.tank or 0) / state.tankMax, 0, 1) or 0
-		local lit = math.floor(frac * 12 + 0.5)
-		local tickColor = frac <= 0.2 and COL.red
-			or (frac < 0.4 and COL.amber or COL.cyan)
-		for i, tick in ipairs(state._tankTicks) do
-			tick.BackgroundColor3 = tickColor
-			tick.BackgroundTransparency = i <= lit and 0.1 or 0.85
-		end
-	end
-	crosshair.Visible = openPanel == nil and not state._workerEOpen
-		and not (state._coopUI and state._coopUI.open)
-		and not (state.truck and state.truck.driving)
-	if state._updateHoseRing then
-		state._updateHoseRing(os.clock(), dt,
-			openPanel ~= nil or state._workerEOpen == true
-				or (state._coopUI and state._coopUI.open) == true
-				or (state.truck and state.truck.driving) == true,
-			spraying)
-	end
-
-	if spraying then
-		sprayTime = sprayTime + dt
-		local hitPos = aimPoint(touchHeld)
-		if hitPos then
-			lastAim = hitPos
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp then state._aimDist = (hrp.Position - hitPos).Magnitude end
-			local tip = nozzleTip(player.Character)
-			if tip then
-				drawRig(localRig, tip, hitPos, state.nozzle, state.foamOn, tankEmpty or outOfHose)
-				-- gun pitches toward the mouse aim (recoil block reads
-				-- this; subtle, clamped, visual only)
-				local dir = hitPos - tip
-				if dir.Magnitude > 0.1 then
-					state._aimPitch = clamp(math.asin(clamp(dir.Unit.Y, -1, 1)), -0.6, 0.6)
-				end
-			end
-			sendAccumulator = sendAccumulator +
+	-- (the 688-wide hotbar leaves no room beside 
