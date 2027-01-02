@@ -1,4 +1,22 @@
-il
+ing), NEVER job.pos -- that is the entry sign
+			-- and pointing back at it while working was the bug (PW
+			-- parity). None left = no trail/distance/minimap dot.
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local best, bestD2 = nil, nil
+			for _, r in ipairs(state.job.remaining or {}) do
+				if type(r) == "table" and r.x and r.z then
+					local d2 = hrp and ((r.x - hrp.Position.X) ^ 2
+						+ (r.z - hrp.Position.Z) ^ 2) or 0
+					if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
+				end
+			end
+			if best then return Vector3.new(best.x, best.y or 4, best.z) end
+			return nil
+		end
+		-- Hub: no objective target -- jobs are picked in the
+		-- TAKE A JOB tab, nothing physical to point at.
+		return nil
 	end
 	local function objective()
 		if CFG.kind == "soap" then
@@ -49,6 +67,7 @@ il
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+	if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) end -- PW lesson
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end

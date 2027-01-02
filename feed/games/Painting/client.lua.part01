@@ -1,4 +1,21 @@
-= hint end
+driveLastKey = nil
+	end
+	if not (driving or riding) and driveWas then
+		driveKeys, driveTouch = {}, {}
+		driveExitRequested = false
+	end
+	driveWas = driving or riding
+	if not (driving or riding) then return end
+	local mph = math.floor((tonumber(veh.speed) or 0) * 0.68 + 0.5)
+	local txt = mph .. " mph"
+	if driveSpeed.Text ~= txt then driveSpeed.Text = txt end
+	if riding then
+		local hint = veh.driverName and ("Riding with " .. tostring(veh.driverName) .. " - EXIT to hop out")
+			or "Shotgun - waiting on a driver. EXIT to hop out"
+		if driveHint.Text ~= hint then driveHint.Text = hint end
+	elseif type(veh.delivery) == "table" and veh.delivery.label then
+		local hint = "DELIVER: " .. tostring(veh.delivery.label)
+		if driveHint.Text ~= hint then driveHint.Text = hint end
 	end
 	if driveExitRequested then
 		driveExitRequested = false
@@ -1877,22 +1894,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 		end
 		if state and state.job and state.location == "site" then
 			-- On site: nearest unfinished task (server-sampled
-			-- job.remaining), NEVER job.pos -- that is the entry sign
-			-- and pointing back at it while working was the bug (PW
-			-- parity). None left = no trail/distance/minimap dot.
-			local char = plr.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local best, bestD2 = nil, nil
-			for _, r in ipairs(state.job.remaining or {}) do
-				if type(r) == "table" and r.x and r.z then
-					local d2 = hrp and ((r.x - hrp.Position.X) ^ 2
-						+ (r.z - hrp.Position.Z) ^ 2) or 0
-					if not bestD2 or d2 < bestD2 then best, bestD2 = r, d2 end
-				end
-			end
-			if best then return Vector3.new(best.x, best.y or 4, best.z) end
-			return nil
-		end
-		-- Hub: no objective target -- jobs are picked in the
-		-- TAKE A JOB tab, nothing physical to point at.
-		return n
+			-- job.remain

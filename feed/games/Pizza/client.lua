@@ -1375,6 +1375,15 @@ local helpPanel, helpScroll = panel("HOW TO PLAY", 700, 620)
 local settingsPanel, settingsScroll = panel("SETTINGS", 560, 480)
 trophyPanel, trophyScroll = panel("Trophy Wall - achievements + collections", 640, 560)
 trophyPanel.Name = "TrophyPanel"
+-- PW lesson: one modal at a time + Escape closes (panels used to stack)
+local function closeModals()
+	shiftsPanel.Visible = false shopPanel.Visible = false helpPanel.Visible = false
+	settingsPanel.Visible = false trophyPanel.Visible = false crewPanel.Visible = false
+end
+settings._closeModals = closeModals
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Escape then closeModals() drawing = false end
+end)
 trophySig = ""
 function rebuildTrophies()
 	if not state or not state.achievements then return end
@@ -1420,7 +1429,8 @@ function rebuildTrophies()
 end
 trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui_open"); rebuildTrophies()
-	trophyPanel.Visible = not trophyPanel.Visible
+	local open = not trophyPanel.Visible
+	closeModals() trophyPanel.Visible = open
 end)
 local function cardRow(scroll, h)
 	local c = make("Frame", { Size = UDim2.new(1, -8, 0, h), BackgroundColor3 = Color3.fromRGB(255, 250, 238) }, scroll)
@@ -1590,11 +1600,12 @@ local function rebuildSettings()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui_open"); rebuildSettings()
-	settingsPanel.Visible = not settingsPanel.Visible
+	local open = not settingsPanel.Visible
+	closeModals() settingsPanel.Visible = open
 end)
-shiftsBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShifts(); shiftsPanel.Visible = true end)
-shopBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShop(); shopPanel.Visible = true end)
-helpBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildHelp(); helpPanel.Visible = true end)
+shiftsBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShifts(); local o = not shiftsPanel.Visible; closeModals(); shiftsPanel.Visible = o end)
+shopBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShop(); local o = not shopPanel.Visible; closeModals(); shopPanel.Visible = o end)
+helpBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildHelp(); local o = not helpPanel.Visible; closeModals(); helpPanel.Visible = o end)
 
 ---------------------------------------------------------------- REFRESH
 local STAGE_TEXT = {
@@ -1838,9 +1849,21 @@ local function refresh()
 			ui.pull.Visible = false; ui.fill.Size = UDim2.new(0, 0, 1, 0)
 		end
 	end
-	if shiftsPanel.Visible then rebuildShifts() end
-	if shopPanel.Visible then rebuildShop() end
-	if trophyPanel.Visible then rebuildTrophies() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	-- (every StateUpdate destroyed buttons under the cursor)
+	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
+		.. "|" .. tostring(state.shiftsDone) .. "|" .. (state.station and "st" or "hub")
+	if type(state.upgrades) == "table" then
+		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do psig ..= "|" .. id .. "=" .. tostring(state.upgrades[id]) end
+	end
+	if psig ~= settings._panelSig then
+		settings._panelSig = psig
+		if shiftsPanel.Visible then rebuildShifts() end
+		if shopPanel.Visible then rebuildShop() end
+	end
+	if trophyPanel.Visible then rebuildTrophies() end -- own sig inside
 end
 
 -- WAVE 3 mobile layout: compact (portrait/small) stacks the station
@@ -2218,6 +2241,7 @@ task.spawn(function()
 	end
 	if remotes.OpenPanel then
 		remotes.OpenPanel.OnClientEvent:Connect(function(which)
+			if settings._closeModals then settings._closeModals() end
 			if which == "shifts" then rebuildShifts(); shiftsPanel.Visible = true
 			elseif which == "shop" then rebuildShop(); shopPanel.Visible = true
 			elseif which == "trophies" then rebuildTrophies(); trophyPanel.Visible = true end
@@ -3168,8 +3192,11 @@ end)
 	pcall(function()
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRefBar)
 	end)
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Escape then wpanel.Visible = false; dlg.Visible = false end
+	end)
 	-- dialogue typewriter + minimap dots
-	local mapT, fitT = 0, 0
+	local mapT, fitT, wSig = 0, 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		fitT += dt or 0.016
 		if fitT > 0.6 then fitT = 0; fitRefBar() end
@@ -3182,6 +3209,20 @@ end)
 					if b >= 128 and b < 192 then cut += 1 else break end end
 				dlgText.Text = string.sub(line[2], 1, cut)
 			end
+		end
+		-- PW lesson: workers rows rebuild when coins/workers change
+		-- (was a fixed 0.45s delay after click; slow server = stale)
+		if wpanel.Visible and state then
+			local sig = tostring(state.coins)
+			if type(state.workers) == "table" then
+				local ids = {} for id in pairs(state.workers) do ids[#ids + 1] = id end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and w.role or "-") or w)
+				end
+			end
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then

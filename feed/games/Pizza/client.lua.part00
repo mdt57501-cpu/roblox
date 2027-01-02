@@ -1375,6 +1375,15 @@ local helpPanel, helpScroll = panel("HOW TO PLAY", 700, 620)
 local settingsPanel, settingsScroll = panel("SETTINGS", 560, 480)
 trophyPanel, trophyScroll = panel("Trophy Wall - achievements + collections", 640, 560)
 trophyPanel.Name = "TrophyPanel"
+-- PW lesson: one modal at a time + Escape closes (panels used to stack)
+local function closeModals()
+	shiftsPanel.Visible = false shopPanel.Visible = false helpPanel.Visible = false
+	settingsPanel.Visible = false trophyPanel.Visible = false crewPanel.Visible = false
+end
+settings._closeModals = closeModals
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Escape then closeModals() drawing = false end
+end)
 trophySig = ""
 function rebuildTrophies()
 	if not state or not state.achievements then return end
@@ -1420,7 +1429,8 @@ function rebuildTrophies()
 end
 trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui_open"); rebuildTrophies()
-	trophyPanel.Visible = not trophyPanel.Visible
+	local open = not trophyPanel.Visible
+	closeModals() trophyPanel.Visible = open
 end)
 local function cardRow(scroll, h)
 	local c = make("Frame", { Size = UDim2.new(1, -8, 0, h), BackgroundColor3 = Color3.fromRGB(255, 250, 238) }, scroll)
@@ -1590,11 +1600,12 @@ local function rebuildSettings()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui_open"); rebuildSettings()
-	settingsPanel.Visible = not settingsPanel.Visible
+	local open = not settingsPanel.Visible
+	closeModals() settingsPanel.Visible = open
 end)
-shiftsBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShifts(); shiftsPanel.Visible = true end)
-shopBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShop(); shopPanel.Visible = true end)
-helpBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildHelp(); helpPanel.Visible = true end)
+shiftsBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShifts(); local o = not shiftsPanel.Visible; closeModals(); shiftsPanel.Visible = o end)
+shopBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildShop(); local o = not shopPanel.Visible; closeModals(); shopPanel.Visible = o end)
+helpBtn.MouseButton1Click:Connect(function() playSound("ui_open"); rebuildHelp(); local o = not helpPanel.Visible; closeModals(); helpPanel.Visible = o end)
 
 ---------------------------------------------------------------- REFRESH
 local STAGE_TEXT = {
@@ -1810,22 +1821,4 @@ local function refresh()
 	doneBtn.Text = p and p.stage == "sauce" and "DONE SAUCING"
 		or p and p.stage == "cheese" and "DONE CHEESING"
 		or p and p.stage == "toppings" and "DONE TOPPING"
-		or p and p.stage == "ovenReady" and "SLIDE INTO OVEN" or "DONE"
-	undoBtn.Visible = p ~= nil and p.stage == "toppings"
-	trashBtn.Visible = p ~= nil
-	rebuildPalette(p)
-	rebuildPass(st)
-	-- oven slots
-	for slot = 1, 2 do
-		local ui = ovenSlotsUi[slot]
-		local locked = slot > (st.ovenSlots or 1)
-		local o = st.oven and st.oven[slot]
-		ui.card.Visible = true
-		if locked then
-			ui.name.Text = "Slot " .. slot .. ": LOCKED (Oven tier 2)"
-			ui.stage.Text = "Buy Oven tier 2 at the hub for a second slot."
-			ui.pull.Visible = false; ui.fill.Size = UDim2.new(0, 0, 1, 0)
-		elseif o then
-			ui.name.Text = string.format("Slot %d: #%d %s", slot, o.orderIndex, o.recipeName)
-			ui.pull.Visible = true
-			-- 
+		or p and p.stage == "ovenReady" and "SLIDE INTO OVEN

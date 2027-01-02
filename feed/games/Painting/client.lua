@@ -1110,7 +1110,9 @@ cbBtn.MouseButton1Click:Connect(function()
 	refreshSettingsUI() pushSettings()
 end)
 setBtn.MouseButton1Click:Connect(function()
-	settingsPanel.Visible = not settingsPanel.Visible
+	local open = not settingsPanel.Visible
+	if settings._closePanels then settings._closePanels() end -- declared below; one modal at a time
+	settingsPanel.Visible = open
 	refreshSettingsUI()
 	playSound("ui", "open")
 end)
@@ -1122,8 +1124,10 @@ local shopPanel, shopList = makePanel("TrueCoat Paint Supply -- gear", 560, 480)
 local colorPanel, colorList = makePanel("Colors -- select, then DIP at the tray to load", 520, 480)
 local function closePanels()
 	jobsPanel.Visible = false shopPanel.Visible = false colorPanel.Visible = false
+	settingsPanel.Visible = false -- PW lesson: one modal at a time (settings used to stack)
 	if settings.R8 and settings.R8.panel then settings.R8.panel.Visible = false end
 end
+settings._closePanels = closePanels -- for the settings button declared above
 local function clearList(list)
 	for _, c in ipairs(list:GetChildren()) do
 		if not c:IsA("UIListLayout") then c:Destroy() end
@@ -1851,9 +1855,14 @@ player.CharacterAdded:Connect(function() resetHolding() end)
 pcall(function() UserInputService.WindowFocusReleased:Connect(resetHolding) end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode == Enum.KeyCode.Escape then -- PW lesson: Escape closes any modal
+		closePanels() panelOpen = false resetHolding() return
+	end
 	if processed then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
+		-- PW lesson: core verb must not start behind a modal
+		if jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible or settingsPanel.Visible then return end
 		if input.UserInputType == Enum.UserInputType.Touch then
 			touchAimPos = Vector2.new(input.Position.X, input.Position.Y)
 		else touchAimPos = nil end
@@ -1880,6 +1889,9 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	updateMarker()
+	if jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible or settingsPanel.Visible then
+		if holding then resetHolding() end -- modal opened mid-drag: verb stops
+	end
 	setVerb(holding and state ~= nil and state.job ~= nil)
 	if not holding or not state or not state.job then return end
 	local hit, normal = aimHit()
@@ -3968,6 +3980,7 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+	if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) end -- PW lesson
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end

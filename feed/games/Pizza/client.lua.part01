@@ -1,4 +1,22 @@
-golden-zone marker matches the server window for your tier
+" or "DONE"
+	undoBtn.Visible = p ~= nil and p.stage == "toppings"
+	trashBtn.Visible = p ~= nil
+	rebuildPalette(p)
+	rebuildPass(st)
+	-- oven slots
+	for slot = 1, 2 do
+		local ui = ovenSlotsUi[slot]
+		local locked = slot > (st.ovenSlots or 1)
+		local o = st.oven and st.oven[slot]
+		ui.card.Visible = true
+		if locked then
+			ui.name.Text = "Slot " .. slot .. ": LOCKED (Oven tier 2)"
+			ui.stage.Text = "Buy Oven tier 2 at the hub for a second slot."
+			ui.pull.Visible = false; ui.fill.Size = UDim2.new(0, 0, 1, 0)
+		elseif o then
+			ui.name.Text = string.format("Slot %d: #%d %s", slot, o.orderIndex, o.recipeName)
+			ui.pull.Visible = true
+			-- golden-zone marker matches the server window for your tier
 			local lo, hi = o.goldenLo or 0.94, o.goldenHi or 1.10
 			ui.golden.Position = UDim2.new(lo / 1.5, 0, 0, 0)
 			ui.golden.Size = UDim2.new((hi - lo) / 1.5, 0, 1, 0)
@@ -8,9 +26,21 @@ golden-zone marker matches the server window for your tier
 			ui.pull.Visible = false; ui.fill.Size = UDim2.new(0, 0, 1, 0)
 		end
 	end
-	if shiftsPanel.Visible then rebuildShifts() end
-	if shopPanel.Visible then rebuildShop() end
-	if trophyPanel.Visible then rebuildTrophies() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	-- (every StateUpdate destroyed buttons under the cursor)
+	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
+		.. "|" .. tostring(state.shiftsDone) .. "|" .. (state.station and "st" or "hub")
+	if type(state.upgrades) == "table" then
+		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do psig ..= "|" .. id .. "=" .. tostring(state.upgrades[id]) end
+	end
+	if psig ~= settings._panelSig then
+		settings._panelSig = psig
+		if shiftsPanel.Visible then rebuildShifts() end
+		if shopPanel.Visible then rebuildShop() end
+	end
+	if trophyPanel.Visible then rebuildTrophies() end -- own sig inside
 end
 
 -- WAVE 3 mobile layout: compact (portrait/small) stacks the station
@@ -388,6 +418,7 @@ task.spawn(function()
 	end
 	if remotes.OpenPanel then
 		remotes.OpenPanel.OnClientEvent:Connect(function(which)
+			if settings._closeModals then settings._closeModals() end
 			if which == "shifts" then rebuildShifts(); shiftsPanel.Visible = true
 			elseif which == "shop" then rebuildShop(); shopPanel.Visible = true
 			elseif which == "trophies" then rebuildTrophies(); trophyPanel.Visible = true end
@@ -1338,8 +1369,11 @@ end)
 	pcall(function()
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitRefBar)
 	end)
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.Escape then wpanel.Visible = false; dlg.Visible = false end
+	end)
 	-- dialogue typewriter + minimap dots
-	local mapT, fitT = 0, 0
+	local mapT, fitT, wSig = 0, 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		fitT += dt or 0.016
 		if fitT > 0.6 then fitT = 0; fitRefBar() end
@@ -1352,6 +1386,20 @@ end)
 					if b >= 128 and b < 192 then cut += 1 else break end end
 				dlgText.Text = string.sub(line[2], 1, cut)
 			end
+		end
+		-- PW lesson: workers rows rebuild when coins/workers change
+		-- (was a fixed 0.45s delay after click; slow server = stale)
+		if wpanel.Visible and state then
+			local sig = tostring(state.coins)
+			if type(state.workers) == "table" then
+				local ids = {} for id in pairs(state.workers) do ids[#ids + 1] = id end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and w.role or "-") or w)
+				end
+			end
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then

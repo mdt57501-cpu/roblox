@@ -5340,7 +5340,7 @@ local function workerAction(player, action, id, role)
 		end
 		pd.data.coins -= def.cost
 		pd.data.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s while on a shift.", def.name, workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		pd.data.workers[def.id] = nil
@@ -5351,18 +5351,18 @@ local function workerAction(player, action, id, role)
 		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick Prep, Oven or Counter."); return end
 		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+		toast(player, string.format("%s assigned to %s (net +%d/min on a shift).", def.name, role, workerNet(def, role)))
 	else return end
 	saveData(player); sendState(player)
 end
-task.spawn(function() -- worker passive net, 1/min, online only
+task.spawn(function() -- worker net, 1/min, ONLY while on a shift (PW lesson: no hub AFK farm)
 	while true do
 		task.wait(60)
 		for player, pd in pairs(playerData) do
 			local total = 0
 			for _, def in ipairs(WORKERS) do
 				local w = pd.data.workers and pd.data.workers[def.id]
-				if w and w.hired then total += workerNet(def, w.role) end
+				if w and w.hired and pd.station then total += workerNet(def, w.role) end -- hub = idle
 			end
 			if total > 0 then
 				pd.data.coins += total

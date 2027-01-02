@@ -6258,7 +6258,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage).", def.name, CONFIG.workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage) while you are on a job.", def.name, CONFIG.workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
@@ -6269,21 +6269,21 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick a crew role from the card."); return end
 		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, CONFIG.workerNet(def, role)))
+		toast(player, string.format("%s assigned to %s (net +%d/min on a job).", def.name, role, CONFIG.workerNet(def, role)))
 	else return end
 	saveData(player); sendState(player)
 end
 R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
 	CONFIG.workerAction(player, tostring(action), tostring(id), tostring(role))
 end)
-task.spawn(function() -- worker passive net, 1/min, online only
+task.spawn(function() -- worker net, 1/min, ONLY while on a job site (PW lesson: no hub AFK farm)
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
 			local total = 0
 			for _, def in ipairs(CONFIG.WORKERS) do
 				local w = d.workers and d.workers[def.id]
-				if w and w.hired then total += CONFIG.workerNet(def, w.role) end
+				if w and w.hired and d.instance then total += CONFIG.workerNet(def, w.role) end -- hub = idle, no AFK farm
 			end
 			if total > 0 then
 				d.coins += total
