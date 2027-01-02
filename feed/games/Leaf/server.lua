@@ -8945,7 +8945,7 @@ local function finishJob(player, auto)
 		tipNote ..= " Bonus earned: +15% pay!"
 	end
 	if firstBonus > 0 then
-		tipNote ..= " First-job bonus +150 - enough for a tank upgrade at the SHOP!"
+		tipNote ..= " First-job bonus +150 toward your next SHOP upgrade!"
 	end
 	if (job.bagBonus or 0) > 0 then
 		tipNote ..= string.format(" Bag streaks +%d.", job.bagBonus)
@@ -8957,7 +8957,7 @@ local function finishJob(player, auto)
 	if auto then
 		toast(player, string.format("100%% cleared and bagged! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 	else
-		toast(player, string.format("%s finished at %.0f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
+		toast(player, string.format("%s finished at %.1f%%: +%d coins%s Back at the hub.", job.name, pct, pay, tipNote))
 	end
 	for _, member in ipairs(members) do
 		if member ~= player and playerData[member] then
@@ -8971,7 +8971,7 @@ local function finishJob(player, auto)
 			if md.savedJob and md.savedJob.jobId == job.id then md.savedJob = nil end
 			R.LeafClear:FireClient(member)
 			teleportPlayer(member, HUB_SPAWN, Vector3.new(0, 3.2, 20)) -- look north across plaza to shop
-			toast(member, string.format("Co-op job done at %.0f%%. Your equal share: %d coins.", pct, share))
+			toast(member, string.format("Co-op job done at %.1f%%. Your equal share: %d coins.", pct, share))
 			saveData(member, false)
 		end
 	end

@@ -1606,7 +1606,7 @@ local function refreshJobCardExtras(job)
 			setBar(row.fill, zpct / 100)
 			row.fill.BackgroundColor3 = zpct >= 95 and COL.green
 				or (zpct >= 50 and COL.cyan or COL.amber)
-			row.pct.Text = zpct >= 95 and "✓ DONE" or (math.floor(zpct + 0.5) .. "%")
+			row.pct.Text = zpct >= 95 and "✓ DONE" or string.format("%.1f%%", zpct)
 			row.pct.TextColor3 = zpct >= 95 and COL.green or COL.muted
 			-- Brief flash the moment a zone crosses 95% (server Toast
 			-- may also fire; this is the in-card confirmation).
@@ -1849,7 +1849,14 @@ function refreshHUD()
 		objective.Text = "START: SHOP Tank (300 starter coins), then TAKE A JOB - QUICK job (~5 min)"
 	elseif not job and (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objective.Text = "START: open TAKE A JOB, take a QUICK job (~5 min) -- first finish pays a +150 bonus"
-	elseif not job and (state.coins or 0) >= 300 then
+	elseif not job and (function() -- honest afford check: cheapest next price, not a fixed 300
+			local best = nil
+			for _, price in pairs(state.prices or {}) do
+				local n = tonumber(price)
+				if n and (not best or n < best) then best = n end
+			end
+			return best ~= nil and (state.coins or 0) >= best
+		end)() then
 		objective.Text = "At the hub -- you can afford gear at the SHOP, then TAKE A JOB for the next site"
 	elseif not job then
 		objective.Text = "At the hub -- TAKE A JOB for a site, SHOP for gear, truck is a parked display"
@@ -1861,7 +1868,7 @@ function refreshHUD()
 		objective.Text = "100% cleared! Bag any pile, then FINISH JOB"
 	elseif (tonumber(job.pct) or 0) >= 85 and worstZone then
 		objective.Text = "Last spots glow -- weakest: "
-			.. worstZone .. " " .. math.floor(worstPct + 0.5) .. "%"
+			.. worstZone .. " " .. string.format("%.1f%%", worstPct)
 	elseif (tonumber(job.pct) or 0) >= finishPctOf(job) then
 		objective.Text = "Cleared enough to finish -- bag piles first, or keep herding"
 	elseif (tonumber(job.piled) or 0) > 60 then
@@ -4848,7 +4855,7 @@ end)()
 		npcShort = "Lena",
 		npcSeed = 31,
 		roles = {"Blower", "Raker", "Bagger", "Mulcher"},
-		objStart = "Take a job to start",
+		objStart = "Tap TAKE A JOB to start",
 		objSub = "QUICK yards first — TAKE A JOB (top-right)",
 		objWork = "Clear",
 		careerName = "Leaf career",
@@ -5394,7 +5401,7 @@ end)()
 			return
 		end
 		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"; objFeedbackUntil = os.clock() + 3
+		objSub.Text = "Tracking: " .. row.name .. " — tap TAKE A JOB to start it (arrows guide you on site)"; objFeedbackUntil = os.clock() + 3
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -5633,7 +5640,7 @@ end)()
 				"Starter coins — then TAKE A JOB, QUICK yard", 0.08
 		end
 		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+			trackedName and ("Tracking: " .. trackedName .. " — TAKE A JOB to start") or CFG.objSub, 0.08
 	end
 
 	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing

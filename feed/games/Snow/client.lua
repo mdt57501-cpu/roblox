@@ -964,7 +964,14 @@ local function renderState()
 		objectiveLabel.Text = "START: SHOP Steel-Edge Shovel (60 starter coins), then TAKE A JOB - QUICK job"
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objectiveLabel.Text = "START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade"
-	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price
+	elseif (function() -- honest afford check: cheapest next price, not a fixed 60
+			local best = nil
+			for _, price in pairs(state.prices or {}) do
+				local n = tonumber(price)
+				if n and (not best or n < best) then best = n end
+			end
+			return best ~= nil and (state.coins or 0) >= best
+		end)() then
 		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one"
 	else
 		objectiveLabel.Text = "Open TAKE A JOB for a QUICK job - SHOP for gear - truck is a parked display"
@@ -986,7 +993,7 @@ local function renderState()
 		pctFill.Size = UDim2.new(math.clamp((state.job.pct or 0) / 100, 0, 1), 0, 1, 0)
 		local parts = {}
 		for _, z in ipairs(state.job.zones or {}) do
-			parts[#parts + 1] = string.format("%s %.0f%%", z.name, z.pct)
+			parts[#parts + 1] = string.format("%s %.1f%%", z.name, z.pct)
 		end
 		zonesLabel.Text = table.concat(parts, "   ")
 	end
@@ -3318,8 +3325,8 @@ end)()
 		npcShort = "Sven",
 		npcSeed = 23,
 		roles = {"Shoveler", "Salter", "Blower", "Plow Hand"},
-		objStart = "Take a job to start",
-		objSub = "QUICK driveways first — follow the green arrows",
+		objStart = "Tap TAKE A JOB to start",
+		objSub = "QUICK driveways first — TAKE A JOB, arrows guide you on site",
 		objWork = "Clear",
 		careerName = "Snow career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",
@@ -3856,7 +3863,7 @@ end)()
 			return
 		end
 		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		objSub.Text = "Tracking: " .. row.name .. " — tap TAKE A JOB to start it (arrows guide you on site)"
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -4096,7 +4103,7 @@ end)()
 				"Starter coins — then TAKE A JOB, QUICK driveway", 0.08
 		end
 		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
+			trackedName and ("Tracking: " .. trackedName .. " — TAKE A JOB to start") or CFG.objSub, 0.08
 	end
 
 	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing

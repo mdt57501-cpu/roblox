@@ -6310,7 +6310,7 @@ local function finishJob(player)
 	teleportPlayer(player, HUB_SPAWN, HUB_SPAWN + Vector3.new(0, 0, -10))
 	applyWalkSpeed(player)
 	giveTool(player)
-	toast(player, string.format("Job done: %.0f%% clear. Paid %d coins%s%s%s%s%s.",
+	toast(player, string.format("Job done: %.1f%% clear. Paid %d coins%s%s%s%s%s.",
 		pct, ownerShare,
 		tip > 0 and (" (tip " .. tip .. ")") or "",
 		neatBonus > 0 and (" (neat piles +" .. neatBonus .. ")") or "",
@@ -6332,7 +6332,7 @@ local function finishJob(player)
 			teleportPlayer(member, HUB_SPAWN, HUB_SPAWN + Vector3.new(0, 0, -10))
 			applyWalkSpeed(member)
 			giveTool(member)
-			toast(member, string.format("Co-op job done: %.0f%% clear. Your equal share: %d coins.", pct, share))
+			toast(member, string.format("Co-op job done: %.1f%% clear. Your equal share: %d coins.", pct, share))
 			saveData(member, false)
 			sendState(member)
 		end
@@ -6664,7 +6664,7 @@ end
 				toast(player, "Crew full (" .. CONFIG.WorkerCap .. ") - fire someone first.") return
 			end
 			d.crew[#d.crew + 1] = { id = id, role = def.role }
-			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear snow, paid at finish.",
+			toast(player, string.format("Hired %s (%s). Wage $%d per QUICK job, $%d per BIG - only if they clear snow, paid at finish (crew total capped at 35%% of your pay).",
 				def.name, def.role, def.wage, def.wage * 6))
 		elseif action == "fire" then
 			if not at then return end

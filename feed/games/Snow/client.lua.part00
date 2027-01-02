@@ -964,7 +964,14 @@ local function renderState()
 		objectiveLabel.Text = "START: SHOP Steel-Edge Shovel (60 starter coins), then TAKE A JOB - QUICK job"
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objectiveLabel.Text = "START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade"
-	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price
+	elseif (function() -- honest afford check: cheapest next price, not a fixed 60
+			local best = nil
+			for _, price in pairs(state.prices or {}) do
+				local n = tonumber(price)
+				if n and (not best or n < best) then best = n end
+			end
+			return best ~= nil and (state.coins or 0) >= best
+		end)() then
 		objectiveLabel.Text = "You can afford gear - SHOP at the Winter Outfitter, then TAKE A JOB for the next one"
 	else
 		objectiveLabel.Text = "Open TAKE A JOB for a QUICK job - SHOP for gear - truck is a parked display"
@@ -986,7 +993,7 @@ local function renderState()
 		pctFill.Size = UDim2.new(math.clamp((state.job.pct or 0) / 100, 0, 1), 0, 1, 0)
 		local parts = {}
 		for _, z in ipairs(state.job.zones or {}) do
-			parts[#parts + 1] = string.format("%s %.0f%%", z.name, z.pct)
+			parts[#parts + 1] = string.format("%s %.1f%%", z.name, z.pct)
 		end
 		zonesLabel.Text = table.concat(parts, "   ")
 	end
@@ -2138,11 +2145,4 @@ do
 		end)
 	end
 	local leaveCrewBtn = mkBtn("LEAVE CREW", UDim2.new(0, 170, 0, 48),
-		UDim2.new(1, -372, 0, 104), Color3.fromRGB(120, 72, 52))
-	leaveCrewBtn.Visible = false
-	if leaveCrewBtn.MouseButton1Click then
-		leaveCrewBtn.MouseButton1Click:Connect(function()
-			r5fire("LeaveJob") -- server detach/promote rules apply
-		end)
-	end
-	local crewLabel 
+		UDim2.new(1, -372, 0, 104), C

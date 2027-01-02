@@ -1,4 +1,11 @@
-= Instance.new("TextLabel")
+olor3.fromRGB(120, 72, 52))
+	leaveCrewBtn.Visible = false
+	if leaveCrewBtn.MouseButton1Click then
+		leaveCrewBtn.MouseButton1Click:Connect(function()
+			r5fire("LeaveJob") -- server detach/promote rules apply
+		end)
+	end
+	local crewLabel = Instance.new("TextLabel")
 	crewLabel.Name = "R7_CrewHUD"
 	crewLabel.Size = UDim2.new(0, 352, 0, 42)
 	crewLabel.Position = UDim2.new(1, -372, 0, 56)
@@ -1171,8 +1178,8 @@ end)()
 		npcShort = "Sven",
 		npcSeed = 23,
 		roles = {"Shoveler", "Salter", "Blower", "Plow Hand"},
-		objStart = "Take a job to start",
-		objSub = "QUICK driveways first — follow the green arrows",
+		objStart = "Tap TAKE A JOB to start",
+		objSub = "QUICK driveways first — TAKE A JOB, arrows guide you on site",
 		objWork = "Clear",
 		careerName = "Snow career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",
@@ -1709,7 +1716,7 @@ end)()
 			return
 		end
 		trackedName = row.name
-		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
+		objSub.Text = "Tracking: " .. row.name .. " — tap TAKE A JOB to start it (arrows guide you on site)"
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -1948,11 +1955,4 @@ end)()
 			return 1, 3, "SHOP: Steel-Edge Shovel (60)",
 				"Starter coins — then TAKE A JOB, QUICK driveway", 0.08
 		end
-		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
-	end
-
-	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing
-	-- toward the tracked target (client-only, non-collide/query/touch)
-	local arrows = {}
-	local arrowFolder = mk("Folder", 
+		return
