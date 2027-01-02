@@ -788,7 +788,7 @@ local function jobZones(job, fromPos)
 				local d2 = dx * dx + dy * dy + dz * dz
 				local cur = nearest[cell.zone]
 				if not cur or d2 < cur.d2 then
-					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
+					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
 				end
 			end
 		end
@@ -806,8 +806,13 @@ local function jobZones(job, fromPos)
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
 				-- always send the nearest remaining dirt, even in a
 				-- >=95% zone: hunting the last % for tip/100% still
-				-- needs a trail target (client gate is separate)
-				pos = near and { x = near.x, z = near.z } or nil,
+				-- needs a trail target (client gate is separate).
+				-- y rides along (round 9): the server pick above is
+				-- already 3D, but dropping y forced the client's
+				-- cross-zone pick back to XZ-only, so roof dirt
+				-- overhead could outrank reachable ground dirt in
+				-- another zone. Additive field; old clients ignore it.
+				pos = near and { x = near.x, y = near.y, z = near.z } or nil,
 			})
 		end
 	end
@@ -1329,7 +1334,7 @@ local function defaultData()
 		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
-			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
+			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
 		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
 		workers = {}, -- DEEP5 real crew (persisted)
@@ -1542,14 +1547,49 @@ end
 -- PW proof round 6 (checklist gap 10): daily/weekly contracts used
 -- to flip at UTC midnight = 6-7pm Central, mid-evening play: the
 -- "daily" goal changed under the player and a finished contract
--- re-armed the same evening. Boundary is now midnight Central
--- (fixed UTC-6; DST ignored -- one boundary, said in the payload).
+-- re-armed the same evening. Boundary is midnight Central.
+-- Round 9: round 6 used a fixed UTC-6, so all summer (CDT, UTC-5)
+-- the boundary actually flipped at 1:00 AM Central, not midnight
+-- -- a contract finished 12:30 AM CDT counted as yesterday's and
+-- re-armed an hour later. Offset is now DST-aware (US rule: DST
+-- 2nd Sunday of March 2 AM CST = 08:00 UTC to 1st Sunday of
+-- November 2 AM CDT = 07:00 UTC), pure civil-date math so it does
+-- not depend on the server's local timezone. Index values match
+-- the fixed-offset ones except 12-1 AM CDT, so no save migration:
+-- the only one-time effect is a contract finished in that hour
+-- under the old code re-arming once after this update.
 -- Legacy saves stored the UTC index, which is at most +1 ahead of
 -- the Central index (only 6pm-midnight Central), so index+1 still
 -- counts as current: an update can never wipe weekly progress or
 -- re-arm a contract finished earlier that Central day.
-function CONFIG.dayIndex() return math.floor((os.time() - 21600) / 86400) end
-function CONFIG.weekIndex() return math.floor((os.time() - 21600) / 604800) end
+function CONFIG.centralOffset(at) -- seconds west of UTC at epoch `at`
+	local t = at or os.time()
+	local year = tonumber(os.date("!%Y", t)) or 2027
+	local function daysFromCivil(y, m, d) -- Howard Hinnant's algorithm
+		if m <= 2 then y -= 1 end
+		local era = math.floor((y >= 0 and y or y - 399) / 400)
+		local yoe = y - era * 400
+		local mp = (m + 9) % 12
+		local doy = math.floor((153 * mp + 2) / 5) + d - 1
+		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+		return era * 146097 + doe - 719468
+	end
+	local function nthSunday(y, m, n) -- day-of-month; epoch day 0 = Thu
+		local wday = (daysFromCivil(y, m, 1) + 4) % 7 -- 0 = Sunday
+		return 1 + (7 - wday) % 7 + (n - 1) * 7
+	end
+	local dstStart = daysFromCivil(year, 3, nthSunday(year, 3, 2)) * 86400 + 8 * 3600
+	local dstEnd = daysFromCivil(year, 11, nthSunday(year, 11, 1)) * 86400 + 7 * 3600
+	return (t >= dstStart and t < dstEnd) and 18000 or 21600
+end
+function CONFIG.dayIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 86400)
+end
+function CONFIG.weekIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 604800)
+end
 function CONFIG.weeklyFor(d)
 	local week = CONFIG.weekIndex()
 	local current = d.weekIdx == week or d.weekIdx == week + 1
@@ -1663,47 +1703,4 @@ function CONFIG.nextGoalNote(d)
 		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
 		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
 		foam = "Foam Cannon", fund = "Crew Fund" }
-	local bestId, bestPrice = nil, nil
-	for id, price in pairs(nextPrices(d)) do
-		if labels[id] and (not bestPrice or price < bestPrice) then
-			bestId, bestPrice = id, price
-		end
-	end
-	if not bestId then return "" end
-	if d.coins >= bestPrice then
-		return string.format(" Next goal READY: %s (%d) in SHOP at the hub.",
-			labels[bestId], bestPrice)
-	end
-	return string.format(" Next goal: %s (%d coins, %d to go).",
-		labels[bestId], bestPrice, bestPrice - d.coins)
-end
-
--- Daily crew contract (round 2 engaging): one rotating goal per UTC
--- day, claimed automatically on finish. Types cycle quick / 95%+ /
--- bonus-request so the goal teaches a different system each day.
-local function contractFor(d)
-	local day = CONFIG.dayIndex() -- midnight Central, not UTC (see weeklyFor)
-	local kind = day % 3
-	local defs = {
-		[0] = { text = "Crew contract: finish any QUICK job", reward = 150 },
-		[1] = { text = string.format("Crew contract: finish a job at %d%%+ clean (spotless)", CONFIG.ContractSpotlessPct), reward = 200 },
-		[2] = { text = "Crew contract: earn a customer BONUS", reward = 200 },
-	}
-	local c = defs[kind]
-	return { text = c.text, reward = c.reward, kind = kind,
-		-- +1 = legacy UTC index from before the Central boundary
-		done = (d.contractDay == day or d.contractDay == day + 1)
-			and d.contractDone == true }
-end
-
--- Round 3 career ranks: mid/late-game goal ladder beyond the next
--- upgrade. Rank from finished jobs; next rank is the stated goal.
-local RANKS = {
-	{ jobs = 0, name = "Rookie" }, { jobs = 3, name = "Washer" },
-	{ jobs = 8, name = "Pro Washer" }, { jobs = 15, name = "Crew Lead" },
-	{ jobs = 25, name = "Pressure Pro" }, { jobs = 40, name = "Crew Chief" },
-	-- round 5 late-game ladder past Crew Chief (was the cap at
-	-- ~2-6h; Crew Fund sink + these ranks are the long goals)
-	{ jobs = 75, name = "Master Washer" }, { jobs = 120, name = "Pressure Legend" },
-}
--- Rank thresholds come from CONFIG.RankPointsLadder (the
+	local bestId, bestPrice = nil,

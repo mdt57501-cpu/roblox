@@ -8916,7 +8916,7 @@ local function jobZones(job, fromPos)
 				local d2 = dx * dx + dy * dy + dz * dz
 				local cur = nearest[cell.zone]
 				if not cur or d2 < cur.d2 then
-					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
+					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
 				end
 			end
 		end
@@ -8934,8 +8934,13 @@ local function jobZones(job, fromPos)
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
 				-- always send the nearest remaining dirt, even in a
 				-- >=95% zone: hunting the last % for tip/100% still
-				-- needs a trail target (client gate is separate)
-				pos = near and { x = near.x, z = near.z } or nil,
+				-- needs a trail target (client gate is separate).
+				-- y rides along (round 9): the server pick above is
+				-- already 3D, but dropping y forced the client's
+				-- cross-zone pick back to XZ-only, so roof dirt
+				-- overhead could outrank reachable ground dirt in
+				-- another zone. Additive field; old clients ignore it.
+				pos = near and { x = near.x, y = near.y, z = near.z } or nil,
 			})
 		end
 	end
@@ -9457,7 +9462,7 @@ local function defaultData()
 		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
-			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E" }, -- round 8 a11y
+			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
 		totalEarned = 0, bestPct = 0, lastBuyAt = -99, rankPoints = 0, fundLevel = 0,
 		prestige = 0, weekIdx = 0, weekProg = 0, weekDone = false, weeklyEver = false,
 		workers = {}, -- DEEP5 real crew (persisted)
@@ -9670,14 +9675,49 @@ end
 -- PW proof round 6 (checklist gap 10): daily/weekly contracts used
 -- to flip at UTC midnight = 6-7pm Central, mid-evening play: the
 -- "daily" goal changed under the player and a finished contract
--- re-armed the same evening. Boundary is now midnight Central
--- (fixed UTC-6; DST ignored -- one boundary, said in the payload).
+-- re-armed the same evening. Boundary is midnight Central.
+-- Round 9: round 6 used a fixed UTC-6, so all summer (CDT, UTC-5)
+-- the boundary actually flipped at 1:00 AM Central, not midnight
+-- -- a contract finished 12:30 AM CDT counted as yesterday's and
+-- re-armed an hour later. Offset is now DST-aware (US rule: DST
+-- 2nd Sunday of March 2 AM CST = 08:00 UTC to 1st Sunday of
+-- November 2 AM CDT = 07:00 UTC), pure civil-date math so it does
+-- not depend on the server's local timezone. Index values match
+-- the fixed-offset ones except 12-1 AM CDT, so no save migration:
+-- the only one-time effect is a contract finished in that hour
+-- under the old code re-arming once after this update.
 -- Legacy saves stored the UTC index, which is at most +1 ahead of
 -- the Central index (only 6pm-midnight Central), so index+1 still
 -- counts as current: an update can never wipe weekly progress or
 -- re-arm a contract finished earlier that Central day.
-function CONFIG.dayIndex() return math.floor((os.time() - 21600) / 86400) end
-function CONFIG.weekIndex() return math.floor((os.time() - 21600) / 604800) end
+function CONFIG.centralOffset(at) -- seconds west of UTC at epoch `at`
+	local t = at or os.time()
+	local year = tonumber(os.date("!%Y", t)) or 2027
+	local function daysFromCivil(y, m, d) -- Howard Hinnant's algorithm
+		if m <= 2 then y -= 1 end
+		local era = math.floor((y >= 0 and y or y - 399) / 400)
+		local yoe = y - era * 400
+		local mp = (m + 9) % 12
+		local doy = math.floor((153 * mp + 2) / 5) + d - 1
+		local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+		return era * 146097 + doe - 719468
+	end
+	local function nthSunday(y, m, n) -- day-of-month; epoch day 0 = Thu
+		local wday = (daysFromCivil(y, m, 1) + 4) % 7 -- 0 = Sunday
+		return 1 + (7 - wday) % 7 + (n - 1) * 7
+	end
+	local dstStart = daysFromCivil(year, 3, nthSunday(year, 3, 2)) * 86400 + 8 * 3600
+	local dstEnd = daysFromCivil(year, 11, nthSunday(year, 11, 1)) * 86400 + 7 * 3600
+	return (t >= dstStart and t < dstEnd) and 18000 or 21600
+end
+function CONFIG.dayIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 86400)
+end
+function CONFIG.weekIndex(at)
+	local t = at or os.time()
+	return math.floor((t - CONFIG.centralOffset(t)) / 604800)
+end
 function CONFIG.weeklyFor(d)
 	local week = CONFIG.weekIndex()
 	local current = d.weekIdx == week or d.weekIdx == week + 1
@@ -9928,7 +9968,8 @@ CONFIG._sendStateFull = function(player)
 			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
 			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
 			reducedMotion = d.settings.reducedMotion == true,
-			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
+			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E",
+			hoseRing = d.settings.hoseRing ~= false },
 		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
 		coop = CONFIG.coopStateFor(player, d, d.job),
 		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
@@ -10190,6 +10231,7 @@ local function loadData(player)
 		d.settings.colorblind = saved.settings.colorblind == true
 		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
 			and saved.settings.promptKey or "E"
+		d.settings.hoseRing = saved.settings.hoseRing ~= false
 	end
 	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
@@ -10228,9 +10270,15 @@ local function loadData(player)
 	CONFIG.achCheck(player, d) -- seed achievement baseline (no toast)
 	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
 	-- top up to the cheapest upgrade so minute 1 always has a buy.
+	-- Round 9: hired crew counts as "bought" too -- without it, a
+	-- save that somehow held crew + <250 coins (old balance, admin
+	-- grant) would re-top-up on every rejoin.
+	local hasCrew = false
+	for _, w in pairs(d.workers or {}) do if w.hired then hasCrew = true end end
 	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
 		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
-		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0 then
+		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0
+		and not hasCrew then
 		d.coins = math.max(d.coins, HOSE_PRICE[1])
 	end
 	d.tank = tankMax(d)
@@ -10253,8 +10301,8 @@ local function saveData(player, releasing)
 	if not d.canSave or not store then return end
 	local key = "Player_" .. player.UserId
 	local payload = serialize(d, releasing)
-	pcall(function()
-		store:UpdateAsync(key, function(old)
+	local ok, result = pcall(function()
+		return store:UpdateAsync(key, function(old)
 			if type(old) == "table" and type(old.lock) == "table"
 				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
 				and os.time() - (old.lock.time or 0) < 180 then
@@ -10263,6 +10311,17 @@ local function saveData(player, releasing)
 			return payload
 		end)
 	end)
+	-- Round 9 save-safety: an aborted save (transform returned nil
+	-- = another live session now holds the lock, e.g. this server
+	-- missed an autosave cycle and the 180s lock lapsed) used to
+	-- fail silently and RETRY every autosave -- and once the other
+	-- session's lock aged past 180s, this stale session would
+	-- overwrite its newer progress. Stop saving here for good and
+	-- say so; the other session's save is the surviving one.
+	if ok and result == nil and game.JobId ~= "" then
+		d.canSave = false
+		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+	end
 end
 
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
@@ -11645,6 +11704,9 @@ R.SetSettings.OnServerEvent:Connect(function(player, incoming)
 		and d.settings.promptKey ~= incoming.promptKey then
 		d.settings.promptKey = incoming.promptKey changed = true
 	end
+	if type(incoming.hoseRing) == "boolean" and d.settings.hoseRing ~= incoming.hoseRing then
+		d.settings.hoseRing = incoming.hoseRing changed = true
+	end
 	if changed then
 		saveData(player, false)
 		sendState(player)
@@ -12032,7 +12094,25 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 game:BindToClose(function()
-	for _, player in ipairs(Players:GetPlayers()) do saveData(player, true) end
+	-- Round 9: save everyone in PARALLEL. Sequential saves each
+	-- yield on UpdateAsync, so a full server could burn the whole
+	-- BindToClose window (~30s) on the first players and the tail
+	-- of the roster never saved at shutdown. Spawn all, then wait
+	-- for completion (capped well inside the window).
+	local roster = Players:GetPlayers()
+	if #roster == 0 then return end
+	local done = 0
+	for _, player in ipairs(roster) do
+		task.spawn(function()
+			saveData(player, true)
+			done += 1
+		end)
+	end
+	local waited = 0
+	while done < #roster and waited < 25 do
+		task.wait(0.1)
+		waited += 0.1
+	end
 end)
 
 
@@ -14677,6 +14757,113 @@ function CONFIG.buildHotBoxBoiler() -- on CONFIG: 200-local cap
 	end
 end
 CONFIG.buildHotBoxBoiler()
+
+-- PW round 9 modeled detail: generator skid on the open east lawn
+-- (94,0) -- the power plant for the pump skids, between the two
+-- sidewalks (z=+-18). Corridor-clear by dump math: pad x[86,102]
+-- z[-6,6]; nearest ground props are the sidewalk slabs (edges
+-- z=+-14.75, ~9 clear) and the (105,17) streetlight (~12 clear);
+-- spawn->shop path x=0 and every shop/truck lane are far west.
+-- Deliberately lean (~42 parts; hub count is creeping, perf watch)
+-- -- silhouette + colour blocks over micro-detail. No sign/board;
+-- collide on pad/canopy/fuel tank only, decor query=false.
+-- Hero hook: Hero_GeneratorSkid replaces the part-built skid.
+function CONFIG.buildGeneratorSkid() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "GeneratorSkid")
+	local cx, cz = 94, 0
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	local yellow = Color3.fromRGB(250, 190, 60)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "GenPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx - 7.6, 0.36, cz, 0.7, 0.1, 12, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "GenPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_GeneratorSkid")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(-90)) then return end
+	-- skid rails + feet
+	for _, sz in ipairs({ -2.4, 2.4 }) do
+		box(m, cx - 0.5, 0.7, cz + sz, 12, 0.7, 0.8, navy,
+			Enum.Material.Metal, 0, { name = "GenSkidRail", collide = true, shadow = true, tex = "metal" })
+	end
+	for _, sx in ipairs({ -5.6, 4.6 }) do
+		for _, sz in ipairs({ -2.4, 2.4 }) do
+			box(m, cx + sx, 0.42, cz + sz, 1.5, 0.35, 1.5, C.black,
+				Enum.Material.Rubber, 0, { name = "GenFoot", query = false })
+		end
+	end
+	-- sound canopy: teal shell, roof lip, louvered west intake
+	box(m, cx - 1.5, 4.3, cz, 8.6, 6.4, 6.2, teal,
+		Enum.Material.Metal, 0, { name = "GenCanopy", collide = true, shadow = true, tex = "metal" })
+	box(m, cx - 1.5, 7.75, cz, 9.4, 0.5, 7.0, navy,
+		Enum.Material.Metal, 0, { name = "GenRoofLip", query = false, shadow = true })
+	for i = 0, 4 do
+		box(m, cx - 5.95, 2.6 + i * 0.85, cz, 0.18, 0.5, 4.6, navy,
+			Enum.Material.Metal, 0, { name = "GenLouver", query = false })
+	end
+	-- side service doors (path-facing south): seams + handles + vents
+	for _, sx in ipairs({ -3.6, 0.6 }) do
+		box(m, cx + sx, 4.1, cz + 3.16, 3.6, 5.4, 0.14, Color3.fromRGB(0, 128, 138),
+			Enum.Material.Metal, 0, { name = "GenDoor", query = false })
+		P(m, Vector3.new(0.22, 1.1, 0.22), CFrame.new(cx + sx + 1.35, 4.1, cz + 3.45),
+			C.black, Enum.Material.Metal, { name = "GenDoorHandle", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 2 do
+		box(m, cx - 3.6, 6.3 - i * 0.55, cz + 3.28, 2.8, 0.3, 0.1, navy,
+			Enum.Material.Metal, 0, { name = "GenDoorVent", query = false })
+	end
+	-- control panel on the south-east corner: screen + lamps + stop
+	box(m, cx + 2.9, 5.2, cz + 3.2, 1.9, 2.6, 0.5, navy,
+		Enum.Material.Metal, 0, { name = "GenControlBox", query = false, shadow = true })
+	box(m, cx + 2.9, 5.85, cz + 3.5, 1.3, 0.9, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "GenScreen", query = false })
+	for i, col in ipairs({ Color3.fromRGB(60, 220, 90), yellow }) do
+		P(m, Vector3.new(0.4, 0.4, 0.4), CFrame.new(cx + 2.5 + (i - 1) * 0.8, 4.95, cz + 3.5),
+			col, Enum.Material.Neon, { name = "GenLamp", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(0.62, 0.35, 0.62), CFrame.new(cx + 2.9, 4.25, cz + 3.55) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 48, 40), Enum.Material.SmoothPlastic,
+		{ name = "GenStopButton", shape = Enum.PartType.Cylinder, query = false })
+	-- exhaust stack + muffler + rain cap on the roof
+	P(m, Vector3.new(1.7, 2.6, 1.7), CFrame.new(cx - 4.2, 9.0, cz - 1.2) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "GenMuffler", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.85, 3.2, 0.85), CFrame.new(cx - 2.6, 9.6, cz - 1.2),
+		C.black, Enum.Material.Metal, { name = "GenStack", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(1.7, 0.9, 1.7), CFrame.new(cx - 2.6, 11.5, cz - 1.2),
+		orange, Enum.Material.Metal, { name = "GenRainCap", mesh = "cone", query = false })
+	-- radiator fan grille on the east end: ring + hub + blades
+	P(m, Vector3.new(0.35, 4.6, 4.6), CFrame.new(cx + 2.95, 4.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "GenFanRing", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 1.1, 1.1), CFrame.new(cx + 3.05, 4.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "GenFanHub", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 3 do
+		local a = math.rad(45 + i * 90)
+		box(m, cx + 3.0, 4.3 + math.sin(a) * 1.35, cz + math.cos(a) * 1.35,
+			0.16, 1.9, 0.7, Color3.fromRGB(52, 58, 68),
+			Enum.Material.Metal, 0, { name = "GenFanBlade", query = false })
+	end
+	-- belly fuel tank east end + cap + gauge + feed line into canopy
+	P(m, Vector3.new(3.2, 4.2, 3.2), CFrame.new(cx + 5.6, 3.1, cz + 1.4),
+		yellow, Enum.Material.Metal, { name = "GenFuelTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	P(m, Vector3.new(3.35, 0.4, 3.35), CFrame.new(cx + 5.6, 4.5, cz + 1.4),
+		navy, Enum.Material.Metal, { name = "GenFuelBand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.9, 0.6, 0.9), CFrame.new(cx + 5.6, 5.45, cz + 1.4),
+		Color3.fromRGB(214, 48, 40), Enum.Material.SmoothPlastic,
+		{ name = "GenFuelCap", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.3, 0.3, 3.2), CFrame.new(cx + 4.1, 1.5, cz + 1.4) * CFrame.Angles(math.rad(90), 0, 0),
+		C.black, Enum.Material.Rubber, { name = "GenFuelLine", shape = Enum.PartType.Cylinder, query = false })
+	-- power cable leaving west across the pad toward the pump skids
+	for i = 0, 2 do
+		P(m, Vector3.new(0.34, 3.4, 0.34),
+			CFrame.new(cx - 6.4 - i * 0.2, 0.55, cz - 2.2 + i * 1.1) * CFrame.Angles(0, math.rad(90), math.rad(90)),
+			i == 1 and orange or C.black, Enum.Material.Rubber,
+			{ name = "GenCable", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- lifting eye on the roof
+	P(m, Vector3.new(0.3, 1.15, 1.15), CFrame.new(cx - 1.5, 8.55, cz + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "GenLiftEye", shape = Enum.PartType.Cylinder, query = false })
+end
+CONFIG.buildGeneratorSkid()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

@@ -1,4 +1,91 @@
-opUI
+putService, "InputEnded", function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			dragging = false
+			settings.R3.pushSettings()
+		end
+	end)
+	connect(muteBtn, "MouseButton1Click", function()
+		settings.muted = not settings.muted
+		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
+		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
+		settings.R3.applyVolume()
+		settings.R3.pushSettings()
+	end)
+	function settings.R3.refreshSettingsUI()
+		fill.Size = UDim2.fromScale(settings.volume, 1)
+		volDrop.Position = UDim2.new(settings.volume, -7, 0.5, -7)
+		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
+		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
+		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
+		for key, b in pairs(settingsButtons) do
+			b.Text = settings[key] and "ON" or "OFF"
+			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
+			settings._syncSwitch(b, settings[key])
+		end
+		if settings.R3.detailBtn then
+			settings.R3.detailBtn.Text = string.upper(settings.detail or "high")
+			settings._syncSwitch(settings.R3.detailBtn, (settings.detail or "high") == "high")
+		end
+	end
+end
+local settingsNote = label(settingsList,
+	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
+		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
+		.. "are buttons, Shift sprint. M = WORKERS/CAREER panel, T = talk to Wanda. Trucks are parked decoration; refill free beside one.\n\n"
+		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
+		.. "right) is the only job list; picking one sends you to your own site -- nobody "
+		.. "else's dirt, nobody waiting on you. Return to hub any time; "
+		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
+		.. "TAKE A JOB mixes QUICK JOBS (5-8 min) and BIG PROJECTS "
+		.. "(35-40 min); FINISH unlocks at 80% on QUICK / 70% on BIG, "
+		.. "100% = full pay. BONUS request at 40% QUICK / 45% BIG; get "
+		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
+		.. "dashed gold ring around you is your hose reach (toggle in "
+		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
+		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
+	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
+settingsNote.TextYAlignment = Enum.TextYAlignment.Top
+
+-- CREW-B: an open SHOP/TAKE A JOB panel went stale -- walk into
+-- the shop with SHOP open and BUY stayed grey "walk to shop" until
+-- the next 5s broadcast; job cooldowns froze too. Signature guards
+-- inside both rebuilds make this 1s check cheap.
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if shopPanel.Visible then rebuildShop() end
+		if jobsPanel.Visible then rebuildJobs() end
+	end
+end)
+connect(jobsBtn, "MouseButton1Click", function()
+	if not state.jobs or #state.jobs == 0 then settings._requestState() end
+	rebuildJobs() showPanel(jobsPanel)
+end)
+connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
+connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
+connect(state._prestigeBtn, "MouseButton1Click", function()
+	if openPanel or state._workerEOpen
+		or (state._coopUI and state._coopUI.open) then return end
+	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
+	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+		settings._prestigeArmAt = os.clock()
+		state._prestigeBtn.Text = "SURE?"
+		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
+		task.delay(3.1, function()
+			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+				state._prestigeBtn.Text = "PRESTIGE"
+			end
+		end)
+		return
+	end
+	settings._prestigeArmAt = -9
+	state._prestigeBtn.Text = "PRESTIGE"
+	if not fire("Prestige") then showToast("Prestige is still connecting...") end
+end)
+state._closeCoop = function()
+	local ui = state._coopUI
 	if ui and ui.open then ui.open = false ui.refresh() end
 end
 connect(state._coopBtn, "MouseButton1Click", function()
@@ -1177,7 +1264,7 @@ settings._nearestWashTarget = function()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then return nil end
-	local px, pz = root.Position.X, root.Position.Z
+	local px, py, pz = root.Position.X, root.Position.Y, root.Position.Z
 	local zones = type(job.zones) == "table" and job.zones or nil
 	local anyUnfinished = zones == nil
 	local best, bestD2 = nil, nil
@@ -1189,7 +1276,10 @@ settings._nearestWashTarget = function()
 				local zp = type(z.pos) == "table" and z.pos or z
 				local zx, zz = tonumber(zp.x), tonumber(zp.z)
 				if zx and zz then
-					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2
+					-- server round 9 sends pos.y: 3D pick so roof dirt
+					-- overhead no longer outranks reachable ground dirt
+					local zy = tonumber(zp.y)
+					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2 + (zy and (zy - py) ^ 2 or 0)
 					if (tonumber(z.pct) or 0) < 95 then
 						if not bestD2 or d2 < bestD2 then
 							best, bestD2 = { x = zx, z = zz, name = z.name }, d2
@@ -2384,104 +2474,4 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 		local s = entry.strength * recoil
 		local kick = math.rad(4.5) * s
 			+ math.sin(t * 47) * math.rad(0.7) * s
-		local sway = math.sin(t * 31) * math.rad(0.9) * s
-		pcall(function()
-			entry.motor.Transform = CFrame.Angles(
-				-kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
-		end)
-	end
-end)
-
-----------------------------------------------------------------------
--- Per-frame: aim, FX, throttled SprayAim, crosshair, HUD animation,
--- other players' streams, responsive scale.
-----------------------------------------------------------------------
-
-local ringSize = 28
-local lastViewport = Vector2.new(0, 0)
-
-local function updateScale()
-	local cam = camera()
-	if not cam then return end
-	local vp = cam.ViewportSize
-	if vp.X == lastViewport.X and vp.Y == lastViewport.Y then return end
-	lastViewport = vp
-	-- Design at 1280x720; shrink for phones, cap growth on big screens.
-	-- Landscape-safe: scale off the smaller constraint.
-	-- DEEP4 portrait: 0.30 scale made JOBS a 35x17px target and the
-	-- objective text ~5px on a 390px phone. Narrow screens scale to a
-	-- 700-unit design width instead (panels are <=660 wide, so they
-	-- still fit) and the centre stack drops below the top row.
-	local portrait = vp.X < 760 and vp.Y > vp.X
-	local s
-	if portrait then
-		s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: 0.42 floor clipped <294px portrait (design <700)
-	else
-		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- UI10: 0.30 floor clipped <384px-wide windows
-	end
-	state._portrait = portrait
-	state._designH = vp.Y / s
-	uiScale.Scale = s
-	-- Counter-scale the root (see 64 note): UIScale multiplies
-	-- scale-based positions too, so a 1x1 root at scale 1.15 pushes
-	-- every right/bottom anchor 15% off-screen (Bobby's missing JOBS).
-	-- Root at 1/s makes the scaled root exactly viewport-sized.
-	root.Size = UDim2.fromScale(1 / s, 1 / s)
-	-- Top row clears the Roblox topbar in SCREEN px at any scale:
-	-- 64 design units is 74px at ultrawide scale but only 20px on a
-	-- portrait phone (scale 0.30), so grow the offset as scale shrinks.
-	local topY = math.max(64, 62 / s)
-	state._topY = topY
-	topLeft.Position = UDim2.fromOffset(14, topY)
-	-- CREW-B portrait stack: coins panel is 134 tall, so stackY=96
-	-- laid the objective pill over its NEXT-goal row. 146 clears it;
-	-- env/location/coop centre pieces move to the portrait bottom
-	-- stack / below the minimap instead of piling onto the
-	-- objective card + minimap (geometry-audited 390x844/360x800).
-	local stackY = portrait and 146 or 0 -- objective below coins/JOBS row
-	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
-	-- Declutter: whole centre stack rides topY so small viewports
-	-- (topY grows as scale shrinks) never overlap objective/env/
-	-- location/coop pills into one unreadable pile.
-	if settings.R8 and settings.R8.pill then
-		-- landscape env pill sits left of centre: centred, it ran
-		-- under the CO-OP button at 1280 design width (now that the
-		-- env merge fix makes it actually appear)
-		settings.R8.pill.Position = portrait
-			and UDim2.new(0.5, -180, 1, -436) -- above tutorial card
-			or UDim2.new(0.5, -360, 0, topY + 68)
-	end
-	if settings.R8 and settings.R8.btn then
-		-- TROPHIES was at right-214/top132: the WorkerE objective
-		-- card (right-328..-20, top140) covered ~90% of it and ate
-		-- its clicks. It joins the CO-OP/PRESTIGE column landscape,
-		-- and sits under the minimap portrait.
-		settings.R8.btn.Position = portrait
-			and UDim2.fromOffset(80, topY + 398)
-			or UDim2.new(1, -596, 0, topY + 172)
-	end
-	if V6.locationBanner then
-		V6.locationBanner.Position = portrait
-			and UDim2.new(0.5, -220, 1, -510) -- above env pill/tutorial
-			-- landscape: below env/coop pills, clear of the
-			-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top
-			-- of prestige for its whole 2.6s at 1280 design)
-			or UDim2.new(0.5, -220, 0, topY + 220)
-	end
-	if state._coopUI and state._coopUI.pill then
-		if portrait then
-			-- UI11: pill at (350, topY+649) sat ON the job card
-			-- (x380..680 portrait) for the whole job, and the centred
-			-- popup covered its FINISH half. Pill now rides under the
-			-- card (right column, above SPRAY); popup scales to the
-			-- 360-wide left column so it never crosses the card.
-			state._coopUI.pill.Size = UDim2.fromOffset(300, 32)
-			state._coopUI.pillText.Size = UDim2.fromOffset(276, 32)
-			state._coopUI.pill.Position = UDim2.new(1, -320, 1, -280)
-			state._coopUI.popup.Position = UDim2.fromOffset(14, topY + 626)
-			if state._coopUI.popupScale then
-				state._coopUI.popupScale.Scale = 360 / 420
-			end
-			-- picker panel: left column under minimap (its close X
-			-- was under the objective card at right-362)
-			state._coopUI.panel.Position = UDim2.fro
+		local

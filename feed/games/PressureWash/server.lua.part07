@@ -1,4 +1,80 @@
-18)
+atched to ALL members
+		-- (sender included, identical entry = exact convergence).
+		-- Co-op OFF: legacy immediate stroke to the owner only.
+		if not CONFIG.coopRecordStroke(job, hitPos, foamMode and "foam" or d.nozzle,
+			nozzle.radius, PRESSURE_MULT[d.tiers.pressure]) then
+			R.DirtStroke:FireClient(player, hitPos, foamMode and "foam" or d.nozzle,
+				nozzle.radius, PRESSURE_MULT[d.tiers.pressure])
+		end
+		if killedAny then CONFIG.announceZoneCrossings(job, touchedZones, nil) end
+		if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
+			job.bonusAnnounced = true
+			for _, m in ipairs(CONFIG.coopMemberList(job)) do
+				toast(m, CONFIG.bonusTextFor(job))
+				sendState(m)
+			end
+		end
+		-- save/resume triggers: every 5% of progress, and zone completion.
+		-- Throttled; a pending flag flushes from the refill loop so a fast
+		-- surface-cleaner sweep cannot spam DataStore writes.
+		if killedAny then
+			local bucket = math.floor(jobPct(job) / 5)
+			if bucket > d.saveBucket or zoneCompleted then
+				d.saveBucket = math.max(d.saveBucket, bucket)
+				-- shared progress persists under the site OWNER, whoever sprayed
+				local ownerData = playerData[job.owner]
+				if ownerData and os.clock() - ownerData.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
+					saveData(job.owner, false)
+				elseif ownerData then
+					ownerData.progressSavePending = true
+				end
+			end
+		end
+		if job.dirtLeft <= 0 then
+			finishJob(player, true) -- auto-complete at 100%
+			return
+		end
+		d.sprayCount = (d.sprayCount or 0) + 1
+		if killedAny or d.sprayCount % 2 == 0 then
+			for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
+		end
+	else
+		if not d.job then
+			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
+		end
+		d.sprayCount = (d.sprayCount or 0) + 1
+		if d.sprayCount % 2 == 0 then sendState(player) end
+	end
+end)
+
+---------------------------------------------------------------- LOOPS: refill, foam expiry, autosave, heartbeat
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local d = playerData[player]
+			if d and d.progressSavePending
+				and os.clock() - d.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
+				saveData(player, false) -- flush throttled progress save
+			end
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if d and root and root.Position.Y < -10 then
+				-- fall rescue: back to site entry (job kept) or hub spawn
+				if d.job then
+					teleportPlayer(player, d.job.entryPos, d.job.lookPos)
+				else
+					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
+				end
+			end
+			local hum = player.Character
+				and player.Character:FindFirstChildOfClass("Humanoid")
+			if d and root and hum and hum.Health > 0 and d.tank < tankMax(d) then
+				for _, point in ipairs(refillPoints) do
+					if point.on and (point.owner == nil or point.owner == player
+						or (point.instance and CONFIG.coopIsMember(point.instance, player)))
+						and (root.Position - point.pos).Magnitude <= 13 then
+						d.tank = math.min(tankMax(d), d.tank + 18)
 						if d.tank >= tankMax(d) then
 							toastThrottled(player, "refill", "Tank full!", 5)
 						end
@@ -166,7 +242,25 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 game:BindToClose(function()
-	for _, player in ipairs(Players:GetPlayers()) do saveData(player, true) end
+	-- Round 9: save everyone in PARALLEL. Sequential saves each
+	-- yield on UpdateAsync, so a full server could burn the whole
+	-- BindToClose window (~30s) on the first players and the tail
+	-- of the roster never saved at shutdown. Spawn all, then wait
+	-- for completion (capped well inside the window).
+	local roster = Players:GetPlayers()
+	if #roster == 0 then return end
+	local done = 0
+	for _, player in ipairs(roster) do
+		task.spawn(function()
+			saveData(player, true)
+			done += 1
+		end)
+	end
+	local waited = 0
+	while done < #roster and waited < 25 do
+		task.wait(0.1)
+		waited += 0.1
+	end
 end)
 
 
@@ -1750,57 +1844,4 @@ do
 		orange, Enum.Material.Metal, { name = "ReelWand", shape = Enum.PartType.Cylinder, query = false })
 	P(m, Vector3.new(0.55, 0.9, 0.55), CFrame.new(cx + 4.55, 6.25, cz + 1.35),
 		Color3.fromRGB(34, 36, 42), Enum.Material.SmoothPlastic, { name = "ReelWandTip", shape = Enum.PartType.Cylinder, query = false })
-	box(m, cx + 3.85, 2.6, cz + 2.25, 0.7, 1.5, 0.5, navy, Enum.Material.SmoothPlastic, 0,
-		{ name = "ReelWandGrip", query = false })
-	-- pressure gauge on the left upright: bezel, face, needle, tick marks
-	P(m, Vector3.new(0.4, 2.0, 2.0), CFrame.new(cx - 3.2, 6.9, cz + 0.4) * CFrame.Angles(0, 0, math.rad(90)),
-		navy, Enum.Material.Metal, { name = "ReelGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.44, 1.65, 1.65), CFrame.new(cx - 3.2, 6.9, cz + 0.4) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic, { name = "ReelGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-	box(m, cx - 3.45, 7.15, cz + 0.4, 0.1, 0.85, 0.16, Color3.fromRGB(220, 60, 50),
-		Enum.Material.SmoothPlastic, 0, { name = "ReelGaugeNeedle", query = false })
-	for i = 0, 4 do
-		local a = math.rad(-60 + i * 30)
-		box(m, cx - 3.45, 6.9 + math.cos(a) * 0.68, cz + 0.4 + math.sin(a) * 0.68,
-			0.1, 0.22, 0.12, navy, Enum.Material.SmoothPlastic, 0, { name = "ReelGaugeTick", query = false })
-	end
-	-- detergent tank: translucent shell, liquid level, cap, label band
-	box(m, cx - 1.9, 2.5, cz + 1.55, 2.2, 2.3, 1.5, Color3.fromRGB(190, 230, 245),
-		Enum.Material.Glass, 0, { name = "ReelSoapTank", query = false, transp = 0.45 })
-	box(m, cx - 1.9, 2.05, cz + 1.55, 1.95, 1.35, 1.25, Color3.fromRGB(64, 190, 220),
-		Enum.Material.SmoothPlastic, 0, { name = "ReelSoapLiquid", query = false, transp = 0.2 })
-	P(m, Vector3.new(0.8, 0.55, 0.8), CFrame.new(cx - 1.9, 3.9, cz + 1.55),
-		orange, Enum.Material.SmoothPlastic, { name = "ReelSoapCap", shape = Enum.PartType.Cylinder, query = false })
-	box(m, cx - 1.9, 2.85, cz + 2.32, 1.7, 0.8, 0.08, Color3.fromRGB(248, 250, 252),
-		Enum.Material.SmoothPlastic, 0, { name = "ReelSoapLabel", query = false })
-	-- surface cleaner leaning on the cart front: disc, skirt, bristles, handle
-	P(m, Vector3.new(0.5, 4.4, 4.4), CFrame.new(cx - 4.6, 2.5, cz + 2.6) * CFrame.Angles(math.rad(72), 0, math.rad(90)),
-		teal, Enum.Material.Metal, { name = "SurfaceCleanerDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(0.65, 4.7, 4.7), CFrame.new(cx - 4.6, 2.35, cz + 2.75) * CFrame.Angles(math.rad(72), 0, math.rad(90)),
-		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "SurfaceCleanerSkirt", shape = Enum.PartType.Cylinder, query = false })
-	for i = 0, 7 do
-		local a = i / 8 * math.pi * 2
-		box(m, cx - 4.6 + math.cos(a) * 2.05, 2.5 + math.sin(a) * 1.95, cz + 2.95,
-			0.28, 0.7, 0.28, Color3.fromRGB(240, 200, 90), Enum.Material.Fabric, 0,
-			{ name = "SurfaceCleanerBristle", query = false })
-	end
-	P(m, Vector3.new(0.32, 5.2, 0.32), CFrame.new(cx - 3.4, 4.6, cz + 2.2) * CFrame.Angles(math.rad(38), 0, math.rad(-32)),
-		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "SurfaceCleanerHandle", shape = Enum.PartType.Cylinder, query = false })
-end
-
--- CREW-A modeled improvement: detergent IBC tote + foam-cannon skid
--- west of the shop (-27,-24), mirroring the refill tank east of it.
--- The shop approach read empty on the west side; this is one readable
--- work prop (caged tote with liquid level, valve, hose run, cannon on
--- a tripod), no sign/board, clear of the x=0 shop path and the shop
--- wall (x=-20). Collide on pad/tote only; decor query=false.
--- Hero hook: a textured Hero_FoamCannon in ServerStorage/MuseModels
--- replaces the part-built cannon; absent/blank -> part-built stays.
-do
-	local m = model(worldRoot, "FoamCannonSkid")
-	local cx, cz = -27, -24
-	local teal = Color3.fromRGB(0, 150, 160)
-	local navy = Color3.fromRGB(20, 60, 110)
-	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
-		Enum.Material.
+	box(m, cx + 3.85, 2.6, cz + 2.25, 0.7, 1.5, 0.5, navy, Enum.Material.SmoothPlastic

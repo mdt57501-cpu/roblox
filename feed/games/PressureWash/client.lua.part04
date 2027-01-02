@@ -1,4 +1,116 @@
-ole .. " (best role earns +25%)"
+ }
+			end
+			return rows
+		end
+		local lvl = state and tonumber(state.level) or 1
+		local xp = state and tonumber(state.xp) or 0
+		local xpNext = state and tonumber(state.xpNext) or 100
+		rows[1] = { name = CFG.careerName, seed = 6,
+			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  $" ..
+				fmtN(state and state.coins or 0),
+			stars = clamp(1 + math.floor(lvl / 3), 1, 5),
+			bars = { { "XP", clamp(xp / math.max(xpNext, 1), 0.03, 1) },
+				{ "Level", clamp(lvl / 20, 0.08, 1) },
+				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
+			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
+			action = "TRACK", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
+		-- contracts live in CAREER (daily + weekly), not a jobs tab
+		if state and type(state.contract) == "table" and state.contract.text then
+			local c = state.contract
+			rows[#rows + 1] = { name = "Daily contract", seed = 21,
+				sub = tostring(c.text) .. "  •  reward $" .. fmtN(c.reward or 0)
+					.. (c.done and "  •  DONE today" or ""),
+				stars = 3, bars = { { "Today", c.done and 1 or 0.15 } },
+				match = c.done and 100 or 0, matchLabel = c.done and "Complete" or "In progress",
+				action = "TRACK", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
+		end
+		if state and type(state.weekly) == "table" and state.weekly.text then
+			local wk = state.weekly
+			local goal = math.max(tonumber(wk.goal) or 1, 1)
+			rows[#rows + 1] = { name = "Weekly contract", seed = 33,
+				sub = tostring(wk.text) .. "  •  " .. tostring(wk.prog or 0) .. "/" .. tostring(goal)
+					.. "  •  reward $" .. fmtN(wk.reward or 0) .. (wk.done and "  •  DONE" or ""),
+				stars = 4, bars = { { "Week", clamp((tonumber(wk.prog) or 0) / goal, 0.03, 1) } },
+				match = clamp(math.floor(100 * (tonumber(wk.prog) or 0) / goal), 0, 100),
+				matchLabel = "Weekly progress",
+				action = "TRACK", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
+		end
+		return rows
+	end
+	local function rowsFor(tab)
+		-- WORKERS = hire/manage crew only. CAREER = rank + contracts
+		-- + stats (the old JOBS/STATS management tabs, merged).
+		if tab == CFG.tab1 then return crewRows()
+		else return statRows() end
+	end
+
+	-- ===== panel / card / dialogue behaviour =====
+	local curRow = nil
+	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
+		hidden.Visible = which ~= nil
+		panel.Visible = which == "panel"
+		card.Visible = which == "card"
+		dlg.Visible = which == "dlg"
+		state._workerEOpen = which ~= nil
+		if which ~= nil then
+			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
+			-- SET/TROPHIES under us) and never keep spraying
+			-- behind the panel -- M/T could open this mid-spray.
+			state._inShowOnly = true
+			closePanels() -- also closes co-op via state._closeCoop
+			state._inShowOnly = false
+			if spraying then
+				mouseHeld, touchHeld = false, false
+				stopSpraying()
+			end
+		end
+	end
+	state._closeWorkerE = function() showOnly(nil) end
+	local cardRefreshHoldUntil = 0
+	local function openCard(row)
+		curRow = row
+		row._coinsAtOpen = state and tonumber(state.coins) or 0
+		cardPortrait:Destroy()
+		cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, row.seed, 71)
+		cardName.Text = row.name
+		cardRole.Text = row.role or ""
+		local s = ""
+		for i = 1, 5 do s ..= (i <= row.stars and "★" or "☆") end
+		cardStars.Text = s
+		for _, c in ipairs(cardBars:GetChildren()) do c:Destroy() end
+		for i, b in ipairs(row.bars) do
+			statBar(cardBars, b[1], b[2], (i - 1) * 30, 200, i == 1 and GREEN or (i == 2 and ACCENT or GOLD), 72)
+		end
+		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
+		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
+		cardNote.Text = row.note or ""
+		offerBtn.Text = row.actionLabel or row.action or "TRACK"
+		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
+			or (row.worker and not row.hired and row.afford == false
+				and Color3.fromRGB(200, 130, 60) or GREEN)
+		assignBtn.Visible = row.worker == true
+		assignBtn.BackgroundColor3 = (row.worker and not row.hired)
+			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
+		if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12 stat bars
+		showOnly("card")
+	end
+	local workerActionAt, fireArmAt, fireArmId = {}, -9, nil
+	local function doAction(row, which)
+		if not row then return end
+		if row.worker and which == "assign" then
+			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role.", true); return end
+			local idx = 1
+			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
+			local newRole = CFG.roles[idx % #CFG.roles + 1]
+			local ev = workerRemote()
+			-- UI10: no remote used to advance the role locally anyway
+			if not ev then showToast("Crew panel is still connecting - try again in a sec.", true); return end
+			ev:FireServer("assign", row.workerId, newRole)
+			-- CREW-B: advance the row itself, or every ASSIGN click
+			-- recomputed the same "next" role from the stale row and
+			-- the card kept showing the old role.
+			row.role = newRole
+			objSub.Text = row.name .. " \u{2192} " .. newRole .. " (best role earns +25%)"
 			return
 		end
 		if row.worker then
@@ -9,14 +121,14 @@ ole .. " (best role earns +25%)"
 			if row.hired and not (fireArmId == row.workerId
 				and os.clock() - fireArmAt <= 3) then
 				fireArmId, fireArmAt = row.workerId, os.clock()
-				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.")
+				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.", true) -- UI12: was deferred unseen behind WorkerE
 				return
 			end
 			fireArmId = nil
 			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
 			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
-			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
+			if not ev then showToast("Crew panel is still connecting - try again in a sec.", true); return end
 			ev:FireServer(row.hired and "fire" or "hire", row.workerId, row.role)
 			objSub.Text = row.hired and ("Letting " .. row.name .. " go\u{2026}")
 				or ("Hiring " .. row.name .. " for $" .. fmtN(row.cost or 0) .. "\u{2026}")
@@ -571,5 +683,6 @@ ole .. " (best role earns +25%)"
 	else
 		task.spawn(function() while true do task.wait(0.1); onTick() end end)
 	end
+	if settings.R8 and settings.R8.applyA11y then settings.R8.applyA11y() end -- UI12
 	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
 end)()

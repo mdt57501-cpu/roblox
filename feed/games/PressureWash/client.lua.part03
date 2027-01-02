@@ -1,4 +1,108 @@
-mOffset(8, topY + 398)
+ sway = math.sin(t * 31) * math.rad(0.9) * s
+		pcall(function()
+			entry.motor.Transform = CFrame.Angles(
+				-kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
+		end)
+	end
+end)
+
+----------------------------------------------------------------------
+-- Per-frame: aim, FX, throttled SprayAim, crosshair, HUD animation,
+-- other players' streams, responsive scale.
+----------------------------------------------------------------------
+
+local ringSize = 28
+local lastViewport = Vector2.new(0, 0)
+
+local function updateScale()
+	local cam = camera()
+	if not cam then return end
+	local vp = cam.ViewportSize
+	if vp.X == lastViewport.X and vp.Y == lastViewport.Y then return end
+	lastViewport = vp
+	-- Design at 1280x720; shrink for phones, cap growth on big screens.
+	-- Landscape-safe: scale off the smaller constraint.
+	-- DEEP4 portrait: 0.30 scale made JOBS a 35x17px target and the
+	-- objective text ~5px on a 390px phone. Narrow screens scale to a
+	-- 700-unit design width instead (panels are <=660 wide, so they
+	-- still fit) and the centre stack drops below the top row.
+	local portrait = vp.X < 760 and vp.Y > vp.X
+	local s
+	if portrait then
+		s = clamp(vp.X / 700, 0.35, 0.85) -- UI10: 0.42 floor clipped <294px portrait (design <700)
+	else
+		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.25, 1.15) -- UI10: 0.30 floor clipped <384px-wide windows
+	end
+	state._portrait = portrait
+	state._designH = vp.Y / s
+	uiScale.Scale = s
+	-- Counter-scale the root (see 64 note): UIScale multiplies
+	-- scale-based positions too, so a 1x1 root at scale 1.15 pushes
+	-- every right/bottom anchor 15% off-screen (Bobby's missing JOBS).
+	-- Root at 1/s makes the scaled root exactly viewport-sized.
+	root.Size = UDim2.fromScale(1 / s, 1 / s)
+	if state._toastWrap then -- UI12 toast layer: same counter-scale
+		state._toastWrap.Size = UDim2.fromScale(1 / s, 1 / s)
+		state._toastScale.Scale = s
+	end
+	-- Top row clears the Roblox topbar in SCREEN px at any scale:
+	-- 64 design units is 74px at ultrawide scale but only 20px on a
+	-- portrait phone (scale 0.30), so grow the offset as scale shrinks.
+	local topY = math.max(64, 62 / s)
+	state._topY = topY
+	topLeft.Position = UDim2.fromOffset(14, topY)
+	-- CREW-B portrait stack: coins panel is 134 tall, so stackY=96
+	-- laid the objective pill over its NEXT-goal row. 146 clears it;
+	-- env/location/coop centre pieces move to the portrait bottom
+	-- stack / below the minimap instead of piling onto the
+	-- objective card + minimap (geometry-audited 390x844/360x800).
+	local stackY = portrait and 146 or 0 -- objective below coins/JOBS row
+	objective.Parent.Position = UDim2.new(0.5, -210, 0, topY + stackY)
+	-- Declutter: whole centre stack rides topY so small viewports
+	-- (topY grows as scale shrinks) never overlap objective/env/
+	-- location/coop pills into one unreadable pile.
+	if settings.R8 and settings.R8.pill then
+		-- landscape env pill sits left of centre: centred, it ran
+		-- under the CO-OP button at 1280 design width (now that the
+		-- env merge fix makes it actually appear)
+		settings.R8.pill.Position = portrait
+			and UDim2.new(0.5, -180, 1, -436) -- above tutorial card
+			or UDim2.new(0.5, -360, 0, topY + 68)
+	end
+	if settings.R8 and settings.R8.btn then
+		-- TROPHIES was at right-214/top132: the WorkerE objective
+		-- card (right-328..-20, top140) covered ~90% of it and ate
+		-- its clicks. It joins the CO-OP/PRESTIGE column landscape,
+		-- and sits under the minimap portrait.
+		settings.R8.btn.Position = portrait
+			and UDim2.fromOffset(80, topY + 398)
+			or UDim2.new(1, -596, 0, topY + 172)
+	end
+	if V6.locationBanner then
+		V6.locationBanner.Position = portrait
+			and UDim2.new(0.5, -220, 1, -510) -- above env pill/tutorial
+			-- landscape: below env/coop pills, clear of the
+			-- CO-OP/PRESTIGE/TROPHIES column (was topY+108, on top
+			-- of prestige for its whole 2.6s at 1280 design)
+			or UDim2.new(0.5, -220, 0, topY + 220)
+	end
+	if state._coopUI and state._coopUI.pill then
+		if portrait then
+			-- UI11: pill at (350, topY+649) sat ON the job card
+			-- (x380..680 portrait) for the whole job, and the centred
+			-- popup covered its FINISH half. Pill now rides under the
+			-- card (right column, above SPRAY); popup scales to the
+			-- 360-wide left column so it never crosses the card.
+			state._coopUI.pill.Size = UDim2.fromOffset(300, 32)
+			state._coopUI.pillText.Size = UDim2.fromOffset(276, 32)
+			state._coopUI.pill.Position = UDim2.new(1, -320, 1, -280)
+			state._coopUI.popup.Position = UDim2.fromOffset(14, topY + 626)
+			if state._coopUI.popupScale then
+				state._coopUI.popupScale.Scale = 360 / 420
+			end
+			-- picker panel: left column under minimap (its close X
+			-- was under the objective card at right-362)
+			state._coopUI.panel.Position = UDim2.fromOffset(8, topY + 398)
 		else
 			-- left of centre, clear of TROPHIES at 1280 design
 			state._coopUI.pill.Size = UDim2.fromOffset(320, 32)
@@ -581,11 +685,22 @@ do
 	end
 	function settings.R8.applyA11y()
 		local scale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
-		for _, d in ipairs(root:GetDescendants()) do
-			if (d:IsA("TextLabel") or d:IsA("TextButton")) and not d.TextScaled then
-				if settings.R8.baseText[d] == nil then settings.R8.baseText[d] = tonumber(d.TextSize) or 16 end
-				local want = math.floor(settings.R8.baseText[d] * scale + 0.5)
-				if d.TextSize ~= want then d.TextSize = want end
+		-- UI12: text scale never reached the WorkerE overlay (its
+		-- own root, built after this) -- WORKERS/CAREER/card/
+		-- dialogue/objective stayed 100% at the 145% setting.
+		-- Walk both roots; TextBox too (crew search).
+		local roots = { root }
+		local weRoot = gui and gui:FindFirstChild("WorkerE_Root")
+		if weRoot then roots[#roots + 1] = weRoot end
+		if state._toastWrap then roots[#roots + 1] = state._toastWrap end -- UI12
+		for _, r in ipairs(roots) do
+			for _, d in ipairs(r:GetDescendants()) do
+				if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox"))
+					and not d.TextScaled then
+					if settings.R8.baseText[d] == nil then settings.R8.baseText[d] = tonumber(d.TextSize) or 16 end
+					local want = math.floor(settings.R8.baseText[d] * scale + 0.5)
+					if d.TextSize ~= want then d.TextSize = want end
+				end
 			end
 		end
 		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
@@ -1801,115 +1916,4 @@ settings.TRAIL.start()
 					stars = clamp(1 + i, 1, 5),
 					bars = { { "Progress", clamp(prog / q.goal, 0.03, 1) } },
 					match = clamp(math.floor(100 * prog / q.goal), 0, 100), matchLabel = "Quest progress",
-					action = "TRACK", note = "Claim finished quests in the QUESTS panel.", role = "Quest" }
-			end
-			return rows
-		end
-		local lvl = state and tonumber(state.level) or 1
-		local xp = state and tonumber(state.xp) or 0
-		local xpNext = state and tonumber(state.xpNext) or 100
-		rows[1] = { name = CFG.careerName, seed = 6,
-			sub = "Lv " .. lvl .. "  •  " .. (state and state.jobsDone or 0) .. " jobs done  •  $" ..
-				fmtN(state and state.coins or 0),
-			stars = clamp(1 + math.floor(lvl / 3), 1, 5),
-			bars = { { "XP", clamp(xp / math.max(xpNext, 1), 0.03, 1) },
-				{ "Level", clamp(lvl / 20, 0.08, 1) },
-				{ "Jobs", clamp((state and tonumber(state.jobsDone) or 0) / 40, 0.05, 1) } },
-			match = clamp(math.floor(100 * xp / math.max(xpNext, 1)), 0, 100), matchLabel = "To next level",
-			action = "TRACK", note = "Bars read live from your saved progress. Taking a job: TAKE A JOB (top right).", role = CFG.roles[1] }
-		-- contracts live in CAREER (daily + weekly), not a jobs tab
-		if state and type(state.contract) == "table" and state.contract.text then
-			local c = state.contract
-			rows[#rows + 1] = { name = "Daily contract", seed = 21,
-				sub = tostring(c.text) .. "  •  reward $" .. fmtN(c.reward or 0)
-					.. (c.done and "  •  DONE today" or ""),
-				stars = 3, bars = { { "Today", c.done and 1 or 0.15 } },
-				match = c.done and 100 or 0, matchLabel = c.done and "Complete" or "In progress",
-				action = "TRACK", note = "Finish it by washing jobs -- TAKE A JOB (top right).", role = "Contract" }
-		end
-		if state and type(state.weekly) == "table" and state.weekly.text then
-			local wk = state.weekly
-			local goal = math.max(tonumber(wk.goal) or 1, 1)
-			rows[#rows + 1] = { name = "Weekly contract", seed = 33,
-				sub = tostring(wk.text) .. "  •  " .. tostring(wk.prog or 0) .. "/" .. tostring(goal)
-					.. "  •  reward $" .. fmtN(wk.reward or 0) .. (wk.done and "  •  DONE" or ""),
-				stars = 4, bars = { { "Week", clamp((tonumber(wk.prog) or 0) / goal, 0.03, 1) } },
-				match = clamp(math.floor(100 * (tonumber(wk.prog) or 0) / goal), 0, 100),
-				matchLabel = "Weekly progress",
-				action = "TRACK", note = "Every finished job counts. TAKE A JOB (top right).", role = "Contract" }
-		end
-		return rows
-	end
-	local function rowsFor(tab)
-		-- WORKERS = hire/manage crew only. CAREER = rank + contracts
-		-- + stats (the old JOBS/STATS management tabs, merged).
-		if tab == CFG.tab1 then return crewRows()
-		else return statRows() end
-	end
-
-	-- ===== panel / card / dialogue behaviour =====
-	local curRow = nil
-	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
-		hidden.Visible = which ~= nil
-		panel.Visible = which == "panel"
-		card.Visible = which == "card"
-		dlg.Visible = which == "dlg"
-		state._workerEOpen = which ~= nil
-		if which ~= nil then
-			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
-			-- SET/TROPHIES under us) and never keep spraying
-			-- behind the panel -- M/T could open this mid-spray.
-			state._inShowOnly = true
-			closePanels() -- also closes co-op via state._closeCoop
-			state._inShowOnly = false
-			if spraying then
-				mouseHeld, touchHeld = false, false
-				stopSpraying()
-			end
-		end
-	end
-	state._closeWorkerE = function() showOnly(nil) end
-	local cardRefreshHoldUntil = 0
-	local function openCard(row)
-		curRow = row
-		row._coinsAtOpen = state and tonumber(state.coins) or 0
-		cardPortrait:Destroy()
-		cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, row.seed, 71)
-		cardName.Text = row.name
-		cardRole.Text = row.role or ""
-		local s = ""
-		for i = 1, 5 do s ..= (i <= row.stars and "★" or "☆") end
-		cardStars.Text = s
-		for _, c in ipairs(cardBars:GetChildren()) do c:Destroy() end
-		for i, b in ipairs(row.bars) do
-			statBar(cardBars, b[1], b[2], (i - 1) * 30, 200, i == 1 and GREEN or (i == 2 and ACCENT or GOLD), 72)
-		end
-		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
-		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
-		cardNote.Text = row.note or ""
-		offerBtn.Text = row.actionLabel or row.action or "TRACK"
-		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
-			or (row.worker and not row.hired and row.afford == false
-				and Color3.fromRGB(200, 130, 60) or GREEN)
-		assignBtn.Visible = row.worker == true
-		assignBtn.BackgroundColor3 = (row.worker and not row.hired)
-			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
-		showOnly("card")
-	end
-	local workerActionAt, fireArmAt, fireArmId = {}, -9, nil
-	local function doAction(row, which)
-		if not row then return end
-		if row.worker and which == "assign" then
-			if not row.hired then showToast("Hire " .. row.name .. " first, then ASSIGN a role."); return end
-			local idx = 1
-			for i, r in ipairs(CFG.roles) do if r == row.role then idx = i end end
-			local newRole = CFG.roles[idx % #CFG.roles + 1]
-			local ev = workerRemote()
-			-- UI10: no remote used to advance the role locally anyway
-			if not ev then showToast("Crew panel is still connecting - try again in a sec."); return end
-			ev:FireServer("assign", row.workerId, newRole)
-			-- CREW-B: advance the row itself, or every ASSIGN click
-			-- recomputed the same "next" role from the stale row and
-			-- the card kept showing the old role.
-			row.role = newRole
-			objSub.Text = row.name .. " \u{2192} " .. newR
+					action = "TRACK", note = "Claim finished quests in the QUESTS panel.", role = "Quest"

@@ -946,8 +946,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui11")
-state._versionLabel = label(root, "PW client 2027-01-02-ui11", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui12")
+state._versionLabel = label(root, "PW client 2027-01-02-ui12", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1617,13 +1617,24 @@ do
 end
 
 -- Toasts + popups ------------------------------------------------------
+-- UI12: toasts live in their own counter-scaled layer ABOVE the
+-- WorkerE root (Z40, Sibling behaviour: the main root is Z1, so a
+-- toast inside it could never surface over the WORKERS panel --
+-- the FIRE two-tap confirm drained unseen behind it and the
+-- second tap confirmed blind). Same design space as root:
+-- updateScale mirrors Size=1/s + UIScale=s onto this wrapper.
+state._toastWrap = make("Frame", { -- on state: 200-local cap
+	Name = "ToastLayer", BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 60,
+}, gui)
+state._toastScale = make("UIScale", { Scale = 1 }, state._toastWrap)
 local toastHolder = make("Frame", {
 	BackgroundTransparency = 1,
 	Size = UDim2.fromOffset(392, 76),
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -104),
 	BorderSizePixel = 0,
-}, root)
+}, state._toastWrap)
 make("UIListLayout", {
 	Padding = UDim.new(0, 6),
 	HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -1920,15 +1931,4 @@ end
 -- 520 tall (was 470): 13 rows + 2 section headers scroll in the
 -- list either way, this just shows ~4.5 rows before scrolling.
 local jobsPanel, jobsList, jobsClose = makePanel("TAKE A JOB", 560, 520)
-local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min) below. Leaving saves progress.",
-	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
-jobsHint.TextYAlignment = Enum.TextYAlignment.Top
-
-local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
-local shopHint = label(shopPanel, "STEP 1: Connecting... -- waiting for the shop prices.",
-	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
-shopHint.TextYAlignment = Enum.TextYAlignment.Top
-
-local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
-local settingsHint = label(settingsPanel, "Saved to your account.",
-	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.
+local jobsHint = label(jobsPanel, "Pick a job -- we send you to your own private site. QUICK (5-8 min) up top, BIG (35-40 min

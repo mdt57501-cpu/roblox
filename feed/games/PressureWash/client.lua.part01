@@ -1,4 +1,15 @@
-muted)
+) below. Leaving saves progress.",
+	UDim2.fromOffset(528, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
+jobsHint.TextYAlignment = Enum.TextYAlignment.Top
+
+local shopPanel, shopList, shopClose = makePanel("SHOP", 600, 500)
+local shopHint = label(shopPanel, "STEP 1: Connecting... -- waiting for the shop prices.",
+	UDim2.fromOffset(568, 36), UDim2.fromOffset(16, 48), 15, COL.amber)
+shopHint.TextYAlignment = Enum.TextYAlignment.Top
+
+local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
+local settingsHint = label(settingsPanel, "Saved to your account.",
+	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 
 local openPanel = nil
 local function showPanel(p)
@@ -239,6 +250,15 @@ local function bindRemotes(folder)
 		-- site/hubPos/shopPos/truck/saved*: same full/partial rule as
 		-- job below -- a table sets them, a full update (coins/jobs)
 		-- without them clears them, a bare partial leaves them alone.
+		-- UI12: the server's minimal fallback payload (full builder
+		-- errored) carries coins+jobs+location only -- it used to
+		-- read as "full update, no job" and wipe the job card /
+		-- objective / site while standing on site. A real full
+		-- update always carries prices; only it (or a hub update,
+		-- where no-job is genuine) may clear job/site fields.
+		local clearable = type(incoming.prices) == "table"
+			or ((incoming.coins ~= nil or incoming.jobs ~= nil)
+				and incoming.location == "hub")
 		for _, k in ipairs({ "site", "hubPos", "shopPos", "truck",
 			"savedJob", "saved" }) do
 			if type(incoming[k]) == "table" then
@@ -250,7 +270,7 @@ local function bindRemotes(folder)
 					state.truck.role = nil
 					state.truck.speed = 0
 				end
-			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
+			elseif clearable then
 				state[k] = nil
 			end
 		end
@@ -287,6 +307,9 @@ local function bindRemotes(folder)
 			if type(sv.reducedMotion) == "boolean" then settings.reducedMotion = sv.reducedMotion end
 			if type(sv.colorblind) == "boolean" then settings.colorblind = sv.colorblind end
 			if ({ E = true, F = true, Q = true, R = true })[sv.promptKey] then settings.promptKey = sv.promptKey end
+			-- hose-ring persistence: merge + send wired, server
+			-- stores hoseRing in settings save/load (cross-fix).
+			if type(sv.hoseRing) == "boolean" then settings.hoseRing = sv.hoseRing end
 			if settings.R8 then settings.R8.applyA11y() end
 			settings.R3.applyVolume()
 			if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
@@ -296,7 +319,7 @@ local function bindRemotes(folder)
 		-- A bare partial (e.g. tank only) leaves the job alone.
 		if incoming.job ~= nil then
 			state.job = incoming.job
-		elseif incoming.coins ~= nil or incoming.jobs ~= nil then
+		elseif clearable then
 			state.job = nil
 		end
 
@@ -469,12 +492,25 @@ settings._toast.pump = function()
 	local entry, entryIdx = nil, nil
 	for i, e in ipairs(settings._toast.queue) do
 		local eAch = type(e) == "table" and e.kind == "achievement"
-		local deferred = state._workerEOpen
+		-- UI12: urgent toasts (FIRE confirm, hire-first, crew
+		-- connecting -- raised FROM inside WorkerE) show over it
+		-- on the toast layer instead of deferring unseen; the
+		-- player is looking at that panel right now.
+		local eUrgent = type(e) == "table" and e.urgent == true
+		local deferred = (state._workerEOpen and not eUrgent)
 			or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
 		if not deferred then entry, entryIdx = e, i break end
 	end
 	if not entry then
-		if #settings._toast.queue > 0 then task.delay(1, settings._toast.pump) end
+		-- UI12: one retry chain only (every showToast while
+		-- deferred used to spawn another 1s pump loop)
+		if #settings._toast.queue > 0 and not settings._toast.retrying then
+			settings._toast.retrying = true
+			task.delay(1, function()
+				settings._toast.retrying = false
+				settings._toast.pump()
+			end)
+		end
 		return
 	end
 	local isAch = type(entry) == "table" and entry.kind == "achievement"
@@ -492,8 +528,15 @@ settings._toast.pump = function()
 	local toastW = state._portrait and 360 or 380
 	if isAch then
 		settings.R3.play("success", "levelup")
+		-- UI12: fixed 78px clipped the names at 145% text scale
+		-- (and on multi-achievement bursts); grow with both.
+		local aScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		local aCpl = math.max(10, math.floor((toastW - 92) / (8.6 * aScale)))
+		local aLines = math.max(1, math.min(4,
+			math.ceil(#(entry.names .. "  -- see TROPHIES") / aCpl)))
+		local aH = math.max(78, math.floor((34 + aLines * 21) * aScale + 0.5))
 		t = make("Frame", { Name = "AchievementToast",
-			Size = UDim2.fromOffset(toastW, 78), BorderSizePixel = 0,
+			Size = UDim2.fromOffset(toastW, aH), BorderSizePixel = 0,
 			BackgroundColor3 = Color3.fromRGB(84, 58, 10),
 			BackgroundTransparency = 0.05, ClipsDescendants = true }, toastHolder)
 		corner(t, 14)
@@ -529,7 +572,7 @@ settings._toast.pump = function()
 			UDim2.fromOffset(toastW - 92, 26), UDim2.fromOffset(82, 6), 18, COL.gold)
 		title.ZIndex = 3
 		local names = label(t, entry.names .. "  -- see TROPHIES",
-			UDim2.fromOffset(toastW - 92, 42), UDim2.fromOffset(82, 32), 15, COL.text)
+			UDim2.fromOffset(toastW - 92, aH - 36), UDim2.fromOffset(82, 32), 15, COL.text)
 		names.ZIndex = 3
 		names.TextYAlignment = Enum.TextYAlignment.Top
 		holdFor = 4.6
@@ -550,7 +593,7 @@ settings._toast.pump = function()
 			end, { COL.gold, COL.cyan, COL.green })
 		end
 	else
-		local msg = entry
+		local msg = type(entry) == "table" and entry.msg or entry
 		settings.R3.toastSound(msg)
 		-- CREW2: finish-pay toast clipped at 4 lines; CREW-PW-UI9:
 		-- portrait toast is 360 wide, so estimate chars/line from
@@ -596,7 +639,7 @@ settings._toast.pump = function()
 		settings._toast.pump()
 	end)
 end
-function showToast(msg)
+function showToast(msg, urgent)
 	if type(msg) ~= "string" or msg == "" then return end -- no empty toast bars
 	-- CREW-PW-CLIENT: server welcome offered a choice ("SHOP ... or
 	-- TAKE A JOB") while every other surface said buy-first. Rewrite
@@ -626,7 +669,8 @@ function showToast(msg)
 	-- Drop the newest pending instead; first news wins.
 	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue) end
 	table.insert(settings._toast.queue,
-		achNames and { kind = "achievement", names = achNames, msg = msg } or msg)
+		achNames and { kind = "achievement", names = achNames, msg = msg }
+			or (urgent and { msg = msg, urgent = true } or msg))
 	settings._toast.pump()
 end
 
@@ -1448,7 +1492,11 @@ function rebuildJobs()
 		-- rebuilt every row each % the crew cleaned, eating clicks
 		state.job and atHub()
 			and tostring(math.floor((tonumber(state.job.pct) or 0) * 10)) or "-", -- UI10 exact tenth
-		tostring(state.tiers and state.tiers.hose) } -- hint follows first-step phase
+		tostring(state.tiers and state.tiers.hose), -- hint follows first-step phase
+		-- UI12: BIG header capacity line/pips read bigSites
+		state.bigSites and (tostring(state.bigSites.active) .. "/"
+			.. tostring(state.bigSites.cap) .. "/"
+			.. tostring(state.bigSites.queued)) or "-" }
 	for _, j in ipairs(state.jobs or {}) do
 		-- Cooldown bucketed to 10s in the signature: the server
 		-- rebroadcasts it ticking down, and rebuilding every row
@@ -1537,6 +1585,40 @@ function rebuildJobs()
 				UDim2.fromOffset(260, 38), UDim2.fromOffset(250, 0), 13, COL.muted,
 				Enum.TextXAlignment.Right)
 			hSub.ZIndex = 12
+			-- UI12 unique detail: BIG header wears the live site
+			-- capacity as a roofline -- one little roof diamond per
+			-- BIG site slot (gold = washing now, hollow = open),
+			-- queue named in words when full. bigSites rode every
+			-- StateUpdate and was displayed nowhere; a full server
+			-- only explained itself after tapping a BIG row.
+			if section.tier == "big" and type(state.bigSites) == "table" then
+				local cap = math.floor(tonumber(state.bigSites.cap) or 0)
+				local active = math.floor(tonumber(state.bigSites.active) or 0)
+				local queued = math.floor(tonumber(state.bigSites.queued) or 0)
+				if cap > 0 then
+					hSub.Text = active >= cap
+						and ("BIG sites FULL " .. active .. "/" .. cap
+							.. (queued > 0 and (" -- " .. queued .. " in line, tap to queue")
+								or " -- tap a BIG job to queue"))
+						or ("whole properties, big payouts -- sites "
+							.. active .. "/" .. cap .. " washing")
+					hSub.TextColor3 = active >= cap and COL.amber or COL.muted
+					local pips = math.min(cap, 8)
+					for i = 1, pips do
+						local roof = make("Frame", {
+							Name = "BigSiteRoof" .. i, BorderSizePixel = 0,
+							Size = UDim2.fromOffset(11, 11), Rotation = 45,
+							Position = UDim2.fromOffset(510 - i * 17, 24),
+							BackgroundColor3 = COL.gold,
+							BackgroundTransparency = i <= active and 0.05 or 0.88,
+							ZIndex = 12 }, header)
+						corner(roof, 3)
+						stroke(roof, COL.gold, 1.5)
+					end
+					hSub.Size = UDim2.fromOffset(260, 24)
+					hSub.Position = UDim2.fromOffset(250, 0)
+				end
+			end
 
 			for _, job in ipairs(section.jobs) do
 				order = order + 1
@@ -1660,6 +1742,7 @@ function rebuildJobs()
 		end
 	end
 	pcall(function() jobsList.CanvasPosition = keepScroll end)
+	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
 end
 
 function rebuildShop()
@@ -1682,6 +1765,7 @@ function rebuildShop()
 		end
 	end
 	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
+		tostring(state.jobsDone), state.job and tostring(state.job.id) or "-", -- UI12: STEP 1 hint phase
 		tostring(state.hoseRange), -- UI10: hose row reach text
 		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
 	for _, item in ipairs(SHOP_ITEMS) do
@@ -1828,6 +1912,7 @@ function rebuildShop()
 		end)
 	end
 	pcall(function() shopList.CanvasPosition = keepScroll end)
+	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
 end
 
 -- Settings rows --------------------------------------------------------
@@ -1864,7 +1949,7 @@ end
 settingsRow(1, "Spray particles", "particles")
 settingsRow(2, "Camera shake", "shake")
 settingsRow(5, "Hint cards", "hints") -- WAVE3 accessibility parity
-settingsRow(7, "Hose reach ring", "hoseRing") -- CREW-PW-CLIENT toggle (session)
+settingsRow(7, "Hose reach ring", "hoseRing") -- persisted server-side (coordinator cross-fix)
 settingsRow(8, "Reduced motion/flash", "reducedMotion") -- round 8
 settingsRow(9, "Colorblind labels", "colorblind") -- round 8
 do -- WAVE4 detail LOD toggle (High/Balanced, persisted)
@@ -1890,7 +1975,7 @@ function settings.R3.pushSettings()
 		particles = settings.particles, shake = settings.shake, hints = settings.hints,
 		detail = settings.detail, textScale = settings.textScale,
 		reducedMotion = settings.reducedMotion, colorblind = settings.colorblind,
-		promptKey = settings.promptKey })
+		promptKey = settings.promptKey, hoseRing = settings.hoseRing }) -- UI12: see merge note
 	task.delay(1.2, function() settings.R3.settingsDirty = false end)
 end
 do
@@ -1945,91 +2030,4 @@ do
 			setVolumeFromX(input.Position.X)
 		end
 	end)
-	connect(UserInputService, "InputEnded", function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			dragging = false
-			settings.R3.pushSettings()
-		end
-	end)
-	connect(muteBtn, "MouseButton1Click", function()
-		settings.muted = not settings.muted
-		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
-		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
-		settings.R3.applyVolume()
-		settings.R3.pushSettings()
-	end)
-	function settings.R3.refreshSettingsUI()
-		fill.Size = UDim2.fromScale(settings.volume, 1)
-		volDrop.Position = UDim2.new(settings.volume, -7, 0.5, -7)
-		pctLbl.Text = math.floor(settings.volume * 100 + 0.5) .. "%"
-		muteBtn.Text = settings.muted and "MUTE: ON" or "MUTE: OFF"
-		muteBtn.BackgroundColor3 = settings.muted and Color3.fromRGB(150, 60, 54) or COL.panelLight
-		for key, b in pairs(settingsButtons) do
-			b.Text = settings[key] and "ON" or "OFF"
-			b.BackgroundColor3 = settings[key] and Color3.fromRGB(20, 130, 85) or COL.grey
-			settings._syncSwitch(b, settings[key])
-		end
-		if settings.R3.detailBtn then
-			settings.R3.detailBtn.Text = string.upper(settings.detail or "high")
-			settings._syncSwitch(settings.R3.detailBtn, (settings.detail or "high") == "high")
-		end
-	end
-end
-local settingsNote = label(settingsList,
-	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
-		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. M = WORKERS/CAREER panel, T = talk to Wanda. Trucks are parked decoration; refill free beside one.\n\n"
-		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
-		.. "right) is the only job list; picking one sends you to your own site -- nobody "
-		.. "else's dirt, nobody waiting on you. Return to hub any time; "
-		.. "progress is saved and TAKE A JOB shows your % to resume.\n\n"
-		.. "TAKE A JOB mixes QUICK JOBS (5-8 min) and BIG PROJECTS "
-		.. "(35-40 min); FINISH unlocks at 80% on QUICK / 70% on BIG, "
-		.. "100% = full pay. BONUS request at 40% QUICK / 45% BIG; get "
-		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
-		.. "dashed gold ring around you is your hose reach (toggle in "
-		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
-	UDim2.fromOffset(384, 470), nil, 14, COL.muted) -- UI10: 1155 chars needs ~28 lines; 372 clipped the last rows
-	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
-settingsNote.TextYAlignment = Enum.TextYAlignment.Top
-
--- CREW-B: an open SHOP/TAKE A JOB panel went stale -- walk into
--- the shop with SHOP open and BUY stayed grey "walk to shop" until
--- the next 5s broadcast; job cooldowns froze too. Signature guards
--- inside both rebuilds make this 1s check cheap.
-task.spawn(function()
-	while true do
-		task.wait(1)
-		if shopPanel.Visible then rebuildShop() end
-		if jobsPanel.Visible then rebuildJobs() end
-	end
-end)
-connect(jobsBtn, "MouseButton1Click", function()
-	if not state.jobs or #state.jobs == 0 then settings._requestState() end
-	rebuildJobs() showPanel(jobsPanel)
-end)
-connect(shopBtn, "MouseButton1Click", function() rebuildShop() showPanel(shopPanel) end)
-connect(settingsBtn, "MouseButton1Click", function() showPanel(settingsPanel) end)
-connect(state._prestigeBtn, "MouseButton1Click", function()
-	if openPanel or state._workerEOpen
-		or (state._coopUI and state._coopUI.open) then return end
-	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
-	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
-		settings._prestigeArmAt = os.clock()
-		state._prestigeBtn.Text = "SURE?"
-		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
-		task.delay(3.1, function()
-			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
-				state._prestigeBtn.Text = "PRESTIGE"
-			end
-		end)
-		return
-	end
-	settings._prestigeArmAt = -9
-	state._prestigeBtn.Text = "PRESTIGE"
-	if not fire("Prestige") then showToast("Prestige is still connecting...") end
-end)
-state._closeCoop = function()
-	local ui = state._co
+	connect(UserIn

@@ -1,4 +1,47 @@
- same list
+ nil
+	for id, price in pairs(nextPrices(d)) do
+		if labels[id] and (not bestPrice or price < bestPrice) then
+			bestId, bestPrice = id, price
+		end
+	end
+	if not bestId then return "" end
+	if d.coins >= bestPrice then
+		return string.format(" Next goal READY: %s (%d) in SHOP at the hub.",
+			labels[bestId], bestPrice)
+	end
+	return string.format(" Next goal: %s (%d coins, %d to go).",
+		labels[bestId], bestPrice, bestPrice - d.coins)
+end
+
+-- Daily crew contract (round 2 engaging): one rotating goal per UTC
+-- day, claimed automatically on finish. Types cycle quick / 95%+ /
+-- bonus-request so the goal teaches a different system each day.
+local function contractFor(d)
+	local day = CONFIG.dayIndex() -- midnight Central, not UTC (see weeklyFor)
+	local kind = day % 3
+	local defs = {
+		[0] = { text = "Crew contract: finish any QUICK job", reward = 150 },
+		[1] = { text = string.format("Crew contract: finish a job at %d%%+ clean (spotless)", CONFIG.ContractSpotlessPct), reward = 200 },
+		[2] = { text = "Crew contract: earn a customer BONUS", reward = 200 },
+	}
+	local c = defs[kind]
+	return { text = c.text, reward = c.reward, kind = kind,
+		-- +1 = legacy UTC index from before the Central boundary
+		done = (d.contractDay == day or d.contractDay == day + 1)
+			and d.contractDone == true }
+end
+
+-- Round 3 career ranks: mid/late-game goal ladder beyond the next
+-- upgrade. Rank from finished jobs; next rank is the stated goal.
+local RANKS = {
+	{ jobs = 0, name = "Rookie" }, { jobs = 3, name = "Washer" },
+	{ jobs = 8, name = "Pro Washer" }, { jobs = 15, name = "Crew Lead" },
+	{ jobs = 25, name = "Pressure Pro" }, { jobs = 40, name = "Crew Chief" },
+	-- round 5 late-game ladder past Crew Chief (was the cap at
+	-- ~2-6h; Crew Fund sink + these ranks are the long goals)
+	{ jobs = 75, name = "Master Washer" }, { jobs = 120, name = "Pressure Legend" },
+}
+-- Rank thresholds come from CONFIG.RankPointsLadder (the same list
 -- the TROPHIES "Career ranks" collection reads): overwrite the
 -- literal jobs= values above so the two can never drift apart.
 do -- scoped: main chunk is at the 200-local cap
@@ -92,7 +135,8 @@ CONFIG._sendStateFull = function(player)
 			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
 			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
 			reducedMotion = d.settings.reducedMotion == true,
-			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
+			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E",
+			hoseRing = d.settings.hoseRing ~= false },
 		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
 		coop = CONFIG.coopStateFor(player, d, d.job),
 		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
@@ -354,6 +398,7 @@ local function loadData(player)
 		d.settings.colorblind = saved.settings.colorblind == true
 		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
 			and saved.settings.promptKey or "E"
+		d.settings.hoseRing = saved.settings.hoseRing ~= false
 	end
 	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
 	d.bestPct = sane(saved.bestPct, 0, 100, 0)
@@ -392,9 +437,15 @@ local function loadData(player)
 	CONFIG.achCheck(player, d) -- seed achievement baseline (no toast)
 	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
 	-- top up to the cheapest upgrade so minute 1 always has a buy.
+	-- Round 9: hired crew counts as "bought" too -- without it, a
+	-- save that somehow held crew + <250 coins (old balance, admin
+	-- grant) would re-top-up on every rejoin.
+	local hasCrew = false
+	for _, w in pairs(d.workers or {}) do if w.hired then hasCrew = true end end
 	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
 		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
-		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0 then
+		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0
+		and not hasCrew then
 		d.coins = math.max(d.coins, HOSE_PRICE[1])
 	end
 	d.tank = tankMax(d)
@@ -417,8 +468,8 @@ local function saveData(player, releasing)
 	if not d.canSave or not store then return end
 	local key = "Player_" .. player.UserId
 	local payload = serialize(d, releasing)
-	pcall(function()
-		store:UpdateAsync(key, function(old)
+	local ok, result = pcall(function()
+		return store:UpdateAsync(key, function(old)
 			if type(old) == "table" and type(old.lock) == "table"
 				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
 				and os.time() - (old.lock.time or 0) < 180 then
@@ -427,6 +478,17 @@ local function saveData(player, releasing)
 			return payload
 		end)
 	end)
+	-- Round 9 save-safety: an aborted save (transform returned nil
+	-- = another live session now holds the lock, e.g. this server
+	-- missed an autosave cycle and the 180s lock lapsed) used to
+	-- fail silently and RETRY every autosave -- and once the other
+	-- session's lock aged past 180s, this stale session would
+	-- overwrite its newer progress. Stop saving here for good and
+	-- say so; the other session's save is the surviving one.
+	if ok and result == nil and game.JobId ~= "" then
+		d.canSave = false
+		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+	end
 end
 
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
@@ -1809,6 +1871,9 @@ R.SetSettings.OnServerEvent:Connect(function(player, incoming)
 		and d.settings.promptKey ~= incoming.promptKey then
 		d.settings.promptKey = incoming.promptKey changed = true
 	end
+	if type(incoming.hoseRing) == "boolean" and d.settings.hoseRing ~= incoming.hoseRing then
+		d.settings.hoseRing = incoming.hoseRing changed = true
+	end
 	if changed then
 		saveData(player, false)
 		sendState(player)
@@ -1952,80 +2017,4 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		-- v8: erase stroke for the client dirt masks. Client
 		-- recomputes per-pixel erase from nozzle/type/pressure so oil
 		-- and rust resist exactly like the authoritative nodes do.
-		-- Co-op ON: quantized entry logged + batched to ALL members
-		-- (sender included, identical entry = exact convergence).
-		-- Co-op OFF: legacy immediate stroke to the owner only.
-		if not CONFIG.coopRecordStroke(job, hitPos, foamMode and "foam" or d.nozzle,
-			nozzle.radius, PRESSURE_MULT[d.tiers.pressure]) then
-			R.DirtStroke:FireClient(player, hitPos, foamMode and "foam" or d.nozzle,
-				nozzle.radius, PRESSURE_MULT[d.tiers.pressure])
-		end
-		if killedAny then CONFIG.announceZoneCrossings(job, touchedZones, nil) end
-		if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
-			job.bonusAnnounced = true
-			for _, m in ipairs(CONFIG.coopMemberList(job)) do
-				toast(m, CONFIG.bonusTextFor(job))
-				sendState(m)
-			end
-		end
-		-- save/resume triggers: every 5% of progress, and zone completion.
-		-- Throttled; a pending flag flushes from the refill loop so a fast
-		-- surface-cleaner sweep cannot spam DataStore writes.
-		if killedAny then
-			local bucket = math.floor(jobPct(job) / 5)
-			if bucket > d.saveBucket or zoneCompleted then
-				d.saveBucket = math.max(d.saveBucket, bucket)
-				-- shared progress persists under the site OWNER, whoever sprayed
-				local ownerData = playerData[job.owner]
-				if ownerData and os.clock() - ownerData.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
-					saveData(job.owner, false)
-				elseif ownerData then
-					ownerData.progressSavePending = true
-				end
-			end
-		end
-		if job.dirtLeft <= 0 then
-			finishJob(player, true) -- auto-complete at 100%
-			return
-		end
-		d.sprayCount = (d.sprayCount or 0) + 1
-		if killedAny or d.sprayCount % 2 == 0 then
-			for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
-		end
-	else
-		if not d.job then
-			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
-		end
-		d.sprayCount = (d.sprayCount or 0) + 1
-		if d.sprayCount % 2 == 0 then sendState(player) end
-	end
-end)
-
----------------------------------------------------------------- LOOPS: refill, foam expiry, autosave, heartbeat
-task.spawn(function()
-	while true do
-		task.wait(0.25)
-		for _, player in ipairs(Players:GetPlayers()) do
-			local d = playerData[player]
-			if d and d.progressSavePending
-				and os.clock() - d.lastProgressSave >= CONFIG.ProgressSaveMinInterval then
-				saveData(player, false) -- flush throttled progress save
-			end
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			if d and root and root.Position.Y < -10 then
-				-- fall rescue: back to site entry (job kept) or hub spawn
-				if d.job then
-					teleportPlayer(player, d.job.entryPos, d.job.lookPos)
-				else
-					teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
-				end
-			end
-			local hum = player.Character
-				and player.Character:FindFirstChildOfClass("Humanoid")
-			if d and root and hum and hum.Health > 0 and d.tank < tankMax(d) then
-				for _, point in ipairs(refillPoints) do
-					if point.on and (point.owner == nil or point.owner == player
-						or (point.instance and CONFIG.coopIsMember(point.instance, player)))
-						and (root.Position - point.pos).Magnitude <= 13 then
-						d.tank = math.min(tankMax(d), d.tank + 
+		-- Co-op ON: quantized entry logged + b
