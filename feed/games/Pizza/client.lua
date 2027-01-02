@@ -1272,8 +1272,8 @@ local function strokeTo(u, v)
 		end
 		local est = clamp(covered / 46, 0, 1)
 		local target = p.stage == "sauce" and 0.78 or 0.72
-		coverageLbl.Text = string.format("Coverage ~%d%% (aim %d%%)%s",
-			math.floor(est * 100), math.floor(target * 100),
+		coverageLbl.Text = string.format("Coverage ~%.1f%% (aim %d%%)%s",
+			est * 100, math.floor(target * 100),
 			math.abs(est - target) <= 0.1 and " - in the zone!" or est < target and " - keep going" or " - plenty!")
 		coverageLbl.TextColor3 = math.abs(est - target) <= 0.1 and GREEN or RED
 	end
@@ -1988,12 +1988,12 @@ RunService.RenderStepped:Connect(function(dt)
 				local ui = ovenSlotsUi[slot]
 				-- WAVE 2 timing telegraph: stage word + seconds to golden
 				if frac < 0.5 then
-					ui.stage.Text = string.format("o RAW %d%% - golden in %ds",
-						math.floor(frac * 100), math.ceil((lo - frac) * st.bakeTime))
+					ui.stage.Text = string.format("o RAW %.1f%% - golden in %ds",
+						frac * 100, math.ceil((lo - frac) * st.bakeTime))
 					ui.stage.TextColor3 = Color3.fromRGB(240, 200, 120)
 				elseif frac < lo then
-					ui.stage.Text = string.format("^ RISING %d%% - golden in %ds",
-						math.floor(frac * 100), math.ceil((lo - frac) * st.bakeTime))
+					ui.stage.Text = string.format("^ RISING %.1f%% - golden in %ds",
+						frac * 100, math.ceil((lo - frac) * st.bakeTime))
 					ui.stage.TextColor3 = Color3.fromRGB(255, 214, 160)
 				elseif frac <= hi then
 					ui.stage.Text = "* GOLDEN NOW - PULL IT!"
@@ -3001,6 +3001,7 @@ end)
 		if CFG.kind == "logging" then return lastState end
 		return state
 	end
+	local fireArm = { id = nil, at = -9, window = 6 } -- UI13 parity: two-tap FIRE confirm
 	local function fireWorker(action, id, role)
 		pcall(function()
 			if CFG.kind == "pizza" then fire("WorkerAction", action, id, role)
@@ -3107,23 +3108,43 @@ end)
 						or ("HIRE $" .. tostring(cost)),
 					UDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),
 					hired and CFG.kind ~= "logging" and Color3.fromRGB(110, 118, 130)
-						or Color3.fromRGB(46, 190, 96), 16)
+						or (not hired and (st.coins or 0) < cost and Color3.fromRGB(200, 130, 60))
+						or Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
 					if hired and CFG.kind ~= "logging" then return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, "FIRE", UDim2.new(0, 104, 0, 44),
-					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
+				local fireArmed = hired and fireArm.id == def.id
+					and os.clock() - fireArm.at <= fireArm.window
+				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or "FIRE",
+					UDim2.new(0, 104, 0, 44), UDim2.new(1, -178, 0, 46),
+					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end
+					if not (fireArm.id == def.id
+						and os.clock() - fireArm.at <= fireArm.window) then
+						fireArm.id, fireArm.at = def.id, os.clock()
+						fireBtn.Text = "SURE?" -- hire cost not refunded; tap again
+						local armedId = def.id
+						task.delay(fireArm.window + 0.05, function()
+							if fireArm.id == armedId
+								and os.clock() - fireArm.at > fireArm.window then
+								fireArm.id = nil
+								if wpanel.Visible then refreshWorkers() end
+							end
+						end)
+						return
+					end
+					fireArm.id = nil
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
 				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
-					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+					UDim2.new(1, -356, 0, 98),
+					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
 					if not hired then return end

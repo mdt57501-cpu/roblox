@@ -1272,8 +1272,8 @@ local function strokeTo(u, v)
 		end
 		local est = clamp(covered / 46, 0, 1)
 		local target = p.stage == "sauce" and 0.78 or 0.72
-		coverageLbl.Text = string.format("Coverage ~%d%% (aim %d%%)%s",
-			math.floor(est * 100), math.floor(target * 100),
+		coverageLbl.Text = string.format("Coverage ~%.1f%% (aim %d%%)%s",
+			est * 100, math.floor(target * 100),
 			math.abs(est - target) <= 0.1 and " - in the zone!" or est < target and " - keep going" or " - plenty!")
 		coverageLbl.TextColor3 = math.abs(est - target) <= 0.1 and GREEN or RED
 	end
@@ -1812,4 +1812,4 @@ local function refresh()
 			local frac = clamp(q.patienceLeft / math.max(1, q.patience), 0, 1)
 			card.sub.Text = (q.delivery and "DELIVERY - hot-box tip" or "counter pickup")
 				.. (frac < 0.25 and "  - ! IMPATIENT!" or frac < 0.5 and "  - ^ getting hungry" or "  - o calm")
-			card.fill.
+			card.fill.Size = UDi

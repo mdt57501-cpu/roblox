@@ -1344,7 +1344,7 @@ local function refreshHUD()
 		local _, tn = paletteRGB(state.job.trim)
 		jobLabel.Text = state.job.name .. string.format("  %.1f%% / %d%%", state.job.pct, state.job.finishPct)
 		setBar(pctFill, state.job.pct / 100)
-		zoneLabel.Text = string.format("body %.0f%% (%s)   trim %.0f%% (%s)   mess %d%s",
+		zoneLabel.Text = string.format("body %.1f%% (%s)   trim %.1f%% (%s)   mess %d%s",
 			state.job.bodyPct, bn, state.job.trimPct, tn, state.job.mess,
 			state.job.taped and "   TAPED" or "   not taped")
 	else
@@ -1440,6 +1440,13 @@ local function refreshHUD()
 		end
 	end
 	finishBtn.Visible = state.job ~= nil
+	if state.job then -- greyed until the finish gate is actually met
+		local ready = (state.job.pct or 0) >= (state.job.finishPct or 90)
+		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 140, 72)
+			or Color3.fromRGB(110, 118, 130)
+		finishBtn.Text = ready and "FINISH"
+			or string.format("FINISH %d%%+", state.job.finishPct or 90)
+	end
 	hubBtn.Visible = state.job ~= nil
 	coopUI.refresh() -- round 7 pill/panel/popup/button
 	panelOpen = jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible
@@ -2007,11 +2014,4 @@ local drivePanel = make("Frame", { Name = "DrivePanel",
 	ZIndex = 26 }, driveRoot)
 corner(drivePanel, 14)
 local driveSpeed = label(drivePanel, "PARKED", UDim2.new(0, 120, 0, 58),
-	UDim2.new(0, 14, 0, 0), 24, Color3.fromRGB(255, 220, 150))
-driveSpeed.ZIndex = 27
-local driveHint = label(drivePanel, "Van is parked decoration - walk to your job",
-	UDim2.new(0, 300, 0, 58), UDim2.new(0, 140, 0, 0), 16,
-	Color3.fromRGB(250, 243, 228))
-driveHint.ZIndex = 27
-local driveExitBtn = button(drivePanel, "PARKED", UDim2.new(0, 104, 0, 44),
-	UDim2.new(1, 
+	UDim2.new(0, 14, 0,
