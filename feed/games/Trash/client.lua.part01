@@ -1,6 +1,4 @@
-board,
--- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
--- and a vibrant chunky restyle of existing buttons/panels.
+ vibrant chunky restyle of existing buttons/panels.
 -- No new buttons, no economy, LMB/hold-E rules untouched.
 ;(function()
 	local Players = game:GetService("Players")
@@ -1348,7 +1346,17 @@ end)()
 	close.Parent = card; corner(close, 16); stroke(close, Color3.fromRGB(18, 34, 24), 3)
 	buttonArt(close, "GOT IT")
 	local function setCard(open) card.Visible = open; backdrop.Visible = open end
-	btn.Activated:Connect(function() setCard(not card.Visible) end)
+	btn.Activated:Connect(function() -- one modal (Leaf parity)
+		local open = not card.Visible
+		if open then local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "TrophyPanel"
+					or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
+					or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue" then d.Visible = false end
+			end end
+		end
+		setCard(open)
+	end)
 	close.Activated:Connect(function() setCard(false) end)
 	backdrop.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -1356,9 +1364,9 @@ end)()
 	end)
 	local UIS = game:GetService("UserInputService")
 	if UIS.InputBegan then
-		UIS.InputBegan:Connect(function(input)
+		UIS.InputBegan:Connect(function(input, processed)
 			if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false)
-			elseif input.KeyCode == Enum.KeyCode.H then setCard(not card.Visible) end -- DEEP-I
+			elseif not processed and input.KeyCode == Enum.KeyCode.H then setCard(not card.Visible) end -- DEEP-I; typing h in search/chat must not toggle
 		end)
 	end
 	print("[DeepUI] trash how-to button/card ready")

@@ -608,7 +608,7 @@ local function closeOtherModals(exceptName) -- one-modal (PW lesson)
 		if d.Name ~= exceptName and (d.Name == "JobsPanel" or d.Name == "ShopPanel"
 			or d.Name == "TrophyPanel" or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
 			or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue"
-			or d.Name == "DeepHowToCard") then d.Visible = false end
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop") then d.Visible = false end
 	end
 end
 inviteBtn.MouseButton1Click:Connect(function()
@@ -1073,8 +1073,7 @@ local function refreshTrophies()
 end
 trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	jobsPanel.Visible = false; shopPanel.Visible = false; settingsPanel.Visible = false
-	trophyPanel.Visible = not trophyPanel.Visible
+	local open = not trophyPanel.Visible; closeOtherModals("TrophyPanel"); trophyPanel.Visible = open
 	if trophyPanel.Visible then refreshTrophies() end
 end)
 local function refreshJobs()
@@ -1157,8 +1156,7 @@ local function refreshShop()
 end
 local function deepiToggleJobs()
 	playSound("ui", "panel")
-	shopPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-	jobsPanel.Visible = not jobsPanel.Visible
+	local open = not jobsPanel.Visible; closeOtherModals("JobsPanel"); jobsPanel.Visible = open
 	if jobsPanel.Visible then refreshJobs() end
 end
 jobsBtn.MouseButton1Click:Connect(deepiToggleJobs)
@@ -1169,15 +1167,13 @@ game:GetService("UserInputService").InputBegan:Connect(function(input, processed
 	if input.KeyCode == Enum.KeyCode.J then deepiToggleJobs()
 	elseif input.KeyCode == Enum.KeyCode.B then
 		playSound("ui", "panel")
-		jobsPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-		shopPanel.Visible = not shopPanel.Visible
+		local open = not shopPanel.Visible; closeOtherModals("ShopPanel"); shopPanel.Visible = open
 		if shopPanel.Visible then refreshShop() end
 	end
 end)
 shopBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	jobsPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-	shopPanel.Visible = not shopPanel.Visible
+	local open = not shopPanel.Visible; closeOtherModals("ShopPanel"); shopPanel.Visible = open
 	if shopPanel.Visible then refreshShop() end
 end)
 finishBtn.MouseButton1Click:Connect(function() playSound("ui", "click"); R.FinishJob:FireServer() end)
@@ -1347,7 +1343,7 @@ end
 -- behind the panel -- processed only covers buttons, not frames.
 local DEEPH_PANELS = { JobsPanel = true, ShopPanel = true, TrophyPanel = true,
 	CrewPanel = true, SettingsPanel = true, WorkBDialogue = true,
-	WorkBWorkerPanel = true, DeepHowToCard = true }
+	WorkBWorkerPanel = true, DeepHowToCard = true, DeepHowToBackdrop = true }
 local function deephPanelOpen()
 	if jobsPanel.Visible or shopPanel.Visible or trophyPanel.Visible
 		or crewPanel.Visible or settingsPanel.Visible then return true end
@@ -1891,4 +1887,6 @@ end)
 
 -- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
 -- Chunky tutorial step card (top-centre, mirrors the live objective),
--- compass pill, hold ring, glowing objective trail to the 
+-- compass pill, hold ring, glowing objective trail to the board,
+-- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
+-- and a

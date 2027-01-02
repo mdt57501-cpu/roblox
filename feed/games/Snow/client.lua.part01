@@ -1,4 +1,9 @@
-new(0, 10)
+abel.Text = ""
+	crewLabel.Visible = false
+	crewLabel.ZIndex = 9
+	crewLabel.Parent = root
+	local crewCorner = Instance.new("UICorner")
+	crewCorner.CornerRadius = UDim.new(0, 10)
 	crewCorner.Parent = crewLabel
 	local panel = Instance.new("Frame")
 	panel.Name = "R7_InvitePanel"
@@ -550,20 +555,14 @@ end
 	end
 	connect(trophiesBtn, "MouseButton1Click", function()
 		playSound("uiOpen") rebuildTrophies()
-		trophiesPanel.Visible = not trophiesPanel.Visible
-		accessPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		local open = not trophiesPanel.Visible; closeOtherModals("R8_TrophiesPanel"); trophiesPanel.Visible = open
 	end)
 	connect(accessBtn, "MouseButton1Click", function()
 		playSound("uiOpen") rebuildAccess()
-		accessPanel.Visible = not accessPanel.Visible
-		trophiesPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		local open = not accessPanel.Visible; closeOtherModals("R8_AccessPanel"); accessPanel.Visible = open
 	end)
 	R8OpenTrophies = function()
-		rebuildTrophies() trophiesPanel.Visible = true
-		accessPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		rebuildTrophies() closeOtherModals("R8_TrophiesPanel") trophiesPanel.Visible = true
 	end
 	applyA11y(false)
 
@@ -1482,7 +1481,7 @@ end)()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -1615,7 +1614,8 @@ end)()
 			local pg = plr:FindFirstChildOfClass("PlayerGui")
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
 				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
-					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
+					or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 			end end
 		end
 		hidden.Visible = which ~= nil
@@ -1890,10 +1890,10 @@ end)()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- Crew D: starter-buy step first, matching the top-centre card
 		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
@@ -1962,7 +1962,4 @@ end)()
 				table.sort(ids)
 				for _, id in ipairs(ids) do
 					local w = state.workers[id]
-					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
-				end
-			else
-				sig ..= "|" .. tostring(state
+					sig ..= "|" .. id .. ":" .. 

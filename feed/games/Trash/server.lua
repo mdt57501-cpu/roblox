@@ -6596,6 +6596,13 @@ local function refreshWorkerRigs(player)
 			for i, n in ipairs(npcs) do if n == rig.entry then table.remove(npcs, i) break end end
 			if rig.entry.model then rig.entry.model:Destroy() end
 			workerRigs[def.id] = nil
+			-- rehome: another player still has this hire -- rig must not vanish for them
+			for other, od in pairs(playerData) do
+				if other ~= player and od.workers and od.workers[def.id]
+					and od.workers[def.id].hired then
+					refreshWorkerRigs(other) break
+				end
+			end
 		end
 	end
 end

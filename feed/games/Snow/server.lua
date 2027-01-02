@@ -6275,7 +6275,7 @@ local function finishJob(player)
 	local pct = jobPct(job)
 	local need = job.def.finishPct or CONFIG.FinishMinPct
 	if pct < need then
-		toast(player, string.format("Not yet - %.0f%% clear, need %.0f%% to finish.",
+		toast(player, string.format("Not yet - %.1f%% clear, need %.0f%% to finish.",
 			pct, need))
 		return
 	end
@@ -7465,7 +7465,7 @@ local function onPlayerJoined(player)
 		local d = playerData[player]
 		if d and d.savedJob and JOB_BY_ID[d.savedJob.id] then
 			toast(player, string.format(
-				"Saved job waiting: %s at %.0f%% - resume it from TAKE A JOB.",
+				"Saved job waiting: %s at %.1f%% - resume it from TAKE A JOB.",
 				JOB_BY_ID[d.savedJob.id].name, d.savedJob.pct or 0))
 		else
 			toast(player, "Welcome! Starter coins: SHOP Steel-Edge Shovel (60), then TAKE A JOB for a QUICK job.")

@@ -744,7 +744,7 @@ local function rebuildJobs()
 					Text = string.format("Pay %d - finish at %d%%%s%s",
 						job.pay, job.finishPct,
 						locked and (" - needs level " .. job.levelReq) or "",
-						job.savedPct and string.format(" - saved %.0f%%", job.savedPct) or ""),
+						job.savedPct and string.format(" - saved %.1f%%", job.savedPct) or ""),
 					TextColor3 = COL.muted, Font = Enum.Font.Gotham, TextSize = 15,
 					TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 }, card)
 				local take = make("TextButton", {
@@ -827,7 +827,7 @@ local function closeOtherModals(exceptName) -- one-modal (PW lesson)
 			or d.Name == "SoundPanel" or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
 			or d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
 			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden"
-			or d.Name == "DeepHowToCard") then d.Visible = false end
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop") then d.Visible = false end
 	end
 end
 connect(jobsBtn, "MouseButton1Click", function()
@@ -844,10 +844,11 @@ connect(finishBtn, "MouseButton1Click", function() playSound("uiClick") R.Finish
 connect(leaveBtn, "MouseButton1Click", function() playSound("uiClick") R.LeaveJob:FireServer() end)
 -- hold-E prompts at the hub board/shop open the matching panel
 R.OpenPanel.OnClientEvent:Connect(function(which)
+	-- one modal: server-opened panel never stacks over sound/WORKERS/how-to
 	if which == "jobs" then
-		rebuildJobs() jobsPanel.Visible = true shopPanel.Visible = false
+		rebuildJobs() closeOtherModals("JobsPanel") jobsPanel.Visible = true
 	elseif which == "shop" then
-		rebuildShop() shopPanel.Visible = true jobsPanel.Visible = false
+		rebuildShop() closeOtherModals("ShopPanel") shopPanel.Visible = true
 	elseif which == "trophies" and R8OpenTrophies then
 		R8OpenTrophies()
 	end
@@ -956,7 +957,7 @@ local function renderState()
 		local sj = (function() for _, j in ipairs(state.jobs or {}) do
 			if j.savedPct then return j end end end)()
 		objectiveLabel.Text = string.format(
-			"RESUME: %s is saved at %.0f%% - TAKE A JOB to jump back in",
+			"RESUME: %s is saved at %.1f%% - TAKE A JOB to jump back in",
 			sj.name, sj.savedPct)
 	elseif (state.jobsDone or 0) == 0 and state.tiers and (state.tiers.shovel or 0) == 0
 		and (state.coins or 0) >= 60 then
@@ -1262,6 +1263,7 @@ local holdStart = 0
 -- chunk, so scan PlayerGui by name (press/Esc only, never per-frame).
 local DEEPG_PANELS = { JobsPanel = true, ShopPanel = true, SoundPanel = true,
 	R8_TrophiesPanel = true, R8_AccessPanel = true, DeepHowToCard = true,
+	DeepHowToBackdrop = true,
 	WorkerE_Manage = true, WorkerE_Card = true, WorkerE_Dialogue = true,
 	WorkerE_Hidden = true }
 local function deepgPanelOpen()
@@ -1343,8 +1345,8 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			sprinting = true
 		elseif key == Enum.KeyCode.J then
 			holding = false -- DEEP-H: opening jobs cancels a held scoop
-			rebuildJobs() jobsPanel.Visible = not jobsPanel.Visible
-			shopPanel.Visible = false
+			rebuildJobs()
+			local open = not jobsPanel.Visible; closeOtherModals("JobsPanel"); jobsPanel.Visible = open
 		end
 	end
 end)
@@ -2145,9 +2147,4 @@ do
 	crewLabel.TextColor3 = Color3.fromRGB(245, 240, 228)
 	crewLabel.Font = Enum.Font.GothamBold
 	crewLabel.TextSize = 15
-	crewLabel.Text = ""
-	crewLabel.Visible = false
-	crewLabel.ZIndex = 9
-	crewLabel.Parent = root
-	local crewCorner = Instance.new("UICorner")
-	crewCorner.CornerRadius = UDim.
+	crewL

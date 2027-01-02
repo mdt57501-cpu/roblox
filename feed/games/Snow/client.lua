@@ -744,7 +744,7 @@ local function rebuildJobs()
 					Text = string.format("Pay %d - finish at %d%%%s%s",
 						job.pay, job.finishPct,
 						locked and (" - needs level " .. job.levelReq) or "",
-						job.savedPct and string.format(" - saved %.0f%%", job.savedPct) or ""),
+						job.savedPct and string.format(" - saved %.1f%%", job.savedPct) or ""),
 					TextColor3 = COL.muted, Font = Enum.Font.Gotham, TextSize = 15,
 					TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 }, card)
 				local take = make("TextButton", {
@@ -827,7 +827,7 @@ local function closeOtherModals(exceptName) -- one-modal (PW lesson)
 			or d.Name == "SoundPanel" or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
 			or d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
 			or d.Name == "WorkerE_Dialogue" or d.Name == "WorkerE_Hidden"
-			or d.Name == "DeepHowToCard") then d.Visible = false end
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop") then d.Visible = false end
 	end
 end
 connect(jobsBtn, "MouseButton1Click", function()
@@ -844,10 +844,11 @@ connect(finishBtn, "MouseButton1Click", function() playSound("uiClick") R.Finish
 connect(leaveBtn, "MouseButton1Click", function() playSound("uiClick") R.LeaveJob:FireServer() end)
 -- hold-E prompts at the hub board/shop open the matching panel
 R.OpenPanel.OnClientEvent:Connect(function(which)
+	-- one modal: server-opened panel never stacks over sound/WORKERS/how-to
 	if which == "jobs" then
-		rebuildJobs() jobsPanel.Visible = true shopPanel.Visible = false
+		rebuildJobs() closeOtherModals("JobsPanel") jobsPanel.Visible = true
 	elseif which == "shop" then
-		rebuildShop() shopPanel.Visible = true jobsPanel.Visible = false
+		rebuildShop() closeOtherModals("ShopPanel") shopPanel.Visible = true
 	elseif which == "trophies" and R8OpenTrophies then
 		R8OpenTrophies()
 	end
@@ -956,7 +957,7 @@ local function renderState()
 		local sj = (function() for _, j in ipairs(state.jobs or {}) do
 			if j.savedPct then return j end end end)()
 		objectiveLabel.Text = string.format(
-			"RESUME: %s is saved at %.0f%% - TAKE A JOB to jump back in",
+			"RESUME: %s is saved at %.1f%% - TAKE A JOB to jump back in",
 			sj.name, sj.savedPct)
 	elseif (state.jobsDone or 0) == 0 and state.tiers and (state.tiers.shovel or 0) == 0
 		and (state.coins or 0) >= 60 then
@@ -1262,6 +1263,7 @@ local holdStart = 0
 -- chunk, so scan PlayerGui by name (press/Esc only, never per-frame).
 local DEEPG_PANELS = { JobsPanel = true, ShopPanel = true, SoundPanel = true,
 	R8_TrophiesPanel = true, R8_AccessPanel = true, DeepHowToCard = true,
+	DeepHowToBackdrop = true,
 	WorkerE_Manage = true, WorkerE_Card = true, WorkerE_Dialogue = true,
 	WorkerE_Hidden = true }
 local function deepgPanelOpen()
@@ -1343,8 +1345,8 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 			sprinting = true
 		elseif key == Enum.KeyCode.J then
 			holding = false -- DEEP-H: opening jobs cancels a held scoop
-			rebuildJobs() jobsPanel.Visible = not jobsPanel.Visible
-			shopPanel.Visible = false
+			rebuildJobs()
+			local open = not jobsPanel.Visible; closeOtherModals("JobsPanel"); jobsPanel.Visible = open
 		end
 	end
 end)
@@ -2702,20 +2704,14 @@ end
 	end
 	connect(trophiesBtn, "MouseButton1Click", function()
 		playSound("uiOpen") rebuildTrophies()
-		trophiesPanel.Visible = not trophiesPanel.Visible
-		accessPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		local open = not trophiesPanel.Visible; closeOtherModals("R8_TrophiesPanel"); trophiesPanel.Visible = open
 	end)
 	connect(accessBtn, "MouseButton1Click", function()
 		playSound("uiOpen") rebuildAccess()
-		accessPanel.Visible = not accessPanel.Visible
-		trophiesPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		local open = not accessPanel.Visible; closeOtherModals("R8_AccessPanel"); accessPanel.Visible = open
 	end)
 	R8OpenTrophies = function()
-		rebuildTrophies() trophiesPanel.Visible = true
-		accessPanel.Visible = false
-		jobsPanel.Visible = false shopPanel.Visible = false
+		rebuildTrophies() closeOtherModals("R8_TrophiesPanel") trophiesPanel.Visible = true
 	end
 	applyA11y(false)
 
@@ -3634,7 +3630,7 @@ end)()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -3767,7 +3763,8 @@ end)()
 			local pg = plr:FindFirstChildOfClass("PlayerGui")
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
 				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
-					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel" then d.Visible = false end
+					or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
+					or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 			end end
 		end
 		hidden.Visible = which ~= nil
@@ -4042,10 +4039,10 @@ end)()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		-- Crew D: starter-buy step first, matching the top-centre card
 		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
@@ -4285,7 +4282,17 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() setCard(not card.Visible) end)
+btn.Activated:Connect(function() -- one modal (Leaf parity)
+  local open = not card.Visible
+  if open then local pg = player:FindFirstChildOfClass("PlayerGui")
+    if pg then for _, d in ipairs(pg:GetDescendants()) do
+      if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
+        or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
+        or d.Name == "WorkerE_Hidden" then d.Visible = false end
+    end end
+  end
+  setCard(open)
+end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

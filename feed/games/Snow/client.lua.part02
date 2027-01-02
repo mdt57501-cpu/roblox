@@ -1,4 +1,7 @@
-.workers or 0)
+tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
+				end
+			else
+				sig ..= "|" .. tostring(state.workers or 0)
 			end
 			if sig ~= lastPanelSig then lastPanelSig = sig; rebuildList() end
 		end
@@ -166,7 +169,17 @@ backdrop.AutoButtonColor = false; backdrop.Visible = false
 backdrop.ZIndex = 1; backdrop.Parent = gui
 card.ZIndex = 2
 local function setCard(v) card.Visible = v; backdrop.Visible = v end
-btn.Activated:Connect(function() setCard(not card.Visible) end)
+btn.Activated:Connect(function() -- one modal (Leaf parity)
+  local open = not card.Visible
+  if open then local pg = player:FindFirstChildOfClass("PlayerGui")
+    if pg then for _, d in ipairs(pg:GetDescendants()) do
+      if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "SoundPanel"
+        or d.Name == "R8_TrophiesPanel" or d.Name == "R8_AccessPanel"
+        or d.Name == "WorkerE_Hidden" then d.Visible = false end
+    end end
+  end
+  setCard(open)
+end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)
 local UIS2 = game:GetService("UserInputService")

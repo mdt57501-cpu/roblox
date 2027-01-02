@@ -608,7 +608,7 @@ local function closeOtherModals(exceptName) -- one-modal (PW lesson)
 		if d.Name ~= exceptName and (d.Name == "JobsPanel" or d.Name == "ShopPanel"
 			or d.Name == "TrophyPanel" or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
 			or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue"
-			or d.Name == "DeepHowToCard") then d.Visible = false end
+			or d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop") then d.Visible = false end
 	end
 end
 inviteBtn.MouseButton1Click:Connect(function()
@@ -1073,8 +1073,7 @@ local function refreshTrophies()
 end
 trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	jobsPanel.Visible = false; shopPanel.Visible = false; settingsPanel.Visible = false
-	trophyPanel.Visible = not trophyPanel.Visible
+	local open = not trophyPanel.Visible; closeOtherModals("TrophyPanel"); trophyPanel.Visible = open
 	if trophyPanel.Visible then refreshTrophies() end
 end)
 local function refreshJobs()
@@ -1157,8 +1156,7 @@ local function refreshShop()
 end
 local function deepiToggleJobs()
 	playSound("ui", "panel")
-	shopPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-	jobsPanel.Visible = not jobsPanel.Visible
+	local open = not jobsPanel.Visible; closeOtherModals("JobsPanel"); jobsPanel.Visible = open
 	if jobsPanel.Visible then refreshJobs() end
 end
 jobsBtn.MouseButton1Click:Connect(deepiToggleJobs)
@@ -1169,15 +1167,13 @@ game:GetService("UserInputService").InputBegan:Connect(function(input, processed
 	if input.KeyCode == Enum.KeyCode.J then deepiToggleJobs()
 	elseif input.KeyCode == Enum.KeyCode.B then
 		playSound("ui", "panel")
-		jobsPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-		shopPanel.Visible = not shopPanel.Visible
+		local open = not shopPanel.Visible; closeOtherModals("ShopPanel"); shopPanel.Visible = open
 		if shopPanel.Visible then refreshShop() end
 	end
 end)
 shopBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	jobsPanel.Visible = false; settingsPanel.Visible = false; trophyPanel.Visible = false
-	shopPanel.Visible = not shopPanel.Visible
+	local open = not shopPanel.Visible; closeOtherModals("ShopPanel"); shopPanel.Visible = open
 	if shopPanel.Visible then refreshShop() end
 end)
 finishBtn.MouseButton1Click:Connect(function() playSound("ui", "click"); R.FinishJob:FireServer() end)
@@ -1347,7 +1343,7 @@ end
 -- behind the panel -- processed only covers buttons, not frames.
 local DEEPH_PANELS = { JobsPanel = true, ShopPanel = true, TrophyPanel = true,
 	CrewPanel = true, SettingsPanel = true, WorkBDialogue = true,
-	WorkBWorkerPanel = true, DeepHowToCard = true }
+	WorkBWorkerPanel = true, DeepHowToCard = true, DeepHowToBackdrop = true }
 local function deephPanelOpen()
 	if jobsPanel.Visible or shopPanel.Visible or trophyPanel.Visible
 		or crewPanel.Visible or settingsPanel.Visible then return true end
@@ -3241,7 +3237,17 @@ end)()
 	close.Parent = card; corner(close, 16); stroke(close, Color3.fromRGB(18, 34, 24), 3)
 	buttonArt(close, "GOT IT")
 	local function setCard(open) card.Visible = open; backdrop.Visible = open end
-	btn.Activated:Connect(function() setCard(not card.Visible) end)
+	btn.Activated:Connect(function() -- one modal (Leaf parity)
+		local open = not card.Visible
+		if open then local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "JobsPanel" or d.Name == "ShopPanel" or d.Name == "TrophyPanel"
+					or d.Name == "CrewPanel" or d.Name == "SettingsPanel"
+					or d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue" then d.Visible = false end
+			end end
+		end
+		setCard(open)
+	end)
 	close.Activated:Connect(function() setCard(false) end)
 	backdrop.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1
@@ -3249,9 +3255,9 @@ end)()
 	end)
 	local UIS = game:GetService("UserInputService")
 	if UIS.InputBegan then
-		UIS.InputBegan:Connect(function(input)
+		UIS.InputBegan:Connect(function(input, processed)
 			if input.KeyCode == Enum.KeyCode.Escape and card.Visible then setCard(false)
-			elseif input.KeyCode == Enum.KeyCode.H then setCard(not card.Visible) end -- DEEP-I
+			elseif not processed and input.KeyCode == Enum.KeyCode.H then setCard(not card.Visible) end -- DEEP-I; typing h in search/chat must not toggle
 		end)
 	end
 	print("[DeepUI] trash how-to button/card ready")
