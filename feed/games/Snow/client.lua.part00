@@ -972,6 +972,13 @@ local function renderState()
 	jobCard.Visible = onSite
 	loadCard.Visible = onSite -- WorkerC: meter only where scooping happens
 	finishBtn.Visible = onSite
+	if onSite and state.job then -- greyed until the finish gate is met (Leaf parity)
+		local ready = (state.job.pct or 0) >= (state.job.finishPct or 75)
+		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(34, 110, 70)
+			or Color3.fromRGB(110, 118, 130)
+		finishBtn.Text = ready and "FINISH JOB"
+			or string.format("FINISH JOB (%d%%+)", state.job.finishPct or 75)
+	end
 	leaveBtn.Visible = onSite
 	if onSite then
 		jobLabel.Text = string.format("%s - %.1f%% clear (finish %d%%)",
@@ -2138,13 +2145,4 @@ do
 			r5fire("LeaveJob") -- server detach/promote rules apply
 		end)
 	end
-	local crewLabel = Instance.new("TextLabel")
-	crewLabel.Name = "R7_CrewHUD"
-	crewLabel.Size = UDim2.new(0, 352, 0, 42)
-	crewLabel.Position = UDim2.new(1, -372, 0, 56)
-	crewLabel.BackgroundColor3 = Color3.fromRGB(24, 34, 52)
-	crewLabel.BackgroundTransparency = 0.12
-	crewLabel.TextColor3 = Color3.fromRGB(245, 240, 228)
-	crewLabel.Font = Enum.Font.GothamBold
-	crewLabel.TextSize = 15
-	crewL
+	local crewLabel 

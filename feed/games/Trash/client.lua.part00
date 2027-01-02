@@ -1658,6 +1658,13 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	xpFill.Size = UDim2.fromOffset(math.clamp(s.xp / math.max(s.xpNext, 1), 0, 1) * 92, 12)
 	local atSite = s.location == "site" and s.job
 	finishBtn.Visible = atSite and true or false
+	if atSite and s.job then -- greyed until the finish gate is met (Leaf parity)
+		local ready = (s.job.pct or 0) >= (s.job.finishMin or 75)
+		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 116, 152)
+			or Color3.fromRGB(110, 118, 130)
+		finishBtn.Text = ready and "FINISH JOB"
+			or string.format("FINISH JOB (%d%%+)", s.job.finishMin or 75)
+	end
 	local coop = s.coop
 	inviteBtn.Visible = (coop and coop.enabled and atSite) and true or false
 	if not inviteBtn.Visible then crewPanel.Visible = false end
@@ -1727,7 +1734,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			table.insert(lines, catTag(cat) .. " left: " .. (j.remaining[cat] or 0))
 		end
 		jobCounts.Text = table.concat(lines, "\n")
-		local acc = string.format("Sorting accuracy: %.0f%% (%d/%d)%s", j.accuracy, j.correct, j.attempts,
+		local acc = string.format("Sorting accuracy: %.1f%% (%d/%d)%s", j.accuracy, j.correct, j.attempts,
 			(s.streak and s.streak >= 3) and ("  |  streak " .. s.streak) or "")
 		if j.tier == "big" then
 			if j.finaleDone >= j.finaleTotal then
@@ -1879,14 +1886,4 @@ task.spawn(function()
 		pcall(function()
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp and game:GetService("Workspace").StreamingEnabled then game:GetService("Workspace"):RequestStreamAroundAsync(hrp.Position, 8) end
-		end)
-		task.wait(4)
-	end
-end)
-
--- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
--- Chunky tutorial step card (top-centre, mirrors the live objective),
--- compass pill, hold ring, glowing objective trail to the board,
--- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
--- and a
+			if hrp and game:GetService("Workspace").StreamingEnabled then game:GetService("Workspace"):Reque

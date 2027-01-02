@@ -1658,6 +1658,13 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	xpFill.Size = UDim2.fromOffset(math.clamp(s.xp / math.max(s.xpNext, 1), 0, 1) * 92, 12)
 	local atSite = s.location == "site" and s.job
 	finishBtn.Visible = atSite and true or false
+	if atSite and s.job then -- greyed until the finish gate is met (Leaf parity)
+		local ready = (s.job.pct or 0) >= (s.job.finishMin or 75)
+		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 116, 152)
+			or Color3.fromRGB(110, 118, 130)
+		finishBtn.Text = ready and "FINISH JOB"
+			or string.format("FINISH JOB (%d%%+)", s.job.finishMin or 75)
+	end
 	local coop = s.coop
 	inviteBtn.Visible = (coop and coop.enabled and atSite) and true or false
 	if not inviteBtn.Visible then crewPanel.Visible = false end
@@ -1727,7 +1734,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			table.insert(lines, catTag(cat) .. " left: " .. (j.remaining[cat] or 0))
 		end
 		jobCounts.Text = table.concat(lines, "\n")
-		local acc = string.format("Sorting accuracy: %.0f%% (%d/%d)%s", j.accuracy, j.correct, j.attempts,
+		local acc = string.format("Sorting accuracy: %.1f%% (%d/%d)%s", j.accuracy, j.correct, j.attempts,
 			(s.streak and s.streak >= 3) and ("  |  streak " .. s.streak) or "")
 		if j.tier == "big" then
 			if j.finaleDone >= j.finaleTotal then
@@ -2591,6 +2598,7 @@ end)
 		if CFG.kind == "logging" then return lastState end
 		return state
 	end
+	local fireArm = { id = nil, at = -9, window = 6 } -- UI13 parity: two-tap FIRE confirm
 	local function fireWorker(action, id, role)
 		pcall(function()
 			if CFG.kind == "pizza" then fire("WorkerAction", action, id, role)
@@ -2697,23 +2705,43 @@ end)
 						or ("HIRE $" .. tostring(cost)),
 					UDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),
 					hired and CFG.kind ~= "logging" and Color3.fromRGB(110, 118, 130)
-						or Color3.fromRGB(46, 190, 96), 16)
+						or (not hired and (st.coins or 0) < cost and Color3.fromRGB(200, 130, 60))
+						or Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
 					if hired and CFG.kind ~= "logging" then return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, "FIRE", UDim2.new(0, 104, 0, 44),
-					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
+				local fireArmed = hired and fireArm.id == def.id
+					and os.clock() - fireArm.at <= fireArm.window
+				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or "FIRE",
+					UDim2.new(0, 104, 0, 44), UDim2.new(1, -178, 0, 46),
+					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end
+					if not (fireArm.id == def.id
+						and os.clock() - fireArm.at <= fireArm.window) then
+						fireArm.id, fireArm.at = def.id, os.clock()
+						fireBtn.Text = "SURE?" -- hire cost not refunded; tap again
+						local armedId = def.id
+						task.delay(fireArm.window + 0.05, function()
+							if fireArm.id == armedId
+								and os.clock() - fireArm.at > fireArm.window then
+								fireArm.id = nil
+								if wpanel.Visible then refreshWorkers() end
+							end
+						end)
+						return
+					end
+					fireArm.id = nil
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
 				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
-					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+					UDim2.new(1, -356, 0, 98),
+					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
 					if not hired then return end

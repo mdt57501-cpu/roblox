@@ -1,4 +1,56 @@
-tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
+{ Name = "WorkerE_Trail" }, workspace)
+	for i = 1, 9 do
+		local chev = {}
+		for _, side in ipairs({ "l", "r" }) do
+			chev[side] = mk("Part", { Name = "Chevron" .. i .. side,
+				Size = Vector3.new(0.58, 0.4, 2.0),
+				Color = GREEN, Material = Enum.Material.Neon, Anchored = true,
+				CanCollide = false, CanQuery = false, CanTouch = false,
+				CastShadow = false, Transparency = 1 }, arrowFolder)
+		end
+		arrows[i] = chev
+	end
+	local eHeldAt, nearNpc = nil, nil
+	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
+		if input.KeyCode == Enum.KeyCode.M then
+			if panel.Visible then showOnly(nil) else openPanel(curTab) end
+		end
+		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.Escape and hidden.Visible then showOnly(nil) end
+	end) end
+	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end
+	end) end
+
+	local tickN = 0
+	local lastPanelSig = nil
+	local function onTick()
+		tickN += 1
+		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
+		fitScale()
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local step, total, title, sub, frac = objective()
+		objStep.Text = "STEP " .. step .. "/" .. total
+		objTitle.Text = title
+		if not trackedName or (state and state.job) then objSub.Text = sub end
+		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
+		-- Crew D (PW WORKERS-panel class): hire/fire/assign rebuild
+		-- ran on click, before the server StateUpdate landed, and
+		-- nothing rebuilt on arrival -- rows stayed stale (HIRE on
+		-- an already-hired worker). Rebuild when the panel is open
+		-- and coins/workers signature actually changes.
+		if panel.Visible and state then
+			local sig = tostring(state.coins or state.cash or 0)
+			if type(state.workers) == "table" then
+				local ids = {}
+				for id in pairs(state.workers) do ids[#ids + 1] = tostring(id) end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
 				end
 			else
 				sig ..= "|" .. tostring(state.workers or 0)

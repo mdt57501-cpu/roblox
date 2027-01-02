@@ -1,4 +1,14 @@
- vibrant chunky restyle of existing buttons/panels.
+stStreamAroundAsync(hrp.Position, 8) end
+		end)
+		task.wait(4)
+	end
+end)
+
+-- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
+-- Chunky tutorial step card (top-centre, mirrors the live objective),
+-- compass pill, hold ring, glowing objective trail to the board,
+-- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
+-- and a vibrant chunky restyle of existing buttons/panels.
 -- No new buttons, no economy, LMB/hold-E rules untouched.
 ;(function()
 	local Players = game:GetService("Players")
@@ -700,6 +710,7 @@
 		if CFG.kind == "logging" then return lastState end
 		return state
 	end
+	local fireArm = { id = nil, at = -9, window = 6 } -- UI13 parity: two-tap FIRE confirm
 	local function fireWorker(action, id, role)
 		pcall(function()
 			if CFG.kind == "pizza" then fire("WorkerAction", action, id, role)
@@ -806,23 +817,43 @@
 						or ("HIRE $" .. tostring(cost)),
 					UDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),
 					hired and CFG.kind ~= "logging" and Color3.fromRGB(110, 118, 130)
-						or Color3.fromRGB(46, 190, 96), 16)
+						or (not hired and (st.coins or 0) < cost and Color3.fromRGB(200, 130, 60))
+						or Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
 					if hired and CFG.kind ~= "logging" then return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, "FIRE", UDim2.new(0, 104, 0, 44),
-					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
+				local fireArmed = hired and fireArm.id == def.id
+					and os.clock() - fireArm.at <= fireArm.window
+				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or "FIRE",
+					UDim2.new(0, 104, 0, 44), UDim2.new(1, -178, 0, 46),
+					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end
+					if not (fireArm.id == def.id
+						and os.clock() - fireArm.at <= fireArm.window) then
+						fireArm.id, fireArm.at = def.id, os.clock()
+						fireBtn.Text = "SURE?" -- hire cost not refunded; tap again
+						local armedId = def.id
+						task.delay(fireArm.window + 0.05, function()
+							if fireArm.id == armedId
+								and os.clock() - fireArm.at > fireArm.window then
+								fireArm.id = nil
+								if wpanel.Visible then refreshWorkers() end
+							end
+						end)
+						return
+					end
+					fireArm.id = nil
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
 				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
-					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+					UDim2.new(1, -356, 0, 98),
+					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
 					if not hired then return end
