@@ -1480,3 +1480,123 @@ do
 		end
 	end)
 end
+
+
+-- DIALOGUE-OVERLAP GUARD (Bobby screenshot: dialogue box + 'Crew
+-- Guide' + 'Dex - Demo Crew' nameplate stacked unreadable at NPC
+-- close-up). Mechanism: dialogue is screen-space, nameplates/bubbles
+-- are world-space BillboardGuis, and nothing suppressed either while
+-- the other was up -- at close range both claim the same pixels, and
+-- clustered NPCs stack their plates on each other. While any dialogue
+-- is open this hides every BillboardGui within 34 studs of the
+-- character (speaking + nearby NPC plates/bubbles/signs), hides the
+-- objective/tutorial HUD card so it cannot stack over the scene, and
+-- keeps the dialogue bottom-anchored clear of the NPC's head (several
+-- games floated it 250-294px up, into head height at close-up).
+-- Nameplate-class plates (named, or parented to a head part) are also
+-- capped to 30 studs and forced single-line locally, so no plate
+-- reads across the hub or wraps into a two-line block. Speech bubbles
+-- keep their wrapping. Everything is client-local; originals are
+-- restored when the dialogue closes.
+;(function() -- function scope: several clients sit at the 200-local chunk cap
+	local player = game:GetService("Players").LocalPlayer
+	local DLG = { WorkerE_Dialogue = true, DialogueCard = true, WorkBDialogue = true }
+	local HUD = { WorkerE_Objective = true, ObjectiveCard = true, ObjectivePanel = true,
+		RefBarTutorialCard = true, ObjectivePill = true }
+	local PLATE = { Nameplate = true, CrewTag = true, SpeechBubble = true, NpcBubble = true }
+	local BUBBLE = { SpeechBubble = true, NpcBubble = true }
+	local hiddenBB, hiddenHud, tick = {}, {}, 0
+	local function shown(o)
+		while o and not o:IsA("ScreenGui") do
+			if o:IsA("GuiObject") and not o.Visible then return false end
+			o = o.Parent
+		end
+		return o ~= nil and o.Enabled
+	end
+	local function restore()
+		for bb in pairs(hiddenBB) do
+			if bb.Parent then
+				-- never resurrect an empty bubble the game switched off
+				-- while we held it hidden
+				local hasText = false
+				for _, d in ipairs(bb:GetDescendants()) do
+					if d:IsA("TextLabel") and d.Text ~= "" then hasText = true break end
+				end
+				if hasText then bb.Enabled = true end
+			end
+		end
+		hiddenBB = {}
+		for o in pairs(hiddenHud) do if o.Parent then o.Visible = true end end
+		hiddenHud = {}
+	end
+	local function step()
+		local pg = player and player:FindFirstChildOfClass("PlayerGui")
+		if not pg then return end
+		tick += 1
+		local dlgOpen = false
+		for _, d in ipairs(pg:GetDescendants()) do
+			if DLG[d.Name] and d:IsA("GuiObject") and shown(d) then
+				dlgOpen = true
+				-- bottom-anchor: clear of the NPC head at close-up
+				if d.AnchorPoint ~= Vector2.new(0.5, 1) then d.AnchorPoint = Vector2.new(0.5, 1) end
+				local want = UDim2.new(0.5, 0, 1, -18)
+				if d.Position ~= want then d.Position = want end
+			elseif HUD[d.Name] and d:IsA("GuiObject") and d.Visible and shown(d) then
+				hiddenHud[d] = true -- applied below only if dialogue open
+			end
+		end
+		if not dlgOpen then
+			-- HUD entries collected above were never hidden; drop them
+			if next(hiddenBB) or next(hiddenHud) then
+				local keep = hiddenHud; hiddenHud = {}
+				-- restore only what a previous open actually hid: those
+				-- are exactly the currently-invisible ones
+				for o in pairs(keep) do if o.Parent and not o.Visible then hiddenHud[o] = true end end
+				restore()
+			end
+			hiddenHud = {}
+		end
+		-- plate cap/single-line pass: every ~2s, and on dialogue open
+		if dlgOpen or tick % 13 == 0 then
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			local cam = workspace.CurrentCamera
+			local origin = (root and root.Position) or (cam and cam.CFrame.Position)
+			for _, bb in ipairs(workspace:GetDescendants()) do
+				if bb:IsA("BillboardGui") then
+					local parent = bb.Parent
+					local headPlate = parent and parent:IsA("BasePart")
+						and string.lower(parent.Name) == "head"
+					if PLATE[bb.Name] or headPlate then
+						if bb.MaxDistance == 0 or bb.MaxDistance > 30 then bb.MaxDistance = 30 end
+						if not BUBBLE[bb.Name] then
+							for _, d in ipairs(bb:GetDescendants()) do
+								if d:IsA("TextLabel") and d.TextWrapped then
+									d.TextWrapped = false
+									d.TextTruncate = Enum.TextTruncate.AtEnd
+								end
+							end
+						end
+					end
+					if dlgOpen and origin and bb.Enabled and not hiddenBB[bb] then
+						local adornee = bb.Adornee or parent
+						if adornee and adornee:IsA("BasePart")
+							and (adornee.Position - origin).Magnitude <= 34 then
+							hiddenBB[bb] = true
+							bb.Enabled = false
+						end
+					end
+				end
+			end
+		end
+		if dlgOpen then
+			for o in pairs(hiddenHud) do if o.Parent and o.Visible then o.Visible = false end end
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			pcall(step)
+		end
+	end)
+end)()
