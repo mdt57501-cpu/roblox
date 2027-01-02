@@ -1943,3 +1943,12 @@ end)()
 	local pg = player:WaitForChild("PlayerGui", 10)
 	if pg then gui.Parent = pg end
 end)()
+
+
+-- DIALOGUE-OVERLAP GUARD (Bobby screenshot: dialogue box + 'Crew
+-- Guide' + 'Dex - Demo Crew' nameplate stacked unreadable at NPC
+-- close-up). Mechanism: dialogue is screen-space, nameplates/bubbles
+-- are world-space BillboardGuis, and nothing suppressed either while
+-- the other was up -- at close range both claim the same pixels, and
+-- clustered NPCs stack their plates on each other. While any dialogue
+-- is open this hides every BillboardGui

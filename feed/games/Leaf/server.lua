@@ -9589,8 +9589,8 @@ end)
 		limb("mulchHose", 2.5, 0.5, 0.5, 0.72, 1.5, -1.45, Color3.fromRGB(38, 104, 62), Enum.Material.Rubber, Enum.PartType.Cylinder, 90, "Mulcher")
 		limb("mulchNozzle", 1.55, 0.5, 0.95, 0.72, 0.85, -2.95, Color3.fromRGB(255, 92, 60), Enum.Material.SmoothPlastic, nil, 0, "Mulcher")
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
-		bb.MaxDistance = 140; bb.Parent = parts.head
+		bb.Size = UDim2.fromOffset(190, 30); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 30 -- dialogue-overlap: near-only, single-line plate; bb.Parent = parts.head
 		local tag = Instance.new("TextLabel")
 		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(122, 62, 26)
 		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
@@ -9869,7 +9869,7 @@ end)
 						local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
 						pose(w, w.pos + Vector3.new(0, bob, 0), yaw, work,
 							moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
-						local label = w.def.name .. "\n" .. role
+						local label = w.def.name .. " - " .. role
 							.. (resting and " (resting)" or (onSite and pct < 92 and " - working" or ""))
 						if w.tag.Text ~= label then w.tag.Text = label end
 					end
