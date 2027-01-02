@@ -1272,6 +1272,15 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	-- PW lesson: rebuild open panels only when inputs changed
 	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
 		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+		.. "|" .. tostring(s.timber) .. "|" .. tostring(s.pickName)
+	-- Crew D: savedPct/bigFull/locked must refresh an open TAKE A JOB
+	-- panel (leaving a contract changed none of coins/level/location).
+	if type(s.jobs) == "table" then
+		for _, j in ipairs(s.jobs) do
+			psig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct)
+				.. ":" .. tostring(j.bigFull) .. ":" .. tostring(j.locked)
+		end
+	end
 	if type(s.upgrades) == "table" then
 		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)

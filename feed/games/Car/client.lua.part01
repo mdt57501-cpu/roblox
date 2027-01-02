@@ -1,4 +1,6 @@
-nd(msg, "Tank empty", 1, true)
+true) then
+				playSound("success")
+			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
 				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
 				playSound("error", 0.8)
 			end
@@ -1254,7 +1256,22 @@ refreshHUD()
 				openDlg()
 			end
 		end
-		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+		-- Crew D signature refresh (was fixed-delay rebuild): open
+		-- WORKERS/JOBS list rebuilds only when crew/job inputs change.
+		if panel.Visible and tickN % 12 == 0 then
+			local sig = tostring(state and (state.coins or state.cash) or 0)
+				.. "|" .. tostring(state and state.level or 0)
+				.. "|" .. tostring(state and state.workers or "")
+			if state and state.workerDefs then
+				for _, w in ipairs(state.workerDefs) do
+					sig ..= "|" .. tostring(w.id) .. ":" .. tostring(w.hired) .. ":" .. tostring(w.role)
+				end
+			end
+			if state and state.jobs then
+				for _, j in ipairs(state.jobs) do sig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct) end
+			end
+			if sig ~= panel._crewSig then panel._crewSig = sig; rebuildList() end
+		end
 	end
 	if RunService.Heartbeat then
 		RunService.Heartbeat:Connect(onTick)
@@ -1327,8 +1344,8 @@ body.Text = table.concat({
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
-    "5. WORKERS: add free session buddies, check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS: real crew detail beside you at the site.",
+    "    HIRE / ASSIGN / FIRE - wage paid at finish if they worked."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -1870,20 +1887,4 @@ end)()
 		elseif kind == "leaf" then
 			local cell = hash2(math.floor(u / 1.5), math.floor(v / 1.5))
 			local fu, fv = (u / 1.5) % 1, (v / 1.5) % 1
-			local vein = math.abs(fu - fv) < 0.05 and 0.62 or 1
-			local edge = (fu < 0.06 or fv < 0.06) and 0.7 or 1
-			return (0.72 + cell * 0.62) * vein * edge, cell > 0.86
-		elseif kind == "carbon" then -- Crew B: carbon-fibre 2x2 weave
-			local cx, cy = math.floor(u * 3), math.floor(v * 3)
-			local over = (cx + cy) % 2 == 0
-			local fx, fy = (u * 3) % 1, (v * 3) % 1
-			local sheen = over and (0.55 + fx * 0.85) or (0.55 + fy * 0.85)
-			return sheen, over and fx > 0.82
-		elseif kind == "hazard" then -- DEEP-I: diagonal warning stripes
-			local band = ((u + v) % 2.2) < 1.1
-			local wear = 0.9 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.18
-			if band then return 0.16 * wear, false end
-			return 1.12 * wear, false
-		elseif kind == "snow" then
-			local drift = 0.9 + vnoise(u, v, 3.6) * 0.18
-			local spark = hash2
+			local vein = math.abs(

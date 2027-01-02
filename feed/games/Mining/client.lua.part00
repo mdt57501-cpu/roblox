@@ -1272,6 +1272,15 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	-- PW lesson: rebuild open panels only when inputs changed
 	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
 		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+		.. "|" .. tostring(s.timber) .. "|" .. tostring(s.pickName)
+	-- Crew D: savedPct/bigFull/locked must refresh an open TAKE A JOB
+	-- panel (leaving a contract changed none of coins/level/location).
+	if type(s.jobs) == "table" then
+		for _, j in ipairs(s.jobs) do
+			psig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct)
+				.. ":" .. tostring(j.bigFull) .. ":" .. tostring(j.locked)
+		end
+	end
 	if type(s.upgrades) == "table" then
 		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
 		table.sort(ids)
@@ -1964,12 +1973,4 @@ end)
 		REF.mapDots[spec[1]] = dot
 	end
 	local function mapPos(dot, x, z) -- hub x -90..90, z -30..90 -> map
-		dot.Position = UDim2.new(math.clamp((x + 90) / 180, 0.04, 0.96), 0,
-			math.clamp((z + 30) / 120, 0.08, 0.92), 0)
-	end
-	mapPos(REF.mapDots.shop, -34, 14)
-	-- dialogue card (bottom centre): name chip + typewriter + next/skip
-	local dlg = frame(gui, 0.5, 0.78, 0.52, 0.15, rgb(16, 26, 48), 0.04)
-	dlg.AnchorPoint = Vector2.new(0.5, 0)
-	dlg.Name = "DialogueCard"; dlg.Visible = false; dlg.ZIndex = 14
-	REF.dlgName = label(dlg, "", 0.04, 0.06, 0.6, 0.
+		dot.Position = UDim2.new(math.clamp((x + 90)

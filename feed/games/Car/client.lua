@@ -514,6 +514,7 @@ local crewPanelOpen = false
 connect(crewBtn, "MouseButton1Click", function()
 	playSound("ui_click")
 	crewPanelOpen = not crewPanel.Visible
+	if crewPanelOpen and PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end -- one-modal
 	crewPanel.Visible = crewPanelOpen
 	if PANELSAFE then PANELSAFE.sync() end
 end)
@@ -3295,7 +3296,22 @@ refreshHUD()
 				openDlg()
 			end
 		end
-		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+		-- Crew D signature refresh (was fixed-delay rebuild): open
+		-- WORKERS/JOBS list rebuilds only when crew/job inputs change.
+		if panel.Visible and tickN % 12 == 0 then
+			local sig = tostring(state and (state.coins or state.cash) or 0)
+				.. "|" .. tostring(state and state.level or 0)
+				.. "|" .. tostring(state and state.workers or "")
+			if state and state.workerDefs then
+				for _, w in ipairs(state.workerDefs) do
+					sig ..= "|" .. tostring(w.id) .. ":" .. tostring(w.hired) .. ":" .. tostring(w.role)
+				end
+			end
+			if state and state.jobs then
+				for _, j in ipairs(state.jobs) do sig ..= "|" .. tostring(j.id) .. ":" .. tostring(j.savedPct) end
+			end
+			if sig ~= panel._crewSig then panel._crewSig = sig; rebuildList() end
+		end
 	end
 	if RunService.Heartbeat then
 		RunService.Heartbeat:Connect(onTick)
@@ -3368,8 +3384,8 @@ body.Text = table.concat({
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
-    "5. WORKERS: add free session buddies, check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS: real crew detail beside you at the site.",
+    "    HIRE / ASSIGN / FIRE - wage paid at finish if they worked."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"

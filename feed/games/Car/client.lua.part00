@@ -514,6 +514,7 @@ local crewPanelOpen = false
 connect(crewBtn, "MouseButton1Click", function()
 	playSound("ui_click")
 	crewPanelOpen = not crewPanel.Visible
+	if crewPanelOpen and PANELSAFE and PANELSAFE.closeAll then PANELSAFE.closeAll() end -- one-modal
 	crewPanel.Visible = crewPanelOpen
 	if PANELSAFE then PANELSAFE.sync() end
 end)
@@ -2037,6 +2038,4 @@ local function bindRemotes(folder)
 	if remotes.Toast then
 		connect(remotes.Toast, "OnClientEvent", function(msg)
 			msg = tostring(msg)
-			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
-				playSound("success")
-			elseif string.find(msg, "won't work", 1, true) or string.fi
+			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, 
