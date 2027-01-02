@@ -1,4 +1,6 @@
-	settings._invitePopup.Visible = true
+hen
+			if r.inviteFrom and not r.partner then
+				settings._invitePopup.Visible = true
 				settings._inviteText.Text = r.inviteFrom .. " invited you to crew up!\n"
 					.. "Shared rare bonuses, equal split · expires in "
 					.. (r.inviteExpiresIn or 0) .. "s"
@@ -1178,32 +1180,40 @@ end)
 					net, hired and "" or " once hired (Lv1)"),
 					UDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,
 					Color3.fromRGB(210, 240, 220))
+				local atMax = CFG.kind == "logging" and hired and not st.helperCost
 				local hireBtn = chunkyBtn(cardF,
-					hired and (CFG.kind == "logging" and ("UPGRADE $" .. tostring(cost)) or "HIRED")
+					atMax and "MAX LEVEL"
+						or hired and (CFG.kind == "logging" and ("UPGRADE $" .. tostring(cost)) or "HIRED")
 						or ("HIRE $" .. tostring(cost)),
 					UDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),
-					hired and CFG.kind ~= "logging" and Color3.fromRGB(110, 118, 130)
+					(atMax or (hired and CFG.kind ~= "logging")) and Color3.fromRGB(110, 118, 130)
 						or Color3.fromRGB(46, 190, 96), 16)
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
+					if atMax then return end -- Crew D: was "UPGRADE $5000" at max
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, "FIRE", UDim2.new(0, 104, 0, 44),
-					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
+				local fireBtn = chunkyBtn(cardF, hired and "FIRE" or "NOT HIRED", UDim2.new(0, 104, 0, 44),
+					UDim2.new(1, -178, 0, 46),
+					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
+					if not hired then return end -- Crew D: no fire-before-hire toast
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
-					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+				local assignBtn = chunkyBtn(cardF,
+					hired and ("ASSIGN: " .. role) or "ASSIGN: hire first",
+					UDim2.new(0, 232, 0, 44), UDim2.new(1, -356, 0, 98),
+					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15)
 				local leaveBtn = chunkyBtn(cardF, "LEAVE", UDim2.new(0, 104, 0, 44),
 					UDim2.new(1, -116, 0, 98), Color3.fromRGB(96, 110, 140), 16)
 				leaveBtn.Name = "WorkBLeave_" .. def.id
 				leaveBtn.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
+					if not hired then return end -- Crew D: assign is hired-only
 					local idx = 1
 					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
 					local nextRole = CFG.roles[idx % #CFG.roles + 1]
@@ -1235,6 +1245,10 @@ end)
 			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
 			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
+			local pg = player:FindFirstChildOfClass("PlayerGui") -- Crew D one-modal
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "DeepHowToCard" then d.Visible = false end
+			end end
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
@@ -1342,7 +1356,20 @@ close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.from
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
-btn.Activated:Connect(function() card.Visible = not card.Visible end)
+btn.Activated:Connect(function()
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if not card.Visible then
+    for _, d in ipairs(guiParent:GetDescendants()) do
+      if d:IsA("Frame") and d.Visible and d ~= card then
+        local n = string.lower(d.Name)
+        if n:find("shop") or n:find("worker") or n:find("quest")
+          or n:find("setting") or n:find("dialogue") or n:find("jobs")
+          or n:find("reward") then d.Visible = false end
+      end
+    end
+  end
+  card.Visible = not card.Visible
+end)
 close.Activated:Connect(function() card.Visible = false end)
 -- DEEP-F stuck-panel guard: Esc closes how-to + any open shop/worker/
 -- quest/settings/dialogue/jobs panel (HUD cards are never matched).
@@ -1924,27 +1951,4 @@ end)()
 		end },
 		{ "CHOP!", function(b) -- log slice with axe bite, bottom-right
 			restyle(b, 24, C(60, 36, 14), 4, Enum.Font.GothamBlack, 0)
-			shape(b, 0.30, 0.52, 0.68, 0.50, C(238, 205, 160), 0.1)
-			shape(b, 0.19, 0.33, 0.735, 0.595, C(214, 170, 120), 0.1)
-			shape(b, 0.09, 0.16, 0.785, 0.68, C(180, 132, 86), 0.1)
-			shape(b, 0.05, 0.30, 0.80, 0.18, C(170, 116, 66), 0.12, 24, 0.4)
-			shape(b, 0.16, 0.18, 0.72, 0.10, C(205, 214, 226), 0.12, 24, 0.2)
-		end },
-		{ "HOW TO PLAY", function(b) -- three pines along the bottom
-			restyle(b, 16, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
-			for k = 0, 2 do
-				shape(b, 0.13, 0.30, 0.08 + k * 0.36, 0.66, C(56, 158, 86), 0.3, 0, 0.35)
-				shape(b, 0.09, 0.24, 0.10 + k * 0.36, 0.48, C(72, 178, 100), 0.3, 0, 0.35)
-			end
-		end },
-		{ "CREW", function(b) -- log pile, bottom
-			restyle(b, 16, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.34, 0.16, 0.08, 0.78, C(170, 116, 66), 0.15, 0, 0.45)
-			shape(b, 0.34, 0.16, 0.52, 0.78, C(190, 132, 78), 0.15, 0, 0.45)
-			shape(b, 0.10, 0.14, 0.12, 0.79, C(238, 205, 160), 0.15)
-		end },
-		{ "TALK", function(b) -- speech bubble, right
-			restyle(b, 16, C(20, 34, 60), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.24, 0.40, 0.70, 0.18, C(255, 250, 238), 0.14, 0, 0.3)
-			shape(b, 0.10, 0.18, 0.76, 0.56, C(255, 250, 238), 0.14, 35, 0.3)
-			shape(b, 0.05, 0
+			shape(b, 0.30, 0.52, 0.68, 0

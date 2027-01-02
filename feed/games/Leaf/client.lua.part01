@@ -1,4 +1,6 @@
-ns -- finish more jobs.")
+t max tier.")
+			elseif price ~= nil and (state.coins or 0) < price then
+				showToast("Not enough coins -- finish more jobs.")
 			else
 				-- Server checks shop proximity; its Toast explains a refusal.
 				fire("BuyUpgrade", itemId)
@@ -152,7 +154,7 @@ local finishCooldownUntil = 0
 connect(finishBtn, "MouseButton1Click", function()
 	local job = state.job
 	if not job then
-		showToast("No active job -- take one from JOBS.")
+		showToast("No active job -- take one from TAKE A JOB.")
 		return
 	end
 	local pct = tonumber(job.pct) or 0
@@ -2472,9 +2474,4 @@ end)()
 	end
 	workspace.DescendantAdded:Connect(function(d)
 		if d:IsA("ProximityPrompt") and SOUND.a11y.promptKey ~= "E" then
-			task.defer(applyPromptKey)
-		end
-	end)
-	function SOUND.applyA11y(send)
-		applyPromptKey()
-		if send and SOUND.sendPrefs then 
+			task.defer(applyP

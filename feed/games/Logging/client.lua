@@ -752,7 +752,7 @@ local function togglePanel(p)
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if pg then
 		for _, d in ipairs(pg:GetDescendants()) do
-			if d.Name == "WorkBWorkerPanel" then d.Visible = false end
+			if d.Name == "WorkBWorkerPanel" or d.Name == "DeepHowToCard" then d.Visible = false end -- Crew D one-modal
 		end
 	end
 	p.Visible = not was
@@ -3215,32 +3215,40 @@ end)
 					net, hired and "" or " once hired (Lv1)"),
 					UDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,
 					Color3.fromRGB(210, 240, 220))
+				local atMax = CFG.kind == "logging" and hired and not st.helperCost
 				local hireBtn = chunkyBtn(cardF,
-					hired and (CFG.kind == "logging" and ("UPGRADE $" .. tostring(cost)) or "HIRED")
+					atMax and "MAX LEVEL"
+						or hired and (CFG.kind == "logging" and ("UPGRADE $" .. tostring(cost)) or "HIRED")
 						or ("HIRE $" .. tostring(cost)),
 					UDim2.new(0, 168, 0, 44), UDim2.new(1, -356, 0, 46),
-					hired and CFG.kind ~= "logging" and Color3.fromRGB(110, 118, 130)
+					(atMax or (hired and CFG.kind ~= "logging")) and Color3.fromRGB(110, 118, 130)
 						or Color3.fromRGB(46, 190, 96), 16)
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
+					if atMax then return end -- Crew D: was "UPGRADE $5000" at max
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, "FIRE", UDim2.new(0, 104, 0, 44),
-					UDim2.new(1, -178, 0, 46), Color3.fromRGB(226, 72, 52), 16)
+				local fireBtn = chunkyBtn(cardF, hired and "FIRE" or "NOT HIRED", UDim2.new(0, 104, 0, 44),
+					UDim2.new(1, -178, 0, 46),
+					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
+					if not hired then return end -- Crew D: no fire-before-hire toast
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local assignBtn = chunkyBtn(cardF, "ASSIGN: " .. role, UDim2.new(0, 232, 0, 44),
-					UDim2.new(1, -356, 0, 98), Color3.fromRGB(84, 140, 255), 15)
+				local assignBtn = chunkyBtn(cardF,
+					hired and ("ASSIGN: " .. role) or "ASSIGN: hire first",
+					UDim2.new(0, 232, 0, 44), UDim2.new(1, -356, 0, 98),
+					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15)
 				local leaveBtn = chunkyBtn(cardF, "LEAVE", UDim2.new(0, 104, 0, 44),
 					UDim2.new(1, -116, 0, 98), Color3.fromRGB(96, 110, 140), 16)
 				leaveBtn.Name = "WorkBLeave_" .. def.id
 				leaveBtn.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
+					if not hired then return end -- Crew D: assign is hired-only
 					local idx = 1
 					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
 					local nextRole = CFG.roles[idx % #CFG.roles + 1]
@@ -3272,6 +3280,10 @@ end)
 			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
 			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
+			local pg = player:FindFirstChildOfClass("PlayerGui") -- Crew D one-modal
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "DeepHowToCard" then d.Visible = false end
+			end end
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
@@ -3379,7 +3391,20 @@ close.Position = UDim2.new(0.5, 0, 1, -16); close.BackgroundColor3 = Color3.from
 close.TextColor3 = Color3.fromRGB(255,255,255); close.Font = Enum.Font.GothamBlack
 close.TextSize = 22; close.Text = "GOT IT - GO!"; close.Parent = card
 corner(close, 16); stroke(close, Color3.fromRGB(24,34,52), 3)
-btn.Activated:Connect(function() card.Visible = not card.Visible end)
+btn.Activated:Connect(function()
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if not card.Visible then
+    for _, d in ipairs(guiParent:GetDescendants()) do
+      if d:IsA("Frame") and d.Visible and d ~= card then
+        local n = string.lower(d.Name)
+        if n:find("shop") or n:find("worker") or n:find("quest")
+          or n:find("setting") or n:find("dialogue") or n:find("jobs")
+          or n:find("reward") then d.Visible = false end
+      end
+    end
+  end
+  card.Visible = not card.Visible
+end)
 close.Activated:Connect(function() card.Visible = false end)
 -- DEEP-F stuck-panel guard: Esc closes how-to + any open shop/worker/
 -- quest/settings/dialogue/jobs panel (HUD cards are never matched).

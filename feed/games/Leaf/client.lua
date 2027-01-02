@@ -703,7 +703,7 @@ zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(260, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
 local _, jobFill = bar(jobCard, UDim2.fromOffset(260, 14), UDim2.fromOffset(12, 90), COL.green)
-local jobDetail = label(jobCard, "Open JOBS and pick one -- we send you to your own site.", UDim2.fromOffset(260, 40), UDim2.fromOffset(12, 106), 14, COL.muted, Enum.TextXAlignment.Center)
+local jobDetail = label(jobCard, "Open TAKE A JOB and pick one -- we send you to your own site.", UDim2.fromOffset(260, 40), UDim2.fromOffset(12, 106), 14, COL.muted, Enum.TextXAlignment.Center)
 jobDetail.TextYAlignment = Enum.TextYAlignment.Top
 
 -- Zone rows (pool of 6; contract sends 4-5). Row = name+left, mini
@@ -1002,7 +1002,9 @@ local function showPanel(p)
 	-- one-modal: WORKERS/dialogue overlay + how-to never stack under main
 	local pg = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if pg then for _, d in ipairs(pg:GetDescendants()) do
-		if d.Name == "WorkerE_Hidden" or d.Name == "DeepHowToCard"
+		if d.Name == "WorkerE_Hidden" or d.Name == "WorkerE_Manage"
+			or d.Name == "WorkerE_Card" or d.Name == "WorkerE_Dialogue"
+			or d.Name == "DeepHowToCard"
 			or d.Name == "DeepHowToBackdrop" then d.Visible = false end
 	end end
 	p.Visible = true
@@ -2310,7 +2312,7 @@ local finishCooldownUntil = 0
 connect(finishBtn, "MouseButton1Click", function()
 	local job = state.job
 	if not job then
-		showToast("No active job -- take one from JOBS.")
+		showToast("No active job -- take one from TAKE A JOB.")
 		return
 	end
 	local pct = tonumber(job.pct) or 0
