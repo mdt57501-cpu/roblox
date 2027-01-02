@@ -497,7 +497,17 @@ RunService.RenderStepped:Connect(function()
 end)
 local prestigeBtn = button(gui, "\u{2605} PRESTIGE", 0.873, 0.355, 0.115, 0.055, rgb(140, 84, 200))
 prestigeBtn.Name = "PrestigeBtn"; prestigeBtn.Visible = false
-prestigeBtn.MouseButton1Click:Connect(function() R.Prestige:FireServer() end)
+local prestigeArmedUntil = 0
+prestigeBtn.MouseButton1Click:Connect(function() -- two-tap: prestige resets progress, never one-tap
+	if os.clock() < prestigeArmedUntil then
+		prestigeArmedUntil = 0; prestigeBtn.Text = "\u{2605} PRESTIGE"
+		R.Prestige:FireServer()
+	else
+		prestigeArmedUntil = os.clock() + 4
+		prestigeBtn.Text = "SURE? RESET"
+		if pushToastRef then pushToastRef("Prestige resets level/upgrades for a permanent pay boost - tap SURE? RESET to confirm.") end
+	end
+end)
 local settingsPanel = frame(gui, 0.5, 0.5, 0.42, 0.92, PANEL, 0.03)
 settingsPanel.AnchorPoint = Vector2.new(0.5, 0.5)
 settingsPanel.Visible = false
@@ -1038,9 +1048,19 @@ shopBtn.MouseButton1Click:Connect(function()
 	shopPanel.Visible = not shopPanel.Visible
 	refreshPanels(); R8C.syncBackdrop()
 end)
-finishBtn.MouseButton1Click:Connect(function() R.FinishJob:FireServer() end)
+finishBtn.MouseButton1Click:Connect(function()
+	if state and state.job and state.job.pct < (state.job.finishPct or 90) then
+		localToast(string.format("Finish at %d%% mined - you are at %.1f%%. Keep mining!", state.job.finishPct or 90, state.job.pct)); return
+	end
+	R.FinishJob:FireServer()
+end)
 leaveBtn.MouseButton1Click:Connect(function() R.LeaveJob:FireServer() end)
-sendBtn.MouseButton1Click:Connect(function() R.SendCart:FireServer() end)
+sendBtn.MouseButton1Click:Connect(function()
+	if state and state.job and (state.job.cartLoad or 0) <= 0 then
+		localToast("Cart is empty - load ore first (click chunks, then click the cart)."); return
+	end
+	R.SendCart:FireServer()
+end)
 beamBtn.MouseButton1Click:Connect(function()
 	-- shore the nearest unstable zone (server validates distance)
 	if state and state.job then
@@ -1139,8 +1159,8 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	if s.job then
 		local teach = ""
 		if not (s.seen and s.seen.firstPerfect) and s.job.pct < 1 and s.job.backpack == 0 and s.job.loose == 0 then teach = "  |  HOLD Left Mouse on a glowing crack, RELEASE in the gold"
-		elseif s.job.loose > 0 and s.job.backpack == 0 then teach = "  |  Click loose chunks to pick them up"
 		elseif s.job.cartLoad >= s.job.cartCap then teach = "  |  Cart full - click it to send to the tipple"
+		elseif s.job.loose > 0 and s.job.backpack == 0 then teach = "  |  Click loose chunks to pick them up"
 		elseif s.job.backpack >= s.job.packCap then teach = "  |  Backpack full - click the cart to load it" end
 		objLabel.Text = string.format("%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s",
 			s.job.name, s.job.pct, s.job.finishPct, s.job.backpack, s.job.packCap,
@@ -1163,9 +1183,13 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			tick.BackgroundTransparency = s.job.pct >= i * 25 and 0 or 0.6
 		end
 		finishBtn.Visible = true
+		local canFinish = s.job.pct >= (s.job.finishPct or 90)
+		finishBtn.Text = canFinish and "\u{2605} FINISH" or string.format("FINISH %d%% (%.1f%%)", s.job.finishPct or 90, s.job.pct)
+		finishBtn.BackgroundColor3 = canFinish and rgb(34, 158, 92) or rgb(95, 95, 105)
 		leaveBtn.Visible = true
 		leaveBtn.Text = "LEAVE"
 		sendBtn.Visible = true
+		sendBtn.BackgroundColor3 = (s.job.cartLoad or 0) > 0 and rgb(206, 140, 26) or rgb(95, 95, 105)
 		local anyUnstable = false
 		for _, zone in ipairs(s.job.zones) do
 			if zone.unstable and not zone.shored then anyUnstable = true end
@@ -1280,6 +1304,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 			wc.text, math.min(wc.prog, wc.goal), wc.goal, wc.done and " DONE" or "")
 	end
 	prestigeBtn.Visible = s.prestige ~= nil and s.prestige.enabled and not s.job
+	if os.clock() >= prestigeArmedUntil and prestigeBtn.Text ~= "\u{2605} PRESTIGE" then prestigeBtn.Text = "\u{2605} PRESTIGE" end
 	local isRiding = riding()
 	local isPassenger = isRiding and s.job.cartRide.role == "passenger"
 	rideBar.Visible = isRiding
@@ -2151,8 +2176,16 @@ end)
 						rgb(64, 130, 220), function()
 							R.WorkerAction:FireServer("assign", w.id)
 						end)
-					button(row, "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
-						R.WorkerAction:FireServer("fire", w.id)
+					local armed = REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0)
+					button(row, armed and "SURE?" or "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
+						if REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0) then
+							REF.fireArmedId = nil
+							R.WorkerAction:FireServer("fire", w.id)
+						else
+							REF.fireArmedId, REF.fireArmedUntil = w.id, os.clock() + 4
+							localToast("Fire " .. w.name .. "? Tap SURE? again to confirm.")
+							if REF.refreshWorkers then REF.refreshWorkers() end
+						end
 					end)
 				elseif hiredCount >= 3 then
 					-- Crew D: cap was invisible here - HIRE fired into a

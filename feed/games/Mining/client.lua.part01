@@ -1,4 +1,36 @@
-s/speed/skill/stamina/wage/hire/fire/
+e and rgb(214, 196, 164) or rgb(170, 200, 225)
+		drop.Transparency = inCave and 0.55 or 0.45
+		drop.CFrame = CFrame.new(centre + Vector3.new(
+			math.random(-42, 42), math.random(2, 30), math.random(-42, 42)))
+		drop.Parent = R8C.weatherFolder
+		table.insert(R8C.weatherDrops, drop)
+	end
+	local fall = reducedMotion and 0 or (inCave and 2.2 or 36)
+	for i = #R8C.weatherDrops, 1, -1 do
+		local drop = R8C.weatherDrops[i]
+		if i > cap or not drop.Parent then
+			drop:Destroy(); table.remove(R8C.weatherDrops, i)
+		else
+			local p = drop.Position
+			local ny = p.Y - fall * dt
+			if ny < centre.Y - 6 or math.abs(p.X - centre.X) > 55
+				or math.abs(p.Z - centre.Z) > 55 then
+				drop.CFrame = CFrame.new(centre + Vector3.new(
+					math.random(-42, 42), math.random(16, 32), math.random(-42, 42)))
+			else
+				drop.CFrame = CFrame.new(p.X + dt * (inCave and 0.7 or 3), ny, p.Z)
+			end
+		end
+	end
+end
+RunService.RenderStepped:Connect(function(dt)
+	R8C.weatherStep(math.min(dt or 0.016, 0.05))
+end)
+
+---------------------------------------------------------------- REFERENCE UI (worker D, frat-tycoon bar, no copy/theme)
+-- Top-right objective card + minimap, left icon rail, green arrow
+-- trail, NPC dialogue (name+text+next/skip, NO portrait), worker
+-- hire/manage cards (stars/speed/skill/stamina/wage/hire/fire/
 -- assign), jobs tabs+search. All panels hidden at spawn.
 -- (function scope: client chunk is at the 200-local register cap)
 ;(function()
@@ -176,8 +208,16 @@ s/speed/skill/stamina/wage/hire/fire/
 						rgb(64, 130, 220), function()
 							R.WorkerAction:FireServer("assign", w.id)
 						end)
-					button(row, "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
-						R.WorkerAction:FireServer("fire", w.id)
+					local armed = REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0)
+					button(row, armed and "SURE?" or "FIRE", 0.62, 0.56, 0.35, 0.34, rgb(196, 64, 52), function()
+						if REF.fireArmedId == w.id and os.clock() < (REF.fireArmedUntil or 0) then
+							REF.fireArmedId = nil
+							R.WorkerAction:FireServer("fire", w.id)
+						else
+							REF.fireArmedId, REF.fireArmedUntil = w.id, os.clock() + 4
+							localToast("Fire " .. w.name .. "? Tap SURE? again to confirm.")
+							if REF.refreshWorkers then REF.refreshWorkers() end
+						end
 					end)
 				elseif hiredCount >= 3 then
 					-- Crew D: cap was invisible here - HIRE fired into a

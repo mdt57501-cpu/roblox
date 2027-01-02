@@ -684,8 +684,12 @@ local function anyPanelOpen()
 	-- DEEP-H: dialogue + HOW-TO + worker card were missing (cast fired behind them)
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if pg then for _, d in ipairs(pg:GetDescendants()) do
-		if d.Visible and (d.Name == "DialogueCard" or d.Name == "DeepHowToCard"
-			or d.Name == "WorkerCard") then return true end
+		-- NOT "WorkerCard": that is a row inside the workers list,
+		-- Visible=true even while its panel is hidden, so counting it
+		-- made anyPanelOpen() true forever after WORKERS was opened
+		-- once (backdrop stuck, cast blocked). workerPanel above is
+		-- the real gate.
+		if d.Visible and (d.Name == "DialogueCard" or d.Name == "DeepHowToCard") then return true end
 	end end
 	return false
 end
