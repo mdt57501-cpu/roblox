@@ -996,8 +996,8 @@ end
 		wp("PickHead", 2.0, 0.32, 0.32, 1.3, 4.05, -1.0, rgb(150, 155, 165), nil, Enum.Material.Metal)
 		wp("OreChunk", 0.85, 0.7, 0.85, -0.8, 1.6, -1.1, rgb(242, 196, 64), Enum.PartType.Ball, Enum.Material.Metal)
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(200, 52); bb.StudsOffset = Vector3.new(0, 2.6, 0)
-		bb.MaxDistance = 90; bb.Parent = parts.Head
+		bb.Size = UDim2.fromOffset(200, 30); bb.StudsOffset = Vector3.new(0, 2.6, 0)
+		bb.MaxDistance = 30 -- dialogue-overlap: near-only, single-line plate; bb.Parent = parts.Head
 		local tag = Instance.new("TextLabel")
 		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = rgb(24, 40, 28)
 		tag.BackgroundTransparency = 0.15; tag.Font = Enum.Font.GothamBlack
@@ -1321,7 +1321,7 @@ end
 					if moving then mode = "walk" end
 					local bob = moving and math.abs(math.sin(now * 6 + w.phase)) * 0.14 or 0
 					pose(w, w.pos + Vector3.new(0, bob, 0), look or dest, mode, now)
-					local label = w.def.name .. "\n" .. w.def.role .. " - " .. station .. status
+					local label = w.def.name .. " - " .. w.def.role .. " - " .. station .. status
 					if w.tag.Text ~= label then w.tag.Text = label end
 				end
 			end
@@ -2010,4 +2010,4 @@ local function onPlayerAdded(player)
 			if d.diedOnce then
 				local hadCombo = (d.combo or 0) > 0
 				d.combo = 0
-				toast(player, "Back at the mine entrance. Backpack and cart kept
+				toast(player,
