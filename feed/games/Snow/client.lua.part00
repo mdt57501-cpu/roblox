@@ -74,6 +74,7 @@ local COL = {
 	amber = Color3.fromRGB(255, 170, 60), red = Color3.fromRGB(240, 90, 80),
 }
 local state = nil
+local panelSig = nil -- PW lesson: open-panel rebuild signature
 local R5CRef -- round 5 co-op replay handle
 local function make(class, props, parent)
 	local inst = Instance.new(class)
@@ -1013,8 +1014,22 @@ local function renderState()
 		end
 		b.TextTransparency = owned and 0 or 0.45
 	end
-	if jobsPanel.Visible then rebuildJobs() end
-	if shopPanel.Visible then rebuildShop() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	local psig = tostring(state.coins) .. "|" .. tostring(state.level)
+		.. "|" .. tostring(state.jobsDone) .. "|" .. tostring(state.location)
+	if type(state.upgrades) == "table" then
+		local ids = {} for id in pairs(state.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local u = state.upgrades[id]
+			psig ..= "|" .. id .. "=" .. tostring(type(u) == "table" and u.tier or u)
+		end
+	end
+	if psig ~= panelSig then
+		panelSig = psig
+		if jobsPanel.Visible then rebuildJobs() end
+		if shopPanel.Visible then rebuildShop() end
+	end
 end
 R.StateUpdate.OnClientEvent:Connect(function(newState)
 	state = newState
@@ -2144,18 +2159,4 @@ do
 	panelTitle.ZIndex = 11
 	panelTitle.Parent = panel
 	local panelSub = Instance.new("TextLabel")
-	panelSub.Size = UDim2.new(1, -28, 0, 40)
-	panelSub.Position = UDim2.new(0, 14, 0, 40)
-	panelSub.BackgroundTransparency = 1
-	panelSub.Text = "Partner joins your site. Pay splits equally, owner finishes. They must be at the hub."
-	panelSub.TextColor3 = Color3.fromRGB(205, 214, 228)
-	panelSub.Font = Enum.Font.Gotham
-	panelSub.TextSize = 14
-	panelSub.TextWrapped = true
-	panelSub.TextXAlignment = Enum.TextXAlignment.Left
-	panelSub.ZIndex = 11
-	panelSub.Parent = panel
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Name = "R7_PanelClose"
-	closeBtn.Text = "X"
-	closeBtn.Size = UDim2.new(0, 44, 0, 44)
+	panelSu

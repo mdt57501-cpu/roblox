@@ -1275,7 +1275,21 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		R8C.envClock = s.environment.clock; R8C.envClockAt = tick()
 		weatherOn = s.environment.weather == true
 	end
-	if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
+		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+	if type(s.upgrades) == "table" then
+		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local u = s.upgrades[id]
+			psig ..= "|" .. id .. "=" .. tostring(type(u) == "table" and u.tier or u)
+		end
+	end
+	if psig ~= R8C.panelSig then
+		R8C.panelSig = psig
+		if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
+	end
 	if R8C.trophyPanel.Visible then R8C.refreshTrophies() end
 end)
 
@@ -2070,7 +2084,7 @@ end)
 				row.ZIndex = 11
 				local stars = string.rep("\u{2605}", w.stars) .. string.rep("\u{2606}", 5 - w.stars)
 				label(row, w.name .. "  " .. stars, 0.02, 0.04, 0.5, 0.24, 18, CREAM)
-				label(row, w.role .. "  -  wage " .. w.wage .. " coins/contract"
+				label(row, w.role .. "  -  free session buddy (cosmetic, earns nothing)"
 					.. (hired and ("  -  assigned: " .. REF.hired[w.name].station) or ""),
 					0.02, 0.28, 0.56, 0.2, 13, GOLD)
 				for bi, barSpec in ipairs({ { "SPEED", w.speed }, { "SKILL", w.skill }, { "STAMINA", w.stamina } }) do
@@ -2099,14 +2113,11 @@ end)
 						REF.refreshWorkers()
 					end)
 				else
-					button(row, "HIRE  " .. w.wage .. "c", 0.62, 0.3, 0.35, 0.42,
+					button(row, "ADD BUDDY (free)", 0.62, 0.3, 0.35, 0.42,
 						rgb(34, 158, 92), function()
-							if state and (state.coins or 0) < w.wage then
-								pushToast("Need " .. w.wage .. " coins in hand to hire " .. w.name .. ".")
-								return
-							end
+							-- PW lesson: client-only buddy, no wage was ever charged
 							REF.hired[w.name] = { station = "FOLLOW", data = w }
-							pushToast(w.name .. " hired! Assign them a station.")
+							pushToast(w.name .. " joined as a buddy! Assign them a station (cosmetic).")
 							REF.refreshWorkers()
 						end)
 				end

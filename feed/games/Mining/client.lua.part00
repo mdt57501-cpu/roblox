@@ -1275,7 +1275,21 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		R8C.envClock = s.environment.clock; R8C.envClockAt = tick()
 		weatherOn = s.environment.weather == true
 	end
-	if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
+		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+	if type(s.upgrades) == "table" then
+		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local u = s.upgrades[id]
+			psig ..= "|" .. id .. "=" .. tostring(type(u) == "table" and u.tier or u)
+		end
+	end
+	if psig ~= R8C.panelSig then
+		R8C.panelSig = psig
+		if jobsPanel.Visible or shopPanel.Visible then refreshPanels() end
+	end
 	if R8C.trophyPanel.Visible then R8C.refreshTrophies() end
 end)
 
@@ -1955,16 +1969,4 @@ end)
 	dlg.Name = "DialogueCard"; dlg.Visible = false; dlg.ZIndex = 14
 	REF.dlgName = label(dlg, "", 0.04, 0.06, 0.6, 0.24, 16, GOLD)
 	REF.dlgText = label(dlg, "", 0.04, 0.32, 0.92, 0.44, 16, CREAM)
-	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
-	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
-	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
-	local function typeLine(text)
-		REF.typeToken += 1
-		local token = REF.typeToken
-		REF.dlgText.Text = text
-		REF.dlgText.MaxVisibleGraphemes = 0
-		local total = utf8.len(text) or #text
-		task.spawn(function()
-			for i = 1, total do
-				if REF.typeToken ~= toke
+	RE

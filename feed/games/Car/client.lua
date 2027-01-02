@@ -2787,16 +2787,16 @@ refreshHUD()
 		return { name = name, seed = i * 7 + 3, worker = true, hired = isHired,
 			soapSlot = soapSlot, wage = wage,
 			sub = (isHired and "HIRED" or "Candidate") .. "  •  " .. role ..
-				(soapSlot and ("  •  hire $" .. fmtN(wage)) or ("  •  wage $" .. wage .. "/job")),
+				(soapSlot and ("  •  hire $" .. fmtN(wage)) or "  •  free session buddy"),
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
 				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
 			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
-			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
+			action = soapSlot and (isHired and "FIRE" or "HIRE") or (isHired and "REMOVE" or "ADD BUDDY"), action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
+				or "Session buddy: follows you and mimes the role this session. Free, cosmetic only - earns nothing, no wage charged.",
 			role = role }
 	end
 	local function crewRows()
@@ -2960,7 +2960,7 @@ refreshHUD()
 					return
 				end
 				hired[row.name] = { role = row.role, helper = spawnHelper(row) }
-				objSub.Text = "Hired " .. row.name .. " (" .. row.role .. ", $" .. row.wage .. "/job)"; objFeedbackUntil = os.clock() + 3
+				objSub.Text = row.name .. " joined as your " .. row.role .. " buddy (free, cosmetic)"; objFeedbackUntil = os.clock() + 3
 			end
 			return
 		end

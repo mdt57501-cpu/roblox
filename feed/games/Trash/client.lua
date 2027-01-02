@@ -67,6 +67,7 @@ for _, name in ipairs({ "GrabAttempt", "DepositAttempt", "DropCarried", "TakeJob
 	R[name] = remotes:WaitForChild(name)
 end
 local state = nil
+local panelSig = nil -- PW lesson: open-panel rebuild signature
 local CAT_COLORS = {
 	recycle = Color3.fromRGB(46, 110, 160), trash = Color3.fromRGB(84, 88, 92),
 	compost = Color3.fromRGB(74, 122, 62), hazard = Color3.fromRGB(176, 92, 40),
@@ -1788,8 +1789,22 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		carriedCard.BackgroundColor3 = PANEL
 	end
 	trophyBtn.Visible = not atSite
-	if jobsPanel.Visible then refreshJobs() end
-	if shopPanel.Visible then refreshShop() end
+	-- PW lesson: rebuild open panels only when inputs changed
+	local psig = tostring(s.coins) .. "|" .. tostring(s.level)
+		.. "|" .. tostring(s.jobsDone) .. "|" .. tostring(s.location)
+	if type(s.upgrades) == "table" then
+		local ids = {} for id in pairs(s.upgrades) do ids[#ids + 1] = id end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local u = s.upgrades[id]
+			psig ..= "|" .. id .. "=" .. tostring(type(u) == "table" and u.tier or u)
+		end
+	end
+	if psig ~= panelSig then
+		panelSig = psig
+		if jobsPanel.Visible then refreshJobs() end
+		if shopPanel.Visible then refreshShop() end
+	end
 	if trophyPanel.Visible then refreshTrophies() end
 	weatherOn = s.environment ~= nil and s.environment.weather == true
 end)

@@ -1504,6 +1504,7 @@ print("[SoapTycoon] client ready")
 			if panel.Visible then showOnly(nil) else openPanel(curTab) end
 		end
 		if input.KeyCode == Enum.KeyCode.T then openDlg() end
+		if input.KeyCode == Enum.KeyCode.Escape then showOnly(nil) end -- PW lesson: workers panel/card/dlg
 	end) end
 	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = nil end

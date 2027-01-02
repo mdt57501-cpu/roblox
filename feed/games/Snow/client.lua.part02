@@ -1,4 +1,21 @@
-tion.X) / range, -0.5, 0.5)
+.58, 0.4, 2.0 * pulse)
+						a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
+							* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+						a.Transparency = 0.08 + t * 0.5
+					end
+				else
+					chev.l.Transparency = 1; chev.r.Transparency = 1
+				end
+			end
+		else
+			objDist.Text = ""
+			for _, chev in ipairs(arrows) do chev.l.Transparency = 1; chev.r.Transparency = 1 end
+		end
+		-- minimap (player-centred, north-up, 220 stud range)
+		if hrp and mapCard.Visible then
+			local range = 220
+			local function plot(pos)
+				local dx = clamp((pos.X - hrp.Position.X) / range, -0.5, 0.5)
 				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
 				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
 			end

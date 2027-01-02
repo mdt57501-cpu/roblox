@@ -1,4 +1,16 @@
-n or not dlg.Visible then return end
+F.dlgText.TextYAlignment = Enum.TextYAlignment.Top
+	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
+	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
+	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
+	local function typeLine(text)
+		REF.typeToken += 1
+		local token = REF.typeToken
+		REF.dlgText.Text = text
+		REF.dlgText.MaxVisibleGraphemes = 0
+		local total = utf8.len(text) or #text
+		task.spawn(function()
+			for i = 1, total do
+				if REF.typeToken ~= token or not dlg.Visible then return end
 				REF.dlgText.MaxVisibleGraphemes = i
 				task.wait(reducedMotion and 0 or 0.018)
 			end
@@ -101,7 +113,7 @@ n or not dlg.Visible then return end
 				row.ZIndex = 11
 				local stars = string.rep("\u{2605}", w.stars) .. string.rep("\u{2606}", 5 - w.stars)
 				label(row, w.name .. "  " .. stars, 0.02, 0.04, 0.5, 0.24, 18, CREAM)
-				label(row, w.role .. "  -  wage " .. w.wage .. " coins/contract"
+				label(row, w.role .. "  -  free session buddy (cosmetic, earns nothing)"
 					.. (hired and ("  -  assigned: " .. REF.hired[w.name].station) or ""),
 					0.02, 0.28, 0.56, 0.2, 13, GOLD)
 				for bi, barSpec in ipairs({ { "SPEED", w.speed }, { "SKILL", w.skill }, { "STAMINA", w.stamina } }) do
@@ -130,14 +142,11 @@ n or not dlg.Visible then return end
 						REF.refreshWorkers()
 					end)
 				else
-					button(row, "HIRE  " .. w.wage .. "c", 0.62, 0.3, 0.35, 0.42,
+					button(row, "ADD BUDDY (free)", 0.62, 0.3, 0.35, 0.42,
 						rgb(34, 158, 92), function()
-							if state and (state.coins or 0) < w.wage then
-								pushToast("Need " .. w.wage .. " coins in hand to hire " .. w.name .. ".")
-								return
-							end
+							-- PW lesson: client-only buddy, no wage was ever charged
 							REF.hired[w.name] = { station = "FOLLOW", data = w }
-							pushToast(w.name .. " hired! Assign them a station.")
+							pushToast(w.name .. " joined as a buddy! Assign them a station (cosmetic).")
 							REF.refreshWorkers()
 						end)
 				end

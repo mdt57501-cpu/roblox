@@ -130,7 +130,7 @@ local function workerAction(player, action, id, role)
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s.", def.name, workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s while on a route.", def.name, workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
@@ -141,19 +141,19 @@ local function workerAction(player, action, id, role)
 		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
 		cur.role = role
-		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
+		toast(player, string.format("%s assigned to %s (net +%d/min on a route).", def.name, role, workerNet(def, role)))
 	else return end
 	refreshWorkerRigs(player)
 	saveData(player); sendState(player)
 end
-task.spawn(function() -- worker passive net, 1/min, online only
+task.spawn(function() -- worker net, 1/min, ONLY while on a route site (PW lesson: no depot AFK farm)
 	while true do
 		task.wait(60)
 		for player, d in pairs(playerData) do
 			local total = 0
 			for _, def in ipairs(WORKERS) do
 				local w = d.workers and d.workers[def.id]
-				if w and w.hired then total += workerNet(def, w.role) end
+				if w and w.hired and d.site then total += workerNet(def, w.role) end -- depot = idle
 			end
 			if total > 0 then
 				d.coins += total
@@ -1686,6 +1686,4 @@ end)()
 		end
 		walk(root)
 	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
+	local function
