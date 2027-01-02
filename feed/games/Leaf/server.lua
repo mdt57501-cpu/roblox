@@ -11026,6 +11026,36 @@ end)()
 	print(string.format("FACADE pass parts=%d", n))
 end)()
 
+-- Crew C detail: tied leaf-bag row + leaning rake by spawn
+-- (squashed bag bodies, tied necks, rake handle/head/tines;
+-- decor only, no prompt/sign).
+do
+	local g = model(worldRoot, "CrewCLeafBags")
+	local bagC = { Color3.fromRGB(52, 52, 58), Color3.fromRGB(70, 64, 52),
+		Color3.fromRGB(44, 58, 48) }
+	for i = 0, 3 do
+		local bx, bz = 11 + i * 2.3, 65.5 + (i % 2) * 0.7
+		box(g, bx, 1.05, bz, 2.0, 2.1, 2.0, bagC[i % 3 + 1],
+			Enum.Material.SmoothPlastic, i * 17,
+			{ name = "LeafBag", query = false, shadow = true, shape = Enum.PartType.Ball })
+		box(g, bx, 2.35, bz, 0.55, 0.7, 0.55, bagC[i % 3 + 1],
+			Enum.Material.SmoothPlastic, i * 23,
+			{ name = "LeafBagTie", query = false, shape = Enum.PartType.Ball })
+		box(g, bx + 0.5, 2.1, bz + 0.4, 0.7, 0.12, 0.5,
+			Color3.fromRGB(214, 120, 40), Enum.Material.SmoothPlastic, i * 31,
+			{ name = "LeafSpill", query = false })
+	end
+	box(g, 20.6, 2.6, 64.6, 0.24, 5.4, 0.24, Color3.fromRGB(150, 108, 66),
+		Enum.Material.Wood, 0, { name = "RakeHandle", query = false })
+	box(g, 20.6, 0.35, 64.6, 2.4, 0.22, 0.3, Color3.fromRGB(200, 205, 212),
+		Enum.Material.Metal, 0, { name = "RakeHead", query = false, shadow = true })
+	for i = 0, 7 do
+		box(g, 19.55 + i * 0.3, 0.12, 64.85, 0.09, 0.3, 0.55,
+			Color3.fromRGB(200, 205, 212), Enum.Material.Metal, 0,
+			{ name = "RakeTine", query = false })
+	end
+end
+
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
 -- spawn, market stalls + duplicate signs crowding spawn, deco

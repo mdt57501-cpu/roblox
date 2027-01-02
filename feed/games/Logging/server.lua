@@ -2881,6 +2881,7 @@ local function defaults()
 		playMilestones = {}, redeemedCodes = {},
 		playFloat = 0, playTickAt = nil, codeLastAt = -100, codeFails = 0,
 		-- round 6 contracts + seasonal (persisted; prestige keeps both)
+		trackedJob = "open", -- Crew D: TAKE A JOB pick (daily/weekly/open), persisted
 		contracts = { day = 0, daily = 0, dailyDone = false,
 			week = 0, weekly = 0, weeklyDone = false },
 		seasonal = { id = "", points = 0, claimed = {} },
@@ -2906,6 +2907,7 @@ local function sanitize(raw)
 	if d.prestigeBase > d.lifetime then d.prestigeBase = d.lifetime end
 	d.helper = num(raw.helper, 0, HELPER_MAX)
 	d.helperRole = (raw.helperRole == "oak" or raw.helperRole == "redwood") and raw.helperRole or "pine"
+	d.trackedJob = (raw.trackedJob == "daily" or raw.trackedJob == "weekly") and raw.trackedJob or "open"
 	d.questIdx = math.clamp(num(raw.questIdx, 1, #QUESTS + 1), 1, #QUESTS + 1)
 	if type(raw.upgrades) == "table" then
 		for id, u in pairs(UPGRADES) do d.upgrades[id] = num(raw.upgrades[id], 0, u.max) end
@@ -3080,7 +3082,7 @@ local function save(player, force, releaseLock)
 			redeemedCodes = copy(d.redeemedCodes or {}),
 			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
 			settings = copy(d.settings), hints = copy(d.hints),
-			contracts = copy(d.contracts),
+			contracts = copy(d.contracts), trackedJob = d.trackedJob,
 			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
 				claimed = copy(d.seasonal.claimed) },
 		}
@@ -3272,6 +3274,15 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	for id in pairs(d.unlocked) do table.insert(unlockedList, id) end
 	local quest = QUESTS[d.questIdx]
 	local objective, objectivePos = objectiveOf(player, d)
+	-- Crew D: tracked TAKE A JOB contract rides the objective line
+	-- (trail still aims at nearest unfinished tree/sell/gate).
+	if d.trackedJob == "daily" and not d.contracts.dailyDone and d.counters.felled > 0 then
+		objective = "DAILY JOB " .. d.contracts.daily .. "/" .. CONFIG.contractDailyGoal
+			.. " trees (+45) - " .. objective
+	elseif d.trackedJob == "weekly" and not d.contracts.weeklyDone and d.counters.felled > 0 then
+		objective = "WEEKLY JOB " .. d.contracts.weekly .. "/" .. CONFIG.contractWeeklyGoal
+			.. " trees (+270) - " .. objective
+	end
 	do local hrp = hrpOf(player)
 		if hrp and objectivePos then
 			local dd = math.sqrt((objectivePos.X - hrp.Position.X) ^ 2 + (objectivePos.Z - hrp.Position.Z) ^ 2)
@@ -3297,6 +3308,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
 		achievements = achList, achievementCount = #achList,
 		helper = d.helper, helperCost = helperCost(d.helper), helperRole = d.helperRole or "pine",
+		trackedJob = d.trackedJob or "open",
 		prestige = d.prestige, prestigeLevel = d.prestige, prestigeMult = prestigeMultOf(d),
 		prestigeNeed = PRESTIGE_COINS, prestigeProgress = math.max(0, d.lifetime - (d.prestigeBase or 0)),
 		bonusArea = bonusArea, bonusMult = 2,
@@ -5559,6 +5571,23 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 			toast(player, "Slicing adds up to +" .. math.floor(millCapOf(d) * 100 + 0.5) .. "% - now step on the sell pad") end -- W3 once-only
 		toast(player, quality > 0.8 and ("Perfect slice! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell")
 			or ("Sliced! +" .. math.floor(d.sliceBonus * 100 + 0.5) .. "% on this sell"))
+		sendState(player)
+	elseif action == "takeJob" then -- Crew D: real TAKE A JOB entry (no physical board)
+		if arg ~= "daily" and arg ~= "weekly" and arg ~= "open" then
+			toast(player, "Pick Daily, Weekly or Open Chop in TAKE A JOB."); return
+		end
+		d.trackedJob = arg
+		if arg == "daily" then
+			toast(player, d.contracts.dailyDone and "Daily job already done - bonus paid! Weekly or Open Chop next."
+				or ("Daily job tracked: fell " .. CONFIG.contractDailyGoal .. " trees for +"
+					.. CONFIG.contractDailyReward .. " coins. Follow the green arrows."))
+		elseif arg == "weekly" then
+			toast(player, d.contracts.weeklyDone and "Weekly job already done - bonus paid! Daily or Open Chop next."
+				or ("Weekly job tracked: fell " .. CONFIG.contractWeeklyGoal .. " trees for +"
+					.. CONFIG.contractWeeklyReward .. " coins. Follow the green arrows."))
+		else
+			toast(player, "Open Chop: no contract tracked - chop, slice, sell. Contracts still count in GOALS.")
+		end
 		sendState(player)
 	elseif action == "claimDaily" then
 		tryClaimDaily(player)

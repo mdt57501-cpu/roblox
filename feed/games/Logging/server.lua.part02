@@ -1,4 +1,8 @@
- "pine")
+city 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
+	end
+	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
+	if d.counters.felled == 0 then
+		local pos = nearestTreePos(player, d, "pine")
 		return "Stand by a pine - Left Mouse swing, gold centre = CRIT", pos or Vector3.new(-84, 2, 16)
 	end
 	if goldenTree and goldenTree.alive and d.unlocked[goldenTree.area.id] and d.carry < capOf(d) then
@@ -69,6 +73,15 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	for id in pairs(d.unlocked) do table.insert(unlockedList, id) end
 	local quest = QUESTS[d.questIdx]
 	local objective, objectivePos = objectiveOf(player, d)
+	-- Crew D: tracked TAKE A JOB contract rides the objective line
+	-- (trail still aims at nearest unfinished tree/sell/gate).
+	if d.trackedJob == "daily" and not d.contracts.dailyDone and d.counters.felled > 0 then
+		objective = "DAILY JOB " .. d.contracts.daily .. "/" .. CONFIG.contractDailyGoal
+			.. " trees (+45) - " .. objective
+	elseif d.trackedJob == "weekly" and not d.contracts.weeklyDone and d.counters.felled > 0 then
+		objective = "WEEKLY JOB " .. d.contracts.weekly .. "/" .. CONFIG.contractWeeklyGoal
+			.. " trees (+270) - " .. objective
+	end
 	do local hrp = hrpOf(player)
 		if hrp and objectivePos then
 			local dd = math.sqrt((objectivePos.X - hrp.Position.X) ^ 2 + (objectivePos.Z - hrp.Position.Z) ^ 2)
@@ -94,6 +107,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 			goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
 		achievements = achList, achievementCount = #achList,
 		helper = d.helper, helperCost = helperCost(d.helper), helperRole = d.helperRole or "pine",
+		trackedJob = d.trackedJob or "open",
 		prestige = d.prestige, prestigeLevel = d.prestige, prestigeMult = prestigeMultOf(d),
 		prestigeNeed = PRESTIGE_COINS, prestigeProgress = math.max(0, d.lifetime - (d.prestigeBase or 0)),
 		bonusArea = bonusArea, bonusMult = 2,
@@ -2185,24 +2199,4 @@ do
 			VEH.stateAcc = VEH.stateAcc + dt
 			if VEH.stateAcc >= 0.5 then
 				VEH.stateAcc = 0
-				if VEH.driver then sendState(VEH.driver) end
-				if VEH.passenger then sendState(VEH.passenger) end
-			end
-		end
-	end
-	local RunService = game:GetService("RunService")
-	RunService.Heartbeat:Connect(function(dt)
-		dt = tonumber(dt) or 0.016
-		if dt <= 0 then dt = 0.016 end
-		if dt > 0.25 then dt = 0.25 end
-		local steps = math.max(1, math.ceil(dt / 0.034)) -- no tunnelling on lag spikes
-		local sub = dt / steps
-		for _ = 1, steps do step(sub) end
-	end)
-	DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
-		do return end -- Jan 1: no driving input, ever (remote kept for client load)
-		if VEH.passenger == player then -- passenger: EXIT only, no hijack
-			if action == "exit" then VEH.exitPassenger(player, true, false) end
-			return
-		end
-		if VEH.driver ~= player then r
+	

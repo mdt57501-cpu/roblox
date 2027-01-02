@@ -509,7 +509,7 @@ local function sideButton(name, text, y, color)
 	end)
 	return b
 end
-local startButton = sideButton("StartButton", "START CHOPPING", 238, Color3.fromRGB(46, 150, 70)) -- honest: no job picker here, chopping is open-world (contracts in GOALS); always-visible start control
+local startButton = sideButton("StartButton", "TAKE A JOB", 238, Color3.fromRGB(46, 150, 70)) -- Crew D: real job entry (Daily/Weekly/Open contracts), no physical board
 startButton.Visible = true
 startButton.TextWrapped = true; startButton.TextSize = 14 -- one obvious start-work entry
 local shopButton = sideButton("ShopButton", "SHOP", 302, Color3.fromRGB(32, 132, 72))
@@ -576,6 +576,7 @@ local function makePanel(name, title, w, h)
 	return p, scroll
 end
 
+local jobsPanel, jobsScroll = makePanel("Jobs", "Take a Job - Contracts", 452, 470)
 local shop, shopScroll = makePanel("Shop", "Upgrades & Areas", 452, 540)
 local questsPanel, questsScroll = makePanel("Quests", "Goals · Achievements · Wood Collection", 452, 540)
 local settingsPanel, settingsScroll = makePanel("Settings", "Options", 360, 320)
@@ -742,6 +743,7 @@ end
 
 local function togglePanel(p)
 	local was = p.Visible
+	jobsPanel.Visible = false
 	shop.Visible = false
 	questsPanel.Visible = false
 	settingsPanel.Visible = false
@@ -755,7 +757,61 @@ local function togglePanel(p)
 	end
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast((lastState and lastState.objective) or "First: SHOP (right) Axe Power 40 or Log Capacity 35, then follow the gold marker to a pine and swing. Sell logs at the SAWMILL.") end end) -- start work: toast mirrors the live objective, NOT another goals panel
+-- Crew D TAKE A JOB cards: server-tracked contract pick. Progress
+-- reads lastState.r6; refresh is signature-gated in the state handler.
+local JOBS = { cards = {} } -- one local: chunk is at register limit
+local function makeJobCard(order, kind, title, desc, accent)
+	local card = panel(jobsScroll, "JobCard_" .. kind, UDim2.new(1, -8, 0, 92), UDim2.new(0, 0, 0, 0), NAVY2, 0.08)
+	card.LayoutOrder = order; card.ZIndex = 11; stroke(card, accent, 1.4)
+	makeLabel(card, "Name", UDim2.new(1, -158, 0, 26), UDim2.new(0, 12, 0, 7), title, 18, accent).ZIndex = 12
+	local descLbl = makeLabel(card, "Desc", UDim2.new(1, -158, 0, 44), UDim2.new(0, 12, 0, 36), desc, 14, Color3.fromRGB(190, 212, 228))
+	descLbl.ZIndex = 12; descLbl.TextWrapped = true; descLbl.TextYAlignment = Enum.TextYAlignment.Top
+	local btn = Instance.new("TextButton")
+	btn.Name = "Take"; btn.Size = UDim2.new(0, 132, 0, 56); btn.Position = UDim2.new(1, -144, 0.5, -28)
+	btn.BackgroundColor3 = Color3.fromRGB(32, 132, 72); btn.Text = "TAKE"
+	btn.TextSize = 17; btn.Font = Enum.Font.GothamBold; btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.TextWrapped = true; btn.AutoButtonColor = true; btn.ZIndex = 12; btn.Parent = card
+	rounded(btn, 10)
+	btn.MouseButton1Click:Connect(function()
+		SND.play("ui", "click"); actionRemote:FireServer("takeJob", kind)
+		jobsPanel.Visible = false -- trail/objective now carry the tracked job
+	end)
+	JOBS.cards[kind] = { desc = descLbl, btn = btn, baseDesc = desc }
+end
+makeJobCard(1, "daily", "DAILY JOB - fell 15 trees", "Bonus +45 coins when the 15th tree falls. Progress rides the objective line.", GOLD)
+makeJobCard(2, "weekly", "WEEKLY JOB - fell 90 trees", "Bonus +270 coins when the 90th tree falls. Progress rides the objective line.", Color3.fromRGB(140, 220, 255))
+makeJobCard(3, "open", "OPEN CHOP - no contract", "Chop, slice and sell at your pace. Daily/weekly still count in the background.", Color3.fromRGB(150, 235, 170))
+do local jobsHint = makeLabel(jobsScroll, "JobsHint", UDim2.new(1, -8, 0, 40), UDim2.new(0, 4, 0, 0),
+	"First time? SHOP (right): Axe Power 40 or Log Capacity 35 with starter coins, then follow the green arrows to a pine.",
+	14, SKY, Enum.TextXAlignment.Center)
+jobsHint.LayoutOrder = 4; jobsHint.ZIndex = 11; jobsHint.TextWrapped = true end
+function JOBS.refresh(data)
+	local r = (data and data.r6) or {}
+	local tracked = (data and data.trackedJob) or "open"
+	local sig = tracked .. "|" .. tostring(r.dailyProg) .. "|" .. tostring(r.dailyDone)
+		.. "|" .. tostring(r.weeklyProg) .. "|" .. tostring(r.weeklyDone)
+	if sig == JOBS.sig then return end
+	JOBS.sig = sig
+	local function paint(kind, prog, goal, done, reward)
+		local c = JOBS.cards[kind]; if not c then return end
+		if done then
+			c.desc.Text = "DONE - +" .. reward .. " bonus paid. Resets next period."
+			c.btn.Text = "DONE"; c.btn.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
+		elseif tracked == kind then
+			c.desc.Text = c.baseDesc .. "  Progress: " .. prog .. "/" .. goal .. " trees."
+			c.btn.Text = "TRACKING"; c.btn.BackgroundColor3 = Color3.fromRGB(196, 118, 28)
+		else
+			c.desc.Text = c.baseDesc .. "  Progress: " .. prog .. "/" .. goal .. " trees."
+			c.btn.Text = "TAKE"; c.btn.BackgroundColor3 = Color3.fromRGB(32, 132, 72)
+		end
+	end
+	paint("daily", r.dailyProg or 0, r.dailyGoal or 15, r.dailyDone == true, r.dailyReward or 45)
+	paint("weekly", r.weeklyProg or 0, r.weeklyGoal or 90, r.weeklyDone == true, r.weeklyReward or 270)
+	local oc = JOBS.cards.open
+	oc.btn.Text = tracked == "open" and "TRACKING" or "TAKE"
+	oc.btn.BackgroundColor3 = tracked == "open" and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(32, 132, 72)
+end
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); JOBS.refresh(lastState); togglePanel(jobsPanel) end)
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -1502,7 +1558,7 @@ local sliceFrameRef = nil
 local lastSwingSentAt = 0
 local function pressSwing()
 	if settings._drive and settings._drive.driving then return end -- R5: no swinging from the cab
-	if shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible then return end
+	if shop.Visible or questsPanel.Visible or settingsPanel.Visible or rewardsPanel.Visible or jobsPanel.Visible then return end
 	-- DEEP-H: dialogue / worker cards / HOW-TO were not guarded -- LMB
 	-- swung the axe behind them (panel-background clicks are unprocessed).
 	for _, d in ipairs(player:WaitForChild("PlayerGui"):GetDescendants()) do
@@ -2010,6 +2066,7 @@ refresh = function(data)
 	bonusLabel.TextColor3 = GOLD
 	bonusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	refreshRewards(data)
+	if jobsPanel.Visible then JOBS.refresh(data) end -- Crew D sig-gated
 
 	-- shop cards
 	for _, def in ipairs(UPGRADES) do
@@ -3213,7 +3270,7 @@ end)
 	local railDefs = {
 		{ "CREW", Color3.fromRGB(46, 190, 96), function()
 			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
-			shop.Visible = false; questsPanel.Visible = false
+			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
@@ -3310,7 +3367,7 @@ body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
     "1. SHOP (right): Axe Power 40 or Log Capacity 35 with starter coins, then follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
-    "3. Unlock Oak, then Redwood, as you earn.",
+    "3. TAKE A JOB (right) tracks a Daily/Weekly contract. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
     "5. Gus the Lumberjack: check stars + stats, then",
     "    HIRE / ASSIGN / FIRE with the big clear buttons."

@@ -1406,6 +1406,7 @@ local function defaults()
 		playMilestones = {}, redeemedCodes = {},
 		playFloat = 0, playTickAt = nil, codeLastAt = -100, codeFails = 0,
 		-- round 6 contracts + seasonal (persisted; prestige keeps both)
+		trackedJob = "open", -- Crew D: TAKE A JOB pick (daily/weekly/open), persisted
 		contracts = { day = 0, daily = 0, dailyDone = false,
 			week = 0, weekly = 0, weeklyDone = false },
 		seasonal = { id = "", points = 0, claimed = {} },
@@ -1431,6 +1432,7 @@ local function sanitize(raw)
 	if d.prestigeBase > d.lifetime then d.prestigeBase = d.lifetime end
 	d.helper = num(raw.helper, 0, HELPER_MAX)
 	d.helperRole = (raw.helperRole == "oak" or raw.helperRole == "redwood") and raw.helperRole or "pine"
+	d.trackedJob = (raw.trackedJob == "daily" or raw.trackedJob == "weekly") and raw.trackedJob or "open"
 	d.questIdx = math.clamp(num(raw.questIdx, 1, #QUESTS + 1), 1, #QUESTS + 1)
 	if type(raw.upgrades) == "table" then
 		for id, u in pairs(UPGRADES) do d.upgrades[id] = num(raw.upgrades[id], 0, u.max) end
@@ -1605,7 +1607,7 @@ local function save(player, force, releaseLock)
 			redeemedCodes = copy(d.redeemedCodes or {}),
 			soundVolume = d.soundVolume, soundMuted = d.soundMuted,
 			settings = copy(d.settings), hints = copy(d.hints),
-			contracts = copy(d.contracts),
+			contracts = copy(d.contracts), trackedJob = d.trackedJob,
 			seasonal = { id = d.seasonal.id, points = d.seasonal.points,
 				claimed = copy(d.seasonal.claimed) },
 		}
@@ -1722,8 +1724,4 @@ local function objectiveOf(player, d)
 	if d.counters.felled == 0 and d.coins >= 35
 		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
 		local root = hrpOf(player) -- shop is a panel: no trail to sawmill
-		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
-	end
-	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
-	if d.counters.felled == 0 then
-		local pos = nearestTreePos(player, d,
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capa

@@ -1,4 +1,83 @@
-e .. " · log value x"
+	settings._invitePopup.Visible = true
+				settings._inviteText.Text = r.inviteFrom .. " invited you to crew up!\n"
+					.. "Shared rare bonuses, equal split · expires in "
+					.. (r.inviteExpiresIn or 0) .. "s"
+			else
+				settings._invitePopup.Visible = false
+			end
+		end
+	end
+	objectiveLabel.Text = data.objective or ""
+	if settings.promptKey and settings.promptKey ~= "E" then -- R8 remap display
+		objectiveLabel.Text = objectiveLabel.Text:gsub("Hold E", "Hold " .. settings.promptKey)
+	end
+	if UserInputService.TouchEnabled then -- R7 first-5: no mouse on phones
+		objectiveLabel.Text = objectiveLabel.Text
+			:gsub("Left Mouse swing", "Tap CHOP"):gsub("Left Mouse", "CHOP button")
+	end
+	objectiveLabel.TextWrapped = true -- spawn-fix: was truncate/cut off
+	local zoneNames = { pine = "Pine Forest", oak = "Oak Grove", redwood = "Redwood Ridge" }
+	local bits = {}
+	if data.bonusArea then
+		table.insert(bits, "Bonus x2: " .. (zoneNames[data.bonusArea] or tostring(data.bonusArea)))
+	end
+	if data.eventActive == true then
+		table.insert(bits, "GOLDEN GROVE +50% pay")
+	end
+	bonusLabel.Text = table.concat(bits, "   ")
+	bonusLabel.Visible = bonusLabel.Text ~= "" -- workb empty-bar guard
+	bonusLabel.TextColor3 = GOLD
+	bonusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	refreshRewards(data)
+	if jobsPanel.Visible then JOBS.refresh(data) end -- Crew D sig-gated
+
+	-- shop cards
+	for _, def in ipairs(UPGRADES) do
+		local row = rows[def.id]
+		local level = (data.upgrades and data.upgrades[def.id]) or 0
+		local cost = upgradeCost(def, level)
+		row.pipLbl.Text = "Lv " .. level .. "/" .. def.max .. "  " .. pips(level, def.max)
+		if not cost then
+			row.button.Text = "MAX"
+			row.button.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
+		else
+			row.button.Text = fmt(cost) .. " coins"
+			row.button.BackgroundColor3 = (data.coins or 0) >= cost
+				and Color3.fromRGB(32, 132, 72) or Color3.fromRGB(125, 72, 62)
+		end
+	end
+	for _, def in ipairs(AREAS) do
+		local row = rows[def.id]
+		if unlockedSet(data.unlocked)[def.id] then
+			row.pipLbl.Text = "OPEN - walk through the gate!"
+			row.button.Text = "Unlocked"
+			row.button.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
+		else
+			row.pipLbl.Text = "LOCKED"
+			row.button.Text = fmt(def.cost) .. " coins"
+			row.button.BackgroundColor3 = (data.coins or 0) >= def.cost
+				and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(125, 72, 62)
+		end
+	end
+	local helperLevel = data.helper or 0
+	local hCost = data.helperCost or helperCostOf(helperLevel)
+	helperRow.pipLbl.Text = helperLevel > 0 and ("Lv " .. helperLevel .. "/10  " .. pips(helperLevel, 10))
+		or "Not hired yet - he chops while you chop"
+	if not hCost then
+		helperRow.button.Text = "MAX"
+		helperRow.button.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
+	else
+		helperRow.button.Text = (helperLevel > 0 and "Upgrade " or "Hire ") .. fmt(hCost)
+		helperRow.button.BackgroundColor3 = (data.coins or 0) >= hCost
+			and Color3.fromRGB(32, 132, 72) or Color3.fromRGB(125, 72, 62)
+	end
+	prestigeRow.descLbl.Text = "Reset coins/upgrades/areas/level for +25% permanent log value forever. "
+		.. "Keeps helper, quests, achievements, collection, rewards. Needs Lv " .. PRESTIGE_LEVEL
+		.. " or " .. fmtFull(data.prestigeNeed or PRESTIGE_COINS)
+		.. " earned since last prestige (you: " .. fmtFull(data.prestigeProgress or 0) .. ")"
+	if prestigeArmedAt == 0 then
+		local prestige = data.prestigeLevel or data.prestige or 0
+		prestigeRow.pipLbl.Text = "Legend x" .. prestige .. " · log value x"
 			.. string.format("%.2f", data.prestigeMult or 1)
 		local eligible = (data.level or 1) >= PRESTIGE_LEVEL
 			or (data.prestigeProgress or 0) >= (data.prestigeNeed or PRESTIGE_COINS)
@@ -1154,7 +1233,7 @@ end)
 	local railDefs = {
 		{ "CREW", Color3.fromRGB(46, 190, 96), function()
 			-- one-modal: CREW never stacks over SHOP/QUESTS/etc
-			shop.Visible = false; questsPanel.Visible = false
+			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
@@ -1251,7 +1330,7 @@ body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
     "1. SHOP (right): Axe Power 40 or Log Capacity 35 with starter coins, then follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
-    "3. Unlock Oak, then Redwood, as you earn.",
+    "3. TAKE A JOB (right) tracks a Daily/Weekly contract. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
     "5. Gus the Lumberjack: check stars + stats, then",
     "    HIRE / ASSIGN / FIRE with the big clear buttons."
@@ -1868,85 +1947,4 @@ end)()
 			restyle(b, 16, C(20, 34, 60), 3, Enum.Font.GothamBlack, 0)
 			shape(b, 0.24, 0.40, 0.70, 0.18, C(255, 250, 238), 0.14, 0, 0.3)
 			shape(b, 0.10, 0.18, 0.76, 0.56, C(255, 250, 238), 0.14, 35, 0.3)
-			shape(b, 0.05, 0.10, 0.76, 0.32, C(84, 140, 255), 0.1)
-			shape(b, 0.05, 0.10, 0.85, 0.32, C(84, 140, 255), 0.1)
-		end },
-		{ "MAP", function(b) -- map pin, right
-			restyle(b, 16, C(70, 44, 10), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.20, 0.42, 0.74, 0.14, C(255, 92, 92), 0.12)
-			shape(b, 0.08, 0.16, 0.80, 0.26, C(255, 250, 238), 0.1)
-			shape(b, 0.12, 0.24, 0.78, 0.52, C(255, 92, 92), 0.12, 45, 0.25)
-		end },
-		{ "HIRE", function(b) -- saw blade, top-right
-			restyle(b, 14, C(24, 50, 30), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.30, 0.20, 0.66, 0.12, C(222, 230, 240), 0.16, 0, 0.2)
-			for k = 0, 3 do shape(b, 0.06, 0.12, 0.68 + k * 0.075, 0.30, C(222, 230, 240), 0.16, 0, 0.3) end
-		end },
-		{ "FIRE", function(b) -- log rings, left
-			restyle(b, 14, C(60, 24, 16), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.18, 0.44, 0.04, 0.28, C(238, 205, 160), 0.12)
-			shape(b, 0.11, 0.28, 0.075, 0.36, C(214, 170, 120), 0.12)
-		end },
-		{ "ASSIGN", function(b) -- pine row, bottom
-			restyle(b, 14, C(20, 40, 60), 3, Enum.Font.GothamBlack, 0)
-			for k = 0, 2 do shape(b, 0.12, 0.26, 0.14 + k * 0.30, 0.72, C(72, 178, 100), 0.3, 0, 0.35) end
-		end },
-		{ "LEAVE", function(b) -- trail arrow back, left
-			restyle(b, 14, C(30, 40, 60), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.20, 0.14, 0.06, 0.43, C(255, 244, 205), 0.18, 0, 0.4)
-			shape(b, 0.12, 0.34, 0.03, 0.33, C(255, 244, 205), 0.18, 45, 0.25)
-		end },
-		{ "GOT IT", function(b) -- check mark, right
-			restyle(b, 16, C(20, 50, 32), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.15, 0.12, 0.75, 0.52, C(240, 255, 244), 0.12, 40, 0.4)
-			shape(b, 0.24, 0.12, 0.81, 0.34, C(240, 255, 244), 0.12, -48, 0.4)
-		end },
-
-	}
-	local function scan()
-		for _, d in ipairs(guiParent:GetDescendants()) do
-			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
-				and (d.BackgroundTransparency or 0) <= 0.6 then
-				local text = string.upper(d.Text or "")
-				for _, entry in ipairs(DESIGNS) do
-					if d.Name == entry[1] or text:find(entry[1], 1, true) then
-						d:SetAttribute("BespokeDesign", true)
-						pcall(entry[2], d)
-						break
-					end
-				end
-			end
-		end
-	end
-	task.spawn(function()
-		task.wait(0.4); scan()
-		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
-	end)
-end)()
-
--- ============================================================
--- GENERATED ICONS (Bobby redirect: image-generator icons instead
--- of code-designed; drawn art stays as fallback). ImageLabels
--- wire to ReplicatedStorage/MuseTextures/<UI_*Icon> StringValues
--- (version-agnostic: bare/_vN, highest wins, every duplicate
--- folder scanned) and only appear when a texture ID is present,
--- so the game is complete with no upload. Fallback chains try
--- the detailed icon first, then the simpler one.
--- ============================================================
-;(function()
-	local Players = game:GetService("Players")
-	local RS = game:GetService("ReplicatedStorage")
-	local player = Players.LocalPlayer
-	if not player then return end
-	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
-	if not guiParent then return end
-	local MAP = {
-		{ "TAKE A JOB", { "UI_JobsClipboardIcon", "UI_AxeIcon" } },
-		{ "SHOP", { "UI_ShopAwningIcon", "UI_SawIcon" } },
-		{ "GOALS", { "UI_GoalsStarIcon", "UI_PineTreeIcon" } },
-		{ "GOAL", { "UI_GoalsStarIcon", "UI_PineTreeIcon" } },
-		{ "REWARDS", { "UI_CoinStackIcon", "UI_CoinIcon" } },
-		{ "OPTIONS", { "UI_GearIcon" } },
-		{ "CREW", { "UI_WorkersIcon" } },
-		{ "WORKERS", { "UI_WorkersIcon" } },
-		{ "HIRE", { "UI_WorkersIcon"
+			shape(b, 0.05, 0
