@@ -587,8 +587,18 @@ local function sortingStation(parent, x, z, ry)
 		box(g, 4.6, 0.22, 0.7, lx2, 11.85, lz2, Color3.fromRGB(255, 232, 180), Enum.Material.Neon, { ry = ry, shadow = false, name = "CanopyLight" })
 	end
 	for i = -7, 7 do local hx, hz = L(i * 2.05, 7.35) box(g, 1.05, 0.14, 0.5, hx, 0.47, hz, i % 2 == 0 and C.amber or C.iron, Enum.Material.SmoothPlastic, { ry = ry, shadow = false }) end
-	px, pz = L(0, 7.2)
-	sign(g, 24, 4.2, px, 9.9, pz, ry, "SORT IT RIGHT!", C.depotGreen, C.white, { double = true })
+	-- TASK-C declutter: SORT IT RIGHT board removed (legend below +
+	-- HOW TO PLAY own the words); modeled category mini-bins on the
+	-- canopy beam read as the verb instead.
+	for i, cat in ipairs(CATEGORIES) do
+		local bx2, bz2 = L(-11.4 + (i - 1) * 7.6, 7.2)
+		box(g, 3.4, 3.6, 2.6, bx2, 10.2, bz2, CAT_INFO[cat].color, Enum.Material.Metal,
+			{ ry = ry, name = "MiniBin_" .. cat, shadow = false })
+		box(g, 3.7, 0.45, 2.9, bx2, 12.2, bz2, C.iron, Enum.Material.Metal,
+			{ ry = ry, name = "MiniBinLid_" .. cat, shadow = false })
+		disc(g, 1.5, 0.22, bx2, 10.4, bz2, C.white, Enum.Material.SmoothPlastic,
+			{ rx = math.rad(90), ry = ry, name = "MiniBinBadge_" .. cat, shadow = false })
+	end
 	px, pz = L(0, 7.45)
 	sign(g, 27, 2.2, px, 7.3, pz, ry,
 		"R-triangle RECYCLE   T-square TRASH   C-leaf COMPOST   !-diamond HAZARD",
@@ -1370,11 +1380,4 @@ SITE_BUILDERS.alley = function(g, W, D)
 	end
 	lampPost(g, -21, -92, 0.36, { 4, 0 }); lampPost(g, 21, 92, 0.36, { -4, 0 })
 	-- end gates (chain) + signs
-	fenceRun(g, -W / 2, -D / 2, -28, -D / 2, 7, "chain"); fenceRun(g, 28, -D / 2, W / 2, -D / 2, 7, "chain")
-	fenceRun(g, -W / 2, D / 2, -28, D / 2, 7, "chain"); fenceRun(g, 28, D / 2, W / 2, D / 2, 7, "chain")
-	sign(g, 26, 5.5, 0, 11.5, -D / 2, 0, "SERVICE ALLEY", C.iron, C.white, { double = true })
-end
-SITE_BUILDERS.festival = function(g, W, D)
-	groundSlab(g, W + 70, D + 70, 0, 0, C.grass, Enum.Material.Grass)
-	for i = -9, 9 do if i % 2 == 0 then box(g, 15, 0.09, D + 66, i * 15, 0.045, 0, Color3.fromRGB(87, 127, 71), Enum.Material.Grass, { shadow = false }) end end
-	speckle(g, 0, 0, W, D, 100, { C.grassDark, Color3.fromRGB(150, 138, 96), Color3.fromRGB(128, 152, 94) }, 0
+	fenceRun(g, -W / 2, -D / 2, -28, -D / 2, 7, "chain"); fenceRun(g, 28, -D / 2, W / 2, -D / 2, 7, "ch

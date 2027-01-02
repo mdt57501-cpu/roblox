@@ -1,4 +1,19 @@
-veSite(player, true, pay + tip)
+. tip .. " tip") or ""))
+				if #members > 1 then
+					toast(m, string.format("Crew split: %d coins to you (equal split of %d).", myPay, totalPay))
+				end
+			else
+				toast(m, string.format("%s signed off! %.1f%% clean. Your equal crew share: %d coins.",
+					site.def.title, pct, myPay))
+			end
+			if markSeen(m, "firstFinish") then
+				toast(m, "Coins banked! GEAR SHOP (hold E at the kiosk): Longer Grabber + Work Boots are the first buys.")
+			else
+				toast(m, "Coins banked! GEAR SHOP (hold E at the kiosk) has upgrades and Golden Grabber Polish.")
+			end
+		end
+	end
+	leaveSite(player, true, pay + tip)
 	npcReact(nil, "cheer", 3)
 	R.GrabFX:FireAllClients(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z), "finish")
 end)
@@ -1695,23 +1710,4 @@ end)()
 	end
 	local function signPartsByText(root, texts)
 		local found, seen = {}, {}
-		if not root then return found end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and texts[d.Text] then
-				local anc = d.Parent
-				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
-				if anc and not seen[anc] then
-					seen[anc] = true
-					found[#found + 1] = anc
-				end
-			end
-		end
-		return found
-	end
-	local function killSignTexts(root, texts)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do kill(p) end
-		end
-	end
-	local function moveSignTexts(root, texts, dx, dz)
-		for _, part in ipairs(signPa
+		if not root then 

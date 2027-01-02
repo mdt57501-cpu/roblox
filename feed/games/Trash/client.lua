@@ -148,7 +148,8 @@ local function label(parent, text, w, h, x, y, size, color, align, anchor)
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.fromOffset(w, h); l.Position = UDim2.new(0, x, 0, y)
 	l.AnchorPoint = anchor or Vector2.new(0, 0)
-	l.BackgroundTransparency = 1; l.Text = text; l.TextSize = size or 16
+	l.BackgroundTransparency = 1; l.BorderSizePixel = 0; l.TextWrapped = true -- TASK-C: no clipping
+	l.Text = text; l.TextSize = size or 16
 	l.Font = Enum.Font.GothamBlack; l.TextColor3 = color or Color3.fromRGB(245, 245, 240)
 	l.TextStrokeColor3 = Color3.fromRGB(28, 34, 32); l.TextStrokeTransparency = 0.45
 	l.TextXAlignment = align or Enum.TextXAlignment.Left
