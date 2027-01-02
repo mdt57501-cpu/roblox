@@ -1,4 +1,35 @@
-n).Magnitude < 16 then
+tion.X) / range, -0.5, 0.5)
+				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
+				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
+			end
+			mapPlayer.Position = UDim2.fromOffset(68, 66)
+			local cam = workspace.CurrentCamera
+			if cam then
+				local lv = cam.CFrame.LookVector
+				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
+			end
+			if tgt then
+				mapTarget.Visible = true
+				mapTarget.Position = plot(tgt)
+			else
+				mapTarget.Visible = false
+			end
+			for i, d in ipairs(mapMarks) do
+				local lm = landmarks[i]
+				if lm then
+					d.Visible = true
+					d.Position = plot(lm.pos)
+				else
+					d.Visible = false
+				end
+			end
+		end
+		-- crew models are server-owned (visible scoop-lift-toss at site)
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
 					nearNpc = lm.name
 					break
 				end

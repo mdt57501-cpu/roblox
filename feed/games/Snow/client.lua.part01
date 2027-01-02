@@ -1894,6 +1894,7 @@ end)()
 	end) end
 
 	local tickN = 0
+	local lastPanelSig = nil
 	local function onTick()
 		tickN += 1
 		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
@@ -1905,6 +1906,26 @@ end)()
 		objTitle.Text = title
 		if not trackedName or (state and state.job) then objSub.Text = sub end
 		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
+		-- Crew D (PW WORKERS-panel class): hire/fire/assign rebuild
+		-- ran on click, before the server StateUpdate landed, and
+		-- nothing rebuilt on arrival -- rows stayed stale (HIRE on
+		-- an already-hired worker). Rebuild when the panel is open
+		-- and coins/workers signature actually changes.
+		if panel.Visible and state then
+			local sig = tostring(state.coins or state.cash or 0)
+			if type(state.workers) == "table" then
+				local ids = {}
+				for id in pairs(state.workers) do ids[#ids + 1] = tostring(id) end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
+				end
+			else
+				sig ..= "|" .. tostring(state.workers or 0)
+			end
+			if sig ~= lastPanelSig then lastPanelSig = sig; rebuildList() end
+		end
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil
 		objCard.Size = UDim2.fromOffset(292, compact and 58 or 92)
@@ -1946,35 +1967,4 @@ end)()
 		if hrp and mapCard.Visible then
 			local range = 220
 			local function plot(pos)
-				local dx = clamp((pos.X - hrp.Position.X) / range, -0.5, 0.5)
-				local dz = clamp((pos.Z - hrp.Position.Z) / range, -0.5, 0.5)
-				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128)
-			end
-			mapPlayer.Position = UDim2.fromOffset(68, 66)
-			local cam = workspace.CurrentCamera
-			if cam then
-				local lv = cam.CFrame.LookVector
-				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
-			end
-			if tgt then
-				mapTarget.Visible = true
-				mapTarget.Position = plot(tgt)
-			else
-				mapTarget.Visible = false
-			end
-			for i, d in ipairs(mapMarks) do
-				local lm = landmarks[i]
-				if lm then
-					d.Visible = true
-					d.Position = plot(lm.pos)
-				else
-					d.Visible = false
-				end
-			end
-		end
-		-- crew models are server-owned (visible scoop-lift-toss at site)
-		-- proximity talk (hold E)
-		nearNpc = nil
-		if hrp then
-			for _, lm in ipairs(landmarks) do
-				if CFG.npcParts[lm.name] and (lm.pos - hrp.Positio
+				local dx = clamp((pos.X - hrp.Posi

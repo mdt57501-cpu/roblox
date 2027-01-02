@@ -496,7 +496,10 @@ StateR.OnClientEvent:Connect(function(s)
 	statsL.Text="Bar $"..s.barValue.."  Auto "..string.format("%.1f",s.auto).."/s  Workers "..s.workers.."/5"
 	-- tutorial + contextual verb
 	local nextName="Work Table ($32)"
-	for _,st in ipairs(STATIONS) do if not s.owned[st.id] then nextName=st.name.." ($"..st.cost..")" break end end
+	for _,st in ipairs(STATIONS) do if not s.owned[st.id] then
+		-- Crew D next-goal HUD: cheapest/next build + cost + READY
+		nextName=st.name.." ($"..st.cost..")"..((s.cash or 0)>=st.cost and " - READY in BUILD" or " - need $"..(st.cost-(s.cash or 0)).." more")
+		break end end
 	if s.stage=="mix" then tutL.Text="STEP 1: MIX the bowl! ("..s.mix.."/"..(s.owned.table and 2 or 4)..")"; actionLbl.Text="MIX!"
 	elseif s.stage=="pour" then tutL.Text="STEP 2: POUR into the mold!"; actionLbl.Text="POUR!"
 	elseif s.stage=="cut" then tutL.Text="STEP 3: CUT the bars!"; actionLbl.Text="CUT!"
@@ -1442,7 +1445,8 @@ print("[SoapTycoon] client ready")
 				end
 			end
 			local goal = nxt and (phase .. "  •  Next 3: " .. table.concat(aheadNames, " > ")
-				.. "  ($" .. nxt.cost .. ", have $" .. (state.cash or 0) .. ")") or "Next: Prestige"
+				.. "  ($" .. nxt.cost .. ", have $" .. (state.cash or 0) .. ")"
+				.. ((state.cash or 0) >= nxt.cost and " - READY in BUILD" or " - need $" .. (nxt.cost - (state.cash or 0)) .. " more")) or "Next: Prestige"
 			local sub = goal
 			local frac = clamp(step / 4, 0.05, 1)
 			if state.stage == "mix" then
@@ -1506,6 +1510,7 @@ print("[SoapTycoon] client ready")
 	end) end
 
 	local tickN = 0
+	local lastPanelSig = nil
 	local function onTick()
 		tickN += 1
 		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
@@ -1517,6 +1522,26 @@ print("[SoapTycoon] client ready")
 		objTitle.Text = title
 		if not trackedName or (state and state.job) then objSub.Text = sub end
 		objBar.Size = UDim2.new(clamp(frac, 0.03, 1), 0, 1, 0)
+		-- Crew D (PW WORKERS-panel class): hire/fire/assign rebuild
+		-- ran on click, before the server StateUpdate landed, and
+		-- nothing rebuilt on arrival -- rows stayed stale (HIRE on
+		-- an already-hired worker). Rebuild when the panel is open
+		-- and coins/workers signature actually changes.
+		if panel.Visible and state then
+			local sig = tostring(state.coins or state.cash or 0)
+			if type(state.workers) == "table" then
+				local ids = {}
+				for id in pairs(state.workers) do ids[#ids + 1] = tostring(id) end
+				table.sort(ids)
+				for _, id in ipairs(ids) do
+					local w = state.workers[id]
+					sig ..= "|" .. id .. ":" .. tostring(type(w) == "table" and (w.hired and (w.role or "hired") or "-") or w)
+				end
+			else
+				sig ..= "|" .. tostring(state.workers or 0)
+			end
+			if sig ~= lastPanelSig then lastPanelSig = sig; rebuildList() end
+		end
 		-- compact objective while a job card is already on screen
 		local compact = CFG.kind == "jobs" and state and state.job ~= nil
 		objCard.Size = UDim2.fromOffset(292, compact and 58 or 108)
