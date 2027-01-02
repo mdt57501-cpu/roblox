@@ -1,4 +1,30 @@
-, C.trim, Enum.Material.Metal, 0,
+ false })
+	end
+	for i = 0, 3 do -- drink coolers along the east interior wall
+		box(m, cx + 19.5, 4.6, cz - 8 + i * 6.4, 2.6, 9.2, 5.6, Color3.fromRGB(210, 228, 238), Enum.Material.Metal, 0,
+			{ name = "Cooler", collide = true, shadow = true })
+		box(m, cx + 18.1, 4.8, cz - 8 + i * 6.4, 0.25, 7.6, 4.8, C.glass, Enum.Material.Glass, 0,
+			{ name = "CoolerGlass", transp = 0.35, query = false })
+		for lvl = 0, 2 do
+			box(m, cx + 18.0, 2.6 + lvl * 2.2, cz - 8 + i * 6.4, 0.2, 1.5, 4.4,
+				({ Color3.fromRGB(220, 90, 70), Color3.fromRGB(90, 170, 220), Color3.fromRGB(240, 200, 90) })[lvl + 1],
+				Enum.Material.SmoothPlastic, 0, { name = "CoolerStock", query = false })
+		end
+	end
+	for i, aisle in ipairs({ "AISLE 1 - SNACKS", "AISLE 2 - DRINKS", "AISLE 3 - CLEANING" }) do
+		sign(m, cx - 13 + (i - 1) * 13, 11.6, cz + 6, 10, 1.9, 180, aisle, nil,
+			Color3.fromRGB(120, 44, 44), C.white)
+	end
+	CONFIG.pointLight(box(m, cx, 13.2, cz + 4, 6, 0.4, 1.2, Color3.fromRGB(255, 248, 232),
+		Enum.Material.Glass, 0, { name = "StoreCeilingLight", query = false, transp = 0.2 }), Color3.fromRGB(255, 246, 226), 0.8, 40)
+	-- side walls: brick pilasters, poster cases, vents (blank beige fix)
+	for _, sx in ipairs({ -1, 1 }) do
+		for i = 0, 3 do
+			box(m, cx + sx * 22.25, 7.5, cz - 10.5 + i * 7, 0.7, 15, 1.6,
+				Color3.fromRGB(176, 148, 120), Enum.Material.Brick, 0, { name = "Pilaster", shadow = true })
+		end
+		for i = 0, 2 do
+			box(m, cx + sx * 22.3, 6.2, cz - 7 + i * 7, 0.3, 5.6, 4.2, C.trim, Enum.Material.Metal, 0,
 				{ name = "PosterCase", query = false })
 			box(m, cx + sx * 22.5, 6.2, cz - 7 + i * 7, 0.14, 5.0, 3.6,
 				({ V9.terra, V9.teal, V9.mustard })[i + 1], Enum.Material.SmoothPlastic, 0,
@@ -823,13 +849,15 @@ local function buildLot(spec)
 		Color3.fromRGB(52, 140, 80), Enum.Material.Plastic, { name = "HoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
 	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = true } -- CREW-A: spigots start ON; empty-tank first-timers must not need a hidden toggle before refill works
 	table.insert(refillPoints, spigotEntry)
-	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spigotEntry.on = not spigotEntry.on
-			wheel.Color = spigotEntry.on and Color3.fromRGB(60, 190, 90) or C.red
+			-- One-way ON: spigots start on and can never be toggled
+			-- off -- an empty-tank player mashing E here used to
+			-- disable their own refill and not know why it stopped.
+			spigotEntry.on = true
+			wheel.Color = Color3.fromRGB(60, 190, 90)
 			if toast then
-				toast(player, spigotEntry.on and "Spigot on - refill your tank right here."
-					or "Spigot off.")
+				toast(player, "Spigot is on - stand here and your tank refills by itself.")
 			end
 		end)
 
@@ -1368,11 +1396,12 @@ local function buildStorefront()
 		C.metal, Enum.Material.Metal, { name = "StoreSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(s, Vector3.new(1.5, 0.35, 1.5), CFrame.new(cx + 18, 3.7, cz - 14.7) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	-- ladder to the fascia / roofline strip (east end of the front)
 	local ladX, ladZ = cx + 19, cz + 16.4
@@ -1440,40 +1469,4 @@ local function buildMansionGrounds()
 	local hingeCF = CFrame.new(108 + ox, 0, 84 + oz)
 	for _, board in ipairs({ { 1.6 }, { 3.2 }, { 4.8 } }) do
 		local p = box(m, 108, board[1], 81, 0.35, 1.1, 6, fenceC, Enum.Material.Metal, 0,
-			{ name = "EstateGate", collide = true, shadow = true })
-		table.insert(gateParts, p)
-		table.insert(gateOffsets, CFrame.new(0, board[1], -3))
-	end
-	local gateOpen, gateAngle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
-	addPrompt(promptAnchor(m, 108, 3.4, 81, "EstateGatePrompt"), "Open / close gate", "Estate gate",
-		function(player)
-			gateOpen = not gateOpen
-			local target = gateOpen and math.rad(100) or 0
-			local from = gateAngle
-			gateGen += 1
-			local myGen = gateGen
-			task.spawn(function()
-				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
-					if myGen ~= gateGen then return end
-					local t = i / 20
-					gateAngle = from + (target - from) * (1 - (1 - t) ^ 3)
-					for j, p in ipairs(gateParts) do
-						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, gateAngle, 0) * gateOffsets[j] end
-					end
-					task.wait(0.03)
-				end
-			end)
-			if toast then toast(player, gateOpen and "Estate gate open." or "Estate gate closed.") end
-		end)
-	-- back terrace across the rear facade
-	box(m, 150, 0.3, 82, 44, 0.6, 13, Color3.fromRGB(214, 206, 192), Enum.Material.Concrete, 0,
-		{ name = "Terrace", collide = true, shadow = true })
-	for i = 1, 5 do
-		box(m, 150, 0.63, 76.5 + i * 2.2, 44, 0.05, 0.3, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
-	end
-	-- movable terrace set
-	local setParts = { promptAnchor(m, 138, 3.6, 82, "TerraceSetPrompt") }
-	table.insert(setParts, box(m, 138, 2.0, 82, 7, 0.4, 4, C.white, Enum.Material.Marble, 0,
-		{ name = "TerraceTable", collide = true, shadow = true }))
-	for _, off in ipairs({ { -3, -1.6 }, { 3, -1.6 }, { -3, 1.6 }, { 3, 1.6 } }) do
-		table.inse
+			{ name = "EstateGate", coll

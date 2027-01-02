@@ -1,4 +1,30 @@
-or(d),
+s = d.coins, level = d.level, xp = math.floor(d.xp), xpNext = xpForNext(d.level),
+		tank = math.floor(d.tank), tankMax = tankMax(d),
+		nozzle = d.nozzle, foamOn = d.foamOn,
+		owned = { jet = d.owned.jet, turbo = d.owned.turbo, surface = d.owned.surface, foam = d.owned.foam },
+		tiers = { pressure = d.tiers.pressure, tank = d.tiers.tank, hose = d.tiers.hose },
+		hoseRange = hoseRange(d),
+		location = d.job and "site" or "hub",
+		site = d.job and { slot = d.job.slot, jobId = d.job.id } or nil,
+		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z }, -- spawn centre; jobs are UI-only (TAKE A JOB)
+		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
+		truck = truck.stateFor(player, d),
+		job = jobState, jobs = jobList, prices = nextPrices(d),
+		jobsDone = d.jobsDone, contract = contractFor(d),
+		settings = { volume = d.settings.volume, muted = d.settings.muted,
+			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
+			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
+			reducedMotion = d.settings.reducedMotion == true,
+			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
+		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
+		coop = CONFIG.coopStateFor(player, d, d.job),
+		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
+		fundLevel = d.fundLevel or 0,
+		weekly = CONFIG.weeklyFor(d),
+		prestige = { enabled = CONFIG.prestigeEnabled(), count = d.prestige or 0,
+			minLevel = CONFIG.Prestige.MinLevel },
+		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
+		career = careerFor(d),
 		workers = d.workers or {}, workerDefs = CONFIG.workerDefsPayload(),
 	})
 	local ls = player:FindFirstChild("leaderstats")
@@ -741,7 +767,7 @@ local function finishJob(player, auto)
 	if not d or not d.job then return end
 	if truck.byPlayer[player] then
 		if not auto then
-			toast(player, "Exit the truck first (hold E / EXIT), then finish.")
+			toast(player, "Trucks are parked decoration -- refill standing beside one.")
 			return
 		end
 		truck.exit(player, false, true) -- auto-finish: never strand driver
@@ -926,7 +952,7 @@ local function leaveJob(player)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Exit the truck first (hold E / EXIT), then return to hub.")
+		toast(player, "Trucks are parked decoration -- refill standing beside one.")
 		return
 	end
 	-- WAVE2 adversarial: rapid leave/take/leave -- second leave in
@@ -1052,7 +1078,7 @@ R.Prestige.OnServerEvent:Connect(function(player)
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
-	if truck.byPlayer[player] then toast(player, "Exit the truck first, then prestige.") return end
+	if truck.byPlayer[player] then toast(player, "Trucks are parked decoration.") return end
 	if (d.prestige or 0) >= CONFIG.prestigeMaxCount() then
 		toast(player, string.format("Prestige maxed at %d (+%d%% job pay) -- no reset needed, keep washing!",
 			d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
@@ -1173,7 +1199,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	-- used to force-exit + teleport mid-drive, abandoning the truck
 	-- rolling in the street. Block and keep the invite alive.
 	if accept == true and truck.byPlayer[player] then
-		toast(player, "Park and exit the truck first, then tap ACCEPT CO-OP again -- invite kept.")
+		toast(player, "Trucks are parked decoration -- tap ACCEPT CO-OP again, invite kept.")
 		sendState(player)
 		return
 	end
@@ -1290,7 +1316,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Park and exit the truck first (hold E / EXIT), then take a job.")
+		toast(player, "Trucks are parked decoration -- TAKE A JOB when ready.")
 		return
 	end
 	-- Double-click spam guard, scoped: only a successful take / a
@@ -1463,7 +1489,7 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Exit the truck to shop (hold E / EXIT).")
+		toast(player, "Trucks are parked decoration -- the shop is at the hub.")
 		return
 	end
 	if type(id) ~= "string" then
@@ -1630,7 +1656,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return end
 	if truck.byPlayer[player] then
-		toastThrottled(player, "drivespray", "Exit the truck to spray (hold E / EXIT).", 4)
+		toastThrottled(player, "drivespray", "Trucks are parked decoration -- spray the dirt!", 4)
 		return
 	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
@@ -1673,7 +1699,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Refill free standing by the parked truck, a hydrant, or a wall spigot (spigots start on).", 4)
+		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
 		sendState(player)
 		return
 	end
@@ -2041,41 +2067,4 @@ function CONFIG.heroSegOf(part)
 		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
 	end
 	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
-	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
-	for key, seg in pairs(CONFIG.heroSeg) do
-		if string.find(n, key, 1, true) then return seg end
-	end
-	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
-end
-
-function CONFIG.makeHeroPerson(name, opts)
-	if not opts.character then return nil end
-	local clone = CONFIG.cloneHeroModel(opts.character)
-	if not clone then return nil end
-	local ok, npc = pcall(function()
-		local parts = {}
-		if clone:IsA("BasePart") then table.insert(parts, clone) end
-		for _, d in ipairs(clone:GetDescendants()) do
-			if d:IsA("BasePart") then table.insert(parts, d)
-			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
-		end
-		if #parts == 0 then error("character model has no parts") end
-		-- bbox of the clone as generated
-		local lo = Vector3.new(math.huge, math.huge, math.huge)
-		local hi = -lo
-		for _, p in ipairs(parts) do
-			local h = p.Size / 2
-			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
-				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
-				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
-			end end end
-		end
-		local size, center = hi - lo, (hi + lo) / 2
-		if size.Y < 0.5 then error("character model degenerate") end
-		-- normalize: height = block figure height (5.7 * scale), feet at
-		-- root y=0, centred on x/z; front faces -Z like posePerson
-		local sc = opts.scale or 1
-		local factor = math.clamp(5.7 * sc / size.Y, 0.001, 1000)
-		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
-		local hero = { parts = {}, pivots = {}, 
+	if CONFIG.heroSeg[n] then return CONFIG.he

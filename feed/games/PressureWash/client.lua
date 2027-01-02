@@ -26,8 +26,8 @@
 	                     FinishJob() / LeaveJob()  -- LeaveJob returns
 	                       to the hub with progress saved
 	                     SetNozzle("fan"|"jet"|"turbo"|"surface") / ToggleFoam()
-	                     DriveInput(throttle, steer, action, brake)
-	                       streamed while driving; action="exit" leaves
+	                     (DriveInput is legacy/dead: trucks are parked
+	                       decoration only, Jan 1 2027 -- never sent)
 	  Server -> Client : StateUpdate(stateTable)  -- see defaultState below
 	                     Toast(message: string)
 	                     SprayFX(player, hitPos, nozzleId) -- other players
@@ -267,7 +267,7 @@ local state = {
 	site = nil,         -- v7 {slot, jobId} while on a private site
 	hubPos = nil,       -- v7 {x,z} hub spawn centre
 	shopPos = nil,      -- {x,z} shop sign (hub marker); may be nil
-	truck = nil,        -- {x,z,driving,speed} your truck; driving shows drive HUD
+	truck = nil,        -- {x,z,driving=false,speed=0} parked-truck refill marker only
 	savedJob = nil,
 	saved = nil,        -- alias holder, same shape as savedJob     -- {jobId, pct} if the server sends it (TAKE A JOB
 	                    -- saved-% badge; also read per-row, see below)
@@ -1663,10 +1663,11 @@ do
 		end)
 	end
 
-	-- Round 4 drive HUD: speedometer + EXIT + mobile pedals/steer.
-	-- Visible only while StateUpdate says truck.driving. Buttons set
-	-- flags on V6; the send loop (below, near spray input) streams
-	-- DriveInput to the server, which owns all movement.
+	-- Round 4 drive HUD: HARD-DISABLED Jan 1 2027 (Bobby: all
+	-- vehicles decorative parked only). The `if false` gate means the
+	-- speedometer/EXIT/pedals are never even created; dead code kept
+	-- gated rather than excised from this 8k-line chunk.
+	if false then
 	local driveRoot = make("Frame", {
 		Name = "DriveRoot", BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 7,
@@ -1680,7 +1681,7 @@ do
 		UDim2.fromOffset(12, 0), 26, COL.cyan)
 	V6.driveSpeed.ZIndex = 8
 	local driveHint = label(drivePanel,
-		"W/S drive - A/D steer - Space brake",
+		"Parked truck - free refill",
 		UDim2.fromOffset(270, 56), UDim2.fromOffset(126, 0), 15,
 		COL.muted, Enum.TextXAlignment.Center)
 	driveHint.ZIndex = 8
@@ -1731,6 +1732,7 @@ do
 	V6.driveBrakeBtn = pedal("DriveBrakeBtn", "BRAKE\n/ REV",
 		UDim2.fromOffset(132, 104), UDim2.new(1, -156, 1, -288),
 		Color3.fromRGB(150, 60, 40), "brakeRev")
+	end -- if false: drive HUD never built
 end
 
 ----------------------------------------------------------------------
@@ -1988,7 +1990,7 @@ local function bindRemotes(folder)
 		end)
 	end
 	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
-	remotes.DriveInput = folder:FindFirstChild("DriveInput") -- round 4 driveable truck
+	-- DriveInput intentionally never bound: parked decoration only (Jan 1 2027)
 	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
 	if not remotes.LeaveJob then
 		task.spawn(function()
@@ -2034,6 +2036,13 @@ local function bindRemotes(folder)
 			"savedJob", "saved" }) do
 			if type(incoming[k]) == "table" then
 				state[k] = incoming[k]
+				if k == "truck" then
+					-- Parked decoration only (Jan 1 2027): even a stale
+					-- server claiming driving can never light drive UI.
+					state.truck.driving = false
+					state.truck.role = nil
+					state.truck.speed = 0
+				end
 			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
 				state[k] = nil
 			end
@@ -2452,7 +2461,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. A wall spigot needs hold-E to switch ON (green wheel); hold E again switches it off. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
@@ -3028,10 +3037,6 @@ function refreshHUD()
 		objective.Text = "Connecting..."
 	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
 		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
-	elseif state.truck and state.truck.driving then
-		objective.Text = "Driving -- W/S + A/D, Space brake, hold E / EXIT to get out"
-	elseif state.truck and state.truck.role == "passenger" then
-		objective.Text = "Riding shotgun -- hold E / EXIT at a stop to get out"
 	elseif not equipped and wandInBackpack() then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
@@ -3618,7 +3623,7 @@ local settingsNote = label(settingsList,
 		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
 		.. "dashed gold ring around you is your hose reach (toggle in "
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
@@ -5210,13 +5215,14 @@ do
 		return false
 	end
 	function V6.driving()
-		return state.truck ~= nil and state.truck.driving == true
+		return false -- parked decoration only (Jan 1 2027)
 	end
 	function V6.inTruck()
-		return state.truck ~= nil and (state.truck.driving == true
-			or state.truck.role == "passenger")
+		return false -- no rideable seat exists
 	end
 	function V6.updateDrive(dt)
+		if V6.driveRoot then V6.driveRoot.Visible = false end
+		if true then return end -- HARD-DISABLED: no drive HUD, pedals, or DriveInput ever
 		local driving = V6.driving()
 		local inTruck = V6.inTruck()
 		if V6.driveRoot then V6.driveRoot.Visible = inTruck end
@@ -8221,7 +8227,7 @@ settings.TRAIL.start()
 			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
 				and pct < finishPctOf(state.job) then
 				return 2, 3, "Tank empty — refill!",
-					"Stand by a hydrant/truck, or spigot ON (hold E)",
+					"Stand by a hydrant, parked truck, or wall spigot - refill is automatic",
 					clamp(pct / 100, 0.03, 1)
 			end
 			-- same fallback as the FINISH button (was 90 here, so the

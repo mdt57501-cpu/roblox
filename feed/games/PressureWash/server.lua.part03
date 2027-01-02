@@ -1,4 +1,40 @@
-rt(setParts, box(m, 138 + off[1], 1.0, 82 + off[2], 0.5, 2.0, 0.5, C.trim, Enum.Material.Marble))
+ide = true, shadow = true })
+		table.insert(gateParts, p)
+		table.insert(gateOffsets, CFrame.new(0, board[1], -3))
+	end
+	local gateOpen, gateAngle, gateGen = false, 0, 0 -- pw-fix4 swing gen guard
+	addPrompt(promptAnchor(m, 108, 3.4, 81, "EstateGatePrompt"), "Open / close gate", "Estate gate",
+		function(player)
+			gateOpen = not gateOpen
+			local target = gateOpen and math.rad(100) or 0
+			local from = gateAngle
+			gateGen += 1
+			local myGen = gateGen
+			task.spawn(function()
+				for i = 1, 20 do -- pw-fix4: 20x0.03 ease-out (~0.6s, was 0.3s linear)
+					if myGen ~= gateGen then return end
+					local t = i / 20
+					gateAngle = from + (target - from) * (1 - (1 - t) ^ 3)
+					for j, p in ipairs(gateParts) do
+						if p.Parent then p.CFrame = hingeCF * CFrame.Angles(0, gateAngle, 0) * gateOffsets[j] end
+					end
+					task.wait(0.03)
+				end
+			end)
+			if toast then toast(player, gateOpen and "Estate gate open." or "Estate gate closed.") end
+		end)
+	-- back terrace across the rear facade
+	box(m, 150, 0.3, 82, 44, 0.6, 13, Color3.fromRGB(214, 206, 192), Enum.Material.Concrete, 0,
+		{ name = "Terrace", collide = true, shadow = true })
+	for i = 1, 5 do
+		box(m, 150, 0.63, 76.5 + i * 2.2, 44, 0.05, 0.3, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+	end
+	-- movable terrace set
+	local setParts = { promptAnchor(m, 138, 3.6, 82, "TerraceSetPrompt") }
+	table.insert(setParts, box(m, 138, 2.0, 82, 7, 0.4, 4, C.white, Enum.Material.Marble, 0,
+		{ name = "TerraceTable", collide = true, shadow = true }))
+	for _, off in ipairs({ { -3, -1.6 }, { 3, -1.6 }, { -3, 1.6 }, { 3, 1.6 } }) do
+		table.insert(setParts, box(m, 138 + off[1], 1.0, 82 + off[2], 0.5, 2.0, 0.5, C.trim, Enum.Material.Marble))
 	end
 	table.insert(setParts, P(m, Vector3.new(10.5, 3.6, 10.5), CFrame.new(138, 7.6, 82),
 		Color3.fromRGB(52, 56, 72), Enum.Material.Fabric, { name = "TerraceUmbrella", mesh = "cone", shadow = true }))
@@ -109,11 +145,12 @@ rt(setParts, box(m, 138 + off[1], 1.0, 82 + off[2], 0.5, 2.0, 0.5, C.trim, Enum.
 		C.metal, Enum.Material.Metal, { name = "EstateSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(m, Vector3.new(1.5, 0.35, 1.5), CFrame.new(162, 3.7, 75.7) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	-- front motor court slab around the fountain
 	box(m, 151, 0.14, 29, 40, 0.28, 17, Color3.fromRGB(190, 186, 180), Enum.Material.Concrete, 0,
@@ -407,11 +444,12 @@ local function buildFarm()
 		C.metal, Enum.Material.Metal, { name = "BarnSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(f, Vector3.new(1.5, 0.35, 1.5), CFrame.new(286, 3.7, 106.3) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Turn spigot on / off", "Barn spigot",
+	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Refill here (spigot on)", "Barn spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	makeHydrant(f, 306, 66)
 	table.insert(refillPoints, { pos = Vector3.new(306 + ox, 2, 66 + oz), on = true })
@@ -1643,51 +1681,4 @@ function CONFIG.buildHubDetailWave(hub) -- on CONFIG: 200-local cap
 	v9Crate(dw, -27, 1.5, -39, 3.4, 12)
 	v9Crate(dw, -27.4, 4.1, -38.6, 2.7, -8)
 	v9Barrel(dw, -31.5, -40.5, Color3.fromRGB(52, 110, 170))
-	v9Barrel(dw, -29.2, -42.5, Color3.fromRGB(200, 120, 44))
-	hoseReel(-24.5, -27, 24)
-	makeFence(dw, -64, -43.5, -48, -43.5, Color3.fromRGB(214, 196, 170))
-	hedgeRun(dw, -64, -23.5, -50, -23.5, 3.4)
-	-- NE strip east/south of truck pad
-	makeTree(dw, 61, -38, 1.15, false)
-	makeTree(dw, 58, -26, 0.95, true)
-	bench(61, -31, -90)
-	planter(60, -42.5, 0)
-	lamp(55, -24.5)
-	v9TireStack(dw, 64, -24, 3)
-	v9Barrel(dw, 52, -41, Color3.fromRGB(70, 150, 90))
-	flowerBed(38, -22.8, 0)
-	-- SW park pocket
-	makeTree(dw, -52, 38, 1.3, false)
-	makeTree(dw, -34, 27, 1.0, false)
-	bench(-44, 28.5, 0)
-	planter(-44, 42, 0)
-	lamp(-30, 37)
-	lamp(-58, 33)
-	flowerBed(-38, 23.2, 0)
-	hedgeRun(dw, -64, 44, -50, 44, 3.4)
-	-- SE park pocket (clear of board/entry diagonal)
-	makeTree(dw, 52, 38, 1.25, false)
-	makeTree(dw, 61, 27, 1.05, true)
-	bench(44, 28.5, 0)
-	planter(46, 36, 0)
-	lamp(58, 34)
-	lamp(30, 26)
-	flowerBed(44, 23.2, 0)
-	hoseReel(63, 42, -30)
-	v9Crate(dw, 28, 1.4, 40, 3.2, -14)
-
-	-- MAIN STREET median + curb cars + sidewalk trees
-	for _, mx in ipairs({ -105, -63, -28, 28, 63, 105 }) do
-		box(dw, mx, 0.32, 0, 26, 0.64, 4.6, C.concrete, Enum.Material.Concrete, 0,
-			{ name = "MedianCurb", collide = true })
-		box(dw, mx, 0.68, 0, 25, 0.22, 3.9, C.grassDark, Enum.Material.Grass, 0,
-			{ name = "MedianPlanting", query = false })
-		makeBush(dw, mx - 7, 0, 1.0, true)
-		makeBush(dw, mx + 7, 0, 1.0, true)
-		for fi = -2, 2 do
-			P(dw, Vector3.new(0.5, 0.5, 0.5), CFrame.new(mx + fi * 2.6, 1.15, (fi % 2) * 1.4 - 0.7),
-				fi % 2 == 0 and Color3.fromRGB(214, 96, 110) or Color3.fromRGB(240, 196, 80),
-				Enum.Material.SmoothPlastic, { name = "MedianFlower", shape = Enum.PartType.Ball, query = false })
-		end
-	end
-	for _, tx in ipairs({ -84
+	v9Barrel(dw, -29.2, -42.5, Color3.fromRGB(200, 

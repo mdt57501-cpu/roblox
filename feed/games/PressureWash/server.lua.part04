@@ -1,4 +1,51 @@
-, -45, 45, 84 }) do makeTree(dw, tx, 0, 0.92, tx > 0) end
+120, 44))
+	hoseReel(-24.5, -27, 24)
+	makeFence(dw, -64, -43.5, -48, -43.5, Color3.fromRGB(214, 196, 170))
+	hedgeRun(dw, -64, -23.5, -50, -23.5, 3.4)
+	-- NE strip east/south of truck pad
+	makeTree(dw, 61, -38, 1.15, false)
+	makeTree(dw, 58, -26, 0.95, true)
+	bench(61, -31, -90)
+	planter(60, -42.5, 0)
+	lamp(55, -24.5)
+	v9TireStack(dw, 64, -24, 3)
+	v9Barrel(dw, 52, -41, Color3.fromRGB(70, 150, 90))
+	flowerBed(38, -22.8, 0)
+	-- SW park pocket
+	makeTree(dw, -52, 38, 1.3, false)
+	makeTree(dw, -34, 27, 1.0, false)
+	bench(-44, 28.5, 0)
+	planter(-44, 42, 0)
+	lamp(-30, 37)
+	lamp(-58, 33)
+	flowerBed(-38, 23.2, 0)
+	hedgeRun(dw, -64, 44, -50, 44, 3.4)
+	-- SE park pocket (clear of board/entry diagonal)
+	makeTree(dw, 52, 38, 1.25, false)
+	makeTree(dw, 61, 27, 1.05, true)
+	bench(44, 28.5, 0)
+	planter(46, 36, 0)
+	lamp(58, 34)
+	lamp(30, 26)
+	flowerBed(44, 23.2, 0)
+	hoseReel(63, 42, -30)
+	v9Crate(dw, 28, 1.4, 40, 3.2, -14)
+
+	-- MAIN STREET median + curb cars + sidewalk trees
+	for _, mx in ipairs({ -105, -63, -28, 28, 63, 105 }) do
+		box(dw, mx, 0.32, 0, 26, 0.64, 4.6, C.concrete, Enum.Material.Concrete, 0,
+			{ name = "MedianCurb", collide = true })
+		box(dw, mx, 0.68, 0, 25, 0.22, 3.9, C.grassDark, Enum.Material.Grass, 0,
+			{ name = "MedianPlanting", query = false })
+		makeBush(dw, mx - 7, 0, 1.0, true)
+		makeBush(dw, mx + 7, 0, 1.0, true)
+		for fi = -2, 2 do
+			P(dw, Vector3.new(0.5, 0.5, 0.5), CFrame.new(mx + fi * 2.6, 1.15, (fi % 2) * 1.4 - 0.7),
+				fi % 2 == 0 and Color3.fromRGB(214, 96, 110) or Color3.fromRGB(240, 196, 80),
+				Enum.Material.SmoothPlastic, { name = "MedianFlower", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	for _, tx in ipairs({ -84, -45, 45, 84 }) do makeTree(dw, tx, 0, 0.92, tx > 0) end
 	for _, lx in ipairs({ -63, 63 }) do lamp(lx, 0) end
 	makeCar(dw, -58, -10.6, 90, Color3.fromRGB(70, 120, 170), "CurbCarA")
 	makeCar(dw, 58, 10.6, -90, Color3.fromRGB(210, 180, 90), "CurbCarB")
@@ -1550,33 +1597,4 @@ local W = {
 	frontWall = { algae = 0.45, mud = 0.4, rust = 0.15 },
 	garageDoor = { oil = 0.35, rust = 0.3, mud = 0.35 },
 	sideWall = { algae = 0.6, mud = 0.4 },
-	backWall = { algae = 0.65, mud = 0.35 },
-	patio = { mud = 0.55, algae = 0.45 },
-	fence = { algae = 0.7, mud = 0.3 },
-	shed = { algae = 0.5, rust = 0.25, mud = 0.25 },
-	upper = { algae = 0.55, rust = 0.25, mud = 0.2 },
-	flat = { mud = 0.6, algae = 0.25, oil = 0.15 },
-	roof = { algae = 0.6, mud = 0.3, rust = 0.1 }, -- shingle algae streaks
-	-- v4.1 quick-job mixes
-	vehicle = { oil = 0.4, rust = 0.3, mud = 0.3 }, -- coupe: oil/rust matchup
-	play = { mud = 0.55, algae = 0.45 },
-	grease = { oil = 0.35, mud = 0.45, rust = 0.2 }, -- food truck
-	deck = { algae = 0.55, mud = 0.45 },
-}
--- tilt (optional, facing "up" only): { deg = pitch around world X for the
--- patch part, upZ = world-Z sign toward the ridge }. v offsets run up-slope.
-local function S(zone, c, w, h, facing, weights, spacing, tilt)
-	return { zone = zone, c = c, w = w, h = h, facing = facing, weights = weights, spacing = spacing, tilt = tilt }
-end
--- pw-fix4: gapped fences (rail / picket) must not carry one big dirt
--- rectangle -- the mask floated across the gaps. F() marks a fence
--- run; the expansion pass after JOB_DEFS replaces it with segmented
--- strips that sit only on solid geometry: one strip per rail
--- (quickRailFence rails y1.1/2.5/3.3; picket rails y1.5/3.4) plus,
--- for pickets, one vertical strip per picket at its exact x.
--- Strip spacing is raised so dirt-node count (finish % / wash time)
--- stays approx the old rectangle's. Solid privacy/estate fences
--- keep plain S() rectangles (their panels are solid).
-function CONFIG.F(zone, c, len, facing, weights, kind, picketFirst) -- on CONFIG: 200-local cap
-	local surf = S(zone, c, len, kind == "picket" and 3.8 or 2.6, facing, weights, 2.1)
-	surf.fen
+	backWall = { alg

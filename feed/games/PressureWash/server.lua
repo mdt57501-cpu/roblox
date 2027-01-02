@@ -18,13 +18,13 @@
 	specs are generated with the identical seeded RNG sequence, so
 	patch order/count are identical; instances only TRANSLATE them),
 	shop, spray, gates, movables, scaffolds, spigots, homeowner bonus.
-	Work truck (round 4): the hub truck + every site-curb truck are
-	DRIVEABLE (hold E at the cab; WASD/arrows + Space brake, mobile
-	pedals; server-authoritative kinematic arcade movement -- anchored
-	parts moved on Heartbeat, no physics flipping/wheelies, speed
-	capped, bounds-clamped to hub/site, overlap collision vs buildings/
-	fences/trees/parked vehicles/NPCs/players). Refill point rides
-	with the truck. Truck-yard fleet stays parked dressing. No
+	Work trucks: PARKED DECORATION ONLY (Bobby, Jan 1 2027 -- every
+	vehicle in every game is decorative, never driveable/rideable).
+	Solid glossy glass, no seats, no cab prompt; the stationary refill
+	point beside each truck is the only interaction. The round-4 drive
+	system below is HARD-DISABLED at registration/entry/input (dead
+	code kept only to avoid a risky excision): no call site, config
+	flip, or DriveInput remote can create a seat/prompt/driver. No
 	external asset IDs: parts, materials, SurfaceGuis only.
 
 	Remote contract (ReplicatedStorage/Remotes):
@@ -33,16 +33,16 @@
 	  TakeJob(jobId: string) / FinishJob()            client -> server
 	  LeaveJob()  abandon/return to hub, progress saved   client -> server
 	  SetNozzle(id: string) / ToggleFoam()            client -> server
-	  DriveInput(throttle, steer, action?, brake?)    client -> server
-	                             throttle/steer in [-1,1] (steer + = right);
-	                             action="exit" leaves the cab; brake bool
+	  DriveInput(...)  legacy remote, kept for old-client compat;
+	                             server handler is a hard no-op (parked
+	                             decoration only, Jan 1 2027)
 	  RequestState()  client self-heal: init me if needed + resend state
   StateUpdate(table)                              server -> client
 	    v5 fields plus location="hub"|"site",
 	    site={slot=number,jobId=string}|nil, hubPos={x,z};
 	    job.pos = site sign world pos on site; jobs[].savedPct on the saved row;
-	    shopPos = hub shop; truck = your truck {x,z,driving,speed}
-	                             (site truck on site, hub truck at hub)
+	    shopPos = hub shop; truck = parked truck {x,z,driving=false,
+	                             speed=0} (refill marker pos only)
 	  SetSettings({volume,muted,particles,shake})     client -> server (round 3, persisted)
 	  Toast(string)                                   server -> client
 	  SprayFX(player, hitPos, nozzleId)               server -> all clients
@@ -128,8 +128,10 @@ local CONFIG = {
 		DeclineCooldown = 30,       -- round 7: after a decline, that inviter waits
 		RosterMax = 12,             -- round 7: invite-picker rows sent to owner
 	},
-	-- ROUND 6 vehicle/progression (defaults: passenger ON, the rest OFF)
-	Vehicle = { PassengerSeat = true, AutoReturnSeconds = 0 }, -- 0=off; hub truck only
+	-- Vehicles are parked decoration ONLY (Bobby, Jan 1 2027). This is
+	-- NOT a feature toggle: truck.register/enter/input hard-return
+	-- regardless of these values or any driveOpts a call site passes.
+	Vehicle = { PassengerSeat = false, AutoReturnSeconds = 0 },
 	Prestige = { Enabled = false, MinLevel = 12, PayMultPer = 0.05, MaxMult = 1.5 },
 	-- ROUND 7 first season: "Spring Wash" (blossom garlands/tulips/
 	-- lanterns, fresh-green lighting tint). OFF default; Workspace
@@ -408,10 +410,9 @@ local sendDirtInit -- function(player, job), defined in JOB FLOW section
 local refillPoints = {} -- { pos, on, owner? }: hub points owner=nil; site points pruned on teardown
 local broadcastState -- function(), defined in JOB FLOW
 local sendState -- function(player), defined in JOB FLOW (round 7 sweep uses it early)
--- Driveable-truck registry (round 4). One table, methods filled in by
--- the truck section below (main chunk is at Luau's 200-local limit):
--- list = every driveable truck entry, byPlayer = driver -> entry,
--- hub = hub entry, pos/driver mirror the hub truck for StateUpdate.
+-- Parked-truck registry (round-4 drive system, HARD-DISABLED Jan 1
+-- 2027): list/byPlayer/hub stay empty forever because register()
+-- hard-returns nil; pos only mirrors the hub truck refill marker.
 local truck = { pos = HUB_TRUCK_POS, driver = nil, list = {}, byPlayer = {}, hub = nil }
 
 ---------------------------------------------------------------- BUILD HELPERS
@@ -1596,7 +1597,7 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 				-- teleport or tear down a site under a seated driver.
 				if truck.byPlayer[player]
 					and not string.find(string.lower(actionText or ""), "truck", 1, true) then
-					if toast then toast(player, "Exit the truck first (hold E at the cab, or EXIT).") end
+					if toast then toast(player, "Trucks are parked decoration -- refill standing beside one.") end
 					return
 				end
 				handler(player)
@@ -1629,10 +1630,10 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 	end)
 end
 
--- Work truck (hub + every site curb + truck-yard fleet): detailed
--- cab/flatbed/tank, free refill point. driveOpts.driveable registers
--- the hub/site trucks with the round-4 drive system below; the yard
--- fleet stays parked dressing (no driveOpts).
+-- Work truck (hub + every site curb): detailed cab/flatbed/tank,
+-- free stationary refill point, PARKED DECORATION ONLY. driveOpts is
+-- accepted for call-site compat and IGNORED -- it can never register
+-- a driveable/rideable truck (hard-disabled, Jan 1 2027).
 local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OFF must be 0; pos is world
 	local m = model(parent, "WorkTruck")
 	local yaw = math.rad(yawDeg or 90)
@@ -1831,17 +1832,42 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 		tp(Vector3.new(0.95, 0.1, 1.9), sx * 3.15, 3.2, -0.2, Color3.fromRGB(120, 205, 240),
 			Enum.Material.Glass, { name = "RefillDripWater", query = false, transp = 0.3 })
 	end
+	-- PW detail: modeled wheel chocks (wedge + rubber tread ribs +
+	-- reflective stripe) wedged at all four wheels -- the parked
+	-- state reads physically, no sign needed. Inside the truck
+	-- footprint, query/collide off: corridor-clear, never blocks
+	-- walking, spray LOS, or the refill stand-beside spot.
+	for _, wx in ipairs({ -3.15, 3.15 }) do
+		for _, ch in ipairs({ { 7.55, 0 }, { -7.75, 180 } }) do
+			tp(Vector3.new(1.35, 0.95, 1.5), wx, 0.48, ch[1],
+				Color3.fromRGB(240, 170, 40), Enum.Material.Rubber,
+				{ name = "WheelChock", wedge = true, query = false, shadow = true },
+				CFrame.Angles(0, math.rad(ch[2]), 0))
+			for rib = -1, 1 do
+				tp(Vector3.new(1.42, 0.16, 0.22), wx, 0.62 + rib * 0.24,
+					ch[1] + (ch[2] == 0 and -1 or 1) * (0.42 - rib * 0.18),
+					Color3.fromRGB(36, 38, 44), Enum.Material.Rubber,
+					{ name = "WheelChockTread", query = false })
+			end
+			tp(Vector3.new(1.42, 0.2, 0.1), wx, 0.32,
+				ch[1] + (ch[2] == 0 and 0.72 or -0.72),
+				Color3.fromRGB(250, 250, 245), Enum.Material.SmoothPlastic,
+				{ name = "WheelChockStripe", query = false, refl = 0.45 })
+		end
+	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
-	local entry = nil
-	if driveOpts and driveOpts.driveable then
-		entry = truck.register(m, pos, yaw, refill, driveOpts)
-	end
-	return refill, entry
+	-- HARD-DISABLED: never register, whatever driveOpts says.
+	return refill, nil
 end
 
--- Driveable work truck (round 4): hub truck + site-curb truck.
--- Server-authoritative KINEMATIC arcade driving, deliberately not a
+-- DEAD CODE -- round-4 drive system, HARD-DISABLED Jan 1 2027
+-- (Bobby: all vehicles decorative parked only). register/enter/
+-- enterPassenger/toggle/togglePassenger/DriveInput all hard-return
+-- before any prompt/seat/driver can exist; stateFor always reports
+-- driving=false. Kept gated instead of excised to avoid destabilising
+-- the 14k-line chunk; do not re-enable without Bobby reversing Jan 1.
+-- (Historical design:) server-authoritative KINEMATIC arcade driving, deliberately not a
 -- physics VehicleSeat: every world part in this game is anchored and
 -- both hub/site are flat, so Heartbeat moves the anchored model along
 -- a capped-speed bicycle model. That guarantees no flipping, no
@@ -1946,20 +1972,21 @@ do
 
 	local function promptText(entry)
 		if entry.prompt then
-			entry.prompt.ActionText = entry.driver and "Exit truck" or "Drive truck"
+			entry.prompt.ActionText = "Parked truck"
 			entry.prompt.ObjectText = entry.driver
-				and ("Work truck - " .. entry.driver.Name .. " driving")
+				and ("Work truck - parked")
 				or "Work truck - free refill"
 		end
 		if entry.passPrompt then
-			entry.passPrompt.ActionText = entry.passenger and "Exit seat" or "Ride shotgun"
+			entry.passPrompt.ActionText = "Parked truck"
 			entry.passPrompt.ObjectText = entry.passenger
-				and ("Passenger seat - " .. entry.passenger.Name)
-				or "Work truck - passenger seat"
+				and ("Parked truck - " .. entry.passenger.Name)
+				or "Work truck - parked, free refill"
 		end
 	end
 
 	function truck.register(model, pos, yaw, refill, opts)
+		if true then return nil end -- HARD-DISABLED (Jan 1 2027): no entry, prompt, or seat is ever created; dead code below gated
 		opts = opts or {}
 		local entry = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
@@ -1990,7 +2017,7 @@ do
 		table.insert(entry.parts, { part = anchor,
 			localCF = CFrame.new(-4.3, 3.2, 5.2) })
 		entry.anchor = anchor
-		entry.prompt = addPrompt(anchor, "Drive truck", "Work truck - free refill",
+		entry.prompt = addPrompt(anchor, "Parked truck", "Work truck - free refill",
 			function(player) truck.toggle(player, entry) end, 0.45)
 		entry.idleSince = os.clock()
 		if CONFIG.Vehicle.PassengerSeat then
@@ -2000,10 +2027,10 @@ do
 				{ name = "TruckPassengerAnchor", transp = 1, query = false })
 			table.insert(entry.parts, { part = panchor,
 				localCF = CFrame.new(4.3, 3.2, 5.2) })
-			entry.passPrompt = addPrompt(panchor, "Ride shotgun", "Work truck - passenger seat",
+			entry.passPrompt = addPrompt(panchor, "Parked truck", "Work truck - parked, free refill",
 				function(player) truck.togglePassenger(player, entry) end, 0.45)
 		end
-		pcall(function() model:SetAttribute("DriveableTruck", true) end)
+		pcall(function() model:SetAttribute("DriveableTruck", false) end)
 		table.insert(truck.list, entry)
 		if opts.hub then
 			truck.hub = entry
@@ -2013,21 +2040,22 @@ do
 	end
 
 	function truck.enter(player, entry)
+		if true then return false end -- HARD-DISABLED: parked decoration only (Jan 1 2027)
 		if entry.dead or not entry.model or not entry.model.Parent then
 			return false -- stale prompt from a torn-down site
 		end
 		if truck.byPlayer[player] then
-			if toast then toast(player, "You are already in a truck -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.owner and entry.owner ~= player
 			and not (entry.instance and entry.instance.members
 				and entry.instance.members[player]) then
-			if toast then toast(player, "That is someone else's job-site truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		local char = player.Character
@@ -2035,11 +2063,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > 18 then
-			if toast then toast(player, "Get closer to the cab to drive.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if math.abs(entry.speed) > 2 then
-			if toast then toast(player, "Let the truck roll to a stop first.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		entry.driver = player
@@ -2062,8 +2090,8 @@ do
 		promptText(entry)
 		applyTransform(entry)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out. Your refill rides with you.")
+			toast(player, "Parked truck - refill standing beside it. "
+				.. "Refill is automatic.")
 		end
 		if broadcastState then broadcastState() end
 		return true
@@ -2143,6 +2171,7 @@ do
 	end
 
 	function truck.toggle(player, entry)
+		if true then return end -- HARD-DISABLED: parked decoration only (Jan 1 2027)
 		-- round 5 adversarial: enter/exit spam (prompt + EXIT button)
 		-- broadcast state to everyone each flip; cap flips per player
 		entry.toggleAt = entry.toggleAt or {}
@@ -2151,26 +2180,27 @@ do
 		if entry.driver == player then
 			truck.exit(player, true, false)
 		elseif entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 		else
 			truck.enter(player, entry)
 		end
 	end
 
 	function truck.enterPassenger(player, entry)
+		if true then return false end -- HARD-DISABLED: no rideable seat (Jan 1 2027)
 		if entry.dead or not entry.model or not entry.model.Parent then return false end
 		if truck.byPlayer[player] then
-			if toast then toast(player, "You are already in a truck -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is in the passenger seat.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.owner and entry.owner ~= player
 			and not (entry.instance and entry.instance.members
 				and entry.instance.members[player]) then
-			if toast then toast(player, "That is someone else's job-site truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		local char = player.Character
@@ -2178,11 +2208,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > 18 then
-			if toast then toast(player, "Get closer to the cab to ride shotgun.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if math.abs(entry.speed) > 6 then
-			if toast then toast(player, "Truck is moving too fast to board -- brake first.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		entry.passenger = player
@@ -2202,19 +2232,20 @@ do
 		end
 		promptText(entry)
 		applyTransform(entry)
-		if toast then toast(player, "Riding shotgun! No controls -- hold E or EXIT at a stop to get out.") end
+		if toast then toast(player, "Trucks are parked decoration.") end
 		if broadcastState then broadcastState() end
 		return true
 	end
 
 	function truck.togglePassenger(player, entry)
+		if true then return end -- HARD-DISABLED: no rideable seat (Jan 1 2027)
 		entry.toggleAt = entry.toggleAt or {}
 		if os.clock() - (entry.toggleAt[player] or -9) < 0.7 then return end
 		entry.toggleAt[player] = os.clock()
 		if entry.passenger == player then
 			truck.exit(player, true, false)
 		elseif entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is in the passenger seat.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 		else
 			truck.enterPassenger(player, entry)
 		end
@@ -2231,17 +2262,14 @@ do
 		if truck.hub == entry then truck.hub = nil end
 	end
 
-	-- StateUpdate truck field: your site truck on site, hub truck at
-	-- the hub, driving/speed for the drive HUD + speedometer.
+	-- StateUpdate truck field: parked-truck refill marker pos only.
+	-- driving/role/speed are hard-coded parked values (Jan 1 2027),
+	-- so even a stale client can never show a drive HUD from this.
 	function truck.stateFor(player, d)
-		local entry = truck.byPlayer[player]
-			or (d and d.job and d.job.truck) or truck.hub
-		if entry then
+		local entry = (d and d.job and d.job.truck) or truck.hub
+		if entry and entry.pos then
 			return { x = entry.pos.X, z = entry.pos.Z,
-				driving = entry.driver == player,
-				role = entry.driver == player and "driver"
-					or (entry.passenger == player and "passenger" or nil),
-				speed = math.floor(math.abs(entry.speed) * 10 + 0.5) / 10 }
+				driving = false, speed = 0 }
 		end
 		return { x = truck.pos.X, z = truck.pos.Z, driving = false, speed = 0 }
 	end
@@ -2367,7 +2395,7 @@ do
 						and os.clock() - entry.blockedToastAt > 4 then
 						entry.blockedToastAt = os.clock()
 						toast(entry.driver,
-							"Blocked -- reverse (S) and steer clear.")
+							"Parked truck.")
 					end
 				end
 			end
@@ -2423,6 +2451,7 @@ do
 	end)
 
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		if true then return end -- HARD-DISABLED no-op: trucks are parked decoration (Jan 1 2027)
 		local entry = truck.byPlayer[player]
 		if not entry then return end
 		if entry.passenger == player and action ~= "exit" then return end -- no controls
@@ -4190,13 +4219,15 @@ local function buildLot(spec)
 		Color3.fromRGB(52, 140, 80), Enum.Material.Plastic, { name = "HoseCoil", shape = Enum.PartType.Cylinder, shadow = true })
 	local spigotEntry = { pos = Vector3.new(spX + ox, 2, spZ - fz * 2 + oz), on = true } -- CREW-A: spigots start ON; empty-tank first-timers must not need a hidden toggle before refill works
 	table.insert(refillPoints, spigotEntry)
-	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(lot, spX, 3.2, spZ, "SpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spigotEntry.on = not spigotEntry.on
-			wheel.Color = spigotEntry.on and Color3.fromRGB(60, 190, 90) or C.red
+			-- One-way ON: spigots start on and can never be toggled
+			-- off -- an empty-tank player mashing E here used to
+			-- disable their own refill and not know why it stopped.
+			spigotEntry.on = true
+			wheel.Color = Color3.fromRGB(60, 190, 90)
 			if toast then
-				toast(player, spigotEntry.on and "Spigot on - refill your tank right here."
-					or "Spigot off.")
+				toast(player, "Spigot is on - stand here and your tank refills by itself.")
 			end
 		end)
 
@@ -4735,11 +4766,12 @@ local function buildStorefront()
 		C.metal, Enum.Material.Metal, { name = "StoreSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(s, Vector3.new(1.5, 0.35, 1.5), CFrame.new(cx + 18, 3.7, cz - 14.7) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "StoreSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(s, cx + 18, 3.2, cz - 15.4, "StoreSpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	-- ladder to the fascia / roofline strip (east end of the front)
 	local ladX, ladZ = cx + 19, cz + 16.4
@@ -4954,11 +4986,12 @@ local function buildMansionGrounds()
 		C.metal, Enum.Material.Metal, { name = "EstateSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(m, Vector3.new(1.5, 0.35, 1.5), CFrame.new(162, 3.7, 75.7) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Refill here (spigot on)", "Wall spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	-- front motor court slab around the fountain
 	box(m, 151, 0.14, 29, 40, 0.28, 17, Color3.fromRGB(190, 186, 180), Enum.Material.Concrete, 0,
@@ -5252,11 +5285,12 @@ local function buildFarm()
 		C.metal, Enum.Material.Metal, { name = "BarnSpigot", shape = Enum.PartType.Cylinder, collide = true })
 	local spWheel = P(f, Vector3.new(1.5, 0.35, 1.5), CFrame.new(286, 3.7, 106.3) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(60, 190, 90), Enum.Material.Metal, { name = "BarnSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true }) -- green = on
-	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Turn spigot on / off", "Barn spigot",
+	addPrompt(promptAnchor(f, 286, 3.2, 105.6, "BarnSpigotPrompt"), "Refill here (spigot on)", "Barn spigot",
 		function(player)
-			spEntry.on = not spEntry.on
-			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
-			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+			-- One-way ON (see lot spigot): never toggle a refill off.
+			spEntry.on = true
+			spWheel.Color = Color3.fromRGB(60, 190, 90)
+			if toast then toast(player, "Spigot is on - stand here and your tank refills by itself.") end
 		end)
 	makeHydrant(f, 306, 66)
 	table.insert(refillPoints, { pos = Vector3.new(306 + ox, 2, 66 + oz), on = true })
@@ -10583,7 +10617,7 @@ local function finishJob(player, auto)
 	if not d or not d.job then return end
 	if truck.byPlayer[player] then
 		if not auto then
-			toast(player, "Exit the truck first (hold E / EXIT), then finish.")
+			toast(player, "Trucks are parked decoration -- refill standing beside one.")
 			return
 		end
 		truck.exit(player, false, true) -- auto-finish: never strand driver
@@ -10768,7 +10802,7 @@ local function leaveJob(player)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Exit the truck first (hold E / EXIT), then return to hub.")
+		toast(player, "Trucks are parked decoration -- refill standing beside one.")
 		return
 	end
 	-- WAVE2 adversarial: rapid leave/take/leave -- second leave in
@@ -10894,7 +10928,7 @@ R.Prestige.OnServerEvent:Connect(function(player)
 	if os.clock() - (d.lastPrestigeAt or -99) < 1 then return end
 	d.lastPrestigeAt = os.clock()
 	if d.job then toast(player, "Finish or leave your job before prestiging.") return end
-	if truck.byPlayer[player] then toast(player, "Exit the truck first, then prestige.") return end
+	if truck.byPlayer[player] then toast(player, "Trucks are parked decoration.") return end
 	if (d.prestige or 0) >= CONFIG.prestigeMaxCount() then
 		toast(player, string.format("Prestige maxed at %d (+%d%% job pay) -- no reset needed, keep washing!",
 			d.prestige, math.floor((CONFIG.prestigeMult(d) - 1) * 100 + 0.5)))
@@ -11015,7 +11049,7 @@ R.CoopRespond.OnServerEvent:Connect(function(player, accept)
 	-- used to force-exit + teleport mid-drive, abandoning the truck
 	-- rolling in the street. Block and keep the invite alive.
 	if accept == true and truck.byPlayer[player] then
-		toast(player, "Park and exit the truck first, then tap ACCEPT CO-OP again -- invite kept.")
+		toast(player, "Trucks are parked decoration -- tap ACCEPT CO-OP again, invite kept.")
 		sendState(player)
 		return
 	end
@@ -11132,7 +11166,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Park and exit the truck first (hold E / EXIT), then take a job.")
+		toast(player, "Trucks are parked decoration -- TAKE A JOB when ready.")
 		return
 	end
 	-- Double-click spam guard, scoped: only a successful take / a
@@ -11305,7 +11339,7 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	local d = playerData[player]
 	if not d then return end
 	if truck.byPlayer[player] then
-		toast(player, "Exit the truck to shop (hold E / EXIT).")
+		toast(player, "Trucks are parked decoration -- the shop is at the hub.")
 		return
 	end
 	if type(id) ~= "string" then
@@ -11472,7 +11506,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not root or not hum or hum.Health <= 0 then return end
 	if truck.byPlayer[player] then
-		toastThrottled(player, "drivespray", "Exit the truck to spray (hold E / EXIT).", 4)
+		toastThrottled(player, "drivespray", "Trucks are parked decoration -- spray the dirt!", 4)
 		return
 	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
@@ -11515,7 +11549,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	end
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Refill free standing by the parked truck, a hydrant, or a wall spigot (spigots start on).", 4)
+		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
 		sendState(player)
 		return
 	end

@@ -1,4 +1,41 @@
-height = 5.7 * sc }
+roSeg[n] end
+	for key, seg in pairs(CONFIG.heroSeg) do
+		if string.find(n, key, 1, true) then return seg end
+	end
+	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
+end
+
+function CONFIG.makeHeroPerson(name, opts)
+	if not opts.character then return nil end
+	local clone = CONFIG.cloneHeroModel(opts.character)
+	if not clone then return nil end
+	local ok, npc = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("character model has no parts") end
+		-- bbox of the clone as generated
+		local lo = Vector3.new(math.huge, math.huge, math.huge)
+		local hi = -lo
+		for _, p in ipairs(parts) do
+			local h = p.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
+				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+			end end end
+		end
+		local size, center = hi - lo, (hi + lo) / 2
+		if size.Y < 0.5 then error("character model degenerate") end
+		-- normalize: height = block figure height (5.7 * scale), feet at
+		-- root y=0, centred on x/z; front faces -Z like posePerson
+		local sc = opts.scale or 1
+		local factor = math.clamp(5.7 * sc / size.Y, 0.001, 1000)
+		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
+		local hero = { parts = {}, pivots = {}, height = 5.7 * sc }
 		local m = model(world, "NPC_" .. name)
 		clone.Name = "Character_" .. opts.character
 		for _, p in ipairs(parts) do
@@ -1695,30 +1732,4 @@ function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
 			{ name = "TrailerPump", collide = true, shadow = true, tex = "metal" })
 		LP(m, base, 2.6, 4.35, -1.2, 2.6, 0.6, 2.4, navy, Enum.Material.Metal, 0, 0, 0,
 			{ name = "TrailerPumpHead", query = false })
-		for i = 0, 3 do
-			LP(m, base, 1.5 + i * 0.75, 3.1, 0.45, 0.4, 1.3, 0.12, C.black,
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerPumpVent", query = false })
-		end
-		LP(m, base, 4.55, 4.15, -1.2, 0.35, 1.15, 1.15, Color3.fromRGB(248, 250, 252),
-			Enum.Material.SmoothPlastic, 0, 0, 90, { name = "TrailerGauge", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
-		LP(m, base, 4.75, 4.35, -1.2, 0.1, 0.55, 0.12, Color3.fromRGB(220, 60, 50),
-			Enum.Material.SmoothPlastic, 0, 0, -35, { name = "TrailerGaugeNeedle", query = false })
-		LP(m, base, 3.4, 5.15, -2.2, 0.42, 1.1, 0.42, C.metal,
-			Enum.Material.Metal, 0, 0, 0, { name = "TrailerExhaust", shape = Enum.PartType.Cylinder, query = false })
-		-- hose reels on the front rack: flanges + wound hose + crank
-		for _, rz in ipairs({ 1.7, -0.2 }) do
-			for _, rx in ipairs({ 5.15, 6.35 }) do
-				LP(m, base, rx, 3.6, rz, 0.32, 2.5, 2.5, teal, Enum.Material.Metal, 0, 0, 90,
-					{ name = "TrailerReelFlange", shape = Enum.PartType.Cylinder, query = false })
-			end
-			LP(m, base, 5.75, 3.6, rz, 1.0, 2.05, 2.05, Color3.fromRGB(36, 92, 140),
-				Enum.Material.Rubber, 0, 0, 90, { name = "TrailerReelHose", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- wand rack: two docked wands with tips + trigger grips
-		for _, wz in ipairs({ 2.55, 2.95 }) do
-			LP(m, base, 3.9, 3.3, wz, 0.24, 4.4, 0.24, C.metal, Enum.Material.Metal, 18, 0, 0,
-				{ name = "TrailerWand", shape = Enum.PartType.Cylinder, query = false })
-			LP(m, base, 3.9, 5.35, wz - 0.68, 0.42, 0.7, 0.42, orange, Enum.Material.Metal, 18, 0, 0,
-				{ name = "TrailerWandTip", shape = Enum.PartType.Cylinder, query = false })
-		end
-		-- detergent 
+		for i = 

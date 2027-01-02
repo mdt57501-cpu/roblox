@@ -26,8 +26,8 @@
 	                     FinishJob() / LeaveJob()  -- LeaveJob returns
 	                       to the hub with progress saved
 	                     SetNozzle("fan"|"jet"|"turbo"|"surface") / ToggleFoam()
-	                     DriveInput(throttle, steer, action, brake)
-	                       streamed while driving; action="exit" leaves
+	                     (DriveInput is legacy/dead: trucks are parked
+	                       decoration only, Jan 1 2027 -- never sent)
 	  Server -> Client : StateUpdate(stateTable)  -- see defaultState below
 	                     Toast(message: string)
 	                     SprayFX(player, hitPos, nozzleId) -- other players
@@ -267,7 +267,7 @@ local state = {
 	site = nil,         -- v7 {slot, jobId} while on a private site
 	hubPos = nil,       -- v7 {x,z} hub spawn centre
 	shopPos = nil,      -- {x,z} shop sign (hub marker); may be nil
-	truck = nil,        -- {x,z,driving,speed} your truck; driving shows drive HUD
+	truck = nil,        -- {x,z,driving=false,speed=0} parked-truck refill marker only
 	savedJob = nil,
 	saved = nil,        -- alias holder, same shape as savedJob     -- {jobId, pct} if the server sends it (TAKE A JOB
 	                    -- saved-% badge; also read per-row, see below)
@@ -1663,10 +1663,11 @@ do
 		end)
 	end
 
-	-- Round 4 drive HUD: speedometer + EXIT + mobile pedals/steer.
-	-- Visible only while StateUpdate says truck.driving. Buttons set
-	-- flags on V6; the send loop (below, near spray input) streams
-	-- DriveInput to the server, which owns all movement.
+	-- Round 4 drive HUD: HARD-DISABLED Jan 1 2027 (Bobby: all
+	-- vehicles decorative parked only). The `if false` gate means the
+	-- speedometer/EXIT/pedals are never even created; dead code kept
+	-- gated rather than excised from this 8k-line chunk.
+	if false then
 	local driveRoot = make("Frame", {
 		Name = "DriveRoot", BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 7,
@@ -1680,7 +1681,7 @@ do
 		UDim2.fromOffset(12, 0), 26, COL.cyan)
 	V6.driveSpeed.ZIndex = 8
 	local driveHint = label(drivePanel,
-		"W/S drive - A/D steer - Space brake",
+		"Parked truck - free refill",
 		UDim2.fromOffset(270, 56), UDim2.fromOffset(126, 0), 15,
 		COL.muted, Enum.TextXAlignment.Center)
 	driveHint.ZIndex = 8
@@ -1731,6 +1732,7 @@ do
 	V6.driveBrakeBtn = pedal("DriveBrakeBtn", "BRAKE\n/ REV",
 		UDim2.fromOffset(132, 104), UDim2.new(1, -156, 1, -288),
 		Color3.fromRGB(150, 60, 40), "brakeRev")
+	end -- if false: drive HUD never built
 end
 
 ----------------------------------------------------------------------
@@ -1947,4 +1949,4 @@ local function bindRemotes(folder)
 		remotes[name] = folder:FindFirstChild(name)
 		if remotes[name] then
 			if name == "DirtInit" then
-				track(connect(remotes[name], "OnClientEvent", fun
+				

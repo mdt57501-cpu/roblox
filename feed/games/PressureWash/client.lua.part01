@@ -1,4 +1,4 @@
-ction(data) onDirtInit(data) end))
+track(connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end))
 			elseif name == "DirtStroke" then
 				track(connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
 					if typeof(hitPos) == "Vector3" then
@@ -39,7 +39,7 @@ ction(data) onDirtInit(data) end))
 		end)
 	end
 	remotes.SetSettings = folder:FindFirstChild("SetSettings") -- round 3 persisted settings
-	remotes.DriveInput = folder:FindFirstChild("DriveInput") -- round 4 driveable truck
+	-- DriveInput intentionally never bound: parked decoration only (Jan 1 2027)
 	remotes.LeaveJob = folder:FindFirstChild("LeaveJob")
 	if not remotes.LeaveJob then
 		task.spawn(function()
@@ -85,6 +85,13 @@ ction(data) onDirtInit(data) end))
 			"savedJob", "saved" }) do
 			if type(incoming[k]) == "table" then
 				state[k] = incoming[k]
+				if k == "truck" then
+					-- Parked decoration only (Jan 1 2027): even a stale
+					-- server claiming driving can never light drive UI.
+					state.truck.driving = false
+					state.truck.role = nil
+					state.truck.speed = 0
+				end
 			elseif incoming.coins ~= nil or incoming.jobs ~= nil then
 				state[k] = nil
 			end
@@ -503,7 +510,7 @@ local tutorialSprayed = false
 local TUTORIAL = {
 	"1. You start at the hub with 250 coins. First: SHOP (top right) -> Longer Hose (250) -- it buys right where you stand. Then TAKE A JOB (clipboard): QUICK JOBS (5-8 min) first, BIG PROJECTS (35-40 min) later. Picking one sends you to your own private job site. (Left rail: WORKERS hires crew, CAREER tracks rank + contracts.)",
 	"2. Hold mouse (or SPRAY) and aim the ring at dirt. Keep holding -- scrub it clean. Work zone by zone: the checklist (right) checks a zone off at 95%. Dark oil / rust barely moves with the starter fan -- wash mud and algae first, strip oil later with the Jet nozzle.",
-	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, spigots, return to hub. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
+	"3. Hold E (or tap) prompts on site: gates, furniture, ladders, return to hub. Tank low? Just stand by the parked truck, a hydrant, or a wall spigot - refill is automatic. Hold Shift to sprint. Nozzle buttons are bottom-center; a FOAM button joins them once you own the Foam Cannon.",
 	"4. Watch your tank (bottom left). Empty? Stand beside a hydrant or the parked truck -- it refills on its own. A wall spigot needs hold-E to switch ON (green wheel); hold E again switches it off. Big houses take a few refills -- plan the walk.",
 	"5. Need gear, or just a break? RETURN TO HUB button (or hold E at the job sign) any time -- progress is saved, TAKE A JOB shows your %. SHOP is hub-only. Trucks are parked decoration -- refill free beside one.",
 	"6. Gold BONUS banner = customer request, extra pay. Daily/weekly contracts live in CAREER (left rail) and on the job card. FINISH unlocks at the card's % (QUICK 80%, BIG 70%); 100% = full pay. If co-op is on, CO-OP CREW invites a partner.",
@@ -1079,10 +1086,6 @@ function refreshHUD()
 		objective.Text = "Connecting..."
 	elseif type(state.coop) == "table" and state.coop.enabled and type(state.coop.invite) == "table" then
 		objective.Text = "Co-op invite from " .. tostring(state.coop.invite.from) .. " -- ACCEPT or DECLINE in the popup"
-	elseif state.truck and state.truck.driving then
-		objective.Text = "Driving -- W/S + A/D, Space brake, hold E / EXIT to get out"
-	elseif state.truck and state.truck.role == "passenger" then
-		objective.Text = "Riding shotgun -- hold E / EXIT at a stop to get out"
 	elseif not equipped and wandInBackpack() then
 		objective.Text = "Equip your pressure wand (tap it in the hotbar if it is not in hand)"
 	elseif not job and atSite() then
@@ -1669,7 +1672,7 @@ local settingsNote = label(settingsList,
 		.. "Extras 80% clean for +15% pay. Zones check off at 95%. The "
 		.. "dashed gold ring around you is your hose reach (toggle in "
 		.. "SETTINGS). The SHOP only works at the hub. E / tap on site: "
-		.. "gates, furniture, ladders, spigots. Trucks are parked decoration; refill beside one. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
+		.. "gates, furniture, ladders. Trucks are parked decoration; refill is automatic standing beside one, a hydrant, or a wall spigot. Left rail: WORKERS = hire/manage crew, CAREER = rank, contracts + stats. Co-op (when enabled): CO-OP CREW button picks a hub player; invites pop up with ACCEPT/DECLINE.",
 	UDim2.fromOffset(384, 372), nil, 14, COL.muted) -- CREW-B: was 220, bottom third clipped
 	settingsNote.LayoutOrder = 12 -- round 8: a11y rows take 8-11
 settingsNote.TextYAlignment = Enum.TextYAlignment.Top
@@ -2117,9 +2120,4 @@ local function nozzleTip(character)
 	if hrp then
 		return hrp.Position + hrp.CFrame.LookVector * 1.6 + Vector3.new(0, 0.4, 0)
 	end
-	local head = character:FindFirstChild("Head")
-	if head then return head.Position end
-	return nil
-end
-
--- Live hose gun->backpack tank (client-local segments
+	local head = cha

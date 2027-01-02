@@ -1,4 +1,8 @@
- > 1 then return end
+ ipairs(t.list) do
+			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
+		end
+		local sig = table.concat(sigParts, "|")
+		if sig == settings.R8.sig and #settings.R8.list:GetChildren() > 1 then return end
 		settings.R8.sig = sig
 		local keepScroll = settings.R8.list.CanvasPosition
 		for _, c in ipairs(settings.R8.list:GetChildren()) do
@@ -1673,7 +1677,7 @@ settings.TRAIL.start()
 			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
 				and pct < finishPctOf(state.job) then
 				return 2, 3, "Tank empty — refill!",
-					"Stand by a hydrant/truck, or spigot ON (hold E)",
+					"Stand by a hydrant, parked truck, or wall spigot - refill is automatic",
 					clamp(pct / 100, 0.03, 1)
 			end
 			-- same fallback as the FINISH button (was 90 here, so the

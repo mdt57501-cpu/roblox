@@ -1,4 +1,9 @@
-, sagging
+racter:FindFirstChild("Head")
+	if head then return head.Position end
+	return nil
+end
+
+-- Live hose gun->backpack tank (client-local segments, sagging
 -- catenary; local player + up to 4 others). Origin/visual only.
 do
 	local hoses = {}
@@ -1137,13 +1142,14 @@ do
 		return false
 	end
 	function V6.driving()
-		return state.truck ~= nil and state.truck.driving == true
+		return false -- parked decoration only (Jan 1 2027)
 	end
 	function V6.inTruck()
-		return state.truck ~= nil and (state.truck.driving == true
-			or state.truck.role == "passenger")
+		return false -- no rideable seat exists
 	end
 	function V6.updateDrive(dt)
+		if V6.driveRoot then V6.driveRoot.Visible = false end
+		if true then return end -- HARD-DISABLED: no drive HUD, pedals, or DriveInput ever
 		local driving = V6.driving()
 		local inTruck = V6.inTruck()
 		if V6.driveRoot then V6.driveRoot.Visible = inTruck end
@@ -2469,8 +2475,4 @@ do
 		local t = state.trophies
 		if type(t) ~= "table" or type(t.list) ~= "table" then return end
 		local sigParts = {}
-		for _, a in ipairs(t.list) do
-			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
-		end
-		local sig = table.concat(sigParts, "|")
-		if sig == settings.R8.sig and #settings.R8.list:GetChildren()
+		for _, a in

@@ -1,4 +1,33 @@
-ceSeg = kind
+ae = 0.65, mud = 0.35 },
+	patio = { mud = 0.55, algae = 0.45 },
+	fence = { algae = 0.7, mud = 0.3 },
+	shed = { algae = 0.5, rust = 0.25, mud = 0.25 },
+	upper = { algae = 0.55, rust = 0.25, mud = 0.2 },
+	flat = { mud = 0.6, algae = 0.25, oil = 0.15 },
+	roof = { algae = 0.6, mud = 0.3, rust = 0.1 }, -- shingle algae streaks
+	-- v4.1 quick-job mixes
+	vehicle = { oil = 0.4, rust = 0.3, mud = 0.3 }, -- coupe: oil/rust matchup
+	play = { mud = 0.55, algae = 0.45 },
+	grease = { oil = 0.35, mud = 0.45, rust = 0.2 }, -- food truck
+	deck = { algae = 0.55, mud = 0.45 },
+}
+-- tilt (optional, facing "up" only): { deg = pitch around world X for the
+-- patch part, upZ = world-Z sign toward the ridge }. v offsets run up-slope.
+local function S(zone, c, w, h, facing, weights, spacing, tilt)
+	return { zone = zone, c = c, w = w, h = h, facing = facing, weights = weights, spacing = spacing, tilt = tilt }
+end
+-- pw-fix4: gapped fences (rail / picket) must not carry one big dirt
+-- rectangle -- the mask floated across the gaps. F() marks a fence
+-- run; the expansion pass after JOB_DEFS replaces it with segmented
+-- strips that sit only on solid geometry: one strip per rail
+-- (quickRailFence rails y1.1/2.5/3.3; picket rails y1.5/3.4) plus,
+-- for pickets, one vertical strip per picket at its exact x.
+-- Strip spacing is raised so dirt-node count (finish % / wash time)
+-- stays approx the old rectangle's. Solid privacy/estate fences
+-- keep plain S() rectangles (their panels are solid).
+function CONFIG.F(zone, c, len, facing, weights, kind, picketFirst) -- on CONFIG: 200-local cap
+	local surf = S(zone, c, len, kind == "picket" and 3.8 or 2.6, facing, weights, 2.1)
+	surf.fenceSeg = kind
 	surf.picketFirst = picketFirst -- picket: first picket offset from centre (exact makeFence x)
 	return surf
 end
@@ -1696,30 +1725,4 @@ CONFIG._sendStateFull = function(player)
 		table.insert(jobList, row)
 	end
 	R.StateUpdate:FireClient(player, {
-		coins = d.coins, level = d.level, xp = math.floor(d.xp), xpNext = xpForNext(d.level),
-		tank = math.floor(d.tank), tankMax = tankMax(d),
-		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = { jet = d.owned.jet, turbo = d.owned.turbo, surface = d.owned.surface, foam = d.owned.foam },
-		tiers = { pressure = d.tiers.pressure, tank = d.tiers.tank, hose = d.tiers.hose },
-		hoseRange = hoseRange(d),
-		location = d.job and "site" or "hub",
-		site = d.job and { slot = d.job.slot, jobId = d.job.id } or nil,
-		hubPos = { x = HUB_SPAWN.X, z = HUB_SPAWN.Z }, -- spawn centre; jobs are UI-only (TAKE A JOB)
-		shopPos = { x = CONFIG.ShopPos.X, z = CONFIG.ShopPos.Z },
-		truck = truck.stateFor(player, d),
-		job = jobState, jobs = jobList, prices = nextPrices(d),
-		jobsDone = d.jobsDone, contract = contractFor(d),
-		settings = { volume = d.settings.volume, muted = d.settings.muted,
-			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
-			detail = d.settings.detail or "high", textScale = d.settings.textScale or 1,
-			reducedMotion = d.settings.reducedMotion == true,
-			colorblind = d.settings.colorblind == true, promptKey = d.settings.promptKey or "E" },
-		trophies = CONFIG.achievementsFor(d), env = CONFIG.envState(),
-		coop = CONFIG.coopStateFor(player, d, d.job),
-		bigSites = { active = CONFIG.bigQueue.active(), cap = CONFIG.bigQueue.cap(), queued = #CONFIG.bigQueue },
-		fundLevel = d.fundLevel or 0,
-		weekly = CONFIG.weeklyFor(d),
-		prestige = { enabled = CONFIG.prestigeEnabled(), count = d.prestige or 0,
-			minLevel = CONFIG.Prestige.MinLevel },
-		season = CONFIG.seasonalState(), -- round 7 table (was variant string/nil)
-		career = careerF
+		coin

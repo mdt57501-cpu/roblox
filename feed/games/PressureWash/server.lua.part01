@@ -1,4 +1,4 @@
-llight" })
+num.Material.Glass, { name = "Taillight" })
 	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, 8.4, C.metal, Enum.Material.Metal, { name = "BumperF", collide = true })
 	tp(Vector3.new(6.6, 1.1, 0.7), 0, 1.3, -8.7, C.metal, Enum.Material.Metal, { name = "BumperR", collide = true })
 	for _, sx in ipairs({ -1, 1 }) do
@@ -171,17 +171,42 @@ llight" })
 		tp(Vector3.new(0.95, 0.1, 1.9), sx * 3.15, 3.2, -0.2, Color3.fromRGB(120, 205, 240),
 			Enum.Material.Glass, { name = "RefillDripWater", query = false, transp = 0.3 })
 	end
+	-- PW detail: modeled wheel chocks (wedge + rubber tread ribs +
+	-- reflective stripe) wedged at all four wheels -- the parked
+	-- state reads physically, no sign needed. Inside the truck
+	-- footprint, query/collide off: corridor-clear, never blocks
+	-- walking, spray LOS, or the refill stand-beside spot.
+	for _, wx in ipairs({ -3.15, 3.15 }) do
+		for _, ch in ipairs({ { 7.55, 0 }, { -7.75, 180 } }) do
+			tp(Vector3.new(1.35, 0.95, 1.5), wx, 0.48, ch[1],
+				Color3.fromRGB(240, 170, 40), Enum.Material.Rubber,
+				{ name = "WheelChock", wedge = true, query = false, shadow = true },
+				CFrame.Angles(0, math.rad(ch[2]), 0))
+			for rib = -1, 1 do
+				tp(Vector3.new(1.42, 0.16, 0.22), wx, 0.62 + rib * 0.24,
+					ch[1] + (ch[2] == 0 and -1 or 1) * (0.42 - rib * 0.18),
+					Color3.fromRGB(36, 38, 44), Enum.Material.Rubber,
+					{ name = "WheelChockTread", query = false })
+			end
+			tp(Vector3.new(1.42, 0.2, 0.1), wx, 0.32,
+				ch[1] + (ch[2] == 0 and 0.72 or -0.72),
+				Color3.fromRGB(250, 250, 245), Enum.Material.SmoothPlastic,
+				{ name = "WheelChockStripe", query = false, refl = 0.45 })
+		end
+	end
 	local refill = { pos = Vector3.new(pos.X, 2, pos.Z), on = true }
 	table.insert(refillPoints, refill)
-	local entry = nil
-	if driveOpts and driveOpts.driveable then
-		entry = truck.register(m, pos, yaw, refill, driveOpts)
-	end
-	return refill, entry
+	-- HARD-DISABLED: never register, whatever driveOpts says.
+	return refill, nil
 end
 
--- Driveable work truck (round 4): hub truck + site-curb truck.
--- Server-authoritative KINEMATIC arcade driving, deliberately not a
+-- DEAD CODE -- round-4 drive system, HARD-DISABLED Jan 1 2027
+-- (Bobby: all vehicles decorative parked only). register/enter/
+-- enterPassenger/toggle/togglePassenger/DriveInput all hard-return
+-- before any prompt/seat/driver can exist; stateFor always reports
+-- driving=false. Kept gated instead of excised to avoid destabilising
+-- the 14k-line chunk; do not re-enable without Bobby reversing Jan 1.
+-- (Historical design:) server-authoritative KINEMATIC arcade driving, deliberately not a
 -- physics VehicleSeat: every world part in this game is anchored and
 -- both hub/site are flat, so Heartbeat moves the anchored model along
 -- a capped-speed bicycle model. That guarantees no flipping, no
@@ -286,20 +311,21 @@ do
 
 	local function promptText(entry)
 		if entry.prompt then
-			entry.prompt.ActionText = entry.driver and "Exit truck" or "Drive truck"
+			entry.prompt.ActionText = "Parked truck"
 			entry.prompt.ObjectText = entry.driver
-				and ("Work truck - " .. entry.driver.Name .. " driving")
+				and ("Work truck - parked")
 				or "Work truck - free refill"
 		end
 		if entry.passPrompt then
-			entry.passPrompt.ActionText = entry.passenger and "Exit seat" or "Ride shotgun"
+			entry.passPrompt.ActionText = "Parked truck"
 			entry.passPrompt.ObjectText = entry.passenger
-				and ("Passenger seat - " .. entry.passenger.Name)
-				or "Work truck - passenger seat"
+				and ("Parked truck - " .. entry.passenger.Name)
+				or "Work truck - parked, free refill"
 		end
 	end
 
 	function truck.register(model, pos, yaw, refill, opts)
+		if true then return nil end -- HARD-DISABLED (Jan 1 2027): no entry, prompt, or seat is ever created; dead code below gated
 		opts = opts or {}
 		local entry = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
@@ -330,7 +356,7 @@ do
 		table.insert(entry.parts, { part = anchor,
 			localCF = CFrame.new(-4.3, 3.2, 5.2) })
 		entry.anchor = anchor
-		entry.prompt = addPrompt(anchor, "Drive truck", "Work truck - free refill",
+		entry.prompt = addPrompt(anchor, "Parked truck", "Work truck - free refill",
 			function(player) truck.toggle(player, entry) end, 0.45)
 		entry.idleSince = os.clock()
 		if CONFIG.Vehicle.PassengerSeat then
@@ -340,10 +366,10 @@ do
 				{ name = "TruckPassengerAnchor", transp = 1, query = false })
 			table.insert(entry.parts, { part = panchor,
 				localCF = CFrame.new(4.3, 3.2, 5.2) })
-			entry.passPrompt = addPrompt(panchor, "Ride shotgun", "Work truck - passenger seat",
+			entry.passPrompt = addPrompt(panchor, "Parked truck", "Work truck - parked, free refill",
 				function(player) truck.togglePassenger(player, entry) end, 0.45)
 		end
-		pcall(function() model:SetAttribute("DriveableTruck", true) end)
+		pcall(function() model:SetAttribute("DriveableTruck", false) end)
 		table.insert(truck.list, entry)
 		if opts.hub then
 			truck.hub = entry
@@ -353,21 +379,22 @@ do
 	end
 
 	function truck.enter(player, entry)
+		if true then return false end -- HARD-DISABLED: parked decoration only (Jan 1 2027)
 		if entry.dead or not entry.model or not entry.model.Parent then
 			return false -- stale prompt from a torn-down site
 		end
 		if truck.byPlayer[player] then
-			if toast then toast(player, "You are already in a truck -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.owner and entry.owner ~= player
 			and not (entry.instance and entry.instance.members
 				and entry.instance.members[player]) then
-			if toast then toast(player, "That is someone else's job-site truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		local char = player.Character
@@ -375,11 +402,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > 18 then
-			if toast then toast(player, "Get closer to the cab to drive.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if math.abs(entry.speed) > 2 then
-			if toast then toast(player, "Let the truck roll to a stop first.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		entry.driver = player
@@ -402,8 +429,8 @@ do
 		promptText(entry)
 		applyTransform(entry)
 		if toast then
-			toast(player, "Driving! W/S drive + reverse, A/D steer, Space brake, "
-				.. "hold E or EXIT to get out. Your refill rides with you.")
+			toast(player, "Parked truck - refill standing beside it. "
+				.. "Refill is automatic.")
 		end
 		if broadcastState then broadcastState() end
 		return true
@@ -483,6 +510,7 @@ do
 	end
 
 	function truck.toggle(player, entry)
+		if true then return end -- HARD-DISABLED: parked decoration only (Jan 1 2027)
 		-- round 5 adversarial: enter/exit spam (prompt + EXIT button)
 		-- broadcast state to everyone each flip; cap flips per player
 		entry.toggleAt = entry.toggleAt or {}
@@ -491,26 +519,27 @@ do
 		if entry.driver == player then
 			truck.exit(player, true, false)
 		elseif entry.driver then
-			if toast then toast(player, entry.driver.Name .. " is driving that truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 		else
 			truck.enter(player, entry)
 		end
 	end
 
 	function truck.enterPassenger(player, entry)
+		if true then return false end -- HARD-DISABLED: no rideable seat (Jan 1 2027)
 		if entry.dead or not entry.model or not entry.model.Parent then return false end
 		if truck.byPlayer[player] then
-			if toast then toast(player, "You are already in a truck -- exit first (hold E / EXIT).") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is in the passenger seat.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if entry.owner and entry.owner ~= player
 			and not (entry.instance and entry.instance.members
 				and entry.instance.members[player]) then
-			if toast then toast(player, "That is someone else's job-site truck.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		local char = player.Character
@@ -518,11 +547,11 @@ do
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not root or not hum or hum.Health <= 0 then return false end
 		if (root.Position - entry.pos).Magnitude > 18 then
-			if toast then toast(player, "Get closer to the cab to ride shotgun.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		if math.abs(entry.speed) > 6 then
-			if toast then toast(player, "Truck is moving too fast to board -- brake first.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 			return false
 		end
 		entry.passenger = player
@@ -542,19 +571,20 @@ do
 		end
 		promptText(entry)
 		applyTransform(entry)
-		if toast then toast(player, "Riding shotgun! No controls -- hold E or EXIT at a stop to get out.") end
+		if toast then toast(player, "Trucks are parked decoration.") end
 		if broadcastState then broadcastState() end
 		return true
 	end
 
 	function truck.togglePassenger(player, entry)
+		if true then return end -- HARD-DISABLED: no rideable seat (Jan 1 2027)
 		entry.toggleAt = entry.toggleAt or {}
 		if os.clock() - (entry.toggleAt[player] or -9) < 0.7 then return end
 		entry.toggleAt[player] = os.clock()
 		if entry.passenger == player then
 			truck.exit(player, true, false)
 		elseif entry.passenger then
-			if toast then toast(player, entry.passenger.Name .. " is in the passenger seat.") end
+			if toast then toast(player, "Trucks are parked decoration.") end
 		else
 			truck.enterPassenger(player, entry)
 		end
@@ -571,17 +601,14 @@ do
 		if truck.hub == entry then truck.hub = nil end
 	end
 
-	-- StateUpdate truck field: your site truck on site, hub truck at
-	-- the hub, driving/speed for the drive HUD + speedometer.
+	-- StateUpdate truck field: parked-truck refill marker pos only.
+	-- driving/role/speed are hard-coded parked values (Jan 1 2027),
+	-- so even a stale client can never show a drive HUD from this.
 	function truck.stateFor(player, d)
-		local entry = truck.byPlayer[player]
-			or (d and d.job and d.job.truck) or truck.hub
-		if entry then
+		local entry = (d and d.job and d.job.truck) or truck.hub
+		if entry and entry.pos then
 			return { x = entry.pos.X, z = entry.pos.Z,
-				driving = entry.driver == player,
-				role = entry.driver == player and "driver"
-					or (entry.passenger == player and "passenger" or nil),
-				speed = math.floor(math.abs(entry.speed) * 10 + 0.5) / 10 }
+				driving = false, speed = 0 }
 		end
 		return { x = truck.pos.X, z = truck.pos.Z, driving = false, speed = 0 }
 	end
@@ -707,7 +734,7 @@ do
 						and os.clock() - entry.blockedToastAt > 4 then
 						entry.blockedToastAt = os.clock()
 						toast(entry.driver,
-							"Blocked -- reverse (S) and steer clear.")
+							"Parked truck.")
 					end
 				end
 			end
@@ -763,6 +790,7 @@ do
 	end)
 
 	R.DriveInput.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		if true then return end -- HARD-DISABLED no-op: trucks are parked decoration (Jan 1 2027)
 		local entry = truck.byPlayer[player]
 		if not entry then return end
 		if entry.passenger == player and action ~= "exit" then return end -- no controls
@@ -1679,30 +1707,4 @@ local function buildStorefrontDressingV9(parent)
 		box(m, cx - 8 + i * 16, 3.9, cz + 11.5, 9.4, 0.35, 3.0, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "CheckoutTop" })
 		box(m, cx - 5.4 + i * 16, 4.9, cz + 11.2, 1.8, 1.5, 0.25, C.black, Enum.Material.SmoothPlastic, 0,
-			{ name = "CheckoutScreen", query = false })
-	end
-	for i = 0, 3 do -- drink coolers along the east interior wall
-		box(m, cx + 19.5, 4.6, cz - 8 + i * 6.4, 2.6, 9.2, 5.6, Color3.fromRGB(210, 228, 238), Enum.Material.Metal, 0,
-			{ name = "Cooler", collide = true, shadow = true })
-		box(m, cx + 18.1, 4.8, cz - 8 + i * 6.4, 0.25, 7.6, 4.8, C.glass, Enum.Material.Glass, 0,
-			{ name = "CoolerGlass", transp = 0.35, query = false })
-		for lvl = 0, 2 do
-			box(m, cx + 18.0, 2.6 + lvl * 2.2, cz - 8 + i * 6.4, 0.2, 1.5, 4.4,
-				({ Color3.fromRGB(220, 90, 70), Color3.fromRGB(90, 170, 220), Color3.fromRGB(240, 200, 90) })[lvl + 1],
-				Enum.Material.SmoothPlastic, 0, { name = "CoolerStock", query = false })
-		end
-	end
-	for i, aisle in ipairs({ "AISLE 1 - SNACKS", "AISLE 2 - DRINKS", "AISLE 3 - CLEANING" }) do
-		sign(m, cx - 13 + (i - 1) * 13, 11.6, cz + 6, 10, 1.9, 180, aisle, nil,
-			Color3.fromRGB(120, 44, 44), C.white)
-	end
-	CONFIG.pointLight(box(m, cx, 13.2, cz + 4, 6, 0.4, 1.2, Color3.fromRGB(255, 248, 232),
-		Enum.Material.Glass, 0, { name = "StoreCeilingLight", query = false, transp = 0.2 }), Color3.fromRGB(255, 246, 226), 0.8, 40)
-	-- side walls: brick pilasters, poster cases, vents (blank beige fix)
-	for _, sx in ipairs({ -1, 1 }) do
-		for i = 0, 3 do
-			box(m, cx + sx * 22.25, 7.5, cz - 10.5 + i * 7, 0.7, 15, 1.6,
-				Color3.fromRGB(176, 148, 120), Enum.Material.Brick, 0, { name = "Pilaster", shadow = true })
-		end
-		for i = 0, 2 do
-			box(m, cx + sx * 22.3, 6.2, cz - 7 + i * 7, 0.3, 5.6, 4.2
+			{ name = "CheckoutScreen", query =
