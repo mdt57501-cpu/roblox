@@ -2387,7 +2387,7 @@ refreshHUD()
 		npcSeed = 41,
 		roles = {"Washer", "Polisher", "Interior Pro", "Finisher"},
 		objStart = "Pick a job in TAKE A JOB",
-		objSub = "QUICK one-car jobs first — follow the arrows",
+		objSub = "QUICK one-car jobs first — TAKE A JOB (top-right)", -- Crew D: hub has no trail target, so "follow the arrows" pointed at nothing
 		objWork = "Detail",
 		careerName = "Detailing career",
 		crewHint = "Invite players with CO-OP CREW. Hire helpers in WORKERS.",

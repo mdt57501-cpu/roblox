@@ -1852,6 +1852,14 @@ end)()
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
+		-- Crew D: starter-buy step first, matching the top-centre card
+		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
+		-- while the other objective said SHOP first.
+		if (state.jobsDone or 0) == 0 and state.tiers
+			and (state.tiers.shovel or 0) == 0 and (state.coins or 0) >= 60 then
+			return 1, 3, "SHOP: Steel-Edge Shovel (60)",
+				"Starter coins — then TAKE A JOB, QUICK driveway", 0.08
+		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end
@@ -1969,21 +1977,4 @@ end)()
 		nearNpc = nil
 		if hrp then
 			for _, lm in ipairs(landmarks) do
-				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
-					nearNpc = lm.name
-					break
-				end
-			end
-		end
-		chip.Visible = nearNpc ~= nil and not hidden.Visible
-		if nearNpc then
-			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
-			if eHeldAt and os.clock() - eHeldAt > 0.4 then
-				eHeldAt = nil
-				openDlg()
-			end
-		end
-		if panel.Visible and tickN % 60 == 0 then rebuildList() end
-	end
-	if RunService.Heartbeat then
-		RunService.H
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Positio

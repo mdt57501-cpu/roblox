@@ -1,4 +1,21 @@
-eartbeat:Connect(onTick)
+n).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+		if nearNpc then
+			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4 then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if panel.Visible and tickN % 60 == 0 then rebuildList() end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
 	else
 		task.spawn(function() while true do task.wait(0.1); onTick() end end)
 	end

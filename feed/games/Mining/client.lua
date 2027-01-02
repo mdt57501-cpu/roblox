@@ -1843,9 +1843,13 @@ RunService.RenderStepped:Connect(function(dt)
 		markerLabel.Text = dist > 14 and string.format("%s - %d studs", text, dist) or ""
 		markerLabel.Visible = markerLabel.Text ~= ""
 		objectiveRing.CFrame = CFrame.new(target.X, 0.35, target.Z) * CFrame.Angles(0, 0, math.rad(90))
-		objectiveRing.Transparency = dist > 6 and 0.25 or 0.65
+		-- Crew D: no job = target collapses to the player, so the ring
+		-- glowed underfoot at spawn/hub pointing at nothing. Hide it
+		-- until a contract gives it a real target.
+		objectiveRing.Transparency = (state.job and (dist > 6 and 0.25 or 0.65)) or 1
 	else
 		markerLabel.Text = ""; markerLabel.Visible = false
+		objectiveRing.Transparency = 1
 	end
 	-- warning banner pulse
 	if warnLabel.Text ~= "" then

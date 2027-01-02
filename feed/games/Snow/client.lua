@@ -4012,6 +4012,14 @@ end)()
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
+		-- Crew D: starter-buy step first, matching the top-centre card
+		-- (SHOP Steel-Edge 60) -- this card used to say "Take a job"
+		-- while the other objective said SHOP first.
+		if (state.jobsDone or 0) == 0 and state.tiers
+			and (state.tiers.shovel or 0) == 0 and (state.coins or 0) >= 60 then
+			return 1, 3, "SHOP: Steel-Edge Shovel (60)",
+				"Starter coins — then TAKE A JOB, QUICK driveway", 0.08
+		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end

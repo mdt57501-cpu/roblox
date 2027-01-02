@@ -3233,7 +3233,8 @@ local function objectiveOf(player, entry)
 	end
 	local upgradeSum = d.upgrades.rod + d.upgrades.basket + d.upgrades.luck + d.upgrades.speed + d.upgrades.value
 	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
-		return "Open SHOP (right) - buy Fishing Rod Lv1 for 35 coins", Vector3.new(24, 2, -18)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") -- Crew D: shop is a panel (buy has no distance gate); trail to the bait-shop building sent players walking for a UI click (logging parity)
+		return "Open SHOP (right) - buy Fishing Rod Lv1 for 35 coins", root and root.Position or SPAWN_POS
 	end
 	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
 		return "Sell a few more fish - first upgrade is 35 coins",
