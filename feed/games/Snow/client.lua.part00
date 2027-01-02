@@ -1978,8 +1978,12 @@ connect(RunService, "RenderStepped", function(dt)
 	-- sprint (client asks, server load slow-down still applies via base)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and sprinting and state and (state.load or 0) <= 0.05 then
-		hum.WalkSpeed = math.max(hum.WalkSpeed, 21)
+	-- exact restore from server base (old max() made sprint permanent
+	-- and ignored load/boots slow-down once triggered)
+	if hum and state and state.walkSpeed and hum.WalkSpeed > 0 then
+		local base = state.walkSpeed
+		hum.WalkSpeed = (sprinting and (state.load or 0) <= 0.05)
+			and math.max(base * 1.32, base + 4) or base
 	end
 	updateArc()
 	updateMarker()
@@ -2172,8 +2176,4 @@ do
 		rows[i] = row
 	end
 	local pendingLabel = Instance.new("TextLabel")
-	pendingLabel.Size = UDim2.new(1, -28, 0, 30)
-	pendingLabel.Position = UDim2.new(0, 14, 1, -78)
-	pendingLabel.BackgroundTransparency = 1
-	pendingLabel.Text = ""
-	pendingLabel.TextColor3 = Color3.fromRGB(232, 196, 12
+	pen

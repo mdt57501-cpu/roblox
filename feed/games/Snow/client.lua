@@ -1978,8 +1978,12 @@ connect(RunService, "RenderStepped", function(dt)
 	-- sprint (client asks, server load slow-down still applies via base)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and sprinting and state and (state.load or 0) <= 0.05 then
-		hum.WalkSpeed = math.max(hum.WalkSpeed, 21)
+	-- exact restore from server base (old max() made sprint permanent
+	-- and ignored load/boots slow-down once triggered)
+	if hum and state and state.walkSpeed and hum.WalkSpeed > 0 then
+		local base = state.walkSpeed
+		hum.WalkSpeed = (sprinting and (state.load or 0) <= 0.05)
+			and math.max(base * 1.32, base + 4) or base
 	end
 	updateArc()
 	updateMarker()
@@ -3627,7 +3631,7 @@ end)()
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
+				or "Session helper: follows you and shovels alongside (visual crew, no wage charged yet). Wage shown is their asking rate.",
 			role = role }
 	end
 	local function crewRows()

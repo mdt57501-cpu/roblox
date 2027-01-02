@@ -1,3 +1,10 @@
+.07, 0.7, 2.4, Enum.Material.Grass)
+	-- worn dirt midway cross
+	pathStrip(g, -W / 2 + 8, 6, W / 2 - 8, 6, 17, Color3.fromRGB(168, 148, 112), Enum.Material.Ground)
+	pathStrip(g, -6, -D / 2 + 8, -6, D / 2 - 8, 15, Color3.fromRGB(168, 148, 112), Enum.Material.Ground)
+	speckle(g, 0, 6, W - 24, 15, 40, { Color3.fromRGB(150, 130, 96), Color3.fromRGB(184, 164, 126) }, 0.26, 0.6, 1.8, Enum.Material.Ground)
+	-- main stage north: deck, truss towers, speaker stacks, light bar, banner
+	local st = model(g, "Stage")
 	box(st, 78, 4.5, 34, 0, 2.25, -D / 2 + 26, C.iron, Enum.Material.Metal, { collide = true })
 	for i = 0, 12 do box(st, 78.4, 0.5, 0.6, 0, 4.6, -D / 2 + 11 + i * 2.6, C.steelDark, Enum.Material.Metal, { shadow = false }) end
 	box(st, 70, 26, 1.6, 0, 17.5, -D / 2 + 10.5, Color3.fromRGB(58, 60, 72), Enum.Material.Fabric, { collide = true })
@@ -1151,7 +1158,7 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	if not hrp then toast(player, "No character yet - wait a second and click again.") return end
 	local reach = upVal(d, "reach")
 	local magnetR = upVal(d, "magnet")
-	local best, bestDist, exactLocked = nil, 9.5, false -- click-fix generous
+	local best, bestDist, exactLocked = nil, 6, false -- click capture, not vacuum
 	local nearest, nearestPlayerDist = nil, 1e9
 	local claimedExact = nil -- round 6 claim race: partner beat you to it
 	for _, e in ipairs(allItems(d.site)) do
@@ -1165,12 +1172,12 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 			local pdx, pdz = e.x - hrp.Position.X, e.z - hrp.Position.Z
 			local pdist = math.sqrt(pdx * pdx + pdz * pdz)
 			if pdist < nearestPlayerDist then nearest, nearestPlayerDist = e, pdist end
-			local capture = 9.5
+			local capture = 6
 			if e.metal and e.small and magnetR > 0 then capture = math.max(capture, magnetR) end
-			local maxReach = reach + 14 + ((e.metal and e.small and magnetR > 0) and magnetR or 0) -- click-fix generous reach
+			local maxReach = reach + 4 + ((e.metal and e.small and magnetR > 0) and magnetR or 0) -- click-fix generous reach
 			-- exact item the mouse clicked wins over mere proximity
 			if type(itemIndex) == "number" and e.index == itemIndex then
-				if dist <= 45 and pdist <= maxReach then best, bestDist, exactLocked = e, dist, true -- ray hit the model; player reach is the real gate
+				if dist <= 12 and pdist <= maxReach then best, bestDist, exactLocked = e, dist, true -- ray hit the model; player reach is the real gate
 				elseif pdist > maxReach then
 					toast(player, "Too far to grab that - walk closer, then click it.")
 					return
@@ -1888,16 +1895,4 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 			end
 		end
 	end
-	leaveSite(player, true, pay + tip)
-	npcReact(nil, "cheer", 3)
-	R.GrabFX:FireAllClients(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z), "finish")
-end)
-
-do -- scoped: register budget
-local function workerAction(player, action, id, role)
-	local d = playerData[player]; if not d then return end
-	if tick() - (d.lastWorkerAt or 0) < 0.35 then return end
-	d.lastWorkerAt = tick()
-	local def
-	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
-	if not def then toast(player, "That worker does not exist."); return
+	lea

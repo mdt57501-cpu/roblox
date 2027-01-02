@@ -2507,7 +2507,7 @@ do
 			Color3.fromRGB(200, 96, 32), Enum.Material.SmoothPlastic, nil, false)
 		base.CanQuery = false
 	end
-	boardSign(-97, 3.6, 11.5, "LOG TRUCK\nParked here - decoration only", 180, 9)
+	-- log-truck sign removed: parked truck + cones read on their own
 	for i, bx in ipairs({ -103.5, -101.8 }) do
 		cyl(world, "FuelBarrel", 2.7, 1.85, Vector3.new(bx, 1.55, 12.5),
 			i == 1 and Color3.fromRGB(150, 62, 46) or Color3.fromRGB(70, 110, 150), Enum.Material.Metal, true)
@@ -2633,7 +2633,7 @@ end
 -- Spawn/mill dressing (non-collidable, off lanes): festival + contract
 -- board, bunting string over the spawn plaza edge, log-slice seats.
 do
-	boardSign(-112, 4.4, 33, "AUTUMN / REDWOOD FESTIVAL\nContracts + crew: QUESTS panel", 156, 8.5)
+	-- duplicate festival board removed (Bobby: no duplicate boards; QUESTS tab owns contracts/crew)
 	for i = 0, 12 do
 		local bx = -128 + i * 2.1
 		local sag = math.sin(i / 12 * math.pi) * 1.3
@@ -2670,19 +2670,7 @@ do
 			Vector3.new(-126 + i * 5.3, 0.82, 34.8),
 			Color3.fromRGB(168, 162, 150), Enum.Material.Rock, false)
 	end
-	local notice = part(world, "R7NoticeBoard", Vector3.new(4.6, 3.0, 0.35),
-		Vector3.new(-104.5, 3.9, 12.5), Color3.fromRGB(96, 66, 40),
-		Enum.Material.WoodPlanks, nil, false, 0, Vector3.new(0, -24, 0))
-	billboard(notice, "NOTICE BOARD\nCrew roster: QUESTS panel", 0.4, 240)
-	for _, sx in ipairs({ -1, 1 }) do
-		cyl(world, "R7NoticePost", 2.8, 0.42, Vector3.new(-104.5 + sx * 1.8, 1.4, 12.2),
-			WOOD_DARK, Enum.Material.Wood, false)
-	end
-	for i = 0, 2 do
-		part(world, "R7NoticeCard", Vector3.new(0.95, 1.2, 0.1),
-			Vector3.new(-105.6 + i * 1.25, 3.75, 12.95), CREAM,
-			Enum.Material.SmoothPlastic, nil, false, 0, Vector3.new(0, -24, 0))
-	end
+	-- duplicate notice board removed (crew roster lives in QUESTS panel)
 	-- W1 mill office (mx=-118, mz=-25): ledger stack, mug, calendar,
 	-- coat hooks -- office lane/doorway untouched
 	for i = 0, 2 do
@@ -3184,6 +3172,12 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 	for id in pairs(d.unlocked) do table.insert(unlockedList, id) end
 	local quest = QUESTS[d.questIdx]
 	local objective, objectivePos = objectiveOf(player, d)
+	do local hrp = hrpOf(player)
+		if hrp and objectivePos then
+			local dd = math.sqrt((objectivePos.X - hrp.Position.X) ^ 2 + (objectivePos.Z - hrp.Position.Z) ^ 2)
+			if dd > 14 then objective = objective .. string.format("  (%d studs - green arrows)", math.floor(dd)) end
+		end
+	end
 	local achList = {}
 	for id in pairs(d.achievements) do table.insert(achList, id) end
 	local comboFrac = 0

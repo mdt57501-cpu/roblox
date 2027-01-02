@@ -1,41 +1,4 @@
-d
-		walk(root)
-	end
-	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
-	local function signSiblings(part)
-		local out = { part }
-		local parent = part.Parent
-		if parent then
-			for _, c in ipairs(parent:GetChildren()) do
-				if c ~= part and c:IsA("BasePart")
-					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
-					local d = c.Position - part.Position
-					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
-						out[#out + 1] = c
-					end
-				end
-			end
-		end
-		return out
-	end
-	local function signPartsByText(root, texts)
-		local found, seen = {}, {}
-		if not root then return found end
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("TextLabel") and texts[d.Text] then
-				local anc = d.Parent
-				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
-				if anc and not seen[anc] then
-					seen[anc] = true
-					found[#found + 1] = anc
-				end
-			end
-		end
-		return found
-	end
-	local function killSignTexts(root, texts)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do kill(p) end
+p in ipairs(signSiblings(part)) do kill(p) end
 		end
 	end
 	local function moveSignTexts(root, texts, dx, dz)

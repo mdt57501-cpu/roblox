@@ -3547,6 +3547,14 @@ local function buildHub()
 	sorter1.verb = "sort"
 	local sorter2 = npc(g, 17.6, 54.6, -math.pi / 2, C.amber, C.steelDark, Color3.fromRGB(140, 100, 76), nil)
 	sorter2.verb = "sort"
+	-- hired-crew stations (west side): role-colour floor mats so an
+	-- empty slot reads as a workstation, filled when that worker hired
+	for i, col in ipairs({ Color3.fromRGB(196, 90, 70), Color3.fromRGB(70, 130, 220), Color3.fromRGB(150, 80, 200) }) do
+		disc(g, 3.4, 0.14, 8.4, 0.62, 44.2 + i * 4, col, Enum.Material.Rubber,
+			{ shadow = false, name = "HiredWorkerMat" })
+		disc(g, 2.2, 0.16, 8.4, 0.64, 44.2 + i * 4, C.cream, Enum.Material.Rubber,
+			{ shadow = false, name = "HiredWorkerMatCore" })
+	end
 
 	-- WAVE 5 final detail (spawn eye: flat plaza foreground; sorting-hall
 	-- eye: bare side walls): category paver discs flanking the entry road,
@@ -5756,7 +5764,7 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 	if not hrp then toast(player, "No character yet - wait a second and click again.") return end
 	local reach = upVal(d, "reach")
 	local magnetR = upVal(d, "magnet")
-	local best, bestDist, exactLocked = nil, 9.5, false -- click-fix generous
+	local best, bestDist, exactLocked = nil, 6, false -- click capture, not vacuum
 	local nearest, nearestPlayerDist = nil, 1e9
 	local claimedExact = nil -- round 6 claim race: partner beat you to it
 	for _, e in ipairs(allItems(d.site)) do
@@ -5770,12 +5778,12 @@ R.GrabAttempt.OnServerEvent:Connect(function(player, hitPos, itemIndex)
 			local pdx, pdz = e.x - hrp.Position.X, e.z - hrp.Position.Z
 			local pdist = math.sqrt(pdx * pdx + pdz * pdz)
 			if pdist < nearestPlayerDist then nearest, nearestPlayerDist = e, pdist end
-			local capture = 9.5
+			local capture = 6
 			if e.metal and e.small and magnetR > 0 then capture = math.max(capture, magnetR) end
-			local maxReach = reach + 14 + ((e.metal and e.small and magnetR > 0) and magnetR or 0) -- click-fix generous reach
+			local maxReach = reach + 4 + ((e.metal and e.small and magnetR > 0) and magnetR or 0) -- click-fix generous reach
 			-- exact item the mouse clicked wins over mere proximity
 			if type(itemIndex) == "number" and e.index == itemIndex then
-				if dist <= 45 and pdist <= maxReach then best, bestDist, exactLocked = e, dist, true -- ray hit the model; player reach is the real gate
+				if dist <= 12 and pdist <= maxReach then best, bestDist, exactLocked = e, dist, true -- ray hit the model; player reach is the real gate
 				elseif pdist > maxReach then
 					toast(player, "Too far to grab that - walk closer, then click it.")
 					return
@@ -6499,6 +6507,34 @@ R.FinishJob.OnServerEvent:Connect(function(player)
 end)
 
 do -- scoped: register budget
+-- Hired crew are VISIBLE: rig at the sorting-demo station (west side,
+-- ambient sorters east), verb="sort" grab-dip cycle, name bubble.
+-- One rig per worker id server-wide (first owner); fire/leave frees it.
+local workerRigs = {} -- id -> {entry=, owner=}
+local WORKER_SPOTS = { w1 = { 8.4, 48.2, 196, 90, 70 }, w2 = { 8.4, 52.2, 70, 130, 220 },
+	w3 = { 8.4, 56.2, 150, 80, 200 } }
+local function refreshWorkerRigs(player)
+	local d = playerData[player]; if not d then return end
+	for _, def in ipairs(WORKERS) do
+		local hired = d.workers and d.workers[def.id] and d.workers[def.id].hired
+		local rig = workerRigs[def.id]
+		if hired and not rig then
+			local s = WORKER_SPOTS[def.id]
+			local e = npc(worldRoot, s[1], s[2], math.pi / 2,
+				Color3.fromRGB(s[3], s[4], s[5]), C.iron,
+				Color3.fromRGB(210, 165, 125), "cap")
+			e.verb = "sort"; e.workerId = def.id
+			e.model.Name = "HiredWorker_" .. def.id
+			workerRigs[def.id] = { entry = e, owner = player }
+			npcSay(e, def.name .. " on sorting duty!", 3.5)
+		elseif not hired and rig and rig.owner == player then
+			for i, n in ipairs(npcs) do if n == rig.entry then table.remove(npcs, i) break end end
+			if rig.entry.model then rig.entry.model:Destroy() end
+			workerRigs[def.id] = nil
+		end
+	end
+end
+CONFIG.refreshWorkerRigs = refreshWorkerRigs
 local function workerAction(player, action, id, role)
 	local d = playerData[player]; if not d then return end
 	if tick() - (d.lastWorkerAt or 0) < 0.35 then return end
@@ -6528,6 +6564,7 @@ local function workerAction(player, action, id, role)
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
 	else return end
+	refreshWorkerRigs(player)
 	saveData(player); sendState(player)
 end
 task.spawn(function() -- worker passive net, 1/min, online only
@@ -6859,6 +6896,7 @@ local function onPlayerJoined(player)
 	end)
 	player.CharacterAdded:Connect(function() onCharacter(player) end)
 	if player.Character then onCharacter(player) end
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	sendState(player)
 	local d0 = playerData[player]
 	if d0 and not d0.seen.welcome then
@@ -6883,6 +6921,7 @@ Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
 end
 Players.PlayerRemoving:Connect(function(player)
 	local d = playerData[player]
+	if d and CONFIG.refreshWorkerRigs then local keep = d.workers; d.workers = {}; CONFIG.refreshWorkerRigs(player); d.workers = keep end
 	removeFromBigQueue(player)
 	coopInvites[player] = nil
 	coopDeclines[player] = nil

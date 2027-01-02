@@ -320,6 +320,14 @@ orth wall: belt, rollers, rails, legs, piles
 	sorter1.verb = "sort"
 	local sorter2 = npc(g, 17.6, 54.6, -math.pi / 2, C.amber, C.steelDark, Color3.fromRGB(140, 100, 76), nil)
 	sorter2.verb = "sort"
+	-- hired-crew stations (west side): role-colour floor mats so an
+	-- empty slot reads as a workstation, filled when that worker hired
+	for i, col in ipairs({ Color3.fromRGB(196, 90, 70), Color3.fromRGB(70, 130, 220), Color3.fromRGB(150, 80, 200) }) do
+		disc(g, 3.4, 0.14, 8.4, 0.62, 44.2 + i * 4, col, Enum.Material.Rubber,
+			{ shadow = false, name = "HiredWorkerMat" })
+		disc(g, 2.2, 0.16, 8.4, 0.64, 44.2 + i * 4, C.cream, Enum.Material.Rubber,
+			{ shadow = false, name = "HiredWorkerMatCore" })
+	end
 
 	-- WAVE 5 final detail (spawn eye: flat plaza foreground; sorting-hall
 	-- eye: bare side walls): category paver discs flanking the entry road,
@@ -1369,10 +1377,4 @@ end
 SITE_BUILDERS.festival = function(g, W, D)
 	groundSlab(g, W + 70, D + 70, 0, 0, C.grass, Enum.Material.Grass)
 	for i = -9, 9 do if i % 2 == 0 then box(g, 15, 0.09, D + 66, i * 15, 0.045, 0, Color3.fromRGB(87, 127, 71), Enum.Material.Grass, { shadow = false }) end end
-	speckle(g, 0, 0, W, D, 100, { C.grassDark, Color3.fromRGB(150, 138, 96), Color3.fromRGB(128, 152, 94) }, 0.07, 0.7, 2.4, Enum.Material.Grass)
-	-- worn dirt midway cross
-	pathStrip(g, -W / 2 + 8, 6, W / 2 - 8, 6, 17, Color3.fromRGB(168, 148, 112), Enum.Material.Ground)
-	pathStrip(g, -6, -D / 2 + 8, -6, D / 2 - 8, 15, Color3.fromRGB(168, 148, 112), Enum.Material.Ground)
-	speckle(g, 0, 6, W - 24, 15, 40, { Color3.fromRGB(150, 130, 96), Color3.fromRGB(184, 164, 126) }, 0.26, 0.6, 1.8, Enum.Material.Ground)
-	-- main stage north: deck, truss towers, speaker stacks, light bar, banner
-	local st = model(g, "Stage")
+	speckle(g, 0, 0, W, D, 100, { C.grassDark, Color3.fromRGB(150, 138, 96), Color3.fromRGB(128, 152, 94) }, 0

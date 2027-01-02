@@ -1,4 +1,44 @@
- end
+veSite(player, true, pay + tip)
+	npcReact(nil, "cheer", 3)
+	R.GrabFX:FireAllClients(player, V(HUB_SPAWN.X, 4, HUB_SPAWN.Z), "finish")
+end)
+
+do -- scoped: register budget
+-- Hired crew are VISIBLE: rig at the sorting-demo station (west side,
+-- ambient sorters east), verb="sort" grab-dip cycle, name bubble.
+-- One rig per worker id server-wide (first owner); fire/leave frees it.
+local workerRigs = {} -- id -> {entry=, owner=}
+local WORKER_SPOTS = { w1 = { 8.4, 48.2, 196, 90, 70 }, w2 = { 8.4, 52.2, 70, 130, 220 },
+	w3 = { 8.4, 56.2, 150, 80, 200 } }
+local function refreshWorkerRigs(player)
+	local d = playerData[player]; if not d then return end
+	for _, def in ipairs(WORKERS) do
+		local hired = d.workers and d.workers[def.id] and d.workers[def.id].hired
+		local rig = workerRigs[def.id]
+		if hired and not rig then
+			local s = WORKER_SPOTS[def.id]
+			local e = npc(worldRoot, s[1], s[2], math.pi / 2,
+				Color3.fromRGB(s[3], s[4], s[5]), C.iron,
+				Color3.fromRGB(210, 165, 125), "cap")
+			e.verb = "sort"; e.workerId = def.id
+			e.model.Name = "HiredWorker_" .. def.id
+			workerRigs[def.id] = { entry = e, owner = player }
+			npcSay(e, def.name .. " on sorting duty!", 3.5)
+		elseif not hired and rig and rig.owner == player then
+			for i, n in ipairs(npcs) do if n == rig.entry then table.remove(npcs, i) break end end
+			if rig.entry.model then rig.entry.model:Destroy() end
+			workerRigs[def.id] = nil
+		end
+	end
+end
+CONFIG.refreshWorkerRigs = refreshWorkerRigs
+local function workerAction(player, action, id, role)
+	local d = playerData[player]; if not d then return end
+	if tick() - (d.lastWorkerAt or 0) < 0.35 then return end
+	d.lastWorkerAt = tick()
+	local def
+	for _, w in ipairs(WORKERS) do if w.id == id then def = w end end
+	if not def then toast(player, "That worker does not exist."); return end
 	d.workers = d.workers or {}
 	local cur = d.workers[def.id]
 	if action == "hire" then
@@ -21,6 +61,7 @@
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min).", def.name, role, workerNet(def, role)))
 	else return end
+	refreshWorkerRigs(player)
 	saveData(player); sendState(player)
 end
 task.spawn(function() -- worker passive net, 1/min, online only
@@ -352,6 +393,7 @@ local function onPlayerJoined(player)
 	end)
 	player.CharacterAdded:Connect(function() onCharacter(player) end)
 	if player.Character then onCharacter(player) end
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	sendState(player)
 	local d0 = playerData[player]
 	if d0 and not d0.seen.welcome then
@@ -376,6 +418,7 @@ Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
 end
 Players.PlayerRemoving:Connect(function(player)
 	local d = playerData[player]
+	if d and CONFIG.refreshWorkerRigs then local keep = d.workers; d.workers = {}; CONFIG.refreshWorkerRigs(player); d.workers = keep end
 	removeFromBigQueue(player)
 	coopInvites[player] = nil
 	coopDeclines[player] = nil
@@ -1671,57 +1714,4 @@ end)()
 		end
 	end
 	local function moveSignTexts(root, texts, dx, dz)
-		for _, part in ipairs(signPartsByText(root, texts)) do
-			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
-		end
-	end
-	-- duplicate back posters + default-name billboards (bin labels);
-	-- NPC speech bubbles are named and stay
-	local function killSignClutter(root)
-		if not root then return end
-		killNamed(root, { SignBackPoster = true })
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
-		end
-	end
-	-- clear small collidable props off a walk corridor
-	local function clearCorridor(root, ax, az, bx, bz, halfW, keepNames)
-		if not root then return end
-		local vx, vz = bx - ax, bz - az
-		local len2 = vx * vx + vz * vz
-		for _, p in ipairs(partsOf(root)) do
-			if p.Parent and p.CanCollide and not (keepNames and keepNames[p.Name]) then
-				local s = p.Size
-				if math.max(s.X, s.Y, s.Z) < 7 and p.Position.Y < 6 and p.Position.Y > 0.4 then
-					local t = len2 > 0 and ((p.Position.X - ax) * vx + (p.Position.Z - az) * vz) / len2 or 0
-					t = math.clamp(t, 0, 1)
-					local dx = p.Position.X - (ax + vx * t)
-					local dz = p.Position.Z - (az + vz * t)
-					if dx * dx + dz * dz < halfW * halfW then kill(p) end
-				end
-			end
-		end
-	end
-	-- NPC entries: shift every stored home/pos field with the model
-	local function npcHome(e)
-		if type(e.x) == "number" and type(e.z) == "number" then return e.x, e.z end
-		if e.homePos then return e.homePos.X, e.homePos.Z end
-		if e.pos then return e.pos.X, e.pos.Z end
-		if e.model then
-			local ps = partsOf(e.model)
-			if #ps > 0 then
-				local sx, sz = 0, 0
-				for _, p in ipairs(ps) do sx += p.Position.X sz += p.Position.Z end
-				return sx / #ps, sz / #ps
-			end
-		end
-		return nil, nil
-	end
-	local function shiftNpc(e, dx, dz)
-		local delta = Vector3.new(dx, 0, dz)
-		if e.pos then e.pos = e.pos + delta end
-		if e.homePos then e.homePos = e.homePos + delta end
-		if type(e.x) == "number" then e.x += dx end
-		if type(e.z) == "number" then e.z += dz end
-		if e.headBase then e.headBase = e.headBase + delta end
-		if e.base and typeof(e.ba
+		for _, part in ipairs(signPa

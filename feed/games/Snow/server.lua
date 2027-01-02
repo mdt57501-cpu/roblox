@@ -4176,31 +4176,7 @@ local function buildHub()
 		slp.Parent = shedLamp
 		saltBin(shed, hx + 9, hz + 6.5, nil)
 	end
-	do -- crew-rank board + trophies (rank rewards live in-world)
-		local rb = model(hub, "RankBoard")
-		for _, sx2 in ipairs({ -6.5, 6.5 }) do
-			box(rb, 46 + sx2, 4.4, 56, 0.8, 8.8, 0.8,
-				Color3.fromRGB(74, 56, 42), Enum.Material.Wood, 0,
-				{ collide = true, name = "RankBoardPost" })
-		end
-		sign(rb, 46, 8.8, 56, 16, 7.6, 0, "CREW RANKS",
-			"Crew 1 - Regular 3 - Pro 6 - Veteran 10\nForeman 16 - Legend 25 - Blizzard 40 - Aurora 60 - Eternal Winter 100",
-			Color3.fromRGB(96, 70, 30), Color3.fromRGB(255, 240, 210))
-		blob(rb, 46, 13.2, 55.4, 17, 0.9, 3.2, SNOW_C, SNOW_MAT,
-			{ query = false, name = "RankBoardSnow" })
-		box(rb, 46, 1.4, 60.5, 11, 2.8, 3.4, Color3.fromRGB(110, 106, 100),
-			Enum.Material.Concrete, 0, { collide = true, name = "TrophyPedestal" })
-		for i, tc in ipairs({ Color3.fromRGB(240, 190, 70),
-			Color3.fromRGB(210, 214, 220), Color3.fromRGB(196, 130, 80) }) do
-			local txx = 42.6 + (i - 1) * 3.4
-			local cup = box(rb, txx, 4.6 - math.abs(i - 2) * 0.5, 60.5,
-				1.7, 2.1, 1.7, tc, Enum.Material.Metal, 0,
-				{ mesh = "cone", name = "RankTrophy", refl = 0.4 })
-			cup.CFrame = cup.CFrame * CFrame.Angles(math.pi, 0, 0)
-			box(rb, txx, 3.4 - math.abs(i - 2) * 0.5, 60.5, 0.5, 1.1, 0.5,
-				tc, Enum.Material.Metal, 0, { name = "RankTrophyStem" })
-		end
-	end
+	-- crew-rank board removed at source (duplicate of WORKERS panel; hub-compact was deleting it every boot)
 	-- hub prompt: hold E at the shop opens SHOP. Jobs have no
 	-- physical prompt (TAKE A JOB tab only, Bobby Jan 1).
 	addPrompt(promptAnchor(hub, 0, 3, 14, "ShopPrompt"),
@@ -5335,16 +5311,19 @@ local function toastThrottled(player, key, msg, seconds)
 	toast(player, msg)
 end
 local function loadCap(d) return SHOVEL[d.tiers.shovel].cap end
+local function baseWalkSpeed(d)
+	local frac = math.clamp(d.load / math.max(loadCap(d), 1), 0, 1)
+	local relief = BOOTS[d.tiers.boots].relief
+	local speed = 16 * (1 - 0.46 * frac * (1 - relief))
+	if d.mode == "blower" then speed *= 0.82 end
+	return speed
+end
 local function applyWalkSpeed(player)
 	local d = playerData[player]
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not d or not hum then return end
-	local frac = math.clamp(d.load / math.max(loadCap(d), 1), 0, 1)
-	local relief = BOOTS[d.tiers.boots].relief
-	local speed = 16 * (1 - 0.46 * frac * (1 - relief))
-	if d.mode == "blower" then speed *= 0.82 end
-	hum.WalkSpeed = speed
+	hum.WalkSpeed = baseWalkSpeed(d)
 end
 local function nextPrices(d)
 	local out = {}
@@ -5391,7 +5370,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		coins = d.coins, xp = math.floor(d.xp), level = d.level, jobsDone = d.jobsDone or 0,
 		xpNext = xpForNext(d.level),
 		tiers = d.tiers, owned = d.owned, prices = nextPrices(d),
-		mode = d.mode, load = math.floor(d.load * 10) / 10, loadCap = loadCap(d),
+		mode = d.mode, load = math.floor(d.load * 10) / 10, loadCap = loadCap(d), walkSpeed = baseWalkSpeed(d),
 		salt = math.floor(d.salt), saltMax = d.saltMax,
 		location = d.job and "site" or "hub",
 		site = d.job and { slot = d.job.slot, jobId = d.job.def.id } or nil,

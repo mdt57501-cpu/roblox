@@ -1,4 +1,8 @@
-0)
+dingLabel.Size = UDim2.new(1, -28, 0, 30)
+	pendingLabel.Position = UDim2.new(0, 14, 1, -78)
+	pendingLabel.BackgroundTransparency = 1
+	pendingLabel.Text = ""
+	pendingLabel.TextColor3 = Color3.fromRGB(232, 196, 120)
 	pendingLabel.Font = Enum.Font.GothamBold
 	pendingLabel.TextSize = 15
 	pendingLabel.ZIndex = 11
@@ -1449,7 +1453,7 @@ end)()
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
-				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
+				or "Session helper: follows you and shovels alongside (visual crew, no wage charged yet). Wage shown is their asking rate.",
 			role = role }
 	end
 	local function crewRows()
@@ -1967,8 +1971,4 @@ end)()
 				if h.helper then
 					local side = (slot - 2) * 3.4
 					local back = 4.5 + (slot % 2) * 1.6
-					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)).Position
-					local bob = math.abs(math.sin(os.clock() * 7 + h.helper.phase)) * 0.35
-					local face = CFrame.lookAt(Vector3.new(base.X, base.Y + bob, base.Z),
-						Vector3.new(hrp.Position.X, base.Y + bob, hrp.Position.Z))
-					-
+					local base = (hrp.CFrame * CFrame.new(side, -2.6, back)

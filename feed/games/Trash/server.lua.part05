@@ -1,4 +1,57 @@
-se) == "CFrame" then e.base = e.base + delta end
+rtsByText(root, texts)) do
+			for _, p in ipairs(signSiblings(part)) do moveInst(p, dx, dz) end
+		end
+	end
+	-- duplicate back posters + default-name billboards (bin labels);
+	-- NPC speech bubbles are named and stay
+	local function killSignClutter(root)
+		if not root then return end
+		killNamed(root, { SignBackPoster = true })
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("BillboardGui") and d.Name == "BillboardGui" then kill(d) end
+		end
+	end
+	-- clear small collidable props off a walk corridor
+	local function clearCorridor(root, ax, az, bx, bz, halfW, keepNames)
+		if not root then return end
+		local vx, vz = bx - ax, bz - az
+		local len2 = vx * vx + vz * vz
+		for _, p in ipairs(partsOf(root)) do
+			if p.Parent and p.CanCollide and not (keepNames and keepNames[p.Name]) then
+				local s = p.Size
+				if math.max(s.X, s.Y, s.Z) < 7 and p.Position.Y < 6 and p.Position.Y > 0.4 then
+					local t = len2 > 0 and ((p.Position.X - ax) * vx + (p.Position.Z - az) * vz) / len2 or 0
+					t = math.clamp(t, 0, 1)
+					local dx = p.Position.X - (ax + vx * t)
+					local dz = p.Position.Z - (az + vz * t)
+					if dx * dx + dz * dz < halfW * halfW then kill(p) end
+				end
+			end
+		end
+	end
+	-- NPC entries: shift every stored home/pos field with the model
+	local function npcHome(e)
+		if type(e.x) == "number" and type(e.z) == "number" then return e.x, e.z end
+		if e.homePos then return e.homePos.X, e.homePos.Z end
+		if e.pos then return e.pos.X, e.pos.Z end
+		if e.model then
+			local ps = partsOf(e.model)
+			if #ps > 0 then
+				local sx, sz = 0, 0
+				for _, p in ipairs(ps) do sx += p.Position.X sz += p.Position.Z end
+				return sx / #ps, sz / #ps
+			end
+		end
+		return nil, nil
+	end
+	local function shiftNpc(e, dx, dz)
+		local delta = Vector3.new(dx, 0, dz)
+		if e.pos then e.pos = e.pos + delta end
+		if e.homePos then e.homePos = e.homePos + delta end
+		if type(e.x) == "number" then e.x += dx end
+		if type(e.z) == "number" then e.z += dz end
+		if e.headBase then e.headBase = e.headBase + delta end
+		if e.base and typeof(e.base) == "CFrame" then e.base = e.base + delta end
 		if e.homeBase and typeof(e.homeBase) == "CFrame" then e.homeBase = e.homeBase + delta end
 		if e.root and typeof(e.root) == "CFrame" then e.root = e.root + delta end
 		if e.path then for i, v in ipairs(e.path) do e.path[i] = v + delta end end

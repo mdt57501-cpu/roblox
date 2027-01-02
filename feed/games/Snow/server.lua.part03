@@ -1,33 +1,4 @@
- =
-				{ part = child, localCF = npc.root:Inverse() * child.CFrame }
-		end
-	end
-	npcs[#npcs + 1] = npc
-	return npc
-end
--- hub cast
-makePerson("Shopkeeper", 14, -112, 0, COATS[2], 11001) -- inside, behind counter
-makePerson("PlowDriver", 68, -44, 130, COATS[4], 11002)
-makePerson("SkaterKid", -170, -104, 40, COATS[1], 11003)
-local dogWalkerNpc = makePerson("DogWalker", -86, 30, -70, COATS[3], 11004)
-makePerson("CocoaFan", -40, 36, -140, COATS[5], 11005) -- by sleds/fort: pair-chatters with SledKid
-local kidNpc = makePerson("SledKid", -52, 22, 40, COATS[1], 11006)
--- walkers ping-pong a sidewalk stretch (hub life, perf-capped cast)
-if dogWalkerNpc then
-	dogWalkerNpc.walk = { ax = -96, az = 30, bx = -96, bz = -88,
-		speed = 4.6, t = 0.25, dir = 1 }
-end
-if kidNpc then
-	kidNpc.walk = { ax = -62, az = 24, bx = -30, bz = 44,
-		speed = 6.4, t = 0.1, dir = 1 }
-end
-spawnSiteHomeowner = function(job)
-	-- homeowner watches from the porch/entry, bundled up
-	local prevWorld = world
-	world = job.folder
-	setOff(job.center.X, job.center.Z)
-	local entryLocal = job.entry - job.center
-	makePerson("Homeowner", entryLocal.X + 9, entryLocal.Z - 7, 160,
+eowner", entryLocal.X + 9, entryLocal.Z - 7, 160,
 		COATS[(job.def.seed % #COATS) + 1], job.def.seed + 77, job)
 	setOff(0, 0)
 	world = prevWorld
@@ -1940,4 +1911,41 @@ end)()
 					walk(c)
 				end
 			end
-		en
+		end
+		walk(root)
+	end
+	-- sign cluster: board part + nearby frame/backer/cap/rail siblings
+	local function signSiblings(part)
+		local out = { part }
+		local parent = part.Parent
+		if parent then
+			for _, c in ipairs(parent:GetChildren()) do
+				if c ~= part and c:IsA("BasePart")
+					and (string.find(c.Name, "Sign", 1, true) or string.find(c.Name, "sign", 1, true)) then
+					local d = c.Position - part.Position
+					if math.abs(d.X) < 2.5 and math.abs(d.Z) < 2.5 and math.abs(d.Y) < 4 then
+						out[#out + 1] = c
+					end
+				end
+			end
+		end
+		return out
+	end
+	local function signPartsByText(root, texts)
+		local found, seen = {}, {}
+		if not root then return found end
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and texts[d.Text] then
+				local anc = d.Parent
+				while anc and not anc:IsA("BasePart") do anc = anc.Parent end
+				if anc and not seen[anc] then
+					seen[anc] = true
+					found[#found + 1] = anc
+				end
+			end
+		end
+		return found
+	end
+	local function killSignTexts(root, texts)
+		for _, part in ipairs(signPartsByText(root, texts)) do
+			for _, 

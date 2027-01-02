@@ -1234,14 +1234,14 @@ local function pickAt(screenPos)
 	-- items up close; pixels are what the mouse actually clicks. Exact
 	-- raycast above still wins; this is the generous fallback. Character
 	-- is excluded from the ray, and the viewmodel/claw never query.
-	if os.clock() - hoverCacheAt > 0.8 then
+	if os.clock() - hoverCacheAt > 1.6 then
 		hoverCacheAt = os.clock()
 		refreshHoverTargets()
 	end
 	local wantBin = state and state.carried ~= nil
 	-- DEEP ROUND: fixed pixel radius; minimize depth-biased score inside
 	-- it (old shrinking bestPx rejected nearer items seen later in list)
-	local best, pxLimit = nil, wantBin and 160 or 135 -- pixels from cursor
+	local best, pxLimit = nil, wantBin and 96 or 72 -- pixels: generous, not grab-the-neighbour
 	-- DEEP2 occlusion: the screen-space fallback must not grab through
 	-- a wall/bin/building. Exact ray already returned any visible
 	-- trash/bin, so if the ray hit something solid well in front of a
@@ -1253,7 +1253,7 @@ local function pickAt(screenPos)
 			local ok, vp, onScreen = pcall(function()
 				return camera:WorldToViewportPoint(t.pos)
 			end)
-			if ok and onScreen and vp.Z > 0 and vp.Z < 150 and hitDist > vp.Z - 4 then
+			if ok and onScreen and vp.Z > 0 and vp.Z < 64 and hitDist > vp.Z - 4 then
 				local dx, dy = vp.X - screenPos.X, vp.Y - screenPos.Y
 				local px = math.sqrt(dx * dx + dy * dy)
 				-- nearer items win ties: slight depth bias so a foreground
@@ -1396,6 +1396,7 @@ local function clearScanner()
 	scannerMarks = {}
 end
 local scanClock = 0
+local hoverClock, hoverPick = 1, nil
 local scaleClock = 0
 RunService.RenderStepped:Connect(function(dt)
 	scaleClock += dt or 0.016; if scaleClock > 1 then scaleClock = 0; fitScale() end
@@ -1429,10 +1430,12 @@ RunService.RenderStepped:Connect(function(dt)
 		crossRing.BackgroundColor3 = Color3.fromRGB(250, 250, 246)
 		return
 	end
-	local pick = pickAt(mouse)
+	hoverClock += dt or 0.016
+	if hoverClock >= 0.05 then hoverClock = 0; hoverPick = pickAt(mouse) end
+	local pick = hoverPick
 	local hrpNow = ch and ch:FindFirstChild("HumanoidRootPart")
 	local pickDist = (pick and pick.pos and hrpNow) and (pick.pos - hrpNow.Position).Magnitude or 0
-	if pick and pick.kind == "trash" and not state.carried and pickDist > (state.reach or 16) + 8 then
+	if pick and pick.kind == "trash" and not state.carried and pickDist > (state.reach or 16) + 4 then -- matches server gate exactly
 		highlightModel(pick.model)
 		hoverLbl.Text = "Too far - walk closer, then click it"
 		crossRing.BackgroundColor3 = Color3.fromRGB(240, 200, 110)
@@ -1886,11 +1889,4 @@ end)
 		l.TextSize = textSize; l.TextWrapped = true
 		l.TextXAlignment = align or Enum.TextXAlignment.Left
 		l.TextYAlignment = Enum.TextYAlignment.Center
-		l.TextStrokeTransparency = 0.45; l.Parent = parent
-		return l
-	end
-	-- tutorial step card
-	local card = Instance.new("Frame")
-	card.Name = "RefBarTutorialCard"
-	card.AnchorPoint = Vector2.new(1, 0)
-	card.Pos
+		l.TextStrokeTransparenc
