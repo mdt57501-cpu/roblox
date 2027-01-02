@@ -69,7 +69,7 @@ local CONFIG = {
 	Coop = { Enabled = false, PaySplit = "equal", MaxCrew = 2,
 		InviteExpireSeconds = 45, InviteCooldown = 3, RespondCooldown = 0.8,
 		LeaveCooldown = 0.8, MaxCandidates = 12 }, -- round7 real invite UI
-	Vehicle = { PassengerEnabled = true, AutoReturnEnabled = true,
+	Vehicle = { PassengerEnabled = false, AutoReturnEnabled = false, -- Jan 1: parked decoration only
 		AutoReturnSeconds = 120, AutoReturnMinDist = 18 },
 	Progression = { PrestigeEnabled = true, PrestigeLevel = 15,
 		PrestigeMax = 10, PrestigePayPer = 0.02, ContractsEnabled = true,
@@ -2278,6 +2278,16 @@ do
 			end
 			table.insert(entry.parts, rec)
 		end
+		if not entry.driveable then
+			-- solid glossy glass on parked display vehicles (Bobby)
+			for _, rec in ipairs(entry.parts) do
+				local nm = rec.part.Name
+				if nm == "CabGlass" or nm == "VanWindshield" or nm == "RearWindow"
+						or nm == "CabinGlass" or nm == "Windshield" or nm == "RearGlass" then
+					rec.part.Transparency = 0.16; rec.part.Reflectance = 0.55
+				end
+			end
+		end
 		if entry.driveable and opts.promptAt then
 			local anchor = (function(model, pos, yaw, promptAt)
 			local cy, sy = math.cos(yaw), math.sin(yaw)
@@ -2350,6 +2360,7 @@ do
 	end
 
 	function vehicle.enter(player, entry, isPassenger)
+		if not entry.driveable then return false end -- Jan 1: decorative parked only, no seats/ride
 		if entry.dead or not entry.model or not entry.model.Parent then
 			return false
 		end

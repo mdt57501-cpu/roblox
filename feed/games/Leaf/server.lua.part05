@@ -1,4 +1,8 @@
-,
+imed == true,
+			weeklyDone = weekly, weeklyGoal = CONFIG.Contracts.WeeklyGoal,
+			weeklyReward = CONFIG.Contracts.WeeklyReward,
+			weeklyClaimed = d.contractWeek == week and d.contractWeeklyClaimed == true,
+		} or nil,
 	}
 end
 R6.contractTick = function(player)
@@ -1859,10 +1863,4 @@ end)()
 -- (shop prompt, buy radius via CONFIG.ShopPos, trophy
 -- plaques/prompts) move with their buildings; job sites untouched.
 -- closure: main chunk is at the 200-local cap in several games;
--- upvalues (npcs/vehicle registries/refillPoints) still capture.
-;(function()
-	local WS = game:GetService("Workspace")
-	local removed, movedParts = 0, 0
-	local function partsOf(inst)
-		local t = {}
-		if inst:IsA("BasePar
+-- 

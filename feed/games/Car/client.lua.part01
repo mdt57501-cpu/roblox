@@ -1,11 +1,4 @@
-ork", 1, true) or string.find(msg, "Tank empty", 1, true)
-				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
-				playSound("error", 0.8)
-			end
-			showToast(msg)
-		end)
-	end
-	if remotes.PanelInit then
+nelInit then
 		connect(remotes.PanelInit, "OnClientEvent", function(data) onPanelInit(data) end)
 	end
 	if remotes.PanelStroke then
@@ -752,8 +745,8 @@ refreshHUD()
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
-				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
-			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
+				{ "Stamina", stamina / 5 }, { "Teamwork", starsN / 5 } },
+			match = isHired and 100 or clamp(70 + starsN * 5 + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = soapSlot and (isHired and "FIRE" or "HIRE") or (isHired and "REMOVE" or "ADD BUDDY"), action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
@@ -1460,8 +1453,8 @@ body.Text = table.concat({
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
-    "5. WORKERS: hire helpers, check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS: add free session buddies, check stars + stats,",
+    "    then ADD BUDDY / ASSIGN with the big clear buttons."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -1884,4 +1877,12 @@ end)()
 			local obj, job = nil, nil
 			for _, d in ipairs(guiParent:GetDescendants()) do
 				if d.Name == "WorkerE_Objective" then obj = d
-				else
+				elseif d.Name == "JobCard" and d:IsA("Frame") then job = d end
+			end
+			if obj then
+				obj.Position = (job and job.Visible)
+					and UDim2.new(1, -612, 0, 212) or UDim2.new(1, -306, 0, 212)
+			end
+		end
+	end)
+	print("[MuseIcons] Car icon slots wired (drawn fallback until MuseTextures 

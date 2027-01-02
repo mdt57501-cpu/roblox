@@ -1316,6 +1316,9 @@ do
 	end
 	R5.blockedAt = blockedAt
 	function R5.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
 			yaw = yaw, homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
@@ -1795,10 +1798,4 @@ do
 		local out = {}
 		if job and job.members then
 			for p in pairs(job.members) do
-				if playerData[p] then table.insert(out, p) end
-			end
-		end
-		if #out == 0 and job and job.owner then out = { job.owner } end
-		-- owner first, then name: deterministic pay remainder + lists
-		table.sort(out, function(a, b)
-			if job and
+				if playerData[p] then table.insert(out, p) en

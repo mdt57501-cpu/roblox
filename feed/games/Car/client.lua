@@ -111,12 +111,10 @@ local coopSeq = 0
 local coopQueue = {}
 local masksReady = false
 local partnerPopupAt = 0
-local function isDriving()
-	return state ~= nil and state.vehicle ~= nil and state.vehicle.driving == true
-end
-local function isRiding()
-	return state ~= nil and state.vehicle ~= nil and state.vehicle.passenger == true
-end
+-- Jan 1 (Bobby): vehicles are decorative parked only. Drive/ride HUD
+-- is permanently off, even if a stale server state claims driving.
+local function isDriving() return false end
+local function isRiding() return false end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function fmt(n)
@@ -610,7 +608,7 @@ local drivePanel = make("Frame", { Size = UDim2.fromOffset(430, 78),
 	BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false }, root)
 corner(drivePanel, 12); stroke(drivePanel, Color3.fromRGB(240, 196, 80), 1.5)
 local driveLabel = label(drivePanel, "Runabout", UDim2.fromOffset(270, 34), UDim2.fromOffset(14, 4), 19, GOLD)
-local driveHint = label(drivePanel, "W/S drive - A/D steer - Space brake", UDim2.fromOffset(270, 28), UDim2.fromOffset(14, 40), 13,
+local driveHint = label(drivePanel, "Parked display - not driveable", UDim2.fromOffset(270, 28), UDim2.fromOffset(14, 40), 13,
 	Color3.fromRGB(205, 220, 235))
 local exitBtn = button(drivePanel, "EXIT", UDim2.fromOffset(118, 52), UDim2.fromOffset(298, 13),
 	Color3.fromRGB(190, 80, 60), 18)
@@ -1143,21 +1141,19 @@ local function refreshHUD()
 	drivePanel.Visible = driving or riding
 	steerLBtn.Visible = driving; steerRBtn.Visible = driving
 	gasBtn.Visible = driving; brakeBtn.Visible = driving
-	exitBtn.Text = riding and "EXIT SEAT" or "EXIT"
+	exitBtn.Text = "EXIT"
 	if driving or riding then
 		working = false; touchWorking = false; sprinting = false
 		workBtn.Visible = false
 		if riding then
-			driveLabel.Text = string.format("Riding shotgun  %d mph",
-				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
-			driveHint.Text = state.vehicle.driverName
-				and (state.vehicle.driverName .. " is driving") or "Waiting for a driver"
-			objective.Text = "Riding shotgun in the runabout - EXIT SEAT to hop out"
+			driveLabel.Text = "Shop runabout"
+			driveHint.Text = "Parked display - not driveable"
+			objective.Text = "The shop runabout is a parked display"
 		else
 			driveLabel.Text = string.format("%s  %d mph", state.vehicle.label or "Runabout",
 				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
-			driveHint.Text = "W/S drive - A/D steer - Space brake"
-			objective.Text = "Driving the shop runabout - W/S + A/D, Space brake, EXIT to get out"
+			driveHint.Text = "Parked display - not driveable"
+			objective.Text = "The shop runabout is a parked display"
 		end
 	else
 		workBtn.Visible = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -2791,8 +2787,8 @@ refreshHUD()
 			mini = string.format("SPD %d/5   SKL %d/5   STA %d/5", speed, skill, stamina),
 			stars = starsN,
 			bars = { { "Speed", speed / 5 }, { "Skill", skill / 5 },
-				{ "Stamina", stamina / 5 }, { "Wage", clamp(wage / (soapSlot and 140000 or 90), 0.06, 1) } },
-			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
+				{ "Stamina", stamina / 5 }, { "Teamwork", starsN / 5 } },
+			match = isHired and 100 or clamp(70 + starsN * 5 + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = soapSlot and (isHired and "FIRE" or "HIRE") or (isHired and "REMOVE" or "ADD BUDDY"), action2 = "ASSIGN",
 			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
@@ -3499,8 +3495,8 @@ body.Text = table.concat({
     "3. Hold LEFT CLICK + drag each tool on the car:",
     "    FOAM > MITT > RINSE > DRY, in that order.",
     "4. Keys 1-0 / wheel swap tools. Hold E = prompts.",
-    "5. WORKERS: hire helpers, check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS: add free session buddies, check stars + stats,",
+    "    then ADD BUDDY / ASSIGN with the big clear buttons."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"

@@ -1316,6 +1316,9 @@ do
 	end
 	R5.blockedAt = blockedAt
 	function R5.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = { model = model, pos = Vector3.new(pos.X, 0, pos.Z),
 			yaw = yaw, homePos = Vector3.new(pos.X, 0, pos.Z), homeYaw = yaw,
@@ -2191,8 +2194,8 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveable) -- OF
 		{ name = "Windshield", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.35 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.35 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.18, refl = 0.45 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.18, refl = 0.45 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })

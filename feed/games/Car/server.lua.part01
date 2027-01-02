@@ -1,4 +1,5 @@
-m, wx, 9.75, cz - 2.8, 9.9, 0.5, 0.5, accent, Enum.Material.Metal, 0, { name = "GlassHeader", query = false })
+ransp = 0.28, refl = 0.45 })
+		box(m, wx, 9.75, cz - 2.8, 9.9, 0.5, 0.5, accent, Enum.Material.Metal, 0, { name = "GlassHeader", query = false })
 		box(m, wx, 5.2, cz - 2.72, 0.32, 8.6, 0.2, accent, Enum.Material.Metal, 0, { name = "Mullion", query = false })
 		box(m, wx, 7.4, cz - 2.72, 9.4, 0.3, 0.2, accent, Enum.Material.Metal, 0, { name = "Transom", query = false })
 	end
@@ -546,6 +547,16 @@ do
 			end
 			table.insert(entry.parts, rec)
 		end
+		if not entry.driveable then
+			-- solid glossy glass on parked display vehicles (Bobby)
+			for _, rec in ipairs(entry.parts) do
+				local nm = rec.part.Name
+				if nm == "CabGlass" or nm == "VanWindshield" or nm == "RearWindow"
+						or nm == "CabinGlass" or nm == "Windshield" or nm == "RearGlass" then
+					rec.part.Transparency = 0.16; rec.part.Reflectance = 0.55
+				end
+			end
+		end
 		if entry.driveable and opts.promptAt then
 			local anchor = (function(model, pos, yaw, promptAt)
 			local cy, sy = math.cos(yaw), math.sin(yaw)
@@ -618,6 +629,7 @@ do
 	end
 
 	function vehicle.enter(player, entry, isPassenger)
+		if not entry.driveable then return false end -- Jan 1: decorative parked only, no seats/ride
 		if entry.dead or not entry.model or not entry.model.Parent then
 			return false
 		end
@@ -1727,15 +1739,4 @@ local function buildHub()
 					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
 			end
 		end
-		for i = 0, 5 do -- bottle crate row left of bays
-			local cx = -52 + i * 4.4
-			dbox(cx, 0.9, -44, 3.8, 1.8, 3.2, Color3.fromRGB(120,84,52), Enum.Material.WoodPlanks)
-			for j = 0, 2 do
-				P(m, Vector3.new(1.15, 0.95, 0.95), CFrame.new(cx - 1.1 + j * 1.1, 2.35, -44)
-					* CFrame.Angles(0, 0, math.rad(90)), cols[(i + j) % 6 + 1],
-					Enum.Material.SmoothPlastic, { name = "DeepF", shape = Enum.PartType.Cylinder,
-						query = false, shadow = false, decor = true })
-			end
-		end
-		-- F3: roofline bubble cluster + flag poles flanking plaza
-	
+		for i = 0, 5 do -- bottle

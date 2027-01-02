@@ -1,4 +1,17 @@
-only structurally valid saved jobs (known id, layout
+,
+					dailyClaimed = c.dailyClaimed == true,
+					weeklyWeek = clampInt(c.weeklyWeek, -1, 1000000, -1),
+					weeklyJobs = clampInt(c.weeklyJobs, 0, 1000, 0),
+					weeklyClaimed = c.weeklyClaimed == true }
+			end
+			if type(payload.seasonal) == "table" then
+				d.seasonal = {
+					id = (type(payload.seasonal.id) == "string"
+						and #payload.seasonal.id <= 48) and payload.seasonal.id or "",
+					jobs = clampInt(payload.seasonal.jobs, 0, 1000, 0),
+					claimed = payload.seasonal.claimed == true }
+			end
+			-- keep only structurally valid saved jobs (known id, layout
 			-- version, exact stage-string length + charset, sane pct)
 			d.saved = {}
 			if type(payload.saved) == "table" then
@@ -1899,12 +1912,4 @@ end)()
    part("IVacGauge",Vector3.new(1.3,1.3,0.4),CFrame.new(vx,4.4,z+1.85),CREAM,Enum.Material.Glass,"Ball")
    for h=0,3 do local ring=part("IVacHose",Vector3.new(0.5,3.4-h*0.4,3.4-h*0.4),CFrame.new(vx+2.1+h*0.22,4.2,z),DARK,Enum.Material.Rubber,"Cyl")
     ring.CFrame=CFrame.new(vx+2.1+h*0.22,4.2,z)*CFrame.Angles(0,0,math.pi/2) end
-   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.6,1.8,z+1.4)*CFrame.Angles(0,0,0.4),GOLD,Enum.Material.Metal,"Wedge")
-  end
-  for i=0,3 do local cx=x-6+i*4
-   part("ICone",Vector3.new(1.7,2.6,1.7),CFrame.new(cx,1.3,z+5.2),Color3.fromRGB(255,120,40),Enum.Material.SmoothPlastic,"Wedge")
-   part("IConeBand",Vector3.new(1.35,0.55,1.35),CFrame.new(cx,1.5,z+5.2),CREAM,Enum.Material.Neon)
-   part("IConeBase",Vector3.new(2.2,0.35,2.2),CFrame.new(cx,0.2,z+5.2),DARK,Enum.Material.Rubber) end
- end
- -- I3 overhead bubble bridge mid-forecourt (high, clear of path/cameras)
- d
+   part("IVacNozzle",Vector3.new(0.7,2.2,0.7),CFrame.new(vx+2.

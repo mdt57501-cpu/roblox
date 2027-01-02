@@ -1,4 +1,15 @@
-	for i = 0, 8 do
+ crate row left of bays
+			local cx = -52 + i * 4.4
+			dbox(cx, 0.9, -44, 3.8, 1.8, 3.2, Color3.fromRGB(120,84,52), Enum.Material.WoodPlanks)
+			for j = 0, 2 do
+				P(m, Vector3.new(1.15, 0.95, 0.95), CFrame.new(cx - 1.1 + j * 1.1, 2.35, -44)
+					* CFrame.Angles(0, 0, math.rad(90)), cols[(i + j) % 6 + 1],
+					Enum.Material.SmoothPlastic, { name = "DeepF", shape = Enum.PartType.Cylinder,
+						query = false, shadow = false, decor = true })
+			end
+		end
+		-- F3: roofline bubble cluster + flag poles flanking plaza
+		for i = 0, 8 do
 			dball(-26 + i * 6.5, 19.6 + math.sin(i * 1.3) * 1.1, -66,
 				3.4 - (i % 3) * 0.6, Color3.fromRGB(185,232,252), Enum.Material.Glass, 0.28, 0.65)
 		end
@@ -1725,17 +1736,4 @@ local function loadPlayer(player)
 				local c = payload.contracts
 				d.contracts = {
 					dailyDay = clampInt(c.dailyDay, -1, 1000000, -1),
-					dailyJobs = clampInt(c.dailyJobs, 0, 1000, 0),
-					dailyClaimed = c.dailyClaimed == true,
-					weeklyWeek = clampInt(c.weeklyWeek, -1, 1000000, -1),
-					weeklyJobs = clampInt(c.weeklyJobs, 0, 1000, 0),
-					weeklyClaimed = c.weeklyClaimed == true }
-			end
-			if type(payload.seasonal) == "table" then
-				d.seasonal = {
-					id = (type(payload.seasonal.id) == "string"
-						and #payload.seasonal.id <= 48) and payload.seasonal.id or "",
-					jobs = clampInt(payload.seasonal.jobs, 0, 1000, 0),
-					claimed = payload.seasonal.claimed == true }
-			end
-			-- keep 
+					dailyJobs = clampInt(c.dailyJobs, 0, 1000, 0)

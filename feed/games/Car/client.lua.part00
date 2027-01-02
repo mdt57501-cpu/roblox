@@ -111,12 +111,10 @@ local coopSeq = 0
 local coopQueue = {}
 local masksReady = false
 local partnerPopupAt = 0
-local function isDriving()
-	return state ~= nil and state.vehicle ~= nil and state.vehicle.driving == true
-end
-local function isRiding()
-	return state ~= nil and state.vehicle ~= nil and state.vehicle.passenger == true
-end
+-- Jan 1 (Bobby): vehicles are decorative parked only. Drive/ride HUD
+-- is permanently off, even if a stale server state claims driving.
+local function isDriving() return false end
+local function isRiding() return false end
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function fmt(n)
@@ -610,7 +608,7 @@ local drivePanel = make("Frame", { Size = UDim2.fromOffset(430, 78),
 	BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false }, root)
 corner(drivePanel, 12); stroke(drivePanel, Color3.fromRGB(240, 196, 80), 1.5)
 local driveLabel = label(drivePanel, "Runabout", UDim2.fromOffset(270, 34), UDim2.fromOffset(14, 4), 19, GOLD)
-local driveHint = label(drivePanel, "W/S drive - A/D steer - Space brake", UDim2.fromOffset(270, 28), UDim2.fromOffset(14, 40), 13,
+local driveHint = label(drivePanel, "Parked display - not driveable", UDim2.fromOffset(270, 28), UDim2.fromOffset(14, 40), 13,
 	Color3.fromRGB(205, 220, 235))
 local exitBtn = button(drivePanel, "EXIT", UDim2.fromOffset(118, 52), UDim2.fromOffset(298, 13),
 	Color3.fromRGB(190, 80, 60), 18)
@@ -1143,21 +1141,19 @@ local function refreshHUD()
 	drivePanel.Visible = driving or riding
 	steerLBtn.Visible = driving; steerRBtn.Visible = driving
 	gasBtn.Visible = driving; brakeBtn.Visible = driving
-	exitBtn.Text = riding and "EXIT SEAT" or "EXIT"
+	exitBtn.Text = "EXIT"
 	if driving or riding then
 		working = false; touchWorking = false; sprinting = false
 		workBtn.Visible = false
 		if riding then
-			driveLabel.Text = string.format("Riding shotgun  %d mph",
-				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
-			driveHint.Text = state.vehicle.driverName
-				and (state.vehicle.driverName .. " is driving") or "Waiting for a driver"
-			objective.Text = "Riding shotgun in the runabout - EXIT SEAT to hop out"
+			driveLabel.Text = "Shop runabout"
+			driveHint.Text = "Parked display - not driveable"
+			objective.Text = "The shop runabout is a parked display"
 		else
 			driveLabel.Text = string.format("%s  %d mph", state.vehicle.label or "Runabout",
 				math.floor((state.vehicle.speed or 0) * 0.68 + 0.5))
-			driveHint.Text = "W/S drive - A/D steer - Space brake"
-			objective.Text = "Driving the shop runabout - W/S + A/D, Space brake, EXIT to get out"
+			driveHint.Text = "Parked display - not driveable"
+			objective.Text = "The shop runabout is a parked display"
 		end
 	else
 		workBtn.Visible = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
@@ -2037,4 +2033,11 @@ local function bindRemotes(folder)
 			msg = tostring(msg)
 			if string.find(msg, "GOAL DONE", 1, true) or string.find(msg, "Level up", 1, true) then
 				playSound("success")
-			elseif string.find(msg, "won't w
+			elseif string.find(msg, "won't work", 1, true) or string.find(msg, "Tank empty", 1, true)
+				or string.find(msg, "Not yet", 1, true) or string.find(msg, "spots formed", 1, true) then
+				playSound("error", 0.8)
+			end
+			showToast(msg)
+		end)
+	end
+	if remotes.Pa
