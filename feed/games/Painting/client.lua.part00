@@ -1440,6 +1440,7 @@ local function refreshHUD()
 		end
 	end
 	finishBtn.Visible = state.job ~= nil
+	jobsBtn.Text = (not state.job and (tonumber(state.jobsDone) or 0) > 0) and "NEXT JOB \u{25B8}" or "TAKE A JOB" -- sweepA finish->next pull
 	if state.job then -- greyed until the finish gate is actually met
 		local ready = (state.job.pct or 0) >= (state.job.finishPct or 90)
 		finishBtn.BackgroundColor3 = ready and Color3.fromRGB(84, 140, 72)
@@ -1599,7 +1600,13 @@ local function stampDisc(rec, du, dv, radius, rgb, strength)
 			if dist < 1.08 then
 				-- crisp edge: full inside 0.86, feather to 1.08
 				local fall = dist <= 0.86 and 1 or (1.08 - dist) / 0.22
-				local add = 0.92 * fall * strength
+				-- sweepA: fence paint must not bridge plank gaps (pitch 1.555, gap .13)
+			if def.name == "Fence boards" then
+				local pu = ((px + 0.5) / W - 0.5) * def.w
+				local ph = (pu + 0.777) % 1.555
+				if ph < 0.07 or ph > 1.485 then continue end
+			end
+			local add = 0.92 * fall * strength
 				local o = (py * W + px) * 4
 				local a = buffer.readu8(rec.buf, o + 3) / 255
 				local na = a + (0.97 - a) * add
@@ -1652,12 +1659,12 @@ local function applyStroke(data)
 					local p = from + seg * (step / steps)
 					local d2 = p - rec.center
 					stampDisc(rec, d2:Dot(rec.right), d2:Dot(rec.upv),
-						radius, rgb, data.strength or 1)
+						radius, rgb, (data.strength or 1) * (data.tool == "brush" and 0.45 or 0.22)) -- sweepA: one pass = thin coat; opaque only as server cover-need (.46s roller/.24s brush) accrues
 				end
 				if data.drip then -- drip streak running down from the stroke
 					for i = 1, 7 do
 						stampDisc(rec, du + (hash2(i, 3, 7) - 0.5) * 0.5,
-							dv - i * 0.55, 0.16, rgb, 0.75)
+							dv - i * 0.55, 0.16, rgb, 0.2)
 					end
 				end
 			end
@@ -2005,13 +2012,4 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 -- focus loss / death mid-sprint: InputEnded may never fire, and the
 -- boosted 24 would stick forever (Snow/Leaf parity)
-pcall(function() UserInputService.WindowFocusReleased:Connect(restoreWalkSpeed) end)
-player.CharacterAdded:Connect(restoreWalkSpeed)
-
----------------------------------------------------------------- DRIVE HUD (permanently OFF)
--- Bobby Jan 1 2027: vehicles are parked decoration only. The drive
--- HUD/pedals below are hard-gated off and DriveInput is never fired,
--- whatever state arrives; kept only so old layouts cannot revive it.
-local VEHICLES_DRIVEABLE = false
-local driveRoot = make("Frame", { Name = "DriveRoot",
-	Size = UDim2.new(1, 0, 1, 0), Back
+pcall(function() UserIn
