@@ -435,7 +435,17 @@ for i,s in ipairs(STATIONS) do
 	end
 	local pricePill=frame(card,0.36,0.66,0.42,0.28,C(46,205,110),99,C(120,255,170))
 	label(pricePill,"$ "..tostring(s.cost):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,",""),0.05,0.02,0.9,0.96,15,WHITE)
-	local b,bt=button(card,"BUY",nil,0.80,0.60,0.17,0.34,C(46,205,110),C(120,255,170),function() ActionR:FireServer("buy",s.id) end)
+	local b,bt=button(card,"BUY",nil,0.80,0.60,0.17,0.34,C(46,205,110),C(120,255,170),function()
+		-- Crew D: BUILT/LOCKED rows are labels, not buttons that
+		-- fire a server refusal. Sequential gate mirrors paint.
+		if state and state.owned then
+			if state.owned[s.id] then return end
+			for _,st in ipairs(STATIONS) do
+				if st.id==s.id then break end
+				if not state.owned[st.id] then return end
+			end
+		end
+		ActionR:FireServer("buy",s.id) end)
 	bt.TextSize=14
 	shopCards[s.id]={btn=b,lbl=bt,card=card}
 end
@@ -446,13 +456,30 @@ for i,q in ipairs(QUESTS) do
 	local rowF=frame(questP,0.04,y,0.92,0.11,WHITE,16,C(255,248,235))
 	icon(rowF,"star",0.02,0.12,0.09,C(255,201,40))
 	local nm=label(rowF,q.name,0.13,0.08,0.52,0.84,16,INK,Enum.TextXAlignment.Left)
-	local b,bt=button(rowF,"CLAIM $"..q.reward,nil,0.70,0.18,0.26,0.64,C(46,205,110),C(120,255,170),function() ActionR:FireServer("quest",q.id) end)
+	local b,bt=button(rowF,"CLAIM $"..q.reward,nil,0.70,0.18,0.26,0.64,C(46,205,110),C(120,255,170),function()
+		if state and (state.questsDone[q.id] or (state[q.field] or 0)<q.goal) then return end
+		ActionR:FireServer("quest",q.id) end)
 	questRows[q.id]={name=nm,btn=b,lbl=bt}
 end
-button(questP,"PRESTIGE  +25% value","star",0.04,0.79,0.92,0.085,C(255,110,199),C(255,170,225),function() ActionR:FireServer("prestige") end)
+local prestigeArmedAt=0
+local prestigeBtn,prestigeBtnLbl=button(questP,"PRESTIGE  +25% value","star",0.04,0.79,0.92,0.085,C(255,110,199),C(255,170,225),function()
+	-- Crew D: prestige resets the factory - two-tap confirm like
+	-- Fishing/Logging/Car, never one accidental QUESTS click.
+	local sinceP=state and math.max(0,(state.earned or 0)-(state.prestigeBase or 0)) or 0
+	if sinceP<1000000 then toastL.Text="Prestige needs $1,000,000 earned since last prestige (you: $"..sinceP..")"
+		toastF.Visible=true; toastUntil=os.clock()+3.4; return end
+	if prestigeArmedAt>0 and os.clock()-prestigeArmedAt<4 then
+		prestigeArmedAt=0; prestigeBtnLbl.Text="PRESTIGE  +25% value"
+		ActionR:FireServer("prestige")
+	else
+		prestigeArmedAt=os.clock(); prestigeBtnLbl.Text="Tap again to CONFIRM factory reset!"
+		task.delay(4,function() if prestigeArmedAt~=0 and os.clock()-prestigeArmedAt>=4 then
+			prestigeArmedAt=0; prestigeBtnLbl.Text="PRESTIGE  +25% value" end end)
+	end
+end)
 local prestigeLbl=label(questP,"Prestige: earn $1,000,000 since last prestige. Auto runs in-game only (no offline earnings).",0.04,0.89,0.92,0.08,13,C(90,90,120))
 -- settings toggles
-local settings={music=true,sound=true,trail=true}
+local settings={sound=true,trail=true} -- Crew D: MUSIC toggle removed (was fake: never read, no music)
 local function toggleRow(y,name,key)
 	local rowF=frame(setP,0.08,y,0.84,0.13,WHITE,16,C(255,248,235))
 	label(rowF,name,0.05,0.1,0.55,0.8,18,INK,Enum.TextXAlignment.Left)
@@ -466,7 +493,7 @@ local function toggleRow(y,name,key)
 		knob.Position=UDim2.new(settings[key] and 0.55 or 0.05,0,0.08,0)
 	end)
 end
-toggleRow(0.18,"MUSIC","music"); toggleRow(0.36,"SOUND","sound"); toggleRow(0.54,"OBJECTIVE TRAIL","trail")
+toggleRow(0.18,"SOUND","sound"); toggleRow(0.36,"OBJECTIVE TRAIL","trail")
 label(setP,"Hand-make soap: MIX → POUR → CUT → SELL. Buy stations in order to automate!",0.08,0.74,0.84,0.14,15,C(90,90,120))
 
 -- one-modal: main panels never stack over the WORKERS overlay

@@ -1,4 +1,23 @@
-hen
+ue
+					settings._rosterNames[i] = entry.name
+					row.nameLbl.Text = entry.name .. "  Lv" .. tostring(entry.level or 1)
+					local status = entry.status or "available"
+					row.descLbl.Text = status == "crewed" and "Already crewed (full)"
+						or status == "invited" and "Invite pending…"
+						or status == "busy" and "Has a pending invite"
+						or status == "lowlevel" and "Level too low to crew"
+						or "Available to crew"
+					row.button.Text = status == "available" and "INVITE"
+						or string.upper(status)
+					row.button.BackgroundColor3 = status == "available" and not r.partner
+						and Color3.fromRGB(32, 138, 76) or Color3.fromRGB(95, 95, 105)
+				else
+					row.card.Visible = false
+					settings._rosterNames[i] = nil
+				end
+			end
+		end
+		if settings._invitePopup then
 			if r.inviteFrom and not r.partner then
 				settings._invitePopup.Visible = true
 				settings._inviteText.Text = r.inviteFrom .. " invited you to crew up!\n"
@@ -1247,12 +1266,19 @@ end)
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			local pg = player:FindFirstChildOfClass("PlayerGui") -- Crew D one-modal
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
-				if d.Name == "DeepHowToCard" then d.Visible = false end
+				if d.Name == "DeepHowToCard" or d.Name == "WorkBDialogue" then d.Visible = false end
 			end end
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
+			-- Crew D one-modal: dialogue never stacks over a panel
+			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
+			settingsPanel.Visible = false; rewardsPanel.Visible = false; wpanel.Visible = false
+			local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "DeepHowToCard" then d.Visible = false end
+			end end
 			dlgIdx = 1; dlgDone = false; dlgShow()
 		end },
 		{ "MAP", Color3.fromRGB(255, 170, 32), function()
@@ -1929,26 +1955,4 @@ end)()
 			for k = 0, 5 do shape(b, 0.06, 0.12, 0.42 + k * 0.085, 0.38, C(222, 230, 240), 0.14, 0, 0.3) end
 			shape(b, 0.16, 0.40, 0.84, 0.10, C(150, 96, 54), 0.1, 0, 0.3)
 			shape(b, 0.08, 0.20, 0.88, 0.20, C(110, 68, 38), 0.1, 0, 0.35)
-		end },
-		{ "GOALS", function(b) -- pine tree, left
-			restyle(b, 18, C(24, 40, 24), 3, Enum.Font.GothamBlack, 0)
-			shape(b, 0.22, 0.24, 0.03, 0.62, C(46, 140, 76), 0.12, 0, 0.35)
-			shape(b, 0.17, 0.22, 0.055, 0.42, C(56, 158, 86), 0.12, 0, 0.35)
-			shape(b, 0.12, 0.20, 0.08, 0.24, C(72, 178, 100), 0.12, 0, 0.35)
-			shape(b, 0.05, 0.18, 0.115, 0.82, C(110, 76, 48), 0.1, 0, 0.3)
-		end },
-		{ "OPTIONS", function(b) -- axe leaning on the right edge
-			restyle(b, 14, C(24, 32, 48), 3, Enum.Font.GothamBold, 0)
-			shape(b, 0.055, 0.72, 0.85, 0.24, C(170, 116, 66), 0.12, 18, 0.4)
-			shape(b, 0.20, 0.26, 0.76, 0.06, C(205, 214, 226), 0.12, 18, 0.2)
-			shape(b, 0.05, 0.10, 0.80, 0.10, C(255, 255, 255), 0.3) -- gloss on the steel
-		end },
-		{ "REWARDS", function(b) -- sun rising over a log pile
-			restyle(b, 22, C(90, 56, 16), 3.5, Enum.Font.GothamBlack, 1.2)
-			shape(b, 0.18, 0.36, 0.78, 0.04, C(255, 226, 145), 0.15)
-			shape(b, 0.30, 0.16, 0.66, 0.78, C(170, 116, 66), 0.12, 0, 0.45)
-			shape(b, 0.30, 0.16, 0.66, 0.62, C(190, 132, 78), 0.12, 0, 0.45)
-		end },
-		{ "CHOP!", function(b) -- log slice with axe bite, bottom-right
-			restyle(b, 24, C(60, 36, 14), 4, Enum.Font.GothamBlack, 0)
-			shape(b, 0.30, 0.52, 0.68, 0
+	

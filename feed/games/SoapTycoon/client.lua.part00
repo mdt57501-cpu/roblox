@@ -435,7 +435,17 @@ for i,s in ipairs(STATIONS) do
 	end
 	local pricePill=frame(card,0.36,0.66,0.42,0.28,C(46,205,110),99,C(120,255,170))
 	label(pricePill,"$ "..tostring(s.cost):reverse():gsub("(%d%d%d)","%1,"):reverse():gsub("^,",""),0.05,0.02,0.9,0.96,15,WHITE)
-	local b,bt=button(card,"BUY",nil,0.80,0.60,0.17,0.34,C(46,205,110),C(120,255,170),function() ActionR:FireServer("buy",s.id) end)
+	local b,bt=button(card,"BUY",nil,0.80,0.60,0.17,0.34,C(46,205,110),C(120,255,170),function()
+		-- Crew D: BUILT/LOCKED rows are labels, not buttons that
+		-- fire a server refusal. Sequential gate mirrors paint.
+		if state and state.owned then
+			if state.owned[s.id] then return end
+			for _,st in ipairs(STATIONS) do
+				if st.id==s.id then break end
+				if not state.owned[st.id] then return end
+			end
+		end
+		ActionR:FireServer("buy",s.id) end)
 	bt.TextSize=14
 	shopCards[s.id]={btn=b,lbl=bt,card=card}
 end
@@ -446,13 +456,30 @@ for i,q in ipairs(QUESTS) do
 	local rowF=frame(questP,0.04,y,0.92,0.11,WHITE,16,C(255,248,235))
 	icon(rowF,"star",0.02,0.12,0.09,C(255,201,40))
 	local nm=label(rowF,q.name,0.13,0.08,0.52,0.84,16,INK,Enum.TextXAlignment.Left)
-	local b,bt=button(rowF,"CLAIM $"..q.reward,nil,0.70,0.18,0.26,0.64,C(46,205,110),C(120,255,170),function() ActionR:FireServer("quest",q.id) end)
+	local b,bt=button(rowF,"CLAIM $"..q.reward,nil,0.70,0.18,0.26,0.64,C(46,205,110),C(120,255,170),function()
+		if state and (state.questsDone[q.id] or (state[q.field] or 0)<q.goal) then return end
+		ActionR:FireServer("quest",q.id) end)
 	questRows[q.id]={name=nm,btn=b,lbl=bt}
 end
-button(questP,"PRESTIGE  +25% value","star",0.04,0.79,0.92,0.085,C(255,110,199),C(255,170,225),function() ActionR:FireServer("prestige") end)
+local prestigeArmedAt=0
+local prestigeBtn,prestigeBtnLbl=button(questP,"PRESTIGE  +25% value","star",0.04,0.79,0.92,0.085,C(255,110,199),C(255,170,225),function()
+	-- Crew D: prestige resets the factory - two-tap confirm like
+	-- Fishing/Logging/Car, never one accidental QUESTS click.
+	local sinceP=state and math.max(0,(state.earned or 0)-(state.prestigeBase or 0)) or 0
+	if sinceP<1000000 then toastL.Text="Prestige needs $1,000,000 earned since last prestige (you: $"..sinceP..")"
+		toastF.Visible=true; toastUntil=os.clock()+3.4; return end
+	if prestigeArmedAt>0 and os.clock()-prestigeArmedAt<4 then
+		prestigeArmedAt=0; prestigeBtnLbl.Text="PRESTIGE  +25% value"
+		ActionR:FireServer("prestige")
+	else
+		prestigeArmedAt=os.clock(); prestigeBtnLbl.Text="Tap again to CONFIRM factory reset!"
+		task.delay(4,function() if prestigeArmedAt~=0 and os.clock()-prestigeArmedAt>=4 then
+			prestigeArmedAt=0; prestigeBtnLbl.Text="PRESTIGE  +25% value" end end)
+	end
+end)
 local prestigeLbl=label(questP,"Prestige: earn $1,000,000 since last prestige. Auto runs in-game only (no offline earnings).",0.04,0.89,0.92,0.08,13,C(90,90,120))
 -- settings toggles
-local settings={music=true,sound=true,trail=true}
+local settings={sound=true,trail=true} -- Crew D: MUSIC toggle removed (was fake: never read, no music)
 local function toggleRow(y,name,key)
 	local rowF=frame(setP,0.08,y,0.84,0.13,WHITE,16,C(255,248,235))
 	label(rowF,name,0.05,0.1,0.55,0.8,18,INK,Enum.TextXAlignment.Left)
@@ -466,7 +493,7 @@ local function toggleRow(y,name,key)
 		knob.Position=UDim2.new(settings[key] and 0.55 or 0.05,0,0.08,0)
 	end)
 end
-toggleRow(0.18,"MUSIC","music"); toggleRow(0.36,"SOUND","sound"); toggleRow(0.54,"OBJECTIVE TRAIL","trail")
+toggleRow(0.18,"SOUND","sound"); toggleRow(0.36,"OBJECTIVE TRAIL","trail")
 label(setP,"Hand-make soap: MIX → POUR → CUT → SELL. Buy stations in order to automate!",0.08,0.74,0.84,0.14,15,C(90,90,120))
 
 -- one-modal: main panels never stack over the WORKERS overlay
@@ -1738,25 +1765,4 @@ end)()
 			shape(b, 0.28, 0.16, 0.65, 0.52, C(255, 200, 230), 0.15)
 			shape(b, 0.10, 0.16, 0.70, 0.38, C(255, 240, 250), 0.3)
 			shape(b, 0.07, 0.11, 0.82, 0.32, C(230, 250, 255), 0.35)
-			shape(b, 0.04, 0.30, 0.86, 0.20, C(170, 116, 66), 0.15, 28, 0.45) -- spoon
-		end },
-		{ "BUILD", function(b) -- striped shop awning over soap bars
-			restyle(b, 14, C(90, 56, 10), 3.5, Enum.Font.GothamBlack, 1)
-			for k = 0, 3 do
-				shape(b, 0.09, 0.26, 0.62 + k * 0.09, 0.06, k % 2 == 0 and C(255, 92, 92) or C(255, 250, 238), 0.1, 0, 0.25)
-				shape(b, 0.09, 0.12, 0.62 + k * 0.09, 0.28, k % 2 == 0 and C(255, 92, 92) or C(255, 250, 238), 0.1)
-			end
-			shape(b, 0.24, 0.22, 0.68, 0.58, C(255, 170, 215), 0.12, -6, 0.35)
-			shape(b, 0.20, 0.18, 0.72, 0.42, C(160, 240, 190), 0.12, 7, 0.35)
-		end },
-		{ "POUR", function(b) -- mold tray with bars, bottom-right
-			restyle(b, 24, C(30, 70, 90), 4, Enum.Font.GothamBlack, 0)
-			shape(b, 0.34, 0.28, 0.62, 0.62, C(120, 200, 235), 0.14, 0, 0.25)
-			for k = 0, 2 do shape(b, 0.08, 0.18, 0.66 + k * 0.10, 0.67, C(255, 240, 250), 0.12, 0, 0.3) end
-			shape(b, 0.05, 0.26, 0.78, 0.30, C(255, 200, 230), 0.3, 0, 0.45) -- pour stream
-		end },
-		{ "CUT", function(b) -- soap bar + cutter blade, right
-			restyle(b, 24, C(70, 40, 90), 4, Enum.Font.GothamBlack, 0)
-			shape(b, 0.30, 0.30, 0.64, 0.52, C(255, 170, 215), 0.12, 0, 0.3)
-			shape(b, 0.26, 0.10, 0.66, 0.36, C(222, 230, 240), 0.14, -18, 0.3)
-			shape(b, 0.08, 0.10, 0.70, 0.60, C(25
+			shape(b, 0.04, 0.30, 0.8

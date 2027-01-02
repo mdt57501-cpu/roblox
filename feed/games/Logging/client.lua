@@ -752,7 +752,7 @@ local function togglePanel(p)
 	local pg = player:FindFirstChildOfClass("PlayerGui")
 	if pg then
 		for _, d in ipairs(pg:GetDescendants()) do
-			if d.Name == "WorkBWorkerPanel" or d.Name == "DeepHowToCard" then d.Visible = false end -- Crew D one-modal
+			if d.Name == "WorkBWorkerPanel" or d.Name == "DeepHowToCard" or d.Name == "WorkBDialogue" then d.Visible = false end -- Crew D one-modal (dialogue too)
 		end
 	end
 	p.Visible = not was
@@ -857,7 +857,9 @@ local order = 0
 for _, def in ipairs(UPGRADES) do
 	order = order + 1
 	local row = makeCard(shopScroll, order, def.id, def.name, def.desc)
-	row.button.MouseButton1Click:Connect(function() SND.play("ui", "buy"); actionRemote:FireServer("buy", def.id) end)
+	row.button.MouseButton1Click:Connect(function()
+		if row.button.Text == "MAX" then return end -- Crew D: label, not a server refusal + buy sound
+		SND.play("ui", "buy"); actionRemote:FireServer("buy", def.id) end)
 end
 order = order + 1
 local sep1 = makeLabel(shopScroll, "SepAreas", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0),
@@ -867,7 +869,9 @@ sep1.ZIndex = 11
 for _, def in ipairs(AREAS) do
 	order = order + 1
 	local row = makeCard(shopScroll, order, def.id, def.name, def.desc, Color3.fromRGB(255, 205, 150))
-	row.button.MouseButton1Click:Connect(function() SND.play("success", "unlock"); actionRemote:FireServer("unlock", def.id) end)
+	row.button.MouseButton1Click:Connect(function()
+		if row.button.Text == "Unlocked" then return end
+		SND.play("success", "unlock"); actionRemote:FireServer("unlock", def.id) end)
 end
 order = order + 1
 local sep2 = makeLabel(shopScroll, "SepCrew", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0),
@@ -877,7 +881,9 @@ sep2.ZIndex = 11
 order = order + 1
 local helperRow = makeCard(shopScroll, order, "helper", "Lumberjack Helper",
 	"Chops and sells logs while you chop", Color3.fromRGB(130, 240, 205))
-helperRow.button.MouseButton1Click:Connect(function() actionRemote:FireServer("hire") end)
+helperRow.button.MouseButton1Click:Connect(function()
+	if helperRow.button.Text == "MAX" then return end
+	actionRemote:FireServer("hire") end)
 order = order + 1
 local prestigeRow = makeCard(shopScroll, order, "prestige", "Prestige: Lumber Legend",
 	"Reset coins/upgrades/areas/level for +25% permanent log value forever. "
@@ -891,6 +897,14 @@ prestigeRow.button.Text = "PRESTIGE"
 prestigeRow.button.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
 local prestigeArmedAt = 0
 prestigeRow.button.MouseButton1Click:Connect(function()
+	local pEligible = lastState and (lastState.prestigeNeed or 0) > 0
+		and ((lastState.level or 1) >= PRESTIGE_LEVEL
+		or (lastState.prestigeProgress or 0) >= lastState.prestigeNeed)
+	if not pEligible then -- exact need locally, no server fire / fake confirm arm
+		if showToast then showToast("Prestige needs Lv " .. PRESTIGE_LEVEL .. " or " .. PRESTIGE_COINS
+			.. " earned since last prestige (you: Lv" .. ((lastState and lastState.level) or 1)
+			.. ", " .. ((lastState and lastState.prestigeProgress) or 0) .. " earned)") end
+		return end
 	if prestigeArmedAt > 0 and os.clock() - prestigeArmedAt < 4 then
 		prestigeArmedAt = 0
 		prestigeRow.button.Text = "Prestiging..."
@@ -3282,12 +3296,19 @@ end)
 			settingsPanel.Visible = false; rewardsPanel.Visible = false
 			local pg = player:FindFirstChildOfClass("PlayerGui") -- Crew D one-modal
 			if pg then for _, d in ipairs(pg:GetDescendants()) do
-				if d.Name == "DeepHowToCard" then d.Visible = false end
+				if d.Name == "DeepHowToCard" or d.Name == "WorkBDialogue" then d.Visible = false end
 			end end
 			wpanel.Visible = not wpanel.Visible
 			if wpanel.Visible then refreshWorkers() end
 		end },
 		{ "TALK", Color3.fromRGB(84, 140, 255), function()
+			-- Crew D one-modal: dialogue never stacks over a panel
+			shop.Visible = false; questsPanel.Visible = false; jobsPanel.Visible = false
+			settingsPanel.Visible = false; rewardsPanel.Visible = false; wpanel.Visible = false
+			local pg = player:FindFirstChildOfClass("PlayerGui")
+			if pg then for _, d in ipairs(pg:GetDescendants()) do
+				if d.Name == "DeepHowToCard" then d.Visible = false end
+			end end
 			dlgIdx = 1; dlgDone = false; dlgShow()
 		end },
 		{ "MAP", Color3.fromRGB(255, 170, 32), function()
