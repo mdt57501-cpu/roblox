@@ -1905,7 +1905,7 @@ marker.Parent = Workspace
 local markerRing = Instance.new("Part")
 markerRing.Name = "ObjectiveRing"
 markerRing.Shape = Enum.PartType.Cylinder
-markerRing.Size = Vector3.new(0.3, 5.4, 5.4)
+markerRing.Size = Vector3.new(0.12, 5.4, 5.4) -- sweepA thin outline disc, not a pad
 markerRing.Color = GOLD
 markerRing.Material = Enum.Material.Neon
 markerRing.Anchored = true
@@ -2418,12 +2418,12 @@ RunService.Stepped:Connect(function(stepTime, stepDt)
 		local dist = root and (root.Position - pos).Magnitude or 999
 		local show = dist > 7
 		marker.Transparency = show and 0.12 or 1
-		markerRing.Transparency = show and 0.45 or 1
+		markerRing.Transparency = show and 0.82 or 1 -- sweepA: faint ground cue only; floating marker carries the objective (solid neon disc read as stand-here pad)
 		if show then
 			marker.CFrame = CFrame.new(pos + Vector3.new(0, 4.6 + math.sin(t * 2.6) * 0.55, 0))
 				* CFrame.Angles(math.pi, t * 1.8, 0)
 			local rs = 5.4 + math.sin(t * 3.2) * 0.7
-			markerRing.Size = Vector3.new(0.3, rs, rs)
+			markerRing.Size = Vector3.new(0.12, rs, rs)
 			markerRing.CFrame = CFrame.new(pos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 		end
 	else
