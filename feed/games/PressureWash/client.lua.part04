@@ -1,4 +1,57 @@
-76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
+romOffset(602, 82),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
+
+	local list = mk("ScrollingFrame", { Name = "WorkerE_List", Size = UDim2.fromOffset(624, 348),
+		Position = UDim2.fromOffset(18, 136), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 8, ScrollBarImageColor3 = ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 62 }, panel)
+	mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	txt(panel, CFG.panelFoot, UDim2.fromOffset(624, 20), UDim2.fromOffset(18, 472), 12,
+		Color3.fromRGB(110, 105, 140), Enum.TextXAlignment.Center, 63)
+
+	-- NPC / worker stat card
+	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
+		CREAM, WHITE, 22, 70)
+	card.Name = "WorkerE_Card"; card.Visible = false
+	state._weCard = card -- UI11: topbar clamp in updateScale, like the manage panel
+	if state._designH and state._topY then
+		card.Position = UDim2.new(0.5, -174, 0,
+			math.max(state._designH / 2 - 226, state._topY))
+	end
+	card.Active = true -- UI10: same backdrop click-through as the panel
+	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
+	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
+	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
+	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
+	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
+		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, card)
+	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 252), 19, -- CREW-B: 4 worker bars end 248, was 244
+		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
+	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 286),
+		BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = 71 }, card)
+	corner(matchBack, 8); stroke(matchBack, INK, 2)
+	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
+	corner(matchFill, 8)
+	local cardNote = txt(card, "", UDim2.fromOffset(312, 64), UDim2.fromOffset(18, 310), 12, -- UI10: 237-char note clipped in 44px
+		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
+	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
+		Color3.fromRGB(120, 255, 170), 17, 73)
+	local assignBtn = btn(card, "ASSIGN", UDim2.fromOffset(104, 54), UDim2.fromOffset(130, 382),
+		Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 17, 73)
+	local leaveBtn = btn(card, "LEAVE", UDim2.fromOffset(104, 54), UDim2.fromOffset(242, 382),
+		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
+
+	-- dialogue box
+	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
+	-- still clears hotbar, 680 fits 700 portrait
+	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
+		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	dlg.Active = true -- UI10: backdrop click-through
+	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
+	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
+	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
+	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
 	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
@@ -368,7 +421,9 @@
 		end
 		trackedName = row.name
 		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
-		showToast("Tracking: " .. row.name .. " (objective card, top right)")
+		-- UI15: from the list row the panel stays open, so a plain
+		-- toast deferred unseen behind it (card path closes first).
+		showToast("Tracking: " .. row.name .. " (objective card, top right)", true)
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -550,8 +605,9 @@
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
 	railBtns["MAP"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
-		mapCard.Visible = not mapCard.Visible
-		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
+		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
+		mapCard.Visible = mapUserOn and not state._tutCoverMap
+		railBtns["MAP"].BackgroundColor3 = mapUserOn
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
@@ -586,8 +642,9 @@
 				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
 			end
 		end
-		dlgShown = 0
-		dlgText.Text = ""
+		-- UI15: typewriter ignored reduced-motion; show it whole.
+		dlgShown = settings.reducedMotion and #dlgFull or 0
+		dlgText.Text = settings.reducedMotion and dlgFull or ""
 		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
 	end
 	local function openDlg()
@@ -612,7 +669,8 @@
 		while true do
 			task.wait(0.03)
 			if dlg.Visible and dlgShown < #dlgFull then
-				dlgShown = math.min(#dlgFull, dlgShown + 2)
+				dlgShown = settings.reducedMotion and #dlgFull
+					or math.min(#dlgFull, dlgShown + 2)
 				-- utf8-safe cut: extend past continuation bytes, never split a char
 				local cut = dlgShown
 				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
@@ -805,6 +863,7 @@
 		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
 		objSub.Visible = not compact
 		objBarBack.Visible = not compact
+		mapCard.Visible = mapUserOn and not state._tutCoverMap -- UI15
 		local tgt = targetPos()
 		scanLandmarks()
 		-- distance readout (chevron trail itself is settings.TRAIL);
@@ -854,6 +913,12 @@
 			if tgt then
 				mapTarget.Visible = true
 				local pos, pinned = plot(tgt)
+				-- UI15: colourblind toggle did nothing at all. It now
+				-- names the pinned-star state in words here and turns
+				-- the chevron trail cyan (gold/green reads alike).
+				local rangeText = (pinned and settings.colorblind)
+					and "★ FAR" or "±110m"
+				if mapRange.Text ~= rangeText then mapRange.Text = rangeText end
 				mapTarget.Position = pos
 				local sz = pinned and 10 or 16
 				mapTarget.Size = UDim2.fromOffset(sz, sz)
@@ -866,11 +931,14 @@
 				mapRippleStroke.Transparency = 0.25 + phase * 0.65
 			else
 				mapTarget.Visible = false
+				if mapRange.Text ~= "±110m" then mapRange.Text = "±110m" end
 			end
 			for i, d in ipairs(mapMarks) do
 				local lm = landmarks[i]
 				if lm then
 					d.Visible = true
+					mapMarkLabels[i].Text = lm.name == "Shopkeeper" and "W"
+						or lm.name == "Homeowner" and "H" or "$" -- UI15
 					local pos, pinned = plot(lm.pos)
 					d.Position = pos
 					local sz = pinned and 7 or 11
@@ -895,7 +963,13 @@
 		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
 		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
 		-- the live toast/tutorial), never under the co-op invite
-		chip.Position = UDim2.new(0.5, state._portrait and -272 or -150, -- UI10: -266 kissed the job card by 4
+		-- UI15: tall-toast landscape chip rides the left column
+		-- (stackLayout sets _chipLeft); x from the live design width.
+		local camNow = workspace.CurrentCamera
+		local dwNow = camNow and camNow.ViewportSize.X / uiScale.Scale or 1280
+		local chipX = state._portrait and -272
+			or (state._chipLeft and (84 - dwNow / 2) or -150)
+		chip.Position = UDim2.new(0.5, chipX, -- UI10: -266 kissed the job card by 4
 			1, state._chipTopOffset or -238)
 		chip.Visible = nearNpc ~= nil and not hidden.Visible
 			and not state._mainPanelOpen

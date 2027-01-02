@@ -1,4 +1,70 @@
-.detail = incoming.detail changed = true
+r) -- refresh wand visuals / backpack tank
+	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
+	sendState(player)
+end)
+
+R.SetNozzle.OnServerEvent:Connect(function(player, id)
+	local d = playerData[player]
+	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
+	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
+	d.lastNozzleAt = os.clock()
+	if type(id) ~= "string" or not NOZZLES[id] then
+		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
+		return
+	end
+	if d.nozzle == id and not d.foamOn then sendState(player); return end -- no-op: no rebuild, but refresh state
+	if id ~= "fan" and not d.owned[id] then
+		toast(player, "You don't own the " .. id .. " nozzle yet - check the shop.")
+		return
+	end
+	d.nozzle = id
+	d.foamOn = false
+	giveTool(player); saveData(player, false) -- DEEP7 persist choice
+	sendState(player)
+end)
+
+R.ToggleFoam.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if not d then return end
+	if CONFIG.loadGate(player, d) then return end
+	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
+	d.lastFoamAt = os.clock()
+	if not d.owned.foam then
+		toast(player, "Foam cannon is " .. ONE_TIME_PRICE.foam .. " coins at the shop.")
+		return
+	end
+	d.foamOn = not d.foamOn
+	toast(player, d.foamOn and "Foam mode ON - coat dirt, then rinse for 2x damage." or "Foam mode off - rinsing.")
+	saveData(player, false); sendState(player) -- DEEP7 persist
+end)
+
+-- Round 3: persisted settings (sound volume/mute + particles/shake).
+-- Validated + clamped; only saves when something actually changed so
+-- slider drags cannot spam DataStore writes.
+R.SetSettings.OnServerEvent:Connect(function(player, incoming)
+	local d = playerData[player]
+	if not d or type(incoming) ~= "table" then return end
+	if CONFIG.loadGate(player, d) then return end
+	-- WAVE2 adversarial: settings spam (slider drag / scripted flood)
+	-- applies at most 4x/sec; values still validated/clamped below.
+	if os.clock() - (d.lastSettingsAt or -99) < 0.25 then return end
+	d.lastSettingsAt = os.clock()
+	local changed = false
+	local v = tonumber(incoming.volume)
+	if v and v == v then
+		v = math.clamp(v, 0, 1)
+		if math.abs(v - d.settings.volume) > 0.001 then d.settings.volume = v changed = true end
+	end
+	for _, k in ipairs({ "muted", "particles", "shake", "hints", "reducedMotion", "colorblind" }) do
+		if type(incoming[k]) == "boolean" and d.settings[k] ~= incoming[k] then
+			d.settings[k] = incoming[k] changed = true
+		end
+	end
+	-- WAVE4 detail LOD mode: only the two known values ever stick
+	if (incoming.detail == "high" or incoming.detail == "balanced")
+		and d.settings.detail ~= incoming.detail then
+		d.settings.detail = incoming.detail changed = true
 	end
 	-- round 8 a11y: clamped text scale + whitelisted prompt key
 	local ts = tonumber(incoming.textScale)
@@ -30,6 +96,12 @@ end
 R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	local d = playerData[player]
 	if not d then return end
+	-- Load race: defaults are in playerData while the DataStore
+	-- load yields. Spraying then toasted "Take a job first" and
+	-- sendState'd the fresh-player defaults over the real state
+	-- about to land. Silent (held trigger; the load toast paths
+	-- already explain), stream FX is client-local anyway.
+	if not d._loadSettled then return end
 	if typeof(hitPos) ~= "Vector3" or type(spraying) ~= "boolean" then return end
 	if not spraying then return end
 	if hitPos.X ~= hitPos.X or hitPos.Y ~= hitPos.Y or hitPos.Z ~= hitPos.Z then return end -- NaN guard
@@ -54,7 +126,14 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	-- is told to move closer and still cannot spray.
 	if d.job and d.tank <= 0 then
 		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
-		sendState(player)
+		-- Held trigger on empty used to full-sendState every tick
+		-- (10x/sec, dirt rescan included) to re-send tank=0. The
+		-- HUD already shows 0 from the first one; 1x/sec is plenty
+		-- (refill loop sendStates the moment water actually moves).
+		if now - (d._tankEmptyStateAt or -99) >= 1 then
+			d._tankEmptyStateAt = now
+			sendState(player)
+		end
 		return
 	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
@@ -101,7 +180,22 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	if d.job then
 		d.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))
 	end
-	R.SprayFX:FireAllClients(player, hitPos, foamMode and "foam" or d.nozzle)
+	-- PW round 12 perf: SprayFX went to ALL clients every tick
+	-- (10x/sec per sprayer), including the sender (client ignores
+	-- self) and players on private sites 1,000+ studs away who
+	-- cannot see the stream through fog. Relay only to nearby
+	-- others: 320 studs covers the whole hub (230x200) and any
+	-- co-op partner anywhere on the same site (180x206 diag ~273).
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local oroot = other.Character
+				and other.Character:FindFirstChild("HumanoidRootPart")
+			if oroot and (oroot.Position - hitPos).Magnitude <= 320 then
+				R.SprayFX:FireClient(other, player, hitPos,
+					foamMode and "foam" or d.nozzle)
+			end
+		end
+	end
 
 	-- Dirt only cleans on the player's own site instance (co-op:
 	-- any member of that site; solo: the owner, as before).
@@ -206,8 +300,11 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		if not d.job then
 			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
 		end
+		-- No sendState here: hub practice spray changes nothing
+		-- (tank free, no job), so the old every-2nd-tick full
+		-- payload re-sent identical state 5x/sec for as long as
+		-- the trigger was held. The 5s broadcast still heals.
 		d.sprayCount = (d.sprayCount or 0) + 1
-		if d.sprayCount % 2 == 0 then sendState(player) end
 	end
 end)
 
@@ -1734,7 +1831,11 @@ do
 				task.spawn(finishJob, player, true) -- crew can land the 100% finish
 				return
 			end
-			if now - entry.lastStateAt >= 1 then
+			-- Per-owner 1s throttle, not per worker: three crew
+			-- killing in the same second used to sendState the
+			-- owner (and partner) three identical full payloads.
+			if now - (d._crewStateAt or -99) >= 1 then
+				d._crewStateAt = now
 				entry.lastStateAt = now
 				for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
 			end
@@ -1742,119 +1843,4 @@ do
 	end
 
 	function CW.aimPoint(entry, now)
-		local cell = entry.target
-		local sweep = math.sin(now * 1.7 + entry.phase)
-		local lift = math.cos(now * 1.7 + entry.phase)
-		if cell.facing == "up" then
-			return cell.pos + Vector3.new(sweep * 1.15, 0, lift * 1.15)
-		end
-		local n = CW.NORMALS[cell.facing] or Vector3.new(0, 0, 1)
-		local side = Vector3.new(-n.Z, 0, n.X)
-		return cell.pos + side * (sweep * 1.15) + Vector3.new(0, lift * 0.75, 0)
-	end
-
-	function CW.updateEntry(player, d, entry, step, now)
-		local job = d.job
-		-- Crew landed the 100% finish earlier in this same
-		-- heartbeat loop: d.job is nil (or finished) for the
-		-- remaining entries, and the retarget else-branch below
-		-- indexed job.entryPos -- erroring the heartbeat and
-		-- skipping every other player's crew that tick.
-		if not job or job.finished or job.tornDown then return end
-		-- retarget: no target, cluster cleaned, timer, role change
-		if not entry.target or entry.target.hp <= 0 or now >= entry.retargetAt then
-			local old = entry.target
-			local cell = CW.pickTarget(player, d, entry)
-			entry.target = cell
-			entry.retargetAt = now + 5
-			if cell then
-				-- keep the stand point while work stays local:
-				-- planted sweeping reads as work, shuffling doesn't
-				local keepStand = entry.stand and old
-					and (cell.pos - old.pos).Magnitude < 7
-					and cell.facing == old.facing
-					and CW.losClear(entry.stand, cell.pos)
-				if not keepStand then
-					entry.stand = CW.standFor(job, cell)
-					if not entry.stand then
-						-- unreachable dirt (no ground/LOS stand): block
-						-- this cell briefly and pick other work instead
-						-- of standing in a wall spraying through it
-						entry.blocked = entry.blocked or {}
-						entry.blocked[cell] = now + 20
-						entry.target = nil
-						-- Backoff, not next heartbeat: each retry is a
-						-- full dirt scan + stand raycasts, and a site
-						-- whose remaining dirt is all unreachable
-						-- (roof-only tail) otherwise re-scans at
-						-- 20Hz per worker blocking one cell a tick.
-						entry.retargetAt = now + 0.4
-						entry.stand = entry.pos
-						entry.waypoint = nil
-						entry.parts.stream.Transparency = 1
-						entry.parts.splash.Transparency = 1
-						return
-					end
-					-- long relocations route via the arrival pad
-					-- instead of straight-lining through the house
-					local dist = entry.stand
-						and (entry.stand - entry.pos).Magnitude or 0
-					entry.waypoint = dist > 38
-						and Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z) or nil
-				end
-				if not entry.announced then
-					entry.announced = true
-					toast(player, string.format("%s (%s) is on the %s zone -- %s.",
-						CW.shortName(entry.def), entry.role, cell.zone,
-						CONFIG.WORKER_ROLE_DESC[entry.role] or "spraying dirt"))
-				end
-			else
-				entry.stand = Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z + 4)
-				entry.waypoint = nil
-			end
-		end
-
-		local goal = entry.waypoint or entry.stand or entry.pos
-		local toGoal = Vector3.new(goal.X - entry.pos.X, 0, goal.Z - entry.pos.Z)
-		local dist = toGoal.Magnitude
-		local moving = dist > 0.9
-		if moving then
-			local speed = math.min(9, entry.def.speed / 9)
-			local move = math.min(dist, speed * step)
-			entry.pos = entry.pos + toGoal.Unit * move
-			entry.pos = Vector3.new(entry.pos.X,
-				entry.pos.Y + (goal.Y - entry.pos.Y) * math.min(1, step * 4),
-				entry.pos.Z)
-			entry.facePos = entry.pos + toGoal.Unit * 6
-			entry.walkPhase += step * speed * 1.35
-			if entry.waypoint and dist < 2.5 then entry.waypoint = nil end
-		elseif entry.target then
-			entry.facePos = entry.target.pos
-		end
-
-		local spraying = not moving and entry.target ~= nil
-			and entry.target.hp > 0
-		local aim = spraying and CW.aimPoint(entry, now) or nil
-		if spraying then
-			entry.sprayT += step
-			if entry.sprayT >= 0.2 then
-				entry.sprayT = 0
-				CW.sprayTick(player, d, entry, aim, now)
-				if not playerData[player] or playerData[player].job ~= job then
-					return -- crew landed the finish; entry is being torn down
-				end
-			end
-		else
-			entry.sprayT = 0
-		end
-
-		-- pose + props (skipped when the owner is far across a BIG
-		-- site: cleaning continues, nobody can see the pose)
-		local root = player.Character
-			and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and (root.Position - entry.pos).Magnitude > 185 then return end
-		local rootCF = CFrame.lookAt(entry.pos,
-			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
-		if spraying then
-			posePerson(entry.person, rootCF, now, {
-				armRaiseR = -1.25 + math.sin(now * 1.7 + ent
+		local cell = entr

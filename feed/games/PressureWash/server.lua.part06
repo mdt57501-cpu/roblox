@@ -1,4 +1,55 @@
-ata, so a fast/scripted client could buy,
+ handled
+-- delivery (batched); false = caller uses the legacy immediate path.
+function CONFIG.coopRecordStroke(job, hitPos, nozzleId, radius, pressureMult)
+	if not CONFIG.coopEnabled() or not job then return false end
+	job.coopSeq = (job.coopSeq or 0) + 1
+	local function q(v) return math.floor(v * 20 + 0.5) / 20 end -- 0.05-stud grid
+	local entry = { job.coopSeq, q(hitPos.X), q(hitPos.Y), q(hitPos.Z),
+		nozzleId, radius, pressureMult }
+	table.insert(job.coopLog, entry)
+	table.insert(job.coopPending, entry)
+	if #job.coopLog > CONFIG.Coop.StrokeLogMax then
+		-- bounded log: fold everything so far into the node snapshot.
+		-- Pending (undelivered) strokes stay pending for live members;
+		-- a later joiner gets snapshot(seq) + log-after-seq, no double-apply.
+		CONFIG.coopCheckpoint(job)
+		job.coopCompactions = (job.coopCompactions or 0) + 1
+	end
+	if #job.coopPending >= CONFIG.Coop.StrokeBatchMax then
+		CONFIG.coopFlush(job)
+	end
+	return true
+end
+task.spawn(function()
+	local tick = 0
+	while true do
+		task.wait(CONFIG.Coop.StrokeBatchInterval)
+		tick += 1
+		if tick % 8 == 0 then CONFIG.applySeasonal() CONFIG.pollEnv(0.96) end -- poll: attribute signal is a fast path, not the only path
+		if CONFIG.coopEnabled() then
+			for _, job in ipairs(activeInstances) do CONFIG.coopFlush(job) end
+			if tick % 8 == 0 then CONFIG.coopSweep() end -- ~1s expiry sweep
+			if tick % 40 == 0 and sendState then -- ~5s roster/countdown refresh
+				for pl, pd in pairs(playerData) do
+					if pd.coopInvite or (pd.job and pd.job.owner == pl) then sendState(pl) end
+				end
+			end
+		end
+	end
+end)
+
+local function toastThrottled(player, key, msg, seconds)
+	local d = playerData[player]
+	if not d then return end
+	local now = os.clock()
+	if now - (d.lastToast[key] or 0) >= (seconds or 3) then
+		d.lastToast[key] = now
+		toast(player, msg)
+	end
+end
+
+-- Load-race gate: loadData yields on the DataStore with default
+-- data already in playerData, so a fast/scripted client could buy,
 -- take a job, or hire against the 250-coin defaults and then watch
 -- the finishing load overwrite coins/tiers/workers/savedJob (buy
 -- toast said success, state reverted). Mutating remotes wait for
@@ -327,6 +378,19 @@ local function refreshSavedJob(player)
 	if not d or not d.job then return end
 	local job = d.job
 	if job.owner ~= player then return end
+	-- PW round 12 perf: every saveData call (nozzle switch, foam,
+	-- settings, crew minute, autosave...) rescanned all dirt to
+	-- rebuild the cleaned list. Cells only die, so an unchanged
+	-- dirtLeft means the snapshot list is identical; only the
+	-- cheap scalar fields can have moved -- refresh those.
+	if d.savedJob and d.savedJob.jobId == job.id
+		and job._snapLeft == job.dirtLeft
+		and job._snapFor == d.savedJob then
+		d.savedJob.bonusActive = job.bonusAnnounced
+		d.savedJob.bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+		d.savedJob.crewNetPaid = job.crewNetPaid or 0
+		return
+	end
 	local cleaned = {}
 	for i, patch in ipairs(job.dirt) do
 		if patch.hp <= 0 then table.insert(cleaned, i) end
@@ -345,6 +409,7 @@ local function refreshSavedJob(player)
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
 		crewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)
 	}
+	job._snapLeft, job._snapFor = job.dirtLeft, d.savedJob
 end
 
 local function loadData(player)
@@ -1273,6 +1338,8 @@ local function leaveJob(player)
 end
 leaveJobFn = leaveJob
 R.LeaveJob.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if d and CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to leave
 	leaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it
 end)
 
@@ -1858,6 +1925,7 @@ end)
 R.FinishJob.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to finish
 	-- WAVE2 adversarial: finish/leave spam can't double-pay or
 	-- double-teardown (job nils on first success; this also stops
 	-- toast flooding from a held/spammed FINISH button).
@@ -1944,70 +2012,4 @@ R.BuyUpgrade.OnServerEvent:Connect(function(player, id)
 	toast(player, string.format("Bought %s for %d coins!%s", label, price,
 		d.jobsDone == 0 and " Now tap TAKE A JOB and pick a QUICK job -- we send you to your own site." or ""))
 	CONFIG.achCheck(player, d) -- gear-collector / crew-patron earns
-	giveTool(player) -- refresh wand visuals / backpack tank
-	saveData(player, false) -- DEEP7: purchase persists now (Paint/Pizza parity; was autosave-only)
-	sendState(player)
-end)
-
-R.SetNozzle.OnServerEvent:Connect(function(player, id)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if os.clock() - (d.lastNozzleAt or -99) < 0.3 then return end -- DEEP7 giveTool rebuild spam
-	d.lastNozzleAt = os.clock()
-	if type(id) ~= "string" or not NOZZLES[id] then
-		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
-		return
-	end
-	if d.nozzle == id and not d.foamOn then sendState(player); return end -- no-op: no rebuild, but refresh state
-	if id ~= "fan" and not d.owned[id] then
-		toast(player, "You don't own the " .. id .. " nozzle yet - check the shop.")
-		return
-	end
-	d.nozzle = id
-	d.foamOn = false
-	giveTool(player); saveData(player, false) -- DEEP7 persist choice
-	sendState(player)
-end)
-
-R.ToggleFoam.OnServerEvent:Connect(function(player)
-	local d = playerData[player]
-	if not d then return end
-	if CONFIG.loadGate(player, d) then return end
-	if os.clock() - (d.lastFoamAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
-	d.lastFoamAt = os.clock()
-	if not d.owned.foam then
-		toast(player, "Foam cannon is " .. ONE_TIME_PRICE.foam .. " coins at the shop.")
-		return
-	end
-	d.foamOn = not d.foamOn
-	toast(player, d.foamOn and "Foam mode ON - coat dirt, then rinse for 2x damage." or "Foam mode off - rinsing.")
-	saveData(player, false); sendState(player) -- DEEP7 persist
-end)
-
--- Round 3: persisted settings (sound volume/mute + particles/shake).
--- Validated + clamped; only saves when something actually changed so
--- slider drags cannot spam DataStore writes.
-R.SetSettings.OnServerEvent:Connect(function(player, incoming)
-	local d = playerData[player]
-	if not d or type(incoming) ~= "table" then return end
-	if CONFIG.loadGate(player, d) then return end
-	-- WAVE2 adversarial: settings spam (slider drag / scripted flood)
-	-- applies at most 4x/sec; values still validated/clamped below.
-	if os.clock() - (d.lastSettingsAt or -99) < 0.25 then return end
-	d.lastSettingsAt = os.clock()
-	local changed = false
-	local v = tonumber(incoming.volume)
-	if v and v == v then
-		v = math.clamp(v, 0, 1)
-		if math.abs(v - d.settings.volume) > 0.001 then d.settings.volume = v changed = true end
-	end
-	for _, k in ipairs({ "muted", "particles", "shake", "hints", "reducedMotion", "colorblind" }) do
-		if type(incoming[k]) == "boolean" and d.settings[k] ~= incoming[k] then
-			d.settings[k] = incoming[k] changed = true
-		end
-	end
-	-- WAVE4 detail LOD mode: only the two known values ever stick
-	if (incoming.detail == "high" or incoming.detail == "balanced")
-		and d.settings.detail ~= incoming.detail then
-		d.settings
+	giveTool(playe

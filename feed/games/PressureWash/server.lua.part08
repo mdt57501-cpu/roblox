@@ -1,4 +1,119 @@
-ry.phase) * 0.28,
+y.target
+		local sweep = math.sin(now * 1.7 + entry.phase)
+		local lift = math.cos(now * 1.7 + entry.phase)
+		if cell.facing == "up" then
+			return cell.pos + Vector3.new(sweep * 1.15, 0, lift * 1.15)
+		end
+		local n = CW.NORMALS[cell.facing] or Vector3.new(0, 0, 1)
+		local side = Vector3.new(-n.Z, 0, n.X)
+		return cell.pos + side * (sweep * 1.15) + Vector3.new(0, lift * 0.75, 0)
+	end
+
+	function CW.updateEntry(player, d, entry, step, now)
+		local job = d.job
+		-- Crew landed the 100% finish earlier in this same
+		-- heartbeat loop: d.job is nil (or finished) for the
+		-- remaining entries, and the retarget else-branch below
+		-- indexed job.entryPos -- erroring the heartbeat and
+		-- skipping every other player's crew that tick.
+		if not job or job.finished or job.tornDown then return end
+		-- retarget: no target, cluster cleaned, timer, role change
+		if not entry.target or entry.target.hp <= 0 or now >= entry.retargetAt then
+			local old = entry.target
+			local cell = CW.pickTarget(player, d, entry)
+			entry.target = cell
+			entry.retargetAt = now + 5
+			if cell then
+				-- keep the stand point while work stays local:
+				-- planted sweeping reads as work, shuffling doesn't
+				local keepStand = entry.stand and old
+					and (cell.pos - old.pos).Magnitude < 7
+					and cell.facing == old.facing
+					and CW.losClear(entry.stand, cell.pos)
+				if not keepStand then
+					entry.stand = CW.standFor(job, cell)
+					if not entry.stand then
+						-- unreachable dirt (no ground/LOS stand): block
+						-- this cell briefly and pick other work instead
+						-- of standing in a wall spraying through it
+						entry.blocked = entry.blocked or {}
+						entry.blocked[cell] = now + 20
+						entry.target = nil
+						-- Backoff, not next heartbeat: each retry is a
+						-- full dirt scan + stand raycasts, and a site
+						-- whose remaining dirt is all unreachable
+						-- (roof-only tail) otherwise re-scans at
+						-- 20Hz per worker blocking one cell a tick.
+						entry.retargetAt = now + 0.4
+						entry.stand = entry.pos
+						entry.waypoint = nil
+						entry.parts.stream.Transparency = 1
+						entry.parts.splash.Transparency = 1
+						return
+					end
+					-- long relocations route via the arrival pad
+					-- instead of straight-lining through the house
+					local dist = entry.stand
+						and (entry.stand - entry.pos).Magnitude or 0
+					entry.waypoint = dist > 38
+						and Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z) or nil
+				end
+				if not entry.announced then
+					entry.announced = true
+					toast(player, string.format("%s (%s) is on the %s zone -- %s.",
+						CW.shortName(entry.def), entry.role, cell.zone,
+						CONFIG.WORKER_ROLE_DESC[entry.role] or "spraying dirt"))
+				end
+			else
+				entry.stand = Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z + 4)
+				entry.waypoint = nil
+			end
+		end
+
+		local goal = entry.waypoint or entry.stand or entry.pos
+		local toGoal = Vector3.new(goal.X - entry.pos.X, 0, goal.Z - entry.pos.Z)
+		local dist = toGoal.Magnitude
+		local moving = dist > 0.9
+		if moving then
+			local speed = math.min(9, entry.def.speed / 9)
+			local move = math.min(dist, speed * step)
+			entry.pos = entry.pos + toGoal.Unit * move
+			entry.pos = Vector3.new(entry.pos.X,
+				entry.pos.Y + (goal.Y - entry.pos.Y) * math.min(1, step * 4),
+				entry.pos.Z)
+			entry.facePos = entry.pos + toGoal.Unit * 6
+			entry.walkPhase += step * speed * 1.35
+			if entry.waypoint and dist < 2.5 then entry.waypoint = nil end
+		elseif entry.target then
+			entry.facePos = entry.target.pos
+		end
+
+		local spraying = not moving and entry.target ~= nil
+			and entry.target.hp > 0
+		local aim = spraying and CW.aimPoint(entry, now) or nil
+		if spraying then
+			entry.sprayT += step
+			if entry.sprayT >= 0.2 then
+				entry.sprayT = 0
+				CW.sprayTick(player, d, entry, aim, now)
+				if not playerData[player] or playerData[player].job ~= job then
+					return -- crew landed the finish; entry is being torn down
+				end
+			end
+		else
+			entry.sprayT = 0
+		end
+
+		-- pose + props (skipped when the owner is far across a BIG
+		-- site: cleaning continues, nobody can see the pose)
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and (root.Position - entry.pos).Magnitude > 185 then return end
+		local rootCF = CFrame.lookAt(entry.pos,
+			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
+		if spraying then
+			posePerson(entry.person, rootCF, now, {
+				armRaiseR = -1.25 + math.sin(now * 1.7 + entry.phase) * 0.28,
 				armRaiseL = -0.8, lean = 0.09,
 			})
 		elseif moving then
@@ -1443,6 +1558,4 @@ for _, template in ipairs(jobOrder) do
 		instance.partCountSite, template.dirtTotal, slot))
 	teardownInstance(instance)
 end
-print(string.format("[PressureWashV6] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
-	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
-	#npcs, hubNpcCount, #activeInstances))
+print(string.format("[PressureWashV6] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline

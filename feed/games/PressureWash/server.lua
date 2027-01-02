@@ -1599,8 +1599,15 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 					-- leave prompts on their own site). Distance <=16
 					-- already pins the prompt to this site (slots are
 				-- 1000 studs apart).
+					-- Tie membership to THIS prompt's site, not just
+					-- any site: a player who is a member of their OWN
+					-- job elsewhere (fly/teleport exploit onto this
+					-- site) passed the old check and could toggle
+					-- this site's gates/spigots/movables.
 					local shared = pd and pd.job and pd.job.members
 						and pd.job.members[player]
+						and pd.job.folder ~= nil
+						and anchor:IsDescendantOf(pd.job.folder)
 					if not shared then
 						if toast then toast(player, "This is someone else's private job site.") end
 						return
@@ -8906,20 +8913,55 @@ end
 local function jobZones(job, fromPos)
 	local nearest = nil
 	if fromPos and job.dirt then
-		nearest = {}
-		for _, cell in ipairs(job.dirt) do
-			if cell.hp > 0 then
-				-- 3D distance: XZ-only aimed the trail at roof dirt
-				-- directly overhead instead of reachable ground dirt
-				-- a few studs away (scaffold/roof players still win:
-				-- their Y is already up there).
-				local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
-				local d2 = dx * dx + dy * dy + dz * dz
-				local cur = nearest[cell.zone]
-				if not cur or d2 < cur.d2 then
-					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+		-- PW round 12 perf: this ran a full dirt scan (up to ~4.6k
+		-- cells on a BIG site) inside EVERY sendState -- and spray
+		-- sendStates fire up to 10x/sec while killing, per member.
+		-- Cache the per-zone nearest CELL: dirt only ever dies, so
+		-- while the cached cell is alive it stays the nearest alive
+		-- cell for that origin (killing other cells cannot make a
+		-- farther cell nearer). Rescan only when a cached cell died
+		-- (or a zone gained its first cache entry) or the player
+		-- moved >6 studs from the cache origin (trail re-aims).
+		-- pos is therefore always a real remaining dirt cell, at
+		-- most a few studs off strict-nearest mid-sweep.
+		local cache = job._zonesNearest
+		local cacheOk = cache ~= nil
+			and (fromPos - cache.origin).Magnitude <= 6
+		if cacheOk then
+			for zone in pairs(job.zoneTotal) do
+				local cell = cache.cells[zone]
+				if (job.zoneLeft[zone] or 0) > 0 and (not cell or cell.hp <= 0) then
+					cacheOk = false
+					break
 				end
 			end
+		end
+		if cacheOk then
+			nearest = {}
+			for zone, cell in pairs(cache.cells) do
+				if cell.hp > 0 then
+					nearest[zone] = { x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+				end
+			end
+		else
+			nearest = {}
+			local cells = {}
+			for _, cell in ipairs(job.dirt) do
+				if cell.hp > 0 then
+					-- 3D distance: XZ-only aimed the trail at roof dirt
+					-- directly overhead instead of reachable ground dirt
+					-- a few studs away (scaffold/roof players still win:
+					-- their Y is already up there).
+					local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
+					local d2 = dx * dx + dy * dy + dz * dz
+					local cur = nearest[cell.zone]
+					if not cur or d2 < cur.d2 then
+						nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+						cells[cell.zone] = cell
+					end
+				end
+			end
+			job._zonesNearest = { origin = fromPos, cells = cells }
 		end
 	end
 	local zones = {}
@@ -9436,6 +9478,10 @@ function CONFIG.sanitizeWorkers(raw)
 	return out
 end
 function CONFIG.workerDefsPayload()
+	-- Constant table, rebuilt inside every sendState (up to
+	-- 10x/sec while spraying). Cache it: FireClient serializes a
+	-- copy, so sharing the server-side table is safe.
+	if CONFIG._workerDefsCache then return CONFIG._workerDefsCache end
 	local out = {}
 	for _, def in ipairs(CONFIG.WORKERS) do
 		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
@@ -9443,6 +9489,7 @@ function CONFIG.workerDefsPayload()
 			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
 			netBest = CONFIG.workerNet(def, def.best) }
 	end
+	CONFIG._workerDefsCache = out
 	return out
 end
 
@@ -10137,6 +10184,19 @@ local function refreshSavedJob(player)
 	if not d or not d.job then return end
 	local job = d.job
 	if job.owner ~= player then return end
+	-- PW round 12 perf: every saveData call (nozzle switch, foam,
+	-- settings, crew minute, autosave...) rescanned all dirt to
+	-- rebuild the cleaned list. Cells only die, so an unchanged
+	-- dirtLeft means the snapshot list is identical; only the
+	-- cheap scalar fields can have moved -- refresh those.
+	if d.savedJob and d.savedJob.jobId == job.id
+		and job._snapLeft == job.dirtLeft
+		and job._snapFor == d.savedJob then
+		d.savedJob.bonusActive = job.bonusAnnounced
+		d.savedJob.bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+		d.savedJob.crewNetPaid = job.crewNetPaid or 0
+		return
+	end
 	local cleaned = {}
 	for i, patch in ipairs(job.dirt) do
 		if patch.hp <= 0 then table.insert(cleaned, i) end
@@ -10155,6 +10215,7 @@ local function refreshSavedJob(player)
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
 		crewNetPaid = job.crewNetPaid or 0, -- cap survives leave/resume (no reset farm)
 	}
+	job._snapLeft, job._snapFor = job.dirtLeft, d.savedJob
 end
 
 local function loadData(player)
@@ -11083,6 +11144,8 @@ local function leaveJob(player)
 end
 leaveJobFn = leaveJob
 R.LeaveJob.OnServerEvent:Connect(function(player)
+	local d = playerData[player]
+	if d and CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to leave
 	leaveJob(player) -- DEEP7: internal 0.8s guard already; remote pre-arm broke it
 end)
 
@@ -11668,6 +11731,7 @@ end)
 R.FinishJob.OnServerEvent:Connect(function(player)
 	local d = playerData[player]
 	if not d then return end
+	if CONFIG.loadGate(player, d) then return end -- load race: defaults have no job to finish
 	-- WAVE2 adversarial: finish/leave spam can't double-pay or
 	-- double-teardown (job nils on first success; this also stops
 	-- toast flooding from a held/spammed FINISH button).
@@ -11852,6 +11916,12 @@ end
 R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	local d = playerData[player]
 	if not d then return end
+	-- Load race: defaults are in playerData while the DataStore
+	-- load yields. Spraying then toasted "Take a job first" and
+	-- sendState'd the fresh-player defaults over the real state
+	-- about to land. Silent (held trigger; the load toast paths
+	-- already explain), stream FX is client-local anyway.
+	if not d._loadSettled then return end
 	if typeof(hitPos) ~= "Vector3" or type(spraying) ~= "boolean" then return end
 	if not spraying then return end
 	if hitPos.X ~= hitPos.X or hitPos.Y ~= hitPos.Y or hitPos.Z ~= hitPos.Z then return end -- NaN guard
@@ -11876,7 +11946,14 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	-- is told to move closer and still cannot spray.
 	if d.job and d.tank <= 0 then
 		toastThrottled(player, "tank", "Tank empty! Stand by the parked truck, a hydrant, or a wall spigot - refill is automatic and free.", 4)
-		sendState(player)
+		-- Held trigger on empty used to full-sendState every tick
+		-- (10x/sec, dirt rescan included) to re-send tank=0. The
+		-- HUD already shows 0 from the first one; 1x/sec is plenty
+		-- (refill loop sendStates the moment water actually moves).
+		if now - (d._tankEmptyStateAt or -99) >= 1 then
+			d._tankEmptyStateAt = now
+			sendState(player)
+		end
 		return
 	end
 	if (root.Position - hitPos).Magnitude > hoseRange(d) + 4 then
@@ -11923,7 +12000,22 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	if d.job then
 		d.tank = math.max(0, d.tank - (foamMode and FOAM_DRAIN_PER_TICK or TANK_DRAIN_PER_TICK))
 	end
-	R.SprayFX:FireAllClients(player, hitPos, foamMode and "foam" or d.nozzle)
+	-- PW round 12 perf: SprayFX went to ALL clients every tick
+	-- (10x/sec per sprayer), including the sender (client ignores
+	-- self) and players on private sites 1,000+ studs away who
+	-- cannot see the stream through fog. Relay only to nearby
+	-- others: 320 studs covers the whole hub (230x200) and any
+	-- co-op partner anywhere on the same site (180x206 diag ~273).
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local oroot = other.Character
+				and other.Character:FindFirstChild("HumanoidRootPart")
+			if oroot and (oroot.Position - hitPos).Magnitude <= 320 then
+				R.SprayFX:FireClient(other, player, hitPos,
+					foamMode and "foam" or d.nozzle)
+			end
+		end
+	end
 
 	-- Dirt only cleans on the player's own site instance (co-op:
 	-- any member of that site; solo: the owner, as before).
@@ -12028,8 +12120,11 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		if not d.job then
 			toastThrottled(player, "nojob", "Take a job first - we will send you to your own site!", 6)
 		end
+		-- No sendState here: hub practice spray changes nothing
+		-- (tank free, no job), so the old every-2nd-tick full
+		-- payload re-sent identical state 5x/sec for as long as
+		-- the trigger was held. The 5s broadcast still heals.
 		d.sprayCount = (d.sprayCount or 0) + 1
-		if d.sprayCount % 2 == 0 then sendState(player) end
 	end
 end)
 
@@ -13556,7 +13651,11 @@ do
 				task.spawn(finishJob, player, true) -- crew can land the 100% finish
 				return
 			end
-			if now - entry.lastStateAt >= 1 then
+			-- Per-owner 1s throttle, not per worker: three crew
+			-- killing in the same second used to sendState the
+			-- owner (and partner) three identical full payloads.
+			if now - (d._crewStateAt or -99) >= 1 then
+				d._crewStateAt = now
 				entry.lastStateAt = now
 				for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
 			end

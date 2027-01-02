@@ -1,4 +1,101 @@
-	if G.active ~= wasActive then
+Error = tostring(err)
+			return false
+		end
+		G.failedSource = nil
+		G.buildError = nil
+		return true
+	end
+
+	local function refreshCap()
+		if not G.cap or not G.tipLocal then return end
+		local key = tostring(state.nozzle) .. (state.foamOn and ":foam" or "")
+		if key == G.capKey then return end
+		G.capKey = key
+		local color = state.foamOn and COL.foam
+			or (TIP_COLORS[state.nozzle] or TIP_COLORS.fan)
+		G.cap.Color = color
+		local tip = G.tipLocal
+		if state.nozzle == "jet" then
+			G.cap.Shape = Enum.PartType.Cylinder
+			G.cap.Size = Vector3.new(0.6, 0.34, 0.34)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.18))
+				* CFrame.Angles(0, math.rad(90), 0)
+		elseif state.nozzle == "turbo" then
+			G.cap.Shape = Enum.PartType.Ball
+			G.cap.Size = Vector3.new(0.62, 0.62, 0.62)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.1))
+		elseif state.nozzle == "surface" then
+			G.cap.Shape = Enum.PartType.Cylinder
+			G.cap.Size = Vector3.new(0.26, 1.45, 1.45)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.16))
+				* CFrame.Angles(0, math.rad(90), 0)
+		else -- fan wedge
+			G.cap.Shape = Enum.PartType.Block
+			G.cap.Size = Vector3.new(0.68, 0.24, 0.44)
+			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.14))
+		end
+	end
+
+	function state._heroGunTipPos()
+		if G.active and G.handle and G.tipLocal then
+			return G.handle.CFrame * (G.aimCF * G.tipLocal)
+		end
+		return nil
+	end
+	function state._heroGunInletPos()
+		if G.active and G.handle and G.inletLocal then
+			return G.handle.CFrame * (G.aimCF * G.inletLocal)
+		end
+		return nil
+	end
+
+	function state._updateHeroGun(dt)
+		dt = dt or 0.016
+		-- Source scan (throttled): a higher _vN appearing in
+		-- ReplicatedStorage swaps the held gun live.
+		G.scanAcc = G.scanAcc + dt
+		if G.scanAcc >= 1.5 then
+			G.scanAcc = 0
+			local src, ver = findSource()
+			if src and src ~= G.source then
+				G.source, G.sourceName, G.sourceVer = src, src.Name, ver
+				G.failedSource = nil
+				if G.clone then teardown() end
+			end
+		end
+		if not G.source or G.source == G.failedSource then
+			G.active = false
+			return
+		end
+		local equipped, tool = wandEquipped()
+		if not tool then tool = wandInBackpack() end
+		local handle = tool and tool:FindFirstChild("Handle")
+		if tool ~= G.tool or handle ~= G.handle then
+			teardown()
+			G.tool, G.handle = tool, handle
+			G.yaw, G.pitch, G.roll = 0, 0, 0
+		end
+		if not tool or not handle then
+			G.active = false
+			return
+		end
+		if not G.clone then
+			if not build(G.source, tool, handle) then
+				G.active = false
+				return
+			end
+		end
+		G.rescanAcc = G.rescanAcc + dt
+		if G.rescanAcc >= 0.75 then
+			G.rescanAcc = 0
+			hidePartBuilt()
+		end
+		refreshCap()
+
+		local driving = state.truck and state.truck.driving
+		local wasActive = G.active
+		G.active = equipped and not driving
+		if G.active ~= wasActive then
 			-- Driving with the tool somehow still equipped: hide
 			-- the hero too (part-built already hidden) for a clean
 			-- cab view; restore on exit.
@@ -1374,6 +1471,19 @@ settings.TRAIL.start = function()
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local tgt = settings.TRAIL.target
+			-- UI15: colourblind labels toggle was a no-op; the gold
+			-- chevrons turn cyan under it (see minimap note).
+			local cbTrail = settings.colorblind == true
+			if settings.TRAIL._cb ~= cbTrail then
+				settings.TRAIL._cb = cbTrail
+				local c = cbTrail and Color3.fromRGB(64, 220, 255)
+					or Color3.fromRGB(255, 205, 60)
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Color = c bars[1].Color = c
+				end
+				glow.Color = cbTrail and Color3.fromRGB(90, 225, 255)
+					or Color3.fromRGB(255, 210, 90)
+			end
 			if root and tgt and settings.TRAIL.enabled then
 				local from = root.Position
 				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
@@ -1879,8 +1989,16 @@ settings.TRAIL.start()
 	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
 	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
 		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
-	local mapMarks = {}
-	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
+	local mapMarks, mapMarkLabels = {}, {}
+	for i = 1, 8 do
+		mapMarks[i] = mapDot(GOLD, 11, nil)
+		-- UI15 unique detail: landmark dots wore no label (three
+		-- identical gold dots; colour was the only read). W = Wanda
+		-- (shopkeeper), H = homeowner, $ = shop.
+		mapMarkLabels[i] = txt(mapMarks[i], "", UDim2.fromScale(1, 1),
+			UDim2.fromOffset(0, -1), 8, INK, Enum.TextXAlignment.Center, 47)
+	end
+	local mapUserOn = true -- UI15: MAP toggle vs tutorial-cover hide
 
 	-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====
 	local hidden = mk("Frame", { Name = "WorkerE_Hidden", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
@@ -1926,57 +2044,4 @@ settings.TRAIL.start()
 		ClearTextOnFocus = false }, panel)
 	corner(search, 14); stroke(search, INK, 3)
 	state._weSearch = search -- UI13: key handlers check focus
-	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.fromOffset(602, 82),
-		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
-
-	local list = mk("ScrollingFrame", { Name = "WorkerE_List", Size = UDim2.fromOffset(624, 348),
-		Position = UDim2.fromOffset(18, 136), BackgroundTransparency = 1, BorderSizePixel = 0,
-		ScrollBarThickness = 8, ScrollBarImageColor3 = ACCENT, CanvasSize = UDim2.fromOffset(0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 62 }, panel)
-	mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-	txt(panel, CFG.panelFoot, UDim2.fromOffset(624, 20), UDim2.fromOffset(18, 472), 12,
-		Color3.fromRGB(110, 105, 140), Enum.TextXAlignment.Center, 63)
-
-	-- NPC / worker stat card
-	local card = chunky(hidden, UDim2.fromOffset(348, 452), UDim2.new(0.5, -174, 0.5, -226),
-		CREAM, WHITE, 22, 70)
-	card.Name = "WorkerE_Card"; card.Visible = false
-	state._weCard = card -- UI11: topbar clamp in updateScale, like the manage panel
-	if state._designH and state._topY then
-		card.Position = UDim2.new(0.5, -174, 0,
-			math.max(state._designH / 2 - 226, state._topY))
-	end
-	card.Active = true -- UI10: same backdrop click-through as the panel
-	local cardPortrait = portrait(card, UDim2.fromOffset(18, 18), 104, 7, 71)
-	local cardName = txt(card, "—", UDim2.fromOffset(196, 52), UDim2.fromOffset(136, 16), 21, INK, Enum.TextXAlignment.Left, 72)
-	local cardRole = txt(card, "—", UDim2.fromOffset(196, 24), UDim2.fromOffset(136, 66), 14, ACCENT, Enum.TextXAlignment.Left, 72)
-	local cardStars = stars(card, UDim2.fromOffset(136, 92), 3, 20, 72)
-	local cardBars = mk("Frame", { Size = UDim2.fromOffset(312, 96), Position = UDim2.fromOffset(18, 140),
-		BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, card)
-	local cardMatch = txt(card, "Match 0%", UDim2.fromOffset(312, 30), UDim2.fromOffset(18, 252), 19, -- CREW-B: 4 worker bars end 248, was 244
-		Color3.fromRGB(24, 150, 80), Enum.TextXAlignment.Center, 72)
-	local matchBack = mk("Frame", { Size = UDim2.fromOffset(312, 16), Position = UDim2.fromOffset(18, 286),
-		BackgroundColor3 = Color3.fromRGB(225, 218, 200), BorderSizePixel = 0, ZIndex = 71 }, card)
-	corner(matchBack, 8); stroke(matchBack, INK, 2)
-	local matchFill = mk("Frame", { Size = UDim2.new(0.5, 0, 1, 0), Position = UDim2.fromOffset(0, 0), BackgroundColor3 = GREEN,
-		BorderSizePixel = 0, ZIndex = 72 }, matchBack)
-	corner(matchFill, 8)
-	local cardNote = txt(card, "", UDim2.fromOffset(312, 64), UDim2.fromOffset(18, 310), 12, -- UI10: 237-char note clipped in 44px
-		Color3.fromRGB(90, 85, 120), Enum.TextXAlignment.Center, 72)
-	local offerBtn = btn(card, "TRACK", UDim2.fromOffset(104, 54), UDim2.fromOffset(18, 382), GREEN,
-		Color3.fromRGB(120, 255, 170), 17, 73)
-	local assignBtn = btn(card, "ASSIGN", UDim2.fromOffset(104, 54), UDim2.fromOffset(130, 382),
-		Color3.fromRGB(139, 92, 246), Color3.fromRGB(190, 140, 255), 17, 73)
-	local leaveBtn = btn(card, "LEAVE", UDim2.fromOffset(104, 54), UDim2.fromOffset(242, 382),
-		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 17, 73)
-
-	-- dialogue box
-	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
-	-- still clears hotbar, 680 fits 700 portrait
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
-		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
-	dlg.Active = true -- UI10: backdrop click-through
-	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
-	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
-	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 
+	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.f

@@ -1,4 +1,29 @@
-ction = Enum.ScrollingDirection.Y,
+r3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
+			Color3.fromRGB(226, 52, 44), Color3.fromRGB(64, 180, 90),
+			Color3.fromRGB(150, 90, 220), Color3.fromRGB(240, 140, 40) }
+		for i = 0, 4 do
+			local d = make("Frame", {
+				Name = "CrewAAccent", BorderSizePixel = 0, ZIndex = 11,
+				Size = UDim2.fromOffset(11 - (i + seed) % 3 * 2, 11 - (i + seed) % 3 * 2),
+				Position = UDim2.fromOffset(width - 132 + i * 17, 16 + (i * 7 + seed) % 9),
+				BackgroundColor3 = cols[(i + seed) % #cols + 1],
+			}, p)
+			corner(d, 99)
+		end
+	end
+	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 24, COL.text)
+	t.ZIndex = 11
+	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
+	close.ZIndex = 11
+	local list = make("ScrollingFrame", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(width - 24, height - 104),
+		Position = UDim2.fromOffset(12, 92),
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 6,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, p)
 	list.ZIndex = 11
 	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
@@ -540,6 +565,8 @@ settings._toast.pump = function()
 	-- below) -- buy feedback in SHOP stays immediate.
 	table.remove(settings._toast.queue, entryIdx)
 	settings._toast.showing = type(entry) == "table" and entry.msg or entry
+	settings._toast.showingEntry = entry -- UI15: preempt requeue
+	settings._toast.showingAt = os.clock()
 	settings._toast.showingUrgent = type(entry) == "table" and entry.urgent == true
 	settings._toast.token = (settings._toast.token or 0) + 1
 	local myToken = settings._toast.token
@@ -650,6 +677,7 @@ settings._toast.pump = function()
 		stroke(t, COL.stroke, 1)
 		holdFor = 2.3 + lines * 0.5
 	end
+	settings._toast.showingHold = holdFor
 	t.ZIndex = 90 -- over main panels, under the version stamp
 	t.Active = false -- never eats a SPRAY/button click it overlaps
 	settings._toast.showingInst = t
@@ -670,6 +698,7 @@ settings._toast.pump = function()
 		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingEntry = nil
 		settings._toast.showingUrgent = nil
 		settings._toast.showingInst = nil
 		settings._toast.pump()
@@ -686,6 +715,20 @@ function showToast(msg, urgent)
 		if fs then
 			msg = "Welcome to Pressure Pro HQ!\n" .. fs.line
 				.. "\nHold LEFT MOUSE (or SPRAY) and aim to spray!"
+		end
+	end
+	-- UI15: server crew-action feedback (hired/let go/assigned/
+	-- refusals) is a plain Toast, so it deferred behind the very
+	-- WORKERS panel that raised it and drained stale on close --
+	-- UI12 fixed the client-raised confirms, not these. While
+	-- WorkerE is open they are urgent, like FIRE.
+	if not urgent and state._workerEOpen then
+		for _, pat in ipairs({ " hired! Net ", " let go", " assigned to ",
+			" is already on ", " already works for you%.",
+			" does not work for you%.", "^Hire .* first%.$",
+			"^Hiring .* costs ", "^Pick a crew role",
+			"^That worker does not exist%." }) do
+			if string.find(msg, pat) then urgent = true break end
 		end
 	end
 	local achNames = string.match(msg, "^Achievement earned: (.+)$")
@@ -738,8 +781,18 @@ function showToast(msg, urgent)
 		if settings._toast.showingInst and settings._toast.showingInst.Parent then
 			settings._toast.showingInst:Destroy()
 		end
+		-- UI15: preempting destroyed the showing toast for good --
+		-- a finish-pay / achievement toast raised just before a
+		-- FIRE tap was simply lost. If it had barely shown, it
+		-- requeues at the front and replays after the urgent one.
+		local pre = settings._toast.showingEntry
+		if pre and os.clock() - (settings._toast.showingAt or 0)
+			< (settings._toast.showingHold or 3) * 0.6 then
+			table.insert(settings._toast.queue, 1, pre)
+		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingEntry = nil
 		settings._toast.showingInst = nil
 		state._toastH = 0
 		if state._stackLayout then state._stackLayout() end
@@ -1191,12 +1244,22 @@ function refreshHUD()
 		local fsGoal = state._firstStep and state._firstStep() or nil
 		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
 		local ngFrac = 0
+		-- UI15: refreshHUD set NEXT TextSize raw (12/13) after
+		-- applyA11y had scaled it, so the first-buy/next-goal line
+		-- stayed 100% at the 145% setting forever.
+		local ngScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		local function ngSize(base)
+			if settings.R8 and settings.R8.baseText then
+				settings.R8.baseText[state._nextGoal] = base
+			end
+			state._nextGoal.TextSize = math.floor(base * ngScale + 0.5)
+		end
 		if not gotFirstState or type(state.prices) ~= "table" then
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate (and on
 			-- the minimal fallback state, which carries no prices).
 			-- UI11: same STEP 1 connecting words as every other surface.
-			state._nextGoal.TextSize = 12
+			ngSize(12)
 			state._nextGoal.Text = (fsGoal and fsGoal.phase == "connecting")
 				and fsGoal.line or "NEXT: connecting..."
 			ngFrac = 0
@@ -1205,7 +1268,7 @@ function refreshHUD()
 			-- the canonical first step (cheapest-item logic pointed
 			-- at Bigger Tank right after the hose buy, contradicting
 			-- the objective's TAKE A JOB step).
-			state._nextGoal.TextSize = 12
+			ngSize(12)
 			state._nextGoal.Text = fsGoal.line
 			-- UI14: earn-it (phase job, hose unbought) showed a full
 			-- gold bar + lit chevrons = READY while still saving up.
@@ -1214,7 +1277,7 @@ function refreshHUD()
 				or (fsGoal.phase == "buy"
 					and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
 		elseif best then
-			state._nextGoal.TextSize = 13
+			ngSize(13)
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
 			-- must not read as "buy it now" on site.
 			state._nextGoal.Text = coins >= best
@@ -1223,7 +1286,7 @@ function refreshHUD()
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
 			ngFrac = clamp(coins / best, 0, 1)
 		else
-			state._nextGoal.TextSize = 13
+			ngSize(13)
 			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
 			ngFrac = 1
 		end
@@ -1961,67 +2024,4 @@ function rebuildShop()
 
 		local buyText, buyColor
 		if owned then
-			buyText, buyColor = "OWNED", COL.grey
-		elseif maxed then
-			buyText, buyColor = "MAXED", COL.grey
-		elseif price == nil then
-			-- CREW-PW-UI9: prices table present but this item's
-			-- price missing used to fall through to a bare live
-			-- "BUY" with no price (click only toasted). No price,
-			-- no BUY -- CONNECTING until the price lands.
-			buyText, buyColor = "CONNECTING\n...", COL.grey
-		elseif not shopHere and price ~= nil then
-			buyText = fmt(price) .. " coins\n" .. (atSite() and "at the hub" or "walk to shop")
-			buyColor = COL.grey
-		elseif price ~= nil and afford then
-			buyText = "BUY\n" .. fmt(price) .. " coins"
-			buyColor = Color3.fromRGB(235, 150, 24)
-		elseif price ~= nil then
-			-- CREW2: unaffordable BUY names the shortfall on the button
-			-- itself, not only in a toast after clicking it.
-			buyText = "BUY " .. fmt(price) .. "\nneed "
-				.. fmt(price - (state.coins or 0)) .. " more"
-			buyColor = Color3.fromRGB(150, 64, 64)
-		else
-			buyText, buyColor = "CONNECTING\n...", COL.grey
-		end
-		local buy = button(row, buyText, UDim2.fromOffset(132, 58), UDim2.fromOffset(418, 13), buyColor, 15)
-		buy.ZIndex = 12
-		local itemId = item.id
-		connect(buy, "MouseButton1Click", function()
-			if owned then
-				showToast("Already owned.")
-			elseif maxed then
-				showToast("Already at max tier.")
-			elseif price == nil then
-				showToast("Shop prices still connecting -- try again in a sec.")
-			elseif atSite() then
-				showToast("Shop is back at the hub -- Return to hub to buy.")
-			elseif not nearShop then
-				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
-			elseif (state.coins or 0) < price then
-				showToast("Not enough coins -- need " .. fmt(price - (state.coins or 0)) .. " more. Finish more jobs.")
-			else
-				-- CREW-PW-UI9 double-buy guard: a fast double-tap
-				-- fired BuyUpgrade twice before the StateUpdate
-				-- rebuilt the row -- two tiers bought, one meant.
-				settings._buyAt = settings._buyAt or {}
-				if os.clock() - (settings._buyAt[itemId] or -9) < 1.2 then return end
-				settings._buyAt[itemId] = os.clock()
-				-- Server checks shop proximity; its Toast explains a refusal.
-				fire("BuyUpgrade", itemId)
-			end
-		end)
-	end
-	pcall(function() shopList.CanvasPosition = keepScroll end)
-	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
-end
-
--- Settings rows --------------------------------------------------------
-local settingsButtons = {}
--- CREW-PW-UI10: switch art is built once from the initial ON
--- text; toggling OFF changed the word but the knob stayed right
--- and green. Move/recolour the knob with the state.
-function settings._syncSwitch(b, on)
-	local knob = b and b:FindFirstChild("BtnHighlight_switch_knob")
-	if not knob then return end
+	

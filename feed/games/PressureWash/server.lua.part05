@@ -1,4 +1,11 @@
- dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
+, 0.6, 2.2, 7.5, shedC, Enum.Material.WoodPlanks, 0,
+			{ name = "ShedGable", collide = true })
+		box(q, cx + sx * 6.7, 11.0, cz, 0.6, 1.2, 4.0, shedC, Enum.Material.WoodPlanks, 0,
+			{ name = "ShedGable2", collide = true })
+	end
+	-- double doors (south face) + X braces + window + sign
+	for _, dx in ipairs({ -2.6, 2.6 }) do
+		box(q, cx + dx, 4.0, cz - 5.18, 5.0, 7.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "ShedDoor", collide = true, shadow = true })
 		local brace = box(q, cx + dx, 4.0, cz - 5.4, 6.4, 0.7, 0.16, C.trim, Enum.Material.Wood, 0, { query = false })
 		brace.CFrame = CFrame.new(cx + dx + ox, 4.0, cz - 5.4 + oz) * CFrame.Angles(0, 0, math.rad(dx < 0 and 48 or -48))
@@ -795,20 +802,55 @@ end
 local function jobZones(job, fromPos)
 	local nearest = nil
 	if fromPos and job.dirt then
-		nearest = {}
-		for _, cell in ipairs(job.dirt) do
-			if cell.hp > 0 then
-				-- 3D distance: XZ-only aimed the trail at roof dirt
-				-- directly overhead instead of reachable ground dirt
-				-- a few studs away (scaffold/roof players still win:
-				-- their Y is already up there).
-				local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
-				local d2 = dx * dx + dy * dy + dz * dz
-				local cur = nearest[cell.zone]
-				if not cur or d2 < cur.d2 then
-					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+		-- PW round 12 perf: this ran a full dirt scan (up to ~4.6k
+		-- cells on a BIG site) inside EVERY sendState -- and spray
+		-- sendStates fire up to 10x/sec while killing, per member.
+		-- Cache the per-zone nearest CELL: dirt only ever dies, so
+		-- while the cached cell is alive it stays the nearest alive
+		-- cell for that origin (killing other cells cannot make a
+		-- farther cell nearer). Rescan only when a cached cell died
+		-- (or a zone gained its first cache entry) or the player
+		-- moved >6 studs from the cache origin (trail re-aims).
+		-- pos is therefore always a real remaining dirt cell, at
+		-- most a few studs off strict-nearest mid-sweep.
+		local cache = job._zonesNearest
+		local cacheOk = cache ~= nil
+			and (fromPos - cache.origin).Magnitude <= 6
+		if cacheOk then
+			for zone in pairs(job.zoneTotal) do
+				local cell = cache.cells[zone]
+				if (job.zoneLeft[zone] or 0) > 0 and (not cell or cell.hp <= 0) then
+					cacheOk = false
+					break
 				end
 			end
+		end
+		if cacheOk then
+			nearest = {}
+			for zone, cell in pairs(cache.cells) do
+				if cell.hp > 0 then
+					nearest[zone] = { x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+				end
+			end
+		else
+			nearest = {}
+			local cells = {}
+			for _, cell in ipairs(job.dirt) do
+				if cell.hp > 0 then
+					-- 3D distance: XZ-only aimed the trail at roof dirt
+					-- directly overhead instead of reachable ground dirt
+					-- a few studs away (scaffold/roof players still win:
+					-- their Y is already up there).
+					local dx, dy, dz = cell.pos.X - fromPos.X, cell.pos.Y - fromPos.Y, cell.pos.Z - fromPos.Z
+					local d2 = dx * dx + dy * dy + dz * dz
+					local cur = nearest[cell.zone]
+					if not cur or d2 < cur.d2 then
+						nearest[cell.zone] = { d2 = d2, x = cell.pos.X, y = cell.pos.Y, z = cell.pos.Z }
+						cells[cell.zone] = cell
+					end
+				end
+			end
+			job._zonesNearest = { origin = fromPos, cells = cells }
 		end
 	end
 	local zones = {}
@@ -1325,6 +1367,10 @@ function CONFIG.sanitizeWorkers(raw)
 	return out
 end
 function CONFIG.workerDefsPayload()
+	-- Constant table, rebuilt inside every sendState (up to
+	-- 10x/sec while spraying). Cache it: FireClient serializes a
+	-- copy, so sharing the server-side table is safe.
+	if CONFIG._workerDefsCache then return CONFIG._workerDefsCache end
 	local out = {}
 	for _, def in ipairs(CONFIG.WORKERS) do
 		out[#out + 1] = { id = def.id, name = def.name, stars = def.stars,
@@ -1332,6 +1378,7 @@ function CONFIG.workerDefsPayload()
 			cost = def.cost, wage = def.wage, earn = def.earn, best = def.best,
 			netBest = CONFIG.workerNet(def, def.best) }
 	end
+	CONFIG._workerDefsCache = out
 	return out
 end
 
@@ -1646,55 +1693,4 @@ function CONFIG.coopFlush(job)
 		end
 	end
 end
--- Record one accepted spray tick. Returns true when co-op handled
--- delivery (batched); false = caller uses the legacy immediate path.
-function CONFIG.coopRecordStroke(job, hitPos, nozzleId, radius, pressureMult)
-	if not CONFIG.coopEnabled() or not job then return false end
-	job.coopSeq = (job.coopSeq or 0) + 1
-	local function q(v) return math.floor(v * 20 + 0.5) / 20 end -- 0.05-stud grid
-	local entry = { job.coopSeq, q(hitPos.X), q(hitPos.Y), q(hitPos.Z),
-		nozzleId, radius, pressureMult }
-	table.insert(job.coopLog, entry)
-	table.insert(job.coopPending, entry)
-	if #job.coopLog > CONFIG.Coop.StrokeLogMax then
-		-- bounded log: fold everything so far into the node snapshot.
-		-- Pending (undelivered) strokes stay pending for live members;
-		-- a later joiner gets snapshot(seq) + log-after-seq, no double-apply.
-		CONFIG.coopCheckpoint(job)
-		job.coopCompactions = (job.coopCompactions or 0) + 1
-	end
-	if #job.coopPending >= CONFIG.Coop.StrokeBatchMax then
-		CONFIG.coopFlush(job)
-	end
-	return true
-end
-task.spawn(function()
-	local tick = 0
-	while true do
-		task.wait(CONFIG.Coop.StrokeBatchInterval)
-		tick += 1
-		if tick % 8 == 0 then CONFIG.applySeasonal() CONFIG.pollEnv(0.96) end -- poll: attribute signal is a fast path, not the only path
-		if CONFIG.coopEnabled() then
-			for _, job in ipairs(activeInstances) do CONFIG.coopFlush(job) end
-			if tick % 8 == 0 then CONFIG.coopSweep() end -- ~1s expiry sweep
-			if tick % 40 == 0 and sendState then -- ~5s roster/countdown refresh
-				for pl, pd in pairs(playerData) do
-					if pd.coopInvite or (pd.job and pd.job.owner == pl) then sendState(pl) end
-				end
-			end
-		end
-	end
-end)
-
-local function toastThrottled(player, key, msg, seconds)
-	local d = playerData[player]
-	if not d then return end
-	local now = os.clock()
-	if now - (d.lastToast[key] or 0) >= (seconds or 3) then
-		d.lastToast[key] = now
-		toast(player, msg)
-	end
-end
-
--- Load-race gate: loadData yields on the DataStore with default
--- data already in playerD
+-- Record one accepted spray tick. Returns true when co-op

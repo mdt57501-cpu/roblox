@@ -952,8 +952,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui14")
-state._versionLabel = label(root, "PW client 2027-01-02-ui14", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui15")
+state._versionLabel = label(root, "PW client 2027-01-02-ui15", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1664,6 +1664,8 @@ state._toastH = 0
 function state._stackLayout()
 	local tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0
 	if state._portrait then
+		state._tutCoverMap = false
+		state._chipLeft = false
 		-- left column: the job card owns the right (x380..680),
 		-- so tutorial/toast/chip/env all stack left of it
 		tutPanel.Position = UDim2.new(0, 14, 1, -200)
@@ -1701,8 +1703,30 @@ function state._stackLayout()
 		banner.Size = UDim2.fromOffset(520, 54)
 		bannerText.Size = UDim2.fromOffset(496, 54)
 		tutPanel.Position = UDim2.new(0, 84, 1, -100)
-		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
-		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		-- UI15: at 130-145% text on a short landscape screen the
+		-- tutorial card grows up under the minimap (WE root outranks
+		-- main, so the map ate the card's top lines). The map hides
+		-- while the card would cover it; it returns after.
+		state._tutCoverMap = tutH > 0
+			and (state._designH or 720) - 100 - tutH < (state._topY or 64) + 308
+		-- UI15: an urgent toast over WorkerE (FIRE confirm) sat
+		-- centre-bottom exactly over the card's SURE?/ASSIGN/LEAVE
+		-- row at 720p -- visible feedback, invisible button. It
+		-- rides the left column instead (clear of card + panel).
+		local urgentWE = settings._toast and settings._toast.showingUrgent
+			and state._workerEOpen
+		toastHolder.Position = urgentWE and UDim2.new(0, 204, 1, -104)
+			or UDim2.new(0.5, 34, 1, -104)
+		-- UI15: a tall (145% text) toast pushed the talk chip up
+		-- into the objective pill on phone landscape. Chip rides
+		-- above the tutorial in the left column instead.
+		if (state._toastH or 0) > 190 then
+			state._chipLeft = true
+			state._chipTopOffset = -(100 + tutH + 54)
+		else
+			state._chipLeft = false
+			state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		end
 	end
 end
 
@@ -2472,6 +2496,8 @@ settings._toast.pump = function()
 	-- below) -- buy feedback in SHOP stays immediate.
 	table.remove(settings._toast.queue, entryIdx)
 	settings._toast.showing = type(entry) == "table" and entry.msg or entry
+	settings._toast.showingEntry = entry -- UI15: preempt requeue
+	settings._toast.showingAt = os.clock()
 	settings._toast.showingUrgent = type(entry) == "table" and entry.urgent == true
 	settings._toast.token = (settings._toast.token or 0) + 1
 	local myToken = settings._toast.token
@@ -2582,6 +2608,7 @@ settings._toast.pump = function()
 		stroke(t, COL.stroke, 1)
 		holdFor = 2.3 + lines * 0.5
 	end
+	settings._toast.showingHold = holdFor
 	t.ZIndex = 90 -- over main panels, under the version stamp
 	t.Active = false -- never eats a SPRAY/button click it overlaps
 	settings._toast.showingInst = t
@@ -2602,6 +2629,7 @@ settings._toast.pump = function()
 		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingEntry = nil
 		settings._toast.showingUrgent = nil
 		settings._toast.showingInst = nil
 		settings._toast.pump()
@@ -2618,6 +2646,20 @@ function showToast(msg, urgent)
 		if fs then
 			msg = "Welcome to Pressure Pro HQ!\n" .. fs.line
 				.. "\nHold LEFT MOUSE (or SPRAY) and aim to spray!"
+		end
+	end
+	-- UI15: server crew-action feedback (hired/let go/assigned/
+	-- refusals) is a plain Toast, so it deferred behind the very
+	-- WORKERS panel that raised it and drained stale on close --
+	-- UI12 fixed the client-raised confirms, not these. While
+	-- WorkerE is open they are urgent, like FIRE.
+	if not urgent and state._workerEOpen then
+		for _, pat in ipairs({ " hired! Net ", " let go", " assigned to ",
+			" is already on ", " already works for you%.",
+			" does not work for you%.", "^Hire .* first%.$",
+			"^Hiring .* costs ", "^Pick a crew role",
+			"^That worker does not exist%." }) do
+			if string.find(msg, pat) then urgent = true break end
 		end
 	end
 	local achNames = string.match(msg, "^Achievement earned: (.+)$")
@@ -2670,8 +2712,18 @@ function showToast(msg, urgent)
 		if settings._toast.showingInst and settings._toast.showingInst.Parent then
 			settings._toast.showingInst:Destroy()
 		end
+		-- UI15: preempting destroyed the showing toast for good --
+		-- a finish-pay / achievement toast raised just before a
+		-- FIRE tap was simply lost. If it had barely shown, it
+		-- requeues at the front and replays after the urgent one.
+		local pre = settings._toast.showingEntry
+		if pre and os.clock() - (settings._toast.showingAt or 0)
+			< (settings._toast.showingHold or 3) * 0.6 then
+			table.insert(settings._toast.queue, 1, pre)
+		end
 		settings._toast.busy = false
 		settings._toast.showing = nil
+		settings._toast.showingEntry = nil
 		settings._toast.showingInst = nil
 		state._toastH = 0
 		if state._stackLayout then state._stackLayout() end
@@ -3123,12 +3175,22 @@ function refreshHUD()
 		local fsGoal = state._firstStep and state._firstStep() or nil
 		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
 		local ngFrac = 0
+		-- UI15: refreshHUD set NEXT TextSize raw (12/13) after
+		-- applyA11y had scaled it, so the first-buy/next-goal line
+		-- stayed 100% at the 145% setting forever.
+		local ngScale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		local function ngSize(base)
+			if settings.R8 and settings.R8.baseText then
+				settings.R8.baseText[state._nextGoal] = base
+			end
+			state._nextGoal.TextSize = math.floor(base * ngScale + 0.5)
+		end
 		if not gotFirstState or type(state.prices) ~= "table" then
 			-- prices have not landed yet: "all maxed" here was a lie
 			-- shown on every join until the first StateUpdate (and on
 			-- the minimal fallback state, which carries no prices).
 			-- UI11: same STEP 1 connecting words as every other surface.
-			state._nextGoal.TextSize = 12
+			ngSize(12)
 			state._nextGoal.Text = (fsGoal and fsGoal.phase == "connecting")
 				and fsGoal.line or "NEXT: connecting..."
 			ngFrac = 0
@@ -3137,7 +3199,7 @@ function refreshHUD()
 			-- the canonical first step (cheapest-item logic pointed
 			-- at Bigger Tank right after the hose buy, contradicting
 			-- the objective's TAKE A JOB step).
-			state._nextGoal.TextSize = 12
+			ngSize(12)
 			state._nextGoal.Text = fsGoal.line
 			-- UI14: earn-it (phase job, hose unbought) showed a full
 			-- gold bar + lit chevrons = READY while still saving up.
@@ -3146,7 +3208,7 @@ function refreshHUD()
 				or (fsGoal.phase == "buy"
 					and clamp(coins / math.max(priceOf("hose") or 250, 1), 0, 1) or 1)
 		elseif best then
-			state._nextGoal.TextSize = 13
+			ngSize(13)
 			-- CREW2: SHOP only sells at the hub, so READY mid-job
 			-- must not read as "buy it now" on site.
 			state._nextGoal.Text = coins >= best
@@ -3155,7 +3217,7 @@ function refreshHUD()
 				or ("NEXT: " .. bestName .. "  " .. fmt(coins) .. "/" .. fmt(best))
 			ngFrac = clamp(coins / best, 0, 1)
 		else
-			state._nextGoal.TextSize = 13
+			ngSize(13)
 			state._nextGoal.Text = "NEXT: all gear maxed -- Crew Chief!"
 			ngFrac = 1
 		end
@@ -7778,6 +7840,19 @@ settings.TRAIL.start = function()
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			local tgt = settings.TRAIL.target
+			-- UI15: colourblind labels toggle was a no-op; the gold
+			-- chevrons turn cyan under it (see minimap note).
+			local cbTrail = settings.colorblind == true
+			if settings.TRAIL._cb ~= cbTrail then
+				settings.TRAIL._cb = cbTrail
+				local c = cbTrail and Color3.fromRGB(64, 220, 255)
+					or Color3.fromRGB(255, 205, 60)
+				for _, bars in ipairs(settings.TRAIL.chevrons) do
+					bars[-1].Color = c bars[1].Color = c
+				end
+				glow.Color = cbTrail and Color3.fromRGB(90, 225, 255)
+					or Color3.fromRGB(255, 210, 90)
+			end
 			if root and tgt and settings.TRAIL.enabled then
 				local from = root.Position
 				local dx, dz = tgt[1] - from.X, tgt[2] - from.Z
@@ -8283,8 +8358,16 @@ settings.TRAIL.start()
 	-- (WorkerE-local stroke() returns nil; mk the UIStroke directly)
 	local mapRippleStroke = mk("UIStroke", { Color = GREEN, Thickness = 2,
 		Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, mapRipple)
-	local mapMarks = {}
-	for i = 1, 8 do mapMarks[i] = mapDot(GOLD, 11, nil) end
+	local mapMarks, mapMarkLabels = {}, {}
+	for i = 1, 8 do
+		mapMarks[i] = mapDot(GOLD, 11, nil)
+		-- UI15 unique detail: landmark dots wore no label (three
+		-- identical gold dots; colour was the only read). W = Wanda
+		-- (shopkeeper), H = homeowner, $ = shop.
+		mapMarkLabels[i] = txt(mapMarks[i], "", UDim2.fromScale(1, 1),
+			UDim2.fromOffset(0, -1), 8, INK, Enum.TextXAlignment.Center, 47)
+	end
+	local mapUserOn = true -- UI15: MAP toggle vs tutorial-cover hide
 
 	-- ===== hidden-at-spawn container: backdrop + panels + card + dialogue =====
 	local hidden = mk("Frame", { Name = "WorkerE_Hidden", Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(0, 0),
@@ -8753,7 +8836,9 @@ settings.TRAIL.start()
 		end
 		trackedName = row.name
 		objSub.Text = "Tracking: " .. row.name .. " — follow the green arrows"
-		showToast("Tracking: " .. row.name .. " (objective card, top right)")
+		-- UI15: from the list row the panel stays open, so a plain
+		-- toast deferred unseen behind it (card path closes first).
+		showToast("Tracking: " .. row.name .. " (objective card, top right)", true)
 	end
 	-- row pool: buttons are created ONCE and reused (rebuilds never
 	-- spawn new buttons -- perf + click-sweep safety)
@@ -8935,8 +9020,9 @@ settings.TRAIL.start()
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
 	railBtns["MAP"].MouseButton1Click:Connect(function()
 		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
-		mapCard.Visible = not mapCard.Visible
-		railBtns["MAP"].BackgroundColor3 = mapCard.Visible
+		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
+		mapCard.Visible = mapUserOn and not state._tutCoverMap
+		railBtns["MAP"].BackgroundColor3 = mapUserOn
 			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(120, 125, 145) -- UI10: state read, like TRAIL
 	end)
 	railBtns["TRAIL"].MouseButton1Click:Connect(function()
@@ -8971,8 +9057,9 @@ settings.TRAIL.start()
 				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is top-left."
 			end
 		end
-		dlgShown = 0
-		dlgText.Text = ""
+		-- UI15: typewriter ignored reduced-motion; show it whole.
+		dlgShown = settings.reducedMotion and #dlgFull or 0
+		dlgText.Text = settings.reducedMotion and dlgFull or ""
 		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
 	end
 	local function openDlg()
@@ -8997,7 +9084,8 @@ settings.TRAIL.start()
 		while true do
 			task.wait(0.03)
 			if dlg.Visible and dlgShown < #dlgFull then
-				dlgShown = math.min(#dlgFull, dlgShown + 2)
+				dlgShown = settings.reducedMotion and #dlgFull
+					or math.min(#dlgFull, dlgShown + 2)
 				-- utf8-safe cut: extend past continuation bytes, never split a char
 				local cut = dlgShown
 				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
@@ -9190,6 +9278,7 @@ settings.TRAIL.start()
 		objCard.Size = UDim2.fromOffset(308, compact and 76 or 128)
 		objSub.Visible = not compact
 		objBarBack.Visible = not compact
+		mapCard.Visible = mapUserOn and not state._tutCoverMap -- UI15
 		local tgt = targetPos()
 		scanLandmarks()
 		-- distance readout (chevron trail itself is settings.TRAIL);
@@ -9239,6 +9328,12 @@ settings.TRAIL.start()
 			if tgt then
 				mapTarget.Visible = true
 				local pos, pinned = plot(tgt)
+				-- UI15: colourblind toggle did nothing at all. It now
+				-- names the pinned-star state in words here and turns
+				-- the chevron trail cyan (gold/green reads alike).
+				local rangeText = (pinned and settings.colorblind)
+					and "★ FAR" or "±110m"
+				if mapRange.Text ~= rangeText then mapRange.Text = rangeText end
 				mapTarget.Position = pos
 				local sz = pinned and 10 or 16
 				mapTarget.Size = UDim2.fromOffset(sz, sz)
@@ -9251,11 +9346,14 @@ settings.TRAIL.start()
 				mapRippleStroke.Transparency = 0.25 + phase * 0.65
 			else
 				mapTarget.Visible = false
+				if mapRange.Text ~= "±110m" then mapRange.Text = "±110m" end
 			end
 			for i, d in ipairs(mapMarks) do
 				local lm = landmarks[i]
 				if lm then
 					d.Visible = true
+					mapMarkLabels[i].Text = lm.name == "Shopkeeper" and "W"
+						or lm.name == "Homeowner" and "H" or "$" -- UI15
 					local pos, pinned = plot(lm.pos)
 					d.Position = pos
 					local sz = pinned and 7 or 11
@@ -9280,7 +9378,13 @@ settings.TRAIL.start()
 		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
 		-- CREW-PW-UI9: chip rides the centre-bottom stack (above
 		-- the live toast/tutorial), never under the co-op invite
-		chip.Position = UDim2.new(0.5, state._portrait and -272 or -150, -- UI10: -266 kissed the job card by 4
+		-- UI15: tall-toast landscape chip rides the left column
+		-- (stackLayout sets _chipLeft); x from the live design width.
+		local camNow = workspace.CurrentCamera
+		local dwNow = camNow and camNow.ViewportSize.X / uiScale.Scale or 1280
+		local chipX = state._portrait and -272
+			or (state._chipLeft and (84 - dwNow / 2) or -150)
+		chip.Position = UDim2.new(0.5, chipX, -- UI10: -266 kissed the job card by 4
 			1, state._chipTopOffset or -238)
 		chip.Visible = nearNpc ~= nil and not hidden.Visible
 			and not state._mainPanelOpen

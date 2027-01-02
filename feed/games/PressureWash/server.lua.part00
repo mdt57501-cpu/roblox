@@ -1599,8 +1599,15 @@ local function addPrompt(anchor, actionText, objectText, handler, holdSeconds)
 					-- leave prompts on their own site). Distance <=16
 					-- already pins the prompt to this site (slots are
 				-- 1000 studs apart).
+					-- Tie membership to THIS prompt's site, not just
+					-- any site: a player who is a member of their OWN
+					-- job elsewhere (fly/teleport exploit onto this
+					-- site) passed the old check and could toggle
+					-- this site's gates/spigots/movables.
 					local shared = pd and pd.job and pd.job.members
 						and pd.job.members[player]
+						and pd.job.folder ~= nil
+						and anchor:IsDescendantOf(pd.job.folder)
 					if not shared then
 						if toast then toast(player, "This is someone else's private job site.") end
 						return
@@ -1669,8 +1676,4 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 	end)
 end
 
--- Work truck (hub + every site curb): detailed cab/flatbed/tank,
--- free stationary refill point, PARKED DECORATION ONLY. driveOpts is
--- accepted for call-site compat and IGNORED -- it can never register
--- a driveable/rideable truck (hard-disabled, Jan 1 2027).
-local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OFF must be 0; p
+-- Work truck (hub +

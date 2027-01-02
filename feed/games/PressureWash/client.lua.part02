@@ -1,3 +1,67 @@
+		buyText, buyColor = "OWNED", COL.grey
+		elseif maxed then
+			buyText, buyColor = "MAXED", COL.grey
+		elseif price == nil then
+			-- CREW-PW-UI9: prices table present but this item's
+			-- price missing used to fall through to a bare live
+			-- "BUY" with no price (click only toasted). No price,
+			-- no BUY -- CONNECTING until the price lands.
+			buyText, buyColor = "CONNECTING\n...", COL.grey
+		elseif not shopHere and price ~= nil then
+			buyText = fmt(price) .. " coins\n" .. (atSite() and "at the hub" or "walk to shop")
+			buyColor = COL.grey
+		elseif price ~= nil and afford then
+			buyText = "BUY\n" .. fmt(price) .. " coins"
+			buyColor = Color3.fromRGB(235, 150, 24)
+		elseif price ~= nil then
+			-- CREW2: unaffordable BUY names the shortfall on the button
+			-- itself, not only in a toast after clicking it.
+			buyText = "BUY " .. fmt(price) .. "\nneed "
+				.. fmt(price - (state.coins or 0)) .. " more"
+			buyColor = Color3.fromRGB(150, 64, 64)
+		else
+			buyText, buyColor = "CONNECTING\n...", COL.grey
+		end
+		local buy = button(row, buyText, UDim2.fromOffset(132, 58), UDim2.fromOffset(418, 13), buyColor, 15)
+		buy.ZIndex = 12
+		local itemId = item.id
+		connect(buy, "MouseButton1Click", function()
+			if owned then
+				showToast("Already owned.")
+			elseif maxed then
+				showToast("Already at max tier.")
+			elseif price == nil then
+				showToast("Shop prices still connecting -- try again in a sec.")
+			elseif atSite() then
+				showToast("Shop is back at the hub -- Return to hub to buy.")
+			elseif not nearShop then
+				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
+			elseif (state.coins or 0) < price then
+				showToast("Not enough coins -- need " .. fmt(price - (state.coins or 0)) .. " more. Finish more jobs.")
+			else
+				-- CREW-PW-UI9 double-buy guard: a fast double-tap
+				-- fired BuyUpgrade twice before the StateUpdate
+				-- rebuilt the row -- two tiers bought, one meant.
+				settings._buyAt = settings._buyAt or {}
+				if os.clock() - (settings._buyAt[itemId] or -9) < 1.2 then return end
+				settings._buyAt[itemId] = os.clock()
+				-- Server checks shop proximity; its Toast explains a refusal.
+				fire("BuyUpgrade", itemId)
+			end
+		end)
+	end
+	pcall(function() shopList.CanvasPosition = keepScroll end)
+	if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12
+end
+
+-- Settings rows --------------------------------------------------------
+local settingsButtons = {}
+-- CREW-PW-UI10: switch art is built once from the initial ON
+-- text; toggling OFF changed the word but the knob stayed right
+-- and green. Move/recolour the knob with the state.
+function settings._syncSwitch(b, on)
+	local knob = b and b:FindFirstChild("BtnHighlight_switch_knob")
+	if not knob then return end
 	local w = b.Size.X.Offset
 	knob.Position = UDim2.fromOffset(on and (w - 26) or (w - 39), b.Size.Y.Offset / 2 - 8)
 	knob.BackgroundColor3 = on and COL.green or Color3.fromRGB(255, 244, 214)
@@ -2346,101 +2410,4 @@ do
 		if not ok then
 			teardown()
 			G.failedSource = source
-			G.buildError = tostring(err)
-			return false
-		end
-		G.failedSource = nil
-		G.buildError = nil
-		return true
-	end
-
-	local function refreshCap()
-		if not G.cap or not G.tipLocal then return end
-		local key = tostring(state.nozzle) .. (state.foamOn and ":foam" or "")
-		if key == G.capKey then return end
-		G.capKey = key
-		local color = state.foamOn and COL.foam
-			or (TIP_COLORS[state.nozzle] or TIP_COLORS.fan)
-		G.cap.Color = color
-		local tip = G.tipLocal
-		if state.nozzle == "jet" then
-			G.cap.Shape = Enum.PartType.Cylinder
-			G.cap.Size = Vector3.new(0.6, 0.34, 0.34)
-			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.18))
-				* CFrame.Angles(0, math.rad(90), 0)
-		elseif state.nozzle == "turbo" then
-			G.cap.Shape = Enum.PartType.Ball
-			G.cap.Size = Vector3.new(0.62, 0.62, 0.62)
-			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.1))
-		elseif state.nozzle == "surface" then
-			G.cap.Shape = Enum.PartType.Cylinder
-			G.cap.Size = Vector3.new(0.26, 1.45, 1.45)
-			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.16))
-				* CFrame.Angles(0, math.rad(90), 0)
-		else -- fan wedge
-			G.cap.Shape = Enum.PartType.Block
-			G.cap.Size = Vector3.new(0.68, 0.24, 0.44)
-			G.capLocal = CFrame.new(tip + Vector3.new(0, 0, -0.14))
-		end
-	end
-
-	function state._heroGunTipPos()
-		if G.active and G.handle and G.tipLocal then
-			return G.handle.CFrame * (G.aimCF * G.tipLocal)
-		end
-		return nil
-	end
-	function state._heroGunInletPos()
-		if G.active and G.handle and G.inletLocal then
-			return G.handle.CFrame * (G.aimCF * G.inletLocal)
-		end
-		return nil
-	end
-
-	function state._updateHeroGun(dt)
-		dt = dt or 0.016
-		-- Source scan (throttled): a higher _vN appearing in
-		-- ReplicatedStorage swaps the held gun live.
-		G.scanAcc = G.scanAcc + dt
-		if G.scanAcc >= 1.5 then
-			G.scanAcc = 0
-			local src, ver = findSource()
-			if src and src ~= G.source then
-				G.source, G.sourceName, G.sourceVer = src, src.Name, ver
-				G.failedSource = nil
-				if G.clone then teardown() end
-			end
-		end
-		if not G.source or G.source == G.failedSource then
-			G.active = false
-			return
-		end
-		local equipped, tool = wandEquipped()
-		if not tool then tool = wandInBackpack() end
-		local handle = tool and tool:FindFirstChild("Handle")
-		if tool ~= G.tool or handle ~= G.handle then
-			teardown()
-			G.tool, G.handle = tool, handle
-			G.yaw, G.pitch, G.roll = 0, 0, 0
-		end
-		if not tool or not handle then
-			G.active = false
-			return
-		end
-		if not G.clone then
-			if not build(G.source, tool, handle) then
-				G.active = false
-				return
-			end
-		end
-		G.rescanAcc = G.rescanAcc + dt
-		if G.rescanAcc >= 0.75 then
-			G.rescanAcc = 0
-			hidePartBuilt()
-		end
-		refreshCap()
-
-		local driving = state.truck and state.truck.driving
-		local wasActive = G.active
-		G.active = equipped and not driving
-	
+			G.build

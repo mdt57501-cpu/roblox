@@ -952,8 +952,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui14")
-state._versionLabel = label(root, "PW client 2027-01-02-ui14", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui15")
+state._versionLabel = label(root, "PW client 2027-01-02-ui15", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1664,6 +1664,8 @@ state._toastH = 0
 function state._stackLayout()
 	local tutH = tutPanel.Visible and tutPanel.Size.Y.Offset or 0
 	if state._portrait then
+		state._tutCoverMap = false
+		state._chipLeft = false
 		-- left column: the job card owns the right (x380..680),
 		-- so tutorial/toast/chip/env all stack left of it
 		tutPanel.Position = UDim2.new(0, 14, 1, -200)
@@ -1701,8 +1703,30 @@ function state._stackLayout()
 		banner.Size = UDim2.fromOffset(520, 54)
 		bannerText.Size = UDim2.fromOffset(496, 54)
 		tutPanel.Position = UDim2.new(0, 84, 1, -100)
-		toastHolder.Position = UDim2.new(0.5, 34, 1, -104)
-		state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		-- UI15: at 130-145% text on a short landscape screen the
+		-- tutorial card grows up under the minimap (WE root outranks
+		-- main, so the map ate the card's top lines). The map hides
+		-- while the card would cover it; it returns after.
+		state._tutCoverMap = tutH > 0
+			and (state._designH or 720) - 100 - tutH < (state._topY or 64) + 308
+		-- UI15: an urgent toast over WorkerE (FIRE confirm) sat
+		-- centre-bottom exactly over the card's SURE?/ASSIGN/LEAVE
+		-- row at 720p -- visible feedback, invisible button. It
+		-- rides the left column instead (clear of card + panel).
+		local urgentWE = settings._toast and settings._toast.showingUrgent
+			and state._workerEOpen
+		toastHolder.Position = urgentWE and UDim2.new(0, 204, 1, -104)
+			or UDim2.new(0.5, 34, 1, -104)
+		-- UI15: a tall (145% text) toast pushed the talk chip up
+		-- into the objective pill on phone landscape. Chip rides
+		-- above the tutorial in the left column instead.
+		if (state._toastH or 0) > 190 then
+			state._chipLeft = true
+			state._chipTopOffset = -(100 + tutH + 54)
+		else
+			state._chipLeft = false
+			state._chipTopOffset = -(104 + (state._toastH or 0) + 54)
+		end
 	end
 end
 
@@ -1905,29 +1929,4 @@ local function makePanel(title, width, height)
 	do
 		local seed = 0
 		for i = 1, #title do seed = (seed * 31 + string.byte(title, i)) % 997 end
-		local cols = { Color3.fromRGB(0, 190, 200), Color3.fromRGB(255, 196, 40),
-			Color3.fromRGB(226, 52, 44), Color3.fromRGB(64, 180, 90),
-			Color3.fromRGB(150, 90, 220), Color3.fromRGB(240, 140, 40) }
-		for i = 0, 4 do
-			local d = make("Frame", {
-				Name = "CrewAAccent", BorderSizePixel = 0, ZIndex = 11,
-				Size = UDim2.fromOffset(11 - (i + seed) % 3 * 2, 11 - (i + seed) % 3 * 2),
-				Position = UDim2.fromOffset(width - 132 + i * 17, 16 + (i * 7 + seed) % 9),
-				BackgroundColor3 = cols[(i + seed) % #cols + 1],
-			}, p)
-			corner(d, 99)
-		end
-	end
-	local t = label(p, title, UDim2.fromOffset(width - 70, 40), UDim2.fromOffset(16, 6), 24, COL.text)
-	t.ZIndex = 11
-	local close = button(p, "X", UDim2.fromOffset(40, 36), UDim2.fromOffset(width - 52, 8), Color3.fromRGB(120, 40, 40), 17)
-	close.ZIndex = 11
-	local list = make("ScrollingFrame", {
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(width - 24, height - 104),
-		Position = UDim2.fromOffset(12, 92),
-		CanvasSize = UDim2.fromOffset(0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 6,
-		ScrollingDire
+		local cols = { Colo
