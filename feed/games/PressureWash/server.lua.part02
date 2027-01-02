@@ -1,4 +1,33 @@
-.2, 112, 8.5, 0.5, 4.6, C.wood, Enum.Material.WoodPlanks, 18,
+	C.trunk, Enum.Material.Wood, { name = "Firewood", shape = Enum.PartType.Cylinder, collide = row == 0, shadow = true })
+		end
+	end
+	P(m, Vector3.new(4.4, 0.55, 0.55), CFrame.new(296, 2.2, 84) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(150, 62, 52), Enum.Material.Metal, { name = "HandPump", shape = Enum.PartType.Cylinder, collide = true })
+	P(m, Vector3.new(2.4, 0.35, 0.35), CFrame.new(296, 4.3, 82.9) * CFrame.Angles(math.rad(38), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "PumpHandle", shape = Enum.PartType.Cylinder, query = false })
+	-- scarecrow
+	P(m, Vector3.new(9, 0.4, 0.4), CFrame.new(344, 4.5, 76) * CFrame.Angles(0, 0, math.rad(90)),
+		C.woodDark, Enum.Material.Wood, { name = "ScarecrowPost", shape = Enum.PartType.Cylinder, collide = true })
+	box(m, 344, 7.0, 76, 5.6, 0.4, 0.4, C.woodDark, Enum.Material.Wood, 0, { name = "ScarecrowArms" })
+	box(m, 344, 6.2, 76, 2.2, 3.2, 1.1, Color3.fromRGB(190, 90, 60), Enum.Material.Fabric, 0,
+		{ name = "ScarecrowShirt", shadow = true })
+	P(m, Vector3.new(1.5, 1.5, 1.5), CFrame.new(344, 8.6, 76),
+		Color3.fromRGB(226, 196, 150), Enum.Material.Fabric, { name = "ScarecrowHead", shape = Enum.PartType.Ball, query = false })
+	P(m, Vector3.new(2.9, 0.22, 2.9), CFrame.new(344, 9.5, 76) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(232, 196, 110), Enum.Material.Fabric, { name = "ScarecrowHat", shape = Enum.PartType.Cylinder, query = false })
+	-- barn front dressing: lanterns, flower boxes, wagon
+	for _, lx in ipairs({ 288, 316 }) do
+		box(m, lx, 8.6, 106.2, 1.1, 1.5, 0.8, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0,
+			{ name = "BarnLantern", transp = 0.25, query = false })
+		box(m, lx, 3.2, 106.4, 4.6, 1.1, 1.2, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "FlowerBox", collide = true })
+		for i = 0, 3 do
+			P(m, Vector3.new(0.95, 0.8, 0.95), CFrame.new(lx - 1.7 + i * 1.15, 4.15, 106.4),
+				i % 2 == 0 and Color3.fromRGB(220, 110, 130) or C.leaf, Enum.Material.Grass,
+				{ name = "FlowerBoxBloom", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	box(m, 284, 2.2, 112, 8.5, 0.5, 4.6, C.wood, Enum.Material.WoodPlanks, 18,
 		{ name = "WagonBed", collide = true, shadow = true })
 	for _, off in ipairs({ { -3.2, -2.0 }, { 3.2, -2.0 }, { -3.2, 2.0 }, { 3.2, 2.0 } }) do
 		P(m, Vector3.new(0.4, 3.4, 3.4),
@@ -1446,41 +1475,4 @@ local function buildFarm()
 	box(f, bx, 9.5, bz, 38, 17, 30, barnRed, Enum.Material.WoodPlanks, 0,
 		{ name = "BarnWalls", collide = true, shadow = true })
 	for x = bx - 17, bx + 17, 3.4 do -- vertical board lines front
-		box(f, x, 9.5, bz - 15.06, 0.22, 17, 0.1, barnDark, Enum.Material.Wood, 0, { query = false })
-	end
-	for _, sx in ipairs({ -1, 1 }) do
-		for z = bz - 12, bz + 12, 4 do
-			box(f, bx + sx * 19.06, 9.5, z, 0.1, 17, 0.22, barnDark, Enum.Material.Wood, 0, { query = false })
-		end
-		-- side windows with white frames
-		for _, wz in ipairs({ bz - 8, bz + 2, bz + 10 }) do
-			box(f, bx + sx * 19.1, 11, wz, 0.3, 4.4, 3.6, C.trim, Enum.Material.Wood, 0, { name = "BarnWindowFrame" })
-			box(f, bx + sx * 19.2, 11, wz, 0.25, 3.8, 3.0, C.glass, Enum.Material.Glass, 0,
-				{ name = "BarnWindow", transp = 0.3 })
-		end
-	end
-	-- gambrel-ish roof: steep lower slabs + shallow upper slabs + ridge
-	local roofC = Color3.fromRGB(96, 92, 100)
-	for _, s in ipairs({ -1, 1 }) do
-		local lower = box(f, bx, 21.5, bz + s * 13.4, 41, 0.6, 10.5, roofC, Enum.Material.Slate, 0,
-			{ name = "BarnRoofLower", collide = true, shadow = true })
-		lower.CFrame = CFrame.new(bx + ox, 21.5, bz + s * 13.4 + oz) * CFrame.Angles(math.rad(s * 52), 0, 0)
-		local upper = box(f, bx, 26.6, bz + s * 6.2, 41, 0.6, 14.5, roofC, Enum.Material.Slate, 0,
-			{ name = "BarnRoofUpper", collide = true, shadow = true })
-		upper.CFrame = CFrame.new(bx + ox, 26.6, bz + s * 6.2 + oz) * CFrame.Angles(math.rad(s * 24), 0, 0)
-		-- stepped gambrel gable ends
-		for _, sx in ipairs({ -1, 1 }) do
-			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, barnRed, Enum.Material.WoodPlanks, 0,
-				{ name = "BarnGable", collide = true })
-			box(f, bx + sx * 18.6, 24.8, bz, 0.7, 4.4, 15, barnRed, Enum.Material.WoodPlanks, 0,
-				{ name = "BarnGable2", collide = true })
-		end
-	end
-	box(f, bx, 29.6, bz, 41.5, 0.7, 2.2, Color3.fromRGB(70, 66, 74), Enum.Material.Slate, 0,
-		{ name = "BarnRidge", shadow = true })
-	-- cupola + weathervane
-	box(f, bx, 31.4, bz, 4.4, 3.2, 4.4, C.trim, Enum.Material.Wood, 0, { name = "Cupola", collide = true, shadow = true })
-	P(f, Vector3.new(6.4, 3.4, 6.4), CFrame.new(bx, 34.6, bz), roofC, Enum.Material.Slate,
-		{ name = "CupolaRoof", mesh = "cone", shadow = true })
-	P(f, Vector3.new(0.22, 3.6, 0.22), CFrame.new(bx, 37.6, bz) * CFrame.Angles(0, 0, math.rad(90)),
-		C.
+		box(f, x, 9.5, bz - 15.06, 0.22, 17, 0.1, barnDark, Enum.Material.Wo

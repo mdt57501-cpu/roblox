@@ -1,4 +1,41 @@
-black, Enum.Material.Metal, { name = "VanePole", shape = Enum.PartType.Cylinder })
+od, 0, { query = false })
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		for z = bz - 12, bz + 12, 4 do
+			box(f, bx + sx * 19.06, 9.5, z, 0.1, 17, 0.22, barnDark, Enum.Material.Wood, 0, { query = false })
+		end
+		-- side windows with white frames
+		for _, wz in ipairs({ bz - 8, bz + 2, bz + 10 }) do
+			box(f, bx + sx * 19.1, 11, wz, 0.3, 4.4, 3.6, C.trim, Enum.Material.Wood, 0, { name = "BarnWindowFrame" })
+			box(f, bx + sx * 19.2, 11, wz, 0.25, 3.8, 3.0, C.glass, Enum.Material.Glass, 0,
+				{ name = "BarnWindow", transp = 0.3 })
+		end
+	end
+	-- gambrel-ish roof: steep lower slabs + shallow upper slabs + ridge
+	local roofC = Color3.fromRGB(96, 92, 100)
+	for _, s in ipairs({ -1, 1 }) do
+		local lower = box(f, bx, 21.5, bz + s * 13.4, 41, 0.6, 10.5, roofC, Enum.Material.Slate, 0,
+			{ name = "BarnRoofLower", collide = true, shadow = true })
+		lower.CFrame = CFrame.new(bx + ox, 21.5, bz + s * 13.4 + oz) * CFrame.Angles(math.rad(s * 52), 0, 0)
+		local upper = box(f, bx, 26.6, bz + s * 6.2, 41, 0.6, 14.5, roofC, Enum.Material.Slate, 0,
+			{ name = "BarnRoofUpper", collide = true, shadow = true })
+		upper.CFrame = CFrame.new(bx + ox, 26.6, bz + s * 6.2 + oz) * CFrame.Angles(math.rad(s * 24), 0, 0)
+		-- stepped gambrel gable ends
+		for _, sx in ipairs({ -1, 1 }) do
+			box(f, bx + sx * 18.6, 20.5, bz, 0.7, 5, 24, barnRed, Enum.Material.WoodPlanks, 0,
+				{ name = "BarnGable", collide = true })
+			box(f, bx + sx * 18.6, 24.8, bz, 0.7, 4.4, 15, barnRed, Enum.Material.WoodPlanks, 0,
+				{ name = "BarnGable2", collide = true })
+		end
+	end
+	box(f, bx, 29.6, bz, 41.5, 0.7, 2.2, Color3.fromRGB(70, 66, 74), Enum.Material.Slate, 0,
+		{ name = "BarnRidge", shadow = true })
+	-- cupola + weathervane
+	box(f, bx, 31.4, bz, 4.4, 3.2, 4.4, C.trim, Enum.Material.Wood, 0, { name = "Cupola", collide = true, shadow = true })
+	P(f, Vector3.new(6.4, 3.4, 6.4), CFrame.new(bx, 34.6, bz), roofC, Enum.Material.Slate,
+		{ name = "CupolaRoof", mesh = "cone", shadow = true })
+	P(f, Vector3.new(0.22, 3.6, 0.22), CFrame.new(bx, 37.6, bz) * CFrame.Angles(0, 0, math.rad(90)),
+		C.black, Enum.Material.Metal, { name = "VanePole", shape = Enum.PartType.Cylinder })
 	box(f, bx + 1.1, 38.8, bz, 2.6, 0.9, 0.16, C.black, Enum.Material.Metal, 0, { name = "VaneArrow" })
 	-- big sliding doors with white X braces (front)
 	for _, sx in ipairs({ -1, 1 }) do
@@ -1655,43 +1692,4 @@ function CONFIG.buildDeep5(hub)
   -- wash arch over spawn(0,58)->board(17,52) path, midpoint (8,55)
   local pillars = { { 15.2, 59.6 }, { 10.8, 47.4 } } -- LOOP3 narrower arch
   for pi, pp in ipairs(pillars) do
-    box(m, pp[1], 0.6, pp[2], 3.4, 1.2, 3.4, C.concrete, Enum.Material.Concrete, 0,
-      { name = "Deep5ArchBase", collide = true, shadow = true })
-    box(m, pp[1], 6.4, pp[2], 1.7, 10.6, 1.7,
-      pi == 1 and Color3.fromRGB(20,110,200) or teal, Enum.Material.Metal, 0,
-      { name = "Deep5ArchPillar", collide = true, shadow = true, refl = 0.2 })
-    for i, c in ipairs(cols) do -- rainbow nozzle stack on pillar face
-      P(m, Vector3.new(0.95, 1.35, 0.95),
-        CFrame.new(pp[1], 2.6 + i * 1.45, pp[2] + 1.15),
-        c, Enum.Material.SmoothPlastic,
-        { name = "Deep5ArchNozzle", mesh = "cone", query = false, refl = 0.3 })
-    end
-    P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(pp[1], 12.6, pp[2]),
-      Color3.fromRGB(255,196,40), Enum.Material.SmoothPlastic,
-      { name = "Deep5ArchCap", shape = Enum.PartType.Ball, query = false, refl = 0.3 })
-  end
-  local a = Vector3.new(pillars[1][1], 11.9, pillars[1][2])
-  local b = Vector3.new(pillars[2][1], 11.9, pillars[2][2])
-  P(m, Vector3.new(1.1, 1.1, (b - a).Magnitude),
-    CFrame.lookAt((a + b) / 2, b), Color3.fromRGB(20,60,130),
-    Enum.Material.Metal, { name = "Deep5ArchBar", shadow = true, refl = 0.2 })
-  for i = 0, 6 do -- foam bubbles hanging off the arch bar
-    local t = i / 6
-    local pos = a:Lerp(b, t)
-    P(m, Vector3.new(1.1, 1.1, 1.1), -- LOOP2 foam smaller
-      CFrame.new(pos.X, pos.Y - 1.15 - (i % 2) * 0.5, pos.Z),
-      C.white, Enum.Material.SmoothPlastic,
-      { name = "Deep5ArchFoam", shape = Enum.PartType.Ball, query = false, transp = 0.25, refl = 0.4 })
-  end
-  -- CrewA declutter: WASH CREW board removed (jobs/shop/upgrades
-  -- are tabs). Arch keeps modeled droplet ornaments instead.
-  for i = 0, 4 do
-    P(m, Vector3.new(1.15, 1.7, 1.15),
-      CFrame.new(9.2 + i * 1.9, 12.15 - math.abs(i - 2) * 0.28, 53.5),
-      ({ Color3.fromRGB(0,190,200), Color3.fromRGB(255,196,40),
-        Color3.fromRGB(226,52,44), Color3.fromRGB(64,180,90),
-        Color3.fromRGB(150,90,220) })[i + 1],
-      Enum.Material.Glass,
-      { name = "CrewADroplet", mesh = "cone", query = false, transp = 0.22, refl = 0.45 })
-  end
-  -- foam bub
+    box(m, pp[1], 0.6, pp[2], 3.4, 1.2, 3.4, C.concrete, Enum.

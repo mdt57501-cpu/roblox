@@ -1,4 +1,43 @@
-ble clusters at medallion edge
+Material.Concrete, 0,
+      { name = "Deep5ArchBase", collide = true, shadow = true })
+    box(m, pp[1], 6.4, pp[2], 1.7, 10.6, 1.7,
+      pi == 1 and Color3.fromRGB(20,110,200) or teal, Enum.Material.Metal, 0,
+      { name = "Deep5ArchPillar", collide = true, shadow = true, refl = 0.2 })
+    for i, c in ipairs(cols) do -- rainbow nozzle stack on pillar face
+      P(m, Vector3.new(0.95, 1.35, 0.95),
+        CFrame.new(pp[1], 2.6 + i * 1.45, pp[2] + 1.15),
+        c, Enum.Material.SmoothPlastic,
+        { name = "Deep5ArchNozzle", mesh = "cone", query = false, refl = 0.3 })
+    end
+    P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(pp[1], 12.6, pp[2]),
+      Color3.fromRGB(255,196,40), Enum.Material.SmoothPlastic,
+      { name = "Deep5ArchCap", shape = Enum.PartType.Ball, query = false, refl = 0.3 })
+  end
+  local a = Vector3.new(pillars[1][1], 11.9, pillars[1][2])
+  local b = Vector3.new(pillars[2][1], 11.9, pillars[2][2])
+  P(m, Vector3.new(1.1, 1.1, (b - a).Magnitude),
+    CFrame.lookAt((a + b) / 2, b), Color3.fromRGB(20,60,130),
+    Enum.Material.Metal, { name = "Deep5ArchBar", shadow = true, refl = 0.2 })
+  for i = 0, 6 do -- foam bubbles hanging off the arch bar
+    local t = i / 6
+    local pos = a:Lerp(b, t)
+    P(m, Vector3.new(1.1, 1.1, 1.1), -- LOOP2 foam smaller
+      CFrame.new(pos.X, pos.Y - 1.15 - (i % 2) * 0.5, pos.Z),
+      C.white, Enum.Material.SmoothPlastic,
+      { name = "Deep5ArchFoam", shape = Enum.PartType.Ball, query = false, transp = 0.25, refl = 0.4 })
+  end
+  -- CrewA declutter: WASH CREW board removed (jobs/shop/upgrades
+  -- are tabs). Arch keeps modeled droplet ornaments instead.
+  for i = 0, 4 do
+    P(m, Vector3.new(1.15, 1.7, 1.15),
+      CFrame.new(9.2 + i * 1.9, 12.15 - math.abs(i - 2) * 0.28, 53.5),
+      ({ Color3.fromRGB(0,190,200), Color3.fromRGB(255,196,40),
+        Color3.fromRGB(226,52,44), Color3.fromRGB(64,180,90),
+        Color3.fromRGB(150,90,220) })[i + 1],
+      Enum.Material.Glass,
+      { name = "CrewADroplet", mesh = "cone", query = false, transp = 0.22, refl = 0.45 })
+  end
+  -- foam bubble clusters at medallion edge
   for i = 1, 10 do
     local ang = i / 10 * math.pi * 2
     local r = 7.2 + (i % 3) * 0.8
@@ -1516,35 +1555,4 @@ local JOB_DEFS = {
 		sizeLabel = "Full house + cars", signPos = { 5, -20 }, signYaw = 180,
 		bonusText = "Homeowner bonus: get the Extras (both cars, bird bath, shed + shed roof, mailbox) 80% clean for +15% pay!",
 		surfaces = houseSurfaces(LOT_SPECS.green) },
-	{ id = "mansion_estate", tier = "big", name = "Mansion Estate", level = 7, pay = 6000, gearFactor = 1.44,
-		sizeLabel = "Estate", signPos = { 128, 20 }, signYaw = 0,
-		bonusText = "Estate bonus: get the Extras (fountain, gazebo, coping, mailbox, conservatory + carriage bay) 80% clean for +15% pay!",
-		surfaces = {
-			S("Front", { 133, 0.4, 29 }, 16, 15, "up", W.flat, 2.25),
-			S("Front", { 169, 0.4, 29 }, 16, 15, "up", W.flat, 2.25),
-			S("Front", { 151, 0.4, 21.5 }, 38, 3, "up", W.flat, 2.25),
-			S("Front", { 121.5, 0.42, 33 }, 12.5, 24, "up", W.drive, 2.25),
-			S("Front", { 160, 0.46, 32 }, 4, 22, "up", W.walk, 2.25),
-			S("Front", { 155, 1.44, 41.8 }, 23, 5.6, "up", W.patio, 2.25),
-			S("Front", { 150, 10, 44.7 }, 36, 15, "north", W.frontWall, 2.25),
-			S("Front", { 121.5, 4.6, 45.8 }, 12.5, 8, "north", W.garageDoor, 2.25),
-			S("Sides", { 170.3, 10, 60 }, 26, 15, "east", W.sideWall, 2.25),
-			S("Sides", { 112.7, 4.8, 59 }, 24, 8, "west", W.sideWall, 2.25),
-			S("Sides", { 175.5, 0.5, 60 }, 5.4, 58, "up", W.walk, 2.25),
-			S("Sides", { 110.5, 0.5, 60 }, 4.4, 58, "up", W.walk, 2.25),
-			S("Backyard", { 150, 10, 75.3 }, 36, 15, "south", W.backWall, 2.25),
-			S("Backyard", { 150, 0.74, 82 }, 42, 11.5, "up", W.patio, 2.25),
-			S("Backyard", { 162, 0.66, 90.6 }, 29, 3, "up", W.patio, 2.25),
-			S("Backyard", { 162, 0.66, 105.4 }, 29, 3, "up", W.patio, 2.25),
-			S("Backyard", { 149.2, 0.66, 98 }, 3, 13, "up", W.patio, 2.25),
-			S("Backyard", { 174.8, 0.66, 98 }, 3, 13, "up", W.patio, 2.25),
-			S("Backyard", { 122, 0.54, 90 }, 4.4, 20, "up", W.walk, 2.25),
-			S("Backyard", { 150, 0.54, 90 }, 34, 4.4, "up", W.walk, 2.25),
-			S("Backyard", { 145, 3, 111.7 }, 68, 5, "north", W.fence, 2.25),
-			S("Backyard", { 181.7, 3, 82 }, 52, 5, "west", W.fence, 2.25),
-			S("Backyard", { 108.3, 3, 95 }, 30, 5, "east", W.fence, 2.25),
-			S("Extras", { 151, 1.85, 29 }, 10, 10, "up", W.backWall, 1.8),
-			S("Extras", { 122, 0.75, 98 }, 13, 13, "up", W.patio, 1.9),
-			S("Extras", { 166, 3.5, 20 }, 2.4, 1.8, "north", W.shed, 0.9),
-			S("Extras", { 162, 3.34, 89.2 }, 2.4, 5.6, "up", W.patio, 1.4),
-			S("Extras", { 162, 1.2, 90.6 },
+	{ id = "mansion_estate", tier = "big", name = "Mansion Estate", leve

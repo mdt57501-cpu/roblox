@@ -1,4 +1,38 @@
-barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+Enum.PartType.Cylinder, nil, "LanceShroud")
+	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
+		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
+	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
+		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
+	for i = 0, 1 do -- muzzle rings
+		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
+			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "MuzzleRing")
+	end
+	-- nozzle head per type; tipZ = exact water origin (handle-local)
+	local tipZ = -2.05 - barrelLen
+	if d.nozzle == "jet" then -- long narrow cone + pinhole face
+		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
+			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
+			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
+		tipZ = -2.55 - barrelLen
+	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
+		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(0, 1.25, -1.95 - barrelLen),
+			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
+		for _, a in ipairs({ 35, 155, 275 }) do
+			local rad = math.rad(a)
+			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
+				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
+					* CFrame.Angles(math.rad(-90), 0, rad),
+				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
+		end
+		tipZ = -2.5 - barrelLen
+	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
+		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
+			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
 			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
 		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
 			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
@@ -1933,26 +1967,4 @@ local HOMEOWNER_LOOKS = {
 		pants = Color3.fromRGB(50, 54, 70), hairColor = C.black, hairStyle = "short" },
 	brick_pool = { character = "Char_HomeownerWoman", skin = SKIN[1], shirt = Color3.fromRGB(240, 180, 60), stripe = C.white,
 		pants = Color3.fromRGB(240, 240, 245), hairColor = Color3.fromRGB(220, 180, 90), hairStyle = "long", shorts = true },
-	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(80, 160, 90), stripe = Color3.fromRGB(250, 220, 120),
-		pants = Color3.fromRGB(90, 70, 50), hairColor = C.black, hairStyle = "bun" },
-	mansion_estate = { character = "Char_HomeownerWoman", skin = SKIN[2], shirt = Color3.fromRGB(52, 56, 72), stripe = Color3.fromRGB(250, 200, 40),
-		pants = Color3.fromRGB(240, 238, 228), hairColor = Color3.fromRGB(215, 215, 218),
-		hairStyle = "greybun", glasses = true },
-	storefront_plaza = { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(160, 44, 44), stripe = C.white,
-		pants = Color3.fromRGB(40, 44, 52), hairColor = Color3.fromRGB(40, 28, 20),
-		hairStyle = "cap", hatColor = Color3.fromRGB(120, 44, 44), apron = true },
-	farm = { character = "Char_HomeownerMan", skin = SKIN[2], shirt = Color3.fromRGB(190, 60, 50), stripe = Color3.fromRGB(250, 220, 160),
-		pants = Color3.fromRGB(70, 90, 150), hairColor = Color3.fromRGB(120, 90, 60),
-		hairStyle = "hat", hatColor = Color3.fromRGB(232, 196, 110), vest = Color3.fromRGB(220, 200, 60) },
-}
-local QUICK_OWNER_LOOK = { character = "Char_HomeownerMan", skin = SKIN[3], shirt = Color3.fromRGB(90, 140, 180), stripe = C.white,
-	pants = Color3.fromRGB(70, 74, 84), hairColor = Color3.fromRGB(60, 44, 30), hairStyle = "short" }
-
--- Called by buildSiteInstance while world/OFF point at the site, so
--- the model + talk prompt land in the site folder (owner-validated).
--- WAVE2 homeowner personality lines by job type: {near, 30%, 65%, 90%}
-local HOMEOWNER_LINES = {
-	maple_house = { "Mind the flower beds!", "The siding's waking up...", "Wow, look at that shine!", "Nearly perfect -- porch lemonade's on me!" },
-	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
-	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
-	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had 
+	green_cars = { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Co

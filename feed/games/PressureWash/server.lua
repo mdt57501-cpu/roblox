@@ -2793,8 +2793,41 @@ local function buildShopInteriorV9(shop, cx, cz)
 	end
 	P(m, Vector3.new(2.6, 1.9, 1.9), CFrame.new(cx - 3.5, 1.9, cz + 13.4) * CFrame.Angles(0, 0, math.rad(90)),
 		V9.charcoal, Enum.Material.Metal, { name = "TrashBin", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	sign(m, cx + 19.3, 9.5, cz - 6, 8, 3.4, 90, "FOAM = 2x CLEAN", "spray, wait, rinse", V9.terra, C.white)
-	sign(m, cx - 19.3, 11.8, cz - 6, 8, 3.4, -90, "SURFACE CLEANER", "the wide swath king", V9.navy, C.white)
+	-- TASK-C declutter: FOAM/SURFACE poster boards removed (SHOP owns
+	-- the words); modeled gear on marble plinths reads instead.
+	for _, d in ipairs({ { 19.3, V9.terra, "foam" }, { -19.3, V9.navy, "disc" } }) do
+		local px = cx + d[1]
+		box(m, px, 1.6, cz - 6, 2.6, 3.2, 5.2, C.white, Enum.Material.Marble, 0,
+			{ name = "GearPlinth", collide = true, shadow = true, tex = "marble" })
+		box(m, px, 3.35, cz - 6, 3.0, 0.3, 5.6, d[2], Enum.Material.Metal, 0,
+			{ name = "GearPlinthCap", query = false, tex = "metal" })
+		if d[3] == "foam" then -- foam cannon: bottle, neck, fan nozzle, foam blobs
+			P(m, Vector3.new(2.4, 1.7, 1.7), CFrame.new(px, 4.7, cz - 6) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(250, 250, 246), Enum.Material.SmoothPlastic,
+				{ name = "FoamBottle", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(1.1, 0.8, 0.8), CFrame.new(px, 6.35, cz - 6) * CFrame.Angles(0, 0, math.rad(90)),
+				V9.terra, Enum.Material.Metal, { name = "FoamNeck", shape = Enum.PartType.Cylinder, query = false })
+			box(m, px, 7.15, cz - 6, 1.9, 0.55, 0.5, C.black, Enum.Material.Metal, 0,
+				{ name = "FoamNozzle", query = false })
+			for i = 0, 4 do
+				P(m, Vector3.new(0.75, 0.75, 0.75),
+					CFrame.new(px - 1.1 + i * 0.55, 3.85 + (i % 2) * 0.35, cz - 4.1),
+					Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic,
+					{ name = "FoamBlob", shape = Enum.PartType.Ball, query = false })
+			end
+		else -- surface cleaner: wide disc, twin jets, handle bar, clean stripe
+			P(m, Vector3.new(0.55, 4.4, 4.4), CFrame.new(px, 3.8, cz - 6),
+				V9.navy, Enum.Material.Metal, { name = "SurfaceDisc", shape = Enum.PartType.Cylinder, query = false })
+			for _, s in ipairs({ -1.5, 1.5 }) do
+				P(m, Vector3.new(0.5, 0.55, 0.55), CFrame.new(px, 3.45, cz - 6 + s),
+					C.yellow, Enum.Material.Metal, { name = "SurfaceJet", shape = Enum.PartType.Ball, query = false })
+			end
+			P(m, Vector3.new(3.6, 0.28, 0.28), CFrame.new(px, 6.1, cz - 6) * CFrame.Angles(0, 0, math.rad(55)),
+				C.metal, Enum.Material.Metal, { name = "SurfaceHandle", shape = Enum.PartType.Cylinder, query = false })
+			box(m, px, 3.56, cz - 6, 2.2, 0.1, 4.6, Color3.fromRGB(150, 220, 235),
+				Enum.Material.SmoothPlastic, 0, { name = "CleanStripe", query = false })
+		end
+	end
 	-- modeled washer lineup flanking the entrance (front faces +Z/south
 	-- approach: builder front is -Z, so yaw 180) + nozzle display rack
 	CONFIG.v9WasherUnit(m, CFrame.new(cx - 7.5, 0.6, cz + 11.5) * CFrame.Angles(0, math.pi, 0), Color3.fromRGB(196, 64, 48))
