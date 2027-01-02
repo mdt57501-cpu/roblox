@@ -1074,6 +1074,21 @@ local function buildPlot(idx)
 	sign(plot.sellGroup,"SELL SOAP HERE",19,3.2,ox,13,31,PAL.teal,PAL.white)
 	soapStack(plot.sellGroup,ox-7,5.1,32,4); soapStack(plot.sellGroup,ox+7,5.1,32,3)
 	bottle(plot.sellGroup,ox+3,5.1,31,PAL.pink,1.2)
+	-- Crew D detail: gift-wrap spot on the counter top (same
+	-- footprint, sell lane clear) -- wrapped bar + bow, ribbon
+	-- spool, scissors, tag stack. Decorative only.
+	box(plot.sellGroup,"GiftWrapBar",2.3,0.85,1.5,ox-3.2,5.55,31.2,PAL.mint,Enum.Material.SmoothPlastic,{yaw=14})
+	box(plot.sellGroup,"GiftWrapBand",2.4,0.92,0.5,ox-3.2,5.55,31.2,PAL.coral,Enum.Material.SmoothPlastic,{yaw=14})
+	ball(plot.sellGroup,"GiftBowL",0.72,ox-3.55,6.25,31.2,PAL.coral,Enum.Material.SmoothPlastic)
+	ball(plot.sellGroup,"GiftBowR",0.72,ox-2.85,6.25,31.2,PAL.coral,Enum.Material.SmoothPlastic)
+	cyl(plot.sellGroup,"RibbonSpool",0.62,0.85,ox-1.4,5.55,32.6,PAL.pink,Enum.Material.Fabric,{roll=0})
+	cyl(plot.sellGroup,"RibbonSpoolTop",0.78,0.18,ox-1.4,6.05,32.6,PAL.wood,Enum.Material.Wood,{roll=0})
+	box(plot.sellGroup,"RibbonTail",1.5,0.12,0.42,ox-0.55,5.2,32.9,PAL.pink,Enum.Material.Fabric,{yaw=-28})
+	box(plot.sellGroup,"ScissorBladeA",1.25,0.1,0.3,ox+5.6,5.22,32.7,PAL.metal,Enum.Material.Metal,{yaw=24})
+	box(plot.sellGroup,"ScissorBladeB",1.25,0.1,0.3,ox+5.6,5.3,32.7,PAL.metal,Enum.Material.Metal,{yaw=-14})
+	ball(plot.sellGroup,"ScissorGripA",0.5,ox+6.25,5.3,33.15,PAL.purple,Enum.Material.SmoothPlastic)
+	ball(plot.sellGroup,"ScissorGripB",0.5,ox+6.3,5.3,32.3,PAL.purple,Enum.Material.SmoothPlastic)
+	box(plot.sellGroup,"GiftTagStack",1.05,0.3,0.75,ox+1.6,5.28,32.8,PAL.white,Enum.Material.SmoothPlastic,{yaw=-16})
 	plot.sellPos = Vector3.new(ox,4,32)
 	plot.sellPrompt = prompt(plot.sellGroup:FindFirstChild("SellCounter"), "Sell all soap", 0.35)
 	-- dressing: crates, barrels, bottles, lanterns, trees, bunting
@@ -1479,23 +1494,36 @@ local function doBuy(player, id)
 		refreshPlot(plot); sendState(player); return
 	end end
 end
-local function doHire(player)
+local function doHire(player, slot)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
 	if not st.owned.conveyor then toast(player,"Workers need the Conveyor Belt first!") return end
 	if st.workers >= 5 then toast(player,"Worker team full (5)!") return end
+	-- Crew D slot truth: hires are sequential (escalating cost), so a
+	-- named candidate past the next slot cannot be hired out of order.
+	slot = tonumber(slot)
+	if slot and math.floor(slot) ~= st.workers + 1 then
+		toast(player,"Hire worker "..(st.workers+1).." first - the team hires in order.") return
+	end
 	local cost = WORKER_COST[st.workers+1]
 	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
 	st.cash = st.cash - cost; st.workers = st.workers + 1
 	toast(player,"Worker hired as "..st.workerRoles[st.workers].."! +"..workerRate(st,st.workers).." bars/sec (ASSIGN in WORKERS to move stations).")
 	refreshPlot(plot); sendState(player)
 end
-local function doFire(player)
+local function doFire(player, slot)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
 	if st.workers <= 0 then toast(player,"No workers to fire.") return end
+	-- Crew D slot truth: FIRE removes THAT worker (roles shift up),
+	-- not silently the last hire while the card named someone else.
+	slot = math.floor(tonumber(slot) or st.workers)
+	if slot < 1 or slot > st.workers then toast(player,"That worker is not on your team.") return end
+	local def = {"Mixer","Presser","Seller","Packer","Mixer"}
+	for i = slot, 4 do st.workerRoles[i] = st.workerRoles[i+1] end
+	st.workerRoles[5] = def[5]
 	st.workers = st.workers - 1
-	toast(player,"Worker fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
+	toast(player,"Worker "..slot.." fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
 	refreshPlot(plot); sendState(player)
 end
 local function doAssign(player, slot)
@@ -1553,8 +1581,8 @@ ActionR.OnServerEvent:Connect(function(player, action, arg)
 	elseif action=="press" then doPress(player)
 	elseif action=="sell" then doSell(player)
 	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
-	elseif action=="hire" then doHire(player)
-	elseif action=="fire" then doFire(player)
+	elseif action=="hire" then doHire(player, arg)
+	elseif action=="fire" then doFire(player, arg)
 	elseif action=="assign" then doAssign(player, arg)
 	elseif action=="prestige" then doPrestige(player)
 	elseif action=="daily" then doDaily(player)

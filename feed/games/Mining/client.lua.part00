@@ -466,7 +466,11 @@ leaveCrewBtn.MouseButton1Click:Connect(function()
 	crewPanel.Visible = false; R.CoopLeave:FireServer()
 end)
 coopBtn.MouseButton1Click:Connect(function()
-	crewPanel.Visible = not crewPanel.Visible
+	-- Crew D one-modal: CO-OP never stacks over another panel
+	local opening = not crewPanel.Visible
+	if opening and R8C.closeAllPanels then R8C.closeAllPanels() end
+	crewPanel.Visible = opening
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
 end)
 local inviteBanner = frame(gui, 0.5, 0.215, 0.46, 0.15, PANEL, 0.03) -- R9 below objective/progress
 inviteBanner.AnchorPoint = Vector2.new(0.5, 0)
@@ -584,7 +588,11 @@ local function saveSettings()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	settingsPanel.Visible = not settingsPanel.Visible
+	-- Crew D one-modal: SETTINGS never stacks over another panel
+	local opening = not settingsPanel.Visible
+	if opening and R8C.closeAllPanels then R8C.closeAllPanels() end
+	settingsPanel.Visible = opening
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
 	refreshSoundButtons()
 end)
 muteBtn.MouseButton1Click:Connect(function()
@@ -843,7 +851,18 @@ local function closeAllPanels()
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
 	if R8C.ref and R8C.ref.closeDialogue then R8C.ref.closeDialogue() end
+	-- Crew D one-modal: HOW-TO closes with everything else
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	backdrop.Visible = false
+end
+R8C.closeHowTo = function()
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 end
 backdrop.MouseButton1Click:Connect(closeAllPanels)
 R8C.syncBackdrop = function()
@@ -921,6 +940,7 @@ function R8C.refreshTrophies()
 end
 R8C.trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	jobsPanel.Visible = false; shopPanel.Visible = false; settingsPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -1002,6 +1022,7 @@ end
 
 jobsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	shopPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -1010,6 +1031,7 @@ jobsBtn.MouseButton1Click:Connect(function()
 end)
 shopBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	jobsPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -1953,24 +1975,4 @@ end)
 	local REF = { workers = {}, dialogue = nil, lineIdx = 1,
 		typeToken = 0, npcCooldown = {}, arrows = {}, arrowAt = 0 }
 	R8C.ref = REF
-	-- left icon rail backdrop behind the side-button column
-	local rail = frame(gui, 0.004, 0.145, 0.131, 0.42, rgb(24, 20, 18), 0.35)
-	rail.ZIndex = 0
-	-- Crew-C declutter: ONE objective display (the top-centre bar
-	-- with step/backpack/cart/next-buy). This card is minimap-only;
-	-- it used to repeat a truncated copy of the same objective.
-	local card = frame(gui, 0.838, 0.012, 0.15, 0.135, rgb(18, 28, 48), 0.06)
-	card.Name = "ObjectiveCard"
-	label(card, "MAP", 0.06, 0.02, 0.88, 0.16, 13, GOLD, Enum.TextXAlignment.Center)
-	local map = frame(card, 0.06, 0.20, 0.88, 0.74, rgb(52, 96, 64), 0.05)
-	map.Name = "Minimap"
-	REF.mapDots = {}
-	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
-			{ "player", rgb(255, 255, 255) }, { "target", rgb(90, 255, 140) } }) do
-		local dot = frame(map, 0.5, 0.5, 0.09, 0.16, spec[2], 0)
-		dot.AnchorPoint = Vector2.new(0.5, 0.5)
-		local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = dot
-		REF.mapDots[spec[1]] = dot
-	end
-	local function mapPos(dot, x, z) -- hub x -90..90, z -30..90 -> map
-		dot.Position = UDim2.new(math.clamp((x + 90)
+	-- left 

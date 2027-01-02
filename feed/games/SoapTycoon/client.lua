@@ -474,7 +474,8 @@ local function closeWorkersOverlay()
 	local pg=player:FindFirstChildOfClass("PlayerGui")
 	if pg then for _,d in ipairs(pg:GetDescendants()) do
 		if d.Name=="WorkerE_Manage" or d.Name=="WorkerE_Card"
-			or d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Hidden" then d.Visible=false end
+			or d.Name=="WorkerE_Dialogue" or d.Name=="WorkerE_Hidden"
+			or d.Name=="HowToCard" then d.Visible=false end -- Crew D one-modal
 	end end
 end
 button(gui,"BUILD / EXPAND","cart",0.015,0.86,0.145,0.095,C(255,170,0),C(255,215,90),function() closeWorkersOverlay(); shopP.Visible=not shopP.Visible; questP.Visible=false; setP.Visible=false end)
@@ -1204,8 +1205,14 @@ print("[SoapTycoon] client ready")
 		end
 		if row.worker then
 			if CFG.kind == "soap" then
-				ActionR:FireServer(row.hired and "fire" or "hire")
-				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…")
+				-- Crew D slot truth: hires are sequential; FIRE is slot-specific
+				local n = tonumber(state and state.workers) or 0
+				if not row.hired and row.soapSlot ~= n + 1 then
+					objSub.Text = "Hire worker " .. (n + 1) .. " first - the team hires in order."
+					return
+				end
+				ActionR:FireServer(row.hired and "fire" or "hire", row.soapSlot)
+				objSub.Text = row.hired and ("Firing " .. row.name .. "…") or ("Hiring " .. row.name .. "…")
 				return
 			end
 			if row.hired then
@@ -1325,6 +1332,10 @@ print("[SoapTycoon] client ready")
 	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
 	-- objective card opens BUILD / EXPAND (the one station list)
 	objHit.MouseButton1Click:Connect(function()
+		-- Crew D one-modal: objective BUILD never stacks over WORKERS/HOW-TO
+		showOnly(nil)
+		local hc = gui:FindFirstChild("HowToCard", true)
+		if hc then hc.Visible = false end
 		shopP.Visible = not shopP.Visible; questP.Visible = false; setP.Visible = false
 	end)
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end)

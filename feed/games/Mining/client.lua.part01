@@ -1,4 +1,24 @@
- / 180, 0.04, 0.96), 0,
+icon rail backdrop behind the side-button column
+	local rail = frame(gui, 0.004, 0.145, 0.131, 0.42, rgb(24, 20, 18), 0.35)
+	rail.ZIndex = 0
+	-- Crew-C declutter: ONE objective display (the top-centre bar
+	-- with step/backpack/cart/next-buy). This card is minimap-only;
+	-- it used to repeat a truncated copy of the same objective.
+	local card = frame(gui, 0.838, 0.012, 0.15, 0.135, rgb(18, 28, 48), 0.06)
+	card.Name = "ObjectiveCard"
+	label(card, "MAP", 0.06, 0.02, 0.88, 0.16, 13, GOLD, Enum.TextXAlignment.Center)
+	local map = frame(card, 0.06, 0.20, 0.88, 0.74, rgb(52, 96, 64), 0.05)
+	map.Name = "Minimap"
+	REF.mapDots = {}
+	for _, spec in ipairs({ { "shop", rgb(255, 140, 70) },
+			{ "player", rgb(255, 255, 255) }, { "target", rgb(90, 255, 140) } }) do
+		local dot = frame(map, 0.5, 0.5, 0.09, 0.16, spec[2], 0)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0.5, 0); cc.Parent = dot
+		REF.mapDots[spec[1]] = dot
+	end
+	local function mapPos(dot, x, z) -- hub x -90..90, z -30..90 -> map
+		dot.Position = UDim2.new(math.clamp((x + 90) / 180, 0.04, 0.96), 0,
 			math.clamp((z + 30) / 120, 0.08, 0.92), 0)
 	end
 	mapPos(REF.mapDots.shop, -34, 14)
@@ -173,6 +193,7 @@
 	local workersBtn = button(gui, "\u{2605} WORKERS", 0.012, 0.485, 0.115, 0.055, rgb(34, 158, 92))
 	workersBtn.Name = "WorkersBtn"
 	workersBtn.MouseButton1Click:Connect(function()
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 		jobsPanel.Visible = false; shopPanel.Visible = false
 		settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 		crewPanel.Visible = false
@@ -366,7 +387,11 @@ do -- gold-nugget gloss, distinct from the open button
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
   end
 end
-local function setCard(v) card.Visible = v; backdrop.Visible = v end
+local function setCard(v)
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if v and R8C.closeAllPanels then R8C.closeAllPanels() end
+  card.Visible = v; backdrop.Visible = v
+end
 btn.Activated:Connect(function() setCard(not card.Visible) end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)

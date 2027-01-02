@@ -1,4 +1,36 @@
-edMix = st.owned.table and 2 or 4
+ck(); return end
+		if not fallbackNoted then -- info once per session, never warn-spam
+			fallbackNoted = true
+			print("[state-safety] SoapTycoon sendState fallback (once/session): " .. tostring(err))
+		end
+		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
+			pcall(function()
+				StateR:FireClient(player, { _minimal = true, cash = 0, bars = 0, cap = 0, level = 1, xp = 0,
+				xpNext = 100, prestige = 0, workers = 0, barValue = 0, auto = 0,
+				owned = {}, pressed = 0, sold = 0, earned = 0, tutorial = 0,
+				plotX = 0, stage = "mix", mix = 0, dailyReady = false, questsDone = {} })
+			end)
+		end
+	end
+end)()
+local function toast(player,msg) ToastR:FireClient(player,msg) end
+local function gainXP(player, st, n)
+	st.xp = st.xp + n
+	while st.xp >= st.level*100 do st.xp = st.xp - st.level*100; st.level = st.level + 1
+		toast(player,"LEVEL UP! You are level "..st.level) end
+end
+
+local pressAnim = {}
+local function nearPos(player,pos,dist)
+	local char=player.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return true end -- harness / no character: allow
+	return (hrp.Position-pos).Magnitude <= dist
+end
+local function doHand(player, action)
+	local st=data[player]; local plot=plotOf(player)
+	if not st or not plot then return end
+	if not nearPos(player, plot.handPos, 24) then toast(player,"Walk to your hand bench (MIX -> POUR -> CUT)!") return end
+	local needMix = st.owned.table and 2 or 4
 	if action=="mix" then
 		if st.stage~="mix" then toast(player,"Next: "..string.upper(st.stage).." your batch!") return end
 		st.mix = st.mix + 1
@@ -85,23 +117,36 @@ local function doBuy(player, id)
 		refreshPlot(plot); sendState(player); return
 	end end
 end
-local function doHire(player)
+local function doHire(player, slot)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
 	if not st.owned.conveyor then toast(player,"Workers need the Conveyor Belt first!") return end
 	if st.workers >= 5 then toast(player,"Worker team full (5)!") return end
+	-- Crew D slot truth: hires are sequential (escalating cost), so a
+	-- named candidate past the next slot cannot be hired out of order.
+	slot = tonumber(slot)
+	if slot and math.floor(slot) ~= st.workers + 1 then
+		toast(player,"Hire worker "..(st.workers+1).." first - the team hires in order.") return
+	end
 	local cost = WORKER_COST[st.workers+1]
 	if st.cash < cost then toast(player,"Need $"..cost.." to hire a worker.") return end
 	st.cash = st.cash - cost; st.workers = st.workers + 1
 	toast(player,"Worker hired as "..st.workerRoles[st.workers].."! +"..workerRate(st,st.workers).." bars/sec (ASSIGN in WORKERS to move stations).")
 	refreshPlot(plot); sendState(player)
 end
-local function doFire(player)
+local function doFire(player, slot)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
 	if st.workers <= 0 then toast(player,"No workers to fire.") return end
+	-- Crew D slot truth: FIRE removes THAT worker (roles shift up),
+	-- not silently the last hire while the card named someone else.
+	slot = math.floor(tonumber(slot) or st.workers)
+	if slot < 1 or slot > st.workers then toast(player,"That worker is not on your team.") return end
+	local def = {"Mixer","Presser","Seller","Packer","Mixer"}
+	for i = slot, 4 do st.workerRoles[i] = st.workerRoles[i+1] end
+	st.workerRoles[5] = def[5]
 	st.workers = st.workers - 1
-	toast(player,"Worker fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
+	toast(player,"Worker "..slot.." fired. Auto rate now "..string.format("%.2f",autoRate(st)).." bars/sec.")
 	refreshPlot(plot); sendState(player)
 end
 local function doAssign(player, slot)
@@ -159,8 +204,8 @@ ActionR.OnServerEvent:Connect(function(player, action, arg)
 	elseif action=="press" then doPress(player)
 	elseif action=="sell" then doSell(player)
 	elseif action=="buy" and type(arg)=="string" then doBuy(player, arg)
-	elseif action=="hire" then doHire(player)
-	elseif action=="fire" then doFire(player)
+	elseif action=="hire" then doHire(player, arg)
+	elseif action=="fire" then doFire(player, arg)
 	elseif action=="assign" then doAssign(player, arg)
 	elseif action=="prestige" then doPrestige(player)
 	elseif action=="daily" then doDaily(player)

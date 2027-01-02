@@ -828,7 +828,13 @@ end
 -- the player lands the finish/tip, and only work while the owner
 -- is on site. Wages settle at finish (see CONFIG.crewWageDue).
 ;(function()
-	local ROLE_EFF = { Miner = 1, Sorter = 0.7, Hauler = 0.45 } -- chop
+	-- Crew D tune (sim vs duration_sim player model): at 1/0.7/0.45
+	-- the default crew mined 49.2% of a QUICK coal contract alone in
+	-- 120s headless and an all-FACE best trio ~68% (~102% of player
+	-- mining dps) -- crew replaced the player. x0.65: default ~32%,
+	-- best trio ~44% (~66% of player dps, Car-crew parity), wage
+	-- still finish-only capped 35%.
+	local ROLE_EFF = { Miner = 0.65, Sorter = 0.46, Hauler = 0.29 } -- chop
 	local CARRY_CAP = { Hauler = 3, Sorter = 2, Miner = 1 }
 	local COAT = { rgb(64, 150, 220), rgb(240, 170, 60), rgb(120, 200, 120),
 		rgb(220, 110, 160), rgb(150, 120, 230), rgb(90, 200, 200) }
@@ -2034,13 +2040,4 @@ task.spawn(function()
 				local key = show and entry.sayText or nil
 				if key ~= entry.sayShown then
 					entry.sayShown = key
-					entry.bubble.Enabled = key ~= nil
-					if key then entry.bubbleLabel.Text = key end
-				end
-			end
-			local kind = reacting and entry.reaction or nil
-			if kind == "cheer" then bob += math.abs(math.sin(t * 9 + entry.phase)) * 0.5 end
-			local lookYaw = 0
-			if nearPos and nearDist < 20 then
-				local want = math.atan2(nearPos.X - cx, nearPos.Z - cz) - math.rad(entry.ry)
-				while want > ma
+					entry.bubble.Enabled = key

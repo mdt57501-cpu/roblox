@@ -466,7 +466,11 @@ leaveCrewBtn.MouseButton1Click:Connect(function()
 	crewPanel.Visible = false; R.CoopLeave:FireServer()
 end)
 coopBtn.MouseButton1Click:Connect(function()
-	crewPanel.Visible = not crewPanel.Visible
+	-- Crew D one-modal: CO-OP never stacks over another panel
+	local opening = not crewPanel.Visible
+	if opening and R8C.closeAllPanels then R8C.closeAllPanels() end
+	crewPanel.Visible = opening
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
 end)
 local inviteBanner = frame(gui, 0.5, 0.215, 0.46, 0.15, PANEL, 0.03) -- R9 below objective/progress
 inviteBanner.AnchorPoint = Vector2.new(0.5, 0)
@@ -584,7 +588,11 @@ local function saveSettings()
 end
 settingsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
-	settingsPanel.Visible = not settingsPanel.Visible
+	-- Crew D one-modal: SETTINGS never stacks over another panel
+	local opening = not settingsPanel.Visible
+	if opening and R8C.closeAllPanels then R8C.closeAllPanels() end
+	settingsPanel.Visible = opening
+	if R8C.syncBackdrop then R8C.syncBackdrop() end
 	refreshSoundButtons()
 end)
 muteBtn.MouseButton1Click:Connect(function()
@@ -843,7 +851,18 @@ local function closeAllPanels()
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
 	if R8C.ref and R8C.ref.closeDialogue then R8C.ref.closeDialogue() end
+	-- Crew D one-modal: HOW-TO closes with everything else
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 	backdrop.Visible = false
+end
+R8C.closeHowTo = function()
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Name == "DeepHowToCard" or d.Name == "DeepHowToBackdrop" then d.Visible = false end
+	end end
 end
 backdrop.MouseButton1Click:Connect(closeAllPanels)
 R8C.syncBackdrop = function()
@@ -921,6 +940,7 @@ function R8C.refreshTrophies()
 end
 R8C.trophyBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	jobsPanel.Visible = false; shopPanel.Visible = false; settingsPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -1002,6 +1022,7 @@ end
 
 jobsBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	shopPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -1010,6 +1031,7 @@ jobsBtn.MouseButton1Click:Connect(function()
 end)
 shopBtn.MouseButton1Click:Connect(function()
 	playSound("ui", "panel")
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 	jobsPanel.Visible = false; settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 	crewPanel.Visible = false
 	if R8C.ref and R8C.ref.workerPanel then R8C.ref.workerPanel.Visible = false end
@@ -2148,6 +2170,7 @@ end)
 	local workersBtn = button(gui, "\u{2605} WORKERS", 0.012, 0.485, 0.115, 0.055, rgb(34, 158, 92))
 	workersBtn.Name = "WorkersBtn"
 	workersBtn.MouseButton1Click:Connect(function()
+	if R8C.closeHowTo then R8C.closeHowTo() end -- Crew D one-modal
 		jobsPanel.Visible = false; shopPanel.Visible = false
 		settingsPanel.Visible = false; R8C.trophyPanel.Visible = false
 		crewPanel.Visible = false
@@ -2341,7 +2364,11 @@ do -- gold-nugget gloss, distinct from the open button
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5,0); c.Parent = f
   end
 end
-local function setCard(v) card.Visible = v; backdrop.Visible = v end
+local function setCard(v)
+  -- Crew D one-modal: HOW-TO never stacks over a panel
+  if v and R8C.closeAllPanels then R8C.closeAllPanels() end
+  card.Visible = v; backdrop.Visible = v
+end
 btn.Activated:Connect(function() setCard(not card.Visible) end)
 close.Activated:Connect(function() setCard(false) end)
 backdrop.Activated:Connect(function() setCard(false) end)

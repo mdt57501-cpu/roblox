@@ -1074,6 +1074,21 @@ local function buildPlot(idx)
 	sign(plot.sellGroup,"SELL SOAP HERE",19,3.2,ox,13,31,PAL.teal,PAL.white)
 	soapStack(plot.sellGroup,ox-7,5.1,32,4); soapStack(plot.sellGroup,ox+7,5.1,32,3)
 	bottle(plot.sellGroup,ox+3,5.1,31,PAL.pink,1.2)
+	-- Crew D detail: gift-wrap spot on the counter top (same
+	-- footprint, sell lane clear) -- wrapped bar + bow, ribbon
+	-- spool, scissors, tag stack. Decorative only.
+	box(plot.sellGroup,"GiftWrapBar",2.3,0.85,1.5,ox-3.2,5.55,31.2,PAL.mint,Enum.Material.SmoothPlastic,{yaw=14})
+	box(plot.sellGroup,"GiftWrapBand",2.4,0.92,0.5,ox-3.2,5.55,31.2,PAL.coral,Enum.Material.SmoothPlastic,{yaw=14})
+	ball(plot.sellGroup,"GiftBowL",0.72,ox-3.55,6.25,31.2,PAL.coral,Enum.Material.SmoothPlastic)
+	ball(plot.sellGroup,"GiftBowR",0.72,ox-2.85,6.25,31.2,PAL.coral,Enum.Material.SmoothPlastic)
+	cyl(plot.sellGroup,"RibbonSpool",0.62,0.85,ox-1.4,5.55,32.6,PAL.pink,Enum.Material.Fabric,{roll=0})
+	cyl(plot.sellGroup,"RibbonSpoolTop",0.78,0.18,ox-1.4,6.05,32.6,PAL.wood,Enum.Material.Wood,{roll=0})
+	box(plot.sellGroup,"RibbonTail",1.5,0.12,0.42,ox-0.55,5.2,32.9,PAL.pink,Enum.Material.Fabric,{yaw=-28})
+	box(plot.sellGroup,"ScissorBladeA",1.25,0.1,0.3,ox+5.6,5.22,32.7,PAL.metal,Enum.Material.Metal,{yaw=24})
+	box(plot.sellGroup,"ScissorBladeB",1.25,0.1,0.3,ox+5.6,5.3,32.7,PAL.metal,Enum.Material.Metal,{yaw=-14})
+	ball(plot.sellGroup,"ScissorGripA",0.5,ox+6.25,5.3,33.15,PAL.purple,Enum.Material.SmoothPlastic)
+	ball(plot.sellGroup,"ScissorGripB",0.5,ox+6.3,5.3,32.3,PAL.purple,Enum.Material.SmoothPlastic)
+	box(plot.sellGroup,"GiftTagStack",1.05,0.3,0.75,ox+1.6,5.28,32.8,PAL.white,Enum.Material.SmoothPlastic,{yaw=-16})
 	plot.sellPos = Vector3.new(ox,4,32)
 	plot.sellPrompt = prompt(plot.sellGroup:FindFirstChild("SellCounter"), "Sell all soap", 0.35)
 	-- dressing: crates, barrels, bottles, lanterns, trees, bunting
@@ -1360,36 +1375,4 @@ end
 	local fallbackNoted, lastOkAt = false, {}
 	return function(player)
 		local ok, err = pcall(impl, player)
-		if ok then lastOkAt[player] = os.clock(); return end
-		if not fallbackNoted then -- info once per session, never warn-spam
-			fallbackNoted = true
-			print("[state-safety] SoapTycoon sendState fallback (once/session): " .. tostring(err))
-		end
-		if os.clock() - (lastOkAt[player] or -1e9) > 30 then
-			pcall(function()
-				StateR:FireClient(player, { _minimal = true, cash = 0, bars = 0, cap = 0, level = 1, xp = 0,
-				xpNext = 100, prestige = 0, workers = 0, barValue = 0, auto = 0,
-				owned = {}, pressed = 0, sold = 0, earned = 0, tutorial = 0,
-				plotX = 0, stage = "mix", mix = 0, dailyReady = false, questsDone = {} })
-			end)
-		end
-	end
-end)()
-local function toast(player,msg) ToastR:FireClient(player,msg) end
-local function gainXP(player, st, n)
-	st.xp = st.xp + n
-	while st.xp >= st.level*100 do st.xp = st.xp - st.level*100; st.level = st.level + 1
-		toast(player,"LEVEL UP! You are level "..st.level) end
-end
-
-local pressAnim = {}
-local function nearPos(player,pos,dist)
-	local char=player.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp then return true end -- harness / no character: allow
-	return (hrp.Position-pos).Magnitude <= dist
-end
-local function doHand(player, action)
-	local st=data[player]; local plot=plotOf(player)
-	if not st or not plot then return end
-	if not nearPos(player, plot.handPos, 24) then toast(player,"Walk to your hand bench (MIX -> POUR -> CUT)!") return end
-	local ne
+		if ok then lastOkAt[player] = os.clo

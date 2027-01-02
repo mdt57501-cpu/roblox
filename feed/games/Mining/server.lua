@@ -4436,7 +4436,13 @@ end
 -- the player lands the finish/tip, and only work while the owner
 -- is on site. Wages settle at finish (see CONFIG.crewWageDue).
 ;(function()
-	local ROLE_EFF = { Miner = 1, Sorter = 0.7, Hauler = 0.45 } -- chop
+	-- Crew D tune (sim vs duration_sim player model): at 1/0.7/0.45
+	-- the default crew mined 49.2% of a QUICK coal contract alone in
+	-- 120s headless and an all-FACE best trio ~68% (~102% of player
+	-- mining dps) -- crew replaced the player. x0.65: default ~32%,
+	-- best trio ~44% (~66% of player dps, Car-crew parity), wage
+	-- still finish-only capped 35%.
+	local ROLE_EFF = { Miner = 0.65, Sorter = 0.46, Hauler = 0.29 } -- chop
 	local CARRY_CAP = { Hauler = 3, Sorter = 2, Miner = 1 }
 	local COAT = { rgb(64, 150, 220), rgb(240, 170, 60), rgb(120, 200, 120),
 		rgb(220, 110, 160), rgb(150, 120, 230), rgb(90, 200, 200) }
@@ -6774,4 +6780,19 @@ end)()
 	B("CrewCSluiceBucket", 1.8, 1.9, 1.8, cx + 3.9, 0.95, cz + 4.2, 90, 150, 200, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
 	B("CrewCSluiceShovelHandle", 0.26, 4.4, 0.26, cx - 3.9, 2.0, cz + 3.6, 170, 120, 70, Enum.Material.Wood, 0, 16)
 	B("CrewCSluiceShovelBlade", 1.15, 1.5, 0.3, cx - 4.55, 0.55, cz + 3.6, 150, 162, 178, Enum.Material.Metal, 0, 16)
+	-- Crew D detail: gold pan + classifier screen at the low end
+	-- (existing sluice footprint, lane clear, no sign).
+	B("CrewCPanRim", 0.32, 2.5, 2.5, cx - 3.7, 0.55, cz + 5.1, 70, 58, 46, Enum.Material.Metal, 0, 90, Enum.PartType.Cylinder)
+	B("CrewCPanBed", 0.3, 2.15, 2.15, cx - 3.7, 0.62, cz + 5.1, 120, 96, 64, Enum.Material.Slate, 0, 90, Enum.PartType.Cylinder)
+	B("CrewCPanWater", 0.18, 1.8, 1.8, cx - 3.7, 0.78, cz + 5.1, 96, 190, 240, Enum.Material.Glass, 0, 90, Enum.PartType.Cylinder)
+	for i = 1, 5 do
+		B("CrewCPanGold", 0.34, 0.26, 0.34, cx - 4.25 + (i % 3) * 0.55, 0.92, cz + 4.75 + math.floor(i / 3) * 0.6,
+			255, 205, 70, Enum.Material.Neon, i * 41, 0, Enum.PartType.Ball)
+	end
+	B("CrewCClassifierFrame", 2.7, 0.32, 2.1, cx + 3.9, 2.15, cz + 4.2, 96, 66, 40, Enum.Material.Wood, 0, 0)
+	for i = -2, 2 do
+		B("CrewCClassifierBar", 0.14, 0.14, 2.0, cx + 3.9 + i * 0.5, 2.34, cz + 4.2, 170, 178, 192, Enum.Material.Metal)
+	end
+	B("CrewCClassifierOre", 0.7, 0.55, 0.7, cx + 3.55, 2.6, cz + 4.0, 220, 120, 60, Enum.Material.Neon, 28, 10, Enum.PartType.Ball)
+	B("CrewCClassifierOre", 0.6, 0.5, 0.6, cx + 4.3, 2.58, cz + 4.55, 90, 230, 255, Enum.Material.Neon, -20, 8, Enum.PartType.Ball)
 end)()
