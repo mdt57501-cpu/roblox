@@ -56,7 +56,7 @@ local CONFIG = {
 	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 34, -- hub-compact: shop pulled to z=-22, short walk from spawn
+	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 90, -- spawn (0,58) is 82 from shop (0,-24): starter Longer Hose buyable at spawn (<60s first buy); job sites are far beyond 90, mid-job buys still blocked
 	JobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no dirt, no signs,
@@ -1054,12 +1054,12 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	LP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Body", collide = true, shadow = true })
 	LP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Shoulder", shadow = true })
-	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.22, collide = true, shadow = true, refl = 0.4 })
+	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", collide = true, shadow = true, refl = 0.55 }) -- solid glossy glass (Bobby)
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1583,7 +1583,10 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 		for i, p in ipairs(parts) do
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
 		end
-		if toast then toast(player, toastText) end
+		if toast then
+			toast(player, moved and toastText
+				or "Moved back into place - hold E again to slide it aside.")
+		end
 	end)
 end
 
@@ -1606,11 +1609,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
 	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
 	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))
+		{ name = "Windshield", refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.35 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.35 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
@@ -1631,6 +1634,4 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	for _, sx in ipairs({ -1, 1 }) do
 		tp(Vector3.new(0.35, 1.6, 11.5), sx * 3.2, 3.6, -2.8, blue, Enum.Material.Metal, { name = "BedRail" })
 	end
-	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), Enum.Material.Metal,
-		{ name = "TruckTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true },
-		CFrame.Angles(math.rad(90), 0, 0
+	tp(Vector3.new(5.4, 9.0, 5.4), 0, 5.6, -3.2, Color3.fromRGB(240, 244, 248), E

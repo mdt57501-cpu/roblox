@@ -56,7 +56,7 @@ local CONFIG = {
 	SprayMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	SprayTickDamage = 9,                      -- base HP per accepted tick, fan, pressure 0
 	FoamDuration = 20, FoamDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 34, -- hub-compact: shop pulled to z=-22, short walk from spawn
+	ShopPos = Vector3.new(0, 4, -24), ShopBuyRadius = 90, -- spawn (0,58) is 82 from shop (0,-24): starter Longer Hose buyable at spawn (<60s first buy); job sites are far beyond 90, mid-job buys still blocked
 	JobResetCooldown = 45,                    -- legacy field; private sites re-dirty by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no dirt, no signs,
@@ -1054,12 +1054,12 @@ local function makeCar(parent, x, z, yawDeg, bodyColor, name)
 	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	LP(car, base, 0, 1.7, 0, 6, 1.9, 13, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Body", collide = true, shadow = true })
 	LP(car, base, 0, 2.85, -0.4, 5.4, 0.5, 12.4, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Shoulder", shadow = true })
-	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", transp = 0.22, collide = true, shadow = true, refl = 0.4 })
+	LP(car, base, 0, 4.0, -0.6, 5.2, 2.0, 6.4, C.glass, Enum.Material.Glass, 0, 0, 0, { name = "CabinGlass", collide = true, shadow = true, refl = 0.55 }) -- solid glossy glass (Bobby)
 	-- sloped hood + trunk wedges and raked windshield/rear glass
 	LP(car, base, 0, 3.15, 4.9, 5.7, 1.15, 3.6, bodyColor, Enum.Material.Metal, 0, 0, 0, { name = "Hood", wedge = true, shadow = true })
 	LP(car, base, 0, 3.2, -5.3, 5.7, 1.0, 2.6, bodyColor, Enum.Material.Metal, 0, 180, 0, { name = "TrunkDeck", wedge = true, shadow = true })
-	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", transp = 0.22, refl = 0.4 })
-	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", transp = 0.22, refl = 0.4 })
+	LP(car, base, 0, 4.25, 2.95, 5.0, 0.16, 2.3, C.glass, Enum.Material.Glass, -32, 0, 0, { name = "Windshield", refl = 0.55 })
+	LP(car, base, 0, 4.3, -4.05, 5.0, 0.16, 2.0, C.glass, Enum.Material.Glass, 30, 0, 0, { name = "RearGlass", refl = 0.55 })
 	for _, sx in ipairs({ -1, 1 }) do -- wheel-arch shadow discs + side skirt
 		for _, wz in ipairs({ 4.2, -4.2 }) do
 			LP(car, base, sx * 2.98, 1.35, wz, 0.16, 3.1, 3.1, Color3.fromRGB(16, 16, 18),
@@ -1583,7 +1583,10 @@ local function makeMovable(parent, parts, slide, actionText, objectText, toastTe
 		for i, p in ipairs(parts) do
 			if p.Parent then p.CFrame = moved and (orig[i] + slide) or orig[i] end
 		end
-		if toast then toast(player, toastText) end
+		if toast then
+			toast(player, moved and toastText
+				or "Moved back into place - hold E again to slide it aside.")
+		end
 	end)
 end
 
@@ -1606,11 +1609,11 @@ local function buildWorkTruckProp(parent, pos, yawDeg, subText, driveOpts) -- OF
 	tp(Vector3.new(6.2, 1.0, 17), 0, 1.7, 0, C.black, Enum.Material.Metal, { name = "Chassis", collide = true, shadow = true })
 	tp(Vector3.new(6.4, 4.4, 5.6), 0, 4.3, 5.2, blue, Enum.Material.Metal, { name = "Cab", collide = true, shadow = true })
 	tp(Vector3.new(5.8, 2.5, 0.35), 0, 5.5, 8.0, C.glass, Enum.Material.Glass,
-		{ name = "Windshield", transp = 0.2, refl = 0.4 }, CFrame.Angles(math.rad(-14), 0, 0))
+		{ name = "Windshield", refl = 0.55 }, CFrame.Angles(math.rad(-14), 0, 0))
 	tp(Vector3.new(6.2, 1.5, 2.6), 0, 3.6, 8.3, blue, Enum.Material.Metal,
 		{ name = "Hood", wedge = true, shadow = true })
-	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", transp = 0.35 })
-	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", transp = 0.35 })
+	tp(Vector3.new(0.4, 2.0, 4.6), -3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassL", refl = 0.55 })
+	tp(Vector3.new(0.4, 2.0, 4.6), 3.25, 5.3, 5.4, C.glass, Enum.Material.Glass, { name = "SideGlassR", refl = 0.55 })
 	tp(Vector3.new(6.6, 0.6, 6.0), 0, 6.8, 5.2, blue, Enum.Material.Metal, { name = "CabRoof", shadow = true })
 	tp(Vector3.new(6.0, 1.6, 0.5), 0, 2.8, 8.1, C.black, Enum.Material.Metal, { name = "Grille" })
 	tp(Vector3.new(1.7, 0.8, 0.3), -2.1, 3.9, 8.1, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, { name = "Headlight" })
@@ -5017,7 +5020,7 @@ local function buildFarm()
 	LP(tr, tb, -1.5, 4.4, -7.0, 1.1, 1.1, 0.4, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = "TractorLight" })
 	LP(tr, tb, 1.5, 4.4, -7.0, 1.1, 1.1, 0.4, Color3.fromRGB(238, 232, 205), Enum.Material.Glass, 0, 0, 0, { name = "TractorLight" })
 	LP(tr, tb, 0, 6.2, 2.8, 5.2, 5.6, 5.6, C.glass, Enum.Material.Glass, 0, 0, 0,
-		{ name = "TractorCab", transp = 0.35, collide = true, shadow = true })
+		{ name = "TractorCab", collide = true, shadow = true, refl = 0.55 })
 	LP(tr, tb, 0, 9.3, 2.8, 5.8, 0.6, 6.2, tractorGreen, Enum.Material.Metal, 0, 0, 0,
 		{ name = "TractorCabRoof", shadow = true })
 	for _, px in ipairs({ -2.5, 2.5 }) do
@@ -7492,7 +7495,7 @@ local function makeSwingGate(parent, hx, hz, len, dirX, dirZ, color, boardYs, ob
 					task.wait(0.03)
 				end
 			end)
-			if toast then toast(player, toastText) end
+			if toast then toast(player, open and toastText or "Gate closed.") end
 		end)
 end
 
@@ -8717,13 +8720,37 @@ local function zonePct(job, zone)
 	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 1000) / 10
 end
 
-local function jobZones(job)
+-- fromPos (optional, world Vector3): each unfinished zone also
+-- carries pos = its NEAREST remaining dirt cell to that point.
+-- The client trail/objective already prefers zones[].pos over its
+-- mask-centroid guess, so arrows aim at real nearest unfinished
+-- dirt (not a surface centre that may already be clean / behind a
+-- fence). One pass over dirt cells; done zones (>=95%, the client
+-- checklist rule) carry no pos so the trail moves on.
+local function jobZones(job, fromPos)
+	local nearest = nil
+	if fromPos and job.dirt then
+		nearest = {}
+		for _, cell in ipairs(job.dirt) do
+			if cell.hp > 0 then
+				local dx, dz = cell.pos.X - fromPos.X, cell.pos.Z - fromPos.Z
+				local d2 = dx * dx + dz * dz
+				local cur = nearest[cell.zone]
+				if not cur or d2 < cur.d2 then
+					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
+				end
+			end
+		end
+	end
 	local zones = {}
 	for _, zone in ipairs(ZONE_ORDER) do
 		if job.zoneTotal[zone] then
+			local pct = zonePct(job, zone)
+			local near = nearest and nearest[zone] or nil
 			table.insert(zones, {
-				name = zone, pct = zonePct(job, zone),
+				name = zone, pct = pct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
+				pos = (near and pct < 95) and { x = near.x, z = near.z } or nil,
 			})
 		end
 	end
@@ -9492,6 +9519,28 @@ local function nextPrices(d)
 	return p
 end
 
+-- Next-goal line for finish/hire toasts: cheapest thing the player
+-- cannot yet / can now afford, so pay always points at a goal.
+function CONFIG.nextGoalNote(d)
+	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
+		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
+		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
+		foam = "Foam Cannon", fund = "Crew Fund" }
+	local bestId, bestPrice = nil, nil
+	for id, price in pairs(nextPrices(d)) do
+		if labels[id] and (not bestPrice or price < bestPrice) then
+			bestId, bestPrice = id, price
+		end
+	end
+	if not bestId then return "" end
+	if d.coins >= bestPrice then
+		return string.format(" Next goal READY: %s (%d) in SHOP at the hub.",
+			labels[bestId], bestPrice)
+	end
+	return string.format(" Next goal: %s (%d coins, %d to go).",
+		labels[bestId], bestPrice, bestPrice - d.coins)
+end
+
 -- Daily crew contract (round 2 engaging): one rotating goal per UTC
 -- day, claimed automatically on finish. Types cycle quick / 95%+ /
 -- bonus-request so the goal teaches a different system each day.
@@ -9545,12 +9594,14 @@ CONFIG._sendStateFull = function(player)
 		local pct = jobPct(job)
 		local tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+		local rootPart = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
 		jobState = {
 			id = job.id, name = job.name, pct = pct, pay = job.pay,
 			estPay = math.floor(job.pay * pct / 100 * tip
 				* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
-			zones = jobZones(job),
+			zones = jobZones(job, rootPart and rootPart.Position or nil),
 			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
@@ -10390,6 +10441,7 @@ local function finishJob(player, auto)
 			if weeklyPay > 0 then
 				tipNote ..= " Weekly contract done: +" .. weeklyPay .. "!"
 			end
+			tipNote ..= CONFIG.nextGoalNote(md)
 			if auto then
 				toast(m, string.format("100%% clean! %s complete: +%d coins%s Back at the hub.", job.name, pay, tipNote))
 			else
@@ -10502,7 +10554,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		end
 		d.coins -= def.cost
 		d.workers[def.id] = { hired = true, role = def.best }
-		toast(player, string.format("%s hired! Net +%d/min on %s (after wage).", def.name, CONFIG.workerNet(def, def.best), def.best))
+		toast(player, string.format("%s hired! Net +%d/min on %s (after wage). They follow you on site - watch them work!", def.name, CONFIG.workerNet(def, def.best), def.best))
 	elseif action == "fire" then
 		if not (cur and cur.hired) then toast(player, def.name .. " does not work for you."); return end
 		d.workers[def.id] = nil
@@ -10891,7 +10943,8 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		local zoneNames = {}
 		for _, z in ipairs(jobZones(job)) do table.insert(zoneNames, z.name) end
 		toast(player, string.format("Job taken: %s (%s, ~%g min) - %d coins at 100%%. Your private site: clean %s - finish at %d%%+!",
-			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct))
+			job.name, job.sizeLabel, job.estMinutes, job.pay, table.concat(zoneNames, ", "), job.finishPct)
+			.. " Refill free at the parked truck / hydrant; follow the trail arrows to the nearest dirt.")
 	end
 	broadcastState()
 end)
@@ -11082,7 +11135,7 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 
 	local foamMode = d.foamOn and d.owned.foam
 	if d.job and d.tank <= 0 then
-		toastThrottled(player, "tank", "Tank empty! Refill at a hydrant, the truck, or the shop tank.", 4)
+		toastThrottled(player, "tank", "Tank empty! Refill free at the parked truck or a hydrant - or hold E on a wall spigot to turn it on.", 4)
 		sendState(player)
 		return
 	end
@@ -11319,7 +11372,7 @@ CONFIG._initPlayer = function(player)
 		task.delay(1.5, function()
 			if player.Parent and playerData[player] == d then
 				if not d.job and (d.jobsDone or 0) == 0 and not d.savedJob then
-					toast(player, "Welcome to Pressure Pro HQ! Tap TAKE A JOB (top right), pick a QUICK job, and we send you to your own site. Hold LEFT MOUSE and aim to spray!")
+					toast(player, "Welcome to Pressure Pro HQ! You have 250 starter coins: open SHOP right here for a Longer Hose (first buy, under a minute), or tap TAKE A JOB and pick a QUICK job. Hold LEFT MOUSE and aim to spray!")
 				elseif not d.job and not d.savedJob then
 					local c = careerFor(d)
 					toast(player, "Welcome back, " .. c.rank .. "! TAKE A JOB for work, SHOP for gear, WORKERS/CAREER on the left rail"
@@ -12444,6 +12497,113 @@ do
 	end
 	P(m, Vector3.new(0.32, 5.2, 0.32), CFrame.new(cx - 3.4, 4.6, cz + 2.2) * CFrame.Angles(math.rad(38), 0, math.rad(-32)),
 		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "SurfaceCleanerHandle", shape = Enum.PartType.Cylinder, query = false })
+end
+
+-- CREW-A modeled improvement: detergent IBC tote + foam-cannon skid
+-- west of the shop (-27,-24), mirroring the refill tank east of it.
+-- The shop approach read empty on the west side; this is one readable
+-- work prop (caged tote with liquid level, valve, hose run, cannon on
+-- a tripod), no sign/board, clear of the x=0 shop path and the shop
+-- wall (x=-20). Collide on pad/tote only; decor query=false.
+-- Hero hook: a textured Hero_FoamCannon in ServerStorage/MuseModels
+-- replaces the part-built cannon; absent/blank -> part-built stays.
+do
+	local m = model(worldRoot, "FoamCannonSkid")
+	local cx, cz = -27, -24
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "FoamSkidPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 4.2, 11.5, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "FoamSkidPadStripe", query = false })
+	-- pallet slats under the tote
+	for i = -2, 2 do
+		box(m, cx - 1.6 + i * 1.35, 0.55, cz - 1.2, 1.05, 0.45, 6.4, C.wood,
+			Enum.Material.WoodPlanks, 0, { name = "FoamSkidPallet", query = false })
+	end
+	-- IBC tote: translucent shell, detergent liquid level, cage frame
+	box(m, cx - 1.6, 3.35, cz - 1.2, 5.6, 5.2, 5.6, Color3.fromRGB(205, 232, 242),
+		Enum.Material.Glass, 0, { name = "FoamToteShell", collide = true, shadow = true, transp = 0.42 })
+	box(m, cx - 1.6, 2.45, cz - 1.2, 5.15, 3.4, 5.15, Color3.fromRGB(64, 190, 220),
+		Enum.Material.SmoothPlastic, 0, { name = "FoamToteLiquid", query = false, transp = 0.15 })
+	for i = 0, 5 do -- foam head on the liquid
+		P(m, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(cx - 3.6 + (i % 3) * 1.9, 4.35, cz - 2.9 + math.floor(i / 3) * 3.2),
+			Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
+			{ name = "FoamToteBubbles", shape = Enum.PartType.Ball, query = false, transp = 0.2 })
+	end
+	for _, sx in ipairs({ -4.55, -1.6, 1.35 }) do
+		for _, sz in ipairs({ -4.15, 1.75 }) do
+			box(m, cx + sx, 3.35, cz + sz, 0.32, 5.5, 0.32, C.metal,
+				Enum.Material.Metal, 0, { name = "FoamToteCagePost", query = false })
+		end
+	end
+	for _, ry in ipairs({ 1.15, 3.35, 5.55 }) do
+		for _, sz in ipairs({ -4.15, 1.75 }) do
+			box(m, cx - 1.6, ry, cz + sz, 6.1, 0.3, 0.3, C.metal,
+				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
+		end
+		for _, sx in ipairs({ -4.55, 1.35 }) do
+			box(m, cx + sx, ry, cz - 1.2, 0.3, 0.3, 6.1, C.metal,
+				Enum.Material.Metal, 0, { name = "FoamToteCageRail", query = false })
+		end
+	end
+	P(m, Vector3.new(1.5, 0.7, 1.5), CFrame.new(cx - 1.6, 6.25, cz - 1.2),
+		orange, Enum.Material.SmoothPlastic,
+		{ name = "FoamToteCap", shape = Enum.PartType.Cylinder, query = false })
+	-- outlet valve + wheel on the path-facing side
+	P(m, Vector3.new(0.55, 1.5, 0.55), CFrame.new(cx + 1.55, 1.35, cz - 1.2)
+		* CFrame.Angles(0, 0, math.rad(90)), C.metal, Enum.Material.Metal,
+		{ name = "FoamToteValve", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.35, 1.35, 1.35), CFrame.new(cx + 1.55, 2.25, cz - 1.2)
+		* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(220, 60, 50),
+		Enum.Material.Metal, { name = "FoamToteValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	-- hose run tote -> cannon (segmented sag, query-off)
+	for i = 0, 4 do
+		local t = i / 4
+		P(m, Vector3.new(0.38, 0.38, 1.85),
+			CFrame.new(cx + 2.1 + t * 2.3, 1.25 - math.sin(t * math.pi) * 0.55 + t * 1.5,
+				cz - 1.0 + t * 3.1) * CFrame.Angles(math.rad(-32), math.rad(-36), 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "FoamSkidHose", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- foam cannon on tripod (hero clone if present, else part-built)
+	local gunX, gunZ = cx + 4.6, cz + 2.6
+	local hero = CONFIG.cloneHeroModel("Hero_FoamCannon")
+	if not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then
+		local base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)
+		for i = 0, 2 do
+			local a = i / 3 * math.pi * 2
+			LP(m, base, math.cos(a) * 1.05, 1.15, math.sin(a) * 1.05, 0.3, 2.6, 0.3,
+				navy, Enum.Material.Metal, math.sin(a) * 26, 0, -math.cos(a) * 26,
+				{ name = "FoamCannonLeg", query = false })
+		end
+		LP(m, base, 0, 2.75, 0, 1.15, 1.15, 3.4, orange, Enum.Material.Metal, 90, 0, 0,
+			{ name = "FoamCannonBarrel", shape = Enum.PartType.Cylinder, shadow = true })
+		LP(m, base, 0, 2.85, -2.15, 1.45, 1.5, 1.45, navy, Enum.Material.SmoothPlastic, -90, 0, 0,
+			{ name = "FoamCannonNozzle", mesh = "cone", query = false })
+		LP(m, base, 0, 1.75, 0.55, 1.5, 1.9, 1.5, Color3.fromRGB(190, 230, 245),
+			Enum.Material.Glass, 0, 0, 0,
+			{ name = "FoamCannonBottle", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+		LP(m, base, 0, 0.95, 0.55, 1.25, 0.85, 1.25, Color3.fromRGB(64, 190, 220),
+			Enum.Material.SmoothPlastic, 0, 0, 0,
+			{ name = "FoamCannonLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+		LP(m, base, 0, 3.55, 1.15, 0.35, 0.35, 1.9, C.black, Enum.Material.Rubber, 0, 0, 0,
+			{ name = "FoamCannonHandle", query = false })
+		for i = 0, 2 do -- foam blobs at the muzzle: it just fired
+			LP(m, base, (i - 1) * 0.55, 2.7 + (i % 2) * 0.5, -3.15 - i * 0.35,
+				0.8, 0.8, 0.8, Color3.fromRGB(248, 252, 255), Enum.Material.SmoothPlastic,
+				0, 0, 0, { name = "FoamCannonFoam", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+		end
+	end
+	-- small detergent drum beside the tote
+	P(m, Vector3.new(2.1, 3.1, 2.1), CFrame.new(cx - 4.9, 1.9, cz + 2.9),
+		teal, Enum.Material.Plastic,
+		{ name = "FoamSkidDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(2.25, 0.4, 2.25), CFrame.new(cx - 4.9, 2.9, cz + 2.9),
+		navy, Enum.Material.Plastic,
+		{ name = "FoamSkidDrumBand", shape = Enum.PartType.Cylinder, query = false })
 end
 
 ---------------------------------------------------------------- STARTUP STATS

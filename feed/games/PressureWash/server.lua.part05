@@ -1,4 +1,9 @@
-	cursor = math.max(cursor, gap[2])
+				table.insert(surfs, S(zone, C((a1 + a2) / 2, y, b), a2 - a1, h, facing, weights, spacing))
+			end
+		end
+		for _, gap in ipairs(sorted) do
+			emit(cursor, gap[1])
+			cursor = math.max(cursor, gap[2])
 		end
 		emit(cursor, aMax)
 	end
@@ -623,13 +628,37 @@ local function zonePct(job, zone)
 	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 1000) / 10
 end
 
-local function jobZones(job)
+-- fromPos (optional, world Vector3): each unfinished zone also
+-- carries pos = its NEAREST remaining dirt cell to that point.
+-- The client trail/objective already prefers zones[].pos over its
+-- mask-centroid guess, so arrows aim at real nearest unfinished
+-- dirt (not a surface centre that may already be clean / behind a
+-- fence). One pass over dirt cells; done zones (>=95%, the client
+-- checklist rule) carry no pos so the trail moves on.
+local function jobZones(job, fromPos)
+	local nearest = nil
+	if fromPos and job.dirt then
+		nearest = {}
+		for _, cell in ipairs(job.dirt) do
+			if cell.hp > 0 then
+				local dx, dz = cell.pos.X - fromPos.X, cell.pos.Z - fromPos.Z
+				local d2 = dx * dx + dz * dz
+				local cur = nearest[cell.zone]
+				if not cur or d2 < cur.d2 then
+					nearest[cell.zone] = { d2 = d2, x = cell.pos.X, z = cell.pos.Z }
+				end
+			end
+		end
+	end
 	local zones = {}
 	for _, zone in ipairs(ZONE_ORDER) do
 		if job.zoneTotal[zone] then
+			local pct = zonePct(job, zone)
+			local near = nearest and nearest[zone] or nil
 			table.insert(zones, {
-				name = zone, pct = zonePct(job, zone),
+				name = zone, pct = pct,
 				left = job.zoneLeft[zone] or 0, total = job.zoneTotal[zone],
+				pos = (near and pct < 95) and { x = near.x, z = near.z } or nil,
 			})
 		end
 	end
@@ -1398,6 +1427,28 @@ local function nextPrices(d)
 	return p
 end
 
+-- Next-goal line for finish/hire toasts: cheapest thing the player
+-- cannot yet / can now afford, so pay always points at a goal.
+function CONFIG.nextGoalNote(d)
+	local labels = { hose = "Longer Hose", pressure = "Pressure pump",
+		tank = "Bigger Tank", nozzle_jet = "Jet Nozzle",
+		nozzle_turbo = "Turbo Nozzle", nozzle_surface = "Surface Cleaner",
+		foam = "Foam Cannon", fund = "Crew Fund" }
+	local bestId, bestPrice = nil, nil
+	for id, price in pairs(nextPrices(d)) do
+		if labels[id] and (not bestPrice or price < bestPrice) then
+			bestId, bestPrice = id, price
+		end
+	end
+	if not bestId then return "" end
+	if d.coins >= bestPrice then
+		return string.format(" Next goal READY: %s (%d) in SHOP at the hub.",
+			labels[bestId], bestPrice)
+	end
+	return string.format(" Next goal: %s (%d coins, %d to go).",
+		labels[bestId], bestPrice, bestPrice - d.coins)
+end
+
 -- Daily crew contract (round 2 engaging): one rotating goal per UTC
 -- day, claimed automatically on finish. Types cycle quick / 95%+ /
 -- bonus-request so the goal teaches a different system each day.
@@ -1451,12 +1502,14 @@ CONFIG._sendStateFull = function(player)
 		local pct = jobPct(job)
 		local tip = pct >= 95 and 1.25 or (pct >= 85 and 1.10 or 1.0)
 		local bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct
+		local rootPart = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
 		jobState = {
 			id = job.id, name = job.name, pct = pct, pay = job.pay,
 			estPay = math.floor(job.pay * pct / 100 * tip
 				* (bonusDone and CONFIG.BonusPayMult or 1) + 0.5),
 			dirtLeft = job.dirtLeft, dirtTotal = job.dirtTotal,
-			zones = jobZones(job),
+			zones = jobZones(job, rootPart and rootPart.Position or nil),
 			bonus = { text = job.bonusText, active = job.bonusAnnounced, done = bonusDone },
 			estMinutes = job.estMinutes,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
@@ -1726,53 +1779,3 @@ local function loadData(player)
 		if v and v == v then d.settings.volume = math.clamp(v, 0, 1) end
 		d.settings.muted = saved.settings.muted == true
 		d.settings.particles = saved.settings.particles ~= false
-		d.settings.shake = saved.settings.shake ~= false
-		d.settings.hints = saved.settings.hints ~= false
-		d.settings.detail = saved.settings.detail == "balanced" and "balanced" or "high"
-		-- round 8 a11y fuzz: whitelist/clamp, garbage -> defaults
-		local ts = tonumber(saved.settings.textScale)
-		d.settings.textScale = (ts and ts == ts) and math.clamp(ts, 0.85, 1.45) or 1
-		d.settings.reducedMotion = saved.settings.reducedMotion == true
-		d.settings.colorblind = saved.settings.colorblind == true
-		d.settings.promptKey = ({ E = true, F = true, Q = true, R = true })[saved.settings.promptKey]
-			and saved.settings.promptKey or "E"
-	end
-	d.totalEarned = math.floor(sane(saved.totalEarned, 0, 100000000, 0))
-	d.bestPct = sane(saved.bestPct, 0, 100, 0)
-	d.savedJob = validateSavedJob(saved.savedJob)
-	d.workers = CONFIG.sanitizeWorkers(saved.workers)
-	-- CREW-A first buy: pre-grant saves (no job done, nothing bought)
-	-- top up to the cheapest upgrade so minute 1 always has a buy.
-	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
-		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
-		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0 then
-		d.coins = math.max(d.coins, HOSE_PRICE[1])
-	end
-	d.tank = tankMax(d)
-	return d
-end
-
-local function saveData(player, releasing)
-	local d = playerData[player]
-	if not d or not d.canSave or not store then return end
-	refreshSavedJob(player) -- persist in-progress job with every save
-	d.lastProgressSave = os.clock()
-	d.progressSavePending = false
-	local key = "Player_" .. player.UserId
-	local payload = serialize(d, releasing)
-	pcall(function()
-		store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.lock) == "table"
-				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
-				and os.time() - (old.lock.time or 0) < 180 then
-				return nil -- another session took the lock; do not overwrite
-			end
-			return payload
-		end)
-	end)
-end
-
----------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
-local TIER_COLORS = {
-	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
-	-- part
