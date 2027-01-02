@@ -1172,6 +1172,9 @@ print("[SoapTycoon] client ready")
 
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
+	local fireArmedKey, fireArmedUntil = nil, 0 -- FIRE two-tap SURE? (PW lesson)
+	local function fireKey(row) return tostring(row.id or row.soapSlot or row.name) end
+	local function fireArmed(row) return row.hired and fireArmedKey == fireKey(row) and os.clock() < fireArmedUntil end
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
 		-- one-modal: WORKERS/card/dialogue never stack over BUILD/
 		-- QUESTS/SETTINGS/HOW-TO (upvalues from the main chunk)
@@ -1201,7 +1204,7 @@ print("[SoapTycoon] client ready")
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
+		offerBtn.Text = fireArmed(row) and "SURE?" or (row.action or "TRACK")
 		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 		assignBtn.Visible = row.worker == true
 		showOnly("card")
@@ -1230,7 +1233,14 @@ print("[SoapTycoon] client ready")
 			objSub.Text = row.name .. " → " .. newRole
 			return
 		end
+		if row.worker and row.hired and which ~= "assign" and not fireArmed(row) then
+			fireArmedKey, fireArmedUntil = fireKey(row), os.clock() + 4
+			offerBtn.Text = "SURE?"
+			objSub.Text = "Fire " .. row.name .. "? Tap SURE? again to confirm."
+			return "armed"
+		end
 		if row.worker then
+			fireArmedKey = nil
 			if CFG.kind == "soap" then
 				-- Crew D slot truth: hires are sequential; FIRE is slot-specific
 				local n = tonumber(state and state.workers) or 0
@@ -1316,7 +1326,7 @@ print("[SoapTycoon] client ready")
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
+				slot.act.Text = fireArmed(row) and "SURE?" or row.action
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
@@ -1351,7 +1361,7 @@ print("[SoapTycoon] client ready")
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	offerBtn.MouseButton1Click:Connect(function() if doAction(curRow) ~= "armed" then showOnly(nil) end end)
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
@@ -1459,7 +1469,7 @@ print("[SoapTycoon] client ready")
 			local nxt = soapNext() -- trail to nearest unfinished: affordable buy pad
 			-- only between batches: mid-batch the trail stays on the bench
 			-- step (MIX bowl / POUR mold / CUT board), never drags you off
-			if state.stage == "mix" and nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then
+			if state.stage == "mix" and (state.mix or 0) == 0 and nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then -- between batches only: auto cash landing mid-mix must not yank trail/objective off the bench
 				local pp = SOAP_PADS[nxt.id]
 				return Vector3.new(ox + pp[1], 4, pp[2])
 			end
@@ -1485,7 +1495,7 @@ print("[SoapTycoon] client ready")
 			end
 			local need = (state.owned and state.owned.table) and 2 or 4
 			local nxt = soapNext()
-			if nxt and state.stage == "mix" and (state.cash or 0) >= nxt.cost then
+			if nxt and state.stage == "mix" and (state.mix or 0) == 0 and (state.cash or 0) >= nxt.cost then
 				local ahead = {}
 				for _, st in ipairs(STATIONS) do
 					if not (state.owned and state.owned[st.id]) and #ahead < 3 then
@@ -1526,10 +1536,10 @@ print("[SoapTycoon] client ready")
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08

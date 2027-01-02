@@ -1,4 +1,9 @@
-ue
+ings._rosterRows then
+			local roster = type(r.roster) == "table" and r.roster or {}
+			for i, row in ipairs(settings._rosterRows) do
+				local entry = roster[i]
+				if type(entry) == "table" and type(entry.name) == "string" then
+					row.card.Visible = true
 					settings._rosterNames[i] = entry.name
 					row.nameLbl.Text = entry.name .. "  Lv" .. tostring(entry.level or 1)
 					local status = entry.status or "available"
@@ -1129,6 +1134,7 @@ end)
 		label(parent, tostring(math.floor(val)), UDim2.new(0, 36, 0, 18),
 			UDim2.new(0, 272, 0, y), 12, WHITE)
 	end
+	local fireArm = {} -- FIRE two-tap SURE? state (survives card rebuilds)
 	local refreshWorkers
 	refreshWorkers = function()
 		for _, c in ipairs(wScroll:GetChildren()) do c:Destroy() end
@@ -1213,12 +1219,19 @@ end)
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, hired and "FIRE" or "NOT HIRED", UDim2.new(0, 104, 0, 44),
+				local fireArmed = hired and fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)
+				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or (hired and "FIRE" or "NOT HIRED"), UDim2.new(0, 104, 0, 44),
 					UDim2.new(1, -178, 0, 46),
 					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end -- Crew D: no fire-before-hire toast
+					if not (fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)) then
+						fireArm.id, fireArm.until_ = def.id, os.clock() + 4
+						fireBtn.Text = "SURE?" -- two-tap confirm (PW lesson), no server fire yet
+						return
+					end
+					fireArm.id = nil
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -1943,16 +1956,4 @@ end)()
 	local DESIGNS = {
 
 		{ "TAKE A JOB", function(b) -- clipboard + log end with growth rings, right
-			restyle(b, 16, C(40, 28, 16), 3.5, Enum.Font.GothamBlack, -1)
-			shape(b, 0.26, 0.52, 0.70, 0.24, C(238, 205, 160), 0.08)
-			shape(b, 0.17, 0.34, 0.745, 0.33, C(214, 170, 120), 0.08)
-			shape(b, 0.08, 0.16, 0.79, 0.42, C(180, 132, 86), 0.08)
-			shape(b, 0.05, 0.10, 0.75, 0.30, C(255, 248, 230), 0.3) -- gloss on the cut face
-		end },
-		{ "SHOP", function(b) -- hand saw: blade, teeth, handle
-			restyle(b, 12, C(40, 28, 16), 3, Enum.Font.GothamBlack, 1)
-			shape(b, 0.52, 0.24, 0.40, 0.16, C(222, 230, 240), 0.14, 0, 0.2)
-			for k = 0, 5 do shape(b, 0.06, 0.12, 0.42 + k * 0.085, 0.38, C(222, 230, 240), 0.14, 0, 0.3) end
-			shape(b, 0.16, 0.40, 0.84, 0.10, C(150, 96, 54), 0.1, 0, 0.3)
-			shape(b, 0.08, 0.20, 0.88, 0.20, C(110, 68, 38), 0.1, 0, 0.35)
-	
+			restyle(b, 16, C(40, 28, 16), 3.5, Enum.Font.G

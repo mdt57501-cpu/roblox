@@ -773,7 +773,10 @@ local function makeJobCard(order, kind, title, desc, accent)
 	btn.TextWrapped = true; btn.AutoButtonColor = true; btn.ZIndex = 12; btn.Parent = card
 	rounded(btn, 10)
 	btn.MouseButton1Click:Connect(function()
-		SND.play("ui", "click"); actionRemote:FireServer("takeJob", kind)
+		local c = JOBS.cards[kind]
+		if c and c.done then return end -- DONE is greyed: honest, no server fire
+		SND.play("ui", "click")
+		if not (c and c.tracking) then actionRemote:FireServer("takeJob", kind) end
 		jobsPanel.Visible = false -- trail/objective now carry the tracked job
 	end)
 	JOBS.cards[kind] = { desc = descLbl, btn = btn, baseDesc = desc }
@@ -794,6 +797,7 @@ function JOBS.refresh(data)
 	JOBS.sig = sig
 	local function paint(kind, prog, goal, done, reward)
 		local c = JOBS.cards[kind]; if not c then return end
+		c.done, c.tracking = done == true, tracked == kind and not done
 		if done then
 			c.desc.Text = "DONE - +" .. reward .. " bonus paid. Resets next period."
 			c.btn.Text = "DONE"; c.btn.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
@@ -808,6 +812,7 @@ function JOBS.refresh(data)
 	paint("daily", r.dailyProg or 0, r.dailyGoal or 15, r.dailyDone == true, r.dailyReward or 45)
 	paint("weekly", r.weeklyProg or 0, r.weeklyGoal or 90, r.weeklyDone == true, r.weeklyReward or 270)
 	local oc = JOBS.cards.open
+	oc.done, oc.tracking = false, tracked == "open"
 	oc.btn.Text = tracked == "open" and "TRACKING" or "TAKE"
 	oc.btn.BackgroundColor3 = tracked == "open" and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(32, 132, 72)
 end
@@ -3159,6 +3164,7 @@ end)
 		label(parent, tostring(math.floor(val)), UDim2.new(0, 36, 0, 18),
 			UDim2.new(0, 272, 0, y), 12, WHITE)
 	end
+	local fireArm = {} -- FIRE two-tap SURE? state (survives card rebuilds)
 	local refreshWorkers
 	refreshWorkers = function()
 		for _, c in ipairs(wScroll:GetChildren()) do c:Destroy() end
@@ -3243,12 +3249,19 @@ end)
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
-				local fireBtn = chunkyBtn(cardF, hired and "FIRE" or "NOT HIRED", UDim2.new(0, 104, 0, 44),
+				local fireArmed = hired and fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)
+				local fireBtn = chunkyBtn(cardF, fireArmed and "SURE?" or (hired and "FIRE" or "NOT HIRED"), UDim2.new(0, 104, 0, 44),
 					UDim2.new(1, -178, 0, 46),
 					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16)
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
 					if not hired then return end -- Crew D: no fire-before-hire toast
+					if not (fireArm.id == def.id and os.clock() < (fireArm.until_ or 0)) then
+						fireArm.id, fireArm.until_ = def.id, os.clock() + 4
+						fireBtn.Text = "SURE?" -- two-tap confirm (PW lesson), no server fire yet
+						return
+					end
+					fireArm.id = nil
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)

@@ -773,7 +773,10 @@ local function makeJobCard(order, kind, title, desc, accent)
 	btn.TextWrapped = true; btn.AutoButtonColor = true; btn.ZIndex = 12; btn.Parent = card
 	rounded(btn, 10)
 	btn.MouseButton1Click:Connect(function()
-		SND.play("ui", "click"); actionRemote:FireServer("takeJob", kind)
+		local c = JOBS.cards[kind]
+		if c and c.done then return end -- DONE is greyed: honest, no server fire
+		SND.play("ui", "click")
+		if not (c and c.tracking) then actionRemote:FireServer("takeJob", kind) end
 		jobsPanel.Visible = false -- trail/objective now carry the tracked job
 	end)
 	JOBS.cards[kind] = { desc = descLbl, btn = btn, baseDesc = desc }
@@ -794,6 +797,7 @@ function JOBS.refresh(data)
 	JOBS.sig = sig
 	local function paint(kind, prog, goal, done, reward)
 		local c = JOBS.cards[kind]; if not c then return end
+		c.done, c.tracking = done == true, tracked == kind and not done
 		if done then
 			c.desc.Text = "DONE - +" .. reward .. " bonus paid. Resets next period."
 			c.btn.Text = "DONE"; c.btn.BackgroundColor3 = Color3.fromRGB(95, 95, 105)
@@ -808,6 +812,7 @@ function JOBS.refresh(data)
 	paint("daily", r.dailyProg or 0, r.dailyGoal or 15, r.dailyDone == true, r.dailyReward or 45)
 	paint("weekly", r.weeklyProg or 0, r.weeklyGoal or 90, r.weeklyDone == true, r.weeklyReward or 270)
 	local oc = JOBS.cards.open
+	oc.done, oc.tracking = false, tracked == "open"
 	oc.btn.Text = tracked == "open" and "TRACKING" or "TAKE"
 	oc.btn.BackgroundColor3 = tracked == "open" and Color3.fromRGB(196, 118, 28) or Color3.fromRGB(32, 132, 72)
 end
@@ -2023,9 +2028,4 @@ refresh = function(data)
 				or "Pick a player below: shared rare bonuses, equal split."
 		end
 		-- roster picker rows (server-sorted, capped; junk-safe)
-		if settings._rosterRows then
-			local roster = type(r.roster) == "table" and r.roster or {}
-			for i, row in ipairs(settings._rosterRows) do
-				local entry = roster[i]
-				if type(entry) == "table" and type(entry.name) == "string" then
-					row.card.Visible = tr
+		if sett
