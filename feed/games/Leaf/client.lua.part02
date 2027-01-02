@@ -693,6 +693,35 @@ end)()
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
 	end
+	-- UI13 parity (PW proof game): FIRE is one tap next to ASSIGN and
+	-- forfeits the hire cost -- two-tap SURE? confirm, 6s window,
+	-- armed label on card + list row, visibly expires (rebuild).
+	local fireArm = { id = nil, at = -9, window = 6 }
+	local function fireArmedFor(row)
+		return row and row.worker and row.hired
+			and fireArm.id == (row.workerId or row.id)
+			and os.clock() - fireArm.at <= fireArm.window
+	end
+	local function armFire(row)
+		fireArm.id, fireArm.at = (row.workerId or row.id), os.clock()
+		objSub.Text = "Fire " .. row.name .. "? Hire cost is not refunded. Tap SURE? to confirm."; objFeedbackUntil = os.clock() + 3
+		if card.Visible and curRow
+			and (curRow.workerId or curRow.id) == fireArm.id then
+			offerBtn.Text = "SURE?"
+		end
+		local armedId = fireArm.id
+		task.delay(fireArm.window + 0.05, function()
+			if fireArm.id ~= armedId
+				or os.clock() - fireArm.at <= fireArm.window then return end
+			fireArm.id = nil
+			if card.Visible and curRow
+				and (curRow.workerId or curRow.id) == armedId then
+				offerBtn.Text = curRow.action or "FIRE"
+			end
+			if panel.Visible and fireArm.rebuild then fireArm.rebuild() end
+		end)
+		return true -- armed only: caller keeps the card open
+	end
 	local function openCard(row)
 		curRow = row
 		cardPortrait:Destroy()
@@ -709,21 +738,25 @@ end)()
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
+		offerBtn.Text = fireArmedFor(row) and "SURE?" or (row.action or "TRACK")
 		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 		assignBtn.Visible = row.worker == true
+		assignBtn.BackgroundColor3 = (row.worker and not row.hired)
+			and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246) -- greyed until hired (PW parity)
 		showOnly("card")
 	end
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
-			if remotes.WorkerAction then remotes.WorkerAction:FireServer("assign", row.id) end
+			if row.hired and remotes.WorkerAction then remotes.WorkerAction:FireServer("assign", row.id) end -- was firing assign for candidates
 			objSub.Text = row.hired and (row.name .. " role cycling - server confirms")
 				or ("Hire " .. row.name .. " first, then ASSIGN")
 			objFeedbackUntil = os.clock() + 3
 			return
 		end
 		if row.worker then
+			if row.hired and not fireArmedFor(row) then return armFire(row) end
+			fireArm.id = nil
 			if CFG.kind == "soap" then
 				ActionR:FireServer(row.hired and "fire" or "hire")
 				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…"); objFeedbackUntil = os.clock() + 3
@@ -773,6 +806,7 @@ end)()
 		return slot
 	end
 	rebuildList = function()
+		fireArm.rebuild = rebuildList -- FIRE arm expiry refresh
 		local q = string.lower(search.Text or "")
 		local rows = rowsFor(curTab)
 		local shown = {}
@@ -795,11 +829,13 @@ end)()
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
+				slot.act.Text = fireArmedFor(row) and "SURE?" or row.action
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
 				slot.act2.Visible = row.action2 ~= nil
+				slot.act2.BackgroundColor3 = (row.worker and not row.hired)
+					and Color3.fromRGB(120, 125, 145) or Color3.fromRGB(139, 92, 246)
 			end
 		end
 		if #shown == 0 then
@@ -830,7 +866,7 @@ end)()
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	offerBtn.MouseButton1Click:Connect(function() if not doAction(curRow) then showOnly(nil) end end) -- armed FIRE keeps card open
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end

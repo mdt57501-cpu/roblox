@@ -999,7 +999,7 @@ local function rebuildJobs()
 				label(row, j.name, UDim2.fromOffset(420, 30), UDim2.fromOffset(12, 4), 17)
 				local sub = string.format("%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s",
 					j.site, j.cars, j.cars == 1 and "" or "s", j.estMinutes, j.pay, j.finishPct,
-					j.savedPct and string.format(" - SAVED %.0f%%", j.savedPct) or "",
+					j.savedPct and string.format(" - SAVED %.1f%%", j.savedPct) or "",
 					locked and (" - LEVEL " .. j.level) or "")
 				label(row, sub, UDim2.fromOffset(420, 26), UDim2.fromOffset(12, 38), 13,
 					Color3.fromRGB(190, 208, 226))
@@ -1214,7 +1214,7 @@ local function refreshHUD()
 			local z = sorted[i]
 			if z then
 				row.name.Text = z.name
-				row.pct.Text = z.pct >= 95 and "DONE" or string.format("%.0f%%", z.pct)
+				row.pct.Text = z.pct >= 95 and "DONE" or string.format("%.1f%%", z.pct)
 				setBar(row.fill, z.pct / 100)
 				row.name.Visible = true; row.pct.Visible = true
 			else
@@ -1222,7 +1222,7 @@ local function refreshHUD()
 			end
 		end
 		finishBtn.Text = job.pct >= job.finishPct and "FINISH JOB - GET PAID"
-			or string.format("FINISH AT %d%% (now %.0f%%)", job.finishPct, job.pct)
+			or string.format("FINISH AT %d%% (now %.1f%%)", job.finishPct, job.pct)
 		finishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)
 		if coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then
 			finishBtn.Text = "CREW LEAD FINISHES"
@@ -1245,7 +1245,7 @@ local function refreshHUD()
 		end
 		refreshToolBar()
 		if lastPctSeen and math.floor(job.pct) > math.floor(lastPctSeen) and job.pct < 100 then
-			showPopup(string.format("%d%%", math.floor(job.pct)))
+			showPopup(string.format("%.1f%%", job.pct))
 		end
 		lastPctSeen = job.pct
 	else
@@ -1265,7 +1265,7 @@ local function refreshHUD()
 	end
 	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
 		lastFinishSeen = state.lastFinish
-		completeLabel.Text = string.format("%s\n%.0f%% - +%s coins%s",
+		completeLabel.Text = string.format("%s\n%.1f%% - +%s coins%s",
 			state.lastFinish.name, state.lastFinish.pct, fmt(state.lastFinish.pay),
 			state.lastFinish.goal and ("\nGOAL: " .. state.lastFinish.goal) or "")
 		completeUntil = tick() + 5
@@ -1276,7 +1276,18 @@ local function refreshHUD()
 	if trophyPanel.Visible then rebuildTrophies() end
 	updateRemainingMarkers(job)
 end
-connect(finishBtn, "MouseButton1Click", function() playSound("ui_click"); fire("FinishJob") end)
+connect(finishBtn, "MouseButton1Click", function()
+	playSound("ui_click")
+	local job = state and state.job
+	if not job then return end
+	if state.coop and state.coop.enabled and not state.coop.isOwner and (state.coop.crew or 0) > 1 then
+		showToast("Crew lead finishes the job - keep detailing!"); return
+	end
+	if job.pct < job.finishPct then -- greyed button must not fire into a server refusal
+		showToast(string.format("Finish at %d%% - you are at %.1f%%. Keep detailing!", job.finishPct, job.pct)); return
+	end
+	fire("FinishJob")
+end)
 local leaveCooldown = 0
 local function requestLeave()
 	if tick() - leaveCooldown < 1.5 then return end
@@ -2766,7 +2777,7 @@ refreshHUD()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -2893,6 +2904,9 @@ refreshHUD()
 
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
+	local fireArmedKey, fireArmedUntil = nil, 0 -- FIRE two-tap SURE? (PW lesson)
+	local function fireKey(row) return tostring(row.id or row.soapSlot or row.name) end
+	local function fireArmed(row) return row.hired and fireArmedKey == fireKey(row) and os.clock() < fireArmedUntil end
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
@@ -2915,7 +2929,7 @@ refreshHUD()
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
+		offerBtn.Text = fireArmed(row) and "SURE?" or (row.action or "TRACK")
 		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 		assignBtn.Visible = row.worker == true
 		showOnly("card")
@@ -2929,7 +2943,14 @@ refreshHUD()
 			objFeedbackUntil = os.clock() + 3
 			return
 		end
+		if row.worker and row.hired and which ~= "assign" and not fireArmed(row) then
+			fireArmedKey, fireArmedUntil = fireKey(row), os.clock() + 4
+			offerBtn.Text = "SURE?"
+			objSub.Text = "Fire " .. row.name .. "? Tap SURE? again to confirm."
+			return "armed"
+		end
 		if row.worker then
+			fireArmedKey = nil
 			if CFG.kind == "soap" then
 				ActionR:FireServer(row.hired and "fire" or "hire")
 				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…"); objFeedbackUntil = os.clock() + 3
@@ -3001,7 +3022,7 @@ refreshHUD()
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
+				slot.act.Text = fireArmed(row) and "SURE?" or row.action
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
@@ -3038,7 +3059,7 @@ refreshHUD()
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	offerBtn.MouseButton1Click:Connect(function() if doAction(curRow) ~= "armed" then showOnly(nil) end end)
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
@@ -3182,10 +3203,10 @@ refreshHUD()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08

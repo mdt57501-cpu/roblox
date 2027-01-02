@@ -1,4 +1,15 @@
-------------------------------- REMOTES
+vice, "InputEnded", function(input)
+	local kn = input.KeyCode and input.KeyCode.Name
+	if kn then driveKeys[kn] = nil end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		working = false
+		if lastAim then fire("ToolAim", lastAim, false, currentTool) end
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		sprinting = false
+	end
+end)
+
+---------------------------------------------------------------- REMOTES
 local function bindRemotes(folder)
 	for _, name in ipairs({ "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob",
 		"LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel",
@@ -727,7 +738,7 @@ refreshHUD()
 			rows[#rows + 1] = { name = tostring(j.name or ("Job " .. i)), seed = i * 5 + lvl,
 				sub = (j.tier == "big" and "BIG" or "QUICK") .. "  •  $" .. fmtN(pay) ..
 					"  •  ~" .. est .. " min  •  Lv " .. lvl .. (locked and "  (locked)" or "") ..
-					(j.savedPct and string.format("  •  SAVED %.0f%%", j.savedPct) or ""),
+					(j.savedPct and string.format("  •  SAVED %.1f%%", j.savedPct) or ""),
 				stars = clamp(1 + math.floor(lvl / 2) + (j.tier == "big" and 1 or 0), 1, 5),
 				bars = { { "Pay", clamp(pay / 4000, 0.08, 1) },
 					{ "Speed", clamp(8 / math.max(est, 1), 0.08, 1) },
@@ -854,6 +865,9 @@ refreshHUD()
 
 	-- ===== panel / card / dialogue behaviour =====
 	local curRow = nil
+	local fireArmedKey, fireArmedUntil = nil, 0 -- FIRE two-tap SURE? (PW lesson)
+	local function fireKey(row) return tostring(row.id or row.soapSlot or row.name) end
+	local function fireArmed(row) return row.hired and fireArmedKey == fireKey(row) and os.clock() < fireArmedUntil end
 	local function showOnly(which) -- which: "panel" | "card" | "dlg" | nil
 		hidden.Visible = which ~= nil
 		panel.Visible = which == "panel"
@@ -876,7 +890,7 @@ refreshHUD()
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.action or "TRACK"
+		offerBtn.Text = fireArmed(row) and "SURE?" or (row.action or "TRACK")
 		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 		assignBtn.Visible = row.worker == true
 		showOnly("card")
@@ -890,7 +904,14 @@ refreshHUD()
 			objFeedbackUntil = os.clock() + 3
 			return
 		end
+		if row.worker and row.hired and which ~= "assign" and not fireArmed(row) then
+			fireArmedKey, fireArmedUntil = fireKey(row), os.clock() + 4
+			offerBtn.Text = "SURE?"
+			objSub.Text = "Fire " .. row.name .. "? Tap SURE? again to confirm."
+			return "armed"
+		end
 		if row.worker then
+			fireArmedKey = nil
 			if CFG.kind == "soap" then
 				ActionR:FireServer(row.hired and "fire" or "hire")
 				objSub.Text = row.hired and ("Fired " .. row.name) or ("Hiring " .. row.name .. "…"); objFeedbackUntil = os.clock() + 3
@@ -962,7 +983,7 @@ refreshHUD()
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.action
+				slot.act.Text = fireArmed(row) and "SURE?" or row.action
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92) or GREEN
 				slot.act.Size = UDim2.fromOffset(row.action2 and 104 or 158, 52)
 				slot.act.Position = UDim2.new(1, row.action2 and -226 or -172, 0, 17)
@@ -999,7 +1020,7 @@ refreshHUD()
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
 	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
 	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	offerBtn.MouseButton1Click:Connect(function() doAction(curRow); showOnly(nil) end)
+	offerBtn.MouseButton1Click:Connect(function() if doAction(curRow) ~= "armed" then showOnly(nil) end end)
 	assignBtn.MouseButton1Click:Connect(function()
 		doAction(curRow, "assign")
 		if curRow then cardRole.Text = curRow.role end
@@ -1143,10 +1164,10 @@ refreshHUD()
 			local pct = tonumber(state.job.pct) or 0
 			local finish = tonumber(state.job.finishPct) or 90
 			if pct >= finish then
-				return 3, 3, "FINISH the job!", string.format("%.0f%% clean — collect your pay", pct), 1
+				return 3, 3, "FINISH the job!", string.format("%.1f%% clean — collect your pay", pct), 1
 			end
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.0f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
+				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
@@ -1866,27 +1887,4 @@ end)()
 			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
 			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
 			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
-		elseif kind == "shingle" then
-			local row = math.floor(v / 1.0)
-			local uu = u + (row % 2) * 1.1
-			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
-			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
-			if fv < 0.15 then return 0.50 * gran, false end
-			if fu < 0.05 then return 0.66 * gran, false end
-			return (0.84 + hash2(math.floor(uu / 2.2), row) * 0.30) * gran, false
-		elseif kind == "metal" then
-			local seam = (u % 3) < 0.09 or (v % 3.4) < 0.09
-			local brush = 0.94 + hash2(math.floor(u * 13), 8) * 0.11
-			local rivet = ((u % 3) < 0.34 or (u % 3) > 2.66) and ((v % 1.7) < 0.20)
-			if rivet then return 0.68 * brush, false end
-			if seam then return 0.70 * brush, false end
-			return brush, false
-		elseif kind == "tile" then
-			local fu, fv = (u / 2) % 1, (v / 2) % 1
-			local vein = math.abs(vnoise(u, v, 2.2) - 0.5) < 0.02 and 0.82 or 1
-			if fu < 0.045 or fv < 0.045 then return 0.68, true end
-			return (0.96 + hash2(math.floor(u / 2), math.floor(v / 2)) * 0.08) * vein, false
-		elseif kind == "stucco" then
-			local
+			if blade < 0.14 then return 0.70 * patch, false

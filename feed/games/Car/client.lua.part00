@@ -999,7 +999,7 @@ local function rebuildJobs()
 				label(row, j.name, UDim2.fromOffset(420, 30), UDim2.fromOffset(12, 4), 17)
 				local sub = string.format("%s - %d car%s - ~%g min - %d coins - finish %d%%%s%s",
 					j.site, j.cars, j.cars == 1 and "" or "s", j.estMinutes, j.pay, j.finishPct,
-					j.savedPct and string.format(" - SAVED %.0f%%", j.savedPct) or "",
+					j.savedPct and string.format(" - SAVED %.1f%%", j.savedPct) or "",
 					locked and (" - LEVEL " .. j.level) or "")
 				label(row, sub, UDim2.fromOffset(420, 26), UDim2.fromOffset(12, 38), 13,
 					Color3.fromRGB(190, 208, 226))
@@ -1214,7 +1214,7 @@ local function refreshHUD()
 			local z = sorted[i]
 			if z then
 				row.name.Text = z.name
-				row.pct.Text = z.pct >= 95 and "DONE" or string.format("%.0f%%", z.pct)
+				row.pct.Text = z.pct >= 95 and "DONE" or string.format("%.1f%%", z.pct)
 				setBar(row.fill, z.pct / 100)
 				row.name.Visible = true; row.pct.Visible = true
 			else
@@ -1222,7 +1222,7 @@ local function refreshHUD()
 			end
 		end
 		finishBtn.Text = job.pct >= job.finishPct and "FINISH JOB - GET PAID"
-			or string.format("FINISH AT %d%% (now %.0f%%)", job.finishPct, job.pct)
+			or string.format("FINISH AT %d%% (now %.1f%%)", job.finishPct, job.pct)
 		finishBtn.BackgroundColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(90, 90, 96)
 		if coop and coop.enabled and not coop.isOwner and (coop.crew or 0) > 1 then
 			finishBtn.Text = "CREW LEAD FINISHES"
@@ -1245,7 +1245,7 @@ local function refreshHUD()
 		end
 		refreshToolBar()
 		if lastPctSeen and math.floor(job.pct) > math.floor(lastPctSeen) and job.pct < 100 then
-			showPopup(string.format("%d%%", math.floor(job.pct)))
+			showPopup(string.format("%.1f%%", job.pct))
 		end
 		lastPctSeen = job.pct
 	else
@@ -1265,7 +1265,7 @@ local function refreshHUD()
 	end
 	if state.lastFinish and state.lastFinish ~= lastFinishSeen then
 		lastFinishSeen = state.lastFinish
-		completeLabel.Text = string.format("%s\n%.0f%% - +%s coins%s",
+		completeLabel.Text = string.format("%s\n%.1f%% - +%s coins%s",
 			state.lastFinish.name, state.lastFinish.pct, fmt(state.lastFinish.pay),
 			state.lastFinish.goal and ("\nGOAL: " .. state.lastFinish.goal) or "")
 		completeUntil = tick() + 5
@@ -1276,7 +1276,18 @@ local function refreshHUD()
 	if trophyPanel.Visible then rebuildTrophies() end
 	updateRemainingMarkers(job)
 end
-connect(finishBtn, "MouseButton1Click", function() playSound("ui_click"); fire("FinishJob") end)
+connect(finishBtn, "MouseButton1Click", function()
+	playSound("ui_click")
+	local job = state and state.job
+	if not job then return end
+	if state.coop and state.coop.enabled and not state.coop.isOwner and (state.coop.crew or 0) > 1 then
+		showToast("Crew lead finishes the job - keep detailing!"); return
+	end
+	if job.pct < job.finishPct then -- greyed button must not fire into a server refusal
+		showToast(string.format("Finish at %d%% - you are at %.1f%%. Keep detailing!", job.finishPct, job.pct)); return
+	end
+	fire("FinishJob")
+end)
 local leaveCooldown = 0
 local function requestLeave()
 	if tick() - leaveCooldown < 1.5 then return end
@@ -2026,15 +2037,4 @@ connect(UserInputService, "WindowFocusReleased", function()
 	working = false; touchWorking = false; sprinting = false
 	if isDriving() then fire("DriveInput", 0, 0, nil, false) end
 end)
-connect(UserInputService, "InputEnded", function(input)
-	local kn = input.KeyCode and input.KeyCode.Name
-	if kn then driveKeys[kn] = nil end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		working = false
-		if lastAim then fire("ToolAim", lastAim, false, currentTool) end
-	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
-		sprinting = false
-	end
-end)
-
----------------------------------
+connect(UserInputSer
