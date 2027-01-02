@@ -1305,6 +1305,7 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min on a job).", def.name, role, CONFIG.workerNet(def, role)))
 	else return end
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	saveData(player); sendState(player)
 end
 R.WorkerAction.OnServerEvent:Connect(function(player, action, id, role)
@@ -1660,6 +1661,7 @@ local function onPlayerJoined(player)
 	if joinedPlayers[player] then return end
 	joinedPlayers[player] = true
 	local d = loadData(player)
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	local function onCharacterAdded(char)
 		if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 		char:WaitForChild("HumanoidRootPart", 5)
@@ -1687,6 +1689,12 @@ for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, play
 Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
 end
 Players.PlayerRemoving:Connect(function(player)
+	if CONFIG.refreshWorkerRigs and playerData[player] then
+		local keep = playerData[player].workers
+		playerData[player].workers = {}
+		CONFIG.refreshWorkerRigs(player)
+		playerData[player].workers = keep
+	end
 	if VEH.byPlayer[player] then VEH.exit(player, false, true) end
 	for i = #bigQueue, 1, -1 do if bigQueue[i].player == player then table.remove(bigQueue, i) end end
 	leaveJob(player, true)
@@ -1855,6 +1863,45 @@ local function npcSay(npc, text)
 	npc.bubble.Enabled = text ~= nil and text ~= ""
 end
 
+-- Hired crew are VISIBLE (Trash pattern; was passive-only: ambient
+-- CrewPainter/Mixer existed but hires never appeared). One rig per
+-- worker id server-wide (first owner); fire/leave frees it. Spots
+-- are post-hubcompact coords flanking the demo wall / by the mixer
+-- barrel, clear of spawn corridors. Wage/net unchanged.
+do
+	local workerRigs = {} -- id -> {entry=, owner=}
+	local SPOTS = { w1 = { 30, 35.4, 0 }, w2 = { 44, 35.4, 0 },
+		w3 = { 47, -23.5, 140 } }
+	local LOOKS = { w1 = { 2, 2, Color3.fromRGB(44, 92, 104) },
+		w2 = { 3, 5, Color3.fromRGB(164, 52, 42) },
+		w3 = { 1, 3, Color3.fromRGB(232, 150, 40) } }
+	function CONFIG.refreshWorkerRigs(player)
+		local d = playerData[player]; if not d then return end
+		for _, def in ipairs(CONFIG.WORKERS) do
+			local w = d.workers and d.workers[def.id]
+			local hired = w and w.hired
+			local rig = workerRigs[def.id]
+			if hired and not rig then
+				local s, lk = SPOTS[def.id], LOOKS[def.id]
+				local e = makePerson(worldRoot,
+					Vector3.new(s[1], 0, s[2]), s[3], {
+					name = "HiredWorker_" .. def.id,
+					skin = SKIN_TONES[lk[1]], hair = HAIR_TONES[lk[2]],
+					shirt = lk[3], apron = Color3.fromRGB(238, 226, 196),
+					cap = Color3.fromRGB(212, 172, 84), role = "hiredCrew",
+					say = def.name .. " -- " .. (w.role or def.best) .. " duty!",
+				})
+				workerRigs[def.id] = { entry = e, owner = player }
+			elseif not hired and rig and rig.owner == player then
+				for i, n in ipairs(npcs) do
+					if n == rig.entry then table.remove(npcs, i) break end
+				end
+				if rig.entry.model then rig.entry.model:Destroy() end
+				workerRigs[def.id] = nil
+			end
+		end
+	end
+end
 local function poseNpc(npc, t, pose)
 	pose = pose or {}
 	local sway = math.sin(t * 1.4 + npc.phase) * 0.03
@@ -1954,7 +2001,8 @@ task.spawn(function()
 						if d < nearDist then nearDist = d end
 					end
 				end
-			if npc.role == "crewPainter" or npc.role == "crewMixer" then
+			if npc.role == "crewPainter" or npc.role == "crewMixer"
+				or npc.role == "hiredCrew" then
 				-- CREW-A visible workers doing the verb at the hub
 					pose = { work = true, workAng = -1.25 + math.sin(t * 2.2 + npc.phase) * 0.55 }
 					npcSay(npc, nearDist < 30 and npc.say or nil)
@@ -2032,48 +2080,3 @@ task.spawn(function()
 					local yaw = math.deg(math.atan2(-dir.X, -dir.Z))
 					npc.base = CFrame.new(pos) * CFrame.Angles(0, math.rad(yaw), 0)
 					npc.pos = pos
-					pose = { walk = true }
-					npcSay(npc, nearDist < 14 and npc.say or nil)
-				else
-					if nearDist < 20 then pose = { wave = true } end
-					-- WAVE2 hub pair conversation: shopkeeper + customer
-					-- trade lines on a slow cycle when a player is near;
-					-- other hub NPCs keep their single greeting.
-					if (npc.role == "shopkeeper" or npc.role == "customer") and nearDist < 30 then
-						local step = math.floor(t / 4.5) % 4
-						local pair = {
-							{ "Sage or slate blue today?", "Sage. Definitely sage." },
-							{ "Roller or brush for trim?", "Brush. Slow and crisp." },
-							{ "Tape bonus is real money.", "Tape first, always." },
-							{ "Crew Chief takes forty jobs.", "Forty?! Better get rolling." },
-						}
-						npcSay(npc, pair[step + 1][npc.role == "customer" and 1 or 2])
-					else
-						npcSay(npc, nearDist < 22 and npc.say or nil)
-					end
-				end
-				-- perf: far NPCs skip posing entirely
-				if nearDist < 90 or npc.path then poseNpc(npc, t, pose) end
-			end
-		end
-	end
-end)
-
----------------------------------------------------------------- DRIVEABLE VAN (round 5)
--- Detailed panel van in the truck yard (the two box trucks stay parked
--- dressing). Cab interior, sliding-door rail, roof ladder rack, paint
--- livery stripes + sign, wheel arches, lights, mirrors, mudflaps.
-local function buildPaintVan(parent, x, z, yawDeg)
-	local m = model(parent, "PaintVan")
-	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
-	local bodyC = Color3.fromRGB(242, 242, 238)
-	local accent = color3("teal")
-	local function lb(lx, ly, lz, sx, sy, sz, col, mat, rx, ry, rz, o)
-		return LP(m, base, lx, ly, lz, sx, sy, sz, col, mat, rx or 0, ry or 0, rz or 0, o)
-	end
-	-- cargo box + roof + rear doors with windows/handles/hinges
-	lb(0, 4.6, -2.6, 6.6, 6.4, 11.5, bodyC, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanBox", collide = true, shadow = true })
-	lb(0, 7.95, -2.6, 6.9, 0.35, 11.9, accent, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanRoof", shadow = true })
-	for 

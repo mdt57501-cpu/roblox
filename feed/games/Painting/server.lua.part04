@@ -1,4 +1,49 @@
-_, sx in ipairs({ -1, 1 }) do
+
+					pose = { walk = true }
+					npcSay(npc, nearDist < 14 and npc.say or nil)
+				else
+					if nearDist < 20 then pose = { wave = true } end
+					-- WAVE2 hub pair conversation: shopkeeper + customer
+					-- trade lines on a slow cycle when a player is near;
+					-- other hub NPCs keep their single greeting.
+					if (npc.role == "shopkeeper" or npc.role == "customer") and nearDist < 30 then
+						local step = math.floor(t / 4.5) % 4
+						local pair = {
+							{ "Sage or slate blue today?", "Sage. Definitely sage." },
+							{ "Roller or brush for trim?", "Brush. Slow and crisp." },
+							{ "Tape bonus is real money.", "Tape first, always." },
+							{ "Crew Chief takes forty jobs.", "Forty?! Better get rolling." },
+						}
+						npcSay(npc, pair[step + 1][npc.role == "customer" and 1 or 2])
+					else
+						npcSay(npc, nearDist < 22 and npc.say or nil)
+					end
+				end
+				-- perf: far NPCs skip posing entirely
+				if nearDist < 90 or npc.path then poseNpc(npc, t, pose) end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- DRIVEABLE VAN (round 5)
+-- Detailed panel van in the truck yard (the two box trucks stay parked
+-- dressing). Cab interior, sliding-door rail, roof ladder rack, paint
+-- livery stripes + sign, wheel arches, lights, mirrors, mudflaps.
+local function buildPaintVan(parent, x, z, yawDeg)
+	local m = model(parent, "PaintVan")
+	local base = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(yawDeg or 0), 0)
+	local bodyC = Color3.fromRGB(242, 242, 238)
+	local accent = color3("teal")
+	local function lb(lx, ly, lz, sx, sy, sz, col, mat, rx, ry, rz, o)
+		return LP(m, base, lx, ly, lz, sx, sy, sz, col, mat, rx or 0, ry or 0, rz or 0, o)
+	end
+	-- cargo box + roof + rear doors with windows/handles/hinges
+	lb(0, 4.6, -2.6, 6.6, 6.4, 11.5, bodyC, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanBox", collide = true, shadow = true })
+	lb(0, 7.95, -2.6, 6.9, 0.35, 11.9, accent, Enum.Material.Metal, 0, 0, 0,
+		{ name = "VanRoof", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
 		lb(sx * 1.62, 4.6, -8.42, 3.1, 6.0, 0.22, Color3.fromRGB(232, 232, 228),
 			Enum.Material.Metal, 0, 0, 0, { name = "VanRearDoor", query = false })
 		lb(sx * 1.62, 6.2, -8.56, 2.2, 1.7, 0.14, C.glass, Enum.Material.Glass,
@@ -1866,36 +1911,4 @@ end)()
 -- (SHOP tab owns gear), collide on frame/deck only, rest query=false.
 -- Built after hub-compact so the cull cannot eat it.
 do
-	local m = model(worldRoot, "RollingScaffold")
-	local cx, cz = -40, 50
-	local tube = Color3.fromRGB(240, 170, 40)
-	local steel = Color3.fromRGB(120, 128, 138)
-	box(m, cx, 0.16, cz, 12, 0.32, 9, Color3.fromRGB(196, 188, 172),
-		Enum.Material.Concrete, 0, { name = "ScaffoldPad", collide = true, tex = "concrete", texFaces = "Top" })
-	for _, sx in ipairs({ -4.4, 4.4 }) do
-		for _, sz in ipairs({ -2.6, 2.6 }) do
-			P(m, Vector3.new(0.5, 9.6, 0.5), CFrame.new(cx + sx, 5.2, cz + sz),
-				tube, Enum.Material.Metal, { name = "ScaffoldPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			P(m, Vector3.new(0.5, 1.7, 1.7), CFrame.new(cx + sx, 0.85, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
-				Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
-				{ name = "ScaffoldCaster", shape = Enum.PartType.Cylinder, query = false })
-			P(m, Vector3.new(0.56, 0.65, 0.65), CFrame.new(cx + sx, 0.85, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
-				steel, Enum.Material.Metal, { name = "ScaffoldCasterHub", shape = Enum.PartType.Cylinder, query = false })
-			box(m, cx + sx, 1.85, cz + sz + 0.75, 0.8, 0.22, 0.7, Color3.fromRGB(220, 60, 50),
-				Enum.Material.SmoothPlastic, 0, { name = "ScaffoldBrake", query = false })
-		end
-		-- end-frame rungs (the ladder) + top rail
-		for i = 0, 3 do
-			P(m, Vector3.new(5.2, 0.34, 0.34), CFrame.new(cx + sx, 2.6 + i * 2.1, cz) * CFrame.Angles(0, math.rad(90), 0),
-				steel, Enum.Material.Metal, { name = "ScaffoldRung", shape = Enum.PartType.Cylinder, query = false })
-		end
-	end
-	-- long side rails + X-braces both sides
-	for _, sz in ipairs({ -2.6, 2.6 }) do
-		for _, ry in ipairs({ 3.4, 9.9 }) do
-			P(m, Vector3.new(8.8, 0.4, 0.4), CFrame.new(cx, ry, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
-				tube, Enum.Material.Metal, { name = "ScaffoldRail", shape = Enum.PartType.Cylinder, query = false })
-		end
-		for _, sgn in ipairs({ 1, -1 }) do
-			P(m, Vector3.new(0.3, 10.6, 0.3), CFrame.new(cx, 6.4, cz + sz) * CFrame.Angles(0, 0, math.rad(sgn * 52)),
-				steel, Enum.Material.Metal, { name = "ScaffoldB
+	local m = model(worldRoot, "RollingScaf

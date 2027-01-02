@@ -162,6 +162,43 @@ local function buyUpgrade(player, id)
 end
 
 
+-- Hired crew are VISIBLE (Trash pattern; was passive-only: coins
+-- ticked with nobody on the floor). One rig per worker id
+-- server-wide (first owner); fire/leave frees it. Spots are
+-- post-hubcompact plaza coords south of the counter, facing spawn,
+-- clear of the spawn->door corridor. Wage/net unchanged: earn-wage
+-- per minute only while the owner is on a shift.
+do -- scoped: main chunk is at the 200-local cap
+local workerRigs = {} -- id -> {model=, owner=}
+local WORKER_SPOTS = { w1 = { -15, 46, "toss" }, w2 = { -10.5, 46, "sauce" },
+	w3 = { -6, 46, "toss" } }
+local function refreshWorkerRigs(player)
+	local pd = playerData[player]; if not pd then return end
+	local ox, oz = OFF.x, OFF.z; setOff(0, 0) -- rigs are hub coords
+	for _, def in ipairs(WORKERS) do
+		local w = pd.data.workers and pd.data.workers[def.id]
+		local hired = w and w.hired
+		local rig = workerRigs[def.id]
+		if hired and not rig then
+			local s = WORKER_SPOTS[def.id]
+			local m = npc(worldRoot, s[1], s[2], 180, 700 + #def.id,
+				{ name = "HiredWorker_" .. def.id, apron = true, chefHat = true,
+					shirt = Color3.fromRGB(240, 236, 226), armPose = 0.7,
+					work = s[3], role = "hiredCrew",
+					line = def.name .. " -- " .. (w.role or def.best) .. " duty!" })
+			workerRigs[def.id] = { model = m, owner = player }
+		elseif not hired and rig and rig.owner == player then
+			for i, n in ipairs(npcs) do
+				if n.model == rig.model then table.remove(npcs, i) break end
+			end
+			if rig.model then rig.model:Destroy() end
+			workerRigs[def.id] = nil
+		end
+	end
+	setOff(ox, oz)
+end
+CONFIG.refreshWorkerRigs = refreshWorkerRigs
+end
 local function workerAction(player, action, id, role)
 	local pd = playerData[player]; if not pd then return end
 	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
@@ -191,6 +228,7 @@ local function workerAction(player, action, id, role)
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min on a shift).", def.name, role, workerNet(def, role)))
 	else return end
+	CONFIG.refreshWorkerRigs(player)
 	saveData(player); sendState(player)
 end
 task.spawn(function() -- worker net, 1/min, ONLY while on a shift (PW lesson: no hub AFK farm)
@@ -433,6 +471,7 @@ local function onPlayerJoined(player)
 	if joinedPlayers[player] then return end
 	joinedPlayers[player] = true
 	playerData[player] = { data = loadData(player), station = nil }
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	local firstSpawn = true
 	local function onCharacterAdded()
 		if VEH.byPlayer[player] then VEH.exit(player, false, true) end
@@ -476,6 +515,12 @@ for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, play
 Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
 end
 Players.PlayerRemoving:Connect(function(player)
+	if CONFIG.refreshWorkerRigs and playerData[player] then
+		local keep = playerData[player].data.workers
+		playerData[player].data.workers = {}
+		CONFIG.refreshWorkerRigs(player)
+		playerData[player].data.workers = keep
+	end
 	for target, td in pairs(playerData) do
 		if td.coopInvite and td.coopInvite.from == player then
 			td.coopInvite = nil
@@ -1672,32 +1717,4 @@ do
     local BRICK2 = Color3.fromRGB(150,66,46)
     local CREAM = Color3.fromRGB(255,240,214)
     local RED = Color3.fromRGB(206,62,48)
-    B("Deep7OvenBase", Vector3.new(18,1,13), cx,0.5,cz, Color3.fromRGB(150,148,144), Enum.Material.Concrete, nil,0,0,0,true)
-    B("Deep7OvenBody", Vector3.new(13,7,9), cx,4.5,cz-1, BRICK, Enum.Material.Brick, nil,0,0,0,true)
-    for i=0,3 do -- brick course lines
-      B("Deep7BrickLine", Vector3.new(13.2,0.32,9.2), cx,2.2+i*1.7,cz-1, BRICK2, Enum.Material.Brick)
-    end
-    B("Deep7OvenDome", Vector3.new(11,6,8), cx,9.6,cz-1, BRICK2, Enum.Material.Brick, "Ball",0,0,0,true)
-    B("Deep7OvenMouth", Vector3.new(6.4,4.6,1.2), cx,4.6,cz+3.6, Color3.fromRGB(38,26,22), Enum.Material.SmoothPlastic)
-    B("Deep7OvenArch", Vector3.new(7.6,1.4,1.0), cx,7.3,cz+3.7, CREAM, Enum.Material.SmoothPlastic)
-    for i=0,4 do -- fire glow + logs + pizza inside mouth
-      B("Deep7Flame", Vector3.new(1.1,1.8+(i%3)*0.7,1.1), cx-2.2+i*1.1,3.4,cz+3.9,
-        ({Color3.fromRGB(240,110,40),Color3.fromRGB(255,170,50),Color3.fromRGB(255,220,90)})[i%3+1],
-        Enum.Material.Neon, "Ball")
-    end
-    B("Deep7OvenPizza", Vector3.new(0.4,3.6,3.6), cx+1.6,3.1,cz+4.4, Color3.fromRGB(250,196,72),
-      Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
-    for k=0,4 do
-      local a=k*1.35
-      B("Deep7OvenPep", Vector3.new(0.5,0.8,0.8), cx+1.6+math.cos(a)*1.0,3.1+math.sin(a)*1.0,cz+4.65,
-        RED, Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
-    end
-    B("Deep7Chimney", Vector3.new(4.5,2.0,2.0), cx+3.8,13.6,cz-2, BRICK, Enum.Material.Brick, "Cyl", 0,0,math.pi/2, true)
-    for i=0,4 do -- smoke rings
-      B("Deep7Smoke", Vector3.new(1.6+i*0.55,1.3,1.6+i*0.55), cx+3.8+math.sin(i*1.4)*0.8,15.6+i*1.5,cz-2,
-        Color3.fromRGB(235,238,242), Enum.Material.SmoothPlastic, "Ball", 0,0,0,false,0.35)
-    end
-    for i=0,5 do -- pizza box stack left
-      B("Deep7PizzaBox", Vector3.new(5.6,0.85,5.6), cx-8.6,1.5+i*0.92,cz+3.4,
-        i%2==0 and CREAM or Color3.fromRGB(240,222,188), Enum.Material.Cardboard, nil,0,(i%3-1)*0.12,0,true)
-      B("Deep7BoxBand", Vector3.new(5.7,0.4,1.4), cx-8.
+    B("Deep7OvenBase", Vector3.new(18,1,13), cx,0.

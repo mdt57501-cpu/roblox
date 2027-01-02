@@ -5361,6 +5361,43 @@ local function buyUpgrade(player, id)
 end
 
 
+-- Hired crew are VISIBLE (Trash pattern; was passive-only: coins
+-- ticked with nobody on the floor). One rig per worker id
+-- server-wide (first owner); fire/leave frees it. Spots are
+-- post-hubcompact plaza coords south of the counter, facing spawn,
+-- clear of the spawn->door corridor. Wage/net unchanged: earn-wage
+-- per minute only while the owner is on a shift.
+do -- scoped: main chunk is at the 200-local cap
+local workerRigs = {} -- id -> {model=, owner=}
+local WORKER_SPOTS = { w1 = { -15, 46, "toss" }, w2 = { -10.5, 46, "sauce" },
+	w3 = { -6, 46, "toss" } }
+local function refreshWorkerRigs(player)
+	local pd = playerData[player]; if not pd then return end
+	local ox, oz = OFF.x, OFF.z; setOff(0, 0) -- rigs are hub coords
+	for _, def in ipairs(WORKERS) do
+		local w = pd.data.workers and pd.data.workers[def.id]
+		local hired = w and w.hired
+		local rig = workerRigs[def.id]
+		if hired and not rig then
+			local s = WORKER_SPOTS[def.id]
+			local m = npc(worldRoot, s[1], s[2], 180, 700 + #def.id,
+				{ name = "HiredWorker_" .. def.id, apron = true, chefHat = true,
+					shirt = Color3.fromRGB(240, 236, 226), armPose = 0.7,
+					work = s[3], role = "hiredCrew",
+					line = def.name .. " -- " .. (w.role or def.best) .. " duty!" })
+			workerRigs[def.id] = { model = m, owner = player }
+		elseif not hired and rig and rig.owner == player then
+			for i, n in ipairs(npcs) do
+				if n.model == rig.model then table.remove(npcs, i) break end
+			end
+			if rig.model then rig.model:Destroy() end
+			workerRigs[def.id] = nil
+		end
+	end
+	setOff(ox, oz)
+end
+CONFIG.refreshWorkerRigs = refreshWorkerRigs
+end
 local function workerAction(player, action, id, role)
 	local pd = playerData[player]; if not pd then return end
 	if tick() - (pd.lastWorkerAt or 0) < 0.35 then return end
@@ -5390,6 +5427,7 @@ local function workerAction(player, action, id, role)
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min on a shift).", def.name, role, workerNet(def, role)))
 	else return end
+	CONFIG.refreshWorkerRigs(player)
 	saveData(player); sendState(player)
 end
 task.spawn(function() -- worker net, 1/min, ONLY while on a shift (PW lesson: no hub AFK farm)
@@ -5632,6 +5670,7 @@ local function onPlayerJoined(player)
 	if joinedPlayers[player] then return end
 	joinedPlayers[player] = true
 	playerData[player] = { data = loadData(player), station = nil }
+	if CONFIG.refreshWorkerRigs then CONFIG.refreshWorkerRigs(player) end
 	local firstSpawn = true
 	local function onCharacterAdded()
 		if VEH.byPlayer[player] then VEH.exit(player, false, true) end
@@ -5675,6 +5714,12 @@ for _, player in ipairs(Players:GetPlayers()) do task.spawn(onPlayerJoined, play
 Players.PlayerRemoving:Connect(function(player) joinedPlayers[player] = nil end)
 end
 Players.PlayerRemoving:Connect(function(player)
+	if CONFIG.refreshWorkerRigs and playerData[player] then
+		local keep = playerData[player].data.workers
+		playerData[player].data.workers = {}
+		CONFIG.refreshWorkerRigs(player)
+		playerData[player].data.workers = keep
+	end
 	for target, td in pairs(playerData) do
 		if td.coopInvite and td.coopInvite.from == player then
 			td.coopInvite = nil

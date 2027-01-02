@@ -1,4 +1,32 @@
-6,1.5+i*0.92,cz+3.4, RED, Enum.Material.SmoothPlastic, nil,0,(i%3-1)*0.12,0)
+5,cz, Color3.fromRGB(150,148,144), Enum.Material.Concrete, nil,0,0,0,true)
+    B("Deep7OvenBody", Vector3.new(13,7,9), cx,4.5,cz-1, BRICK, Enum.Material.Brick, nil,0,0,0,true)
+    for i=0,3 do -- brick course lines
+      B("Deep7BrickLine", Vector3.new(13.2,0.32,9.2), cx,2.2+i*1.7,cz-1, BRICK2, Enum.Material.Brick)
+    end
+    B("Deep7OvenDome", Vector3.new(11,6,8), cx,9.6,cz-1, BRICK2, Enum.Material.Brick, "Ball",0,0,0,true)
+    B("Deep7OvenMouth", Vector3.new(6.4,4.6,1.2), cx,4.6,cz+3.6, Color3.fromRGB(38,26,22), Enum.Material.SmoothPlastic)
+    B("Deep7OvenArch", Vector3.new(7.6,1.4,1.0), cx,7.3,cz+3.7, CREAM, Enum.Material.SmoothPlastic)
+    for i=0,4 do -- fire glow + logs + pizza inside mouth
+      B("Deep7Flame", Vector3.new(1.1,1.8+(i%3)*0.7,1.1), cx-2.2+i*1.1,3.4,cz+3.9,
+        ({Color3.fromRGB(240,110,40),Color3.fromRGB(255,170,50),Color3.fromRGB(255,220,90)})[i%3+1],
+        Enum.Material.Neon, "Ball")
+    end
+    B("Deep7OvenPizza", Vector3.new(0.4,3.6,3.6), cx+1.6,3.1,cz+4.4, Color3.fromRGB(250,196,72),
+      Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
+    for k=0,4 do
+      local a=k*1.35
+      B("Deep7OvenPep", Vector3.new(0.5,0.8,0.8), cx+1.6+math.cos(a)*1.0,3.1+math.sin(a)*1.0,cz+4.65,
+        RED, Enum.Material.SmoothPlastic, "Cyl", 0,0,math.pi/2)
+    end
+    B("Deep7Chimney", Vector3.new(4.5,2.0,2.0), cx+3.8,13.6,cz-2, BRICK, Enum.Material.Brick, "Cyl", 0,0,math.pi/2, true)
+    for i=0,4 do -- smoke rings
+      B("Deep7Smoke", Vector3.new(1.6+i*0.55,1.3,1.6+i*0.55), cx+3.8+math.sin(i*1.4)*0.8,15.6+i*1.5,cz-2,
+        Color3.fromRGB(235,238,242), Enum.Material.SmoothPlastic, "Ball", 0,0,0,false,0.35)
+    end
+    for i=0,5 do -- pizza box stack left
+      B("Deep7PizzaBox", Vector3.new(5.6,0.85,5.6), cx-8.6,1.5+i*0.92,cz+3.4,
+        i%2==0 and CREAM or Color3.fromRGB(240,222,188), Enum.Material.Cardboard, nil,0,(i%3-1)*0.12,0,true)
+      B("Deep7BoxBand", Vector3.new(5.7,0.4,1.4), cx-8.6,1.5+i*0.92,cz+3.4, RED, Enum.Material.SmoothPlastic, nil,0,(i%3-1)*0.12,0)
     end
     -- peel leaning right: flat head + long handle
     B("Deep7PeelHead", Vector3.new(0.35,4.4,4.4), cx+7.6,3.2,cz+3.8, Color3.fromRGB(200,205,212),
