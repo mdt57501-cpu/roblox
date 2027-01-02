@@ -1,4 +1,21 @@
-olor3.fromRGB(90, 70, 54), "left")
+RGB(164, 52, 42), 19)
+driveExitBtn.Name = "DriveExitBtn"; driveExitBtn.ZIndex = 27
+local driveExitRequested = false
+driveExitBtn.MouseButton1Click:Connect(function() driveExitRequested = true end)
+local driveTouch = {}
+local drivePedals = {} -- ROUND 6: hidden for passengers
+local function pedal(name, text, size, pos, bg, flag)
+	local b = button(driveRoot, text, size, pos, bg, 20)
+	b.Name = name; b.ZIndex = 26; b.BackgroundTransparency = 0.18
+	b.Visible = false -- parked decoration: pedals permanently off
+	drivePedals[flag] = b
+	b.MouseButton1Down:Connect(function() driveTouch[flag] = true end)
+	if b.MouseButton1Up then b.MouseButton1Up:Connect(function() driveTouch[flag] = false end) end
+	if b.MouseLeave then b.MouseLeave:Connect(function() driveTouch[flag] = false end) end
+	return b
+end
+pedal("DriveLeftBtn", "<", UDim2.new(0, 88, 0, 88),
+	UDim2.new(0, 22, 1, -300), Color3.fromRGB(90, 70, 54), "left")
 pedal("DriveRightBtn", ">", UDim2.new(0, 88, 0, 88),
 	UDim2.new(0, 124, 1, -300), Color3.fromRGB(90, 70, 54), "right")
 pedal("DriveGasBtn", "PARKED", UDim2.new(0, 132, 0, 132),
@@ -1850,35 +1867,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
 	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end)
 	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end)
-	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not mapCard.Visible end)
-	railBtns["TRAIL"].MouseButton1Click:Connect(function()
-		trailOn = not trailOn
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 170, 0) or Color3.fromRGB(120, 125, 145)
-	end)
-
-	-- dialogue typewriter
-	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
-	local function dlgLine(i)
-		dlgIdx = i
-		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
-		dlgShown = 0
-		dlgText.Text = ""
-		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
-	end
-	local function openDlg()
-		showOnly("dlg")
-		dlgLine(1)
-	end
-	local function dlgAdvance()
-		if dlgShown < #dlgFull then
-			dlgShown = #dlgFull
-			dlgText.Text = dlgFull
-		elseif dlgIdx >= #CFG.lines then
-			showOnly(nil)
-		else
-			dlgLine(dlgIdx + 1)
-		end
-	end
-	nextBtn.MouseButton1Click:Connect(dlgAdvance)
-	dlgHit.MouseButton1Click:Connect(dlgAdvance)
-	skipBtn.MouseButton1Click:Connect(function() 
+	railBtns["MAP"].MouseButton1Click:Connect(function() mapCard.Visible = not 

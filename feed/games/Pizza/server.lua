@@ -7051,6 +7051,41 @@ end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
 
+
+-- Crew C detail: flour-sack stack + tomato crate on the plaza west
+-- of the hired-crew rig spots (-19,46; rigs x-15..-6, spawn->door
+-- corridor x~0 clear). Modeled sacks (body/top fold/stripe) and a
+-- slatted crate with tomatoes; decor only, no sign/prompt.
+do
+	local g = model(worldRoot, "CrewCFlourSacks")
+	for i = 0, 2 do
+		local sx, sy, sz = -19.2 + (i % 2) * 1.7, 0.85 + math.floor(i / 2) * 1.55, 46 + (i % 2) * 0.4
+		box(g, sx, sy, sz, 1.9, 1.6, 1.3, Color3.fromRGB(238, 228, 204),
+			Enum.Material.Fabric, i * 14 - 10, { name = "FlourSack", query = false, shadow = true })
+		box(g, sx, sy + 0.85, sz, 1.5, 0.28, 1.0, Color3.fromRGB(226, 212, 182),
+			Enum.Material.Fabric, i * 14 - 10, { name = "SackFold", query = false })
+		box(g, sx, sy + 0.1, sz + 0.67, 1.2, 0.5, 0.06, Color3.fromRGB(196, 52, 42),
+			Enum.Material.SmoothPlastic, i * 14 - 10, { name = "SackStripe", query = false })
+	end
+	local cx, cz = -19.4, 48.6
+	for _, sgn in ipairs({ -1, 1 }) do
+		box(g, cx, 0.55, cz + sgn * 1.05, 3.2, 0.32, 0.24, Color3.fromRGB(150, 108, 66),
+			Enum.Material.WoodPlanks, 0, { name = "TomatoCrateSlat", query = false, shadow = true, tex = "wood" })
+		box(g, cx + sgn * 1.5, 0.55, cz, 0.24, 0.32, 2.3, Color3.fromRGB(150, 108, 66),
+			Enum.Material.WoodPlanks, 0, { name = "TomatoCrateSlat", query = false })
+	end
+	box(g, cx, 0.18, cz, 3.2, 0.24, 2.3, Color3.fromRGB(134, 96, 58),
+		Enum.Material.WoodPlanks, 0, { name = "TomatoCrateBase", query = false })
+	for i = 0, 5 do
+		ball(g, cx - 1.05 + (i % 3) * 1.05, 0.95, cz - 0.5 + math.floor(i / 3) * 1.0,
+			0.85, 0.8, 0.85, Color3.fromRGB(214, 48, 38), Enum.Material.SmoothPlastic,
+			{ name = "CrateTomato", query = false })
+		box(g, cx - 1.05 + (i % 3) * 1.05, 1.38, cz - 0.5 + math.floor(i / 3) * 1.0,
+			0.4, 0.12, 0.4, Color3.fromRGB(62, 140, 66), Enum.Material.SmoothPlastic, i * 30,
+			{ name = "TomatoTop", query = false })
+	end
+end
+
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
 -- spawn, market stalls + duplicate signs crowding spawn, deco

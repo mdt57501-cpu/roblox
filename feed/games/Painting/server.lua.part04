@@ -1,4 +1,4 @@
-
+pc.pos = pos
 					pose = { walk = true }
 					npcSay(npc, nearDist < 14 and npc.say or nil)
 				else
@@ -1479,6 +1479,38 @@ end)()
 	print(string.format("FACADE pass parts=%d", n))
 end)()
 
+
+-- Crew C detail: open paint-can trio + stir sticks in front of the
+-- demo wall, between the hired-crew rig spots (37,38.2; rigs at
+-- x30/x44 z35.4, spawn corridor x~0 clear). Modeled cans: body,
+-- wet paint top, rim, drip, label band; decor only, no sign.
+do
+	local g = model(worldRoot, "CrewCPaintCans")
+	local cols = { Color3.fromRGB(64, 140, 120), Color3.fromRGB(196, 84, 52),
+		Color3.fromRGB(240, 196, 84) }
+	for i = 0, 2 do
+		local cx, cz = 35.9 + i * 1.35, 38.2 + (i % 2) * 0.5
+		P(g, Vector3.new(1.5, 1.15, 1.15),
+			CFrame.new(cx, 0.75, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			Color3.fromRGB(226, 228, 232), Enum.Material.Metal,
+			{ name = "PaintCan", query = false, shadow = true, shape = Enum.PartType.Cylinder })
+		P(g, Vector3.new(0.1, 1.02, 1.02),
+			CFrame.new(cx, 1.52, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			cols[i + 1], Enum.Material.SmoothPlastic,
+			{ name = "WetPaintTop", query = false, shape = Enum.PartType.Cylinder })
+		P(g, Vector3.new(0.55, 1.18, 1.18),
+			CFrame.new(cx, 0.8, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			cols[i + 1], Enum.Material.SmoothPlastic,
+			{ name = "CanLabelBand", query = false, shape = Enum.PartType.Cylinder })
+		box(g, cx + 0.45, 1.15, cz + 0.5, 0.16, 0.7, 0.1, cols[i + 1],
+			Enum.Material.SmoothPlastic, 0, { name = "PaintDrip", query = false })
+		box(g, cx - 0.2, 1.85, cz, 0.14, 1.1, 0.3, Color3.fromRGB(170, 128, 82),
+			Enum.Material.Wood, i * 35, { name = "StirStick", query = false })
+	end
+	box(g, 37.1, 0.06, 38.45, 4.6, 0.1, 2.6, Color3.fromRGB(232, 226, 210),
+		Enum.Material.Fabric, 4, { name = "DropCloth", query = false })
+end
+
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
 -- spawn, market stalls + duplicate signs crowding spawn, deco
@@ -1879,36 +1911,4 @@ end)()
 	killSignTexts(world, {
 		["PAINT"] = true, ["COLOR WALL"] = true, ["TINT BAR"] = true,
 		["OPEN"] = true, ["TRUECOAT PAINT CO"] = true,
-		["TRUECOAT PAINTING"] = true,
-		["FUTURE: APARTMENT BLOCK"] = true, ["FUTURE: SCHOOL"] = true,
-		["MAPLE SCHOOL"] = true, ["FUTURE: CHURCH"] = true,
-	})
-	-- scatter: cull outside rect, thin mini props inside
-	cullOutside(world, RECT)
-	thin(world, { TexSpeckle = true, GrassTuft = true, Flower = true,
-		FlowerHead = true, Bush = true, R6SplatterDrop = true,
-		R6PotBloom = true, MulchDisc = true, HedgeBlob = true,
-		Wave5EntryBedRim = true, Wave5EntryBedSoil = true }, 2)
-	thinModels(world, { Tree = 2, SpawnTree = 2 })
-	clearCorridor(world, 0, 64, 24, 46, 4.5, { NpcPart = true })
-	clearCorridor(world, 0, 64, -30, 20, 4.5, { NpcPart = true })
-	clearCorridor(world, 0, 64, 54, 52, 4.5, { NpcPart = true })
-	clampNpcs(npcs, RECT)
-	compactVehicles(VEH.list, RECT)
-	clampSlabs(world, RECT)
-	finishHub(RECT, Color3.fromRGB(96, 168, 84), Color3.fromRGB(52, 120, 62),
-		Color3.fromRGB(232, 220, 196),
-		{ { 0, 64, 24, 48 }, { 0, 64, -30, 22 }, { 24, 48, 54, 52 }, { 0, 64, -12, 30 } })
-	report("painting", RECT)
-end)()
-
----------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
--- Rolling scaffold + cut-in station west of spawn (-40,50), clear of
--- the spawn->shop / spawn->plaza corridors: tube frame with X-braces,
--- plank deck with wood texture, caster wheels with brakes, guard rail,
--- paint tray + roller + cut-in brush + taped swatch cards on the deck,
--- ladder rungs up the end frame. One readable hero, no sign/board
--- (SHOP tab owns gear), collide on frame/deck only, rest query=false.
--- Built after hub-compact so the cull cannot eat it.
-do
-	local m = model(worldRoot, "RollingScaf
+		["TRUECOAT PA

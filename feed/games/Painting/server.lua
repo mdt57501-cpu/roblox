@@ -6066,7 +6066,7 @@ local function finishJob(player)
 	if os.clock() - (d.lastFinishAt or -99) < 0.8 then return end
 	d.lastFinishAt = os.clock()
 	if not d.instance then
-		toast(player, "No active job -- take one from JOBS first.")
+		toast(player, "No active job -- take one from TAKE A JOB first.")
 		return
 	end
 	local inst = d.instance
@@ -6204,7 +6204,7 @@ local function leaveJob(player, silent)
 		d.lastLeaveAt = os.clock()
 	end
 	if not d.instance then
-		if not silent then toast(player, "You're already at the hub -- JOBS to pick work.") end
+		if not silent then toast(player, "You're already at the hub -- TAKE A JOB to pick work.") end
 		return
 	end
 	local inst = d.instance
@@ -8519,6 +8519,38 @@ end)()
 	end
 	print(string.format("FACADE pass parts=%d", n))
 end)()
+
+
+-- Crew C detail: open paint-can trio + stir sticks in front of the
+-- demo wall, between the hired-crew rig spots (37,38.2; rigs at
+-- x30/x44 z35.4, spawn corridor x~0 clear). Modeled cans: body,
+-- wet paint top, rim, drip, label band; decor only, no sign.
+do
+	local g = model(worldRoot, "CrewCPaintCans")
+	local cols = { Color3.fromRGB(64, 140, 120), Color3.fromRGB(196, 84, 52),
+		Color3.fromRGB(240, 196, 84) }
+	for i = 0, 2 do
+		local cx, cz = 35.9 + i * 1.35, 38.2 + (i % 2) * 0.5
+		P(g, Vector3.new(1.5, 1.15, 1.15),
+			CFrame.new(cx, 0.75, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			Color3.fromRGB(226, 228, 232), Enum.Material.Metal,
+			{ name = "PaintCan", query = false, shadow = true, shape = Enum.PartType.Cylinder })
+		P(g, Vector3.new(0.1, 1.02, 1.02),
+			CFrame.new(cx, 1.52, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			cols[i + 1], Enum.Material.SmoothPlastic,
+			{ name = "WetPaintTop", query = false, shape = Enum.PartType.Cylinder })
+		P(g, Vector3.new(0.55, 1.18, 1.18),
+			CFrame.new(cx, 0.8, cz) * CFrame.Angles(0, 0, math.pi / 2),
+			cols[i + 1], Enum.Material.SmoothPlastic,
+			{ name = "CanLabelBand", query = false, shape = Enum.PartType.Cylinder })
+		box(g, cx + 0.45, 1.15, cz + 0.5, 0.16, 0.7, 0.1, cols[i + 1],
+			Enum.Material.SmoothPlastic, 0, { name = "PaintDrip", query = false })
+		box(g, cx - 0.2, 1.85, cz, 0.14, 1.1, 0.3, Color3.fromRGB(170, 128, 82),
+			Enum.Material.Wood, i * 35, { name = "StirStick", query = false })
+	end
+	box(g, 37.1, 0.06, 38.45, 4.6, 0.1, 2.6, Color3.fromRGB(232, 226, 210),
+		Enum.Material.Fabric, 4, { name = "DropCloth", query = false })
+end
 
 -- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
 -- Hub was a ~520x420 city block: shop/trophies 100-220 studs from

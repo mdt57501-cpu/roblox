@@ -1288,6 +1288,9 @@ end
 canvas.InputBegan:Connect(function(input)
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1
 		and input.UserInputType ~= Enum.UserInputType.Touch then return end
+	-- Crew C: no toss/sauce/topping behind a modal (panel backgrounds
+	-- do not sink clicks the way buttons do)
+	if settings._modalOpen and settings._modalOpen() then return end
 	local p = prepPizza(); if not p then return end
 	local u, v = canvasUV(input); if not u then return end
 	if p.stage == "dough" then doToss(); return end
@@ -1377,6 +1380,7 @@ trophyPanel, trophyScroll = panel("Trophy Wall - achievements + collections", 64
 trophyPanel.Name = "TrophyPanel"
 -- PW lesson: one modal at a time + Escape closes (panels used to stack)
 local function closeModals()
+	drawing = false; lastPoint = nil -- Crew C: modal opened mid-drag stops the stroke
 	shiftsPanel.Visible = false shopPanel.Visible = false helpPanel.Visible = false
 	settingsPanel.Visible = false trophyPanel.Visible = false crewPanel.Visible = false
 	-- one-modal: WORKERS/dialogue overlay never stacks under main panels
@@ -1385,6 +1389,17 @@ local function closeModals()
 	end
 end
 settings._closeModals = closeModals
+settings._modalOpen = function()
+	if shiftsPanel.Visible or shopPanel.Visible or helpPanel.Visible
+		or settingsPanel.Visible or trophyPanel.Visible or crewPanel.Visible then
+		return true
+	end
+	for _, d in ipairs(playerGui:GetDescendants()) do
+		if d.Visible and (d.Name == "WorkBWorkerPanel" or d.Name == "WorkBDialogue"
+			or d.Name == "DeepHowToCard") then return true end
+	end
+	return false
+end
 UserInputService.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.Escape then closeModals() drawing = false end
 end)

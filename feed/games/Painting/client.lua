@@ -1867,6 +1867,30 @@ local function resetHolding()
 	if rigGrip then rigGrip.Transparency = 1 end
 	if rigEmitter then rigEmitter.Enabled = false end
 end
+-- Crew C: verb gate must cover EVERY modal, not just main panels:
+-- clicking the WORKERS/card/dialogue/how-to background used to start
+-- painting behind it (processed only covers buttons, not frames).
+settings._modalOpen = function()
+	local now = os.clock()
+	if settings._modalAt and now - settings._modalAt < 0.15 then
+		return settings._modalCached == true
+	end
+	settings._modalAt = now
+	settings._modalCached = false
+	if jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible
+		or settingsPanel.Visible then settings._modalCached = true return true end
+	if settings.R8 and settings.R8.panel and settings.R8.panel.Visible then
+		settings._modalCached = true return true
+	end
+	local pg = player:FindFirstChildOfClass("PlayerGui")
+	if pg then for _, d in ipairs(pg:GetDescendants()) do
+		if d.Visible and (d.Name == "WorkerE_Manage" or d.Name == "WorkerE_Card"
+			or d.Name == "WorkerE_Dialogue" or d.Name == "DeepHowToCard") then
+			settings._modalCached = true return true
+		end
+	end end
+	return false
+end
 -- death / focus loss mid-drag must not leave the verb stuck on
 player.CharacterAdded:Connect(function() resetHolding() end)
 pcall(function() UserInputService.WindowFocusReleased:Connect(resetHolding) end)
@@ -1879,7 +1903,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if input.UserInputType == Enum.UserInputType.MouseButton1
 		or input.UserInputType == Enum.UserInputType.Touch then
 		-- PW lesson: core verb must not start behind a modal
-		if jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible or settingsPanel.Visible then return end
+		if settings._modalOpen() then return end
 		if input.UserInputType == Enum.UserInputType.Touch then
 			touchAimPos = Vector2.new(input.Position.X, input.Position.Y)
 		else touchAimPos = nil end
@@ -1906,8 +1930,8 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	updateMarker()
-	if jobsPanel.Visible or shopPanel.Visible or colorPanel.Visible or settingsPanel.Visible then
-		if holding then resetHolding() end -- modal opened mid-drag: verb stops
+	if holding and settings._modalOpen() then
+		resetHolding() -- modal opened mid-drag: verb stops
 	end
 	setVerb(holding and state ~= nil and state.job ~= nil)
 	if not holding or not state or not state.job then return end

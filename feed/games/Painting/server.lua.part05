@@ -1,4 +1,36 @@
-fold")
+INTING"] = true,
+		["FUTURE: APARTMENT BLOCK"] = true, ["FUTURE: SCHOOL"] = true,
+		["MAPLE SCHOOL"] = true, ["FUTURE: CHURCH"] = true,
+	})
+	-- scatter: cull outside rect, thin mini props inside
+	cullOutside(world, RECT)
+	thin(world, { TexSpeckle = true, GrassTuft = true, Flower = true,
+		FlowerHead = true, Bush = true, R6SplatterDrop = true,
+		R6PotBloom = true, MulchDisc = true, HedgeBlob = true,
+		Wave5EntryBedRim = true, Wave5EntryBedSoil = true }, 2)
+	thinModels(world, { Tree = 2, SpawnTree = 2 })
+	clearCorridor(world, 0, 64, 24, 46, 4.5, { NpcPart = true })
+	clearCorridor(world, 0, 64, -30, 20, 4.5, { NpcPart = true })
+	clearCorridor(world, 0, 64, 54, 52, 4.5, { NpcPart = true })
+	clampNpcs(npcs, RECT)
+	compactVehicles(VEH.list, RECT)
+	clampSlabs(world, RECT)
+	finishHub(RECT, Color3.fromRGB(96, 168, 84), Color3.fromRGB(52, 120, 62),
+		Color3.fromRGB(232, 220, 196),
+		{ { 0, 64, 24, 48 }, { 0, 64, -30, 22 }, { 24, 48, 54, 52 }, { 0, 64, -12, 30 } })
+	report("painting", RECT)
+end)()
+
+---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
+-- Rolling scaffold + cut-in station west of spawn (-40,50), clear of
+-- the spawn->shop / spawn->plaza corridors: tube frame with X-braces,
+-- plank deck with wood texture, caster wheels with brakes, guard rail,
+-- paint tray + roller + cut-in brush + taped swatch cards on the deck,
+-- ladder rungs up the end frame. One readable hero, no sign/board
+-- (SHOP tab owns gear), collide on frame/deck only, rest query=false.
+-- Built after hub-compact so the cull cannot eat it.
+do
+	local m = model(worldRoot, "RollingScaffold")
 	local cx, cz = -40, 50
 	local tube = Color3.fromRGB(240, 170, 40)
 	local steel = Color3.fromRGB(120, 128, 138)
