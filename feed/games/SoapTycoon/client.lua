@@ -54,8 +54,8 @@ local STATIONS = {
 	{ id="scent", name="Scent Lab", cost=20000, desc="+100% bar value", tag="BEST", col={255,110,199}, icon="flask" },
 	{ id="garden", name="Botanical Garden", cost=40000, desc="Area +value +auto", col={72,230,160}, icon="flower" },
 	{ id="pack", name="Packaging Hall", cost=80000, desc="Wrapped bars, big auto", col={255,140,0}, icon="box" },
-	{ id="store", name="Storefront", cost=160000, desc="Customers buy direct", tag="HOT", col={255,92,92}, icon="shop" },
-	{ id="truck", name="Delivery Truck", cost=320000, desc="Parked truck, auto deliveries", col={139,92,246}, icon="truck" },
+	{ id="store", name="Storefront", cost=160000, desc="+value +auto, +storage", tag="HOT", col={255,92,92}, icon="shop" },
+	{ id="truck", name="Delivery Truck", cost=320000, desc="Parked truck, +3.0 bars/sec", col={139,92,246}, icon="truck" },
 	{ id="rooftop", name="Rooftop Spa Deck", cost=640000, desc="Luxury soap lounge", col={255,201,40}, icon="spa" },
 }
 local WORKER_COST = {3000,9000,25000,60000,140000}
@@ -662,7 +662,7 @@ print("[SoapTycoon] client ready")
 		tab2 = "WORKERS",
 		tab3 = "GOALS", -- retired Crew-C (QUESTS panel claims)
 		panelTitle = "WORKERS - hire, assign, fire", -- Crew-C: one list per job
-		panelFoot = "Click a card for stats • ASSIGN cycles a worker's station role • M opens/closes",
+		panelFoot = "Click a card for stats • ASSIGN cycles a role label (workers add +0.4 bars/sec either way) • M opens/closes",
 		npcName = "Mina — Soap Maker",
 		npcShort = "Mina",
 		npcSeed = 7,
@@ -674,7 +674,7 @@ print("[SoapTycoon] client ready")
 		crewHint = "WORKERS hires/manages crew. BUILD / EXPAND builds stations.",
 		landmarks = {"NPC", "Worker", "StageMarker"},
 		npcParts = {["NPC"] = true},
-		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can, and WORKERS (left rail) assigns their roles; Only the next 3 builds show — hand work becomes automation. Now go make bubbles!"}
+		lines = {"Hey! I'm Mina. Hand-making soap is easy: MIX the bowl, POUR the mold, CUT the bars, then SELL.", "The objective card (top-right) always shows your step. Follow the green arrows to the right bench.", "Sell a few batches, then buy stations in BUILD / EXPAND — the press and conveyor do the boring parts for you.", "Hire workers when you can - each adds +0.4 bars/sec auto (ASSIGN just relabels their role). Only the next 3 builds show — hand work becomes automation. Now go make bubbles!"}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -1047,7 +1047,7 @@ print("[SoapTycoon] client ready")
 			match = isHired and 100 or clamp(96 - math.floor(wage / (soapSlot and 4000 or 4)) + lvl, 30, 98),
 			matchLabel = isHired and "On your crew" or "Acceptance",
 			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN sets their station role."
+			note = soapSlot and "HIRE/FIRE runs through the factory (real cost + auto rate). ASSIGN only relabels the role - rate is +0.4 bars/sec either way."
 				or "Hired helpers follow you in their assigned role this session. Wage is their per-job asking rate.",
 			role = role }
 	end

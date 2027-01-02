@@ -2819,7 +2819,7 @@ end)
 		{ name = "Bait Keeper Bea", role = "Bait & Tackle", pos = Vector3.new(16.7, 2, -27.6),
 			lines = { "Bait, rods, tall tales - all stocked, hon!",
 				"Gold band on the cast meter. That's the secret nobody believes.",
-				"Need deckhands? Open WORKERS, hire a crew, assign their stations." } },
+				"Need a hand? WORKERS hires one deckhand - he fishes the pier for you, level him in SHOP." } },
 		{ name = "Marta the Fishmonger", role = "Fish Market", pos = Vector3.new(-19, 2, -29.6),
 			lines = { "Fresh fish! Sell on the green pad, I pay fair and fast.",
 				"Epic fish? I pay Epic prices. Basket full is money waiting." } },
