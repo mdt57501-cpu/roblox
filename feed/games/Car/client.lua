@@ -3208,6 +3208,14 @@ refreshHUD()
 			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
 				string.format("%.1f%% done — finish at %.0f%%", pct, finish), clamp(pct / 100, 0.03, 1)
 		end
+		-- Crew D first-step: fresh + starter coins unspent = SHOP
+		-- first (welcome/how-to agree); objective used to say TAKE A
+		-- JOB while the welcome toast said SHOP. Once bought/short,
+		-- TAKE A JOB is the step again.
+		if state.fresh and (state.coins or 0) >= 300 then
+			return 1, 3, "SHOP first - spend starter coins",
+				"350 starter coins: tank/mitt/hose in SHOP (top-right), then TAKE A JOB", 0.08
+		end
 		return 1, 3, CFG.objStart,
 			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
 	end

@@ -1,4 +1,12 @@
- end
+ 7)) * 0.36
+			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
+			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then return 0.55 * agg, false end
+			return agg * patch, false
+		elseif kind == "grass" then
+			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
+			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
+			if blade > 0.82 then return 1.28 * patch, false end
+			if blade < 0.14 then return 0.70 * patch, false end
 			return patch, false
 		elseif kind == "shingle" then
 			local row = math.floor(v / 1.0)

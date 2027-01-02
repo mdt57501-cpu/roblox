@@ -1048,10 +1048,19 @@ shopBtn.MouseButton1Click:Connect(function()
 	shopPanel.Visible = not shopPanel.Visible
 	refreshPanels(); R8C.syncBackdrop()
 end)
+local finishLooseArmedUntil = 0
 finishBtn.MouseButton1Click:Connect(function()
 	if state and state.job and state.job.pct < (state.job.finishPct or 90) then
 		localToast(string.format("Finish at %d%% mined - you are at %.1f%%. Keep mining!", state.job.finishPct or 90, state.job.pct)); return
 	end
+	-- Crew D finish honesty: loose chunks do NOT pay at finish
+	-- (backpack + cart do) - warn once, second tap settles anyway.
+	if state and state.job and (state.job.loose or 0) > 0 and os.clock() >= finishLooseArmedUntil then
+		finishLooseArmedUntil = os.clock() + 4
+		localToast(state.job.loose .. " loose chunks on the ground won't pay - click them to pick up, or tap FINISH again to settle without them.")
+		return
+	end
+	finishLooseArmedUntil = 0
 	R.FinishJob:FireServer()
 end)
 leaveBtn.MouseButton1Click:Connect(function() R.LeaveJob:FireServer() end)
@@ -1957,13 +1966,4 @@ function R8C.weatherStep(dt)
 	local inCave = state ~= nil and state.job ~= nil and state.job.kind == "cave"
 	local cap = reducedMotion and 40 or 110
 	local centre = cam.CFrame.Position
-	while #R8C.weatherDrops < cap do
-		local drop = Instance.new("Part")
-		drop.Name = inCave and "DustMote" or "RainStreak"
-		drop.Size = inCave and Vector3.new(0.28, 0.28, 0.28)
-			or Vector3.new(0.06, reducedMotion and 0.5 or 1.7, 0.06)
-		if inCave then drop.Shape = Enum.PartType.Ball end
-		drop.Anchored = true; drop.CanCollide = false; drop.CanQuery = false
-		drop.CanTouch = false; drop.CastShadow = false
-		drop.Material = inCave and Enum.Material.SmoothPlastic or Enum.Material.Glass
-		drop.Color = inCav
+	while #R8C.weatherDrops < c
