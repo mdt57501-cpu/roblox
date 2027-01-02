@@ -6620,8 +6620,8 @@ end
 		limb("toolBlade", 1.1, 0.14, 0.95, 1.0, 1.02, -2.55, coat, Enum.Material.Metal)
 		limb("toolSnow", 0.85, 0.42, 0.72, 1.0, 1.28, -2.55, SNOW_C, SNOW_MAT, Enum.PartType.Ball)
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(190, 48); bb.StudsOffset = Vector3.new(0, 2.7, 0)
-		bb.MaxDistance = 140; bb.Parent = parts.head
+		bb.Size = UDim2.fromOffset(190, 30); bb.StudsOffset = Vector3.new(0, 2.7, 0)
+		bb.MaxDistance = 30 -- dialogue-overlap: near-only, single-line plate; bb.Parent = parts.head
 		local tag = Instance.new("TextLabel")
 		tag.Size = UDim2.fromScale(1, 1); tag.BackgroundColor3 = Color3.fromRGB(24, 70, 110)
 		tag.BackgroundTransparency = 0.12; tag.Font = Enum.Font.GothamBlack
@@ -6807,7 +6807,7 @@ end
 					local bob = moving and math.abs(math.sin(now * 7 + w.phase)) * 0.16 or 0
 					pose(w, w.pos + Vector3.new(0, bob, 0), yaw, scoop, toss,
 						moving and math.sin(now * 7 + w.phase) * 0.22 or 0)
-					local label = w.def.name .. "\n" .. role
+					local label = w.def.name .. " - " .. role
 						.. (resting and " (resting)" or (onSite and " - working" or ""))
 					if w.tag.Text ~= label then w.tag.Text = label end
 				end
