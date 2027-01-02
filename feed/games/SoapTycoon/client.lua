@@ -55,7 +55,7 @@ local STATIONS = {
 	{ id="garden", name="Botanical Garden", cost=40000, desc="Area +value +auto", col={72,230,160}, icon="flower" },
 	{ id="pack", name="Packaging Hall", cost=80000, desc="Wrapped bars, big auto", col={255,140,0}, icon="box" },
 	{ id="store", name="Storefront", cost=160000, desc="Customers buy direct", tag="HOT", col={255,92,92}, icon="shop" },
-	{ id="truck", name="Delivery Truck", cost=320000, desc="City-wide deliveries", col={139,92,246}, icon="truck" },
+	{ id="truck", name="Delivery Truck", cost=320000, desc="Parked truck, auto deliveries", col={139,92,246}, icon="truck" },
 	{ id="rooftop", name="Rooftop Spa Deck", cost=640000, desc="Luxury soap lounge", col={255,201,40}, icon="spa" },
 }
 local WORKER_COST = {3000,9000,25000,60000,140000}

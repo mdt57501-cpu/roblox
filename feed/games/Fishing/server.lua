@@ -5110,24 +5110,14 @@ do
 	VEH.blockedAt = blockedAt
 	local function promptText()
 		for _, gp in ipairs(VEH.prompts or {}) do
-			gp.ActionText = (VEH.driver and VEH.passenger) and "Boat full"
-				or VEH.driver and "Ride boat (passenger)"
-				or VEH.passenger and "Board boat"
-				or "Board boat"
-			gp.ObjectText = VEH.driver
-				and ("SS Sunny - " .. VEH.driver.Name .. " sailing"
-					.. (VEH.passenger and (" + " .. VEH.passenger.Name) or ""))
-				or VEH.passenger and ("SS Sunny - " .. VEH.passenger.Name .. " aboard")
-				or "SS Sunny - Sunny channel"
+			gp.ActionText = "Fish from pier"
+			gp.ObjectText = "SS Sunny - moored decoration, not boardable"
 		end
 	end
 	function VEH.stateFor(player)
 		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "boat",
-			driving = VEH.driver == player,
-			riding = VEH.passenger == player,
-			driverName = VEH.driver and VEH.driver.Name or nil,
-			passengerName = VEH.passenger and VEH.passenger.Name or nil,
-			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
+			driving = false, riding = false, -- Jan 1: moored decoration
+			driverName = nil, passengerName = nil, speed = 0 }
 	end
 	function VEH.enter(player)
 		do return false end -- Jan 1: SS Sunny is moored decoration, never boardable
@@ -5296,6 +5286,7 @@ do
 		return true
 	end
 	function VEH.toggle(player)
+		do return end -- Jan 1: SS Sunny never boardable
 		if VEH.driver == player then VEH.exit(player, true, false)
 		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
 		else VEH.enter(player) end
@@ -5442,6 +5433,7 @@ do
 		for _ = 1, steps do step(sub) end
 	end)
 	driveRemote.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: no sailing input, ever (remote kept for client load)
 		if VEH.passenger == player then -- passenger: EXIT only, no hijack
 			if action == "exit" then VEH.exitPassenger(player, true, false) end
 			return
@@ -5500,15 +5492,15 @@ local function startCast(player, entry, castArg)
 	end
 	local pos = root.Position
 	local best, bestDist = nil, SPOT_RADIUS
-	local fromBoat = VEH.driver == player or VEH.passenger == player -- R6 passenger fishes too
+	local fromBoat = false -- Jan 1: pier fishing only, SS Sunny moored
 	if fromBoat then
 		-- round 5: fish from the stopped skiff, Sunny zone only (flag-gated)
 		if not VEH.boatFishing then
-			castFailToast(player, entry, "Leave the boat to fish from a glowing spot")
+			castFailToast(player, entry, "Fish from a glowing pier spot - SS Sunny is moored decoration")
 			return
 		end
 		if math.abs(VEH.speed) > 0.6 then
-			castFailToast(player, entry, "Stop the boat to cast (S / Space brake)")
+			castFailToast(player, entry, "Stand on a glowing pier spot to cast")
 			return
 		end
 		best = { area = "start", pos = VEH.pos }

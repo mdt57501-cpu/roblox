@@ -1953,10 +1953,10 @@ do
 		if b.MouseLeave then b.MouseLeave:Connect(function() DRIVE.touch[flag] = false end) end
 		return b
 	end
-	pedal("DriveLeftBtn", "<", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
-	pedal("DriveRightBtn", ">", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
-	pedal("DriveGasBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
-	pedal("DriveBrakeBtn", "BRAKE\n/ REV", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
+	pedal("DriveLeftBtn", "MOORED", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
+	pedal("DriveRightBtn", "MOORED", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
+	pedal("DriveGasBtn", "MOORED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
+	pedal("DriveBrakeBtn", "MOORED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
 end
 UserInputService.InputBegan:Connect(function(input)
 	if input.KeyCode then DRIVE.keys[input.KeyCode] = true end
@@ -1972,7 +1972,11 @@ pcall(function()
 	end
 end)
 function DRIVE.update(dt)
-	if DRIVE.root then DRIVE.root.Visible = DRIVE.driving or DRIVE.riding end
+	-- Jan 1 (Bobby): boat is moored decoration -- drive HUD hard off,
+	-- never stream DriveInput, whatever stale state arrives.
+	DRIVE.driving, DRIVE.riding, DRIVE.speed = false, false, 0
+	if DRIVE.root then DRIVE.root.Visible = false end
+	do return end
 	if DRIVE.riding and not DRIVE.driving then -- passenger: EXIT only
 		if DRIVE.exitRequested then
 			DRIVE.exitRequested = false
@@ -2089,7 +2093,4 @@ local function applyGates(unlocked)
 	for _, def in ipairs(AREAS) do
 		local gate = gates:FindFirstChild("Gate_" .. def.id)
 		if gate then
-			local open = unlocked and unlocked[def.id]
-			gate.CanCollide = not open
-			gate.CanQuery = not open -- invisible open gate must not block camera
-			gate.Transparency = open and 0.88 
+			l

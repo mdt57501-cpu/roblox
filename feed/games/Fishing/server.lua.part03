@@ -1,17 +1,4 @@
-ro end)
-		if hum.Died then
-			VEH.diedConn = hum.Died:Connect(function() VEH.exit(player, false, true) end)
-		end
-		promptText()
-		applyTransform()
-		toast(player, "Sailing! W/S throttle + reverse, A/D steer, Space brake. "
-			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to leave.")
-		sendState(player)
-		return true
-	end
-	function VEH.exit(player, place, force)
-		if VEH.driver ~= player then return false end
-		if not force and math.abs(VEH.speed) > 4 then
+peed) > 4 then
 			toast(player, "Brake to a stop first (S / Space), then leave.")
 			return false
 		end
@@ -132,6 +119,7 @@ ro end)
 		return true
 	end
 	function VEH.toggle(player)
+		do return end -- Jan 1: SS Sunny never boardable
 		if VEH.driver == player then VEH.exit(player, true, false)
 		elseif VEH.passenger == player then VEH.exitPassenger(player, true, false)
 		else VEH.enter(player) end
@@ -278,6 +266,7 @@ ro end)
 		for _ = 1, steps do step(sub) end
 	end)
 	driveRemote.OnServerEvent:Connect(function(player, throttle, steer, action, brake)
+		do return end -- Jan 1: no sailing input, ever (remote kept for client load)
 		if VEH.passenger == player then -- passenger: EXIT only, no hijack
 			if action == "exit" then VEH.exitPassenger(player, true, false) end
 			return
@@ -336,15 +325,15 @@ local function startCast(player, entry, castArg)
 	end
 	local pos = root.Position
 	local best, bestDist = nil, SPOT_RADIUS
-	local fromBoat = VEH.driver == player or VEH.passenger == player -- R6 passenger fishes too
+	local fromBoat = false -- Jan 1: pier fishing only, SS Sunny moored
 	if fromBoat then
 		-- round 5: fish from the stopped skiff, Sunny zone only (flag-gated)
 		if not VEH.boatFishing then
-			castFailToast(player, entry, "Leave the boat to fish from a glowing spot")
+			castFailToast(player, entry, "Fish from a glowing pier spot - SS Sunny is moored decoration")
 			return
 		end
 		if math.abs(VEH.speed) > 0.6 then
-			castFailToast(player, entry, "Stop the boat to cast (S / Space brake)")
+			castFailToast(player, entry, "Stand on a glowing pier spot to cast")
 			return
 		end
 		best = { area = "start", pos = VEH.pos }
@@ -1910,4 +1899,12 @@ print("[FishingPier] v2 world built: " .. #spots .. " spots, " .. #anim.npcs .. 
 		end
 	end
 	for _,cx in ipairs({-62,62}) do
-		for i=0,4 do ball(world,"GRainbowCloud",Vector3.new(9-i*0.9,4.2,6),Vector3.new(cx+(i-2)*4.4,3.2+(i%2)*1.6,238),WHI
+		for i=0,4 do ball(world,"GRainbowCloud",Vector3.new(9-i*0.9,4.2,6),Vector3.new(cx+(i-2)*4.4,3.2+(i%2)*1.6,238),WHITE2,Enum.Material.SmoothPlastic,false,0.12) end
+	end
+	print("[DeepG] fishing detail ready")
+end)()
+
+-- ===== DEEP-H detail loops x3 (off-deck water / deck edge, non-collide) =====
+;(function() if true then return end -- hub-compact: DEEP-H plaza mini props OFF
+ local CREAM=Color3.fromRGB(255,244,220); local CORAL=Color3.fromRGB(255,92,72)
+ 

@@ -70,7 +70,7 @@ local STATIONS = { -- table $32 = one hand batch (first buy <60s)
 	{ id="garden",   name="Botanical Garden",cost=40000, value=0.5,  auto=0.5, desc="New area, +value +auto" },
 	{ id="pack",     name="Packaging Hall",  cost=80000, value=0.8,  auto=1.5, desc="Wrapped bars, big auto" },
 	{ id="store",    name="Storefront",      cost=160000, value=1.2,  auto=1.0, desc="Customers buy direct", tag="HOT" },
-	{ id="truck",    name="Delivery Truck",  cost=320000,value=1.0,  auto=3.0, desc="City-wide deliveries" },
+	{ id="truck",    name="Delivery Truck",  cost=320000,value=1.0,  auto=3.0, desc="Parked truck, auto deliveries" },
 	{ id="rooftop",  name="Rooftop Spa Deck",cost=640000,value=2.0,  auto=4.0, desc="Luxury soap lounge" },
 }
 local WORKER_COST = { 3000, 9000, 25000, 60000, 140000 }

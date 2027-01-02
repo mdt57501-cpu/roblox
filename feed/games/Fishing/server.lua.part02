@@ -2090,24 +2090,14 @@ do
 	VEH.blockedAt = blockedAt
 	local function promptText()
 		for _, gp in ipairs(VEH.prompts or {}) do
-			gp.ActionText = (VEH.driver and VEH.passenger) and "Boat full"
-				or VEH.driver and "Ride boat (passenger)"
-				or VEH.passenger and "Board boat"
-				or "Board boat"
-			gp.ObjectText = VEH.driver
-				and ("SS Sunny - " .. VEH.driver.Name .. " sailing"
-					.. (VEH.passenger and (" + " .. VEH.passenger.Name) or ""))
-				or VEH.passenger and ("SS Sunny - " .. VEH.passenger.Name .. " aboard")
-				or "SS Sunny - Sunny channel"
+			gp.ActionText = "Fish from pier"
+			gp.ObjectText = "SS Sunny - moored decoration, not boardable"
 		end
 	end
 	function VEH.stateFor(player)
 		return { x = VEH.pos.X, z = VEH.pos.Z, kind = "boat",
-			driving = VEH.driver == player,
-			riding = VEH.passenger == player,
-			driverName = VEH.driver and VEH.driver.Name or nil,
-			passengerName = VEH.passenger and VEH.passenger.Name or nil,
-			speed = math.floor(math.abs(VEH.speed) * 10 + 0.5) / 10 }
+			driving = false, riding = false, -- Jan 1: moored decoration
+			driverName = nil, passengerName = nil, speed = 0 }
 	end
 	function VEH.enter(player)
 		do return false end -- Jan 1: SS Sunny is moored decoration, never boardable
@@ -2142,4 +2132,17 @@ do
 		pcall(function() hum.WalkSpeed = 0 end)
 		root.Anchored = true
 		pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-		pcall(function() root.AssemblyAngularVelocity = Vector3.ze
+		pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
+		if hum.Died then
+			VEH.diedConn = hum.Died:Connect(function() VEH.exit(player, false, true) end)
+		end
+		promptText()
+		applyTransform()
+		toast(player, "Sailing! W/S throttle + reverse, A/D steer, Space brake. "
+			.. "Stop and HOLD Left Mouse to fish Sunny water. Hold E / EXIT to leave.")
+		sendState(player)
+		return true
+	end
+	function VEH.exit(player, place, force)
+		if VEH.driver ~= player then return false end
+		if not force and math.abs(VEH.s
