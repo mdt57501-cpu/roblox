@@ -1,4 +1,13 @@
- moveInst(inst, dx, dz)
+llNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
 		if not inst then return end
 		local delta = Vector3.new(dx, 0, dz)
 		for _, p in ipairs(partsOf(inst)) do

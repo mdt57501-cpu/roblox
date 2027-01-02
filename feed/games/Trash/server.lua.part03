@@ -1,4 +1,6 @@
-* 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
+true })
+			for i = 0, 9 do box(fe, 6.6, 0.56, 0.5, faceX - side * 3.6, fy, fz - 14 + i * 3.1, C.steelDark, Enum.Material.Metal, { shadow = false }) end
+			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side * 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
 			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
 			for i = 0, 8 do post(fe, 3.6, 0.18, faceX - side * 6.7, fy + 1.8, fz - 14.5 + i * 3.6, C.iron, Enum.Material.Metal, { shadow = false }) end
 			for i = 0, 8 do
@@ -507,12 +509,12 @@ end
 WORKERS = { -- global: register budget
 	{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70,
 		cost = 2000, wage = 18, earn = 26, best = "Sorting" },
-	{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64,
-		cost = 6000, wage = 42, earn = 64, best = "Driving" },
+	{ id = "w2", name = "Ray the Hauler", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 6000, wage = 42, earn = 64, best = "Hauling" },
 	{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88,
 		cost = 18000, wage = 110, earn = 175, best = "Spotting" },
 }
-WORKER_ROLES = { "Sorting", "Driving", "Spotting" }
+WORKER_ROLES = { "Sorting", "Hauling", "Spotting" }
 function workerNet(def, role)
 	local earn = def.earn * (role == def.best and 1.25 or 1)
 	return math.floor(earn + 0.5) - def.wage
@@ -1859,9 +1861,4 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 	if d and not d.site and removeFromBigQueue(player) then
 		toast(player, "Left the BIG queue. Pick any route from JOBS.")
 		sendState(player)
-		return
-	end
-	if d and not d.site then toast(player, "You are already at the depot.") return end
-	if d and d.site then
-		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
-		
+		re

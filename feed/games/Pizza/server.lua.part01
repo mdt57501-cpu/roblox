@@ -1,4 +1,21 @@
-.throttle > 0 then
+ld("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not root or not hum or hum.Health <= 0 then
+				VEH.exit(e.driver, false, true)
+				return
+			end
+			if os.clock() - e.lastInputAt > 0.7 then
+				e.throttle, e.steer, e.brake = 0, 0, false -- input died: coast
+			end
+		else
+			e.throttle, e.steer, e.brake = 0, 0, false
+		end
+		local prevSpeed = e.speed
+		if e.brake then
+			local dec = BRAKE * dt
+			e.speed = e.speed > 0 and math.max(0, e.speed - dec)
+				or math.min(0, e.speed + dec)
+		elseif e.throttle > 0 then
 			local rate = e.speed < 0 and BRAKE or e.accel
 			e.speed = math.min(e.maxF, e.speed + rate * e.throttle * dt)
 		elseif e.throttle < 0 then
@@ -1345,7 +1362,7 @@ local function buildHub()
 			Enum.Material.SmoothPlastic, 0, { name = "R5Photo", query = false })
 	end
 	npc(hub, 14.5, 33, 180, 450, { role = "customer", armPose = 1.15,
-		line = "Table for four? We're outside on the scooter.",
+		line = "Table for four? We're outside by the parked scooters.",
 		celebrateLine = "Grazie!" })
 	npc(hub, -22, 26, 90, 451, { role = "customer",
 		walk = { { -22, 26 }, { -22, 10 }, { 8, 10 }, { 8, 26 } }, speed = 2.2,
@@ -1513,15 +1530,4 @@ end
 -- hub parts in its own folder, zero PointLights, mostly LodDecor.
 -- Toggle via Workspace attribute SeasonalEnabled (signal + throttled
 -- sync from sendState); cleanup destroys folder + restores partCount.
-local function buildSeasonalDecor(parent)
-	local gold = Color3.fromRGB(176, 140, 78)
-	local cream = Color3.fromRGB(238, 228, 208)
-	local rust = Color3.fromRGB(150, 74, 48)
-	local pumpkin = Color3.fromRGB(186, 104, 52)
-	local hay = Color3.fromRGB(206, 176, 110)
-	local leafMuted = Color3.fromRGB(112, 96, 52)
-	for _, sx in ipairs({ -26, 26 }) do
-		box(parent, sx, 7.5, 44, 1.0, 15, 1.0, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "R7SeasonalPost", collide = true, shadow = true })
-		box(parent, sx, 0.9, 44, 2.4, 1.8, 2.4, Color3.fromRGB(120, 112, 104),
-			Enum.Material.Concrete, 0,
+local function buildSeasonalDecor(pare

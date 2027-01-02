@@ -1,4 +1,15 @@
-arned then
+ then
+			toast(player, "Pick a topping bin first, then click the pizza.")
+		elseif #st.prep.placed >= 60 then
+			toast(player, "That pizza is loaded - DONE TOPPING and into the oven!")
+		elseif math.sqrt(u * u + v * v) > 1.02 then
+			toast(player, "Off the pizza - click on the base to place it.")
+		else
+			table.insert(st.prep.placed, { type = t, u = u, v = v })
+			local recipe = RECIPE_BY_ID[st.prep.order.recipeId]
+			local have = 0
+			for _, pl in ipairs(st.prep.placed) do if pl.type == t then have += 1 end end
+			if not recipe.tops[t] and not st.prep.wrongWarned then
 				st.prep.wrongWarned = true
 				toast(player, TOPPINGS[t].label .. " is not on this ticket - it costs grade. UNDO removes it.")
 			elseif recipe.tops[t] and have == recipe.tops[t] + 1 then
@@ -1696,17 +1707,4 @@ end
 		p.Name = name; p.Size = size; p.CFrame = cf; p.Color = color
 		p.Material = mat or Enum.Material.SmoothPlastic
 		if shape == "Ball" then p.Shape = Enum.PartType.Ball
-		elseif shape == "Cyl" then p.Shape = Enum.PartType.Cylinder end
-		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-		p.CanTouch = false; p.CastShadow = false; p.Parent = root
-		n += 1
-		return p
-	end
-	local function box(name, x, y, z, sx, sy, sz, color, mat, ry)
-		return part(name, Vector3.new(sx, sy, sz),
-			CFrame.new(x, y, z) * CFrame.Angles(0, ry or 0, 0), color, mat)
-	end
-	local CREAM = Color3.fromRGB(250, 243, 228)
-	local RED = Color3.fromRGB(190, 60, 48)
-	local STONE = Color3.fromRGB(214, 200, 178)
-	-- restaurant front z=34, width 152, parapet y~15.6, ridge y
+		elseif shape == "

@@ -1,4 +1,4 @@
- 0.62, 0.1, x, y, z, C.steel, Enum.Material.Metal, { refl = 0.35 })
+y, z = L(0, 1.22, 0); disc(g, 0.62, 0.1, x, y, z, C.steel, Enum.Material.Metal, { refl = 0.35 })
 	x, y, z = L(0, 0.68, 0); disc(g, 0.84, 0.34, x, y, z, C.white, Enum.Material.SmoothPlastic, { noJitter = true })
 end)
 defType("bottle", "Glass bottle", "recycle", {}, function(g, L, ry)
@@ -336,6 +336,9 @@ do
 	-- halfH, seat Vector3, promptAt Vector3, maxF, maxR, accel,
 	-- driveable (default true), autopilot table, canEnter(player)->ok,msg
 	function vehicle.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local entry = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
@@ -1652,9 +1655,4 @@ local function buildHub()
 	end end
 	wedge(sh, 48, 3.4, 52, -178, 18.6, -38, Color3.fromRGB(100, 108, 112), Enum.Material.Metal, { ry = math.pi })
 	for i = 0, 7 do box(sh, 48.4, 0.5, 1.2, -178, 17.4 + i * 0.32, -60 + i * 6.3, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-	sign(sh, 40, 6, -178, 14.6, -11.4, 0, "SORTING HALL", C.depotGreen, C.white)
-	for i, cat in ipairs(CATEGORIES) do
-		sortingBin(sh, -192 + (i - 1) * 9.5, -30, 0, cat, 0.32)
-		sortingBin(sh, -192 + (i - 1) * 9.5, -46, math.pi, cat, 0.32)
-	end
-	dumpster(sh, -178, -70, 0, C.depo
+	sign(sh, 40, 6, -178, 14.6, -11.4, 0, "SORTING HALL", 

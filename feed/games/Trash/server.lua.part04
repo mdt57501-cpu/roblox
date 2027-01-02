@@ -1,4 +1,9 @@
-leaveSite(player, false)
+turn
+	end
+	if d and not d.site then toast(player, "You are already at the depot.") return end
+	if d and d.site then
+		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
+		leaveSite(player, false)
 	end
 end)
 R.FinishJob.OnServerEvent:Connect(function(player)
@@ -139,7 +144,7 @@ local function workerAction(player, action, id, role)
 		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
 		local ok = false
 		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
-		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
+		if not ok then toast(player, "Pick Sorting, Hauling or Spotting."); return end
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min on a route).", def.name, role, workerNet(def, role)))
 	else return end
@@ -1677,13 +1682,4 @@ end)()
 	end
 	local function killRoot(name) kill(WS:FindFirstChild(name)) end
 	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function
+	local function ki

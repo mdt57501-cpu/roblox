@@ -1,4 +1,15 @@
- { name = "R7SeasonalPostBase", collide = true, shadow = true })
+nt)
+	local gold = Color3.fromRGB(176, 140, 78)
+	local cream = Color3.fromRGB(238, 228, 208)
+	local rust = Color3.fromRGB(150, 74, 48)
+	local pumpkin = Color3.fromRGB(186, 104, 52)
+	local hay = Color3.fromRGB(206, 176, 110)
+	local leafMuted = Color3.fromRGB(112, 96, 52)
+	for _, sx in ipairs({ -26, 26 }) do
+		box(parent, sx, 7.5, 44, 1.0, 15, 1.0, C.woodDark, Enum.Material.Wood, 0,
+			{ name = "R7SeasonalPost", collide = true, shadow = true })
+		box(parent, sx, 0.9, 44, 2.4, 1.8, 2.4, Color3.fromRGB(120, 112, 104),
+			Enum.Material.Concrete, 0, { name = "R7SeasonalPostBase", collide = true, shadow = true })
 		ball(parent, sx, 15.7, 44, 1.7, 1.7, 1.7, gold, Enum.Material.Metal,
 			{ name = "R7SeasonalFinial", query = false })
 		for band = 0, 3 do
@@ -414,7 +425,7 @@ local function buildStation(parent, shiftName)
 		box(st, 12.5 + i * 3.7, 3.05, 34, 3.3, 0.7, 3.3, Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, i * 5 - 7,
 			{ name = "StagedBox", query = false, shadow = true })
 	end
-	sign(st, 18, 6.2, 36.8, 13, 3.0, 180, "DELIVERY", "SCOOTER STAGING", C.red, C.cream)
+	sign(st, 18, 6.2, 36.8, 13, 3.0, 180, "DELIVERY", "PARKED SCOOTERS - HOT-BOX STAGING", C.red, C.cream)
 	-- detail pass 2: backsplash, utensils, beams, extinguisher
 	for ix = 0, 13 do for iy = 0, 1 do
 		box(st, -52 + ix * 8, 4.9 + iy * 2.7, -40.8, 7.8, 2.55, 0.18,
@@ -1894,15 +1905,4 @@ local function pizzaAction(player, action, data)
 	elseif action == "topping" and st.prep and st.prep.stage == "toppings" then
 		local t = tostring(data.type or "")
 		local u, v = clamp(tonumber(data.u) or 0, -1, 1), clamp(tonumber(data.v) or 0, -1, 1)
-		if not TOPPINGS[t] then
-			toast(player, "Pick a topping bin first, then click the pizza.")
-		elseif #st.prep.placed >= 60 then
-			toast(player, "That pizza is loaded - DONE TOPPING and into the oven!")
-		elseif math.sqrt(u * u + v * v) > 1.02 then
-			toast(player, "Off the pizza - click on the base to place it.")
-		else
-			table.insert(st.prep.placed, { type = t, u = u, v = v })
-			local recipe = RECIPE_BY_ID[st.prep.order.recipeId]
-			local have = 0
-			for _, pl in ipairs(st.prep.placed) do if pl.type == t then have += 1 end end
-			if not recipe.tops[t] and not st.prep.wrongW
+		if not TOPPINGS[t]

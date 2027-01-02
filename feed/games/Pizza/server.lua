@@ -152,8 +152,8 @@ local UPGRADES = {
 		desc = { "Bigger ladle + cheese scatter", "Wider dough sweet zone", "Pro bench: everything wider" } },
 	counter = { label = "Counter & Queue", prices = { 350, 1600, 6000 },
 		desc = { "Customers wait 25% longer", "Comfy queue: 55% patience, tips +15%", "Lounge queue: 85% patience, tips +25%" } },
-	scooter = { label = "Delivery Scooter", prices = { 450, 3200 },
-		desc = { "Delivery tips +70%, all tips +10%, delivery runs pay more", "Hot-box scooter: delivery tips +150%, all tips +20%" } },
+	scooter = { label = "Delivery Hot-Box", prices = { 450, 3200 },
+		desc = { "Delivery-order tips +70%, all tips +10% (scooters stay parked)", "Bigger hot-box: delivery-order tips +150%, all tips +20%" } },
 }
 local BAKE_TIME = { [0] = 48, 42, 36, 30 }
 local GOLDEN = { [0] = { 0.94, 1.10 }, { 0.92, 1.13 }, { 0.90, 1.16 }, { 0.88, 1.20 } }
@@ -169,8 +169,8 @@ local GOALS = {
 	{ id = "perfect25", label = "Serve 25 pizzas graded 90+", stat = "perfectPizzas", need = 25, reward = 3000 },
 	{ id = "pizza400", label = "Serve 400 pizzas (BIG catering pro)", stat = "pizzasMade", need = 400, reward = 6000 },
 	{ id = "pizza1000", label = "Serve 1000 pizzas (Nonna legend)", stat = "pizzasMade", need = 1000, reward = 8000 },
-	{ id = "deliver10", label = "Complete 10 scooter deliveries", stat = "deliveries", need = 10, reward = 250 },
-	{ id = "deliver60", label = "Complete 60 scooter deliveries", stat = "deliveries", need = 60, reward = 750 },
+	{ id = "perfect100", label = "Serve 100 pizzas graded 90+", stat = "perfectPizzas", need = 100, reward = 2500 },
+	{ id = "shift25", label = "Finish 25 shifts", stat = "shiftsDone", need = 25, reward = 3000 },
 }
 
 -- ROUND 6 seasonal framework (flag OFF): Festival Rush Week only
@@ -1202,7 +1202,11 @@ local function scooter(parent, x, z, yawDeg, bodyColor)
 	lb(-0.5, 2.15, 0, 3.6, 1.15, 1.55, bodyColor or C.red, Enum.Material.SmoothPlastic, { name = "ScooterBody", shadow = true, refl = 0.25 })
 	lb(-0.7, 2.95, 0, 2.7, 0.5, 1.35, Color3.fromRGB(52, 40, 34), Enum.Material.Fabric, { name = "ScooterSeat", shadow = true })
 	ball(m, x + 2.62 * math.cos(rad), 3.6, z - 2.62 * math.sin(rad), 0.75, 0.75, 0.75,
-		Color3.fromRGB(255, 240, 200), Enum.Material.Neon, { name = "Headlamp", query = false, noJitter = true })
+		Color3.fromRGB(255, 240, 200), Enum.Material.Glass, { name = "Headlamp", query = false, noJitter = true, refl = 0.5 })
+	-- solid glossy windscreen (parked prop; no riding)
+	local wsx = x + 2.35 * math.cos(rad); local wsz = z - 2.35 * math.sin(rad)
+	P(m, Vector3.new(0.16, 1.7, 1.9), CFrame.new(wsx, 5.15, wsz) * CFrame.Angles(0, rad, math.rad(-16)),
+		C.glass, Enum.Material.Glass, { name = "ScooterWindscreen", query = false, transp = 0.18, refl = 0.5 })
 	lb(2.0, 4.35, 0, 0.28, 0.28, 2.5, C.steel, Enum.Material.Metal, { name = "Handlebar", query = false })
 	for _, s in ipairs({ -1, 1 }) do
 		local mx2 = x + 1.9 * math.cos(rad) + s * 1.45 * math.sin(rad)
@@ -1462,6 +1466,9 @@ do
 		end
 	end
 	function VEH.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local e = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
@@ -3116,7 +3123,7 @@ local function buildHub()
 			Enum.Material.SmoothPlastic, 0, { name = "R5Photo", query = false })
 	end
 	npc(hub, 14.5, 33, 180, 450, { role = "customer", armPose = 1.15,
-		line = "Table for four? We're outside on the scooter.",
+		line = "Table for four? We're outside by the parked scooters.",
 		celebrateLine = "Grazie!" })
 	npc(hub, -22, 26, 90, 451, { role = "customer",
 		walk = { { -22, 26 }, { -22, 10 }, { 8, 10 }, { 8, 26 } }, speed = 2.2,
@@ -3711,7 +3718,7 @@ local function buildStation(parent, shiftName)
 		box(st, 12.5 + i * 3.7, 3.05, 34, 3.3, 0.7, 3.3, Color3.fromRGB(206, 176, 138), Enum.Material.SmoothPlastic, i * 5 - 7,
 			{ name = "StagedBox", query = false, shadow = true })
 	end
-	sign(st, 18, 6.2, 36.8, 13, 3.0, 180, "DELIVERY", "SCOOTER STAGING", C.red, C.cream)
+	sign(st, 18, 6.2, 36.8, 13, 3.0, 180, "DELIVERY", "PARKED SCOOTERS - HOT-BOX STAGING", C.red, C.cream)
 	-- detail pass 2: backsplash, utensils, beams, extinguisher
 	for ix = 0, 13 do for iy = 0, 1 do
 		box(st, -52 + ix * 8, 4.9 + iy * 2.7, -40.8, 7.8, 2.55, 0.18,

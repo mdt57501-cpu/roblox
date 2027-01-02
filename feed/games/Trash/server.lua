@@ -949,10 +949,10 @@ local function car(parent, x, z, ry, color, y)
 	box(g, 6.4, 1.7, 13.5, px, py, pz, color, Enum.Material.Metal, { ry = ry, collide = true, refl = 0.12 })
 	px, py, pz = L(0, 1.15, 6.9); wedge(g, 6.2, 1.15, 2.6, px, py, pz, color, Enum.Material.Metal, { ry = ry })
 	px, py, pz = L(0, 1.35, -6.9); wedge(g, 6.2, 1.5, 2.2, px, py, pz, color, Enum.Material.Metal, { ry = ry + math.pi })
-	px, py, pz = L(0, 3.15, -0.5); box(g, 5.7, 1.75, 6.8, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.32, refl = 0.3 })
+	px, py, pz = L(0, 3.15, -0.5); box(g, 5.7, 1.75, 6.8, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
 	px, py, pz = L(0, 4.18, -0.5); box(g, 5.9, 0.34, 7.0, px, py, pz, color, Enum.Material.Metal, { ry = ry })
-	px, py, pz = L(0, 3.5, 3.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.32 })
-	px, py, pz = L(0, 3.5, -4.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry + math.pi, transp = 0.32 })
+	px, py, pz = L(0, 3.5, 3.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
+	px, py, pz = L(0, 3.5, -4.15); wedge(g, 5.7, 1.7, 1.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry + math.pi, transp = 0.18, refl = 0.45 })
 	for _, sx in ipairs({ -2.95, 2.95 }) do
 		px, py, pz = L(sx, 3.15, -0.5); box(g, 0.28, 1.8, 0.5, px, py, pz, color, Enum.Material.Metal, { ry = ry })
 		px, py, pz = L(sx, 2.05, 0); box(g, 0.22, 0.5, 12.6, px, py, pz, jitterColor(color, 0.25), Enum.Material.Metal, { ry = ry })
@@ -981,7 +981,7 @@ local function compactorTruck(parent, x, z, ry, y, label)
 	local function L(lx, ly, lz) return x + lx * c + lz * s, y + ly, z - lx * s + lz * c end
 	local body = C.depotGreen
 	local px, py, pz = L(0, 2.1, 10.5); box(g, 7.6, 3.4, 6.4, px, py, pz, C.white, Enum.Material.Metal, { ry = ry, collide = true })
-	px, py, pz = L(0, 5.1, 10.2); box(g, 7.4, 2.9, 5.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.3, refl = 0.3 })
+	px, py, pz = L(0, 5.1, 10.2); box(g, 7.4, 2.9, 5.6, px, py, pz, C.glass, Enum.Material.Glass, { ry = ry, transp = 0.18, refl = 0.45 })
 	px, py, pz = L(0, 6.75, 10.2); box(g, 7.7, 0.4, 6.0, px, py, pz, C.white, Enum.Material.Metal, { ry = ry })
 	px, py, pz = L(0, 3.1, 13.95); box(g, 6.4, 1.7, 0.4, px, py, pz, C.iron, Enum.Material.Metal, { ry = ry })
 	for _, sx in ipairs({ -2.7, 2.7 }) do
@@ -1929,6 +1929,9 @@ do
 	-- halfH, seat Vector3, promptAt Vector3, maxF, maxR, accel,
 	-- driveable (default true), autopilot table, canEnter(player)->ok,msg
 	function vehicle.register(model, pos, yaw, opts)
+		-- Bobby Jan 1: vehicles are decorative parked assets only.
+		-- Registration disabled: no seat/prompt/drive path can be created.
+		do return nil end -- (dead code below kept for reference)
 		opts = opts or {}
 		local entry = {
 			model = model, pos = Vector3.new(pos.X, 0, pos.Z), yaw = yaw,
@@ -5129,12 +5132,12 @@ end
 WORKERS = { -- global: register budget
 	{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70,
 		cost = 2000, wage = 18, earn = 26, best = "Sorting" },
-	{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64,
-		cost = 6000, wage = 42, earn = 64, best = "Driving" },
+	{ id = "w2", name = "Ray the Hauler", stars = 3, speed = 72, skill = 78, stamina = 64,
+		cost = 6000, wage = 42, earn = 64, best = "Hauling" },
 	{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88,
 		cost = 18000, wage = 110, earn = 175, best = "Spotting" },
 }
-WORKER_ROLES = { "Sorting", "Driving", "Spotting" }
+WORKER_ROLES = { "Sorting", "Hauling", "Spotting" }
 function workerNet(def, role)
 	local earn = def.earn * (role == def.best and 1.25 or 1)
 	return math.floor(earn + 0.5) - def.wage
@@ -6627,7 +6630,7 @@ local function workerAction(player, action, id, role)
 		if not (cur and cur.hired) then toast(player, "Hire " .. def.name .. " first."); return end
 		local ok = false
 		for _, r in ipairs(WORKER_ROLES) do if role == r then ok = true end end
-		if not ok then toast(player, "Pick Sorting, Driving or Spotting."); return end
+		if not ok then toast(player, "Pick Sorting, Hauling or Spotting."); return end
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min on a route).", def.name, role, workerNet(def, role)))
 	else return end

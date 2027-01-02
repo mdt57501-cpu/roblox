@@ -881,9 +881,9 @@ local function refreshSoundButtons()
 end
 local function refreshHelp()
 	if not helpLblRef then return end
-	local promptText = promptDisplay == "key" and "Hold E at signs / crew truck cab"
-		or promptDisplay == "tap" and "Tap + hold signs / crew truck cab"
-		or "Hold E (or tap + hold) at signs / crew truck cab"
+	local promptText = promptDisplay == "key" and "Hold E at signs (truck is parked decoration)"
+		or promptDisplay == "tap" and "Tap + hold signs (truck is parked decoration)"
+		or "Hold E (or tap + hold) at signs (truck is parked decoration)"
 	helpLblRef.Text = "Left-click trash = grab  |  Left-click bin = sort  |  "
 		.. promptText .. "  |  Shift = sprint"
 		.. "  |  Bins: R-triangle / T-square / C-leaf / !-diamond"
@@ -1895,10 +1895,10 @@ end)
 			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
 			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
 		},
-		roles = { "Sorting", "Driving", "Spotting" },
+		roles = { "Sorting", "Hauling", "Spotting" },
 		workers = {
 			{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70, cost = 2000, wage = 18, earn = 26, best = "Sorting" },
-			{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Driving" },
+			{ id = "w2", name = "Ray the Hauler", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Hauling" },
 			{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88, cost = 18000, wage = 110, earn = 175, best = "Spotting" },
 		},
 	}
