@@ -1262,15 +1262,21 @@ local function strokeTo(u, v)
 	playVerbSound(p.stage == "sauce" and "verb_sauce" or "verb_cheese")
 	-- live coverage estimate (coarse grid, mirrors server grading idea)
 	if #strokePoints % 24 == 0 then
-		local cells, covered = {}, 0
+		-- sweepA: mirror server coverageGrade exactly (26x26 grid,
+		-- disc r=0.94); old covered/46 read high (cheese hit 100% at ~85% true)
+		local cells, covered, totalCells = {}, 0, 0
 		local radius = p.stage == "sauce" and 0.17 or 0.14
-		for i = 1, #strokePoints - 1, 2 do
-			local gx = math.floor((strokePoints[i] + 1) / (radius * 1.4))
-			local gy = math.floor((strokePoints[i + 1] + 1) / (radius * 1.4))
-			local key = gx * 32 + gy
-			if not cells[key] then cells[key] = true; covered += 1 end
-		end
-		local est = clamp(covered / 46, 0, 1)
+		for gy = 0, 25 do for gx = 0, 25 do
+			local cx, cy = -1 + (gx + 0.5) * 2 / 26, -1 + (gy + 0.5) * 2 / 26 -- exact server cell centres
+			if cx * cx + cy * cy <= 0.94 * 0.94 then
+				totalCells += 1
+				for i = 1, #strokePoints - 1, 2 do
+					local dx, dy = strokePoints[i] - cx, strokePoints[i + 1] - cy
+					if dx * dx + dy * dy <= radius * radius then covered += 1 break end
+				end
+			end
+		end end
+		local est = clamp(covered / math.max(1, totalCells), 0, 1)
 		local target = p.stage == "sauce" and 0.78 or 0.72
 		coverageLbl.Text = string.format("Coverage ~%.1f%% (aim %d%%)%s",
 			est * 100, math.floor(target * 100),
@@ -1744,6 +1750,7 @@ local function refresh()
 	passPanel.Visible = st ~= nil
 	queueFrame.Visible = st ~= nil
 	if not st then
+		shiftsBtn.Text = (state.shiftsDone or 0) > 0 and "NEXT SHIFT \u{25B8}" or "TAKE A JOB" -- sweepA finish->next pull
 		banner.Text = (type(state.delivery) == "table" and state.delivery.label)
 			and string.format("DELIVER on foot: walk to %s and stand in the gold ring (%d runs left today) - scooters stay parked.",
 				state.delivery.label, state.delivery.left or 0)
@@ -1803,13 +1810,4 @@ local function refresh()
 		st.shiftName, st.served, st.total, st.banked, math.floor(st.avgGrade or 0),
 		state.goal and string.format("   Goal %d/%d", state.goal.progress, state.goal.need) or "")
 	finishBtn.Visible = st.served >= st.total
-	-- tickets
-	for i, card in ipairs(ticketCards) do
-		local q = st.queue and st.queue[i]
-		card.card.Visible = q ~= nil
-		if q then
-			card.name.Text = "#" .. q.index .. " " .. q.recipeName
-			local frac = clamp(q.patienceLeft / math.max(1, q.patience), 0, 1)
-			card.sub.Text = (q.delivery and "DELIVERY - hot-box tip" or "counter pickup")
-				.. (frac < 0.25 and "  - ! IMPATIENT!" or frac < 0.5 and "  - ^ getting hungry" or "  - o calm")
-			card.fill.Size = UDi
+	shiftsBtn.Text = "TAKE A JOB" -- swe

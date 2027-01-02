@@ -1,4 +1,14 @@
-m2.new(frac, 0, 1, 0)
+epA: in-shift label; hub NEXT SHIFT set in hub branch
+	-- tickets
+	for i, card in ipairs(ticketCards) do
+		local q = st.queue and st.queue[i]
+		card.card.Visible = q ~= nil
+		if q then
+			card.name.Text = "#" .. q.index .. " " .. q.recipeName
+			local frac = clamp(q.patienceLeft / math.max(1, q.patience), 0, 1)
+			card.sub.Text = (q.delivery and "DELIVERY - hot-box tip" or "counter pickup")
+				.. (frac < 0.25 and "  - ! IMPATIENT!" or frac < 0.5 and "  - ^ getting hungry" or "  - o calm")
+			card.fill.Size = UDim2.new(frac, 0, 1, 0)
 			card.fill.BackgroundColor3 = frac > 0.45 and GREEN or frac > 0.2 and Color3.fromRGB(220, 160, 60) or RED
 		end
 	end
