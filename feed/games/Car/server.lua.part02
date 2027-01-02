@@ -1,4 +1,25 @@
-i * 0.25, 2.3 - i * 0.25),
+way over plaza path (z=34, clear of board diag)
+		for _, sx in ipairs({ -12, 12 }) do
+			for i = 0, 5 do
+				dbox(sx, 1.1 + i * 2.1, 34, 2.2, 2.1, 2.2,
+					i % 2 == 0 and Color3.fromRGB(0,175,190) or cream, Enum.Material.Metal)
+			end
+			dball(sx, 13.6, 34, 2.6, Color3.fromRGB(255,196,64), Enum.Material.Metal)
+			-- foam cannon totem at post base: tank, band, lance, nozzle, foam
+			P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(sx * 1.28, 1.5, 37.5) * CFrame.Angles(0, 0, math.rad(90)),
+				sx < 0 and cols[1] or cols[5], Enum.Material.Metal,
+				{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
+			dbox(sx * 1.28, 3.1, 37.5, 2.8, 0.5, 2.8, cream, Enum.Material.Metal)
+			local lance = dbox(sx * 1.28 - sx * 0.09, 4.6, 37.5, 0.4, 4.6, 0.4,
+				Color3.fromRGB(40,44,52), Enum.Material.Metal)
+			lance.CFrame = CFrame.new(sx * 1.19, 4.6, 37.5) * CFrame.Angles(0, 0, math.rad(sx < 0 and -32 or 32))
+			for i = 0, 4 do
+				dball(sx * 1.19 - sx * (0.16 + i * 0.05), 6.6 + i * 0.55, 37.5,
+					1.15 - i * 0.13, cream, Enum.Material.Snow)
+			end
+			-- bucket stack beside totem
+			for i = 0, 2 do
+				P(m, Vector3.new(1.7 - i * 0.22, 2.3 - i * 0.25, 2.3 - i * 0.25),
 					CFrame.new(sx * 1.45, 0.85 + i * 1.55, 34.5) * CFrame.Angles(0, 0, math.rad(90)),
 					cols[(i + (sx < 0 and 2 or 4)) % 6 + 1], Enum.Material.SmoothPlastic,
 					{ name = "DeepF", shape = Enum.PartType.Cylinder, query = false, shadow = false, decor = true })
@@ -1702,32 +1723,3 @@ local function sanitizeSettings(raw)
 		out.icons = raw.icons ~= false
 		out.motion = raw.motion == true
 		if finiteNum(raw.textScale) then
-			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
-		end
-		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
-	end
-	return out
-end
-local function sanitizeHints(raw)
-	local out = {}
-	if type(raw) == "table" then
-		for k in pairs(HINT_KEYS) do if raw[k] == true then out[k] = true end end
-	end
-	return out
-end
-local function defaultContracts()
-	return { dailyDay = -1, dailyJobs = 0, dailyClaimed = false,
-		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
-end
-local function defaultData()
-	return { coins = 350, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0], starterGrant = true, -- first buy <60s: tank 300 / mitt+hose 350
-		tool = "foam", saved = {}, active = nil, location = "hub", lastToolAt = 0,
-		lastStateAt = 0, lastSaveAt = 0, lastFinish = nil,
-		soundVolume = 0.8, soundMuted = false,
-		settings = sanitizeSettings(nil), seenHints = {},
-		jobsDone = 0, tipFinishes = 0, goalsDone = {},
-		prestige = 0, contracts = defaultContracts(),
-		seasonal = { id = "", jobs = 0, claimed = false },
-		crew = {} } -- persisted hires {id, role}, cap CONFIG.WorkerCap
-end
-local function savePlayer(pla

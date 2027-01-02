@@ -1,4 +1,39 @@
-ar:FindFirstChildOfClass("Humanoid")
+LeafInit(player, job)
+	local template = job.template
+	local surfaces = {}
+	for i, surf in ipairs(template.surfaces) do
+		surfaces[i] = {
+			cx = surf.c[1] + job.offX, cy = surf.c[2], cz = surf.c[3] + job.offZ,
+			w = surf.w, h = surf.h, facing = surf.facing,
+			dry = surf.weights.dry or 0, drift = surf.weights.drift or 0,
+			wet = surf.weights.wet or 0, twig = surf.weights.twig or 0,
+			tiltDeg = surf.tilt and surf.tilt.deg or 0,
+			upZ = surf.tilt and surf.tilt.upZ or 0,
+		}
+	end
+	local cleaned = {}
+	for _, cell in ipairs(job.leaf) do
+		if cell.hp <= 0 then
+			table.insert(cleaned, { cell.surfIndex, cell.u, cell.v })
+		end
+	end
+	local seed = 7000
+	for i, t in ipairs(jobOrder) do if t.id == job.id then seed = 7000 + i * 131 end end
+	R.LeafInit:FireClient(player, { jobId = job.id, seed = seed,
+		surfaces = surfaces, cleaned = cleaned,
+		entryX = job.entryPos.X, entryZ = job.entryPos.Z,
+		coop = R5.initPayload(job) })
+end
+
+bagPileFn = function(player, instance, tarp)
+	local d = playerData[player]
+	if not d then return end
+	-- prompt spam guard, per tarp (bagging several tarps in a row is legit)
+	if tarp.lastBagBy == player
+		and os.clock() - (tarp.lastBagAt or 0) < 0.4 then return end
+	tarp.lastBagBy, tarp.lastBagAt = player, os.clock()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then
 		toastThrottled(player, "deadb", "Pile kept - respawn and bag it when you're back.", 4)
 		return
@@ -333,6 +368,9 @@ local function applySavedProgress(player, job)
 	-- tarp held it is cosmetic)
 	job.piledTotal = saved.piled or 0
 	job.baggedTotal = saved.bagged or 0
+	-- restore who already earned a wage on this job (before the
+	-- possible auto-finish below) so resume cannot dodge it
+	job.workerCleared = CONFIG.cleanWorkerCleared(saved.workerCleared)
 	if job.tarps and job.tarps[1] then
 		job.tarps[1].piled = job.piledTotal
 		job.tarps[1].bagged = job.baggedTotal
@@ -1958,39 +1996,4 @@ RunService.Heartbeat:Connect(function(dt)
 				local lz = (leg == "FL" or leg == "FR") and -0.78 or 0.78
 				local diag = (leg == "FL" or leg == "BR") and 1 or -1
 				dp["leg" .. leg].CFrame = dogCF * CFrame.new(lx, 1.15, lz)
-					* CFrame.Angles(math.sin(phase * 2) * 0.6 * diag, 0, 0) * CFrame.new(0, -0.55, 0)
-			end
-			-- leash stretched hand -> collar
-			if dogWalker.handRCF then
-				local handPos = dogWalker.handRCF.Position
-				local collarPos = dp.collar.CFrame.Position
-				local mid = (handPos + collarPos) / 2
-				local len = (handPos - collarPos).Magnitude
-				dog.parts.leash.Size = Vector3.new(0.09, 0.09, len)
-				dog.parts.leash.CFrame = CFrame.lookAt(mid, collarPos)
-			end
-		end
-	end
-end)
-
-
----------------------------------------------------------------- STARTUP STATS
--- SITESTATS: report template dims/leaf from data only. This used to
--- BUILD every template once at boot (~13 whole sites created and
--- destroyed before the first player could move) -- a real first-load
--- hitch in Studio for a print statement. Site part counts are now
--- measured by the headless harness when it actually takes each job.
-local hubPartCount = partCount
-local hubRefillCount = #refillPoints
-local hubNpcCount = #npcs
-if hubPartCount > CONFIG.HubPartCap then
-	CONFIG.logFallbackOnce("hub-cap", string.format("[LeafBlower] hub parts=%d over cap %d", hubPartCount, CONFIG.HubPartCap))
-end
-print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
-	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
-for _, template in ipairs(jobOrder) do
-	local b = template.site.bounds
-	print(string.format("SITESTATS %s dims=%dx%d leaf=%d (not built at boot)",
-		template.id, b[3] - b[1], b[4] - b[2], template.leafTotal))
-end
-print(string.format("[LeafBlower] hub bui
+					* CFrame.Angles(math.sin(phase * 2) * 0.6 * diag

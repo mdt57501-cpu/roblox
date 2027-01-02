@@ -1,4 +1,22 @@
-22, 5.2, "up", W.walk, 2.25),
+uth", W.shed, 1.5),
+			S("Extras", { 125, 2.6, -57.7 }, 6.6, 4.6, "south", W.shed, 1.5),
+			S("Extras", { 176.5, 0.36, -50 }, 5, 5, "up", W.drive, 1.4),
+			S("Extras", { 172, 0.36, -32.6 }, 7, 11, "up", W.flat, 1.7),
+			S("Extras", { 185, 8.6, -46 }, 7, 4.8, "west", W.upper, 1.5),
+			S("Extras", { 152, 13.4, -43.2 }, 42, 2.4, "south", W.upper, 1.9),
+			-- retune: rear service yard, dumpster enclosure both faces,
+			-- drive-thru canopy, sidewalk/curb, flat roof + parapet
+			S("Backyard", { 152, 0.4, -89 }, 56, 13, "up", W.flat, 2.25),
+			S("Backyard", { 140, 3.9, -73.5 }, 16, 1.2, "up", W.flat, 1.5),
+			S("Sides", { 117.2, 2.4, -56 }, 20, 4.4, "west", W.fence, 2.25),
+			S("Sides", { 118.8, 2.4, -56 }, 20, 4.4, "east", W.fence, 2.25),
+			S("Sides", { 125, 2.4, -66.3 }, 15, 4.4, "north", W.fence, 2.25),
+			S("Sides", { 125, 2.4, -65.7 }, 15, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 121, 2.4, -45.7 }, 7, 4.4, "south", W.fence, 2.25),
+			S("Sides", { 121, 2.4, -46.3 }, 7, 4.4, "north", W.fence, 2.25),
+			S("Extras", { 177.5, 9.6, -60 }, 7, 11, "up", W.roof, 1.8),
+			S("Front", { 138, 0.52, -16.5 }, 34, 5.2, "up", W.walk, 2.25),
+			S("Front", { 172, 0.52, -16.5 }, 22, 5.2, "up", W.walk, 2.25),
 			S("Front", { 138, 0.8, -12.6 }, 34, 1.1, "up", W.walk, 1.3),
 			S("Front", { 172, 0.8, -12.6 }, 22, 1.1, "up", W.walk, 1.3),
 			S("Roofline", { 152, 16.55, -58 }, 44, 28, "up", W.roof, 2.25),
@@ -1475,6 +1493,7 @@ local function validateSavedJob(raw)
 		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
 		piled = math.floor(finiteNum(raw.piled, 0, 0, job.leafTotal)),
 		bagged = math.floor(finiteNum(raw.bagged, 0, 0, job.leafTotal)),
+		workerCleared = CONFIG.cleanWorkerCleared(raw.workerCleared),
 	}
 end
 
@@ -1503,6 +1522,7 @@ local function refreshSavedJob(player)
 		bonusActive = job.bonusAnnounced,
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
 		piled = math.floor(job.piledTotal or 0), bagged = math.floor(job.baggedTotal or 0),
+		workerCleared = CONFIG.workerClearedSave(job.workerCleared),
 	}
 end
 
@@ -1780,39 +1800,4 @@ end
 -- masks for this site: washable surfaces (world coords), leaf-type
 -- weights, deterministic seed, and already-cleaned node positions
 -- (resume: client pre-erases discs there; exact % stays server-side).
-function sendLeafInit(player, job)
-	local template = job.template
-	local surfaces = {}
-	for i, surf in ipairs(template.surfaces) do
-		surfaces[i] = {
-			cx = surf.c[1] + job.offX, cy = surf.c[2], cz = surf.c[3] + job.offZ,
-			w = surf.w, h = surf.h, facing = surf.facing,
-			dry = surf.weights.dry or 0, drift = surf.weights.drift or 0,
-			wet = surf.weights.wet or 0, twig = surf.weights.twig or 0,
-			tiltDeg = surf.tilt and surf.tilt.deg or 0,
-			upZ = surf.tilt and surf.tilt.upZ or 0,
-		}
-	end
-	local cleaned = {}
-	for _, cell in ipairs(job.leaf) do
-		if cell.hp <= 0 then
-			table.insert(cleaned, { cell.surfIndex, cell.u, cell.v })
-		end
-	end
-	local seed = 7000
-	for i, t in ipairs(jobOrder) do if t.id == job.id then seed = 7000 + i * 131 end end
-	R.LeafInit:FireClient(player, { jobId = job.id, seed = seed,
-		surfaces = surfaces, cleaned = cleaned,
-		entryX = job.entryPos.X, entryZ = job.entryPos.Z,
-		coop = R5.initPayload(job) })
-end
-
-bagPileFn = function(player, instance, tarp)
-	local d = playerData[player]
-	if not d then return end
-	-- prompt spam guard, per tarp (bagging several tarps in a row is legit)
-	if tarp.lastBagBy == player
-		and os.clock() - (tarp.lastBagAt or 0) < 0.4 then return end
-	tarp.lastBagBy, tarp.lastBagAt = player, os.clock()
-	local char = player.Character
-	local hum = char and ch
+function send

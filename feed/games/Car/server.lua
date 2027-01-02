@@ -125,19 +125,48 @@ function CONFIG.cleanCrew(raw)
 	end
 	return out
 end
+-- Wage iterates the WORKED set, not the current crew list: firing a
+-- worker after they cleared leaves/panels does not dodge the wage
+-- (Mining pattern). workerCleared persists with saved job progress,
+-- so leaving/rejoining cannot dodge it either.
 function CONFIG.crewWageDue(d, job, ownerShare)
 	local cleared = (job and job.workerCleared) or {}
 	local tier = job and (job.tier or (job.tpl and job.tpl.def.tier))
 	local mult = tier == "big" and 6 or 1
 	local due, names = 0, {}
-	for _, e in ipairs(d.crew or {}) do
-		local def = CONFIG.WorkerDefs[e.id]
-		if def and (cleared[e.id] or 0) > 0 then
+	for id, n in pairs(cleared) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
 			due += def.wage * mult; names[#names + 1] = def.name
 		end
 	end
+	table.sort(names)
 	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
 end
+-- workerCleared persistence: {[workerId]=amount} in memory; saved with
+-- STRING keys (DataStore-safe), read back accepting string or numeric
+-- keys, only known worker ids, capped. This is what makes the wage
+-- fire-proof and leave/rejoin-proof: it rides the saved job progress.
+function CONFIG.cleanWorkerCleared(raw)
+	local out = {}
+	if type(raw) ~= "table" then return out end
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		local n = tonumber(raw[def.id]) or tonumber(raw[tostring(def.id)]) or 0
+		if n > 0 then out[def.id] = math.min(math.floor(n), 1000000) end
+	end
+	return out
+end
+function CONFIG.workerClearedSave(cleared)
+	local out, any = {}, false
+	for id, n in pairs(cleared or {}) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
+			out[tostring(id)] = math.min(math.floor(n), 1000000); any = true
+		end
+	end
+	return any and out or nil
+end
+
 function CONFIG.workerDefsState(d, job)
 	local hiredRole = {}
 	for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
@@ -5216,7 +5245,8 @@ local function savePlayer(player, force)
 		local pct = jobPctOf(d.active)
 		if pct > 0.5 and pct < 99.9 then
 			d.saved[d.active.tpl.def.id] = { v = CONFIG.SaveSurfaceVersion,
-				stages = encodeStages(d.active.nodes), pct = pct }
+				stages = encodeStages(d.active.nodes), pct = pct,
+				workerCleared = CONFIG.workerClearedSave(d.active.workerCleared) }
 		end
 	end
 	local payload = { coins = d.coins, level = d.level, xp = d.xp,
@@ -5289,7 +5319,8 @@ local function loadPlayer(player)
 						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
 						and not string.find(sv.stages, "[^0-9A-J]") then
 						d.saved[jobId] = { v = sv.v, stages = sv.stages,
-							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
+							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100),
+						workerCleared = CONFIG.cleanWorkerCleared(sv.workerCleared) }
 					end
 				end
 			end
@@ -6116,6 +6147,10 @@ takeJob = function(player, jobId, fromQueue)
 		resumed = decodeStages(nodes, saved.stages)
 	end
 	local inst = { tpl = tpl, nodes = nodes, folder = folder, slot = slot,
+		-- who already earned a wage on the resumed progress (resume
+		-- cannot dodge it); fresh job = nobody yet
+		workerCleared = (resumed and saved)
+			and CONFIG.cleanWorkerCleared(saved.workerCleared) or {},
 		owner = player, members = { [player] = true }, contrib = { [player] = 0 },
 		offX = offX, offZ = offZ,
 		signWorld = Vector3.new(info.signPos.X + offX, 4, info.signPos.Z + offZ),

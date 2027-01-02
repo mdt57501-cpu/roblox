@@ -1,4 +1,39 @@
-lt: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
+, 0, 0) * CFrame.new(0, -0.55, 0)
+			end
+			-- leash stretched hand -> collar
+			if dogWalker.handRCF then
+				local handPos = dogWalker.handRCF.Position
+				local collarPos = dp.collar.CFrame.Position
+				local mid = (handPos + collarPos) / 2
+				local len = (handPos - collarPos).Magnitude
+				dog.parts.leash.Size = Vector3.new(0.09, 0.09, len)
+				dog.parts.leash.CFrame = CFrame.lookAt(mid, collarPos)
+			end
+		end
+	end
+end)
+
+
+---------------------------------------------------------------- STARTUP STATS
+-- SITESTATS: report template dims/leaf from data only. This used to
+-- BUILD every template once at boot (~13 whole sites created and
+-- destroyed before the first player could move) -- a real first-load
+-- hitch in Studio for a print statement. Site part counts are now
+-- measured by the headless harness when it actually takes each job.
+local hubPartCount = partCount
+local hubRefillCount = #refillPoints
+local hubNpcCount = #npcs
+if hubPartCount > CONFIG.HubPartCap then
+	CONFIG.logFallbackOnce("hub-cap", string.format("[LeafBlower] hub parts=%d over cap %d", hubPartCount, CONFIG.HubPartCap))
+end
+print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
+	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
+for _, template in ipairs(jobOrder) do
+	local b = template.site.bounds
+	print(string.format("SITESTATS %s dims=%dx%d leaf=%d (not built at boot)",
+		template.id, b[3] - b[1], b[4] - b[2], template.leafTotal))
+end
+print(string.format("[LeafBlower] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
 	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
 	#npcs, hubNpcCount, #activeInstances))
 

@@ -1,4 +1,32 @@
-yer, force)
+			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
+		end
+		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
+	end
+	return out
+end
+local function sanitizeHints(raw)
+	local out = {}
+	if type(raw) == "table" then
+		for k in pairs(HINT_KEYS) do if raw[k] == true then out[k] = true end end
+	end
+	return out
+end
+local function defaultContracts()
+	return { dailyDay = -1, dailyJobs = 0, dailyClaimed = false,
+		weeklyWeek = -1, weeklyJobs = 0, weeklyClaimed = false }
+end
+local function defaultData()
+	return { coins = 350, level = 1, xp = 0, upgrades = {}, tank = TANK_MAX[0], starterGrant = true, -- first buy <60s: tank 300 / mitt+hose 350
+		tool = "foam", saved = {}, active = nil, location = "hub", lastToolAt = 0,
+		lastStateAt = 0, lastSaveAt = 0, lastFinish = nil,
+		soundVolume = 0.8, soundMuted = false,
+		settings = sanitizeSettings(nil), seenHints = {},
+		jobsDone = 0, tipFinishes = 0, goalsDone = {},
+		prestige = 0, contracts = defaultContracts(),
+		seasonal = { id = "", jobs = 0, claimed = false },
+		crew = {} } -- persisted hires {id, role}, cap CONFIG.WorkerCap
+end
+local function savePlayer(player, force)
 	local d = playerData[player]
 	if not d or not store then return end
 	local now = tick()
@@ -8,7 +36,8 @@ yer, force)
 		local pct = jobPctOf(d.active)
 		if pct > 0.5 and pct < 99.9 then
 			d.saved[d.active.tpl.def.id] = { v = CONFIG.SaveSurfaceVersion,
-				stages = encodeStages(d.active.nodes), pct = pct }
+				stages = encodeStages(d.active.nodes), pct = pct,
+				workerCleared = CONFIG.workerClearedSave(d.active.workerCleared) }
 		end
 	end
 	local payload = { coins = d.coins, level = d.level, xp = d.xp,
@@ -81,7 +110,8 @@ local function loadPlayer(player)
 						and type(sv.stages) == "string" and #sv.stages == #tpl.nodes
 						and not string.find(sv.stages, "[^0-9A-J]") then
 						d.saved[jobId] = { v = sv.v, stages = sv.stages,
-							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100) }
+							pct = math.clamp(finiteNum(sv.pct) and sv.pct or 0, 0, 100),
+						workerCleared = CONFIG.cleanWorkerCleared(sv.workerCleared) }
 					end
 				end
 			end
@@ -908,6 +938,10 @@ takeJob = function(player, jobId, fromQueue)
 		resumed = decodeStages(nodes, saved.stages)
 	end
 	local inst = { tpl = tpl, nodes = nodes, folder = folder, slot = slot,
+		-- who already earned a wage on the resumed progress (resume
+		-- cannot dodge it); fresh job = nobody yet
+		workerCleared = (resumed and saved)
+			and CONFIG.cleanWorkerCleared(saved.workerCleared) or {},
 		owner = player, members = { [player] = true }, contrib = { [player] = 0 },
 		offX = offX, offZ = offZ,
 		signWorld = Vector3.new(info.signPos.X + offX, 4, info.signPos.Z + offZ),
@@ -1987,42 +2021,4 @@ task.spawn(function()
 								math.abs(math.sin(now * 6.5 + n.phase)) * 0.09, pz - n.z)
 							local targetYaw = math.deg(math.atan2(b.x - a.x, b.z - a.z))
 							yawDelta = math.rad(targetYaw - n.yaw)
-							swing = math.sin(now * 6.5 + n.phase) * 0.55
-							break
-						end
-						dist -= segs[k]
-					end
-				end
-				local pivot = CFrame.new(n.x, 0, n.z)
-				local moved = CFrame.new(n.x + offset.X, offset.Y, n.z + offset.Z)
-					* CFrame.Angles(0, yawDelta, 0)
-				for _, rec in ipairs(n.parts) do
-					local cf = moved * (pivot:Inverse() * rec.base)
-					local nm = rec.name
-					if celebrating and (string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
-						or string.sub(nm, 1, 10) == "SleeveCuff") then
-						cf = cf * CFrame.Angles(0, 0, string.sub(nm, -1) == "R" and -swing or swing)
-					elseif n.role == "wipe" and not celebrating then
-						if nm == "ArmR" or nm == "HandR" or nm == "SleeveCuffR" then
-							cf = cf * CFrame.Angles(swing, 0, 0)
-						end
-					elseif swing ~= 0 and not celebrating then
-						if string.sub(nm, 1, 3) == "Leg" or string.sub(nm, 1, 4) == "Shoe"
-							or string.sub(nm, 1, 4) == "Cuff" or string.sub(nm, 1, 6) == "ToeCap" then
-							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and swing or -swing, 0, 0)
-						elseif string.sub(nm, 1, 3) == "Arm" or string.sub(nm, 1, 4) == "Hand"
-							or string.sub(nm, 1, 10) == "SleeveCuff" then
-							cf = cf * CFrame.Angles(string.sub(nm, -1) == "R" and -swing * 0.7 or swing * 0.7, 0, 0)
-						end
-					elseif nm == "Head" then
-						cf = cf + Vector3.new(0, math.sin(now * 1.9 + n.phase) * 0.04, 0)
-					end
-					rec.part.CFrame = cf
-				end
-			end
-		end
-	end
-end)
--- refill + autosave loops (never depend on the player being awake)
-task.spawn(function()
-	while tr
+							swing = math.sin(now * 6.5 + n.pha

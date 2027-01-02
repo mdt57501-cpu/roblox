@@ -104,19 +104,48 @@ function CONFIG.cleanCrew(raw)
 	end
 	return out
 end
+-- Wage iterates the WORKED set, not the current crew list: firing a
+-- worker after they cleared leaves/panels does not dodge the wage
+-- (Mining pattern). workerCleared persists with saved job progress,
+-- so leaving/rejoining cannot dodge it either.
 function CONFIG.crewWageDue(d, job, ownerShare)
 	local cleared = (job and job.workerCleared) or {}
 	local tier = job and (job.tier or (job.tpl and job.tpl.def.tier))
 	local mult = tier == "big" and 6 or 1
 	local due, names = 0, {}
-	for _, e in ipairs(d.crew or {}) do
-		local def = CONFIG.WorkerDefs[e.id]
-		if def and (cleared[e.id] or 0) > 0 then
+	for id, n in pairs(cleared) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
 			due += def.wage * mult; names[#names + 1] = def.name
 		end
 	end
+	table.sort(names)
 	return math.min(due, math.floor(math.max(ownerShare or 0, 0) * 0.35)), names
 end
+-- workerCleared persistence: {[workerId]=amount} in memory; saved with
+-- STRING keys (DataStore-safe), read back accepting string or numeric
+-- keys, only known worker ids, capped. This is what makes the wage
+-- fire-proof and leave/rejoin-proof: it rides the saved job progress.
+function CONFIG.cleanWorkerCleared(raw)
+	local out = {}
+	if type(raw) ~= "table" then return out end
+	for _, def in ipairs(CONFIG.WorkerDefs) do
+		local n = tonumber(raw[def.id]) or tonumber(raw[tostring(def.id)]) or 0
+		if n > 0 then out[def.id] = math.min(math.floor(n), 1000000) end
+	end
+	return out
+end
+function CONFIG.workerClearedSave(cleared)
+	local out, any = {}, false
+	for id, n in pairs(cleared or {}) do
+		local def = CONFIG.WorkerDefs[id]
+		if def and def.id == id and (tonumber(n) or 0) > 0 then
+			out[tostring(id)] = math.min(math.floor(n), 1000000); any = true
+		end
+	end
+	return any and out or nil
+end
+
 function CONFIG.workerDefsState(d, job)
 	local hiredRole = {}
 	for _, e in ipairs(d.crew or {}) do hiredRole[e.id] = e.role end
@@ -8338,6 +8367,7 @@ local function validateSavedJob(raw)
 		bonusActive = raw.bonusActive == true, bonusDone = raw.bonusDone == true,
 		piled = math.floor(finiteNum(raw.piled, 0, 0, job.leafTotal)),
 		bagged = math.floor(finiteNum(raw.bagged, 0, 0, job.leafTotal)),
+		workerCleared = CONFIG.cleanWorkerCleared(raw.workerCleared),
 	}
 end
 
@@ -8366,6 +8396,7 @@ local function refreshSavedJob(player)
 		bonusActive = job.bonusAnnounced,
 		bonusDone = zonePct(job, "Extras") >= CONFIG.BonusExtrasPct,
 		piled = math.floor(job.piledTotal or 0), bagged = math.floor(job.baggedTotal or 0),
+		workerCleared = CONFIG.workerClearedSave(job.workerCleared),
 	}
 end
 
@@ -9013,6 +9044,9 @@ local function applySavedProgress(player, job)
 	-- tarp held it is cosmetic)
 	job.piledTotal = saved.piled or 0
 	job.baggedTotal = saved.bagged or 0
+	-- restore who already earned a wage on this job (before the
+	-- possible auto-finish below) so resume cannot dodge it
+	job.workerCleared = CONFIG.cleanWorkerCleared(saved.workerCleared)
 	if job.tarps and job.tarps[1] then
 		job.tarps[1].piled = job.piledTotal
 		job.tarps[1].bagged = job.baggedTotal
