@@ -1,4 +1,64 @@
-reak: continuous spraying that keeps
+= tankMax > 0 and clamp(tank / tankMax, 0, 1) or 0
+	-- Percent too: on a 30-min property "how many refills left" is
+	-- the question, and a bare fraction of a big tank hides it.
+	tankText.Text = fmt(tank) .. " / " .. fmt(tankMax)
+		.. (tankMax > 0 and ("  " .. math.floor(tankFrac * 100 + 0.5) .. "%") or "")
+	setBar(tankFill, tankFrac)
+	if tank <= 0 and tankMax > 0 then
+		tankHint.Text = "EMPTY -- stand by hydrant/truck/spigot"
+		tankHint.TextColor3 = COL.red
+		tankFill.BackgroundColor3 = COL.red
+	elseif tankFrac < 0.2 then
+		tankHint.Text = "Low water -- plan a refill stop"
+		tankHint.TextColor3 = COL.amber
+		tankFill.BackgroundColor3 = COL.amber
+	elseif tankFrac < 0.4 then
+		tankHint.Text = "Under half -- refill when passing"
+		tankHint.TextColor3 = COL.muted
+		tankFill.BackgroundColor3 = state.foamOn and COL.foam or COL.water
+	else
+		tankHint.Text = ""
+		tankFill.BackgroundColor3 = state.foamOn and COL.foam or COL.water
+	end
+
+	-- Job card + objective
+	local job = state.job
+	jobCard.Visible = job ~= nil or atSite() -- UI16 no empty card at hub spawn
+	local equipped = wandEquipped()
+	local zones = refreshJobCardExtras(job)
+	if job then
+		local pct = clamp(tonumber(job.pct) or 0, 0, 100)
+		-- Milestone popups: crossing (not resuming past) 25/50/75/90.
+		if tostring(job.id) ~= tostring(milestoneJobId) then
+			milestoneJobId, milestonePrevPct = job.id, pct
+		elseif milestonePrevPct ~= nil then
+			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
+				if milestonePrevPct < mark and pct >= mark then
+					settings.R3.play("success", "milestone")
+					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "")
+						.. ((tonumber(job.pct) or 0) >= finishPctOf(job)
+							and ("  pay now ~" .. fmt(job.estPay or 0) .. " coins") or ""), COL.gold)
+					if mark >= 90 then -- WAVE2 milestone celebration tuning
+						settings.R3.confetti(popupHolder, function(holder, col, i)
+							local piece = make("Frame", {
+								BackgroundColor3 = col, BorderSizePixel = 0,
+								Size = UDim2.fromOffset(8, 12),
+								Position = UDim2.new(0.5, -200 + (i * 37) % 400, 0.18, -(i * 13) % 50),
+								Rotation = (i * 47) % 180,
+							}, holder)
+							pcall(function()
+								TweenService:Create(piece, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+									{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 26, 300),
+										Rotation = piece.Rotation + 240, BackgroundTransparency = 1 }):Play()
+							end)
+							return piece
+						end, { COL.cyan, COL.gold, COL.green, COL.teal })
+					end
+				end
+			end
+			milestonePrevPct = pct
+		end
+		-- round 3 clean streak: continuous spraying that keeps
 		-- removing dirt earns streak popups (feedback, not pay)
 		local R3 = settings.R3
 		if R3.spraying and R3.lastPct ~= nil and pct > R3.lastPct then
@@ -2077,82 +2137,4 @@ function clearMasks()
 end
 
 local function ensureMaskFolder()
-	if maskFolder and maskFolder.Parent then return maskFolder end
-	maskFolder = Instance.new("Folder")
-	maskFolder.Name = "DirtMasks"
-	maskFolder.Parent = workspace
-	return maskFolder
-end
-
--- Build one surface's EditableImage + decal part.
-local function buildImageSurface(rec, seed)
-	local def = rec.def
-	local W, H = rec.W, rec.H
-	local img = nil
-	if AssetService then
-		local ok, res = pcall(function()
-			return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
-		end)
-		if ok then img = res end
-	end
-	if not img then return false end
-	rec.img = img
-	rec.buf = buffer.create(W * H * 4)
-	rec.typeBuf = buffer.create(W * H)
-	local dirtyPx = 0 -- baseline dirt coverage, for trail targeting
-	for py = 0, H - 1 do
-		local dv = (0.5 - (py + 0.5) / H) * def.h
-		for px = 0, W - 1 do
-			local du = ((px + 0.5) / W - 0.5) * def.w
-			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
-			if a > 0.1 then dirtyPx += 1 end
-			local o = (py * W + px) * 4
-			buffer.writeu8(rec.buf, o, math.floor(r))
-			buffer.writeu8(rec.buf, o + 1, math.floor(g))
-			buffer.writeu8(rec.buf, o + 2, math.floor(b))
-			buffer.writeu8(rec.buf, o + 3, math.floor(a * 255))
-			buffer.writeu8(rec.typeBuf, py * W + px, ti)
-		end
-	end
-	-- Pre-erase (resume/co-op) runs after build, so this baseline is
-	-- the untouched dirt; remaining/base = unfinished fraction.
-	rec._dirtBase = dirtyPx / math.max(W * H, 1)
-	local okWrite = pcall(function()
-		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
-	end)
-	if not okWrite then return false end
-	local part = Instance.new("Part")
-	part.Name = "DirtMask"
-	part.Size = Vector3.new(def.w, def.h, 0.05)
-	part.Transparency = 1
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.CFrame = CFrame.fromMatrix(rec.center + rec.normal * 0.045,
-		rec.right, rec.upv, rec.normal)
-	part.Parent = ensureMaskFolder()
-	local decal = Instance.new("Decal")
-	decal.Face = Enum.NormalId.Back -- local +Z = outward normal
-	decal.Transparency = 0
-	pcall(function() decal.ColorMapContent = Content.fromObject(img) end)
-	decal.Parent = part
-	rec.part = part
-	rec.built = true
-	return true
-end
-
--- Fallback: overlapping soft discs (only if EditableImage unavailable).
-local function buildDiscSurface(rec, seed)
-	local def = rec.def
-	rec.buf = nil -- image build may have failed after allocating it;
-	-- trail scan must read discs (its _dirtBase units), not stale buf
-	rec.discs = {}
-	local pitch = 0.85
-	local cols = math.max(1, math.floor(def.w / pitch))
-	local rows = math.max(1, math.floor(def.h / pitch))
-	for i = 0, cols - 1 do
-		for j = 0, rows - 1 do
-			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
-			
+	if maskFolder and maskFolder.Paren

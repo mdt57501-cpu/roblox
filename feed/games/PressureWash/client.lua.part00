@@ -273,6 +273,7 @@ local state = {
 	                    -- saved-% badge; also read per-row, see below)
 	prices = {},        -- {[buyId] = number | {price=, ...}}
 	jobsDone = nil,     -- round 2: first-job pacing + START HERE tag
+	demoDone = false, demoCleared = 0, demoGoal = 110, demoPos = nil, -- round2 demo progress
 	contract = nil,     -- {text, reward, done} daily crew contract
 	career = nil,       -- round 3 {rank,nextRank,jobsToNext,totalEarned,bestPct}
 }
@@ -375,8 +376,12 @@ function state._firstStep()
 	-- CODE+PLAYABILITY: ONE instruction at a time. Demo spray
 	-- first (fun verb <15s), then hose, then job. No stacked steps.
 	if not state.demoDone and hoseTier == 0 then
+		local goal = math.max(tonumber(state.demoGoal) or 110, 1)
+		local pct = math.floor(math.min(tonumber(state.demoCleared) or 0, goal) / goal * 100)
 		return { phase = "demo",
-			line = "STEP 1: Spray the WASH BAY demo wall\nhold LMB -- free practice, crisp lines" }
+			line = "STEP 1: Follow the arrows -- spray the WASH BAY wall"
+				.. (pct > 0 and (" (" .. pct .. "%)") or "")
+				.. "\nhold LMB and sweep -- free practice, crisp line" }
 	end
 	if hoseTier == 0 and (tonumber(state.coins) or 0) >= hosePrice then
 		return { phase = "buy",
@@ -1038,8 +1043,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui18-cream")
-state._versionLabel = label(root, "PW client 2027-01-02-ui18-cream", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui19-dialogue")
+state._versionLabel = label(root, "PW client 2027-01-02-ui19-dialogue", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.Visible = false -- UI specialist: dev stamp out of player view (print + SET panel keep it)
@@ -1212,7 +1217,7 @@ objective.Name = "Objective"
 objective.ZIndex = 7
 objective.TextWrapped = true
 do -- gold subline: tutorial STEP / next-goal / dirt distance
-	local sub = label(objective.Parent, "", UDim2.fromOffset(396, 24),
+	local sub = label(objective.Parent, "", UDim2.fromOffset(344, 24),
 		UDim2.fromOffset(64, 60), 13, Color3.fromRGB(214, 96, 0), Enum.TextXAlignment.Center) -- orange on cream (gold was unreadable)
 	sub.Name = "ObjectiveSub"
 	sub.ZIndex = 7
@@ -1269,22 +1274,22 @@ end
 -- toward next goal / goal price. Tutorial Next/X replace chip.
 do
 	local card = objective.Parent
-	local back, fill = bar(card, UDim2.fromOffset(212, 12), UDim2.fromOffset(64, 90), COL.teal)
+	local back, fill = bar(card, UDim2.fromOffset(176, 14), UDim2.fromOffset(64, 89), COL.teal)
 	back.Name = "ObjectiveProgress"; back.ZIndex = 7
 	back.BackgroundColor3 = Color3.fromRGB(226, 238, 232); back.BackgroundTransparency = 0
 	for _, c in ipairs(back:GetChildren()) do
 		if c:IsA("UIStroke") then c.Color = Color3.fromRGB(0, 150, 160); c.Thickness = 2 end
 	end
 	fill.ZIndex = 8
-	local pct = label(card, "", UDim2.fromOffset(52, 18), UDim2.fromOffset(280, 86), 14,
+	local pct = label(card, "", UDim2.fromOffset(46, 18), UDim2.fromOffset(244, 86), 15,
 		state._tealInk, Enum.TextXAlignment.Left)
 	pct.Name = "ObjectivePct"; pct.Font = Enum.Font.FredokaOne; pct.ZIndex = 8
 	local chip = make("Frame", { Name = "ObjectiveReward", Active = false,
-		Position = UDim2.fromOffset(332, 84), Size = UDim2.fromOffset(76, 26),
+		Position = UDim2.fromOffset(294, 83), Size = UDim2.fromOffset(114, 28),
 		BackgroundColor3 = Color3.fromRGB(255, 243, 214), BorderSizePixel = 0, ZIndex = 7 }, card)
-	corner(chip, 13)
+	corner(chip, 14)
 	make("UIStroke", { Color = Color3.fromRGB(244, 140, 26), Thickness = 2.5 }, chip)
-	local chipText = label(chip, "", UDim2.fromOffset(72, 26), UDim2.fromOffset(2, 0), 13,
+	local chipText = label(chip, "", UDim2.fromOffset(110, 28), UDim2.fromOffset(2, 0), 13,
 		state._orangeInk, Enum.TextXAlignment.Center)
 	chipText.Name = "ObjectiveRewardText"; chipText.Font = Enum.Font.FredokaOne; chipText.ZIndex = 8
 	state._objProgFill, state._objPct, state._objRewardChip, state._objRewardText = fill, pct, chip, chipText
@@ -1302,6 +1307,7 @@ do
 			reward = state._objRewardHub or ""
 		end
 		setBar(fill, frac)
+		fill.BackgroundColor3 = frac >= 0.95 and Color3.fromRGB(46, 205, 110) or COL.teal
 		pct.Text = math.floor(frac * 100 + 0.5) .. "%"
 		chipText.Text = reward ~= "" and ("REWARD " .. reward) or ""
 		chip.Visible = reward ~= "" and not state._tutLine
@@ -1851,14 +1857,4 @@ do
 			UDim2.fromOffset(x, y), size, color, align or Enum.TextXAlignment.Center)
 		l.Font = font or Enum.Font.FredokaOne
 		l.ZIndex = 6
-		l.TextStrokeColor3 = INK
-		l.TextStrokeTransparency = 0.85 -- cream slots: ink halo off
-		return l
-	end
-	local function keyBadge(parent, key)
-		local bd = fr(parent, 5, 5, 22, 22, INK, 0, 0.32, 0.05)
-		bd.ZIndex = 6
-		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, bd)
-		txt(parent, key, 5, 5, 22, 22, 14, COL.gold, Enum.Font.GothamBlack).ZIndex = 7
-	end
-	-- padlock disc (locked) / gold chec
+		l.Te

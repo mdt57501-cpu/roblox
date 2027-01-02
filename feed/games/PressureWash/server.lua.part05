@@ -1,4 +1,251 @@
-local a = i * math.pi / 4
+	if not CONFIG.tryQueueHero({ "PW_HoseReelWallMount" }, m,
+			bx + dx, 4.1, bz - 4.9, 4, math.pi) then
+		box(m, bx + dx, 7.9, bz - 5.7, 0.55, 1.7, 1.3, navy, Enum.Material.Metal, 0,
+			{ name = "WashBayReelBracket", shadow = true })
+		for _, fz in ipairs({ -5.15, -4.35 }) do
+			P(m, Vector3.new(0.42, 3.7, 3.7), CFrame.new(bx + dx, 6.1, bz + fz) * CFrame.Angles(0, math.rad(90), 0),
+				orange, Enum.Material.Metal, { name = "WashBayReelFlange", shape = Enum.PartType.Cylinder, shadow = true })
+		end
+		P(m, Vector3.new(0.95, 3.0, 3.0), CFrame.new(bx + dx, 6.1, bz - 4.75) * CFrame.Angles(0, math.rad(90), 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayReelHose", shape = Enum.PartType.Cylinder, shadow = true })
+		P(m, Vector3.new(0.3, 3.4, 0.3), CFrame.new(bx + dx + 1.35, 4.3, bz - 4.6),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayHoseDrop", shape = Enum.PartType.Cylinder, query = false })
+		end -- hose-reel hero / part fallback
+	end
+	-- overhead swivel boom + hanging hose/wand (classic wash bay)
+	box(m, bx, 9.9, bz - 5.9, 1.5, 1.5, 1.1, navy, Enum.Material.Metal, 0,
+		{ name = "WashBayBoomMount", shadow = true })
+	CONFIG.motion(P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
+		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true }), "sway", 0.6, 0.4)
+	CONFIG.motion(P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
+		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false }), "sway", 1, 0.4)
+	P(m, Vector3.new(0.42, 2.6, 0.42), CFrame.new(bx, 4.9, bz + 4.35) * CFrame.Angles(math.rad(24), 0, 0),
+		orange, Enum.Material.Metal, { name = "WashBayBoomWand", shape = Enum.PartType.Cylinder, query = false })
+	-- coin/control box on the front-right post + detergent drums
+	box(m, bx + 8, 4.6, bz + 7.05, 1.9, 2.9, 0.85, navy, Enum.Material.Metal, 0,
+		{ name = "WashBayControlBox", collide = true, shadow = true })
+	box(m, bx + 8, 5.35, bz + 7.55, 1.35, 1.0, 0.18, Color3.fromRGB(120, 230, 190), Enum.Material.Neon, 0,
+		{ name = "WashBayControlScreen", query = false })
+	for i = 0, 2 do
+		P(m, Vector3.new(0.42, 0.42, 0.42), CFrame.new(bx + 7.45 + i * 0.55, 4.15, bz + 7.55),
+			({ Color3.fromRGB(220, 60, 60), Color3.fromRGB(255, 196, 40), Color3.fromRGB(64, 180, 90) })[i + 1],
+			Enum.Material.SmoothPlastic, { name = "WashBayControlButton", shape = Enum.PartType.Ball, query = false })
+	end
+	CONFIG.v9WasherUnit(m, CFrame.new(bx - 5.5, 0.32, bz + 2.5)
+		* CFrame.Angles(0, math.pi, 0), orange)
+	v9Barrel(m, bx + 6.2, bz + 3.8, teal)
+	v9Barrel(m, bx + 6.2, bz + 0.9, orange)
+	v9Crate(m, bx + 6.4, 1.5, bz - 3.6, 3.0, -11)
+	-- Crew 1 wash-bay finish: pendant work lights under the roof,
+	-- front gutter + downspout, back-wall panel seams, striped
+	-- safety curb + corner bollards, coiled hose on the wet slab
+	for _, px in ipairs({ -5.5, 0, 5.5 }) do
+		P(m, Vector3.new(1.7, 0.16, 0.16), CFrame.new(bx + px, 10.9, bz + 1.5) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Metal,
+			{ name = "WashBayPendantRod", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.9, 1.0, 1.9), CFrame.new(bx + px, 9.85, bz + 1.5),
+			navy, Enum.Material.Metal,
+			{ name = "WashBayPendantShade", mesh = "cone", query = false })
+		CONFIG.motion(P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
+			Color3.fromRGB(255, 230, 180), Enum.Material.Glass,
+			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 }), "swing", 1, px)
+	end
+	P(m, Vector3.new(21.6, 0.45, 0.45),
+		CFrame.new(bx, 11.05, bz + 8.75),
+		navy, Enum.Material.Metal,
+		{ name = "WashBayGutter", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(10.6, 0.42, 0.42),
+		CFrame.new(bx + 10.4, 5.6, bz + 8.75) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal,
+		{ name = "WashBayDownspout", shape = Enum.PartType.Cylinder, query = false })
+	for _, px in ipairs({ -6, -2, 2, 6 }) do
+		box(m, bx + px, 4.2, bz - 5.82, 0.22, 7.6, 0.14,
+			Color3.fromRGB(120, 114, 102), Enum.Material.Concrete, 0,
+			{ name = "WashBayPanelSeam", query = false })
+	end
+	for i = 0, 9 do
+		box(m, bx - 8.1 + i * 1.8, 0.3, bz + 7.55, 1.8, 0.6, 0.7,
+			i % 2 == 0 and Color3.fromRGB(238, 188, 64) or Color3.fromRGB(36, 38, 44),
+			Enum.Material.Concrete, 0, { name = "WashBaySafetyCurb", collide = true })
+	end
+	for _, dx in ipairs({ -9.6, 9.6 }) do for _, dz in ipairs({ -7.6, 7.6 }) do
+		P(m, Vector3.new(2.6, 0.85, 0.85),
+			CFrame.new(bx + dx, 1.3, bz + dz) * CFrame.Angles(0, 0, math.rad(90)),
+			orange, Enum.Material.Metal,
+			{ name = "WashBayBollard", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.35, 0.95, 0.95),
+			CFrame.new(bx + dx, 2.35, bz + dz) * CFrame.Angles(0, 0, math.rad(90)),
+			C.white, Enum.Material.Metal,
+			{ name = "WashBayBollardBand", shape = Enum.PartType.Cylinder, query = false })
+	end end
+	for i = 0, 2 do
+		P(m, Vector3.new(0.34, 3.4 - i * 0.55, 3.4 - i * 0.55),
+			CFrame.new(bx - 6.8, 0.55 + i * 0.3, bz + 5.2) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "WashBayHoseCoil", shape = Enum.PartType.Cylinder, query = false })
+	end
+	return m
+end
+
+-- Hero gun display: only if a generated gun model is present in
+-- ServerStorage/MuseModels; absent -> nothing built, shop/demo
+-- part-built dressing unchanged. Pedestal on the shop forecourt
+-- (-12,-35), clear of the x=0 path, planters (-14,-28) and the
+-- hub truck (38,-34); gun scaled to ~3 studs, angled to the path.
+function CONFIG.buildHeroGunDisplay(hub)
+	local cloneHeroModel = CONFIG.cloneHeroModel
+	local gun = cloneHeroModel("Hero_PressureWasherGun")
+		or cloneHeroModel("MuseGenTest_PressureWasherGun")
+		or cloneHeroModel("Hero_PWGun")
+	if not gun then return end
+	local m = model(hub, "HeroGunDisplay")
+	if not CONFIG.placeHeroModel(gun, m, -14, 3.35, -7, 3, math.rad(-35)) then
+		m:Destroy(); return
+	end
+	P(m, Vector3.new(3.2, 4.6, 4.6), CFrame.new(-14, 1.6, -7) * CFrame.Angles(0, 0, math.rad(90)),
+		C.trim, Enum.Material.Marble, { name = "HeroGunPedestal", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(0.35, 5.4, 5.4), CFrame.new(-14, 3.18, -7) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(0, 180, 200), Enum.Material.SmoothPlastic, { name = "HeroGunPedestalCap", shape = Enum.PartType.Cylinder, query = false })
+	sign(m, -14, 1.7, -4.4, 6.4, 1.6, 180, "PRO WAND", "see it in the shop", Color3.fromRGB(20, 60, 110), C.white)
+end
+
+-- SPAWN VISTA (Crew 1 visible pass, Bobby Jan 1: map tiny / ugly /
+-- cluttered, distant small buildings, flat grass, lollipop trees).
+-- The first 30 seconds at player height: a tree-lined promenade
+-- (big varied canopies overhead at the edges, centre sightline to
+-- the shop kept completely clear), designed flower beds flanking
+-- the walk, patterned plaza paving underfoot, mow-tone lawns with
+-- tuft drifts in the quadrants, and stepping-stone spurs to the
+-- wash bay / west lawn. Landscaping masses, not prop/sign spam:
+-- everything sits off the |x|<7 walk corridor and off the wash-bay
+-- slab (x 32..52, z 30..46) and truck pad.
+function CONFIG.buildSpawnVista(hub)
+	local m = model(hub, "SpawnVista")
+	local r = Random.new(20270102)
+	-- avenue framing trees: staggered pairs down the promenade and
+	-- flanking the shop, mixed broadleaf/pine at varied scale so the
+	-- canopy line is irregular; two quadrant anchors for depth
+	for _, t in ipairs({
+		{ -21, 46, 1.5, false }, { 21, 44, 1.3, true }, -- MAP r2 out of shop sightline
+		{ -23, 27, 1.3, false }, { 24, 23, 1.45, false },
+		{ -31, -19, 1.4, false }, { 31, -19, 1.35, false }, -- MAP r2 shop flankers
+		{ -36, -27, 1.4, false }, { 57, -28, 1.25, true },
+		{ -64, 34, 1.55, false }, { 68, 60, 1.4, false },
+		{ 64, -56, 1.5, false },
+	}) do
+		makeTree(m, t[1], t[2], t[3], t[4])
+	end
+	-- promenade flower beds: segmented mulch beds with stone
+	-- edging, layered shrub clumps and single-colour flower drifts
+	-- per segment (designed planting, not confetti)
+	local driftCols = { Color3.fromRGB(222, 110, 140), Color3.fromRGB(240, 196, 92),
+		Color3.fromRGB(238, 232, 214), Color3.fromRGB(196, 120, 200) }
+	local shrubGreens = { C.leafDark, C.leaf, Color3.fromRGB(70, 128, 62),
+		Color3.fromRGB(96, 148, 74) }
+	for _, sx in ipairs({ -1, 1 }) do
+		for seg = 0, 3 do
+			local bz = 21 + seg * 10
+			box(m, sx * 10.7, 0.22, bz, 3.7, 0.44, 8.8,
+				seg % 2 == 0 and Color3.fromRGB(76, 56, 38) or Color3.fromRGB(86, 64, 42),
+				Enum.Material.Ground, 0, { name = "BedMulch", collide = true, tex = "stucco", texFaces = "Top" })
+			for _, ex in ipairs({ 8.75, 12.65 }) do
+				box(m, sx * ex, 0.34, bz, 0.45, 0.68, 8.8,
+					Color3.fromRGB(158, 152, 140), Enum.Material.Slate, 0,
+					{ name = "BedEdging", query = false })
+			end
+			-- shrub clump: dark base, mid body, sunlit top, offset
+			local shx, shz = sx * (10.7 + r:NextNumber(-0.5, 0.5)), bz + r:NextNumber(-2.4, 2.4)
+			for layer = 0, 2 do
+				local w = (2.9 - layer * 0.55) * r:NextNumber(0.9, 1.12)
+				P(m, Vector3.new(w, w * 0.66, w * 0.92),
+					CFrame.new(shx + r:NextNumber(-0.35, 0.35), 0.85 + layer * 0.62,
+						shz + r:NextNumber(-0.35, 0.35))
+						* CFrame.Angles(r:NextNumber(-0.2, 0.2), r:NextNumber(0, 3.14), r:NextNumber(-0.2, 0.2)),
+					shrubGreens[layer + 1], Enum.Material.Grass,
+					{ name = "BedShrub", shape = Enum.PartType.Ball, shadow = true })
+			end
+			-- flower drift on the walk-facing half of the segment
+			local fc = driftCols[(seg + (sx > 0 and 1 or 0)) % 4 + 1]
+			for _ = 1, 7 do
+				P(m, Vector3.new(0.44, 0.44, 0.44),
+					CFrame.new(sx * r:NextNumber(9.3, 11.4), r:NextNumber(0.62, 1.05),
+						bz + r:NextNumber(-3.6, 3.6)),
+					fc, Enum.Material.SmoothPlastic,
+					{ name = "BedFlower", shape = Enum.PartType.Ball, query = false })
+			end
+		end
+		grassTufts(m, sx * 13.6, 18, sx * 13.6, 54, 20, sx > 0 and 7301 or 7302)
+	end
+	-- patterned plaza paving: radial joints + two segmented stone
+	-- inlay rings around spawn (flat, walk-over) so the ground at
+	-- the player's feet reads as laid pavement, not a flat disc
+	for i = 0, 15 do
+		local a = i * math.pi / 8
+		P(m, Vector3.new(9.5, 0.1, 0.32),
+			CFrame.new(math.cos(a) * 16.5, 0.6, 58 + math.sin(a) * 16.5)
+				* CFrame.Angles(0, -a, 0),
+			Color3.fromRGB(110, 116, 118), Enum.Material.Concrete,
+			{ name = "PlazaJoint", query = false })
+	end
+	for _, ring in ipairs({ { 13.2, 20 }, { 20.6, 26 } }) do
+		local rad, n = ring[1], ring[2]
+		for i = 0, n - 1 do
+			local a = (i + 0.5) * 2 * math.pi / n
+			P(m, Vector3.new(2 * math.pi * rad / n * 0.92, 0.12, 1.5),
+				CFrame.new(math.cos(a) * rad, 0.62, 58 + math.sin(a) * rad)
+					* CFrame.Angles(0, -a - math.pi / 2, 0),
+				i % 2 == 0 and Color3.fromRGB(214, 198, 168) or Color3.fromRGB(96, 140, 148),
+				Enum.Material.Slate, { name = "PlazaInlay", query = false })
+		end
+	end
+	-- stepping-stone spurs: promenade -> wash bay, plaza -> west lawn
+	for i = 0, 5 do
+		local t = i / 5
+		box(m, 13 + t * 17, 0.18, 49 - t * 6, 3.4, 0.36, 2.6,
+			i % 2 == 0 and Color3.fromRGB(196, 188, 170) or Color3.fromRGB(178, 170, 152),
+			Enum.Material.Slate, -18 + r:NextNumber(-4, 4),
+			{ name = "SpurStone", collide = true })
+	end
+	for i = 0, 4 do
+		local t = i / 4
+		box(m, -13 - t * 14, 0.18, 53 + t * 9, 3.4, 0.36, 2.6,
+			i % 2 == 0 and Color3.fromRGB(196, 188, 170) or Color3.fromRGB(178, 170, 152),
+			Enum.Material.Slate, 32 + r:NextNumber(-4, 4),
+			{ name = "SpurStone", collide = true })
+	end
+	-- mow-tone lawns in the two south quadrants the player faces,
+	-- plus tuft drifts breaking the lawn/street edges
+	mowStripes(m, -52, 58, 72, 62, 0.05, 10)
+	mowStripes(m, 56, 74, 64, 44, 0.05, 10)
+	grassTufts(m, -84, 30, -30, 30, 20, 7303)
+	grassTufts(m, -30, 88, -84, 88, 18, 7304)
+	grassTufts(m, 58, 88, 92, 88, 18, 7305)
+	-- low clipped hedges closing the plaza SW corner and flanking
+	-- the shop forecourt west side (sightline stays open centre)
+	hedgeRun(m, -32, 80, -15, 80, 3.4)
+	hedgeRun(m, -26, -14, -26, -32, 3.6)
+	-- plaza fountain west of the promenade (kids toss a ball by it;
+	-- detailed stone basin, animated jets + rippling water disc).
+	-- Off the walk corridor, clear of beds (x -12.6) and kids (-14,28).
+	do
+		local fx, fz = -30, 40
+		P(m, Vector3.new(1.5, 15, 15), CFrame.new(fx, 0.75, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(186, 178, 162), Enum.Material.Concrete,
+			{ name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "concrete" })
+		P(m, Vector3.new(0.7, 16.2, 16.2), CFrame.new(fx, 1.55, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainRim", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "marble" })
+		CONFIG.motion(P(m, Vector3.new(0.35, 13.6, 13.6), CFrame.new(fx, 1.62, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(96, 176, 214), Enum.Material.Glass,
+			{ name = "FountainWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.28, refl = 0.55 }), "ripple", 1, 0)
+		P(m, Vector3.new(5.6, 2.4, 2.4), CFrame.new(fx, 3.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
+			{ name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.8, 6.4, 6.4), CFrame.new(fx, 6.2, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true, tex = "marble" })
+		for i = 0, 7 do
+			local a = i * math.pi / 4
 			CONFIG.motion(P(m, Vector3.new(0.34, 3.6, 0.34),
 				CFrame.new(fx + math.cos(a) * 3.4, 5.2, fz + math.sin(a) * 3.4)
 					* CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5),
@@ -33,24 +280,25 @@ local function buildHub()
 		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
 	for ix = 0, 9 do
 		for iz = 0, 7 do
-			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
+			CONFIG.applyMuseTexture(box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
 				HUB_W / 10, 1, HUB_D / 8, tileTones[(ix * 3 + iz * 7) % 4 + 1], Enum.Material.Grass, 0,
-				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" })
+				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" }),
+				"Mat_Grass", "Top", 18, 18) -- MODELS round2 P1
 		end
 	end
 	do
 		local r = Random.new(90210)
-		local patchTones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
-			Color3.fromRGB(104, 146, 74), Color3.fromRGB(118, 148, 82),
-			Color3.fromRGB(58, 104, 54) }
+		local patchTones = { Color3.fromRGB(96, 150, 72), Color3.fromRGB(60, 110, 54),
+			Color3.fromRGB(112, 158, 78), Color3.fromRGB(134, 162, 88),
+			Color3.fromRGB(54, 102, 52) } -- MAP r2
 		for i = 1, 84 do
-			P(hub, Vector3.new(r:NextNumber(14, 34), 0.08, r:NextNumber(10, 26)),
+			P(hub, Vector3.new(r:NextNumber(10, 24), 0.08, r:NextNumber(8, 18)), -- MAP r2 smaller = texture, not blobs
 				CFrame.new(r:NextNumber(-HUB_W / 2 + 14, HUB_W / 2 - 14), 0.03 + (i % 5) * 0.004,
 					r:NextNumber(-HUB_D / 2 + 12, HUB_D / 2 - 12))
 					* CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
 				patchTones[r:NextInteger(1, 5)], Enum.Material.Grass,
 				{ name = "LawnPatch", shape = Enum.PartType.Ball, query = false,
-					transp = r:NextNumber(0.38, 0.62) })
+					transp = r:NextNumber(0.28, 0.5) }) -- MAP r2
 		end
 		-- flower drifts + scattered stones in the lawn quadrants the
 		-- player actually sees; kept off the path (|x| > 12), off the
@@ -1265,262 +1513,4 @@ local JOB_DEFS = {
 			S("Playset", { 56.2, 2.55, 63 }, 2.1, 1.0, "up", W.play, 1.2),
 			S("Playset", { 54, 5.6, 73.5 }, 7.4, 6.8, "up", W.play, 2.1),
 			-- Extras: entry path (picnic table slides off it), table + benches
-			S("Extras", { 54, 0.42, 34.5 }, 8.6, 12.4, "up", W.walk, 2.1),
-			S("Extras", { 45.5, 2.55, 34.5 }, 4.8, 2.4, "up", W.patio, 2.1),
-			S("Extras", { 62.5, 1.65, 31.5 }, 1.6, 5.0, "up", W.patio, 2.1),
-			S("Extras", { 62.5, 1.65, 37.5 }, 1.6, 5.0, "up", W.patio, 2.1),
-		} },
-	{ id = "quick_fence_patio", name = "Fence Line + Patio", level = 2, pay = 210, gearFactor = 1.10,
-		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
-		sizeLabel = "Quick fence + patio", signPos = { 96, -18.5 }, signYaw = 180,
-		bonusText = "Homeowner bonus: get the Extras (planters, storage box, grill) 80% clean for +15% pay!",
-		surfaces = {
-			-- Fence: deco picket fence BOTH faces, new side fence both
-			-- faces, patio slab, sidewalk strip in front of the fence
-			CONFIG.F("Fence", { 92, 2.2, -23.82 }, 37, "south", W.fence, "picket", -17.9),
-			CONFIG.F("Fence", { 92, 2.2, -24.18 }, 37, "north", W.fence, "picket", -17.9),
-			S("Fence", { 111.77, 2.3, -27.5 }, 7, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 112.23, 2.3, -27.5 }, 7, 3.8, "east", W.fence, 2.1),
-			S("Fence", { 111.77, 2.3, -39 }, 6, 3.8, "west", W.fence, 2.1),
-			S("Fence", { 112.23, 2.3, -39 }, 6, 3.8, "east", W.fence, 2.1),
-			S("Fence", { 97, 0.58, -33.5 }, 17.4, 14.4, "up", W.patio, 2.1),
-			S("Fence", { 92, 0.52, -16.5 }, 27, 5.2, "up", W.walk, 2.1),
-			-- Extras: planter fronts, storage box top/front, grill top
-			S("Extras", { 86, 1.0, -26.25 }, 5.8, 1.8, "south", W.shed, 2.1),
-			S("Extras", { 104, 1.0, -26.25 }, 5.8, 1.8, "south", W.shed, 2.1),
-			S("Extras", { 109, 3.6, -41 }, 5.1, 2.7, "up", W.shed, 2.1),
-			S("Extras", { 109, 1.6, -39.55 }, 4.8, 3.0, "south", W.shed, 2.1),
-			S("Extras", { 85, 3.55, -41 }, 2.4, 2.4, "up", W.garageDoor, 1.4),
-		} },
-	{ id = "quick_food_truck", name = "Food Truck Wash", level = 3, pay = 300, gearFactor = 0.51,
-		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
-		sizeLabel = "Quick truck wash", signPos = { -118, -22 }, signYaw = 180,
-		bonusText = "Owner bonus: get the Extras (menu board, crates pad, awning, grease barrel) 80% clean for +15% pay!",
-		surfaces = {
-			-- Truck: both long faces, roof, rear doors, cab front/sides,
-			-- grease pad (serving window/counter sit on the south face)
-			S("Truck", { -124, 5.2, -30.3 }, 13.6, 7.2, "south", W.grease, 2.1),
-			S("Truck", { -124, 5.2, -37.7 }, 13.6, 7.2, "north", W.grease, 2.1),
-			S("Truck", { -124, 9.65, -34 }, 14.2, 7.2, "up", W.grease, 2.1),
-			S("Truck", { -131.25, 5.0, -34 }, 6.6, 6.6, "west", W.grease, 2.1),
-			S("Truck", { -113.2, 3.6, -34 }, 6.2, 4.2, "east", W.grease, 2.1),
-			S("Truck", { -115.2, 5.95, -34 }, 3.4, 6.2, "up", W.grease, 2.1),
-			S("Truck", { -122.5, 0.36, -34 }, 16, 13, "up", W.drive, 2.1),
-			-- Extras: menu board face, crate pad, awning top, barrel top
-			S("Extras", { -114, 5.9, -27.55 }, 4.4, 4.2, "south", W.upper, 2.1),
-			S("Extras", { -135, 0.4, -28.4 }, 4.2, 4.2, "up", W.grease, 2.1),
-			S("Extras", { -125, 9.0, -29.4 }, 9.6, 3.0, "up", W.grease, 2.1),
-			S("Extras", { -135.5, 3.55, -39.4 }, 2.0, 2.0, "up", W.grease, 1.2),
-		} },
-	{ id = "quick_pool_deck", name = "Pool Deck Only", level = 4, pay = 280, gearFactor = 1.18,
-		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
-		sizeLabel = "Quick deck wash", signPos = { 67, -26 }, signYaw = 180,
-		bonusText = "Manager bonus: get the Extras (entry path, lounge chairs, umbrella, shower wall) 80% clean for +15% pay!",
-		surfaces = {
-			-- Deck: deck ring around the basin, coping, inner walls above
-			-- the waterline, fence inside faces
-			S("Deck", { 66.5, 0.68, -62.5 }, 1.9, 33, "up", W.deck, 2.1),
-			S("Deck", { 74.5, 0.68, -62.5 }, 1.9, 33, "up", W.deck, 2.1),
-			S("Deck", { 70.5, 0.68, -43 }, 9.6, 5.6, "up", W.deck, 2.1),
-			S("Deck", { 70.5, 0.68, -82 }, 9.6, 5.6, "up", W.deck, 2.1),
-			S("Deck", { 70.5, 1.28, -45.2 }, 7.4, 0.95, "up", W.backWall, 1.4),
-			S("Deck", { 70.5, 1.28, -79.8 }, 7.4, 0.95, "up", W.backWall, 1.4),
-			S("Deck", { 66.7, 1.28, -62.5 }, 0.95, 33, "up", W.backWall, 1.4),
-			S("Deck", { 74.3, 1.28, -62.5 }, 0.95, 33, "up", W.backWall, 1.4),
-			S("Deck", { 67.35, 1.0, -62.5 }, 32.6, 0.9, "east", W.backWall, 2.1),
-			S("Deck", { 73.65, 1.0, -62.5 }, 32.6, 0.9, "west", W.backWall, 2.1),
-			S("Deck", { 70.5, 1.0, -45.95 }, 5.8, 0.9, "north", W.backWall, 2.1),
-			S("Deck", { 70.5, 1.0, -79.05 }, 5.8, 0.9, "south", W.backWall, 2.1),
-			CONFIG.F("Deck", { 59.18, 1.9, -62.5 }, 45, "east", W.fence, "rail"),
-			CONFIG.F("Deck", { 81.82, 1.9, -62.5 }, 45, "west", W.fence, "rail"),
-			CONFIG.F("Deck", { 70.5, 1.9, -85.82 }, 21, "north", W.fence, "rail"),
-			CONFIG.F("Deck", { 63.5, 1.9, -38.18 }, 7.5, "south", W.fence, "rail"),
-			CONFIG.F("Deck", { 77.5, 1.9, -38.18 }, 7.5, "south", W.fence, "rail"),
-			-- Extras: entry path, lounge tops, umbrella, shower wall face
-			S("Extras", { 69.5, 0.42, -33.5 }, 6.1, 10.4, "up", W.walk, 2.1),
-			S("Extras", { 68.1, 1.35, -42.5 }, 2.3, 5.4, "up", W.patio, 2.1),
-			S("Extras", { 72.9, 1.35, -42.5 }, 2.3, 5.4, "up", W.patio, 2.1),
-			S("Extras", { 74.6, 10.2, -82.5 }, 7.5, 7.5, "up", W.roof, 2.1),
-			S("Extras", { 67.35, 3.4, -83.5 }, 6.4, 1.5, "east", W.backWall, 2.1),
-		} },
-	{ id = "quick_shed_pad", name = "Equipment Shed + Pad", level = 6, pay = 460, gearFactor = 0.89,
-		tier = "quick", finishPct = 80, bonusAtPct = 40, estZoneMinutes = 0.35,
-		sizeLabel = "Quick shed + pad", signPos = { 276, 22 }, signYaw = 0,
-		bonusText = "Farmer bonus: get the Extras (barrels pad, trough, crates, workbench) 80% clean for +15% pay!",
-		surfaces = {
-			-- Shed: all four walls, both roof slopes, concrete pad
-			S("Shed", { 276, 4.4, 35.55 }, 13.6, 7.2, "north", W.shed, 2.1),
-			S("Shed", { 276, 4.6, 46.3 }, 13.6, 7.6, "south", W.shed, 2.1),
-			S("Shed", { 268.7, 4.6, 41 }, 9.6, 7.6, "west", W.shed, 2.1),
-			S("Shed", { 283.3, 4.6, 41 }, 9.6, 7.6, "east", W.shed, 2.1),
-			S("Shed", { 276, 10.35, 38.3 }, 14.8, 5.8, "up", W.roof, 2.1, { deg = -28, upZ = 1 }),
-			S("Shed", { 276, 10.35, 43.7 }, 14.8, 5.8, "up", W.roof, 2.1, { deg = 28, upZ = -1 }),
-			S("Shed", { 276, 0.38, 37 }, 25.4, 19.4, "up", W.flat, 2.1),
-			-- Extras: barrel pad (roll them aside), trough, crates, bench
-			S("Extras", { 289.8, 0.42, 31.8 }, 5.4, 5.4, "up", W.drive, 2.1),
-			S("Extras", { 262, 2.45, 31 }, 7.6, 2.9, "up", W.backWall, 2.1),
-			S("Extras", { 290.8, 3.35, 43.5 }, 3.2, 3.2, "up", W.shed, 1.6),
-			S("Extras", { 265, 2.5, 31.5 }, 5.8, 2.4, "up", W.patio, 2.1),
-		} },
-}
-
--- pw-fix4 fence-dirt expansion (see CONFIG.F above): segmented
--- rail/picket strips, no dirt in the gaps. Runs once at load,
--- before templates build dirt specs, so DirtInit sends only strips.
-do -- do-block: expansion locals must not eat the 200-local budget
-for _, def in ipairs(JOB_DEFS) do
-	local expanded = {}
-	for _, surf in ipairs(def.surfaces) do
-		if surf.fenceSeg == "rail" then
-			-- EXACT clip: strip height = board height. Rails are
-			-- real 0.62-tall boards now (quickRailFence y1.1/2.5/3.3);
-			-- the old 0.6 strip on a 0.3 rail left a translucent dirt
-			-- halo floating in every gap (Bobby Jan 1 screenshot) --
-			-- mask part is w x h, so any overhang IS a sheet across
-			-- the opening. Rows stay 1 so cell count/order unchanged.
-			for _, rail in ipairs({ { 1.1, 0.62 }, { 2.5, 0.62 }, { 3.3, 0.62 } }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
-					surf.w, rail[2], surf.facing, surf.weights, 4.0))
-			end
-		elseif surf.fenceSeg == "picket" then
-			-- picket rails are 0.62-tall boards (makeFence y1.5/3.4).
-			for _, rail in ipairs({ { 1.5, 0.62 }, { 3.4, 0.62 } }) do
-				table.insert(expanded, S(surf.zone, { surf.c[1], rail[1], surf.c[3] },
-					surf.w, rail[2], surf.facing, surf.weights, 3.2))
-			end
-			local off = surf.picketFirst or (-surf.w / 2 + 1.1)
-			while off <= surf.w / 2 - 0.4 do
-				-- picket is 0.85 wide, y0..4.4: strip 0.85 x 3.6 sits
-				-- wholly on the board (was 0.95 wide = 0.05 halo/side).
-				table.insert(expanded, S(surf.zone, { surf.c[1] + off, 2.2, surf.c[3] },
-					0.85, 3.6, surf.facing, surf.weights, 4.4))
-				off += 2.1 -- makeFence picket pitch
-			end
-		else
-			table.insert(expanded, surf)
-		end
-	end
-	def.surfaces = expanded
-end
-end
-
-local jobs = {}       -- id -> job runtime table
-local jobOrder = {}
-
-
----------------------------------------------------------------- JOB TEMPLATES + PRIVATE SITES (v6)
--- jobs[id] is now a TEMPLATE (surfaces, dirt specs, stats). A player's
--- active job is an INSTANCE cloned from the template with its own
--- dirt parts, built on demand in a far-away slot and torn down on
--- finish/leave/quit. Dirt specs are generated once per template with
--- the identical seeded RNG sequence v5 used in buildDirt (same call
--- order incl. the yaw roll), so patch order/count/types/hp are
--- bit-identical and saved cleaned indices stay valid:
--- SaveSurfaceVersion stays 2, same DataStore. Instances only
--- TRANSLATE spec positions by (slotCenter - templateCenter).
-local jobs = {}       -- id -> template
-local jobOrder = {}   -- templates in def order (enabled tiers only)
-
-local function pickDirtType(weights, r)
-	local acc = 0
-	for _, t in ipairs({ "mud", "algae", "oil", "rust" }) do
-		acc += weights[t] or 0
-		if r <= acc then return t end
-	end
-	return "mud"
-end
-
-local ZONE_ORDER = { "Front", "Sides", "Backyard",
-	"Vehicle", "Playset", "Fence", "Truck", "Deck", "Shed",
-	"Extras", "Roofline" }
-
--- v7 fine-cell dirt generation. Cells ~0.95 pitch (surf.spacing is the
--- v6 patch spacing; halved here, clamped for tiny surfaces). Density is
--- blotchy (coarse value-noise), heavier at edges/corners, streaked on
--- walls, tire-track bands on oil-bearing flats; type choice is regional
--- so mud/algae/oil/rust form patches, not confetti. Deterministic seed.
-local function dirtNoise(x, y, seed)
-	local h = math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453
-	return h - math.floor(h)
-end
-local function buildDirtSpecs(job, seedIndex)
-	job.dirtSpecs = {}
-	job.area = 0
-	job.zoneTotal = {}
-	local jrng = Random.new(7000 + seedIndex * 131)
-	for si, surf in ipairs(job.surfaces) do
-		job.area += surf.w * surf.h
-		local pitch = math.max(0.62, (surf.spacing or 1.95) / 2.05)
-		local cols = math.max(1, math.floor(surf.w / pitch))
-		local rows = math.max(1, math.floor(surf.h / pitch))
-		local cw, ch = surf.w / cols, surf.h / rows
-		for i = 0, cols - 1 do
-			for j = 0, rows - 1 do
-				local u0 = -surf.w / 2 + (i + 0.5) * cw
-				local v0 = -surf.h / 2 + (j + 0.5) * ch
-				-- blotch field (coarse) + edge/corner heaviness + wall streaks
-				local blotch = dirtNoise(math.floor((u0 + surf.w / 2) / 4.5), math.floor((v0 + surf.h / 2) / 4.5), si * 7 + seedIndex)
-				local edge = math.max(math.abs(u0) / (surf.w / 2 + 0.01), math.abs(v0) / (surf.h / 2 + 0.01))
-				local streak = 0
-				if surf.facing ~= "up" then
-					streak = math.max(0, math.sin(u0 * 1.7 + si * 2.3)) ^ 3 -- drip columns
-				end
-				local keepP = 0.36 + blotch * 0.44 + math.max(0, edge - 0.78) * 0.55 + streak * 0.18
-				if jrng:NextNumber() < keepP then
-					local u = u0 + jrng:NextNumber(-0.22, 0.22) * cw
-					local v = v0 + jrng:NextNumber(-0.22, 0.22) * ch
-					-- regional type: blotch-biased roll; tire tracks force oil
-					local roll = math.clamp(blotch * 0.55 + jrng:NextNumber() * 0.45, 0, 0.999)
-					local dtype = pickDirtType(surf.weights, roll)
-					if surf.facing == "up" and (surf.weights.oil or 0) >= 0.25
-						and math.abs(math.abs(u) - surf.w * 0.24) < 1.1 and jrng:NextNumber() < 0.65 then
-						dtype = "oil" -- tire-track bands down driveways/lots
-					end
-					if streak > 0.55 and jrng:NextNumber() < 0.5 and (surf.weights.rust or surf.weights.algae) then
-						dtype = (surf.weights.rust or 0) > 0.12 and "rust" or "algae"
-					end
-					local def = DIRT_TYPES[dtype]
-					-- irregular cell footprint per type (never a uniform square)
-					local s = pitch * jrng:NextNumber(0.78, 1.18)
-					local s2 = s * jrng:NextNumber(0.62, 1.25)
-					if dtype == "algae" then s *= 1.18; s2 *= 1.1 -- film spreads
-					elseif dtype == "oil" then s *= 1.12; s2 *= 0.72 -- puddle ellipse
-					elseif dtype == "rust" and surf.facing ~= "up" then s *= 0.55; s2 *= 1.9 -- drip streak
-					elseif dtype == "mud" then s2 *= jrng:NextNumber(0.8, 1.3) end -- clumps
-					local pos, size
-					if surf.facing == "up" and surf.tilt then
-						local pitchA = math.rad(math.abs(surf.tilt.deg))
-						pos = Vector3.new(surf.c[1] + u,
-							surf.c[2] + v * math.sin(pitchA),
-							surf.c[3] + v * math.cos(pitchA) * surf.tilt.upZ)
-						size = Vector3.new(s, 0.1, s2)
-					elseif surf.facing == "up" then
-						pos = Vector3.new(surf.c[1] + u, surf.c[2], surf.c[3] + v)
-						size = Vector3.new(s, 0.1, s2)
-					elseif surf.facing == "south" or surf.facing == "north" then
-						pos = Vector3.new(surf.c[1] + u, surf.c[2] + v, surf.c[3])
-						size = Vector3.new(s, s2, 0.1)
-					else
-						pos = Vector3.new(surf.c[1], surf.c[2] + v, surf.c[3] + u)
-						size = Vector3.new(0.1, s2, s)
-					end
-					local shade = jrng:NextNumber(0.7, 1.28)
-					local color = Color3.new(
-						math.clamp(def.color.R * shade * jrng:NextNumber(0.92, 1.08), 0, 1),
-						math.clamp(def.color.G * shade * jrng:NextNumber(0.92, 1.08), 0, 1),
-						math.clamp(def.color.B * shade * jrng:NextNumber(0.92, 1.08), 0, 1))
-					local rot = jrng:NextNumber(0, 3.14)
-					local heavy = 0.8 + blotch * 0.4 + math.max(0, edge - 0.8) * 0.7 + streak * 0.25
-					local hp = def.hp * heavy * jrng:NextNumber(0.85, 1.2)
-					job.zoneTotal[surf.zone] = (job.zoneTotal[surf.zone] or 0) + 1
-					table.insert(job.dirtSpecs, {
-						pos = pos, size = size, color = color, rot = rot,
-						dtype = dtype, hp = hp, facing = surf.facing,
-						zone = surf.zone, tiltDeg = surf.tilt and surf.tilt.deg or nil,
-						surfIndex = si, u = u, v = v,
-					})
-				end
-			end
-		end
-	end
-	job.dirtT
+			S("Extras", { 54, 0.42

@@ -1,4 +1,195 @@
-state and state._firstStep and state._firstStep() or nil
+MouseButton1Click:Connect(function() showOnly(nil) end)
+	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
+	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
+	-- so you never saw the hired state (or the refusal) and ASSIGN
+	-- was unreachable without reopening. Worker actions keep the
+	-- card up and re-read the row once StateUpdate lands; only
+	-- TRACK (career) closes, as before.
+	local function refreshCardSoon()
+		local id = curRow and curRow.workerId
+		if not id then return end
+		task.delay(0.7, function()
+			if not card.Visible then return end -- player left; don't reopen
+			for _, row in ipairs(rowsFor(curTab)) do
+				if row.workerId == id then openCard(row) return end
+			end
+		end)
+	end
+	offerBtn.MouseButton1Click:Connect(function()
+		local wasWorker = curRow and curRow.worker
+		doAction(curRow)
+		if wasWorker then refreshCardSoon() else showOnly(nil) end
+	end)
+	assignBtn.MouseButton1Click:Connect(function()
+		cardRefreshHoldUntil = os.clock() + 2 -- optimistic role; let server land
+		doAction(curRow, "assign")
+		if curRow then cardRole.Text = curRow.role end
+		refreshCardSoon()
+	end)
+	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
+	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
+	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
+	railBtns["MAP"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
+		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
+		showToast(mapUserOn and "Minimap ON (left rail)." or "Minimap OFF -- tap MAP to show it again.", true)
+		mapCard.Visible = mapUserOn -- UI16
+		railBtns["MAP"].BackgroundColor3 = mapUserOn
+			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
+	end)
+	railBtns["TRAIL"].MouseButton1Click:Connect(function()
+		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
+		trailOn = not trailOn
+		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
+		showToast(trailOn and "Trail arrows ON -- they point to the nearest dirt on a job site (to the truck when your tank is empty)."
+			or "Trail arrows OFF -- tap TRAIL to bring them back.", true)
+		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
+	end)
+
+	-- dialogue typewriter
+	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
+	local function dlgLine(i)
+		dlgIdx = i
+		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
+		-- CREW-PW-CLIENT: Wanda's first line follows the canonical
+		-- first step (post-buy she says STEP 2, veterans get neither)
+		if i == 1 and state and state._firstStep then
+			local fsD = state._firstStep()
+			if fsD and fsD.phase == "job"
+					and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
+				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
+					.. " studs now."
+			elseif fsD then
+				-- UI11: buy phase used the hard-coded CFG line (250),
+				-- so a price change made Wanda contradict every other
+				-- surface. All phases speak the canonical line; only
+				-- the post-buy branch above adds reach detail.
+				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
+					.. (fsD.phase == "buy" and "\nIt buys right where you stand." or "")
+			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
+				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is in the objective card up top."
+			end
+		end
+		-- UI15: typewriter ignored reduced-motion; show it whole.
+		dlgShown = settings.reducedMotion and #dlgFull or 0
+		dlgText.Text = settings.reducedMotion and dlgFull or ""
+		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
+		for di, dot in ipairs(dlgDots) do
+			dot.BackgroundTransparency = di == i and 0 or 0.75
+			dot.BackgroundColor3 = di < i and GREEN or ACCENT
+		end
+	end
+	local function openDlg()
+		-- UI16 dialogue only beside Wanda (hold-E chip / TALK / T
+		-- all route here), never stacked over the spawn objective.
+		if not nearNpc then
+			showToast("Walk up to Wanda at the shop to talk.")
+			return
+		end
+		showOnly("dlg")
+		dlgLine(1)
+	end
+	local function dlgAdvance()
+		if dlgShown < #dlgFull then
+			dlgShown = #dlgFull
+			dlgText.Text = dlgFull
+		elseif dlgIdx >= #CFG.lines then
+			showOnly(nil)
+		else
+			dlgLine(dlgIdx + 1)
+		end
+	end
+	nextBtn.MouseButton1Click:Connect(dlgAdvance)
+	dlgHit.MouseButton1Click:Connect(dlgAdvance)
+	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
+	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
+	task.spawn(function()
+		while true do
+			task.wait(0.03)
+			if dlg.Visible and dlgShown < #dlgFull then
+				dlgShown = settings.reducedMotion and #dlgFull
+					or math.min(#dlgFull, dlgShown + 2)
+				-- utf8-safe cut: extend past continuation bytes, never split a char
+				local cut = dlgShown
+				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
+					if b >= 128 and b < 192 then cut += 1 else break end end
+				dlgText.Text = string.sub(dlgFull, 1, cut)
+			end
+		end
+	end)
+
+	-- ===== world targets: landmarks, trail arrows, objective =====
+	local landmarks, lmAt = {}, 0
+	local function partPos(inst)
+		if not inst then return nil end
+		if inst:IsA("BasePart") then return inst.Position end
+		local ok, piv = pcall(function() return inst:GetPivot() end)
+		if ok and piv then return piv.Position end
+		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
+		return bp and bp.Position or nil
+	end
+	local function scanLandmarks()
+		-- CREW-B: landmarks are static hub parts, but this rescanned
+		-- every workspace descendant (~47k) every 3s forever -- the
+		-- old break needed 8 hits, only 3 keys exist. Once all are
+		-- found, rescan rarely (streaming/rebuild safety only).
+		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
+		if os.clock() - lmAt < interval then return end
+		lmAt = os.clock()
+		landmarks = {}
+		local seen = {}
+		for _, d in ipairs(workspace:GetDescendants()) do
+			for _, key in ipairs(CFG.landmarks) do
+				if d.Name == key and not seen[key] then
+					local p = partPos(d)
+					if p then
+						seen[key] = true
+						landmarks[#landmarks + 1] = { name = key, pos = p }
+					end
+				end
+			end
+			if #landmarks >= #CFG.landmarks then break end
+		end
+	end
+	local function targetPos()
+		if CFG.kind == "soap" then
+			if not state then return nil end
+			local ox = state.plotX or 0
+			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
+			return Vector3.new(ox - 6, 5, -2)
+		end
+		if atSite() then
+			-- On site the objective (distance + minimap dot) aims
+			-- at the nearest unfinished wash surface/zone, same
+			-- as the chevron trail -- never state.job.pos (entry
+			-- sign). Nil when the
+			-- checklist is done: no distance readout, no dot.
+			local t = settings._nearestWashTarget
+				and settings._nearestWashTarget() or nil
+			if t then return Vector3.new(t.x, t.y or 4, t.z) end -- UI13: real height
+			return nil
+		end
+		-- Hub: no objective target -- jobs are picked in the
+		-- TAKE A JOB tab, nothing physical to point at.
+		return nil
+	end
+	local function objective()
+		if CFG.kind == "soap" then
+			if not state then return 1, 4, CFG.objStart, "Waiting for your plot…", 0.05 end
+			local stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }
+			local step = stageStep[state.stage] or 4
+			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
+			if state.owned and state.owned.press and state.stage == "carry" then
+				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in SHOP", 1
+			end
+			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or CFG.objSub,
+				clamp(step / 4, 0.05, 1)
+		end
+		if not state or not gotFirstState then
+			-- UI11: same STEP 1 connecting words as pill/NEXT/tutorial
+			local fsC = state and state._firstStep and state._firstStep() or nil
 			if fsC then
 				local tC, sC = string.match(fsC.line, "^([^\n]+)\n(.+)$")
 				return 1, 3, tC or fsC.line, sC or "", 0.05
@@ -282,22 +473,18 @@ state and state._firstStep and state._firstStep() or nil
 end)()
 
 
--- DIALOGUE-OVERLAP GUARD (Bobby screenshot: dialogue box + 'Crew
--- Guide' + 'Dex - Demo Crew' nameplate stacked unreadable at NPC
--- close-up). Mechanism: dialogue is screen-space, nameplates/bubbles
--- are world-space BillboardGuis, and nothing suppressed either while
--- the other was up -- at close range both claim the same pixels, and
--- clustered NPCs stack their plates on each other. While any dialogue
--- is open this hides every BillboardGui within 34 studs of the
--- character (speaking + nearby NPC plates/bubbles/signs), hides the
--- objective/tutorial HUD card so it cannot stack over the scene, and
--- keeps the dialogue bottom-anchored clear of the NPC's head (several
--- games floated it 250-294px up, into head height at close-up).
--- Nameplate-class plates (named, or parented to a head part) are also
--- capped to 30 studs and forced single-line locally, so no plate
--- reads across the hub or wraps into a two-line block. Speech bubbles
--- keep their wrapping. Everything is client-local; originals are
--- restored when the dialogue closes.
+-- DIALOGUE-OVERLAP GUARD ui19 (Bobby screenshot + v0540 QC: dialogue
+-- centre clutter over objective/NPCs). One floating label at a time,
+-- everywhere: while dialogue is open it IS the label (every nearby
+-- nameplate/bubble hides, objective card hides, dialogue sits
+-- bottom-anchored ABOVE the hotbar -- the old guard shoved it to
+-- DH-18, covering the hotbar, while ui_audit modelled DH-294 and
+-- passed). Outside dialogue, the nearest speech bubble with text
+-- wins its cluster; clustered plates keep only the nearest, so
+-- NPCs never stack plates (spread-out crew tags still read). Client-local only; restores
+-- respect server state (a plate whose sibling bubble is speaking
+-- stays hidden). Billboard list is cached (workspace scan ~2s, not
+-- every 0.15s tick over ~47k descendants).
 ;(function() -- function scope: several clients sit at the 200-local chunk cap
 	local player = game:GetService("Players").LocalPlayer
 	local DLG = { WorkerE_Dialogue = true, DialogueCard = true, WorkBDialogue = true }
@@ -305,29 +492,40 @@ end)()
 		RefBarTutorialCard = true, ObjectivePill = true }
 	local PLATE = { Nameplate = true, CrewTag = true, SpeechBubble = true, NpcBubble = true }
 	local BUBBLE = { SpeechBubble = true, NpcBubble = true }
-	local hiddenBB, hiddenHud, tick = {}, {}, 0
+	local ourHidden, hiddenHud, plates, tick = {}, {}, {}, 0
+	local function bbText(bb)
+		for _, d in ipairs(bb:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Text ~= "" then return true end
+		end
+		return false
+	end
+	local function siblingSpeaking(bb) -- plate beside a live bubble stays off
+		local parent = bb.Parent
+		if not parent then return false end
+		for _, sib in ipairs(parent:GetChildren()) do
+			if sib ~= bb and BUBBLE[sib.Name] and sib:IsA("BillboardGui")
+				and sib.Enabled and bbText(sib) then return true end
+		end
+		return false
+	end
+	local function setBB(bb, on)
+		if on then
+			if ourHidden[bb] then
+				ourHidden[bb] = nil
+				if bb.Parent and (not BUBBLE[bb.Name] or bbText(bb))
+					and not siblingSpeaking(bb) then bb.Enabled = true end
+			end
+		elseif bb.Enabled then
+			ourHidden[bb] = true
+			bb.Enabled = false
+		end
+	end
 	local function shown(o)
 		while o and not o:IsA("ScreenGui") do
 			if o:IsA("GuiObject") and not o.Visible then return false end
 			o = o.Parent
 		end
 		return o ~= nil and o.Enabled
-	end
-	local function restore()
-		for bb in pairs(hiddenBB) do
-			if bb.Parent then
-				-- never resurrect an empty bubble the game switched off
-				-- while we held it hidden
-				local hasText = false
-				for _, d in ipairs(bb:GetDescendants()) do
-					if d:IsA("TextLabel") and d.Text ~= "" then hasText = true break end
-				end
-				if hasText then bb.Enabled = true end
-			end
-		end
-		hiddenBB = {}
-		for o in pairs(hiddenHud) do if o.Parent then o.Visible = true end end
-		hiddenHud = {}
 	end
 	local function step()
 		local pg = player and player:FindFirstChildOfClass("PlayerGui")
@@ -337,31 +535,22 @@ end)()
 		for _, d in ipairs(pg:GetDescendants()) do
 			if DLG[d.Name] and d:IsA("GuiObject") and shown(d) then
 				dlgOpen = true
-				-- bottom-anchor: clear of the NPC head at close-up
+				-- bottom edge above the hotbar (DH-108), never over it
 				if d.AnchorPoint ~= Vector2.new(0.5, 1) then d.AnchorPoint = Vector2.new(0.5, 1) end
-				local want = UDim2.new(0.5, 0, 1, -18)
+				local want = UDim2.new(0.5, 0, 1, -108)
 				if d.Position ~= want then d.Position = want end
-			elseif HUD[d.Name] and d:IsA("GuiObject") and d.Visible and shown(d) then
-				hiddenHud[d] = true -- applied below only if dialogue open
+			elseif HUD[d.Name] and d:IsA("GuiObject") then
+				if dlgOpen or shown(d) then hiddenHud[d] = hiddenHud[d] or d.Visible end
 			end
 		end
-		if not dlgOpen then
-			-- HUD entries collected above were never hidden; drop them
-			if next(hiddenBB) or next(hiddenHud) then
-				local keep = hiddenHud; hiddenHud = {}
-				-- restore only what a previous open actually hid: those
-				-- are exactly the currently-invisible ones
-				for o in pairs(keep) do if o.Parent and not o.Visible then hiddenHud[o] = true end end
-				restore()
-			end
-			hiddenHud = {}
+		for o, was in pairs(hiddenHud) do
+			if not o.Parent then hiddenHud[o] = nil
+			elseif dlgOpen then o.Visible = false
+			else o.Visible = was; hiddenHud[o] = nil end
 		end
-		-- plate cap/single-line pass: every ~2s, and on dialogue open
-		if dlgOpen or tick % 13 == 0 then
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local cam = workspace.CurrentCamera
-			local origin = (root and root.Position) or (cam and cam.CFrame.Position)
+		-- refresh cached plate list ~2s (new NPCs/crew appear)
+		if tick % 13 == 1 or #plates == 0 then
+			plates = {}
 			for _, bb in ipairs(workspace:GetDescendants()) do
 				if bb:IsA("BillboardGui") then
 					local parent = bb.Parent
@@ -377,21 +566,57 @@ end)()
 								end
 							end
 						end
-					end
-					if dlgOpen and origin and bb.Enabled and not hiddenBB[bb] then
-						local adornee = bb.Adornee or parent
-						if adornee and adornee:IsA("BasePart")
-							and (adornee.Position - origin).Magnitude <= 34 then
-							hiddenBB[bb] = true
-							bb.Enabled = false
-						end
+						plates[#plates + 1] = bb
 					end
 				end
 			end
 		end
-		if dlgOpen then
-			for o in pairs(hiddenHud) do if o.Parent and o.Visible then o.Visible = false end end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local cam = workspace.CurrentCamera
+		local origin = (root and root.Position) or (cam and cam.CFrame.Position)
+		if not origin then return end
+		-- one label per cluster: a speaking bubble suppresses plates
+		-- near it; clustered plates keep only the nearest (spread-out
+		-- crew tags still read). Dialogue open suppresses everything.
+		local cands = {}
+		if not dlgOpen then
+			for _, bb in ipairs(plates) do
+				if bb.Parent and (bb.Enabled or ourHidden[bb]) then
+					local adornee = bb.Adornee or bb.Parent
+					if adornee and adornee:IsA("BasePart") then
+						local dist = (adornee.Position - origin).Magnitude
+						local speaking = BUBBLE[bb.Name] and bbText(bb)
+						if speaking or dist <= 26 then
+							cands[#cands + 1] = { bb = bb, pos = adornee.Position,
+								dist = dist, speaking = speaking }
+						end
+					end
+				end
+			end
+			table.sort(cands, function(a, b)
+				if a.speaking ~= b.speaking then return a.speaking end
+				return a.dist < b.dist
+			end)
 		end
+		local kept = {}
+		for _, c in ipairs(cands) do
+			local clash = false
+			for _, k in ipairs(kept) do
+				if (c.pos - k.pos).Magnitude < (k.speaking and 11 or 7) then
+					clash = true; break
+				end
+			end
+			if not clash then kept[#kept + 1] = c end
+			setBB(c.bb, not clash)
+		end
+		-- anything not a candidate (far plate, empty bubble, dialogue
+		-- open) that WE hid stays hid until it qualifies again; server
+		-- state for the rest is untouched
+		if dlgOpen then
+			for _, bb in ipairs(plates) do if bb.Parent then setBB(bb, false) end end
+		end
+		for bb in pairs(ourHidden) do if not bb.Parent then ourHidden[bb] = nil end end
 	end
 	task.spawn(function()
 		while true do

@@ -1,4 +1,14 @@
-k disc (selected), top-right
+xtStrokeColor3 = INK
+		l.TextStrokeTransparency = 0.85 -- cream slots: ink halo off
+		return l
+	end
+	local function keyBadge(parent, key)
+		local bd = fr(parent, 5, 5, 22, 22, INK, 0, 0.32, 0.05)
+		bd.ZIndex = 6
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, bd)
+		txt(parent, key, 5, 5, 22, 22, 14, COL.gold, Enum.Font.GothamBlack).ZIndex = 7
+	end
+	-- padlock disc (locked) / gold check disc (selected), top-right
 	local function lockBadge(parent, x)
 		local g = make("Frame", { Name = "LockBadge", BackgroundTransparency = 1,
 			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
@@ -264,6 +274,7 @@ function state._stackLayout()
 		-- so tutorial/toast/chip/env all stack left of it
 		tutPanel.Position = UDim2.new(0, 14, 1, -200)
 		local toastBottom = tutH > 0 and (208 + tutH) or 198
+		if state._dlgOpen then toastBottom = math.max(toastBottom, 288) end -- UI19 above dialogue
 		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
 		local toastTop = (state._toastH or 0) > 0
 			and (toastBottom + state._toastH) or (200 + tutH)
@@ -310,7 +321,7 @@ function state._stackLayout()
 		local urgentWE = settings._toast and settings._toast.showingUrgent
 			and state._workerEOpen
 		toastHolder.Position = urgentWE and UDim2.new(0, 276, 1, -104) -- UI16 clear of slim rail
-			or UDim2.new(0.5, 34, 1, -104)
+			or UDim2.new(0.5, 34, 1, state._dlgOpen and -288 or -104) -- UI19 above dialogue
 		-- UI15: a tall (145% text) toast pushed the talk chip up
 		-- into the objective pill on phone landscape. Chip rides
 		-- above the tutorial in the left column instead.
@@ -605,7 +616,7 @@ local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 48
 local settingsHint = label(settingsPanel, "Saved to your account. TROPHIES row below opens the Trophy Hall.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 -- dev version stamp lives here now, not in player view
-label(settingsPanel, "PW client 2027-01-02-ui18-cream",
+label(settingsPanel, "PW client 2027-01-02-ui19-dialogue",
 	UDim2.fromOffset(388, 16), UDim2.fromOffset(16, 456), 11, COL.muted)
 
 local openPanel = nil
@@ -828,6 +839,8 @@ local function bindRemotes(folder)
 		local hadJob = state.job ~= nil
 		local prevJobId = state.job and state.job.id or nil -- crew4 next-job pick
 		local prevLocation = state.location
+		local prevDemoDone, prevDemoCleared = state.demoDone, tonumber(state.demoCleared) or 0
+		local demoWasFirstState = not gotFirstState
 
 		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
 			if incoming[k] ~= nil then state[k] = incoming[k] end
@@ -878,6 +891,41 @@ local function bindRemotes(folder)
 		-- the crew contract never displayed.
 		if tonumber(incoming.jobsDone) ~= nil then state.jobsDone = incoming.jobsDone end
 		if incoming.demoDone ~= nil then state.demoDone = incoming.demoDone == true end
+		if tonumber(incoming.demoCleared) ~= nil then state.demoCleared = incoming.demoCleared end
+		if tonumber(incoming.demoGoal) ~= nil and incoming.demoGoal > 0 then state.demoGoal = incoming.demoGoal end
+		if type(incoming.demoPos) == "table" then state.demoPos = incoming.demoPos end
+		-- CODE+PLAYABILITY round2 demo feedback: first dirt / half /
+		-- done popups + sound hooks + confetti, so the verb pays off
+		-- instantly (inspiration: +gain popups, bar filling). Never
+		-- on the first state (returning player, no fake celebration).
+		if not demoWasFirstState and settings.gainPopup then
+			local goal = math.max(tonumber(state.demoGoal) or 110, 1)
+			local nowCleared = tonumber(state.demoCleared) or 0
+			if state.demoDone and not prevDemoDone then
+				settings.R3.play("success", "complete")
+				settings.gainPopup("DEMO DONE -- crisp line! Buy the Longer Hose", COL.gold)
+				settings.R3.confetti(popupHolder, function(holder, col, i)
+					local piece = make("Frame", {
+						BackgroundColor3 = col, BorderSizePixel = 0,
+						Size = UDim2.fromOffset(9, 14),
+						Position = UDim2.new(0.5, -260 + (i * 41) % 520, 0.22, -(i * 17) % 60),
+						Rotation = (i * 53) % 180,
+					}, holder)
+					pcall(function()
+						TweenService:Create(piece, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+							{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 30, 340),
+								Rotation = piece.Rotation + 260, BackgroundTransparency = 1 }):Play()
+					end)
+					return piece
+				end, { COL.cyan, COL.gold, COL.green, COL.teal })
+			elseif not state.demoDone and prevDemoCleared == 0 and nowCleared > 0 then
+				settings.R3.play("success", "milestone")
+				settings.gainPopup("FIRST DIRT CLEAN -- keep sweeping!", COL.green)
+			elseif not state.demoDone and prevDemoCleared < goal * 0.5 and nowCleared >= goal * 0.5 then
+				settings.R3.play("success", "milestone")
+				settings.gainPopup("DEMO HALF CLEAN -- nice line!", COL.cyan)
+			end
+		end
 		if type(incoming.contract) == "table" then state.contract = incoming.contract end
 	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
 	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
@@ -1951,64 +1999,4 @@ function refreshHUD()
 	end
 
 	local tank, tankMax = state.tank or 0, state.tankMax or 0
-	local tankFrac = tankMax > 0 and clamp(tank / tankMax, 0, 1) or 0
-	-- Percent too: on a 30-min property "how many refills left" is
-	-- the question, and a bare fraction of a big tank hides it.
-	tankText.Text = fmt(tank) .. " / " .. fmt(tankMax)
-		.. (tankMax > 0 and ("  " .. math.floor(tankFrac * 100 + 0.5) .. "%") or "")
-	setBar(tankFill, tankFrac)
-	if tank <= 0 and tankMax > 0 then
-		tankHint.Text = "EMPTY -- stand by hydrant/truck/spigot"
-		tankHint.TextColor3 = COL.red
-		tankFill.BackgroundColor3 = COL.red
-	elseif tankFrac < 0.2 then
-		tankHint.Text = "Low water -- plan a refill stop"
-		tankHint.TextColor3 = COL.amber
-		tankFill.BackgroundColor3 = COL.amber
-	elseif tankFrac < 0.4 then
-		tankHint.Text = "Under half -- refill when passing"
-		tankHint.TextColor3 = COL.muted
-		tankFill.BackgroundColor3 = state.foamOn and COL.foam or COL.water
-	else
-		tankHint.Text = ""
-		tankFill.BackgroundColor3 = state.foamOn and COL.foam or COL.water
-	end
-
-	-- Job card + objective
-	local job = state.job
-	jobCard.Visible = job ~= nil or atSite() -- UI16 no empty card at hub spawn
-	local equipped = wandEquipped()
-	local zones = refreshJobCardExtras(job)
-	if job then
-		local pct = clamp(tonumber(job.pct) or 0, 0, 100)
-		-- Milestone popups: crossing (not resuming past) 25/50/75/90.
-		if tostring(job.id) ~= tostring(milestoneJobId) then
-			milestoneJobId, milestonePrevPct = job.id, pct
-		elseif milestonePrevPct ~= nil then
-			for _, mark in ipairs({ 10, 25, 50, 75, 90 }) do -- crew4: first payoff inside minute one
-				if milestonePrevPct < mark and pct >= mark then
-					settings.R3.play("success", "milestone")
-					settings.gainPopup(mark .. "% CLEAN" .. (mark <= 10 and " -- keep going!" or "")
-						.. ((tonumber(job.pct) or 0) >= finishPctOf(job)
-							and ("  pay now ~" .. fmt(job.estPay or 0) .. " coins") or ""), COL.gold)
-					if mark >= 90 then -- WAVE2 milestone celebration tuning
-						settings.R3.confetti(popupHolder, function(holder, col, i)
-							local piece = make("Frame", {
-								BackgroundColor3 = col, BorderSizePixel = 0,
-								Size = UDim2.fromOffset(8, 12),
-								Position = UDim2.new(0.5, -200 + (i * 37) % 400, 0.18, -(i * 13) % 50),
-								Rotation = (i * 47) % 180,
-							}, holder)
-							pcall(function()
-								TweenService:Create(piece, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-									{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 26, 300),
-										Rotation = piece.Rotation + 240, BackgroundTransparency = 1 }):Play()
-							end)
-							return piece
-						end, { COL.cyan, COL.gold, COL.green, COL.teal })
-					end
-				end
-			end
-			milestonePrevPct = pct
-		end
-		-- round 3 clean st
+	local tankFrac 

@@ -1,4 +1,124 @@
-
+or 0, t.total or #t.list))
+		for _, a in ipairs(t.list) do
+			order += 1
+			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 58), nil)
+			row.LayoutOrder = order
+			row.BackgroundColor3 = a.earned and Color3.fromRGB(64, 54, 28) or COL.panelLight
+			local title = label(row, string.format("%s %s  %s", a.icon or "*",
+				a.name or a.id, a.earned and "[OK] EARNED" or "[ ] LOCKED"),
+				UDim2.fromOffset(330, 26), UDim2.fromOffset(12, 4), 16,
+				a.earned and COL.gold or COL.text)
+			title.ZIndex = 12
+			local desc = label(row, a.desc or "", UDim2.fromOffset(330, 22),
+				UDim2.fromOffset(12, 30), 13, COL.muted)
+			desc.ZIndex = 12
+			local _, fill = bar(row, UDim2.fromOffset(120, 12), UDim2.fromOffset(352, 14),
+				a.earned and COL.gold or COL.cyan)
+			setBar(fill, (tonumber(a.need) or 1) > 0 and (a.cur or 0) / a.need or 0)
+			local prog = label(row, string.format("%s / %s", fmt(a.cur or 0), fmt(a.need or 0)),
+				UDim2.fromOffset(120, 20), UDim2.fromOffset(352, 30), 13, COL.muted,
+				Enum.TextXAlignment.Right)
+			prog.ZIndex = 12
+		end
+		header("COLLECTIONS")
+		for _, c in ipairs(t.collections or {}) do
+			order += 1
+			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 44), nil)
+			row.LayoutOrder = order
+			row.BackgroundColor3 = COL.panelLight
+			local done = (c.cur or 0) >= (c.need or 1)
+			local title = label(row, string.format("%s %s  %s", c.icon or "+",
+				c.name or "", done and "[OK] COMPLETE" or "[ ] IN PROGRESS"),
+				UDim2.fromOffset(330, 44), UDim2.fromOffset(12, 0), 15,
+				done and COL.gold or COL.text)
+			title.ZIndex = 12
+			local prog = label(row, string.format("%s / %s", fmt(c.cur or 0), fmt(c.need or 0)),
+				UDim2.fromOffset(120, 44), UDim2.fromOffset(352, 0), 14, COL.muted,
+				Enum.TextXAlignment.Right)
+			prog.ZIndex = 12
+		end
+		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
+		if settings.textScale ~= 1 then settings.R8.applyA11y() end -- UI14: jobs/shop did, trophies didn't
+	end
+	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),
+		state._portrait and UDim2.new(0.5, -180, 1, -290)
+			or UDim2.new(0.5, -360, 0, (state._topY or 64) + 68))
+	settings.R8.pill.Name = "EnvPill"
+	if state._stackLayout then state._stackLayout() end
+	settings.R8.pill.Visible = false
+	settings.R8.pillText = label(settings.R8.pill, "", UDim2.fromOffset(336, 28), UDim2.fromOffset(12, 0),
+		14, COL.text, Enum.TextXAlignment.Center)
+	function settings.R8.refreshEnv()
+		local env = state.env
+		if type(env) ~= "table" then settings.R8.pill.Visible = false return end
+		local bits = {}
+		if env.season2 and env.season2.enabled then table.insert(bits, env.season2.name) end
+		if state.season and state.season.enabled then table.insert(bits, state.season.name) end
+		if env.dayNight then
+			local clock = tonumber(env.clock) or 15.9
+			local hh = math.floor(clock) % 24
+			local mm = math.floor((clock - math.floor(clock)) * 60)
+			table.insert(bits, string.format("%s %02d:%02d", env.phase or "day", hh, mm))
+		end
+		if env.weather then table.insert(bits, env.weatherName or "drizzle") end
+		local text = table.concat(bits, "  |  ")
+		settings.R8.pill.Visible = text ~= ""
+		if text ~= settings.R8.envText then settings.R8.envText = text settings.R8.pillText.Text = text end
+	end
+	function settings.R8.applyA11y()
+		local scale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
+		-- UI12: text scale never reached the WorkerE overlay (its
+		-- own root, built after this) -- WORKERS/CAREER/card/
+		-- dialogue/objective stayed 100% at the 145% setting.
+		-- Walk both roots; TextBox too (crew search).
+		local roots = { root }
+		local weRoot = gui and gui:FindFirstChild("WorkerE_Root")
+		if weRoot then roots[#roots + 1] = weRoot end
+		if state._toastWrap then roots[#roots + 1] = state._toastWrap end -- UI12
+		for _, r in ipairs(roots) do
+			for _, d in ipairs(r:GetDescendants()) do
+				if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox"))
+					and not d.TextScaled then
+					if settings.R8.baseText[d] == nil then settings.R8.baseText[d] = tonumber(d.TextSize) or 16 end
+					local want = math.floor(settings.R8.baseText[d] * scale + 0.5)
+					if d.TextSize ~= want then d.TextSize = want end
+				end
+			end
+		end
+		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
+		-- CREW-B: this scanned every workspace descendant on EVERY
+		-- StateUpdate (5s broadcast, ~47k parts = frame hitch).
+		-- Remap only when the key actually changed; the 2.5s loop
+		-- below still catches prompts spawned later on a site.
+		if settings._appliedPromptKey ~= key then
+			settings._appliedPromptKey = key
+			local ws = game:GetService("Workspace")
+			for _, d in ipairs(ws:GetDescendants()) do
+				if d:IsA("ProximityPrompt") then
+					pcall(function() d.KeyboardKeyCode = key end)
+				end
+			end
+		end
+		if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
+		if settings.R8.textBtn then
+			settings.R8.textBtn.Text = string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5))
+		end
+		if settings.R8.keyBtn then settings.R8.keyBtn.Text = "HOLD " .. (settings.promptKey or "E") end
+		-- UI14: the settings help note is fixed-height in a scroll
+		-- list; at 145% text it needs ~scale^2 the height (fewer
+		-- chars/line AND taller lines) or the last rows clip.
+		if settings.R3._settingsNote and settings.R3._settingsNoteBase then
+			-- SWEEP-B: help copy said Hold E even after remapping
+			-- the prompt key to F/Q/R. Rewrite from the base text.
+			local pk = settings.promptKey or "E"
+			settings.R3._settingsNote.Text = settings.R3._settingsNoteBase
+				:gsub("Hold E", "Hold " .. pk):gsub("E / tap", pk .. " / tap")
+		end
+		if settings.R3._settingsNote then
+			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
+				math.floor(470 * scale * scale + 0.5))
+		end
+		-- UI14: baseText held destroyed row labels forever (jobs/
 		-- shop/trophy/card rebuilds) -- prune dead entries.
 		for d in pairs(settings.R8.baseText) do
 			if not d.Parent then settings.R8.baseText[d] = nil end
@@ -195,11 +315,31 @@ settings.TEX.start = function() -- function scope: 200-local cap
 			if seam then return 0.70 * brush, false end
 			return brush, false
 		elseif kind == "grass" then
-			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
-			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
-			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
+			-- MAP r2 (v0540 flat lawn): multi-scale + hue shift, not
+			-- just shade. Big lush/dry patches, medium clumps,
+			-- elongated blade streaks, soil flecks. Returns tint
+			-- multipliers (r,g,b) as extra values.
+			local patch = 0.72 + vnoise(u, v, 7.0) * 0.58
+			local clump = 0.86 + vnoise(u, v, 1.7) * 0.3
+			local blade = hash2(math.floor(u * 15), math.floor(v * 2.4))
+			local dry = vnoise(u + 31, v + 17, 9.0)
+			local shade = patch * clump
+			if blade > 0.84 then shade = shade * 1.3
+			elseif blade < 0.13 then shade = shade * 0.68 end
+			if hash2(math.floor(u * 6), math.floor(v * 6)) > 0.972 then
+				return shade * 0.62, false, 1.35, 1.02, 0.6 -- soil fleck
+			end
+			if dry > 0.63 then -- sun-dried yellow-green drift
+				local k = math.min(1, (dry - 0.63) * 3.2)
+				return shade * (1 + k * 0.14), false,
+					1 + k * 0.34, 1 + k * 0.1, 1 - k * 0.42
+			end
+			if dry < 0.36 then -- lush deep drift
+				local k = math.min(1, (0.36 - dry) * 3.0)
+				return shade * (1 - k * 0.1), false,
+					1 - k * 0.2, 1 + k * 0.06, 1 - k * 0.14
+			end
+			return shade, false
 		elseif kind == "stucco" then
 			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
 			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
@@ -233,13 +373,16 @@ settings.TEX.start = function() -- function scope: 200-local cap
 		if face == "Left" or face == "Right" then return s.Z, s.Y end
 		return s.X, s.Z
 	end
-	local function imageFor(kind, tint, fw, fh)
-		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
+	local function imageFor(kind, tint, fw, fh, off) -- MAP r2 off breaks tile repetition
+		off = off or 0
+		local key = string.format("%s|%d,%d,%d|%d|%d|%d", kind,
 			math.floor(tint.R * 255), math.floor(tint.G * 255),
-			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
+			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5),
+			math.floor(off * 10))
 		if TEX.cache[key] then return TEX.cache[key] end
-		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
-		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
+		local pps = kind == "grass" and 14 or 9 -- MAP r2 crisper blades
+		local W = math.clamp(math.floor(fw * pps / 64 + 0.5) * 64, 64, 512)
+		local H = math.clamp(math.floor(fh * pps / 64 + 0.5) * 64, 64, 512)
 		local img = nil
 		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
 		if okSvc and svc then
@@ -255,12 +398,13 @@ settings.TEX.start = function() -- function scope: 200-local cap
 			local v = (1 - (py + 0.5) / H) * fh
 			for px = 0, W - 1 do
 				local u = (px + 0.5) / W * fw
-				local shade, mortar = pattern(kind, u, v)
+				local shade, mortar, kr, kg, kb = pattern(kind, u + off, v + off * 0.7)
 				local r, g, b
 				if mortar then
 					r, g, b = 208 * shade, 200 * shade, 188 * shade
 				else
-					r, g, b = tr * shade, tg * shade, tb * shade
+					r, g, b = tr * shade * (kr or 1), tg * shade * (kg or 1),
+						tb * shade * (kb or 1)
 				end
 				local o = (py * W + px) * 4
 				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
@@ -342,7 +486,9 @@ settings.TEX.start = function() -- function scope: 200-local cap
 							local fw, fh = faceDims(part, face)
 							local img = nil
 							if fw <= 110 and fh <= 110 then
-								img = imageFor(kind, part.Color, fw, fh)
+								img = imageFor(kind, part.Color, fw, fh,
+								kind == "grass" and ((math.floor(part.Position.X / 36)
+									+ math.floor(part.Position.Z / 36) * 3) % 4) * 13.7 or 0)
 							else
 								made = true -- too big to texture crisply; do not retry
 							end
@@ -1102,19 +1248,31 @@ settings.TRAIL.start()
 	-- dialogue box
 	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
 	-- still clears hotbar, 680 fits 700 portrait
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
-		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	-- UI19 declutter: cream like the HUD (was a dark navy slab, a
+	-- second game), 620 wide with breathing room, bottom-anchored
+	-- ABOVE the hotbar (bottom edge DH-108) so Wanda + objective
+	-- stay visible; no portrait, name tag + line dots only.
+	local dlg = chunky(hidden, UDim2.fromOffset(620, 172), UDim2.new(0.5, 0, 1, -108),
+		Color3.fromRGB(255, 250, 238), Color3.fromRGB(255, 255, 255), 20, 70)
+	dlg.AnchorPoint = Vector2.new(0.5, 1)
 	dlg.Active = true -- UI10: backdrop click-through
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
-	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
-	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
+	local nameTag = chunky(dlg, UDim2.fromOffset(320, 38), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
+	local nameTxt = txt(nameTag, CFG.npcName, UDim2.fromOffset(304, 38), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
+	nameTxt.TextStrokeTransparency = 1
+	local dlgText = txt(dlg, "", UDim2.fromOffset(576, 66), UDim2.fromOffset(22, 58), 19, INK, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
+	dlgText.TextStrokeTransparency = 1 -- ink on cream needs no stroke halo
+	-- line dots: how much talk is left, at a glance (no counter card)
+	local dlgDots = {}
+	for i = 1, #CFG.lines do
+		dlgDots[i] = art(dlg, "dlgDot" .. i, 22 + (i - 1) * 18, 140, 11, 11, ACCENT, 0.75, 0, 0.5, 73)
+	end
+	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(124, 42), UDim2.fromOffset(330, 120),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 136), GREEN,
+	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(140, 42), UDim2.fromOffset(462, 120), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
-	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
+	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 104),
 		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
 
 	-- proximity talk chip (HUD, hidden until near an NPC)
@@ -1321,6 +1479,9 @@ settings.TRAIL.start()
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
 		state._workerEOpen = which ~= nil
+		state._dlgOpen = which == "dlg" -- UI19 toast stack + guard read this
+		backdrop.Visible = which == "panel" or which == "card" -- dialogue: no dim over the NPC
+		if state._stackLayout then state._stackLayout() end
 		if which ~= nil and settings._hideNextJob then settings._hideNextJob() end
 		if which ~= nil then
 			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
@@ -1663,191 +1824,4 @@ settings.TRAIL.start()
 	local okSig, sig = pcall(function() return search:GetPropertyChangedSignal("Text") end)
 	if okSig and sig then sig:Connect(rebuildList) end
 	searchClear.MouseButton1Click:Connect(function() search.Text = ""; rebuildList() end)
-	panelClose.MouseButton1Click:Connect(function() showOnly(nil) end)
-	backdrop.MouseButton1Click:Connect(function() showOnly(nil) end)
-	-- CREW-PW-CLIENT: HIRE/FIRE used to close the card instantly,
-	-- so you never saw the hired state (or the refusal) and ASSIGN
-	-- was unreachable without reopening. Worker actions keep the
-	-- card up and re-read the row once StateUpdate lands; only
-	-- TRACK (career) closes, as before.
-	local function refreshCardSoon()
-		local id = curRow and curRow.workerId
-		if not id then return end
-		task.delay(0.7, function()
-			if not card.Visible then return end -- player left; don't reopen
-			for _, row in ipairs(rowsFor(curTab)) do
-				if row.workerId == id then openCard(row) return end
-			end
-		end)
-	end
-	offerBtn.MouseButton1Click:Connect(function()
-		local wasWorker = curRow and curRow.worker
-		doAction(curRow)
-		if wasWorker then refreshCardSoon() else showOnly(nil) end
-	end)
-	assignBtn.MouseButton1Click:Connect(function()
-		cardRefreshHoldUntil = os.clock() + 2 -- optimistic role; let server land
-		doAction(curRow, "assign")
-		if curRow then cardRole.Text = curRow.role end
-		refreshCardSoon()
-	end)
-	leaveBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	objHit.MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- objective -> CAREER
-	railBtns[CFG.tab1].MouseButton1Click:Connect(function() openPanel(CFG.tab1) end) -- WORKERS
-	railBtns[CFG.tab2].MouseButton1Click:Connect(function() openPanel(CFG.tab2) end) -- CAREER
-	railBtns["MAP"].MouseButton1Click:Connect(function()
-		if state._mainPanelOpen then return end -- UI11: toggled unseen behind SHOP/JOBS
-		mapUserOn = not mapUserOn -- UI15: tick owns Visible (tutorial cover)
-		showToast(mapUserOn and "Minimap ON (left rail)." or "Minimap OFF -- tap MAP to show it again.", true)
-		mapCard.Visible = mapUserOn -- UI16
-		railBtns["MAP"].BackgroundColor3 = mapUserOn
-			and Color3.fromRGB(64, 196, 255) or Color3.fromRGB(92, 140, 190) -- CREW3 off = muted blue, still readable
-	end)
-	railBtns["TRAIL"].MouseButton1Click:Connect(function()
-		if state._mainPanelOpen then return end -- UI11: same unseen-toggle trap
-		trailOn = not trailOn
-		if settings.TRAIL then settings.TRAIL.enabled = trailOn end
-		showToast(trailOn and "Trail arrows ON -- they point to the nearest dirt on a job site (to the truck when your tank is empty)."
-			or "Trail arrows OFF -- tap TRAIL to bring them back.", true)
-		railBtns["TRAIL"].BackgroundColor3 = trailOn and Color3.fromRGB(255, 176, 0) or Color3.fromRGB(168, 148, 110)
-	end)
-
-	-- dialogue typewriter
-	local dlgIdx, dlgShown, dlgFull = 1, 0, ""
-	local function dlgLine(i)
-		dlgIdx = i
-		dlgFull = CFG.lines[clamp(i, 1, #CFG.lines)]
-		-- CREW-PW-CLIENT: Wanda's first line follows the canonical
-		-- first step (post-buy she says STEP 2, veterans get neither)
-		if i == 1 and state and state._firstStep then
-			local fsD = state._firstStep()
-			if fsD and fsD.phase == "job"
-					and (tonumber(state.tiers and state.tiers.hose) or 0) >= 1 then
-				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
-					.. "\nHose reach is " .. tostring(state.hoseRange or 38)
-					.. " studs now."
-			elseif fsD then
-				-- UI11: buy phase used the hard-coded CFG line (250),
-				-- so a price change made Wanda contradict every other
-				-- surface. All phases speak the canonical line; only
-				-- the post-buy branch above adds reach detail.
-				dlgFull = "Well hey! Wanda here.\n" .. fsD.line
-					.. (fsD.phase == "buy" and "\nIt buys right where you stand." or "")
-			elseif not fsD and (tonumber(state.jobsDone) or 0) > 0 then
-				dlgFull = "Well hey! Wanda here. TAKE A JOB (top right) for work, SHOP for gear -- your NEXT goal is in the objective card up top."
-			end
-		end
-		-- UI15: typewriter ignored reduced-motion; show it whole.
-		dlgShown = settings.reducedMotion and #dlgFull or 0
-		dlgText.Text = settings.reducedMotion and dlgFull or ""
-		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
-	end
-	local function openDlg()
-		-- UI16 dialogue only beside Wanda (hold-E chip / TALK / T
-		-- all route here), never stacked over the spawn objective.
-		if not nearNpc then
-			showToast("Walk up to Wanda at the shop to talk.")
-			return
-		end
-		showOnly("dlg")
-		dlgLine(1)
-	end
-	local function dlgAdvance()
-		if dlgShown < #dlgFull then
-			dlgShown = #dlgFull
-			dlgText.Text = dlgFull
-		elseif dlgIdx >= #CFG.lines then
-			showOnly(nil)
-		else
-			dlgLine(dlgIdx + 1)
-		end
-	end
-	nextBtn.MouseButton1Click:Connect(dlgAdvance)
-	dlgHit.MouseButton1Click:Connect(dlgAdvance)
-	skipBtn.MouseButton1Click:Connect(function() showOnly(nil) end)
-	railBtns["TALK"].MouseButton1Click:Connect(openDlg)
-	task.spawn(function()
-		while true do
-			task.wait(0.03)
-			if dlg.Visible and dlgShown < #dlgFull then
-				dlgShown = settings.reducedMotion and #dlgFull
-					or math.min(#dlgFull, dlgShown + 2)
-				-- utf8-safe cut: extend past continuation bytes, never split a char
-				local cut = dlgShown
-				while cut < #dlgFull do local b = string.byte(dlgFull, cut + 1)
-					if b >= 128 and b < 192 then cut += 1 else break end end
-				dlgText.Text = string.sub(dlgFull, 1, cut)
-			end
-		end
-	end)
-
-	-- ===== world targets: landmarks, trail arrows, objective =====
-	local landmarks, lmAt = {}, 0
-	local function partPos(inst)
-		if not inst then return nil end
-		if inst:IsA("BasePart") then return inst.Position end
-		local ok, piv = pcall(function() return inst:GetPivot() end)
-		if ok and piv then return piv.Position end
-		local bp = inst:FindFirstChildWhichIsA("BasePart", true)
-		return bp and bp.Position or nil
-	end
-	local function scanLandmarks()
-		-- CREW-B: landmarks are static hub parts, but this rescanned
-		-- every workspace descendant (~47k) every 3s forever -- the
-		-- old break needed 8 hits, only 3 keys exist. Once all are
-		-- found, rescan rarely (streaming/rebuild safety only).
-		local interval = (#landmarks >= #CFG.landmarks) and 30 or 3
-		if os.clock() - lmAt < interval then return end
-		lmAt = os.clock()
-		landmarks = {}
-		local seen = {}
-		for _, d in ipairs(workspace:GetDescendants()) do
-			for _, key in ipairs(CFG.landmarks) do
-				if d.Name == key and not seen[key] then
-					local p = partPos(d)
-					if p then
-						seen[key] = true
-						landmarks[#landmarks + 1] = { name = key, pos = p }
-					end
-				end
-			end
-			if #landmarks >= #CFG.landmarks then break end
-		end
-	end
-	local function targetPos()
-		if CFG.kind == "soap" then
-			if not state then return nil end
-			local ox = state.plotX or 0
-			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
-			return Vector3.new(ox - 6, 5, -2)
-		end
-		if atSite() then
-			-- On site the objective (distance + minimap dot) aims
-			-- at the nearest unfinished wash surface/zone, same
-			-- as the chevron trail -- never state.job.pos (entry
-			-- sign). Nil when the
-			-- checklist is done: no distance readout, no dot.
-			local t = settings._nearestWashTarget
-				and settings._nearestWashTarget() or nil
-			if t then return Vector3.new(t.x, t.y or 4, t.z) end -- UI13: real height
-			return nil
-		end
-		-- Hub: no objective target -- jobs are picked in the
-		-- TAKE A JOB tab, nothing physical to point at.
-		return nil
-	end
-	local function objective()
-		if CFG.kind == "soap" then
-			if not state then return 1, 4, CFG.objStart, "Waiting for your plot…", 0.05 end
-			local stageStep = { mix = 1, pour = 2, cut = 3, carry = 4 }
-			local step = stageStep[state.stage] or 4
-			local titles = { "MIX the bowl", "POUR into the mold", "CUT the bars", "SELL your soap" }
-			if state.owned and state.owned.press and state.stage == "carry" then
-				return 4, 4, "SELL or click the PRESS", "Grow: buy the next station in SHOP", 1
-			end
-			return step, 4, titles[step], trackedName and ("Tracking: " .. trackedName) or CFG.objSub,
-				clamp(step / 4, 0.05, 1)
-		end
-		if not state or not gotFirstState then
-			-- UI11: same STEP 1 connecting words as pill/NEXT/tutorial
-			local fsC = 
+	panelClose.

@@ -1,13 +1,129 @@
-nt glow;
+Color3.fromRGB(34, 48, 62), Enum.Material.Metal)
+		-- brick/stone base course under the glass + stone sill cap
+		box(shop, cx + sx, 0.95, cz + 15.15, 11.4, 1.9, 1.1, Color3.fromRGB(154, 84, 62),
+			Enum.Material.Brick, 0, { name = "StoreBaseBrick", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+		box(shop, cx + sx, 2.05, cz + 15.3, 11.8, 0.45, 1.45, Color3.fromRGB(232, 222, 200),
+			Enum.Material.Marble, 0, { name = "StoreBaseSill", shadow = true })
+		for i = -1, 1 do
+			box(shop, cx + sx + i * 3.6, 6.8, cz + 15.05, 0.62, 10.6, 0.85,
+				Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0, { name = "StoreMullion", shadow = true })
+		end
+		-- diagonal sheen streaks so the panes read as glass at distance
+		for _, gx in ipairs({ -2.6, 2.2 }) do
+			P(shop, Vector3.new(1.15, 9.6, 0.12),
+				CFrame.new(cx + sx + gx, 6.9, cz + 15.42) * CFrame.Angles(0, 0, math.rad(18)),
+				Color3.fromRGB(205, 235, 250), Enum.Material.Glass,
+				{ name = "StoreGlassSheen", query = false, transp = 0.55, refl = 0.5 })
+		end
+		-- window display behind the glass: plinth, colour back panel,
+		-- three oversized products (nozzle cones / foam bottles / coil)
+		box(shop, cx + sx, 1.15, cz + 12.7, 10.4, 2.3, 2.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+			{ name = "WindowDisplayPlinth", collide = true, shadow = true, tex = "wood", texFaces = "Back,Top" })
+		box(shop, cx + sx, 6.4, cz + 11.15, 10.4, 8.6, 0.4,
+			sx < 0 and Color3.fromRGB(18, 96, 110) or Color3.fromRGB(146, 52, 44),
+			Enum.Material.WoodPlanks, 0, { name = "WindowDisplayBack", shadow = true, tex = "siding", texFaces = "Back" })
+		local dispCols = { Color3.fromRGB(240, 150, 36), Color3.fromRGB(220, 60, 60), Color3.fromRGB(64, 180, 220) }
+		for i = 1, 3 do
+			local dx = cx + sx - 3.5 + (i - 1) * 3.5
+			box(shop, dx, 2.75, cz + 12.7, 2.5, 0.9, 2.2, Color3.fromRGB(232, 222, 200),
+				Enum.Material.Marble, 0, { name = "WindowDisplayStand", shadow = true })
+			P(shop, Vector3.new(1.7, 3.1, 1.7), CFrame.new(dx, 4.8, cz + 12.7),
+				dispCols[i], Enum.Material.Metal,
+				{ name = "WindowDisplayNozzle", mesh = "cone", query = false, refl = 0.3 })
+			P(shop, Vector3.new(0.55, 2.2, 0.55), CFrame.new(dx, 3.55, cz + 12.7),
+				C.black, Enum.Material.Metal, { name = "WindowDisplayStem", shape = Enum.PartType.Cylinder, query = false })
+			P(shop, Vector3.new(1.05, 1.05, 1.05), CFrame.new(dx, 6.75, cz + 12.7),
+				Color3.fromRGB(255, 244, 214), Enum.Material.Glass,
+				{ name = "WindowDisplayLamp", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+		end
+	end
+	-- stone corner + bay pilasters with bases/capitals: vertical
+	-- articulation that survives the 73-stud spawn read
+	for _, px in ipairs({ -20.1, -8.35, 8.35, 20.1 }) do
+		box(shop, cx + px, 6.4, cz + 15.35, 2.1, 12.8, 1.7, Color3.fromRGB(226, 214, 192),
+			Enum.Material.Marble, 0, { name = "ShopPilaster", collide = true, shadow = true, tex = "marble", texFaces = "Back" })
+		box(shop, cx + px, 13.15, cz + 15.45, 2.9, 0.85, 2.1, Color3.fromRGB(196, 182, 156),
+			Enum.Material.Marble, 0, { name = "ShopPilasterCapital", shadow = true })
+		box(shop, cx + px, 0.75, cz + 15.45, 2.9, 1.5, 2.1, Color3.fromRGB(154, 84, 62),
+			Enum.Material.Brick, 0, { name = "ShopPilasterBase", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	end
+	-- round 5 detail: side walls were flat navy slabs from spawn;
+	-- exterior windows with frames/mullions, battens, mural sign
+	for _, sx in ipairs({ -1, 1 }) do
+		for wz = -9, 9, 9 do
+			box(shop, cx + sx * 20.7, 9.5, cz + wz, 0.5, 7.0, 7.0, Color3.fromRGB(232, 222, 200), Enum.Material.Marble, 0,
+				{ name = "ShopSideWindowFrame", shadow = true })
+			box(shop, cx + sx * 20.9, 9.5, cz + wz, 0.35, 6.0, 6.0, Color3.fromRGB(52, 104, 132), Enum.Material.Glass, 0,
+				{ name = "ShopSideWindow", transp = 0.24, refl = 0.35 })
+			box(shop, cx + sx * 21.1, 9.5, cz + wz, 0.3, 6.0, 0.5, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+				{ name = "ShopSideMullion", shadow = true })
+			box(shop, cx + sx * 21.1, 9.5, cz + wz, 0.3, 0.5, 6.0, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+				{ name = "ShopSideMullion", shadow = true })
+			box(shop, cx + sx * 20.95, 13.25, cz + wz, 0.9, 0.7, 7.8, Color3.fromRGB(196, 182, 156), Enum.Material.Marble, 0,
+				{ name = "ShopSideWindowHeader", shadow = true })
+			box(shop, cx + sx * 21.0, 5.85, cz + wz, 1.15, 0.85, 7.4, Color3.fromRGB(154, 84, 62), Enum.Material.Brick, 0,
+				{ name = "ShopSidePlanter", shadow = true, tex = "brick" })
+			P(shop, Vector3.new(1.1, 1.15, 7.0), CFrame.new(cx + sx * 21.0, 6.65, cz + wz),
+				Color3.fromRGB(58, 122, 62), Enum.Material.Grass,
+				{ name = "ShopSidePlanterGreenery", shape = Enum.PartType.Ball, shadow = true })
+		end
+		for bz = -13.5, 13.5, 4.5 do
+			box(shop, cx + sx * 20.65, 8, cz + bz, 0.3, 16, 0.55, Color3.fromRGB(40, 74, 116),
+				Enum.Material.Brick, 0, { name = "ShopSideBatten", query = false })
+		end
+	end
+	-- pw-fix4: WASH-RINSE-SHINE side sign removed (one sign per building)
+	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(0, 128, 140), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" }) -- MAP r2 teal facade band
+	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
+	-- CrewB: parapet + layered stone cornice so the shop has a real
+	-- silhouette and the venue sign mounts ON the building (below),
+	-- not on floating posts. Side returns give it depth at an angle.
+	box(shop, cx, 18.35, cz + 15.1, 41.5, 4.7, 1.6, Color3.fromRGB(0, 128, 140),
+		Enum.Material.Brick, 0, { name = "ShopParapet", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	for _, sx in ipairs({ -1, 1 }) do
+		box(shop, cx + sx * 20.1, 18.35, cz, 1.6, 4.7, 31, Color3.fromRGB(44, 72, 102),
+			Enum.Material.Brick, 0, { name = "ShopParapetSide", shadow = true, tex = "brick", texFaces = "Left,Right" })
+		box(shop, cx + sx * 20.1, 20.95, cz, 2.4, 0.8, 32.5, Color3.fromRGB(232, 222, 200),
+			Enum.Material.Marble, 0, { name = "ShopCorniceSide", shadow = true })
+	end
+	box(shop, cx, 20.35, cz + 15.35, 42.5, 0.65, 2.2, Color3.fromRGB(196, 182, 156),
+		Enum.Material.Marble, 0, { name = "ShopDentilBand", shadow = true })
+	box(shop, cx, 20.95, cz + 15.45, 43.5, 0.85, 2.6, Color3.fromRGB(238, 230, 210),
+		Enum.Material.Marble, 0, { name = "ShopCornice", shadow = true })
+	box(shop, cx, 15.85, cz + 15.5, 42, 0.7, 2.0, Color3.fromRGB(232, 222, 200),
+		Enum.Material.Marble, 0, { name = "ShopStringCourse", shadow = true })
+	-- rooftop vent stack + tank peeking over the parapet (silhouette)
+	P(shop, Vector3.new(4.6, 2.6, 2.6), CFrame.new(cx - 13, 19.4, cz - 6) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "ShopRoofVent", shape = Enum.PartType.Cylinder, shadow = true })
+	P(shop, Vector3.new(1.6, 3.6, 3.6), CFrame.new(cx - 13, 22.2, cz - 6),
+		Color3.fromRGB(154, 84, 62), Enum.Material.Slate, { name = "ShopRoofVentCap", mesh = "cone", shadow = true })
+	box(shop, cx + 12.5, 18.9, cz - 7, 9, 3.6, 6.5, Color3.fromRGB(120, 128, 136),
+		Enum.Material.Metal, 0, { name = "ShopRoofHVAC", shadow = true, tex = "metal", texFaces = "Back" })
+	-- striped awning across the WHOLE storefront (was entrance-only),
+	-- sloped, thick stripes + hanging scalloped valance + front bar
+	for i = 0, 13 do
+		local awnC = i % 2 == 0 and Color3.fromRGB(0, 150, 150) or Color3.fromRGB(250, 246, 236) -- reference teal/cream awning
+		P(shop, Vector3.new(3.05, 0.42, 8.8), -- MAP r2 deeper awning reaches toward spawn
+			CFrame.new(cx - 19.8 + i * 3.05, 12.55, cz + 19.3) * CFrame.Angles(math.rad(17), 0, 0),
+			awnC, Enum.Material.Fabric, { name = "Awning", shadow = true })
+		CONFIG.motion(box(shop, cx - 19.8 + i * 3.05, 11.05, cz + 23.3, 3.05, 1.7, 0.32, awnC,
+			Enum.Material.Fabric, 0, { name = "AwningValance", shadow = true }), "flutter", 1, i * 0.55)
+		P(shop, Vector3.new(3.05, 1.55, 0.5),
+			CFrame.new(cx - 19.8 + i * 3.05, 10.3, cz + 23.3), awnC, Enum.Material.Fabric,
+			{ name = "AwningScallop", shape = Enum.PartType.Ball, shadow = true })
+	end
+	box(shop, cx, 11.9, cz + 23.3, 42.5, 0.5, 0.5, C.woodDark, Enum.Material.Wood, 0,
+		{ name = "AwningBar", shadow = true })
+	-- warm under-awning light strips (reference storefront glow;
 	-- emissive only, no extra PointLights against the cap)
 	for _, lx in ipairs({ -15, -5, 5, 15 }) do
-		box(shop, cx + lx, 11.35, cz + 19.6, 7.5, 0.22, 0.5,
+		box(shop, cx + lx, 11.45, cz + 21.4, 7.5, 0.22, 0.5,
 			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
 			{ name = "AwningLightStrip", query = false })
 	end
 	for _, sx in ipairs({ -19, -11, -3.7, 3.7, 11, 19 }) do
-		P(shop, Vector3.new(0.24, 5.4, 0.24),
-			CFrame.new(cx + sx, 11.9, cz + 18.2) * CFrame.Angles(math.rad(58), 0, 0),
+		P(shop, Vector3.new(0.24, 6.6, 0.24),
+			CFrame.new(cx + sx, 12.0, cz + 19.4) * CFrame.Angles(math.rad(58), 0, 0),
 			C.metal, Enum.Material.Metal, { name = "AwningRod", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- storefront transom bars + entrance door frame/handles/OPEN sign
@@ -51,7 +167,18 @@ nt glow;
 	-- CrewB: the one venue sign, enlarged and mounted flat on the
 	-- parapet between string course and cornice (integrated, not
 	-- floating on posts over the roof)
-	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
+	-- MAP r2 (v0540: shop distant/small from spawn): raised sign
+	-- tower on the parapet -- taller silhouette against sky, bigger
+	-- letters, orange cap trim. Still ONE sign, mounted, not floating.
+	box(shop, cx, 22.3, cz + 15.7, 36.5, 7.9, 1.1, Color3.fromRGB(0, 104, 118),
+		Enum.Material.Brick, 0, { name = "ShopSignTower", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	box(shop, cx, 26.45, cz + 15.9, 37.5, 0.7, 1.7, Color3.fromRGB(255, 140, 40),
+		Enum.Material.Metal, 0, { name = "ShopSignTowerCap", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		box(shop, cx + sx * 17.6, 22.3, cz + 15.9, 1.4, 7.9, 1.5, Color3.fromRGB(232, 222, 200),
+			Enum.Material.Marble, 0, { name = "ShopSignTowerPost", shadow = true })
+	end
+	sign(shop, cx, 22.3, cz + 16.45, 33, 6.3, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
 	-- Crew 1 facade depth: corner quoins, dentil row under the
 	-- cornice, gutter + side downspouts, pleated curtains behind
 	-- the storefront glass, door lanterns, hanging baskets under
@@ -96,13 +223,13 @@ nt glow;
 			{ name = "LanternGlass", shape = Enum.PartType.Ball, query = false, transp = 0.18 })
 	end
 	for _, bx in ipairs({ -15, -5, 5, 15 }) do
-		P(shop, Vector3.new(1.5, 0.16, 0.16), CFrame.new(cx + bx, 10.9, cz + 21.05) * CFrame.Angles(0, 0, math.rad(90)),
+		P(shop, Vector3.new(1.5, 0.16, 0.16), CFrame.new(cx + bx, 10.9, cz + 23.3) * CFrame.Angles(0, 0, math.rad(90)),
 			C.black, Enum.Material.Metal,
 			{ name = "BasketChain", shape = Enum.PartType.Cylinder, query = false })
-		P(shop, Vector3.new(1.9, 1.1, 1.9), CFrame.new(cx + bx, 9.85, cz + 21.05),
+		P(shop, Vector3.new(1.9, 1.1, 1.9), CFrame.new(cx + bx, 9.85, cz + 23.3),
 			Color3.fromRGB(150, 84, 58), Enum.Material.Brick,
 			{ name = "BasketPot", mesh = "cone", query = false })
-		P(shop, Vector3.new(2.3, 1.5, 2.3), CFrame.new(cx + bx, 10.55, cz + 21.05),
+		P(shop, Vector3.new(2.3, 1.5, 2.3), CFrame.new(cx + bx, 10.55, cz + 23.3),
 			Color3.fromRGB(70, 128, 62), Enum.Material.Grass,
 			{ name = "BasketGreenery", shape = Enum.PartType.Ball, shadow = true, query = false })
 		for _, fo in ipairs({ { -0.8, 0.4 }, { 0.75, -0.35 } }) do
@@ -112,6 +239,40 @@ nt glow;
 				{ name = "BasketFlower", shape = Enum.PartType.Ball, query = false })
 		end
 	end
+	-- MAP r2 hero pressure washers flanking the entrance (modeled,
+	-- off the |x|<8 walk corridor) + painted forecourt border so
+	-- the shop destination reads from spawn, sand-stall style.
+	for _, sx in ipairs({ -1, 1 }) do
+		local hx, hz = cx + sx * 13.5, cz + 19.5
+		box(shop, hx, 1.5, hz, 3.4, 3.0, 2.6, Color3.fromRGB(0, 150, 150),
+			Enum.Material.Metal, 0, { name = "HeroWasherBody", collide = true, shadow = true })
+		P(shop, Vector3.new(2.2, 2.4, 2.4), CFrame.new(hx, 4.1, hz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 140, 40), Enum.Material.Metal,
+			{ name = "HeroWasherTank", shape = Enum.PartType.Cylinder, shadow = true })
+		box(shop, hx, 3.15, hz + 1.35, 3.0, 0.5, 0.3, Color3.fromRGB(34, 48, 62),
+			Enum.Material.Metal, 0, { name = "HeroWasherPanel", query = false })
+		for _, wx in ipairs({ -1.25, 1.25 }) do
+			P(shop, Vector3.new(0.55, 1.5, 1.5), CFrame.new(hx + wx, 0.75, hz + 0.9),
+				C.black, Enum.Material.Rubber,
+				{ name = "HeroWasherWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		end
+		P(shop, Vector3.new(0.3, 5.2, 0.3),
+			CFrame.new(hx - sx * 1.2, 4.6, hz + 1.1) * CFrame.Angles(math.rad(38), 0, sx * 0.3),
+			C.metal, Enum.Material.Metal, { name = "HeroWasherLance", shape = Enum.PartType.Cylinder, query = false })
+		P(shop, Vector3.new(0.65, 1.1, 0.65),
+			CFrame.new(hx - sx * 2.0, 6.6, hz + 2.6) * CFrame.Angles(math.rad(38), 0, sx * 0.3),
+			Color3.fromRGB(255, 140, 40), Enum.Material.Metal, { name = "HeroWasherNozzle", mesh = "cone", query = false })
+		for ring = 0, 2 do -- coiled orange hose on the ground beside it
+			P(shop, Vector3.new(0.32, 2.5 - ring * 0.45, 2.5 - ring * 0.45),
+				CFrame.new(hx + sx * 2.9, 0.35 + ring * 0.3, hz + 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(240, 120, 36), Enum.Material.Rubber,
+				{ name = "HeroWasherHoseCoil", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	box(shop, cx, 0.24, cz + 33.2, 44, 0.1, 0.9, Color3.fromRGB(0, 150, 150),
+		Enum.Material.SmoothPlastic, 0, { name = "ShopForecourtLine", query = false })
+	box(shop, cx, 0.24, cz + 32.2, 44, 0.1, 0.45, Color3.fromRGB(255, 140, 40),
+		Enum.Material.SmoothPlastic, 0, { name = "ShopForecourtLine", query = false })
 	-- interior: counter, register, shelves with nozzle display models + price signs
 	box(shop, cx + 8, 2.2, cz - 6, 16, 3.4, 3, C.wood, Enum.Material.WoodPlanks, 0, { name = "Counter", collide = true, shadow = true, tex = "wood", texFaces = "Back,Top" })
 	box(shop, cx + 8, 4.05, cz - 6, 16.6, 0.35, 3.6, C.woodDark, Enum.Material.Wood, 0, { name = "CounterTop" })
@@ -154,6 +315,11 @@ nt glow;
 	end
 	box(shop, cx, 0.1, cz + 26, 44, 0.2, 15, C.asphalt, Enum.Material.Asphalt, 0, { name = "ShopLot", collide = true, tex = "asphalt", texFaces = "Top" })
 	CONFIG.pointLight(box(shop, cx, 13, cz, 1, 0.5, 1, Color3.fromRGB(255, 244, 210), Enum.Material.Neon, 0, { name = "ShopLight" }), Color3.fromRGB(255, 240, 210), 1.8, 44)
+	-- MODELS round2 P1: adopted Hero_PwShopFacade = modeled storefront
+	-- inset framed by the glass wings/pilasters, venue sign above it.
+	-- Hero parts are non-collide, so entrance/Wanda can never block.
+	-- Generated fronts face -Z, shop front faces +Z: yaw pi.
+	CONFIG.tryQueueHero({ "Hero_PwShopFacade" }, shop, cx, 0.6, cz + 11, 26, math.pi)
 	buildShopInteriorV9(shop, cx, cz) -- v9 full interior detail
 end
 
@@ -1344,235 +1510,3 @@ function CONFIG.seasonalBuild()
 	local goldC = Color3.fromRGB(212, 172, 84)
 	-- garland swag between two points: sagging strand of blossom/leaf
 	-- clusters + ribbon wedges (no blocks, no sign boards)
-	local function swag(x0, y0, z0, x1, y1, z1, n, seed)
-		for i = 0, n do
-			local t = i / n
-			local x = x0 + (x1 - x0) * t
-			local y = y0 + (y1 - y0) * t - math.sin(t * math.pi) * 1.5
-			local z = z0 + (z1 - z0) * t
-			P(f, Vector3.new(0.72, 0.72, 0.72), CFrame.new(x, y, z),
-				blossom[(i + seed) % #blossom + 1], Enum.Material.Grass,
-				{ name = "SpringBlossom", shape = Enum.PartType.Ball, query = false })
-			if i % 2 == 0 then
-				P(f, Vector3.new(0.55, 0.9, 0.12),
-					CFrame.new(x, y - 0.62, z) * CFrame.Angles(math.pi, 0, math.rad(i % 4 == 0 and 9 or -9)),
-					i % 4 == 0 and goldC or leafC, Enum.Material.Fabric,
-					{ name = "SpringRibbon", wedge = true, query = false })
-			end
-		end
-	end
-	-- spawn path + plaza + shop approach swags (overhead)
-	swag(-15.5, 11.2, 46, 15.5, 11.2, 46, 16, 0)
-	swag(-12, 10.6, 66, 26, 10.6, 40, 18, 1)
-	swag(-20, 11.4, -34, 20, 11.4, -34, 16, 2)
-	swag(-34, 10.8, 20, 34, 10.8, 20, 18, 3)
-	-- paper lanterns hanging under the spawn swag (emissive, no lights)
-	for i = -3, 3 do
-		local lx = i * 4.2
-		local ly = 11.2 - math.sin((i + 3) / 6 * math.pi) * 1.5
-		P(f, Vector3.new(0.08, 0.8, 0.08), CFrame.new(lx, ly - 0.4, 46),
-			C.woodDark, Enum.Material.Wood, { name = "LanternCord", query = false })
-		P(f, Vector3.new(1.05, 1.25, 1.05), CFrame.new(lx, ly - 1.45, 46),
-			i % 2 == 0 and Color3.fromRGB(246, 226, 196) or Color3.fromRGB(236, 196, 196),
-			Enum.Material.SmoothPlastic, { name = "SpringLantern", shape = Enum.PartType.Ball, query = false, refl = 0.1 })
-		P(f, Vector3.new(0.5, 0.18, 0.5), CFrame.new(lx, ly - 2.12, 46),
-			goldC, Enum.Material.Metal, { name = "LanternCap", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- tulip planters flanking entry walk + plaza (stem + petal cup + leaf)
-	local tulipCols = { Color3.fromRGB(214, 110, 120), Color3.fromRGB(232, 196, 104),
-		Color3.fromRGB(240, 226, 208), Color3.fromRGB(196, 140, 180) }
-	for _, base in ipairs({ { -8, 62 }, { 8, 68 }, { 24, 62 }, { 30, 44 }, { -16, 38 }, { 40, 38 } }) do
-		P(f, Vector3.new(3.2, 1.0, 3.2), CFrame.new(base[1], 0.5, base[2]),
-			Color3.fromRGB(150, 92, 66), Enum.Material.Brick,
-			{ name = "SpringPlanter", shape = Enum.PartType.Cylinder, query = false, shadow = true })
-		P(f, Vector3.new(2.9, 0.3, 2.9), CFrame.new(base[1], 1.05, base[2]) * CFrame.Angles(math.rad(90), 0, 0),
-			Color3.fromRGB(74, 56, 40), Enum.Material.Ground,
-			{ name = "SpringSoil", shape = Enum.PartType.Cylinder, query = false })
-		for k = 0, 4 do
-			local a = k * 1.256 + base[1]
-			local tx, tz = base[1] + math.cos(a) * 0.85, base[2] + math.sin(a) * 0.85
-			P(f, Vector3.new(0.14, 1.5, 0.14), CFrame.new(tx, 1.85, tz),
-				leafC, Enum.Material.Grass, { name = "TulipStem", shape = Enum.PartType.Cylinder, query = false })
-			P(f, Vector3.new(0.62, 0.8, 0.62), CFrame.new(tx, 2.85, tz),
-				tulipCols[(k + math.abs(base[1])) % #tulipCols + 1], Enum.Material.Fabric,
-				{ name = "TulipCup", shape = Enum.PartType.Ball, query = false })
-			P(f, Vector3.new(0.16, 0.9, 0.4),
-				CFrame.new(tx + 0.3, 1.7, tz) * CFrame.Angles(0, a, math.rad(38)),
-				leafC, Enum.Material.Grass, { name = "TulipLeaf", wedge = true, query = false })
-		end
-	end
-	-- blossom wreaths on the plaza/shop signs (ring of clusters)
-	for _, wb in ipairs({ { -24, 34 }, { 24, -34 } }) do
-		for k = 0, 11 do
-			local a = k / 12 * math.pi * 2
-			P(f, Vector3.new(0.66, 0.66, 0.66),
-				CFrame.new(wb[1] + math.cos(a) * 2.1, 8.6 + math.sin(a) * 2.1, wb[2] + 0.6),
-				k % 3 == 0 and leafC or blossom[k % #blossom + 1], Enum.Material.Grass,
-				{ name = "SpringWreath", shape = Enum.PartType.Ball, query = false })
-		end
-	end
-	-- blossom drifts under entry trees / lawn edges (flat, walk-over)
-	for i = -3, 3 do
-		P(f, Vector3.new(6.5, 0.5, 3.6), CFrame.new(i * 11, 0.32, 74 + (i % 2) * 4),
-			Color3.fromRGB(240, 206, 216), Enum.Material.Grass,
-			{ name = "BlossomDrift", shape = Enum.PartType.Ball, query = false })
-		P(f, Vector3.new(4.2, 0.4, 2.6), CFrame.new(i * 13 + 5, 0.3, 30),
-			Color3.fromRGB(236, 216, 196), Enum.Material.Grass,
-			{ name = "BlossomDrift", shape = Enum.PartType.Ball, query = false })
-	end
-	sign(f, 0, 8.4, 46, 17, 2.6, 180, "SPRING WASH", "blossom season - fresh dirt everywhere",
-		Color3.fromRGB(52, 96, 78), C.white)
-	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
-	sd.count = partCount - before
-	CONFIG.applyLighting() -- round 8: spring tint via central manager
-end
-function CONFIG.applySeasonal()
-	if CONFIG.seasonalEnabled() then CONFIG.seasonalBuild() else CONFIG.seasonalClear() end
-end
-pcall(function()
-	Workspace:GetAttributeChangedSignal("SeasonalEnabled"):Connect(function()
-		CONFIG.applySeasonal()
-		if broadcastState then broadcastState() end
-	end)
-end)
-
-
----------------------------------------------------------------- SEASON 2 (round 8, flag OFF) "Summer Splash"
--- Beach-umbrella / inflatable-ring / lemonade-stand / misting-arch
--- hub dressing. Same contract as season 1: ONE folder built and
--- destroyed whole, 0 collidable/query, budget <= 300, lighting via
--- CONFIG.applyLighting, zero gameplay/economy effect.
-CONFIG.seasonalDecor2 = { folder = nil, count = 0 }
-function CONFIG.seasonal2Clear()
-	local sd = CONFIG.seasonalDecor2
-	if sd.folder then sd.folder:Destroy() sd.folder = nil end
-	partCount -= sd.count
-	sd.count = 0
-	CONFIG.applyLighting()
-end
-function CONFIG.seasonal2Build()
-	local sd = CONFIG.seasonalDecor2
-	if sd.folder then return end
-	local before = partCount
-	local f = Instance.new("Folder")
-	f.Name = "SeasonalDecor2"
-	f.Parent = worldRoot
-	sd.folder = f
-	local stripeCols = { Color3.fromRGB(232, 110, 84), Color3.fromRGB(246, 238, 220),
-		Color3.fromRGB(64, 160, 190), Color3.fromRGB(246, 238, 220) }
-	-- striped beach umbrellas (pole + cone canopy + wedge stripes + finial)
-	for _, u in ipairs({ { -18, 66 }, { 26, 66 }, { -30, 30 }, { 44, 26 }, { -14, -30 }, { 30, -30 } }) do
-		P(f, Vector3.new(0.34, 8.6, 0.34), CFrame.new(u[1], 4.3, u[2]) * CFrame.Angles(math.rad(6), 0, math.rad(-4)),
-			C.woodDark, Enum.Material.Wood, { name = "SummerUmbrellaPole", shape = Enum.PartType.Cylinder, query = false })
-		P(f, Vector3.new(9.5, 3.0, 9.5), CFrame.new(u[1] - 0.3, 8.6, u[2] + 0.45),
-			stripeCols[2], Enum.Material.Fabric, { name = "SummerUmbrella", mesh = "cone", query = false })
-		for k = 0, 5 do
-			local a = k / 6 * math.pi * 2
-			P(f, Vector3.new(1.5, 2.6, 0.16),
-				CFrame.new(u[1] - 0.3 + math.cos(a) * 3.1, 8.35, u[2] + 0.45 + math.sin(a) * 3.1)
-					* CFrame.Angles(math.sin(a) * 0.62, -a, -math.cos(a) * 0.62),
-				stripeCols[k % #stripeCols + 1], Enum.Material.Fabric,
-				{ name = "SummerUmbrellaStripe", wedge = true, query = false })
-		end
-		P(f, Vector3.new(0.55, 0.55, 0.55), CFrame.new(u[1] - 0.3, 10.35, u[2] + 0.45),
-			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
-			{ name = "SummerUmbrellaFinial", shape = Enum.PartType.Ball, query = false })
-		-- towel under each umbrella (striped flat wedges, walk-over)
-		for k = 0, 2 do
-			box(f, u[1] - 1.6 + k * 1.6, 0.34, u[2] + 3.4, 1.5, 0.1, 4.6,
-				stripeCols[(k + 1) % #stripeCols + 1], Enum.Material.Fabric, 12,
-				{ name = "SummerTowel", query = false })
-		end
-	end
-	-- inflatable rings leaning by the plaza + shop (ball-segment torus)
-	for _, r in ipairs({ { 12, 58, 0 }, { 34, 40, 1 }, { -22, -22, 2 } }) do
-		for k = 0, 9 do
-			local a = k / 10 * math.pi * 2
-			P(f, Vector3.new(1.05, 1.05, 1.05),
-				CFrame.new(r[1] + math.cos(a) * 1.85, 2.15 + math.sin(a) * 1.85, r[2]),
-				k % 2 == 0 and stripeCols[r[3] % #stripeCols + 1] or stripeCols[2],
-				Enum.Material.SmoothPlastic,
-				{ name = "SummerRing", shape = Enum.PartType.Ball, query = false, refl = 0.2 })
-		end
-	end
-	-- beach balls with stripe bands
-	for _, b in ipairs({ { -8, 52 }, { 20, 34 }, { 6, -18 } }) do
-		P(f, Vector3.new(2.3, 2.3, 2.3), CFrame.new(b[1], 1.45, b[2]),
-			stripeCols[3], Enum.Material.SmoothPlastic,
-			{ name = "SummerBeachBall", shape = Enum.PartType.Ball, query = false, refl = 0.25 })
-		for k = 0, 2 do
-			P(f, Vector3.new(2.42, 0.55, 2.42),
-				CFrame.new(b[1], 1.45, b[2]) * CFrame.Angles(0, k * 1.05, 0),
-				stripeCols[k % #stripeCols + 1], Enum.Material.SmoothPlastic,
-				{ name = "SummerBallBand", shape = Enum.PartType.Cylinder, query = false })
-		end
-	end
-	-- misting arch over the entry walk (posts, arc segments, nozzle dots)
-	for _, sx in ipairs({ -7, 7 }) do
-		P(f, Vector3.new(0.5, 11, 0.5), CFrame.new(sx, 5.5, 46),
-			Color3.fromRGB(64, 160, 190), Enum.Material.Metal,
-			{ name = "SummerMistPost", shape = Enum.PartType.Cylinder, query = false })
-	end
-	for k = 0, 8 do
-		local a = k / 8 * math.pi
-		local ax, ay = math.cos(a) * 7, 11 + math.sin(a) * 2.6
-		P(f, Vector3.new(1.9, 0.42, 0.42), CFrame.new(ax, ay, 46) * CFrame.Angles(0, 0, a + math.pi / 2),
-			Color3.fromRGB(64, 160, 190), Enum.Material.Metal,
-			{ name = "SummerMistArc", shape = Enum.PartType.Cylinder, query = false })
-		P(f, Vector3.new(0.3, 0.3, 0.3), CFrame.new(ax, ay - 0.45, 46),
-			Color3.fromRGB(180, 225, 245), Enum.Material.Glass,
-			{ name = "SummerMistNozzle", shape = Enum.PartType.Ball, query = false, transp = 0.3 })
-	end
-	-- lemonade stand: counter, awning wedges, cups, lemon crate
-	do
-		local lx, lz = -34, 52
-		box(f, lx, 1.7, lz, 8.5, 3.4, 3.2, C.wood, Enum.Material.WoodPlanks, 0,
-			{ name = "SummerStand", query = false, shadow = true })
-		box(f, lx, 3.55, lz, 9.2, 0.3, 3.9, C.trim, Enum.Material.Wood, 0,
-			{ name = "SummerStandTop", query = false })
-		for _, sx in ipairs({ -4, 4 }) do
-			P(f, Vector3.new(0.3, 4.6, 0.3), CFrame.new(lx + sx, 5.6, lz - 1.4),
-				C.woodDark, Enum.Material.Wood,
-				{ name = "SummerStandPost", shape = Enum.PartType.Cylinder, query = false })
-		end
-		for k = 0, 4 do
-			P(f, Vector3.new(1.9, 0.18, 4.6),
-				CFrame.new(lx - 3.8 + k * 1.9, 8.0, lz) * CFrame.Angles(math.rad(-14), 0, 0),
-				stripeCols[k % #stripeCols + 1], Enum.Material.Fabric,
-				{ name = "SummerAwning", wedge = true, query = false })
-		end
-		for k = 0, 4 do
-			P(f, Vector3.new(0.55, 0.8, 0.55), CFrame.new(lx - 3 + k * 1.5, 4.1, lz + 0.8),
-				Color3.fromRGB(246, 222, 130), Enum.Material.Glass,
-				{ name = "SummerCup", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-		end
-		for k = 0, 5 do
-			P(f, Vector3.new(0.72, 0.72, 0.72),
-				CFrame.new(lx + 5.6 + (k % 3) * 0.85, 0.75 + math.floor(k / 3) * 0.7, lz + 1.5),
-				Color3.fromRGB(240, 210, 80), Enum.Material.SmoothPlastic,
-				{ name = "SummerLemon", shape = Enum.PartType.Ball, query = false })
-		end
-		sign(f, lx, 6.4, lz + 2.1, 9, 1.9, 180, "LEMONADE", "summer splash special",
-			Color3.fromRGB(64, 140, 170), C.white)
-	end
-	-- palm planters flanking the plaza (trunk rings + frond wedges)
-	for _, pp in ipairs({ { -26, 66 }, { 38, 58 }, { -38, -14 }, { 48, -14 } }) do
-		P(f, Vector3.new(3.0, 1.1, 3.0), CFrame.new(pp[1], 0.55, pp[2]),
-			Color3.fromRGB(170, 120, 84), Enum.Material.Brick,
-			{ name = "SummerPalmPot", shape = Enum.PartType.Cylinder, query = false, shadow = true })
-		for k = 0, 3 do
-			P(f, Vector3.new(0.85 - k * 0.13, 2.1, 0.85 - k * 0.13),
-				CFrame.new(pp[1] + k * 0.28, 2.0 + k * 1.95, pp[2]),
-				Color3.fromRGB(140, 108, 76), Enum.Material.Wood,
-				{ name = "SummerPalmTrunk", shape = Enum.PartType.Cylinder, query = false })
-		end
-		for k = 0, 6 do
-			local a = k / 7 * math.pi * 2
-			P(f, Vector3.new(0.5, 4.6, 0.14),
-				CFrame.new(pp[1] + 1.1 + math.cos(a) * 1.9, 10.6, pp[2] + math.sin(a) * 1.9)
-					* CFrame.Angles(math.sin(a) * 1.05, -a, -math.cos(a) * 1.05),
-				Color3.fromRGB(74, 150, 84), Enum.Material.Grass,
-				{ name = "SummerPalmFrond", wedge = true, query = false })
-		end
-	end
-	sign(f, 0, 8.4, 38, 17, 2.6, 180, "SUMMER SPLASH", "u

@@ -1,4 +1,316 @@
-h.rad(-90), 0, 0),
+ job done, nothing bought)
+	-- top up to the cheapest upgrade so minute 1 always has a buy.
+	-- Round 9: hired crew counts as "bought" too -- without it, a
+	-- save that somehow held crew + <250 coins (old balance, admin
+	-- grant) would re-top-up on every rejoin.
+	local hasCrew = false
+	for _, w in pairs(d.workers or {}) do if w.hired then hasCrew = true end end
+	if d.jobsDone == 0 and d.tiers.pressure == 0 and d.tiers.tank == 0
+		and d.tiers.hose == 0 and not d.owned.jet and not d.owned.turbo
+		and not d.owned.surface and not d.owned.foam and (d.fundLevel or 0) == 0
+		and not hasCrew then
+		d.coins = math.max(d.coins, HOSE_PRICE[1])
+	end
+	d.tank = tankMax(d)
+	d._loadSettled = true
+	return d
+end
+
+-- Save coalescing (PW server round): alternating real changes
+-- (nozzle fan<->jet, foam on/off, crew role A<->B, settings flips)
+-- each called saveData, i.e. an UpdateAsync every 0.3-0.35s per
+-- player -- DataStore throttling territory, and concurrent writes
+-- could land out of order and roll coins/gear back. Now: leading
+-- edge writes at once, further requests inside SaveMinInterval
+-- coalesce into ONE trailing write that serializes the LATEST
+-- state at write time; a write in flight marks dirty instead of
+-- racing a second write. Releasing saves (PlayerRemoving /
+-- BindToClose) flush synchronously, waiting out any in-flight
+-- write first, so leaving never loses the coalesced tail.
+-- Non-releasing writes run spawned: callers (finish/buy/spray)
+-- no longer yield on the DataStore mid-handler.
+function CONFIG._writeSave(player, d, releasing) -- on CONFIG: 200-local cap
+	if d._saveWriting then
+		d._saveDirty = true
+		if releasing then d._saveReleasing = true end
+		return false
+	end
+	d._saveWriting = true
+	d._saveDirty = false
+	d._lastSaveWriteAt = os.clock()
+	if playerData[player] == d then refreshSavedJob(player) end
+	local payload = serialize(d, releasing or d._saveReleasing)
+	local key = "Player_" .. player.UserId
+	local ok, result = pcall(function()
+		return store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.lock) == "table"
+				and game.JobId ~= "" and old.lock.jobId ~= game.JobId
+				and os.time() - (old.lock.time or 0) < 180 then
+				return nil -- another session took the lock; do not overwrite
+			end
+			return payload
+		end)
+	end)
+	d._saveWriting = false
+	-- Round 9 save-safety: an aborted save (transform returned nil
+	-- = another live session now holds the lock, e.g. this server
+	-- missed an autosave cycle and the 180s lock lapsed) used to
+	-- fail silently and RETRY every autosave -- and once the other
+	-- session's lock aged past 180s, this stale session would
+	-- overwrite its newer progress. Stop saving here for good and
+	-- say so; the other session's save is the surviving one.
+	if ok and result == nil and game.JobId ~= "" then
+		d.canSave = false
+		d._saveDirty = false
+		toast(player, "Your save is now active in another server -- progress here will not save. Rejoin to keep playing on your saved progress.")
+		return true
+	end
+	if not ok then
+		-- Transient DataStore error: stay dirty; the trailing
+		-- timer (or leave/BindToClose flush) retries with the
+		-- latest state instead of dropping this save silently.
+		-- Backoff streak: a DataStore outage otherwise retried
+		-- every SaveMinInterval per player, feeding the throttle
+		-- that caused the failures.
+		d._saveDirty = true
+		d._saveFailStreak = (d._saveFailStreak or 0) + 1
+		if playerData[player] == d then CONFIG._scheduleSaveFlush(player, d) end
+		return false
+	end
+	d._saveFailStreak = 0
+	if releasing then d._saveReleasing = false end
+	return true
+end
+
+function CONFIG._scheduleSaveFlush(player, d)
+	if d._saveFlushQueued then return end
+	d._saveFlushQueued = true
+	local wait = math.max(0.1, CONFIG.SaveMinInterval
+		- (os.clock() - (d._lastSaveWriteAt or -99)) + 0.05)
+	local streak = d._saveFailStreak or 0
+	if streak > 0 then -- error backoff, capped at a minute
+		wait = math.max(wait, math.min(60, CONFIG.SaveMinInterval * 2 ^ streak))
+	end
+	task.delay(wait, function()
+		d._saveFlushQueued = false
+		-- Dropped if the player left (their releasing flush
+		-- already wrote, or failed and must not let a stale
+		-- table overwrite a rejoined session's newer save).
+		if not d._saveDirty or not d.canSave or not store then return end
+		if playerData[player] ~= d then return end
+		if d._saveWriting
+			or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+			CONFIG._scheduleSaveFlush(player, d) -- still busy/early: re-arm
+			return
+		end
+		task.spawn(CONFIG._writeSave, player, d, false)
+	end)
+end
+
+local function saveData(player, releasing)
+	local d = playerData[player]
+	if not d then return end
+	-- PW proof round 5: snapshot the in-progress job into memory
+	-- BEFORE the persistence gate. With no DataStore (Studio API
+	-- access off) or a session-locked save, refreshSavedJob never
+	-- ran, so leave -> retake in the SAME session resumed at 0%
+	-- while the leave toast claimed "progress saved". The slot
+	-- now always snapshots; only the DataStore write stays gated
+	-- (load-failure no-wipe rule unchanged).
+	refreshSavedJob(player) -- persist in-progress job with every save
+	d.lastProgressSave = os.clock()
+	d.progressSavePending = false
+	if not d.canSave or not store then return end
+	d._saveDirty = true
+	if releasing then
+		-- Flush NOW, in this thread (PlayerRemoving teardown and
+		-- BindToClose accounting both rely on completion), but
+		-- never race an in-flight coalesced write: wait it out
+		-- (capped well inside the BindToClose window) so the
+		-- releasing payload is the last one to land.
+		local waited = 0
+		while d._saveWriting and waited < 20 do
+			task.wait(0.1)
+			waited += 0.1
+		end
+		-- One retry on a transient write error: the trailing
+		-- flush drops once playerData clears on leave, so a
+		-- single failed releasing write used to lose the tail
+		-- (last buy / finish pay / saved %) with no second try.
+		if not CONFIG._writeSave(player, d, true)
+			and not d._saveWriting and d.canSave and store then
+			task.wait(1)
+			CONFIG._writeSave(player, d, true)
+		end
+		return
+	end
+	if d._saveWriting
+		or os.clock() - (d._lastSaveWriteAt or -99) < CONFIG.SaveMinInterval then
+		CONFIG._scheduleSaveFlush(player, d) -- coalesce into the trailing write
+		return
+	end
+	task.spawn(CONFIG._writeSave, player, d, false) -- leading edge, no caller yield
+end
+
+---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
+local TIER_COLORS = {
+	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
+	-- part-built. Starter gun is now teal/orange like the brand.
+	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
+	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
+}
+local NOZZLE_TIP_COLORS = {
+	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
+	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
+}
+
+local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
+	local p = Instance.new("Part")
+	if name then p.Name = name end
+	p.Size = size
+	p.CFrame = offset
+	p.Color = color
+	p.Material = material
+	p.Anchored = false
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Massless = true
+	if shape then p.Shape = shape end
+	if mesh then
+		-- never assign an invalid MeshType (there is no Cone member);
+		-- anything unrecognised falls back to Cylinder
+		local valid = mesh == Enum.MeshType.Cylinder or mesh == Enum.MeshType.Wedge
+			or mesh == Enum.MeshType.Sphere or mesh == Enum.MeshType.Brick
+			or mesh == Enum.MeshType.Head or mesh == Enum.MeshType.Torso
+			or mesh == Enum.MeshType.FileMesh
+		local m = Instance.new("SpecialMesh")
+		m.MeshType = valid and mesh or Enum.MeshType.Cylinder
+		m.Parent = p
+	end
+	p.Parent = tool
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+	return p
+end
+
+local function giveTool(player)
+	local d = playerData[player]
+	if not d then return end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then return end
+	-- Preserve equipped state: buying / switching nozzle used to dump
+	-- the wand back in the backpack, forcing a re-equip every time.
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("PressureWand") ~= nil
+	for _, loc in ipairs({ backpack, player.Character }) do
+		if loc then
+			local old = loc:FindFirstChild("PressureWand")
+			if old then old:Destroy() end
+		end
+	end
+	local tier = d.tiers.pressure
+	local color = TIER_COLORS[tier]
+	local tool = Instance.new("Tool")
+	tool.Name = "PressureWand"
+	tool.ToolTip = "Pressure Wand - hold click and aim"
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.45, 1.7, 0.45)
+	handle.Color = C.black
+	handle.Material = Enum.Material.Rubber
+	handle.Anchored = false
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
+	handle.Parent = tool
+	-- PRESSURE GUN (Bobby 2026-12-31: "add a pressure washing gun...
+	-- make the water come from the pressure washer nozzle"). Modeled
+	-- gun: ribbed grip, trigger + guard, pump body w/ vents + gauge,
+	-- fore-grip, shrouded lance, nozzle head per type, hose inlet at
+	-- the grip base. The NozzleTip attachment sits EXACTLY at the
+	-- nozzle face; the client stream/particles originate there (the
+	-- old fallback origin was handle + LookVector*1.4, i.e. inside
+	-- the barrel near the hand). Water rate/mask math untouched.
+	local barrelLen = 2.6 + tier * 0.55
+	local tipColor = NOZZLE_TIP_COLORS[d.nozzle] or NOZZLE_TIP_COLORS.fan
+	local darkMetal = Color3.fromRGB(52, 56, 64)
+	-- grip ribs + pommel + hose inlet coupler at grip base
+	for i = 0, 2 do
+		toolPart(tool, handle, Vector3.new(0.56, 0.16, 0.56),
+			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
+	end
+	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
+		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
+	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
+		* CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
+	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
+		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
+		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
+	-- pump body + top rail + side panels/vents
+	toolPart(tool, handle, Vector3.new(0.85 + tier * 0.12, 1.1, 2.1), CFrame.new(0, 1.05, -0.55),
+		color, Enum.Material.Metal, nil, nil, "GunBody")
+	toolPart(tool, handle, Vector3.new(0.4, 0.22, 1.9), CFrame.new(0, 1.7, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TopRail")
+	for _, sx in ipairs({ -1, 1 }) do
+		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
+			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
+			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
+		for v = 0, 2 do
+			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
+				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
+				C.black, Enum.Material.SmoothPlastic, nil, nil, "Vent")
+		end
+	end
+	-- trigger + guard (in front of the grip, under the body)
+	toolPart(tool, handle, Vector3.new(0.16, 0.85, 0.3),
+		CFrame.new(0, 0.42, -0.52) * CFrame.Angles(math.rad(-18), 0, 0),
+		C.red, Enum.Material.SmoothPlastic, nil, nil, "Trigger")
+	toolPart(tool, handle, Vector3.new(0.14, 0.14, 1.05), CFrame.new(0, 0.02, -0.55),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuard")
+	toolPart(tool, handle, Vector3.new(0.14, 0.62, 0.14),
+		CFrame.new(0, 0.28, -1.02) * CFrame.Angles(math.rad(16), 0, 0),
+		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuardFront")
+	-- detergent/foam canister under the body (foam = bigger, white)
+	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
+		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
+		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
+	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
+		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
+		darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BottleCap")
+	-- fore-grip under the lance root
+	toolPart(tool, handle, Vector3.new(0.42, 1.15, 0.42),
+		CFrame.new(0, 0.62, -1.95) * CFrame.Angles(math.rad(14), 0, 0),
+		C.black, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "ForeGrip")
+	toolPart(tool, handle, Vector3.new(0.5, 0.35, 0.7), CFrame.new(0, 1.18, -1.9),
+		darkMetal, Enum.Material.Metal, nil, nil, "ForeGripMount")
+	-- shrouded lance: fat shroud at root, slim lance to the nozzle
+	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
+		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
+		color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "LanceShroud")
+	local lance = toolPart(tool, handle, Vector3.new(0.3, barrelLen, 0.3),
+		CFrame.new(0, 1.25, -1.6 - barrelLen / 2) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 220, 228), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Lance")
+	lance.Reflectance = 0.45 -- bright silver lance, never white/gray
+	toolPart(tool, handle, Vector3.new(0.56, 0.42, 0.56),
+		CFrame.new(0, 1.25, -1.72 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(198, 152, 66), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BrassNozzleCollar")
+	for i = 0, 1 do -- muzzle rings
+		toolPart(tool, handle, Vector3.new(0.44, 0.22, 0.44),
+			CFrame.new(0, 1.25, -1.78 - barrelLen + i * 0.34) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "MuzzleRing")
+	end
+	-- nozzle head per type; tipZ = exact water origin (handle-local)
+	local tipZ = -2.05 - barrelLen
+	if d.nozzle == "jet" then -- long narrow cone + pinhole face
+		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
+			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
 			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
 		tipZ = -2.55 - barrelLen
 	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
@@ -1524,41 +1836,62 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			-- CODE+PLAYABILITY demo patch: hub spray cleans demo
-			-- cells (free, no pay). 10 cells = demoDone, objective
-			-- advances to hose buy. Cells respawn 25s after first
-			-- clear so the next new player finds a dirty wall.
-			local clearedNow = false
+			-- CODE+PLAYABILITY round2 demo: hub spray cleans the
+			-- fine demo discs (free, no pay) with the SAME falloff
+			-- as job dirt -- centre fast, edge feather -- and each
+			-- disc fades+shrinks through hp steps, so the sweep
+			-- leaves a crisp line, never square pops. Goal discs
+			-- = demoDone, objective advances to the hose buy.
+			-- Progress sendState every 10 discs (client popups at
+			-- first/25/50/75/done); wall respawns once spraying
+			-- stops (see _demoScheduleReset).
+			local nozzle = NOZZLES[d.nozzle]
+			local clearedNow, damagedAny = false, false
+			local prevCleared = d.demoCleared or 0
 			for _, cell in ipairs(CONFIG.demoCells or {}) do
-				if cell.hp > 0 and (cell.pos - hitPos).Magnitude <= (NOZZLES[d.nozzle].radius + 0.6) then
-					cell.hp -= 1
-					if cell.hp <= 0 then
-						cell.part.Transparency = 1
-						clearedNow = true
-						d.demoCleared = (d.demoCleared or 0) + 1
+				if cell.hp > 0 then
+					local dist = (cell.pos - hitPos).Magnitude
+					if dist <= nozzle.radius then
+						damagedAny = true
+						local falloff = math.clamp(1.22 - (dist / nozzle.radius) ^ 1.35, 0.16, 1)
+						cell.hp -= falloff * nozzle.dmg * PRESSURE_MULT[d.tiers.pressure]
+						if cell.hp <= 0 then
+							cell.hp = 0
+							cell.part.Transparency = 1
+							clearedNow = true
+							d.demoCleared = (d.demoCleared or 0) + 1
+						else
+							local frac = cell.hp / cell.maxHp
+							local bucket = math.floor(frac * 4)
+							if bucket ~= cell.shown then
+								cell.shown = bucket
+								cell.part.Transparency = cell.baseTransp
+									+ (1 - cell.baseTransp) * (1 - frac) * 0.85
+								local dia = cell.dia * (0.45 + 0.55 * frac)
+								cell.part.Size = Vector3.new(0.14, dia, dia)
+							end
+						end
 					end
 				end
 			end
+			if damagedAny then CONFIG._demoLastSpray = os.clock() end
 			if clearedNow then
-				if not CONFIG._demoResetAt then
-					CONFIG._demoResetAt = os.clock() + 25
-					task.delay(25, function()
-						CONFIG._demoResetAt = nil
-						for _, c in ipairs(CONFIG.demoCells or {}) do
-							c.hp = 2; c.part.Transparency = 0
-						end
-					end)
-				end
-				if not d.demoDone and (d.demoCleared or 0) >= 10 then
+				if CONFIG._demoScheduleReset then CONFIG._demoScheduleReset() end
+				if not d.demoDone and (d.demoCleared or 0) >= (CONFIG.demoGoal or 110) then
 					d.demoDone = true
 					toast(player, "Crisp line! Now buy the Longer Hose in SHOP -- starter coins cover it.")
 					sendState(player)
+				elseif not d.demoDone
+					and math.floor((d.demoCleared or 0) / 10) > math.floor(prevCleared / 10) then
+					sendState(player) -- progress bucket: objective % + popups
 				end
-			else
-				toastThrottled(player, "nojob", "Practice spray is free -- spray the WASH BAY demo wall, then TAKE A JOB for pay!", 12)
+			elseif not damagedAny then
+				toastThrottled(player, "nojob", d.demoDone
+					and "Practice spray is free -- TAKE A JOB for pay!"
+					or "Follow the arrows to the WASH BAY wall -- hold LMB and sweep the dirt!", 12)
 			end
 		end
-		-- No sendState here: hub practice spray changes nothing
+		-- No per-tick sendState here: demo progress sends on buckets only.
 		-- (tank free, no job), so the old every-2nd-tick full
 		-- payload re-sent identical state 5x/sec for as long as
 		-- the trigger was held. The 5s broadcast still heals.
@@ -1708,346 +2041,4 @@ CONFIG._initPlayer = function(player)
 	CONFIG._initing[player] = nil
 	if not ok then
 		-- A load that threw mid-way must not gate every mutating
-		-- remote forever: play on whatever fields landed.
-		if playerData[player] then playerData[player]._loadSettled = true end
-		-- Never leave a half-init wedged: clear the guard (above) so
-		-- RequestState/broadcast can retry, and say so in Output.
-		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
-	end
-end
-
--- Drain the early-join queue + catch up anyone already in Players
--- (Studio Play puts the player in before this chunk finishes; their
--- PlayerAdded fired before any connection existed). Spawned per
--- player: init may yield on the DataStore and must not stall the
--- rest of startup (NPCs/SITESTATS below).
-for _, player in ipairs(CONFIG._earlyJoins) do
-	task.spawn(CONFIG._initPlayer, player)
-end
-CONFIG._earlyJoins = {}
-for _, player in ipairs(Players:GetPlayers()) do
-	if not playerData[player] and not CONFIG._initing[player] then
-		task.spawn(CONFIG._initPlayer, player)
-	end
-end
-
--- Client self-heal: fired on bind, on a no-state watchdog, and when
--- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
--- per player so a spamming client cannot farm StateUpdates.
-R.RequestState.OnServerEvent:Connect(function(player)
-	local now = os.clock()
-	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
-	CONFIG._requestStateAt[player] = now
-	if playerData[player] then
-		sendState(player)
-	else
-		CONFIG._initPlayer(player) -- sends state itself when done
-	end
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	if truck.byPlayer[player] then truck.exit(player, false, true) end
-	for i = #CONFIG.bigQueue, 1, -1 do if CONFIG.bigQueue[i].player == player then table.remove(CONFIG.bigQueue, i) end end
-	local d = playerData[player]
-	-- co-op disconnect: partner keeps the site (promoted if owner
-	-- left); rejoining later needs a fresh invite from the new owner.
-	local detached = d and CONFIG.coopDetach(player) or nil
-	saveData(player, true) -- snapshots in-progress job before teardown
-	if d and d.job and not detached then
-		teardownInstance(d.job)
-		d.job = nil
-		d.jobId = nil
-	end
-	playerData[player] = nil
-	CONFIG._initing[player] = nil
-	CONFIG._requestStateAt[player] = nil
-end)
-
-game:BindToClose(function()
-	-- Round 9: save everyone in PARALLEL. Sequential saves each
-	-- yield on UpdateAsync, so a full server could burn the whole
-	-- BindToClose window (~30s) on the first players and the tail
-	-- of the roster never saved at shutdown. Spawn all, then wait
-	-- for completion (capped well inside the window).
-	local roster = Players:GetPlayers()
-	if #roster == 0 then return end
-	local done = 0
-	for _, player in ipairs(roster) do
-		task.spawn(function()
-			saveData(player, true)
-			done += 1
-		end)
-	end
-	local waited = 0
-	while done < #roster and waited < 25 do
-		task.wait(0.1)
-		waited += 0.1
-	end
-end)
-
-
----------------------------------------------------------------- NPC PEOPLE (vertical-slice detail pass)
--- Part-built people with varied skin/hair/clothing, animated server-side on
--- Heartbeat: idle sway, walk cycles, waves, a dog walk, a kid on a bike,
--- a jogger, a mail carrier, a porch sitter, kids tossing a ball.
--- Local space: forward = -Z (matches CFrame.lookAt). Parts are anchored,
--- non-colliding, non-queryable so spray passes through them.
--- npcs registry forward-declared near the top (site teardown prunes it)
-
-local function npcPart(parent, size, color, material, shape)
-	local p = Instance.new("Part")
-	p.Size = size
-	p.Color = color
-	p.Material = material or Enum.Material.SmoothPlastic
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = math.max(size.X, size.Y, size.Z) >= 1.0 -- WAVE4 tiny-decor shadow cut
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	if shape then p.Shape = shape end
-	p.Parent = parent
-	partCount += 1
-	return p
-end
-
--- Near-only name/role plate (Bobby Jan 1: no label clutter across
--- the hub). MaxDistance 22: invisible until you are close enough to
--- talk; speech bubbles sit above it. Server-side BillboardGui only.
-function CONFIG.npcNameplate(headPart, text, s)
-	if not headPart or not text or text == "" then return nil end
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "Nameplate"
-	gui.Size = UDim2.fromOffset(154, 34)
-	gui.StudsOffset = Vector3.new(0, 1.38 * (s or 1), 0)
-	gui.AlwaysOnTop = false
-	gui.MaxDistance = 22
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundColor3 = Color3.fromRGB(16, 52, 74)
-	lbl.BackgroundTransparency = 0.22
-	lbl.BorderSizePixel = 0
-	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextSize = 14
-	lbl.Text = text
-	-- UI specialist: reference-style plate (rounded, teal rim),
-	-- not a raw rectangle; npcSay hides it while the bubble shows
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = lbl
-	local rim = Instance.new("UIStroke")
-	rim.Color = Color3.fromRGB(0, 150, 160)
-	rim.Thickness = 2
-	rim.Parent = lbl
-	lbl.Parent = gui
-	gui.Parent = headPart
-	return gui
-end
-
--- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
--- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
--- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
--- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
--- exists in ServerStorage/MuseModels, makePerson clones it and
--- posePerson swings the named limbs around shoulder/hip/neck/wrist/
--- ankle pivots (walk cycle, wave, seated pedal, celebrate...).
--- Absent/error/single-mesh-with-no-parts -> nil and the part-built
--- block figure below is built exactly as before (fallback).
-CONFIG.heroSeg = { -- on CONFIG: 200-local cap head = "head", torso = "torso", body = "torso",
-	arml = "arm_l", leftarm = "arm_l", armr = "arm_r", rightarm = "arm_r",
-	handl = "hand_l", lefthand = "hand_l", handr = "hand_r", righthand = "hand_r",
-	legl = "leg_l", leftleg = "leg_l", legr = "leg_r", rightleg = "leg_r",
-	footl = "foot_l", leftfoot = "foot_l", shoel = "foot_l",
-	footr = "foot_r", rightfoot = "foot_r", shoer = "foot_r" }
-function CONFIG.heroSegOf(part)
-	-- plugin tags exact segment names as MuseAnimPart; generated part
-	-- names may carry prefixes/suffixes, so match normalized contains
-	local tag = nil
-	pcall(function() tag = part:GetAttribute("MuseAnimPart") end)
-	if type(tag) == "string" and CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))] then
-		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
-	end
-	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
-	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
-	for key, seg in pairs(CONFIG.heroSeg) do
-		if string.find(n, key, 1, true) then return seg end
-	end
-	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
-end
-
-function CONFIG.makeHeroPerson(name, opts)
-	if not opts.character then return nil end
-	local clone = CONFIG.cloneHeroModel(opts.character)
-	if not clone then return nil end
-	local ok, npc = pcall(function()
-		local parts = {}
-		if clone:IsA("BasePart") then table.insert(parts, clone) end
-		for _, d in ipairs(clone:GetDescendants()) do
-			if d:IsA("BasePart") then table.insert(parts, d)
-			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
-		end
-		if #parts == 0 then error("character model has no parts") end
-		-- BLOCK VERDICT (Bobby Jan 1 10:26 PM: "The other NPCs are
-		-- still blocks"): a vivid but Block-segment generation still
-		-- reads as stacked cubes at player height. Only shaped
-		-- (MeshPart / Ball / Cylinder) characters may replace the
-		-- rounded part-built rig below.
-		local shapedN = 0
-		for _, part in ipairs(parts) do
-			if part:IsA("MeshPart") or part.Shape ~= Enum.PartType.Block then
-				shapedN += 1
-			end
-		end
-		if shapedN / #parts < 0.4 then
-			error("character model is block segments (" .. shapedN .. "/" .. #parts .. " shaped)")
-		end
-		-- bbox of the clone as generated
-		local lo = Vector3.new(math.huge, math.huge, math.huge)
-		local hi = -lo
-		for _, p in ipairs(parts) do
-			local h = p.Size / 2
-			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
-				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
-				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
-				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
-			end end end
-		end
-		local size, center = hi - lo, (hi + lo) / 2
-		if size.Y < 0.5 then error("character model degenerate") end
-		-- normalize: height = part-built height (6.0 * scale), feet at
-		-- root y=0, centred on x/z; front faces -Z like posePerson
-		local sc = opts.scale or 1
-		local factor = math.clamp(6.0 * sc / size.Y, 0.001, 1000)
-		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
-		local hero = { parts = {}, pivots = {}, height = 6.0 * sc }
-		local m = model(world, "NPC_" .. name)
-		clone.Name = "Character_" .. opts.character
-		for _, p in ipairs(parts) do
-			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-			p.CanTouch = false; p.CastShadow = true
-			local relPos = yaw:VectorToWorldSpace(Vector3.new(
-				(p.Position.X - center.X) * factor,
-				(p.Position.Y - lo.Y) * factor,
-				(p.Position.Z - center.Z) * factor))
-			p.Size = p.Size * factor
-			local relCF = CFrame.new(relPos) * yaw * (p.CFrame - p.Position)
-			p.CFrame = relCF
-			local seg = CONFIG.heroSegOf(p)
-			table.insert(hero.parts, { part = p, rel = relCF, seg = seg })
-			-- joint pivot: top-centre of the segment (shoulder/hip/
-			-- wrist/ankle); neck = bottom-centre of head
-			local topY = relPos.Y + p.Size.Y / 2
-			local botY = relPos.Y - p.Size.Y / 2
-			if seg == "head" then
-				hero.pivots.head = Vector3.new(relPos.X, botY, relPos.Z)
-			elseif seg ~= "torso" and seg ~= "extra" then
-				local cur = hero.pivots[seg]
-				if not cur or topY > cur.Y then
-					hero.pivots[seg] = Vector3.new(relPos.X, topY, relPos.Z)
-				end
-			end
-		end
-		clone.Parent = m
-		partCount += #parts -- PW-SERVER: hero clones were uncounted; crew destroyEntry subtracts them, drifting partCount down
-		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
-			parts = {}, opts = opts, hero = hero }
-		-- speech bubble on the head segment (or tallest part if the
-		-- generation came back as one rigid mesh)
-		local headPart, headY = nil, -1
-		for _, e in ipairs(hero.parts) do
-			if e.seg == "head" then headPart = e.part break end
-			if e.rel.Position.Y > headY then headY, headPart = e.rel.Position.Y, e.part end
-		end
-		person.parts.head = headPart
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "SpeechBubble"
-		gui.Size = UDim2.fromOffset(150, 36)
-		gui.StudsOffset = Vector3.new(0, 2.3 * sc, 0)
-		gui.AlwaysOnTop = false
-		gui.MaxDistance = 30
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
-		lbl.BackgroundTransparency = 0.08
-		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
-		lbl.Font = Enum.Font.GothamBold
-		lbl.TextSize = 13
-		lbl.TextWrapped = true
-		lbl.Text = ""
-		lbl.Parent = gui
-		gui.Parent = headPart
-		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
-		gui.Enabled = false
-		person.nameplate = CONFIG.npcNameplate(headPart, opts.label, sc)
-		table.insert(npcs, person)
-		return person
-	end)
-	if ok and npc then return npc end
-	pcall(function() clone:Destroy() end)
-	return nil
-end
-
--- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron,
--- glasses, hatColor, vest, scarf, shorts, longSleeves, label (near-only
--- name/role plate), character (MuseModels Char_* name; cloned +
--- limb-posed when present AND shaped, rounded rig below otherwise)
--- ROUNDED RIG (Bobby Jan 1 10:26 PM: "The other NPCs are still
--- blocks"): the old fallback was ~35 flat slabs (cube head, slab
--- torso/limbs) so it read as Minecraft figures at player height no
--- matter the colours. Now every mass is a Ball/Cylinder: round head
--- with hair cap + fringe, elliptical cylinder torso with chest/
--- pelvis, cylinder thigh/shin + knee ball, sleeve-cap shoulder +
--- cylinder upper/forearm + elbow ball + ball hand, rounded shoes.
--- Human proportions ~5.7 studs, narrower than the old slab figure.
-local function makePerson(name, opts)
-	-- hero clone only when textured/vivid AND shaped (verdicts in
-	-- cloneHeroModel/makeHeroPerson); blank/gray/block generations
-	-- fall through to the rounded part-built person below
-	local heroNpc = CONFIG.makeHeroPerson(name, opts)
-	if heroNpc then return heroNpc end
-	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
-	opts.shirt = opts.shirt or Color3.fromRGB(0, 168, 168)
-	opts.pants = opts.pants or Color3.fromRGB(52, 84, 140)
-	opts.hairColor = opts.hairColor or Color3.fromRGB(60, 40, 24)
-	opts.hairStyle = opts.hairStyle or "short"
-	local s = opts.scale or 1
-	-- ALIVE-FIRST CLOSE-UP PASS: build/eye/shoe variety per character
-	-- so a row of NPCs is not one figure recolored. Proportions are
-	-- adult (head ~1/5.3 of height), every visible part Ball/Cylinder.
-	local build = math.clamp(opts.build or 1, 0.82, 1.18)
-	local seed = 0
-	for i = 1, #name do seed += string.byte(name, i) * i end
-	local eyePalette = { Color3.fromRGB(92, 58, 34), Color3.fromRGB(150, 96, 44),
-		Color3.fromRGB(96, 128, 72), Color3.fromRGB(64, 112, 160),
-		Color3.fromRGB(110, 118, 128), Color3.fromRGB(58, 44, 36) }
-	local eyeC = opts.eyeColor or eyePalette[seed % #eyePalette + 1]
-	local shoePalette = { Color3.fromRGB(245, 246, 248), Color3.fromRGB(44, 46, 54),
-		Color3.fromRGB(255, 122, 26), Color3.fromRGB(20, 168, 168),
-		Color3.fromRGB(190, 70, 60), Color3.fromRGB(120, 84, 54) }
-	opts.shoes = opts.shoes or shoePalette[seed % #shoePalette + 1]
-	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
-	local m = model(world, "NPC_" .. name)
-	local npc = { model = m, scale = s, build = build, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
-	local P_ = npc.parts
-	local function shade(c, f)
-		return Color3.new(math.clamp(c.R * f, 0, 1), math.clamp(c.G * f, 0, 1), math.clamp(c.B * f, 0, 1))
-	end
-	local jacketC = opts.jacket or shade(opts.shirt, 0.58)
-	local soleC = (opts.shoes.R + opts.shoes.G + opts.shoes.B < 1.25)
-		and Color3.fromRGB(245, 246, 248) or Color3.fromRGB(40, 38, 42)
-	-- legs: tapered thigh/knee/shin, front crease, ankle cuff (or
-	-- shorts hem), slanted front pocket, rounded shoe/toe-cap/sole
-	for _, side in ipairs({ "L", "R" }) do
-		local sx = side == "L" and -0.35 or 0.35
-		P_["leg" .. side] = npcPart(m, Vector3.new(1.30 * s, 0.58 * build * s, 0.62 * s), opts.pants, Enum.Material.Fabric, CYL)
-		P_["knee" .. side] = npcPart(m, Vector3.new(0.48 * s, 0.50 * s, 0.52 * s),
-			opts.shorts and opts.skin or opts.pants, Enum.Material.Fabric, BALL)
-		P_["shin" .. side] = npcPart(m, Vector3.new(1.18 * s, 0.42 * build * s, 0.46 * s),
-			opts.shorts and opts.skin or opts.pants,
-			opts.shorts and Enum.Material.SmoothPlastic or Enum.Material.Fabric, CYL)
-		P_["crease" .. side] = npcPart(m, Vector3.new(0.09 * s, 1.08 * s, 0.07 * s),
-			shade(opts.pants, 0.66), Enum.Material.Fabric, BALL)
-		P_["cuffLeg" .. side] = npcPart(m, Vector3.new(0.20 * s,
-			(opts.shorts and 0.64 or 0.
+		-- rem

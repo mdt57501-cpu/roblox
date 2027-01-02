@@ -1,11 +1,133 @@
-LP(house, base, lx2, 7.55, gz + 0.68, 0.55, 1.0, 0.28, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { transp = 0.25 })
++ steps
+	local doorX = -w / 4
+	LP(house, base, doorX, 4.6, d / 2 + 0.15, 4.4, 7.4, 0.4, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "DoorFrame" })
+	LP(house, base, doorX, 4.5, d / 2 + 0.3, 3.6, 7.0, 0.35, opts.door or Color3.fromRGB(120, 40, 40), Enum.Material.Wood, 0, 0, 0,
+		{ name = "Door", collide = true, shadow = true })
+	LP(house, base, doorX, 6.6, d / 2 + 0.5, 2.2, 2.2, 0.15, C.glass, Enum.Material.Glass, 0, 0, 0, { transp = 0.3 })
+	LP(house, base, doorX + 1.35, 4.4, d / 2 + 0.6, 0.4, 0.4, 0.4, C.yellow, Enum.Material.Metal, 0, 0, 0,
+		{ name = "Knob", shape = Enum.PartType.Ball })
+	for _, py in ipairs({ 2.6, 5.4 }) do -- recessed door panels
+		LP(house, base, doorX, py, d / 2 + 0.52, 2.5, 2.1, 0.12,
+			Color3.new((opts.door or C.red).R * 0.8, (opts.door or C.red).G * 0.8, (opts.door or C.red).B * 0.8),
+			Enum.Material.Wood, 0, 0, 0, { name = "DoorPanel", query = false })
+	end
+	LP(house, base, doorX, 1.35, d / 2 + 0.52, 3.4, 0.8, 0.1, C.metal, Enum.Material.Metal, 0, 0, 0, { name = "KickPlate", query = false })
+	LP(house, base, doorX - 3.1, 6.4, d / 2 + 0.3, 1.1, 1.5, 0.18, C.black, Enum.Material.Metal, 0, 0, 0, { name = "HouseNumber", query = false })
+	LP(house, base, doorX + 3.0, 7.35, d / 2 + 0.35, 0.85, 1.35, 0.55, Color3.fromRGB(40, 42, 46), Enum.Material.Metal, 0, 0, 0, { name = "PorchLightHousing", shadow = true })
+	LP(house, base, doorX + 3.0, 7.3, d / 2 + 0.55, 0.6, 1.05, 0.3, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { name = "PorchLight", transp = 0.25 })
+	for i = 0, 2 do
+		LP(house, base, doorX, 0.85 - i * 0.32, d / 2 + 1.1 + i * 1.1, 6 - i * 0.0, 0.35, 1.2, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "Step", collide = true })
+	end
+
+	-- windows: front (skip door slot), sides, upper row if tall
+	local shutter = opts.shutter
+	local frontXs = { -w / 2 + 4.5, w / 2 - 4.5, doorX + 8 }
+	for _, lx in ipairs(frontXs) do
+		if math.abs(lx - doorX) > 4 and lx < w / 2 - 2 then
+			makeWindow(house, base, lx, 5.6, d / 2 + 0.1, 0, shutter)
+		end
+	end
+	if h >= 16 then
+		for _, lx in ipairs({ -w / 2 + 5, 0, w / 2 - 5 }) do
+			makeWindow(house, base, lx, h - 3.4, d / 2 + 0.1, 0, shutter)
+		end
+	end
+	for _, sz in ipairs({ -d / 4, d / 4 }) do
+		makeWindow(house, base, -w / 2 - 0.1, 5.6, sz, -90, nil)
+		if not opts.garage then makeWindow(house, base, w / 2 + 0.1, 5.6, sz, 90, nil) end
+	end
+
+	-- porch: deck, posts, flat roof, railing
+	if opts.porch then
+		local pw = w * 0.62
+		LP(house, base, -w / 8, 1.05, d / 2 + 3.2, pw, 0.5, 6.4, C.wood, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "PorchDeck", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+		for _, px in ipairs({ -w / 8 - pw / 2 + 0.6, -w / 8 + pw / 2 - 0.6 }) do
+			P(house, Vector3.new(8.4, 0.62, 0.62),
+				base * CFrame.new(px, 5.2, d / 2 + 5.9) * CFrame.Angles(0, 0, math.rad(90)),
+				C.trim, Enum.Material.Wood,
+				{ name = "PorchPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			LP(house, base, px, 1.55, d / 2 + 5.9, 1.15, 0.55, 1.15, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PostBase" })
+			LP(house, base, px, 9.05, d / 2 + 5.9, 1.15, 0.5, 1.15, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PostCapital" })
+		end
+		LP(house, base, -w / 8, 0.55, d / 2 + 6.25, pw, 1.1, 0.25, C.woodDark, Enum.Material.WoodPlanks, 0, 0, 0, { name = "DeckSkirt" })
+		local balusters = math.floor(pw / 1.25)
+		for i = 0, balusters do
+			local bx = -w / 8 - pw / 2 + 0.8 + i * 1.25
+			if math.abs(bx - doorX) > 2.6 then -- gap at the steps
+				P(house, Vector3.new(1.85, 0.16, 0.16),
+					base * CFrame.new(bx, 2.15, d / 2 + 6.15) * CFrame.Angles(0, 0, math.rad(90)),
+					C.trim, Enum.Material.Wood,
+					{ name = "Baluster", shape = Enum.PartType.Cylinder, query = false })
+			end
+		end
+		for gi = 1, 7 do -- v7 plank grain lines on porch deck
+			LP(house, base, -w / 8, 1.33, d / 2 + 0.6 + gi * 0.8, pw - 1, 0.05, 0.1,
+				C.woodDark, Enum.Material.Wood, 0, 0, 0, { name = "WoodGrain", query = false, transp = 0.3 })
+		end
+		LP(house, base, -w / 8, 9.6, d / 2 + 3.4, pw + 1.6, 0.5, 7.4, roofC, Enum.Material.Slate, 6, 0, 0,
+			{ name = "PorchRoof", collide = true, shadow = true })
+		LP(house, base, -w / 8 - pw / 2 + 0.3, 2.6, d / 2 + 5.9, 0.3, 0.35, 0.3, C.trim, Enum.Material.Wood)
+		LP(house, base, -w / 8, 3.1, d / 2 + 6.15, pw, 0.3, 0.3, C.trim, Enum.Material.Wood, 0, 0, 0, { name = "PorchRail" })
+	end
+
+	-- attached garage on local +X: volume, panelled door, small roof
+	if opts.garage then
+		local gx, gw, gd, gh = w / 2 + 8.5, 17, d - 4, 10
+		LP(house, base, gx, gh / 2 + 0.5, 1, gw, gh, gd, wall, Enum.Material.WoodPlanks, 0, 0, 0,
+			{ name = "Garage", collide = true, shadow = true })
+		for y = 2.2, gh, 2.3 do
+			LP(house, base, gx, y, 1 + gd / 2 + 0.06, gw, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
+			LP(house, base, gx + gw / 2 + 0.06, y, 1, 0.1, 0.14, gd, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false }) -- crew4: garage outer wall
+			LP(house, base, gx, y, 1 - gd / 2 - 0.06, gw, 0.14, 0.1, lineColor, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false }) -- crew4: garage back wall
+		end
+		-- pitched garage roof (slab pair + ridge roll + fascia), not a slab
+		local gRoofH, gSlope = 3.4, math.deg(math.atan2(3.4, gd / 2 + 1.2))
+		local gSlopeLen = math.sqrt((gd / 2 + 1.2) ^ 2 + gRoofH ^ 2)
+		for _, gs2 in ipairs({ 1, -1 }) do
+			LP(house, base, gx, gh + 0.9 + gRoofH / 2, 1 + gs2 * (gd / 4 + 0.3), gw + 2, 0.5, gSlopeLen,
+				roofC, Enum.Material.Slate, gs2 * gSlope, 0, 0,
+				{ name = "GarageRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
+			LP(house, base, gx, gh + 0.75, 1 + gs2 * (gd / 2 + 1.35), gw + 2, 0.8, 0.26,
+				C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageFascia", shadow = true })
+		end
+		P(house, Vector3.new(gw + 2.2, 0.7, 0.7),
+			base * CFrame.new(gx, gh + 0.9 + gRoofH + 0.25, 1),
+			Color3.new(roofC.R * 0.7, roofC.G * 0.7, roofC.B * 0.7), Enum.Material.Slate,
+			{ name = "GarageRidge", shape = Enum.PartType.Cylinder, shadow = true })
+		for _, gsx in ipairs({ -1, 1 }) do -- garage gable wedges
+			LP(house, base, gx + gsx * (gw / 2 - 0.3), gh + 0.9 + gRoofH / 2, 1 + gd / 4, 0.6, gRoofH, gd / 2,
+				wall, Enum.Material.WoodPlanks, 0, 180, 0, { name = "GarageGable", wedge = true, collide = true })
+			LP(house, base, gx + gsx * (gw / 2 - 0.3), gh + 0.9 + gRoofH / 2, 1 - gd / 4, 0.6, gRoofH, gd / 2,
+				wall, Enum.Material.WoodPlanks, 0, 0, 0, { name = "GarageGable", wedge = true, collide = true })
+		end
+		-- garage door with panel grid + window row (dirt job surface for job 4)
+		local gz = 1 + gd / 2
+		LP(house, base, gx, 4.6, gz + 0.18, 13.4, 8.6, 0.35, Color3.fromRGB(226, 228, 230), Enum.Material.Metal, 0, 0, 0,
+			{ name = "GarageDoor", collide = true, shadow = true, tex = "metal", texFaces = "Back" })
+		for i = -1, 1 do
+			LP(house, base, gx + i * 4.45, 4.6, gz + 0.4, 0.22, 8.6, 0.12, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { query = false })
+		end
+		for i = 0, 3 do
+			LP(house, base, gx, 1.6 + i * 2.15, gz + 0.4, 13.4, 0.22, 0.12, C.concreteDark, Enum.Material.Metal, 0, 0, 0, { query = false })
+		end
+		for i = -1, 1 do
+			LP(house, base, gx + i * 4.45, 7.9, gz + 0.42, 3.2, 1.3, 0.12, C.glass, Enum.Material.Glass, 0, 0, 0, { transp = 0.35 })
+		end
+		for _, lx2 in ipairs({ gx - 8.2, gx + 8.2 }) do -- carriage lights
+			LP(house, base, lx2, 7.6, gz + 0.45, 0.8, 1.3, 0.55, Color3.fromRGB(40, 42, 46), Enum.Material.Metal, 0, 0, 0, { name = "CarriageLight", shadow = true })
+			LP(house, base, lx2, 7.55, gz + 0.68, 0.55, 1.0, 0.28, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { transp = 0.25 })
 		end
 		LP(house, base, gx, 9.25, gz + 0.3, 14.6, 0.65, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageDoorHeader", shadow = true })
 		LP(house, base, gx, 0.28, gz + 0.55, 13.8, 0.3, 1.1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Threshold", query = false })
 		-- driveway + expansion joints, running to the street (local +Z)
 		local driveLen = opts.driveLen or 26
-		LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+		local drivePart = LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
 			{ name = "Driveway", collide = true, tex = "concrete", texFaces = "Top" })
+		if opts.heroTex then -- MODELS round2 P1
+			CONFIG.applyMuseTexture(drivePart, "PW_DirtyDrivewayPanel", "Top", 12, 12)
+		end
 		for i = 1, 4 do
 			LP(house, base, gx, 0.35, gz + i * driveLen / 5, 13, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
 		end
@@ -93,17 +215,18 @@ local function grassTufts(parent, x1, z1, x2, z2, count, seed)
 	local r = Random.new(seed or 4242)
 	-- Crew A: wider tone range incl. dry blades, stronger lean and
 	-- size spread so tufts read as grass clumps, not green pegs
-	local greens = { Color3.fromRGB(66, 116, 56), Color3.fromRGB(88, 138, 66),
-		Color3.fromRGB(52, 98, 50), Color3.fromRGB(122, 144, 74), Color3.fromRGB(76, 128, 62) }
+	local greens = { Color3.fromRGB(70, 128, 60), Color3.fromRGB(96, 152, 72),
+		Color3.fromRGB(54, 106, 54), Color3.fromRGB(138, 164, 88), Color3.fromRGB(82, 142, 68) } -- MAP r2
 	for _ = 1, count do
 		local t = r:NextNumber()
 		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.9, 0.9)
 		local z = z1 + (z2 - z1) * t + r:NextNumber(-0.9, 0.9)
-		local h = r:NextNumber(0.75, 1.7)
-		P(parent, Vector3.new(r:NextNumber(0.85, 1.55), h, r:NextNumber(0.85, 1.55)),
+		local h = r:NextNumber(0.8, 1.5)
+		-- MAP r2: flattened leafy clump (cone mesh is a cylinder peg)
+		P(parent, Vector3.new(r:NextNumber(1.3, 2.1), h, r:NextNumber(1.3, 2.1)),
 			CFrame.new(x, h / 2, z) * CFrame.Angles(r:NextNumber(-0.24, 0.24), r:NextNumber(0, 3.14), r:NextNumber(-0.24, 0.24)),
 			greens[r:NextInteger(1, 5)], Enum.Material.Grass,
-			{ name = "GrassTuft", mesh = "cone", query = false })
+			{ name = "GrassTuft", shape = Enum.PartType.Ball, query = false })
 	end
 end
 
@@ -1616,136 +1739,4 @@ local function buildShopInteriorV9(shop, cx, cz)
 			CFrame.new(rx + 1.15, 4.35, rz + 1.95) * CFrame.Angles(0, 0, math.rad(90)),
 			C.woodDark, Enum.Material.Wood,
 			{ name = "ReelCrankGrip", shape = Enum.PartType.Cylinder, query = false })
-		-- loose hose end dropping to a holstered wand + drip tray
-		P(m, Vector3.new(2.6, 0.3, 0.3),
-			CFrame.new(rx + 0.9, 1.9, rz - 1.4) * CFrame.Angles(0, 0, math.rad(38)),
-			Color3.fromRGB(36, 104, 170), Enum.Material.Rubber,
-			{ name = "HoseTail", shape = Enum.PartType.Cylinder, query = false })
-		box(m, rx + 1.7, 1.15, rz - 1.4, 0.32, 1.9, 0.32, C.black, Enum.Material.Metal, 0,
-			{ name = "HolsterWand", query = false })
-		box(m, rx + 1.7, 2.25, rz - 1.4, 0.55, 0.35, 0.4, C.yellow, Enum.Material.Metal, 0,
-			{ name = "HolsterNozzle", query = false })
-		box(m, rx + 0.7, 0.12, rz, 3.2, 0.24, 4.4, Color3.fromRGB(90, 100, 110),
-			Enum.Material.Metal, 0, { name = "ReelDripTray", query = false, tex = "metal" })
-		P(m, Vector3.new(0.22, 0.95, 0.95),
-			CFrame.new(rx + 0.45, 5.35, rz) * CFrame.Angles(0, 0, math.rad(90)),
-			C.white, Enum.Material.SmoothPlastic,
-			{ name = "ReelGauge", shape = Enum.PartType.Cylinder, query = false })
-		box(m, rx + 0.58, 5.5, rz + 0.12, 0.08, 0.55, 0.1, C.red, Enum.Material.SmoothPlastic, 0,
-			{ name = "ReelGaugeNeedle", query = false })
-	end
-	-- stock corner by the counter: crates + detergent barrels
-	v9Crate(m, cx + 17.5, 1.5, cz - 11.5, 3.4, 8)
-	v9Crate(m, cx + 17.2, 4.3, cz - 11.8, 3.0, -6)
-	v9Barrel(m, cx + 13.8, cz - 12.2, Color3.fromRGB(52, 110, 180))
-	v9Barrel(m, cx + 10.9, cz - 12.4, Color3.fromRGB(240, 240, 245))
-	-- round 3 interior: back-office nook behind a half partition
-	-- (desk, monitor, chair, filing cabinets, rug, task lamp, corkboard)
-	box(m, cx - 13.5, 2.6, cz - 7.6, 11, 4.0, 0.45, V9.sage, Enum.Material.WoodPlanks, 0,
-		{ name = "OfficePartition", collide = true, shadow = true })
-	box(m, cx - 13.5, 4.75, cz - 7.6, 11.3, 0.3, 0.7, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "PartitionCap", query = false })
-	v9Rug(m, cx - 13.5, cz - 11, 10, 6, V9.navy)
-	v9Table(m, CFrame.new(cx - 14.5, 0.6, cz - 12.2), 7.5, 3, C.woodDark)
-	box(m, cx - 15.6, 3.9, cz - 12.6, 3.4, 2.2, 0.22, C.black, Enum.Material.SmoothPlastic, 0,
-		{ name = "Monitor", query = false })
-	box(m, cx - 15.6, 3.9, cz - 12.45, 3.05, 1.85, 0.08, Color3.fromRGB(120, 200, 235),
-		Enum.Material.Glass, 0, { name = "MonitorScreen", query = false, transp = 0.15, refl = 0.4 })
-	box(m, cx - 15.6, 2.95, cz - 11.7, 3.2, 0.16, 1.15, C.black, Enum.Material.SmoothPlastic, 0,
-		{ name = "Keyboard", query = false })
-	v9Chair(m, CFrame.new(cx - 15.4, 0.6, cz - 10.2) * CFrame.Angles(0, math.pi, 0), V9.charcoal)
-	for i = 0, 2 do
-		box(m, cx - 8.6, 1.9, cz - 12.9 + i * 0.02, 2.6, 3.8 - i * 0.0, 1.6,
-			Color3.fromRGB(150, 156, 162), Enum.Material.Metal, 0,
-			{ name = "FilingCabinet", collide = true, shadow = true })
-		box(m, cx - 8.6, 3.1 - i * 1.05, cz - 12.02, 1.5, 0.16, 0.1, C.black,
-			Enum.Material.Metal, 0, { name = "DrawerPull", query = false })
-	end
-	box(m, cx - 17.5, 7.6, cz - 14.1, 6.4, 4.2, 0.25, Color3.fromRGB(196, 158, 110),
-		Enum.Material.Wood, 0, { name = "Corkboard", query = false })
-	for i = 0, 5 do
-		box(m, cx - 19.8 + (i % 3) * 2.1, 8.3 - math.floor(i / 3) * 1.7, cz - 13.9,
-			1.5, 1.25, 0.08, ({ V9.terra, V9.mustard, C.white })[i % 3 + 1],
-			Enum.Material.SmoothPlastic, (i * 7) % 13 - 6, { name = "CorkNote", query = false })
-	end
-	v9Plant(m, cx - 18.6, cz - 8.8, 0.95)
-end
-
----------------------------------------------------------------- HOUSE INTERIORS (v9)
--- Screened patio room over the existing patio + open garage lean-to bay
--- behind the garage. Washable Extras surfaces are declared in
--- houseSurfaces (bay floor + tool-wall panel + patio-room floor strip);
--- geometry here must match those coordinates.
-local function buildHouseInteriorV9(parent, spec)
-	local gs, fz = spec.gs, spec.fz
-	local m = model(parent, "HouseInteriorV9")
-	local pat = lotPatio(spec)
-	local patX, patZ = lotXZ(spec, pat.a, pat.b)
-	local hw, hd = pat.w / 2 - 0.6, pat.h / 2 - 0.6
-	-- pergola posts + beams over the patio (above the movable umbrella)
-	for _, sx in ipairs({ -1, 1 }) do
-		for _, sz in ipairs({ -1, 1 }) do
-			box(m, patX + sx * hw, 4.6, patZ + sz * hd, 0.65, 9.2, 0.65, C.woodDark, Enum.Material.Wood, 0,
-				{ name = "PergolaPost", collide = true, shadow = true })
-			box(m, patX + sx * hw, 0.85, patZ + sz * hd, 1.15, 0.6, 1.15, C.concrete, Enum.Material.Concrete, 0,
-				{ name = "PostFoot" })
-		end
-	end
-	for i = 0, 6 do
-		box(m, patX - hw + i * (2 * hw / 6), 9.45, patZ, 0.5, 0.55, pat.h + 1.6, C.wood, Enum.Material.WoodPlanks, 0,
-			{ name = "PergolaBeam", shadow = true })
-	end
-	for _, sz in ipairs({ -1, 1 }) do
-		box(m, patX, 9.0, patZ + sz * hd, pat.w + 1.2, 0.6, 0.55, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "PergolaRail", shadow = true })
-	end
-	-- screen panels (spray/movement pass): back + outer halves of sides,
-	-- entry gap toward the yard
-	local screenC = Color3.fromRGB(120, 140, 138)
-	box(m, patX, 4.4, patZ - fz * hd, pat.w - 1.2, 7.6, 0.14, screenC, Enum.Material.Glass, 0,
-		{ name = "PatioScreen", transp = 0.62, query = false })
-	for _, sx in ipairs({ -1, 1 }) do
-		box(m, patX + sx * hw, 4.4, patZ - fz * hd / 2, 0.14, 7.6, pat.h / 2, screenC, Enum.Material.Glass, 0,
-			{ name = "PatioScreen", transp = 0.62, query = false })
-		box(m, patX + sx * hw, 8.35, patZ, 0.3, 0.4, pat.h, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "ScreenRail", query = false })
-	end
-	box(m, patX, 8.35, patZ - fz * hd, pat.w, 0.4, 0.3, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "ScreenRail", query = false })
-	-- interior furnishing along the house wall + corners (walkway kept)
-	local sofaZ = patZ + fz * (hd - 1.9)
-	v9Sofa(m, CFrame.new(patX - gs * 3.4, 0.55, sofaZ) * CFrame.Angles(0, fz == 1 and math.pi or 0, 0),
-		8, spec.kind == "pool" and V9.teal or V9.sage)
-	v9Rug(m, patX - gs * 3.4, patZ + fz * (hd - 5.2), 9.5, 5.5, V9.sand)
-	v9Plant(m, patX + hw - 1.6, patZ + fz * (hd - 1.6), 1.05)
-	v9Plant(m, patX - hw + 1.6, patZ - fz * (hd - 1.6), 0.9, V9.navy)
-	v9FloorLamp(m, patX + gs * (hw - 1.8), sofaZ)
-	-- round 3: coffee table set + side chairs so the room reads lived-in
-	v9Table(m, CFrame.new(patX - gs * 3.4, 0.55, patZ + fz * (hd - 5.4)), 4.4, 2.3, C.woodDark)
-	box(m, patX - gs * 4.2, 2.45, patZ + fz * (hd - 5.4), 1.4, 0.22, 1.0, V9.terra,
-		Enum.Material.SmoothPlastic, 11, { name = "PatioBook", query = false })
-	P(m, Vector3.new(0.55, 0.65, 0.55),
-		CFrame.new(patX - gs * 2.6, 2.6, patZ + fz * (hd - 5.2)) * CFrame.Angles(0, 0, math.rad(90)),
-		C.white, Enum.Material.SmoothPlastic, { name = "PatioMug", shape = Enum.PartType.Cylinder, query = false })
-	v9Chair(m, CFrame.new(patX + gs * (hw - 2.6), 0.55, patZ - fz * (hd - 2.6))
-		* CFrame.Angles(0, fz == 1 and math.pi * 0.78 or math.pi * 0.22, 0), V9.mustard)
-	v9Chair(m, CFrame.new(patX - gs * (hw - 2.6), 0.55, patZ - fz * (hd - 2.6))
-		* CFrame.Angles(0, fz == 1 and -math.pi * 0.78 or -math.pi * 0.22, 0), V9.teal)
-	-- sliding-door frame + wall art on the house back wall
-	local wallZ = spec.cz + fz * (-spec.d / 2 - 0.55)
-	local doorX = spec.cx - gs * 3.4
-	box(m, doorX, 4.4, wallZ, 7.6, 8.4, 0.35, C.trim, Enum.Material.SmoothPlastic, 0,
-		{ name = "SlidingDoorFrame", query = false })
-	box(m, doorX - 1.85, 4.3, wallZ - fz * 0.12, 3.4, 7.8, 0.18, C.glass, Enum.Material.Glass, 0,
-		{ name = "SlidingDoorGlass", transp = 0.32, query = false })
-	box(m, doorX + 1.85, 4.3, wallZ - fz * 0.12, 3.4, 7.8, 0.18, C.glass, Enum.Material.Glass, 0,
-		{ name = "SlidingDoorGlass", transp = 0.32, query = false })
-	for i, artC in ipairs({ V9.terra, V9.teal, V9.mustard }) do
-		local ax = spec.cx + gs * (4.5 + i * 3.4)
-		box(m, ax, 6.4, wallZ - fz * 0.1, 2.7, 3.4, 0.22, C.woodDark, Enum.Material.Wood, 0,
-			{ name = "WallArtFrame", query = false })
-		box(m, ax, 6.4, wallZ - fz * 0.24, 2.3, 3.0, 0.1, artC, Enum.Material.Fabric, 0,
-			{ name = "WallArt", query = false })
-	end
-	-- side deck strip off the patio room (washable Extras surface)
-	loca
+		-- loose hose end dropping to 

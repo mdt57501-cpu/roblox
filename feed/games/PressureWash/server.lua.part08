@@ -1,4 +1,346 @@
-52) * build * s, (opts.shorts and 0.68 or 0.56) * s),
+ote forever: play on whatever fields landed.
+		if playerData[player] then playerData[player]._loadSettled = true end
+		-- Never leave a half-init wedged: clear the guard (above) so
+		-- RequestState/broadcast can retry, and say so in Output.
+		warn("[join-fix] initPlayer failed for " .. tostring(player.Name) .. " (will retry on RequestState/broadcast): " .. tostring(err))
+	end
+end
+
+-- Drain the early-join queue + catch up anyone already in Players
+-- (Studio Play puts the player in before this chunk finishes; their
+-- PlayerAdded fired before any connection existed). Spawned per
+-- player: init may yield on the DataStore and must not stall the
+-- rest of startup (NPCs/SITESTATS below).
+for _, player in ipairs(CONFIG._earlyJoins) do
+	task.spawn(CONFIG._initPlayer, player)
+end
+CONFIG._earlyJoins = {}
+for _, player in ipairs(Players:GetPlayers()) do
+	if not playerData[player] and not CONFIG._initing[player] then
+		task.spawn(CONFIG._initPlayer, player)
+	end
+end
+
+-- Client self-heal: fired on bind, on a no-state watchdog, and when
+-- JOBS opens with no jobs. Init if needed, else resend. Rate-limited
+-- per player so a spamming client cannot farm StateUpdates.
+R.RequestState.OnServerEvent:Connect(function(player)
+	local now = os.clock()
+	if now - (CONFIG._requestStateAt[player] or -10) < 2 then return end
+	CONFIG._requestStateAt[player] = now
+	if playerData[player] then
+		sendState(player)
+	else
+		CONFIG._initPlayer(player) -- sends state itself when done
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	if truck.byPlayer[player] then truck.exit(player, false, true) end
+	for i = #CONFIG.bigQueue, 1, -1 do if CONFIG.bigQueue[i].player == player then table.remove(CONFIG.bigQueue, i) end end
+	local d = playerData[player]
+	-- co-op disconnect: partner keeps the site (promoted if owner
+	-- left); rejoining later needs a fresh invite from the new owner.
+	local detached = d and CONFIG.coopDetach(player) or nil
+	saveData(player, true) -- snapshots in-progress job before teardown
+	if d and d.job and not detached then
+		teardownInstance(d.job)
+		d.job = nil
+		d.jobId = nil
+	end
+	playerData[player] = nil
+	CONFIG._initing[player] = nil
+	CONFIG._requestStateAt[player] = nil
+end)
+
+game:BindToClose(function()
+	-- Round 9: save everyone in PARALLEL. Sequential saves each
+	-- yield on UpdateAsync, so a full server could burn the whole
+	-- BindToClose window (~30s) on the first players and the tail
+	-- of the roster never saved at shutdown. Spawn all, then wait
+	-- for completion (capped well inside the window).
+	local roster = Players:GetPlayers()
+	if #roster == 0 then return end
+	local done = 0
+	for _, player in ipairs(roster) do
+		task.spawn(function()
+			saveData(player, true)
+			done += 1
+		end)
+	end
+	local waited = 0
+	while done < #roster and waited < 25 do
+		task.wait(0.1)
+		waited += 0.1
+	end
+end)
+
+
+---------------------------------------------------------------- NPC PEOPLE (vertical-slice detail pass)
+-- Part-built people with varied skin/hair/clothing, animated server-side on
+-- Heartbeat: idle sway, walk cycles, waves, a dog walk, a kid on a bike,
+-- a jogger, a mail carrier, a porch sitter, kids tossing a ball.
+-- Local space: forward = -Z (matches CFrame.lookAt). Parts are anchored,
+-- non-colliding, non-queryable so spray passes through them.
+-- npcs registry forward-declared near the top (site teardown prunes it)
+
+local function npcPart(parent, size, color, material, shape)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = math.max(size.X, size.Y, size.Z) >= 1.0 -- WAVE4 tiny-decor shadow cut
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if shape then p.Shape = shape end
+	p.Parent = parent
+	partCount += 1
+	return p
+end
+
+-- Near-only name/role plate (Bobby Jan 1: no label clutter across
+-- the hub). MaxDistance 22: invisible until you are close enough to
+-- talk; speech bubbles sit above it. Server-side BillboardGui only.
+function CONFIG.npcNameplate(headPart, text, s)
+	if not headPart or not text or text == "" then return nil end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Nameplate"
+	gui.Size = UDim2.fromOffset(154, 34)
+	gui.StudsOffset = Vector3.new(0, 1.38 * (s or 1), 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 22
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromRGB(16, 52, 74)
+	lbl.BackgroundTransparency = 0.22
+	lbl.BorderSizePixel = 0
+	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextSize = 14
+	lbl.Text = text
+	-- UI specialist: reference-style plate (rounded, teal rim),
+	-- not a raw rectangle; npcSay hides it while the bubble shows
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = lbl
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.fromRGB(0, 150, 160)
+	rim.Thickness = 2
+	rim.Parent = lbl
+	lbl.Parent = gui
+	gui.Parent = headPart
+	return gui
+end
+
+-- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
+-- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
+-- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
+-- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
+-- exists in ServerStorage/MuseModels, makePerson clones it and
+-- posePerson swings the named limbs around shoulder/hip/neck/wrist/
+-- ankle pivots (walk cycle, wave, seated pedal, celebrate...).
+-- Absent/error/single-mesh-with-no-parts -> nil and the part-built
+-- block figure below is built exactly as before (fallback).
+CONFIG.heroSeg = { -- on CONFIG: 200-local cap head = "head", torso = "torso", body = "torso",
+	arml = "arm_l", leftarm = "arm_l", armr = "arm_r", rightarm = "arm_r",
+	handl = "hand_l", lefthand = "hand_l", handr = "hand_r", righthand = "hand_r",
+	legl = "leg_l", leftleg = "leg_l", legr = "leg_r", rightleg = "leg_r",
+	footl = "foot_l", leftfoot = "foot_l", shoel = "foot_l",
+	footr = "foot_r", rightfoot = "foot_r", shoer = "foot_r" }
+function CONFIG.heroSegOf(part)
+	-- plugin tags exact segment names as MuseAnimPart; generated part
+	-- names may carry prefixes/suffixes, so match normalized contains
+	local tag = nil
+	pcall(function() tag = part:GetAttribute("MuseAnimPart") end)
+	if type(tag) == "string" and CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))] then
+		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
+	end
+	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
+	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
+	for key, seg in pairs(CONFIG.heroSeg) do
+		if string.find(n, key, 1, true) then return seg end
+	end
+	return "extra" -- hair/satchel/Body1 rigid mesh: follows the root
+end
+
+function CONFIG.makeHeroPerson(name, opts)
+	if not opts.character then return nil end
+	local clone = CONFIG.cloneHeroModel(opts.character)
+	if not clone then return nil end
+	local ok, npc = pcall(function()
+		local parts = {}
+		if clone:IsA("BasePart") then table.insert(parts, clone) end
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("BasePart") then table.insert(parts, d)
+			elseif d:IsA("Script") or d:IsA("LocalScript") then d:Destroy() end
+		end
+		if #parts == 0 then error("character model has no parts") end
+		-- BLOCK VERDICT (Bobby Jan 1 10:26 PM: "The other NPCs are
+		-- still blocks"): a vivid but Block-segment generation still
+		-- reads as stacked cubes at player height. Only shaped
+		-- (MeshPart / Ball / Cylinder) characters may replace the
+		-- rounded part-built rig below.
+		local shapedN = 0
+		for _, part in ipairs(parts) do
+			if part:IsA("MeshPart") or part.Shape ~= Enum.PartType.Block then
+				shapedN += 1
+			end
+		end
+		if shapedN / #parts < 0.4 then
+			error("character model is block segments (" .. shapedN .. "/" .. #parts .. " shaped)")
+		end
+		-- bbox of the clone as generated
+		local lo = Vector3.new(math.huge, math.huge, math.huge)
+		local hi = -lo
+		for _, p in ipairs(parts) do
+			local h = p.Size / 2
+			for _, sx in ipairs({ -1, 1 }) do for _, sy in ipairs({ -1, 1 }) do for _, sz in ipairs({ -1, 1 }) do
+				local c = p.CFrame:PointToWorldSpace(Vector3.new(sx * h.X, sy * h.Y, sz * h.Z))
+				lo = Vector3.new(math.min(lo.X, c.X), math.min(lo.Y, c.Y), math.min(lo.Z, c.Z))
+				hi = Vector3.new(math.max(hi.X, c.X), math.max(hi.Y, c.Y), math.max(hi.Z, c.Z))
+			end end end
+		end
+		local size, center = hi - lo, (hi + lo) / 2
+		if size.Y < 0.5 then error("character model degenerate") end
+		-- normalize: height = part-built height (6.0 * scale), feet at
+		-- root y=0, centred on x/z; front faces -Z like posePerson
+		local sc = opts.scale or 1
+		local factor = math.clamp(6.0 * sc / size.Y, 0.001, 1000)
+		local yaw = CFrame.Angles(0, opts.characterYaw or 0, 0)
+		local hero = { parts = {}, pivots = {}, height = 6.0 * sc }
+		local m = model(world, "NPC_" .. name)
+		clone.Name = "Character_" .. opts.character
+		for _, p in ipairs(parts) do
+			p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+			p.CanTouch = false; p.CastShadow = true
+			local relPos = yaw:VectorToWorldSpace(Vector3.new(
+				(p.Position.X - center.X) * factor,
+				(p.Position.Y - lo.Y) * factor,
+				(p.Position.Z - center.Z) * factor))
+			p.Size = p.Size * factor
+			local relCF = CFrame.new(relPos) * yaw * (p.CFrame - p.Position)
+			p.CFrame = relCF
+			local seg = CONFIG.heroSegOf(p)
+			table.insert(hero.parts, { part = p, rel = relCF, seg = seg })
+			-- joint pivot: top-centre of the segment (shoulder/hip/
+			-- wrist/ankle); neck = bottom-centre of head
+			local topY = relPos.Y + p.Size.Y / 2
+			local botY = relPos.Y - p.Size.Y / 2
+			if seg == "head" then
+				hero.pivots.head = Vector3.new(relPos.X, botY, relPos.Z)
+			elseif seg ~= "torso" and seg ~= "extra" then
+				local cur = hero.pivots[seg]
+				if not cur or topY > cur.Y then
+					hero.pivots[seg] = Vector3.new(relPos.X, topY, relPos.Z)
+				end
+			end
+		end
+		clone.Parent = m
+		partCount += #parts -- PW-SERVER: hero clones were uncounted; crew destroyEntry subtracts them, drifting partCount down
+		local person = { model = m, scale = sc, phase = rng:NextNumber(0, 6.28),
+			parts = {}, opts = opts, hero = hero }
+		-- speech bubble on the head segment (or tallest part if the
+		-- generation came back as one rigid mesh)
+		local headPart, headY = nil, -1
+		for _, e in ipairs(hero.parts) do
+			if e.seg == "head" then headPart = e.part break end
+			if e.rel.Position.Y > headY then headY, headPart = e.rel.Position.Y, e.part end
+		end
+		person.parts.head = headPart
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "SpeechBubble"
+		gui.Size = UDim2.fromOffset(150, 36)
+		gui.StudsOffset = Vector3.new(0, 2.3 * sc, 0)
+		gui.AlwaysOnTop = false
+		gui.MaxDistance = 30
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromRGB(248, 250, 252)
+		lbl.BackgroundTransparency = 0.08
+		lbl.TextColor3 = Color3.fromRGB(28, 36, 48)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 13
+		lbl.TextWrapped = true
+		lbl.Text = ""
+		lbl.Parent = gui
+		gui.Parent = headPart
+		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
+		gui.Enabled = false
+		person.nameplate = CONFIG.npcNameplate(headPart, opts.label, sc)
+		table.insert(npcs, person)
+		return person
+	end)
+	if ok and npc then return npc end
+	pcall(function() clone:Destroy() end)
+	return nil
+end
+
+-- opts: skin, shirt, pants, shoes, hairColor, hairStyle, scale, apron,
+-- glasses, hatColor, vest, scarf, shorts, longSleeves, label (near-only
+-- name/role plate), character (MuseModels Char_* name; cloned +
+-- limb-posed when present AND shaped, rounded rig below otherwise)
+-- ROUNDED RIG (Bobby Jan 1 10:26 PM: "The other NPCs are still
+-- blocks"): the old fallback was ~35 flat slabs (cube head, slab
+-- torso/limbs) so it read as Minecraft figures at player height no
+-- matter the colours. Now every mass is a Ball/Cylinder: round head
+-- with hair cap + fringe, elliptical cylinder torso with chest/
+-- pelvis, cylinder thigh/shin + knee ball, sleeve-cap shoulder +
+-- cylinder upper/forearm + elbow ball + ball hand, rounded shoes.
+-- Human proportions ~5.7 studs, narrower than the old slab figure.
+local function makePerson(name, opts)
+	-- hero clone only when textured/vivid AND shaped (verdicts in
+	-- cloneHeroModel/makeHeroPerson); blank/gray/block generations
+	-- fall through to the rounded part-built person below
+	local heroNpc = CONFIG.makeHeroPerson(name, opts)
+	if heroNpc then return heroNpc end
+	opts.skin = opts.skin or Color3.fromRGB(240, 190, 150)
+	opts.shirt = opts.shirt or Color3.fromRGB(0, 168, 168)
+	opts.pants = opts.pants or Color3.fromRGB(52, 84, 140)
+	opts.hairColor = opts.hairColor or Color3.fromRGB(60, 40, 24)
+	opts.hairStyle = opts.hairStyle or "short"
+	local s = opts.scale or 1
+	-- ALIVE-FIRST CLOSE-UP PASS: build/eye/shoe variety per character
+	-- so a row of NPCs is not one figure recolored. Proportions are
+	-- adult (head ~1/5.3 of height), every visible part Ball/Cylinder.
+	local build = math.clamp(opts.build or 1, 0.82, 1.18)
+	local seed = 0
+	for i = 1, #name do seed += string.byte(name, i) * i end
+	local eyePalette = { Color3.fromRGB(92, 58, 34), Color3.fromRGB(150, 96, 44),
+		Color3.fromRGB(96, 128, 72), Color3.fromRGB(64, 112, 160),
+		Color3.fromRGB(110, 118, 128), Color3.fromRGB(58, 44, 36) }
+	local eyeC = opts.eyeColor or eyePalette[seed % #eyePalette + 1]
+	local shoePalette = { Color3.fromRGB(245, 246, 248), Color3.fromRGB(44, 46, 54),
+		Color3.fromRGB(255, 122, 26), Color3.fromRGB(20, 168, 168),
+		Color3.fromRGB(190, 70, 60), Color3.fromRGB(120, 84, 54) }
+	opts.shoes = opts.shoes or shoePalette[seed % #shoePalette + 1]
+	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+	local m = model(world, "NPC_" .. name)
+	local npc = { model = m, scale = s, build = build, phase = rng:NextNumber(0, 6.28), parts = {}, opts = opts }
+	local P_ = npc.parts
+	local function shade(c, f)
+		return Color3.new(math.clamp(c.R * f, 0, 1), math.clamp(c.G * f, 0, 1), math.clamp(c.B * f, 0, 1))
+	end
+	local jacketC = opts.jacket or shade(opts.shirt, 0.58)
+	local soleC = (opts.shoes.R + opts.shoes.G + opts.shoes.B < 1.25)
+		and Color3.fromRGB(245, 246, 248) or Color3.fromRGB(40, 38, 42)
+	-- legs: tapered thigh/knee/shin, front crease, ankle cuff (or
+	-- shorts hem), slanted front pocket, rounded shoe/toe-cap/sole
+	for _, side in ipairs({ "L", "R" }) do
+		local sx = side == "L" and -0.35 or 0.35
+		P_["leg" .. side] = npcPart(m, Vector3.new(1.30 * s, 0.58 * build * s, 0.62 * s), opts.pants, Enum.Material.Fabric, CYL)
+		P_["knee" .. side] = npcPart(m, Vector3.new(0.48 * s, 0.50 * s, 0.52 * s),
+			opts.shorts and opts.skin or opts.pants, Enum.Material.Fabric, BALL)
+		P_["shin" .. side] = npcPart(m, Vector3.new(1.18 * s, 0.42 * build * s, 0.46 * s),
+			opts.shorts and opts.skin or opts.pants,
+			opts.shorts and Enum.Material.SmoothPlastic or Enum.Material.Fabric, CYL)
+		P_["crease" .. side] = npcPart(m, Vector3.new(0.09 * s, 1.08 * s, 0.07 * s),
+			shade(opts.pants, 0.66), Enum.Material.Fabric, BALL)
+		P_["cuffLeg" .. side] = npcPart(m, Vector3.new(0.20 * s,
+			(opts.shorts and 0.64 or 0.52) * build * s, (opts.shorts and 0.68 or 0.56) * s),
 			shade(opts.pants, 1.16), Enum.Material.Fabric, CYL)
 		P_["pocket" .. side] = npcPart(m, Vector3.new(0.32 * s, 0.44 * s, 0.12 * s),
 			shade(opts.pants, 0.74), Enum.Material.Fabric, BALL)
@@ -268,6 +610,17 @@ local function posePerson(npc, rootCF, t, pose)
 		local ges = blendField("gesture", pose.gesture and 1 or 0)
 		npc._gestureWeight = ges
 	end
+	-- Gesture phrasing (Animation round 2): talking hands used to
+	-- be sin(t*2.7) on both arms forever. Now each person has
+	-- their own tempo, phrases swell and settle (energy envelope
+	-- with holds), and the dominant hand trades sides phrase to
+	-- phrase -- realistic with a tad of cartoon, not semaphore.
+	local gesFreq = 2.3 + 0.55 * (0.5 + 0.5 * math.sin(npc.phase * 12.9898))
+	local gesEnergy = math.clamp(0.68
+		+ 0.42 * math.sin(t * 0.83 + npc.phase * 3.1)
+			* math.sin(t * 0.47 + npc.phase * 1.7), 0.28, 1)
+	local gesDomR = 0.5 + 0.5 * math.sin(t * 0.41 + npc.phase * 2.3) -- 1=R leads
+	npc._gesFreq, npc._gesEnergy, npc._gesDomR = gesFreq, gesEnergy, gesDomR
 	local sweep = math.clamp(pose.sweep or 0, -1, 1)
 	local attention = math.clamp(pose.attention or (pose.gesture and 1 or 0), 0, 1)
 	-- ALIVE-FIRST: idle gaze holds a target, then glances to the
@@ -335,9 +688,12 @@ local function posePerson(npc, rootCF, t, pose)
 			elseif pose.armsCrossed then aX, aZ = 0.62, 0.55 * sign
 			elseif pose.holdBars then aX = 1.02
 			elseif pose.gesture then
-				aX = (side == "R" and 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
-					or 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * (npc._gestureWeight or 1)
-				aZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+				local dom = side == "R" and gesDomR or (1 - gesDomR)
+				local baseA = 0.42 + 0.40 * dom
+				aX = (baseA + math.sin(t * gesFreq + npc.phase
+					+ (side == "R" and 0 or 2.2)) * (0.16 + 0.20 * dom)
+					* gesEnergy) * (npc._gestureWeight or 1)
+				aZ = 0.20 * -sign + math.cos(t * gesFreq + npc.phase + sign) * 0.10 * gesEnergy
 			elseif pose.walkPhase then
 				aX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
 			end
@@ -359,8 +715,15 @@ local function posePerson(npc, rootCF, t, pose)
 		}
 		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.15, 0, 0)
 		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.15, 0, 0)
-		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.25, 0, 0)
-		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.25, 0, 0)
+		-- ankle roll heel-strike -> toe-off on walk (was a fixed
+		-- -0.25 fraction, which read as a stiff pendulum foot)
+		local function ankle(sideSign, legA)
+			if not pose.walkPhase then return legA * -0.25 end
+			return -legA * 0.55 + 0.16 * math.max(0, math.sin(pose.walkPhase) * sideSign)
+				- 0.30 * math.max(0, -math.sin(pose.walkPhase) * sideSign)
+		end
+		segCF.foot_l = segCF.leg_l * joint("foot_l", ankle(1, legAng.L), 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", ankle(-1, legAng.R), 0, 0)
 		for _, e in ipairs(npc.hero.parts) do
 			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
 			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
@@ -537,16 +900,15 @@ local function posePerson(npc, rootCF, t, pose)
 			angX, elbow, handPitch = 1.02, 0.32, 0.5
 		elseif pose.gesture then
 			local gw = npc._gestureWeight or 1
-			if side == "R" then
-				angX = (0.82 + math.sin(t * 2.7 + npc.phase) * 0.34) * gw
-				elbow = 0.40 + (0.32 + math.cos(t * 2.7 + npc.phase) * 0.34) * gw
-				elbowZ = -0.18 * gw
-			else
-				angX = (0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
-				elbow = 0.28 + (0.67 + math.cos(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
-				elbowZ = 0.22 * gw
-			end
-			angZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+			local dom = side == "R" and gesDomR or (1 - gesDomR)
+			local ph = t * gesFreq + npc.phase + (side == "R" and 0 or 2.2)
+			angX = ((0.40 + 0.42 * dom)
+				+ math.sin(ph) * (0.15 + 0.21 * dom) * gesEnergy) * gw
+			elbow = (side == "R" and 0.40 or 0.28)
+				+ ((0.30 + 0.38 * (1 - dom))
+					+ math.cos(ph) * (0.14 + 0.22 * dom) * gesEnergy) * gw
+			elbowZ = (side == "R" and -0.18 or 0.22) * gw
+			angZ = 0.20 * -sign + math.cos(ph + sign) * 0.10 * gesEnergy
 			handPitch = -0.5 -- open palm up, talking
 		elseif pose.walkPhase then
 			angX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.55) * sign
@@ -565,7 +927,9 @@ local function posePerson(npc, rootCF, t, pose)
 		end
 		if side == "L" and pose.armRaiseL then angX, elbow = -pose.armRaiseL, 0.35 end
 		if side == "R" and pose.armRaiseR then angX, elbow = -pose.armRaiseR, 0.35 end
-		local lift = (pose.gesture or pose.work) and 0.04 * s or breath * 0.015 * s
+		local lift = (pose.gesture or pose.work) and 0.04 * s
+			or pose.walkPhase and math.sin(pose.walkPhase) * 0.035 * s * sign
+			or breath * 0.015 * s -- walk: shoulders seesaw against pelvis
 		local shPos = Vector3.new(shoulder.X, shoulder.Y + lift, shoulder.Z)
 		local shCF = upper * CFrame.new(shPos) * CFrame.Angles(angX, 0, angZ)
 		P_["shoulder" .. side].CFrame = upper * CFrame.new(shPos)
@@ -942,14 +1306,29 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 
 	if hubNear then
-	CONFIG.stepWorldMotion(t) -- fountain/awning/boom/pendants alive
+	-- reduced-motion: any hub-near player with it on eases shared
+	-- world motion to 15% (see stepWorldMotion); scale eased, no pop
+	local wantScale = 1
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pd = playerData[p]
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if pd and pd.settings and pd.settings.reducedMotion and root
+			and math.abs(root.Position.X) < 400
+			and math.abs(root.Position.Z) < 400 then
+			wantScale = 0.15
+			break
+		end
+	end
+	CONFIG._worldScale = (CONFIG._worldScale or 1)
+		+ (wantScale - (CONFIG._worldScale or 1)) * (1 - math.exp(-dt / 0.4))
+	CONFIG.stepWorldMotion(t, CONFIG._worldScale)
 	-- Shopkeeper behind the counter; waves when a player is near.
 	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
 	posePerson(shopkeeper, skCF, t, { gesture = near ~= nil, attention = near and 1 or 0,
-		wave = near and ((t % 14) < 1.7 and math.sin((t % 14) / 1.7 * math.pi) or 0) or 0 }) -- Wanda greets + talks with her hands
+		wave = near and CONFIG.waveEnv(t, 13, 0) or 0 }) -- Wanda greets + talks with her hands
 	npcSay(shopkeeper, near and "Gear's inside -- foam is 2x clean!" or "")
 	-- round 7 plaza crew: rotating first-5-minutes guidance
 	local bcPos = Vector3.new(8.6, 0.45, 43) -- promenade right edge, clear of the 10-wide path; seen from spawn (0,58)
@@ -957,7 +1336,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local bcCF = bcNear and CFrame.lookAt(bcPos, Vector3.new(bcNear.X, bcPos.Y, bcNear.Z))
 		or CFrame.new(bcPos) * CFrame.Angles(0, math.pi * 0.8 + math.sin(t * 0.35) * 0.3, 0)
 	posePerson(plazaCrew, bcCF, t, { gesture = bcNear ~= nil, attention = bcNear and 1 or 0,
-		wave = bcNear and (((t + 5) % 14) < 1.7 and math.sin(((t + 5) % 14) / 1.7 * math.pi) or 0) or 0 })
+		wave = bcNear and CONFIG.waveEnv(t, 17, 5) or 0 })
 	local bcLines = { "Tap TAKE A JOB -- START HERE quick job first, ~5 min!",
 		"Contracts on your job card pay extra.",
 		"Trucks are parked decoration -- refill free beside one.",
@@ -969,15 +1348,15 @@ RunService.Heartbeat:Connect(function(dt)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
 	posePerson(CONFIG.stallVendor, svCF, t, { gesture = svNear ~= nil, attention = svNear and 1 or 0,
-		wave = svNear and (((t + 9) % 14) < 1.7 and math.sin(((t + 9) % 14) / 1.7 * math.pi) or 0) or 0 })
+		wave = svNear and CONFIG.waveEnv(t, 19, 9) or 0 })
 	npcSay(CONFIG.stallVendor, svNear and "Foam first, rinse second!" or "")
 	-- CREW-A: Dex pressure-washes the demo dirt half (sweeping wand,
 	-- live stream + splash, clean stripe eats the dirt on a 24s loop);
 	-- Mara foam-coats the clean half beside him.
 	do
 		local P_ = CONFIG.crewProps
-		local sweep = math.sin(t * 0.85)
-		local hitX, hitY = 38 + sweep * 3.1, 4.3 + math.cos(t * 0.85) * 1.9
+		local sweep, sweepLift = CONFIG.sweepWave(t, 0, 0.85)
+		local hitX, hitY = 38 + sweep * 3.1, 4.3 + sweepLift * 1.9
 		posePerson(CONFIG.crewWash, CFrame.new(38, 0.32, 39.2), t,
 			{ work = true, sweep = sweep, lean = 0.1 }) -- staggered two-hand grip, torso/eyes follow the sweep
 		local hand = CONFIG.crewWash.handRCF and CONFIG.crewWash.handRCF.Position
@@ -995,12 +1374,13 @@ RunService.Heartbeat:Connect(function(dt)
 		P_.cleanStripe.CFrame = CFrame.new(34.1 + wdt / 2, 4.2, 32.1)
 		local crewNear = nearestPlayerPos(Vector3.new(42, 0, 38), 34)
 		npcSay(CONFIG.crewWash, crewNear and "Dex on the wand -- watch the dirt stripe vanish!" or "")
+		local foamSweep = CONFIG.sweepWave(t, 2, 1.1)
 		posePerson(CONFIG.crewFoam, CFrame.new(46.5, 0.32, 39.6), t,
-			{ work = true, sweep = math.sin(t * 1.1 + 2), lean = 0.08 })
+			{ work = true, sweep = foamSweep, lean = 0.08 })
 		local fhand = CONFIG.crewFoam.handRCF and CONFIG.crewFoam.handRCF.Position
 			or Vector3.new(47.8, 3.6, 38.8)
 		P_.foamGun.CFrame = CFrame.lookAt(fhand + Vector3.new(0, 0.2, -0.8),
-			Vector3.new(46.5 + math.sin(t * 1.1 + 2) * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+			Vector3.new(46.5 + foamSweep * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
 		for i, b in ipairs(P_.foamBlobs) do
 			local bx = 43.4 + ((i - 1) % 3) * 2.9 + math.sin(t * 0.7 + i * 1.7) * 0.35
 			local by = 2.4 + math.floor((i - 1) / 3) * 3.1 + math.sin(t * 1.3 + i) * 0.22
@@ -1116,15 +1496,19 @@ RunService.Heartbeat:Connect(function(dt)
 
 	-- Kids tossing a ball on the hub plaza grass.
 	local aPos, bPos = Vector3.new(-14, 0, 28), Vector3.new(-9.5, 0, 28) -- left lawn off the promenade (kidB was standing on the path)
-	local toss = (t % 2.4) / 2.4
-	local fromA = math.floor(t / 2.4) % 2 == 0
+	-- warped toss clock: period breathes 2.2-2.7s instead of a
+	-- perfect 2.4s loop; arm raises key off the same toss value
+	local tossClock = t / 2.4 + 0.09 * math.sin(t * 0.31)
+	local toss = tossClock % 1
+	local fromA = math.floor(tossClock) % 2 == 0
 	local p0, p1 = fromA and aPos or bPos, fromA and bPos or aPos
 	local ballPos = p0:Lerp(p1, toss) + Vector3.new(0, 3.4 + math.sin(toss * math.pi) * 4.2, 0)
 	props.ball.CFrame = CFrame.new(ballPos)
+	-- thrower follows through; receiver reaches up as ball arrives
 	posePerson(kidA, CFrame.lookAt(aPos, bPos), t,
-		{ armRaiseR = fromA and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+		{ armRaiseR = fromA and (-2.6 + toss * 1.8) or -(1.7 + toss * 0.9), headTilt = -0.25 })
 	posePerson(kidB, CFrame.lookAt(bPos, aPos), t,
-		{ armRaiseR = (not fromA) and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+		{ armRaiseR = (not fromA) and (-2.6 + toss * 1.8) or -(1.7 + toss * 0.9), headTilt = -0.25 })
 
 	-- Sidewalk / street walkers.
 	for _, w in ipairs(walkers) do
@@ -1215,410 +1599,3 @@ RunService.Heartbeat:Connect(function(dt)
 				local handPos = dogWalker.handRCF.Position
 				local collarPos = dp.collar.CFrame.Position
 				local mid = (handPos + collarPos) / 2
-				local len = (handPos - collarPos).Magnitude
-				dog.parts.leash.Size = Vector3.new(len, 0.09, 0.09)
-				dog.parts.leash.CFrame = CFrame.lookAt(mid, collarPos) * CFrame.Angles(0, math.pi / 2, 0)
-			end
-		end
-	end
-	end -- hubNear (kids/porch/ball/walkers)
-end)
-
-
----------------------------------------------------------------- CREW VISIBLE WORK (PW proof round 3)
--- Top ranked gap (PW-PROOF-CHECKLIST #2): hired workers were a
--- client-only model that followed + bobbed while the hire toast
--- said "watch them work" -- there was no work to watch. Now the
--- crew is server-built (everyone on the site sees them), stands
--- at real remaining dirt, faces it, sweeps a wand with a visible
--- stream + splash, walks between zones as dirt clears, and the
--- spray does REAL cleaning: same falloff/effectiveness math as
--- the player's SprayAim, scaled by skill + role (+25% best role,
--- mirroring the net-pay bonus), erased on the owner's mask via
--- DirtStroke with pressureMult = that same power factor so the
--- mask and the authoritative cells agree. Net coins/min are
--- unchanged; the minute toast now also reports cells cleaned.
--- Roles differ: Lead fans the dirtiest zone, Nozzle Pro jets
--- oil/rust, Finisher closes zones nearest done, Foam Hand
--- alternates foam-coat / rinse strokes. Ground crew: high dirt
--- (roof/scaffold) is strongly deprioritised, not forbidden.
--- Perf: max 3 per player (the defs), pose at 20Hz, target search
--- only on retarget (cluster dead / 5s / role change), stand
--- point kept while the cluster stays local, all parts
--- query=false + non-colliding (npcPart), props reused.
--- NOTE for the client crew: the old client-side CrewHelper
--- follower should be retired now that the server crew exists,
--- or hired workers will appear twice (server worker at the dirt
--- + client follower at the player).
-do
-	local CW = {} -- single local: main chunk is at the 200-register cap
-	CW.crew = {} -- [player] = { [workerId] = entry }
-	CW.LOOKS = {
-		w1 = { character = "Char_Worker", skin = SKIN[3], shirt = Color3.fromRGB(0, 168, 168),
-			stripe = C.white, pants = Color3.fromRGB(38, 52, 72), hairColor = Color3.fromRGB(40, 28, 20),
-			hairStyle = "cap", hatColor = Color3.fromRGB(255, 122, 26), vest = Color3.fromRGB(212, 172, 84),
-			build = 1.12, gloves = Color3.fromRGB(255, 122, 26), shoes = Color3.fromRGB(40, 42, 50) },
-		w2 = { character = "Char_Worker", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
-			stripe = C.white, pants = Color3.fromRGB(52, 84, 140), hairColor = C.black,
-			hairStyle = "bun", vest = Color3.fromRGB(0, 168, 168), build = 0.96,
-			gloves = Color3.fromRGB(20, 168, 168), shoes = Color3.fromRGB(245, 246, 248) },
-		w3 = { character = "Char_Worker", skin = SKIN[2], shirt = Color3.fromRGB(20, 60, 110),
-			stripe = Color3.fromRGB(255, 122, 26), pants = Color3.fromRGB(34, 36, 44),
-			hairColor = Color3.fromRGB(70, 48, 30), hairStyle = "cap",
-			hatColor = Color3.fromRGB(220, 60, 50), vest = Color3.fromRGB(255, 122, 26),
-			build = 1.04, gloves = Color3.fromRGB(220, 60, 50), shoes = Color3.fromRGB(40, 42, 50) },
-	}
-	CW.ROLE_SPEC = {
-		["Lead Washer"] = { nozzle = "fan", radius = 1.7, power = 1.15,
-			stream = Color3.fromRGB(140, 225, 255) },
-		["Nozzle Pro"] = { nozzle = "jet", radius = 0.9, power = 1.1,
-			stream = Color3.fromRGB(170, 235, 255) },
-		["Finisher"] = { nozzle = "turbo", radius = 1.15, power = 1.05,
-			stream = Color3.fromRGB(120, 215, 255) },
-		["Foam Hand"] = { nozzle = "fan", radius = 1.9, power = 0.9,
-			stream = Color3.fromRGB(245, 250, 255) },
-	}
-	CW.NORMALS = {
-		south = Vector3.new(0, 0, 1), north = Vector3.new(0, 0, -1),
-		east = Vector3.new(1, 0, 0), west = Vector3.new(-1, 0, 0),
-	}
-	CW.rayParams = RaycastParams.new()
-	CW.rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	CW.rayParams.FilterDescendantsInstances = {}
-
-	function CW.shortName(def) return string.match(def.name, "^%S+") or def.name end
-	function CW.specOf(entry) return CW.ROLE_SPEC[entry.role] or CW.ROLE_SPEC["Lead Washer"] end
-	function CW.powerOf(entry)
-		-- 0.38 tuned headless: at 0.55 a full 3-crew cleaned
-		-- ~44 cells/min on a QUICK (full player pace) and would
-		-- halve BIG jobs; 0.38 lands the full crew near ~70% of
-		-- a player's rate -- real help, the job is still yours.
-		return (entry.def.skill / 100) * 0.38 * CW.specOf(entry).power
-			* (entry.role == entry.def.best and 1.25 or 1)
-	end
-
-	function CW.destroyEntry(player, id)
-		local entry = CW.crew[player] and CW.crew[player][id]
-		if not entry then return end
-		CW.crew[player][id] = nil
-		for i = #npcs, 1, -1 do
-			if npcs[i] == entry.person then table.remove(npcs, i) end
-		end
-		for _, m in ipairs({ entry.person.model, entry.props }) do
-			if m then
-				local n = 0
-				for _, dsc in ipairs(m:GetDescendants()) do
-					if dsc:IsA("BasePart") then n += 1 end
-				end
-				partCount = math.max(0, partCount - n)
-				m:Destroy()
-			end
-		end
-	end
-
-	function CW.setTag(entry)
-		if entry.tag then
-			entry.tag.Text = CW.shortName(entry.def) .. " - " .. entry.role
-		end
-	end
-
-	function CW.makeEntry(player, def, role, job, slotIdx)
-		local prevWorld = world
-		world = worldRoot -- never parent crew into a site folder mid-build
-		local person = makePerson("Crew_" .. tostring(player.UserId) .. "_" .. def.id,
-			CW.LOOKS[def.id] or CW.LOOKS.w1)
-		world = prevWorld
-		local m = model(worldRoot, "CrewProps_" .. tostring(player.UserId) .. "_" .. def.id)
-		local parts = {}
-		parts.wand = npcPart(m, Vector3.new(0.22, 2.6, 0.22),
-			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder)
-		parts.wandTip = npcPart(m, Vector3.new(0.44, 0.55, 0.44),
-			C.black, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-		parts.stream = npcPart(m, Vector3.new(1, 0.30, 0.30),
-			Color3.fromRGB(140, 225, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-		parts.stream.Transparency = 1
-		parts.splash = npcPart(m, Vector3.new(2.3, 2.3, 0.55),
-			Color3.fromRGB(220, 248, 255), Enum.Material.Neon, Enum.PartType.Ball)
-		parts.splash.Transparency = 1
-		parts.tank = npcPart(m, Vector3.new(1.35, 2.1, 0.8),
-			Color3.fromRGB(0, 150, 160), Enum.Material.Metal, Enum.PartType.Ball)
-		parts.tankCap = npcPart(m, Vector3.new(0.6, 0.45, 0.6),
-			Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-		parts.hose = npcPart(m, Vector3.new(1, 0.16, 0.16),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, Enum.PartType.Cylinder)
-		local entry = {
-			def = def, role = role, person = person, props = m, parts = parts,
-			job = job, target = nil, stand = nil, waypoint = nil,
-			pos = Vector3.new(job.entryPos.X + (slotIdx - 2) * 4.5, 0.05, job.entryPos.Z + 3),
-			facePos = job.lookPos, walkPhase = 0, sprayT = 0, tickCount = 0,
-			retargetAt = 0, lastStateAt = 0, announced = false, phase = slotIdx * 2.1,
-		}
-		-- name/role tag (visible identity, not a sign/board)
-		local head = person.parts and person.parts.head
-		if head then
-			local gui = Instance.new("BillboardGui")
-			gui.Name = "CrewTag"
-			gui.Size = UDim2.fromOffset(190, 30) -- dialogue-overlap: single-line crew tag
-			gui.StudsOffset = Vector3.new(0, 2.35, 0)
-			gui.AlwaysOnTop = false
-			gui.MaxDistance = 26 -- near-only: no crew labels across the site
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundColor3 = Color3.fromRGB(20, 60, 110)
-			lbl.BackgroundTransparency = 0.15
-			lbl.BorderSizePixel = 0
-			lbl.TextColor3 = C.white
-			lbl.Font = Enum.Font.GothamBlack
-			lbl.TextSize = 16
-			lbl.TextStrokeTransparency = 0.4
-			lbl.Parent = gui
-			gui.Parent = head
-			entry.tag = lbl
-			CW.setTag(entry)
-		end
-		return entry
-	end
-
-	-- Ground height at a stand candidate. Returns y, ok. A hit
-	-- well above ground (fence/hedge/prop top) rejects the
-	-- candidate; no hit at all (headless stub) accepts y=0.
-	function CW.groundY(x, z)
-		local ok, result = pcall(function()
-			return Workspace:Raycast(Vector3.new(x, 36, z), Vector3.new(0, -72, 0), CW.rayParams)
-		end)
-		if ok and result then
-			local y = result.Position.Y
-			if y >= -2 and y <= 4 then return y + 0.05, true end
-			return 0, false
-		end
-		return 0.05, true
-	end
-
-	function CW.losClear(stand, cellPos)
-		local eye = stand + Vector3.new(0, 4.2, 0)
-		local delta = cellPos - eye
-		if delta.Magnitude < 3 then return true end
-		local ok, result = pcall(function()
-			return Workspace:Raycast(eye, delta, CW.rayParams)
-		end)
-		if ok and result and result.Distance < delta.Magnitude - 2.5 then
-			return false -- solid part well before the dirt (wall/fence)
-		end
-		return true
-	end
-
-	function CW.standFor(job, cell)
-		local n = CW.NORMALS[cell.facing]
-		if not n then -- "up" surface: stand entry-side of the cell
-			local dir = Vector3.new(job.entryPos.X - cell.pos.X, 0,
-				job.entryPos.Z - cell.pos.Z)
-			n = dir.Magnitude > 1 and dir.Unit or Vector3.new(0, 0, 1)
-		end
-		local side = Vector3.new(-n.Z, 0, n.X)
-		-- PW-SERVER: no fallback stand. The old code returned the
-		-- first candidate even when every candidate failed ground/
-		-- LOS, planting the worker inside a wall/fence spraying
-		-- through it. nil = unreachable cell; caller blocks it and
-		-- retargets (wider candidate fan first, so nil is rare).
-		for _, cand in ipairs({ { 6.5, 0 }, { 5, 2.5 }, { 5, -2.5 },
-			{ 8, 0 }, { 4, 0 }, { 6.5, 4 }, { 6.5, -4 },
-			{ 9.5, 3 }, { 9.5, -3 }, { 5, 6 }, { 5, -6 }, { 11, 0 } }) do
-			local x = cell.pos.X + n.X * cand[1] + side.X * cand[2]
-			local z = cell.pos.Z + n.Z * cand[1] + side.Z * cand[2]
-			local y, okGround = CW.groundY(x, z)
-			local p = Vector3.new(x, y, z)
-			if okGround and CW.losClear(p, cell.pos) then return p end
-		end
-		return nil
-	end
-
-	function CW.pickTarget(player, d, entry)
-		local job = d.job
-		if not job or not job.dirt then return nil end
-		local zonePcts = {}
-		for zone in pairs(job.zoneTotal) do zonePcts[zone] = zonePct(job, zone) end
-		local others = {}
-		for _, e in pairs(CW.crew[player] or {}) do
-			if e ~= entry and e.target then table.insert(others, e.target.pos) end
-		end
-		local root = player.Character
-			and player.Character:FindFirstChild("HumanoidRootPart")
-		local rootPos = root and root.Position or nil
-		local best, bestScore = nil, math.huge
-		local nowC = os.clock()
-		for _, cell in ipairs(job.dirt) do
-			if cell.hp > 0 and not (entry.blocked and (entry.blocked[cell] or 0) > nowC) then
-				local zp = zonePcts[cell.zone] or 0
-				local score
-				if entry.role == "Finisher" then
-					score = zp >= CONFIG.ZoneDonePct and 400 or (CONFIG.ZoneDonePct - zp) * 2.2
-				elseif entry.role == "Nozzle Pro" then
-					score = ((cell.dtype == "oil" or cell.dtype == "rust") and 0 or 60)
-						+ zp * 0.35
-				else -- Lead / Foam: dirtiest zone first
-					score = zp * 0.9
-				end
-				local dx, dz = cell.pos.X - entry.pos.X, cell.pos.Z - entry.pos.Z
-				score += math.sqrt(dx * dx + dz * dz) * 0.55 -- prefer local work
-				if cell.pos.Y > 10 then score += (cell.pos.Y - 10) * 6 end
-				if cell.pos.Y > 16 then score += 120 end -- roof dirt is the player's
-				for _, op in ipairs(others) do
-					local ox, oz = cell.pos.X - op.X, cell.pos.Z - op.Z
-					if ox * ox + oz * oz < 144 then score += 45 end -- spread out
-				end
-				if rootPos then
-					local px, pz = cell.pos.X - rootPos.X, cell.pos.Z - rootPos.Z
-					if px * px + pz * pz < 49 then score += 18 end -- not under the player
-				end
-				if score < bestScore then best, bestScore = cell, score end
-			end
-		end
-		return best
-	end
-
-	-- One real cleaning tick at the aim point. Mirrors SprayAim:
-	-- falloff, per-type effectiveness, foam 2x, zone/dirt counts,
-	-- bonus announce, progress-save buckets, auto-finish. The
-	-- mask stroke carries pressureMult = power so client erase
-	-- matches server damage. No XP (crew work; net coins already
-	-- pay) and no tank drain (their own backpack tank).
-	function CW.sprayTick(player, d, entry, aim, now)
-		local job = d.job
-		if not job or job.finished or job.tornDown then return end
-		-- PW-SERVER: crew spray obeys the same physics as the
-		-- player's (range + line of sight from where they stand);
-		-- a stale stand must never clean through a wall.
-		if (aim - entry.pos).Magnitude > 30 or not CW.losClear(entry.pos, aim) then return end
-		local spec = CW.specOf(entry)
-		local power = CW.powerOf(entry)
-		entry.tickCount += 1
-		local foamTick = entry.role == "Foam Hand" and entry.tickCount % 2 == 0
-		local nozzle = NOZZLES[spec.nozzle]
-		local radius = spec.radius
-		local candidates = job.dirt
-		if job.dirtGrid then
-			candidates = {}
-			for bx = math.floor((aim.X - radius) / 6), math.floor((aim.X + radius) / 6) do
-				for by = math.floor((aim.Y - radius) / 6), math.floor((aim.Y + radius) / 6) do
-					for bz = math.floor((aim.Z - radius) / 6), math.floor((aim.Z + radius) / 6) do
-						local bucket = job.dirtGrid[bx .. ":" .. by .. ":" .. bz]
-						if bucket then
-							for _, c in ipairs(bucket) do table.insert(candidates, c) end
-						end
-					end
-				end
-			end
-		end
-		local killed, zoneDone = 0, nil
-		local touchedZones = {} -- zone -> pct before this tick (zone toast)
-		for _, patch in ipairs(candidates) do
-			if patch.hp > 0 then
-				local delta = patch.pos - aim
-				local dist2 = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z
-				if dist2 <= radius * radius then
-					if foamTick then
-						patch.foamUntil = now + CONFIG.FoamDuration
-					else
-						local eff = nozzle.eff[patch.dtype] or 1
-						local falloff = math.clamp(
-							1.22 - (math.sqrt(dist2) / radius) ^ 1.35, 0.16, 1) -- crew4: mirror player falloff
-						local dmg = CONFIG.SprayTickDamage * nozzle.dmg * eff
-							* falloff * power
-						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
-						patch.hp -= dmg
-						if patch.hp <= 0 then
-							patch.hp = 0
-							if touchedZones[patch.zone] == nil then
-								touchedZones[patch.zone] = zonePct(job, patch.zone)
-							end
-							job.dirtLeft -= 1
-							job.zoneLeft[patch.zone] =
-								(job.zoneLeft[patch.zone] or 1) - 1
-							if job.zoneLeft[patch.zone] <= 0 then
-								zoneDone = patch.zone
-							end
-							killed += 1
-							job.coopContrib[player] =
-								(job.coopContrib[player] or 0) + 1
-						end
-					end
-				end
-			end
-		end
-		local strokeNozzle = foamTick and "foam" or spec.nozzle
-		if not CONFIG.coopRecordStroke(job, aim, strokeNozzle, radius, power) then
-			for _, m in ipairs(CONFIG.coopMemberList(job)) do
-				R.DirtStroke:FireClient(m, aim, strokeNozzle, radius, power)
-			end
-		end
-		if killed > 0 then
-			d._crewCells = (d._crewCells or 0) + killed
-			-- same labelled zone moment as the player's own spray
-			-- (checked off at ZoneDonePct, fully clean at 100%)
-			CONFIG.announceZoneCrossings(job, touchedZones, CW.shortName(entry.def))
-			if not job.bonusAnnounced and jobPct(job) >= job.bonusAtPct then
-				job.bonusAnnounced = true
-				for _, m in ipairs(CONFIG.coopMemberList(job)) do
-					toast(m, CONFIG.bonusTextFor(job))
-					sendState(m)
-				end
-			end
-			local bucket = math.floor(jobPct(job) / 5)
-			if bucket > (d.saveBucket or 0) or zoneDone then
-				d.saveBucket = math.max(d.saveBucket or 0, bucket)
-				-- Pending only, never saveData here: this runs in
-				-- the crew Heartbeat, and UpdateAsync yields -- a
-				-- yielded heartbeat re-enters next frame and crew
-				-- entries double-update. The refill loop flushes
-				-- pending progress within 0.25s of the throttle.
-				local ownerData = playerData[job.owner]
-				if ownerData then ownerData.progressSavePending = true end
-			end
-			if job.dirtLeft <= 0 then
-				-- Spawned for the same reason: finishJob saves
-				-- (yields) per member and must not yield the
-				-- crew Heartbeat mid-loop.
-				task.spawn(finishJob, player, true) -- crew can land the 100% finish
-				return
-			end
-			-- Per-owner 1s throttle, not per worker: three crew
-			-- killing in the same second used to sendState the
-			-- owner (and partner) three identical full payloads.
-			if now - (d._crewStateAt or -99) >= 1 then
-				d._crewStateAt = now
-				entry.lastStateAt = now
-				for _, m in ipairs(CONFIG.coopMemberList(job)) do sendState(m) end
-			end
-		end
-	end
-
-	function CW.aimPoint(entry, now)
-		local cell = entry.target
-		local sweep = math.sin(now * 1.7 + entry.phase)
-		local lift = math.cos(now * 1.7 + entry.phase)
-		if cell.facing == "up" then
-			return cell.pos + Vector3.new(sweep * 1.15, 0, lift * 1.15)
-		end
-		local n = CW.NORMALS[cell.facing] or Vector3.new(0, 0, 1)
-		local side = Vector3.new(-n.Z, 0, n.X)
-		return cell.pos + side * (sweep * 1.15) + Vector3.new(0, lift * 0.75, 0)
-	end
-
-	function CW.updateEntry(player, d, entry, step, now)
-		local job = d.job
-		-- Crew landed the 100% finish earlier in this same
-		-- heartbeat loop: d.job is nil (or finished) for the
-		-- remaining entries, and the retarget else-branch below
-		-- indexed job.entryPos -- erroring the heartbeat and
-		-- skipping every other player's crew that tick.
-		if not job or job.finished or job.tornDown then return end
-		-- retarget: no target, cluster cleaned, timer, role change
-		if not entry.target or entry.target.hp <= 0 or now >= entry.retargetAt then
-			local old = entry.target
-			local cell = CW.pickTarget(player, d, entry)
-			entry.target = cell
-			entry.retargetAt = now + 5
-			if cell then
-				-- keep the stand point while work stays local:
-				-- planted sweeping reads as work, shuffling doesn't
-				local keepStand = entr

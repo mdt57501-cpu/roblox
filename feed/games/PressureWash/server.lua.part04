@@ -1,4 +1,236 @@
-mbrellas up - dirt down",
+
+	local function swag(x0, y0, z0, x1, y1, z1, n, seed)
+		for i = 0, n do
+			local t = i / n
+			local x = x0 + (x1 - x0) * t
+			local y = y0 + (y1 - y0) * t - math.sin(t * math.pi) * 1.5
+			local z = z0 + (z1 - z0) * t
+			P(f, Vector3.new(0.72, 0.72, 0.72), CFrame.new(x, y, z),
+				blossom[(i + seed) % #blossom + 1], Enum.Material.Grass,
+				{ name = "SpringBlossom", shape = Enum.PartType.Ball, query = false })
+			if i % 2 == 0 then
+				P(f, Vector3.new(0.55, 0.9, 0.12),
+					CFrame.new(x, y - 0.62, z) * CFrame.Angles(math.pi, 0, math.rad(i % 4 == 0 and 9 or -9)),
+					i % 4 == 0 and goldC or leafC, Enum.Material.Fabric,
+					{ name = "SpringRibbon", wedge = true, query = false })
+			end
+		end
+	end
+	-- spawn path + plaza + shop approach swags (overhead)
+	swag(-15.5, 11.2, 46, 15.5, 11.2, 46, 16, 0)
+	swag(-12, 10.6, 66, 26, 10.6, 40, 18, 1)
+	swag(-20, 11.4, -34, 20, 11.4, -34, 16, 2)
+	swag(-34, 10.8, 20, 34, 10.8, 20, 18, 3)
+	-- paper lanterns hanging under the spawn swag (emissive, no lights)
+	for i = -3, 3 do
+		local lx = i * 4.2
+		local ly = 11.2 - math.sin((i + 3) / 6 * math.pi) * 1.5
+		P(f, Vector3.new(0.08, 0.8, 0.08), CFrame.new(lx, ly - 0.4, 46),
+			C.woodDark, Enum.Material.Wood, { name = "LanternCord", query = false })
+		P(f, Vector3.new(1.05, 1.25, 1.05), CFrame.new(lx, ly - 1.45, 46),
+			i % 2 == 0 and Color3.fromRGB(246, 226, 196) or Color3.fromRGB(236, 196, 196),
+			Enum.Material.SmoothPlastic, { name = "SpringLantern", shape = Enum.PartType.Ball, query = false, refl = 0.1 })
+		P(f, Vector3.new(0.5, 0.18, 0.5), CFrame.new(lx, ly - 2.12, 46),
+			goldC, Enum.Material.Metal, { name = "LanternCap", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- tulip planters flanking entry walk + plaza (stem + petal cup + leaf)
+	local tulipCols = { Color3.fromRGB(214, 110, 120), Color3.fromRGB(232, 196, 104),
+		Color3.fromRGB(240, 226, 208), Color3.fromRGB(196, 140, 180) }
+	for _, base in ipairs({ { -8, 62 }, { 8, 68 }, { 24, 62 }, { 30, 44 }, { -16, 38 }, { 40, 38 } }) do
+		P(f, Vector3.new(3.2, 1.0, 3.2), CFrame.new(base[1], 0.5, base[2]),
+			Color3.fromRGB(150, 92, 66), Enum.Material.Brick,
+			{ name = "SpringPlanter", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+		P(f, Vector3.new(2.9, 0.3, 2.9), CFrame.new(base[1], 1.05, base[2]) * CFrame.Angles(math.rad(90), 0, 0),
+			Color3.fromRGB(74, 56, 40), Enum.Material.Ground,
+			{ name = "SpringSoil", shape = Enum.PartType.Cylinder, query = false })
+		for k = 0, 4 do
+			local a = k * 1.256 + base[1]
+			local tx, tz = base[1] + math.cos(a) * 0.85, base[2] + math.sin(a) * 0.85
+			P(f, Vector3.new(0.14, 1.5, 0.14), CFrame.new(tx, 1.85, tz),
+				leafC, Enum.Material.Grass, { name = "TulipStem", shape = Enum.PartType.Cylinder, query = false })
+			P(f, Vector3.new(0.62, 0.8, 0.62), CFrame.new(tx, 2.85, tz),
+				tulipCols[(k + math.abs(base[1])) % #tulipCols + 1], Enum.Material.Fabric,
+				{ name = "TulipCup", shape = Enum.PartType.Ball, query = false })
+			P(f, Vector3.new(0.16, 0.9, 0.4),
+				CFrame.new(tx + 0.3, 1.7, tz) * CFrame.Angles(0, a, math.rad(38)),
+				leafC, Enum.Material.Grass, { name = "TulipLeaf", wedge = true, query = false })
+		end
+	end
+	-- blossom wreaths on the plaza/shop signs (ring of clusters)
+	for _, wb in ipairs({ { -24, 34 }, { 24, -34 } }) do
+		for k = 0, 11 do
+			local a = k / 12 * math.pi * 2
+			P(f, Vector3.new(0.66, 0.66, 0.66),
+				CFrame.new(wb[1] + math.cos(a) * 2.1, 8.6 + math.sin(a) * 2.1, wb[2] + 0.6),
+				k % 3 == 0 and leafC or blossom[k % #blossom + 1], Enum.Material.Grass,
+				{ name = "SpringWreath", shape = Enum.PartType.Ball, query = false })
+		end
+	end
+	-- blossom drifts under entry trees / lawn edges (flat, walk-over)
+	for i = -3, 3 do
+		P(f, Vector3.new(6.5, 0.5, 3.6), CFrame.new(i * 11, 0.32, 74 + (i % 2) * 4),
+			Color3.fromRGB(240, 206, 216), Enum.Material.Grass,
+			{ name = "BlossomDrift", shape = Enum.PartType.Ball, query = false })
+		P(f, Vector3.new(4.2, 0.4, 2.6), CFrame.new(i * 13 + 5, 0.3, 30),
+			Color3.fromRGB(236, 216, 196), Enum.Material.Grass,
+			{ name = "BlossomDrift", shape = Enum.PartType.Ball, query = false })
+	end
+	sign(f, 0, 8.4, 46, 17, 2.6, 180, "SPRING WASH", "blossom season - fresh dirt everywhere",
+		Color3.fromRGB(52, 96, 78), C.white)
+	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
+	sd.count = partCount - before
+	CONFIG.applyLighting() -- round 8: spring tint via central manager
+end
+function CONFIG.applySeasonal()
+	if CONFIG.seasonalEnabled() then CONFIG.seasonalBuild() else CONFIG.seasonalClear() end
+end
+pcall(function()
+	Workspace:GetAttributeChangedSignal("SeasonalEnabled"):Connect(function()
+		CONFIG.applySeasonal()
+		if broadcastState then broadcastState() end
+	end)
+end)
+
+
+---------------------------------------------------------------- SEASON 2 (round 8, flag OFF) "Summer Splash"
+-- Beach-umbrella / inflatable-ring / lemonade-stand / misting-arch
+-- hub dressing. Same contract as season 1: ONE folder built and
+-- destroyed whole, 0 collidable/query, budget <= 300, lighting via
+-- CONFIG.applyLighting, zero gameplay/economy effect.
+CONFIG.seasonalDecor2 = { folder = nil, count = 0 }
+function CONFIG.seasonal2Clear()
+	local sd = CONFIG.seasonalDecor2
+	if sd.folder then sd.folder:Destroy() sd.folder = nil end
+	partCount -= sd.count
+	sd.count = 0
+	CONFIG.applyLighting()
+end
+function CONFIG.seasonal2Build()
+	local sd = CONFIG.seasonalDecor2
+	if sd.folder then return end
+	local before = partCount
+	local f = Instance.new("Folder")
+	f.Name = "SeasonalDecor2"
+	f.Parent = worldRoot
+	sd.folder = f
+	local stripeCols = { Color3.fromRGB(232, 110, 84), Color3.fromRGB(246, 238, 220),
+		Color3.fromRGB(64, 160, 190), Color3.fromRGB(246, 238, 220) }
+	-- striped beach umbrellas (pole + cone canopy + wedge stripes + finial)
+	for _, u in ipairs({ { -18, 66 }, { 26, 66 }, { -30, 30 }, { 44, 26 }, { -14, -30 }, { 30, -30 } }) do
+		P(f, Vector3.new(0.34, 8.6, 0.34), CFrame.new(u[1], 4.3, u[2]) * CFrame.Angles(math.rad(6), 0, math.rad(-4)),
+			C.woodDark, Enum.Material.Wood, { name = "SummerUmbrellaPole", shape = Enum.PartType.Cylinder, query = false })
+		P(f, Vector3.new(9.5, 3.0, 9.5), CFrame.new(u[1] - 0.3, 8.6, u[2] + 0.45),
+			stripeCols[2], Enum.Material.Fabric, { name = "SummerUmbrella", mesh = "cone", query = false })
+		for k = 0, 5 do
+			local a = k / 6 * math.pi * 2
+			P(f, Vector3.new(1.5, 2.6, 0.16),
+				CFrame.new(u[1] - 0.3 + math.cos(a) * 3.1, 8.35, u[2] + 0.45 + math.sin(a) * 3.1)
+					* CFrame.Angles(math.sin(a) * 0.62, -a, -math.cos(a) * 0.62),
+				stripeCols[k % #stripeCols + 1], Enum.Material.Fabric,
+				{ name = "SummerUmbrellaStripe", wedge = true, query = false })
+		end
+		P(f, Vector3.new(0.55, 0.55, 0.55), CFrame.new(u[1] - 0.3, 10.35, u[2] + 0.45),
+			Color3.fromRGB(212, 172, 84), Enum.Material.Metal,
+			{ name = "SummerUmbrellaFinial", shape = Enum.PartType.Ball, query = false })
+		-- towel under each umbrella (striped flat wedges, walk-over)
+		for k = 0, 2 do
+			box(f, u[1] - 1.6 + k * 1.6, 0.34, u[2] + 3.4, 1.5, 0.1, 4.6,
+				stripeCols[(k + 1) % #stripeCols + 1], Enum.Material.Fabric, 12,
+				{ name = "SummerTowel", query = false })
+		end
+	end
+	-- inflatable rings leaning by the plaza + shop (ball-segment torus)
+	for _, r in ipairs({ { 12, 58, 0 }, { 34, 40, 1 }, { -22, -22, 2 } }) do
+		for k = 0, 9 do
+			local a = k / 10 * math.pi * 2
+			P(f, Vector3.new(1.05, 1.05, 1.05),
+				CFrame.new(r[1] + math.cos(a) * 1.85, 2.15 + math.sin(a) * 1.85, r[2]),
+				k % 2 == 0 and stripeCols[r[3] % #stripeCols + 1] or stripeCols[2],
+				Enum.Material.SmoothPlastic,
+				{ name = "SummerRing", shape = Enum.PartType.Ball, query = false, refl = 0.2 })
+		end
+	end
+	-- beach balls with stripe bands
+	for _, b in ipairs({ { -8, 52 }, { 20, 34 }, { 6, -18 } }) do
+		P(f, Vector3.new(2.3, 2.3, 2.3), CFrame.new(b[1], 1.45, b[2]),
+			stripeCols[3], Enum.Material.SmoothPlastic,
+			{ name = "SummerBeachBall", shape = Enum.PartType.Ball, query = false, refl = 0.25 })
+		for k = 0, 2 do
+			P(f, Vector3.new(2.42, 0.55, 2.42),
+				CFrame.new(b[1], 1.45, b[2]) * CFrame.Angles(0, k * 1.05, 0),
+				stripeCols[k % #stripeCols + 1], Enum.Material.SmoothPlastic,
+				{ name = "SummerBallBand", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- misting arch over the entry walk (posts, arc segments, nozzle dots)
+	for _, sx in ipairs({ -7, 7 }) do
+		P(f, Vector3.new(0.5, 11, 0.5), CFrame.new(sx, 5.5, 46),
+			Color3.fromRGB(64, 160, 190), Enum.Material.Metal,
+			{ name = "SummerMistPost", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for k = 0, 8 do
+		local a = k / 8 * math.pi
+		local ax, ay = math.cos(a) * 7, 11 + math.sin(a) * 2.6
+		P(f, Vector3.new(1.9, 0.42, 0.42), CFrame.new(ax, ay, 46) * CFrame.Angles(0, 0, a + math.pi / 2),
+			Color3.fromRGB(64, 160, 190), Enum.Material.Metal,
+			{ name = "SummerMistArc", shape = Enum.PartType.Cylinder, query = false })
+		P(f, Vector3.new(0.3, 0.3, 0.3), CFrame.new(ax, ay - 0.45, 46),
+			Color3.fromRGB(180, 225, 245), Enum.Material.Glass,
+			{ name = "SummerMistNozzle", shape = Enum.PartType.Ball, query = false, transp = 0.3 })
+	end
+	-- lemonade stand: counter, awning wedges, cups, lemon crate
+	do
+		local lx, lz = -34, 52
+		box(f, lx, 1.7, lz, 8.5, 3.4, 3.2, C.wood, Enum.Material.WoodPlanks, 0,
+			{ name = "SummerStand", query = false, shadow = true })
+		box(f, lx, 3.55, lz, 9.2, 0.3, 3.9, C.trim, Enum.Material.Wood, 0,
+			{ name = "SummerStandTop", query = false })
+		for _, sx in ipairs({ -4, 4 }) do
+			P(f, Vector3.new(0.3, 4.6, 0.3), CFrame.new(lx + sx, 5.6, lz - 1.4),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "SummerStandPost", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for k = 0, 4 do
+			P(f, Vector3.new(1.9, 0.18, 4.6),
+				CFrame.new(lx - 3.8 + k * 1.9, 8.0, lz) * CFrame.Angles(math.rad(-14), 0, 0),
+				stripeCols[k % #stripeCols + 1], Enum.Material.Fabric,
+				{ name = "SummerAwning", wedge = true, query = false })
+		end
+		for k = 0, 4 do
+			P(f, Vector3.new(0.55, 0.8, 0.55), CFrame.new(lx - 3 + k * 1.5, 4.1, lz + 0.8),
+				Color3.fromRGB(246, 222, 130), Enum.Material.Glass,
+				{ name = "SummerCup", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+		end
+		for k = 0, 5 do
+			P(f, Vector3.new(0.72, 0.72, 0.72),
+				CFrame.new(lx + 5.6 + (k % 3) * 0.85, 0.75 + math.floor(k / 3) * 0.7, lz + 1.5),
+				Color3.fromRGB(240, 210, 80), Enum.Material.SmoothPlastic,
+				{ name = "SummerLemon", shape = Enum.PartType.Ball, query = false })
+		end
+		sign(f, lx, 6.4, lz + 2.1, 9, 1.9, 180, "LEMONADE", "summer splash special",
+			Color3.fromRGB(64, 140, 170), C.white)
+	end
+	-- palm planters flanking the plaza (trunk rings + frond wedges)
+	for _, pp in ipairs({ { -26, 66 }, { 38, 58 }, { -38, -14 }, { 48, -14 } }) do
+		P(f, Vector3.new(3.0, 1.1, 3.0), CFrame.new(pp[1], 0.55, pp[2]),
+			Color3.fromRGB(170, 120, 84), Enum.Material.Brick,
+			{ name = "SummerPalmPot", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+		for k = 0, 3 do
+			P(f, Vector3.new(0.85 - k * 0.13, 2.1, 0.85 - k * 0.13),
+				CFrame.new(pp[1] + k * 0.28, 2.0 + k * 1.95, pp[2]),
+				Color3.fromRGB(140, 108, 76), Enum.Material.Wood,
+				{ name = "SummerPalmTrunk", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for k = 0, 6 do
+			local a = k / 7 * math.pi * 2
+			P(f, Vector3.new(0.5, 4.6, 0.14),
+				CFrame.new(pp[1] + 1.1 + math.cos(a) * 1.9, 10.6, pp[2] + math.sin(a) * 1.9)
+					* CFrame.Angles(math.sin(a) * 1.05, -a, -math.cos(a) * 1.05),
+				Color3.fromRGB(74, 150, 84), Enum.Material.Grass,
+				{ name = "SummerPalmFrond", wedge = true, query = false })
+		end
+	end
+	sign(f, 0, 8.4, 38, 17, 2.6, 180, "SUMMER SPLASH", "umbrellas up - dirt down",
 		Color3.fromRGB(44, 120, 160), C.white)
 	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
 	sd.count = partCount - before
@@ -1351,17 +1583,56 @@ function CONFIG.buildSpawnDensity(hub)
 		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
 	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayDirtHalf", query = false, tex = "concrete", texFaces = "Back" })
-	-- CODE+PLAYABILITY: player-cleanable demo dirt cells over the
-	-- clean backing. First spray <15s from spawn, free, no pay,
-	-- respawns. Spray handler damages cells; 10 cleared = demoDone.
+	-- CODE+PLAYABILITY round2: player-cleanable demo dirt over the
+	-- clean backing. NOT blocky cells: 192 fine overlapping discs
+	-- (0.5 pitch, jittered, varied shade/alpha/diameter) that fade
+	-- AND shrink as hp falls, so a sweep leaves a crisp line with a
+	-- feathered edge -- same read as the job dirt masks. Free, no
+	-- pay. Goal 110 discs (~57% of wall): sim 4.3s spray sweeping
+	-- rows, 6.4s slow, holding one point caps at 32 and can never
+	-- finish -- the demo teaches SWEEP, not point-and-hold.
+	-- First disc clears ~0.3s after aim (centre falloff, hp ~3).
 	CONFIG.demoCells = {}
-	for ix = 0, 7 do for iy = 0, 5 do
-		local shade = 78 + ((ix * 7 + iy * 13) % 28)
-		local cell = box(m, bx - 7.5 + ix, 1.2 + iy * 1.2, bz - 5.9, 0.96, 1.16, 0.14,
-			Color3.fromRGB(shade + 22, shade, shade - 24), Enum.Material.Ground, 0,
-			{ name = "DemoCell", query = false })
-		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position, hp = 2 })
+	CONFIG.demoGoal = 110
+	CONFIG.demoPos = { x = bx - 4, z = bz - 5.9 }
+	for ix = 0, 15 do for iy = 0, 11 do
+		local h1 = math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453
+		h1 = h1 - math.floor(h1)
+		local h2 = math.sin(ix * 3.7 + iy * 9.1) * 24634.6
+		h2 = h2 - math.floor(h2)
+		local shade = 66 + math.floor(h1 * 42)
+		local dia = 0.62 + h2 * 0.16
+		local edge = (ix == 0 or ix == 15 or iy == 0 or iy == 11)
+		local transp = edge and (0.34 + h1 * 0.14) or (0.08 + h1 * 0.14)
+		local cell = P(m, Vector3.new(0.14, dia, dia),
+			CFrame.new(bx - 7.75 + ix * 0.5 + (h1 - 0.5) * 0.14,
+				1.2 + iy * 0.56 + (h2 - 0.5) * 0.12, bz - 5.9)
+				* CFrame.Angles(0, math.rad(90), 0),
+			Color3.fromRGB(shade + 24, shade, math.max(shade - 26, 30)),
+			Enum.Material.Ground,
+			{ name = "DemoCell", query = false, shape = Enum.PartType.Cylinder, transp = transp })
+		local hp = 2.6 + h1 * 0.8
+		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position,
+			hp = hp, maxHp = hp, dia = dia, baseTransp = transp, shown = 4 })
 	end end
+	-- Respawn the wall for the next new player, but never under a
+	-- player still spraying it: re-arm while demo spray is recent.
+	CONFIG._demoScheduleReset = function()
+		if CONFIG._demoResetAt then return end
+		CONFIG._demoResetAt = true
+		task.delay(25, function()
+			CONFIG._demoResetAt = nil
+			if os.clock() - (CONFIG._demoLastSpray or 0) < 12 then
+				CONFIG._demoScheduleReset()
+				return
+			end
+			for _, c in ipairs(CONFIG.demoCells or {}) do
+				c.hp = c.maxHp; c.shown = 4
+				c.part.Transparency = c.baseTransp
+				c.part.Size = Vector3.new(0.14, c.dia, c.dia)
+			end
+		end)
+	end
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false, tex = "concrete", texFaces = "Back" })
 	-- back-wall panel frame: jambs, header, curb, centre seam strip
@@ -1410,247 +1681,6 @@ function CONFIG.buildSpawnDensity(hub)
 	end
 	-- hose reels on the back wall (flanges + wound hose + bracket)
 	for _, dx in ipairs({ -6.3, 6.3 }) do
-		box(m, bx + dx, 7.9, bz - 5.7, 0.55, 1.7, 1.3, navy, Enum.Material.Metal, 0,
-			{ name = "WashBayReelBracket", shadow = true })
-		for _, fz in ipairs({ -5.15, -4.35 }) do
-			P(m, Vector3.new(0.42, 3.7, 3.7), CFrame.new(bx + dx, 6.1, bz + fz) * CFrame.Angles(0, math.rad(90), 0),
-				orange, Enum.Material.Metal, { name = "WashBayReelFlange", shape = Enum.PartType.Cylinder, shadow = true })
-		end
-		P(m, Vector3.new(0.95, 3.0, 3.0), CFrame.new(bx + dx, 6.1, bz - 4.75) * CFrame.Angles(0, math.rad(90), 0),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayReelHose", shape = Enum.PartType.Cylinder, shadow = true })
-		P(m, Vector3.new(0.3, 3.4, 0.3), CFrame.new(bx + dx + 1.35, 4.3, bz - 4.6),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayHoseDrop", shape = Enum.PartType.Cylinder, query = false })
-	end
-	-- overhead swivel boom + hanging hose/wand (classic wash bay)
-	box(m, bx, 9.9, bz - 5.9, 1.5, 1.5, 1.1, navy, Enum.Material.Metal, 0,
-		{ name = "WashBayBoomMount", shadow = true })
-	CONFIG.motion(P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
-		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true }), "sway", 0.6, 0.4)
-	CONFIG.motion(P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
-		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false }), "sway", 1, 0.4)
-	P(m, Vector3.new(0.42, 2.6, 0.42), CFrame.new(bx, 4.9, bz + 4.35) * CFrame.Angles(math.rad(24), 0, 0),
-		orange, Enum.Material.Metal, { name = "WashBayBoomWand", shape = Enum.PartType.Cylinder, query = false })
-	-- coin/control box on the front-right post + detergent drums
-	box(m, bx + 8, 4.6, bz + 7.05, 1.9, 2.9, 0.85, navy, Enum.Material.Metal, 0,
-		{ name = "WashBayControlBox", collide = true, shadow = true })
-	box(m, bx + 8, 5.35, bz + 7.55, 1.35, 1.0, 0.18, Color3.fromRGB(120, 230, 190), Enum.Material.Neon, 0,
-		{ name = "WashBayControlScreen", query = false })
-	for i = 0, 2 do
-		P(m, Vector3.new(0.42, 0.42, 0.42), CFrame.new(bx + 7.45 + i * 0.55, 4.15, bz + 7.55),
-			({ Color3.fromRGB(220, 60, 60), Color3.fromRGB(255, 196, 40), Color3.fromRGB(64, 180, 90) })[i + 1],
-			Enum.Material.SmoothPlastic, { name = "WashBayControlButton", shape = Enum.PartType.Ball, query = false })
-	end
-	CONFIG.v9WasherUnit(m, CFrame.new(bx - 5.5, 0.32, bz + 2.5)
-		* CFrame.Angles(0, math.pi, 0), orange)
-	v9Barrel(m, bx + 6.2, bz + 3.8, teal)
-	v9Barrel(m, bx + 6.2, bz + 0.9, orange)
-	v9Crate(m, bx + 6.4, 1.5, bz - 3.6, 3.0, -11)
-	-- Crew 1 wash-bay finish: pendant work lights under the roof,
-	-- front gutter + downspout, back-wall panel seams, striped
-	-- safety curb + corner bollards, coiled hose on the wet slab
-	for _, px in ipairs({ -5.5, 0, 5.5 }) do
-		P(m, Vector3.new(1.7, 0.16, 0.16), CFrame.new(bx + px, 10.9, bz + 1.5) * CFrame.Angles(0, 0, math.rad(90)),
-			C.black, Enum.Material.Metal,
-			{ name = "WashBayPendantRod", shape = Enum.PartType.Cylinder, query = false })
-		P(m, Vector3.new(1.9, 1.0, 1.9), CFrame.new(bx + px, 9.85, bz + 1.5),
-			navy, Enum.Material.Metal,
-			{ name = "WashBayPendantShade", mesh = "cone", query = false })
-		CONFIG.motion(P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
-			Color3.fromRGB(255, 230, 180), Enum.Material.Glass,
-			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 }), "swing", 1, px)
-	end
-	P(m, Vector3.new(21.6, 0.45, 0.45),
-		CFrame.new(bx, 11.05, bz + 8.75),
-		navy, Enum.Material.Metal,
-		{ name = "WashBayGutter", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(10.6, 0.42, 0.42),
-		CFrame.new(bx + 10.4, 5.6, bz + 8.75) * CFrame.Angles(0, 0, math.rad(90)),
-		navy, Enum.Material.Metal,
-		{ name = "WashBayDownspout", shape = Enum.PartType.Cylinder, query = false })
-	for _, px in ipairs({ -6, -2, 2, 6 }) do
-		box(m, bx + px, 4.2, bz - 5.82, 0.22, 7.6, 0.14,
-			Color3.fromRGB(120, 114, 102), Enum.Material.Concrete, 0,
-			{ name = "WashBayPanelSeam", query = false })
-	end
-	for i = 0, 9 do
-		box(m, bx - 8.1 + i * 1.8, 0.3, bz + 7.55, 1.8, 0.6, 0.7,
-			i % 2 == 0 and Color3.fromRGB(238, 188, 64) or Color3.fromRGB(36, 38, 44),
-			Enum.Material.Concrete, 0, { name = "WashBaySafetyCurb", collide = true })
-	end
-	for _, dx in ipairs({ -9.6, 9.6 }) do for _, dz in ipairs({ -7.6, 7.6 }) do
-		P(m, Vector3.new(2.6, 0.85, 0.85),
-			CFrame.new(bx + dx, 1.3, bz + dz) * CFrame.Angles(0, 0, math.rad(90)),
-			orange, Enum.Material.Metal,
-			{ name = "WashBayBollard", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(0.35, 0.95, 0.95),
-			CFrame.new(bx + dx, 2.35, bz + dz) * CFrame.Angles(0, 0, math.rad(90)),
-			C.white, Enum.Material.Metal,
-			{ name = "WashBayBollardBand", shape = Enum.PartType.Cylinder, query = false })
-	end end
-	for i = 0, 2 do
-		P(m, Vector3.new(0.34, 3.4 - i * 0.55, 3.4 - i * 0.55),
-			CFrame.new(bx - 6.8, 0.55 + i * 0.3, bz + 5.2) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
-			{ name = "WashBayHoseCoil", shape = Enum.PartType.Cylinder, query = false })
-	end
-	return m
-end
-
--- Hero gun display: only if a generated gun model is present in
--- ServerStorage/MuseModels; absent -> nothing built, shop/demo
--- part-built dressing unchanged. Pedestal on the shop forecourt
--- (-12,-35), clear of the x=0 path, planters (-14,-28) and the
--- hub truck (38,-34); gun scaled to ~3 studs, angled to the path.
-function CONFIG.buildHeroGunDisplay(hub)
-	local cloneHeroModel = CONFIG.cloneHeroModel
-	local gun = cloneHeroModel("Hero_PressureWasherGun")
-		or cloneHeroModel("MuseGenTest_PressureWasherGun")
-		or cloneHeroModel("Hero_PWGun")
-	if not gun then return end
-	local m = model(hub, "HeroGunDisplay")
-	if not CONFIG.placeHeroModel(gun, m, -14, 3.35, -7, 3, math.rad(-35)) then
-		m:Destroy(); return
-	end
-	P(m, Vector3.new(3.2, 4.6, 4.6), CFrame.new(-14, 1.6, -7) * CFrame.Angles(0, 0, math.rad(90)),
-		C.trim, Enum.Material.Marble, { name = "HeroGunPedestal", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-	P(m, Vector3.new(0.35, 5.4, 5.4), CFrame.new(-14, 3.18, -7) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(0, 180, 200), Enum.Material.SmoothPlastic, { name = "HeroGunPedestalCap", shape = Enum.PartType.Cylinder, query = false })
-	sign(m, -14, 1.7, -4.4, 6.4, 1.6, 180, "PRO WAND", "see it in the shop", Color3.fromRGB(20, 60, 110), C.white)
-end
-
--- SPAWN VISTA (Crew 1 visible pass, Bobby Jan 1: map tiny / ugly /
--- cluttered, distant small buildings, flat grass, lollipop trees).
--- The first 30 seconds at player height: a tree-lined promenade
--- (big varied canopies overhead at the edges, centre sightline to
--- the shop kept completely clear), designed flower beds flanking
--- the walk, patterned plaza paving underfoot, mow-tone lawns with
--- tuft drifts in the quadrants, and stepping-stone spurs to the
--- wash bay / west lawn. Landscaping masses, not prop/sign spam:
--- everything sits off the |x|<7 walk corridor and off the wash-bay
--- slab (x 32..52, z 30..46) and truck pad.
-function CONFIG.buildSpawnVista(hub)
-	local m = model(hub, "SpawnVista")
-	local r = Random.new(20270102)
-	-- avenue framing trees: staggered pairs down the promenade and
-	-- flanking the shop, mixed broadleaf/pine at varied scale so the
-	-- canopy line is irregular; two quadrant anchors for depth
-	for _, t in ipairs({
-		{ -17, 46, 1.5, false }, { 17, 44, 1.3, true },
-		{ -19, 27, 1.3, false }, { 20, 23, 1.45, false },
-		{ -36, -27, 1.4, false }, { 57, -28, 1.25, true },
-		{ -64, 34, 1.55, false }, { 68, 60, 1.4, false },
-		{ 64, -56, 1.5, false },
-	}) do
-		makeTree(m, t[1], t[2], t[3], t[4])
-	end
-	-- promenade flower beds: segmented mulch beds with stone
-	-- edging, layered shrub clumps and single-colour flower drifts
-	-- per segment (designed planting, not confetti)
-	local driftCols = { Color3.fromRGB(222, 110, 140), Color3.fromRGB(240, 196, 92),
-		Color3.fromRGB(238, 232, 214), Color3.fromRGB(196, 120, 200) }
-	local shrubGreens = { C.leafDark, C.leaf, Color3.fromRGB(70, 128, 62),
-		Color3.fromRGB(96, 148, 74) }
-	for _, sx in ipairs({ -1, 1 }) do
-		for seg = 0, 3 do
-			local bz = 21 + seg * 10
-			box(m, sx * 10.7, 0.22, bz, 3.7, 0.44, 8.8,
-				seg % 2 == 0 and Color3.fromRGB(76, 56, 38) or Color3.fromRGB(86, 64, 42),
-				Enum.Material.Ground, 0, { name = "BedMulch", collide = true, tex = "stucco", texFaces = "Top" })
-			for _, ex in ipairs({ 8.75, 12.65 }) do
-				box(m, sx * ex, 0.34, bz, 0.45, 0.68, 8.8,
-					Color3.fromRGB(158, 152, 140), Enum.Material.Slate, 0,
-					{ name = "BedEdging", query = false })
-			end
-			-- shrub clump: dark base, mid body, sunlit top, offset
-			local shx, shz = sx * (10.7 + r:NextNumber(-0.5, 0.5)), bz + r:NextNumber(-2.4, 2.4)
-			for layer = 0, 2 do
-				local w = (2.9 - layer * 0.55) * r:NextNumber(0.9, 1.12)
-				P(m, Vector3.new(w, w * 0.66, w * 0.92),
-					CFrame.new(shx + r:NextNumber(-0.35, 0.35), 0.85 + layer * 0.62,
-						shz + r:NextNumber(-0.35, 0.35))
-						* CFrame.Angles(r:NextNumber(-0.2, 0.2), r:NextNumber(0, 3.14), r:NextNumber(-0.2, 0.2)),
-					shrubGreens[layer + 1], Enum.Material.Grass,
-					{ name = "BedShrub", shape = Enum.PartType.Ball, shadow = true })
-			end
-			-- flower drift on the walk-facing half of the segment
-			local fc = driftCols[(seg + (sx > 0 and 1 or 0)) % 4 + 1]
-			for _ = 1, 7 do
-				P(m, Vector3.new(0.44, 0.44, 0.44),
-					CFrame.new(sx * r:NextNumber(9.3, 11.4), r:NextNumber(0.62, 1.05),
-						bz + r:NextNumber(-3.6, 3.6)),
-					fc, Enum.Material.SmoothPlastic,
-					{ name = "BedFlower", shape = Enum.PartType.Ball, query = false })
-			end
-		end
-		grassTufts(m, sx * 13.6, 18, sx * 13.6, 54, 20, sx > 0 and 7301 or 7302)
-	end
-	-- patterned plaza paving: radial joints + two segmented stone
-	-- inlay rings around spawn (flat, walk-over) so the ground at
-	-- the player's feet reads as laid pavement, not a flat disc
-	for i = 0, 15 do
-		local a = i * math.pi / 8
-		P(m, Vector3.new(9.5, 0.1, 0.32),
-			CFrame.new(math.cos(a) * 16.5, 0.6, 58 + math.sin(a) * 16.5)
-				* CFrame.Angles(0, -a, 0),
-			Color3.fromRGB(110, 116, 118), Enum.Material.Concrete,
-			{ name = "PlazaJoint", query = false })
-	end
-	for _, ring in ipairs({ { 13.2, 20 }, { 20.6, 26 } }) do
-		local rad, n = ring[1], ring[2]
-		for i = 0, n - 1 do
-			local a = (i + 0.5) * 2 * math.pi / n
-			P(m, Vector3.new(2 * math.pi * rad / n * 0.92, 0.12, 1.5),
-				CFrame.new(math.cos(a) * rad, 0.62, 58 + math.sin(a) * rad)
-					* CFrame.Angles(0, -a - math.pi / 2, 0),
-				i % 2 == 0 and Color3.fromRGB(214, 198, 168) or Color3.fromRGB(96, 140, 148),
-				Enum.Material.Slate, { name = "PlazaInlay", query = false })
-		end
-	end
-	-- stepping-stone spurs: promenade -> wash bay, plaza -> west lawn
-	for i = 0, 5 do
-		local t = i / 5
-		box(m, 13 + t * 17, 0.18, 49 - t * 6, 3.4, 0.36, 2.6,
-			i % 2 == 0 and Color3.fromRGB(196, 188, 170) or Color3.fromRGB(178, 170, 152),
-			Enum.Material.Slate, -18 + r:NextNumber(-4, 4),
-			{ name = "SpurStone", collide = true })
-	end
-	for i = 0, 4 do
-		local t = i / 4
-		box(m, -13 - t * 14, 0.18, 53 + t * 9, 3.4, 0.36, 2.6,
-			i % 2 == 0 and Color3.fromRGB(196, 188, 170) or Color3.fromRGB(178, 170, 152),
-			Enum.Material.Slate, 32 + r:NextNumber(-4, 4),
-			{ name = "SpurStone", collide = true })
-	end
-	-- mow-tone lawns in the two south quadrants the player faces,
-	-- plus tuft drifts breaking the lawn/street edges
-	mowStripes(m, -52, 58, 72, 62, 0.05, 10)
-	mowStripes(m, 56, 74, 64, 44, 0.05, 10)
-	grassTufts(m, -84, 30, -30, 30, 20, 7303)
-	grassTufts(m, -30, 88, -84, 88, 18, 7304)
-	grassTufts(m, 58, 88, 92, 88, 18, 7305)
-	-- low clipped hedges closing the plaza SW corner and flanking
-	-- the shop forecourt west side (sightline stays open centre)
-	hedgeRun(m, -32, 80, -15, 80, 3.4)
-	hedgeRun(m, -26, -14, -26, -32, 3.6)
-	-- plaza fountain west of the promenade (kids toss a ball by it;
-	-- detailed stone basin, animated jets + rippling water disc).
-	-- Off the walk corridor, clear of beds (x -12.6) and kids (-14,28).
-	do
-		local fx, fz = -30, 40
-		P(m, Vector3.new(1.5, 15, 15), CFrame.new(fx, 0.75, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(186, 178, 162), Enum.Material.Concrete,
-			{ name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "concrete" })
-		P(m, Vector3.new(0.7, 16.2, 16.2), CFrame.new(fx, 1.55, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
-			{ name = "FountainRim", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "marble" })
-		CONFIG.motion(P(m, Vector3.new(0.35, 13.6, 13.6), CFrame.new(fx, 1.62, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(96, 176, 214), Enum.Material.Glass,
-			{ name = "FountainWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.28, refl = 0.55 }), "ripple", 1, 0)
-		P(m, Vector3.new(5.6, 2.4, 2.4), CFrame.new(fx, 3.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
-			{ name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-		P(m, Vector3.new(0.8, 6.4, 6.4), CFrame.new(fx, 6.2, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
-			{ name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true, tex = "marble" })
-		for i = 0, 7 do
-			
+		-- MODELS round2 P1: adopted PW_HoseReelWallMount replaces the
+		-- part reel (front -Z -> yaw pi to face the bay); else part reel
+	

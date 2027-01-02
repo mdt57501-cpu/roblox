@@ -273,6 +273,7 @@ local state = {
 	                    -- saved-% badge; also read per-row, see below)
 	prices = {},        -- {[buyId] = number | {price=, ...}}
 	jobsDone = nil,     -- round 2: first-job pacing + START HERE tag
+	demoDone = false, demoCleared = 0, demoGoal = 110, demoPos = nil, -- round2 demo progress
 	contract = nil,     -- {text, reward, done} daily crew contract
 	career = nil,       -- round 3 {rank,nextRank,jobsToNext,totalEarned,bestPct}
 }
@@ -375,8 +376,12 @@ function state._firstStep()
 	-- CODE+PLAYABILITY: ONE instruction at a time. Demo spray
 	-- first (fun verb <15s), then hose, then job. No stacked steps.
 	if not state.demoDone and hoseTier == 0 then
+		local goal = math.max(tonumber(state.demoGoal) or 110, 1)
+		local pct = math.floor(math.min(tonumber(state.demoCleared) or 0, goal) / goal * 100)
 		return { phase = "demo",
-			line = "STEP 1: Spray the WASH BAY demo wall\nhold LMB -- free practice, crisp lines" }
+			line = "STEP 1: Follow the arrows -- spray the WASH BAY wall"
+				.. (pct > 0 and (" (" .. pct .. "%)") or "")
+				.. "\nhold LMB and sweep -- free practice, crisp line" }
 	end
 	if hoseTier == 0 and (tonumber(state.coins) or 0) >= hosePrice then
 		return { phase = "buy",
@@ -1038,8 +1043,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui18-cream")
-state._versionLabel = label(root, "PW client 2027-01-02-ui18-cream", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui19-dialogue")
+state._versionLabel = label(root, "PW client 2027-01-02-ui19-dialogue", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.Visible = false -- UI specialist: dev stamp out of player view (print + SET panel keep it)
@@ -1212,7 +1217,7 @@ objective.Name = "Objective"
 objective.ZIndex = 7
 objective.TextWrapped = true
 do -- gold subline: tutorial STEP / next-goal / dirt distance
-	local sub = label(objective.Parent, "", UDim2.fromOffset(396, 24),
+	local sub = label(objective.Parent, "", UDim2.fromOffset(344, 24),
 		UDim2.fromOffset(64, 60), 13, Color3.fromRGB(214, 96, 0), Enum.TextXAlignment.Center) -- orange on cream (gold was unreadable)
 	sub.Name = "ObjectiveSub"
 	sub.ZIndex = 7
@@ -1269,22 +1274,22 @@ end
 -- toward next goal / goal price. Tutorial Next/X replace chip.
 do
 	local card = objective.Parent
-	local back, fill = bar(card, UDim2.fromOffset(212, 12), UDim2.fromOffset(64, 90), COL.teal)
+	local back, fill = bar(card, UDim2.fromOffset(176, 14), UDim2.fromOffset(64, 89), COL.teal)
 	back.Name = "ObjectiveProgress"; back.ZIndex = 7
 	back.BackgroundColor3 = Color3.fromRGB(226, 238, 232); back.BackgroundTransparency = 0
 	for _, c in ipairs(back:GetChildren()) do
 		if c:IsA("UIStroke") then c.Color = Color3.fromRGB(0, 150, 160); c.Thickness = 2 end
 	end
 	fill.ZIndex = 8
-	local pct = label(card, "", UDim2.fromOffset(52, 18), UDim2.fromOffset(280, 86), 14,
+	local pct = label(card, "", UDim2.fromOffset(46, 18), UDim2.fromOffset(244, 86), 15,
 		state._tealInk, Enum.TextXAlignment.Left)
 	pct.Name = "ObjectivePct"; pct.Font = Enum.Font.FredokaOne; pct.ZIndex = 8
 	local chip = make("Frame", { Name = "ObjectiveReward", Active = false,
-		Position = UDim2.fromOffset(332, 84), Size = UDim2.fromOffset(76, 26),
+		Position = UDim2.fromOffset(294, 83), Size = UDim2.fromOffset(114, 28),
 		BackgroundColor3 = Color3.fromRGB(255, 243, 214), BorderSizePixel = 0, ZIndex = 7 }, card)
-	corner(chip, 13)
+	corner(chip, 14)
 	make("UIStroke", { Color = Color3.fromRGB(244, 140, 26), Thickness = 2.5 }, chip)
-	local chipText = label(chip, "", UDim2.fromOffset(72, 26), UDim2.fromOffset(2, 0), 13,
+	local chipText = label(chip, "", UDim2.fromOffset(110, 28), UDim2.fromOffset(2, 0), 13,
 		state._orangeInk, Enum.TextXAlignment.Center)
 	chipText.Name = "ObjectiveRewardText"; chipText.Font = Enum.Font.FredokaOne; chipText.ZIndex = 8
 	state._objProgFill, state._objPct, state._objRewardChip, state._objRewardText = fill, pct, chip, chipText
@@ -1302,6 +1307,7 @@ do
 			reward = state._objRewardHub or ""
 		end
 		setBar(fill, frac)
+		fill.BackgroundColor3 = frac >= 0.95 and Color3.fromRGB(46, 205, 110) or COL.teal
 		pct.Text = math.floor(frac * 100 + 0.5) .. "%"
 		chipText.Text = reward ~= "" and ("REWARD " .. reward) or ""
 		chip.Visible = reward ~= "" and not state._tutLine
@@ -2127,6 +2133,7 @@ function state._stackLayout()
 		-- so tutorial/toast/chip/env all stack left of it
 		tutPanel.Position = UDim2.new(0, 14, 1, -200)
 		local toastBottom = tutH > 0 and (208 + tutH) or 198
+		if state._dlgOpen then toastBottom = math.max(toastBottom, 288) end -- UI19 above dialogue
 		toastHolder.Position = UDim2.new(0.5, -164, 1, -toastBottom)
 		local toastTop = (state._toastH or 0) > 0
 			and (toastBottom + state._toastH) or (200 + tutH)
@@ -2173,7 +2180,7 @@ function state._stackLayout()
 		local urgentWE = settings._toast and settings._toast.showingUrgent
 			and state._workerEOpen
 		toastHolder.Position = urgentWE and UDim2.new(0, 276, 1, -104) -- UI16 clear of slim rail
-			or UDim2.new(0.5, 34, 1, -104)
+			or UDim2.new(0.5, 34, 1, state._dlgOpen and -288 or -104) -- UI19 above dialogue
 		-- UI15: a tall (145% text) toast pushed the talk chip up
 		-- into the objective pill on phone landscape. Chip rides
 		-- above the tutorial in the left column instead.
@@ -2468,7 +2475,7 @@ local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 48
 local settingsHint = label(settingsPanel, "Saved to your account. TROPHIES row below opens the Trophy Hall.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
 -- dev version stamp lives here now, not in player view
-label(settingsPanel, "PW client 2027-01-02-ui18-cream",
+label(settingsPanel, "PW client 2027-01-02-ui19-dialogue",
 	UDim2.fromOffset(388, 16), UDim2.fromOffset(16, 456), 11, COL.muted)
 
 local openPanel = nil
@@ -2691,6 +2698,8 @@ local function bindRemotes(folder)
 		local hadJob = state.job ~= nil
 		local prevJobId = state.job and state.job.id or nil -- crew4 next-job pick
 		local prevLocation = state.location
+		local prevDemoDone, prevDemoCleared = state.demoDone, tonumber(state.demoCleared) or 0
+		local demoWasFirstState = not gotFirstState
 
 		for _, k in ipairs({ "coins", "level", "xp", "xpNext", "tank", "tankMax", "nozzle", "foamOn", "hoseRange" }) do
 			if incoming[k] ~= nil then state[k] = incoming[k] end
@@ -2741,6 +2750,41 @@ local function bindRemotes(folder)
 		-- the crew contract never displayed.
 		if tonumber(incoming.jobsDone) ~= nil then state.jobsDone = incoming.jobsDone end
 		if incoming.demoDone ~= nil then state.demoDone = incoming.demoDone == true end
+		if tonumber(incoming.demoCleared) ~= nil then state.demoCleared = incoming.demoCleared end
+		if tonumber(incoming.demoGoal) ~= nil and incoming.demoGoal > 0 then state.demoGoal = incoming.demoGoal end
+		if type(incoming.demoPos) == "table" then state.demoPos = incoming.demoPos end
+		-- CODE+PLAYABILITY round2 demo feedback: first dirt / half /
+		-- done popups + sound hooks + confetti, so the verb pays off
+		-- instantly (inspiration: +gain popups, bar filling). Never
+		-- on the first state (returning player, no fake celebration).
+		if not demoWasFirstState and settings.gainPopup then
+			local goal = math.max(tonumber(state.demoGoal) or 110, 1)
+			local nowCleared = tonumber(state.demoCleared) or 0
+			if state.demoDone and not prevDemoDone then
+				settings.R3.play("success", "complete")
+				settings.gainPopup("DEMO DONE -- crisp line! Buy the Longer Hose", COL.gold)
+				settings.R3.confetti(popupHolder, function(holder, col, i)
+					local piece = make("Frame", {
+						BackgroundColor3 = col, BorderSizePixel = 0,
+						Size = UDim2.fromOffset(9, 14),
+						Position = UDim2.new(0.5, -260 + (i * 41) % 520, 0.22, -(i * 17) % 60),
+						Rotation = (i * 53) % 180,
+					}, holder)
+					pcall(function()
+						TweenService:Create(piece, TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+							{ Position = piece.Position + UDim2.fromOffset((i % 5 - 2) * 30, 340),
+								Rotation = piece.Rotation + 260, BackgroundTransparency = 1 }):Play()
+					end)
+					return piece
+				end, { COL.cyan, COL.gold, COL.green, COL.teal })
+			elseif not state.demoDone and prevDemoCleared == 0 and nowCleared > 0 then
+				settings.R3.play("success", "milestone")
+				settings.gainPopup("FIRST DIRT CLEAN -- keep sweeping!", COL.green)
+			elseif not state.demoDone and prevDemoCleared < goal * 0.5 and nowCleared >= goal * 0.5 then
+				settings.R3.play("success", "milestone")
+				settings.gainPopup("DEMO HALF CLEAN -- nice line!", COL.cyan)
+			end
+		end
 		if type(incoming.contract) == "table" then state.contract = incoming.contract end
 	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
 	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
@@ -6559,9 +6603,19 @@ do
 				state._washTargetName = t and t.name or nil -- UI14 zone-row marker
 				settings.TRAIL.minDist = 7
 			else
-				settings.TRAIL.target = nil
+				-- CODE+PLAYABILITY round2: STEP 1 demo gets the trail
+				-- (spawn->wall is 46 studs; first dirt <15s needs the
+				-- arrows, not a SHOP marker pointing elsewhere).
+				local fs = state._firstStep and state._firstStep() or nil
+				if fs and fs.phase == "demo" and type(state.demoPos) == "table"
+					and tonumber(state.demoPos.x) and tonumber(state.demoPos.z) then
+					settings.TRAIL.target = { state.demoPos.x, state.demoPos.z, 4 }
+					settings.TRAIL.minDist = 7
+				else
+					settings.TRAIL.target = nil
+					settings.TRAIL.minDist = 16
+				end
 				state._washTargetName = nil
-				settings.TRAIL.minDist = 16
 			end
 		end
 		if atSite() then
@@ -6571,9 +6625,14 @@ do
 			V6.jobMarker.Visible = false
 			return
 		end
-		-- Hub (or location unknown): SHOP marker only (supports the
-		-- first-buy flow). No BOARD marker -- TAKE A JOB is UI.
-		if type(state.shopPos) == "table" then
+		-- Hub: WASH BAY marker during STEP 1 demo, else SHOP marker
+		-- (first-buy flow). No BOARD marker -- TAKE A JOB is UI.
+		local fsM = state._firstStep and state._firstStep() or nil
+		if fsM and fsM.phase == "demo" and type(state.demoPos) == "table"
+			and tonumber(state.demoPos.x) and tonumber(state.demoPos.z) then
+			placeMarker(V6.jobMarker, V6.jobMarkerText, state.demoPos.x,
+				state.demoPos.z, "WASH BAY", COL.gold, 9)
+		elseif type(state.shopPos) == "table" then
 			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
 				state.shopPos.z, "SHOP", COL.cyan, 9)
 		else
@@ -7502,7 +7561,7 @@ do
 		local moveFrac = clamp(speed / 16, 0, 1.4)
 		G.bobPhase = G.bobPhase + dt * (4 + speed * 0.85)
 		local bobAmp = (G.firstPerson and 0.6 or 1)
-			* (settings.reducedMotion and 0.25 or 1)
+			* (settings.reducedMotion and 0.1 or 1)
 		local bobY = math.sin(G.bobPhase * 2) * 0.04 * moveFrac * bobAmp
 			+ math.sin(os.clock() * 1.6) * 0.012 * bobAmp
 		local bobX = math.cos(G.bobPhase) * 0.03 * moveFrac * bobAmp
@@ -7512,8 +7571,10 @@ do
 			clamp(-localVel.X * 0.006, -0.07, 0.07), clamp(dt * 6, 0, 1))
 		G.recoilAmt = lerp(G.recoilAmt, spraying and 1 or 0,
 			clamp(dt * 14, 0, 1))
-		local jitter = spraying and math.sin(os.clock() * 47) * 0.008
-			* G.recoilAmt or 0
+		-- 47Hz jitter aliases at 60fps and is exactly what
+		-- reduced-motion exists to remove: off, not scaled
+		local jitter = (spraying and not settings.reducedMotion)
+			and math.sin(os.clock() * 47) * 0.008 * G.recoilAmt or 0
 		G.aimCF = CFrame.new(bobX, G.liftY + bobY, 0.1 + G.recoilAmt * 0.09)
 			* CFrame.Angles(G.pitch + G.recoilAmt * 0.045 + jitter,
 				G.yaw, G.roll)
@@ -7566,10 +7627,12 @@ end
 
 local recoil = 0
 local recoilMotors = {}
+local recoilChar = nil
 
 local function findRecoilMotors()
 	recoilMotors = {}
 	local char = player.Character
+	recoilChar = char
 	if not char then return end
 	local upper = char:FindFirstChild("UpperTorso")
 	local torso = char:FindFirstChild("Torso")
@@ -7588,6 +7651,24 @@ local function findRecoilMotors()
 	if grip and grip:IsA("Motor6D") then
 		table.insert(recoilMotors, { motor = grip, strength = 0.7, role = "grip" })
 	end
+	-- Two-hand brace (Animation round 2): left arm comes up to
+	-- the fore-grip while the wand is equipped instead of hanging
+	-- in default idle. Fixed Motor6D offsets, NOT IK -- the hand
+	-- will not land exactly on the lance on every avatar scale,
+	-- so angles stay modest (brace, not a locked grip) and the
+	-- whole pose blends in/out. Sign follows the right-arm aim
+	-- convention above (-X raises forward); QC must Play-check
+	-- hand-vs-lance at player height before calling this done.
+	local lShoulder = (upper and upper:FindFirstChild("LeftShoulder"))
+		or (torso and torso:FindFirstChild("Left Shoulder"))
+	if lShoulder and lShoulder:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = lShoulder, strength = 1, role = "lshoulder" })
+	end
+	local lUpper = char:FindFirstChild("LeftUpperArm")
+	local lElbow = lUpper and lUpper:FindFirstChild("LeftElbow")
+	if lElbow and lElbow:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = lElbow, strength = 1, role = "lelbow" })
+	end
 end
 
 connect(RunService, "Stepped", function(timeArg, dtArg)
@@ -7605,13 +7686,21 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 	local aimAmt = (equipped and not heroActive and not openPanel)
 		and (spraying and 1 or 0.55) or 0
 	state._gunAimAmt = lerp(state._gunAimAmt or 0, aimAmt, clamp(dt * 8, 0, 1))
+	-- grip brace: full while spraying, relaxed hold equipped,
+	-- released for panels/driving; pose itself is not motion, so
+	-- reduced-motion keeps the brace and only kills jitter/sway
+	local driving = state.truck and state.truck.driving
+	local gripTarget = (equipped and not openPanel and not driving)
+		and (spraying and 1 or 0.55) or 0
+	state._gripAmt = lerp(state._gripAmt or 0, gripTarget, clamp(dt * 7, 0, 1))
 	local camPitch = 0
 	local cam = camera()
 	if cam then
 		camPitch = clamp(math.asin(clamp(cam.CFrame.LookVector.Y, -1, 1)), -0.65, 0.65)
 	end
 	state._gunAimPitch = lerp(state._gunAimPitch or 0, camPitch, clamp(dt * 10, 0, 1))
-	if recoil < 0.003 and not spraying and state._gunAimAmt < 0.01 then
+	if recoil < 0.003 and not spraying and state._gunAimAmt < 0.01
+		and (state._gripAmt or 0) < 0.01 then
 		if #recoilMotors > 0 then
 			for _, entry in ipairs(recoilMotors) do
 				pcall(function() entry.motor.Transform = CFrame.new() end)
@@ -7620,20 +7709,40 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 		end
 		return
 	end
-	if #recoilMotors == 0 then findRecoilMotors() end
+	if #recoilMotors == 0 or recoilChar ~= player.Character then
+		findRecoilMotors() -- respawn: old motors belong to old char
+	end
 	local t = os.clock()
 	local aimShare = { shoulder = 0.55, elbow = 0.25, grip = 0.35 }
+	local gripAmt = state._gripAmt or 0
 	for _, entry in ipairs(recoilMotors) do
-		local s = entry.strength * recoil
-		local kick = math.rad(4.5) * s
-			+ math.sin(t * 47) * math.rad(0.7) * s
-		local sway = math.sin(t * 31) * math.rad(0.9) * s
-		local aim = -(state._gunAimPitch or 0)
-			* (aimShare[entry.role] or 0.3) * state._gunAimAmt
-		pcall(function()
-			entry.motor.Transform = CFrame.Angles(
-				aim - kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
-		end)
+		if entry.role == "lshoulder" or entry.role == "lelbow" then
+			-- brace toward the fore-grip + follow aim pitch a
+			-- share, so the left hand tracks the lance up/down
+			local pitch = -(state._gunAimPitch or 0) * 0.45 * gripAmt
+			local rx, rz
+			if entry.role == "lshoulder" then
+				rx, rz = -0.78 * gripAmt + pitch, 0.38 * gripAmt
+			else
+				rx, rz = -0.62 * gripAmt + pitch * 0.5, 0.16 * gripAmt
+			end
+			pcall(function()
+				entry.motor.Transform = CFrame.Angles(rx, 0, rz)
+			end)
+		else
+			local s = entry.strength * recoil
+			-- reduced-motion: jitter/sway off, steady kick halved
+			local rm = settings.reducedMotion
+			local kick = math.rad(4.5) * s * (rm and 0.4 or 1)
+				+ (rm and 0 or math.sin(t * 47) * math.rad(0.7) * s)
+			local sway = rm and 0 or math.sin(t * 31) * math.rad(0.9) * s
+			local aim = -(state._gunAimPitch or 0)
+				* (aimShare[entry.role] or 0.3) * state._gunAimAmt
+			pcall(function()
+				entry.motor.Transform = CFrame.Angles(
+					aim - kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
+			end)
+		end
 	end
 end)
 
@@ -7859,8 +7968,8 @@ connect(RunService, "RenderStepped", function(dt)
 		crosshair.Position = UDim2.fromOffset(cx / s, cy / s)
 	end
 	local targetRing = spraying and 24 or 20 -- Jan 2: was 44/28 + tick sunburst
-	if cam and not settings.reducedMotion then
-		local wantFov = spraying and 73 or 70
+	if cam then
+		local wantFov = (spraying and not settings.reducedMotion) and 73 or 70
 		if math.abs((cam.FieldOfView or 70) - wantFov) > 0.05 then
 			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
 		end
@@ -8586,11 +8695,31 @@ settings.TEX.start = function() -- function scope: 200-local cap
 			if seam then return 0.70 * brush, false end
 			return brush, false
 		elseif kind == "grass" then
-			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
-			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
-			if blade > 0.82 then return 1.28 * patch, false end
-			if blade < 0.14 then return 0.70 * patch, false end
-			return patch, false
+			-- MAP r2 (v0540 flat lawn): multi-scale + hue shift, not
+			-- just shade. Big lush/dry patches, medium clumps,
+			-- elongated blade streaks, soil flecks. Returns tint
+			-- multipliers (r,g,b) as extra values.
+			local patch = 0.72 + vnoise(u, v, 7.0) * 0.58
+			local clump = 0.86 + vnoise(u, v, 1.7) * 0.3
+			local blade = hash2(math.floor(u * 15), math.floor(v * 2.4))
+			local dry = vnoise(u + 31, v + 17, 9.0)
+			local shade = patch * clump
+			if blade > 0.84 then shade = shade * 1.3
+			elseif blade < 0.13 then shade = shade * 0.68 end
+			if hash2(math.floor(u * 6), math.floor(v * 6)) > 0.972 then
+				return shade * 0.62, false, 1.35, 1.02, 0.6 -- soil fleck
+			end
+			if dry > 0.63 then -- sun-dried yellow-green drift
+				local k = math.min(1, (dry - 0.63) * 3.2)
+				return shade * (1 + k * 0.14), false,
+					1 + k * 0.34, 1 + k * 0.1, 1 - k * 0.42
+			end
+			if dry < 0.36 then -- lush deep drift
+				local k = math.min(1, (0.36 - dry) * 3.0)
+				return shade * (1 - k * 0.1), false,
+					1 - k * 0.2, 1 + k * 0.06, 1 - k * 0.14
+			end
+			return shade, false
 		elseif kind == "stucco" then
 			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
 			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
@@ -8624,13 +8753,16 @@ settings.TEX.start = function() -- function scope: 200-local cap
 		if face == "Left" or face == "Right" then return s.Z, s.Y end
 		return s.X, s.Z
 	end
-	local function imageFor(kind, tint, fw, fh)
-		local key = string.format("%s|%d,%d,%d|%d|%d", kind,
+	local function imageFor(kind, tint, fw, fh, off) -- MAP r2 off breaks tile repetition
+		off = off or 0
+		local key = string.format("%s|%d,%d,%d|%d|%d|%d", kind,
 			math.floor(tint.R * 255), math.floor(tint.G * 255),
-			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5))
+			math.floor(tint.B * 255), math.floor(fw + 0.5), math.floor(fh + 0.5),
+			math.floor(off * 10))
 		if TEX.cache[key] then return TEX.cache[key] end
-		local W = math.clamp(math.floor(fw * 9 / 64 + 0.5) * 64, 64, 512)
-		local H = math.clamp(math.floor(fh * 9 / 64 + 0.5) * 64, 64, 512)
+		local pps = kind == "grass" and 14 or 9 -- MAP r2 crisper blades
+		local W = math.clamp(math.floor(fw * pps / 64 + 0.5) * 64, 64, 512)
+		local H = math.clamp(math.floor(fh * pps / 64 + 0.5) * 64, 64, 512)
 		local img = nil
 		local okSvc, svc = pcall(function() return game:GetService("AssetService") end)
 		if okSvc and svc then
@@ -8646,12 +8778,13 @@ settings.TEX.start = function() -- function scope: 200-local cap
 			local v = (1 - (py + 0.5) / H) * fh
 			for px = 0, W - 1 do
 				local u = (px + 0.5) / W * fw
-				local shade, mortar = pattern(kind, u, v)
+				local shade, mortar, kr, kg, kb = pattern(kind, u + off, v + off * 0.7)
 				local r, g, b
 				if mortar then
 					r, g, b = 208 * shade, 200 * shade, 188 * shade
 				else
-					r, g, b = tr * shade, tg * shade, tb * shade
+					r, g, b = tr * shade * (kr or 1), tg * shade * (kg or 1),
+						tb * shade * (kb or 1)
 				end
 				local o = (py * W + px) * 4
 				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
@@ -8733,7 +8866,9 @@ settings.TEX.start = function() -- function scope: 200-local cap
 							local fw, fh = faceDims(part, face)
 							local img = nil
 							if fw <= 110 and fh <= 110 then
-								img = imageFor(kind, part.Color, fw, fh)
+								img = imageFor(kind, part.Color, fw, fh,
+								kind == "grass" and ((math.floor(part.Position.X / 36)
+									+ math.floor(part.Position.Z / 36) * 3) % 4) * 13.7 or 0)
 							else
 								made = true -- too big to texture crisply; do not retry
 							end
@@ -9493,19 +9628,31 @@ settings.TRAIL.start()
 	-- dialogue box
 	-- UI10: 158 tall clipped Wanda's 4-line first line; bottom
 	-- still clears hotbar, 680 fits 700 portrait
-	local dlg = chunky(hidden, UDim2.fromOffset(680, 186), UDim2.new(0.5, -340, 1, -294),
-		Color3.fromRGB(30, 34, 78), Color3.fromRGB(52, 62, 130), 20, 70)
+	-- UI19 declutter: cream like the HUD (was a dark navy slab, a
+	-- second game), 620 wide with breathing room, bottom-anchored
+	-- ABOVE the hotbar (bottom edge DH-108) so Wanda + objective
+	-- stay visible; no portrait, name tag + line dots only.
+	local dlg = chunky(hidden, UDim2.fromOffset(620, 172), UDim2.new(0.5, 0, 1, -108),
+		Color3.fromRGB(255, 250, 238), Color3.fromRGB(255, 255, 255), 20, 70)
+	dlg.AnchorPoint = Vector2.new(0.5, 1)
 	dlg.Active = true -- UI10: backdrop click-through
 	dlg.Name = "WorkerE_Dialogue"; dlg.Visible = false
-	local nameTag = chunky(dlg, UDim2.fromOffset(340, 40), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
-	txt(nameTag, CFG.npcName, UDim2.fromOffset(324, 40), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
-	local dlgText = txt(dlg, "", UDim2.fromOffset(636, 76), UDim2.fromOffset(22, 56), 19, WHITE, Enum.TextXAlignment.Left, 72)
+	local nameTag = chunky(dlg, UDim2.fromOffset(320, 38), UDim2.fromOffset(18, 14), ACCENT, ACCENT2, 12, 72)
+	local nameTxt = txt(nameTag, CFG.npcName, UDim2.fromOffset(304, 38), UDim2.fromOffset(12, 0), 18, WHITE, Enum.TextXAlignment.Left, 73)
+	nameTxt.TextStrokeTransparency = 1
+	local dlgText = txt(dlg, "", UDim2.fromOffset(576, 66), UDim2.fromOffset(22, 58), 19, INK, Enum.TextXAlignment.Left, 72)
 	dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(130, 44), UDim2.fromOffset(384, 136),
+	dlgText.TextStrokeTransparency = 1 -- ink on cream needs no stroke halo
+	-- line dots: how much talk is left, at a glance (no counter card)
+	local dlgDots = {}
+	for i = 1, #CFG.lines do
+		dlgDots[i] = art(dlg, "dlgDot" .. i, 22 + (i - 1) * 18, 140, 11, 11, ACCENT, 0.75, 0, 0.5, 73)
+	end
+	local skipBtn = btn(dlg, "SKIP ▸▸", UDim2.fromOffset(124, 42), UDim2.fromOffset(330, 120),
 		Color3.fromRGB(90, 100, 160), Color3.fromRGB(140, 155, 220), 14, 73)
-	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(150, 44), UDim2.fromOffset(524, 136), GREEN,
+	local nextBtn = btn(dlg, "NEXT ▸", UDim2.fromOffset(140, 42), UDim2.fromOffset(462, 120), GREEN,
 		Color3.fromRGB(120, 255, 170), 15, 73)
-	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 96),
+	local dlgHit = mk("TextButton", { Text = "", Size = UDim2.new(1, -40, 0, 104),
 		Position = UDim2.fromOffset(16, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 71 }, dlg)
 
 	-- proximity talk chip (HUD, hidden until near an NPC)
@@ -9712,6 +9859,9 @@ settings.TRAIL.start()
 		card.Visible = which == "card"
 		dlg.Visible = which == "dlg"
 		state._workerEOpen = which ~= nil
+		state._dlgOpen = which == "dlg" -- UI19 toast stack + guard read this
+		backdrop.Visible = which == "panel" or which == "card" -- dialogue: no dim over the NPC
+		if state._stackLayout then state._stackLayout() end
 		if which ~= nil and settings._hideNextJob then settings._hideNextJob() end
 		if which ~= nil then
 			-- CREW-B: one modal at a time (close SHOP/TAKE A JOB/
@@ -10132,6 +10282,10 @@ settings.TRAIL.start()
 		dlgShown = settings.reducedMotion and #dlgFull or 0
 		dlgText.Text = settings.reducedMotion and dlgFull or ""
 		nextBtn.Text = (i >= #CFG.lines) and "DONE ✓" or "NEXT ▸"
+		for di, dot in ipairs(dlgDots) do
+			dot.BackgroundTransparency = di == i and 0 or 0.75
+			dot.BackgroundColor3 = di < i and GREEN or ACCENT
+		end
 	end
 	local function openDlg()
 		-- UI16 dialogue only beside Wanda (hold-E chip / TALK / T
@@ -10525,22 +10679,18 @@ settings.TRAIL.start()
 end)()
 
 
--- DIALOGUE-OVERLAP GUARD (Bobby screenshot: dialogue box + 'Crew
--- Guide' + 'Dex - Demo Crew' nameplate stacked unreadable at NPC
--- close-up). Mechanism: dialogue is screen-space, nameplates/bubbles
--- are world-space BillboardGuis, and nothing suppressed either while
--- the other was up -- at close range both claim the same pixels, and
--- clustered NPCs stack their plates on each other. While any dialogue
--- is open this hides every BillboardGui within 34 studs of the
--- character (speaking + nearby NPC plates/bubbles/signs), hides the
--- objective/tutorial HUD card so it cannot stack over the scene, and
--- keeps the dialogue bottom-anchored clear of the NPC's head (several
--- games floated it 250-294px up, into head height at close-up).
--- Nameplate-class plates (named, or parented to a head part) are also
--- capped to 30 studs and forced single-line locally, so no plate
--- reads across the hub or wraps into a two-line block. Speech bubbles
--- keep their wrapping. Everything is client-local; originals are
--- restored when the dialogue closes.
+-- DIALOGUE-OVERLAP GUARD ui19 (Bobby screenshot + v0540 QC: dialogue
+-- centre clutter over objective/NPCs). One floating label at a time,
+-- everywhere: while dialogue is open it IS the label (every nearby
+-- nameplate/bubble hides, objective card hides, dialogue sits
+-- bottom-anchored ABOVE the hotbar -- the old guard shoved it to
+-- DH-18, covering the hotbar, while ui_audit modelled DH-294 and
+-- passed). Outside dialogue, the nearest speech bubble with text
+-- wins its cluster; clustered plates keep only the nearest, so
+-- NPCs never stack plates (spread-out crew tags still read). Client-local only; restores
+-- respect server state (a plate whose sibling bubble is speaking
+-- stays hidden). Billboard list is cached (workspace scan ~2s, not
+-- every 0.15s tick over ~47k descendants).
 ;(function() -- function scope: several clients sit at the 200-local chunk cap
 	local player = game:GetService("Players").LocalPlayer
 	local DLG = { WorkerE_Dialogue = true, DialogueCard = true, WorkBDialogue = true }
@@ -10548,29 +10698,40 @@ end)()
 		RefBarTutorialCard = true, ObjectivePill = true }
 	local PLATE = { Nameplate = true, CrewTag = true, SpeechBubble = true, NpcBubble = true }
 	local BUBBLE = { SpeechBubble = true, NpcBubble = true }
-	local hiddenBB, hiddenHud, tick = {}, {}, 0
+	local ourHidden, hiddenHud, plates, tick = {}, {}, {}, 0
+	local function bbText(bb)
+		for _, d in ipairs(bb:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Text ~= "" then return true end
+		end
+		return false
+	end
+	local function siblingSpeaking(bb) -- plate beside a live bubble stays off
+		local parent = bb.Parent
+		if not parent then return false end
+		for _, sib in ipairs(parent:GetChildren()) do
+			if sib ~= bb and BUBBLE[sib.Name] and sib:IsA("BillboardGui")
+				and sib.Enabled and bbText(sib) then return true end
+		end
+		return false
+	end
+	local function setBB(bb, on)
+		if on then
+			if ourHidden[bb] then
+				ourHidden[bb] = nil
+				if bb.Parent and (not BUBBLE[bb.Name] or bbText(bb))
+					and not siblingSpeaking(bb) then bb.Enabled = true end
+			end
+		elseif bb.Enabled then
+			ourHidden[bb] = true
+			bb.Enabled = false
+		end
+	end
 	local function shown(o)
 		while o and not o:IsA("ScreenGui") do
 			if o:IsA("GuiObject") and not o.Visible then return false end
 			o = o.Parent
 		end
 		return o ~= nil and o.Enabled
-	end
-	local function restore()
-		for bb in pairs(hiddenBB) do
-			if bb.Parent then
-				-- never resurrect an empty bubble the game switched off
-				-- while we held it hidden
-				local hasText = false
-				for _, d in ipairs(bb:GetDescendants()) do
-					if d:IsA("TextLabel") and d.Text ~= "" then hasText = true break end
-				end
-				if hasText then bb.Enabled = true end
-			end
-		end
-		hiddenBB = {}
-		for o in pairs(hiddenHud) do if o.Parent then o.Visible = true end end
-		hiddenHud = {}
 	end
 	local function step()
 		local pg = player and player:FindFirstChildOfClass("PlayerGui")
@@ -10580,31 +10741,22 @@ end)()
 		for _, d in ipairs(pg:GetDescendants()) do
 			if DLG[d.Name] and d:IsA("GuiObject") and shown(d) then
 				dlgOpen = true
-				-- bottom-anchor: clear of the NPC head at close-up
+				-- bottom edge above the hotbar (DH-108), never over it
 				if d.AnchorPoint ~= Vector2.new(0.5, 1) then d.AnchorPoint = Vector2.new(0.5, 1) end
-				local want = UDim2.new(0.5, 0, 1, -18)
+				local want = UDim2.new(0.5, 0, 1, -108)
 				if d.Position ~= want then d.Position = want end
-			elseif HUD[d.Name] and d:IsA("GuiObject") and d.Visible and shown(d) then
-				hiddenHud[d] = true -- applied below only if dialogue open
+			elseif HUD[d.Name] and d:IsA("GuiObject") then
+				if dlgOpen or shown(d) then hiddenHud[d] = hiddenHud[d] or d.Visible end
 			end
 		end
-		if not dlgOpen then
-			-- HUD entries collected above were never hidden; drop them
-			if next(hiddenBB) or next(hiddenHud) then
-				local keep = hiddenHud; hiddenHud = {}
-				-- restore only what a previous open actually hid: those
-				-- are exactly the currently-invisible ones
-				for o in pairs(keep) do if o.Parent and not o.Visible then hiddenHud[o] = true end end
-				restore()
-			end
-			hiddenHud = {}
+		for o, was in pairs(hiddenHud) do
+			if not o.Parent then hiddenHud[o] = nil
+			elseif dlgOpen then o.Visible = false
+			else o.Visible = was; hiddenHud[o] = nil end
 		end
-		-- plate cap/single-line pass: every ~2s, and on dialogue open
-		if dlgOpen or tick % 13 == 0 then
-			local char = player.Character
-			local root = char and char:FindFirstChild("HumanoidRootPart")
-			local cam = workspace.CurrentCamera
-			local origin = (root and root.Position) or (cam and cam.CFrame.Position)
+		-- refresh cached plate list ~2s (new NPCs/crew appear)
+		if tick % 13 == 1 or #plates == 0 then
+			plates = {}
 			for _, bb in ipairs(workspace:GetDescendants()) do
 				if bb:IsA("BillboardGui") then
 					local parent = bb.Parent
@@ -10620,21 +10772,57 @@ end)()
 								end
 							end
 						end
-					end
-					if dlgOpen and origin and bb.Enabled and not hiddenBB[bb] then
-						local adornee = bb.Adornee or parent
-						if adornee and adornee:IsA("BasePart")
-							and (adornee.Position - origin).Magnitude <= 34 then
-							hiddenBB[bb] = true
-							bb.Enabled = false
-						end
+						plates[#plates + 1] = bb
 					end
 				end
 			end
 		end
-		if dlgOpen then
-			for o in pairs(hiddenHud) do if o.Parent and o.Visible then o.Visible = false end end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local cam = workspace.CurrentCamera
+		local origin = (root and root.Position) or (cam and cam.CFrame.Position)
+		if not origin then return end
+		-- one label per cluster: a speaking bubble suppresses plates
+		-- near it; clustered plates keep only the nearest (spread-out
+		-- crew tags still read). Dialogue open suppresses everything.
+		local cands = {}
+		if not dlgOpen then
+			for _, bb in ipairs(plates) do
+				if bb.Parent and (bb.Enabled or ourHidden[bb]) then
+					local adornee = bb.Adornee or bb.Parent
+					if adornee and adornee:IsA("BasePart") then
+						local dist = (adornee.Position - origin).Magnitude
+						local speaking = BUBBLE[bb.Name] and bbText(bb)
+						if speaking or dist <= 26 then
+							cands[#cands + 1] = { bb = bb, pos = adornee.Position,
+								dist = dist, speaking = speaking }
+						end
+					end
+				end
+			end
+			table.sort(cands, function(a, b)
+				if a.speaking ~= b.speaking then return a.speaking end
+				return a.dist < b.dist
+			end)
 		end
+		local kept = {}
+		for _, c in ipairs(cands) do
+			local clash = false
+			for _, k in ipairs(kept) do
+				if (c.pos - k.pos).Magnitude < (k.speaking and 11 or 7) then
+					clash = true; break
+				end
+			end
+			if not clash then kept[#kept + 1] = c end
+			setBB(c.bb, not clash)
+		end
+		-- anything not a candidate (far plate, empty bubble, dialogue
+		-- open) that WE hid stays hid until it qualifies again; server
+		-- state for the rest is untouched
+		if dlgOpen then
+			for _, bb in ipairs(plates) do if bb.Parent then setBB(bb, false) end end
+		end
+		for bb in pairs(ourHidden) do if not bb.Parent then ourHidden[bb] = nil end end
 	end
 	task.spawn(function()
 		while true do

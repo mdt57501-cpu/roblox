@@ -1,4 +1,82 @@
-local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
+t then return maskFolder end
+	maskFolder = Instance.new("Folder")
+	maskFolder.Name = "DirtMasks"
+	maskFolder.Parent = workspace
+	return maskFolder
+end
+
+-- Build one surface's EditableImage + decal part.
+local function buildImageSurface(rec, seed)
+	local def = rec.def
+	local W, H = rec.W, rec.H
+	local img = nil
+	if AssetService then
+		local ok, res = pcall(function()
+			return AssetService:CreateEditableImage({ Size = Vector2.new(W, H) })
+		end)
+		if ok then img = res end
+	end
+	if not img then return false end
+	rec.img = img
+	rec.buf = buffer.create(W * H * 4)
+	rec.typeBuf = buffer.create(W * H)
+	local dirtyPx = 0 -- baseline dirt coverage, for trail targeting
+	for py = 0, H - 1 do
+		local dv = (0.5 - (py + 0.5) / H) * def.h
+		for px = 0, W - 1 do
+			local du = ((px + 0.5) / W - 0.5) * def.w
+			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
+			if a > 0.1 then dirtyPx += 1 end
+			local o = (py * W + px) * 4
+			buffer.writeu8(rec.buf, o, math.floor(r))
+			buffer.writeu8(rec.buf, o + 1, math.floor(g))
+			buffer.writeu8(rec.buf, o + 2, math.floor(b))
+			buffer.writeu8(rec.buf, o + 3, math.floor(a * 255))
+			buffer.writeu8(rec.typeBuf, py * W + px, ti)
+		end
+	end
+	-- Pre-erase (resume/co-op) runs after build, so this baseline is
+	-- the untouched dirt; remaining/base = unfinished fraction.
+	rec._dirtBase = dirtyPx / math.max(W * H, 1)
+	local okWrite = pcall(function()
+		img:WritePixelsBuffer(Vector2.new(0, 0), Vector2.new(W, H), rec.buf)
+	end)
+	if not okWrite then return false end
+	local part = Instance.new("Part")
+	part.Name = "DirtMask"
+	part.Size = Vector3.new(def.w, def.h, 0.05)
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.CFrame = CFrame.fromMatrix(rec.center + rec.normal * 0.045,
+		rec.right, rec.upv, rec.normal)
+	part.Parent = ensureMaskFolder()
+	local decal = Instance.new("Decal")
+	decal.Face = Enum.NormalId.Back -- local +Z = outward normal
+	decal.Transparency = 0
+	pcall(function() decal.ColorMapContent = Content.fromObject(img) end)
+	decal.Parent = part
+	rec.part = part
+	rec.built = true
+	return true
+end
+
+-- Fallback: overlapping soft discs (only if EditableImage unavailable).
+local function buildDiscSurface(rec, seed)
+	local def = rec.def
+	rec.buf = nil -- image build may have failed after allocating it;
+	-- trail scan must read discs (its _dirtBase units), not stale buf
+	rec.discs = {}
+	local pitch = 0.85
+	local cols = math.max(1, math.floor(def.w / pitch))
+	local rows = math.max(1, math.floor(def.h / pitch))
+	for i = 0, cols - 1 do
+		for j = 0, rows - 1 do
+			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
+			local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
 			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
 			if a > 0.05 then
 				local part = Instance.new("Part")
@@ -526,9 +604,19 @@ do
 				state._washTargetName = t and t.name or nil -- UI14 zone-row marker
 				settings.TRAIL.minDist = 7
 			else
-				settings.TRAIL.target = nil
+				-- CODE+PLAYABILITY round2: STEP 1 demo gets the trail
+				-- (spawn->wall is 46 studs; first dirt <15s needs the
+				-- arrows, not a SHOP marker pointing elsewhere).
+				local fs = state._firstStep and state._firstStep() or nil
+				if fs and fs.phase == "demo" and type(state.demoPos) == "table"
+					and tonumber(state.demoPos.x) and tonumber(state.demoPos.z) then
+					settings.TRAIL.target = { state.demoPos.x, state.demoPos.z, 4 }
+					settings.TRAIL.minDist = 7
+				else
+					settings.TRAIL.target = nil
+					settings.TRAIL.minDist = 16
+				end
 				state._washTargetName = nil
-				settings.TRAIL.minDist = 16
 			end
 		end
 		if atSite() then
@@ -538,9 +626,14 @@ do
 			V6.jobMarker.Visible = false
 			return
 		end
-		-- Hub (or location unknown): SHOP marker only (supports the
-		-- first-buy flow). No BOARD marker -- TAKE A JOB is UI.
-		if type(state.shopPos) == "table" then
+		-- Hub: WASH BAY marker during STEP 1 demo, else SHOP marker
+		-- (first-buy flow). No BOARD marker -- TAKE A JOB is UI.
+		local fsM = state._firstStep and state._firstStep() or nil
+		if fsM and fsM.phase == "demo" and type(state.demoPos) == "table"
+			and tonumber(state.demoPos.x) and tonumber(state.demoPos.z) then
+			placeMarker(V6.jobMarker, V6.jobMarkerText, state.demoPos.x,
+				state.demoPos.z, "WASH BAY", COL.gold, 9)
+		elseif type(state.shopPos) == "table" then
 			placeMarker(V6.jobMarker, V6.jobMarkerText, state.shopPos.x,
 				state.shopPos.z, "SHOP", COL.cyan, 9)
 		else
@@ -1469,7 +1562,7 @@ do
 		local moveFrac = clamp(speed / 16, 0, 1.4)
 		G.bobPhase = G.bobPhase + dt * (4 + speed * 0.85)
 		local bobAmp = (G.firstPerson and 0.6 or 1)
-			* (settings.reducedMotion and 0.25 or 1)
+			* (settings.reducedMotion and 0.1 or 1)
 		local bobY = math.sin(G.bobPhase * 2) * 0.04 * moveFrac * bobAmp
 			+ math.sin(os.clock() * 1.6) * 0.012 * bobAmp
 		local bobX = math.cos(G.bobPhase) * 0.03 * moveFrac * bobAmp
@@ -1479,8 +1572,10 @@ do
 			clamp(-localVel.X * 0.006, -0.07, 0.07), clamp(dt * 6, 0, 1))
 		G.recoilAmt = lerp(G.recoilAmt, spraying and 1 or 0,
 			clamp(dt * 14, 0, 1))
-		local jitter = spraying and math.sin(os.clock() * 47) * 0.008
-			* G.recoilAmt or 0
+		-- 47Hz jitter aliases at 60fps and is exactly what
+		-- reduced-motion exists to remove: off, not scaled
+		local jitter = (spraying and not settings.reducedMotion)
+			and math.sin(os.clock() * 47) * 0.008 * G.recoilAmt or 0
 		G.aimCF = CFrame.new(bobX, G.liftY + bobY, 0.1 + G.recoilAmt * 0.09)
 			* CFrame.Angles(G.pitch + G.recoilAmt * 0.045 + jitter,
 				G.yaw, G.roll)
@@ -1533,10 +1628,12 @@ end
 
 local recoil = 0
 local recoilMotors = {}
+local recoilChar = nil
 
 local function findRecoilMotors()
 	recoilMotors = {}
 	local char = player.Character
+	recoilChar = char
 	if not char then return end
 	local upper = char:FindFirstChild("UpperTorso")
 	local torso = char:FindFirstChild("Torso")
@@ -1555,6 +1652,24 @@ local function findRecoilMotors()
 	if grip and grip:IsA("Motor6D") then
 		table.insert(recoilMotors, { motor = grip, strength = 0.7, role = "grip" })
 	end
+	-- Two-hand brace (Animation round 2): left arm comes up to
+	-- the fore-grip while the wand is equipped instead of hanging
+	-- in default idle. Fixed Motor6D offsets, NOT IK -- the hand
+	-- will not land exactly on the lance on every avatar scale,
+	-- so angles stay modest (brace, not a locked grip) and the
+	-- whole pose blends in/out. Sign follows the right-arm aim
+	-- convention above (-X raises forward); QC must Play-check
+	-- hand-vs-lance at player height before calling this done.
+	local lShoulder = (upper and upper:FindFirstChild("LeftShoulder"))
+		or (torso and torso:FindFirstChild("Left Shoulder"))
+	if lShoulder and lShoulder:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = lShoulder, strength = 1, role = "lshoulder" })
+	end
+	local lUpper = char:FindFirstChild("LeftUpperArm")
+	local lElbow = lUpper and lUpper:FindFirstChild("LeftElbow")
+	if lElbow and lElbow:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = lElbow, strength = 1, role = "lelbow" })
+	end
 end
 
 connect(RunService, "Stepped", function(timeArg, dtArg)
@@ -1572,13 +1687,21 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 	local aimAmt = (equipped and not heroActive and not openPanel)
 		and (spraying and 1 or 0.55) or 0
 	state._gunAimAmt = lerp(state._gunAimAmt or 0, aimAmt, clamp(dt * 8, 0, 1))
+	-- grip brace: full while spraying, relaxed hold equipped,
+	-- released for panels/driving; pose itself is not motion, so
+	-- reduced-motion keeps the brace and only kills jitter/sway
+	local driving = state.truck and state.truck.driving
+	local gripTarget = (equipped and not openPanel and not driving)
+		and (spraying and 1 or 0.55) or 0
+	state._gripAmt = lerp(state._gripAmt or 0, gripTarget, clamp(dt * 7, 0, 1))
 	local camPitch = 0
 	local cam = camera()
 	if cam then
 		camPitch = clamp(math.asin(clamp(cam.CFrame.LookVector.Y, -1, 1)), -0.65, 0.65)
 	end
 	state._gunAimPitch = lerp(state._gunAimPitch or 0, camPitch, clamp(dt * 10, 0, 1))
-	if recoil < 0.003 and not spraying and state._gunAimAmt < 0.01 then
+	if recoil < 0.003 and not spraying and state._gunAimAmt < 0.01
+		and (state._gripAmt or 0) < 0.01 then
 		if #recoilMotors > 0 then
 			for _, entry in ipairs(recoilMotors) do
 				pcall(function() entry.motor.Transform = CFrame.new() end)
@@ -1587,20 +1710,40 @@ connect(RunService, "Stepped", function(timeArg, dtArg)
 		end
 		return
 	end
-	if #recoilMotors == 0 then findRecoilMotors() end
+	if #recoilMotors == 0 or recoilChar ~= player.Character then
+		findRecoilMotors() -- respawn: old motors belong to old char
+	end
 	local t = os.clock()
 	local aimShare = { shoulder = 0.55, elbow = 0.25, grip = 0.35 }
+	local gripAmt = state._gripAmt or 0
 	for _, entry in ipairs(recoilMotors) do
-		local s = entry.strength * recoil
-		local kick = math.rad(4.5) * s
-			+ math.sin(t * 47) * math.rad(0.7) * s
-		local sway = math.sin(t * 31) * math.rad(0.9) * s
-		local aim = -(state._gunAimPitch or 0)
-			* (aimShare[entry.role] or 0.3) * state._gunAimAmt
-		pcall(function()
-			entry.motor.Transform = CFrame.Angles(
-				aim - kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
-		end)
+		if entry.role == "lshoulder" or entry.role == "lelbow" then
+			-- brace toward the fore-grip + follow aim pitch a
+			-- share, so the left hand tracks the lance up/down
+			local pitch = -(state._gunAimPitch or 0) * 0.45 * gripAmt
+			local rx, rz
+			if entry.role == "lshoulder" then
+				rx, rz = -0.78 * gripAmt + pitch, 0.38 * gripAmt
+			else
+				rx, rz = -0.62 * gripAmt + pitch * 0.5, 0.16 * gripAmt
+			end
+			pcall(function()
+				entry.motor.Transform = CFrame.Angles(rx, 0, rz)
+			end)
+		else
+			local s = entry.strength * recoil
+			-- reduced-motion: jitter/sway off, steady kick halved
+			local rm = settings.reducedMotion
+			local kick = math.rad(4.5) * s * (rm and 0.4 or 1)
+				+ (rm and 0 or math.sin(t * 47) * math.rad(0.7) * s)
+			local sway = rm and 0 or math.sin(t * 31) * math.rad(0.9) * s
+			local aim = -(state._gunAimPitch or 0)
+				* (aimShare[entry.role] or 0.3) * state._gunAimAmt
+			pcall(function()
+				entry.motor.Transform = CFrame.Angles(
+					aim - kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
+			end)
+		end
 	end
 end)
 
@@ -1826,8 +1969,8 @@ connect(RunService, "RenderStepped", function(dt)
 		crosshair.Position = UDim2.fromOffset(cx / s, cy / s)
 	end
 	local targetRing = spraying and 24 or 20 -- Jan 2: was 44/28 + tick sunburst
-	if cam and not settings.reducedMotion then
-		local wantFov = spraying and 73 or 70
+	if cam then
+		local wantFov = (spraying and not settings.reducedMotion) and 73 or 70
 		if math.abs((cam.FieldOfView or 70) - wantFov) > 0.05 then
 			pcall(function() cam.FieldOfView = lerp(cam.FieldOfView, wantFov, clamp(dt * 8, 0, 1)) end)
 		end
@@ -2236,124 +2379,4 @@ settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 			h.LayoutOrder = order
 			h.ZIndex = 12
 		end
-		header(string.format("ACHIEVEMENTS  %d / %d earned", t.earned or 0, t.total or #t.list))
-		for _, a in ipairs(t.list) do
-			order += 1
-			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 58), nil)
-			row.LayoutOrder = order
-			row.BackgroundColor3 = a.earned and Color3.fromRGB(64, 54, 28) or COL.panelLight
-			local title = label(row, string.format("%s %s  %s", a.icon or "*",
-				a.name or a.id, a.earned and "[OK] EARNED" or "[ ] LOCKED"),
-				UDim2.fromOffset(330, 26), UDim2.fromOffset(12, 4), 16,
-				a.earned and COL.gold or COL.text)
-			title.ZIndex = 12
-			local desc = label(row, a.desc or "", UDim2.fromOffset(330, 22),
-				UDim2.fromOffset(12, 30), 13, COL.muted)
-			desc.ZIndex = 12
-			local _, fill = bar(row, UDim2.fromOffset(120, 12), UDim2.fromOffset(352, 14),
-				a.earned and COL.gold or COL.cyan)
-			setBar(fill, (tonumber(a.need) or 1) > 0 and (a.cur or 0) / a.need or 0)
-			local prog = label(row, string.format("%s / %s", fmt(a.cur or 0), fmt(a.need or 0)),
-				UDim2.fromOffset(120, 20), UDim2.fromOffset(352, 30), 13, COL.muted,
-				Enum.TextXAlignment.Right)
-			prog.ZIndex = 12
-		end
-		header("COLLECTIONS")
-		for _, c in ipairs(t.collections or {}) do
-			order += 1
-			local row = panelFrame(settings.R8.list, UDim2.fromOffset(488, 44), nil)
-			row.LayoutOrder = order
-			row.BackgroundColor3 = COL.panelLight
-			local done = (c.cur or 0) >= (c.need or 1)
-			local title = label(row, string.format("%s %s  %s", c.icon or "+",
-				c.name or "", done and "[OK] COMPLETE" or "[ ] IN PROGRESS"),
-				UDim2.fromOffset(330, 44), UDim2.fromOffset(12, 0), 15,
-				done and COL.gold or COL.text)
-			title.ZIndex = 12
-			local prog = label(row, string.format("%s / %s", fmt(c.cur or 0), fmt(c.need or 0)),
-				UDim2.fromOffset(120, 44), UDim2.fromOffset(352, 0), 14, COL.muted,
-				Enum.TextXAlignment.Right)
-			prog.ZIndex = 12
-		end
-		pcall(function() settings.R8.list.CanvasPosition = keepScroll end)
-		if settings.textScale ~= 1 then settings.R8.applyA11y() end -- UI14: jobs/shop did, trophies didn't
-	end
-	settings.R8.pill = panelFrame(root, UDim2.fromOffset(360, 28),
-		state._portrait and UDim2.new(0.5, -180, 1, -290)
-			or UDim2.new(0.5, -360, 0, (state._topY or 64) + 68))
-	settings.R8.pill.Name = "EnvPill"
-	if state._stackLayout then state._stackLayout() end
-	settings.R8.pill.Visible = false
-	settings.R8.pillText = label(settings.R8.pill, "", UDim2.fromOffset(336, 28), UDim2.fromOffset(12, 0),
-		14, COL.text, Enum.TextXAlignment.Center)
-	function settings.R8.refreshEnv()
-		local env = state.env
-		if type(env) ~= "table" then settings.R8.pill.Visible = false return end
-		local bits = {}
-		if env.season2 and env.season2.enabled then table.insert(bits, env.season2.name) end
-		if state.season and state.season.enabled then table.insert(bits, state.season.name) end
-		if env.dayNight then
-			local clock = tonumber(env.clock) or 15.9
-			local hh = math.floor(clock) % 24
-			local mm = math.floor((clock - math.floor(clock)) * 60)
-			table.insert(bits, string.format("%s %02d:%02d", env.phase or "day", hh, mm))
-		end
-		if env.weather then table.insert(bits, env.weatherName or "drizzle") end
-		local text = table.concat(bits, "  |  ")
-		settings.R8.pill.Visible = text ~= ""
-		if text ~= settings.R8.envText then settings.R8.envText = text settings.R8.pillText.Text = text end
-	end
-	function settings.R8.applyA11y()
-		local scale = clamp(tonumber(settings.textScale) or 1, 0.85, 1.45)
-		-- UI12: text scale never reached the WorkerE overlay (its
-		-- own root, built after this) -- WORKERS/CAREER/card/
-		-- dialogue/objective stayed 100% at the 145% setting.
-		-- Walk both roots; TextBox too (crew search).
-		local roots = { root }
-		local weRoot = gui and gui:FindFirstChild("WorkerE_Root")
-		if weRoot then roots[#roots + 1] = weRoot end
-		if state._toastWrap then roots[#roots + 1] = state._toastWrap end -- UI12
-		for _, r in ipairs(roots) do
-			for _, d in ipairs(r:GetDescendants()) do
-				if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox"))
-					and not d.TextScaled then
-					if settings.R8.baseText[d] == nil then settings.R8.baseText[d] = tonumber(d.TextSize) or 16 end
-					local want = math.floor(settings.R8.baseText[d] * scale + 0.5)
-					if d.TextSize ~= want then d.TextSize = want end
-				end
-			end
-		end
-		local key = Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E
-		-- CREW-B: this scanned every workspace descendant on EVERY
-		-- StateUpdate (5s broadcast, ~47k parts = frame hitch).
-		-- Remap only when the key actually changed; the 2.5s loop
-		-- below still catches prompts spawned later on a site.
-		if settings._appliedPromptKey ~= key then
-			settings._appliedPromptKey = key
-			local ws = game:GetService("Workspace")
-			for _, d in ipairs(ws:GetDescendants()) do
-				if d:IsA("ProximityPrompt") then
-					pcall(function() d.KeyboardKeyCode = key end)
-				end
-			end
-		end
-		if settings.R3.refreshSettingsUI then settings.R3.refreshSettingsUI() end
-		if settings.R8.textBtn then
-			settings.R8.textBtn.Text = string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5))
-		end
-		if settings.R8.keyBtn then settings.R8.keyBtn.Text = "HOLD " .. (settings.promptKey or "E") end
-		-- UI14: the settings help note is fixed-height in a scroll
-		-- list; at 145% text it needs ~scale^2 the height (fewer
-		-- chars/line AND taller lines) or the last rows clip.
-		if settings.R3._settingsNote and settings.R3._settingsNoteBase then
-			-- SWEEP-B: help copy said Hold E even after remapping
-			-- the prompt key to F/Q/R. Rewrite from the base text.
-			local pk = settings.promptKey or "E"
-			settings.R3._settingsNote.Text = settings.R3._settingsNoteBase
-				:gsub("Hold E", "Hold " .. pk):gsub("E / tap", pk .. " / tap")
-		end
-		if settings.R3._settingsNote then
-			settings.R3._settingsNote.Size = UDim2.fromOffset(384,
-				math.floor(470 * scale * scale + 0.5))
-		end
-		-- UI14: baseText held destroyed row labels forever (jobs/
+		header(string.format("ACHIEVEMENTS  %d / %d earned", t.earned 

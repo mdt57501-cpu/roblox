@@ -583,8 +583,8 @@ local function mowStripes(parent, cx, cz, w, d, y, bandW)
 	-- overlapping rotated ellipse patches with soft alpha, tones
 	-- alternating light/dark/dry, so tone breaks up organically
 	local r = Random.new(math.floor(cx * 13 + cz * 7 + w))
-	local tones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
-		Color3.fromRGB(104, 146, 74), Color3.fromRGB(116, 148, 80) }
+	local tones = { Color3.fromRGB(96, 150, 72), Color3.fromRGB(60, 110, 54),
+		Color3.fromRGB(112, 158, 78), Color3.fromRGB(132, 160, 86) } -- MAP r2 wider spread + dry tone
 	local n = math.floor(w / bandW)
 	for i = 0, n - 1 do
 		local bx = cx - w / 2 + bandW * (i + 0.5)
@@ -596,7 +596,7 @@ local function mowStripes(parent, cx, cz, w, d, y, bandW)
 					* CFrame.Angles(0, r:NextNumber(-0.16, 0.16), 0),
 				tones[(i + seg) % 4 + 1], Enum.Material.Grass,
 				{ name = "MowPatch", shape = Enum.PartType.Ball, query = false,
-					transp = r:NextNumber(0.42, 0.66) })
+					transp = r:NextNumber(0.3, 0.55) }) -- MAP r2 patches actually read
 		end
 	end
 end
@@ -701,7 +701,7 @@ function CONFIG.heroVerdict(root, requireMesh)
 end
 
 CONFIG._heroVerdictCache = {} -- source name -> ok (print once per blank model, never orange warn)
-function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
+function CONFIG.cloneHeroModel(name, requireMeshOverride) -- on CONFIG: 200-local cap
 	local ok, clone = pcall(function()
 		local folder = game:GetService("ServerStorage"):FindFirstChild("MuseModels")
 		if not folder then return nil end
@@ -717,7 +717,8 @@ function CONFIG.cloneHeroModel(name) -- on CONFIG: 200-local cap
 			if ver then table.insert(candidates, { child = child, ver = ver }) end
 		end
 		table.sort(candidates, function(a, b) return a.ver > b.ver end)
-		local requireMesh = string.find(base, "Gun", 1, true) ~= nil
+		local requireMesh = requireMeshOverride
+			or string.find(base, "Gun", 1, true) ~= nil
 			or string.find(base, "Wand", 1, true) ~= nil
 		for _, cand in ipairs(candidates) do
 			local src = cand.child
@@ -901,6 +902,96 @@ function CONFIG.placeHeroModel(clone, parent, cx, baseY, cz, targetMax, yawRad)
 	return nil
 end
 
+-- QUEUE HERO HOOKS (MODELS round2, Jan 2): generation-queue names
+-- actually land. tryQueueHero tries each alias name in
+-- ServerStorage/MuseModels (bare or any _vN, highest wins, real
+-- MeshId + textured/vivid verdict required -- blank/gray rejected),
+-- scale-normalizes longest bbox side to targetMax, sits bbox bottom
+-- on baseY at builder-local (cx, cz) (OFF applied like box()/P()),
+-- non-collide display. Absent/blank -> false, caller builds its
+-- part-built fallback unchanged. Generated fronts face -Z.
+CONFIG._heroLandedLogged = {}
+function CONFIG.tryQueueHero(names, parent, cx, baseY, cz, targetMax, yawRad)
+	for _, name in ipairs(names) do
+		local clone = CONFIG.cloneHeroModel(name, true)
+		if clone and CONFIG.placeHeroModel(clone, parent,
+			cx + OFF.x, baseY, cz + OFF.z, targetMax, yawRad) then
+			if not CONFIG._heroLandedLogged[name] then
+				CONFIG._heroLandedLogged[name] = true
+				print("[Muse PW] queue hero landed: " .. name
+					.. " (scale-normalized, target " .. tostring(targetMax) .. " studs)")
+			end
+			return true
+		end
+	end
+	return false
+end
+
+-- Harvested texture IDs (plugin adopt -> ReplicatedStorage/
+-- MuseTextures/<name> StringValue, bare or _vN highest wins; value
+-- may be rbxassetid://NNN or bare digits). Cached: adoption happens
+-- in Edit mode, Play rebuilds the world, so a build-time lookup is
+-- the whole contract. Absent -> nil, procedural texture stays.
+CONFIG._museTexCache = {}
+function CONFIG.museTextureId(name)
+	if CONFIG._museTexCache[name] ~= nil then
+		return CONFIG._museTexCache[name] or nil
+	end
+	local found = nil
+	pcall(function()
+		local folder = ReplicatedStorage:FindFirstChild("MuseTextures")
+		if not folder then return end
+		local bestVer = -1
+		for _, child in ipairs(folder:GetChildren()) do
+			local ver = nil
+			if child.Name == name then ver = 0
+			elseif string.sub(child.Name, 1, #name + 2) == name .. "_v" then
+				local digits = string.sub(child.Name, #name + 3)
+				if string.match(digits, "^%d+$") then ver = tonumber(digits) end
+			end
+			if ver and ver > bestVer then
+				local v = nil
+				if child:IsA("StringValue") then v = child.Value
+				elseif child:IsA("Decal") or child:IsA("Texture") then v = child.Texture end
+				if type(v) == "string" then
+					local digits = string.match(v, "(%d+)%s*$")
+					if digits and digits ~= "0" then
+						found, bestVer = "rbxassetid://" .. digits, ver
+					end
+				end
+			end
+		end
+	end)
+	CONFIG._museTexCache[name] = found or false
+	if found and not CONFIG._heroLandedLogged[name] then
+		CONFIG._heroLandedLogged[name] = true
+		print("[Muse PW] queue texture landed: " .. name)
+	end
+	return found
+end
+
+-- Apply a harvested texture to named faces ("Top", "Back,Front"...),
+-- tiling every tileU x tileV studs. Harvested texture wins over the
+-- client procedural EditableImage decal (TexKind cleared).
+function CONFIG.applyMuseTexture(part, name, faces, tileU, tileV)
+	if not part then return false end
+	local id = CONFIG.museTextureId(name)
+	if not id then return false end
+	local ok = pcall(function()
+		for faceName in string.gmatch(faces or "Top", "[^,]+") do
+			local t = Instance.new("Texture")
+			t.Name = "MuseTex_" .. name
+			t.Texture = id
+			t.Face = Enum.NormalId[faceName]
+			t.StudsPerTileU = tileU or 12
+			t.StudsPerTileV = tileV or tileU or 12
+			t.Parent = part
+		end
+		part:SetAttribute("TexKind", nil)
+	end)
+	return ok
+end
+
 -- WAVE4 lighting cap: every PointLight funnels through here. Cap is
 -- per scene root (hub folder / one private site folder) so a future
 -- dressing pass cannot quietly stack dozens of dynamic lights into
@@ -1008,17 +1099,26 @@ function CONFIG.motion(part, kind, amp, phase)
 	if not part then return part end
 	CONFIG.worldMotion[#CONFIG.worldMotion + 1] =
 		{ part = part, base = part.CFrame, baseSize = part.Size, kind = kind,
+			baseTransp = part.Transparency,
 			amp = amp or 1, phase = phase or (#CONFIG.worldMotion * 0.37) }
 	return part
 end
-function CONFIG.stepWorldMotion(t)
+-- Reduced-motion gate (Animation round 2): world motion is shared
+-- server decor, so it cannot be per-player. If ANY hub-near player
+-- has reducedMotion on, amplitude eases to 15% for everyone nearby
+-- (fountain stays barely alive, flutter/sway effectively still);
+-- the scale itself is eased in the heartbeat so toggling the
+-- setting or walking into the hub never pops a part.
+function CONFIG.stepWorldMotion(t, ampScale)
+	local scale = math.clamp(ampScale or 1, 0, 1)
 	for _, e in ipairs(CONFIG.worldMotion) do
 		if e.part.Parent then
-			local a = e.amp
+			local a = e.amp * scale
 			if e.kind == "jet" then
 				local k = 0.82 + 0.18 * math.sin(t * 3.1 + e.phase)
 				e.part.CFrame = e.base * CFrame.new(0, (k - 1) * 1.6 * a, 0)
-				e.part.Transparency = 0.34 + 0.14 * math.sin(t * 4.3 + e.phase)
+				e.part.Transparency = e.baseTransp
+					+ (0.14 * math.sin(t * 4.3 + e.phase)) * scale
 			elseif e.kind == "flutter" then
 				e.part.CFrame = e.base * CFrame.Angles(
 					math.sin(t * 2.2 + e.phase) * 0.045 * a, 0,
@@ -1039,10 +1139,45 @@ function CONFIG.stepWorldMotion(t)
 	end
 end
 
+-- Shaped sweep (Animation round 2): pure sin() sweeps are the
+-- metronome tell -- same width, same speed, forever. sweepWave
+-- dwells a beat at each extreme (flattened sine), breathes its
+-- width on a slow per-worker envelope (not every pass is full
+-- width), and returns lift on the same phase so body, wand,
+-- stream and dirt target always agree (callers must use BOTH
+-- returns from the SAME call, never re-derive one side).
+function CONFIG.sweepWave(t, phase, rate)
+	local x = t * (rate or 1.7) + (phase or 0)
+	local sn, cs = math.sin(x), math.cos(x)
+	local function dwell(v) return v / (0.74 + 0.26 * math.abs(v)) end
+	local width = 0.82 + 0.18 * math.sin(t * 0.23 + (phase or 0) * 2.7)
+	return dwell(sn) * width, dwell(cs) * width
+end
+-- Greeter wave envelope: per-person period (13/17/19s, not one
+-- shared 14s clock) with a soft in/out; 0 outside the wave.
+function CONFIG.waveEnv(t, period, offset)
+	local cyc = (t + (offset or 0)) % period
+	if cyc >= 1.9 then return 0 end
+	return math.sin(cyc / 1.9 * math.pi)
+end
+
 ---------------------------------------------------------------- SCENERY BUILDERS
 local function makeTree(parent, x, z, scale, pine)
 	scale = scale or 1
 	local t = model(parent, "Tree")
+	-- MODELS round2 P0: adopted PW_TreeLeafy replaces broadleaf part
+	-- trees (scale-normalized; yaw/scale varied per position so clones
+	-- do not read stamped). Pine + absent/blank -> part tree below.
+	if not pine and CONFIG.tryQueueHero({ "PW_TreeLeafy", "Hero_TreeRound" },
+		t, x, 0, z,
+		15.5 * scale * (0.92 + (math.floor(math.abs(x + z)) % 5) * 0.04),
+		math.rad(math.floor(x * 7 + z * 13) % 360)) then
+		P(t, Vector3.new(1.7 * scale, 7 * scale, 1.7 * scale),
+			CFrame.new(x, 3.5 * scale, z), C.trunk, Enum.Material.Wood,
+			{ name = "TreeTrunkCollider", shape = Enum.PartType.Cylinder,
+				collide = true, query = false, transp = 1 })
+		return t
+	end
 	-- Crew A: every tree is its own shape now (Bobby: lollipops).
 	-- Broadleaf variant 1 = wide oak, 2 = round, 3 = tall/columnar;
 	-- trunk is 3 tapered segments following a gentle bend, canopy
@@ -1055,7 +1190,7 @@ local function makeTree(parent, x, z, scale, pine)
 	local bendA = rng:NextNumber(0, 6.283)
 	local bend = rng:NextNumber(0.03, 0.15)
 	local bendX, bendZ = math.cos(bendA) * bend, math.sin(bendA) * bend
-	local girth = (pine and rng:NextNumber(0.9, 1.1) or rng:NextNumber(1.25, 1.65)) * scale
+	local girth = (pine and rng:NextNumber(1.0, 1.25) or rng:NextNumber(1.5, 1.9)) * scale -- MAP r2: chunkier trunk, no lollipop stick
 	local bark = ({ C.trunk, Color3.fromRGB(78, 55, 37), Color3.fromRGB(104, 78, 52) })[rng:NextInteger(1, 3)]
 	local barkDark = Color3.fromRGB(66, 47, 32)
 	for seg = 0, 2 do
@@ -1113,9 +1248,9 @@ local function makeTree(parent, x, z, scale, pine)
 		-- cylinder: stacked wedding-cake discs). Each tier is a
 		-- tilted ellipsoid + an offset rim clump, deep blue-green
 		-- with a sunlit rim, whorl branches showing under the skirt.
-		local pineGreens = { Color3.fromRGB(33, 77, 47), Color3.fromRGB(42, 92, 53),
-			Color3.fromRGB(27, 65, 43) }
-		local pineSun = Color3.fromRGB(66, 117, 62)
+		local pineGreens = { Color3.fromRGB(44, 102, 58), Color3.fromRGB(56, 118, 64),
+			Color3.fromRGB(36, 88, 52) } -- MAP r2: lifted out of near-black
+		local pineSun = Color3.fromRGB(96, 152, 78)
 		for i = 0, 3 do
 			local a = i * 1.7 + rng:NextNumber(-0.4, 0.4)
 			branch(topX, trunkH * rng:NextNumber(0.78, 0.95), topZ, a,
@@ -1126,7 +1261,7 @@ local function makeTree(parent, x, z, scale, pine)
 			local ty = trunkH + (0.7 + i * 1.95) * scale
 			local tx = topX + rng:NextNumber(-0.35, 0.35) * scale
 			local tz = topZ + rng:NextNumber(-0.35, 0.35) * scale
-			P(t, Vector3.new(w, w * rng:NextNumber(0.3, 0.42), w * rng:NextNumber(0.82, 0.98)),
+			P(t, Vector3.new(w, w * rng:NextNumber(0.2, 0.3), w * rng:NextNumber(0.82, 0.98)), -- MAP r2: thin drooping tier pad
 				CFrame.new(tx, ty, tz)
 					* CFrame.Angles(rng:NextNumber(-0.09, 0.09), rng:NextNumber(0, 3.14), rng:NextNumber(-0.09, 0.09)),
 				pineGreens[(i % 3) + 1], Enum.Material.Grass,
@@ -1171,42 +1306,63 @@ local function makeTree(parent, x, z, scale, pine)
 		-- (afternoon sun), two drooping skirt clumps low on one side.
 		-- Every clump is a rotated ellipsoid of its own size/tone, so
 		-- the silhouette is irregular with notches, not a smooth ball.
-		local core = { Color3.fromRGB(34, 76, 42), Color3.fromRGB(40, 86, 46) }
-		local mid = { C.leaf, Color3.fromRGB(62, 118, 58), Color3.fromRGB(48, 102, 54) }
-		local sun = { Color3.fromRGB(88, 142, 70), Color3.fromRGB(102, 152, 76) }
-		local function clump(cx2, cy2, cz2, w, color, name)
-			P(t, Vector3.new(w, w * rng:NextNumber(0.58, 0.82), w * rng:NextNumber(0.78, 1.05)),
+		-- MAP r2 (v0540: dark ball lollipops): canopy is now layered
+		-- LEAF PADS -- thin flattened ellipsoids tilted outward at
+		-- branch tips with sky gaps between them, tones running
+		-- deep core -> mid -> sunlit yellow-green rim (sand-game
+		-- stylized, vibrant not neon). No single round silhouette.
+		local core = { Color3.fromRGB(46, 100, 54), Color3.fromRGB(54, 110, 58) }
+		local mid = { Color3.fromRGB(70, 134, 64), Color3.fromRGB(82, 146, 68),
+			Color3.fromRGB(62, 124, 60) }
+		local sun = { Color3.fromRGB(118, 170, 84), Color3.fromRGB(136, 182, 92) }
+		local function pad(cx2, cy2, cz2, w, color, name, tilt)
+			P(t, Vector3.new(w, w * rng:NextNumber(0.3, 0.44), w * rng:NextNumber(0.72, 0.98)),
 				CFrame.new(cx2, cy2, cz2)
-					* CFrame.Angles(rng:NextNumber(-0.28, 0.28), rng:NextNumber(0, 3.14), rng:NextNumber(-0.28, 0.28)),
+					* CFrame.Angles(rng:NextNumber(-0.34, 0.34) + (tilt or 0),
+						rng:NextNumber(0, 3.14), rng:NextNumber(-0.34, 0.34)),
 				color, Enum.Material.Grass,
 				{ name = name, shape = Enum.PartType.Ball, shadow = true, query = false })
 		end
-		for i = 1, 3 do
-			clump(topX + rng:NextNumber(-1.4, 1.4) * scale * spread,
-				cy + rng:NextNumber(-0.6, 1.5) * scale * rise,
-				topZ + rng:NextNumber(-1.4, 1.4) * scale * spread,
-				rng:NextNumber(5.6, 7.2) * scale * (variant == 3 and 0.85 or 1),
-				core[(i % 2) + 1], "CanopyCore")
+		for i = 1, 2 do -- small deep interior, mostly hidden by pads
+			pad(topX + rng:NextNumber(-1.2, 1.2) * scale * spread,
+				cy + rng:NextNumber(-0.4, 1.2) * scale * rise,
+				topZ + rng:NextNumber(-1.2, 1.2) * scale * spread,
+				rng:NextNumber(4.8, 6.0) * scale * (variant == 3 and 0.85 or 1),
+				core[i], "CanopyCore")
 		end
 		for i, tip in ipairs(tips) do
-			clump(tip[1] + rng:NextNumber(-0.5, 0.5) * scale,
-				math.max(tip[2], cy + rng:NextNumber(-1.6, 1.2) * scale * rise),
-				tip[3] + rng:NextNumber(-0.5, 0.5) * scale,
-				rng:NextNumber(3.7, 5.3) * scale, mid[(i % 3) + 1], "Canopy")
+			-- two offset pads per branch tip: inner mid tone, outer
+			-- smaller sunlit pad drooping past the branch end
+			local bx = tip[1] + rng:NextNumber(-0.5, 0.5) * scale
+			local by = math.max(tip[2], cy + rng:NextNumber(-1.6, 1.2) * scale * rise)
+			local bz = tip[3] + rng:NextNumber(-0.5, 0.5) * scale
+			pad(bx, by, bz, rng:NextNumber(3.4, 4.6) * scale, mid[(i % 3) + 1], "LeafPad")
+			pad(bx + math.cos(tip[4]) * 1.7 * scale, by - rng:NextNumber(0.3, 0.9) * scale,
+				bz + math.sin(tip[4]) * 1.7 * scale,
+				rng:NextNumber(2.3, 3.2) * scale,
+				i % 2 == 0 and sun[(i % 2) + 1] or mid[rng:NextInteger(1, 3)], "LeafPadSun", 0.22)
 		end
-		for i = 1, 5 do
-			local a = rng:NextNumber(2.2, 4.4) -- west through south face
-			local rr = rng:NextNumber(2.6, 4.3) * scale * spread
-			clump(topX + math.cos(a) * rr, cy + rng:NextNumber(0.4, 3.0) * scale * rise,
-				topZ + math.sin(a) * rr, rng:NextNumber(2.4, 3.8) * scale,
-				sun[(i % 2) + 1], "CanopySun")
+		for i = 1, 4 do -- sunlit crown pads, west/south face
+			local a = rng:NextNumber(2.2, 4.4)
+			local rr = rng:NextNumber(2.2, 3.8) * scale * spread
+			pad(topX + math.cos(a) * rr, cy + rng:NextNumber(1.2, 3.2) * scale * rise,
+				topZ + math.sin(a) * rr, rng:NextNumber(2.4, 3.4) * scale,
+				sun[(i % 2) + 1], "LeafPadSun")
 		end
 		local skirtA = rng:NextNumber(0, 6.283)
-		for i = 1, 2 do
-			local a = skirtA + (i - 1) * rng:NextNumber(0.7, 1.3)
-			clump(topX + math.cos(a) * 3.6 * scale * spread,
-				cy - rng:NextNumber(2.2, 3.1) * scale, topZ + math.sin(a) * 3.6 * scale * spread,
-				rng:NextNumber(2.9, 3.9) * scale, mid[rng:NextInteger(1, 3)], "CanopySkirt")
+		for i = 1, 2 do -- low drooping skirt + hanging leaf strand
+			local a = skirtA + (i - 1) * rng:NextNumber(0.8, 1.4)
+			local sx2 = topX + math.cos(a) * 3.8 * scale * spread
+			local sz2 = topZ + math.sin(a) * 3.8 * scale * spread
+			local sy2 = cy - rng:NextNumber(2.4, 3.2) * scale
+			pad(sx2, sy2, sz2, rng:NextNumber(2.7, 3.5) * scale,
+				mid[rng:NextInteger(1, 3)], "LeafPadSkirt", 0.3)
+			P(t, Vector3.new(0.85 * scale, rng:NextNumber(1.5, 2.2) * scale, 0.85 * scale),
+				CFrame.new(sx2 + math.cos(a) * 1.1 * scale, sy2 - 0.9 * scale,
+					sz2 + math.sin(a) * 1.1 * scale)
+					* CFrame.Angles(rng:NextNumber(-0.18, 0.18), 0, rng:NextNumber(-0.18, 0.18)),
+				sun[rng:NextInteger(1, 2)], Enum.Material.Grass,
+				{ name = "LeafStrand", shape = Enum.PartType.Ball, shadow = true, query = false })
 		end
 	end
 	return t
@@ -1227,14 +1383,14 @@ local function makeBush(parent, x, z, s, noFlowers)
 			* CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(84, 62, 40), Enum.Material.Ground,
 		{ name = "MulchDisc", shape = Enum.PartType.Cylinder, query = false })
-	local greens = { C.leafDark, C.leaf, Color3.fromRGB(62, 118, 58), Color3.fromRGB(88, 142, 70) }
+	local greens = { Color3.fromRGB(52, 112, 56), Color3.fromRGB(70, 134, 64), Color3.fromRGB(84, 148, 70), Color3.fromRGB(118, 170, 84) } -- MAP r2 lifted
 	for i = 1, 7 do
 		local a = driftA + i * 0.9 + rng:NextNumber(-0.4, 0.4)
 		local layer = i <= 3 and 0 or i <= 5 and 1 or 2
 		local rr = (layer == 0 and rng:NextNumber(0.9, 1.35)
 			or layer == 1 and rng:NextNumber(0.4, 0.9) or rng:NextNumber(0, 0.5)) * s
 		local w = rng:NextNumber(1.9, 2.9) * s * (layer == 2 and 0.8 or 1)
-		P(parent, Vector3.new(w, w * rng:NextNumber(0.62, 0.85), w * rng:NextNumber(0.8, 1.05)),
+		P(parent, Vector3.new(w, w * rng:NextNumber(0.48, 0.68), w * rng:NextNumber(0.8, 1.05)), -- MAP r2 flattened pad
 			CFrame.new(x + math.cos(a) * rr, (0.75 + layer * 0.62 + rng:NextNumber(-0.15, 0.25)) * s,
 				z + math.sin(a) * rr)
 				* CFrame.Angles(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, 3.14), rng:NextNumber(-0.25, 0.25)),
@@ -1447,9 +1603,16 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 	-- foundation + main volume + corner boards
 	LP(house, base, 0, 0.6, 0, w + 1, 1.2, d + 1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Foundation", collide = true })
 	LP(house, base, 0, 1.28, 0, w + 1.5, 0.28, d + 1.5, C.concrete, Enum.Material.Concrete, 0, 0, 0, { name = "FoundationCap", shadow = true })
-	LP(house, base, 0, h / 2 + 1, 0, w, h, d, wall, opts.style == "brick" and Enum.Material.Brick or Enum.Material.WoodPlanks,
+	local wallsPart = LP(house, base, 0, h / 2 + 1, 0, w, h, d, wall, opts.style == "brick" and Enum.Material.Brick or Enum.Material.WoodPlanks,
 		0, 0, 0, { name = "Walls", collide = true, shadow = true,
 		tex = opts.style == "brick" and "brick" or "siding", texFaces = "Back,Front,Left,Right" })
+	if opts.heroTex then -- MODELS round2 P1: deco neighbor houses only, washable job houses untouched
+		if opts.style == "brick" then
+			CONFIG.applyMuseTexture(wallsPart, "Mat_BrickWall", "Back,Front,Left,Right", 8, 8)
+		else
+			CONFIG.applyMuseTexture(wallsPart, "PW_DirtySidingWall", "Back,Front,Left,Right", 12, 9)
+		end
+	end
 	for _, sx in ipairs({ -1, 1 }) do
 		for _, sz in ipairs({ -1, 1 }) do
 			LP(house, base, sx * (w / 2 - 0.1), h / 2 + 1, sz * (d / 2 - 0.1), 0.7, h, 0.7, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { query = false })
@@ -1661,8 +1824,11 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 		LP(house, base, gx, 0.28, gz + 0.55, 13.8, 0.3, 1.1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Threshold", query = false })
 		-- driveway + expansion joints, running to the street (local +Z)
 		local driveLen = opts.driveLen or 26
-		LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+		local drivePart = LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
 			{ name = "Driveway", collide = true, tex = "concrete", texFaces = "Top" })
+		if opts.heroTex then -- MODELS round2 P1
+			CONFIG.applyMuseTexture(drivePart, "PW_DirtyDrivewayPanel", "Top", 12, 12)
+		end
 		for i = 1, 4 do
 			LP(house, base, gx, 0.35, gz + i * driveLen / 5, 13, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
 		end
@@ -1750,17 +1916,18 @@ local function grassTufts(parent, x1, z1, x2, z2, count, seed)
 	local r = Random.new(seed or 4242)
 	-- Crew A: wider tone range incl. dry blades, stronger lean and
 	-- size spread so tufts read as grass clumps, not green pegs
-	local greens = { Color3.fromRGB(66, 116, 56), Color3.fromRGB(88, 138, 66),
-		Color3.fromRGB(52, 98, 50), Color3.fromRGB(122, 144, 74), Color3.fromRGB(76, 128, 62) }
+	local greens = { Color3.fromRGB(70, 128, 60), Color3.fromRGB(96, 152, 72),
+		Color3.fromRGB(54, 106, 54), Color3.fromRGB(138, 164, 88), Color3.fromRGB(82, 142, 68) } -- MAP r2
 	for _ = 1, count do
 		local t = r:NextNumber()
 		local x = x1 + (x2 - x1) * t + r:NextNumber(-0.9, 0.9)
 		local z = z1 + (z2 - z1) * t + r:NextNumber(-0.9, 0.9)
-		local h = r:NextNumber(0.75, 1.7)
-		P(parent, Vector3.new(r:NextNumber(0.85, 1.55), h, r:NextNumber(0.85, 1.55)),
+		local h = r:NextNumber(0.8, 1.5)
+		-- MAP r2: flattened leafy clump (cone mesh is a cylinder peg)
+		P(parent, Vector3.new(r:NextNumber(1.3, 2.1), h, r:NextNumber(1.3, 2.1)),
 			CFrame.new(x, h / 2, z) * CFrame.Angles(r:NextNumber(-0.24, 0.24), r:NextNumber(0, 3.14), r:NextNumber(-0.24, 0.24)),
 			greens[r:NextInteger(1, 5)], Enum.Material.Grass,
-			{ name = "GrassTuft", mesh = "cone", query = false })
+			{ name = "GrassTuft", shape = Enum.PartType.Ball, query = false })
 	end
 end
 
@@ -4173,9 +4340,13 @@ local function buildHubTraining(parent, cx, cz, fz)
 	}
 	for i, p in ipairs(panels) do
 		local px = cx - 27 + (i - 1) * 18
-		box(m, px, 5.6, cz - fz * 20, 15, 11.2, 0.9, p[1], p[2], 0,
+		local panelPart = box(m, px, 5.6, cz - fz * 20, 15, 11.2, 0.9, p[1], p[2], 0,
 			{ name = "PracticePanel", collide = true, shadow = true,
 			tex = ({ "siding", "brick", "metal", "wood" })[i], texFaces = fz == 1 and "Back" or "Front" })
+		if i == 1 then -- MODELS round2 P1: harvested dirty-siding texture
+			CONFIG.applyMuseTexture(panelPart, "PW_DirtySidingWall",
+				fz == 1 and "Back" or "Front", 15, 11.2)
+		end
 		box(m, px - 3.7, 5.6, cz - fz * 19.45, 7.4, 10.6, 0.14, Color3.fromRGB(104, 92, 64), Enum.Material.Ground, 0,
 			{ name = "PracticeDirt", query = false, transp = 0.22 })
 		box(m, px - 0.4, 5.6, cz - fz * 19.36, 1.6, 10.6, 0.1, Color3.fromRGB(238, 234, 222), Enum.Material.Concrete, 0,
@@ -4203,8 +4374,9 @@ local function buildHubTraining(parent, cx, cz, fz)
 	box(m, cx - 8, 9.75, cz + fz * 8, 7.4, 0.45, 9.4, C.wood, Enum.Material.WoodPlanks, 0,
 		{ name = "TrainingScaffoldDeck", collide = true, shadow = true })
 	-- driveway pad with expansion joints + oil demo + cones course
-	box(m, cx + 18, 0.66, cz + fz * 10, 30, 0.32, 20, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "PracticeDriveway", collide = true, tex = "concrete", texFaces = "Top" })
+	CONFIG.applyMuseTexture(box(m, cx + 18, 0.66, cz + fz * 10, 30, 0.32, 20, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "PracticeDriveway", collide = true, tex = "concrete", texFaces = "Top" }),
+		"PW_DirtyDrivewayPanel", "Top", 12, 12) -- MODELS round2 P1
 	for i = 1, 3 do
 		box(m, cx + 18, 0.85, cz + fz * 2.5 + i * 5, 30, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0,
 			{ query = false })
@@ -4743,9 +4915,9 @@ local function buildShop()
 	end
 	speckle(shop, cx, cz, 38, 28, 0.64, 40,
 		{ Color3.fromRGB(170, 176, 182), Color3.fromRGB(220, 224, 228) }, Enum.Material.Marble, 4242, 0.3, 0.9)
-	box(shop, cx, 8, cz - 15, 40, 16, 1.2, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "BackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" })
-	box(shop, cx - 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallW", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
-	box(shop, cx + 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallE", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" })
+	CONFIG.applyMuseTexture(box(shop, cx, 8, cz - 15, 40, 16, 1.2, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "BackWall", collide = true, shadow = true, tex = "brick", texFaces = "Back,Front" }), "Mat_BrickWall", "Back,Front", 8, 8) -- MODELS round2: harvested brick wins
+	CONFIG.applyMuseTexture(box(shop, cx - 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallW", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" }), "Mat_BrickWall", "Left,Right", 8, 8)
+	CONFIG.applyMuseTexture(box(shop, cx + 20, 8, cz, 1.2, 16, 30, Color3.fromRGB(70, 98, 124), Enum.Material.Brick, 0, { name = "SideWallE", collide = true, shadow = true, tex = "brick", texFaces = "Left,Right" }), "Mat_BrickWall", "Left,Right", 8, 8)
 	for _, sx in ipairs({ -14.5, 14.5 }) do -- glass storefront wings, 11-wide open entrance in middle
 		-- CrewB facade: deep teal glass + dark bronze mullions (pale
 		-- glass/white frames washed out to a blank slab from spawn)
@@ -4826,7 +4998,7 @@ local function buildShop()
 		end
 	end
 	-- pw-fix4: WASH-RINSE-SHINE side sign removed (one sign per building)
-	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(56, 80, 104), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	box(shop, cx, 14.2, cz + 15, 40, 3.6, 1.2, Color3.fromRGB(0, 128, 140), Enum.Material.Brick, 0, { name = "Fascia", collide = true, shadow = true, tex = "brick", texFaces = "Back" }) -- MAP r2 teal facade band
 	box(shop, cx, 16.6, cz, 43, 1.0, 33, Color3.fromRGB(70, 74, 84), Enum.Material.Slate, 0, { name = "ShopRoof", collide = true, shadow = true, tex = "shingle", texFaces = "Top" })
 	-- CrewB: parapet + layered stone cornice so the shop has a real
 	-- silhouette and the venue sign mounts ON the building (below),
@@ -4856,27 +5028,27 @@ local function buildShop()
 	-- sloped, thick stripes + hanging scalloped valance + front bar
 	for i = 0, 13 do
 		local awnC = i % 2 == 0 and Color3.fromRGB(0, 150, 150) or Color3.fromRGB(250, 246, 236) -- reference teal/cream awning
-		P(shop, Vector3.new(3.05, 0.42, 6.4),
-			CFrame.new(cx - 19.8 + i * 3.05, 12.35, cz + 18.1) * CFrame.Angles(math.rad(17), 0, 0),
+		P(shop, Vector3.new(3.05, 0.42, 8.8), -- MAP r2 deeper awning reaches toward spawn
+			CFrame.new(cx - 19.8 + i * 3.05, 12.55, cz + 19.3) * CFrame.Angles(math.rad(17), 0, 0),
 			awnC, Enum.Material.Fabric, { name = "Awning", shadow = true })
-		CONFIG.motion(box(shop, cx - 19.8 + i * 3.05, 10.95, cz + 21.05, 3.05, 1.5, 0.32, awnC,
+		CONFIG.motion(box(shop, cx - 19.8 + i * 3.05, 11.05, cz + 23.3, 3.05, 1.7, 0.32, awnC,
 			Enum.Material.Fabric, 0, { name = "AwningValance", shadow = true }), "flutter", 1, i * 0.55)
 		P(shop, Vector3.new(3.05, 1.55, 0.5),
-			CFrame.new(cx - 19.8 + i * 3.05, 10.25, cz + 21.05), awnC, Enum.Material.Fabric,
+			CFrame.new(cx - 19.8 + i * 3.05, 10.3, cz + 23.3), awnC, Enum.Material.Fabric,
 			{ name = "AwningScallop", shape = Enum.PartType.Ball, shadow = true })
 	end
-	box(shop, cx, 11.75, cz + 21.05, 42.5, 0.5, 0.5, C.woodDark, Enum.Material.Wood, 0,
+	box(shop, cx, 11.9, cz + 23.3, 42.5, 0.5, 0.5, C.woodDark, Enum.Material.Wood, 0,
 		{ name = "AwningBar", shadow = true })
 	-- warm under-awning light strips (reference storefront glow;
 	-- emissive only, no extra PointLights against the cap)
 	for _, lx in ipairs({ -15, -5, 5, 15 }) do
-		box(shop, cx + lx, 11.35, cz + 19.6, 7.5, 0.22, 0.5,
+		box(shop, cx + lx, 11.45, cz + 21.4, 7.5, 0.22, 0.5,
 			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
 			{ name = "AwningLightStrip", query = false })
 	end
 	for _, sx in ipairs({ -19, -11, -3.7, 3.7, 11, 19 }) do
-		P(shop, Vector3.new(0.24, 5.4, 0.24),
-			CFrame.new(cx + sx, 11.9, cz + 18.2) * CFrame.Angles(math.rad(58), 0, 0),
+		P(shop, Vector3.new(0.24, 6.6, 0.24),
+			CFrame.new(cx + sx, 12.0, cz + 19.4) * CFrame.Angles(math.rad(58), 0, 0),
 			C.metal, Enum.Material.Metal, { name = "AwningRod", shape = Enum.PartType.Cylinder, query = false })
 	end
 	-- storefront transom bars + entrance door frame/handles/OPEN sign
@@ -4920,7 +5092,18 @@ local function buildShop()
 	-- CrewB: the one venue sign, enlarged and mounted flat on the
 	-- parapet between string course and cornice (integrated, not
 	-- floating on posts over the roof)
-	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
+	-- MAP r2 (v0540: shop distant/small from spawn): raised sign
+	-- tower on the parapet -- taller silhouette against sky, bigger
+	-- letters, orange cap trim. Still ONE sign, mounted, not floating.
+	box(shop, cx, 22.3, cz + 15.7, 36.5, 7.9, 1.1, Color3.fromRGB(0, 104, 118),
+		Enum.Material.Brick, 0, { name = "ShopSignTower", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
+	box(shop, cx, 26.45, cz + 15.9, 37.5, 0.7, 1.7, Color3.fromRGB(255, 140, 40),
+		Enum.Material.Metal, 0, { name = "ShopSignTowerCap", shadow = true })
+	for _, sx in ipairs({ -1, 1 }) do
+		box(shop, cx + sx * 17.6, 22.3, cz + 15.9, 1.4, 7.9, 1.5, Color3.fromRGB(232, 222, 200),
+			Enum.Material.Marble, 0, { name = "ShopSignTowerPost", shadow = true })
+	end
+	sign(shop, cx, 22.3, cz + 16.45, 33, 6.3, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
 	-- Crew 1 facade depth: corner quoins, dentil row under the
 	-- cornice, gutter + side downspouts, pleated curtains behind
 	-- the storefront glass, door lanterns, hanging baskets under
@@ -4965,13 +5148,13 @@ local function buildShop()
 			{ name = "LanternGlass", shape = Enum.PartType.Ball, query = false, transp = 0.18 })
 	end
 	for _, bx in ipairs({ -15, -5, 5, 15 }) do
-		P(shop, Vector3.new(1.5, 0.16, 0.16), CFrame.new(cx + bx, 10.9, cz + 21.05) * CFrame.Angles(0, 0, math.rad(90)),
+		P(shop, Vector3.new(1.5, 0.16, 0.16), CFrame.new(cx + bx, 10.9, cz + 23.3) * CFrame.Angles(0, 0, math.rad(90)),
 			C.black, Enum.Material.Metal,
 			{ name = "BasketChain", shape = Enum.PartType.Cylinder, query = false })
-		P(shop, Vector3.new(1.9, 1.1, 1.9), CFrame.new(cx + bx, 9.85, cz + 21.05),
+		P(shop, Vector3.new(1.9, 1.1, 1.9), CFrame.new(cx + bx, 9.85, cz + 23.3),
 			Color3.fromRGB(150, 84, 58), Enum.Material.Brick,
 			{ name = "BasketPot", mesh = "cone", query = false })
-		P(shop, Vector3.new(2.3, 1.5, 2.3), CFrame.new(cx + bx, 10.55, cz + 21.05),
+		P(shop, Vector3.new(2.3, 1.5, 2.3), CFrame.new(cx + bx, 10.55, cz + 23.3),
 			Color3.fromRGB(70, 128, 62), Enum.Material.Grass,
 			{ name = "BasketGreenery", shape = Enum.PartType.Ball, shadow = true, query = false })
 		for _, fo in ipairs({ { -0.8, 0.4 }, { 0.75, -0.35 } }) do
@@ -4981,6 +5164,40 @@ local function buildShop()
 				{ name = "BasketFlower", shape = Enum.PartType.Ball, query = false })
 		end
 	end
+	-- MAP r2 hero pressure washers flanking the entrance (modeled,
+	-- off the |x|<8 walk corridor) + painted forecourt border so
+	-- the shop destination reads from spawn, sand-stall style.
+	for _, sx in ipairs({ -1, 1 }) do
+		local hx, hz = cx + sx * 13.5, cz + 19.5
+		box(shop, hx, 1.5, hz, 3.4, 3.0, 2.6, Color3.fromRGB(0, 150, 150),
+			Enum.Material.Metal, 0, { name = "HeroWasherBody", collide = true, shadow = true })
+		P(shop, Vector3.new(2.2, 2.4, 2.4), CFrame.new(hx, 4.1, hz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 140, 40), Enum.Material.Metal,
+			{ name = "HeroWasherTank", shape = Enum.PartType.Cylinder, shadow = true })
+		box(shop, hx, 3.15, hz + 1.35, 3.0, 0.5, 0.3, Color3.fromRGB(34, 48, 62),
+			Enum.Material.Metal, 0, { name = "HeroWasherPanel", query = false })
+		for _, wx in ipairs({ -1.25, 1.25 }) do
+			P(shop, Vector3.new(0.55, 1.5, 1.5), CFrame.new(hx + wx, 0.75, hz + 0.9),
+				C.black, Enum.Material.Rubber,
+				{ name = "HeroWasherWheel", shape = Enum.PartType.Cylinder, shadow = true })
+		end
+		P(shop, Vector3.new(0.3, 5.2, 0.3),
+			CFrame.new(hx - sx * 1.2, 4.6, hz + 1.1) * CFrame.Angles(math.rad(38), 0, sx * 0.3),
+			C.metal, Enum.Material.Metal, { name = "HeroWasherLance", shape = Enum.PartType.Cylinder, query = false })
+		P(shop, Vector3.new(0.65, 1.1, 0.65),
+			CFrame.new(hx - sx * 2.0, 6.6, hz + 2.6) * CFrame.Angles(math.rad(38), 0, sx * 0.3),
+			Color3.fromRGB(255, 140, 40), Enum.Material.Metal, { name = "HeroWasherNozzle", mesh = "cone", query = false })
+		for ring = 0, 2 do -- coiled orange hose on the ground beside it
+			P(shop, Vector3.new(0.32, 2.5 - ring * 0.45, 2.5 - ring * 0.45),
+				CFrame.new(hx + sx * 2.9, 0.35 + ring * 0.3, hz + 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(240, 120, 36), Enum.Material.Rubber,
+				{ name = "HeroWasherHoseCoil", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	box(shop, cx, 0.24, cz + 33.2, 44, 0.1, 0.9, Color3.fromRGB(0, 150, 150),
+		Enum.Material.SmoothPlastic, 0, { name = "ShopForecourtLine", query = false })
+	box(shop, cx, 0.24, cz + 32.2, 44, 0.1, 0.45, Color3.fromRGB(255, 140, 40),
+		Enum.Material.SmoothPlastic, 0, { name = "ShopForecourtLine", query = false })
 	-- interior: counter, register, shelves with nozzle display models + price signs
 	box(shop, cx + 8, 2.2, cz - 6, 16, 3.4, 3, C.wood, Enum.Material.WoodPlanks, 0, { name = "Counter", collide = true, shadow = true, tex = "wood", texFaces = "Back,Top" })
 	box(shop, cx + 8, 4.05, cz - 6, 16.6, 0.35, 3.6, C.woodDark, Enum.Material.Wood, 0, { name = "CounterTop" })
@@ -5023,6 +5240,11 @@ local function buildShop()
 	end
 	box(shop, cx, 0.1, cz + 26, 44, 0.2, 15, C.asphalt, Enum.Material.Asphalt, 0, { name = "ShopLot", collide = true, tex = "asphalt", texFaces = "Top" })
 	CONFIG.pointLight(box(shop, cx, 13, cz, 1, 0.5, 1, Color3.fromRGB(255, 244, 210), Enum.Material.Neon, 0, { name = "ShopLight" }), Color3.fromRGB(255, 240, 210), 1.8, 44)
+	-- MODELS round2 P1: adopted Hero_PwShopFacade = modeled storefront
+	-- inset framed by the glass wings/pilasters, venue sign above it.
+	-- Hero parts are non-collide, so entrance/Wanda can never block.
+	-- Generated fronts face -Z, shop front faces +Z: yaw pi.
+	CONFIG.tryQueueHero({ "Hero_PwShopFacade" }, shop, cx, 0.6, cz + 11, 26, math.pi)
 	buildShopInteriorV9(shop, cx, cz) -- v9 full interior detail
 end
 
@@ -7797,17 +8019,56 @@ function CONFIG.buildSpawnDensity(hub)
 		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
 	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayDirtHalf", query = false, tex = "concrete", texFaces = "Back" })
-	-- CODE+PLAYABILITY: player-cleanable demo dirt cells over the
-	-- clean backing. First spray <15s from spawn, free, no pay,
-	-- respawns. Spray handler damages cells; 10 cleared = demoDone.
+	-- CODE+PLAYABILITY round2: player-cleanable demo dirt over the
+	-- clean backing. NOT blocky cells: 192 fine overlapping discs
+	-- (0.5 pitch, jittered, varied shade/alpha/diameter) that fade
+	-- AND shrink as hp falls, so a sweep leaves a crisp line with a
+	-- feathered edge -- same read as the job dirt masks. Free, no
+	-- pay. Goal 110 discs (~57% of wall): sim 4.3s spray sweeping
+	-- rows, 6.4s slow, holding one point caps at 32 and can never
+	-- finish -- the demo teaches SWEEP, not point-and-hold.
+	-- First disc clears ~0.3s after aim (centre falloff, hp ~3).
 	CONFIG.demoCells = {}
-	for ix = 0, 7 do for iy = 0, 5 do
-		local shade = 78 + ((ix * 7 + iy * 13) % 28)
-		local cell = box(m, bx - 7.5 + ix, 1.2 + iy * 1.2, bz - 5.9, 0.96, 1.16, 0.14,
-			Color3.fromRGB(shade + 22, shade, shade - 24), Enum.Material.Ground, 0,
-			{ name = "DemoCell", query = false })
-		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position, hp = 2 })
+	CONFIG.demoGoal = 110
+	CONFIG.demoPos = { x = bx - 4, z = bz - 5.9 }
+	for ix = 0, 15 do for iy = 0, 11 do
+		local h1 = math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453
+		h1 = h1 - math.floor(h1)
+		local h2 = math.sin(ix * 3.7 + iy * 9.1) * 24634.6
+		h2 = h2 - math.floor(h2)
+		local shade = 66 + math.floor(h1 * 42)
+		local dia = 0.62 + h2 * 0.16
+		local edge = (ix == 0 or ix == 15 or iy == 0 or iy == 11)
+		local transp = edge and (0.34 + h1 * 0.14) or (0.08 + h1 * 0.14)
+		local cell = P(m, Vector3.new(0.14, dia, dia),
+			CFrame.new(bx - 7.75 + ix * 0.5 + (h1 - 0.5) * 0.14,
+				1.2 + iy * 0.56 + (h2 - 0.5) * 0.12, bz - 5.9)
+				* CFrame.Angles(0, math.rad(90), 0),
+			Color3.fromRGB(shade + 24, shade, math.max(shade - 26, 30)),
+			Enum.Material.Ground,
+			{ name = "DemoCell", query = false, shape = Enum.PartType.Cylinder, transp = transp })
+		local hp = 2.6 + h1 * 0.8
+		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position,
+			hp = hp, maxHp = hp, dia = dia, baseTransp = transp, shown = 4 })
 	end end
+	-- Respawn the wall for the next new player, but never under a
+	-- player still spraying it: re-arm while demo spray is recent.
+	CONFIG._demoScheduleReset = function()
+		if CONFIG._demoResetAt then return end
+		CONFIG._demoResetAt = true
+		task.delay(25, function()
+			CONFIG._demoResetAt = nil
+			if os.clock() - (CONFIG._demoLastSpray or 0) < 12 then
+				CONFIG._demoScheduleReset()
+				return
+			end
+			for _, c in ipairs(CONFIG.demoCells or {}) do
+				c.hp = c.maxHp; c.shown = 4
+				c.part.Transparency = c.baseTransp
+				c.part.Size = Vector3.new(0.14, c.dia, c.dia)
+			end
+		end)
+	end
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false, tex = "concrete", texFaces = "Back" })
 	-- back-wall panel frame: jambs, header, curb, centre seam strip
@@ -7856,6 +8117,10 @@ function CONFIG.buildSpawnDensity(hub)
 	end
 	-- hose reels on the back wall (flanges + wound hose + bracket)
 	for _, dx in ipairs({ -6.3, 6.3 }) do
+		-- MODELS round2 P1: adopted PW_HoseReelWallMount replaces the
+		-- part reel (front -Z -> yaw pi to face the bay); else part reel
+		if not CONFIG.tryQueueHero({ "PW_HoseReelWallMount" }, m,
+			bx + dx, 4.1, bz - 4.9, 4, math.pi) then
 		box(m, bx + dx, 7.9, bz - 5.7, 0.55, 1.7, 1.3, navy, Enum.Material.Metal, 0,
 			{ name = "WashBayReelBracket", shadow = true })
 		for _, fz in ipairs({ -5.15, -4.35 }) do
@@ -7866,6 +8131,7 @@ function CONFIG.buildSpawnDensity(hub)
 			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayReelHose", shape = Enum.PartType.Cylinder, shadow = true })
 		P(m, Vector3.new(0.3, 3.4, 0.3), CFrame.new(bx + dx + 1.35, 4.3, bz - 4.6),
 			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayHoseDrop", shape = Enum.PartType.Cylinder, query = false })
+		end -- hose-reel hero / part fallback
 	end
 	-- overhead swivel boom + hanging hose/wand (classic wash bay)
 	box(m, bx, 9.9, bz - 5.9, 1.5, 1.5, 1.1, navy, Enum.Material.Metal, 0,
@@ -7981,8 +8247,9 @@ function CONFIG.buildSpawnVista(hub)
 	-- flanking the shop, mixed broadleaf/pine at varied scale so the
 	-- canopy line is irregular; two quadrant anchors for depth
 	for _, t in ipairs({
-		{ -17, 46, 1.5, false }, { 17, 44, 1.3, true },
-		{ -19, 27, 1.3, false }, { 20, 23, 1.45, false },
+		{ -21, 46, 1.5, false }, { 21, 44, 1.3, true }, -- MAP r2 out of shop sightline
+		{ -23, 27, 1.3, false }, { 24, 23, 1.45, false },
+		{ -31, -19, 1.4, false }, { 31, -19, 1.35, false }, -- MAP r2 shop flankers
 		{ -36, -27, 1.4, false }, { 57, -28, 1.25, true },
 		{ -64, 34, 1.55, false }, { 68, 60, 1.4, false },
 		{ 64, -56, 1.5, false },
@@ -8134,24 +8401,25 @@ local function buildHub()
 		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
 	for ix = 0, 9 do
 		for iz = 0, 7 do
-			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
+			CONFIG.applyMuseTexture(box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
 				HUB_W / 10, 1, HUB_D / 8, tileTones[(ix * 3 + iz * 7) % 4 + 1], Enum.Material.Grass, 0,
-				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" })
+				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" }),
+				"Mat_Grass", "Top", 18, 18) -- MODELS round2 P1
 		end
 	end
 	do
 		local r = Random.new(90210)
-		local patchTones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
-			Color3.fromRGB(104, 146, 74), Color3.fromRGB(118, 148, 82),
-			Color3.fromRGB(58, 104, 54) }
+		local patchTones = { Color3.fromRGB(96, 150, 72), Color3.fromRGB(60, 110, 54),
+			Color3.fromRGB(112, 158, 78), Color3.fromRGB(134, 162, 88),
+			Color3.fromRGB(54, 102, 52) } -- MAP r2
 		for i = 1, 84 do
-			P(hub, Vector3.new(r:NextNumber(14, 34), 0.08, r:NextNumber(10, 26)),
+			P(hub, Vector3.new(r:NextNumber(10, 24), 0.08, r:NextNumber(8, 18)), -- MAP r2 smaller = texture, not blobs
 				CFrame.new(r:NextNumber(-HUB_W / 2 + 14, HUB_W / 2 - 14), 0.03 + (i % 5) * 0.004,
 					r:NextNumber(-HUB_D / 2 + 12, HUB_D / 2 - 12))
 					* CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
 				patchTones[r:NextInteger(1, 5)], Enum.Material.Grass,
 				{ name = "LawnPatch", shape = Enum.PartType.Ball, query = false,
-					transp = r:NextNumber(0.38, 0.62) })
+					transp = r:NextNumber(0.28, 0.5) }) -- MAP r2
 		end
 		-- flower drifts + scattered stones in the lawn quadrants the
 		-- player actually sees; kept off the path (|x| > 12), off the
@@ -9979,9 +10247,10 @@ local function buildSiteInstance(owner, template, slot)
 		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
 	for ix = 0, gnx - 1 do
 		for iz = 0, gnz - 1 do
-			box(folder, cx - w / 2 + w * (ix + 0.5) / gnx, -0.5, cz - d / 2 + d * (iz + 0.5) / gnz,
+			CONFIG.applyMuseTexture(box(folder, cx - w / 2 + w * (ix + 0.5) / gnx, -0.5, cz - d / 2 + d * (iz + 0.5) / gnz,
 				w / gnx, 1, d / gnz, tileTones[(ix * 3 + iz * 7 + slot) % 4 + 1], Enum.Material.Grass, 0,
-				{ name = "SiteGround", collide = true, tex = "grass", texFaces = "Top" })
+				{ name = "SiteGround", collide = true, tex = "grass", texFaces = "Top" }),
+				"Mat_Grass", "Top", 18, 18) -- MODELS round2 P1
 		end
 	end
 	mowStripes(folder, cx, cz, w - 8, d - 8, 0.03, 13) -- Crew A ellipse patches, no bands
@@ -10007,7 +10276,7 @@ local function buildSiteInstance(owner, template, slot)
 		local hx = cx + sx * decoSpread
 		local hz = site.streetZ + site.frontDir * 55
 		makeHouse(folder, hx, hz, decoYaw, { name = "NeighborHouse", w = 30, d = 26,
-			h = i == 1 and 17 or 13, garage = false, porch = true,
+			h = i == 1 and 17 or 13, garage = false, porch = true, heroTex = true,
 			wall = palette[1], roof = palette[2], style = i == 1 and "siding" or "brick",
 			door = Color3.fromRGB(70, 60, 90) })
 		makeMailbox(folder, hx + 12, hz - site.frontDir * 38, decoYaw)
@@ -10881,6 +11150,8 @@ CONFIG._sendStateFull = function(player)
 		truck = truck.stateFor(player, d),
 		job = jobState, jobs = jobList, prices = nextPrices(d),
 		jobsDone = d.jobsDone, contract = contractFor(d),
+		demoDone = d.demoDone == true, demoCleared = d.demoCleared or 0,
+		demoGoal = CONFIG.demoGoal or 110, demoPos = CONFIG.demoPos,
 		lastFinish = d.lastFinish, -- SWEEP-B explicit finish stamp (client banner/NEXT JOB)
 		settings = { volume = d.settings.volume, muted = d.settings.muted,
 			particles = d.settings.particles, shake = d.settings.shake, hints = d.settings.hints,
@@ -10943,6 +11214,8 @@ function sendState(player)
 		end
 		R.StateUpdate:FireClient(player, {
 			coins = d.coins or 0, level = d.level or 1,
+			demoDone = d.demoDone == true, demoCleared = d.demoCleared or 0,
+			demoGoal = CONFIG.demoGoal or 110, demoPos = CONFIG.demoPos,
 			jobs = jobList, job = nil,
 			location = d.job and "site" or "hub",
 		})
@@ -13071,41 +13344,62 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			-- CODE+PLAYABILITY demo patch: hub spray cleans demo
-			-- cells (free, no pay). 10 cells = demoDone, objective
-			-- advances to hose buy. Cells respawn 25s after first
-			-- clear so the next new player finds a dirty wall.
-			local clearedNow = false
+			-- CODE+PLAYABILITY round2 demo: hub spray cleans the
+			-- fine demo discs (free, no pay) with the SAME falloff
+			-- as job dirt -- centre fast, edge feather -- and each
+			-- disc fades+shrinks through hp steps, so the sweep
+			-- leaves a crisp line, never square pops. Goal discs
+			-- = demoDone, objective advances to the hose buy.
+			-- Progress sendState every 10 discs (client popups at
+			-- first/25/50/75/done); wall respawns once spraying
+			-- stops (see _demoScheduleReset).
+			local nozzle = NOZZLES[d.nozzle]
+			local clearedNow, damagedAny = false, false
+			local prevCleared = d.demoCleared or 0
 			for _, cell in ipairs(CONFIG.demoCells or {}) do
-				if cell.hp > 0 and (cell.pos - hitPos).Magnitude <= (NOZZLES[d.nozzle].radius + 0.6) then
-					cell.hp -= 1
-					if cell.hp <= 0 then
-						cell.part.Transparency = 1
-						clearedNow = true
-						d.demoCleared = (d.demoCleared or 0) + 1
+				if cell.hp > 0 then
+					local dist = (cell.pos - hitPos).Magnitude
+					if dist <= nozzle.radius then
+						damagedAny = true
+						local falloff = math.clamp(1.22 - (dist / nozzle.radius) ^ 1.35, 0.16, 1)
+						cell.hp -= falloff * nozzle.dmg * PRESSURE_MULT[d.tiers.pressure]
+						if cell.hp <= 0 then
+							cell.hp = 0
+							cell.part.Transparency = 1
+							clearedNow = true
+							d.demoCleared = (d.demoCleared or 0) + 1
+						else
+							local frac = cell.hp / cell.maxHp
+							local bucket = math.floor(frac * 4)
+							if bucket ~= cell.shown then
+								cell.shown = bucket
+								cell.part.Transparency = cell.baseTransp
+									+ (1 - cell.baseTransp) * (1 - frac) * 0.85
+								local dia = cell.dia * (0.45 + 0.55 * frac)
+								cell.part.Size = Vector3.new(0.14, dia, dia)
+							end
+						end
 					end
 				end
 			end
+			if damagedAny then CONFIG._demoLastSpray = os.clock() end
 			if clearedNow then
-				if not CONFIG._demoResetAt then
-					CONFIG._demoResetAt = os.clock() + 25
-					task.delay(25, function()
-						CONFIG._demoResetAt = nil
-						for _, c in ipairs(CONFIG.demoCells or {}) do
-							c.hp = 2; c.part.Transparency = 0
-						end
-					end)
-				end
-				if not d.demoDone and (d.demoCleared or 0) >= 10 then
+				if CONFIG._demoScheduleReset then CONFIG._demoScheduleReset() end
+				if not d.demoDone and (d.demoCleared or 0) >= (CONFIG.demoGoal or 110) then
 					d.demoDone = true
 					toast(player, "Crisp line! Now buy the Longer Hose in SHOP -- starter coins cover it.")
 					sendState(player)
+				elseif not d.demoDone
+					and math.floor((d.demoCleared or 0) / 10) > math.floor(prevCleared / 10) then
+					sendState(player) -- progress bucket: objective % + popups
 				end
-			else
-				toastThrottled(player, "nojob", "Practice spray is free -- spray the WASH BAY demo wall, then TAKE A JOB for pay!", 12)
+			elseif not damagedAny then
+				toastThrottled(player, "nojob", d.demoDone
+					and "Practice spray is free -- TAKE A JOB for pay!"
+					or "Follow the arrows to the WASH BAY wall -- hold LMB and sweep the dirt!", 12)
 			end
 		end
-		-- No sendState here: hub practice spray changes nothing
+		-- No per-tick sendState here: demo progress sends on buckets only.
 		-- (tank free, no job), so the old every-2nd-tick full
 		-- payload re-sent identical state 5x/sec for as long as
 		-- the trigger was held. The 5s broadcast still heals.
@@ -13867,6 +14161,17 @@ local function posePerson(npc, rootCF, t, pose)
 		local ges = blendField("gesture", pose.gesture and 1 or 0)
 		npc._gestureWeight = ges
 	end
+	-- Gesture phrasing (Animation round 2): talking hands used to
+	-- be sin(t*2.7) on both arms forever. Now each person has
+	-- their own tempo, phrases swell and settle (energy envelope
+	-- with holds), and the dominant hand trades sides phrase to
+	-- phrase -- realistic with a tad of cartoon, not semaphore.
+	local gesFreq = 2.3 + 0.55 * (0.5 + 0.5 * math.sin(npc.phase * 12.9898))
+	local gesEnergy = math.clamp(0.68
+		+ 0.42 * math.sin(t * 0.83 + npc.phase * 3.1)
+			* math.sin(t * 0.47 + npc.phase * 1.7), 0.28, 1)
+	local gesDomR = 0.5 + 0.5 * math.sin(t * 0.41 + npc.phase * 2.3) -- 1=R leads
+	npc._gesFreq, npc._gesEnergy, npc._gesDomR = gesFreq, gesEnergy, gesDomR
 	local sweep = math.clamp(pose.sweep or 0, -1, 1)
 	local attention = math.clamp(pose.attention or (pose.gesture and 1 or 0), 0, 1)
 	-- ALIVE-FIRST: idle gaze holds a target, then glances to the
@@ -13934,9 +14239,12 @@ local function posePerson(npc, rootCF, t, pose)
 			elseif pose.armsCrossed then aX, aZ = 0.62, 0.55 * sign
 			elseif pose.holdBars then aX = 1.02
 			elseif pose.gesture then
-				aX = (side == "R" and 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
-					or 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * (npc._gestureWeight or 1)
-				aZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+				local dom = side == "R" and gesDomR or (1 - gesDomR)
+				local baseA = 0.42 + 0.40 * dom
+				aX = (baseA + math.sin(t * gesFreq + npc.phase
+					+ (side == "R" and 0 or 2.2)) * (0.16 + 0.20 * dom)
+					* gesEnergy) * (npc._gestureWeight or 1)
+				aZ = 0.20 * -sign + math.cos(t * gesFreq + npc.phase + sign) * 0.10 * gesEnergy
 			elseif pose.walkPhase then
 				aX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
 			end
@@ -13958,8 +14266,15 @@ local function posePerson(npc, rootCF, t, pose)
 		}
 		segCF.hand_l = segCF.arm_l * joint("hand_l", armAng.L * -0.15, 0, 0)
 		segCF.hand_r = segCF.arm_r * joint("hand_r", armAng.R * -0.15, 0, 0)
-		segCF.foot_l = segCF.leg_l * joint("foot_l", legAng.L * -0.25, 0, 0)
-		segCF.foot_r = segCF.leg_r * joint("foot_r", legAng.R * -0.25, 0, 0)
+		-- ankle roll heel-strike -> toe-off on walk (was a fixed
+		-- -0.25 fraction, which read as a stiff pendulum foot)
+		local function ankle(sideSign, legA)
+			if not pose.walkPhase then return legA * -0.25 end
+			return -legA * 0.55 + 0.16 * math.max(0, math.sin(pose.walkPhase) * sideSign)
+				- 0.30 * math.max(0, -math.sin(pose.walkPhase) * sideSign)
+		end
+		segCF.foot_l = segCF.leg_l * joint("foot_l", ankle(1, legAng.L), 0, 0)
+		segCF.foot_r = segCF.leg_r * joint("foot_r", ankle(-1, legAng.R), 0, 0)
 		for _, e in ipairs(npc.hero.parts) do
 			e.part.CFrame = base * (segCF[e.seg] or CFrame.new()) * e.rel
 			if e.seg == "hand_r" then npc.handRCF = e.part.CFrame end
@@ -14136,16 +14451,15 @@ local function posePerson(npc, rootCF, t, pose)
 			angX, elbow, handPitch = 1.02, 0.32, 0.5
 		elseif pose.gesture then
 			local gw = npc._gestureWeight or 1
-			if side == "R" then
-				angX = (0.82 + math.sin(t * 2.7 + npc.phase) * 0.34) * gw
-				elbow = 0.40 + (0.32 + math.cos(t * 2.7 + npc.phase) * 0.34) * gw
-				elbowZ = -0.18 * gw
-			else
-				angX = (0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
-				elbow = 0.28 + (0.67 + math.cos(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
-				elbowZ = 0.22 * gw
-			end
-			angZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
+			local dom = side == "R" and gesDomR or (1 - gesDomR)
+			local ph = t * gesFreq + npc.phase + (side == "R" and 0 or 2.2)
+			angX = ((0.40 + 0.42 * dom)
+				+ math.sin(ph) * (0.15 + 0.21 * dom) * gesEnergy) * gw
+			elbow = (side == "R" and 0.40 or 0.28)
+				+ ((0.30 + 0.38 * (1 - dom))
+					+ math.cos(ph) * (0.14 + 0.22 * dom) * gesEnergy) * gw
+			elbowZ = (side == "R" and -0.18 or 0.22) * gw
+			angZ = 0.20 * -sign + math.cos(ph + sign) * 0.10 * gesEnergy
 			handPitch = -0.5 -- open palm up, talking
 		elseif pose.walkPhase then
 			angX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.55) * sign
@@ -14164,7 +14478,9 @@ local function posePerson(npc, rootCF, t, pose)
 		end
 		if side == "L" and pose.armRaiseL then angX, elbow = -pose.armRaiseL, 0.35 end
 		if side == "R" and pose.armRaiseR then angX, elbow = -pose.armRaiseR, 0.35 end
-		local lift = (pose.gesture or pose.work) and 0.04 * s or breath * 0.015 * s
+		local lift = (pose.gesture or pose.work) and 0.04 * s
+			or pose.walkPhase and math.sin(pose.walkPhase) * 0.035 * s * sign
+			or breath * 0.015 * s -- walk: shoulders seesaw against pelvis
 		local shPos = Vector3.new(shoulder.X, shoulder.Y + lift, shoulder.Z)
 		local shCF = upper * CFrame.new(shPos) * CFrame.Angles(angX, 0, angZ)
 		P_["shoulder" .. side].CFrame = upper * CFrame.new(shPos)
@@ -14541,14 +14857,29 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 
 	if hubNear then
-	CONFIG.stepWorldMotion(t) -- fountain/awning/boom/pendants alive
+	-- reduced-motion: any hub-near player with it on eases shared
+	-- world motion to 15% (see stepWorldMotion); scale eased, no pop
+	local wantScale = 1
+	for _, p in ipairs(Players:GetPlayers()) do
+		local pd = playerData[p]
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if pd and pd.settings and pd.settings.reducedMotion and root
+			and math.abs(root.Position.X) < 400
+			and math.abs(root.Position.Z) < 400 then
+			wantScale = 0.15
+			break
+		end
+	end
+	CONFIG._worldScale = (CONFIG._worldScale or 1)
+		+ (wantScale - (CONFIG._worldScale or 1)) * (1 - math.exp(-dt / 0.4))
+	CONFIG.stepWorldMotion(t, CONFIG._worldScale)
 	-- Shopkeeper behind the counter; waves when a player is near.
 	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
 	local skCF = near and CFrame.lookAt(skPos, Vector3.new(near.X, skPos.Y, near.Z))
 		or CFrame.new(skPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.4) * 0.3, 0)
 	posePerson(shopkeeper, skCF, t, { gesture = near ~= nil, attention = near and 1 or 0,
-		wave = near and ((t % 14) < 1.7 and math.sin((t % 14) / 1.7 * math.pi) or 0) or 0 }) -- Wanda greets + talks with her hands
+		wave = near and CONFIG.waveEnv(t, 13, 0) or 0 }) -- Wanda greets + talks with her hands
 	npcSay(shopkeeper, near and "Gear's inside -- foam is 2x clean!" or "")
 	-- round 7 plaza crew: rotating first-5-minutes guidance
 	local bcPos = Vector3.new(8.6, 0.45, 43) -- promenade right edge, clear of the 10-wide path; seen from spawn (0,58)
@@ -14556,7 +14887,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local bcCF = bcNear and CFrame.lookAt(bcPos, Vector3.new(bcNear.X, bcPos.Y, bcNear.Z))
 		or CFrame.new(bcPos) * CFrame.Angles(0, math.pi * 0.8 + math.sin(t * 0.35) * 0.3, 0)
 	posePerson(plazaCrew, bcCF, t, { gesture = bcNear ~= nil, attention = bcNear and 1 or 0,
-		wave = bcNear and (((t + 5) % 14) < 1.7 and math.sin(((t + 5) % 14) / 1.7 * math.pi) or 0) or 0 })
+		wave = bcNear and CONFIG.waveEnv(t, 17, 5) or 0 })
 	local bcLines = { "Tap TAKE A JOB -- START HERE quick job first, ~5 min!",
 		"Contracts on your job card pay extra.",
 		"Trucks are parked decoration -- refill free beside one.",
@@ -14568,15 +14899,15 @@ RunService.Heartbeat:Connect(function(dt)
 	local svCF = svNear and CFrame.lookAt(svPos, Vector3.new(svNear.X, svPos.Y, svNear.Z))
 		or CFrame.new(svPos) * CFrame.Angles(0, math.pi + math.sin(t * 0.45) * 0.3, 0)
 	posePerson(CONFIG.stallVendor, svCF, t, { gesture = svNear ~= nil, attention = svNear and 1 or 0,
-		wave = svNear and (((t + 9) % 14) < 1.7 and math.sin(((t + 9) % 14) / 1.7 * math.pi) or 0) or 0 })
+		wave = svNear and CONFIG.waveEnv(t, 19, 9) or 0 })
 	npcSay(CONFIG.stallVendor, svNear and "Foam first, rinse second!" or "")
 	-- CREW-A: Dex pressure-washes the demo dirt half (sweeping wand,
 	-- live stream + splash, clean stripe eats the dirt on a 24s loop);
 	-- Mara foam-coats the clean half beside him.
 	do
 		local P_ = CONFIG.crewProps
-		local sweep = math.sin(t * 0.85)
-		local hitX, hitY = 38 + sweep * 3.1, 4.3 + math.cos(t * 0.85) * 1.9
+		local sweep, sweepLift = CONFIG.sweepWave(t, 0, 0.85)
+		local hitX, hitY = 38 + sweep * 3.1, 4.3 + sweepLift * 1.9
 		posePerson(CONFIG.crewWash, CFrame.new(38, 0.32, 39.2), t,
 			{ work = true, sweep = sweep, lean = 0.1 }) -- staggered two-hand grip, torso/eyes follow the sweep
 		local hand = CONFIG.crewWash.handRCF and CONFIG.crewWash.handRCF.Position
@@ -14594,12 +14925,13 @@ RunService.Heartbeat:Connect(function(dt)
 		P_.cleanStripe.CFrame = CFrame.new(34.1 + wdt / 2, 4.2, 32.1)
 		local crewNear = nearestPlayerPos(Vector3.new(42, 0, 38), 34)
 		npcSay(CONFIG.crewWash, crewNear and "Dex on the wand -- watch the dirt stripe vanish!" or "")
+		local foamSweep = CONFIG.sweepWave(t, 2, 1.1)
 		posePerson(CONFIG.crewFoam, CFrame.new(46.5, 0.32, 39.6), t,
-			{ work = true, sweep = math.sin(t * 1.1 + 2), lean = 0.08 })
+			{ work = true, sweep = foamSweep, lean = 0.08 })
 		local fhand = CONFIG.crewFoam.handRCF and CONFIG.crewFoam.handRCF.Position
 			or Vector3.new(47.8, 3.6, 38.8)
 		P_.foamGun.CFrame = CFrame.lookAt(fhand + Vector3.new(0, 0.2, -0.8),
-			Vector3.new(46.5 + math.sin(t * 1.1 + 2) * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
+			Vector3.new(46.5 + foamSweep * 2.6, 4.4, 32)) * CFrame.Angles(math.pi / 2, 0, 0)
 		for i, b in ipairs(P_.foamBlobs) do
 			local bx = 43.4 + ((i - 1) % 3) * 2.9 + math.sin(t * 0.7 + i * 1.7) * 0.35
 			local by = 2.4 + math.floor((i - 1) / 3) * 3.1 + math.sin(t * 1.3 + i) * 0.22
@@ -14715,15 +15047,19 @@ RunService.Heartbeat:Connect(function(dt)
 
 	-- Kids tossing a ball on the hub plaza grass.
 	local aPos, bPos = Vector3.new(-14, 0, 28), Vector3.new(-9.5, 0, 28) -- left lawn off the promenade (kidB was standing on the path)
-	local toss = (t % 2.4) / 2.4
-	local fromA = math.floor(t / 2.4) % 2 == 0
+	-- warped toss clock: period breathes 2.2-2.7s instead of a
+	-- perfect 2.4s loop; arm raises key off the same toss value
+	local tossClock = t / 2.4 + 0.09 * math.sin(t * 0.31)
+	local toss = tossClock % 1
+	local fromA = math.floor(tossClock) % 2 == 0
 	local p0, p1 = fromA and aPos or bPos, fromA and bPos or aPos
 	local ballPos = p0:Lerp(p1, toss) + Vector3.new(0, 3.4 + math.sin(toss * math.pi) * 4.2, 0)
 	props.ball.CFrame = CFrame.new(ballPos)
+	-- thrower follows through; receiver reaches up as ball arrives
 	posePerson(kidA, CFrame.lookAt(aPos, bPos), t,
-		{ armRaiseR = fromA and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+		{ armRaiseR = fromA and (-2.6 + toss * 1.8) or -(1.7 + toss * 0.9), headTilt = -0.25 })
 	posePerson(kidB, CFrame.lookAt(bPos, aPos), t,
-		{ armRaiseR = (not fromA) and (-2.6 + toss * 1.8) or -2.4, headTilt = -0.25 })
+		{ armRaiseR = (not fromA) and (-2.6 + toss * 1.8) or -(1.7 + toss * 0.9), headTilt = -0.25 })
 
 	-- Sidewalk / street walkers.
 	for _, w in ipairs(walkers) do
@@ -15193,8 +15529,10 @@ do
 
 	function CW.aimPoint(entry, now)
 		local cell = entry.target
-		local sweep = math.sin(now * 1.7 + entry.phase)
-		local lift = math.cos(now * 1.7 + entry.phase)
+		-- same shaped wave the pose uses (entry.phase is the seed;
+		-- rate varies a touch per worker so three crew never sync)
+		local sweep, lift = CONFIG.sweepWave(now, entry.phase,
+			1.55 + 0.12 * (entry.phase % 3))
 		if cell.facing == "up" then
 			return cell.pos + Vector3.new(sweep * 1.15, 0, lift * 1.15)
 		end
@@ -15307,7 +15645,9 @@ do
 			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
 		if spraying then
 			posePerson(entry.person, rootCF, now, {
-				work = true, sweep = math.sin(now * 1.7 + entry.phase), lean = 0.09,
+				work = true, lean = 0.09,
+				sweep = CONFIG.sweepWave(now, entry.phase,
+					1.55 + 0.12 * (entry.phase % 3)),
 			})
 		elseif moving then
 			posePerson(entry.person, rootCF, now, {
@@ -15417,10 +15757,13 @@ do
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
 	-- textured pad + painted ring so the cart sits in a place, not on grass
-	box(m, cx, 0.16, cz, 13, 0.32, 10, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "ReelPad", collide = true, tex = "concrete", texFaces = "Top" })
+	CONFIG.applyMuseTexture(box(m, cx, 0.16, cz, 13, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "ReelPad", collide = true, tex = "concrete", texFaces = "Top" }),
+		"PW_DirtyDrivewayPanel", "Top", 12, 12) -- MODELS round2 P1 live hub pad
 	P(m, Vector3.new(0.14, 8.6, 8.6), CFrame.new(cx, 0.36, cz) * CFrame.Angles(0, 0, math.rad(90)),
 		teal, Enum.Material.SmoothPlastic, { name = "ReelPadRing", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+	-- MODELS round2 P0: adopted PW_WasherCartUnit replaces part cart
+	if not CONFIG.tryQueueHero({ "PW_WasherCartUnit" }, m, cx, 0.32, cz, 7, math.rad(18)) then
 	-- cart frame: base, uprights, handle bar, casters
 	box(m, cx, 1.15, cz, 7.6, 0.5, 4.6, navy, Enum.Material.Metal, 0,
 		{ name = "ReelCartBase", collide = true, shadow = true, tex = "metal" })
@@ -15496,6 +15839,9 @@ do
 		orange, Enum.Material.SmoothPlastic, { name = "ReelSoapCap", shape = Enum.PartType.Cylinder, query = false })
 	box(m, cx - 1.9, 2.85, cz + 2.32, 1.7, 0.8, 0.08, Color3.fromRGB(248, 250, 252),
 		Enum.Material.SmoothPlastic, 0, { name = "ReelSoapLabel", query = false })
+	end -- cart hero / part fallback
+	-- MODELS round2 P0: adopted PW_SurfaceCleanerDisc sits flat on pad
+	if not CONFIG.tryQueueHero({ "PW_SurfaceCleanerDisc" }, m, cx - 4.6, 0.32, cz + 2.6, 3.5, math.rad(-20)) then
 	-- surface cleaner leaning on the cart front: disc, skirt, bristles, handle
 	P(m, Vector3.new(0.5, 4.4, 4.4), CFrame.new(cx - 4.6, 2.5, cz + 2.6) * CFrame.Angles(math.rad(72), 0, math.rad(90)),
 		teal, Enum.Material.Metal, { name = "SurfaceCleanerDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
@@ -15509,6 +15855,7 @@ do
 	end
 	P(m, Vector3.new(0.32, 5.2, 0.32), CFrame.new(cx - 3.4, 4.6, cz + 2.2) * CFrame.Angles(math.rad(38), 0, math.rad(-32)),
 		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "SurfaceCleanerHandle", shape = Enum.PartType.Cylinder, query = false })
+	end -- disc hero / part fallback
 end
 
 -- CREW-A modeled improvement: detergent IBC tote + foam-cannon skid
@@ -15525,8 +15872,9 @@ do
 	local teal = Color3.fromRGB(0, 150, 160)
 	local navy = Color3.fromRGB(20, 60, 110)
 	local orange = Color3.fromRGB(255, 122, 26)
-	box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
-		Enum.Material.Concrete, 0, { name = "FoamSkidPad", collide = true, tex = "concrete", texFaces = "Top" })
+	CONFIG.applyMuseTexture(box(m, cx, 0.16, cz, 11.5, 0.32, 9.5, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "FoamSkidPad", collide = true, tex = "concrete", texFaces = "Top" }),
+		"PW_DirtyDrivewayPanel", "Top", 12, 12) -- MODELS round2 P1 live hub pad
 	box(m, cx, 0.36, cz + 4.2, 11.5, 0.1, 0.7, teal,
 		Enum.Material.SmoothPlastic, 0, { name = "FoamSkidPadStripe", query = false })
 	-- pallet slats under the tote
@@ -15582,8 +15930,9 @@ do
 	end
 	-- foam cannon on tripod (hero clone if present, else part-built)
 	local gunX, gunZ = cx + 4.6, cz + 2.6
-	local hero = CONFIG.cloneHeroModel("Hero_FoamCannon")
-	if not (hero and CONFIG.placeHeroModel(hero, m, gunX, 1.15, gunZ, 3.6, math.rad(-38))) then
+	-- MODELS round2 P1: queue name PW_FoamCannonBottle lands here
+	if not CONFIG.tryQueueHero({ "PW_FoamCannonBottle", "Hero_FoamCannon" },
+		m, gunX, 1.15, gunZ, 3.6, math.rad(-38)) then
 		local base = CFrame.new(gunX, 0, gunZ) * CFrame.Angles(0, math.rad(-38), 0)
 		for i = 0, 2 do
 			local a = i / 3 * math.pi * 2

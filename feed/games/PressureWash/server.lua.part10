@@ -1,0 +1,267 @@
+Metal, { name = "HotBoxFuelBand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.9, 0.6, 0.9), CFrame.new(cx - 6.3, 5.0, cz + 3.1),
+		red, Enum.Material.SmoothPlastic, { name = "HotBoxFuelCap", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 3 do
+		local t = i / 3
+		P(m, Vector3.new(0.3, 0.3, 3.4),
+			CFrame.new(cx - 4.6 + t * 8.6, 1.35 - math.sin(t * math.pi) * 0.35, cz + 2.9 - t * 1.6)
+				* CFrame.Angles(0, math.rad(78), 0),
+			C.black, Enum.Material.Rubber, { name = "HotBoxFuelLine", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- control box: lamps, screen, cable down to the burner
+	box(m, cx + 5.3, 6.9, cz + 1.9, 2.2, 2.4, 0.7, teal,
+		Enum.Material.Metal, 0, { name = "HotBoxControlBox", query = false, shadow = true })
+	box(m, cx + 5.3, 7.35, cz + 2.3, 1.5, 0.95, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "HotBoxScreen", query = false })
+	for i, col in ipairs({ Color3.fromRGB(60, 220, 90), Color3.fromRGB(255, 190, 50), red }) do
+		P(m, Vector3.new(0.42, 0.42, 0.42), CFrame.new(cx + 4.65 + (i - 1) * 0.65, 6.35, cz + 2.3),
+			col, Enum.Material.Neon, { name = "HotBoxLamp", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(0.22, 2.6, 0.22), CFrame.new(cx + 5.9, 5.2, cz + 1.9) * CFrame.Angles(math.rad(12), 0, 0),
+		C.black, Enum.Material.Rubber, { name = "HotBoxCable", shape = Enum.PartType.Cylinder, query = false })
+	-- coiled hot hose on a side hook + docked wand
+	for i = 0, 2 do
+		P(m, Vector3.new(0.4, 3.1 - i * 0.45, 3.1 - i * 0.45),
+			CFrame.new(cx - 3.4, 3.6, cz + 3.15 + i * 0.42) * CFrame.Angles(math.rad(90), 0, 0),
+			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
+			Enum.Material.Rubber, { name = "HotBoxHoseCoil", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(0.28, 4.2, 0.28), CFrame.new(cx + 6.9, 3.4, cz + 3.3) * CFrame.Angles(math.rad(10), 0, math.rad(-8)),
+		orange, Enum.Material.Metal, { name = "HotBoxWand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 0.8, 0.5), CFrame.new(cx + 7.25, 5.6, cz + 3.0),
+		C.black, Enum.Material.SmoothPlastic, { name = "HotBoxWandTip", shape = Enum.PartType.Cylinder, query = false })
+	-- drip tray + drain grate under the valves
+	box(m, cx - 1.5, 0.5, cz + 4.3, 9.5, 0.35, 1.9, navy,
+		Enum.Material.Metal, 0, { name = "HotBoxDripTray", collide = true })
+	for i = 0, 6 do
+		box(m, cx - 5.4 + i * 1.3, 0.72, cz + 4.3, 0.5, 0.08, 1.6,
+			Color3.fromRGB(52, 56, 64), Enum.Material.Metal, 0,
+			{ name = "HotBoxDrainSlat", query = false })
+	end
+	-- lifting eyes on the drum top
+	for _, sx in ipairs({ -3.6, 1.2 }) do
+		P(m, Vector3.new(0.3, 1.15, 1.15), CFrame.new(cx + sx, 7.9, cz - 0.6) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "HotBoxLiftEye", shape = Enum.PartType.Cylinder, query = false })
+	end
+end
+CONFIG.buildHotBoxBoiler()
+
+-- PW round 9 modeled detail: generator skid on the open east lawn
+-- (94,0) -- the power plant for the pump skids, between the two
+-- sidewalks (z=+-18). Corridor-clear by dump math: pad x[86,102]
+-- z[-6,6]; nearest ground props are the sidewalk slabs (edges
+-- z=+-14.75, ~9 clear) and the (105,17) streetlight (~12 clear);
+-- spawn->shop path x=0 and every shop/truck lane are far west.
+-- Deliberately lean (~42 parts; hub count is creeping, perf watch)
+-- -- silhouette + colour blocks over micro-detail. No sign/board;
+-- collide on pad/canopy/fuel tank only, decor query=false.
+-- Hero hook: Hero_GeneratorSkid replaces the part-built skid.
+function CONFIG.buildGeneratorSkid() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "GeneratorSkid")
+	local cx, cz = 72, -68
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	local yellow = Color3.fromRGB(250, 190, 60)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "GenPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx - 7.6, 0.36, cz, 0.7, 0.1, 12, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "GenPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_GeneratorSkid")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(-90)) then return end
+	-- skid rails + feet
+	for _, sz in ipairs({ -2.4, 2.4 }) do
+		box(m, cx - 0.5, 0.7, cz + sz, 12, 0.7, 0.8, navy,
+			Enum.Material.Metal, 0, { name = "GenSkidRail", collide = true, shadow = true, tex = "metal" })
+	end
+	for _, sx in ipairs({ -5.6, 4.6 }) do
+		for _, sz in ipairs({ -2.4, 2.4 }) do
+			box(m, cx + sx, 0.42, cz + sz, 1.5, 0.35, 1.5, C.black,
+				Enum.Material.Rubber, 0, { name = "GenFoot", query = false })
+		end
+	end
+	-- sound canopy: teal shell, roof lip, louvered west intake
+	box(m, cx - 1.5, 4.3, cz, 8.6, 6.4, 6.2, teal,
+		Enum.Material.Metal, 0, { name = "GenCanopy", collide = true, shadow = true, tex = "metal" })
+	box(m, cx - 1.5, 7.75, cz, 9.4, 0.5, 7.0, navy,
+		Enum.Material.Metal, 0, { name = "GenRoofLip", query = false, shadow = true })
+	for i = 0, 4 do
+		box(m, cx - 5.95, 2.6 + i * 0.85, cz, 0.18, 0.5, 4.6, navy,
+			Enum.Material.Metal, 0, { name = "GenLouver", query = false })
+	end
+	-- side service doors (path-facing south): seams + handles + vents
+	for _, sx in ipairs({ -3.6, 0.6 }) do
+		box(m, cx + sx, 4.1, cz + 3.16, 3.6, 5.4, 0.14, Color3.fromRGB(0, 128, 138),
+			Enum.Material.Metal, 0, { name = "GenDoor", query = false })
+		P(m, Vector3.new(0.22, 1.1, 0.22), CFrame.new(cx + sx + 1.35, 4.1, cz + 3.45),
+			C.black, Enum.Material.Metal, { name = "GenDoorHandle", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 2 do
+		box(m, cx - 3.6, 6.3 - i * 0.55, cz + 3.28, 2.8, 0.3, 0.1, navy,
+			Enum.Material.Metal, 0, { name = "GenDoorVent", query = false })
+	end
+	-- control panel on the south-east corner: screen + lamps + stop
+	box(m, cx + 2.9, 5.2, cz + 3.2, 1.9, 2.6, 0.5, navy,
+		Enum.Material.Metal, 0, { name = "GenControlBox", query = false, shadow = true })
+	box(m, cx + 2.9, 5.85, cz + 3.5, 1.3, 0.9, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "GenScreen", query = false })
+	for i, col in ipairs({ Color3.fromRGB(60, 220, 90), yellow }) do
+		P(m, Vector3.new(0.4, 0.4, 0.4), CFrame.new(cx + 2.5 + (i - 1) * 0.8, 4.95, cz + 3.5),
+			col, Enum.Material.Neon, { name = "GenLamp", shape = Enum.PartType.Ball, query = false })
+	end
+	P(m, Vector3.new(0.62, 0.35, 0.62), CFrame.new(cx + 2.9, 4.25, cz + 3.55) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(214, 48, 40), Enum.Material.SmoothPlastic,
+		{ name = "GenStopButton", shape = Enum.PartType.Cylinder, query = false })
+	-- exhaust stack + muffler + rain cap on the roof
+	P(m, Vector3.new(1.7, 2.6, 1.7), CFrame.new(cx - 4.2, 9.0, cz - 1.2) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal, { name = "GenMuffler", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.85, 3.2, 0.85), CFrame.new(cx - 2.6, 9.6, cz - 1.2),
+		C.black, Enum.Material.Metal, { name = "GenStack", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(1.7, 0.9, 1.7), CFrame.new(cx - 2.6, 11.5, cz - 1.2),
+		orange, Enum.Material.Metal, { name = "GenRainCap", mesh = "cone", query = false })
+	-- radiator fan grille on the east end: ring + hub + blades
+	P(m, Vector3.new(0.35, 4.6, 4.6), CFrame.new(cx + 2.95, 4.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "GenFanRing", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 1.1, 1.1), CFrame.new(cx + 3.05, 4.3, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "GenFanHub", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 3 do
+		local a = math.rad(45 + i * 90)
+		box(m, cx + 3.0, 4.3 + math.sin(a) * 1.35, cz + math.cos(a) * 1.35,
+			0.16, 1.9, 0.7, Color3.fromRGB(52, 58, 68),
+			Enum.Material.Metal, 0, { name = "GenFanBlade", query = false })
+	end
+	-- belly fuel tank east end + cap + gauge + feed line into canopy
+	P(m, Vector3.new(3.2, 4.2, 3.2), CFrame.new(cx + 5.6, 3.1, cz + 1.4),
+		yellow, Enum.Material.Metal, { name = "GenFuelTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	P(m, Vector3.new(3.35, 0.4, 3.35), CFrame.new(cx + 5.6, 4.5, cz + 1.4),
+		navy, Enum.Material.Metal, { name = "GenFuelBand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.9, 0.6, 0.9), CFrame.new(cx + 5.6, 5.45, cz + 1.4),
+		Color3.fromRGB(214, 48, 40), Enum.Material.SmoothPlastic,
+		{ name = "GenFuelCap", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.3, 0.3, 3.2), CFrame.new(cx + 4.1, 1.5, cz + 1.4) * CFrame.Angles(math.rad(90), 0, 0),
+		C.black, Enum.Material.Rubber, { name = "GenFuelLine", shape = Enum.PartType.Cylinder, query = false })
+	-- power cable leaving west across the pad toward the pump skids
+	for i = 0, 2 do
+		P(m, Vector3.new(0.34, 3.4, 0.34),
+			CFrame.new(cx - 6.4 - i * 0.2, 0.55, cz - 2.2 + i * 1.1) * CFrame.Angles(0, math.rad(90), math.rad(90)),
+			i == 1 and orange or C.black, Enum.Material.Rubber,
+			{ name = "GenCable", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- lifting eye on the roof
+	P(m, Vector3.new(0.3, 1.15, 1.15), CFrame.new(cx - 1.5, 8.55, cz + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "GenLiftEye", shape = Enum.PartType.Cylinder, query = false })
+end
+CONFIG.buildGeneratorSkid()
+
+-- PW round 10 modeled detail: air-compressor skid on the open
+-- west street end (-96,0), mirroring the generator east -- the
+-- west end was bare road/lawn in the hub read. Corridor-clear by
+-- dump math: pad x[-103,-89] z[-5.5,5.5]; bike-kid lane z=-8.6
+-- ends x=-85, walker lanes z=16.8/18 and jogger z=-18, hedge
+-- x=-114, nozzle rig pad x[-79,-65] z[23,33] -- every lane and
+-- the spawn->shop path (x=0) stay clear. Lean on purpose (hub
+-- count creeping): one big receiver tank + pump/motor blocks,
+-- silhouette over micro-detail, no sign/board, collide on pad/
+-- tank/motor only, decor query=false.
+-- Hero hook: Hero_AirCompressor replaces the part-built skid.
+function CONFIG.buildAirCompressorSkid() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "AirCompressorSkid")
+	local cx, cz = 156, -100
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 11, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "CompPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx + 6.6, 0.36, cz, 0.7, 0.1, 11, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "CompPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_AirCompressor")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 13, math.rad(-90)) then return end
+	-- skid rails + tank saddles
+	for _, sz in ipairs({ -2.2, 2.2 }) do
+		box(m, cx, 0.65, cz + sz, 11, 0.65, 0.8, navy,
+			Enum.Material.Metal, 0, { name = "CompSkidRail", collide = true, shadow = true, tex = "metal" })
+	end
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		box(m, cx + sx, 1.35, cz, 1.1, 1.5, 4.6, navy,
+			Enum.Material.Metal, 0, { name = "CompSaddle", query = false })
+	end
+	-- receiver tank: one big orange cylinder along X + navy bands
+	P(m, Vector3.new(9.6, 3.7, 3.7), CFrame.new(cx, 3.1, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "CompTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		P(m, Vector3.new(0.55, 3.9, 3.9), CFrame.new(cx + sx, 3.1, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "CompTankBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- top plate + teal motor block with cooling fins + end bell
+	box(m, cx - 0.6, 5.15, cz, 8.2, 0.4, 4.4, navy,
+		Enum.Material.Metal, 0, { name = "CompTopPlate", query = false, shadow = true })
+	box(m, cx - 2.9, 6.6, cz - 0.7, 3.8, 2.6, 2.9, teal,
+		Enum.Material.Metal, 0, { name = "CompMotor", collide = true, shadow = true, tex = "metal" })
+	for i = 0, 2 do
+		box(m, cx - 4.2 + i * 1.3, 6.6, cz + 0.85, 0.35, 2.2, 0.35, navy,
+			Enum.Material.Metal, 0, { name = "CompMotorFin", query = false })
+	end
+	P(m, Vector3.new(1.1, 2.2, 2.2), CFrame.new(cx - 5.2, 6.6, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompMotorBell", shape = Enum.PartType.Cylinder, query = false })
+	-- pump head east of the motor: block, twin angled cylinders,
+	-- flywheel ring + hub facing the hub (the read from spawn side)
+	box(m, cx + 1.8, 6.3, cz - 0.7, 2.6, 2.1, 2.7, navy,
+		Enum.Material.Metal, 0, { name = "CompPump", collide = true, shadow = true, tex = "metal" })
+	for _, sz in ipairs({ -1.5, 0.1 }) do
+		P(m, Vector3.new(1.15, 2.3, 1.15),
+			CFrame.new(cx + 1.8, 7.9, cz + sz) * CFrame.Angles(math.rad(sz < -0.7 and -24 or 24), 0, 0),
+			teal, Enum.Material.Metal, { name = "CompPumpCylinder", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	end
+	P(m, Vector3.new(0.4, 3.5, 3.5), CFrame.new(cx + 3.5, 6.3, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(214, 48, 40), Enum.Material.Metal, { name = "CompFlywheel", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.55, 1.0, 1.0), CFrame.new(cx + 3.6, 6.3, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompFlywheelHub", shape = Enum.PartType.Cylinder, query = false })
+	-- control box + gauge on the south face (walker-lane read)
+	box(m, cx + 0.4, 4.6, cz + 2.15, 2.2, 2.8, 0.55, navy,
+		Enum.Material.Metal, 0, { name = "CompControlBox", query = false, shadow = true })
+	box(m, cx + 0.4, 5.35, cz + 2.48, 1.4, 0.95, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "CompScreen", query = false })
+	P(m, Vector3.new(0.45, 0.45, 0.45), CFrame.new(cx + 0.4, 4.35, cz + 2.5),
+		Color3.fromRGB(60, 220, 90), Enum.Material.Neon, { name = "CompLamp", shape = Enum.PartType.Ball, query = false })
+	P(m, Vector3.new(1.5, 0.4, 1.5), CFrame.new(cx + 3.3, 4.9, cz + 1.9) * CFrame.Angles(math.rad(90), 0, 0),
+		navy, Enum.Material.Metal, { name = "CompGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.22, 0.44, 1.22), CFrame.new(cx + 3.3, 4.9, cz + 1.95) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic, { name = "CompGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	box(m, cx + 3.3, 5.15, cz + 2.2, 0.14, 0.8, 0.1, Color3.fromRGB(220, 60, 50),
+		Enum.Material.SmoothPlastic, 0, { name = "CompGaugeNeedle", query = false })
+	-- outlet pipe + valve wheel + coiled air hose + drain valve
+	P(m, Vector3.new(0.42, 0.42, 3.4), CFrame.new(cx + 4.9, 2.2, cz + 1.6) * CFrame.Angles(math.rad(90), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "CompOutletPipe", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.32, 1.3, 1.3), CFrame.new(cx + 4.9, 3.15, cz + 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(214, 48, 40), Enum.Material.Metal, { name = "CompValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 2.7, 2.7), CFrame.new(cx - 5.6, 2.1, cz + 2.9) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(250, 190, 60), Enum.Material.Rubber, { name = "CompHoseCoil", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.34, 1.1, 0.34), CFrame.new(cx, 0.95, cz + 1.9),
+		C.metal, Enum.Material.Metal, { name = "CompDrainValve", shape = Enum.PartType.Cylinder, query = false })
+	-- lifting eye on the top plate
+	P(m, Vector3.new(0.3, 1.1, 1.1), CFrame.new(cx - 0.6, 5.9, cz + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompLiftEye", shape = Enum.PartType.Cylinder, query = false })
+end
+CONFIG.buildAirCompressorSkid()
+
+---------------------------------------------------------------- STARTUP STATS
+-- SITESTATS: build each template once in a scratch slot, report its
+-- site dims + part count (geometry + dirt + dressing + homeowner),
+-- then tear it down. Teardown must return part/refill/NPC counts to
+-- the hub baseline -- printed below so QA can verify no leaks.
+local hubPartCount = partCount
+local hubRefillCount = #refillPoints
+local hubNpcCount = #npcs
+print(string.format("HUBSTATS dims=%dx%d parts=%d refill=%d npcs=%d",
+	HUB_W, HUB_D, hubPartCount, hubRefillCount, hubNpcCount))
+for _, template in ipairs(jobOrder) do
+	local slot = allocSlot()
+	local instance = buildSiteInstance(nil, template, slot)
+	print(string.format("SITESTATS %s dims=%dx%d parts=%d dirt=%d slot=%d",
+		template.id, instance.siteW, instance.siteD,
+		instance.partCountSite, template.dirtTotal, slot))
+	teardownInstance(instance)
+end
+print(string.format("[PressureWashV6] hub built: %d parts (baseline %d), %d jobs, %d refill points (baseline %d), %d npcs (baseline %d), %d active sites",
+	partCount, hubPartCount, #jobOrder, #refillPoints, hubRefillCount,
+	#npcs, hubNpcCount, #activeInstances))
