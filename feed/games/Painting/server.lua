@@ -7070,25 +7070,12 @@ local function buildPaintVan(parent, x, z, yawDeg)
 		s2.Size = UDim2.fromScale(1, 0.38); s2.Text = "PAINTING CO."
 		s2.Font = Enum.Font.Gotham; s2.Parent = gui
 	end
-	-- cab: floor, seats, dash, wheel, raked glass, hood wedge, grille
+	-- cab: chassis sill, raked solid glass, hood wedge, grille.
+	-- CrewA: fabric seats/dash/steering disc behind solid glass
+	-- removed (invisible, parked decor); parts reinvested in
+	-- exterior functional detail below (wipers/hinges/markers).
 	lb(0, 1.5, 5.6, 6.4, 0.5, 5.6, C.black, Enum.Material.Rubber, 0, 0, 0,
 		{ name = "VanCabFloor", collide = true })
-	for _, sx in ipairs({ -1.6, 1.6 }) do
-		lb(sx, 2.6, 4.6, 2.2, 0.7, 2.2, Color3.fromRGB(70, 78, 88),
-			Enum.Material.Fabric, 0, 0, 0, { name = "VanSeat", collide = true })
-		lb(sx, 4.3, 3.7, 2.2, 2.9, 0.6, Color3.fromRGB(70, 78, 88),
-			Enum.Material.Fabric, -8, 0, 0, { name = "VanSeatBack", query = false })
-		lb(sx, 6.1, 3.45, 1.3, 0.9, 0.45, Color3.fromRGB(58, 66, 76),
-			Enum.Material.Fabric, 0, 0, 0, { query = false })
-	end
-	lb(0, 4.15, 7.5, 6.0, 1.15, 1.1, Color3.fromRGB(52, 56, 62),
-		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "VanDash", query = false })
-	lb(-1.6, 4.85, 7.35, 1.7, 0.7, 0.25, Color3.fromRGB(140, 230, 170),
-		Enum.Material.Neon, -18, 0, 0, { query = false })
-	P(m, Vector3.new(0.22, 1.9, 1.9),
-		base * CFrame.new(-1.6, 4.5, 6.7) * CFrame.Angles(math.rad(65), 0, math.rad(90)),
-		C.black, Enum.Material.Rubber,
-		{ name = "VanSteerWheel", shape = Enum.PartType.Cylinder, query = false })
 	lb(0, 5.6, 3.15, 6.5, 5.2, 0.5, bodyC, Enum.Material.Metal, 0, 0, 0,
 		{ name = "VanCabBack", collide = true, shadow = true })
 	lb(0, 7.6, 5.4, 6.5, 0.4, 5.2, bodyC, Enum.Material.Metal, 0, 0, 0,
@@ -7147,33 +7134,80 @@ local function buildPaintVan(parent, x, z, yawDeg)
 				Enum.Material.Rubber, 0, 0, 0, { query = false })
 		end
 	end
-	-- ROUND 6 interior/livery wave (render critique: cab read empty
-	-- behind glass, white box sides flat): seatbelts + buckles, centre
-	-- console/cupholders/clipboard/swatch fan on dash, door cards,
-	-- rainbow livery stripe segments + rear chevrons, exhaust, plate.
-	for _, sx in ipairs({ -1.6, 1.6 }) do
-		lb(sx + 0.55, 4.15, 3.95, 0.32, 2.7, 0.1, Color3.fromRGB(38, 40, 46),
-			Enum.Material.Fabric, 0, 0, 18, { name = "R6Seatbelt", query = false })
-		lb(sx - 0.75, 3.05, 4.9, 0.4, 0.28, 0.5, C.metal,
-			Enum.Material.Metal, 0, 0, 0, { name = "R6Buckle", query = false })
-		lb(sx * 1.82, 4.35, 5.5, 0.14, 2.1, 3.6, Color3.fromRGB(86, 94, 104),
-			Enum.Material.Fabric, 0, 0, 0, { name = "R6DoorCard", query = false })
+	-- ROUND 6 livery wave: rainbow stripe segments + rear
+	-- chevrons, exhaust, plate. CrewA exterior reinvestment of
+	-- the removed cab interior: wipers on the solid windshield,
+	-- door seams/hinges, side markers, rear-door hinges, rear
+	-- step treads, roof-rack end caps, fuel cap. All on the
+	-- vehicle skin, query=false, no sign/board added.
+	for _, sx in ipairs({ -1, 1 }) do
+		lb(sx * 1.5, 5.7, 8.28, 0.16, 2.0, 0.12, C.black,
+			Enum.Material.Rubber, -16, 0, sx * 16, { name = "ExtWiper", query = false })
+		lb(sx * 1.5, 4.85, 8.42, 0.12, 0.7, 0.1, C.metal,
+			Enum.Material.Metal, -16, 0, sx * 16, { name = "ExtWiperArm", query = false })
+		lb(sx * 3.4, 5.3, 3.35, 0.12, 4.0, 0.18, C.concreteDark,
+			Enum.Material.Metal, 0, 0, 0, { name = "ExtDoorSeam", query = false })
+		for _, hy in ipairs({ 4.0, 6.8 }) do
+			lb(sx * 3.42, hy, 3.55, 0.16, 0.55, 0.34, C.metal,
+				Enum.Material.Metal, 0, 0, 0, { name = "ExtDoorHinge", query = false })
+			lb(sx * 3.05, hy - 0.8, -8.58, 0.55, 0.5, 0.16, C.metal,
+				Enum.Material.Metal, 0, 0, 0, { name = "ExtRearHinge", query = false })
+		end
+		lb(sx * 3.42, 2.0, 7.9, 0.14, 0.42, 0.8, Color3.fromRGB(232, 150, 40),
+			Enum.Material.Glass, 0, 0, 0, { name = "ExtMarkerF", query = false })
+		lb(sx * 3.42, 2.0, -8.15, 0.14, 0.42, 0.8, Color3.fromRGB(190, 50, 44),
+			Enum.Material.Glass, 0, 0, 0, { name = "ExtMarkerR", query = false })
 	end
-	lb(0, 3.15, 5.15, 1.35, 1.15, 2.7, Color3.fromRGB(52, 56, 62),
-		Enum.Material.SmoothPlastic, 0, 0, 0, { name = "R6Console", query = false })
-	for _, cz in ipairs({ 4.55, 5.55 }) do
-		P(m, Vector3.new(0.72, 0.72, 0.2),
-			base * CFrame.new(0, 3.78, cz) * CFrame.Angles(math.rad(90), 0, 0),
-			C.black, Enum.Material.Rubber,
-			{ name = "R6Cupholder", shape = Enum.PartType.Cylinder, query = false })
+	for i = -1, 1 do -- cab roof marker lights + rear step treads
+		lb(i * 1.6, 7.95, 7.85, 0.55, 0.32, 0.3, Color3.fromRGB(232, 150, 40),
+			Enum.Material.Glass, 0, 0, 0, { name = "ExtRoofMarker", query = false })
+		lb(i * 2.0, 2.12, -8.7, 1.6, 0.12, 0.55, C.black,
+			Enum.Material.Rubber, 0, 0, 0, { name = "ExtStepTread", query = false })
 	end
-	lb(1.55, 4.82, 7.15, 1.55, 0.14, 1.05, Color3.fromRGB(246, 244, 236),
-		Enum.Material.SmoothPlastic, -14, 8, 0, { name = "R6Clipboard", query = false })
-	for i = 0, 4 do -- swatch fan fanned on the dash
-		lb(-0.35 + i * 0.34, 4.86, 7.3 - math.abs(i - 2) * 0.07, 0.3, 0.1, 1.05,
-			color3(PALETTE[i * 2 + 1].id), Enum.Material.SmoothPlastic,
-			-12, (i - 2) * 13, 0, { name = "R6SwatchFan", query = false })
+	for _, ez in ipairs({ 2.65, -7.85 }) do
+		for _, sx in ipairs({ -1.7, 1.7 }) do
+			lb(sx, 8.45, ez, 0.5, 0.5, 0.5, accent,
+				Enum.Material.Metal, 0, 0, 0, { name = "ExtRackCap", query = false })
+		end
 	end
+	P(m, Vector3.new(0.18, 0.95, 0.95), base * CFrame.new(-3.42, 5.8, -7.4),
+		C.black, Enum.Material.Metal,
+		{ name = "ExtFuelCap", shape = Enum.PartType.Cylinder, query = false })
+	-- CrewA modeled detail (the one for this crew): paint-can
+	-- crate + roller-pole rack on the rear step, clear of the
+	-- rear doors' swing and of every walk corridor (on-vehicle).
+	for _, cx2 in ipairs({ -2.75, -1.05 }) do -- crate side slats
+		for i = 0, 2 do
+			lb(cx2, 2.55 + i * 0.55, -8.95, 0.16, 0.38, 1.5, C.woodDark,
+				Enum.Material.WoodPlanks, 0, 0, 0, { name = "ExtCrateSlat", query = false })
+		end
+	end
+	for i = 0, 2 do -- crate front slats + base
+		lb(-1.9, 2.55 + i * 0.55, -9.72, 1.85, 0.38, 0.16, C.wood,
+			Enum.Material.WoodPlanks, 0, 0, 0, { name = "ExtCrateSlat", query = false })
+	end
+	lb(-1.9, 2.22, -8.95, 1.9, 0.16, 1.6, C.woodDark,
+		Enum.Material.WoodPlanks, 0, 0, 0, { name = "ExtCrateBase", query = false })
+	for i, cid in ipairs({ "sage", "butter", "brick_red" }) do -- cans in crate
+		local canX = -2.45 + (i - 1) * 0.58
+		P(m, Vector3.new(0.85, 0.52, 0.52), base * CFrame.new(canX, 3.05, -8.95),
+			C.metal, Enum.Material.Metal,
+			{ name = "ExtCrateCan", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.12, 0.46, 0.46), base * CFrame.new(canX, 3.52, -8.95),
+			color3(cid), Enum.Material.SmoothPlastic,
+			{ name = "ExtCrateCanLid", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+	end
+	for _, px2 in ipairs({ 1.55, 2.45 }) do -- roller poles racked upright
+		P(m, Vector3.new(3.6, 0.2, 0.2), base * CFrame.new(px2, 3.9, -8.95),
+			C.metal, Enum.Material.Metal,
+			{ name = "ExtRollerPole", shape = Enum.PartType.Cylinder, query = false })
+		lb(px2, 5.85, -8.95, 0.95, 0.5, 0.5, Color3.fromRGB(255, 244, 230),
+			Enum.Material.Fabric, 0, 0, 0, { name = "ExtRollerHead", query = false })
+		lb(px2, 2.3, -8.95, 0.5, 0.35, 0.5, C.black,
+			Enum.Material.Rubber, 0, 0, 0, { name = "ExtPoleFoot", query = false })
+	end
+	lb(2.0, 4.6, -8.95, 1.5, 0.22, 0.3, accent,
+		Enum.Material.Metal, 0, 0, 0, { name = "ExtPoleClamp", query = false })
 	for _, sx in ipairs({ -1, 1 }) do
 		for i = 0, 5 do -- rainbow livery segments under the sign
 			lb(sx * 3.36, 4.62, -6.4 + i * 1.55, 0.12, 0.42, 1.42,

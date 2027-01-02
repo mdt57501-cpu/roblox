@@ -9478,10 +9478,17 @@ function CONFIG.notifyBigQueue()
 		if not playerData[q.player] then
 			table.remove(CONFIG.bigQueue, i) -- left the server
 		elseif q.notifiedAt and now - q.notifiedAt > 120 then
+			-- PW proof round 5: a lapsed hold used to be re-offered
+			-- to the same (possibly AFK) player on the very next
+			-- notify pass -- sole waiter = spot held forever in
+			-- 2-minute loops, toast spam included. Lapsed entries
+			-- are skipped until the player taps a BIG job again
+			-- (TakeJob clears q.lapsed), so the spot can pass on.
 			q.notifiedAt = nil
+			q.lapsed = true
 			table.remove(CONFIG.bigQueue, i)
 			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
-			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ".")
+			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ". Tap it in TAKE A JOB when you are ready and we will hold the next spot for you.")
 		end
 	end
 	local reserved = CONFIG.bigQueue.active()
@@ -9493,7 +9500,7 @@ function CONFIG.notifyBigQueue()
 	while reserved < CONFIG.bigQueue.cap() do
 		local nxt = nil
 		for _, q in ipairs(CONFIG.bigQueue) do
-			if not q.notifiedAt and playerData[q.player]
+			if not q.notifiedAt and not q.lapsed and playerData[q.player]
 				and not playerData[q.player].job then nxt = q break end
 		end
 		if not nxt then return end
@@ -10162,10 +10169,18 @@ end
 
 local function saveData(player, releasing)
 	local d = playerData[player]
-	if not d or not d.canSave or not store then return end
+	if not d then return end
+	-- PW proof round 5: snapshot the in-progress job into memory
+	-- BEFORE the persistence gate. With no DataStore (Studio API
+	-- access off) or a session-locked save, refreshSavedJob never
+	-- ran, so leave -> retake in the SAME session resumed at 0%
+	-- while the leave toast claimed "progress saved". The slot
+	-- now always snapshots; only the DataStore write stays gated
+	-- (load-failure no-wipe rule unchanged).
 	refreshSavedJob(player) -- persist in-progress job with every save
 	d.lastProgressSave = os.clock()
 	d.progressSavePending = false
+	if not d.canSave or not store then return end
 	local key = "Player_" .. player.UserId
 	local payload = serialize(d, releasing)
 	pcall(function()
@@ -10831,7 +10846,7 @@ local function leaveJob(player)
 	teardownInstance(job)
 	teleportPlayer(player, HUB_SPAWN, Vector3.new(0, 3.2, 20))
 	if pct > 0 then
-		toast(player, string.format("Left %s at %.0f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
+		toast(player, string.format("Left %s at %.1f%% - progress saved. Retake it in TAKE A JOB to resume your site.", job.name, pct))
 	else
 		toast(player, string.format("Left %s - back at the hub.", job.name))
 	end
@@ -11157,7 +11172,7 @@ local function notifySavedJob(player)
 		and math.floor(#d.savedJob.cleaned / template.dirtTotal * 1000) / 10 or 0
 	task.delay(2, function()
 		if player.Parent and playerData[player] == d and not d.job then
-			toast(player, string.format("Saved job waiting: %s at %.0f%% - retake it in TAKE A JOB to resume your site.", template.name, pct))
+			toast(player, string.format("Saved job waiting: %s at %.1f%% - retake it in TAKE A JOB to resume your site.", template.name, pct))
 		end
 	end)
 end
@@ -11195,18 +11210,48 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 	end
 	-- WAVE4 concurrency guard: BIG sites are the part-count driver
 	-- (streaming off), so they cap + queue; QUICK always builds.
-	if template.tier == "big" and CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap() then
-		local pos = CONFIG.bigQueue.pos(player)
-		-- spot was held for them but sniped/full again: keep the
-		-- queue place, drop the stale hold so notify re-offers fairly
-		if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name, CONFIG.bigQueue[pos].notifiedAt = template.id, template.name, nil
-		else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
-		toast(player, string.format(
-			"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
-			.. "QUICK jobs are still open, and we'll toast you the moment a BIG spot opens.",
-			CONFIG.bigQueue.active(), CONFIG.bigQueue.cap(), pos, template.name))
-		broadcastState()
-		return
+	-- PW proof round 5 fairness: the gate used to check ONLY the
+	-- active count, so a spot RESERVED for the head waiter (toast:
+	-- "Spot held 2 minutes") could be sniped by any newcomer who
+	-- clicked BIG first -- the holder then re-queued and lost the
+	-- promised spot. Held spots and eligible waiters ahead of the
+	-- clicker now count against the cap; the holder themselves
+	-- (and only they) may build into their held spot. A lapsed
+	-- waiter never blocks anyone until they tap BIG again (this
+	-- click clears their own lapse: they are here and ready).
+	if template.tier == "big" then
+		local myPos = CONFIG.bigQueue.pos(player)
+		local mine = myPos and CONFIG.bigQueue[myPos] or nil
+		if mine then mine.lapsed = nil end
+		local blockers = 0
+		for i, q in ipairs(CONFIG.bigQueue) do
+			local qd = playerData[q.player]
+			if q.player ~= player and qd and not qd.job and not q.lapsed
+				and (q.notifiedAt or not myPos or i < myPos) then
+				blockers += 1 -- held spot, or eligible waiter ahead in line
+			end
+		end
+		local heldForMe = mine ~= nil and mine.notifiedAt ~= nil
+		-- a hold bypasses other waiters, never the active-site cap
+		if CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
+			or (not heldForMe
+				and CONFIG.bigQueue.active() + blockers >= CONFIG.bigQueue.cap()) then
+			local pos = myPos
+			if pos then CONFIG.bigQueue[pos].jobId, CONFIG.bigQueue[pos].name = template.id, template.name
+			else table.insert(CONFIG.bigQueue, { player = player, jobId = template.id, name = template.name }) pos = #CONFIG.bigQueue end
+			toast(player, CONFIG.bigQueue.active() >= CONFIG.bigQueue.cap()
+				and string.format(
+					"BIG PROJECT sites are full (%d/%d running) -- you're #%d in line for %s. "
+					.. "QUICK jobs are still open, and we'll toast you the moment a BIG spot opens.",
+					CONFIG.bigQueue.active(), CONFIG.bigQueue.cap(), pos, template.name)
+				or string.format(
+					"The next BIG PROJECT spot is held for the player ahead of you -- you're #%d in line for %s. "
+					.. "QUICK jobs are still open, and we'll toast you the moment your spot opens.",
+					pos, template.name))
+			CONFIG.notifyBigQueue() -- offer any open spot to the head waiter now, not in 5s
+			broadcastState()
+			return
+		end
 	end
 	toast(player, "Building your private site for " .. template.name .. "...")
 	-- Build + VERIFY before teleporting (same fix class as Painting
@@ -11291,7 +11336,7 @@ R.TakeJob.OnServerEvent:Connect(function(player, jobId)
 		end
 	end)
 	if resumed then
-		toast(player, string.format("Resumed %s at %.0f%% (clean enough to finish at %d%%+) - your private site is ready.",
+		toast(player, string.format("Resumed %s at %.1f%% (clean enough to finish at %d%%+) - your private site is ready.",
 			job.name, jobPct(job), job.finishPct))
 	else
 		if d.savedJob then
@@ -13969,6 +14014,178 @@ function CONFIG.buildFilterSkid() -- on CONFIG: main chunk at 200-local cap
 	end
 end
 CONFIG.buildFilterSkid()
+
+-- PW proof round 5 detail: reclaim-water separator on the open NW
+-- lawn (-72,-58), mirroring the filter skid NE (68,-58) so the
+-- north side reads as one water plant: settling tank with visible
+-- liquid + oil layer, inclined plate pack, skimmer belt lifting
+-- oil to a drum, weir outlet, inlet pipe + valve, sight tube,
+-- gauge, control box with lamps, walkway + ladder. No sign/board.
+-- Corridor math: pad x[-80,-64] z[-64,-52]; street z>=-18 (34
+-- clear), shop x>=-20 (44 clear), hydrant (-40,-20), power pole
+-- (-50,-21), perimeter tree (-60,-85) 21 clear, hedges x=-114 /
+-- z=-99, spawn->shop path x=0. Hero hook: Hero_ReclaimSeparator
+-- in ServerStorage/MuseModels replaces the part-built unit;
+-- absent/blank -> part-built stays. Collide on pad/tank/drums
+-- only, decor query=false.
+function CONFIG.buildReclaimSeparator() -- on CONFIG: main chunk at 200-local cap
+	local m = model(worldRoot, "ReclaimSeparator")
+	local cx, cz = -72, -58
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 16, 0.32, 12, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "ReclaimPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx, 0.36, cz + 5.2, 16, 0.1, 0.7, teal,
+		Enum.Material.SmoothPlastic, 0, { name = "ReclaimPadStripe", query = false })
+	box(m, cx, 0.42, cz - 4.4, 14, 0.5, 2.6, Color3.fromRGB(150, 140, 126),
+		Enum.Material.Ground, 0, { name = "ReclaimGravel", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_ReclaimSeparator")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 14, math.rad(-12)) then return end
+	-- settling tank: legs, sloped hopper bottom, banded body, rim
+	for _, lx in ipairs({ -4.6, 2.6 }) do
+		for _, lz in ipairs({ -2.9, 1.9 }) do
+			box(m, cx + lx, 0.85, cz + lz, 0.6, 1.7, 0.6, navy,
+				Enum.Material.Metal, 0, { name = "ReclaimLeg", collide = true })
+		end
+	end
+	for _, sx in ipairs({ -1, 1 }) do -- hopper slopes meeting at the drain
+		P(m, Vector3.new(4.6, 1.9, 5.6),
+			CFrame.new(cx - 1 + sx * 2.25, 1.55, cz - 0.5)
+				* CFrame.Angles(0, sx > 0 and math.pi or 0, 0),
+			navy, Enum.Material.Metal,
+			{ name = "ReclaimHopper", wedge = true, collide = true, shadow = true })
+	end
+	P(m, Vector3.new(0.7, 1.1, 0.7), CFrame.new(cx - 1, 0.75, cz - 0.5),
+		C.metal, Enum.Material.Metal,
+		{ name = "ReclaimDrainValve", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx - 1, 4.15, cz - 0.5, 9.2, 3.5, 6.0, teal,
+		Enum.Material.Metal, 0, { name = "ReclaimTank", collide = true, shadow = true, tex = "metal" })
+	for _, by in ipairs({ 2.9, 5.35 }) do
+		box(m, cx - 1, by, cz - 0.5, 9.45, 0.38, 6.25, orange,
+			Enum.Material.Metal, 0, { name = "ReclaimTankBand", query = false })
+	end
+	box(m, cx - 1, 5.95, cz - 0.5, 9.6, 0.35, 6.4, navy,
+		Enum.Material.Metal, 0, { name = "ReclaimTankRim", collide = true, shadow = true })
+	-- open top: liquid surface, amber oil layer gathered at the weir end
+	box(m, cx - 1, 5.78, cz - 0.5, 8.7, 0.22, 5.5, Color3.fromRGB(64, 170, 230),
+		Enum.Material.Glass, 0, { name = "ReclaimLiquid", query = false, transp = 0.25, refl = 0.5 })
+	box(m, cx + 2.2, 5.92, cz - 0.5, 2.6, 0.14, 5.5, Color3.fromRGB(146, 96, 32),
+		Enum.Material.SmoothPlastic, 0, { name = "ReclaimOilLayer", query = false, refl = 0.45 })
+	-- inclined plate pack rising out of the liquid (the separator read)
+	for i = 0, 4 do
+		P(m, Vector3.new(0.22, 3.4, 5.0),
+			CFrame.new(cx - 4.1 + i * 1.05, 6.15, cz - 0.5)
+				* CFrame.Angles(0, 0, math.rad(-32)),
+			i % 2 == 0 and Color3.fromRGB(190, 205, 220) or teal,
+			Enum.Material.Metal, { name = "ReclaimPlate", query = false })
+	end
+	-- skimmer belt: inclined run + paddles + rollers, oil drum below
+	P(m, Vector3.new(6.8, 0.28, 1.7),
+		CFrame.new(cx + 4.15, 5.35, cz + 1.9) * CFrame.Angles(0, 0, math.rad(-26)),
+		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
+		{ name = "ReclaimSkimmerBelt", query = false })
+	for i = 0, 4 do
+		local t = i / 4
+		box(m, cx + 1.6 + t * 5.1, 6.55 - t * 2.5, cz + 1.9, 0.34, 0.62, 1.7,
+			orange, Enum.Material.Metal, 0, { name = "ReclaimSkimmerPaddle", query = false })
+	end
+	for _, r in ipairs({ { 1.35, 6.75 }, { 6.95, 4.0 } }) do
+		P(m, Vector3.new(0.65, 0.65, 2.0),
+			CFrame.new(cx + r[1], r[2], cz + 1.9) * CFrame.Angles(math.rad(90), 0, 0),
+			C.metal, Enum.Material.Metal,
+			{ name = "ReclaimSkimmerRoller", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(2.2, 3.2, 2.2), CFrame.new(cx + 6.3, 1.9, cz + 1.9),
+		Color3.fromRGB(52, 56, 64), Enum.Material.Metal,
+		{ name = "ReclaimOilDrum", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(2.35, 0.45, 2.35), CFrame.new(cx + 6.3, 2.85, cz + 1.9),
+		Color3.fromRGB(146, 96, 32), Enum.Material.Metal,
+		{ name = "ReclaimOilDrumBand", shape = Enum.PartType.Cylinder, query = false })
+	-- inlet pipe west: riser, elbow, run into the tank, red valve wheel
+	P(m, Vector3.new(0.62, 4.6, 0.62), CFrame.new(cx - 6.9, 2.6, cz - 0.5),
+		C.metal, Enum.Material.Metal,
+		{ name = "ReclaimInletRiser", shape = Enum.PartType.Cylinder, collide = true })
+	P(m, Vector3.new(0.95, 0.95, 0.95), CFrame.new(cx - 6.9, 4.95, cz - 0.5),
+		navy, Enum.Material.Metal, { name = "ReclaimInletElbow", shape = Enum.PartType.Ball, query = false })
+	P(m, Vector3.new(0.62, 2.6, 0.62),
+		CFrame.new(cx - 5.85, 4.95, cz - 0.5) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal,
+		{ name = "ReclaimInletRun", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.34, 2.1, 2.1),
+		CFrame.new(cx - 6.9, 3.6, cz + 0.55) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(220, 60, 50), Enum.Material.Metal,
+		{ name = "ReclaimValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	-- weir outlet east: clear-water pipe down to a sample bucket
+	P(m, Vector3.new(0.5, 2.4, 0.5),
+		CFrame.new(cx + 4.55, 5.2, cz - 2.2) * CFrame.Angles(0, 0, math.rad(90)),
+		C.metal, Enum.Material.Metal,
+		{ name = "ReclaimWeirPipe", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 3.4, 0.5), CFrame.new(cx + 5.65, 3.6, cz - 2.2),
+		C.metal, Enum.Material.Metal,
+		{ name = "ReclaimWeirDrop", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.7, 2.3, 1.7), CFrame.new(cx + 5.65, 1.45, cz - 2.2),
+		teal, Enum.Material.Plastic,
+		{ name = "ReclaimSampleBucket", mesh = "cone", collide = true, shadow = true })
+	-- sight tube + liquid + ticks on the front face
+	P(m, Vector3.new(0.4, 3.6, 0.4), CFrame.new(cx - 4.9, 4.1, cz + 2.85),
+		Color3.fromRGB(150, 220, 250), Enum.Material.Glass,
+		{ name = "ReclaimSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+	P(m, Vector3.new(0.3, 2.5, 0.3), CFrame.new(cx - 4.9, 3.65, cz + 2.85),
+		Color3.fromRGB(64, 170, 230), Enum.Material.SmoothPlastic,
+		{ name = "ReclaimSightLiquid", shape = Enum.PartType.Cylinder, query = false, transp = 0.15 })
+	for i = 0, 3 do
+		box(m, cx - 4.9, 2.7 + i * 0.95, cz + 3.22, 0.55, 0.14, 0.1, navy,
+			Enum.Material.SmoothPlastic, 0, { name = "ReclaimSightTick", query = false })
+	end
+	-- pressure gauge front-right of the tank
+	P(m, Vector3.new(1.15, 1.15, 0.34),
+		CFrame.new(cx + 2.6, 4.7, cz + 2.62) * CFrame.Angles(math.rad(90), 0, 0),
+		navy, Enum.Material.Metal,
+		{ name = "ReclaimGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.92, 0.92, 0.38),
+		CFrame.new(cx + 2.6, 4.7, cz + 2.62) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic,
+		{ name = "ReclaimGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	box(m, cx + 2.6, 4.88, cz + 2.85, 0.1, 0.55, 0.08, Color3.fromRGB(220, 60, 50),
+		Enum.Material.SmoothPlastic, -30, { name = "ReclaimGaugeNeedle", query = false })
+	-- walkway grate + rails along the front, ladder rungs at the west end
+	box(m, cx - 1, 2.35, cz + 3.85, 9.2, 0.22, 1.7, Color3.fromRGB(96, 104, 110),
+		Enum.Material.Metal, 0, { name = "ReclaimWalkway", collide = true, tex = "metal" })
+	for _, px in ipairs({ -5.3, -1, 3.3 }) do
+		box(m, cx + px, 3.9, cz + 4.6, 0.28, 3.1, 0.28, navy,
+			Enum.Material.Metal, 0, { name = "ReclaimRailPost", query = false })
+	end
+	for _, ry in ipairs({ 4.35, 5.35 }) do
+		box(m, cx - 1, ry, cz + 4.6, 9.2, 0.24, 0.24, orange,
+			Enum.Material.Metal, 0, { name = "ReclaimRail", query = false })
+	end
+	for i = 0, 3 do
+		box(m, cx - 5.85, 0.8 + i * 0.85, cz + 3.85, 0.24, 0.24, 1.5, C.metal,
+			Enum.Material.Metal, 0, { name = "ReclaimLadderRung", query = false })
+	end
+	-- control box on legs with run lamps + cable to the skimmer motor
+	box(m, cx + 6.1, 2.9, cz - 4.3, 2.3, 3.0, 1.1, navy,
+		Enum.Material.Metal, 0, { name = "ReclaimControlBox", collide = true, shadow = true, tex = "metal" })
+	for i, lamp in ipairs({ Color3.fromRGB(64, 220, 110),
+		Color3.fromRGB(255, 190, 60), Color3.fromRGB(230, 70, 60) }) do
+		P(m, Vector3.new(0.42, 0.42, 0.42),
+			CFrame.new(cx + 5.45 + (i - 1) * 0.65, 3.75, cz - 3.68),
+			lamp, Enum.Material.Neon,
+			{ name = "ReclaimLamp", shape = Enum.PartType.Ball, query = false })
+	end
+	box(m, cx + 6.1, 2.55, cz - 3.68, 1.7, 1.15, 0.1, Color3.fromRGB(16, 42, 72),
+		Enum.Material.Glass, 0, { name = "ReclaimControlScreen", query = false, refl = 0.4 })
+	for i = 0, 2 do
+		local t = i / 2
+		P(m, Vector3.new(0.3, 0.3, 2.1),
+			CFrame.new(cx + 6.0 - t * 0.6, 4.35 - t * 0.4, cz - 3.2 + t * 2.6)
+				* CFrame.Angles(math.rad(78), 0, 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber,
+			{ name = "ReclaimCable", shape = Enum.PartType.Cylinder, query = false })
+	end
+end
+CONFIG.buildReclaimSeparator()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

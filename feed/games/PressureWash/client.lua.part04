@@ -1,0 +1,68 @@
+			-- so a clamped landmark/dirt target doesn't read as
+				-- "right here at the fence".
+				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128),
+					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
+			end
+			mapPlayer.Position = UDim2.fromOffset(68, 66)
+			local cam = workspace.CurrentCamera
+			if cam then
+				local lv = cam.CFrame.LookVector
+				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
+			end
+			if tgt then
+				mapTarget.Visible = true
+				local pos, pinned = plot(tgt)
+				mapTarget.Position = pos
+				local sz = pinned and 10 or 16
+				mapTarget.Size = UDim2.fromOffset(sz, sz)
+			else
+				mapTarget.Visible = false
+			end
+			for i, d in ipairs(mapMarks) do
+				local lm = landmarks[i]
+				if lm then
+					d.Visible = true
+					local pos, pinned = plot(lm.pos)
+					d.Position = pos
+					local sz = pinned and 7 or 11
+					d.Size = UDim2.fromOffset(sz, sz)
+				else
+					d.Visible = false
+				end
+			end
+		end
+		-- proximity talk (hold E)
+		nearNpc = nil
+		if hrp then
+			for _, lm in ipairs(landmarks) do
+				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
+					nearNpc = lm.name
+					break
+				end
+			end
+		end
+		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
+		-- openPanel() FUNCTION (never nil), so the talk chip floated
+		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
+		chip.Visible = nearNpc ~= nil and not hidden.Visible
+			and not state._mainPanelOpen
+			and not (state._coopUI and state._coopUI.open)
+			and not (state.truck and state.truck.driving)
+		if nearNpc then
+			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
+			if eHeldAt and os.clock() - eHeldAt > 0.4
+				and not state._mainPanelOpen and not hidden.Visible then
+				eHeldAt = nil
+				openDlg()
+			end
+		end
+		if tickN % 60 == 0 then syncHelpers() end
+		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
+	end
+	if RunService.Heartbeat then
+		RunService.Heartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()

@@ -1,4 +1,33 @@
-track(connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end))
+ncomplete folder:
+	-- require the two remotes jobs depend on, resolve the rest by
+	-- FindFirstChild (fire() nil-guards; async fills below).
+	if not folder:FindFirstChild("StateUpdate")
+		or not folder:FindFirstChild("SprayAim") then
+		return false
+	end
+	for _, conn in ipairs(settings._remoteConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	settings._remoteConns = {}
+	settings._boundFolder = folder
+	settings._boundScore = settings._remotesScore(folder)
+	local function track(conn)
+		if conn then table.insert(settings._remoteConns, conn) end
+		return conn
+	end
+	settings._trackConn = track
+	for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob",
+		"SetNozzle", "ToggleFoam", "StateUpdate", "Toast", "SprayFX" }) do
+		remotes[name] = folder:FindFirstChild(name)
+	end
+	-- LeaveJob is v7-new: never let a missing one (lagging server)
+	-- stall binding the rest. fire() nil-guards until it resolves,
+	-- and the return button explains itself if it never does.
+	for _, name in ipairs({ "DirtInit", "DirtStroke", "DirtClear" }) do
+		remotes[name] = folder:FindFirstChild(name)
+		if remotes[name] then
+			if name == "DirtInit" then
+				track(connect(remotes[name], "OnClientEvent", function(data) onDirtInit(data) end))
 			elseif name == "DirtStroke" then
 				track(connect(remotes[name], "OnClientEvent", function(hitPos, nozzleId, radius, pressureMult)
 					if typeof(hitPos) == "Vector3" then
@@ -679,6 +708,10 @@ local function refreshJobCardExtras(job)
 	end
 
 	local cursor = 112 + (state._detailH or 36) -- just under jobDetail
+	-- CREW-PW-UI8: short design height (phone landscape / 720p window)
+	-- compacts zone rows 24->19 and the bonus banner 44->36 so the
+	-- whole card (FINISH + Return) fits above the bottom edge.
+	local zonePitch = (state._designH or 720) <= 760 and 19 or 24
 	zonesToggle.Visible = job ~= nil and #zones > 0
 	zonesToggle.Text = zonesCollapsed and "+" or "-"
 	if #zones > 0 then
@@ -703,7 +736,8 @@ local function refreshJobCardExtras(job)
 			local zname = tostring(z.name or ("Zone " .. i))
 			local left = tonumber(z.left)
 			row.frame.Visible = true
-			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * 24)
+			row.frame.Size = UDim2.fromOffset(276, zonePitch)
+			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)
 			row.zoneName = zname
 			row.name.Text = zname .. (left ~= nil and zpct < 95
 				and ("  (" .. fmt(left) .. " left)") or "")
@@ -736,7 +770,7 @@ local function refreshJobCardExtras(job)
 		end
 	end
 	if #zones > 0 and not zonesCollapsed then
-		cursor = cursor + #zones * 24
+		cursor = cursor + #zones * zonePitch
 	end
 
 	-- Bonus: gold while active; green check for ~4s once done, then
@@ -777,8 +811,11 @@ local function refreshJobCardExtras(job)
 	end
 	bonusBanner.Visible = bonusVisible
 	if bonusVisible then
+		local bonusH = zonePitch < 24 and 36 or 44
+		bonusBanner.Size = UDim2.fromOffset(276, bonusH)
+		bonusText.Size = UDim2.fromOffset(252, bonusH)
 		bonusBanner.Position = UDim2.fromOffset(12, cursor + 4)
-		cursor = cursor + 48
+		cursor = cursor + bonusH + 4
 	end
 
 	local finishY = cursor + 6
@@ -829,9 +866,10 @@ function refreshHUD()
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
 		local fsGoal = state._firstStep and state._firstStep() or nil
 		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
-		if not gotFirstState then
+		if not gotFirstState or type(state.prices) ~= "table" then
 			-- prices have not landed yet: "all maxed" here was a lie
-			-- shown on every join until the first StateUpdate.
+			-- shown on every join until the first StateUpdate (and on
+			-- the minimal fallback state, which carries no prices).
 			state._nextGoal.Text = "NEXT: connecting..."
 			setBar(state._nextGoalFill, 0)
 		elseif fsGoal then
@@ -948,6 +986,11 @@ function refreshHUD()
 		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
+		if state._dirtSpecks then
+			for _, sp in ipairs(state._dirtSpecks) do
+				sp.frame.Visible = sp.frac * 100 > pct
+			end
+		end
 		if state._foamEdge then
 			state._foamEdge.Visible = pct > 0 and pct < 100
 			state._foamEdge.Position = UDim2.fromOffset(
@@ -996,6 +1039,9 @@ function refreshHUD()
 		jobPct.Text = "--%"
 		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
+		if state._dirtSpecks then
+			for _, sp in ipairs(state._dirtSpecks) do sp.frame.Visible = true end
+		end
 		if state._foamEdge then state._foamEdge.Visible = false end
 		if state._finishTick then state._finishTick.Visible = false end
 		if state._finishFoam then state._finishFoam.Visible = false end
@@ -1049,7 +1095,11 @@ function refreshHUD()
 		local minTop = state._portrait and (ty + (job and 306 or 358))
 			or (ty + (job and 168 or 220))
 		local top = math.max(minTop, designH / 2 - 240)
-		top = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))
+		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
+		-- minTop -- on short screens the card rises those last units
+		-- instead of pushing FINISH/Return off the bottom edge.
+		local riseFloor = state._portrait and minTop or (ty + 158)
+		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
 		-- Wand slot state (equipped green / backpack grey / absent dim)
 		if equipped then
@@ -1417,7 +1467,7 @@ function rebuildShop()
 		end
 	end
 	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
-		tostring(nearShop) }
+		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
 	for _, item in ipairs(SHOP_ITEMS) do
 		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
 			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
@@ -1454,7 +1504,9 @@ function rebuildShop()
 		local price = priceOf(item.id)
 		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
 		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
-		local maxed = (item.kind == "tier" and price == nil) -- server sends no next-tier price at cap
+		local pricesIn = type(state.prices) == "table"
+		local maxed = item.kind == "tier" and pricesIn
+			and (tier or 0) >= (item.maxTier or MAX_TIER) -- CREW-PW-UI8: was price==nil (fallback state read MAXED)
 		local afford = price == nil or (state.coins or 0) >= price
 		local shopHere = nearShop and not atSite()
 
@@ -1494,7 +1546,9 @@ function rebuildShop()
 		sub.ZIndex = 12
 
 		local buyText, buyColor
-		if owned then
+		if not pricesIn and not owned then
+			buyText, buyColor = "CONNECTING\n...", COL.grey
+		elseif owned then
 			buyText, buyColor = "OWNED", COL.grey
 		elseif maxed then
 			buyText, buyColor = "MAXED", COL.grey
@@ -1518,7 +1572,9 @@ function rebuildShop()
 		buy.ZIndex = 12
 		local itemId = item.id
 		connect(buy, "MouseButton1Click", function()
-			if atSite() and not owned and not maxed then
+			if price == nil and not owned and not maxed then
+				showToast("Shop prices still connecting -- try again in a sec.")
+			elseif atSite() and not owned and not maxed then
 				showToast("Shop is back at the hub -- Return to hub to buy.")
 			elseif not nearShop and not owned and not maxed then
 				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
@@ -2059,65 +2115,4 @@ local function drawRig(rig, fromPos, toPos, nozzleId, foam, sputter)
 	rig.beam.Color = foam and COL.foam or COL.water
 	rig.beam.Transparency = sputter and 0.85 or 0.55
 
-	rig.emitterPart.CFrame = CFrame.lookAt(fromPos, toPos)
-	rig.emitter.Rate = sputter and 25 or def.rate
-	rig.emitter.SpreadAngle = Vector2.new(def.spread, def.spread)
-	-- x0.65 lifetime, speed /0.65 (2.6->4.0, caps 25/110->38/170):
-	-- speed*life (travel distance) is unchanged at every range, so
-	-- particles still reach the splash point, they just live 35%
-	-- less long (and ~35% fewer are alive at any moment).
-	local speed = clamp(dist * 4.0, 38, 170)
-	rig.emitter.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
-	local life = clamp(dist / speed, 0.08, 0.39) -- was clamp(..., 0.12, 0.6)
-	rig.emitter.Lifetime = NumberRange.new(life * 0.8, life * 1.05)
-	rig.emitter.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, foam and COL.foam or COL.water),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 246, 255)),
-	})
-	rig.emitter.Enabled = settings.particles
-
-	rig.splashPart.Position = toPos
-	if settings.particles and not sputter then
-		rig.splash.Color = rig.emitter.Color
-		pcall(function() rig.splash:Emit(foam and 6 or 7) end)
-		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or 2) end) end
-		if foam and rig.bubbles then pcall(function() rig.bubbles:Emit(9) end) end
-	end
-end
-
--- Nozzle tip for any character: Tool > Handle > Nozzle/Tip/Muzzle
--- attachment, else Handle front, else in front of the root part.
-local function nozzleTip(character)
-	if not character then return nil end
-	-- Generated hero gun (local player only): stream starts at the
-	-- hero model's nozzle tip, wherever the aim pose put it.
-	if character == player.Character and state._heroGunTipPos then
-		local heroTip = state._heroGunTipPos()
-		if heroTip then return heroTip end
-	end
-	local tool = nil
-	for _, child in ipairs(character:GetChildren()) do
-		if child:IsA("Tool") then tool = child break end
-	end
-	if tool then
-		local handle = tool:FindFirstChild("Handle")
-		if handle then
-			-- Bobby 2026-12-31: water must come FROM the nozzle.
-			-- Server puts a NozzleTip attachment exactly at the
-			-- nozzle face; stream beam + emitter both start there.
-			for _, name in ipairs({ "NozzleTip", "Nozzle", "Tip", "Muzzle" }) do
-				local att = handle:FindFirstChild(name, true)
-				if att and att:IsA("Attachment") then
-					return att.WorldPosition
-				end
-			end
-			-- fallback only for a foreign tool: gun-local tip spot,
-			-- NOT handle+LookVector*1.4 (that was inside the barrel)
-			return handle.CFrame * Vector3.new(0, 1.25, -5.3)
-		end
-	end
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		return hrp.Position + hrp.CFrame.LookVector * 1.6 + Vector3.new(0, 0.4, 0)
-	end
-	local head = cha
+	rig.emitterPart.CFrame 

@@ -919,8 +919,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui7")
-state._versionLabel = label(root, "PW client 2027-01-02-ui7", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui8")
+state._versionLabel = label(root, "PW client 2027-01-02-ui8", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1324,7 +1324,29 @@ local zonesToggle = button(jobCard, "-", UDim2.fromOffset(36, 28), UDim2.fromOff
 zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
-local _, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+local jobBarBack, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+-- CREW-PW-UI8 unique detail: dirt grit in the job bar. Speckles of
+-- mud/rust/algae sit in the uncleaned stretch ahead of the foam
+-- clean-line; each one disappears as your clean % passes it, so the
+-- bar reads dirty-then-washed like the property itself.
+do
+	state._dirtSpecks = {}
+	local grit = { Color3.fromRGB(122, 84, 48), Color3.fromRGB(150, 74, 40),
+		Color3.fromRGB(84, 120, 62), Color3.fromRGB(96, 78, 58),
+		Color3.fromRGB(70, 60, 52) }
+	for i = 1, 16 do
+		local frac = (i - 0.5) / 16 + ((i * 37) % 5 - 2) * 0.006
+		local sz = 3 + (i * 29) % 4
+		local sp = make("Frame", { Name = "DirtSpeck" .. i,
+			Size = UDim2.fromOffset(sz, sz - 1),
+			Position = UDim2.fromOffset(frac * 276 - sz / 2, 2 + (i * 41) % 8),
+			BackgroundColor3 = grit[(i - 1) % #grit + 1],
+			BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 3,
+		}, jobBarBack)
+		corner(sp, 99)
+		state._dirtSpecks[i] = { frame = sp, frac = frac }
+	end
+end
 -- CREW-B unique detail: foam clean-line. A little row of foam
 -- bubbles rides the exact edge between clean (green) and dirty on
 -- the job bar -- the squeegee line you make with the wand, in the
@@ -1742,6 +1764,10 @@ end
 local function makePanel(title, width, height)
 	local p = panelFrame(root, UDim2.fromOffset(width, height),
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	-- CREW-PW-UI8: updateScale clamps modal tops below the topbar
+	-- (centred panels on short screens slid under it, close X buried).
+	state._modalPanels = state._modalPanels or {}
+	table.insert(state._modalPanels, p)
 	p.Visible = false
 	p.ZIndex = 10
 	-- CrewA UI detail: per-panel accent droplets derived from the
@@ -1920,33 +1946,4 @@ settings._bestRemotes = function()
 end
 
 local function bindRemotes(folder)
-	-- Never stall on WaitForChild against a stale/incomplete folder:
-	-- require the two remotes jobs depend on, resolve the rest by
-	-- FindFirstChild (fire() nil-guards; async fills below).
-	if not folder:FindFirstChild("StateUpdate")
-		or not folder:FindFirstChild("SprayAim") then
-		return false
-	end
-	for _, conn in ipairs(settings._remoteConns) do
-		pcall(function() conn:Disconnect() end)
-	end
-	settings._remoteConns = {}
-	settings._boundFolder = folder
-	settings._boundScore = settings._remotesScore(folder)
-	local function track(conn)
-		if conn then table.insert(settings._remoteConns, conn) end
-		return conn
-	end
-	settings._trackConn = track
-	for _, name in ipairs({ "SprayAim", "BuyUpgrade", "TakeJob", "FinishJob",
-		"SetNozzle", "ToggleFoam", "StateUpdate", "Toast", "SprayFX" }) do
-		remotes[name] = folder:FindFirstChild(name)
-	end
-	-- LeaveJob is v7-new: never let a missing one (lagging server)
-	-- stall binding the rest. fire() nil-guards until it resolves,
-	-- and the return button explains itself if it never does.
-	for _, name in ipairs({ "DirtInit", "DirtStroke", "DirtClear" }) do
-		remotes[name] = folder:FindFirstChild(name)
-		if remotes[name] then
-			if name == "DirtInit" then
-				
+	-- Never stall on WaitForChild against a stale/i

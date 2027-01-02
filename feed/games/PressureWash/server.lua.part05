@@ -1355,10 +1355,17 @@ function CONFIG.notifyBigQueue()
 		if not playerData[q.player] then
 			table.remove(CONFIG.bigQueue, i) -- left the server
 		elseif q.notifiedAt and now - q.notifiedAt > 120 then
+			-- PW proof round 5: a lapsed hold used to be re-offered
+			-- to the same (possibly AFK) player on the very next
+			-- notify pass -- sole waiter = spot held forever in
+			-- 2-minute loops, toast spam included. Lapsed entries
+			-- are skipped until the player taps a BIG job again
+			-- (TakeJob clears q.lapsed), so the spot can pass on.
 			q.notifiedAt = nil
+			q.lapsed = true
 			table.remove(CONFIG.bigQueue, i)
 			table.insert(CONFIG.bigQueue, q) -- lapsed hold: back of the line
-			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ".")
+			toast(q.player, "Your held BIG PROJECT spot lapsed after 2 minutes -- you are back in line for " .. q.name .. ". Tap it in TAKE A JOB when you are ready and we will hold the next spot for you.")
 		end
 	end
 	local reserved = CONFIG.bigQueue.active()
@@ -1370,7 +1377,7 @@ function CONFIG.notifyBigQueue()
 	while reserved < CONFIG.bigQueue.cap() do
 		local nxt = nil
 		for _, q in ipairs(CONFIG.bigQueue) do
-			if not q.notifiedAt and playerData[q.player]
+			if not q.notifiedAt and not q.lapsed and playerData[q.player]
 				and not playerData[q.player].job then nxt = q break end
 		end
 		if not nxt then return end
@@ -1714,15 +1721,4 @@ CONFIG._sendStateFull = function(player)
 			id = job.id, name = job.name, level = job.level, pay = job.pay,
 			estMinutes = job.estMinutes, sizeLabel = job.sizeLabel,
 			tier = job.tier, finishPct = job.finishPct, bonusAtPct = job.bonusAtPct,
-			thresholds = CONFIG.thresholdsFor(job.finishPct, job.bonusAtPct),
-			locked = d.level < job.level,
-			taken = false, -- private sites: another player never blocks you
-			cooldown = 0,  -- sites rebuild fresh; no shared-property cooldown
-		}
-		if d.savedJob and d.savedJob.jobId == job.id and job.dirtTotal > 0 then
-			row.savedPct = math.floor(#d.savedJob.cleaned / job.dirtTotal * 1000) / 10
-		end
-		table.insert(jobList, row)
-	end
-	R.StateUpdate:FireClient(player, {
-		coin
+			thresholds = C

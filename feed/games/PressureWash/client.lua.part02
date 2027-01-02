@@ -1,4 +1,65 @@
-racter:FindFirstChild("Head")
+= CFrame.lookAt(fromPos, toPos)
+	rig.emitter.Rate = sputter and 25 or def.rate
+	rig.emitter.SpreadAngle = Vector2.new(def.spread, def.spread)
+	-- x0.65 lifetime, speed /0.65 (2.6->4.0, caps 25/110->38/170):
+	-- speed*life (travel distance) is unchanged at every range, so
+	-- particles still reach the splash point, they just live 35%
+	-- less long (and ~35% fewer are alive at any moment).
+	local speed = clamp(dist * 4.0, 38, 170)
+	rig.emitter.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
+	local life = clamp(dist / speed, 0.08, 0.39) -- was clamp(..., 0.12, 0.6)
+	rig.emitter.Lifetime = NumberRange.new(life * 0.8, life * 1.05)
+	rig.emitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, foam and COL.foam or COL.water),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 246, 255)),
+	})
+	rig.emitter.Enabled = settings.particles
+
+	rig.splashPart.Position = toPos
+	if settings.particles and not sputter then
+		rig.splash.Color = rig.emitter.Color
+		pcall(function() rig.splash:Emit(foam and 6 or 7) end)
+		if rig.mist then pcall(function() rig.mist:Emit(foam and 1 or 2) end) end
+		if foam and rig.bubbles then pcall(function() rig.bubbles:Emit(9) end) end
+	end
+end
+
+-- Nozzle tip for any character: Tool > Handle > Nozzle/Tip/Muzzle
+-- attachment, else Handle front, else in front of the root part.
+local function nozzleTip(character)
+	if not character then return nil end
+	-- Generated hero gun (local player only): stream starts at the
+	-- hero model's nozzle tip, wherever the aim pose put it.
+	if character == player.Character and state._heroGunTipPos then
+		local heroTip = state._heroGunTipPos()
+		if heroTip then return heroTip end
+	end
+	local tool = nil
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") then tool = child break end
+	end
+	if tool then
+		local handle = tool:FindFirstChild("Handle")
+		if handle then
+			-- Bobby 2026-12-31: water must come FROM the nozzle.
+			-- Server puts a NozzleTip attachment exactly at the
+			-- nozzle face; stream beam + emitter both start there.
+			for _, name in ipairs({ "NozzleTip", "Nozzle", "Tip", "Muzzle" }) do
+				local att = handle:FindFirstChild(name, true)
+				if att and att:IsA("Attachment") then
+					return att.WorldPosition
+				end
+			end
+			-- fallback only for a foreign tool: gun-local tip spot,
+			-- NOT handle+LookVector*1.4 (that was inside the barrel)
+			return handle.CFrame * Vector3.new(0, 1.25, -5.3)
+		end
+	end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		return hrp.Position + hrp.CFrame.LookVector * 1.6 + Vector3.new(0, 0.4, 0)
+	end
+	local head = character:FindFirstChild("Head")
 	if head then return head.Position end
 	return nil
 end
@@ -1980,7 +2041,7 @@ local function updateScale()
 	local portrait = vp.X < 760 and vp.Y > vp.X
 	local s
 	if portrait then
-		s = clamp(vp.X / 700, 0.5, 0.85)
+		s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: 0.5 floor clipped 320px phones (design 640<700)
 	else
 		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15)
 	end
@@ -2046,8 +2107,25 @@ local function updateScale()
 			-- left of centre, clear of TROPHIES at 1280 design
 			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
 			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
-			state._coopUI.panel.Position = UDim2.new(1, -702, 0, topY + 220)
+			-- CREW-PW-UI8: clamp inside the bottom edge (phone
+			-- landscape topY+220+424 ran 38 units off, LEAVE clipped)
+			state._coopUI.panel.Position = UDim2.new(1, -702, 0,
+				math.min(topY + 220, state._designH - 438))
 		end
+	end
+	-- CREW-PW-UI8: modal tops never under the topbar. Centred on tall
+	-- screens; on short ones (phone landscape DH=720, topY~114) the
+	-- 520/540-tall panels shift down so title + close X stay tappable
+	-- (bottom still clears: 114+540=654 < 720).
+	for _, p in ipairs(state._modalPanels or {}) do
+		local pw, ph = p.Size.X.Offset, p.Size.Y.Offset
+		p.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
+	end
+	if state._wePanel then -- WORKERS/CAREER manage panel, same clamp
+		local pw, ph = state._wePanel.Size.X.Offset, state._wePanel.Size.Y.Offset
+		state._wePanel.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
 	end
 	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
 	shopBtn.Position = UDim2.new(1, -230, 0, topY)
@@ -2384,95 +2462,4 @@ local function patchZone(part, root, hotZones)
 	end
 	-- Root named Dirt_<id>_<Zone>: suffix after the last underscore.
 	local suffix = string.match(root.Name, "_([^_]+)$")
-	if suffix and hotZones[suffix] ~= nil then return suffix end
-	return nil
-end
-
-task.spawn(function()
-	while true do
-		task.wait(0.5)
-		local shown = 0
-		local job = state.job
-		local pct = job and (tonumber(job.pct) or 0) or 0
-		-- Zones in the 90-100 window (95+ is checked off, but its
-		-- last patches still count until the zone is truly done).
-		local hotZones = {}
-		if job and type(job.zones) == "table" then
-			for _, z in ipairs(job.zones) do
-				if type(z) == "table" and z.name ~= nil then
-					local zp = tonumber(z.pct) or 0
-					if zp >= 90 and zp < 100 then hotZones[tostring(z.name)] = true end
-				end
-			end
-		end
-		local wholeHot = pct >= 85 and pct < 100
-		if job and job.id and pct < 100 and (wholeHot or next(hotZones) ~= nil) then
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if hrp then
-				local cands = {}
-				for _, root in ipairs(dirtRoots(job.id)) do
-					for _, part in ipairs(root:GetDescendants()) do
-						if part:IsA("BasePart") and part.Transparency < 0.98
-							and (wholeHot or patchZone(part, root, hotZones) ~= nil) then
-							table.insert(cands, {
-								part = part,
-								d = (part.Position - hrp.Position).Magnitude,
-							})
-						end
-					end
-				end
-				table.sort(cands, function(a, b) return a.d < b.d end)
-				for i = 1, math.min(ASSIST_BOXES, #cands) do
-					assistBoxes[i].Adornee = cands[i].part
-					shown = i
-				end
-			end
-		end
-		for i = shown + 1, ASSIST_BOXES do assistBoxes[i].Adornee = nil end
-	end
-end)
-
-----------------------------------------------------------------------
--- Boot
-----------------------------------------------------------------------
-
-updateScale()
-refreshHUD()
-rebuildJobs()
-rebuildShop()
-refreshTutorial()
-
-
----------------------------------------------------------------- ROUND 8: trophies / a11y / weather FX / env pill
--- Achievements panel (display only, from StateUpdate.trophies),
--- accessibility apply (text scale, prompt-key remap display+local
--- keycode, reduced motion gates above), local drizzle parts when
--- server weather is on (visual only, capped, reduced-motion off),
--- env pill naming season/clock/weather in text (never color-only).
-do
-	settings.R8 = { baseText = {}, sig = "", drops = {}, envText = "" }
-	-- CREW-B: not right-214/top132 (objective card covered it);
-	-- updateScale owns this position after resizes, seed it here
-	-- because updateScale early-outs on an unchanged viewport.
-	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44),
-		state._portrait and UDim2.fromOffset(80, (state._topY or 111) + 398)
-			or UDim2.new(1, -596, 0, (state._topY or 64) + 172),
-		Color3.fromRGB(96, 76, 36), 15)
-	settings.R8.btn.Name = "TrophiesBtn"
-	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
-		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
-		.. "The hall east of the rank plaza lights your earned lamps (hold E inside).",
-		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
-	settings.R8.hint.TextYAlignment = Enum.TextYAlignment.Top
-	function settings.R8.openTrophies()
-		settings.R8.rebuild()
-		showPanel(settings.R8.panel)
-	end
-	connect(settings.R8.btn, "MouseButton1Click", function() settings.R8.openTrophies() end)
-	connect(settings.R8.closeBtn, "MouseButton1Click", function() closePanels() end)
-	function settings.R8.rebuild()
-		local t = state.trophies
-		if type(t) ~= "table" or type(t.list) ~= "table" then return end
-		local sigParts = {}
-		for _, a in
+	if suffix and hotZones[suffix] ~= nil th

@@ -1,4 +1,95 @@
- ipairs(t.list) do
+en return suffix end
+	return nil
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local shown = 0
+		local job = state.job
+		local pct = job and (tonumber(job.pct) or 0) or 0
+		-- Zones in the 90-100 window (95+ is checked off, but its
+		-- last patches still count until the zone is truly done).
+		local hotZones = {}
+		if job and type(job.zones) == "table" then
+			for _, z in ipairs(job.zones) do
+				if type(z) == "table" and z.name ~= nil then
+					local zp = tonumber(z.pct) or 0
+					if zp >= 90 and zp < 100 then hotZones[tostring(z.name)] = true end
+				end
+			end
+		end
+		local wholeHot = pct >= 85 and pct < 100
+		if job and job.id and pct < 100 and (wholeHot or next(hotZones) ~= nil) then
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				local cands = {}
+				for _, root in ipairs(dirtRoots(job.id)) do
+					for _, part in ipairs(root:GetDescendants()) do
+						if part:IsA("BasePart") and part.Transparency < 0.98
+							and (wholeHot or patchZone(part, root, hotZones) ~= nil) then
+							table.insert(cands, {
+								part = part,
+								d = (part.Position - hrp.Position).Magnitude,
+							})
+						end
+					end
+				end
+				table.sort(cands, function(a, b) return a.d < b.d end)
+				for i = 1, math.min(ASSIST_BOXES, #cands) do
+					assistBoxes[i].Adornee = cands[i].part
+					shown = i
+				end
+			end
+		end
+		for i = shown + 1, ASSIST_BOXES do assistBoxes[i].Adornee = nil end
+	end
+end)
+
+----------------------------------------------------------------------
+-- Boot
+----------------------------------------------------------------------
+
+updateScale()
+refreshHUD()
+rebuildJobs()
+rebuildShop()
+refreshTutorial()
+
+
+---------------------------------------------------------------- ROUND 8: trophies / a11y / weather FX / env pill
+-- Achievements panel (display only, from StateUpdate.trophies),
+-- accessibility apply (text scale, prompt-key remap display+local
+-- keycode, reduced motion gates above), local drizzle parts when
+-- server weather is on (visual only, capped, reduced-motion off),
+-- env pill naming season/clock/weather in text (never color-only).
+do
+	settings.R8 = { baseText = {}, sig = "", drops = {}, envText = "" }
+	-- CREW-B: not right-214/top132 (objective card covered it);
+	-- updateScale owns this position after resizes, seed it here
+	-- because updateScale early-outs on an unchanged viewport.
+	settings.R8.btn = button(root, "TROPHIES", UDim2.fromOffset(110, 44),
+		state._portrait and UDim2.fromOffset(80, (state._topY or 111) + 398)
+			or UDim2.new(1, -596, 0, (state._topY or 64) + 172),
+		Color3.fromRGB(96, 76, 36), 15)
+	settings.R8.btn.Name = "TrophiesBtn"
+	settings.R8.panel, settings.R8.list, settings.R8.closeBtn = makePanel("TROPHY HALL", 520, 540)
+		settings.R8.hint = label(settings.R8.panel, "Earned = [OK] + gold. Locked shows progress. "
+		.. "The hall east of the rank plaza lights your earned lamps (hold E inside).",
+		UDim2.fromOffset(488, 36), UDim2.fromOffset(16, 48), 14, COL.muted)
+	settings.R8.hint.TextYAlignment = Enum.TextYAlignment.Top
+	function settings.R8.openTrophies()
+		settings.R8.rebuild()
+		showPanel(settings.R8.panel)
+	end
+	connect(settings.R8.btn, "MouseButton1Click", function() settings.R8.openTrophies() end)
+	connect(settings.R8.closeBtn, "MouseButton1Click", function() closePanels() end)
+	function settings.R8.rebuild()
+		local t = state.trophies
+		if type(t) ~= "table" or type(t.list) ~= "table" then return end
+		local sigParts = {}
+		for _, a in ipairs(t.list) do
 			table.insert(sigParts, a.id .. ":" .. tostring(a.cur) .. ":" .. tostring(a.earned))
 		end
 		local sig = table.concat(sigParts, "|")
@@ -923,7 +1014,7 @@ settings.TRAIL.start()
 		-- to a 700-unit design width (manage panel is 660 wide).
 		local s
 		if vp.X < 760 and vp.Y > vp.X then
-			s = clamp(vp.X / 700, 0.5, 0.85)
+			s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: match main root (320px design=700)
 		else
 			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
 		end
@@ -1033,6 +1124,13 @@ settings.TRAIL.start()
 	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
 		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
 	panel.Name = "WorkerE_Manage"
+	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
+	-- seed the clamp now: this panel is built after boot's updateScale,
+	-- which early-outs until the viewport changes.
+	if state._designH and state._topY then
+		panel.Position = UDim2.new(0.5, -330, 0,
+			math.max(state._designH / 2 - 250, state._topY))
+	end
 	for i = 0, 11 do -- awning header
 		local c = (i % 2 == 0) and ACCENT or WHITE
 		local st = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34), Position = UDim2.new(i / 12, 0, 0, 0),
@@ -1796,71 +1894,4 @@ settings.TRAIL.start()
 				local dz = clamp(rawZ, -0.5, 0.5)
 				-- CREW2: second return = pinned to the map edge
 				-- (farther than the ±110-stud plot). Edge dots shrink
-				-- so a clamped landmark/dirt target doesn't read as
-				-- "right here at the fence".
-				return UDim2.fromOffset(68 + dx * 132, 66 + dz * 128),
-					math.abs(rawX) > 0.5 or math.abs(rawZ) > 0.5
-			end
-			mapPlayer.Position = UDim2.fromOffset(68, 66)
-			local cam = workspace.CurrentCamera
-			if cam then
-				local lv = cam.CFrame.LookVector
-				mapPlayer.Rotation = math.deg(math.atan(lv.X, -lv.Z))
-			end
-			if tgt then
-				mapTarget.Visible = true
-				local pos, pinned = plot(tgt)
-				mapTarget.Position = pos
-				local sz = pinned and 10 or 16
-				mapTarget.Size = UDim2.fromOffset(sz, sz)
-			else
-				mapTarget.Visible = false
-			end
-			for i, d in ipairs(mapMarks) do
-				local lm = landmarks[i]
-				if lm then
-					d.Visible = true
-					local pos, pinned = plot(lm.pos)
-					d.Position = pos
-					local sz = pinned and 7 or 11
-					d.Size = UDim2.fromOffset(sz, sz)
-				else
-					d.Visible = false
-				end
-			end
-		end
-		-- proximity talk (hold E)
-		nearNpc = nil
-		if hrp then
-			for _, lm in ipairs(landmarks) do
-				if CFG.npcParts[lm.name] and (lm.pos - hrp.Position).Magnitude < 16 then
-					nearNpc = lm.name
-					break
-				end
-			end
-		end
-		-- CREW-PW-CLIENT: `openPanel == nil` here read the WorkerE
-		-- openPanel() FUNCTION (never nil), so the talk chip floated
-		-- over SHOP/TAKE A JOB and hold-E opened dialogue under them
-		chip.Visible = nearNpc ~= nil and not hidden.Visible
-			and not state._mainPanelOpen
-			and not (state._coopUI and state._coopUI.open)
-			and not (state.truck and state.truck.driving)
-		if nearNpc then
-			chipText.Text = "Hold E — Talk to " .. CFG.npcShort
-			if eHeldAt and os.clock() - eHeldAt > 0.4
-				and not state._mainPanelOpen and not hidden.Visible then
-				eHeldAt = nil
-				openDlg()
-			end
-		end
-		if tickN % 60 == 0 then syncHelpers() end
-		if panel.Visible and panelSig() ~= lastPanelSig then rebuildList() end
-	end
-	if RunService.Heartbeat then
-		RunService.Heartbeat:Connect(onTick)
-	else
-		task.spawn(function() while true do task.wait(0.1); onTick() end end)
-	end
-	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
-end)()
+	

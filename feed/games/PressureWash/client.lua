@@ -919,8 +919,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui7")
-state._versionLabel = label(root, "PW client 2027-01-02-ui7", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui8")
+state._versionLabel = label(root, "PW client 2027-01-02-ui8", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -1324,7 +1324,29 @@ local zonesToggle = button(jobCard, "-", UDim2.fromOffset(36, 28), UDim2.fromOff
 zonesToggle.Name = "ZonesToggle"
 zonesToggle.Visible = false
 local jobPct = label(jobCard, "--%", UDim2.fromOffset(276, 50), UDim2.fromOffset(12, 36), 44, COL.cyan, Enum.TextXAlignment.Center)
-local _, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+local jobBarBack, jobFill = bar(jobCard, UDim2.fromOffset(276, 14), UDim2.fromOffset(12, 90), COL.green)
+-- CREW-PW-UI8 unique detail: dirt grit in the job bar. Speckles of
+-- mud/rust/algae sit in the uncleaned stretch ahead of the foam
+-- clean-line; each one disappears as your clean % passes it, so the
+-- bar reads dirty-then-washed like the property itself.
+do
+	state._dirtSpecks = {}
+	local grit = { Color3.fromRGB(122, 84, 48), Color3.fromRGB(150, 74, 40),
+		Color3.fromRGB(84, 120, 62), Color3.fromRGB(96, 78, 58),
+		Color3.fromRGB(70, 60, 52) }
+	for i = 1, 16 do
+		local frac = (i - 0.5) / 16 + ((i * 37) % 5 - 2) * 0.006
+		local sz = 3 + (i * 29) % 4
+		local sp = make("Frame", { Name = "DirtSpeck" .. i,
+			Size = UDim2.fromOffset(sz, sz - 1),
+			Position = UDim2.fromOffset(frac * 276 - sz / 2, 2 + (i * 41) % 8),
+			BackgroundColor3 = grit[(i - 1) % #grit + 1],
+			BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 3,
+		}, jobBarBack)
+		corner(sp, 99)
+		state._dirtSpecks[i] = { frame = sp, frac = frac }
+	end
+end
 -- CREW-B unique detail: foam clean-line. A little row of foam
 -- bubbles rides the exact edge between clean (green) and dirty on
 -- the job bar -- the squeegee line you make with the wand, in the
@@ -1742,6 +1764,10 @@ end
 local function makePanel(title, width, height)
 	local p = panelFrame(root, UDim2.fromOffset(width, height),
 		UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	-- CREW-PW-UI8: updateScale clamps modal tops below the topbar
+	-- (centred panels on short screens slid under it, close X buried).
+	state._modalPanels = state._modalPanels or {}
+	table.insert(state._modalPanels, p)
 	p.Visible = false
 	p.ZIndex = 10
 	-- CrewA UI detail: per-panel accent droplets derived from the
@@ -2630,6 +2656,10 @@ local function refreshJobCardExtras(job)
 	end
 
 	local cursor = 112 + (state._detailH or 36) -- just under jobDetail
+	-- CREW-PW-UI8: short design height (phone landscape / 720p window)
+	-- compacts zone rows 24->19 and the bonus banner 44->36 so the
+	-- whole card (FINISH + Return) fits above the bottom edge.
+	local zonePitch = (state._designH or 720) <= 760 and 19 or 24
 	zonesToggle.Visible = job ~= nil and #zones > 0
 	zonesToggle.Text = zonesCollapsed and "+" or "-"
 	if #zones > 0 then
@@ -2654,7 +2684,8 @@ local function refreshJobCardExtras(job)
 			local zname = tostring(z.name or ("Zone " .. i))
 			local left = tonumber(z.left)
 			row.frame.Visible = true
-			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * 24)
+			row.frame.Size = UDim2.fromOffset(276, zonePitch)
+			row.frame.Position = UDim2.fromOffset(12, cursor + (i - 1) * zonePitch)
 			row.zoneName = zname
 			row.name.Text = zname .. (left ~= nil and zpct < 95
 				and ("  (" .. fmt(left) .. " left)") or "")
@@ -2687,7 +2718,7 @@ local function refreshJobCardExtras(job)
 		end
 	end
 	if #zones > 0 and not zonesCollapsed then
-		cursor = cursor + #zones * 24
+		cursor = cursor + #zones * zonePitch
 	end
 
 	-- Bonus: gold while active; green check for ~4s once done, then
@@ -2728,8 +2759,11 @@ local function refreshJobCardExtras(job)
 	end
 	bonusBanner.Visible = bonusVisible
 	if bonusVisible then
+		local bonusH = zonePitch < 24 and 36 or 44
+		bonusBanner.Size = UDim2.fromOffset(276, bonusH)
+		bonusText.Size = UDim2.fromOffset(252, bonusH)
 		bonusBanner.Position = UDim2.fromOffset(12, cursor + 4)
-		cursor = cursor + 48
+		cursor = cursor + bonusH + 4
 	end
 
 	local finishY = cursor + 6
@@ -2780,9 +2814,10 @@ function refreshHUD()
 		if not best then best, bestName = priceOf("fund"), "Crew Fund" end
 		local fsGoal = state._firstStep and state._firstStep() or nil
 		state._fsCache = fsGoal -- RenderStepped pulse reads this, no per-frame alloc
-		if not gotFirstState then
+		if not gotFirstState or type(state.prices) ~= "table" then
 			-- prices have not landed yet: "all maxed" here was a lie
-			-- shown on every join until the first StateUpdate.
+			-- shown on every join until the first StateUpdate (and on
+			-- the minimal fallback state, which carries no prices).
 			state._nextGoal.Text = "NEXT: connecting..."
 			setBar(state._nextGoalFill, 0)
 		elseif fsGoal then
@@ -2899,6 +2934,11 @@ function refreshHUD()
 		jobPct.Text = string.format("%d%%", math.floor(pct + 0.5))
 		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
 		setBar(jobFill, pct / 100)
+		if state._dirtSpecks then
+			for _, sp in ipairs(state._dirtSpecks) do
+				sp.frame.Visible = sp.frac * 100 > pct
+			end
+		end
 		if state._foamEdge then
 			state._foamEdge.Visible = pct > 0 and pct < 100
 			state._foamEdge.Position = UDim2.fromOffset(
@@ -2947,6 +2987,9 @@ function refreshHUD()
 		jobPct.Text = "--%"
 		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
+		if state._dirtSpecks then
+			for _, sp in ipairs(state._dirtSpecks) do sp.frame.Visible = true end
+		end
 		if state._foamEdge then state._foamEdge.Visible = false end
 		if state._finishTick then state._finishTick.Visible = false end
 		if state._finishFoam then state._finishFoam.Visible = false end
@@ -3000,7 +3043,11 @@ function refreshHUD()
 		local minTop = state._portrait and (ty + (job and 306 or 358))
 			or (ty + (job and 168 or 220))
 		local top = math.max(minTop, designH / 2 - 240)
-		top = math.min(top, math.max(minTop, designH - 14 - jobCard.Size.Y.Offset))
+		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
+		-- minTop -- on short screens the card rises those last units
+		-- instead of pushing FINISH/Return off the bottom edge.
+		local riseFloor = state._portrait and minTop or (ty + 158)
+		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
 		-- Wand slot state (equipped green / backpack grey / absent dim)
 		if equipped then
@@ -3368,7 +3415,7 @@ function rebuildShop()
 		end
 	end
 	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
-		tostring(nearShop) }
+		tostring(nearShop), tostring(type(state.prices) == "table") } -- CREW-PW-UI8
 	for _, item in ipairs(SHOP_ITEMS) do
 		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
 			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
@@ -3405,7 +3452,9 @@ function rebuildShop()
 		local price = priceOf(item.id)
 		local owned = item.ownedKey and state.owned and state.owned[item.ownedKey] == true
 		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
-		local maxed = (item.kind == "tier" and price == nil) -- server sends no next-tier price at cap
+		local pricesIn = type(state.prices) == "table"
+		local maxed = item.kind == "tier" and pricesIn
+			and (tier or 0) >= (item.maxTier or MAX_TIER) -- CREW-PW-UI8: was price==nil (fallback state read MAXED)
 		local afford = price == nil or (state.coins or 0) >= price
 		local shopHere = nearShop and not atSite()
 
@@ -3445,7 +3494,9 @@ function rebuildShop()
 		sub.ZIndex = 12
 
 		local buyText, buyColor
-		if owned then
+		if not pricesIn and not owned then
+			buyText, buyColor = "CONNECTING\n...", COL.grey
+		elseif owned then
 			buyText, buyColor = "OWNED", COL.grey
 		elseif maxed then
 			buyText, buyColor = "MAXED", COL.grey
@@ -3469,7 +3520,9 @@ function rebuildShop()
 		buy.ZIndex = 12
 		local itemId = item.id
 		connect(buy, "MouseButton1Click", function()
-			if atSite() and not owned and not maxed then
+			if price == nil and not owned and not maxed then
+				showToast("Shop prices still connecting -- try again in a sec.")
+			elseif atSite() and not owned and not maxed then
 				showToast("Shop is back at the hub -- Return to hub to buy.")
 			elseif not nearShop and not owned and not maxed then
 				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
@@ -6053,7 +6106,7 @@ local function updateScale()
 	local portrait = vp.X < 760 and vp.Y > vp.X
 	local s
 	if portrait then
-		s = clamp(vp.X / 700, 0.5, 0.85)
+		s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: 0.5 floor clipped 320px phones (design 640<700)
 	else
 		s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15)
 	end
@@ -6119,8 +6172,25 @@ local function updateScale()
 			-- left of centre, clear of TROPHIES at 1280 design
 			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
 			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
-			state._coopUI.panel.Position = UDim2.new(1, -702, 0, topY + 220)
+			-- CREW-PW-UI8: clamp inside the bottom edge (phone
+			-- landscape topY+220+424 ran 38 units off, LEAVE clipped)
+			state._coopUI.panel.Position = UDim2.new(1, -702, 0,
+				math.min(topY + 220, state._designH - 438))
 		end
+	end
+	-- CREW-PW-UI8: modal tops never under the topbar. Centred on tall
+	-- screens; on short ones (phone landscape DH=720, topY~114) the
+	-- 520/540-tall panels shift down so title + close X stay tappable
+	-- (bottom still clears: 114+540=654 < 720).
+	for _, p in ipairs(state._modalPanels or {}) do
+		local pw, ph = p.Size.X.Offset, p.Size.Y.Offset
+		p.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
+	end
+	if state._wePanel then -- WORKERS/CAREER manage panel, same clamp
+		local pw, ph = state._wePanel.Size.X.Offset, state._wePanel.Size.Y.Offset
+		state._wePanel.Position = UDim2.new(0.5, -pw / 2, 0,
+			math.max(state._designH / 2 - ph / 2, topY))
 	end
 	jobsBtn.Position = UDim2.new(1, -424, 0, topY)
 	shopBtn.Position = UDim2.new(1, -230, 0, topY)
@@ -7473,7 +7543,7 @@ settings.TRAIL.start()
 		-- to a 700-unit design width (manage panel is 660 wide).
 		local s
 		if vp.X < 760 and vp.Y > vp.X then
-			s = clamp(vp.X / 700, 0.5, 0.85)
+			s = clamp(vp.X / 700, 0.42, 0.85) -- CREW-PW-UI8: match main root (320px design=700)
 		else
 			s = clamp(math.min(vp.X / 1280, vp.Y / 720), 0.30, 1.15) -- same as main root: one design space
 		end
@@ -7583,6 +7653,13 @@ settings.TRAIL.start()
 	local panel = chunky(hidden, UDim2.fromOffset(660, 500), UDim2.new(0.5, -330, 0.5, -250),
 		CREAM, Color3.fromRGB(255, 255, 255), 22, 61)
 	panel.Name = "WorkerE_Manage"
+	state._wePanel = panel -- CREW-PW-UI8: topbar clamp in updateScale
+	-- seed the clamp now: this panel is built after boot's updateScale,
+	-- which early-outs until the viewport changes.
+	if state._designH and state._topY then
+		panel.Position = UDim2.new(0.5, -330, 0,
+			math.max(state._designH / 2 - 250, state._topY))
+	end
 	for i = 0, 11 do -- awning header
 		local c = (i % 2 == 0) and ACCENT or WHITE
 		local st = mk("Frame", { Size = UDim2.new(1 / 12, 0, 0, 34), Position = UDim2.new(i / 12, 0, 0, 0),

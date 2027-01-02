@@ -1,4 +1,52 @@
-roSeg[n] end
+ossing a ball.
+-- Local space: forward = -Z (matches CFrame.lookAt). Parts are anchored,
+-- non-colliding, non-queryable so spray passes through them.
+-- npcs registry forward-declared near the top (site teardown prunes it)
+
+local function npcPart(parent, size, color, material, shape)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = math.max(size.X, size.Y, size.Z) >= 1.0 -- WAVE4 tiny-decor shadow cut
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if shape then p.Shape = shape end
+	p.Parent = parent
+	partCount += 1
+	return p
+end
+
+
+-- GENERATED NPC CHARACTERS (Bobby: block-figure walkers -> actual
+-- characters, detailed Roblox AI generation). Queue Char_* models (any _vN)
+-- are articulated: segmentParts head/torso/arm_l/arm_r/hand_l/hand_r/
+-- leg_l/leg_r/foot_l/foot_r with gaps at the joints. When the model
+-- exists in ServerStorage/MuseModels, makePerson clones it and
+-- posePerson swings the named limbs around shoulder/hip/neck/wrist/
+-- ankle pivots (walk cycle, wave, seated pedal, celebrate...).
+-- Absent/error/single-mesh-with-no-parts -> nil and the part-built
+-- block figure below is built exactly as before (fallback).
+CONFIG.heroSeg = { -- on CONFIG: 200-local cap head = "head", torso = "torso", body = "torso",
+	arml = "arm_l", leftarm = "arm_l", armr = "arm_r", rightarm = "arm_r",
+	handl = "hand_l", lefthand = "hand_l", handr = "hand_r", righthand = "hand_r",
+	legl = "leg_l", leftleg = "leg_l", legr = "leg_r", rightleg = "leg_r",
+	footl = "foot_l", leftfoot = "foot_l", shoel = "foot_l",
+	footr = "foot_r", rightfoot = "foot_r", shoer = "foot_r" }
+function CONFIG.heroSegOf(part)
+	-- plugin tags exact segment names as MuseAnimPart; generated part
+	-- names may carry prefixes/suffixes, so match normalized contains
+	local tag = nil
+	pcall(function() tag = part:GetAttribute("MuseAnimPart") end)
+	if type(tag) == "string" and CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))] then
+		return CONFIG.heroSeg[string.lower(string.gsub(tag, "[^%a]", ""))]
+	end
+	local n = string.lower(string.gsub(part.Name or "", "[^%a]", ""))
+	if CONFIG.heroSeg[n] then return CONFIG.heroSeg[n] end
 	for key, seg in pairs(CONFIG.heroSeg) do
 		if string.find(n, key, 1, true) then return seg end
 	end
@@ -1698,38 +1746,4 @@ function CONFIG.buildWashTrailer() -- on CONFIG: main chunk at 200-local cap
 		LP(m, base, 0, 1.55, 0, 13.5, 0.45, 6.4, navy, Enum.Material.Metal, 0, 0, 0,
 			{ name = "TrailerDeck", collide = true, shadow = true, tex = "metal" })
 		for _, sz in ipairs({ -2.9, 2.9 }) do
-			LP(m, base, 0, 1.15, sz, 13.5, 0.5, 0.45, teal, Enum.Material.Metal, 0, 0, 0,
-				{ name = "TrailerRail", query = false })
-			LP(m, base, -0.5, 2.05, sz * 1.08, 5.6, 0.35, 1.1, orange, Enum.Material.Metal, 0, 0, 0,
-				{ name = "TrailerFender", collide = true, shadow = true })
-		end
-		-- wheels: tire, hub, lug dots; spare on the rear rack
-		for _, sz in ipairs({ -3.35, 3.35 }) do
-			LP(m, base, -0.5, 1.35, sz, 2.7, 2.7, 0.85, Color3.fromRGB(34, 36, 42),
-				Enum.Material.Rubber, 90, 0, 0, { name = "TrailerWheel", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			LP(m, base, -0.5, 1.35, sz * 1.04, 1.25, 1.25, 0.9, C.metal,
-				Enum.Material.Metal, 90, 0, 0, { name = "TrailerHub", shape = Enum.PartType.Cylinder, query = false })
-		end
-		LP(m, base, -7.1, 2.6, 0, 2.4, 2.4, 0.7, Color3.fromRGB(34, 36, 42),
-			Enum.Material.Rubber, 0, 0, 90, { name = "TrailerSpare", shape = Enum.PartType.Cylinder, query = false })
-		-- twin water tanks: shell, liquid level, caps, straps, sight tube
-		for _, tx in ipairs({ -4.3, -0.9 }) do
-			LP(m, base, tx, 3.9, 0, 3.1, 4.3, 5.2, Color3.fromRGB(205, 232, 242),
-				Enum.Material.Glass, 0, 0, 0, { name = "TrailerTankShell", collide = true, shadow = true, transp = 0.4 })
-			LP(m, base, tx, 3.25, 0, 2.8, 3.0, 4.9, Color3.fromRGB(64, 170, 230),
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankLiquid", query = false, transp = 0.15 })
-			LP(m, base, tx, 6.3, 0, 1.1, 0.55, 1.1, orange,
-				Enum.Material.SmoothPlastic, 0, 0, 0, { name = "TrailerTankCap", shape = Enum.PartType.Cylinder, query = false })
-			for _, sy in ipairs({ 2.4, 5.2 }) do
-				LP(m, base, tx, sy, 0, 3.3, 0.32, 5.4, navy, Enum.Material.Metal, 0, 0, 0,
-					{ name = "TrailerTankStrap", query = false })
-			end
-		end
-		LP(m, base, -2.6, 3.9, 2.85, 0.32, 3.6, 0.32, Color3.fromRGB(150, 220, 250),
-			Enum.Material.Glass, 0, 0, 0, { name = "TrailerSightTube", shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
-		-- pump skid: block, head, vents, gauge, pull cord, exhaust
-		LP(m, base, 2.6, 2.9, -1.2, 3.6, 2.3, 3.2, orange, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerPump", collide = true, shadow = true, tex = "metal" })
-		LP(m, base, 2.6, 4.35, -1.2, 2.6, 0.6, 2.4, navy, Enum.Material.Metal, 0, 0, 0,
-			{ name = "TrailerPumpHead", query = false })
-		for i = 
+			LP(m, base, 0
