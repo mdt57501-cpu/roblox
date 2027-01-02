@@ -1,4 +1,25 @@
-d),
+kPos.Z } or nil,
+		combo = d.combo, comboMult = comboMultOf(d), comboFrac = comboFrac,
+		toolTier = axeTierOf(d), toolName = AXE_TIERS[axeTierOf(d)].name,
+		quest = quest and { text = quest.text, prog = math.min(counterOf(d, quest.kind), quest.goal),
+			goal = quest.goal, reward = quest.reward, idx = d.questIdx } or nil,
+		achievements = achList, achievementCount = #achList,
+		helper = d.helper, helperCost = helperCost(d.helper), helperRole = d.helperRole or "pine",
+		prestige = d.prestige, prestigeLevel = d.prestige, prestigeMult = prestigeMultOf(d),
+		prestigeNeed = PRESTIGE_COINS, prestigeProgress = math.max(0, d.lifetime - (d.prestigeBase or 0)),
+		bonusArea = bonusArea, bonusMult = 2,
+		eventActive = grove.active, eventName = "Golden Grove Hour",
+		dailyCanClaim = select(1, dailyInfo(d)),
+		dailyStreak = select(2, dailyInfo(d)),
+		dailyReward = select(3, dailyInfo(d)),
+		playSeconds = math.floor(d.playFloat or d.playSeconds or 0),
+		nextMilestoneAt = nextMilestone(d),
+		nextMilestoneReward = select(2, nextMilestone(d)),
+		objective = objective,
+		objectivePos = { x = objectivePos.X, y = objectivePos.Y, z = objectivePos.Z },
+		nearTree = select(2, nearestTreePos(player, d, nil)) <= 13,
+		swingStreak = d.swingStreak or 0,
+		lifetime = d.lifetime, collection = d.collection, collectionTotal = speciesCount(d),
 		soundVolume = d.soundVolume, soundMuted = d.soundMuted, settings = d.settings,
 		vehicle = VEH.stateFor and VEH.stateFor(player) or nil, -- round 5 truck
 		r6 = R6.stateFor and R6.stateFor(player) or nil, -- round 6 crew/contracts/season
@@ -2202,30 +2223,4 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		else
 			if (d.swingStreak or 0) >= 4 then
 				toast(player, "Swing streak ended at " .. d.swingStreak)
-			end
-			d.swingStreak = 0
-		end
-		if distC <= 0.07 then mult, label = 2.2, "NOTCH CRIT! x2.2 damage"
-			.. ((d.swingStreak or 0) >= 3 and (" · streak x" .. d.swingStreak) or "")
-		elseif distC <= 0.17 then mult, label = 1.5, "Clean swing! x1.5 damage"
-			.. ((d.swingStreak or 0) >= 3 and (" · streak x" .. d.swingStreak) or "") end
-		local look = root.CFrame.LookVector
-		local fallDir = Vector3.new(look.X, 0, look.Z)
-		if fallDir.Magnitude < 0.1 then fallDir = nil else fallDir = fallDir.Unit end
-		chopHit(player, d, best, pos, nowS, mult, fallDir, label)
-	elseif action == "slice" then
-		if VEH.driver == player or VEH.passenger == player then toast(player, "Slice on foot at the blade, then drive in to sell") return end
-		-- sawmill slicing drag: quality 0..1 -> up to mill cap on the next sell.: quality 0..1 -> up to +20% on the next sell.
-		local nowS = os.clock()
-		if nowS - (d.lastSliceAt or 0) < 3 then
-			if nowS - (d.lastSliceToastAt or -10) >= 2.5 then
-				d.lastSliceToastAt = nowS
-				toast(player, "Blade is resetting - one moment")
-			end
-			return
-		end
-		local root = hrpOf(player)
-		if not root then return end
-		local humL = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-		if not humL or humL.Health <= 0 then return end
-		if d.carry <= 0 then toast(player, "Chop some logs 
+	

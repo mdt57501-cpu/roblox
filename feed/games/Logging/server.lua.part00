@@ -257,6 +257,42 @@ function CONFIG.heroFallbackInfo(name, why)
 		.. " - part-built fallback in use (info only, once per session)")
 end
 
+-- Hero clone hook (Crew D): a generated hero model placed in
+-- ServerStorage/MuseModels/<name> replaces the part-built prop.
+-- Clone is decorative only: scripts/prompts/seats stripped,
+-- anchored, non-collide/query/touch (vehicles/boats/carts stay
+-- parked props). Returns the clone, or nil = caller builds the
+-- detailed part-built fallback (info once, never warn spam).
+function CONFIG.tryHeroClone(name, parent, cf)
+	local ok, clone = pcall(function()
+		local ss = game:GetService("ServerStorage")
+		local folder = ss:FindFirstChild("MuseModels") or ss:FindFirstChild("HeroModels")
+		local src = folder and folder:FindFirstChild(name)
+		if not src then return nil end
+		local c = src:Clone()
+		local function strip(d)
+			if d:IsA("LuaSourceContainer") or d:IsA("ProximityPrompt")
+				or d:IsA("Seat") or d:IsA("VehicleSeat") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true; d.CanCollide = false
+				d.CanQuery = false; d.CanTouch = false; d.CastShadow = false
+			end
+		end
+		strip(c)
+		for _, d in ipairs(c:GetDescendants()) do strip(d) end
+		c.Parent = parent
+		if cf then
+			if c:IsA("Model") then c:PivotTo(cf)
+			elseif c:IsA("BasePart") then c.CFrame = cf end
+		end
+		return c
+	end)
+	if ok and clone then return clone end
+		CONFIG.heroFallbackInfo(name, "unavailable")
+	return nil
+end
+
 
 ---------------------------------------------------------------- build helpers
 local rng = Random.new(98765)
@@ -1431,19 +1467,4 @@ do
 		local tag = part(world, "YardTag", Vector3.new(2.6, 1.1, 0.22), Vector3.new(rx, 5.35, rz), WOOD_DARK, Enum.Material.Wood)
 		billboard(tag, lean > 0 and "PINE - DRYING" or "OAK - DRYING", 0.1, 150)
 	end
-	for i = 0, 3 do -- painted yard guide lines (flat, non-collidable)
-		local line = part(world, "YardLine", Vector3.new(16, 0.1, 0.55), Vector3.new(-97, 0.48, -7.6 + i * 5.1),
-			Color3.fromRGB(250, 220, 120), Enum.Material.SmoothPlastic, nil, false, 0.25)
-		line.CanQuery = false
-	end
-	-- wheelbarrow with sawdust
-	part(world, "BarrowTray", Vector3.new(3.6, 1.1, 2.4), Vector3.new(-99, 1.75, -7.4), Color3.fromRGB(70, 140, 90), Enum.Material.Metal, nil, true, 0, Vector3.new(0, 18, 0))
-	ball(world, "BarrowDust", Vector3.new(3.0, 1.0, 1.9), Vector3.new(-99, 2.35, -7.4), Color3.fromRGB(232, 204, 150), Enum.Material.Sand)
-	cyl(world, "BarrowWheel", 0.4, 1.5, Vector3.new(-100.7, 0.95, -8.2), Color3.fromRGB(44, 46, 54), Enum.Material.SmoothPlastic, true, Vector3.new(0, 18, 0))
-	beam(world, "BarrowHandle", Vector3.new(-97.6, 1.6, -8.1), Vector3.new(-95.9, 1.9, -8.7), 0.2, WOOD_DARK, Enum.Material.Wood)
-	beam(world, "BarrowHandle", Vector3.new(-97.9, 1.6, -6.6), Vector3.new(-96.2, 1.9, -6.0), 0.2, WOOD_DARK, Enum.Material.Wood)
-	-- firewood wall (stacked split logs with end rings, simple build)
-	for row = 0, 2 do
-		for i = 0, 5 do
-			local fx = -91.5 + i * 1.45 + (row % 2) * 0.7
-			cyl(world, "Firewood", 3.4, 1.3, Vector3.new(fx, 1.0 + row * 1.28, 9.6), Color3.fromRGB(150, 108, 66), Enum.Material.Wood, true, Vector3.new(90, 0
+	for i 

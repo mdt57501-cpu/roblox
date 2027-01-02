@@ -458,6 +458,8 @@ objStroke.Transparency = 0.25
 objStroke.Parent = objectiveLabel
 local bonusLabel = makeLabel(objectivePanel, "BonusInfo", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 72),
 	"", 13, GOLD, Enum.TextXAlignment.Left)
+bonusLabel.TextWrapped = true -- Crew D: next-goal line wraps/truncates, never clips
+bonusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 local bonusStroke = Instance.new("UIStroke")
 bonusStroke.Thickness = 1.4
 bonusStroke.Color = Color3.fromRGB(14, 26, 40)
@@ -495,7 +497,7 @@ for _, fr in ipairs({ comboPanel, carryBack, xpBack }) do
 	cap.Parent = fr
 end
 
-local hintLabel = makeLabel(gui, "Hint", UDim2.new(0, 238, 0, 40), UDim2.new(0, 12, 0, 246), -- below objective card
+local hintLabel = makeLabel(gui, "Hint", UDim2.new(0, 238, 0, 76), UDim2.new(0, 12, 0, 246), -- Crew D: 40px clipped the 5-line hint -- below objective card
 	"Glowing spot: HOLD Left Mouse to charge cast. Bite: HOLD/RELEASE, keep tension green! Hold E at gates. SS Sunny is moored decoration - fish from the pier!",
 	12.5, Color3.fromRGB(235, 244, 250))
 hintLabel.TextWrapped = true
@@ -2091,6 +2093,4 @@ local function applyGates(unlocked)
 			gate.CanCollide = not open
 			gate.CanQuery = not open -- invisible open gate must not block camera
 			gate.Transparency = open and 0.88 or 0.38
-			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(255, 110, 70)
-			local gui2 = gate:FindFirstChildOfClass("BillboardGui")
-			if gui2 then gui2.Enabled = not open end -- no 
+			gate.Color = open

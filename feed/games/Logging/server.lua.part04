@@ -1,4 +1,25 @@
-*s,3.55*s,z),Color3.fromRGB(214,178,138),Enum.Material.Fabric,false)
+ 0, 11 do
+  local a = i / 12 * math.pi * 2
+  local x, z = 88 + math.cos(a)*7.5, 18 + math.sin(a)*7.5
+  local s = 0.8 + (i % 3) * 0.35
+  P("FFairyStem", Vector3.new(0.55*s,1.1*s,0.55*s), CFrame.new(x,0.55*s,z)*CFrame.Angles(0,0,math.pi/2), CREAM, Enum.Material.SmoothPlastic, "Cyl")
+  P("FFairyCap", Vector3.new(1.8*s,0.95*s,1.8*s), CFrame.new(x,1.3*s,z), i%2==0 and CORAL or TEAL, Enum.Material.Neon, "Ball", 0.08)
+  P("FFairyDot", Vector3.new(0.34,0.34,0.34), CFrame.new(x,2.5*s,z), GOLD, Enum.Material.Neon, "Ball", 0.25)
+end
+
+local n = 0; for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
+print(string.format("DEEP-F logging detail parts=%d", n))
+end)()
+
+-- ===== DEEP-G detail loops x3 (non-collide, clear of lanes) =====
+;(function() if true then return end -- hub-compact: DEEP-G mini props OFF
+	local g = Instance.new("Folder"); g.Name = "DeepG"; g.Parent = world
+	local INK = Color3.fromRGB(34,30,28)
+	-- G1 bear + cub at the stream bank (modeled, off-path)
+	local function bear(x,z,s,col)
+		ball(g,"GBearBody",Vector3.new(4.6*s,3.4*s,3.0*s),Vector3.new(x,2.6*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearHead",Vector3.new(2.3*s,2.1*s,2.1*s),Vector3.new(x+2.9*s,3.9*s,z),col,Enum.Material.Fabric,false)
+		ball(g,"GBearMuzzle",Vector3.new(1.5*s,1.05*s,1.25*s),Vector3.new(x+4.05*s,3.55*s,z),Color3.fromRGB(214,178,138),Enum.Material.Fabric,false)
 		ball(g,"GBearNose",Vector3.new(0.5*s,0.4*s,0.55*s),Vector3.new(x+4.75*s,3.85*s,z),INK,Enum.Material.SmoothPlastic,false)
 		for _,sd in ipairs({-1,1}) do
 			ball(g,"GBearEar",Vector3.new(0.85*s,0.85*s,0.45*s),Vector3.new(x+2.45*s,5.0*s,z+sd*0.85*s),col,Enum.Material.Fabric,false)
@@ -264,6 +285,7 @@ end)()
 ----------------------------------------------------------------------
 ;(function()
 	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("GradingRack", ws, CFrame.new(-102, 0, 36)) then return end -- hero replaces part-built rack
 	local m = Instance.new("Model"); m.Name = "CrewBGradingRack"; m.Parent = ws
 	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
 		local p = Instance.new("Part")

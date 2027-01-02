@@ -1,4 +1,30 @@
-first, then slice them here") return end
+		end
+			d.swingStreak = 0
+		end
+		if distC <= 0.07 then mult, label = 2.2, "NOTCH CRIT! x2.2 damage"
+			.. ((d.swingStreak or 0) >= 3 and (" · streak x" .. d.swingStreak) or "")
+		elseif distC <= 0.17 then mult, label = 1.5, "Clean swing! x1.5 damage"
+			.. ((d.swingStreak or 0) >= 3 and (" · streak x" .. d.swingStreak) or "") end
+		local look = root.CFrame.LookVector
+		local fallDir = Vector3.new(look.X, 0, look.Z)
+		if fallDir.Magnitude < 0.1 then fallDir = nil else fallDir = fallDir.Unit end
+		chopHit(player, d, best, pos, nowS, mult, fallDir, label)
+	elseif action == "slice" then
+		if VEH.driver == player or VEH.passenger == player then toast(player, "Slice on foot at the blade, then drive in to sell") return end
+		-- sawmill slicing drag: quality 0..1 -> up to mill cap on the next sell.: quality 0..1 -> up to +20% on the next sell.
+		local nowS = os.clock()
+		if nowS - (d.lastSliceAt or 0) < 3 then
+			if nowS - (d.lastSliceToastAt or -10) >= 2.5 then
+				d.lastSliceToastAt = nowS
+				toast(player, "Blade is resetting - one moment")
+			end
+			return
+		end
+		local root = hrpOf(player)
+		if not root then return end
+		local humL = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not humL or humL.Health <= 0 then return end
+		if d.carry <= 0 then toast(player, "Chop some logs first, then slice them here") return end
 		local dx, dz = root.Position.X - SELL_POS.X, root.Position.Z - SELL_POS.Z
 		if dx * dx + dz * dz > 34 * 34 then
 			toast(player, "Slice at the sawmill blade for a bonus!")
@@ -1652,25 +1678,4 @@ do
 end
 
 -- F3 mushroom fairy ring + glow dots at oak/redwood seam
-for i = 0, 11 do
-  local a = i / 12 * math.pi * 2
-  local x, z = 88 + math.cos(a)*7.5, 18 + math.sin(a)*7.5
-  local s = 0.8 + (i % 3) * 0.35
-  P("FFairyStem", Vector3.new(0.55*s,1.1*s,0.55*s), CFrame.new(x,0.55*s,z)*CFrame.Angles(0,0,math.pi/2), CREAM, Enum.Material.SmoothPlastic, "Cyl")
-  P("FFairyCap", Vector3.new(1.8*s,0.95*s,1.8*s), CFrame.new(x,1.3*s,z), i%2==0 and CORAL or TEAL, Enum.Material.Neon, "Ball", 0.08)
-  P("FFairyDot", Vector3.new(0.34,0.34,0.34), CFrame.new(x,2.5*s,z), GOLD, Enum.Material.Neon, "Ball", 0.25)
-end
-
-local n = 0; for _, d in ipairs(root:GetDescendants()) do if d:IsA("BasePart") then n += 1 end end
-print(string.format("DEEP-F logging detail parts=%d", n))
-end)()
-
--- ===== DEEP-G detail loops x3 (non-collide, clear of lanes) =====
-;(function() if true then return end -- hub-compact: DEEP-G mini props OFF
-	local g = Instance.new("Folder"); g.Name = "DeepG"; g.Parent = world
-	local INK = Color3.fromRGB(34,30,28)
-	-- G1 bear + cub at the stream bank (modeled, off-path)
-	local function bear(x,z,s,col)
-		ball(g,"GBearBody",Vector3.new(4.6*s,3.4*s,3.0*s),Vector3.new(x,2.6*s,z),col,Enum.Material.Fabric,false)
-		ball(g,"GBearHead",Vector3.new(2.3*s,2.1*s,2.1*s),Vector3.new(x+2.9*s,3.9*s,z),col,Enum.Material.Fabric,false)
-		ball(g,"GBearMuzzle",Vector3.new(1.5*s,1.05*s,1.25*s),Vector3.new(x+4.05
+for i =
