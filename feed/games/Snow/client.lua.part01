@@ -1,4 +1,17 @@
-TextLabel")
+rent = panel
+		local rc = Instance.new("UICorner")
+		rc.CornerRadius = UDim.new(0, 9)
+		rc.Parent = row
+		local idx = i
+		if row.MouseButton1Click then
+			row.MouseButton1Click:Connect(function()
+				local name = R5C.rowNames[idx]
+				if name then r5fire("CoopInvite", name) end
+			end)
+		end
+		rows[i] = row
+	end
+	local pendingLabel = Instance.new("TextLabel")
 	pendingLabel.Size = UDim2.new(1, -28, 0, 30)
 	pendingLabel.Position = UDim2.new(0, 14, 1, -78)
 	pendingLabel.BackgroundTransparency = 1
@@ -1965,12 +1978,4 @@ local player = Players.LocalPlayer
 if not player then return end
 local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
 if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
-local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false; gui.Parent = guiParent
--- responsive: unscaled 460px card overflowed phone widths
-local uiScale = Instance.new("UIScale"); uiScale.Parent = gui
-local function fitDeepUI()
-  local cam = workspace.CurrentCamera
-  if cam then
-    local vp = cam.ViewportSize
-    uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720)
+local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = fal

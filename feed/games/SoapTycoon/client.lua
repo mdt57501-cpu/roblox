@@ -428,7 +428,7 @@ for i,s in ipairs(STATIONS) do
 	shopCards[s.id]={btn=b,lbl=bt,card=card}
 end
 local hireBtn,hireLbl=button(shopP,"HIRE +1 WORKER","star",0.035,0.865,0.455,0.075,C(139,92,246),C(190,140,255),function() ActionR:FireServer("hire") end)
-button(shopP,"DAILY +$250","money",0.52,0.865,0.445,0.075,C(255,170,0),C(255,215,90),function() ActionR:FireServer("daily") end)
+local dailyBtn,dailyLbl=button(shopP,"DAILY +$250","money",0.52,0.865,0.445,0.075,C(255,170,0),C(255,215,90),function() ActionR:FireServer("daily") end)
 for i,q in ipairs(QUESTS) do
 	local y=0.14+(i-1)*0.125
 	local rowF=frame(questP,0.04,y,0.92,0.11,WHITE,16,C(255,248,235))
@@ -438,7 +438,7 @@ for i,q in ipairs(QUESTS) do
 	questRows[q.id]={name=nm,btn=b,lbl=bt}
 end
 button(questP,"PRESTIGE  +25% value","star",0.04,0.79,0.92,0.085,C(255,110,199),C(255,170,225),function() ActionR:FireServer("prestige") end)
-label(questP,"Prestige needs $1,000,000 lifetime earnings. LMB = hand/press, hold E = buy pads + sell.",0.04,0.89,0.92,0.08,13,C(90,90,120))
+local prestigeLbl=label(questP,"Prestige: earn $1,000,000 since last prestige. Auto runs in-game only (no offline earnings).",0.04,0.89,0.92,0.08,13,C(90,90,120))
 -- settings toggles
 local settings={music=true,sound=true,trail=true}
 local function toggleRow(y,name,key)
@@ -512,7 +512,29 @@ StateR.OnClientEvent:Connect(function(s)
 		else r.lbl.Text="SAVE UP"; r.btn.BackgroundColor3=C(255,140,0) end
 		prevOwned = prevOwned and s.owned[st.id]
 	end
-	hireLbl.Text=s.workers>=5 and "WORKERS FULL" or ("HIRE +1 WORKER $"..WORKER_COST[s.workers+1])
+	-- Crew D blocker: hire/daily gates were invisible until the
+	-- server toast refused the click (first BUILD open showed a
+	-- $3,000 hire + $250 daily with no requirements). Label the
+	-- gate + affordability up front; server still validates.
+	if not (s.owned and s.owned.conveyor) then
+		hireLbl.Text="WORKERS: need Conveyor first"; hireBtn.BackgroundColor3=C(150,150,170)
+	elseif s.workers>=5 then
+		hireLbl.Text="WORKERS FULL"; hireBtn.BackgroundColor3=C(120,130,160)
+	else
+		hireLbl.Text="HIRE +1 WORKER $"..WORKER_COST[s.workers+1]
+		hireBtn.BackgroundColor3=(s.cash>=WORKER_COST[s.workers+1]) and C(139,92,246) or C(255,140,0)
+	end
+	if not (s.owned and s.owned.table) then
+		dailyLbl.Text="DAILY: need Work Table"; dailyBtn.BackgroundColor3=C(150,150,170)
+	elseif not s.dailyReady then
+		dailyLbl.Text="DAILY claimed - tomorrow"; dailyBtn.BackgroundColor3=C(120,130,160)
+	else
+		dailyLbl.Text="DAILY +$250"; dailyBtn.BackgroundColor3=C(255,170,0)
+	end
+	-- Crew D UI: prestige progress + offline honesty (auto is
+	-- in-game only; no offline earnings are promised or paid).
+	local sinceP=math.max(0,(s.earned or 0)-(s.prestigeBase or 0))
+	prestigeLbl.Text="Prestige: $"..sinceP.." / $1,000,000 since last prestige (+25% value). Auto runs in-game only - no offline earnings."
 	for _,q in ipairs(QUESTS) do
 		local r=questRows[q.id]; local prog=s[q.field]
 		r.name.Text=q.name.."  ("..math.min(prog,q.goal).."/"..q.goal..")"

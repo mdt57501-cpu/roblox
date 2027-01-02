@@ -412,7 +412,13 @@ makeLabel(questPanel, "QuestHead", UDim2.new(1, -16, 0, 18), UDim2.new(0, 10, 0,
 local questText = makeLabel(questPanel, "QuestText", UDim2.new(1, -16, 0, 22), UDim2.new(0, 10, 0, 20),
 	"Fell 5 trees", 15, Color3.fromRGB(255, 255, 255))
 questText.TextTruncate = Enum.TextTruncate.AtEnd
-local _, questFill = bar(questPanel, "QuestBar", UDim2.new(1, -20, 0, 10), UDim2.new(0, 10, 0, 45), GOLD)
+local questBarBg, questFill = bar(questPanel, "QuestBar", UDim2.new(1, -20, 0, 10), UDim2.new(0, 10, 0, 45), GOLD)
+for qi = 1, 4 do -- log-ring ticks at 20/40/60/80%
+	local tick = Instance.new("Frame"); tick.Name = "QuestTick" .. qi
+	tick.Size = UDim2.new(0, 3, 1, 4); tick.Position = UDim2.new(qi / 5, -1, 0, -2)
+	tick.BackgroundColor3 = Color3.fromRGB(96, 58, 30); tick.BorderSizePixel = 0
+	tick.ZIndex = 6; tick.Parent = questBarBg
+end
 local questProg = makeLabel(questPanel, "QuestProg", UDim2.new(0, 90, 0, 18), UDim2.new(1, -98, 0, 2),
 	"0/5", 14, SKY, Enum.TextXAlignment.Right)
 
@@ -1891,6 +1897,7 @@ refresh = function(data)
 			.. "  +" .. fmt(data.quest.reward)
 		local frac = (data.quest.goal or 1) > 0 and math.clamp((data.quest.prog or 0) / data.quest.goal, 0, 1) or 0
 		questFill.Size = UDim2.new(frac, 0, 1, 0)
+		questFill.BackgroundColor3 = frac >= 0.8 and Color3.fromRGB(92, 220, 130) or GOLD
 		questDetail.Text = "Quest " .. (data.quest.idx or 1) .. ": " .. (data.quest.text or "")
 			.. "\nProgress " .. fmt(data.quest.prog) .. "/" .. fmt(data.quest.goal)
 			.. "  ·  Reward " .. fmt(data.quest.reward) .. " coins"
@@ -2051,12 +2058,4 @@ refresh = function(data)
 	for i, name in ipairs(ACHIEVEMENT_NAMES) do
 		local got = earned[achIds[i]] == true
 		achievementLabels[i].Text = (got and "★ DONE  " or "○ LOCKED  ") .. name
-		achievementLabels[i].TextColor3 = got and GOLD or Color3.fromRGB(160, 175, 190)
-	end
-	if settings._achHead then
-		local achN = data.achievementCount or 0
-		local bar = string.rep("█", math.floor(achN / #ACHIEVEMENT_NAMES * 10))
-			.. string.rep("░", 10 - math.floor(achN / #ACHIEVEMENT_NAMES * 10))
-		settings._achHead.Text = "— ACHIEVEMENTS " .. achN .. "/" .. #ACHIEVEMENT_NAMES .. "  " .. bar .. " —"
-	end
-	if settings._troph
+		achievementLabels[i

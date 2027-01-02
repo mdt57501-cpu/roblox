@@ -1,4 +1,7 @@
- px + math.cos(a) * 0.8, 2.8, 8.5 + math.sin(a) * 0.8,
+1.8, 2.2, px, 0.9, 8.5, rgb(200, 100, 60), Enum.Material.Concrete, D)
+		for i = 1, 6 do
+			local a = i / 6 * math.pi * 2
+			wedge(g, "D2PlantLeaf", 0.7, 2.6, 0.25, px + math.cos(a) * 0.8, 2.8, 8.5 + math.sin(a) * 0.8,
 				rgb(60, 180, 100), Enum.Material.Grass,
 				{ ry = math.deg(a), rz = 24, shadow = false, decor = true, query = false })
 		end
@@ -574,4 +577,67 @@ end)()
 		B("CrewDAssaySack", 1.7, 1.9, 1.5, cx + dx, 1.0, cz - 0.4, 196, 168, 118, Enum.Material.Fabric, i * 23, 0, Enum.PartType.Ball)
 		B("CrewDAssaySackTie", 0.55, 0.5, 0.55, cx + dx, 2.05, cz - 0.4, 150, 104, 62, Enum.Material.Fabric, 0, 0, Enum.PartType.Ball)
 	end
+end)()
+
+----------------------------------------------------------------------
+-- Crew C model: ore sluice wash trough (west flank, lane clear).
+-- Small on purpose (Mining hub part watch, ~5,171): strata-textured
+-- boards carry the detail. Decorative only: no seat/prompt/
+-- collide/query/shadow; cart stays load/send only. Hero OreSluice
+-- replaces it when present.
+----------------------------------------------------------------------
+;(function()
+	local ws0 = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("OreSluice", ws0, CFrame.new(-30, 0, 54)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewCOreSluice"; m.Parent = ws0
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local q = Instance.new("Part")
+		q.Name = name; q.Size = Vector3.new(sx, sy, sz)
+		q.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		q.Color = Color3.fromRGB(r, g, b)
+		q.Material = mat or Enum.Material.SmoothPlastic
+		if shape then q.Shape = shape end
+		q.Anchored = true; q.CanCollide = false; q.CanQuery = false
+		q.CanTouch = false; q.CastShadow = false
+		q.TopSurface = Enum.SurfaceType.Smooth; q.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() q:SetAttribute("LodDecor", true) end)
+		pcall(function() q:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() q:SetAttribute("TexKind", tex) end) end
+		q.Parent = m
+		return q
+	end
+	local cx, cz = -30, 54
+	-- trestle legs (tall end north, low end south: water runs downhill)
+	for _, leg in ipairs({ { -2.2, -3.4, 4.6 }, { 2.2, -3.4, 4.6 }, { -2.2, 3.4, 2.6 }, { 2.2, 3.4, 2.6 } }) do
+		B("CrewCSluiceLeg", 0.55, leg[3], 0.55, cx + leg[1], leg[3] / 2, cz + leg[2], 96, 66, 40, Enum.Material.Wood)
+	end
+	B("CrewCSluiceBrace", 5.2, 0.4, 0.4, cx, 1.5, cz - 3.4, 122, 88, 56, Enum.Material.Wood)
+	B("CrewCSluiceBrace", 5.2, 0.4, 0.4, cx, 1.1, cz + 3.4, 122, 88, 56, Enum.Material.Wood)
+	-- trough: strata-textured bed + side boards, tilted to the slope
+	B("CrewCSluiceBed", 4.6, 0.4, 9.2, cx, 3.75, cz, 150, 128, 104, Enum.Material.Slate, 0, 0, nil, "strata")
+	for _, dx in ipairs({ -2.45, 2.45 }) do
+		B("CrewCSluiceSide", 0.4, 1.5, 9.2, cx + dx, 4.35, cz, 170, 112, 64, Enum.Material.WoodPlanks, 0, 0, nil, "wood")
+	end
+	-- riffle bars across the bed trapping the heavy stuff
+	for i = 0, 4 do
+		B("CrewCSluiceRiffle", 4.4, 0.42, 0.42, cx, 4.05 - i * 0.16, cz - 3.2 + i * 1.6, 70, 58, 46, Enum.Material.Metal)
+	end
+	-- water strip + foam flecks running the trough
+	B("CrewCSluiceWater", 3.9, 0.22, 8.6, cx, 4.18, cz, 96, 190, 240, Enum.Material.Glass)
+	for i = 0, 5 do
+		B("CrewCSluiceFoam", 0.8, 0.3, 0.8, cx - 1.2 + (i % 3) * 1.2, 4.38 - i * 0.09, cz - 3.4 + i * 1.35,
+			245, 250, 252, Enum.Material.SmoothPlastic, i * 37, 0, Enum.PartType.Ball)
+	end
+	-- ore caught behind the riffles: coal/copper/gold/gem
+	for i, col in ipairs({ { 52, 52, 60 }, { 220, 120, 60 }, { 255, 196, 64 }, { 90, 230, 255 } }) do
+		B("CrewCSluiceOre", 0.85, 0.7, 0.85, cx - 1.5 + i * 0.95, 4.35, cz + 1.9,
+			col[1], col[2], col[3], Enum.Material.Neon, i * 43, 12, Enum.PartType.Ball)
+	end
+	-- header tank + spout at the tall end, bucket + shovel at the low end
+	B("CrewCSluiceTank", 3.4, 2.6, 3.4, cx, 6.6, cz - 5.2, 196, 104, 52, Enum.Material.WoodPlanks, 0, 0, Enum.PartType.Cylinder, "wood")
+	B("CrewCSluiceTankBand", 3.55, 0.45, 3.55, cx, 7.3, cz - 5.2, 64, 66, 78, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCSluiceSpout", 0.5, 0.5, 2.2, cx, 5.55, cz - 3.9, 120, 110, 96, Enum.Material.Metal)
+	B("CrewCSluiceBucket", 1.8, 1.9, 1.8, cx + 3.9, 0.95, cz + 4.2, 90, 150, 200, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewCSluiceShovelHandle", 0.26, 4.4, 0.26, cx - 3.9, 2.0, cz + 3.6, 170, 120, 70, Enum.Material.Wood, 0, 16)
+	B("CrewCSluiceShovelBlade", 1.15, 1.5, 0.3, cx - 4.55, 0.55, cz + 3.6, 150, 162, 178, Enum.Material.Metal, 0, 16)
 end)()

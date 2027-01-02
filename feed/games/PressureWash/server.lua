@@ -2841,6 +2841,59 @@ local function buildShopInteriorV9(shop, cx, cz)
 		P(m, Vector3.new(1.5, 0.16, 0.16), CFrame.new(cx + 16.1, 1.05 + i * 1.05, cz + 7.5),
 			C.metal, Enum.Material.Metal, { name = "RackPeg", shape = Enum.PartType.Cylinder, query = false })
 	end
+	-- CrewA detail: hose-reel refill station mirroring the nozzle
+	-- rack footprint (west wall, clear of the entrance lane). Named
+	-- separate parts (ReelDrum/ReelCrank/HoseCoil*) so the crank/drum
+	-- can animate later; decor query=false, base collide like rack.
+	do
+		local rx, rz = cx - 16.5, cz + 7.5
+		box(m, rx, 0.35, rz, 1.6, 0.7, 4.6, C.metal, Enum.Material.Metal, 0,
+			{ name = "ReelBase", collide = true, shadow = true, tex = "metal" })
+		for _, sz in ipairs({ -1.9, 1.9 }) do
+			box(m, rx, 2.6, rz + sz, 0.35, 4.6, 0.35, V9.navy, Enum.Material.Metal, 0,
+				{ name = "ReelFramePost", query = false, tex = "metal" })
+			P(m, Vector3.new(0.3, 3.9, 3.9),
+				CFrame.new(rx, 3.1, rz + sz * 0.82) * CFrame.Angles(math.rad(90), 0, 0),
+				V9.terra, Enum.Material.Metal,
+				{ name = "ReelFlange", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+		end
+		P(m, Vector3.new(0.5, 2.5, 2.5),
+			CFrame.new(rx, 3.1, rz) * CFrame.Angles(math.rad(90), 0, 0),
+			C.metal, Enum.Material.Metal,
+			{ name = "ReelDrum", shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+		for i = 1, 4 do -- coiled hose wraps on the drum
+			P(m, Vector3.new(0.42, 3.15 - i * 0.12, 3.15 - i * 0.12),
+				CFrame.new(rx, 3.1, rz - 1.05 + i * 0.52) * CFrame.Angles(math.rad(90), 0, 0),
+				i % 2 == 0 and Color3.fromRGB(36, 104, 170) or Color3.fromRGB(24, 78, 132),
+				Enum.Material.Rubber,
+				{ name = "HoseCoil" .. i, shape = Enum.PartType.Cylinder, query = false })
+		end
+		P(m, Vector3.new(1.5, 0.22, 0.22),
+			CFrame.new(rx + 0.55, 4.35, rz + 1.95) * CFrame.Angles(0, 0, math.rad(90)),
+			C.black, Enum.Material.Metal,
+			{ name = "ReelCrank", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(0.85, 0.3, 0.3),
+			CFrame.new(rx + 1.15, 4.35, rz + 1.95) * CFrame.Angles(0, 0, math.rad(90)),
+			C.woodDark, Enum.Material.Wood,
+			{ name = "ReelCrankGrip", shape = Enum.PartType.Cylinder, query = false })
+		-- loose hose end dropping to a holstered wand + drip tray
+		P(m, Vector3.new(2.6, 0.3, 0.3),
+			CFrame.new(rx + 0.9, 1.9, rz - 1.4) * CFrame.Angles(0, 0, math.rad(38)),
+			Color3.fromRGB(36, 104, 170), Enum.Material.Rubber,
+			{ name = "HoseTail", shape = Enum.PartType.Cylinder, query = false })
+		box(m, rx + 1.7, 1.15, rz - 1.4, 0.32, 1.9, 0.32, C.black, Enum.Material.Metal, 0,
+			{ name = "HolsterWand", query = false })
+		box(m, rx + 1.7, 2.25, rz - 1.4, 0.55, 0.35, 0.4, C.yellow, Enum.Material.Metal, 0,
+			{ name = "HolsterNozzle", query = false })
+		box(m, rx + 0.7, 0.12, rz, 3.2, 0.24, 4.4, Color3.fromRGB(90, 100, 110),
+			Enum.Material.Metal, 0, { name = "ReelDripTray", query = false, tex = "metal" })
+		P(m, Vector3.new(0.22, 0.95, 0.95),
+			CFrame.new(rx + 0.45, 5.35, rz) * CFrame.Angles(0, 0, math.rad(90)),
+			C.white, Enum.Material.SmoothPlastic,
+			{ name = "ReelGauge", shape = Enum.PartType.Cylinder, query = false })
+		box(m, rx + 0.58, 5.5, rz + 0.12, 0.08, 0.55, 0.1, C.red, Enum.Material.SmoothPlastic, 0,
+			{ name = "ReelGaugeNeedle", query = false })
+	end
 	-- stock corner by the counter: crates + detergent barrels
 	v9Crate(m, cx + 17.5, 1.5, cz - 11.5, 3.4, 8)
 	v9Crate(m, cx + 17.2, 4.3, cz - 11.8, 3.0, -6)

@@ -713,7 +713,31 @@ local function buildPlot(idx)
 	plot.spoon = box(hg,"SpoonHandle",0.45,4.6,0.45,ox-11.2,6.6,-2,PAL.wood,Enum.Material.Wood,{roll=28,action="mix"})
 	ball(hg,"SpoonHead",1.1,ox-12.3,4.9,-2,PAL.wood,Enum.Material.Wood,{action="mix"})
 	for i=1,3 do bottle(hg,ox-15.5+i*1.9,3.7,0.6,({PAL.pink,PAL.mint,PAL.orange})[i],0.95) end
-	ellip(hg,"IngredientSack",3,2.4,2.6,ox-14,1.3,3.5,PAL.cream,Enum.Material.Fabric)
+	-- Crew D model swap: plain sack ellip -> open ingredient sack
+	-- (folded rim, soap flakes, scoop, stitched patch, scent stripes)
+	-- beside the MIX bowl, bench lane clear. Hero clone
+	-- (ServerStorage/MuseModels/IngredientSack) replaces it.
+	if not CONFIG.tryHeroClone("IngredientSack", hg, CFrame.new(ox-14,0,3.5)) then
+		local sg = Instance.new("Model"); sg.Name="CrewDIngredientSack"; sg.Parent=hg
+		local sx2, sz2 = ox-14, 3.5
+		ellip(sg,"SackBody",3.1,2.5,2.7,sx2,1.25,sz2,PAL.cream,Enum.Material.Fabric)
+		ellip(sg,"SackBelly",2.7,1.9,2.35,sx2,0.95,sz2+0.25,C(240,226,196),Enum.Material.Fabric)
+		cyl(sg,"SackRim",1.35,0.55,sx2,2.55,sz2,C(222,200,164),Enum.Material.Fabric,{roll=0})
+		cyl(sg,"SackRimFold",1.45,0.35,sx2,2.32,sz2,C(205,182,142),Enum.Material.Fabric,{roll=0})
+		cyl(sg,"SackFlakes",1.15,0.4,sx2,2.72,sz2,PAL.soapB,Enum.Material.SmoothPlastic,{roll=0})
+		for i=1,7 do ball(sg,"SackFlake",0.42+(i%3)*0.14,sx2+math.sin(i*2.4)*0.8,2.95,sz2+math.cos(i*2.4)*0.8,
+			({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[(i%4)+1],Enum.Material.SmoothPlastic) end
+		beam(sg,"SackScoopHandle",sx2+0.5,2.9,sz2,sx2+1.9,4.1,sz2+0.5,0.34,PAL.wood,Enum.Material.Wood)
+		ellip(sg,"SackScoopCup",1.15,0.55,1.15,sx2+0.45,2.85,sz2,PAL.teal,Enum.Material.Metal)
+		box(sg,"SackPatch",1.25,1.0,0.16,sx2-0.55,1.35,sz2+1.32,PAL.pink,Enum.Material.Fabric,{yaw=-8})
+		for i=1,4 do box(sg,"SackStitch",0.34,0.12,0.1,sx2-1.05+i*0.34,1.82,sz2+1.42,PAL.white,Enum.Material.Fabric) end
+		for i=1,3 do box(sg,"SackScentStripe",2.15,0.3,0.14,sx2+0.35,0.75+i*0.45,sz2+1.36,
+			({PAL.pink,PAL.sunny,PAL.mint})[i],Enum.Material.Fabric) end
+		beam(sg,"SackTieL",sx2-1.25,2.45,sz2+0.7,sx2-2.0,1.7,sz2+1.1,0.2,PAL.coral,Enum.Material.Fabric)
+		beam(sg,"SackTieR",sx2+1.25,2.45,sz2+0.7,sx2+2.0,1.85,sz2+1.0,0.2,PAL.coral,Enum.Material.Fabric)
+		for i=1,5 do ball(sg,"SackSpill",0.36+(i%2)*0.16,sx2-1.6+i*0.8,0.28,sz2+2.05+((i%2)*0.5),
+			({PAL.soapB,PAL.soapD,PAL.white})[(i%3)+1],Enum.Material.SmoothPlastic) end
+	end
 	sign(hg,"1 MIX",6.4,1.9,ox-12.5,9.9,-3.4,PAL.sky,PAL.white)
 	box(hg,"MoldTray",7,0.8,5,ox-4,3.9,-2,PAL.teal,Enum.Material.Metal,{action="pour",collide=true})
 	for i=1,4 do box(hg,"MoldCavity",1.35,0.5,3.6,ox-6.4+i*1.65,4.45,-2,PAL.navy,Enum.Material.SmoothPlastic,{action="pour"}) end
@@ -1156,7 +1180,7 @@ local SESSION = tostring(math.random(100000,999999)).."-"..tostring(os.time())
 local data = {} -- [player] = state
 local function fresh()
 	return { cash=CONFIG.StartCash, bars=0, level=1, xp=0, prestige=0, workers=0,
-		owned={}, pressed=0, sold=0, earned=0, questsDone={}, lastDaily=0, tutorial=1, stage="mix", mix=0 }
+		owned={}, pressed=0, sold=0, earned=0, prestigeBase=0, questsDone={}, lastDaily=0, tutorial=1, stage="mix", mix=0 }
 end
 local function sanitize(s)
 	local f = fresh(); if type(s)~="table" then return f end
@@ -1167,6 +1191,10 @@ local function sanitize(s)
 	f.workers=math.clamp(math.floor(f.workers),0,5); f.prestige=math.max(0,math.floor(f.prestige))
 	if not ({mix=true,pour=true,cut=true,carry=true})[f.stage] then f.stage="mix" end
 	f.mix=math.clamp(math.floor(f.mix),0,4)
+	f.prestigeBase=math.max(0,math.floor(f.prestigeBase or 0))
+	-- Crew D: old saves kept lifetime `earned` across prestige with
+	-- no base, so prestige could re-fire instantly. Anchor them.
+	if f.prestige>0 and f.prestigeBase==0 then f.prestigeBase=f.earned end
 	return f
 end
 local function load(player)
@@ -1271,7 +1299,7 @@ local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: 
 		cash=st.cash, bars=st.bars, cap=storageCap(st), level=st.level, xp=st.xp,
 		xpNext=st.level*100, prestige=st.prestige, workers=st.workers,
 		barValue=barValue(st), auto=autoRate(st), owned=ownedList,
-		pressed=st.pressed, sold=st.sold, earned=st.earned, tutorial=st.tutorial,
+		pressed=st.pressed, sold=st.sold, earned=st.earned, prestigeBase=st.prestigeBase or 0, tutorial=st.tutorial,
 		plotX = plot and plot.ox or 0, stage=st.stage, mix=st.mix, dailyReady = (os.time()-st.lastDaily) > 86400,
 		questsDone=st.questsDone,
 	})
@@ -1430,9 +1458,13 @@ end
 local function doPrestige(player)
 	local st = data[player]; local plot = plotOf(player)
 	if not st or not plot then return end
-	if st.earned < CONFIG.PrestigeCost then
-		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." lifetime earnings (you: $"..st.earned..")") return end
+	-- Crew D prestige honesty: gate on earnings SINCE last prestige
+	-- (earned is kept for quests, so lifetime alone re-fired free).
+	local sincePrestige = st.earned - (st.prestigeBase or 0)
+	if sincePrestige < CONFIG.PrestigeCost then
+		toast(player,"Prestige needs $"..CONFIG.PrestigeCost.." earned since last prestige (you: $"..sincePrestige..")") return end
 	local keep = { prestige=st.prestige+1, pressed=st.pressed, sold=st.sold, earned=st.earned,
+		prestigeBase=st.earned,
 		questsDone=st.questsDone, lastDaily=st.lastDaily, level=st.level }
 	local f = fresh()
 	for k,v in pairs(keep) do f[k]=v end

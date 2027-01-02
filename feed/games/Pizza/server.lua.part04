@@ -1,4 +1,88 @@
-r[2] and z <= r[4] end
+hPlastic, "Ball")
+			end
+		end
+	end
+	-- menu boards flanking the entrance
+	for _, sx in ipairs({ -1, 1 }) do
+		box("MenuBoard", sx * 13.5, 6.4, 35.1, 6.4, 8.6, 0.45,
+			Color3.fromRGB(52, 46, 42), Enum.Material.Slate)
+		box("MenuFrame", sx * 13.5, 10.9, 35.15, 7.2, 0.7, 0.55,
+			Color3.fromRGB(140, 95, 60), Enum.Material.Wood)
+		for i = 0, 4 do
+			box("MenuLine", sx * 13.5, 9.2 - i * 1.45, 35.4, 4.6 - (i % 2) * 1.2, 0.32, 0.2,
+				CREAM, Enum.Material.SmoothPlastic)
+		end
+	end
+	-- ridge crest tiles along the roof peak
+	for i = 0, 20 do
+		part("RidgeCrest", Vector3.new(2.4, 3.4, 2.4),
+			CFrame.new(-70 + i * 7, 23.9, -12) * CFrame.Angles(0, 0, math.pi / 2),
+			i % 2 == 0 and Color3.fromRGB(198, 110, 74) or Color3.fromRGB(176, 92, 62),
+			Enum.Material.Slate, "Cyl")
+	end
+	print(string.format("FACADE pass parts=%d", n))
+end)()
+
+-- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
+-- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
+-- spawn, market stalls + duplicate signs crowding spawn, deco
+-- buildings/billboards/mini-props everywhere. This pass runs once
+-- at boot after every dressing pass: deletes clutter roots, moves
+-- shop/trophy/wash-equivalent buildings in close to spawn (model
+-- parts + NPC/vehicle homes shift together), culls scatter outside
+-- the compact rect, keeps one sign per building/station, clears
+-- the walk corridors, and finishes the edge with ground + hedge +
+-- paths so the smaller hub reads intentional. Gameplay anchors
+-- (shop prompt, buy radius via CONFIG.ShopPos, trophy
+-- plaques/prompts) move with their buildings; job sites untouched.
+-- closure: main chunk is at the 200-local cap in several games;
+-- upvalues (npcs/vehicle registries/refillPoints) still capture.
+;(function()
+	local WS = game:GetService("Workspace")
+	local removed, movedParts = 0, 0
+	local function partsOf(inst)
+		local t = {}
+		if inst:IsA("BasePart") then t[#t + 1] = inst end
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then t[#t + 1] = d end
+		end
+		return t
+	end
+	local function kill(inst)
+		if inst and inst.Parent then
+			removed += #partsOf(inst)
+			inst:Destroy()
+		end
+	end
+	local function findPath(path)
+		local cur = WS
+		for seg in string.gmatch(path, "[^/]+") do
+			cur = cur and cur:FindFirstChild(seg)
+			if not cur then return nil end
+		end
+		return cur
+	end
+	local function killRoot(name) kill(WS:FindFirstChild(name)) end
+	local function killPath(path) kill(findPath(path)) end
+	local function killNamed(root, names)
+		if not root then return end
+		local function walk(inst)
+			for _, c in ipairs(inst:GetChildren()) do
+				if names[c.Name] then kill(c) else walk(c) end
+			end
+		end
+		walk(root)
+	end
+	local function moveInst(inst, dx, dz)
+		if not inst then return end
+		local delta = Vector3.new(dx, 0, dz)
+		for _, p in ipairs(partsOf(inst)) do
+			p.CFrame = p.CFrame + delta
+			movedParts += 1
+		end
+	end
+	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
+	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= r[2] and z <= r[4] end
 	local function moveNamed(root, name, dx, dz)
 		if not root then return end
 		for _, d in ipairs(root:GetDescendants()) do

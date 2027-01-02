@@ -658,6 +658,19 @@ local tankTitle = label(tankPanel, "FUEL TANK", UDim2.fromOffset(110, 24), UDim2
 local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 4), 15, COL.muted, Enum.TextXAlignment.Right)
 local tankBack, tankFill = bar(tankPanel, UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 30), COL.water)
 local tankHint = label(tankPanel, "", UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 52), 13, COL.red, Enum.TextXAlignment.Center)
+-- Crew C UI: five tilted leaf pips riding the fuel bar (own motif,
+-- lit by fuel fraction in refreshHUD; non-interactive).
+SOUND.tankPips = {}
+for i = 1, 5 do
+	local pip = Instance.new("Frame")
+	pip.Name = "CrewCLeafPip" .. i; pip.AnchorPoint = Vector2.new(0.5, 0.5)
+	pip.Position = UDim2.fromOffset(12 + (i - 0.5) * 228 / 5, 40)
+	pip.Size = UDim2.fromOffset(17, 10); pip.Rotation = -28
+	pip.BackgroundColor3 = COL.amber; pip.BorderSizePixel = 0
+	pip.Active = false; pip.Parent = tankPanel
+	local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0.5, 0); pc.Parent = pip
+	SOUND.tankPips[i] = pip
+end
 
 -- Tutorial hint card (above tank) ------------------------------------
 local tutPanel = panelFrame(root, UDim2.fromOffset(308, 108), UDim2.new(0, 14, 1, -206))
@@ -1676,6 +1689,10 @@ function refreshHUD()
 	tankText.Text = fmt(tank) .. " / " .. fmt(tankMax)
 		.. (tankMax > 0 and ("  " .. math.floor(tankFrac * 100 + 0.5) .. "%") or "")
 	setBar(tankFill, tankFrac)
+	for i, pip in ipairs(SOUND.tankPips or {}) do
+		pip.BackgroundColor3 = tankFrac >= i / 5 and COL.amber or COL.panelLight
+		pip.BackgroundTransparency = tankFrac >= i / 5 and 0 or 0.55
+	end
 	if tank <= 0 and tankMax > 0 then
 		tankHint.Text = "OUT OF FUEL -- fuel can / truck!"
 		tankHint.TextColor3 = COL.red

@@ -1,4 +1,25 @@
-tings._maybeRebindRemotes() end)
+r from the current server appearing after a stale one), or
+-- the bound folder was destroyed by the server's dedupe.
+settings._maybeRebindRemotes = function()
+	local best, bestScore = settings._bestRemotes()
+	if not best then return false end
+	local boundGone = settings._boundFolder == nil
+		or settings._boundFolder.Parent == nil
+	if best ~= settings._boundFolder
+		and (boundGone or bestScore > settings._boundScore) then
+		warn("[Muse PW] rebinding Remotes score " .. settings._boundScore
+			.. " -> " .. bestScore)
+		if bindRemotes(best) then
+			settings._lastRequestAt = -10 -- ask the new folder at once
+			settings._requestState()
+			return true
+		end
+	end
+	return false
+end
+connect(ReplicatedStorage, "ChildAdded", function(child)
+	if child.Name == "Remotes" then
+		task.defer(function() settings._maybeRebindRemotes() end)
 	end
 end)
 
@@ -2283,31 +2304,4 @@ settings._nearestWashTarget = function()
 					local step = math.max(1,
 						math.floor(math.sqrt(rec.W * rec.H / 400)))
 					for py = 0, rec.H - 1, step do
-						local dv = (0.5 - (py + 0.5) / rec.H) * rec.def.h
-						for pxx = 0, rec.W - 1, step do
-							samples += 1
-							if buffer.readu8(rec.buf,
-								(py * rec.W + pxx) * 4 + 3) > 26 then
-								dirty += 1
-								sumDu += ((pxx + 0.5) / rec.W - 0.5) * rec.def.w
-								sumDv += dv
-							end
-						end
-					end
-					ratio = (samples > 0 and dirty / samples or 0) / rec._dirtBase
-				elseif rec.discs and #rec.discs > 0 then
-					local alphaSum = 0
-					for _, d in ipairs(rec.discs) do
-						alphaSum += d.alpha
-						if d.alpha > 0.1 then
-							dirty += 1
-							sumDu += d.du
-							sumDv += d.dv
-						end
-					end
-					ratio = (alphaSum / #rec.discs) / rec._dirtBase
-				end
-				if dirty > 0 and ratio > 0.05 then
-					local c = rec.center + rec.right * (sumDu / dirty)
-						+ rec.upv * (sumDv / dirty)
-					table.insert(scan.list, 
+						local dv = (0.5 - (py + 0.5) / rec.H) * 

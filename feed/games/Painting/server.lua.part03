@@ -1,4 +1,60 @@
-w.savedPct = d.savedJob.pct end
+not raw count: 40 quick farms
+	-- (~4h) must not outrank 40 whole houses.
+	local pts = d.rankPoints or d.jobsDone or 0
+	local cur, nxt = RANKS[1], nil
+	for i, r in ipairs(RANKS) do
+		if pts >= r.jobs then cur, nxt = r, RANKS[i + 1] end
+	end
+	return { rank = cur.name, nextRank = nxt and nxt.name or nil, rankPoints = pts,
+		jobsToNext = nxt and (nxt.jobs - pts) or 0,
+		totalEarned = d.totalEarned, bestPct = d.bestPct }
+end
+
+-- Round 5 late-game goals (persisted; small rewards, next goal in HUD).
+-- Rank ladder + Crew Fund already existed; goals name the next target
+-- past Crew Chief so money/progress never dead-ends.
+local GOALS = {
+	{ id = "job1", label = "Finish your first job", stat = "jobsDone", need = 1, reward = 250 },
+	{ id = "job10", label = "Finish 10 jobs", stat = "jobsDone", need = 10, reward = 1200 },
+	{ id = "earn25k", label = "Earn $25,000 total", stat = "totalEarned", need = 25000, reward = 2000 },
+	{ id = "best98", label = "Finish a job at 98%+", stat = "bestPct", need = 98, reward = 2500 },
+	{ id = "rank40", label = "Reach Crew Chief (40 rank pts)", stat = "rankPoints", need = 40, reward = 6000 },
+	{ id = "earn150k", label = "Earn $150,000 total", stat = "totalEarned", need = 150000, reward = 10000 },
+	{ id = "fund10", label = "Crew Fund level 10", stat = "fundLevel", need = 10, reward = 15000 },
+}
+local function nextGoal(d)
+	for _, g in ipairs(GOALS) do
+		if not (d.goalsDone and d.goalsDone[g.id]) then
+			return { id = g.id, label = g.label, reward = g.reward,
+				progress = math.min(math.floor(d[g.stat] or 0), g.need), need = g.need }
+		end
+	end
+	return nil
+end
+local function checkGoals(player)
+	local d = playerData[player]
+	if not d then return end
+	d.goalsDone = d.goalsDone or {}
+	for _, g in ipairs(GOALS) do
+		if not d.goalsDone[g.id] and (d[g.stat] or 0) >= g.need then
+			d.goalsDone[g.id] = true
+			d.coins += g.reward
+			toast(player, string.format("GOAL DONE: %s (+$%d)", g.label, g.reward))
+		end
+	end
+end
+
+local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
+	local d = playerData[player]
+	if not d then return end
+	local jobs = {}
+	for _, j in ipairs(JOB_DEFS) do
+		if JOB_BY_ID[j.id] then
+			local row = { id = j.id, tier = j.tier, name = j.name, pay = j.pay,
+				level = j.level, body = j.body, trim = j.trim, desc = j.desc,
+				estMinutes = j.estMinutes,
+				finishPct = j.finishPct or CONFIG.FinishMinPct }
+			if d.savedJob and d.savedJob.jobId == j.id then row.savedPct = d.savedJob.pct end
 			table.insert(jobs, row)
 		end
 	end
@@ -1982,54 +2038,4 @@ local function buildPaintVan(parent, x, z, yawDeg)
 		lb(sx * 2.45, 2.35, 9.55, 1.35, 0.5, 0.3, Color3.fromRGB(232, 150, 40),
 			Enum.Material.Glass, 0, 0, 0, { query = false })
 		lb(sx * 2.9, 2.2, -8.55, 0.9, 1.3, 0.22, Color3.fromRGB(190, 50, 44),
-			Enum.Material.Glass, 0, 0, 0, { name = "VanTailLamp", query = false })
-	end
-	lb(0, 6.15, 7.95, 5.9, 2.5, 0.25, C.glass, Enum.Material.Glass, -16, 0, 0,
-		{ name = "VanWindshield", transp = 0.15, refl = 0.45, query = false })
-	lb(0, 3.6, 8.9, 6.2, 2.2, 2.0, bodyC, Enum.Material.Metal, -14, 0, 0,
-		{ name = "VanHood", wedge = true, shadow = true })
-	lb(0, 2.7, 9.6, 4.8, 1.2, 0.3, C.black, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanGrille", query = false })
-	lb(0, 1.55, 9.75, 6.7, 1.0, 0.7, C.metal, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanBumper", collide = true })
-	lb(0, 1.55, -8.7, 6.7, 1.0, 0.6, C.metal, Enum.Material.Metal, 0, 0, 0,
-		{ name = "VanRearBumper", collide = true })
-	-- roof ladder rack + ladder + paint-can crate visible at rear step
-	for _, sx in ipairs({ -1.7, 1.7 }) do
-		lb(sx, 8.45, -2.6, 0.28, 0.35, 10.5, C.metal, Enum.Material.Metal,
-			0, 0, 0, { query = false })
-	end
-	for i = 0, 6 do
-		lb(0, 8.45, -7.4 + i * 1.6, 3.7, 0.22, 0.28, C.metal,
-			Enum.Material.Metal, 0, 0, 0, { query = false })
-	end
-	-- wheels, hubcaps, arches, mudflaps
-	for _, wz in ipairs({ 6.9, -5.9 }) do
-		for _, sx in ipairs({ -1, 1 }) do
-			P(m, Vector3.new(1.15, 3.2, 3.2),
-				base * CFrame.new(sx * 3.05, 1.6, wz),
-				C.black, Enum.Material.Rubber,
-				{ name = wz > 0 and "VanWheelF" or "VanWheelR",
-					shape = Enum.PartType.Cylinder, collide = true, shadow = true })
-			P(m, Vector3.new(0.3, 1.55, 1.55),
-				base * CFrame.new(sx * 3.68, 1.6, wz),
-				C.metal, Enum.Material.Metal,
-				{ name = wz > 0 and "VanHubF" or "VanHubR",
-					shape = Enum.PartType.Cylinder, query = false })
-			lb(sx * 3.3, 3.35, wz, 0.25, 0.7, 4.1, C.black, Enum.Material.Rubber,
-				0, 0, 0, { name = "VanArch", query = false })
-			lb(sx * 3.05, 1.1, wz - 2.0, 1.05, 2.0, 0.18, C.black,
-				Enum.Material.Rubber, 0, 0, 0, { query = false })
-		end
-	end
-	-- ROUND 6 interior/livery wave (render critique: cab read empty
-	-- behind glass, white box sides flat): seatbelts + buckles, centre
-	-- console/cupholders/clipboard/swatch fan on dash, door cards,
-	-- rainbow livery stripe segments + rear chevrons, exhaust, plate.
-	for _, sx in ipairs({ -1.6, 1.6 }) do
-		lb(sx + 0.55, 4.15, 3.95, 0.32, 2.7, 0.1, Color3.fromRGB(38, 40, 46),
-			Enum.Material.Fabric, 0, 0, 18, { name = "R6Seatbelt", query = false })
-		lb(sx - 0.75, 3.05, 4.9, 0.4, 0.28, 0.5, C.metal,
-			Enum.Material.Metal, 0, 0, 0, { name = "R6Buckle", query = false })
-		lb(sx * 1.82, 4.35, 5.5, 0.14, 2.1, 3.6, Color3.fromRGB(86, 94, 104),
-	
+			Enum.Mater

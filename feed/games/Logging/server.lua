@@ -3134,7 +3134,8 @@ local function objectiveOf(player, d)
 	-- crewB first-buy: starter coins cover Axe/Capacity before tree 1
 	if d.counters.felled == 0 and d.coins >= 35
 		and d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck == 0 then
-		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", SELL_POS
+		local root = hrpOf(player) -- shop is a panel: no trail to sawmill
+		return "Starter coins! Open SHOP (right) - Axe Power 40 or Log Capacity 35, then chop", root and root.Position or Vector3.new(-118, 3, 24)
 	end
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
@@ -3154,7 +3155,8 @@ local function objectiveOf(player, d)
 	end
 	local upgradeSum = d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck
 	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
-		return "Open SHOP (right) - buy Axe Power or Log Capacity", SELL_POS
+		local root = hrpOf(player)
+		return "Open SHOP (right) - buy Axe Power or Log Capacity", root and root.Position or SELL_POS
 	end
 	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
 		return "Sell a few more logs - first upgrade is 35 coins",
@@ -6151,7 +6153,7 @@ local function onPlayerAdded(player)
 		refreshHelperNpc(player)
 		checkProgress(player)
 		sendState(player)
-		if d.counters.felled == 0 then toast(player, "Welcome! Follow the gold marker to a pine, Left Mouse to swing.")
+		if d.counters.felled == 0 then toast(player, "Welcome! Starter coins in SHOP (right), then follow the gold marker to a pine.")
 		elseif not d.lockBlocked then -- W3 resume clarity
 			toast(player, "Welcome back! Lv" .. d.level .. " - " .. d.coins .. " coins - "
 				.. d.counters.felled .. " trees felled. Gold marker = your next goal.")
@@ -7477,4 +7479,66 @@ end)()
 			232, 204, 158, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder, "rings")
 	end
 
+end)()
+
+----------------------------------------------------------------------
+-- Crew B detail: hydraulic log splitter (east of grading rack, off
+-- spawn->pine lane). Hero hook replaces part-built fallback.
+-- Decorative only: no seat/prompt/collide/query/shadow.
+----------------------------------------------------------------------
+;(function()
+	local ws = game:GetService("Workspace")
+	if CONFIG.tryHeroClone("LogSplitter", ws, CFrame.new(-86, 0, 40)) then return end
+	local m = Instance.new("Model"); m.Name = "CrewBLogSplitter"; m.Parent = ws
+	local function B(name, sx, sy, sz, x, y, z, r, g, b, mat, ry, rz, shape, tex)
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = Vector3.new(sx, sy, sz)
+		p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(ry or 0), math.rad(rz or 0))
+		p.Color = Color3.fromRGB(r, g, b)
+		p.Material = mat or Enum.Material.SmoothPlastic
+		if shape then p.Shape = shape end
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false
+		p.CanTouch = false; p.CastShadow = false
+		p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
+		pcall(function() p:SetAttribute("LodDecor", true) end)
+		pcall(function() p:SetAttribute("DetailDecor", true) end)
+		if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
+		p.Parent = m
+		return p
+	end
+	local cx, cz = -86, 40
+	B("CrewBSplitterBeam", 13, 1.1, 2.2, cx, 3.2, cz, 255, 140, 40, Enum.Material.Metal)
+	B("CrewBSplitterBeamStripe", 13.1, 0.35, 2.3, cx, 2.72, cz, 52, 58, 66, Enum.Material.Metal, 0, 0, nil, "hazard")
+	for _, dx in ipairs({ -5.4, 5.4 }) do
+		B("CrewBSplitterLeg", 0.6, 3.1, 0.6, cx + dx, 1.55, cz - 1.15, 72, 80, 92, Enum.Material.Metal, 0, 12)
+		B("CrewBSplitterLeg", 0.6, 3.1, 0.6, cx + dx, 1.55, cz + 1.15, 72, 80, 92, Enum.Material.Metal, 0, -12)
+	end
+	for _, dz in ipairs({ -1.7, 1.7 }) do
+		B("CrewBSplitterWheel", 0.6, 2.9, 2.9, cx + 3.8, 1.45, cz + dz, 36, 40, 48, Enum.Material.Rubber, 0, 0, Enum.PartType.Cylinder)
+		B("CrewBSplitterHub", 0.75, 1.0, 1.0, cx + 3.8, 1.45, cz + dz, 255, 199, 44, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	end
+	-- wedge + ram plate + cylinder (separate named moving parts)
+	B("CrewBSplitterWedge", 1.7, 3.4, 0.55, cx - 5.6, 5.2, cz, 205, 218, 232, Enum.Material.Metal, 0, 0)
+	B("CrewBSplitterWedgeEdge", 0.5, 3.7, 0.28, cx - 4.65, 5.2, cz, 240, 248, 255, Enum.Material.Metal)
+	B("CrewBSplitterRam", 0.85, 3.1, 2.7, cx + 1.9, 5.05, cz, 214, 48, 72, Enum.Material.Metal)
+	B("CrewBSplitterCylinder", 4.6, 1.7, 1.7, cx + 4.7, 5.05, cz, 64, 150, 220, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	B("CrewBSplitterRod", 2.4, 0.55, 0.55, cx + 3.0, 5.05, cz, 225, 235, 245, Enum.Material.Metal, 0, 0, Enum.PartType.Cylinder)
+	-- log on the beam, split halves + end grain
+	B("CrewBSplitterLog", 5.4, 2.7, 2.7, cx - 1.5, 5.05, cz, 128, 88, 54, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder)
+	B("CrewBSplitterLogEnd", 0.35, 2.55, 2.55, cx - 4.35, 5.05, cz, 232, 204, 158, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder, "rings")
+	B("CrewBSplitterCrack", 4.8, 0.28, 0.4, cx - 1.5, 6.32, cz, 62, 42, 28, Enum.Material.Wood)
+	for _, s in ipairs({ -1, 1 }) do
+		B("CrewBSplitHalf", 4.4, 1.25, 1.7, cx - 3.4, 1.05, cz + s * 3.1, 196, 150, 96, Enum.Material.WoodPlanks, s * 18, 0)
+		B("CrewBSplitHalfEnd", 0.3, 1.5, 1.5, cx - 5.45, 1.05, cz + s * 3.75, 232, 204, 158, Enum.Material.Wood, 0, 0, Enum.PartType.Cylinder, "rings")
+	end
+	-- engine block, tank, lever, hose segments
+	B("CrewBSplitterEngine", 3.2, 2.6, 2.8, cx + 5.2, 2.0, cz - 3.4, 52, 168, 92, Enum.Material.Metal)
+	B("CrewBSplitterTank", 2.2, 1.1, 1.4, cx + 5.2, 3.85, cz - 3.4, 255, 92, 60, Enum.Material.Metal)
+	B("CrewBSplitterExhaust", 0.4, 1.8, 0.4, cx + 6.4, 4.2, cz - 4.3, 90, 98, 110, Enum.Material.Metal, 0, -14)
+	B("CrewBSplitterLever", 0.3, 2.6, 0.3, cx + 3.4, 5.4, cz + 2.0, 52, 58, 66, Enum.Material.Metal, 0, -24)
+	B("CrewBSplitterLeverKnob", 0.75, 0.75, 0.75, cx + 2.85, 6.6, cz + 2.0, 214, 48, 72, Enum.Material.Rubber, 0, 0, Enum.PartType.Ball)
+	for i = 0, 4 do
+		B("CrewBSplitterHose", 1.15, 0.42, 0.42, cx + 4.9 - i * 0.55, 3.5 + math.sin(i / 4 * math.pi) * 0.75, cz - 2.1 + i * 0.35,
+			34, 38, 46, Enum.Material.Rubber, -32, 0)
+	end
 end)()

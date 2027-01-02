@@ -1,4 +1,27 @@
-),
+omOffset(496, 26),
+				UDim2.fromOffset(14, 4), 16,
+				a.earned and COL.green or COL.muted)
+			l.ZIndex = 12
+			local l2 = label(card, string.format("Progress %d / %d",
+				a.cur or 0, a.goal or 0), UDim2.fromOffset(496, 22),
+				UDim2.fromOffset(14, 30), 14, COL.muted)
+			l2.ZIndex = 12
+		end
+	end
+	function SOUND.rebuildTrophies()
+		if trophiesPanel.Visible then rebuildTrophies() end
+	end
+	local function rebuildAccess()
+		clearList(accessList)
+		local order = 0
+		local function row(title, value, onClick)
+			order += 1
+			local card = panelFrame(accessList, UDim2.fromOffset(484, 64), nil)
+			card.LayoutOrder = order
+			local l = label(card, title, UDim2.fromOffset(300, 64),
+				UDim2.fromOffset(14, 0), 16, COL.text)
+			l.ZIndex = 12
+			local b = button(card, value, UDim2.fromOffset(140, 44),
 				UDim2.fromOffset(330, 10), COL.panel, 16)
 			b.ZIndex = 12
 			connect(b, "MouseButton1Click", function()

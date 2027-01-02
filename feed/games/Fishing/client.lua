@@ -445,7 +445,7 @@ local questProg = makeLabel(questPanel, "QuestProg", UDim2.new(0, 90, 0, 18), UD
 -- with the coins panel and side buttons at phone width)
 local objectivePanel = panel(gui, "ObjectivePanel", UDim2.new(0, 238, 0, 76), UDim2.new(0, 12, 0, 142), Color3.fromRGB(36, 104, 216), 0.05) -- chunky tutorial card
 stroke(objectivePanel, Color3.fromRGB(120, 200, 240))
-settings._stepChip = panel(objectivePanel, "StepChip", UDim2.new(0, 58, 0, 18), UDim2.new(0, 8, 0, 4), Color3.fromRGB(255, 170, 40), 0)
+settings._stepChip = panel(objectivePanel, "StepChip", UDim2.new(0, 124, 0, 18), UDim2.new(0, 8, 0, 4), Color3.fromRGB(255, 170, 40), 0) -- Crew D: verb chip, widened
 settings._stepLabel = makeLabel(settings._stepChip, "Step", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"STEP 1", 12, Color3.fromRGB(70, 40, 6), Enum.TextXAlignment.Center)
 local objectiveLabel = makeLabel(objectivePanel, "Objective", UDim2.new(1, -16, 0, 46), UDim2.new(0, 8, 0, 24),
@@ -2236,8 +2236,16 @@ refresh = function(data)
 	bonusLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	bonusLabel.Visible = bonusLabel.Text ~= ""
 	objectivePanel.Size = UDim2.new(0, 238, 0, bonusLabel.Visible and 96 or 76)
-	settings._stepLabel.Text = (carry >= capacity and "STEP 4")
-		or (carry > 0 and "STEP 3") or "STEP 1"
+	-- Crew D: chip was STEP 1 -> 3 -> 4 (never 2, no verb). Now it
+	-- names the first-5-minutes loop: CAST -> SELL -> BUY ROD.
+	local upg = data.upgrades or {}
+	local upgSum = (upg.rod or 0) + (upg.basket or 0) + (upg.luck or 0)
+		+ (upg.speed or 0) + (upg.value or 0)
+	settings._stepLabel.Text = (carry >= capacity and "BASKET FULL · SELL!")
+		or ((data.total or 0) == 0 and "STEP 1 · CAST")
+		or (carry > 0 and "STEP 2 · SELL")
+		or (upgSum == 0 and (data.coins or 0) >= 35 and "STEP 3 · BUY ROD 35c")
+		or "CAST · SELL · UPGRADE"
 
 	-- shop cards
 	for _, def in ipairs(UPGRADES) do
@@ -2305,7 +2313,12 @@ refresh = function(data)
 		"prestige_1", "lifetime_50k", "perfect_25", "species_21", "mythic_1" }
 	for i, name in ipairs(ACHIEVEMENT_NAMES) do
 		local got = earned[achIds[i]] == true
-		achievementLabels[i].Text = (got and "★ DONE  " or "○ LOCKED  ") .. name
+		-- Crew D: show x/goal progress, not just LOCKED (server
+		-- achievementProgress, same order; absent on minimal state).
+		local ap = type(data.achievementProgress) == "table" and data.achievementProgress[i]
+		local prog = (type(ap) == "table" and ap[1] and ap[2])
+			and ("  " .. ap[1] .. "/" .. ap[2]) or ""
+		achievementLabels[i].Text = (got and "★ DONE  " or "○ LOCKED  ") .. name .. prog
 		achievementLabels[i].TextColor3 = got and GOLD or Color3.fromRGB(160, 175, 190)
 	end
 	if settings._achHead then

@@ -1,4 +1,45 @@
-l = 7, pay = 6000, gearFactor = 1.44,
+, 3.34, pb - 7.6), 2.2, 5.4, "up", W.patio, 1.4))
+	elseif spec.kind == "greenhouse" then
+		local ga = -gs * 15
+		table.insert(surfs, S("Backyard", C(ga, 4.4, -22.8), 13.6, 7.6, frontFace, W.backWall))
+		table.insert(surfs, S("Backyard", C(ga, 4.4, -33.2), 13.6, 7.6, backFace, W.backWall))
+		table.insert(surfs, S("Backyard", C(ga - 7.3, 4.4, -28), 9.6, 7.6, "west", W.backWall))
+		table.insert(surfs, S("Backyard", C(ga + 7.3, 4.4, -28), 9.6, 7.6, "east", W.backWall))
+		table.insert(surfs, S("Backyard", C(ga, 10.7, -25.3), 13.6, 4.8, "up", W.roof, nil,
+			{ deg = fz * 32, upZ = -fz }))
+		table.insert(surfs, S("Backyard", C(ga, 10.7, -30.7), 13.6, 4.8, "up", W.roof, nil,
+			{ deg = -fz * 32, upZ = fz }))
+		table.insert(surfs, S("Backyard", C(gs * 12, 0.4, -28), 16, 3, "up", W.walk))
+		table.insert(surfs, S("Extras", C(-gs * 14, 3.85, 26), 3.6, 3.6, "up", W.backWall, 1.2))
+		-- the two cars on the driveway (template-local coords)
+		table.insert(surfs, S("Extras", { -4.5, 5.46, -33.6 }, 5, 6, "up", W.shed, 1.55))
+		table.insert(surfs, S("Extras", { -4.5, 5.46, -20.1 }, 5, 6, "up", W.drive, 1.55))
+		table.insert(surfs, S("Extras", { -7.68, 2.2, -33 }, 11, 2.2, "west", W.drive, 1.55))
+		table.insert(surfs, S("Extras", { -1.32, 2.2, -33 }, 11, 2.2, "east", W.garageDoor, 1.55))
+		table.insert(surfs, S("Extras", { -7.68, 2.2, -19.5 }, 11, 2.2, "west", W.drive, 1.55))
+		table.insert(surfs, S("Extras", { -1.32, 2.2, -19.5 }, 11, 2.2, "east", W.garageDoor, 1.55))
+	end
+	return surfs
+end
+
+local JOB_DEFS = {
+	{ id = "maple_house", tier = "big", name = "Maple House - Whole Property", level = 1, pay = 1400, gearFactor = 1.0,
+		sizeLabel = "Full house", signPos = { -104, 20 }, signYaw = 0,
+		bonusText = "Homeowner bonus: get the Extras (dog house, garden beds, bird bath, shed, mailbox, garage bay + patio deck) 80% clean for +15% pay!",
+		surfaces = houseSurfaces(LOT_SPECS.maple) },
+	{ id = "blue_house", tier = "big", name = "Blue House - Whole Property", level = 2, pay = 1700, gearFactor = 1.0,
+		sizeLabel = "Full house", signPos = { -72, -20 }, signYaw = 180,
+		bonusText = "Homeowner bonus: get the Extras (trampoline, backboard, shed + shed roof, mailbox) 80% clean for +15% pay!",
+		surfaces = houseSurfaces(LOT_SPECS.blue) },
+	{ id = "brick_pool", tier = "big", name = "Brick House & Pool", level = 4, pay = 2100, gearFactor = 1.0,
+		sizeLabel = "Full house + pool", signPos = { -44, 20 }, signYaw = 0,
+		bonusText = "Homeowner bonus: get the Extras (pool coping, diving board, shed + shed roof, mailbox) 80% clean for +15% pay!",
+		surfaces = houseSurfaces(LOT_SPECS.brick) },
+	{ id = "green_cars", tier = "big", name = "Green House & Two Cars", level = 5, pay = 2400, gearFactor = 1.0,
+		sizeLabel = "Full house + cars", signPos = { 5, -20 }, signYaw = 180,
+		bonusText = "Homeowner bonus: get the Extras (both cars, bird bath, shed + shed roof, mailbox) 80% clean for +15% pay!",
+		surfaces = houseSurfaces(LOT_SPECS.green) },
+	{ id = "mansion_estate", tier = "big", name = "Mansion Estate", level = 7, pay = 6000, gearFactor = 1.44,
 		sizeLabel = "Estate", signPos = { 128, 20 }, signYaw = 0,
 		bonusText = "Estate bonus: get the Extras (fountain, gazebo, coping, mailbox, conservatory + carriage bay) 80% clean for +15% pay!",
 		surfaces = {
@@ -1770,53 +1811,4 @@ local function giveTool(player)
 			CFrame.new(0, -0.45 + i * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
 			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "GripRib")
 	end
-	toolPart(tool, handle, Vector3.new(0.62, 0.3, 0.62), CFrame.new(0, -0.95, 0.08),
-		Color3.fromRGB(255, 122, 26), Enum.Material.Metal, Enum.PartType.Cylinder, nil, "Pommel")
-	toolPart(tool, handle, Vector3.new(0.58, 0.22, 0.58), CFrame.new(0, 0.62, 0)
-		* CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(255, 122, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "GripBand")
-	toolPart(tool, handle, Vector3.new(0.34, 0.7, 0.34),
-		CFrame.new(0, -1.25, 0.28) * CFrame.Angles(math.rad(38), 0, 0),
-		C.metal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "HoseInlet")
-	-- pump body + top rail + side panels/vents
-	toolPart(tool, handle, Vector3.new(0.85 + tier * 0.12, 1.1, 2.1), CFrame.new(0, 1.05, -0.55),
-		color, Enum.Material.Metal, nil, nil, "GunBody")
-	toolPart(tool, handle, Vector3.new(0.4, 0.22, 1.9), CFrame.new(0, 1.7, -0.55),
-		darkMetal, Enum.Material.Metal, nil, nil, "TopRail")
-	for _, sx in ipairs({ -1, 1 }) do
-		toolPart(tool, handle, Vector3.new(0.1, 0.7, 1.5),
-			CFrame.new(sx * (0.46 + tier * 0.06), 1.0, -0.5),
-			Color3.fromRGB(255, 122, 26), Enum.Material.Metal, nil, nil, "SidePanel")
-		for v = 0, 2 do
-			toolPart(tool, handle, Vector3.new(0.08, 0.12, 0.7),
-				CFrame.new(sx * (0.52 + tier * 0.06), 1.28 - v * 0.26, -0.15),
-				C.black, Enum.Material.SmoothPlastic, nil, nil, "Vent")
-		end
-	end
-	-- trigger + guard (in front of the grip, under the body)
-	toolPart(tool, handle, Vector3.new(0.16, 0.85, 0.3),
-		CFrame.new(0, 0.42, -0.52) * CFrame.Angles(math.rad(-18), 0, 0),
-		C.red, Enum.Material.SmoothPlastic, nil, nil, "Trigger")
-	toolPart(tool, handle, Vector3.new(0.14, 0.14, 1.05), CFrame.new(0, 0.02, -0.55),
-		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuard")
-	toolPart(tool, handle, Vector3.new(0.14, 0.62, 0.14),
-		CFrame.new(0, 0.28, -1.02) * CFrame.Angles(math.rad(16), 0, 0),
-		darkMetal, Enum.Material.Metal, nil, nil, "TriggerGuardFront")
-	-- detergent/foam canister under the body (foam = bigger, white)
-	toolPart(tool, handle, Vector3.new(0.8, 1.3, 0.8),
-		CFrame.new(0, 0.18, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
-		d.owned.foam and Color3.fromRGB(120, 220, 240) or Color3.fromRGB(90, 170, 230),
-		Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "FoamBottle")
-	toolPart(tool, handle, Vector3.new(0.34, 0.3, 0.34),
-		CFrame.new(0, 0.78, -1.25) * CFrame.Angles(0, 0, math.rad(90)),
-		darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "BottleCap")
-	-- fore-grip under the lance root
-	toolPart(tool, handle, Vector3.new(0.42, 1.15, 0.42),
-		CFrame.new(0, 0.62, -1.95) * CFrame.Angles(math.rad(14), 0, 0),
-		C.black, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "ForeGrip")
-	toolPart(tool, handle, Vector3.new(0.5, 0.35, 0.7), CFrame.new(0, 1.18, -1.9),
-		darkMetal, Enum.Material.Metal, nil, nil, "ForeGripMount")
-	-- shrouded lance: fat shroud at root, slim lance to the nozzle
-	toolPart(tool, handle, Vector3.new(0.52, 1.7, 0.52),
-		CFrame.new(0, 1.25, -2.15) * CFrame.Angles(math.rad(90), 0, 0),
-		color, Enum.Material.Metal, 
+	toolPart(too

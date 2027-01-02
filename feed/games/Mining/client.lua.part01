@@ -1,4 +1,20 @@
-REF.dialogue.lines then closeDialogue()
+1
+	end
+	REF.dlg = dlg; REF.closeDialogue = closeDialogue
+	local function showDialogue(npc)
+		REF.dialogue = npc; REF.lineIdx = 1
+		REF.dlgName.Text = npc.name .. "  -  " .. npc.role
+		dlg.Visible = true
+		typeLine(npc.lines[1])
+	end
+	nextBtn.MouseButton1Click:Connect(function()
+		if not REF.dialogue then return end
+		local full = REF.dialogue.lines[REF.lineIdx]
+		if (REF.dlgText.MaxVisibleGraphemes or 0) < (utf8.len(full) or #full) then
+			REF.typeToken += 1; REF.dlgText.MaxVisibleGraphemes = utf8.len(full) or #full; return
+		end
+		REF.lineIdx += 1
+		if REF.lineIdx > #REF.dialogue.lines then closeDialogue()
 		else typeLine(REF.dialogue.lines[REF.lineIdx]) end
 	end)
 	skipBtn.MouseButton1Click:Connect(closeDialogue)

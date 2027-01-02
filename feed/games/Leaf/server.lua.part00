@@ -26,7 +26,7 @@ local CONFIG = {
 	BlowMinInterval = 0.07,                  -- rate limit (client sends ~10/sec)
 	BlowTickDamage = 7.5,                      -- base HP per accepted tick, fan, pressure 0
 	RakeDuration = 20, RakeDamageMult = 2,
-	ShopPos = Vector3.new(0, 4, -6), ShopBuyRadius = 32, -- hub compact: shop moved in close
+	ShopPos = Vector3.new(0, 4, -6), ShopBuyRadius = 70, -- Crew C: spawn (0,58) is 64 studs out; 32 made the starter-grant SHOP buy fail at spawn despite READY/next-buy HUD (sites are thousands of studs away, so hub-only still holds)
 	JobResetCooldown = 45,                    -- legacy field; private sites re-leafy by rebuilding fresh
 	-- TIER REMOVAL (v4.1): flip a flag to false and that whole tier is
 	-- gone -- its jobs are never built from JOB_DEFS (no leaf, no signs,
@@ -1801,10 +1801,4 @@ do
 		if #out == 0 and job and job.owner then out = { job.owner } end
 		-- owner first, then name: deterministic pay remainder + lists
 		table.sort(out, function(a, b)
-			if job and a == job.owner then return true end
-			if job and b == job.owner then return false end
-			return a.Name < b.Name
-		end)
-		return out
-	end
-	fu
+			if job and

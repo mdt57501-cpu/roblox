@@ -1,4 +1,7 @@
-kPos.Z } or nil,
+ed = unlockedList,
+		total = d.total, axe = axeOf(d),
+		working = os.clock() < d.workingUntil,
+		workPos = d.workPos and { x = d.workPos.X, y = d.workPos.Y, z = d.workPos.Z } or nil,
 		combo = d.combo, comboMult = comboMultOf(d), comboFrac = comboFrac,
 		toolTier = axeTierOf(d), toolName = AXE_TIERS[axeTierOf(d)].name,
 		quest = quest and { text = quest.text, prog = math.min(counterOf(d, quest.kind), quest.goal),
@@ -2218,9 +2221,4 @@ Action.OnServerEvent:Connect(function(player, action, arg)
 		local mult, label = 1, nil
 		-- W2 swing-zone escalation: clean/crit streaks speed the client
 		-- needle (state.swingStreak); a plain swing resets the streak.
-		if distC <= 0.17 then
-			d.swingStreak = (d.swingStreak or 0) + 1
-		else
-			if (d.swingStreak or 0) >= 4 then
-				toast(player, "Swing streak ended at " .. d.swingStreak)
-	
+		if dis
