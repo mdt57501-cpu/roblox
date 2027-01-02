@@ -1,4 +1,50 @@
-r, plot.smallSellPos, 20) then toast(player,"Carry your soap to the SELL SOAP table!") return end
+.Transparency=0 end
+		plot.moldFill.Size = Vector3.new(6.2,0.9,4.2) -- poured high, settles
+		task.delay(0.35,function() plot.moldFill.Size = Vector3.new(6.2,0.45,4.2) end)
+		toast(player,"Poured! Click the CUTTING BOARD to cut bars.")
+	elseif action=="cut" then
+		if st.stage~="cut" then toast(player,"Pour the mold first!") return end
+		if st.bars >= storageCap(st) then toast(player,"Storage full! SELL first, then cut.") return end
+		st.mix = st.mix + 1
+		if plot.knife then -- knife chops down and back up
+			plot.knife.Position = Vector3.new(plot.ox+8.6,3.9,-2)
+			task.delay(0.16,function() plot.knife.Position = Vector3.new(plot.ox+8.6,4.6,-2) end)
+		end
+		if st.mix >= needMix + 3 then
+			local gained = st.owned.table and 6 or 4
+			st.bars = math.min(storageCap(st), st.bars+gained); st.pressed = st.pressed+gained
+			st.stage="carry"; st.mix=0; plot.moldFill.Transparency=1; plot.cutLoaf.Transparency=1; plot.mixSoap.Transparency=0.55; for _,sw in ipairs(plot.moldSwirls or {}) do sw.Transparency=1 end; if plot.loafStamp then plot.loafStamp.Transparency=1 end
+			st.tutorial=math.max(st.tutorial,3)
+			toast(player,"Cut "..gained.." bars! Carry the crate to SELL SOAP.")
+			gainXP(player,st,4)
+		end
+	end
+	sendState(player)
+end
+local function doPress(player)
+	local st = data[player]; local plot = plotOf(player)
+	if not st or not plot then return end
+	if not st.owned.press then toast(player,"Hand-make soap first: MIX -> POUR -> CUT, then buy the Soap Press ($250).") return end
+	local now = os.clock()
+	if pressAnim[player] and now - pressAnim[player] < CONFIG.PressCooldown then return end
+	local char = player.Character; local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp and (hrp.Position - plot.pressPos).Magnitude > 24 then toast(player,"Walk to your SOAP PRESS to press bars!") return end
+	if st.bars >= storageCap(st) then toast(player,"Storage full! SELL your soap at the counter.") return end
+	pressAnim[player] = now
+	local gained = 2 + (st.owned.mold and 1 or 0) + (st.owned.pack and 1 or 0)
+	st.bars = math.min(storageCap(st), st.bars + gained)
+	st.pressed = st.pressed + gained
+	
+	gainXP(player, st, 2)
+	-- ram animation + bar color cycle
+	plot.pressRam.Position = Vector3.new(plot.ox, 6.2, -8)
+	plot.pressBar.Color = ({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[(st.pressed%4)+1]
+	task.delay(0.14, function() plot.pressRam.Position = Vector3.new(plot.ox, 9.5, -8) end)
+	sendState(player)
+end
+local function doSell(player)
+	local st = data[player]; local plot = plotOf(player); if not st or not plot then return end
+	if not nearPos(player, plot.smallSellPos, 20) then toast(player,"Carry your soap to the SELL SOAP table!") return end
 	if st.bars <= 0 then toast(player,"No soap to sell yet -- MIX, POUR, CUT by hand!") return end
 	local pay = st.bars * barValue(st)
 	st.cash = st.cash + pay; st.earned = st.earned + pay; st.sold = st.sold + st.bars

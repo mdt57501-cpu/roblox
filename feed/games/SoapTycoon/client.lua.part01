@@ -1,4 +1,25 @@
-k.wait(0.4); scan()
+on scan()
+		for _, d in ipairs(guiParent:GetDescendants()) do
+			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
+				and (d.BackgroundTransparency or 0) <= 0.6 then
+				local text = string.upper(d.Text or "")
+				for _, ch in ipairs(d:GetChildren()) do -- label/glyph children
+					if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
+						text = text .. " " .. string.upper(ch.Text)
+					end
+				end
+				for _, entry in ipairs(DESIGNS) do
+					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
+						d:SetAttribute("BespokeDesign", true)
+						pcall(entry[2], d)
+						break
+					end
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		task.wait(0.4); scan()
 		for _ = 1, 24 do task.wait(1.5); scan() end -- dynamic rows
 	end)
 end)()

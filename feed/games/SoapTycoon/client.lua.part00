@@ -323,12 +323,24 @@ local tutL=label(tut,"STEP 1: MIX the bowl!",0.15,0.08,0.82,0.84,20,WHITE,Enum.T
 tut.Visible=false -- DEEP ROUND: one objective only (top-right card)
 -- toast
 local toastF=frame(gui,0.30,0.80,0.40,0.065,C(255,201,40),18,C(255,235,150)); toastF.Visible=false
-local toastL=label(toastF,"",0.03,0.05,0.94,0.9,17,C(90,50,10))
+icon(toastF,"soap",0.02,0.14,0.09,C(255,110,199))
+local toastL=label(toastF,"",0.13,0.05,0.84,0.9,17,C(90,50,10))
 local toastUntil=0
 ToastR.OnClientEvent:Connect(function(msg) toastL.Text=msg; toastF.Visible=true; toastUntil=os.clock()+3.4 end)
 
 -- contextual big action button (verb evolves hand -> press)
 local actionBtn,actionLbl = button(gui,"MIX!","soap",0.795,0.68,0.19,0.115,C(255,92,92),C(255,160,120),function() end)
+-- verb colour language (unique to Soap): MIX sky / POUR teal /
+-- CUT coral / SELL mint / PRESS purple, matching bench signs.
+local VERB_COL = { ["MIX!"]={C(64,196,255),C(150,230,255)}, ["POUR!"]={C(0,191,178),C(90,240,220)},
+	["CUT!"]={C(255,92,92),C(255,160,120)}, ["SELL!"]={C(46,205,110),C(140,255,180)},
+	["PRESS!"]={C(139,92,246),C(190,140,255)} }
+local function paintVerb()
+	local pair = VERB_COL[actionLbl.Text]; if not pair then return end
+	actionBtn.BackgroundColor3 = pair[1]
+	local grad = actionBtn:FindFirstChildOfClass("UIGradient")
+	if grad then grad.Color = ColorSequence.new(pair[2], pair[1]) end
+end
 local sellBtn = button(gui,"SELL ALL","money",0.795,0.81,0.19,0.09,C(0,191,178),C(90,240,220),function() ActionR:FireServer("sell") end)
 local state=nil
 local function verbFeel(btn,word)
@@ -493,6 +505,7 @@ StateR.OnClientEvent:Connect(function(s)
 		else tutL.Text="STEP 4: Carry crate to SELL SOAP!"; actionLbl.Text="SELL!" end
 	else tutL.Text="Grow! Next: "..nextName; actionLbl.Text=s.owned.press and "PRESS!" or "MIX!" end
 	if s.tutorial>=5 and s.stage=="mix" and s.owned.press then tutL.Text="Grow! Next: "..nextName end
+	paintVerb()
 	-- Crew-C next-3 shop: owned + next 3 builds (mirrors physical
 	-- pads); later stations hidden, cards reflow. No 11-card wall.
 	local prevOwned=true; local ahead=0; local slot=0
@@ -1751,25 +1764,4 @@ end)()
 		end },
 
 	}
-	local function scan()
-		for _, d in ipairs(guiParent:GetDescendants()) do
-			if d:IsA("TextButton") and not d:GetAttribute("BespokeDesign")
-				and (d.BackgroundTransparency or 0) <= 0.6 then
-				local text = string.upper(d.Text or "")
-				for _, ch in ipairs(d:GetChildren()) do -- label/glyph children
-					if ch:IsA("TextLabel") and (ch.Text or "") ~= "" then
-						text = text .. " " .. string.upper(ch.Text)
-					end
-				end
-				for _, entry in ipairs(DESIGNS) do
-					if d.Name == entry[1] or (text ~= "" and text:find(entry[1], 1, true)) then
-						d:SetAttribute("BespokeDesign", true)
-						pcall(entry[2], d)
-						break
-					end
-				end
-			end
-		end
-	end
-	task.spawn(function()
-		tas
+	local functi

@@ -578,7 +578,20 @@ local function stationVisual(plot, st, ox)
 		for i=1,5 do box(g,"LadderRung",2,0.3,0.3,ox-28.6,1.6+i*1.7,-14.2,PAL.metal,Enum.Material.Metal) end
 		for _,dx in ipairs({-1.1,1.1}) do box(g,"LadderRail",0.32,9.4,0.32,ox-28.6+dx,5.4,-14.2,PAL.metal,Enum.Material.Metal) end
 	elseif st.id=="mold" then
+		-- de-blocked: framed cabinet (posts/header/seams), not a slab
 		box(g,"MoldFrame",13,7,7,ox+24,3.5,-18,PAL.teal,Enum.Material.Metal,{collide=true})
+		for _,dx in ipairs({-6.2,6.2}) do box(g,"MoldPost",1.1,8.6,1.1,ox+24+dx,4.3,-21.6,PAL.navy,Enum.Material.Metal) end
+		box(g,"MoldHeader",14.2,1.3,1.2,ox+24,8.3,-21.6,PAL.navy,Enum.Material.Metal)
+		box(g,"MoldHeaderStripe",14.2,0.45,1.3,ox+24,7.55,-21.6,PAL.sunny,Enum.Material.Neon)
+		for i=1,3 do box(g,"MoldSeam",0.28,6.4,0.22,ox+24-4.3+i*4.3,3.6,-21.62,PAL.navy,Enum.Material.Metal) end
+		box(g,"MoldKickPlate",13.2,1.1,0.3,ox+24,0.55,-21.62,PAL.dark,Enum.Material.DiamondPlate)
+		for i=1,4 do -- loaf cavities with stamped bars, front face
+			box(g,"MoldCavityFrame",2.5,1.9,0.3,ox+19.6+i*2.9,5.9,-21.66,PAL.white,Enum.Material.Metal)
+			box(g,"MoldCavityBar",2.1,1.5,0.36,ox+19.6+i*2.9,5.9,-21.7,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[i],Enum.Material.SmoothPlastic)
+			box(g,"MoldCavityStamp",1.2,0.5,0.4,ox+19.6+i*2.9,5.9,-21.72,PAL.white,Enum.Material.SmoothPlastic)
+		end
+		beam(g,"MoldFeedPipe",ox+18.5,7.6,-18,ox+18.5,3.2,-18,0.85,PAL.coral,Enum.Material.Metal)
+		cyl(g,"MoldFeedValve",1.0,0.4,ox+18.5,5.4,-16.9,PAL.sunny,Enum.Material.Metal,{pitch=90,roll=0})
 		box(g,"MoldWindow",10,4,0.5,ox+24,4.2,-21.7,PAL.sky,Enum.Material.Glass)
 		for i=1,4 do box(g,"MoldBar",2,1,1.3,ox+20+i*2.6,2,-21.9,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD})[i],Enum.Material.SmoothPlastic) end
 		cyl(g,"MoldChimney",1,6,ox+28,10,-16,PAL.coral,Enum.Material.Metal,{roll=0})
@@ -617,7 +630,22 @@ local function stationVisual(plot, st, ox)
 		box(g,"GardenArch",16,1,1,ox+22,9,5,PAL.wood,Enum.Material.Wood)
 		for _,dx in ipairs({-7.5,7.5}) do box(g,"GardenPost",1,9,1,ox+22+dx,4.5,5,PAL.wood,Enum.Material.Wood,{collide=true}) end
 	elseif st.id=="pack" then
+		-- de-blocked: hopper + tape arch + seams + control tower
 		box(g,"PackMachine",14,8,8,ox-24,4,-34,PAL.orange,Enum.Material.Metal,{collide=true})
+		for _,dx in ipairs({-6.7,6.7}) do box(g,"PackPost",1.1,9.4,1.1,ox-24+dx,4.7,-38.2,PAL.navy,Enum.Material.Metal) end
+		box(g,"PackHeader",14.6,1.4,1.2,ox-24,9.2,-38.2,PAL.navy,Enum.Material.Metal)
+		box(g,"PackHeaderStripe",14.6,0.45,1.3,ox-24,8.4,-38.2,PAL.mint,Enum.Material.Neon)
+		for i=1,3 do box(g,"PackSeam",0.28,7.2,0.22,ox-24-4.6+i*4.6,4,-38.14,PAL.navy,Enum.Material.Metal) end
+		box(g,"PackKickPlate",14.2,1.2,0.3,ox-24,0.6,-38.14,PAL.dark,Enum.Material.DiamondPlate)
+		wedge(g,"PackHopperL",5.5,3.2,6,ox-27.2,9.6,-34,PAL.teal,Enum.Material.Metal,{yaw=90})
+		wedge(g,"PackHopperR",5.5,3.2,6,ox-20.8,9.6,-34,PAL.teal,Enum.Material.Metal,{yaw=-90})
+		box(g,"PackHopperMouth",6.4,0.7,6.4,ox-24,11.3,-34,PAL.navy,Enum.Material.Metal)
+		for i=1,3 do box(g,"PackHopperBar",2.1,0.8,1.4,ox-26+i*2,11.9,-34,({PAL.soapA,PAL.soapC,PAL.soapD})[i],Enum.Material.SmoothPlastic,{yaw=i*14-20}) end
+		box(g,"PackControlTower",2.6,5.6,1.2,ox-16.2,5.4,-37.6,PAL.navy,Enum.Material.Metal)
+		box(g,"PackControlScreen",2.0,1.7,0.3,ox-16.2,7.2,-38.3,PAL.mint,Enum.Material.Neon)
+		for i=1,3 do ball(g,"PackControlLight",0.55,ox-16.9+i*0.75,5.9,-38.3,({PAL.mint,PAL.sunny,PAL.coral})[i],Enum.Material.Neon) end
+		beam(g,"PackTapeArchL",ox-29,8,-38.2,ox-24,11,-38.2,0.55,PAL.dark,Enum.Material.Metal)
+		beam(g,"PackTapeArchR",ox-19,8,-38.2,ox-24,11,-38.2,0.55,PAL.dark,Enum.Material.Metal)
 		box(g,"PackSlot",8,3,0.5,ox-24,3,-38.2,PAL.dark,Enum.Material.SmoothPlastic)
 		for i=1,4 do crate(g,ox-33+i*4.6,1.6,-27,3.2,({PAL.coral,PAL.teal,PAL.sunny,PAL.pink})[i]) end
 		soapStack(g,ox-24,8.1,-34,3)
