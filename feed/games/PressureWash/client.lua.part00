@@ -1172,14 +1172,26 @@ local objective = label(panelFrame(root, UDim2.fromOffset(420, 96), UDim2.new(0.
 	UDim2.fromOffset(344, 60), UDim2.fromOffset(64, 2), 17, COL.text, Enum.TextXAlignment.Center)
 objective.Parent.Name = "ObjectivePill"
 objective.Parent.ZIndex = 6
-objective.Parent.BackgroundColor3 = Color3.fromRGB(14, 74, 110)
-objective.Font = Enum.Font.GothamBlack
+-- UI specialist vs reference art: cream card + teal rim + ink
+-- text (was dark navy slab); strip panelFrame gradient/plate so
+-- the cream reads clean, keep chunky corner
+objective.Parent.BackgroundColor3 = Color3.fromRGB(255, 250, 238)
+for _, c in ipairs(objective.Parent:GetChildren()) do
+	if c:IsA("UIGradient") or c.Name == "PanelPlate"
+		or c.Name == "PanelShade" or string.sub(c.Name, 1, 9) == "PanelBolt" then
+		c:Destroy()
+	elseif c:IsA("UIStroke") then
+		c.Color = Color3.fromRGB(0, 150, 160); c.Thickness = 4
+	end
+end
+objective.TextColor3 = Color3.fromRGB(16, 52, 74)
+objective.Font = Enum.Font.FredokaOne
 objective.Name = "Objective"
 objective.ZIndex = 7
 objective.TextWrapped = true
 do -- gold subline: tutorial STEP / next-goal / dirt distance
 	local sub = label(objective.Parent, "", UDim2.fromOffset(396, 24),
-		UDim2.fromOffset(12, 68), 13, COL.gold, Enum.TextXAlignment.Center)
+		UDim2.fromOffset(12, 68), 13, Color3.fromRGB(214, 96, 0), Enum.TextXAlignment.Center) -- orange on cream (gold was unreadable)
 	sub.Name = "ObjectiveSub"
 	sub.ZIndex = 7
 	state._objectiveSub = sub
@@ -1221,10 +1233,11 @@ do
 		BackgroundColor3 = COL.foam, BorderSizePixel = 0, ZIndex = 9 }, inner)
 	corner(dot, 4)
 	local tag = label(card, "GOAL", UDim2.fromOffset(46, 16), UDim2.fromOffset(10, 62), 12, COL.gold, Enum.TextXAlignment.Center)
+	tag.TextColor3 = Color3.fromRGB(214, 96, 0)
 	tag.Font = Enum.Font.FredokaOne; tag.ZIndex = 8
 	local div = make("Frame", { Name = "ObjectiveDivider", Active = false,
 		Position = UDim2.fromOffset(64, 65), Size = UDim2.fromOffset(344, 3),
-		BackgroundColor3 = COL.gold, BackgroundTransparency = 0.35,
+		BackgroundColor3 = Color3.fromRGB(0, 170, 180), BackgroundTransparency = 0.25,
 		BorderSizePixel = 0, ZIndex = 6 }, card)
 	corner(div, 2)
 end
@@ -1849,15 +1862,4 @@ do
 		fan = { bg = Color3.fromRGB(22, 146, 224), sel = Color3.fromRGB(30, 186, 255),
 			lockBg = Color3.fromRGB(74, 128, 178), rim = COL.cyan },
 		jet = { bg = Color3.fromRGB(66, 96, 240), sel = Color3.fromRGB(92, 128, 255),
-			lockBg = Color3.fromRGB(88, 102, 168), rim = Color3.fromRGB(150, 230, 255) },
-		turbo = { bg = Color3.fromRGB(238, 116, 22), sel = Color3.fromRGB(255, 146, 34),
-			lockBg = Color3.fromRGB(168, 116, 82), rim = Color3.fromRGB(255, 170, 0) },
-		surface = { bg = Color3.fromRGB(14, 172, 156), sel = Color3.fromRGB(22, 204, 184),
-			lockBg = Color3.fromRGB(76, 138, 138), rim = COL.teal },
-	}
-	for _, def in ipairs(NOZZLES) do
-		local b = nozzleButtons[def.id]
-		local hue = HUES[def.id]
-		local slot = newSlot(b, def.name, 4, 104)
-		slot.sub.Text = def.blurb -- pre-refresh default; refresh repaints
-		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, 
+			lockBg = Color3.fromRGB(88, 102,

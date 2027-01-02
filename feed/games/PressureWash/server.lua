@@ -13241,9 +13241,18 @@ function CONFIG.npcNameplate(headPart, text, s)
 	lbl.BackgroundTransparency = 0.22
 	lbl.BorderSizePixel = 0
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	lbl.Font = Enum.Font.GothamBold
+	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextSize = 14
 	lbl.Text = text
+	-- UI specialist: reference-style plate (rounded, teal rim),
+	-- not a raw rectangle; npcSay hides it while the bubble shows
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = lbl
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.fromRGB(0, 150, 160)
+	rim.Thickness = 2
+	rim.Parent = lbl
 	lbl.Parent = gui
 	gui.Parent = headPart
 	return gui
@@ -13383,7 +13392,7 @@ function CONFIG.makeHeroPerson(name, opts)
 		gui.Parent = headPart
 		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
 		gui.Enabled = false
-		CONFIG.npcNameplate(headPart, opts.label, sc)
+		person.nameplate = CONFIG.npcNameplate(headPart, opts.label, sc)
 		table.insert(npcs, person)
 		return person
 	end)
@@ -13648,7 +13657,7 @@ local function makePerson(name, opts)
 		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
 		gui.Enabled = false
 	end
-	CONFIG.npcNameplate(P_.head, opts.label, s)
+	npc.nameplate = CONFIG.npcNameplate(P_.head, opts.label, s)
 	table.insert(npcs, npc)
 	return npc
 end
@@ -13658,6 +13667,9 @@ local function npcSay(npc, text)
 	npc.bubbleText = text
 	if npc.bubbleLabel then npc.bubbleLabel.Text = text end
 	if npc.bubble then npc.bubble.Enabled = text ~= "" end
+	-- one floating label at a time: bubble replaces the nameplate
+	-- (Bobby screenshot: dialogue + Crew Guide + nameplate stacked)
+	if npc.nameplate then npc.nameplate.Enabled = text == "" end
 end
 
 -- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing,
@@ -14691,7 +14703,7 @@ do
 
 	function CW.setTag(entry)
 		if entry.tag then
-			entry.tag.Text = CW.shortName(entry.def) .. "\n" .. entry.role
+			entry.tag.Text = CW.shortName(entry.def) .. " - " .. entry.role
 		end
 	end
 
@@ -14731,7 +14743,7 @@ do
 		if head then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = "CrewTag"
-			gui.Size = UDim2.fromOffset(160, 44)
+			gui.Size = UDim2.fromOffset(190, 30) -- dialogue-overlap: single-line crew tag
 			gui.StudsOffset = Vector3.new(0, 2.35, 0)
 			gui.AlwaysOnTop = false
 			gui.MaxDistance = 26 -- near-only: no crew labels across the site

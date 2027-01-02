@@ -1692,9 +1692,18 @@ function CONFIG.npcNameplate(headPart, text, s)
 	lbl.BackgroundTransparency = 0.22
 	lbl.BorderSizePixel = 0
 	lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	lbl.Font = Enum.Font.GothamBold
+	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextSize = 14
 	lbl.Text = text
+	-- UI specialist: reference-style plate (rounded, teal rim),
+	-- not a raw rectangle; npcSay hides it while the bubble shows
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = lbl
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.fromRGB(0, 150, 160)
+	rim.Thickness = 2
+	rim.Parent = lbl
 	lbl.Parent = gui
 	gui.Parent = headPart
 	return gui
@@ -1834,7 +1843,7 @@ function CONFIG.makeHeroPerson(name, opts)
 		gui.Parent = headPart
 		person.bubble, person.bubbleLabel, person.bubbleText = gui, lbl, ""
 		gui.Enabled = false
-		CONFIG.npcNameplate(headPart, opts.label, sc)
+		person.nameplate = CONFIG.npcNameplate(headPart, opts.label, sc)
 		table.insert(npcs, person)
 		return person
 	end)
@@ -1995,7 +2004,4 @@ local function makePerson(name, opts)
 	-- eyes (blink + talk animated in posePerson), brows, nose,
 	-- subtle cheeks, ears, three-part smile
 	P_.head = npcPart(m, Vector3.new(0.94 * s, 1.14 * s, 0.94 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
-	P_.jaw = npcPart(m, Vector3.new(0.66 * s, 0.50 * s, 0.68 * s), shade(opts.skin, 0.98), Enum.Material.SmoothPlastic, BALL)
-	P_.nose = npcPart(m, Vector3.new(0.18 * s, 0.26 * s, 0.22 * s), shade(opts.skin, 0.94), Enum.Material.SmoothPlastic, BALL)
-	for _, side in ipairs({ "L", "R" }) do
-		P_["eye" .. side] = npcPart(m, Vector3.new(0.23 * s, 0.29 * s, 0.13 * s), C.whi
+	P_.ja

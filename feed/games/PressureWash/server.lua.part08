@@ -1,4 +1,7 @@
-te, Enum.Material.SmoothPlastic, BALL)
+w = npcPart(m, Vector3.new(0.66 * s, 0.50 * s, 0.68 * s), shade(opts.skin, 0.98), Enum.Material.SmoothPlastic, BALL)
+	P_.nose = npcPart(m, Vector3.new(0.18 * s, 0.26 * s, 0.22 * s), shade(opts.skin, 0.94), Enum.Material.SmoothPlastic, BALL)
+	for _, side in ipairs({ "L", "R" }) do
+		P_["eye" .. side] = npcPart(m, Vector3.new(0.23 * s, 0.29 * s, 0.13 * s), C.white, Enum.Material.SmoothPlastic, BALL)
 		P_["iris" .. side] = npcPart(m, Vector3.new(0.15 * s, 0.20 * s, 0.08 * s), eyeC, Enum.Material.SmoothPlastic, BALL)
 		P_["pupil" .. side] = npcPart(m, Vector3.new(0.07 * s, 0.12 * s, 0.07 * s), C.black, Enum.Material.SmoothPlastic, BALL)
 		P_["glint" .. side] = npcPart(m, Vector3.new(0.045 * s, 0.045 * s, 0.04 * s), C.white, Enum.Material.Neon, BALL)
@@ -99,7 +102,7 @@ te, Enum.Material.SmoothPlastic, BALL)
 		npc.bubble, npc.bubbleLabel, npc.bubbleText = gui, lbl, ""
 		gui.Enabled = false
 	end
-	CONFIG.npcNameplate(P_.head, opts.label, s)
+	npc.nameplate = CONFIG.npcNameplate(P_.head, opts.label, s)
 	table.insert(npcs, npc)
 	return npc
 end
@@ -109,6 +112,9 @@ local function npcSay(npc, text)
 	npc.bubbleText = text
 	if npc.bubbleLabel then npc.bubbleLabel.Text = text end
 	if npc.bubble then npc.bubble.Enabled = text ~= "" end
+	-- one floating label at a time: bubble replaces the nameplate
+	-- (Bobby screenshot: dialogue + Crew Guide + nameplate stacked)
+	if npc.nameplate then npc.nameplate.Enabled = text == "" end
 end
 
 -- Pose a person at rootCF. pose: walkPhase (radians, nil=idle), swing,
@@ -1142,7 +1148,7 @@ do
 
 	function CW.setTag(entry)
 		if entry.tag then
-			entry.tag.Text = CW.shortName(entry.def) .. "\n" .. entry.role
+			entry.tag.Text = CW.shortName(entry.def) .. " - " .. entry.role
 		end
 	end
 
@@ -1182,7 +1188,7 @@ do
 		if head then
 			local gui = Instance.new("BillboardGui")
 			gui.Name = "CrewTag"
-			gui.Size = UDim2.fromOffset(160, 44)
+			gui.Size = UDim2.fromOffset(190, 30) -- dialogue-overlap: single-line crew tag
 			gui.StudsOffset = Vector3.new(0, 2.35, 0)
 			gui.AlwaysOnTop = false
 			gui.MaxDistance = 26 -- near-only: no crew labels across the site
@@ -1679,12 +1685,4 @@ do
 		P(m, Vector3.new(0.62, 4.9 - (i % 2) * 0.35, 4.9 - (i % 2) * 0.35),
 			CFrame.new(cx - 1.95 + i * 0.65, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
 			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
-			Enum.Material.Rubber, { name = "ReelHoseRing", shape = Enum.PartType.Cylinder, query = false })
-	end
-	P(m, Vector3.new(1.6, 0.34, 0.34), CFrame.new(cx + 3.6, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "ReelCrankArm", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(1.3, 0.5, 0.5), CFrame.new(cx + 4.3, 3.35, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
-		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "ReelCrankGrip", shape = Enum.PartType.Cylinder, query = false })
-	-- loose hose tail from drum to the docked wand
-	for i = 0, 4 do
-		local t =
+			Enum.Material.Rubber, { name = "ReelH

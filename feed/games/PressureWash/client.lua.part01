@@ -1,4 +1,15 @@
-hue.rim
+ 168), rim = Color3.fromRGB(150, 230, 255) },
+		turbo = { bg = Color3.fromRGB(238, 116, 22), sel = Color3.fromRGB(255, 146, 34),
+			lockBg = Color3.fromRGB(168, 116, 82), rim = Color3.fromRGB(255, 170, 0) },
+		surface = { bg = Color3.fromRGB(14, 172, 156), sel = Color3.fromRGB(22, 204, 184),
+			lockBg = Color3.fromRGB(76, 138, 138), rim = COL.teal },
+	}
+	for _, def in ipairs(NOZZLES) do
+		local b = nozzleButtons[def.id]
+		local hue = HUES[def.id]
+		local slot = newSlot(b, def.name, 4, 104)
+		slot.sub.Text = def.blurb -- pre-refresh default; refresh repaints
+		slot.bg, slot.sel, slot.lockBg, slot.rim = hue.bg, hue.sel, hue.lockBg, hue.rim
 		keyBadge(b, def.key)
 		local SIL = Color3.fromRGB(168, 192, 214)
 		if def.id == "fan" then
@@ -2010,19 +2021,4 @@ function refreshHUD()
 		end
 		if pct >= finishPct then
 			finishBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
-			finishBtn.Text = pct >= 100 and "FINISH JOB -- FULL PAY!"
-				or "FINISH JOB \u{2713} -- or spray to 100% for full pay"
-		else
-			finishBtn.BackgroundColor3 = COL.grey
-			-- CREW2: name the gap, not just the gate -- "80%+" alone
-			-- made players guess how much spraying was left.
-			finishBtn.Text = state._finishLine(job) .. " \u{00b7} "
-				.. math.max(1, math.ceil(finishPct - pct)) .. "% to go"
-		end
-	else
-		jobName.Text = atSite() and "Job done" or "No active job"
-		jobTier.Text = atSite() and "ON YOUR SITE"
-			or "AT THE HUB  ·  QUICK 5-8 min  ·  BIG 35-40 min"
-		jobTier.TextColor3 = COL.muted
-		jobPct.Text = "--%"
-		jobPct.TextColor3
+			finishBtn.T

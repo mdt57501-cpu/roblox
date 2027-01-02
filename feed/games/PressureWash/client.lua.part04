@@ -1,4 +1,13 @@
-n scope: 200-local cap
+-- shingle tabs, metal panel seams/rivets, grass blades) tinted by the
+-- part color, applied as a Decal per face. Distance-culled (apply
+-- <380 studs, remove >520, cap 240) so far private sites cost
+-- nothing. No asset IDs. If EditableImage APIs are off, this disables
+-- itself and the server part-line texture remains the fallback.
+-- Dirt masks sit 0.045 studs proud of the face, above these decals,
+-- so washing reveals the textured clean surface.
+----------------------------------------------------------------------
+settings.TEX = { cache = {}, applied = {}, count = 0, dead = false }
+settings.TEX.start = function() -- function scope: 200-local cap
 	local TEX = settings.TEX
 	local function hash2(x, y)
 		local h = math.sin(x * 127.1 + y * 311.7) * 43758.5453
@@ -1815,18 +1824,4 @@ settings.TRAIL.start()
 		-- top by ~50 design units and TAKE A JOB covered the
 		-- objective card top. Everything now derives from topY:
 		-- rail/minimap below coins (topY+140), objective card
-		-- below the button row landscape (topY+76; desktop 140,
-		-- unchanged) and below the portrait objective pill
-		-- (topY+218). Portrait minimap drops below the pill too.
-		do
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize
-			local portrait = vp and vp.X < 760 and vp.Y > vp.X
-			local ty = state._topY or 64
-			objCard.Visible = false -- UI16 merged into objective pill
-			rail.Position = UDim2.fromOffset(10, ty + (portrait and 140 or 96)) -- UI16 below compact coins
-			mapCard.Position = UDim2.fromOffset(74,
-				portrait and (ty + 218) or (ty + 96)) -- UI16
-		end
-		local char = plr.Character
-		local hrp =
+		-- b

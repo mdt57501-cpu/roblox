@@ -1,4 +1,23 @@
-askSurfaces) do
+h - 1 do
+		buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
+	end
+	pcall(function()
+		rec.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(rw, rh), region)
+	end)
+end
+
+function applyStroke(hitPos, nozzleId, radius, pressureMult)
+	if #maskSurfaces == 0 then
+		-- co-op batch can race DirtInit: queue (bounded) instead of dropping
+		if #pendingStrokes < 512 then
+			table.insert(pendingStrokes, { hitPos = hitPos, nozzleId = nozzleId,
+				radius = radius, pressureMult = pressureMult })
+		end
+		return
+	end
+	local foam = nozzleId == "foam"
+	local spray = SPRAY[nozzleId] or SPRAY.fan
+	for _, rec in ipairs(maskSurfaces) do
 		local delta = hitPos - rec.center
 		local planeDist = delta:Dot(rec.normal)
 		if math.abs(planeDist) < 2.2 then
@@ -2353,13 +2372,3 @@ end
 -- large flat surfaces TexKind/TexFaces; client generates a readable
 -- EditableImage pattern in stud space (brick mortar courses, siding
 -- shadow lines, wood planks+grain, concrete joints/cracks/aggregate,
--- shingle tabs, metal panel seams/rivets, grass blades) tinted by the
--- part color, applied as a Decal per face. Distance-culled (apply
--- <380 studs, remove >520, cap 240) so far private sites cost
--- nothing. No asset IDs. If EditableImage APIs are off, this disables
--- itself and the server part-line texture remains the fallback.
--- Dirt masks sit 0.045 studs proud of the face, above these decals,
--- so washing reveals the textured clean surface.
-----------------------------------------------------------------------
-settings.TEX = { cache = {}, applied = {}, count = 0, dead = false }
-settings.TEX.start = function() -- functio

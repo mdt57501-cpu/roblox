@@ -1,4 +1,19 @@
- = COL.muted
+ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
+				or "FINISH JOB \u{2713} -- or spray to 100% for full pay"
+		else
+			finishBtn.BackgroundColor3 = COL.grey
+			-- CREW2: name the gap, not just the gate -- "80%+" alone
+			-- made players guess how much spraying was left.
+			finishBtn.Text = state._finishLine(job) .. " \u{00b7} "
+				.. math.max(1, math.ceil(finishPct - pct)) .. "% to go"
+		end
+	else
+		jobName.Text = atSite() and "Job done" or "No active job"
+		jobTier.Text = atSite() and "ON YOUR SITE"
+			or "AT THE HUB  ·  QUICK 5-8 min  ·  BIG 35-40 min"
+		jobTier.TextColor3 = COL.muted
+		jobPct.Text = "--%"
+		jobPct.TextColor3 = COL.muted
 		setBar(jobFill, 0)
 		if state._dirtSpecks then
 			for _, sp in ipairs(state._dirtSpecks) do sp.frame.Visible = true end
@@ -2151,23 +2166,4 @@ local function strokeSurface(rec, du, dv, radius, strength, foam)
 	-- write back just the touched region
 	local rw, rh = x1 - x0 + 1, y1 - y0 + 1
 	local region = buffer.create(rw * rh * 4)
-	for row = 0, rh - 1 do
-		buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
-	end
-	pcall(function()
-		rec.img:WritePixelsBuffer(Vector2.new(x0, y0), Vector2.new(rw, rh), region)
-	end)
-end
-
-function applyStroke(hitPos, nozzleId, radius, pressureMult)
-	if #maskSurfaces == 0 then
-		-- co-op batch can race DirtInit: queue (bounded) instead of dropping
-		if #pendingStrokes < 512 then
-			table.insert(pendingStrokes, { hitPos = hitPos, nozzleId = nozzleId,
-				radius = radius, pressureMult = pressureMult })
-		end
-		return
-	end
-	local foam = nozzleId == "foam"
-	local spray = SPRAY[nozzleId] or SPRAY.fan
-	for _, rec in ipairs(m
+	for row = 0, r
