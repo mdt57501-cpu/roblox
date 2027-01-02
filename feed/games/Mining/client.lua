@@ -421,10 +421,9 @@ end
 local rideFwdBtn = pedal("RideFwdBtn", "TO TIPPLE", 0.865, 0.83, rgb(20, 120, 66), "fwd")
 local rideRevBtn = pedal("RideRevBtn", "DEEP", 0.025, 0.83, rgb(96, 70, 44), "rev")
 local rideBrakeBtn = pedal("RideBrakeBtn", "BRAKE", 0.865, 0.70, rgb(150, 60, 40), "brake")
-local function riding()
-	return state ~= nil and state.job ~= nil and state.job.cartRide ~= nil
-		and state.job.cartRide.riding == true
-end
+-- Jan 1 (Bobby): cart is load/send automation only, nobody rides it.
+-- Ride HUD/pedals permanently off, even on stale server state.
+local function riding() return false end
 local pushToastRef = nil
 local settingsBtn = button(gui, "SETTINGS", 0.873, 0.29, 0.115, 0.055, rgb(72, 110, 180))
 R8C.trophyBtn = button(gui, "\u{2605} TROPHIES", 0.873, 0.42, 0.115, 0.055, rgb(190, 132, 26))
@@ -1135,10 +1134,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		else goal = "Fully mined - FINISH for full pay" end
 		objLabel.Text ..= "   |   " .. goal
 			.. ((s.perfects or 0) > 0 and ("   |   Perfects " .. s.perfects) or "")
-		if s.job.cartRide and s.job.cartRide.riding then
-			objLabel.Text = string.format("Riding the cart: load %d/%d - W/LMB to the tipple to dump + get paid, S deep, Space brake, EXIT at a stop.",
-				s.job.cartLoad, s.job.cartCap)
-		end
+		-- cart load/send only: objective above already says click cart
 		progBg.Visible = true
 		progFill.Size = UDim2.new(math.clamp(s.job.pct / 100, 0, 1), 0, 1, 0)
 		for i, tick in ipairs(R8C.strataTicks or {}) do
@@ -1265,10 +1261,8 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	rideBrakeBtn.Visible = isRiding and not isPassenger
 	if isRiding then
 		local cr = s.job.cartRide
-		rideLabel.Text = cr.role == "passenger"
-			and string.format("Riding shotgun: %d studs/s   Cart %d/%d - EXIT at a stop", math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap)
-			or string.format("%d studs/s   Cart %d/%d   Stop %d/%d - W/LMB tipple, S deep, Space brake",
-			math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap, cr.stopIdx, cr.stops)
+		rideLabel.Text = string.format("Cart %d/%d - load it, then SEND CART to the tipple",
+			s.job.cartLoad, s.job.cartCap)
 	end
 	R8C.trophyBtn.Visible = not s.job
 	if s.environment then
@@ -2022,18 +2016,18 @@ end)
 	}
 	-- worker hire/manage panel: tabs + search + cards
 	REF.candidates = {
-		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 180 },
-		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 260 },
-		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 420 },
-		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 210 },
-		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 130 },
-		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 300 },
+		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80 },
+		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72 },
+		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58 },
+		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64 },
+		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90 },
+		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70 },
 	}
 	local panel = frame(gui, 0.5, 0.5, 0.68, 0.78, PANEL, 0.03)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Name = "WorkersPanel"; panel.Visible = false; panel.ZIndex = 10
 	R8C.awning(panel, rgb(34, 158, 92), rgb(255, 248, 232))
-	label(panel, "WORKERS - hire, assign, fire", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
+	label(panel, "WORKERS - free buddies, assign", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
 	button(panel, "CLOSE", 0.86, 0.015, 0.12, 0.06, rgb(196, 64, 52),
 		function() panel.Visible = false; R8C.syncBackdrop() end)
 	REF.workerTab = "ALL"; REF.workerSearch = ""
@@ -2426,8 +2420,8 @@ body.Text = table.concat({
     "    release in the GOLD zone for a PERFECT hit.",
     "3. Click ore chunks to pick up, click cart to load.",
     "4. Send the cart to the tipple to get paid.",
-    "5. WORKERS = hire/manage your crew: check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS = free session buddies (cosmetic, earn nothing):",
+    "    check stars + stats, then ADD BUDDY / ASSIGN."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"

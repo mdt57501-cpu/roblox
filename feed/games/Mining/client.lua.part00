@@ -421,10 +421,9 @@ end
 local rideFwdBtn = pedal("RideFwdBtn", "TO TIPPLE", 0.865, 0.83, rgb(20, 120, 66), "fwd")
 local rideRevBtn = pedal("RideRevBtn", "DEEP", 0.025, 0.83, rgb(96, 70, 44), "rev")
 local rideBrakeBtn = pedal("RideBrakeBtn", "BRAKE", 0.865, 0.70, rgb(150, 60, 40), "brake")
-local function riding()
-	return state ~= nil and state.job ~= nil and state.job.cartRide ~= nil
-		and state.job.cartRide.riding == true
-end
+-- Jan 1 (Bobby): cart is load/send automation only, nobody rides it.
+-- Ride HUD/pedals permanently off, even on stale server state.
+local function riding() return false end
 local pushToastRef = nil
 local settingsBtn = button(gui, "SETTINGS", 0.873, 0.29, 0.115, 0.055, rgb(72, 110, 180))
 R8C.trophyBtn = button(gui, "\u{2605} TROPHIES", 0.873, 0.42, 0.115, 0.055, rgb(190, 132, 26))
@@ -1135,10 +1134,7 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		else goal = "Fully mined - FINISH for full pay" end
 		objLabel.Text ..= "   |   " .. goal
 			.. ((s.perfects or 0) > 0 and ("   |   Perfects " .. s.perfects) or "")
-		if s.job.cartRide and s.job.cartRide.riding then
-			objLabel.Text = string.format("Riding the cart: load %d/%d - W/LMB to the tipple to dump + get paid, S deep, Space brake, EXIT at a stop.",
-				s.job.cartLoad, s.job.cartCap)
-		end
+		-- cart load/send only: objective above already says click cart
 		progBg.Visible = true
 		progFill.Size = UDim2.new(math.clamp(s.job.pct / 100, 0, 1), 0, 1, 0)
 		for i, tick in ipairs(R8C.strataTicks or {}) do
@@ -1265,10 +1261,8 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 	rideBrakeBtn.Visible = isRiding and not isPassenger
 	if isRiding then
 		local cr = s.job.cartRide
-		rideLabel.Text = cr.role == "passenger"
-			and string.format("Riding shotgun: %d studs/s   Cart %d/%d - EXIT at a stop", math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap)
-			or string.format("%d studs/s   Cart %d/%d   Stop %d/%d - W/LMB tipple, S deep, Space brake",
-			math.floor(cr.speed + 0.5), s.job.cartLoad, s.job.cartCap, cr.stopIdx, cr.stops)
+		rideLabel.Text = string.format("Cart %d/%d - load it, then SEND CART to the tipple",
+			s.job.cartLoad, s.job.cartCap)
 	end
 	R8C.trophyBtn.Visible = not s.job
 	if s.environment then
@@ -1969,4 +1963,12 @@ end)
 	dlg.Name = "DialogueCard"; dlg.Visible = false; dlg.ZIndex = 14
 	REF.dlgName = label(dlg, "", 0.04, 0.06, 0.6, 0.24, 16, GOLD)
 	REF.dlgText = label(dlg, "", 0.04, 0.32, 0.92, 0.44, 16, CREAM)
-	RE
+	REF.dlgText.TextYAlignment = Enum.TextYAlignment.Top
+	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
+	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
+	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
+	local function typeLine(text)
+		REF.typeToken += 1
+		local token = REF.typeToken
+		REF.dlgText.Text = text
+		REF.dlgText.

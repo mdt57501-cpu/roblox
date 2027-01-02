@@ -1917,7 +1917,7 @@ do
 		"0 mph", 20, GOLD, Enum.TextXAlignment.Center)
 	DRIVE.speedLabel.ZIndex = 8
 	local driveHint = makeLabel(drivePanel, "DriveHint", UDim2.new(0, 238, 1, 0), UDim2.new(0, 112, 0, 0),
-		"W/S sail - A/D steer - Space brake\nStop + HOLD CAST to fish", 13,
+		"SS Sunny is moored decoration\nFish from the pier spots", 13,
 		Color3.fromRGB(235, 244, 250), Enum.TextXAlignment.Center)
 	driveHint.ZIndex = 8
 	local exitBtn = Instance.new("TextButton")
@@ -1955,7 +1955,7 @@ do
 	end
 	pedal("DriveLeftBtn", "<", UDim2.new(0, 84, 0, 84), UDim2.new(0, 16, 1, -196), NAVY2, "left")
 	pedal("DriveRightBtn", ">", UDim2.new(0, 84, 0, 84), UDim2.new(0, 112, 1, -196), NAVY2, "right")
-	pedal("DriveGasBtn", "SAIL", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
+	pedal("DriveGasBtn", "PARKED", UDim2.new(0, 104, 0, 84), UDim2.new(1, -228, 1, -196), Color3.fromRGB(46, 165, 95), "gas")
 	pedal("DriveBrakeBtn", "BRAKE\n/ REV", UDim2.new(0, 104, 0, 84), UDim2.new(1, -116, 1, -196), Color3.fromRGB(196, 118, 28), "brakeRev")
 end
 UserInputService.InputBegan:Connect(function(input)
@@ -2103,7 +2103,8 @@ end
 ---------------------------------------------------------------- refresh
 refresh = function(data)
 	lastState = data
-	if settings._drive and type(data.vehicle) == "table" then settings._drive.driving = data.vehicle.driving == true; settings._drive.riding = data.vehicle.riding == true; settings._drive.speed = tonumber(data.vehicle.speed) or 0 end
+	-- Jan 1 (Bobby): boat decorative only -- drive HUD permanently off
+	if settings._drive then settings._drive.driving = false; settings._drive.riding = false; settings._drive.speed = 0 end
 	coinsLabel.Text = fmt(data.coins)
 	levelLabel.Text = tostring(data.level or 1)
 	toolLabel.Text = (data.toolName or "Fishing Rod")
@@ -2812,12 +2813,12 @@ end)
 	}
 	-- worker hire/manage panel
 	REF.candidates = {
-		{ name = "Finn Doyle", role = "Caster", stars = 3, speed = 72, skill = 68, stamina = 76, wage = 160 },
-		{ name = "Ana Ruiz", role = "Seller", stars = 4, speed = 64, skill = 88, stamina = 66, wage = 280 },
-		{ name = "Big Sal", role = "Hauler", stars = 3, speed = 52, skill = 60, stamina = 95, wage = 190 },
-		{ name = "Kit Wong", role = "Caster", stars = 5, speed = 80, skill = 94, stamina = 70, wage = 450 },
-		{ name = "Jo Mercer", role = "Seller", stars = 2, speed = 78, skill = 54, stamina = 82, wage = 120 },
-		{ name = "Ruth Ade", role = "Hauler", stars = 4, speed = 70, skill = 76, stamina = 88, wage = 310 },
+		{ name = "Finn Doyle", role = "Caster", stars = 3, speed = 72, skill = 68, stamina = 76 },
+		{ name = "Ana Ruiz", role = "Seller", stars = 4, speed = 64, skill = 88, stamina = 66 },
+		{ name = "Big Sal", role = "Hauler", stars = 3, speed = 52, skill = 60, stamina = 95 },
+		{ name = "Kit Wong", role = "Caster", stars = 5, speed = 80, skill = 94, stamina = 70 },
+		{ name = "Jo Mercer", role = "Seller", stars = 2, speed = 78, skill = 54, stamina = 82 },
+		{ name = "Ruth Ade", role = "Hauler", stars = 4, speed = 70, skill = 76, stamina = 88 },
 	}
 	local panel2 = panel(gui, "WorkersPanel", UDim2.new(0.94, 0, 0.9, 0),
 		UDim2.new(0.5, 0, 0.5, 0), NAVY, 0.04)

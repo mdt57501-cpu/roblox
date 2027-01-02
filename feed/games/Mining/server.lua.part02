@@ -820,6 +820,7 @@ function CONFIG.cartRideExit(player, place, force)
 	return true
 end
 function CONFIG.cartRideEnter(player, inst)
+	do return false end -- Jan 1: cart is load/send automation only, no riding
 	local d = playerData[player]
 	if not d or d.instance ~= inst then return false end
 	local cart = inst.cart
@@ -869,6 +870,7 @@ function CONFIG.cartRideToggle(player, inst)
 	else CONFIG.cartRideEnter(player, inst) end
 end
 function CONFIG.cartPassengerToggle(player, inst)
+	do return end -- Jan 1: no passenger perch, cart rolls itself
 	local d = playerData[player]
 	if not d then return end
 	if tick() - (d.lastCartToggle or -9) < 0.7 then return end
@@ -2060,7 +2062,4 @@ do
 		cyl(g, "D2LanternCord", 2.2, 0.09, lx, 11.2, -3, rgb(50, 40, 32), Enum.Material.Fabric, D)
 		ball(g, "D2PaperLantern", 1.5, 1.3, 1.5, lx, 9.6, -3,
 			({ rgb(255, 120, 90), rgb(255, 200, 80), rgb(110, 220, 170), rgb(120, 190, 255) })[i],
-			Enum.Material.Neon, { shadow = false, decor = true, query = false, noJitter = true, transp = 0.12 })
-	end
-	for _, px in ipairs({ 21.5, 46.5 }) do
-		cyl(g, "D2PlantPot", 
+			Enum.Material.Neon, { shadow =

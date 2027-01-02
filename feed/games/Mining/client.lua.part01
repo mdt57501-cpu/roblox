@@ -1,12 +1,4 @@
-F.dlgText.TextYAlignment = Enum.TextYAlignment.Top
-	local nextBtn = button(dlg, "NEXT >", 0.68, 0.72, 0.14, 0.24, rgb(34, 158, 92))
-	local skipBtn = button(dlg, "SKIP", 0.84, 0.72, 0.13, 0.24, rgb(120, 90, 70))
-	nextBtn.ZIndex = 15; skipBtn.ZIndex = 15
-	local function typeLine(text)
-		REF.typeToken += 1
-		local token = REF.typeToken
-		REF.dlgText.Text = text
-		REF.dlgText.MaxVisibleGraphemes = 0
+MaxVisibleGraphemes = 0
 		local total = utf8.len(text) or #text
 		task.spawn(function()
 			for i = 1, total do
@@ -51,18 +43,18 @@ F.dlgText.TextYAlignment = Enum.TextYAlignment.Top
 	}
 	-- worker hire/manage panel: tabs + search + cards
 	REF.candidates = {
-		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80, wage = 180 },
-		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72, wage = 260 },
-		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58, wage = 420 },
-		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64, wage = 210 },
-		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90, wage = 130 },
-		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70, wage = 300 },
+		{ name = "Pete Alvarez", role = "Miner", stars = 3, speed = 62, skill = 74, stamina = 80 },
+		{ name = "June Park", role = "Hauler", stars = 4, speed = 88, skill = 66, stamina = 72 },
+		{ name = "Old Hank", role = "Miner", stars = 5, speed = 48, skill = 95, stamina = 58 },
+		{ name = "Rosa Diaz", role = "Sorter", stars = 3, speed = 70, skill = 82, stamina = 64 },
+		{ name = "Ben Carter", role = "Hauler", stars = 2, speed = 76, skill = 52, stamina = 90 },
+		{ name = "Mia Chen", role = "Sorter", stars = 4, speed = 66, skill = 90, stamina = 70 },
 	}
 	local panel = frame(gui, 0.5, 0.5, 0.68, 0.78, PANEL, 0.03)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Name = "WorkersPanel"; panel.Visible = false; panel.ZIndex = 10
 	R8C.awning(panel, rgb(34, 158, 92), rgb(255, 248, 232))
-	label(panel, "WORKERS - hire, assign, fire", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
+	label(panel, "WORKERS - free buddies, assign", 0.03, 0.015, 0.7, 0.06, 22, GOLD)
 	button(panel, "CLOSE", 0.86, 0.015, 0.12, 0.06, rgb(196, 64, 52),
 		function() panel.Visible = false; R8C.syncBackdrop() end)
 	REF.workerTab = "ALL"; REF.workerSearch = ""
@@ -455,8 +447,8 @@ body.Text = table.concat({
     "    release in the GOLD zone for a PERFECT hit.",
     "3. Click ore chunks to pick up, click cart to load.",
     "4. Send the cart to the tipple to get paid.",
-    "5. WORKERS = hire/manage your crew: check stars + stats,",
-    "    then HIRE / ASSIGN with the big clear buttons."
+    "5. WORKERS = free session buddies (cosmetic, earn nothing):",
+    "    check stars + stats, then ADD BUDDY / ASSIGN."
   }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"

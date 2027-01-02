@@ -4400,6 +4400,7 @@ function CONFIG.cartRideExit(player, place, force)
 	return true
 end
 function CONFIG.cartRideEnter(player, inst)
+	do return false end -- Jan 1: cart is load/send automation only, no riding
 	local d = playerData[player]
 	if not d or d.instance ~= inst then return false end
 	local cart = inst.cart
@@ -4449,6 +4450,7 @@ function CONFIG.cartRideToggle(player, inst)
 	else CONFIG.cartRideEnter(player, inst) end
 end
 function CONFIG.cartPassengerToggle(player, inst)
+	do return end -- Jan 1: no passenger perch, cart rolls itself
 	local d = playerData[player]
 	if not d then return end
 	if tick() - (d.lastCartToggle or -9) < 0.7 then return end
