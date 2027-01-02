@@ -1,4 +1,55 @@
-od, 0, { query = false })
+ ox, 3.2, ladZ + 3.4 + oz) end
+		end)
+	-- roof access (retune: mansion roof slopes + garage roof are dirt)
+	addPrompt(promptAnchor(m, scX, 16.4, 49, "EstateRoofPrompt"), "Climb onto roof", "Mansion roof",
+		function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then root.CFrame = CFrame.new(164 + ox, 32.6, 60 + oz) end
+			if toast then toast(player, "On the mansion roof - both slopes, and the garage roof below the west edge.") end
+		end)
+	addPrompt(promptAnchor(m, 164, 31.8, 60, "EstateRoofDownPrompt"), "Climb down to scaffold", "Mansion roof",
+		function(player)
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root then root.CFrame = CFrame.new(scX + ox, 16.6, 56 + oz) end
+		end)
+	-- spigot on the back wall
+	local spEntry = { pos = Vector3.new(162 + ox, 2, 78 + oz), on = false }
+	table.insert(refillPoints, spEntry)
+	P(m, Vector3.new(0.55, 1.8, 0.55), CFrame.new(162, 2.6, 75.7) * CFrame.Angles(math.rad(90), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "EstateSpigot", shape = Enum.PartType.Cylinder, collide = true })
+	local spWheel = P(m, Vector3.new(1.5, 0.35, 1.5), CFrame.new(162, 3.7, 75.7) * CFrame.Angles(0, 0, math.rad(90)),
+		C.red, Enum.Material.Metal, { name = "EstateSpigotWheel", shape = Enum.PartType.Cylinder, shadow = true })
+	addPrompt(promptAnchor(m, 162, 3.2, 76.4, "EstateSpigotPrompt"), "Turn spigot on / off", "Wall spigot",
+		function(player)
+			spEntry.on = not spEntry.on
+			spWheel.Color = spEntry.on and Color3.fromRGB(60, 190, 90) or C.red
+			if toast then toast(player, spEntry.on and "Spigot on - refill right here." or "Spigot off.") end
+		end)
+	-- front motor court slab around the fountain
+	box(m, 151, 0.14, 29, 40, 0.28, 17, Color3.fromRGB(190, 186, 180), Enum.Material.Concrete, 0,
+		{ name = "MotorCourt", collide = true })
+end
+
+-- Sunny Acres Farm template (x 250..360, z 30..150): big red barn + silo,
+-- farmhouse, tractor, pens, crop rows, hay bales, windmill.
+local function buildFarm()
+	local ox, oz = OFF.x, OFF.z
+	local f = model(world, "SunnyAcresFarm")
+	local barnRed = Color3.fromRGB(168, 44, 38)
+	local barnDark = Color3.fromRGB(140, 36, 32)
+	-- farmyard concrete pad in front of the barn + gravel yard
+	box(f, 302, 0.16, 92, 52, 0.32, 30, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "BarnPad", collide = true })
+	box(f, 300, 0.1, 66, 70, 0.2, 26, Color3.fromRGB(186, 168, 140), Enum.Material.Ground, 0,
+		{ name = "FarmYard", collide = true })
+	-- BARN center (302,122), front faces -Z (toward yard), 38 wide, 30 deep, 17 walls
+	local bx, bz = 302, 122
+	box(f, bx, 0.6, bz, 39, 1.2, 31, C.concreteDark, Enum.Material.Concrete, 0,
+		{ name = "BarnFoundation", collide = true })
+	box(f, bx, 9.5, bz, 38, 17, 30, barnRed, Enum.Material.WoodPlanks, 0,
+		{ name = "BarnWalls", collide = true, shadow = true })
+	for x = bx - 17, bx + 17, 3.4 do -- vertical board lines front
+		box(f, x, 9.5, bz - 15.06, 0.22, 17, 0.1, barnDark, Enum.Material.Wood, 0, { query = false })
 	end
 	for _, sx in ipairs({ -1, 1 }) do
 		for z = bz - 12, bz + 12, 4 do
@@ -1640,56 +1691,4 @@ function CONFIG.buildDeep3(hub)
 	end end
 	P(m, Vector3.new(17, 19, 19), CFrame.new(-195, 40, -185) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(40,150,210), Enum.Material.Metal,
-		{ name = "Deep3TowerTank", shape = Enum.PartType.Cylinder, shadow = true, refl = 0.2 })
-	P(m, Vector3.new(13, 13, 13), CFrame.new(-195, 52, -185),
-		Color3.fromRGB(226,80,50), Enum.Material.Slate, { name = "Deep3TowerRoof", mesh = "cone", shadow = true })
-	sign(m, -195, 40, -174.5, 17, 3.4, 180, "PRESSURE PRO", nil, Color3.fromRGB(20,60,110), C.white)
-	-- north horizon house row (roofs/windows/doors, not slabs)
-	for i, hx in ipairs({ 70, 118, 166 }) do
-		local wall = ({ Color3.fromRGB(250,220,170), Color3.fromRGB(190,230,205), Color3.fromRGB(245,205,215) })[i]
-		box(m, hx, 7, -192, 34, 14, 26, wall, Enum.Material.WoodPlanks, 0,
-			{ name = "Deep3House", collide = true, shadow = true, tex = "siding", texFaces = "Back,Front" })
-		for _, s in ipairs({ -1, 1 }) do
-			local r = box(m, hx, 16.5, -192 + s * 6.5, 37, 0.7, 16, cols[i + 2],
-				Enum.Material.Slate, 0, { name = "Deep3HouseRoof", shadow = true, tex = "shingle", texFaces = "Top" })
-			r.CFrame = CFrame.new(hx, 16.5, -192 + s * 6.5) * CFrame.Angles(math.rad(s * 28), 0, 0)
-		end
-		for w = -1, 1 do
-			box(m, hx + w * 10, 8.5, -178.7, 5, 6, 0.3, Color3.fromRGB(170,220,245),
-				Enum.Material.Glass, 0, { name = "Deep3HouseWindow", query = false, refl = 0.4 })
-			box(m, hx + w * 10, 12, -178.6, 5.6, 0.7, 0.35, C.white,
-				Enum.Material.Wood, 0, { name = "Deep3WindowTrim", query = false })
-		end
-		box(m, hx, 4.5, -178.7, 5.5, 9, 0.4, cols[i], Enum.Material.Wood, 0,
-			{ name = "Deep3HouseDoor", query = false })
-		makeTree(m, hx - 22, -178, 1.15, false)
-	end
-end
-
-
--- DEEP5 detail loop: spawn read. Render critique (deep4 spawn):
--- foreground pedestals/planters dominate, board sits at frame edge,
--- no focal gateway, horizon balloons absent. Adds spawn medallion,
--- wash-arch gateway over the spawn->board path, foam bubbles,
--- rainbow balloons on the horizon. Visual only, off-lane collide.
-function CONFIG.buildDeep5(hub)
-  local m = model(hub, "Deep5")
-  local cols = { Color3.fromRGB(226,52,44), Color3.fromRGB(240,140,40),
-    Color3.fromRGB(255,196,40), Color3.fromRGB(64,180,90),
-    Color3.fromRGB(40,140,220), Color3.fromRGB(150,90,220) }
-  local teal = Color3.fromRGB(0,190,200)
-  -- spawn medallion: concentric rings + droplet centre (flat, walk-over)
-  for i, r in ipairs({ 6, 4.7, 3.4 }) do -- LOOP3 in-frame medallion
-    P(m, Vector3.new(0.14, r * 2, r * 2),
-      CFrame.new(6, 0.5 + i * 0.02, 54) * CFrame.Angles(0, 0, math.rad(90)),
-      ({ teal, C.white, Color3.fromRGB(255,196,40) })[i],
-      Enum.Material.SmoothPlastic,
-      { name = "Deep5Medallion", shape = Enum.PartType.Cylinder, query = false, refl = 0.25 })
-  end
-  P(m, Vector3.new(2.2, 3.4, 2.2), CFrame.new(6, 0.62, 54),
-    Color3.fromRGB(70,190,255), Enum.Material.SmoothPlastic,
-    { name = "Deep5Droplet", mesh = "cone", query = false, refl = 0.35, transp = 0.15 })
-  -- wash arch over spawn(0,58)->board(17,52) path, midpoint (8,55)
-  local pillars = { { 15.2, 59.6 }, { 10.8, 47.4 } } -- LOOP3 narrower arch
-  for pi, pp in ipairs(pillars) do
-    box(m, pp[1], 0.6, pp[2], 3.4, 1.2, 3.4, C.concrete, Enum.
+		{ name = "Deep3TowerTank", shape = Enum.PartType.Cyli

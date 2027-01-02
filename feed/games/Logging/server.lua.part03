@@ -1,4 +1,9 @@
-		end
+tC <= 0.17 then
+			d.swingStreak = (d.swingStreak or 0) + 1
+		else
+			if (d.swingStreak or 0) >= 4 then
+				toast(player, "Swing streak ended at " .. d.swingStreak)
+			end
 			d.swingStreak = 0
 		end
 		if distC <= 0.07 then mult, label = 2.2, "NOTCH CRIT! x2.2 damage"
@@ -698,7 +703,7 @@ local function onPlayerAdded(player)
 		refreshHelperNpc(player)
 		checkProgress(player)
 		sendState(player)
-		if d.counters.felled == 0 then toast(player, "Welcome! Follow the gold marker to a pine, Left Mouse to swing.")
+		if d.counters.felled == 0 then toast(player, "Welcome! Starter coins in SHOP (right), then follow the gold marker to a pine.")
 		elseif not d.lockBlocked then -- W3 resume clarity
 			toast(player, "Welcome back! Lv" .. d.level .. " - " .. d.coins .. " coins - "
 				.. d.counters.felled .. " trees felled. Gold marker = your next goal.")
@@ -1672,10 +1677,4 @@ do
       P("FTotemWing", Vector3.new(3.6,1.7,0.4), CFrame.new(x+sd*3.1,y+0.5,z-0.3)*CFrame.Angles(0,sd*0.25,sd*0.38), f[2], Enum.Material.Wood, "Wedge")
     end
     P("FTotemBeak", Vector3.new(1.0,1.15,1.5), CFrame.new(x,y-0.55,z+1.95)*CFrame.Angles(math.pi,0,0), f[2], Enum.Material.Wood, "Wedge")
-    box("FTotemMouth", x, y-1.35, z+1.6, 1.9, 0.42, 0.3, INK, Enum.Material.Wood)
-  end
-  P("FTotemCrest", Vector3.new(0.5,3.2,2.2), CFrame.new(x,16.6,z), CORAL, Enum.Material.Wood, "Wedge")
-end
-
--- F3 mushroom fairy ring + glow dots at oak/redwood seam
-for i =
+    box("FTotemMouth", x, y-1.35, z+1.6, 1.9, 0.42, 0.3, INK, Enum.Material.Wood

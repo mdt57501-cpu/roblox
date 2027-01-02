@@ -4772,6 +4772,53 @@ function CONFIG.buildTrophyHall(parent, cx, cz)
 			tipC, Enum.Material.Fabric,
 			{ name = "CollectionRoller", shape = Enum.PartType.Cylinder, query = false })
 	end
+	-- CrewA detail: color-mixing station mirroring the west-wall
+	-- collection plinth (east wall, lane clear). Open cans with wet
+	-- colored tops + drips, named stir sticks (MixerStick*, anim-
+	-- ready), tint bottles, swatch fan. Decor query=false.
+	do
+		local mx = cx + 23.2
+		box(hall, mx, 1.1, cz + 8, 2.6, 2.2, 13, C.trim,
+			Enum.Material.Marble, 0, { name = "MixPlinth", collide = true, shadow = true, tex = "marble" })
+		for i = 1, 3 do
+			local bz = cz + 3.6 + (i - 1) * 3.6
+			local wetC = color3(PALETTE[(i * 3 + 2) % #PALETTE + 1].id)
+			P(hall, Vector3.new(2.3, 2.5, 2.5),
+				CFrame.new(mx, 3.45, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(196, 200, 206), Enum.Material.Metal,
+				{ name = "MixCan" .. i, shape = Enum.PartType.Cylinder, query = false, tex = "metal" })
+			P(hall, Vector3.new(0.22, 2.15, 2.15),
+				CFrame.new(mx, 4.72, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				wetC, Enum.Material.SmoothPlastic,
+				{ name = "MixCanWetTop" .. i, shape = Enum.PartType.Cylinder, query = false, refl = 0.35 })
+			box(hall, mx - 1.18, 3.9, bz + 0.5, 0.14, 1.5, 0.5, wetC,
+				Enum.Material.SmoothPlastic, 0, { name = "MixCanDrip" .. i, query = false, refl = 0.3 })
+			P(hall, Vector3.new(3.4, 0.24, 0.5),
+				CFrame.new(mx - 0.5, 5.6, bz) * CFrame.Angles(0, 0, math.rad(52)),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "MixerStick" .. i, shape = Enum.PartType.Cylinder, query = false })
+			box(hall, mx - 1.45, 4.35, bz, 0.5, 0.9, 0.55, wetC,
+				Enum.Material.Fabric, 0, { name = "MixerStickTip" .. i, query = false })
+		end
+		for i = 1, 5 do -- tint bottles along the plinth back edge
+			local bz = cz + 2.6 + (i - 1) * 2.7
+			local tintC = color3(PALETTE[(i * 2) % #PALETTE + 1].id)
+			P(hall, Vector3.new(1.5, 0.85, 0.85),
+				CFrame.new(mx + 0.75, 2.95, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				tintC, Enum.Material.Glass,
+				{ name = "TintBottle" .. i, shape = Enum.PartType.Cylinder, query = false, transp = 0.25 })
+			P(hall, Vector3.new(0.55, 0.45, 0.45),
+				CFrame.new(mx + 0.75, 3.95, bz) * CFrame.Angles(0, 0, math.rad(90)),
+				C.black, Enum.Material.SmoothPlastic,
+				{ name = "TintCap" .. i, shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 1, 5 do -- swatch fan leaning at the plinth end
+			local fanC = color3(PALETTE[(i + 4) % #PALETTE + 1].id)
+			box(hall, mx - 0.4, 2.9, cz + 13.6, 0.16, 2.6, 1.1, fanC,
+				Enum.Material.SmoothPlastic, -24 + i * 12,
+				{ name = "MixSwatch" .. i, query = false })
+		end
+	end
 	CONFIG.buildWorkLight(hall, cx - 17, cz + 10, 180)
 	CONFIG.buildWorkLight(hall, cx + 17, cz + 10, 180)
 

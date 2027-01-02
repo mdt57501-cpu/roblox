@@ -1228,6 +1228,23 @@ local tankTitle = label(tankPanel, "WATER TANK", UDim2.fromOffset(110, 24), UDim
 local tankText = label(tankPanel, "0 / 0", UDim2.fromOffset(128, 24), UDim2.fromOffset(112, 4), 15, COL.muted, Enum.TextXAlignment.Right)
 local tankBack, tankFill = bar(tankPanel, UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 30), COL.water)
 local tankHint = label(tankPanel, "", UDim2.fromOffset(228, 20), UDim2.fromOffset(12, 52), 13, COL.red, Enum.TextXAlignment.Center)
+-- CrewA UI: PSI-gauge ticks on the tank bar (PW-only look): quarter
+-- ticks + a red low-water zone segment at the empty end, so "plan a
+-- refill" reads off the bar itself, not just the hint text.
+do
+	local redZone = Instance.new("Frame")
+	redZone.Name = "TankRedZone"; redZone.Size = UDim2.new(0.2, 0, 1, 0)
+	redZone.BackgroundColor3 = COL.red; redZone.BackgroundTransparency = 0.55
+	redZone.BorderSizePixel = 0; redZone.ZIndex = 3; redZone.Parent = tankBack
+	for i = 1, 3 do
+		local tick = Instance.new("Frame")
+		tick.Name = "TankGaugeTick" .. i
+		tick.Size = UDim2.fromOffset(2, 20); tick.Position = UDim2.new(i / 4, -1, 0, 0)
+		tick.BackgroundColor3 = Color3.fromRGB(20, 30, 44)
+		tick.BackgroundTransparency = 0.35; tick.BorderSizePixel = 0
+		tick.ZIndex = 4; tick.Parent = tankBack
+	end
+end
 
 -- Tutorial hint card (above tank) ------------------------------------
 -- Bottom-anchored (AnchorPoint y=1) and x=242: right of the left
@@ -6322,7 +6339,13 @@ settings.TRAIL.start = function()
 						local t = step / dist
 						local bob = settings.reducedMotion and 0
 							or math.sin(now * 6 - i * 0.9) * 0.08
-						local pos = Vector3.new(from.X + dx * t, 0.45 + bob, from.Z + dz * t)
+						-- CrewA blocker fix: chevrons were pinned to world
+					-- Y=0.45, so on a scaffold deck (12.4) or roof (22.6)
+					-- the trail ran UNDER the deck/roof and vanished
+					-- exactly when hunting upper-wall dirt. Ride at
+					-- foot height like Painting's trail instead.
+					local pos = Vector3.new(from.X + dx * t,
+						math.max(0.45, from.Y - 2.2) + bob, from.Z + dz * t)
 						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
 						-- pulse wave travelling toward the target +
 						-- fade with distance from the player

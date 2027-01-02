@@ -1,4 +1,6 @@
-rear,
+pad, mailbox, hoop backboard, detail cart) 80% cleared for +15% pay!",
+		surfaces = {
+			-- Vehicle: coupe roof/hood/trunk, both sides, front/rear,
 			-- driveway pad, sidewalk + curb strip in front of the lot
 			S("Vehicle", { 55.5, 5.46, -33.6 }, 5, 6, "up", W.vehicle, 2.1),
 			S("Vehicle", { 55.5, 3.25, -28.0 }, 5, 3.6, "up", W.vehicle, 2.1),
@@ -1576,6 +1578,11 @@ local function giveTool(player)
 	if not d then return end
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not backpack then return end
+	-- Crew C: a buy/nozzle/rake refresh must not silently unequip --
+	-- the objective then hid START/job text behind "equip" (and 1-5
+	-- select nozzles, they do not equip the tool).
+	local wasEquipped = player.Character
+		and player.Character:FindFirstChild("LeafBlowerTool") ~= nil
 	for _, loc in ipairs({ backpack, player.Character }) do
 		if loc then
 			local old = loc:FindFirstChild("LeafBlowerTool")
@@ -1651,6 +1658,10 @@ local function giveTool(player)
 	tipAtt.Position = Vector3.new(0, (d.rakeOn and d.owned.rake) and 0.7 or 1.25, tipZ)
 	tipAtt.Parent = handle
 	tool.Parent = backpack
+	if wasEquipped and player.Character then
+		local hum0 = player.Character:FindFirstChildOfClass("Humanoid")
+		if hum0 then pcall(function() hum0:EquipTool(tool) end) end
+	end
 	-- backpack water tank welded to the torso
 	local char = player.Character
 	local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
@@ -1838,19 +1849,4 @@ R6.contractTick = function(player)
 	if not d or not CONFIG.Contracts.Enabled then return end
 	local today, week = R6.dayNum(), R6.weekNum()
 	if d.contractDay ~= today then
-		d.contractDay, d.contractDaily, d.contractDailyClaimed = today, 0, false
-	end
-	if d.contractWeek ~= week then
-		d.contractWeek, d.contractWeekly, d.contractWeeklyClaimed = week, 0, false
-	end
-	d.contractDaily = (d.contractDaily or 0) + 1
-	d.contractWeekly = (d.contractWeekly or 0) + 1
-	if d.contractDaily >= CONFIG.Contracts.DailyGoal
-		and not d.contractDailyClaimed then
-		d.contractDailyClaimed = true
-		d.coins += CONFIG.Contracts.DailyReward
-		toast(player, string.format("Daily contract done (%d jobs): +%d coins.",
-			CONFIG.Contracts.DailyGoal, CONFIG.Contracts.DailyReward))
-	end
-	if d.contractWeekly >= CONFIG.Contracts.WeeklyGoal
-		and not d.co
+		d.contractDay, d.contractDaily, d.contractDailyClaimed =

@@ -1,4 +1,70 @@
-layer) end
+		if not p then
+			toast(player, "That oven slot is empty - slide a topped pizza in first.")
+		elseif (tick() - p.bakeStart) / st.bakeTime < 0.5 and not p.pullWarned then
+			p.pullWarned = true
+			toast(player, string.format("That pizza is RAW (%d%% baked) - PULL again to take it out anyway.",
+				math.floor((tick() - p.bakeStart) / st.bakeTime * 100)))
+			return
+		else
+			local frac = (tick() - p.bakeStart) / st.bakeTime
+			p.bakeFrac = frac; p.grades.bake = bakeGrade(frac, ownerPd.data.upgrades.oven)
+			p.stage = "box"; st.oven[slot] = nil
+			table.insert(st.pass, p)
+			local word = frac < 0.9 and "underdone - pale crust" or frac > 1.3 and "BURNT edges!"
+				or frac > 1.16 and "dark, a touch over" or "golden!"
+			toast(player, string.format("Pulled %s (bake grade %d). Box it at the pass.", word, math.floor(p.grades.bake)))
+			R.PizzaFX:FireAllClients(player, "ovenOut")
+		end
+	elseif action == "box" then
+		local idx = math.floor(clamp(tonumber(data.index) or 1, 1, 32))
+		local p = st.pass[idx]
+		if not p then
+			toast(player, "Nothing at the pass to box - pull a pizza from the oven first.")
+		elseif p.boxed then
+			toast(player, "Already boxed - hit SERVE!")
+		else
+			local q = clamp(tonumber(data.quality) or 0.5, 0, 1)
+			p.grades.box = 40 + q * 60; p.boxed = true; p.stage = "done"
+			toast(player, "Boxed clean. Serve it!")
+		end
+	elseif action == "serve" then
+		servePizza(player, st, math.floor(clamp(tonumber(data.index) or 1, 1, 32)))
+	elseif action == "trash" and st.prep then
+		if st.prep.stage ~= "dough" and (not st.prep.trashArmedAt or tick() - st.prep.trashArmedAt > 5) then
+			st.prep.trashArmedAt = tick()
+			toast(player, "Trash this pizza and lose the work? Hit TRASH again to confirm.")
+			return
+		end
+		toast(player, "Trashed that base. Fresh dough ball - same ticket.")
+		local order = st.prep.order
+		st.prep = newPizza(order)
+	else
+		if not pd.actionToastAt or tick() - pd.actionToastAt > 6 then
+			pd.actionToastAt = tick()
+			local stage = st.prep and st.prep.stage or "oven/pass"
+			toast(player, "Not that step yet - current step: " .. stage .. ". Follow the stage label on the prep panel.")
+		end
+		return
+	end
+	-- co-op stroke sync: sequenced entry to every member (incl. sender)
+	if coopEnabled() then
+		local entry = { 0, action }
+		if action == "sauce" and st.prep then entry[3] = st.prep.saucePoints
+		elseif action == "cheese" and st.prep then entry[3] = st.prep.cheesePoints
+		elseif action == "topping" then
+			entry[3] = tostring(data.type or "")
+			entry[4] = math.floor(clamp(tonumber(data.u) or 0, -1, 1) * 100 + 0.5) / 100
+			entry[5] = math.floor(clamp(tonumber(data.v) or 0, -1, 1) * 100 + 0.5) / 100
+		elseif action == "ovenPull" or action == "box" or action == "serve" then
+			entry[3] = math.floor(clamp(tonumber(data.slot or data.index) or 1, 1, 32))
+		end
+		entry[6] = st.prep and st.prep.stage or "oven/pass"
+		entry[7] = st.served
+		coopRecord(st, entry)
+	end
+	refreshPizzaDisplay(st.display, st.prep)
+	if coopEnabled() and #coopMembers(st) > 1 then coopSendAll(st)
+	else sendState(player) end
 end
 
 local function buyUpgrade(player, id)
@@ -1653,88 +1719,4 @@ end
 					CFrame.new(fx - 5 + i * 2, 3.1, 35.3),
 					i % 2 == 0 and Color3.fromRGB(255, 110, 130)
 						or Color3.fromRGB(255, 240, 200),
-					Enum.Material.SmoothPlastic, "Ball")
-			end
-		end
-	end
-	-- menu boards flanking the entrance
-	for _, sx in ipairs({ -1, 1 }) do
-		box("MenuBoard", sx * 13.5, 6.4, 35.1, 6.4, 8.6, 0.45,
-			Color3.fromRGB(52, 46, 42), Enum.Material.Slate)
-		box("MenuFrame", sx * 13.5, 10.9, 35.15, 7.2, 0.7, 0.55,
-			Color3.fromRGB(140, 95, 60), Enum.Material.Wood)
-		for i = 0, 4 do
-			box("MenuLine", sx * 13.5, 9.2 - i * 1.45, 35.4, 4.6 - (i % 2) * 1.2, 0.32, 0.2,
-				CREAM, Enum.Material.SmoothPlastic)
-		end
-	end
-	-- ridge crest tiles along the roof peak
-	for i = 0, 20 do
-		part("RidgeCrest", Vector3.new(2.4, 3.4, 2.4),
-			CFrame.new(-70 + i * 7, 23.9, -12) * CFrame.Angles(0, 0, math.pi / 2),
-			i % 2 == 0 and Color3.fromRGB(198, 110, 74) or Color3.fromRGB(176, 92, 62),
-			Enum.Material.Slate, "Cyl")
-	end
-	print(string.format("FACADE pass parts=%d", n))
-end)()
-
--- ===== HUB COMPACT + DECLUTTER (2027-01-01, Bobby) =====
--- Hub was a ~520x420 city block: shop/trophies 100-220 studs from
--- spawn, market stalls + duplicate signs crowding spawn, deco
--- buildings/billboards/mini-props everywhere. This pass runs once
--- at boot after every dressing pass: deletes clutter roots, moves
--- shop/trophy/wash-equivalent buildings in close to spawn (model
--- parts + NPC/vehicle homes shift together), culls scatter outside
--- the compact rect, keeps one sign per building/station, clears
--- the walk corridors, and finishes the edge with ground + hedge +
--- paths so the smaller hub reads intentional. Gameplay anchors
--- (shop prompt, buy radius via CONFIG.ShopPos, trophy
--- plaques/prompts) move with their buildings; job sites untouched.
--- closure: main chunk is at the 200-local cap in several games;
--- upvalues (npcs/vehicle registries/refillPoints) still capture.
-;(function()
-	local WS = game:GetService("Workspace")
-	local removed, movedParts = 0, 0
-	local function partsOf(inst)
-		local t = {}
-		if inst:IsA("BasePart") then t[#t + 1] = inst end
-		for _, d in ipairs(inst:GetDescendants()) do
-			if d:IsA("BasePart") then t[#t + 1] = d end
-		end
-		return t
-	end
-	local function kill(inst)
-		if inst and inst.Parent then
-			removed += #partsOf(inst)
-			inst:Destroy()
-		end
-	end
-	local function findPath(path)
-		local cur = WS
-		for seg in string.gmatch(path, "[^/]+") do
-			cur = cur and cur:FindFirstChild(seg)
-			if not cur then return nil end
-		end
-		return cur
-	end
-	local function killRoot(name) kill(WS:FindFirstChild(name)) end
-	local function killPath(path) kill(findPath(path)) end
-	local function killNamed(root, names)
-		if not root then return end
-		local function walk(inst)
-			for _, c in ipairs(inst:GetChildren()) do
-				if names[c.Name] then kill(c) else walk(c) end
-			end
-		end
-		walk(root)
-	end
-	local function moveInst(inst, dx, dz)
-		if not inst then return end
-		local delta = Vector3.new(dx, 0, dz)
-		for _, p in ipairs(partsOf(inst)) do
-			p.CFrame = p.CFrame + delta
-			movedParts += 1
-		end
-	end
-	local function movePath(path, dx, dz) moveInst(findPath(path), dx, dz) end
-	local function inRect(x, z, r) return x >= r[1] and x <= r[3] and z >= 
+					Enum.Material.Smoot

@@ -1,4 +1,15 @@
- while it shows;
+new(0.25, 0); c.Parent = img
+		local pad = btn:FindFirstChildOfClass("UIPadding")
+		local function apply()
+			local bh = btn.AbsoluteSize and btn.AbsoluteSize.Y or 0
+			if bh > 0 then
+				local sz = math.clamp(bh - 10, 24, 38)
+				img.Size = UDim2.fromOffset(sz, sz)
+			end
+			local tex = textureFor(names)
+			img.Visible = tex ~= nil
+			if tex then img.Image = tex end
+			-- shift centred text right of the icon only while it shows;
 			-- drawn fallback layout is untouched when no texture exists
 			if btn:IsA("TextButton") and (btn.Text or "") ~= "" then
 				if img.Visible and not pad then

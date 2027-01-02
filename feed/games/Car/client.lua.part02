@@ -1,4 +1,48 @@
-2) % 1, (v / 1.0) % 1
+ + d) * fx * fy
+	end
+	local function pattern(kind, u, v)
+		if kind == "brick" then
+			local rowH, bw = 0.85, 2.6
+			local row = math.floor(v / rowH)
+			local uu = u + (row % 2) * bw / 2
+			local col = math.floor(uu / bw)
+			local fu, fv = (uu / bw) % 1, (v / rowH) % 1
+			if fv < 0.16 or fu < 0.055 then return 0.92 + hash2(col, row) * 0.14, true end
+			local speck = 0.92 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.16
+			return (0.80 + hash2(col * 3, row * 7) * 0.38) * speck, false
+		elseif kind == "wood" then
+			local col = math.floor(u / 1.35)
+			local fu = (u / 1.35) % 1
+			local grain = 0.88 + 0.16 * math.sin(u * 19 + vnoise(u, v, 1.6) * 7)
+				+ hash2(col, 4) * 0.14
+			if fu < 0.07 then return 0.55, false end
+			if hash2(col, math.floor(v / 3.1)) > 0.86
+				and math.abs(fu - 0.5) < 0.13 and (v % 3.1) < 0.35 then
+				return 0.62 * grain, false
+			end
+			return grain, false
+		elseif kind == "concrete" then
+			local joint = (u % 6) < 0.10 or (v % 6) < 0.10
+			local agg = 0.90 + hash2(math.floor(u * 6), math.floor(v * 6)) * 0.20
+			local stain = 0.88 + vnoise(u, v, 4.5) * 0.24
+			if joint then return 0.62 * agg, false end
+			if math.abs(vnoise(u, v, 1.35) - 0.5) < 0.006 then return 0.60 * agg, false end
+			return agg * stain, false
+		elseif kind == "asphalt" then
+			local agg = 0.82 + hash2(math.floor(u * 7), math.floor(v * 7)) * 0.36
+			local patch = 0.90 + vnoise(u, v, 5.0) * 0.20
+			if math.abs(vnoise(u, v, 1.6) - 0.5) < 0.006 then return 0.55 * agg, false end
+			return agg * patch, false
+		elseif kind == "grass" then
+			local patch = 0.78 + vnoise(u, v, 5.5) * 0.5
+			local blade = hash2(math.floor(u * 9), math.floor(v * 9))
+			if blade > 0.82 then return 1.28 * patch, false end
+			if blade < 0.14 then return 0.70 * patch, false end
+			return patch, false
+		elseif kind == "shingle" then
+			local row = math.floor(v / 1.0)
+			local uu = u + (row % 2) * 1.1
+			local fu, fv = (uu / 2.2) % 1, (v / 1.0) % 1
 			local gran = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.24
 			if fv < 0.15 then return 0.50 * gran, false end
 			if fu < 0.05 then return 0.66 * gran, false end

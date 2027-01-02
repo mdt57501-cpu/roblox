@@ -788,11 +788,12 @@ local function rebuildShop()
 			Text = item.desc, TextColor3 = COL.muted, Font = Enum.Font.Gotham,
 			TextSize = 14, TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 }, card)
+		local afford = price and (state.coins or 0) >= price
 		local buy = make("TextButton", {
-			Text = price and ("BUY " .. price) or "OWNED / MAX",
+			Text = price and ((afford and "READY " or "BUY ") .. price) or "OWNED / MAX",
 			Position = UDim2.new(1, -162, 0, 16), Size = UDim2.new(0, 148, 0, 46),
-			BackgroundColor3 = price and Color3.fromRGB(150, 104, 26)
-				or Color3.fromRGB(70, 76, 88),
+			BackgroundColor3 = afford and Color3.fromRGB(38, 160, 92)
+				or (price and Color3.fromRGB(150, 104, 26) or Color3.fromRGB(70, 76, 88)),
 			TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 16,
 			ZIndex = 12 }, card)
 		corner(buy, 10)
@@ -932,6 +933,9 @@ local function renderState()
 		objectiveLabel.Text = string.format(
 			"RESUME: %s is saved at %.0f%% - TAKE A JOB to jump back in",
 			sj.name, sj.savedPct)
+	elseif (state.jobsDone or 0) == 0 and state.tiers and (state.tiers.shovel or 0) == 0
+		and (state.coins or 0) >= 60 then
+		objectiveLabel.Text = "START: SHOP Steel-Edge Shovel (60 starter coins), then TAKE A JOB - QUICK job"
 	elseif (state.jobsDone or 0) == 0 and not state.seenIntro then
 		objectiveLabel.Text = "START: open TAKE A JOB, take a QUICK job - ~5 min, pays for your first upgrade"
 	elseif (state.coins or 0) >= 60 then -- crewB starter shovel price

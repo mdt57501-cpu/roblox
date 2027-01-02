@@ -2481,6 +2481,65 @@ local function buildHub()
 		P(hub, Vector3.new(6.4, 0.22, 0.22), CFrame.new(x, 5.6, 48) * CFrame.Angles(0, 0, math.rad(90)),
 			C.woodDark, Enum.Material.Wood, { name = "UmbrellaPole", shape = Enum.PartType.Cylinder, query = false })
 	end
+	-- CrewA detail: ingredient market cart in the free patio slot
+	-- between the x=30/58 umbrella tables (walk line x=0 clear).
+	-- Striped canopy (named CanopyStripe*), spoked wheels (CartWheel*
+	-- anim-ready), crates of tomatoes/basil, cheese wheels, flour
+	-- sacks. Decor query=false, cart body collide like tables.
+	do
+		local gx, gz = 44, 48
+		box(hub, gx, 2.0, gz, 9.5, 2.6, 4.6, C.woodDark, Enum.Material.WoodPlanks, 0,
+			{ name = "MarketCartBody", collide = true, shadow = true, tex = "wood" })
+		box(hub, gx, 3.45, gz, 10.1, 0.3, 5.2, C.marble, Enum.Material.Marble, 0,
+			{ name = "MarketCartCounter", query = false, tex = "marble" })
+		for _, sx in ipairs({ -4.2, 4.2 }) do
+			P(hub, Vector3.new(5.2, 0.32, 0.32),
+				CFrame.new(gx + sx, 5.6, gz) * CFrame.Angles(0, 0, math.rad(90)),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "CartCanopyPost", shape = Enum.PartType.Cylinder, query = false })
+			P(hub, Vector3.new(0.55, 3.6, 3.6),
+				CFrame.new(gx + sx, 1.8, gz + 2.55) * CFrame.Angles(0, 0, math.rad(90)),
+				C.woodDark, Enum.Material.Wood,
+				{ name = "CartWheel" .. (sx < 0 and "L" or "R"), shape = Enum.PartType.Cylinder, query = false, tex = "wood" })
+			P(hub, Vector3.new(0.7, 0.9, 0.9),
+				CFrame.new(gx + sx, 1.8, gz + 2.55) * CFrame.Angles(0, 0, math.rad(90)),
+				C.brass, Enum.Material.Metal,
+				{ name = "CartWheelHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 0, 7 do -- striped canopy, slight pitch toward street
+			box(hub, gx - 4.9 + i * 1.4, 8.35, gz, 1.4, 0.22, 6.4,
+				i % 2 == 0 and C.red or C.cream, Enum.Material.Fabric, 0,
+				{ name = "CanopyStripe" .. i, query = false })
+		end
+		for i = 0, 7 do -- scalloped canopy valance
+			ball(hub, gx - 4.9 + i * 1.4, 7.95, gz + 3.15, 1.35, 0.85, 0.3,
+				i % 2 == 0 and C.cream or C.red, Enum.Material.Fabric,
+				{ name = "CanopyScallop" .. i, query = false })
+		end
+		for ci, crate in ipairs({ { -3.1, Color3.fromRGB(216, 56, 44) },
+			{ 0, C.green }, { 3.1, Color3.fromRGB(240, 196, 84) } }) do
+			box(hub, gx + crate[1], 4.15, gz - 0.7, 2.7, 1.1, 2.7,
+				Color3.fromRGB(156, 112, 70), Enum.Material.WoodPlanks, 0,
+				{ name = "CartCrate" .. ci, query = false, tex = "wood" })
+			for k = 0, 3 do
+				ball(hub, gx + crate[1] - 0.65 + (k % 2) * 1.3, 4.95,
+					gz - 1.35 + math.floor(k / 2) * 1.3, 1.05, 0.95, 1.05,
+					crate[2], Enum.Material.SmoothPlastic,
+					{ name = "CartProduce" .. ci .. "_" .. k, query = false, refl = 0.25 })
+			end
+		end
+		for i = 1, 2 do -- cheese wheels on the counter front edge
+			P(hub, Vector3.new(0.8, 2.0, 2.0),
+				CFrame.new(gx - 2.2 + i * 2.6, 4.55, gz + 1.75) * CFrame.Angles(math.rad(90), 0, 0),
+				Color3.fromRGB(246, 206, 96), Enum.Material.SmoothPlastic,
+				{ name = "CartCheeseWheel" .. i, shape = Enum.PartType.Cylinder, query = false })
+		end
+		for i = 1, 2 do -- flour sacks leaning at the cart end
+			ball(hub, gx + 5.6, 1.05, gz - 1.2 + i * 2.2, 2.1, 2.1, 1.7,
+				Color3.fromRGB(238, 228, 204), Enum.Material.Fabric,
+				{ name = "CartFlourSack" .. i, query = false })
+		end
+	end
 	for x = -66, 66, 22 do
 		if x ~= 0 then -- keep the spawn->door walk line clear
 			box(hub, x, 1.0, 57.5, 9, 2.0, 2.6, C.brick, Enum.Material.Brick, 0, { name = "Planter", collide = true, shadow = true })

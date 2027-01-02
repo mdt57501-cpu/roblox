@@ -491,6 +491,17 @@ local loadSwatch = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = U
 corner(loadSwatch, 6)
 local _, loadFill = bar(hud, UDim2.fromOffset(196, 16), UDim2.fromOffset(46, 115), Color3.fromRGB(128, 152, 120))
 local loadLabel = label(hud, "load", UDim2.fromOffset(84, 24), UDim2.fromOffset(248, 110), 13)
+-- CrewA UI: wet paint drips hanging off the load bar (Painting-only
+-- look); color + length follow the loaded paint in refreshHUD.
+settings._loadDrips = {}
+for i, dx in ipairs({ 58, 118, 196 }) do
+	local drip = make("Frame", { Name = "LoadDrip" .. i,
+		Size = UDim2.fromOffset(7, 10), Position = UDim2.fromOffset(dx, 129),
+		BackgroundColor3 = Color3.fromRGB(128, 152, 120),
+		BorderSizePixel = 0, ZIndex = 6 }, hud)
+	corner(drip, 3)
+	settings._loadDrips[i] = drip
+end
 local objectiveLabel = label(hud, "Next: tap TAKE A JOB (bottom right) to pick a job", UDim2.fromOffset(320, 52), UDim2.fromOffset(12, 140), 13,
 	Color3.fromRGB(255, 238, 200))
 -- CREW-A next-goal HUD (always visible): wet roller stripe that fills
@@ -835,7 +846,7 @@ tutClose.MouseButton1Click:Connect(function()
 	pushSettings()
 end)
 local TUTORIAL = {
-	"1. JOBS button: pick the START HERE quick job. We send you to your own private site.",
+	"1. TAKE A JOB button (bottom right): pick the START HERE quick job. We send you to your own private site.",
 	"2. Hold E at the job sign to tape the edges (+8% pay), then check your loaded color matches the order.",
 	"3. Hold LEFT MOUSE and drag the roller over the walls. Paint lays where the roller passes.",
 	"4. Load running low or wrong color? Dip at the tray (TRAY marker): COLORS pick, then DIP.",
@@ -1171,7 +1182,7 @@ local function rebuildJobs()
 			local sentAt = os.clock()
 			task.delay(9, function()
 				if os.clock() - sentAt >= 9 and not (state and state.job) then
-					showToast("Site didn't load -- tap JOBS and take it again. If it keeps failing, tell the crew chief.")
+					showToast("Site didn't load -- tap TAKE A JOB (bottom right) and take it again. If it keeps failing, tell the crew chief.")
 				end
 			end)
 		end)
@@ -1324,13 +1335,20 @@ local function refreshHUD()
 			state.job.bodyPct, bn, state.job.trimPct, tn, state.job.mess,
 			state.job.taped and "   TAPED" or "   not taped")
 	else
-		jobLabel.Text = "At the hub -- JOBS to pick work, SHOP for gear"
+		jobLabel.Text = "At the hub -- TAKE A JOB (bottom right), SHOP for gear"
 		setBar(pctFill, 0)
 		zoneLabel.Text = ""
 	end
 	local loadedC, loadedName = paletteRGB(state.loadedColor)
 	loadSwatch.BackgroundColor3 = loadedC
 	loadFill.BackgroundColor3 = loadedC
+	if settings._loadDrips then
+		local lf = state.loadMax > 0 and state.load / state.loadMax or 0
+		for i, drip in ipairs(settings._loadDrips) do
+			drip.BackgroundColor3 = loadedC
+			drip.Size = UDim2.fromOffset(7, lf > 0.02 and (6 + lf * (5 + i * 3)) or 0)
+		end
+	end
 	setBar(loadFill, state.loadMax > 0 and state.load / state.loadMax or 0)
 	loadLabel.Text = loadedName .. (state.overloaded and " DRIPPING!" or ((state.load or 99) < 18 and " LOW - DIP!" or "")) -- round 8 text, not color-only
 	rollerBtn.BackgroundColor3 = state.tool == "roller" and Color3.fromRGB(44, 110, 112)
@@ -2121,7 +2139,7 @@ local function bindRemotes()
 				comboStart, comboMark = nil, 0
 			end
 			if prevCoins == nil and (tonumber(s.jobsDone) or 0) == 0 and not s.job then
-				showToast("Welcome to TrueCoat! Tap JOBS and pick a QUICK job -- we send you to your site. Hold LEFT MOUSE + drag to paint.")
+				showToast("Welcome to TrueCoat! Tap TAKE A JOB (bottom right) and pick a QUICK job -- we send you to your site. Hold LEFT MOUSE + drag to paint.")
 			end
 			prevJob, prevCoins = s.job, s.coins
 			prevPct = s.job and s.job.pct or nil
@@ -3102,8 +3120,8 @@ settings.TEX.start()
 		npcShort = "Paula",
 		npcSeed = 19,
 		roles = {"Lead Painter", "Trimmer", "Prep Hand", "Color Mixer"},
-		objStart = "Take a job to start",
-		objSub = "Match body + trim colors — follow the arrows",
+		objStart = "Tap TAKE A JOB (bottom right)",
+		objSub = "QUICK house first — match body + trim colors",
 		objWork = "Paint",
 		careerName = "Painting career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",

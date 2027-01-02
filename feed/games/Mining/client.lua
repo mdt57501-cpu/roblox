@@ -371,6 +371,15 @@ local progBg = frame(gui, 0.5, 0.142, 0.5, 0.02, rgb(24, 20, 18), 0.15) -- R9 be
 progBg.AnchorPoint = Vector2.new(0.5, 0)
 local progFill = frame(progBg, 0, 0, 0, 1, GOLD, 0)
 progBg.Visible = false
+-- Crew C UI: four ore-strata ticks (coal/copper/gold/gem) riding
+-- the progress bar, lit as pct crosses each quarter (own motif).
+R8C.strataTicks = {}
+for i, col in ipairs({ rgb(70, 70, 80), rgb(220, 120, 60), rgb(255, 196, 64), rgb(90, 230, 255) }) do
+	local tick = frame(progBg, (i - 0.5) / 4, 0.5, 0.035, 1.9, col, 0)
+	tick.Name = "CrewCStrataTick" .. i
+	tick.AnchorPoint = Vector2.new(0.5, 0.5); tick.Active = false
+	R8C.strataTicks[i] = tick
+end
 
 -- side buttons
 local jobsBtn = button(gui, "TAKE A JOB", 0.012, 0.16, 0.115, 0.055, rgb(34, 158, 92)) -- R9 labeled JOBS (panel still MINING CONTRACTS), always visible
@@ -1132,6 +1141,9 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		end
 		progBg.Visible = true
 		progFill.Size = UDim2.new(math.clamp(s.job.pct / 100, 0, 1), 0, 1, 0)
+		for i, tick in ipairs(R8C.strataTicks or {}) do
+			tick.BackgroundTransparency = s.job.pct >= i * 25 and 0 or 0.6
+		end
 		finishBtn.Visible = true
 		leaveBtn.Visible = true
 		leaveBtn.Text = "LEAVE"

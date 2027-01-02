@@ -1112,6 +1112,11 @@ local function refreshShop()
 			for i = 1, u.maxTier do pips ..= (i <= u.tier and "[#] " or "[ ] ") end
 			label(card, u.label .. "  " .. pips, 380, 30, 18, 6, 18)
 			label(card, u.blurb, 400, 26, 18, 38, 13, Color3.fromRGB(205, 218, 205))
+			if id == "reach" and u.tier == 0 and u.price and state.coins >= u.price then
+				local ribbon = frame(card, 118, 22, 300, 6, GREEN, 0)
+				label(ribbon, "FIRST BUY", 118, 22, 0, 0, 13,
+					Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
+			end
 			if u.price then
 				local buy = button(card, (state.coins >= u.price and "BUY " or "") .. u.price .. " coins", 132, 52, 434, 16,
 					state.coins >= u.price and GREEN or Color3.fromRGB(96, 96, 100))
@@ -1765,7 +1770,10 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		carriedLbl.Text = atSite and ((not (s.seen and s.seen.firstSort) and (s.totalSorted or 0) < 5)
 			and "Step 1: CLICK a piece of trash with your mouse. Step 2: CLICK its matching bin."
 			or "Click directly on trash with your mouse to grab it")
-			or "Welcome to the depot - open JOBS to start a route"
+			or ((s.jobsDone or 0) == 0 and s.upgrades and s.upgrades.reach
+				and (s.upgrades.reach.tier or 0) == 0 and (s.coins or 0) >= 50
+				and "Starter coins ready: GEAR SHOP Longer Grabber (50), then TAKE A JOB")
+				or "Welcome to the depot - open TAKE A JOB to start a route"
 		carriedCard.BackgroundColor3 = PANEL
 	end
 	trophyBtn.Visible = not atSite
@@ -1879,14 +1887,4 @@ end)
 		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = parent
 	end
 	local function stroke(parent, color, thick)
-		local s = Instance.new("UIStroke"); s.Color = color
-		s.Thickness = thick; s.Parent = parent; return s
-	end
-	local function label(parent, text, size, pos, textSize, color, align)
-		local l = Instance.new("TextLabel")
-		l.Text = text; l.Size = size; l.Position = pos
-		l.BackgroundTransparency = 1; l.BorderSizePixel = 0
-		l.TextColor3 = color or WHITE; l.Font = Enum.Font.GothamBlack
-		l.TextSize = textSize; l.TextWrapped = true
-		l.TextXAlignment = align or Enum.TextXAlignment.Left
-		l.T
+		local s = In

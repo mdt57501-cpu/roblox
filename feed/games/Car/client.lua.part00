@@ -388,6 +388,17 @@ local hintLabel = label(tankFrame, "Foam -> mitt -> rinse -> dry", UDim2.fromOff
 	UDim2.fromOffset(12, 50), 13, Color3.fromRGB(205, 220, 235))
 hintLabel.TextWrapped = true
 hintLabel.TextYAlignment = Enum.TextYAlignment.Top
+-- Crew C UI: foam-bubble pips riding the water bar (own motif,
+-- lit by tank fraction; non-interactive, never eats clicks).
+for i = 1, 5 do
+	local pip = Instance.new("Frame")
+	pip.Name = "CrewCBubblePip" .. i; pip.AnchorPoint = Vector2.new(0.5, 0.5)
+	pip.Position = UDim2.fromOffset(12 + (i - 0.5) * 214 / 5, 38)
+	pip.Size = UDim2.fromOffset(13, 13)
+	pip.BackgroundColor3 = Color3.fromRGB(214, 240, 255); pip.BorderSizePixel = 0
+	pip.Active = false; pip.Parent = tankFrame
+	local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0.5, 0); pc.Parent = pip
+end
 -- right: job card
 local jobCard = make("Frame", { Size = UDim2.fromOffset(272, 330),
 	Position = UDim2.new(1, -286, 0.5, -190), BackgroundColor3 = PANEL_BG,
@@ -1078,6 +1089,18 @@ local function refreshHUD()
 	setBar(xpFill, state.xpNext and state.xp / state.xpNext or 0)
 	tankLabel.Text = string.format("Water tank %d/%d", state.tank or 0, state.tankMax or 100)
 	setBar(tankFill, (state.tank or 0) / math.max(1, state.tankMax or 100))
+	do -- Crew C: bubble pips + bar colour read empty/low at a glance
+		local frac = (state.tank or 0) / math.max(1, state.tankMax or 100)
+		tankFill.BackgroundColor3 = frac <= 0 and Color3.fromRGB(235, 70, 60)
+			or frac < 0.2 and Color3.fromRGB(255, 170, 60)
+			or Color3.fromRGB(80, 170, 240)
+		for _, pip in ipairs(tankFrame:GetChildren()) do
+			local idx = tonumber(string.match(pip.Name, "^CrewCBubblePip(%d)$") or "")
+			if idx then
+				pip.BackgroundTransparency = frac >= idx / 5 and 0 or 0.65
+			end
+		end
+	end
 	if state.tool and state.tool ~= currentTool then
 		currentTool = state.tool
 		refreshToolBar()
@@ -1123,7 +1146,14 @@ local function refreshHUD()
 	if job then
 		jobCard.Visible = true
 		toolBar.Visible = true; tankFrame.Visible = true -- WorkerC
-		objective.Text = job.pct >= job.finishPct and "FINISH JOB to get paid - or push to 95% for the tip!" or ("o Foam -> # mitt -> ~ rinse -> = dry  -  finish at " .. job.finishPct .. "%")
+		-- Crew C blocker: tank empties ~70s into spraying (100 tank,
+		-- foam/rinse drain per 0.1s tick) but objective/trail kept
+		-- pointing at panels foam/rinse could no longer touch.
+		local sprayNeeded = (job.nextCounts and ((job.nextCounts.foam or 0)
+			+ (job.nextCounts.rinse or 0)) or 0) > 0
+		objective.Text = (state.tank or 0) <= 0 and sprayNeeded
+			and "Tank empty -- follow the trail to the WATER spigot, stand there to refill, then foam/rinse again"
+			or job.pct >= job.finishPct and "FINISH JOB to get paid - or push to 95% for the tip!" or ("o Foam -> # mitt -> ~ rinse -> = dry  -  finish at " .. job.finishPct .. "%")
 		jobName.Text = job.name .. " (" .. string.upper(job.tier) .. ")"
 		jobPct.Text = string.format("%.1f%%", job.pct)
 		jobPct.TextColor3 = job.pct >= job.finishPct and GREEN or Color3.fromRGB(245, 248, 252)
@@ -2019,31 +2049,4 @@ local function bindRemotes(folder)
 end
 task.spawn(function()
 	local folder = (function() -- STATE-SAFETY v1: prefer the complete Remotes folder
-		-- Duplicate folders (stale place / script re-run) made
-		-- WaitForChild bind the wrong one and state never arrived.
-		-- Poll briefly for the folder holding every required remote;
-		-- fall back to the most complete one seen.
-		local required = { "ToolAim", "SetTool", "BuyUpgrade", "TakeJob", "FinishJob", "LeaveJob", "StateUpdate", "Toast", "ToolFX", "PanelInit", "PanelStroke", "PanelClear", "OpenPanel", "SetSoundPrefs", "SetSettings", "DriveInput", "CoopInvite", "CoopRespond", "CoopLeave", "PanelStrokeBatch", "PrestigeRequest" }
-		local deadline = os.clock() + 20
-		local best, bestScore, polls = nil, -1, 0
-		while true do
-			polls += 1
-			for _, c in ipairs(ReplicatedStorage:GetChildren()) do
-				if c.Name == "Remotes" and c:IsA("Folder") then
-					local score = 0
-					for _, n in ipairs(required) do if c:FindFirstChild(n) then score += 1 end end
-					if score > bestScore then best, bestScore = c, score end
-				end
-			end
-			-- Complete folder: bind now. Folder with the state remote
-			-- but missing optional remotes: brief grace for a more
-			-- complete duplicate to replicate, then bind (server reuses
-			-- and tops up this folder; never stall the HUD on optionals).
-			if bestScore >= #required or os.clock() >= deadline or polls >= 80 then break end
-			if polls >= 4 and best and best:FindFirstChild("StateUpdate") then break end
-			-- no folder yet: keep polling (background bind)
-			task.wait(0.25)
-		end
-		if best and not best.Parent then
-			-- chosen folder was destroyed by server dedupe: rescan once
-			best, bestScore = nil, -
+		-- Duplicate folders (

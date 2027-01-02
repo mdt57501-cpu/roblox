@@ -1,4 +1,28 @@
- .. "|" .. steer .. "|" .. tostring(brake)
+= hint end
+	end
+	if driveExitRequested then
+		driveExitRequested = false
+		fire("DriveInput", 0, 0, "exit", false)
+		return
+	end
+	local function keyDown(...)
+		for _, k in ipairs({ ... }) do if driveKeys[k] then return true end end
+		return false
+	end
+	local throttle, steer, brake = 0, 0, false
+	if keyDown(Enum.KeyCode.W, Enum.KeyCode.Up) or driveTouch.gas then
+		throttle = 1
+	elseif keyDown(Enum.KeyCode.S, Enum.KeyCode.Down) or driveTouch.brakeRev then
+		throttle = -1
+	end
+	if keyDown(Enum.KeyCode.D, Enum.KeyCode.Right) or driveTouch.right then
+		steer = 1
+	elseif keyDown(Enum.KeyCode.A, Enum.KeyCode.Left) or driveTouch.left then
+		steer = -1
+	end
+	if keyDown(Enum.KeyCode.Space) then brake = true end
+	if riding then throttle, steer, brake = 0, 0, false end
+	local key = throttle .. "|" .. steer .. "|" .. tostring(brake)
 	driveAcc += (dt or 0.016)
 	if key ~= driveLastKey or driveAcc >= 0.15 then
 		driveLastKey = key
@@ -93,7 +117,7 @@ local function bindRemotes()
 				comboStart, comboMark = nil, 0
 			end
 			if prevCoins == nil and (tonumber(s.jobsDone) or 0) == 0 and not s.job then
-				showToast("Welcome to TrueCoat! Tap JOBS and pick a QUICK job -- we send you to your site. Hold LEFT MOUSE + drag to paint.")
+				showToast("Welcome to TrueCoat! Tap TAKE A JOB (bottom right) and pick a QUICK job -- we send you to your site. Hold LEFT MOUSE + drag to paint.")
 			end
 			prevJob, prevCoins = s.job, s.coins
 			prevPct = s.job and s.job.pct or nil
@@ -1074,8 +1098,8 @@ settings.TEX.start()
 		npcShort = "Paula",
 		npcSeed = 19,
 		roles = {"Lead Painter", "Trimmer", "Prep Hand", "Color Mixer"},
-		objStart = "Take a job to start",
-		objSub = "Match body + trim colors — follow the arrows",
+		objStart = "Tap TAKE A JOB (bottom right)",
+		objSub = "QUICK house first — match body + trim colors",
 		objWork = "Paint",
 		careerName = "Painting career",
 		crewHint = "Invite crew from the CO-OP CREW panel.",
@@ -1871,25 +1895,4 @@ museIcon(railBtns["TRAIL"], "UI_TrailArrowsIcon", UDim2.fromOffset(9, 1), 36, 32
 	-- CHEVRON TRAIL: two angled bars per marker forming a >, flowing
 	-- toward the tracked target (client-only, non-collide/query/touch)
 	local arrows = {}
-	local arrowFolder = mk("Folder", { Name = "WorkerE_Trail" }, workspace)
-	for i = 1, 9 do
-		local chev = {}
-		for _, side in ipairs({ "l", "r" }) do
-			chev[side] = mk("Part", { Name = "Chevron" .. i .. side,
-				Size = Vector3.new(0.58, 0.4, 2.0),
-				Color = GREEN, Material = Enum.Material.Neon, Anchored = true,
-				CanCollide = false, CanQuery = false, CanTouch = false,
-				CastShadow = false, Transparency = 1 }, arrowFolder)
-		end
-		arrows[i] = chev
-	end
-	local eHeldAt, nearNpc = nil, nil
-	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
-		if input.KeyCode == Enum.KeyCode.M then
-			if panel.Visible then showOnly(nil) else openPanel(curTab) end
-		end
-		if input.KeyCode == Enum.KeyCode.T then openDlg() end
-	end) end
-	if UIS.Inpu
+	local arrowFolder = mk("Folder", { Name =
