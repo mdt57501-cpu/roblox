@@ -1381,9 +1381,66 @@ local function spawnDensity(g)
 	box(tr, 6.4, 5.4, 6.6, 58.5, 3.9, 66, C.depotGreen, Enum.Material.Metal, { collide = true, name = "TruckCab" })
 	box(tr, 0.4, 2.6, 5.6, 61.8, 5.1, 66, Color3.fromRGB(170, 205, 225), Enum.Material.Glass, { name = "TruckWindshield" })
 	for _, wx in ipairs({ 44, 54, 59.5 }) do for _, wz in ipairs({ 62.3, 69.7 }) do
-		cyl(tr, 1, 3, wx, 1.5, wz, C.iron, Enum.Material.Rubber, { rz = 0, name = "TruckWheel" })
+		-- axle along Z (truck length is X): yaw the cylinder, was rz=0
+		-- which left discs facing east/west like rolling sideways.
+		cyl(tr, 1, 3, wx, 1.5, wz, C.iron, Enum.Material.Rubber,
+			{ ry = math.pi / 2, rz = 0, name = "TruckWheel" })
+		cyl(tr, 1.12, 1.35, wx, 1.5, wz, C.steel, Enum.Material.Metal,
+			{ ry = math.pi / 2, rz = 0, query = false, shadow = false, name = "TruckHub" })
 	end end
 	sign(tr, 11, 3.4, 48, 6.4, 69.65, 0, "CITY CLEANUP", C.depotGreen, C.white)
+	-- Detail round: spawn-foreground truck was a flat cream box with a
+	-- blank rear. Open hopper mouth + ram plate + hazard stripes at
+	-- the rear, body ribs/stripe, solid glossy cab side glass, grille.
+	-- Parked decoration only; detail parts never collide/query.
+	do
+		local function D(sx, sy, sz, x, y, z, col, mat, opts)
+			opts = opts or {}; opts.query = false; opts.shadow = false
+			return box(tr, sx, sy, sz, x, y, z, col, mat, opts)
+		end
+		D(0.35, 4.8, 5.6, 40.35, 5.5, 66, Color3.fromRGB(24, 28, 30),
+			Enum.Material.Metal, { name = "ParkedHopperMouth" })
+		D(0.3, 3.5, 4.5, 40.12, 5.05, 66, C.steel, Enum.Material.Metal,
+			{ name = "ParkedRamPlate" })
+		for _, rz2 in ipairs({ 64.55, 66, 67.45 }) do
+			D(0.22, 3.5, 0.45, 39.92, 5.05, rz2, C.steelDark, Enum.Material.Metal,
+				{ name = "ParkedRamRib" })
+		end
+		D(0.55, 0.75, 6.4, 40.3, 8.25, 66, C.depotGreen, Enum.Material.Metal,
+			{ name = "ParkedHopperFrame" })
+		for _, fz in ipairs({ 62.85, 69.15 }) do
+			D(0.55, 5.4, 0.75, 40.3, 5.5, fz, C.depotGreen, Enum.Material.Metal,
+				{ name = "ParkedHopperFrame" })
+		end
+		for i = 0, 3 do -- hazard stripes under the mouth
+			D(0.22, 1.7, 0.85, 40.15, 2.15, 63.85 + i * 1.45,
+				i % 2 == 0 and Color3.fromRGB(238, 92, 52) or C.depotCream,
+				Enum.Material.SmoothPlastic, { noJitter = true, name = "ParkedHazard" })
+		end
+		for i = 0, 5 do -- body ribs on the sign-free north face
+			D(0.55, 6.9, 0.22, 42.6 + i * 2.35, 5.2, 62.38, C.depotGreen,
+				Enum.Material.Metal, { name = "ParkedBodyRib" })
+		end
+		for _, sz2 in ipairs({ 62.4, 69.6 }) do
+			D(14.6, 0.9, 0.18, 48, 2.95, sz2, C.amber, Enum.Material.Metal,
+				{ noJitter = true, name = "ParkedSideStripe" })
+			D(4.6, 2.2, 0.25, 58.3, 5.15, sz2 == 62.4 and 62.6 or 69.4,
+				Color3.fromRGB(120, 195, 230), Enum.Material.Glass,
+				{ transp = 0.15, refl = 0.45, name = "ParkedCabGlass" })
+			D(0.2, 0.35, 1.2, 59.6, 4.35, sz2 == 62.4 and 62.55 or 69.45,
+				C.iron, Enum.Material.Metal, { name = "ParkedDoorHandle" })
+			D(0.85, 1.5, 0.3, 61.35, 5.7, sz2 == 62.4 and 62.15 or 69.85,
+				C.iron, Enum.Material.SmoothPlastic, { name = "ParkedMirror" })
+		end
+		D(0.3, 1.7, 4.7, 61.85, 2.55, 66, C.iron, Enum.Material.Metal,
+			{ name = "ParkedGrille" })
+		for _, lz in ipairs({ 63.85, 68.15 }) do
+			D(0.32, 0.85, 1.15, 61.9, 3.65, lz, Color3.fromRGB(255, 240, 190),
+				Enum.Material.Glass, { noJitter = true, name = "ParkedHeadlight" })
+		end
+		D(0.75, 0.95, 6.9, 61.95, 1.15, 66, C.steelDark, Enum.Material.Metal,
+			{ name = "ParkedBumper" })
+	end
 	for _, s in ipairs({ -1, 1 }) do -- horizon warehouses
 		local x = s * 128
 		box(m, 52, 26, 40, x, 13, -36, s < 0 and Color3.fromRGB(196, 188, 172) or Color3.fromRGB(176, 188, 196),
@@ -1600,36 +1657,4 @@ local function buildHub()
 		sortingBin(sh, -192 + (i - 1) * 9.5, -30, 0, cat, 0.32)
 		sortingBin(sh, -192 + (i - 1) * 9.5, -46, math.pi, cat, 0.32)
 	end
-	dumpster(sh, -178, -70, 0, C.depotGreen, 0.32)
-	-- ROUND 3 INTERIOR: sorting hall is now a real enterable room.
-	-- Walls N/W/E + south segments leaving a 22-stud open entrance
-	-- (bins stay reachable); conveyor, lockers, break corner, office
-	-- nook, catwalk, hanging lights (capped). Collision-safe: every
-	-- wall/furniture piece that should block is collide=true, the
-	-- entrance and bin approach lanes stay clear.
-	local hall = model(sh, "DepotInterior")
-	local wallCol, ribCol = Color3.fromRGB(214, 206, 188), Color3.fromRGB(168, 160, 140)
-	box(hall, 46, 15, 1.0, -178, 7.8, -60, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallN" })
-	box(hall, 1.0, 15, 44, -200.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallW" })
-	box(hall, 1.0, 15, 44, -155.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallE" })
-	box(hall, 11, 15, 1.0, -195, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSL" })
-	box(hall, 11, 15, 1.0, -161, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSR" })
-	for i = 0, 11 do box(hall, 0.7, 14.6, 0.5, -198 + i * 3.7, 7.8, -59.3, ribCol, Enum.Material.Metal, { shadow = false }) end
-	-- two-tone wainscot + clerestory glass + ceiling fascia/beams (no sky gap, no flat slab)
-	box(hall, 46, 4.2, 0.4, -178, 2.4, -59.4, C.depotGreen, Enum.Material.Metal, { shadow = false })
-	box(hall, 0.4, 4.2, 44, -199.9, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
-	box(hall, 0.4, 4.2, 44, -156.1, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
-	for i = 0, 5 do box(hall, 6.2, 3.4, 0.3, -195 + i * 7, 12.6, -59.4, C.glass, Enum.Material.Glass,
-		{ transp = 0.25, refl = 0.35, shadow = false, name = "HallClerestory" }) end
-	box(hall, 47, 2.6, 1.2, -178, 16.4, -60, C.depotGreen, Enum.Material.Metal, { name = "HallFasciaN" })
-	box(hall, 1.2, 2.6, 45, -200.5, 16.4, -38, C.depotGreen, Enum.Material.Metal)
-	box(hall, 1.2, 2.6, 45, -155.5, 16.4, -38, C.depotGreen, Enum.Material.Metal)
-	for i = 0, 4 do box(hall, 45, 0.9, 1.1, -178, 15.9, -56 + i * 9.5, C.steelDark, Enum.Material.Metal, { name = "HallBeam" }) end
-	box(hall, 45, 0.18, 43, -178, 0.35, -38, C.concrete, Enum.Material.Concrete, { collide = true, name = "InteriorFloor" })
-	for i = 0, 7 do box(hall, 45, 0.2, 0.35, -178, 0.36, -57 + i * 5.6, C.concreteDark, Enum.Material.Concrete, { shadow = false }) end
-	for i = 0, 7 do box(hall, 0.35, 0.2, 43, -197 + i * 5.6, 0.36, -38, C.concreteDark, Enum.Material.Concrete, { shadow = false }) end
-	for i, cat in ipairs(CATEGORIES) do -- painted category lanes on the floor
-		box(hall, 3.1, 0.1, 34, -192 + (i - 1) * 9.5, 0.5, -33, CAT_INFO[cat].dark,
-			Enum.Material.SmoothPlastic, { shadow = false, name = "InteriorLane_" .. cat })
-	end
-	-- conveyor along the n
+	dumpster(sh, -178, -70, 0, C.depo

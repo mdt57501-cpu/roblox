@@ -1,4 +1,48 @@
-ain")
+* 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
+			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
+			for i = 0, 8 do post(fe, 3.6, 0.18, faceX - side * 6.7, fy + 1.8, fz - 14.5 + i * 3.6, C.iron, Enum.Material.Metal, { shadow = false }) end
+			for i = 0, 8 do
+				box(fe, 4.6, 0.4, 2.4, faceX - side * 3.6, fy + 1.4 + i * 1.38, fz + 16.5 + i * 2.35, C.iron, Enum.Material.Metal)
+			end
+			beam(fe, V(faceX - side * 5.9, fy + 4.6, fz + 15.5), V(faceX - side * 5.9, fy + 15.4, fz + 35), 0.18, C.iron, Enum.Material.Metal)
+		end
+		-- graffiti: abstract color shapes (no text, no assets)
+		for i = 0, 5 do
+			local gz2 = -D / 2 + 52 + i * 30 + rng:NextNumber(-5, 5)
+			local col = pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted, Color3.fromRGB(150, 120, 170) })
+			ball(wall, 0.5, rng:NextNumber(4.5, 7.5), rng:NextNumber(7, 12), faceX - side * 0.55, rng:NextNumber(4, 7), gz2,
+				col, Enum.Material.SmoothPlastic, { transp = 0.12, shadow = false })
+			ball(wall, 0.5, rng:NextNumber(2.5, 4.5), rng:NextNumber(3.5, 6.5), faceX - side * 0.6, rng:NextNumber(3.5, 6), gz2 + rng:NextNumber(-4, 4),
+				jitterColor(col, 0.35), Enum.Material.SmoothPlastic, { transp = 0.15, shadow = false })
+		end
+		avoid(wallX, 0, 30)
+	end
+	-- dumpsters, crate/barrel clusters, pallets, string lights overhead
+	dumpster(g, -17, -62, math.pi / 2, C.depotGreen, 0.36); dumpster(g, 17, 44, -math.pi / 2, C.steelDark, 0.36)
+	dumpster(g, -17, 78, math.pi / 2, Color3.fromRGB(96, 110, 124), 0.36)
+	avoid(-17, -62, 10); avoid(17, 44, 10); avoid(-17, 78, 10)
+	for _, cp in ipairs({ { 16, -84 }, { -15, -26 }, { 16, 8 }, { -16, 34 }, { 15, 88 }, { -52, -D / 2 + 16 }, { 54, D / 2 - 16 } }) do
+		crate(g, cp[1], 0.36, cp[2], 4.4, rng:NextNumber(0, 3))
+		crate(g, cp[1] + 4.6, 0.36, cp[2] + 1.5, 3.6, rng:NextNumber(0, 3))
+		crate(g, cp[1] + 1.8, 4.7, cp[2] + 0.6, 3.2, rng:NextNumber(0, 3))
+		hide(cp[1] - 4.2, cp[2] + 3.6)
+	end
+	for _, bp in ipairs({ { -18, -44 }, { 18, -58 }, { -18, 58 }, { 18, 70 } }) do
+		barrel(g, bp[1], bp[2], pick({ C.blueMuted, C.steelDark, C.depotGreen }), 0.36)
+		barrel(g, bp[1] + 3.4, bp[2] + 2.2, pick({ C.steel, C.amber }), 0.36)
+		hide(bp[1], bp[2] + 4.4)
+	end
+	palletStack(g, 14, -34, 0.15, 4, 0.36); palletStack(g, -14, 12, -0.1, 3, 0.36)
+	for i = 0, 4 do
+		local z = -72 + i * 36
+		stringLights(g, V(-25, 26, z), V(25, 26, z + 7), 3.2, 11)
+	end
+	for _, bp in ipairs({ { -19, -8, math.pi / 2 }, { 19, 24, -math.pi / 2 } }) do
+		bench(g, bp[1], bp[2], bp[3], 0.36); hide(bp[1] + (bp[3] > 0 and -3 or 3), bp[2])
+	end
+	lampPost(g, -21, -92, 0.36, { 4, 0 }); lampPost(g, 21, 92, 0.36, { -4, 0 })
+	-- end gates (chain) + signs
+	fenceRun(g, -W / 2, -D / 2, -28, -D / 2, 7, "chain"); fenceRun(g, 28, -D / 2, W / 2, -D / 2, 7, "chain")
 	fenceRun(g, -W / 2, D / 2, -28, D / 2, 7, "chain"); fenceRun(g, 28, D / 2, W / 2, D / 2, 7, "chain")
 	sign(g, 26, 5.5, 0, 11.5, -D / 2, 0, "SERVICE ALLEY", C.iron, C.white, { double = true })
 end
@@ -1820,71 +1864,4 @@ R.LeaveJob.OnServerEvent:Connect(function(player)
 	if d and not d.site then toast(player, "You are already at the depot.") return end
 	if d and d.site then
 		toast(player, string.format("Progress saved at %.1f%%. The site will be waiting.", sitePct(d.site)))
-		leaveSite(player, false)
-	end
-end)
-R.FinishJob.OnServerEvent:Connect(function(player)
-	if not remoteGate(player, "finish", 0.8) then return end
-	local d = playerData[player]
-	if not d then return end
-	if not d.site then toast(player, "Take a job from JOBS first.") return end
-	local site = d.site
-	if site.finishing then return end -- round 6: double-finish cannot double-pay
-	if site.player ~= player then
-		toast(player, "Crew lead " .. site.player.Name .. " calls FINISH - keep sorting, pay splits equally.")
-		return
-	end
-	local pct = sitePct(site)
-	if pct < CONFIG.FinishMinPct then
-		toast(player, string.format("Only %.1f%% clean - the crew chief wants at least %d%% before sign-off.",
-			pct, CONFIG.FinishMinPct))
-		return
-	end
-	local accuracy = site.attempts > 0 and site.correct / site.attempts or 1
-	local finaleBonus = 0
-	if site.def.tier == "big" then
-		if site.crushed then finaleBonus = 0.18
-		elseif site.finaleDone >= CONFIG.FinaleLoads then finaleBonus = 0.08 end
-	end
-	local cleanMult = 0.55 + 0.45 * (pct / 100)
-	local accMult = 0.7 + 0.3 * accuracy
-	local pay = math.floor(site.def.pay * cleanMult * accMult * (1 + finaleBonus))
-	local tip = 0
-	if pct >= 99 and accuracy >= 0.95 then tip = math.floor(site.def.pay * 0.15) end
-	-- Round 5 co-op: total pay is unchanged, split EQUALLY among crew
-	-- present (remainder to the crew lead so shares sum exactly).
-	-- Solo: one member, share == total, identical to before.
-	site.finishing = true -- locked before any coins move
-	local members = siteMembers(site)
-	local totalPay = pay + tip
-	local share = math.floor(totalPay / #members)
-	local remainder = totalPay - share * #members
-	for _, m in ipairs(members) do
-		local md = playerData[m]
-		if md then
-			-- prestige bonus applies per member on their equal share
-			local myPay = math.floor((share + (m == player and remainder or 0))
-				* prestigeMult(md))
-			md.coins += myPay
-			md.jobsDone += 1
-			recordContractJob(m)
-			-- Round 4 late game: crew ranks with one-time bonuses
-			local rankInfo = ({ [1] = { "Crew", 50 }, [3] = { "Regular", 100 },
-				[6] = { "Pro", 200 }, [10] = { "Veteran", 350 },
-				[16] = { "Foreman", 600 }, [25] = { "Depot Legend", 1000 },
-				[40] = { "Clean Sweep", 1750 }, [60] = { "City Keeper", 3000 },
-				[100] = { "Spotless", 6000 } })[md.jobsDone]
-			if rankInfo then
-				md.coins += rankInfo[2]
-				task.delay(1.2, function()
-					if playerData[m] == md then
-						toast(m, string.format("RANK UP: %s! +%d bonus coins. Goals + contracts are in your panels.",
-							rankInfo[1], rankInfo[2]))
-					end
-				end)
-			end
-			gainXP(m, site.def.tier == "big" and 120 or 35)
-			if m == player then
-				toast(m, string.format("%s signed off! %.1f%% clean, %.0f%% sorting accuracy. Pay %d coins%s.",
-					site.def.title, pct, accuracy * 100, pay,
-					tip > 0 and (" + " .
+		

@@ -1,4 +1,36 @@
-orth wall: belt, rollers, rails, legs, piles
+tGreen, 0.32)
+	-- ROUND 3 INTERIOR: sorting hall is now a real enterable room.
+	-- Walls N/W/E + south segments leaving a 22-stud open entrance
+	-- (bins stay reachable); conveyor, lockers, break corner, office
+	-- nook, catwalk, hanging lights (capped). Collision-safe: every
+	-- wall/furniture piece that should block is collide=true, the
+	-- entrance and bin approach lanes stay clear.
+	local hall = model(sh, "DepotInterior")
+	local wallCol, ribCol = Color3.fromRGB(214, 206, 188), Color3.fromRGB(168, 160, 140)
+	box(hall, 46, 15, 1.0, -178, 7.8, -60, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallN" })
+	box(hall, 1.0, 15, 44, -200.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallW" })
+	box(hall, 1.0, 15, 44, -155.5, 7.8, -38, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallE" })
+	box(hall, 11, 15, 1.0, -195, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSL" })
+	box(hall, 11, 15, 1.0, -161, 7.8, -16, wallCol, Enum.Material.Metal, { collide = true, name = "InteriorWallSR" })
+	for i = 0, 11 do box(hall, 0.7, 14.6, 0.5, -198 + i * 3.7, 7.8, -59.3, ribCol, Enum.Material.Metal, { shadow = false }) end
+	-- two-tone wainscot + clerestory glass + ceiling fascia/beams (no sky gap, no flat slab)
+	box(hall, 46, 4.2, 0.4, -178, 2.4, -59.4, C.depotGreen, Enum.Material.Metal, { shadow = false })
+	box(hall, 0.4, 4.2, 44, -199.9, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
+	box(hall, 0.4, 4.2, 44, -156.1, 2.4, -38, C.depotGreen, Enum.Material.Metal, { shadow = false })
+	for i = 0, 5 do box(hall, 6.2, 3.4, 0.3, -195 + i * 7, 12.6, -59.4, C.glass, Enum.Material.Glass,
+		{ transp = 0.25, refl = 0.35, shadow = false, name = "HallClerestory" }) end
+	box(hall, 47, 2.6, 1.2, -178, 16.4, -60, C.depotGreen, Enum.Material.Metal, { name = "HallFasciaN" })
+	box(hall, 1.2, 2.6, 45, -200.5, 16.4, -38, C.depotGreen, Enum.Material.Metal)
+	box(hall, 1.2, 2.6, 45, -155.5, 16.4, -38, C.depotGreen, Enum.Material.Metal)
+	for i = 0, 4 do box(hall, 45, 0.9, 1.1, -178, 15.9, -56 + i * 9.5, C.steelDark, Enum.Material.Metal, { name = "HallBeam" }) end
+	box(hall, 45, 0.18, 43, -178, 0.35, -38, C.concrete, Enum.Material.Concrete, { collide = true, name = "InteriorFloor" })
+	for i = 0, 7 do box(hall, 45, 0.2, 0.35, -178, 0.36, -57 + i * 5.6, C.concreteDark, Enum.Material.Concrete, { shadow = false }) end
+	for i = 0, 7 do box(hall, 0.35, 0.2, 43, -197 + i * 5.6, 0.36, -38, C.concreteDark, Enum.Material.Concrete, { shadow = false }) end
+	for i, cat in ipairs(CATEGORIES) do -- painted category lanes on the floor
+		box(hall, 3.1, 0.1, 34, -192 + (i - 1) * 9.5, 0.5, -33, CAT_INFO[cat].dark,
+			Enum.Material.SmoothPlastic, { shadow = false, name = "InteriorLane_" .. cat })
+	end
+	-- conveyor along the north wall: belt, rollers, rails, legs, piles
 	box(hall, 34, 0.5, 3.6, -178, 3.1, -55.5, C.iron, Enum.Material.Rubber, { collide = true, name = "ConveyorBelt" })
 	for i = 0, 11 do cyl(hall, 3.4, 0.55, -193 + i * 2.8, 2.75, -55.5, C.steel, Enum.Material.Metal, { rx = math.rad(90) }) end
 	for _, sz in ipairs({ -57.5, -53.5 }) do box(hall, 34, 0.8, 0.35, -178, 3.8, sz, C.steelDark, Enum.Material.Metal) end
@@ -1336,48 +1368,4 @@ SITE_BUILDERS.alley = function(g, W, D)
 			local fy = 17.5 + lvl * 12.5; local fz = side < 0 and -34 or 30
 			box(fe, 6.5, 0.5, 30, faceX - side * 3.6, fy, fz, C.iron, Enum.Material.Metal, { collide = true })
 			for i = 0, 9 do box(fe, 6.6, 0.56, 0.5, faceX - side * 3.6, fy, fz - 14 + i * 3.1, C.steelDark, Enum.Material.Metal, { shadow = false }) end
-			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side * 6.7, fy + 3.6, fz + 15), 0.2, C.iron, Enum.Material.Metal)
-			beam(fe, V(faceX - side * 6.7, fy + 1.9, fz - 15), V(faceX - side * 6.7, fy + 1.9, fz + 15), 0.15, C.iron, Enum.Material.Metal)
-			for i = 0, 8 do post(fe, 3.6, 0.18, faceX - side * 6.7, fy + 1.8, fz - 14.5 + i * 3.6, C.iron, Enum.Material.Metal, { shadow = false }) end
-			for i = 0, 8 do
-				box(fe, 4.6, 0.4, 2.4, faceX - side * 3.6, fy + 1.4 + i * 1.38, fz + 16.5 + i * 2.35, C.iron, Enum.Material.Metal)
-			end
-			beam(fe, V(faceX - side * 5.9, fy + 4.6, fz + 15.5), V(faceX - side * 5.9, fy + 15.4, fz + 35), 0.18, C.iron, Enum.Material.Metal)
-		end
-		-- graffiti: abstract color shapes (no text, no assets)
-		for i = 0, 5 do
-			local gz2 = -D / 2 + 52 + i * 30 + rng:NextNumber(-5, 5)
-			local col = pick({ C.tealMuted, C.amber, C.redMuted, C.blueMuted, Color3.fromRGB(150, 120, 170) })
-			ball(wall, 0.5, rng:NextNumber(4.5, 7.5), rng:NextNumber(7, 12), faceX - side * 0.55, rng:NextNumber(4, 7), gz2,
-				col, Enum.Material.SmoothPlastic, { transp = 0.12, shadow = false })
-			ball(wall, 0.5, rng:NextNumber(2.5, 4.5), rng:NextNumber(3.5, 6.5), faceX - side * 0.6, rng:NextNumber(3.5, 6), gz2 + rng:NextNumber(-4, 4),
-				jitterColor(col, 0.35), Enum.Material.SmoothPlastic, { transp = 0.15, shadow = false })
-		end
-		avoid(wallX, 0, 30)
-	end
-	-- dumpsters, crate/barrel clusters, pallets, string lights overhead
-	dumpster(g, -17, -62, math.pi / 2, C.depotGreen, 0.36); dumpster(g, 17, 44, -math.pi / 2, C.steelDark, 0.36)
-	dumpster(g, -17, 78, math.pi / 2, Color3.fromRGB(96, 110, 124), 0.36)
-	avoid(-17, -62, 10); avoid(17, 44, 10); avoid(-17, 78, 10)
-	for _, cp in ipairs({ { 16, -84 }, { -15, -26 }, { 16, 8 }, { -16, 34 }, { 15, 88 }, { -52, -D / 2 + 16 }, { 54, D / 2 - 16 } }) do
-		crate(g, cp[1], 0.36, cp[2], 4.4, rng:NextNumber(0, 3))
-		crate(g, cp[1] + 4.6, 0.36, cp[2] + 1.5, 3.6, rng:NextNumber(0, 3))
-		crate(g, cp[1] + 1.8, 4.7, cp[2] + 0.6, 3.2, rng:NextNumber(0, 3))
-		hide(cp[1] - 4.2, cp[2] + 3.6)
-	end
-	for _, bp in ipairs({ { -18, -44 }, { 18, -58 }, { -18, 58 }, { 18, 70 } }) do
-		barrel(g, bp[1], bp[2], pick({ C.blueMuted, C.steelDark, C.depotGreen }), 0.36)
-		barrel(g, bp[1] + 3.4, bp[2] + 2.2, pick({ C.steel, C.amber }), 0.36)
-		hide(bp[1], bp[2] + 4.4)
-	end
-	palletStack(g, 14, -34, 0.15, 4, 0.36); palletStack(g, -14, 12, -0.1, 3, 0.36)
-	for i = 0, 4 do
-		local z = -72 + i * 36
-		stringLights(g, V(-25, 26, z), V(25, 26, z + 7), 3.2, 11)
-	end
-	for _, bp in ipairs({ { -19, -8, math.pi / 2 }, { 19, 24, -math.pi / 2 } }) do
-		bench(g, bp[1], bp[2], bp[3], 0.36); hide(bp[1] + (bp[3] > 0 and -3 or 3), bp[2])
-	end
-	lampPost(g, -21, -92, 0.36, { 4, 0 }); lampPost(g, 21, 92, 0.36, { -4, 0 })
-	-- end gates (chain) + signs
-	fenceRun(g, -W / 2, -D / 2, -28, -D / 2, 7, "chain"); fenceRun(g, 28, -D / 2, W / 2, -D / 2, 7, "ch
+			beam(fe, V(faceX - side * 6.7, fy + 3.6, fz - 15), V(faceX - side 

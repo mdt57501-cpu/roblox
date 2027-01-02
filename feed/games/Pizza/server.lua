@@ -2254,13 +2254,18 @@ local function buildHub()
 	local hub = model(world, "HubRestaurant")
 	hubModel = hub
 	local _dok, _derr = pcall(spawnDensity, hub); if not _dok then warn('[spawn-fix] density failed, hub continues', _derr) end
-	box(hub, 0, -0.55, 0, 280, 1.1, 210, C.grass, Enum.Material.Grass, 0, { name = "HubGround", collide = true })
+	-- DETAIL R10: ground/street/sidewalk in <=70-stud tiles. As single
+	-- 280-wide slabs the client texture pass refused them (face >110),
+	-- so the biggest flat surfaces in the hub were bare flat colour.
+	for ix = 0, 3 do for iz = 0, 2 do
+		box(hub, -105 + ix * 70, -0.55, -70 + iz * 70, 70, 1.1, 70, C.grass, Enum.Material.Grass, 0, { name = "HubGround", collide = true })
+	end end
 	speckle(hub, 0, 20, 260, 180, 0.06, 40, { Color3.fromRGB(110, 160, 84), Color3.fromRGB(74, 120, 60) }, Enum.Material.Grass, 31337, 0.4, 1.1)
-	box(hub, 0, 0.02, 74, 280, 0.24, 22, C.asphalt, Enum.Material.Asphalt, 0, { name = "Street", collide = true })
+	for ix = 0, 3 do box(hub, -105 + ix * 70, 0.02, 74, 70, 0.24, 22, C.asphalt, Enum.Material.Asphalt, 0, { name = "Street", collide = true }) end
 	for x = -130, 130, 14 do
 		box(hub, x, 0.18, 74, 7, 0.06, 0.7, Color3.fromRGB(232, 220, 170), Enum.Material.Concrete, 0, { name = "LaneDash", query = false })
 	end
-	box(hub, 0, 0.1, 60, 280, 0.35, 7, C.concrete, Enum.Material.Concrete, 0, { name = "Sidewalk", collide = true })
+	for ix = 0, 3 do box(hub, -105 + ix * 70, 0.1, 60, 70, 0.35, 7, C.concrete, Enum.Material.Concrete, 0, { name = "Sidewalk", collide = true }) end
 	for x = -136, 136, 12 do
 		box(hub, x, 0.3, 60, 0.22, 0.05, 6.6, Color3.fromRGB(140, 140, 136), Enum.Material.Concrete, 0, { name = "SidewalkJoint", query = false })
 	end
@@ -2335,6 +2340,25 @@ local function buildHub()
 	box(hub, 68, 5, -44, 9, 10, 7, C.steel, Enum.Material.Metal, 0, { name = "WalkInFridge", collide = true, shadow = true })
 	box(hub, 63.4, 5, -44, 0.3, 8.6, 5.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeDoor", query = false })
 	box(hub, 62.9, 5.2, -41.8, 0.22, 3.2, 0.22, C.brass, Enum.Material.Metal, 0, { name = "FridgeHandle", query = false })
+	-- DETAIL R10 walk-in finish: door gasket, hinges, vent grille,
+	-- thermometer dial, kick plate (was a blank steel box + slab).
+	do
+		for _, gy in ipairs({ 0.85, 9.15 }) do
+			box(hub, 63.2, gy, -44, 0.18, 0.3, 5.9, Color3.fromRGB(40, 42, 46), Enum.Material.Rubber, 0, { name = "FridgeGasket", query = false })
+		end
+		for _, gz in ipairs({ -46.85, -41.15 }) do
+			box(hub, 63.2, 5, gz, 0.18, 8.6, 0.3, Color3.fromRGB(40, 42, 46), Enum.Material.Rubber, 0, { name = "FridgeGasket", query = false })
+		end
+		for _, hy in ipairs({ 2.2, 5, 7.8 }) do
+			box(hub, 63.15, hy, -46.6, 0.35, 0.9, 0.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeHinge", query = false })
+		end
+		for i = 0, 4 do
+			box(hub, 63.18, 8.35 - i * 0.32, -44, 0.14, 0.16, 4.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeVent", query = false })
+		end
+		disc(hub, 63.1, 6.9, -42.6, 1.1, 0.16, C.cream, Enum.Material.SmoothPlastic, { name = "FridgeDial", query = false })
+		box(hub, 63.0, 6.95, -42.6, 0.12, 0.75, 0.14, C.red, Enum.Material.SmoothPlastic, 0, { name = "FridgeNeedle", query = false })
+		box(hub, 63.25, 0.45, -44, 0.2, 0.9, 5.8, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeKick", query = false })
+	end
 	for i = 0, 3 do
 		local z = 4 + i * 8.5
 		box(hub, -70.5, 2.0, z, 3.2, 4.0, 7.4, C.red, Enum.Material.Fabric, 0, { name = "BoothBack", collide = true, shadow = true })
@@ -3559,8 +3583,10 @@ end
 local currentStationOwner = nil
 local function buildStation(parent, shiftName)
 	local st = model(parent, "KitchenStation")
-	box(st, 0, -0.55, 0, 150, 1.1, 120, C.grass, Enum.Material.Grass, 0, { name = "StationGround", collide = true })
-	box(st, 0, 0.02, 52, 150, 0.24, 16, C.asphalt, Enum.Material.Asphalt, 0, { name = "StationStreet", collide = true })
+	for ix = 0, 2 do for iz = 0, 1 do -- DETAIL R10 tiled (see hub)
+		box(st, -50 + ix * 50, -0.55, -30 + iz * 60, 50, 1.1, 60, C.grass, Enum.Material.Grass, 0, { name = "StationGround", collide = true })
+	end end
+	for ix = 0, 2 do box(st, -50 + ix * 50, 0.02, 52, 50, 0.24, 16, C.asphalt, Enum.Material.Asphalt, 0, { name = "StationStreet", collide = true }) end
 	tileFloor(st, 0, 0, 116, 84, 0.12, Color3.fromRGB(232, 224, 206), Color3.fromRGB(96, 116, 104), 4)
 	brickWall(st, 0, 7.5, -42, 118, 15, 1.6, 0, C.brick, true)
 	brickWall(st, -58, 7.5, 0, 84, 15, 1.6, 90, C.brick, true)

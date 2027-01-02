@@ -483,13 +483,18 @@ local function buildHub()
 	local hub = model(world, "HubRestaurant")
 	hubModel = hub
 	local _dok, _derr = pcall(spawnDensity, hub); if not _dok then warn('[spawn-fix] density failed, hub continues', _derr) end
-	box(hub, 0, -0.55, 0, 280, 1.1, 210, C.grass, Enum.Material.Grass, 0, { name = "HubGround", collide = true })
+	-- DETAIL R10: ground/street/sidewalk in <=70-stud tiles. As single
+	-- 280-wide slabs the client texture pass refused them (face >110),
+	-- so the biggest flat surfaces in the hub were bare flat colour.
+	for ix = 0, 3 do for iz = 0, 2 do
+		box(hub, -105 + ix * 70, -0.55, -70 + iz * 70, 70, 1.1, 70, C.grass, Enum.Material.Grass, 0, { name = "HubGround", collide = true })
+	end end
 	speckle(hub, 0, 20, 260, 180, 0.06, 40, { Color3.fromRGB(110, 160, 84), Color3.fromRGB(74, 120, 60) }, Enum.Material.Grass, 31337, 0.4, 1.1)
-	box(hub, 0, 0.02, 74, 280, 0.24, 22, C.asphalt, Enum.Material.Asphalt, 0, { name = "Street", collide = true })
+	for ix = 0, 3 do box(hub, -105 + ix * 70, 0.02, 74, 70, 0.24, 22, C.asphalt, Enum.Material.Asphalt, 0, { name = "Street", collide = true }) end
 	for x = -130, 130, 14 do
 		box(hub, x, 0.18, 74, 7, 0.06, 0.7, Color3.fromRGB(232, 220, 170), Enum.Material.Concrete, 0, { name = "LaneDash", query = false })
 	end
-	box(hub, 0, 0.1, 60, 280, 0.35, 7, C.concrete, Enum.Material.Concrete, 0, { name = "Sidewalk", collide = true })
+	for ix = 0, 3 do box(hub, -105 + ix * 70, 0.1, 60, 70, 0.35, 7, C.concrete, Enum.Material.Concrete, 0, { name = "Sidewalk", collide = true }) end
 	for x = -136, 136, 12 do
 		box(hub, x, 0.3, 60, 0.22, 0.05, 6.6, Color3.fromRGB(140, 140, 136), Enum.Material.Concrete, 0, { name = "SidewalkJoint", query = false })
 	end
@@ -564,6 +569,25 @@ local function buildHub()
 	box(hub, 68, 5, -44, 9, 10, 7, C.steel, Enum.Material.Metal, 0, { name = "WalkInFridge", collide = true, shadow = true })
 	box(hub, 63.4, 5, -44, 0.3, 8.6, 5.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeDoor", query = false })
 	box(hub, 62.9, 5.2, -41.8, 0.22, 3.2, 0.22, C.brass, Enum.Material.Metal, 0, { name = "FridgeHandle", query = false })
+	-- DETAIL R10 walk-in finish: door gasket, hinges, vent grille,
+	-- thermometer dial, kick plate (was a blank steel box + slab).
+	do
+		for _, gy in ipairs({ 0.85, 9.15 }) do
+			box(hub, 63.2, gy, -44, 0.18, 0.3, 5.9, Color3.fromRGB(40, 42, 46), Enum.Material.Rubber, 0, { name = "FridgeGasket", query = false })
+		end
+		for _, gz in ipairs({ -46.85, -41.15 }) do
+			box(hub, 63.2, 5, gz, 0.18, 8.6, 0.3, Color3.fromRGB(40, 42, 46), Enum.Material.Rubber, 0, { name = "FridgeGasket", query = false })
+		end
+		for _, hy in ipairs({ 2.2, 5, 7.8 }) do
+			box(hub, 63.15, hy, -46.6, 0.35, 0.9, 0.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeHinge", query = false })
+		end
+		for i = 0, 4 do
+			box(hub, 63.18, 8.35 - i * 0.32, -44, 0.14, 0.16, 4.6, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeVent", query = false })
+		end
+		disc(hub, 63.1, 6.9, -42.6, 1.1, 0.16, C.cream, Enum.Material.SmoothPlastic, { name = "FridgeDial", query = false })
+		box(hub, 63.0, 6.95, -42.6, 0.12, 0.75, 0.14, C.red, Enum.Material.SmoothPlastic, 0, { name = "FridgeNeedle", query = false })
+		box(hub, 63.25, 0.45, -44, 0.2, 0.9, 5.8, C.steelDark, Enum.Material.Metal, 0, { name = "FridgeKick", query = false })
+	end
 	for i = 0, 3 do
 		local z = 4 + i * 8.5
 		box(hub, -70.5, 2.0, z, 3.2, 4.0, 7.4, C.red, Enum.Material.Fabric, 0, { name = "BoothBack", collide = true, shadow = true })
@@ -1500,35 +1524,4 @@ local function buildSeasonalDecor(parent)
 		box(parent, sx, 7.5, 44, 1.0, 15, 1.0, C.woodDark, Enum.Material.Wood, 0,
 			{ name = "R7SeasonalPost", collide = true, shadow = true })
 		box(parent, sx, 0.9, 44, 2.4, 1.8, 2.4, Color3.fromRGB(120, 112, 104),
-			Enum.Material.Concrete, 0, { name = "R7SeasonalPostBase", collide = true, shadow = true })
-		ball(parent, sx, 15.7, 44, 1.7, 1.7, 1.7, gold, Enum.Material.Metal,
-			{ name = "R7SeasonalFinial", query = false })
-		for band = 0, 3 do
-			box(parent, sx, 3.2 + band * 3.4, 44, 1.3, 0.45, 1.3, gold,
-				Enum.Material.Metal, 0, { name = "R7SeasonalPostBand", query = false })
-		end
-	end
-	box(parent, 0, 14.8, 44, 54, 1.2, 1.5, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "R7SeasonalArchBeam", shadow = true })
-	box(parent, 0, 14.05, 44, 54, 0.32, 1.7, gold, Enum.Material.Metal, 0,
-		{ name = "R7SeasonalArchTrim", query = false })
-	sign(parent, 0, 11.9, 44, 34, 3.8, 180, "AUTUMN FESTIVAL WEEK",
-		"harvest slices - rush tips +10%", Color3.fromRGB(128, 72, 44), cream)
-	for i = 0, 17 do -- garland swag: leaf balls + gold berries
-		local t = i / 17
-		local gx, gy = -25 + 50 * t, 13.4 - math.sin(t * math.pi) * 1.9
-		ball(parent, gx, gy, 45.1, 1.25, 1.05, 1.0,
-			({ rust, leafMuted, gold, cream })[i % 4 + 1], Enum.Material.Fabric,
-			{ name = "R7SeasonalGarland", query = false, decor = true })
-	end
-	local function pumpkinStack(cx, cz, big)
-		local sizes = big and { 3.2, 2.5, 1.8 } or { 2.6, 1.9 }
-		local y = 0
-		for _, d in ipairs(sizes) do
-			y += d * 0.38
-			ball(parent, cx, y, cz, d, d * 0.78, d, pumpkin, Enum.Material.SmoothPlastic,
-				{ name = "R7SeasonalPumpkin", collide = true, shadow = true })
-			for rib = 0, 3 do
-				local a = rib / 4 * math.pi
-				box(parent, cx + math.cos(a) * d * 0.46, y, cz + math.sin(a) * d * 0.46,
-					0.16, d * 0.62, 0.16, Color3.fr
+			Enum.Material.Concrete, 0,

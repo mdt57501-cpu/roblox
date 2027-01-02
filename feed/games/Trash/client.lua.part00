@@ -986,6 +986,17 @@ local function makePanel(title)
 			i % 2 == 0 and awningC or Color3.fromRGB(255, 240, 214), 0)
 		strip.ZIndex = 2
 	end
+	-- Detail round: sorting-category tab stripe along the panel foot
+	-- (recycle/trash/compost/hazard with bin slots) -- Trash's own
+	-- motif, not a shared gloss/icon template. Non-interactive.
+	for i, col in ipairs({ Color3.fromRGB(40, 140, 230), Color3.fromRGB(96, 104, 112),
+		Color3.fromRGB(46, 190, 96), Color3.fromRGB(255, 140, 40) }) do
+		local tab = frame(p, 152, 14, 4 + (i - 1) * 158, 503, col, 0)
+		tab.ZIndex = 2; tab.Active = false
+		local slot = frame(p, 56, 4, 52 + (i - 1) * 158, 508,
+			Color3.fromRGB(24, 32, 28), 0.25)
+		slot.ZIndex = 3; slot.Active = false
+	end
 	pcall(function()
 		local s = Instance.new("UIStroke"); s.Thickness = 3.5
 		s.Color = Color3.fromRGB(255, 252, 240); s.Parent = p
@@ -1873,18 +1884,4 @@ end)
 		workers = {
 			{ id = "w1", name = "Dee the Sorter", stars = 2, speed = 55, skill = 48, stamina = 70, cost = 2000, wage = 18, earn = 26, best = "Sorting" },
 			{ id = "w2", name = "Ray the Driver", stars = 3, speed = 72, skill = 78, stamina = 64, cost = 6000, wage = 42, earn = 64, best = "Driving" },
-			{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88, cost = 18000, wage = 110, earn = 175, best = "Spotting" },
-		},
-	}
-	local pgui = player:WaitForChild("PlayerGui")
-	if pgui:FindFirstChild("RefBarGui") then return end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "RefBarGui"; gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false; gui.DisplayOrder = 40; gui.Parent = pgui
-	local WHITE = Color3.fromRGB(255, 255, 255)
-	local GOLD = Color3.fromRGB(255, 205, 64)
-	local function corner(parent, r)
-		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r); c.Parent = parent
-	end
-	local function stroke(parent, color, thick)
-		local s = In
+			{ id = "w3", name = "Vera the Spotter", stars = 5, speed = 90, skill = 94, stamina = 88, cost = 18000, wage 

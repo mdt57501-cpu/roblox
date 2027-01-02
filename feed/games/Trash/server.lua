@@ -2974,9 +2974,66 @@ local function spawnDensity(g)
 	box(tr, 6.4, 5.4, 6.6, 58.5, 3.9, 66, C.depotGreen, Enum.Material.Metal, { collide = true, name = "TruckCab" })
 	box(tr, 0.4, 2.6, 5.6, 61.8, 5.1, 66, Color3.fromRGB(170, 205, 225), Enum.Material.Glass, { name = "TruckWindshield" })
 	for _, wx in ipairs({ 44, 54, 59.5 }) do for _, wz in ipairs({ 62.3, 69.7 }) do
-		cyl(tr, 1, 3, wx, 1.5, wz, C.iron, Enum.Material.Rubber, { rz = 0, name = "TruckWheel" })
+		-- axle along Z (truck length is X): yaw the cylinder, was rz=0
+		-- which left discs facing east/west like rolling sideways.
+		cyl(tr, 1, 3, wx, 1.5, wz, C.iron, Enum.Material.Rubber,
+			{ ry = math.pi / 2, rz = 0, name = "TruckWheel" })
+		cyl(tr, 1.12, 1.35, wx, 1.5, wz, C.steel, Enum.Material.Metal,
+			{ ry = math.pi / 2, rz = 0, query = false, shadow = false, name = "TruckHub" })
 	end end
 	sign(tr, 11, 3.4, 48, 6.4, 69.65, 0, "CITY CLEANUP", C.depotGreen, C.white)
+	-- Detail round: spawn-foreground truck was a flat cream box with a
+	-- blank rear. Open hopper mouth + ram plate + hazard stripes at
+	-- the rear, body ribs/stripe, solid glossy cab side glass, grille.
+	-- Parked decoration only; detail parts never collide/query.
+	do
+		local function D(sx, sy, sz, x, y, z, col, mat, opts)
+			opts = opts or {}; opts.query = false; opts.shadow = false
+			return box(tr, sx, sy, sz, x, y, z, col, mat, opts)
+		end
+		D(0.35, 4.8, 5.6, 40.35, 5.5, 66, Color3.fromRGB(24, 28, 30),
+			Enum.Material.Metal, { name = "ParkedHopperMouth" })
+		D(0.3, 3.5, 4.5, 40.12, 5.05, 66, C.steel, Enum.Material.Metal,
+			{ name = "ParkedRamPlate" })
+		for _, rz2 in ipairs({ 64.55, 66, 67.45 }) do
+			D(0.22, 3.5, 0.45, 39.92, 5.05, rz2, C.steelDark, Enum.Material.Metal,
+				{ name = "ParkedRamRib" })
+		end
+		D(0.55, 0.75, 6.4, 40.3, 8.25, 66, C.depotGreen, Enum.Material.Metal,
+			{ name = "ParkedHopperFrame" })
+		for _, fz in ipairs({ 62.85, 69.15 }) do
+			D(0.55, 5.4, 0.75, 40.3, 5.5, fz, C.depotGreen, Enum.Material.Metal,
+				{ name = "ParkedHopperFrame" })
+		end
+		for i = 0, 3 do -- hazard stripes under the mouth
+			D(0.22, 1.7, 0.85, 40.15, 2.15, 63.85 + i * 1.45,
+				i % 2 == 0 and Color3.fromRGB(238, 92, 52) or C.depotCream,
+				Enum.Material.SmoothPlastic, { noJitter = true, name = "ParkedHazard" })
+		end
+		for i = 0, 5 do -- body ribs on the sign-free north face
+			D(0.55, 6.9, 0.22, 42.6 + i * 2.35, 5.2, 62.38, C.depotGreen,
+				Enum.Material.Metal, { name = "ParkedBodyRib" })
+		end
+		for _, sz2 in ipairs({ 62.4, 69.6 }) do
+			D(14.6, 0.9, 0.18, 48, 2.95, sz2, C.amber, Enum.Material.Metal,
+				{ noJitter = true, name = "ParkedSideStripe" })
+			D(4.6, 2.2, 0.25, 58.3, 5.15, sz2 == 62.4 and 62.6 or 69.4,
+				Color3.fromRGB(120, 195, 230), Enum.Material.Glass,
+				{ transp = 0.15, refl = 0.45, name = "ParkedCabGlass" })
+			D(0.2, 0.35, 1.2, 59.6, 4.35, sz2 == 62.4 and 62.55 or 69.45,
+				C.iron, Enum.Material.Metal, { name = "ParkedDoorHandle" })
+			D(0.85, 1.5, 0.3, 61.35, 5.7, sz2 == 62.4 and 62.15 or 69.85,
+				C.iron, Enum.Material.SmoothPlastic, { name = "ParkedMirror" })
+		end
+		D(0.3, 1.7, 4.7, 61.85, 2.55, 66, C.iron, Enum.Material.Metal,
+			{ name = "ParkedGrille" })
+		for _, lz in ipairs({ 63.85, 68.15 }) do
+			D(0.32, 0.85, 1.15, 61.9, 3.65, lz, Color3.fromRGB(255, 240, 190),
+				Enum.Material.Glass, { noJitter = true, name = "ParkedHeadlight" })
+		end
+		D(0.75, 0.95, 6.9, 61.95, 1.15, 66, C.steelDark, Enum.Material.Metal,
+			{ name = "ParkedBumper" })
+	end
 	for _, s in ipairs({ -1, 1 }) do -- horizon warehouses
 		local x = s * 128
 		box(m, 52, 26, 40, x, 13, -36, s < 0 and Color3.fromRGB(196, 188, 172) or Color3.fromRGB(176, 188, 196),
@@ -8394,36 +8451,47 @@ end)()
 		local g = Instance.new("Model")
 		g.Name = "HubCompact"
 		g.Parent = WS
-		local function slab(name, x, y, z, sx, sy, sz, color, yaw)
+		-- Detail round: hub ground/hedges/paths were flat SmoothPlastic
+		-- long boxes (the most-seen surfaces in the compact hub). Now
+		-- themed material + procedural TexKind, rounded hedge caps.
+		-- Same part count; caps are visual-only, hedge bases collide.
+		local function slab(name, x, y, z, sx, sy, sz, color, yaw, mat, tex, shape)
 			local p = Instance.new("Part")
 			p.Name = name
 			p.Size = Vector3.new(sx, sy, sz)
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, yaw or 0, 0)
 			p.Color = color
-			p.Material = Enum.Material.SmoothPlastic
+			p.Material = mat or Enum.Material.SmoothPlastic
+			if shape then p.Shape = shape end
+			if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
 			p.Anchored = true
 			p.CanCollide = true
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
 			p.Parent = g
 			return p
 		end
 		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
 		local w, d = rect[3] - rect[1], rect[4] - rect[2]
-		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor)
-		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor)
-		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor)
-		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeTopN", cx, 2.35, rect[2], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopS", cx, 2.35, rect[4], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopW", rect[1], 2.35, cz, 2.4, 0.3, d, hedgeColor)
-		slab("HedgeTopE", rect[3], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor, 0, Enum.Material.Concrete, "concrete")
+		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		for _, cap in ipairs({
+			slab("HedgeTopN", cx, 2.05, rect[2], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf", Enum.PartType.Cylinder),
+			slab("HedgeTopS", cx, 2.05, rect[4], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf", Enum.PartType.Cylinder),
+			slab("HedgeTopW", rect[1], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.LeafyGrass, "leaf", Enum.PartType.Cylinder),
+			slab("HedgeTopE", rect[3], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.LeafyGrass, "leaf", Enum.PartType.Cylinder),
+		}) do cap.CanCollide = false; cap.CanQuery = false; cap.CastShadow = false end
 		for _, seg in ipairs(paths) do
 			local ax, az, bx, bz = seg[1], seg[2], seg[3], seg[4]
 			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
 			if len > 4 then
 				local p = slab("CompactPath", (ax + bx) / 2, 0.07, (az + bz) / 2,
-					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az))
-				p.CanCollide = false
+					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az),
+					Enum.Material.Concrete, "concrete")
+				p.CanCollide = false; p.CanQuery = false
 			end
 		end
 		return g
@@ -8488,7 +8556,7 @@ end)()
 	clampNpcs(npcs, RECT)
 	compactVehicles(vehicle.list, RECT)
 	clampSlabs(hub, RECT)
-	finishHub(RECT, Color3.fromRGB(172, 176, 170), Color3.fromRGB(58, 128, 84),
+	finishHub(RECT, Color3.fromRGB(158, 172, 164), Color3.fromRGB(44, 148, 88),
 		Color3.fromRGB(236, 230, 214),
 		{ { 0, 62, -18, 48 }, { 0, 62, 34, 44 }, { 0, 62, 38, 60 },
 			{ -18, 48, -52, 50 }, { 0, 62, 10, 10 } })

@@ -986,6 +986,17 @@ local function makePanel(title)
 			i % 2 == 0 and awningC or Color3.fromRGB(255, 240, 214), 0)
 		strip.ZIndex = 2
 	end
+	-- Detail round: sorting-category tab stripe along the panel foot
+	-- (recycle/trash/compost/hazard with bin slots) -- Trash's own
+	-- motif, not a shared gloss/icon template. Non-interactive.
+	for i, col in ipairs({ Color3.fromRGB(40, 140, 230), Color3.fromRGB(96, 104, 112),
+		Color3.fromRGB(46, 190, 96), Color3.fromRGB(255, 140, 40) }) do
+		local tab = frame(p, 152, 14, 4 + (i - 1) * 158, 503, col, 0)
+		tab.ZIndex = 2; tab.Active = false
+		local slot = frame(p, 56, 4, 52 + (i - 1) * 158, 508,
+			Color3.fromRGB(24, 32, 28), 0.25)
+		slot.ZIndex = 3; slot.Active = false
+	end
 	pcall(function()
 		local s = Instance.new("UIStroke"); s.Thickness = 3.5
 		s.Color = Color3.fromRGB(255, 252, 240); s.Parent = p

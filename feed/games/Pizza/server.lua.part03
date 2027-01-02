@@ -1,3 +1,33 @@
+arned then
+				st.prep.wrongWarned = true
+				toast(player, TOPPINGS[t].label .. " is not on this ticket - it costs grade. UNDO removes it.")
+			elseif recipe.tops[t] and have == recipe.tops[t] + 1 then
+				toast(player, "That's more " .. TOPPINGS[t].label .. " than the ticket asks - extra costs grade.")
+			end
+		end
+	elseif action == "undoTopping" and st.prep and st.prep.stage == "toppings" then
+		if #st.prep.placed == 0 then toast(player, "Nothing to undo - place a topping first.")
+		else table.remove(st.prep.placed) end
+	elseif action == "finishToppings" and st.prep and st.prep.stage == "toppings" then
+		if #st.prep.placed == 0 then
+			toast(player, "No toppings placed yet - click pieces onto the pizza per ticket."); return
+		end
+		local grade = toppingGrade(st.prep)
+		st.prep.grades.toppings = grade; st.prep.stage = "ovenReady"
+		toast(player, string.format("Toppings graded %d. Slide it into the oven!", math.floor(grade)))
+	elseif action == "ovenInsert" and st.prep and st.prep.stage == "ovenReady" then
+		local slotsN = ovenSlots(ownerPd.data.upgrades.oven)
+		local free = nil
+		for s = 1, slotsN do if not st.oven[s] then free = s break end end
+		if not free then toast(player, "Oven full! Pull a pizza first (or buy Oven tier 2)."); return end
+		st.prep.stage = "baking"; st.prep.bakeStart = tick(); st.prep.slot = free
+		st.oven[free] = st.prep; st.prep = nil
+		ensurePrep(st)
+		toast(player, "In the oven. Prep the next pizza while it bakes - pull it golden!")
+		R.PizzaFX:FireAllClients(player, "ovenIn")
+	elseif action == "ovenPull" then
+		local slot = math.floor(clamp(tonumber(data.slot) or 1, 1, 8)) -- NaN slot index throws
+		local p = st.oven[slot]
 		if not p then
 			toast(player, "That oven slot is empty - slide a topped pizza in first.")
 		elseif (tick() - p.bakeStart) / st.bakeTime < 0.5 and not p.pullWarned then
@@ -1681,42 +1711,4 @@ end
 	local STONE = Color3.fromRGB(214, 200, 178)
 	-- restaurant front z=34, width 152, parapet y~15.6, ridge y~23
 	box("FacadeCornice2", 0, 15.0, 35.0, 154, 0.6, 1.6, CREAM, Enum.Material.Marble)
-	for i = 0, 24 do
-		box("FacadeDentil", -72 + i * 6, 14.4, 35.0, 2.4, 0.65, 1.2, RED, Enum.Material.Slate)
-	end
-	for _, sx in ipairs({ -1, 1 }) do -- stone quoins up both corners
-		for i = 0, 6 do
-			box("Quoin", sx * 74.6, 1.6 + i * 2.1, 34.9, i % 2 == 0 and 3.4 or 2.4, 1.7, 1.1,
-				STONE, Enum.Material.Marble)
-		end
-		-- gutter downspout at each front corner
-		part("Downspout", Vector3.new(0.65, 15, 0.65),
-			CFrame.new(sx * 72.5, 7.5, 35.6), Color3.fromRGB(110, 80, 66),
-			Enum.Material.Metal, "Cyl")
-	end
-	-- sign backer + bulb border around NONNA'S PIZZA (y 12.6, w 34)
-	box("SignBacker", 0, 12.6, 34.95, 37, 5.6, 0.5, Color3.fromRGB(90, 40, 34), Enum.Material.Wood)
-	for i = 0, 12 do
-		part("SignBulb", Vector3.new(0.85, 0.85, 0.85),
-			CFrame.new(-18 + i * 3, 15.55, 35.3), Color3.fromRGB(255, 220, 130),
-			Enum.Material.Neon, "Ball")
-		part("SignBulb", Vector3.new(0.85, 0.85, 0.85),
-			CFrame.new(-18 + i * 3, 9.65, 35.3), Color3.fromRGB(255, 220, 130),
-			Enum.Material.Neon, "Ball")
-	end
-	-- awning scallop edge + flower boxes under both window walls
-	for _, cx in ipairs({ -42, 42 }) do
-		for i = 0, 11 do
-			part("AwningScallop", Vector3.new(2.6, 1.7, 1.2),
-				CFrame.new(cx - 27.5 + i * 5, 9.2, 38.6),
-				i % 2 == 0 and RED or CREAM, Enum.Material.Fabric, "Ball")
-		end
-		for _, fx in ipairs({ cx - 18, cx, cx + 18 }) do
-			box("WindowBox", fx, 1.9, 35.3, 13, 1.7, 2.0,
-				Color3.fromRGB(140, 95, 60), Enum.Material.WoodPlanks)
-			for i = 0, 5 do
-				part("WindowBloom", Vector3.new(1.6, 1.6, 1.6),
-					CFrame.new(fx - 5 + i * 2, 3.1, 35.3),
-					i % 2 == 0 and Color3.fromRGB(255, 110, 130)
-						or Color3.fromRGB(255, 240, 200),
-					Enum.Material.Smoot
+	f

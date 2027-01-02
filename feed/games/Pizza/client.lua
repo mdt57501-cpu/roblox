@@ -3284,6 +3284,19 @@ end)()
 			local grain = 0.88 + hash2(math.floor(u * 8), math.floor(v * 8)) * 0.22
 			local blotch = 0.92 + vnoise(u, v, 3.2) * 0.16
 			return grain * blotch, false
+		elseif kind == "marble" then
+			-- DETAIL R10: server tagged tex="marble" (plinths/counters)
+			-- but no client pattern existed, so it fell through to a
+			-- flat opaque decal. Veined stone: soft cloud + two vein
+			-- ridges + faint tile seams, tinted by the part colour.
+			local cloud = 0.94 + vnoise(u, v, 3.4) * 0.12
+			local vein1 = math.abs(vnoise(u * 0.7 + 9, v * 0.7, 2.6) - 0.5)
+			local vein2 = math.abs(vnoise(u * 1.6, v * 1.6 + 4, 1.7) - 0.5)
+			local fu, fv = (u / 4) % 1, (v / 4) % 1
+			if fu < 0.03 or fv < 0.03 then return 0.72 * cloud, false end
+			if vein1 < 0.012 then return 0.58 * cloud, false end
+			if vein2 < 0.02 then return 0.78 * cloud, false end
+			return cloud, false
 		end
 		return 1, false
 	end
