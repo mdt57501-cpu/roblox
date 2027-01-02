@@ -1,8 +1,78 @@
- 168), rim = Color3.fromRGB(150, 230, 255) },
-		turbo = { bg = Color3.fromRGB(238, 116, 22), sel = Color3.fromRGB(255, 146, 34),
-			lockBg = Color3.fromRGB(168, 116, 82), rim = Color3.fromRGB(255, 170, 0) },
-		surface = { bg = Color3.fromRGB(14, 172, 156), sel = Color3.fromRGB(22, 204, 184),
-			lockBg = Color3.fromRGB(76, 138, 138), rim = COL.teal },
+k disc (selected), top-right
+	local function lockBadge(parent, x)
+		local g = make("Frame", { Name = "LockBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, INK, 0, 0.5, 0.08)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = COL.gold, Thickness = 2, Transparency = 0.1 }, disc)
+		local sh = ring(g, 6, 3, 10, Color3.fromRGB(220, 228, 240), 2.5)
+		sh.ZIndex = 8
+		local body = fr(g, 5, 9, 12, 10, COL.gold, 0, 0.28)
+		body.ZIndex = 8
+		local hole = fr(g, 9.5, 12, 3, 5, INK, 0, 0.5)
+		hole.ZIndex = 9
+		return g
+	end
+	local function checkBadge(parent, x)
+		local g = make("Frame", { Name = "CheckBadge", BackgroundTransparency = 1,
+			BorderSizePixel = 0, Size = UDim2.fromOffset(22, 22),
+			Position = UDim2.fromOffset(x, 4), ZIndex = 7, Visible = false }, parent)
+		local disc = fr(g, 0, 0, 22, 22, COL.gold, 0, 0.5)
+		disc.ZIndex = 7
+		make("UIStroke", { Color = INK, Thickness = 2, Transparency = 0.15 }, disc)
+		local a = fr(g, 4, 11, 7, 3.5, INK, 42, 0.5)
+		a.ZIndex = 8
+		local b2 = fr(g, 9, 7, 11, 3.5, INK, -46, 0.5)
+		b2.ZIndex = 8
+		return g
+	end
+	local function newSlot(b, nameText, nameX, nameW)
+		local slot = { btn = b, art = {}, stroke = clean(b), basePos = b.Position }
+		-- CREW3 inner deck + bottom lip in the slot's own button:
+		-- filled tile depth, never a dark empty box. Z4 = under
+		-- icon art (5) and labels (6), over the slot colour.
+		local deck = fr(b, 4, 4, b.Size.X.Offset - 8, 52, COL.foam, 0, 0.22, 0.45)
+		deck.Name = "SlotDeck"; deck.ZIndex = 4
+		local lip = fr(b, 8, 57, b.Size.X.Offset - 16, 5, Color3.fromRGB(0, 150, 160), 0, 0.5, 0.35)
+		lip.Name = "SlotLip"; lip.ZIndex = 4
+		slot.name = txt(b, nameText, nameX, 33, nameW, 18, 17, state._ink)
+		slot.sub = txt(b, "", nameX, 50, nameW, 13, 13, state._tealInk, Enum.Font.GothamBold)
+		return slot
+	end
+
+	-- Wand: diagonal lance + spray dots, words right of the icon
+	do
+		local b = state._wandBtn
+		local slot = newSlot(b, "", 0, 124)
+		slot.name.Visible = false
+		slot.sub.Position = UDim2.fromOffset(50, 47)
+		slot.sub.Size = UDim2.fromOffset(70, 13)
+		txt(b, "Pressure", 50, 5, 70, 17, 15, state._ink, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		txt(b, "Wand", 50, 21, 70, 17, 15, state._ink, Enum.Font.FredokaOne, Enum.TextXAlignment.Left)
+		local SIL = Color3.fromRGB(165, 190, 210)
+		art(slot, fr(b, 6, 26, 40, 7, COL.foam, -48, 0.5), Color3.fromRGB(90, 140, 180), SIL)
+		art(slot, fr(b, 4, 38, 18, 9, COL.foam, -48, 0.45), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
+		art(slot, fr(b, 34, 7, 11, 11, COL.foam, 45, 0.3), COL.gold, Color3.fromRGB(190, 175, 140))
+		for i, p in ipairs({ { 44, 3 }, { 46, 11 }, { 44, 19 } }) do
+			art(slot, fr(b, p[1], p[2], 4, 4, COL.foam), COL.cyan, SIL)
+		end
+		slot.check = checkBadge(b, 98)
+		slots.wand = slot
+	end
+
+	-- Nozzles: one icon language each (fan wedge / jet beam /
+	-- turbo swirl / surface deck), key badge left, lock/check right
+	-- cream slots, own hue as rim/tint (reference filled tool slots)
+	local HUES = {
+		fan = { bg = Color3.fromRGB(232, 246, 255), sel = Color3.fromRGB(255, 255, 255),
+			lockBg = Color3.fromRGB(238, 240, 238), rim = Color3.fromRGB(22, 146, 224) },
+		jet = { bg = Color3.fromRGB(238, 240, 255), sel = Color3.fromRGB(255, 255, 255),
+			lockBg = Color3.fromRGB(238, 240, 238), rim = Color3.fromRGB(66, 96, 240) },
+		turbo = { bg = Color3.fromRGB(255, 243, 226), sel = Color3.fromRGB(255, 255, 255),
+			lockBg = Color3.fromRGB(240, 238, 234), rim = Color3.fromRGB(238, 116, 22) },
+		surface = { bg = Color3.fromRGB(230, 250, 246), sel = Color3.fromRGB(255, 255, 255),
+			lockBg = Color3.fromRGB(238, 240, 238), rim = Color3.fromRGB(14, 172, 156) },
 	}
 	for _, def in ipairs(NOZZLES) do
 		local b = nozzleButtons[def.id]
@@ -16,26 +86,26 @@
 			art(slot, fr(b, 31, 12, 9, 9, COL.foam), COL.gold, Color3.fromRGB(190, 175, 140))
 			for i = -2, 2 do
 				art(slot, fr(b, 40, 14 + i * 2, 38, 4, COL.foam, i * 15, 0.5),
-					i == 0 and COL.foam or COL.cyan, SIL)
+					i == 0 and Color3.fromRGB(22, 146, 224) or COL.cyan, SIL)
 			end
 			for _, p in ipairs({ { 80, 2 }, { 84, 9 }, { 85, 16 }, { 84, 23 } }) do
 				art(slot, fr(b, p[1], p[2], 5, 5, COL.foam), COL.water, SIL)
 			end
 		elseif def.id == "jet" then
-			art(slot, fr(b, 28, 13, 34, 7, COL.foam, 0, 0.5), Color3.fromRGB(190, 238, 255), SIL)
-			art(slot, fr(b, 60, 10, 13, 13, COL.foam, 45, 0.3), COL.foam, SIL)
+			art(slot, fr(b, 28, 13, 34, 7, COL.foam, 0, 0.5), Color3.fromRGB(66, 96, 240), SIL)
+			art(slot, fr(b, 60, 10, 13, 13, COL.foam, 45, 0.3), Color3.fromRGB(120, 160, 255), SIL)
 			art(slot, fr(b, 76, 14, 16, 4, COL.foam, 38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
 			art(slot, fr(b, 76, 14, 16, 4, COL.foam, -38, 0.5), COL.gold, Color3.fromRGB(190, 175, 140))
-			art(slot, fr(b, 81, 13, 6, 6, COL.foam), COL.foam, SIL)
+			art(slot, fr(b, 81, 13, 6, 6, COL.foam), Color3.fromRGB(66, 96, 240), SIL)
 		elseif def.id == "turbo" then
 			artRing(slot, ring(b, 42, 2, 28, COL.foam, 4), Color3.fromRGB(255, 196, 90), SIL)
 			for i = 0, 2 do
-				art(slot, fr(b, 46, 13, 20, 6, COL.foam, i * 60, 0.5), COL.foam, SIL)
+				art(slot, fr(b, 46, 13, 20, 6, COL.foam, i * 60, 0.5), Color3.fromRGB(238, 116, 22), SIL)
 			end
 			art(slot, fr(b, 52, 12, 8, 8, COL.foam), Color3.fromRGB(255, 150, 40), Color3.fromRGB(190, 165, 140))
 		else -- surface
 			art(slot, fr(b, 34, 4, 26, 5, COL.foam, -24, 0.5), Color3.fromRGB(30, 60, 90), Color3.fromRGB(80, 105, 130))
-			art(slot, fr(b, 28, 12, 56, 9, COL.foam, 0, 0.45), Color3.fromRGB(255, 244, 214), SIL)
+			art(slot, fr(b, 28, 12, 56, 9, COL.foam, 0, 0.45), Color3.fromRGB(14, 150, 140), SIL)
 			for i = 0, 5 do
 				art(slot, fr(b, 33 + i * 9, 21, 4, 6, COL.foam, 0, 0.5), COL.teal, SIL)
 			end
@@ -53,8 +123,8 @@
 		local slot = newSlot(foamBtn, "FOAM", 2, 52)
 		slot.sub.Text = "OFF"
 		local SIL = Color3.fromRGB(168, 192, 214)
-		artRing(slot, ring(foamBtn, 5, 3, 19, COL.foam, 3), COL.foam, SIL)
-		artRing(slot, ring(foamBtn, 27, 9, 14, COL.foam, 3), Color3.fromRGB(200, 240, 255), SIL)
+		artRing(slot, ring(foamBtn, 5, 3, 19, COL.foam, 3), Color3.fromRGB(22, 146, 224), SIL)
+		artRing(slot, ring(foamBtn, 27, 9, 14, COL.foam, 3), Color3.fromRGB(56, 178, 214), SIL)
 		artRing(slot, ring(foamBtn, 14, 16, 11, COL.foam, 2.5), COL.foam, SIL)
 		art(slot, fr(foamBtn, 11, 8, 5, 5, COL.foam), COL.foam, SIL)
 		art(slot, fr(foamBtn, 40, 4, 5, 5, COL.foam), COL.water, SIL)
@@ -534,6 +604,9 @@ shopHint.TextYAlignment = Enum.TextYAlignment.Top
 local settingsPanel, settingsList, settingsClose = makePanel("SETTINGS", 420, 480)
 local settingsHint = label(settingsPanel, "Saved to your account. TROPHIES row below opens the Trophy Hall.",
 	UDim2.fromOffset(388, 30), UDim2.fromOffset(16, 48), 14, COL.muted)
+-- dev version stamp lives here now, not in player view
+label(settingsPanel, "PW client 2027-01-02-ui18-cream",
+	UDim2.fromOffset(388, 16), UDim2.fromOffset(16, 456), 11, COL.muted)
 
 local openPanel = nil
 local function showPanel(p)
@@ -804,6 +877,7 @@ local function bindRemotes(folder)
 		-- so the hub objective was stuck on "Start here" forever and
 		-- the crew contract never displayed.
 		if tonumber(incoming.jobsDone) ~= nil then state.jobsDone = incoming.jobsDone end
+		if incoming.demoDone ~= nil then state.demoDone = incoming.demoDone == true end
 		if type(incoming.contract) == "table" then state.contract = incoming.contract end
 	if type(incoming.weekly) == "table" then state.weekly = incoming.weekly end
 	if type(incoming.prestige) == "table" then state.prestige = incoming.prestige end
@@ -1862,6 +1936,7 @@ function refreshHUD()
 			ngFrac = 1
 		end
 		setBar(state._nextGoalFill, ngFrac)
+		state._objRewardHub = best and fmt(best) or ""
 		-- CREW-PW-UI9 unique detail: the three spray chevrons beside
 		-- NEXT light up one by one as your coins close on the goal
 		-- (dim -> cyan -> gold when READY), so progress reads as
@@ -1936,89 +2011,4 @@ function refreshHUD()
 			end
 			milestonePrevPct = pct
 		end
-		-- round 3 clean streak: continuous spraying that keeps
-		-- removing dirt earns streak popups (feedback, not pay)
-		local R3 = settings.R3
-		if R3.spraying and R3.lastPct ~= nil and pct > R3.lastPct then
-			if not R3.streakStart then R3.streakStart, R3.streakMark = os.clock(), 0 end
-			local held = os.clock() - R3.streakStart
-			for _, mark in ipairs({ 8, 15, 30, 45, 60 }) do -- crew4: streak feedback at 8s
-				if held >= mark and R3.streakMark < mark then
-					R3.streakMark = mark
-					settings.gainPopup("CLEAN STREAK +" .. mark .. "s", COL.green)
-					settings.R3.play("success", "milestone")
-				end
-			end
-		elseif not R3.spraying then
-			R3.streakStart, R3.streakMark = nil, 0
-		end
-		R3.lastPct = pct
-		local finishPct = finishPctOf(job)
-		local quick = tierOf(job) == "quick"
-		jobName.Text = tostring(job.name or "Job")
-		local tierBits = { quick and "QUICK" or "BIG" }
-		local tierEst = fmtMinutes(job.estMinutes)
-		if tierEst then table.insert(tierBits, tierEst) end
-		table.insert(tierBits, "finish " .. finishPct .. "%")
-		local bonusAt = tonumber(job.bonusAtPct)
-		if bonusAt then table.insert(tierBits, "bonus at " .. math.floor(bonusAt + 0.5) .. "%") end
-		jobTier.Text = table.concat(tierBits, "  ·  ")
-		jobTier.TextColor3 = quick and COL.teal or COL.gold
-		jobPct.Text = string.format("%.1f%%", pct) -- UI10: 79.6% showed "80%" while FINISH said 1% to go
-		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
-		setBar(jobFill, pct / 100)
-		if state._dirtSpecks then
-			for _, sp in ipairs(state._dirtSpecks) do
-				sp.frame.Visible = sp.frac * 100 > pct
-			end
-		end
-		if state._foamEdge then
-			state._foamEdge.Visible = pct > 0 and pct < 100
-			state._foamEdge.Position = UDim2.fromOffset(
-				12 + 276 * pct / 100 - 6, 87)
-		end
-		local dirtStr = ""
-		if job.dirtLeft ~= nil and job.dirtTotal ~= nil then
-			dirtStr = "Dirt left: " .. fmt(job.dirtLeft) .. " / " .. fmt(job.dirtTotal)
-		elseif job.dirtLeft ~= nil then
-			dirtStr = "Dirt left: " .. fmt(job.dirtLeft)
-		end
-		-- estPay = what finishing right now would pay (if sent);
-		-- pay = the 100% figure. Show both so quitting early on a
-		-- long property is an informed call, not a guess.
-		local payStr
-		-- SWEEP-B pay/% honesty: headline pay is BASE pay. At 100%
-		-- the tip (x1.25) and any earned Extras bonus (x1.15) pay
-		-- on top, so "100%: <base>" understated full pay by ~25%.
-		-- Below the finish gate there is no "pay now" -- name the
-		-- gate figure instead. estPay (server) includes first-job /
-		-- contract / weekly bonuses; say so when they are in it.
-		local bonusDoneCard = type(job.bonus) == "table" and job.bonus.done == true
-		local fullPay = math.floor((tonumber(job.pay) or 0) * 1.25
-			* (bonusDoneCard and 1.15 or 1) + 0.5)
-		local bonusCoins = type(job.estPayBreakdown) == "table"
-			and tonumber(job.estPayBreakdown.bonusCoins) or 0
-		if pct >= 100 then
-			payStr = "Pay at 100% ~" .. fmt(tonumber(job.estPay) or fullPay)
-				.. " coins (tip included)"
-		elseif pct >= finishPct and tonumber(job.estPay) ~= nil then
-			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100% ~" .. fmt(fullPay)
-				.. " coins" .. (bonusCoins > 0
-					and (" (pay-now incl. +" .. fmt(bonusCoins) .. " bonuses)") or "")
-		else
-			payStr = "Pay at " .. finishPct .. "% ~"
-				.. fmt(math.floor((tonumber(job.pay) or 0) * finishPct / 100 + 0.5))
-				.. "  ·  100% ~" .. fmt(fullPay) .. " coins (tip incl.)"
-		end
-		jobDetail.Text = payStr .. (dirtStr ~= "" and ("\n" .. dirtStr) or "")
-		if state._finishTick then
-			state._finishTick.Visible = true
-			state._finishTick.Position = UDim2.fromOffset(
-				12 + 276 * finishPct / 100 - 2, 86)
-		end
-		if state._finishFoam then
-			state._finishFoam.Visible = pct >= finishPct
-		end
-		if pct >= finishPct then
-			finishBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
-			finishBtn.T
+		-- round 3 clean st

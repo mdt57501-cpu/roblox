@@ -1,4 +1,40 @@
-
+nt glow;
+	-- emissive only, no extra PointLights against the cap)
+	for _, lx in ipairs({ -15, -5, 5, 15 }) do
+		box(shop, cx + lx, 11.35, cz + 19.6, 7.5, 0.22, 0.5,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+			{ name = "AwningLightStrip", query = false })
+	end
+	for _, sx in ipairs({ -19, -11, -3.7, 3.7, 11, 19 }) do
+		P(shop, Vector3.new(0.24, 5.4, 0.24),
+			CFrame.new(cx + sx, 11.9, cz + 18.2) * CFrame.Angles(math.rad(58), 0, 0),
+			C.metal, Enum.Material.Metal, { name = "AwningRod", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- storefront transom bars + entrance door frame/handles/OPEN sign
+	for _, sx in ipairs({ -14.5, 14.5 }) do
+		box(shop, cx + sx, 9.2, cz + 15.4, 11, 0.55, 0.45, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+			{ name = "StoreTransom", shadow = true })
+		box(shop, cx + sx, 4.6, cz + 15.4, 11, 0.55, 0.45, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+			{ name = "StoreTransom", shadow = true })
+	end
+	for _, sx in ipairs({ -5.7, 5.7 }) do
+		box(shop, cx + sx, 5.6, cz + 15.1, 0.85, 11.2, 1.05, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+			{ name = "DoorFrame", collide = true, shadow = true })
+	end
+	box(shop, cx, 11.35, cz + 15.1, 12.4, 0.95, 1.05, Color3.fromRGB(34, 48, 62), Enum.Material.Metal, 0,
+		{ name = "DoorHeader", shadow = true })
+	-- CrewB entrance: sliding glass doors parked open behind the
+	-- wings (handles had no door panels), coloured transom panes,
+	-- stone threshold + entry mat; centre corridor stays clear
+	for _, sx in ipairs({ -1, 1 }) do
+		box(shop, cx + sx * 7.6, 5.45, cz + 14.35, 4.6, 10.5, 0.32, Color3.fromRGB(52, 104, 132),
+			Enum.Material.Glass, 0, { name = "SlidingDoorGlass", transp = 0.28, refl = 0.35 })
+		box(shop, cx + sx * 7.6, 10.85, cz + 14.5, 4.9, 0.6, 0.55, Color3.fromRGB(34, 48, 62),
+			Enum.Material.Metal, 0, { name = "SlidingDoorRail", shadow = true })
+		box(shop, cx + sx * 7.6, 0.55, cz + 14.5, 4.9, 0.9, 0.55, Color3.fromRGB(34, 48, 62),
+			Enum.Material.Metal, 0, { name = "SlidingDoorKick", shadow = true })
+		P(shop, Vector3.new(0.28, 3.6, 0.28), CFrame.new(cx + sx * 5.55, 5.2, cz + 14.85)
+			* CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(238, 188, 64), Enum.Material.Metal,
 			{ name = "DoorHandle", shape = Enum.PartType.Cylinder, query = false })
 	end
 	for i = 0, 3 do
@@ -15,7 +51,7 @@
 	-- CrewB: the one venue sign, enlarged and mounted flat on the
 	-- parapet between string course and cornice (integrated, not
 	-- floating on posts over the roof)
-	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(16, 52, 102), Color3.fromRGB(255, 204, 64))
+	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
 	-- Crew 1 facade depth: corner quoins, dentil row under the
 	-- cornice, gutter + side downspouts, pleated curtains behind
 	-- the storefront glass, door lanterns, hanging baskets under
@@ -946,7 +982,7 @@ local function setupLighting()
 	-- CONFIG.baseLighting/applyLighting below -- keep in sync.
 	Lighting.ClockTime = 16.35 -- Crew 1: golden afternoon, long tree shadows
 	pcall(function() Lighting.GeographicLatitude = 41.7 end)
-	Lighting.Brightness = 2.2
+	Lighting.Brightness = 2.3
 	Lighting.Ambient = Color3.fromRGB(58, 70, 72)
 	Lighting.OutdoorAmbient = Color3.fromRGB(96, 110, 104)
 	pcall(function() Lighting.ExposureCompensation = 0.02 end)
@@ -973,7 +1009,7 @@ local function setupLighting()
 	atm.Haze = 0.22
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.12
+	cc.Saturation = 0.16
 	cc.Contrast = 0.18
 	cc.Brightness = 0
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 240, 218) end)
@@ -1025,7 +1061,7 @@ CONFIG.baseLighting = CONFIG.baseLighting or {
 	fog = Color3.fromRGB(214, 224, 226) }
 function CONFIG.applyLighting()
 	local amb, out, fog = CONFIG.baseLighting.amb, CONFIG.baseLighting.out, CONFIG.baseLighting.fog
-	local bright, fogStart, fogEnd = 2.2, 520, 1150
+	local bright, fogStart, fogEnd = 2.3, 520, 1150
 	if CONFIG.seasonalEnabled() then -- Spring Wash tint (round 7)
 		amb, out = Color3.fromRGB(104, 118, 104), Color3.fromRGB(128, 144, 122)
 		fog, bright = Color3.fromRGB(208, 234, 216), 2.35
@@ -1539,55 +1575,4 @@ function CONFIG.seasonal2Build()
 				{ name = "SummerPalmFrond", wedge = true, query = false })
 		end
 	end
-	sign(f, 0, 8.4, 38, 17, 2.6, 180, "SUMMER SPLASH", "umbrellas up - dirt down",
-		Color3.fromRGB(44, 120, 160), C.white)
-	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
-	sd.count = partCount - before
-	CONFIG.applyLighting()
-end
-function CONFIG.applySeasonal2()
-	if CONFIG.season2Enabled() then CONFIG.seasonal2Build() else CONFIG.seasonal2Clear() end
-end
-function CONFIG.pollEnv(seconds)
-	-- called ~1x/sec from the coop poll loop: toggle decor, advance
-	-- the day/night clock, keep lighting/work lights current.
-	CONFIG.applySeasonal2()
-	if CONFIG.dayNightEnabled()
-		and type(Workspace:GetAttribute("DayNightClock")) ~= "number" then
-		CONFIG.envClock = (CONFIG.envClock
-			+ seconds * 24 / math.max(60, CONFIG.DayNight.CycleSeconds)) % 24
-	end
-	CONFIG.applyLighting()
-end
-for _, attr in ipairs({ "Seasonal2Enabled", "DayNightEnabled", "WeatherEnabled", "DayNightClock" }) do
-	pcall(function()
-		Workspace:GetAttributeChangedSignal(attr):Connect(function()
-			CONFIG.pollEnv(0)
-			if broadcastState then broadcastState() end
-		end)
-	end)
-end
-
----------------------------------------------------------------- TROPHY HALL (round 8)
--- Open-front pavilion east of the rank plaza: patterned marble
--- floor, columns, brick back wall, wedge roof, two shelf rows of
--- achievement trophies with plaques + earned lamps (display only,
--- lit per viewer by the hold-E prompt), rope barrier, benches,
--- planters, hanging lanterns, work lights for night reading.
-function CONFIG.buildTrophyHall(parent, cx, cz)
-	local hall = model(parent, "TrophyHall")
-	-- patterned floor: alternating marble/slate tiles + border
-	for ix = 0, 7 do
-		for iz = 0, 4 do
-			box(hall, cx - 21 + ix * 6, 0.32, cz - 12 + iz * 6, 5.9, 0.64, 5.9,
-				(ix + iz) % 2 == 0 and Color3.fromRGB(226, 220, 206) or Color3.fromRGB(92, 104, 118),
-				(ix + iz) % 2 == 0 and Enum.Material.Marble or Enum.Material.Slate, 0,
-				{ name = "TrophyFloorTile", collide = true })
-		end
-	end
-	box(hall, cx, 0.2, cz + 17.5, 30, 0.4, 5, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "TrophyStep", collide = true })
-	box(hall, cx, 0.55, cz + 14.6, 30, 0.7, 2.4, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "TrophyStep2", collide = true })
-	-- rug runner down the middle
-	bo
+	sign(f, 0, 8.4, 38, 17, 2.6, 180, "SUMMER SPLASH", "u

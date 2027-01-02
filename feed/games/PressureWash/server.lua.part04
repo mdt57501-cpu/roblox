@@ -1,4 +1,55 @@
-x(hall, cx, 0.68, cz + 2, 6.5, 0.08, 26, Color3.fromRGB(120, 44, 52),
+mbrellas up - dirt down",
+		Color3.fromRGB(44, 120, 160), C.white)
+	for _, d in ipairs(f:GetDescendants()) do if d:IsA("BasePart") then d.CanQuery = false end end
+	sd.count = partCount - before
+	CONFIG.applyLighting()
+end
+function CONFIG.applySeasonal2()
+	if CONFIG.season2Enabled() then CONFIG.seasonal2Build() else CONFIG.seasonal2Clear() end
+end
+function CONFIG.pollEnv(seconds)
+	-- called ~1x/sec from the coop poll loop: toggle decor, advance
+	-- the day/night clock, keep lighting/work lights current.
+	CONFIG.applySeasonal2()
+	if CONFIG.dayNightEnabled()
+		and type(Workspace:GetAttribute("DayNightClock")) ~= "number" then
+		CONFIG.envClock = (CONFIG.envClock
+			+ seconds * 24 / math.max(60, CONFIG.DayNight.CycleSeconds)) % 24
+	end
+	CONFIG.applyLighting()
+end
+for _, attr in ipairs({ "Seasonal2Enabled", "DayNightEnabled", "WeatherEnabled", "DayNightClock" }) do
+	pcall(function()
+		Workspace:GetAttributeChangedSignal(attr):Connect(function()
+			CONFIG.pollEnv(0)
+			if broadcastState then broadcastState() end
+		end)
+	end)
+end
+
+---------------------------------------------------------------- TROPHY HALL (round 8)
+-- Open-front pavilion east of the rank plaza: patterned marble
+-- floor, columns, brick back wall, wedge roof, two shelf rows of
+-- achievement trophies with plaques + earned lamps (display only,
+-- lit per viewer by the hold-E prompt), rope barrier, benches,
+-- planters, hanging lanterns, work lights for night reading.
+function CONFIG.buildTrophyHall(parent, cx, cz)
+	local hall = model(parent, "TrophyHall")
+	-- patterned floor: alternating marble/slate tiles + border
+	for ix = 0, 7 do
+		for iz = 0, 4 do
+			box(hall, cx - 21 + ix * 6, 0.32, cz - 12 + iz * 6, 5.9, 0.64, 5.9,
+				(ix + iz) % 2 == 0 and Color3.fromRGB(226, 220, 206) or Color3.fromRGB(92, 104, 118),
+				(ix + iz) % 2 == 0 and Enum.Material.Marble or Enum.Material.Slate, 0,
+				{ name = "TrophyFloorTile", collide = true })
+		end
+	end
+	box(hall, cx, 0.2, cz + 17.5, 30, 0.4, 5, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "TrophyStep", collide = true })
+	box(hall, cx, 0.55, cz + 14.6, 30, 0.7, 2.4, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "TrophyStep2", collide = true })
+	-- rug runner down the middle
+	box(hall, cx, 0.68, cz + 2, 6.5, 0.08, 26, Color3.fromRGB(120, 44, 52),
 		Enum.Material.Fabric, 0, { name = "TrophyRug", query = false })
 	box(hall, cx, 0.7, cz + 2, 5.4, 0.06, 24.6, Color3.fromRGB(146, 62, 66),
 		Enum.Material.Fabric, 0, { name = "TrophyRugInner", query = false })
@@ -1272,6 +1323,12 @@ function CONFIG.buildSpawnDensity(hub)
 	end
 	box(m, bx, 11.15, bz + 8.45, 21.6, 0.45, 0.4, orange, Enum.Material.Metal, 0,
 		{ name = "WashBayFasciaStripe", shadow = true })
+	-- warm under-canopy light strips (reference wash bay glow)
+	for _, lz in ipairs({ -4, 0, 4 }) do
+		box(m, bx, 10.72, bz + lz, 17.5, 0.2, 0.55,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+			{ name = "WashBayLightStrip", query = false })
+	end
 	-- raised centre monitor: short posts + mini striped cap
 	for _, dx in ipairs({ -4.5, 4.5 }) do for _, dz in ipairs({ -3, 3 }) do
 		box(m, bx + dx, 13.15, bz + dz, 0.6, 1.6, 0.6, navy, Enum.Material.Metal, 0,
@@ -1285,15 +1342,26 @@ function CONFIG.buildSpawnDensity(hub)
 	box(m, bx, 13.85, bz + 4.4, 11.2, 0.95, 0.45, navy, Enum.Material.Metal, 0,
 		{ name = "WashBayMonitorFascia", shadow = true })
 	sign(m, bx, 9.6, bz + 7.2, 14, 2.6, 180, "WASH BAY",
-		"demo - watch dirt disappear", navy, C.white)
+		"TRY IT: spray the dirty half - free", navy, C.white)
 	for _, dx in ipairs({ -5, 5 }) do -- sign hangers up to the beam
 		box(m, bx + dx, 11.0, bz + 6.6, 0.28, 1.6, 0.28, C.black, Enum.Material.Metal, 0,
 			{ name = "WashBaySignHanger", query = false })
 	end
 	box(m, bx, 4.2, bz - 6.4, 16, 8.4, 0.5, Color3.fromRGB(196, 188, 172),
 		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
-	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(94, 78, 58),
-		Enum.Material.Ground, 0, { name = "WashBayDirtHalf", query = false, tex = "stucco", texFaces = "Back" })
+	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
+		Enum.Material.Concrete, 0, { name = "WashBayDirtHalf", query = false, tex = "concrete", texFaces = "Back" })
+	-- CODE+PLAYABILITY: player-cleanable demo dirt cells over the
+	-- clean backing. First spray <15s from spawn, free, no pay,
+	-- respawns. Spray handler damages cells; 10 cleared = demoDone.
+	CONFIG.demoCells = {}
+	for ix = 0, 7 do for iy = 0, 5 do
+		local shade = 78 + ((ix * 7 + iy * 13) % 28)
+		local cell = box(m, bx - 7.5 + ix, 1.2 + iy * 1.2, bz - 5.9, 0.96, 1.16, 0.14,
+			Color3.fromRGB(shade + 22, shade, shade - 24), Enum.Material.Ground, 0,
+			{ name = "DemoCell", query = false })
+		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position, hp = 2 })
+	end end
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false, tex = "concrete", texFaces = "Back" })
 	-- back-wall panel frame: jambs, header, curb, centre seam strip
@@ -1356,10 +1424,10 @@ function CONFIG.buildSpawnDensity(hub)
 	-- overhead swivel boom + hanging hose/wand (classic wash bay)
 	box(m, bx, 9.9, bz - 5.9, 1.5, 1.5, 1.1, navy, Enum.Material.Metal, 0,
 		{ name = "WashBayBoomMount", shadow = true })
-	P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
-		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true })
-	P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
-		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false })
+	CONFIG.motion(P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
+		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true }), "sway", 0.6, 0.4)
+	CONFIG.motion(P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
+		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false }), "sway", 1, 0.4)
 	P(m, Vector3.new(0.42, 2.6, 0.42), CFrame.new(bx, 4.9, bz + 4.35) * CFrame.Angles(math.rad(24), 0, 0),
 		orange, Enum.Material.Metal, { name = "WashBayBoomWand", shape = Enum.PartType.Cylinder, query = false })
 	-- coin/control box on the front-right post + detergent drums
@@ -1387,9 +1455,9 @@ function CONFIG.buildSpawnDensity(hub)
 		P(m, Vector3.new(1.9, 1.0, 1.9), CFrame.new(bx + px, 9.85, bz + 1.5),
 			navy, Enum.Material.Metal,
 			{ name = "WashBayPendantShade", mesh = "cone", query = false })
-		P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
+		CONFIG.motion(P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
 			Color3.fromRGB(255, 230, 180), Enum.Material.Glass,
-			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 }), "swing", 1, px)
 	end
 	P(m, Vector3.new(21.6, 0.45, 0.45),
 		CFrame.new(bx, 11.05, bz + 8.75),
@@ -1564,109 +1632,25 @@ function CONFIG.buildSpawnVista(hub)
 	-- the shop forecourt west side (sightline stays open centre)
 	hedgeRun(m, -32, 80, -15, 80, 3.4)
 	hedgeRun(m, -26, -14, -26, -32, 3.6)
-	return m
-end
-
-local function buildHub()
-	local hub = model(world, "Hub")
-	local prevWorld = world
-	world = hub -- shop/plaza builders parent into the hub model
-	-- ground slab (collide) + mow stripes + field patches
-	-- DEEP4: ground in <=65-stud tiles (crisp client grass texture)
-	-- Crew A lawn: per-tile tone drift (zero extra parts) under soft
-	-- rotated ellipse tone patches -- no straight mow bands, no
-	-- uniform lime slab. Patches sit at y=0.03, under roads/paths,
-	-- so they only ever show on grass.
-	local tileTones = { C.grass, Color3.fromRGB(72, 124, 60),
-		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
-	for ix = 0, 9 do
-		for iz = 0, 7 do
-			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
-				HUB_W / 10, 1, HUB_D / 8, tileTones[(ix * 3 + iz * 7) % 4 + 1], Enum.Material.Grass, 0,
-				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" })
-		end
-	end
+	-- plaza fountain west of the promenade (kids toss a ball by it;
+	-- detailed stone basin, animated jets + rippling water disc).
+	-- Off the walk corridor, clear of beds (x -12.6) and kids (-14,28).
 	do
-		local r = Random.new(90210)
-		local patchTones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
-			Color3.fromRGB(104, 146, 74), Color3.fromRGB(118, 148, 82),
-			Color3.fromRGB(58, 104, 54) }
-		for i = 1, 84 do
-			P(hub, Vector3.new(r:NextNumber(14, 34), 0.08, r:NextNumber(10, 26)),
-				CFrame.new(r:NextNumber(-HUB_W / 2 + 14, HUB_W / 2 - 14), 0.03 + (i % 5) * 0.004,
-					r:NextNumber(-HUB_D / 2 + 12, HUB_D / 2 - 12))
-					* CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
-				patchTones[r:NextInteger(1, 5)], Enum.Material.Grass,
-				{ name = "LawnPatch", shape = Enum.PartType.Ball, query = false,
-					transp = r:NextNumber(0.38, 0.62) })
-		end
-		-- flower drifts + scattered stones in the lawn quadrants the
-		-- player actually sees; kept off the path (|x| > 12), off the
-		-- wash-bay slab and out of the shop forecourt
-		local flowerCols = { Color3.fromRGB(240, 236, 220), Color3.fromRGB(238, 196, 92),
-			Color3.fromRGB(224, 150, 170) }
-		local placed = 0
-		while placed < 10 do
-			local fx = r:NextNumber(14, 105) * (r:NextNumber() < 0.5 and -1 or 1)
-			local fz = r:NextNumber() < 0.62 and r:NextNumber(30, 88) or r:NextNumber(-88, -34)
-			if not (fx > 28 and fx < 56 and fz > 26 and fz < 50)
-				and not (math.abs(fx) < 26 and fz < -28) then
-				placed += 1
-				for _ = 1, 4 do
-					P(hub, Vector3.new(0.3, 0.3, 0.3),
-						CFrame.new(fx + r:NextNumber(-2.2, 2.2), 0.34, fz + r:NextNumber(-2.2, 2.2)),
-						flowerCols[r:NextInteger(1, 3)], Enum.Material.SmoothPlastic,
-						{ name = "LawnFlower", shape = Enum.PartType.Ball, query = false })
-				end
-			end
-		end
-		for _ = 1, 16 do
-			local sx = r:NextNumber(12, 115) * (r:NextNumber() < 0.5 and -1 or 1)
-			local sz = r:NextNumber() < 0.6 and r:NextNumber(29, 90) or r:NextNumber(-90, -33)
-			if not (sx > 28 and sx < 56 and sz > 26 and sz < 50) then
-				local ss = r:NextNumber(0.5, 1.1)
-				P(hub, Vector3.new(ss, ss * 0.5, ss * 0.8),
-					CFrame.new(sx, ss * 0.18, sz) * CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
-					Color3.fromRGB(140, 136, 128), Enum.Material.Slate,
-					{ name = "LawnStone", shape = Enum.PartType.Ball, query = false })
-			end
-		end
-	end
-	-- tuft fringes along the promenade lawn edges + quadrant drifts
-	-- (outside the |x|<6 walk corridor, clear of the wash bay)
-	grassTufts(hub, -7.8, 26, -7.8, 56, 24, 7101)
-	grassTufts(hub, 7.8, 56, 24, 62, 20, 7102)
-	grassTufts(hub, -58, 34, -20, 72, 24, 7103)
-	grassTufts(hub, -58, -36, -24, -72, 20, 7104)
-	-- BIG street grid: 34-wide main EW, south EW, two NS avenues.
-	-- Buildings/props set back behind sidewalks + lawns; the centre
-	-- (spawn -> path -> street -> shop) stays completely clear.
-	roadEW(hub, -170, 170, 0, 34)
-	sidewalkEW(hub, -170, 170, -23)
-	sidewalkEW(hub, -170, 170, 23)
-	roadEW(hub, -170, 170, 112, 24)
-	sidewalkEW(hub, -170, 170, 96)
-	sidewalkEW(hub, -170, 170, 128)
-	roadNS(hub, -128, -140, 140, 22)
-	roadNS(hub, 128, -140, 140, 22)
-	for _, c in ipairs({ -17.6, 17.6 }) do
-		box(hub, 0, 0.35, c, 340, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
-			{ name = "Curb", collide = true })
-	end
-	for _, cx in ipairs({ 0 }) do -- crosswalk over main street
-		for i = -6, 6 do
-			box(hub, cx, 0.2, i * 2.7, 7, 0.06, 1.6, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
-		end
-	end
-	-- shop + spawn plaza (reused builders at hub offset)
-	setOff(152, 28) -- hub-compact: shop centre (0,-30), front z=-15, clear of street
-	buildShop()
-	setOff(152, 0)
-	buildSpawnPlaza()
-	setOff(0, 0)
-	-- paved paths spawn -> board -> shop (foreground
-	-- detail where the player actually stands)
-	box(hub, 0, 0.14, 24, 10, 0.28, 58, C.concrete, Enum.Material.Concrete, 0,
-		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
-	for i = 0, 9 do -- expansion joints across the promenade
-		box(hub, 0, 0.31, -
+		local fx, fz = -30, 40
+		P(m, Vector3.new(1.5, 15, 15), CFrame.new(fx, 0.75, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(186, 178, 162), Enum.Material.Concrete,
+			{ name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "concrete" })
+		P(m, Vector3.new(0.7, 16.2, 16.2), CFrame.new(fx, 1.55, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainRim", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "marble" })
+		CONFIG.motion(P(m, Vector3.new(0.35, 13.6, 13.6), CFrame.new(fx, 1.62, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(96, 176, 214), Enum.Material.Glass,
+			{ name = "FountainWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.28, refl = 0.55 }), "ripple", 1, 0)
+		P(m, Vector3.new(5.6, 2.4, 2.4), CFrame.new(fx, 3.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
+			{ name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.8, 6.4, 6.4), CFrame.new(fx, 6.2, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true, tex = "marble" })
+		for i = 0, 7 do
+			

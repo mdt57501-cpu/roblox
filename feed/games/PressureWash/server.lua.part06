@@ -1,4 +1,97 @@
-0) / 10
+otal = #job.dirtSpecs
+	local zoneCount = 0
+	for _ in pairs(job.zoneTotal) do zoneCount += 1 end
+	job.estMinutes = math.floor((job.area / (180 * (job.gearFactor or 1)) + zoneCount * (job.estZoneMinutes or 0.7)) * 2 + 0.5) / 2
+end
+
+-- pw-fix4: quick bounds expanded 150x136 -> 210x196 (same centres):
+-- bigger lawn/hedge/deco spread around each quick property; dirt
+-- surfaces/sizes unchanged except fence segmentation + moved props.
+-- Site template metadata in template-local (v4) coords.
+-- bounds = {minX, minZ, maxX, maxZ} of the site slab (bigger lots
+-- than the v5 town parcels: street + across-street neighbors + yard
+-- breathing room). center = slab midpoint; instance offset =
+-- slotCenter - center. frontDir = property -> street direction in Z.
+-- streetZ = road centerline; entry = spawn landing (local);
+-- ownerPos = homeowner NPC spot (local).
+local SITE_TEMPLATES = {
+	maple_house = { bounds = { -185, -78, -5, 102 }, frontDir = -1, streetZ = 0,
+		entry = { -100, 16 }, ownerPos = { -100, 42 },
+		hint = "Whole property, please - driveway, both sides, backyard, the lot! Gate's on the east side, spigot's on the back wall. Mind the dog house, he earned that mud. Garage bay and screened patio count too!" },
+	blue_house = { bounds = { -185, -102, -5, 78 }, frontDir = 1, streetZ = 0,
+		entry = { -76, -16 }, ownerPos = { -100, -42 },
+		hint = "Kids tracked mud over the court and trampoline all summer. Scaffold's on the west wall for the upper siding, spigot out back." },
+	brick_pool = { bounds = { -125, -78, 55, 102 }, frontDir = -1, streetZ = 0,
+		entry = { -40, 16 }, ownerPos = { -40, 42 },
+		hint = "Pool party Saturday! Deck, coping and diving board need to sparkle. Slide the patio set - you will see why." },
+	green_cars = { bounds = { -125, -102, 55, 78 }, frontDir = 1, streetZ = 0,
+		entry = { 0, -16 }, ownerPos = { -40, -42 },
+		hint = "Both cars too, please - and go gentle on the greenhouse glass. Bird bath out front is my pride and joy." },
+	mansion_estate = { bounds = { 55, -78, 235, 122 }, frontDir = -1, streetZ = 0,
+		entry = { 132, 16 }, ownerPos = { 138, 36 },
+		hint = "The whole estate, darling - motor court, terrace, pool, gazebo, and the roofline. Scaffold is on the east wall. Conservatory and carriage bay too, darling." },
+	storefront_plaza = { bounds = { 60, -106, 240, 78 }, frontDir = 1, streetZ = 0,
+		entry = { 130, -16 }, ownerPos = { 140, -36 },
+		hint = "Lot, glass, drive-thru, dumpster pad, back alley - the health inspector comes Monday. Ladder by the fascia, spigot out back. Stockroom bay round the back!" },
+	farm = { bounds = { 210, -44, 390, 162 }, frontDir = -1, streetZ = 30,
+		entry = { 296, 48 }, ownerPos = { 296, 74 },
+		hint = "Barn, silo, farmhouse, pens, tractor - whole farm, friend. Roll the hay bales aside and check under them. Spigot's on the barn. Equipment bay east of the barn counts!" },
+	quick_car_detail = { bounds = { -50, -88, 160, 108 }, frontDir = 1, streetZ = 0,
+		entry = { 62, -16 }, ownerPos = { 62, -22 },
+		hint = "She's my baby - coupe, driveway pad, the lot. Slide the bins, there's oil under there. Jet nozzle loves this stuff." },
+	quick_playground = { bounds = { -51, -88, 159, 122 }, frontDir = -1, streetZ = 10,
+		entry = { 54, 30 }, ownerPos = { 58, 36 },
+		hint = "Playset, mat, fences, slide - kids are back Monday. Slide the picnic table off the entry path, please." },
+	quick_fence_patio = { bounds = { -13, -88, 197, 108 }, frontDir = 1, streetZ = 0,
+		entry = { 92, -16 }, ownerPos = { 90, -29 },
+		hint = "Fence both faces and the patio. Side gate swings open - planters and grill are the extras." },
+	quick_food_truck = { bounds = { -227, -88, -17, 108 }, frontDir = 1, streetZ = 0,
+		entry = { -118, -18 }, ownerPos = { -114, -27 },
+		hint = "Grease everywhere, friend. Both faces, roof, rear doors. Slide the crates - pad underneath is nasty." },
+	quick_pool_deck = { bounds = { -34, -128, 176, 98 }, frontDir = 1, streetZ = -8,
+		entry = { 69.5, -30 }, ownerPos = { 73, -36 },
+		hint = "Deck ring, coping, inner walls, fence faces. Wheel the lounge chairs out the gate - algae underneath." },
+	quick_shed_pad = { bounds = { 171, -102, 381, 92 }, frontDir = -1, streetZ = 4,
+		entry = { 276, 20 }, ownerPos = { 284, 28 },
+		hint = "Shed walls, both roof slopes, and the pad. Roll the barrels aside and check under them." },
+}
+
+for _, def in ipairs(JOB_DEFS) do
+	-- Tier removal gate: a disabled tier's templates build nothing.
+	if CONFIG.EnabledTiers[def.tier or "big"] then
+		local job = {
+			id = def.id, name = def.name, level = def.level, pay = def.pay, surfaces = def.surfaces,
+			gearFactor = def.gearFactor, tier = def.tier or "big",
+			finishPct = def.finishPct or CONFIG.FinishMinPct,
+			bonusAtPct = def.bonusAtPct or CONFIG.BonusAtPct,
+			estZoneMinutes = def.estZoneMinutes,
+			sizeLabel = def.sizeLabel, bonusText = def.bonusText,
+			signPos = def.signPos, signYaw = def.signYaw,
+			site = SITE_TEMPLATES[def.id],
+		}
+		jobs[job.id] = job
+		table.insert(jobOrder, job)
+		buildDirtSpecs(job, #jobOrder)
+		local zoneParts = {}
+		for _, zone in ipairs(ZONE_ORDER) do
+			if job.zoneTotal[zone] then
+				table.insert(zoneParts, zone .. ":" .. job.zoneTotal[zone])
+			end
+		end
+		print(string.format("JOBSTATS %s patches=%d area=%d zones=%s",
+			job.id, job.dirtTotal, math.floor(job.area + 0.5), table.concat(zoneParts, ",")))
+	end
+end
+
+local function jobPct(job)
+	if job.dirtTotal == 0 then return 100 end
+	return math.floor((1 - job.dirtLeft / job.dirtTotal) * 1000) / 10
+end
+
+local function zonePct(job, zone)
+	local total = job.zoneTotal[zone] or 0
+	if total == 0 then return 100 end
+	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 1000) / 10
 end
 
 -- fromPos (optional, world Vector3): each unfinished zone also
@@ -615,7 +708,7 @@ local function defaultData()
 		lastProgressSave = 0, progressSavePending = false,
 		lastSpray = 0, lastToast = {}, refillToastAt = 0,
 		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
-		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
+		jobsDone = 0, demoDone = false, demoCleared = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
 			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
@@ -1289,7 +1382,7 @@ local function serialize(d, releasing)
 	return {
 		coins = d.coins, level = d.level, xp = d.xp,
 		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone,
+		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone, demoDone = d.demoDone == true,
 		settings = copyFlat(d.settings), totalEarned = d.totalEarned, bestPct = d.bestPct,
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
@@ -1452,6 +1545,7 @@ local function loadData(player)
 	end
 	d.foamOn = saved.foamOn == true and d.owned.foam
 	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
+	d.demoDone = saved.demoDone == true or d.jobsDone > 0 -- old saves skip demo
 	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
 	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
 	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
@@ -1825,112 +1919,4 @@ local function giveTool(player)
 	local tipZ = -2.05 - barrelLen
 	if d.nozzle == "jet" then -- long narrow cone + pinhole face
 		toolPart(tool, handle, Vector3.new(0.52, 1.15, 0.52),
-			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(math.rad(-90), 0, 0),
-			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
-		tipZ = -2.55 - barrelLen
-	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
-		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
-			CFrame.new(0, 1.25, -1.95 - barrelLen),
-			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
-		for _, a in ipairs({ 35, 155, 275 }) do
-			local rad = math.rad(a)
-			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
-				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
-					* CFrame.Angles(math.rad(-90), 0, rad),
-				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
-		end
-		tipZ = -2.5 - barrelLen
-	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
-		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
-			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
-		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
-			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
-		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
-			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
-			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
-		tipZ = -2.75 - barrelLen
-	else -- fan: flat wide wedge tip (fan spray reads from the shape)
-		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
-			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
-			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
-		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
-			CFrame.new(0, 1.25, -2.25 - barrelLen),
-			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
-		fan.Shape = Enum.PartType.Block
-		tipZ = -2.7 - barrelLen
-	end
-	-- THE origin: client stream + particles start exactly here
-	local tipAtt = Instance.new("Attachment")
-	tipAtt.Name = "NozzleTip"
-	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
-	tipAtt.Parent = handle
-	local inletAtt = Instance.new("Attachment")
-	inletAtt.Name = "HoseInlet"
-	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
-	inletAtt.Parent = handle
-	if tier >= 2 then -- side pressure tanks appear from tier 2
-		for _, sx in ipairs({ -0.78, 0.78 }) do
-			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
-				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
-			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
-				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
-				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
-		end
-	end
-	if tier >= 4 then -- gold crown ring on the max pump
-		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
-			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
-	end
-	-- hose coil on the body grows/recolors with hose tier (the live
-	-- hose to the backpack tank is drawn client-side, sagging)
-	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
-		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
-	for i = 0, 1 + d.tiers.hose do
-		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
-			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),
-			hoseColors[d.tiers.hose], Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "HoseCoil")
-	end
-	if tier >= 1 then -- pressure gauge dial + needle
-		toolPart(tool, handle, Vector3.new(0.55, 0.18, 0.55),
-			CFrame.new(0, 1.9, -0.15) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "Gauge")
-		toolPart(tool, handle, Vector3.new(0.08, 0.34, 0.08),
-			CFrame.new(0, 2.0, -0.15) * CFrame.Angles(0, 0, math.rad(-30 - tier * 28)),
-			C.red, Enum.Material.SmoothPlastic, nil, nil, "GaugeNeedle")
-	end
-	-- WAVE2 cosmetic tiers by career rank: stripe rings climb the
-	-- lance (1 per rank past Rookie), gold finial at Crew Chief.
-	local rankIdx = 1
-	for i, r in ipairs(RANKS) do if (d.rankPoints or 0) >= r.jobs then rankIdx = i end end
-	local rankCols = { Color3.fromRGB(150, 156, 164), Color3.fromRGB(196, 138, 82),
-		Color3.fromRGB(198, 204, 212), Color3.fromRGB(64, 190, 160),
-		Color3.fromRGB(90, 160, 240), Color3.fromRGB(255, 220, 90) }
-	for i = 2, rankIdx do
-		toolPart(tool, handle, Vector3.new(0.46, 0.26, 0.46),
-			CFrame.new(0, 1.25, -2.35 - (i - 2) * 0.5) * CFrame.Angles(math.rad(90), 0, 0),
-			rankCols[i], Enum.Material.Metal, Enum.PartType.Cylinder, nil, "RankRing")
-	end
-	if rankIdx >= 6 then
-		toolPart(tool, handle, Vector3.new(0.7, 0.9, 0.7),
-			CFrame.new(0, 2.3, -0.5), rankCols[6], Enum.Material.Metal, Enum.PartType.Ball, nil, "RankFinial") -- gold ball finial (Roblox has no cone MeshType)
-	end
-	tool.Parent = (wasEquipped and player.Character) or backpack
-	-- backpack water tank welded to the torso
-	local char = player.Character
-	local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
-	if torso then
-		local oldTank = char:FindFirstChild("BackpackTank")
-		if oldTank then oldTank:Destroy() end
-		local tankModel = Instance.new("Model")
-		tankModel.Name = "BackpackTank"
-		local tankPart = Instance.new("Part")
-		tankPart.Name = "Tank"
-		local tankScale = 1 + d.tiers.tank * 0.16
-		tankPart.Size = Vector3.new(1.7 * tankScale, 2.5 * tankScale, 1.7 * tankScale)
-		tankPart.Color = Color3.fromRGB(70, 150, 220)
-		tankPart.Material = Enum.Material.Metal
-		tankPart
+			CFrame.new(0, 1.25, -1.95 - barrelLen) * CFrame.Angles(mat

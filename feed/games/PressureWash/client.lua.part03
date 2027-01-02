@@ -1,4 +1,103 @@
-h - 1 do
+local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
+			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
+			if a > 0.05 then
+				local part = Instance.new("Part")
+				part.Name = "DirtDisc"
+				part.Shape = Enum.PartType.Cylinder
+				local rad = pitch * (0.72 + hash2(i, j, seed) * 0.3)
+				part.Size = Vector3.new(0.06, rad * 2, rad * 2)
+				part.Color = Color3.fromRGB(math.floor(r), math.floor(g), math.floor(b))
+				part.Material = Enum.Material.SmoothPlastic
+				part.Transparency = 1 - a
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				-- cylinder axis is local X; rotate so axis = normal
+				local cf = CFrame.fromMatrix(
+					rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.04,
+					rec.normal, rec.upv, rec.right)
+				part.CFrame = cf
+				part.Parent = ensureMaskFolder()
+				table.insert(rec.discs, { part = part, du = du, dv = dv,
+					alpha = a, ti = ti, rad = rad })
+			end
+		end
+	end
+	-- Baseline mean disc alpha (same units the trail scan re-reads).
+	local alphaSum = 0
+	for _, d in ipairs(rec.discs) do alphaSum += d.alpha end
+	rec._dirtBase = alphaSum / math.max(#rec.discs, 1)
+	rec.built = true
+	return true
+end
+
+-- Erase (or foam-coat) a disc on one built surface. du/dv = stroke
+-- centre in surface studs, radius in studs, strength = per-type
+-- erase fraction table (or "foam").
+local function strokeSurface(rec, du, dv, radius, strength, foam)
+	if not rec.built then return end
+	if maskMode == "discs" then
+		for _, d in ipairs(rec.discs or {}) do
+			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
+			if dist < radius + d.rad then
+				local fall = math.clamp(1.22 - (dist / radius) ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
+				if foam then
+					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
+					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
+				else
+					local frac = strength[d.ti] * fall
+					d.alpha *= (1 - frac)
+					local s = 0.35 + 0.65 * math.clamp(d.alpha / 0.9, 0, 1)
+					d.part.Size = Vector3.new(0.06, d.rad * 2 * s, d.rad * 2 * s)
+				end
+				d.part.Transparency = 1 - math.clamp(d.alpha, 0, 1)
+			end
+		end
+		return
+	end
+	local def, W, H = rec.def, rec.W, rec.H
+	local cx = (du / def.w + 0.5) * W
+	local cy = (0.5 - dv / def.h) * H
+	local rx = radius / def.w * W
+	local ry = radius / def.h * H
+	local x0 = math.max(0, math.floor(cx - rx - 1))
+	local x1 = math.min(W - 1, math.ceil(cx + rx + 1))
+	local y0 = math.max(0, math.floor(cy - ry - 1))
+	local y1 = math.min(H - 1, math.ceil(cy + ry + 1))
+	if x1 < x0 or y1 < y0 then return end
+	for py = y0, y1 do
+		for px = x0, x1 do
+			local ddx = (px - cx) / math.max(rx, 0.001)
+			local ddy = (py - cy) / math.max(ry, 0.001)
+			local dist = math.sqrt(ddx * ddx + ddy * ddy)
+			if dist < 1.12 then
+				local fall = math.clamp(1.22 - dist ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
+				local o = (py * W + px) * 4
+				local a = buffer.readu8(rec.buf, o + 3)
+				if foam then
+					if a > 4 then
+						buffer.writeu8(rec.buf, o, math.floor(buffer.readu8(rec.buf, o) + (245 - buffer.readu8(rec.buf, o)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 1, math.floor(buffer.readu8(rec.buf, o + 1) + (248 - buffer.readu8(rec.buf, o + 1)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 2, math.floor(buffer.readu8(rec.buf, o + 2) + (255 - buffer.readu8(rec.buf, o + 2)) * 0.55 * fall))
+						buffer.writeu8(rec.buf, o + 3, math.min(242, math.floor(a + (242 - a) * 0.5 * fall)))
+					end
+				elseif a > 0 then
+					local ti = buffer.readu8(rec.typeBuf, py * W + px)
+					local feather = smoothstep(0, 1, (1.12 - dist) * math.min(rx, ry) / 2.5)
+					local remove = strength[ti] * (fall ^ 1.35) * feather * 255
+					local na = math.floor(a - remove)
+					if na < 6 then na = 0 end
+					buffer.writeu8(rec.buf, o + 3, na)
+				end
+			end
+		end
+	end
+	-- write back just the touched region
+	local rw, rh = x1 - x0 + 1, y1 - y0 + 1
+	local region = buffer.create(rw * rh * 4)
+	for row = 0, rh - 1 do
 		buffer.copy(region, row * rw * 4, rec.buf, ((y0 + row) * W + x0) * 4, rw * 4)
 	end
 	pcall(function()
@@ -1566,7 +1665,7 @@ local function updateScale()
 		-- env merge fix makes it actually appear)
 		settings.R8.pill.Position = portrait
 			and UDim2.new(0.5, -180, 1, -436)
-			or UDim2.new(0.5, -360, 0, topY + 100) -- UI16 below objective card
+			or UDim2.new(0.5, -360, 0, topY + 124) -- UI18 below 116-tall objective card
 	end
 	if settings.R8 and settings.R8.btn then
 		-- TROPHIES was at right-214/top132: the WorkerE objective
@@ -1606,8 +1705,8 @@ local function updateScale()
 			-- left of centre, clear of TROPHIES at 1280 design
 			state._coopUI.pill.Size = UDim2.fromOffset(320, 32)
 			state._coopUI.pillText.Size = UDim2.fromOffset(296, 32)
-			state._coopUI.pill.Position = UDim2.new(0.5, -320, 0, topY + 174)
-			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 218)
+			state._coopUI.pill.Position = UDim2.fromOffset(14, topY + 384) -- UI18 left column under rail, clear of talk chip/objective
+			state._coopUI.popup.Position = UDim2.new(0.5, -210, 0, topY + 242)
 			if state._coopUI.popupScale then
 				state._coopUI.popupScale.Scale = 1
 			end
@@ -2258,117 +2357,3 @@ settings.R8.btn.BackgroundColor3 = Color3.fromRGB(150, 110, 28)
 				math.floor(470 * scale * scale + 0.5))
 		end
 		-- UI14: baseText held destroyed row labels forever (jobs/
-		-- shop/trophy/card rebuilds) -- prune dead entries.
-		for d in pairs(settings.R8.baseText) do
-			if not d.Parent then settings.R8.baseText[d] = nil end
-		end
-	end
-	settings.R8.cycleRow = function(order, title, getText, onClick)
-		local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
-		row.LayoutOrder = order
-		row.BackgroundColor3 = COL.panelLight
-		local t = label(row, title, UDim2.fromOffset(230, 64), UDim2.fromOffset(14, 0), 17, COL.text)
-		t.ZIndex = 12
-		local b = button(row, getText(), UDim2.fromOffset(120, 44), UDim2.fromOffset(250, 10), COL.panel, 16)
-		b.ZIndex = 12
-		-- UI10: "100%"/"HOLD E" matched the switch design, so cycle
-		-- buttons wore a fake toggle knob that never moved. Hide it.
-		for _, artName in ipairs({ "BtnHighlight_switch_track", "BtnHighlight_switch_knob" }) do
-			local artFrame = b:FindFirstChild(artName)
-			if artFrame then artFrame.Visible = false end
-		end
-		connect(b, "MouseButton1Click", function()
-			onClick()
-			b.Text = getText()
-			settings.R8.applyA11y()
-			-- UI11: toast/tutorial/job-card heights are text-sized;
-			-- refresh now instead of clipping until the next broadcast
-			refreshHUD()
-			refreshTutorial()
-			settings.R3.pushSettings()
-		end)
-		return b
-	end
-	settings.R8.textBtn = settings.R8.cycleRow(10, "Text size",
-		function() return string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5)) end,
-		function()
-			local steps = { 0.85, 1, 1.15, 1.3, 1.45 }
-			local cur = settings.textScale or 1
-			for i, v in ipairs(steps) do
-				if math.abs(v - cur) < 0.01 then settings.textScale = steps[i % #steps + 1] return end
-			end
-			settings.textScale = 1
-		end)
-	settings.R8.keyBtn = settings.R8.cycleRow(11, "Prompt key (hold)",
-		function() return "HOLD " .. (settings.promptKey or "E") end,
-		function()
-			local keys = { "E", "F", "Q", "R" }
-			for i, k in ipairs(keys) do
-				if k == settings.promptKey then settings.promptKey = keys[i % #keys + 1] return end
-			end
-			settings.promptKey = "E"
-		end)
-	task.spawn(function()
-		local ws = game:GetService("Workspace")
-		local folder = Instance.new("Folder")
-		folder.Name = "DrizzleFX"
-		folder.Parent = ws
-		for i = 1, 60 do
-			local drop = Instance.new("Part")
-			drop.Name = "DrizzleDrop"
-			drop.Size = Vector3.new(0.07, 1.5, 0.07)
-			drop.Color = Color3.fromRGB(190, 220, 245)
-			drop.Material = Enum.Material.Glass
-			drop.Transparency = 0.45
-			drop.Anchored = true
-			drop.CanCollide = false
-			drop.CanQuery = false
-			drop.CanTouch = false
-			drop.CastShadow = false
-			drop.Parent = folder
-			settings.R8.drops[i] = { part = drop, ox = math.random(-26, 26),
-				oz = math.random(-26, 26), y = math.random(0, 30) }
-		end
-		while true do
-			task.wait(0.06)
-			local env = state.env
-			local on = type(env) == "table" and env.weather == true
-				and not settings.reducedMotion
-			local rootPart = player.Character
-				and player.Character:FindFirstChild("HumanoidRootPart")
-			for _, d in ipairs(settings.R8.drops) do
-				if on and rootPart then
-					d.y -= 2.6
-					if d.y < 0 then
-						d.y = 26 + math.random(0, 8)
-						d.ox, d.oz = math.random(-26, 26), math.random(-26, 26)
-					end
-					d.part.Transparency = 0.45
-					d.part.CFrame = CFrame.new(rootPart.Position.X + d.ox,
-						rootPart.Position.Y + d.y, rootPart.Position.Z + d.oz)
-						* CFrame.Angles(0.1, 0, 0.06)
-				else
-					d.part.Transparency = 1
-				end
-			end
-			settings.R8.refreshEnv()
-			if settings.R8.panel.Visible then settings.R8.rebuild() end
-		end
-	end)
-	task.spawn(function()
-		while true do
-			task.wait(2.5)
-			if (settings.promptKey or "E") ~= "E" then
-				settings._appliedPromptKey = nil -- force prompt rescan
-				settings.R8.applyA11y()
-			end
-		end
-	end)
-	settings.R8.applyA11y()
-end
-
-----------------------------------------------------------------------
--- Procedural surface textures (Bobby: "better textures"): server tags
--- large flat surfaces TexKind/TexFaces; client generates a readable
--- EditableImage pattern in stud space (brick mortar courses, siding
--- shadow lines, wood planks+grain, concrete joints/cracks/aggregate,

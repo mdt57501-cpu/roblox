@@ -1,4 +1,31 @@
-door to street
+LP(house, base, lx2, 7.55, gz + 0.68, 0.55, 1.0, 0.28, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { transp = 0.25 })
+		end
+		LP(house, base, gx, 9.25, gz + 0.3, 14.6, 0.65, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageDoorHeader", shadow = true })
+		LP(house, base, gx, 0.28, gz + 0.55, 13.8, 0.3, 1.1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Threshold", query = false })
+		-- driveway + expansion joints, running to the street (local +Z)
+		local driveLen = opts.driveLen or 26
+		LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
+			{ name = "Driveway", collide = true, tex = "concrete", texFaces = "Top" })
+		for i = 1, 4 do
+			LP(house, base, gx, 0.35, gz + i * driveLen / 5, 13, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
+		end
+		LP(house, base, gx, 0.35, gz + driveLen / 2, 0.35, 0.06, driveLen, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
+		-- v7 concrete texture: aggregate speckle + a couple of cracks
+		local dr = Random.new(math.floor(cx * 10 + cz * 7 + 500))
+		for _ = 1, 46 do
+			LP(house, base, gx + dr:NextNumber(-6, 6), 0.36, gz + dr:NextNumber(0.5, driveLen - 0.5),
+				dr:NextNumber(0.25, 0.8), 0.05, dr:NextNumber(0.25, 0.8),
+				dr:NextNumber() < 0.5 and Color3.fromRGB(150, 152, 154) or Color3.fromRGB(205, 207, 209),
+				Enum.Material.Concrete, 0, dr:NextNumber(0, 180), 0, { name = "TexSpeckle", query = false })
+		end
+		for _ = 1, 3 do
+			LP(house, base, gx + dr:NextNumber(-4, 4), 0.37, gz + dr:NextNumber(3, driveLen - 3),
+				0.14, 0.05, dr:NextNumber(3, 7), Color3.fromRGB(105, 107, 110),
+				Enum.Material.Concrete, 0, dr:NextNumber(-35, 35), 0, { name = "Crack", query = false })
+		end
+	end
+
+	-- walkway slabs from door to street
 	local walkLen = opts.walkLen or 24
 	for i = 0, math.floor(walkLen / 3.4) do
 		LP(house, base, doorX, 0.18, d / 2 + 3 + i * 3.4, 4.4, 0.36, 3.0, C.concrete, Enum.Material.Concrete, 0, 0, 0,
@@ -1721,33 +1748,4 @@ local function buildHouseInteriorV9(parent, spec)
 			{ name = "WallArt", query = false })
 	end
 	-- side deck strip off the patio room (washable Extras surface)
-	local deckX = patX + gs * (pat.w / 2 + 2.2)
-	box(m, deckX, 0.34, patZ, 4.4, 0.68, pat.h - 0.6, C.wood, Enum.Material.WoodPlanks, 0,
-		{ name = "PatioDeckStrip", collide = true, shadow = true })
-	for i = 0, 4 do
-		box(m, deckX, 0.71, patZ - pat.h / 2 + 1.2 + i * (pat.h - 2.4) / 4, 4.4, 0.06, 0.3,
-			C.woodDark, Enum.Material.Wood, 0, { name = "DeckPlankLine", query = false })
-	end
-	box(m, deckX + gs * 2.6, 0.18, patZ, 1.2, 0.36, 5.5, C.woodDark, Enum.Material.Wood, 0,
-		{ name = "DeckStep", collide = true })
-	v9StringLights(m, patX - hw, 8.7, patZ - fz * hd, patX + hw, 8.7, patZ + fz * hd, 9)
-	v9StringLights(m, patX + hw, 8.7, patZ - fz * hd, patX - hw, 8.7, patZ + fz * hd, 9)
-	-- ceiling fan under the pergola (static blades, hub + drop rod)
-	P(m, Vector3.new(1.6, 0.3, 0.3), CFrame.new(patX + gs * 5.5, 8.6, patZ) * CFrame.Angles(0, 0, math.rad(90)),
-		C.black, Enum.Material.Metal, { name = "FanRod", shape = Enum.PartType.Cylinder, query = false })
-	P(m, Vector3.new(0.7, 1.5, 1.5), CFrame.new(patX + gs * 5.5, 7.7, patZ) * CFrame.Angles(0, 0, math.rad(90)),
-		C.woodDark, Enum.Material.Wood, { name = "FanHub", shape = Enum.PartType.Cylinder, query = false })
-	for i = 0, 4 do
-		local ang = i / 5 * math.pi * 2
-		box(m, patX + gs * 5.5 + math.cos(ang) * 2.3, 7.75, patZ + math.sin(ang) * 2.3,
-			3.6, 0.14, 1.05, C.wood, Enum.Material.WoodPlanks, -math.deg(ang),
-			{ name = "FanBlade", query = false })
-	end
-
-	-- open garage lean-to bay behind the garage (a = gs*23.5, b = -16)
-	local bayA, bayB = gs * 23.5, -16
-	local bayX, bayZ = lotXZ(spec, bayA, bayB)
-	box(m, bayX, 0.3, bayZ, 16.5, 0.6, 10.5, Color3.fromRGB(168, 168, 170), Enum.Material.Concrete, 0,
-		{ name = "GarageBayFloor", collide = true, shadow = true })
-	for i = 1, 3 do
-		box(m, bayX - 8.25 + i * 4.1, 0.63, bayZ, 0.22, 0.06, 10.5, C.concreteDark,
+	loca

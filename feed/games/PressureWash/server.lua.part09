@@ -1,4 +1,238 @@
-oseRing", shape = Enum.PartType.Cylinder, query = false })
+y.stand and old
+					and (cell.pos - old.pos).Magnitude < 7
+					and cell.facing == old.facing
+					and CW.losClear(entry.stand, cell.pos)
+				if not keepStand then
+					entry.stand = CW.standFor(job, cell)
+					if not entry.stand then
+						-- unreachable dirt (no ground/LOS stand): block
+						-- this cell briefly and pick other work instead
+						-- of standing in a wall spraying through it
+						entry.blocked = entry.blocked or {}
+						entry.blocked[cell] = now + 20
+						entry.target = nil
+						-- Backoff, not next heartbeat: each retry is a
+						-- full dirt scan + stand raycasts, and a site
+						-- whose remaining dirt is all unreachable
+						-- (roof-only tail) otherwise re-scans at
+						-- 20Hz per worker blocking one cell a tick.
+						entry.retargetAt = now + 0.4
+						entry.stand = entry.pos
+						entry.waypoint = nil
+						entry.parts.stream.Transparency = 1
+						entry.parts.splash.Transparency = 1
+						return
+					end
+					-- long relocations route via the arrival pad
+					-- instead of straight-lining through the house
+					local dist = entry.stand
+						and (entry.stand - entry.pos).Magnitude or 0
+					entry.waypoint = dist > 38
+						and Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z) or nil
+				end
+				if not entry.announced then
+					entry.announced = true
+					toast(player, string.format("%s (%s) is on the %s zone -- %s.",
+						CW.shortName(entry.def), entry.role, cell.zone,
+						CONFIG.WORKER_ROLE_DESC[entry.role] or "spraying dirt"))
+				end
+			else
+				entry.stand = Vector3.new(job.entryPos.X, 0.05, job.entryPos.Z + 4)
+				entry.waypoint = nil
+			end
+		end
+
+		local goal = entry.waypoint or entry.stand or entry.pos
+		local toGoal = Vector3.new(goal.X - entry.pos.X, 0, goal.Z - entry.pos.Z)
+		local dist = toGoal.Magnitude
+		local moving = dist > 0.9
+		if moving then
+			local speed = math.min(9, entry.def.speed / 9)
+			local move = math.min(dist, speed * step)
+			entry.pos = entry.pos + toGoal.Unit * move
+			entry.pos = Vector3.new(entry.pos.X,
+				entry.pos.Y + (goal.Y - entry.pos.Y) * math.min(1, step * 4),
+				entry.pos.Z)
+			entry.facePos = entry.pos + toGoal.Unit * 6
+			entry.walkPhase += step * speed * 1.2 -- stride-matched (was 1.35, feet skated)
+			if entry.waypoint and dist < 2.5 then entry.waypoint = nil end
+		elseif entry.target then
+			entry.facePos = entry.target.pos
+		end
+
+		local spraying = not moving and entry.target ~= nil
+			and entry.target.hp > 0
+		local aim = spraying and CW.aimPoint(entry, now) or nil
+		if spraying then
+			entry.sprayT += step
+			if entry.sprayT >= 0.2 then
+				entry.sprayT = 0
+				CW.sprayTick(player, d, entry, aim, now)
+				if not playerData[player] or playerData[player].job ~= job then
+					return -- crew landed the finish; entry is being torn down
+				end
+			end
+		else
+			entry.sprayT = 0
+		end
+
+		-- pose + props (skipped when the owner is far across a BIG
+		-- site: cleaning continues, nobody can see the pose)
+		local root = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and (root.Position - entry.pos).Magnitude > 185 then return end
+		local rootCF = CFrame.lookAt(entry.pos,
+			Vector3.new(entry.facePos.X, entry.pos.Y, entry.facePos.Z))
+		if spraying then
+			posePerson(entry.person, rootCF, now, {
+				work = true, sweep = math.sin(now * 1.7 + entry.phase), lean = 0.09,
+			})
+		elseif moving then
+			posePerson(entry.person, rootCF, now, {
+				walkPhase = entry.walkPhase, swing = 0.55, armSwing = 0.5,
+				lean = 0.04,
+			})
+		elseif entry.target then
+			posePerson(entry.person, rootCF, now, { armRaiseR = -0.7, armRaiseL = -0.4 })
+		else
+			posePerson(entry.person, rootCF, now, { celebrate = true })
+		end
+		local parts = entry.parts
+		local hand = entry.person.handRCF and entry.person.handRCF.Position
+			or (entry.pos + Vector3.new(1.3, 3.4, 0))
+		local tipGoal = aim or (hand + rootCF.LookVector * 2.2
+			+ Vector3.new(0, -0.9, 0))
+		local tip = hand + (tipGoal - hand).Unit * 2.3
+		parts.wand.CFrame = CFrame.lookAt((hand + tip) / 2, tip)
+			* CFrame.Angles(math.pi / 2, 0, 0)
+		parts.wandTip.CFrame = CFrame.lookAt(tip, tipGoal)
+			* CFrame.Angles(math.pi / 2, 0, 0)
+		parts.tank.CFrame = rootCF * CFrame.new(0, 3.55, 0.88)
+		parts.tankCap.CFrame = rootCF * CFrame.new(0, 4.8, 0.88)
+		local tankTop = (rootCF * CFrame.new(0.4, 4.4, 0.8)).Position
+		parts.hose.Size = Vector3.new((hand - tankTop).Magnitude, 0.16, 0.16)
+		parts.hose.CFrame = CFrame.lookAt((hand + tankTop) / 2, hand) * CFrame.Angles(0, math.pi / 2, 0)
+		if spraying and aim then
+			parts.stream.Color = CW.specOf(entry).stream
+			parts.stream.Transparency = 0.42
+			parts.stream.Size = Vector3.new((aim - tip).Magnitude, 0.30, 0.30)
+			parts.stream.CFrame = CFrame.lookAt((tip + aim) / 2, aim) * CFrame.Angles(0, math.pi / 2, 0)
+			parts.splash.Transparency = 0.5
+			local pulse = 2.1 + math.sin(now * 11 + entry.phase) * 0.35
+			parts.splash.Size = Vector3.new(pulse, pulse, 0.55)
+			parts.splash.CFrame = CFrame.lookAt(aim, tip)
+		else
+			parts.stream.Transparency = 1
+			parts.splash.Transparency = 1
+		end
+	end
+
+	CW.acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		dt = math.min(dt or 0.016, 0.1)
+		CW.acc += dt
+		if CW.acc < 0.05 then return end -- 20Hz crew update
+		local step = CW.acc
+		CW.acc = 0
+		local now = os.clock()
+		for player, d in pairs(playerData) do
+			local want = {}
+			if d.job and not d.job.finished and not d.job.tornDown then
+				for _, def in ipairs(CONFIG.WORKERS) do
+					local w = d.workers and d.workers[def.id]
+					if w and w.hired then
+						want[def.id] = { def = def, role = w.role or def.best }
+					end
+				end
+			end
+			CW.crew[player] = CW.crew[player] or {}
+			for id, entry in pairs(CW.crew[player]) do
+				if not want[id] or entry.job ~= d.job then
+					CW.destroyEntry(player, id)
+				end
+			end
+			local slotIdx = 0
+			for _, def in ipairs(CONFIG.WORKERS) do
+				local w = want[def.id]
+				if w then
+					slotIdx += 1
+					local entry = CW.crew[player][def.id]
+					if not entry then
+						CW.crew[player][def.id] =
+							CW.makeEntry(player, def, w.role, d.job, slotIdx)
+					elseif entry.role ~= w.role then
+						entry.role = w.role
+						entry.target = nil
+						entry.retargetAt = 0
+						CW.setTag(entry)
+					end
+				end
+			end
+			for _, entry in pairs(CW.crew[player]) do
+				CW.updateEntry(player, d, entry, step, now)
+			end
+		end
+		for player in pairs(CW.crew) do
+			if not playerData[player] then
+				for id in pairs(CW.crew[player]) do CW.destroyEntry(player, id) end
+				CW.crew[player] = nil
+			end
+		end
+	end)
+end
+
+---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
+-- Modeled hose-reel + surface-cleaner cart on the open west apron
+-- (-42,38), mirroring the wash bay east: wound hose drum with crank
+-- and pressure gauge, docked wand, surface-cleaner disc with skirt
+-- and bristles, translucent detergent tank with liquid level, casters.
+-- One readable hero prop, no sign/board (SHOP tab owns gear info),
+-- collide on the cart base only, everything else query=false decor.
+do
+	local m = model(worldRoot, "HoseReelCart")
+	local cx, cz = -104, 72
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	-- textured pad + painted ring so the cart sits in a place, not on grass
+	box(m, cx, 0.16, cz, 13, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "ReelPad", collide = true, tex = "concrete", texFaces = "Top" })
+	P(m, Vector3.new(0.14, 8.6, 8.6), CFrame.new(cx, 0.36, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.SmoothPlastic, { name = "ReelPadRing", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+	-- cart frame: base, uprights, handle bar, casters
+	box(m, cx, 1.15, cz, 7.6, 0.5, 4.6, navy, Enum.Material.Metal, 0,
+		{ name = "ReelCartBase", collide = true, shadow = true, tex = "metal" })
+	for _, sx in ipairs({ -3.2, 3.2 }) do
+		box(m, cx + sx, 3.6, cz - 1.6, 0.55, 5.4, 0.55, teal, Enum.Material.Metal, 0,
+			{ name = "ReelUpright", collide = true, shadow = true })
+		box(m, cx + sx, 3.6, cz + 1.9, 0.55, 5.4, 0.55, teal, Enum.Material.Metal, 0,
+			{ name = "ReelUpright", query = false })
+		for _, sz in ipairs({ -1.7, 1.7 }) do
+			P(m, Vector3.new(0.55, 1.5, 1.5), CFrame.new(cx + sx, 0.75, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
+				{ name = "ReelCaster", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.62, 0.6, 0.6), CFrame.new(cx + sx, 0.75, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				orange, Enum.Material.Metal, { name = "ReelCasterHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	P(m, Vector3.new(7.0, 0.42, 0.42), CFrame.new(cx, 6.5, cz + 1.9) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "ReelHandleBar", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 4 do -- grip ribs on the handle
+		P(m, Vector3.new(0.5, 0.62, 0.62), CFrame.new(cx - 2 + i, 6.5, cz + 1.9) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "ReelGripRib", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- hose drum: flanges, wound hose rings (alternating shade = wound read), axle, crank
+	for _, sx in ipairs({ -2.5, 2.5 }) do
+		P(m, Vector3.new(0.45, 5.6, 5.6), CFrame.new(cx + sx, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			orange, Enum.Material.Metal, { name = "ReelFlange", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.5, 1.5, 1.5), CFrame.new(cx + sx, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "ReelHub", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 6 do
+		P(m, Vector3.new(0.62, 4.9 - (i % 2) * 0.35, 4.9 - (i % 2) * 0.35),
+			CFrame.new(cx - 1.95 + i * 0.65, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
+			Enum.Material.Rubber, { name = "ReelHoseRing", shape = Enum.PartType.Cylinder, query = false })
 	end
 	P(m, Vector3.new(1.6, 0.34, 0.34), CFrame.new(cx + 3.6, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
 		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "ReelCrankArm", shape = Enum.PartType.Cylinder, query = false })

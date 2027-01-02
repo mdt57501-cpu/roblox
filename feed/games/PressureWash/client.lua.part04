@@ -1,3 +1,118 @@
+
+		-- shop/trophy/card rebuilds) -- prune dead entries.
+		for d in pairs(settings.R8.baseText) do
+			if not d.Parent then settings.R8.baseText[d] = nil end
+		end
+	end
+	settings.R8.cycleRow = function(order, title, getText, onClick)
+		local row = panelFrame(settingsList, UDim2.fromOffset(384, 64), nil)
+		row.LayoutOrder = order
+		row.BackgroundColor3 = COL.panelLight
+		local t = label(row, title, UDim2.fromOffset(230, 64), UDim2.fromOffset(14, 0), 17, COL.text)
+		t.ZIndex = 12
+		local b = button(row, getText(), UDim2.fromOffset(120, 44), UDim2.fromOffset(250, 10), COL.panel, 16)
+		b.ZIndex = 12
+		-- UI10: "100%"/"HOLD E" matched the switch design, so cycle
+		-- buttons wore a fake toggle knob that never moved. Hide it.
+		for _, artName in ipairs({ "BtnHighlight_switch_track", "BtnHighlight_switch_knob" }) do
+			local artFrame = b:FindFirstChild(artName)
+			if artFrame then artFrame.Visible = false end
+		end
+		connect(b, "MouseButton1Click", function()
+			onClick()
+			b.Text = getText()
+			settings.R8.applyA11y()
+			-- UI11: toast/tutorial/job-card heights are text-sized;
+			-- refresh now instead of clipping until the next broadcast
+			refreshHUD()
+			refreshTutorial()
+			settings.R3.pushSettings()
+		end)
+		return b
+	end
+	settings.R8.textBtn = settings.R8.cycleRow(10, "Text size",
+		function() return string.format("%d%%", math.floor((settings.textScale or 1) * 100 + 0.5)) end,
+		function()
+			local steps = { 0.85, 1, 1.15, 1.3, 1.45 }
+			local cur = settings.textScale or 1
+			for i, v in ipairs(steps) do
+				if math.abs(v - cur) < 0.01 then settings.textScale = steps[i % #steps + 1] return end
+			end
+			settings.textScale = 1
+		end)
+	settings.R8.keyBtn = settings.R8.cycleRow(11, "Prompt key (hold)",
+		function() return "HOLD " .. (settings.promptKey or "E") end,
+		function()
+			local keys = { "E", "F", "Q", "R" }
+			for i, k in ipairs(keys) do
+				if k == settings.promptKey then settings.promptKey = keys[i % #keys + 1] return end
+			end
+			settings.promptKey = "E"
+		end)
+	task.spawn(function()
+		local ws = game:GetService("Workspace")
+		local folder = Instance.new("Folder")
+		folder.Name = "DrizzleFX"
+		folder.Parent = ws
+		for i = 1, 60 do
+			local drop = Instance.new("Part")
+			drop.Name = "DrizzleDrop"
+			drop.Size = Vector3.new(0.07, 1.5, 0.07)
+			drop.Color = Color3.fromRGB(190, 220, 245)
+			drop.Material = Enum.Material.Glass
+			drop.Transparency = 0.45
+			drop.Anchored = true
+			drop.CanCollide = false
+			drop.CanQuery = false
+			drop.CanTouch = false
+			drop.CastShadow = false
+			drop.Parent = folder
+			settings.R8.drops[i] = { part = drop, ox = math.random(-26, 26),
+				oz = math.random(-26, 26), y = math.random(0, 30) }
+		end
+		while true do
+			task.wait(0.06)
+			local env = state.env
+			local on = type(env) == "table" and env.weather == true
+				and not settings.reducedMotion
+			local rootPart = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart")
+			for _, d in ipairs(settings.R8.drops) do
+				if on and rootPart then
+					d.y -= 2.6
+					if d.y < 0 then
+						d.y = 26 + math.random(0, 8)
+						d.ox, d.oz = math.random(-26, 26), math.random(-26, 26)
+					end
+					d.part.Transparency = 0.45
+					d.part.CFrame = CFrame.new(rootPart.Position.X + d.ox,
+						rootPart.Position.Y + d.y, rootPart.Position.Z + d.oz)
+						* CFrame.Angles(0.1, 0, 0.06)
+				else
+					d.part.Transparency = 1
+				end
+			end
+			settings.R8.refreshEnv()
+			if settings.R8.panel.Visible then settings.R8.rebuild() end
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(2.5)
+			if (settings.promptKey or "E") ~= "E" then
+				settings._appliedPromptKey = nil -- force prompt rescan
+				settings.R8.applyA11y()
+			end
+		end
+	end)
+	settings.R8.applyA11y()
+end
+
+----------------------------------------------------------------------
+-- Procedural surface textures (Bobby: "better textures"): server tags
+-- large flat surfaces TexKind/TexFaces; client generates a readable
+-- EditableImage pattern in stud space (brick mortar courses, siding
+-- shadow lines, wood planks+grain, concrete joints/cracks/aggregate,
 -- shingle tabs, metal panel seams/rivets, grass blades) tinted by the
 -- part color, applied as a Decal per face. Distance-culled (apply
 -- <380 studs, remove >520, cap 240) so far private sites cost
@@ -800,11 +915,9 @@ settings.TRAIL.start()
 	-- the rail reads as a designed dock, not floating icons.
 	do
 		local tray = mk("Frame", { Name = "RailTray", Size = UDim2.fromOffset(58, 280),
-			Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(14, 62, 104),
-			BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 40 }, rail)
-		corner(tray, 18); stroke(tray, GOLD, 2.5)
-		local tg = mk("UIGradient", { Rotation = 90 }, tray)
-		tg.Color = ColorSequence.new(Color3.fromRGB(30, 130, 180), Color3.fromRGB(16, 52, 96))
+			Position = UDim2.fromOffset(0, 0), BackgroundColor3 = Color3.fromRGB(255, 250, 238),
+			BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 40 }, rail)
+		corner(tray, 18); stroke(tray, Color3.fromRGB(0, 150, 160), 3)
 	end
 	local railBtns = {}
 	local function railBtn(i, labelText, color, color2, bw, bh)
@@ -813,16 +926,16 @@ settings.TRAIL.start()
 			color, color2, 15, 41, labelText)
 		b.Name = "Rail_" .. labelText
 		local lab = txt(b, labelText, UDim2.fromOffset(bw or 52, 16), UDim2.fromOffset(0, (bh or 52) - 17),
-			12, WHITE, Enum.TextXAlignment.Center, 47)
+			12, INK, Enum.TextXAlignment.Center, 47)
 		lab.Font = Enum.Font.FredokaOne -- CREW3 rail type
 		railBtns[labelText] = b
 		return b
 	end
-	railBtn(1, CFG.tab1, Color3.fromRGB(146, 84, 255), Color3.fromRGB(200, 150, 255), 56, 54) -- WORKERS figures
-	railBtn(2, CFG.tab2, Color3.fromRGB(16, 172, 122), Color3.fromRGB(100, 240, 190), 56, 54) -- CAREER medal
-	railBtn(3, "MAP", Color3.fromRGB(92, 140, 190), Color3.fromRGB(150, 200, 240), 56, 52) -- UI16 grey = map hidden at spawn -- folded map
-	railBtn(4, "TALK", Color3.fromRGB(246, 92, 176), Color3.fromRGB(255, 176, 222), 56, 52) -- speech bubble
-	railBtn(5, "TRAIL", Color3.fromRGB(255, 176, 0), Color3.fromRGB(255, 224, 100), 56, 54) -- dotted trail
+	railBtn(1, CFG.tab1, Color3.fromRGB(255, 255, 255), Color3.fromRGB(240, 232, 255), 56, 54) -- WORKERS figures
+	railBtn(2, CFG.tab2, Color3.fromRGB(255, 255, 255), Color3.fromRGB(226, 250, 238), 56, 54) -- CAREER medal
+	railBtn(3, "MAP", Color3.fromRGB(255, 255, 255), Color3.fromRGB(232, 246, 255), 56, 52) -- UI16 grey = map hidden at spawn -- folded map
+	railBtn(4, "TALK", Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 238, 248), 56, 52) -- speech bubble
+	railBtn(5, "TRAIL", Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 243, 214), 56, 54) -- dotted trail
 	-- generated image icons over the drawn rail art (drawn = fallback)
 	if state._museIcon then
 		-- icons fill the button above the label (62 wide: 50x42 icon,
@@ -1737,91 +1850,4 @@ settings.TRAIL.start()
 		end
 		if not state or not gotFirstState then
 			-- UI11: same STEP 1 connecting words as pill/NEXT/tutorial
-			local fsC = state and state._firstStep and state._firstStep() or nil
-			if fsC then
-				local tC, sC = string.match(fsC.line, "^([^\n]+)\n(.+)$")
-				return 1, 3, tC or fsC.line, sC or "", 0.05
-			end
-			return 1, 3, "Connecting…", "Waiting for server…", 0.05
-		end
-		if state.job then
-			local pct = tonumber(state.job.pct) or 0
-			if atHub() then
-				return 2, 3, "Return to " .. tostring(state.job.name or "your site"),
-					string.format("%.1f%% saved — TAKE A JOB, then RETURN TO SITE", pct),
-					clamp(pct / 100, 0.03, 1)
-			end
-			if (tonumber(state.tank) or 0) <= 0 and (tonumber(state.tankMax) or 0) > 0
-				and pct < finishPctOf(state.job) then
-				return 2, 3, "Tank empty — refill!",
-					"Stand by a hydrant, parked truck, or wall spigot - refill is automatic",
-					clamp(pct / 100, 0.03, 1)
-			end
-			-- same fallback as the FINISH button (was 90 here, so the
-			-- card could say "finish at 90%" after FINISH unlocked)
-			local finish = finishPctOf(state.job)
-			if pct >= finish then
-				return 3, 3, "FINISH the job!",
-					string.format("%.1f%% clean — %s, 100%% = full pay", pct, state._finishLine(state.job)), 1
-			end
-			return 2, 3, CFG.objWork .. " " .. tostring(state.job.name or "the job"),
-				string.format("%.1f%% done — %s", pct, state._finishLine(state.job)), clamp(pct / 100, 0.03, 1)
-		end
-		if atSite() then
-			-- CREW2: job cleared while still on site read as
-			-- "Tap TAKE A JOB" -- the way home is the next step.
-			return 3, 3, "Job done — return to hub",
-				"Return to hub button (right), then TAKE A JOB again", 1
-		end
-		-- CREW-PW-CLIENT: canonical first step, title/sub are its
-		-- two lines verbatim; advances buy -> TAKE A JOB on purchase
-		-- (before, post-buy fell back to generic objStart and the
-		-- card disagreed with the pill). Tracking never hides it.
-		local fsW = state._firstStep and state._firstStep() or nil
-		if fsW then
-			trackedName = nil
-			local title, sub = string.match(fsW.line, "^([^\n]+)\n(.+)$")
-			return fsW.phase == "job" and 2 or 1, 3, title or fsW.line,
-				sub or "", fsW.phase == "job" and 0.3 or 0.08
-		end
-		return 1, 3, CFG.objStart,
-			trackedName and ("Tracking: " .. trackedName) or CFG.objSub, 0.08
-	end
-
-	-- Trail: ONE animated chevron system (settings.TRAIL, gold Neon
-	-- chevrons flowing to the target). The old green wedge arrows here
-	-- duplicated it -- removed; the rail TRAIL button toggles it.
-	local eHeldAt = nil -- nearNpc declared above (UI16)
-	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		-- UI13: typing in crew search must not toggle M/T panels
-		-- (processed flag alone is not guaranteed for TextBoxes)
-		local okFocus, focused = pcall(function() return search:IsFocused() end)
-		if okFocus and focused then return end
-		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = os.clock() end
-		if state.truck and state.truck.driving then return end
-		if input.KeyCode == Enum.KeyCode.M then
-			if panel.Visible then showOnly(nil) else openPanel(curTab) end
-		end
-		if input.KeyCode == Enum.KeyCode.T then
-			if dlg.Visible then showOnly(nil) else openDlg() end
-		end
-	end) end
-	if UIS.InputEnded then UIS.InputEnded:Connect(function(input)
-		if input.KeyCode == (Enum.KeyCode[settings.promptKey or "E"] or Enum.KeyCode.E) then eHeldAt = nil end
-	end) end
-
-	local tickN = 0
-	local function onTick()
-		tickN += 1
-		if tickN % 6 ~= 0 then return end -- ~10 Hz UI refresh
-		fitScale()
-		-- CREW-B geometry (audited 3440x1440/1280x720/844x390/
-		-- 390x844): rail+minimap were pinned at y=196 and the
-		-- objective card at y=140/276, but the main HUD top row
-		-- rides topY=max(64,62/scale) -- on phones topY~111-119,
-		-- so the coins panel (134 tall) covered the rail/minimap
-		-- top by ~50 design units and TAKE A JOB covered the
-		-- objective card top. Everything now derives from topY:
-		-- rail/minimap below coins (topY+140), objective card
-		-- b
+			local fsC = 

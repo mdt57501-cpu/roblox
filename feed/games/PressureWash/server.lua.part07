@@ -1,4 +1,112 @@
-.Shape = Enum.PartType.Cylinder
+h.rad(-90), 0, 0),
+			tipColor, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "NozzleHead") -- cylinder nozzle tip (Roblox has no cone MeshType)
+		tipZ = -2.55 - barrelLen
+	elseif d.nozzle == "turbo" then -- bulbous rotating head, angled side jets
+		toolPart(tool, handle, Vector3.new(0.95, 0.95, 0.95),
+			CFrame.new(0, 1.25, -1.95 - barrelLen),
+			tipColor, Enum.Material.Metal, Enum.PartType.Ball, nil, "NozzleHead")
+		for _, a in ipairs({ 35, 155, 275 }) do
+			local rad = math.rad(a)
+			toolPart(tool, handle, Vector3.new(0.3, 0.55, 0.3),
+				CFrame.new(math.cos(rad) * 0.42, 1.25 + math.sin(rad) * 0.42, -2.2 - barrelLen)
+					* CFrame.Angles(math.rad(-90), 0, rad),
+				darkMetal, Enum.Material.Metal, nil, Enum.MeshType.Cylinder, "TurboJet")
+		end
+		tipZ = -2.5 - barrelLen
+	elseif d.nozzle == "surface" then -- wide flat cleaner disc + skirt
+		toolPart(tool, handle, Vector3.new(0.45, 0.8, 0.45),
+			CFrame.new(0, 1.25, -1.9 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
+		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
+			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
+		toolPart(tool, handle, Vector3.new(0.3, 3.35, 3.35),
+			CFrame.new(0, 1.25, -2.58 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
+			darkMetal, Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "SurfaceSkirt")
+		tipZ = -2.75 - barrelLen
+	else -- fan: flat wide wedge tip (fan spray reads from the shape)
+		toolPart(tool, handle, Vector3.new(0.62, 0.62, 0.62),
+			CFrame.new(0, 1.25, -1.85 - barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleCollar")
+		local fan = toolPart(tool, handle, Vector3.new(1.25, 0.34, 0.85),
+			CFrame.new(0, 1.25, -2.25 - barrelLen),
+			tipColor, Enum.Material.Metal, nil, nil, "NozzleHead")
+		fan.Shape = Enum.PartType.Block
+		tipZ = -2.7 - barrelLen
+	end
+	-- THE origin: client stream + particles start exactly here
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "NozzleTip"
+	tipAtt.Position = Vector3.new(0, 1.25, tipZ)
+	tipAtt.Parent = handle
+	local inletAtt = Instance.new("Attachment")
+	inletAtt.Name = "HoseInlet"
+	inletAtt.Position = Vector3.new(0, -1.45, 0.48)
+	inletAtt.Parent = handle
+	if tier >= 2 then -- side pressure tanks appear from tier 2
+		for _, sx in ipairs({ -0.78, 0.78 }) do
+			toolPart(tool, handle, Vector3.new(0.55, 1.7, 0.55),
+				CFrame.new(sx, 0.9, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				color, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTank")
+			toolPart(tool, handle, Vector3.new(0.6, 0.22, 0.6),
+				CFrame.new(sx, 1.82, -0.4) * CFrame.Angles(0, 0, math.rad(90)),
+				darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SideTankCap")
+		end
+	end
+	if tier >= 4 then -- gold crown ring on the max pump
+		toolPart(tool, handle, Vector3.new(1.15, 0.4, 1.15),
+			CFrame.new(0, 1.85, -0.5) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(255, 220, 90), Enum.Material.Neon, Enum.PartType.Cylinder, nil, "CrownRing")
+	end
+	-- hose coil on the body grows/recolors with hose tier (the live
+	-- hose to the backpack tank is drawn client-side, sagging)
+	local hoseColors = { [0] = Color3.fromRGB(70, 74, 82), Color3.fromRGB(52, 130, 220),
+		Color3.fromRGB(64, 190, 110), Color3.fromRGB(250, 196, 40) }
+	for i = 0, 1 + d.tiers.hose do
+		toolPart(tool, handle, Vector3.new(0.85 + i * 0.16, 0.22, 0.85 + i * 0.16),
+			CFrame.new(0, 0.62, 0.52) * CFrame.Angles(math.rad(90), 0, 0),
+			hoseColors[d.tiers.hose], Enum.Material.Rubber, Enum.PartType.Cylinder, nil, "HoseCoil")
+	end
+	if tier >= 1 then -- pressure gauge dial + needle
+		toolPart(tool, handle, Vector3.new(0.55, 0.18, 0.55),
+			CFrame.new(0, 1.9, -0.15) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(240, 244, 248), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, nil, "Gauge")
+		toolPart(tool, handle, Vector3.new(0.08, 0.34, 0.08),
+			CFrame.new(0, 2.0, -0.15) * CFrame.Angles(0, 0, math.rad(-30 - tier * 28)),
+			C.red, Enum.Material.SmoothPlastic, nil, nil, "GaugeNeedle")
+	end
+	-- WAVE2 cosmetic tiers by career rank: stripe rings climb the
+	-- lance (1 per rank past Rookie), gold finial at Crew Chief.
+	local rankIdx = 1
+	for i, r in ipairs(RANKS) do if (d.rankPoints or 0) >= r.jobs then rankIdx = i end end
+	local rankCols = { Color3.fromRGB(150, 156, 164), Color3.fromRGB(196, 138, 82),
+		Color3.fromRGB(198, 204, 212), Color3.fromRGB(64, 190, 160),
+		Color3.fromRGB(90, 160, 240), Color3.fromRGB(255, 220, 90) }
+	for i = 2, rankIdx do
+		toolPart(tool, handle, Vector3.new(0.46, 0.26, 0.46),
+			CFrame.new(0, 1.25, -2.35 - (i - 2) * 0.5) * CFrame.Angles(math.rad(90), 0, 0),
+			rankCols[i], Enum.Material.Metal, Enum.PartType.Cylinder, nil, "RankRing")
+	end
+	if rankIdx >= 6 then
+		toolPart(tool, handle, Vector3.new(0.7, 0.9, 0.7),
+			CFrame.new(0, 2.3, -0.5), rankCols[6], Enum.Material.Metal, Enum.PartType.Ball, nil, "RankFinial") -- gold ball finial (Roblox has no cone MeshType)
+	end
+	tool.Parent = (wasEquipped and player.Character) or backpack
+	-- backpack water tank welded to the torso
+	local char = player.Character
+	local torso = char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+	if torso then
+		local oldTank = char:FindFirstChild("BackpackTank")
+		if oldTank then oldTank:Destroy() end
+		local tankModel = Instance.new("Model")
+		tankModel.Name = "BackpackTank"
+		local tankPart = Instance.new("Part")
+		tankPart.Name = "Tank"
+		local tankScale = 1 + d.tiers.tank * 0.16
+		tankPart.Size = Vector3.new(1.7 * tankScale, 2.5 * tankScale, 1.7 * tankScale)
+		tankPart.Color = Color3.fromRGB(70, 150, 220)
+		tankPart.Material = Enum.Material.Metal
+		tankPart.Shape = Enum.PartType.Cylinder
 		tankPart.Anchored = false
 		tankPart.CanCollide = false
 		tankPart.CanQuery = false
@@ -1416,10 +1524,39 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			-- SWEEP-B: welcome/objective invite a first spray at the
-			-- hub; "Take a job first!" read as spray-is-broken.
-			-- Practice here is free by design -- say that.
-			toastThrottled(player, "nojob", "Practice spray is free at the hub -- TAKE A JOB for real dirt and pay!", 12)
+			-- CODE+PLAYABILITY demo patch: hub spray cleans demo
+			-- cells (free, no pay). 10 cells = demoDone, objective
+			-- advances to hose buy. Cells respawn 25s after first
+			-- clear so the next new player finds a dirty wall.
+			local clearedNow = false
+			for _, cell in ipairs(CONFIG.demoCells or {}) do
+				if cell.hp > 0 and (cell.pos - hitPos).Magnitude <= (NOZZLES[d.nozzle].radius + 0.6) then
+					cell.hp -= 1
+					if cell.hp <= 0 then
+						cell.part.Transparency = 1
+						clearedNow = true
+						d.demoCleared = (d.demoCleared or 0) + 1
+					end
+				end
+			end
+			if clearedNow then
+				if not CONFIG._demoResetAt then
+					CONFIG._demoResetAt = os.clock() + 25
+					task.delay(25, function()
+						CONFIG._demoResetAt = nil
+						for _, c in ipairs(CONFIG.demoCells or {}) do
+							c.hp = 2; c.part.Transparency = 0
+						end
+					end)
+				end
+				if not d.demoDone and (d.demoCleared or 0) >= 10 then
+					d.demoDone = true
+					toast(player, "Crisp line! Now buy the Longer Hose in SHOP -- starter coins cover it.")
+					sendState(player)
+				end
+			else
+				toastThrottled(player, "nojob", "Practice spray is free -- spray the WASH BAY demo wall, then TAKE A JOB for pay!", 12)
+			end
 		end
 		-- No sendState here: hub practice spray changes nothing
 		-- (tank free, no job), so the old every-2nd-tick full
@@ -1913,95 +2050,4 @@ local function makePerson(name, opts)
 		P_["crease" .. side] = npcPart(m, Vector3.new(0.09 * s, 1.08 * s, 0.07 * s),
 			shade(opts.pants, 0.66), Enum.Material.Fabric, BALL)
 		P_["cuffLeg" .. side] = npcPart(m, Vector3.new(0.20 * s,
-			(opts.shorts and 0.64 or 0.52) * build * s, (opts.shorts and 0.68 or 0.56) * s),
-			shade(opts.pants, 1.16), Enum.Material.Fabric, CYL)
-		P_["pocket" .. side] = npcPart(m, Vector3.new(0.32 * s, 0.44 * s, 0.12 * s),
-			shade(opts.pants, 0.74), Enum.Material.Fabric, BALL)
-		P_["shoe" .. side] = npcPart(m, Vector3.new(0.58 * s, 0.34 * s, 1.14 * s), opts.shoes, Enum.Material.SmoothPlastic, BALL)
-		P_["toe" .. side] = npcPart(m, Vector3.new(0.52 * s, 0.24 * s, 0.46 * s),
-			shade(opts.shoes, 1.20), Enum.Material.SmoothPlastic, BALL)
-		P_["sole" .. side] = npcPart(m, Vector3.new(0.62 * s, 0.16 * s, 1.22 * s), soleC, Enum.Material.Rubber, BALL)
-		npc["hip" .. side] = Vector3.new(sx * math.sqrt(build) * s, 2.62 * s, 0)
-	end
-	-- pelvis + tapered elliptical torso + chest + sloped shoulders
-	-- + visible neck; narrow shirt placket, belt + metal buckle
-	P_.pelvis = npcPart(m, Vector3.new(1.18 * build * s, 0.82 * s, 0.86 * s), opts.pants, Enum.Material.Fabric, BALL)
-	P_.torso = npcPart(m, Vector3.new(1.94 * s, 1.36 * build * s, 0.90 * s), opts.shirt, Enum.Material.Fabric, CYL)
-	P_.chest = npcPart(m, Vector3.new(1.42 * build * s, 0.76 * s, 0.94 * s), opts.shirt, Enum.Material.Fabric, BALL)
-	P_.stripe = npcPart(m, Vector3.new(0.30 * s, 1.42 * build * s, 0.94 * s), opts.stripe or C.white, Enum.Material.Fabric, CYL)
-	P_.shirtFront = npcPart(m, Vector3.new(0.22 * s, 1.52 * s, 0.16 * s),
-		opts.stripe or shade(opts.shirt, 1.35), Enum.Material.Fabric, BALL)
-	P_.collar = npcPart(m, Vector3.new(0.24 * s, 0.86 * s, 0.74 * s), opts.stripe or C.white, Enum.Material.Fabric, CYL)
-	P_.neck = npcPart(m, Vector3.new(0.62 * s, 0.36 * s, 0.40 * s), shade(opts.skin, 0.94), Enum.Material.SmoothPlastic, CYL)
-	P_.belt = npcPart(m, Vector3.new(0.24 * s, 1.30 * build * s, 0.92 * s), Color3.fromRGB(66, 48, 34), Enum.Material.Leather, CYL)
-	P_.buckle = npcPart(m, Vector3.new(0.32 * s, 0.22 * s, 0.10 * s), Color3.fromRGB(212, 172, 84), Enum.Material.Metal, BALL)
-	for _, side in ipairs({ "L", "R" }) do
-		P_["slope" .. side] = npcPart(m, Vector3.new(0.76 * s, 0.40 * s, 0.76 * s),
-			opts.vest and opts.shirt or jacketC, Enum.Material.Fabric, BALL)
-	end
-	-- open jacket: angled front panels + lapels + back panel, so
-	-- the character reads clothed from behind too (vest covers it)
-	if not opts.vest then
-		for _, side in ipairs({ "L", "R" }) do
-			P_["jacket" .. side] = npcPart(m, Vector3.new(0.54 * s, 1.88 * s, 0.30 * s), jacketC, Enum.Material.Fabric, BALL)
-			P_["lapel" .. side] = npcPart(m, Vector3.new(0.28 * s, 0.86 * s, 0.15 * s),
-				shade(jacketC, 1.24), Enum.Material.Fabric, BALL)
-		end
-		P_.jacketBack = npcPart(m, Vector3.new(1.22 * build * s, 1.86 * s, 0.28 * s), jacketC, Enum.Material.Fabric, BALL)
-	end
-	if opts.apron then
-		P_.apron = npcPart(m, Vector3.new(1.08 * s, 1.92 * s, 0.22 * s), Color3.fromRGB(240, 240, 235), Enum.Material.Fabric, BALL)
-		P_.apronStrap = npcPart(m, Vector3.new(1.12 * s, 0.24 * s, 0.24 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric, BALL)
-		P_.apronPocket = npcPart(m, Vector3.new(0.58 * s, 0.50 * s, 0.13 * s), Color3.fromRGB(52, 92, 140), Enum.Material.Fabric, BALL)
-	end
-	if opts.vest then
-		P_.vest = npcPart(m, Vector3.new(1.56 * build * s, 1.52 * s, 1.00 * s), opts.vest, Enum.Material.Fabric, CYL)
-		P_.vestStripe = npcPart(m, Vector3.new(0.22 * s, 1.54 * build * s, 1.04 * s),
-			Color3.fromRGB(225, 232, 238), Enum.Material.SmoothPlastic, CYL)
-		for _, side in ipairs({ "L", "R" }) do
-			P_["vestPocket" .. side] = npcPart(m, Vector3.new(0.40 * s, 0.46 * s, 0.15 * s),
-				shade(opts.vest, 0.76), Enum.Material.Fabric, BALL)
-		end
-	end
-	if opts.scarf then
-		P_.scarf = npcPart(m, Vector3.new(1.02 * s, 0.40 * s, 0.98 * s), opts.scarf, Enum.Material.Fabric, BALL)
-		P_.scarfTail = npcPart(m, Vector3.new(0.42 * s, 1.02 * s, 0.19 * s), opts.scarf, Enum.Material.Fabric, BALL)
-	end
-	-- role accessories readable at talking distance: mail satchel
-	-- (diagonal strap + hip bag + flap), crew towel over shoulder
-	local roleLabel = opts.label or ""
-	if string.find(roleLabel, "Mail", 1, true) then
-		P_.satchel = npcPart(m, Vector3.new(0.76 * s, 0.90 * s, 0.35 * s), Color3.fromRGB(96, 66, 40), Enum.Material.Leather, BALL)
-		P_.satchelFlap = npcPart(m, Vector3.new(0.80 * s, 0.40 * s, 0.39 * s), Color3.fromRGB(70, 48, 30), Enum.Material.Leather, BALL)
-		P_.satchelStrap = npcPart(m, Vector3.new(0.15 * s, 1.92 * s, 0.10 * s), Color3.fromRGB(70, 48, 30), Enum.Material.Leather, BALL)
-	elseif string.find(roleLabel, "Crew", 1, true) or string.find(roleLabel, "Guide", 1, true) then
-		P_.towel = npcPart(m, Vector3.new(0.50 * s, 1.02 * s, 0.15 * s), Color3.fromRGB(245, 248, 250), Enum.Material.Fabric, BALL)
-		P_.towelFold = npcPart(m, Vector3.new(0.52 * s, 0.26 * s, 0.70 * s), Color3.fromRGB(0, 168, 168), Enum.Material.Fabric, BALL)
-	end
-	-- arms: sleeve-cap shoulder, tapered upper/forearm, elbow ball.
-	-- Cuff is a wrist cuff with long sleeves, a sleeve hem without;
-	-- work gloves colour the whole hand (crew/guide/vendor).
-	local foreC = opts.longSleeves and (opts.vest and opts.shirt or jacketC) or opts.skin
-	local foreM = opts.longSleeves and Enum.Material.Fabric or Enum.Material.SmoothPlastic
-	local handC = opts.gloves or opts.skin
-	local handM = opts.gloves and Enum.Material.Fabric or Enum.Material.SmoothPlastic
-	for _, side in ipairs({ "L", "R" }) do
-		P_["shoulder" .. side] = npcPart(m, Vector3.new(0.60 * build * s, 0.62 * s, 0.62 * s),
-			opts.vest and opts.shirt or jacketC, Enum.Material.Fabric, BALL)
-		P_["arm" .. side] = npcPart(m, Vector3.new(1.12 * s, 0.48 * build * s, 0.52 * s),
-			opts.vest and opts.shirt or jacketC, Enum.Material.Fabric, CYL)
-		P_["elbow" .. side] = npcPart(m, Vector3.new(0.42 * s, 0.42 * s, 0.44 * s), foreC, foreM, BALL)
-		P_["fore" .. side] = npcPart(m, Vector3.new(1.02 * s, 0.40 * build * s, 0.44 * s), foreC, foreM, CYL)
-		P_["cuff" .. side] = npcPart(m, Vector3.new(0.20 * s, 0.48 * s, 0.52 * s),
-			opts.longSleeves and (opts.stripe or C.white) or shade(jacketC, 1.18), Enum.Material.Fabric, CYL)
-		-- flattened palm + finger lobe + angled thumb (not a ball)
-		P_["hand" .. side] = npcPart(m, Vector3.new(0.44 * s, 0.54 * s, 0.30 * s), handC, handM, BALL)
-		P_["fingers" .. side] = npcPart(m, Vector3.new(0.42 * s, 0.34 * s, 0.28 * s), shade(handC, 0.96), handM, BALL)
-		P_["thumb" .. side] = npcPart(m, Vector3.new(0.16 * s, 0.38 * s, 0.18 * s), handC, handM, BALL)
-		npc["shoulder" .. side] = Vector3.new((side == "L" and -0.90 or 0.90) * build * s, 4.46 * s, 0)
-	end
-	-- adult head + jaw + face that can act: white/iris/pupil/glint
-	-- eyes (blink + talk animated in posePerson), brows, nose,
-	-- subtle cheeks, ears, three-part smile
-	P_.head = npcPart(m, Vector3.new(0.94 * s, 1.14 * s, 0.94 * s), opts.skin, Enum.Material.SmoothPlastic, BALL)
-	P_.ja
+			(opts.shorts and 0.64 or 0.

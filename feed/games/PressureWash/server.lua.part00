@@ -250,7 +250,7 @@ local function fundPrice(level) return math.min(1000000000, math.floor(4000 * (1
 -- pace a 34-38 min house needs ~16-18 refill trips, inside the 12-18
 -- budget; every lot has a toggleable spigot + hydrants nearby, so trips
 -- are short). Foam drains at half rate.
-local TANK_DRAIN_PER_TICK = 0.12 -- crew4 feel: ~83s continuous spray (was ~67s); refill trips were interrupting the first minutes
+local TANK_DRAIN_PER_TICK = 0.09 -- CODE+PLAYABILITY Jan2: ~111s continuous (was 0.12/~83s); sim documented in SPECIALIST-CODE.md, refill chore after hook not before
 local FOAM_DRAIN_PER_TICK = 0.075
 
 local function xpForNext(level) return 45 + (level - 1) * 28 end
@@ -986,16 +986,58 @@ local C = {
 	-- concrete/asphalt, weathered wood, deep natural greens.
 	-- Crew A foliage pass: deeper/richer greens (screenshot lawn read
 	-- flat lime under bright light); warmth comes from lighting now.
-	grass = Color3.fromRGB(78, 130, 62), grassDark = Color3.fromRGB(57, 103, 50),
+	grass = Color3.fromRGB(86, 142, 64), grassDark = Color3.fromRGB(62, 112, 54),
 	asphalt = Color3.fromRGB(60, 61, 65), concrete = Color3.fromRGB(180, 175, 166),
 	concreteDark = Color3.fromRGB(138, 133, 124), curb = Color3.fromRGB(198, 194, 186),
 	white = Color3.fromRGB(242, 240, 234), trim = Color3.fromRGB(246, 244, 238),
 	glass = Color3.fromRGB(82, 116, 134), wood = Color3.fromRGB(152, 112, 74),
 	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(90, 65, 44),
-	leaf = Color3.fromRGB(54, 112, 56), leafDark = Color3.fromRGB(37, 85, 44),
+	leaf = Color3.fromRGB(58, 122, 58), leafDark = Color3.fromRGB(40, 92, 48),
 	yellow = Color3.fromRGB(238, 188, 64), red = Color3.fromRGB(210, 64, 52),
 	black = Color3.fromRGB(30, 30, 32), metal = Color3.fromRGB(146, 150, 154),
 }
+
+---------------------------------------------------------------- WORLD MOTION (Map+Animation slice, Jan 2)
+-- Registered decor parts get subtle idle motion in the NPC heartbeat
+-- (hubNear-gated, 30Hz): fountain jets pulse/rise, awning valances
+-- flutter, wash-bay boom/hose sway, pendant bulbs swing a touch.
+-- Base CFrame captured at registration; motion is offset-only, so
+-- nothing drifts and colliders are never registered.
+CONFIG.worldMotion = {}
+function CONFIG.motion(part, kind, amp, phase)
+	if not part then return part end
+	CONFIG.worldMotion[#CONFIG.worldMotion + 1] =
+		{ part = part, base = part.CFrame, baseSize = part.Size, kind = kind,
+			amp = amp or 1, phase = phase or (#CONFIG.worldMotion * 0.37) }
+	return part
+end
+function CONFIG.stepWorldMotion(t)
+	for _, e in ipairs(CONFIG.worldMotion) do
+		if e.part.Parent then
+			local a = e.amp
+			if e.kind == "jet" then
+				local k = 0.82 + 0.18 * math.sin(t * 3.1 + e.phase)
+				e.part.CFrame = e.base * CFrame.new(0, (k - 1) * 1.6 * a, 0)
+				e.part.Transparency = 0.34 + 0.14 * math.sin(t * 4.3 + e.phase)
+			elseif e.kind == "flutter" then
+				e.part.CFrame = e.base * CFrame.Angles(
+					math.sin(t * 2.2 + e.phase) * 0.045 * a, 0,
+					math.sin(t * 1.7 + e.phase * 1.3) * 0.02 * a)
+			elseif e.kind == "sway" then
+				e.part.CFrame = e.base * CFrame.Angles(0,
+					math.sin(t * 0.55 + e.phase) * 0.05 * a,
+					math.sin(t * 0.8 + e.phase) * 0.025 * a)
+			elseif e.kind == "swing" then
+				e.part.CFrame = e.base * CFrame.new(
+					math.sin(t * 1.4 + e.phase) * 0.07 * a, 0,
+					math.cos(t * 1.1 + e.phase) * 0.05 * a)
+			elseif e.kind == "ripple" then
+				local k = 1 + math.sin(t * 1.9 + e.phase) * 0.035 * a
+				e.part.Size = Vector3.new(e.baseSize.X * k, e.baseSize.Y, e.baseSize.Z * k)
+			end
+		end
+	end
+end
 
 ---------------------------------------------------------------- SCENERY BUILDERS
 local function makeTree(parent, x, z, scale, pine)
@@ -1613,31 +1655,4 @@ local function makeHouse(parent, cx, cz, yawDeg, opts)
 		end
 		for _, lx2 in ipairs({ gx - 8.2, gx + 8.2 }) do -- carriage lights
 			LP(house, base, lx2, 7.6, gz + 0.45, 0.8, 1.3, 0.55, Color3.fromRGB(40, 42, 46), Enum.Material.Metal, 0, 0, 0, { name = "CarriageLight", shadow = true })
-			LP(house, base, lx2, 7.55, gz + 0.68, 0.55, 1.0, 0.28, Color3.fromRGB(246, 236, 205), Enum.Material.Glass, 0, 0, 0, { transp = 0.25 })
-		end
-		LP(house, base, gx, 9.25, gz + 0.3, 14.6, 0.65, 0.5, C.trim, Enum.Material.SmoothPlastic, 0, 0, 0, { name = "GarageDoorHeader", shadow = true })
-		LP(house, base, gx, 0.28, gz + 0.55, 13.8, 0.3, 1.1, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { name = "Threshold", query = false })
-		-- driveway + expansion joints, running to the street (local +Z)
-		local driveLen = opts.driveLen or 26
-		LP(house, base, gx, 0.16, gz + driveLen / 2, 13, 0.32, driveLen, C.concrete, Enum.Material.Concrete, 0, 0, 0,
-			{ name = "Driveway", collide = true, tex = "concrete", texFaces = "Top" })
-		for i = 1, 4 do
-			LP(house, base, gx, 0.35, gz + i * driveLen / 5, 13, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
-		end
-		LP(house, base, gx, 0.35, gz + driveLen / 2, 0.35, 0.06, driveLen, C.concreteDark, Enum.Material.Concrete, 0, 0, 0, { query = false })
-		-- v7 concrete texture: aggregate speckle + a couple of cracks
-		local dr = Random.new(math.floor(cx * 10 + cz * 7 + 500))
-		for _ = 1, 46 do
-			LP(house, base, gx + dr:NextNumber(-6, 6), 0.36, gz + dr:NextNumber(0.5, driveLen - 0.5),
-				dr:NextNumber(0.25, 0.8), 0.05, dr:NextNumber(0.25, 0.8),
-				dr:NextNumber() < 0.5 and Color3.fromRGB(150, 152, 154) or Color3.fromRGB(205, 207, 209),
-				Enum.Material.Concrete, 0, dr:NextNumber(0, 180), 0, { name = "TexSpeckle", query = false })
-		end
-		for _ = 1, 3 do
-			LP(house, base, gx + dr:NextNumber(-4, 4), 0.37, gz + dr:NextNumber(3, driveLen - 3),
-				0.14, 0.05, dr:NextNumber(3, 7), Color3.fromRGB(105, 107, 110),
-				Enum.Material.Concrete, 0, dr:NextNumber(-35, 35), 0, { name = "Crack", query = false })
-		end
-	end
-
-	-- walkway slabs from 
+			

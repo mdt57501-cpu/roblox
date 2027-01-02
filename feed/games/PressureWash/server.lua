@@ -250,7 +250,7 @@ local function fundPrice(level) return math.min(1000000000, math.floor(4000 * (1
 -- pace a 34-38 min house needs ~16-18 refill trips, inside the 12-18
 -- budget; every lot has a toggleable spigot + hydrants nearby, so trips
 -- are short). Foam drains at half rate.
-local TANK_DRAIN_PER_TICK = 0.12 -- crew4 feel: ~83s continuous spray (was ~67s); refill trips were interrupting the first minutes
+local TANK_DRAIN_PER_TICK = 0.09 -- CODE+PLAYABILITY Jan2: ~111s continuous (was 0.12/~83s); sim documented in SPECIALIST-CODE.md, refill chore after hook not before
 local FOAM_DRAIN_PER_TICK = 0.075
 
 local function xpForNext(level) return 45 + (level - 1) * 28 end
@@ -986,16 +986,58 @@ local C = {
 	-- concrete/asphalt, weathered wood, deep natural greens.
 	-- Crew A foliage pass: deeper/richer greens (screenshot lawn read
 	-- flat lime under bright light); warmth comes from lighting now.
-	grass = Color3.fromRGB(78, 130, 62), grassDark = Color3.fromRGB(57, 103, 50),
+	grass = Color3.fromRGB(86, 142, 64), grassDark = Color3.fromRGB(62, 112, 54),
 	asphalt = Color3.fromRGB(60, 61, 65), concrete = Color3.fromRGB(180, 175, 166),
 	concreteDark = Color3.fromRGB(138, 133, 124), curb = Color3.fromRGB(198, 194, 186),
 	white = Color3.fromRGB(242, 240, 234), trim = Color3.fromRGB(246, 244, 238),
 	glass = Color3.fromRGB(82, 116, 134), wood = Color3.fromRGB(152, 112, 74),
 	woodDark = Color3.fromRGB(102, 74, 48), trunk = Color3.fromRGB(90, 65, 44),
-	leaf = Color3.fromRGB(54, 112, 56), leafDark = Color3.fromRGB(37, 85, 44),
+	leaf = Color3.fromRGB(58, 122, 58), leafDark = Color3.fromRGB(40, 92, 48),
 	yellow = Color3.fromRGB(238, 188, 64), red = Color3.fromRGB(210, 64, 52),
 	black = Color3.fromRGB(30, 30, 32), metal = Color3.fromRGB(146, 150, 154),
 }
+
+---------------------------------------------------------------- WORLD MOTION (Map+Animation slice, Jan 2)
+-- Registered decor parts get subtle idle motion in the NPC heartbeat
+-- (hubNear-gated, 30Hz): fountain jets pulse/rise, awning valances
+-- flutter, wash-bay boom/hose sway, pendant bulbs swing a touch.
+-- Base CFrame captured at registration; motion is offset-only, so
+-- nothing drifts and colliders are never registered.
+CONFIG.worldMotion = {}
+function CONFIG.motion(part, kind, amp, phase)
+	if not part then return part end
+	CONFIG.worldMotion[#CONFIG.worldMotion + 1] =
+		{ part = part, base = part.CFrame, baseSize = part.Size, kind = kind,
+			amp = amp or 1, phase = phase or (#CONFIG.worldMotion * 0.37) }
+	return part
+end
+function CONFIG.stepWorldMotion(t)
+	for _, e in ipairs(CONFIG.worldMotion) do
+		if e.part.Parent then
+			local a = e.amp
+			if e.kind == "jet" then
+				local k = 0.82 + 0.18 * math.sin(t * 3.1 + e.phase)
+				e.part.CFrame = e.base * CFrame.new(0, (k - 1) * 1.6 * a, 0)
+				e.part.Transparency = 0.34 + 0.14 * math.sin(t * 4.3 + e.phase)
+			elseif e.kind == "flutter" then
+				e.part.CFrame = e.base * CFrame.Angles(
+					math.sin(t * 2.2 + e.phase) * 0.045 * a, 0,
+					math.sin(t * 1.7 + e.phase * 1.3) * 0.02 * a)
+			elseif e.kind == "sway" then
+				e.part.CFrame = e.base * CFrame.Angles(0,
+					math.sin(t * 0.55 + e.phase) * 0.05 * a,
+					math.sin(t * 0.8 + e.phase) * 0.025 * a)
+			elseif e.kind == "swing" then
+				e.part.CFrame = e.base * CFrame.new(
+					math.sin(t * 1.4 + e.phase) * 0.07 * a, 0,
+					math.cos(t * 1.1 + e.phase) * 0.05 * a)
+			elseif e.kind == "ripple" then
+				local k = 1 + math.sin(t * 1.9 + e.phase) * 0.035 * a
+				e.part.Size = Vector3.new(e.baseSize.X * k, e.baseSize.Y, e.baseSize.Z * k)
+			end
+		end
+	end
+end
 
 ---------------------------------------------------------------- SCENERY BUILDERS
 local function makeTree(parent, x, z, scale, pine)
@@ -4789,7 +4831,7 @@ local function buildShop()
 	-- CrewB: parapet + layered stone cornice so the shop has a real
 	-- silhouette and the venue sign mounts ON the building (below),
 	-- not on floating posts. Side returns give it depth at an angle.
-	box(shop, cx, 18.35, cz + 15.1, 41.5, 4.7, 1.6, Color3.fromRGB(44, 72, 102),
+	box(shop, cx, 18.35, cz + 15.1, 41.5, 4.7, 1.6, Color3.fromRGB(0, 128, 140),
 		Enum.Material.Brick, 0, { name = "ShopParapet", collide = true, shadow = true, tex = "brick", texFaces = "Back" })
 	for _, sx in ipairs({ -1, 1 }) do
 		box(shop, cx + sx * 20.1, 18.35, cz, 1.6, 4.7, 31, Color3.fromRGB(44, 72, 102),
@@ -4813,18 +4855,25 @@ local function buildShop()
 	-- striped awning across the WHOLE storefront (was entrance-only),
 	-- sloped, thick stripes + hanging scalloped valance + front bar
 	for i = 0, 13 do
-		local awnC = i % 2 == 0 and Color3.fromRGB(206, 52, 44) or Color3.fromRGB(250, 246, 236)
+		local awnC = i % 2 == 0 and Color3.fromRGB(0, 150, 150) or Color3.fromRGB(250, 246, 236) -- reference teal/cream awning
 		P(shop, Vector3.new(3.05, 0.42, 6.4),
 			CFrame.new(cx - 19.8 + i * 3.05, 12.35, cz + 18.1) * CFrame.Angles(math.rad(17), 0, 0),
 			awnC, Enum.Material.Fabric, { name = "Awning", shadow = true })
-		box(shop, cx - 19.8 + i * 3.05, 10.95, cz + 21.05, 3.05, 1.5, 0.32, awnC,
-			Enum.Material.Fabric, 0, { name = "AwningValance", shadow = true })
+		CONFIG.motion(box(shop, cx - 19.8 + i * 3.05, 10.95, cz + 21.05, 3.05, 1.5, 0.32, awnC,
+			Enum.Material.Fabric, 0, { name = "AwningValance", shadow = true }), "flutter", 1, i * 0.55)
 		P(shop, Vector3.new(3.05, 1.55, 0.5),
 			CFrame.new(cx - 19.8 + i * 3.05, 10.25, cz + 21.05), awnC, Enum.Material.Fabric,
 			{ name = "AwningScallop", shape = Enum.PartType.Ball, shadow = true })
 	end
 	box(shop, cx, 11.75, cz + 21.05, 42.5, 0.5, 0.5, C.woodDark, Enum.Material.Wood, 0,
 		{ name = "AwningBar", shadow = true })
+	-- warm under-awning light strips (reference storefront glow;
+	-- emissive only, no extra PointLights against the cap)
+	for _, lx in ipairs({ -15, -5, 5, 15 }) do
+		box(shop, cx + lx, 11.35, cz + 19.6, 7.5, 0.22, 0.5,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+			{ name = "AwningLightStrip", query = false })
+	end
 	for _, sx in ipairs({ -19, -11, -3.7, 3.7, 11, 19 }) do
 		P(shop, Vector3.new(0.24, 5.4, 0.24),
 			CFrame.new(cx + sx, 11.9, cz + 18.2) * CFrame.Angles(math.rad(58), 0, 0),
@@ -4871,7 +4920,7 @@ local function buildShop()
 	-- CrewB: the one venue sign, enlarged and mounted flat on the
 	-- parapet between string course and cornice (integrated, not
 	-- floating on posts over the roof)
-	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(16, 52, 102), Color3.fromRGB(255, 204, 64))
+	sign(shop, cx, 18.15, cz + 16.15, 36, 4.7, 180, "PRESSURE PRO SHOP", "nozzles - pumps - tanks - foam", Color3.fromRGB(0, 110, 124), Color3.fromRGB(255, 170, 60))
 	-- Crew 1 facade depth: corner quoins, dentil row under the
 	-- cornice, gutter + side downspouts, pleated curtains behind
 	-- the storefront glass, door lanterns, hanging baskets under
@@ -5802,7 +5851,7 @@ local function setupLighting()
 	-- CONFIG.baseLighting/applyLighting below -- keep in sync.
 	Lighting.ClockTime = 16.35 -- Crew 1: golden afternoon, long tree shadows
 	pcall(function() Lighting.GeographicLatitude = 41.7 end)
-	Lighting.Brightness = 2.2
+	Lighting.Brightness = 2.3
 	Lighting.Ambient = Color3.fromRGB(58, 70, 72)
 	Lighting.OutdoorAmbient = Color3.fromRGB(96, 110, 104)
 	pcall(function() Lighting.ExposureCompensation = 0.02 end)
@@ -5829,7 +5878,7 @@ local function setupLighting()
 	atm.Haze = 0.22
 	atm.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.12
+	cc.Saturation = 0.16
 	cc.Contrast = 0.18
 	cc.Brightness = 0
 	pcall(function() cc.TintColor = Color3.fromRGB(255, 240, 218) end)
@@ -5881,7 +5930,7 @@ CONFIG.baseLighting = CONFIG.baseLighting or {
 	fog = Color3.fromRGB(214, 224, 226) }
 function CONFIG.applyLighting()
 	local amb, out, fog = CONFIG.baseLighting.amb, CONFIG.baseLighting.out, CONFIG.baseLighting.fog
-	local bright, fogStart, fogEnd = 2.2, 520, 1150
+	local bright, fogStart, fogEnd = 2.3, 520, 1150
 	if CONFIG.seasonalEnabled() then -- Spring Wash tint (round 7)
 		amb, out = Color3.fromRGB(104, 118, 104), Color3.fromRGB(128, 144, 122)
 		fog, bright = Color3.fromRGB(208, 234, 216), 2.35
@@ -7720,6 +7769,12 @@ function CONFIG.buildSpawnDensity(hub)
 	end
 	box(m, bx, 11.15, bz + 8.45, 21.6, 0.45, 0.4, orange, Enum.Material.Metal, 0,
 		{ name = "WashBayFasciaStripe", shadow = true })
+	-- warm under-canopy light strips (reference wash bay glow)
+	for _, lz in ipairs({ -4, 0, 4 }) do
+		box(m, bx, 10.72, bz + lz, 17.5, 0.2, 0.55,
+			Color3.fromRGB(255, 214, 150), Enum.Material.Neon, 0,
+			{ name = "WashBayLightStrip", query = false })
+	end
 	-- raised centre monitor: short posts + mini striped cap
 	for _, dx in ipairs({ -4.5, 4.5 }) do for _, dz in ipairs({ -3, 3 }) do
 		box(m, bx + dx, 13.15, bz + dz, 0.6, 1.6, 0.6, navy, Enum.Material.Metal, 0,
@@ -7733,15 +7788,26 @@ function CONFIG.buildSpawnDensity(hub)
 	box(m, bx, 13.85, bz + 4.4, 11.2, 0.95, 0.45, navy, Enum.Material.Metal, 0,
 		{ name = "WashBayMonitorFascia", shadow = true })
 	sign(m, bx, 9.6, bz + 7.2, 14, 2.6, 180, "WASH BAY",
-		"demo - watch dirt disappear", navy, C.white)
+		"TRY IT: spray the dirty half - free", navy, C.white)
 	for _, dx in ipairs({ -5, 5 }) do -- sign hangers up to the beam
 		box(m, bx + dx, 11.0, bz + 6.6, 0.28, 1.6, 0.28, C.black, Enum.Material.Metal, 0,
 			{ name = "WashBaySignHanger", query = false })
 	end
 	box(m, bx, 4.2, bz - 6.4, 16, 8.4, 0.5, Color3.fromRGB(196, 188, 172),
 		Enum.Material.Concrete, 0, { name = "WashBayBackWall", collide = true, shadow = true, tex = "concrete", texFaces = "Back" })
-	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(94, 78, 58),
-		Enum.Material.Ground, 0, { name = "WashBayDirtHalf", query = false, tex = "stucco", texFaces = "Back" })
+	box(m, bx - 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
+		Enum.Material.Concrete, 0, { name = "WashBayDirtHalf", query = false, tex = "concrete", texFaces = "Back" })
+	-- CODE+PLAYABILITY: player-cleanable demo dirt cells over the
+	-- clean backing. First spray <15s from spawn, free, no pay,
+	-- respawns. Spray handler damages cells; 10 cleared = demoDone.
+	CONFIG.demoCells = {}
+	for ix = 0, 7 do for iy = 0, 5 do
+		local shade = 78 + ((ix * 7 + iy * 13) % 28)
+		local cell = box(m, bx - 7.5 + ix, 1.2 + iy * 1.2, bz - 5.9, 0.96, 1.16, 0.14,
+			Color3.fromRGB(shade + 22, shade, shade - 24), Enum.Material.Ground, 0,
+			{ name = "DemoCell", query = false })
+		table.insert(CONFIG.demoCells, { part = cell, pos = cell.Position, hp = 2 })
+	end end
 	box(m, bx + 4, 4.2, bz - 6.05, 8, 7.6, 0.18, Color3.fromRGB(238, 240, 242),
 		Enum.Material.Concrete, 0, { name = "WashBayCleanHalf", query = false, tex = "concrete", texFaces = "Back" })
 	-- back-wall panel frame: jambs, header, curb, centre seam strip
@@ -7804,10 +7870,10 @@ function CONFIG.buildSpawnDensity(hub)
 	-- overhead swivel boom + hanging hose/wand (classic wash bay)
 	box(m, bx, 9.9, bz - 5.9, 1.5, 1.5, 1.1, navy, Enum.Material.Metal, 0,
 		{ name = "WashBayBoomMount", shadow = true })
-	P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
-		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true })
-	P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
-		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false })
+	CONFIG.motion(P(m, Vector3.new(0.5, 0.5, 10.5), CFrame.new(bx, 10.15, bz - 0.6),
+		teal, Enum.Material.Metal, { name = "WashBayBoom", shape = Enum.PartType.Cylinder, shadow = true }), "sway", 0.6, 0.4)
+	CONFIG.motion(P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(bx, 7.9, bz + 4.35),
+		Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "WashBayBoomHose", shape = Enum.PartType.Cylinder, query = false }), "sway", 1, 0.4)
 	P(m, Vector3.new(0.42, 2.6, 0.42), CFrame.new(bx, 4.9, bz + 4.35) * CFrame.Angles(math.rad(24), 0, 0),
 		orange, Enum.Material.Metal, { name = "WashBayBoomWand", shape = Enum.PartType.Cylinder, query = false })
 	-- coin/control box on the front-right post + detergent drums
@@ -7835,9 +7901,9 @@ function CONFIG.buildSpawnDensity(hub)
 		P(m, Vector3.new(1.9, 1.0, 1.9), CFrame.new(bx + px, 9.85, bz + 1.5),
 			navy, Enum.Material.Metal,
 			{ name = "WashBayPendantShade", mesh = "cone", query = false })
-		P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
+		CONFIG.motion(P(m, Vector3.new(0.8, 0.8, 0.8), CFrame.new(bx + px, 9.35, bz + 1.5),
 			Color3.fromRGB(255, 230, 180), Enum.Material.Glass,
-			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 })
+			{ name = "WashBayPendantBulb", shape = Enum.PartType.Ball, query = false, transp = 0.15 }), "swing", 1, px)
 	end
 	P(m, Vector3.new(21.6, 0.45, 0.45),
 		CFrame.new(bx, 11.05, bz + 8.75),
@@ -8012,6 +8078,45 @@ function CONFIG.buildSpawnVista(hub)
 	-- the shop forecourt west side (sightline stays open centre)
 	hedgeRun(m, -32, 80, -15, 80, 3.4)
 	hedgeRun(m, -26, -14, -26, -32, 3.6)
+	-- plaza fountain west of the promenade (kids toss a ball by it;
+	-- detailed stone basin, animated jets + rippling water disc).
+	-- Off the walk corridor, clear of beds (x -12.6) and kids (-14,28).
+	do
+		local fx, fz = -30, 40
+		P(m, Vector3.new(1.5, 15, 15), CFrame.new(fx, 0.75, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(186, 178, 162), Enum.Material.Concrete,
+			{ name = "FountainBasin", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "concrete" })
+		P(m, Vector3.new(0.7, 16.2, 16.2), CFrame.new(fx, 1.55, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainRim", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "marble" })
+		CONFIG.motion(P(m, Vector3.new(0.35, 13.6, 13.6), CFrame.new(fx, 1.62, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(96, 176, 214), Enum.Material.Glass,
+			{ name = "FountainWater", shape = Enum.PartType.Cylinder, query = false, transp = 0.28, refl = 0.55 }), "ripple", 1, 0)
+		P(m, Vector3.new(5.6, 2.4, 2.4), CFrame.new(fx, 3.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(196, 188, 172), Enum.Material.Concrete,
+			{ name = "FountainStem", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.8, 6.4, 6.4), CFrame.new(fx, 6.2, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(210, 200, 180), Enum.Material.Marble,
+			{ name = "FountainBowl", shape = Enum.PartType.Cylinder, shadow = true, tex = "marble" })
+		for i = 0, 7 do
+			local a = i * math.pi / 4
+			CONFIG.motion(P(m, Vector3.new(0.34, 3.6, 0.34),
+				CFrame.new(fx + math.cos(a) * 3.4, 5.2, fz + math.sin(a) * 3.4)
+					* CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5),
+				Color3.fromRGB(170, 220, 245), Enum.Material.Glass,
+				{ name = "FountainJet", shape = Enum.PartType.Cylinder, query = false, transp = 0.38 }), "jet", 1, i * 0.8)
+		end
+		CONFIG.motion(P(m, Vector3.new(0.5, 4.6, 0.5), CFrame.new(fx, 8.6, fz),
+			Color3.fromRGB(185, 230, 250), Enum.Material.Glass,
+			{ name = "FountainJetCentre", shape = Enum.PartType.Cylinder, query = false, transp = 0.34 }), "jet", 1.3, 0.2)
+		for i = 0, 5 do
+			local a = i * math.pi / 3 + 0.4
+			P(m, Vector3.new(1.5, 1.1, 1.5),
+				CFrame.new(fx + math.cos(a) * 9.6, 0.55, fz + math.sin(a) * 9.6),
+				Color3.fromRGB(150, 146, 138), Enum.Material.Slate,
+				{ name = "FountainStone", shape = Enum.PartType.Ball, collide = true, shadow = true })
+		end
+	end
 	return m
 end
 
@@ -10229,7 +10334,7 @@ local function defaultData()
 		lastProgressSave = 0, progressSavePending = false,
 		lastSpray = 0, lastToast = {}, refillToastAt = 0,
 		canSave = false, loaded = false, _loadSettled = false, -- mutating remotes gate on this (load race)
-		jobsDone = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
+		jobsDone = 0, demoDone = false, demoCleared = 0, contractDay = 0, contractDone = false, lastTakeAt = -99,
 		-- round 3: persisted client settings + career totals
 		settings = { volume = 0.8, muted = false, particles = true, shake = true, hints = true, detail = "high",
 			textScale = 1, reducedMotion = false, colorblind = false, promptKey = "E", hoseRing = true }, -- round 8 a11y + reach ring
@@ -10903,7 +11008,7 @@ local function serialize(d, releasing)
 	return {
 		coins = d.coins, level = d.level, xp = d.xp,
 		nozzle = d.nozzle, foamOn = d.foamOn,
-		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone,
+		owned = copyFlat(d.owned), tiers = copyFlat(d.tiers), jobsDone = d.jobsDone, demoDone = d.demoDone == true,
 		settings = copyFlat(d.settings), totalEarned = d.totalEarned, bestPct = d.bestPct,
 		contractDay = d.contractDay, contractDone = d.contractDone,
 		rankPoints = d.rankPoints, fundLevel = d.fundLevel,
@@ -11066,6 +11171,7 @@ local function loadData(player)
 	end
 	d.foamOn = saved.foamOn == true and d.owned.foam
 	d.jobsDone = math.floor(sane(saved.jobsDone, 0, 100000, 0))
+	d.demoDone = saved.demoDone == true or d.jobsDone > 0 -- old saves skip demo
 	d.rankPoints = math.floor(sane(saved.rankPoints, 0, 300000, d.jobsDone)) -- old saves: count as points
 	d.fundLevel = math.floor(sane(saved.fundLevel, 0, 999, 0))
 	d.prestige = math.floor(sane(saved.prestige, 0, 50, 0))
@@ -12965,10 +13071,39 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	else
 		if not d.job then
-			-- SWEEP-B: welcome/objective invite a first spray at the
-			-- hub; "Take a job first!" read as spray-is-broken.
-			-- Practice here is free by design -- say that.
-			toastThrottled(player, "nojob", "Practice spray is free at the hub -- TAKE A JOB for real dirt and pay!", 12)
+			-- CODE+PLAYABILITY demo patch: hub spray cleans demo
+			-- cells (free, no pay). 10 cells = demoDone, objective
+			-- advances to hose buy. Cells respawn 25s after first
+			-- clear so the next new player finds a dirty wall.
+			local clearedNow = false
+			for _, cell in ipairs(CONFIG.demoCells or {}) do
+				if cell.hp > 0 and (cell.pos - hitPos).Magnitude <= (NOZZLES[d.nozzle].radius + 0.6) then
+					cell.hp -= 1
+					if cell.hp <= 0 then
+						cell.part.Transparency = 1
+						clearedNow = true
+						d.demoCleared = (d.demoCleared or 0) + 1
+					end
+				end
+			end
+			if clearedNow then
+				if not CONFIG._demoResetAt then
+					CONFIG._demoResetAt = os.clock() + 25
+					task.delay(25, function()
+						CONFIG._demoResetAt = nil
+						for _, c in ipairs(CONFIG.demoCells or {}) do
+							c.hp = 2; c.part.Transparency = 0
+						end
+					end)
+				end
+				if not d.demoDone and (d.demoCleared or 0) >= 10 then
+					d.demoDone = true
+					toast(player, "Crisp line! Now buy the Longer Hose in SHOP -- starter coins cover it.")
+					sendState(player)
+				end
+			else
+				toastThrottled(player, "nojob", "Practice spray is free -- spray the WASH BAY demo wall, then TAKE A JOB for pay!", 12)
+			end
 		end
 		-- No sendState here: hub practice spray changes nothing
 		-- (tank free, no job), so the old every-2nd-tick full
@@ -13685,6 +13820,53 @@ end
 -- positive-forward; armRaise* is negated at use to keep callers.
 local function posePerson(npc, rootCF, t, pose)
 	pose = pose or {}
+	-- Pose blending (Animation slice): boolean pose vocabularies
+	-- used to snap in one 30Hz step (celebrate arms teleport,
+	-- gesture<->wave pop). Blend the continuous drivers toward
+	-- their targets with a frame-rate independent exponential;
+	-- walkPhase is never blended (it is a phase, not a pose).
+	do
+		local b = npc._poseBlend
+		if not b then b = {}; npc._poseBlend = b end
+		local now = os.clock()
+		local dtb = math.clamp(now - (b._t or now), 0, 0.25)
+		b._t = now
+		local k = 1 - math.exp(-dtb / 0.14) -- ~0.35s settle
+		local function blendField(name, target)
+			local cur = b[name]
+			if cur == nil then cur = target end
+			cur = cur + (target - cur) * k
+			if math.abs(target - cur) < 0.003 then cur = target end
+			b[name] = cur
+			return cur
+		end
+		-- gesture/work/celebrate become weights the arm/head code
+		-- can ease through via attention/sweep/lean drivers
+		pose.attention = blendField("attention",
+			pose.attention or (pose.gesture and 1 or 0))
+		if pose.sweep ~= nil then
+			pose.sweep = blendField("sweep", pose.sweep)
+		end
+		if pose.lean ~= nil then
+			pose.lean = blendField("lean", pose.lean)
+		end
+		if pose.wave ~= nil then
+			pose.wave = blendField("wave", pose.wave)
+		end
+		-- celebrate entry: ramp armRaise through blend instead of
+		-- snapping overhead; full celebrate flag only near weight 1
+		local cel = blendField("celebrate", pose.celebrate and 1 or 0)
+		if pose.celebrate and cel < 0.92 then
+			pose.celebrate = nil
+			pose.armRaiseL = -2.9 * cel
+			pose.armRaiseR = -2.9 * cel
+		elseif not pose.celebrate and cel > 0.08 then
+			pose.armRaiseL = pose.armRaiseL or -2.9 * cel
+			pose.armRaiseR = pose.armRaiseR or -2.9 * cel
+		end
+		local ges = blendField("gesture", pose.gesture and 1 or 0)
+		npc._gestureWeight = ges
+	end
 	local sweep = math.clamp(pose.sweep or 0, -1, 1)
 	local attention = math.clamp(pose.attention or (pose.gesture and 1 or 0), 0, 1)
 	-- ALIVE-FIRST: idle gaze holds a target, then glances to the
@@ -13752,8 +13934,8 @@ local function posePerson(npc, rootCF, t, pose)
 			elseif pose.armsCrossed then aX, aZ = 0.62, 0.55 * sign
 			elseif pose.holdBars then aX = 1.02
 			elseif pose.gesture then
-				aX = side == "R" and 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
-					or 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26
+				aX = (side == "R" and 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
+					or 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * (npc._gestureWeight or 1)
 				aZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
 			elseif pose.walkPhase then
 				aX = -math.sin(pose.walkPhase) * (pose.armSwing or 0.6) * sign
@@ -13953,14 +14135,15 @@ local function posePerson(npc, rootCF, t, pose)
 		elseif pose.holdBars then
 			angX, elbow, handPitch = 1.02, 0.32, 0.5
 		elseif pose.gesture then
+			local gw = npc._gestureWeight or 1
 			if side == "R" then
-				angX = 0.82 + math.sin(t * 2.7 + npc.phase) * 0.34
-				elbow = 0.72 + math.cos(t * 2.7 + npc.phase) * 0.34
-				elbowZ = -0.18
+				angX = (0.82 + math.sin(t * 2.7 + npc.phase) * 0.34) * gw
+				elbow = 0.40 + (0.32 + math.cos(t * 2.7 + npc.phase) * 0.34) * gw
+				elbowZ = -0.18 * gw
 			else
-				angX = 0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26
-				elbow = 0.95 + math.cos(t * 2.7 + npc.phase + 2.2) * 0.26
-				elbowZ = 0.22
+				angX = (0.48 + math.sin(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
+				elbow = 0.28 + (0.67 + math.cos(t * 2.7 + npc.phase + 2.2) * 0.26) * gw
+				elbowZ = 0.22 * gw
 			end
 			angZ = 0.20 * -sign + math.cos(t * 2.7 + npc.phase + sign) * 0.10
 			handPitch = -0.5 -- open palm up, talking
@@ -14358,6 +14541,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 
 	if hubNear then
+	CONFIG.stepWorldMotion(t) -- fountain/awning/boom/pendants alive
 	-- Shopkeeper behind the counter; waves when a player is near.
 	local skPos = Vector3.new(8, 0.6, -40) -- hub-compact shop counter
 	local near = nearestPlayerPos(skPos, 26)
@@ -14456,12 +14640,21 @@ RunService.Heartbeat:Connect(function(dt)
 			if dir.Magnitude > 1 then
 				hoPos = ho.pos + dir.Unit * out
 				walking = math.cos(phase * math.pi) ~= 0
-				pose = { walkPhase = t * 7, swing = 0.5, armSwing = 0.45 }
+				-- face travel (out = toward player, back = home),
+				-- phase from distance so feet match ground speed
+				ho.faceBack = math.cos(phase * math.pi) < 0
+				pose = { walkPhase = out * 1.2, swing = 0.5, armSwing = 0.45 }
 				if pct >= 90 and phase > 0.5 then pose = { celebrate = true } end
 			end
 		end
-		local hoCF = hoNear and CFrame.lookAt(hoPos, Vector3.new(hoNear.X, hoPos.Y, hoNear.Z))
-			or CFrame.new(hoPos) * CFrame.Angles(0, math.pi, 0)
+		local hoCF
+		if hoNear and ho.inspectT > 0 and ho.faceBack then
+			hoCF = CFrame.lookAt(hoPos, Vector3.new(ho.pos.X, hoPos.Y, ho.pos.Z))
+		elseif hoNear then
+			hoCF = CFrame.lookAt(hoPos, Vector3.new(hoNear.X, hoPos.Y, hoNear.Z))
+		else
+			hoCF = CFrame.new(hoPos) * CFrame.Angles(0, math.pi, 0)
+		end
 		if hoVisible then posePerson(ho.npc, hoCF, t, pose) end
 		-- WAVE2 personality: each job's owner talks like themselves;
 		-- lines still track the same % bands, bubble only on change.
@@ -14535,13 +14728,34 @@ RunService.Heartbeat:Connect(function(dt)
 	-- Sidewalk / street walkers.
 	for _, w in ipairs(walkers) do
 		local pathLen = (w.to - w.from).Magnitude
-		w.dist += w.speed * dt * w.dir * select(2, CONFIG.npcPhase()) -- round 8 schedule
+		-- Stride/turn fix (Animation slice): ease speed near path
+		-- ends and arc the heading through the turn instead of an
+		-- instant 180 flip at full speed; phase advances from
+		-- distance travelled with stride length matched to swing
+		-- amplitude so feet plant instead of skating.
+		local endDist = math.min(w.dist, pathLen - w.dist)
+		local ease = math.clamp(endDist / 9, 0.18, 1)
+		ease = ease * ease * (3 - 2 * ease)
+		local stepDist = w.speed * (0.25 + 0.75 * ease) * dt
+			* select(2, CONFIG.npcPhase())
+		w.dist += stepDist * w.dir
 		if w.dist > pathLen then w.dist, w.dir = pathLen, -1 end
 		if w.dist < 0 then w.dist, w.dir = 0, 1 end
 		local pos = w.from:Lerp(w.to, w.dist / pathLen)
-		local ahead = pos + (w.to - w.from).Unit * w.dir
-		local cf = CFrame.lookAt(pos, Vector3.new(ahead.X, pos.Y, ahead.Z))
-		local phase = w.dist * (w.bike and 1.5 or w.jogging and 1.15 or 1.35)
+		local pathDir = (w.to - w.from).Unit
+		-- heading blends toward travel dir; near ends it pre-turns
+		local wantYaw = math.atan2(-pathDir.X * w.dir, -pathDir.Z * w.dir)
+		if w.yaw == nil then w.yaw = wantYaw end
+		local dyaw = (wantYaw - w.yaw + math.pi) % (2 * math.pi) - math.pi
+		w.yaw += dyaw * (1 - math.exp(-dt / 0.45))
+		local cf = CFrame.new(pos) * CFrame.Angles(0, w.yaw, 0)
+		-- stride: leg length ~2.5 studs, swing 0.55 rad walk /
+		-- 0.85 jog -> step length 2*L*sin(swing); phase = dist /
+		-- stepLength * pi (half cycle per step). Bike pedal gear.
+		local strideK = w.bike and 1.5
+			or math.pi / (2 * 2.5 * math.sin(w.jogging and 0.85 or 0.55))
+		w.phase = (w.phase or 0) + stepDist * strideK
+		local phase = w.phase
 		if w.bike then
 			-- bike under the kid; kid seated, pedaling, hands on bars
 			local spin = w.dist / 1.25
@@ -15062,7 +15276,7 @@ do
 				entry.pos.Y + (goal.Y - entry.pos.Y) * math.min(1, step * 4),
 				entry.pos.Z)
 			entry.facePos = entry.pos + toGoal.Unit * 6
-			entry.walkPhase += step * speed * 1.35
+			entry.walkPhase += step * speed * 1.2 -- stride-matched (was 1.35, feet skated)
 			if entry.waypoint and dist < 2.5 then entry.waypoint = nil end
 		elseif entry.target then
 			entry.facePos = entry.target.pos

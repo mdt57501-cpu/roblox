@@ -1,4 +1,89 @@
-ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
+reak: continuous spraying that keeps
+		-- removing dirt earns streak popups (feedback, not pay)
+		local R3 = settings.R3
+		if R3.spraying and R3.lastPct ~= nil and pct > R3.lastPct then
+			if not R3.streakStart then R3.streakStart, R3.streakMark = os.clock(), 0 end
+			local held = os.clock() - R3.streakStart
+			for _, mark in ipairs({ 8, 15, 30, 45, 60 }) do -- crew4: streak feedback at 8s
+				if held >= mark and R3.streakMark < mark then
+					R3.streakMark = mark
+					settings.gainPopup("CLEAN STREAK +" .. mark .. "s", COL.green)
+					settings.R3.play("success", "milestone")
+				end
+			end
+		elseif not R3.spraying then
+			R3.streakStart, R3.streakMark = nil, 0
+		end
+		R3.lastPct = pct
+		local finishPct = finishPctOf(job)
+		local quick = tierOf(job) == "quick"
+		jobName.Text = tostring(job.name or "Job")
+		local tierBits = { quick and "QUICK" or "BIG" }
+		local tierEst = fmtMinutes(job.estMinutes)
+		if tierEst then table.insert(tierBits, tierEst) end
+		table.insert(tierBits, "finish " .. finishPct .. "%")
+		local bonusAt = tonumber(job.bonusAtPct)
+		if bonusAt then table.insert(tierBits, "bonus at " .. math.floor(bonusAt + 0.5) .. "%") end
+		jobTier.Text = table.concat(tierBits, "  ·  ")
+		jobTier.TextColor3 = quick and COL.teal or COL.gold
+		jobPct.Text = string.format("%.1f%%", pct) -- UI10: 79.6% showed "80%" while FINISH said 1% to go
+		jobPct.TextColor3 = pct >= 100 and COL.green or (pct >= finishPct and COL.gold or COL.cyan)
+		setBar(jobFill, pct / 100)
+		if state._dirtSpecks then
+			for _, sp in ipairs(state._dirtSpecks) do
+				sp.frame.Visible = sp.frac * 100 > pct
+			end
+		end
+		if state._foamEdge then
+			state._foamEdge.Visible = pct > 0 and pct < 100
+			state._foamEdge.Position = UDim2.fromOffset(
+				12 + 276 * pct / 100 - 6, 87)
+		end
+		local dirtStr = ""
+		if job.dirtLeft ~= nil and job.dirtTotal ~= nil then
+			dirtStr = "Dirt left: " .. fmt(job.dirtLeft) .. " / " .. fmt(job.dirtTotal)
+		elseif job.dirtLeft ~= nil then
+			dirtStr = "Dirt left: " .. fmt(job.dirtLeft)
+		end
+		-- estPay = what finishing right now would pay (if sent);
+		-- pay = the 100% figure. Show both so quitting early on a
+		-- long property is an informed call, not a guess.
+		local payStr
+		-- SWEEP-B pay/% honesty: headline pay is BASE pay. At 100%
+		-- the tip (x1.25) and any earned Extras bonus (x1.15) pay
+		-- on top, so "100%: <base>" understated full pay by ~25%.
+		-- Below the finish gate there is no "pay now" -- name the
+		-- gate figure instead. estPay (server) includes first-job /
+		-- contract / weekly bonuses; say so when they are in it.
+		local bonusDoneCard = type(job.bonus) == "table" and job.bonus.done == true
+		local fullPay = math.floor((tonumber(job.pay) or 0) * 1.25
+			* (bonusDoneCard and 1.15 or 1) + 0.5)
+		local bonusCoins = type(job.estPayBreakdown) == "table"
+			and tonumber(job.estPayBreakdown.bonusCoins) or 0
+		if pct >= 100 then
+			payStr = "Pay at 100% ~" .. fmt(tonumber(job.estPay) or fullPay)
+				.. " coins (tip included)"
+		elseif pct >= finishPct and tonumber(job.estPay) ~= nil then
+			payStr = "Pay now ~" .. fmt(job.estPay) .. "  ·  100% ~" .. fmt(fullPay)
+				.. " coins" .. (bonusCoins > 0
+					and (" (pay-now incl. +" .. fmt(bonusCoins) .. " bonuses)") or "")
+		else
+			payStr = "Pay at " .. finishPct .. "% ~"
+				.. fmt(math.floor((tonumber(job.pay) or 0) * finishPct / 100 + 0.5))
+				.. "  ·  100% ~" .. fmt(fullPay) .. " coins (tip incl.)"
+		end
+		jobDetail.Text = payStr .. (dirtStr ~= "" and ("\n" .. dirtStr) or "")
+		if state._finishTick then
+			state._finishTick.Visible = true
+			state._finishTick.Position = UDim2.fromOffset(
+				12 + 276 * finishPct / 100 - 2, 86)
+		end
+		if state._finishFoam then
+			state._finishFoam.Visible = pct >= finishPct
+		end
+		if pct >= finishPct then
+			finishBtn.BackgroundColor3 = Color3.fromRGB(25, 150, 80)
+			finishBtn.Text = pct >= 100 and "FINISH JOB -- FULL PAY!"
 				or "FINISH JOB \u{2713} -- or spray to 100% for full pay"
 		else
 			finishBtn.BackgroundColor3 = COL.grey
@@ -71,12 +156,12 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 		-- portrait topY+218; job card sits 12-16 below it.
 		local ty = state._topY or 64
 		local minTop = state._portrait and (ty + 196) -- UI16 below objective card
-			or (ty + 100) -- UI16 below top row (no WE objective card)
+			or (ty + 122) -- UI18 below 116-tall objective card
 		local top = math.max(minTop, designH / 2 - 240)
 		-- CREW-PW-UI8: floor is the objective card's bottom +6, not
 		-- minTop -- on short screens the card rises those last units
 		-- instead of pushing FINISH/Return off the bottom edge.
-		local riseFloor = state._portrait and minTop or (ty + 92) -- UI16
+		local riseFloor = state._portrait and minTop or (ty + 114) -- UI18
 		top = math.min(top, math.max(riseFloor, designH - 14 - jobCard.Size.Y.Offset))
 		jobCard.Position = UDim2.new(1, -20, 0, top)
 		-- Wand slot state (CREW-D: equipped = green + gold ring +
@@ -84,12 +169,12 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 		-- readable slate silhouette, never a dark empty box)
 		local wandSlot = state._hotbarSlots and state._hotbarSlots.wand
 		if equipped then
-			state._wandBtn.BackgroundColor3 = Color3.fromRGB(24, 182, 96)
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(230, 250, 236)
 			if wandSlot then state._wandBtn.Position = UDim2.new(wandSlot.basePos.X.Scale, wandSlot.basePos.X.Offset, wandSlot.basePos.Y.Scale, wandSlot.basePos.Y.Offset - 4) end -- CREW3 equipped lift
 			state._wandBtn.Text = "Pressure\nWand ✓"
 			if wandSlot then
 				wandSlot.sub.Text = "IN HAND ✓"
-				wandSlot.sub.TextColor3 = Color3.fromRGB(190, 255, 210)
+				wandSlot.sub.TextColor3 = Color3.fromRGB(20, 140, 70)
 				wandSlot.check.Visible = true
 				if wandSlot.stroke then
 					wandSlot.stroke.Color = COL.gold
@@ -99,12 +184,12 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
 			end
 		elseif wandInBackpack() then
-			state._wandBtn.BackgroundColor3 = Color3.fromRGB(30, 132, 198)
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(232, 246, 255)
 			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
 			state._wandBtn.Text = "Pressure\nWand (tap)"
 			if wandSlot then
 				wandSlot.sub.Text = "TAP: EQUIP"
-				wandSlot.sub.TextColor3 = COL.gold
+				wandSlot.sub.TextColor3 = state._orangeInk
 				wandSlot.check.Visible = false
 				if wandSlot.stroke then
 					wandSlot.stroke.Color = COL.foam
@@ -114,12 +199,12 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 				for _, a in ipairs(wandSlot.art) do a.f.BackgroundColor3 = a.owned end
 			end
 		else
-			state._wandBtn.BackgroundColor3 = Color3.fromRGB(96, 136, 168)
+			state._wandBtn.BackgroundColor3 = Color3.fromRGB(238, 240, 238)
 			if wandSlot then state._wandBtn.Position = wandSlot.basePos end
 			state._wandBtn.Text = "Pressure\nWand"
 			if wandSlot then
 				wandSlot.sub.Text = "MISSING"
-				wandSlot.sub.TextColor3 = Color3.fromRGB(205, 224, 240)
+				wandSlot.sub.TextColor3 = state._ink
 				wandSlot.check.Visible = false
 				if wandSlot.stroke then
 					wandSlot.stroke.Color = Color3.fromRGB(150, 175, 200)
@@ -259,10 +344,10 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 			b.Text = def.key .. "  " .. def.name .. "\nLOCKED"
 				.. (price and (" " .. fmt(price) .. " coins") or "")
 			if slot then
-				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.name.TextColor3 = state._ink
 				slot.sub.Text = price and (fmt(price) .. " coins") or "LOCKED"
 				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
-					and Color3.fromRGB(140, 255, 170) or COL.gold
+					and Color3.fromRGB(20, 140, 70) or state._orangeInk
 				slot.lock.Visible = true
 				slot.check.Visible = false
 				if slot.stroke then
@@ -280,14 +365,13 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 				or Color3.fromRGB(28, 130, 196)
 			b.Text = def.key .. "  " .. def.name .. "\n" .. def.blurb
 			if slot then
-				slot.name.TextColor3 = selected and COL.gold or COL.foam
+				slot.name.TextColor3 = selected and state._orangeInk or state._ink
 				slot.sub.Text = def.blurb
-				slot.sub.TextColor3 = selected and Color3.fromRGB(255, 236, 170)
-					or Color3.fromRGB(220, 240, 255)
+slot.sub.TextColor3 = selected and state._orangeInk or state._tealInk
 				slot.lock.Visible = false
 				slot.check.Visible = selected
 				if slot.stroke then
-					slot.stroke.Color = selected and COL.gold or slot.rim
+					slot.stroke.Color = selected and Color3.fromRGB(244, 140, 26) or slot.rim
 					slot.stroke.Thickness = selected and 5 or 3
 					slot.stroke.Transparency = selected and 0 or 0.15
 				end
@@ -307,14 +391,14 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 		if not foamOwned then
 			local price = priceOf("foam")
 			foamBtn.Text = "FOAM\nLOCKED" .. (price and (" " .. fmt(price)) or "")
-			foamBtn.BackgroundColor3 = Color3.fromRGB(104, 118, 190)
+			foamBtn.BackgroundColor3 = Color3.fromRGB(238, 240, 238)
 			if slot then foamBtn.Position = slot.basePos end
 			foamBtn.TextColor3 = COL.text
 			if slot then
-				slot.name.TextColor3 = Color3.fromRGB(225, 238, 250)
+				slot.name.TextColor3 = state._ink
 				slot.sub.Text = price and fmt(price) or "SHOP"
 				slot.sub.TextColor3 = (price and (tonumber(state.coins) or 0) >= price)
-					and Color3.fromRGB(140, 255, 170) or COL.gold
+					and Color3.fromRGB(20, 140, 70) or state._orangeInk
 				slot.lock.Visible = true
 				slot.check.Visible = false
 				if slot.stroke then
@@ -352,13 +436,13 @@ ext = pct >= 100 and "FINISH JOB -- FULL PAY!"
 			end
 		else
 			foamBtn.Text = "FOAM\nOFF"
-			foamBtn.BackgroundColor3 = Color3.fromRGB(58, 138, 198)
+			foamBtn.BackgroundColor3 = Color3.fromRGB(232, 246, 255)
 			if slot then foamBtn.Position = slot.basePos end
 			foamBtn.TextColor3 = COL.text
 			if slot then
-				slot.name.TextColor3 = COL.foam
+				slot.name.TextColor3 = state._ink
 				slot.sub.Text = "OFF"
-				slot.sub.TextColor3 = Color3.fromRGB(205, 232, 250)
+				slot.sub.TextColor3 = state._tealInk
 				slot.lock.Visible = false
 				slot.check.Visible = false
 				if slot.stroke then
@@ -589,6 +673,10 @@ function rebuildJobs()
 					locked and COL.grey or section.accent)
 				sub.ZIndex = 12
 				local gateBits = {}
+				if not quick and (tonumber(state.jobsDone) or 0) == 0 and not locked then
+					-- BIG trap: pay teaches louder than objective.
+					table.insert(gateBits, "WARNING: ~35-40 min, starter gear = hard -- do a QUICK first")
+				end
 				if locked then
 					table.insert(gateBits, "LOCKED Lv " .. tostring(job.level or 1))
 				else
@@ -2067,103 +2155,4 @@ local function buildDiscSurface(rec, seed)
 	for i = 0, cols - 1 do
 		for j = 0, rows - 1 do
 			local du = -def.w / 2 + (i + 0.5) * (def.w / cols)
-			local dv = -def.h / 2 + (j + 0.5) * (def.h / rows)
-			local r, g, b, a, ti = dirtAt(def, seed, du, dv)
-			if a > 0.05 then
-				local part = Instance.new("Part")
-				part.Name = "DirtDisc"
-				part.Shape = Enum.PartType.Cylinder
-				local rad = pitch * (0.72 + hash2(i, j, seed) * 0.3)
-				part.Size = Vector3.new(0.06, rad * 2, rad * 2)
-				part.Color = Color3.fromRGB(math.floor(r), math.floor(g), math.floor(b))
-				part.Material = Enum.Material.SmoothPlastic
-				part.Transparency = 1 - a
-				part.Anchored = true
-				part.CanCollide = false
-				part.CanQuery = false
-				part.CanTouch = false
-				part.CastShadow = false
-				-- cylinder axis is local X; rotate so axis = normal
-				local cf = CFrame.fromMatrix(
-					rec.center + rec.right * du + rec.upv * dv + rec.normal * 0.04,
-					rec.normal, rec.upv, rec.right)
-				part.CFrame = cf
-				part.Parent = ensureMaskFolder()
-				table.insert(rec.discs, { part = part, du = du, dv = dv,
-					alpha = a, ti = ti, rad = rad })
-			end
-		end
-	end
-	-- Baseline mean disc alpha (same units the trail scan re-reads).
-	local alphaSum = 0
-	for _, d in ipairs(rec.discs) do alphaSum += d.alpha end
-	rec._dirtBase = alphaSum / math.max(#rec.discs, 1)
-	rec.built = true
-	return true
-end
-
--- Erase (or foam-coat) a disc on one built surface. du/dv = stroke
--- centre in surface studs, radius in studs, strength = per-type
--- erase fraction table (or "foam").
-local function strokeSurface(rec, du, dv, radius, strength, foam)
-	if not rec.built then return end
-	if maskMode == "discs" then
-		for _, d in ipairs(rec.discs or {}) do
-			local dist = math.sqrt((d.du - du) ^ 2 + (d.dv - dv) ^ 2)
-			if dist < radius + d.rad then
-				local fall = math.clamp(1.22 - (dist / radius) ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
-				if foam then
-					d.part.Color = d.part.Color:Lerp(Color3.fromRGB(245, 248, 255), 0.5 * fall)
-					d.alpha = math.min(0.95, d.alpha + 0.4 * fall)
-				else
-					local frac = strength[d.ti] * fall
-					d.alpha *= (1 - frac)
-					local s = 0.35 + 0.65 * math.clamp(d.alpha / 0.9, 0, 1)
-					d.part.Size = Vector3.new(0.06, d.rad * 2 * s, d.rad * 2 * s)
-				end
-				d.part.Transparency = 1 - math.clamp(d.alpha, 0, 1)
-			end
-		end
-		return
-	end
-	local def, W, H = rec.def, rec.W, rec.H
-	local cx = (du / def.w + 0.5) * W
-	local cy = (0.5 - dv / def.h) * H
-	local rx = radius / def.w * W
-	local ry = radius / def.h * H
-	local x0 = math.max(0, math.floor(cx - rx - 1))
-	local x1 = math.min(W - 1, math.ceil(cx + rx + 1))
-	local y0 = math.max(0, math.floor(cy - ry - 1))
-	local y1 = math.min(H - 1, math.ceil(cy + ry + 1))
-	if x1 < x0 or y1 < y0 then return end
-	for py = y0, y1 do
-		for px = x0, x1 do
-			local ddx = (px - cx) / math.max(rx, 0.001)
-			local ddy = (py - cy) / math.max(ry, 0.001)
-			local dist = math.sqrt(ddx * ddx + ddy * ddy)
-			if dist < 1.12 then
-				local fall = math.clamp(1.22 - dist ^ 1.35, 0.16, 1) -- crew4: mirror server falloff
-				local o = (py * W + px) * 4
-				local a = buffer.readu8(rec.buf, o + 3)
-				if foam then
-					if a > 4 then
-						buffer.writeu8(rec.buf, o, math.floor(buffer.readu8(rec.buf, o) + (245 - buffer.readu8(rec.buf, o)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 1, math.floor(buffer.readu8(rec.buf, o + 1) + (248 - buffer.readu8(rec.buf, o + 1)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 2, math.floor(buffer.readu8(rec.buf, o + 2) + (255 - buffer.readu8(rec.buf, o + 2)) * 0.55 * fall))
-						buffer.writeu8(rec.buf, o + 3, math.min(242, math.floor(a + (242 - a) * 0.5 * fall)))
-					end
-				elseif a > 0 then
-					local ti = buffer.readu8(rec.typeBuf, py * W + px)
-					local feather = smoothstep(0, 1, (1.12 - dist) * math.min(rx, ry) / 2.5)
-					local remove = strength[ti] * (fall ^ 1.35) * feather * 255
-					local na = math.floor(a - remove)
-					if na < 6 then na = 0 end
-					buffer.writeu8(rec.buf, o + 3, na)
-				end
-			end
-		end
-	end
-	-- write back just the touched region
-	local rw, rh = x1 - x0 + 1, y1 - y0 + 1
-	local region = buffer.create(rw * rh * 4)
-	for row = 0, r
+			

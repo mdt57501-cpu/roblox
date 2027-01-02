@@ -1,4 +1,127 @@
-3 + i * 6.2, 10, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
+local a = i * math.pi / 4
+			CONFIG.motion(P(m, Vector3.new(0.34, 3.6, 0.34),
+				CFrame.new(fx + math.cos(a) * 3.4, 5.2, fz + math.sin(a) * 3.4)
+					* CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5),
+				Color3.fromRGB(170, 220, 245), Enum.Material.Glass,
+				{ name = "FountainJet", shape = Enum.PartType.Cylinder, query = false, transp = 0.38 }), "jet", 1, i * 0.8)
+		end
+		CONFIG.motion(P(m, Vector3.new(0.5, 4.6, 0.5), CFrame.new(fx, 8.6, fz),
+			Color3.fromRGB(185, 230, 250), Enum.Material.Glass,
+			{ name = "FountainJetCentre", shape = Enum.PartType.Cylinder, query = false, transp = 0.34 }), "jet", 1.3, 0.2)
+		for i = 0, 5 do
+			local a = i * math.pi / 3 + 0.4
+			P(m, Vector3.new(1.5, 1.1, 1.5),
+				CFrame.new(fx + math.cos(a) * 9.6, 0.55, fz + math.sin(a) * 9.6),
+				Color3.fromRGB(150, 146, 138), Enum.Material.Slate,
+				{ name = "FountainStone", shape = Enum.PartType.Ball, collide = true, shadow = true })
+		end
+	end
+	return m
+end
+
+local function buildHub()
+	local hub = model(world, "Hub")
+	local prevWorld = world
+	world = hub -- shop/plaza builders parent into the hub model
+	-- ground slab (collide) + mow stripes + field patches
+	-- DEEP4: ground in <=65-stud tiles (crisp client grass texture)
+	-- Crew A lawn: per-tile tone drift (zero extra parts) under soft
+	-- rotated ellipse tone patches -- no straight mow bands, no
+	-- uniform lime slab. Patches sit at y=0.03, under roads/paths,
+	-- so they only ever show on grass.
+	local tileTones = { C.grass, Color3.fromRGB(72, 124, 60),
+		Color3.fromRGB(84, 134, 66), Color3.fromRGB(74, 126, 58) }
+	for ix = 0, 9 do
+		for iz = 0, 7 do
+			box(hub, -HUB_W / 2 + HUB_W * (ix + 0.5) / 10, -0.5, -HUB_D / 2 + HUB_D * (iz + 0.5) / 8,
+				HUB_W / 10, 1, HUB_D / 8, tileTones[(ix * 3 + iz * 7) % 4 + 1], Enum.Material.Grass, 0,
+				{ name = "HubGround", collide = true, tex = "grass", texFaces = "Top" })
+		end
+	end
+	do
+		local r = Random.new(90210)
+		local patchTones = { Color3.fromRGB(92, 142, 70), Color3.fromRGB(64, 112, 56),
+			Color3.fromRGB(104, 146, 74), Color3.fromRGB(118, 148, 82),
+			Color3.fromRGB(58, 104, 54) }
+		for i = 1, 84 do
+			P(hub, Vector3.new(r:NextNumber(14, 34), 0.08, r:NextNumber(10, 26)),
+				CFrame.new(r:NextNumber(-HUB_W / 2 + 14, HUB_W / 2 - 14), 0.03 + (i % 5) * 0.004,
+					r:NextNumber(-HUB_D / 2 + 12, HUB_D / 2 - 12))
+					* CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
+				patchTones[r:NextInteger(1, 5)], Enum.Material.Grass,
+				{ name = "LawnPatch", shape = Enum.PartType.Ball, query = false,
+					transp = r:NextNumber(0.38, 0.62) })
+		end
+		-- flower drifts + scattered stones in the lawn quadrants the
+		-- player actually sees; kept off the path (|x| > 12), off the
+		-- wash-bay slab and out of the shop forecourt
+		local flowerCols = { Color3.fromRGB(240, 236, 220), Color3.fromRGB(238, 196, 92),
+			Color3.fromRGB(224, 150, 170) }
+		local placed = 0
+		while placed < 10 do
+			local fx = r:NextNumber(14, 105) * (r:NextNumber() < 0.5 and -1 or 1)
+			local fz = r:NextNumber() < 0.62 and r:NextNumber(30, 88) or r:NextNumber(-88, -34)
+			if not (fx > 28 and fx < 56 and fz > 26 and fz < 50)
+				and not (math.abs(fx) < 26 and fz < -28) then
+				placed += 1
+				for _ = 1, 4 do
+					P(hub, Vector3.new(0.3, 0.3, 0.3),
+						CFrame.new(fx + r:NextNumber(-2.2, 2.2), 0.34, fz + r:NextNumber(-2.2, 2.2)),
+						flowerCols[r:NextInteger(1, 3)], Enum.Material.SmoothPlastic,
+						{ name = "LawnFlower", shape = Enum.PartType.Ball, query = false })
+				end
+			end
+		end
+		for _ = 1, 16 do
+			local sx = r:NextNumber(12, 115) * (r:NextNumber() < 0.5 and -1 or 1)
+			local sz = r:NextNumber() < 0.6 and r:NextNumber(29, 90) or r:NextNumber(-90, -33)
+			if not (sx > 28 and sx < 56 and sz > 26 and sz < 50) then
+				local ss = r:NextNumber(0.5, 1.1)
+				P(hub, Vector3.new(ss, ss * 0.5, ss * 0.8),
+					CFrame.new(sx, ss * 0.18, sz) * CFrame.Angles(0, r:NextNumber(0, 3.14), 0),
+					Color3.fromRGB(140, 136, 128), Enum.Material.Slate,
+					{ name = "LawnStone", shape = Enum.PartType.Ball, query = false })
+			end
+		end
+	end
+	-- tuft fringes along the promenade lawn edges + quadrant drifts
+	-- (outside the |x|<6 walk corridor, clear of the wash bay)
+	grassTufts(hub, -7.8, 26, -7.8, 56, 24, 7101)
+	grassTufts(hub, 7.8, 56, 24, 62, 20, 7102)
+	grassTufts(hub, -58, 34, -20, 72, 24, 7103)
+	grassTufts(hub, -58, -36, -24, -72, 20, 7104)
+	-- BIG street grid: 34-wide main EW, south EW, two NS avenues.
+	-- Buildings/props set back behind sidewalks + lawns; the centre
+	-- (spawn -> path -> street -> shop) stays completely clear.
+	roadEW(hub, -170, 170, 0, 34)
+	sidewalkEW(hub, -170, 170, -23)
+	sidewalkEW(hub, -170, 170, 23)
+	roadEW(hub, -170, 170, 112, 24)
+	sidewalkEW(hub, -170, 170, 96)
+	sidewalkEW(hub, -170, 170, 128)
+	roadNS(hub, -128, -140, 140, 22)
+	roadNS(hub, 128, -140, 140, 22)
+	for _, c in ipairs({ -17.6, 17.6 }) do
+		box(hub, 0, 0.35, c, 340, 0.7, 1.2, C.curb, Enum.Material.Concrete, 0,
+			{ name = "Curb", collide = true })
+	end
+	for _, cx in ipairs({ 0 }) do -- crosswalk over main street
+		for i = -6, 6 do
+			box(hub, cx, 0.2, i * 2.7, 7, 0.06, 1.6, C.white, Enum.Material.SmoothPlastic, 0, { query = false })
+		end
+	end
+	-- shop + spawn plaza (reused builders at hub offset)
+	setOff(152, 28) -- hub-compact: shop centre (0,-30), front z=-15, clear of street
+	buildShop()
+	setOff(152, 0)
+	buildSpawnPlaza()
+	setOff(0, 0)
+	-- paved paths spawn -> board -> shop (foreground
+	-- detail where the player actually stands)
+	box(hub, 0, 0.14, 24, 10, 0.28, 58, C.concrete, Enum.Material.Concrete, 0,
+		{ name = "HubPath", collide = true, tex = "concrete", texFaces = "Top" })
+	for i = 0, 9 do -- expansion joints across the promenade
+		box(hub, 0, 0.31, -3 + i * 6.2, 10, 0.06, 0.35, C.concreteDark, Enum.Material.Concrete, 0, { query = false })
 	end
 	for _, sx in ipairs({ -5.4, 5.4 }) do -- stone edging, flush and walk-over
 		box(hub, sx, 0.2, 24, 0.7, 0.4, 58, Color3.fromRGB(150, 144, 134), Enum.Material.Slate, 0,
@@ -1400,97 +1523,4 @@ local function buildDirtSpecs(job, seedIndex)
 			end
 		end
 	end
-	job.dirtTotal = #job.dirtSpecs
-	local zoneCount = 0
-	for _ in pairs(job.zoneTotal) do zoneCount += 1 end
-	job.estMinutes = math.floor((job.area / (180 * (job.gearFactor or 1)) + zoneCount * (job.estZoneMinutes or 0.7)) * 2 + 0.5) / 2
-end
-
--- pw-fix4: quick bounds expanded 150x136 -> 210x196 (same centres):
--- bigger lawn/hedge/deco spread around each quick property; dirt
--- surfaces/sizes unchanged except fence segmentation + moved props.
--- Site template metadata in template-local (v4) coords.
--- bounds = {minX, minZ, maxX, maxZ} of the site slab (bigger lots
--- than the v5 town parcels: street + across-street neighbors + yard
--- breathing room). center = slab midpoint; instance offset =
--- slotCenter - center. frontDir = property -> street direction in Z.
--- streetZ = road centerline; entry = spawn landing (local);
--- ownerPos = homeowner NPC spot (local).
-local SITE_TEMPLATES = {
-	maple_house = { bounds = { -185, -78, -5, 102 }, frontDir = -1, streetZ = 0,
-		entry = { -100, 16 }, ownerPos = { -100, 42 },
-		hint = "Whole property, please - driveway, both sides, backyard, the lot! Gate's on the east side, spigot's on the back wall. Mind the dog house, he earned that mud. Garage bay and screened patio count too!" },
-	blue_house = { bounds = { -185, -102, -5, 78 }, frontDir = 1, streetZ = 0,
-		entry = { -76, -16 }, ownerPos = { -100, -42 },
-		hint = "Kids tracked mud over the court and trampoline all summer. Scaffold's on the west wall for the upper siding, spigot out back." },
-	brick_pool = { bounds = { -125, -78, 55, 102 }, frontDir = -1, streetZ = 0,
-		entry = { -40, 16 }, ownerPos = { -40, 42 },
-		hint = "Pool party Saturday! Deck, coping and diving board need to sparkle. Slide the patio set - you will see why." },
-	green_cars = { bounds = { -125, -102, 55, 78 }, frontDir = 1, streetZ = 0,
-		entry = { 0, -16 }, ownerPos = { -40, -42 },
-		hint = "Both cars too, please - and go gentle on the greenhouse glass. Bird bath out front is my pride and joy." },
-	mansion_estate = { bounds = { 55, -78, 235, 122 }, frontDir = -1, streetZ = 0,
-		entry = { 132, 16 }, ownerPos = { 138, 36 },
-		hint = "The whole estate, darling - motor court, terrace, pool, gazebo, and the roofline. Scaffold is on the east wall. Conservatory and carriage bay too, darling." },
-	storefront_plaza = { bounds = { 60, -106, 240, 78 }, frontDir = 1, streetZ = 0,
-		entry = { 130, -16 }, ownerPos = { 140, -36 },
-		hint = "Lot, glass, drive-thru, dumpster pad, back alley - the health inspector comes Monday. Ladder by the fascia, spigot out back. Stockroom bay round the back!" },
-	farm = { bounds = { 210, -44, 390, 162 }, frontDir = -1, streetZ = 30,
-		entry = { 296, 48 }, ownerPos = { 296, 74 },
-		hint = "Barn, silo, farmhouse, pens, tractor - whole farm, friend. Roll the hay bales aside and check under them. Spigot's on the barn. Equipment bay east of the barn counts!" },
-	quick_car_detail = { bounds = { -50, -88, 160, 108 }, frontDir = 1, streetZ = 0,
-		entry = { 62, -16 }, ownerPos = { 62, -22 },
-		hint = "She's my baby - coupe, driveway pad, the lot. Slide the bins, there's oil under there. Jet nozzle loves this stuff." },
-	quick_playground = { bounds = { -51, -88, 159, 122 }, frontDir = -1, streetZ = 10,
-		entry = { 54, 30 }, ownerPos = { 58, 36 },
-		hint = "Playset, mat, fences, slide - kids are back Monday. Slide the picnic table off the entry path, please." },
-	quick_fence_patio = { bounds = { -13, -88, 197, 108 }, frontDir = 1, streetZ = 0,
-		entry = { 92, -16 }, ownerPos = { 90, -29 },
-		hint = "Fence both faces and the patio. Side gate swings open - planters and grill are the extras." },
-	quick_food_truck = { bounds = { -227, -88, -17, 108 }, frontDir = 1, streetZ = 0,
-		entry = { -118, -18 }, ownerPos = { -114, -27 },
-		hint = "Grease everywhere, friend. Both faces, roof, rear doors. Slide the crates - pad underneath is nasty." },
-	quick_pool_deck = { bounds = { -34, -128, 176, 98 }, frontDir = 1, streetZ = -8,
-		entry = { 69.5, -30 }, ownerPos = { 73, -36 },
-		hint = "Deck ring, coping, inner walls, fence faces. Wheel the lounge chairs out the gate - algae underneath." },
-	quick_shed_pad = { bounds = { 171, -102, 381, 92 }, frontDir = -1, streetZ = 4,
-		entry = { 276, 20 }, ownerPos = { 284, 28 },
-		hint = "Shed walls, both roof slopes, and the pad. Roll the barrels aside and check under them." },
-}
-
-for _, def in ipairs(JOB_DEFS) do
-	-- Tier removal gate: a disabled tier's templates build nothing.
-	if CONFIG.EnabledTiers[def.tier or "big"] then
-		local job = {
-			id = def.id, name = def.name, level = def.level, pay = def.pay, surfaces = def.surfaces,
-			gearFactor = def.gearFactor, tier = def.tier or "big",
-			finishPct = def.finishPct or CONFIG.FinishMinPct,
-			bonusAtPct = def.bonusAtPct or CONFIG.BonusAtPct,
-			estZoneMinutes = def.estZoneMinutes,
-			sizeLabel = def.sizeLabel, bonusText = def.bonusText,
-			signPos = def.signPos, signYaw = def.signYaw,
-			site = SITE_TEMPLATES[def.id],
-		}
-		jobs[job.id] = job
-		table.insert(jobOrder, job)
-		buildDirtSpecs(job, #jobOrder)
-		local zoneParts = {}
-		for _, zone in ipairs(ZONE_ORDER) do
-			if job.zoneTotal[zone] then
-				table.insert(zoneParts, zone .. ":" .. job.zoneTotal[zone])
-			end
-		end
-		print(string.format("JOBSTATS %s patches=%d area=%d zones=%s",
-			job.id, job.dirtTotal, math.floor(job.area + 0.5), table.concat(zoneParts, ",")))
-	end
-end
-
-local function jobPct(job)
-	if job.dirtTotal == 0 then return 100 end
-	return math.floor((1 - job.dirtLeft / job.dirtTotal) * 1000) / 10
-end
-
-local function zonePct(job, zone)
-	local total = job.zoneTotal[zone] or 0
-	if total == 0 then return 100 end
-	return math.floor((1 - (job.zoneLeft[zone] or 0) / total) * 100
+	job.dirtT
