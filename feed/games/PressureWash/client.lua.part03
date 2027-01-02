@@ -1,4 +1,68 @@
- sway = math.sin(t * 31) * math.rad(0.9) * s
+~= 0 and G.tipLocal then
+				local spinCF = CFrame.new(G.tipLocal)
+					* CFrame.Angles(0, 0, G.spin)
+					* CFrame.new(-G.tipLocal)
+				G.capWeld.C0 = G.aimCF * spinCF * G.capLocal
+			else
+				G.capWeld.C0 = G.aimCF * G.capLocal
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Recoil: kick the shoulder (and grip) motors while spraying.
+-- R15: UpperTorso/RightShoulder. R6: Torso/"Right Shoulder".
+----------------------------------------------------------------------
+
+local recoil = 0
+local recoilMotors = {}
+
+local function findRecoilMotors()
+	recoilMotors = {}
+	local char = player.Character
+	if not char then return end
+	local upper = char:FindFirstChild("UpperTorso")
+	local torso = char:FindFirstChild("Torso")
+	local shoulder = (upper and upper:FindFirstChild("RightShoulder"))
+		or (torso and torso:FindFirstChild("Right Shoulder"))
+	if shoulder and shoulder:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = shoulder, strength = 1 })
+	end
+	local rUpper = char:FindFirstChild("RightUpperArm")
+	local elbow = rUpper and rUpper:FindFirstChild("RightElbow")
+	if elbow and elbow:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = elbow, strength = 0.5 })
+	end
+	local rHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	local grip = rHand and (rHand:FindFirstChild("RightGrip") or rHand:FindFirstChild("Right Grip"))
+	if grip and grip:IsA("Motor6D") then
+		table.insert(recoilMotors, { motor = grip, strength = 0.7 })
+	end
+end
+
+connect(RunService, "Stepped", function(timeArg, dtArg)
+	-- Real signature is (time, deltaTime); tolerate either being absent.
+	local dt = dtArg or 0.016
+	if dt > 1 then dt = 0.016 end
+	local target = spraying and 1 or 0
+	recoil = lerp(recoil, target, clamp(dt * 14, 0, 1))
+	if recoil < 0.003 and not spraying then
+		if #recoilMotors > 0 then
+			for _, entry in ipairs(recoilMotors) do
+				pcall(function() entry.motor.Transform = CFrame.new() end)
+			end
+			recoilMotors = {}
+		end
+		return
+	end
+	if #recoilMotors == 0 then findRecoilMotors() end
+	local t = os.clock()
+	for _, entry in ipairs(recoilMotors) do
+		local s = entry.strength * recoil
+		local kick = math.rad(4.5) * s
+			+ math.sin(t * 47) * math.rad(0.7) * s
+		local sway = math.sin(t * 31) * math.rad(0.9) * s
 		pcall(function()
 			entry.motor.Transform = CFrame.Angles(
 				-kick - (state._aimPitch or 0) * 0.8 * s, sway, math.rad(1.5) * s)
@@ -1185,8 +1249,20 @@ settings.TRAIL.start = function()
 					-- the trail ran UNDER the deck/roof and vanished
 					-- exactly when hunting upper-wall dirt. Ride at
 					-- foot height like Painting's trail instead.
+					-- UI13 unique detail: when the dirt itself is well
+					-- above/below (roof from the yard, yard from the
+					-- roof), chevrons CLIMB -- each step rises toward
+					-- the target height (t^2, so they hug the ground
+					-- near you and lift near the wall), reading as
+					-- "up there" instead of a flat trail ending at a
+					-- blank wall base. Near-level dirt: unchanged.
+					local footY = math.max(0.45, from.Y - 2.2)
+					local climb = 0
+					if tgt[3] and math.abs(tgt[3] - from.Y) > 8 then
+						climb = (tgt[3] - 1 - footY) * t * t
+					end
 					local pos = Vector3.new(from.X + dx * t,
-						math.max(0.45, from.Y - 2.2) + bob, from.Z + dz * t)
+						footY + climb + bob, from.Z + dz * t)
 						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
 						-- pulse wave travelling toward the target +
 						-- fade with distance from the player
@@ -1705,6 +1781,7 @@ settings.TRAIL.start()
 		TextColor3 = INK, PlaceholderColor3 = Color3.fromRGB(150, 145, 170), ZIndex = 64,
 		ClearTextOnFocus = false }, panel)
 	corner(search, 14); stroke(search, INK, 3)
+	state._weSearch = search -- UI13: key handlers check focus
 	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.fromOffset(602, 82),
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
 
@@ -1866,54 +1943,4 @@ settings.TRAIL.start()
 			mini = string.format("SPD%d SKL%d STA%d $%d/m", def.speed, def.skill, def.stamina, def.wage),
 			stars = def.stars,
 			bars = { { "Speed", def.speed / 100 }, { "Skill", def.skill / 100 },
-				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.06, 1) } },
-			match = isHired and 100 or clamp(math.floor(100 * coins / math.max(def.cost, 1)), 3, 99),
-			matchLabel = isHired and "On your crew" or "Affordability",
-			action = isHired and "FIRE" or "HIRE", action2 = "ASSIGN",
-			actionLabel = isHired and "FIRE" or ("HIRE\n$" .. fmtN(def.cost)),
-			note = isHired and ("On site they spray real dirt beside you (role sets where). Net after wages each minute on site. Best: " .. def.best .. " (+25%). ASSIGN cycles roles.")
-				or ("One-time hire $" .. fmtN(def.cost) .. ", then they spray dirt beside you on site, net +$" .. (def.netBest or 0) .. "/min on " .. def.best .. " after wages."
-					.. (coins < def.cost and (" Need $" .. fmtN(def.cost - coins) .. " more coins.") or " Saved to your crew.")) }
-	end
-	local function crewRows()
-		local rows = {}
-		if not state or not state.workerDefs then return rows end
-		for i, def in ipairs(state.workerDefs) do rows[#rows + 1] = workerRow(def, i) end
-		return rows
-	end
-	-- PW proof round 3: hired crew are SERVER-built models that
-	-- spawn on the owner's job site and visibly spray dirt there.
-	-- The old client-side CrewHelper follower is retired -- spawning
-	-- it too showed every worker twice. syncHelpers now only
-	-- destroys any leftover client helper from an older session.
-	local function syncHelpers()
-		for name, h in pairs(hired) do
-			if h.helper then h.helper.model:Destroy() end
-			hired[name] = nil
-		end
-		for _, inst in ipairs(workspace:GetChildren()) do
-			if inst.Name:sub(1, 11) == "CrewHelper_" then inst:Destroy() end
-		end
-	end
-	local function statRows()
-		local rows = {}
-		if CFG.kind == "soap" then
-			if not state then return rows end
-			local built = 0
-			for _, st in ipairs(STATIONS) do if state.owned and state.owned[st.id] then built += 1 end end
-			rows[1] = { name = "Soap empire", seed = 4,
-				sub = "Lv " .. (state.level or 1) .. "  •  Prestige " .. (state.prestige or 0) ..
-					"  •  $" .. fmtN(state.cash or 0),
-				stars = clamp(1 + math.floor(built / 3), 1, 5),
-				bars = { { "Stations", built / #STATIONS }, { "Workers", (state.workers or 0) / 5 },
-					{ "Auto", clamp((state.auto or 0) / 4, 0.05, 1) } },
-				match = clamp(math.floor(100 * built / #STATIONS), 0, 100), matchLabel = "Factory built",
-				action = "TRACK", note = "Bars read live from your factory state.", role = "Owner" }
-			for i, q in ipairs(QUESTS) do
-				local prog = tonumber(state[q.field]) or 0
-				rows[#rows + 1] = { name = q.name, seed = i * 6,
-					sub = fmtN(math.min(prog, q.goal)) .. " / " .. fmtN(q.goal) .. "  •  reward $" .. fmtN(q.reward),
-					stars = clamp(1 + i, 1, 5),
-					bars = { { "Progress", clamp(prog / q.goal, 0.03, 1) } },
-					match = clamp(math.floor(100 * prog / q.goal), 0, 100), matchLabel = "Quest progress",
-					action = "TRACK", note = "Claim finished quests in the QUESTS panel.", role = "Quest"
+				{ "Stamina", def.stamina / 100 }, { "Wage", clamp(def.wage / 120, 0.

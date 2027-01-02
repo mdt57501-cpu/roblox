@@ -1192,6 +1192,14 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		local ok = false
 		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick a crew role from the card."); return end
+		if cur.role == role then
+			-- No-op assign (card re-tap / scripted repeat) must not
+			-- toast + DataStore-write every 0.35s for zero change.
+			toast(player, string.format("%s is already on %s (net +%d/min).",
+				def.name, role, CONFIG.workerNet(def, role)))
+			sendState(player)
+			return
+		end
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min) -- %s%s.",
 			def.name, role, CONFIG.workerNet(def, role),
@@ -1479,6 +1487,9 @@ local function applySavedProgress(player, job)
 		end
 	end
 	job.crewNetPaid = saved.crewNetPaid or 0
+	-- Cap already reached before leaving: do not re-toast it as
+	-- new news on the first crew minute after resume.
+	job.crewCapToasted = job.crewNetPaid >= job.pay
 	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
 	-- zones already checked off in the saved progress must not
 	-- re-toast as newly done on the first spray after resume
@@ -1895,6 +1906,11 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	if hitPos.X < -400 or hitPos.X > 8000 or hitPos.Z < -400 or hitPos.Z > 8000 or hitPos.Y < -5 or hitPos.Y > 90 then return end
 	local now = os.clock()
 	if now - d.lastSpray < CONFIG.SprayMinInterval then return end -- rate limit
+	-- Arm the limiter BEFORE the blocked-tick branches below: an
+	-- empty-tank / out-of-reach / no-LOS tick used to return without
+	-- arming it, so a held trigger (or scripted flood) re-ran the
+	-- LOS raycast + full sendState on every packet, unthrottled.
+	d.lastSpray = now
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -1950,7 +1966,6 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	end
 	local foamMode = d.foamOn and d.owned.foam
-	d.lastSpray = now
 	-- Practice spraying at the hub is free: draining the tank before
 	-- the first job just teaches that spraying is punished.
 	if d.job then
@@ -1998,23 +2013,4 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 						if patch.foamUntil > now then dmg *= CONFIG.FoamDamageMult end
 						patch.hp -= dmg
 						if patch.hp <= 0 then
-							patch.hp = 0
-							if touchedZones[patch.zone] == nil then
-								touchedZones[patch.zone] = zonePct(job, patch.zone)
-							end
-							job.dirtLeft -= 1
-							job.zoneLeft[patch.zone] = (job.zoneLeft[patch.zone] or 1) - 1
-							if job.zoneLeft[patch.zone] <= 0 then zoneCompleted = true end
-							killedAny = true
-						job.coopContrib[player] = (job.coopContrib[player] or 0) + 1
-							addXP(player, DIRT_TYPES[patch.dtype].xp)
-						end
-						updatePatchVisual(patch)
-					end
-				end
-			end
-		end
-		-- v8: erase stroke for the client dirt masks. Client
-		-- recomputes per-pixel erase from nozzle/type/pressure so oil
-		-- and rust resist exactly like the authoritative nodes do.
-		-- Co-op ON: quantized entry logged + b
+							patch.hp 

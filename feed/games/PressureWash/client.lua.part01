@@ -490,16 +490,24 @@ settings._toast.pump = function()
 	-- Pump the first entry that is not deferred; the achievement
 	-- keeps its place and shows when the modal closes.
 	local entry, entryIdx = nil, nil
-	for i, e in ipairs(settings._toast.queue) do
-		local eAch = type(e) == "table" and e.kind == "achievement"
-		-- UI12: urgent toasts (FIRE confirm, hire-first, crew
-		-- connecting -- raised FROM inside WorkerE) show over it
-		-- on the toast layer instead of deferring unseen; the
-		-- player is looking at that panel right now.
-		local eUrgent = type(e) == "table" and e.urgent == true
-		local deferred = (state._workerEOpen and not eUrgent)
-			or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
-		if not deferred then entry, entryIdx = e, i break end
+	-- UI13: urgent first, not just non-deferred. A generic toast
+	-- queued a beat before the FIRE tap used to win the slot, so
+	-- the confirm sat behind it while the 3s arm window drained
+	-- (second tap re-armed instead of confirming, in a loop).
+	for pass = 1, 2 do
+		for i, e in ipairs(settings._toast.queue) do
+			local eAch = type(e) == "table" and e.kind == "achievement"
+			-- UI12: urgent toasts (FIRE confirm, hire-first, crew
+			-- connecting -- raised FROM inside WorkerE) show over it
+			-- on the toast layer instead of deferring unseen; the
+			-- player is looking at that panel right now.
+			local eUrgent = type(e) == "table" and e.urgent == true
+			if pass == 1 and not eUrgent then continue end
+			local deferred = (state._workerEOpen and not eUrgent)
+				or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
+			if not deferred then entry, entryIdx = e, i break end
+		end
+		if entry then break end
 	end
 	if not entry then
 		-- UI12: one retry chain only (every showToast while
@@ -656,7 +664,11 @@ function showToast(msg, urgent)
 	if achNames then
 		achNames = string.gsub(achNames, " %-%- see TROPHIES%.$", "")
 	end
-	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
+	-- UI13: urgent feedback (FIRE re-arm after the window lapses,
+	-- hire-first) must not die in the 4s dedupe window -- the tap
+	-- that re-armed used to get no toast at all. Showing/queued
+	-- checks below still stop a true double.
+	if msg == settings._toast.last and not urgent then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
 	if settings._toast.showing == msg then return end -- UI10: on screen now (dedupe window is shorter than a 6-line hold)
@@ -667,7 +679,24 @@ function showToast(msg, urgent)
 	-- CREW2: a full queue used to drop the OLDEST pending toast --
 	-- exactly the finish-pay / first-buy message a burst follows.
 	-- Drop the newest pending instead; first news wins.
-	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue) end
+	-- UI13: never drop an urgent pending (a generic burst after a
+	-- FIRE tap deleted the confirm unseen); drop the newest
+	-- non-urgent, and if all three are urgent an incoming generic
+	-- is the one that goes.
+	if #settings._toast.queue >= 3 then
+		local dropIdx = nil
+		for i = #settings._toast.queue, 1, -1 do
+			local q = settings._toast.queue[i]
+			if not (type(q) == "table" and q.urgent) then dropIdx = i break end
+		end
+		if dropIdx then
+			table.remove(settings._toast.queue, dropIdx)
+		elseif not urgent then
+			return
+		else
+			table.remove(settings._toast.queue)
+		end
+	end
 	table.insert(settings._toast.queue,
 		achNames and { kind = "achievement", names = achNames, msg = msg }
 			or (urgent and { msg = msg, urgent = true } or msg))
@@ -1508,6 +1537,7 @@ function rebuildJobs()
 			tostring(math.ceil(cd / 10)),
 			tostring(j.sizeLabel), tostring(j.estMinutes),
 			tostring(j.tier), tostring(j.finishPct),
+			tostring(j.bonusAtPct), -- UI13: gate line reads it, sig didn't
 			tostring(savedPctOf(j)),
 		}, ":"))
 	end
@@ -1998,36 +2028,4 @@ do
 		Position = UDim2.new(settings.volume, -7, 0.5, -7) }, track)
 	corner(volDrop, 5)
 	settings.R3._volDrop = volDrop
-	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), UDim2.fromOffset(322, 0), 15, COL.muted)
-	pctLbl.ZIndex = 12
-	local muteBtn = button(settingsList, "MUTE: OFF", UDim2.fromOffset(384, 48), nil, COL.panelLight, 16)
-	muteBtn.LayoutOrder = 4
-	muteBtn.ZIndex = 12
-	local dragging = false
-	local function setVolumeFromX(x)
-		local ok, frac = pcall(function()
-			return clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-		end)
-		if not ok or frac == nil then return end
-		settings.volume = frac
-		settings.muted = false
-		fill.Size = UDim2.fromScale(frac, 1)
-		volDrop.Position = UDim2.new(frac, -7, 0.5, -7)
-		pctLbl.Text = math.floor(frac * 100 + 0.5) .. "%"
-		muteBtn.Text = "MUTE: OFF"
-		settings.R3.applyVolume()
-	end
-	connect(track, "InputBegan", function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			setVolumeFromX(input.Position.X)
-		end
-	end)
-	connect(UserInputService, "InputChanged", function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-			or input.UserInputType == Enum.UserInputType.Touch) then
-			setVolumeFromX(input.Position.X)
-		end
-	end)
-	connect(UserIn
+	local pctLbl = label(row, "80%", UDim2.fromOffset(52, 64), U

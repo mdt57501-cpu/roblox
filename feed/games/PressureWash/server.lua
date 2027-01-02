@@ -11025,6 +11025,14 @@ function CONFIG.workerAction(player, action, id, role) -- CONFIG: 200-local cap
 		local ok = false
 		for _, r in ipairs(CONFIG.WORKER_ROLES) do if role == r then ok = true end end
 		if not ok then toast(player, "Pick a crew role from the card."); return end
+		if cur.role == role then
+			-- No-op assign (card re-tap / scripted repeat) must not
+			-- toast + DataStore-write every 0.35s for zero change.
+			toast(player, string.format("%s is already on %s (net +%d/min).",
+				def.name, role, CONFIG.workerNet(def, role)))
+			sendState(player)
+			return
+		end
 		cur.role = role
 		toast(player, string.format("%s assigned to %s (net +%d/min) -- %s%s.",
 			def.name, role, CONFIG.workerNet(def, role),
@@ -11312,6 +11320,9 @@ local function applySavedProgress(player, job)
 		end
 	end
 	job.crewNetPaid = saved.crewNetPaid or 0
+	-- Cap already reached before leaving: do not re-toast it as
+	-- new news on the first crew minute after resume.
+	job.crewCapToasted = job.crewNetPaid >= job.pay
 	job.bonusAnnounced = saved.bonusActive or jobPct(job) >= job.bonusAtPct
 	-- zones already checked off in the saved progress must not
 	-- re-toast as newly done on the first spray after resume
@@ -11728,6 +11739,11 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 	if hitPos.X < -400 or hitPos.X > 8000 or hitPos.Z < -400 or hitPos.Z > 8000 or hitPos.Y < -5 or hitPos.Y > 90 then return end
 	local now = os.clock()
 	if now - d.lastSpray < CONFIG.SprayMinInterval then return end -- rate limit
+	-- Arm the limiter BEFORE the blocked-tick branches below: an
+	-- empty-tank / out-of-reach / no-LOS tick used to return without
+	-- arming it, so a held trigger (or scripted flood) re-ran the
+	-- LOS raycast + full sendState on every packet, unthrottled.
+	d.lastSpray = now
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -11783,7 +11799,6 @@ R.SprayAim.OnServerEvent:Connect(function(player, hitPos, spraying)
 		end
 	end
 	local foamMode = d.foamOn and d.owned.foam
-	d.lastSpray = now
 	-- Practice spraying at the hub is free: draining the tank before
 	-- the first job just teaches that spraying is punished.
 	if d.job then
@@ -13404,17 +13419,19 @@ do
 			local bucket = math.floor(jobPct(job) / 5)
 			if bucket > (d.saveBucket or 0) or zoneDone then
 				d.saveBucket = math.max(d.saveBucket or 0, bucket)
+				-- Pending only, never saveData here: this runs in
+				-- the crew Heartbeat, and UpdateAsync yields -- a
+				-- yielded heartbeat re-enters next frame and crew
+				-- entries double-update. The refill loop flushes
+				-- pending progress within 0.25s of the throttle.
 				local ownerData = playerData[job.owner]
-				if ownerData
-					and os.clock() - ownerData.lastProgressSave
-						>= CONFIG.ProgressSaveMinInterval then
-					saveData(job.owner, false)
-				elseif ownerData then
-					ownerData.progressSavePending = true
-				end
+				if ownerData then ownerData.progressSavePending = true end
 			end
 			if job.dirtLeft <= 0 then
-				finishJob(player, true) -- crew can land the 100% finish
+				-- Spawned for the same reason: finishJob saves
+				-- (yields) per member and must not yield the
+				-- crew Heartbeat mid-loop.
+				task.spawn(finishJob, player, true) -- crew can land the 100% finish
 				return
 			end
 			if now - entry.lastStateAt >= 1 then
@@ -13438,6 +13455,12 @@ do
 
 	function CW.updateEntry(player, d, entry, step, now)
 		local job = d.job
+		-- Crew landed the 100% finish earlier in this same
+		-- heartbeat loop: d.job is nil (or finished) for the
+		-- remaining entries, and the retarget else-branch below
+		-- indexed job.entryPos -- erroring the heartbeat and
+		-- skipping every other player's crew that tick.
+		if not job or job.finished or job.tornDown then return end
 		-- retarget: no target, cluster cleaned, timer, role change
 		if not entry.target or entry.target.hp <= 0 or now >= entry.retargetAt then
 			local old = entry.target
@@ -14864,6 +14887,97 @@ function CONFIG.buildGeneratorSkid() -- on CONFIG: 200-local cap
 		navy, Enum.Material.Metal, { name = "GenLiftEye", shape = Enum.PartType.Cylinder, query = false })
 end
 CONFIG.buildGeneratorSkid()
+
+-- PW round 10 modeled detail: air-compressor skid on the open
+-- west street end (-96,0), mirroring the generator east -- the
+-- west end was bare road/lawn in the hub read. Corridor-clear by
+-- dump math: pad x[-103,-89] z[-5.5,5.5]; bike-kid lane z=-8.6
+-- ends x=-85, walker lanes z=16.8/18 and jogger z=-18, hedge
+-- x=-114, nozzle rig pad x[-79,-65] z[23,33] -- every lane and
+-- the spawn->shop path (x=0) stay clear. Lean on purpose (hub
+-- count creeping): one big receiver tank + pump/motor blocks,
+-- silhouette over micro-detail, no sign/board, collide on pad/
+-- tank/motor only, decor query=false.
+-- Hero hook: Hero_AirCompressor replaces the part-built skid.
+function CONFIG.buildAirCompressorSkid() -- on CONFIG: 200-local cap
+	local m = model(worldRoot, "AirCompressorSkid")
+	local cx, cz = -96, 0
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	box(m, cx, 0.16, cz, 14, 0.32, 11, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "CompPad", collide = true, tex = "concrete", texFaces = "Top" })
+	box(m, cx + 6.6, 0.36, cz, 0.7, 0.1, 11, orange,
+		Enum.Material.SmoothPlastic, 0, { name = "CompPadStripe", query = false })
+	local hero = CONFIG.cloneHeroModel("Hero_AirCompressor")
+	if hero and CONFIG.placeHeroModel(hero, m, cx, 0.35, cz, 13, math.rad(-90)) then return end
+	-- skid rails + tank saddles
+	for _, sz in ipairs({ -2.2, 2.2 }) do
+		box(m, cx, 0.65, cz + sz, 11, 0.65, 0.8, navy,
+			Enum.Material.Metal, 0, { name = "CompSkidRail", collide = true, shadow = true, tex = "metal" })
+	end
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		box(m, cx + sx, 1.35, cz, 1.1, 1.5, 4.6, navy,
+			Enum.Material.Metal, 0, { name = "CompSaddle", query = false })
+	end
+	-- receiver tank: one big orange cylinder along X + navy bands
+	P(m, Vector3.new(9.6, 3.7, 3.7), CFrame.new(cx, 3.1, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		orange, Enum.Material.Metal, { name = "CompTank", shape = Enum.PartType.Cylinder, collide = true, shadow = true, tex = "metal" })
+	for _, sx in ipairs({ -3.4, 3.4 }) do
+		P(m, Vector3.new(0.55, 3.9, 3.9), CFrame.new(cx + sx, 3.1, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "CompTankBand", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- top plate + teal motor block with cooling fins + end bell
+	box(m, cx - 0.6, 5.15, cz, 8.2, 0.4, 4.4, navy,
+		Enum.Material.Metal, 0, { name = "CompTopPlate", query = false, shadow = true })
+	box(m, cx - 2.9, 6.6, cz - 0.7, 3.8, 2.6, 2.9, teal,
+		Enum.Material.Metal, 0, { name = "CompMotor", collide = true, shadow = true, tex = "metal" })
+	for i = 0, 2 do
+		box(m, cx - 4.2 + i * 1.3, 6.6, cz + 0.85, 0.35, 2.2, 0.35, navy,
+			Enum.Material.Metal, 0, { name = "CompMotorFin", query = false })
+	end
+	P(m, Vector3.new(1.1, 2.2, 2.2), CFrame.new(cx - 5.2, 6.6, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompMotorBell", shape = Enum.PartType.Cylinder, query = false })
+	-- pump head east of the motor: block, twin angled cylinders,
+	-- flywheel ring + hub facing the hub (the read from spawn side)
+	box(m, cx + 1.8, 6.3, cz - 0.7, 2.6, 2.1, 2.7, navy,
+		Enum.Material.Metal, 0, { name = "CompPump", collide = true, shadow = true, tex = "metal" })
+	for _, sz in ipairs({ -1.5, 0.1 }) do
+		P(m, Vector3.new(1.15, 2.3, 1.15),
+			CFrame.new(cx + 1.8, 7.9, cz + sz) * CFrame.Angles(math.rad(sz < -0.7 and -24 or 24), 0, 0),
+			teal, Enum.Material.Metal, { name = "CompPumpCylinder", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	end
+	P(m, Vector3.new(0.4, 3.5, 3.5), CFrame.new(cx + 3.5, 6.3, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(214, 48, 40), Enum.Material.Metal, { name = "CompFlywheel", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.55, 1.0, 1.0), CFrame.new(cx + 3.6, 6.3, cz - 0.7) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompFlywheelHub", shape = Enum.PartType.Cylinder, query = false })
+	-- control box + gauge on the south face (walker-lane read)
+	box(m, cx + 0.4, 4.6, cz + 2.15, 2.2, 2.8, 0.55, navy,
+		Enum.Material.Metal, 0, { name = "CompControlBox", query = false, shadow = true })
+	box(m, cx + 0.4, 5.35, cz + 2.48, 1.4, 0.95, 0.1, Color3.fromRGB(40, 220, 200),
+		Enum.Material.Neon, 0, { name = "CompScreen", query = false })
+	P(m, Vector3.new(0.45, 0.45, 0.45), CFrame.new(cx + 0.4, 4.35, cz + 2.5),
+		Color3.fromRGB(60, 220, 90), Enum.Material.Neon, { name = "CompLamp", shape = Enum.PartType.Ball, query = false })
+	P(m, Vector3.new(1.5, 0.4, 1.5), CFrame.new(cx + 3.3, 4.9, cz + 1.9) * CFrame.Angles(math.rad(90), 0, 0),
+		navy, Enum.Material.Metal, { name = "CompGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.22, 0.44, 1.22), CFrame.new(cx + 3.3, 4.9, cz + 1.95) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic, { name = "CompGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	box(m, cx + 3.3, 5.15, cz + 2.2, 0.14, 0.8, 0.1, Color3.fromRGB(220, 60, 50),
+		Enum.Material.SmoothPlastic, 0, { name = "CompGaugeNeedle", query = false })
+	-- outlet pipe + valve wheel + coiled air hose + drain valve
+	P(m, Vector3.new(0.42, 0.42, 3.4), CFrame.new(cx + 4.9, 2.2, cz + 1.6) * CFrame.Angles(math.rad(90), 0, 0),
+		C.metal, Enum.Material.Metal, { name = "CompOutletPipe", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.32, 1.3, 1.3), CFrame.new(cx + 4.9, 3.15, cz + 2.6) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(214, 48, 40), Enum.Material.Metal, { name = "CompValveWheel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.5, 2.7, 2.7), CFrame.new(cx - 5.6, 2.1, cz + 2.9) * CFrame.Angles(math.rad(90), 0, 0),
+		Color3.fromRGB(250, 190, 60), Enum.Material.Rubber, { name = "CompHoseCoil", shape = Enum.PartType.Cylinder, query = false, shadow = true })
+	P(m, Vector3.new(0.34, 1.1, 0.34), CFrame.new(cx, 0.95, cz + 1.9),
+		C.metal, Enum.Material.Metal, { name = "CompDrainValve", shape = Enum.PartType.Cylinder, query = false })
+	-- lifting eye on the top plate
+	P(m, Vector3.new(0.3, 1.1, 1.1), CFrame.new(cx - 0.6, 5.9, cz + 1.6) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "CompLiftEye", shape = Enum.PartType.Cylinder, query = false })
+end
+CONFIG.buildAirCompressorSkid()
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its

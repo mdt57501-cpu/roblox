@@ -1,4 +1,36 @@
-putService, "InputEnded", function(input)
+Dim2.fromOffset(322, 0), 15, COL.muted)
+	pctLbl.ZIndex = 12
+	local muteBtn = button(settingsList, "MUTE: OFF", UDim2.fromOffset(384, 48), nil, COL.panelLight, 16)
+	muteBtn.LayoutOrder = 4
+	muteBtn.ZIndex = 12
+	local dragging = false
+	local function setVolumeFromX(x)
+		local ok, frac = pcall(function()
+			return clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		end)
+		if not ok or frac == nil then return end
+		settings.volume = frac
+		settings.muted = false
+		fill.Size = UDim2.fromScale(frac, 1)
+		volDrop.Position = UDim2.new(frac, -7, 0.5, -7)
+		pctLbl.Text = math.floor(frac * 100 + 0.5) .. "%"
+		muteBtn.Text = "MUTE: OFF"
+		settings.R3.applyVolume()
+	end
+	connect(track, "InputBegan", function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			setVolumeFromX(input.Position.X)
+		end
+	end)
+	connect(UserInputService, "InputChanged", function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			setVolumeFromX(input.Position.X)
+		end
+	end)
+	connect(UserInputService, "InputEnded", function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch) then
 			dragging = false
@@ -69,12 +101,13 @@ connect(state._prestigeBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
 		or (state._coopUI and state._coopUI.open) then return end
 	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
-	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+	-- UI13: 5s window (3s lapsed while reading the toast on phone).
+	if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 		settings._prestigeArmAt = os.clock()
 		state._prestigeBtn.Text = "SURE?"
 		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
-		task.delay(3.1, function()
-			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+		task.delay(5.1, function()
+			if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 				state._prestigeBtn.Text = "PRESTIGE"
 			end
 		end)
@@ -1282,12 +1315,15 @@ settings._nearestWashTarget = function()
 					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2 + (zy and (zy - py) ^ 2 or 0)
 					if (tonumber(z.pct) or 0) < 95 then
 						if not bestD2 or d2 < bestD2 then
-							best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+							-- UI13: carry y out (was dropped here, so
+							-- trail/objective read roof dirt as HERE
+							-- from the ground underneath it)
+							best, bestD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
 						end
 					elseif not tailD2 or d2 < tailD2 then
 						-- >=95% zone: server still sends remaining-dirt pos;
 						-- use it for the last-% hunt when nothing dirtier.
-						tailBest, tailD2 = { x = zx, z = zz, name = z.name }, d2
+						tailBest, tailD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
 					end
 				end
 			end
@@ -1335,13 +1371,16 @@ settings._nearestWashTarget = function()
 				if dirty > 0 and ratio > 0.05 then
 					local c = rec.center + rec.right * (sumDu / dirty)
 						+ rec.upv * (sumDv / dirty)
-					table.insert(scan.list, { x = c.X, z = c.Z })
+					table.insert(scan.list, { x = c.X, y = c.Y, z = c.Z }) -- UI13: y kept
 				end
 			end
 		end
 	end
 	for _, t in ipairs(scan.list) do
+		-- UI13: 3D like the zone pick (XZ-only let a roof surface
+		-- overhead outrank reachable ground dirt in the fallback)
 		local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
+			+ (t.y and (t.y - py) ^ 2 or 0)
 		if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
 	end
 	return best
@@ -1439,7 +1478,7 @@ do
 			if atSite() then
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
-				settings.TRAIL.target = t and { t.x, t.z } or nil
+				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
 				settings.TRAIL.minDist = 7
 			else
 				settings.TRAIL.target = nil
@@ -1558,10 +1597,28 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 	-- closed on Escape. Close first, then honour the gate.
 	if input.UserInputType == Enum.UserInputType.Keyboard
 		and input.KeyCode == Enum.KeyCode.Escape then
+		-- UI13: Escape while typing in crew search only leaves
+		-- the search box (panel stays, focus released cleanly);
+		-- a second Escape closes the modal as before.
+		local okF, focused = pcall(function()
+			return state._weSearch and state._weSearch:IsFocused()
+		end)
+		if okF and focused then
+			pcall(function() state._weSearch:ReleaseFocus() end)
+			return
+		end
 		closePanels()
 		return
 	end
 	if gameProcessed then return end
+	-- UI13: digits/letters typed into crew search are text, not
+	-- nozzle hotkeys (1-4 below) or drive keys.
+	do
+		local okF, focused = pcall(function()
+			return state._weSearch and state._weSearch:IsFocused()
+		end)
+		if okF and focused then return end
+	end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
 		mouseHeld = true
@@ -2410,68 +2467,4 @@ do
 				or (G.aimCF * rec.localCF)
 		end
 		if G.cap and G.capWeld and G.capLocal then
-			if state.nozzle == "turbo" and G.spin ~= 0 and G.tipLocal then
-				local spinCF = CFrame.new(G.tipLocal)
-					* CFrame.Angles(0, 0, G.spin)
-					* CFrame.new(-G.tipLocal)
-				G.capWeld.C0 = G.aimCF * spinCF * G.capLocal
-			else
-				G.capWeld.C0 = G.aimCF * G.capLocal
-			end
-		end
-	end
-end
-
-----------------------------------------------------------------------
--- Recoil: kick the shoulder (and grip) motors while spraying.
--- R15: UpperTorso/RightShoulder. R6: Torso/"Right Shoulder".
-----------------------------------------------------------------------
-
-local recoil = 0
-local recoilMotors = {}
-
-local function findRecoilMotors()
-	recoilMotors = {}
-	local char = player.Character
-	if not char then return end
-	local upper = char:FindFirstChild("UpperTorso")
-	local torso = char:FindFirstChild("Torso")
-	local shoulder = (upper and upper:FindFirstChild("RightShoulder"))
-		or (torso and torso:FindFirstChild("Right Shoulder"))
-	if shoulder and shoulder:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = shoulder, strength = 1 })
-	end
-	local rUpper = char:FindFirstChild("RightUpperArm")
-	local elbow = rUpper and rUpper:FindFirstChild("RightElbow")
-	if elbow and elbow:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = elbow, strength = 0.5 })
-	end
-	local rHand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
-	local grip = rHand and (rHand:FindFirstChild("RightGrip") or rHand:FindFirstChild("Right Grip"))
-	if grip and grip:IsA("Motor6D") then
-		table.insert(recoilMotors, { motor = grip, strength = 0.7 })
-	end
-end
-
-connect(RunService, "Stepped", function(timeArg, dtArg)
-	-- Real signature is (time, deltaTime); tolerate either being absent.
-	local dt = dtArg or 0.016
-	if dt > 1 then dt = 0.016 end
-	local target = spraying and 1 or 0
-	recoil = lerp(recoil, target, clamp(dt * 14, 0, 1))
-	if recoil < 0.003 and not spraying then
-		if #recoilMotors > 0 then
-			for _, entry in ipairs(recoilMotors) do
-				pcall(function() entry.motor.Transform = CFrame.new() end)
-			end
-			recoilMotors = {}
-		end
-		return
-	end
-	if #recoilMotors == 0 then findRecoilMotors() end
-	local t = os.clock()
-	for _, entry in ipairs(recoilMotors) do
-		local s = entry.strength * recoil
-		local kick = math.rad(4.5) * s
-			+ math.sin(t * 47) * math.rad(0.7) * s
-		local
+			if state.nozzle == "turbo" and G.spin 

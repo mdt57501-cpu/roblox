@@ -946,8 +946,8 @@ local uiScale = make("UIScale", { Scale = 1 }, root)
 -- UI version stamp (Bobby verify-the-update): print + tiny corner label
 -- bottom-left under the tank (tank bottom is H-14, nozzle bar bottom
 -- H-14 too, so H-13..H-1 never overlaps either at any width).
-print("[Muse PW client] version 2027-01-02-ui12")
-state._versionLabel = label(root, "PW client 2027-01-02-ui12", UDim2.fromOffset(200, 12),
+print("[Muse PW client] version 2027-01-02-ui13")
+state._versionLabel = label(root, "PW client 2027-01-02-ui13", UDim2.fromOffset(200, 12),
 	UDim2.new(0, 14, 1, -13), 11, COL.muted)
 state._versionLabel.Name = "VersionLabel"
 state._versionLabel.TextTransparency = 0.35
@@ -2423,16 +2423,24 @@ settings._toast.pump = function()
 	-- Pump the first entry that is not deferred; the achievement
 	-- keeps its place and shows when the modal closes.
 	local entry, entryIdx = nil, nil
-	for i, e in ipairs(settings._toast.queue) do
-		local eAch = type(e) == "table" and e.kind == "achievement"
-		-- UI12: urgent toasts (FIRE confirm, hire-first, crew
-		-- connecting -- raised FROM inside WorkerE) show over it
-		-- on the toast layer instead of deferring unseen; the
-		-- player is looking at that panel right now.
-		local eUrgent = type(e) == "table" and e.urgent == true
-		local deferred = (state._workerEOpen and not eUrgent)
-			or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
-		if not deferred then entry, entryIdx = e, i break end
+	-- UI13: urgent first, not just non-deferred. A generic toast
+	-- queued a beat before the FIRE tap used to win the slot, so
+	-- the confirm sat behind it while the 3s arm window drained
+	-- (second tap re-armed instead of confirming, in a loop).
+	for pass = 1, 2 do
+		for i, e in ipairs(settings._toast.queue) do
+			local eAch = type(e) == "table" and e.kind == "achievement"
+			-- UI12: urgent toasts (FIRE confirm, hire-first, crew
+			-- connecting -- raised FROM inside WorkerE) show over it
+			-- on the toast layer instead of deferring unseen; the
+			-- player is looking at that panel right now.
+			local eUrgent = type(e) == "table" and e.urgent == true
+			if pass == 1 and not eUrgent then continue end
+			local deferred = (state._workerEOpen and not eUrgent)
+				or (eAch and (openPanel or (state._coopUI and state._coopUI.open)))
+			if not deferred then entry, entryIdx = e, i break end
+		end
+		if entry then break end
 	end
 	if not entry then
 		-- UI12: one retry chain only (every showToast while
@@ -2589,7 +2597,11 @@ function showToast(msg, urgent)
 	if achNames then
 		achNames = string.gsub(achNames, " %-%- see TROPHIES%.$", "")
 	end
-	if msg == settings._toast.last then return end -- dedupe spam (finish/zone bursts)
+	-- UI13: urgent feedback (FIRE re-arm after the window lapses,
+	-- hire-first) must not die in the 4s dedupe window -- the tap
+	-- that re-armed used to get no toast at all. Showing/queued
+	-- checks below still stop a true double.
+	if msg == settings._toast.last and not urgent then return end -- dedupe spam (finish/zone bursts)
 	settings._toast.last = msg
 	task.delay(4, function() if settings._toast.last == msg then settings._toast.last = "" end end)
 	if settings._toast.showing == msg then return end -- UI10: on screen now (dedupe window is shorter than a 6-line hold)
@@ -2600,7 +2612,24 @@ function showToast(msg, urgent)
 	-- CREW2: a full queue used to drop the OLDEST pending toast --
 	-- exactly the finish-pay / first-buy message a burst follows.
 	-- Drop the newest pending instead; first news wins.
-	if #settings._toast.queue >= 3 then table.remove(settings._toast.queue) end
+	-- UI13: never drop an urgent pending (a generic burst after a
+	-- FIRE tap deleted the confirm unseen); drop the newest
+	-- non-urgent, and if all three are urgent an incoming generic
+	-- is the one that goes.
+	if #settings._toast.queue >= 3 then
+		local dropIdx = nil
+		for i = #settings._toast.queue, 1, -1 do
+			local q = settings._toast.queue[i]
+			if not (type(q) == "table" and q.urgent) then dropIdx = i break end
+		end
+		if dropIdx then
+			table.remove(settings._toast.queue, dropIdx)
+		elseif not urgent then
+			return
+		else
+			table.remove(settings._toast.queue)
+		end
+	end
 	table.insert(settings._toast.queue,
 		achNames and { kind = "achievement", names = achNames, msg = msg }
 			or (urgent and { msg = msg, urgent = true } or msg))
@@ -3441,6 +3470,7 @@ function rebuildJobs()
 			tostring(math.ceil(cd / 10)),
 			tostring(j.sizeLabel), tostring(j.estMinutes),
 			tostring(j.tier), tostring(j.finishPct),
+			tostring(j.bonusAtPct), -- UI13: gate line reads it, sig didn't
 			tostring(savedPctOf(j)),
 		}, ":"))
 	end
@@ -4034,12 +4064,13 @@ connect(state._prestigeBtn, "MouseButton1Click", function()
 	if openPanel or state._workerEOpen
 		or (state._coopUI and state._coopUI.open) then return end
 	-- CREW-PW-UI10: one stray tap reset the level. Two-tap arm.
-	if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+	-- UI13: 5s window (3s lapsed while reading the toast on phone).
+	if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 		settings._prestigeArmAt = os.clock()
 		state._prestigeBtn.Text = "SURE?"
 		showToast("Prestige resets your level to 1 (gear + coins kept). Tap PRESTIGE again to confirm.")
-		task.delay(3.1, function()
-			if os.clock() - (settings._prestigeArmAt or -9) > 3 then
+		task.delay(5.1, function()
+			if os.clock() - (settings._prestigeArmAt or -9) > 5 then
 				state._prestigeBtn.Text = "PRESTIGE"
 			end
 		end)
@@ -5247,12 +5278,15 @@ settings._nearestWashTarget = function()
 					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2 + (zy and (zy - py) ^ 2 or 0)
 					if (tonumber(z.pct) or 0) < 95 then
 						if not bestD2 or d2 < bestD2 then
-							best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+							-- UI13: carry y out (was dropped here, so
+							-- trail/objective read roof dirt as HERE
+							-- from the ground underneath it)
+							best, bestD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
 						end
 					elseif not tailD2 or d2 < tailD2 then
 						-- >=95% zone: server still sends remaining-dirt pos;
 						-- use it for the last-% hunt when nothing dirtier.
-						tailBest, tailD2 = { x = zx, z = zz, name = z.name }, d2
+						tailBest, tailD2 = { x = zx, y = zy, z = zz, name = z.name }, d2
 					end
 				end
 			end
@@ -5300,13 +5334,16 @@ settings._nearestWashTarget = function()
 				if dirty > 0 and ratio > 0.05 then
 					local c = rec.center + rec.right * (sumDu / dirty)
 						+ rec.upv * (sumDv / dirty)
-					table.insert(scan.list, { x = c.X, z = c.Z })
+					table.insert(scan.list, { x = c.X, y = c.Y, z = c.Z }) -- UI13: y kept
 				end
 			end
 		end
 	end
 	for _, t in ipairs(scan.list) do
+		-- UI13: 3D like the zone pick (XZ-only let a roof surface
+		-- overhead outrank reachable ground dirt in the fallback)
 		local d2 = (t.x - px) ^ 2 + (t.z - pz) ^ 2
+			+ (t.y and (t.y - py) ^ 2 or 0)
 		if not bestD2 or d2 < bestD2 then best, bestD2 = t, d2 end
 	end
 	return best
@@ -5404,7 +5441,7 @@ do
 			if atSite() then
 				local t = settings._nearestWashTarget
 					and settings._nearestWashTarget() or nil
-				settings.TRAIL.target = t and { t.x, t.z } or nil
+				settings.TRAIL.target = t and { t.x, t.z, t.y } or nil -- UI13: y for climbing chevrons
 				settings.TRAIL.minDist = 7
 			else
 				settings.TRAIL.target = nil
@@ -5523,10 +5560,28 @@ connect(UserInputService, "InputBegan", function(input, gameProcessed)
 	-- closed on Escape. Close first, then honour the gate.
 	if input.UserInputType == Enum.UserInputType.Keyboard
 		and input.KeyCode == Enum.KeyCode.Escape then
+		-- UI13: Escape while typing in crew search only leaves
+		-- the search box (panel stays, focus released cleanly);
+		-- a second Escape closes the modal as before.
+		local okF, focused = pcall(function()
+			return state._weSearch and state._weSearch:IsFocused()
+		end)
+		if okF and focused then
+			pcall(function() state._weSearch:ReleaseFocus() end)
+			return
+		end
 		closePanels()
 		return
 	end
 	if gameProcessed then return end
+	-- UI13: digits/letters typed into crew search are text, not
+	-- nozzle hotkeys (1-4 below) or drive keys.
+	do
+		local okF, focused = pcall(function()
+			return state._weSearch and state._weSearch:IsFocused()
+		end)
+		if okF and focused then return end
+	end
 	local t = input.UserInputType
 	if t == Enum.UserInputType.MouseButton1 then
 		mouseHeld = true
@@ -7626,8 +7681,20 @@ settings.TRAIL.start = function()
 					-- the trail ran UNDER the deck/roof and vanished
 					-- exactly when hunting upper-wall dirt. Ride at
 					-- foot height like Painting's trail instead.
+					-- UI13 unique detail: when the dirt itself is well
+					-- above/below (roof from the yard, yard from the
+					-- roof), chevrons CLIMB -- each step rises toward
+					-- the target height (t^2, so they hug the ground
+					-- near you and lift near the wall), reading as
+					-- "up there" instead of a flat trail ending at a
+					-- blank wall base. Near-level dirt: unchanged.
+					local footY = math.max(0.45, from.Y - 2.2)
+					local climb = 0
+					if tgt[3] and math.abs(tgt[3] - from.Y) > 8 then
+						climb = (tgt[3] - 1 - footY) * t * t
+					end
 					local pos = Vector3.new(from.X + dx * t,
-						math.max(0.45, from.Y - 2.2) + bob, from.Z + dz * t)
+						footY + climb + bob, from.Z + dz * t)
 						local base = CFrame.lookAt(pos, Vector3.new(tgt[1], pos.Y, tgt[2]))
 						-- pulse wave travelling toward the target +
 						-- fade with distance from the player
@@ -8146,6 +8213,7 @@ settings.TRAIL.start()
 		TextColor3 = INK, PlaceholderColor3 = Color3.fromRGB(150, 145, 170), ZIndex = 64,
 		ClearTextOnFocus = false }, panel)
 	corner(search, 14); stroke(search, INK, 3)
+	state._weSearch = search -- UI13: key handlers check focus
 	local searchClear = btn(panel, "CLR", UDim2.fromOffset(46, 44), UDim2.fromOffset(602, 82),
 		Color3.fromRGB(255, 92, 92), Color3.fromRGB(255, 150, 120), 13, 64)
 
@@ -8426,6 +8494,42 @@ settings.TRAIL.start()
 	end
 	state._closeWorkerE = function() showOnly(nil) end
 	local cardRefreshHoldUntil = 0
+	-- UI13: FIRE arm state lives in a table declared before
+	-- openCard/rebuildList (both read it; the old fireArmId local
+	-- sat after openCard, so the card could not show the arm).
+	-- Window 6s: the confirm toast itself holds ~3.3s, so the old
+	-- 3s window lapsed while reading it and the next tap silently
+	-- re-armed. Armed FIRE reads SURE? on card + list row, with a
+	-- draining fuse strip on the card button (this button's own
+	-- pressure-gauge motif, no shared gloss) so the deadline is
+	-- visible, not guessed.
+	local fireArm = { id = nil, at = -9, window = 6 }
+	local fireFuse = mk("Frame", { Name = "FireFuse", BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0),
+		Size = UDim2.new(1, 0, 0, 7), BackgroundColor3 = GOLD,
+		ZIndex = 76, Visible = false }, offerBtn)
+	local function fireArmedFor(row)
+		return row and row.worker and row.hired
+			and fireArm.id == row.workerId
+			and os.clock() - fireArm.at <= fireArm.window
+	end
+	local function syncFireFuse(row)
+		local left = fireArm.window - (os.clock() - fireArm.at)
+		if not fireArm.id or left <= 0
+			or (row and not fireArmedFor(row)) then
+			fireFuse.Visible = false
+			return
+		end
+		fireFuse.Visible = true
+		fireFuse.Size = UDim2.new(clamp(left / fireArm.window, 0, 1), 0, 0, 7)
+		if not settings.reducedMotion then
+			pcall(function()
+				TweenService:Create(fireFuse, TweenInfo.new(left,
+					Enum.EasingStyle.Linear),
+					{ Size = UDim2.new(0, 0, 0, 7) }):Play()
+			end)
+		end
+	end
 	local function openCard(row)
 		curRow = row
 		row._coinsAtOpen = state and tonumber(state.coins) or 0
@@ -8443,7 +8547,9 @@ settings.TRAIL.start()
 		cardMatch.Text = (row.matchLabel or "Match") .. "  " .. math.floor(row.match) .. "%"
 		matchFill.Size = UDim2.new(clamp(row.match / 100, 0.02, 1), 0, 1, 0)
 		cardNote.Text = row.note or ""
-		offerBtn.Text = row.actionLabel or row.action or "TRACK"
+		offerBtn.Text = fireArmedFor(row) and "SURE?"
+			or (row.actionLabel or row.action or "TRACK") -- UI13
+		syncFireFuse(row)
 		offerBtn.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
 			or (row.worker and not row.hired and row.afford == false
 				and Color3.fromRGB(200, 130, 60) or GREEN)
@@ -8453,7 +8559,7 @@ settings.TRAIL.start()
 		if settings.textScale ~= 1 and settings.R8 then settings.R8.applyA11y() end -- UI12 stat bars
 		showOnly("card")
 	end
-	local workerActionAt, fireArmAt, fireArmId = {}, -9, nil
+	local workerActionAt = {} -- UI13: fire arm state is fireArm above
 	local function doAction(row, which)
 		if not row then return end
 		if row.worker and which == "assign" then
@@ -8477,13 +8583,38 @@ settings.TRAIL.start()
 			-- hire cost -- two-tap confirm. Hire/fire also get a
 			-- 1s guard so a double-tap cannot re-fire before the
 			-- StateUpdate rebuilds the row.
-			if row.hired and not (fireArmId == row.workerId
-				and os.clock() - fireArmAt <= 3) then
-				fireArmId, fireArmAt = row.workerId, os.clock()
+			if row.hired and not fireArmedFor(row) then
+				fireArm.id, fireArm.at = row.workerId, os.clock()
 				showToast("Fire " .. row.name .. "? Hire cost is not refunded. Tap FIRE again to confirm.", true) -- UI12: was deferred unseen behind WorkerE
+				-- UI13: arm is visible where the tap lands (card
+				-- SURE? + fuse; list row via rebuildList), and it
+				-- visibly expires instead of lapsing in silence.
+				if card.Visible and curRow
+					and curRow.workerId == row.workerId then
+					offerBtn.Text = "SURE?"
+					syncFireFuse(row)
+				end
+				local armedId = row.workerId
+				task.delay(fireArm.window + 0.05, function()
+					if fireArm.id ~= armedId
+						or os.clock() - fireArm.at <= fireArm.window then
+						return
+					end
+					fireArm.id = nil
+					fireFuse.Visible = false
+					if card.Visible and curRow
+						and curRow.workerId == armedId then
+						offerBtn.Text = curRow.actionLabel
+							or curRow.action or "FIRE"
+					end
+					if panel.Visible and state._weRebuild then
+						state._weRebuild()
+					end
+				end)
 				return
 			end
-			fireArmId = nil
+			fireArm.id = nil
+			fireFuse.Visible = false
 			if os.clock() - (workerActionAt[row.workerId] or -9) < 1 then return end
 			workerActionAt[row.workerId] = os.clock()
 			local ev = workerRemote()
@@ -8510,13 +8641,18 @@ settings.TRAIL.start()
 	local function panelSig()
 		local parts = { curTab, search.Text or "",
 			tostring(state.coins), tostring(state.level),
-			tostring(state.xp), tostring(state.jobsDone) }
+			tostring(state.xp), tostring(state.jobsDone),
+			tostring(state.prestige) } -- UI13: CAREER row reads it
 		if type(state.workerDefs) == "table" then
 			for _, def in ipairs(state.workerDefs) do
 				local w = state.workers and state.workers[def.id]
+				-- UI13: row reads def cost/wage/best/net too; a
+				-- balance change mid-panel left stale prices up
 				parts[#parts + 1] = def.id .. ":"
 					.. tostring(type(w) == "table" and w.hired)
 					.. ":" .. tostring(type(w) == "table" and w.role)
+					.. ":" .. tostring(def.cost) .. ":" .. tostring(def.wage)
+					.. ":" .. tostring(def.best) .. ":" .. tostring(def.netBest)
 			end
 		else
 			parts[#parts + 1] = "nodefs"
@@ -8587,7 +8723,8 @@ settings.TRAIL.start()
 				for k = 1, 5 do st ..= (k <= row.stars and "★" or "☆") end
 				slot.stars.Text = st
 				slot.mini.Text = row.mini or (row.role or "")
-				slot.act.Text = row.actionLabel or row.action
+				slot.act.Text = fireArmedFor(row) and "SURE?" -- UI13
+					or (row.actionLabel or row.action)
 				slot.act.BackgroundColor3 = row.action == "FIRE" and Color3.fromRGB(255, 92, 92)
 					or (row.worker and not row.hired and row.afford == false
 						and Color3.fromRGB(200, 130, 60) or GREEN)
@@ -8618,6 +8755,7 @@ settings.TRAIL.start()
 			b.BackgroundColor3 = (t == curTab) and GREEN or ACCENT
 		end
 	end
+	state._weRebuild = rebuildList -- UI13: FIRE arm expiry refresh
 	local function openPanel(tab)
 		curTab = tab or curTab
 		rebuildList()
@@ -8783,7 +8921,7 @@ settings.TRAIL.start()
 			-- checklist is done: no distance readout, no dot.
 			local t = settings._nearestWashTarget
 				and settings._nearestWashTarget() or nil
-			if t then return Vector3.new(t.x, 4, t.z) end
+			if t then return Vector3.new(t.x, t.y or 4, t.z) end -- UI13: real height
 			return nil
 		end
 		-- Hub: no objective target -- jobs are picked in the
@@ -8861,6 +8999,10 @@ settings.TRAIL.start()
 	local eHeldAt, nearNpc = nil, nil
 	if UIS.InputBegan then UIS.InputBegan:Connect(function(input, processed)
 		if processed then return end
+		-- UI13: typing in crew search must not toggle M/T panels
+		-- (processed flag alone is not guaranteed for TextBoxes)
+		local okFocus, focused = pcall(function() return search:IsFocused() end)
+		if okFocus and focused then return end
 		if input.KeyCode == Enum.KeyCode.E then eHeldAt = os.clock() end
 		if state.truck and state.truck.driving then return end
 		if input.KeyCode == Enum.KeyCode.M then
@@ -8920,13 +9062,22 @@ settings.TRAIL.start()
 		-- on site "HERE" only within 4 studs of remaining dirt,
 		-- hub keeps the old 14-stud arrival radius
 		if hrp and tgt then
-			-- XZ only, like the trail/minimap: tgt.y is fixed at 4,
-			-- so on a scaffold deck/roof the vertical gap alone read
-			-- "11m" and HERE never fired standing on the dirt.
+			-- XZ distance like the trail/minimap, but UI13: tgt.Y is
+			-- the dirt's real height now, so standing UNDER roof
+			-- dirt no longer reads HERE -- it names the climb.
 			local dist = math.sqrt((tgt.X - hrp.Position.X) ^ 2
 				+ (tgt.Z - hrp.Position.Z) ^ 2)
-			objDist.Text = dist > (atSite() and 4 or 14)
-				and (math.floor(dist) .. "m ▸") or "HERE ✓"
+			local dy = tgt.Y - hrp.Position.Y
+			if dist <= (atSite() and 4 or 14) and math.abs(dy) > 8 then
+				objDist.Text = (dy > 0 and "▲ " or "▼ ")
+					.. math.ceil(math.abs(dy)) .. "m "
+					.. (dy > 0 and "up" or "down")
+			elseif dist > (atSite() and 4 or 14) then
+				objDist.Text = math.floor(dist) .. "m ▸"
+					.. (dy > 8 and " ▲" or (dy < -8 and " ▼" or ""))
+			else
+				objDist.Text = "HERE ✓"
+			end
 		else
 			objDist.Text = ""
 		end
