@@ -55,12 +55,15 @@ end)
 
 ---------------------------------------------------------------- WIRING
 -- DEEP7 anti-spam: shift remotes had no cooldown (toast/build spam)
-local function shiftGate(player, key)
+local function shiftGate(player, key, cooldown)
 	local pd = playerData[player]; if not pd then return false end
-	if tick() - (pd[key] or -99) < 0.8 then return false end
+	if tick() - (pd[key] or -99) < (cooldown or 0.8) then return false end
 	pd[key] = tick(); return true
 end
-R.TakeShift.OnServerEvent:Connect(function(player, shiftId) if shiftGate(player, "lastTakeShiftAt") then takeShift(player, tostring(shiftId)) end end)
+-- TakeShift gate is short: queue cancel/requeue is a toggle players
+-- click twice fast; 0.8s silently ate the requeue click (station
+-- build itself is transition-guarded, so spam cannot double-build).
+R.TakeShift.OnServerEvent:Connect(function(player, shiftId) if shiftGate(player, "lastTakeShiftAt", 0.3) then takeShift(player, tostring(shiftId)) end end)
 R.LeaveShift.OnServerEvent:Connect(function(player) if shiftGate(player, "lastLeaveShiftAt") then leaveShiftFn(player) end end)
 R.FinishShift.OnServerEvent:Connect(function(player) if shiftGate(player, "lastFinishShiftAt") then finishShift(player) end end)
 R.PizzaAction.OnServerEvent:Connect(pizzaAction)
@@ -1741,12 +1744,4 @@ end)()
 		if not root then return end
 		for _, p in ipairs(partsOf(root)) do
 			if p.Parent and (not onlyNames or onlyNames[p.Name])
-				and not (keepNames and keepNames[p.Name])
-				and not hasNpcAncestor(p) then
-				local pos = p.Position
-				if not inRect(pos.X, pos.Z, rect) then kill(p) end
-			end
-		end
-	end
-	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
-	local function thin(root, nam
+				and not (keepNames and keepNames[p.Name]

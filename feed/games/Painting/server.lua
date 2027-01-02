@@ -4211,9 +4211,9 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 	local head = P(m, Vector3.new(2.6, 1.15, 0.7), base * CFrame.new(0, 7.9, 0),
 		Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
 		{ name = "WorkLightHead", collide = true, shadow = true })
-	local lampFace = nil
+	local lampFaces = {}
 	for _, sx in ipairs({ -0.68, 0.68 }) do
-		lampFace = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
+		lampFaces[#lampFaces + 1] = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
 			Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic,
 			{ name = "WorkLightLamp", query = false, refl = 0.3 })
 		P(m, Vector3.new(1.2, 0.14, 0.3), base * CFrame.new(sx, 8.42, -0.4),
@@ -4225,7 +4225,10 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 		Color3.fromRGB(240, 140, 40), Enum.Material.Rubber,
 		{ name = "WorkLightCable", shape = Enum.PartType.Cylinder, query = false })
 	local light = pointLight(head, Color3.fromRGB(255, 240, 210), 0.35, 58)
-	table.insert(CONFIG.workLights, { light = light, head = lampFace })
+	-- both lamp faces register (was: only the second face lit at night)
+	for _, face in ipairs(lampFaces) do
+		table.insert(CONFIG.workLights, { light = light, head = face })
+	end
 	return m
 end
 -- Achievements + collections derived ONLY from existing save fields
@@ -6383,7 +6386,7 @@ R.SetTool.OnServerEvent:Connect(function(player, tool)
 		toastThrottled(player, "badtool", "Tools are ROLLER (1) and BRUSH (2).", 4)
 		return
 	end
-	if d.tool == tool then return end -- no-op switch: no tool rebuild
+	if d.tool == tool then sendState(player); return end -- no-op: no rebuild, but refresh state
 	d.tool = tool
 	giveTool(player)
 	sendState(player)
@@ -6393,7 +6396,7 @@ R.SetColor.OnServerEvent:Connect(function(player, colorId)
 	if not d then return end
 	if os.clock() - (d.lastColorAt or -99) < 0.3 then return end -- DEEP7 toast/state spam
 	d.lastColorAt = os.clock()
-	if d.colorId == colorId then return end -- DEEP7 no-op re-pick
+	if d.colorId == colorId then sendState(player); return end -- no-op re-pick: refresh state (env/queue stay current)
 	if type(colorId) ~= "string" or not PALETTE_BY_ID[colorId] then
 		toastThrottled(player, "badcolor", "That color isn't on the color wall -- pick from COLORS.", 4)
 		return
@@ -7683,7 +7686,7 @@ end
 local _tok, _terr = pcall(CONFIG.buildTrophyHall, worldRoot, 122, 44)
 if not _tok then warn("[spawn-fix] trophy hall failed, hub continues", _terr) end
 pcall(CONFIG.buildWorkLight, worldRoot, 30, 58, 180) -- plaza night light
-pcall(CONFIG.buildWorkLight, worldRoot, -62, -40, 180) -- shop approach night light
+pcall(CONFIG.buildWorkLight, worldRoot, -44, 18, 180) -- shop approach night light (inside compact rect; was culled at -62,-40)
 CONFIG.pollEnv(0) -- round 8 flags OFF = base lighting
 makePerson(world, Vector3.new(-48, 0.5, -73.5), 180, { -- behind the counter (round 3 interior)
 	name = "Shopkeeper", skin = SKIN_TONES[2], hair = HAIR_TONES[2],
@@ -8683,3 +8686,97 @@ end)()
 		{ { 0, 64, 24, 48 }, { 0, 64, -30, 22 }, { 24, 48, 54, 52 }, { 0, 64, -12, 30 } })
 	report("painting", RECT)
 end)()
+
+---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
+-- Rolling scaffold + cut-in station west of spawn (-40,50), clear of
+-- the spawn->shop / spawn->plaza corridors: tube frame with X-braces,
+-- plank deck with wood texture, caster wheels with brakes, guard rail,
+-- paint tray + roller + cut-in brush + taped swatch cards on the deck,
+-- ladder rungs up the end frame. One readable hero, no sign/board
+-- (SHOP tab owns gear), collide on frame/deck only, rest query=false.
+-- Built after hub-compact so the cull cannot eat it.
+do
+	local m = model(worldRoot, "RollingScaffold")
+	local cx, cz = -40, 50
+	local tube = Color3.fromRGB(240, 170, 40)
+	local steel = Color3.fromRGB(120, 128, 138)
+	box(m, cx, 0.16, cz, 12, 0.32, 9, Color3.fromRGB(196, 188, 172),
+		Enum.Material.Concrete, 0, { name = "ScaffoldPad", collide = true, tex = "concrete", texFaces = "Top" })
+	for _, sx in ipairs({ -4.4, 4.4 }) do
+		for _, sz in ipairs({ -2.6, 2.6 }) do
+			P(m, Vector3.new(0.5, 9.6, 0.5), CFrame.new(cx + sx, 5.2, cz + sz),
+				tube, Enum.Material.Metal, { name = "ScaffoldPost", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+			P(m, Vector3.new(0.5, 1.7, 1.7), CFrame.new(cx + sx, 0.85, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
+				{ name = "ScaffoldCaster", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.56, 0.65, 0.65), CFrame.new(cx + sx, 0.85, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				steel, Enum.Material.Metal, { name = "ScaffoldCasterHub", shape = Enum.PartType.Cylinder, query = false })
+			box(m, cx + sx, 1.85, cz + sz + 0.75, 0.8, 0.22, 0.7, Color3.fromRGB(220, 60, 50),
+				Enum.Material.SmoothPlastic, 0, { name = "ScaffoldBrake", query = false })
+		end
+		-- end-frame rungs (the ladder) + top rail
+		for i = 0, 3 do
+			P(m, Vector3.new(5.2, 0.34, 0.34), CFrame.new(cx + sx, 2.6 + i * 2.1, cz) * CFrame.Angles(0, math.rad(90), 0),
+				steel, Enum.Material.Metal, { name = "ScaffoldRung", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- long side rails + X-braces both sides
+	for _, sz in ipairs({ -2.6, 2.6 }) do
+		for _, ry in ipairs({ 3.4, 9.9 }) do
+			P(m, Vector3.new(8.8, 0.4, 0.4), CFrame.new(cx, ry, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				tube, Enum.Material.Metal, { name = "ScaffoldRail", shape = Enum.PartType.Cylinder, query = false })
+		end
+		for _, sgn in ipairs({ 1, -1 }) do
+			P(m, Vector3.new(0.3, 10.6, 0.3), CFrame.new(cx, 6.4, cz + sz) * CFrame.Angles(0, 0, math.rad(sgn * 52)),
+				steel, Enum.Material.Metal, { name = "ScaffoldBrace", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	-- plank deck (wood texture) + toe boards
+	for i = 0, 3 do
+		box(m, cx, 8.35, cz - 2.1 + i * 1.4, 9.6, 0.42, 1.3, Color3.fromRGB(196, 152, 104),
+			Enum.Material.WoodPlanks, 0, { name = "ScaffoldPlank", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+	end
+	for _, sz in ipairs({ -2.75, 2.75 }) do
+		box(m, cx, 8.95, cz + sz, 9.6, 0.8, 0.3, tube, Enum.Material.Metal, 0,
+			{ name = "ScaffoldToeBoard", query = false })
+	end
+	-- on the deck: tray with wet paint, roller, cut-in brush, cans, swatches
+	box(m, cx - 2.6, 8.75, cz - 0.8, 3.4, 0.4, 2.4, steel, Enum.Material.Metal, 6,
+		{ name = "ScaffoldTray", query = false })
+	box(m, cx - 3.3, 8.98, cz - 0.8, 1.7, 0.12, 2.0, Color3.fromRGB(96, 168, 140),
+		Enum.Material.SmoothPlastic, 6, { name = "ScaffoldTrayPaint", query = false, refl = 0.35 })
+	P(m, Vector3.new(0.55, 2.2, 2.2), CFrame.new(cx - 1.4, 9.25, cz - 0.8) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(96, 168, 140), Enum.Material.Fabric, { name = "ScaffoldRoller", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.3, 2.6, 0.3), CFrame.new(cx - 0.2, 8.95, cz - 0.8) * CFrame.Angles(0, 0, math.rad(78)),
+		Color3.fromRGB(140, 96, 60), Enum.Material.Wood, { name = "ScaffoldRollerHandle", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx + 1.6, 8.8, cz + 1.2, 0.5, 0.35, 2.6, Color3.fromRGB(140, 96, 60),
+		Enum.Material.Wood, -18, { name = "ScaffoldBrushHandle", query = false })
+	box(m, cx + 1.15, 8.82, cz + 2.35, 1.15, 0.3, 0.9, Color3.fromRGB(232, 120, 90),
+		Enum.Material.Fabric, -18, { name = "ScaffoldBrushTip", query = false })
+	for i, cc in ipairs({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(232, 120, 90), Color3.fromRGB(90, 140, 210) }) do
+		P(m, Vector3.new(1.5, 1.7, 1.5), CFrame.new(cx + 3.1, 9.4, cz - 1.7 + (i - 1) * 1.75),
+			Color3.fromRGB(210, 214, 220), Enum.Material.Metal, { name = "ScaffoldCan", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.54, 0.85, 1.54), CFrame.new(cx + 3.1, 9.15, cz - 1.7 + (i - 1) * 1.75),
+			cc, Enum.Material.SmoothPlastic, { name = "ScaffoldCanLabel", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(1.3, 0.18, 1.3), CFrame.new(cx + 3.1, 10.3, cz - 1.7 + (i - 1) * 1.75),
+			cc, Enum.Material.SmoothPlastic, { name = "ScaffoldCanPaint", shape = Enum.PartType.Cylinder, query = false, refl = 0.3 })
+	end
+	for i = 0, 4 do -- taped swatch cards fanned on the toe board
+		box(m, cx - 3.6 + i * 1.05, 9.65, cz + 2.78, 0.9, 1.25, 0.08,
+			({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(240, 206, 110), Color3.fromRGB(232, 120, 90),
+				Color3.fromRGB(90, 140, 210), Color3.fromRGB(196, 140, 180) })[i + 1],
+			Enum.Material.SmoothPlastic, (i - 2) * 7, { name = "ScaffoldSwatch", query = false })
+		box(m, cx - 3.6 + i * 1.05, 10.32, cz + 2.8, 0.5, 0.28, 0.1, Color3.fromRGB(90, 160, 220),
+			Enum.Material.Fabric, (i - 2) * 7, { name = "ScaffoldTape", query = false, transp = 0.25 })
+	end
+	-- drop cloth with splatters under the scaffold
+	box(m, cx, 0.38, cz, 10.5, 0.1, 7.5, Color3.fromRGB(240, 236, 226),
+		Enum.Material.Fabric, 3, { name = "ScaffoldDropCloth", query = false })
+	for i = 0, 7 do
+		local a = i * 2.4
+		P(m, Vector3.new(0.08, 0.9 + (i % 3) * 0.4, 0.9 + (i % 3) * 0.4),
+			CFrame.new(cx + math.cos(a) * 3.6, 0.46, cz + math.sin(a) * 2.4) * CFrame.Angles(0, 0, math.rad(90)),
+			({ Color3.fromRGB(96, 168, 140), Color3.fromRGB(232, 120, 90), Color3.fromRGB(90, 140, 210) })[i % 3 + 1],
+			Enum.Material.SmoothPlastic, { name = "ScaffoldSplatter", shape = Enum.PartType.Cylinder, query = false, transp = 0.2 })
+	end
+end

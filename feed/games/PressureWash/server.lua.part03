@@ -525,9 +525,9 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 	local head = P(m, Vector3.new(2.6, 1.15, 0.7), base * CFrame.new(0, 7.9, 0),
 		Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
 		{ name = "WorkLightHead", collide = true, shadow = true })
-	local lampFace = nil
+	local lampFaces = {}
 	for _, sx in ipairs({ -0.68, 0.68 }) do
-		lampFace = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
+		lampFaces[#lampFaces + 1] = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
 			Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic,
 			{ name = "WorkLightLamp", query = false, refl = 0.3 })
 		P(m, Vector3.new(1.2, 0.14, 0.3), base * CFrame.new(sx, 8.42, -0.4),
@@ -539,7 +539,10 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 		Color3.fromRGB(240, 140, 40), Enum.Material.Rubber,
 		{ name = "WorkLightCable", shape = Enum.PartType.Cylinder, query = false })
 	local light = CONFIG.pointLight(head, Color3.fromRGB(255, 240, 210), 0.35, 58)
-	table.insert(CONFIG.workLights, { light = light, head = lampFace })
+	-- both lamp faces register (was: only the second face lit at night)
+	for _, face in ipairs(lampFaces) do
+		table.insert(CONFIG.workLights, { light = light, head = face })
+	end
 	return m
 end
 -- Achievements + collections derived ONLY from existing save fields
@@ -1691,8 +1694,4 @@ function CONFIG.buildDeep5(hub)
       Enum.Material.Glass,
       { name = "CrewADroplet", mesh = "cone", query = false, transp = 0.22, refl = 0.45 })
   end
-  -- foam bubble clusters at medallion edge
-  for i = 1, 10 do
-    local ang = i / 10 * math.pi * 2
-    local r = 7.2 + (i % 3) * 0.8
-    l
+  -- foam bub

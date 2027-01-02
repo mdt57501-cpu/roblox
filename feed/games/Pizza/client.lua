@@ -1860,6 +1860,20 @@ RunService.RenderStepped:Connect(function(dt)
 		root.Size = UDim2.fromScale(1 / uiScale.Scale, 1 / uiScale.Scale)
 		root.Position = UDim2.fromOffset(0, math.max(0, 62 - 64 * uiScale.Scale))
 		applyLayout(cam.ViewportSize.X / uiScale.Scale < 1150)
+		-- ultrawide: keep the prep/oven/pass cluster centred as one
+		-- work surface (design width 1500) instead of splitting it
+		-- across both screen edges
+		if compactLayout == false then
+			local effW = cam.ViewportSize.X / uiScale.Scale
+			local pad = math.max(0, (effW - 1500) / 2)
+			if pad > 0 then
+				prep.Position = UDim2.new(0, 14 + pad, 0, 176)
+				ovenPanel.Position = UDim2.new(1, -620 - pad, 0, 176)
+				passPanel.Position = UDim2.new(1, -620 - pad, 0, 488)
+				queueFrame.Position = UDim2.new(1, -266 - pad, 0, 138)
+				coopBtn.Position = UDim2.new(1, -266 - pad, 0, 576)
+			end
+		end
 	end
 	if needleBg.Visible then
 		sweetZone.BackgroundTransparency = reducedMotion() and 0.2 or 0.12 + 0.18 * (math.sin(needleT * 6) + 1) / 2
@@ -2660,11 +2674,59 @@ end)
 				end
 			end
 		end
-		-- No hub trail: shifts are picked in the TAKE A JOB tab, there
-		-- is no physical board to walk to. At the station the work is
-		-- the bench/oven/pass panels.
-		local showTrail = false
-		if not showTrail then
+		-- CHEVRON TRAIL: no hub trail (shifts are picked in the TAKE
+		-- A JOB tab, no physical board). On station, chevrons flow
+		-- toward the nearest unfinished stage: pass box/serve first,
+		-- then a golden/burning oven slot, then the prep bench.
+		-- Station-local refs mirror the server (prep 0,-11.4 /
+		-- oven -16,-28.6 / pass 42,12 around state.station.pos).
+		local trailTarget = nil
+		local stn = state and state.station
+		if stn and stn.pos and hrp then
+			local ox, oz = stn.pos.x or 0, stn.pos.z or 0
+			if stn.pass and #stn.pass > 0 then
+				trailTarget = Vector3.new(ox + 42, 3.6, oz + 12)
+			else
+				for slot = 1, 2 do
+					local o = stn.oven and stn.oven[slot]
+					if o and (o.bakeFrac or 0) >= (o.goldenLo or 0.94) then
+						trailTarget = Vector3.new(ox - 16, 2.2, oz - 28.6)
+						break
+					end
+				end
+				if not trailTarget and stn.prep then
+					if stn.prep.stage == "ovenReady" then
+						trailTarget = Vector3.new(ox - 16, 2.2, oz - 28.6)
+					else
+						trailTarget = Vector3.new(ox, 3.6, oz - 11.4)
+					end
+				end
+			end
+		end
+		local trailDist = trailTarget and hrp and (trailTarget - hrp.Position).Magnitude or 0
+		if trailTarget and hrp and trailDist > 9 then
+			local yaw = math.atan2(trailTarget.X - hrp.Position.X, trailTarget.Z - hrp.Position.Z)
+			local flow = (now * 1.9) % 1
+			for i, chev in ipairs(trailParts) do
+				local tt = ((i - 1 + flow) / #trailParts) * 0.88 + 0.06
+				local pos = hrp.Position:Lerp(trailTarget, tt)
+				pos = Vector3.new(pos.X, hrp.Position.Y - 2.3 + math.sin(now * 5 + i) * 0.18, pos.Z)
+				local base = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+				local pulse = 0.9 + 0.25 * math.sin(now * 5 + i)
+				for _, side in ipairs({ "l", "r" }) do
+					local a = chev[side]
+					if a.Parent ~= Workspace then a.Parent = Workspace end
+					a.Size = Vector3.new(0.58, 0.4, 2.0 * pulse)
+					a.CFrame = base * CFrame.new((side == "l" and -0.62 or 0.62) * pulse, 0, -0.1)
+						* CFrame.Angles(0, math.rad(side == "l" and 38 or -38), 0)
+					a.Transparency = 0.08 + tt * 0.5
+				end
+			end
+			if diamond.Parent ~= Workspace then diamond.Parent = Workspace end
+			diamond.CFrame = CFrame.new(trailTarget + Vector3.new(0, 2.6 + math.sin(now * 3) * 0.35, 0))
+				* CFrame.Angles(0, now * 1.6, math.rad(45))
+			if beam.Parent then beam.Parent = nil end
+		else
 			for _, chev in ipairs(trailParts) do
 				if chev.l.Parent then chev.l.Parent = nil end
 				if chev.r.Parent then chev.r.Parent = nil end

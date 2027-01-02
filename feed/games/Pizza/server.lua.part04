@@ -1,4 +1,12 @@
-es, mod)
+)
+				and not hasNpcAncestor(p) then
+				local pos = p.Position
+				if not inRect(pos.X, pos.Z, rect) then kill(p) end
+			end
+		end
+	end
+	-- deterministic thinning of scatter/mini props: keep 1 in `mod`
+	local function thin(root, names, mod)
 		if not root then return end
 		for _, p in ipairs(partsOf(root)) do
 			if p.Parent and names[p.Name] then
@@ -347,3 +355,119 @@ es, mod)
 	extra("EndWallE", 58, 6, -11, 2, 12, 92, Color3.fromRGB(168, 92, 72))
 	report("pizza", RECT)
 end)()
+
+---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
+-- Patio ingredient garden cart SE of spawn (50,64), clear of the
+-- spawn->door path and patio tables: wood cart with spoked wheels,
+-- tomato trellis with vines + fruit, basil pots, wheat sheaf, flour
+-- sacks and a crate of peppers. One readable hero, no sign/board
+-- (TAKE A JOB / UPGRADES tabs own info), collide on cart body only,
+-- rest query=false. Built after hub-compact so the cull cannot eat it.
+do
+	local m = model(worldRoot, "GardenCart")
+	local cx, cz = 50, 64
+	local wood = Color3.fromRGB(150, 102, 62)
+	local woodDark = Color3.fromRGB(110, 72, 42)
+	box(m, cx, 0.16, cz, 13, 0.32, 10, Color3.fromRGB(196, 178, 156),
+		Enum.Material.Concrete, 0, { name = "GardenPad", collide = true, tex = "concrete", texFaces = "Top" })
+	-- cart bed with slatted sides (wood texture) + handles
+	box(m, cx, 2.6, cz, 8.6, 0.5, 5.0, wood, Enum.Material.WoodPlanks, 0,
+		{ name = "GardenCartBed", collide = true, shadow = true, tex = "wood", texFaces = "Top" })
+	for _, sz in ipairs({ -2.35, 2.35 }) do
+		for i = 0, 2 do
+			box(m, cx, 3.35 + i * 0.72, cz + sz, 8.6, 0.5, 0.28, i % 2 == 0 and wood or woodDark,
+				Enum.Material.WoodPlanks, 0, { name = "GardenCartSlat", query = false, tex = "wood" })
+		end
+	end
+	for _, sx in ipairs({ -4.15, 4.15 }) do
+		box(m, cx + sx, 3.7, cz, 0.3, 2.2, 5.0, woodDark, Enum.Material.WoodPlanks, 0,
+			{ name = "GardenCartEnd", collide = true, shadow = true })
+	end
+	for _, sz in ipairs({ -1.6, 1.6 }) do
+		P(m, Vector3.new(0.34, 4.6, 0.34), CFrame.new(cx - 6.1, 2.5, cz + sz) * CFrame.Angles(0, 0, math.rad(64)),
+			woodDark, Enum.Material.Wood, { name = "GardenCartHandle", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- spoked wheels: rim ring segments, hub, spokes
+	for _, sz in ipairs({ -2.85, 2.85 }) do
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			box(m, cx + math.cos(a) * 1.85, 1.95 + math.sin(a) * 1.85, cz + sz,
+				1.25, 0.42, 0.4, woodDark, Enum.Material.Wood, math.deg(a) + 90,
+				{ name = "GardenWheelRim", query = false })
+		end
+		for i = 0, 3 do
+			local a = i / 4 * math.pi
+			P(m, Vector3.new(0.3, 3.5, 0.3), CFrame.new(cx, 1.95, cz + sz) * CFrame.Angles(0, 0, a),
+				wood, Enum.Material.Wood, { name = "GardenWheelSpoke", shape = Enum.PartType.Cylinder, query = false })
+		end
+		P(m, Vector3.new(0.7, 0.95, 0.95), CFrame.new(cx, 1.95, cz + sz) * CFrame.Angles(math.rad(90), 0, 0),
+			Color3.fromRGB(196, 62, 44), Enum.Material.Metal, { name = "GardenWheelHub", shape = Enum.PartType.Cylinder, query = false })
+	end
+	box(m, cx + 3.4, 1.1, cz, 0.5, 2.2, 4.4, woodDark, Enum.Material.Wood, 0,
+		{ name = "GardenCartLeg", collide = true })
+	-- soil bed + tomato trellis: stakes, crossbars, vines, fruit, leaves
+	box(m, cx - 1.4, 3.15, cz, 5.4, 0.55, 4.2, Color3.fromRGB(88, 62, 44),
+		Enum.Material.Ground, 0, { name = "GardenSoil", query = false })
+	for _, sx in ipairs({ -3.6, 0.8 }) do
+		P(m, Vector3.new(0.32, 6.4, 0.32), CFrame.new(cx + sx, 6.2, cz - 1.4),
+			woodDark, Enum.Material.Wood, { name = "GardenStake", shape = Enum.PartType.Cylinder, collide = true })
+		P(m, Vector3.new(0.32, 6.4, 0.32), CFrame.new(cx + sx, 6.2, cz + 1.4),
+			woodDark, Enum.Material.Wood, { name = "GardenStake", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 2 do
+		P(m, Vector3.new(4.6, 0.24, 0.24), CFrame.new(cx - 1.4, 5.2 + i * 1.7, cz - 1.4) * CFrame.Angles(0, 0, math.rad(90)),
+			wood, Enum.Material.Wood, { name = "GardenTrellisBar", shape = Enum.PartType.Cylinder, query = false })
+		P(m, Vector3.new(4.6, 0.24, 0.24), CFrame.new(cx - 1.4, 5.2 + i * 1.7, cz + 1.4) * CFrame.Angles(0, 0, math.rad(90)),
+			wood, Enum.Material.Wood, { name = "GardenTrellisBar", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 11 do
+		local t = i / 11
+		local vx = cx - 3.4 + t * 4.2
+		local vy = 4.1 + t * 4.6
+		P(m, Vector3.new(0.2, 1.15, 0.2),
+			CFrame.new(vx, vy, cz + math.sin(t * 9) * 1.15) * CFrame.Angles(math.sin(t * 9) * 0.7, 0, math.rad(-38)),
+			Color3.fromRGB(62, 138, 70), Enum.Material.Grass, { name = "GardenVine", shape = Enum.PartType.Cylinder, query = false })
+		if i % 2 == 0 then
+			ball(m, vx + 0.35, vy - 0.45, cz + math.sin(t * 9) * 1.15 + 0.4, 0.95, 0.9, 0.95,
+				Color3.fromRGB(206, 52, 38), Enum.Material.SmoothPlastic, { name = "GardenTomato", query = false, refl = 0.25 })
+			ball(m, vx + 0.35, vy + 0.05, cz + math.sin(t * 9) * 1.15 + 0.4, 0.42, 0.24, 0.42,
+				Color3.fromRGB(52, 138, 66), Enum.Material.Grass, { name = "GardenTomatoStem", query = false })
+		else
+			ball(m, vx - 0.4, vy + 0.3, cz + math.sin(t * 9) * 1.15 - 0.35, 1.15, 0.5, 0.8,
+				Color3.fromRGB(74, 160, 82), Enum.Material.Grass, { name = "GardenLeaf", query = false })
+		end
+	end
+	-- basil pots + pepper crate + flour sacks on the other half of the bed
+	for i = 0, 2 do
+		local px = cx + 2.3 + (i % 2) * 1.7
+		local pz = cz - 1.35 + math.floor(i / 2) * 2.4 + (i % 2) * 0.5
+		P(m, Vector3.new(1.35, 1.25, 1.35), CFrame.new(px, 3.55, pz),
+			Color3.fromRGB(176, 96, 66), Enum.Material.Brick, { name = "GardenBasilPot", shape = Enum.PartType.Cylinder, query = false, tex = "brick" })
+		for k = 0, 4 do
+			local a = k / 5 * math.pi * 2
+			ball(m, px + math.cos(a) * 0.42, 4.5 + (k % 2) * 0.3, pz + math.sin(a) * 0.42,
+				0.85, 0.55, 0.65, Color3.fromRGB(52, 150, 74), Enum.Material.Grass, { name = "GardenBasil", query = false })
+		end
+	end
+	box(m, cx + 2.9, 3.45, cz + 1.55, 2.6, 1.15, 1.9, wood, Enum.Material.WoodPlanks, -7,
+		{ name = "GardenPepperCrate", query = false, tex = "wood" })
+	for i = 0, 5 do
+		ball(m, cx + 2.15 + (i % 3) * 0.8, 4.25, cz + 1.2 + math.floor(i / 3) * 0.75,
+			0.62, 0.95, 0.62, i % 2 == 0 and Color3.fromRGB(64, 170, 80) or Color3.fromRGB(240, 190, 60),
+			Enum.Material.SmoothPlastic, { name = "GardenPepper", query = false, refl = 0.2 })
+	end
+	for i = 0, 1 do
+		ball(m, cx - 5.6, 1.05, cz + 2.9 - i * 2.3, 2.5, 2.1, 1.9,
+			Color3.fromRGB(238, 226, 196), Enum.Material.Fabric, { name = "GardenFlourSack", collide = true, shadow = true })
+		box(m, cx - 5.6, 1.35, cz + 3.88 - i * 2.3, 1.6, 0.85, 0.1, Color3.fromRGB(196, 62, 44),
+			Enum.Material.Fabric, 0, { name = "GardenFlourLabel", query = false })
+	end
+	-- wheat sheaf leaning on the cart end
+	for i = 0, 5 do
+		local lean = math.rad(-16 + i * 3)
+		P(m, Vector3.new(0.16, 4.8, 0.16), CFrame.new(cx + 4.9, 2.6, cz - 1.2 + i * 0.42) * CFrame.Angles(0, 0, lean),
+			Color3.fromRGB(222, 190, 120), Enum.Material.Grass, { name = "GardenWheatStalk", shape = Enum.PartType.Cylinder, query = false })
+		ball(m, cx + 4.9 + math.sin(-lean) * 2.5, 5.15, cz - 1.2 + i * 0.42, 0.5, 1.15, 0.5,
+			Color3.fromRGB(238, 206, 130), Enum.Material.Grass, { name = "GardenWheatHead", query = false })
+	end
+end

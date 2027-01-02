@@ -1,4 +1,5 @@
-
+barrelLen) * CFrame.Angles(math.rad(90), 0, 0),
+			darkMetal, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "SurfaceNeck")
 		toolPart(tool, handle, Vector3.new(0.42, 3.1, 3.1),
 			CFrame.new(0, 1.25, -2.35 - barrelLen) * CFrame.Angles(0, math.rad(90), 0),
 			tipColor, Enum.Material.Metal, Enum.PartType.Cylinder, nil, "NozzleHead")
@@ -939,7 +940,7 @@ R.SetNozzle.OnServerEvent:Connect(function(player, id)
 		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
 		return
 	end
-	if d.nozzle == id and not d.foamOn then return end -- no-op switch: no tool rebuild
+	if d.nozzle == id and not d.foamOn then sendState(player); return end -- no-op: no rebuild, but refresh state
 	if id ~= "fan" and not d.owned[id] then
 		toast(player, "You don't own the " .. id .. " nozzle yet - check the shop.")
 		return
@@ -1954,5 +1955,4 @@ local HOMEOWNER_LINES = {
 	maple_house = { "Mind the flower beds!", "The siding's waking up...", "Wow, look at that shine!", "Nearly perfect -- porch lemonade's on me!" },
 	blue_house = { "Garage door sticks -- spray gentle there.", "Blue's coming back!", "Neighbors are slowing down to stare.", "Best the house has looked in years!" },
 	brick_pool = { "Pool deck gets slippery -- careful!", "Algae's losing, finally.", "That coping sparkles now.", "Pool party this weekend, you're invited!" },
-	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had chrome.", "Showroom fresh. Both of them!" },
-	mansion_estate = { "The conservatory glass is delicate, dear.", "The motor court approves.", "Simply radia
+	green_cars = { "Both cars, please -- no favorites.", "Paint's showing under the grime!", "Chrome! I forgot it had 

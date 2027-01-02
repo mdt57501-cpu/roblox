@@ -5356,9 +5356,9 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 	local head = P(m, Vector3.new(2.6, 1.15, 0.7), base * CFrame.new(0, 7.9, 0),
 		Color3.fromRGB(38, 42, 50), Enum.Material.Metal,
 		{ name = "WorkLightHead", collide = true, shadow = true })
-	local lampFace = nil
+	local lampFaces = {}
 	for _, sx in ipairs({ -0.68, 0.68 }) do
-		lampFace = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
+		lampFaces[#lampFaces + 1] = P(m, Vector3.new(1.05, 0.82, 0.16), base * CFrame.new(sx, 7.9, -0.42),
 			Color3.fromRGB(255, 244, 214), Enum.Material.SmoothPlastic,
 			{ name = "WorkLightLamp", query = false, refl = 0.3 })
 		P(m, Vector3.new(1.2, 0.14, 0.3), base * CFrame.new(sx, 8.42, -0.4),
@@ -5370,7 +5370,10 @@ function CONFIG.buildWorkLight(parent, x, z, yawDeg)
 		Color3.fromRGB(240, 140, 40), Enum.Material.Rubber,
 		{ name = "WorkLightCable", shape = Enum.PartType.Cylinder, query = false })
 	local light = CONFIG.pointLight(head, Color3.fromRGB(255, 240, 210), 0.35, 58)
-	table.insert(CONFIG.workLights, { light = light, head = lampFace })
+	-- both lamp faces register (was: only the second face lit at night)
+	for _, face in ipairs(lampFaces) do
+		table.insert(CONFIG.workLights, { light = light, head = face })
+	end
 	return m
 end
 -- Achievements + collections derived ONLY from existing save fields
@@ -10837,7 +10840,7 @@ R.SetNozzle.OnServerEvent:Connect(function(player, id)
 		toastThrottled(player, "badnozzle", "That nozzle doesn't exist -- pick one from the nozzle bar.", 4)
 		return
 	end
-	if d.nozzle == id and not d.foamOn then return end -- no-op switch: no tool rebuild
+	if d.nozzle == id and not d.foamOn then sendState(player); return end -- no-op: no rebuild, but refresh state
 	if id ~= "fan" and not d.owned[id] then
 		toast(player, "You don't own the " .. id .. " nozzle yet - check the shop.")
 		return
@@ -12192,6 +12195,114 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+
+---------------------------------------------------------------- DETAIL WAVE (2027-01-01 crew audit)
+-- Modeled hose-reel + surface-cleaner cart on the open west apron
+-- (-42,38), mirroring the wash bay east: wound hose drum with crank
+-- and pressure gauge, docked wand, surface-cleaner disc with skirt
+-- and bristles, translucent detergent tank with liquid level, casters.
+-- One readable hero prop, no sign/board (SHOP tab owns gear info),
+-- collide on the cart base only, everything else query=false decor.
+do
+	local m = model(worldRoot, "HoseReelCart")
+	local cx, cz = -42, 38
+	local teal = Color3.fromRGB(0, 150, 160)
+	local navy = Color3.fromRGB(20, 60, 110)
+	local orange = Color3.fromRGB(255, 122, 26)
+	-- textured pad + painted ring so the cart sits in a place, not on grass
+	box(m, cx, 0.16, cz, 13, 0.32, 10, Color3.fromRGB(172, 176, 182),
+		Enum.Material.Concrete, 0, { name = "ReelPad", collide = true, tex = "concrete", texFaces = "Top" })
+	P(m, Vector3.new(0.14, 8.6, 8.6), CFrame.new(cx, 0.36, cz) * CFrame.Angles(0, 0, math.rad(90)),
+		teal, Enum.Material.SmoothPlastic, { name = "ReelPadRing", shape = Enum.PartType.Cylinder, query = false, transp = 0.35 })
+	-- cart frame: base, uprights, handle bar, casters
+	box(m, cx, 1.15, cz, 7.6, 0.5, 4.6, navy, Enum.Material.Metal, 0,
+		{ name = "ReelCartBase", collide = true, shadow = true, tex = "metal" })
+	for _, sx in ipairs({ -3.2, 3.2 }) do
+		box(m, cx + sx, 3.6, cz - 1.6, 0.55, 5.4, 0.55, teal, Enum.Material.Metal, 0,
+			{ name = "ReelUpright", collide = true, shadow = true })
+		box(m, cx + sx, 3.6, cz + 1.9, 0.55, 5.4, 0.55, teal, Enum.Material.Metal, 0,
+			{ name = "ReelUpright", query = false })
+		for _, sz in ipairs({ -1.7, 1.7 }) do
+			P(m, Vector3.new(0.55, 1.5, 1.5), CFrame.new(cx + sx, 0.75, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color3.fromRGB(34, 36, 42), Enum.Material.Rubber,
+				{ name = "ReelCaster", shape = Enum.PartType.Cylinder, query = false })
+			P(m, Vector3.new(0.62, 0.6, 0.6), CFrame.new(cx + sx, 0.75, cz + sz) * CFrame.Angles(0, 0, math.rad(90)),
+				orange, Enum.Material.Metal, { name = "ReelCasterHub", shape = Enum.PartType.Cylinder, query = false })
+		end
+	end
+	P(m, Vector3.new(7.0, 0.42, 0.42), CFrame.new(cx, 6.5, cz + 1.9) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "ReelHandleBar", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 4 do -- grip ribs on the handle
+		P(m, Vector3.new(0.5, 0.62, 0.62), CFrame.new(cx - 2 + i, 6.5, cz + 1.9) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "ReelGripRib", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- hose drum: flanges, wound hose rings (alternating shade = wound read), axle, crank
+	for _, sx in ipairs({ -2.5, 2.5 }) do
+		P(m, Vector3.new(0.45, 5.6, 5.6), CFrame.new(cx + sx, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			orange, Enum.Material.Metal, { name = "ReelFlange", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+		P(m, Vector3.new(0.5, 1.5, 1.5), CFrame.new(cx + sx, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			navy, Enum.Material.Metal, { name = "ReelHub", shape = Enum.PartType.Cylinder, query = false })
+	end
+	for i = 0, 6 do
+		P(m, Vector3.new(0.62, 4.9 - (i % 2) * 0.35, 4.9 - (i % 2) * 0.35),
+			CFrame.new(cx - 1.95 + i * 0.65, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+			i % 2 == 0 and Color3.fromRGB(30, 34, 40) or Color3.fromRGB(52, 58, 68),
+			Enum.Material.Rubber, { name = "ReelHoseRing", shape = Enum.PartType.Cylinder, query = false })
+	end
+	P(m, Vector3.new(1.6, 0.34, 0.34), CFrame.new(cx + 3.6, 4.1, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "ReelCrankArm", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(1.3, 0.5, 0.5), CFrame.new(cx + 4.3, 3.35, cz - 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "ReelCrankGrip", shape = Enum.PartType.Cylinder, query = false })
+	-- loose hose tail from drum to the docked wand
+	for i = 0, 4 do
+		local t = i / 4
+		P(m, Vector3.new(0.4, 0.4, 1.7),
+			CFrame.new(cx + 1.8 + t * 2.2, 5.9 - t * 2.6, cz + 1.5 + math.sin(t * math.pi) * 0.7)
+				* CFrame.Angles(math.rad(52), math.rad(-24), 0),
+			Color3.fromRGB(30, 34, 40), Enum.Material.Rubber, { name = "ReelHoseTail", shape = Enum.PartType.Cylinder, query = false })
+	end
+	-- docked wand with nozzle tip + trigger guard
+	P(m, Vector3.new(0.3, 4.6, 0.3), CFrame.new(cx + 4.15, 3.9, cz + 1.9) * CFrame.Angles(math.rad(14), 0, math.rad(-8)),
+		orange, Enum.Material.Metal, { name = "ReelWand", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.55, 0.9, 0.55), CFrame.new(cx + 4.55, 6.25, cz + 1.35),
+		Color3.fromRGB(34, 36, 42), Enum.Material.SmoothPlastic, { name = "ReelWandTip", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx + 3.85, 2.6, cz + 2.25, 0.7, 1.5, 0.5, navy, Enum.Material.SmoothPlastic, 0,
+		{ name = "ReelWandGrip", query = false })
+	-- pressure gauge on the left upright: bezel, face, needle, tick marks
+	P(m, Vector3.new(0.4, 2.0, 2.0), CFrame.new(cx - 3.2, 6.9, cz + 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+		navy, Enum.Material.Metal, { name = "ReelGaugeBezel", shape = Enum.PartType.Cylinder, query = false })
+	P(m, Vector3.new(0.44, 1.65, 1.65), CFrame.new(cx - 3.2, 6.9, cz + 0.4) * CFrame.Angles(0, 0, math.rad(90)),
+		Color3.fromRGB(248, 250, 252), Enum.Material.SmoothPlastic, { name = "ReelGaugeFace", shape = Enum.PartType.Cylinder, query = false, noJitter = true })
+	box(m, cx - 3.45, 7.15, cz + 0.4, 0.1, 0.85, 0.16, Color3.fromRGB(220, 60, 50),
+		Enum.Material.SmoothPlastic, 0, { name = "ReelGaugeNeedle", query = false })
+	for i = 0, 4 do
+		local a = math.rad(-60 + i * 30)
+		box(m, cx - 3.45, 6.9 + math.cos(a) * 0.68, cz + 0.4 + math.sin(a) * 0.68,
+			0.1, 0.22, 0.12, navy, Enum.Material.SmoothPlastic, 0, { name = "ReelGaugeTick", query = false })
+	end
+	-- detergent tank: translucent shell, liquid level, cap, label band
+	box(m, cx - 1.9, 2.5, cz + 1.55, 2.2, 2.3, 1.5, Color3.fromRGB(190, 230, 245),
+		Enum.Material.Glass, 0, { name = "ReelSoapTank", query = false, transp = 0.45 })
+	box(m, cx - 1.9, 2.05, cz + 1.55, 1.95, 1.35, 1.25, Color3.fromRGB(64, 190, 220),
+		Enum.Material.SmoothPlastic, 0, { name = "ReelSoapLiquid", query = false, transp = 0.2 })
+	P(m, Vector3.new(0.8, 0.55, 0.8), CFrame.new(cx - 1.9, 3.9, cz + 1.55),
+		orange, Enum.Material.SmoothPlastic, { name = "ReelSoapCap", shape = Enum.PartType.Cylinder, query = false })
+	box(m, cx - 1.9, 2.85, cz + 2.32, 1.7, 0.8, 0.08, Color3.fromRGB(248, 250, 252),
+		Enum.Material.SmoothPlastic, 0, { name = "ReelSoapLabel", query = false })
+	-- surface cleaner leaning on the cart front: disc, skirt, bristles, handle
+	P(m, Vector3.new(0.5, 4.4, 4.4), CFrame.new(cx - 4.6, 2.5, cz + 2.6) * CFrame.Angles(math.rad(72), 0, math.rad(90)),
+		teal, Enum.Material.Metal, { name = "SurfaceCleanerDisc", shape = Enum.PartType.Cylinder, collide = true, shadow = true })
+	P(m, Vector3.new(0.65, 4.7, 4.7), CFrame.new(cx - 4.6, 2.35, cz + 2.75) * CFrame.Angles(math.rad(72), 0, math.rad(90)),
+		Color3.fromRGB(34, 36, 42), Enum.Material.Rubber, { name = "SurfaceCleanerSkirt", shape = Enum.PartType.Cylinder, query = false })
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		box(m, cx - 4.6 + math.cos(a) * 2.05, 2.5 + math.sin(a) * 1.95, cz + 2.95,
+			0.28, 0.7, 0.28, Color3.fromRGB(240, 200, 90), Enum.Material.Fabric, 0,
+			{ name = "SurfaceCleanerBristle", query = false })
+	end
+	P(m, Vector3.new(0.32, 5.2, 0.32), CFrame.new(cx - 3.4, 4.6, cz + 2.2) * CFrame.Angles(math.rad(38), 0, math.rad(-32)),
+		Color3.fromRGB(160, 166, 174), Enum.Material.Metal, { name = "SurfaceCleanerHandle", shape = Enum.PartType.Cylinder, query = false })
+end
 
 ---------------------------------------------------------------- STARTUP STATS
 -- SITESTATS: build each template once in a scratch slot, report its
