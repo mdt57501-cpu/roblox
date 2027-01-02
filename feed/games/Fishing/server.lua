@@ -3709,7 +3709,7 @@ do
 ---------------------------------------------------------------- R9 SPAWN DENSITY
 -- Jan 1 (Bobby): physical START/job board + its hold-E prompt REMOVED
 -- ("no reason to have a job board and a jobs tab -- just clutter").
--- TAKE A JOB tab/UI is the only job entry; objective marker/trail
+-- Crew-D: TAKE A JOB button also removed; objective marker/trail
 -- point at the glowing spot, never at a board. Hub space reclaimed.
 
 
@@ -4673,6 +4673,18 @@ local function refreshHelperNpc(player)
 			band.CFrame = vestCf * CFrame.new(0, 3.15, zo)
 			rig.base[band] = band.CFrame
 		end
+	end
+	-- Crew-D: catch bucket + fish at the deckhand's feet (static deck
+	-- prop, not in rig.base, so it doesn't bob with the rig)
+	do
+		local bx = slot + Vector3.new(slot.X < 0 and 1.8 or -1.8, 0, 1.6)
+		part(rig.model, "DeckhandBucket", Vector3.new(1.5, 1.6, 1.5),
+			bx + Vector3.new(0, 0.8, 0), Color3.fromRGB(38, 150, 170), Enum.Material.Metal, false)
+		part(rig.model, "DeckhandBucketRim", Vector3.new(1.7, 0.28, 1.7),
+			bx + Vector3.new(0, 1.65, 0), Color3.fromRGB(240, 170, 60), Enum.Material.Metal, false)
+		local f = part(rig.model, "DeckhandCatch", Vector3.new(0.45, 0.5, 2.0),
+			bx + Vector3.new(0.2, 1.95, 0), Color3.fromRGB(170, 215, 235), Enum.Material.SmoothPlastic, false)
+		f.CFrame = CFrame.new(bx + Vector3.new(0.2, 1.95, 0)) * CFrame.Angles(math.rad(-24), math.rad(20), 0)
 	end
 	rig.role = "fish"
 	rig.isHelper = true

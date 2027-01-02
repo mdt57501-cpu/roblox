@@ -685,7 +685,7 @@ do
 ---------------------------------------------------------------- R9 SPAWN DENSITY
 -- Jan 1 (Bobby): physical START/job board + its hold-E prompt REMOVED
 -- ("no reason to have a job board and a jobs tab -- just clutter").
--- TAKE A JOB tab/UI is the only job entry; objective marker/trail
+-- Crew-D: TAKE A JOB button also removed; objective marker/trail
 -- point at the glowing spot, never at a board. Hub space reclaimed.
 
 
@@ -1650,6 +1650,18 @@ local function refreshHelperNpc(player)
 			rig.base[band] = band.CFrame
 		end
 	end
+	-- Crew-D: catch bucket + fish at the deckhand's feet (static deck
+	-- prop, not in rig.base, so it doesn't bob with the rig)
+	do
+		local bx = slot + Vector3.new(slot.X < 0 and 1.8 or -1.8, 0, 1.6)
+		part(rig.model, "DeckhandBucket", Vector3.new(1.5, 1.6, 1.5),
+			bx + Vector3.new(0, 0.8, 0), Color3.fromRGB(38, 150, 170), Enum.Material.Metal, false)
+		part(rig.model, "DeckhandBucketRim", Vector3.new(1.7, 0.28, 1.7),
+			bx + Vector3.new(0, 1.65, 0), Color3.fromRGB(240, 170, 60), Enum.Material.Metal, false)
+		local f = part(rig.model, "DeckhandCatch", Vector3.new(0.45, 0.5, 2.0),
+			bx + Vector3.new(0.2, 1.95, 0), Color3.fromRGB(170, 215, 235), Enum.Material.SmoothPlastic, false)
+		f.CFrame = CFrame.new(bx + Vector3.new(0.2, 1.95, 0)) * CFrame.Angles(math.rad(-24), math.rad(20), 0)
+	end
 	rig.role = "fish"
 	rig.isHelper = true
 	rig.slot = (not shared) and slotIdx or nil
@@ -2159,23 +2171,4 @@ do
 		else VEH.enter(player) end
 	end
 	for _, gp in ipairs(VEH.prompts or {}) do
-		if gp.Triggered then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
-	end
-	local function step(dt)
-		VEH.bobT = VEH.bobT + dt
-		-- round 6: passenger validity + auto-return (flag OFF default;
-		-- never with anyone aboard, never while moving)
-		if VEH.passenger then
-			local pchar = VEH.passenger.Character
-			local phum = pchar and pchar:FindFirstChildOfClass("Humanoid")
-			if not phum or phum.Health <= 0 then
-				VEH.exitPassenger(VEH.passenger, false, true)
-			end
-		end
-		if not VEH.driver and not VEH.passenger and VEH.emptySince
-			and (CONFIG.autoReturnEnabled
-				or Workspace:GetAttribute("AutoReturnEnabled") == true) then
-			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
-				or CONFIG.autoReturnSeconds
-			secs = math.clamp(secs, 1, 3600)
-			if os.clock() - V
+		if gp.Triggered 

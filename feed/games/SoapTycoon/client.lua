@@ -1357,11 +1357,14 @@ print("[SoapTycoon] client ready")
 			local ox = state.plotX or 0
 			if state.stage == "carry" then return Vector3.new(ox, 4, 30) end
 			local nxt = soapNext() -- trail to nearest unfinished: affordable buy pad
-			if nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then
+			-- only between batches: mid-batch the trail stays on the bench
+			-- step (MIX bowl / POUR mold / CUT board), never drags you off
+			if state.stage == "mix" and nxt and (state.cash or 0) >= nxt.cost and SOAP_PADS[nxt.id] then
 				local pp = SOAP_PADS[nxt.id]
 				return Vector3.new(ox + pp[1], 4, pp[2])
 			end
-			return Vector3.new(ox - 6, 5, -2)
+			local stageX = { mix = -12.5, pour = -4, cut = 5 }
+			return Vector3.new(ox + (stageX[state.stage] or -12.5), 5, -2)
 		end
 		if state and state.job then
 			local p = state.job.pos
@@ -1382,9 +1385,15 @@ print("[SoapTycoon] client ready")
 			end
 			local need = (state.owned and state.owned.table) and 2 or 4
 			local nxt = soapNext()
-			if nxt and state.stage ~= "carry" and (state.cash or 0) >= nxt.cost then
+			if nxt and state.stage == "mix" and (state.cash or 0) >= nxt.cost then
+				local ahead = {}
+				for _, st in ipairs(STATIONS) do
+					if not (state.owned and state.owned[st.id]) and #ahead < 3 then
+						ahead[#ahead + 1] = st.name .. " $" .. st.cost
+					end
+				end
 				return 4, 4, "BUY " .. nxt.name .. " $" .. nxt.cost,
-					"Hold E at the glowing pad (or BUILD / EXPAND)", 1
+					"Hold E at the glowing pad (or BUILD / EXPAND)  •  Next 3: " .. table.concat(ahead, " > "), 1
 			end
 			-- hand -> automation phase + next-3 road ahead
 			local phase = (state.workers or 0) > 0 and "CREW AUTO"

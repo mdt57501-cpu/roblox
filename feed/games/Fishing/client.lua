@@ -563,10 +563,10 @@ local function sideButton(name, text, y, color)
 	end
 	return b
 end
--- R9 TAKE A JOB button created after toast stack (200-local cap)
-local shopButton = sideButton("ShopButton", "$ SHOP", 156, Color3.fromRGB(46, 165, 95))
-local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 220, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
-local settingsButton = sideButton("SettingsButton", "OPTIONS", 284, Color3.fromRGB(80, 105, 140))
+-- Crew-D: no TAKE A JOB / job board (Bobby Jan 1) -- objective card + green trail start you fishing; side column compacted up
+local shopButton = sideButton("ShopButton", "$ SHOP", 92, Color3.fromRGB(46, 165, 95))
+local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 156, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
+local settingsButton = sideButton("SettingsButton", "OPTIONS", 220, Color3.fromRGB(80, 105, 140))
 -- Rewards sits top-right (above SHOP): clear of CAST/REEL and the left stack
 -- in portrait, landscape and desktop layouts.
 local rewardsButton = sideButton("RewardsButton", "\u{2605} REWARDS", 28, Color3.fromRGB(205, 150, 40))
@@ -1213,13 +1213,9 @@ toastLayout.Parent = toastFrame
 
 local shortLayout = false -- landscape-phone height breakpoint (see below)
 local lastToastText, lastToastAt = nil, -10
-do -- R9 always-visible labeled START (fresh spawn had no jobs/start tab)
-	local startButton = sideButton("StartButton", "\u{25B6} TAKE A JOB", 92, Color3.fromRGB(38, 150, 90)) -- clear job entry (Bobby)
-	startButton.TextSize = 13
-	startButton.MouseButton1Click:Connect(function()
-		if showToast then showToast("Job taken: follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!") end
-	end)
-end
+-- Crew-D: TAKE A JOB button removed -- no job board/tab in any game.
+-- Fresh spawn reads the objective card + follows the green arrow trail
+-- to the nearest glowing spot; HOLD Left Mouse starts the cast.
 showToast = function(text)
 	if text == nil or tostring(text) == "" then return end -- no empty toast bar
 	if text == lastToastText and os.clock() - lastToastAt < 2.5 then return end
@@ -2936,7 +2932,7 @@ end)
 	end
 	REF.refreshWorkers()
 	-- WORKERS side button (below OPTIONS)
-	local workersBtn = sideButton("WorkersButton", "\u{2605} WORKERS", 348, Color3.fromRGB(34, 158, 92))
+	local workersBtn = sideButton("WorkersButton", "\u{2605} WORKERS", 284, Color3.fromRGB(34, 158, 92))
 	workersBtn.TextSize = 13
 	-- objective card sits below WORKERS button
 	card.Position = UDim2.new(1, -162, 0, 412)
@@ -3151,7 +3147,7 @@ body.Text = table.concat({
   "3. On a bite, HOLD/RELEASE REEL - keep tension in the GREEN.",
   "4. Sell at the Fish Market, buy rods in the SHOP.",
   "5. Hold E at gates and to talk. Fish from the pier!",
-  "6. TAKE A JOB starts fishing. WORKERS = crew: stars + stats, HIRE / ASSIGN / FIRE / LEAVE.",
+  "6. No job board: follow the objective + arrows. WORKERS = crew: stars + stats, HIRE / ASSIGN / FIRE / LEAVE.",
 }, "\n")
 body.Parent = card
 local close = Instance.new("TextButton"); close.Name = "DeepHowToClose"
@@ -3234,15 +3230,6 @@ end)()
 			shape(b, 0.24, 0.20, 0.72, 0.58, C(255, 210, 80), 0.1)
 			shape(b, 0.24, 0.20, 0.72, 0.42, C(255, 226, 130), 0.1)
 			shape(b, 0.07, 0.08, 0.78, 0.46, C(255, 252, 230), 0.3)
-		end },
-		{ "TAKE A JOB", function(b) -- clipboard over pier posts + plank
-			restyle(b, 16, C(10, 34, 26), 3.5, Enum.Font.GothamBlack, -0.8)
-			shape(b, 0.94, 0.14, 0.03, 0.70, C(150, 104, 62), 0.18, 0, 0.3)
-			for k = 0, 3 do shape(b, 0.06, 0.30, 0.10 + k * 0.26, 0.70, C(110, 76, 48), 0.2, 0, 0.3) end
-			shape(b, 0.16, 0.44, 0.80, 0.10, C(255, 250, 238), 0.12, 0, 0.18) -- clipboard page
-			shape(b, 0.10, 0.10, 0.83, 0.06, C(150, 225, 255), 0.1) -- clip
-			shape(b, 0.10, 0.06, 0.83, 0.30, C(46, 130, 200), 0.35, 0, 0.4)
-			shape(b, 0.10, 0.06, 0.83, 0.42, C(46, 130, 200), 0.45, 0, 0.4)
 		end },
 		{ "HIRE", function(b) -- fish + hook, right
 			restyle(b, 14, C(10, 40, 30), 3, Enum.Font.GothamBlack, 0)
@@ -3358,7 +3345,6 @@ end)()
 	local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
 	if not guiParent then return end
 	local MAP = {
-		{ "TAKE A JOB", { "UI_JobsClipboardIcon", "UI_FishIcon" } },
 		{ "SHOP", { "UI_ShopAwningIcon" } },
 		{ "GOALS", { "UI_GoalsStarIcon", "UI_JobsClipboardIcon" } },
 		{ "REWARDS", { "UI_CoinStackIcon", "UI_CoinIcon" } },

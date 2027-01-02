@@ -1,4 +1,12 @@
-) end
+k end end
+	if plot then
+		plot.owner = player; refreshPlot(plot)
+		player:SetAttribute("PlotX", plot.ox)
+	end
+	local function onCharacter(char)
+		task.wait(0.2)
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp and plot then hrp.CFrame = CFrame.new(plot.ox, 4, 52) end
 		sendState(player)
 	end
 	player.CharacterAdded:Connect(onCharacter)

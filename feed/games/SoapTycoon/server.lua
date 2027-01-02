@@ -1034,6 +1034,9 @@ local function buildPlot(idx)
 	for i=1,5 do
 		local m = npc(folder, ox-14+i*6, -16, wcols[i], PAL.navy, C(255,205,160), PAL.dark, PAL.sunny, 1)
 		m.Name = "Worker"..i; plot.workerModels[i] = m
+		-- Crew-D: held soap bar so workers read as WORKING at their station
+		-- (named HandR so the arm-chop verb cycle carries it)
+		box(m,"HandR",1.5,0.55,1.0,ox-14+i*6+1.4,2.55,-15.1,({PAL.soapA,PAL.soapB,PAL.soapC,PAL.soapD,PAL.mint})[i],Enum.Material.SmoothPlastic,{yaw=18})
 	end
 	plot.customer = npc(folder, ox+13, 36, PAL.pink, PAL.purple, C(240,190,150), C(90,50,30), PAL.mint)
 	plots[idx] = plot

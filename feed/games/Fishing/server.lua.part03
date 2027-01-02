@@ -1,4 +1,23 @@
-EH.emptySince >= secs
+then gp.Triggered:Connect(function(player) VEH.toggle(player) end) end
+	end
+	local function step(dt)
+		VEH.bobT = VEH.bobT + dt
+		-- round 6: passenger validity + auto-return (flag OFF default;
+		-- never with anyone aboard, never while moving)
+		if VEH.passenger then
+			local pchar = VEH.passenger.Character
+			local phum = pchar and pchar:FindFirstChildOfClass("Humanoid")
+			if not phum or phum.Health <= 0 then
+				VEH.exitPassenger(VEH.passenger, false, true)
+			end
+		end
+		if not VEH.driver and not VEH.passenger and VEH.emptySince
+			and (CONFIG.autoReturnEnabled
+				or Workspace:GetAttribute("AutoReturnEnabled") == true) then
+			local secs = tonumber(Workspace:GetAttribute("AutoReturnSeconds"))
+				or CONFIG.autoReturnSeconds
+			secs = math.clamp(secs, 1, 3600)
+			if os.clock() - VEH.emptySince >= secs
 				and (VEH.pos - VEH.homePos).Magnitude > 2 then
 				VEH.pos, VEH.yaw, VEH.speed = VEH.homePos, VEH.homeYaw, 0
 				VEH.emptySince = nil
@@ -1808,16 +1827,4 @@ end)()
   cyl(world,"HBuoyStripe",1.6,6.2,Vector3.new(x,0.2,z),CREAM,Enum.Material.Metal,false)
   cyl(world,"HBuoyTower",7.5,3.6,Vector3.new(x,4.6,z),CORAL,Enum.Material.Metal,false)
   cyl(world,"HBuoyBand",1.4,3.9,Vector3.new(x,6.4,z),CREAM,Enum.Material.Metal,false)
-  ball(world,"HBuoyLamp",Vector3.new(2.6,2.6,2.6),Vector3.new(x,9.6,z),Color3.fromRGB(255,240,170),Enum.Material.Neon,false)
-  wedge(world,"HBuoyRoof",Vector3.new(4.6,2.4,4.6),Vector3.new(x,11.8,z),NAVY,Enum.Material.Metal,false)
-  for i=0,11 do local a=i/12*math.pi*2
-   ball(world,"HBuoyFoam",Vector3.new(2.6,0.55,1.5),Vector3.new(x+math.cos(a)*6.4,-2.0,z+math.sin(a)*6.4),CREAM,Enum.Material.SmoothPlastic,false,0.25) end
-  for i=0,5 do local a=i/6*math.pi*2
-   ball(world,"HBuoyGull",Vector3.new(0.9,0.7,1.9),Vector3.new(x+math.cos(a)*3.4,8.6,z+math.sin(a)*3.4),CREAM,Enum.Material.SmoothPlastic,false)
-   ball(world,"HBuoyGullHead",Vector3.new(0.65,0.65,0.65),Vector3.new(x+math.cos(a)*3.4,9.25,z+math.sin(a)*3.4+0.8),CREAM,Enum.Material.SmoothPlastic,false) end
- end
- print("[DeepH] fishing detail ready")
-end)()
-
--- ===== DEEP-I detail loops x3 (off-deck water; deck corridor untouched) =====
-;(fu
+  ball(world,"HBuoyLamp",Vector3.new(2.6,2.6,2.6),Vector3.new(x,9.6,z),Color3.fromRGB(255,240,170),Enum.Mate

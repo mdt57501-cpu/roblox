@@ -563,10 +563,10 @@ local function sideButton(name, text, y, color)
 	end
 	return b
 end
--- R9 TAKE A JOB button created after toast stack (200-local cap)
-local shopButton = sideButton("ShopButton", "$ SHOP", 156, Color3.fromRGB(46, 165, 95))
-local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 220, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
-local settingsButton = sideButton("SettingsButton", "OPTIONS", 284, Color3.fromRGB(80, 105, 140))
+-- Crew-D: no TAKE A JOB / job board (Bobby Jan 1) -- objective card + green trail start you fishing; side column compacted up
+local shopButton = sideButton("ShopButton", "$ SHOP", 92, Color3.fromRGB(46, 165, 95))
+local questsButton = sideButton("QuestsButton", "\u{2605} GOALS", 156, Color3.fromRGB(46, 130, 160)) -- R7 palette: teal, rewards keeps gold
+local settingsButton = sideButton("SettingsButton", "OPTIONS", 220, Color3.fromRGB(80, 105, 140))
 -- Rewards sits top-right (above SHOP): clear of CAST/REEL and the left stack
 -- in portrait, landscape and desktop layouts.
 local rewardsButton = sideButton("RewardsButton", "\u{2605} REWARDS", 28, Color3.fromRGB(205, 150, 40))
@@ -1213,13 +1213,9 @@ toastLayout.Parent = toastFrame
 
 local shortLayout = false -- landscape-phone height breakpoint (see below)
 local lastToastText, lastToastAt = nil, -10
-do -- R9 always-visible labeled START (fresh spawn had no jobs/start tab)
-	local startButton = sideButton("StartButton", "\u{25B6} TAKE A JOB", 92, Color3.fromRGB(38, 150, 90)) -- clear job entry (Bobby)
-	startButton.TextSize = 13
-	startButton.MouseButton1Click:Connect(function()
-		if showToast then showToast("Job taken: follow the gold marker to a glowing spot, then HOLD Left Mouse (or HOLD CAST) to charge your cast!") end
-	end)
-end
+-- Crew-D: TAKE A JOB button removed -- no job board/tab in any game.
+-- Fresh spawn reads the objective card + follows the green arrow trail
+-- to the nearest glowing spot; HOLD Left Mouse starts the cast.
 showToast = function(text)
 	if text == nil or tostring(text) == "" then return end -- no empty toast bar
 	if text == lastToastText and os.clock() - lastToastAt < 2.5 then return end
@@ -2095,4 +2091,6 @@ local function applyGates(unlocked)
 			gate.CanCollide = not open
 			gate.CanQuery = not open -- invisible open gate must not block camera
 			gate.Transparency = open and 0.88 or 0.38
-			gate.Color = open and
+			gate.Color = open and Color3.fromRGB(80, 255, 150) or Color3.fromRGB(255, 110, 70)
+			local gui2 = gate:FindFirstChildOfClass("BillboardGui")
+			if gui2 then gui2.Enabled = not open end -- no 
