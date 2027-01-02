@@ -808,8 +808,8 @@ end)
 				statBar(cardF, "Speed", spd, 72, Color3.fromRGB(64, 200, 255))
 				statBar(cardF, "Skill", skl, 96, Color3.fromRGB(255, 170, 64))
 				statBar(cardF, "Stamina", stm, 120, Color3.fromRGB(96, 230, 140))
-				label(cardF, string.format("Wage $%d/min   Earns ~$%d/min   Net +%d/min%s",
-					wage, earn, net, role == def.best and " (best role)" or ""),
+				label(cardF, string.format("Wage $%d  Earns ~$%d  Net +%d/min on route%s",
+					wage, math.floor(earn * (role == def.best and 1.25 or 1) + 0.5), net, role == def.best and " (best)" or ""),
 					UDim2.new(0, 330, 0, 22), UDim2.new(0, 330, 0, 14), 14,
 					Color3.fromRGB(210, 240, 220))
 				local hireBtn = chunkyBtn(cardF,
@@ -821,7 +821,7 @@ end)
 						or Color3.fromRGB(46, 190, 96), 16) -- amber = can't afford yet
 				hireBtn.Name = "WorkBHire_" .. def.id
 				hireBtn.MouseButton1Click:Connect(function()
-					if hired and CFG.kind ~= "logging" then return end
+					if hired and CFG.kind ~= "logging" then localToast(def.name .. " is already on your crew - FIRE lets them go, ASSIGN changes role.") return end
 					fireWorker("hire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
@@ -832,7 +832,7 @@ end)
 					hired and Color3.fromRGB(226, 72, 52) or Color3.fromRGB(110, 118, 130), 16) -- greyed until hired
 				fireBtn.Name = "WorkBFire_" .. def.id
 				fireBtn.MouseButton1Click:Connect(function()
-					if not hired then return end
+					if not hired then localToast("Hire " .. def.name .. " first - FIRE only works on crew.") return end
 					if not (fireArm.id == def.id
 						and os.clock() - fireArm.at <= fireArm.window) then
 						fireArm.id, fireArm.at = def.id, os.clock()
@@ -856,7 +856,7 @@ end)
 					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15) -- greyed until hired
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
-					if not hired then return end
+					if not hired then localToast("Hire " .. def.name .. " first, then ASSIGN changes their role.") return end
 					local idx = 1
 					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
 					local nextRole = CFG.roles[idx % #CFG.roles + 1]

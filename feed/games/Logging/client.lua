@@ -3265,8 +3265,25 @@ end)
 					fireWorker("fire", def.id, role)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)
+				-- Crew D: ASSIGN cycles only UNLOCKED forests (was: always
+				-- tried locked Oak early-game, every click a refusal toast)
+				local unlockedNow = {}
+				if type(st.unlocked) == "table" then
+					for k, v in pairs(st.unlocked) do
+						if v == true then unlockedNow[k] = true elseif type(v) == "string" then unlockedNow[v] = true end
+					end
+				end
+				local nextRole = nil
+				do local idx = 1
+					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
+					for step = 1, #CFG.roles - 1 do
+						local cand = CFG.roles[(idx + step - 1) % #CFG.roles + 1]
+						if unlockedNow[cand] then nextRole = cand break end
+					end
+				end
 				local assignBtn = chunkyBtn(cardF,
-					hired and ("ASSIGN: " .. role) or "ASSIGN: hire first",
+					hired and (nextRole and ("ASSIGN: " .. role .. " > " .. nextRole)
+						or ("ASSIGN: " .. role .. " (unlock Oak)")) or "ASSIGN: hire first",
 					UDim2.new(0, 232, 0, 44), UDim2.new(1, -356, 0, 98),
 					hired and Color3.fromRGB(84, 140, 255) or Color3.fromRGB(110, 118, 130), 15)
 				local leaveBtn = chunkyBtn(cardF, "LEAVE", UDim2.new(0, 104, 0, 44),
@@ -3275,10 +3292,7 @@ end)
 				leaveBtn.MouseButton1Click:Connect(function() wpanel.Visible = false end)
 				assignBtn.Name = "WorkBAssign_" .. def.id
 				assignBtn.MouseButton1Click:Connect(function()
-					if not hired then return end -- Crew D: assign is hired-only
-					local idx = 1
-					for i, r in ipairs(CFG.roles) do if r == role then idx = i end end
-					local nextRole = CFG.roles[idx % #CFG.roles + 1]
+					if not hired or not nextRole then return end -- hired-only; locked forests never fired into a refusal
 					fireWorker("assign", def.id, nextRole)
 					task.wait(0.45); if wpanel.Visible then refreshWorkers() end
 				end)

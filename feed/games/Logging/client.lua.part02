@@ -1,4 +1,19 @@
-othamBlack, -1)
+; c.Parent = f
+		return f
+	end
+	local function restyle(b, radius, strokeCol, thick, font, rot)
+		b.BorderSizePixel = 0; b.ClipsDescendants = true
+		local corner = b:FindFirstChildOfClass("UICorner")
+		if corner then corner.CornerRadius = UDim.new(0, radius) end
+		local st = b:FindFirstChildOfClass("UIStroke")
+		if st and strokeCol then st.Color = strokeCol; st.Thickness = thick or 3 end
+		if font then pcall(function() b.Font = font end) end
+		if rot then b.Rotation = rot end
+	end
+	local DESIGNS = {
+
+		{ "TAKE A JOB", function(b) -- clipboard + log end with growth rings, right
+			restyle(b, 16, C(40, 28, 16), 3.5, Enum.Font.GothamBlack, -1)
 			shape(b, 0.26, 0.52, 0.70, 0.24, C(238, 205, 160), 0.08)
 			shape(b, 0.17, 0.34, 0.745, 0.33, C(214, 170, 120), 0.08)
 			shape(b, 0.08, 0.16, 0.79, 0.42, C(180, 132, 86), 0.08)
