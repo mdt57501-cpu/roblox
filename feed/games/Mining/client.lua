@@ -1118,8 +1118,8 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		local teach = ""
 		if not (s.seen and s.seen.firstPerfect) and s.job.pct < 1 and s.job.backpack == 0 and s.job.loose == 0 then teach = "  |  HOLD Left Mouse on a glowing crack, RELEASE in the gold"
 		elseif s.job.loose > 0 and s.job.backpack == 0 then teach = "  |  Click loose chunks to pick them up"
-		elseif s.job.backpack >= s.job.packCap then teach = "  |  Backpack full - click the cart to load it"
-		elseif s.job.cartLoad >= s.job.cartCap then teach = "  |  Cart full - click it again to send to the tipple" end
+		elseif s.job.cartLoad >= s.job.cartCap then teach = "  |  Cart full - click it to send to the tipple"
+		elseif s.job.backpack >= s.job.packCap then teach = "  |  Backpack full - click the cart to load it" end
 		objLabel.Text = string.format("%s: %.1f%% mined (finish at %d%%)   Backpack %d/%d   Cart %d/%d %s   Loose %d%s",
 			s.job.name, s.job.pct, s.job.finishPct, s.job.backpack, s.job.packCap,
 			s.job.cartLoad, s.job.cartCap, s.job.cartState ~= "idle" and "(rolling)" or "",

@@ -3043,15 +3043,17 @@ local function buildHub()
 	-- Round 5 animated customer arrival/departure (ambient, not a job
 	-- car): drives the road, turns into the customer bay, pauses with
 	-- the driver inside, leaves east, loops with a new colour.
-	for _, e in ipairs({ { 64, -46.5, 13.5, 0.55 }, { 64, -21.5, 13.5, 0.55 },
-		{ 57.3, -34, 0.55, 25 }, { 70.7, -34, 0.55, 25 } }) do
+	-- Bay/lane at x=78, EAST of the parked runabout (62,-18): the old
+	-- x=64 lane drove straight through the van and wedged on its body.
+	for _, e in ipairs({ { 78, -46.5, 13.5, 0.55 }, { 78, -21.5, 13.5, 0.55 },
+		{ 71.3, -34, 0.55, 25 }, { 84.7, -34, 0.55, 25 } }) do
 		box(hub, e[1], 0.16, e[2], e[3], 0.06, e[4], C.teal, Enum.Material.SmoothPlastic, 0,
 			{ name = "ArrivalBayLine", query = false, noJitter = true })
 	end
 	for i = 0, 2 do
-		box(hub, 64, 0.17, -14 - i * 4.2, 1.0, 0.06, 3.0, C.teal, Enum.Material.SmoothPlastic, 0,
+		box(hub, 78, 0.17, -14 - i * 4.2, 1.0, 0.06, 3.0, C.teal, Enum.Material.SmoothPlastic, 0,
 			{ name = "ArrivalArrow", query = false, noJitter = true })
-		box(hub, 64, 0.18, -16.2 - i * 4.2, 2.2, 0.06, 2.2, C.teal, Enum.Material.SmoothPlastic, 45,
+		box(hub, 78, 0.18, -16.2 - i * 4.2, 2.2, 0.06, 2.2, C.teal, Enum.Material.SmoothPlastic, 45,
 			{ name = "ArrivalArrowHead", query = false, noJitter = true })
 	end
 	for _, px in ipairs({ 72, 84 }) do
@@ -3084,11 +3086,13 @@ local function buildHub()
 		bounds = { -124, -104, 124, 104 }, halfW = 3.1, halfL = 7.0, halfH = 2.6,
 		maxF = 16, maxR = 8, accel = 13, wheelR = 1.28,
 		autopilot = { idx = 1, cruise = 13, home = { -118, 18 }, homeYaw = math.rad(90),
+			-- Lane x=78 clears the parked van (east edge ~70) and runs
+			-- between the arrival sign posts (72/84, z=-20).
 			waypoints = {
-				{ -40, 18 }, { 20, 18 }, { 48, 16 }, { 60, 6 }, { 64, -8 },
-				{ 64, -34, 14, 3 },
-				{ 64, -52 }, { 78, -60 }, { 96, -44 }, { 104, -16 },
-				{ 108, 8 }, { 118, 18 },
+				{ -40, 18 }, { 20, 18 }, { 48, 16 }, { 64, 8 }, { 78, -6 },
+				{ 78, -34, 14, 3 },
+				{ 78, -52 }, { 92, -60 }, { 104, -44 }, { 108, -16 },
+				{ 118, 18 },
 			},
 			onLoop = function(entry)
 				arrivalIdx = arrivalIdx % #arrivalPalette + 1

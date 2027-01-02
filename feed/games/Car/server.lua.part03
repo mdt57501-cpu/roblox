@@ -1,3 +1,9 @@
+ = raw.calm == true
+		out.contrast = raw.contrast == true
+		if raw.detail == "high" or raw.detail == "low" then out.detail = raw.detail end
+		out.icons = raw.icons ~= false
+		out.motion = raw.motion == true
+		if finiteNum(raw.textScale) then
 			out.textScale = raw.textScale >= 1.22 and 1.3 or raw.textScale >= 1.07 and 1.15 or 1
 		end
 		if raw.promptKey == "F" or raw.promptKey == "Q" then out.promptKey = raw.promptKey end
@@ -2017,8 +2023,4 @@ task.spawn(function()
 							local a, b = pts[k], pts[k % #pts + 1]
 							local t = segs[k] > 0 and dist / segs[k] or 0
 							local px, pz = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
-							offset = Vector3.new(px - n.x,
-								math.abs(math.sin(now * 6.5 + n.phase)) * 0.09, pz - n.z)
-							local targetYaw = math.deg(math.atan2(b.x - a.x, b.z - a.z))
-							yawDelta = math.rad(targetYaw - n.yaw)
-							swing = math.sin(now * 6.5 + n.pha
+							offset = V
