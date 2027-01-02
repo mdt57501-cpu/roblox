@@ -1760,7 +1760,11 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		jobHud.Size = UDim2.fromOffset(300, 252)
 	else
 		jobTitle.Text = "City Cleanup Depot"
-		jobPct.Text = "Pick a route in TAKE A JOB"
+		-- first step matches carried card: starter buy before first route
+		jobPct.Text = ((s.jobsDone or 0) == 0 and s.upgrades and s.upgrades.reach
+			and (s.upgrades.reach.tier or 0) == 0 and (s.coins or 0) >= 50)
+			and "START: GEAR SHOP Longer Grabber (50 starter coins), then TAKE A JOB"
+			or "Pick a route in TAKE A JOB"
 		pctFill.Size = UDim2.fromOffset(0, 16)
 		jobCounts.Text = "CLICK trash to grab it, CLICK its\nbin to sort: R-triangle RECYCLE,\nT-square TRASH, C-leaf COMPOST,\n!-diamond HAZARD (shape + letter)."
 		jobAcc.Text = "Wrong bin = clang + accuracy loss."
@@ -1887,10 +1891,4 @@ end)
 
 -- ===== REF-BAR PASS (2026-12-31, Bobby sand-sim reference) =====
 -- Chunky tutorial step card (top-centre, mirrors the live objective),
--- compass pill, hold ring, glowing objective trail to the board,
--- floating coin gains, close-up gloved-hand viewmodel when zoomed in,
--- and a vibrant chunky restyle of existing buttons/panels.
--- No new buttons, no economy, LMB/hold-E rules untouched.
-;(function()
-	local Players = game:GetService("Players")
-	local RunService = game:
+-- compass pill, hold ring, glowing objective trail to the 

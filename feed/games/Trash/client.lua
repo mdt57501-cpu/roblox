@@ -1760,7 +1760,11 @@ R.StateUpdate.OnClientEvent:Connect(function(s)
 		jobHud.Size = UDim2.fromOffset(300, 252)
 	else
 		jobTitle.Text = "City Cleanup Depot"
-		jobPct.Text = "Pick a route in TAKE A JOB"
+		-- first step matches carried card: starter buy before first route
+		jobPct.Text = ((s.jobsDone or 0) == 0 and s.upgrades and s.upgrades.reach
+			and (s.upgrades.reach.tier or 0) == 0 and (s.coins or 0) >= 50)
+			and "START: GEAR SHOP Longer Grabber (50 starter coins), then TAKE A JOB"
+			or "Pick a route in TAKE A JOB"
 		pctFill.Size = UDim2.fromOffset(0, 16)
 		jobCounts.Text = "CLICK trash to grab it, CLICK its\nbin to sort: R-triangle RECYCLE,\nT-square TRASH, C-leaf COMPOST,\n!-diamond HAZARD (shape + letter)."
 		jobAcc.Text = "Wrong bin = clang + accuracy loss."
@@ -1904,7 +1908,7 @@ end)
 		hint = "Follow the green arrows - scroll in close for your grabber",
 		steps = 7, npc = "Foreman Dee",
 		dialogue = {
-			{ "Foreman Dee", "New boots! Grab a route in TAKE A JOB, then follow the green arrows to the trash." },
+			{ "Foreman Dee", "New boots! GEAR SHOP Longer Grabber (50 starter coins) first, then grab a route in TAKE A JOB and follow the green arrows." },
 			{ "Foreman Dee", "Click trash where your mouse is to grab it, then click the matching bin. Shape badges never lie." },
 			{ "Foreman Dee", "Got coins burning a hole? CREW on the left rail hires sorters who earn while you work." },
 		},
@@ -3218,7 +3222,7 @@ end)()
 	body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 	body.TextYAlignment = Enum.TextYAlignment.Top
 	body.Text = table.concat({
-		"1. Open TAKE A JOB (right side) and pick a route.",
+		"1. GEAR SHOP Longer Grabber (50 starter coins) first, then TAKE A JOB (right) pick a route.",
 		"2. Then LEFT-CLICK a piece of trash to grab it (click where",
 		"    your mouse points - the claw reaches it).",
 		"3. LEFT-CLICK the matching colour bin to sort it.",

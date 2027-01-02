@@ -5573,6 +5573,12 @@ sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrappe
 		end
 		local binPos = {}
 		for _, b in ipairs(s.bins) do table.insert(binPos, { cat = b.cat, x = b.x + s.ox, z = b.z + s.oz }) end
+		-- finale trail target: carrying a bagged load (cat "compactor")
+		-- matched no bin, so chevrons vanished exactly when the hopper
+		-- became the objective. Mouth pos is already world coords.
+		if s.finaleSpawned and s.mouth then
+			table.insert(binPos, { cat = "compactor", x = s.mouth.Position.X, z = s.mouth.Position.Z })
+		end
 		job = { id = s.def.id, title = s.def.title, tier = s.def.tier, pct = sitePct(s), bins = binPos,
 			collected = s.collectedCount, total = s.total, remaining = remaining,
 			accuracy = s.attempts > 0 and (s.correct / s.attempts * 100) or 100,

@@ -264,7 +264,7 @@ end
 local objectiveLabel = make("TextLabel", { Name = "Objective",
 	Position = UDim2.new(0.14, 0, 0, 172), Size = UDim2.new(0.72, 0, 0, 44), -- spawn-fix scale width
 	BackgroundTransparency = 1,
-	Text = "START: open TAKE A JOB (left) - take a QUICK job",
+	Text = "START: SHOP Steel-Edge Shovel (60 starter coins), then TAKE A JOB - QUICK job",
 	TextColor3 = COL.text, Font = Enum.Font.GothamBold, TextSize = 17,
 	TextWrapped = true, BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25,
 	Visible = false }, root) -- WorkerC: text source for tutorial card; not a second panel
@@ -3317,7 +3317,7 @@ end)()
 		crewHint = "Invite crew from the CO-OP CREW panel.",
 		landmarks = {"Homeowner", "Shop"},
 		npcParts = {["Homeowner"] = true},
-		lines = {"Sven here. Snow's not going to shovel itself — grab a QUICK driveway in TAKE A JOB.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
+		lines = {"Sven here. SHOP Steel-Edge Shovel (60 starter coins) first, then grab a QUICK driveway in TAKE A JOB.", "Scoop with LMB, throw it clear of the path. Salt stops it icing back over.", "Watch the objective card: step, distance, and how much is cleared. Big jobs re-cover while it snows!", "Left rail: CONTRACTS tracks work, WORKERS hires/manages your crew, STATS is your career. TAKE A JOB starts work."}
 	}
 	local Players = game:GetService("Players")
 	local UIS = game:GetService("UserInputService")
@@ -4258,8 +4258,8 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. Open TAKE A JOB and pick a QUICK job.",
-    "2. Pick a QUICK job first, then a BIG house.",
+    "1. SHOP Steel-Edge Shovel (60 starter coins) first.",
+    "2. Then TAKE A JOB: QUICK job first, BIG house later.",
     "3. Hold LEFT CLICK to scoop, throw snow in the pile.",
     "4. Hold E to talk / use prompts. T = dialogue.",
     "5. WORKERS button: hire helpers, check stars + stats,",
