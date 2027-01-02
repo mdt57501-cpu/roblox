@@ -424,7 +424,7 @@ local questProg = makeLabel(questPanel, "QuestProg", UDim2.new(0, 90, 0, 18), UD
 
 -- objective line, top centre
 local objectiveLabel = makeLabel(gui, "Objective", UDim2.new(0.4, 0, 0, 44), UDim2.new(0.32, 0, 0, 64),
-	"START: chop a pine (Left Mouse), sell logs at the SAWMILL", 17, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
+	"START: SHOP (right) Axe Power 40 or Log Capacity 35, then chop a pine", 17, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
 local objStroke = Instance.new("UIStroke")
 objStroke.Thickness = 1.6
 objStroke.Color = Color3.fromRGB(14, 26, 40)
@@ -755,7 +755,7 @@ local function togglePanel(p)
 	end
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Job taken: follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("First: SHOP (right) Axe Power 40 or Log Capacity 35, then follow the gold marker to a pine and swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -2059,5 +2059,4 @@ refresh = function(data)
 		local prestige = data.prestigeLevel or data.prestige or 0
 		prestigeRow.pipLbl.Text = "Legend x" .. prestige .. " · log value x"
 			.. string.format("%.2f", data.prestigeMult or 1)
-		local eligible = (data.level or 1) >= PRESTIGE_LEVEL
-			or (data.prestigeProgress or 0
+		local eligible = (data.level or 1) >= PRESTIGE_LEVE

@@ -1,4 +1,18 @@
-Ver = nil, -1
+P", { "UI_AxeIcon", "UI_LogIcon" } },
+		{ "HOW TO PLAY", { "UI_HowToIcon", "UI_TalkBubbleIcon" } },
+		{ "NEXT", { "UI_TalkBubbleIcon" } },
+	}
+	local function versionOf(childName, base)
+		if childName == base then return 0 end
+		if string.sub(childName, 1, #base + 2) == base .. "_v" then
+			local digits = string.sub(childName, #base + 3)
+			if string.match(digits, "^%d+$") then return tonumber(digits) end
+		end
+		return nil
+	end
+	local function textureFor(names)
+		for _, base in ipairs(names) do
+			local best, bestVer = nil, -1
 			for _, folder in ipairs(RS:GetChildren()) do
 				if folder.Name == "MuseTextures" then
 					for _, child in ipairs(folder:GetChildren()) do

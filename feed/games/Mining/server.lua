@@ -2949,7 +2949,7 @@ local function sanitizeSave(saved)
 				local workerWorked = {}
 				if type(sv.workerWorked) == "table" then
 					for _, wdef in ipairs(CONFIG.WorkerDefs) do
-						local n = cleanRange(sv.workerWorked[wdef.id], 0, 0, 10000)
+						local n = cleanRange(sv.workerWorked[wdef.id] or sv.workerWorked[tostring(wdef.id)], 0, 0, 10000)
 						if n > 0 then workerWorked[wdef.id] = math.floor(n) end
 					end
 				end
@@ -3551,7 +3551,12 @@ local function buildInstance(player, def)
 	inst.bonusZone = (saved and saved.bonusZone) or rng:NextInteger(1, def.zones)
 	inst.workerWorked = {}
 	if saved and type(saved.workerWorked) == "table" then
-		for id, n in pairs(saved.workerWorked) do inst.workerWorked[id] = n end
+		for id, n in pairs(saved.workerWorked) do
+			local nid = math.floor(tonumber(id) or 0)
+			if CONFIG.WorkerDefs[nid] and (tonumber(n) or 0) > 0 then
+				inst.workerWorked[nid] = math.floor(n)
+			end
+		end
 	end
 	local prevWorld = world
 	world = folder

@@ -424,7 +424,7 @@ local questProg = makeLabel(questPanel, "QuestProg", UDim2.new(0, 90, 0, 18), UD
 
 -- objective line, top centre
 local objectiveLabel = makeLabel(gui, "Objective", UDim2.new(0.4, 0, 0, 44), UDim2.new(0.32, 0, 0, 64),
-	"START: chop a pine (Left Mouse), sell logs at the SAWMILL", 17, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
+	"START: SHOP (right) Axe Power 40 or Log Capacity 35, then chop a pine", 17, Color3.fromRGB(255, 244, 205), Enum.TextXAlignment.Center)
 local objStroke = Instance.new("UIStroke")
 objStroke.Thickness = 1.6
 objStroke.Color = Color3.fromRGB(14, 26, 40)
@@ -755,7 +755,7 @@ local function togglePanel(p)
 	end
 	p.Visible = not was
 end
-startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("Job taken: follow the gold marker to a pine, then Left Mouse / CHOP! to swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
+startButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); shop.Visible=false; questsPanel.Visible=false; settingsPanel.Visible=false; rewardsPanel.Visible=false; if showToast then showToast("First: SHOP (right) Axe Power 40 or Log Capacity 35, then follow the gold marker to a pine and swing. Sell logs at the SAWMILL.") end end) -- start work, NOT another goals panel
 shopButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(shop) end)
 questsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(questsPanel) end)
 settingsButton.MouseButton1Click:Connect(function() SND.play("ui", "click"); togglePanel(settingsPanel) end)
@@ -3235,7 +3235,7 @@ end)
 		b.MouseButton1Click:Connect(def[3])
 	end
 	-- dialogue typewriter + minimap dots
-	local mapT = 0
+	local mapT, wSig = 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		if dlg.Visible and not dlgDone then
 			local line = CFG.dialogue[dlgIdx]
@@ -3243,6 +3243,13 @@ end)
 				dlgShown = math.min(#line[2], dlgShown + (dt or 0.016) * 55)
 				dlgText.Text = string.sub(line[2], 1, math.floor(dlgShown))
 			end
+		end
+		-- PW lesson: worker rows rebuild when helper/coins change
+		-- (fixed 0.45s post-click delay alone went stale on slow state)
+		if wpanel.Visible and lastState then
+			local sig = tostring(lastState.coins or 0) .. "|" .. tostring(lastState.helper or 0)
+				.. "|" .. tostring(lastState.helperRole or "pine") .. "|" .. tostring(lastState.helperCost or "")
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then
@@ -3301,7 +3308,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. TAKE A JOB, then follow the GREEN arrows to a pine and swing.",
+    "1. SHOP (right): Axe Power 40 or Log Capacity 35 with starter coins, then follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
     "3. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",

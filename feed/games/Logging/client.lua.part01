@@ -1,4 +1,5 @@
-) >= (data.prestigeNeed or PRESTIGE_COINS)
+L
+			or (data.prestigeProgress or 0) >= (data.prestigeNeed or PRESTIGE_COINS)
 		prestigeRow.button.Text = "PRESTIGE"
 		prestigeRow.button.BackgroundColor3 = eligible
 			and Color3.fromRGB(165, 80, 190) or Color3.fromRGB(95, 95, 105)
@@ -1173,7 +1174,7 @@ end)
 		b.MouseButton1Click:Connect(def[3])
 	end
 	-- dialogue typewriter + minimap dots
-	local mapT = 0
+	local mapT, wSig = 0, nil
 	RunService.RenderStepped:Connect(function(dt)
 		if dlg.Visible and not dlgDone then
 			local line = CFG.dialogue[dlgIdx]
@@ -1181,6 +1182,13 @@ end)
 				dlgShown = math.min(#line[2], dlgShown + (dt or 0.016) * 55)
 				dlgText.Text = string.sub(line[2], 1, math.floor(dlgShown))
 			end
+		end
+		-- PW lesson: worker rows rebuild when helper/coins change
+		-- (fixed 0.45s post-click delay alone went stale on slow state)
+		if wpanel.Visible and lastState then
+			local sig = tostring(lastState.coins or 0) .. "|" .. tostring(lastState.helper or 0)
+				.. "|" .. tostring(lastState.helperRole or "pine") .. "|" .. tostring(lastState.helperCost or "")
+			if sig ~= wSig then wSig = sig; refreshWorkers() end
 		end
 		mapT += dt or 0.016
 		if mapT > 0.15 then
@@ -1239,7 +1247,7 @@ body.Font = Enum.Font.GothamBold; body.TextSize = 19; body.TextColor3 = Color3.f
 body.TextWrapped = true; body.TextXAlignment = Enum.TextXAlignment.Left
 body.TextYAlignment = Enum.TextYAlignment.Top
 body.Text = table.concat({
-    "1. TAKE A JOB, then follow the GREEN arrows to a pine and swing.",
+    "1. SHOP (right): Axe Power 40 or Log Capacity 35 with starter coins, then follow the GREEN arrows to a pine and swing.",
     "2. CLICK Left Mouse when the needle hits the centre notch = CRIT. Sell logs at the mill pad.",
     "3. Unlock Oak, then Redwood, as you earn.",
     "4. Hold E to talk / use prompts.",
@@ -1943,18 +1951,4 @@ end)()
 		{ "MAP", { "UI_MapPinIcon" } },
 		{ "TALK", { "UI_TalkBubbleIcon" } },
 		{ "TRAIL", { "UI_TrailArrowsIcon" } },
-		{ "CHOP", { "UI_AxeIcon", "UI_LogIcon" } },
-		{ "HOW TO PLAY", { "UI_HowToIcon", "UI_TalkBubbleIcon" } },
-		{ "NEXT", { "UI_TalkBubbleIcon" } },
-	}
-	local function versionOf(childName, base)
-		if childName == base then return 0 end
-		if string.sub(childName, 1, #base + 2) == base .. "_v" then
-			local digits = string.sub(childName, #base + 3)
-			if string.match(digits, "^%d+$") then return tonumber(digits) end
-		end
-		return nil
-	end
-	local function textureFor(names)
-		for _, base in ipairs(names) do
-			local best, best
+		{ "CHO
