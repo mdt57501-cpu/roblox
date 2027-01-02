@@ -1,3 +1,7 @@
+	cursor = math.max(cursor, gap[2])
+		end
+		emit(cursor, aMax)
+	end
 	local fenceGaps = { { doorA - 3.2, doorA + 3.2 }, { driveA - 7.2, driveA + 7.2 } }
 	frontSegments("Front", 2.2, 31.7, 3.2, backFace, W.fence, nil, fenceGaps)
 	frontSegments("Front", 2.2, 32.3, 3.2, frontFace, W.fence, nil, fenceGaps)
@@ -1518,8 +1522,15 @@ function sendState(player)
 	if not d then return end
 	local ok, jobCount = pcall(CONFIG._sendStateFull, player)
 	if ok then
-		print("[Muse PW] state sent jobs=" .. tostring(jobCount)
-			.. " player=" .. tostring(player.Name))
+		-- info-once per player+jobCount: sendState fires on spray
+		-- ticks + the 5s broadcast, printing every time flooded Play
+		-- output and buried real errors.
+		CONFIG._stateLogged = CONFIG._stateLogged or {}
+		if CONFIG._stateLogged[player] ~= jobCount then
+			CONFIG._stateLogged[player] = jobCount
+			print("[Muse PW] state sent jobs=" .. tostring(jobCount)
+				.. " player=" .. tostring(player.Name))
+		end
 		return
 	end
 	warn("[Muse PW] full sendState failed, sending minimal jobs fallback: "
@@ -1764,10 +1775,4 @@ end
 ---------------------------------------------------------------- WAND TOOL (5 visual tiers by pressure)
 local TIER_COLORS = {
 	-- tier 0 was gray (140,146,154): Bobby's held gun read white/
-	-- part-built. Starter gun is now teal/orange like the brand.
-	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
-	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
-}
-local NOZZLE_TIP_COLORS = {
-	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
-	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB
+	-- part

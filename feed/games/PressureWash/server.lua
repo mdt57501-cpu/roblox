@@ -328,6 +328,7 @@ Players.PlayerRemoving:Connect(function(player)
 		if CONFIG._earlyJoins[i] == player then table.remove(CONFIG._earlyJoins, i) end
 	end
 	CONFIG._requestStateAt[player] = nil
+	if CONFIG._stateLogged then CONFIG._stateLogged[player] = nil end
 end)
 
 local worldRoot = Instance.new("Folder")
@@ -9615,8 +9616,15 @@ function sendState(player)
 	if not d then return end
 	local ok, jobCount = pcall(CONFIG._sendStateFull, player)
 	if ok then
-		print("[Muse PW] state sent jobs=" .. tostring(jobCount)
-			.. " player=" .. tostring(player.Name))
+		-- info-once per player+jobCount: sendState fires on spray
+		-- ticks + the 5s broadcast, printing every time flooded Play
+		-- output and buried real errors.
+		CONFIG._stateLogged = CONFIG._stateLogged or {}
+		if CONFIG._stateLogged[player] ~= jobCount then
+			CONFIG._stateLogged[player] = jobCount
+			print("[Muse PW] state sent jobs=" .. tostring(jobCount)
+				.. " player=" .. tostring(player.Name))
+		end
 		return
 	end
 	warn("[Muse PW] full sendState failed, sending minimal jobs fallback: "
@@ -11266,13 +11274,12 @@ end)
 --     guarded twice: playerData presence (done) and _initing (loadData
 --     yields on the DataStore, so a second path can arrive mid-init).
 CONFIG._initPlayer = function(player)
-	print("[Muse PW] init player=" .. tostring(player.Name)
-		.. " already=" .. tostring(playerData[player] ~= nil))
 	if playerData[player] then
 		sendState(player) -- already in: just refresh, never re-init
 		return
 	end
 	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
+	print("[Muse PW] init player=" .. tostring(player.Name)) -- once per real init
 	CONFIG._initing[player] = true
 	local ok, err = pcall(function()
 		if not player:FindFirstChild("leaderstats") then

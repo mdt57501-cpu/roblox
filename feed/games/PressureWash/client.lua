@@ -2927,7 +2927,26 @@ function rebuildJobs()
 end
 
 function rebuildShop()
-	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel) }
+	-- Server buys only within ShopBuyRadius (34) of ShopPos; mirror
+	-- that here so a BUY button at spawn never looks live then gets
+	-- rejected. nearShop is in the signature: the 5s state broadcast
+	-- (or reopening SHOP) refreshes the buttons once you walk in.
+	local nearShop = false
+	do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root and type(state.shopPos) == "table"
+			and tonumber(state.shopPos.x) and tonumber(state.shopPos.z) then
+			local dx = root.Position.X - state.shopPos.x
+			local dz = root.Position.Z - state.shopPos.z
+			local dy = root.Position.Y - 4 -- server ShopPos.Y
+			nearShop = (dx * dx + dy * dy + dz * dz) <= 34 * 34
+		elseif not state.shopPos then
+			nearShop = not atSite() -- old state: never lock the till
+		end
+	end
+	local parts = { tostring(state.coins), tostring(state.location), tostring(state.fundLevel),
+		tostring(nearShop) }
 	for _, item in ipairs(SHOP_ITEMS) do
 		table.insert(parts, item.id .. "=" .. tostring(priceOf(item.id))
 			.. ":" .. tostring(item.ownedKey and state.owned[item.ownedKey])
@@ -2940,7 +2959,9 @@ function rebuildShop()
 	-- Hub-only shop: on site the panel is a catalogue, not a till.
 	shopHint.Text = atSite()
 		and "Shop is back at the hub -- return there to buy. Browsing is fine."
-		or "The shop is here at the hub -- walk in to buy. On a job site you can look, but buying waits until you are back."
+		or (nearShop
+			and "You're at the shop -- BUY works here. Longer Hose is the first buy (250)."
+			or "Walk north to the Pressure Pro Shop (follow the SHOP marker) to buy -- browsing here is fine.")
 	shopHint.TextColor3 = atSite() and COL.red or COL.amber
 
 	for i, item in ipairs(SHOP_ITEMS) do
@@ -2949,7 +2970,7 @@ function rebuildShop()
 		local tier = item.tierKey and (tonumber(state.tiers[item.tierKey]) or 0) or nil
 		local maxed = (item.kind == "tier" and price == nil and tier ~= nil and tier >= MAX_TIER)
 		local afford = price == nil or (state.coins or 0) >= price
-		local shopHere = not atSite()
+		local shopHere = nearShop and not atSite()
 
 		local row = panelFrame(shopList, UDim2.fromOffset(564, 84), nil)
 		row.LayoutOrder = i
@@ -2979,7 +3000,7 @@ function rebuildShop()
 		elseif maxed then
 			buyText, buyColor = "MAXED", COL.grey
 		elseif not shopHere and price ~= nil then
-			buyText = fmt(price) .. " coins\nat the hub"
+			buyText = fmt(price) .. " coins\n" .. (atSite() and "at the hub" or "walk to shop")
 			buyColor = COL.grey
 		elseif price ~= nil then
 			buyText = "BUY\n" .. fmt(price) .. " coins"
@@ -2994,6 +3015,8 @@ function rebuildShop()
 		connect(buy, "MouseButton1Click", function()
 			if atSite() and not owned and not maxed then
 				showToast("Shop is back at the hub -- Return to hub to buy.")
+			elseif not nearShop and not owned and not maxed then
+				showToast("Walk north to the Pressure Pro Shop (follow the SHOP marker), then BUY.")
 			elseif owned then
 				showToast("Already owned.")
 			elseif maxed then
@@ -3130,9 +3153,7 @@ end
 local settingsNote = label(settingsList,
 	"Controls: LEFT MOUSE hold + aim = spray (SPRAY button on touch). "
 		.. "Hold E / tap = prompts. 1-4 nozzle, FOAM/TAKE A JOB/SHOP/RETURN "
-		.. "are buttons, Shift sprint. Trucks are parked decoration; refill beside one. "
-		.. "(W/S + A/D, Space brake; GAS/BRAKE/steer pedals on touch), "
-		.. "hold E / EXIT to get out -- refill rides with you.\n\n"
+		.. "are buttons, Shift sprint. Trucks are parked decoration; refill free beside one.\n\n"
 		.. "Hub + private sites: you start at the hub. TAKE A JOB (top "
 		.. "right) is the only job list; picking one sends you to your own site -- nobody "
 		.. "else's dirt, nobody waiting on you. Return to hub any time; "

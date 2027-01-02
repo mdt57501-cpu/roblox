@@ -1,4 +1,31 @@
-rec.def.h
+pe(z) == "table" and (tonumber(z.pct) or 0) < 95 then
+				anyUnfinished = true
+				local zp = type(z.pos) == "table" and z.pos or z
+				local zx, zz = tonumber(zp.x), tonumber(zp.z)
+				if zx and zz then
+					local d2 = (zx - px) ^ 2 + (zz - pz) ^ 2
+					if not bestD2 or d2 < bestD2 then
+						best, bestD2 = { x = zx, z = zz, name = z.name }, d2
+					end
+				end
+			end
+		end
+	end
+	if best then return best end
+	if not anyUnfinished then return nil end
+	local scan = settings._washScan
+	local now = os.clock()
+	if scan.jobId ~= maskJobId or now - scan.at >= 1 then
+		scan.at, scan.jobId, scan.list = now, maskJobId, {}
+		for _, rec in ipairs(maskSurfaces) do
+			if rec.built and (rec._dirtBase or 0) > 0.01 then
+				local dirty, sumDu, sumDv, ratio = 0, 0, 0, 0
+				if rec.buf and rec.W and rec.H then
+					local samples = 0
+					local step = math.max(1,
+						math.floor(math.sqrt(rec.W * rec.H / 400)))
+					for py = 0, rec.H - 1, step do
+						local dv = (0.5 - (py + 0.5) / rec.H) * rec.def.h
 						for pxx = 0, rec.W - 1, step do
 							samples += 1
 							if buffer.readu8(rec.buf,
@@ -2325,25 +2352,4 @@ settings.TRAIL.start()
 			if not rail then b.TextXAlignment = Enum.TextXAlignment.Left
 				mk("UIPadding", { PaddingLeft = UDim.new(0, 54) }, b) end
 		elseif D.art == "map" then
-			-- folded map: three panels, route dots, pin
-			local shades = { Color3.fromRGB(220, 245, 220), Color3.fromRGB(180, 230, 200), Color3.fromRGB(220, 245, 220) }
-			for i = 0, 2 do
-				art(b, "map_fold" .. i, 6 + i * 15, 5, 14, 26, shades[i + 1], 0.12, 0, 0.18, zz)
-			end
-			for i = 0, 3 do
-				art(b, "map_route" .. i, 9 + i * 10, 24 - i * 5, 5, 5, Color3.fromRGB(220, 60, 80), 0.1, 0, 0.5, zz)
-			end
-			art(b, "map_pin", 40, 4, 9, 9, Color3.fromRGB(220, 60, 80), 0, 0, 0.5, zz)
-		elseif D.art == "talk" then
-			art(b, "talk_bubble", 8, 5, w - 16, 24, WHITE, 0.12, 0, 0.42, zz)
-			art(b, "talk_tail", 13, 26, 11, 11, WHITE, 0.12, 45, 0.25, zz)
-			for i = 0, 2 do
-				art(b, "talk_dot" .. i, w / 2 - 14 + i * 11, 14, 7, 7,
-					Color3.fromRGB(255, 110, 199), 0.05, 0, 0.5, zz)
-			end
-		elseif D.art == "trail" then
-			for i = 0, 4 do
-				art(b, "trail_step" .. i, 7 + i * 8, 28 - math.floor(math.sin(i * 1.4) * 7) - i * 3,
-					6, 6, CREAM, 0.2, 0, 0.5, zz)
-			end
-			art(b, "trail_head", w - 19, 4, 
+			-- folded 

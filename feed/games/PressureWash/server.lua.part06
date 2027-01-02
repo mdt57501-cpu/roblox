@@ -1,4 +1,10 @@
-(90, 200, 120),
+-built. Starter gun is now teal/orange like the brand.
+	[0] = Color3.fromRGB(0, 168, 168), Color3.fromRGB(52, 130, 220), Color3.fromRGB(64, 190, 110),
+	Color3.fromRGB(240, 130, 40), Color3.fromRGB(250, 196, 40),
+}
+local NOZZLE_TIP_COLORS = {
+	fan = Color3.fromRGB(120, 200, 240), jet = Color3.fromRGB(240, 160, 60),
+	turbo = Color3.fromRGB(220, 60, 60), surface = Color3.fromRGB(90, 200, 120),
 }
 
 local function toolPart(tool, handle, size, offset, color, material, shape, mesh, name)
@@ -1397,13 +1403,12 @@ end)
 --     guarded twice: playerData presence (done) and _initing (loadData
 --     yields on the DataStore, so a second path can arrive mid-init).
 CONFIG._initPlayer = function(player)
-	print("[Muse PW] init player=" .. tostring(player.Name)
-		.. " already=" .. tostring(playerData[player] ~= nil))
 	if playerData[player] then
 		sendState(player) -- already in: just refresh, never re-init
 		return
 	end
 	if CONFIG._initing[player] then return end -- init in flight; it sends state when done
+	print("[Muse PW] init player=" .. tostring(player.Name)) -- once per real init
 	CONFIG._initing[player] = true
 	local ok, err = pcall(function()
 		if not player:FindFirstChild("leaderstats") then
@@ -2020,7 +2025,4 @@ local SKIN = { Color3.fromRGB(255, 214, 178), Color3.fromRGB(240, 190, 150), Col
 local shopkeeper = makePerson("Shopkeeper", { character = "Char_Shopkeeper", skin = SKIN[4], shirt = Color3.fromRGB(52, 92, 140),
 	stripe = Color3.fromRGB(250, 200, 40), pants = Color3.fromRGB(60, 60, 70), hairColor = C.black,
 	hairStyle = "short", apron = true, glasses = true })
-local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60),
-	stripe = Color3.fromRGB(200, 90, 40), pants = Color3.fromRGB(70, 80, 140), hairColor = C.black, hairStyle = "bun", shorts = true })
-local bikeKid = makePerson("BikeKid", { character = "Char_Kid", skin = SKIN[3], shirt = Color3.fromRGB(70, 190, 120),
-	stripe = C.white, pants = Color3.fromRGB(220, 90, 60), hairColor = Color3.fromRGB(40, 28, 
+local dogWalker = makePerson("DogWalker", { character = "Char_HomeownerWoman", skin = SKIN[5], shirt = Color3.fromRGB(250, 190, 60)
