@@ -1,4 +1,35 @@
-, nil, "Backpack")
+.9, 0, 0.72, 2.5, 0.72, coat, Enum.Material.Fabric, nil, "Arm")
+		local mitten = LP(sx, 2.45, 0, 0.8, 0.85, 0.8, accent,
+			Enum.Material.Fabric, Enum.PartType.Ball, "Mitten")
+		arms[#arms + 1] = { arm = arm, armBase = arm.CFrame,
+			mitten = mitten, mittenBase = mitten.CFrame, side = sx > 0 and 1 or -1 }
+	end
+	for _, sx in ipairs({ -0.55, 0.55 }) do
+		LP(sx, 1.15, 0, 0.78, 2.3, 0.85, Color3.fromRGB(58, 62, 72),
+			Enum.Material.Fabric, nil, "Leg")
+		LP(sx, 0.32, 0.22, 0.85, 0.62, 1.5, Color3.fromRGB(44, 38, 34),
+			Enum.Material.Leather, nil, "Boot")
+	end
+	-- round-3 variety: hair peeking under hat, glasses/beard/backpack/
+	-- held mug or phone, coat stripe -- seeded so cast stays stable
+	local hairC = HAIRS[r:NextInteger(1, #HAIRS)]
+	for _, sgn in ipairs({ -1, 1 }) do
+		HG(sgn * 0.72, 6.05, -0.1, 0.34, 1.15, 1.05, hairC,
+			Enum.Material.SmoothPlastic, Enum.PartType.Ball, "HairSide")
+	end
+	local roll = r:NextNumber()
+	if roll < 0.34 then -- glasses
+		HG(0, 6.5, 0.74, 1.24, 0.42, 0.1, Color3.fromRGB(30, 30, 34),
+			Enum.Material.Glass, nil, "Glasses")
+	elseif roll < 0.58 then -- beard
+		HG(0, 5.78, 0.52, 0.95, 0.85, 0.55, hairC,
+			Enum.Material.Fabric, Enum.PartType.Ball, "Beard")
+	end
+	LP(0, 4.62, 0.69, 2.18, 0.34, 0.1, accent,
+		Enum.Material.Fabric, nil, "CoatStripe")
+	if r:NextNumber() < 0.45 then -- backpack
+		LP(0, 3.85, -0.95, 1.55, 2.15, 0.75, accent,
+			Enum.Material.Fabric, nil, "Backpack")
 		LP(0, 4.55, -1.36, 1.2, 0.7, 0.14,
 			Color3.fromRGB(240, 238, 232), Enum.Material.Fabric, nil, "PackFlap")
 	end
@@ -1969,20 +2000,4 @@ for _,s in ipairs({-1,1}) do
   for i=0,5 do local a=i*math.pi/3; box("DeepSpoke",cx+s*3.4,2.2+math.sin(a)*1.1,cz+2.95,0.18,2.3,0.18,CREAM,Enum.Material.Wood) end
 end
 box("DeepUmbrellaPole",cx,7,cz,0.35,6.5,0.35,DARK,Enum.Material.Metal)
-for i=0,7 do local a=i*math.pi/4; P("DeepUmbrella",Vector3.new(5.6,0.35,3.4),CFrame.new(cx+math.cos(a)*2.8,10.4,cz+math.sin(a)*2.8)*CFrame.Angles(0,-a,0.28),i%2==0 and CORAL or CREAM,Enum.Material.Fabric,"Wedge") end
-for i=1,5 do local mx=cx-3.4+i*1.5; P("DeepMug",Vector3.new(0.85,0.95,0.95),CFrame.new(mx,4.6,cz+1.4)*CFrame.Angles(0,0,math.pi/2),({TEAL,GOLD,BLUE,CORAL,CREAM})[i],Enum.Material.SmoothPlastic,"Cyl")
-  box("DeepCocoaTop",mx,5.12,cz+1.4,0.8,0.12,0.8,C(90,52,30),Enum.Material.SmoothPlastic)
-  P("DeepSteam",Vector3.new(0.7,1.1,0.7),CFrame.new(mx,5.9,cz+1.4),SNOW,Enum.Material.Snow,"Ball",0.55) end
--- 3) Plow truck SE: cab glass, blade ribs, beacon, salt hopper, tire treads
-local px,pz=50,84
-box("DeepPlowBody",px,3.4,pz,15,3.6,5.6,GOLD,Enum.Material.Metal)
-box("DeepPlowCab",px+5.2,6.6,pz,5.4,3.6,5.2,GOLD,Enum.Material.Metal)
-box("DeepPlowGlass",px+7.6,7.1,pz,0.35,2.2,4.4,C(140,220,255),Enum.Material.Glass)
-for _,s in ipairs({-1,1}) do box("DeepPlowSideGlass",px+5.2,7.1,pz+s*2.65,4.2,2,0.2,C(140,220,255),Enum.Material.Glass)
-  box("DeepPlowMirror",px+7.8,6.8,pz+s*3.4,0.25,1.2,0.7,DARK,Enum.Material.Metal) end
-P("DeepBeacon",Vector3.new(1.1,1.1,1.1),CFrame.new(px+5.2,9.1,pz),C(255,140,40),Enum.Material.Neon,"Ball")
-box("DeepHopper",px-3.6,6.3,pz,7.5,2.6,5,C(70,80,95),Enum.Material.Metal)
-P("DeepSaltHeap",Vector3.new(6.6,1.8,4.2),CFrame.new(px-3.6,7.9,pz),SNOW,Enum.Material.Snow,"Ball")
-for i=-3,3 do box("DeepBladeRib",px+10.6,2.0,pz+i*1.15,0.5,3.6,0.45,CORAL,Enum.Material.Metal) end
-box("DeepBlade",px+10.2,2.0,pz,0.45,3.8,8.6,C(255,120,60),Enum.Material.Metal)
-for _,wx in ipair
+for i=0,7 do local a=i*math.pi/4; P("DeepUmbrella",Vector3.new(5.6,0.35,3.4),CFrame.new(cx+math.cos(a)*2.8,10.4,cz+math.sin(a)*2.8)*CFrame.Angles(0,-a,0.28),i%2==0 and CORAL or CREAM,Enum.Material.Fabric,

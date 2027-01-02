@@ -650,6 +650,23 @@ local function makePanel(name, title)
 		BackgroundColor3 = COL.panel, BackgroundTransparency = 0.05,
 		Visible = false, ZIndex = 10 }, root)
 	corner(panel, 16) stroke(panel, COL.stroke, 2)
+	-- Detail round: icicle fringe + frost line on the panel header --
+	-- Snow's own motif (Trash has awning/tabs, Leaf a leaf drift).
+	-- Behind the title (ZIndex 10), never eats clicks.
+	make("Frame", { Name = "PanelFrostLine", Position = UDim2.new(0, 14, 0, 58),
+		Size = UDim2.new(1, -28, 0, 3), BackgroundColor3 = Color3.fromRGB(150, 220, 255),
+		BackgroundTransparency = 0.25, BorderSizePixel = 0, Active = false,
+		ZIndex = 10 }, panel)
+	for i = 0, 17 do
+		local ic = make("Frame", { Name = "PanelIcicle",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0, 26 + i * 36, 0, -4),
+			Size = UDim2.new(0, 11, 0, 15 + (i * 37) % 17),
+			Rotation = 45, BackgroundColor3 = Color3.fromRGB(205, 240, 255),
+			BackgroundTransparency = 0.18, BorderSizePixel = 0, Active = false,
+			ZIndex = 10 }, panel)
+		corner(ic, 3)
+	end
 	make("TextLabel", { Position = UDim2.new(0, 22, 0, 14),
 		Size = UDim2.new(1, -110, 0, 40), BackgroundTransparency = 1,
 		Text = title, TextColor3 = COL.text, Font = Enum.Font.GothamBold,

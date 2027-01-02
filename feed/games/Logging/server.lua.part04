@@ -1,4 +1,73 @@
-)
+od, "Cyl")
+    end
+  end
+end
+
+-- F2 beehives (stacked boxes + roof + bee dots) + birdhouses
+for _, hive in ipairs({{41,-37},{45,-33},{-58,40}}) do
+  local x, z = hive[1], hive[2]
+  for i = 0, 2 do
+    box("FHiveBox", x, 0.85 + i*1.25, z, 2.9, 1.15, 2.9, i%2==0 and GOLD or C(255,226,150), Enum.Material.WoodPlanks, i*0.06)
+  end
+  P("FHiveRoof", Vector3.new(3.7,1.5,3.7), CFrame.new(x,4.95,z)*CFrame.Angles(0,math.pi/2,0), CORAL, Enum.Material.Slate, "Wedge")
+  box("FHiveDoor", x, 0.75, z+1.48, 1.5, 0.5, 0.16, INK, Enum.Material.Wood)
+  for i = 0, 6 do
+    P("FBee", Vector3.new(0.34,0.3,0.44),
+      CFrame.new(x+math.sin(i*2.7)*2.6, 2.2+(i%3)*0.8, z+2.2+math.cos(i*2.7)*1.2), GOLD, Enum.Material.Neon, "Ball")
+  end
+end
+for _, bh in ipairs({{-104,44,CORAL},{-84,34,TEAL},{64,-24,GOLD},{96,26,CORAL}}) do
+  local x, z, col = bh[1], bh[2], bh[3]
+  P("FBirdPole", Vector3.new(0.55,8.5,0.55), CFrame.new(x,4.25,z)*CFrame.Angles(0,0,math.pi/2), WOOD2, Enum.Material.Wood, "Cyl")
+  box("FBirdHouse", x, 9.6, z, 2.5, 2.7, 2.5, col, Enum.Material.WoodPlanks)
+  P("FBirdRoof", Vector3.new(3.3,1.6,3.3), CFrame.new(x,11.6,z)*CFrame.Angles(0,math.pi/2,0), CREAM, Enum.Material.Slate, "Wedge")
+  P("FBirdHole", Vector3.new(0.95,0.95,0.24), CFrame.new(x,9.95,z+1.28), INK, Enum.Material.SmoothPlastic, "Ball")
+  beam("FBirdPerch", x,9.05,z+1.2, x,9.05,z+2.3, 0.2, WOOD, Enum.Material.Wood)
+  P("FBirdBody", Vector3.new(0.72,0.8,1.15), CFrame.new(x,9.65,z+2.0), TEAL, Enum.Material.SmoothPlastic, "Ball")
+  P("FBirdHead", Vector3.new(0.58,0.55,0.6), CFrame.new(x,10.25,z+2.35), C(255,170,60), Enum.Material.SmoothPlastic, "Ball")
+  P("FBirdBeak", Vector3.new(0.26,0.26,0.6), CFrame.new(x,10.18,z+2.95)*CFrame.Angles(math.pi,0,0), CORAL, Enum.Material.SmoothPlastic, "Wedge")
+end
+
+-- F2 resin taps: spile + bucket on pine-edge trunks (standalone posts)
+for _, tap in ipairs({{-52,-36},{-44,30},{13,43}}) do
+  local x, z = tap[1], tap[2]
+  P("FTapTrunk", Vector3.new(2.0,11,2.0), CFrame.new(x,5.5,z)*CFrame.Angles(0,0,math.pi/2), C(122,78,48), Enum.Material.Wood, "Cyl")
+  for i = 0, 3 do
+    P("FTapBark", Vector3.new(0.3,10.4,0.3), CFrame.new(x+math.cos(i*1.57)*1.02,5.5,z+math.sin(i*1.57)*1.02), C(92,56,34), Enum.Material.Wood)
+  end
+  for t = 0, 2 do
+    local w = 8.5 - t*2.1
+    P("FTapCanopy", Vector3.new(w*0.55,2.3,w*0.55), CFrame.new(x,12.4+t*2.6,z), C(26,150,92), Enum.Material.Grass, "Ball")
+    for i = 0, 5 do
+      local a = i*math.pi/3 + t*0.5
+      P("FTapFrond", Vector3.new(w*0.5,1.1,w*0.66),
+        CFrame.new(x+math.cos(a)*w*0.3, 11.9+t*2.6, z+math.sin(a)*w*0.3)*CFrame.Angles(math.sin(a)*0.58,-a,-math.cos(a)*0.58),
+        C(20,138,84), Enum.Material.Grass, "Wedge")
+    end
+  end
+  beam("FTapSpile", x,4.6,z+0.8, x,4.25,z+2.0, 0.24, C(190,205,218), Enum.Material.Metal)
+  P("FTapBucket", Vector3.new(1.5,1.7,1.5), CFrame.new(x,3.15,z+2.15)*CFrame.Angles(0,0,math.pi/2), CORAL, Enum.Material.Metal, "Cyl")
+  P("FTapSap", Vector3.new(1.25,0.22,1.25), CFrame.new(x,3.95,z+2.15)*CFrame.Angles(0,0,math.pi/2), GOLD, Enum.Material.Neon, "Cyl")
+end
+
+-- F3 carved totem at redwood approach: stacked faces, wings, beaks
+do
+  local x, z = 97, -15
+  local faces = {
+    {C(240,110,70), C(255,244,214)}, {C(20,184,166), C(255,196,64)},
+    {C(255,196,64), C(200,70,60)}, {C(120,90,200), C(255,244,214)},
+  }
+  P("FTotemBase", Vector3.new(4.6,1.4,4.6), CFrame.new(x,0.7,z)*CFrame.Angles(0,0,math.pi/2), C(150,156,164), Enum.Material.Slate, "Cyl")
+  for i, f in ipairs(faces) do
+    local y = 3.1 + (i-1)*3.6
+    P("FTotemSeg", Vector3.new(3.3,3.5,3.3), CFrame.new(x,y,z)*CFrame.Angles(0,0,math.pi/2), f[1], Enum.Material.Wood, "Cyl")
+    for _, sd in ipairs({-1, 1}) do
+      P("FTotemEye", Vector3.new(0.85,0.85,0.4), CFrame.new(x+sd*0.85,y+0.65,z+1.62), CREAM, Enum.Material.SmoothPlastic, "Ball")
+      P("FTotemPupil", Vector3.new(0.42,0.42,0.3), CFrame.new(x+sd*0.85,y+0.65,z+1.85), INK, Enum.Material.SmoothPlastic, "Ball")
+      P("FTotemWing", Vector3.new(3.6,1.7,0.4), CFrame.new(x+sd*3.1,y+0.5,z-0.3)*CFrame.Angles(0,sd*0.25,sd*0.38), f[2], Enum.Material.Wood, "Wedge")
+    end
+    P("FTotemBeak", Vector3.new(1.0,1.15,1.5), CFrame.new(x,y-0.55,z+1.95)*CFrame.Angles(math.pi,0,0), f[2], Enum.Material.Wood, "Wedge")
+    box("FTotemMouth", x, y-1.35, z+1.6, 1.9, 0.42, 0.3, INK, Enum.Material.Wood)
   end
   P("FTotemCrest", Vector3.new(0.5,3.2,2.2), CFrame.new(x,16.6,z), CORAL, Enum.Material.Wood, "Wedge")
 end

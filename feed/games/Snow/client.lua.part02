@@ -1,4 +1,21 @@
-se
+eartbeat:Connect(onTick)
+	else
+		task.spawn(function() while true do task.wait(0.1); onTick() end end)
+	end
+	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
+end)()
+
+-- DEEP-UI snow (2026-12-31): playful clear HOW-TO button + card
+-- (hidden default, no black box), brighter objective chevron trail.
+-- Worker cards/dialogue/objective card already in WorkerE overlay above.
+;(function()
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+if not player then return end
+local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
+if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
+local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = false; gui.Parent = guiParent
 -- responsive: unscaled 460px card overflowed phone widths
 local uiScale = Instance.new("UIScale"); uiScale.Parent = gui

@@ -1,4 +1,29 @@
-rent = panel
+
+	closeBtn.Position = UDim2.new(1, -52, 0, 6)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(52, 62, 78)
+	closeBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 18
+	closeBtn.ZIndex = 11
+	closeBtn.Parent = panel
+	if closeBtn.MouseButton1Click then
+		closeBtn.MouseButton1Click:Connect(function() R5C.panelOpen = false end)
+	end
+	R5C.rowNames = {}
+	local rows = {}
+	for i = 1, 6 do
+		local row = Instance.new("TextButton")
+		row.Name = "R7_InviteRow" .. i
+		row.Size = UDim2.new(1, -28, 0, 48)
+		row.Position = UDim2.new(0, 14, 0, 84 + (i - 1) * 54)
+		row.BackgroundColor3 = Color3.fromRGB(44, 84, 64)
+		row.TextColor3 = Color3.fromRGB(245, 248, 255)
+		row.Font = Enum.Font.GothamBold
+		row.TextSize = 16
+		row.AutoButtonColor = true
+		row.Visible = false
+		row.ZIndex = 11
+		row.Parent = panel
 		local rc = Instance.new("UICorner")
 		rc.CornerRadius = UDim.new(0, 9)
 		rc.Parent = row
@@ -1961,21 +1986,4 @@ end)()
 		if panel.Visible and tickN % 60 == 0 then rebuildList() end
 	end
 	if RunService.Heartbeat then
-		RunService.Heartbeat:Connect(onTick)
-	else
-		task.spawn(function() while true do task.wait(0.1); onTick() end end)
-	end
-	print("[WorkerE] UI overlay ready: objective/dialogue/card/panel/rail/trail/minimap")
-end)()
-
--- DEEP-UI snow (2026-12-31): playful clear HOW-TO button + card
--- (hidden default, no black box), brighter objective chevron trail.
--- Worker cards/dialogue/objective card already in WorkerE overlay above.
-;(function()
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local player = Players.LocalPlayer
-if not player then return end
-local guiParent = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 5)
-if not guiParent or guiParent:FindFirstChild("DeepUI") then return end
-local gui = Instance.new("ScreenGui"); gui.Name = "DeepUI"; gui.ResetOnSpawn = fal
+		RunService.H

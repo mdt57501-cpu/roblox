@@ -459,6 +459,13 @@ local carryBack, carryFill = bar(gui, "CarryBar", UDim2.new(0.84, 0, 0, 26), UDi
 	Color3.fromRGB(190, 150, 90))
 local carryLabel = makeLabel(carryBack, "Carry", UDim2.new(1, 0, 1, 0), UDim2.new(0, 0, 0, 0),
 	"Logs 0/15", 15, Color3.fromRGB(255, 255, 255), Enum.TextXAlignment.Center)
+carryLabel.ZIndex = 7
+for ci = 1, 9 do -- log-stack segment ticks (unique to Logging)
+	local tick = Instance.new("Frame"); tick.Name = "CarryTick" .. ci
+	tick.Size = UDim2.new(0, 3, 1, 0); tick.Position = UDim2.new(ci / 10, -1, 0, 0)
+	tick.BackgroundColor3 = Color3.fromRGB(96, 58, 30); tick.BackgroundTransparency = 0.35
+	tick.BorderSizePixel = 0; tick.ZIndex = 6; tick.Parent = carryBack
+end
 local xpBack, xpFill = bar(gui, "XpBar", UDim2.new(0.84, 0, 0, 13), UDim2.new(0.08, 0, 1, -54 - TOUCH_RAISE),
 	Color3.fromRGB(140, 235, 150))
 local xpLabel = makeLabel(gui, "XpText", UDim2.new(0.84, 0, 0, 16), UDim2.new(0.08, 0, 1, -38 - TOUCH_RAISE),
@@ -1871,7 +1878,7 @@ refresh = function(data)
 	carryLabel.Text = "Logs " .. carry .. "/" .. capacity .. "  (worth " .. fmt(data.carryValue) .. ")"
 	local carryFrac = capacity > 0 and math.clamp(carry / capacity, 0, 1) or 0
 	carryFill.Size = UDim2.new(carryFrac, 0, 1, 0)
-	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(190, 150, 90)
+	carryFill.BackgroundColor3 = carryFrac >= 1 and Color3.fromRGB(255, 85, 85) or carryFrac >= 0.8 and Color3.fromRGB(255, 170, 60) or Color3.fromRGB(190, 150, 90) -- amber warns before full
 	local xpNext = data.xpNext or data.xpNeed or 50
 	local xpFrac = xpNext > 0 and math.clamp((data.xp or 0) / xpNext, 0, 1) or 0
 	xpFill.Size = UDim2.new(xpFrac, 0, 1, 0)
@@ -2050,12 +2057,4 @@ refresh = function(data)
 	-- achievements + collection
 	local earned = {}
 	if type(data.achievements) == "table" then
-		for _, id in ipairs(data.achievements) do earned[id] = true end
-	end
-	local achIds = { "first_fell", "fell_100", "fell_500", "fell_2000", "first_golden",
-		"streak_15", "species_9", "redwood_25", "helper_3",
-		"prestige_1", "lifetime_50k", "unlocks_2", "crit_25", "slice_10", "slice_50" } -- R8: slice_50 was missing client-side
-	for i, name in ipairs(ACHIEVEMENT_NAMES) do
-		local got = earned[achIds[i]] == true
-		achievementLabels[i].Text = (got and "★ DONE  " or "○ LOCKED  ") .. name
-		achievementLabels[i
+		for _, id in ipairs(data.achievements) d

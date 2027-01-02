@@ -1024,6 +1024,40 @@ for i = -2, 2 do
 	part(world, "PadPlankLine", Vector3.new(21.6, 0.14, 0.5), Vector3.new(SELL_POS.X, 1.04, SELL_POS.Z + i * 4.2),
 		WOOD_DARK, Enum.Material.Wood)
 end
+-- Sell-pad inlay: giant log-slice medallion (rings texture) + chevrons
+-- pointing at the mill door + sawdust mounds + corner bollards. Flat /
+-- non-collide / non-query: reads as the sell spot with NO new sign.
+do
+	local med = cyl(world, "SellMedallion", 0.22, 13.5, Vector3.new(SELL_POS.X, 1.12, SELL_POS.Z),
+		Color3.fromRGB(232, 198, 148), Enum.Material.Wood, false)
+	med.CanQuery = false; med.CastShadow = false
+	pcall(function() med:SetAttribute("TexKind", "rings") end)
+	local rim = cyl(world, "SellMedallionRim", 0.3, 14.6, Vector3.new(SELL_POS.X, 1.06, SELL_POS.Z),
+		Color3.fromRGB(122, 82, 46), Enum.Material.Wood, false)
+	rim.CanQuery = false; rim.CastShadow = false
+	for _, cz in ipairs({ -8.9, 8.9 }) do -- chevrons toward mill door (-Z) + entry edge, gold inlay
+		for _, sgn in ipairs({ -1, 1 }) do
+			local ch = part(world, "SellChevron", Vector3.new(3.4, 0.18, 0.85),
+				Vector3.new(SELL_POS.X + sgn * 1.45, 1.16, SELL_POS.Z + cz),
+				Color3.fromRGB(255, 190, 60), Enum.Material.Neon, nil, false, 0.15,
+				Vector3.new(0, sgn * 38, 0))
+			ch.CanQuery = false; ch.CastShadow = false
+		end
+	end
+	for _, c in ipairs({ { -9.6, -9.6 }, { 9.6, -9.6 }, { -9.6, 9.6 }, { 9.6, 9.6 } }) do
+		local bol = cyl(world, "SellBollard", 2.5, 1.15, Vector3.new(SELL_POS.X + c[1], 1.25, SELL_POS.Z + c[2]),
+			Color3.fromRGB(52, 92, 56), Enum.Material.Metal, false, Vector3.new(0, 0, 90))
+		bol.CanQuery = false
+		local cap = ball(world, "SellBollardCap", Vector3.new(1.25, 1.25, 1.25),
+			Vector3.new(SELL_POS.X + c[1], 2.65, SELL_POS.Z + c[2]),
+			Color3.fromRGB(255, 190, 60), Enum.Material.Neon, false)
+		cap.CanQuery = false; cap.CastShadow = false
+		local dust = ball(world, "SawdustMound", Vector3.new(3.6, 1.15, 3.6),
+			Vector3.new(SELL_POS.X + c[1] * 1.22, 0.45, SELL_POS.Z + c[2] * 1.22),
+			Color3.fromRGB(238, 210, 160), Enum.Material.Sand, false)
+		dust.CanQuery = false; dust.CastShadow = false
+	end
+end
 local millSmoke, millSawdust, bladeParts, wheelParts, conveyorLogs
 do
 	local mx, mz = -118, -25
@@ -1764,22 +1798,49 @@ local function makeTree(area, x, z)
 	leaves.Acceleration = Vector3.new(0, -12, 0)
 	leaves.Parent = leafAtt
 	-- HP billboard (shown while damaged)
+	-- HP chip: bark-dark rounded plate + log-ring dot + fill bar that
+	-- drains green->amber->red (was a bare text rectangle; core-verb
+	-- feedback on every chop). Near-only, damaged-only: no clutter.
 	local hpGui = Instance.new("BillboardGui")
 	hpGui.Name = "HpGui"
-	hpGui.Size = UDim2.fromOffset(120, 30)
-	hpGui.StudsOffset = Vector3.new(0, trunkH * 0.72 + 2, 0) -- label at canopy height
+	hpGui.Size = UDim2.fromOffset(136, 40)
+	hpGui.StudsOffset = Vector3.new(0, trunkH * 0.62 + 2.5, 0)
 	hpGui.MaxDistance = 30 -- near-only: 90 labels must not clutter/perf-hit
 	hpGui.Enabled = false
 	hpGui.Parent = parts[1]
+	local hpPlate = Instance.new("Frame")
+	hpPlate.Size = UDim2.fromScale(1, 1)
+	hpPlate.BackgroundColor3 = Color3.fromRGB(38, 30, 20)
+	hpPlate.BackgroundTransparency = 0.12
+	hpPlate.BorderSizePixel = 0
+	hpPlate.Parent = hpGui
+	local hpCorner = Instance.new("UICorner"); hpCorner.CornerRadius = UDim.new(0, 12); hpCorner.Parent = hpPlate
+	local hpStroke = Instance.new("UIStroke")
+	hpStroke.Color = Color3.fromRGB(214, 170, 96); hpStroke.Thickness = 2; hpStroke.Parent = hpPlate
+	local hpRing = Instance.new("Frame") -- log-end ring icon
+	hpRing.Size = UDim2.fromOffset(22, 22); hpRing.Position = UDim2.fromOffset(7, 5)
+	hpRing.BackgroundColor3 = Color3.fromRGB(232, 198, 148); hpRing.BorderSizePixel = 0; hpRing.Parent = hpPlate
+	local hpRingC = Instance.new("UICorner"); hpRingC.CornerRadius = UDim.new(0.5, 0); hpRingC.Parent = hpRing
+	local hpRingIn = Instance.new("Frame")
+	hpRingIn.Size = UDim2.fromOffset(12, 12); hpRingIn.Position = UDim2.fromOffset(5, 5)
+	hpRingIn.BackgroundColor3 = Color3.fromRGB(196, 152, 96); hpRingIn.BorderSizePixel = 0; hpRingIn.Parent = hpRing
+	local hpRingInC = Instance.new("UICorner"); hpRingInC.CornerRadius = UDim.new(0.5, 0); hpRingInC.Parent = hpRingIn
 	local hpLabel = Instance.new("TextLabel")
-	hpLabel.Size = UDim2.fromScale(1, 1)
-	hpLabel.BackgroundColor3 = Color3.fromRGB(30, 42, 28)
-	hpLabel.BackgroundTransparency = 0.25
+	hpLabel.Size = UDim2.new(1, -40, 0, 20); hpLabel.Position = UDim2.fromOffset(34, 3)
+	hpLabel.BackgroundTransparency = 1
 	hpLabel.Text = variant.name
-	hpLabel.TextColor3 = Color3.new(1, 1, 1)
-	hpLabel.TextScaled = true
-	hpLabel.Font = Enum.Font.GothamBold
-	hpLabel.Parent = hpGui
+	hpLabel.TextColor3 = Color3.fromRGB(255, 244, 214)
+	hpLabel.TextSize = 15; hpLabel.TextXAlignment = Enum.TextXAlignment.Left
+	hpLabel.Font = Enum.Font.GothamBlack
+	hpLabel.Parent = hpPlate
+	local hpBarBg = Instance.new("Frame")
+	hpBarBg.Size = UDim2.new(1, -16, 0, 8); hpBarBg.Position = UDim2.fromOffset(8, 27)
+	hpBarBg.BackgroundColor3 = Color3.fromRGB(18, 14, 10); hpBarBg.BorderSizePixel = 0; hpBarBg.Parent = hpPlate
+	local hpBarBgC = Instance.new("UICorner"); hpBarBgC.CornerRadius = UDim.new(0.5, 0); hpBarBgC.Parent = hpBarBg
+	local hpFill = Instance.new("Frame")
+	hpFill.Name = "HpFill"; hpFill.Size = UDim2.fromScale(1, 1)
+	hpFill.BackgroundColor3 = Color3.fromRGB(72, 205, 96); hpFill.BorderSizePixel = 0; hpFill.Parent = hpBarBg
+	local hpFillC = Instance.new("UICorner"); hpFillC.CornerRadius = UDim.new(0.5, 0); hpFillC.Parent = hpFill
 	local baseCFs, baseColors, canopySizes = {}, {}, {}
 	for _, p in ipairs(parts) do
 		baseCFs[p] = p.CFrame
@@ -1789,7 +1850,7 @@ local function makeTree(area, x, z)
 	table.insert(trees, {
 		model = model, parts = parts, canopies = canopies, stump = stump, stumpTop = stumpTop,
 		stumpRings = stumpRings, notch = notch, arrow = arrow, trunkR = trunkR,
-		chips = chips, leaves = leaves, hpGui = hpGui, hpLabel = hpLabel,
+		chips = chips, leaves = leaves, hpGui = hpGui, hpLabel = hpLabel, hpFill = hpFill,
 		area = area, variant = variant, hp = area.hp, maxHp = area.hp, alive = true,
 		respawnAt = 0, pos = Vector3.new(x, 0, z), baseCFs = baseCFs, baseColors = baseColors,
 		canopySizes = canopySizes, golden = false, falling = false, trunkH = trunkH, scale = s,
@@ -4672,6 +4733,12 @@ local function shakeTree(tree)
 	end
 	tree.hpGui.Enabled = tree.hp < tree.maxHp
 	tree.hpLabel.Text = tree.variant.name .. "  " .. math.max(tree.hp, 0) .. "/" .. tree.maxHp
+	if tree.hpFill then
+		local hf = math.clamp(tree.hp / tree.maxHp, 0, 1)
+		tree.hpFill.Size = UDim2.fromScale(math.max(hf, 0.04), 1)
+		tree.hpFill.BackgroundColor3 = hf > 0.55 and Color3.fromRGB(72, 205, 96)
+			or hf > 0.28 and Color3.fromRGB(255, 190, 60) or Color3.fromRGB(255, 92, 72)
+	end
 end
 local function fellTreeVisual(tree, awayFrom, fallDir)
 	tree.falling = true

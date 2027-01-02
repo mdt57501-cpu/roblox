@@ -1622,6 +1622,30 @@ local function makeCar(parent, x, z, yawDeg, bodyColor)
 		Enum.Material.Neon, { name = "Headlights", noJitter = true })
 	LP(0, 1.7, -6.85, 5.2, 0.6, 0.25, Color3.fromRGB(190, 40, 40),
 		Enum.Material.Neon, { name = "Taillights", noJitter = true })
+	-- Detail round: cabin was one dark glass box and lights were
+	-- single bars. Body-colour pillars split the glass, dark grille/
+	-- plate split the light bars, mirrors + skirts + hubs finish it.
+	-- Parked dressing only; detail never collides/queries.
+	for _, sx in ipairs({ -2.78, 2.78 }) do
+		for _, pz in ipairs({ -3.55, -0.4, 2.75 }) do
+			LP(sx, 2.95, pz, 0.32, 1.55, 0.5, bodyColor, Enum.Material.Metal,
+				{ query = false, shadow = false, name = "CarPillar" })
+		end
+		LP(sx * 1.16, 3.35, 2.9, 0.75, 0.65, 0.28, Color3.fromRGB(28, 32, 38),
+			Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarMirror" })
+		LP(sx * 1.08, 0.92, 0, 0.16, 0.55, 5.8, Color3.fromRGB(26, 30, 36),
+			Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarSkirt" })
+		for _, hz in ipairs({ -4.4, 4.4 }) do
+			local hp = (base * CFrame.new(sx, 1.05, hz)).Position
+			box(m, hp.X - OFF.x, hp.Y, hp.Z - OFF.z, 0.98, 1.05, 1.05,
+				Color3.fromRGB(178, 190, 202), Enum.Material.Metal, yawDeg,
+				{ shape = Enum.PartType.Cylinder, query = false, shadow = false, name = "CarHub" })
+		end
+	end
+	LP(0, 1.68, 6.92, 2.3, 0.8, 0.3, Color3.fromRGB(30, 36, 44),
+		Enum.Material.Metal, { query = false, shadow = false, name = "CarGrille" })
+	LP(0, 1.68, -6.92, 2.1, 0.85, 0.3, Color3.fromRGB(240, 246, 250),
+		Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarPlate" })
 	-- exhaust breath puff anchor look: faint vapour blobs
 	for i = 1, 3 do
 		local p = (base * CFrame.new(-2 + i * 0.4, 0.8 + i * 0.35, -7.4 - i * 0.8)).Position
@@ -2081,36 +2105,4 @@ local function makeHouse(parent, cx, cz, opts)
 			* CFrame.Angles(0, sgn > 0 and math.pi or 0, 0)
 		P(m, Vector3.new(w + 4.5, roofH, d / 2 + 3.4), cf, roofC,
 			Enum.Material.Slate, { wedge = true, collide = true, name = "RoofSlope" })
-		-- snow blanket: base slab-blob + overlapping mounds on the slope
-		local slope = math.atan2(roofH, d / 2 + 3.4)
-		-- wave 4: segmented base (single slab read as a perfect oval)
-		for seg = -1, 1 do
-			local baseSlab = blob(m, cx + seg * (w / 3),
-				roofY + roofH * 0.52 + 0.35 + (seg == 0 and 0.18 or 0),
-				cz + sgn * (d / 4 + 1.2 + seg * 0.7),
-				w / 3 + 3.2, 1.35, d / 2 + 3.2,
-				seg == 0 and SNOW_C or SNOW_SHADOW_C, SNOW_MAT,
-				{ query = false, name = "RoofSnowBase" })
-			baseSlab.CFrame = baseSlab.CFrame
-				* CFrame.Angles(sgn * slope * 0.92, 0, 0)
-		end
-		for i = 0, 8 do
-			for j = 0, 2 do
-				local fx = cx - w / 2 + (i + 0.5) * (w / 9) + (r:NextNumber() - 0.5) * 1.6
-				local t = j / 2 -- 0 ridge, 1 eave
-				local fz = cz + sgn * (1.5 + t * (d / 2 + 1.6))
-				local fy = roofY + roofH * (1 - t * 0.92) + 0.5
-				local b = blob(m, fx, fy, fz, w / 6.8, 1.5, d / 3.6,
-					r:NextNumber() < 0.2 and SNOW_SHADOW_C or SNOW_C, SNOW_MAT,
-					{ query = false, name = "RoofSnow" })
-				b.CFrame = b.CFrame * CFrame.Angles(sgn * slope * 0.85, 0, 0)
-			end
-		end
-		-- WAVE5: shingle shadow lines + pale fascia so the slope is not
-		-- one flat dark slab where snow blanket thins at the eave.
-		for li = 1, 3 do
-			local lt = li / 4
-			local line = box(m, cx, roofY + roofH * (1 - lt * 0.92) + 0.28,
-				cz + sgn * (1.5 + lt * (d / 2 + 1.6)), w + 4.2, 0.16, 0.5,
-				Color3.new(roofC.R * 0.55, roofC.G * 0.55, roofC.B * 0.55),
-				
+		-- snow blanket: base slab-blob + o

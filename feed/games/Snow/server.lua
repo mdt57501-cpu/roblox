@@ -1622,6 +1622,30 @@ local function makeCar(parent, x, z, yawDeg, bodyColor)
 		Enum.Material.Neon, { name = "Headlights", noJitter = true })
 	LP(0, 1.7, -6.85, 5.2, 0.6, 0.25, Color3.fromRGB(190, 40, 40),
 		Enum.Material.Neon, { name = "Taillights", noJitter = true })
+	-- Detail round: cabin was one dark glass box and lights were
+	-- single bars. Body-colour pillars split the glass, dark grille/
+	-- plate split the light bars, mirrors + skirts + hubs finish it.
+	-- Parked dressing only; detail never collides/queries.
+	for _, sx in ipairs({ -2.78, 2.78 }) do
+		for _, pz in ipairs({ -3.55, -0.4, 2.75 }) do
+			LP(sx, 2.95, pz, 0.32, 1.55, 0.5, bodyColor, Enum.Material.Metal,
+				{ query = false, shadow = false, name = "CarPillar" })
+		end
+		LP(sx * 1.16, 3.35, 2.9, 0.75, 0.65, 0.28, Color3.fromRGB(28, 32, 38),
+			Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarMirror" })
+		LP(sx * 1.08, 0.92, 0, 0.16, 0.55, 5.8, Color3.fromRGB(26, 30, 36),
+			Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarSkirt" })
+		for _, hz in ipairs({ -4.4, 4.4 }) do
+			local hp = (base * CFrame.new(sx, 1.05, hz)).Position
+			box(m, hp.X - OFF.x, hp.Y, hp.Z - OFF.z, 0.98, 1.05, 1.05,
+				Color3.fromRGB(178, 190, 202), Enum.Material.Metal, yawDeg,
+				{ shape = Enum.PartType.Cylinder, query = false, shadow = false, name = "CarHub" })
+		end
+	end
+	LP(0, 1.68, 6.92, 2.3, 0.8, 0.3, Color3.fromRGB(30, 36, 44),
+		Enum.Material.Metal, { query = false, shadow = false, name = "CarGrille" })
+	LP(0, 1.68, -6.92, 2.1, 0.85, 0.3, Color3.fromRGB(240, 246, 250),
+		Enum.Material.SmoothPlastic, { query = false, shadow = false, name = "CarPlate" })
 	-- exhaust breath puff anchor look: faint vapour blobs
 	for i = 1, 3 do
 		local p = (base * CFrame.new(-2 + i * 0.4, 0.8 + i * 0.35, -7.4 - i * 0.8)).Position
@@ -8341,36 +8365,47 @@ end)()
 		local g = Instance.new("Model")
 		g.Name = "HubCompact"
 		g.Parent = WS
-		local function slab(name, x, y, z, sx, sy, sz, color, yaw)
+		-- Detail round: hub ground/hedges/paths were flat SmoothPlastic
+		-- long boxes (the most-seen surfaces in the compact hub). Now
+		-- themed material + procedural TexKind, rounded hedge caps.
+		-- Same part count; caps are visual-only, hedge bases collide.
+		local function slab(name, x, y, z, sx, sy, sz, color, yaw, mat, tex, shape)
 			local p = Instance.new("Part")
 			p.Name = name
 			p.Size = Vector3.new(sx, sy, sz)
 			p.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, yaw or 0, 0)
 			p.Color = color
-			p.Material = Enum.Material.SmoothPlastic
+			p.Material = mat or Enum.Material.SmoothPlastic
+			if shape then p.Shape = shape end
+			if tex then pcall(function() p:SetAttribute("TexKind", tex) end) end
 			p.Anchored = true
 			p.CanCollide = true
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
 			p.Parent = g
 			return p
 		end
 		local cx, cz = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
 		local w, d = rect[3] - rect[1], rect[4] - rect[2]
-		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor)
-		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor)
-		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor)
-		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor)
-		slab("HedgeTopN", cx, 2.35, rect[2], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopS", cx, 2.35, rect[4], w, 0.3, 2.4, hedgeColor)
-		slab("HedgeTopW", rect[1], 2.35, cz, 2.4, 0.3, d, hedgeColor)
-		slab("HedgeTopE", rect[3], 2.35, cz, 2.4, 0.3, d, hedgeColor)
+		slab("CompactGround", cx, -0.62, cz, w + 4, 1, d + 4, groundColor, 0, Enum.Material.Snow, "snow")
+		slab("HedgeN", cx, 1.1, rect[2], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeS", cx, 1.1, rect[4], w, 2.2, 2, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeW", rect[1], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		slab("HedgeE", rect[3], 1.1, cz, 2, 2.2, d, hedgeColor, 0, Enum.Material.LeafyGrass, "leaf")
+		for _, cap in ipairs({
+			slab("HedgeTopN", cx, 2.05, rect[2], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.Snow, "snow", Enum.PartType.Cylinder),
+			slab("HedgeTopS", cx, 2.05, rect[4], w, 2.1, 2.1, hedgeColor, 0, Enum.Material.Snow, "snow", Enum.PartType.Cylinder),
+			slab("HedgeTopW", rect[1], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.Snow, "snow", Enum.PartType.Cylinder),
+			slab("HedgeTopE", rect[3], 2.05, cz, d, 2.1, 2.1, hedgeColor, math.pi / 2, Enum.Material.Snow, "snow", Enum.PartType.Cylinder),
+		}) do cap.CanCollide = false; cap.CanQuery = false; cap.CastShadow = false end
 		for _, seg in ipairs(paths) do
 			local ax, az, bx, bz = seg[1], seg[2], seg[3], seg[4]
 			local len = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
 			if len > 4 then
 				local p = slab("CompactPath", (ax + bx) / 2, 0.07, (az + bz) / 2,
-					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az))
-				p.CanCollide = false
+					6, 0.14, len, pathColor, math.atan2(bx - ax, bz - az),
+					Enum.Material.Ice, "frost")
+				p.CanCollide = false; p.CanQuery = false
 			end
 		end
 		return g
@@ -8427,7 +8462,7 @@ end)()
 	clampNpcs(npcs, RECT)
 	compactVehicles(R5.list, RECT)
 	clampSlabs(world, RECT)
-	finishHub(RECT, Color3.fromRGB(238, 244, 250), Color3.fromRGB(52, 110, 88),
+	finishHub(RECT, Color3.fromRGB(240, 248, 255), Color3.fromRGB(36, 132, 94),
 		Color3.fromRGB(206, 222, 236),
 		{ { 0, 66, 20, 58 }, { 0, 66, 0, 18 }, { 20, 58, 52, 56 }, { 0, 66, -24, 59 } })
 	report("snow", RECT)

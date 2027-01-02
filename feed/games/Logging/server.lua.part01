@@ -1,4 +1,32 @@
-= 0, 3 do -- painted yard guide lines (flat, non-collidable)
+214, 130), Enum.Material.Neon)
+	cyl(world, "OfficePlantPot", 1.5, 1.55, Vector3.new(mx - 6.7, 1.35, mz - 6.8), Color3.fromRGB(196, 96, 66), Enum.Material.SmoothPlastic, true)
+	for i = 0, 4 do
+		local ang = i / 5 * math.pi * 2
+		beam(world, "OfficePlantLeaf", Vector3.new(mx - 6.7, 2.1, mz - 6.8),
+			Vector3.new(mx - 6.7 + math.cos(ang) * 1.4, 3.8, mz - 6.8 + math.sin(ang) * 1.4), 0.32, Color3.fromRGB(64, 168, 88), Enum.Material.Grass)
+	end
+	local rugBorder = cyl(world, "OfficeRugBorder", 0.12, 7.1, Vector3.new(mx - 9.6, 0.7, mz + 1.2), Color3.fromRGB(150, 64, 52), Enum.Material.SmoothPlastic)
+	rugBorder.Size = Vector3.new(0.12, 7.1, 9.3)
+	-- LUMBER YARD (east of sell pad): A-frame drying racks with leaning
+	-- planks + species tags, painted yard lines, wheelbarrow, firewood wall.
+	for _, rack in ipairs({ { -94, 4.6, 1 }, { -94, -4.6, -1 } }) do
+		local rx, rz, lean = rack[1], rack[2], rack[3]
+		for _, dx in ipairs({ -4.6, 4.6 }) do
+			beam(world, "DryingRackLeg", Vector3.new(rx + dx, 0.3, rz - lean * 1.7), Vector3.new(rx + dx, 4.6, rz), 0.42, WOOD_DARK, Enum.Material.Wood, true)
+			beam(world, "DryingRackLeg", Vector3.new(rx + dx, 0.3, rz + lean * 1.7), Vector3.new(rx + dx, 4.6, rz), 0.42, WOOD_DARK, Enum.Material.Wood, true)
+		end
+		beam(world, "DryingRackBar", Vector3.new(rx - 5.2, 4.6, rz), Vector3.new(rx + 5.2, 4.6, rz), 0.4, WOOD_DARK, Enum.Material.Wood, true)
+		for i = 0, 5 do
+			local plank = part(world, "DryingPlank", Vector3.new(1.35, 5.4, 0.32),
+				Vector3.new(rx - 4 + i * 1.6, 2.45, rz + lean * 0.85),
+				i % 2 == 0 and WOOD_LIGHT or Color3.fromRGB(196, 158, 108), Enum.Material.WoodPlanks, nil, true, 0,
+				Vector3.new(lean * 19, 0, 0))
+			plank.CanQuery = false
+		end
+		local tag = part(world, "YardTag", Vector3.new(2.6, 1.1, 0.22), Vector3.new(rx, 5.35, rz), WOOD_DARK, Enum.Material.Wood)
+		billboard(tag, lean > 0 and "PINE - DRYING" or "OAK - DRYING", 0.1, 150)
+	end
+	for i = 0, 3 do -- painted yard guide lines (flat, non-collidable)
 		local line = part(world, "YardLine", Vector3.new(16, 0.1, 0.55), Vector3.new(-97, 0.48, -7.6 + i * 5.1),
 			Color3.fromRGB(250, 220, 120), Enum.Material.SmoothPlastic, nil, false, 0.25)
 		line.CanQuery = false
@@ -295,22 +323,49 @@ local function makeTree(area, x, z)
 	leaves.Acceleration = Vector3.new(0, -12, 0)
 	leaves.Parent = leafAtt
 	-- HP billboard (shown while damaged)
+	-- HP chip: bark-dark rounded plate + log-ring dot + fill bar that
+	-- drains green->amber->red (was a bare text rectangle; core-verb
+	-- feedback on every chop). Near-only, damaged-only: no clutter.
 	local hpGui = Instance.new("BillboardGui")
 	hpGui.Name = "HpGui"
-	hpGui.Size = UDim2.fromOffset(120, 30)
-	hpGui.StudsOffset = Vector3.new(0, trunkH * 0.72 + 2, 0) -- label at canopy height
+	hpGui.Size = UDim2.fromOffset(136, 40)
+	hpGui.StudsOffset = Vector3.new(0, trunkH * 0.62 + 2.5, 0)
 	hpGui.MaxDistance = 30 -- near-only: 90 labels must not clutter/perf-hit
 	hpGui.Enabled = false
 	hpGui.Parent = parts[1]
+	local hpPlate = Instance.new("Frame")
+	hpPlate.Size = UDim2.fromScale(1, 1)
+	hpPlate.BackgroundColor3 = Color3.fromRGB(38, 30, 20)
+	hpPlate.BackgroundTransparency = 0.12
+	hpPlate.BorderSizePixel = 0
+	hpPlate.Parent = hpGui
+	local hpCorner = Instance.new("UICorner"); hpCorner.CornerRadius = UDim.new(0, 12); hpCorner.Parent = hpPlate
+	local hpStroke = Instance.new("UIStroke")
+	hpStroke.Color = Color3.fromRGB(214, 170, 96); hpStroke.Thickness = 2; hpStroke.Parent = hpPlate
+	local hpRing = Instance.new("Frame") -- log-end ring icon
+	hpRing.Size = UDim2.fromOffset(22, 22); hpRing.Position = UDim2.fromOffset(7, 5)
+	hpRing.BackgroundColor3 = Color3.fromRGB(232, 198, 148); hpRing.BorderSizePixel = 0; hpRing.Parent = hpPlate
+	local hpRingC = Instance.new("UICorner"); hpRingC.CornerRadius = UDim.new(0.5, 0); hpRingC.Parent = hpRing
+	local hpRingIn = Instance.new("Frame")
+	hpRingIn.Size = UDim2.fromOffset(12, 12); hpRingIn.Position = UDim2.fromOffset(5, 5)
+	hpRingIn.BackgroundColor3 = Color3.fromRGB(196, 152, 96); hpRingIn.BorderSizePixel = 0; hpRingIn.Parent = hpRing
+	local hpRingInC = Instance.new("UICorner"); hpRingInC.CornerRadius = UDim.new(0.5, 0); hpRingInC.Parent = hpRingIn
 	local hpLabel = Instance.new("TextLabel")
-	hpLabel.Size = UDim2.fromScale(1, 1)
-	hpLabel.BackgroundColor3 = Color3.fromRGB(30, 42, 28)
-	hpLabel.BackgroundTransparency = 0.25
+	hpLabel.Size = UDim2.new(1, -40, 0, 20); hpLabel.Position = UDim2.fromOffset(34, 3)
+	hpLabel.BackgroundTransparency = 1
 	hpLabel.Text = variant.name
-	hpLabel.TextColor3 = Color3.new(1, 1, 1)
-	hpLabel.TextScaled = true
-	hpLabel.Font = Enum.Font.GothamBold
-	hpLabel.Parent = hpGui
+	hpLabel.TextColor3 = Color3.fromRGB(255, 244, 214)
+	hpLabel.TextSize = 15; hpLabel.TextXAlignment = Enum.TextXAlignment.Left
+	hpLabel.Font = Enum.Font.GothamBlack
+	hpLabel.Parent = hpPlate
+	local hpBarBg = Instance.new("Frame")
+	hpBarBg.Size = UDim2.new(1, -16, 0, 8); hpBarBg.Position = UDim2.fromOffset(8, 27)
+	hpBarBg.BackgroundColor3 = Color3.fromRGB(18, 14, 10); hpBarBg.BorderSizePixel = 0; hpBarBg.Parent = hpPlate
+	local hpBarBgC = Instance.new("UICorner"); hpBarBgC.CornerRadius = UDim.new(0.5, 0); hpBarBgC.Parent = hpBarBg
+	local hpFill = Instance.new("Frame")
+	hpFill.Name = "HpFill"; hpFill.Size = UDim2.fromScale(1, 1)
+	hpFill.BackgroundColor3 = Color3.fromRGB(72, 205, 96); hpFill.BorderSizePixel = 0; hpFill.Parent = hpBarBg
+	local hpFillC = Instance.new("UICorner"); hpFillC.CornerRadius = UDim.new(0.5, 0); hpFillC.Parent = hpFill
 	local baseCFs, baseColors, canopySizes = {}, {}, {}
 	for _, p in ipairs(parts) do
 		baseCFs[p] = p.CFrame
@@ -320,7 +375,7 @@ local function makeTree(area, x, z)
 	table.insert(trees, {
 		model = model, parts = parts, canopies = canopies, stump = stump, stumpTop = stumpTop,
 		stumpRings = stumpRings, notch = notch, arrow = arrow, trunkR = trunkR,
-		chips = chips, leaves = leaves, hpGui = hpGui, hpLabel = hpLabel,
+		chips = chips, leaves = leaves, hpGui = hpGui, hpLabel = hpLabel, hpFill = hpFill,
 		area = area, variant = variant, hp = area.hp, maxHp = area.hp, alive = true,
 		respawnAt = 0, pos = Vector3.new(x, 0, z), baseCFs = baseCFs, baseColors = baseColors,
 		canopySizes = canopySizes, golden = false, falling = false, trunkH = trunkH, scale = s,
@@ -1671,89 +1726,4 @@ local function objectiveOf(player, d)
 	-- first-5-minutes chain: fell -> slice+sell -> first upgrade
 	if d.counters.felled == 0 then
 		local pos = nearestTreePos(player, d, "pine")
-		return "Stand by a pine - Left Mouse swing, gold centre = CRIT", pos or Vector3.new(-84, 2, 16)
-	end
-	if goldenTree and goldenTree.alive and d.unlocked[goldenTree.area.id] and d.carry < capOf(d) then
-		return "GOLDEN TREE in " .. goldenTree.area.name .. " - fell it for 10x!", goldenTree.pos + Vector3.new(0, 2, 0)
-	end
-	if d.counters.soldCoins == 0 and d.carry < 9 and d.counters.felled > 0 then
-		-- R7 first-5: 1-8 logs taught nothing before the slice lesson
-		return "Fell " .. (9 - d.carry) .. " more logs, then slice + sell at the Sawmill",
-			nearestTreePos(player, d, "pine") or Vector3.new(-84, 2, 16)
-	end
-	if d.counters.soldCoins == 0 and d.carry >= 9 then
-		return "Head west: drag the LOG slice at the Sawmill (+" .. math.floor(millCapOf(d) * 100 + 0.5) .. "%), then sell", SELL_POS
-	end
-	local upgradeSum = d.upgrades.axe + d.upgrades.capacity + d.upgrades.speed + d.upgrades.value + d.upgrades.luck
-	if d.counters.soldCoins > 0 and upgradeSum == 0 and d.coins >= 35 then
-		local root = hrpOf(player)
-		return "Open SHOP (right) - buy Axe Power or Log Capacity", root and root.Position or SELL_POS
-	end
-	if d.counters.soldCoins > 0 and upgradeSum == 0 then -- R7: sold, still short
-		return "Sell a few more logs - first upgrade is 35 coins",
-			nearestTreePos(player, d, "pine") or SELL_POS
-	end
-	if not d.unlocked.oak and d.coins >= AREA_BY_ID.oak.cost then
-		return "Oak Grove affordable! Hold E at its gate (or SHOP)", Vector3.new(2.5, 2, 0)
-	end
-	if d.unlocked.oak and not d.unlocked.redwood and d.coins >= AREA_BY_ID.redwood.cost then
-		return "Redwood Ridge affordable! Hold E at its gate (or SHOP)", Vector3.new(108.5, 2, 0)
-	end
-	if d.carry > 0 and d.carry >= capOf(d) * 0.75 then
-		return "Nearly full - slice + sell at the Sawmill soon", SELL_POS
-	end
-	local best = d.unlocked.redwood and "redwood" or (d.unlocked.oak and "oak" or "pine")
-	if bonusArea ~= best and d.unlocked[bonusArea] then
-		local a = AREA_BY_ID[bonusArea]
-		local pos = nearestTreePos(player, d, bonusArea)
-		return "Bonus x2 in " .. a.name .. " - chop there!", pos or Vector3.new(a.cx, 2, 20)
-	end
-	local a = AREA_BY_ID[best]
-	local pos = nearestTreePos(player, d, best)
-	return "Chop in " .. a.name, pos or Vector3.new(a.cx, 2, 20)
-end
--- Round 5 retention helpers (server-authoritative; codes never sent out)
-local function todayIndex() return math.floor(os.time() / 86400) end
-local function dailyInfo(d)
-	local today = todayIndex()
-	local canClaim = d.dailyLastDay ~= today
-	local streak = d.dailyStreak
-	if canClaim then
-		streak = (d.dailyLastDay == today - 1) and (d.dailyStreak + 1) or 1
-	end
-	if streak < 1 then streak = 1 end
-	return canClaim, streak, DAILY_REWARDS[((streak - 1) % 7) + 1]
-end
-local function nextMilestone(d)
-	for _, m in ipairs(MILESTONES) do
-		if not d.playMilestones[tostring(m.at)] then return m.at, m.reward end
-	end
-	return nil, nil
-end
-local function bannerAll(text, sub)
-	for player in pairs(dataByPlayer) do banner(player, text, sub) end
-end
-
-local sendState = (function() local impl = function(player) -- STATE-SAFETY v1: wrapped below (pcall + minimal fallback)
-	local d = dataByPlayer[player]
-	if not d then return end
-	local unlockedList = {}
-	for id in pairs(d.unlocked) do table.insert(unlockedList, id) end
-	local quest = QUESTS[d.questIdx]
-	local objective, objectivePos = objectiveOf(player, d)
-	do local hrp = hrpOf(player)
-		if hrp and objectivePos then
-			local dd = math.sqrt((objectivePos.X - hrp.Position.X) ^ 2 + (objectivePos.Z - hrp.Position.Z) ^ 2)
-			if dd > 14 then objective = objective .. string.format("  (%d studs - green arrows)", math.floor(dd)) end
-		end
-	end
-	local achList = {}
-	for id in pairs(d.achievements) do table.insert(achList, id) end
-	local comboFrac = 0
-	if d.combo > 0 then
-		comboFrac = math.clamp(1 - (os.clock() - d.comboAt) / COMBO_WINDOW, 0, 1)
-	end
-	State:FireClient(player, { kind = "state", data = {
-		coins = d.coins, carry = d.carry, cap = capOf(d), capacity = capOf(d),
-		carryValue = d.carryValue, level = d.level, xp = d.xp, xpNeed = xpNeed(d.level),
-		xpNext = xpNeed(d.level), upgrades = d.upgrades, unlock
+		return "Stand by a pine - Left Mouse swing, gold centre = CRIT", pos or Vector3.n
